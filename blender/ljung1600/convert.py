@@ -7,7 +7,8 @@ the same model.
 
 The mesh is used as it is: it is not smoothed, thinned, mirrored, scaled or moved (it is already in the game's
 frame: Blender X = x, Y = -z, Z = y, ground at y = -0.5), and the physics in src/physics/params.ts follow its
-measurements. Only its look changes: the source has no textures, so the colour fields (glass, window frames, lamps,
+measurements. Only its look changes (and the roof's stubs and the wipers are laid flat, see FLAT): the source has
+no textures, so the colour fields (glass, window frames, lamps,
 plates, grilles, the black bumpers) are bounded by planes measured on the mesh's shape, which the mesh is cut along;
 everything else, the badges included, is plain paint.
 
@@ -81,8 +82,6 @@ C_LINE = ((-1.59, 0.40), (-1.32, 0.79))
 B_POST = (-0.73, -0.61)
 SCREEN_Y, SCREEN_SIDE = (0.46, 0.83), (0.286, 0.767)
 BACKLIGHT_Y, BACKLIGHT_SIDE = (0.50, 0.79), (0.138, 0.599)
-# The black scuttle between the hood and the windscreen, with the wipers.
-COWL_Z, COWL_Y = (0.58, 0.68), 0.40
 # Panels: door seams below the belt (z: front edge, rear edge), the sill, the bumpers (z ahead of / behind which,
 # y below which) and the tailgate (z behind which; above LID_Y[1] out to LID_X[1], above LID_Y[0] between the lamps).
 DOOR_SEAMS = (0.475, -0.70)
@@ -92,6 +91,15 @@ BUMPER_REAR = (-1.86, 0.045)
 LID_Z, LID_Y, LID_X = -1.62, (0.2, 0.45), (0.48, 0.6)
 # The mirrors: |x| beyond, y range, z range.
 MIRROR = (0.77, (0.36, 0.51), (0.20, 0.34))
+
+# Laid flat onto a smooth surface fitted to them: the roof (the two stubs on it and its own small dents go), and the
+# wipers on the scuttle and the windscreen's foot. Each: |x| within, z range, y above; whether all vertices are laid
+# on the fit or only those that stick out of it (by more than the threshold), and how far in from the box's edge
+# the move fades in.
+FLAT = {
+    'roof': {'box': (0.56, (-1.58, 0.02), 0.80), 'all': True, 'fade': 0.08},
+    'wipers': {'box': (0.74, (0.30, 0.80), 0.38), 'all': False, 'over': 0.003, 'fade': 0.0},
+}
 
 OCTAGON = [Vector((np.cos(a), np.sin(a), 0)) for a in np.arange(8) * np.pi / 4 + np.pi / 8]
 
@@ -165,8 +173,6 @@ def body_material(c, n):
         return 'glass'
     if n.z < -0.05 and -2.1 < z < -1.55 and BACKLIGHT_Y[0] < y < BACKLIGHT_Y[1] and ax + BACKLIGHT_SIDE[0] * y < BACKLIGHT_SIDE[1]:
         return 'glass'
-    if COWL_Z[0] < z < COWL_Z[1] and y > COWL_Y and ax < HOUSING_X:
-        return 'black'
     return 'paint'
 
 
@@ -196,7 +202,7 @@ def cuts():
         (lambda c: c[2] < REAR_Z + 0.1, [Y(v) for v in (*TAIL_Y, *PLATE_Y)] + X(TAIL_X, PLATE_X) + [Z(TAIL_Z)]),
         (lambda c: c[2] < BUMPER_REAR[0] + 0.1, [Y(BUMPER_REAR[1]), Z(BUMPER_REAR[0])]),
         (lambda c: c[1] > 0.3 and -2.3 < c[2] < 0.9, [Y(v) for v in (BELT, *SCREEN_Y, *BACKLIGHT_Y)]
-         + [Z(v) for v in (*B_POST, *COWL_Z)] + [line(l) for l in (A_LINE, TOP_LINE, C_LINE)]
+         + [Z(v) for v in B_POST] + [line(l) for l in (A_LINE, TOP_LINE, C_LINE)]
          + [line(A_LINE, FRAME), line(TOP_LINE, FRAME), line(C_LINE, -FRAME)]
          + Xy(*SCREEN_SIDE) + Xy(*BACKLIGHT_SIDE)),
         (lambda c: abs(c[0]) > 0.5, [Z(v) for v in DOOR_SEAMS] + [Y(SILL_Y)]),
@@ -220,6 +226,39 @@ def load(path):
             o.data.transform(o.matrix_world)
             o.matrix_world = Matrix.Identity(4)
     return bpy.data.objects['body'], bpy.data.objects['wheel_fl']
+
+
+def fit_terms(x, z):
+    """A surface y = F(x, z), symmetric across the car: even powers of x up to 4, powers of z up to 3."""
+    return np.stack([x ** (2 * i) * z ** j for i in range(3) for j in range(4)], axis=-1)
+
+
+def flatten(obj):
+    """Lays the zones in FLAT onto a surface fitted to them: least squares, refitted without what sticks out above it
+    (stubs, wipers), so the fit follows the panel underneath."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    for name, zone in FLAT.items():
+        hx, (z0, z1), y0 = zone['box']
+        vs = [v for v in bm.verts if abs(v.co.x) < hx and z0 < -v.co.y < z1 and v.co.z > y0]
+        c = np.array([to_car(v.co) for v in vs])
+        A, y = fit_terms(c[:, 0], c[:, 2]), c[:, 1]
+        keep = np.ones(len(vs), bool)
+        for _ in range(6):
+            coef = np.linalg.lstsq(A[keep], y[keep], rcond=None)[0]
+            r = y - A @ coef
+            keep = r < 0.002
+        edge = np.minimum.reduce([hx - np.abs(c[:, 0]), c[:, 2] - z0, z1 - c[:, 2]])
+        k = np.clip(edge / zone['fade'], 0, 1) if zone['fade'] else np.ones(len(vs))
+        k = k * k * (3 - 2 * k)
+        move = np.ones(len(vs), bool) if zone['all'] else r > zone['over']
+        for v, ri, ki, m in zip(vs, r, k, move):
+            if m:
+                v.co.z -= ri * ki
+        print(f'{name}: fit residual (kept points) {np.percentile(np.abs(r[keep]), 90) * 1000:.1f} mm at the 90th '
+              f'percentile; moved {move.sum()} vertices, up to {np.abs(r[move] * k[move]).max() * 1000:.0f} mm')
+    bm.to_mesh(obj.data)
+    bm.free()
 
 
 def weld(obj):
@@ -429,6 +468,7 @@ def main():
     wheel.name = 'wheel'
     colour_wheel(wheel)
     weld(body)
+    flatten(body)
     cut(body)
     colour_body(body)
     loose = lamps(body) + loose_parts(body)
