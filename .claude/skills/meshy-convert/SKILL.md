@@ -14,7 +14,12 @@ the textures become the game's flat palette colours (the renderer has no texture
 fields' edges (that adds edges, not shape) and split into the parts the game expects, and the lamps are lifted 5 mm.
 Where the model and the game disagree (wheelbase, track, width, height), change the game's physics and body shape to
 fit the model, never the model to fit the game. The car's old model (procedural scripts and .blend in
-blender/<carId>/) is replaced and deleted.
+blender/<carId>/) is replaced and deleted. If something in the model seems not to work in the game (a lump, a
+missing part, a wrong proportion), ask the user before changing its shape or replacing a part; don't fix it on your
+own.
+
+Look in the attached file's folder first: Meshy exports a .blend next to the .glb, and the user may have prepared it
+(an 'Export' collection, renamed objects). Use the .blend when there is one.
 
 Do not modify the source files; copy the model to the scratchpad. Blender: /Applications/Blender.app/Contents/MacOS/Blender
 (run with -b). The car's game model is src/render/models/<carId>.ts, its body shape src/render/bodies/<carId>.ts, its
@@ -68,7 +73,9 @@ src/render/models/<carId>.ts). Run it as `blender -b --factory-startup -P blende
      top, on the centre line), cabinHalfX, doorSeams, tailY, tailX, hoodScoopZ.
 6. Check:
    - blender/render.py renders of the new model (front34, side, rear34, headlight, wing, plus the right side at yaw
-     325 and 210) next to the same renders of the textured source. In zsh pass file lists as arrays.
+     325 and 210) next to the same renders of the textured source. In zsh pass file lists as arrays. This is the
+     pass/fail test: the silhouette and every part's shape must match the source; only the colours may differ. If
+     they don't match, the conversion is wrong, however good it looks on its own.
    - In the game: add an uncommitted .claude/launch.json (vite on a free port with --strictPort), open `?webgl`,
      Karriär → Bilhandlare, step with the arrow keys to the car, drag to spin it, screenshot, check the console.
    - `npm run typecheck`, `test:physics`, `test:account`, `test:career`.
