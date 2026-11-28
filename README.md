@@ -246,7 +246,7 @@ livery that was painted over goes back on for free. You start with the Kvarn 240
 ## Deployment
 
 `.github/workflows/deploy.yml` builds and tests on every push and pull request. On push to
-main the game is deployed to GitHub Pages (https://www.auner.se/rally-sim/) and the sync server
+main the game is deployed to GitHub Pages (https://www.auner.se/rally/) and the sync server
 to Cloudflare Workers. This requires, once:
 
 - Settings → Pages → Source: GitHub Actions.

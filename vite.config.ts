@@ -17,7 +17,7 @@ export const buildInfo = {
 };
 
 export default defineConfig({
-  // Relative paths, so the build works under /rally-sim/ on GitHub Pages and anywhere else.
+  // Relative paths, so the build works under /rally/ on GitHub Pages and anywhere else.
   base: './',
   build: { target: 'es2022' },
   define: buildInfo,
