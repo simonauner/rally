@@ -1,19 +1,21 @@
 """
-Irons the lumps out of the Kvarn 240's rear corners in kvarn240.blend (the rounded edge where the rear wing turns
-into the deck and runs round the corner along the top of the tail, above the waistline and the tail lamps) by
-laying them onto the high-resolution Meshy model the car was decimated from, and saves the file. Run once, after
-sides.py; the .blend is the source after that.
+Irons the lumps out of a zone of the Kvarn 240's shell in kvarn240.blend by laying it onto the high-resolution
+Meshy model the car was decimated from, and saves the file. Run once per zone, after sides.py; the .blend is the
+source after that.
 
-    blender -b blender/kvarn240/kvarn240.blend -P blender/kvarn240/rear_corners.py -- <high-resolution model.blend>
+    blender -b blender/kvarn240/kvarn240.blend -P blender/kvarn240/onto_reference.py -- <high-resolution model.blend> <zone>
 
-The converted mesh is too sparse for the edge's tight rounding, and no fitted surface followed it (its section
-changes along it, and it turns the corner). The high-resolution model has it. Its largest mesh is placed on the
-car with REF_TO_CAR, found once by fitting it to the car's shell (iterative closest points with a uniform scale;
-the median distance left is 0.6 mm). The corner's long edges are split, so the rounding can show, and every vertex
-in it is moved onto the model's surface, fading in over a few centimetres from what must stay put: the
-waistline, the lamps and the black under them, the C-pillar, the bumper and the zone's edges.
+The zones (ZONES): 'rear', the rounded edge where the rear wing turns into the deck and runs round the corner
+along the top of the tail, above the waistline and the tail lamps.
 
-This runs on the body and the boot lid joined, so the seam between them stays closed, and splits them again.
+The converted mesh is too sparse for tight roundings like these, and no fitted surface followed them (their
+sections change along them, and they turn corners). The high-resolution model has them. Its largest mesh is
+placed on the car with REF_TO_CAR, found once by fitting it to the car's shell (iterative closest points with a
+uniform scale; the median distance left is 0.6 mm). The zone's long edges are split, so the roundings can show,
+and every vertex in it is moved onto the model's surface, fading in over a few centimetres from what must stay
+put: the zone's edges, the lamps and the black under them, and the parts in the zone's 'fixed'.
+
+This runs on the zone's parts joined, so the seams between them stay closed, and splits them again.
 """
 
 import sys
@@ -26,23 +28,27 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
-PARTS = ('body', 'body_bootlid')
-FIXED = ('body_bumper_rear', 'taillamp_L', 'taillamp_R', 'wing')
 # The high-resolution model's coordinates to the car's Blender coordinates (3x3 and translation).
 REF_TO_CAR = np.array([[-0.000026, -2.373228, 0.000435, 0.000019],
                        [2.373228, -0.000026, -0.000436, 0.29891],
                        [0.000436, 0.000435, 2.373228, 0.141277]])
-ZONE = (0.45, -1.65, 0.21, 0.37)  # |x| beyond, z behind, y between: above the waistline and lamps, below the C-pillar
+# Each zone: the parts moved (joined while moving), those sharing vertices with them that stay put, and its box:
+# |x| beyond, z between, y between.
+ZONES = {
+    # Above the waistline and the lamps, below the C-pillar.
+    'rear': {'parts': ('body', 'body_bootlid'), 'fixed': ('body_bumper_rear', 'taillamp_L', 'taillamp_R', 'wing'),
+             'box': (0.45, (-3.0, -1.65), (0.21, 0.37))},
+}
 FADE = 0.05
-MAX_EDGE = 0.02  # edges in the corner longer than this are split before the move
+MAX_EDGE = 0.02  # edges in the zone longer than this are split before the move
 
 
 def to_car(v):
     return Vector((v.x, v.z, -v.y))
 
 
-def reference(path):
-    """The high-resolution model's surface round the rear corners, placed on the car."""
+def reference(path, box):
+    """The high-resolution model's surface round the zone, placed on the car."""
     with bpy.data.libraries.load(path) as (src, dst):
         dst.objects = list(src.objects)
     ref = max((o for o in dst.objects if o and o.type == 'MESH'), key=lambda o: len(o.data.vertices))
@@ -54,9 +60,10 @@ def reference(path):
     tris = np.empty(len(me.polygons) * 3, dtype=np.int32)
     me.polygons.foreach_get('vertices', tris)
     tris = tris.reshape(-1, 3)
-    # Only the faces near the corners (Blender X = x, -Y = z, Z = y), a little beyond the zone.
-    x0, z0, y0, y1 = ZONE
-    near = (np.abs(co[:, 0]) > x0 - 0.1) & (-co[:, 1] < z0 + 0.1) & (co[:, 2] > y0 - 0.1) & (co[:, 2] < y1 + 0.1)
+    # Only the faces near the zone (Blender X = x, -Y = z, Z = y), a little beyond the zone.
+    x0, (z0, z1), (y0, y1) = box
+    near = ((np.abs(co[:, 0]) > x0 - 0.1) & (-co[:, 1] > z0 - 0.1) & (-co[:, 1] < z1 + 0.1) & (co[:, 2] > y0 - 0.1)
+            & (co[:, 2] < y1 + 0.1))
     tris = tris[near[tris].all(1)]
     tree = BVHTree.FromPolygons(co.tolist(), tris.tolist())
     # Loading appended the reference's objects to this file; drop them so they aren't saved with the car.
@@ -69,12 +76,12 @@ def reference(path):
     return tree
 
 
-def corners(bm, paint, fixed, tree):
-    x0, z0, y0, y1 = ZONE
+def smooth(bm, paint, fixed, tree, box):
+    x0, (z0, z1), (y0, y1) = box
 
     def free(v):
         c = to_car(v.co)
-        return (abs(c.x) > x0 and c.z < z0 and y0 < c.y < y1 and not v.is_boundary
+        return (abs(c.x) > x0 and z0 < c.z < z1 and y0 < c.y < y1 and not v.is_boundary
                 and all(f.material_index == paint for f in v.link_faces) and fixed.find(v.co)[2] > 1e-4)
 
     for _ in range(2):
@@ -104,19 +111,21 @@ def corners(bm, paint, fixed, tree):
 
 
 def main():
-    objs = [bpy.data.objects[n] for n in PARTS]
+    path, zone = sys.argv[sys.argv.index('--') + 1:][:2]
+    zone = ZONES[zone]
+    objs = [bpy.data.objects[n] for n in zone['parts']]
     mats = [m.name for m in objs[0].data.materials]
     assert all([m.name for m in o.data.materials] == mats for o in objs), 'the parts must share the palette order'
     assert all(o.matrix_world.is_identity for o in objs), 'the shell parts keep the car origin'
-    fixed = KDTree(sum(len(bpy.data.objects[n].data.vertices) for n in FIXED))
+    fixed = KDTree(sum(len(bpy.data.objects[n].data.vertices) for n in zone['fixed']))
     i = 0
-    for n in FIXED:
+    for n in zone['fixed']:
         o = bpy.data.objects[n]
         for v in o.data.vertices:
             fixed.insert(o.matrix_world @ v.co, i)
             i += 1
     fixed.balance()
-    tree = reference(sys.argv[sys.argv.index('--') + 1])
+    tree = reference(path, zone['box'])
     bm = bmesh.new()
     part = bm.faces.layers.int.new('part')
     for i, o in enumerate(objs):
@@ -126,7 +135,7 @@ def main():
         for f in bm.faces[n:]:
             f[part] = i
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)  # weld the seam, so both sides move alike
-    corners(bm, mats.index('paint'), fixed, tree)
+    smooth(bm, mats.index('paint'), fixed, tree, zone['box'])
     for i, o in enumerate(objs):
         copy = bm.copy()
         layer = copy.faces.layers.int['part']
