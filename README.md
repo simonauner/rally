@@ -167,7 +167,8 @@ The Henry 2.0 Turbo 4x4 is built from the Brenner's modules: four doors that den
 `body_door_rear…`), louvred bonnet vents, a small black boot spoiler (`wing`) and gold eight-spoke rims.
 The Ljung is an AI-generated mesh converted the same way (`blender/ljung1600/convert.py`), with its colour fields measured on
 the shape since the source has no texture: a door per side, black bumpers and a tailgate that dent separately, twin round
-headlamps, blinkers and tail lamps as units. The Ljung 2000 16V's model is built from it by `blender/ljung2000/kit.py`:
+headlamps, blinkers and tail lamps as units. Its painted panels below the belt line and its roof are laid onto the
+high-resolution Meshy model it was reduced from (`blender/ljung1600/onto_reference.py`). The Ljung 2000 16V's model is built from it by `blender/ljung2000/kit.py`:
 the same mesh with bolt-on kit-car parts, black flares over the wider track (`flare…`), one large lamp per side, a roof
 scoop (`scoop`) and mud flaps (`flap…`).
 
