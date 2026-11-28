@@ -157,7 +157,8 @@ The Kvarn is an AI-generated mesh converted by `blender/kvarn240/convert.py` (as
 four doors that dent separately (`body_door_front…`, `body_door_rear…`), black bumpers (`body_bumper…`) and a wing (left off on the GL by `noWing` in its body shape); its
 headlamps, grille, tail lamps and plates (`headlamp…`, `grille`, `taillamp…`, `plate…`) are built from boxes and bent onto
 the mesh's front and rear, since the mesh's own lamps are vague.
-The Volpe also has a roof spoiler, bonnet vents and auxiliary lights as separate parts (`spoiler`, `vents…`, `pod`).
+The Volpe is an AI-generated mesh converted the same way (`blender/volpeTurbo/convert.py`): four doors, bumpers and a
+tailgate that dent separately, its own four round headlamps, fog lamps and tail lamps as units, and the roof spoiler moulded into the roof.
 The Brenner is built from the same modules as the Sora (`blender/brenner5t/`): box flares that end at the door seams, a
 sharp shoulder crease, a lamp band with a grille, a black ribbed tail panel, a spoiler on the deck (`wing`), twin tailpipes and silver rims with twenty spokes.
 The Henry is built from the same modules: round headlamps (`headlight…`) and split black bumpers (`bumper…`) as loose
