@@ -29,7 +29,7 @@ def from_car(c):
 
 
 def smooth(names, inside, terms, axis, sign=1, square=0.6, move=0.0, fade=0.06, relax=15, reach=0.03, colours=('paint',),
-           clamp=None, label=''):
+           clamp=None, limit=None, frame=None, label=''):
     """
     Smooths the panel spread over the parts `names` (all with identity transforms).
 
@@ -37,9 +37,20 @@ def smooth(names, inside, terms, axis, sign=1, square=0.6, move=0.0, fade=0.06, 
     car coordinate `axis` times `sign` (sign -1 for a right side or an underside), fitted as terms(u, w) @ coef where
     u and w are the other two car coordinates in order. A vertex counts for the fit when its normal along the axis
     (times sign) is above `square`, and moves when it is above `move` (the best of a seam's twins). clamp=(lo, hi) keeps
-    the moved value within that range. The relaxing moves a vertex at most `reach` along the surface: the folds are
-    small, and on a sparse flat area it would slide vertices far. Returns the fit's coefficients.
+    the moved value within that range, and `limit` caps how far a vertex moves along the axis. The relaxing moves a vertex at most `reach` along the surface: the folds are
+    small, and on a sparse flat area it would slide vertices far. A rounding between two faces (a shoulder) is fitted
+    in a turned frame: `frame`, a rotation whose rows are the frame's axes in car coordinates, and then `axis`,
+    the value and the terms are in that frame's coordinates (inside() still gets car coordinates). Returns the fit's
+    coefficients.
     """
+    rot = np.eye(3) if frame is None else np.asarray(frame, float)
+
+    def local(v):
+        return rot @ to_car(v)
+
+    def back(p):
+        return from_car(rot.T @ p)
+
     others = [i for i in range(3) if i != axis]
     meshes = []
     for n in names:
@@ -66,7 +77,7 @@ def smooth(names, inside, terms, axis, sign=1, square=0.6, move=0.0, fade=0.06, 
         seams.insert(v.co, i)
     seams.balance()
     twins = [[j for _, j, _ in seams.find_range(v.co, 1e-4) if j != i] for i, (k, v) in enumerate(nodes)]
-    facing = [max(to_car(nodes[j][1].normal)[axis] * sign for j in [i] + twins[i]) for i in range(len(nodes))]
+    facing = [max(local(nodes[j][1].normal)[axis] * sign for j in [i] + twins[i]) for i in range(len(nodes))]
 
     def member(i, limit=move):
         k, v = nodes[i]
@@ -89,7 +100,7 @@ def smooth(names, inside, terms, axis, sign=1, square=0.6, move=0.0, fade=0.06, 
                 dist[j] = dist[i] + d
                 todo.append(j)
     panel = [i for i in range(len(nodes)) if member(i)]
-    c = np.array([to_car(nodes[i][1].co) for i in panel])
+    c = np.array([local(nodes[i][1].co) for i in panel])
     val = c[:, axis] * sign
     fit_on = np.array([member(i, square) for i in panel])
     coef, *_ = np.linalg.lstsq(terms(c[fit_on, others[0]], c[fit_on, others[1]]), val[fit_on], rcond=None)
@@ -98,7 +109,7 @@ def smooth(names, inside, terms, axis, sign=1, square=0.6, move=0.0, fade=0.06, 
     t = t * t * (3 - 2 * t)
     # Relax along the surface; seam vertices stay put, so the seams' lines don't wander.
     near = {i: [index[(nodes[i][0], e.other_vert(nodes[i][1]).index)] for e in nodes[i][1].link_edges] for i in panel}
-    pos = {i: to_car(v.co) for i, (k, v) in enumerate(nodes)}
+    pos = {i: local(v.co) for i, (k, v) in enumerate(nodes)}
     start = dict(pos)
     for _ in range(relax):
         new = {}
@@ -116,12 +127,14 @@ def smooth(names, inside, terms, axis, sign=1, square=0.6, move=0.0, fade=0.06, 
     fit = terms(c2[:, others[0]], c2[:, others[1]]) @ coef
     if clamp:
         fit = np.clip(fit, *clamp)
+    if limit:
+        fit = val + np.clip(fit - val, -limit, limit)
     moved = 0.0
     for n, (i, f, a, w) in enumerate(zip(panel, fit, val, t)):
         p = c2[n].copy()
         p[axis] = (a + (f - a) * w) * sign
-        moved = max(moved, float(np.abs(p - to_car(nodes[i][1].co)).max()))
-        nodes[i][1].co = from_car(p)
+        moved = max(moved, float(np.abs(p - local(nodes[i][1].co)).max()))
+        nodes[i][1].co = back(p)
     print(f'{label}: vertices {len(panel)} (fit on {fit_on.sum()}), residual rms '
           f'{np.sqrt(np.mean(res[fit_on] ** 2)) * 1000:.1f} mm, largest move {moved * 1000:.0f} mm')
     for me, bm, _ in meshes:
