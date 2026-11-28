@@ -1,7 +1,10 @@
 """
 Renders a car model from a few angles, to compare with photos without starting the game.
 
-    blender -b blender/soraTurbo/soraTurbo.blend -P blender/render.py -- <outdir>
+    blender -b blender/soraTurbo/soraTurbo.blend -P blender/render.py -- <outdir> [name:yaw:pitch:distance:x:y:z ...]
+
+Views given after the output folder (as in VIEWS below) are rendered instead of the standard ones, e.g. a
+close-up of the front bumper: fbumper:30:6:3.2:0.3:-0.2:1.7.
 """
 
 import math
@@ -46,6 +49,9 @@ VIEWS = [
     ('exhaust', 200, 4, 2.0, (-0.4, -0.25, -2.3)),
     ('mirror', 40, 12, 2.0, (0.75, 0.42, 0.45)),
 ]
+if '--' in sys.argv and sys.argv[sys.argv.index('--') + 2:]:
+    VIEWS = [(n, *map(float, v[:3]), tuple(map(float, v[3:])))
+             for n, *v in (a.split(':') for a in sys.argv[sys.argv.index('--') + 2:])]
 for name, yaw, pitch, d, (tx, ty, tz) in VIEWS:
     target = Vector((tx, -tz, ty))
     a, p = math.radians(yaw), math.radians(pitch)
