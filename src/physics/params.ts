@@ -584,29 +584,30 @@ export function brenner5t(): CarParams {
 
 /**
  * Class 2: a fictional Japanese two-door coupé with a boxer engine, low centre of mass and soft suspension. Stable
- * and forgiving over bumps, and pulls evenly out of corners. Dimensions, weight and engine follow the original
- * from 1999: 4.35 × 1.69 × 1.405 m, wheelbase 2.52 m, track 1.47/1.46 m, 1,260 kg, 206 kW at
- * 6,500 rpm and 352 Nm at 4,000 rpm, tyres 205/50 R16.
+ * and forgiving over bumps, and pulls evenly out of corners. Weight and engine follow the original from 1999:
+ * 1,260 kg, 206 kW at 6,500 rpm and 352 Nm at 4,000 rpm, tyres 205/50 R16. The dimensions follow the car's model
+ * (blender/soraTurbo/): 4.34 × 1.79 × 1.42 m with the wide wings, wheelbase 2.534 m, track 1.57 m.
  */
 export function soraTurbo(): CarParams {
   const p = henryTurbo4x4();
   const mass = 1260;
   const R = 0.31;
   const cg = 0.47;
-  const wheelbase = 2.52;
+  const wheelbase = 2.534;
   return {
     ...p,
     name: 'Sora 2.0 Turbo',
     mass,
-    inertia: boxInertia(mass, 4.35, 1.69, 1.405, 0.8),
+    inertia: boxInertia(mass, 4.34, 1.79, 1.42, 0.8),
     cgHeight: cg,
     wheelRadius: R,
     wheelbase,
-    trackFront: 1.47,
-    wheels: wheelsAt(R - cg + 0.125, 0.735, 0.73, wheelbase * 0.44, -wheelbase * 0.56),
-    // As the Blender model, bumpers included: 2.01 m forward, 2.37 m back, roof (lowered like the rally version) 0.835 m
-    // above the centre of gravity.
-    body: { halfX: 0.845, halfZ: 2.186, centerZ: -0.179, bottomY: -0.3, topY: 0.835 },
+    trackFront: 1.57,
+    // The wheel centres as in the model: 1.087 m ahead of and 1.447 m behind the centre of gravity.
+    wheels: wheelsAt(R - cg + 0.125, 0.785, 0.785, 1.087, -1.447),
+    // As the model, bumpers included: 1.99 m forward, 2.35 m back, body sides 0.894 m out, roof 0.931 m above the
+    // centre of gravity.
+    body: { halfX: 0.894, halfZ: 2.17, centerZ: -0.18, bottomY: -0.3, topY: 0.931 },
     susp: { ...p.susp, kFront: 30000, kRear: 27000, bump: 2500, rebound: 4000, arbFront: 13000, arbRear: 11000 },
     frontShare: 0.5,
     centerDiff: { lock: 0.5, preload: 100 },
