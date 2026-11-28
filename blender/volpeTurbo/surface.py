@@ -28,7 +28,7 @@ def from_car(c):
     return c[0], -c[2], c[1]
 
 
-def smooth(names, inside, terms, axis, sign=1, square=0.6, fade=0.06, relax=15, reach=0.03, colours=('paint',),
+def smooth(names, inside, terms, axis, sign=1, square=0.6, move=0.0, fade=0.06, relax=15, reach=0.03, colours=('paint',),
            clamp=None, label=''):
     """
     Smooths the panel spread over the parts `names` (all with identity transforms).
@@ -36,7 +36,7 @@ def smooth(names, inside, terms, axis, sign=1, square=0.6, fade=0.06, relax=15, 
     inside(c) says whether a vertex at car coordinates c (x left, y up, z forward) belongs to the panel. The value is
     car coordinate `axis` times `sign` (sign -1 for a right side or an underside), fitted as terms(u, w) @ coef where
     u and w are the other two car coordinates in order. A vertex counts for the fit when its normal along the axis
-    (times sign) is above `square`, and moves when it is above 0 (the best of a seam's twins). clamp=(lo, hi) keeps
+    (times sign) is above `square`, and moves when it is above `move` (the best of a seam's twins). clamp=(lo, hi) keeps
     the moved value within that range. The relaxing moves a vertex at most `reach` along the surface: the folds are
     small, and on a sparse flat area it would slide vertices far. Returns the fit's coefficients.
     """
@@ -68,7 +68,7 @@ def smooth(names, inside, terms, axis, sign=1, square=0.6, fade=0.06, relax=15, 
     twins = [[j for _, j, _ in seams.find_range(v.co, 1e-4) if j != i] for i, (k, v) in enumerate(nodes)]
     facing = [max(to_car(nodes[j][1].normal)[axis] * sign for j in [i] + twins[i]) for i in range(len(nodes))]
 
-    def member(i, limit=0.0):
+    def member(i, limit=move):
         k, v = nodes[i]
         return (inside(to_car(v.co)) and facing[i] > limit
                 and all(f.material_index in meshes[k][2] for f in v.link_faces))
