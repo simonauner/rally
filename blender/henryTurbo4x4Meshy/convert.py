@@ -387,7 +387,10 @@ def origin_to_centre(obj):
 
 
 def finish(obj):
-    """Smooth shading with sharp edges over 40°, which the export turns into creases."""
+    """Smooth shading with sharp edges over 40°, which the export turns into creases. The GLB's own normals are
+    dropped: they keep its lumps in the shading however the shape is smoothed."""
+    if obj.data.has_custom_normals:
+        obj.data.attributes.remove(obj.data.attributes['custom_normal'])
     for p in obj.data.polygons:
         p.use_smooth = True
     obj.data.set_sharp_from_angle(angle=0.7)
