@@ -211,7 +211,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, lamp: THREE.Node<'fl
  * The parts of a Blender model. 'body' and 'body_…' (doors, bumpers, boot lid) are panels that dent
  * separately and carry the decals, 'wheel' is the whole wheel (outside towards +x), 'rim'
  * only the rim (fitted in a tyre built in code) and the rest are loose details that fall
- * off. The auxiliary light pod ('pod…') only if `pod`.
+ * off. The auxiliary light pod ('pod…') only if `pod`, the wing unless the body says `noWing`.
  */
 function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, decals: THREE.Texture, pod: boolean) {
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
@@ -226,6 +226,7 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   let wheel: THREE.Mesh | null = null;
   for (const part of data.parts) {
     if (part.name.startsWith('pod') && !pod) continue;
+    if (part.name === 'wing' && b.noWing) continue;
     const g = partGeometry(part);
     if (part.name === 'rim') {
       // Flat faces: the rim's sharp edges shouldn't be rounded off by smooth normals.

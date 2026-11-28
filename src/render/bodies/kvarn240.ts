@@ -1,9 +1,9 @@
 import type { BodyShape } from './shape';
 
 /**
- * Kvarn 240 GL: boxy 80s saloon: long flat hood and boot lid, large square lamps, a wing on the
- * boot lid. The body is drawn by the model (blender/kvarn240/), so the shape here is only used for the damage zones,
- * the decals and the lamp glow, and follows the model's dimensions.
+ * Kvarn 240 GL: boxy 80s saloon: long flat hood and boot lid, large square lamps; the wing on the shared model is
+ * the Turbo's only. The body is drawn by the model (blender/kvarn240/), so the shape here is only used for the damage
+ * zones, the decals and the lamp glow, and follows the model's dimensions.
  */
 export const kvarn240: BodyShape = {
   halfX: 0.866,
@@ -21,4 +21,5 @@ export const kvarn240: BodyShape = {
   tailY: [-0.025, 0.185],
   tailX: 0.34,
   bumperY: [-0.15, -0.14],
+  noWing: true, // the Turbo's
 };

@@ -30,5 +30,7 @@ export interface BodyShape {
   bumperY: Range;
   /** A raised air intake on the hood covers z from, to; the start number and sponsors are drawn outside it. */
   hoodScoopZ?: Range;
+  /** Leaves off the model's wing (the 'wing' part), for a car that shares its model with a winged version. */
+  noWing?: boolean;
 }
 

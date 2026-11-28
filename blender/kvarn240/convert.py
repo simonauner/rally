@@ -88,8 +88,10 @@ DOOR_SEAMS = (0.47, -0.405, -1.50)
 SILL_Y = -0.29
 ARCH_STEP = (-1.19, 0.13)
 DECK = (-1.88, 0.28, 0.72)
-# The wing on the boot lid: behind z and above y.
+# The wing on the boot lid: behind z and above y. In the middle it is moulded into the lid, so the lid under it is cut
+# away down to y within |x| and covered with a flat lid; the Kvarn 240 GL leaves the wing off.
 WING = (-2.27, 0.318)
+UNDER_WING = (0.29, 0.70)
 # The mirrors: |x| beyond, y above, z range.
 MIRROR = (0.79, 0.37, (0.2, 0.5))
 
@@ -184,7 +186,7 @@ def cuts():
          + [Z(v) for v in B_POST] + [line(l) for l in (A_LINE, C_LINE, *DIVIDER)] + Xy(*SCREEN_SIDE) + Xy(*BACKLIGHT_SIDE)),
         (lambda c: abs(c[0]) > 0.5, [Z(v) for v in (*DOOR_SEAMS, ARCH_STEP[0])] + [Y(SILL_Y), Y(ARCH_STEP[1])]),
         (lambda c: abs(c[0]) > 0.7 and c[1] > 0.3 and 0.1 < c[2] < 0.6, X(MIRROR[0]) + [Y(MIRROR[1])] + [Z(v) for v in MIRROR[2]]),
-        (lambda c: c[2] < DECK[0] + 0.05 and c[1] > DECK[1] - 0.05, X(DECK[2]) + [Y(DECK[1]), Y(WING[1]), Z(DECK[0]), Z(WING[0])]),
+        (lambda c: c[2] < DECK[0] + 0.05 and c[1] > DECK[1] - 0.05, X(DECK[2], UNDER_WING[1]) + [Y(DECK[1]), Y(WING[1]), Y(UNDER_WING[0]), Z(DECK[0]), Z(WING[0])]),
     ]
 
 
@@ -418,8 +420,27 @@ def loose_parts(body):
     parts = [extract(body, f'mirror_{side}', lambda c, n, m, s=s: c[0] * s > MIRROR[0] and c[1] > MIRROR[1]
                      and MIRROR[2][0] < c[2] < MIRROR[2][1]) for s, side in ((1, 'L'), (-1, 'R'))]
     parts.append(extract(body, 'wing', lambda c, n, m: c[2] < WING[0] and c[1] > WING[1]))
+    lid_under_wing(body)
     parts.append(extract(body, 'exhaust', lambda c, n, m: m == 'chrome'))
     return parts
+
+
+def lid_under_wing(body):
+    """Cuts away the ragged rest of the wing's moulding and closes the hole with a flat lid between the cut edges."""
+    inside = lambda c: c[2] < WING[0] + 0.005 and c[1] > UNDER_WING[0] - 0.005 and abs(c[0]) < UNDER_WING[1] + 0.005  # noqa: E731
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if inside(to_car(f.calc_center_median()))], context='FACES')
+    # The hole's edge: the cuts, and the wing's ragged base a little outside them.
+    near = lambda c: c[2] < WING[0] + 0.02 and c[1] > UNDER_WING[0] - 0.02 and abs(c[0]) < UNDER_WING[1] + 0.02  # noqa: E731
+    edges = [e for e in bm.edges if e.is_boundary and all(near(to_car(v.co)) for v in e.verts)]
+    new = bmesh.ops.holes_fill(bm, edges=edges, sides=0)['faces']
+    if not new:
+        raise RuntimeError('lid under the wing: no hole to fill')
+    for f in bmesh.ops.triangulate(bm, faces=new, quad_method='BEAUTY', ngon_method='BEAUTY')['faces']:
+        f.material_index = M['paint']
+    bm.to_mesh(body.data)
+    bm.free()
 
 
 def is_door(s, front):
