@@ -215,7 +215,12 @@ async function main() {
   };
   const thisWeek = () => {
     const w = weeklyChallenge(weekOf());
-    return `${w.stage.name} · ${w.model.make().name}`;
+    // The placement line is filled in when the leaderboard answers; without the sync server it stays empty.
+    void weeklyBoard({ week: w.week }).then((r) => {
+      const el = document.getElementById('weekly-place');
+      if (el && 'board' in r) el.textContent = r.board.you ? `Du ligger ${r.board.you.place}:a av ${r.board.count}` : 'Inte körd än';
+    });
+    return `${w.stage.name}<br>${w.model.make().name}<span id="weekly-place" style="display: block"></span>`;
   };
   const freeDriveDetail = () => {
     const career = loadCareer().career;
