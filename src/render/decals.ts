@@ -131,9 +131,9 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   // Start numbers on the front doors, hood and roof.
   const door = { z: (screen[0] + b.doorSeams[0]!) / 2, y0: belt - 0.38, y1: belt - 0.04, w: 0.52 };
   center(sideArea(door.z - door.w / 2, door.z + door.w / 2, door.y0, door.y1), (cx, cy) => plate(cx, cy, door.w, door.y1 - door.y0));
-  // With a raised air intake on the hood, the number goes between the windscreen and the intake.
+  // With a raised air intake on the hood, the number goes in front of the intake and sponsors behind it.
   const scoop = b.hoodScoopZ;
-  const hoodPlate = scoop ? (screen[0] + scoop[0]) / 2 : screen[0] + (nose - screen[0]) / 2 + 0.05;
+  const hoodPlate = scoop ? (scoop[1] + nose - 0.14) / 2 : screen[0] + (nose - screen[0]) / 2 + 0.05;
   center(hoodArea(hoodPlate - 0.18, hoodPlate + 0.18), (cx, cy) => plate(cx, cy, 0.62, 0.36));
   const roofZ: Range = [(backlight[1] + screen[1]) / 2 - 0.42 * (screen[1] - backlight[1]), (backlight[1] + screen[1]) / 2 + 0.42 * (screen[1] - backlight[1])];
   const roofPlate = Math.min(0.62, 2 * roofHalf);
@@ -142,13 +142,15 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   // Sponsors are stacked in rows in the fields around the number plates; fields ordered by how visible they are.
   const GAP = 0.022;
   const rearArch = wheelZ[1] + archR[1] + 0.04;
+  const hoodBack = scoop ? hoodArea((screen[0] + scoop[0]) / 2 - 0.18, (screen[0] + scoop[0]) / 2 + 0.18) : hoodArea(screen[0] + 0.08, hoodPlate - 0.21);
+  const hoodFront = hoodArea(hoodPlate + 0.21, nose - 0.14);
   const areas = [
     sideArea(screen[0] + 0.06, nose - 0.16, archY + archR[0] + 0.04, belt - 0.03), // front fender
-    hoodArea(screen[0] + 0.08, hoodPlate - 0.21), // hood behind the plate
+    scoop ? hoodFront : hoodBack, // hood behind the plate (with an intake: the strip in front of the plate)
     sideArea(rearArch, door.z - door.w / 2 - 0.05, bottom + 0.2, belt - 0.03), // between the rear wheel arch and the door number
     trunkArea(tail + 0.12, backlight[0] - 0.06), // boot lid
     roofArea(roofZ[0] + 0.48, roofZ[1]), // roof in front of the number
-    hoodArea(scoop ? scoop[1] + 0.03 : hoodPlate + 0.21, nose - 0.14), // hood in front of the plate (and the intake)
+    scoop ? hoodBack : hoodFront, // hood in front of the plate (with an intake: behind the intake)
     sideArea(tail + 0.22, rearArch, archY + archR[1] + 0.04, belt - 0.03), // rear fender
     sideArea(door.z - door.w / 2, door.z + door.w / 2, bottom + 0.2, door.y0 - 0.02), // below the door number
   ];
