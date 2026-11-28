@@ -19,6 +19,8 @@ Read these first and extend them rather than writing new ones:
 - blender/henryTurbo4x4Meshy/bumpers.py: smooths a bumper onto a swept surface, and cuts details into the front
   one. Takes `front` or `rear`; for another car, add its panels to its own copy or move the shared code into
   a module (see meshy-convert on shared helpers).
+- blender/henryTurbo4x4Meshy/wings.py: smooths a nearly flat panel that is part of the body (the rear wings)
+  by fitting |x| = F(y, z) and moving its vertices sideways.
 - blender/henryTurbo4x4Meshy/bonnet.py: reshapes the front with a smooth displacement field (lamps stood up,
   bonnet edge out over them).
 - blender/render.py: standard views, or your own close-ups after the output folder
@@ -41,6 +43,16 @@ Read these first and extend them rather than writing new ones:
    its neighbours' mean and back onto the surface, ~15 rounds. Pin the boundary, the edges of black holes under
    loose units, and cut lines. Move each seam vertex's body twin with it. Put loose units back on the new face,
    5 mm out along their normal.
+
+   For a nearly flat panel inside the body (a wing, a door's lower half), fit a surface instead, as wings.py
+   does: least squares of |x| against a cubic in y and z over the side-facing paint vertices (|n.x| > 0.8)
+   in a box. Add terms for whatever the cubic can't bend to: round a wheel arch, a flare that fades with the
+   distance from the arch's edge (`clip(1 - (r - R) / reach, 0, 1)**2`, times 1, y and z). Move each vertex
+   sideways onto the fit, fading in over ~10 cm (distance along the edges, BFS) from pinned vertices: those
+   outside the box, on the boundary, on non-paint faces, or shared with a neighbouring part. Print the fit's
+   residual per (y, z) bin: a big residual in one area means a real shape the terms miss, and moving
+   vertices there makes a crease. Stop the box before the panel turns a corner (into the tail, the roof);
+   a polynomial can't follow a corner and leaves a wave across the panel. Corners need a swept surface.
 5. Details (grooves, steps, intakes, pockets): first smooth, then cut straight lines with bmesh bisect_plane
    (as convert.py cuts colour fields), then push the cut lines in or out along the surface's level normal.
    Recesses: bmesh.ops.extrude_face_region, delete the original faces, translate the new verts, colour faces
