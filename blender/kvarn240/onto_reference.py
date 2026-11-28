@@ -6,7 +6,8 @@ source after that.
     blender -b blender/kvarn240/kvarn240.blend -P blender/kvarn240/onto_reference.py -- <high-resolution model.blend> <zone>
 
 The zones (ZONES): 'rear', the rounded edge where the rear wing turns into the deck and runs round the corner
-along the top of the tail, above the waistline and the tail lamps.
+along the top of the tail, above the waistline and the tail lamps; 'front', the front wings from the door to the
+headlamps and over the wheel arch, with the bonnet's edge.
 
 The converted mesh is too sparse for tight roundings like these, and no fitted surface followed them (their
 sections change along them, and they turn corners). The high-resolution model has them. Its largest mesh is
@@ -32,12 +33,16 @@ from mathutils.kdtree import KDTree
 REF_TO_CAR = np.array([[-0.000026, -2.373228, 0.000435, 0.000019],
                        [2.373228, -0.000026, -0.000436, 0.29891],
                        [0.000436, 0.000435, 2.373228, 0.141277]])
-# Each zone: the parts moved (joined while moving), those sharing vertices with them that stay put, and its box:
-# |x| beyond, z between, y between.
+# Each zone: the parts moved (joined while moving), those sharing vertices with them that stay put, its box
+# (|x| beyond, z between, y between) and the wheel arch it leaves alone: the axle (z, y) and the lip's radius.
 ZONES = {
     # Above the waistline and the lamps, below the C-pillar.
     'rear': {'parts': ('body', 'body_bootlid'), 'fixed': ('body_bumper_rear', 'taillamp_L', 'taillamp_R', 'wing'),
              'box': (0.45, (-3.0, -1.65), (0.21, 0.37))},
+    # From the door's seam forward, above the sill and below the windscreen's foot.
+    'front': {'parts': ('body',), 'fixed': ('body_bumper_front', 'body_door_front_L', 'body_door_front_R', 'headlamp_L',
+                                             'headlamp_R', 'grille'),
+              'box': (0.55, (0.45, 2.0), (-0.27, 0.40)), 'arch': (1.0725, -0.2545, 0.365)},
 }
 FADE = 0.05
 MAX_EDGE = 0.02  # edges in the zone longer than this are split before the move
@@ -76,12 +81,13 @@ def reference(path, box):
     return tree
 
 
-def smooth(bm, paint, fixed, tree, box):
+def smooth(bm, paint, fixed, tree, box, arch):
     x0, (z0, z1), (y0, y1) = box
 
     def free(v):
         c = to_car(v.co)
         return (abs(c.x) > x0 and z0 < c.z < z1 and y0 < c.y < y1 and not v.is_boundary
+                and (arch is None or (c.z - arch[0]) ** 2 + (c.y - arch[1]) ** 2 > arch[2] ** 2)
                 and all(f.material_index == paint for f in v.link_faces) and fixed.find(v.co)[2] > 1e-4)
 
     for _ in range(2):
@@ -135,7 +141,7 @@ def main():
         for f in bm.faces[n:]:
             f[part] = i
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)  # weld the seam, so both sides move alike
-    smooth(bm, mats.index('paint'), fixed, tree, zone['box'])
+    smooth(bm, mats.index('paint'), fixed, tree, zone['box'], zone.get('arch'))
     for i, o in enumerate(objs):
         copy = bm.copy()
         layer = copy.faces.layers.int['part']
