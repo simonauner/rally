@@ -25,6 +25,12 @@ Read these first and extend them rather than writing new ones:
   by fitting |x| = F(y, z) and moving its vertices sideways.
 - blender/henryTurbo4x4Meshy/bonnet.py: reshapes the front with a smooth displacement field (lamps stood up,
   bonnet edge out over them).
+- blender/volpeTurbo/surface.py: the fitted-surface method as a shared module (fit, relax the folds along the
+  surface, move along an axis with a fade, optionally in a turned frame). Its callers in that folder are short
+  examples: roof.py, bonnet.py, screens.py (height), tailgate.py and bumpers.py (depth), rear_wings.py and
+  front_wings.py (width, with a profile that keeps the flares' top edge), shoulders.py (a rounding, in a frame
+  turned 45 degrees), spoiler.py, cowl.py. pillar_feet.py smooths a junction of three faces with Taubin's method.
+- blender/kvarn240/onto_reference.py: lays zones onto the high-resolution Meshy model (see the pitfall on it).
 - blender/render.py: standard views, or your own close-ups after the output folder
   (`-- <outdir> fbumper:30:6:3.2:0.3:-0.2:1.7` = name:yaw:pitch:distance:x:y:z).
 - blender/compare.py: side silhouettes or sections of the car and of a reference .blend fitted to it (scaled to
@@ -63,6 +69,21 @@ Read these first and extend them rather than writing new ones:
    outer levels so vertices at the zone's edges find it. Move the vertices onto it with a fade from pinned
    vertices, as for a fitted surface.
 
+   A step or edge in the panel's section (a flare's top edge, a bumper's lip, the cowl's step down to the
+   bonnet) is smeared by a polynomial. Add a piecewise linear profile across it instead: hat functions
+   `clip(1 - |y - h| / step, 0, 1)` at heights h a few centimetres apart, each times 1, z and z² (or x² across a
+   symmetric panel), as rear_wings.py and bumpers.py do. A rounding between two faces (a wing's top turning into
+   its side) is fitted in a frame turned 45 degrees about the length, with the profile across the rounding.
+
+   The panel's folds (vertices pushed past their neighbours) survive a move along one axis: relax the vertices
+   along the surface first, keeping seam vertices still (or the seam lines turn wavy) and capping each slide at a
+   few centimetres (on a sparse flat area they slide far). A vertex that belongs to the panel but whose own normal
+   is tilted (a fold, or a stray wall the conversion left on a seam) pins its neighbours: judge a seam vertex's
+   facing by the best of its twins, and let a folded strip's vertices move whichever way they face.
+
+   Where three faces meet in a crumpled junction (an A-pillar's foot by the mirror), no surface fits; Taubin's
+   method (alternate steps of 0.5 and -0.53 towards the neighbours' mean, ~30 rounds, faded) smooths a small one.
+
    When the panel spans several parts (body and boot lid), smooth on the joined mesh (below); per part, the
    fade differs on each side of a seam and the seam opens.
 5. Seams that zigzag or parts that reach in tongues onto the wrong panel come from convert.py choosing faces by
@@ -92,8 +113,18 @@ Read these first and extend them rather than writing new ones:
 - Clear the GLB's custom normals (convert.py does it now) before judging a render. Blender shades with them, so
   old lumps keep showing in renders even when the shape is smooth. The game computes its own normals, so they
   never reached the game: always check that the exported .ts changes.
-- Laplacian or Taubin smoothing and analytic fits to the decimated mesh's own points don't remove the lumps;
-  the triangles are too uneven. Projection onto a designed surface does.
+- Laplacian or Taubin smoothing and analytic fits to the decimated mesh's own points don't remove the lumps
+  from a panel; the triangles are too uneven. Projection onto a designed surface does. (Taubin does help a
+  small crumpled junction that no surface fits.)
+- A fit with nearly as many terms as points, or a vertex that moves but wasn't in the fit (barely facing along
+  the axis), lands on the fit's extrapolation and flies off by metres. Keep the terms well under the points,
+  move only vertices facing along the axis, and clamp the value or cap the move. Print the largest move.
+- The high-resolution Meshy model is not always cleaner. Its mesh is adaptive (few points on flat areas), its
+  panels carry fine creases and its shut lines grooves that the nearest point snaps into, a thin plate (a
+  spoiler) has both faces within reach, and screens, doors and wipers can be crinkled. Render it from the
+  car's views before choosing zones; on the Volpe the fits looked better everywhere. To place it, run ICP from
+  the car's vertices onto the model's surface (the other way the scale collapses), starting from the bounding
+  boxes without accessories (a roof aerial) and the wheels, with the scale held for the first rounds.
 - Don't relax across sharp profile corners; the corners smear into a ragged band. Smooth first, cut and push
   afterwards.
 - extrude_face_region keeps the original faces, flipped, in front of the recess. Delete them.
@@ -107,6 +138,8 @@ Read these first and extend them rather than writing new ones:
 - Keep the overall measurements: after reshaping, compare the panel's extremes (nose, tail, width) with
   src/render/bodies/<carId>.ts and the blueprint. Smoothing onto a measured face can silently shorten the car
   when the old face had a lump at the extreme.
+- Paint the conversion's stray colour islands before smoothing (paint triangles in a screen, a wiper blade's
+  glass on the cowl), or they stay pinned as dents.
 - Scratch .py files in the scratchpad can shadow standard modules (an `inspect.py` breaks numpy); give them
   distinct names and run Blender's Python with -I.
 
