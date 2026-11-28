@@ -11,6 +11,7 @@ import { kvarn240Turbo } from './bodies/kvarn240Turbo';
 import { henryTurbo4x4 } from './bodies/henryTurbo4x4';
 import { soraTurbo } from './bodies/soraTurbo';
 import { ljung1600 } from './bodies/ljung1600';
+import { ljung2000 } from './bodies/ljung2000';
 import { henry1800 } from './bodies/henry1800';
 import { brenner5t } from './bodies/brenner5t';
 import { volpeTurbo } from './bodies/volpeTurbo';
@@ -130,6 +131,7 @@ const BODIES: Record<CarModel['body'], BodyShape> = {
   henryTurbo4x4,
   soraTurbo,
   ljung1600,
+  ljung2000,
   henry1800,
   brenner5t,
   volpeTurbo,
@@ -145,6 +147,7 @@ const MODEL_LOADERS: Record<CarModel['body'], () => Promise<ModelData>> = {
   kvarn240Turbo: () => import('./models/kvarn240').then((m) => m.kvarn240),
   volpeTurbo: () => import('./models/volpeTurbo').then((m) => m.volpeTurbo),
   ljung1600: () => import('./models/ljung1600').then((m) => m.ljung1600),
+  ljung2000: () => import('./models/ljung2000').then((m) => m.ljung2000),
   brenner5t: () => import('./models/brenner5t').then((m) => m.brenner5t),
   henry1800: () => import('./models/henry1800').then((m) => m.henry1800),
   henryTurbo4x4: () => import('./models/henryTurbo4x4').then((m) => m.henryTurbo4x4),

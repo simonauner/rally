@@ -228,18 +228,25 @@ export function ljung1600(): CarParams {
 
 /**
  * Class 2: a fictional kit car hatchback with a two-litre 16-valve engine. Light, rev-happy and nervous,
- * with a front limited-slip diff that tugs at the wheel under throttle. Ljung 1600 S in competition trim, on the
- * same model, track and wheelbase.
+ * with a front limited-slip diff that tugs at the wheel under throttle. Ljung 1600 S in competition trim: the same
+ * body and wheelbase, 2 cm lower, with a wider track (1.508 m front, 1.488 m rear) under the flares (blender/ljung2000/).
  */
 export function ljung2000(): CarParams {
   const p = ljung1600();
   const mass = 1000;
+  const R = 0.3;
+  const cg = 0.48;
   return {
     ...p,
     name: 'Ljung 2000 16V',
     mass,
-    inertia: boxInertia(mass, 4.02, 1.66, 1.38, 0.8),
+    inertia: boxInertia(mass, 4.02, 1.76, 1.4, 0.8),
+    cgHeight: cg,
     wheelInertia: 1.05,
+    trackFront: 1.508,
+    wheels: wheelsAt(R - cg + 0.125, 0.754, 0.744, 0.939, -1.536),
+    // As the model: the flares 0.88 m out, the roof scoop 0.919 m above the centre of gravity.
+    body: { ...p.body, halfX: 0.88, topY: 0.919 },
     susp: {
       kFront: 30000,
       kRear: 23000,
@@ -633,7 +640,7 @@ export interface Livery {
 export interface CarModel {
   make: () => CarParams;
   /** The car's own body in src/render/bodies/ (same name as the file). */
-  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd';
+  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'ljung2000' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd';
   /** A one-line description of the car in the car picker. */
   blurb: string;
   /** Paint colour. */
@@ -662,7 +669,7 @@ export const CARS: CarModel[] = [
   // Class 2: unlocked when all class 1 championships are won.
   {
     make: ljung2000,
-    body: 'ljung1600',
+    body: 'ljung2000',
     paint: 0xf2f2ee,
     blurb: 'Kitcar på Ljungens kaross. Varvglad och nervös, och spärren fram drar i ratten när du gasar.',
   },
