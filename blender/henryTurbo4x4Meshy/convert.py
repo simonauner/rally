@@ -243,7 +243,9 @@ def cut(body):
     bm.from_mesh(body.data)
     for zone, planes in cuts:
         for n, d in planes:
-            n = Vector(n).normalized() if not isinstance(n, Vector) else n
+            # A unit normal, and d scaled with it, or slanted planes (|x| + k y = d) cut in the wrong place.
+            n = Vector(n)
+            n, d = n.normalized(), d / n.length
             faces = [f for f in bm.faces if zone(to_car(f.calc_center_median()))]
             geom = faces + list({e for f in faces for e in f.edges}) + list({v for f in faces for v in f.verts})
             bmesh.ops.bisect_plane(bm, geom=geom, plane_co=to_blender(*(n * d)), plane_no=to_blender(*n))
