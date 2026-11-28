@@ -19,6 +19,8 @@ Read these first and extend them rather than writing new ones:
 - blender/henryTurbo4x4Meshy/bumpers.py: smooths a bumper onto a swept surface, and cuts details into the front
   one. Takes `front` or `rear`; for another car, add its panels to its own copy or move the shared code into
   a module (see meshy-convert on shared helpers).
+- blender/henryTurbo4x4Meshy/rear_corners.py: recuts jagged seams between parts along straight lines, and
+  smooths a corner onto a surface lofted through plan outlines at several heights.
 - blender/henryTurbo4x4Meshy/wings.py: smooths a nearly flat panel that is part of the body (the rear wings)
   by fitting |x| = F(y, z) and moving its vertices sideways.
 - blender/henryTurbo4x4Meshy/bonnet.py: reshapes the front with a smooth displacement field (lamps stood up,
@@ -53,18 +55,36 @@ Read these first and extend them rather than writing new ones:
    residual per (y, z) bin: a big residual in one area means a real shape the terms miss, and moving
    vertices there makes a crease. Stop the box before the panel turns a corner (into the tail, the roof);
    a polynomial can't follow a corner and leaves a wave across the panel. Corners need a swept surface.
-5. Details (grooves, steps, intakes, pockets): first smooth, then cut straight lines with bmesh bisect_plane
+
+   A corner whose section changes with height (a side that tucks in towards the top while the tail stays
+   upright) can't be swept with one profile. Loft instead, as rear_corners.py does: measure the plan outline
+   (|x|, z) at four or five heights, round and resample each to the same number of points, smooth each column
+   of points upwards with Chaikin, and build the grid for both sides. Extend it a little below and above the
+   outer levels so vertices at the zone's edges find it. Move the vertices onto it with a fade from pinned
+   vertices, as for a fitted surface.
+
+   When the panel spans several parts (body and boot lid), smooth on the joined mesh (below); per part, the
+   fade differs on each side of a seam and the seam opens.
+5. Seams that zigzag or parts that reach in tongues onto the wrong panel come from convert.py choosing faces by
+   rules where its cuts didn't reach. Recut them: join the parts into one bmesh with an int face layer for
+   the part, weld the seams (remove_doubles 1e-5), bisect along the straight seam line inside a zone, deal the
+   zone's faces out again by which side of the line they are on (leave black liners where they are), then
+   copy the bmesh once per part, delete the other parts' faces and write it back. The parts must share the
+   palette order and have identity transforms (assert both). Faces handed to a smoothed part aren't on its
+   surface yet: run that part's smoothing again (bumpers.py rear after rear_corners.py). Render the parts in
+   object colours (Workbench color_type OBJECT, `o.color` per part) to see who owns which faces.
+6. Details (grooves, steps, intakes, pockets): first smooth, then cut straight lines with bmesh bisect_plane
    (as convert.py cuts colour fields), then push the cut lines in or out along the surface's level normal.
    Recesses: bmesh.ops.extrude_face_region, delete the original faces, translate the new verts, colour faces
    and walls black. Where a cut ends on the seam, split the body's matching edge (bmesh.utils.edge_split) so the
    seam stays closed.
-6. Larger reshaping (lean of the lamps, an edge running out further): a smooth displacement field over all
+7. Larger reshaping (lean of the lamps, an edge running out further): a smooth displacement field over all
    Export objects, fading out by height and length. Leave out the wheel, flaps, exhaust and mirrors, and move
    rigid units (the spot lamp pod) whole by the field's value at their origin.
-7. Render the "after" with the same views, put before and after side by side with
+8. Render the "after" with the same views, put before and after side by side with
    `ffmpeg -i before.png -i after.png -filter_complex hstack out.png` (this ffmpeg has no drawtext, so say in the
    caption which side is which) and send them with SendUserFile.
-8. Export with `blender -b <the .blend> -P blender/export.py`, run `npm run typecheck`, and commit on the branch
+9. Export with `blender -b <the .blend> -P blender/export.py`, run `npm run typecheck`, and commit on the branch
    when the user asks. Don't push until they have seen the images.
 
 ## Pitfalls
