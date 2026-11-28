@@ -45,7 +45,7 @@ const stageChecks = (() => {
   });
 })();
 
-// 1. Standstill: correct load and weight distribution, no drift.
+// 1. Standstill: correct load and weight distribution (the axles as in the model: 1.404 of 2.477 m on the front), no drift.
 {
   const car = makeCar(new FlatWorld('asphalt'), 'tarmac');
   run(car, 4, () => idle);
@@ -53,7 +53,7 @@ const stageChecks = (() => {
   const total = fz.reduce((a, b) => a + b, 0);
   const front = (fz[0]! + fz[1]!) / total;
   check('rest: total load', Math.abs(total / (car.params.mass * 9.81) - 1) < 0.03, `${(total / 9.81).toFixed(0)} kg of ${car.params.mass}`);
-  check('rest: front weight distribution', Math.abs(front - 0.55) < 0.02, `${(front * 100).toFixed(1)} %`);
+  check('rest: front weight distribution', Math.abs(front - 0.567) < 0.02, `${(front * 100).toFixed(1)} %`);
   check('rest: still', car.speed < 0.05, `${car.speed.toFixed(4)} m/s`);
   check('rest: centre of mass height', Math.abs(car.pos.y - car.params.cgHeight + 0.02) < 0.12, `y=${car.pos.y.toFixed(3)} (suspension sinks a little)`);
 }
@@ -81,7 +81,7 @@ for (const [surface, tyre, lo, hi] of [
   check('specs: power', hp > 90 && hp < 160, `${hp.toFixed(0)} hp at ${s.powerRpm} rpm, ${s.torqueNm} Nm at ${s.torqueRpm} rpm`);
   check('specs: 0-100 gravel', s.zeroTo100 > 8 && s.zeroTo100 < 13, `${s.zeroTo100.toFixed(1)} s`);
   check('specs: top speed', s.topSpeedKmh > 150 && s.topSpeedKmh < 200, `${s.topSpeedKmh.toFixed(0)} km/h`);
-  check('specs: weight distribution', Math.abs(s.frontWeight - 0.55) < 0.01, `${(s.frontWeight * 100).toFixed(0)} % front`);
+  check('specs: weight distribution', Math.abs(s.frontWeight - 0.567) < 0.01, `${(s.frontWeight * 100).toFixed(0)} % front`);
   check('specs: fast enough for the menu', ms < 400, `${ms.toFixed(0)} ms`);
 }
 // Every selectable car must be drivable: reaches 100 and has a reasonable top speed.

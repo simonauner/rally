@@ -153,7 +153,10 @@ and `common.py` (dimensions, materials and mesh tools). The
 *Reference* collection (wheels and ground) is not exported. `blender/<car>/build.py` builds a new .blend from
 scratch and overwrites the old one. The build scripts decimate the body after colouring with `blender/simplify.py`
 (colour edges and sharp edges are locked), so the mesh stays close to the shape with a third of the triangles. The Hoshi's headlights are popped up (`popup…`).
-The Kvarn's lamps, grille and bumpers are separate parts (`headlamp…`, `grille`, `bumper…`, `taillamp…`).
+The Kvarn is an AI-generated mesh converted by `blender/kvarn240/convert.py` (as the Sora by `blender/soraTurbo/convert.py`):
+four doors that dent separately (`body_door_front…`, `body_door_rear…`), black bumpers (`body_bumper…`) and a wing; its
+headlamps, grille, tail lamps and plates (`headlamp…`, `grille`, `taillamp…`, `plate…`) are built from boxes and bent onto
+the mesh's front and rear, since the mesh's own lamps are vague.
 The Volpe also has a roof spoiler, bonnet vents and auxiliary lights as separate parts (`spoiler`, `vents…`, `pod`).
 The Brenner is built from the same modules as the Sora (`blender/brenner5t/`): box flares that end at the door seams, a
 sharp shoulder crease, a lamp band with a grille, a black ribbed tail panel, a spoiler on the deck (`wing`), twin tailpipes and silver rims with twenty spokes.

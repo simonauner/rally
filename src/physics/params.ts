@@ -71,40 +71,34 @@ function boxInertia(m: number, l: number, w: number, h: number, k: number): [num
   return [(m / 12) * (h * h + l * l) * k, (m / 12) * (w * w + l * l) * k, (m / 12) * (w * w + h * h) * k];
 }
 
-/** A fictional club rally car: a big, heavy, rear-wheel-drive saloon from the 80s. */
+/**
+ * A fictional club rally car: a big, heavy, rear-wheel-drive saloon from the 80s. Dimensions follow its model
+ * (blender/kvarn240/): 4.51 × 1.73 × 1.38 m, wheelbase 2.477 m, track 1.41 m front and 1.46 m rear.
+ */
 export function kvarn240(): CarParams {
   const mass = 1250;
-  const R = 0.32;
+  const R = 0.3;
   const cg = 0.55;
-  const wheelbase = 2.64;
-  const zF = wheelbase * 0.45;
-  const zR = -wheelbase * 0.55;
-  const yMount = R - cg + 0.125;
+  const wheelbase = 2.477;
   return {
     name: 'Kvarn 240 GL',
     mass,
-    inertia: boxInertia(mass, 4.7, 1.7, 1.4, 0.8),
+    inertia: boxInertia(mass, 4.51, 1.73, 1.38, 0.8),
     cgHeight: cg,
     wheelRadius: R,
     wheelInertia: 1.3,
     wheelbase,
-    trackFront: 1.43,
-    wheels: [
-      { mount: [0.715, yMount, zF], front: true, left: true },
-      { mount: [-0.715, yMount, zF], front: true, left: false },
-      // The original's rear track is 7 cm narrower than the front: the rear wheels sit inside the arches.
-      { mount: [0.68, yMount, zR], front: false, left: true },
-      { mount: [-0.68, yMount, zR], front: false, left: false },
-    ],
-    // As the Blender model, bumpers included: 2.09 m forward, 2.69 m back, roof 0.88 m above the centre of gravity.
-    body: { halfX: 0.855, halfZ: 2.39, centerZ: -0.3, bottomY: -0.33, topY: 0.88 },
+    trackFront: 1.41,
+    // The wheel centres as in the model: 1.073 m ahead of and 1.404 m behind the centre of gravity.
+    wheels: wheelsAt(R - cg + 0.125, 0.705, 0.731, 1.073, -1.404),
+    // As the model, bumpers included: 1.96 m forward, 2.55 m back, roof 0.83 m above the centre of gravity.
+    body: { halfX: 0.866, halfZ: 2.257, centerZ: -0.297, bottomY: -0.37, topY: 0.828 },
     susp: {
       kFront: 28000,
       kRear: 26000,
       bump: 2200,
       rebound: 3600,
       arbFront: 14000,
-      // Stiffer than the track alone would need: keeps the roll stiffness of the earlier, wider rear track.
       arbRear: 10000,
       freeLen: 0.25,
       minLen: 0,
@@ -149,7 +143,7 @@ export function kvarn240Turbo(): CarParams {
     ...p,
     name: 'Kvarn 240 Turbo',
     mass: 1310,
-    inertia: boxInertia(1310, 4.7, 1.7, 1.4, 0.8),
+    inertia: boxInertia(1310, 4.51, 1.73, 1.38, 0.8),
     engine: {
       ...p.engine,
       curveRpm: [900, 1500, 2500, 3000, 3500, 4500, 5500, 6200, 6800],
@@ -394,13 +388,15 @@ export function henryTurbo4x4(): CarParams {
   const wheelbase = 2.608;
   const zF = wheelbase * 0.42;
   const zR = -wheelbase * 0.58;
-  const [, y] = p.wheels[0]!.mount;
+  const R = 0.32;
+  const y = R - 0.55 + 0.125;
   return {
     ...p,
     name: 'Henry 2.0 Turbo 4x4',
     mass,
     inertia: boxInertia(mass, 4.468, 1.697, 1.359, 0.8),
     cgHeight: 0.52,
+    wheelRadius: R,
     wheelbase,
     trackFront: 1.468,
     // As the Blender model: nose 1.897 m forward, tail 2.571 m back, roof 0.779 m above the centre of gravity.
