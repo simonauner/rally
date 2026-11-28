@@ -160,34 +160,28 @@ export function kvarn240Turbo(): CarParams {
 /**
  * A fictional small front-wheel-drive hatchback from the 80s with a 1.6-litre carburettor engine:
  * cheap, light and nimble. The amateurs' entry car, which understeers into corners and likes to
- * lift the inside rear wheel, but can be rotated with the handbrake or a lift of the throttle.
+ * lift the inside rear wheel, but can be rotated with the handbrake or a lift of the throttle. Dimensions follow its
+ * model (blender/ljung1600/): 4.02 × 1.66 × 1.38 m, wheelbase 2.475 m, track 1.478 m front and 1.466 m rear.
  */
 export function ljung1600(): CarParams {
   const mass = 880;
-  const R = 0.29;
+  const R = 0.3;
   const cg = 0.5;
   const wheelbase = 2.475;
-  // Heavy front: the engine sits transversely ahead of the front axle.
-  const zF = wheelbase * 0.38;
-  const zR = -wheelbase * 0.62;
-  const yMount = R - cg + 0.125;
   return {
     name: 'Ljung 1600 S',
     mass,
-    inertia: boxInertia(mass, 3.85, 1.65, 1.38, 0.8),
+    inertia: boxInertia(mass, 4.02, 1.66, 1.38, 0.8),
     cgHeight: cg,
     wheelRadius: R,
     wheelInertia: 1.0,
     wheelbase,
-    trackFront: 1.427,
-    wheels: [
-      { mount: [0.7135, yMount, zF], front: true, left: true },
-      { mount: [-0.7135, yMount, zF], front: true, left: false },
-      { mount: [0.711, yMount, zR], front: false, left: true },
-      { mount: [-0.711, yMount, zR], front: false, left: false },
-    ],
-    // As the Blender model, bumpers included: 1.71 m forward, 2.27 m back, roof 0.89 m above the centre of gravity.
-    body: { halfX: 0.82, halfZ: 1.99, centerZ: -0.277, bottomY: -0.3, topY: 0.892 },
+    trackFront: 1.478,
+    // The wheel centres as in the model: 0.939 m ahead of and 1.536 m behind the centre of gravity (heavy front: the
+    // engine sits transversely ahead of the front axle).
+    wheels: wheelsAt(R - cg + 0.125, 0.739, 0.733, 0.939, -1.536),
+    // As the model, bumpers included: 1.77 m forward, 2.251 m back, roof 0.877 m above the centre of gravity.
+    body: { halfX: 0.83, halfZ: 2.011, centerZ: -0.24, bottomY: -0.3, topY: 0.877 },
     susp: {
       kFront: 22000,
       kRear: 17000,
@@ -234,34 +228,18 @@ export function ljung1600(): CarParams {
 
 /**
  * Class 2: a fictional kit car hatchback with a two-litre 16-valve engine. Light, rev-happy and nervous,
- * with a front limited-slip diff that tugs at the wheel under throttle. Ljung 1600 S in competition trim.
+ * with a front limited-slip diff that tugs at the wheel under throttle. Ljung 1600 S in competition trim, on the
+ * same model, track and wheelbase.
  */
 export function ljung2000(): CarParams {
+  const p = ljung1600();
   const mass = 1000;
-  const R = 0.3;
-  const cg = 0.48;
-  // Same body and wheelbase as the Ljung 1600 S; the kit car gets a wider track under the arch extensions.
-  const wheelbase = 2.475;
-  const zF = wheelbase * 0.39;
-  const zR = -wheelbase * 0.61;
-  const yMount = R - cg + 0.125;
   return {
+    ...p,
     name: 'Ljung 2000 16V',
     mass,
-    inertia: boxInertia(mass, 3.95, 1.75, 1.36, 0.8),
-    cgHeight: cg,
-    wheelRadius: R,
+    inertia: boxInertia(mass, 4.02, 1.66, 1.38, 0.8),
     wheelInertia: 1.05,
-    wheelbase,
-    trackFront: 1.508,
-    wheels: [
-      { mount: [0.754, yMount, zF], front: true, left: true },
-      { mount: [-0.754, yMount, zF], front: true, left: false },
-      { mount: [0.744, yMount, zR], front: false, left: true },
-      { mount: [-0.744, yMount, zR], front: false, left: false },
-    ],
-    // As the Blender model, bumpers included: 1.74 m forward, 2.24 m back, roof scoop 0.91 m above the centre of gravity.
-    body: { halfX: 0.867, halfZ: 1.99, centerZ: -0.251, bottomY: -0.3, topY: 0.914 },
     susp: {
       kFront: 30000,
       kRear: 23000,
@@ -655,7 +633,7 @@ export interface Livery {
 export interface CarModel {
   make: () => CarParams;
   /** The car's own body in src/render/bodies/ (same name as the file). */
-  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'ljung2000' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd';
+  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd';
   /** A one-line description of the car in the car picker. */
   blurb: string;
   /** Paint colour. */
@@ -684,7 +662,7 @@ export const CARS: CarModel[] = [
   // Class 2: unlocked when all class 1 championships are won.
   {
     make: ljung2000,
-    body: 'ljung2000',
+    body: 'ljung1600',
     paint: 0xf2f2ee,
     blurb: 'Kitcar på Ljungens kaross. Varvglad och nervös, och spärren fram drar i ratten när du gasar.',
   },
