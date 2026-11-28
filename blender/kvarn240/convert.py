@@ -426,7 +426,8 @@ def loose_parts(body):
 
 
 def lid_under_wing(body):
-    """Cuts away the ragged rest of the wing's moulding and closes the hole with a flat lid between the cut edges."""
+    """Cuts away the ragged rest of the wing's moulding and closes the hole with a smooth lid stretched between the cut
+    edges like a membrane: a fine mesh whose inner vertices settle at the average of their neighbours."""
     inside = lambda c: c[2] < WING[0] + 0.005 and c[1] > UNDER_WING[0] - 0.005 and abs(c[0]) < UNDER_WING[1] + 0.005  # noqa: E731
     bm = bmesh.new()
     bm.from_mesh(body.data)
@@ -434,10 +435,23 @@ def lid_under_wing(body):
     # The hole's edge: the cuts, and the wing's ragged base a little outside them.
     near = lambda c: c[2] < WING[0] + 0.02 and c[1] > UNDER_WING[0] - 0.02 and abs(c[0]) < UNDER_WING[1] + 0.02  # noqa: E731
     edges = [e for e in bm.edges if e.is_boundary and all(near(to_car(v.co)) for v in e.verts)]
+    others = set(bm.faces)
     new = bmesh.ops.holes_fill(bm, edges=edges, sides=0)['faces']
     if not new:
         raise RuntimeError('lid under the wing: no hole to fill')
-    for f in bmesh.ops.triangulate(bm, faces=new, quad_method='BEAUTY', ngon_method='BEAUTY')['faces']:
+    bmesh.ops.triangulate(bm, faces=new, quad_method='BEAUTY', ngon_method='BEAUTY')
+    rim = {v for e in edges for v in e.verts}
+    fresh = {f for f in bm.faces if f not in others}
+    for _ in range(3):
+        inner = [e for e in bm.edges if not e.is_boundary and all(f in fresh for f in e.link_faces)]
+        bmesh.ops.subdivide_edges(bm, edges=inner, cuts=1, use_grid_fill=True)
+        fresh = {f for f in bm.faces if f not in others}
+    free = list({v for f in fresh for v in f.verts} - rim)
+    for _ in range(400):
+        moved = [sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges) for v in free]
+        for v, co in zip(free, moved):
+            v.co = co
+    for f in fresh:
         f.material_index = M['paint']
     bm.to_mesh(body.data)
     bm.free()
