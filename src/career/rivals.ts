@@ -4,7 +4,7 @@
  * per championship and stage, so the same progress gives the same times after a reload.
  */
 
-import { rng } from '../physics/rng';
+import { mix, rng } from '../physics/rng';
 import { STAGE_TARGETS } from './career';
 
 export interface Rival {
@@ -52,7 +52,7 @@ function legTime(stage: string, pace: number, r: () => number): number {
  * a player whose car is good enough to go below the floor wins by driving consistently.
  */
 export function raceLeg(rivals: Rival[], legs: string[], leg: number, playerTimes: number[], seed: number, slowdown: number[] = [], floor = 0.97): Rival[] {
-  const r = rng(seed + 7919 * (leg + 1));
+  const r = rng(mix(seed + 7919 * (leg + 1)));
   // Weather slows everyone down; the player's pace is computed without the weather, so a rainy run doesn't look slow.
   const raced = rivals.map((v) => ({ ...v, times: [...v.times.slice(0, leg), legTime(legs[leg]!, v.pace * (slowdown[leg] ?? 1), r)] }));
   const playerPace = Math.min(...playerTimes.map((t, i) => t / goldTime(legs[i]!) / (slowdown[i] ?? 1)));

@@ -8,7 +8,7 @@ import type { CareerState } from '../account/protocol';
 import type { DamageState } from '../physics/car';
 import { STAGE_TARGETS, STREET_CARS, TIER_PACE, TIER_PRIZE, tierOf, type Tier } from './career';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
-import { rng } from '../physics/rng';
+import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { STAGES } from '../physics/stage';
 import { rollWeather, WEATHER_SLOWDOWN, type Weather } from '../physics/weather';
@@ -205,7 +205,7 @@ export function championshipPrize(def: ChampionshipDef, place: number, difficult
 export function legWeather(p: ChampionshipProgress, leg = p.leg): Weather {
   const def = championshipById(p.id)!;
   const stage = STAGES.find((s) => s.name === def.legs[leg]);
-  return stage ? rollWeather(stage, rng((p.seed ?? 0) + 31 * (leg + 1))()) : 'clear';
+  return stage ? rollWeather(stage, rng(mix((p.seed ?? 0) + 31 * (leg + 1)))()) : 'clear';
 }
 
 /** A new championship with a random field of rivals. */

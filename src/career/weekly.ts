@@ -5,7 +5,7 @@
 
 import type { CareerState } from '../account/protocol';
 import { CARS, type CarModel } from '../physics/params';
-import { rng } from '../physics/rng';
+import { mix, rng } from '../physics/rng';
 import { STAGE_CORRIDOR, STAGES, type StageDef } from '../physics/stage';
 import { rollWeather, type Weather } from '../physics/weather';
 import type { GhostData } from '../physics/ghost';
@@ -19,9 +19,13 @@ export interface WeeklyChallenge {
   weather: Weather;
 }
 
+/** The first week whose challenge comes from a mixed seed (from 2026-12-07); before it, the weeks followed each other in a pattern. */
+const MIXED_WEEK = 2970;
+
 /** The week's challenge; the week number alone decides it, so every player gets the same. */
 export function weeklyChallenge(week: number): WeeklyChallenge {
-  const r = rng(week * 7919 + 13);
+  // Mixed seeds from MIXED_WEEK on; earlier weeks keep their challenge, so their boards stay valid.
+  const r = rng(week >= MIXED_WEEK ? mix(week * 7919 + 13) : week * 7919 + 13);
   r();
   const stage = STAGES[Math.floor(r() * STAGES.length)]!;
   const model = CARS[Math.floor(r() * CARS.length)]!;

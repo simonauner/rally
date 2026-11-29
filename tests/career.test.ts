@@ -5,6 +5,7 @@ import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
 import { CARS, kvarn240, henryTurbo4x4 } from '../src/physics/params';
 import { STAGES } from '../src/physics/stage';
+import { WEATHER_SLOWDOWN } from '../src/physics/weather';
 import { carSpecs } from '../src/physics/specs';
 import { checkRun, settleWeek, traceOf, TRACE_HZ, weeklyChallenge, weeklyPrize } from '../src/career/weekly';
 import { Stage, START_S } from '../src/physics/stage';
@@ -131,7 +132,8 @@ const CAR = 'Kvarn 240 GL';
   const run = (pace: number, seed: number, d = def) => {
     let p = newProgress(d, 'Kvarn 240 GL', seed);
     for (const leg of d.legs) {
-      const time = STAGE_TARGETS[leg]![0] * pace;
+      // The player is slowed by the weather as much as the field.
+      const time = STAGE_TARGETS[leg]![0] * pace * WEATHER_SLOWDOWN[legWeather(p)];
       p = afterLeg(raceRivals(p, time), time, { body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, wheels: [0, 0, 0, 0], powerFactor: 1 }, true);
     }
     return { place: standings(p.rivals!, p.times).findIndex((s) => s.player) + 1, valid: isProgress({ ...p, leg: p.leg - 1, times: p.times.slice(0, -1), rivals: p.rivals!.map((v) => ({ ...v, times: v.times.slice(0, -1) })) }) };
