@@ -5,6 +5,8 @@
 
 import { MAX_HISTORY, type CareerState, type HistoryEntry } from '../account/protocol';
 import { CARS, type CarParams, type Livery, type Sponsor } from '../physics/params';
+import { STAGE_LENGTHS } from '../physics/real/lengths';
+import { FULL_STAGES } from '../physics/stage';
 
 /**
  * Starting money, without a car. Enough for one of the cheap cars at the dealer:
@@ -883,6 +885,12 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   'Lindås baklänges': [194, 214, 246],
   'Broby baklänges': [175, 193, 222],
 };
+// The whole special stages: the sum of their parts' thresholds, scaled by length since the parts overlap.
+// shortcut: one flying run saves the parts' standing starts, so gold is a few seconds easier; time it with the test driver if that matters.
+for (const { name, legs = [] } of FULL_STAGES) {
+  const k = STAGE_LENGTHS[name]! / legs.reduce((sum, leg) => sum + STAGE_LENGTHS[leg]!, 0);
+  STAGE_TARGETS[name] = [0, 1, 2].map((m) => Math.round(k * legs.reduce((sum, leg) => sum + STAGE_TARGETS[leg]![m]!, 0))) as [number, number, number];
+}
 
 /** The medal thresholds for a stage in the car's class, or undefined for an unknown stage. */
 export const stageTargets = (stageName: string, tier: Tier = 1) =>

@@ -4,7 +4,7 @@
  * so the recovery key can be saved from the start. The design comes from season-o-meter.
  */
 
-import { STAGES } from '../physics/stage';
+import { FULL_STAGES, STAGES } from '../physics/stage';
 import { loadRecord, saveRecord } from '../records';
 import { loadCareer, saveCareer } from '../career/store';
 import { CAREER_KEY, careerOf, isSecret, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
@@ -64,7 +64,7 @@ function localData(): AccountData {
   const data: AccountData = {};
   const { career, updatedAt } = loadCareer();
   if (updatedAt > 0) data[CAREER_KEY] = [JSON.stringify(career), updatedAt];
-  for (const stage of STAGES) {
+  for (const stage of [...STAGES, ...FULL_STAGES]) {
     const r = loadRecord(stage);
     if (r) data[recordKey(stage)] = [JSON.stringify(r), Date.now()];
   }
@@ -76,7 +76,7 @@ function importData(changes: AccountData) {
   const incomingCareer = changes[CAREER_KEY];
   const career = careerOf(incomingCareer);
   if (incomingCareer && career && incomingCareer[1] > loadCareer().updatedAt) saveCareer(career, incomingCareer[1]);
-  for (const stage of STAGES) {
+  for (const stage of [...STAGES, ...FULL_STAGES]) {
     const incoming = changes[recordKey(stage)];
     const local = loadRecord(stage);
     const record = recordOf(incoming);

@@ -1,10 +1,10 @@
-import { CHAMPIONSHIPS, championshipUnlocked, unlockHint } from './career/championship';
+import { CHAMPIONSHIPS, championshipUnlocked, hasWon, unlockHint } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { CHAMPIONSHIP_IMAGES, stageImage } from './images';
 import { showMenu } from './menu';
 import { STAGE_LENGTHS } from './physics/real/lengths';
-import { STAGES, START_S, surfaceShares, type Light, type StageDef } from './physics/stage';
+import { FULL_STAGES, STAGES, START_S, surfaceShares, type Light, type StageDef } from './physics/stage';
 import { SURFACES, type SurfaceId } from './physics/surfaces';
 import { loadRecord } from './records';
 
@@ -13,7 +13,8 @@ const LIGHT_NAMES: Record<Light, string> = { day: '', dawn: 'gryning', dusk: 'sk
 /**
  * Picks a stage in two steps: first the championship it belongs to, then the stage, with the best time per
  * stage. `extra` adds text after the time. Null = Tillbaka from the first step.
- * Stages in championships not yet unlocked in the career are shown locked.
+ * Stages in championships not yet unlocked in the career are shown locked. A won championship also lists its
+ * whole special stages, all its parts in one run.
  */
 export async function pickStage(title: string, extra?: (s: StageDef) => string): Promise<StageDef | null> {
   const career = loadCareer().career;
@@ -27,6 +28,7 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
   const groups = CHAMPIONSHIPS.map((c) => {
     const legs = c.legs.filter((leg) => !listed.has(leg));
     legs.forEach((leg) => listed.add(leg));
+    if (hasWon(career, c)) legs.push(...FULL_STAGES.filter((f) => f.legs!.every((leg) => c.legs.includes(leg))).map((f) => f.name));
     return { c, legs };
   }).filter((g) => g.legs.length > 0);
   for (;;) {
@@ -52,11 +54,12 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
       side: true,
       items: [
         ...group.legs.flatMap((leg) => {
-          const s = STAGES.find((x) => x.name === leg);
+          const s = [...STAGES, ...FULL_STAGES].find((x) => x.name === leg);
           if (!s) return [];
           const best = loadRecord(s);
           // Under the name: light, best time, the extra and the source, one line each.
           const lines = [
+            s.legs ? `alla ${s.legs.length} etapper i ett svep, ${((STAGE_LENGTHS[s.name] ?? 0) / 1000).toFixed(1).replace('.', ',')} km` : '',
             LIGHT_NAMES[s.light ?? 'day'],
             best ? `bästa ${formatTime(best.time)}` : '',
             extra?.(s) ?? '',
@@ -68,7 +71,7 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
       ],
       cancel: '',
     });
-    const stage = STAGES.find((s) => s.name === name);
+    const stage = [...STAGES, ...FULL_STAGES].find((s) => s.name === name);
     if (stage) return stage;
   }
 }

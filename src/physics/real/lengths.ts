@@ -37,4 +37,14 @@ export const STAGE_LENGTHS: Record<string, number> = {
   'Niklasdamm': 4248,
   'Broby': 4335,
   'Broby baklänges': 4335,
+  // The whole special stages (FULL_STAGES in stage.ts).
+  'Grinsbol–Åsterud': 13579,
+  'Botten–Rannsjön': 11761,
+  'Larssäter–Stor-Jangen': 8653,
+  'Åsjön–Trollberget': 25634,
+  'Näs–Valsfäboda': 9752,
+  'Storberget–Flarkån': 20503,
+  'Södra Hulteby–Lungsund': 19222,
+  'Sundstorp–Bäckelid': 11284,
+  'Niklasdamm–Broby': 8586,
 };

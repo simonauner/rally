@@ -14,7 +14,7 @@ import { brakeAlongRoad } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
 import { Car } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
-import { START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, type StageDef } from './physics/stage';
+import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, type StageDef } from './physics/stage';
 import { pickStage, stagePreviewHtml } from './stageMenu';
 import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
 import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly';
@@ -22,7 +22,7 @@ import { weekOf } from './account/protocol';
 import { weeklyBoard, type WeeklyResult } from './account/sync';
 import { forcedWeather, isTyre, pickTyre } from './tyreMenu';
 import type { TyreType } from './physics/surfaces';
-import { aheadOnRoad, CHAMPIONSHIPS, championshipById, championshipUnlocked, legWeather, type CarDamage, type ChampionshipProgress } from './career/championship';
+import { aheadOnRoad, CHAMPIONSHIPS, championshipById, championshipUnlocked, hasWon, legWeather, type CarDamage, type ChampionshipProgress } from './career/championship';
 import { GhostRecorder, sampleGhost } from './physics/ghost';
 import { generateNotes, NoteCaller } from './physics/pacenotes';
 import { StageTimer } from './physics/timing';
@@ -224,9 +224,11 @@ async function main() {
   };
   const freeDriveDetail = () => {
     const career = loadCareer().career;
-    const stages = new Set(CHAMPIONSHIPS.filter((c) => championshipUnlocked(career, c)).flatMap((c) => c.legs)).size;
+    const legs = new Set(CHAMPIONSHIPS.filter((c) => championshipUnlocked(career, c)).flatMap((c) => c.legs)).size;
+    const won = new Set(CHAMPIONSHIPS.filter((c) => hasWon(career, c)).flatMap((c) => c.legs));
+    const stages = legs + FULL_STAGES.filter((f) => f.legs!.every((leg) => won.has(leg))).length;
     const cars = freeCars().length;
-    return `${stages} av ${STAGES.length} etapper, ${cars === 1 ? '1 bil' : `${cars} bilar`}`;
+    return `${stages} av ${STAGES.length + FULL_STAGES.length} etapper, ${cars === 1 ? '1 bil' : `${cars} bilar`}`;
   };
   /** The corner with the cars behind the menus, one for summer and one for winter; built the first time they are shown. */
   const backdrops = new Map<boolean, MenuScene>();
@@ -428,7 +430,8 @@ async function main() {
   let damageAtFinish: CarDamage | null = null;
   const caller = stage ? new NoteCaller(generateNotes(stage, START_S, stage.finish)) : null;
   const codriver = new CoDriver();
-  const recorder = new GhostRecorder();
+  // The whole special stages record at 10 Hz, so a slow 25 km run still fits the account's value limit.
+  const recorder = new GhostRecorder(stageDef.legs ? 10 : 20);
   const ghostMesh = buildGhostMesh(car.params);
   scene.add(ghostMesh);
   let showGhost = true;

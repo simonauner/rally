@@ -76,6 +76,10 @@ is braked hard and takes mild damage. Stages at dusk, dawn and night (`light` on
 the stage) are driven with the car's headlights. A hard frontal hit breaks the lamp on that side,
 and a broken lamp gives no light (`Car.lamps`). The tail lights are always on and brighter when
 braking. In Fri körning you first choose a championship and then a stage.
+Once a championship is won, Fri körning and Enstaka lopp also list each of its special stages as one long
+stage with all the parts in one run (`FULL_STAGES` in `src/physics/stage.ts`, named after the first and last
+part, e.g. Åsjön–Trollberget, 25.6 km). The parts overlap by 100 m, so they are joined where the next part's
+first points fit; the medal times are the parts' added up.
 
 The `water` surface (fords where the road dips into a stream: the water slows the car, grips
 worse and sprays to the sides) is still there, but no stage has fords right now.

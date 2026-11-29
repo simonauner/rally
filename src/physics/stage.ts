@@ -80,6 +80,8 @@ export interface StageDef {
   /** Road after the finish to stop on (m); FINISH_MARGIN if not given. */
   runout?: number;
   landmarks?: Landmark[];
+  /** A whole special stage stitched from these stages (StageDef.name), in running order. */
+  legs?: string[];
 }
 
 export type Light = 'day' | 'dawn' | 'dusk' | 'night';
@@ -716,6 +718,70 @@ export const STAGE_VALSFABODA_BACK = reversed(STAGE_VALSFABODA);
 export const STAGE_FLARKAN_BACK = reversed(STAGE_FLARKAN);
 export const STAGE_LINDAS_BACK = reversed(STAGE_LINDAS);
 export const STAGE_BROBY_BACK = reversed(STAGE_BROBY);
+
+/**
+ * A whole special stage in one run, stitched from its parts. The parts overlap by about 100 m in the same
+ * frame (only the origin differs), so each part is joined where its first points fit the previous part's
+ * road; spurs and landmarks move along. Named after its first and last part.
+ */
+function fullStage(source: string, parts: RealStagePart[], winter: boolean): StageDef {
+  const surface = winter ? ('snow' as const) : ('gravel' as const);
+  const road: RealStagePart['road'] = [];
+  const spurs: { x: number; z: number }[][] = [];
+  const landmarks: Landmark[] = [];
+  let [ox, oz, oy, os] = [0, 0, 0, 0];
+  parts.forEach((part, i) => {
+    const a = part.road;
+    const next = parts[i + 1]?.road;
+    // Where the next part starts: the point among the last 20 whose following 5 points best match the next part's first 5.
+    let k = a.length;
+    if (next) {
+      let best = Infinity;
+      for (let c = a.length - 25; c < a.length - 5; c++) {
+        let e = 0;
+        for (let j = 1; j < 5; j++) e += Math.hypot(a[c + j]![0] - a[c]![0] - next[j]![0], a[c + j]![1] - a[c]![1] - next[j]![1]);
+        if (e < best) [best, k] = [e, c];
+      }
+    }
+    // The distance along this part to the joint, measured like the landmarks: along the points in x/z.
+    let along = 0;
+    for (let j = 1; j <= Math.min(k, a.length - 1); j++) along += Math.hypot(a[j]![0] - a[j - 1]![0], a[j]![1] - a[j - 1]![1]);
+    road.push(...a.slice(0, k).map(([x, z, y, w = 6]) => [x + ox, z + oz, y + oy, w] as [number, number, number, number]));
+    for (const sp of part.spurs) {
+      const moved = sp.map((p) => ({ x: p.x + ox, z: p.z + oz }));
+      // The same junction is in both parts where they overlap.
+      if (!spurs.some((s) => Math.hypot(s[0]!.x - moved[0]!.x, s[0]!.z - moved[0]!.z) < 10)) spurs.push(moved);
+    }
+    for (const lm of LANDMARKS[part.name] ?? [])
+      if (!next || lm.from < along) landmarks.push({ ...lm, from: lm.from + os, to: (next ? Math.min(lm.to, along) : lm.to) + os });
+    if (next) [ox, oz, oy, os] = [ox + a[k]![0], oz + a[k]![1], oy + a[k]![2], os + along];
+  });
+  return {
+    name: `${parts[0]!.name}–${parts[parts.length - 1]!.name}`,
+    version: '1.0.0',
+    recordsSince: '1.0.0',
+    ...(winter ? { winter } : {}),
+    credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · höjd EU-DEM, Copernicus`,
+    points: withRunout(road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
+    spurs: spurs.map((points) => ({ points, width: 5, surface })),
+    runout: FINISH_MARGIN + RUNOUT_EXTRA,
+    landmarks,
+    legs: parts.map((p) => p.name),
+  };
+}
+
+/** The whole special stages, unlocked under Fri körning and Enstaka lopp once their championship is won. */
+export const FULL_STAGES: StageDef[] = [
+  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false),
+  fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false),
+  fullStage(`Colins ${ROYAL}`, COLINS, false),
+  fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true),
+  fullStage('Bäck i Rally Sweden', BACK, true),
+  fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true),
+  fullStage(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false),
+  fullStage(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, false),
+  fullStage(`Ölme ${ROYAL}`, OLME, false),
+];
 
 /** All stages, in the order the menus show them. */
 export const STAGES: StageDef[] = [

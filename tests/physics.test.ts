@@ -5,7 +5,7 @@ import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { tierOf } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
 import { rollWeather, type Weather } from '../src/physics/weather';
-import { bestTyre, lightAt, surfaceShares, START_S, Stage, STAGE_ASJON, STAGES } from '../src/physics/stage';
+import { bestTyre, FULL_STAGES, lightAt, surfaceShares, START_S, Stage, STAGE_ASJON, STAGES } from '../src/physics/stage';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 import { STAGE_MYRKULLA, STAGE_SKOGSBERG } from './stages';
 import { brakeAlongRoad, driveAlongRoad } from '../src/physics/autopilot';
@@ -30,8 +30,9 @@ function check(name: string, ok: boolean, detail: string) {
 // Test 13 drives every stage, which is most of the time; the stages run in worker threads meanwhile, the longest
 // first, and are reported in stage order. One core is left to the main thread, whose timing checks fail when it shares.
 const stageChecks = (() => {
-  const threads = Math.max(1, Math.min(availableParallelism() - 1, STAGES.length));
-  const names = STAGES.map((d) => d.name).sort((a, b) => (STAGE_LENGTHS[b] ?? 0) - (STAGE_LENGTHS[a] ?? 0));
+  const all = [...STAGES, ...FULL_STAGES];
+  const threads = Math.max(1, Math.min(availableParallelism() - 1, all.length));
+  const names = all.map((d) => d.name).sort((a, b) => (STAGE_LENGTHS[b] ?? 0) - (STAGE_LENGTHS[a] ?? 0));
   const parts = Array.from({ length: threads }, (_, k) => names.filter((_, i) => i % threads === k));
   const done = parts.map(
     (part) =>
@@ -41,7 +42,7 @@ const stageChecks = (() => {
   );
   return Promise.all(done).then((results) => {
     const byName = new Map(parts.flatMap((part, k) => part.map((n, i) => [n, results[k]![i]!] as const)));
-    return STAGES.map((d) => byName.get(d.name)!);
+    return all.map((d) => byName.get(d.name)!);
   });
 })();
 

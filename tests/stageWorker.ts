@@ -7,7 +7,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { Vector3 } from 'three';
 import { brakeAlongRoad } from '../src/physics/autopilot';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
-import { bestTyre, STAGE_CORRIDOR, START_S, Stage, STAGES, type StageDef } from '../src/physics/stage';
+import { bestTyre, FULL_STAGES, STAGE_CORRIDOR, START_S, Stage, STAGES, type StageDef } from '../src/physics/stage';
 import { TYRE_GRIP, TYRE_NAMES, type SurfaceId } from '../src/physics/surfaces';
 import { idle, makeCar, run } from './sim';
 
@@ -106,4 +106,4 @@ function checkStage(def: StageDef): StageCheck[] {
 }
 
 const names: string[] = workerData;
-parentPort!.postMessage(names.map((n) => checkStage(STAGES.find((d) => d.name === n)!)));
+parentPort!.postMessage(names.map((n) => checkStage([...STAGES, ...FULL_STAGES].find((d) => d.name === n)!)));
