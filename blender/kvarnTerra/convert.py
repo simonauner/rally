@@ -17,7 +17,8 @@ which dent separately; the lamps copied out as units of their own; the mirrors a
 and the left front wheel as 'wheel', which the game copies to the other corners. The model has no visible exhaust
 pipe, so the game draws one under the car.
 
-After that the .blend file is the source: edit it in Blender and run blender/export.py.
+Then run blender/slivers.py and front.py (the front's grille, vents and intake recessed); after that the .blend file
+is the source: edit it in Blender and run blender/export.py.
 """
 
 import os
@@ -64,17 +65,21 @@ def to_car(v):
 
 # --- Colour fields on the mesh (car coordinates: x left, y up, z forward) -------------------------
 
-# Front: slim headlamps that are tall at the outer corner and taper inwards (|x| from HEAD_X, between a lower and
-# an upper line in |x|: y + k |x| = d), wrapping round the corner (behind z HEAD_SIDE_Z, above HEAD_SIDE_Y and
-# below y + k z = d). Between them the grille; in the bumper the plate, black vents at the corners and a black
-# intake that widens downwards (|x| + y < d), with the black lip under it.
+# Front: slim headlamps that are tall at the outer corner and taper to a point inwards (|x| from HEAD_X, between a
+# lower and an upper line in |x|: y + k |x| = d), wrapping round the corner (outside HEAD_SIDE_X, behind z HEAD_SIDE_Z,
+# above HEAD_SIDE_Y and below y + k z = d). Between them the grille; in the bumper the plate and black vents at the corners (between
+# VENT_X, below VENT_TOP and above a bottom edge that falls outwards: y + k |x| > d). Under the plate a black intake
+# that widens downwards (|x| + k y < d), edged by chrome trim: an arm up each of its sides that turns out along the
+# bumper under the vents (between ARM_Y, out to ARM_X), and the black lip under it all.
 HEAD_X = (0.53, 0.93)
-HEAD_LOW, HEAD_HIGH = (0.05, 0.2065), (-0.1875, 0.1156)
-HEAD_SIDE_Z, HEAD_SIDE_Y, HEAD_SIDE = 1.7, 0.155, (0.19, 0.61)
+HEAD_LOW, HEAD_HIGH = (0.114, 0.2554), (-0.235, 0.0835)
+HEAD_SIDE_X, HEAD_SIDE_Z, HEAD_SIDE_Y, HEAD_SIDE = 0.8, 1.7, 0.155, (0.19, 0.61)
 GRILLE_X, GRILLE_Y = 0.52, (-0.01, 0.25)
 FRONT_PLATE_Y, FRONT_PLATE_X = (-0.19, -0.07), 0.27
-VENT_X, VENT_Y = (0.67, 0.88), (-0.33, 0.0)
-INTAKE_Y, INTAKE = (-0.33, -0.14), 0.25
+VENT_X, VENT_TOP, VENT_BOTTOM = (0.665, 0.865), 0.04, (0.61, 0.3297)
+INTAKE_TOP, INTAKE, ARM = -0.135, (0.923, 0.27), 0.295
+ARM_Y, ARM_X = (-0.29, -0.27), 0.85
+LIP_Y = -0.33
 # Rear: L-shaped lamps, a bar over the reverse lens and a red leg outside it, wrapping round the corner (ahead of
 # TAIL_SIDE_Z the whole height, behind it only the bar); the plate between them, a black diffuser under the bumper.
 TAIL_BAR_Y, TAIL_BAR_X = (0.385, 0.45), (0.455, 0.87)
@@ -135,7 +140,7 @@ def headlamp(c, n):
         return False
     if n.z > abs(n.x):
         return ax < HEAD_X[1] and y + HEAD_LOW[0] * ax > HEAD_LOW[1] and y + HEAD_HIGH[0] * ax < HEAD_HIGH[1]
-    return z > HEAD_SIDE_Z and y > HEAD_SIDE_Y and y + HEAD_SIDE[0] * z < HEAD_SIDE[1]
+    return ax > HEAD_SIDE_X and z > HEAD_SIDE_Z and y > HEAD_SIDE_Y and y + HEAD_SIDE[0] * z < HEAD_SIDE[1]
 
 
 def body_material(c, n):
@@ -149,11 +154,14 @@ def body_material(c, n):
             return 'plate'
         if GRILLE_Y[0] < y < GRILLE_Y[1] and ax < GRILLE_X:
             return 'black'
-        if VENT_Y[0] < y < VENT_Y[1] and VENT_X[0] < ax < VENT_X[1]:
+        if VENT_X[0] < ax < VENT_X[1] and y < VENT_TOP and y + VENT_BOTTOM[0] * ax > VENT_BOTTOM[1]:
             return 'black'
-        if INTAKE_Y[0] < y < INTAKE_Y[1] and ax + y < INTAKE:
+        side = ax + INTAKE[0] * y  # across the intake's slanted sides
+        if ARM_Y[0] < y < INTAKE_TOP and side > INTAKE[1] and (side < ARM or (y < ARM_Y[1] and ax < ARM_X)):
+            return 'chrome'
+        if LIP_Y < y < INTAKE_TOP and side < INTAKE[1]:
             return 'black'
-        if y < INTAKE_Y[0]:
+        if y < LIP_Y:
             return 'black'
     if ax > MIRROR_X and MIRROR_Y[0] < y < MIRROR_Y[1] and MIRROR_Z[0] < z < MIRROR_Z[1]:
         return 'black'
@@ -202,8 +210,10 @@ def cuts():
         return n, n.dot(Vector((0, y0, z0)))
 
     return [
-        (lambda c: c[2] > 1.6, [Y(v) for v in (*GRILLE_Y, *FRONT_PLATE_Y, *VENT_Y, *INTAKE_Y, BUMPER_FRONT[1], HEAD_SIDE_Y)]
-         + X(*HEAD_X, GRILLE_X, FRONT_PLATE_X, *VENT_X) + Yx(*HEAD_LOW) + Yx(*HEAD_HIGH) + Xy(1, INTAKE)
+        (lambda c: c[2] > 1.6, [Y(v) for v in (*GRILLE_Y, *FRONT_PLATE_Y, VENT_TOP, INTAKE_TOP, *ARM_Y, LIP_Y, BUMPER_FRONT[1],
+                                               HEAD_SIDE_Y)]
+         + X(*HEAD_X, HEAD_SIDE_X, GRILLE_X, FRONT_PLATE_X, *VENT_X, ARM_X) + Yx(*HEAD_LOW) + Yx(*HEAD_HIGH) + Yx(*VENT_BOTTOM)
+         + Xy(*INTAKE) + Xy(INTAKE[0], ARM)
          + [Z(HEAD_SIDE_Z), ((0, 1, HEAD_SIDE[0]), HEAD_SIDE[1])]),
         (lambda c: c[1] > 0.4 and -1.9 < c[2] < 0.8, [line(l) for l in segments(BELT_LINE) + segments(TOP_LINE)]
          + [((0, BPILLAR[0], 1), BPILLAR[1]), Z(BPILLAR_REAR), ((0, CPILLAR[0], 1), CPILLAR[1]), ((0, CPILLAR[0], 1), CPILLAR[2])]),
@@ -494,4 +504,5 @@ def main():
         print(f'{o.name}: {len(o.data.polygons)} faces')
 
 
-main()
+if __name__ == '__main__':  # front.py imports the measurements
+    main()
