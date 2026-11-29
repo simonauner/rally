@@ -5,7 +5,6 @@ the landmarks as spans along the road, so they land right even where the route d
 import json, math, os, sys, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ANDERS = [['Storberget', 0, 5100], ['Hösjöälven', 5000, 10300], ['Röjmyrberget', 10200, 15600], ['Flarkån', 15500, 20860]]
 STAGES = ['varmskog', 'gardsjo', 'colins', 'bygdsiljum', 'back', 'andersvattnet', 'royalforest', 'angebackstorp', 'olme', 'kolksele', 'sarsjoliden', 'vannas', 'stensjon', 'lovhojden', 'vastervik', 'trafors']
 KEYS = ['natural', 'waterway', 'landuse', 'building', 'power', 'place']
 
@@ -35,7 +34,7 @@ def cross(a, b, c, d):
 
 def stage(name):
     D = os.path.join(HERE, name); route = json.load(open(D + '/route.json'))
-    parts = ANDERS if name == 'andersvattnet' else json.load(open(D + '/config.json'))['parts']
+    parts = json.load(open(D + '/config.json'))['parts']
     if not os.path.exists(D + '/features.json'): fetch(route, D + '/features.json'); time.sleep(2)
     feat = json.load(open(D + '/features.json'))['elements']
     LAT0, LON0 = route[0]['lat'], route[0]['lon']; KX = 111320 * math.cos(math.radians(LAT0)); KY = 110540
