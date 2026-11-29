@@ -235,7 +235,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   but you get no prize money. Progress is saved in the browser, since the page reloads between
   stages (`?mastarskap=<tyre>` loads the next stage with the tyres chosen before the reload).
 - **Class 2:** once the first three championships in class 1 are won, the car dealer sells seven faster
-  cars (Ljung 2000 16V with front-wheel drive, Henry 1800 with rear-wheel drive and five with
+  cars (Ljung 2000 16V with front-wheel drive, Henry 1800 RS with rear-wheel drive and five with
   four-wheel drive and a centre diff: Henry 2.0 Turbo 4x4, Hoshi 2.0 4WD, Volpe 2.0 Turbo 16V, Brenner 5T Coupé and
   Sora 2.0 Turbo). They have their own parts in the garage, by drivetrain and engine (centre diff for
   four-wheel drive, boost and anti-lag for turbo, throttle bodies for naturally aspirated engines, some parts for a single

@@ -301,7 +301,7 @@ export function henry1800(): CarParams {
   const cg = 0.495;
   const wheelbase = 2.398;
   return {
-    name: 'Henry 1800',
+    name: 'Henry 1800 RS',
     mass,
     // Low yaw inertia: heavy parts near the middle and a short body.
     inertia: boxInertia(mass, 4.08, 1.64, 1.42, 0.72),

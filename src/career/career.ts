@@ -20,7 +20,7 @@ export const CAR_PRICES: Record<string, number> = {
   'Kvarn 240 Turbo': 25000,
   'Ljung 1600 S': 9000,
   'Ljung 2000 16V': 50000,
-  'Henry 1800': 65000,
+  'Henry 1800 RS': 65000,
   'Henry 2.0 Turbo 4x4': 70000,
   'Brenner 5T Coupé': 85000,
   'Sora 2.0 Turbo': 72000,
@@ -37,7 +37,7 @@ export const CAR_PRICES: Record<string, number> = {
 export type Tier = 1 | 2;
 const CAR_TIERS: Record<string, Tier> = {
   'Ljung 2000 16V': 2,
-  'Henry 1800': 2,
+  'Henry 1800 RS': 2,
   'Henry 2.0 Turbo 4x4': 2,
   'Hoshi 2.0 4WD': 2,
   'Volpe 2.0 Turbo 16V': 2,
@@ -583,8 +583,9 @@ const OLD_UPGRADES: Record<string, number[]> = {
 
 /** Cars that changed name: old name → new. Careers and championships saved before are moved over on load. */
 export const RENAMED_CARS: Record<string, string> = {
-  'Strand 2.0 GT': 'Henry 1800',
-  'Strand 1800': 'Henry 1800',
+  'Strand 2.0 GT': 'Henry 1800 RS',
+  'Strand 1800': 'Henry 1800 RS',
+  'Henry 1800': 'Henry 1800 RS',
   'Kvarn Turbo 4x4': 'Henry 2.0 Turbo 4x4',
   'Strand 2.0 Turbo 4x4': 'Henry 2.0 Turbo 4x4',
 };
@@ -712,7 +713,7 @@ export const LIVERIES: Record<string, Livery> = {
     stripes: [{ color: '#1d3f7a', x: 0, w: 0.24 }],
     sponsor: { name: 'NORDVOLT', fg: '#ffffff', bg: '#1d3f7a' },
   },
-  'Henry 1800': {
+  'Henry 1800 RS': {
     name: 'Klassiker',
     paint: 0xf2f2ee,
     bands: [{ color: '#1b2f6e', top: 0.3, bottom: 0.56 }, { color: '#d0141c', top: 0.6, bottom: 0.65 }],

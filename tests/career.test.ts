@@ -82,8 +82,8 @@ const CAR = 'Kvarn 240 GL';
   };
   const m = migrateCareer(old);
   const ok =
-    JSON.stringify(Object.keys(m.garage)) === '["Henry 2.0 Turbo 4x4","Henry 1800"]' &&
-    m.history![0]!.name === 'Henry 2.0 Turbo 4x4' && m.history![1]!.car === 'Henry 1800' && m.history![1]!.name === 'Myrkulla' &&
+    JSON.stringify(Object.keys(m.garage)) === '["Henry 2.0 Turbo 4x4","Henry 1800 RS"]' &&
+    m.history![0]!.name === 'Henry 2.0 Turbo 4x4' && m.history![1]!.car === 'Henry 1800 RS' && m.history![1]!.name === 'Myrkulla' &&
     m.money === old.money && migrateCareer(m) === m;
   check('renamed cars move over', ok, Object.keys(m.garage).join(', '));
 }
@@ -219,7 +219,7 @@ const CAR = 'Kvarn 240 GL';
   check('paint: bought', painted.garage[CAR]!.paint === gold.color && painted.money === c.money - gold.price && painted.history!.at(-1)!.amount === -gold.price && isCareerState(painted), `${painted.money} kr`);
   check('paint: same colour and unknown rejected', buyPaint(painted, CAR, gold.color) === 'maxed' && buyPaint(c, CAR, 0x123456) === 'unknown' && buyPaint(c, 'Ingen bil', gold.color) === 'unknown' && buyPaint({ ...c, money: 0 }, CAR, gold.color) === 'poor', 'rejected');
   const kept = buyUpgrade(painted, CAR, 'pads') as typeof c;
-  check('paint: kept through upgrades and migration', kept.garage[CAR]!.paint === gold.color && migrateCareer({ ...kept, garage: { 'Strand 2.0 GT': kept.garage[CAR]! } }).garage['Henry 1800']!.paint === gold.color, 'kept');
+  check('paint: kept through upgrades and migration', kept.garage[CAR]!.paint === gold.color && migrateCareer({ ...kept, garage: { 'Strand 2.0 GT': kept.garage[CAR]! } }).garage['Henry 1800 RS']!.paint === gold.color, 'kept');
   const factory = buyPaint(painted, CAR, null) as typeof c;
   check('paint: factory paint is free', !('paint' in factory.garage[CAR]!) && factory.money === painted.money, `${factory.money} kr`);
   const t2 = { ...c, garage: { ...c.garage, 'Sora 2.0 Turbo': { upgrades: {} } } };
@@ -302,7 +302,7 @@ const CAR = 'Kvarn 240 GL';
   const has = (car: string, id: string) => upgradesFor(car).some((u) => u.id === id);
   const B = 'Brenner 5T Coupé';
   const fit =
-    !has(B, 'platelsd') && has('Henry 1800', 'platelsd') && has(B, 'centerdiff') && !has('Henry 1800', 'centerdiff') &&
+    !has(B, 'platelsd') && has('Henry 1800 RS', 'platelsd') && has(B, 'centerdiff') && !has('Henry 1800 RS', 'centerdiff') &&
     has('Hoshi 2.0 4WD', 'antilag') && !has('Ljung 2000 16V', 'antilag') && has('Ljung 2000 16V', 'throttles') && !has(B, 'throttles') &&
     has(B, 'bigturbo') && has(B, 'kevlar') && !has('Sora 2.0 Turbo', 'bigturbo');
   const single = (id: string, car: string) => CARS.map((m) => m.make().name).filter((n) => has(n, id)).join() === car;
