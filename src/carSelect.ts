@@ -82,7 +82,7 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
   scene.add(new THREE.HemisphereLight(0xe8f3ff, 0x8a7a5a, 1.1));
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
   // Otherwise the Blender cars' dense meshes self-shadow in blotches, worst on panels edge-on to the sun (the 240's
   // rear panel). The same as in the game (main.ts).
   sun.shadow.normalBias = 0.04;
