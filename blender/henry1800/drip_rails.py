@@ -14,7 +14,7 @@ out at the band's edge. Every vertex moves as a function of its position only, s
 doors stay closed. Folded faces end up lying in the surface, flipped ones facing inwards (the game culls them).
 
 The A-pillars are left alone (the vent windows' frames crowd them, so the cross-sections there have no clear body past
-the rail), and so are the B-pillar posts' sides.
+the rail), and so are the B-pillar posts' sides and the shoulder under the rear side windows' lower corners.
 """
 
 import bmesh
@@ -128,6 +128,8 @@ def section(i):
 
 
 sections = {}
+# The rear side windows' lower corners, where the C-pillars' outlines end.
+feet = [min((g for g, *_ in outline if g[0] * s > 0 and g[2] < -1.0), key=lambda g: g[1]) for s in (1, -1)]
 
 
 def target(c):
@@ -137,6 +139,8 @@ def target(c):
         return None
     if POST[0] < c[2] < POST[1] and c[1] < POST[2]:
         return None
+    if any(c[1] < f[1] - 0.01 and np.linalg.norm(c - f) < 0.1 for f in feet):
+        return None  # under a rear side window's lower corner: the shoulder, not the frame
     acc, wsum = np.zeros(3), 0.0
     for _, i, dist in found:
         if i not in sections:
