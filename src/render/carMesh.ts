@@ -257,10 +257,61 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   return { panels, details, wheel, rim };
 }
 
+/** A slotted white rally rim, drawn once: a ring of small holes at the lip, radial slots and a hub with four nuts. */
+let rimTexture: THREE.CanvasTexture | undefined;
+function slottedRim(): THREE.CanvasTexture {
+  if (rimTexture) return rimTexture;
+  const S = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = S;
+  const g = canvas.getContext('2d')!;
+  g.translate(S / 2, S / 2);
+  const R = S / 2;
+  const ring = (r: number, fill: string) => {
+    g.beginPath();
+    g.arc(0, 0, r * R, 0, 2 * Math.PI);
+    g.fillStyle = fill;
+    g.fill();
+  };
+  // A hole between radii r0..r1 that is w0..w1 wide (in radians) at each end, at angle a.
+  const hole = (a: number, r0: number, r1: number, w0: number, w1: number) => {
+    g.beginPath();
+    g.arc(0, 0, r1 * R, a - w1 / 2, a + w1 / 2);
+    g.arc(0, 0, r0 * R, a + w0 / 2, a - w0 / 2, true);
+    g.fill();
+  };
+  ring(1, '#cfcfcb'); // the lip
+  ring(0.94, '#f2f2ee');
+  g.fillStyle = '#2b2b2b';
+  const n = 20;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * 2 * Math.PI;
+    hole(a + Math.PI / n, 0.8, 0.9, 0.17, 0.2);
+    hole(a, 0.38, 0.76, 0.06, 0.12);
+  }
+  ring(0.3, '#e2e2de');
+  g.fillStyle = '#555';
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * 2 * Math.PI;
+    g.beginPath();
+    g.arc(Math.cos(a) * 0.18 * R, Math.sin(a) * 0.18 * R, 0.045 * R, 0, 2 * Math.PI);
+    g.fill();
+  }
+  ring(0.09, '#9a9a96');
+  rimTexture = new THREE.CanvasTexture(canvas);
+  rimTexture.colorSpace = THREE.SRGBColorSpace;
+  return rimTexture;
+}
+
 /** A wheel from the model's wheel; mirrored on the right side, so the rim's outside faces outward. */
-function modelWheel(wheel: THREE.Mesh, left: boolean): THREE.Group {
+function modelWheel(wheel: THREE.Mesh, left: boolean, discRim: BodyShape['discRim']): THREE.Group {
   const g = new THREE.Group();
   const m = wheel.clone();
+  if (discRim) {
+    const face = new THREE.Mesh(new THREE.CircleGeometry(discRim.r, 40).rotateY(Math.PI / 2), new THREE.MeshToonMaterial({ map: slottedRim() }));
+    face.position.x = discRim.x + 0.002;
+    m.add(face);
+  }
   m.scale.x = left ? 1 : -1;
   g.add(m);
   return g;
@@ -450,7 +501,7 @@ export class CarMesh {
     });
     for (let i = 0; i < 4; i++) {
       const w = built.wheel
-        ? modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0)
+        ? modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, b.discRim)
         : buildModelWheel(car.params.wheelRadius, built.rim!);
       this.wheels.push(w);
     }

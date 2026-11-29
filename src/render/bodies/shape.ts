@@ -32,5 +32,7 @@ export interface BodyShape {
   hoodScoopZ?: Range;
   /** Leaves off the model's wing (the 'wing' part), for a car that shares its model with a winged version. */
   noWing?: boolean;
+  /** The model's rim is a flat disc whose spokes were only in the texture: its outer face (x, m) and radius, where a slotted rim is drawn. */
+  discRim?: { x: number; r: number };
 }
 

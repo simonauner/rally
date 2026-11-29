@@ -21,4 +21,5 @@ export const volpeTurbo: BodyShape = {
   tailY: [0.105, 0.36],
   tailX: 0.635,
   bumperY: [-0.12, -0.1],
+  discRim: { x: 0.123, r: 0.25 },
 };
