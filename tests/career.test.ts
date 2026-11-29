@@ -183,6 +183,8 @@ const CAR = 'Kvarn 240 GL';
   check('history: capped', full.history!.length === MAX_HISTORY && full.history!.at(-1)!.time === 90 + MAX_HISTORY + 4 && isCareerState(full), `${full.history!.length} rows`);
   const bad = { ...c, history: [{ kind: 'stage', at: 1, name: '', amount: 0 }] };
   check('history: sanitized', !isCareerState(bad) && !isCareerState({ ...c, history: [{ ...c.history![0]!, amount: 1.5 }] }), 'rejected');
+  const row = { kind: 'championship' as const, at: 1, name: 'Skogsrallyt', place: 1, amount: 0 };
+  check('history: difficulty', isCareerState({ ...c, history: [{ ...row, difficulty: 'hard' }] }) && !isCareerState({ ...c, history: [{ ...row, difficulty: 'insane' as 'hard' }] }), 'checked');
 }
 
 // Paint: cosmetic, bought per car, kept through upgrades and migration, validated.

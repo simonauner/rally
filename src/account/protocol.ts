@@ -123,6 +123,8 @@ export interface HistoryEntry {
   medal?: string | null;
   /** The stage time or the total championship time (s). */
   time?: number;
+  /** The difficulty a championship was driven on (missing on rows from before it was logged). */
+  difficulty?: 'easy' | 'medium' | 'hard';
   amount: number;
 }
 
@@ -142,6 +144,7 @@ function isHistoryEntry(value: unknown): value is HistoryEntry {
     str(e.car) &&
     (e.medal === null || str(e.medal)) &&
     [e.place, e.of, e.time].every(num) &&
+    (e.difficulty === undefined || ['easy', 'medium', 'hard'].includes(e.difficulty)) &&
     Number.isInteger(e.amount) &&
     Math.abs(e.amount) <= MAX_MONEY
   );

@@ -939,6 +939,7 @@ export async function championshipLegDone(
           place,
           of: table.length,
           time: total,
+          difficulty: difficultyOf(p),
           amount: prize,
         },
       ),
