@@ -402,11 +402,11 @@ function describe(e: HistoryEntry): [string, string] {
   return [`Köpte ${e.name}`, money];
 }
 
-/** A trophy per difficulty the championship is won on: bronze = easy, silver = medium, gold = hard. `all` shows the missing ones dimmed. */
+/** A gold trophy per difficulty the championship is won on, with 1–3 stars for easy, medium and hard (not medal colours, which read as places). `all` shows the missing ones dimmed. */
 function difficultyTrophies(career: CareerState, def: ChampionshipDef, all = false) {
   const on = wonDifficulties(career, def);
   return DIFFICULTIES.filter((d) => all || on.includes(d))
-    .map((d) => `<span class="${on.includes(d) ? "" : "missing"}" title="${def.name}: ${on.includes(d) ? "vunnet" : "inte vunnet"} på ${DIFFICULTY_LABEL[d]}">${trophy(3 - DIFFICULTIES.indexOf(d))}</span>`)
+    .map((d) => `<span class="won ${on.includes(d) ? "" : "missing"}" title="${def.name}: ${on.includes(d) ? "vunnet" : "inte vunnet"} på ${DIFFICULTY_LABEL[d]}">${trophy(1)}<span class="stars">${"★".repeat(DIFFICULTIES.indexOf(d) + 1)}</span></span>`)
     .join("");
 }
 
