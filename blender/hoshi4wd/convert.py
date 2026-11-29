@@ -4,6 +4,8 @@ and four wheels 'wheel_fl' … 'wheel_rr') into the game's format, and saves hos
 
     blender -b --factory-startup -P blender/hoshi4wd/convert.py -- <model.blend>
     blender -b blender/hoshi4wd/hoshi4wd.blend -P blender/bonnet_panel.py -- hoshi4wd
+    blender -b blender/hoshi4wd/hoshi4wd.blend -P blender/hoshi4wd/cowl.py
+    blender -b blender/hoshi4wd/hoshi4wd.blend -P blender/hoshi4wd/bonnet.py
 
 The mesh is used as it is: not smoothed, thinned, mirrored, scaled or warped, only moved into the game's frame
 (Blender X = x, Y = -z, Z = y): the source stands on Z = 0 at real size, the game's origin is the centre of gravity,
@@ -94,7 +96,8 @@ BELT, SIDE_TOP, FRAME = 0.42, 0.745, 0.025
 FRONT_GLASS = ((0.22, 0.415), (-0.02, 0.73))
 REAR_GLASS = ((-1.27, 0.47), (-1.0, 0.72))
 B_POST = (-0.62, -0.585)
-# The cowl under the windscreen's base, where the wipers lie crumpled, is black.
+# The cowl under the windscreen's base, where the wipers lie crumpled, is black. The windscreen's large triangles
+# reach far over its top edge, so the cut zone reaches 20 cm up the screen.
 COWL_Z, COWL_Y, COWL_X = (0.45, 0.6), 0.36, 0.72
 # The air vent sunk into the bonnet on the right, black: an oval seen from above (x, z, half width, half length), the
 # faces in it above SCOOP_Y.
@@ -238,7 +241,7 @@ def cuts():
          + [Z(v) for v in B_POST] + [line(FRONT_GLASS), line(REAR_GLASS)]
          + [line(FRONT_GLASS, s * FRAME) for s in (1, -1)] + [line(REAR_GLASS, s * FRAME) for s in (1, -1)]
          + Xy(*SCREEN_SIDE) + Xy(*BACKLIGHT_SIDE)),
-        (lambda c: COWL_Z[0] - 0.05 < c[2] < COWL_Z[1] + 0.05 and c[1] > COWL_Y - 0.05, [Z(v) for v in COWL_Z]
+        (lambda c: COWL_Z[0] - 0.2 < c[2] < COWL_Z[1] + 0.05 and c[1] > COWL_Y - 0.05, [Z(v) for v in COWL_Z]
          + [Y(COWL_Y)] + X(COWL_X)),
         (lambda c: c[1] > SCOOP_Y - 0.05 and in_oval(c[0], c[2], (*SCOOP[:2], 1.3 * SCOOP[2], 1.3 * SCOOP[3])), oval_top(SCOOP)),
         (lambda c: abs(c[0]) > 0.5, [Z(v) for v in (*DOOR_SEAMS, BUMPER_FRONT[0], BUMPER_REAR[0])] + [Y(SILL_Y)]),
