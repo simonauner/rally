@@ -18,7 +18,8 @@ export const brenner5t: BodyShape = {
   archY: -0.225,
   archR: [0.345, 0.34],
   doorSeams: [-0.69],
-  tailY: [0.135, 0.345],
+  tailY: [0.135, 0.235],
   tailX: 0.23,
+  tailOuterX: 0.775,
   bumperY: [-0.1, -0.05],
 };

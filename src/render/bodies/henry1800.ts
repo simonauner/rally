@@ -20,5 +20,6 @@ export const henry1800: BodyShape = {
   doorSeams: [-0.54],
   tailY: [0.11, 0.225],
   tailX: 0.45,
+  tailOuterX: 0.686,
   bumperY: [-0.075, 0.045],
 };
