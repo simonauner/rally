@@ -16,6 +16,7 @@ import { TRAFORS } from './real/trafors';
 import { VANNAS } from './real/vannas';
 import { VARMSKOG } from './real/varmskog';
 import { VASTERVIK } from './real/vastervik';
+import { FOREST, FOREST_OFFSETS, FOREST_STEP } from './real/forest';
 import { LANDMARKS } from './real/landmarks';
 import { STAGE_LENGTHS } from './real/lengths';
 import { rng } from './rng';
@@ -91,6 +92,8 @@ export interface StageDef {
   landmarks?: Landmark[];
   /** A whole special stage stitched from these stages (StageDef.name), in running order. */
   legs?: string[];
+  /** The real forest's crown cover along the road, in the format of real/forest.ts; patches of noise if absent. */
+  forest?: string;
   /** A closed loop driven lap after lap: the last point meets the first, and there is no start, finish or timing. */
   loop?: boolean;
 }
@@ -153,8 +156,8 @@ const smooth = (a: number, b: number, x: number) => {
 /** The rolling hills of the terrain away from the road (m), also used by the scenery beyond the corridor. */
 export const terrainHills = (x: number, z: number) => 1.8 * Math.sin(x * 0.021 + 1) * Math.cos(z * 0.017) + 0.9 * Math.sin(z * 0.043 + x * 0.029);
 
-/** How dense the forest is at (x, z), 0.1–1: patches of thin and thick forest a few hundred metres across. */
-export const forestDensity = (x: number, z: number) =>
+/** Forest density 0.1–1 for stages without real forest data: patches of thin and thick forest a few hundred metres across. */
+const forestNoise = (x: number, z: number) =>
   Math.min(1, Math.max(0.1, 0.6 + 0.45 * Math.sin(x * 0.0061 + 2) * Math.cos(z * 0.0047 + 1) + 0.25 * Math.sin((x - z) * 0.013)));
 
 /**
@@ -325,7 +328,7 @@ export class Stage extends World {
       const x = minX - STAGE_CORRIDOR + r() * (maxX - minX + 2 * STAGE_CORRIDOR);
       const z = minZ - STAGE_CORRIDOR + r() * (maxZ - minZ + 2 * STAGE_CORRIDOR);
       const { d, width, s, side } = this.roadAt(x, z, STAGE_CORRIDOR);
-      if (d < width / 2 + 7 || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || r() > forestDensity(x, z)) continue;
+      if (d < width / 2 + 7 || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || r() > this.forestAt(x, z, s, d)) continue;
       const scale = 0.7 + r() * 0.9;
       this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale });
     }
@@ -354,6 +357,24 @@ export class Stage extends World {
     const lm = this.landmarks[k]!;
     const ramp = lm.kind === 'lake' ? 25 : 12;
     return { lm, t: smooth(lm.from, lm.from + ramp, s) * (1 - smooth(lm.to - ramp, lm.to, s)) };
+  }
+
+  /** How dense the forest is (0–1) at (x, z), `d` m from the centre line at s. */
+  forestAt(x: number, z: number, s: number, d: number): number {
+    const f = this.def.forest;
+    if (!f) return forestNoise(x, z);
+    const n = FOREST_OFFSETS.length;
+    const i = Math.min(this.xs.length - 2, Math.max(0, Math.round(s)));
+    // Left of the direction of travel (heading 0 = +Z, left = +X) is the first half of each row.
+    const half = (x - this.xs[i]!) * (this.zs[i + 1]! - this.zs[i]!) - (z - this.zs[i]!) * (this.xs[i + 1]! - this.xs[i]!) >= 0 ? 0 : n;
+    const rows = f.length / (2 * n);
+    const r = Math.min(rows - 1, Math.max(0, s / FOREST_STEP));
+    const o = Math.min(n - 1, Math.max(0, (d - FOREST_OFFSETS[0]!) / (FOREST_OFFSETS[1]! - FOREST_OFFSETS[0]!)));
+    const at = (ri: number, oi: number) => (f.charCodeAt(ri * 2 * n + half + oi) - 97) / 25;
+    const [r0, o0] = [Math.floor(r), Math.floor(o)];
+    const [r1, o1] = [Math.min(rows - 1, r0 + 1), Math.min(n - 1, o0 + 1)];
+    const [tr, to] = [r - r0, o - o0];
+    return (at(r0, o0) * (1 - to) + at(r0, o1) * to) * (1 - tr) + (at(r1, o0) * (1 - to) + at(r1, o1) * to) * tr;
   }
 
   /** Does forest grow here? `edge` is the distance from the road edge. */
@@ -604,6 +625,22 @@ export class Stage extends World {
 const RUNOUT_EXTRA = 160;
 
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
+const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU';
+const FOREST_ROW = 2 * FOREST_OFFSETS.length;
+
+/** The forest row nearest s m along the road, clamped to the data. */
+function forestRow(forest: string, s: number): string {
+  const i = Math.min(forest.length / FOREST_ROW - 1, Math.max(0, Math.round(s / FOREST_STEP)));
+  return forest.slice(i * FOREST_ROW, (i + 1) * FOREST_ROW);
+}
+
+/** Forest rows every FOREST_STEP m from 0 to `length`, each from `row(s)`. */
+function forestRows(length: number, row: (s: number) => string): string {
+  let out = '';
+  for (let s = 0; s <= length; s += FOREST_STEP) out += row(s);
+  return out;
+}
+
 function withRunout(road: RealStagePart['road']): RealStagePart['road'] {
   const [x1, z1, y1, w = 6] = road[road.length - 1]!;
   const [x0, z0] = road[road.length - 2]!;
@@ -643,11 +680,12 @@ function realStages(
     recordsSince,
     ...(season === 'winter' ? { winter: true } : season === 'autumn' ? { autumn: true } : {}),
     ...(light[i] ? { light: light[i] } : {}),
-    credit: `${source}, del ${i + 1} av ${parts.length} · kartdata © OpenStreetMap contributors (ODbL) · höjd EU-DEM, Copernicus`,
+    credit: `${source}, del ${i + 1} av ${parts.length} · kartdata © OpenStreetMap contributors (ODbL) · höjd EU-DEM, Copernicus${FOREST[part.name] ? FOREST_CREDIT : ''}`,
     points: withRunout(part.road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
     spurs: part.spurs.map((points) => ({ points, width: 5, surface })),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
     ...(LANDMARKS[part.name] ? { landmarks: LANDMARKS[part.name] } : {}),
+    ...(FOREST[part.name] ? { forest: FOREST[part.name] } : {}),
   }));
 }
 
@@ -760,6 +798,11 @@ function reversed(def: StageDef): StageDef {
     name: `${def.name} baklänges`,
     points: withRunout(road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
     ...(def.landmarks ? { landmarks: def.landmarks.map((lm) => ({ ...lm, side: (lm.side === 0 ? 0 : -lm.side) as Landmark['side'], from: r - lm.to, to: r - lm.from })) } : {}),
+    // Mirrored along the road, and left and right swap.
+    ...(def.forest ? { forest: forestRows(r, (s) => {
+          const row = forestRow(def.forest!, r - s);
+          return row.slice(FOREST_OFFSETS.length) + row.slice(0, FOREST_OFFSETS.length);
+        }) } : {}),
   };
 }
 
@@ -786,6 +829,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean): Sta
   const road: RealStagePart['road'] = [];
   const spurs: { x: number; z: number }[][] = [];
   const landmarks: Landmark[] = [];
+  const starts: number[] = [];
   let [ox, oz, oy, os] = [0, 0, 0, 0];
   parts.forEach((part, i) => {
     const a = part.road;
@@ -809,20 +853,29 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean): Sta
       // The same junction is in both parts where they overlap.
       if (!spurs.some((s) => Math.hypot(s[0]!.x - moved[0]!.x, s[0]!.z - moved[0]!.z) < 10)) spurs.push(moved);
     }
+    starts.push(os);
     for (const lm of LANDMARKS[part.name] ?? [])
       if (!next || lm.from < along) landmarks.push({ ...lm, from: lm.from + os, to: (next ? Math.min(lm.to, along) : lm.to) + os });
     if (next) [ox, oz, oy, os] = [ox + a[k]![0], oz + a[k]![1], oy + a[k]![2], os + along];
   });
+  const forest = parts.every((p) => FOREST[p.name])
+    ? forestRows(starts[starts.length - 1]! + (FOREST[parts[parts.length - 1]!.name]!.length / FOREST_ROW - 1) * FOREST_STEP, (s) => {
+        let i = 0;
+        while (i + 1 < starts.length && starts[i + 1]! <= s) i++;
+        return forestRow(FOREST[parts[i]!.name]!, s - starts[i]!);
+      })
+    : undefined;
   return {
     name: `${parts[0]!.name}–${parts[parts.length - 1]!.name}`,
     version: '1.0.0',
     recordsSince: '1.0.0',
     ...(winter ? { winter } : {}),
-    credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · höjd EU-DEM, Copernicus`,
+    credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · höjd EU-DEM, Copernicus${forest ? FOREST_CREDIT : ''}`,
     points: withRunout(road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
     spurs: spurs.map((points) => ({ points, width: 5, surface })),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
     landmarks,
+    ...(forest ? { forest } : {}),
     legs: parts.map((p) => p.name),
   };
 }

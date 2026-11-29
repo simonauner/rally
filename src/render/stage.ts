@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { STAGE_CORRIDOR, START_S, forestDensity, terrainHills, type Stage } from '../physics/stage';
+import { STAGE_CORRIDOR, START_S, terrainHills, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
 import { COLORS } from './terrain';
 import { buildLandmarks } from './landmarks';
@@ -431,7 +431,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
           const dk = Math.hypot(stage.xs[near[u]!]! - x, stage.zs[near[u]!]! - z);
           if (dk < d) [d, k] = [dk, near[u]!];
         }
-        const keep = forestDensity(x, z) * (1 - 0.6 * smooth(150, EDGE_FOREST, d));
+        const keep = stage.forestAt(x, z, k, d) * (1 - 0.6 * smooth(150, EDGE_FOREST, d));
         if (d < STAGE_CORRIDOR + 0.5 || r() > keep) continue;
         const leafy = !!stage.def.autumn && r() < DECIDUOUS;
         const color = leafy ? AUTUMN_LEAVES[Math.floor(r() * AUTUMN_LEAVES.length)]! : palette[Math.floor(r() * palette.length)]!;

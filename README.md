@@ -72,6 +72,8 @@ the surrounding road, so there are no ledges on the inside of tight corners. Roa
 contributors, ODbL 1.0; the derived data in `src/physics/real/` is shared under the same licence.
 Along the road stands what the map shows: fields with fences and bales, red farmhouses, lakes and
 ponds, power lines, bridges over streams and the crowd at Colin's Crest (`src/physics/real/landmarks.ts`).
+On Bygdsiljum the forest is as dense as the laser-scanned crown cover in Skogliga grunddata (Skogsstyrelsen/SLU,
+`src/physics/real/forest.ts`), clear-cuts and all; elsewhere it varies in random patches.
 The scripts that generate the stages, including where on the map each special stage lies, are in
 `tools/stages/` (see the README there).
 The tests also run two fictional stages with known junctions and surfaces (`tests/stages.ts`).
