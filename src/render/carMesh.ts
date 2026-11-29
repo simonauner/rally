@@ -615,10 +615,10 @@ export class CarMesh {
   /** The lamp lens: faint glow by day, bright with the headlights on, off when the lamp is broken. The tail lights are always lit. */
   setLamps(on: boolean, lamps: number[], braking: boolean) {
     lamps.forEach((l, i) => (this.lampGlow[i]!.value = l >= LAMP_BROKEN ? 0 : on ? 2.4 * (1 - 0.6 * l) : 0.5));
-    // The lens glows brightly with the headlights on; even brighter under braking.
-    this.tailGlow.value = braking ? 4 : on ? 2.5 : 0.9;
+    // The lens glows brightly with the headlights on; even brighter under braking (a little less in the dark, where it blooms).
+    this.tailGlow.value = braking ? (on ? 3.4 : 4) : on ? 2.1 : 0.9;
     // The glow on the bumper, ground, smoke and dust shows in the dark (headlights on), much stronger under braking.
-    const tail = on ? (braking ? 3 : 1) : 0;
+    const tail = on ? (braking ? 2.1 : 0.7) : 0;
     this.tailLights.forEach((l) => (l.intensity = tail));
     this.bumperLights.forEach((l) => (l.intensity = tail * 0.8));
   }
