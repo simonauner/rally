@@ -13,20 +13,24 @@ past that, down onto the door's top corner and up under the roof. In each sectio
 glass's edge in its plane and arrives at the windscreen's edge in the windscreen's plane. The paint faces (body and
 doors) near the curve, outside the chord between the two edges or just inside it, are deleted, and a strip lofted
 through the curves takes their place in the body. It runs a little further than the deletion at both ends to cover
-the seams, under the roof's corner at the top. The cabin's side of the pillar stays.
+the seams; at the top its last rows bend onto the paint that is left (the roof's skin and its rolled edges), so the
+pillar runs into the roof's corner instead of ending in a cut. The cabin's side of the pillar stays.
 """
 
 import bmesh
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 PARTS = ['body', 'body_door_L', 'body_door_R']
 FOOT, TOP = np.array((0.62, 0.55, 0.47)), np.array((0.55, 0.84, 0.08))  # the left pillar's line (x, y, z)
 MEASURED = np.linspace(0.3, 0.7, 41)  # where both glasses flank the pillar: above the door's flank, below the side
 # window's rounded top corner
-SPAN = (-0.25, 0.8)  # where the old faces are deleted: from the door's top corner to just under the roof
-STRIP = (-0.27, 0.86)  # where the new strip runs: a little past the foot, and on up under the roof's skin
+SPAN = (-0.15, 0.8)  # where the old faces are deleted: from the door's top corner to just under the roof's corner
+STRIP = (-0.17, 0.9)  # where the new strip runs: a little past the foot, and on up under the roof's skin
 STEPS = np.linspace(*STRIP, 100)
+BLEND = (0.76, 0.9)  # along these the strip bends onto the roof's skin
 REACH = 0.13  # how far from the pillar's line the glass's edges are looked for
 NEAR = 0.07  # how far from the curve the old faces outside the chord are deleted
 CLOSE = 0.015  # old faces this close to the curve are deleted on either side of the chord
@@ -165,6 +169,31 @@ for name in PARTS:
     bm.to_mesh(me)
     bm.free()
     me.update()
+
+# Near the roof the strips bend onto the paint that is left (the roof's skin and its rolled edges), so each pillar
+# runs into the roof instead of ending in a cut.
+paint_left = []
+for name in PARTS:
+    me = bpy.data.objects[name].data
+    paint = [m.name for m in me.materials].index('paint')
+    co = [car(v.co) for v in me.vertices]
+    paint_left += [[co[i] for i in f.vertices] for f in me.polygons if f.material_index == paint]
+pts = [Vector(c) for poly in paint_left for c in poly]
+polys, k = [], 0
+for poly in paint_left:
+    polys.append(list(range(k, k + len(poly))))
+    k += len(poly)
+skin = BVHTree.FromPolygons(pts, polys)
+ramp = np.clip((STEPS - BLEND[0]) / (BLEND[1] - BLEND[0]), 0, 1)
+ramp = ramp * ramp * (3 - 2 * ramp)
+for strip, _ in strips:
+    for row, r in zip(strip, ramp):
+        if r == 0:
+            continue
+        for j, c in enumerate(row):
+            hit = skin.find_nearest(Vector(c), 0.06)[0]
+            if hit is not None:
+                row[j] = c + (np.array(hit) - c) * r
 
 me = bpy.data.objects['body'].data
 paint = [m.name for m in me.materials].index('paint')

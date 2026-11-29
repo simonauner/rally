@@ -29,7 +29,8 @@ SLAB = 0.006  # half thickness of a cross-section
 SPACING = 0.004  # of the samples of the body's paint
 UP = 0.3  # outline edges whose direction away from the glass rises at least this much (not the waist or the posts)
 NEAR = 4  # outline points a vertex's target is averaged over
-FRONT, FRONT_FADE = 0.12, 0.08  # the rail is taken off behind FRONT, fading in over FRONT_FADE: not the A-pillars
+FRONT, FRONT_FADE = 0.2, 0.05  # the rail is taken off behind FRONT, fading in over FRONT_FADE: up to the roof's corner,
+# where a_pillars.py takes over
 POST = (-0.64, -0.44, 0.79)  # the B-pillar posts, left alone: z range and the height below which they stand
 
 
