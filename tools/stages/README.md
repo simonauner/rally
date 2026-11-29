@@ -74,12 +74,12 @@ python3 -I tools/stages/landmarks.py > src/physics/real/landmarks.ts
 ## Forest density
 
 `forest.py` samples the crown cover (the vegetation ratio in Skogsstyrelsen's and SLU's Skogliga grunddata, from
-Lantmäteriet's laser scanning, 10 m cells) every 20 m along each route, out to 250 m on both sides. It reads only
-the tiles it needs from SLU's national GeoTIFF with HTTP range requests and keeps them in `<stage>/sgd/`. Stages
-without data get patches of noise instead. So far only Bygdsiljum:
+Lantmäteriet's laser scanning, 10 m cells) every 40 m along each route, out to 250 m on both sides. It reads only
+the tiles it needs from SLU's national GeoTIFF with HTTP range requests and keeps them in `<stage>/sgd/`. A part
+with more than a fifth of its samples outside the scanned area is left out and gets the game's noise instead.
 
 ```sh
-python3 -I tools/stages/forest.py bygdsiljum > src/physics/real/forest.ts
+python3 -I tools/stages/forest.py > src/physics/real/forest.ts
 ```
 
 With the current `route.json`, `elev.json` and the OSM extracts from November 2026 the scripts produce exactly the

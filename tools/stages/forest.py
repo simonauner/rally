@@ -1,5 +1,5 @@
 """Forest density along the stages from Skogliga grunddata (laser-scanned forest maps) -> src/physics/real/forest.ts.
-Usage: python3 -I tools/stages/forest.py bygdsiljum [more stages...] > src/physics/real/forest.ts
+Usage: python3 -I tools/stages/forest.py [stages...] > src/physics/real/forest.ts  (all stages if none given)
 Reads only the 128 x 128 tiles it needs from SLU's national GeoTIFF over HTTP range requests and keeps them in
 <stage>/sgd/. The value used is the vegetation ratio (Vegkvot, % of laser returns from vegetation), i.e. how much
 of the ground the crowns cover, sampled every STEP m along the route at OFFSETS m to each side."""
@@ -7,9 +7,10 @@ import json, math, os, struct, sys, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 URL = 'https://gis.slu.se/data/slu_skogliga_grunddata/SGD2/data/SGD2_Vegkvot.tif'
-STEP = 20
+STEP = 40
 OFFSETS = list(range(10, 251, 20))
 LEVELS = 26  # one letter a-z per value
+STAGES = ['varmskog', 'gardsjo', 'colins', 'bygdsiljum', 'back', 'andersvattnet', 'royalforest', 'angebackstorp', 'olme', 'kolksele', 'sarsjoliden', 'vannas', 'stensjon', 'lovhojden', 'vastervik', 'trafors']
 
 def get(a, n):
     req = urllib.request.Request(URL, headers={'User-Agent': 'rally-sim-stage-tools/0.1', 'Range': f'bytes={a}-{a + n - 1}'})
@@ -112,34 +113,36 @@ def stage(name):
     D = os.path.join(HERE, name); route = json.load(open(D + '/route.json'))
     parts = json.load(open(D + '/config.json'))['parts']
     R = Raster(os.path.join(D, 'sgd'))
-    P = [sweref(p['lat'], p['lon']) for p in route]; S = [0.0]
+    # Distances along the route in the same flat metres as pipeline.py, which the game's stages are built in.
+    LAT0, LON0 = route[0]['lat'], route[0]['lon']; KX = 111320 * math.cos(math.radians(LAT0)); KY = 110540
+    P = [((p['lon'] - LON0) * KX, (p['lat'] - LAT0) * KY) for p in route]; S = [0.0]
     for a, b in zip(P, P[1:]): S.append(S[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
-    def cover(e, n):
+    def cover(x, z):
+        e, n = sweref(LAT0 + z / KY, LON0 + x / KX)
         # Mean over 3 x 3 cells (30 m), so single gaps and single trees don't flicker.
         vs = [R.at(e + dx * 10, n + dz * 10) for dx in (-1, 0, 1) for dz in (-1, 0, 1)]
         vs = [v for v in vs if v is not None]
         return sum(vs) / len(vs) if vs else None
-    rows = []; i = 0
-    for d in range(0, int(S[-1]) + 1, STEP):
-        while i < len(S) - 2 and S[i + 1] < d: i += 1
+    def row(d):
+        i = max(0, min(len(S) - 2, next((k for k in range(len(S) - 1) if S[k + 1] >= d), len(S) - 2)))
         t = (d - S[i]) / ((S[i + 1] - S[i]) or 1); hx, hz = P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]; L = math.hypot(hx, hz) or 1
         x, z = P[i][0] + hx * t, P[i][1] + hz * t
         nx, nz = -hz / L, hx / L  # left of the direction of travel
-        rows.append([cover(x + nx * o * side, z + nz * o * side) for side in (1, -1) for o in OFFSETS])
-    vals = [v for r in rows for v in r if v is not None]
-    print(name, 'cover %:', 'min', min(vals), 'mean', round(sum(vals) / len(vals)), 'max', max(vals), 'missing', sum(v is None for r in rows for v in r), file=sys.stderr)
+        return [cover(x + nx * o * side, z + nz * o * side) for side in (1, -1) for o in OFFSETS]
     out = {}
     for pn, a, b in parts:
-        chars = []
-        for r in rows[a // STEP:b // STEP + 1]:
-            # Missing data (outside the scanned area) counts as ordinary forest.
-            chars.append(''.join(chr(97 + round(min(100, 60 if v is None else v) / 100 * (LEVELS - 1))) for v in r))
-        out[pn] = ''.join(chars)
+        rows = [row(d) for d in range(a, b + 1, STEP)]
+        vals = [v for r in rows for v in r if v is not None]
+        missing = 1 - len(vals) / (len(rows) * len(rows[0]))
+        print(f'{name} {pn}: cover {round(sum(vals) / len(vals)) if vals else "-"} %, missing {missing:.0%}', file=sys.stderr)
+        # A part mostly outside the scanned area keeps the game's noise; scattered gaps count as ordinary forest.
+        if missing > 0.2: continue
+        out[pn] = ''.join(chr(97 + round(min(100, 60 if v is None else v) / 100 * (LEVELS - 1))) for r in rows for v in r)
     return out
 
 if __name__ == '__main__':
     all_ = {}
-    for n in sys.argv[1:]: all_.update(stage(n))
+    for n in sys.argv[1:] or STAGES: all_.update(stage(n))
     print(f'''/**
  * Forest density along the stages: how much of the ground the tree crowns cover (0-1, as the letters a-z),
  * every {STEP} m along the road from the part's start, at each of FOREST_OFFSETS m to the left and then
