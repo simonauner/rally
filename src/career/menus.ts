@@ -353,15 +353,14 @@ async function tierMenu(
   }
 }
 
-/** Facts beside the championship's image: stages, length, prize money and best position (or what unlocks it). */
+/** Facts beside the championship's image: stages, length, prize money (or what unlocks it) and the difficulties won. */
 function championshipNote(career: CareerState, def: ChampionshipDef) {
   const place = bestPlace(career, def);
   const km = championshipKm(def).toFixed(1).replace(".", ",");
   return [
     `${def.legs.length} etapper`,
     `Totalt: ${km} km`,
-    championshipUnlocked(career, def) ? `Prispengar: ${formatMoney(championshipMedals(def, settings.difficulty, hasWon(career, def, settings.difficulty))[0]!.prize)} ${trophy(1)}` : unlockHint(career, def),
-    place && `<b>${trophy(place)}bäst ${place}:a</b>`,
+    championshipUnlocked(career, def) ? `Prispengar: ${formatMoney(championshipMedals(def, settings.difficulty, hasWon(career, def, settings.difficulty))[0]!.prize)}` : unlockHint(career, def),
     place === 1 && `Vunnet: ${difficultyTrophies(career, def, true)}`,
   ]
     .filter(Boolean)
