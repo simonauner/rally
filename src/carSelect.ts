@@ -7,6 +7,7 @@ import type { CarModel, CarParams } from './physics/params';
 import { carSpecs, FlatWorld, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
+import { ambientLevel } from './render/lighting';
 
 const num = (x: number, digits = 0) => x.toLocaleString('sv-SE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
@@ -118,6 +119,8 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
     wanted = m;
     // If you browse on during loading, only the last car is shown.
     if (!carModelReady(m)) return void loadCarModel(m).then(() => wanted === m && show(m, damage));
+    // The turntable is lit like day, whatever stage was driven last.
+    ambientLevel.value = 1;
     car = new Car(m.make(), new FlatWorld('asphalt'));
     if (damage) {
       Object.assign(car.damage, damage.body);

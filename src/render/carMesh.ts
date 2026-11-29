@@ -18,6 +18,7 @@ import { brenner5t } from './bodies/brenner5t';
 import { volpeTurbo } from './bodies/volpeTurbo';
 import { hoshi4wd } from './bodies/hoshi4wd';
 import { partGeometry, type ModelData } from './models/model';
+import { ambientLevel } from './lighting';
 
 
 const GLASS = new THREE.Color(0x2b3a42);
@@ -154,7 +155,8 @@ function shutLines(geo: THREE.BufferGeometry, paint: THREE.Color): THREE.LineSeg
   lines.setAttribute('position', pos);
   lines.setAttribute('normal', geo.getAttribute('normal'));
   lines.setIndex([...edges.values()].filter((e) => e.n === 1).flatMap((e) => [e.a, e.b]));
-  const mat = new THREE.LineBasicNodeMaterial({ color: paint.clone().multiplyScalar(0.3) });
+  const mat = new THREE.LineBasicNodeMaterial();
+  mat.colorNode = color(paint.clone().multiplyScalar(0.3)).mul(ambientLevel);
   // 2 mm out from the panel, so the line doesn't flicker into the paint.
   mat.positionNode = positionLocal.add(normalLocal.mul(0.002));
   const line = new THREE.LineSegments(lines, mat);

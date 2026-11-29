@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
 
@@ -22,12 +23,16 @@ export const LIGHTS: Record<Light, LightPreset> = {
   night: { sky: 0x020306, fog: [20, 140], hemi: [0x34406c, 0x0c0c14, 0.008], sun: [0x9fb3ff, 0.01], sunOffset: [30, 60, 40], headlights: true, outline: 0x000000 },
 };
 
+/** Unlit lines on the car (shut lines) dim with the ambient light, or they glow at night. 1 = day. */
+export const ambientLevel = uniform(1);
+
 export function applyLight(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, preset: LightPreset) {
   scene.background = new THREE.Color(preset.sky);
   scene.fog = new THREE.Fog(preset.sky, ...preset.fog);
   hemi.color.setHex(preset.hemi[0]);
   hemi.groundColor.setHex(preset.hemi[1]);
   hemi.intensity = preset.hemi[2];
+  ambientLevel.value = preset.hemi[2] / LIGHTS.day.hemi[2];
   sun.color.setHex(preset.sun[0]);
   sun.intensity = preset.sun[1];
 }
