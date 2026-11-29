@@ -130,7 +130,7 @@ export function stagePreviewHtml(def: StageDef, map = true): string {
   return `${image ? `<img class="banner" src="${image}" alt="">` : ''}<table class="specs">
     <tr><th>Tid på dygnet</th><td>${LIGHT_NAMES[def.light ?? 'day'] || 'dag'}</td></tr>
     <tr><th>Längd</th><td>${(length / 1000).toFixed(1).replace('.', ',')} km</td></tr>
-    <tr><th>Underlag</th><td>${shares.map(([s, k]) => `${SURFACES[s].name.toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}${def.winter ? ' · vinter' : ''}</td></tr>
+    <tr><th>Underlag</th><td>${shares.map(([s, k]) => `${SURFACES[s].name.toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}${def.winter ? ' · vinter' : def.autumn ? ' · höst' : ''}</td></tr>
     ${def.credit ? `<tr><th>Källa</th><td>${def.credit}</td></tr>` : ''}
   </table>${map ? stageMapHtml(def) : ''}`;
 }

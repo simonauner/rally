@@ -20,8 +20,9 @@ export const WEATHER_GRIP: Record<Weather, Partial<Record<SurfaceId, number>>> =
 /** How much slower a driver goes in this weather, for the opponents' times. */
 export const WEATHER_SLOWDOWN: Record<Weather, number> = { clear: 1, rain: 1.05, fog: 1.03, snowfall: 1.04 };
 
-/** Weather for a random number r in [0, 1): about three in four stages are dry. */
+/** Weather for a random number r in [0, 1): about three in four stages are dry (three in five in autumn). */
 export function rollWeather(def: StageDef, r: number): Weather {
   if (def.winter) return r < 0.14 ? 'snowfall' : r < 0.24 ? 'fog' : 'clear';
+  if (def.autumn) return r < 0.25 ? 'rain' : r < 0.4 ? 'fog' : 'clear';
   return r < 0.13 ? 'rain' : r < 0.23 ? 'fog' : 'clear';
 }

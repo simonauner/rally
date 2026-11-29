@@ -73,6 +73,8 @@ export interface StageDef {
   spurs?: Spur[];
   /** Winter stage: snow off the road and in the forest, even where the road is ploughed down to gravel. */
   winter?: boolean;
+  /** Autumn stage: birches and aspens in autumn colours among the spruces, withered ground, more rain and fog. */
+  autumn?: boolean;
   /** Time of day; day if not given. Only affects the graphics. */
   light?: Light;
   /** Source of the real map data, shown in the stage preview. */
@@ -606,7 +608,7 @@ export interface RealStagePart {
 }
 
 /**
- * Stages from a real road in parts, with the source credited: snowy winter road or summer gravel.
+ * Stages from a real road in parts, with the source credited: snowy winter road, or gravel in summer or autumn.
  * `light` gives the light per part (day if not given); `version` and `recordsSince` apply to all parts.
  * 1.1.0: landmarks from the map data (fields, farms, lakes, power lines, bridges); records still apply.
  * 1.2.0: bogs and clear-cuts.
@@ -614,17 +616,17 @@ export interface RealStagePart {
 function realStages(
   source: string,
   parts: RealStagePart[],
-  winter: boolean,
+  season: 'summer' | 'autumn' | 'winter',
   light: (Light | undefined)[] = [],
   version = '1.2.0',
   recordsSince = '1.0.0',
 ): StageDef[] {
-  const surface = winter ? ('snow' as const) : ('gravel' as const);
+  const surface = season === 'winter' ? ('snow' as const) : ('gravel' as const);
   return parts.map((part, i) => ({
     name: part.name,
     version,
     recordsSince,
-    ...(winter ? { winter } : {}),
+    ...(season === 'winter' ? { winter: true } : season === 'autumn' ? { autumn: true } : {}),
     ...(light[i] ? { light: light[i] } : {}),
     credit: `${source}, del ${i + 1} av ${parts.length} · kartdata © OpenStreetMap contributors (ODbL) · höjd EU-DEM, Copernicus`,
     points: withRunout(part.road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
@@ -642,7 +644,7 @@ function realStages(
 export const [STAGE_STORBERGET, STAGE_HOSJOALVEN, STAGE_ROJMYRBERGET, STAGE_FLARKAN] = realStages(
   'Andersvattnet i Rally Sweden',
   ANDERSVATTNET,
-  true,
+  'winter',
   [undefined, undefined, undefined, 'dusk'],
   '1.3.0',
   '1.1.0',
@@ -656,14 +658,14 @@ export const [STAGE_STORBERGET, STAGE_HOSJOALVEN, STAGE_ROJMYRBERGET, STAGE_FLAR
 export const [STAGE_ASJON, STAGE_ALTARLIDEN, STAGE_BERGTJARNEN, STAGE_TORPET, STAGE_TROLLBERGET] = realStages(
   'Bygdsiljum i Rally Sweden',
   BYGDSILJUM,
-  true,
+  'winter',
   [undefined, undefined, undefined, undefined, 'night'],
   '1.3.0',
   '1.1.0',
 ) as [StageDef, StageDef, StageDef, StageDef, StageDef];
 
 /** Bäck from Rally Sweden in three parts (see back.ts). The last part is run at dusk, like the afternoon loop. */
-export const [STAGE_NAS, STAGE_RICKLEAN, STAGE_VALSFABODA] = realStages('Bäck i Rally Sweden', BACK, true, [undefined, undefined, 'dusk']) as [
+export const [STAGE_NAS, STAGE_RICKLEAN, STAGE_VALSFABODA] = realStages('Bäck i Rally Sweden', BACK, 'winter', [undefined, undefined, 'dusk']) as [
   StageDef,
   StageDef,
   StageDef,
@@ -672,24 +674,24 @@ export const [STAGE_NAS, STAGE_RICKLEAN, STAGE_VALSFABODA] = realStages('Bäck i
 const ROYAL = 'i Royal Rally of Scandinavia';
 
 /** Värmskog in three parts (see real/varmskog.ts). The last part is run at dusk. */
-export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, false, [undefined, undefined, 'dusk']) as [
+export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk']) as [
   StageDef,
   StageDef,
   StageDef,
 ];
 /** Gårdsjö and Colins in two parts each (see real/gardsjo.ts, real/colins.ts). The first part is run at dawn. */
-export const [STAGE_BOTTEN, STAGE_RANNSJON] = realStages(`Gårdsjö ${ROYAL}`, GARDSJO, false, ['dawn']) as [StageDef, StageDef];
-export const [STAGE_LARSSATER, STAGE_STOR_JANGEN] = realStages(`Colins ${ROYAL}`, COLINS, false) as [StageDef, StageDef];
+export const [STAGE_BOTTEN, STAGE_RANNSJON] = realStages(`Gårdsjö ${ROYAL}`, GARDSJO, 'summer', ['dawn']) as [StageDef, StageDef];
+export const [STAGE_LARSSATER, STAGE_STOR_JANGEN] = realStages(`Colins ${ROYAL}`, COLINS, 'summer') as [StageDef, StageDef];
 /** Royal Forest in four parts (see real/royalForest.ts). */
-export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = realStages(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false) as [
+export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = realStages(`Royal Forest ${ROYAL}`, ROYAL_FOREST, 'summer') as [
   StageDef,
   StageDef,
   StageDef,
   StageDef,
 ];
 /** Ängebäckstorp and Ölme in two parts each (see real/angebackstorp.ts, real/olme.ts). The last part is run at dusk. */
-export const [STAGE_SUNDSTORP, STAGE_BACKELID] = realStages(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, false) as [StageDef, StageDef];
-export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME, false, [undefined, 'dusk']) as [StageDef, StageDef];
+export const [STAGE_SUNDSTORP, STAGE_BACKELID] = realStages(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, 'summer') as [StageDef, StageDef];
+export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME, 'summer', [undefined, 'dusk']) as [StageDef, StageDef];
 
 /**
  * A real stage driven backwards: the old finish's runout becomes the run-up to the start, a new runout is

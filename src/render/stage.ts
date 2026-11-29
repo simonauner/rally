@@ -8,6 +8,15 @@ const VERGE = 0x6f5a3e;
 const FOREST = 0x6f7d4c;
 /** Fields in late summer, mown grass on farm plots, bog sedge and clear-cut slash. */
 const AREA: Record<string, number> = { field: 0xaaa65c, farm: 0x86a04e, bog: 0xa09a64, clearcut: 0x8b7a52 };
+/** Autumn: stubble fields, yellowed grass on the farm plots, rust-brown bog and slash. */
+const AUTUMN_AREA: Record<string, number> = { field: 0xb9a46a, farm: 0xa49a4e, bog: 0xa9804c, clearcut: 0x8a6a46 };
+/** Withered grass and fallen leaves on the forest floor and the verge in autumn. */
+const AUTUMN_FOREST = 0x8c7c44;
+const AUTUMN_VERGE = 0x7a5d38;
+/** Birch, aspen and rowan crowns in autumn: mostly yellow, some orange and red, a few still green-yellow. */
+const AUTUMN_LEAVES = [0xe3b93a, 0xe3b93a, 0xd9a12c, 0xd9a12c, 0xcf7a2a, 0xb9482a, 0xa7a742];
+/** Share of the trees that are deciduous on autumn stages; the rest stay spruces. */
+const DECIDUOUS = 0.45;
 /** Snow-covered forest floor on winter stages. */
 const WINTER_FOREST = 0xf2f5f7;
 const BANK_SHADE = 0xaab9cd;
@@ -49,7 +58,8 @@ export function buildStage(stage: Stage): THREE.Group {
   const road = new THREE.Color();
   const side = new THREE.Color();
   const rand = rng(11);
-  const forest = stage.def.winter ? WINTER_FOREST : FOREST;
+  const forest = stage.def.winter ? WINTER_FOREST : stage.def.autumn ? AUTUMN_FOREST : FOREST;
+  const areaColors = stage.def.autumn ? AUTUMN_AREA : AREA;
   let count = 0;
   for (let j = 0; j <= nz; j++) {
     for (let i = 0; i <= nx; i++) {
@@ -60,8 +70,8 @@ export function buildStage(stage: Stage): THREE.Group {
       const hw = width / 2;
       const area = stage.def.winter ? null : stage.areaAt(s, lr);
       road.setHex(COLORS[surface]!);
-      side.setHex(stage.def.winter ? COLORS.snowbank! : surface === 'snow' ? COLORS.snow! : VERGE).lerp(c.setHex(forest), smooth(hw + 2, hw + 6, d));
-      if (area && area.lm.kind !== 'lake') side.lerp(c.setHex(AREA[area.lm.kind]!), area.t * smooth(hw + 3, hw + 7, d));
+      side.setHex(stage.def.winter ? COLORS.snowbank! : surface === 'snow' ? COLORS.snow! : stage.def.autumn ? AUTUMN_VERGE : VERGE).lerp(c.setHex(forest), smooth(hw + 2, hw + 6, d));
+      if (area && area.lm.kind !== 'lake') side.lerp(c.setHex(areaColors[area.lm.kind]!), area.t * smooth(hw + 3, hw + 7, d));
       c.copy(road).lerp(side, smooth(hw - 0.2, hw + 0.4, d)).multiplyScalar(0.93 + rand() * 0.14);
       // The inside of the snowbank facing the road lies in blue shadow, as in low winter sunlight.
       if (stage.def.winter) c.lerp(side.setHex(BANK_SHADE), 0.9 * smooth(hw + 0.1, hw + 0.7, d) * (1 - smooth(hw + 1.3, hw + 1.9, d)));
@@ -154,10 +164,14 @@ export function buildStage(stage: Stage): THREE.Group {
     group.add(gate);
   });
 
-  // Forest along the road (placed in the physics, where the trunks collide)
-  const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2.2, 8);
-  const trees = stage.trunks.filter((t) => !t.hidden);
+  // Forest along the road (placed in the physics, where the trunks collide). In autumn some of the trees are
+  // birches and aspens: the same trunks in the physics, only drawn differently.
+  const all = stage.trunks.filter((t) => !t.hidden);
+  const pick = rng(53);
+  const leafy = all.map(() => !!stage.def.autumn && pick() < DECIDUOUS);
+  const trees = all.filter((_, i) => !leafy[i]);
   const N = trees.length;
+  const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2.2, 8);
   const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshToonMaterial({ color: 0x6b4a32 }), N);
   // The crown as cone(s) around the trunk: y = the cone's centre, in the tree's scale. Winter spruces have three
   // tiers with snow on top of each, so green shows at the edges and underneath.
@@ -200,12 +214,15 @@ export function buildStage(stage: Stage): THREE.Group {
     l.mesh.castShadow = true;
     group.add(l.mesh);
   }
+  const broadleaf = all.filter((_, i) => leafy[i]);
+  if (broadleaf.length) group.add(buildBroadleaf(broadleaf));
 
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const snowy = stage.surfaces.includes('snow');
+  const autumn = !!stage.def.autumn;
   const kinds = [
-    { geo: new THREE.IcosahedronGeometry(0.7, 0), color: snowy ? 0x8a9a86 : 0x5c7a3e, every: 3, near: 1.0, far: 6.5, size: [0.6, 1.4] },
-    { geo: new THREE.ConeGeometry(0.25, 0.6, 5), color: snowy ? 0xb8b6a0 : 0x8f9a4c, every: 1.6, near: 0.5, far: 3.5, size: [0.6, 1.3] },
+    { geo: new THREE.IcosahedronGeometry(0.7, 0), color: snowy ? 0x8a9a86 : autumn ? 0x86703c : 0x5c7a3e, every: 3, near: 1.0, far: 6.5, size: [0.6, 1.4] },
+    { geo: new THREE.ConeGeometry(0.25, 0.6, 5), color: snowy ? 0xb8b6a0 : autumn ? 0xb09a52 : 0x8f9a4c, every: 1.6, near: 0.5, far: 3.5, size: [0.6, 1.3] },
     { geo: new THREE.DodecahedronGeometry(0.35, 0), color: 0x8a857c, every: 7, near: 0.6, far: 4, size: [0.4, 1.2] },
   ];
   const r = rng(23);
@@ -231,6 +248,48 @@ export function buildStage(stage: Stage): THREE.Group {
     inst.count = ki;
     inst.castShadow = k.every > 2;
     group.add(inst);
+  }
+  return group;
+}
+
+/**
+ * Birches and aspens in autumn colours: a slim white trunk and a rounded crown of two lumps, one colour per tree.
+ */
+function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number }[]): THREE.Group {
+  const group = new THREE.Group();
+  const n = trees.length;
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.2, 5, 7).translate(0, 2.5, 0), new THREE.MeshToonMaterial({ color: 0xe6e1d6 }), n);
+  // The lumps are white in the material and take the tree's colour per instance.
+  const leaves = new THREE.MeshToonMaterial({ color: 0xffffff });
+  const lumps = [
+    { mesh: new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.5, 1).scale(1, 1.35, 1).translate(0, 5.2, 0), leaves, n), dx: 0 },
+    { mesh: new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.0, 1).translate(0.75, 4.2, 0.2), leaves, n), dx: 1 },
+  ];
+  const mat = new THREE.Matrix4();
+  const scale = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const pos = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const color = new THREE.Color();
+  const r = rng(61);
+  trees.forEach((t, i) => {
+    // Birches are slimmer and taller than the spruces they stand among.
+    scale.set(t.scale * 0.9, t.scale * (0.95 + r() * 0.3), t.scale * 0.9);
+    q.setFromAxisAngle(up, r() * Math.PI * 2);
+    pos.set(t.x, t.y - 0.2, t.z);
+    mat.compose(pos, q, scale);
+    trunk.setMatrixAt(i, mat);
+    color.setHex(AUTUMN_LEAVES[Math.floor(r() * AUTUMN_LEAVES.length)]!).multiplyScalar(0.9 + r() * 0.15);
+    for (const l of lumps) {
+      l.mesh.setMatrixAt(i, mat);
+      l.mesh.setColorAt(i, color);
+    }
+  });
+  trunk.castShadow = true;
+  group.add(trunk);
+  for (const l of lumps) {
+    l.mesh.castShadow = true;
+    group.add(l.mesh);
   }
   return group;
 }
@@ -313,7 +372,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
       // Outside: the corridor's bank slope (0.12) levels out about 5 m higher. Inside: below the corridor.
       const y = out > 0 ? edgeY + lake * (40 * 0.12 * (1 - Math.exp(-out / 40)) + hilly * (terrainHills(x, z) - terrainHills(ex, ez))) : edgeY + 0.12 * out - RING_SINK;
       c.setHex(forest);
-      if (!stage.def.winter && a && a.lm.kind !== 'lake') c.lerp(area.setHex(AREA[a.lm.kind]!), a.t);
+      if (!stage.def.winter && a && a.lm.kind !== 'lake') c.lerp(area.setHex((stage.def.autumn ? AUTUMN_AREA : AREA)[a.lm.kind]!), a.t);
       positions.push(x, y, z);
       colors.push(c.r, c.g, c.b);
       index[v] = positions.length / 3 - 1;
