@@ -280,7 +280,10 @@ def colour_wheel(wheel):
     for p in wheel.data.polygons:
         u, v = sum((uv[i].uv for i in p.loop_indices), Vector((0, 0))) / p.loop_total
         r, g, b = img[int(v % 1 * (h - 1)), int(u % 1 * (w - 1))]
-        mats.append('gold' if r > 0.35 and r > 1.4 * b and g > 0.6 * r else 'rubber')
+        # A few long triangles from the rim's lip out over the sidewall sample gold; the rim ends at 0.25 m.
+        out = max(np.hypot(to_car(wheel.data.vertices[i].co)[2] - WHEELS[0][0], to_car(wheel.data.vertices[i].co)[1] - WHEELS[0][1])
+                  for i in p.vertices) > 0.26
+        mats.append('gold' if r > 0.35 and r > 1.4 * b and g > 0.6 * r and not out else 'rubber')
     set_materials(wheel)
     wheel.data.polygons.foreach_set('material_index', [M[m] for m in mats])
 
