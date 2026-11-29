@@ -25,7 +25,7 @@ export const CAR_PRICES: Record<string, number> = {
   'Brenner 5T Coupé': 85000,
   'Sora 2.0 Turbo': 72000,
   'Hoshi 2.0 4WD': 75000,
-  'Volpe 2.0 Turbo 16V': 80000,
+  'Volpe 2.0 Turbo 16V': 90000,
   // More than any rally car: something to save up for late in the career, for fun rather than to win.
   'Kvarn Terra 2.0T AWD': 120000,
 };
