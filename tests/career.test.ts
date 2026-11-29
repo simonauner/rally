@@ -36,7 +36,7 @@ const CAR = 'Kvarn 240 GL';
   c = buyUpgrade(c, CAR, 'rallytyres') as typeof c;
   check('already fitted', buyUpgrade(c, CAR, 'rallytyres') === 'maxed', 'rejected');
   const turbo = buyCar(c, 'Kvarn 240 Turbo');
-  check('buy car', typeof turbo === 'object' && !!turbo.garage['Kvarn 240 Turbo'] && turbo.money === c.money - 15000, typeof turbo === 'object' ? Object.keys(turbo.garage).join(', ') : turbo);
+  check('buy car', typeof turbo === 'object' && !!turbo.garage['Kvarn 240 Turbo'] && turbo.money === c.money - 25000, typeof turbo === 'object' ? Object.keys(turbo.garage).join(', ') : turbo);
   const a = claimDailyBonus(c, '2026-11-26');
   const b = claimDailyBonus(a.career, '2026-11-26');
   const d = claimDailyBonus(b.career, '2026-11-27');

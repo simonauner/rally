@@ -17,12 +17,12 @@ export const DAILY_BONUS = 500;
 /** What the cars cost at the dealer. Class 2 is priced so that a player who also upgraded in class 1 has to save up after unlocking it. */
 export const CAR_PRICES: Record<string, number> = {
   'Kvarn 240 GL': 6000,
-  'Kvarn 240 Turbo': 15000,
+  'Kvarn 240 Turbo': 25000,
   'Ljung 1600 S': 9000,
   'Ljung 2000 16V': 50000,
-  'Henry 1800': 58000,
+  'Henry 1800': 65000,
   'Henry 2.0 Turbo 4x4': 70000,
-  'Brenner 5T Coupé': 65000,
+  'Brenner 5T Coupé': 85000,
   'Sora 2.0 Turbo': 72000,
   'Hoshi 2.0 4WD': 75000,
   'Volpe 2.0 Turbo 16V': 80000,
