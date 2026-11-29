@@ -64,6 +64,9 @@ function checkStage(def: StageDef): StageCheck[] {
     check(`${def.name}: surface mirrored`, mirrored, back.map(([i, , to]) => `${to}@${i}`).join(' '));
   }
 
+  // A long run joins stages the driver already finishes one by one; driving it again doubled the test time.
+  if (FULL_STAGES.includes(def)) return out;
+
   const tyre = bestTyre(def);
   const car = makeCar(stage, tyre);
   // Lower speed where grip is worse, like a driver adapting to the surface.
