@@ -5,7 +5,7 @@ import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
 import { CARS, kvarn240, henryTurbo4x4 } from '../src/physics/params';
 import { STAGES } from '../src/physics/stage';
-import { WEATHER_SLOWDOWN } from '../src/physics/weather';
+import { rollWeather, WEATHER_SLOWDOWN } from '../src/physics/weather';
 import { carSpecs } from '../src/physics/specs';
 import { checkRun, settleWeek, traceOf, TRACE_HZ, weeklyChallenge, weeklyPrize } from '../src/career/weekly';
 import { Stage, START_S } from '../src/physics/stage';
@@ -157,6 +157,28 @@ const CAR = 'Kvarn 240 GL';
   const dryLeg = raceLeg(fresh.rivals!, def.legs, 0, [90], 7)[0]!.times[0]!;
   const wetLeg = raceLeg(fresh.rivals!, def.legs, 0, [90], 7, [1.05])[0]!.times[0]!;
   check('rivals: weather', same && wetLeg > dryLeg * 1.03, `dry ${dryLeg.toFixed(1)} s, rain ${wetLeg.toFixed(1)} s`);
+  // Weather between stages: wet weather sometimes stays on to the next stage and sometimes clears, never out of season.
+  {
+    let wet = 0, stays = 0, clears = 0, outOfSeason = 0, legs = 0, wetLegs = 0, expected = 0;
+    for (const c of CHAMPIONSHIPS)
+      for (let seed = 0; seed < 400; seed++) {
+        const p = newProgress(c, 'Kvarn 240 GL', seed);
+        const w = c.legs.map((_, i) => legWeather(p, i));
+        c.legs.forEach((name, i) => {
+          const winter = STAGES.find((s) => s.name === name)?.winter;
+          if (w[i] === (winter ? 'rain' : 'snowfall')) outOfSeason++;
+          const stage = STAGES.find((s) => s.name === name)!;
+          legs++;
+          if (w[i] !== 'clear') wetLegs++;
+          expected += Array.from({ length: 100 }, (_, k) => rollWeather(stage, k / 100)).filter((x) => x !== 'clear').length / 100;
+          if (i === 0 || w[i - 1] === 'clear') return;
+          wet++;
+          if (w[i] === w[i - 1]) stays++;
+          if (w[i] === 'clear') clears++;
+        });
+      }
+    check('weather: carries over between stages, but not always', outOfSeason === 0 && Math.abs(wetLegs - expected) / legs < 0.04 && stays / wet > 0.4 && stays / wet < 0.7 && clears / wet > 0.25, `wet ${((wetLegs / legs) * 100).toFixed(0)} % of stages (single stages ${((expected / legs) * 100).toFixed(0)} %); after a wet stage: same ${((stays / wet) * 100).toFixed(0)} %, dry ${((clears / wet) * 100).toFixed(0)} %`);
+  }
   // Old progress without rivals gets a field afterwards.
   const old = { id: def.id, car: 'Kvarn 240 GL', leg: 1, times: [91], damage: null };
   const caught = raceRivals(old, 94);
