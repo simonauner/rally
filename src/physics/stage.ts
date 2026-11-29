@@ -153,6 +153,10 @@ const smooth = (a: number, b: number, x: number) => {
 /** The rolling hills of the terrain away from the road (m), also used by the scenery beyond the corridor. */
 export const terrainHills = (x: number, z: number) => 1.8 * Math.sin(x * 0.021 + 1) * Math.cos(z * 0.017) + 0.9 * Math.sin(z * 0.043 + x * 0.029);
 
+/** How dense the forest is at (x, z), 0.1–1: patches of thin and thick forest a few hundred metres across. */
+export const forestDensity = (x: number, z: number) =>
+  Math.min(1, Math.max(0.1, 0.6 + 0.45 * Math.sin(x * 0.0061 + 2) * Math.cos(z * 0.0047 + 1) + 0.25 * Math.sin((x - z) * 0.013)));
+
 /**
  * Stage along a spline (centripetal Catmull-Rom) through the control points.
  * The road is flat across; beyond it comes a ditch and then hilly terrain.
@@ -321,7 +325,7 @@ export class Stage extends World {
       const x = minX - STAGE_CORRIDOR + r() * (maxX - minX + 2 * STAGE_CORRIDOR);
       const z = minZ - STAGE_CORRIDOR + r() * (maxZ - minZ + 2 * STAGE_CORRIDOR);
       const { d, width, s, side } = this.roadAt(x, z, STAGE_CORRIDOR);
-      if (d < width / 2 + 7 || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2)) continue;
+      if (d < width / 2 + 7 || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || r() > forestDensity(x, z)) continue;
       const scale = 0.7 + r() * 0.9;
       this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale });
     }
@@ -353,7 +357,7 @@ export class Stage extends World {
   }
 
   /** Does forest grow here? `edge` is the distance from the road edge. */
-  private wooded(s: number, side: number, edge: number): boolean {
+  wooded(s: number, side: number, edge: number): boolean {
     if (this.areaAt(s, side)) return false;
     for (const lm of this.landmarks) {
       const ds = Math.abs(s - lm.from);
