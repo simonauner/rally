@@ -31,10 +31,21 @@ interface EngineSound {
   raspHz: number;
   /** Rasp strength: base, per throttle and per strain above 4,500 rpm. */
   rasp: [number, number, number];
-  /** Turbo whistle: volume at full boost and pitch in Hz at no and at full boost. */
-  turbo?: { level: number; hz: [number, number] };
+  turbo?: TurboSound;
+  /** A bigger turbo's sound, blended in as the boost is raised from `bar[0]` (factory) to `bar[1]`. */
+  bigTurbo?: TurboSound & { bar: [number, number] };
   /** Exhaust rattle (anti-lag) when shifting or lifting with boost: strength of the bangs. */
   crackle?: number;
+}
+
+interface TurboSound {
+  /** Whistle volume at full boost, and its pitch in Hz at no and at full boost. */
+  level: number;
+  hz: [number, number];
+  /** Rushing air around the whistle's pitch, volume at full boost. */
+  hiss?: number;
+  /** Blow-off when boost is released on a shift or lift: volume and length in seconds. */
+  blowoff?: [number, number];
 }
 
 /** Big low-revving inline four: soft rumbling exhaust note with the firing frequency and its second harmonic, weak half orders. */
@@ -72,8 +83,11 @@ const BOXER: EngineSound = {
   harmonic: (k) => BOXER_ORDERS[k] ?? (k % 2 === 0 ? 0.02 : 0.01),
   drive: [0.35, 0.55],
   rasp: [0.25, 0.15, 0.6],
-  // The recording whistles around 1.0–1.7 kHz and lingers a while after throttle application.
-  turbo: { level: 0.035, hz: [900, 1700] },
+  // A recording of the original whistles thinly from 6.3 to 9.6 kHz as boost builds, and blows off with a broad
+  // hiss of ~0.4 s when the throttle is released.
+  turbo: { level: 0.02, hz: [6300, 9600], hiss: 0.01, blowoff: [0.08, 0.4] },
+  // A recording of a later model with a bigger turbo: a louder, lower rushing whistle at 2.5–3.6 kHz.
+  bigTurbo: { level: 0.035, hz: [2500, 3600], hiss: 0.05, blowoff: [0.18, 0.6], bar: [1.1, 1.5] },
   crackle: 1,
 };
 
@@ -87,6 +101,22 @@ const FIVE: EngineSound = {
 
 /** Group A engine: big turbo inline four with anti-lag. */
 const RALLY_FOUR: EngineSound = { ...BIG_FOUR, turbo: { level: 0.03, hz: [1000, 1900] }, crackle: 0.8 };
+
+/** The turbo's sound at this boost: the factory one, blended towards the big one as the boost is raised. */
+function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
+  const a = es.turbo;
+  const b = es.bigTurbo;
+  if (!a || !b) return a;
+  const k = Math.min(1, Math.max(0, (bar - b.bar[0]) / (b.bar[1] - b.bar[0])));
+  const mix = (x: number, y: number) => x + (y - x) * k;
+  const bo = (s: TurboSound) => s.blowoff ?? [0, 0];
+  return {
+    level: mix(a.level, b.level),
+    hz: [mix(a.hz[0], b.hz[0]), mix(a.hz[1], b.hz[1])],
+    hiss: mix(a.hiss ?? 0, b.hiss ?? 0),
+    blowoff: [mix(bo(a)[0], bo(b)[0]), mix(bo(a)[1], bo(b)[1])],
+  };
+}
 
 const ENGINE_SOUND: Record<string, EngineSound> = {
   'Ljung 1600 S': SMALL_FOUR,
@@ -120,6 +150,8 @@ export class Sound {
   private slipFilter!: BiquadFilterNode;
   private turboOsc!: OscillatorNode;
   private turboGain!: GainNode;
+  private hissFilter!: BiquadFilterNode;
+  private hissGain!: GainNode;
   /** Boost 0–1, which builds and drops with a delay. */
   private boost = 0;
   private lastT = 0;
@@ -223,6 +255,8 @@ export class Sound {
 
     src.loop = true;
     src.start();
+    [this.hissFilter, this.hissGain] = this.noiseBranch(src, 'bandpass');
+    this.hissFilter.Q.value = 2;
     [this.rollFilter, this.rollGain] = this.noiseBranch(src, 'lowpass');
     [this.slipFilter, this.slipGain] = this.noiseBranch(src, 'bandpass');
   }
@@ -283,7 +317,7 @@ export class Sound {
     this.raspDepth.gain.setTargetAtTime(rasp, t, tau);
     this.intakeFilter.frequency.setTargetAtTime(es.intakeHz[0] + es.intakeHz[1] * rev + es.intakeHz[2] * half, t, tau);
     this.intakeGain.gain.setTargetAtTime(thr * (es.intake[0] + es.intake[1] * rev + es.intake[2] * strain), t, tau);
-    this.turbo(es, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, dtn.gear, t);
+    this.turbo(es, car.params.engine.turbo?.bar ?? 0, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, dtn.gear, t);
 
     // Tyres: rolling noise by speed, slip sound by how much the wheels slide.
     let slip = 0;
@@ -313,25 +347,57 @@ export class Sound {
   }
 
   /** Boost and the turbo tone, and the rattle when boost is released on a shift or lift. */
-  private turbo(es: EngineSound, rpm: number, thr: number, gear: number, t: number) {
+  private turbo(es: EngineSound, bar: number, rpm: number, thr: number, gear: number, t: number) {
     const dt = Math.min(0.1, t - this.lastT);
     this.lastT = t;
     // Boost comes above ~3,000 rpm at full throttle; builds in ~0.4 s and releases in ~0.15 s.
     // thr is 0 while the gear changes, so boost is released on every shift.
     const target = thr * Math.min(1, Math.max(0, (rpm - 3000) / 2500));
     this.boost += (target - this.boost) * (1 - Math.exp(-dt / (target > this.boost ? 0.4 : 0.15)));
-    const tb = es.turbo;
-    this.turboOsc.frequency.setTargetAtTime(tb ? tb.hz[0] + (tb.hz[1] - tb.hz[0]) * this.boost : 1000, t, 0.05);
+    const tb = turboSound(es, bar);
+    const hz = tb ? tb.hz[0] + (tb.hz[1] - tb.hz[0]) * this.boost : 1000;
+    this.turboOsc.frequency.setTargetAtTime(hz, t, 0.05);
     this.turboGain.gain.setTargetAtTime(tb ? tb.level * this.boost ** 2 : 0, t, 0.05);
+    this.hissFilter.frequency.setTargetAtTime(hz, t, 0.05);
+    this.hissGain.gain.setTargetAtTime((tb?.hiss ?? 0) * this.boost ** 2, t, 0.05);
 
     const shifted = gear !== this.lastGear && this.lastGear > 0;
     const lifted = this.lastThr > 0.7 && thr < 0.2;
     this.lastGear = gear;
     this.lastThr = thr;
-    if (es.crackle && (shifted || lifted) && this.boost > 0.3 && t > this.crackleUntil) {
+    if ((shifted || lifted) && this.boost > 0.3 && t > this.crackleUntil) {
       this.crackleUntil = t + 0.4;
-      this.crackle(es.crackle * this.boost, t);
+      if (es.crackle) this.crackle(es.crackle * this.boost, t);
+      if (tb?.blowoff) this.blowoff(tb.blowoff[0] * this.boost, tb.blowoff[1], hz, t);
     }
+  }
+
+  /** The blow-off valve: a hiss that falls from the whistle's pitch, and the whistle itself dropping away. */
+  private blowoff(amp: number, len: number, hz: number, t: number) {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 1.2;
+    f.frequency.setValueAtTime(hz, t);
+    f.frequency.exponentialRampToValueAtTime(hz * 0.4, t + len);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(amp, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t, Math.random());
+    src.stop(t + len + 0.05);
+    const osc = ctx.createOscillator();
+    osc.frequency.setValueAtTime(hz, t);
+    osc.frequency.exponentialRampToValueAtTime(hz * 0.5, t + len * 0.7);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(amp * 0.3, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + len * 0.7);
+    osc.connect(og).connect(this.master);
+    osc.start(t);
+    osc.stop(t + len);
   }
 
   /**
