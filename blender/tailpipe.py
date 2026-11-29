@@ -47,6 +47,24 @@ def exhaust_object():
     return obj
 
 
+def press(objects, xs, zs, to_y, below=None):
+    """Moves the objects' vertices within x range xs and z range zs that lie below `below` (default to_y) to height
+    to_y: flattens flaps onto a plane or cuts a notch in a lower edge without opening a hole."""
+    below = to_y if below is None else below
+    n = 0
+    for name in objects:
+        obj = bpy.data.objects[name]
+        mw, inv = obj.matrix_world, obj.matrix_world.inverted()
+        for v in obj.data.vertices:
+            w = mw @ v.co
+            if xs[0] < w.x < xs[1] and zs[0] < -w.y < zs[1] and w.z < below:
+                w.z = to_y
+                v.co = inv @ w
+                n += 1
+        obj.data.update()
+    print(f'pressed {n} vertices to y = {to_y}')
+
+
 def build(pipes, y, r, mouth_z, silencer):
     """pipes: the x of each tailpipe at height y, radius r, its mouth at mouth_z; silencer: (x, y, half-width,
     half-height, rear z, front z). The pipes start inside the silencer."""
