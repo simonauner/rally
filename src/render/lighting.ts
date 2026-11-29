@@ -13,14 +13,16 @@ interface LightPreset {
   headlights: boolean;
   /** Cel-shading outline colour; must be darker than the scene, or it shows as light lines. */
   outline: number;
+  /** Bloom strength around the lamps' lenses; only the dark makes them glow out into the picture. */
+  bloom: number;
 }
 
 /** Lighting per time of day. Day is what has always been there; the rest are darker with a lower sun. */
 export const LIGHTS: Record<Light, LightPreset> = {
-  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xe8f3ff, 0x8a7a5a, 1.1], sun: [0xfff1d6, 2.4], sunOffset: [40, 70, -30], headlights: false, outline: 0x1c1c24 },
-  dawn: { sky: 0xe8c3a8, fog: [80, 380], hemi: [0xc4c8e4, 0x5a4c58, 0.7], sun: [0xffb47a, 1.7], sunOffset: [70, 16, 40], headlights: true, outline: 0x1c1c24 },
-  dusk: { sky: 0x6a6a96, fog: [50, 260], hemi: [0x8088bc, 0x2e2838, 0.4], sun: [0xff8a5c, 0.6], sunOffset: [-70, 10, 30], headlights: true, outline: 0x101018 },
-  night: { sky: 0x020306, fog: [20, 140], hemi: [0x34406c, 0x0c0c14, 0.008], sun: [0x9fb3ff, 0.01], sunOffset: [30, 60, 40], headlights: true, outline: 0x000000 },
+  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xe8f3ff, 0x8a7a5a, 1.1], sun: [0xfff1d6, 2.4], sunOffset: [40, 70, -30], headlights: false, outline: 0x1c1c24, bloom: 0 },
+  dawn: { sky: 0xe8c3a8, fog: [80, 380], hemi: [0xc4c8e4, 0x5a4c58, 0.7], sun: [0xffb47a, 1.7], sunOffset: [70, 16, 40], headlights: true, outline: 0x1c1c24, bloom: 0.4 },
+  dusk: { sky: 0x6a6a96, fog: [50, 260], hemi: [0x8088bc, 0x2e2838, 0.4], sun: [0xff8a5c, 0.6], sunOffset: [-70, 10, 30], headlights: true, outline: 0x101018, bloom: 0.7 },
+  night: { sky: 0x020306, fog: [20, 140], hemi: [0x34406c, 0x0c0c14, 0.008], sun: [0x9fb3ff, 0.01], sunOffset: [30, 60, 40], headlights: true, outline: 0x000000, bloom: 1 },
 };
 
 /** Unlit lines on the car (shut lines) dim with the ambient light, or they glow at night. 1 = day. */
@@ -47,6 +49,8 @@ const LAMP_POS = [
 export class Headlights {
   readonly group = new THREE.Group();
   private spots: THREE.SpotLight[];
+  /** Faint light thrown back onto the car by the lit snow around it, so the body isn't a black silhouette. */
+  private bounce = new THREE.PointLight(0xd8e0ff, 0, 7, 2);
 
   constructor() {
     this.spots = LAMP_POS.map(([x, y, z]) => {
@@ -57,6 +61,9 @@ export class Headlights {
       this.group.add(s, s.target);
       return s;
     });
+    // Above and a little behind the car, so it reaches the roof, the sides and the rear.
+    this.bounce.position.set(0, 2.6, -1.2);
+    this.group.add(this.bounce);
   }
 
   update(car: Car) {
@@ -66,5 +73,6 @@ export class Headlights {
       const dmg = car.lamps[i]!;
       s.intensity = dmg >= LAMP_BROKEN ? 0 : 12 * (1 - 0.6 * dmg);
     });
+    this.bounce.intensity = (0.5 * (this.spots[0]!.intensity + this.spots[1]!.intensity)) / 50;
   }
 }
