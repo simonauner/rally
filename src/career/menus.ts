@@ -794,22 +794,26 @@ async function startChampionship(
   showCar: ShowCar,
   scenery: Scenery,
 ): Promise<Launch | null> {
-  let c: "go" | "legs" | "back";
+  let c: "go" | "legs" | "difficulty" | "back" | undefined;
   while (
-    (c = await showMenu<"go" | "legs" | "back">({
+    (c = await showMenu<"go" | "legs" | "difficulty" | "back">({
       title: def.name,
       side: true,
       body: `<img class="banner" src="${CHAMPIONSHIP_IMAGES[def.id]}" alt=""><div>Klass ${def.tier}. Etapper: ${def.legs.join(", ")}.</div><div>Du kör mot ${RIVAL_COUNT} andra förare, och totaltiden avgör placeringen. Omstart finns inte.</div>`,
       aside: resultsHtml(career, def),
       items: [
         { label: "Välj bil och starta", value: "go" },
+        { label: "Motståndare", detail: DIFFICULTY_LABEL[settings.difficulty], value: "difficulty" },
         { label: "Se etapper", value: "legs" },
         { label: "← Tillbaka", value: "back" },
       ],
       cancel: "back",
-    })) === "legs"
+      // The highlight stays on the difficulty row while cycling it.
+      initial: c,
+    })) === "legs" || c === "difficulty"
   )
-    await browseLegs(def, scenery);
+    if (c === "difficulty") settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length]!;
+    else await browseLegs(def, scenery);
   if (c !== "go") return null;
   const model = await pick(ownedModels(career), {
     locked: (m) => tierOf(nameOf(m)) !== def.tier,
