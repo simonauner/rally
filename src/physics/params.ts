@@ -429,7 +429,7 @@ const wheelsAt = (y: number, xF: number, xR: number, zF: number, zR: number): Wh
 
 /**
  * Class 2: a fictional rounded Japanese coupé with four-wheel drive and a two-litre turbo, modelled on a
- * Group A car from the mid 90s: 299 hp at ~5,700 rpm but 459 Nm already at 4,000, so it pulls
+ * Group A car from the mid 90s: 300 hp at 5,600 rpm but 500 Nm already at 3,750, so it pulls
  * hard out of corners but runs out of breath towards the limiter. Long wheelbase and heavy nose: stable at speed
  * but reluctant to turn in; even torque split with a viscous centre diff. The dimensions follow the car's model
  * (blender/hoshi4wd/): 4.35 × 1.78 × 1.30 m, wheelbase 2.535 m, track 1.53 m.
@@ -463,13 +463,14 @@ export function hoshi4wd(): CarParams {
     engine: {
       ...p.engine,
       limiterRpm: 7000,
-      curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 5000, 5700, 6500, 7000, 7400],
-      curveNm: [120, 150, 260, 360, 430, 459, 410, 365, 290, 230, 180],
+      // As the Group A car: 500 Nm at 3,750 rpm, 300 hp (here 299, so it stays above 4 kg/hp) at 5,600.
+      curveRpm: [950, 1500, 2500, 3000, 3500, 3750, 4500, 5000, 5600, 6500, 7000, 7400],
+      curveNm: [120, 150, 270, 390, 480, 500, 455, 415, 375, 300, 240, 185],
       launchRpm: 4500,
     },
-    // Six-speed dog box; the ratios are not published, so the Kvarn's are kept. Shift up just after
-    // peak power, since torque falls steeply above 5,700 rpm.
-    gearbox: { ...p.gearbox, upshiftRpm: 6300, downshiftRpm: 3600, shiftTime: 0.16 },
+    // The original's close-ratio six-speed dog box; the final drive keeps the top speed at the rev limit as before.
+    // Shift up just after peak power, since torque falls steeply above 5,600 rpm.
+    gearbox: { ...p.gearbox, ratios: [3.35, 2.56, 2.0, 1.65, 1.37, 1.19], final: 3.33, upshiftRpm: 6300, downshiftRpm: 3600, shiftTime: 0.16 },
     gauges: { rpmMax: 8000, rpmRed: 7000, speedMin: 20, speedMax: 220 },
   };
 }
