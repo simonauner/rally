@@ -105,7 +105,9 @@ Read these first and extend them rather than writing new ones:
 8. Render the "after" with the same views, put before and after side by side with
    `ffmpeg -i before.png -i after.png -filter_complex hstack out.png` (this ffmpeg has no drawtext, so say in the
    caption which side is which) and send them with SendUserFile.
-9. Export with `blender -b <the .blend> -P blender/export.py`, run `npm run typecheck`, and commit on the branch
+9. Run `blender -b <the .blend> -P blender/slivers.py` after the last change: smoothing, cuts and recuts leave new
+   sliver triangles in the paint, which the toon outline draws as dark streaks. It only rotates edges, so the shape
+   stays. Export with `blender -b <the .blend> -P blender/export.py`, run `npm run typecheck`, and commit on the branch
    when the user asks. Don't push until they have seen the images.
 
 ## Pitfalls
