@@ -120,6 +120,8 @@ if 'route' in steps:
     # Gaps in OSM: where a road ends near the red line, the route follows the line on the map
     # (a pixel graph through the red pixels) to the nearest other road. Costs three times more than OSM.
     raw = load('red.json'); pix = {(p[0], p[1]) for p in raw}
+    # 'pixel_gap': how far (px) the trace may jump where a marker drawn over the line breaks it.
+    GAP = range(-cfg.get('pixel_gap', 2), cfg.get('pixel_gap', 2) + 1, 2)
     det = AX[0]*AY[1] - AX[1]*AY[0]
     def topx(e, n): e -= AX[2]; n -= AY[2]; return ((AY[1]*e - AX[1]*n)/det, (-AY[0]*e + AX[0]*n)/det)
     mpp = math.hypot(AX[0], AY[0])  # metres per pixel
@@ -143,8 +145,8 @@ if 'route' in steps:
         while pq2:
             dd, u = heapq.heappop(pq2)
             if dd > dist2[u] or dd > limit: continue
-            for dx in (-2, 0, 2):
-                for dy in (-2, 0, 2):
+            for dx in GAP:
+                for dy in GAP:
                     v = (u[0]+dx, u[1]+dy)
                     if v == u or v not in pix: continue
                     nd = dd + math.hypot(dx, dy)

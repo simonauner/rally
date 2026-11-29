@@ -34,6 +34,14 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
   { id: 'tallmoklassikern', name: 'Tallmoklassikern', legs: ['Södra Hulteby', 'Ämten', 'Lindås', 'Lungsund', 'Lindås baklänges'], pace: 0.985, tier: 2 },
   { id: 'ljunghedsrallyt', name: 'Ljunghedsrallyt', legs: ['Sundstorp', 'Bäckelid', 'Niklasdamm', 'Broby', 'Broby baklänges'], pace: 0.965, tier: 2 },
   { id: 'israllyt', name: 'Israllyt', legs: ['Storberget', 'Hösjöälven', 'Röjmyrberget', 'Flarkån', 'Flarkån baklänges'], pace: 0.945, tier: 2 },
+  // Autumn gravel around Vännäs; seven stages, so the base pace is lower still.
+  {
+    id: 'hostrallyt',
+    name: 'Höstrallyt',
+    legs: ['Håknäs', 'Granlundsberget', 'Västerbäck', 'Önskanäs', 'Ytterkolksele', 'Holmbäck', 'Holmbäck baklänges'],
+    pace: 0.935,
+    tier: 2,
+  },
   // Placed last so that class 2 is still unlocked by the first three class 1 championships.
   { id: 'forsrallyt', name: 'Forsrallyt', legs: ['Näs', 'Rickleån', 'Valsfäboda', 'Valsfäboda baklänges'], pace: 0.945, tier: 1 },
 ];

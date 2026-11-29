@@ -6,8 +6,11 @@ import { BYGDSILJUM } from './real/bygdsiljum';
 import { ANGEBACKSTORP } from './real/angebackstorp';
 import { COLINS } from './real/colins';
 import { GARDSJO } from './real/gardsjo';
+import { KOLKSELE } from './real/kolksele';
 import { OLME } from './real/olme';
 import { ROYAL_FOREST } from './real/royalForest';
+import { SARSJOLIDEN } from './real/sarsjoliden';
+import { VANNAS } from './real/vannas';
 import { VARMSKOG } from './real/varmskog';
 import { LANDMARKS } from './real/landmarks';
 import { STAGE_LENGTHS } from './real/lengths';
@@ -241,7 +244,8 @@ export class Stage extends World {
     this.landmarks.forEach((lm, k) => {
       if (lm.side === 0) return;
       const a = this.area[lm.side > 0 ? 0 : 1];
-      for (let i = Math.max(0, Math.round(lm.from)); i <= Math.min(xs.length - 1, Math.round(lm.to)); i++) a[i] = k;
+      // A lake keeps its stretch where a later area overlaps it, so its shore ramp ends before the next area starts.
+      for (let i = Math.max(0, Math.round(lm.from)); i <= Math.min(xs.length - 1, Math.round(lm.to)); i++) if (a[i]! < 0 || this.landmarks[a[i]!]!.kind !== 'lake') a[i] = k;
       if (lm.kind === 'lake') {
         let y = Infinity;
         for (let i = Math.max(0, Math.round(lm.from)); i <= Math.min(xs.length - 1, Math.round(lm.to)); i++) y = Math.min(y, ys[i]!);
@@ -694,6 +698,17 @@ export const [STAGE_SUNDSTORP, STAGE_BACKELID] = realStages(`Ängebäckstorp ${R
 export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME, 'summer', [undefined, 'dusk']) as [StageDef, StageDef];
 
 /**
+ * Vännäs, Sarsjöliden and Kolksele from Rally Sweden in two parts each (see real/vannas.ts, real/sarsjoliden.ts,
+ * real/kolksele.ts), driven on gravel in autumn. Holmbäck is run at dusk.
+ */
+export const [STAGE_HAKNAS, STAGE_GRANLUNDSBERGET] = realStages('Vännäs i Rally Sweden', VANNAS, 'autumn', [], '1.0.0') as [StageDef, StageDef];
+export const [STAGE_VASTERBACK, STAGE_ONSKANAS] = realStages('Sarsjöliden i Rally Sweden', SARSJOLIDEN, 'autumn', [], '1.0.0') as [StageDef, StageDef];
+export const [STAGE_YTTERKOLKSELE, STAGE_HOLMBACK] = realStages('Kolksele i Rally Sweden', KOLKSELE, 'autumn', [undefined, 'dusk'], '1.0.0') as [
+  StageDef,
+  StageDef,
+];
+
+/**
  * A real stage driven backwards: the old finish's runout becomes the run-up to the start, a new runout is
  * added past the old start, and the landmarks are mirrored along the road and to the other side.
  */
@@ -720,6 +735,7 @@ export const STAGE_VALSFABODA_BACK = reversed(STAGE_VALSFABODA);
 export const STAGE_FLARKAN_BACK = reversed(STAGE_FLARKAN);
 export const STAGE_LINDAS_BACK = reversed(STAGE_LINDAS);
 export const STAGE_BROBY_BACK = reversed(STAGE_BROBY);
+export const STAGE_HOLMBACK_BACK = reversed(STAGE_HOLMBACK);
 
 /**
  * A whole special stage in one run, stitched from its parts. The parts overlap by about 100 m in the same
@@ -821,6 +837,13 @@ export const STAGES: StageDef[] = [
   STAGE_NIKLASDAMM,
   STAGE_BROBY,
   STAGE_BROBY_BACK,
+  STAGE_HAKNAS,
+  STAGE_GRANLUNDSBERGET,
+  STAGE_VASTERBACK,
+  STAGE_ONSKANAS,
+  STAGE_YTTERKOLKSELE,
+  STAGE_HOLMBACK,
+  STAGE_HOLMBACK_BACK,
 ];
 
 /** Fraction of the stage per surface, measured along straight lines between the control points. */

@@ -44,8 +44,8 @@ driving is not supported. `?testbana` skips the menu and goes straight to the te
 
 ## The stages
 
-All stages are real roads (`src/physics/real/`): special stages from Rally Sweden (snow) and
-Royal Rally of Scandinavia (gravel), split into stages of 3.4–6 km and named after places along
+All stages are real roads (`src/physics/real/`): special stages from Rally Sweden (snow, and three driven as
+autumn gravel) and Royal Rally of Scandinavia (gravel), split into stages of 3.4–6 km and named after places along
 the road. Each championship ends with one of its stages driven backwards ("baklänges"). The geometry comes from OpenStreetMap and the elevation from EU-DEM.
 
 | Championship | Class | Special stage | Stages |
@@ -57,8 +57,10 @@ the road. Each championship ends with one of its stages driven backwards ("bakl�
 | Tallmoklassikern | 2 | Royal Forest (gravel) | Södra Hulteby, Ämten, Lindås, Lungsund, Lindås baklänges |
 | Ljunghedsrallyt | 2 | Ängebäckstorp and Ölme (gravel) | Sundstorp, Bäckelid, Niklasdamm, Broby at dusk, Broby baklänges at dusk |
 | Israllyt | 2 | Andersvattnet (snow) | Storberget, Hösjöälven, Röjmyrberget, Flarkån at dusk, Flarkån baklänges at dusk |
+| Höstrallyt | 2 | Vännäs, Sarsjöliden and Kolksele (autumn gravel) | Håknäs, Granlundsberget, Västerbäck, Önskanäs, Ytterkolksele, Holmbäck at dusk, Holmbäck baklänges at dusk |
 
-Rally Sweden's stage maps have GPS points; Royal Rally's stages are traced from the rally's
+Rally Sweden's stage maps have GPS points (Vännäs, Sarsjöliden and Kolksele were fitted by matching the map's
+red line against the road network in OpenStreetMap instead); Royal Rally's stages are traced from the rally's
 overview map (about 26 m per pixel) and can be off by ±50 m. Where a forest road is missing from OpenStreetMap it is
 traced from the map. Corners at junctions are smoothed and widened so the car gets round,
 the gradient on the gravel stages is capped at 12 % (otherwise the elevation data picks up steep banks beside the
@@ -70,6 +72,10 @@ ponds, power lines, bridges over streams and the crowd at Colin's Crest (`src/ph
 The scripts that generate the stages, including where on the map each special stage lies, are in
 `tools/stages/` (see the README there).
 The tests also run two fictional stages with known junctions and surfaces (`tests/stages.ts`).
+
+Autumn stages (`autumn` on the stage) mix birches and aspens in yellow, orange and red among the spruces
+(graphics only: the trunks are the same in the physics), with withered ground, stubble fields and more rain
+and fog.
 
 The winter stages are lined with snowbanks instead of a ditch: drive into them and the wheels dig in, the car
 is braked hard and takes mild damage. Stages at dusk, dawn and night (`light` on
@@ -231,7 +237,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   Sora 2.0 Turbo). They have their own parts in the garage, by drivetrain and engine (centre diff for
   four-wheel drive, boost and anti-lag for turbo, throttle bodies for naturally aspirated engines, some parts for a single
   car, and the Brenner has its own Group B parts), and their own championships
-  (Tallmoklassikern, Ljunghedsrallyt and Israllyt). The medal thresholds and the field are
+  (Tallmoklassikern, Ljunghedsrallyt, Israllyt and Höstrallyt). The medal thresholds and the field are
   8 % faster and the prize money doubled (`TIER_PACE` and `TIER_PRIZE` in `src/career/career.ts`).
   Each class races only its own championships. The Sora, Hoshi, Volpe and Brenner (`LATE_CARS`) are only sold once
   three class 2 championships of the player's choice are won on medium or hard (`LATE_CAR_WINS`), and the

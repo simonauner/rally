@@ -47,4 +47,11 @@ export const STAGE_LENGTHS: Record<string, number> = {
   'Södra Hulteby–Lungsund': 19222,
   'Sundstorp–Bäckelid': 11284,
   'Niklasdamm–Broby': 8586,
+  'Håknäs': 5156,
+  'Granlundsberget': 5079,
+  'Västerbäck': 5180,
+  'Önskanäs': 5152,
+  'Ytterkolksele': 5192,
+  'Holmbäck': 5168,
+  'Holmbäck baklänges': 5168,
 };

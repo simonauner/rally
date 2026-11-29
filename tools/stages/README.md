@@ -6,7 +6,7 @@ Python 3 without extra packages; `sips` (macOS) reads the map images.
 Each special stage has a folder with:
 
 - `config.json`: map image (relative to the folder), anchor points `[px, py, lat, lon]`, start, finish,
-  optional `via` points and `bbox`, the parts `[name, from_m, to_m]` and `max_grade`.
+  optional `via` points, `bbox` and `pixel_gap`, the parts `[name, from_m, to_m]` and `max_grade`.
 - `route.json`: the finished route in lat/lon, where on Earth the stage lies.
 - `affine.json`: the transform map pixel → metres.
 - `elev.json`: the elevation from OpenTopoData, saved so the API is not needed again.
@@ -21,6 +21,7 @@ Put them in `maps/` before running the `red` and `route` steps:
 |---|---|---|
 | `maps/byg/p1.png` | page 1 as PNG | rallysweden.com, `rally-sweden-2026-ss-*.pdf` for Bygdsiljum |
 | `maps/back/p1.png` | page 1 as PNG | rallysweden.com, `rally-sweden-2026-ss-*.pdf` for Bäck |
+| `maps/kolksele/p1.png`, `maps/sarsjoliden/p1.png`, `maps/vannas/p1.png` | page 1 as PNG, 2400 px high (`sips -Z 2400`) | rallysweden.com, `ss-11-14-kolksele-1.pdf`, `ss-10-13-sarsjoliden-1.pdf`, `ss-9-12-vannas-1.pdf` (2026) |
 | `maps/royal/overview2025.jpg` | the overview map | https://ercroyalrally.com/wp-content/uploads/2025/05/RROS2025_Oversiktskarta_250505-High-Res-3052x4316.jpg |
 
 ## Regenerating a stage
@@ -32,6 +33,11 @@ python3 -I tools/stages/pipeline.py tools/stages/bygdsiljum/config.json red osm 
 python3 -I tools/stages/gen_ts.py tools/stages/bygdsiljum/parts.json BYGDSILJUM '<description>' > src/physics/real/bygdsiljum.ts
 python3 -I tools/stages/cap_grade.py src/physics/real/bygdsiljum.ts 0.12   # snow stages: 12 %, 5 % for the first 60 m
 ```
+
+Kolksele, Sarsjöliden and Vännäs have no GPS points: their anchors are four corners of the red line,
+placed by searching the shift and turn (at the 1:50 000 maps' 8.68 m per pixel) that puts the most red pixels on
+OSM roads, so `fit` starts close. `via` forces the route through the loop where a shorter road runs beside it,
+and `pixel_gap` lets the traced gaps jump the markers drawn over the line.
 
 Royal Rally (overview map without GPS points), e.g. Värmskog:
 

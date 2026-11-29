@@ -221,7 +221,7 @@ const CAR = 'Kvarn 240 GL';
   const both = withWin(one, myr);
   const old = logged(fresh, { kind: 'championship', name: skog.name, car: CAR, place: 1, of: 8, time: 300, amount: 9000 });
   const second = logged(fresh, { kind: 'championship', name: skog.name, car: CAR, place: 2, of: 8, time: 300, amount: 6000 });
-  const ok = open(fresh) === '1000000' && open(one) === '1100000' && open(myrOnly) === '1000000' && open(both) === '1110000' && open(old) === '1100000' && open(second) === '1000000';
+  const ok = open(fresh) === '10000000' && open(one) === '11000000' && open(myrOnly) === '10000000' && open(both) === '11100000' && open(old) === '11000000' && open(second) === '10000000';
   check('championship: unlocking', ok && withWin(one, skog) === one && isCareerState(both) && !isCareerState({ ...fresh, won: [''] }), `${open(fresh)} ${open(one)} ${open(both)}`);
   const legacy = { ...fresh, won: [skog.id] };
   const hard = withWin(legacy, skog, 'hard');
@@ -233,7 +233,7 @@ const CAR = 'Kvarn 240 GL';
       wonDifficulties(hard, skog).join() === 'easy,hard' &&
       withWin(hard, skog, 'easy') === hard &&
       hasWon(hardOnly, skog) && !hasWon(hardOnly, skog, 'easy') && hasWon(hardOnly, skog, 'hard') &&
-      open(hardOnly) === '1100000' &&
+      open(hardOnly) === '11000000' &&
       isCareerState(hard) && !isCareerState({ ...fresh, wonOn: { [skog.id]: ['brutal'] } }) && !isCareerState({ ...fresh, wonOn: { [skog.id]: [skog.id] } as never }),
     wonDifficulties(hard, skog).join(),
   );
@@ -253,7 +253,7 @@ const CAR = 'Kvarn 240 GL';
   const firstThree = tier1.slice(0, 3).reduce((c, ch) => withWin(c, ch), newCareer());
   const fors = CHAMPIONSHIPS.find((c) => c.id === 'forsrallyt')!;
   check('forsrallyt: unlocked by vinterrallyt', !championshipUnlocked(almost, fors) && championshipUnlocked(firstThree, fors) && tierUnlocked(firstThree, 2), `${tier1.length} championships in class 1`);
-  check('class 2: unlocking', !tierUnlocked(almost, 2) && tierUnlocked(allOne, 2) && tierUnlocked(newCareer(), 1) && openTwo(almost) === '000' && openTwo(allOne) === '100' && openTwo(withWin(allOne, tier2[0]!)) === '110', `${openTwo(almost)} → ${openTwo(allOne)}`);
+  check('class 2: unlocking', !tierUnlocked(almost, 2) && tierUnlocked(allOne, 2) && tierUnlocked(newCareer(), 1) && openTwo(almost) === '0000' && openTwo(allOne) === '1000' && openTwo(withWin(allOne, tier2[0]!)) === '1100', `${openTwo(almost)} → ${openTwo(allOne)}`);
   const tall = tier2[0]!;
   check('unlock hint: first in class names class 1', unlockHint(newCareer(), tall) === 'vinn Vinterrallyt' && unlockHint(almost, tall) === 'vinn Vinterrallyt' && unlockHint(allOne, tier2[1]!) === `vinn ${tall.name}` && unlockHint(newCareer(), CHAMPIONSHIPS[1]!) === 'vinn Skogsrallyt', unlockHint(newCareer(), tall));
   const allTwo = tier2.reduce((c, ch) => withWin(c, ch), allOne);
