@@ -17,6 +17,7 @@ from collections import deque
 import bmesh
 import bpy
 import numpy as np
+from mathutils import Vector
 from mathutils.kdtree import KDTree
 
 
@@ -145,14 +146,16 @@ def smooth(names, inside, terms, axis, sign=1, square=0.6, move=0.0, fade=0.06, 
     return coef
 
 
-def taubin(name, inside, rounds=30, fade=0.04, label=''):
+def taubin(name, inside, rounds=30, fade=0.04, axes=(0, 1, 2), label=''):
     """
     Smooths the paint vertices of the part `name` for which inside(c) holds (car coordinates c) with Taubin's method:
     a shrinking step towards the neighbours' mean, then a growing one away from it, which keeps the shape's volume
     and its larger curves. For a small area that no single surface fits (a junction of three faces, a thin plate).
     The move fades in over `fade` from what stays put: the area's edge, other colours, and vertices shared with
-    other parts.
+    other parts. Only the car coordinates in `axes` move: along a long thin part (a spoiler's wing) the vertices would
+    otherwise slide far along it.
     """
+    keep = np.array([i in axes for i in range(3)], float)
     me = bpy.data.objects[name].data
     paint = [m.name for m in me.materials].index('paint')
     rest = [o for o in bpy.data.objects if o.type == 'MESH' and o.name != name]
@@ -184,7 +187,8 @@ def taubin(name, inside, rounds=30, fade=0.04, label=''):
         for k in (0.5, -0.53):
             mean = {v: sum((e.other_vert(v).co for e in v.link_edges), v.co * 0) / len(v.link_edges) for v in moving}
             for v in moving:
-                v.co += k * weight[v] * (mean[v] - v.co)
+                step = to_car(k * weight[v] * (mean[v] - v.co)) * keep
+                v.co += Vector(from_car(step))
     moved = [(v.co - start[v]).length for v in moving] or [0.0]
     print(f'{label}: moved {len(moving)} vertices, median {np.median(moved) * 1000:.1f} mm, '
           f'largest {max(moved) * 1000:.0f} mm')
