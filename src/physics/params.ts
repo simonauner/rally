@@ -525,27 +525,29 @@ export function volpeTurbo(): CarParams {
 /**
  * Class 2: a fictional German coupé from the early 80s with a five-cylinder turbo far forward and
  * four-wheel drive with a nearly locked centre diff. Masses of power after a big turbo lag, but a heavy nose
- * that understeers; brake early and get on the throttle late.
+ * that understeers; brake early and get on the throttle late. The dimensions follow the car's model
+ * (blender/brenner5t/): 4.28 × 1.77 × 1.33 m with the box flares, wheelbase 2.524 m, track 1.394 m.
  */
 export function brenner5t(): CarParams {
   const p = henryTurbo4x4();
   const mass = 1250;
-  const R = 0.31;
+  const R = 0.305;
   const cg = 0.53;
-  const wheelbase = 2.52;
+  const wheelbase = 2.524;
   return {
     ...p,
     name: 'Brenner 5T Coupé',
     mass,
-    inertia: boxInertia(mass, 4.4, 1.73, 1.35, 0.85),
+    inertia: boxInertia(mass, 4.28, 1.77, 1.33, 0.85),
     cgHeight: cg,
     wheelRadius: R,
     wheelbase,
-    trackFront: 1.46,
-    // The engine hangs ahead of the front axle: 58 % of the weight at the front.
-    wheels: wheelsAt(R - cg + 0.125, 0.73, 0.74, wheelbase * 0.42, -wheelbase * 0.58),
-    // As the Blender model: nose 1.905 m forward, tail 2.415 m back, roof 0.775 m above the centre of gravity.
-    body: { halfX: 0.865, halfZ: 2.16, centerZ: -0.255, bottomY: -0.305, topY: 0.775 },
+    trackFront: 1.394,
+    // The engine hangs ahead of the front axle: 58 % of the weight at the front. The wheel centres as in the model.
+    wheels: wheelsAt(R - cg + 0.125, 0.697, 0.697, 1.06, -1.464),
+    // As the model, bumpers included: 1.914 m forward, 2.37 m back, flares 0.885 m out, roof 0.798 m above the
+    // centre of gravity.
+    body: { halfX: 0.885, halfZ: 2.142, centerZ: -0.228, bottomY: -0.3, topY: 0.798 },
     susp: { ...p.susp, kFront: 36000, kRear: 28000, arbFront: 17000, arbRear: 9000 },
     brake: { ...p.brake, bias: 0.66 },
     steer: { ...p.steer, rate: 1.9, centerRate: 3.3 },

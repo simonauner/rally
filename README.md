@@ -159,11 +159,12 @@ headlamps, grille, tail lamps and plates (`headlamp…`, `grille`, `taillamp…`
 the mesh's front and rear, since the mesh's own lamps are vague.
 The Volpe is an AI-generated mesh converted the same way (`blender/volpeTurbo/convert.py`): four doors, bumpers and a
 tailgate that dent separately, its own four round headlamps, fog lamps and tail lamps as units, and the roof spoiler moulded into the roof.
-The Brenner is built from the same modules as the Sora (`blender/brenner5t/`): box flares that end at the door seams, a
-sharp shoulder crease, a lamp band with a grille, a black ribbed tail panel, a spoiler on the deck (`wing`), twin tailpipes and silver rims with twenty spokes.
+The Brenner is an AI-generated mesh converted the same way (`blender/brenner5t/convert.py`), moved into the game's frame:
+a door per side, bumpers and a tailgate that dent separately, the headlamps with their blinkers, fog lamps and the tail
+lamp band as units, the black spoiler on the tailgate (`wing`), the exhaust pipe and white rims.
 The Henry is built from the same modules: round headlamps (`headlight…`) and split black bumpers (`bumper…`) as loose
 parts, painted bolt-on arch extensions (`flare…`), a lip spoiler on the boot (`wing`) and white eight-spoke rims.
-The Henry 2.0 Turbo 4x4 is built from the Brenner's modules: four doors that dent separately (`body_door_front…`,
+The Henry 2.0 Turbo 4x4 is built from the same kind of modules: four doors that dent separately (`body_door_front…`,
 `body_door_rear…`), louvred bonnet vents, a small black boot spoiler (`wing`) and gold eight-spoke rims.
 The Ljung is an AI-generated mesh converted the same way (`blender/ljung1600/convert.py`), with its colour fields measured on
 the shape since the source has no texture: a door per side, black bumpers and a tailgate that dent separately, twin round
