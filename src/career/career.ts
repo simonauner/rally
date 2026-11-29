@@ -903,9 +903,16 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   Svartåna: [198, 219, 250],
   Västana: [169, 187, 214],
   Göranstorp: [170, 188, 215],
+  // Västervik in five parts of just over 5 km. The test driver on winter tyres: Lustigkulla 291 s at dawn,
+  // Högforsen 295 s, Grubberget 285 s, Rönnäs 285 s and Ristråsk 286 s at dusk.
+  Lustigkulla: [250, 276, 316],
+  Högforsen: [253, 280, 320],
+  Grubberget: [244, 270, 309],
+  Rönnäs: [245, 271, 310],
+  Ristråsk: [245, 271, 310],
   // Each championship's closing stage driven backwards. The test driver: Åsterud 221 s, Stor-Jangen 214 s,
-  // Trollberget 293 s, Valsfäboda 192 s, Flarkån 317 s, Lindås 226 s, Broby 203 s, Holmbäck 236 s and
-  // Göranstorp 200 s.
+  // Trollberget 293 s, Valsfäboda 192 s, Flarkån 317 s, Lindås 226 s, Broby 203 s, Holmbäck 236 s,
+  // Göranstorp 200 s and Ristråsk 287 s.
   'Åsterud baklänges': [190, 210, 241],
   'Stor-Jangen baklänges': [184, 203, 234],
   'Trollberget baklänges': [252, 278, 320],
@@ -915,6 +922,7 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   'Broby baklänges': [175, 193, 222],
   'Holmbäck baklänges': [202, 223, 256],
   'Göranstorp baklänges': [171, 189, 216],
+  'Ristråsk baklänges': [246, 272, 311],
 };
 // The whole special stages: the sum of their parts' thresholds, scaled by length since the parts overlap.
 // shortcut: one flying run saves the parts' standing starts, so gold is a few seconds easier; time it with the test driver if that matters.

@@ -14,6 +14,7 @@ import { SARSJOLIDEN } from './real/sarsjoliden';
 import { STENSJON } from './real/stensjon';
 import { VANNAS } from './real/vannas';
 import { VARMSKOG } from './real/varmskog';
+import { VASTERVIK } from './real/vastervik';
 import { LANDMARKS } from './real/landmarks';
 import { STAGE_LENGTHS } from './real/lengths';
 import { rng } from './rng';
@@ -725,6 +726,15 @@ export const [STAGE_SALSJON, STAGE_BAKSJON, STAGE_GRASJON, STAGE_SVARTANA] = rea
 ];
 export const [STAGE_VASTANA, STAGE_GORANSTORP] = realStages(`Lövhöjden ${ROYAL}`, LOVHOJDEN, 'summer', [undefined, 'dusk'], '1.0.0') as [StageDef, StageDef];
 
+/** Västervik from Rally Sweden in five parts (see real/vastervik.ts). Lustigkulla is run at dawn and Ristråsk at dusk. */
+export const [STAGE_LUSTIGKULLA, STAGE_HOGFORSEN, STAGE_GRUBBERGET, STAGE_RONNAS, STAGE_RISTRASK] = realStages(
+  'Västervik i Rally Sweden',
+  VASTERVIK,
+  'winter',
+  ['dawn', undefined, undefined, undefined, 'dusk'],
+  '1.0.0',
+) as [StageDef, StageDef, StageDef, StageDef, StageDef];
+
 /**
  * A real stage driven backwards: the old finish's runout becomes the run-up to the start, a new runout is
  * added past the old start, and the landmarks are mirrored along the road and to the other side.
@@ -754,6 +764,7 @@ export const STAGE_LINDAS_BACK = reversed(STAGE_LINDAS);
 export const STAGE_BROBY_BACK = reversed(STAGE_BROBY);
 export const STAGE_HOLMBACK_BACK = reversed(STAGE_HOLMBACK);
 export const STAGE_GORANSTORP_BACK = reversed(STAGE_GORANSTORP);
+export const STAGE_RISTRASK_BACK = reversed(STAGE_RISTRASK);
 
 /**
  * A whole special stage in one run, stitched from its parts. The parts overlap by about 100 m in the same
@@ -850,6 +861,7 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Ölme ${ROYAL}`, OLME, false),
   fullStage(`Stensjön ${ROYAL}`, STENSJON, false),
   fullStage(`Lövhöjden ${ROYAL}`, LOVHOJDEN, false),
+  fullStage('Västervik i Rally Sweden', VASTERVIK, true),
 ];
 
 /** All stages, in the order the menus show them. */
@@ -902,6 +914,12 @@ export const STAGES: StageDef[] = [
   STAGE_VASTANA,
   STAGE_GORANSTORP,
   STAGE_GORANSTORP_BACK,
+  STAGE_LUSTIGKULLA,
+  STAGE_HOGFORSEN,
+  STAGE_GRUBBERGET,
+  STAGE_RONNAS,
+  STAGE_RISTRASK,
+  STAGE_RISTRASK_BACK,
 ];
 
 /** Fraction of the stage per surface, measured along straight lines between the control points. */

@@ -59,8 +59,9 @@ the road. Each championship ends with one of its stages driven backwards ("bakl�
 | Ljunghedsrallyt | 2 | Ängebäckstorp and Ölme (gravel) | Sundstorp, Bäckelid, Niklasdamm, Broby at dusk, Broby baklänges at dusk |
 | Israllyt | 2 | Andersvattnet (snow) | Storberget, Hösjöälven, Röjmyrberget, Flarkån at dusk, Flarkån baklänges at dusk |
 | Höstrallyt | 2 | Vännäs, Sarsjöliden and Kolksele (autumn gravel) | Håknäs, Granlundsberget, Västerbäck, Önskanäs, Ytterkolksele, Holmbäck at dusk, Holmbäck baklänges at dusk |
+| Kustrallyt | 2 | Västervik (snow) | Lustigkulla at dawn, Högforsen, Grubberget, Rönnäs, Ristråsk at dusk, Ristråsk baklänges at dusk |
 
-Rally Sweden's stage maps have GPS points (Vännäs, Sarsjöliden and Kolksele were fitted by matching the map's
+Rally Sweden's stage maps have GPS points (Vännäs, Sarsjöliden, Kolksele and Västervik were fitted by matching the map's
 red line against the road network in OpenStreetMap instead); Royal Rally's stages are traced from the rally's
 overview map (about 26 m per pixel) and can be off by ±50 m. Where a forest road is missing from OpenStreetMap it is
 traced from the map. Corners at junctions are smoothed and widened so the car gets round,
@@ -239,7 +240,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   Sora 2.0 Turbo). They have their own parts in the garage, by drivetrain and engine (centre diff for
   four-wheel drive, boost and anti-lag for turbo, throttle bodies for naturally aspirated engines, some parts for a single
   car, and the Brenner has its own Group B parts), and their own championships
-  (Tallmoklassikern, Ljunghedsrallyt, Israllyt and Höstrallyt). The medal thresholds and the field are
+  (Tallmoklassikern, Ljunghedsrallyt, Israllyt, Höstrallyt and Kustrallyt). The medal thresholds and the field are
   8 % faster and the prize money doubled (`TIER_PACE` and `TIER_PRIZE` in `src/career/career.ts`).
   Each class races only its own championships. The Sora, Hoshi, Volpe and Brenner (`LATE_CARS`) are only sold once
   three class 2 championships of the player's choice are won on medium or hard (`LATE_CAR_WINS`), and the

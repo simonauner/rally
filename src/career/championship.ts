@@ -42,6 +42,14 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
     pace: 0.935,
     tier: 2,
   },
+  // Västervik on snow; six stages, so the base pace is a bit lower than Israllyt's.
+  {
+    id: 'kustrallyt',
+    name: 'Kustrallyt',
+    legs: ['Lustigkulla', 'Högforsen', 'Grubberget', 'Rönnäs', 'Ristråsk', 'Ristråsk baklänges'],
+    pace: 0.94,
+    tier: 2,
+  },
   // Placed last so that class 2 is still unlocked by the first three class 1 championships.
   { id: 'forsrallyt', name: 'Forsrallyt', legs: ['Näs', 'Rickleån', 'Valsfäboda', 'Valsfäboda baklänges'], pace: 0.945, tier: 1 },
   // Stensjön and Lövhöjden from Royal Rally 2026; seven stages, so the base pace is a bit lower.
