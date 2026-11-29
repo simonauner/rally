@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, color, select, uniform, vec3 } from 'three/tsl';
+import { abs, attribute, color, normalLocal, positionLocal, select, uniform, vec3 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { CarModel, WheelDef } from '../physics/params';
@@ -125,6 +125,42 @@ class DeformablePart {
   }
 }
 
+/**
+ * The shut lines round a panel: its open edges, as lines on the panel's own vertices so they follow its dents.
+ * Vertices at the same spot (a colour edge inside the panel) count as one, so only the panel's outer edges are left.
+ */
+function shutLines(geo: THREE.BufferGeometry, paint: THREE.Color): THREE.LineSegments {
+  const pos = geo.getAttribute('position');
+  const idx = geo.getIndex()!;
+  const ids = new Map<string, number>();
+  const spot = (i: number) => {
+    const k = `${pos.getX(i)},${pos.getY(i)},${pos.getZ(i)}`;
+    if (!ids.has(k)) ids.set(k, i);
+    return ids.get(k)!;
+  };
+  const edges = new Map<string, { n: number; a: number; b: number }>();
+  for (let t = 0; t < idx.count; t += 3) {
+    for (let e = 0; e < 3; e++) {
+      const a = idx.getX(t + e), b = idx.getX(t + ((e + 1) % 3));
+      const [sa, sb] = [spot(a), spot(b)];
+      const k = sa < sb ? `${sa},${sb}` : `${sb},${sa}`;
+      const edge = edges.get(k);
+      if (edge) edge.n++;
+      else edges.set(k, { n: 1, a, b });
+    }
+  }
+  const lines = new THREE.BufferGeometry();
+  lines.setAttribute('position', pos);
+  lines.setAttribute('normal', geo.getAttribute('normal'));
+  lines.setIndex([...edges.values()].filter((e) => e.n === 1).flatMap((e) => [e.a, e.b]));
+  const mat = new THREE.LineBasicNodeMaterial({ color: paint.clone().multiplyScalar(0.3) });
+  // 2 mm out from the panel, so the line doesn't flicker into the paint.
+  mat.positionNode = positionLocal.add(normalLocal.mul(0.002));
+  const line = new THREE.LineSegments(lines, mat);
+  line.frustumCulled = false;
+  return line;
+}
+
 const BODIES: Record<CarModel['body'], BodyShape> = {
   kvarn240,
   kvarn240Turbo,
@@ -239,7 +275,9 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
     if (part.name === 'body' || part.name.startsWith('body_')) {
       // Decals and dents are computed in car coordinates, so the panels have their origin at the car's.
       if (part.at.some((c) => c !== 0)) throw new Error(`${part.name}: the panel's origin must be at the car's origin`);
-      panels.push(new DeformablePart(g, panelMaterial, 0.35));
+      const panel = new DeformablePart(g, panelMaterial, 0.35);
+      if (part.name !== 'body') panel.mesh.add(shutLines(g, paint));
+      panels.push(panel);
       continue;
     }
     const mesh = new THREE.Mesh(g, modelMaterial(data, paint, lampGlow[part.at[0] > 0 ? 0 : 1], tailGlow));
