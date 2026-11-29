@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { STAGE_CORRIDOR, START_S, terrainHills, type Stage } from '../physics/stage';
+import { STAGE_CORRIDOR, START_S, forestDensity, terrainHills, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
 import { COLORS } from './terrain';
 import { buildLandmarks } from './landmarks';
@@ -26,6 +26,15 @@ const RING = 400;
 const RING_STEP = 10;
 /** Ring vertices inside the corridor sink this far, so the ring passes under the corridor's edge without poking through. */
 const RING_SINK = 2.5;
+/** Graphics-only forest beyond the corridor reaches this far from the road, thinning out beyond 150 m. */
+const EDGE_FOREST = 240;
+/** Candidate trees per ring cell (10 × 10 m), thinned by the forest density. */
+const EDGE_PER_CELL = 3;
+const EDGE_TILE = 400;
+const EDGE_NAME = 'edge-forest';
+const EDGE_GREEN = [0x4f7a4a, 0x46703f, 0x58804c, 0x3f6638];
+/** Spruces far off on winter stages: snow-laden, with a little green showing. */
+const EDGE_WINTER = [0xc9d6d0, 0xb4c7bd, 0xdbe3e4, 0x9fb5a8];
 
 /**
  * Terrain for a stage: a grid over the stage's extent where only vertices near the road are kept.
@@ -322,7 +331,7 @@ function buildWater(stage: Stage): THREE.Group {
  * outer plane. Beyond the corridor the height continues from the corridor's edge: the bank slope levels
  * out and the hills go on, but lakes stay flat. Only quads reaching outside the corridor are kept.
  */
-function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number, forest: number): THREE.Mesh {
+function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number, forest: number): THREE.Group {
   const x0 = cx0 - RING;
   const z0 = cz0 - RING;
   const nx = Math.ceil((w + 2 * RING) / RING_STEP);
@@ -345,11 +354,29 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
       }
     }
   }
+  /** Height beyond (or, sunk, inside) the corridor at (x, z), `d` m from road sample k; also the area there. */
+  const heightOut = (x: number, z: number, k: number, d: number) => {
+    // The point on the corridor's edge in the same direction from the road.
+    const t = STAGE_CORRIDOR / Math.max(d, 1);
+    const ex = stage.xs[k]! + (x - stage.xs[k]!) * t;
+    const ez = stage.zs[k]! + (z - stage.zs[k]!) * t;
+    const edgeY = stage.heightAt(ex, ez);
+    const hit = stage.project(ex, ez);
+    const a = stage.landmarks.length ? stage.areaAt(hit.s, hit.side) : null;
+    const lake = a?.lm.kind === 'lake' ? 1 - stage.lakeT(a.lm, ex, ez) : 1;
+    // Fields, farms and bogs are flatter, as in the corridor.
+    const hilly = a && a.lm.kind !== 'lake' && a.lm.kind !== 'clearcut' ? 1 - 0.75 * a.t : 1;
+    const out = d - STAGE_CORRIDOR;
+    // Outside: the corridor's bank slope (0.12) levels out about 5 m higher. Inside: below the corridor.
+    const y = out > 0 ? edgeY + lake * (40 * 0.12 * (1 - Math.exp(-out / 40)) + hilly * (terrainHills(x, z) - terrainHills(ex, ez))) : edgeY + 0.12 * out - RING_SINK;
+    return { y, a, wooded: !a && stage.wooded(hit.s, hit.side, out) };
+  };
   const index = new Int32Array((nx + 1) * (nz + 1)).fill(-1);
   const positions: number[] = [];
   const colors: number[] = [];
   const c = new THREE.Color();
   const area = new THREE.Color();
+  const wooded = new Uint8Array((nx + 1) * (nz + 1));
   for (let j = 0; j <= nz; j++) {
     for (let i = 0; i <= nx; i++) {
       const v = j * (nx + 1) + i;
@@ -357,20 +384,8 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
       if (d > RING + RING_STEP) continue;
       const x = x0 + i * RING_STEP;
       const z = z0 + j * RING_STEP;
-      const k = near[v]!;
-      // The point on the corridor's edge in the same direction from the road.
-      const t = STAGE_CORRIDOR / Math.max(d, 1);
-      const ex = stage.xs[k]! + (x - stage.xs[k]!) * t;
-      const ez = stage.zs[k]! + (z - stage.zs[k]!) * t;
-      const edgeY = stage.heightAt(ex, ez);
-      const hit = stage.project(ex, ez);
-      const a = stage.landmarks.length ? stage.areaAt(hit.s, hit.side) : null;
-      const lake = a?.lm.kind === 'lake' ? 1 - stage.lakeT(a.lm, ex, ez) : 1;
-      // Fields, farms and bogs are flatter, as in the corridor.
-      const hilly = a && a.lm.kind !== 'lake' && a.lm.kind !== 'clearcut' ? 1 - 0.75 * a.t : 1;
-      const out = d - STAGE_CORRIDOR;
-      // Outside: the corridor's bank slope (0.12) levels out about 5 m higher. Inside: below the corridor.
-      const y = out > 0 ? edgeY + lake * (40 * 0.12 * (1 - Math.exp(-out / 40)) + hilly * (terrainHills(x, z) - terrainHills(ex, ez))) : edgeY + 0.12 * out - RING_SINK;
+      const { y, a, wooded: w } = heightOut(x, z, near[v]!, d);
+      wooded[v] = w ? 1 : 0;
       c.setHex(forest);
       if (!stage.def.winter && a && a.lm.kind !== 'lake') c.lerp(area.setHex((stage.def.autumn ? AUTUMN_AREA : AREA)[a.lm.kind]!), a.t);
       positions.push(x, y, z);
@@ -395,7 +410,67 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true }));
   mesh.receiveShadow = true;
-  return mesh;
+
+  // The forest goes on beyond the corridor: graphics-only cones (no collision, no shadows) on the wooded ring,
+  // in tiles so the ones behind the camera are culled.
+  const tiles = new Map<string, { x: number; y: number; z: number; scale: number; color: number }[]>();
+  const palette = stage.def.winter ? EDGE_WINTER : EDGE_GREEN;
+  const r = rng(71);
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const v = j * (nx + 1) + i;
+      const q = [v, v + 1, v + nx + 1, v + nx + 2];
+      if (dist[v]! > EDGE_FOREST || q.some((u) => index[u]! < 0 || !wooded[u] || dist[u]! < STAGE_CORRIDOR - RING_STEP * 1.5)) continue;
+      for (let n = 0; n < EDGE_PER_CELL; n++) {
+        const x = x0 + (i + r()) * RING_STEP;
+        const z = z0 + (j + r()) * RING_STEP;
+        // The nearest of the corners' road samples, so a tree never lands inside another part of the corridor.
+        let k = -1;
+        let d = Infinity;
+        for (const u of q) {
+          const dk = Math.hypot(stage.xs[near[u]!]! - x, stage.zs[near[u]!]! - z);
+          if (dk < d) [d, k] = [dk, near[u]!];
+        }
+        const keep = forestDensity(x, z) * (1 - 0.6 * smooth(150, EDGE_FOREST, d));
+        if (d < STAGE_CORRIDOR + 0.5 || r() > keep) continue;
+        const leafy = !!stage.def.autumn && r() < DECIDUOUS;
+        const color = leafy ? AUTUMN_LEAVES[Math.floor(r() * AUTUMN_LEAVES.length)]! : palette[Math.floor(r() * palette.length)]!;
+        const key = `${Math.floor(x / EDGE_TILE)},${Math.floor(z / EDGE_TILE)}`;
+        let tile = tiles.get(key);
+        if (!tile) tiles.set(key, (tile = []));
+        tile.push({ x, y: heightOut(x, z, k, d).y - 0.4, z, scale: 0.8 + r() * 0.8, color });
+      }
+    }
+  }
+  const group = new THREE.Group();
+  group.add(mesh);
+  const cone = new THREE.ConeGeometry(1.9, 7, 6, 1, true).translate(0, 4.5, 0);
+  const coneMat = new THREE.MeshToonMaterial({ color: 0xffffff });
+  const m = new THREE.Matrix4();
+  const tc = new THREE.Color();
+  for (const tile of tiles.values()) {
+    const inst = new THREE.InstancedMesh(cone, coneMat, tile.length);
+    tile.forEach((t, i) => {
+      inst.setMatrixAt(i, m.makeScale(t.scale, t.scale, t.scale).setPosition(t.x, t.y, t.z));
+      inst.setColorAt(i, tc.setHex(t.color));
+    });
+    inst.computeBoundingSphere();
+    inst.name = EDGE_NAME;
+    group.add(inst);
+  }
+  return group;
+}
+
+/**
+ * Hides the edge-forest tiles of a built stage that lie wholly beyond `far` (the fog's far end) from `eye`:
+ * frustum culling alone would still draw them up to the camera's far plane, hidden in the fog.
+ */
+export function edgeForestCuller(stageGroup: THREE.Object3D): (eye: THREE.Vector3, far: number) => void {
+  const tiles: THREE.InstancedMesh[] = [];
+  stageGroup.traverse((o) => o.name === EDGE_NAME && tiles.push(o as THREE.InstancedMesh));
+  return (eye, far) => {
+    for (const t of tiles) t.visible = t.boundingSphere!.center.distanceTo(eye) - t.boundingSphere!.radius < far;
+  };
 }
 
 /** Wheel-track colour per surface: packed snow turns beige-grey, gravel and mud darker where the stones are swept away. */

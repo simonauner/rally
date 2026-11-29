@@ -37,7 +37,7 @@ import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
 import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
-import { buildStage } from './render/stage';
+import { buildStage, edgeForestCuller } from './render/stage';
 import { applyLight, Headlights, LIGHTS } from './render/lighting';
 import { applyWeather, Precipitation } from './render/weather';
 import { Lightning } from './render/lightning';
@@ -355,7 +355,9 @@ async function main() {
   const stage = new Stage(stageDef);
   stage.weather = weather;
   await loading.status('Bygger landskapet…');
-  scene.add(buildStage(stage));
+  const stageGroup = buildStage(stage);
+  scene.add(stageGroup);
+  const cullForest = edgeForestCuller(stageGroup);
   const light = LIGHTS[stage.def.light ?? 'day'];
   applyLight(scene, hemi, sun, light);
   applyWeather(scene, hemi, sun, weather);
@@ -762,6 +764,7 @@ async function main() {
     const called = caller.update(along, car.speed);
     if (called.length && !sound.muted) codriver.say(called);
     hud.updateNotes(finished ? [] : caller.active(along), settings.voice && codriver.missingVoice);
+    cullForest(camera.position, (scene.fog as THREE.Fog).far);
     pipeline.render();
     hideLoading?.();
     hideLoading = null;
