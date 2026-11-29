@@ -20,6 +20,7 @@ export const soraTurbo: BodyShape = {
   doorSeams: [-0.7],
   tailY: [0.195, 0.333],
   tailX: 0.385,
+  tailOuterX: 0.782,
   bumperY: [-0.13, -0.12],
   hoodScoopZ: [0.85, 1.32], // the scoop moulded into the bonnet
 };
