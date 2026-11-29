@@ -599,8 +599,12 @@ export function soraTurbo(): CarParams {
     // Stiffer rear bar and more rear brake so it turns in on the brakes without the handbrake.
     susp: { ...p.susp, kFront: 30000, kRear: 27000, bump: 2500, rebound: 4000, arbFront: 11000, arbRear: 14000 },
     brake: { ...p.brake, bias: 0.6 },
-    frontShare: 0.5,
-    centerDiff: { lock: 0.5, preload: 100 },
+    // Quicker, wider steering, nearly open axle diffs and a rear-biased, loose centre diff: it rotates on a lift and
+    // on the throttle instead of pulling straight on.
+    steer: { ...p.steer, maxAngle: 0.55, rate: 2.2, centerRate: 3.6 },
+    diff: { lock: 0.1, preload: 20 },
+    frontShare: 0.3,
+    centerDiff: { lock: 0.25, preload: 40 },
     engine: {
       ...p.engine,
       curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 5000, 6000, 6800, 7200],
