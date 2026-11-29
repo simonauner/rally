@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, color, normalLocal, positionLocal, select, uniform, vec3 } from 'three/tsl';
+import { abs, attribute, color, max, normalLocal, positionLocal, select, uniform, vec3 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { CarModel, WheelDef } from '../physics/params';
@@ -244,7 +244,9 @@ function modelMaterial(data: ModelData, paint: THREE.Color, lamp: THREE.Node<'fl
   };
   const mat = new THREE.MeshToonNodeMaterial();
   mat.colorNode = data.materials.reduce<THREE.Node<'color'>>((acc, name) => select(is(name), colorOf(name), acc), color(BLACK));
-  mat.emissiveNode = select(is('lamp'), color(LAMP).mul(lamp), select(is('tail'), color(TAIL).mul(tail), vec3(0)));
+  // A bright tail light burns out towards white in the middle, like an overexposed lamp at night.
+  const tailCore = vec3(1, 0.7, 0.65).mul(max(tail.sub(2), 0).mul(0.2));
+  mat.emissiveNode = select(is('lamp'), color(LAMP).mul(lamp), select(is('tail'), color(TAIL).mul(tail).add(tailCore), vec3(0)));
   return mat;
 }
 
@@ -471,8 +473,8 @@ export class CarMesh {
   private lampGlow: LampGlow = [uniform(0.5), uniform(0.5)];
   /** The tail lights' red glow: always on, brighter with the headlights and much brighter under braking. */
   private tailGlow: FloatUniform = uniform(0.9);
-  /** The tail lights' red glow on the ground behind the car, one per lamp; aimed backwards so it doesn't tint the body. */
-  private tailLights = [0, 1].map(() => new THREE.SpotLight(0xff1a0a, 0, 10, 1.2, 0.8, 2));
+  /** The tail lights' red glow on the ground behind the car, one per lamp; aimed steeply down behind the bumper, so it is brightest closest to the car. */
+  private tailLights = [0, 1].map(() => new THREE.SpotLight(0xff1a0a, 0, 8, 1.3, 1, 2));
   /** Narrow cone from behind towards the bumper under each lamp, so the area between the lamps stays dark. */
   private bumperLights = [0, 1].map(() => new THREE.SpotLight(0xff1a0a, 0, 1.2, 0.3, 0.5, 2));
   readonly wheels: THREE.Group[] = [];
@@ -540,7 +542,7 @@ export class CarMesh {
     [1, -1].forEach((s, i) => {
       const spot = this.tailLights[i]!;
       spot.position.set(s * tailLightX, tailLightY, b.tail - 0.25);
-      spot.target.position.set(s * tailLightX, tailLightY - 1.5, b.tail - 4);
+      spot.target.position.set(s * tailLightX, tailLightY - 3, b.tail - 2.2);
       const bumper = this.bumperLights[i]!;
       bumper.position.set(s * tailLightX, b.bumperY[1], b.tail - 0.6);
       bumper.target.position.set(s * tailLightX, b.bumperY[1], b.tail);
@@ -615,8 +617,8 @@ export class CarMesh {
     lamps.forEach((l, i) => (this.lampGlow[i]!.value = l >= LAMP_BROKEN ? 0 : on ? 2.4 * (1 - 0.6 * l) : 0.5));
     // The lens glows brightly with the headlights on; even brighter under braking.
     this.tailGlow.value = braking ? 4 : on ? 2.5 : 0.9;
-    // The glow on the bumper, ground, smoke and dust shows only under braking in the dark (headlights on).
-    const tail = on && braking ? 2 : 0;
+    // The glow on the bumper, ground, smoke and dust shows in the dark (headlights on), much stronger under braking.
+    const tail = on ? (braking ? 3 : 1) : 0;
     this.tailLights.forEach((l) => (l.intensity = tail));
     this.bumperLights.forEach((l) => (l.intensity = tail * 0.8));
   }

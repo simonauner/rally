@@ -41,6 +41,8 @@ Gamepad: left stick, RT/LT, A = handbrake. The tuning panel (F1) tunes the car w
 The game starts in a main menu: drive the stage, the test track, or view the controls. The world is built only
 once you have chosen. Esc opens the pause menu; "Huvudmeny" reloads the page, since switching worlds while
 driving is not supported. `?testbana` skips the menu and goes straight to the test track.
+`?etapp=<name>` (e.g. `?etapp=Trollberget`, the night stage) goes straight to free driving on that stage, even if
+its championship is still locked in the career; for testing.
 
 ## The stages
 
@@ -86,7 +88,9 @@ The winter stages are lined with snowbanks instead of a ditch: drive into them a
 is braked hard and takes mild damage. Stages at dusk, dawn and night (`light` on
 the stage) are driven with the car's headlights. A hard frontal hit breaks the lamp on that side,
 and a broken lamp gives no light (`Car.lamps`). The tail lights are always on and brighter when
-braking. In Fri körning you first choose a championship and then a stage.
+braking; with the headlights on they also cast a red glow on the ground behind the car (much stronger
+under braking), and the lit snow throws a faint light back onto the body. In the dark the lamps' lenses
+bloom (only emissive surfaces, through an MRT pass; `bloom` in `LIGHTS`, none by day). In Fri körning you first choose a championship and then a stage.
 Once a championship is won, Fri körning and Enstaka lopp also list each of its special stages as one long
 stage with all the parts in one run (`FULL_STAGES` in `src/physics/stage.ts`, named after the first and last
 part, e.g. Åsjön–Trollberget, 25.6 km). The parts overlap by 100 m, so they are joined where the next part's

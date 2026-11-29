@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { toonOutlinePass, uniform } from 'three/tsl';
+import { emissive, mrt, output, toonOutlinePass, uniform } from 'three/tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { Sound } from './audio';
 import { createGui } from './gui';
 import { CONTROLS_TABLE, Hud, resultHtml } from './hud';
@@ -177,7 +178,9 @@ async function main() {
 
   // The world is only built once the player has chosen in the main menu. ?testbana jumps straight to the test track.
   type MainChoice = 'stage' | 'test' | 'settings' | 'controls' | 'account' | 'career' | 'weekly';
-  let choice: MainChoice = query.has('testbana') ? 'test' : query.has('karriar') ? 'career' : 'controls';
+  /** ?etapp=<name>: free driving on that stage without the stage menu, even if its championship is locked (for testing). */
+  let namedStage = [...STAGES, ...FULL_STAGES].find((s) => s.name === query.get('etapp'));
+  let choice: MainChoice = query.has('testbana') ? 'test' : query.has('karriar') ? 'career' : namedStage ? 'stage' : 'controls';
   /** ?karriar=<kr>: back from a championship; the cash counts up with the prize money. */
   let gained = Number(query.get('karriar')) || 0;
   // If you reload the page the cash shouldn't count up again.
@@ -321,7 +324,8 @@ async function main() {
       continue;
     }
     if (choice === 'stage') {
-      const picked = await pickStage('Fri körning');
+      const picked = namedStage ?? (await pickStage('Fri körning'));
+      namedStage = undefined;
       hideScenery();
       if (!picked) {
         choice = 'controls';
@@ -366,6 +370,12 @@ async function main() {
   // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
   const lightning = weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
   outlineColor.value.setHex(light.outline);
+  if (light.bloom > 0) {
+    // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
+    outlinePass.setMRT(mrt({ output, emissive }));
+    pipeline.outputNode = outlinePass.getTextureNode('output').add(bloom(outlinePass.getTextureNode('emissive'), light.bloom, 0.5, 0));
+    pipeline.needsUpdate = true;
+  }
   const barriers = new Barriers(stage);
   const barrierMeshes = buildBarriers(barriers);
   scene.add(barrierMeshes.group);
