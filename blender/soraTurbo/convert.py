@@ -142,9 +142,11 @@ def body_material(c, n):
             return 'black'
     if SCOOP_Z[0] < z < SCOOP_Z[1] and n.z > 0.5 and ax < SCOOP_X and y > SCOOP_Y:
         return 'black'
+    if z < -2.05 and n.z < 0 and TAIL_Y[0] < y < TAIL_Y[1] and TAIL_BLINK < ax < TAIL_X[1]:
+        return 'amber'  # the blinker wraps round the corner, so it faces more sideways than the rest
     if z < -2.05 and n.z < -0.3:
         if TAIL_Y[0] < y < TAIL_Y[1] and TAIL_X[0] < ax < TAIL_X[1]:
-            return 'amber' if ax > TAIL_BLINK else 'tail'
+            return 'tail'
         if PLATE_Y[0] < y < PLATE_Y[1] and ax < PLATE_X:
             return 'plate'
     if PIPE[0][0] < x < PIPE[0][1] and y < PIPE[1] and z < PIPE[2]:
