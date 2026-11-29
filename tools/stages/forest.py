@@ -1,0 +1,157 @@
+"""Forest density along the stages from Skogliga grunddata (laser-scanned forest maps) -> src/physics/real/forest.ts.
+Usage: python3 -I tools/stages/forest.py bygdsiljum [more stages...] > src/physics/real/forest.ts
+Reads only the 128 x 128 tiles it needs from SLU's national GeoTIFF over HTTP range requests and keeps them in
+<stage>/sgd/. The value used is the vegetation ratio (Vegkvot, % of laser returns from vegetation), i.e. how much
+of the ground the crowns cover, sampled every STEP m along the route at OFFSETS m to each side."""
+import json, math, os, struct, sys, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+URL = 'https://gis.slu.se/data/slu_skogliga_grunddata/SGD2/data/SGD2_Vegkvot.tif'
+STEP = 20
+OFFSETS = list(range(10, 251, 20))
+LEVELS = 26  # one letter a-z per value
+
+def get(a, n):
+    req = urllib.request.Request(URL, headers={'User-Agent': 'rally-sim-stage-tools/0.1', 'Range': f'bytes={a}-{a + n - 1}'})
+    b = urllib.request.urlopen(req, timeout=120).read()
+    assert len(b) == n, 'the server ignored the range request'
+    return b
+
+TYPES = {3: 'H', 4: 'I', 12: 'd', 16: 'Q'}
+
+def layout():
+    """The full-resolution image's size, tiling and where the tile offset and byte count arrays lie."""
+    off = struct.unpack('<Q', get(8, 8))[0]
+    n = struct.unpack('<Q', get(off, 8))[0]
+    b = get(off + 8, n * 20)
+    tags = {}
+    for i in range(n):
+        tag, typ, cnt = struct.unpack('<HHQ', b[i * 20:i * 20 + 12])
+        raw = b[i * 20 + 12:i * 20 + 20]
+        tags[tag] = (typ, cnt, raw)
+    one = lambda t: struct.unpack('<' + TYPES[tags[t][0]], tags[t][2][:struct.calcsize(TYPES[tags[t][0]])])[0]
+    at = lambda t: (struct.unpack('<Q', tags[t][2])[0], TYPES[tags[t][0]])
+    assert one(259) == 5 and one(258) == 16 and one(339) == 2, 'expected LZW-compressed int16'
+    assert one(317) == 1 if 317 in tags else True, 'expected no predictor'
+    scale = struct.unpack('<3d', get(struct.unpack('<Q', tags[33550][2])[0], 24))
+    tie = struct.unpack('<6d', get(struct.unpack('<Q', tags[33922][2])[0], 48))
+    return dict(w=one(256), h=one(257), tw=one(322), th=one(323), offsets=at(324), counts=at(325), px=scale[0], x0=tie[3], y0=tie[4])
+
+def lzw(data):
+    """TIFF LZW (MSB-first codes, early change)."""
+    out = bytearray(); table = []; prev = None; nbits = 9; pos = 0; total = len(data) * 8
+    big = int.from_bytes(data, 'big')
+    while pos + nbits <= total:
+        code = (big >> (total - pos - nbits)) & ((1 << nbits) - 1); pos += nbits
+        if code == 256:
+            table = [bytes([i]) for i in range(256)] + [b'', b'']; nbits = 9; prev = None; continue
+        if code == 257: break
+        if prev is None: entry = table[code]
+        else:
+            entry = table[code] if code < len(table) else prev + prev[:1]
+            table.append(prev + entry[:1])
+        out += entry; prev = entry
+        if len(table) >= (1 << nbits) - 1 and nbits < 12: nbits += 1
+    return bytes(out)
+
+class Raster:
+    def __init__(self, cache):
+        self.cache = cache; os.makedirs(cache, exist_ok=True)
+        path = os.path.join(cache, 'layout.json')
+        if not os.path.exists(path): json.dump(layout(), open(path, 'w'))
+        self.L = json.load(open(path)); self.tiles = {}; self.across = math.ceil(self.L['w'] / self.L['tw'])
+
+    def tile(self, ti, tj):
+        key = (ti, tj)
+        if key in self.tiles: return self.tiles[key]
+        path = os.path.join(self.cache, f'{tj}_{ti}.bin')
+        if not os.path.exists(path):
+            L = self.L; k = tj * self.across + ti
+            (ob, of), (cb, cf) = L['offsets'], L['counts']
+            off = struct.unpack('<' + of, get(ob + k * struct.calcsize(of), struct.calcsize(of)))[0]
+            cnt = struct.unpack('<' + cf, get(cb + k * struct.calcsize(cf), struct.calcsize(cf)))[0]
+            raw = lzw(get(off, cnt)) if cnt else b''
+            open(path, 'wb').write(raw)
+        raw = open(path, 'rb').read()
+        n = self.L['tw'] * self.L['th']
+        self.tiles[key] = struct.unpack(f'<{n}h', raw[:n * 2]) if len(raw) >= n * 2 else None
+        return self.tiles[key]
+
+    def at(self, e, n):
+        """The cell value at SWEREF99 TM (e, n), or None outside the data."""
+        L = self.L
+        col = int((e - L['x0']) / L['px']); row = int((L['y0'] - n) / L['px'])
+        if not (0 <= col < L['w'] and 0 <= row < L['h']): return None
+        t = self.tile(col // L['tw'], row // L['th'])
+        if t is None: return None
+        v = t[(row % L['th']) * L['tw'] + col % L['tw']]
+        return None if v < 0 else v
+
+def sweref(lat, lon):
+    """WGS84 -> SWEREF99 TM (easting, northing), Lantmäteriet's Gauss-Krüger formulas."""
+    a = 6378137.0; f = 1 / 298.257222101; e2 = f * (2 - f); n = f / (2 - f)
+    ar = a / (1 + n) * (1 + n * n / 4 + n ** 4 / 64)
+    A = e2; B = (5 * e2 ** 2 - e2 ** 3) / 6; C = (104 * e2 ** 3 - 45 * e2 ** 4) / 120; D = 1237 * e2 ** 4 / 1260
+    b1 = n / 2 - 2 * n ** 2 / 3 + 5 * n ** 3 / 16 + 41 * n ** 4 / 180
+    b2 = 13 * n ** 2 / 48 - 3 * n ** 3 / 5 + 557 * n ** 4 / 1440
+    b3 = 61 * n ** 3 / 240 - 103 * n ** 4 / 140
+    b4 = 49561 * n ** 4 / 161280
+    phi = math.radians(lat); dl = math.radians(lon - 15)
+    s = math.sin(phi)
+    ps = phi - s * math.cos(phi) * (A + B * s ** 2 + C * s ** 4 + D * s ** 6)
+    xi = math.atan(math.tan(ps) / math.cos(dl)); eta = math.atanh(math.cos(ps) * math.sin(dl))
+    N = 0.9996 * ar * (xi + b1 * math.sin(2 * xi) * math.cosh(2 * eta) + b2 * math.sin(4 * xi) * math.cosh(4 * eta)
+                       + b3 * math.sin(6 * xi) * math.cosh(6 * eta) + b4 * math.sin(8 * xi) * math.cosh(8 * eta))
+    E = 0.9996 * ar * (eta + b1 * math.cos(2 * xi) * math.sinh(2 * eta) + b2 * math.cos(4 * xi) * math.sinh(4 * eta)
+                       + b3 * math.cos(6 * xi) * math.sinh(6 * eta) + b4 * math.cos(8 * xi) * math.sinh(8 * eta)) + 500000
+    return E, N
+
+assert abs(sweref(62, 15)[0] - 500000) < 1e-6, 'SWEREF99 TM: the central meridian lies at easting 500 000'
+
+def stage(name):
+    D = os.path.join(HERE, name); route = json.load(open(D + '/route.json'))
+    parts = json.load(open(D + '/config.json'))['parts']
+    R = Raster(os.path.join(D, 'sgd'))
+    P = [sweref(p['lat'], p['lon']) for p in route]; S = [0.0]
+    for a, b in zip(P, P[1:]): S.append(S[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    def cover(e, n):
+        # Mean over 3 x 3 cells (30 m), so single gaps and single trees don't flicker.
+        vs = [R.at(e + dx * 10, n + dz * 10) for dx in (-1, 0, 1) for dz in (-1, 0, 1)]
+        vs = [v for v in vs if v is not None]
+        return sum(vs) / len(vs) if vs else None
+    rows = []; i = 0
+    for d in range(0, int(S[-1]) + 1, STEP):
+        while i < len(S) - 2 and S[i + 1] < d: i += 1
+        t = (d - S[i]) / ((S[i + 1] - S[i]) or 1); hx, hz = P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]; L = math.hypot(hx, hz) or 1
+        x, z = P[i][0] + hx * t, P[i][1] + hz * t
+        nx, nz = -hz / L, hx / L  # left of the direction of travel
+        rows.append([cover(x + nx * o * side, z + nz * o * side) for side in (1, -1) for o in OFFSETS])
+    vals = [v for r in rows for v in r if v is not None]
+    print(name, 'cover %:', 'min', min(vals), 'mean', round(sum(vals) / len(vals)), 'max', max(vals), 'missing', sum(v is None for r in rows for v in r), file=sys.stderr)
+    out = {}
+    for pn, a, b in parts:
+        chars = []
+        for r in rows[a // STEP:b // STEP + 1]:
+            # Missing data (outside the scanned area) counts as ordinary forest.
+            chars.append(''.join(chr(97 + round(min(100, 60 if v is None else v) / 100 * (LEVELS - 1))) for v in r))
+        out[pn] = ''.join(chars)
+    return out
+
+if __name__ == '__main__':
+    all_ = {}
+    for n in sys.argv[1:]: all_.update(stage(n))
+    print(f'''/**
+ * Forest density along the stages: how much of the ground the tree crowns cover (0-1, as the letters a-z),
+ * every {STEP} m along the road from the part's start, at each of FOREST_OFFSETS m to the left and then
+ * the same to the right. Generated by tools/stages/forest.py.
+ *
+ * Source: Skogliga grunddata (vegetation ratio from Lantmäteriet's laser scanning), Skogsstyrelsen and SLU,
+ * open data (https://www.skogsstyrelsen.se/skogligagrunddata).
+ */
+
+export const FOREST_STEP = {STEP};
+export const FOREST_OFFSETS = {json.dumps(OFFSETS)};
+
+export const FOREST: Record<string, string> = {{''')
+    for pn, s in all_.items(): print(f"  '{pn}': '{s}',")
+    print('};')
