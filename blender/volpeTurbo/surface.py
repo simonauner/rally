@@ -17,7 +17,6 @@ from collections import deque
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector
 from mathutils.kdtree import KDTree
 
 
@@ -146,53 +145,86 @@ def smooth(names, inside, terms, axis, sign=1, square=0.6, move=0.0, fade=0.06, 
     return coef
 
 
-def taubin(name, inside, rounds=30, fade=0.04, axes=(0, 1, 2), label=''):
+def taubin(names, inside, rounds=30, fade=0.04, axes=(0, 1, 2), colours=('paint',), label=''):
     """
-    Smooths the paint vertices of the part `name` for which inside(c) holds (car coordinates c) with Taubin's method:
-    a shrinking step towards the neighbours' mean, then a growing one away from it, which keeps the shape's volume
-    and its larger curves. For a small area that no single surface fits (a junction of three faces, a thin plate).
-    The move fades in over `fade` from what stays put: the area's edge, other colours, and vertices shared with
-    other parts. Only the car coordinates in `axes` move: along a long thin part (a spoiler's wing) the vertices would
-    otherwise slide far along it.
+    Smooths the vertices of the parts `names` (one name or several) for which inside(c) holds (car coordinates c) with
+    Taubin's method: a shrinking step towards the neighbours' mean, then a growing one away from it, which keeps the
+    shape's volume and its larger curves. For a small area that no single surface fits (a junction of three faces, a
+    thin plate). Only vertices whose faces all have the `colours` move. Vertices shared between the parts (their
+    seams) move together; the move fades in over `fade` from what stays put: the area's edge, other colours, open
+    edges and vertices shared with other parts. Only the car coordinates in `axes` move: along a long thin part (a
+    spoiler's wing) the vertices would otherwise slide far along it.
     """
+    names = [names] if isinstance(names, str) else list(names)
     keep = np.array([i in axes for i in range(3)], float)
-    me = bpy.data.objects[name].data
-    paint = [m.name for m in me.materials].index('paint')
-    rest = [o for o in bpy.data.objects if o.type == 'MESH' and o.name != name]
-    fixed = KDTree(sum(len(o.data.vertices) for o in rest))
+    rest = [o for o in bpy.data.objects if o.type == 'MESH' and o.name not in names]
+    fixed = KDTree(sum(len(o.data.vertices) for o in rest) or 1)
     i = 0
     for o in rest:
         for v in o.data.vertices:
             fixed.insert(o.matrix_world @ v.co, i)
             i += 1
     fixed.balance()
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    bm.verts.ensure_lookup_table()
-    free = [inside(to_car(v.co)) and not v.is_boundary and all(f.material_index == paint for f in v.link_faces)
-            and fixed.find(v.co)[2] > 1e-4 for v in bm.verts]
-    dist = [float('inf') if f else 0.0 for f in free]
-    todo = deque(v for v in bm.verts if not free[v.index])
-    while todo:
-        v = todo.popleft()
+    meshes = []
+    for n in names:
+        o = bpy.data.objects[n]
+        assert o.matrix_world.is_identity, n
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bm.verts.ensure_lookup_table()
+        meshes.append((o.data, bm, {i for i, m in enumerate(o.data.materials) if m.name in colours}))
+    nodes = [(k, v) for k, (_, bm, _) in enumerate(meshes) for v in bm.verts]
+    index = {(k, v.index): i for i, (k, v) in enumerate(nodes)}
+    seams = KDTree(len(nodes))
+    for i, (_, v) in enumerate(nodes):
+        seams.insert(v.co, i)
+    seams.balance()
+    # A vertex and its twins on the seams form a group, which moves as one.
+    group = [min([i] + [j for _, j, _ in seams.find_range(v.co, 1e-4)]) for i, (_, v) in enumerate(nodes)]
+    members = {}
+    for i, g in enumerate(group):
+        members.setdefault(g, []).append(i)
+    alone = {g: len(m) == 1 for g, m in members.items()}
+
+    def ok(i):
+        k, v = nodes[i]
+        return (inside(to_car(v.co)) and not (v.is_boundary and alone[group[i]])
+                and all(f.material_index in meshes[k][2] for f in v.link_faces) and fixed.find(v.co)[2] > 1e-4)
+
+    free = {g: all(ok(i) for i in m) for g, m in members.items()}
+    near = {g: {} for g in members}
+    for i, (k, v) in enumerate(nodes):
         for e in v.link_edges:
-            u = e.other_vert(v)
-            if dist[v.index] + e.calc_length() < dist[u.index]:
-                dist[u.index] = dist[v.index] + e.calc_length()
-                todo.append(u)
-    moving = [v for v in bm.verts if free[v.index]]
-    weight = {v: min(1.0, dist[v.index] / fade) for v in moving}
-    start = {v: v.co.copy() for v in moving}
+            j = group[index[(k, e.other_vert(v).index)]]
+            if j != group[i]:
+                near[group[i]][j] = e.calc_length()
+    dist = {g: float('inf') if f else 0.0 for g, f in free.items()}
+    todo = deque(g for g, f in free.items() if not f)
+    while todo:
+        g = todo.popleft()
+        for h, d in near[g].items():
+            if dist[g] + d < dist[h]:
+                dist[h] = dist[g] + d
+                todo.append(h)
+    moving = [g for g, f in free.items() if f]
+    pos = {g: np.array(nodes[g][1].co) for g in members}
+    start = {g: pos[g].copy() for g in moving}
+    weight = {g: min(1.0, dist[g] / fade) for g in moving}
+    to_local = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)  # Blender to car coordinates
+    mask = to_local.T @ np.diag(keep) @ to_local  # keeps the allowed car axes, in Blender coordinates
     for _ in range(rounds):
         for k in (0.5, -0.53):
-            mean = {v: sum((e.other_vert(v).co for e in v.link_edges), v.co * 0) / len(v.link_edges) for v in moving}
-            for v in moving:
-                step = to_car(k * weight[v] * (mean[v] - v.co)) * keep
-                v.co += Vector(from_car(step))
-    moved = [(v.co - start[v]).length for v in moving] or [0.0]
+            mean = {g: np.mean([pos[h] for h in near[g]], 0) for g in moving}
+            for g in moving:
+                pos[g] = pos[g] + mask @ (k * weight[g] * (mean[g] - pos[g]))
+    moved = [float(np.linalg.norm(pos[g] - start[g])) for g in moving] or [0.0]
     print(f'{label}: moved {len(moving)} vertices, median {np.median(moved) * 1000:.1f} mm, '
           f'largest {max(moved) * 1000:.0f} mm')
-    bm.to_mesh(me)
-    bm.free()
-    me.update()
-    me.set_sharp_from_angle(angle=0.7)
+    for g in moving:
+        for i in members[g]:
+            nodes[i][1].co = pos[g].tolist()
+    for me, bm, _ in meshes:
+        bm.to_mesh(me)
+        bm.free()
+        me.update()
+        me.set_sharp_from_angle(angle=0.7)
