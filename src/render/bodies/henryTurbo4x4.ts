@@ -19,6 +19,7 @@ export const henryTurbo4x4: BodyShape = {
   archR: [0.36, 0.36],
   doorSeams: [-0.473, -1.244],
   tailY: [0.0, 0.14],
-  tailX: 0.29,
+  tailX: 0.378,
+  tailOuterX: 0.682,
   bumperY: [-0.15, -0.15],
 };

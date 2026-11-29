@@ -18,8 +18,9 @@ export const kvarn240: BodyShape = {
   archY: -0.255,
   archR: [0.345, 0.345],
   doorSeams: [-0.405, -1.5],
-  tailY: [-0.025, 0.185],
+  tailY: [-0.025, 0.083],
   tailX: 0.34,
+  tailOuterX: 0.774,
   bumperY: [-0.15, -0.14],
   noWing: true, // the Turbo's
 };

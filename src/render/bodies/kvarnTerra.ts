@@ -18,8 +18,9 @@ export const kvarnTerra: BodyShape = {
   archY: -0.25,
   archR: [0.4, 0.4],
   doorSeams: [-0.3125, -1.3],
-  tailY: [0.37, 0.47],
+  tailY: [0.37, 0.4],
   tailX: 0.5,
+  tailOuterX: 0.874,
   bumperY: [-0.15, 0.0],
   hiddenExhaust: true,
 };

@@ -18,8 +18,9 @@ export const volpeTurbo: BodyShape = {
   archY: -0.22,
   archR: [0.37, 0.38],
   doorSeams: [-0.44, -1.1],
-  tailY: [0.105, 0.36],
+  tailY: [0.105, 0.233],
   tailX: 0.635,
+  tailOuterX: 0.764,
   bumperY: [-0.12, -0.1],
   discRim: { x: 0.123, r: 0.25 },
 };
