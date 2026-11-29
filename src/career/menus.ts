@@ -410,7 +410,7 @@ function difficultyTrophies(career: CareerState, def: ChampionshipDef, all = fal
     .join("");
 }
 
-/** The player's results in a championship: the difficulties won and the best finish (place, then time) with its car. */
+/** The player's results in a championship (the difficulties won and the best finish, place then time, with its car) and the prize money on the current difficulty. */
 function resultsHtml(career: CareerState, def: ChampionshipDef) {
   const best = (career.history ?? [])
     .filter((e) => e.kind === "championship" && e.name === def.name && e.place)
@@ -423,7 +423,11 @@ function resultsHtml(career: CareerState, def: ChampionshipDef) {
         (best.car ? `<tr><th>Bil</th><td>${best.car}</td></tr>` : ""),
   ];
   const empty = best || hasWon(career, def) ? "" : "<div>Inte kört än.</div>";
-  return `<h1>Dina resultat</h1><div class="body">${empty}<table class="specs">${rows.filter(Boolean).join("")}</table></div>`;
+  const won = hasWon(career, def, settings.difficulty);
+  const prizes = championshipMedals(def, settings.difficulty, won)
+    .map((m, i) => `<tr><th>${trophy(i + 1)}${i + 1}:a</th><td>${formatMoney(m.prize)}</td></tr>`)
+    .join("");
+  return `<h1>Dina resultat</h1><div class="body">${empty}<table class="specs">${rows.filter(Boolean).join("")}</table><div class="prize">Prispengar på ${DIFFICULTY_LABEL[settings.difficulty]}</div>${won ? `<div>Redan vunnet: prispengarna är ${REPEAT_PRIZE * 100} % av första gången.</div>` : ""}<table class="specs">${prizes}</table></div>`;
 }
 
 /** The won championships' trophies per difficulty, for the career overview. */
@@ -792,16 +796,7 @@ async function startChampionship(
     (c = await showMenu<"go" | "legs" | "back">({
       title: def.name,
       solid: true,
-      body: `<img class="banner" src="${CHAMPIONSHIP_IMAGES[def.id]}" alt=""><div>Klass ${def.tier}. Etapper: ${def.legs.join(", ")}.</div><div>Du kör mot ${RIVAL_COUNT} andra förare, och totaltiden avgör placeringen. Omstart finns inte.</div>${hasWon(career, def, settings.difficulty) ? `<div>Redan vunnet på ${DIFFICULTY_LABEL[settings.difficulty]}: prispengarna är ${REPEAT_PRIZE * 100} % av första gången.</div>` : ""}<table class="specs">${championshipMedals(
-        def,
-        settings.difficulty,
-        hasWon(career, def, settings.difficulty),
-      )
-        .map(
-          (m, i) =>
-            `<tr><th>${trophy(i + 1)}${i + 1}:a</th><td>${formatMoney(m.prize)}</td></tr>`,
-        )
-        .join("")}</table>`,
+      body: `<img class="banner" src="${CHAMPIONSHIP_IMAGES[def.id]}" alt=""><div>Klass ${def.tier}. Etapper: ${def.legs.join(", ")}.</div><div>Du kör mot ${RIVAL_COUNT} andra förare, och totaltiden avgör placeringen. Omstart finns inte.</div>`,
       aside: resultsHtml(career, def),
       items: [
         { label: "Välj bil och starta", value: "go" },
