@@ -123,7 +123,7 @@ export const coins = () => playClip(coinsUrl, 0.6);
  */
 export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const el = root();
-  el.className = opts.solid ? 'solid' : opts.side ? 'side' : opts.aside ? 'pair' : '';
+  el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair'].filter(Boolean).join(' ');
   const items = `<div class="items">${opts.items
     .map((it, i) => {
       const cls = [it.image && 'pic', it.locked && 'locked'].filter(Boolean).join(' ');

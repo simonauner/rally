@@ -410,6 +410,22 @@ function difficultyTrophies(career: CareerState, def: ChampionshipDef, all = fal
     .join("");
 }
 
+/** The player's results in a championship: the difficulties won and the best finish (place, then time) with its car. */
+function resultsHtml(career: CareerState, def: ChampionshipDef) {
+  const best = (career.history ?? [])
+    .filter((e) => e.kind === "championship" && e.name === def.name && e.place)
+    .reduce<HistoryEntry | null>((b, e) => (!b || e.place! < b.place! || (e.place === b.place && (e.time ?? Infinity) < (b.time ?? Infinity)) ? e : b), null);
+  const rows = [
+    `<tr><th>Vunnet</th><td>${difficultyTrophies(career, def, true)}</td></tr>`,
+    best &&
+      `<tr><th>Bäst</th><td><b>${best.place}:a</b>${best.of ? ` av ${best.of}` : ""}${best.difficulty ? ` på ${DIFFICULTY_LABEL[best.difficulty]}` : ""}</td></tr>` +
+        (best.time !== undefined ? `<tr><th>Tid</th><td>${formatTime(best.time)}</td></tr>` : "") +
+        (best.car ? `<tr><th>Bil</th><td>${best.car}</td></tr>` : ""),
+  ];
+  const empty = best || hasWon(career, def) ? "" : "<div>Inte kört än.</div>";
+  return `<h1>Dina resultat</h1><div class="body">${empty}<table class="specs">${rows.filter(Boolean).join("")}</table></div>`;
+}
+
 /** The won championships' trophies per difficulty, for the career overview. */
 function trophyShelf(career: CareerState) {
   const won = CHAMPIONSHIPS.map((ch) => difficultyTrophies(career, ch)).filter(Boolean);
@@ -786,6 +802,7 @@ async function startChampionship(
             `<tr><th>${trophy(i + 1)}${i + 1}:a</th><td>${formatMoney(m.prize)}</td></tr>`,
         )
         .join("")}</table>`,
+      aside: resultsHtml(career, def),
       items: [
         { label: "Välj bil och starta", value: "go" },
         { label: "Se etapper", value: "legs" },
