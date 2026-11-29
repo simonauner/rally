@@ -32,7 +32,7 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
   for (;;) {
     const id = await showMenu<string>({
       title,
-      solid: true,
+      side: true,
       items: [
         ...groups.map(({ c, legs }) =>
           championshipUnlocked(career, c)
@@ -49,7 +49,7 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
     if (!championshipUnlocked(career, champ)) continue;
     const name = await showMenu<string>({
       title: champ.name,
-      solid: true,
+      side: true,
       items: [
         ...group.legs.flatMap((leg) => {
           const s = STAGES.find((x) => x.name === leg);

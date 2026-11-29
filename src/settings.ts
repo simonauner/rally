@@ -156,13 +156,13 @@ function cycleSteerAssist() {
   settings.steerAssist = STEER_ASSISTS[(STEER_ASSISTS.indexOf(settings.steerAssist) + 1) % STEER_ASSISTS.length]!;
 }
 
-/** The settings menu, from both the main and pause menus. */
-export async function showSettings(solid: boolean) {
+/** The settings menu, from both the main (to the side) and pause menus. */
+export async function showSettings(side: boolean) {
   let c: 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'steerAssist' | 'tc' | 'back' | undefined;
   for (;;) {
     c = await showMenu<'sound' | 'menuSound' | 'voice' | 'difficulty' | 'steerAssist' | 'tc' | 'back'>({
       title: 'Inställningar',
-      solid,
+      side,
       items: [
         { label: 'Ljud', detail: settings.sound ? 'på' : 'av', value: 'sound' },
         { label: 'Menyljud', detail: settings.menuSound ? 'på' : 'av', value: 'menuSound' },

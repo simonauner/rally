@@ -130,7 +130,7 @@ async function main() {
             : 'Synkar…';
       const c = await showMenu<'copy' | 'restore' | 'back'>({
         title: 'Konto',
-        solid: true,
+        side: true,
         body: `Ditt konto skapades automatiskt i den här webbläsaren. Spara återställningsnyckeln: med den får du tillbaka dina rekord på en annan enhet, eller om webbläsarens data rensas.<div class="recovery">${key}</div>${status}`,
         items: [
           { label: 'Kopiera nyckeln', value: 'copy' },
@@ -151,7 +151,7 @@ async function main() {
       let typed = '';
       const c = await showMenu<'ok' | 'cancel'>({
         title: 'Återställ konto',
-        solid: true,
+        side: true,
         body: `Skriv in återställningsnyckeln. Rekorden i den här webbläsaren följer med till det återställda kontot.${
           wrong ? '<div class="behind">Nyckeln stämmer inte. Kontrollera att alla 28 tecken är rätt.</div>' : ''
         }`,
@@ -173,8 +173,8 @@ async function main() {
     }
   };
 
-  const showControls = (solid: boolean) =>
-    showMenu({ title: 'Kontroller', body: CONTROLS_TABLE, items: [{ label: '← Tillbaka', value: 0 }], cancel: 0, solid });
+  const showControls = (side: boolean) =>
+    showMenu({ title: 'Kontroller', body: CONTROLS_TABLE, items: [{ label: '← Tillbaka', value: 0 }], cancel: 0, side });
 
   // The world is only built once the player has chosen in the main menu. ?testbana jumps straight to the playground.
   type MainChoice = 'stage' | 'test' | 'settings' | 'controls' | 'account' | 'career' | 'weekly';

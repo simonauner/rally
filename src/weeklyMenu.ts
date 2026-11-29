@@ -84,7 +84,7 @@ async function askName(): Promise<string | null> {
     let typed = '';
     const c = await showMenu<'ok' | 'cancel'>({
       title: 'Förarnamn',
-      solid: true,
+      side: true,
       body: `Namnet syns för alla på topplistan.${wrong ? '<div class="behind">2–16 tecken: bokstäver, siffror, mellanslag och . _ -</div>' : ''}`,
       input: { placeholder: 'Ditt namn', onDone: (v) => (typed = v.trim()) },
       items: [
@@ -113,7 +113,7 @@ export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
     const choice = await showMenu<'go' | 'name' | 'back'>({
       title: 'Veckans utmaning',
       subtitle: `slutar ${ends}`,
-      solid: true,
+      side: true,
       body: `${paid}<div>Alla kör samma etapp med samma standardbil och väder hela veckan. Kör hur många gånger du vill; bästa tiden räknas. När veckan är slut betalar placeringen ut till karriären: ${formatMoney(weeklyPrize(1))} för segern, ${formatMoney(weeklyPrize(10))} för topp tio och ${formatMoney(weeklyPrize(11))} för att ha kört.</div><div><b>${c.stage.name}</b> med <b>${c.model.make().name}</b>. Väder: ${WEATHER_NAMES[c.weather]}.</div>${stagePreviewHtml(c.stage)}${syncAvailable ? boardHtml('board' in board ? board.board : null) : '<div>Topplistan kräver synkservern; utan den räknas bara dina egna tider.</div>'}`,
       items: [
         { label: 'Kör', detail: driver ? `som ${driver}` : 'välj förarnamn först', value: 'go' },

@@ -20,7 +20,7 @@ export async function pickTyre(stage: StageDef, weather: Weather): Promise<TyreT
   return showMenu<TyreType | null>({
     title: 'Däck',
     subtitle: stage.name,
-    solid: true,
+    side: true,
     body: `${weather === 'clear' ? '' : `<div><b>Väder: ${WEATHER_NAMES[weather]}.</b> ${weather === 'fog' ? 'Sikten är kort.' : 'Vägen är halare än vanligt.'}</div>`}<div>Underlag: ${shares.map(([s, k]) => `${SURFACES[s].name.toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}.</div>`,
     items: [
       ...tyres.map((t) => ({

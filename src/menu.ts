@@ -54,6 +54,12 @@ export interface MenuOptions<T> {
 
 const root = () => document.getElementById('menu')!;
 
+/**
+ * The panels of a side menu that just closed, pinned where they were, and which way the player went:
+ * if the next side menu opens right after, the old panels slide out and the new ones slide in.
+ */
+let leaving: { panels: HTMLElement; back: boolean; at: number; title: string } | null = null;
+
 let blipCtx: AudioContext | null = null;
 let clickNoise: AudioBuffer | null = null;
 const menuAudio = () => {
@@ -143,6 +149,17 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   el.innerHTML = `${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
     ${opts.footer ? `<div class="corner">${opts.footer}</div>` : ''}`;
   el.style.display = 'flex';
+  const incoming = el.querySelector<HTMLElement>('.panels');
+  // Only the next menu soon after (a click or a quick fetch, e.g. the weekly leaderboard; showLoading clears it)
+  // counts as moving in the hierarchy; the same title again is the same menu redrawn, which stays put.
+  if (leaving && incoming && performance.now() - leaving.at < 1500 && leaving.title !== opts.title) {
+    const { panels, back } = leaving;
+    el.append(panels);
+    panels.classList.add(back ? 'out-back' : 'out-fwd');
+    panels.addEventListener('animationend', () => panels.remove(), { once: true });
+    incoming.classList.add(back ? 'in-back' : 'in-fwd');
+  }
+  leaving = null;
   const buttons = [...el.querySelectorAll('button')];
   let sel = 0;
   // The flipped row (index) and whether Ja is highlighted; alongside it sits the row's usual content.
@@ -183,7 +200,11 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     }
     sel = (i + buttons.length) % buttons.length;
     buttons.forEach((b, j) => b.classList.toggle('selected', j === sel));
-    if (scroll) buttons[sel]?.scrollIntoView({ block: 'nearest' });
+    if (scroll) {
+      buttons[sel]?.scrollIntoView({ block: 'nearest' });
+      // A panel still sliding in sticks out to the side; the vertical scroll alone is wanted.
+      el.scrollLeft = 0;
+    }
     opts.onSelect?.(opts.items[sel]!.value);
   };
   const first = Math.max(0, opts.items.findIndex((it) => it.value === opts.initial));
@@ -232,6 +253,14 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       opts.input?.onDone(input?.value ?? '');
       removeEventListener('keydown', onKey, true);
       const close = () => {
+        const panels = el.querySelector<HTMLElement>('.panels:not(.out-fwd, .out-back)');
+        if (panels) {
+          const r = panels.getBoundingClientRect();
+          Object.assign(panels.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, margin: '0' });
+          panels.classList.remove('in-fwd', 'in-back');
+          panels.remove();
+          leaving = { panels, back: value === opts.cancel, at: performance.now(), title: opts.title };
+        }
         el.style.display = 'none';
         el.innerHTML = '';
         resolve(value);
@@ -283,6 +312,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
  */
 export function showLoading(title: string, body = '', subtitle = ''): { status: (text: string) => Promise<void>; hide: () => void } {
   const el = root();
+  leaving = null;
   el.className = 'solid';
   el.innerHTML = `<div class="panel"><h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}<div class="loading"><span class="spinner"></span><span>Laddar…</span></div>${body ? `<div class="body">${body}</div>` : ''}</div>`;
   el.style.display = 'flex';

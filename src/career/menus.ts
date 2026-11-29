@@ -186,7 +186,7 @@ export async function careerMenu(
     const menu = showMenu<string>({
       title: "Karriär",
       subtitle: `Kassa: ${formatMoney(countFrom)}`,
-      solid: true,
+      side: true,
       body: `${trophyShelf(career)}${message ? `<div>${message}</div>` : ""}${
         firstCar
           ? "<div>Du har ingen bil än. Köp din första hos bilhandlaren; det som blir över räcker till delar.</div>"
@@ -283,7 +283,7 @@ async function championshipMenu(
   for (;;) {
     const tier = await showMenu<Tier | 0>({
       title: "Mästerskap",
-      solid: true,
+      side: true,
       body: "<div>Flera etapper i följd med samma bil mot ett fält av andra förare. Skador följer med mellan etapperna; du kan göra service mellan etapperna och laga bilen om du behöver. Varje klass har egna mästerskap, och bara bilar i klassen får köra.</div>",
       items: [
         ...tiers.map((t) => {
@@ -334,7 +334,7 @@ async function tierMenu(
   for (;;) {
     const id = await showMenu<string>({
       title: `Klass ${tier}`,
-      solid: true,
+      side: true,
       items: [
         ...CHAMPIONSHIPS.filter((ch) => ch.tier === tier).map((ch) =>
           championshipUnlocked(career, ch)
@@ -449,7 +449,7 @@ async function history(career: CareerState) {
   await showMenu({
     title: "Historik",
     subtitle: `Kassa: ${formatMoney(career.money)}`,
-    solid: true,
+    side: true,
     body: rows.length
       ? `<table class="specs">${rows.join("")}</table>`
       : "<div>Inget än. Kör en etapp eller köp något så hamnar det här.</div>",
@@ -647,7 +647,7 @@ async function dealer(pick: Pick) {
     if (!forSale.length) {
       await showMenu({
         title: "Bilhandlare",
-        solid: true,
+        side: true,
         body: "Du äger redan alla bilar.",
         items: [{ label: "← Tillbaka", value: 0 }],
         cancel: 0,
@@ -795,7 +795,7 @@ async function startChampionship(
   while (
     (c = await showMenu<"go" | "legs" | "back">({
       title: def.name,
-      solid: true,
+      side: true,
       body: `<img class="banner" src="${CHAMPIONSHIP_IMAGES[def.id]}" alt=""><div>Klass ${def.tier}. Etapper: ${def.legs.join(", ")}.</div><div>Du kör mot ${RIVAL_COUNT} andra förare, och totaltiden avgör placeringen. Omstart finns inte.</div>`,
       aside: resultsHtml(career, def),
       items: [
