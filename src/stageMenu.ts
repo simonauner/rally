@@ -116,7 +116,7 @@ export function stagePreviewHtml(def: StageDef): string {
     <tr><th>Underlag</th><td>${shares.map(([s, k]) => `${SURFACES[s].name.toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}${def.winter ? ' · vinter' : ''}</td></tr>
     ${def.credit ? `<tr><th>Källa</th><td>${def.credit}</td></tr>` : ''}
   </table>
-  <svg viewBox="${minX - pad} ${minZ - pad} ${maxX - minX + 2 * pad} ${maxZ - minZ + 2 * pad}" style="display:block;width:100%;max-height:40vh;margin-top:10px">
+  <svg viewBox="${minX - pad} ${minZ - pad} ${maxX - minX + 2 * pad} ${maxZ - minZ + 2 * pad}" class="map">
     <g fill="none" stroke-width="${sw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round">${lines.join('')}</g>
     ${dot(path[0]!, '#4caf50')}${dot(path[path.length - 1]!, '#e53935')}
   </svg>`;
