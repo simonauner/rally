@@ -153,7 +153,7 @@ named `rim` is only the rim and is fitted into a hollow tyre. The colour is chos
 and `common.py` (dimensions, materials and mesh tools). The
 *Reference* collection (wheels and ground) is not exported. `blender/<car>/build.py` builds a new .blend from
 scratch and overwrites the old one. The build scripts decimate the body after colouring with `blender/simplify.py`
-(colour edges and sharp edges are locked), so the mesh stays close to the shape with a third of the triangles. The Hoshi's headlights are popped up (`popup…`).
+(colour edges and sharp edges are locked), so the mesh stays close to the shape with a third of the triangles.
 The Kvarn is an AI-generated mesh converted by `blender/kvarn240/convert.py` (as the Sora by `blender/soraTurbo/convert.py`):
 four doors that dent separately (`body_door_front…`, `body_door_rear…`), black bumpers (`body_bumper…`) and a wing (left off on the GL by `noWing` in its body shape); its
 headlamps, grille, tail lamps and plates (`headlamp…`, `grille`, `taillamp…`, `plate…`) are built from boxes and bent onto
@@ -163,6 +163,9 @@ tailgate that dent separately, its own four round headlamps, fog lamps and tail 
 The Brenner is an AI-generated mesh converted the same way (`blender/brenner5t/convert.py`), moved into the game's frame:
 a door per side, bumpers and a tailgate that dent separately, the headlamps with their blinkers, fog lamps and the tail
 lamp band as units, the black spoiler on the tailgate (`wing`), the exhaust pipe and white rims.
+The Hoshi is an untextured AI-generated mesh converted the same way (`blender/hoshi4wd/convert.py`), its colour fields
+measured on orthographic renders: doors, bumpers, bonnet and tailgate that dent separately, four round headlamps, fog
+lamps, blinkers and tail lamps as units, the tall spoiler in the body colour (`wing`), the exhaust pipe and white rims.
 The Henry is a high-resolution AI-generated mesh (1.4 million faces) brought down to ~46k by `blender/henry1800/convert.py`:
 the open side windows glazed, the hidden cabin and underbody deleted, Meshy's dents flattened by feature-preserving
 denoising, then decimated with symmetry. Doors, black bumpers and boot lid dent separately; four round headlamps,

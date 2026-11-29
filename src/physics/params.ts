@@ -429,28 +429,32 @@ const wheelsAt = (y: number, xF: number, xR: number, zF: number, zR: number): Wh
 
 /**
  * Class 2: a fictional rounded Japanese coupé with four-wheel drive and a two-litre turbo, modelled on a
- * Group A car from the early 90s: 299 hp at ~5,700 rpm but 459 Nm already at 4,000, so it pulls
+ * Group A car from the mid 90s: 299 hp at ~5,700 rpm but 459 Nm already at 4,000, so it pulls
  * hard out of corners but runs out of breath towards the limiter. Long wheelbase and heavy nose: stable at speed
- * but reluctant to turn in; even torque split with a viscous centre diff.
+ * but reluctant to turn in; even torque split with a viscous centre diff. The dimensions follow the car's model
+ * (blender/hoshi4wd/): 4.35 × 1.78 × 1.30 m, wheelbase 2.535 m, track 1.53 m.
  */
 export function hoshi4wd(): CarParams {
   const p = henryTurbo4x4();
   const mass = 1200;
-  const R = 0.31;
+  const R = 0.305;
   const cg = 0.48;
-  const wheelbase = 2.525;
+  const wheelbase = 2.535;
   return {
     ...p,
     name: 'Hoshi 2.0 4WD',
     mass,
     // Long body with heavy parts far forward and back: high yaw inertia.
-    inertia: boxInertia(mass, 4.41, 1.745, 1.3, 0.86),
+    inertia: boxInertia(mass, 4.35, 1.78, 1.3, 0.86),
     cgHeight: cg,
     wheelRadius: R,
     wheelbase,
-    trackFront: 1.51,
-    wheels: wheelsAt(R - cg + 0.125, 0.755, 0.755, wheelbase * 0.42, -wheelbase * 0.58),
-    body: { halfX: 0.873, halfZ: 2.2, bottomY: -0.3, topY: 0.78 },
+    trackFront: 1.53,
+    // The wheel centres as in the model: 1.065 m ahead of and 1.47 m behind the centre of gravity.
+    wheels: wheelsAt(R - cg + 0.125, 0.765, 0.765, 1.065, -1.47),
+    // As the model, bumpers included: 1.99 m forward, 2.36 m back, arches 0.89 m out, roof 0.82 m above the centre
+    // of gravity.
+    body: { halfX: 0.89, halfZ: 2.177, centerZ: -0.186, bottomY: -0.27, topY: 0.82 },
     susp: { ...p.susp, kFront: 32000, kRear: 29000, arbFront: 13000, arbRear: 12000 },
     // Even 50/50 split with a viscous centre diff, as in the original.
     frontShare: 0.5,

@@ -22,6 +22,7 @@ BONNETS = {
     'soraTurbo': (0.88, 0.70, 0.21, 0.0),
     'henryTurbo4x4': (0.88, 0.64, 0.138, 0.03),
     'ljung1600': (0.68, 0.66, 0.215, 0.0),
+    'hoshi4wd': (0.6, 0.62, 0.24, 0.05),
 }
 MARGIN = 0.05  # how far round the bonnet the faces are cut, so faces straddling a plane are cut too
 

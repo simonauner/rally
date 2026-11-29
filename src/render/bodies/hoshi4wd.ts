@@ -1,24 +1,24 @@
 import type { BodyShape } from './shape';
 
 /**
- * Hoshi 2.0 4WD: rounded three-door liftback coupé from 1991 with wide fenders and pop-up headlights.
- * The body is drawn by the Blender model (blender/hoshi4wd/), so the shape here is only used for the damage zones,
- * the decals and the tail-light glow, and follows the model's dimensions.
+ * Hoshi 2.0 4WD: rounded three-door liftback coupé from the mid 90s with four round headlamps and a tall rear
+ * spoiler. The body is drawn by the model (blender/hoshi4wd/), so this shape is only used for the damage zones, the
+ * decals and the tail lamp glow, and follows the model's measurements.
  */
 export const hoshi4wd: BodyShape = {
-  halfX: 0.875,
-  bottom: -0.215,
-  nose: 2.045,
-  tail: -2.37,
-  belt: 0.43,
-  roof: 0.81,
-  screen: [0.53, -0.1],
-  backlight: [-1.9, -0.92],
-  cabinHalfX: 0.75,
-  archY: -0.15,
-  archR: [0.375, 0.375],
-  doorSeams: [-0.69],
-  tailY: [0.195, 0.345],
-  tailX: 0.37,
-  bumperY: [-0.08, 0.1],
+  halfX: 0.89,
+  bottom: -0.27,
+  nose: 1.991,
+  tail: -2.362,
+  belt: 0.42,
+  roof: 0.82,
+  screen: [0.55, -0.02],
+  backlight: [-1.95, -0.98],
+  cabinHalfX: 0.76,
+  archY: -0.178,
+  archR: [0.36, 0.365],
+  doorSeams: [-0.6],
+  tailY: [0.2, 0.375],
+  tailX: 0.17,
+  bumperY: [-0.25, 0.15],
 };
