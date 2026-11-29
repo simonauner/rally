@@ -82,7 +82,8 @@ for (const [surface, tyre, lo, hi] of [
   check('specs: 0-100 gravel', s.zeroTo100 > 8 && s.zeroTo100 < 13, `${s.zeroTo100.toFixed(1)} s`);
   check('specs: top speed', s.topSpeedKmh > 150 && s.topSpeedKmh < 200, `${s.topSpeedKmh.toFixed(0)} km/h`);
   check('specs: weight distribution', Math.abs(s.frontWeight - 0.567) < 0.01, `${(s.frontWeight * 100).toFixed(0)} % front`);
-  check('specs: fast enough for the menu', ms < 400, `${ms.toFixed(0)} ms`);
+  // About 80 ms locally and up to 400 ms on a shared CI runner, so the budget only catches big slowdowns.
+  check('specs: fast enough for the menu', ms < 1000, `${ms.toFixed(0)} ms`);
 }
 // Every selectable car must be drivable: reaches 100 and has a reasonable top speed.
 for (const m of CARS) {
