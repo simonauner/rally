@@ -21,4 +21,5 @@ export const kvarnTerra: BodyShape = {
   tailY: [0.26, 0.45],
   tailX: 0.455,
   bumperY: [-0.15, 0.0],
+  hiddenExhaust: true,
 };

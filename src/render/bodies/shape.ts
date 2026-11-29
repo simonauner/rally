@@ -34,5 +34,7 @@ export interface BodyShape {
   noWing?: boolean;
   /** The model's rim is a flat disc whose spokes were only in the texture: its outer face (x, m) and radius, where a slotted rim is drawn. */
   discRim?: { x: number; r: number };
+  /** The tailpipes are hidden in the rear bumper, so no exhaust pipe is drawn under the car. */
+  hiddenExhaust?: boolean;
 }
 

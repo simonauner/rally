@@ -389,7 +389,8 @@ const DETACH_DENT = 0.12;
 
 /**
  * A simple underside for every car: dark floor pan, engine and gearbox, crossmember, axles to the hubs
- * (at rest height), propshaft and diff when the rear is driven, fuel tank and an exhaust pipe unless the model has one.
+ * (at rest height), propshaft and diff when the rear is driven, fuel tank and an exhaust pipe unless the model has one
+ * or the body hides it.
  */
 function buildUnderbody(b: BodyShape, wheels: WheelDef[], frontShare: number, exhaust: boolean): THREE.Group {
   const g = new THREE.Group();
@@ -526,7 +527,7 @@ export class CarMesh {
       tip.divideScalar(n).add(pipe.home);
       this.exhaust = { detail: pipe, tip };
     }
-    this.group.add(buildUnderbody(b, wheels, car.params.frontShare, !pipe));
+    this.group.add(buildUnderbody(b, wheels, car.params.frontShare, !pipe && !b.hiddenExhaust));
     // Just behind the tail, so the body lies behind the light cone.
     // A pair of lights per tail light, in line with the lamp out at the corner.
     const tailLightY = (b.tailY[0] + b.tailY[1]) / 2;
