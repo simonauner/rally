@@ -96,6 +96,9 @@ REAR_GLASS = ((-1.27, 0.47), (-1.0, 0.72))
 B_POST = (-0.62, -0.585)
 # The cowl under the windscreen's base, where the wipers lie crumpled, is black.
 COWL_Z, COWL_Y, COWL_X = (0.45, 0.6), 0.36, 0.72
+# The air vent sunk into the bonnet on the right, black: an oval seen from above (x, z, half width, half length), the
+# faces in it above SCOOP_Y.
+SCOOP, SCOOP_Y = (-0.322, 1.165, 0.042, 0.135), 0.15
 SCREEN_Y, SCREEN_Z, SCREEN_SIDE = (0.42, 0.78), (-0.1, 0.6), (0.5, 0.93)
 BACKLIGHT_Y, BACKLIGHT_Z, BACKLIGHT_SIDE = (0.47, 0.785), (-2.0, -0.98), (0.23, 0.68)
 # The wheel arches: inside this radius round the axle and inside |x| the arch's insides are black.
@@ -171,6 +174,8 @@ def body_material(c, n):
             return 'black'
     if COWL_Z[0] < z < COWL_Z[1] and y > COWL_Y and ax < COWL_X:
         return 'black'
+    if y > SCOOP_Y and in_oval(x, z, SCOOP):
+        return 'black'
     if (n.y > 0.3 and n.z > 0.25 and SCREEN_Z[0] < z < SCREEN_Z[1] and SCREEN_Y[0] < y < SCREEN_Y[1]
             and ax + SCREEN_SIDE[0] * y < SCREEN_SIDE[1]):
         return 'glass'
@@ -205,6 +210,16 @@ def cuts():
             out += [((u, v, 0), d), ((-u, v, 0), d)]
         return out
 
+    def oval_top(o):
+        # A 16-gon round (x, z) seen from above.
+        out = []
+        for a in np.arange(16) * np.pi / 8:
+            u, v = np.cos(a) / o[2], np.sin(a) / o[3]
+            k = np.hypot(u, v)
+            u, v = u / k, v / k
+            out.append(((u, 0, v), u * o[0] + v * o[1] + 1 / k))
+        return out
+
     def arch(zw, yw):
         # A 24-gon round the axle, so the arch's black edge follows the circle.
         return [((0, np.sin(a), np.cos(a)), yw * np.sin(a) + zw * np.cos(a) + ARCH_R) for a in np.arange(24) * np.pi / 12]
@@ -225,6 +240,7 @@ def cuts():
          + Xy(*SCREEN_SIDE) + Xy(*BACKLIGHT_SIDE)),
         (lambda c: COWL_Z[0] - 0.05 < c[2] < COWL_Z[1] + 0.05 and c[1] > COWL_Y - 0.05, [Z(v) for v in COWL_Z]
          + [Y(COWL_Y)] + X(COWL_X)),
+        (lambda c: c[1] > SCOOP_Y - 0.05 and in_oval(c[0], c[2], (*SCOOP[:2], 1.3 * SCOOP[2], 1.3 * SCOOP[3])), oval_top(SCOOP)),
         (lambda c: abs(c[0]) > 0.5, [Z(v) for v in (*DOOR_SEAMS, BUMPER_FRONT[0], BUMPER_REAR[0])] + [Y(SILL_Y)]),
         (lambda c: c[2] > BUMPER_FRONT[0] - 0.1, [Y(BUMPER_FRONT[1])]),
         (lambda c: c[2] < BUMPER_REAR[0] + 0.1, [Y(BUMPER_REAR[1])]),
