@@ -580,7 +580,8 @@ export function soraTurbo(): CarParams {
     ...p,
     name: 'Sora 2.0 Turbo',
     mass,
-    inertia: boxInertia(mass, 4.34, 1.79, 1.42, 0.8),
+    // The boxer sits low and between the axles: lower yaw inertia than the other 4WD saloons.
+    inertia: boxInertia(mass, 4.34, 1.79, 1.42, 0.75),
     cgHeight: cg,
     wheelRadius: R,
     wheelbase,
@@ -590,7 +591,9 @@ export function soraTurbo(): CarParams {
     // As the model, bumpers included: 1.99 m forward, 2.35 m back, body sides 0.894 m out, roof 0.931 m above the
     // centre of gravity.
     body: { halfX: 0.894, halfZ: 2.17, centerZ: -0.18, bottomY: -0.3, topY: 0.931 },
-    susp: { ...p.susp, kFront: 30000, kRear: 27000, bump: 2500, rebound: 4000, arbFront: 13000, arbRear: 11000 },
+    // Stiffer rear bar and more rear brake so it turns in on the brakes without the handbrake.
+    susp: { ...p.susp, kFront: 30000, kRear: 27000, bump: 2500, rebound: 4000, arbFront: 11000, arbRear: 14000 },
+    brake: { ...p.brake, bias: 0.6 },
     frontShare: 0.5,
     centerDiff: { lock: 0.5, preload: 100 },
     engine: {
