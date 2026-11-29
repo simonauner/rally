@@ -117,7 +117,6 @@ export function buildLandmarks(stage: Stage): THREE.Group {
   }
   const tilt = (a: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a);
   const lying = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
-  const wires: { x: number; z: number; y: number; heading: number }[] = [];
   for (const p of stage.props) {
     if (p.kind === 'house' || p.kind === 'barn') {
       const [hx, hz, wall] = HOUSE_SIZE[p.kind];
@@ -142,10 +141,57 @@ export function buildLandmarks(stage: Stage): THREE.Group {
     } else if (p.kind === 'pylon') {
       add('pylon', part(p, 0, 0, 0, 1, 1, 1));
       add('steel', part(p, 0, 15, 0, 0.4, 0.5, 12));
-      wires.push({ x: p.x, z: p.z, y: p.y + 14.8, heading: p.yaw });
     } else if (p.kind === 'rail') {
       add('railPost', part(p, 0, 0, 0, 0.14, 0.95, 0.14));
       add('rail', part(p, 0, 0.7, 0, 0.08, 0.28, 1.45));
+    }
+  }
+  // The power lines: a row of pylons across the road and out over the forest, with three sagging wires
+  // between them, so they read as wires and not as a straight deck floating above the trees.
+  const wireSpans: THREE.Matrix4[] = [];
+  for (const lm of stage.landmarks) {
+    if (lm.kind !== 'power') continue;
+    const near = hwAt(lm.from) + 17; // where Stage puts the two pylons beside the road
+    const towers: Prop[] = [];
+    for (const side of [-1, 1]) {
+      const row: Prop[] = [];
+      for (let off = near; off < 300; off += 60) {
+        const p = beside(lm.from, side * off);
+        const hit = stage.roadAt(p.x, p.z);
+        if (off > near && hit.d < hit.width / 2 + 8) break; // the line ends before another stretch of road
+        const t: Prop = { kind: 'pylon', x: p.x, z: p.z, y: stage.heightAt(p.x, p.z), yaw: p.heading };
+        if (off > near) {
+          add('pylon', part(t, 0, 0, 0, 1, 1, 1));
+          add('steel', part(t, 0, 15, 0, 0.4, 0.5, 12));
+        }
+        row.push(t);
+      }
+      towers.push(...(side < 0 ? row.reverse() : row));
+    }
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    for (let i = 1; i < towers.length; i++) {
+      const t0 = towers[i - 1]!;
+      const t1 = towers[i]!;
+      const sag = 0.05 * Math.hypot(t1.x - t0.x, t1.z - t0.z);
+      for (const k of [-5, 0, 5]) {
+        const end = (u: number) => {
+          const y0 = t0.y + 14.8 + (k === 0 ? 0.6 : 0);
+          const y1 = t1.y + 14.8 + (k === 0 ? 0.6 : 0);
+          return new THREE.Vector3(
+            t0.x + (t1.x - t0.x) * u + Math.sin(t0.yaw) * k,
+            y0 + (y1 - y0) * u - sag * 4 * u * (1 - u),
+            t0.z + (t1.z - t0.z) * u + Math.cos(t0.yaw) * k,
+          );
+        };
+        const n = 8;
+        for (let j = 0; j < n; j++) {
+          a.copy(end(j / n));
+          b.copy(end((j + 1) / n));
+          const m = new THREE.Matrix4().lookAt(a, b, up).scale(scl.set(1, 1, a.distanceTo(b)));
+          wireSpans.push(m.setPosition(a.add(b).multiplyScalar(0.5)));
+        }
+      }
     }
   }
   const pylonGeo = new THREE.CylinderGeometry(0.25, 1.5, 15.5, 4).rotateY(Math.PI / 4).translate(0, 7.75, 0);
@@ -171,20 +217,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
   };
   for (const [key, list] of Object.entries(mats)) group.add(instances(look[key]![0], look[key]![1], list, key !== 'fenceSlat'));
 
-  // The power lines: three wires from the crossarm, across the road and out into the forest.
-  const wireMat = new THREE.MeshToonMaterial({ color: 0x2f3134 });
-  const wireGeo = new THREE.CylinderGeometry(0.025, 0.025, 1, 4).rotateX(Math.PI / 2);
-  for (const w of wires) {
-    const fx = Math.sin(w.heading);
-    const fz = Math.cos(w.heading);
-    for (const k of [-5, 0, 5]) {
-      const mesh = new THREE.Mesh(wireGeo, wireMat);
-      mesh.position.set(w.x + fx * k, w.y + (k === 0 ? 0.6 : 0), w.z + fz * k);
-      mesh.rotation.y = w.heading + Math.PI / 2;
-      mesh.scale.set(1, 1, 260);
-      group.add(mesh);
-    }
-  }
+  group.add(instances(new THREE.CylinderGeometry(0.025, 0.025, 1, 4).rotateX(Math.PI / 2), 0x2f3134, wireSpans, false));
 
   // Spectators at the crest: behind barrier tape on both sides, mostly before the crest where the cars jump.
   const r = rng(73);
