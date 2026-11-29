@@ -112,13 +112,16 @@ export type ShowCar = (model: CarModel, damage: CarDamage) => Showroom;
 /** Shows a backdrop in the stage's theme behind the menu; null goes back to the main menu's bend. */
 export type Scenery = (stage: StageDef | null, weather?: Weather) => void;
 
+/** The denied text shown in the row when the money doesn't reach. */
+const poor = (price: number) => `Du har inte råd: det kostar ${formatMoney(price)}.`;
+
 const buyMessage = (
   result: BuyResult,
   price: number | undefined,
   done: string,
 ) =>
   result === "poor"
-    ? `<div class="behind">Du har inte råd: det kostar ${formatMoney(price ?? 0)}.</div>`
+    ? `<div class="behind">${poor(price ?? 0)}</div>`
     : typeof result === "object"
       ? done
       : "";
@@ -540,7 +543,7 @@ async function parts(car: string, group: string) {
             ? "monterad"
             : formatMoney(u.price),
           value: u.id,
-          denied: () => buyUpgrade(career, car, u.id) === "poor",
+          denied: () => buyUpgrade(career, car, u.id) === "poor" && poor(u.price),
           confirm: levelOf(career, car, u.id)
             ? undefined
             : () => `Köpa för ${formatMoney(u.price)}?`,
@@ -606,7 +609,7 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
                 note: "Tävlingsdekor med ränder och huvudsponsor",
                 detail: current === LIVERY ? "på bilen" : liveryCost ? formatMoney(liveryCost) : "köpt",
                 value: LIVERY,
-                denied: () => buyLivery(career, car) === "poor",
+                denied: () => buyLivery(career, car) === "poor" && poor(liveryCost),
                 confirm: current === LIVERY || !liveryCost ? undefined : () => `Köpa för ${formatMoney(liveryCost)}?`,
               },
             ]
@@ -615,7 +618,7 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
           label: swatch(p.color ?? factory) + p.name,
           detail: p.color === current ? "lackerad" : p.price ? formatMoney(p.price) : "gratis",
           value: i,
-          denied: () => buyPaint(career, car, p.color) === "poor",
+          denied: () => buyPaint(career, car, p.color) === "poor" && poor(p.price),
           confirm: p.color === current || !p.price ? undefined : () => `Lackera för ${formatMoney(p.price)}?`,
         })),
         { label: "← Tillbaka", value: -1 },
@@ -664,7 +667,7 @@ async function dealer(pick: Pick) {
       lockedLabel: (m) => carUnlockHint(nameOf(m)),
       action: {
         label: "Köp",
-        denied: (m) => buyCar(loadCareer().career, nameOf(m)) === "poor",
+        denied: (m) => buyCar(loadCareer().career, nameOf(m)) === "poor" && poor(CAR_PRICES[nameOf(m)] ?? 0),
         confirm: (m) =>
           `Köpa ${nameOf(m)} för ${formatMoney(CAR_PRICES[nameOf(m)] ?? 0)}?`,
         run: async (m) => {
@@ -1100,7 +1103,7 @@ async function beforeLeg(
                 label: "Laga allt",
                 detail: formatMoney(cost),
                 value: "all" as const,
-                denied: () => money < cost,
+                denied: () => money < cost && poor(cost),
                 confirm: () => `Laga allt för ${formatMoney(cost)}?`,
               },
             ]
@@ -1109,7 +1112,7 @@ async function beforeLeg(
           label: `Laga ${PART_NAMES[k]}`,
           detail: formatMoney(parts[k]),
           value: k,
-          denied: () => money < parts[k],
+          denied: () => money < parts[k] && poor(parts[k]),
           confirm: () => `Laga ${PART_NAMES[k]} för ${formatMoney(parts[k])}?`,
         })),
         {
@@ -1134,7 +1137,7 @@ async function beforeLeg(
       const fix = c === "all" ? broken : [c];
       const price = c === "all" ? cost : parts[c];
       if (money < price) {
-        message = `<div class="behind">Du har inte råd: det kostar ${formatMoney(price)}.</div>`;
+        message = `<div class="behind">${poor(price)}</div>`;
         continue;
       }
       commit({ ...loadCareer().career, money: money - price });

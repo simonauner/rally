@@ -54,7 +54,7 @@ export interface PickOptions {
    * the car selector is shown again with the car rebuilt (e.g. with new upgrades).
    * If run returns true the selector closes and the car is returned. `preview` shows another model on the turntable meanwhile, e.g. a new paint.
    */
-  action?: { label: string; denied?: (m: CarModel) => boolean; confirm?: (m: CarModel) => string; run: (m: CarModel, preview: (m: CarModel) => void) => Promise<boolean | void> };
+  action?: { label: string; denied?: (m: CarModel) => boolean | string; confirm?: (m: CarModel) => string; run: (m: CarModel, preview: (m: CarModel) => void) => Promise<boolean | void> };
   /** Small text next to the car name, e.g. the price. */
   detail?: (m: CarModel) => string;
   /** Locked cars can be browsed to but not driven; Kör then becomes a pointer to the career. */

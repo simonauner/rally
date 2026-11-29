@@ -11,8 +11,11 @@ export interface MenuItem<T> {
   /** Image (URL) on the left of the button, e.g. a view from the championship's stages. */
   image?: string;
   value: T;
-  /** True if the choice isn't allowed, e.g. too little money: then it goes duh-duh instead of a click. Read on click. */
-  denied?: () => boolean;
+  /**
+   * True if the choice isn't allowed, e.g. too little money: then it goes duh-duh instead of a click. Read on click.
+   * A text instead keeps the menu open: the row shakes and shows the text until the highlight moves.
+   */
+  denied?: () => boolean | string;
   /**
    * Locked: grey text with a padlock. Without denied the row shakes its head with duh-duh and the menu stays with
    * the highlight on the row; with denied that applies, and the value is returned as usual.
@@ -164,6 +167,13 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   let sel = 0;
   // The flipped row (index) and whether Ja is highlighted; alongside it sits the row's usual content.
   let flipped: { i: number; yes: boolean; html: string } | null = null;
+  // The row showing why it was denied, and its usual content.
+  let noted: { i: number; html: string } | null = null;
+  const unnote = () => {
+    if (!noted) return;
+    buttons[noted.i]!.innerHTML = noted.html;
+    noted = null;
+  };
   const unflip = () => {
     if (!flipped) return;
     const b = buttons[flipped.i]!;
@@ -197,6 +207,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     if ((i + buttons.length) % buttons.length !== sel) {
       click(3000);
       unflip();
+      unnote();
     }
     sel = (i + buttons.length) % buttons.length;
     buttons.forEach((b, j) => b.classList.toggle('selected', j === sel));
@@ -218,9 +229,13 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     const done = (value: T, item?: MenuItem<T>) => {
       if (closing) return;
       const denied = item?.denied ? item.denied() : item?.locked;
-      if (item?.locked && !item.denied) {
-        const i = opts.items.indexOf(item);
+      if ((item?.locked && !item.denied) || typeof denied === 'string') {
+        const i = opts.items.indexOf(item!);
         select(i);
+        if (typeof denied === 'string') {
+          noted ??= { i, html: buttons[i]!.innerHTML };
+          buttons[i]!.innerHTML = `<span class="behind">${denied}</span>`;
+        }
         blip(220, 0.14);
         blip(165, 0.22, 0.17);
         // Restart the shake even if it is already running.
