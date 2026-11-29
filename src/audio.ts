@@ -14,7 +14,7 @@ const SURFACE_SOUND: Record<SurfaceId, { roll: number; slip: number; q: number; 
 };
 
 /** The engine sound's timbre. Harmonic k sits at k × half the crankshaft speed, i.e. engine order k/2. */
-interface EngineSound {
+export interface EngineSound {
   /** Amplitude of harmonic k. */
   harmonic: (k: number) => number;
   /** How hard the tone saturates in the distortion, off and at full throttle. */
@@ -38,7 +38,7 @@ interface EngineSound {
   crackle?: number;
 }
 
-interface TurboSound {
+export interface TurboSound {
   /** Whistle volume at full boost, and its pitch in Hz at no and at full boost. */
   level: number;
   hz: [number, number];
@@ -84,10 +84,10 @@ const BOXER: EngineSound = {
   drive: [0.35, 0.55],
   rasp: [0.25, 0.15, 0.6],
   // A recording of the original whistles thinly from 6.3 to 9.6 kHz as boost builds, and blows off with a broad
-  // hiss of ~0.4 s when the throttle is released.
-  turbo: { level: 0.02, hz: [6300, 9600], hiss: 0.01, blowoff: [0.08, 0.4] },
-  // A recording of a later model with a bigger turbo: a louder, lower rushing whistle at 2.5–3.6 kHz.
-  bigTurbo: { level: 0.035, hz: [2500, 3600], hiss: 0.05, blowoff: [0.18, 0.6], bar: [1.1, 1.5] },
+  // hiss when the throttle is released. Levels tuned by ear on sound.html.
+  turbo: { level: 0.015, hz: [6300, 9600], hiss: 0.04, blowoff: [0.15, 0.25] },
+  // A recording of a later model with a bigger turbo: a louder, lower rushing whistle from 2.5 kHz (raised by ear to 5.65 kHz at full boost).
+  bigTurbo: { level: 0.13, hz: [2500, 5650], hiss: 0.105, blowoff: [0.52, 0.45], bar: [1.1, 1.5] },
   crackle: 1,
 };
 
@@ -95,12 +95,13 @@ const BOXER: EngineSound = {
 const FIVE: EngineSound = {
   ...BIG_FOUR,
   harmonic: (k) => (k === 5 ? 1 : k === 10 ? 0.35 : k % 5 === 0 ? 0.4 / k : k === 2 || k === 3 ? 0.08 : 0.02),
-  turbo: { level: 0.04, hz: [800, 1500] },
+  // Tuned by ear on sound.html.
+  turbo: { level: 0.115, hz: [800, 5950], hiss: 0.28, blowoff: [0.66, 0.3] },
   crackle: 1,
 };
 
 /** Group A engine: big turbo inline four with anti-lag. */
-const RALLY_FOUR: EngineSound = { ...BIG_FOUR, turbo: { level: 0.03, hz: [1000, 1900] }, crackle: 0.8 };
+const RALLY_FOUR: EngineSound = { ...BIG_FOUR, crackle: 0.8 };
 
 /** The turbo's sound at this boost: the factory one, blended towards the big one as the boost is raised. */
 function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
@@ -118,13 +119,15 @@ function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
   };
 }
 
-const ENGINE_SOUND: Record<string, EngineSound> = {
+/** Exported for the sound test page (sound.html), which tunes it live. */
+export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Ljung 1600 S': SMALL_FOUR,
   // Road car: turbo but no anti-lag.
-  'Kvarn 240 Turbo': { ...BIG_FOUR, turbo: { level: 0.02, hz: [800, 1500] } },
-  'Henry 2.0 Turbo 4x4': RALLY_FOUR,
-  'Hoshi 2.0 4WD': RALLY_FOUR,
-  'Volpe 2.0 Turbo 16V': RALLY_FOUR,
+  'Kvarn 240 Turbo': { ...BIG_FOUR, turbo: { level: 0.11, hz: [800, 4800], hiss: 0.125, blowoff: [0.45, 0.35] } },
+  // The Group A cars' turbos, tuned by ear on sound.html.
+  'Henry 2.0 Turbo 4x4': { ...RALLY_FOUR, turbo: { level: 0.105, hz: [1000, 3950], hiss: 0.145, blowoff: [0.49, 0.45] } },
+  'Hoshi 2.0 4WD': { ...RALLY_FOUR, turbo: { level: 0.09, hz: [1000, 9750], hiss: 0.165, blowoff: [0.22, 0.4] } },
+  'Volpe 2.0 Turbo 16V': { ...RALLY_FOUR, turbo: { level: 0.12, hz: [1000, 7650], hiss: 0.09, blowoff: [0.51, 0.4] } },
   'Brenner 5T Coupé': FIVE,
   'Sora 2.0 Turbo': BOXER,
 };

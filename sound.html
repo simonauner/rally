@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ljudtest</title>
+    <style>
+      body { font: 15px system-ui, sans-serif; background: #15171a; color: #eee; margin: 0; padding: 16px; max-width: 720px; }
+      button { font: inherit; padding: 14px 22px; margin: 4px; border: 0; border-radius: 6px; background: #2d3340; color: #eee; touch-action: none; }
+      button.on { background: #c0392b; }
+      label { display: grid; grid-template-columns: 11em 1fr 5em; gap: 8px; align-items: center; margin: 4px 0; }
+      #gauges { font: 600 22px ui-monospace, monospace; margin: 12px 0; }
+      pre { background: #0c0d0f; padding: 8px; white-space: pre-wrap; }
+      fieldset { border: 1px solid #333; margin: 10px 0; }
+    </style>
+  </head>
+  <body>
+    <h1>Ljudtest</h1>
+    <p>Håll <b>mellanslag</b> eller knappen för gas. <b>Pil upp/ned</b> eller knapparna växlar. Klicka först så att ljudet startar.</p>
+    <label>Bil <select id="car"></select><span></span></label>
+    <div id="gauges"></div>
+    <button id="gas">Gas</button>
+    <button id="down">Växla ned</button>
+    <button id="up">Växla upp</button>
+    <div id="sliders"></div>
+    <pre id="out"></pre>
+    <script type="module" src="/src/soundTest.ts"></script>
+  </body>
+</html>

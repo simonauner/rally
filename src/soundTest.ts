@@ -1,0 +1,117 @@
+// Dev-only page (sound.html): rev the engine, shift and lift as in the game, and tune the turbo sound live.
+import { ENGINE_SOUND, Sound, type TurboSound } from './audio';
+import type { Car } from './physics/car';
+import { Drivetrain } from './physics/drivetrain';
+import { CARS } from './physics/params';
+import { settings } from './settings';
+
+settings.sound = true;
+const sound = new Sound();
+const $ = (id: string) => document.getElementById(id)!;
+const carSelect = $('car') as HTMLSelectElement;
+const params = CARS.map((m) => m.make());
+carSelect.innerHTML = params.map((p, i) => `<option value="${i}">${p.name}</option>`).join('');
+carSelect.value = String(Math.max(0, params.findIndex((p) => p.name === 'Sora 2.0 Turbo')));
+
+let car: Car;
+let throttle = false;
+function pick() {
+  const p = structuredClone(params[+carSelect.value]!);
+  const dtn = new Drivetrain(p.engine, p.gearbox);
+  dtn.reset();
+  // Only what Sound.update reads; no wheels in contact, so no tyre noise.
+  car = { params: p, drivetrain: dtn, wheels: [], speed: 0 } as unknown as Car;
+  sliders();
+}
+
+function slider(parent: HTMLElement, name: string, min: number, max: number, step: number, get: () => number, set: (v: number) => void) {
+  const l = document.createElement('label');
+  l.innerHTML = `<span>${name}</span><input type="range" min="${min}" max="${max}" step="${step}"><output></output>`;
+  const input = l.querySelector('input')!;
+  const out = l.querySelector('output')!;
+  input.value = String(get());
+  out.textContent = input.value;
+  input.oninput = () => {
+    set(+input.value);
+    out.textContent = input.value;
+    dump();
+  };
+  parent.append(l);
+}
+
+function turboSliders(parent: HTMLElement, title: string, t: TurboSound) {
+  const f = document.createElement('fieldset');
+  f.innerHTML = `<legend>${title}</legend>`;
+  t.blowoff ??= [0, 0.4];
+  const bo = t.blowoff;
+  slider(f, 'Visselstyrka', 0, 0.4, 0.005, () => t.level, (v) => (t.level = v));
+  slider(f, 'Hz utan laddtryck', 200, 12000, 50, () => t.hz[0], (v) => (t.hz[0] = v));
+  slider(f, 'Hz fullt laddtryck', 200, 12000, 50, () => t.hz[1], (v) => (t.hz[1] = v));
+  slider(f, 'Sus', 0, 0.4, 0.005, () => t.hiss ?? 0, (v) => (t.hiss = v));
+  slider(f, 'Avblåsning styrka', 0, 1, 0.01, () => bo[0], (v) => (bo[0] = v));
+  slider(f, 'Avblåsning längd (s)', 0.05, 1.5, 0.05, () => bo[1], (v) => (bo[1] = v));
+  parent.append(f);
+}
+
+function sliders() {
+  const root = $('sliders');
+  root.innerHTML = '';
+  const tp = car.params.engine.turbo;
+  const es = ENGINE_SOUND[car.params.name];
+  if (!tp || !es?.turbo) {
+    root.textContent = 'Den här bilen har ingen turbo.';
+    return dump();
+  }
+  slider(root, 'Laddtryck (bar)', 0.5, 2.5, 0.01, () => tp.bar, (v) => (tp.bar = v));
+  turboSliders(root, 'Fabriksturbo', es.turbo);
+  if (es.bigTurbo) turboSliders(root, `Stor turbo (fullt vid ${es.bigTurbo.bar[1]} bar)`, es.bigTurbo);
+  dump();
+}
+
+function dump() {
+  const es = ENGINE_SOUND[car.params.name];
+  $('out').textContent = es ? JSON.stringify({ turbo: es.turbo, bigTurbo: es.bigTurbo }, null, 1) : '';
+}
+
+const gas = $('gas');
+const setGas = (on: boolean) => {
+  throttle = on;
+  gas.classList.toggle('on', on);
+};
+gas.onpointerdown = () => setGas(true);
+gas.onpointerup = gas.onpointerleave = () => setGas(false);
+$('up').onclick = () => car.drivetrain.shiftUp();
+$('down').onclick = () => car.drivetrain.shiftDown();
+addEventListener('keydown', (e) => {
+  if (e.code === 'Space') setGas(true);
+  else if (e.code === 'ArrowUp') car.drivetrain.shiftUp();
+  else if (e.code === 'ArrowDown') car.drivetrain.shiftDown();
+  else return;
+  e.preventDefault();
+});
+addEventListener('keyup', (e) => e.code === 'Space' && setGas(false));
+carSelect.onchange = pick;
+
+// A rough rev model: the engine climbs more slowly in higher gears and drops by the ratio step on a shift.
+let last = performance.now();
+let lastGear = 1;
+function frame(now: number) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const d = car.drivetrain;
+  const { idleRpm, limiterRpm } = d.engine;
+  const ratios = d.gearbox.ratios;
+  if (d.gear !== lastGear && d.gear > 0 && lastGear > 0) d.rpm = Math.max(idleRpm, (d.rpm * ratios[d.gear - 1]!) / ratios[lastGear - 1]!);
+  lastGear = d.gear;
+  d.shiftTimer = Math.max(0, d.shiftTimer - dt);
+  const thr = throttle && d.shiftTimer <= 0 ? 1 : 0;
+  d.limiterCut = d.rpm >= limiterRpm;
+  const climb = (6000 * ratios[Math.max(0, d.gear - 1)]!) / ratios[0]!;
+  d.rpm += (thr && !d.limiterCut ? climb : -2500) * dt;
+  d.rpm = Math.min(limiterRpm + 50, Math.max(idleRpm, d.rpm));
+  sound.update(car, thr);
+  $('gauges').textContent = `${Math.round(d.rpm)} rpm   växel ${d.gear}   ${thr ? 'GAS' : ''}`;
+  requestAnimationFrame(frame);
+}
+pick();
+requestAnimationFrame(frame);
