@@ -26,6 +26,8 @@ export const CAR_PRICES: Record<string, number> = {
   'Sora 2.0 Turbo': 72000,
   'Hoshi 2.0 4WD': 75000,
   'Volpe 2.0 Turbo 16V': 80000,
+  // More than any rally car: something to save up for late in the career, for fun rather than to win.
+  'Kvarn Terra 2.0T AWD': 120000,
 };
 
 /**
@@ -41,7 +43,10 @@ const CAR_TIERS: Record<string, Tier> = {
   'Volpe 2.0 Turbo 16V': 2,
   'Brenner 5T Coupé': 2,
   'Sora 2.0 Turbo': 2,
+  'Kvarn Terra 2.0T AWD': 2,
 };
+/** Modern road cars, sold in class 2 but not built for rallying; the class's rally-car rules don't apply to them. */
+export const STREET_CARS = ['Kvarn Terra 2.0T AWD'];
 export const tierOf = (car: string): Tier => CAR_TIERS[car] ?? 1;
 
 /**
@@ -777,6 +782,13 @@ export const LIVERIES: Record<string, Livery> = {
     // A swoosh that starts in a point on the front door and sweeps up wide over the rear wheel arch.
     bands: [{ color: '#f0c419', top: 0.78, bottom: 0.86, from: 0.22, rise: 0.3, flare: 0.5, bend: 0.2 }],
     sponsor: { name: 'STJÄRNAN', fg: '#1a3e9a', bg: '#f0c419' },
+  },
+  'Kvarn Terra 2.0T AWD': {
+    name: 'Följebilen',
+    paint: 0xf2f2ee,
+    // The organisers' course car: a broad orange band along the sides and a narrow one under it.
+    bands: [{ color: '#e8641a', top: 0.35, bottom: 0.7 }, { color: '#161618', top: 0.74, bottom: 0.8 }],
+    sponsor: { name: 'TÄVLINGSLEDNING', fg: '#ffffff', bg: '#e8641a' },
   },
 };
 

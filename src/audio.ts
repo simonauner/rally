@@ -130,6 +130,8 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Volpe 2.0 Turbo 16V': { ...RALLY_FOUR, turbo: { level: 0.12, hz: [1000, 7650], hiss: 0.09, blowoff: [0.51, 0.4] } },
   'Brenner 5T Coupé': FIVE,
   'Sora 2.0 Turbo': BOXER,
+  // Modern road car: a muffled turbo and a recirculating valve instead of a loud blow-off.
+  'Kvarn Terra 2.0T AWD': { ...BIG_FOUR, turbo: { level: 0.06, hz: [900, 4200], hiss: 0.05, blowoff: [0.1, 0.3] } },
 };
 
 /** Synthesised sound with Web Audio: engine, tyres/surface and crashes. */

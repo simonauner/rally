@@ -6,7 +6,7 @@
 
 import type { CareerState } from '../account/protocol';
 import type { DamageState } from '../physics/car';
-import { STAGE_TARGETS, TIER_PACE, TIER_PRIZE, tierOf, type Tier } from './career';
+import { STAGE_TARGETS, STREET_CARS, TIER_PACE, TIER_PRIZE, tierOf, type Tier } from './career';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
@@ -73,12 +73,24 @@ export const tierUnlocked = (career: CareerState, tier: Tier) =>
 /** Class 2 cars that are only sold once all class 2 championships are won on medium or hard. */
 const LATE_CARS = ['Sora 2.0 Turbo', 'Hoshi 2.0 4WD', 'Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé'];
 
-/** Whether the dealer sells the car: the class must be unlocked, and the late cars require all of class 2 won on medium or hard. */
+const wonTier2On = (career: CareerState, difficulties: Difficulty[]) =>
+  CHAMPIONSHIPS.filter((c) => c.tier === 2).every((c) => difficulties.some((d) => hasWon(career, c, d)));
+
+/** How many class 2 championships won on hard unlock the street cars; a count, so it holds as championships are added. */
+const STREET_CAR_WINS = 3;
+
+/**
+ * Whether the dealer sells the car: the class must be unlocked, the late cars require all of class 2 won on medium or
+ * hard, and the street cars, a reward for the very end, any three class 2 championships won on hard.
+ */
 export const carUnlocked = (career: CareerState, car: string) =>
-  tierUnlocked(career, tierOf(car)) && (!LATE_CARS.includes(car) || CHAMPIONSHIPS.filter((c) => c.tier === 2).every((c) => hasWon(career, c, 'medium') || hasWon(career, c, 'hard')));
+  tierUnlocked(career, tierOf(car)) &&
+  (!LATE_CARS.includes(car) || wonTier2On(career, ['medium', 'hard'])) &&
+  (!STREET_CARS.includes(car) || CHAMPIONSHIPS.filter((c) => c.tier === 2 && hasWon(career, c, 'hard')).length >= STREET_CAR_WINS);
 
 /** What unlocks the car, for the dealer's button. */
-export const carUnlockHint = (car: string) => (LATE_CARS.includes(car) ? 'Vinn alla mästerskap i klass 2 på medel eller svår' : 'Vinn alla mästerskap i klass 1');
+export const carUnlockHint = (car: string) =>
+  STREET_CARS.includes(car) ? `Vinn ${STREET_CAR_WINS} mästerskap i klass 2 på svår` : LATE_CARS.includes(car) ? 'Vinn alla mästerskap i klass 2 på medel eller svår' : 'Vinn alla mästerskap i klass 1';
 
 /** Skogsrallyt is always open; after that the class must be unlocked and the class's earlier championships won. */
 export const championshipUnlocked = (career: CareerState, def: ChampionshipDef) =>

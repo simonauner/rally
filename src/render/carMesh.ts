@@ -10,6 +10,7 @@ import { kvarn240 } from './bodies/kvarn240';
 import { kvarn240Turbo } from './bodies/kvarn240Turbo';
 import { henryTurbo4x4 } from './bodies/henryTurbo4x4';
 import { soraTurbo } from './bodies/soraTurbo';
+import { kvarnTerra } from './bodies/kvarnTerra';
 import { ljung1600 } from './bodies/ljung1600';
 import { ljung2000 } from './bodies/ljung2000';
 import { henry1800 } from './bodies/henry1800';
@@ -166,6 +167,7 @@ const BODIES: Record<CarModel['body'], BodyShape> = {
   kvarn240Turbo,
   henryTurbo4x4,
   soraTurbo,
+  kvarnTerra,
   ljung1600,
   ljung2000,
   henry1800,
@@ -178,6 +180,7 @@ const BODIES: Record<CarModel['body'], BodyShape> = {
 // Separate chunks: a model is several hundred kB, so it is fetched only when the car is to be shown.
 const MODEL_LOADERS: Record<CarModel['body'], () => Promise<ModelData>> = {
   soraTurbo: () => import('./models/soraTurbo').then((m) => m.soraTurbo),
+  kvarnTerra: () => import('./models/kvarnTerra').then((m) => m.kvarnTerra),
   hoshi4wd: () => import('./models/hoshi4wd').then((m) => m.hoshi4wd),
   kvarn240: () => import('./models/kvarn240').then((m) => m.kvarn240),
   kvarn240Turbo: () => import('./models/kvarn240').then((m) => m.kvarn240),

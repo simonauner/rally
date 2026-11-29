@@ -34,6 +34,7 @@ import {
   prizeFor,
   stageTargets,
   tierOf,
+  STREET_CARS,
   TIER_PRIZE,
   upgradesFor,
   type BuyResult,
@@ -661,7 +662,7 @@ async function dealer(pick: Pick) {
       title: "Bilhandlare",
       subtitle: () => `Kassa: ${formatMoney(loadCareer().career.money)}`,
       detail: (m) =>
-        `klass ${tierOf(nameOf(m))} · ${formatMoney(CAR_PRICES[nameOf(m)] ?? 0)}`,
+        `${STREET_CARS.includes(nameOf(m)) ? "gatbil, " : ""}klass ${tierOf(nameOf(m))} · ${formatMoney(CAR_PRICES[nameOf(m)] ?? 0)}`,
       compare: ownedModels(career),
       locked: (m) => !carUnlocked(career, nameOf(m)),
       lockedLabel: (m) => carUnlockHint(nameOf(m)),
