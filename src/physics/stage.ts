@@ -312,6 +312,22 @@ export class Stage extends World {
     }
   }
 
+  /**
+   * Signed distance (m) from (x, z) to the line across the road at s, positive in the driving direction. Ramps
+   * measured in s get squeezed on the inside of corners, away from the road; this distance does not.
+   */
+  private acrossAt(s: number, x: number, z: number): number {
+    const i = Math.min(this.xs.length - 2, Math.max(1, Math.round(s)));
+    const dx = this.xs[i + 1]! - this.xs[i - 1]!;
+    const dz = this.zs[i + 1]! - this.zs[i - 1]!;
+    return ((x - this.xs[i]!) * dx + (z - this.zs[i]!) * dz) / Math.hypot(dx, dz);
+  }
+
+  /** How far into the lake (0–1) at (x, z): 25 m shore ramps at its ends, measured across the road. */
+  lakeT(lm: Landmark, x: number, z: number): number {
+    return smooth(0, 25, this.acrossAt(lm.from, x, z)) * (1 - smooth(-25, 0, this.acrossAt(lm.to, x, z)));
+  }
+
   /** The area (field, farm, lake, bog, clear-cut) at distance s on one side, and how far into it (0–1, soft at the ends). */
   areaAt(s: number, side: number): { lm: Landmark; t: number } | null {
     const k = this.area[side > 0 ? 0 : 1][Math.min(this.xs.length - 1, Math.max(0, Math.round(s)))]!;
@@ -533,13 +549,14 @@ export class Stage extends World {
     if (area) {
       // Fields, farmyards and bogs are flatter than the forest (clear-cuts keep their hills); the lake bed lies below the water surface out to
       // the horizon, with a long shore so there is no steep edge.
-      if (area.lm.kind === 'lake') h -= Math.max(h - (this.lakeLevel.get(area.lm)! - 1.6), 0) * area.t * smooth(stageHw + 3, stageHw + 16, stageD);
+      if (area.lm.kind === 'lake') h -= Math.max(h - (this.lakeLevel.get(area.lm)! - 1.6), 0) * this.lakeT(area.lm, x, z) * smooth(stageHw + 3, stageHw + 16, stageD);
       else if (area.lm.kind !== 'clearcut') h -= hills * 0.75 * area.t * smooth(stageHw + 3, stageHw + 12, stageD);
     }
     for (const lm of this.landmarks) {
-      if (lm.kind !== 'bridge' || Math.abs(stageS - lm.from) > 10) continue;
+      // The window in s is wide since s runs up to a few times faster than the ground on the inside of corners.
+      if (lm.kind !== 'bridge' || Math.abs(stageS - lm.from) > 60) continue;
       // The stream under the bridge: a channel across, at most 2.2 m deep, with the road as the bridge deck (beyond the snowbank in winter).
-      const t = (1 - smooth(4, 10, Math.abs(stageS - lm.from))) * smooth(stageHw + (this.def.winter ? 3 : 1), stageHw + 8, stageD);
+      const t = (1 - smooth(4, 10, Math.abs(this.acrossAt(lm.from, x, z)))) * smooth(stageHw + (this.def.winter ? 3 : 1), stageHw + 8, stageD);
       h -= Math.min(Math.max(h - (this.ys[Math.round(lm.from)]! - 2.4), 0), 2.2) * t;
     }
     return h;

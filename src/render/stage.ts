@@ -306,7 +306,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
       const edgeY = stage.heightAt(ex, ez);
       const hit = stage.project(ex, ez);
       const a = stage.landmarks.length ? stage.areaAt(hit.s, hit.side) : null;
-      const lake = a?.lm.kind === 'lake' ? 1 - a.t : 1;
+      const lake = a?.lm.kind === 'lake' ? 1 - stage.lakeT(a.lm, ex, ez) : 1;
       // Fields, farms and bogs are flatter, as in the corridor.
       const hilly = a && a.lm.kind !== 'lake' && a.lm.kind !== 'clearcut' ? 1 - 0.75 * a.t : 1;
       const out = d - STAGE_CORRIDOR;
