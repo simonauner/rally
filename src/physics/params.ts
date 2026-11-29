@@ -292,34 +292,29 @@ export function ljung2000(): CarParams {
 /**
  * Class 2: a fictional light two-door saloon from the late 70s in rally trim, with rear-wheel drive and a
  * high-revving four-cylinder set far back in the engine bay. Short wheelbase and lots of power, so it
- * turns easily; for those who like to slide.
+ * turns easily; for those who like to slide. The dimensions follow the car's model (blender/henry1800/):
+ * 4.08 × 1.64 × 1.42 m with the arch extensions, wheelbase 2.398 m, track 1.33 m.
  */
 export function henry1800(): CarParams {
   const mass = 1050;
-  const R = 0.31;
-  const cg = 0.48;
-  const wheelbase = 2.4;
-  const zF = wheelbase * 0.48;
-  const zR = -wheelbase * 0.52;
-  const yMount = R - cg + 0.125;
+  const R = 0.306;
+  const cg = 0.495;
+  const wheelbase = 2.398;
   return {
     name: 'Henry 1800',
     mass,
     // Low yaw inertia: heavy parts near the middle and a short body.
-    inertia: boxInertia(mass, 4.1, 1.7, 1.3, 0.72),
+    inertia: boxInertia(mass, 4.08, 1.64, 1.42, 0.72),
     cgHeight: cg,
     wheelRadius: R,
     wheelInertia: 1.15,
     wheelbase,
-    trackFront: 1.45,
-    wheels: [
-      { mount: [0.725, yMount, zF], front: true, left: true },
-      { mount: [-0.725, yMount, zF], front: true, left: false },
-      { mount: [0.73, yMount, zR], front: false, left: true },
-      { mount: [-0.73, yMount, zR], front: false, left: false },
-    ],
-    // As the Blender model, bumpers included: 1.80 m forward, 2.24 m back, roof 0.875 m above the centre of gravity.
-    body: { halfX: 0.84, halfZ: 2.02, centerZ: -0.22, bottomY: -0.28, topY: 0.875 },
+    trackFront: 1.33,
+    // The wheel centres as in the model: 1.162 m ahead of and 1.236 m behind the centre of gravity.
+    wheels: wheelsAt(R - cg + 0.125, 0.665, 0.665, 1.162, -1.236),
+    // As the model, bumpers included: 1.89 m forward, 2.20 m back, arches 0.82 m out, roof 0.91 m above the centre
+    // of gravity.
+    body: { halfX: 0.82, halfZ: 2.042, centerZ: -0.154, bottomY: -0.275, topY: 0.911 },
     susp: {
       kFront: 29000,
       kRear: 27000,
