@@ -827,48 +827,52 @@ export const MEDALS = [
   { name: 'brons', prize: 500 },
 ] as const;
 export const FINISH_PRIZE = 250;
+/**
+ * Per stage: about 0.85 of the test driver's (the autopilot's) time for gold, since a good human with a fully
+ * upgraded car drives about 0.8 of it. The comments give the test driver's own times.
+ */
 export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze: number]> = {
   // Värmskog in three parts. The test driver on gravel tyres: Grinsbol 233 s, Tollesrud 218 s and
   // Åsterud 222 s at dusk.
-  Grinsbol: [235, 260, 298],
-  Tollesrud: [219, 242, 278],
-  Åsterud: [226, 250, 287],
+  Grinsbol: [200, 221, 253],
+  Tollesrud: [186, 206, 236],
+  Åsterud: [192, 213, 244],
   // Gårdsjö and Colins. The test driver: Botten 280 s at dawn, Rannsjön 268 s, Larssäter 208 s and
   // Stor-Jangen 214 s.
-  Botten: [286, 316, 363],
-  Rannsjön: [270, 299, 342],
-  Larssäter: [210, 232, 266],
-  'Stor-Jangen': [216, 239, 274],
+  Botten: [243, 269, 309],
+  Rannsjön: [230, 254, 291],
+  Larssäter: [179, 197, 226],
+  'Stor-Jangen': [184, 203, 233],
   // Royal Forest in four parts. The test driver: Södra Hulteby 236 s, Ämten 223 s, Lindås 226 s and
   // Lungsund 240 s.
-  'Södra Hulteby': [238, 263, 302],
-  Ämten: [225, 249, 285],
-  Lindås: [228, 252, 289],
-  Lungsund: [242, 268, 307],
+  'Södra Hulteby': [202, 224, 257],
+  Ämten: [191, 212, 242],
+  Lindås: [194, 214, 246],
+  Lungsund: [206, 228, 261],
   // Ängebäckstorp and Ölme. The test driver: Sundstorp 262 s, Bäckelid 270 s, Niklasdamm 217 s and
   // Broby 202 s at dusk.
-  Sundstorp: [264, 292, 335],
-  Bäckelid: [272, 301, 345],
-  Niklasdamm: [219, 242, 278],
-  Broby: [207, 229, 262],
+  Sundstorp: [224, 248, 285],
+  Bäckelid: [231, 256, 293],
+  Niklasdamm: [186, 206, 236],
+  Broby: [176, 195, 223],
   // Bygdsiljum in five parts of just over 5 km. The test driver on winter tyres: Åsjön 290 s, Altarliden
   // 292 s, Bergtjärnen 293 s, Torpet 303 s (the T-junction at crawling speed) and Trollberget 293 s at night.
-  Åsjön: [292, 323, 370],
-  Altarliden: [293, 324, 372],
-  Bergtjärnen: [296, 327, 375],
-  Torpet: [305, 337, 387],
-  Trollberget: [304, 336, 385],
+  Åsjön: [248, 275, 315],
+  Altarliden: [249, 275, 316],
+  Bergtjärnen: [252, 278, 319],
+  Torpet: [259, 286, 329],
+  Trollberget: [258, 286, 327],
   // Bäck in three parts of about 3.4 km. The test driver on winter tyres: Näs 190 s, Rickleån 195 s and
   // Valsfäboda 195 s at dusk.
-  Näs: [191, 211, 242],
-  Rickleån: [196, 217, 249],
-  Valsfäboda: [199, 220, 252],
+  Näs: [162, 179, 206],
+  Rickleån: [167, 184, 212],
+  Valsfäboda: [169, 187, 214],
   // Andersvattnet in four parts of just over 5 km. The test driver on winter tyres: Storberget 291 s,
   // Hösjöälven 303 s (the hairpin at crawling speed), Röjmyrberget 323 s and Flarkån 314 s at dusk.
-  Storberget: [293, 324, 371],
-  Hösjöälven: [306, 338, 388],
-  Röjmyrberget: [324, 358, 411],
-  Flarkån: [318, 352, 403],
+  Storberget: [249, 275, 315],
+  Hösjöälven: [260, 287, 330],
+  Röjmyrberget: [275, 304, 349],
+  Flarkån: [270, 299, 343],
 };
 
 /** The medal thresholds for a stage in the car's class, or undefined for an unknown stage. */
