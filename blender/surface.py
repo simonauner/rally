@@ -108,14 +108,16 @@ def smooth(names, inside, terms, axis, sign=1, square=0.6, move=0.0, fade=0.06, 
     res = terms(c[:, others[0]], c[:, others[1]]) @ coef - val
     t = np.clip(np.array([dist[i] for i in panel]) / fade, 0, 1)
     t = t * t * (3 - 2 * t)
-    # Relax along the surface; seam vertices stay put, so the seams' lines don't wander.
+    # Relax along the surface; seam vertices and those on a colour edge stay put, so the seams' and colour fields'
+    # lines (cut straight by the conversion) don't wander.
     near = {i: [index[(nodes[i][0], e.other_vert(nodes[i][1]).index)] for e in nodes[i][1].link_edges] for i in panel}
+    edge = {i for i in panel if len({f.material_index for f in nodes[i][1].link_faces}) > 1}
     pos = {i: local(v.co) for i, (k, v) in enumerate(nodes)}
     start = dict(pos)
     for _ in range(relax):
         new = {}
         for i, w in zip(panel, t):
-            if twins[i] or w == 0:
+            if twins[i] or i in edge or w == 0:
                 continue
             m = np.mean([pos[j] for j in near[i]], 0)
             p = pos[i].copy()
