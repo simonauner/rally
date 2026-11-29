@@ -531,7 +531,7 @@ export class CarMesh {
     // Just behind the tail, so the body lies behind the light cone.
     // A pair of lights per tail light, in line with the lamp out at the corner.
     const tailLightY = (b.tailY[0] + b.tailY[1]) / 2;
-    const tailLightX = (b.tailX + b.halfX) / 2;
+    const tailLightX = (b.tailX + (b.tailOuterX ?? b.halfX)) / 2;
     [1, -1].forEach((s, i) => {
       const spot = this.tailLights[i]!;
       spot.position.set(s * tailLightX, tailLightY, b.tail - 0.25);

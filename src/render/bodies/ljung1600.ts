@@ -18,7 +18,8 @@ export const ljung1600: BodyShape = {
   archY: -0.2,
   archR: [0.35, 0.35],
   doorSeams: [0.475, -0.7],
-  tailY: [0.2, 0.45],
+  tailY: [0.2, 0.325],
   tailX: 0.5,
+  tailOuterX: 0.73,
   bumperY: [-0.05, -0.03],
 };

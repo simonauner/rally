@@ -24,9 +24,12 @@ export interface BodyShape {
   archR: Range;
   /** Door seams behind the windscreen base (z). */
   doorSeams: number[];
+  /** Height of the tail lights' red brake lens, where the brake light sources sit. */
   tailY: Range;
   /** Inner edge of the tail lights. */
   tailX: number;
+  /** Outer edge of the tail lights, when they stop short of the body's side (defaults to `halfX`). */
+  tailOuterX?: number;
   bumperY: Range;
   /** A raised air intake on the hood covers z from, to; the start number and sponsors are drawn outside it. */
   hoodScoopZ?: Range;
