@@ -74,7 +74,8 @@ python3 -I tools/stages/landmarks.py > src/physics/real/landmarks.ts
 ## Forest density
 
 `forest.py` samples the crown cover (the vegetation ratio in Skogsstyrelsen's and SLU's Skogliga grunddata, from
-Lantmäteriet's laser scanning, 10 m cells) every 40 m along each route, out to 250 m on both sides. It reads only
+Lantmäteriet's laser scanning, 10 m cells) every 40 m along each route, out to 250 m on both sides, and the height
+of the tallest trees on each side (P95, the 95th percentile of the laser returns' heights). It reads only
 the tiles it needs from SLU's national GeoTIFF with HTTP range requests and keeps them in `<stage>/sgd/`. A part
 with more than a fifth of its samples outside the scanned area is left out and gets the game's noise instead.
 

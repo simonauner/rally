@@ -421,7 +421,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
 // (tests/stageWorker.ts, started at the top so the stages run in parallel with the tests before).
 for (const checks of await stageChecks) for (const c of checks) check(c.name, c.ok, c.detail);
 
-// Real forest density: the same spot in the world gets the same density driven forwards, backwards and as part of the whole stage.
+// Real forest: the same spot in the world gets the same density and tree height driven forwards, backwards and as part of the whole stage.
 {
   const byName = (n: string) => new Stage([...STAGES, ...FULL_STAGES].find((d) => d.name === n)!);
   const fwd = byName('Trollberget');
@@ -430,20 +430,29 @@ for (const checks of await stageChecks) for (const c of checks) check(c.name, c.
   const [end, last] = [others[1]!.def.points[others[1]!.def.points.length - 1]!, fwd.def.points[fwd.def.points.length - 1]!];
   const shift = [{ x: 0, z: 0 }, { x: end.x - last.x, z: end.z - last.z }];
   const diffs = others.map(() => [] as number[]);
+  const heightDiffs = others.map(() => [] as number[]);
   for (let s = 200; s < fwd.length - 200; s += 37) {
     const p = fwd.poseAt(s);
     for (const off of [-120, -40, 25, 90]) {
       const x = p.x + Math.cos(p.heading) * off;
       const z = p.z - Math.sin(p.heading) * off;
       const a = fwd.forestAt(x, z, s, Math.abs(off));
+      const h = fwd.treeHeightAt(x, z, s)!;
       others.forEach((o, k) => {
         const [ox, oz] = [x + shift[k]!.x, z + shift[k]!.z];
-        diffs[k]!.push(Math.abs(o.forestAt(ox, oz, o.project(ox, oz).s, Math.abs(off)) - a));
+        const os = o.project(ox, oz).s;
+        diffs[k]!.push(Math.abs(o.forestAt(ox, oz, os, Math.abs(off)) - a));
+        heightDiffs[k]!.push(Math.abs(o.treeHeightAt(ox, oz, os)! - h));
       });
     }
   }
   const mean = diffs.map((d) => d.reduce((u, v) => u + v, 0) / d.length);
-  check('real forest density follows the stage when reversed and stitched', !!fwd.def.forest && mean.every((m) => m < 0.08), mean.map((m) => m.toFixed(3)).join(' · '));
+  const heightMean = heightDiffs.map((d) => d.reduce((u, v) => u + v, 0) / d.length);
+  check(
+    'real forest follows the stage when reversed and stitched',
+    !!fwd.def.forest && mean.every((m) => m < 0.08) && heightMean.every((m) => m < 1.5),
+    `density ${mean.map((m) => m.toFixed(3)).join(' · ')}, height ${heightMean.map((m) => m.toFixed(2)).join(' · ')} m`,
+  );
 }
 
 // 14. Tyre advice: gravel tyres on the gravel stages, winter tyres on snow and tarmac tyres where it's mostly asphalt.

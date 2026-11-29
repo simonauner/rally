@@ -16,6 +16,9 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** Height of the top of a normal tree (scale 1) in the graphics (m). */
+export const TREE_TOP = 6.5;
+
 /** A tree trunk: vertical cylinder from the ground. The car bounces off it like a wall. */
 export interface Trunk {
   x: number;
@@ -25,6 +28,8 @@ export interface Trunk {
   r: number;
   /** Size for the graphics; 1 = normal tree. */
   scale: number;
+  /** Height for the graphics, if it differs from `scale`: 1 = a tree TREE_TOP m tall. */
+  tall?: number;
   /** Collision only: a post, rail or bale drawn separately, not a tree. */
   hidden?: boolean;
 }

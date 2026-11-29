@@ -16,11 +16,11 @@ import { TRAFORS } from './real/trafors';
 import { VANNAS } from './real/vannas';
 import { VARMSKOG } from './real/varmskog';
 import { VASTERVIK } from './real/vastervik';
-import { FOREST, FOREST_OFFSETS, FOREST_STEP } from './real/forest';
+import { FOREST, FOREST_MAX_HEIGHT, FOREST_OFFSETS, FOREST_STEP } from './real/forest';
 import { LANDMARKS } from './real/landmarks';
 import { STAGE_LENGTHS } from './real/lengths';
 import { rng } from './rng';
-import { World } from './world';
+import { TREE_TOP, World } from './world';
 
 /** A control point on the stage. The surface applies from this point up to the next. */
 export interface StagePoint {
@@ -329,8 +329,13 @@ export class Stage extends World {
       const z = minZ - STAGE_CORRIDOR + r() * (maxZ - minZ + 2 * STAGE_CORRIDOR);
       const { d, width, s, side } = this.roadAt(x, z, STAGE_CORRIDOR);
       if (d < width / 2 + 7 || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || r() > this.forestAt(x, z, s, d)) continue;
-      const scale = 0.7 + r() * 0.9;
-      this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale });
+      const thick = 0.7 + r() * 0.9;
+      // Where the laser data gives the height of the tallest trees, most trees are a little lower; young
+      // forest is slim too, but old forest grows taller, not wider.
+      const h = this.treeHeightAt(x, z, s);
+      const tall = h === null ? thick : Math.max(0.4, (h / TREE_TOP) * (0.7 + r() * 0.35));
+      const scale = Math.min(thick, tall);
+      this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale, tall });
     }
   }
 
@@ -364,17 +369,32 @@ export class Stage extends World {
     const f = this.def.forest;
     if (!f) return forestNoise(x, z);
     const n = FOREST_OFFSETS.length;
-    const i = Math.min(this.xs.length - 2, Math.max(0, Math.round(s)));
-    // Left of the direction of travel (heading 0 = +Z, left = +X) is the first half of each row.
-    const half = (x - this.xs[i]!) * (this.zs[i + 1]! - this.zs[i]!) - (z - this.zs[i]!) * (this.xs[i + 1]! - this.xs[i]!) >= 0 ? 0 : n;
-    const rows = f.length / (2 * n);
-    const r = Math.min(rows - 1, Math.max(0, s / FOREST_STEP));
+    const { half, r0, r1, tr } = this.forestRows(f, x, z, s);
     const o = Math.min(n - 1, Math.max(0, (d - FOREST_OFFSETS[0]!) / (FOREST_OFFSETS[1]! - FOREST_OFFSETS[0]!)));
-    const at = (ri: number, oi: number) => (f.charCodeAt(ri * 2 * n + half + oi) - 97) / 25;
-    const [r0, o0] = [Math.floor(r), Math.floor(o)];
-    const [r1, o1] = [Math.min(rows - 1, r0 + 1), Math.min(n - 1, o0 + 1)];
-    const [tr, to] = [r - r0, o - o0];
+    const at = (ri: number, oi: number) => (f.charCodeAt(ri * FOREST_ROW + half * n + oi) - 97) / 25;
+    const o0 = Math.floor(o);
+    const [o1, to] = [Math.min(n - 1, o0 + 1), o - o0];
     return (at(r0, o0) * (1 - to) + at(r0, o1) * to) * (1 - tr) + (at(r1, o0) * (1 - to) + at(r1, o1) * to) * tr;
+  }
+
+  /** The height of the tallest trees (m) on the side of the road where (x, z) lies at s, or null without forest data. */
+  treeHeightAt(x: number, z: number, s: number): number | null {
+    const f = this.def.forest;
+    if (!f) return null;
+    const { half, r0, r1, tr } = this.forestRows(f, x, z, s);
+    const at = (ri: number) => ((f.charCodeAt(ri * FOREST_ROW + 2 * FOREST_OFFSETS.length + half) - 97) / 25) * FOREST_MAX_HEIGHT;
+    return at(r0) * (1 - tr) + at(r1) * tr;
+  }
+
+  /** The forest data's rows around s, and which side of the road (0 left, 1 right) (x, z) lies on. */
+  private forestRows(f: string, x: number, z: number, s: number) {
+    const i = Math.min(this.xs.length - 2, Math.max(0, Math.round(s)));
+    // Left of the direction of travel: heading 0 = +Z, left = +X.
+    const half = (x - this.xs[i]!) * (this.zs[i + 1]! - this.zs[i]!) - (z - this.zs[i]!) * (this.xs[i + 1]! - this.xs[i]!) >= 0 ? 0 : 1;
+    const rows = f.length / FOREST_ROW;
+    const r = Math.min(rows - 1, Math.max(0, s / FOREST_STEP));
+    const r0 = Math.floor(r);
+    return { half, r0, r1: Math.min(rows - 1, r0 + 1), tr: r - r0 };
   }
 
   /** Does forest grow here? `edge` is the distance from the road edge. */
@@ -626,7 +646,8 @@ const RUNOUT_EXTRA = 160;
 
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
 const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU';
-const FOREST_ROW = 2 * FOREST_OFFSETS.length;
+/** Per row: the cover at each offset left and right, then the tree height left and right. */
+const FOREST_ROW = 2 * FOREST_OFFSETS.length + 2;
 
 /** The forest row nearest s m along the road, clamped to the data. */
 function forestRow(forest: string, s: number): string {
@@ -801,7 +822,8 @@ function reversed(def: StageDef): StageDef {
     // Mirrored along the road, and left and right swap.
     ...(def.forest ? { forest: forestRows(r, (s) => {
           const row = forestRow(def.forest!, r - s);
-          return row.slice(FOREST_OFFSETS.length) + row.slice(0, FOREST_OFFSETS.length);
+          const n = FOREST_OFFSETS.length;
+          return row.slice(n, 2 * n) + row.slice(0, n) + row[2 * n + 1] + row[2 * n];
         }) } : {}),
   };
 }

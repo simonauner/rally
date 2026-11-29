@@ -31,6 +31,8 @@ const EDGE_FOREST = 240;
 /** Candidate trees per ring cell (10 × 10 m), thinned by the forest density. */
 const EDGE_PER_CELL = 3;
 const EDGE_TILE = 400;
+/** The top of an edge-forest cone at scale 1 (m). */
+const EDGE_TOP = 8;
 const EDGE_NAME = 'edge-forest';
 const EDGE_GREEN = [0x4f7a4a, 0x46703f, 0x58804c, 0x3f6638];
 /** Spruces far off on winter stages: snow-laden, with a little green showing. */
@@ -208,12 +210,13 @@ export function buildStage(stage: Stage): THREE.Group {
   const up = new THREE.Vector3(0, 1, 0);
   const tr = rng(47);
   trees.forEach((t, i) => {
-    scale.setScalar(t.scale);
+    const tall = t.tall ?? t.scale;
+    scale.set(t.scale, tall, t.scale);
     q.setFromAxisAngle(up, tr() * Math.PI * 2);
-    pos.set(t.x, t.y + 1.1 * t.scale, t.z);
+    pos.set(t.x, t.y + 1.1 * tall, t.z);
     trunks.setMatrixAt(i, mat.compose(pos, q, scale));
     for (const l of layers) {
-      pos.set(t.x, t.y + l.y * t.scale, t.z);
+      pos.set(t.x, t.y + l.y * tall, t.z);
       l.mesh.setMatrixAt(i, mat.compose(pos, q, scale));
     }
   });
@@ -264,7 +267,7 @@ export function buildStage(stage: Stage): THREE.Group {
 /**
  * Birches and aspens in autumn colours: a slim white trunk and a rounded crown of two lumps, one colour per tree.
  */
-function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number }[]): THREE.Group {
+function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number; tall?: number }[]): THREE.Group {
   const group = new THREE.Group();
   const n = trees.length;
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.2, 5, 7).translate(0, 2.5, 0), new THREE.MeshToonMaterial({ color: 0xe6e1d6 }), n);
@@ -283,7 +286,7 @@ function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number 
   const r = rng(61);
   trees.forEach((t, i) => {
     // Birches are slimmer and taller than the spruces they stand among.
-    scale.set(t.scale * 0.9, t.scale * (0.95 + r() * 0.3), t.scale * 0.9);
+    scale.set(t.scale * 0.9, (t.tall ?? t.scale) * (0.95 + r() * 0.3), t.scale * 0.9);
     q.setFromAxisAngle(up, r() * Math.PI * 2);
     pos.set(t.x, t.y - 0.2, t.z);
     mat.compose(pos, q, scale);
@@ -413,7 +416,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
 
   // The forest goes on beyond the corridor: graphics-only cones (no collision, no shadows) on the wooded ring,
   // in tiles so the ones behind the camera are culled.
-  const tiles = new Map<string, { x: number; y: number; z: number; scale: number; color: number }[]>();
+  const tiles = new Map<string, { x: number; y: number; z: number; scale: number; tall: number; color: number }[]>();
   const palette = stage.def.winter ? EDGE_WINTER : EDGE_GREEN;
   const r = rng(71);
   for (let j = 0; j < nz; j++) {
@@ -438,7 +441,11 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
         const key = `${Math.floor(x / EDGE_TILE)},${Math.floor(z / EDGE_TILE)}`;
         let tile = tiles.get(key);
         if (!tile) tiles.set(key, (tile = []));
-        tile.push({ x, y: heightOut(x, z, k, d).y - 0.4, z, scale: 0.8 + r() * 0.8, color });
+        // As tall as the laser data's tallest trees where there is data, most a little lower, as along the road.
+        const thick = 0.8 + r() * 0.8;
+        const h = stage.treeHeightAt(x, z, k);
+        const tall = h === null ? thick : Math.max(0.4, (h / EDGE_TOP) * (0.7 + r() * 0.35));
+        tile.push({ x, y: heightOut(x, z, k, d).y - 0.4, z, scale: Math.min(thick, tall), tall, color });
       }
     }
   }
@@ -451,7 +458,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
   for (const tile of tiles.values()) {
     const inst = new THREE.InstancedMesh(cone, coneMat, tile.length);
     tile.forEach((t, i) => {
-      inst.setMatrixAt(i, m.makeScale(t.scale, t.scale, t.scale).setPosition(t.x, t.y, t.z));
+      inst.setMatrixAt(i, m.makeScale(t.scale, t.tall, t.scale).setPosition(t.x, t.y, t.z));
       inst.setColorAt(i, tc.setHex(t.color));
     });
     inst.computeBoundingSphere();
