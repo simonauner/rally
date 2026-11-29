@@ -17,7 +17,7 @@ import sys
 import bpy
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from surface import smooth  # noqa: E402
 
 HALF = 0.62  # inside the corners

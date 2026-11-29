@@ -15,7 +15,7 @@ import sys
 
 import bpy
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from surface import taubin  # noqa: E402
 
 BOX = ((0.42, 0.82), (0.3, 0.6), (0.35, 0.85))  # |x|, y and z of the feet, in car coordinates

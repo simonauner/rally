@@ -18,7 +18,7 @@ import sys
 import bpy
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from surface import smooth  # noqa: E402
 
 Z = (-1.95, -1.2)  # from where the side turns into the tail forward into the rear door

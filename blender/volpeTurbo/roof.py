@@ -14,7 +14,7 @@ import sys
 import bpy
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from surface import smooth  # noqa: E402
 
 Z = (-1.15, 0.25)  # from in front of the spoiler to the windscreen's top

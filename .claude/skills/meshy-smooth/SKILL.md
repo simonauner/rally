@@ -25,9 +25,9 @@ Read these first and extend them rather than writing new ones:
   by fitting |x| = F(y, z) and moving its vertices sideways.
 - blender/henryTurbo4x4Meshy/bonnet.py: reshapes the front with a smooth displacement field (lamps stood up,
   bonnet edge out over them).
-- blender/volpeTurbo/surface.py: the fitted-surface method as a shared module (fit, relax the folds along the
-  surface, move along an axis with a fade, optionally in a turned frame). Its callers in that folder are short
-  examples: roof.py, bonnet.py, screens.py (height), tailgate.py and bumpers.py (depth), rear_wings.py and
+- blender/surface.py: the fitted-surface method as a shared module (fit, relax the folds along the
+  surface, move along an axis with a fade, optionally in a turned frame). Its callers in
+  blender/volpeTurbo/ are short examples: roof.py, bonnet.py, screens.py (height), tailgate.py and bumpers.py (depth), rear_wings.py and
   front_wings.py (width, with a profile that keeps the flares' top edge), shoulders.py (a rounding, in a frame
   turned 45 degrees), spoiler.py, cowl.py. pillar_feet.py smooths a junction of three faces with Taubin's method.
 - blender/kvarn240/onto_reference.py: lays zones onto the high-resolution Meshy model (see the pitfall on it).

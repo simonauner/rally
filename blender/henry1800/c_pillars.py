@@ -6,7 +6,7 @@ the .blend is the source after that.
     blender -b blender/henry1800/henry1800.blend -P blender/henry1800/c_pillars.py
 
 The pillars curve two ways, so no fitted surface follows them; their paint is smoothed with Taubin's method (the
-Volpe 2.0 Turbo 16V's surface.taubin), fading in from the rear window's glass, the boot lid's seam and the quarter
+shared blender/surface.py's taubin), fading in from the rear window's glass, the boot lid's seam and the quarter
 window's frame, which is left out (the zone ends 2 cm behind its rearmost crease).
 """
 
@@ -15,7 +15,7 @@ import sys
 
 import bpy
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'volpeTurbo'))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from surface import taubin  # noqa: E402
 
 SIDE = (0.5, 0.835)  # the rear window's sides: |x| + k y < d (convert.BACKLIGHT_SIDE)

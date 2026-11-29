@@ -16,7 +16,7 @@ import sys
 import bpy
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from surface import smooth  # noqa: E402
 
 Y = (0.09, 0.36)  # from the lip up past the reversing lamps

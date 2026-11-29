@@ -20,7 +20,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from surface import smooth  # noqa: E402
 
 Z = (0.66, 0.86)  # from the windscreen's foot to the bonnet's rear edge

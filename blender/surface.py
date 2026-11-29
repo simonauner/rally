@@ -1,7 +1,8 @@
 """
-Shared by the Volpe 2.0 Turbo 16V's panel scripts (roof.py, ...): moves a panel's vertices onto a smooth surface
-fitted to them, as doors.py does for the doors (smooth), or smooths a small area no surface fits (taubin). Import it from a script run with blender -P; the script's folder is
-put on the path below.
+Shared by the cars' panel scripts (blender/volpeTurbo/roof.py, blender/hoshi4wd/bonnet.py, ...): moves a panel's
+vertices onto a smooth surface fitted to them, as the Volpe's doors.py does for its doors (smooth), or smooths a small
+area no surface fits (taubin). Import it from a script run with blender -P, with this folder (blender/) put on the
+path.
 
 The surface gives one coordinate (the value) as a function of the other two, e.g. the height of a roof from its width
 and length. It is fitted by least squares to the panel's vertices that face along the value's axis, the vertices

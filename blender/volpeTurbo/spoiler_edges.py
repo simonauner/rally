@@ -15,7 +15,7 @@ import sys
 
 import bpy
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from surface import taubin  # noqa: E402
 
 taubin('body', lambda c: abs(c[0]) < 0.55 and c[1] > 0.83 and -1.5 < c[2] < -1.34, rounds=20, fade=0.02,

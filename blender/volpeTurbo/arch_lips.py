@@ -16,7 +16,7 @@ import sys
 import bpy
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from surface import taubin  # noqa: E402
 
 ARCHES = ((1.066, -0.219, 0.375), (-1.414, -0.219, 0.362))  # the axles (z, y) and the arches' radius
