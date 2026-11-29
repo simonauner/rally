@@ -95,7 +95,7 @@ The weather is randomized per stage (`src/physics/weather.ts`): mostly dry, but 
 and on winter stages snowfall or fog. Rain makes tarmac, gravel and mud more slippery and snowfall makes
 snow more slippery; fog shortens the view distance. The tyre menu shows the weather and the grip with the weather included, and
 the championship's opponents drive slower in bad weather. `?vader=regn|dimma|snöfall` forces
-a weather for debugging.
+a weather for debugging. One rainy stage in seven has a thunderstorm with 2–4 lightning flashes; `?vader=åska` forces it.
 Before each start you choose tyres (gravel, tarmac or winter); the menu shows the stage's surfaces and
 preselects the tyre with the best average grip (`bestTyre` in `src/physics/stage.ts`).
 The road is a spline through control points, and each point has elevation, width and surface

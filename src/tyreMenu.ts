@@ -5,7 +5,10 @@ import { SURFACES, TYRE_GRIP, TYRE_NAMES, type SurfaceId, type TyreType } from '
 
 /** ?vader=regn|dimma|snöfall forces a weather for debugging. */
 export const forcedWeather = () =>
-  (Object.keys(WEATHER_NAMES) as Weather[]).find((w) => WEATHER_NAMES[w] === new URLSearchParams(location.search).get('vader'));
+  forcedLightning() ? 'rain' : (Object.keys(WEATHER_NAMES) as Weather[]).find((w) => WEATHER_NAMES[w] === new URLSearchParams(location.search).get('vader'));
+
+/** ?vader=åska forces rain with lightning, for debugging. */
+export const forcedLightning = () => new URLSearchParams(location.search).get('vader') === 'åska';
 
 /** True for a tyre name, e.g. from ?mastarskap=<tyre>. */
 export const isTyre = (v: string | null): v is TyreType => v !== null && Object.hasOwn(TYRE_GRIP, v);

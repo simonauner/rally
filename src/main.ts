@@ -20,7 +20,7 @@ import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
 import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly';
 import { weekOf } from './account/protocol';
 import { weeklyBoard, type WeeklyResult } from './account/sync';
-import { forcedWeather, isTyre, pickTyre } from './tyreMenu';
+import { forcedLightning, forcedWeather, isTyre, pickTyre } from './tyreMenu';
 import type { TyreType } from './physics/surfaces';
 import { aheadOnRoad, CHAMPIONSHIPS, championshipById, championshipUnlocked, hasWon, legWeather, type CarDamage, type ChampionshipProgress } from './career/championship';
 import { GhostRecorder, sampleGhost } from './physics/ghost';
@@ -42,6 +42,7 @@ import { buildStage } from './render/stage';
 import { buildTerrain } from './render/terrain';
 import { applyLight, Headlights, LIGHTS } from './render/lighting';
 import { applyWeather, Precipitation } from './render/weather';
+import { Lightning } from './render/lightning';
 import { rollWeather, WEATHER_NAMES, type Weather } from './physics/weather';
 
 const DT = 1 / 240;
@@ -362,6 +363,8 @@ async function main() {
   applyWeather(scene, hemi, sun, weather);
   const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather) : null;
   if (precipitation) scene.add(precipitation.mesh);
+  // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
+  const lightning = stage && weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
   outlineColor.value.setHex(light.outline);
   const barriers = stage ? new Barriers(stage) : null;
   const barrierMeshes = barriers ? buildBarriers(barriers) : null;
@@ -780,6 +783,7 @@ async function main() {
     if (timer) hud.updateTimer(timer, best, field);
     if (stage && caller) {
       const s = stage.project(car.pos.x, car.pos.z).s;
+      lightning?.update(frameDt, s);
       const called = caller.update(s, car.speed);
       if (called.length && !sound.muted) codriver.say(called);
       hud.updateNotes(finished ? [] : caller.active(s), settings.voice && codriver.missingVoice);
