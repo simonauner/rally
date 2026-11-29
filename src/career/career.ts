@@ -721,12 +721,18 @@ export const LIVERIES: Record<string, Livery> = {
   'Hoshi 2.0 4WD': {
     name: 'Fabriksteamet',
     paint: 0xf2f2ee,
-    // Green over red crescents around each wheel arch, pointed towards the doors.
+    // A green sweep from the headlamp to the windscreen's base, a red crescent under the headlamp, red and green
+    // crescents hugging the front arch, and from the door's rear a red sweep with a green one inside it rising over the
+    // rear arch to the tail lamps.
     bands: [
-      { color: '#1f9a48', top: 0.05, bottom: 0.45, to: 0.4, rise: -0.17, flare: -0.33, bend: 0.1 },
-      { color: '#e0202a', top: 0.45, bottom: 0.85, to: 0.48, rise: -0.05, flare: -0.3, bend: 0.08 },
-      { color: '#1f9a48', top: 0.35, bottom: 0.45, from: 0.45, rise: 0.05, flare: 0.3, bend: -0.12 },
-      { color: '#e0202a', top: 0.5, bottom: 0.62, from: 0.42, rise: -0.28, flare: 0.38, bend: 0.1 },
+      { color: '#1f9a48', top: 0.3, bottom: 0.55, from: 0.02, to: 0.33, rise: 0.49, flare: -0.17, bend: 0.04 },
+      { color: '#e0202a', top: 0.66, bottom: 0.74, from: 0.6, rise: 0.44, flare: 0.3, bend: -0.15 },
+      { color: '#1f9a48', top: 0.85, bottom: 0.92, from: 0.68, rise: 0.47, flare: 0.18, bend: -0.2 },
+    ],
+    moons: [
+      { color: '#e0202a', z: 1.7, y: 0.1, r: 0.17, cut: [1.76, 0.16, 0.14] },
+      { color: '#e0202a', z: 0.765, y: -0.18, r: 0.52, cut: [1.065, -0.178, 0.4] },
+      { color: '#1f9a48', z: 0.935, y: -0.18, r: 0.45, cut: [1.065, -0.178, 0.4] },
     ],
     sponsor: { name: 'HOSHI OIL', fg: '#1f7a3a', bg: '#ffffff' },
   },
