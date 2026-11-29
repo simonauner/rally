@@ -241,7 +241,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
 
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. The garage also sells paint, a money sink for late in the career (Lack): eight colours per car
-from 2 000 to 6 000 kr (`PAINTS`), and a works livery per car for 40 000 kr (`LIVERIES`): bands along the sides,
+from 2 000 to 6 000 kr (`PAINTS`), and a works livery per car for 40 000 kr (`LIVERIES`): bands and crescents along the sides,
 stripes over the top and a title sponsor, in the spirit of the car's era but with fictional sponsors. Class 2 pays
 double. Both are purely cosmetic and shown in the game and on the turntable; the factory paint is free, and a
 livery that was painted over goes back on for free. You start with the Kvarn 240 GL. Rules and prices are in

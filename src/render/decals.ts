@@ -104,6 +104,21 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
         ctx.quadraticCurveTo(xm, y((low + b1) / 2 + 2 * bend), x0, y(low));
         ctx.fill();
       }
+      // Crescents: the cut circle is clipped away (even-odd against the whole row), then the moon's circle filled.
+      const cx = (z: number) => (row ? M + (z - tail) * S : M + (nose - z) * S);
+      const cy = (yc: number) => row + M + (belt - yc) * S;
+      for (const { color, z, y: yc, r, cut } of livery.moons ?? []) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, row, W, ROW);
+        ctx.arc(cx(cut[0]), cy(cut[1]), cut[2] * S, 0, 2 * Math.PI);
+        ctx.clip('evenodd');
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(cx(z), cy(yc), r * S, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.restore();
     }
     // Stripes over the top fields; the boot lid and roof are drawn mirrored (read from behind).

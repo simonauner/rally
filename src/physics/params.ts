@@ -632,6 +632,11 @@ export interface Livery {
    * `rise` higher and its top another `flare` higher, and `bend` sags the middle (negative arches it up).
    */
   bands: { color: string; top: number; bottom: number; from?: number; to?: number; rise?: number; flare?: number; bend?: number }[];
+  /**
+   * Crescents on the sides, drawn over the bands: the circle round (z, y) with radius r (car coordinates, m) less the
+   * circle `cut` = [z, y, r], e.g. a moon hugging a wheel arch.
+   */
+  moons?: { color: string; z: number; y: number; r: number; cut: readonly [number, number, number] }[];
   /** Stripes from nose to tail over the hood, roof and boot lid: offset from the centre line (m, left positive) and width (m). */
   stripes?: { color: string; x: number; w: number; hoodOnly?: boolean }[];
   sponsor: Sponsor;
