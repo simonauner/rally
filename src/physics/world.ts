@@ -30,7 +30,7 @@ export interface Trunk {
 }
 
 /**
- * The test track: a playground along +Z with different surfaces and obstacles.
+ * The physics tests' playground along +Z with different surfaces and obstacles.
  *  z   0..40   gravel, acceleration strip
  *  z  40..100  asphalt strip, mud to the right and snow to the left
  *  z 110..150  washboard

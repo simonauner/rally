@@ -133,7 +133,8 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
     });
   }
 
-  notes.push({ kind: 'finish', s: finishS, end: finishS, speech: speak((w) => w.finish), label: 'mål' });
+  // A loop has no finish.
+  if (Number.isFinite(finishS)) notes.push({ kind: 'finish', s: finishS, end: finishS, speech: speak((w) => w.finish), label: 'mål' });
   notes.sort((x, y) => x.s - y.s);
 
   // Distance from where everything so far ends to the next note, rounded down to 50 m.

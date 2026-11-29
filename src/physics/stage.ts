@@ -89,6 +89,8 @@ export interface StageDef {
   landmarks?: Landmark[];
   /** A whole special stage stitched from these stages (StageDef.name), in running order. */
   legs?: string[];
+  /** A closed loop driven lap after lap: the last point meets the first, and there is no start, finish or timing. */
+  loop?: boolean;
 }
 
 export type Light = 'day' | 'dawn' | 'dusk' | 'night';
@@ -181,9 +183,10 @@ export class Stage extends World {
     this.boxes.length = 0;
     this.def = def;
     const pts = def.points;
+    // A loop's last point repeats the first; the closed curve gets the same segments without it, but smooth through the joint.
     const curve = new CatmullRomCurve3(
-      pts.map((p) => new Vector3(p.x, p.y, p.z)),
-      false,
+      (def.loop ? pts.slice(0, -1) : pts).map((p) => new Vector3(p.x, p.y, p.z)),
+      !!def.loop,
       'centripetal',
     );
     // The parameter t in getPoint is not proportional to distance, so we sample densely per segment
@@ -232,7 +235,7 @@ export class Stage extends World {
     this.widths = Float64Array.from(widths);
     this.surfaces = surfaces;
     this.length = (xs.length - 1) * SAMPLE_STEP;
-    this.finish = this.length - (def.runout ?? FINISH_MARGIN);
+    this.finish = def.loop ? Infinity : this.length - (def.runout ?? FINISH_MARGIN);
 
     for (let i = 0; i < xs.length; i++) {
       const key = this.key(Math.floor(xs[i]! / CELL), Math.floor(zs[i]! / CELL));
@@ -802,6 +805,37 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean): Sta
     legs: parts.map((p) => p.name),
   };
 }
+
+/**
+ * The test track: a fictional closed loop (about 1.6 km), driven lap after lap, with every road surface in turn, a ford and
+ * gentle hills. Wavy radius so there are both fast bends and hairpin-like corners; every term is periodic, so the loop closes smoothly.
+ */
+export const TEST_TRACK: StageDef = (() => {
+  // Surface per fraction of the loop, from that fraction onwards.
+  const sectors: [number, SurfaceId, number][] = [
+    [0, 'gravel', 7],
+    [0.16, 'asphalt', 8],
+    [0.34, 'gravel', 7],
+    [0.44, 'mud', 7],
+    [0.56, 'gravel', 7],
+    [0.6, 'water', 7],
+    [0.62, 'gravel', 7],
+    [0.68, 'snow', 7],
+    [0.86, 'gravel', 7],
+  ];
+  const N = 80;
+  const points: StagePoint[] = [];
+  for (let i = 0; i <= N; i++) {
+    const f = i / N;
+    const a = f * 2 * Math.PI;
+    const r = 230 + 45 * Math.sin(3 * a + 0.5) + 18 * Math.sin(7 * a);
+    const [, surface, width] = sectors.filter(([from]) => f >= from).pop()!;
+    // The ford lies in a shallow dip.
+    const dip = surface === 'water' ? -0.6 : 0;
+    points.push({ x: r * Math.sin(a), z: 230 - r * Math.cos(a), y: 4 * Math.sin(2 * a) + 1.5 * Math.sin(5 * a + 1) + dip, width, surface });
+  }
+  return { name: 'Testbana', version: '1.0.0', recordsSince: '1.0.0', points, loop: true };
+})();
 
 /** The whole special stages, unlocked under Fri körning and Enstaka lopp once their championship is won. */
 export const FULL_STAGES: StageDef[] = [

@@ -14,21 +14,20 @@ import { brakeAlongRoad } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
 import { Car } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
-import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, type StageDef } from './physics/stage';
+import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
 import { pickStage, stagePreviewHtml } from './stageMenu';
 import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
 import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly';
 import { weekOf } from './account/protocol';
 import { weeklyBoard, type WeeklyResult } from './account/sync';
 import { forcedLightning, forcedWeather, isTyre, pickTyre } from './tyreMenu';
-import type { TyreType } from './physics/surfaces';
+import { SURFACES, type TyreType } from './physics/surfaces';
 import { aheadOnRoad, CHAMPIONSHIPS, championshipById, championshipUnlocked, hasWon, legWeather, type CarDamage, type ChampionshipProgress } from './career/championship';
 import { GhostRecorder, sampleGhost } from './physics/ghost';
 import { generateNotes, NoteCaller } from './physics/pacenotes';
 import { StageTimer } from './physics/timing';
 import type { StageRecord } from './account/protocol';
 import { loadRecord, saveRecord } from './records';
-import { World } from './physics/world';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, showroom } from './carSelect';
 import { formatMoney } from './career/career';
@@ -39,7 +38,6 @@ import { Dust } from './render/dust';
 import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
 import { buildStage } from './render/stage';
-import { buildTerrain } from './render/terrain';
 import { applyLight, Headlights, LIGHTS } from './render/lighting';
 import { applyWeather, Precipitation } from './render/weather';
 import { Lightning } from './render/lightning';
@@ -177,7 +175,7 @@ async function main() {
   const showControls = (side: boolean) =>
     showMenu({ title: 'Kontroller', body: CONTROLS_TABLE, items: [{ label: '← Tillbaka', value: 0 }], cancel: 0, side });
 
-  // The world is only built once the player has chosen in the main menu. ?testbana jumps straight to the playground.
+  // The world is only built once the player has chosen in the main menu. ?testbana jumps straight to the test track.
   type MainChoice = 'stage' | 'test' | 'settings' | 'controls' | 'account' | 'career' | 'weekly';
   let choice: MainChoice = query.has('testbana') ? 'test' : query.has('karriar') ? 'career' : 'controls';
   /** ?karriar=<kr>: back from a championship; the cash counts up with the prize money. */
@@ -280,7 +278,7 @@ async function main() {
           { label: 'Karriär', detail: formatMoney(loadCareer().career.money), value: 'career' },
           { label: 'Veckans utmaning', detail: thisWeek(), value: 'weekly' },
           { label: 'Fri körning', detail: freeDriveDetail(), value: 'stage' },
-          { label: 'Testbana', detail: 'hinder och underlag', value: 'test' },
+          { label: 'Testbana', detail: 'rundbana med alla underlag', value: 'test' },
           { label: 'Inställningar', value: 'settings' },
           { label: 'Kontroller', value: 'controls' },
           { label: 'Konto', value: 'account' },
@@ -342,6 +340,7 @@ async function main() {
     choice = 'controls';
   }
   backdrops.forEach((b) => b.dispose());
+  if (choice === 'test') stageDef = TEST_TRACK;
   // Removed after the first rendered frame, once the terrain is built and shaders compiled.
   // The stage card stays during loading, with what is being done right now by the spinner.
   const loading = choice === 'test'
@@ -353,26 +352,25 @@ async function main() {
       );
   let hideLoading: (() => void) | null = loading.hide;
   await loading.status('Bygger vägen…');
-  const stage = choice === 'test' ? null : new Stage(stageDef);
-  const world = stage ?? new World();
-  world.weather = weather;
+  const stage = new Stage(stageDef);
+  stage.weather = weather;
   await loading.status('Bygger landskapet…');
-  scene.add(stage ? buildStage(stage) : buildTerrain(world));
-  const light = LIGHTS[stage?.def.light ?? 'day'];
+  scene.add(buildStage(stage));
+  const light = LIGHTS[stage.def.light ?? 'day'];
   applyLight(scene, hemi, sun, light);
   applyWeather(scene, hemi, sun, weather);
   const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather) : null;
   if (precipitation) scene.add(precipitation.mesh);
   // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
-  const lightning = stage && weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
+  const lightning = weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
   outlineColor.value.setHex(light.outline);
-  const barriers = stage ? new Barriers(stage) : null;
-  const barrierMeshes = barriers ? buildBarriers(barriers) : null;
-  if (barrierMeshes) scene.add(barrierMeshes.group);
+  const barriers = new Barriers(stage);
+  const barrierMeshes = buildBarriers(barriers);
+  scene.add(barrierMeshes.group);
 
   await loading.status('Hämtar bilen…');
   await loadCarModel(model);
-  const car = new Car(model.make(), world);
+  const car = new Car(model.make(), stage);
   if (tyre) car.params.tyre = tyre;
   car.assists.steerAssist = settings.steerAssist;
   car.assists.tc = settings.tc;
@@ -391,39 +389,18 @@ async function main() {
   const sound = new Sound();
 
   type Spawn = { x: number; z: number; heading: number; speed: number };
-  const spawns: Record<string, Spawn> = stage
-    ? {
-        start: { ...stage.poseAt(START_S - 8), speed: 0 },
-        asphalt: { ...stage.poseAt(stage.surfaces.indexOf('asphalt') + 5), speed: 15 },
-        mud: { ...stage.poseAt(stage.surfaces.indexOf('mud') + 5), speed: 15 },
-      }
-    : {
-        gravel: { x: 0, z: 0, heading: 0, speed: 0 },
-        asphalt: { x: 0, z: 42, heading: 0, speed: 0 },
-        mud: { x: 24, z: 56, heading: 0, speed: 0 },
-        snow: { x: -24, z: 56, heading: 0, speed: 0 },
-        washboard: { x: 0, z: 92, heading: 0, speed: 18 },
-        jump: { x: 0, z: 150, heading: 0, speed: 22 },
-        crash: { x: 0, z: 235, heading: 0, speed: 20 },
-      };
-  const places: [string, string][] = stage
-    ? [
-        ['Etappstart', 'start'],
-        ['Asfaltsdelen (15 m/s)', 'asphalt'],
-        ['Leriga skogen (15 m/s)', 'mud'],
-      ]
-    : [
-        ['Grus: start', 'gravel'],
-        ['Asfalt', 'asphalt'],
-        ['Lera', 'mud'],
-        ['Snö', 'snow'],
-        ['Tvättbräda (18 m/s)', 'washboard'],
-        ['Hopp (22 m/s)', 'jump'],
-        ['Krocktest (20 m/s)', 'crash'],
-      ];
+  const spawns: Record<string, Spawn> = { start: { ...stage.poseAt(START_S - 8), speed: 0 } };
+  const places: [string, string][] = [['Etappstart', 'start']];
+  // A jump to where each further surface begins, at 15 m/s.
+  for (const surf of new Set(stage.surfaces)) {
+    const i = stage.surfaces.indexOf(surf);
+    if (i < START_S) continue;
+    spawns[surf] = { ...stage.poseAt(Math.max(START_S, i - 30)), speed: 15 };
+    places.push([`${SURFACES[surf].name} (15 m/s)`, surf]);
+  }
   let spawn = Object.values(spawns)[0]!;
-  const timer = stage ? new StageTimer(START_S, stage.finish) : null;
-  let best: StageRecord | null = stage ? loadRecord(stage.def) : null;
+  const timer = new StageTimer(START_S, stage.finish);
+  let best: StageRecord | null = loadRecord(stage.def);
   /** The drivers starting before you in the championship, and their times on the stage. */
   const field = champ ? aheadOnRoad(champ) : [];
   /** The best time before the latest run, to show the difference at the finish. */
@@ -431,13 +408,15 @@ async function main() {
   let resultSaved = false;
   /** The damage at the finish; whatever happens afterwards doesn't count. */
   let damageAtFinish: CarDamage | null = null;
-  const caller = stage ? new NoteCaller(generateNotes(stage, START_S, stage.finish)) : null;
+  const caller = new NoteCaller(generateNotes(stage, stage.def.loop ? 0 : START_S, stage.finish));
   const codriver = new CoDriver();
   // The whole special stages record at 10 Hz, so a slow 25 km run still fits the account's value limit.
   const recorder = new GhostRecorder(stageDef.legs ? 10 : 20);
   const ghostMesh = buildGhostMesh(car.params);
   scene.add(ghostMesh);
   let showGhost = true;
+  /** The distance along the stage last frame, to notice a new lap on a loop. */
+  let lastAlong = 0;
   /** false = the camera jumps straight to the car next frame instead of gliding there. */
   let camInit = false;
   /** Time since the finish and whether the finish screen is shown; the autopilot drives the car meanwhile. */
@@ -452,22 +431,21 @@ async function main() {
     orbit = null;
     spawn = s;
     car.reset(s.x, s.z, s.heading, s.speed, keepDamage);
-    barriers?.reset();
-    timer?.reset();
+    barriers.reset();
+    timer.reset();
     recorder.reset();
     codriver.stop();
-    if (stage) caller?.seek(stage.project(s.x, s.z).s);
+    caller.seek(stage.project(s.x, s.z).s);
     resultSaved = false;
     damageAtFinish = null;
   };
   // On the stage R puts the car back on the road where it is, and the clock keeps running.
   const recover = () => {
-    if (!stage) return place(spawn, true);
     const p = stage.poseAt(stage.project(car.pos.x, car.pos.z).s);
     car.reset(p.x, p.z, p.heading, 0, true);
     camInit = false;
     codriver.stop();
-    caller?.seek(stage.project(p.x, p.z).s);
+    caller.seek(stage.project(p.x, p.z).s);
   };
   const repair = () => {
     for (const k of Object.keys(car.damage) as (keyof typeof car.damage)[]) car.damage[k] = 0;
@@ -540,7 +518,7 @@ async function main() {
       const fast = Math.min(1, car.speed / 40);
       const wantPos = tmpV.copy(car.pos).addScaledVector(fwd, -chase.back);
       // Never below the ground behind the car, e.g. in a dip or heading up towards a crest.
-      wantPos.y = Math.max(car.pos.y + chase.up, world.heightAt(wantPos.x, wantPos.z) + 0.9);
+      wantPos.y = Math.max(car.pos.y + chase.up, stage.heightAt(wantPos.x, wantPos.z) + 0.9);
       const lookX = car.pos.x + fwd.x * 5;
       const lookZ = car.pos.z + fwd.z * 5;
       if (!camInit) {
@@ -596,7 +574,6 @@ async function main() {
   new ResizeObserver(() => dispatchEvent(new Event('resize'))).observe(document.documentElement);
 
   const restart = () => {
-    if (!stage) return;
     // A better record may have come from another device since the last run.
     best = loadRecord(stage.def);
     repair();
@@ -613,7 +590,6 @@ async function main() {
   /** The leaderboard after the latest weekly challenge run was submitted. */
   let weeklyResult: Promise<WeeklyResult> | null = null;
   const showFinish = async () => {
-    if (!stage || !timer) return;
     if (champ) {
       const next = await championshipLegDone(champ, timer.time, resultHtml(timer, previousBest), damageAtFinish ?? readDamage(), (d) => showCar(model, d));
       return 'tyre' in next ? goToNextLeg(next.tyre) : goToCareer(next.prize);
@@ -644,7 +620,7 @@ async function main() {
         title: 'Paus',
         items: [
           { label: 'Fortsätt', value: 'resume' },
-          ...(stage && !champ ? [{ label: 'Starta om etappen', value: 'restart' as const }] : []),
+          ...(!champ ? [{ label: 'Starta om etappen', value: 'restart' as const }] : []),
           { label: 'Inställningar', value: 'settings' },
           { label: 'Kontroller', value: 'controls' },
           champ ? { label: 'Avbryt mästerskapet', value: 'abort' as const } : { label: 'Huvudmeny', value: 'menu' as const },
@@ -687,7 +663,7 @@ async function main() {
       return;
     }
     // After the finish the autopilot steers; the finish screen takes over the keys when shown.
-    const finished = !!stage && timer?.state === 'finished';
+    const finished = timer.state === 'finished';
     if (controls.wasPressed('Escape') && !finishShown) void pause();
 
     if (controls.wasPressed('KeyR') && !finished) recover();
@@ -723,14 +699,12 @@ async function main() {
     acc += frameDt;
     while (acc >= DT) {
       car.step(DT, input);
-      barriers?.update(car, DT);
-      if (stage && timer) {
-        timer.update(stage.project(car.pos.x, car.pos.z).s, DT);
-        if (timer.state === 'running') recorder.record(timer.time, car.pos, car.quat);
-      }
+      barriers.update(car, DT);
+      if (!stage.def.loop) timer.update(stage.project(car.pos.x, car.pos.z).s, DT);
+      if (timer.state === 'running') recorder.record(timer.time, car.pos, car.quat);
       acc -= DT;
     }
-    if (stage && timer?.state === 'finished' && !resultSaved) {
+    if (timer.state === 'finished' && !resultSaved) {
       resultSaved = true;
       damageAtFinish = readDamage();
       previousBest = best;
@@ -757,17 +731,16 @@ async function main() {
       car.damageEvents.length = 0;
     }
     // If the car ends up in an impossible state (down through the world) we restart. Towards the ground, since real stages lie below y = 0.
-    if (!Number.isFinite(car.pos.y) || car.pos.y < world.heightAt(car.pos.x, car.pos.z) - 20) place(spawn, true);
+    if (!Number.isFinite(car.pos.y) || car.pos.y < stage.heightAt(car.pos.x, car.pos.z) - 20) place(spawn, true);
 
     sound.update(car, input.throttle);
     carMesh.update();
-    dust.update(car, world, frameDt, carMesh);
+    dust.update(car, stage, frameDt, carMesh);
     precipitation?.update(frameDt, camera.position, now / 1000);
-    barrierMeshes?.update();
+    barrierMeshes.update();
     // The ghost waits at the start line before the start and disappears once you've finished.
     ghostMesh.visible =
       showGhost &&
-      !!timer &&
       !!best?.ghost &&
       timer.state !== 'finished' &&
       sampleGhost(best.ghost, timer.state === 'running' ? timer.time : 0, ghostMesh.position, ghostMesh.quaternion);
@@ -780,14 +753,15 @@ async function main() {
     sun.target.position.copy(car.pos);
     hud.update(car, input, CAMERAS[camMode]!);
     hud.showGauges(!finishShown);
-    if (timer) hud.updateTimer(timer, best, field);
-    if (stage && caller) {
-      const s = stage.project(car.pos.x, car.pos.z).s;
-      lightning?.update(frameDt, s);
-      const called = caller.update(s, car.speed);
-      if (called.length && !sound.muted) codriver.say(called);
-      hud.updateNotes(finished ? [] : caller.active(s), settings.voice && codriver.missingVoice);
-    }
+    if (!stage.def.loop) hud.updateTimer(timer, best, field);
+    const along = stage.project(car.pos.x, car.pos.z).s;
+    // A new lap on the loop: the pace notes start over.
+    if (along < lastAlong - stage.length / 2) caller.seek(along);
+    lastAlong = along;
+    lightning?.update(frameDt, along);
+    const called = caller.update(along, car.speed);
+    if (called.length && !sound.muted) codriver.say(called);
+    hud.updateNotes(finished ? [] : caller.active(along), settings.voice && codriver.missingVoice);
     pipeline.render();
     hideLoading?.();
     hideLoading = null;

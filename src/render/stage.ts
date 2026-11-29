@@ -142,7 +142,7 @@ export function buildStage(stage: Stage): THREE.Group {
   const postMat = new THREE.MeshToonMaterial({ color: 0x2b2b2b });
   const bannerMats = [0x2e7d32, 0xc62828].map((color) => new THREE.MeshToonMaterial({ color }));
   const lineMat = new THREE.MeshToonMaterial({ color: 0xf5f5f5 });
-  [START_S, stage.finish].forEach((s, n) => {
+  (stage.def.loop ? [] : [START_S, stage.finish]).forEach((s, n) => {
     const p = sideOf(s);
     const hw = stage.project(p.x, p.z).width / 2 + 0.8;
     const y = stage.heightAt(p.x, p.z);

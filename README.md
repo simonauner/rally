@@ -115,9 +115,10 @@ finish and distance between the notes. They are also shown at the top of the scr
 
 ## The test track (`?testbana`)
 
-Along +Z from the start: gravel (0–40 m), a strip of tarmac with mud on the right and snow on the left (40–100),
-washboard (110–150), jump (170–180), two concrete pillars (220), concrete wall for crash testing (260).
-"Testplatser" in the panel moves the car there.
+A fictional closed loop of about 1.6 km (`TEST_TRACK` in `stage.ts`, `loop: true`), driven lap after lap with pace
+notes but no start, finish or timing: gravel, tarmac, gravel, mud, a ford, snow and gravel again, over gentle hills.
+"Testplatser" in the panel moves the car to the start or to just before each surface.
+The old playground (washboard, jump, crash wall) lives on in `world.ts` as a fixture for the physics tests.
 
 ## Architecture
 
@@ -129,7 +130,7 @@ src/physics/   pure TypeScript, no browser code (also runs in Node)
   drivetrain.ts  engine curve, turbo boost, clutch, gearbox (auto/manual), differential
   collision.ts   sequential impulses against static boxes and the ground
   params.ts      the cars (fictional), in class 1 and class 2
-  world.ts       the test track's elevation, surfaces and obstacles
+  world.ts       base world; its playground (washboard, jump, wall) is a physics-test fixture
   stage.ts       stage as a spline with elevation, width and surface per control point
 src/account/   account: protocol (shared with sync/), recovery key, sync in the browser
 sync/          the sync server (Cloudflare Worker, Durable Objects)
