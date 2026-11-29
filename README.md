@@ -45,7 +45,7 @@ driving is not supported. `?testbana` skips the menu and goes straight to the te
 ## The stages
 
 All stages are real roads (`src/physics/real/`): special stages from Rally Sweden (snow, and three driven as
-autumn gravel) and Royal Rally of Scandinavia (gravel), split into stages of 3.4–6 km and named after places along
+autumn gravel) and Royal Rally of Scandinavia (gravel), split into stages of 3.1–6 km and named after places along
 the road. Each championship ends with one of its stages driven backwards ("baklänges"). The geometry comes from OpenStreetMap and the elevation from EU-DEM.
 
 | Championship | Class | Special stage | Stages |
@@ -55,6 +55,7 @@ the road. Each championship ends with one of its stages driven backwards ("bakl�
 | Vinterrallyt | 1 | Bygdsiljum (snow) | Åsjön, Altarliden, Bergtjärnen, Torpet, Trollberget at night, Trollberget baklänges at night |
 | Forsrallyt | 1 | Bäck (snow) | Näs, Rickleån, Valsfäboda at dusk, Valsfäboda baklänges at dusk |
 | Sjörallyt | 1 | Stensjön and Lövhöjden (gravel) | Sälsjön at dawn, Baksjön, Gräsjön, Svartåna, Västana, Göranstorp at dusk, Göranstorp baklänges at dusk |
+| Träforsrallyt | 1 | Träfors, the 2026 shakedown (gravel) | Sanda, Sanda baklänges, Ölmskog at dusk, Ölmskog baklänges at dusk |
 | Tallmoklassikern | 2 | Royal Forest (gravel) | Södra Hulteby, Ämten, Lindås, Lungsund, Lindås baklänges |
 | Ljunghedsrallyt | 2 | Ängebäckstorp and Ölme (gravel) | Sundstorp, Bäckelid, Niklasdamm, Broby at dusk, Broby baklänges at dusk |
 | Israllyt | 2 | Andersvattnet (snow) | Storberget, Hösjöälven, Röjmyrberget, Flarkån at dusk, Flarkån baklänges at dusk |
@@ -226,7 +227,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
 - **Daily bonus:** 500 kr the first time you open Karriär each day.
 - **Single races:** prize money by time (gold, silver, bronze, otherwise a finishing fee). The car is repaired
   for free afterwards, so the cars in the garage never take damage.
-- **Championships** (Skogsrallyt, Myrkullarallyt, Vinterrallyt, Forsrallyt and Sjörallyt, four to seven stages each, some at dusk, dawn or night; the prize money grows with the number of stages): you race against seven
+- **Championships** (Skogsrallyt, Myrkullarallyt, Vinterrallyt, Forsrallyt, Sjörallyt and Träforsrallyt, four to seven stages each, some at dusk, dawn or night; the prize money grows with the number of stages): you race against seven
   randomized fictional drivers, and the standings are shown after each stage. The placing decides
   the prize money, which is larger than for single races and scales with difficulty (easy ×0.75, hard ×1.25, `DIFFICULTY_PRIZE`); a championship already won on the same difficulty pays 40 % (`REPEAT_PRIZE`). Wins are kept per difficulty (`wonOn`) and shown as trophies: bronze = easy, silver = medium, gold = hard; any difficulty unlocks the next championship. The field's best drives at gold time; if you have
   your own records on the stages, the two fastest are placed close to your pace, and if you are faster than the whole

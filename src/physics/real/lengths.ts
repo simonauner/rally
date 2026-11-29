@@ -51,6 +51,10 @@ export const STAGE_LENGTHS: Record<string, number> = {
   'Västana': 4273,
   'Göranstorp': 4256,
   'Göranstorp baklänges': 4256,
+  'Sanda': 3193,
+  'Sanda baklänges': 3193,
+  'Ölmskog': 3115,
+  'Ölmskog baklänges': 3115,
   'Lustigkulla': 5006,
   'Högforsen': 5011,
   'Grubberget': 5014,
@@ -69,5 +73,6 @@ export const STAGE_LENGTHS: Record<string, number> = {
   'Niklasdamm–Broby': 8586,
   'Sälsjön–Svartåna': 18988,
   'Västana–Göranstorp': 8530,
+  'Sanda–Ölmskog': 6309,
   'Lustigkulla–Ristråsk': 25122,
 };

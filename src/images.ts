@@ -8,6 +8,7 @@ import israllytImg from './assets/champ-israllyt.webp';
 import hostrallytImg from './assets/champ-hostrallyt.webp';
 import sjorallytImg from './assets/champ-sjorallyt.webp';
 import kustrallytImg from './assets/champ-kustrallyt.webp';
+import traforsrallytImg from './assets/champ-traforsrallyt.webp';
 
 /**
  * The championships' images, the same in career and free driving: the view from the bonnet at the start of a
@@ -24,6 +25,7 @@ export const CHAMPIONSHIP_IMAGES: Record<string, string> = {
   hostrallyt: hostrallytImg,
   sjorallyt: sjorallytImg,
   kustrallyt: kustrallytImg,
+  traforsrallyt: traforsrallytImg,
 };
 
 const stageFiles = import.meta.glob<string>('./assets/stage-*.webp', { eager: true, import: 'default' });

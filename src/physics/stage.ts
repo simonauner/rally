@@ -12,6 +12,7 @@ import { OLME } from './real/olme';
 import { ROYAL_FOREST } from './real/royalForest';
 import { SARSJOLIDEN } from './real/sarsjoliden';
 import { STENSJON } from './real/stensjon';
+import { TRAFORS } from './real/trafors';
 import { VANNAS } from './real/vannas';
 import { VARMSKOG } from './real/varmskog';
 import { VASTERVIK } from './real/vastervik';
@@ -726,6 +727,9 @@ export const [STAGE_SALSJON, STAGE_BAKSJON, STAGE_GRASJON, STAGE_SVARTANA] = rea
 ];
 export const [STAGE_VASTANA, STAGE_GORANSTORP] = realStages(`Lövhöjden ${ROYAL}`, LOVHOJDEN, 'summer', [undefined, 'dusk'], '1.0.0') as [StageDef, StageDef];
 
+/** Träfors, the shakedown stage of Royal Rally 2026, in two parts (see real/trafors.ts). Ölmskog is run at dusk. */
+export const [STAGE_SANDA, STAGE_OLMSKOG] = realStages(`Träfors ${ROYAL}`, TRAFORS, 'summer', [undefined, 'dusk'], '1.0.0') as [StageDef, StageDef];
+
 /** Västervik from Rally Sweden in five parts (see real/vastervik.ts). Lustigkulla is run at dawn and Ristråsk at dusk. */
 export const [STAGE_LUSTIGKULLA, STAGE_HOGFORSEN, STAGE_GRUBBERGET, STAGE_RONNAS, STAGE_RISTRASK] = realStages(
   'Västervik i Rally Sweden',
@@ -765,6 +769,8 @@ export const STAGE_BROBY_BACK = reversed(STAGE_BROBY);
 export const STAGE_HOLMBACK_BACK = reversed(STAGE_HOLMBACK);
 export const STAGE_GORANSTORP_BACK = reversed(STAGE_GORANSTORP);
 export const STAGE_RISTRASK_BACK = reversed(STAGE_RISTRASK);
+export const STAGE_OLMSKOG_BACK = reversed(STAGE_OLMSKOG);
+export const STAGE_SANDA_BACK = reversed(STAGE_SANDA);
 
 /**
  * A whole special stage in one run, stitched from its parts. The parts overlap by about 100 m in the same
@@ -862,6 +868,7 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Stensjön ${ROYAL}`, STENSJON, false),
   fullStage(`Lövhöjden ${ROYAL}`, LOVHOJDEN, false),
   fullStage('Västervik i Rally Sweden', VASTERVIK, true),
+  fullStage(`Träfors ${ROYAL}`, TRAFORS, false),
 ];
 
 /** All stages, in the order the menus show them. */
@@ -920,6 +927,10 @@ export const STAGES: StageDef[] = [
   STAGE_RONNAS,
   STAGE_RISTRASK,
   STAGE_RISTRASK_BACK,
+  STAGE_SANDA,
+  STAGE_OLMSKOG,
+  STAGE_OLMSKOG_BACK,
+  STAGE_SANDA_BACK,
 ];
 
 /** Fraction of the stage per surface, measured along straight lines between the control points. */

@@ -60,6 +60,8 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
     pace: 0.94,
     tier: 1,
   },
+  // Träfors, Royal Rally 2026's shakedown stage, in two short parts and back; four stages like Forsrallyt.
+  { id: 'traforsrallyt', name: 'Träforsrallyt', legs: ['Sanda', 'Sanda baklänges', 'Ölmskog', 'Ölmskog baklänges'], pace: 0.945, tier: 1 },
 ];
 
 /** The field's pace in class 1 gold times: class 2 drives faster. */
