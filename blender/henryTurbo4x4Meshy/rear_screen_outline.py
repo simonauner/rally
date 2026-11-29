@@ -6,8 +6,9 @@ after that.
 
 As screen_outline.py does for the windscreen: the glass's top and bottom edges ran at constant heights while the
 body curves round towards the C pillars, so from behind both edges bowed. Here the faces round the rear screen are
-cut along four planes (the sides as glass.py left them, and a top and a bottom that are level as seen from behind
-and above) and coloured glass inside them and paint outside.
+cut along planes (the sides out to where the boot lid's shoulders run into the C pillars, a top that is level as
+seen from behind and above, and a bottom at the boot lid, where the slope flattens out) and coloured glass inside
+them and paint outside.
 """
 
 import math
@@ -16,10 +17,12 @@ import bmesh
 import bpy
 from mathutils import Vector
 
-SIDE_K, SIDE_D = 0.458, 0.758  # the sides: |x| + SIDE_K y = SIDE_D, measured on the glass's edge
+SIDE_K, SIDE_D = 0.48, 0.80  # the sides: |x| + SIDE_K y = SIDE_D, just inside where the surface turns into the C pillars
 PITCH = math.radians(25)  # the top and bottom edges are level seen from this far above the back
-# y cos(PITCH) + z sin(PITCH) of the edges, at the old edges' middles
-TOP, BOTTOM = 0.042, -0.416
+# y cos(PITCH) + z sin(PITCH) of the edges: the top at the old edge's middle, the bottom below the boot lid's front
+# edge all across, so the glass runs down to it
+TOP, BOTTOM = 0.042, -0.46
+BOOT_Z = -1.912  # the boot lid's front edge (rear_corners.py): no glass behind it, on the wings beside the lid
 SIDEWAYS = 0.5  # outside the screen's sides, faces pointing more than this sideways belong to the side windows
 
 
@@ -38,7 +41,7 @@ def zone(c):
 def planes():
     """The half-spaces n · p <= d (car coordinates) the screen lies in."""
     up = Vector((0, math.cos(PITCH), math.sin(PITCH)))
-    return [((1, SIDE_K, 0), SIDE_D), ((-1, SIDE_K, 0), SIDE_D), (tuple(up), TOP), (tuple(-up), -BOTTOM)]
+    return [((1, SIDE_K, 0), SIDE_D), ((-1, SIDE_K, 0), SIDE_D), (tuple(up), TOP), (tuple(-up), -BOTTOM), ((0, 0, -1), -BOOT_Z)]
 
 
 def main():
