@@ -261,6 +261,9 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   const roof = p.y.greaterThan(b.roof - 0.04);
   const painted = roofDecals(bodyDecals(color(paint), p, side, b, decals, paint), p.x, p.z, roof, b, decals, paint);
   const panelMaterial = modelMaterial(data, paint, select(p.x.greaterThan(0), lampGlow[0], lampGlow[1]), tailGlow, painted);
+  // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
+  // shell (the Henry 1800 has no floor or panel insides).
+  panelMaterial.shadowSide = THREE.DoubleSide;
   const panels: DeformablePart[] = [];
   let rim: THREE.Mesh | undefined;
   const details = new THREE.Group();
