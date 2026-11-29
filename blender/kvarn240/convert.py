@@ -318,6 +318,9 @@ def lamp_part(name, boxes, z_at, rear):
         x, y, out = to_car(v.co)
         z, facing = z_at(x, y)
         v.co = to_blender(x, y, z + s * out / max(facing, 0.25))
+    if rear:
+        # Mirroring the boxes along z turned them inside out: flip them back, or the lenses face into the car.
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
