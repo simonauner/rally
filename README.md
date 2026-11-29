@@ -142,8 +142,9 @@ blender -b blender/soraTurbo/soraTurbo.blend -P blender/render.py -- /tmp/sora  
 
 The model is in the car's coordinates (origin at the centre of mass, the ground at y = −0.486) with Blender's
 X = x, Y = −z, Z = y, so the car points towards −Y. The objects in the *Export* collection become the car's parts:
-`body` and `body_…` (the Sora's doors, bumpers and tailgate) are panels that dent separately and have
-their origin at the car's; the others are loose details that fall off (`flap…` = mud flaps, `pod…` = auxiliary lights, only
+`body` and `body_…` (the Sora's doors, bumpers, bonnet and tailgate) are panels that dent separately, get their own
+outline (so their seams show as lines) and have their origin at the car's; `blender/bonnet_panel.py` cuts the bonnet out
+of a finished model; the others are loose details that fall off (`flap…` = mud flaps, `pod…` = auxiliary lights, only
 class 2). A part named `wheel` is a whole wheel with the outside towards +x, mirrored on the right side; a part
 named `rim` is only the rim and is fitted into a hollow tyre. The colour is chosen per face by the material's name
 (`paint`, `shade`, `glass`, `black`, `dark`, `chrome`, `lamp`, `amber`, `tail`, `reverse`, `plate`, `white`,

@@ -208,7 +208,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, lamp: THREE.Node<'fl
 }
 
 /**
- * The parts of a Blender model. 'body' and 'body_…' (doors, bumpers, boot lid) are panels that dent
+ * The parts of a Blender model. 'body' and 'body_…' (doors, bumpers, bonnet, boot lid) are panels that dent
  * separately and carry the decals, 'wheel' is the whole wheel (outside towards +x), 'rim'
  * only the rim (fitted in a tyre built in code) and the rest are loose details that fall
  * off. The auxiliary light pod ('pod…') only if `pod`, the wing unless the body says `noWing`.
