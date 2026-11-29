@@ -8,7 +8,7 @@ import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES } from "../images";
 import { CARS, type CarModel } from "../physics/params";
 import { STAGES, type StageDef } from "../physics/stage";
-import { pickStage, stagePreviewHtml } from "../stageMenu";
+import { pickStage, stageMapHtml, stagePreviewHtml } from "../stageMenu";
 import { rollWeather, WEATHER_NAMES, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
 import { forcedWeather, pickTyre } from "../tyreMenu";
@@ -749,11 +749,16 @@ async function browseLegs(def: ChampionshipDef, scenery: Scenery) {
     const name = def.legs[leg]!;
     const stage = STAGES.find((s) => s.name === name);
     const title = `<b>${name}</b><small>${leg + 1}/${n}</small>`;
-    return `<div class="car-nav">${n > 1 ? `<span data-leg="-1">‹</span>${title}<span data-leg="1">›</span>` : title}</div>${stage ? stagePreviewHtml(stage) : ""}${n > 1 ? '<div class="hint">← → byter etapp.</div>' : ""}`;
+    return `<div class="car-nav">${n > 1 ? `<span data-leg="-1">‹</span>${title}<span data-leg="1">›</span>` : title}</div>${stage ? stagePreviewHtml(stage, false) : ""}${n > 1 ? '<div class="hint">← → byter etapp.</div>' : ""}`;
+  };
+  const mapHtml = () => {
+    const stage = STAGES.find((s) => s.name === def.legs[leg]);
+    return stage ? stageMapHtml(stage) : "";
   };
   const step = (d: number) => {
     leg = (leg + d + n) % n;
     document.querySelector("#menu .body")!.innerHTML = bodyHtml();
+    document.querySelector("#menu .aside")!.innerHTML = mapHtml();
     scenery(STAGES.find((s) => s.name === def.legs[leg]) ?? null);
   };
   const click = (e: MouseEvent) => {
@@ -779,6 +784,7 @@ async function browseLegs(def: ChampionshipDef, scenery: Scenery) {
     subtitle: "Etapper",
     side: true,
     body: bodyHtml(),
+    aside: mapHtml(),
     items: [{ label: "← Tillbaka", value: 0 }],
     cancel: 0,
   });
@@ -1051,7 +1057,8 @@ async function beforeLeg(
         title: leg === 0 ? nextName : `Nästa: ${nextName}`,
         subtitle: `Etapp ${leg + 1} av ${def.legs.length}`,
         side: true,
-        body: `<div>Väder: ${WEATHER_NAMES[weather]}.</div>${nextStage ? stagePreviewHtml(nextStage) : ""}`,
+        body: `<div>Väder: ${WEATHER_NAMES[weather]}.</div>${nextStage ? stagePreviewHtml(nextStage, false) : ""}`,
+        aside: nextStage ? stageMapHtml(nextStage) : undefined,
         items: [
           // Before the first stage the car is new, so no service.
           ...(leg > 0

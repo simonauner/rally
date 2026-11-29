@@ -75,14 +75,18 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
 
 const MAP_COLORS: Record<SurfaceId, string> = { asphalt: '#9aa4b0', gravel: '#d9a55b', mud: '#8a5a2b', snow: '#7fa8d6', snowbank: '#7fa8d6', water: '#2fb8d8' };
 
-/** Stage preview: time of day, length, surface and a top-down map coloured by surface. */
-export function stagePreviewHtml(def: StageDef): string {
-  // The map is drawn straight from the stage's points (every 20 m), without building the whole stage.
+/** Distance along the stage's points (every 20 m) to each point, and the driven length. */
+function stageAlong(def: StageDef) {
   const pts = def.points;
-  const shares = (Object.entries(surfaceShares(def)) as [SurfaceId, number][]).sort((a, b) => b[1] - a[1]);
   const at = [0];
   for (let i = 1; i < pts.length; i++) at.push(at[i - 1]! + Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z));
-  const length = STAGE_LENGTHS[def.name] ?? at[at.length - 1]! - START_S;
+  return { at, length: STAGE_LENGTHS[def.name] ?? at[at.length - 1]! - START_S };
+}
+
+/** Top-down map of the stage coloured by surface, drawn straight from its points without building the whole stage. */
+export function stageMapHtml(def: StageDef): string {
+  const pts = def.points;
+  const { at, length } = stageAlong(def);
   const end = START_S + length;
   // Top-down with z up; local x is left, so x is mirrored. The point at distance s between two points.
   const point = (s: number) => {
@@ -109,15 +113,21 @@ export function stagePreviewHtml(def: StageDef): string {
   const sw = Math.max(maxX - minX, maxZ - minZ) / 60;
   const pad = sw * 1.5; // fits the start/finish marker (r = 1.3 sw)
   const dot = (p: { x: number; z: number }, c: string) => `<circle cx="${p.x.toFixed(0)}" cy="${p.z.toFixed(0)}" r="${(sw * 1.3).toFixed(1)}" fill="${c}"/>`;
+  return `<svg viewBox="${minX - pad} ${minZ - pad} ${maxX - minX + 2 * pad} ${maxZ - minZ + 2 * pad}" class="map">
+    <g fill="none" stroke-width="${sw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round">${lines.join('')}</g>
+    ${dot(path[0]!, '#4caf50')}${dot(path[path.length - 1]!, '#e53935')}
+  </svg>`;
+}
+
+/** Stage preview: time of day, length, surface and, unless `map` is false (the caller shows it elsewhere), the map. */
+export function stagePreviewHtml(def: StageDef, map = true): string {
+  const shares = (Object.entries(surfaceShares(def)) as [SurfaceId, number][]).sort((a, b) => b[1] - a[1]);
+  const { length } = stageAlong(def);
   const image = stageImage(def.name);
   return `${image ? `<img class="banner" src="${image}" alt="">` : ''}<table class="specs">
     <tr><th>Tid på dygnet</th><td>${LIGHT_NAMES[def.light ?? 'day'] || 'dag'}</td></tr>
     <tr><th>Längd</th><td>${(length / 1000).toFixed(1).replace('.', ',')} km</td></tr>
     <tr><th>Underlag</th><td>${shares.map(([s, k]) => `${SURFACES[s].name.toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}${def.winter ? ' · vinter' : ''}</td></tr>
     ${def.credit ? `<tr><th>Källa</th><td>${def.credit}</td></tr>` : ''}
-  </table>
-  <svg viewBox="${minX - pad} ${minZ - pad} ${maxX - minX + 2 * pad} ${maxZ - minZ + 2 * pad}" class="map">
-    <g fill="none" stroke-width="${sw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round">${lines.join('')}</g>
-    ${dot(path[0]!, '#4caf50')}${dot(path[path.length - 1]!, '#e53935')}
-  </svg>`;
+  </table>${map ? stageMapHtml(def) : ''}`;
 }
