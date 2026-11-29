@@ -1,6 +1,6 @@
 """
 Replaces the exhaust pipe in soraTurbo.blend, a solid chrome lump from the AI-generated mesh, with an oval silencer
-across the car under the rear bumper and a round tailpipe out of it that is open at the mouth and dark inside, and
+under the rear bumper and a round tailpipe straight back out of it that is open at the mouth and dark inside, and
 saves the file. Run once; the .blend is the source after that.
 
     blender -b blender/soraTurbo/soraTurbo.blend -P blender/soraTurbo/exhaust.py
@@ -24,9 +24,9 @@ SEGS = 20
 # The shroud: body and rear bumper vertices round the pipe, from its pocket's roof down, behind the bumper's face.
 FLAPS_X, FLAPS_Z, FLAPS_TOP, UNDERSIDE_Y = (0.28, 0.64), (-2.32, -1.9), -0.15, -0.195
 
-# The silencer: an oval drum across the car between the bumper's underside and the floor dropping ahead of it,
-# with its axis along x; (half-height, half-depth) of its oval, x span, centre (y, z).
-BOX_RY, BOX_RZ, BOX_X, BOX_Y, BOX_Z = 0.055, 0.13, (0.2, 0.6), -0.255, -2.07
+# The silencer: an oval drum in line with the pipe, between the bumper's underside and the floor dropping ahead of
+# it; (half-width, half-height) of its oval, z span, centre height.
+BOX_RX, BOX_RY, BOX_Z, BOX_Y = 0.1, 0.055, (-2.22, -1.92), -0.255
 
 # (z, r, material) round the pipe's section, closed; the material holds for the stretch to the next point.
 PIPE = [
@@ -38,10 +38,10 @@ PIPE = [
     (MOUTH_Z + DEPTH, 0.001, 'chrome'),  # the bottom of the hole; then the closed back end
     (BACK_Z, 0.001, 'chrome'),
 ]
-# (x, scale of the oval, material), likewise, with a rounded rim at each end.
-x0, x1 = BOX_X
-BOX = [(x0, 0.001, 'dark'), (x0, 0.9, 'dark'), (x0 + 0.015, 1, 'dark'), (x1 - 0.015, 1, 'dark'), (x1, 0.9, 'dark'),
-       (x1, 0.001, 'dark')]
+# (z, scale of the oval, material), likewise, with a rounded rim at each end.
+z0, z1 = BOX_Z
+BOX = [(z0, 0.001, 'dark'), (z0, 0.9, 'dark'), (z0 + 0.015, 1, 'dark'), (z1 - 0.015, 1, 'dark'), (z1, 0.9, 'dark'),
+       (z1, 0.001, 'dark')]
 
 
 def to_blender(x, y, z):
@@ -80,7 +80,7 @@ def main():
     slots = [m.name for m in obj.data.materials]
     bm = bmesh.new()
     solid(bm, slots, PIPE, lambda z, r, t: to_blender(X + r * math.cos(t), Y + r * math.sin(t), z))
-    solid(bm, slots, BOX, lambda x, s, t: to_blender(x, BOX_Y + s * BOX_RY * math.sin(t), BOX_Z + s * BOX_RZ * math.cos(t)))
+    solid(bm, slots, BOX, lambda z, s, t: to_blender(X + s * BOX_RX * math.cos(t), BOX_Y + s * BOX_RY * math.sin(t), z))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     lo = Vector([min(v.co[i] for v in bm.verts) for i in range(3)])
     hi = Vector([max(v.co[i] for v in bm.verts) for i in range(3)])
