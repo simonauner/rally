@@ -1,11 +1,11 @@
 """
-Re-triangulates the Kvarn 240's paint panels in kvarn240.blend without slivers, and saves the file. Run once; the
-.blend is the source after that.
+Re-triangulates a car's paint panels (the 'body' parts) without slivers, and saves the file. Run once per car; the
+.blend is the source after that. Run on every car so far; run it on a new car after converting it.
 
-    blender -b blender/kvarn240/kvarn240.blend -P blender/kvarn240/slivers.py
+    blender -b blender/kvarn240/kvarn240.blend -P blender/slivers.py
 
 The game's toon outline pushes every vertex out along its normal by a fixed width on screen. Where the conversion
-left long, thin triangles (fans in the boot lid and the rear panel, and the n-gons Blender fans out on export), the
+left long, thin triangles (fans in flat panels, and the n-gons Blender fans out on export), the
 vertex normals of a sliver differ by more than its width, it turns inside out when pushed and the outline draws it
 as a dark streak across the paint. Rotating the edges of nearly flat paint to the better-shaped diagonal removes the
 slivers without moving any vertex: the outlines, seams and colour edges stay where they are.

@@ -63,7 +63,9 @@ src/render/models/<carId>.ts). Run it as `blender -b --factory-startup -P blende
      materials instead of calling set_materials.
    - Drop the imported custom normals (the game shades from the faces), delete all images and non-palette
      materials, and add a 'Reference' collection (ground plus the other three wheels) so blender/render.py works.
-4. Export with `blender -b blender/<carId>/<carId>.blend -P blender/export.py`. The model is not thinned, so it may
+4. Run `blender -b blender/<carId>/<carId>.blend -P blender/slivers.py` once (after any smoothing): it rotates
+   sliver triangles out of the paint, which the toon outline otherwise draws as dark streaks.
+   Export with `blender -b blender/<carId>/<carId>.blend -P blender/export.py`. The model is not thinned, so it may
    be larger than the other cars' (~400 kB).
 5. Fit the game to the model:
    - src/physics/params.ts: wheelbase, wheel positions (wheelsAt with the model's half tracks and axle z), trackFront,
