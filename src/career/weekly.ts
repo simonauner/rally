@@ -50,8 +50,8 @@ export function settleWeek(career: CareerState, week: number, you: { place: numb
 
 /** Samples per second in the run's trace: enough to follow the road, small enough to send (about 5 kB for a stage). */
 export const TRACE_HZ = 4;
-/** The fastest a run may be, as a share of the class's gold time; the menu autopilot, which knows the road, reaches about 0.87. */
-export const MIN_SHARE = 0.8;
+/** The fastest a run may be, as a share of the class's gold time; a good driver reaches about 0.7 in a factory car (the autopilot about 1.0). */
+export const MIN_SHARE = 0.5;
 /** The most the trace may advance along the road per second (m/s), well above any car's top speed. */
 const MAX_PACE = 70;
 

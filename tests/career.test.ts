@@ -335,7 +335,7 @@ const CAR = 'Kvarn 240 GL';
   };
   const gold = stageTargets(a.stage.name, tierOf(a.model.make().name))![0];
   const fair = runAt((road.finish - START_S) / (gold * 1.05));
-  const fast = runAt((road.finish - START_S) / (gold * 0.7));
+  const fast = runAt((road.finish - START_S) / (gold * 0.45));
   const offRoad = runAt((road.finish - START_S) / (gold * 1.05), 80);
   const cut = { ...fair, trace: fair.trace.map((v, i) => (i === 2 * 100 ? v + 3000 : i === 2 * 101 ? v - 3000 : v)) };
   const short = { ...fair, trace: fair.trace.slice(0, fair.trace.length / 2) };
