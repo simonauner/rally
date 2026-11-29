@@ -32,10 +32,11 @@ from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 GROUND = -0.519
-# The wheel centres (z, y) front and rear and the half tracks, as in the mesh and in params.ts. The reference wheels
-# are the front one, standing on the ground as the game puts it.
+# The wheel centres (z, y) front and rear, as in the mesh, and the half tracks, as in params.ts: 5 cm narrower than
+# the mesh's (0.741 and 0.752), so the tyres sit under the flares. The reference wheels are the front one, standing
+# on the ground as the game puts it.
 WHEELS = [(1.066, -0.219), (-1.414, -0.219)]
-TRACK = [0.741, 0.752]
+TRACK = [0.69, 0.70]
 
 # The materials; the names are the colours in the game's palette (src/render/carMesh.ts).
 MATERIALS = [

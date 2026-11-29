@@ -478,8 +478,8 @@ export function hoshi4wd(): CarParams {
 /**
  * Class 2: a fictional boxy Italian hatchback with four-wheel drive, a short wheelbase and more torque to the rear.
  * Turns in willingly but is nervous over crests; for those who want to slide on four wheels. Dimensions follow its
- * model (blender/volpeTurbo/): 4.01 × 1.66 × 1.34 m (1.45 m over the roof spoiler), wheelbase 2.48 m, track 1.48 m
- * front and 1.50 m rear.
+ * model (blender/volpeTurbo/): 4.01 × 1.66 × 1.34 m (1.45 m over the roof spoiler), wheelbase 2.48 m, track 1.38 m
+ * front and 1.40 m rear, so the tyres sit under the flares.
  */
 export function volpeTurbo(): CarParams {
   const p = henryTurbo4x4();
@@ -495,9 +495,9 @@ export function volpeTurbo(): CarParams {
     cgHeight: cg,
     wheelRadius: R,
     wheelbase,
-    trackFront: 1.482,
+    trackFront: 1.38,
     // The wheel centres as in the model: 1.066 m ahead of and 1.414 m behind the centre of gravity.
-    wheels: wheelsAt(R - cg + 0.125, 0.741, 0.752, 1.066, -1.414),
+    wheels: wheelsAt(R - cg + 0.125, 0.69, 0.7, 1.066, -1.414),
     // As the model, bumpers included: 1.858 m forward, 2.153 m back, body sides 0.83 m out, roof spoiler 0.93 m above
     // the centre of gravity.
     body: { halfX: 0.83, halfZ: 2.006, centerZ: -0.148, bottomY: -0.3, topY: 0.93 },
