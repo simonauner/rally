@@ -80,14 +80,23 @@ VENT_X, VENT_TOP, VENT_BOTTOM = (0.665, 0.865), 0.04, (0.61, 0.3297)
 INTAKE_TOP, INTAKE, ARM = -0.135, (0.923, 0.27), 0.295
 ARM_Y, ARM_X = (-0.29, -0.27), 0.85
 LIP_Y = -0.33
-# Rear: L-shaped lamps, a bar over the reverse lens and a red leg outside it, wrapping round the corner (ahead of
-# TAIL_SIDE_Z the whole height, behind it only the bar); the plate between them, a black diffuser under the bumper.
-TAIL_BAR_Y, TAIL_BAR_X = (0.385, 0.45), (0.455, 0.87)
-TAIL_LEG_Y, TAIL_LEG_X = (0.26, 0.385), (0.8, 0.88)
-REVERSE_Y, REVERSE_X = (0.26, 0.365), 0.64
-TAIL_SIDE_Z = (-2.1, -2.25)
+# Rear: tail lamps as a thin strip up the pillar beside the rear screen (between TAIL_STRIP_X) that bends out
+# (|x| + k y between d0 and d1) into a block at the corner, a smoked lens with a red edge, wrapping round the corner
+# (behind TAIL_SIDE_Z), with a red foot running in under the tailgate's shoulder to TAIL_FOOT_X.
+TAIL_STRIP_X, TAIL_STRIP_Y, TAIL_BEND = (0.635, 0.685), (0.6, 0.84), (1.357, 1.445, 1.505)
+TAIL_STRIP_BACK, TAIL_BEND_Z = (-1.583, -3.1), -1.97
+TAIL_BLOCK_X, TAIL_BLOCK_Y = (0.7, 0.87), (0.37, 0.47)
+TAIL_LENS_X, TAIL_LENS_Y = (0.715, 0.855), (0.385, 0.455)
+TAIL_FOOT_X, TAIL_FOOT_Y = 0.5, (0.37, 0.39)
+TAIL_SIDE_Z = -2.1
 PLATE_Y, PLATE_X = (0.23, 0.343), 0.267
-DIFFUSER_Y, DIFFUSER_X = -0.04, 0.84
+# The plate between the lamps; on the bumper red reflectors, and lower down dark fields at the corners framed by
+# chrome trim (along their bottom, up their slanted inner side, |x| + k y between d0 and d1, and across the top of the
+# dark band between them), with the black lip under it all.
+REFLECTOR_Y, REFLECTOR_X = (-0.035, -0.02), (0.52, 0.82)
+FIELD_Y, FIELD_X = (-0.25, -0.115), 0.8
+TRIM, TRIM_TOP, TRIM_BOTTOM = (0.74, 0.334, 0.357), (-0.145, -0.13), (-0.265, -0.25)
+DIFFUSER_X = 0.84
 # The cabin's side glass between the belt and the top edge, both curved, so polygons of (z, y) points (the glass is
 # convex at both). Black B-pillar between its slanted front edge (z + k y = d) and BPILLAR_REAR, and a slanted black
 # C-pillar band between the rear door's quarterlight and the quarter glass (d0 < z + k y < d1).
@@ -106,12 +115,13 @@ RAIL_Y, RAIL_X = 0.98, (0.45, 0.75)
 # Mirrors: the black caps out at the side.
 MIRROR_X, MIRROR_Y, MIRROR_Z = 0.9, (0.45, 0.75), (0.2, 0.65)
 # Panels: door seams below the belt (z), the sill, the bumpers (z ahead of / behind which, y below which) and the
-# tailgate (z behind which, y up to its top, half width above and below the lamps' leg).
+# tailgate (z behind which, y up to its top, half width above and below TAILGATE_STEP_Y).
 DOOR_SEAMS = (0.75, -0.3125, -1.3)
 SILL_Y = -0.3
 BUMPER_FRONT = (1.75, 0.13)
 BUMPER_REAR = (-2.1, 0.07)
 TAILGATE = (-1.95, 0.93, 0.62, 0.78)
+TAILGATE_STEP_Y = 0.26  # the tailgate is narrower above
 
 
 def line_y(line, z):
@@ -143,6 +153,23 @@ def headlamp(c, n):
     return ax > HEAD_SIDE_X and z > HEAD_SIDE_Z and y > HEAD_SIDE_Y and y + HEAD_SIDE[0] * z < HEAD_SIDE[1]
 
 
+def tail_lamp(c):
+    """The tail lamp's colour at c, or None: the strip up the pillar and its bend (on the pillar's back, not its side:
+    behind z + k y = d and TAIL_BEND_Z), the block and the foot."""
+    x, y, z = c
+    ax = abs(x)
+    if z + TAIL_STRIP_BACK[0] * y < TAIL_STRIP_BACK[1] and TAIL_STRIP_Y[0] < y < TAIL_STRIP_Y[1] and TAIL_STRIP_X[0] < ax < TAIL_STRIP_X[1]:
+        return 'tail'
+    if z < TAIL_BEND_Z and TAIL_BLOCK_Y[1] < y < TAIL_STRIP_Y[0] and TAIL_BEND[1] < ax + TAIL_BEND[0] * y < TAIL_BEND[2]:
+        return 'tail'
+    if TAIL_BLOCK_Y[0] < y < TAIL_BLOCK_Y[1] and ax > TAIL_BLOCK_X[0] and (ax < TAIL_BLOCK_X[1] or z < TAIL_SIDE_Z):
+        lens = TAIL_LENS_Y[0] < y < TAIL_LENS_Y[1] and TAIL_LENS_X[0] < ax < TAIL_LENS_X[1]
+        return 'dark' if lens else 'tail'
+    if TAIL_FOOT_Y[0] < y < TAIL_FOOT_Y[1] and TAIL_FOOT_X < ax < TAIL_BLOCK_X[0] and z < -1.9:
+        return 'tail'
+    return None
+
+
 def body_material(c, n):
     """The palette material of a body face from its centre and normal."""
     x, y, z = c
@@ -166,23 +193,31 @@ def body_material(c, n):
     if ax > MIRROR_X and MIRROR_Y[0] < y < MIRROR_Y[1] and MIRROR_Z[0] < z < MIRROR_Z[1]:
         return 'black'
     if z < -1.9 and n.z < -0.3:
-        if REVERSE_Y[0] < y < REVERSE_Y[1] and REVERSE_X < ax < TAIL_LEG_X[0]:
-            return 'reverse'
-        if TAIL_BAR_Y[0] < y < TAIL_BAR_Y[1] and TAIL_BAR_X[0] < ax < TAIL_BAR_X[1]:
-            return 'tail'
-        if TAIL_LEG_Y[0] < y < TAIL_LEG_Y[1] and TAIL_LEG_X[0] < ax < TAIL_LEG_X[1]:
-            return 'tail'
         if PLATE_Y[0] < y < PLATE_Y[1] and ax < PLATE_X:
             return 'plate'
         if BACKLIGHT_Y[0] < y < BACKLIGHT_Y[1] and ax + BACKLIGHT_SIDE[0] * y < BACKLIGHT_SIDE[1]:
             return 'glass'
         if SURROUND_Y[0] < y < SURROUND_Y[1] and ax < SURROUND_X:
             return 'black'
-        if y < DIFFUSER_Y and ax < DIFFUSER_X:
-            return 'black'
-    if z < TAIL_SIDE_Z[0] and abs(n.x) > 0.4:
-        if TAIL_BAR_Y[0] < y < TAIL_BAR_Y[1] or (z > TAIL_SIDE_Z[1] and TAIL_LEG_Y[0] < y < TAIL_BAR_Y[0]):
+        if REFLECTOR_Y[0] < y < REFLECTOR_Y[1] and REFLECTOR_X[0] < ax < REFLECTOR_X[1]:
             return 'tail'
+        if y < TRIM_BOTTOM[0] and ax < DIFFUSER_X:
+            return 'black'
+        if y < FIELD_Y[1] and ax < FIELD_X:
+            side = ax + TRIM[0] * y
+            if side < TRIM[1]:  # the band between the fields
+                if y < TRIM_TOP[0]:
+                    return 'dark'
+                if y < TRIM_TOP[1]:
+                    return 'chrome'
+            elif side < TRIM[2] or y < TRIM_BOTTOM[1]:
+                return 'chrome'
+            else:
+                return 'black'
+    if z < -1.5 and n.z < 0.2:
+        lamp = tail_lamp(c)
+        if lamp:
+            return lamp
     if abs(n.x) > 0.5 and in_dlo(c):
         if BPILLAR_REAR < z < BPILLAR[1] - BPILLAR[0] * y:
             return 'black'
@@ -219,10 +254,14 @@ def cuts():
          + [((0, BPILLAR[0], 1), BPILLAR[1]), Z(BPILLAR_REAR), ((0, CPILLAR[0], 1), CPILLAR[1]), ((0, CPILLAR[0], 1), CPILLAR[2])]),
         (lambda c: c[1] > 0.45 and -0.4 < c[2] < 1.1, [Y(v) for v in SCREEN_Y] + Xy(*SCREEN_SIDE)),
         (lambda c: abs(c[0]) > 0.8 and 0.15 < c[2] < 0.7, X(MIRROR_X) + [Y(v) for v in MIRROR_Y]),
-        (lambda c: c[2] < -1.85, [Y(v) for v in (*TAIL_BAR_Y, *TAIL_LEG_Y, *REVERSE_Y, *PLATE_Y, *BACKLIGHT_Y, *SURROUND_Y,
-                                                  DIFFUSER_Y, BUMPER_REAR[1], TAILGATE[1])]
-         + X(*TAIL_BAR_X, *TAIL_LEG_X, REVERSE_X, PLATE_X, SURROUND_X, DIFFUSER_X, TAILGATE[2], TAILGATE[3])
-         + Xy(*BACKLIGHT_SIDE) + [Z(v) for v in TAIL_SIDE_Z]),
+        (lambda c: c[2] < -1.85, [Y(v) for v in (*TAIL_BLOCK_Y, *TAIL_LENS_Y, *TAIL_FOOT_Y, *PLATE_Y, *BACKLIGHT_Y,
+                                                  *SURROUND_Y, *REFLECTOR_Y, FIELD_Y[1], *TRIM_TOP, *TRIM_BOTTOM,
+                                                  BUMPER_REAR[1], TAILGATE[1])]
+         + X(*TAIL_BLOCK_X, *TAIL_LENS_X, TAIL_FOOT_X, PLATE_X, SURROUND_X, *REFLECTOR_X, FIELD_X, DIFFUSER_X, TAILGATE[2],
+             TAILGATE[3]) + Xy(*BACKLIGHT_SIDE) + Xy(TRIM[0], TRIM[1]) + Xy(TRIM[0], TRIM[2]) + [Z(TAIL_SIDE_Z)]),
+        (lambda c: c[2] < -1.5 and c[1] > 0.4 and abs(c[0]) > 0.55, [Y(v) for v in TAIL_STRIP_Y] + X(*TAIL_STRIP_X)
+         + Xy(TAIL_BEND[0], TAIL_BEND[1]) + Xy(TAIL_BEND[0], TAIL_BEND[2]) + [((0, TAIL_STRIP_BACK[0], 1), TAIL_STRIP_BACK[1]),
+                                                                               Z(TAIL_BEND_Z)]),
         (lambda c: c[1] > 0.9, X(*RAIL_X) + [Y(RAIL_Y)]),
         (lambda c: abs(c[0]) > 0.5, [Z(v) for v in (*DOOR_SEAMS, BUMPER_FRONT[0], BUMPER_REAR[0])] + [Y(SILL_Y)]),
         (lambda c: c[2] > BUMPER_FRONT[0] - 0.1, [Y(BUMPER_FRONT[1])]),
@@ -378,7 +417,7 @@ def lamps(body):
     """Headlamps, tail lamps (with their reverse lenses) and the front plate as units of their own."""
     groups = [
         ('headlight', lambda c, n, m: c[2] > 1.6 and m == 'lamp'),
-        ('taillight', lambda c, n, m: c[2] < -1.9 and m in ('tail', 'reverse')),
+        ('taillight', lambda c, n, m: c[2] < -1.5 and c[1] > 0.3 and m in ('tail', 'dark') and tail_lamp(c)),
     ]
     units = []
     for name, test in groups:
@@ -418,7 +457,7 @@ def panels(body):
     parts.append(extract(body, 'body_bumper_front', lambda c, n, m: c[2] > BUMPER_FRONT[0] and c[1] < BUMPER_FRONT[1]))
     parts.append(extract(body, 'body_bumper_rear', lambda c, n, m: c[2] < BUMPER_REAR[0] and c[1] < BUMPER_REAR[1]))
     parts.append(extract(body, 'body_tailgate', lambda c, n, m: c[2] < TAILGATE[0] and BUMPER_REAR[1] < c[1] < TAILGATE[1]
-                         and abs(n.x) < 0.6 and abs(c[0]) < (TAILGATE[2] if c[1] > TAIL_LEG_Y[0] else TAILGATE[3])))
+                         and abs(n.x) < 0.6 and abs(c[0]) < (TAILGATE[2] if c[1] > TAILGATE_STEP_Y else TAILGATE[3])))
     return parts
 
 
