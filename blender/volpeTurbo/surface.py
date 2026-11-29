@@ -1,6 +1,6 @@
 """
 Shared by the Volpe 2.0 Turbo 16V's panel scripts (roof.py, ...): moves a panel's vertices onto a smooth surface
-fitted to them, as doors.py does for the doors. Import it from a script run with blender -P; the script's folder is
+fitted to them, as doors.py does for the doors (smooth), or smooths a small area no surface fits (taubin). Import it from a script run with blender -P; the script's folder is
 put on the path below.
 
 The surface gives one coordinate (the value) as a function of the other two, e.g. the height of a roof from its width
@@ -143,3 +143,52 @@ def smooth(names, inside, terms, axis, sign=1, square=0.6, move=0.0, fade=0.06, 
         me.update()
         me.set_sharp_from_angle(angle=0.7)
     return coef
+
+
+def taubin(name, inside, rounds=30, fade=0.04, label=''):
+    """
+    Smooths the paint vertices of the part `name` for which inside(c) holds (car coordinates c) with Taubin's method:
+    a shrinking step towards the neighbours' mean, then a growing one away from it, which keeps the shape's volume
+    and its larger curves. For a small area that no single surface fits (a junction of three faces, a thin plate).
+    The move fades in over `fade` from what stays put: the area's edge, other colours, and vertices shared with
+    other parts.
+    """
+    me = bpy.data.objects[name].data
+    paint = [m.name for m in me.materials].index('paint')
+    rest = [o for o in bpy.data.objects if o.type == 'MESH' and o.name != name]
+    fixed = KDTree(sum(len(o.data.vertices) for o in rest))
+    i = 0
+    for o in rest:
+        for v in o.data.vertices:
+            fixed.insert(o.matrix_world @ v.co, i)
+            i += 1
+    fixed.balance()
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    free = [inside(to_car(v.co)) and not v.is_boundary and all(f.material_index == paint for f in v.link_faces)
+            and fixed.find(v.co)[2] > 1e-4 for v in bm.verts]
+    dist = [float('inf') if f else 0.0 for f in free]
+    todo = deque(v for v in bm.verts if not free[v.index])
+    while todo:
+        v = todo.popleft()
+        for e in v.link_edges:
+            u = e.other_vert(v)
+            if dist[v.index] + e.calc_length() < dist[u.index]:
+                dist[u.index] = dist[v.index] + e.calc_length()
+                todo.append(u)
+    moving = [v for v in bm.verts if free[v.index]]
+    weight = {v: min(1.0, dist[v.index] / fade) for v in moving}
+    start = {v: v.co.copy() for v in moving}
+    for _ in range(rounds):
+        for k in (0.5, -0.53):
+            mean = {v: sum((e.other_vert(v).co for e in v.link_edges), v.co * 0) / len(v.link_edges) for v in moving}
+            for v in moving:
+                v.co += k * weight[v] * (mean[v] - v.co)
+    moved = [(v.co - start[v]).length for v in moving] or [0.0]
+    print(f'{label}: moved {len(moving)} vertices, median {np.median(moved) * 1000:.1f} mm, '
+          f'largest {max(moved) * 1000:.0f} mm')
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    me.set_sharp_from_angle(angle=0.7)
