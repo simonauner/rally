@@ -10,6 +10,7 @@ import { OLME } from './real/olme';
 import { ROYAL_FOREST } from './real/royalForest';
 import { VARMSKOG } from './real/varmskog';
 import { LANDMARKS } from './real/landmarks';
+import { STAGE_LENGTHS } from './real/lengths';
 import { rng } from './rng';
 import { World } from './world';
 
@@ -671,35 +672,70 @@ export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = 
 export const [STAGE_SUNDSTORP, STAGE_BACKELID] = realStages(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, false) as [StageDef, StageDef];
 export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME, false, [undefined, 'dusk']) as [StageDef, StageDef];
 
+/**
+ * A real stage driven backwards: the old finish's runout becomes the run-up to the start, a new runout is
+ * added past the old start, and the landmarks are mirrored along the road and to the other side.
+ */
+function reversed(def: StageDef): StageDef {
+  const road = def.points
+    .slice(0, -RUNOUT_EXTRA / 20)
+    .reverse()
+    .map((p): [number, number, number, number] => [p.x, p.z, p.y, p.width]);
+  const surface = def.points[0]!.surface;
+  // The raw road's length along the spline, start to end.
+  const r = STAGE_LENGTHS[def.name]! + START_S + FINISH_MARGIN;
+  return {
+    ...def,
+    name: `${def.name} baklänges`,
+    points: withRunout(road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
+    ...(def.landmarks ? { landmarks: def.landmarks.map((lm) => ({ ...lm, side: (lm.side === 0 ? 0 : -lm.side) as Landmark['side'], from: r - lm.to, to: r - lm.from })) } : {}),
+  };
+}
+
+export const STAGE_ASTERUD_BACK = reversed(STAGE_ASTERUD);
+export const STAGE_STOR_JANGEN_BACK = reversed(STAGE_STOR_JANGEN);
+export const STAGE_TROLLBERGET_BACK = reversed(STAGE_TROLLBERGET);
+export const STAGE_VALSFABODA_BACK = reversed(STAGE_VALSFABODA);
+export const STAGE_FLARKAN_BACK = reversed(STAGE_FLARKAN);
+export const STAGE_LINDAS_BACK = reversed(STAGE_LINDAS);
+export const STAGE_BROBY_BACK = reversed(STAGE_BROBY);
+
 /** All stages, in the order the menus show them. */
 export const STAGES: StageDef[] = [
   STAGE_GRINSBOL,
   STAGE_TOLLESRUD,
   STAGE_ASTERUD,
+  STAGE_ASTERUD_BACK,
   STAGE_BOTTEN,
   STAGE_RANNSJON,
   STAGE_LARSSATER,
   STAGE_STOR_JANGEN,
+  STAGE_STOR_JANGEN_BACK,
   STAGE_ASJON,
   STAGE_ALTARLIDEN,
   STAGE_BERGTJARNEN,
   STAGE_TORPET,
   STAGE_TROLLBERGET,
+  STAGE_TROLLBERGET_BACK,
   STAGE_NAS,
   STAGE_RICKLEAN,
   STAGE_VALSFABODA,
+  STAGE_VALSFABODA_BACK,
   STAGE_STORBERGET,
   STAGE_HOSJOALVEN,
   STAGE_ROJMYRBERGET,
   STAGE_FLARKAN,
+  STAGE_FLARKAN_BACK,
   STAGE_SODRA_HULTEBY,
   STAGE_AMTEN,
   STAGE_LINDAS,
+  STAGE_LINDAS_BACK,
   STAGE_LUNGSUND,
   STAGE_SUNDSTORP,
   STAGE_BACKELID,
   STAGE_NIKLASDAMM,
   STAGE_BROBY,
+  STAGE_BROBY_BACK,
 ];
 
 /** Fraction of the stage per surface, measured along straight lines between the control points. */

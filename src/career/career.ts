@@ -873,6 +873,15 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   Hösjöälven: [260, 287, 330],
   Röjmyrberget: [275, 304, 349],
   Flarkån: [270, 299, 343],
+  // Each championship's closing stage driven backwards. The test driver: Åsterud 221 s, Stor-Jangen 214 s,
+  // Trollberget 293 s, Valsfäboda 192 s, Flarkån 317 s, Lindås 226 s and Broby 203 s.
+  'Åsterud baklänges': [190, 210, 241],
+  'Stor-Jangen baklänges': [184, 203, 234],
+  'Trollberget baklänges': [252, 278, 320],
+  'Valsfäboda baklänges': [165, 182, 210],
+  'Flarkån baklänges': [272, 301, 345],
+  'Lindås baklänges': [194, 214, 246],
+  'Broby baklänges': [175, 193, 222],
 };
 
 /** The medal thresholds for a stage in the car's class, or undefined for an unknown stage. */

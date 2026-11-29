@@ -46,17 +46,17 @@ driving is not supported. `?testbana` skips the menu and goes straight to the te
 
 All stages are real roads (`src/physics/real/`): special stages from Rally Sweden (snow) and
 Royal Rally of Scandinavia (gravel), split into stages of 3.4–6 km and named after places along
-the road. The geometry comes from OpenStreetMap and the elevation from EU-DEM.
+the road. Each championship ends with one of its stages driven backwards ("baklänges"). The geometry comes from OpenStreetMap and the elevation from EU-DEM.
 
 | Championship | Class | Special stage | Stages |
 |---|---|---|---|
-| Skogsrallyt | 1 | Värmskog (gravel) | Grinsbol, Tollesrud, Åsterud at dusk |
-| Myrkullarallyt | 1 | Gårdsjö and Colins (gravel) | Botten at dawn, Rannsjön, Larssäter, Stor-Jangen |
-| Vinterrallyt | 1 | Bygdsiljum (snow) | Åsjön, Altarliden, Bergtjärnen, Torpet, Trollberget at night |
-| Forsrallyt | 1 | Bäck (snow) | Näs, Rickleån, Valsfäboda at dusk |
-| Tallmoklassikern | 2 | Royal Forest (gravel) | Södra Hulteby, Ämten, Lindås, Lungsund |
-| Ljunghedsrallyt | 2 | Ängebäckstorp and Ölme (gravel) | Sundstorp, Bäckelid, Niklasdamm, Broby at dusk |
-| Israllyt | 2 | Andersvattnet (snow) | Storberget, Hösjöälven, Röjmyrberget, Flarkån at dusk |
+| Skogsrallyt | 1 | Värmskog (gravel) | Grinsbol, Tollesrud, Åsterud at dusk, Åsterud baklänges at dusk |
+| Myrkullarallyt | 1 | Gårdsjö and Colins (gravel) | Botten at dawn, Rannsjön, Larssäter, Stor-Jangen, Stor-Jangen baklänges |
+| Vinterrallyt | 1 | Bygdsiljum (snow) | Åsjön, Altarliden, Bergtjärnen, Torpet, Trollberget at night, Trollberget baklänges at night |
+| Forsrallyt | 1 | Bäck (snow) | Näs, Rickleån, Valsfäboda at dusk, Valsfäboda baklänges at dusk |
+| Tallmoklassikern | 2 | Royal Forest (gravel) | Södra Hulteby, Ämten, Lindås, Lungsund, Lindås baklänges |
+| Ljunghedsrallyt | 2 | Ängebäckstorp and Ölme (gravel) | Sundstorp, Bäckelid, Niklasdamm, Broby at dusk, Broby baklänges at dusk |
+| Israllyt | 2 | Andersvattnet (snow) | Storberget, Hösjöälven, Röjmyrberget, Flarkån at dusk, Flarkån baklänges at dusk |
 
 Rally Sweden's stage maps have GPS points; Royal Rally's stages are traced from the rally's
 overview map (about 26 m per pixel) and can be off by ±50 m. Where a forest road is missing from OpenStreetMap it is
@@ -213,7 +213,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
 - **Daily bonus:** 500 kr the first time you open Karriär each day.
 - **Single races:** prize money by time (gold, silver, bronze, otherwise a finishing fee). The car is repaired
   for free afterwards, so the cars in the garage never take damage.
-- **Championships** (Skogsrallyt, Myrkullarallyt, Vinterrallyt and Forsrallyt, three to five stages each, some at dusk, dawn or night; the prize money grows with the number of stages): you race against seven
+- **Championships** (Skogsrallyt, Myrkullarallyt, Vinterrallyt and Forsrallyt, four to six stages each, some at dusk, dawn or night; the prize money grows with the number of stages): you race against seven
   randomized fictional drivers, and the standings are shown after each stage. The placing decides
   the prize money, which is larger than for single races and scales with difficulty (easy ×0.75, hard ×1.25, `DIFFICULTY_PRIZE`); a championship already won on the same difficulty pays 40 % (`REPEAT_PRIZE`). Wins are kept per difficulty (`wonOn`) and shown as trophies: bronze = easy, silver = medium, gold = hard; any difficulty unlocks the next championship. The field's best drives at gold time; if you have
   your own records on the stages, the two fastest are placed close to your pace, and if you are faster than the whole

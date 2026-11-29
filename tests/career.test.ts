@@ -102,13 +102,13 @@ const CAR = 'Kvarn 240 GL';
   const def = CHAMPIONSHIPS[0]!;
   const legsExist = CHAMPIONSHIPS.every((c) => c.legs.every((name) => STAGES.some((s) => s.name === name)) && !!championshipTargets(c));
   const targets = championshipTargets(def);
-  check('championship: stages and thresholds', legsExist && !!targets && targets[0] === def.legs.reduce((sum, leg) => sum + STAGE_TARGETS[leg]![0], 0) && def.legs.length === 3 && STAGES.every((s) => CHAMPIONSHIPS.some((c) => c.legs.includes(s.name))), `${CHAMPIONSHIPS.length} championships, ${def.legs.join(' + ')}: gold under ${targets?.[0]} s`);
+  check('championship: stages and thresholds', legsExist && !!targets && targets[0] === def.legs.reduce((sum, leg) => sum + STAGE_TARGETS[leg]![0], 0) && def.legs.length === 4 && STAGES.every((s) => CHAMPIONSHIPS.some((c) => c.legs.includes(s.name))), `${CHAMPIONSHIPS.length} championships, ${def.legs.join(' + ')}: gold under ${targets?.[0]} s`);
   const prizes = [1, 2, 3, 4].map((place) => championshipPrize(def, place, 'medium'));
   check('championship: prize money', prizes.map((p) => p.medal).join() === 'guld,silver,brons,' && prizes[0]!.prize > prizes[1]!.prize && prizes[2]!.prize > prizes[3]!.prize && prizes[0]!.prize % 500 === 0, prizes.map((p) => `${p.medal ?? 'finish'} ${p.prize}`).join(', '));
   const byDifficulty = (['easy', 'medium', 'hard'] as const).map((d) => championshipPrize(def, 1, d).prize);
-  check('championship: prize money per difficulty', byDifficulty.join() === '15500,20500,25500' && difficultyOf(newProgress(def, 'Kvarn 240 GL', 1, 'hard')) === 'hard' && difficultyOf({ id: def.id, car: 'Kvarn 240 GL', leg: 0, times: [], damage: null }) === 'easy', byDifficulty.join(' / '));
+  check('championship: prize money per difficulty', byDifficulty.join() === '20500,27000,34000' && difficultyOf(newProgress(def, 'Kvarn 240 GL', 1, 'hard')) === 'hard' && difficultyOf({ id: def.id, car: 'Kvarn 240 GL', leg: 0, times: [], damage: null }) === 'easy', byDifficulty.join(' / '));
   const rewon = [1, 4].map((place) => championshipPrize(def, place, 'easy', true).prize);
-  check('championship: repeat wins pay less', rewon[0] === 6000 && rewon[1] === championshipPrize(def, 4, 'easy').prize, `win again ${rewon[0]} kr, finish ${rewon[1]} kr`);
+  check('championship: repeat wins pay less', rewon[0] === 8000 && rewon[1] === championshipPrize(def, 4, 'easy').prize, `win again ${rewon[0]} kr, finish ${rewon[1]} kr`);
   const none: CarDamage = { body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, wheels: [0, 0, 0, 0], powerFactor: 1 };
   const crashed: CarDamage = { body: { front: 0.6, rear: 0, left: 0.2, right: 0, roof: 0 }, wheels: [0.3, 0, 0, 0], powerFactor: 0.76 };
   const noLamp: CarDamage = { ...crashed, lamps: [0.6, 0] };
@@ -118,7 +118,7 @@ const CAR = 'Kvarn 240 GL';
   const start = { id: def.id, car: 'Kvarn 240 GL', leg: 0, times: [], damage: null };
   const next = afterLeg(start, 91.2, crashed, false);
   const fixed = afterLeg(start, 91.2, crashed, true);
-  check('championship: progress', isProgress(start) && isProgress(next) && next.leg === 1 && next.damage === crashed && fixed.damage === null && !isProgress({ ...next, leg: 3, times: [1, 2, 3] }) && isProgress(afterLeg(start, 91.2, noLamp, false)) && !isProgress(afterLeg(start, 91.2, { ...noLamp, lamps: [2, 0] }, false)) && !isProgress({ ...start, id: 'okänt' }), `stage ${next.leg + 1}, times ${next.times.join()}`);
+  check('championship: progress', isProgress(start) && isProgress(next) && next.leg === 1 && next.damage === crashed && fixed.damage === null && !isProgress({ ...next, leg: 4, times: [1, 2, 3, 4] }) && isProgress(afterLeg(start, 91.2, noLamp, false)) && !isProgress(afterLeg(start, 91.2, { ...noLamp, lamps: [2, 0] }, false)) && !isProgress({ ...start, id: 'okänt' }), `stage ${next.leg + 1}, times ${next.times.join()}`);
 }
 
 // 6. Rivals: driving at gold pace fights for the podium, driving much faster than gold
@@ -239,7 +239,7 @@ const CAR = 'Kvarn 240 GL';
   );
   // The repeat prize is per difficulty: an easy win does not cut the first hard win's prize.
   const repeat = (c: typeof fresh, d: 'easy' | 'hard') => championshipPrize(skog, 1, d, hasWon(c, skog, d)).prize;
-  check('trophies: first win on a harder difficulty pays in full', repeat(legacy, 'hard') === championshipPrize(skog, 1, 'hard').prize && repeat(hard, 'hard') < repeat(legacy, 'hard') && repeat(legacy, 'easy') === 6000, `${repeat(legacy, 'hard')} → ${repeat(hard, 'hard')}`);
+  check('trophies: first win on a harder difficulty pays in full', repeat(legacy, 'hard') === championshipPrize(skog, 1, 'hard').prize && repeat(hard, 'hard') < repeat(legacy, 'hard') && repeat(legacy, 'easy') === 8000, `${repeat(legacy, 'hard')} → ${repeat(hard, 'hard')}`);
 }
 
 // Class 2: unlocked by all class 1 championships, has its own parts, tighter thresholds and bigger prizes.

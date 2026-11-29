@@ -24,17 +24,18 @@ export interface ChampionshipDef {
   tier: Tier;
 }
 
+// Each championship ends on one of its stages driven backwards (Lungsund's reverse has a terrain ridge, so Lindås).
 export const CHAMPIONSHIPS: ChampionshipDef[] = [
-  { id: 'skogsrallyt', name: 'Skogsrallyt', legs: ['Grinsbol', 'Tollesrud', 'Åsterud'], pace: 0.985, tier: 1 },
-  { id: 'myrkullarallyt', name: 'Myrkullarallyt', legs: ['Botten', 'Rannsjön', 'Larssäter', 'Stor-Jangen'], pace: 0.965, tier: 1 },
+  { id: 'skogsrallyt', name: 'Skogsrallyt', legs: ['Grinsbol', 'Tollesrud', 'Åsterud', 'Åsterud baklänges'], pace: 0.985, tier: 1 },
+  { id: 'myrkullarallyt', name: 'Myrkullarallyt', legs: ['Botten', 'Rannsjön', 'Larssäter', 'Stor-Jangen', 'Stor-Jangen baklänges'], pace: 0.965, tier: 1 },
   // Five stages give the field more chances to catch up, so the base pace is a bit lower than for three stages.
-  { id: 'vinterrallyt', name: 'Vinterrallyt', legs: ['Åsjön', 'Altarliden', 'Bergtjärnen', 'Torpet', 'Trollberget'], pace: 0.95, tier: 1 },
+  { id: 'vinterrallyt', name: 'Vinterrallyt', legs: ['Åsjön', 'Altarliden', 'Bergtjärnen', 'Torpet', 'Trollberget', 'Trollberget baklänges'], pace: 0.95, tier: 1 },
   // Class 2 has its own real roads and a faster field.
-  { id: 'tallmoklassikern', name: 'Tallmoklassikern', legs: ['Södra Hulteby', 'Ämten', 'Lindås', 'Lungsund'], pace: 0.985, tier: 2 },
-  { id: 'ljunghedsrallyt', name: 'Ljunghedsrallyt', legs: ['Sundstorp', 'Bäckelid', 'Niklasdamm', 'Broby'], pace: 0.965, tier: 2 },
-  { id: 'israllyt', name: 'Israllyt', legs: ['Storberget', 'Hösjöälven', 'Röjmyrberget', 'Flarkån'], pace: 0.945, tier: 2 },
+  { id: 'tallmoklassikern', name: 'Tallmoklassikern', legs: ['Södra Hulteby', 'Ämten', 'Lindås', 'Lungsund', 'Lindås baklänges'], pace: 0.985, tier: 2 },
+  { id: 'ljunghedsrallyt', name: 'Ljunghedsrallyt', legs: ['Sundstorp', 'Bäckelid', 'Niklasdamm', 'Broby', 'Broby baklänges'], pace: 0.965, tier: 2 },
+  { id: 'israllyt', name: 'Israllyt', legs: ['Storberget', 'Hösjöälven', 'Röjmyrberget', 'Flarkån', 'Flarkån baklänges'], pace: 0.945, tier: 2 },
   // Placed last so that class 2 is still unlocked by the first three class 1 championships.
-  { id: 'forsrallyt', name: 'Forsrallyt', legs: ['Näs', 'Rickleån', 'Valsfäboda'], pace: 0.945, tier: 1 },
+  { id: 'forsrallyt', name: 'Forsrallyt', legs: ['Näs', 'Rickleån', 'Valsfäboda', 'Valsfäboda baklänges'], pace: 0.945, tier: 1 },
 ];
 
 /** The field's pace in class 1 gold times: class 2 drives faster. */
@@ -130,7 +131,7 @@ export interface ChampionshipProgress {
 export const DIFFICULTY_PACE = { easy: 1, medium: 0.97, hard: 0.94 } as const;
 export type Difficulty = keyof typeof DIFFICULTY_PACE;
 export const DIFFICULTIES = Object.keys(DIFFICULTY_PACE) as Difficulty[];
-/** Medal money per difficulty: harder fields pay more, easier less (Skogsrallyt: 15 500 / 20 500 / 25 500). */
+/** Medal money per difficulty: harder fields pay more, easier less (Skogsrallyt: 20 500 / 27 000 / 34 000). */
 export const DIFFICULTY_PRIZE: Record<Difficulty, number> = { easy: 0.75, medium: 1, hard: 1.25 };
 /** The difficulty the championship was started with; progress saved before it counts as easy. */
 export const difficultyOf = (p: ChampionshipProgress) =>
