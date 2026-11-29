@@ -70,27 +70,28 @@ const earlierInTier = (def: ChampionshipDef) => CHAMPIONSHIPS.slice(0, CHAMPIONS
 export const tierUnlocked = (career: CareerState, tier: Tier) =>
   CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.findIndex((c) => c.tier === tier)).every((c) => hasWon(career, c));
 
-/** Class 2 cars that are only sold once all class 2 championships are won on medium or hard. */
+/** Class 2 cars that are only sold once three class 2 championships are won on medium or hard. */
 const LATE_CARS = ['Sora 2.0 Turbo', 'Hoshi 2.0 4WD', 'Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé'];
 
-const wonTier2On = (career: CareerState, difficulties: Difficulty[]) =>
-  CHAMPIONSHIPS.filter((c) => c.tier === 2).every((c) => difficulties.some((d) => hasWon(career, c, d)));
+/** How many class 2 championships unlock the late and street cars; a count, so it holds as championships are added. */
+const LATE_CAR_WINS = 3;
 
-/** How many class 2 championships won on hard unlock the street cars; a count, so it holds as championships are added. */
-const STREET_CAR_WINS = 3;
+/** How many class 2 championships are won on one of the difficulties. */
+const tier2WonOn = (career: CareerState, difficulties: Difficulty[]) =>
+  CHAMPIONSHIPS.filter((c) => c.tier === 2 && difficulties.some((d) => hasWon(career, c, d))).length;
 
 /**
- * Whether the dealer sells the car: the class must be unlocked, the late cars require all of class 2 won on medium or
- * hard, and the street cars, a reward for the very end, any three class 2 championships won on hard.
+ * Whether the dealer sells the car: the class must be unlocked, the late cars require three class 2 championships won
+ * on medium or hard, and the street cars, a reward for the very end, three won on hard.
  */
 export const carUnlocked = (career: CareerState, car: string) =>
   tierUnlocked(career, tierOf(car)) &&
-  (!LATE_CARS.includes(car) || wonTier2On(career, ['medium', 'hard'])) &&
-  (!STREET_CARS.includes(car) || CHAMPIONSHIPS.filter((c) => c.tier === 2 && hasWon(career, c, 'hard')).length >= STREET_CAR_WINS);
+  (!LATE_CARS.includes(car) || tier2WonOn(career, ['medium', 'hard']) >= LATE_CAR_WINS) &&
+  (!STREET_CARS.includes(car) || tier2WonOn(career, ['hard']) >= LATE_CAR_WINS);
 
 /** What unlocks the car, for the dealer's button. */
 export const carUnlockHint = (car: string) =>
-  STREET_CARS.includes(car) ? `Vinn ${STREET_CAR_WINS} mästerskap i klass 2 på svår` : LATE_CARS.includes(car) ? 'Vinn alla mästerskap i klass 2 på medel eller svår' : 'Vinn alla mästerskap i klass 1';
+  STREET_CARS.includes(car) ? `Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på svår` : LATE_CARS.includes(car) ? `Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på medel eller svår` : 'Vinn alla mästerskap i klass 1';
 
 /** Skogsrallyt is always open; after that the class must be unlocked and the class's earlier championships won. */
 export const championshipUnlocked = (career: CareerState, def: ChampionshipDef) =>
