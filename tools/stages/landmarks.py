@@ -6,7 +6,7 @@ import json, math, os, sys, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ANDERS = [['Storberget', 0, 5100], ['Hösjöälven', 5000, 10300], ['Röjmyrberget', 10200, 15600], ['Flarkån', 15500, 20860]]
-STAGES = ['varmskog', 'gardsjo', 'colins', 'bygdsiljum', 'back', 'andersvattnet', 'royalforest', 'angebackstorp', 'olme', 'kolksele', 'sarsjoliden', 'vannas']
+STAGES = ['varmskog', 'gardsjo', 'colins', 'bygdsiljum', 'back', 'andersvattnet', 'royalforest', 'angebackstorp', 'olme', 'kolksele', 'sarsjoliden', 'vannas', 'stensjon', 'lovhojden']
 KEYS = ['natural', 'waterway', 'landuse', 'building', 'power', 'place']
 
 def fetch(route, out):

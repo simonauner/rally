@@ -7,9 +7,11 @@ import { ANGEBACKSTORP } from './real/angebackstorp';
 import { COLINS } from './real/colins';
 import { GARDSJO } from './real/gardsjo';
 import { KOLKSELE } from './real/kolksele';
+import { LOVHOJDEN } from './real/lovhojden';
 import { OLME } from './real/olme';
 import { ROYAL_FOREST } from './real/royalForest';
 import { SARSJOLIDEN } from './real/sarsjoliden';
+import { STENSJON } from './real/stensjon';
 import { VANNAS } from './real/vannas';
 import { VARMSKOG } from './real/varmskog';
 import { LANDMARKS } from './real/landmarks';
@@ -709,6 +711,18 @@ export const [STAGE_YTTERKOLKSELE, STAGE_HOLMBACK] = realStages('Kolksele i Rall
 ];
 
 /**
+ * Stensjön in four parts and Lövhöjden in two (see real/stensjon.ts, real/lovhojden.ts), from Royal Rally 2026.
+ * Sälsjön is run at dawn and Göranstorp at dusk.
+ */
+export const [STAGE_SALSJON, STAGE_BAKSJON, STAGE_GRASJON, STAGE_SVARTANA] = realStages(`Stensjön ${ROYAL}`, STENSJON, 'summer', ['dawn'], '1.0.0') as [
+  StageDef,
+  StageDef,
+  StageDef,
+  StageDef,
+];
+export const [STAGE_VASTANA, STAGE_GORANSTORP] = realStages(`Lövhöjden ${ROYAL}`, LOVHOJDEN, 'summer', [undefined, 'dusk'], '1.0.0') as [StageDef, StageDef];
+
+/**
  * A real stage driven backwards: the old finish's runout becomes the run-up to the start, a new runout is
  * added past the old start, and the landmarks are mirrored along the road and to the other side.
  */
@@ -736,6 +750,7 @@ export const STAGE_FLARKAN_BACK = reversed(STAGE_FLARKAN);
 export const STAGE_LINDAS_BACK = reversed(STAGE_LINDAS);
 export const STAGE_BROBY_BACK = reversed(STAGE_BROBY);
 export const STAGE_HOLMBACK_BACK = reversed(STAGE_HOLMBACK);
+export const STAGE_GORANSTORP_BACK = reversed(STAGE_GORANSTORP);
 
 /**
  * A whole special stage in one run, stitched from its parts. The parts overlap by about 100 m in the same
@@ -799,6 +814,8 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false),
   fullStage(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, false),
   fullStage(`Ölme ${ROYAL}`, OLME, false),
+  fullStage(`Stensjön ${ROYAL}`, STENSJON, false),
+  fullStage(`Lövhöjden ${ROYAL}`, LOVHOJDEN, false),
 ];
 
 /** All stages, in the order the menus show them. */
@@ -844,6 +861,13 @@ export const STAGES: StageDef[] = [
   STAGE_YTTERKOLKSELE,
   STAGE_HOLMBACK,
   STAGE_HOLMBACK_BACK,
+  STAGE_SALSJON,
+  STAGE_BAKSJON,
+  STAGE_GRASJON,
+  STAGE_SVARTANA,
+  STAGE_VASTANA,
+  STAGE_GORANSTORP,
+  STAGE_GORANSTORP_BACK,
 ];
 
 /** Fraction of the stage per surface, measured along straight lines between the control points. */

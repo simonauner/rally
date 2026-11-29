@@ -44,6 +44,14 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
   },
   // Placed last so that class 2 is still unlocked by the first three class 1 championships.
   { id: 'forsrallyt', name: 'Forsrallyt', legs: ['Näs', 'Rickleån', 'Valsfäboda', 'Valsfäboda baklänges'], pace: 0.945, tier: 1 },
+  // Stensjön and Lövhöjden from Royal Rally 2026; seven stages, so the base pace is a bit lower.
+  {
+    id: 'sjorallyt',
+    name: 'Sjörallyt',
+    legs: ['Sälsjön', 'Baksjön', 'Gräsjön', 'Svartåna', 'Västana', 'Göranstorp', 'Göranstorp baklänges'],
+    pace: 0.94,
+    tier: 1,
+  },
 ];
 
 /** The field's pace in class 1 gold times: class 2 drives faster. */

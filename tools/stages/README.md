@@ -22,6 +22,7 @@ Put them in `maps/` before running the `red` and `route` steps:
 | `maps/byg/p1.png` | page 1 as PNG | rallysweden.com, `rally-sweden-2026-ss-*.pdf` for Bygdsiljum |
 | `maps/back/p1.png` | page 1 as PNG | rallysweden.com, `rally-sweden-2026-ss-*.pdf` for Bäck |
 | `maps/kolksele/p1.png`, `maps/sarsjoliden/p1.png`, `maps/vannas/p1.png` | page 1 as PNG, 2400 px high (`sips -Z 2400`) | rallysweden.com, `ss-11-14-kolksele-1.pdf`, `ss-10-13-sarsjoliden-1.pdf`, `ss-9-12-vannas-1.pdf` (2026) |
+| `maps/royal26/stensjon.png`, `maps/royal26/lovhojden.png` | crops of the 2026 overview map rendered 6000 px high (`sips -Z 6000`): 472×1244 at (86, 1801) and 345×601 at (3088, 3774) | https://ercroyalrally.com/wp-content/uploads/2026/04/RR26-Oversikt-200426-komprimerad.pdf |
 | `maps/royal/overview2025.jpg` | the overview map | https://ercroyalrally.com/wp-content/uploads/2025/05/RROS2025_Oversiktskarta_250505-High-Res-3052x4316.jpg |
 
 ## Regenerating a stage
@@ -37,7 +38,9 @@ python3 -I tools/stages/cap_grade.py src/physics/real/bygdsiljum.ts 0.12   # sno
 Kolksele, Sarsjöliden and Vännäs have no GPS points: their anchors are four corners of the red line,
 placed by searching the shift and turn (at the 1:50 000 maps' 8.68 m per pixel) that puts the most red pixels on
 OSM roads, so `fit` starts close. `via` forces the route through the loop where a shorter road runs beside it,
-and `pixel_gap` lets the traced gaps jump the markers drawn over the line.
+and `pixel_gap` lets the traced gaps jump the markers drawn over the line. Stensjön and Lövhöjden (Royal Rally
+2026) are fitted the same way on crops of the 2026 overview map (about 17 m per pixel), with `line: "orange"`
+for the overview map's orange stage lines.
 
 Royal Rally (overview map without GPS points), e.g. Värmskog:
 

@@ -54,6 +54,7 @@ the road. Each championship ends with one of its stages driven backwards ("bakl�
 | Myrkullarallyt | 1 | Gårdsjö and Colins (gravel) | Botten at dawn, Rannsjön, Larssäter, Stor-Jangen, Stor-Jangen baklänges |
 | Vinterrallyt | 1 | Bygdsiljum (snow) | Åsjön, Altarliden, Bergtjärnen, Torpet, Trollberget at night, Trollberget baklänges at night |
 | Forsrallyt | 1 | Bäck (snow) | Näs, Rickleån, Valsfäboda at dusk, Valsfäboda baklänges at dusk |
+| Sjörallyt | 1 | Stensjön and Lövhöjden (gravel) | Sälsjön at dawn, Baksjön, Gräsjön, Svartåna, Västana, Göranstorp at dusk, Göranstorp baklänges at dusk |
 | Tallmoklassikern | 2 | Royal Forest (gravel) | Södra Hulteby, Ämten, Lindås, Lungsund, Lindås baklänges |
 | Ljunghedsrallyt | 2 | Ängebäckstorp and Ölme (gravel) | Sundstorp, Bäckelid, Niklasdamm, Broby at dusk, Broby baklänges at dusk |
 | Israllyt | 2 | Andersvattnet (snow) | Storberget, Hösjöälven, Röjmyrberget, Flarkån at dusk, Flarkån baklänges at dusk |
@@ -223,7 +224,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
 - **Daily bonus:** 500 kr the first time you open Karriär each day.
 - **Single races:** prize money by time (gold, silver, bronze, otherwise a finishing fee). The car is repaired
   for free afterwards, so the cars in the garage never take damage.
-- **Championships** (Skogsrallyt, Myrkullarallyt, Vinterrallyt and Forsrallyt, four to six stages each, some at dusk, dawn or night; the prize money grows with the number of stages): you race against seven
+- **Championships** (Skogsrallyt, Myrkullarallyt, Vinterrallyt, Forsrallyt and Sjörallyt, four to seven stages each, some at dusk, dawn or night; the prize money grows with the number of stages): you race against seven
   randomized fictional drivers, and the standings are shown after each stage. The placing decides
   the prize money, which is larger than for single races and scales with difficulty (easy ×0.75, hard ×1.25, `DIFFICULTY_PRIZE`); a championship already won on the same difficulty pays 40 % (`REPEAT_PRIZE`). Wins are kept per difficulty (`wonOn`) and shown as trophies: bronze = easy, silver = medium, gold = hard; any difficulty unlocks the next championship. The field's best drives at gold time; if you have
   your own records on the stages, the two fastest are placed close to your pace, and if you are faster than the whole
@@ -231,7 +232,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   money or drive on damaged. There is no restart. If you retire, the car is repaired for free
   but you get no prize money. Progress is saved in the browser, since the page reloads between
   stages (`?mastarskap=<tyre>` loads the next stage with the tyres chosen before the reload).
-- **Class 2:** once all three championships in class 1 are won, the car dealer sells seven faster
+- **Class 2:** once the first three championships in class 1 are won, the car dealer sells seven faster
   cars (Ljung 2000 16V with front-wheel drive, Henry 1800 with rear-wheel drive and five with
   four-wheel drive and a centre diff: Henry 2.0 Turbo 4x4, Hoshi 2.0 4WD, Volpe 2.0 Turbo 16V, Brenner 5T Coupé and
   Sora 2.0 Turbo). They have their own parts in the garage, by drivetrain and engine (centre diff for

@@ -221,4 +221,27 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'bridge', side: 0, from: 1853, to: 1853 },
     { kind: 'bridge', side: 0, from: 3727, to: 3727 },
   ],
+  'Sälsjön': [
+    { kind: 'power', side: 0, from: 4181, to: 4181 },
+    { kind: 'power', side: 0, from: 4335, to: 4335 },
+    { kind: 'lake', side: 1, from: 4570, to: 4640 },
+  ],
+  'Baksjön': [
+    { kind: 'power', side: 0, from: 737, to: 737 },
+    { kind: 'power', side: 0, from: 1685, to: 1685 },
+    { kind: 'power', side: 0, from: 2507, to: 2507 },
+  ],
+  'Gräsjön': [
+    { kind: 'lake', side: -1, from: 2940, to: 3120 },
+  ],
+  'Svartåna': [
+    { kind: 'lake', side: -1, from: 760, to: 810 },
+    { kind: 'farm', side: 1, from: 2610, to: 2770 },
+    { kind: 'field', side: 1, from: 3520, to: 3600 },
+  ],
+  'Västana': [
+    { kind: 'field', side: 1, from: 1770, to: 2050 },
+    { kind: 'farm', side: -1, from: 2870, to: 2940 },
+    { kind: 'farm', side: -1, from: 3060, to: 3120 },
+  ],
 };

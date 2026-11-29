@@ -18,7 +18,10 @@ if 'red' in steps:
         for x in range(0, w, 2):
             i = off + ((h - 1 - y) if flip else y) * row + x * (bpp // 8); B, G, R = b[i], b[i+1], b[i+2]
             # Redness instead of fixed thresholds: the line is semi-transparent and takes on different hues over different backgrounds.
-            if R > 140 and R - G > 90 and R - B > 80 and G < 110: pts.append((x, y))
+            # 'line': 'orange' for Royal Rally's overview maps, whose stages are drawn in orange.
+            if cfg.get('line') == 'orange': hit = R > 190 and 80 < G < 160 and B < 80
+            else: hit = R > 140 and R - G > 90 and R - B > 80 and G < 110
+            if hit: pts.append((x, y))
     save('red.json', pts); print('red px', len(pts), file=sys.stderr)
 
 lats = [a[2] for a in cfg['anchors']]; lons = [a[3] for a in cfg['anchors']]
