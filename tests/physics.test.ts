@@ -28,9 +28,9 @@ function check(name: string, ok: boolean, detail: string) {
 }
 
 // Test 13 drives every stage, which is most of the time; the stages run in worker threads meanwhile, the longest
-// first, and are reported in stage order.
+// first, and are reported in stage order. One core is left to the main thread, whose timing checks fail when it shares.
 const stageChecks = (() => {
-  const threads = Math.min(availableParallelism(), STAGES.length);
+  const threads = Math.max(1, Math.min(availableParallelism() - 1, STAGES.length));
   const names = STAGES.map((d) => d.name).sort((a, b) => (STAGE_LENGTHS[b] ?? 0) - (STAGE_LENGTHS[a] ?? 0));
   const parts = Array.from({ length: threads }, (_, k) => names.filter((_, i) => i % threads === k));
   const done = parts.map(
