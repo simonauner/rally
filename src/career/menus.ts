@@ -489,6 +489,13 @@ async function garage(pick: Pick) {
     title: "Garage",
     subtitle: () => `Kassa: ${formatMoney(loadCareer().career.money)}`,
     action: { label: "Uppgradera", run: (m, preview) => upgrades(m, preview) },
+    stock: (m) => CARS.find((c) => nameOf(c) === nameOf(m))!,
+    detail: (m) => {
+      const car = nameOf(m);
+      const career = loadCareer().career;
+      const parts = upgradesFor(car);
+      return `${parts.filter((u) => levelOf(career, car, u.id)).length}/${parts.length} delar monterade`;
+    },
   });
 }
 

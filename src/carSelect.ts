@@ -28,6 +28,9 @@ interface Row {
   /** Comparable number and whether higher is better; without v the row is not coloured. */
   v?: number;
   more?: boolean;
+  /** How a change in v is written, e.g. after upgrades. */
+  unit?: string;
+  digits?: number;
 }
 
 function specRows(p: CarParams, s: CarSpecs): Row[] {
@@ -37,14 +40,14 @@ function specRows(p: CarParams, s: CarSpecs): Row[] {
   const grip = Math.round((p.gripScale - 1) * 100);
   const gripText = grip ? `, ${grip > 0 ? '+' : '−'}${Math.abs(grip)} % grepp` : '';
   return [
-    { k: 'Motoreffekt', full: `${num(hp)} hk (${num(s.powerKw)} kW) vid ${num(s.powerRpm)} rpm`, v: hp, more: true },
-    { k: 'Vridmoment', full: `${num(s.torqueNm)} Nm vid ${num(s.torqueRpm)} rpm`, v: s.torqueNm, more: true },
-    { k: 'Vikt', full: `${num(p.mass)} kg · ${num(p.mass / hp, 1)} kg/hk`, v: p.mass, more: false },
+    { k: 'Motoreffekt', full: `${num(hp)} hk (${num(s.powerKw)} kW) vid ${num(s.powerRpm)} rpm`, v: hp, more: true, unit: 'hk' },
+    { k: 'Vridmoment', full: `${num(s.torqueNm)} Nm vid ${num(s.torqueRpm)} rpm`, v: s.torqueNm, more: true, unit: 'Nm' },
+    { k: 'Vikt', full: `${num(p.mass)} kg · ${num(p.mass / hp, 1)} kg/hk`, v: p.mass, more: false, unit: 'kg' },
     { k: 'Viktfördelning', full: `${num(s.frontWeight * 100)}/${num(100 - s.frontWeight * 100)} fram/bak` },
     { k: 'Drivning', full: `${DRIVE(p)}, ${p.gearbox.ratios.length} växlar` },
     { k: 'Däck', full: `${TYRE_NAMES[p.tyre]}, Ø ${num(p.wheelRadius * 200)} cm${gripText}` },
-    { k: '0–100 km/h', full: Number.isNaN(z) ? 'når inte 100' : `${num(z, 1)} s på grus`, v: Number.isNaN(z) ? undefined : z, more: false },
-    { k: 'Toppfart', full: `${num(s.topSpeedKmh)} km/h`, v: s.topSpeedKmh, more: true },
+    { k: '0–100 km/h', full: Number.isNaN(z) ? 'når inte 100' : `${num(z, 1)} s på grus`, v: Number.isNaN(z) ? undefined : z, more: false, unit: 's', digits: 1 },
+    { k: 'Toppfart', full: `${num(s.topSpeedKmh)} km/h`, v: s.topSpeedKmh, more: true, unit: 'km/h' },
   ];
 }
 
@@ -52,6 +55,14 @@ function specRows(p: CarParams, s: CarSpecs): Row[] {
 function verdict(a: Row, b: Row): string {
   if (a.v === undefined || b.v === undefined || Math.abs(a.v - b.v) <= Math.abs(b.v) * 0.005) return '';
   return a.v > b.v === a.more ? 'ahead' : 'behind';
+}
+
+/** The change from b to a, e.g. "+23 hk", coloured like verdict; empty if it is too small to count. */
+function delta(a: Row, b: Row): string {
+  const cls = verdict(a, b);
+  if (!cls) return '';
+  const d = a.v! - b.v!;
+  return ` <span class="delta ${cls}">${d > 0 ? '+' : '−'}${num(Math.abs(d), a.digits)} ${a.unit}</span>`;
 }
 
 export interface PickOptions {
@@ -72,6 +83,8 @@ export interface PickOptions {
   lockedLabel?: string | ((m: CarModel) => string);
   /** Cars to compare with (e.g. the ones you own); adds a Jämför button that shows them side by side. */
   compare?: CarModel[];
+  /** The car as it left the factory; the specs then show what the upgrades changed. */
+  stock?: (m: CarModel) => CarModel;
 }
 
 export interface Showroom {
@@ -269,10 +282,12 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     return data.get(m)!;
   };
   /** The car's text and values, coloured against vs if given. */
-  const specsHtml = (m: CarModel, vs?: CarModel) =>
-    `<div>${m.blurb}</div><table class="specs">${rowsOf(m)
-      .map((r, i) => `<tr><th>${r.k}</th><td class="${vs ? verdict(r, rowsOf(vs)[i]!) : ''}">${r.full}</td></tr>`)
+  const specsHtml = (m: CarModel, vs?: CarModel) => {
+    const stock = opts.stock?.(m);
+    return `<div>${m.blurb}</div><table class="specs">${rowsOf(m)
+      .map((r, i) => `<tr><th>${r.k}</th><td class="${vs ? verdict(r, rowsOf(vs)[i]!) : ''}">${r.full}${stock ? delta(r, rowsOf(stock)[i]!) : ''}</td></tr>`)
       .join('')}</table>`;
+  };
   const bodyHtml = (m: CarModel) => {
     const hints = [cars.length > 1 ? '← → byter bil.' : '', 'Dra för att snurra bilen.'];
     // .more folds away on small screens so the car shows above the panel; .details toggles it (index.html).
