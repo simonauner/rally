@@ -290,6 +290,11 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   directly, and the address bar keeps it while in a room. In the lobby the host picks a championship or a single
   stage (from what the host's career has unlocked) and the car everyone drives, and starts; then everyone picks
   tyres and the stage loads. The weather comes from the room's seed, so it is the same for all.
+  On the stage (`src/party/race.ts`) each car tells the room it is on the start line once its first frame is
+  drawn and is held there until the room's countdown is over; the others show as ghosts, drawn 200 ms behind their
+  latest position (sent ten times a second) so they move smoothly. Esc opens a menu without pausing, since the
+  clock is shared: there is no restart, only giving up the stage or leaving the room. The finish screen fills in
+  the others' times as they come in, with a countdown once the first car is in.
 
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. The garage also sells paint, a money sink for late in the career (Lack): eight colours per car

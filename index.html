@@ -47,6 +47,10 @@
       #notes .g1 { color: #ff3b30; } #notes .g2 { color: #ff8a00; } #notes .g3 { color: #ffd000; }
       #notes .g4 { color: #d4e157; } #notes .g5 { color: #8bc34a; } #notes .g6 { color: #4caf50; }
       #notes .icon { display: inline-block; min-width: 1.2em; }
+      #party { position: fixed; left: 50%; top: 32vh; transform: translateX(-50%); text-align: center; color: #fff; font-weight: 700; pointer-events: none; -webkit-text-stroke: 6px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #party .count { font-size: 120px; line-height: 1; }
+      #party .go { color: #4caf50; }
+      #party .small { font-size: 24px; -webkit-text-stroke-width: 4px; }
       #menu { display: none; position: fixed; inset: 0; z-index: 2000; align-items: center; justify-content: center; background: #1b1b2499; }
       #menu.solid { background: linear-gradient(160deg, #cfe3ee, #a9c3a0); }
       /* The main menu shows the corner with the cars (menuScene.ts) behind it. */
@@ -178,7 +182,7 @@
       /* The debug tools are only shown with F1. */
       body:not(.debug) :is(#hud, #gg, .lil-gui.lil-root) { display: none; }
       /* The final championship result: only the car and the results panel. */
-      body.final-results :is(#hud, #help, #gg, #gauges, #damage, #timer, #notes) { display: none; }
+      body.final-results :is(#hud, #help, #gg, #gauges, #damage, #timer, #notes, #party) { display: none; }
       #damage { position: fixed; left: 12px; top: 112px; color: #1b1b1b; font-size: 12px; background: #fffb; padding: 8px 10px; border-radius: 8px; pointer-events: none; }
     </style>
   </head>
@@ -191,6 +195,7 @@
     <div id="damage"></div>
     <div id="timer"></div>
     <div id="notes"></div>
+    <div id="party"></div>
     <!-- Shown immediately while the scripts load; replaced by the first menu (menu.ts). -->
     <div id="menu" class="solid" style="display: flex"><div class="panel"><h1>RALLY</h1><div class="loading"><span class="spinner"></span>Laddar…</div></div></div>
     <div id="unsupported">

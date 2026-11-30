@@ -21,6 +21,7 @@ import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
 import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly';
 import { weekOf } from './account/protocol';
 import { partyMenu, type PartyLaunch } from './party/menus';
+import { HOLD, PartyRace } from './party/race';
 import { weeklyBoard, type WeeklyResult } from './account/sync';
 import { forcedLightning, forcedWeather, isTyre, mountLightBar, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
@@ -448,7 +449,11 @@ async function main() {
   const recorder = new GhostRecorder(stageDef.legs ? 10 : 20);
   const ghostMesh = buildGhostMesh(car.params);
   scene.add(ghostMesh);
-  let showGhost = true;
+  // In a party the friends are the ghosts; the own record's ghost is still a G away.
+  let showGhost = !party;
+  const race = party ? new PartyRace(party.client, party.leg, scene, car.params) : null;
+  /** Gave up the party stage from the pause menu; the car stays where it is. */
+  let retired = false;
   /** The distance along the stage last frame, to notice a new lap on a loop. */
   let lastAlong = 0;
   /** false = the camera jumps straight to the car next frame instead of gliding there. */
@@ -622,7 +627,32 @@ async function main() {
   let prizeHtml = '';
   /** The leaderboard after the latest weekly challenge run was submitted. */
   let weeklyResult: Promise<WeeklyResult> | null = null;
+  /** The party stage's finish: the times so far, updated as the others come in. */
+  const showPartyFinish = async (race: PartyRace) => {
+    for (;;) {
+      const over = race.over;
+      const ended = new Promise<'over'>((resolve) => {
+        race.onRoom = () => {
+          const el = document.getElementById('party-results');
+          if (el) el.innerHTML = race.resultsHtml();
+          if (race.over) resolve('over');
+        };
+      });
+      const c = await showMenu<'leave' | 'over'>({
+        title: over ? 'Resultat' : timer.state === 'finished' ? 'Mål' : 'Bröt',
+        side: true,
+        body: `${timer.state === 'finished' ? resultHtml(timer, previousBest) : '<div>Du bröt etappen.</div>'}${over ? '' : '<div>Väntar på de andra…</div>'}<div id="party-results">${race.resultsHtml()}</div>`,
+        items: [{ label: 'Lämna rummet', value: 'leave', confirm: () => 'Lämna rummet?' }],
+        until: over ? undefined : ended,
+      });
+      if (c === 'leave') {
+        race.leave();
+        return goToMainMenu();
+      }
+    }
+  };
   const showFinish = async () => {
+    if (race) return showPartyFinish(race);
     if (champ) {
       const next = await championshipLegDone(champ, timer.time, resultHtml(timer, previousBest), damageAtFinish ?? readDamage(), (d) => showCar(model, d));
       return 'tyre' in next ? goToNextLeg(next.tyre) : goToCareer(next.prize);
@@ -649,14 +679,21 @@ async function main() {
     sound.setPaused(true);
     for (;;) {
       // There's no restart in the championship; leaving it means retiring.
-      const c = await showMenu<'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort'>({
-        title: 'Paus',
+      // In a party the clock keeps going (the others are driving), so there is no restart either.
+      const c = await showMenu<'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort' | 'retire' | 'leave'>({
+        title: race ? 'Meny' : 'Paus',
+        subtitle: race ? 'Klockan går medan du är här.' : undefined,
         items: [
           { label: 'Fortsätt', value: 'resume' },
-          ...(!champ ? [{ label: 'Starta om etappen', value: 'restart' as const }] : []),
+          ...(!champ && !race ? [{ label: 'Starta om etappen', value: 'restart' as const }] : []),
           { label: 'Inställningar', value: 'settings' },
           { label: 'Kontroller', value: 'controls' },
-          champ ? { label: 'Avbryt mästerskapet', value: 'abort' as const } : { label: 'Huvudmeny', value: 'menu' as const },
+          ...(race
+            ? [
+                { label: 'Bryt etappen', value: 'retire' as const, confirm: () => 'Bryta etappen?' },
+                { label: 'Lämna rummet', value: 'leave' as const, confirm: () => 'Lämna rummet?' },
+              ]
+            : [champ ? { label: 'Avbryt mästerskapet', value: 'abort' as const } : { label: 'Huvudmeny', value: 'menu' as const }]),
         ],
         cancel: 'resume',
       });
@@ -677,6 +714,16 @@ async function main() {
         continue;
       }
       if (c === 'restart') restart();
+      if (c === 'leave') {
+        race!.leave();
+        return goToMainMenu();
+      }
+      if (c === 'retire') {
+        race!.retire();
+        retired = true;
+        finishShown = true;
+        void showFinish();
+      }
       break;
     }
     sound.setPaused(false);
@@ -691,7 +738,8 @@ async function main() {
     // rAF's timestamp can be earlier than performance.now() from when the loop was created.
     const frameDt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
-    if (paused) {
+    // A party keeps running behind its menu: the others are driving and the clock is shared.
+    if (paused && !race) {
       pipeline.render();
       return;
     }
@@ -727,7 +775,7 @@ async function main() {
       }
     }
 
-    const input = finished ? brakeAlongRoad(stage, car) : controls.sample(frameDt);
+    const input = finished ? brakeAlongRoad(stage, car) : race && (race.holding || paused || retired || race.over) ? HOLD : controls.sample(frameDt);
     acc += frameDt;
     while (acc >= DT) {
       car.step(DT, input);
@@ -738,6 +786,7 @@ async function main() {
     }
     if (timer.state === 'finished' && !resultSaved) {
       resultSaved = true;
+      race?.finish(timer.time);
       damageAtFinish = readDamage();
       previousBest = best;
       prizeHtml = careerMode ? awardPrize(stage.def.name, timer.time, car.params.name) : '';
@@ -747,6 +796,11 @@ async function main() {
         saveRecord(stage.def, best);
         localChanged();
       }
+    }
+    // The finish window closed before this car got there (shown once its menu is closed, if open).
+    if (race?.over && !finishShown && !paused) {
+      finishShown = true;
+      void showFinish();
     }
     if (finished && !finishShown) {
       finishedFor += frameDt;
@@ -787,15 +841,18 @@ async function main() {
     hud.showGauges(!finishShown);
     if (!stage.def.loop) hud.updateTimer(timer, best, field);
     const along = stage.project(car.pos.x, car.pos.z).s;
+    race?.update(car, along);
     // A new lap on the loop: the pace notes start over.
     if (along < lastAlong - stage.length / 2) caller.seek(along);
     lastAlong = along;
     lightning?.update(frameDt, along);
     const called = caller.update(along, car.speed);
     if (called.length && !sound.muted) codriver.say(called);
-    hud.updateNotes(finished ? [] : caller.active(along), settings.voice && codriver.missingVoice);
+    hud.updateNotes(finished || retired ? [] : caller.active(along), settings.voice && codriver.missingVoice);
     cullForest(camera.position, (scene.fog as THREE.Fog).far);
     pipeline.render();
+    // The first frame is drawn: on the start line.
+    if (hideLoading) race?.ready();
     hideLoading?.();
     hideLoading = null;
     (window as unknown as { __afterRender?: () => void }).__afterRender?.();

@@ -1,0 +1,167 @@
+/**
+ * A stage driven in a party room: tells the room when this car is on the start line, holds it there until
+ * the room's countdown is over, sends its position and draws the other drivers as ghosts, and reports the
+ * time. main.ts calls it from the game loop.
+ */
+
+import * as THREE from 'three/webgpu';
+import type { Car, Input } from '../physics/car';
+import type { CarParams } from '../physics/params';
+import { formatTime } from '../hud';
+import { buildGhostMesh } from '../render/ghostMesh';
+import type { PartyClient } from './client';
+import { POSE_HZ, type Pose, type RoomView } from './protocol';
+
+/** Ghosts are drawn this far behind the newest position, so there is always a later one to move towards. */
+const DELAY_MS = 200;
+/** A ghost not heard from for this long (closed tab, lost connection) is hidden. */
+const STALE_MS = 2_000;
+const SAMPLES = 20;
+/** On the start line: brakes on. */
+export const HOLD: Input = { throttle: 0, brake: 1, steer: 0, handbrake: 1 };
+
+interface Ghost {
+  mesh: THREE.Group;
+  /** Positions in order of arrival, with when they arrived (performance.now()). */
+  samples: { at: number; p: Pose }[];
+}
+
+const round = (v: number, d: number) => Math.round(v * d) / d;
+const qa = new THREE.Quaternion();
+const qb = new THREE.Quaternion();
+
+export class PartyRace {
+  /** When the start is, by performance.now(); null until everyone is on the start line. */
+  private goAt: number | null = null;
+  /** When the finish window closes, by performance.now(). */
+  private finishBy: number | null = null;
+  private lastPoseAt = 0;
+  private ghosts = new Map<number, Ghost>();
+  private el = document.getElementById('party')!;
+  private done = false;
+  /** Called when the room changes, e.g. to redraw the results. */
+  onRoom: (room: RoomView) => void = () => {};
+
+  constructor(
+    readonly client: PartyClient,
+    readonly leg: number,
+    private readonly scene: THREE.Scene,
+    private readonly params: CarParams,
+  ) {
+    client.onRoom = (r) => this.receive(r);
+    client.onPose = (id, _s, p) => this.ghost(id).samples.push({ at: performance.now(), p });
+    if (client.room) this.receive(client.room);
+  }
+
+  get room(): RoomView {
+    return this.client.room!;
+  }
+
+  /** The stage is over for everyone: all in, or the finish window closed. */
+  get over() {
+    return this.room.leg !== this.leg || this.room.phase === 'results' || this.room.phase === 'final';
+  }
+
+  /** The car waits on the start line until the countdown is over. */
+  get holding() {
+    return this.goAt === null || performance.now() < this.goAt;
+  }
+
+  /** The car is on the start line, after loading. */
+  ready() {
+    this.client.send({ t: 'ready', leg: this.leg });
+  }
+
+  finish(time: number) {
+    this.done = true;
+    this.client.send({ t: 'finish', leg: this.leg, time });
+  }
+
+  retire() {
+    this.done = true;
+    this.client.send({ t: 'retire', leg: this.leg });
+  }
+
+  leave() {
+    this.client.leave();
+  }
+
+  /** Each frame: sends this car's position (and how far along the stage it is), moves the ghosts and shows the countdown. */
+  update(car: Car, along: number) {
+    const now = performance.now();
+    if (!this.done && this.room.phase === 'racing' && now - this.lastPoseAt >= 1000 / POSE_HZ) {
+      this.lastPoseAt = now;
+      const { pos: x, quat: q } = car;
+      this.client.send({
+        t: 'pose',
+        s: round(along, 10),
+        p: [round(x.x, 1e3), round(x.y, 1e3), round(x.z, 1e3), round(q.x, 1e4), round(q.y, 1e4), round(q.z, 1e4), round(q.w, 1e4)],
+      });
+    }
+    const at = now - DELAY_MS;
+    for (const [id, g] of this.ghosts) {
+      const player = this.room.players.find((p) => p.id === id);
+      const s = g.samples;
+      if (s.length > SAMPLES) s.splice(0, s.length - SAMPLES);
+      g.mesh.visible = !!player && player.times.length <= this.leg && s.length > 0 && now - s.at(-1)!.at < STALE_MS;
+      if (!g.mesh.visible) continue;
+      // The two positions around `at`; before the first or after the last, the nearest one.
+      let i = s.findIndex((x) => x.at > at);
+      if (i === -1) i = s.length;
+      const a = s[Math.max(0, i - 1)]!;
+      const b = s[Math.min(s.length - 1, i)]!;
+      const u = b.at > a.at ? Math.min(1, Math.max(0, (at - a.at) / (b.at - a.at))) : 0;
+      g.mesh.position.set(a.p[0] + (b.p[0] - a.p[0]) * u, a.p[1] + (b.p[1] - a.p[1]) * u, a.p[2] + (b.p[2] - a.p[2]) * u);
+      g.mesh.quaternion.slerpQuaternions(qa.set(a.p[3], a.p[4], a.p[5], a.p[6]), qb.set(b.p[3], b.p[4], b.p[5], b.p[6]), u);
+    }
+    this.el.innerHTML = this.banner(now);
+  }
+
+  /** The big text in the middle: waiting, the countdown, and how long the finish stays open. */
+  private banner(now: number) {
+    if (this.over) return '';
+    if (this.goAt === null) {
+      const waiting = this.room.players.filter((p) => !p.ready && p.connected).length;
+      return `<div class="small">Väntar på ${waiting === 1 ? '1 förare' : `${waiting} förare`}…</div>`;
+    }
+    const left = this.goAt - now;
+    if (left > 0) return `<div class="count">${Math.ceil(left / 1000)}</div>`;
+    if (left > -800) return '<div class="count go">KÖR!</div>';
+    if (this.finishBy !== null) return `<div class="small">Målet stänger om ${Math.max(0, Math.ceil((this.finishBy - now) / 1000))} s</div>`;
+    return '';
+  }
+
+  private ghost(id: number): Ghost {
+    let g = this.ghosts.get(id);
+    if (!g) {
+      g = { mesh: buildGhostMesh(this.params), samples: [] };
+      this.scene.add(g.mesh);
+      this.ghosts.set(id, g);
+    }
+    return g;
+  }
+
+  private receive(r: RoomView) {
+    const now = performance.now();
+    if (r.phase === 'racing' && r.leg === this.leg) {
+      // Taken again on every view, so it follows the server's clock rather than drifting with this one.
+      this.goAt = now + r.startInMs!;
+      this.finishBy = r.finishInMs === null ? null : now + r.finishInMs;
+    }
+    this.onRoom(r);
+  }
+
+  /** The stage's times so far: finished first, by time, then those still driving, then DNFs. */
+  resultsHtml() {
+    const rows = this.room.players
+      .map((p) => ({ p, t: p.times[this.leg] }))
+      .sort((a, b) => (a.t ?? (a.t === null ? Infinity : 1e9)) - (b.t ?? (b.t === null ? Infinity : 1e9)));
+    const fastest = rows[0]?.t;
+    return `<table class="specs">${rows
+      .map(({ p, t }, i) => {
+        const time = t === undefined ? 'kör…' : t === null ? 'bröt' : `${formatTime(t)}${i > 0 && fastest ? ` <span class="behind">+${(t - fastest).toFixed(2)}</span>` : ''}`;
+        return `<tr><th>${t ? `${i + 1}. ` : ''}${p.name}${p.id === this.client.you ? ' (du)' : ''}</th><td>${time}</td></tr>`;
+      })
+      .join('')}</table>`;
+  }
+}
