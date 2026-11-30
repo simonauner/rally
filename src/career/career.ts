@@ -262,11 +262,17 @@ export const UPGRADES: Upgrade[] = [
     id: 'arb',
     sponsor: { name: 'Stagab', fg: '#1b1b1b' },
     group: 'Fjädring',
-    name: 'Kraftigare krängningshämmare',
+    name: 'Ställbara krängningshämmare',
     price: 1500,
-    effect: '+25 % krängningsstyvhet',
-    apply: (p) => {
-      p.susp = { ...p.susp, arbFront: p.susp.arbFront * 1.25, arbRear: p.susp.arbRear * 1.25 };
+    effect: 'Ställs i garaget: styvare fram ger understyrning, styvare bak överstyrning',
+    settings: [
+      { name: 'Båda', effect: '+25 % krängningsstyvhet fram och bak' },
+      { name: 'Fram', effect: '+40 % fram: stabil och förutsägbar, men understyr' },
+      { name: 'Bak', effect: '+40 % bak: vrider in villigt, men bakvagnen släpper lättare' },
+    ],
+    apply: (p, s) => {
+      const [f, r] = ([[1.25, 1.25], [1.4, 1], [1, 1.4]] as const)[s]!;
+      p.susp = { ...p.susp, arbFront: p.susp.arbFront * f, arbRear: p.susp.arbRear * r };
     },
   },
   {
@@ -288,11 +294,17 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Justerbar wastegate',
     price: 3000,
-    effect: '+8 % vridmoment över 3 500 rpm',
+    effect: 'Laddtrycket ställs i garaget: högre tryck ger mer effekt men längre turbohål',
     fits: turbo,
-    apply: (p) => {
-      torque(p, (rpm) => (rpm >= 3500 ? 1.08 : 1));
-      tuneTurbo(p, { bar: p.engine.turbo!.bar * 1.15 });
+    settings: [
+      { name: 'Medel', effect: '+8 % vridmoment över 3 500 rpm' },
+      { name: 'Lågt', effect: '+3 % vridmoment över 3 500 rpm, och laddtrycket byggs upp 10 % snabbare' },
+      { name: 'Högt', effect: '+12 % vridmoment över 3 500 rpm, men laddtrycket byggs upp 15 % långsammare' },
+    ],
+    apply: (p, s) => {
+      const [t, bar, spool] = ([[1.08, 1.15, 1], [1.03, 1.05, 0.9], [1.12, 1.25, 1.15]] as const)[s]!;
+      torque(p, (rpm) => (rpm >= 3500 ? t : 1));
+      tuneTurbo(p, { bar: p.engine.turbo!.bar * bar, spool: p.engine.turbo!.spool * spool });
     },
   },
   {
@@ -454,8 +466,14 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Programmerbar motorstyrning',
     price: 6000,
-    effect: '+5 % vridmoment över 3 000 rpm',
-    apply: (p) => torque(p, (rpm) => (rpm >= 3000 ? 1.05 : 1)),
+    effect: 'Motorkartan väljs i garaget: mjuk för halt underlag, aggressiv för fart',
+    settings: [
+      { name: 'Standard', effect: '+5 % vridmoment över 3 000 rpm' },
+      { name: 'Mjuk', effect: '−8 % vridmoment under 4 000 rpm: lättare att hålla greppet på is och lera' },
+      { name: 'Aggressiv', effect: '+9 % vridmoment över 4 500 rpm, men −3 % under 3 000' },
+    ],
+    apply: (p, s) =>
+      torque(p, [(rpm: number) => (rpm >= 3000 ? 1.05 : 1), (rpm: number) => (rpm < 4000 ? 0.92 : 1.03), (rpm: number) => (rpm >= 4500 ? 1.09 : rpm < 3000 ? 0.97 : 1.03)][s]!),
   },
   {
     tier: 2,
@@ -498,11 +516,16 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Lamellspärr',
     price: 7000,
-    effect: 'Nästan låst diff: drar rakt ut ur kurvorna men vill gå rakt fram',
+    effect: 'Låsningen ställs i garaget med fler eller färre lameller',
     // Locks both the front and rear axle on a 4WD car and only makes it understeer more.
     fits: (p) => !awd(p),
-    apply: (p) => {
-      p.diff = { lock: Math.max(p.diff.lock, 0.75), preload: Math.max(p.diff.preload, 120) };
+    settings: [
+      { name: 'Hård', effect: 'Nästan låst diff: drar rakt ut ur kurvorna men vill gå rakt fram' },
+      { name: 'Mjuk', effect: 'Mindre låsning: vrider in lättare, men innerhjulet spinner mer' },
+    ],
+    apply: (p, s) => {
+      const [lock, preload] = s === 1 ? [0.6, 80] : [0.75, 120];
+      p.diff = { lock: Math.max(p.diff.lock, lock), preload: Math.max(p.diff.preload, preload) };
     },
   },
   {

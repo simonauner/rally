@@ -345,6 +345,20 @@ const CAR = 'Kvarn 240 GL';
       hSoft.susp.rebound < hHard.susp.rebound && hSoft.susp.kFront === hHard.susp.kFront && hSoft.susp.kFront > hStock.susp.kFront,
     `damping ${kSoft.susp.bump.toFixed(0)}–${kHard.susp.bump.toFixed(0)}`,
   );
+  const kTurbo = CARS.find((m) => m.make().name === 'Kvarn 240 Turbo')!.make();
+  const [gLow, gMid, gHigh] = [2, 1, 3].map((wastegate) => applyUpgrades(kTurbo, { wastegate }));
+  const [ecuStd, ecuSoft, ecuHard] = [1, 2, 3].map((ecu) => applyUpgrades(hStock, { ecu }));
+  const [arbBoth, arbFront, arbRear] = [1, 2, 3].map((arb) => applyUpgrades(kStock, { arb }));
+  const hRs = CARS.find((m) => m.make().name === 'Henry 1800 RS')!.make();
+  const [lsdHard, lsdSoft] = [1, 2].map((platelsd) => applyUpgrades(hRs, { platelsd }));
+  check(
+    'settings: wastegate, engine map, anti-roll bars and plate diff',
+    gLow.engine.turbo!.bar < gMid.engine.turbo!.bar && gMid.engine.turbo!.bar < gHigh.engine.turbo!.bar && gLow.engine.turbo!.spool < gHigh.engine.turbo!.spool &&
+      ecuSoft.engine.curveNm[2]! < ecuStd.engine.curveNm[2]! && Math.max(...ecuHard.engine.curveNm) > Math.max(...ecuStd.engine.curveNm) &&
+      arbFront.susp.arbFront > arbBoth.susp.arbFront && arbFront.susp.arbRear === kStock.susp.arbRear && arbRear.susp.arbRear > arbBoth.susp.arbRear &&
+      lsdSoft.diff.lock < lsdHard.diff.lock,
+    `boost ${gLow.engine.turbo!.bar.toFixed(2)}–${gHigh.engine.turbo!.bar.toFixed(2)} bar`,
+  );
   const briefStable = migrateCareer({ ...newCareer(), garage: { [B]: { upgrades: { stablecentre: 1 } } } });
   check('settings: the brief stable centre diff part is refunded', briefStable.money === START_MONEY + 8000 && JSON.stringify(briefStable.garage[B]!.upgrades) === '{}', `${briefStable.money} kr`);
   check('parts by drivetrain and the remaining cars', newFit, upgradesFor(CAR).map((u) => u.id).join(', '));
