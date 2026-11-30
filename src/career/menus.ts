@@ -918,7 +918,7 @@ const MEDAL_COLORS = [
 ];
 
 /** Shiny trophy in gold, silver or bronze for places 1–3, otherwise just the number. */
-function trophy(place: number) {
+export function trophy(place: number) {
   const c = MEDAL_COLORS[place - 1];
   if (!c) return `<span class="trophy">${place}.</span>`;
   const id = `trophy${place}`;

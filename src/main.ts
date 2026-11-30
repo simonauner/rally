@@ -7,7 +7,8 @@ import { CONTROLS_TABLE, Hud, resultHtml } from './hud';
 import { CoDriver } from './codriver';
 import { settings, showSettings, showWelcome } from './settings';
 import { Controls } from './input';
-import { showLoading, showMenu } from './menu';
+import { applause, showLoading, showMenu } from './menu';
+import { confetti } from './confetti';
 import { menuScene, type MenuScene } from './menuScene';
 import { account, localChanged, restore, startSync, syncAvailable, syncStatus } from './account/sync';
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
@@ -627,24 +628,55 @@ async function main() {
   let prizeHtml = '';
   /** The leaderboard after the latest weekly challenge run was submitted. */
   let weeklyResult: Promise<WeeklyResult> | null = null;
-  /** The party stage's finish: the times so far, updated as the others come in. */
+  /** On to the party's next stage; the reload rejoins the room (see partyMenu). */
+  const goToParty = (code: string) => void (location.href = `${location.pathname}?party=${code}${forceWebGL ? '&webgl' : ''}`);
+  /**
+   * The party stage's finish: the times so far, updated as the others come in; then the stage result with the
+   * standings and, for the host, the next stage; after the last stage the final standings.
+   */
   const showPartyFinish = async (race: PartyRace) => {
+    const stages = race.room.config!.stages.length;
+    const title = party!.championship?.name ?? stageDef.name;
     for (;;) {
+      if (race.moved) return goToParty(race.client.code);
+      const { phase } = race.room;
       const over = race.over;
-      const ended = new Promise<'over'>((resolve) => {
+      const final = phase === 'final';
+      const host = race.isHost;
+      // Redrawn when the stage ends, the room goes on, or this player becomes the host.
+      const changed = new Promise<'redraw'>((resolve) => {
         race.onRoom = () => {
           const el = document.getElementById('party-results');
           if (el) el.innerHTML = race.resultsHtml();
-          if (race.over) resolve('over');
+          if (race.over !== over || race.moved || race.isHost !== host || race.room.phase !== phase) resolve('redraw');
         };
       });
-      const c = await showMenu<'leave' | 'over'>({
-        title: over ? 'Resultat' : timer.state === 'finished' ? 'Mål' : 'Bröt',
+      const own = timer.state === 'finished' ? resultHtml(timer, previousBest) : '<div>Du bröt etappen.</div>';
+      const place = race.place;
+      if (final) {
+        // A screen of its own, as at the end of a championship in the career.
+        document.body.classList.add('final-results');
+        applause();
+        if (place === 1 && race.room.players.length > 1) confetti();
+      }
+      const c = await showMenu<'leave' | 'next' | 'redraw'>({
+        title: final ? title : over ? `Etapp ${race.leg + 1} av ${stages}` : timer.state === 'finished' ? 'Mål' : 'Bröt',
+        subtitle: final ? 'Slutresultat' : over ? stageDef.name : undefined,
         side: true,
-        body: `${timer.state === 'finished' ? resultHtml(timer, previousBest) : '<div>Du bröt etappen.</div>'}${over ? '' : '<div>Väntar på de andra…</div>'}<div id="party-results">${race.resultsHtml()}</div>`,
-        items: [{ label: 'Lämna rummet', value: 'leave', confirm: () => 'Lämna rummet?' }],
-        until: over ? undefined : ended,
+        body: final
+          ? `<div>${place === 1 ? '<b class="ahead">Du vann!</b>' : `Du kom <b>${place}:a</b> av ${race.room.players.length}.`}</div>${stages > 1 ? race.standingsHtml() : race.resultsHtml()}`
+          : `${own}${over ? '' : '<div>Väntar på de andra…</div>'}<div id="party-results">${race.resultsHtml()}</div>${over && !host ? '<div>Värden startar nästa etapp.</div>' : ''}`,
+        aside: over && !final && stages > 1 ? `<h1>Ställning</h1><div class="subtitle">efter ${race.leg + 1} av ${stages} etapper</div><div class="body">${race.standingsHtml()}</div>` : undefined,
+        items: [
+          ...(over && !final && host
+            ? [{ label: 'Nästa etapp', value: 'next' as const, denied: () => (race.nextInMs > 0 ? `Alla ser resultatet ${Math.ceil(race.nextInMs / 1000)} s till` : false) }]
+            : []),
+          final ? { label: 'Avsluta', value: 'leave' as const } : { label: 'Lämna rummet', value: 'leave' as const, confirm: () => 'Lämna rummet?' },
+        ],
+        until: final ? undefined : changed,
       });
+      document.body.classList.remove('final-results');
+      if (c === 'next') race.next();
       if (c === 'leave') {
         race.leave();
         return goToMainMenu();

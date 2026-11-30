@@ -7,11 +7,13 @@
 import * as THREE from 'three/webgpu';
 import type { Car, Input } from '../physics/car';
 import type { CarParams } from '../physics/params';
+import { trophy } from '../career/menus';
 import { formatTime } from '../hud';
 import { START_S } from '../physics/stage';
 import { buildGhostMesh } from '../render/ghostMesh';
 import type { PartyClient } from './client';
 import { POSE_HZ, type Pose, type RoomView } from './protocol';
+import { standings } from './room';
 
 /** Ghosts are drawn this far behind the newest position, so there is always a later one to move towards. */
 const DELAY_MS = 200;
@@ -36,6 +38,8 @@ export class PartyRace {
   private goAt: number | null = null;
   /** When the finish window closes, by performance.now(). */
   private finishBy: number | null = null;
+  /** When the host may go on to the next stage, by performance.now(). */
+  private nextAt: number | null = null;
   private lastPoseAt = 0;
   private ghosts = new Map<number, Ghost>();
   private el = document.getElementById('party')!;
@@ -64,6 +68,30 @@ export class PartyRace {
   /** The stage is over for everyone: all in, or the finish window closed. */
   get over() {
     return this.room.leg !== this.leg || this.room.phase === 'results' || this.room.phase === 'final';
+  }
+
+  /** The room has gone on to the next stage. */
+  get moved() {
+    return this.room.leg !== this.leg;
+  }
+
+  get isHost() {
+    return this.room.players.some((p) => p.id === this.client.you && p.host);
+  }
+
+  /** Until the host may go on to the next stage. */
+  get nextInMs() {
+    return Math.max(0, (this.nextAt ?? Infinity) - performance.now());
+  }
+
+  /** This player's place in the standings after this stage. */
+  get place() {
+    return standings(this.room.players, this.leg + 1).findIndex((s) => s.id === this.client.you) + 1;
+  }
+
+  /** The host goes on to the next stage. */
+  next() {
+    this.client.send({ t: 'next', leg: this.leg });
   }
 
   /** The car waits on the start line until the countdown is over. */
@@ -174,6 +202,7 @@ export class PartyRace {
       this.goAt = now + r.startInMs!;
       this.finishBy = r.finishInMs === null ? null : now + r.finishInMs;
     }
+    if (r.nextInMs !== null) this.nextAt = now + r.nextInMs;
     this.onRoom(r);
   }
 
@@ -189,5 +218,20 @@ export class PartyRace {
         return `<tr><th>${t ? `${i + 1}. ` : ''}${p.name}${p.id === this.client.you ? ' (du)' : ''}</th><td>${time}</td></tr>`;
       })
       .join('')}</table>`;
+  }
+
+  /** The championship standings after this stage: total time and gap to the leader, a DNF counted as in standings(). */
+  standingsHtml() {
+    const table = standings(this.room.players, this.leg + 1);
+    const lead = table[0]!.total;
+    const rows = table
+      .map((s, i) => {
+        const name = s.id === this.client.you ? `<b>${s.name}</b>` : s.name;
+        const gap = i === 0 ? formatTime(s.total) : `+${(s.total - lead).toFixed(2)}`;
+        const dnfs = s.dnfs ? ` <span class="behind">${s.dnfs === 1 ? '1 bruten' : `${s.dnfs} brutna`}</span>` : '';
+        return `<tr${s.id === this.client.you ? ' class="ahead"' : ''}><th>${trophy(i + 1)}${name}${dnfs}</th><td>${gap}</td></tr>`;
+      })
+      .join('');
+    return `<table class="specs standings"><tr><th></th><td>totalt</td></tr>${rows}</table>`;
   }
 }
