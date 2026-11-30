@@ -150,10 +150,12 @@
       /* The pause menu's stage card: narrower and lower than before the start, so the pair stays centred clear of the HUD. */
       #menu.pair .panel:has(> .body > .map) { width: min(760px, calc(100vw - 32px)); }
       #menu.pair .body > .map { max-height: 55vh; }
+      /* Beside a stage card headed by its rally, an empty line of the same size above the choices' heading lines it up with the stage's name. */
+      #menu .panel:has(> h1 > small.rally) ~ .panel.aside > h1::before { content: '\a0'; display: block; font-size: 22px; -webkit-text-stroke-width: 5px; }
       /* Too narrow for both side by side (760 + 16 + 460 px): the pause choices above the card, not below the fold. */
-      @media (max-width: 1259px) { #menu.pair .panel.aside:has(.items) { order: -1; } }
+      @media (max-width: 1259px) { #menu.pair .panel.aside:has(.items) { order: -1; } #menu.pair .panel.aside > h1::before { display: none; } }
       /* The same before a championship stage, where the card is wider (900 + 16 + 460 px plus 4vw padding on each side). */
-      @media (max-width: 1495px) { #menu.side .panel.aside:has(.items) { order: -1; } }
+      @media (max-width: 1495px) { #menu.side .panel.aside:has(.items) { order: -1; } #menu.side .panel.aside > h1::before { display: none; } }
       #menu .recovery { margin: 12px 0; font-size: 18px; font-weight: 700; letter-spacing: 0.04em; word-break: break-all; user-select: all; }
       #menu input { display: block; width: 100%; box-sizing: border-box; margin-top: 14px; padding: 10px 12px; font: inherit; font-size: 15px; color: #fff; background: var(--card); border: 2px solid #fff4; border-radius: 4px; text-transform: uppercase; }
       #menu .loading { margin-top: 14px; display: flex; align-items: center; gap: 10px; font-size: 15px; }
