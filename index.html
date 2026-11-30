@@ -52,29 +52,40 @@
       /* The main menu shows the corner with the cars (menuScene.ts) behind it. */
       body.menu-scene #menu.solid { background: none; }
       /* Above #menu (z-index 2000). */
-      #menu-cars-mute, #garage-lights { position: fixed; left: 12px; top: 12px; z-index: 2001; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #1b1b1b; border: none; border-radius: 50%; background: #fffc; box-shadow: 0 2px 8px #0003; cursor: pointer; }
+      #menu-cars-mute, #garage-lights { position: fixed; left: 12px; top: 12px; z-index: 2001; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #fff; border: none; border-radius: 50%; background: #000000d9; cursor: pointer; }
       #menu-cars-mute[hidden] { display: none; }
       /* The HUD boxes are empty until the game starts; otherwise empty white boxes show over the menu scene. */
       :is(#help, #damage):empty { display: none; }
-      #menu .panel { max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; min-width: 320px; max-width: min(560px, calc(100vw - 32px)); background: #fffe; border-radius: 12px; padding: 24px 28px; box-shadow: 0 8px 32px #0003; color: #1b1b1b; }
-      #menu h1 { margin: 0; font-size: 34px; letter-spacing: 0.08em; }
-      #menu .subtitle { margin-top: 2px; opacity: 0.7; font-size: 13px; }
-      #menu .body { margin-top: 14px; font-size: 13px; line-height: 1.7; }
+      /* Menus: no panel behind them. The heading floats as white text with a black outline (like the clock and the notes);
+         buttons and text sit on slanted cards of a slightly see-through black. */
+      #menu { --card: #000000d9; --pick: #f2c230; --skew: skewX(-10deg); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+      /* The padding leaves room for the slanted buttons' corners, which the panel's scrolling would otherwise clip. */
+      #menu .panel { max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; min-width: 320px; max-width: min(560px, calc(100vw - 32px)); padding: 4px 8px; color: #fff; }
+      #menu h1 { margin: 0; font-size: 40px; font-weight: 900; font-style: italic; letter-spacing: 0.04em; color: #fff; -webkit-text-stroke: 7px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #menu .subtitle { margin-top: 2px; font-size: 14px; font-weight: 700; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+      #menu :is(.body, .loading), #menu .aside > .map:only-child { background: var(--card); border-radius: 4px; padding: 12px 16px; box-sizing: border-box; }
+      #menu .body { margin-top: 14px; font-size: 14px; font-weight: 500; line-height: 1.7; }
       #menu .items { margin-top: 18px; display: flex; flex-direction: column; gap: 6px; }
-      #menu button { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font: inherit; font-size: 17px; text-align: left; padding: 10px 14px; border: 2px solid transparent; border-radius: 8px; background: #0000000d; color: inherit; cursor: pointer; }
-      #menu button.selected { border-color: #1b1b1b; background: #fff; }
+      #menu button { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font: inherit; font-size: 17px; font-weight: 800; text-align: left; padding: 10px 14px; border: none; border-radius: 0; background: var(--card); color: #fff; cursor: pointer; transform: var(--skew); }
+      /* The text stands upright in the slanted button. */
+      #menu button > * { transform: skewX(10deg); }
+      #menu button.selected { background: var(--pick); color: #111; }
       /* Row flipped to confirm (MenuItem.confirm): flips around its horizontal axis. */
-      #menu button.flipped { align-items: center; background: #1b1b1b; color: #fff; border-color: #1b1b1b; animation: flip 0.22s ease-out; }
+      #menu button.flipped { align-items: center; background: #000c; color: #fff; animation: flip 0.22s ease-out; }
       #menu button.unflip { animation: flip 0.22s ease-out; }
-      @keyframes flip { from { transform: perspective(600px) rotateX(-90deg); } }
+      @keyframes flip { from { transform: perspective(600px) rotateX(-90deg) var(--skew); } }
       /* Locked choice: the row shakes its head. */
       #menu button.shake { animation: shake 0.45s ease-in-out; }
-      @keyframes shake { 15% { transform: translateX(-7px); } 35% { transform: translateX(6px); } 55% { transform: translateX(-4px); } 75% { transform: translateX(2px); } }
+      @keyframes shake { 15% { transform: translateX(-7px) var(--skew); } 35% { transform: translateX(6px) var(--skew); } 55% { transform: translateX(-4px) var(--skew); } 75% { transform: translateX(2px) var(--skew); } }
       #menu button.flipped .choices { display: flex; gap: 6px; }
       #menu button.flipped .choices b { padding: 2px 12px; border: 2px solid #fff6; border-radius: 6px; font-weight: 600; }
-      #menu button.flipped .choices b.on { background: #fff; color: #1b1b1b; border-color: #fff; }
-      #menu button.pic { justify-content: flex-start; align-items: center; min-width: min(500px, calc(100vw - 88px)); box-sizing: border-box; padding: 8px 14px 8px 8px; }
-      #menu button.pic .thumb { flex: none; width: 48%; align-self: stretch; min-height: 120px; border-radius: 6px; background: var(--img) center / cover; }
+      #menu button.flipped .choices b.on { background: var(--pick); color: #111; border-color: var(--pick); }
+      /* Tall picture buttons stick out further at the slanted corners (tan 10° of half the height); room so the panel's scrolling doesn't cut them. */
+      #menu .panel:has(button.pic) { padding-inline: 24px; }
+      /* The picture fills the button's left part and is cut off by its slanted edge. */
+      #menu button.pic { justify-content: flex-start; align-items: center; min-width: min(500px, calc(100vw - 88px)); box-sizing: border-box; padding: 0 14px 0 0; overflow: hidden; }
+      /* Upright like the text, and reaching past the slanted edge (tan 10° of half the height) so no corner shows. */
+      #menu button.pic .thumb { flex: none; width: 48%; align-self: stretch; min-height: 120px; margin-left: -40px; padding-left: 40px; background: var(--img) center / cover; }
       #menu button.pic .note { margin-top: 6px; font-size: 13px; line-height: 1.6; }
       #menu button.pic .note > span { display: block; }
       #menu button.pic .note b { display: block; margin-top: 4px; }
@@ -102,9 +113,9 @@
       #menu.pair { flex-wrap: wrap; align-content: safe center; padding: 16px 0; box-sizing: border-box; align-items: stretch; gap: 16px; overflow-y: auto; }
       #menu.pair .panel { width: 460px; max-height: none; }
       #menu .recovery { margin: 12px 0; font-size: 18px; font-weight: 700; letter-spacing: 0.04em; word-break: break-all; user-select: all; }
-      #menu input { display: block; width: 100%; box-sizing: border-box; margin-top: 14px; padding: 10px 12px; font: inherit; font-size: 15px; border: 2px solid #1b1b1b33; border-radius: 8px; text-transform: uppercase; }
-      #menu .loading { margin-top: 16px; display: flex; align-items: center; gap: 10px; font-size: 15px; }
-      #menu .spinner { width: 18px; height: 18px; border: 3px solid #1b1b1b33; border-top-color: #1b1b1b; border-radius: 50%; animation: spin 0.8s linear infinite; }
+      #menu input { display: block; width: 100%; box-sizing: border-box; margin-top: 14px; padding: 10px 12px; font: inherit; font-size: 15px; color: #fff; background: var(--card); border: 2px solid #fff4; border-radius: 4px; text-transform: uppercase; }
+      #menu .loading { margin-top: 14px; display: flex; align-items: center; gap: 10px; font-size: 15px; }
+      #menu .spinner { width: 18px; height: 18px; border: 3px solid #fff4; border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; }
       @keyframes spin { to { transform: rotate(360deg); } }
       #menu .specs { margin-top: 10px; border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
       #menu .specs th { text-align: left; font-weight: 600; padding: 3px 14px 3px 0; white-space: nowrap; vertical-align: top; }
@@ -124,7 +135,7 @@
         #menu.side:has(.more)::before { flex: 1 0 0; }
         #menu.side .panels:has(.more) { justify-content: center; }
         #menu .panel:not(.open) .more { display: none; }
-        #menu .details { display: block; margin-top: 10px; padding: 8px 14px; border-radius: 8px; background: #0000000d; text-align: center; font-size: 15px; cursor: pointer; user-select: none; }
+        #menu .details { display: block; margin-top: 10px; padding: 8px 14px; border-radius: 4px; background: var(--card); font-weight: 700; text-align: center; font-size: 15px; cursor: pointer; user-select: none; }
         #menu .details::after { content: 'Visa detaljer'; }
         #menu .panel.open .details::after { content: 'Dölj detaljer'; }
       }
@@ -132,7 +143,7 @@
       #menu .car-nav b { flex: 1; text-align: center; }
       #menu .car-nav small { font-size: 12px; opacity: 0.6; }
       #menu .car-extra { margin: -4px 0 8px; font-size: 12px; opacity: 0.6; text-align: center; }
-      #menu .car-nav span { padding: 2px 12px; border-radius: 8px; background: #0000000d; cursor: pointer; user-select: none; }
+      #menu .car-nav span { padding: 2px 12px; border-radius: 4px; background: #ffffff1f; cursor: pointer; user-select: none; }
       #menu .trophy { display: inline-block; width: 20px; height: 20px; margin-right: 6px; vertical-align: middle; text-align: right; font-size: 13px; line-height: 20px; }
       #menu .trophies { margin-bottom: 10px; }
       #menu .trophies .trophy { width: 30px; height: 30px; margin-right: 0; }
@@ -145,16 +156,21 @@
       #menu .trophies .won .stars { font-size: 15px; }
       #menu .missing .stars { opacity: .25; filter: grayscale(1); }
       /* Stage position; gold, silver and bronze shine like the trophies. */
-      #menu .pos { display: inline-block; width: 18px; height: 18px; margin-left: 8px; border-radius: 50%; text-align: center; font-size: 10px; font-weight: 700; line-height: 18px; vertical-align: 1px; color: #1b1b1bb0; background: #0000000f; box-shadow: inset 0 0 0 1px #0000001a; }
+      #menu .pos { display: inline-block; width: 18px; height: 18px; margin-left: 8px; border-radius: 50%; text-align: center; font-size: 10px; font-weight: 700; line-height: 18px; vertical-align: 1px; color: #fffc; background: #ffffff1f; box-shadow: inset 0 0 0 1px #fff3; }
       #menu th .pos { margin: 0 8px 0 0; }
       #menu .pos.p1 { color: #5a4100; background: radial-gradient(circle at 35% 30%, #fff6b0, #f2c200 55%, #a87b00); }
       #menu .pos.p2 { color: #3d434b; background: radial-gradient(circle at 35% 30%, #fff, #c9ced6 55%, #7d848f); }
       #menu .pos.p3 { color: #4a2a0f; background: radial-gradient(circle at 35% 30%, #ffd9b0, #d4884a 55%, #8a4f1f); }
       #menu .prize { margin-top: 10px; font-size: 18px; font-weight: 700; }
       #menu .hint { margin-top: 8px; opacity: 0.6; font-size: 12px; }
-      #menu .corner { position: fixed; right: 12px; bottom: 8px; font-size: 11px; opacity: 0.45; }
-      #menu button small { font-size: 12px; opacity: 0.7; text-align: right; }
-      #menu button.locked { color: #1b1b1b80; }
+      #menu .corner { position: fixed; right: 12px; bottom: 8px; font-size: 11px; color: #fff; opacity: 0.6; text-shadow: 0 0 3px #000; }
+      /* Lighter than the HUD's colours so they read on the dark cards. */
+      #menu .ahead { color: #6fcf73; }
+      #menu .behind { color: #ff7a70; }
+      #menu button small { font-size: 12px; font-weight: 600; opacity: 0.7; text-align: right; }
+      #menu button.locked { color: #fff8; }
+      /* A locked choice can't be picked, so it only lightens a little instead of turning yellow. */
+      #menu button.locked.selected { background: #383838eb; color: #fff9; }
       #menu button.pic.locked .thumb { filter: grayscale(1) brightness(0.7); }
       #menu .lock { width: 0.9em; height: 0.9em; margin-left: 8px; vertical-align: -0.1em; }
       #menu button .note { display: block; margin-top: 2px; font-size: 12px; opacity: 0.7; }
