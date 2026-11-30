@@ -51,7 +51,9 @@
       #party .count { font-size: 120px; line-height: 1; }
       #party .go { color: #4caf50; }
       #party .small { font-size: 24px; -webkit-text-stroke-width: 4px; }
-      #leaders { position: fixed; right: 28px; top: 200px; bottom: 120px; width: 6px; pointer-events: none; }
+      /* Ends above the damage panel (about 162 px tall from the bottom, 314 px in debug). */
+      #leaders { position: fixed; right: 28px; top: 200px; bottom: 184px; width: 6px; pointer-events: none; }
+      body.debug #leaders { bottom: 336px; }
       #leaders .line { position: absolute; inset: 0; background: #fff; border: 2px solid #000; border-radius: 3px; }
       #leaders > div:not(.line) { position: absolute; right: -6px; transform: translateY(50%); padding-right: 22px; white-space: nowrap; color: #fff; font-size: 14px; font-weight: 700; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       #leaders > div:not(.line)::after { content: ''; position: absolute; right: 0; top: 50%; width: 14px; height: 14px; margin-top: -8px; border-radius: 50%; background: currentColor; border: 2px solid #000; }
@@ -199,7 +201,12 @@
       body:not(.debug) :is(#hud, #gg, .lil-gui.lil-root) { display: none; }
       /* The final championship result: only the car and the results panel. */
       body.final-results :is(#hud, #help, #gg, #gauges, #damage, #timer, #notes, #party, #leaders) { display: none; }
-      #damage { position: fixed; left: 12px; top: 112px; color: #1b1b1b; font-size: 12px; background: #fffb; padding: 8px 10px; border-radius: 8px; pointer-events: none; }
+      /* Bottom right, above the debug g-g circle when that is shown. */
+      #damage { position: fixed; right: 12px; bottom: 12px; background: #fffb; padding: 8px; border-radius: 8px; pointer-events: none; }
+      body.debug #damage { bottom: 164px; }
+      #damage svg { display: block; width: 72px; height: auto; }
+      #damage svg * { stroke: #1b1b1b; stroke-width: 1; }
+      #damage .shell { fill: #fff; }
     </style>
   </head>
   <body>

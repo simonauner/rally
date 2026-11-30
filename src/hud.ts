@@ -28,7 +28,7 @@ export const CONTROLS_TABLE = `<table class="specs">${CONTROLS.map(([k, a]) => `
 /** The same keys in the help box, in sequence so the box stays short. */
 const CONTROLS_HTML = CONTROLS.map(([k, a]) => `<b>${k}</b> ${a}`).join(' · ');
 
-/** The headlights' condition in words, for the damage panel and the service. */
+/** The headlights' condition in words, for the service. */
 export function lampStatus(lamps: number[]): string {
   const broken = lamps.map((l) => l >= LAMP_BROKEN);
   if (broken[0] && broken[1]) return 'båda trasiga';
@@ -37,8 +37,33 @@ export function lampStatus(lamps: number[]): string {
   return lamps.some((l) => l > 0.05) ? 'skadade' : 'hela';
 }
 
-/** The roof light bar's condition in words; it goes with the roof damage. */
-const lightBarStatus = (roof: number) => (roof >= LAMP_BROKEN ? 'trasig' : roof > 0.05 ? 'skadad' : 'hel');
+/** Green, yellow, orange, red: from whole to broken (or from cold to fading brakes). */
+const WEAR = ['#43a047', '#fdd835', '#fb8c00', '#e53935'];
+const wear = (v: number) => WEAR[v < 0.05 ? 0 : v < 0.3 ? 1 : v < 0.6 ? 2 : 3]!;
+/** Warm is fine; yellow from 150 °C below the fade point, orange as they start to fade, red once a stop gets longer. */
+const brakeWear = (temp: number, fade: number) => WEAR[temp < fade - 150 ? 0 : temp < fade ? 1 : temp < fade + 100 ? 2 : 3]!;
+
+/**
+ * The car seen from above, front up, for the damage panel: bumpers, sides, roof, engine, headlights, wheels
+ * and brake discs, each coloured by how worn it is. The parts carry data-part so update can recolour them.
+ */
+function damageSvg(p: CarParams): string {
+  const r = (part: string, x: number, y: number, w: number, h: number, rx = 2) =>
+    `<rect data-part="${part}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"/>`;
+  const wheels = p.wheels
+    .map((w, i) => {
+      const x = w.left ? 2 : 50;
+      const y = w.front ? 18 : 74;
+      return r(`wheel${i}`, x, y, 8, 18, 2) + `<circle data-part="brake${i}" cx="${w.left ? 15 : 45}" cy="${y + 9}" r="3.5"/>`;
+    })
+    .join('');
+  return `<svg viewBox="0 0 60 112" width="60" height="112">
+    <rect class="shell" x="10" y="6" width="40" height="100" rx="8"/>
+    ${r('front', 10, 10, 40, 8)}${r('lamp0', 13, 6, 9, 4, 1.5)}${r('lamp1', 38, 6, 9, 4, 1.5)}
+    ${r('engine', 20, 21, 20, 14)}
+    ${r('left', 10, 40, 6, 32)}${r('right', 44, 40, 6, 32)}${r('roof', 19, 44, 22, 26, 3)}
+    ${r('rear', 10, 94, 40, 10)}${wheels}</svg>`;
+}
 
 export class Hud {
   private hud = document.getElementById('hud')!;
@@ -55,6 +80,8 @@ export class Hud {
   /** Where the gear lever's knob is drawn right now; slides towards the selected gear. */
   private lever: { x: number; y: number } | null = null;
   private trail: [number, number][] = [];
+  /** The damage panel's parts by name, rebuilt when the car changes. */
+  private parts: { params: CarParams; el: Record<string, SVGElement> } | null = null;
   private frame = 0;
 
   constructor() {
@@ -95,13 +122,38 @@ export class Hud {
         <div>gas ${(input.throttle * 100).toFixed(0)} % · broms ${(input.brake * 100).toFixed(0)} % · ratt ${(car.steerAngle * 57.3).toFixed(0)}° · ${flags}</div>
         <div>kamera: ${cameraName}</div>
         <table id="wheels"><tr><th></th><td>last</td><td>slip</td><td>vinkel</td><td>grepp</td><td>underlag</td></tr>${rows}</table>`;
-      const d = car.damage;
-      const pct = (v: number) => (v * 100).toFixed(0);
-      this.damage.innerHTML = `<b>Skador</b><br/>fram ${pct(d.front)} % · bak ${pct(d.rear)} %<br/>vänster ${pct(d.left)} % · höger ${pct(d.right)} %<br/>tak ${pct(d.roof)} % · effekt ${(dtn.powerFactor * 100).toFixed(0)} %<br/>lyktor: ${lampStatus(car.lamps)}${car.params.lightBar ? ` · ljusramp: ${lightBarStatus(d.roof)}` : ''}`;
+      this.drawDamage(car);
     }
 
     this.drawGG(car);
     this.drawGauges(car.params, dtn.rpm, kmh, dtn.gear, dtn.boost);
+  }
+
+  private drawDamage(car: Car) {
+    const p = car.params;
+    if (this.parts?.params !== p) {
+      this.damage.innerHTML = damageSvg(p);
+      const el: Record<string, SVGElement> = {};
+      this.damage.querySelectorAll<SVGElement>('[data-part]').forEach((e) => (el[e.dataset.part!] = e));
+      this.parts = { params: p, el };
+    }
+    const d = car.damage;
+    const fill: Record<string, string> = {
+      front: wear(d.front),
+      rear: wear(d.rear),
+      left: wear(d.left),
+      right: wear(d.right),
+      roof: wear(d.roof),
+      // The engine loses up to 40 % of its power with the front damage.
+      engine: wear((1 - car.drivetrain.powerFactor) / 0.4),
+      lamp0: wear(car.lamps[0]!),
+      lamp1: wear(car.lamps[1]!),
+    };
+    car.wheels.forEach((w, i) => {
+      fill[`wheel${i}`] = wear(w.damage);
+      fill[`brake${i}`] = brakeWear(car.brakeTemp, p.brake.fadeTemp);
+    });
+    for (const [part, color] of Object.entries(fill)) this.parts.el[part]?.setAttribute('fill', color);
   }
 
   private drawGauges(params: CarParams, rpm: number, kmh: number, gearNo: number, boost: number) {
