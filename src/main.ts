@@ -236,7 +236,7 @@ async function main() {
     const won = new Set(CHAMPIONSHIPS.filter((c) => hasWon(career, c)).flatMap((c) => c.legs));
     const stages = legs + FULL_STAGES.filter((f) => f.legs!.every((leg) => won.has(leg))).length;
     const cars = freeCars().length;
-    return `${stages} av ${STAGES.length + FULL_STAGES.length} etapper, ${cars === 1 ? '1 bil' : `${cars} bilar`}`;
+    return `${stages} etapper och ${cars === 1 ? '1 bil' : `${cars} bilar`} upplåsta`;
   };
   /** The corner with the cars behind the menus, one for summer and one for winter; built the first time they are shown. */
   const backdrops = new Map<boolean, MenuScene>();
@@ -286,7 +286,7 @@ async function main() {
         items: [
           { label: 'Karriär', detail: formatMoney(loadCareer().career.money), value: 'career' },
           { label: 'Veckans utmaning', detail: thisWeek(), value: 'weekly' },
-          ...(syncAvailable ? [{ label: 'Party', detail: 'kör samtidigt som kompisar', value: 'party' as const }] : []),
+          ...(syncAvailable ? [{ label: 'Party', detail: 'tävla mot kompisar live', value: 'party' as const }] : []),
           { label: 'Fri körning', detail: freeDriveDetail(), value: 'stage' },
           { label: 'Testbana', detail: 'rundbana med alla underlag', value: 'test' },
           { label: 'Inställningar', value: 'settings' },
