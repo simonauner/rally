@@ -44,7 +44,7 @@ export function createGui(car: Car, places: [label: string, key: string][], acti
   test.add({ repair: actions.repair }, 'repair').name('Reparera bilen');
 
   const view = gui.addFolder('Visa');
-  view.add({ on: true }, 'on').name('Kraftvektorer (F3)').onChange(actions.toggleDebug);
+  view.add({ on: false }, 'on').name('Kraftvektorer (F3)').onChange(actions.toggleDebug);
 
   gui.close();
   gui.open();

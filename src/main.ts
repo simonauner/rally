@@ -396,7 +396,7 @@ async function main() {
   scene.add(dust.mesh);
   const debug = new DebugVectors();
   scene.add(debug.lines);
-  let showVectors = true; // the F3/GUI toggle; only visible when F1 debug mode is on
+  let showVectors = false; // the F3/GUI toggle, independent of F1 debug mode
 
   const controls = new Controls();
   const hud = new Hud();
@@ -757,7 +757,7 @@ async function main() {
       !!best?.ghost &&
       timer.state !== 'finished' &&
       sampleGhost(best.ghost, timer.state === 'running' ? timer.time : 0, ghostMesh.position, ghostMesh.quaternion);
-    debug.lines.visible = showVectors && document.body.classList.contains('debug');
+    debug.lines.visible = showVectors;
     debug.update(car);
     updateCamera(frameDt);
     sun.position.set(car.pos.x + light.sunOffset[0], car.pos.y + light.sunOffset[1], car.pos.z + light.sunOffset[2]);
