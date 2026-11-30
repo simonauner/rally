@@ -19,9 +19,9 @@ export const forcedLightning = () => new URLSearchParams(location.search).get('v
 export const isTyre = (v: string | null): v is TyreType => v !== null && Object.hasOwn(TYRE_GRIP, v);
 
 /**
- * The setup before the start: the tyres, with the stage's surface and the tyre with the best average grip preselected,
- * and the settings of the career car's adjustable parts (`car` only for a car from the career garage). Picking a tyre
- * starts; null = Tillbaka.
+ * The setup before the start: Starta etappen on top, then the tyres (the one with the best average grip on the stage's
+ * surface preselected) and the settings of the career car's adjustable parts (`car` only for a car from the career
+ * garage). Returns the chosen tyre at start; null = Tillbaka.
  */
 export async function pickTyre(stage: StageDef, weather: Weather, car?: string): Promise<TyreType | null> {
   const grip = (t: TyreType, s: SurfaceId) => TYRE_GRIP[t][s] * (WEATHER_GRIP[weather][s] ?? 1);
@@ -29,22 +29,21 @@ export async function pickTyre(stage: StageDef, weather: Weather, car?: string):
   shares.sort((a, b) => b[1] - a[1]);
   const best = bestTyre(stage);
   const tyres = (Object.keys(TYRE_GRIP) as TyreType[]).sort((a, b) => (a === best ? -1 : b === best ? 1 : 0));
-  let initial: TyreType | Upgrade | undefined;
+  const gripText = (t: TyreType) => shares.map(([s]) => `${SURFACES[s].name.toLowerCase()} ${grip(t, s).toFixed(2)}`).join(' · ');
+  let tyre = best;
+  let initial: 'start' | 'tyre' | Upgrade = 'start';
   for (;;) {
     const career = loadCareer().career;
     const parts = car ? upgradesFor(car).filter((u) => u.settings && levelOf(career, car, u.id)) : [];
-    const pick = await showMenu<TyreType | Upgrade | null>({
-      title: parts.length ? 'Inför etappen' : 'Däck',
+    const pick: 'start' | 'tyre' | Upgrade | null = await showMenu<'start' | 'tyre' | Upgrade | null>({
+      title: 'Inför etappen',
       subtitle: stage.name,
       side: true,
       initial,
-      body: `${weather === 'clear' ? '' : `<div><b>Väder: ${WEATHER_NAMES[weather]}.</b> ${weather === 'fog' ? 'Sikten är kort.' : 'Vägen är halare än vanligt.'}</div>`}<div>Underlag: ${shares.map(([s, k]) => `${SURFACES[s].name.toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}.</div>${parts.length ? '<div>Välj däck för att starta. Justera bilen först om du vill.</div>' : ''}`,
+      body: `${weather === 'clear' ? '' : `<div><b>Väder: ${WEATHER_NAMES[weather]}.</b> ${weather === 'fog' ? 'Sikten är kort.' : 'Vägen är halare än vanligt.'}</div>`}<div>Underlag: ${shares.map(([s, k]) => `${SURFACES[s].name.toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}.</div>`,
       items: [
-        ...tyres.map((t) => ({
-          label: TYRE_NAMES[t],
-          detail: [t === best ? 'rekommenderas' : '', ...shares.map(([s]) => `${SURFACES[s].name.toLowerCase()} ${grip(t, s).toFixed(2)}`)].filter(Boolean).join(' · '),
-          value: t,
-        })),
+        { label: 'Starta etappen →', value: 'start' },
+        { label: 'Däck', detail: TYRE_NAMES[tyre], note: [tyre === best ? 'rekommenderas' : '', gripText(tyre)].filter(Boolean).join(' · '), value: 'tyre' },
         ...parts.map((u) => {
           const s = u.settings![settingOf(u, levelOf(career, car!, u.id))]!;
           return { label: u.name, detail: s.name, note: s.effect, value: u };
@@ -53,9 +52,23 @@ export async function pickTyre(stage: StageDef, weather: Weather, car?: string):
       ],
       cancel: null,
     });
-    if (typeof pick !== 'object' || pick === null) return pick;
+    if (pick === null) return null;
+    if (pick === 'start') return tyre;
     initial = pick;
-    await pickSetting(car!, pick);
+    if (pick === 'tyre') {
+      const t = await showMenu<TyreType | null>({
+        title: 'Däck',
+        subtitle: stage.name,
+        side: true,
+        initial: tyre,
+        items: [
+          ...tyres.map((t) => ({ label: TYRE_NAMES[t], detail: [t === best ? 'rekommenderas' : '', gripText(t)].filter(Boolean).join(' · '), value: t })),
+          { label: '← Tillbaka', value: null },
+        ],
+        cancel: null,
+      });
+      if (t) tyre = t;
+    } else await pickSetting(car!, pick);
   }
 }
 
