@@ -256,10 +256,11 @@ async function main() {
     shown = backdropFor(!!s?.winter);
     shown.play(s ? (s.light ?? 'day') : undefined, weather);
   };
-  // In the career menus the corner runs in the background; the car selector and turntable take over the renderer while shown.
+  // In the career menus the corner runs in the background; the car selector parks its car at the summer stage's start
+  // line in the clock's light, and the turntable takes over the renderer while shown.
   const careerPick = async (models: CarModel[], opts?: PickOptions) => {
     hideScenery();
-    const picked = await pickCar(renderer, models, opts);
+    const picked = await pickCar(renderer, models, { ...opts, backdrop: backdropFor(false).lend() });
     scenery(null);
     return picked;
   };
@@ -358,7 +359,9 @@ async function main() {
     }
     // The car selector before every start and the tyres after it; Tillbaka goes to the main menu and the car selector respectively.
     let picked: CarModel | null;
-    while ((picked = query.has('testbana') ? model : await pickCar(renderer, CARS, { locked: (m) => !freeCars().includes(m.make().name) }))) {
+    // The car waits at the start line in the chosen stage's season, light and weather.
+    const backdrop = () => backdropFor(!!stageDef.winter).lend(stageDef.light ?? 'day', weather);
+    while ((picked = query.has('testbana') ? model : await pickCar(renderer, CARS, { locked: (m) => !freeCars().includes(m.make().name), backdrop: backdrop() }))) {
       model = picked;
       if (choice === 'test' || (tyre = await pickTyre(stageDef, weather, model))) break;
     }

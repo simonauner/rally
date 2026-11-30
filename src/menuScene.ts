@@ -28,9 +28,22 @@ const VOLUME_OFF = icon(
   '<path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z"/><path d="m16.5 14.5 5-5"/><path d="m16.5 9.5 5 5"/>',
 );
 
+/** The menu's stage lent to the car selector, which parks its car at the start line instead of the passing cars. */
+export interface Backdrop {
+  scene: THREE.Scene;
+  stage: Stage;
+  light: Light;
+  /** Moves the sun's shadow over the parked car. */
+  focus(center: THREE.Vector3): void;
+  /** Moves the rain or snowfall along with the camera. */
+  update(dt: number, camera: THREE.Vector3, time: number): void;
+}
+
 export interface MenuScene {
   /** Shows the scene behind the menus and runs the loop, in the given light and weather or the player's clock and clear weather. */
   play(light?: Light, weather?: Weather): void;
+  /** Lends the stage, without the passing cars, in the same light and weather as play(); the caller runs the loop until the next play(). */
+  lend(light?: Light, weather?: Weather): Backdrop;
   /** Stops the loop; the scene stays until the next play(). */
   stop(): void;
   dispose(): void;
@@ -73,10 +86,11 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   const look = new THREE.Vector3(apex.x, apexY + 1, apex.z);
   camera.position.set(apex.x + out.x * 42, 0, apex.z + out.y * 42);
   camera.position.y = Math.max(apexY, stage.heightAt(camera.position.x, camera.position.z)) + 22;
-  sun.target.position.copy(look);
   // The light follows the player's clock unless given otherwise; re-read every time the menu is shown.
   let precipitation: Precipitation | null = null;
+  let shownLight: Light = 'day';
   const setLight = (time = lightAt(new Date()), weather: Weather = 'clear') => {
+    shownLight = time;
     const light = LIGHTS[time];
     applyLight(scene, hemi, sun, light);
     // Faint moonlight at night so the track shows between cars; the stage's night stays pitch black.
@@ -94,6 +108,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
     if (precipitation) scene.add(precipitation.mesh);
     outlineColor.value.setHex(light.outline);
     sun.position.set(apex.x + light.sunOffset[0], apexY + light.sunOffset[1], apex.z + light.sunOffset[2]);
+    sun.target.position.copy(look);
     headlights.group.visible = light.headlights;
   };
   camera.lookAt(look);
@@ -178,6 +193,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   return {
     play(light, weather) {
       setLight(light, weather);
+      holder.visible = dust.mesh.visible = true;
       resize();
       addEventListener('resize', resize);
       document.body.classList.add('menu-scene');
@@ -185,6 +201,21 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
       sound = new Sound();
       document.body.append(mute);
       renderer.setAnimationLoop(frame);
+    },
+    lend(light, weather) {
+      setLight(light, weather);
+      holder.visible = dust.mesh.visible = headlights.group.visible = false;
+      const offset = sun.position.clone().sub(sun.target.position);
+      return {
+        scene,
+        stage,
+        light: shownLight,
+        focus(center) {
+          sun.target.position.copy(center);
+          sun.position.copy(center).add(offset);
+        },
+        update: (dt, at, time) => precipitation?.update(dt, at, time),
+      };
     },
     stop() {
       renderer.setAnimationLoop(null);

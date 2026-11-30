@@ -9,7 +9,8 @@ import { carSpecs, FlatWorld, HARD_STOPS_MAX, type CarSpecs } from './physics/sp
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { applyLight, Headlights, LIGHTS } from './render/lighting';
-import { icon } from './menuScene';
+import { type Backdrop, icon } from './menuScene';
+import { START_S } from './physics/stage';
 
 // Lucide's lightbulb and lightbulb-off (ISC).
 const BULB_ON = icon('<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>');
@@ -92,6 +93,8 @@ export interface PickOptions {
   compare?: CarModel[];
   /** The car as it left the factory; the specs then show what the upgrades changed. */
   stock?: (m: CarModel) => CarModel;
+  /** The car stands at the start line of this stage instead of on the turntable. */
+  backdrop?: Backdrop;
 }
 
 export interface Showroom {
@@ -102,10 +105,16 @@ export interface Showroom {
   close(): void;
 }
 
-/** The turntable behind the menu: the car spins slowly and can be turned with the mouse. */
-export function showroom(renderer: THREE.WebGPURenderer): Showroom {
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+/**
+ * The turntable behind the menu: the car spins slowly and can be turned with the mouse. With a backdrop the car
+ * stands at the stage's start line in its light and weather instead, and the camera circles it.
+ */
+export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): Showroom {
+  const scene = backdrop?.scene ?? new THREE.Scene();
+  // On a stage the camera circles closer and wider, as the forest and the stones are only metres off the road, and
+  // the near plane cuts away what still ends up right in front of the lens.
+  const d = backdrop ? 10 : 14;
+  const camera = backdrop ? new THREE.PerspectiveCamera(42, 1, 4, 600) : new THREE.PerspectiveCamera(32, 1, 0.1, 100);
   const outlinePass = toonOutlinePass(scene, camera, new THREE.Color(0x1c1c24), 0.003);
   const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
   // Bloom on the lamps' lenses as in the game's dark (main.ts); strength 0 while the lights are on.
@@ -114,16 +123,15 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
   pipeline.outputNode = outlinePass.getTextureNode('output').add(glow);
   const hemi = new THREE.HemisphereLight();
   const sun = new THREE.DirectionalLight();
-  scene.add(hemi);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   // Otherwise the Blender cars' dense meshes self-shadow in blotches, worst on panels edge-on to the sun (the 240's
   // rear panel). The same as in the game (main.ts).
   sun.shadow.normalBias = 0.04;
-  scene.add(sun, sun.target);
   const turntable = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.1, 64), new THREE.MeshToonMaterial({ color: 0x8f9396 }));
   turntable.receiveShadow = true;
-  scene.add(turntable);
+  // The backdrop brings its own lights.
+  if (!backdrop) scene.add(hemi, sun, sun.target, turntable);
   const holder = new THREE.Group();
   const headlights = new Headlights();
   scene.add(holder, headlights.group);
@@ -155,7 +163,10 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
     wanted = m;
     // If you browse on during loading, only the last car is shown.
     if (!carModelReady(m)) return void loadCarModel(m).then(() => wanted === m && show(m, damage));
-    car = new Car(m.make(), new FlatWorld('asphalt'));
+    car = new Car(m.make(), backdrop?.stage ?? new FlatWorld('asphalt'));
+    // Facing the start gantry, further back than the race's start so the circling camera passes in front of its posts.
+    const start = backdrop?.stage.poseAt(START_S - 12);
+    if (start) car.reset(start.x, start.z, start.heading, 0);
     if (damage) {
       Object.assign(car.damage, damage.body);
       car.wheels.forEach((w, i) => (w.damage = damage.wheels[i] ?? 0));
@@ -171,6 +182,7 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
     turntable.position.set(center.x, -0.05, center.z);
     sun.position.set(center.x + 5, center.y + 10, center.z + 6);
     sun.target.position.copy(center);
+    backdrop?.focus(center);
     setDark(garageDark);
   };
   // Lights out: dusk all around, and the car's lamps come on.
@@ -178,11 +190,16 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
   lights.id = 'garage-lights';
   const setDark = (dark: boolean) => {
     garageDark = dark;
+    // On a stage its time of day decides; the garage lights are the player's.
+    const light = LIGHTS[backdrop ? backdrop.light : dark ? 'dusk' : 'day'];
+    dark = light.headlights;
     // Also resets ambientLevel, so the turntable is lit like day whatever stage was driven last.
-    applyLight(scene, hemi, sun, LIGHTS[dark ? 'dusk' : 'day']);
-    scene.fog = null;
+    if (!backdrop) {
+      applyLight(scene, hemi, sun, light);
+      scene.fog = null;
+    }
     headlights.group.visible = dark;
-    glow.strength.value = dark ? LIGHTS.dusk.bloom : 0;
+    glow.strength.value = light.bloom;
     if (car && mesh) {
       headlights.update(car);
       mesh.setLamps(dark, car.lamps, false);
@@ -192,7 +209,7 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
   };
   lights.onclick = () => setDark(!garageDark);
   setDark(garageDark);
-  document.body.append(lights);
+  if (!backdrop) document.body.append(lights);
   const repair = (body: boolean, wheels: boolean) => {
     if (!car || !mesh) return;
     if (wheels) {
@@ -205,7 +222,8 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
 
   // The turntable: spins on its own and follows the mouse while dragging.
   let yaw = 0.7;
-  let pitch = 0.18;
+  // Higher on a stage, so the camera looks down past the roadside stones.
+  let pitch = backdrop ? 0.32 : 0.18;
   let dragging = false;
   let idle = 0;
   const menu = document.getElementById('menu')!;
@@ -238,13 +256,15 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
     }
     // Start spinning again a while after release.
     if (!dragging && idle > 2) yaw += dt * 0.35;
-    const d = 14;
     camera.position.set(
       center.x + Math.sin(yaw) * Math.cos(pitch) * d,
       center.y + Math.sin(pitch) * d,
       center.z + Math.cos(yaw) * Math.cos(pitch) * d,
     );
+    // Above the ground of a hilly stage.
+    if (backdrop) camera.position.y = Math.max(camera.position.y, backdrop.stage.heightAt(camera.position.x, camera.position.z) + 0.6);
     camera.lookAt(center.x, center.y - 0.1, center.z);
+    backdrop?.update(dt, camera.position, now / 1000);
     pipeline.render();
   });
 
@@ -254,6 +274,7 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
     close() {
       renderer.setAnimationLoop(null);
       lights.remove();
+      scene.remove(holder, headlights.group);
       removeEventListener('resize', resize);
       menu.removeEventListener('pointerdown', down);
       menu.removeEventListener('pointermove', move);
@@ -268,7 +289,7 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
  * the player backs out.
  */
 export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], opts: PickOptions = {}): Promise<CarModel | null> {
-  const room = showroom(renderer);
+  const room = showroom(renderer, opts.backdrop);
   const cmp = opts.compare ?? [];
   const locked = (m: CarModel) => opts.locked?.(m) ?? false;
   let current = Math.max(0, cars.findIndex((m) => !locked(m)));
