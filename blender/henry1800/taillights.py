@@ -24,7 +24,7 @@ from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from outline import to_car  # noqa: E402
 
-LAMP_X, LAMP_Y, LAMP_Z = (0.45, 0.80), (0.105, 0.23), -1.98  # |x| from the plate side out round the corner
+LAMP_X, LAMP_Y, LAMP_Z = (0.45, 0.80), (0.105, 0.23), -2.095  # its front end just round the corner, as drawn
 SPLITS = (0.505, 0.61)  # |x| between reverse and brake, brake and indicator
 SPOILER_Z, SPOILER_X, SPOILER_Y = -2.03, 0.585, 0.35
 LIFT = 0.005
@@ -62,9 +62,9 @@ slots = [m.name for m in body.data.materials]
 bm = bmesh.new()
 bm.from_mesh(body.data)
 
-def near_lamp(f, c):
-    """The lamp's faces and a margin round them, any way they face: the cuts must reach past the lamp's edges."""
-    return LAMP_X[0] - 0.03 < abs(c.x) < LAMP_X[1] and LAMP_Y[0] - 0.03 < c.y < LAMP_Y[1] + 0.03 and c.z < LAMP_Z + 0.03
+def near_lamp(f, c, m=0.03):
+    """The lamp's faces and a margin m round them, any way they face: the cuts must reach past the lamp's edges."""
+    return LAMP_X[0] - m < abs(c.x) < LAMP_X[1] and LAMP_Y[0] - m < c.y < LAMP_Y[1] + m and c.z < LAMP_Z + m
 
 
 # Cut along the sections' splits and the lamp's top, bottom and front end, so its edges run straight round the corner.
@@ -81,6 +81,8 @@ for f in bm.faces:
     c = to_car(f.calc_center_median())
     if in_lamp(f, c):
         lamp['L' if c.x > 0 else 'R'].append(f)
+    elif near_lamp(f, c, 0.08) and c.z > -2.2 and slots[f.material_index] == 'black':
+        f.material_index = slots.index('paint')  # the old lamp's hole, round the corner past the new lamp's end
     elif c.z < SPOILER_Z and c.y > SPOILER_Y - 0.03 and slots[f.material_index] == 'black' \
             and not (abs(c.x) < SPOILER_X and c.y > SPOILER_Y):
         f.material_index = slots.index('paint')
