@@ -396,7 +396,7 @@ async function main() {
   scene.add(dust.mesh);
   const debug = new DebugVectors();
   scene.add(debug.lines);
-  let showVectors = false; // the F3/GUI toggle, independent of F1 debug mode
+  const view = { vectors: false }; // the F3/GUI toggle, independent of F1 debug mode
 
   const controls = new Controls();
   const hud = new Hud();
@@ -481,8 +481,7 @@ async function main() {
   createGui(car, places, {
     teleport: (name) => place(spawns[name]!, true),
     repair,
-    toggleDebug: (on) => (showVectors = on),
-  });
+  }, view);
 
   let camMode = Math.max(0, CAMERAS.indexOf(readCamera() as (typeof CAMERAS)[number]));
   const camPos = new THREE.Vector3();
@@ -691,7 +690,7 @@ async function main() {
       }
     }
     if (controls.wasPressed('F1')) document.body.classList.toggle('debug');
-    if (controls.wasPressed('F3')) showVectors = !showVectors;
+    if (controls.wasPressed('F3')) view.vectors = !view.vectors;
     if (controls.wasPressed('KeyH')) hud.toggleHelp();
     if (controls.wasPressed('KeyN')) sound.toggleMute();
     if (controls.wasPressed('KeyG')) showGhost = !showGhost;
@@ -757,7 +756,7 @@ async function main() {
       !!best?.ghost &&
       timer.state !== 'finished' &&
       sampleGhost(best.ghost, timer.state === 'running' ? timer.time : 0, ghostMesh.position, ghostMesh.quaternion);
-    debug.lines.visible = showVectors;
+    debug.lines.visible = view.vectors;
     debug.update(car);
     updateCamera(frameDt);
     sun.position.set(car.pos.x + light.sunOffset[0], car.pos.y + light.sunOffset[1], car.pos.z + light.sunOffset[2]);

@@ -5,11 +5,10 @@ import type { TyreType } from './physics/surfaces';
 export interface GuiActions {
   teleport: (name: string) => void;
   repair: () => void;
-  toggleDebug: (on: boolean) => void;
 }
 
 /** Tuning panel: everything can be changed while driving. */
-export function createGui(car: Car, places: [label: string, key: string][], actions: GuiActions) {
+export function createGui(car: Car, places: [label: string, key: string][], actions: GuiActions, view: { vectors: boolean }) {
   const gui = new GUI({ title: 'Trimning', width: 290 });
   const p = car.params;
 
@@ -43,8 +42,8 @@ export function createGui(car: Car, places: [label: string, key: string][], acti
   for (const [label, key] of places) test.add({ go: () => actions.teleport(key) }, 'go').name(label);
   test.add({ repair: actions.repair }, 'repair').name('Reparera bilen');
 
-  const view = gui.addFolder('Visa');
-  view.add({ on: false }, 'on').name('Kraftvektorer (F3)').onChange(actions.toggleDebug);
+  // listen() keeps the box in step when F3 flips the value.
+  gui.addFolder('Visa').add(view, 'vectors').name('Kraftvektorer (F3)').listen();
 
   gui.close();
   gui.open();
