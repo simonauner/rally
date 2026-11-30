@@ -418,7 +418,7 @@ export class Stage extends World {
   /** Houses on the farms, bales and fences on the fields, power line poles and bridge rails. */
   private placeProps() {
     const r = rng(61);
-    const hidden = (x: number, z: number, rad: number) => this.trunks.push({ x, z, y: this.heightAt(x, z), r: rad, scale: 0, hidden: true });
+    const hidden = (x: number, z: number, rad: number, line?: number) => this.trunks.push({ x, z, y: this.heightAt(x, z), r: rad, scale: 0, hidden: true, line });
     const free = (x: number, z: number, clear: number) => {
       const h = this.roadAt(x, z);
       return h.d > h.width / 2 + clear;
@@ -447,7 +447,7 @@ export class Stage extends World {
           const p = this.beside(s, lm.side * (hw(s) + 6));
           if (!free(p.x, p.z, 5)) continue;
           this.props.push({ kind: 'fence', x: p.x, z: p.z, y: this.heightAt(p.x, p.z), yaw: p.heading });
-          hidden(p.x, p.z, 0.12);
+          hidden(p.x, p.z, 0.12, p.heading);
         }
         for (let s = lm.from + 15; s < lm.to - 15; s += 30) {
           if (r() < 0.45) continue;
@@ -472,7 +472,7 @@ export class Stage extends World {
           for (let s = lm.from - 7; s <= lm.from + 7; s += 1.4) {
             const p = this.beside(s, side * (hw(s) + 0.45));
             this.props.push({ kind: 'rail', x: p.x, z: p.z, y: this.heightAt(p.x, p.z), yaw: p.heading });
-            hidden(p.x, p.z, 0.15);
+            hidden(p.x, p.z, 0.15, p.heading);
           }
         }
       }

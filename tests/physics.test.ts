@@ -281,6 +281,22 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('stage: barriers give way', ok, `${results.filter((x) => x.past).length}/${results.length} through, speed loss ${(r0.loss * 100).toFixed(1)} %, ${r0.flown} parts flown, front damage ${(r0.front * 100).toFixed(0)} %`);
 }
 
+// 7b. A fence along the road: a glancing hit slides along it, a steep one stops the car.
+{
+  const fenceRun = (deg: number) => {
+    const world = new World();
+    for (let z = 0; z < 80; z += 2.5) world.trunks.push({ x: 3, z, y: world.heightAt(3, z), r: 0.12, scale: 0, hidden: true, line: 0 });
+    const car = makeCar(world, 'gravel');
+    const h = (deg * Math.PI) / 180;
+    car.reset(3 - Math.sin(h) * 6, 20 - Math.cos(h) * 6, h, 20);
+    run(car, 1.5, () => idle);
+    return { speed: car.speed, damage: car.damage.front + car.damage.left + car.damage.right };
+  };
+  const glance = fenceRun(12);
+  const steep = fenceRun(70);
+  check('fence: glancing hit slides along', glance.speed > 14 && steep.speed < glance.speed * 0.6, `12°: ${glance.speed.toFixed(1)} m/s, damage ${(glance.damage * 100).toFixed(0)} % · 70°: ${steep.speed.toFixed(1)} m/s, damage ${(steep.damage * 100).toFixed(0)} %`);
+}
+
 // 8c. The trees stay put: the car stops against the trunk and takes damage, even when the trunk hits
 // between the collision points.
 {

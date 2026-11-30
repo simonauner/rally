@@ -173,8 +173,22 @@ function collideTrunks(car: Car, world: World, contacts: Contact[]) {
     n.applyQuaternion(car.quat);
     n.y = 0;
     n.normalize();
+    let mu = 0.4;
+    if (t.line !== undefined) {
+      // A fence post: push straight out from the fence line, from the corner furthest past it, so a glancing
+      // hit slides along the fence instead of snagging on each post.
+      const s = Math.sign((car.pos.x - t.x) * Math.cos(t.line) - (car.pos.z - t.z) * Math.sin(t.line)) || 1;
+      n.set(s * Math.cos(t.line), 0, -s * Math.sin(t.line));
+      const nl = tmpA.copy(n).applyQuaternion(inv);
+      lp.x = -Math.sign(nl.x) * b.halfX;
+      lp.z = -Math.sign(nl.z) * b.halfZ;
+      depth = t.r - ((lp.x - c.x) * nl.x + (lp.z - c.z) * nl.z);
+      if (depth <= 0) continue;
+      lp.z += cz;
+      mu = 0.15;
+    }
     const pw = lp.clone().applyQuaternion(car.quat).add(car.pos);
-    pushContact(car, contacts, lp, pw, n, depth, 0.4, 'object');
+    pushContact(car, contacts, lp, pw, n, depth, mu, 'object');
   }
 }
 

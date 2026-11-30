@@ -32,6 +32,8 @@ export interface Trunk {
   tall?: number;
   /** Collision only: a post, rail or bale drawn separately, not a tree. */
   hidden?: boolean;
+  /** Heading of the fence or rail this post belongs to: it pushes straight out from the line so the car slides along it. */
+  line?: number;
 }
 
 /**
