@@ -10,7 +10,7 @@ import { loadCareer, saveCareer } from '../career/store';
 import { CAREER_KEY, careerOf, isSecret, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
 
 /** The sync server's address. Without it nothing is synced. */
-const SYNC_URL: string = import.meta.env.VITE_SYNC_URL ?? '';
+export const SYNC_URL: string = import.meta.env.VITE_SYNC_URL ?? '';
 export const syncAvailable = SYNC_URL !== '';
 
 const STATE_KEY = 'rally.account';
