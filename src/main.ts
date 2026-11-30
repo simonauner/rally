@@ -17,7 +17,7 @@ import { Barriers } from './physics/barriers';
 import { BRAKE_AMBIENT, Car } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
 import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
-import { pickStage, stagePreviewHtml } from './stageMenu';
+import { pickStage, stagePreviewHtml, stageTitle } from './stageMenu';
 import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
 import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly';
 import { weekOf } from './account/protocol';
@@ -383,13 +383,11 @@ async function main() {
   backdrops.forEach((b) => b.dispose());
   // Removed after the first rendered frame, once the terrain is built and shaders compiled.
   // The stage card stays during loading, with what is being done right now by the spinner.
+  // The heading of the loading screen and pause menu: the rally, and in a championship or party which stage of how many, above the stage.
+  const stageHeading = stageTitle(stageDef, champ ? championshipById(champ.id)! : party?.championship ?? undefined, champ ? champ.leg : party?.championship ? party.leg : -1);
   const loading = choice === 'test'
     ? showLoading('Laddar: Testbana')
-    : showLoading(
-        `Laddar: ${stageDef.name}`,
-        stagePreviewHtml(stageDef, true, weather),
-        champ ? `Etapp ${champ.leg + 1} av ${championshipById(champ.id)!.legs.length}` : party?.championship ? `Party: etapp ${party.leg + 1} av ${party.championship.legs.length}` : party ? 'Party' : '',
-      );
+    : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather));
   let hideLoading: (() => void) | null = loading.hide;
   await loading.status('Bygger vägen…');
   const stage = new Stage(stageDef);
@@ -719,11 +717,7 @@ async function main() {
     restart();
   };
 
-  // The pause menu's stage card: which rally, and in a championship or party which stage of how many.
-  const rally = champ ? championshipById(champ.id) : party?.championship ?? CHAMPIONSHIPS.find((c) => c.legs.includes(stageDef.name) || stageDef.legs?.every((l) => c.legs.includes(l)));
-  const leg = champ ? champ.leg : party?.championship ? party.leg : -1;
   const stageCard = choice === 'test' ? undefined : stagePreviewHtml(stageDef, true, weather);
-  const stageSubtitle = [rally?.name, leg >= 0 ? `etapp ${leg + 1} av ${rally!.legs.length}` : rally && 'enskild etapp'].filter(Boolean).join(' · ');
 
   let paused = false;
   const pause = async () => {
@@ -739,8 +733,7 @@ async function main() {
         // With a stage card the card takes the main panel and the choices sit in a panel of their own to its right.
         ...(stageCard
           ? {
-              title: stageDef.name,
-              subtitle: stageSubtitle || undefined,
+              title: stageHeading,
               body: stageCard,
               aside: `<h1>${pauseTitle}</h1>${pauseSubtitle ? `<div class="subtitle">${pauseSubtitle}</div>` : ''}`,
               itemsInAside: true,

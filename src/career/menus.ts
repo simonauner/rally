@@ -8,7 +8,7 @@ import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES } from "../images";
 import { CARS, type CarModel } from "../physics/params";
 import { STAGES, type StageDef } from "../physics/stage";
-import { pickStage, stagePreviewHtml } from "../stageMenu";
+import { pickStage, stagePreviewHtml, stageTitle } from "../stageMenu";
 import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
 import { forcedWeather, pickSetting, pickTyre } from "../tyreMenu";
@@ -1077,8 +1077,7 @@ async function beforeLeg(
     const cost = repairCost(damage);
     if (!atService) {
       const c = await showMenu<"service" | "go" | "later" | "abort">({
-        title: leg === 0 ? nextName : `Nästa: ${nextName}`,
-        subtitle: `Etapp ${leg + 1} av ${def.legs.length}`,
+        title: nextStage ? stageTitle(nextStage, def, leg) : nextName,
         side: true,
         body: nextStage ? stagePreviewHtml(nextStage, true, weather) : "",
         items: [

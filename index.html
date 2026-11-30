@@ -87,6 +87,8 @@
       /* The padding leaves room for the slanted buttons' corners, which the panel's scrolling would otherwise clip. */
       #menu .panel { max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; min-width: 320px; max-width: min(560px, calc(100vw - 32px)); padding: 4px 8px; color: #fff; }
       #menu h1 { margin: 0; font-size: 40px; font-weight: 900; font-style: italic; letter-spacing: 0.04em; color: #fff; -webkit-text-stroke: 7px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      /* A stage's rally (and which stage of how many) on a line of its own above its name. */
+      #menu h1 small.rally { display: block; font-size: 22px; -webkit-text-stroke-width: 5px; }
       #menu .subtitle { margin-top: 2px; font-size: 14px; font-weight: 700; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       #menu :is(.body, .loading) { background: var(--card); padding: 12px 16px; box-sizing: border-box; }
       #menu .body { margin-top: 14px; font-size: 14px; font-weight: 500; line-height: 1.7; }

@@ -1,4 +1,4 @@
-import { CHAMPIONSHIPS, championshipKm, championshipUnlocked, hasWon, unlockHint } from './career/championship';
+import { CHAMPIONSHIPS, championshipKm, championshipUnlocked, hasWon, unlockHint, type ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { CHAMPIONSHIP_IMAGES, stageImage } from './images';
@@ -121,6 +121,17 @@ export function stageMapHtml(def: StageDef): string {
     <g fill="none" stroke-width="${sw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round">${lines.join('')}</g>
     ${dot(path[0]!, '#4caf50')}${dot(path[path.length - 1]!, '#e53935')}
   </svg>`;
+}
+
+/** The championship a stage is run in; for a whole special stage, the one all its parts are run in. */
+export function rallyOf(def: StageDef): ChampionshipDef | undefined {
+  return CHAMPIONSHIPS.find((c) => c.legs.includes(def.name) || def.legs?.every((l) => c.legs.includes(l)));
+}
+
+/** A stage screen's heading (HTML): the rally, and in a championship which stage of how many (`leg`, 0-based), above the stage's name. */
+export function stageTitle(def: StageDef, rally = rallyOf(def), leg = -1): string {
+  const line = rally ? `${rally.name}${leg >= 0 ? ` etapp ${leg + 1} av ${rally.legs.length}` : ''}` : '';
+  return `${line ? `<small class="rally">${line}</small>` : ''}${def.name}`;
 }
 
 /** Stage preview: the weather if given, time of day, length, surface and, unless `map` is false (the caller shows it elsewhere), the map. */
