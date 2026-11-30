@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, color, max, normalLocal, positionLocal, select, uniform, vec3 } from 'three/tsl';
+import { abs, attribute, color, max, normalLocal, normalWorld, positionLocal, positionWorld, select, uniform, vec3 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { CarModel, WheelDef } from '../physics/params';
@@ -266,6 +266,10 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
   // shell (the Henry 1800 has no floor or panel insides).
   panelMaterial.shadowSide = THREE.DoubleSide;
+  // The dense, irregular Meshy meshes self-shadow in blotches (worse with both sides in the shadow map). Offset only
+  // the receiving sample, on top of the light's normalBias, so the car's silhouette and the scenery's shadows stay.
+  // 0.15 m: a backlit side in the menu backdrop (shadow texels ~4 cm) still striped at 0.05 and streaked at 0.1.
+  panelMaterial.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(0.15));
   const panels: DeformablePart[] = [];
   let rim: THREE.Mesh | undefined;
   const details = new THREE.Group();

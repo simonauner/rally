@@ -73,6 +73,8 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 200 });
   sun.shadow.bias = -0.0004;
+  // The same as in the game (main.ts), or the cars in the garage and car dealer self-shadow in blotches.
+  sun.shadow.normalBias = 0.04;
   scene.add(hemi, sun, sun.target);
   const headlights = new Headlights();
   scene.add(headlights.group);

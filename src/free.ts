@@ -198,6 +198,9 @@ async function main() {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 200 });
+  // The same as in the game (main.ts), or the cars self-shadow in blotches.
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.04;
   scene.add(hemi, sun, sun.target);
   const light = LIGHTS.day;
   applyLight(scene, hemi, sun, light);
