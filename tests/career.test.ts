@@ -317,7 +317,8 @@ const CAR = 'Kvarn 240 GL';
     has('Ljung 1600 S', 'reararb') && !has(CAR, 'reararb') && has('Ljung 2000 16V', 'reararb2') && !has(B, 'reararb2') &&
     has('Henry 1800 RS', 'biasvalve') && !has(B, 'biasvalve') && !has('Ljung 2000 16V', 'biasvalve') &&
     single('bigblock', CAR) && single('intercooler1', 'Kvarn 240 Turbo') && single('twincarbs', 'Ljung 1600 S') &&
-    single('drysump', 'Henry 1800 RS') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && single('sportmode', STREET_CARS[0]!);
+    single('drysump', 'Henry 1800 RS') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && single('sportmode', STREET_CARS[0]!) &&
+    !has(STREET_CARS[0]!, 'antilag') && !has(STREET_CARS[0]!, 'bov') && has('Hoshi 2.0 4WD', 'bov');
   // Adjustable parts: bought once, then switched between their settings for free.
   const withB = buyCar({ ...newCareer(), money: 200_000 }, B) as ReturnType<typeof newCareer>;
   const fitted = buyUpgrade(withB, B, 'centerdiff') as typeof withB;

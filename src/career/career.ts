@@ -88,6 +88,8 @@ const awd = (p: CarParams) => !!p.centerDiff;
 const rwd = (p: CarParams) => p.frontShare === 0;
 const fwd = (p: CarParams) => p.frontShare === 1;
 const turbo = (p: CarParams) => !!p.engine.turbo;
+/** Rally-car turbo parts that a modern road car isn't built for. */
+const rallyTurbo = (p: CarParams) => turbo(p) && !STREET_CARS.includes(p.name);
 const only = (name: string) => (p: CarParams) => p.name === name;
 const brenner = only('Brenner 5T Coupé');
 /** Changes the turbo's properties; only for parts with `fits: turbo`. */
@@ -664,7 +666,7 @@ export const UPGRADES: Upgrade[] = [
     name: 'Antilag',
     price: 12000,
     effect: 'Håller laddtrycket när du lyfter av gasen, och +15 % vridmoment under 3 500 rpm',
-    fits: turbo,
+    fits: rallyTurbo,
     apply: (p) => {
       tuneTurbo(p, { antilag: 0.8 });
       torque(p, (rpm) => (rpm < 3500 ? 1.15 : 1));
@@ -678,7 +680,7 @@ export const UPGRADES: Upgrade[] = [
     name: 'Blow-off-ventil',
     price: 1000,
     effect: 'Bara ljud: släpper ut laddtrycket med ett pys när du växlar eller lyfter av. Hörs inte med antilag, som håller kvar trycket',
-    fits: turbo,
+    fits: rallyTurbo,
     apply: (p) => tuneTurbo(p, { vents: true }),
   },
   {
