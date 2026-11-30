@@ -295,6 +295,8 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   latest position (sent ten times a second) so they move smoothly. Esc opens a menu without pausing, since the
   clock is shared: there is no restart, only giving up the stage or leaving the room. The finish screen fills in
   the others' times as they come in, with a countdown once the first car is in.
+  A line up the right edge is the stage, start at the bottom and finish at the top, with every driver's name
+  where they are (from the distance sent with each position), so it shows who leads.
 
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. The garage also sells paint, a money sink for late in the career (Lack): eight colours per car

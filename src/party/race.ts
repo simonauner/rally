@@ -8,6 +8,7 @@ import * as THREE from 'three/webgpu';
 import type { Car, Input } from '../physics/car';
 import type { CarParams } from '../physics/params';
 import { formatTime } from '../hud';
+import { START_S } from '../physics/stage';
 import { buildGhostMesh } from '../render/ghostMesh';
 import type { PartyClient } from './client';
 import { POSE_HZ, type Pose, type RoomView } from './protocol';
@@ -22,8 +23,8 @@ export const HOLD: Input = { throttle: 0, brake: 1, steer: 0, handbrake: 1 };
 
 interface Ghost {
   mesh: THREE.Group;
-  /** Positions in order of arrival, with when they arrived (performance.now()). */
-  samples: { at: number; p: Pose }[];
+  /** Positions in order of arrival, with when they arrived (performance.now()) and the distance along the stage. */
+  samples: { at: number; s: number; p: Pose }[];
 }
 
 const round = (v: number, d: number) => Math.round(v * d) / d;
@@ -38,6 +39,7 @@ export class PartyRace {
   private lastPoseAt = 0;
   private ghosts = new Map<number, Ghost>();
   private el = document.getElementById('party')!;
+  private leaders = document.getElementById('leaders')!;
   private done = false;
   /** Called when the room changes, e.g. to redraw the results. */
   onRoom: (room: RoomView) => void = () => {};
@@ -47,9 +49,11 @@ export class PartyRace {
     readonly leg: number,
     private readonly scene: THREE.Scene,
     private readonly params: CarParams,
+    /** The finish line's distance along the stage, for the leader line. */
+    private readonly finishS: number,
   ) {
     client.onRoom = (r) => this.receive(r);
-    client.onPose = (id, _s, p) => this.ghost(id).samples.push({ at: performance.now(), p });
+    client.onPose = (id, s, p) => this.ghost(id).samples.push({ at: performance.now(), s, p });
     if (client.room) this.receive(client.room);
   }
 
@@ -114,7 +118,29 @@ export class PartyRace {
       g.mesh.position.set(a.p[0] + (b.p[0] - a.p[0]) * u, a.p[1] + (b.p[1] - a.p[1]) * u, a.p[2] + (b.p[2] - a.p[2]) * u);
       g.mesh.quaternion.slerpQuaternions(qa.set(a.p[3], a.p[4], a.p[5], a.p[6]), qb.set(b.p[3], b.p[4], b.p[5], b.p[6]), u);
     }
-    this.el.innerHTML = this.banner(now);
+    const banner = this.banner(now);
+    if (this.el.innerHTML !== banner) this.el.innerHTML = banner;
+    const line = this.done || this.over ? '' : this.leaderLine(along);
+    if (this.leaders.innerHTML !== line) this.leaders.innerHTML = line;
+  }
+
+  /** The stage as a line up the right edge, start at the bottom, with every driver's name where they are. */
+  private leaderLine(along: number) {
+    const share = (s: number) => Math.min(1, Math.max(0, (s - START_S) / (this.finishS - START_S)));
+    const markers = this.room.players.flatMap((p) => {
+      const t = p.times[this.leg];
+      if (t === null) return [];
+      const me = p.id === this.client.you;
+      const at = t !== undefined ? 1 : me ? share(along) : share(this.ghosts.get(p.id)?.samples.at(-1)?.s ?? START_S);
+      const cls = [me && 'me', !p.connected && 'gone'].filter(Boolean).join(' ');
+      return [{ at, me, html: `<div class="${cls}" style="bottom: ${(at * 100).toFixed(1)}%">${p.name}</div>` }];
+    });
+    // shortcut: names at the same place overlap (mostly on the start line); spread them out if it bothers.
+    // The leader last, so it is drawn on top; on a tie, this player.
+    return `<div class="line"></div>${markers
+      .sort((a, b) => a.at - b.at || Number(a.me) - Number(b.me))
+      .map((m) => m.html)
+      .join('')}`;
   }
 
   /** The big text in the middle: waiting, the countdown, and how long the finish stays open. */

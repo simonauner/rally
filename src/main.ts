@@ -451,7 +451,7 @@ async function main() {
   scene.add(ghostMesh);
   // In a party the friends are the ghosts; the own record's ghost is still a G away.
   let showGhost = !party;
-  const race = party ? new PartyRace(party.client, party.leg, scene, car.params) : null;
+  const race = party ? new PartyRace(party.client, party.leg, scene, car.params, stage.finish) : null;
   /** Gave up the party stage from the pause menu; the car stays where it is. */
   let retired = false;
   /** The distance along the stage last frame, to notice a new lap on a loop. */

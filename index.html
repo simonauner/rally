@@ -51,6 +51,12 @@
       #party .count { font-size: 120px; line-height: 1; }
       #party .go { color: #4caf50; }
       #party .small { font-size: 24px; -webkit-text-stroke-width: 4px; }
+      #leaders { position: fixed; right: 28px; top: 200px; bottom: 120px; width: 6px; pointer-events: none; }
+      #leaders .line { position: absolute; inset: 0; background: #fff; border: 2px solid #000; border-radius: 3px; }
+      #leaders > div:not(.line) { position: absolute; right: -6px; transform: translateY(50%); padding-right: 22px; white-space: nowrap; color: #fff; font-size: 14px; font-weight: 700; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+      #leaders > div:not(.line)::after { content: ''; position: absolute; right: 0; top: 50%; width: 14px; height: 14px; margin-top: -8px; border-radius: 50%; background: currentColor; border: 2px solid #000; }
+      #leaders > div.me { color: #ffd000; }
+      #leaders .gone { opacity: 0.5; }
       #menu { display: none; position: fixed; inset: 0; z-index: 2000; align-items: center; justify-content: center; background: #1b1b2499; }
       #menu.solid { background: linear-gradient(160deg, #cfe3ee, #a9c3a0); }
       /* The main menu shows the corner with the cars (menuScene.ts) behind it. */
@@ -182,7 +188,7 @@
       /* The debug tools are only shown with F1. */
       body:not(.debug) :is(#hud, #gg, .lil-gui.lil-root) { display: none; }
       /* The final championship result: only the car and the results panel. */
-      body.final-results :is(#hud, #help, #gg, #gauges, #damage, #timer, #notes, #party) { display: none; }
+      body.final-results :is(#hud, #help, #gg, #gauges, #damage, #timer, #notes, #party, #leaders) { display: none; }
       #damage { position: fixed; left: 12px; top: 112px; color: #1b1b1b; font-size: 12px; background: #fffb; padding: 8px 10px; border-radius: 8px; pointer-events: none; }
     </style>
   </head>
@@ -196,6 +202,7 @@
     <div id="timer"></div>
     <div id="notes"></div>
     <div id="party"></div>
+    <div id="leaders"></div>
     <!-- Shown immediately while the scripts load; replaced by the first menu (menu.ts). -->
     <div id="menu" class="solid" style="display: flex"><div class="panel"><h1>RALLY</h1><div class="loading"><span class="spinner"></span>Laddar…</div></div></div>
     <div id="unsupported">
