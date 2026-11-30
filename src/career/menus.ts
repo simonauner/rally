@@ -260,7 +260,7 @@ export async function careerMenu(
         // Tyres after the car; Back from the tyres goes to the car picker.
         const weather = forcedWeather() ?? rollWeather(stage, Math.random());
         for (let model; (model = await pick(ownedModels(career))); ) {
-          const tyre = await pickTyre(stage, weather, nameOf(model));
+          const tyre = await pickTyre(stage, weather, model, true);
           if (tyre) return { model, stage, championship: null, weather, tyre };
         }
       }
@@ -1069,7 +1069,7 @@ async function beforeLeg(
   let chosen: RepairPart | "all" | "go" | "back" | undefined;
   let countFrom = loadCareer().career.money;
   const start = async () => {
-    const tyre = await pickTyre(nextStage!, weather, car);
+    const tyre = await pickTyre(nextStage!, weather, ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!, true);
     if (!tyre) return null;
     room?.close();
     return { damage, later: false as const, weather, tyre };

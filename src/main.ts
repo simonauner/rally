@@ -301,7 +301,7 @@ async function main() {
     }
     if (choice === 'weekly') {
       for (let w; (w = await weeklyMenu()); ) {
-        if ((tyre = await pickTyre(w.stage, w.weather))) {
+        if ((tyre = await pickTyre(w.stage, w.weather, w.model))) {
           ({ model, stage: stageDef, weather } = w);
           weekly = w;
           break;
@@ -322,7 +322,7 @@ async function main() {
       if (party) {
         ({ model, stage: stageDef, weather } = party);
         // Everyone is waiting on the start line, so there is no going back from the tyres.
-        while (!(tyre = await pickTyre(stageDef, weather)));
+        while (!(tyre = await pickTyre(stageDef, weather, party.model)));
         hideScenery();
         choice = 'stage';
         break;
@@ -360,7 +360,7 @@ async function main() {
     let picked: CarModel | null;
     while ((picked = query.has('testbana') ? model : await pickCar(renderer, CARS, { locked: (m) => !freeCars().includes(m.make().name) }))) {
       model = picked;
-      if (choice === 'test' || (tyre = await pickTyre(stageDef, weather))) break;
+      if (choice === 'test' || (tyre = await pickTyre(stageDef, weather, model))) break;
     }
     if (picked) break;
     choice = 'controls';

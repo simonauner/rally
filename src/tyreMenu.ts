@@ -4,6 +4,7 @@ import type { Light } from './physics/stage';
 import { WEATHER_GRIP, WEATHER_NAMES, type Weather } from './physics/weather';
 import { bestTyre, surfaceShares, type StageDef } from './physics/stage';
 import { SURFACES, TYRE_GRIP, TYRE_NAMES, type SurfaceId, type TyreType } from './physics/surfaces';
+import type { CarModel } from './physics/params';
 import { adjustUpgrade, levelOf, settingOf, upgradesFor, type Upgrade } from './career/career';
 import { loadCareer, saveCareer } from './career/store';
 import { localChanged } from './account/sync';
@@ -20,11 +21,13 @@ export const isTyre = (v: string | null): v is TyreType => v !== null && Object.
 
 /**
  * The setup before the start: Starta etappen on top, then the tyres (the one with the best average grip on the stage's
- * surface preselected) and the settings of the career car's adjustable parts (`car` only for a car from the career
- * garage). Returns the chosen tyre at start; null = Tillbaka.
+ * surface preselected) and the settings of the career car's adjustable parts (`career` only for a car from the career
+ * garage). The grip shown includes the car's own grip scale, e.g. from Rallydäck. Returns the chosen tyre at start; null = Tillbaka.
  */
-export async function pickTyre(stage: StageDef, weather: Weather, car?: string): Promise<TyreType | null> {
-  const grip = (t: TyreType, s: SurfaceId) => TYRE_GRIP[t][s] * (WEATHER_GRIP[weather][s] ?? 1);
+export async function pickTyre(stage: StageDef, weather: Weather, model: CarModel, career = false): Promise<TyreType | null> {
+  const params = model.make();
+  const car = career ? params.name : undefined;
+  const grip = (t: TyreType, s: SurfaceId) => TYRE_GRIP[t][s] * params.gripScale * (WEATHER_GRIP[weather][s] ?? 1);
   const shares = Object.entries(surfaceShares(stage)) as [SurfaceId, number][];
   shares.sort((a, b) => b[1] - a[1]);
   const best = bestTyre(stage);
