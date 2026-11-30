@@ -14,7 +14,6 @@ const CONTROLS: [string, string][] = [
   ['A/D', 'styr'],
   ['Mellanslag', 'handbroms'],
   ['R', 'tillbaka på vägen'],
-  ['T', 'starta om'],
   ['C', 'kamera'],
   ['M', 'manuell låda'],
   ['E/Q', 'växla upp/ner'],

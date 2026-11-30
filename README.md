@@ -25,7 +25,6 @@ Requires WebGPU: Chrome/Edge, Firefox 141+ (Windows, ARM Mac) or Safari 26.
 | A / D | Steer |
 | Space | Handbrake |
 | R | Back on the road where the car is (the clock keeps running; on the test track: to the start) |
-| T | Restart the stage (repairs the car) |
 | G | Ghost on/off |
 | Esc | Pause menu (continue, restart, controls, main menu) |
 | C | Change camera (chase near and far, bonnet, driver view, top-down, side view for damage); the choice is saved |

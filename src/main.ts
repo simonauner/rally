@@ -681,7 +681,6 @@ async function main() {
     if (controls.wasPressed('Escape') && !finishShown) void pause();
 
     if (controls.wasPressed('KeyR') && !finished) recover();
-    if (controls.wasPressed('KeyT') && !champ) restart();
     if (controls.wasPressed('KeyC')) {
       camMode = (camMode + 1) % CAMERAS.length;
       camInit = false;
