@@ -1085,6 +1085,9 @@ async function beforeLeg(
         title: nextStage ? stageTitle(nextStage, def, leg) : nextName,
         side: true,
         body: nextStage ? stagePreviewHtml(nextStage, true, weather) : "",
+        // Like the pause menu: the card takes the main panel and the choices sit in a panel of their own to its right.
+        aside: "<h1>Meny</h1>",
+        itemsInAside: true,
         items: [
           // Before the first stage the car is new, so no service.
           ...(leg > 0
