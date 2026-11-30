@@ -311,6 +311,25 @@ const CAR = 'Kvarn 240 GL';
     single('headers', 'Sora 2.0 Turbo') && single('shortfinal', 'Hoshi 2.0 4WD') && single('lightrear', 'Volpe 2.0 Turbo 16V') && single('sequential', 'Ljung 2000 16V');
   check('single-car and turbo parts in class 1', fitMore, upgradesFor('Kvarn 240 Turbo').map((u) => u.id).join(', '));
   check('class 2: parts by car', fit, upgradesFor(B).map((u) => u.id).join(', '));
+  // Parts by drivetrain and the single-car parts added for the rest of the cars.
+  const newFit =
+    has(CAR, 'welded') && has('Kvarn 240 Turbo', 'welded') && !has('Ljung 1600 S', 'welded') &&
+    has('Ljung 1600 S', 'reararb') && !has(CAR, 'reararb') && has('Ljung 2000 16V', 'reararb2') && !has(B, 'reararb2') &&
+    has('Henry 1800 RS', 'biasvalve') && !has(B, 'biasvalve') && !has('Ljung 2000 16V', 'biasvalve') &&
+    single('bigblock', CAR) && single('intercooler1', 'Kvarn 240 Turbo') && single('twincarbs', 'Ljung 1600 S') &&
+    single('drysump', 'Henry 1800 RS') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && single('sportmode', STREET_CARS[0]!);
+  check('parts by drivetrain and the remaining cars', newFit, upgradesFor(CAR).map((u) => u.id).join(', '));
+  const k = kvarn240();
+  const k1 = applyUpgrades(k, { welded: 1, quickrack: 1, stripped: 1, lightrims: 1, flywheel1: 1, handbrake1: 1 });
+  const h = CARS.find((m) => m.make().name === 'Henry 1800 RS')!.make();
+  const h2 = applyUpgrades(h, { drysump: 1, closeratio: 1, launch: 1, biasvalve: 1 });
+  const spread = (p: typeof h) => p.gearbox.ratios[0]! / p.gearbox.ratios.at(-1)!;
+  check(
+    'new parts take effect',
+    k1.diff.lock === 1 && k1.steer.rate > k.steer.rate && k1.mass === k.mass - 25 && k1.wheelInertia < k.wheelInertia && k1.engine.inertia < k.engine.inertia && k1.brake.handbrake > k.brake.handbrake &&
+      h2.cgHeight < h.cgHeight && h2.wheels[0]!.mount[1] > h.wheels[0]!.mount[1] && h2.gearbox.ratios.at(-1) === h.gearbox.ratios.at(-1) && spread(h2) < spread(h) && h2.engine.launchRpm > h.engine.launchRpm && h2.brake.bias < h.brake.bias,
+    `gear spread ${spread(h).toFixed(2)} → ${spread(h2).toFixed(2)}`,
+  );
   const stale = migrateCareer({ ...newCareer(), garage: { [B]: { upgrades: { platelsd: 1, dogbox: 1 } } } });
   check('parts that no longer fit are refunded', stale.money === START_MONEY + 7000 && JSON.stringify(stale.garage[B]!.upgrades) === '{"dogbox":1}' && migrateCareer(stale) === stale, `${stale.money} kr`);
   const bBase = CARS.find((m) => m.make().name === B)!.make();

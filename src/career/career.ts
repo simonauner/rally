@@ -79,6 +79,8 @@ export interface Upgrade {
 /** The cars' factory parameters by name. */
 const PARAMS = new Map(CARS.map((m) => [m.make().name, m.make()]));
 const awd = (p: CarParams) => !!p.centerDiff;
+const rwd = (p: CarParams) => p.frontShare === 0;
+const fwd = (p: CarParams) => p.frontShare === 1;
 const turbo = (p: CarParams) => !!p.engine.turbo;
 const only = (name: string) => (p: CarParams) => p.name === name;
 const brenner = only('Brenner 5T Coupé');
@@ -292,7 +294,123 @@ export const UPGRADES: Upgrade[] = [
     fits: turbo,
     apply: (p) => tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.8 }),
   },
-  // Class 2: competition parts for kit cars and Group A cars.
+  {
+    tier: 1,
+    id: 'flywheel1',
+    sponsor: { name: 'Svänga', fg: '#1b1b1b', bg: '#f2d22e' },
+    group: 'Motor',
+    name: 'Lättat svänghjul',
+    price: 1500,
+    effect: 'Motorn varvar upp och ner 15 % snabbare',
+    apply: (p) => {
+      p.engine = { ...p.engine, inertia: p.engine.inertia * 0.85 };
+    },
+  },
+  {
+    tier: 1,
+    id: 'bigblock',
+    sponsor: { name: 'Blockhuset', fg: '#ffffff', bg: '#2f7d4f' },
+    group: 'Motor',
+    name: 'Större motorblock',
+    price: 4000,
+    effect: '2,3 liter: +10 % vridmoment under 4 000 rpm, +3 % över',
+    fits: only('Kvarn 240 GL'),
+    apply: (p) => torque(p, (rpm) => (rpm < 4000 ? 1.1 : 1.03)),
+  },
+  {
+    tier: 1,
+    id: 'intercooler1',
+    sponsor: { name: 'Kylarn', fg: '#1d5fa8', bg: '#ffffff' },
+    group: 'Motor',
+    name: 'Laddluftkylare',
+    price: 2500,
+    effect: '+6 % vridmoment mellan 3 000 och 6 000 rpm',
+    fits: only('Kvarn 240 Turbo'),
+    apply: (p) => torque(p, (rpm) => (rpm >= 3000 && rpm <= 6000 ? 1.06 : 1.02)),
+  },
+  {
+    tier: 1,
+    id: 'twincarbs',
+    sponsor: { name: 'Förgasarn', fg: '#e8202a', bg: '#ffffff' },
+    group: 'Motor',
+    name: 'Dubbla förgasare',
+    price: 3000,
+    effect: '+6 % vridmoment över 4 000 rpm',
+    fits: only('Ljung 1600 S'),
+    apply: (p) => torque(p, (rpm) => (rpm >= 4000 ? 1.06 : 1)),
+  },
+  {
+    tier: 1,
+    id: 'welded',
+    sponsor: { name: 'Svetsarn', fg: '#f2d22e', bg: '#1b1b1b' },
+    group: 'Drivlina',
+    name: 'Svetsad diff',
+    price: 1000,
+    effect: 'Helt låst bakaxel: drar som tusan ut ur kurvorna men vill gå rakt fram in i dem',
+    fits: rwd,
+    apply: (p) => {
+      p.diff = { lock: 1, preload: 200 };
+    },
+  },
+  {
+    tier: 1,
+    id: 'handbrake1',
+    sponsor: { name: 'Hydrex', fg: '#ffffff', bg: '#1d5fa8' },
+    group: 'Bromsar',
+    name: 'Förstärkt handbroms',
+    price: 1000,
+    effect: '+20 % handbroms',
+    apply: (p) => {
+      p.brake = { ...p.brake, handbrake: p.brake.handbrake * 1.2 };
+    },
+  },
+  {
+    tier: 1,
+    id: 'quickrack',
+    sponsor: { name: 'Styrbolaget', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Fjädring',
+    name: 'Snabbare styrväxel',
+    price: 2000,
+    effect: 'Hjulen vrids 20 % snabbare och lite längre',
+    apply: (p) => {
+      p.steer = { ...p.steer, rate: p.steer.rate * 1.2, centerRate: p.steer.centerRate * 1.2, maxAngle: p.steer.maxAngle + 0.03 };
+    },
+  },
+  {
+    tier: 1,
+    id: 'reararb',
+    sponsor: { name: 'Stagab', fg: '#1b1b1b' },
+    group: 'Fjädring',
+    name: 'Bakre krängningshämmare',
+    price: 1500,
+    effect: '+40 % krängningsstyvhet bak: bakvagnen hjälper till att vrida bilen',
+    fits: fwd,
+    apply: (p) => {
+      p.susp = { ...p.susp, arbRear: p.susp.arbRear * 1.4 };
+    },
+  },
+  {
+    tier: 1,
+    id: 'stripped',
+    sponsor: { name: 'Lättkaross', fg: '#e8202a' },
+    group: 'Kaross',
+    name: 'Urplockad inredning',
+    price: 2000,
+    effect: '−25 kg: baksäte, mattor och isolering ut',
+    apply: (p) => lighten(p, 25),
+  },
+  {
+    tier: 1,
+    id: 'lightrims',
+    sponsor: { name: 'Fälgverket', fg: '#1b1b1b', bg: '#ffffff' },
+    group: 'Däck',
+    name: 'Lätta fälgar',
+    price: 2500,
+    effect: '−20 % tröghet i hjulen: accelererar och bromsar skarpare',
+    apply: (p) => {
+      p.wheelInertia *= 0.8;
+    },
+  },
   {
     tier: 1,
     id: 'lightbar',
@@ -305,6 +423,7 @@ export const UPGRADES: Upgrade[] = [
       p.lightBar = true;
     },
   },
+  // Class 2: competition parts for kit cars and Group A cars.
   {
     tier: 2,
     id: 'ecu',
@@ -421,6 +540,32 @@ export const UPGRADES: Upgrade[] = [
       p.gripScale *= 1.06;
     },
   },
+  {
+    tier: 2,
+    id: 'closeratio',
+    sponsor: { name: 'VäxelVerket', fg: '#ffffff', bg: '#2f7d4f' },
+    group: 'Drivlina',
+    name: 'Närstegad låda',
+    price: 7500,
+    effect: 'Tätare växlar: varvet faller mindre i varje växling, men lägre fart i ettan',
+    // The top gear stays, the lower ones move closer to it.
+    apply: (p) => {
+      const top = p.gearbox.ratios.at(-1)!;
+      p.gearbox = { ...p.gearbox, ratios: p.gearbox.ratios.map((r) => top * (r / top) ** 0.85) };
+    },
+  },
+  {
+    tier: 2,
+    id: 'launch',
+    sponsor: { name: 'Startlinjen', fg: '#f2d22e', bg: '#1b1b1b' },
+    group: 'Drivlina',
+    name: 'Launch control',
+    price: 4000,
+    effect: 'Håller 800 rpm mer vid start och kopplingen tar senare',
+    apply: (p) => {
+      p.engine = { ...p.engine, launchRpm: p.engine.launchRpm + 800, clutchLockRpm: p.engine.clutchLockRpm + 400 };
+    },
+  },
   // Class 2 by engine and drivetrain.
   {
     tier: 2,
@@ -487,7 +632,74 @@ export const UPGRADES: Upgrade[] = [
       p.centerDiff = { lock: Math.min(0.9, c.lock + 0.15), preload: c.preload + 30 };
     },
   },
+  {
+    tier: 2,
+    id: 'biasvalve',
+    sponsor: { name: 'Balansen', fg: '#ffffff', bg: '#e8902a' },
+    group: 'Bromsar',
+    name: 'Bromsbalansventil',
+    price: 3000,
+    effect: 'Mer broms bak: vrider in när du bromsar i kurvan',
+    fits: rwd,
+    apply: (p) => {
+      p.brake = { ...p.brake, bias: p.brake.bias - 0.05 };
+    },
+  },
+  {
+    tier: 2,
+    id: 'reararb2',
+    sponsor: { name: 'Stagab', fg: '#1b1b1b' },
+    group: 'Fjädring',
+    name: 'Bakre krängningshämmare',
+    price: 3000,
+    effect: '+40 % krängningsstyvhet bak: bakvagnen hjälper till att vrida bilen',
+    fits: fwd,
+    apply: (p) => {
+      p.susp = { ...p.susp, arbRear: p.susp.arbRear * 1.4 };
+    },
+  },
   // Parts for a single car.
+  {
+    tier: 2,
+    id: 'drysump',
+    sponsor: { name: 'Torrsumpen', fg: '#1d5fa8', bg: '#ffffff' },
+    group: 'Motor',
+    name: 'Torrsumpssmörjning',
+    price: 6000,
+    effect: 'Motorn sitter 3 cm lägre: tyngdpunkten sänks och bilen kränger mindre',
+    fits: only('Henry 1800 RS'),
+    // The centre of mass moves down in the body, so everything else is 3 cm higher relative to it.
+    apply: (p) => {
+      const d = 0.03;
+      p.cgHeight -= d;
+      p.wheels = p.wheels.map((w) => ({ ...w, mount: [w.mount[0], w.mount[1] + d, w.mount[2]] }));
+      p.body = { ...p.body, bottomY: p.body.bottomY + d, topY: p.body.topY + d };
+    },
+  },
+  {
+    tier: 2,
+    id: 'lightturbo',
+    sponsor: { name: 'Snurran', fg: '#ffffff', bg: '#6a2fa0' },
+    group: 'Motor',
+    name: 'Lätt turbohjul',
+    price: 6000,
+    effect: 'Laddtrycket byggs upp 25 % snabbare',
+    fits: only('Henry 2.0 Turbo 4x4'),
+    apply: (p) => tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.75 }),
+  },
+  {
+    tier: 2,
+    id: 'sportmode',
+    sponsor: { name: 'Lägesväljarn', fg: '#1b1b1b', bg: '#f2d22e' },
+    group: 'Drivlina',
+    name: 'Sportläge för automatlådan',
+    price: 3500,
+    effect: 'Växlar 40 % snabbare och håller växeln 300 rpm längre',
+    fits: only('Kvarn Terra 2.0T AWD'),
+    apply: (p) => {
+      p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.6, upshiftRpm: p.gearbox.upshiftRpm + 300 };
+    },
+  },
   {
     tier: 2,
     id: 'headers',
