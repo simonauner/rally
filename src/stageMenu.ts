@@ -1,4 +1,4 @@
-import { CHAMPIONSHIPS, championshipUnlocked, hasWon, unlockHint } from './career/championship';
+import { CHAMPIONSHIPS, championshipKm, championshipUnlocked, hasWon, unlockHint } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { CHAMPIONSHIP_IMAGES, stageImage } from './images';
@@ -39,7 +39,7 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
       items: [
         ...groups.map(({ c, legs }) =>
           championshipUnlocked(career, c)
-            ? { label: c.name, note: `<span>Klass ${c.tier}</span><span>${legs.length === 1 ? '1 etapp' : `${legs.length} etapper`}</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id }
+            ? { label: c.name, note: `<span>Klass ${c.tier}</span><span>${legs.length === 1 ? '1 etapp' : `${legs.length} etapper`}, ${championshipKm(c).toFixed(1).replace('.', ',')} km</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id }
             : { label: c.name, note: `<span>Klass ${c.tier}</span><span>${unlockHint(career, c).replace(/^v/, 'V')} i karriären för att låsa upp</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id, locked: true },
         ),
         { label: '← Tillbaka', value: '' },

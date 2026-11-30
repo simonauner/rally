@@ -4,7 +4,7 @@
  * reload (the game reloads between stages) and the shared link both lead back here.
  */
 
-import { CHAMPIONSHIPS, championshipById, championshipUnlocked, legWeather, newProgress, type ChampionshipDef } from '../career/championship';
+import { CHAMPIONSHIPS, championshipById, championshipKm, championshipUnlocked, legWeather, newProgress, type ChampionshipDef } from '../career/championship';
 import { loadCareer } from '../career/store';
 import { CHAMPIONSHIP_IMAGES } from '../images';
 import { showMenu } from '../menu';
@@ -91,7 +91,7 @@ async function pickChampionship(): Promise<ChampionshipDef | null> {
     items: [
       ...CHAMPIONSHIPS.map((c) => ({
         label: c.name,
-        note: `${c.legs.length} etapper`,
+        note: `<span>Klass ${c.tier}</span><span>${c.legs.length} etapper, ${championshipKm(c).toFixed(1).replace('.', ',')} km</span>`,
         image: CHAMPIONSHIP_IMAGES[c.id],
         value: c.id,
         // The host's career decides what can be picked, as in free driving.
