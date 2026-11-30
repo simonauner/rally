@@ -18,6 +18,9 @@ import { buildFreeWorld } from './render/freeWorld';
 import { applyLight, LIGHTS } from './render/lighting';
 import { fetchCover } from './worldCover';
 
+// Caches the hashed build assets across deploys (public/sw.js). Not in dev, where files have no hashes.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+
 /** Half the side of the square (m). */
 const HALF = 1000;
 /** The elevation and land cover grid (m); the elevation tiles have about 10 m pixels in Sweden. */

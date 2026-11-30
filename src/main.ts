@@ -47,6 +47,9 @@ import { applyWeather, Precipitation } from './render/weather';
 import { Lightning } from './render/lightning';
 import { rollWeather, type Weather } from './physics/weather';
 
+// Caches the hashed build assets across deploys (public/sw.js). Not in dev, where files have no hashes.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+
 const DT = 1 / 240;
 const CAMERAS = ['bakifrån nära', 'bakifrån långt', 'motorhuv', 'förarvy', 'uppifrån', 'sidovy (skador)'] as const;
 /** The chase cameras: distance behind the car and height above it (m). */
