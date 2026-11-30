@@ -1,7 +1,7 @@
 """
 Heals the Henry 1800's A-pillar tops, where the AI-generated mesh is folded into flaps that stick out as spikes
 round the junction of the pillar, the roof's edge and the side window's front corner, and saves the file. Run once,
-after doors.py and pillars.py and before blender/reduce.py; the .blend is the source after that.
+after doors.py and pillars.py and before taillights.py and blender/reduce.py; the .blend is the source after that.
 
     blender -b blender/henry1800/henry1800.blend -P blender/henry1800/pillar_tops.py
 
