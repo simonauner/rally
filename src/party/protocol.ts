@@ -95,7 +95,8 @@ export type ServerMessage =
   | { t: 'pose'; id: number; s: number; p: Pose }
   | { t: 'error'; error: JoinError | 'bad-message' };
 
-const isShortText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
+/** A championship id, stage or car name. The other players' lobbies put these in HTML, so no markup characters. */
+const isName = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max && /^[\p{L}\p{N} .–-]+$/u.test(v);
 const isLeg = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 20;
 const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -103,12 +104,12 @@ export function isRoomConfig(v: unknown): v is RoomConfig {
   if (typeof v !== 'object' || v === null) return false;
   const c = v as Record<string, unknown>;
   return (
-    (c.championship === null || isShortText(c.championship, 40)) &&
+    (c.championship === null || isName(c.championship, 40)) &&
     Array.isArray(c.stages) &&
     c.stages.length >= 1 &&
     c.stages.length <= 20 &&
-    c.stages.every((s) => isShortText(s, 80)) &&
-    isShortText(c.car, 40)
+    c.stages.every((s) => isName(s, 80)) &&
+    isName(c.car, 40)
   );
 }
 

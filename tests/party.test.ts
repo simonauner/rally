@@ -1,5 +1,8 @@
 import { newSecret } from '../src/account/protocol';
-import { COUNTDOWN_MS, DNF_PENALTY, FINISH_WINDOW_MS, LOAD_TIMEOUT_MS, MAX_PLAYERS, RESULTS_MS, isRoomCode, newRoomCode, parseClientMessage, type ClientMessage } from '../src/party/protocol';
+import { CHAMPIONSHIPS } from '../src/career/championship';
+import { CARS } from '../src/physics/params';
+import { FULL_STAGES, STAGES } from '../src/physics/stage';
+import { COUNTDOWN_MS, DNF_PENALTY, FINISH_WINDOW_MS, LOAD_TIMEOUT_MS, MAX_PLAYERS, RESULTS_MS, isRoomCode, newRoomCode, parseClientMessage, isRoomConfig, type ClientMessage } from '../src/party/protocol';
 import { Room, newRoomState, standings } from '../src/party/room';
 
 let failures = 0;
@@ -38,6 +41,18 @@ function setup(guests: number) {
     JSON.stringify({ t: 'nuke' }),
   ].filter((m) => parseClientMessage(m) !== null);
   check('message parsing', ok && bad.length === 0, bad.join(' | ') || 'good accepted, bad rejected');
+}
+
+// 1b. The other players see the host's names as HTML: markup is refused, and every name in the game passes.
+{
+  const markup = '<img src=x onerror=alert(1)>';
+  const refused = [{ ...config, championship: markup }, { ...config, stages: ['Etapp A', markup] }, { ...config, car: markup }, { ...config, car: 'a&b' }, { ...config, car: 'a"b' }, { ...config, car: '' }].filter(isRoomConfig);
+  check('markup in config', refused.length === 0, refused.map((c) => JSON.stringify(c)).join(' | ') || 'rejected');
+  const championships = CHAMPIONSHIPS.map((c) => ({ championship: c.id, stages: c.legs, car: 'x' }));
+  const singles = [...STAGES, ...FULL_STAGES].map((s) => ({ championship: null, stages: [s.name], car: 'x' }));
+  const cars = CARS.map((m) => ({ championship: null, stages: ['x'], car: m.make().name }));
+  const blocked = [...championships, ...singles, ...cars].filter((c) => !isRoomConfig(c));
+  check('every real name passes', blocked.length === 0, blocked.map((c) => JSON.stringify(c)).join(' | ') || `${championships.length + singles.length + cars.length} configs`);
 }
 
 // 2. Joining: create, join, full, started, reconnect, host moves on when the host leaves the lobby.
