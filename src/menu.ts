@@ -359,8 +359,13 @@ const TIPS = [
 export function showLoading(title: string, body = '', subtitle = ''): { status: (text: string) => Promise<void>; hide: () => void } {
   const el = root();
   leaving = null;
-  el.className = 'solid';
-  el.innerHTML = `<div class="panel"><h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}<div class="loading"><span class="spinner"></span><span>Laddar…</span></div>${body ? `<div class="body">${body}</div>` : ''}<div class="body"><b>Tips:</b> ${TIPS[Math.floor(Math.random() * TIPS.length)]}</div></div>`;
+  const loading = `<div class="loading"><span class="spinner"></span><span>Laddar…</span></div><div class="body"><b>Tips:</b> ${TIPS[Math.floor(Math.random() * TIPS.length)]}</div>`;
+  const head = `<h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}`;
+  // With a stage card, laid out like the pause menu: the card in the main panel and the progress and tip in a panel of their own to its right.
+  el.className = body ? 'solid pair' : 'solid';
+  el.innerHTML = body
+    ? `<div class="panel">${head}<div class="body">${body}</div></div><div class="panel aside"><h1>Laddar</h1>${loading}</div>`
+    : `<div class="panel">${head}${loading}</div>`;
   el.style.display = 'flex';
   const text = el.querySelector('.loading > span:last-child')!;
   return {

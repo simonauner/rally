@@ -152,8 +152,8 @@
       #menu.pair .body > .map { max-height: 55vh; }
       /* Beside a stage card headed by its rally, an empty line of the same size above the choices' heading lines it up with the stage's name. */
       #menu .panel:has(> h1 > small.rally) ~ .panel.aside > h1::before { content: '\a0'; display: block; font-size: 22px; -webkit-text-stroke-width: 5px; }
-      /* Too narrow for both side by side (760 + 16 + 460 px): the pause choices above the card, not below the fold. */
-      @media (max-width: 1259px) { #menu.pair .panel.aside:has(.items) { order: -1; } #menu.pair .panel.aside > h1::before { display: none; } }
+      /* Too narrow for both side by side (760 + 16 + 460 px): the pause choices (or the loading screen's progress) above the card, not below the fold. */
+      @media (max-width: 1259px) { #menu.pair .panel.aside:has(.items, .loading) { order: -1; } #menu.pair .panel.aside > h1::before { display: none; } }
       /* The same before a championship stage, where the card is wider (900 + 16 + 460 px plus 4vw padding on each side). */
       @media (max-width: 1495px) { #menu.side .panel.aside:has(.items) { order: -1; } #menu.side .panel.aside > h1::before { display: none; } }
       #menu .recovery { margin: 12px 0; font-size: 18px; font-weight: 700; letter-spacing: 0.04em; word-break: break-all; user-select: all; }
@@ -170,7 +170,6 @@
          The map spans every row the text can use; the last row (1fr) takes up the map's extra height so the text stays packed at the top. */
       @media (min-width: 900px) and (min-aspect-ratio: 4/3) {
         #menu .panel:has(> .body > :is(.map, .mapside)) { width: min(900px, calc(100vw - 32px)); max-width: none; }
-        #menu .panel:has(> .loading):has(.map) { width: min(1100px, calc(100vw - 32px)); }
         #menu .body:has(> :is(.map, .mapside)) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(7, auto) 1fr; column-gap: 28px; }
         #menu .body:has(> :is(.map, .mapside)) > :not(.map, .mapside) { grid-column: 1; }
         #menu .body > :is(.map, .mapside) { grid-column: 2; grid-row: 1 / span 8; }
