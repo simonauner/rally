@@ -167,6 +167,7 @@
         #menu .body:has(> :is(.map, .mapside)) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(7, auto) 1fr; column-gap: 28px; }
         #menu .body:has(> :is(.map, .mapside)) > :not(.map, .mapside) { grid-column: 1; }
         #menu .body > :is(.map, .mapside) { grid-column: 2; grid-row: 1 / span 8; }
+        #menu .body > .map { align-self: center; }
         #menu :is(.body, .mapside) > .map { max-height: calc(100vh - 200px); margin-top: 0; }
       }
       /* The car picker on a narrow or tall screen: the panel at the bottom with only the car's name and the choices, so the car shows above it; .details folds out the rest (carSelect.ts). */
