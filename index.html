@@ -150,6 +150,7 @@
       #menu .recovery { margin: 12px 0; font-size: 18px; font-weight: 700; letter-spacing: 0.04em; word-break: break-all; user-select: all; }
       #menu input { display: block; width: 100%; box-sizing: border-box; margin-top: 14px; padding: 10px 12px; font: inherit; font-size: 15px; color: #fff; background: var(--card); border: 2px solid #fff4; border-radius: 4px; text-transform: uppercase; }
       #menu .loading { margin-top: 14px; display: flex; align-items: center; gap: 10px; font-size: 15px; }
+      #menu .files { background: var(--card); padding: 0 16px 10px 48px; font: 12px ui-monospace, monospace; color: #fffb; }
       #menu .spinner { width: 18px; height: 18px; border: 3px solid #fff4; border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; }
       @keyframes spin { to { transform: rotate(360deg); } }
       #menu .specs { margin-top: 10px; border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
@@ -238,6 +239,33 @@
     <div id="leaders"></div>
     <!-- Shown immediately while the scripts load; replaced by the first menu (menu.ts). -->
     <div id="menu" class="solid" style="display: flex"><div class="panel"><h1>RALLY</h1><div class="subtitle">Gasen i botten, kartläsaren i örat.</div><div class="loading"><span class="spinner"></span>Laddar…</div><div class="body">🌲 Riktiga vägar baserat på verkliga kartor<br />🏁 Karriär: tävla, tjäna pengar, köp bilar och delar<br />👻 Slå ditt eget spöke och veckans utmaning<br />🎮 Tangentbord eller handkontroll</div></div></div>
+    <script>
+      // Lists the files the start screen is waiting for, and each one's size (or "från cache") once loaded.
+      // menu.ts replaces the screen when the game is ready, which ends the list.
+      (() => {
+        const list = document.createElement('div');
+        list.className = 'files';
+        document.querySelector('#menu .loading').after(list);
+        const rows = new Map();
+        const row = (url) => {
+          const name = new URL(url, location.href).pathname.split('/').pop();
+          if (!rows.has(name)) rows.set(name, list.appendChild(document.createElement('div')));
+          const el = rows.get(name);
+          el.textContent = `${name} …`;
+          return [el, name];
+        };
+        document.querySelectorAll('script[type=module][src], link[rel=modulepreload]').forEach((el) => row(el.src || el.href));
+        new PerformanceObserver((entries, observer) => {
+          if (!list.isConnected) return observer.disconnect();
+          for (const e of entries.getEntries()) {
+            if (!e.name.startsWith(location.origin)) continue;
+            const [el, name] = row(e.name);
+            // Less than the body over the wire: served by the service worker or a 304.
+            el.textContent = `${name} ✓ ${e.transferSize < e.encodedBodySize ? 'från cache' : `${Math.round(e.encodedBodySize / 1024)} kB`}`;
+          }
+        }).observe({ type: 'resource', buffered: true });
+      })();
+    </script>
     <div id="unsupported">
       <div>Det här spelet kräver WebGPU.<br />Uppdatera till Chrome/Edge, Firefox 141+ eller Safari 26.</div>
     </div>
