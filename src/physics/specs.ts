@@ -31,7 +31,11 @@ export interface CarSpecs {
   zeroTo100: number;
   /** Top speed on flat asphalt, km/h. */
   topSpeedKmh: number;
+  /** Full stops from 100 km/h in a row on gravel before the brakes fade and a stop gets 5 % longer; HARD_STOPS_MAX if they never do. */
+  hardStops: number;
 }
+
+export const HARD_STOPS_MAX = 20;
 
 /** The car's specs: engine figures come from the torque curve, acceleration is test-driven in the physics. */
 export function carSpecs(p: CarParams): CarSpecs {
@@ -53,6 +57,7 @@ export function carSpecs(p: CarParams): CarSpecs {
     frontWeight: -zR / (zF - zR),
     zeroTo100: fullThrottle(p, 'gravel', 30, (car) => car.forwardSpeed >= 100 / 3.6),
     topSpeedKmh: topSpeed(p),
+    hardStops: hardStops(p),
   };
 }
 
@@ -76,4 +81,17 @@ function topSpeed(p: CarParams): number {
     best = Math.max(best, car.forwardSpeed);
   }
   return best * 3.6;
+}
+
+function hardStops(p: CarParams): number {
+  const car = new Car(p, new FlatWorld('gravel'));
+  let first = 0;
+  for (let n = 0; n < HARD_STOPS_MAX; n++) {
+    // Straight back up to 100 with no time to cool off: reset leaves the brake heat.
+    car.reset(0, 0, 0, 100 / 3.6);
+    for (let i = 0; i < 20 / DT && (i < 10 || car.forwardSpeed > 0.3); i++) car.step(DT, { throttle: 0, brake: 1, steer: 0, handbrake: 0 });
+    first ||= car.pos.z;
+    if (car.pos.z > first * 1.05) return n;
+  }
+  return HARD_STOPS_MAX;
 }

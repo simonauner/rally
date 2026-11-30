@@ -5,7 +5,7 @@ import type { CarDamage } from './career/championship';
 import { LOCK_ICON, showMenu } from './menu';
 import { Car } from './physics/car';
 import type { CarModel, CarParams } from './physics/params';
-import { carSpecs, FlatWorld, type CarSpecs } from './physics/specs';
+import { carSpecs, FlatWorld, HARD_STOPS_MAX, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { applyLight, Headlights, LIGHTS } from './render/lighting';
@@ -48,6 +48,13 @@ function specRows(p: CarParams, s: CarSpecs): Row[] {
     { k: 'Däck', full: `${TYRE_NAMES[p.tyre]}, Ø ${num(p.wheelRadius * 200)} cm${gripText}` },
     { k: '0–100 km/h', full: Number.isNaN(z) ? 'når inte 100' : `${num(z, 1)} s på grus`, v: Number.isNaN(z) ? undefined : z, more: false, unit: 's', digits: 1 },
     { k: 'Toppfart', full: `${num(s.topSpeedKmh)} km/h`, v: s.topSpeedKmh, more: true, unit: 'km/h' },
+    {
+      k: 'Bromsar',
+      full: s.hardStops >= HARD_STOPS_MAX ? `tappar inte av ${HARD_STOPS_MAX} hårda inbromsningar i rad` : `tappar efter ${s.hardStops} hårda inbromsningar i rad`,
+      v: s.hardStops,
+      more: true,
+      unit: 'st',
+    },
   ];
 }
 
