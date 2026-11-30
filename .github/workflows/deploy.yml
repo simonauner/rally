@@ -38,6 +38,10 @@ jobs:
           # The sync server's address. Without it the account exists only locally in the browser.
           VITE_SYNC_URL: ${{ vars.SYNC_URL }}
 
+      # GitHub Pages builds the ETag from mtime and size, so a fresh mtime makes every file look changed.
+      # The files in assets/ have content hashes in their names, so a fixed mtime is safe and keeps them cached.
+      - run: find dist/assets -type f -exec touch -d 2000-01-01T00:00:00Z {} +
+
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
