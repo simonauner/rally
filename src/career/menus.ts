@@ -11,7 +11,7 @@ import { STAGES, type StageDef } from "../physics/stage";
 import { pickStage, stagePreviewHtml } from "../stageMenu";
 import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
-import { forcedWeather, pickTyre } from "../tyreMenu";
+import { forcedWeather, pickSetting, pickTyre } from "../tyreMenu";
 import {
   applyUpgrades,
   sponsorsOf,
@@ -38,7 +38,6 @@ import {
   TIER_PRIZE,
   upgradesFor,
   settingOf,
-  adjustUpgrade,
   type Upgrade,
   type BuyResult,
   type Tier,
@@ -261,7 +260,7 @@ export async function careerMenu(
         // Tyres after the car; Back from the tyres goes to the car picker.
         const weather = forcedWeather() ?? rollWeather(stage, Math.random());
         for (let model; (model = await pick(ownedModels(career))); ) {
-          const tyre = await pickTyre(stage, weather);
+          const tyre = await pickTyre(stage, weather, nameOf(model));
           if (tyre) return { model, stage, championship: null, weather, tyre };
         }
       }
@@ -587,26 +586,10 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
 
 /** The settings of a fitted part: free to switch, and the car on the turntable is rebuilt with the new one. */
 async function adjust(model: CarModel, u: Upgrade, preview: (m: CarModel) => void): Promise<string> {
-  const car = nameOf(model);
-  const career = loadCareer().career;
-  const current = settingOf(u, levelOf(career, car, u.id));
-  const pick = await showMenu<number>({
-    title: u.name,
-    initial: current,
-    subtitle: car,
-    side: true,
-    items: [
-      ...u.settings!.map((s, i) => ({ label: s.name, note: s.effect, detail: i === current ? "vald" : "", value: i })),
-      { label: "← Tillbaka", value: -1 },
-    ],
-    cancel: -1,
-  });
-  if (pick < 0 || pick === current) return "";
-  const result = adjustUpgrade(career, car, u.id, pick);
-  if (result === "unknown") return "";
-  commit(result);
+  const name = await pickSetting(nameOf(model), u);
+  if (!name) return "";
   preview(model);
-  return `<div class="ahead">${u.name}: ${u.settings![pick]!.name}.</div>`;
+  return `<div class="ahead">${u.name}: ${name}.</div>`;
 }
 
 const swatch = (color: number) =>
@@ -765,6 +748,7 @@ async function ongoingMenu(showCar: ShowCar): Promise<Launch | null> {
   const p = launch.championship!;
   const left = await beforeLeg(
     championshipById(p.id)!,
+    p.car,
     p.leg,
     p.damage ?? WHOLE,
     (d) => showCar(launch.model, d),
@@ -869,7 +853,7 @@ async function startChampionship(
   const weather = legWeather(progress, 0);
   // The car picker leaves the main menu's bend behind it; the preview shows the stage's light and weather.
   scenery(stage, weather);
-  const left = await beforeLeg(def, 0, WHOLE, (d) => showCar(model, d), weather);
+  const left = await beforeLeg(def, nameOf(model), 0, WHOLE, (d) => showCar(model, d), weather);
   if (!left || left.later) {
     scenery(null);
     return null;
@@ -1037,6 +1021,7 @@ export async function championshipLegDone(
 
   const left = await beforeLeg(
     def,
+    p.car,
     times.length,
     damage,
     showCar,
@@ -1055,6 +1040,7 @@ export async function championshipLegDone(
  */
 async function beforeLeg(
   def: ChampionshipDef,
+  car: string,
   leg: number,
   damage: CarDamage,
   showCar: (d: CarDamage) => Showroom,
@@ -1076,7 +1062,7 @@ async function beforeLeg(
   let chosen: RepairPart | "all" | "go" | "back" | undefined;
   let countFrom = loadCareer().career.money;
   const start = async () => {
-    const tyre = await pickTyre(nextStage!, weather);
+    const tyre = await pickTyre(nextStage!, weather, car);
     if (!tyre) return null;
     room?.close();
     return { damage, later: false as const, weather, tyre };
