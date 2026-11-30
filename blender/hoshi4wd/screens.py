@@ -8,7 +8,8 @@ convert.py coloured them by straight zones, so the cowl and the windscreen's bas
 bonnet's rear edge is curved, and the rear screen stopped short of the hatch's rounded opening. Seen from above
 (x, z): the windscreen runs down to the bonnet's edge (BONNET) with a narrow black strip for the cowl, narrowing towards
 the corners (the band convert.py painted black lower on the screen is glass); the rear screen fills the hatch's
-opening.
+opening, its sides along a line drawn on a render. Its outline is cut closely (1 mm slack): a colour edge zigzags
+where triangles near it are coloured by their centres.
 """
 
 import os
@@ -18,7 +19,7 @@ import bmesh
 import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from outline import cut, inside, rounded_rect, to_car  # noqa: E402
+from outline import cut, inside, to_car  # noqa: E402
 
 BONNET = [(-0.71, 0.507), (-0.625, 0.5875), (-0.375, 0.67), (0.0, 0.705), (0.375, 0.67), (0.625, 0.5875),
           (0.71, 0.507)]  # the bonnet's rear edge, read off a top render
@@ -31,7 +32,10 @@ def cowl_depth(x):
 BASE = [(x, z - cowl_depth(x)) for x, z in BONNET]  # the windscreen's base
 COWL = BONNET + BASE[::-1]
 WINDSCREEN = BASE + [(0.56, -0.1), (-0.56, -0.1)]  # to the roof, between the A-pillars as convert.py had them
-REAR = rounded_rect(-0.62, 0.62, -2.0, -0.9875, 0.12)  # (x, z) of the hatch's opening
+# (|x|, z) of the rear screen's side, projected onto the mesh from a line drawn on a render, round to its rear edge.
+REAR_SIDE = [(0.53, -0.9875), (0.548, -1.0), (0.562, -1.176), (0.57, -1.398), (0.578, -1.605), (0.585, -1.78),
+             (0.56, -1.9), (0.5, -1.97), (0.42, -2.0)]
+REAR = REAR_SIDE + [(-x, z) for x, z in REAR_SIDE[::-1]]
 
 # convert.py's zones, to find the faces it coloured.
 COWL_Z, COWL_Y, COWL_X = (0.45, 0.6), 0.36, 0.72
@@ -83,7 +87,7 @@ for name in ('body', 'body_bootlid'):
     bm.from_mesh(obj.data)
     for poly in (COWL, WINDSCREEN):
         cut(bm, poly, 'top', front_pick)
-    cut(bm, REAR, 'top', rear_pick)
+    cut(bm, REAR, 'top', rear_pick, slack=0.001)
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
     counts = {}
     for f in bm.faces:
