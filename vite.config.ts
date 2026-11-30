@@ -19,6 +19,7 @@ export const buildInfo = {
 export default defineConfig({
   // Relative paths, so the build works under /rally/ on GitHub Pages and anywhere else.
   base: './',
-  build: { target: 'es2022' },
+  // free.html: free roaming on real map data, a separate page sharing the physics and graphics.
+  build: { target: 'es2022', rollupOptions: { input: { main: 'index.html', free: 'free.html' } } },
   define: buildInfo,
 });

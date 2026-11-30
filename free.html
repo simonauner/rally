@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fri körning</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦊</text></svg>" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe3ee; font: 15px/1.5 system-ui, sans-serif; }
+      canvas#view { display: block; width: 100vw; height: 100vh; }
+      #speed { position: fixed; left: 16px; bottom: 12px; font: 700 34px ui-monospace, monospace; color: #fff; -webkit-text-stroke: 5px #000; paint-order: stroke fill; pointer-events: none; }
+      #keys { position: fixed; left: 16px; top: 12px; font-size: 13px; background: #fffb; padding: 6px 10px; border-radius: 8px; pointer-events: none; }
+      #credit { position: fixed; right: 8px; bottom: 6px; font-size: 11px; color: #1b1b1bcc; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="speed"></div>
+    <div id="keys" hidden>WASD/pilar kör · mellanslag handbroms · R tillbaka till vägen · Esc ny plats</div>
+    <div id="credit"></div>
+    <script type="module" src="/src/free.ts"></script>
+  </body>
+</html>

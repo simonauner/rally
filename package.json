@@ -15,10 +15,13 @@
     "test:free": "tsx tests/freeWorld.test.ts"
   },
   "dependencies": {
+    "geotiff": "^2.1.3",
+    "leaflet": "^1.9.4",
     "lil-gui": "^0.21.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/leaflet": "1.9",
     "@types/node": "^26.6.11",
     "@types/three": "latest",
     "tsx": "latest",

@@ -121,6 +121,24 @@ The co-driver reads pace notes with the browser's Swedish speech synthesis, abou
 The notes are computed from the spline: corners 1–6 (1 tightest) with direction and "lång", crests, surface changes,
 finish and distance between the notes. They are also shown at the top of the screen.
 
+## Free roaming (`free.html`)
+
+A separate page, sharing the physics and graphics: click a place on the map (or open `free.html?plats=lat,lon`) and
+drive freely in a 2 × 2 km square around it, with no stage or clock. Prototype.
+
+- **Roads**: every drivable OSM way in the square (Overpass), with width from the highway type and surface from the tags.
+  The ground follows the elevation tiles, smoothed over 20 m on the roads and blended back over 6 m beside them.
+- **Buildings**: extruded from their OSM footprints, with walls from `height` or `building:levels`. Four-cornered houses
+  and barns get a gable roof along the long side, the rest a flat one. The walls are solid (posts along the footprint).
+- **Forest and open land**: ESA WorldCover 2021, 10 m land cover from Sentinel satellite data (`src/worldCover.ts`, read
+  from Microsoft Planetary Computer since the ESA bucket sends no CORS headers). OSM's land use in the countryside is
+  often decades old, so it isn't used.
+- Physics: `src/physics/freeWorld.ts` (pure, tested by `npm run test:free`). Graphics: `src/render/freeWorld.ts`.
+  Page: `src/free.ts`. Fetching and OSM helpers: `src/mapData.ts`.
+- Limits: one fixed square (Esc picks a new place), the elevation is about 10 m per pixel, and the trees have no real
+  heights (SLU's forest data, which the stages use, sends no CORS headers). Overpass can take tens of seconds and
+  refuses when busy; then pick the place again.
+
 ## The test track (`?testbana`)
 
 A fictional closed loop of about 1.6 km (`TEST_TRACK` in `stage.ts`, `loop: true`), driven lap after lap with pace
