@@ -88,7 +88,7 @@ function stageAlong(def: StageDef) {
 }
 
 /** Top-down map of the stage coloured by surface, drawn straight from its points without building the whole stage. */
-function stageMapHtml(def: StageDef): string {
+export function stageMapHtml(def: StageDef): string {
   const pts = def.points;
   const { at, length } = stageAlong(def);
   const end = START_S + length;

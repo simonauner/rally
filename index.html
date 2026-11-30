@@ -142,11 +142,12 @@
       /* A stage card with its map on a wide, low screen: the map in a second column of the same card, as tall as the screen allows.
          The map spans every row the text can use; the last row (1fr) takes up the map's extra height so the text stays packed at the top. */
       @media (min-width: 900px) and (min-aspect-ratio: 4/3) {
-        #menu .panel:has(> .body > .map) { width: min(900px, calc(100vw - 32px)); max-width: none; }
+        #menu .panel:has(> .body > :is(.map, .mapside)) { width: min(900px, calc(100vw - 32px)); max-width: none; }
         #menu .panel:has(> .loading):has(.map) { width: min(1100px, calc(100vw - 32px)); }
-        #menu .body:has(> .map) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(7, auto) 1fr; column-gap: 28px; }
-        #menu .body:has(> .map) > :not(.map) { grid-column: 1; }
-        #menu .body > .map { grid-column: 2; grid-row: 1 / span 8; max-height: calc(100vh - 200px); margin-top: 0; }
+        #menu .body:has(> :is(.map, .mapside)) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(7, auto) 1fr; column-gap: 28px; }
+        #menu .body:has(> :is(.map, .mapside)) > :not(.map, .mapside) { grid-column: 1; }
+        #menu .body > :is(.map, .mapside) { grid-column: 2; grid-row: 1 / span 8; }
+        #menu :is(.body, .mapside) > .map { max-height: calc(100vh - 200px); margin-top: 0; }
       }
       /* The car picker on a narrow or tall screen: the panel at the bottom with only the car's name and the choices, so the car shows above it; .details folds out the rest (carSelect.ts). */
       #menu .details { display: none; }

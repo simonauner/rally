@@ -8,7 +8,7 @@ import { formatMoney } from './career/career';
 import { settleWeek, weeklyChallenge, weeklyPrize, type WeeklyChallenge } from './career/weekly';
 import { formatTime } from './hud';
 import { coins, showMenu } from './menu';
-import { stagePreviewHtml } from './stageMenu';
+import { stageMapHtml, stagePreviewHtml } from './stageMenu';
 
 /** Why a run did not count, for the finish screen. */
 const REFUSED: Record<Exclude<WeeklyResult, { board: WeeklyResponse }>['error'], string> = {
@@ -113,7 +113,7 @@ export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
       title: 'Veckans utmaning',
       subtitle: `slutar ${ends}`,
       side: true,
-      body: `${paid}<div>Alla kör samma etapp med samma standardbil och väder hela veckan. Kör hur många gånger du vill; bästa tiden räknas. När veckan är slut betalar placeringen ut till karriären: ${formatMoney(weeklyPrize(1))} för segern, ${formatMoney(weeklyPrize(10))} för topp tio och ${formatMoney(weeklyPrize(11))} för att ha kört.</div><div><b>${c.stage.name}</b> med <b>${c.model.make().name}</b>.</div>${stagePreviewHtml(c.stage, true, c.weather)}${syncAvailable ? boardHtml('board' in board ? board.board : null) : '<div>Topplistan kräver synkservern; utan den räknas bara dina egna tider.</div>'}`,
+      body: `${paid}<div>Alla kör samma etapp med samma standardbil och väder hela veckan. Kör hur många gånger du vill; bästa tiden räknas. När veckan är slut betalar placeringen ut till karriären: ${formatMoney(weeklyPrize(1))} för segern, ${formatMoney(weeklyPrize(10))} för topp tio och ${formatMoney(weeklyPrize(11))} för att ha kört.</div><div><b>${c.stage.name}</b> med <b>${c.model.make().name}</b>.</div>${stagePreviewHtml(c.stage, false, c.weather)}<div class="mapside">${stageMapHtml(c.stage)}<div class="board">${syncAvailable ? boardHtml('board' in board ? board.board : null) : 'Topplistan kräver synkservern; utan den räknas bara dina egna tider.'}</div></div>`,
       items: [
         { label: 'Kör', detail: driver ? `som ${driver}` : 'välj förarnamn först', value: 'go' },
         ...(driver ? [{ label: 'Byt förarnamn', value: 'name' as const }] : []),
