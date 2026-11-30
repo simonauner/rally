@@ -13,7 +13,7 @@ import { FULL_STAGES } from '../physics/stage';
  * the 240 GL with money left for parts, or the Ljung and almost nothing more.
  */
 export const START_MONEY = 10000;
-export const DAILY_BONUS = 500;
+export const DAILY_BONUS = 2000;
 /** What the cars cost at the dealer. Class 2 is priced so that a player who also upgraded in class 1 has to save up after unlocking it. */
 export const CAR_PRICES: Record<string, number> = {
   'Kvarn 240 GL': 6000,

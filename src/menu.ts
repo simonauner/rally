@@ -1,5 +1,6 @@
 import applauseUrl from './assets/applause.mp3';
 import coinsUrl from './assets/coins.mp3';
+import { DAILY_BONUS, formatMoney } from './career/career';
 import { settings } from './settings';
 
 export interface MenuItem<T> {
@@ -335,7 +336,7 @@ const TIPS = [
   'Lyssna på kartläsaren: 1 är den snävaste kurvan, 6 den mildaste.',
   'Spöket visar ditt bästa åk. Slå av och på det med G.',
   'Tryck M för manuell låda och växla med E och Q.',
-  'Kom tillbaka varje dag för en bonus på 500 kr.',
+  `Kom tillbaka varje dag för en bonus på ${formatMoney(DAILY_BONUS)}.`,
   'Tryck C för att byta kameravinkel.',
 ];
 
