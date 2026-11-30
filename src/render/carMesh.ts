@@ -505,6 +505,7 @@ export class CarMesh {
   private lampGlow: LampGlow = [uniform(0.5), uniform(0.5)];
   /** The roof light bar's lenses; only on cars with the bar. */
   private barGlow: FloatUniform = uniform(0.5);
+  private lightBar?: THREE.Group;
   /** The tail lights' red glow: always on, brighter with the headlights and much brighter under braking. */
   private tailGlow: FloatUniform = uniform(0.9);
   /** The tail lights' red glow on the ground behind the car, one per lamp; aimed steeply down behind the bumper, so it is brightest closest to the car. */
@@ -582,7 +583,7 @@ export class CarMesh {
       bumper.target.position.set(s * tailLightX, b.bumperY[1], b.tail);
       this.group.add(spot, spot.target, bumper, bumper.target);
     });
-    if (car.params.lightBar) this.group.add(buildLightBar(b, this.barGlow));
+    if (car.params.lightBar) this.group.add((this.lightBar = buildLightBar(b, this.barGlow)));
     for (let i = 0; i < 4; i++) {
       const w = built.wheel
         ? modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, b.discRim)
@@ -650,8 +651,10 @@ export class CarMesh {
   /** The lamp lens: faint glow by day, bright with the headlights on, off when the lamp is broken. The tail lights are always lit. */
   setLamps(on: boolean, lamps: number[], braking: boolean) {
     lamps.forEach((l, i) => (this.lampGlow[i]!.value = l >= LAMP_BROKEN ? 0 : on ? 2.4 * (1 - 0.6 * l) : 0.5));
+    // Fitted only with the lights on, so the garage puts it on the roof when its lights go out.
+    if (this.lightBar) this.lightBar.visible = on;
     const roof = this.car.damage.roof;
-    this.barGlow.value = roof >= LAMP_BROKEN ? 0 : on ? 2.4 * (1 - 0.6 * roof) : 0.3;
+    this.barGlow.value = roof >= LAMP_BROKEN ? 0 : 2.4 * (1 - 0.6 * roof);
     // The lens glows brightly with the headlights on; even brighter under braking (a little less in the dark, where it blooms).
     this.tailGlow.value = braking ? (on ? 3.4 : 4) : on ? 2.1 : 0.9;
     // The glow on the bumper, ground, smoke and dust shows in the dark (headlights on), much stronger under braking.
