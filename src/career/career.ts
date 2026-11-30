@@ -283,7 +283,7 @@ export const UPGRADES: Upgrade[] = [
     sponsor: { name: 'NORDGREPP', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Däck',
     name: 'Rallydäck',
-    price: 3500,
+    price: 6000,
     effect: '+6 % grepp',
     apply: (p) => {
       p.gripScale *= 1.06;
@@ -589,7 +589,7 @@ export const UPGRADES: Upgrade[] = [
     sponsor: { name: 'STENGREPP', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Däck',
     name: 'Tävlingsdäck',
-    price: 6000,
+    price: 12000,
     effect: '+6 % grepp',
     apply: (p) => {
       p.gripScale *= 1.06;
