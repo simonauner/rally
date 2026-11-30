@@ -1,4 +1,6 @@
 import { showMenu } from './menu';
+import { DARK_LIGHT_NAMES, settings } from './settings';
+import type { Light } from './physics/stage';
 import { WEATHER_GRIP, WEATHER_NAMES, type Weather } from './physics/weather';
 import { bestTyre, surfaceShares, type StageDef } from './physics/stage';
 import { SURFACES, TYRE_GRIP, TYRE_NAMES, type SurfaceId, type TyreType } from './physics/surfaces';
@@ -35,4 +37,28 @@ export async function pickTyre(stage: StageDef, weather: Weather): Promise<TyreT
     ],
     cancel: null,
   });
+}
+
+/** Whether to fit the roof light bar for this stage, like the tyres; a saved "always"/"never" answers without asking. No bar by day. */
+export async function mountLightBar(stage: StageDef): Promise<boolean> {
+  const light: Light = stage.light ?? 'day';
+  if (light === 'day') return false;
+  const saved = settings.lightBar(light);
+  if (saved !== null) return saved;
+  const name = DARK_LIGHT_NAMES[light];
+  const c = await showMenu<'yes' | 'no' | 'always' | 'never'>({
+    title: 'Ljusramp',
+    subtitle: stage.name,
+    side: true,
+    body: `<div>Etappen körs i ${name}. Vill du ha ljusrampen monterad på taket?</div>`,
+    items: [
+      { label: 'Ja', value: 'yes' },
+      { label: 'Nej', value: 'no' },
+      { label: `Ja, alltid för ${name}`, value: 'always' },
+      { label: `Nej, aldrig för ${name}`, value: 'never' },
+    ],
+    cancel: 'yes',
+  });
+  if (c === 'always' || c === 'never') settings.setLightBar(light, c === 'always');
+  return c === 'yes' || c === 'always';
 }

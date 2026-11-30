@@ -21,7 +21,7 @@ import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
 import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly';
 import { weekOf } from './account/protocol';
 import { weeklyBoard, type WeeklyResult } from './account/sync';
-import { forcedLightning, forcedWeather, isTyre, pickTyre } from './tyreMenu';
+import { forcedLightning, forcedWeather, isTyre, mountLightBar, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
 import { aheadOnRoad, CHAMPIONSHIPS, championshipById, championshipUnlocked, hasWon, legWeather, type CarDamage, type ChampionshipProgress } from './career/championship';
 import { GhostRecorder, sampleGhost } from './physics/ghost';
@@ -343,8 +343,9 @@ async function main() {
     if (picked) break;
     choice = 'controls';
   }
-  backdrops.forEach((b) => b.dispose());
   if (choice === 'test') stageDef = TEST_TRACK;
+  const lightBar = !!model.make().lightBar && (await mountLightBar(stageDef));
+  backdrops.forEach((b) => b.dispose());
   // Removed after the first rendered frame, once the terrain is built and shaders compiled.
   // The stage card stays during loading, with what is being done right now by the spinner.
   const loading = choice === 'test'
@@ -384,6 +385,7 @@ async function main() {
   await loadCarModel(model);
   const car = new Car(model.make(), stage);
   if (tyre) car.params.tyre = tyre;
+  car.params.lightBar = lightBar;
   car.assists.steerAssist = settings.steerAssist;
   car.assists.tc = settings.tc;
   const carMesh = new CarMesh(car, model);

@@ -2,6 +2,7 @@
 
 import { showMenu } from './menu';
 import { DIFFICULTY_PACE, type Difficulty } from './career/championship';
+import type { Light } from './physics/stage';
 
 const VOICE_KEY = 'rally.codriver';
 const SOUND_KEY = 'rally.sound';
@@ -10,6 +11,10 @@ const MENU_CARS_KEY = 'rally.menucars';
 const DIFFICULTY_KEY = 'rally.difficulty';
 const STEER_ASSIST_KEY = 'rally.steerassist';
 const TC_KEY = 'rally.tc';
+const LIGHT_BAR_KEY = 'rally.lightbar.';
+/** The times of day the roof light bar is asked about. */
+export const DARK_LIGHTS = ['dawn', 'dusk', 'night'] as const;
+export const DARK_LIGHT_NAMES: Record<(typeof DARK_LIGHTS)[number], string> = { dawn: 'gryning', dusk: 'skymning', night: 'natt' };
 
 function read(key: string) {
   try {
@@ -101,6 +106,21 @@ export const settings = {
     tc = on;
     write(TC_KEY, on ? 'on' : 'off');
   },
+  /** A saved answer to whether the roof light bar goes on at this time of day; null = ask before each stage. */
+  lightBar(light: Light): boolean | null {
+    const v = read(LIGHT_BAR_KEY + light);
+    return v === 'on' ? true : v === 'off' ? false : null;
+  },
+  setLightBar(light: Light, on: boolean | null) {
+    if (on !== null) write(LIGHT_BAR_KEY + light, on ? 'on' : 'off');
+    else {
+      try {
+        localStorage.removeItem(LIGHT_BAR_KEY + light);
+      } catch {
+        // Private mode: nothing saved.
+      }
+    }
+  },
   /** Nobody has answered the welcome questions yet. */
   get firstVisit() {
     return sound === null;
@@ -158,9 +178,10 @@ function cycleSteerAssist() {
 
 /** The settings menu, from both the main (to the side) and pause menus. */
 export async function showSettings(side: boolean) {
-  let c: 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'steerAssist' | 'tc' | 'back' | undefined;
+  let c: 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'steerAssist' | 'tc' | 'lightBar' | 'back' | undefined;
   for (;;) {
-    c = await showMenu<'sound' | 'menuSound' | 'voice' | 'difficulty' | 'steerAssist' | 'tc' | 'back'>({
+    const saved = DARK_LIGHTS.filter((l) => settings.lightBar(l) !== null);
+    c = await showMenu<'sound' | 'menuSound' | 'voice' | 'difficulty' | 'steerAssist' | 'tc' | 'lightBar' | 'back'>({
       title: 'Inställningar',
       side,
       items: [
@@ -170,6 +191,10 @@ export async function showSettings(side: boolean) {
         { label: 'Motståndare', detail: DIFFICULTY_LABEL[settings.difficulty], note: 'Gäller mästerskap som startas efter ändringen.', value: 'difficulty' },
         { label: 'Motstyrning', detail: steerAssistLabel(), note: 'Bilen styr själv emot i sladd.', value: 'steerAssist' },
         { label: 'Antispinn', detail: settings.tc ? 'på (enklast)' : 'av', note: 'Drar ner gasen när drivhjulen spinner.', value: 'tc' },
+        // Only while an "always" or "never" is saved; choosing it asks before each stage again.
+        ...(saved.length
+          ? [{ label: 'Ljusramp på taket', detail: saved.map((l) => `${DARK_LIGHT_NAMES[l]}: ${settings.lightBar(l) ? 'alltid' : 'aldrig'}`).join(' · '), note: 'Välj för att få frågan före varje etapp igen.', value: 'lightBar' as const }]
+          : []),
         { label: '← Tillbaka', value: 'back' },
       ],
       cancel: 'back',
@@ -180,6 +205,7 @@ export async function showSettings(side: boolean) {
     if (c === 'difficulty') settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length]!;
     else if (c === 'steerAssist') cycleSteerAssist();
     else if (c === 'tc') settings.tc = !settings.tc;
+    else if (c === 'lightBar') DARK_LIGHTS.forEach((l) => settings.setLightBar(l, null));
     else if (c === 'sound') settings.sound = !settings.sound;
     else if (c === 'menuSound') settings.menuSound = !settings.menuSound;
     else settings.voice = !settings.voice;
