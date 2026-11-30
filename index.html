@@ -204,11 +204,12 @@
       /* The final championship result: only the car and the results panel. */
       body.final-results :is(#hud, #help, #gg, #gauges, #damage, #timer, #notes, #party, #leaders) { display: none; }
       /* Bottom right, above the debug g-g circle when that is shown. */
-      #damage { position: fixed; right: 12px; bottom: 12px; background: var(--card); padding: 8px; border-radius: 4px; pointer-events: none; }
+      #damage { position: fixed; right: 12px; bottom: 12px; padding: 8px; pointer-events: none; }
       body.debug #damage { bottom: 164px; }
       #damage svg { display: block; width: 72px; height: auto; }
       #damage svg * { stroke: #000; stroke-width: 1; }
-      #damage .shell { fill: #ffffff2e; stroke: #fff9; }
+      /* No card behind it: the body's black outline keeps it readable against the scene. */
+      #damage .shell { fill: #fff; stroke-width: 2.5; }
     </style>
   </head>
   <body>
