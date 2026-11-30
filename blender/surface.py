@@ -148,7 +148,7 @@ def smooth(names, inside, terms, axis, sign=1, square=0.6, move=0.0, fade=0.06, 
     return coef
 
 
-def taubin(names, inside, rounds=30, fade=0.04, axes=(0, 1, 2), colours=('paint',), label=''):
+def taubin(names, inside, rounds=30, fade=0.04, axes=(0, 1, 2), colours=('paint',), label='', steps=(0.5, -0.53)):
     """
     Smooths the vertices of the parts `names` (one name or several) for which inside(c) holds (car coordinates c) with
     Taubin's method: a shrinking step towards the neighbours' mean, then a growing one away from it, which keeps the
@@ -156,7 +156,8 @@ def taubin(names, inside, rounds=30, fade=0.04, axes=(0, 1, 2), colours=('paint'
     thin plate). Only vertices whose faces all have the `colours` move. Vertices shared between the parts (their
     seams) move together; the move fades in over `fade` from what stays put: the area's edge, other colours, open
     edges and vertices shared with other parts. Only the car coordinates in `axes` move: along a long thin part (a
-    spoiler's wing) the vertices would otherwise slide far along it.
+    spoiler's wing) the vertices would otherwise slide far along it. steps=(0.5,) leaves out the growing step: plain
+    Laplacian smoothing, which shrinks, but flattens folded flaps that Taubin's method keeps.
     """
     names = [names] if isinstance(names, str) else list(names)
     keep = np.array([i in axes for i in range(3)], float)
@@ -216,7 +217,7 @@ def taubin(names, inside, rounds=30, fade=0.04, axes=(0, 1, 2), colours=('paint'
     to_local = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)  # Blender to car coordinates
     mask = to_local.T @ np.diag(keep) @ to_local  # keeps the allowed car axes, in Blender coordinates
     for _ in range(rounds):
-        for k in (0.5, -0.53):
+        for k in steps:
             mean = {g: np.mean([pos[h] for h in near[g]], 0) for g in moving}
             for g in moving:
                 pos[g] = pos[g] + mask @ (k * weight[g] * (mean[g] - pos[g]))

@@ -74,12 +74,12 @@ can take a smaller slack: a triangle it doesn't cut is coloured by its centre, a
             bmesh.ops.bisect_plane(bm, geom=geom, plane_co=a, plane_no=normal.normalized())
 
 
-def resplit(body, part, poly, view, pick, near):
+def resplit(body, part, poly, view, pick, near, slack=0.005):
     """
     Moves the boundary between the shell 'body' and one of its panels 'part' onto the polygon: the part is merged
     back into the body (its seam vertices welded where they lie on the body's, among the vertices for which near(car
     position) holds), the faces are cut along the polygon, and the faces inside it that were the part's or for which
-    pick(face, car centre) holds become the part again. Both objects must be at the car's origin.
+    pick(face, car centre) holds become the part again; slack as for cut(). Both objects must be at the car's origin.
     """
     assert body.matrix_world.is_identity and part.matrix_world.is_identity, part.name
     assert [m.name for m in part.data.materials] == [m.name for m in body.data.materials], part.name
@@ -99,7 +99,7 @@ def resplit(body, part, poly, view, pick, near):
     def pick_or_part(f, c):
         return f[layer] == 1 or pick(f, c)
 
-    cut(bm, poly, view, pick_or_part)
+    cut(bm, poly, view, pick_or_part, slack)
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
     bm.faces.ensure_lookup_table()
     is_part = [pick_or_part(f, c := to_car(f.calc_center_median())) and inside(poly, flat(c)) for f in bm.faces]
