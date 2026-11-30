@@ -5,7 +5,7 @@ next to this script.
     blender -b blender/ljung1600/ljung1600.blend -P blender/ljung2000/kit.py
 
 The 1600's mesh is left as it is; the kit car's look is bolted on as parts of their own: black flares over the wider
-track (1.51 m instead of 1.48 m), one large lamp per side with a yellow cover in place of the twin lamps, a roof
+track (1.51 m instead of 1.48 m), one large lamp per side in place of the twin lamps, a roof
 scoop and mud flaps behind the wheels. The body sits 2 cm lower over the wheels; that is the centre of gravity in
 src/physics/params.ts, not the model.
 
@@ -120,14 +120,13 @@ def flare(tree, s, zw, yw, name):
 
 
 def headlamp(tree, s, side):
-    """One large lamp with a yellow cover in a black ring; the bulb shows faintly at the bottom."""
+    """One large lamp in a black ring; the whole lens glows with the headlights on."""
     x, y, r = LAMP
     face = hit(tree, (s * x, y, 3), (0, 0, -1))[2] + 0.006
     bm = bmesh.new()
     disc(bm, s * x, y, r + 0.01, (face - 0.04, face - 0.004), 0)
     disc(bm, s * x, y, r, (face - 0.04, face), 1)
-    disc(bm, s * (x - 0.03), y - 0.02, 0.035, (face - 0.04, face + 0.003), 2)
-    return new_part(f'headlight_{side}', bm, ['black', 'amber', 'lamp'])
+    return new_part(f'headlight_{side}', bm, ['black', 'lamp'])
 
 
 def scoop(tree):
