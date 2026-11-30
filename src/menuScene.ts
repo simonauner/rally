@@ -35,6 +35,8 @@ export interface Backdrop {
   light: Light;
   /** Moves the sun's shadow over the parked car. */
   focus(center: THREE.Vector3): void;
+  /** Changes the time of day; only when lent in the clock's light, as a stage's light is its own. */
+  relight?: (light: Light) => void;
   /** Moves the rain or snowfall along with the camera. */
   update(dt: number, camera: THREE.Vector3, time: number): void;
 }
@@ -203,19 +205,27 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
       renderer.setAnimationLoop(frame);
     },
     lend(light, weather) {
-      setLight(light, weather);
-      holder.visible = dust.mesh.visible = headlights.group.visible = false;
-      const offset = sun.position.clone().sub(sun.target.position);
-      return {
+      const center = look.clone();
+      const lent: Backdrop = {
         scene,
         stage,
-        light: shownLight,
-        focus(center) {
+        light: 'day',
+        focus(at) {
+          center.copy(at);
           sun.target.position.copy(center);
-          sun.position.copy(center).add(offset);
+          sun.position.copy(center).add(new THREE.Vector3(...LIGHTS[lent.light].sunOffset));
         },
         update: (dt, at, time) => precipitation?.update(dt, at, time),
       };
+      const relight = (time?: Light) => {
+        setLight(time, weather);
+        holder.visible = dust.mesh.visible = headlights.group.visible = false;
+        lent.light = shownLight;
+        lent.focus(center);
+      };
+      relight(light);
+      if (!light) lent.relight = relight;
+      return lent;
     },
     stop() {
       renderer.setAnimationLoop(null);

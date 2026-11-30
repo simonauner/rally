@@ -200,7 +200,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
   lights.id = 'garage-lights';
   const setDark = (dark: boolean) => {
     garageDark = dark;
-    // On a stage its time of day decides; the garage lights are the player's.
+    // On a stage its time of day decides; the garage lights are the player's, also outdoors in the career's garage.
+    backdrop?.relight?.(dark ? 'dusk' : 'day');
     const light = LIGHTS[backdrop ? backdrop.light : dark ? 'dusk' : 'day'];
     dark = light.headlights;
     // Also resets ambientLevel, so the turntable is lit like day whatever stage was driven last.
@@ -219,7 +220,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
   };
   lights.onclick = () => setDark(!garageDark);
   setDark(garageDark);
-  if (!backdrop) document.body.append(lights);
+  if (!backdrop || backdrop.relight) document.body.append(lights);
   const repair = (body: boolean, wheels: boolean) => {
     if (!car || !mesh) return;
     if (wheels) {
