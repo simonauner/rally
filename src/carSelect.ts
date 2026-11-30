@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { toonOutlinePass } from 'three/tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { emissive, mrt, output, toonOutlinePass } from 'three/tsl';
 import type { CarDamage } from './career/championship';
 import { LOCK_ICON, showMenu } from './menu';
 import { Car } from './physics/car';
@@ -7,7 +8,14 @@ import type { CarModel, CarParams } from './physics/params';
 import { carSpecs, FlatWorld, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
-import { ambientLevel } from './render/lighting';
+import { applyLight, Headlights, LIGHTS } from './render/lighting';
+import { icon } from './menuScene';
+
+// Lucide's lightbulb and lightbulb-off (ISC).
+const BULB_ON = icon('<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>');
+const BULB_OFF = icon('<path d="M16.8 11.2c.8-.9 1.2-2 1.2-3.2a6 6 0 0 0-9.3-5"/><path d="m2 2 20 20"/><path d="M6.3 6.3a4.67 4.67 0 0 0 1.2 5.2c.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>');
+/** The garage lights stay off between visits for the rest of the session. */
+let garageDark = false;
 
 const num = (x: number, digits = 0) => x.toLocaleString('sv-SE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
@@ -77,11 +85,16 @@ export interface Showroom {
 /** The turntable behind the menu: the car spins slowly and can be turned with the mouse. */
 export function showroom(renderer: THREE.WebGPURenderer): Showroom {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xcfe3ee);
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
-  const pipeline = new THREE.RenderPipeline(renderer, toonOutlinePass(scene, camera, new THREE.Color(0x1c1c24), 0.003));
-  scene.add(new THREE.HemisphereLight(0xe8f3ff, 0x8a7a5a, 1.1));
-  const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
+  const outlinePass = toonOutlinePass(scene, camera, new THREE.Color(0x1c1c24), 0.003);
+  const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
+  // Bloom on the lamps' lenses as in the game's dark (main.ts); strength 0 while the lights are on.
+  outlinePass.setMRT(mrt({ output, emissive }));
+  const glow = bloom(outlinePass.getTextureNode('emissive'), 0, 0.5, 0);
+  pipeline.outputNode = outlinePass.getTextureNode('output').add(glow);
+  const hemi = new THREE.HemisphereLight();
+  const sun = new THREE.DirectionalLight();
+  scene.add(hemi);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   // Otherwise the Blender cars' dense meshes self-shadow in blotches, worst on panels edge-on to the sun (the 240's
@@ -92,7 +105,8 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
   turntable.receiveShadow = true;
   scene.add(turntable);
   const holder = new THREE.Group();
-  scene.add(holder);
+  const headlights = new Headlights();
+  scene.add(holder, headlights.group);
 
   // The camera is to the left of the panel, which sits on the right.
   const resize = () => {
@@ -119,8 +133,6 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
     wanted = m;
     // If you browse on during loading, only the last car is shown.
     if (!carModelReady(m)) return void loadCarModel(m).then(() => wanted === m && show(m, damage));
-    // The turntable is lit like day, whatever stage was driven last.
-    ambientLevel.value = 1;
     car = new Car(m.make(), new FlatWorld('asphalt'));
     if (damage) {
       Object.assign(car.damage, damage.body);
@@ -137,7 +149,28 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
     turntable.position.set(center.x, -0.05, center.z);
     sun.position.set(center.x + 5, center.y + 10, center.z + 6);
     sun.target.position.copy(center);
+    setDark(garageDark);
   };
+  // Lights out: dusk all around, and the car's lamps come on.
+  const lights = document.createElement('button');
+  lights.id = 'garage-lights';
+  const setDark = (dark: boolean) => {
+    garageDark = dark;
+    // Also resets ambientLevel, so the turntable is lit like day whatever stage was driven last.
+    applyLight(scene, hemi, sun, LIGHTS[dark ? 'dusk' : 'day']);
+    scene.fog = null;
+    headlights.group.visible = dark;
+    glow.strength.value = dark ? LIGHTS.dusk.bloom : 0;
+    if (car && mesh) {
+      headlights.update(car);
+      mesh.setLamps(dark, car.lamps, false);
+    }
+    lights.innerHTML = dark ? BULB_OFF : BULB_ON;
+    lights.title = lights.ariaLabel = dark ? 'Tänd belysningen' : 'Släck belysningen';
+  };
+  lights.onclick = () => setDark(!garageDark);
+  setDark(garageDark);
+  document.body.append(lights);
   const repair = (body: boolean, wheels: boolean) => {
     if (!car || !mesh) return;
     if (wheels) {
@@ -198,6 +231,7 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
     repair,
     close() {
       renderer.setAnimationLoop(null);
+      lights.remove();
       removeEventListener('resize', resize);
       menu.removeEventListener('pointerdown', down);
       menu.removeEventListener('pointermove', move);
