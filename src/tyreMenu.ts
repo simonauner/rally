@@ -37,7 +37,9 @@ export async function pickTyre(stage: StageDef, weather: Weather, model: CarMode
   let initial: 'start' | 'tyre' | Upgrade = 'start';
   for (;;) {
     const career = loadCareer().career;
-    const parts = car ? upgradesFor(car).filter((u) => u.settings && levelOf(career, car, u.id)) : [];
+    const fitted = car ? upgradesFor(car).filter((u) => levelOf(career, car, u.id)) : [];
+    const parts = fitted.filter((u) => u.settings);
+    const tyreParts = fitted.filter((u) => u.id === 'rallytyres' || u.id === 'gravelslicks').map((u) => `+${u.name}`);
     const pick: 'start' | 'tyre' | Upgrade | null = await showMenu<'start' | 'tyre' | Upgrade | null>({
       title: 'Inför etappen',
       subtitle: stage.name,
@@ -46,7 +48,7 @@ export async function pickTyre(stage: StageDef, weather: Weather, model: CarMode
       body: `${weather === 'clear' ? '' : `<div><b>Väder: ${WEATHER_NAMES[weather]}.</b> ${weather === 'fog' ? 'Sikten är kort.' : 'Vägen är halare än vanligt.'}</div>`}<div>Underlag: ${shares.map(([s, k]) => `${SURFACES[s].name.toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}.</div>`,
       items: [
         { label: 'Starta etappen →', value: 'start' },
-        { label: 'Däck', detail: TYRE_NAMES[tyre], note: [tyre === best ? 'rekommenderas' : '', gripText(tyre)].filter(Boolean).join(' · '), value: 'tyre' },
+        { label: 'Däck', detail: TYRE_NAMES[tyre], note: [tyre === best ? 'rekommenderas' : '', gripText(tyre), ...tyreParts].filter(Boolean).join(' · '), value: 'tyre' },
         ...parts.map((u) => {
           const s = u.settings![settingOf(u, levelOf(career, car!, u.id))]!;
           return { label: u.name, detail: s.name, note: s.effect, value: u };
