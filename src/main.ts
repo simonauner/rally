@@ -519,10 +519,13 @@ async function main() {
     if (champ.damage.lamps) car.lamps = [...champ.damage.lamps];
     carMesh.dentFrom(champ.damage.body);
   }
-  createGui(car, places, {
-    teleport: (name) => place(spawns[name]!, true),
-    repair,
-  }, view);
+  // The tuning panel changes grip and brakes and repairs the car, so it is left out when something is competed for.
+  if (!careerMode && !champ && !weekly && !party) {
+    createGui(car, places, {
+      teleport: (name) => place(spawns[name]!, true),
+      repair,
+    }, view);
+  }
 
   let camMode = Math.max(0, CAMERAS.indexOf(readCamera() as (typeof CAMERAS)[number]));
   const camPos = new THREE.Vector3();

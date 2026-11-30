@@ -29,11 +29,11 @@ Requires WebGPU: Chrome/Edge, Firefox 141+ (Windows, ARM Mac) or Safari 26.
 | Esc | Pause menu (continue, restart, controls, main menu) |
 | C | Change camera (chase near and far, bonnet, driver view, top-down, side view for damage); the choice is saved |
 | M, E / Q | Manual gearbox |
-| F1 | Debug on/off: telemetry, damage, g-force and the tuning panel (hidden at start) |
+| F1 | Debug on/off: telemetry, damage, g-force and, in Fri körning and on the test track, the tuning panel (hidden at start) |
 | F3 | Force vectors on/off (red = tyre force, blue = wheel load, green = direction of travel) |
 | H | Hide/show help text |
 
-Gamepad: left stick, RT/LT, A = handbrake. The tuning panel (F1) tunes the car while you drive.
+Gamepad: left stick, RT/LT, A = handbrake. The tuning panel (F1) tunes the car while you drive; it is left out of the career, the weekly challenge and Party.
 
 ## Menus
 
