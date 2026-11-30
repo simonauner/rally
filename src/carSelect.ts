@@ -114,10 +114,13 @@ export interface Showroom {
  */
 export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): Showroom {
   const scene = backdrop?.scene ?? new THREE.Scene();
-  // On a stage the camera circles closer and wider, as the forest and the stones are only metres off the road, and
-  // the near plane cuts away what still ends up right in front of the lens.
+  // On a stage the camera circles closer and wider, as the forest is only metres off the road.
   const d = backdrop ? 10 : 14;
-  const camera = backdrop ? new THREE.PerspectiveCamera(42, 1, 4, 600) : new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+  const camera = backdrop ? new THREE.PerspectiveCamera(42, 1, 0.1, 600) : new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+  /** The crowns near the car that the camera keeps out of: centre and radius with a margin. */
+  let crowns: { x: number; z: number; r: number }[] = [];
+  /** The camera's distance, which moves in front of the crowns. */
+  let dist = d;
   const outlinePass = toonOutlinePass(scene, camera, new THREE.Color(0x1c1c24), 0.003);
   const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
   // Bloom on the lamps' lenses as in the game's dark (main.ts); strength 0 while the lights are on.
@@ -182,6 +185,10 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
     mesh.update();
     healing = 0;
     center = car.pos.clone();
+    // Spruce crowns are 1.6–1.7 m wide per unit of scale (render/stage.ts).
+    crowns = (backdrop?.stage.trunks ?? [])
+      .filter((t) => !t.hidden && Math.hypot(t.x - center.x, t.z - center.z) < d + 6)
+      .map((t) => ({ x: t.x, z: t.z, r: 1.7 * t.scale + 0.8 }));
     turntable.position.set(center.x, -0.05, center.z);
     sun.position.set(center.x + 5, center.y + 10, center.z + 6);
     sun.target.position.copy(center);
@@ -259,13 +266,14 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
     }
     // Start spinning again a while after release.
     if (!dragging && idle > 2) yaw += dt * 0.35;
-    camera.position.set(
-      center.x + Math.sin(yaw) * Math.cos(pitch) * d,
-      center.y + Math.sin(pitch) * d,
-      center.z + Math.cos(yaw) * Math.cos(pitch) * d,
-    );
-    // Above the ground of a hilly stage.
-    if (backdrop) camera.position.y = Math.max(camera.position.y, backdrop.stage.heightAt(camera.position.x, camera.position.z) + 0.6);
+    const at = (r: number) => camera.position.set(center.x + Math.sin(yaw) * Math.cos(pitch) * r, center.y + Math.sin(pitch) * r, center.z + Math.cos(yaw) * Math.cos(pitch) * r);
+    // In front of the first crown in the way, eased so it doesn't jump between trees.
+    let want = d;
+    while (want > 4 && crowns.some((c) => Math.hypot(at(want).x - c.x, camera.position.z - c.z) < c.r)) want -= 0.25;
+    dist += (want - dist) * Math.min(1, dt * 4);
+    at(dist);
+    // Above the bushes and stones along the road edge (up to about 1.2 m) and the banks they stand on.
+    if (backdrop) camera.position.y = Math.max(camera.position.y, backdrop.stage.heightAt(camera.position.x, camera.position.z) + 1.8);
     camera.lookAt(center.x, center.y - 0.1, center.z);
     backdrop?.update(dt, camera.position, now / 1000);
     pipeline.render();
