@@ -157,6 +157,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   el.style.display = 'flex';
   // Before the leaving menu's panels are put back below: their buttons are not items of this menu.
   const buttons = [...el.querySelectorAll('button')];
+  const itemsEl = el.querySelector<HTMLElement>('.items');
   const incoming = el.querySelector<HTMLElement>('.panels');
   // Only the next menu soon after (a click or a quick fetch, e.g. the weekly leaderboard; showLoading clears it)
   // counts as moving in the hierarchy; the same title again is the same menu redrawn, which stays put.
@@ -293,6 +294,14 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         setTimeout(close, 220);
       } else close();
     };
+    // Picture rows are laid out in a grid (see index.html); up and down move a whole row.
+    const columns = () => (itemsEl ? getComputedStyle(itemsEl).gridTemplateColumns.split(' ').length : 1);
+    // Past either end: first to the last (or first) item, then round to the other end.
+    const step = (d: number) => {
+      const n = buttons.length;
+      const t = sel + d;
+      select(t >= n ? (sel === n - 1 ? 0 : n - 1) : t < 0 ? (sel === 0 ? n - 1 : 0) : t);
+    };
     const onKey = (e: KeyboardEvent) => {
       e.stopImmediatePropagation();
       // In the text field keys are typed as usual; only Enter and Esc control the menu.
@@ -305,8 +314,10 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         click(2600);
         click(1400, 0.06);
         unflip();
-      } else if (e.code === 'ArrowUp' || e.code === 'KeyW') select(sel - 1);
-      else if (e.code === 'ArrowDown' || e.code === 'KeyS') select(sel + 1);
+      } else if (e.code === 'ArrowUp' || e.code === 'KeyW') step(-columns());
+      else if (e.code === 'ArrowDown' || e.code === 'KeyS') step(columns());
+      else if (columns() > 1 && (e.code === 'ArrowLeft' || e.code === 'KeyA')) select(sel - 1);
+      else if (columns() > 1 && (e.code === 'ArrowRight' || e.code === 'KeyD')) select(sel + 1);
       else if (e.code === 'Enter' || e.code === 'Space') done(opts.items[sel]!.value, opts.items[sel]);
       else if (e.code === 'Escape' && opts.cancel !== undefined) done(opts.cancel);
     };

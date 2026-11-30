@@ -132,6 +132,10 @@
       @media (prefers-reduced-motion: reduce) { #menu.side .panels.out-fwd, #menu.side .panels.out-back { display: none; } #menu.side .panels.in-fwd, #menu.side .panels.in-back { animation: none; } }
       /* The side panel has a fixed width, narrower than an image row's usual minimum. */
       #menu.side button.pic { min-width: 0; }
+      /* Picture rows in two columns when there is room, so a championship list fits without scrolling; other rows span both. */
+      #menu.side .panel:has(button.pic) { width: min(940px, 100%); max-width: none; }
+      #menu.side .items:has(button.pic) { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 6px 20px; }
+      #menu.side .items:has(button.pic) > button:not(.pic) { grid-column: 1 / -1; }
       /* Two equally tall panels side by side, stacked on narrow screens. */
       #menu.pair { flex-wrap: wrap; align-content: safe center; padding: 16px 0; box-sizing: border-box; align-items: stretch; gap: 16px; overflow-y: auto; }
       #menu.pair .panel { width: 460px; max-height: none; }
