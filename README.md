@@ -192,7 +192,7 @@ and `common.py` (dimensions, materials and mesh tools). The
 scratch and overwrites the old one. The build scripts decimate the body after colouring with `blender/simplify.py`
 (colour edges and sharp edges are locked), so the mesh stays close to the shape with a third of the triangles.
 The converted cars' paint is thinned out with `blender/reduce.py` to the fewest triangles that keep each panel within
-3 mm, leaving lamps, grilles, glass and trim at full resolution (so far the Hoshi).
+3 mm, leaving lamps, grilles, glass and trim at full resolution (so far the Hoshi and the Kvarn).
 The Kvarn is an AI-generated mesh converted by `blender/kvarn240/convert.py` (as the Sora by `blender/soraTurbo/convert.py`):
 four doors that dent separately (`body_door_front…`, `body_door_rear…`), black bumpers (`body_bumper…`) and a wing (left off on the GL by `noWing` in its body shape); its
 headlamps, grille, tail lamps and plates (`headlamp…`, `grille`, `taillamp…`, `plate…`) are built from boxes and bent onto
