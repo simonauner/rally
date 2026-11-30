@@ -2,6 +2,7 @@ import { settings } from './settings';
 import type { DamageEvent } from './physics/collision';
 import type { Car } from './physics/car';
 import type { SurfaceId } from './physics/surfaces';
+import type { TurboParams } from './physics/drivetrain';
 
 /** Surface sound: filter frequency and Q for rolling noise and slip sound respectively. */
 const SURFACE_SOUND: Record<SurfaceId, { roll: number; slip: number; q: number; level: number }> = {
@@ -44,7 +45,10 @@ export interface TurboSound {
   hz: [number, number];
   /** Rushing air around the whistle's pitch, volume at full boost. */
   hiss?: number;
-  /** Blow-off when boost is released on a shift or lift: volume and length in seconds. */
+  /**
+   * Blow-off when boost is released on a shift or lift, through a valve venting to the air: volume and length in
+   * seconds. A factory car recirculates instead and plays it at `RECIRCULATED`, unless a venting valve is fitted.
+   */
   blowoff?: [number, number];
 }
 
@@ -119,6 +123,9 @@ function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
   };
 }
 
+/** How loud a recirculating valve's blow-off is next to one venting to the air: a soft whoosh in the intake. */
+const RECIRCULATED = 0.25;
+
 /** Exported for the sound test page (sound.html), which tunes it live. */
 export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Ljung 1600 S': SMALL_FOUR,
@@ -130,8 +137,8 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Volpe 2.0 Turbo 16V': { ...RALLY_FOUR, turbo: { level: 0.12, hz: [1000, 7650], hiss: 0.09, blowoff: [0.51, 0.4] } },
   'Brenner 5T Coupé': FIVE,
   'Sora 2.0 Turbo': BOXER,
-  // Modern road car: a muffled turbo and a recirculating valve instead of a loud blow-off.
-  'Kvarn Terra 2.0T AWD': { ...BIG_FOUR, turbo: { level: 0.06, hz: [900, 4200], hiss: 0.05, blowoff: [0.1, 0.3] } },
+  // Modern road car: a muffled turbo.
+  'Kvarn Terra 2.0T AWD': { ...BIG_FOUR, turbo: { level: 0.06, hz: [900, 4200], hiss: 0.05, blowoff: [0.4, 0.3] } },
 };
 
 /** Synthesised sound with Web Audio: engine, tyres/surface and crashes. */
@@ -322,7 +329,7 @@ export class Sound {
     this.raspDepth.gain.setTargetAtTime(rasp, t, tau);
     this.intakeFilter.frequency.setTargetAtTime(es.intakeHz[0] + es.intakeHz[1] * rev + es.intakeHz[2] * half, t, tau);
     this.intakeGain.gain.setTargetAtTime(thr * (es.intake[0] + es.intake[1] * rev + es.intake[2] * strain), t, tau);
-    this.turbo(es, car.params.engine.turbo?.bar ?? 0, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, dtn.gear, t);
+    this.turbo(es, car.params.engine.turbo, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, dtn.gear, t);
 
     // Tyres: rolling noise by speed, slip sound by how much the wheels slide.
     let slip = 0;
@@ -352,14 +359,14 @@ export class Sound {
   }
 
   /** Boost and the turbo tone, and the rattle when boost is released on a shift or lift. */
-  private turbo(es: EngineSound, bar: number, rpm: number, thr: number, gear: number, t: number) {
+  private turbo(es: EngineSound, params: TurboParams | undefined, rpm: number, thr: number, gear: number, t: number) {
     const dt = Math.min(0.1, t - this.lastT);
     this.lastT = t;
     // Boost comes above ~3,000 rpm at full throttle; builds in ~0.4 s and releases in ~0.15 s.
     // thr is 0 while the gear changes, so boost is released on every shift.
     const target = thr * Math.min(1, Math.max(0, (rpm - 3000) / 2500));
     this.boost += (target - this.boost) * (1 - Math.exp(-dt / (target > this.boost ? 0.4 : 0.15)));
-    const tb = turboSound(es, bar);
+    const tb = turboSound(es, params?.bar ?? 0);
     const hz = tb ? tb.hz[0] + (tb.hz[1] - tb.hz[0]) * this.boost : 1000;
     this.turboOsc.frequency.setTargetAtTime(hz, t, 0.05);
     this.turboGain.gain.setTargetAtTime(tb ? tb.level * this.boost ** 2 : 0, t, 0.05);
@@ -373,7 +380,8 @@ export class Sound {
     if ((shifted || lifted) && this.boost > 0.3 && t > this.crackleUntil) {
       this.crackleUntil = t + 0.4;
       if (es.crackle) this.crackle(es.crackle * this.boost, t);
-      if (tb?.blowoff) this.blowoff(tb.blowoff[0] * this.boost, tb.blowoff[1], hz, t);
+      const vent = params?.vents ? 1 : RECIRCULATED;
+      if (tb?.blowoff) this.blowoff(tb.blowoff[0] * vent * this.boost, tb.blowoff[1], hz, t);
     }
   }
 

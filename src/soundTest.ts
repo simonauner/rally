@@ -63,6 +63,12 @@ function sliders() {
     return dump();
   }
   slider(root, 'Laddtryck (bar)', 0.5, 2.5, 0.01, () => tp.bar, (v) => (tp.bar = v));
+  const vent = document.createElement('label');
+  vent.innerHTML = '<span>Blow-off-ventil ut i luften</span><input type="checkbox">';
+  const box = vent.querySelector('input')!;
+  box.checked = !!tp.vents;
+  box.onchange = () => (tp.vents = box.checked);
+  root.append(vent);
   turboSliders(root, 'Fabriksturbo', es.turbo);
   if (es.bigTurbo) turboSliders(root, `Stor turbo (fullt vid ${es.bigTurbo.bar[1]} bar)`, es.bigTurbo);
   dump();

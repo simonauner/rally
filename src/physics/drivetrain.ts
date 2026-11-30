@@ -27,6 +27,8 @@ export interface TurboParams {
   antilag: number;
   /** Full boost in bar, for the gauge; does not affect torque. */
   bar: number;
+  /** A blow-off valve that vents to the air instead of recirculating; only changes the sound. */
+  vents?: boolean;
 }
 
 export interface GearboxParams {
