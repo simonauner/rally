@@ -35,7 +35,7 @@ export interface EngineSound {
   turbo?: TurboSound;
   /** A bigger turbo's sound, blended in as the boost is raised from `bar[0]` (factory) to `bar[1]`. */
   bigTurbo?: TurboSound & { bar: [number, number] };
-  /** Exhaust rattle (anti-lag) when shifting or lifting with boost: strength of the bangs. */
+  /** Strength of the exhaust bangs when anti-lag is fitted (0.8 if absent). */
   crackle?: number;
 }
 
@@ -90,9 +90,9 @@ const BOXER: EngineSound = {
   // A recording of the original whistles thinly from 6.3 to 9.6 kHz as boost builds, and blows off with a broad
   // hiss when the throttle is released. Levels tuned by ear on sound.html.
   turbo: { level: 0.015, hz: [6300, 9600], hiss: 0.04, blowoff: [0.15, 0.25] },
-  // A recording of a later model with a bigger turbo: a louder, lower rushing whistle from 2.5 kHz (raised by ear to 5.65 kHz at full boost).
-  bigTurbo: { level: 0.13, hz: [2500, 5650], hiss: 0.105, blowoff: [0.52, 0.45], bar: [1.1, 1.5] },
-  crackle: 1,
+  // A recording of a later model with a bigger turbo: a louder, lower rushing whistle from 2.5 kHz (raised by ear to 8.45 kHz at full boost).
+  bigTurbo: { level: 0.02, hz: [2500, 8450], hiss: 0.105, blowoff: [0.39, 0.55], bar: [1.1, 1.5] },
+  crackle: 4.55,
 };
 
 /** Inline five: firing frequency at 2.5 times rpm and a clear once-per-rev rumble below. */
@@ -100,11 +100,11 @@ const FIVE: EngineSound = {
   ...BIG_FOUR,
   harmonic: (k) => (k === 5 ? 1 : k === 10 ? 0.35 : k % 5 === 0 ? 0.4 / k : k === 2 || k === 3 ? 0.08 : 0.02),
   // Tuned by ear on sound.html.
-  turbo: { level: 0.115, hz: [800, 5950], hiss: 0.28, blowoff: [0.66, 0.3] },
-  crackle: 1,
+  turbo: { level: 0.03, hz: [800, 5950], hiss: 0.235, blowoff: [0.66, 0.3] },
+  crackle: 5,
 };
 
-/** Group A engine: big turbo inline four with anti-lag. */
+/** Group A engine: big turbo inline four, built for anti-lag. */
 const RALLY_FOUR: EngineSound = { ...BIG_FOUR, crackle: 0.8 };
 
 /** The turbo's sound at this boost: the factory one, blended towards the big one as the boost is raised. */
@@ -130,11 +130,11 @@ const RECIRCULATED = 0.25;
 export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Ljung 1600 S': SMALL_FOUR,
   // Road car: turbo but no anti-lag.
-  'Kvarn 240 Turbo': { ...BIG_FOUR, turbo: { level: 0.11, hz: [800, 4800], hiss: 0.125, blowoff: [0.45, 0.35] } },
+  'Kvarn 240 Turbo': { ...BIG_FOUR, turbo: { level: 0.075, hz: [800, 7600], hiss: 0.125, blowoff: [0.27, 0.35] }, crackle: 3.65 },
   // The Group A cars' turbos, tuned by ear on sound.html.
-  'Henry 2.0 Turbo 4x4': { ...RALLY_FOUR, turbo: { level: 0.105, hz: [1000, 3950], hiss: 0.145, blowoff: [0.49, 0.45] } },
-  'Hoshi 2.0 4WD': { ...RALLY_FOUR, turbo: { level: 0.09, hz: [1000, 9750], hiss: 0.165, blowoff: [0.22, 0.4] } },
-  'Volpe 2.0 Turbo 16V': { ...RALLY_FOUR, turbo: { level: 0.12, hz: [1000, 7650], hiss: 0.09, blowoff: [0.51, 0.4] } },
+  'Henry 2.0 Turbo 4x4': { ...RALLY_FOUR, turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.49, 0.45] }, crackle: 5 },
+  'Hoshi 2.0 4WD': { ...RALLY_FOUR, turbo: { level: 0.09, hz: [1000, 9750], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 5 },
+  'Volpe 2.0 Turbo 16V': { ...RALLY_FOUR, turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.51, 0.4] }, crackle: 5 },
   'Brenner 5T Coupé': FIVE,
   'Sora 2.0 Turbo': BOXER,
   // Modern road car: a muffled turbo.
@@ -169,8 +169,10 @@ export class Sound {
   private lastT = 0;
   private lastGear = 0;
   private lastThr = 0;
-  /** When the rattle may start again, so shifting and lifting don't give two bursts. */
-  private crackleUntil = 0;
+  /** When the blow-off may sound again, so shifting and lifting don't give two. */
+  private blowoffUntil = 0;
+  /** When the next anti-lag bang is due. */
+  private nextBang = 0;
   private noise!: AudioBuffer;
   get muted() {
     return !settings.sound;
@@ -358,13 +360,17 @@ export class Sound {
     this.slipGain.gain.setTargetAtTime(Math.min(1, slipAmt) * 0.5 * s.level, t, tau);
   }
 
-  /** Boost and the turbo tone, and the rattle when boost is released on a shift or lift. */
+  /**
+   * Boost and the turbo tone. Off throttle, anti-lag holds the boost and bangs in the exhaust for as long as you
+   * stay off; without it the boost is released through the blow-off valve.
+   */
   private turbo(es: EngineSound, params: TurboParams | undefined, rpm: number, thr: number, gear: number, t: number) {
     const dt = Math.min(0.1, t - this.lastT);
     this.lastT = t;
-    // Boost comes above ~3,000 rpm at full throttle; builds in ~0.4 s and releases in ~0.15 s.
+    // Boost comes above ~3,000 rpm at full throttle (or off it with anti-lag); builds in ~0.4 s and releases in ~0.15 s.
     // thr is 0 while the gear changes, so boost is released on every shift.
-    const target = thr * Math.min(1, Math.max(0, (rpm - 3000) / 2500));
+    const antilag = params?.antilag ?? 0;
+    const target = Math.max(thr, antilag) * Math.min(1, Math.max(0, (rpm - 3000) / 2500));
     this.boost += (target - this.boost) * (1 - Math.exp(-dt / (target > this.boost ? 0.4 : 0.15)));
     const tb = turboSound(es, params?.bar ?? 0);
     const hz = tb ? tb.hz[0] + (tb.hz[1] - tb.hz[0]) * this.boost : 1000;
@@ -377,9 +383,15 @@ export class Sound {
     const lifted = this.lastThr > 0.7 && thr < 0.2;
     this.lastGear = gear;
     this.lastThr = thr;
-    if ((shifted || lifted) && this.boost > 0.3 && t > this.crackleUntil) {
-      this.crackleUntil = t + 0.4;
-      if (es.crackle) this.crackle(es.crackle * this.boost, t);
+    if (antilag && thr < 0.2 && this.boost > 0.3) {
+      if (t >= this.nextBang) {
+        this.bang((es.crackle ?? 0.8) * this.boost * (0.5 + Math.random() * 0.7), Math.max(t, this.nextBang));
+        // Exponential intervals with a mean of ~70 ms, as in a recording of a rally car with anti-lag.
+        this.nextBang = Math.max(t, this.nextBang) + 0.015 - Math.log(1 - Math.random()) * 0.07;
+      }
+    } else this.nextBang = t + 0.02;
+    if (!antilag && (shifted || lifted) && this.boost > 0.3 && t > this.blowoffUntil) {
+      this.blowoffUntil = t + 0.4;
       const vent = params?.vents ? 1 : RECIRCULATED;
       if (tb?.blowoff) this.blowoff(tb.blowoff[0] * vent * this.boost, tb.blowoff[1], hz, t);
     }
@@ -413,33 +425,23 @@ export class Sound {
     osc.stop(t + len);
   }
 
-  /**
-   * A burst of short bangs as in a recording of a rally car with anti-lag: 6–12 of them over just under a
-   * second at irregular intervals, each a few milliseconds long and mostly 100–500 Hz.
-   */
-  private crackle(amp: number, t0: number) {
+  /** One anti-lag bang: 10–40 ms of noise, mostly 100–500 Hz. */
+  private bang(a: number, t: number) {
     const ctx = this.ctx!;
-    let t = t0 + 0.02;
-    const n = 6 + Math.floor(Math.random() * 7);
-    for (let i = 0; i < n; i++) {
-      const a = 0.5 * amp * (1 - i / n) * (0.4 + Math.random() * 0.6);
-      const src = ctx.createBufferSource();
-      src.buffer = this.noise;
-      const f = ctx.createBiquadFilter();
-      f.type = 'bandpass';
-      f.frequency.value = 120 + Math.random() * 380;
-      f.Q.value = 0.8;
-      const g = ctx.createGain();
-      const len = 0.004 + Math.random() * 0.014;
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(a, t + 0.001);
-      g.gain.exponentialRampToValueAtTime(0.001, t + len);
-      src.connect(f).connect(g).connect(this.master);
-      src.start(t, Math.random());
-      src.stop(t + len + 0.01);
-      // Exponential intervals with a mean of ~70 ms, as in the recording.
-      t += 0.015 - Math.log(1 - Math.random()) * 0.07;
-    }
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 120 + Math.random() * 380;
+    f.Q.value = 0.8;
+    const g = ctx.createGain();
+    const len = 0.01 + Math.random() * 0.03;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(a, t + 0.001);
+    g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t, Math.random());
+    src.stop(t + len + 0.01);
   }
 
   /** Bang on a crash, stronger the bigger the impulse. */

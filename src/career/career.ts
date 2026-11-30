@@ -677,7 +677,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Blow-off-ventil',
     price: 1000,
-    effect: 'Bara ljud: släpper ut laddtrycket med ett pys när du växlar eller lyfter av',
+    effect: 'Bara ljud: släpper ut laddtrycket med ett pys när du växlar eller lyfter av. Hörs inte med antilag, som håller kvar trycket',
     fits: turbo,
     apply: (p) => tuneTurbo(p, { vents: true }),
   },

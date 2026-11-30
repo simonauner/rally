@@ -63,12 +63,17 @@ function sliders() {
     return dump();
   }
   slider(root, 'Laddtryck (bar)', 0.5, 2.5, 0.01, () => tp.bar, (v) => (tp.bar = v));
-  const vent = document.createElement('label');
-  vent.innerHTML = '<span>Blow-off-ventil ut i luften</span><input type="checkbox">';
-  const box = vent.querySelector('input')!;
-  box.checked = !!tp.vents;
-  box.onchange = () => (tp.vents = box.checked);
-  root.append(vent);
+  // How the boost is let go off throttle; anti-lag holds it, so there is nothing to blow off.
+  const modes: [string, boolean, number][] = [['Fabriksventil', false, 0], ['Blow-off-ventil ut i luften', true, 0], ['Antilag', false, 0.8]];
+  for (const [name, vents, antilag] of modes) {
+    const l = document.createElement('label');
+    l.innerHTML = `<span>${name}</span><input type="radio" name="release">`;
+    const radio = l.querySelector('input')!;
+    radio.checked = !!tp.vents === vents && (tp.antilag > 0) === antilag > 0;
+    radio.onchange = () => Object.assign(tp, { vents, antilag });
+    root.append(l);
+  }
+  slider(root, 'Antilag-smällar', 0, 5, 0.05, () => es.crackle ?? 0.8, (v) => (es.crackle = v));
   turboSliders(root, 'Fabriksturbo', es.turbo);
   if (es.bigTurbo) turboSliders(root, `Stor turbo (fullt vid ${es.bigTurbo.bar[1]} bar)`, es.bigTurbo);
   dump();
@@ -76,7 +81,7 @@ function sliders() {
 
 function dump() {
   const es = ENGINE_SOUND[car.params.name];
-  $('out').textContent = es ? JSON.stringify({ turbo: es.turbo, bigTurbo: es.bigTurbo }, null, 1) : '';
+  $('out').textContent = es ? JSON.stringify({ turbo: es.turbo, bigTurbo: es.bigTurbo, crackle: es.crackle }, null, 1) : '';
 }
 
 const gas = $('gas');
