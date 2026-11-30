@@ -31,6 +31,12 @@ const TAIL = new THREE.Color(0xa01818);
 const REVERSE = new THREE.Color(0xd9d4cc);
 const PLATE = new THREE.Color(0xeeeeea);
 
+/** Towards the scene's shadow-casting sun (every scene adds it directly), for the panels' shadow offset. */
+const sunDirection = uniform(new THREE.Vector3(0, 1, 0)).onRenderUpdate(({ scene }, self) => {
+  const sun = scene?.children.find((o): o is THREE.DirectionalLight => o instanceof THREE.DirectionalLight && o.castShadow);
+  return sun ? self.value.subVectors(sun.position, sun.target.position).normalize() : undefined;
+});
+
 
 function hash(i: number): number {
   const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
@@ -268,8 +274,10 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   panelMaterial.shadowSide = THREE.DoubleSide;
   // The dense, irregular Meshy meshes self-shadow in blotches (worse with both sides in the shadow map). Offset only
   // the receiving sample, on top of the light's normalBias, so the car's silhouette and the scenery's shadows stay.
-  // 0.15 m: a backlit side in the menu backdrop (shadow texels ~4 cm) still striped at 0.05 and streaked at 0.1.
-  panelMaterial.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(0.15));
+  // Up to 0.15 m where the light grazes the panel (a backlit side in the menu backdrop, shadow texels ~4 cm, still
+  // striped at 0.05 and streaked at 0.1), down to none facing the sun, which keeps the contact shadows there.
+  const grazing = normalWorld.dot(sunDirection).saturate().oneMinus();
+  panelMaterial.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(grazing.mul(0.15)));
   const panels: DeformablePart[] = [];
   let rim: THREE.Mesh | undefined;
   const details = new THREE.Group();
