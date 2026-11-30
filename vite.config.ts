@@ -20,6 +20,13 @@ export default defineConfig({
   // Relative paths, so the build works under /rally/ on GitHub Pages and anywhere else.
   base: './',
   // free.html: free roaming on real map data, a separate page sharing the physics and graphics.
-  build: { target: 'es2022', rollupOptions: { input: { main: 'index.html', free: 'free.html' } } },
+  build: {
+    target: 'es2022',
+    rollupOptions: {
+      input: { main: 'index.html', free: 'free.html' },
+      // three.js in its own chunk: its hash only changes when three is upgraded, so it stays cached across deploys.
+      output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] } },
+    },
+  },
   define: buildInfo,
 });
