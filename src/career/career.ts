@@ -232,11 +232,17 @@ export const UPGRADES: Upgrade[] = [
     id: 'dampers',
     sponsor: { name: 'DÄMPA', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Fjädring',
-    name: 'Gasstötdämpare',
+    name: 'Ställbara gasstötdämpare',
     price: 2500,
-    effect: '+15 % dämpning',
-    apply: (p) => {
-      p.susp = { ...p.susp, bump: p.susp.bump * 1.15, rebound: p.susp.rebound * 1.15 };
+    effect: 'Dämpningen ställs i garaget: mjuk för gropig grus och snö, hård för jämna vägar',
+    settings: [
+      { name: 'Medel', effect: '+15 % dämpning' },
+      { name: 'Mjuk', effect: '+5 % dämpning: följer gropar och krön' },
+      { name: 'Hård', effect: '+25 % dämpning: kränger och nickar mindre' },
+    ],
+    apply: (p, s) => {
+      const d = [1.15, 1.05, 1.25][s]!;
+      p.susp = { ...p.susp, bump: p.susp.bump * d, rebound: p.susp.rebound * d };
     },
   },
   {
@@ -530,15 +536,16 @@ export const UPGRADES: Upgrade[] = [
     group: 'Fjädring',
     name: 'Justerbara coilovers',
     price: 8000,
-    effect: 'Ställbara i garaget: mjuka för gropig grus och snö, hårda för jämna vägar',
+    effect: '+10 % fjäderkonstant. Dämpningen ställs i garaget: mjuk för gropig grus och snö, hård för jämna vägar',
+    // A spring's rate is fixed; only the damping is adjustable, as on the real thing.
     settings: [
-      { name: 'Medel', effect: '+10 % fjäderkonstant och +20 % dämpning' },
-      { name: 'Mjuk', effect: '−10 % fjäderkonstant och +10 % dämpning: följer gropar och krön' },
-      { name: 'Hård', effect: '+25 % fjäderkonstant och +30 % dämpning: kränger och nickar mindre' },
+      { name: 'Medel', effect: '+20 % dämpning' },
+      { name: 'Mjuk', effect: '+5 % dämpning: följer gropar och krön' },
+      { name: 'Hård', effect: '+35 % dämpning: kränger och nickar mindre' },
     ],
     apply: (p, s) => {
-      const [k, d] = ([[1.1, 1.2], [0.9, 1.1], [1.25, 1.3]] as const)[s]!;
-      p.susp = { ...p.susp, kFront: p.susp.kFront * k, kRear: p.susp.kRear * k, bump: p.susp.bump * d, rebound: p.susp.rebound * d };
+      const d = [1.2, 1.05, 1.35][s]!;
+      p.susp = { ...p.susp, kFront: p.susp.kFront * 1.1, kRear: p.susp.kRear * 1.1, bump: p.susp.bump * d, rebound: p.susp.rebound * d };
     },
   },
   {

@@ -333,6 +333,18 @@ const CAR = 'Kvarn 240 GL';
       buyUpgrade(calm, B, 'centerdiff') === 'maxed' && applyUpgrades(bStock, { centerdiff: 9 }).frontShare === tailCar.frontShare,
     `front share ${tailCar.frontShare.toFixed(2)} / ${calmCar.frontShare.toFixed(2)}`,
   );
+  const kStock = kvarn240();
+  const kSoft = applyUpgrades(kStock, { dampers: 2 });
+  const kHard = applyUpgrades(kStock, { dampers: 3 });
+  const hStock = henryTurbo4x4();
+  const hSoft = applyUpgrades(hStock, { coilovers: 2 });
+  const hHard = applyUpgrades(hStock, { coilovers: 3 });
+  check(
+    'settings: dampers and coilovers adjust the damping, not the springs',
+    upgradesFor(CAR).some((u) => u.id === 'dampers' && u.settings) && kSoft.susp.bump < kHard.susp.bump && kSoft.susp.kFront === kStock.susp.kFront && kHard.susp.kFront === kStock.susp.kFront &&
+      hSoft.susp.rebound < hHard.susp.rebound && hSoft.susp.kFront === hHard.susp.kFront && hSoft.susp.kFront > hStock.susp.kFront,
+    `damping ${kSoft.susp.bump.toFixed(0)}–${kHard.susp.bump.toFixed(0)}`,
+  );
   const briefStable = migrateCareer({ ...newCareer(), garage: { [B]: { upgrades: { stablecentre: 1 } } } });
   check('settings: the brief stable centre diff part is refunded', briefStable.money === START_MONEY + 8000 && JSON.stringify(briefStable.garage[B]!.upgrades) === '{}', `${briefStable.money} kr`);
   check('parts by drivetrain and the remaining cars', newFit, upgradesFor(CAR).map((u) => u.id).join(', '));
