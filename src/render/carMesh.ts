@@ -655,8 +655,9 @@ export class CarMesh {
     if (this.lightBar) this.lightBar.visible = on;
     const roof = this.car.damage.roof;
     this.barGlow.value = roof >= LAMP_BROKEN ? 0 : 2.4 * (1 - 0.6 * roof);
-    // The lens glows brightly with the headlights on; even brighter under braking (a little less in the dark, where it blooms).
-    this.tailGlow.value = braking ? (on ? 3.4 : 4) : on ? 2.1 : 0.9;
+    // The lens glows brightly with the headlights on; even brighter under braking. By day it stays below 2, where the
+    // white-hot core starts (modelMaterial), so sunlight on top doesn't wash the red out to pink.
+    this.tailGlow.value = braking ? (on ? 3.4 : 1.9) : on ? 2.1 : 0.9;
     // The glow on the bumper, ground, smoke and dust shows in the dark (headlights on), much stronger under braking.
     const tail = on ? (braking ? 2.1 : 0.7) : 0;
     this.tailLights.forEach((l) => (l.intensity = tail));
