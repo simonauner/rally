@@ -17,6 +17,8 @@ const DT = 1 / 240;
 /** The car starts this far before the corner and is swapped this far after it (m). */
 const RUN_IN = 150;
 const RUN_OUT = 220;
+/** Road built beyond what the cars drive, so its ends lie out of view. */
+const VIEW = 200;
 
 // Lucide's volume-2 and volume-x (lucide-static 1.81.0, ISC).
 export const icon = (paths: string) =>
@@ -71,7 +73,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 200 });
   sun.shadow.bias = -0.0004;
-  scene.add(hemi, sun, sun.target, buildStage(stage));
+  scene.add(hemi, sun, sun.target);
   const headlights = new Headlights();
   scene.add(headlights.group);
 
@@ -81,6 +83,8 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
     const gravel = stage.surfaces.slice(s - 60, s + 60).every((x) => x === surface);
     if (gravel && Math.abs(turnAt(stage, s)) > Math.abs(turnAt(stage, corner))) corner = s;
   }
+  // Only the corner and the start, where the car selector parks: the whole stage takes seconds to build.
+  scene.add(buildStage(stage, [[corner - RUN_IN - VIEW, corner + RUN_OUT + VIEW], [0, START_S + VIEW]]));
   const apex = stage.poseAt(corner);
   const a = stage.poseAt(corner - 30);
   const b = stage.poseAt(corner + 30);

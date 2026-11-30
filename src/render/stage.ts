@@ -40,10 +40,13 @@ const EDGE_WINTER = [0xc9d6d0, 0xb4c7bd, 0xdbe3e4, 0x9fb5a8];
 
 /**
  * Terrain for a stage: a grid over the stage's extent where only vertices near the road are kept.
+ * `parts` limits the corridor, its trees and roadside to those stretches ([from, to] in metres along the road),
+ * for a backdrop that only shows a few places; building the whole corridor takes seconds on a long stage.
  * shortcut: roads that come closer to themselves than 2 × STAGE_CORRIDOR give overlapping meshes;
  * switch to a band along the spline if stages start getting hairpins.
  */
-export function buildStage(stage: Stage): THREE.Group {
+export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Group {
+  const keep = (s: number) => !parts || parts.some(([a, b]) => s >= a && s <= b);
   const group = new THREE.Group();
   let minX = Infinity;
   let maxX = -Infinity;
@@ -61,6 +64,21 @@ export function buildStage(stage: Stage): THREE.Group {
   const z0 = minZ - STAGE_CORRIDOR;
   const nx = Math.ceil((maxX + STAGE_CORRIDOR - x0) / STEP);
   const nz = Math.ceil((maxZ + STAGE_CORRIDOR - z0) / STEP);
+  // With parts, only the cells within the corridor of their road (sampled every 5 m) are visited.
+  let visit: Uint8Array | null = null;
+  if (parts) {
+    visit = new Uint8Array((nx + 1) * (nz + 1));
+    const reach = Math.ceil((STAGE_CORRIDOR + 5) / STEP);
+    for (const [a, b] of parts) {
+      for (let k = Math.max(0, Math.floor(a)); k <= Math.min(stage.xs.length - 1, b); k += 5) {
+        const ci = Math.round((stage.xs[k]! - x0) / STEP);
+        const cj = Math.round((stage.zs[k]! - z0) / STEP);
+        for (let j = Math.max(0, cj - reach); j <= Math.min(nz, cj + reach); j++) {
+          visit.fill(1, j * (nx + 1) + Math.max(0, ci - reach), j * (nx + 1) + Math.min(nx, ci + reach) + 1);
+        }
+      }
+    }
+  }
 
   const index = new Int32Array((nx + 1) * (nz + 1)).fill(-1);
   const positions: number[] = [];
@@ -74,10 +92,11 @@ export function buildStage(stage: Stage): THREE.Group {
   let count = 0;
   for (let j = 0; j <= nz; j++) {
     for (let i = 0; i <= nx; i++) {
+      if (visit && !visit[j * (nx + 1) + i]) continue;
       const x = x0 + i * STEP;
       const z = z0 + j * STEP;
       const { d, width, surface, s, side: lr } = stage.roadAt(x, z, STAGE_CORRIDOR);
-      if (d > STAGE_CORRIDOR) continue;
+      if (d > STAGE_CORRIDOR || !keep(s)) continue;
       const hw = width / 2;
       const area = stage.def.winter ? null : stage.areaAt(s, lr);
       road.setHex(COLORS[surface]!);
@@ -111,7 +130,7 @@ export function buildStage(stage: Stage): THREE.Group {
   group.add(ground);
 
   group.add(buildTracks(stage));
-  group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, forest));
+  group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, forest, keep));
 
   const outer = new THREE.Mesh(
     new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2),
@@ -136,6 +155,7 @@ export function buildStage(stage: Stage): THREE.Group {
   const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshToonMaterial({ color: stage.def.winter ? 0xd8432f : 0xffffff }), nPoles);
   let pi = 0;
   for (let s = 0; s < stage.length && pi < nPoles - 1; s += 25) {
+    if (!keep(s)) continue;
     const p = sideOf(s);
     const hw = stage.project(p.x, p.z).width / 2 + 1.2;
     for (const k of [-1, 1]) {
@@ -177,7 +197,7 @@ export function buildStage(stage: Stage): THREE.Group {
 
   // Forest along the road (placed in the physics, where the trunks collide). In autumn some of the trees are
   // birches and aspens: the same trunks in the physics, only drawn differently.
-  const all = stage.trunks.filter((t) => !t.hidden);
+  const all = stage.trunks.filter((t) => !t.hidden && (!parts || keep(stage.project(t.x, t.z).s)));
   const pick = rng(53);
   const leafy = all.map(() => !!stage.def.autumn && pick() < DECIDUOUS);
   const trees = all.filter((_, i) => !leafy[i]);
@@ -243,6 +263,7 @@ export function buildStage(stage: Stage): THREE.Group {
     const inst = new THREE.InstancedMesh(k.geo, new THREE.MeshToonMaterial({ color: k.color }), n);
     let ki = 0;
     for (let s = 0; s < stage.length && ki < n - 1; s += k.every) {
+      if (!keep(s)) continue;
       const p = sideOf(s + r() * k.every);
       if (stage.project(p.x, p.z).surface === 'water') continue; // no bushes in the stream
       const hw = stage.project(p.x, p.z).width / 2;
@@ -334,7 +355,7 @@ function buildWater(stage: Stage): THREE.Group {
  * outer plane. Beyond the corridor the height continues from the corridor's edge: the bank slope levels
  * out and the hills go on, but lakes stay flat. Only quads reaching outside the corridor are kept.
  */
-function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number, forest: number): THREE.Group {
+function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number, forest: number, keep: (s: number) => boolean): THREE.Group {
   const x0 = cx0 - RING;
   const z0 = cz0 - RING;
   const nx = Math.ceil((w + 2 * RING) / RING_STEP);
@@ -384,7 +405,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
     for (let i = 0; i <= nx; i++) {
       const v = j * (nx + 1) + i;
       const d = dist[v]!;
-      if (d > RING + RING_STEP) continue;
+      if (d > RING + RING_STEP || !keep(near[v]!)) continue; // near[v] is a road sample, one per metre
       const x = x0 + i * RING_STEP;
       const z = z0 + j * RING_STEP;
       const { y, a, wooded: w } = heightOut(x, z, near[v]!, d);
