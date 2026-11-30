@@ -96,6 +96,8 @@ export interface PickOptions {
   stock?: (m: CarModel) => CarModel;
   /** The car stands at the start line of this stage instead of on the turntable. */
   backdrop?: Backdrop;
+  /** An open showroom to use instead of a new one (backdrop is then ignored); the caller closes it, so the car can stay for the next menu. */
+  room?: Showroom;
   /** The stage and weather the car is picked for; the career turns it into a backdrop in its season, light and weather. */
   scenery?: { stage: StageDef; weather: Weather };
 }
@@ -301,7 +303,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
  * the player backs out.
  */
 export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], opts: PickOptions = {}): Promise<CarModel | null> {
-  const room = showroom(renderer, opts.backdrop);
+  const room = opts.room ?? showroom(renderer, opts.backdrop);
   const cmp = opts.compare ?? [];
   const locked = (m: CarModel) => opts.locked?.(m) ?? false;
   let current = Math.max(0, cars.findIndex((m) => !locked(m)));
@@ -440,7 +442,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     show(m);
   }
 
-  room.close();
+  if (!opts.room) room.close();
   menu.removeEventListener('click', click);
   removeEventListener('keydown', key, true);
   return pick === 'back' ? null : cars[current]!;

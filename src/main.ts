@@ -33,7 +33,7 @@ import { StageTimer } from './physics/timing';
 import type { StageRecord } from './account/protocol';
 import { loadRecord, saveRecord } from './records';
 import { CarMesh, loadCarModel } from './render/carMesh';
-import { pickCar, type PickOptions, showroom } from './carSelect';
+import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
 import { formatMoney } from './career/career';
 import { awardPrize, careerMenu, championshipLegDone, confirmAbort, resumeChampionship } from './career/menus';
 import { loadCareer } from './career/store';
@@ -277,6 +277,8 @@ async function main() {
       },
     };
   };
+  /** The free-drive car selector's showroom, kept open from the car selector until loading starts. */
+  let carRoom: Showroom | null = null;
   while (!resumed) {
     if (choice === 'controls') {
       scenery(null);
@@ -361,16 +363,20 @@ async function main() {
     }
     // The car selector before every start and the tyres after it; Tillbaka goes to the main menu and the car selector respectively.
     let picked: CarModel | null;
-    // The car waits at the start line in the chosen stage's season, light and weather.
-    while ((picked = query.has('testbana') ? model : await pickCar(renderer, CARS, { locked: (m) => !freeCars().includes(m.make().name), backdrop: backdropOf(stageDef, weather) }))) {
+    // The car waits at the start line in the chosen stage's season, light and weather, and stays there behind the tyres and the light bar.
+    carRoom = query.has('testbana') ? null : showroom(renderer, backdropOf(stageDef, weather));
+    while ((picked = carRoom ? await pickCar(renderer, CARS, { locked: (m) => !freeCars().includes(m.make().name), room: carRoom }) : model)) {
       model = picked;
       if (choice === 'test' || (tyre = await pickTyre(stageDef, weather, model))) break;
     }
     if (picked) break;
+    carRoom?.close();
+    carRoom = null;
     choice = 'controls';
   }
   if (choice === 'test') stageDef = TEST_TRACK;
   const lightBar = !!model.make().lightBar && (await mountLightBar(stageDef));
+  carRoom?.close();
   backdrops.forEach((b) => b.dispose());
   // Removed after the first rendered frame, once the terrain is built and shaders compiled.
   // The stage card stays during loading, with what is being done right now by the spinner.
