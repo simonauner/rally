@@ -263,8 +263,10 @@
           for (const e of entries.getEntries()) {
             if (!e.name.startsWith(location.origin)) continue;
             const [el, name] = row(e.name);
-            // Less than the body over the wire: served by the service worker or a 304.
-            el.textContent = `${name} ✓ ${e.transferSize < e.encodedBodySize ? 'från cache' : `${Math.round(e.encodedBodySize / 1024)} kB`}`;
+            // Less than the body over the wire: served by the service worker or a 304. Firefox reports both
+            // sizes as 0 for the service worker's responses.
+            const cached = e.transferSize === 0 || e.transferSize < e.encodedBodySize;
+            el.textContent = `${name} ✓ ${cached ? 'från cache' : `${Math.round(e.encodedBodySize / 1024)} kB`}`;
           }
         }).observe({ type: 'resource', buffered: true });
       })();
