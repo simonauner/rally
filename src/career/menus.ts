@@ -816,6 +816,9 @@ async function browseLegs(def: ChampionshipDef, scenery: Scenery) {
     title: titleHtml(),
     side: true,
     body: bodyHtml(),
+    // The choices in a panel of their own to the card's right, as before each stage (the first h1 above stays the card's).
+    aside: "<h1>Meny</h1>",
+    itemsInAside: true,
     items: [{ label: "← Tillbaka", value: 0 }],
     cancel: 0,
   });
