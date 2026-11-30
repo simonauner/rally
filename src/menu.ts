@@ -326,6 +326,19 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   });
 }
 
+/** One of these shows at random on the loading screen. */
+const TIPS = [
+  'Släpp gasen och tryck den i botten igen, så växlar automatlådan ner (kickdown).',
+  'Dra handbromsen (mellanslag) i snäva kurvor för att få bakvagnen att svänga.',
+  'Hamnat i diket? Tryck R för att komma tillbaka på vägen.',
+  'Rätt däck för underlaget gör stor skillnad. Däcken väljs före start.',
+  'Lyssna på kartläsaren: 1 är den snävaste kurvan, 6 den mildaste.',
+  'Spöket visar ditt bästa åk. Slå av och på det med G.',
+  'Tryck M för manuell låda och växla med E och Q.',
+  'Kom tillbaka varje dag för en bonus på 500 kr.',
+  'Tryck C för att byta kameravinkel.',
+];
+
 /**
  * Loading screen covering the game, with `body` (e.g. the stage card) under the spinner, so it shows above the map. `status` changes the line
  * by the spinner and waits until it is visible; `hide` removes the screen.
@@ -334,7 +347,7 @@ export function showLoading(title: string, body = '', subtitle = ''): { status: 
   const el = root();
   leaving = null;
   el.className = 'solid';
-  el.innerHTML = `<div class="panel"><h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}<div class="loading"><span class="spinner"></span><span>Laddar…</span></div>${body ? `<div class="body">${body}</div>` : ''}</div>`;
+  el.innerHTML = `<div class="panel"><h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}<div class="loading"><span class="spinner"></span><span>Laddar…</span></div>${body ? `<div class="body">${body}</div>` : ''}<div class="body"><b>Tips:</b> ${TIPS[Math.floor(Math.random() * TIPS.length)]}</div></div>`;
   el.style.display = 'flex';
   const text = el.querySelector('.loading > span:last-child')!;
   return {
