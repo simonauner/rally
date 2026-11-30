@@ -257,12 +257,14 @@ export async function careerMenu(
           : "";
       });
       if (stage) {
-        // Tyres after the car; Back from the tyres goes to the car picker.
+        // Tyres after the car, with the car still at the start line behind them; Back from the tyres goes to the car picker.
         const weather = forcedWeather() ?? rollWeather(stage, Math.random());
-        for (let model; (model = await pick(ownedModels(career), { scenery: { stage, weather } })); ) {
-          const tyre = await pickTyre(stage, weather, model, true);
-          if (tyre) return { model, stage, championship: null, weather, tyre };
-        }
+        let tyre: TyreType | null = null;
+        const model = await pick(ownedModels(career), {
+          scenery: { stage, weather },
+          action: { label: "Välj", run: async (m) => !!(tyre = await pickTyre(stage, weather, m, true)) },
+        });
+        if (model && tyre) return { model, stage, championship: null, weather, tyre };
       }
     }
     if (c === "champ") {
