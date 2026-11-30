@@ -73,6 +73,8 @@ export interface Upgrade {
   effect: string;
   /** Which cars in the class the part fits; if missing, it fits all. */
   fits?: (p: CarParams) => boolean;
+  /** Parts in the same slot pull the car opposite ways, so buying one removes the other, without a refund. */
+  slot?: string;
   apply: (p: CarParams) => void;
 }
 
@@ -626,10 +628,27 @@ export const UPGRADES: Upgrade[] = [
     price: 8000,
     effect: 'Mer moment bak och hårdare låsning: vrider in på gas',
     fits: awd,
+    slot: 'centerdiff',
     apply: (p) => {
       const c = p.centerDiff!;
       p.frontShare = Math.max(0.3, p.frontShare - 0.08);
       p.centerDiff = { lock: Math.min(0.9, c.lock + 0.15), preload: c.preload + 30 };
+    },
+  },
+  {
+    tier: 2,
+    id: 'stablecentre',
+    sponsor: { name: 'Rakspår', fg: '#ffffff', bg: '#2f7d4f' },
+    group: 'Drivlina',
+    name: 'Stabil mittdiff',
+    price: 8000,
+    effect: 'Mer moment fram och nästan låst: drar rakt och lugnt ut ur kurvorna, men understyr',
+    fits: awd,
+    slot: 'centerdiff',
+    apply: (p) => {
+      const c = p.centerDiff!;
+      p.frontShare = Math.min(0.6, p.frontShare + 0.08);
+      p.centerDiff = { lock: Math.min(0.95, c.lock + 0.25), preload: c.preload + 50 };
     },
   },
   {
@@ -887,14 +906,21 @@ export function logged(career: CareerState, entry: Omit<HistoryEntry, 'at'>, at 
 
 export type BuyResult = CareerState | 'poor' | 'maxed' | 'unknown';
 
+/** The fitted part that buying this one would remove, as they share a slot. */
+export const replacedBy = (career: CareerState, car: string, upgradeId: string) => {
+  const slot = UPGRADES.find((u) => u.id === upgradeId)?.slot;
+  return slot ? UPGRADES.find((u) => u.slot === slot && u.id !== upgradeId && levelOf(career, car, u.id)) : undefined;
+};
+
 export function buyUpgrade(career: CareerState, car: string, upgradeId: string): BuyResult {
   const u = upgradesFor(car).find((x) => x.id === upgradeId);
   const owned = career.garage[car];
   if (!u || !owned) return 'unknown';
   if (levelOf(career, car, upgradeId)) return 'maxed';
   if (career.money < u.price) return 'poor';
+  const { [replacedBy(career, car, upgradeId)?.id ?? '']: _, ...kept } = owned.upgrades;
   return logged(
-    { ...career, money: career.money - u.price, garage: { ...career.garage, [car]: { ...owned, upgrades: { ...owned.upgrades, [upgradeId]: 1 } } } },
+    { ...career, money: career.money - u.price, garage: { ...career.garage, [car]: { ...owned, upgrades: { ...kept, [upgradeId]: 1 } } } },
     { kind: 'upgrade', name: u.name, car, amount: -u.price },
   );
 }

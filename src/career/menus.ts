@@ -37,6 +37,7 @@ import {
   STREET_CARS,
   TIER_PRIZE,
   upgradesFor,
+  replacedBy,
   type BuyResult,
   type Tier,
 } from "./career";
@@ -548,7 +549,10 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
           denied: () => buyUpgrade(career, car, u.id) === "poor" && poor(u.price),
           confirm: levelOf(career, car, u.id)
             ? undefined
-            : () => `Köpa för ${formatMoney(u.price)}?`,
+            : () => {
+                const old = replacedBy(career, car, u.id);
+                return `Köpa för ${formatMoney(u.price)}?${old ? ` Ersätter ${old.name}.` : ""}`;
+              },
         })),
         { label: "← Tillbaka", value: "" },
       ],
