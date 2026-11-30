@@ -302,6 +302,17 @@ export const UPGRADES: Upgrade[] = [
   },
   {
     tier: 1,
+    id: 'bov1',
+    sponsor: { name: 'Pysventilen', fg: '#1b1b1b', bg: '#7fd0e8' },
+    group: 'Motor',
+    name: 'Blow-off-ventil',
+    price: 500,
+    effect: 'Bara ljud: släpper ut laddtrycket med ett pys när du växlar eller lyfter av',
+    fits: turbo,
+    apply: (p) => tuneTurbo(p, { vents: true }),
+  },
+  {
+    tier: 1,
     id: 'flywheel1',
     sponsor: { name: 'Svänga', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Motor',
@@ -628,6 +639,17 @@ export const UPGRADES: Upgrade[] = [
       tuneTurbo(p, { antilag: 0.8 });
       torque(p, (rpm) => (rpm < 3500 ? 1.15 : 1));
     },
+  },
+  {
+    tier: 2,
+    id: 'bov',
+    sponsor: { name: 'Pysventilen', fg: '#1b1b1b', bg: '#7fd0e8' },
+    group: 'Motor',
+    name: 'Blow-off-ventil',
+    price: 1000,
+    effect: 'Bara ljud: släpper ut laddtrycket med ett pys när du växlar eller lyfter av',
+    fits: turbo,
+    apply: (p) => tuneTurbo(p, { vents: true }),
   },
   {
     tier: 2,
