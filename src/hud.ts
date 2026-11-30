@@ -38,6 +38,9 @@ export function lampStatus(lamps: number[]): string {
   return lamps.some((l) => l > 0.05) ? 'skadade' : 'hela';
 }
 
+/** The roof light bar's condition in words; it goes with the roof damage. */
+const lightBarStatus = (roof: number) => (roof >= LAMP_BROKEN ? 'trasig' : roof > 0.05 ? 'skadad' : 'hel');
+
 export class Hud {
   private hud = document.getElementById('hud')!;
   private help = document.getElementById('help')!;
@@ -95,7 +98,7 @@ export class Hud {
         <table id="wheels"><tr><th></th><td>last</td><td>slip</td><td>vinkel</td><td>grepp</td><td>underlag</td></tr>${rows}</table>`;
       const d = car.damage;
       const pct = (v: number) => (v * 100).toFixed(0);
-      this.damage.innerHTML = `<b>Skador</b><br/>fram ${pct(d.front)} % · bak ${pct(d.rear)} %<br/>vänster ${pct(d.left)} % · höger ${pct(d.right)} %<br/>tak ${pct(d.roof)} % · effekt ${(dtn.powerFactor * 100).toFixed(0)} %<br/>lyktor: ${lampStatus(car.lamps)}`;
+      this.damage.innerHTML = `<b>Skador</b><br/>fram ${pct(d.front)} % · bak ${pct(d.rear)} %<br/>vänster ${pct(d.left)} % · höger ${pct(d.right)} %<br/>tak ${pct(d.roof)} % · effekt ${(dtn.powerFactor * 100).toFixed(0)} %<br/>lyktor: ${lampStatus(car.lamps)}${car.params.lightBar ? ` · ljusramp: ${lightBarStatus(d.roof)}` : ''}`;
     }
 
     this.drawGG(car);
