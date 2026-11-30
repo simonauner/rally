@@ -259,7 +259,7 @@ export async function careerMenu(
       if (stage) {
         // Tyres after the car; Back from the tyres goes to the car picker.
         const weather = forcedWeather() ?? rollWeather(stage, Math.random());
-        for (let model; (model = await pick(ownedModels(career))); ) {
+        for (let model; (model = await pick(ownedModels(career), { scenery: { stage, weather } })); ) {
           const tyre = await pickTyre(stage, weather, model, true);
           if (tyre) return { model, stage, championship: null, weather, tyre };
         }
@@ -843,21 +843,20 @@ async function startChampionship(
     if (c === "difficulty") settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length]!;
     else await browseLegs(def, scenery);
   if (c !== "go") return null;
+  const stage = STAGES.find((s) => s.name === def.legs[0]);
+  if (!stage) return null;
+  // The progress is created before the car picker, so the car waits in the first stage's light and weather; it gets
+  // its car once picked and is only saved at start.
+  const seeded = newProgress(def, "", Math.floor(Math.random() * 2 ** 31), settings.difficulty);
+  const weather = legWeather(seeded, 0);
   const model = await pick(ownedModels(career), {
     locked: (m) => tierOf(nameOf(m)) !== def.tier,
     lockedLabel: `Bara bilar i klass ${def.tier}`,
+    scenery: { stage, weather },
   });
-  const stage = STAGES.find((s) => s.name === def.legs[0]);
-  if (!model || !stage) return null;
+  if (!model) return null;
+  const progress = { ...seeded, car: nameOf(model) };
   // The same preview and service as between stages, with an intact car.
-  // The progress is created before the preview, so the first stage's weather can be shown; it is only saved at start.
-  const progress = newProgress(
-    def,
-    nameOf(model),
-    Math.floor(Math.random() * 2 ** 31),
-    settings.difficulty,
-  );
-  const weather = legWeather(progress, 0);
   // The car picker leaves the main menu's bend behind it; the preview shows the stage's light and weather.
   scenery(stage, weather);
   const left = await beforeLeg(def, nameOf(model), 0, WHOLE, (d) => showCar(model, d), weather);

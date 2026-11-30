@@ -244,6 +244,8 @@ async function main() {
     if (!backdrops.has(winter)) backdrops.set(winter, menuScene(renderer, winter ? STAGE_ASJON : STAGE_GRINSBOL));
     return backdrops.get(winter)!;
   };
+  /** The stage lent to the car selector, in the same theme as scenery(). */
+  const backdropOf = (s: StageDef | null, weather?: Weather) => backdropFor(!!s?.winter).lend(s ? (s.light ?? 'day') : undefined, weather);
   /** The scene playing behind the menu right now. */
   let shown: MenuScene | null = null;
   const hideScenery = () => {
@@ -256,11 +258,11 @@ async function main() {
     shown = backdropFor(!!s?.winter);
     shown.play(s ? (s.light ?? 'day') : undefined, weather);
   };
-  // In the career menus the corner runs in the background; the car selector parks its car at the summer stage's start
-  // line in the clock's light, and the turntable takes over the renderer while shown.
+  // In the career menus the corner runs in the background; the car selector parks its car at a start line in the
+  // theme of the stage it is picked for (the main menu's without one), and the turntable takes over the renderer while shown.
   const careerPick = async (models: CarModel[], opts?: PickOptions) => {
     hideScenery();
-    const picked = await pickCar(renderer, models, { ...opts, backdrop: backdropFor(false).lend() });
+    const picked = await pickCar(renderer, models, { ...opts, backdrop: backdropOf(opts?.scenery?.stage ?? null, opts?.scenery?.weather) });
     scenery(null);
     return picked;
   };
@@ -360,8 +362,7 @@ async function main() {
     // The car selector before every start and the tyres after it; Tillbaka goes to the main menu and the car selector respectively.
     let picked: CarModel | null;
     // The car waits at the start line in the chosen stage's season, light and weather.
-    const backdrop = () => backdropFor(!!stageDef.winter).lend(stageDef.light ?? 'day', weather);
-    while ((picked = query.has('testbana') ? model : await pickCar(renderer, CARS, { locked: (m) => !freeCars().includes(m.make().name), backdrop: backdrop() }))) {
+    while ((picked = query.has('testbana') ? model : await pickCar(renderer, CARS, { locked: (m) => !freeCars().includes(m.make().name), backdrop: backdropOf(stageDef, weather) }))) {
       model = picked;
       if (choice === 'test' || (tyre = await pickTyre(stageDef, weather, model))) break;
     }
