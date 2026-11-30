@@ -286,6 +286,10 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   messages in `src/party/protocol.ts`; the server only stores the room's state and passes messages on. A player is
   known by a token kept for the session, so a reload between stages reconnects to the same place. An empty room is
   forgotten after an hour. Needs the sync server.
+  Party in the main menu (`src/party/menus.ts`) creates a room or joins one by code; the link `?party=<code>` joins
+  directly, and the address bar keeps it while in a room. In the lobby the host picks a championship or a single
+  stage (from what the host's career has unlocked) and the car everyone drives, and starts; then everyone picks
+  tyres and the stage loads. The weather comes from the room's seed, so it is the same for all.
 
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. The garage also sells paint, a money sink for late in the career (Lack): eight colours per car

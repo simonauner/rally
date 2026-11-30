@@ -20,6 +20,7 @@ import { pickStage, stagePreviewHtml } from './stageMenu';
 import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
 import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly';
 import { weekOf } from './account/protocol';
+import { partyMenu, type PartyLaunch } from './party/menus';
 import { weeklyBoard, type WeeklyResult } from './account/sync';
 import { forcedLightning, forcedWeather, isTyre, mountLightBar, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
@@ -177,10 +178,11 @@ async function main() {
     showMenu({ title: 'Kontroller', body: CONTROLS_TABLE, items: [{ label: '← Tillbaka', value: 0 }], cancel: 0, side });
 
   // The world is only built once the player has chosen in the main menu. ?testbana jumps straight to the test track.
-  type MainChoice = 'stage' | 'test' | 'settings' | 'controls' | 'account' | 'career' | 'weekly';
+  type MainChoice = 'stage' | 'test' | 'settings' | 'controls' | 'account' | 'career' | 'weekly' | 'party';
   /** ?etapp=<name>: free driving on that stage without the stage menu, even if its championship is locked (for testing). */
   let namedStage = [...STAGES, ...FULL_STAGES].find((s) => s.name === query.get('etapp'));
-  let choice: MainChoice = query.has('testbana') ? 'test' : query.has('karriar') ? 'career' : namedStage ? 'stage' : 'controls';
+  /** ?party=<code>: a shared link to a party room, or back in one after a reload. */
+  let choice: MainChoice = query.has('testbana') ? 'test' : query.has('karriar') ? 'career' : query.has('party') && syncAvailable ? 'party' : namedStage ? 'stage' : 'controls';
   /** ?karriar=<kr>: back from a championship; the cash counts up with the prize money. */
   let gained = Number(query.get('karriar')) || 0;
   // If you reload the page the cash shouldn't count up again.
@@ -191,6 +193,8 @@ async function main() {
   let careerMode = false;
   /** The weekly challenge being driven; its times go to the week's leaderboard. */
   let weekly: WeeklyChallenge | null = null;
+  /** The party room being driven in. */
+  let party: PartyLaunch | null = null;
   /** Ongoing championship; ?mastarskap=<tyre> loads its next stage directly with the tyres chosen before the reload. */
   let champ: ChampionshipProgress | null = null;
   let weather: Weather = 'clear';
@@ -280,6 +284,7 @@ async function main() {
         items: [
           { label: 'Karriär', detail: formatMoney(loadCareer().career.money), value: 'career' },
           { label: 'Veckans utmaning', detail: thisWeek(), value: 'weekly' },
+          ...(syncAvailable ? [{ label: 'Party', detail: 'kör samtidigt som kompisar', value: 'party' as const }] : []),
           { label: 'Fri körning', detail: freeDriveDetail(), value: 'stage' },
           { label: 'Testbana', detail: 'rundbana med alla underlag', value: 'test' },
           { label: 'Inställningar', value: 'settings' },
@@ -301,6 +306,21 @@ async function main() {
         }
       }
       if (weekly) {
+        hideScenery();
+        choice = 'stage';
+        break;
+      }
+      choice = 'controls';
+      continue;
+    }
+    if (choice === 'party') {
+      // Straight here from a link, the main menu's corner has not started yet.
+      scenery(null);
+      party = await partyMenu(careerPick, query.get('party'));
+      if (party) {
+        ({ model, stage: stageDef, weather } = party);
+        // Everyone is waiting on the start line, so there is no going back from the tyres.
+        while (!(tyre = await pickTyre(stageDef, weather)));
         hideScenery();
         choice = 'stage';
         break;
@@ -353,7 +373,7 @@ async function main() {
     : showLoading(
         `Laddar: ${stageDef.name}`,
         stagePreviewHtml(stageDef, true, weather),
-        champ ? `Etapp ${champ.leg + 1} av ${championshipById(champ.id)!.legs.length}` : '',
+        champ ? `Etapp ${champ.leg + 1} av ${championshipById(champ.id)!.legs.length}` : party?.championship ? `Party: etapp ${party.leg + 1} av ${party.championship.legs.length}` : party ? 'Party' : '',
       );
   let hideLoading: (() => void) | null = loading.hide;
   await loading.status('Bygger vägen…');

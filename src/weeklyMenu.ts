@@ -76,15 +76,15 @@ async function settleLastWeek(): Promise<string> {
   return `<div>Förra veckan: ${board.you.place}:a av ${board.count}, <span class="ahead">+${formatMoney(weeklyPrize(board.you.place))}</span> till karriären.</div>`;
 }
 
-/** Asks for the leaderboard name; saved in the career so it follows the account. Null = cancelled. */
-async function askName(): Promise<string | null> {
+/** Asks for the driver name; saved in the career so it follows the account. Null = cancelled. */
+export async function askName(): Promise<string | null> {
   let wrong = false;
   for (;;) {
     let typed = '';
     const c = await showMenu<'ok' | 'cancel'>({
       title: 'Förarnamn',
       side: true,
-      body: `Namnet syns för alla på topplistan.${wrong ? '<div class="behind">2–16 tecken: bokstäver, siffror, mellanslag och . _ -</div>' : ''}`,
+      body: `Namnet syns för andra förare: på topplistan och i Party.${wrong ? '<div class="behind">2–16 tecken: bokstäver, siffror, mellanslag och . _ -</div>' : ''}`,
       input: { placeholder: 'Ditt namn', onDone: (v) => (typed = v.trim()) },
       items: [
         { label: 'Spara', value: 'ok' },

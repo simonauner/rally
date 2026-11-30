@@ -53,6 +53,8 @@ export interface MenuOptions<T> {
   initial?: T;
   /** Called when the highlight moves, also for the first choice. */
   onSelect?: (value: T) => void;
+  /** Closes the menu with this value when it resolves, e.g. when a party room starts without the player choosing. */
+  until?: Promise<T>;
 }
 
 const root = () => document.getElementById('menu')!;
@@ -226,8 +228,9 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
 
   return new Promise<T>((resolve) => {
     let closing = false;
+    let closed = false;
     const done = (value: T, item?: MenuItem<T>) => {
-      if (closing) return;
+      if (closing || closed) return;
       const denied = item?.denied ? item.denied() : item?.locked;
       if ((item?.locked && !item.denied) || typeof denied === 'string') {
         const i = opts.items.indexOf(item!);
@@ -276,6 +279,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
           panels.remove();
           leaving = { panels, back: value === opts.cancel, at: performance.now(), title: opts.title };
         }
+        closed = true;
         el.style.display = 'none';
         el.innerHTML = '';
         resolve(value);
@@ -306,6 +310,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     };
     // Capture on window: runs before the game's own listeners.
     addEventListener('keydown', onKey, true);
+    void opts.until?.then((v) => done(v));
     buttons.forEach((b, i) => {
       b.addEventListener('mouseenter', () => select(i));
       b.addEventListener('click', (e) => {
