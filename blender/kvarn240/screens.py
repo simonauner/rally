@@ -4,6 +4,8 @@ blender/reduce.py; the .blend is the source after that.
 
     blender -b blender/kvarn240/kvarn240.blend -P blender/kvarn240/screens.py
 
+Then run blender/kvarn240/cowl.py.
+
 convert.py coloured them by straight zones, so the windscreen stopped a strip of paint above its curved base with a
 straight top over the roof's curved front edge, and the rear screen stopped short of its frame at the sides and the rear. Seen
 from above, (x, z): the windscreen runs from its base to its top, both projected onto the mesh from lines drawn on a
@@ -55,8 +57,8 @@ body = bpy.data.objects['body']
 slots = [m.name for m in body.data.materials]
 bm = bmesh.new()
 bm.from_mesh(body.data)
-cut(bm, WINDSCREEN, 'top', front)
-cut(bm, REAR, 'top', rear)
+cut(bm, WINDSCREEN, 'top', front, slack=0.001)
+cut(bm, REAR, 'top', rear, slack=0.001)
 bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
 counts = {}
 for f in bm.faces:

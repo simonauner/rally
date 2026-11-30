@@ -56,13 +56,14 @@ def crosses(qs, p0, p1, slack=0.005):
     return any(intersect_line_line_2d(a, b, Vector(q0), Vector(q1)) for q0, q1 in zip(qs, qs[1:] + qs[:1]))
 
 
-def cut(bm, poly, view, pick):
+def cut(bm, poly, view, pick, slack=0.005):
     """Cuts the faces for which pick(face, car centre) holds along every edge of the polygon. Only the faces the edge
     clearly crosses are cut: the plane runs on past the edge's ends, and cutting a large triangle beside the edge, or
-    a few millimetres from an existing seam, would only add long thin triangles that shade in streaks."""
+    a few millimetres from an existing seam, would only add long thin triangles that shade in streaks. A colour edge
+can take a smaller slack: a triangle it doesn't cut is coloured by its centre, and the edge zigzags."""
     point, axis, flat = VIEWS[view]
     for p0, p1 in zip(poly, poly[1:] + poly[:1]):
-        faces = [f for f in bm.faces if crosses([flat(to_car(v.co)) for v in f.verts], p0, p1)
+        faces = [f for f in bm.faces if crosses([flat(to_car(v.co)) for v in f.verts], p0, p1, slack)
                  and pick(f, to_car(f.calc_center_median()))]
         if not faces:
             continue
