@@ -519,11 +519,12 @@ async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
     });
     if (!group) return;
     if (group === "paint") await paints(model, preview);
-    else await parts(car, group);
+    else await parts(model, group, preview);
   }
 }
 
-async function parts(car: string, group: string) {
+async function parts(model: CarModel, group: string, preview: (m: CarModel) => void) {
+  const car = nameOf(model);
   const parts = upgradesFor(car).filter((u) => u.group === group);
   let message = "";
   let chosen: string | undefined;
@@ -564,6 +565,8 @@ async function parts(car: string, group: string) {
     if (typeof result === "object") {
       commit(result);
       coins();
+      // Rebuilt so the part's sponsor decal, and a light bar, show on the turntable at once.
+      preview(model);
     }
     message = buyMessage(
       result,
