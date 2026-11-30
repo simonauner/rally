@@ -53,6 +53,11 @@ export interface DamageState {
 }
 
 const G = 9.81;
+export const BRAKE_AMBIENT = 20;
+/** J/K per Nm of brake torque: a stop from 100 km/h warms the factory brakes about 85 °C. */
+const BRAKE_HEAT_CAPACITY = 0.9;
+/** Share of the brake torque left at a temperature; down to 30 % at 140 °C past fadeTemp. */
+export const brakeFade = (temp: number, fadeTemp: number) => Math.min(1, Math.max(0.3, 1 - (temp - fadeTemp) / 200));
 const V_MIN = 1.5;
 
 const _fwd = new Vector3();
@@ -97,6 +102,8 @@ export class Car {
   steerAngle = 0;
   tcActive = false;
   absActive = false;
+  /** Brake disc temperature (°C), shared by all four; hard braking heats them, speed cools them. */
+  brakeTemp = BRAKE_AMBIENT;
   time = 0;
   /** Accumulated force and torque during a step. */
   private force = new Vector3();
@@ -395,6 +402,8 @@ export class Car {
     // --- Tyres and wheels ------------------------------------------------------
     const out: TyreOut = { fx: 0, fy: 0, usage: 0 };
     this.absActive = false;
+    const fade = brakeFade(this.brakeTemp, p.brake.fadeTemp);
+    let brakeHeat = 0;
     for (let i = 0; i < wheels.length; i++) {
       const def = p.wheels[i]!;
       const w = wheels[i]!;
@@ -402,7 +411,8 @@ export class Car {
       const isDriven = driven.includes(i);
       let Iw = p.wheelInertia + (isDriven ? iRef / driven.length : 0);
 
-      let brake = brakePedal * p.brake.total * (def.front ? p.brake.bias / 2 : (1 - p.brake.bias) / 2);
+      const foot = brakePedal * p.brake.total * fade * (def.front ? p.brake.bias / 2 : (1 - p.brake.bias) / 2);
+      let brake = foot;
       if (!def.front) brake += input.handbrake * p.brake.handbrake / 2;
       if (this.assists.abs && brakePedal > 0 && v > 3 && input.handbrake < 0.1) {
         const peak = SURFACES[w.surface].peakSlipRatio;
@@ -416,6 +426,8 @@ export class Car {
       } else {
         w.absFactor = 1;
       }
+      // The power the foot brake turns into heat; the handbrake has its own drums.
+      brakeHeat += foot * w.absFactor * Math.abs(w.omega);
 
       if (!w.contact) {
         // Wheel in the air: only drive, brake and a little bearing friction.
@@ -492,6 +504,11 @@ export class Car {
       void gy;
       void def;
     }
+
+    // --- Brake heat -------------------------------------------------------------
+    // Heat capacity follows the brakes' size (and so the car's weight); airflow cools them, so they keep their heat at standstill.
+    const cool = p.brake.cooling * (0.004 + 0.0012 * v) * (this.brakeTemp - BRAKE_AMBIENT);
+    this.brakeTemp += dt * (brakeHeat / (p.brake.total * BRAKE_HEAT_CAPACITY * p.brake.capacity) - cool);
 
     // --- Aerodynamic drag, gravity, integration --------------------------------
     const vl = this.speed;

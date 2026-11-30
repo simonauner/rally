@@ -14,7 +14,7 @@ import { account, localChanged, restore, startSync, syncAvailable, syncStatus } 
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
 import { brakeAlongRoad } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
-import { Car } from './physics/car';
+import { BRAKE_AMBIENT, Car } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
 import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
 import { pickStage, stagePreviewHtml } from './stageMenu';
@@ -471,6 +471,8 @@ async function main() {
     orbit = null;
     spawn = s;
     car.reset(s.x, s.z, s.heading, s.speed, keepDamage);
+    // A new run starts with cold brakes; recover (R) keeps their heat.
+    car.brakeTemp = BRAKE_AMBIENT;
     barriers.reset();
     timer.reset();
     recorder.reset();

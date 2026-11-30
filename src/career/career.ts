@@ -200,9 +200,9 @@ export const UPGRADES: Upgrade[] = [
     group: 'Bromsar',
     name: 'Racebelägg',
     price: 1000,
-    effect: '+8 % bromsmoment',
+    effect: 'Tål 120 °C mer innan bromsarna börjar tappa',
     apply: (p) => {
-      p.brake = { ...p.brake, total: p.brake.total * 1.08 };
+      p.brake = { ...p.brake, fadeTemp: p.brake.fadeTemp + 120 };
     },
   },
   {
@@ -212,9 +212,9 @@ export const UPGRADES: Upgrade[] = [
     group: 'Bromsar',
     name: 'Borrade bromsskivor',
     price: 1500,
-    effect: '+5 % bromsmoment',
+    effect: '+40 % kylning: bromsarna svalnar fortare mellan kurvorna',
     apply: (p) => {
-      p.brake = { ...p.brake, total: p.brake.total * 1.05 };
+      p.brake = { ...p.brake, cooling: p.brake.cooling * 1.4 };
     },
   },
   {
@@ -224,9 +224,9 @@ export const UPGRADES: Upgrade[] = [
     group: 'Bromsar',
     name: 'Större bromsskivor',
     price: 3000,
-    effect: '+12 % bromsmoment',
+    effect: '+40 % värmekapacitet: tål fler hårda inbromsningar i rad',
     apply: (p) => {
-      p.brake = { ...p.brake, total: p.brake.total * 1.12 };
+      p.brake = { ...p.brake, capacity: p.brake.capacity * 1.4 };
     },
   },
   {
@@ -537,9 +537,9 @@ export const UPGRADES: Upgrade[] = [
     group: 'Bromsar',
     name: 'Fyrkolvsok',
     price: 5000,
-    effect: '+15 % bromsmoment',
+    effect: '+25 % värmekapacitet och tål 80 °C mer innan bromsarna börjar tappa',
     apply: (p) => {
-      p.brake = { ...p.brake, total: p.brake.total * 1.15 };
+      p.brake = { ...p.brake, capacity: p.brake.capacity * 1.25, fadeTemp: p.brake.fadeTemp + 80 };
     },
   },
   {

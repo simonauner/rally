@@ -34,7 +34,15 @@ export interface CarParams {
     maxLen: number;
     bumpStopK: number;
   };
-  brake: { total: number; bias: number; handbrake: number };
+  brake: {
+    total: number;
+    bias: number;
+    handbrake: number;
+    /** Heat capacity and cooling relative to the factory brakes; the brakes fade once they pass fadeTemp (°C). */
+    capacity: number;
+    cooling: number;
+    fadeTemp: number;
+  };
   steer: { maxAngle: number; speedRef: number; rate: number; centerRate: number };
   aero: { cdA: number; rho: number };
   diff: DiffParams;
@@ -107,7 +115,7 @@ export function kvarn240(): CarParams {
       maxLen: 0.25,
       bumpStopK: 300000,
     },
-    brake: { total: 4600, bias: 0.65, handbrake: 3500 },
+    brake: { total: 4600, bias: 0.65, handbrake: 3500, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.52, speedRef: 26, rate: 1.8, centerRate: 3.2 },
     aero: { cdA: 0.8, rho: 1.2 },
     diff: { lock: 0.35, preload: 40 },
@@ -197,7 +205,7 @@ export function ljung1600(): CarParams {
       maxLen: 0.24,
       bumpStopK: 250000,
     },
-    brake: { total: 3400, bias: 0.7, handbrake: 2800 },
+    brake: { total: 3400, bias: 0.7, handbrake: 2800, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.55, speedRef: 26, rate: 2.0, centerRate: 3.4 },
     aero: { cdA: 0.7, rho: 1.2 },
     diff: { lock: 0.1, preload: 20 },
@@ -261,7 +269,7 @@ export function ljung2000(): CarParams {
       maxLen: 0.25,
       bumpStopK: 280000,
     },
-    brake: { total: 4300, bias: 0.68, handbrake: 3200 },
+    brake: { total: 4300, bias: 0.68, handbrake: 3200, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.55, speedRef: 26, rate: 2.2, centerRate: 3.6 },
     aero: { cdA: 0.72, rho: 1.2 },
     diff: { lock: 0.45, preload: 60 },
@@ -329,7 +337,7 @@ export function henry1800(): CarParams {
       maxLen: 0.25,
       bumpStopK: 300000,
     },
-    brake: { total: 4700, bias: 0.62, handbrake: 3600 },
+    brake: { total: 4700, bias: 0.62, handbrake: 3600, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.55, speedRef: 26, rate: 2.1, centerRate: 3.5 },
     aero: { cdA: 0.68, rho: 1.2 },
     diff: { lock: 0.55, preload: 70 },
@@ -390,7 +398,7 @@ export function henryTurbo4x4(): CarParams {
       { mount: [-0.734, y, zR], front: false, left: false },
     ],
     susp: { ...p.susp, kFront: 34000, kRear: 30000, bump: 2700, rebound: 4300, arbFront: 15000, arbRear: 11000 },
-    brake: { total: 5600, bias: 0.64, handbrake: 3800 },
+    brake: { total: 5600, bias: 0.64, handbrake: 3800, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { ...p.steer, rate: 2.0, centerRate: 3.4 },
     diff: { lock: 0.4, preload: 60 },
     // Rear-biased torque split like a Group A car, and a viscous centre diff.
@@ -668,7 +676,7 @@ export function kvarnTerra(): CarParams {
       bumpStopK: 400000,
     },
     // Big discs, but the electric parking brake only just locks the rear wheels.
-    brake: { total: 7400, bias: 0.68, handbrake: 2400 },
+    brake: { total: 7400, bias: 0.68, handbrake: 2400, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.5, speedRef: 26, rate: 1.6, centerRate: 3.0 },
     aero: { cdA: 0.95, rho: 1.2 },
     diff: { lock: 0.05, preload: 10 },

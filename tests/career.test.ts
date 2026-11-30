@@ -57,7 +57,7 @@ const CAR = 'Kvarn 240 GL';
   const base = kvarn240();
   const engine = { airfilter: 1, exhaust: 1, racecat: 1, cams: 1, pistons: 1 };
   const tuned = applyUpgrades(base, { ...engine, pads: 1, rallytyres: 1 });
-  check('upgrades', tuned.engine.curveNm[3]! > base.engine.curveNm[3]! * 1.1 && tuned.engine.limiterRpm > base.engine.limiterRpm && tuned.brake.total > base.brake.total && tuned.gripScale > base.gripScale && kvarn240().engine.curveNm[3] === base.engine.curveNm[3], `${base.engine.curveNm[3]} → ${tuned.engine.curveNm[3]!.toFixed(0)} Nm`);
+  check('upgrades', tuned.engine.curveNm[3]! > base.engine.curveNm[3]! * 1.1 && tuned.engine.limiterRpm > base.engine.limiterRpm && tuned.brake.fadeTemp > base.brake.fadeTemp && tuned.gripScale > base.gripScale && kvarn240().engine.curveNm[3] === base.engine.curveNm[3], `${base.engine.curveNm[3]} → ${tuned.engine.curveNm[3]!.toFixed(0)} Nm`);
   const s0 = carSpecs(base);
   const s3 = carSpecs(applyUpgrades(base, engine));
   check('engine makes the car faster', s3.zeroTo100 < s0.zeroTo100 - 0.3, `0–100 ${s0.zeroTo100.toFixed(1)} → ${s3.zeroTo100.toFixed(1)} s`);
