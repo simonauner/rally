@@ -51,6 +51,8 @@ export class Headlights {
   private spots: THREE.SpotLight[];
   /** Faint light thrown back onto the car by the lit snow around it, so the body isn't a black silhouette. */
   private bounce = new THREE.PointLight(0xd8e0ff, 0, 7, 2);
+  /** The roof light bar's wide beam, out over the road edges; off without a bar. */
+  private bar = new THREE.SpotLight(0xf4f6ff, 0, 140, 0.75, 0.5, 1);
 
   constructor() {
     this.spots = LAMP_POS.map(([x, y, z]) => {
@@ -64,6 +66,8 @@ export class Headlights {
     // Above and a little behind the car, so it reaches the roof, the sides and the rear.
     this.bounce.position.set(0, 2.6, -1.2);
     this.group.add(this.bounce);
+    this.bar.target.position.set(0, -1.5, 30);
+    this.group.add(this.bar, this.bar.target);
   }
 
   update(car: Car) {
@@ -74,5 +78,8 @@ export class Headlights {
       s.intensity = dmg >= LAMP_BROKEN ? 0 : 12 * (1 - 0.6 * dmg);
     });
     this.bounce.intensity = (0.5 * (this.spots[0]!.intensity + this.spots[1]!.intensity)) / 50;
+    const roof = car.damage.roof;
+    this.bar.position.set(0, car.params.body.topY + 0.1, 0.3);
+    this.bar.intensity = !car.params.lightBar || roof >= LAMP_BROKEN ? 0 : 16 * (1 - 0.6 * roof);
   }
 }

@@ -294,6 +294,18 @@ export const UPGRADES: Upgrade[] = [
   },
   // Class 2: competition parts for kit cars and Group A cars.
   {
+    tier: 1,
+    id: 'lightbar',
+    sponsor: { name: 'Nattljus', fg: '#f2d22e', bg: '#1b1b1b' },
+    group: 'Kaross',
+    name: 'Ljusramp',
+    price: 2500,
+    effect: 'Fyra extraljus på taket. Släcks bara av takskador, inte när fronten krockas',
+    apply: (p) => {
+      p.lightBar = true;
+    },
+  },
+  {
     tier: 2,
     id: 'ecu',
     sponsor: { name: 'Chipkungen', fg: '#ffffff', bg: '#6a2fa0' },
@@ -570,6 +582,18 @@ export const UPGRADES: Upgrade[] = [
     effect: '−90 kg: skärmar, huv och luckor i kevlar',
     fits: brenner,
     apply: (p) => lighten(p, 90),
+  },
+  {
+    tier: 2,
+    id: 'lightbar2',
+    sponsor: { name: 'Nattljus', fg: '#f2d22e', bg: '#1b1b1b' },
+    group: 'Kaross',
+    name: 'Ljusramp',
+    price: 5000,
+    effect: 'Fyra extraljus på taket. Släcks bara av takskador, inte när fronten krockas',
+    apply: (p) => {
+      p.lightBar = true;
+    },
   },
 ];
 

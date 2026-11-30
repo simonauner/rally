@@ -49,6 +49,8 @@ export interface CarParams {
   gripScale: number;
   /** The scales on the rev counter and speedometer, as on the car's own instrument panel. */
   gauges: { rpmMax: number; rpmRed: number; speedMin: number; speedMax: number; style?: GaugeStyle };
+  /** A light bar on the roof (a career part); it shines while the roof is whole, so a front hit doesn't put it out. */
+  lightBar?: boolean;
 }
 
 /** Colours and scale angles for cars with their own instrument panel; without it the dial is black with white numbers. */

@@ -464,6 +464,38 @@ function buildModelWheel(radius: number, rim: THREE.Mesh): THREE.Group {
   return g;
 }
 
+/** A black bar with four round lamps across the front of the roof. */
+function buildLightBar(b: BodyShape, glow: FloatUniform) {
+  const g = new THREE.Group();
+  const w = b.cabinHalfX * 1.5;
+  const y = b.roof + 0.07;
+  // Just behind the windscreen's top edge, where the roof is flat.
+  const z = b.screen[1] - 0.12;
+  const housing = new THREE.MeshToonNodeMaterial({ color: BLACK });
+  const lens = new THREE.MeshToonNodeMaterial({ color: LAMP });
+  lens.emissiveNode = color(LAMP).mul(glow);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, 0.06), housing);
+  bar.position.set(0, y - 0.03, z);
+  g.add(bar);
+  // Two feet down onto the roof.
+  for (const x of [-0.42, 0.42]) {
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.08), housing);
+    foot.position.set(x * w, y - 0.07, z);
+    g.add(foot);
+  }
+  const can = new THREE.CylinderGeometry(0.085, 0.075, 0.1, 20).rotateX(Math.PI / 2);
+  const face = new THREE.CircleGeometry(0.075, 20);
+  for (const x of [-0.375, -0.125, 0.125, 0.375]) {
+    const pot = new THREE.Mesh(can, housing);
+    pot.position.set(x * w, y + 0.04, z + 0.02);
+    const glass = new THREE.Mesh(face, lens);
+    glass.position.set(x * w, y + 0.04, z + 0.071);
+    g.add(pot, glass);
+  }
+  g.traverse((o) => (o.castShadow = true));
+  return g;
+}
+
 /** Lamp lens self-illumination [left, right]; local x > 0 is left. */
 type FloatUniform = THREE.UniformNode<'float', number>;
 type LampGlow = [FloatUniform, FloatUniform];
@@ -471,6 +503,8 @@ type LampGlow = [FloatUniform, FloatUniform];
 export class CarMesh {
   readonly group = new THREE.Group();
   private lampGlow: LampGlow = [uniform(0.5), uniform(0.5)];
+  /** The roof light bar's lenses; only on cars with the bar. */
+  private barGlow: FloatUniform = uniform(0.5);
   /** The tail lights' red glow: always on, brighter with the headlights and much brighter under braking. */
   private tailGlow: FloatUniform = uniform(0.9);
   /** The tail lights' red glow on the ground behind the car, one per lamp; aimed steeply down behind the bumper, so it is brightest closest to the car. */
@@ -548,6 +582,7 @@ export class CarMesh {
       bumper.target.position.set(s * tailLightX, b.bumperY[1], b.tail);
       this.group.add(spot, spot.target, bumper, bumper.target);
     });
+    if (car.params.lightBar) this.group.add(buildLightBar(b, this.barGlow));
     for (let i = 0; i < 4; i++) {
       const w = built.wheel
         ? modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, b.discRim)
@@ -615,6 +650,8 @@ export class CarMesh {
   /** The lamp lens: faint glow by day, bright with the headlights on, off when the lamp is broken. The tail lights are always lit. */
   setLamps(on: boolean, lamps: number[], braking: boolean) {
     lamps.forEach((l, i) => (this.lampGlow[i]!.value = l >= LAMP_BROKEN ? 0 : on ? 2.4 * (1 - 0.6 * l) : 0.5));
+    const roof = this.car.damage.roof;
+    this.barGlow.value = roof >= LAMP_BROKEN ? 0 : on ? 2.4 * (1 - 0.6 * roof) : 0.3;
     // The lens glows brightly with the headlights on; even brighter under braking (a little less in the dark, where it blooms).
     this.tailGlow.value = braking ? (on ? 3.4 : 4) : on ? 2.1 : 0.9;
     // The glow on the bumper, ground, smoke and dust shows in the dark (headlights on), much stronger under braking.
