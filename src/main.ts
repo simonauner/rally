@@ -42,7 +42,7 @@ import { buildStage, edgeForestCuller } from './render/stage';
 import { applyLight, Headlights, LIGHTS } from './render/lighting';
 import { applyWeather, Precipitation } from './render/weather';
 import { Lightning } from './render/lightning';
-import { rollWeather, WEATHER_NAMES, type Weather } from './physics/weather';
+import { rollWeather, type Weather } from './physics/weather';
 
 const DT = 1 / 240;
 const CAMERAS = ['bakifrån nära', 'bakifrån långt', 'motorhuv', 'förarvy', 'uppifrån', 'sidovy (skador)'] as const;
@@ -352,7 +352,7 @@ async function main() {
     ? showLoading('Laddar: Testbana')
     : showLoading(
         `Laddar: ${stageDef.name}`,
-        `<div>Väder: ${WEATHER_NAMES[weather]}.</div>${stagePreviewHtml(stageDef)}`,
+        stagePreviewHtml(stageDef, true, weather),
         champ ? `Etapp ${champ.leg + 1} av ${championshipById(champ.id)!.legs.length}` : '',
       );
   let hideLoading: (() => void) | null = loading.hide;

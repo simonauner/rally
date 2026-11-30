@@ -6,6 +6,7 @@ import { showMenu } from './menu';
 import { STAGE_LENGTHS } from './physics/real/lengths';
 import { FULL_STAGES, STAGES, START_S, surfaceShares, type Light, type StageDef } from './physics/stage';
 import { SURFACES, type SurfaceId } from './physics/surfaces';
+import { WEATHER_NAMES, type Weather } from './physics/weather';
 import { loadRecord } from './records';
 
 const LIGHT_NAMES: Record<Light, string> = { day: '', dawn: 'gryning', dusk: 'skymning', night: 'natt' };
@@ -87,7 +88,7 @@ function stageAlong(def: StageDef) {
 }
 
 /** Top-down map of the stage coloured by surface, drawn straight from its points without building the whole stage. */
-export function stageMapHtml(def: StageDef): string {
+function stageMapHtml(def: StageDef): string {
   const pts = def.points;
   const { at, length } = stageAlong(def);
   const end = START_S + length;
@@ -122,12 +123,13 @@ export function stageMapHtml(def: StageDef): string {
   </svg>`;
 }
 
-/** Stage preview: time of day, length, surface and, unless `map` is false (the caller shows it elsewhere), the map. */
-export function stagePreviewHtml(def: StageDef, map = true): string {
+/** Stage preview: the weather if given, time of day, length, surface and, unless `map` is false (the caller shows it elsewhere), the map. */
+export function stagePreviewHtml(def: StageDef, map = true, weather?: Weather): string {
   const shares = (Object.entries(surfaceShares(def)) as [SurfaceId, number][]).sort((a, b) => b[1] - a[1]);
   const { length } = stageAlong(def);
   const image = stageImage(def.name);
   return `${image ? `<img class="banner" src="${image}" alt="">` : ''}<table class="specs">
+    ${weather ? `<tr><th>Väder</th><td>${WEATHER_NAMES[weather]}</td></tr>` : ''}
     <tr><th>Tid på dygnet</th><td>${LIGHT_NAMES[def.light ?? 'day'] || 'dag'}</td></tr>
     <tr><th>Längd</th><td>${(length / 1000).toFixed(1).replace('.', ',')} km</td></tr>
     <tr><th>Underlag</th><td>${shares.map(([s, k]) => `${SURFACES[s].name.toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}${def.winter ? ' · vinter' : def.autumn ? ' · höst' : ''}</td></tr>
