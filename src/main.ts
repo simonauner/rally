@@ -716,6 +716,12 @@ async function main() {
     restart();
   };
 
+  // The pause menu's stage card: which rally, and in a championship or party which stage of how many.
+  const rally = champ ? championshipById(champ.id) : party?.championship ?? CHAMPIONSHIPS.find((c) => c.legs.includes(stageDef.name) || stageDef.legs?.every((l) => c.legs.includes(l)));
+  const leg = champ ? champ.leg : party?.championship ? party.leg : -1;
+  const stageCard = choice === 'test' ? undefined : stagePreviewHtml(stageDef, true, weather);
+  const stageSubtitle = [rally?.name, leg >= 0 ? `etapp ${leg + 1} av ${rally!.legs.length}` : rally && 'enskild etapp'].filter(Boolean).join(' · ');
+
   let paused = false;
   const pause = async () => {
     paused = true;
@@ -724,9 +730,19 @@ async function main() {
     for (;;) {
       // There's no restart in the championship; leaving it means retiring.
       // In a party the clock keeps going (the others are driving), so there is no restart either.
+      const pauseTitle = race ? 'Meny' : 'Paus';
+      const pauseSubtitle = race ? 'Klockan går medan du är här.' : undefined;
       const c = await showMenu<'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort' | 'retire' | 'leave'>({
-        title: race ? 'Meny' : 'Paus',
-        subtitle: race ? 'Klockan går medan du är här.' : undefined,
+        // With a stage card the card takes the main panel and the choices sit in a panel of their own to its right.
+        ...(stageCard
+          ? {
+              title: stageDef.name,
+              subtitle: stageSubtitle || undefined,
+              body: stageCard,
+              aside: `<h1>${pauseTitle}</h1>${pauseSubtitle ? `<div class="subtitle">${pauseSubtitle}</div>` : ''}`,
+              itemsInAside: true,
+            }
+          : { title: pauseTitle, subtitle: pauseSubtitle }),
         items: [
           { label: 'Fortsätt', value: 'resume' },
           ...(!champ && !race ? [{ label: 'Starta om etappen', value: 'restart' as const }] : []),

@@ -142,6 +142,9 @@
       /* Two equally tall panels side by side, stacked on narrow screens. */
       #menu.pair { flex-wrap: wrap; align-content: safe center; padding: 16px 0; box-sizing: border-box; align-items: stretch; gap: 16px; overflow-y: auto; }
       #menu.pair .panel { width: 460px; max-height: none; }
+      /* The pause menu's stage card: narrower and lower than before the start, so the pair stays centred clear of the HUD. */
+      #menu.pair .panel:has(> .body > .map) { width: min(760px, calc(100vw - 32px)); }
+      #menu.pair .body > .map { max-height: 55vh; }
       #menu .recovery { margin: 12px 0; font-size: 18px; font-weight: 700; letter-spacing: 0.04em; word-break: break-all; user-select: all; }
       #menu input { display: block; width: 100%; box-sizing: border-box; margin-top: 14px; padding: 10px 12px; font: inherit; font-size: 15px; color: #fff; background: var(--card); border: 2px solid #fff4; border-radius: 4px; text-transform: uppercase; }
       #menu .loading { margin-top: 14px; display: flex; align-items: center; gap: 10px; font-size: 15px; }
