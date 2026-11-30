@@ -16,6 +16,7 @@ import type { Weather } from './physics/weather';
 /** The light picked where no stage decides, kept for the rest of the session. */
 let garageLight: Light = 'day';
 const LIGHT_CHOICES: [Light, string][] = [
+  ['dawn', 'Gryning'],
   ['day', 'Dag'],
   ['dusk', 'Skymning'],
   ['night', 'Natt'],
@@ -232,7 +233,6 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
       }
     }
     lamps();
-    // A dawn stage has no button of its own, so none is checked until the player picks.
     lights.querySelectorAll<HTMLElement>('[data-light]').forEach((b) => (b.ariaChecked = String(b.dataset.light === l)));
   };
   lights.onclick = (e) => {
