@@ -85,7 +85,7 @@
       #menu .panel { max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; min-width: 320px; max-width: min(560px, calc(100vw - 32px)); padding: 4px 8px; color: #fff; }
       #menu h1 { margin: 0; font-size: 40px; font-weight: 900; font-style: italic; letter-spacing: 0.04em; color: #fff; -webkit-text-stroke: 7px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       #menu .subtitle { margin-top: 2px; font-size: 14px; font-weight: 700; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
-      #menu :is(.body, .loading) { background: var(--card); border-radius: 4px; padding: 12px 16px; box-sizing: border-box; }
+      #menu :is(.body, .loading) { background: var(--card); padding: 12px 16px; box-sizing: border-box; }
       #menu .body { margin-top: 14px; font-size: 14px; font-weight: 500; line-height: 1.7; }
       #menu .items { margin-top: 18px; display: flex; flex-direction: column; gap: 6px; }
       #menu button { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font: inherit; font-size: 17px; font-weight: 800; text-align: left; padding: 10px 14px; border: none; border-radius: 0; background: var(--card); color: #fff; cursor: pointer; transform: var(--skew); }
@@ -112,7 +112,7 @@
       #menu button.pic .note { margin-top: 6px; font-size: 13px; line-height: 1.6; }
       #menu button.pic .note > span { display: block; }
       #menu button.pic .note b { display: block; margin-top: 4px; }
-      #menu .banner { display: block; width: 100%; aspect-ratio: 3.2; object-fit: cover; margin-bottom: 12px; border-radius: 8px; }
+      #menu .banner { display: block; width: 100%; aspect-ratio: 3.2; object-fit: cover; margin-bottom: 12px; }
       #menu .result { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
       /* The panel sits 12vh down, but slides up to the timer's height (12px) when it doesn't fit: the space above shrinks first. */
       #menu.side { flex-direction: column; justify-content: flex-start; align-items: stretch; overflow: hidden auto; padding: 12px max(16px, 4vw) 16px; box-sizing: border-box; background: none; }
