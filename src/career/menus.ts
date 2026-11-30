@@ -688,6 +688,8 @@ async function dealer(pick: Pick) {
     }
     const bought = await pick(forSale, {
       title: "Bilhandlare",
+      // Cars are bought in a showroom, not out in the forest.
+      indoor: true,
       subtitle: () => `Kassa: ${formatMoney(loadCareer().career.money)}`,
       detail: (m) =>
         `${STREET_CARS.includes(nameOf(m)) ? "gatbil, " : ""}klass ${tierOf(nameOf(m))} · ${formatMoney(CAR_PRICES[nameOf(m)] ?? 0)}`,

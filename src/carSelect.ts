@@ -103,6 +103,8 @@ export interface PickOptions {
   room?: Showroom;
   /** The stage and weather the car is picked for; the career turns it into a backdrop in its season, light and weather. */
   scenery?: { stage: StageDef; weather: Weather };
+  /** On the turntable indoors instead of at a start line, e.g. at the car dealer. */
+  indoor?: boolean;
 }
 
 export interface Showroom {

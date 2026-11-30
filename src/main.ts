@@ -265,7 +265,7 @@ async function main() {
   // theme of the stage it is picked for (the main menu's without one), and the turntable takes over the renderer while shown.
   const careerPick = async (models: CarModel[], opts?: PickOptions) => {
     hideScenery();
-    const picked = await pickCar(renderer, models, { ...opts, backdrop: backdropOf(opts?.scenery?.stage ?? null, opts?.scenery?.weather) });
+    const picked = await pickCar(renderer, models, { ...opts, backdrop: opts?.indoor ? undefined : backdropOf(opts?.scenery?.stage ?? null, opts?.scenery?.weather) });
     scenery(null);
     return picked;
   };
