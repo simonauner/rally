@@ -155,6 +155,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   el.innerHTML = `${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
     ${opts.footer ? `<div class="corner">${opts.footer}</div>` : ''}`;
   el.style.display = 'flex';
+  // Before the leaving menu's panels are put back below: their buttons are not items of this menu.
+  const buttons = [...el.querySelectorAll('button')];
   const incoming = el.querySelector<HTMLElement>('.panels');
   // Only the next menu soon after (a click or a quick fetch, e.g. the weekly leaderboard; showLoading clears it)
   // counts as moving in the hierarchy; the same title again is the same menu redrawn, which stays put.
@@ -166,7 +168,6 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     incoming.classList.add(back ? 'in-back' : 'in-fwd');
   }
   leaving = null;
-  const buttons = [...el.querySelectorAll('button')];
   let sel = 0;
   // The flipped row (index) and whether Ja is highlighted; alongside it sits the row's usual content.
   let flipped: { i: number; yes: boolean; html: string } | null = null;
