@@ -73,9 +73,13 @@ export interface Upgrade {
   effect: string;
   /** Which cars in the class the part fits; if missing, it fits all. */
   fits?: (p: CarParams) => boolean;
-  /** Parts in the same slot pull the car opposite ways, so buying one removes the other, without a refund. */
-  slot?: string;
-  apply: (p: CarParams) => void;
+  /**
+   * Settings the driver switches between for free once the part is fitted. Saved as the part's level: 1 is the first
+   * setting, so the first one must be what the part did before it got settings.
+   */
+  settings?: { name: string; effect: string }[];
+  /** `setting` is the chosen setting's index, 0 for parts without settings. */
+  apply: (p: CarParams, setting: number) => void;
 }
 
 /** The cars' factory parameters by name. */
@@ -515,9 +519,15 @@ export const UPGRADES: Upgrade[] = [
     group: 'Fjädring',
     name: 'Justerbara coilovers',
     price: 8000,
-    effect: '+10 % fjäderkonstant och +20 % dämpning',
-    apply: (p) => {
-      p.susp = { ...p.susp, kFront: p.susp.kFront * 1.1, kRear: p.susp.kRear * 1.1, bump: p.susp.bump * 1.2, rebound: p.susp.rebound * 1.2 };
+    effect: 'Ställbara i garaget: mjuka för gropig grus och snö, hårda för jämna vägar',
+    settings: [
+      { name: 'Medel', effect: '+10 % fjäderkonstant och +20 % dämpning' },
+      { name: 'Mjuk', effect: '−10 % fjäderkonstant och +10 % dämpning: följer gropar och krön' },
+      { name: 'Hård', effect: '+25 % fjäderkonstant och +30 % dämpning: kränger och nickar mindre' },
+    ],
+    apply: (p, s) => {
+      const [k, d] = ([[1.1, 1.2], [0.9, 1.1], [1.25, 1.3]] as const)[s]!;
+      p.susp = { ...p.susp, kFront: p.susp.kFront * k, kRear: p.susp.kRear * k, bump: p.susp.bump * d, rebound: p.susp.rebound * d };
     },
   },
   {
@@ -626,29 +636,21 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Justerbar mittdiff',
     price: 8000,
-    effect: 'Mer moment bak och hårdare låsning: vrider in på gas',
+    effect: 'Ställbar i garaget: bakvriden som vrider in på gas, eller stabil som drar rakt',
     fits: awd,
-    slot: 'centerdiff',
-    apply: (p) => {
+    settings: [
+      { name: 'Bakvriden', effect: 'Mer moment bak och hårdare låsning: vrider in på gas' },
+      { name: 'Stabil', effect: 'Mer moment fram och nästan låst: drar rakt och lugnt ut ur kurvorna, men understyr' },
+    ],
+    apply: (p, s) => {
       const c = p.centerDiff!;
-      p.frontShare = Math.max(0.3, p.frontShare - 0.08);
-      p.centerDiff = { lock: Math.min(0.9, c.lock + 0.15), preload: c.preload + 30 };
-    },
-  },
-  {
-    tier: 2,
-    id: 'stablecentre',
-    sponsor: { name: 'Rakspår', fg: '#ffffff', bg: '#2f7d4f' },
-    group: 'Drivlina',
-    name: 'Stabil mittdiff',
-    price: 8000,
-    effect: 'Mer moment fram och nästan låst: drar rakt och lugnt ut ur kurvorna, men understyr',
-    fits: awd,
-    slot: 'centerdiff',
-    apply: (p) => {
-      const c = p.centerDiff!;
-      p.frontShare = Math.min(0.6, p.frontShare + 0.08);
-      p.centerDiff = { lock: Math.min(0.95, c.lock + 0.25), preload: c.preload + 50 };
+      if (s === 1) {
+        p.frontShare = Math.min(0.6, p.frontShare + 0.08);
+        p.centerDiff = { lock: Math.min(0.95, c.lock + 0.25), preload: c.preload + 50 };
+      } else {
+        p.frontShare = Math.max(0.3, p.frontShare - 0.08);
+        p.centerDiff = { lock: Math.min(0.9, c.lock + 0.15), preload: c.preload + 30 };
+      }
     },
   },
   {
@@ -658,10 +660,14 @@ export const UPGRADES: Upgrade[] = [
     group: 'Bromsar',
     name: 'Bromsbalansventil',
     price: 3000,
-    effect: 'Mer broms bak: vrider in när du bromsar i kurvan',
+    effect: 'Ställbar i garaget: mer broms bak eller fram',
     fits: rwd,
-    apply: (p) => {
-      p.brake = { ...p.brake, bias: p.brake.bias - 0.05 };
+    settings: [
+      { name: 'Bak', effect: 'Mer broms bak: vrider in när du bromsar i kurvan' },
+      { name: 'Fram', effect: 'Mer broms fram: stabil under hård inbromsning, men svårare att vrida in' },
+    ],
+    apply: (p, s) => {
+      p.brake = { ...p.brake, bias: p.brake.bias + (s === 1 ? 0.05 : -0.05) };
     },
   },
   {
@@ -834,6 +840,8 @@ const OLD_UPGRADES: Record<string, number[]> = {
   brakes: [1000, 2500, 4000],
   suspension: [1500, 3000, 5000],
   tyres: [1500, 3500, 6000],
+  // The stable centre diff was briefly its own part; it is now a setting of the adjustable one.
+  stablecentre: [8000],
 };
 
 /** Cars that changed name: old name → new. Careers and championships saved before are moved over on load. */
@@ -895,7 +903,7 @@ export const sponsorsOf = (upgrades: Record<string, number>) => UPGRADES.filter(
 /** The car's parameters with the career's upgrades. */
 export function applyUpgrades(params: CarParams, upgrades: Record<string, number>): CarParams {
   const p = { ...params };
-  for (const u of UPGRADES) if (upgrades[u.id] && fits(u, params)) u.apply(p);
+  for (const u of UPGRADES) if (upgrades[u.id] && fits(u, params)) u.apply(p, settingOf(u, upgrades[u.id]!));
   return p;
 }
 
@@ -906,11 +914,16 @@ export function logged(career: CareerState, entry: Omit<HistoryEntry, 'at'>, at 
 
 export type BuyResult = CareerState | 'poor' | 'maxed' | 'unknown';
 
-/** The fitted part that buying this one would remove, as they share a slot. */
-export const replacedBy = (career: CareerState, car: string, upgradeId: string) => {
-  const slot = UPGRADES.find((u) => u.id === upgradeId)?.slot;
-  return slot ? UPGRADES.find((u) => u.slot === slot && u.id !== upgradeId && levelOf(career, car, u.id)) : undefined;
-};
+/** The index of a fitted part's setting; a level beyond the part's settings (e.g. from a newer client) falls back to the first. */
+export const settingOf = (u: Upgrade, level: number) => (u.settings && level <= u.settings.length ? level - 1 : 0);
+
+/** Switches a fitted part to another of its settings, for free. */
+export function adjustUpgrade(career: CareerState, car: string, upgradeId: string, setting: number): CareerState | 'unknown' {
+  const u = upgradesFor(car).find((x) => x.id === upgradeId);
+  const owned = career.garage[car];
+  if (!u?.settings?.[setting] || !owned || !levelOf(career, car, upgradeId)) return 'unknown';
+  return { ...career, garage: { ...career.garage, [car]: { ...owned, upgrades: { ...owned.upgrades, [upgradeId]: setting + 1 } } } };
+}
 
 export function buyUpgrade(career: CareerState, car: string, upgradeId: string): BuyResult {
   const u = upgradesFor(car).find((x) => x.id === upgradeId);
@@ -918,9 +931,8 @@ export function buyUpgrade(career: CareerState, car: string, upgradeId: string):
   if (!u || !owned) return 'unknown';
   if (levelOf(career, car, upgradeId)) return 'maxed';
   if (career.money < u.price) return 'poor';
-  const { [replacedBy(career, car, upgradeId)?.id ?? '']: _, ...kept } = owned.upgrades;
   return logged(
-    { ...career, money: career.money - u.price, garage: { ...career.garage, [car]: { ...owned, upgrades: { ...kept, [upgradeId]: 1 } } } },
+    { ...career, money: career.money - u.price, garage: { ...career.garage, [car]: { ...owned, upgrades: { ...owned.upgrades, [upgradeId]: 1 } } } },
     { kind: 'upgrade', name: u.name, car, amount: -u.price },
   );
 }

@@ -37,7 +37,9 @@ import {
   STREET_CARS,
   TIER_PRIZE,
   upgradesFor,
-  replacedBy,
+  settingOf,
+  adjustUpgrade,
+  type Upgrade,
   type BuyResult,
   type Tier,
 } from "./career";
@@ -543,16 +545,15 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
           label: u.name,
           note: u.effect,
           detail: levelOf(career, car, u.id)
-            ? "monterad"
+            ? u.settings
+              ? `monterad · ${u.settings[settingOf(u, levelOf(career, car, u.id))]!.name}`
+              : "monterad"
             : formatMoney(u.price),
           value: u.id,
           denied: () => buyUpgrade(career, car, u.id) === "poor" && poor(u.price),
           confirm: levelOf(career, car, u.id)
             ? undefined
-            : () => {
-                const old = replacedBy(career, car, u.id);
-                return `Köpa för ${formatMoney(u.price)}?${old ? ` Ersätter ${old.name}.` : ""}`;
-              },
+            : () => `Köpa för ${formatMoney(u.price)}?`,
         })),
         { label: "← Tillbaka", value: "" },
       ],
@@ -565,6 +566,10 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
     if (!id) return;
     chosen = id;
     const u = parts.find((x) => x.id === id)!;
+    if (u.settings && levelOf(career, car, id)) {
+      message = await adjust(model, u, preview);
+      continue;
+    }
     const result = buyUpgrade(career, car, id);
     if (typeof result === "object") {
       commit(result);
@@ -578,6 +583,30 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
       `<div class="ahead">${u.name} monterad.</div>`,
     );
   }
+}
+
+/** The settings of a fitted part: free to switch, and the car on the turntable is rebuilt with the new one. */
+async function adjust(model: CarModel, u: Upgrade, preview: (m: CarModel) => void): Promise<string> {
+  const car = nameOf(model);
+  const career = loadCareer().career;
+  const current = settingOf(u, levelOf(career, car, u.id));
+  const pick = await showMenu<number>({
+    title: u.name,
+    initial: current,
+    subtitle: car,
+    side: true,
+    items: [
+      ...u.settings!.map((s, i) => ({ label: s.name, note: s.effect, detail: i === current ? "vald" : "", value: i })),
+      { label: "← Tillbaka", value: -1 },
+    ],
+    cancel: -1,
+  });
+  if (pick < 0 || pick === current) return "";
+  const result = adjustUpgrade(career, car, u.id, pick);
+  if (result === "unknown") return "";
+  commit(result);
+  preview(model);
+  return `<div class="ahead">${u.name}: ${u.settings![pick]!.name}.</div>`;
 }
 
 const swatch = (color: number) =>

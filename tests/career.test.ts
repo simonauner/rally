@@ -1,5 +1,5 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
-import { applyUpgrades, buyCar, buyLivery, buyPaint, LIVERIES, liveryPrice, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, replacedBy, START_MONEY, STREET_CARS, tierOf, upgradesFor } from '../src/career/career';
+import { applyUpgrades, buyCar, buyLivery, buyPaint, LIVERIES, liveryPrice, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, STREET_CARS, tierOf, upgradesFor } from '../src/career/career';
 import { afterLeg, bestPlace, hasWon, wonDifficulties, carUnlocked, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
@@ -318,20 +318,23 @@ const CAR = 'Kvarn 240 GL';
     has('Henry 1800 RS', 'biasvalve') && !has(B, 'biasvalve') && !has('Ljung 2000 16V', 'biasvalve') &&
     single('bigblock', CAR) && single('intercooler1', 'Kvarn 240 Turbo') && single('twincarbs', 'Ljung 1600 S') &&
     single('drysump', 'Henry 1800 RS') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && single('sportmode', STREET_CARS[0]!);
-  // Parts in the same slot replace each other, without a refund.
+  // Adjustable parts: bought once, then switched between their settings for free.
   const withB = buyCar({ ...newCareer(), money: 200_000 }, B) as ReturnType<typeof newCareer>;
-  const tail = buyUpgrade(withB, B, 'centerdiff') as typeof withB;
-  const calm = buyUpgrade(tail, B, 'stablecentre') as typeof withB;
+  const fitted = buyUpgrade(withB, B, 'centerdiff') as typeof withB;
+  const calm = adjustUpgrade(fitted, B, 'centerdiff', 1) as typeof withB;
   const bStock = CARS.find((m) => m.make().name === B)!.make();
+  const tailCar = applyUpgrades(bStock, fitted.garage[B]!.upgrades);
   const calmCar = applyUpgrades(bStock, calm.garage[B]!.upgrades);
   check(
-    'slots: the stable centre diff replaces the adjustable one',
-    replacedBy(tail, B, 'stablecentre')?.id === 'centerdiff' && !replacedBy(withB, B, 'stablecentre') && !replacedBy(tail, B, 'lightweight') &&
-      JSON.stringify(calm.garage[B]!.upgrades) === '{"stablecentre":1}' && calm.money === tail.money - 8000 &&
-      calmCar.frontShare > bStock.frontShare && calmCar.centerDiff!.lock > bStock.centerDiff!.lock &&
-      typeof buyUpgrade(calm, B, 'centerdiff') === 'object' && !has('Henry 1800 RS', 'stablecentre'),
-    JSON.stringify(calm.garage[B]!.upgrades),
+    'settings: switched for free after buying',
+    calm.money === fitted.money && calm.garage[B]!.upgrades.centerdiff === 2 && calm.history === fitted.history &&
+      tailCar.frontShare < bStock.frontShare && calmCar.frontShare > bStock.frontShare && calmCar.centerDiff!.lock > tailCar.centerDiff!.lock &&
+      adjustUpgrade(withB, B, 'centerdiff', 1) === 'unknown' && adjustUpgrade(fitted, B, 'centerdiff', 2) === 'unknown' && adjustUpgrade(fitted, B, 'lightweight', 0) === 'unknown' &&
+      buyUpgrade(calm, B, 'centerdiff') === 'maxed' && applyUpgrades(bStock, { centerdiff: 9 }).frontShare === tailCar.frontShare,
+    `front share ${tailCar.frontShare.toFixed(2)} / ${calmCar.frontShare.toFixed(2)}`,
   );
+  const briefStable = migrateCareer({ ...newCareer(), garage: { [B]: { upgrades: { stablecentre: 1 } } } });
+  check('settings: the brief stable centre diff part is refunded', briefStable.money === START_MONEY + 8000 && JSON.stringify(briefStable.garage[B]!.upgrades) === '{}', `${briefStable.money} kr`);
   check('parts by drivetrain and the remaining cars', newFit, upgradesFor(CAR).map((u) => u.id).join(', '));
   const k = kvarn240();
   const k1 = applyUpgrades(k, { welded: 1, quickrack: 1, stripped: 1, lightrims: 1, flywheel1: 1, handbrake1: 1 });
@@ -347,8 +350,7 @@ const CAR = 'Kvarn 240 GL';
   const stale = migrateCareer({ ...newCareer(), garage: { [B]: { upgrades: { platelsd: 1, dogbox: 1 } } } });
   check('parts that no longer fit are refunded', stale.money === START_MONEY + 7000 && JSON.stringify(stale.garage[B]!.upgrades) === '{"dogbox":1}' && migrateCareer(stale) === stale, `${stale.money} kr`);
   const bBase = CARS.find((m) => m.make().name === B)!.make();
-  // Built the tail-happy way: the stable centre diff would replace the adjustable one.
-  const quattro = applyUpgrades(bBase, Object.fromEntries(upgradesFor(B).filter((u) => u.id !== 'stablecentre').map((u) => [u.id, 1])));
+  const quattro = applyUpgrades(bBase, Object.fromEntries(upgradesFor(B).map((u) => [u.id, 1])));
   const peak = (p: typeof bBase) => Math.max(...p.engine.curveNm);
   check('brenner fully built', quattro.mass === bBase.mass - 140 && peak(quattro) > peak(bBase) * 1.5 && quattro.frontShare < bBase.frontShare && applyUpgrades(bBase, { platelsd: 1 }).diff.lock === bBase.diff.lock && quattro.engine.turbo!.antilag > 0 && quattro.engine.turbo!.spool > bBase.engine.turbo!.spool, `${peak(bBase)} → ${Math.round(peak(quattro))} Nm, ${quattro.mass} kg`);
   // The same time just under class 1 gold earns silver in class 2; gold there needs 8 % faster.
