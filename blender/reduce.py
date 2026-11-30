@@ -10,7 +10,8 @@ vertex on a face of another colour (lamps, grilles, glass, trim) and on an open 
 locked, so details and colour edges keep their mesh, and so is every edge sharper than SHARP (the door handles'
 recesses). Softer edges are not locked: Meshy's lumps make most of them noise, and the decimation keeps the real
 creases among them by itself. The ratio is found per panel by bisection, measuring the
-99th percentile of the distance between the old and new surfaces both ways. A crease with no colour of its own
+largest distance between the old and new surfaces both ways: on a small panel with most of its vertices locked a
+percentile hides a collapsed crease. A crease with no colour of its own
 (the Hoshi's fuel flap) fades at the tolerance.
 """
 
@@ -19,7 +20,6 @@ import sys
 
 import bmesh
 import bpy
-import numpy as np
 from mathutils.bvhtree import BVHTree
 
 TOL = float(sys.argv[sys.argv.index('--') + 1]) / 1000 if '--' in sys.argv else 0.003
@@ -39,7 +39,7 @@ def error(old, old_tree, me):
     t = tree(me)
     a = [t.find_nearest(v.co)[3] for v in old.vertices]
     b = [old_tree.find_nearest(v.co)[3] for v in me.vertices]
-    return np.percentile(a + b, 99)
+    return max(a + b)
 
 
 def decimate(obj, ratio):
@@ -79,6 +79,6 @@ for obj in [o for o in bpy.data.collections['Export'].objects if o.type == 'MESH
     obj.data = best[0] if best else old
     n0, n1 = len(old.polygons), len(obj.data.polygons)
     before, after = before + n0, after + n1
-    print(f'{obj.name}: {n0} -> {n1} triangles, ratio {hi:.2f}, 99 % within {(best[1] if best else 0) * 1000:.1f} mm')
+    print(f'{obj.name}: {n0} -> {n1} triangles, ratio {hi:.2f}, all within {(best[1] if best else 0) * 1000:.1f} mm')
 print(f'body parts: {before} -> {after} triangles')
 bpy.ops.wm.save_mainfile()
