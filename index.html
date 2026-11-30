@@ -104,10 +104,11 @@
       #menu button.flipped .choices b.on { background: var(--pick); color: #111; border-color: var(--pick); }
       /* Tall picture buttons stick out further at the slanted corners (tan 10° of half the height); room so the panel's scrolling doesn't cut them. */
       #menu .panel:has(button.pic) { padding-inline: 24px; }
-      /* The picture fills the button's left part and is cut off by its slanted edge. */
-      #menu button.pic { justify-content: flex-start; align-items: center; min-width: min(500px, calc(100vw - 88px)); box-sizing: border-box; padding: 0 14px 0 0; overflow: hidden; }
-      /* Upright like the text, and reaching past the slanted edge (tan 10° of half the height) so no corner shows. */
-      #menu button.pic .thumb { flex: none; width: 48%; align-self: stretch; min-height: 120px; margin-left: -40px; padding-left: 40px; background: var(--img) center / cover; }
+      /* A dark frame round the picture and the text, so the picture stands out from a bright scene. */
+      #menu button.pic { justify-content: flex-start; align-items: center; min-width: min(500px, calc(100vw - 88px)); box-sizing: border-box; padding: 8px 14px 8px 8px; overflow: hidden; }
+      /* Slanted like the button so the frame is even; the image inside stands upright and is cut by the slanted edges. */
+      #menu button.pic .thumb { flex: none; width: 48%; align-self: stretch; min-height: 120px; position: relative; overflow: hidden; transform: none; }
+      #menu button.pic .thumb::before { content: ''; position: absolute; inset: 0 -30px; background: var(--img) center / cover; transform: skewX(10deg); }
       #menu button.pic .note { margin-top: 6px; font-size: 13px; line-height: 1.6; }
       #menu button.pic .note > span { display: block; }
       #menu button.pic .note b { display: block; margin-top: 4px; }
