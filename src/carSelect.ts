@@ -108,12 +108,14 @@ export function showroom(renderer: THREE.WebGPURenderer): Showroom {
   const headlights = new Headlights();
   scene.add(holder, headlights.group);
 
-  // The camera is to the left of the panel, which sits on the right.
+  // The camera is to the left of the panel, which sits on the right; on a narrow or tall screen the panel is at
+  // the bottom (the same media query as in index.html), so the car moves up instead.
+  const bottom = matchMedia('(max-width: 899px), (max-aspect-ratio: 4/3)');
   const resize = () => {
     const w = innerWidth;
     const h = innerHeight;
     camera.aspect = w / h;
-    camera.setViewOffset(w, h, w > 900 ? w * 0.19 : 0, 0, w, h);
+    camera.setViewOffset(w, h, bottom.matches ? 0 : w * 0.19, bottom.matches ? h * 0.17 : 0, w, h);
   };
   resize();
   addEventListener('resize', resize);
@@ -273,7 +275,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       .join('')}</table>`;
   const bodyHtml = (m: CarModel) => {
     const hints = [cars.length > 1 ? '← → byter bil.' : '', 'Dra för att snurra bilen.'];
-    return `${navHtml(cars, m, 'data-step', opts.detail?.(m))}${specsHtml(m)}<div class="hint">${hints.filter(Boolean).join(' ')}</div>`;
+    // .more folds away on small screens so the car shows above the panel; .details toggles it (index.html).
+    return `${navHtml(cars, m, 'data-step', opts.detail?.(m))}<div class="more">${specsHtml(m)}<div class="hint">${hints.filter(Boolean).join(' ')}</div></div><span class="details" data-details role="button"></span>`;
   };
   // The comparison: the car you're looking at on the left, the chosen comparison car on the right.
   const leftHtml = () => {
@@ -284,19 +287,20 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     const o = cmp[compared]!;
     return `<h1>I garaget</h1><div class="subtitle">${cmp.length > 1 ? '← → byter bil.' : '&nbsp;'}</div><div class="body">${navHtml(cmp, o, 'data-cmp')}${specsHtml(o, cars[current])}</div>`;
   };
-  /** Rewrites the panel's text with a smooth transition to the new height. */
-  const render = () => {
+  /** Changes the panel (its text, or folding the details) with a smooth transition to the new height. */
+  const reflow = (change: (body: Element, panel: HTMLElement) => void) => {
     const body = document.querySelector('#menu .body');
     const panel = body?.closest<HTMLElement>('.panel');
     if (!body || !panel) return;
     // Measured mid-animation if you browse quickly.
     const from = panel.offsetHeight;
     panel.getAnimations().forEach((a) => a.cancel());
-    body.innerHTML = bodyHtml(cars[current]!);
+    change(body, panel);
     const to = panel.offsetHeight;
     // Hide overflow while it runs: the new content overflows the shorter height and would flash a scrollbar.
     if (from !== to) panel.animate({ height: [`${from}px`, `${to}px`], overflow: ['hidden', 'hidden'] }, { duration: 200, easing: 'ease-out' });
   };
+  const render = () => reflow((body) => (body.innerHTML = bodyHtml(cars[current]!)));
   const pickLabel = (m: CarModel) => (locked(m) ? ((typeof opts.lockedLabel === 'function' ? opts.lockedLabel(m) : opts.lockedLabel) ?? 'Lås upp i Karriär-läget') : (opts.action?.label ?? 'Kör'));
   let shown: CarModel | null = null;
   const show = (m: CarModel) => {
@@ -326,7 +330,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     document.querySelector('#menu .aside')!.innerHTML = asideHtml();
   };
   const click = (e: MouseEvent) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-step], [data-cmp]');
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-step], [data-cmp], [data-details]');
+    if (el?.dataset.details !== undefined) reflow((_, panel) => panel.classList.toggle('open'));
     if (el?.dataset.step) step(Number(el.dataset.step));
     if (el?.dataset.cmp) stepCompare(Number(el.dataset.cmp));
   };
