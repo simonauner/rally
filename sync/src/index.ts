@@ -8,6 +8,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { accountIdFor, isDriverName, isRunTime, isSecret, replaces, sanitize, weekOf, type AccountData, type Stamped, type SyncResponse, type WeeklyResponse } from '../../src/account/protocol';
 import { checkRun, weeklyChallenge } from '../../src/career/weekly';
+import { isRoomCode, parseClientMessage, POSE_HZ, type ServerMessage } from '../../src/party/protocol';
+import { newRoomState, Room as RoomRules, type RoomState } from '../../src/party/room';
 
 /** Far more tracks than the game has, but stops an account from growing without bound. */
 const MAX_ENTRIES = 1000;
@@ -110,6 +112,131 @@ export class Weekly extends DurableObject<Env> {
   }
 }
 
+/** An empty room is forgotten after this, so its code can be used again. Long enough to outlast a reload. */
+const EMPTY_ROOM_MS = 60 * 60_000;
+
+/** Who a socket belongs to once it has said hello. Kept on the socket, so it survives hibernation. */
+type Attachment = { token: string; id: number };
+
+/**
+ * One party room per code: the players' WebSockets (hibernatable, so an idle room costs nothing) and
+ * the rules in src/party/room.ts, whose state is stored after every change.
+ */
+export class Room extends DurableObject<Env> {
+  /** When each socket last sent a position; in memory only, so it starts over after hibernation. */
+  private lastPose = new Map<WebSocket, number>();
+
+  private load(code: string): RoomRules {
+    return new RoomRules(this.ctx.storage.kv.get<RoomState>('state') ?? newRoomState(code, (Math.random() * 2 ** 31) | 0));
+  }
+
+  private save(room: RoomRules, now: number) {
+    this.ctx.storage.kv.put('state', room.state);
+    const at = room.alarmAt(now);
+    const empty = this.ctx.storage.kv.get<number>('emptySince');
+    const cleanup = empty === undefined ? null : empty + EMPTY_ROOM_MS;
+    const next = [at, cleanup].filter((t): t is number => t !== null);
+    if (next.length) void this.ctx.storage.setAlarm(Math.min(...next));
+    else void this.ctx.storage.deleteAlarm();
+  }
+
+  private sockets() {
+    return this.ctx.getWebSockets().flatMap((ws) => {
+      const a = ws.deserializeAttachment() as Attachment | null;
+      return a ? [{ ws, ...a }] : [];
+    });
+  }
+
+  private broadcast(room: RoomRules, now: number) {
+    const view = room.view(now);
+    for (const { ws, id } of this.sockets()) send(ws, { t: 'room', room: view, you: id });
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const code = new URL(request.url).pathname.split('/').pop()!;
+    // The code is stored with the state on the first hello; until then the room is just a name.
+    this.ctx.storage.kv.put('code', code);
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server!);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
+    const m = typeof data === 'string' ? parseClientMessage(data) : null;
+    if (!m) return send(ws, { t: 'error', error: 'bad-message' });
+    const now = Date.now();
+    const room = this.load(this.ctx.storage.kv.get<string>('code')!);
+    const me = ws.deserializeAttachment() as Attachment | null;
+    if (m.t === 'hello') {
+      if (me) return;
+      const id = room.join(m.token, m.name, m.create);
+      if (typeof id !== 'number') {
+        send(ws, { t: 'error', error: id });
+        return ws.close(4000, id);
+      }
+      // A reconnect: the old socket may not have noticed yet that it is gone.
+      for (const s of this.sockets()) if (s.token === m.token) s.ws.close(4001, 'replaced');
+      ws.serializeAttachment({ token: m.token, id } satisfies Attachment);
+      this.ctx.storage.kv.delete('emptySince');
+      this.save(room, now);
+      return this.broadcast(room, now);
+    }
+    if (!me) return;
+    if (m.t === 'pose') {
+      // Twice the intended rate leaves room for jitter; more than that is dropped.
+      if (now - (this.lastPose.get(ws) ?? 0) < 500 / POSE_HZ) return;
+      this.lastPose.set(ws, now);
+    }
+    const { changed, relay } = room.receive(me.token, m, now);
+    if (relay) for (const s of this.sockets()) if (s.ws !== ws) send(s.ws, relay);
+    if (changed) {
+      this.save(room, now);
+      this.broadcast(room, now);
+    }
+  }
+
+  async webSocketClose(ws: WebSocket, code?: number) {
+    // Answer the close, or the browser waits about 10 s before it gives up on the socket and reconnects.
+    try {
+      ws.close(code === 1005 || code === 1006 || code === undefined ? 1000 : code);
+    } catch {
+      // Already closed.
+    }
+    this.lastPose.delete(ws);
+    const me = ws.deserializeAttachment() as Attachment | null;
+    const others = this.sockets().filter((s) => s.ws !== ws);
+    if (!others.length) this.ctx.storage.kv.put('emptySince', Date.now());
+    const now = Date.now();
+    const room = this.load(this.ctx.storage.kv.get<string>('code')!);
+    // Replaced by a newer socket for the same player: they are still here.
+    const gone = !!me && !others.some((s) => s.token === me.token) && room.disconnect(me.token);
+    // Saved either way, so an empty room gets its cleanup alarm.
+    this.save(room, now);
+    if (gone) this.broadcast(room, now);
+  }
+
+  async webSocketError(ws: WebSocket) {
+    await this.webSocketClose(ws);
+  }
+
+  async alarm() {
+    const now = Date.now();
+    const empty = this.ctx.storage.kv.get<number>('emptySince');
+    if (empty !== undefined && now >= empty + EMPTY_ROOM_MS && !this.sockets().length) return this.ctx.storage.deleteAll();
+    const room = this.load(this.ctx.storage.kv.get<string>('code')!);
+    if (room.tick(now)) this.broadcast(room, now);
+    this.save(room, now);
+  }
+}
+
+function send(ws: WebSocket, m: ServerMessage) {
+  try {
+    ws.send(JSON.stringify(m));
+  } catch {
+    // Already closed; its close handler tidies up.
+  }
+}
+
 function corsHeaders(request: Request, env: Env): HeadersInit {
   const origin = request.headers.get('Origin');
   const allowed = env.ALLOWED_ORIGINS.split(',').map((o) => o.trim());
@@ -177,6 +304,14 @@ async function handle(request: Request, env: Env): Promise<unknown> {
 export default {
   async fetch(request, env) {
     const cors = corsHeaders(request, env);
+    // A party room: a WebSocket, which has no CORS, so the origin is checked here instead.
+    const party = new URL(request.url).pathname.match(/^\/v1\/party\/([^/]+)$/);
+    if (party) {
+      if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
+      if (!('Access-Control-Allow-Origin' in cors)) return new Response('Origin not allowed', { status: 403 });
+      if (!isRoomCode(party[1])) return new Response('Bad room code', { status: 400 });
+      return env.ROOMS.get(env.ROOMS.idFromName(party[1])).fetch(request);
+    }
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     try {
       return Response.json(await handle(request, env), { headers: { ...cors, 'Cache-Control': 'no-store' } });

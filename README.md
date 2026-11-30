@@ -280,6 +280,13 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   time that stays by the road from start to finish without advancing faster than 70 m/s, and at most one run per
   account every 20 s. A made-up trace at a believable pace still passes; replaying the inputs would be next.
 
+- **Party** (in progress): friends drive the same stage or championship at the same time and see each other as
+  ghosts. A room is the `Room` Durable Object in `sync/`, one per five-letter code, reached as a WebSocket on
+  `/v1/party/<code>` (the origin is checked like the API's CORS). The rules are in `src/party/room.ts` and the
+  messages in `src/party/protocol.ts`; the server only stores the room's state and passes messages on. A player is
+  known by a token kept for the session, so a reload between stages reconnects to the same place. An empty room is
+  forgotten after an hour. Needs the sync server.
+
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. The garage also sells paint, a money sink for late in the career (Lack): eight colours per car
 from 2 000 to 6 000 kr (`PAINTS`), and a works livery per car for 40 000 kr (`LIVERIES`): bands and crescents along the sides,
