@@ -31,7 +31,7 @@ import { GhostRecorder, sampleGhost } from './physics/ghost';
 import { generateNotes, NoteCaller } from './physics/pacenotes';
 import { StageTimer } from './physics/timing';
 import type { StageRecord } from './account/protocol';
-import { loadRecord, saveRecord } from './records';
+import { loadGhosts, loadRecord, saveRecord } from './records';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
 import { formatMoney } from './career/career';
@@ -120,6 +120,8 @@ async function main() {
   sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
 
+  // Before anything reads a record: the menus, and the sync, which would otherwise send records without their ghosts.
+  await loadGhosts();
   // The account is created on the first visit; records sync if a sync server is configured.
   startSync();
 

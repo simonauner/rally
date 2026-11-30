@@ -6,15 +6,13 @@
  */
 
 import { DurableObject } from 'cloudflare:workers';
-import { accountIdFor, isDriverName, isRunTime, isSecret, replaces, sanitize, weekOf, type AccountData, type Stamped, type SyncResponse, type WeeklyResponse } from '../../src/account/protocol';
+import { accountIdFor, isDriverName, isRunTime, isSecret, MAX_BODY_BYTES, replaces, sanitize, weekOf, type AccountData, type Stamped, type SyncResponse, type WeeklyResponse } from '../../src/account/protocol';
 import { checkRun, weeklyChallenge } from '../../src/career/weekly';
 import { isRoomCode, parseClientMessage, POSE_HZ, type ServerMessage } from '../../src/party/protocol';
 import { newRoomState, Room as RoomRules, type RoomState } from '../../src/party/room';
 
 /** Far more tracks than the game has, but stops an account from growing without bound. */
 const MAX_ENTRIES = 1000;
-/** Room for a few records with ghosts; a 90 s run is about 90 kB. */
-const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
 class HttpError extends Error {
   constructor(

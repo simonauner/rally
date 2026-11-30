@@ -113,8 +113,9 @@ After the finish an autopilot takes over and brakes the car along the road (ther
 a finish screen shows the time, splits and comparison with the record, with the choices Kör igen and Huvudmeny.
 The finish screen has a top-down map of the stage where each 25 m piece is coloured green or red by how
 much time the run gained or lost against the previous record's ghost, plus where you lost and gained the most.
-The best time is saved in the browser (localStorage) until accounts and saving exist, together with
-a ghost: the best run recorded at 20 Hz, which is driven as a translucent car beside you.
+The best time is saved in the browser (localStorage), together with
+a ghost: the best run recorded at 20 Hz, which is driven as a translucent car beside you. The ghosts are in
+IndexedDB, since localStorage is too small for one per stage (`src/records.ts`).
 
 The co-driver reads pace notes with the browser's Swedish speech synthesis, about three seconds before each note.
 The notes are computed from the spline: corners 1–6 (1 tightest) with direction and "lång", crests, surface changes,

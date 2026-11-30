@@ -43,6 +43,29 @@ export type AccountData = Record<string, Stamped>;
 export type SyncRequest = { since: number; changes: AccountData };
 export type SyncResponse = { cursor: number; changes: AccountData };
 
+/** The server refuses larger request bodies. */
+export const MAX_BODY_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Splits the device's data into parts that each fit in one request, since every stage's ghost together does not.
+ * There is always at least one part, so a sync with nothing to send still fetches. The default leaves room for
+ * what the length misses: the rest of the body and characters that take more than a byte.
+ */
+export function batches(data: AccountData, maxLength = MAX_BODY_BYTES * 0.75): AccountData[] {
+  const parts: AccountData[] = [{}];
+  let length = 0;
+  for (const [key, stamped] of Object.entries(data)) {
+    const added = JSON.stringify([key, stamped]).length;
+    if (length && length + added > maxLength) {
+      parts.push({});
+      length = 0;
+    }
+    parts.at(-1)![key] = stamped;
+    length += added;
+  }
+  return parts;
+}
+
 /** Best run on a stage. The ghost has the same shape as GhostData in physics/ghost.ts. */
 export interface StageRecord {
   time: number;

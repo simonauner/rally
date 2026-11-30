@@ -1,5 +1,7 @@
-import { accountIdFor, isSecret, newSecret, recordKey, replaces, sanitize, type Stamped } from '../src/account/protocol';
+import { accountIdFor, batches, isSecret, newSecret, recordKey, replaces, sanitize, type AccountData, type Stamped, type StageRecord } from '../src/account/protocol';
 import { recoveryKey, secretFromKey } from '../src/account/recoveryKey';
+import type { StageDef } from '../src/physics/stage';
+import { loadGhosts, loadRecord, saveRecord } from '../src/records';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail: string) {
@@ -44,6 +46,76 @@ function check(name: string, ok: boolean, detail: string) {
   });
   check('sanitizing', Object.keys(clean).join() === key && key === 'best:Skogsberg:1:1.2.0', Object.keys(clean).join() || 'empty');
   check('broken data', Object.keys(sanitize(null)).length === 0 && Object.keys(sanitize([1, 2])).length === 0 && Object.keys(sanitize({ [key]: ['{', 1] })).length === 0, 'ok');
+}
+
+// 3. Syncing in parts, so every stage's ghost together stays under the server's body limit.
+{
+  const data: AccountData = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`k${i}`, ['x'.repeat(100), i] as Stamped]));
+  const parts = batches(data, 250);
+  const sizes = parts.map((p) => Object.keys(p).length);
+  check('sync in parts', sizes.join() === '2,2,2,1' && JSON.stringify(Object.assign({}, ...parts)) === JSON.stringify(data), sizes.join());
+  check('nothing to send still syncs', batches({}).length === 1, `${batches({}).length} part`);
+}
+
+// 4. Records in the browser: time in localStorage, ghost in IndexedDB. Both are faked.
+{
+  const local = new Map<string, string>();
+  const idb = new Map<string, unknown>();
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (k: string) => local.get(k) ?? null,
+      setItem: (k: string, v: string) => void local.set(k, v),
+      key: (i: number) => [...local.keys()][i] ?? null,
+      get length() {
+        return local.size;
+      },
+    },
+  });
+  const stage = (name: string) => ({ name, version: '1.0.0', recordsSince: '1.0.0' }) as StageDef;
+  const run = (time: number): StageRecord => ({ time, splits: [], ghost: { hz: 20, frames: [time, 0, 0, 0, 0, 0, 1] } });
+  const inLocal = (name: string) => JSON.parse(local.get(`rally.best.${name}`)!) as StageRecord;
+
+  saveRecord(stage('A'), run(90));
+  check('without IndexedDB', !!inLocal('A').ghost && loadRecord(stage('A'))?.ghost?.frames[0] === 90, 'ghost stays in localStorage');
+
+  const answer = (result: unknown) => {
+    const request = { result, onsuccess: () => {} };
+    queueMicrotask(() => request.onsuccess());
+    return request;
+  };
+  let refuse = false;
+  const database = {
+    transaction() {
+      const tx = {
+        error: null,
+        oncomplete: () => {},
+        onabort: () => {},
+        objectStore: () => ({
+          getAllKeys: () => answer([...idb.keys()]),
+          getAll: () => answer([...idb.values()]),
+          put: (value: unknown, key: string) => void (refuse || idb.set(key, structuredClone(value))),
+        }),
+      };
+      queueMicrotask(() => (refuse ? tx.onabort() : tx.oncomplete()));
+      return tx;
+    },
+  };
+  Object.assign(globalThis, { indexedDB: { open: () => answer(database) } });
+  idb.set('B', { time: 80, version: '1.0.0', ghost: run(80).ghost });
+  local.set('rally.best.B', JSON.stringify({ time: 80, splits: [], version: '1.0.0' }));
+  await loadGhosts();
+  check('old ghost moved', idb.has('A') && !inLocal('A').ghost && inLocal('A').time === 90 && loadRecord(stage('A'))?.ghost?.frames[0] === 90, 'out of localStorage, still loaded');
+  check('ghost read at startup', loadRecord(stage('B'))?.ghost?.frames[0] === 80, 'from IndexedDB');
+
+  saveRecord(stage('C'), run(70));
+  check('new ghost', !inLocal('C').ghost && idb.has('C') && loadRecord(stage('C'))?.ghost?.frames[0] === 70, 'only the time in localStorage');
+  local.set('rally.best.C', JSON.stringify({ time: 69, splits: [], version: '1.0.0' }));
+  check("another run's ghost", loadRecord(stage('C'))?.time === 69 && !loadRecord(stage('C'))?.ghost, 'not shown');
+
+  refuse = true;
+  saveRecord(stage('D'), run(60));
+  await new Promise((r) => setTimeout(r, 0));
+  check('IndexedDB refuses', !!inLocal('D').ghost, 'ghost kept in localStorage');
 }
 
 if (failures) {

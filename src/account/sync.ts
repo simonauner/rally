@@ -7,7 +7,7 @@
 import { FULL_STAGES, STAGES } from '../physics/stage';
 import { loadRecord, saveRecord } from '../records';
 import { loadCareer, saveCareer } from '../career/store';
-import { CAREER_KEY, careerOf, isSecret, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
+import { batches, CAREER_KEY, careerOf, isSecret, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
 
 /** The sync server's address. Without it nothing is synced. */
 export const SYNC_URL: string = import.meta.env.VITE_SYNC_URL ?? '';
@@ -109,23 +109,24 @@ async function run() {
   if (!syncAvailable) return;
   phase = 'syncing';
   try {
-    const request: SyncRequest = {
-      since: state.cursor,
-      // Everything, not just what changed, so nothing can be missed; the server keeps only better times.
-      changes: state.changedAt > state.pushedAt ? localData() : {},
-    };
-    const res = await fetch(`${SYNC_URL}/v1/sync`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${state.secret}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const response = (await res.json()) as SyncResponse;
-    // The account may have been switched (restore) in the meantime.
-    const latest = readState();
-    if (latest?.secret !== state.secret) return;
-    importData(sanitize(response.changes));
-    writeState({ ...latest, cursor: response.cursor, pushedAt: state.changedAt, syncedAt: Date.now() });
+    // Everything, not just what changed, so nothing can be missed; the server keeps only better times.
+    let since = state.cursor;
+    for (const changes of batches(state.changedAt > state.pushedAt ? localData() : {})) {
+      const request: SyncRequest = { since, changes };
+      const res = await fetch(`${SYNC_URL}/v1/sync`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${state.secret}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const response = (await res.json()) as SyncResponse;
+      // The account may have been switched (restore) in the meantime.
+      if (readState()?.secret !== state.secret) return;
+      importData(sanitize(response.changes));
+      since = response.cursor;
+    }
+    // Only now: if a part fails, the next sync sends everything again.
+    writeState({ ...readState()!, cursor: since, pushedAt: state.changedAt, syncedAt: Date.now() });
     phase = 'idle';
   } catch {
     phase = 'failed';
