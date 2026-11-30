@@ -46,6 +46,8 @@ export interface MenuOptions<T> {
   aside?: string;
   /** The choices in the aside panel instead of the usual one, e.g. when they belong to it. */
   itemsInAside?: boolean;
+  /** A heading above both panels (HTML, side menus only), so the panels' own headings line up, e.g. the weekly challenge's name over its stage and rules. */
+  heading?: string;
   /** Small text in the bottom right corner of the screen, e.g. version. */
   footer?: string;
   /** A text field below the text; onDone gets what was typed when the menu closes. */
@@ -142,7 +144,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       return `<button data-i="${i}"${cls ? ` class="${cls}"` : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? '<i class="thumb"></i>' : ''}<span>${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
     })
     .join('')}</div>`;
-  const panels = `
+  const panels = `${opts.heading ? `<div class="heading">${opts.heading}</div>` : ''}
     <div class="panel">
       <h1>${opts.title}</h1>
       ${opts.subtitle ? `<div class="subtitle">${opts.subtitle}</div>` : ''}

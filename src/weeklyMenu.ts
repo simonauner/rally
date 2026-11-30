@@ -2,7 +2,7 @@
 
 import { isDriverName, weekEnd, weekOf, type WeeklyResponse } from './account/protocol';
 import { syncAvailable, weeklyBoard, type WeeklyResult } from './account/sync';
-import { commit } from './career/menus';
+import { commit, trophy } from './career/menus';
 import { loadCareer } from './career/store';
 import { formatMoney } from './career/career';
 import { settleWeek, weeklyChallenge, weeklyPrize, type WeeklyChallenge } from './career/weekly';
@@ -102,6 +102,15 @@ export async function askName(): Promise<string | null> {
   }
 }
 
+/** A rosette for a top-ten place. */
+const RIBBON =
+  '<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="topp tio"><path d="M8.5 13 6 22l3.5-1.8L12 23l1-9zM15.5 13 18 22l-3.5-1.8L12 23l-1-9z" fill="#2f6fd6" stroke="#1b437f" stroke-width=".6"/><circle cx="12" cy="9" r="7" fill="#3d82ea" stroke="#1b437f" stroke-width=".8"/><circle cx="12" cy="9" r="4.2" fill="#f2c230" stroke="#9a7413" stroke-width=".6"/></svg>';
+/** A chequered flag for having driven. */
+const FLAG =
+  '<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="kört"><path d="M5 2.5v20" stroke="#ccc" stroke-width="1.6" stroke-linecap="round"/><rect x="5.8" y="3" width="15" height="10" fill="#fff" stroke="#222" stroke-width=".6"/><path d="M5.8 3h3.75v3.33H5.8zM13.3 3h3.75v3.33H13.3zM9.55 6.33h3.75v3.33H9.55zM17.05 6.33h3.75v3.33h-3.75zM5.8 9.67h3.75V13H5.8zM13.3 9.67h3.75V13H13.3z" fill="#222"/></svg>';
+/** What each place pays out: the podium's trophies, a rosette for the rest of the top ten and a flag for everyone who drove. */
+const prizesHtml = () => `<table class="specs">${[1, 2, 3].map((p) => `<tr><th>${trophy(p)}${p}:a</th><td>${formatMoney(weeklyPrize(p))}</td></tr>`).join('')}<tr><th>${RIBBON}4–10:a</th><td>${formatMoney(weeklyPrize(10))}</td></tr><tr><th>${FLAG}Alla som kört</th><td>${formatMoney(weeklyPrize(11))}</td></tr></table>`;
+
 /** The weekly challenge; returns the challenge to drive, or null for Tillbaka. */
 export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
   const c = weeklyChallenge(weekOf());
@@ -110,10 +119,14 @@ export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
   for (;;) {
     const driver = loadCareer().career.driver;
     const choice = await showMenu<'go' | 'name' | 'back'>({
-      title: 'Veckans utmaning',
-      subtitle: `slutar ${ends}`,
+      // The challenge and its deadline above both panels, so the stage and car line up with the rules' heading.
+      heading: `<h1>Veckans utmaning</h1><div class="subtitle">slutar ${ends}</div>`,
+      title: `${c.stage.name} · ${c.model.make().name}`,
       side: true,
-      body: `${paid}<div>Alla kör samma etapp med samma standardbil och väder hela veckan. Kör hur många gånger du vill; bästa tiden räknas. När veckan är slut betalar placeringen ut till karriären: ${formatMoney(weeklyPrize(1))} för segern, ${formatMoney(weeklyPrize(10))} för topp tio och ${formatMoney(weeklyPrize(11))} för att ha kört.</div><div><b>${c.stage.name}</b> med <b>${c.model.make().name}</b>.</div>${stagePreviewHtml(c.stage, false, c.weather)}<div class="mapside">${stageMapHtml(c.stage)}<div class="board">${syncAvailable ? boardHtml('board' in board ? board.board : null) : 'Topplistan kräver synkservern; utan den räknas bara dina egna tider.'}</div></div>`,
+      // The rules, the prizes and the choices in a panel of their own to the card's right, like the other stage screens.
+      aside: `<h1>Så funkar det</h1><div class="body">${paid}<div>Alla kör samma etapp med samma standardbil och väder hela veckan. Kör hur många gånger du vill; bästa tiden räknas. När veckan är slut betalar placeringen ut till karriären:</div>${prizesHtml()}${syncAvailable ? '' : '<div>Topplistan kräver synkservern; utan den räknas bara dina egna tider.</div>'}</div>`,
+      itemsInAside: true,
+      body: `${stagePreviewHtml(c.stage, false, c.weather)}<div class="mapside">${stageMapHtml(c.stage)}${syncAvailable ? `<div class="board">${boardHtml('board' in board ? board.board : null)}</div>` : ''}</div>`,
       items: [
         { label: 'Kör', detail: driver ? `som ${driver}` : 'välj förarnamn först', value: 'go' },
         ...(driver ? [{ label: 'Byt förarnamn', value: 'name' as const }] : []),
