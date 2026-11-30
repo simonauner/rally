@@ -773,14 +773,16 @@ async function browseLegs(def: ChampionshipDef, scenery: Scenery) {
   const n = def.legs.length;
   let leg = 0;
   // Arrows as in the car picker; no <button> since showMenu turns every button in the menu into a menu item.
-  // The heading names the stage as on the other stage screens; the arrows only step.
+  // The heading names the stage as on the other stage screens, with the arrows on either side of its name.
   const titleHtml = () => {
-    const stage = STAGES.find((s) => s.name === def.legs[leg]);
-    return stage ? stageTitle(stage, def, leg) : def.legs[leg]!;
+    const name = def.legs[leg]!;
+    const stage = STAGES.find((s) => s.name === name);
+    const arrowed = n > 1 ? `<span class="leg-nav"><span data-leg="-1">‹</span>${name}<span data-leg="1">›</span></span>` : name;
+    return stage ? stageTitle(stage, def, leg, arrowed) : arrowed;
   };
   const bodyHtml = () => {
     const stage = STAGES.find((s) => s.name === def.legs[leg]);
-    return `${n > 1 ? '<div class="car-nav"><span data-leg="-1">‹</span><b></b><span data-leg="1">›</span></div>' : ""}${stage ? stagePreviewHtml(stage) : ""}${n > 1 ? '<div class="hint">← → byter etapp.</div>' : ""}`;
+    return `${stage ? stagePreviewHtml(stage) : ""}${n > 1 ? '<div class="hint">← → byter etapp.</div>' : ""}`;
   };
   const step = (d: number) => {
     leg = (leg + d + n) % n;
