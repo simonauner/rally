@@ -9,15 +9,17 @@ import { carSpecs, FlatWorld, HARD_STOPS_MAX, type CarSpecs } from './physics/sp
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { applyLight, Headlights, LIGHTS } from './render/lighting';
-import { type Backdrop, icon } from './menuScene';
-import { START_S, type StageDef } from './physics/stage';
+import type { Backdrop } from './menuScene';
+import { type Light, START_S, type StageDef } from './physics/stage';
 import type { Weather } from './physics/weather';
 
-// Lucide's lightbulb and lightbulb-off (ISC).
-const BULB_ON = icon('<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>');
-const BULB_OFF = icon('<path d="M16.8 11.2c.8-.9 1.2-2 1.2-3.2a6 6 0 0 0-9.3-5"/><path d="m2 2 20 20"/><path d="M6.3 6.3a4.67 4.67 0 0 0 1.2 5.2c.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>');
-/** The garage lights stay off between visits for the rest of the session. */
-let garageDark = false;
+/** The light picked where no stage decides, kept for the rest of the session. */
+let garageLight: Light = 'day';
+const LIGHT_CHOICES: [Light, string][] = [
+  ['day', 'Dag'],
+  ['dusk', 'Skymning'],
+  ['night', 'Natt'],
+];
 
 const num = (x: number, digits = 0) => x.toLocaleString('sv-SE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
@@ -195,34 +197,50 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
     sun.position.set(center.x + 5, center.y + 10, center.z + 6);
     sun.target.position.copy(center);
     backdrop?.focus(center);
-    setDark(garageDark);
+    lamps();
   };
-  // Lights out: dusk all around, and the car's lamps come on.
-  const lights = document.createElement('button');
-  lights.id = 'garage-lights';
-  const setDark = (dark: boolean) => {
-    garageDark = dark;
-    // On a stage its time of day decides; the garage lights are the player's, also outdoors in the career's garage.
-    backdrop?.relight?.(dark ? 'dusk' : 'day');
-    const light = LIGHTS[backdrop ? backdrop.light : dark ? 'dusk' : 'day'];
-    dark = light.headlights;
-    // Also resets ambientLevel, so the turntable is lit like day whatever stage was driven last.
-    if (!backdrop) {
-      applyLight(scene, hemi, sun, light);
-      scene.fog = null;
-    }
+  /** The time of day: the coming stage's if known, else the player's last pick; the player can always pick another. */
+  let light: Light = backdrop?.stageLight ?? garageLight;
+  /** The car's lamps are on in the dark. */
+  const lamps = () => {
+    const dark = LIGHTS[light].headlights;
     headlights.group.visible = dark;
-    glow.strength.value = light.bloom;
+    glow.strength.value = LIGHTS[light].bloom;
     if (car && mesh) {
       headlights.update(car);
       mesh.setLamps(dark, car.lamps, false);
     }
-    lights.innerHTML = dark ? BULB_OFF : BULB_ON;
-    lights.title = lights.ariaLabel = dark ? 'Tänd belysningen' : 'Släck belysningen';
   };
-  lights.onclick = () => setDark(!garageDark);
-  setDark(garageDark);
-  if (!backdrop || backdrop.relight) document.body.append(lights);
+  const lights = document.createElement('div');
+  lights.id = 'garage-lights';
+  lights.role = 'radiogroup';
+  lights.ariaLabel = 'Ljus';
+  lights.innerHTML = LIGHT_CHOICES.map(([l, label]) => `<button role="radio" data-light="${l}">${label}</button>`).join('');
+  const setLight = (l: Light) => {
+    light = l;
+    // A pick for a stage only previews it; the garage remembers its own.
+    if (!backdrop?.stageLight) garageLight = l;
+    if (backdrop) backdrop.relight(l);
+    else {
+      // Also resets ambientLevel, so the turntable is lit as picked whatever stage was driven last.
+      applyLight(scene, hemi, sun, LIGHTS[l]);
+      scene.fog = null;
+      // Faint moonlight as behind the main menu, or only the lamps would show.
+      if (l === 'night') {
+        hemi.intensity = 0.08;
+        sun.intensity = 0.12;
+      }
+    }
+    lamps();
+    // A dawn stage has no button of its own, so none is checked until the player picks.
+    lights.querySelectorAll<HTMLElement>('[data-light]').forEach((b) => (b.ariaChecked = String(b.dataset.light === l)));
+  };
+  lights.onclick = (e) => {
+    const l = (e.target as Element).closest<HTMLElement>('[data-light]')?.dataset.light;
+    if (l) setLight(l as Light);
+  };
+  setLight(light);
+  document.body.append(lights);
   const repair = (body: boolean, wheels: boolean) => {
     if (!car || !mesh) return;
     if (wheels) {
