@@ -205,10 +205,24 @@ export async function partyMenu(pick: (models: CarModel[]) => Promise<CarModel |
       }
     }
     const client = new PartyClient(wanted, name, create);
-    const error = await joined(client);
-    if (error === 'taken') continue;
-    if (error) {
-      problem = ERRORS[error];
+    // An unreachable server never answers and the client keeps retrying, so the wait needs a way out.
+    const answer = await showMenu<JoinError | 'replaced' | 'joined' | 'cancel'>({
+      title: 'Party',
+      side: true,
+      body: `<div class="loading"><span class="spinner"></span><span>${t('Ansluter till rummet…', 'Connecting to the room…')}</span></div>`,
+      items: [{ label: t('Avbryt', 'Cancel'), value: 'cancel' }],
+      cancel: 'cancel',
+      until: joined(client).then((error) => error ?? 'joined'),
+    });
+    if (answer === 'taken') continue;
+    if (answer === 'cancel') {
+      client.stop();
+      problem = '';
+      setAddress(null);
+      continue;
+    }
+    if (answer !== 'joined') {
+      problem = ERRORS[answer];
       setAddress(null);
       continue;
     }

@@ -72,7 +72,8 @@ export class PartyClient {
     }
   }
 
-  private stop() {
+  /** Closes the connection and stops retrying. The place in the room is kept, so this browser can come back. */
+  stop() {
     this.stopped = true;
     this.ws.close();
   }
@@ -94,7 +95,10 @@ export class PartyClient {
         this.onError('replaced');
       }
       if (this.stopped) return;
-      setTimeout(() => this.open(), Math.min(MAX_RETRY_MS, 500 * 2 ** this.retries++));
+      setTimeout(() => {
+        // stop() may have come while waiting.
+        if (!this.stopped) this.open();
+      }, Math.min(MAX_RETRY_MS, 500 * 2 ** this.retries++));
     };
   }
 
