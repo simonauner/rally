@@ -3,7 +3,9 @@ Thins out the paint of a converted car's parts to as few triangles as keep them 
 saves the file. Run once per car, after its lamps, windows and other colour fields are final and before
 blender/slivers.py; the .blend is the source after that.
 
-    blender -b blender/hoshi4wd/hoshi4wd.blend -P blender/reduce.py [-- <tolerance in mm> [colour]]
+    blender -b blender/hoshi4wd/hoshi4wd.blend -P blender/reduce.py [-- <tolerance in mm> [colour [part ...]]]
+
+The parts named after the colour are left as they are (a grille whose black shows between its slats).
 
 An AI-generated mesh spends as many triangles on a flat door as on a headlamp. Only the paint is decimated: every
 vertex on a face of another colour (lamps, grilles, glass, trim) and on an open edge (the seams between panels) is
@@ -92,7 +94,8 @@ def decimate(obj, ratio, under):
 
 before = after = 0
 parts = [o for o in bpy.data.collections['Export'].objects if o.type == 'MESH']
-for obj in [o for o in parts if any(s.material and s.material.name == COLOUR for s in o.material_slots)]:
+for obj in [o for o in parts if o.name not in ARGS[2:]
+            and any(s.material and s.material.name == COLOUR for s in o.material_slots)]:
     old = obj.data
     old_tree = tree(old)
     under = covered(obj, parts) if COLOUR != 'paint' and obj.name.startswith('body') else set()
