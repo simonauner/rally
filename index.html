@@ -282,30 +282,41 @@
         document.querySelector('#menu .body').innerHTML = '🌲 Real roads based on real maps<br />🏁 Career: compete, earn money, buy cars and parts<br />👻 Beat your own ghost and the weekly challenge<br />🎮 Keyboard or gamepad';
       }
       // Lists the files the start screen is waiting for, and each one's size (or that it came from the cache) once loaded.
+      // At most five rows: those waited for on top, the latest loaded at the bottom, always at least one of them.
       // menu.ts replaces the screen when the game is ready, which ends the list.
       (() => {
         const list = document.createElement('div');
         list.className = 'files';
         document.querySelector('#menu .loading').after(list);
-        const rows = new Map();
-        const row = (url) => {
-          const name = new URL(url, location.href).pathname.split('/').pop();
-          if (!rows.has(name)) rows.set(name, list.appendChild(document.createElement('div')));
-          const el = rows.get(name);
-          el.textContent = `${name} …`;
-          return [el, name];
+        // Name to size, empty while waiting. A file moves to the end when it has loaded.
+        const files = new Map();
+        const nameOf = (url) => new URL(url, location.href).pathname.split('/').pop();
+        const render = () => {
+          const waiting = [...files].filter(([, size]) => !size);
+          const loaded = [...files].filter(([, size]) => size);
+          const keep = Math.min(loaded.length, Math.max(1, 5 - waiting.length));
+          list.replaceChildren(
+            ...[...waiting.slice(0, 5 - keep), ...loaded.slice(loaded.length - keep)].map(([name, size]) => {
+              const el = document.createElement('div');
+              el.textContent = size ? `${name} ✓ ${size}` : `${name} …`;
+              return el;
+            }),
+          );
         };
-        document.querySelectorAll('script[type=module][src], link[rel=modulepreload]').forEach((el) => row(el.src || el.href));
+        document.querySelectorAll('script[type=module][src], link[rel=modulepreload]').forEach((el) => files.set(nameOf(el.src || el.href), ''));
+        render();
         new PerformanceObserver((entries, observer) => {
           if (!list.isConnected) return observer.disconnect();
           for (const e of entries.getEntries()) {
             if (!e.name.startsWith(location.origin)) continue;
-            const [el, name] = row(e.name);
+            const name = nameOf(e.name);
             // Less than the body over the wire: served by the service worker or a 304. Firefox reports both
             // sizes as 0 for the service worker's responses.
             const cached = e.transferSize === 0 || e.transferSize < e.encodedBodySize;
-            el.textContent = `${name} ✓ ${cached ? (english ? 'from cache' : 'från cache') : `${Math.round(e.encodedBodySize / 1024)} kB`}`;
+            files.delete(name);
+            files.set(name, cached ? (english ? 'from cache' : 'från cache') : `${Math.round(e.encodedBodySize / 1024)} kB`);
           }
+          render();
         }).observe({ type: 'resource', buffered: true });
       })();
     </script>
