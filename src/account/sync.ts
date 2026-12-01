@@ -33,6 +33,8 @@ interface AccountState {
 
 export type SyncPhase = 'idle' | 'syncing' | 'failed';
 let phase: SyncPhase = 'idle';
+/** Syncs that went through since the page loaded. */
+let successes = 0;
 
 function readState(): AccountState | null {
   try {
@@ -118,6 +120,17 @@ export function syncNow(): Promise<void> {
   return running;
 }
 
+/**
+ * Syncs and says whether this device now has what the account holds; true without a sync server. Ask before a change
+ * the game makes by itself, such as the daily bonus: saved on top of an old career, it would replace a newer one.
+ */
+export async function caughtUp(timeoutMs = 3_000): Promise<boolean> {
+  if (!syncAvailable) return true;
+  const before = successes;
+  await Promise.race([syncNow(), new Promise((r) => setTimeout(r, timeoutMs))]);
+  return successes > before;
+}
+
 /** One call to /v1/sync for the account with this secret; throws if the server doesn't answer with success. */
 async function post(secret: string, request: SyncRequest) {
   const res = await fetch(`${SYNC_URL}/v1/sync`, {
@@ -150,6 +163,7 @@ async function run() {
       writeState({ ...latest, cursor: since, sent: { ...sent, ...marksOf(incoming) } });
     }
     writeState({ ...readState()!, syncedAt: Date.now() });
+    successes++;
     phase = 'idle';
   } catch {
     phase = 'failed';

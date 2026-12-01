@@ -1,7 +1,7 @@
 /** The weekly challenge's menu: the week's stage, car and weather, the leaderboard and last week's payout. */
 
 import { isDriverName, weekEnd, weekOf, type WeeklyResponse } from './account/protocol';
-import { syncAvailable, weeklyBoard, type WeeklyResult } from './account/sync';
+import { caughtUp, syncAvailable, weeklyBoard, type WeeklyResult } from './account/sync';
 import { commit, trophy } from './career/menus';
 import { loadCareer } from './career/store';
 import { formatMoney } from './career/career';
@@ -65,13 +65,13 @@ export const RUN_RESULT_PENDING = `<div><b>${tn('Veckans utmaning')}</b></div><d
 /** Last week's result, paid out once to the career. Returns a line for the menu, or ''. */
 async function settleLastWeek(): Promise<string> {
   const last = weekOf() - 1;
-  const career = loadCareer().career;
-  if ((career.weeklyPaid ?? -1) >= last) return '';
-  const result = await weeklyBoard({ week: last });
-  if ('error' in result) return '';
+  const paid = () => (loadCareer().career.weeklyPaid ?? -1) >= last;
+  if (paid()) return '';
+  const [result, synced] = await Promise.all([weeklyBoard({ week: last }), caughtUp()]);
+  // Checked again: the sync may have brought a career already paid on another device.
+  if ('error' in result || !synced || paid()) return '';
   const board = result.board;
-  const settled = settleWeek(loadCareer().career, last, board.you, board.count);
-  commit(settled);
+  commit(settleWeek(loadCareer().career, last, board.you, board.count));
   if (!board.you) return '';
   coins();
   return `<div>${t('Förra veckan', 'Last week')}: ${ordinal(board.you.place)} ${t('av', 'of')} ${board.count}, <span class="ahead">+${formatMoney(weeklyPrize(board.you.place))}</span> ${t('till karriären', 'to your career')}.</div>`;

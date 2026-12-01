@@ -1,7 +1,7 @@
 /** The career menus: overview with daily bonus, garage with upgrades, and car dealer. */
 
 import type { CareerState, HistoryEntry } from "../account/protocol";
-import { syncNow } from "../account/sync";
+import { caughtUp, syncNow } from "../account/sync";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
 import { applause, coins, showMenu } from "../menu";
@@ -171,7 +171,7 @@ export async function confirmAbort(): Promise<boolean> {
 }
 
 /**
- * The career main menu. Hands out the daily bonus the first time each day. Returns what to
+ * The career main menu. Hands out the daily bonus the first time each day, once synced. Returns what to
  * drive, or null if the player backs out. With `gained` (e.g. prize money from a finished championship)
  * and the daily bonus, the cash counts up from the old amount, with a coin sound, the first time the menu is shown.
  */
@@ -181,8 +181,12 @@ export async function careerMenu(
   scenery: Scenery,
   gained = 0,
 ): Promise<Launch | null> {
+  const due = claimDailyBonus(loadCareer().career, localDay()).bonus > 0;
+  // Without the account's latest career the bonus waits for a later visit.
+  const synced = due && (await caughtUp());
+  // Read after the sync, which may have brought a newer career.
   let career = loadCareer().career;
-  const bonus = claimDailyBonus(career, localDay());
+  const bonus = synced ? claimDailyBonus(career, localDay()) : { career, bonus: 0 };
   let message = "";
   if (bonus.bonus > 0) {
     career = bonus.career;

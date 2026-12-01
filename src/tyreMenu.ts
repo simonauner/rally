@@ -94,7 +94,8 @@ export async function pickSetting(car: string, u: Upgrade): Promise<string | nul
     cancel: -1,
   });
   if (pick < 0 || pick === current) return null;
-  const result = adjustUpgrade(career, car, u.id, pick);
+  // Read again: a sync may have brought a newer career while the menu was open.
+  const result = adjustUpgrade(loadCareer().career, car, u.id, pick);
   if (result === 'unknown') return null;
   saveCareer(result);
   void syncNow();

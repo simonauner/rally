@@ -144,7 +144,7 @@ function check(name: string, ok: boolean, detail: string) {
 
   process.env.VITE_SYNC_URL = 'http://sync.test';
   const vite = await createServer({ configFile: false, appType: 'custom', logLevel: 'error', server: { middlewareMode: true, ws: false, watch: null } });
-  const { syncNow, restore, syncStatus } = (await vite.ssrLoadModule('/src/account/sync.ts')) as typeof import('../src/account/sync');
+  const { syncNow, restore, syncStatus, caughtUp } = (await vite.ssrLoadModule('/src/account/sync.ts')) as typeof import('../src/account/sync');
 
   const [first, second] = STAGES;
   const whole = FULL_STAGES[0]!;
@@ -176,6 +176,13 @@ function check(name: string, ok: boolean, detail: string) {
   check('offline', syncStatus().phase === 'failed', syncStatus().phase);
   offline = false;
   expect('sent when back online', await sync(), recordKey(first!));
+
+  // The daily bonus waits for this: saved on an old career, it would replace a newer one on the server.
+  offline = true;
+  const behind = await caughtUp();
+  offline = false;
+  const upToDate = await caughtUp();
+  check('caught up only when the server answers', !behind && upToDate, `offline ${behind}, online ${upToDate}`);
 
   server.set(recordKey(second!), { stamped: [JSON.stringify({ time: 70, splits: [], version: second!.version }), 1], seq: ++seq });
   await sync();

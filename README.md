@@ -250,7 +250,8 @@ What remains is to drive and feel.
 
 Karriär in the main menu has a wallet that is synced with the account. Money comes from:
 
-- **Daily bonus:** 2 000 kr the first time you open Karriär each day.
+- **Daily bonus:** 2 000 kr the first time you open Karriär each day. With a sync server it is paid only after a
+  successful sync (so is the weekly challenge's payout), so an old career is never saved over a newer one.
 - **Single races:** prize money by time (gold, silver, bronze, otherwise a finishing fee). The car is repaired
   for free afterwards, so the cars in the garage never take damage.
 - **Championships** (Skogsrallyt, Myrkullarallyt, Vinterrallyt, Forsrallyt, Sjörallyt and Träforsrallyt, four to seven stages each, some at dusk, dawn or night; the prize money grows with the number of stages): you race against seven
