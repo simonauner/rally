@@ -566,13 +566,14 @@ export class CarMesh {
     const pipe = this.details.find((d) => d.mesh.name === 'exhaust');
     if (pipe) {
       // The outlet: the centre of the pipe's rearmost vertices (the pipe may be bent, so not the whole pipe's centre).
+      // A part with a pipe either side has its outlet at the one with the rearmost vertex, not between them.
       const pos = pipe.mesh.geometry.getAttribute('position');
-      let minZ = Infinity;
-      for (let i = 0; i < pos.count; i++) minZ = Math.min(minZ, pos.getZ(i));
+      let rearmost = 0;
+      for (let i = 1; i < pos.count; i++) if (pos.getZ(i) < pos.getZ(rearmost)) rearmost = i;
       const tip = new THREE.Vector3();
       let n = 0;
       for (let i = 0; i < pos.count; i++) {
-        if (pos.getZ(i) > minZ + 0.02) continue;
+        if (pos.getZ(i) > pos.getZ(rearmost) + 0.02 || Math.abs(pos.getX(i) - pos.getX(rearmost)) > 0.15) continue;
         tip.x += pos.getX(i);
         tip.y += pos.getY(i);
         tip.z += pos.getZ(i);
