@@ -68,6 +68,11 @@ a pillar stands proud of the glass and a slit shows under its edge otherwise.
 Along the side windows' feet, where a door's skin and the quarter's patch stop 15 mm under the glass, runs a
 moulding: a bead laid between the two edges' own points, with a row between them that makes it an arc.
 
+A mirror's mount, the sail in the corner between the door's glass, the A-pillar's foot and the belt, is not fitted
+to the source, which has the mirror grown into a lump there: it is a new shape, a rounded pyramid on the points of
+the edges round it, with its tip under the mirror's stalk. The mirror's cut edge, the ragged outline of where it
+was grown to the door, is drawn together to an oval stalk and carried in into the mount.
+
 A rear corner, above the tail lamp and beside the boot lid, turns three ways: it is a patch in the tipped view
 turned 45 degrees towards the rear. It lies between the tail patch's upper edge and the shoulder patch's rear end,
 both read off the model, a line down the rear face just outside the boot lid's side edge and a line 1 cm under
@@ -113,6 +118,7 @@ import sys
 import bmesh
 import bpy
 import numpy as np
+from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from patch import fit, frame, inside, load, nearest  # noqa: E402
@@ -207,6 +213,11 @@ SHOULDER_TOP = [(-1.70, -0.066), (-1.80, -0.14), (-1.87, -0.17), (QUARTER_END, -
 SCREEN_SIDE = [(0.71, 0.53), (0.70, 0.5), (0.62, 0.3), (0.535, 0.1), (0.455, -0.08)]
 A_PILLAR = [(0.30, 0.575), (0.2, 0.634), (0.1, 0.690), (0.0, 0.752), (-0.1, 0.809), (-0.19, 0.855)]
 GLASS_BELT, GLASS_TOP, POST, RAIL_FRONT = 0.43, 0.86, (-0.69, -0.655), 0.30
+# A mirror's mount: where the door glass's front edge meets the belt (glass.py's SAIL), the mount's tip as car
+# (z, x counted outwards, y), under the mirror's stalk and 2 cm out of the door, how far its sides stand out of
+# the straight lines to the tip, the x the mirror's foot is carried in to, inside the mount all over, and the
+# stalk's half length and half height there.
+SAIL, MOUNT_TIP, MOUNT_ROUND, MIRROR_FOOT, STALK = 0.38, (0.39, 0.80, 0.47), 0.008, 0.70, (0.035, 0.02)
 # The moulding in the source, in the same view, 2 cm inside its walls: fit() leaves that much out round an outline,
 # and the surface just outside the walls is the shoulder's own, which the patch should follow.
 RECESS = [(-1.545, -0.245), (-1.855, -0.245), (-1.855, -0.33), (-1.545, -0.33)]
@@ -467,6 +478,75 @@ def beaded(part, side, low, high, bulge=0.004):
     bm.free()
 
 
+def mounted(side, tag):
+    """Builds a mirror's mount, the sail between the door glass's front edge, the A-pillar's foot and the belt,
+    as a rounded pyramid: its foot is the points of the edges round it (the glass's front edge, the pillar
+    patch's front end, the windscreen's side down to its corner, the wing's corner, the door skin's upper edge and
+    the moulding's end), its tip MOUNT_TIP, and a ring between stands out of the straight lines to the tip. The old
+    mesh inside the foot goes, from the door and the shell, and the mirror's cut edge is drawn together to a
+    stalk and carried in into the mount. The source has the mirror grown into a lumpy foot there, which the mount is not fitted to."""
+    door = f'body_door_{tag}'
+    edge = [(SAIL, GLASS_BELT), (RAIL_FRONT, A_PILLAR[0][1])]  # the glass's front edge, car (z, y)
+    ring = sorted(laid(side, lambda z, x, y: beside(edge, (z, y), 0.006), door), reverse=True)
+    ring += sorted(laid(side, lambda z, x, y: x > 0.5 and abs(z - RAIL_FRONT) < 0.002 and y > 0.5), key=lambda p: -p[1])
+    ring += laid(side, lambda z, x, y: RAIL_FRONT + 0.01 < z < SCREEN_SIDE[0][1] + 0.01 and beside(SCREEN_SIDE, (x, z)))
+    ring += laid(side, lambda z, x, y: x > 0.7 and abs(z - FRONT) < 0.003 and abs(y - TOP) < 0.003)[:1]
+    (z0, _, y0), (z1, _, y1) = ring[-2:]  # from the windscreen's corner to the wing's: the one side with old mesh beyond
+    ring += sorted(laid(side, lambda z, x, y: abs(y - TOP) < 0.003 and SAIL - 0.001 < z < FRONT - 0.003, door), reverse=True)
+    ring += laid(side, lambda z, x, y: abs(z - SAIL) < 0.002 and TOP + 0.003 < y < GLASS_BELT - 0.003, door)
+    ring = [p for p, q in zip(ring, ring[-1:] + ring[:-1]) if math.dist(p, q) > 0.003]
+    tip = np.array(MOUNT_TIP)
+    middle = [tuple(np.array(p) + 0.55 * (tip - p) + (0, MOUNT_ROUND, 0)) for p in ring]
+    outline = np.array([(z, y) for z, _, y in ring])
+    old = 0
+    for part in (door, 'body'):
+        me = bpy.data.objects[part].data
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        patch = bm.faces.layers.int['patch']
+        near = [f for f in bm.faces if not f[patch] and side * f.calc_center_median().x > 0.55
+                and 0.2 < -f.calc_center_median().y < 0.7 and f.calc_center_median().z > 0.38]
+        # Cut along that side first (Blender X = x, Y = -z, Z = y), or the old mesh ends in saw teeth over it.
+        bmesh.ops.bisect_plane(bm, geom=list({x for f in near for x in [f, *f.edges, *f.verts]}),
+                               plane_co=(0, -z0, y0), plane_no=(0, y1 - y0, z1 - z0))
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+        gone = [f for f in bm.faces if not f[patch] and side * f.calc_center_median().x > 0.55]
+        at = [f.calc_center_median() for f in gone]
+        # In the door all the old mesh over the belt goes: what is left of the band it had round its glass.
+        gone = [f for f, c, hit in zip(gone, at, inside(outline, np.array([(-c.y, c.z) for c in at])))
+                if hit or (part == door and c.z > TOP and -c.y > POST[1] + 0.02)]
+        old += len(gone)
+        bmesh.ops.delete(bm, geom=gone, context='FACES')
+        if part == door:
+            foot, ring2, top = ([bm.verts.new((side * x, -z, y)) for z, x, y in row] for row in (ring, middle, [MOUNT_TIP]))
+            n = len(ring)
+            faces = [(foot[k], foot[(k + 1) % n], ring2[(k + 1) % n]) for k in range(n)]
+            faces += [(foot[k], ring2[(k + 1) % n], ring2[k]) for k in range(n)]
+            faces += [(ring2[k], ring2[(k + 1) % n], top[0]) for k in range(n)]
+            for corners in faces:
+                face = bm.faces.new(corners)
+                face.normal_update()
+                if face.normal.x * side < 0:
+                    face.normal_flip()
+                face.material_index = [m.name for m in me.materials].index('paint')
+                face.smooth = True
+                face[patch] = 1
+        bm.to_mesh(me)
+        bm.free()
+    mirror = bpy.data.objects[f'mirror_{tag}']
+    bm = bmesh.new()
+    bm.from_mesh(mirror.data)
+    foot = [v for v in bm.verts if v.is_boundary]
+    middle = sum((mirror.matrix_world @ v.co for v in foot), Vector()) / len(foot)
+    for v in foot:  # each the way it lies from the edge's middle, onto an oval round the mount's tip and in into the mount
+        way = Vector(((mirror.matrix_world @ v.co - middle).y, (mirror.matrix_world @ v.co - middle).z)).normalized()
+        p = Vector((side * MIRROR_FOOT, -MOUNT_TIP[0] + STALK[0] * way.x, MOUNT_TIP[2] + STALK[1] * way.y))
+        v.co = mirror.matrix_world.inverted() @ p
+    bm.to_mesh(mirror.data)
+    bm.free()
+    print(f'mirror mount {tag}: {3 * len(ring)} triangles on {len(ring)} points for {old} old ones')
+
+
 def seen(view, points):
     """Points (z, x counted outwards, y) in a view's 2D."""
     return [tuple(p) for p in frame(view)[1](np.array([(x, -z, y) for z, x, y in points], float))[0]]
@@ -640,15 +720,16 @@ for p, patch in zip(body.polygons, body.attributes['patch'].data):  # Blender X 
 for side, tag in ((1, 'L'), (-1, 'R')):
     fit(source, f'door {tag}', f'body_door_{tag}', 'paint', 'side', DOOR, side=side, detail=0.015,
         recesses=[(HANDLE, 0.12, 'black')], limit=500)
-    # The door skin's upper rear corner dips in towards the glass, where the source's ledge begins, and leaves a
-    # notch at the shut line: it is put level with the quarter's corner across the line.
-    level = laid(side, lambda z, x, y: x > 0.6 and abs(y - TOP) < 0.003 and abs(z - REAR[0][0]) < 0.003)[0][1]
+    # The door skin's upper corners dip in towards the glass, where the source's ledge begins, and leave a notch at
+    # either shut line: they are put level with the quarter's corner and the wing's across the lines.
     door = bpy.data.objects[f'body_door_{tag}'].data
     bm = bmesh.new()
     bm.from_mesh(door)
-    for v in bm.verts:  # Blender X = x, Y = -z, Z = y
-        if abs(v.co.z - TOP) < 0.002 and abs(-v.co.y - REAR[0][0]) < 0.003 and v.link_faces[0][bm.faces.layers.int['patch']]:
-            v.co.x = side * level
+    for end in (REAR[0][0], FRONT):
+        level = laid(side, lambda z, x, y: x > 0.6 and abs(y - TOP) < 0.003 and abs(z - end) < 0.003)[0][1]
+        for v in bm.verts:  # Blender X = x, Y = -z, Z = y
+            if abs(v.co.z - TOP) < 0.002 and abs(-v.co.y - end) < 0.003 and v.link_faces[0][bm.faces.layers.int['patch']]:
+                v.co.x = side * level
     bm.to_mesh(door)
     bm.free()
     # The mouldings along the side windows' feet: a door's from its skin up to its glass, and the quarter's, which
@@ -657,6 +738,8 @@ for side, tag in ((1, 'L'), (-1, 'R')):
         beaded(part, side, laid(side, lambda z, x, y: x > 0.6 and abs(y - TOP) < 0.003, part),
                laid(side, lambda z, x, y: x > 0.6 and rear < z < front and -0.003 < y - GLASS_BELT < 0.02, part))
 sealed()
+for side, tag in ((1, 'L'), (-1, 'R')):
+    mounted(side, tag)
 if len(args) > 1:
     bpy.ops.wm.save_as_mainfile(filepath=args[1])
 else:
