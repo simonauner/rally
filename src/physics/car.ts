@@ -72,8 +72,10 @@ const BANK_STRENGTH = 500;
 const BANK_FRICTION = 0.25;
 /** Ploughing: the deeper a wheel is in the bank (up to BANK_PLOUGH_DEPTH m), the more it holds the car back, per N of wheel load. */
 const BANK_PLOUGH_DEPTH = 1.5;
-const BANK_PLOUGH_V = 0.05;
-const BANK_PLOUGH_C = 0.25;
+const BANK_PLOUGH_C = 0.2;
+const BANK_PLOUGH_V = 0.02;
+/** The snow in front has to be accelerated to the car's speed: a term in the square of the speed, as in snowplough models. */
+const BANK_PLOUGH_Q = 0.002;
 const _bn = new Vector3();
 const _bf = new Vector3();
 const _bp = new Vector3();
@@ -531,7 +533,7 @@ export class Car {
         // From the car's own speed along the ground, at its centre of mass, so it slows the car without turning it.
         _vP.copy(this.vel).y = 0;
         const v = _vP.length();
-        if (v > 1e-3) this.force.addScaledVector(_vP, (-Math.min(pen, BANK_PLOUGH_DEPTH) * fz * (BANK_PLOUGH_V * v + BANK_PLOUGH_C * Math.min(1, v))) / v);
+        if (v > 1e-3) this.force.addScaledVector(_vP, (-Math.min(pen, BANK_PLOUGH_DEPTH) * fz * (BANK_PLOUGH_Q * v * v + BANK_PLOUGH_V * v + BANK_PLOUGH_C * Math.min(1, v))) / v);
       }
       if (sp.sink) {
         // The wheel ploughs through snow: resistance to the car's speed along the ground. It acts on the centre of mass, not
