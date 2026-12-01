@@ -212,18 +212,38 @@ edge. Two things it showed:
   patch's straight pieces lay 4.7 mm off the screen's edge. What is left between is old mesh, so raise the
   limit until the outline's distance, which fit() prints apart from the surface's, is small enough.
 
-A panel that another part stands on (the Sora's boot lid under its wing) is fitted to the source without that
-part: pass fit() the source's points with only the triangles that are not the part's, picked by the rule
-convert.py takes the part off the body with (panels.py's on_wing). The lid turns a quarter turn from its top to
-its rear face and is one patch in `('tilt', 45, 90)`, the tipped view turned all the way to the rear: 2D
-(x, (y + z) / sqrt 2), with `mirror=True`. Its front and lower sides are the neighbouring patches' edges read
-off the model, the other two the lid's side edges: 286 triangles with the block below, for 1,083, within 2.2 mm.
+**A part in the way: take it off, fit under it, put it back.** A wing on a boot lid, a pod or a scoop on a
+bonnet, a mirror on a door: the rays that measure the panel land on the part, and the old panel carries the
+part's stumps. Do not draw the patch round the part and do not keep the old mesh under it. Three moves, as for
+the Sora's boot lid and what its wing's end plates stand on (blender/soraTurbo/panels.py):
 
-- The old panel carried the stumps of what stood on it (the wing's feet, the inner walls of its end plates),
-  and the patch takes them away. Carry the loose part's own lower edge down under the patch's surface instead:
-  move the points of its open edge, which adds no triangle, and the part leaves a clean panel when it falls
-  off. Look along the whole foot afterwards: where a wall runs a few millimetres outside the panel's edge its
-  stump is in the shell, and the cut leaves a hole under it unless that stretch is carried down too.
+1. **Take the part off the source, for this fit only.** fit() takes the source as (points, triangles): pass it
+   the points with only the triangles that are not the part's, picked by the rule convert.py takes the part off
+   the body with (panels.py's on_wing). Nothing is saved, and the next panel gets the whole source again. What
+   is left of the part under the cut (the stumps of its feet) is small, stands off the surface and is left out;
+   fit() reports it.
+2. **Fit the panel as if the part were not there.** The patch runs on under where the part stood. The Sora's
+   lid turns a quarter turn from its top to its rear face and is one patch in `('tilt', 45, 90)`, the tipped
+   view turned all the way to the rear: 2D (x, (y + z) / sqrt 2), with `mirror=True`. Its front and lower sides
+   are the neighbouring patches' edges read off the model, the other two the lid's side edges: 286 triangles
+   with the block below, for 1,083, within 2.2 mm.
+3. **Put the part back by carrying it down to the new surface.** The patch has taken the stumps away, so the
+   loose part would hang in the air. Move the points of its open edge (where convert.py cut it off) straight
+   down to one height under everything the part stands on. That adds no triangle, and the part leaves a clean
+   panel when it falls off in the game. Render the car with the part hidden as well (set its `hide_render` in a
+   one-line script run before blender/render.py): that is what the player sees then.
+
+What the three moves showed on the Sora:
+
+- Measure the surface straight under each point of the part's edge before choosing the height. The Sora's
+  lowest lies 20 cm under the cut, at an end plate's rear outer corner, which overhangs the body's corner; a
+  wall that stops short hangs in the air there.
+- Before moving the edge, join the part's points within 3 mm of each other at the cut: one left a millimetre
+  above it stays up there with a sliver's normal, and the wall shades as if a pin stood by it.
+- Where a foot covers old mesh altogether (under the Sora's end plates all of it is the plates' own stumps,
+  between four patches), the source has no surface to fit at all. Delete the old faces there and close the hole
+  with one face on the points of the patches' edges round it, put in order by their angle round the hole's
+  middle and triangulated; laid() reads another part's edge too (the lid's).
 - A raised detail between the feet (the Sora has a block there) is left out of the fit with `without` and built
   by hand from points measured on the source: a wedge of six triangles, sunk into the patch at its front and
   under its rear wall, so it rises out of the surface with no seam to close. A recess with a lid does not work
@@ -258,8 +278,6 @@ Not built yet. Do not improvise these in the middle of a car; report them as the
   angle all the same; fit() measures against the fitted surface, not the source.)
 - The other wide strips the patches leave between them (the pillars, the cowl, the corners where three patches
   meet): thinning crumples a narrow strip, and it shows in a close render. Each needs a patch of its own as above.
-- What lies under the Sora's wing's end plates: the ledge their feet stand on is old mesh, with a flap of it
-  left at each plate's front inner corner.
 - Wipers that lie inside the windscreen's outline go with the old glass; tell the user.
 
 ## When the source is another generation than the game model
@@ -345,7 +363,8 @@ from a freshly fetched main in your own worktree, and give your dev server a por
    - "within N mm (rms) of the source": for glass 1-2 mm is normal and wanted, the patch is smoother than the
      source; never give glass `detail` (it turns wavy and takes twice the triangles). A painted panel gets
      `detail=0.015` and should then read well under a millimetre.
-   - "without the N % that stands off it": the wipers, a mirror in front of the glass, a vent. On glass, a large
+   - "without the N % that stands off it": the wipers, a mirror in front of the glass, a vent. A part that
+     stands on the panel (a wing, a pod) is not left to this: see "A part in the way" above. On glass, a large
      share (a quarter) means the outline runs outside the opening. On a painted panel, more than a few per cent
      that no detail explains means the surface dropped part of the panel itself: stop, see "not built yet".
    - the triangles and "mm off at most": the tolerance is 2 mm and the limit 300 triangles. A panel that stops at
