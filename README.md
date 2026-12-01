@@ -341,6 +341,8 @@ What is synced is the career and the best time, splits and ghost per track. The 
 version epoch, and the server always keeps the lowest time, so a record is never overwritten by a
 worse run from another device. The browser remembers what the server has and sends only what differs;
 a new or restored account sends everything once. Large uploads and answers go in parts of about 8 MB.
+An account holds at most 64 MB, and the server takes 120 requests a minute from one IP address (`ratelimits` in
+`sync/wrangler.jsonc`).
 Without `VITE_SYNC_URL` the account exists only locally.
 
 ```sh

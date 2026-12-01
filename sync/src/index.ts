@@ -14,6 +14,8 @@ import { newRoomState, Room as RoomRules, type RoomState } from '../../src/party
 
 /** Far more tracks than the game has, but stops an account from growing without bound. */
 const MAX_ENTRIES = 1000;
+/** The most an account's values may hold together: about three times every track's record with its ghost. */
+const MAX_ACCOUNT_LENGTH = 64 * 1024 * 1024;
 /**
  * An answer stops growing here, since all of an account's ghosts together can outgrow the 32 MiB a Durable Object
  * can answer with. It stops only between two syncs' entries, so it can go over by one request's worth.
@@ -73,6 +75,7 @@ export class Account extends DurableObject<Env> {
         CREATE INDEX IF NOT EXISTS entries_seq ON entries (seq);
       `);
       const seq = this.lastSeq() + 1;
+      let written = false;
       for (const [key, incoming] of Object.entries(changes)) {
         const [row] = this.sql.exec<Row>('SELECT key, value, updated_at FROM entries WHERE key = ?', key).toArray();
         const existing: Stamped | undefined = row ? [row.value, row.updated_at] : undefined;
@@ -85,10 +88,14 @@ export class Account extends DurableObject<Env> {
           incoming[1],
           seq,
         );
+        written = true;
       }
-      const [{ count }] = this.sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM entries').toArray();
-      // A throw rolls back the transaction.
-      if (count > MAX_ENTRIES) throw new HttpError(413, 'Too many entries');
+      // Only after a write, since it reads every value.
+      if (written) {
+        const [{ count, length }] = this.sql.exec<{ count: number; length: number }>('SELECT COUNT(*) AS count, SUM(LENGTH(value)) AS length FROM entries').toArray();
+        // A throw rolls back the transaction.
+        if (count > MAX_ENTRIES || length > MAX_ACCOUNT_LENGTH) throw new HttpError(413, 'Account full');
+      }
       return this.changesSince(since);
     });
   }
@@ -328,6 +335,10 @@ async function handle(request: Request, env: Env): Promise<unknown> {
 export default {
   async fetch(request, env) {
     const cors = corsHeaders(request, env);
+    if (request.method !== 'OPTIONS') {
+      const { success } = await env.REQUESTS.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
+      if (!success) return Response.json({ error: 'rate-limited' }, { status: 429, headers: cors });
+    }
     // A party room: a WebSocket, which has no CORS, so the origin is checked here instead.
     const party = new URL(request.url).pathname.match(/^\/v1\/party\/([^/]+)$/);
     if (party) {
@@ -341,7 +352,7 @@ export default {
       return Response.json(await handle(request, env), { headers: { ...cors, 'Cache-Control': 'no-store' } });
     } catch (error) {
       // Errors thrown in a Durable Object lose their class on the way.
-      const status = error instanceof HttpError ? error.status : /Too many entries/.test(String(error)) ? 413 : 500;
+      const status = error instanceof HttpError ? error.status : /Account full/.test(String(error)) ? 413 : 500;
       if (status === 500) console.error(error);
       return Response.json({ error: status === 500 ? 'Server error' : (error as Error).message }, { status, headers: cors });
     }

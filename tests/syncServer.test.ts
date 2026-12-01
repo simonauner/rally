@@ -100,6 +100,17 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
     more = !!body.more;
   }
   check('large account in parts', sizes.join() === '5,1' && got.join() === names.join(), `parts of ${sizes.join(', ')} records`);
+
+  // The account fills up. What it already holds can still be read.
+  let status = 200;
+  let stored = names.length;
+  while (status === 200 && stored < 45) {
+    const name = recordKey({ name: `Mer ${stored}`, version: '1.0.0', recordsSince: '1.0.0' });
+    status = (await sync(secret, 1e9, { [name]: [JSON.stringify({ time: 90, splits: [], ghost }), 1] })).status;
+    if (status === 200) stored++;
+  }
+  const read = await sync(secret, 1e9);
+  check('a full account takes no more', status === 413 && stored === 36 && read.status === 200, `${status} after ${stored} records, then read ${read.status}`);
 }
 
 // 3. The weekly board.
@@ -130,6 +141,15 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
   await new Promise((r) => setTimeout(r, 20_500));
   const slower = await post<WeeklyResponse>('/v1/weekly', secret, run(gold * 1.2));
   check('weekly: the best time stays', slower.status === 200 && slower.body.you?.time === best.time && slower.body.top.length === 1, `${slower.status}, ${slower.body.you?.time?.toFixed(1)} s after a slower run`);
+}
+
+// 4. Too many requests from one address. Last, and from an address of its own. 250 spans two of the limit's minutes.
+{
+  const from = async (ip: string) => (await fetch(`${url}/v1/sync`, { method: 'POST', headers: { 'CF-Connecting-IP': ip } })).status;
+  const statuses: number[] = [];
+  for (let i = 0; i < 250 && statuses.at(-1) !== 429; i++) statuses.push(await from('203.0.113.9'));
+  const other = await from('203.0.113.10');
+  check('rate limit per address', statuses.length > 120 && statuses.at(-1) === 429 && other === 401, `429 at request ${statuses.length}, another address ${other}`);
 }
 
 if (failures) {
