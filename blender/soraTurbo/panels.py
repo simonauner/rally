@@ -43,8 +43,13 @@ slivers of the old mesh are left between the two edges.
 A rear shoulder, from the deck down to the quarter's patch, turns a quarter turn and is seen neither from above
 nor from the side: it is a patch in the side view tipped up 45 degrees. It lies between the quarter patch's upper
 edge, read off the model as far forwards as it runs level, a line from there up to the rear screen's corner (the
-C-pillar's foot stands ahead of it) and the deck's edge, which runs along the foot of the wing's end plate. The recess moulded into the source there, which the car it is modelled on does not
-have, is left out: the surface is carried on across it.
+C-pillar's foot stands ahead of it) and the deck's edge, which runs along the foot of the wing's end plate. The
+recess moulded into the source there, which the car it is modelled on does not have, is left out: the surface is
+carried on across it.
+
+A C-pillar is a patch in the same view, from the roof's corner down to the shoulder: between the rear screen's
+side and the quarter window's rear edge, both read off the model, the line the shoulder's patch ends at and the
+quarter patch's upper edge ahead of it.
 
 A sill is a patch seen from the side, under the doors and as far as the wings' lower edges go along it either
 way: from the doors' lower edge down to where it turns in under the car, a line measured on the source. Its ends
@@ -72,7 +77,7 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from patch import fit, inside, load  # noqa: E402
+from patch import fit, inside, load, nearest  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 
@@ -152,6 +157,10 @@ REPEATER = [(0.69, 0.216), (0.77, 0.216), (0.77, 0.168), (0.69, 0.168)]
 # wing on it, and a ray that lands on the plate is 3 cm off the shoulder). It has no step in it: a grid between
 # four sides does not reach into a corner that turns inwards.
 TIPPED = ('tilt', 45)
+# A C-pillar's rear edge seen from above, (x, z), and its front edge seen from the side, (z, y): glass.py's
+# REAR_SIDE and QUARTER_REAR.
+PILLAR_REAR = [(0.624, -1.70), (0.67, -1.60), (0.647, -1.50), (0.591, -1.40), (0.53, -1.30), (0.47, -1.26)]
+PILLAR_FRONT = [(-1.0, 0.86), (-1.07, 0.82), (-1.15, 0.70), (-1.25, 0.55), (-1.266, 0.49), (-1.25, 0.445)]
 SHOULDER_TOP = [(-1.70, -0.066), (-1.80, -0.14), (-1.87, -0.17), (QUARTER_END, -0.17)]
 # The moulding in the source, in the same view, 2 cm inside its walls: fit() leaves that much out round an outline,
 # and the surface just outside the walls is the shoulder's own, which the patch should follow.
@@ -275,6 +284,12 @@ def upper_edge(side):
     return [(first, rear)] + [(x, z) for z, x, _ in line if z > rear + 0.01]
 
 
+def beside(line, p, reach=0.012):
+    """Whether a 2D point lies within `reach` of a line of points: on a patch's edge drawn along it, whose corners
+    patch.py has rounded."""
+    return nearest(np.array([p], float), np.array(line + line[-2:0:-1], float))[0][0] < reach
+
+
 def tipped(points):
     """Points (z, x, y) in the view tipped up 45 degrees."""
     return [(z, (y - x) / math.sqrt(2)) for z, x, y in points]
@@ -295,6 +310,12 @@ for side, tag in ((1, 'L'), (-1, 'R')):
     fit(source, f'rear shoulder {tag}', 'body', 'paint', TIPPED,
         [under, [under[-1], SHOULDER_TOP[0]], SHOULDER_TOP, [SHOULDER_TOP[-1], under[0]]], side=side, detail=0.015,
         without=[RECESS], limit=250)
+    ahead = tipped(laid(side, lambda z, x, y: x > 0.77 and 0.325 < y < 0.42 and -1.43 <= z < -1.26))
+    window = tipped(sorted(laid(side, lambda z, x, y: x > 0.55 and beside(PILLAR_FRONT, (z, y))), key=lambda p: p[2]))
+    screen = tipped(laid(side, lambda z, x, y: z > SHOULDER_TOP[0][0] + 0.01 and beside(PILLAR_REAR, (x, z))))
+    fit(source, f'C-pillar {tag}', 'body', 'paint', TIPPED,
+        [[SHOULDER_TOP[0], under[-1]] + ahead + [window[0]], window, [window[-1], screen[-1]],
+         screen[::-1] + [SHOULDER_TOP[0]]], side=side, detail=0.015, limit=300)
 # A sill ends where over_arch() takes the wings' lower edges off it.
 rear, front = (z + way * math.sqrt(r * r - (SILL - y)**2) for (z, y, r), way in zip(ARCHES[::-1], (1, -1)))
 low = [(rear, SILL_ENDS[0])] + SILL_LOW + [(front, SILL_ENDS[1])]
