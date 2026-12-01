@@ -75,13 +75,23 @@ a guide line seen from above and y, so in the straight middle the first coordina
 The patch has no seam to end on, and its edge shows as a line in a close render; in the game it reads as a shut
 line. The plainer views 'front' and 'rear' (car (x, y)) take only the face, out to where the bumper turns.
 
+A front wing and a rear quarter work seen from the side, though a wheel arch cuts into them (the Sora's): the
+lower edge is one side that runs along the sill, over the arch and on above the bumper (over_arch() in
+blender/soraTurbo/panels.py). Put the arch 2-4 cm outside the lip, which stays the old mesh. Upwards a wing has no
+seam: end it 4 cm under the crest where the side rolls over to the bonnet (find the crest per z on the source; the
+side leans 50-55 degrees just under it, about what the view takes), and a rear quarter at the doors' upper edge.
+Let an edge with no seam follow something that is there (the belt line, a recess's end) rather than cross the
+flank. Give them 700-800 triangles for round arches: that is more than the thinned old mesh had, so the car's
+total goes up a little; they are there for the even flanks.
+
 Not built yet. Do not improvise these in the middle of a car; report them as the next step instead:
 
 - A panel with no seam to end on (above), and a panel that turns more than ~45 degrees away from its view before it
   ends. A patch is a height field seen from 'top' or 'side'. (A shoulder that rolls in at a panel's edge is kept
   now: a large piece that stands off the fitted surface counts as the panel's own shape. Check the rim from a low
   angle all the same; fit() measures against the fitted surface, not the source.)
-- Wings and the rear quarters: their outline is not four-sided (the wheel arch cuts into it).
+- The strips the patches leave between them (a wing's top between its patch and the bonnet's, the sills, the
+  pillars): thinning crumples a narrow strip, and it shows in a close render.
 - A strip between two patches (the cowl between bonnet and windscreen): its edges would have to take their
   heights from the neighbours, or a slit opens that shows through the car.
 - A panel under another part (a boot lid under its wing): the rays from above hit the wing, and the wing's stays
