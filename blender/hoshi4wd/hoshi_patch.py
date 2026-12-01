@@ -109,14 +109,14 @@ def nearest(pts, line, closed=True):
 def blur(a, sigma):
     """A grid blurred with a Gaussian of `sigma` cells."""
     k = np.exp(-0.5 * (np.arange(-int(4 * sigma), int(4 * sigma) + 1) / sigma)**2)
-    for axis in (0, 1):
-        a = np.apply_along_axis(np.convolve, axis, a, k / k.sum(), mode='same')
+    for axis in (0, 1):  # padded by hand: 'same' gives the kernel's length back where the grid is the shorter
+        a = np.apply_along_axis(lambda v: np.convolve(np.pad(v, len(k) // 2), k / k.sum(), mode='valid'), axis, a)
     return a
 
 
 def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=None, recesses=(), whole=False,
-        seal=False, pin=(), thin=False, reach=REACH, pivot=0.0, degree=4, rough=0.02, tolerance=0.002,
-        limit=300):
+        seal=False, pin=(), thin=False, reach=REACH, pivot=0.0, degree=4, rough=0.02, margin=None,
+        tolerance=0.002, limit=300):
     """
     Replaces the panel `name`, drawn in `view` as the four sides `plan`, with a patch of the part's `colour` put
     into the part `part`. mirror=True keeps the patch the same on both sides of the car (a panel across it, seen
@@ -133,7 +133,8 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     panel's surface the shell's faces count as the old panel (less where a wheel arch's liner lies close behind).
     degree is the polynomial's (4 unless given; more for a panel with a marked profile, a bumper), and rough how
     far off the polynomial the source may be and still be the panel (20 mm unless given; a bumper's shoulder is
-    further); a tenth of it is how far off the blurred detail it may be.
+    further); a tenth of it is how far off the blurred detail it may be. margin is how far past the outline the fit
+    reads the source (twice `detail` unless given; 0 where what is beyond is no panel, a spoiler over a hatch's edge).
     """
     if view == 'top':  # 2D (x, z) and the height y; Blender X = x, Y = -z, Z = y
         def lift(uv, h):
@@ -166,7 +167,8 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     # A grid of points inside the outline, and at them the source's height, by rays cast on it from outside. With
     # `detail` the grid and the fit reach a little past the outline: a blur that sees one side of the rim only
     # pulls the rim towards the panel's inside.
-    margin = 2 * detail if detail else 0
+    if margin is None:
+        margin = 2 * detail if detail else 0
     lo = outline.min(axis=0) - margin
     shape = np.ceil((outline.max(axis=0) + margin - lo) / STEP).astype(int) + 1
     dense = lo + STEP * np.array(list(itertools.product(range(shape[0]), range(shape[1]))))
