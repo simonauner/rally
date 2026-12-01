@@ -274,7 +274,8 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   Kvarn Terra street car (`STREET_CARS`) once three are won on hard.
 
 - **Weekly challenge** (Veckans utmaning in the main menu, `src/career/weekly.ts`): the week number (Monday to
-  Monday, UTC) picks a stage, a factory car of any class and the weather, the same for everyone. Restarts are free and the
+  Monday, UTC) picks a stage, a factory car of any class and the weather, the same for everyone. A new stage or car
+  goes in `JOINED` there with the week after its release, so that releasing it leaves the week under way as it was. Restarts are free and the
   best time counts on a shared leaderboard (the `Weekly` Durable Object in `sync/`, one per week, keyed by account
   with a public driver name). After the week the placing pays out once to the career: 10 000 / 7 000 / 5 000 kr for
   the podium, 3 000 kr for the top ten and 1 500 kr for taking part. Needs the sync server.

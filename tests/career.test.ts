@@ -8,7 +8,7 @@ import { CARS, kvarn240, henryTurbo4x4 } from '../src/physics/params';
 import { STAGES } from '../src/physics/stage';
 import { rollWeather, WEATHER_SLOWDOWN } from '../src/physics/weather';
 import { carSpecs } from '../src/physics/specs';
-import { checkRun, settleWeek, traceOf, TRACE_HZ, weeklyChallenge, weeklyPrize } from '../src/career/weekly';
+import { checkRun, JOINED, settleWeek, traceOf, TRACE_HZ, weeklyChallenge, weeklyPrize } from '../src/career/weekly';
 import { Stage, START_S } from '../src/physics/stage';
 import { stageTargets } from '../src/career/career';
 import { isDriverName, weekEnd, weekOf } from '../src/account/protocol';
@@ -409,6 +409,43 @@ const CAR = 'Kvarn 240 GL';
   const weeks = Array.from({ length: 20 }, (_, i) => weeklyChallenge(week + i));
   check('weekly: same challenge for the same week', a.stage === b.stage && a.model === b.model && a.weather === b.weather, `${a.stage.name}, ${a.model.make().name}, ${a.weather}`);
   check('weekly: varies between weeks', new Set(weeks.map((w) => w.stage.name)).size >= 8 && new Set(weeks.map((w) => w.model)).size >= 5, `${new Set(weeks.map((w) => w.stage.name)).size} stages, ${new Set(weeks.map((w) => w.model)).size} cars in 20 weeks`);
+  // Changing how weeks are drawn must not change a week already driven.
+  const drawn = (w: number) => {
+    const c = weeklyChallenge(w);
+    return `${c.stage.name} / ${c.model.make().name}`;
+  };
+  check('weekly: the weeks already under way stay', drawn(week - 1) === 'Gräsjön / Hoshi 2.0 4WD' && drawn(week) === 'Tollesrud / Brenner 5T Coupé' && a.weather === 'clear', `${drawn(week - 1)} · ${drawn(week)}`);
+  // Nor may a release that adds a stage and a car, wherever in the lists they go.
+  const picks = () =>
+    Array.from({ length: 1000 }, (_, i) => {
+      const c = weeklyChallenge(week - 3 + i);
+      return { week: c.week, stage: c.stage.name, car: c.model.make().name };
+    });
+  const before = picks();
+  const from = week + 20;
+  const [newStage, newCar] = ['Ny etapp', 'Ny bil'];
+  STAGES.splice(5, 0, { ...STAGES[0]!, name: newStage });
+  CARS.splice(3, 0, { ...CARS[0]!, make: () => ({ ...kvarn240(), name: newCar }) });
+  JOINED[newStage] = JOINED[newCar] = from;
+  const after = picks();
+  STAGES.splice(5, 1);
+  CARS.splice(3, 1);
+  delete JOINED[newStage];
+  delete JOINED[newCar];
+  const changed = after.filter((x, i) => x.stage !== before[i]!.stage || x.car !== before[i]!.car);
+  const onlyToNew = after.every((x, i) => (x.stage === before[i]!.stage || x.stage === newStage) && (x.car === before[i]!.car || x.car === newCar));
+  check('weekly: a release changes no week before the newcomers join', changed.length > 0 && changed.every((x) => x.week >= from), `first change ${changed[0]?.week}, joining ${from}`);
+  check('weekly: after that, only to the newcomers', onlyToNew, `${changed.length} of ${after.length} weeks drew one of them`);
+  const original = [STAGES.filter((s) => !(s.name in JOINED)).length, CARS.filter((m) => !(m.make().name in JOINED)).length];
+  check(
+    'weekly: every new stage and car says when it joins',
+    original.join() === '58,11' && Object.values(JOINED).every((w) => w > week),
+    original.join() === '58,11' ? `${Object.keys(JOINED).length} joined since` : `${original[0]} stages and ${original[1]} cars without a week: add each new one to JOINED in src/career/weekly.ts, with the week after it is released`,
+  );
+  const times = (names: string[], pickOf: (x: (typeof before)[number]) => string) => names.map((n) => before.filter((x) => pickOf(x) === n).length);
+  const stageTimes = times(STAGES.map((s) => s.name), (x) => x.stage);
+  const carTimes = times(CARS.map((m) => m.make().name), (x) => x.car);
+  check('weekly: all are drawn about as often', Math.min(...stageTimes) >= 5 && Math.max(...stageTimes) <= 40 && Math.min(...carTimes) >= 55 && Math.max(...carTimes) <= 135, `stages ${Math.min(...stageTimes)}–${Math.max(...stageTimes)} of 1000 weeks, cars ${Math.min(...carTimes)}–${Math.max(...carTimes)}`);
   check('weekly: weeks run Monday to Monday UTC', weekOf(Date.UTC(2026, 10, 30)) === weekOf(Date.UTC(2026, 11, 6, 23, 59)) && weekOf(Date.UTC(2026, 11, 7)) === week + 1 && weekEnd(week) === Date.UTC(2026, 11, 7), `week ${week}`);
   const career = { money: 1000, garage: {} };
   const won = settleWeek(career, week, { place: 1, time: 200 }, 12, 0);

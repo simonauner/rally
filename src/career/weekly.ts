@@ -5,7 +5,7 @@
 
 import type { CareerState } from '../account/protocol';
 import { CARS, type CarModel } from '../physics/params';
-import { mix, rng } from '../physics/rng';
+import { hashText, mix, rng } from '../physics/rng';
 import { STAGE_CORRIDOR, STAGES, type StageDef } from '../physics/stage';
 import { rollWeather, type Weather } from '../physics/weather';
 import type { GhostData } from '../physics/ghost';
@@ -19,16 +19,37 @@ export interface WeeklyChallenge {
   weather: Weather;
 }
 
-/** The first week whose challenge comes from a mixed seed (from 2026-12-07); before it, the weeks followed each other in a pattern. */
-const MIXED_WEEK = 2970;
+/**
+ * From this week (2026-12-07) the stage and car are drawn by name, and the weather from a mixed seed. The weeks
+ * before it were drawn by place in the lists, from a seed whose weeks followed each other in a pattern; they stay
+ * as they were.
+ */
+const NAMED_WEEK = 2970;
+
+/**
+ * The stages and cars added since 2026-12-01, by name, each with the first week it can be drawn: the week after its
+ * release (weekOf), so that a release never changes a week under way. tests/career.test.ts fails for one missing here.
+ */
+export const JOINED: Record<string, number> = {};
+
+/** The one whose name scores lowest in the week. Another one in the list changes the draw only by scoring lower still. */
+function draw<T>(list: T[], week: number, name: (x: T) => string): T {
+  const score = (x: T) => hashText(`${week} ${name(x)}`);
+  return list.reduce((best, x) => (score(x) < score(best) ? x : best));
+}
 
 /** The week's challenge; the week number alone decides it, so every player gets the same. */
 export function weeklyChallenge(week: number): WeeklyChallenge {
-  // Mixed seeds from MIXED_WEEK on; earlier weeks keep their challenge, so their boards stay valid.
-  const r = rng(week >= MIXED_WEEK ? mix(week * 7919 + 13) : week * 7919 + 13);
+  const joined = (name: string) => (JOINED[name] ?? 0) <= week;
+  const stages = STAGES.filter((s) => joined(s.name));
+  const cars = CARS.filter((m) => joined(m.make().name));
+  const named = week >= NAMED_WEEK;
+  const r = rng(named ? mix(week * 7919 + 13) : week * 7919 + 13);
   r();
-  const stage = STAGES[Math.floor(r() * STAGES.length)]!;
-  const model = CARS[Math.floor(r() * CARS.length)]!;
+  // Both taken also when the draw is by name, so the weather keeps its place in the sequence.
+  const [forStage, forCar] = [r(), r()];
+  const stage = named ? draw(stages, week, (s) => s.name) : stages[Math.floor(forStage * stages.length)]!;
+  const model = named ? draw(cars, week, (m) => m.make().name) : cars[Math.floor(forCar * cars.length)]!;
   return { week, stage, model, weather: rollWeather(stage, r()) };
 }
 
