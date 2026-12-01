@@ -793,7 +793,6 @@ async function main() {
         await showSettings(false);
         car.assists.steerAssist = settings.steerAssist;
         car.assists.tc = settings.tc;
-  car.assists.tc = settings.tc;
         continue;
       }
       if (c === 'controls') {

@@ -312,8 +312,6 @@ export function repairPart(d: CarDamage, part: RepairPart): CarDamage {
   return { ...d, lamps: [0, 0] };
 }
 
-export const hasDamage = (d: CarDamage | null) => !!d && repairCost(d) > 0;
-
 /** The progress after a stage driven. With `repaired` the car leaves service intact. */
 export function afterLeg(p: ChampionshipProgress, time: number, damage: CarDamage, repaired: boolean): ChampionshipProgress {
   return { ...p, leg: p.leg + 1, times: [...p.times, time], damage: repaired ? null : damage };

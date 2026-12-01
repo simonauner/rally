@@ -24,15 +24,6 @@ function tokenFor(code: string) {
   }
 }
 
-/** Whether this tab has been in the room, so it should rejoin rather than ask to join. */
-export function wasInRoom(code: string) {
-  try {
-    return sessionStorage.getItem(tokenKey(code)) !== null;
-  } catch {
-    return false;
-  }
-}
-
 export class PartyClient {
   /** The latest view of the room; null until joined. */
   room: RoomView | null = null;
