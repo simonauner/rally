@@ -8,9 +8,12 @@ two take different arguments. Build a new panel with blender/patch.py.
 
 The source is the car's high-resolution mesh in the game model's frame (blender/smooth_panels.py, then
 blender/align_source.py). A panel is drawn in one view, as in blender/outline.py: 'top' as car (x, z) or 'side' as
-car (z, y), on the left side (side=1) or the right (side=-1). Its outline is four sides in order round it, each a
-line of points; their corners are rounded (Chaikin's method, the ends kept), since they come from the few points
-they were measured at.
+car (z, y), on the left side (side=1) or the right (side=-1). A panel that goes round a corner (a bumper) is drawn
+in the 'round' view: unrolled round an upright axis through the car's middle at z = `pivot`, as (the angle from
+straight ahead of the axis, or with side=-1 from straight behind it, positive to the left; y), with the radius as
+its height. With the axis a metre inside the panel the angle in radians is about metres along it. Its outline is
+four sides in order round it, each a line of points; their corners are rounded (Chaikin's method, the ends kept),
+since they come from the few points they were measured at.
 
 The patch is a grid between the four sides. It starts as one cell (two triangles) and gets one more column or row
 at a time, through the place where it is furthest from the panel, until no point of the panel is further than
@@ -103,10 +106,6 @@ def nearest(pts, line, closed=True):
     return d[rows, seg], seg, f[rows, seg]
 
 
-def terms(uv):
-    return np.stack([uv[:, 0]**i * uv[:, 1]**j for i in range(5) for j in range(5 - i)], axis=1)
-
-
 def blur(a, sigma):
     """A grid blurred with a Gaussian of `sigma` cells."""
     k = np.exp(-0.5 * (np.arange(-int(4 * sigma), int(4 * sigma) + 1) / sigma)**2)
@@ -116,7 +115,8 @@ def blur(a, sigma):
 
 
 def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=None, recesses=(), whole=False,
-        seal=False, pin=(), thin=False, reach=REACH, tolerance=0.002, limit=300):
+        seal=False, pin=(), thin=False, reach=REACH, pivot=0.0, degree=4, rough=0.02, tolerance=0.002,
+        limit=300):
     """
     Replaces the panel `name`, drawn in `view` as the four sides `plan`, with a patch of the part's `colour` put
     into the part `part`. mirror=True keeps the patch the same on both sides of the car (a panel across it, seen
@@ -125,9 +125,15 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     recesses is a list of dicts: `at` a point in the detail, `reach` how far from it to look for its outline,
     `colour`, and if need be `off`, how far off the surface counts as the detail (3 mm unless given; less for one
     with a low rim round it), and `oval`, to make the outline the oval that spans it (a door handle's pocket, whose
-    own outline comes out ragged). pin is the sides (0 to 3, as in `plan`) along which the patch takes the shell's
+    own outline comes out ragged). A detail too shallow to find is given instead as `outline` (its points) and
+    `depth`. `inner` is how far in from the outline the floor starts (0.7 of the way from the middle unless given),
+    and `floor` the floor's colour where it is not the wall's (a fuel flap: a painted floor just inside a black
+    wall). pin is the sides (0 to 3, as in `plan`) along which the patch takes the shell's
     height as it is now; with source=None the patch is ruled between two such sides. reach is how far from the
     panel's surface the shell's faces count as the old panel (less where a wheel arch's liner lies close behind).
+    degree is the polynomial's (4 unless given; more for a panel with a marked profile, a bumper), and rough how
+    far off the polynomial the source may be and still be the panel (20 mm unless given; a bumper's shoulder is
+    further); a tenth of it is how far off the blurred detail it may be.
     """
     if view == 'top':  # 2D (x, z) and the height y; Blender X = x, Y = -z, Z = y
         def lift(uv, h):
@@ -135,23 +141,44 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
 
         def flat(p):
             return np.column_stack([p[:, 0], -p[:, 1]]), p[:, 2]
-    else:  # 2D (z, y) and the width x, counted outwards on either side
+    elif view == 'side':  # 2D (z, y) and the width x, counted outwards on either side
         def lift(uv, h):
             return np.column_stack([side * np.broadcast_to(h, len(uv)), -uv[:, 0], uv[:, 1]])
 
         def flat(p):
             return np.column_stack([-p[:, 1], p[:, 2]]), side * p[:, 0]
-    out = lift(np.zeros((1, 2)), 1)[0] - lift(np.zeros((1, 2)), 0)[0]  # the way the panel faces
+    else:  # 'round': 2D (the angle round the upright axis, from straight ahead of it or behind it; y) and the radius
+        def lift(uv, h):
+            h = np.broadcast_to(h, len(uv))
+            return np.column_stack([h * np.sin(uv[:, 0]), -(pivot + side * h * np.cos(uv[:, 0])), uv[:, 1]])
+
+        def flat(p):
+            ahead = side * (-p[:, 1] - pivot)
+            return np.column_stack([np.arctan2(p[:, 0], ahead), p[:, 2]]), np.hypot(p[:, 0], ahead)
+
+    def outward(uv):
+        """The way the panel faces at 2D points (the same everywhere but in the round view)."""
+        return lift(uv, 1) - lift(uv, 0)
 
     sides = [rounded(s) for s in plan]
     outline = np.vstack([s[:-1] for s in sides])
 
-    # A grid of points inside the outline, and at them the source's height, by rays cast on it from outside.
-    lo = outline.min(axis=0)
-    shape = np.ceil((outline.max(axis=0) - lo) / STEP).astype(int) + 1
+    # A grid of points inside the outline, and at them the source's height, by rays cast on it from outside. With
+    # `detail` the grid and the fit reach a little past the outline: a blur that sees one side of the rim only
+    # pulls the rim towards the panel's inside.
+    margin = 2 * detail if detail else 0
+    lo = outline.min(axis=0) - margin
+    shape = np.ceil((outline.max(axis=0) + margin - lo) / STEP).astype(int) + 1
     dense = lo + STEP * np.array(list(itertools.product(range(shape[0]), range(shape[1]))))
     got = inside(outline, dense)
-    coef, extra = np.zeros(15), np.zeros(shape)
+    middle, half = (outline.max(axis=0) + outline.min(axis=0)) / 2, np.ptp(outline, axis=0) / 2
+
+    def terms(p):
+        """The polynomial's terms at 2D points, counted from the outline's middle in its half sizes."""
+        q = (p - middle) / half
+        return np.stack([q[:, 0]**i * q[:, 1]**j for i in range(degree + 1) for j in range(degree + 1 - i)], axis=1)
+
+    coef, extra, span = np.zeros((degree + 1) * (degree + 2) // 2), np.zeros(shape), (-np.inf, np.inf)
     if source is not None:
         co, tris = source
         uv, h = flat(co)
@@ -160,30 +187,35 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
 
         def cast(p):
             """The source's height at 2D points, nan where it has none."""
-            hits = [tree.ray_cast(Vector(x), Vector(-out))[0] for x in lift(p, 3)]
+            hits = [tree.ray_cast(Vector(x), Vector(-o))[0] for x, o in zip(lift(p, 3), outward(p))]
             return np.array([np.nan if x is None else flat(np.array([x]))[1][0] for x in hits])
 
+        had = got.copy()  # the points the fit is made from
+        if margin:
+            had[~got] = nearest(dense[~got], outline)[0] < margin
         height = np.zeros(len(dense))
-        height[got] = cast(dense[got])
-        got &= ~np.isnan(height)
-        height[~got] = 0
-        keep = got.copy()
+        height[had] = cast(dense[had])
+        had &= ~np.isnan(height)
+        got &= had
+        height[~had] = 0
+        keep = had.copy()
         for _ in range(6):
             coef = np.linalg.lstsq(terms(dense[keep]), height[keep], rcond=None)[0]
             off = height - terms(dense) @ coef
-            keep = got & (np.abs(off) < max(0.001, 3 * 1.48 * np.median(np.abs(off[keep]))))
+            keep = had & (np.abs(off) < max(0.001, 3 * 1.48 * np.median(np.abs(off[keep]))))
         if detail:
             # From all but what is far off the polynomial (a ray into a wheel arch, a mirror): one such point
             # would drag the blur round it with it.
-            keep = got & (np.abs(off) < 0.02)
+            keep = had & (np.abs(off) < rough)
             for _ in range(4):
                 weight = blur(keep.reshape(shape).astype(float), detail / STEP)
                 extra = blur((off * keep).reshape(shape), detail / STEP) / np.maximum(weight, 1e-9)
-                keep = got & (np.abs(off - extra.ravel()) < 0.002)
+                keep = had & (np.abs(off - extra.ravel()) < rough / 10)
             off = off - extra.ravel()
+        span = height[keep].min() - 0.05, height[keep].max() + 0.05  # a polynomial runs away where it has no points
         print(f'{name}: the fitted surface is within {np.sqrt(np.mean(off[keep]**2)) * 1000:.2f} mm (rms) of the '
-              f'source, without the {100 * (1 - keep.sum() / got.sum()):.0f} % that stands off it by up to '
-              f'{np.abs(off[got]).max() * 1000:.0f} mm')
+              f'source, without the {100 * (1 - keep.sum() / had.sum()):.0f} % that stands off it by up to '
+              f'{np.abs(off[had]).max() * 1000:.0f} mm')
 
     def bare(p):
         """The fitted surface's height at 2D points: the polynomial, and the detail between the grid's points."""
@@ -192,7 +224,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
         f = g - i
         e = (extra[i[:, 0], i[:, 1]] * (1 - f[:, 0]) * (1 - f[:, 1]) + extra[i[:, 0] + 1, i[:, 1]] * f[:, 0] * (1 - f[:, 1])
              + extra[i[:, 0], i[:, 1] + 1] * (1 - f[:, 0]) * f[:, 1] + extra[i[:, 0] + 1, i[:, 1] + 1] * f[:, 0] * f[:, 1])
-        return terms(p) @ coef + e
+        return np.clip(terms(p) @ coef + e, *span)
 
     # The pinned sides: how far the shell, 2 mm beyond the side, is from the fitted surface.
     # shortcut: with one side pinned the whole patch shifts by its offsets; pin two opposite sides, or add a fade.
@@ -208,7 +240,8 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
             way = np.gradient(sides[k], axis=0)
             way = np.column_stack([way[:, 1], -way[:, 0]]) / np.linalg.norm(way, axis=1)[:, None]
             way *= np.where(inside(outline, sides[k] + 0.002 * way), -1, 1)[:, None]  # out of the panel
-            hits = [shell_now.ray_cast(Vector(x), Vector(-out))[0] for x in lift(sides[k] + 0.002 * way, 3)]
+            probe = sides[k] + 0.002 * way
+            hits = [shell_now.ray_cast(Vector(x), Vector(-o))[0] for x, o in zip(lift(probe, 3), outward(probe))]
             h = np.array([np.nan if x is None else flat(np.array([x]))[1][0] for x in hits])
             hit = np.flatnonzero(~np.isnan(h))  # where a ray misses the shell, as the nearest that hit
             h = np.interp(np.arange(len(h)), hit, h[hit])
@@ -262,21 +295,27 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
             ring = np.delete(ring, d.argmin(), axis=0)
         return ring, centre, np.nanmedian(deep)
 
-    holes, trays = [], []  # each tray: its points, triangles and colour
+    holes, trays = [], []  # each tray: its points, triangles and their colours (the wall's two, then the floor's)
     for spec in recesses:
-        shade = spec['colour']
-        ring, centre, depth = recess(**{k: v for k, v in spec.items() if k != 'colour'})
-        floor = np.vstack([centre + 0.7 * (ring - centre), centre])
+        if 'outline' in spec:
+            ring = np.asarray(spec['outline'], float)
+            centre, depth = ring.mean(axis=0), -spec['depth']
+        else:
+            ring, centre, depth = recess(**{k: spec[k] for k in ('at', 'reach', 'off', 'oval') if k in spec})
+        floor = np.vstack([centre + spec.get('inner', 0.7) * (ring - centre), centre])
         p3 = np.vstack([lift(ring, surface(ring)), lift(floor, surface(floor) + depth)])
         n = len(ring)
         t3 = []
         for i in range(n):
             j = (i + 1) % n
             t3 += [(i, j, n + j), (i, n + j, n + i), (n + i, n + j, 2 * n)]
+        out = outward(centre[None])[0]
         t3 = [t if np.cross(p3[t[1]] - p3[t[0]], p3[t[2]] - p3[t[0]]) @ out > 0 else t[::-1] for t in t3]
         holes.append(ring)
-        trays.append((p3, t3, shade))
-        got &= ~inside(ring, dense)
+        trays.append((p3, t3, [spec['colour'], spec['colour'], spec.get('floor', spec['colour'])] * n))
+        # The patch is not held to the surface in the hole, nor right beside it: its edge there is the tray's,
+        # straight between the outline's points.
+        got &= ~inside(ring, dense) & (nearest(dense, ring)[0] > STEP)
         print(f'{name}: a recess of {n} points round ({centre[0]:.3f}, {centre[1]:.3f}), {-depth * 1000:.0f} mm deep')
     target = lift(dense[got], surface(dense[got]))
 
@@ -318,7 +357,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
                 tri += [(a, b, c), (a, c, d)]
             else:
                 tri += [(a, b, d), (b, c, d)]
-        if np.cross(pts[tri[0][1]] - pts[tri[0][0]], pts[tri[0][2]] - pts[tri[0][0]]) @ out < 0:
+        if np.cross(pts[tri[0][1]] - pts[tri[0][0]], pts[tri[0][2]] - pts[tri[0][0]]) @ outward(p[:1])[0] < 0:
             tri = [x[::-1] for x in tri]  # facing out
         rim = np.vstack([bottom, right[1:], top[::-1][1:], left[::-1][1:-1]])
         spans = ([(0, i) for i in range(nu)] + [(1, j) for j in range(nv)]
@@ -377,7 +416,8 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
                      if f[on] and crosses(list(zip(*flat(np.array([v.co for v in f.verts]))[0].T)), p0, p1, 0.0005)]
             if faces:
                 geom = list({v for f in faces for v in f.verts}) + list({e for f in faces for e in f.edges}) + faces
-                a, b = lift(np.array([p0, p1]), 0)
+                a, b = lift(np.array([p0, p1]), 1)  # in the round view the axis itself is no place to stand
+                out = outward(((p0 + p1) / 2)[None])[0]
                 bmesh.ops.bisect_plane(bm, geom=geom, plane_co=Vector(a), plane_no=Vector(np.cross(b - a, out)).normalized())
         bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
 
@@ -408,8 +448,21 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
                 if hit:
                     patch.faces.remove(f)
             settle(patch, on, hole, surface(hole))
+            # Of the cut's vertices only those at the outline's own points stay: between them the tray's edge is
+            # straight, and so is the hole's then.
+            brink = [v for v in patch.verts if v.is_boundary]
+            b2 = flat(np.array([v.co for v in brink]))[0]
+            d, seg, f = nearest(b2, hole)
+            gap = np.linalg.norm(b2[:, None] - hole[None], axis=2)
+            corner = {k: brink[i] for k, i in enumerate(gap.argmin(axis=0)) if gap[i, k] < 0.0005}
+            ends = (seg + (f > 0.5)) % len(hole)  # each to the nearer end of its segment
+            bmesh.ops.weld_verts(patch, targetmap={v: corner[k] for v, di, gi, k in zip(brink, d, gap.min(axis=1), ends)
+                                                   if di < 0.0005 and gi > 0.0005 and k in corner})
         for x in [x for x in patch.verts if not x.link_faces]:
             patch.verts.remove(x)
+        # A cut close beside a row of the grid leaves triangles without area along the hole's edge.
+        bmesh.ops.dissolve_degenerate(patch, dist=0.0002, edges=patch.edges)
+        bmesh.ops.triangulate(patch, faces=[f for f in patch.faces if len(f.verts) > 3])
     if thin:
         # The fewest triangles that keep the panel's surface as near as the grid had it: by bisection of the
         # decimation's ratio. The rim and the holes' edges are locked.
@@ -421,6 +474,14 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
         mod = ob.modifiers.new('thin', 'DECIMATE')
         mod.vertex_group, mod.invert_vertex_group, mod.vertex_group_factor = 'lock', True, 1000
         mod.use_collapse_triangulate = True
+
+        def turned(at, faces):
+            """How many triangles face into the panel."""
+            outs = outward(flat(np.array([(at[a] + at[b] + at[c]) / 3 for a, b, c in faces]))[0])
+            return sum(np.cross(at[b] - at[a], at[c] - at[a]) @ o <= 0 for (a, b, c), o in zip(faces, outs))
+
+        # A hole's cut can leave a sliver on edge already: no more of them is what counts.
+        before = turned([np.array(x.co) for x in patch.verts], [tuple(x.index for x in f.verts) for f in patch.faces])
         low, high, kept = 0.0, 1.0, None
         for _ in range(7):
             mod.ratio = (low + high) / 2
@@ -431,8 +492,8 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
             faces = [tuple(p.vertices) for p in thinned.polygons]
             ob.to_mesh_clear()
             tree_thin = BVHTree.FromPolygons([x.tolist() for x in at], faces)
-            flipped = any(np.cross(at[b] - at[a], at[c] - at[a]) @ out <= 0 for a, b, c in faces)
-            if not flipped and max(tree_thin.find_nearest(p)[3] for p in target.tolist()) <= max(tolerance, 1.25 * surf):
+            if (turned(at, faces) <= before
+                    and max(tree_thin.find_nearest(p)[3] for p in target.tolist()) <= max(tolerance, 1.25 * surf)):
                 high, kept = mod.ratio, (at, faces)
             else:
                 low = mod.ratio
@@ -507,9 +568,9 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
                 face = bm.faces.new([new[v.index] for v in f.verts])
                 face.material_index = slots.index(colour)
                 face.smooth = True
-            for p3, t3, shade in trays:
+            for p3, t3, shades in trays:
                 new = [bm.verts.new(p) for p in p3]
-                for t in t3:
+                for t, shade in zip(t3, shades):
                     bm.faces.new([new[i] for i in t]).material_index = slots.index(shade)
         bm.faces.layers.int.remove(on)
         bm.to_mesh(obj.data)
