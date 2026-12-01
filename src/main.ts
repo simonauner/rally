@@ -593,7 +593,9 @@ async function main() {
       camera.position.copy(camPos);
       camera.up.set(0, 1, 0);
       const t = performance.now() / 1000;
-      const shake = fast * fast * (car.wheels[0]!.surface === 'asphalt' ? 0.012 : 0.03);
+      // The shake stops growing at 120 km/h; any stronger is unpleasant to watch.
+      const rumble = Math.min(car.speed, 120 / 3.6) / 40;
+      const shake = rumble * rumble * (car.wheels[0]!.surface === 'asphalt' ? 0.012 : 0.018);
       camera.position.y += (Math.sin(t * 37) + Math.sin(t * 23.3)) * shake;
       camera.position.x += Math.sin(t * 29.1) * shake;
       camera.lookAt(camLook);
