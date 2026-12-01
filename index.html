@@ -72,7 +72,7 @@
       #leaders > div.me { color: var(--pick); }
       #leaders .gone { opacity: 0.5; }
       #menu { display: none; position: fixed; inset: 0; z-index: 2000; align-items: center; justify-content: center; background: #1b1b2499; }
-      #menu.solid { background: linear-gradient(160deg, #cfe3ee, #a9c3a0); }
+      #menu.solid, #menu.solid.side { background: linear-gradient(160deg, #cfe3ee, #a9c3a0); }
       /* The main menu shows the corner with the cars (menuScene.ts) behind it. */
       body.menu-scene #menu.solid, html[data-photo] #menu.solid { background: none; }
       /* Above #menu (z-index 2000). */
@@ -144,9 +144,12 @@
       #menu.side .panels.out-back { animation: menu-slide 0.32s ease-in forwards; --to: 45vw; }
       #menu.side .panels.in-fwd { animation: menu-slide-in 0.32s ease-out; --from: 45vw; }
       #menu.side .panels.in-back { animation: menu-slide-in 0.32s ease-out; --from: -45vw; }
+      /* From the start screen the heading stays; only what is under it slides (see showMenu). */
+      #menu.side .panels.from-boot h1 { visibility: hidden; }
+      #menu.side .panels.in-boot .panel > :not(h1) { animation: menu-slide-in 0.32s ease-out; --from: 45vw; }
       @keyframes menu-slide { to { transform: translateX(var(--to)); opacity: 0; } }
       @keyframes menu-slide-in { from { transform: translateX(var(--from)); opacity: 0; } }
-      @media (prefers-reduced-motion: reduce) { #menu.side .panels.out-fwd, #menu.side .panels.out-back { display: none; } #menu.side .panels.in-fwd, #menu.side .panels.in-back { animation: none; } }
+      @media (prefers-reduced-motion: reduce) { #menu.side .panels.out-fwd, #menu.side .panels.out-back { display: none; } #menu.side .panels.in-fwd, #menu.side .panels.in-back, #menu.side .panels.in-boot .panel > * { animation: none; } }
       /* The side panel has a fixed width, narrower than an image row's usual minimum. */
       #menu.side button.pic { min-width: 0; }
       /* Picture rows in two columns when there is room, so a championship list fits without scrolling; other rows span both. */
@@ -266,8 +269,8 @@
     <div id="notes"></div>
     <div id="party"></div>
     <div id="leaders"></div>
-    <!-- Shown immediately while the scripts load; replaced by the first menu (menu.ts). -->
-    <div id="menu" class="solid" style="display: flex"><div class="panel"><h1>RALLY</h1><div class="subtitle">Gasen i botten, kartläsaren i örat.</div><div class="loading"><span class="spinner"></span>Laddar…</div><div class="body">🌲 Riktiga vägar baserat på verkliga kartor<br />🏁 Karriär: tävla, tjäna pengar, köp bilar och delar<br />👻 Slå ditt eget spöke och veckans utmaning<br />🎮 Tangentbord eller handkontroll</div></div></div>
+    <!-- Shown immediately while the scripts load, where the main menu will be; replaced by the first menu (menu.ts). -->
+    <div id="menu" class="solid side" style="display: flex"><div class="panels"><div id="boot" class="panel"><h1>RALLY</h1><div class="subtitle">Gasen i botten, kartläsaren i örat.</div><div class="loading"><span class="spinner"></span>Laddar…</div><div class="body">🌲 Riktiga vägar baserat på verkliga kartor<br />🏁 Karriär: tävla, tjäna pengar, köp bilar och delar<br />👻 Slå ditt eget spöke och veckans utmaning<br />🎮 Tangentbord eller handkontroll</div></div></div></div>
     <script>
       // The loading photo in the clock's light, as the menu scene will be. Not for the links that skip the main menu's corner.
       if (!['testbana', 'etapp', 'mastarskap'].some((key) => new URLSearchParams(location.search).has(key)))

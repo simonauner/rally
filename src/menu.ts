@@ -68,6 +68,11 @@ export interface MenuOptions<T> {
 
 const root = () => document.getElementById('menu')!;
 
+/** Takes panels out of the menu's layout, fixed where they are on screen, so they can slide out over the next menu. */
+function pin(el: HTMLElement, r: DOMRect) {
+  Object.assign(el.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, margin: '0' });
+}
+
 /**
  * The panels of a side menu that just closed, pinned where they were, and which way the player went:
  * if the next side menu opens right after, the old panels slide out and the new ones slide in.
@@ -143,6 +148,14 @@ export const coins = () => playClip(coinsUrl, 0.6);
  */
 export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const el = root();
+  // The start screen from index.html leaves like a side menu going forward, except that its heading becomes this menu's.
+  const boot = el.querySelector('#boot')?.parentElement;
+  const bootHeading = boot?.querySelector('h1')!.getBoundingClientRect();
+  if (boot) {
+    pin(boot, boot.getBoundingClientRect());
+    boot.classList.add('from-boot');
+    leaving = { panels: boot, back: false, at: performance.now(), title: '' };
+  }
   el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair'].filter(Boolean).join(' ');
   const items = `<div class="items">${opts.items
     .map((it, i) => {
@@ -174,7 +187,13 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     el.append(panels);
     panels.classList.add(back ? 'out-back' : 'out-fwd');
     panels.addEventListener('animationend', () => panels.remove(), { once: true });
-    incoming.classList.add(back ? 'in-back' : 'in-fwd');
+    incoming.classList.add(bootHeading ? 'in-boot' : back ? 'in-back' : 'in-fwd');
+    // The headings are in the same place unless a low window has moved the menu up; then it glides there.
+    if (bootHeading && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const heading = incoming.querySelector('h1')!;
+      const to = heading.getBoundingClientRect();
+      heading.animate({ translate: [`${bootHeading.left - to.left}px ${bootHeading.top - to.top}px`, '0 0'] }, { duration: 320, easing: 'ease-in-out' });
+    }
   }
   leaving = null;
   let sel = 0;
@@ -289,9 +308,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       const close = () => {
         const panels = el.querySelector<HTMLElement>('.panels:not(.out-fwd, .out-back)');
         if (panels) {
-          const r = panels.getBoundingClientRect();
-          Object.assign(panels.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, margin: '0' });
-          panels.classList.remove('in-fwd', 'in-back');
+          pin(panels, panels.getBoundingClientRect());
+          panels.classList.remove('in-fwd', 'in-back', 'in-boot');
           panels.remove();
           leaving = { panels, back: value === opts.cancel, at: performance.now(), title: opts.title };
         }
