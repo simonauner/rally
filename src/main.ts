@@ -36,7 +36,7 @@ import { loadGhosts, loadRecord, saveRecord } from './records';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
 import { formatMoney } from './career/career';
-import { awardPrize, careerMenu, championshipLegDone, confirmAbort, resumeChampionship } from './career/menus';
+import { awardPrize, careerMenu, championshipLegDone, confirmAbort, posBadge, resumeChampionship } from './career/menus';
 import { loadCareer } from './career/store';
 import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
@@ -227,15 +227,11 @@ async function main() {
   };
   const thisWeek = () => {
     const w = weeklyChallenge(weekOf());
-    // The placement line is filled in when the leaderboard answers; without the sync server it stays empty.
     void weeklyBoard({ week: w.week }).then((r) => {
       const el = document.getElementById('weekly-place');
-      if (el && 'board' in r)
-        el.textContent = r.board.you
-          ? t(`Du ligger ${ordinal(r.board.you.place)} av ${r.board.count}`, `You're ${ordinal(r.board.you.place)} of ${r.board.count}`)
-          : t('Inte körd än', 'Not driven yet');
+      if (el && 'board' in r && r.board.you) el.innerHTML = posBadge(r.board.you.place);
     });
-    return `${tn(w.stage.name)}<br>${w.model.make().name}<span id="weekly-place" style="display: block"></span>`;
+    return `${tn(w.stage.name)}<br>${w.model.make().name}`;
   };
   const freeDriveDetail = () => {
     const career = loadCareer().career;
@@ -297,7 +293,8 @@ async function main() {
         side: true,
         items: [
           { label: t('Karriär', 'Career'), detail: formatMoney(loadCareer().career.money), value: 'career' },
-          { label: tn('Veckans utmaning'), detail: thisWeek(), value: 'weekly' },
+          // The player's place is added after the label when the leaderboard answers.
+          { label: `${tn('Veckans utmaning')}<span id="weekly-place"></span>`, detail: thisWeek(), value: 'weekly' },
           ...(syncAvailable ? [{ label: 'Party', detail: t('tävla mot kompisar live', 'race your friends live'), value: 'party' as const }] : []),
           { label: t('Fri körning', 'Free drive'), detail: freeDriveDetail(), value: 'stage' },
           { label: tn('Testbana'), detail: t('rundbana med alla underlag', 'a loop with every surface'), value: 'test' },

@@ -944,7 +944,7 @@ export function trophy(place: number) {
 }
 
 /** Position on a stage as a round badge, in gold, silver and bronze for 1–3. */
-const posBadge = (place: number) =>
+export const posBadge = (place: number) =>
   `<span class="pos p${place}">${place}</span>`;
 /** The position of time `t` among `all` (which includes t). */
 const rankOf = (t: number, all: number[]) =>

@@ -222,6 +222,9 @@
       #menu .pos.p1 { color: #5a4100; background: radial-gradient(circle at 35% 30%, #fff6b0, #f2c200 55%, #a87b00); }
       #menu .pos.p2 { color: #3d434b; background: radial-gradient(circle at 35% 30%, #fff, #c9ced6 55%, #7d848f); }
       #menu .pos.p3 { color: #4a2a0f; background: radial-gradient(circle at 35% 30%, #ffd9b0, #d4884a 55%, #8a4f1f); }
+      /* On the highlighted (yellow) button the badge needs a dark ground, and the medals a dark rim. */
+      #menu button.selected .pos { box-shadow: 0 0 0 1.5px #111a; }
+      #menu button.selected .pos:not(.p1, .p2, .p3) { color: #fff; background: #111; }
       #menu .prize { margin-top: 10px; font-size: 18px; font-weight: 700; }
       #menu .hint { margin-top: 8px; opacity: 0.6; font-size: 12px; }
       #menu .corner { position: fixed; right: 12px; bottom: 8px; font-size: 11px; color: #fff; opacity: 0.6; text-shadow: 0 0 3px #000; }
