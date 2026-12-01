@@ -627,6 +627,8 @@ async function main() {
 
   /** How far the pan before the start has come, 0–1. The HUD is hidden until it is done. Only the first start has one. */
   let intro = 0;
+  /** Set by the first throttle press: the pan then finishes at full speed even if the pedal is released. */
+  let introHurry = false;
   document.body.classList.add('intro');
   const endQuat = new THREE.Quaternion();
   /** Moves the camera updateCamera has just placed back along the pan, so it ends exactly there in every camera mode. */
@@ -922,8 +924,9 @@ async function main() {
     debug.update(car);
     updateCamera(frameDt);
     if (intro < 1) {
-      // Throttle hurries the pan along, so nobody has to drive off without the gauges.
-      intro = Math.min(1, intro + (frameDt / INTRO.time) * (input.throttle > 0 ? 4 : 1));
+      // Throttle hurries the pan along (for good, once pressed), so nobody has to drive off without the gauges.
+      if (input.throttle > 0) introHurry = true;
+      intro = Math.min(1, intro + (frameDt / INTRO.time) * (introHurry ? 4 : 1));
       sweepIntro();
       if (intro === 1) document.body.classList.remove('intro');
     }
