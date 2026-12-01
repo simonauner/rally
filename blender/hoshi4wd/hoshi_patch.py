@@ -60,6 +60,7 @@ STEP = 0.01  # between the points the source is measured at
 
 def load(path):
     """The source's points and triangles."""
+    own = set(bpy.data.materials)
     with bpy.data.libraries.load(path) as (src, dst):
         dst.meshes = src.meshes
     high = max(dst.meshes, key=lambda m: len(m.vertices))
@@ -67,6 +68,12 @@ def load(path):
     high.vertices.foreach_get('co', co)
     tris = np.empty(len(high.polygons) * 3, dtype=np.int64)
     high.polygons.foreach_get('vertices', tris)
+    # Nothing of the source stays in the file: its meshes would go at the next save, but their materials not
+    # until the one after.
+    for mesh in dst.meshes:
+        bpy.data.meshes.remove(mesh)
+    for material in set(bpy.data.materials) - own:
+        bpy.data.materials.remove(material)
     return co.reshape(-1, 3), tris.reshape(-1, 3)
 
 
