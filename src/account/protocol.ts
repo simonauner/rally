@@ -98,7 +98,8 @@ export function isStageRecord(value: unknown): value is StageRecord {
 export const recordKey = (stage: { name: string; version: string; recordsSince: string }) =>
   `best:${stage.name}:${stage.version.split('.')[0]}:${stage.recordsSince}`;
 
-const RECORD_KEY = /^best:[\p{L}\p{N} _-]{1,40}:\d{1,4}:\d{1,4}\.\d{1,4}\.\d{1,4}$/u;
+/** A whole special stage is named after its first and last part, with a dash between them. */
+const RECORD_KEY = /^best:[\p{L}\p{N} _–-]{1,40}:\d{1,4}:\d{1,4}\.\d{1,4}\.\d{1,4}$/u;
 
 function parseRecord(value: string): StageRecord | null {
   if (value.length > MAX_VALUE_LENGTH) return null;

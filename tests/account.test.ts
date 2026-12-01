@@ -1,6 +1,6 @@
 import { accountIdFor, batches, isSecret, newSecret, recordKey, replaces, sanitize, type AccountData, type Stamped, type StageRecord } from '../src/account/protocol';
 import { recoveryKey, secretFromKey } from '../src/account/recoveryKey';
-import type { StageDef } from '../src/physics/stage';
+import { FULL_STAGES, STAGES, type StageDef } from '../src/physics/stage';
 import { loadGhosts, loadRecord, saveRecord } from '../src/records';
 
 let failures = 0;
@@ -46,6 +46,13 @@ function check(name: string, ok: boolean, detail: string) {
   });
   check('sanitizing', Object.keys(clean).join() === key && key === 'best:Skogsberg:1:1.2.0', Object.keys(clean).join() || 'empty');
   check('broken data', Object.keys(sanitize(null)).length === 0 && Object.keys(sanitize([1, 2])).length === 0 && Object.keys(sanitize({ [key]: ['{', 1] })).length === 0, 'ok');
+}
+
+// 2b. Every stage's record gets through: a key the sanitizing refuses is dropped without a word, and never syncs.
+{
+  const all = [...STAGES, ...FULL_STAGES];
+  const dropped = all.filter((s) => !Object.keys(sanitize({ [recordKey(s)]: [JSON.stringify({ time: 100, splits: [] }), 1] })).length);
+  check('every stage syncs', dropped.length === 0, dropped.map((s) => s.name).join(', ') || `${all.length} stages`);
 }
 
 // 3. Syncing in parts, so every stage's ghost together stays under the server's body limit.
