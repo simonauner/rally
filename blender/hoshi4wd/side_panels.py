@@ -14,7 +14,7 @@ bumpers, the lamps' edges, the wheel arches' lips (where the width jumps, every 
 panel ends within the 10 mm that jump takes, so nothing of the old lip is left beside it) and, for the quarter panel, the hatch's shut line along its top and the quarter window's frame. Between that
 frame's point and the hatch's line the panel is cut straight across the C-pillar's foot; the pillar above, the
 strip above the tail lamp and the sills below stay as they were. Inside each arch a black band takes the old lip's
-place.
+place. The left quarter panel has the fuel flap.
 """
 
 import os
@@ -24,6 +24,7 @@ import bpy
 import numpy as np
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
+from outline import rounded_rect  # noqa: E402
 from outlines import DOOR_FRONT, DOOR_REAR, QUARTER_FOOT, TAIL, W, normals, quarter_belt  # noqa: E402
 from hoshi_patch import fit, load, rounded  # noqa: E402
 
@@ -82,6 +83,10 @@ QUARTER = [
     DOOR_REAR[::-1],
 ]
 
+# The fuel flap on the left quarter panel: its outline, read off a side render of the source (a groove too fine to
+# measure), as a painted plate 3 mm in with a black gap round it.
+FLAP = dict(outline=rounded_rect(-1.756, -1.543, 0.256, 0.392, 0.02, 1), depth=0.003, inner=0.93, colour='black',
+            floor='paint')
 
 
 def lip(wheel, radii, end=180):
@@ -95,7 +100,7 @@ for side, tag in ((1, 'L'), (-1, 'R')):
     fit(source, f'front wing {tag}', 'body', 'paint', 'side', WING, side=side, detail=0.015, thin=True, reach=0.02,
         tolerance=0.003)
     fit(source, f'quarter panel {tag}', 'body', 'paint', 'side', QUARTER, side=side, detail=0.015, thin=True,
-        reach=0.02, tolerance=0.003)
+        reach=0.02, tolerance=0.003, recesses=[FLAP] if tag == 'L' else [])
     # What was left of the old lips inside the arches came out of the cuts as teeth: a black band instead, ruled
     # from each panel's edge down to the liner.
     fit(None, f'front arch lip {tag}', 'body', 'black', 'side', lip(WHEELS[0], FRONT_ARCH), side=side, pin=(0, 2),
