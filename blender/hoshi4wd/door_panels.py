@@ -21,23 +21,18 @@ import sys
 import bpy
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
+from outlines import DOOR_BOTTOM, DOOR_FRONT, DOOR_REAR, DOOR_TOP  # noqa: E402
 from hoshi_patch import fit, load  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 
-# Seen from the side, car (z, y), round the door from its top front corner.
-TOP = [(0.497, 0.39), (0.2, 0.3985), (0.04, 0.401), (-0.12, 0.405), (-0.28, 0.409), (-0.44, 0.4145), (-0.628, 0.42)]
-REAR = [(-0.628, 0.42), (-0.633, 0.38), (-0.646, 0.34), (-0.655, 0.30), (-0.666, 0.22), (-0.661, 0.12),
-        (-0.657, 0.06), (-0.647, 0.0), (-0.64, -0.06), (-0.63, -0.10), (-0.6125, -0.14), (-0.6, -0.154)]
-BOTTOM = [(-0.6, -0.154), (-0.56, -0.171), (-0.52, -0.174), (-0.36, -0.176), (-0.28, -0.183), (-0.2, -0.185),
-          (0.3, -0.189), (0.42, -0.193), (0.5, -0.19), (0.538, -0.178)]
-FRONT = [(0.538, -0.178), (0.55, -0.16), (0.556, -0.13), (0.561, -0.08), (0.567, 0.0), (0.576, 0.06), (0.576, 0.14),
-         (0.5755, 0.22), (0.562, 0.26), (0.554, 0.30), (0.5335, 0.34), (0.501, 0.38), (0.497, 0.39)]
+# Seen from the side, car (z, y).
 HANDLE = (-0.49, 0.27)  # a point in the handle's pocket
 
 source = load(args[0])
 for side, tag in ((1, 'L'), (-1, 'R')):
-    fit(source, f'door panel {tag}', f'body_door_{tag}', 'paint', 'side', [TOP, REAR, BOTTOM, FRONT], side=side,
+    fit(source, f'door panel {tag}', f'body_door_{tag}', 'paint', 'side', [DOOR_TOP, DOOR_REAR, DOOR_BOTTOM, DOOR_FRONT],
+        side=side,
         detail=0.015, recesses=[dict(at=HANDLE, reach=0.15, colour='black', off=0.0015, oval=True)], tolerance=0.003)
 if len(args) > 1:
     bpy.ops.wm.save_as_mainfile(filepath=args[1])
