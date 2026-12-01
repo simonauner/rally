@@ -5,7 +5,7 @@ bent to fit the car's high-resolution source, and saves the file. Run once; the 
     blender -b blender/hoshi4wd/hoshi4wd.blend -P blender/hoshi4wd/glass.py -- <source.blend> [out.blend]
 
 <source.blend> is the source smoothed by blender/smooth_panels.py and moved into the game model's frame by
-blender/align_source.py. With [out.blend] the result is saved there instead. See blender/patch.py for the method.
+blender/align_source.py. With [out.blend] the result is saved there instead. See blender/hoshi4wd/hoshi_patch.py for the method.
 The outlines are the ones screens.py and side_windows.py drew the glass along, each split into four sides; the
 wipers go with the old windscreen.
 """
@@ -15,8 +15,8 @@ import sys
 
 import bpy
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from patch import fit, load  # noqa: E402
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
+from hoshi_patch import fit, load  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 

@@ -16,10 +16,10 @@ it lies within tolerance of the smoothed source. The aim is a shape that resembl
 possible, not a copy of the source's every wobble. Details in a panel are made the same way, from the source, never
 kept from the old mesh.
 
-The worked examples are the Hoshi 2.0 4WD (blender/hoshi4wd/glass.py and panels.py: glass, roof and bonnet with a
-vent, on a model converted earlier) and the Sora 2.0 Turbo (blender/soraTurbo/: the whole game model rebuilt from
-its source, then the glass). Read them and blender/patch.py's docstring before starting; write the new car's
-scripts after them.
+The worked example is the Sora 2.0 Turbo (blender/soraTurbo/: the whole game model rebuilt from its source, then
+the glass). Read its scripts and blender/patch.py's docstring before starting; write the new car's scripts after
+them. The Hoshi 2.0 4WD was rebuilt the same way (blender/hoshi4wd/), but its scripts call a module of their own,
+blender/hoshi4wd/hoshi_patch.py, whose arguments differ: read them for what was done, not for how to call fit().
 
 Blender: /Applications/Blender.app/Contents/MacOS/Blender, run with `-b --disable-autoexec`. Coordinates are the
 car's (x left, y up, z forward); Blender X = x, Y = -z, Z = y.

@@ -1,6 +1,6 @@
 """
 Shared by the cars' scripts that replace a panel with a patch of few polygons bent to fit the car's
-high-resolution source (blender/hoshi4wd/glass.py, panels.py). Import it from a script run with blender -P, with
+high-resolution source (blender/soraTurbo/glass.py, panels.py). Import it from a script run with blender -P, with
 this folder (blender/) put on the path.
 
 The source is the car's high-resolution mesh in the game model's frame (blender/smooth_panels.py, then
