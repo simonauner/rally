@@ -91,6 +91,13 @@ too little). The grille is a black tray; ask whether it needs a mesh or a badge 
 cut the headlamps out as units in convert.py. Put the patch's lower edge on the bumper's upper seam exactly: an
 8 mm strip of the old lamp left under it cost the Sora 700 triangles.
 
+The tail between the rear bumper and the boot lid works the same way (the Sora's): the tail lamps are fields, red
+above, amber below with a clear reversing lamp at the inner end. A lamp's outline is the source's, but its
+division and colours are not in an untextured source: take them from a photo the user calls original, and draw
+the proposal on the unrolled map before building it. Only what should glow gets a glowing colour: 'tail' glows
+red, 'lamp' glows with the headlamps, so a clear lens that is not a headlamp is 'white' or 'reverse'. With the lamps all laid in by patches, convert.py
+colours no lamp and cuts out no lamp unit: what it coloured outside a patch stayed as a strip of the old mesh.
+
 What nobody sees comes before more patches, when triangles are the aim. On the Sora the paint under the car and
 inside the wheel houses was thinned as carefully as the paint that shows; made black in convert.py and with the
 wheel houses rebuilt it took the car from 50,300 to 44,300 triangles:
@@ -103,6 +110,13 @@ wheel houses rebuilt it took the car from 50,300 to 44,300 triangles:
 - The same script hangs the car's works under the floor as boxes and rods (engine, gearbox, shafts, differential,
   tank, exhaust; 530 triangles), in 'dark' and 'chrome' against the black floor: the user wants a car on its roof to
   show an underside, not a black plate. Keep it above the sills' lower edge.
+- The game builds an underside of its own in code for every car (buildUnderbody in src/render/carMesh.ts). A car
+  with one in its model must set `modelUnderbody: true` in src/render/bodies/<car>.ts, or it gets both, one inside
+  the other. The user means every car to get an underbody of its own in time, after the Sora's.
+- The tail pipes are part of it: clean tubes with a black plug for the bore, in cut-outs that the bumper's patch
+  made as black trays. All of a car's tail pipes are the loose part 'exhaust' (the user's rule), with its origin
+  between them: the game lets that part fall off, and takes the exhaust's outlet from its rearmost points, at
+  one pipe when there are two.
 
 The rim is rebuilt too (blender/soraTurbo/rim.py, after the car's tyre.py): the wheel is drawn four times, so
 its triangles count four times. A source's rim has every spoke of its own lumpy shape and torn pieces behind them.
@@ -118,16 +132,48 @@ closes the wheel's back. The Sora's went from 1,610 triangles to 358.
   the source has a lump in a window. The user wants a gap between the disc and the barrel, and the caliper.
 - The game turns the whole wheel, so the caliper goes round with it. Say so.
 
+The arches' lips are rebuilt as bands swept round each arch (blender/soraTurbo/arches.py, after the panels and
+the wheel houses): the wings' patches stop outside the lip, and the ring left between them and the opening was a
+tenth of the Sora's triangles. The old mesh is cut along a circle round the wheel's middle (outline.py's cut())
+and taken out, and a band goes from 2 mm under the surface outside the circle in to the opening's edge, with a wall
+from there in to the wheel house's rim; 92 triangles an arch.
+
+- Measure the opening on the source along lines out from the wheel's middle: it is not a circle (the Sora's is 34 cm
+  from the middle at the top, 39 at its lower ends).
+- Take the surface the band starts under from the model, not the source, so it lies under a patch's edge; but
+  where the model has a hole there (a gap between old strips), take the source's, or the band dives into the car.
+- Take out the old lip's inner wall too, which lies hidden behind the new one.
+
+Where two patches' edges run side by side within 3 cm, blender/weld.py closes the strip between them (run it
+after the last patch and before the thinning): a new surface is laid straight from one edge to the other with the
+patches' own points, closed like a zip, and the old triangles under it are taken away. On the Sora that removed
+the line between the quarter's patch and the tail's. It lays a triangle only where the old mesh lies within 8 mm
+of it, so it does not close a vent or cut a corner. Two things were tried first and do not work:
+
+- Joining the old strip's points to the patches' (so the two share points and shade as one): the strip's lumps
+  then spread into the patches' edges, and the long triangles it makes stop reduce.py from thinning the part at
+  all, since no ratio keeps within 1 mm.
+- Closing wider strips the same way (the 7 cm between the Sora's bonnet and its wings): most of such a strip is
+  the panel's own surface, not a gap, and the flat band cuts under it and leaves holes and flaps.
+
+So a wide strip gets a patch of its own, in the view it faces. The Sora's front wings are seen from the side and
+end 4 cm under their crest; the crest, 7 cm wide and nearly flat from above, is a patch seen from above between
+the bonnet's shut line (the bonnet's own drawn side) and the wing patch's upper edge, read off the model once the
+wing is laid (panels.py's upper_edge()): 54 triangles for 350 a side. Two patches drawn to the same line each
+take their own points and height along it. Seen from the view they share that is a hairline, which is right for
+a shut line; where the views differ (crest against wing) slivers of old mesh are left between the edges, and
+weld.py closes them. Do not join patches that merely touch: a detail's patch (the bonnet's scoop) then shares
+its points with the panel round it and loses its sharp edges.
+
 Not built yet. Do not improvise these in the middle of a car; report them as the next step instead:
 
 - A panel with no seam to end on (above), and a panel that turns more than ~45 degrees away from its view before it
   ends. A patch is a height field seen from 'top' or 'side'. (A shoulder that rolls in at a panel's edge is kept
   now: a large piece that stands off the fitted surface counts as the panel's own shape. Check the rim from a low
   angle all the same; fit() measures against the fitted surface, not the source.)
-- The strips the patches leave between them (a wing's top between its patch and the bonnet's, the sills, the
-  pillars): thinning crumples a narrow strip, and it shows in a close render.
-- A strip between two patches (the cowl between bonnet and windscreen): its edges would have to take their
-  heights from the neighbours, or a slit opens that shows through the car.
+- The other wide strips the patches leave between them (the sills, the pillars, the cowl, the corners where three
+  patches meet): thinning crumples a narrow strip, and it shows in a close render. Each needs a patch of its own
+  as above.
 - A panel under another part (a boot lid under its wing): the rays from above hit the wing, and the wing's stays
   stand on the old faces. Wipers that lie inside the windscreen's outline go with the old glass; tell the user.
 
@@ -241,7 +287,7 @@ from a freshly fetched main in your own worktree, and give your dev server a por
    is owned or not (a fresh browser profile first shows two onboarding dialogs, and the button reads
    "Bilhandlare: köp din första bil"). The car is small there, so this catches gross faults only.
 
-7. **Thin what is not a patch** with blender/reduce.py, which leaves the patches alone: the paint to within 1 mm
+7. **Weld and thin**: blender/weld.py first (above), then thin what is not a patch with blender/reduce.py, which leaves the patches alone: the paint to within 1 mm
    (`-- 1`; at 1.5 mm and more the Sora's panels creased again, which is what this work is there to remove), and
    the colours whose shape hardly shows much harder (`-- 15 black` for underbody, arch insides and grille meshes,
    which were 42 % of the Sora's triangles; then the rim's and the lamps' colours at 2-3 mm). What lies right
