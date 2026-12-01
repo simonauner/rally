@@ -460,8 +460,8 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
             gap = np.linalg.norm(b2[:, None] - hole[None], axis=2)
             corner = {k: brink[i] for k, i in enumerate(gap.argmin(axis=0)) if gap[i, k] < 0.0005}
             ends = (seg + (f > 0.5)) % len(hole)  # each to the nearer end of its segment
-            bmesh.ops.weld_verts(patch, targetmap={v: corner[k] for v, di, gi, k in zip(brink, d, gap.min(axis=1), ends)
-                                                   if di < 0.0005 and gi > 0.0005 and k in corner})
+            bmesh.ops.weld_verts(patch, targetmap={v: corner[k] for v, di, k in zip(brink, d, ends)
+                                                   if di < 0.0005 and k in corner and v is not corner[k]})
         for x in [x for x in patch.verts if not x.link_faces]:
             patch.verts.remove(x)
         # A cut close beside a row of the grid leaves triangles without area along the hole's edge.
