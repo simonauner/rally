@@ -50,7 +50,7 @@ fit(source, 'roof', 'body', 'paint', 'top',
      [(-x, z) for x, z in ROOF_SIDE[::-1]]], mirror=True, detail=0.015)
 fit(source, 'bonnet', 'body_bonnet', 'paint', 'top',
     [mirrored(BONNET_REAR), BONNET_SIDE, mirrored(BONNET_FRONT)[::-1], [(-x, z) for x, z in BONNET_SIDE[::-1]]],
-    mirror=True, detail=0.015, recesses=[(VENT, 0.25, 'black')], whole=True, limit=500)
+    mirror=True, detail=0.015, recesses=[dict(at=VENT, reach=0.25, colour='black')], whole=True, limit=500)
 if len(args) > 1:
     bpy.ops.wm.save_as_mainfile(filepath=args[1])
 else:

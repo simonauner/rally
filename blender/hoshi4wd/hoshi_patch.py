@@ -116,7 +116,10 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     into the part `part`. mirror=True keeps the patch the same on both sides of the car (a panel across it, seen
     from above). whole=True says the patch is all of the part: what is left of the part outside it goes to the
     shell 'body'. seal=True paints what is left of the old panel just outside the patch black (a window's seal).
-    recesses is a list of (a point in the detail, how far from it to look for its outline, its colour). pin is
+    recesses is a list of dicts: `at` a point in the detail, `reach` how far from it to look for its outline,
+    `colour`, and if need be `off`, how far off the surface counts as the detail (3 mm unless given; less for one
+    with a low rim round it), and `oval`, to make the outline the oval that spans it (a door handle's pocket, whose
+    own outline comes out ragged). pin is
     the sides (0 to 3, as in `plan`) along which the patch takes the shell's height as it is now.
     """
     co, tris = source
@@ -209,9 +212,10 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
                 h = h + (lifts[k][seg] * (1 - f) + lifts[k][seg + 1] * f) / np.maximum(d, 1e-6) / weight
         return h
 
-    def recess(centre, reach):
+    def recess(at, reach, off=0.003, oval=False):
         """A sunk detail's outline, its middle and its depth: along rays out from a point in it, the outline is
-        where the source has come back to the surface (within 3 mm for 25 mm on) and 5 mm further out."""
+        where the source has come back to the surface (within `off` for 25 mm on) and 5 mm further out."""
+        centre = np.asarray(at, float)
         radii = np.arange(0, reach, 0.0025)
         for _ in range(2):  # again from the first outline's middle
             ring, deep = [], []
@@ -219,12 +223,17 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
                 way = np.array([np.cos(a), np.sin(a)])
                 p = centre + radii[:, None] * way
                 dev = cast(p) - surface(p)
-                back = np.abs(np.nan_to_num(dev, nan=1)) < 0.003
+                back = np.abs(np.nan_to_num(dev, nan=1)) < off
                 end = min(i for i in range(len(p) - 9) if back[i:i + 10].all())
                 ring.append(p[end] + 0.005 * way)
                 deep += list(dev[:end])
             ring = np.array(ring)
             centre = ring.mean(axis=0)
+        if oval:  # along the outline's own two axes, as far as it reaches along each
+            axes = np.linalg.svd(ring - centre)[2]
+            half = np.abs((ring - centre) @ axes.T).max(axis=0)
+            turn = np.linspace(0, 2 * np.pi, 12, endpoint=False)
+            ring = centre + np.column_stack([half[0] * np.cos(turn), half[1] * np.sin(turn)]) @ axes
         while len(ring) > 4:  # drop the point least off the line between its neighbours, while that is within 3 mm
             a, b = np.roll(ring, 1, axis=0), np.roll(ring, -1, axis=0)
             f = np.clip(((ring - a) * (b - a)).sum(axis=1) / ((b - a)**2).sum(axis=1), 0, 1)
@@ -235,8 +244,9 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
         return ring, centre, np.nanmedian(deep)
 
     holes, trays = [], []  # each tray: its points, triangles and colour
-    for centre, reach, shade in recesses:
-        ring, centre, depth = recess(np.asarray(centre, float), reach)
+    for spec in recesses:
+        shade = spec['colour']
+        ring, centre, depth = recess(**{k: v for k, v in spec.items() if k != 'colour'})
         floor = np.vstack([centre + 0.7 * (ring - centre), centre])
         p3 = np.vstack([lift(ring, surface(ring)), lift(floor, surface(floor) + depth)])
         n = len(ring)
