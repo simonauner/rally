@@ -151,7 +151,7 @@ function check(name: string, ok: boolean, detail: string) {
   const store = (stage: StageDef, time: number) => localStorage.setItem(`rally.best.${stage.name}`, JSON.stringify({ time, splits: [], version: stage.version }));
   const storeCareer = (updatedAt: number) => localStorage.setItem('rally.career', JSON.stringify({ career: { money: 100, garage: {} }, updatedAt }));
   /** The keys one sync sends. */
-  const sync = async (run = syncNow) => {
+  const sync = async (run: () => Promise<unknown> = syncNow) => {
     sentKeys = [];
     await run();
     return sentKeys.sort().join();
@@ -182,8 +182,23 @@ function check(name: string, ok: boolean, detail: string) {
   check("another device's record", !!localStorage.getItem(`rally.best.${second!.name}`), 'imported');
   expect('not sent back', await sync(), '');
 
+  // A restore the server doesn't answer changes nothing. Had it switched, the next change here would overwrite that account's career.
+  const stored = () => `${localStorage.getItem('rally.account')} ${localStorage.getItem('rally.career')}`;
+  const before = stored();
+  offline = true;
+  const offlineResult: unknown = await restore(newSecret());
+  offline = false;
+  check('restore offline changes nothing', offlineResult === false && stored() === before, offlineResult === false ? 'same account and career' : `returned ${offlineResult}`);
+
   // The restored account's career replaces this device's, so only the records go.
+  server.clear();
   expect('restore sends the records', await sync(() => restore(newSecret())), keys(recordKey(first!), recordKey(second!), recordKey(whole)));
+  server.clear();
+  server.set('career', { stamped: [JSON.stringify({ money: 999, garage: {} }), 3], seq: ++seq });
+  storeCareer(50);
+  const sentOnRestore = await sync(() => restore(newSecret()));
+  const money = (JSON.parse(localStorage.getItem('rally.career')!) as { career: { money: number } }).career.money;
+  check("restore takes the account's career", money === 999 && !sentOnRestore.split(',').includes('career'), `${money} kr, sent ${sentOnRestore || 'nothing'}`);
   await vite.close();
 }
 

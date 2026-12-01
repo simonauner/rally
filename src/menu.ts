@@ -56,8 +56,8 @@ export interface MenuOptions<T> {
   heading?: string;
   /** Small text in the bottom right corner of the screen, e.g. version. */
   footer?: string;
-  /** A text field below the text; onDone gets what was typed when the menu closes. */
-  input?: { placeholder: string; onDone: (value: string) => void };
+  /** A text field below the text, with `value` filled in; onDone gets what was typed when the menu closes. */
+  input?: { placeholder: string; value?: string; onDone: (value: string) => void };
   /** The choice highlighted when the menu opens; otherwise the first. */
   initial?: T;
   /** Called when the highlight moves, also for the first choice. */
@@ -235,6 +235,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   // Opening on the first row stays at the top, so a long body (e.g. Historik) is read from its start.
   select(first, first > 0);
   const input = el.querySelector('input');
+  // Set here rather than in the HTML, so what was typed needs no escaping.
+  if (input) input.value = opts.input?.value ?? '';
   input?.focus();
 
   return new Promise<T>((resolve) => {

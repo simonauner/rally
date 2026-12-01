@@ -332,6 +332,7 @@ The design comes from season-o-meter. The account is created automatically on th
 per account) stores the account under the SHA-256 of the secret and never sees the secret itself.
 Under Konto in the main menu are the recovery key (Crockford base32 with a checksum, so a
 mistyped key is rejected) and "Återställ med nyckel", which switches account and brings the records along.
+It switches only once the server has answered for that account.
 
 What is synced is the career and the best time, splits and ghost per track. The key contains the track's
 version epoch, and the server always keeps the lowest time, so a record is never overwritten by a

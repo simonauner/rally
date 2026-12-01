@@ -118,6 +118,17 @@ export function syncNow(): Promise<void> {
   return running;
 }
 
+/** One call to /v1/sync for the account with this secret; throws if the server doesn't answer with success. */
+async function post(secret: string, request: SyncRequest) {
+  const res = await fetch(`${SYNC_URL}/v1/sync`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as SyncResponse;
+}
+
 async function run() {
   const state = account();
   if (!syncAvailable) return;
@@ -126,14 +137,7 @@ async function run() {
     let since = state.cursor;
     const unsent = unsentData(state.sent ?? {});
     for (const changes of batches(unsent.data)) {
-      const request: SyncRequest = { since, changes };
-      const res = await fetch(`${SYNC_URL}/v1/sync`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${state.secret}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const response = (await res.json()) as SyncResponse;
+      const response = await post(state.secret, { since, changes });
       // The account may have been switched (restore) in the meantime.
       const latest = readState();
       if (latest?.secret !== state.secret) return;
@@ -153,13 +157,27 @@ async function run() {
 }
 
 /**
- * Switches to the account with this secret. Local records are merged with the account's, while
- * the account's career replaces this device's.
+ * Switches to the account with this secret, once the server has answered for it; false, with nothing changed, if
+ * it can't be reached. Switching first would let the next change here overwrite that account's career.
+ * Local records are merged with the account's, while the account's career replaces this device's.
  */
-export function restore(secret: string) {
+export async function restore(secret: string): Promise<boolean> {
+  let response: SyncResponse = { cursor: 0, changes: {} };
+  if (syncAvailable) {
+    try {
+      response = await post(secret, { since: 0, changes: {} });
+    } catch {
+      return false;
+    }
+  }
+  const incoming = sanitize(response.changes);
+  // No await until the account's data is in, so closing the tab can't leave the switch half done.
   saveCareer(loadCareer().career, 0);
-  writeState({ secret, cursor: 0 });
-  return syncNow();
+  writeState({ secret, cursor: response.cursor, sent: marksOf(incoming) });
+  importData(incoming);
+  // Sends the records the account lacks.
+  await syncNow();
+  return true;
 }
 
 /** Keeps the device synced while the game is open. */

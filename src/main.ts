@@ -151,16 +151,16 @@ async function main() {
   };
 
   const showRestore = async () => {
-    let wrong = false;
+    let problem = '';
+    let typed = '';
     for (;;) {
-      let typed = '';
       const c = await showMenu<'ok' | 'cancel'>({
         title: t('Återställ konto', 'Restore account'),
         side: true,
         body: `${t('Skriv in återställningsnyckeln. Rekorden i den här webbläsaren följer med till det återställda kontot.', 'Enter the recovery key. The records in this browser move over to the restored account.')}${
-          wrong ? `<div class="behind">${t('Nyckeln stämmer inte. Kontrollera att alla 28 tecken är rätt.', 'The key is wrong. Check that all 28 characters are right.')}</div>` : ''
+          problem ? `<div class="behind">${problem}</div>` : ''
         }`,
-        input: { placeholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX', onDone: (v) => (typed = v) },
+        input: { placeholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX', value: typed, onDone: (v) => (typed = v) },
         items: [
           { label: t('Återställ', 'Restore'), value: 'ok' },
           { label: t('Avbryt', 'Cancel'), value: 'cancel' },
@@ -170,11 +170,11 @@ async function main() {
       if (c === 'cancel') return;
       const secret = secretFromKey(typed);
       if (!secret) {
-        wrong = true;
+        problem = t('Nyckeln stämmer inte. Kontrollera att alla 28 tecken är rätt.', 'The key is wrong. Check that all 28 characters are right.');
         continue;
       }
-      await restore(secret);
-      return;
+      if (await restore(secret)) return;
+      problem = t('Det gick inte att nå servern, så inget har ändrats. Försök igen om en stund.', "The server couldn't be reached, so nothing has changed. Try again in a while.");
     }
   };
 
