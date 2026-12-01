@@ -272,6 +272,24 @@ the door's. 150 triangles for 940 a side. The post between two side windows is a
   40 % of it stood off the fitted surface (the wipers and their trough), and its ends, which are on no seam,
   stood as flaps beside the pillars' feet.
 
+A narrow strip between two edges that are there already is not fitted to the source at all: it is laid as a
+bead on the neighbours' own edge points (panels.py's beaded()). The moulding along a side window's foot, where
+the skin stops 15 mm under the glass, is such a strip: a point for every point of either edge, so it meets both
+exactly, and one row between that stands 4 mm out of the straight line across, which makes it an arc. 60 to 80
+triangles a window for 130 to 190 old ones, and it reads as the moulding a car has there, where a fitted patch
+of that width would chase the source's lumps. A whole tube would spend half its triangles where nobody looks.
+
+- Make the bead as long as the shorter edge (the glass's) and let the other run on past it, or it stops at the
+  longer edge's last point and leaves the old mesh beside a gap.
+- Where two beads meet under a post, run one on under the post's foot: the old mesh left between two ends is
+  an island the weld and the thinning take apart.
+- A bead follows its edges, dents and all. The Sora's door skin dipped 13 mm in at its upper rear corner, which
+  the old ledge had hidden and the bead showed as a notch at the shut line; the corner was put level with the
+  quarter's across the line first.
+- In Blender a smooth patch shades as if dented where a neighbour's triangles share its edge points (a black
+  post goes grey towards its foot). The game splits points by colour and does not show it; look there before
+  chasing it.
+
 **Look behind the patches.** A part cut out of the shell by planes (a bumper: all that lies beyond one line and
 under another) takes the car's inside along, and a patch replaces only its face. The Sora's rear bumper kept a
 top the body stands on, a front wall, the source's tunnels round the exhaust pipes and a ragged valance: 5,439 of
