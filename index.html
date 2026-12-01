@@ -229,6 +229,9 @@
       #menu button .note { display: block; margin-top: 2px; font-size: 12px; opacity: 0.7; }
       /* The debug tools are only shown with F1. */
       body:not(.debug) :is(#hud, #gg, .lil-gui.lil-root) { display: none; }
+      /* The HUD fades in when the pan before the start is done. The party countdown (#party) stays. */
+      :is(#help, #gauges, #damage, #timer, #notes, #leaders) { transition: opacity 0.4s; }
+      body.intro :is(#hud, #gg, #help, #gauges, #damage, #timer, #notes, #leaders) { opacity: 0; transition: none; }
       /* The final championship result: only the car and the results panel. */
       body.final-results :is(#hud, #help, #gg, #gauges, #damage, #timer, #notes, #party, #leaders) { display: none; }
       /* Bottom right, above the debug g-g circle when that is shown. */

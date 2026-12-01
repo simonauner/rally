@@ -60,6 +60,8 @@ const CHASE: Record<string, { back: number; up: number; tight?: boolean }> = {
   'bakifrån långt': { back: 7.0, up: 2.5 },
 };
 const CAMERA_KEY = 'rally.camera';
+/** The pan before the start: its length (s) and where it begins: the angle from straight behind the car (rad), the distance and the height (m). */
+const INTRO = { time: 3.5, angle: 2.6, radius: 9, height: 3.1 };
 /** Set at build time in vite.config.ts. */
 const VERSION = `version ${import.meta.env.VITE_COMMIT} · ${t('byggd', 'built')} ${new Date(import.meta.env.VITE_BUILT_AT).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}`;
 
@@ -626,6 +628,31 @@ async function main() {
     camera.updateProjectionMatrix();
   };
 
+  /** How far the pan before the start has come, 0–1. The HUD is hidden until it is done. Only the first start has one. */
+  let intro = 0;
+  document.body.classList.add('intro');
+  const endQuat = new THREE.Quaternion();
+  /** Moves the camera updateCamera has just placed back along the pan, so it ends exactly there in every camera mode. */
+  const sweepIntro = () => {
+    const k = intro * intro * (3 - 2 * intro);
+    const rest = 1 - k;
+    endQuat.copy(camera.quaternion);
+    const end = tmpV.subVectors(camera.position, car.pos);
+    const endAngle = Math.atan2(end.x, end.z);
+    const nose = tmpDir.set(0, 0, 1).applyQuaternion(car.quat);
+    const turn = Math.atan2(-nose.x, -nose.z) + INTRO.angle - endAngle;
+    // The short way round to where the driving camera is, behind the car or inside it.
+    const angle = endAngle + Math.atan2(Math.sin(turn), Math.cos(turn)) * rest;
+    const radius = Math.hypot(end.x, end.z) * k + INTRO.radius * rest;
+    camera.position.set(Math.sin(angle) * radius, end.y * k + INTRO.height * rest, Math.cos(angle) * radius).add(car.pos);
+    camera.position.y = Math.max(camera.position.y, stage.heightAt(camera.position.x, camera.position.z) + 0.9 * rest);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(car.pos);
+    camera.quaternion.slerp(endQuat, k);
+    camera.fov = 50 * rest + camera.fov * k;
+    camera.updateProjectionMatrix();
+  };
+
   addEventListener('resize', () => {
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
@@ -898,6 +925,12 @@ async function main() {
     debug.lines.visible = view.vectors;
     debug.update(car);
     updateCamera(frameDt);
+    if (intro < 1) {
+      // Throttle hurries the pan along, so nobody has to drive off without the gauges.
+      intro = Math.min(1, intro + (frameDt / INTRO.time) * (input.throttle > 0 ? 4 : 1));
+      sweepIntro();
+      if (intro === 1) document.body.classList.remove('intro');
+    }
     sun.position.set(car.pos.x + light.sunOffset[0], car.pos.y + light.sunOffset[1], car.pos.z + light.sunOffset[2]);
     headlights?.update(car);
     carMesh.setLamps(!!headlights, car.lamps, input.brake > 0.05);
