@@ -3,6 +3,7 @@
  * store.ts and synced with the account. All functions return a new state.
  */
 
+import { devUnlock } from '../dev';
 import { MAX_HISTORY, type CareerState, type HistoryEntry } from '../account/protocol';
 import { locale, t } from '../i18n';
 import { CARS, type CarParams, type Livery, type Sponsor } from '../physics/params';
@@ -993,7 +994,7 @@ export function buyUpgrade(career: CareerState, car: string, upgradeId: string):
 }
 
 export function buyCar(career: CareerState, car: string): BuyResult {
-  const price = CAR_PRICES[car];
+  const price = devUnlock ? 0 : CAR_PRICES[car];
   if (price === undefined || career.garage[car]) return 'unknown';
   if (career.money < price) return 'poor';
   return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: { upgrades: {} } } }, { kind: 'car', name: car, amount: -price });

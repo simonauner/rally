@@ -4,6 +4,7 @@
  * without DOM; progress is saved in the browser because the game reloads the page between stages.
  */
 
+import { devUnlock } from '../dev';
 import type { CareerState } from '../account/protocol';
 import { t, tn } from '../i18n';
 import type { DamageState } from '../physics/car';
@@ -97,7 +98,7 @@ const earlierInTier = (def: ChampionshipDef) => CHAMPIONSHIPS.slice(0, CHAMPIONS
 const opening = (tier: Tier) => CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.findIndex((c) => c.tier === tier));
 
 /** The class is unlocked when those championships are won. */
-export const tierUnlocked = (career: CareerState, tier: Tier) => opening(tier).every((c) => hasWon(career, c));
+export const tierUnlocked = (career: CareerState, tier: Tier) => devUnlock || opening(tier).every((c) => hasWon(career, c));
 
 /** Class 2 cars that are only sold once three class 2 championships are won on medium or hard. */
 const LATE_CARS = ['Sora 2.0 Turbo', 'Hoshi 2.0 4WD', 'Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé'];
@@ -114,9 +115,10 @@ const tier2WonOn = (career: CareerState, difficulties: Difficulty[]) =>
  * on medium or hard, and the street cars, a reward for the very end, three won on hard.
  */
 export const carUnlocked = (career: CareerState, car: string) =>
-  tierUnlocked(career, tierOf(car)) &&
+  devUnlock ||
+  (tierUnlocked(career, tierOf(car)) &&
   (!LATE_CARS.includes(car) || tier2WonOn(career, ['medium', 'hard']) >= LATE_CAR_WINS) &&
-  (!STREET_CARS.includes(car) || tier2WonOn(career, ['hard']) >= LATE_CAR_WINS);
+  (!STREET_CARS.includes(car) || tier2WonOn(career, ['hard']) >= LATE_CAR_WINS));
 
 /** What unlocks the car, for the dealer's button. */
 export const carUnlockHint = (car: string) =>
@@ -128,7 +130,7 @@ export const carUnlockHint = (car: string) =>
 
 /** Skogsrallyt is always open; after that the class must be unlocked and the class's earlier championships won. */
 export const championshipUnlocked = (career: CareerState, def: ChampionshipDef) =>
-  tierUnlocked(career, def.tier) && earlierInTier(def).every((c) => hasWon(career, c));
+  devUnlock || (tierUnlocked(career, def.tier) && earlierInTier(def).every((c) => hasWon(career, c)));
 
 /**
  * What unlocks the championship, for the menu: only the last unwon one before it, the earlier ones follow from it.

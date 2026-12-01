@@ -42,6 +42,7 @@ them deliberately.
 ## Tips
 
 - A WebGPU canvas does not show up in headless screenshots. Use `?webgl` to verify the scene visually.
+- `http://localhost:5173/?unlock` (dev server only, `src/dev.ts`) opens every car and championship and makes cars free, to test-drive a change in any class. Nothing is saved to the career.
 - On slow computers the frame time is capped at 50 ms, so the simulation then runs in slow motion.
 
 ## Next steps (phase 1)
