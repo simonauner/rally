@@ -2,7 +2,10 @@
 Moves a car's high-resolution source (a .blend with one mesh, as Meshy exports it or as blender/smooth_panels.py
 leaves it: front towards -X, up +Z, any size) into the frame of the game model converted from it, and saves it.
 
-    blender -b <source.blend> -P blender/align_source.py -- blender/<carId>/<carId>.blend <out.blend>
+    blender -b <source.blend> -P blender/align_source.py -- blender/<carId>/<carId>.blend <out.blend> [s tx ty tz]
+
+[s tx ty tz] is a starting scale and shift, for a model whose extremes differ from the source's (a part left off),
+so that the guess from them lands too far off for the fit to find its way.
 
 The game model's painted and glazed vertices lie on the source's surface, so the scale and the shift are fitted to
 them: nearest points, least squares, a few rounds. The source is only turned a quarter (never tilted or mirrored).
@@ -14,7 +17,7 @@ import bpy
 import numpy as np
 from mathutils.bvhtree import BVHTree
 
-game, out = sys.argv[sys.argv.index('--') + 1:][:2]
+game, out, *start = sys.argv[sys.argv.index('--') + 1:]
 me = max((o for o in bpy.data.objects if o.type == 'MESH'), key=lambda o: len(o.data.vertices)).data
 h = np.empty(len(me.vertices) * 3)
 me.vertices.foreach_get('co', h)
@@ -40,6 +43,8 @@ bpy.data.orphans_purge(do_recursive=True)
 # fit g = s * h + t to the nearest points.
 s = np.ptp(g[:, 1]) / np.ptp(h[:, 1])
 t = np.array([0, g[:, 1].min() - s * h[:, 1].min(), g[:, 2].max() - s * h[:, 2].max()])
+if start:
+    s, t = float(start[0]), np.array([float(x) for x in start[1:]])
 for _ in range(8):
     hits = [tree.find_nearest(p) for p in ((g - t) / s).tolist()]
     q = np.array([x[0] for x in hits])
