@@ -1,8 +1,8 @@
 """
 The outlines the Hoshi 2.0 4WD's side is rebuilt along, seen from the side as car (z, y), shared by the scripts
 that fit patches to them (glass.py, door_panels.py, window_frames.py, side_panels.py, sills.py, shoulders.py), and
-the hatch's shut line seen from above (pillars.py, shoulders.py, wing_feet.py). Only numbers and geometry: importing it
-changes nothing.
+the hatch's shut line seen from above (pillars.py, shoulders.py, wing_feet.py, corner_tops.py). Only numbers and
+geometry: importing it changes nothing.
 """
 
 import os
