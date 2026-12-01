@@ -43,7 +43,7 @@ import { Dust } from './render/dust';
 import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
 import { buildStage, edgeForestCuller } from './render/stage';
-import { applyLight, Headlights, LIGHTS } from './render/lighting';
+import { applyLight, cascadedShadows, Headlights, LIGHTS } from './render/lighting';
 import { applyWeather, Precipitation } from './render/weather';
 import { Lightning } from './render/lightning';
 import { rollWeather, type Weather } from './physics/weather';
@@ -109,15 +109,7 @@ async function main() {
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  const sc = sun.shadow.camera;
-  sc.left = -30;
-  sc.right = 30;
-  sc.top = 30;
-  sc.bottom = -30;
-  sc.near = 1;
-  sc.far = 160;
-  sun.shadow.bias = -0.0004;
+  const fitShadows = cascadedShadows(sun, camera);
   // The shadow test is offset along the surface normal, so dense irregular meshes (the Blender cars) don't self-shadow in blotches.
   sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
@@ -923,6 +915,7 @@ async function main() {
     if (called.length && !sound.muted) codriver.say(called);
     hud.updateNotes(finished || retired ? [] : caller.active(along), settings.voice && codriver.missingVoice);
     cullForest(camera.position, (scene.fog as THREE.Fog).far);
+    fitShadows();
     pipeline.render();
     // The first frame is drawn: on the start line.
     if (hideLoading) race?.ready();

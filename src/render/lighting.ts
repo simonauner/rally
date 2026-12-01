@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
+import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
 
@@ -37,6 +38,47 @@ export function applyLight(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun:
   ambientLevel.value = preset.hemi[2] / LIGHTS.day.hemi[2];
   sun.color.setHex(preset.sun[0]);
   sun.intensity = preset.sun[1];
+}
+
+/** View depths where each shadow cascade ends, in metres; the last one fades out towards its end. */
+const CASCADE_ENDS = [20, 60, 200];
+/** The widest vertical field of view any camera uses (main.ts). */
+const WIDEST_FOV = 75;
+
+/**
+ * Cascaded shadows: one shadow map per slice of the view, sharp near the camera and coarse far off.
+ * Returns a function to call every frame, which refits the cascades when the window's shape changes.
+ */
+export function cascadedShadows(sun: THREE.DirectionalLight, camera: THREE.PerspectiveCamera): () => void {
+  sun.shadow.mapSize.set(2048, 2048);
+  // The far slices are hundreds of metres deep along the light. The bias is a fraction of that depth (about 6 cm
+  // in the nearest cascade; the node scales it up for the farther ones).
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 1000;
+  sun.shadow.bias = -0.00006;
+  const csm = new CSMShadowNode(sun, {
+    cascades: CASCADE_ENDS.length,
+    maxFar: CASCADE_ENDS.at(-1),
+    mode: 'custom',
+    // How far towards the sun a tree may stand and still cast into a slice.
+    lightMargin: 100,
+    customSplitsCallback: (_count, _near, far, breaks) => breaks.push(...CASCADE_ENDS.map((end) => end / far)),
+  });
+  csm.fade = true;
+  Object.assign(sun.shadow, { shadowNode: csm });
+
+  let fittedAspect = 0;
+  return () => {
+    // The node has no camera before the first render.
+    if (!csm.camera || camera.aspect === fittedAspect) return;
+    fittedAspect = camera.aspect;
+    // Fitted to the widest view, so the shadow texels don't change size (and shimmer) as the view widens with speed.
+    const fov = camera.fov;
+    camera.fov = WIDEST_FOV;
+    csm.updateFrustums();
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  };
 }
 
 /** Lamp positions in the car's local coordinates (x = left). */
