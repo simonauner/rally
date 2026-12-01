@@ -1,3 +1,5 @@
 node_modules
 .wrangler
 .dev.vars
+# Generated from wrangler.jsonc by `npm run types`, which the typecheck runs first.
+worker-configuration.d.ts

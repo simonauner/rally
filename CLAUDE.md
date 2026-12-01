@@ -14,7 +14,7 @@ npm run test:account  # account: key, sanitizing, merging
 npm run test:career   # career: purchases, daily bonus, prizes, upgrades
 npm run test:free     # free roaming (free.html): smooth roads, solid houses, trees off the road
 npm run test:party    # party rooms: joining, start, finish window, DNFs, standings
-(cd sync && npm run typecheck)  # the sync server; run `npm run types` after changing wrangler.jsonc
+(cd sync && npm run typecheck)  # the sync server; first generates its types from wrangler.jsonc (not committed)
 npm run build:single  # a single HTML file in dist-single/
 ```
 
