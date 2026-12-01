@@ -97,7 +97,7 @@ for (const m of CARS) {
 // 3. Braking distance 100 -> 0
 for (const [surface, tyre, lo, hi] of [
   ['asphalt', 'tarmac', 34, 50],
-  ['gravel', 'gravel', 48, 75],
+  ['gravel', 'gravel', 45, 75], // 47 m since rolling resistance acts on the car, not as a brake on the wheels
 ] as const) {
   for (const abs of [true, false]) {
     const car = makeCar(new FlatWorld(surface), tyre);

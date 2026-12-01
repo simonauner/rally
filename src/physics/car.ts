@@ -59,6 +59,8 @@ const BRAKE_HEAT_CAPACITY = 0.9;
 /** Share of the brake torque left at a temperature; down to 30 % at 140 °C past fadeTemp. */
 export const brakeFade = (temp: number, fadeTemp: number) => Math.min(1, Math.max(0.3, 1 - (temp - fadeTemp) / 200));
 const V_MIN = 1.5;
+/** Torque (Nm) a wheel loses to its bearings: all that is left of rolling resistance in the wheel itself. */
+const BEARING_FRICTION = 2;
 
 const _fwd = new Vector3();
 const _up = new Vector3();
@@ -431,7 +433,7 @@ export class Car {
 
       if (!w.contact) {
         // Wheel in the air: only drive, brake and a little bearing friction.
-        const resist = brake + 2;
+        const resist = brake + BEARING_FRICTION;
         let om = w.omega + (dt * axleTorque[i]!) / Iw;
         const dec = (dt * resist) / Iw;
         om = Math.abs(om) <= dec ? 0 : om - Math.sign(om) * dec;
@@ -473,9 +475,12 @@ export class Car {
       };
       const om0 = w.omega;
       const fx0 = fxAt(om0);
-      const kSlope = Math.max(0, (fxAt(om0 + 0.5) - fx0) / 0.5);
+      // The step must be short: over 0.5 rad/s a stiff tyre at low speed reaches its peak, the slope comes out too small, and a free wheel flips back and forth every step.
+      const kSlope = Math.max(0, (fxAt(om0 + 0.02) - fx0) / 0.02);
       let om = om0 + (dt * (axleTorque[i]! - R * fx0)) / (Iw + dt * R * kSlope);
-      const resist = brake + sp.rolling * fz * R;
+      // Rolling resistance is a force on the car (below), not a brake on the wheel: a brake holds a free-rolling front wheel
+      // locked at low speed on soft ground, and the locked tyre then drags more than the driven wheels can pull.
+      const resist = brake + BEARING_FRICTION;
       const dec = (dt * resist) / Iw;
       om = Math.abs(om) <= dec ? 0 : om - Math.sign(om) * dec;
       w.omega = om;
@@ -495,6 +500,9 @@ export class Car {
 
       w.tyreForceW.copy(_fw).multiplyScalar(out.fx).addScaledVector(_lw, fy);
       this.addForceAt(w.tyreForceW, w.contactW);
+      // Fades out below 1 m/s so the force doesn't flip sign at a standstill.
+      _fw.multiplyScalar(-sp.rolling * fz * clamp(vx, 1));
+      this.addForceAt(_fw, w.contactW);
       if (sp.sink) {
         // The wheel ploughs through deep snow: resistance to the contact point's speed along the ground.
         _vP.addScaledVector(_n, -_vP.dot(_n)).multiplyScalar(-sp.sink * fz);
