@@ -1,6 +1,6 @@
 /** The player's settings, saved in the browser, and their menu. */
 
-import { lang, saveLanguage, savedLang, t } from './i18n';
+import { lang, languagePicked, saveLanguage, t } from './i18n';
 import { showMenu } from './menu';
 import { DIFFICULTY_PACE, type Difficulty } from './career/championship';
 import type { Light } from './physics/stage';
@@ -148,19 +148,22 @@ async function switchLanguage(l: Lang) {
   await new Promise<never>(() => {});
 }
 
+/** The first question to a new player, unless a language is picked already; in both languages. */
+export async function askLanguage() {
+  if (languagePicked()) return;
+  await switchLanguage(
+    await showMenu<Lang>({
+      title: 'Språk · Language',
+      solid: true,
+      items: (Object.keys(LANGUAGES) as Lang[]).map((l) => ({ label: languageLabel(l), value: l })),
+      initial: navigator.language.startsWith('sv') ? 'sv' : 'en',
+    }),
+  );
+}
+
 /** The welcome screen the first time the game starts. */
 export async function showWelcome() {
-  if (!savedLang) {
-    // In both languages, as the player has not picked one yet.
-    await switchLanguage(
-      await showMenu<Lang>({
-        title: 'Språk · Language',
-        solid: true,
-        items: (Object.keys(LANGUAGES) as Lang[]).map((l) => ({ label: languageLabel(l), value: l })),
-        initial: navigator.language.startsWith('sv') ? 'sv' : 'en',
-      }),
-    );
-  }
+  await askLanguage();
   settings.sound = await showMenu({
     title: t('Välkommen!', 'Welcome!'),
     solid: true,

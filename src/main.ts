@@ -6,7 +6,7 @@ import { lang, locale, ordinal, t, tn } from './i18n';
 import { createGui } from './gui';
 import { CONTROLS_TABLE, Hud, resultHtml } from './hud';
 import { CoDriver } from './codriver';
-import { settings, showSettings, showWelcome } from './settings';
+import { askLanguage, settings, showSettings, showWelcome } from './settings';
 import { Controls } from './input';
 import { applause, showLoading, showMenu } from './menu';
 import { confetti } from './confetti';
@@ -336,6 +336,8 @@ async function main() {
     if (choice === 'party') {
       // Straight here from a link, the main menu's corner has not started yet.
       scenery(null);
+      // A new player on a party link comes here without the welcome screen, but picks the language first.
+      if (settings.firstVisit) await askLanguage();
       party = await partyMenu(careerPick, query.get('party'));
       if (party) {
         ({ model, stage: stageDef, weather } = party);

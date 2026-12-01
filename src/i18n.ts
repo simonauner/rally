@@ -26,10 +26,10 @@ function read(): Lang | null {
   }
 }
 
-/** Null until the player has picked a language. */
-export const savedLang = read();
 /** Swedish until picked, so players from before the choice keep it. */
-export const lang: Lang = savedLang ?? 'sv';
+export const lang: Lang = read() ?? 'sv';
+/** Read each time: picking the language already shown saves it without a reload. */
+export const languagePicked = () => read() !== null;
 
 /** Saves the choice; true if the page must be reloaded to show it. False in private mode, where it can't be kept. */
 export function saveLanguage(l: Lang): boolean {
