@@ -449,7 +449,6 @@ export class Car {
 
       // Contact point and ground plane
       w.contactW.copy(w.mountW).addScaledVector(_up, -(w.length + R));
-      const gy = this.world.heightAt(w.contactW.x, w.contactW.z);
       const surf = this.world.surfaceAt(w.contactW.x, w.contactW.z);
       w.surface = surf;
       this.world.normalAt(w.contactW.x, w.contactW.z, _n);
@@ -501,8 +500,6 @@ export class Car {
         _vP.addScaledVector(_n, -_vP.dot(_n)).multiplyScalar(-sp.sink * fz);
         this.addForceAt(_vP, w.contactW);
       }
-      void gy;
-      void def;
     }
 
     // --- Brake heat -------------------------------------------------------------
