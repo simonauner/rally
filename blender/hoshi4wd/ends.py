@@ -1,7 +1,7 @@
 """
 What the scripts that rebuild the Hoshi 2.0 4WD's two ends in the 'round' view share (bumpers.py, tail.py,
 lamps.py): lines drawn as (degrees round the upright axis, y), the two axes, the head lamps' places and sockets,
-the seam along the rear bumper's top, and the number plates. Importing it changes nothing.
+the seam along the rear bumper's top, the tail's corners, and the number plates. Importing it changes nothing.
 """
 
 import os
@@ -63,3 +63,12 @@ FRONT_AXIS, REAR_AXIS = 0.99, -1.36
 HEAD_LAMPS = (20.6, 30.8, 0.05, 0.207), (36.1, 52.5, 0.073, 0.233)
 # The seam along the rear bumper's top: under the tail lamps, and stepping down round the number plate's recess.
 REAR_TOP = unrolled((0, 0.153), (17, 0.153), (21, 0.207), (52, 0.207))
+TAIL_SEAM = 38  # the hatch's shut line down the tail
+# The corner above the left tail lamp, round it from the hatch's shut line at the lamp: the lamp's upper edge, the
+# quarter panel's rear edge, the seam along the shoulder and the hatch's shut line.
+TAIL_CORNER = [
+    unrolled((TAIL_SEAM, 0.365), (40, 0.360), (45, 0.348), (50, 0.323), (52, 0.298), (53.3, 0.295)),
+    unrolled((53.3, 0.295), (53.09, 0.31), (52.14, 0.343), (51.31, 0.38), (49.78, 0.42), (48.14, 0.456)),
+    unrolled((48.14, 0.456), (45, 0.456), (40, 0.458), (TAIL_SEAM, 0.463)),
+    unrolled((TAIL_SEAM, 0.463), (TAIL_SEAM, 0.365)),
+]

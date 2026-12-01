@@ -30,24 +30,22 @@ import sys
 import bpy
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
+from outlines import HATCH_SEAM  # noqa: E402
 from hoshi_patch import fit, load  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 
 SCREEN = [(0.53, -0.9875), (0.548, -1.0), (0.562, -1.176), (0.57, -1.398), (0.578, -1.605), (0.585, -1.78),
           (0.56, -1.9)]
-SEAM = [(0.607, -1.0), (0.619, -1.05), (0.628, -1.1), (0.638, -1.2), (0.649, -1.3), (0.66, -1.4), (0.67, -1.45),
-        (0.6775, -1.5), (0.69, -1.55), (0.695, -1.6), (0.695, -1.7), (0.6875, -1.75), (0.68, -1.8), (0.6725, -1.85),
-        (0.665, -1.9)]
-HATCH_FRAME = [SCREEN, [SCREEN[-1], SEAM[-1]], SEAM[::-1], [SEAM[0], SCREEN[0]]]
+HATCH_FRAME = [SCREEN, [SCREEN[-1], HATCH_SEAM[-1]], HATCH_SEAM[::-1], [HATCH_SEAM[0], SCREEN[0]]]
 
 FOOT_END = (0.6945, -1.59)
 C_FOOT = [
-    SEAM[2:9] + [FOOT_END],
+    HATCH_SEAM[2:9] + [FOOT_END],
     [FOOT_END, (0.699, -1.59)],
     [(0.699, -1.59), (0.707, -1.549), (0.715, -1.507), (0.727, -1.45), (0.733, -1.42), (0.745, -1.38), (0.751, -1.34),
      (0.757, -1.3), (0.735, -1.283), (0.697, -1.25), (0.6595, -1.15), (0.637, -1.1)],
-    [(0.637, -1.1), SEAM[2]],
+    [(0.637, -1.1), HATCH_SEAM[2]],
 ]
 
 A_PILLAR = [

@@ -27,30 +27,21 @@ import sys
 import bpy
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
-from ends import REAR_AXIS, REAR_TOP, box, mirrored, plate, unrolled  # noqa: E402
+from ends import REAR_AXIS, REAR_TOP, TAIL_CORNER, TAIL_SEAM, box, mirrored, plate, unrolled  # noqa: E402
 from hoshi_patch import fit, load  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 
-SEAM = 38  # the hatch's shut line down the tail
 HATCH_BOTTOM = unrolled((0, 0.383), (10, 0.383), (15, 0.380), (20, 0.378), (22, 0.375), (25, 0.375), (30, 0.370),
-                        (35, 0.370), (SEAM, 0.365))
-HATCH_TOP = unrolled((0, 0.52), (10, 0.52), (20, 0.518), (25, 0.51), (30, 0.498), (34, 0.48), (36, 0.47), (SEAM, 0.463))
+                        (35, 0.370), (TAIL_SEAM, 0.365))
+HATCH_TOP = unrolled((0, 0.52), (10, 0.52), (20, 0.518), (25, 0.51), (30, 0.498), (34, 0.48), (36, 0.47),
+                     (TAIL_SEAM, 0.463))
 HANDLE = dict(outline=box(-5.6, 5.6, 0.4715, 0.504, 0.01), depth=0.012, inner=0.8, colour='paint')
 
 LAMP_INNER = unrolled((21, 0.207), (20.2, 0.24), (20, 0.27), (20.4, 0.31), (21, 0.36), (21, 0.378))
 BETWEEN_TOP = unrolled((0, 0.383), (10, 0.383), (15, 0.380), (20, 0.378), (21, 0.378))
 RECESS = dict(outline=box(-14.8, 14.8, 0.176, 0.367, 0.03), depth=0.045, inner=0.85, colour='paint')
 PLATE = (0.15, (0.19, 2.259), (0.35, 2.226))  # half its width, and its lower and upper edge as (y, how far back)
-
-# The corner above the left tail lamp, round it from the hatch's shut line at the lamp: the lamp's upper edge, the
-# quarter panel's rear edge, the seam along the shoulder and the hatch's shut line.
-CORNER = [
-    unrolled((SEAM, 0.365), (40, 0.360), (45, 0.348), (50, 0.323), (52, 0.298), (53.3, 0.295)),
-    unrolled((53.3, 0.295), (53.09, 0.31), (52.14, 0.343), (51.31, 0.38), (49.78, 0.42), (48.14, 0.456)),
-    unrolled((48.14, 0.456), (45, 0.456), (40, 0.458), (SEAM, 0.463)),
-    unrolled((SEAM, 0.463), (SEAM, 0.365)),
-]
 
 source = load(args[0])
 # Only what is within 10 mm of the hatch's face and the corners is taken for their old faces: the deck under the
@@ -66,8 +57,8 @@ fit(source, 'panel between the tail lamps', 'body', 'paint', 'round',
 half, (low, low_back), (high, high_back) = PLATE
 plate('body', [(half, low_back, low), (-half, low_back, low), (-half, high_back, high), (half, high_back, high)])
 for tag, sign in (('L', 1), ('R', -1)):
-    fit(source, f'tail corner {tag}', 'body', 'paint', 'round', [[(sign * a, y) for a, y in line] for line in CORNER],
-        **across)
+    fit(source, f'tail corner {tag}', 'body', 'paint', 'round',
+        [[(sign * a, y) for a, y in line] for line in TAIL_CORNER], **across)
 if len(args) > 1:
     bpy.ops.wm.save_as_mainfile(filepath=args[1])
 else:

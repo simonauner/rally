@@ -23,10 +23,8 @@ import sys
 import bpy
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
-from outline import rounded_rect  # noqa: E402
-from outlines import (DOOR_FRONT, DOOR_REAR, FRONT_ARCH, QUARTER_FOOT, REAR_ARCH, TAIL, W, WHEELS, arch, joined,  # noqa: E402
-                      normals, quarter_belt)
-from hoshi_patch import fit, load, rounded  # noqa: E402
+from outlines import DOOR_FRONT, FLAP, FRONT_ARCH, QUARTER, REAR_ARCH, WHEELS, arch, joined  # noqa: E402
+from hoshi_patch import fit, load  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 
@@ -47,25 +45,6 @@ WING = [
            [arch(WHEELS[0], FRONT_ARCH)[-1], DOOR_FRONT[0]]),
     DOOR_FRONT,
 ]
-# The rear quarter panel, round it from its top front corner at the door: the quarter window's frame, the cut across
-# the C-pillar's foot and the hatch's shut line; the tail lamp's edge and the bumper's seam; the arch; the door.
-frame = rounded(quarter_belt)
-frame = (frame + W * normals(frame))[::-1]  # the frame's outer edge under the window, from the B-post rearwards
-QUARTER = [
-    [DOOR_REAR[0], QUARTER_FOOT] + [tuple(p) for p in frame[1:-1]] + [tuple(TAIL), (-1.6, 0.483), (-1.65, 0.471),
-                                                                    (-1.7, 0.4625), (-1.8, 0.458), (-1.9, 0.457),
-                                                                    (-1.97, 0.456)],
-    [(-1.97, 0.456), (-1.97, 0.343), (-1.954, 0.275), (-1.98, 0.2125), (-1.99, 0.19), (-1.99, -0.12), (-1.982, -0.14),
-     (-1.95, -0.15)],
-    joined([(-1.95, -0.15), arch(WHEELS[1], REAR_ARCH, 174)[-1]], arch(WHEELS[1], REAR_ARCH, 174)[::-1],
-           [arch(WHEELS[1], REAR_ARCH)[0], DOOR_REAR[-1]]),
-    DOOR_REAR[::-1],
-]
-
-# The fuel flap on the left quarter panel: its outline, read off a side render of the source (a groove too fine to
-# measure), as a painted plate 3 mm in with a black gap round it.
-FLAP = dict(outline=rounded_rect(-1.756, -1.543, 0.256, 0.392, 0.02, 1), depth=0.003, inner=0.93, colour='black',
-            floor='paint')
 
 
 def lip(wheel, radii, end=180):
