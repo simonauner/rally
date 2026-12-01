@@ -1,5 +1,5 @@
 """
-Replaces the Sora 2.0 Turbo's roof panel, bonnet and the doors' skins with patches of few polygons bent to fit the car's
+Replaces the Sora 2.0 Turbo's roof panel, bonnet, bumpers, wings and the doors' skins with patches of few polygons bent to fit the car's
 high-resolution source, and saves the file. Run once, after glass.py and before blender/reduce.py; the .blend is
 the source after that.
 
@@ -26,8 +26,16 @@ is known by: its upper edge, the shelf across it and the edge sweeping up from u
 the wheel. It is two trays drawn along those curves, one over the shelf and one under it, with the lamps as their
 amber floors: the source's own surface there is too lumpy to follow. The rear one lies above the exhaust pipes' cut-outs, with the plate's recess as a tray with the plate on its
 floor; under it the bumper is the old mesh.
+
+A front wing and a rear quarter are each a patch seen from the side, though a wheel arch cuts into them: the
+lower edge runs along the sill, over the arch 2-4 cm outside its lip and on above the bumper. A front wing ends
+4 cm under the crest where it rolls over to the bonnet, and at the headlamp's corner; a rear quarter at the doors'
+upper edge, which it follows back to the recess behind the window, then down that recess's end and on under it,
+and ahead of the tail lamp. The repeater on the wing is an amber
+lid and the vent ahead of the rear wheel a black tray with dark louvres.
 """
 
+import math
 import os
 import sys
 
@@ -79,6 +87,16 @@ SILL, TOP, FRONT = -0.256, 0.415, 0.587
 REAR = [(-0.6508, TOP), (-0.6123, SILL)]
 DOOR = [[REAR[1], (FRONT, SILL)], [(FRONT, SILL), (FRONT, TOP)], [(FRONT, TOP), REAR[0]], REAR]
 HANDLE = (-0.39, 0.26)
+# The wheel arches' middles (z, y) and the radii the wings end at, the lower edges ahead of and behind them (above
+# the bumpers' upper seams), the front wing's upper edge from the headlamp's corner back to the door and the rear
+# quarter's from ahead of the tail lamp forwards. The repeater (convert.py's REPEATER) and the vent ahead of the
+# rear wheel, from its upper rear corner round.
+ARCHES, OVER_BUMPER = ((1.083, -0.153, 0.385), (-1.442, -0.153, 0.40)), 0.085
+WING_FRONT, WING_TOP = 1.62, [(1.62, 0.29), (1.5, 0.305), (1.4, 0.315), (1.3, 0.345), (1.2, 0.36), (1.1, 0.375),
+                              (1.0, 0.39), (0.8, 0.405), (0.7, 0.41), (FRONT, TOP)]
+QUARTER_END, QUARTER_TOP = -2.06, [(-2.06, 0.33), (-1.495, 0.33), (-1.495, TOP), REAR[0]]
+REPEATER = [(0.69, 0.216), (0.77, 0.216), (0.77, 0.168), (0.69, 0.168)]
+QUARTER_VENT = [(-0.99, 0.05), (-0.79, 0.05), (-0.795, -0.014), (-0.985, -0.014)]
 
 
 
@@ -96,6 +114,20 @@ def eased(ring):
     """A closed outline with its corners cut once (Chaikin's method), so a curve measured at a few points bends
     evenly."""
     return [(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])) for a, b in zip(ring, ring[1:] + ring[:1]) for f in (0.25, 0.75)]
+
+
+def over_arch(arch, start, end):
+    """A wing's lower edge: from `start` on the sill to the arch, over it and on at OVER_BUMPER to z = `end`."""
+    z, y, r = arch
+    way = 1 if end > start[0] else -1  # forwards for a front wing, rearwards for a rear quarter
+    first = math.atan2(SILL - y, -way * math.sqrt(r * r - (SILL - y)**2))
+    last = math.atan2(OVER_BUMPER - y, way * math.sqrt(r * r - (OVER_BUMPER - y)**2))
+    if way > 0:
+        first += 2 * math.pi if first < last else 0  # clockwise over the top
+    else:
+        last += 2 * math.pi if last < first else 0  # anticlockwise over the top
+    turn = [first + (last - first) * k / 16 for k in range(17)]
+    return [start] + [(z + r * math.cos(a), y + r * math.sin(a)) for a in turn] + [(end, OVER_BUMPER)]
 
 
 def box(corners):
@@ -133,6 +165,14 @@ fit(source, 'rear bumper', 'body_bumper_rear', 'paint', REAR_ROUND, band(REAR_FA
     detail=0.015, limit=700,
     recesses=[([(-PLATE[0], PLATE[1][0]), (PLATE[0], PLATE[1][0]), (PLATE[0], PLATE[1][1]), (-PLATE[0], PLATE[1][1])],
                0, ('plate', 'paint'))])
+WING = [over_arch(ARCHES[0], (FRONT, SILL), WING_FRONT), [(WING_FRONT, OVER_BUMPER), WING_TOP[0]], WING_TOP,
+        [(FRONT, TOP), (FRONT, SILL)]]
+QUARTER = [over_arch(ARCHES[1], REAR[1], QUARTER_END), [(QUARTER_END, OVER_BUMPER), QUARTER_TOP[0]], QUARTER_TOP, REAR]
+for side, tag in ((1, 'L'), (-1, 'R')):
+    fit(source, f'wing {tag}', 'body', 'paint', 'side', WING, side=side, detail=0.015, limit=700,
+        recesses=[(REPEATER, 0, 'amber')])
+    fit(source, f'quarter {tag}', 'body', 'paint', 'side', QUARTER, side=side, detail=0.015, limit=800,
+        vents=[(box(QUARTER_VENT), 'black', 'dark')])
 for side, tag in ((1, 'L'), (-1, 'R')):
     fit(source, f'door {tag}', f'body_door_{tag}', 'paint', 'side', DOOR, side=side, detail=0.015,
         recesses=[(HANDLE, 0.12, 'black')], limit=500)
