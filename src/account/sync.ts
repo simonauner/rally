@@ -7,7 +7,7 @@
 import { FULL_STAGES, STAGES } from '../physics/stage';
 import { loadRecord, saveRecord } from '../records';
 import { loadCareer, saveCareer } from '../career/store';
-import { batches, CAREER_KEY, careerOf, isSecret, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
+import { batches, CAREER_KEY, careerOf, isSecret, marksOf, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type Marks, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
 
 /** The sync server's address. Without it nothing is synced. */
 export const SYNC_URL: string = import.meta.env.VITE_SYNC_URL ?? '';
@@ -21,9 +21,12 @@ interface AccountState {
   secret: string;
   /** Where the previous sync ended on the server. */
   cursor: number;
-  /** When this device last changed something, and which change the last successful sync sent. */
-  changedAt: number;
-  pushedAt: number;
+  /**
+   * What the server is known to have. Missing on a new or restored account, and in browsers from before it, so
+   * their next sync sends everything.
+   * shortcut: a key an older server drops counts as sent, and goes again only when it changes.
+   */
+  sent?: Marks;
   /** When the last successful sync finished, by this device's clock. */
   syncedAt?: number;
 }
@@ -52,23 +55,34 @@ function writeState(state: AccountState) {
 export function account(): AccountState {
   const existing = readState();
   if (existing) return existing;
-  const fresh: AccountState = { secret: newSecret(), cursor: 0, changedAt: Date.now(), pushedAt: 0 };
+  const fresh: AccountState = { secret: newSecret(), cursor: 0 };
   writeState(fresh);
   return readState() ?? fresh;
 }
 
 export const syncStatus = () => ({ phase, syncedAt: readState()?.syncedAt ?? null });
 
-/** What the device has: the best time per stage (under the key for the stage's version epoch) and the career. */
-function localData(): AccountData {
+/**
+ * What the device has that the server lacks, by the marks of what it has: the best time per stage (under the key
+ * for the stage's version epoch) and the career. Only these are written out, since a record with its ghost is large.
+ */
+function unsentData(sent: Marks) {
   const data: AccountData = {};
+  const marks: Marks = {};
   const { career, updatedAt } = loadCareer();
-  if (updatedAt > 0) data[CAREER_KEY] = [JSON.stringify(career), updatedAt];
+  if (updatedAt > 0 && sent[CAREER_KEY] !== updatedAt) {
+    data[CAREER_KEY] = [JSON.stringify(career), updatedAt];
+    marks[CAREER_KEY] = updatedAt;
+  }
   for (const stage of [...STAGES, ...FULL_STAGES]) {
     const r = loadRecord(stage);
-    if (r) data[recordKey(stage)] = [JSON.stringify(r), Date.now()];
+    const key = recordKey(stage);
+    if (r && sent[key] !== r.time) {
+      data[key] = [JSON.stringify(r), Date.now()];
+      marks[key] = r.time;
+    }
   }
-  return data;
+  return { data, marks };
 }
 
 /** Takes in records from the server that beat the local ones, and the career if it is newer. */
@@ -88,7 +102,7 @@ function importData(changes: AccountData) {
 let running: Promise<void> | null = null;
 let runAgain = false;
 
-/** Sends the device's records (if anything changed) and fetches other devices'. */
+/** Sends what the server lacks and fetches other devices' changes. Call it after saving a record or the career. */
 export function syncNow(): Promise<void> {
   if (running) {
     runAgain = true;
@@ -109,9 +123,9 @@ async function run() {
   if (!syncAvailable) return;
   phase = 'syncing';
   try {
-    // Everything, not just what changed, so nothing can be missed; the server keeps only better times.
     let since = state.cursor;
-    for (const changes of batches(state.changedAt > state.pushedAt ? localData() : {})) {
+    const unsent = unsentData(state.sent ?? {});
+    for (const changes of batches(unsent.data)) {
       const request: SyncRequest = { since, changes };
       const res = await fetch(`${SYNC_URL}/v1/sync`, {
         method: 'POST',
@@ -121,22 +135,21 @@ async function run() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const response = (await res.json()) as SyncResponse;
       // The account may have been switched (restore) in the meantime.
-      if (readState()?.secret !== state.secret) return;
-      importData(sanitize(response.changes));
+      const latest = readState();
+      if (latest?.secret !== state.secret) return;
+      const incoming = sanitize(response.changes);
+      importData(incoming);
       since = response.cursor;
+      const sent = { ...latest.sent };
+      for (const key of Object.keys(changes)) sent[key] = unsent.marks[key]!;
+      // The answer comes last, since it is what the server holds now. Saved after each part, so a later failure doesn't send it again.
+      writeState({ ...latest, cursor: since, sent: { ...sent, ...marksOf(incoming) } });
     }
-    // Only now: if a part fails, the next sync sends everything again.
-    writeState({ ...readState()!, cursor: since, pushedAt: state.changedAt, syncedAt: Date.now() });
+    writeState({ ...readState()!, syncedAt: Date.now() });
     phase = 'idle';
   } catch {
     phase = 'failed';
   }
-}
-
-/** Called when a new record or the career has been saved locally. */
-export function localChanged() {
-  writeState({ ...account(), changedAt: Date.now() });
-  void syncNow();
 }
 
 /**
@@ -145,7 +158,7 @@ export function localChanged() {
  */
 export function restore(secret: string) {
   saveCareer(loadCareer().career, 0);
-  writeState({ secret, cursor: 0, changedAt: Date.now(), pushedAt: 0 });
+  writeState({ secret, cursor: 0 });
   return syncNow();
 }
 

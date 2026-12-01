@@ -1,4 +1,5 @@
-import { accountIdFor, batches, isSecret, newSecret, recordKey, replaces, sanitize, type AccountData, type Stamped, type StageRecord } from '../src/account/protocol';
+import { createServer } from 'vite';
+import { accountIdFor, batches, isSecret, newSecret, recordKey, replaces, sanitize, type AccountData, type Stamped, type StageRecord, type SyncRequest } from '../src/account/protocol';
 import { recoveryKey, secretFromKey } from '../src/account/recoveryKey';
 import { FULL_STAGES, STAGES, type StageDef } from '../src/physics/stage';
 import { loadGhosts, loadRecord, saveRecord } from '../src/records';
@@ -123,6 +124,67 @@ function check(name: string, ok: boolean, detail: string) {
   saveRecord(stage('D'), run(60));
   await new Promise((r) => setTimeout(r, 0));
   check('IndexedDB refuses', !!inLocal('D').ghost, 'ghost kept in localStorage');
+}
+
+// 5. A sync sends only what the server lacks. sync.ts reads Vite's env, so Vite loads it; the server is faked,
+// but merges with the real rules.
+{
+  const server = new Map<string, { stamped: Stamped; seq: number }>();
+  let seq = 0;
+  let offline = false;
+  let sentKeys: string[] = [];
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    if (offline) throw new Error('offline');
+    const { since, changes } = JSON.parse(init.body as string) as SyncRequest;
+    sentKeys.push(...Object.keys(changes));
+    seq++;
+    for (const [k, v] of Object.entries(changes)) if (replaces(k, v, server.get(k)?.stamped)) server.set(k, { stamped: v, seq });
+    return Response.json({ cursor: seq, changes: Object.fromEntries([...server].filter(([, e]) => e.seq > since).map(([k, e]) => [k, e.stamped])) });
+  }) as typeof fetch;
+
+  process.env.VITE_SYNC_URL = 'http://sync.test';
+  const vite = await createServer({ configFile: false, appType: 'custom', logLevel: 'error', server: { middlewareMode: true, ws: false, watch: null } });
+  const { syncNow, restore, syncStatus } = (await vite.ssrLoadModule('/src/account/sync.ts')) as typeof import('../src/account/sync');
+
+  const [first, second] = STAGES;
+  const whole = FULL_STAGES[0]!;
+  const store = (stage: StageDef, time: number) => localStorage.setItem(`rally.best.${stage.name}`, JSON.stringify({ time, splits: [], version: stage.version }));
+  const storeCareer = (updatedAt: number) => localStorage.setItem('rally.career', JSON.stringify({ career: { money: 100, garage: {} }, updatedAt }));
+  /** The keys one sync sends. */
+  const sync = async (run = syncNow) => {
+    sentKeys = [];
+    await run();
+    return sentKeys.sort().join();
+  };
+  const keys = (...k: string[]) => k.sort().join();
+  const all = keys('career', recordKey(first!), recordKey(whole));
+  const expect = (name: string, got: string, want: string) => check(name, got === want, got || 'nothing');
+
+  store(first!, 90);
+  store(whole, 500);
+  storeCareer(5);
+  // As saved by earlier versions, which counted everything as sent.
+  localStorage.setItem('rally.account', JSON.stringify({ secret: newSecret(), cursor: 0, changedAt: 1, pushedAt: 1 }));
+  expect('first sync after the update sends all', await sync(), all);
+  expect('nothing changed', await sync(), '');
+  storeCareer(6);
+  expect('only the career', await sync(), 'career');
+
+  store(first!, 85);
+  offline = true;
+  await sync();
+  check('offline', syncStatus().phase === 'failed', syncStatus().phase);
+  offline = false;
+  expect('sent when back online', await sync(), recordKey(first!));
+
+  server.set(recordKey(second!), { stamped: [JSON.stringify({ time: 70, splits: [], version: second!.version }), 1], seq: ++seq });
+  await sync();
+  check("another device's record", !!localStorage.getItem(`rally.best.${second!.name}`), 'imported');
+  expect('not sent back', await sync(), '');
+
+  // The restored account's career replaces this device's, so only the records go.
+  expect('restore sends the records', await sync(() => restore(newSecret())), keys(recordKey(first!), recordKey(second!), recordKey(whole)));
+  await vite.close();
 }
 
 if (failures) {

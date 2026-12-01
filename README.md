@@ -333,9 +333,10 @@ per account) stores the account under the SHA-256 of the secret and never sees t
 Under Konto in the main menu are the recovery key (Crockford base32 with a checksum, so a
 mistyped key is rejected) and "Återställ med nyckel", which switches account and brings the records along.
 
-What is synced is the best time, splits and ghost per track. The key contains the track's
+What is synced is the career and the best time, splits and ghost per track. The key contains the track's
 version epoch, and the server always keeps the lowest time, so a record is never overwritten by a
-worse run from another device. Without `VITE_SYNC_URL` the account exists only locally.
+worse run from another device. The browser remembers what the server has and sends only what differs;
+a new or restored account sends everything once. Without `VITE_SYNC_URL` the account exists only locally.
 
 ```sh
 cd sync && npm install

@@ -1,7 +1,7 @@
 /** The career menus: overview with daily bonus, garage with upgrades, and car dealer. */
 
 import type { CareerState, HistoryEntry } from "../account/protocol";
-import { localChanged } from "../account/sync";
+import { syncNow } from "../account/sync";
 import type { PickOptions, Showroom } from "../carSelect";
 import { applause, coins, showMenu } from "../menu";
 import { confetti } from "../confetti";
@@ -87,7 +87,7 @@ const nameOf = (m: CarModel) => m.make().name;
 /** Saves a changed career and syncs it with the account. */
 export function commit(career: CareerState) {
   saveCareer(career);
-  localChanged();
+  void syncNow();
 }
 
 /** Owned cars. The upgrades are read when the car is built, so garage purchases show up immediately. */

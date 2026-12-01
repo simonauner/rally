@@ -7,7 +7,7 @@ import { SURFACES, TYRE_GRIP, TYRE_NAMES, type SurfaceId, type TyreType } from '
 import type { CarModel } from './physics/params';
 import { adjustUpgrade, levelOf, settingOf, upgradesFor, type Upgrade } from './career/career';
 import { loadCareer, saveCareer } from './career/store';
-import { localChanged } from './account/sync';
+import { syncNow } from './account/sync';
 
 /** ?vader=regn|dimma|snöfall forces a weather for debugging. */
 export const forcedWeather = () =>
@@ -96,7 +96,7 @@ export async function pickSetting(car: string, u: Upgrade): Promise<string | nul
   const result = adjustUpgrade(career, car, u.id, pick);
   if (result === 'unknown') return null;
   saveCareer(result);
-  localChanged();
+  void syncNow();
   return u.settings![pick]!.name;
 }
 

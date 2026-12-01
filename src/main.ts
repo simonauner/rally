@@ -10,7 +10,7 @@ import { Controls } from './input';
 import { applause, showLoading, showMenu } from './menu';
 import { confetti } from './confetti';
 import { menuScene, type MenuScene } from './menuScene';
-import { account, localChanged, restore, startSync, syncAvailable, syncStatus } from './account/sync';
+import { account, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
 import { brakeAlongRoad } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
@@ -857,7 +857,7 @@ async function main() {
       if (!best || timer.time < best.time) {
         best = { time: timer.time, splits: [...timer.splits], ghost: recorder.data() };
         saveRecord(stage.def, best);
-        localChanged();
+        void syncNow();
       }
     }
     // The finish window closed before this car got there (shown once its menu is closed, if open).

@@ -243,6 +243,17 @@ export function sanitize(input: unknown): AccountData {
 export const recordOf = (stamped: Stamped | undefined) => (stamped ? parseRecord(stamped[0]) : null);
 
 /**
+ * Per key, the number that decides whether the server takes another value (see replaces): when the career was
+ * changed, or a record's stage time. A device sends a key when its number differs from the server's.
+ */
+export type Marks = Record<string, number>;
+
+/** The marks of sanitized data. */
+export function marksOf(data: AccountData): Marks {
+  return Object.fromEntries(Object.entries(data).map(([key, stamped]) => [key, key === CAREER_KEY ? stamped[1] : recordOf(stamped)!.time]));
+}
+
+/**
  * Should `incoming` replace `existing` under `key`? For records the lowest time wins, regardless of
  * device or arrival order, so a record is never overwritten by a worse run.
  * For the career the latest change wins.
