@@ -122,8 +122,8 @@ def blur(a, sigma):
 
 
 def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=None, recesses=(), whole=False,
-        seal=False, pin=(), thin=False, reach=REACH, pivot=0.0, degree=4, rough=0.02, margin=None, proud=0.0,
-        tolerance=0.002, limit=300):
+        seal=False, pin=(), even=7, thin=False, reach=REACH, pivot=0.0, degree=4, rough=0.02, margin=None,
+        proud=0.0, tolerance=0.002, limit=300):
     """
     Replaces the panel `name`, drawn in `view` as the four sides `plan`, with a patch of the part's `colour` put
     into the part `part` (if that is not one of the shell's 'body' parts but a loose one, a lamp's lens, the patch
@@ -137,8 +137,11 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     `depth`. `inner` is how far in from the outline the floor starts (0.7 of the way from the middle unless given),
     and `floor` the floor's colour where it is not the wall's (a fuel flap: a painted floor just inside a black
     wall). pin is the sides (0 to 3, as in `plan`) along which the patch takes the shell's
-    height as it is now; with source=None the patch is ruled between two such sides. reach is how far from the
-    panel's surface the shell's faces count as the old panel (less where a wheel arch's liner lies close behind).
+    height as it is now; with source=None the patch is ruled between two such sides. even is how many points, a
+    centimetre apart, that height is evened out over along the side (7 unless given; 1 where the neighbours are
+    patches already and a side is short and steep, a pillar's foot, whose shape the mean would flatten). reach is
+    how far from the panel's surface the shell's faces count as the old panel (less where a wheel arch's liner lies
+    close behind).
     degree is the polynomial's (4 unless given; more for a panel with a marked profile, a bumper), and rough how
     far off the polynomial the source may be and still be the panel (20 mm unless given; a bumper's shoulder is
     further); a tenth of it is how far off the blurred detail it may be. margin is how far past the outline the fit
@@ -260,9 +263,9 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
             # 9 points round it is given that median (mirrored past the ends, so an end can be told apart too).
             near = np.median(np.lib.stride_tricks.sliding_window_view(np.pad(h, 4, mode='reflect'), 9), axis=1)
             h = np.where(np.abs(h - near) > 0.02, near, h)
-            # Then evened out along the side (the mean of 7): the old mesh beside a patch is lumpy, and a patch
-            # that follows every lump never gets within its tolerance.
-            h = np.convolve(np.pad(h, 3, mode='edge'), np.ones(7) / 7, mode='valid')
+            # Then evened out along the side (the mean of `even`): the old mesh beside a patch is lumpy, and a
+            # patch that follows every lump never gets within its tolerance.
+            h = np.convolve(np.pad(h, even // 2, mode='edge'), np.ones(even) / even, mode='valid')
             lifts[k] = h - bare(sides[k])
 
     def surface(p):
