@@ -63,10 +63,14 @@ lid's front edge. Its ends run under the front corners of the wing's end plates,
 The boot lid turns a quarter turn from its top to its rear face and is one patch seen from behind and above, in
 the view tipped up 45 degrees: between a line just behind the deck patch's rear edge and the tail patch's upper
 edge, both read off the model, and the lid's side edges. The source has the wing on it, which hides the lid from
-there, so the lid is fitted to the source without the wing's triangles. The wing's feet and the inner walls of its
-end plates, which the old lid had the stumps of, are carried down into the lid instead: the wing's lower edge is
-moved down under the lid's surface. The block between the feet is a wedge of six triangles that rises out of the
-lid, and the lump the source has for a badge on the lid's rear face is left out.
+there, so the lid is fitted to the source without the wing's triangles. The block between the wing's feet is a
+wedge of six triangles that rises out of the lid, and the lump the source has for a badge on the lid's rear face
+is left out.
+
+The wing's feet and end plates, which the old body had the stumps of, are carried down into the body instead: the
+wing's lower edge is moved down under all it stands on. Under an end plate the stump was all the old mesh there
+was, between the lid, the deck, the shoulder and the corner: it is taken out, and the hole gets a lid on the points
+of those patches' edges, which shows when the wing has fallen off.
 
 A sill is a patch seen from the side, under the doors and as far as the wings' lower edges go along it either
 way: from the doors' lower edge down to where it turns in under the car, a line measured on the source. Its ends
@@ -198,12 +202,14 @@ DECK_REAR = (0.62, -1.886)
 # and side edge (convert.py's BOOT), and the wing as convert.py takes it off the body (WING_Z, WING_Y, WING_PLATE_Z
 # and WING_PLATE_X). The block between the wing's feet: its half width and, car (z, y), its top's front end, its
 # top's rear end and the foot of its rear wall, the first and the last sunk into the lid. The height the wing's
-# lower edge is carried down to, under the lid's surface all the way.
+# lower edge is carried down to, under the surface it stands on all the way. What an end plate stands on, seen from
+# above: how far out and how far back it reaches, and the height its stump begins above.
 LID = ('tilt', 45, 90)
 BOOT = (-1.89, 0.33, 0.62)
 REAR_WING = (-1.98, 0.56, -1.83, 0.60)
 BLOCK = (0.165, [(-1.96, 0.534), (-2.185, 0.521), (-2.195, 0.48)])
-WING_FOOT = 0.45
+WING_FOOT = 0.33
+UNDER_PLATE = ((0.612, 0.74), (-2.21, -1.805), 0.47)
 # The line a sill turns in under the car at, 5 mm above it: its heights at its rear and front ends, and the points
 # between.
 SILL_ENDS, SILL_LOW = (-0.365, -0.37), [(-0.9, -0.35), (-0.7, -0.333), (-0.2, -0.333), (0.1, -0.34), (0.5, -0.34),
@@ -301,11 +307,11 @@ WING = [over_arch(ARCHES[0], (FRONT, SILL), WING_FRONT), [(WING_FRONT, OVER_BUMP
 QUARTER = [over_arch(ARCHES[1], REAR[1], QUARTER_END), [(QUARTER_END, OVER_BUMPER), QUARTER_TOP[0]], QUARTER_TOP, REAR]
 
 
-def laid(side, keep):
-    """The points on the edges of the patches laid in the body so far, on one side: (z, x counted outwards, y) from
-    the rear forwards, for those keep(z, x, y) picks."""
+def laid(side, keep, part='body'):
+    """The points on the edges of the patches laid in the body (or another part) so far, on one side: (z, x counted
+    outwards, y) from the rear forwards, for those keep(z, x, y) picks."""
     bm = bmesh.new()
-    bm.from_mesh(bpy.data.objects['body'].data)  # Blender X = x, Y = -z, Z = y
+    bm.from_mesh(bpy.data.objects[part].data)  # Blender X = x, Y = -z, Z = y
     patch = bm.faces.layers.int['patch']
     rim = {v for e in bm.edges if len(e.link_faces) == 1 and e.link_faces[0][patch] for v in e.verts}
     points = sorted(p for p in ((-v.co.y, side * v.co.x, v.co.z) for v in rim) if keep(*p))
@@ -402,12 +408,41 @@ bm.free()
 wing = bpy.data.objects['wing']
 bm = bmesh.new()
 bm.from_mesh(wing.data)
-for v in {v for e in bm.edges if e.is_boundary for v in e.verts}:
+# A point a millimetre above the cut would stay up there with a sliver's normal, and shade the wall as if a pin
+# stood by it.
+cut = [v for v in bm.verts if (wing.matrix_world @ v.co).z < REAR_WING[1] + 0.005]
+bmesh.ops.remove_doubles(bm, verts=cut, dist=0.003)
+for v in [v for v in bm.verts if v.is_boundary]:
     p = wing.matrix_world @ v.co
-    if abs(p.x) < BOOT[2] + 0.01 and -p.y < BOOT[0] + 0.005:  # an end plate's inner wall runs just outside the lid
-        p.z = WING_FOOT
-        v.co = wing.matrix_world.inverted() @ p
+    p.z = WING_FOOT
+    v.co = wing.matrix_world.inverted() @ p
 bm.to_mesh(wing.data)
+bm.free()
+# Under an end plate: the stump goes, and the hole between the patches round it gets a lid on their edges' points.
+(near, far), (rear, front), low = UNDER_PLATE
+body = bpy.data.objects['body'].data
+bm = bmesh.new()
+bm.from_mesh(body)
+patch = bm.faces.layers.int['patch']
+stump = [f for f in bm.faces for c in [f.calc_center_median()]  # Blender X = x, Y = -z, Z = y
+         if not f[patch] and near < abs(c.x) < far and rear < -c.y < front and c.z > low]
+bmesh.ops.delete(bm, geom=stump, context='FACES')
+for side in (1, -1):
+    ring = laid(side, lambda z, x, y: near < x < far and rear < z < front and y > low)
+    inner = min(ring, key=lambda p: p[1])[0]  # where the corner's patch meets the lid's edge
+    ring += laid(side, lambda z, x, y: x > BOOT[2] - 0.001 and z > inner, 'body_bootlid')
+    z, x = np.mean(ring, axis=0)[:2]
+    ring.sort(key=lambda p: math.atan2(p[0] - z, p[1] - x))  # round the hole
+    ring = [p for p, q in zip(ring, ring[-1:] + ring[:-1]) if math.dist(p, q) > 0.005]
+    face = bm.faces.new([bm.verts.new((side * x, -z, y)) for z, x, y in ring])
+    face.normal_update()
+    if face.normal.z < 0:
+        face.normal_flip()
+    face.material_index = [m.name for m in body.materials].index('paint')
+    face[patch] = 1
+    face.smooth = True
+    bmesh.ops.triangulate(bm, faces=[face])
+bm.to_mesh(body)
 bm.free()
 # A sill ends where over_arch() takes the wings' lower edges off it.
 rear, front = (z + way * math.sqrt(r * r - (SILL - y)**2) for (z, y, r), way in zip(ARCHES[::-1], (1, -1)))
