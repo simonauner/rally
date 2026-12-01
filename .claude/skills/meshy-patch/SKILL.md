@@ -183,6 +183,17 @@ are about.
   the other gets four rows and stripes. If a patch ends at its `limit` far outside its tolerance, with many
   columns and few rows, it is one of these two.
 
+A C-pillar is a patch in the same tipped view, between two windows' edges. Read those off the model: the glass
+patches' edge points that lie beside the lines the glass was drawn along (panels.py's laid() and beside(), with
+12 mm of reach, since fit() rounds the corners of what is drawn). Its foot ends on the line the shoulder's patch
+ends at, so the two share that line in the view they share.
+
+When a flap stands across a patch in the finished model, find the step that made it before changing the patch:
+render the model after each step of the chain (keep a copy of the .blend after each). The Sora's C-pillar got
+one from blender/slivers.py, which turned diagonals over inside patches; it leaves patches alone now. Two
+things that looked guilty and were not: the weld, and the thinning, which moves no point of a patch (count the
+patch points that changed place between two stages to prove it).
+
 A sill is such a strip too, seen from the side: from the doors' lower edge down to where it turns in under the
 car, between the wings' lower edges' ends. Measure that lower line on the source, not on the game model, and
 stay 5 mm above it: a ray that passes under the sill hits the car's far side, and fit() then reports a patch
@@ -197,9 +208,8 @@ Not built yet. Do not improvise these in the middle of a car; report them as the
   angle all the same; fit() measures against the fitted surface, not the source.)
 - The other wide strips the patches leave between them (the pillars, the cowl, the corners where three patches
   meet): thinning crumples a narrow strip, and it shows in a close render. Each needs a patch of its own as above.
-- What is left round the Sora's rear shoulders: the C-pillars' feet ahead of them, the corners between them, the
-  tail's patch and the wing's end plates, the deck between the rear screen and the boot lid, and the lid itself,
-  which the wing stands on.
+- What is left round the Sora's rear shoulders: the corners between them, the tail's patch and the wing's end
+  plates, the deck between the rear screen and the boot lid, and the lid itself, which the wing stands on.
 - A panel under another part (a boot lid under its wing): the rays from above hit the wing, and the wing's stays
   stand on the old faces. Wipers that lie inside the windscreen's outline go with the old glass; tell the user.
 
