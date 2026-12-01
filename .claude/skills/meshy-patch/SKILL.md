@@ -1,0 +1,219 @@
+---
+name: meshy-patch
+description: Rebuild panels of a car converted from an AI-generated (Meshy) mesh as patches of few polygons bent to fit the car's smoothed high-resolution source - glass, roof, bonnet and sunk details such as an air vent - to get rid of lumps and cut the triangle count for the browser. Use whenever the user wants a converted car's model lighter or cleaner panel by panel ("färre polygoner", "lågpoly", "byt ut rutorna/taket/huven", "passa in lappar", "gör som på Hoshi"), hands over a car's high-resolution Meshy .blend for this, or asks for another car to get the treatment the Hoshi 2.0 4WD got. One agent per car; several can run side by side.
+---
+
+# Rebuild a converted car's panels as fitted patches
+
+Arguments: the car (body id, e.g. `soraTurbo`) and the path to its high-resolution source: the Meshy .blend with one
+dense mesh (hundreds of thousands of vertices) of the same generation the game model was converted from. Ask for
+whichever is missing. Without that source there is nothing to fit to; say so and stop.
+
+Why this exists: the converted models are lumpy and heavy (the Hoshi was ~49k triangles), and the game loads in a
+browser. Smoothing the decimated mesh in place (the meshy-smooth skill) fights its uneven triangles and trades away
+detail. Here each panel is instead replaced by a simple grid that starts as two triangles and is refined only until
+it lies within tolerance of the smoothed source. The aim is a shape that resembles the car with as few polygons as
+possible, not a copy of the source's every wobble. Details in a panel are made the same way, from the source, never
+kept from the old mesh.
+
+The worked examples are the Hoshi 2.0 4WD (blender/hoshi4wd/glass.py and panels.py: glass, roof and bonnet with a
+vent, on a model converted earlier) and the Sora 2.0 Turbo (blender/soraTurbo/: the whole game model rebuilt from
+its source, then the glass). Read them and blender/patch.py's docstring before starting; write the new car's
+scripts after them.
+
+Blender: /Applications/Blender.app/Contents/MacOS/Blender, run with `-b --disable-autoexec`. Coordinates are the
+car's (x left, y up, z forward); Blender X = x, Y = -z, Z = y.
+
+## What is proven, and what is not
+
+Glass works on every car tried: windscreen, rear screen, door and quarter windows (no `detail`; `seal=True` where
+the old glass was coloured wider than the new).
+
+A door's skin works too (the Sora's, blender/soraTurbo/panels.py): from the sill to 15 mm under the belt, between
+the door's seams, with the handle as a recess. Stop under the belt: the ledge the glass stands on must stay, or a
+slit opens between skin and glass.
+
+A painted panel works only when the source gives it an edge to end on. On the Hoshi the roof has seams along its
+sides and the bonnet has shut lines all round, and both came out well (`detail=0.015`; the bonnet as a part of its
+own with `whole=True`; its air vent with `recesses`). On a first source tried for the Sora neither held: the roof
+rounded straight down into frameless glass and the bonnet ran into the wings without a line. Draw the seam map
+(step 2) before promising a panel. Without a seam on the source, stop and report; do not draw the outline
+somewhere convenient.
+
+A bonnet with what the car is known by on it works (the Sora's, blender/soraTurbo/panels.py). Its front edge is
+no seam but a drop to the grille and the lamps: end the patch 12 mm behind the drop (find it per x on the source;
+at the drop itself the hole takes the lip's wall with it and the lamp's black shows). The details then come in
+three forms, in rising cost, all with their outlines measured on the source and given to fit(), because a point
+to search from finds nothing in louvres or in a shape that fades into the panel:
+
+- an outline as one polygon in `recesses`: a tray, or for what stands up, a lid lying on the source;
+- four sides and a limit of triangles in `recesses`: a patch of its own grown on the source as it is, for a scoop
+  with its mouth (the Sora's, 280 triangles); colour its mouth afterwards, from the lines you measured;
+- `vents`: a tray with slats, for a louvred vent. The source's louvres are ripples of a few millimetres, so only
+  their number comes from it; the slats get the palette's 'dark' against the tray's 'black', or nothing shows.
+
+Ask the user which details are the car's marks before spending triangles on them; the Sora's vents and scoop got
+36 and 280 triangles on request, after 12 and 60 looked too plain.
+
+Not built yet. Do not improvise these in the middle of a car; report them as the next step instead:
+
+- A panel with no seam to end on (above), and a panel that turns more than ~45 degrees away from its view before it
+  ends. A patch is a height field seen from 'top' or 'side'. (A shoulder that rolls in at a panel's edge is kept
+  now: a large piece that stands off the fitted surface counts as the panel's own shape. Check the rim from a low
+  angle all the same; fit() measures against the fitted surface, not the source.)
+- Wings, bumpers, and anything that wraps round a corner.
+- A strip between two patches (the cowl between bonnet and windscreen): its edges would have to take their
+  heights from the neighbours, or a slit opens that shows through the car.
+- A panel under another part (a boot lid under its wing): the rays from above hit the wing, and the wing's stays
+  stand on the old faces. Wipers that lie inside the windscreen's outline go with the old glass; tell the user.
+
+## When the source is another generation than the game model
+
+Then nothing can be patched onto the old game model, however good the source: a patch would lie centimetres from
+its neighbours. If the user wants that source anyway, the whole game model is rebuilt from it, as the Sora's was.
+It replaces the car's look and measurements, so it is the user's decision, never a way round a failed alignment.
+
+- blender/soraTurbo/base.py: the smoothed source at real size in the game's frame, the wheels cut loose (Meshy's
+  dense meshes have them grown into the body), the arches closed, the body thinned to about 90,000 triangles.
+  Read the wheel centres off a side seam map first and refine them on the tread's lower arc; a blind circle fit
+  catches the arch.
+- convert.py after the Sora's: the colour fields bounded by planes measured on seam maps from four sides ('front'
+  and 'rear' too). On a dense mesh cut only the faces that lie on a colour or part edge, or every plane splits
+  thousands of faces. Leave the cabin as paint; glass.py lays the glass in, and a face-by-face glass colour only
+  leaves a ragged fringe round the patches.
+- tyre.py (blender/tyre.py) for a clean tyre, then glass.py. align_source.py still places the source for the
+  patches: it finds base.py's scale and shift again, to a tenth of a millimetre.
+- The physics and src/render/bodies/<carId>.ts follow the new model, as step 5 of the meshy-convert skill says,
+  and the old model's one-off scripts in blender/<carId>/ are deleted.
+- The Sora came out at about 113,000 triangles and a 1.6 MB model file, three times the older cars. Say so.
+
+## Working side by side with other agents
+
+Each car is independent, which is what makes this parallel: touch only `blender/<carId>/` and
+`src/render/models/<carId>.ts`. blender/patch.py, smooth_panels.py, align_source.py, seams.py and seam_map.py are
+shared by every car. If one of them needs a change, keep it additive (a new keyword with a default that leaves the
+other cars' calls as they are), make it its own commit, and say so in the report, so the branches merge. Start
+from a freshly fetched main in your own worktree, and give your dev server a port of its own.
+
+## Steps
+
+1. **Prepare the source.** Copy the user's file to a new folder in the scratchpad; never modify it. Smooth it in two
+   passes, then move it into the game model's frame:
+
+   ```sh
+   blender -b --disable-autoexec <copy.blend> -P blender/smooth_panels.py -- <fine.blend> 0.015 16 950
+   blender -b --disable-autoexec <fine.blend> -P blender/smooth_panels.py -- <smooth.blend>
+   blender -b --disable-autoexec <smooth.blend> -P blender/align_source.py -- blender/<carId>/<carId>.blend <source.blend>
+   ```
+
+   align_source.py prints how far the game model lies from the source (median, and the distance 90 % are within).
+   It stops above 5 mm: then the game model is another generation; tell the user rather than loosening the check.
+   The Hoshi gave 0.7 mm. A few millimetres with a long tail (the Sora: 2.7 mm, 90 % within 14 mm) means later
+   scripts reshaped parts of the car, usually the sides, bumpers and tail. That is fine for the panels that still
+   lie on the source; fit()'s first line for each panel shows whether they do. align_source.py also assumes the
+   source's front points to -X with +Z up.
+
+2. **Look before measuring.** Draw seam maps of the source, from above and from each side:
+
+   ```sh
+   blender -b --disable-autoexec <source.blend> -P blender/seam_map.py -- top -0.9 0.9 0.4 2.0 <bonnet.png>
+   ```
+
+   A shut line is a thin dark line with coordinates to read off the grid. The maps answer most outline questions
+   at once: where the real panels end (often not where the game model's parts were cut), which panels have a seam
+   at all, and where to point seams.py. Render the game model too, with blender/render.py (it takes close-ups as
+   `name:yaw:pitch:distance:x:y:z`), for the "before".
+
+3. **Draw each panel's outline** as four sides in order round it, each a list of points in the panel's view: 'top'
+   as car (x, z), 'side' as car (z, y).
+   - Glass: if the car's own scripts drew the glass along outlines in a view (the Hoshi's screens.py and
+     side_windows.py), reuse them, split into four sides. An older conversion coloured its glass by planes and
+     straight zone lines instead; then draw the opening from the seam map. Either way the outline should lie on
+     the source's opening within a centimetre or two.
+   - Paint: measure the seams with blender/seams.py (see its docstring), every 5-10 cm. Put an outline on a real
+     seam: the patch is not welded to its neighbours, so its rim shows as a crease, which is right on a seam and
+     wrong in the middle of a surface.
+   - The patches are the same on both sides of the car, so take the mean of the two sides' measurements. On a good
+     source they agree within millimetres; where they differ by a centimetre the source is lopsided, and the
+     report should say so.
+   - Do not take an outline from the old mesh's faces. They are ragged and lopsided (wipers eat into the glass).
+   - A panel across the car is given as one half mirrored (copy `mirrored()` from the Hoshi's panels.py). Where the
+     two halves' measurements meet in a point in the middle, add a point or two so the edge is round there.
+   - Corners go where the outline really turns. A three-sided window gets its fourth corner on the long curve.
+
+4. **Write the car's scripts** after the examples: `blender/<carId>/glass.py` and, if the car has panels to do,
+   `panels.py`, each a list of `fit(...)` calls with a docstring saying how to run it and where the outlines come
+   from. They take `-- <source.blend> [out.blend]`.
+
+5. **Run on a copy first** (`cp` the car's .blend to the scratchpad and pass an out.blend). Read what fit() prints
+   for each panel:
+   - "within N mm (rms) of the source": for glass 1-2 mm is normal and wanted, the patch is smoother than the
+     source; never give glass `detail` (it turns wavy and takes twice the triangles). A painted panel gets
+     `detail=0.015` and should then read well under a millimetre.
+   - "without the N % that stands off it": the wipers, a mirror in front of the glass, a vent. On glass, a large
+     share (a quarter) means the outline runs outside the opening. On a painted panel, more than a few per cent
+     that no detail explains means the surface dropped part of the panel itself: stop, see "not built yet".
+   - the triangles and "mm off at most": the tolerance is 2 mm and the limit 300 triangles. A panel that stops at
+     the limit short of the tolerance may get a higher limit (the Hoshi's bonnet has 500) if the budget allows.
+
+   Then render before and after with close-ups of every panel and, above all, its rim from a low angle: the
+   printed numbers do not show a patch that floats above its neighbours. Look for that, for holes, slits that
+   show the background, leftovers of the old panel beside the new one, damage to a patch made earlier, and a
+   detail that came out as the wrong shape. Apply only what looks right.
+
+6. **Apply to the real .blend**, export and check:
+
+   ```sh
+   blender -b --disable-autoexec blender/<carId>/<carId>.blend -P blender/<carId>/glass.py -- <source.blend>
+   blender -b --disable-autoexec blender/<carId>/<carId>.blend -P blender/<carId>/panels.py -- <source.blend>
+   blender -b --disable-autoexec blender/<carId>/<carId>.blend -P blender/export.py
+   ```
+
+   Each script runs once: a second run cuts the new patches again. To redo, `git checkout` the .blend first (or
+   keep a copy of it from before the step). The .blend should come out about the size it was: if it grew by
+   megabytes, something of the source was saved into it (its textures carry the real car's badges); do not keep
+   that file. Then run the checks in CLAUDE.md and look at the car in the game: `npx vite --port <a free port>
+   --strictPort`, open `/?webgl`, and go Karriär -> Bilhandlare, where every car turns on a turntable whether it
+   is owned or not (a fresh browser profile first shows two onboarding dialogs, and the button reads
+   "Bilhandlare: köp din första bil"). The car is small there, so this catches gross faults only.
+
+7. **Thin what is not a patch** with blender/reduce.py, which leaves the patches alone: the paint to within 1 mm
+   (`-- 1`; at 1.5 mm and more the Sora's panels creased again, which is what this work is there to remove), and
+   the colours whose shape hardly shows much harder (`-- 15 black` for underbody, arch insides and grille meshes,
+   which were 42 % of the Sora's triangles; then the rim's and the lamps' colours at 2-3 mm). What lies right
+   under a loose part stays as it is: the black under a lamp, thinned, shows through the lens as specks. Then
+   blender/slivers.py, and export. After thinning the paint a patch saves little in triangles (the Sora's bonnet,
+   7,000 before thinning, took the total down by only 800); what it gives is the even surface.
+
+8. **Deliver**: a table per panel with triangles before and after and the largest deviation, the car's total before
+   and after, before/after renders (stack them with `ffmpeg -i a.png -i b.png -filter_complex vstack out.png` and
+   say which is which), what changed besides the surface (wipers gone, an outline that moved to the real shut
+   line, a detail simplified), and the panels you stopped at and why. Commit when the user asks, the car's
+   scripts, .blend and exported .ts together.
+
+## Pitfalls
+
+- The game model's bonnet part is usually cut by straight planes inside the real shut lines. Follow the source's
+  shut lines and pass `whole=True`: what the old part had outside the new one goes back to the shell 'body'.
+- The total drops less than the panels' sum, because cutting the old mesh along a patch's rim splits its triangles.
+- A recess's outline is found from a point inside it. If fit() prints a recess of four points or a depth near
+  zero, the point lies on the surface (a bar across the vent); move it.
+- Glass that stops short of its opening leaves paint where glass should be, most visibly along the A-pillar. A
+  windscreen's lower corners turn back round the cowl's end to the pillar's foot, and a door glass's front edge
+  runs higher than a straight line from belt to roof. These edges are 0-0.2 mm deep on the source, too faint for
+  seams.py: read them off a seam map zoomed on the pillar (a narrow range gives a large picture), from above and
+  from the side, and look at the pillar in the after-render.
+- seams.py prints the deepest dip in its range, whatever it is: pointed at the wrong place it returns the car's
+  silhouette or a wiper, tens of millimetres "deep". Take the range from the seam map.
+- The source's file name carries the real car's name. Keep it out of the repo, the scripts' comments and the
+  captions; the cars are fictional.
+- In zsh, pass render.py's views as an array (`V=(a:... b:...)`), or they arrive as one argument.
+- Scratch .py files that read the downloaded source run with Blender's own Python; keep them in a folder apart
+  from the source.
+
+## Rules
+
+- English in code, comments and commits; chat may be Swedish.
+- A script in the repo for every change to the .blend, so it can be reviewed and redone. After it has run, the
+  .blend is the source: never rebuild it from the scripts over later hand edits.
+- Stop other processes only by PID or port, never by name: other checkouts run the same commands.

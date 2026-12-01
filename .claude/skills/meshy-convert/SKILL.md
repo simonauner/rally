@@ -27,7 +27,7 @@ physics src/physics/params.ts.
 
 ## Reference implementation
 
-blender/soraTurbo/convert.py did this for the Sora 2.0 Turbo. Copy it to blender/<carId>/convert.py and change the
+blender/volpeTurbo/convert.py did this for the Volpe 2.0 Turbo. Copy it to blender/<carId>/convert.py and change the
 measurements; it writes blender/<carId>/<carId>.blend (the name must be <carId>.blend so blender/export.py writes
 src/render/models/<carId>.ts). Run it as `blender -b --factory-startup -P blender/<carId>/convert.py -- <model>`.
 (blender/henryTurbo4x4Meshy/ is an older conversion that still smooths, warps and borrows parts. Don't follow it.)

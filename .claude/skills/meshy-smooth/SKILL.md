@@ -5,6 +5,9 @@ description: Smooth out lumps in a panel of a car converted from an AI-generated
 
 # Smooth and reshape a panel of a converted Meshy car
 
+If the car's high-resolution source is at hand and the panel is glass, a roof or a bonnet, rebuild it with the
+meshy-patch skill instead: that also cuts the triangle count.
+
 Arguments: the car (body id, e.g. `henryTurbo4x4`) and the panel. The user usually attaches reference photos
 and may point at a reference .blend (the high-resolution Meshy model). Ask for the car or panel if missing.
 
