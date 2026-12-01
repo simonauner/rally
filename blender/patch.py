@@ -4,8 +4,9 @@ high-resolution source (blender/hoshi4wd/glass.py, panels.py). Import it from a 
 this folder (blender/) put on the path.
 
 The source is the car's high-resolution mesh in the game model's frame (blender/smooth_panels.py, then
-blender/align_source.py). A panel is drawn in one view, as in blender/outline.py: 'top' as car (x, z) or 'side' as
-car (z, y), on the left side (side=1) or the right (side=-1). Its outline is four sides in order round it, each a
+blender/align_source.py). A panel is drawn in one view, as in blender/outline.py: 'top' as car (x, z), 'side' as
+car (z, y), on the left side (side=1) or the right (side=-1), 'front' or 'rear' as car (x, y), or unrolled round
+the car's end, for a bumper with its corners (see frame()). Its outline is four sides in order round it, each a
 line of points; their corners are rounded (Chaikin's method, the ends kept), since they come from the few points
 they were measured at.
 
@@ -119,8 +120,8 @@ def terms(uv):
 def blur(a, sigma):
     """A grid blurred with a Gaussian of `sigma` cells."""
     k = np.exp(-0.5 * (np.arange(-int(4 * sigma), int(4 * sigma) + 1) / sigma)**2)
-    for axis in (0, 1):
-        a = np.apply_along_axis(np.convolve, axis, a, k / k.sum(), mode='same')
+    for axis in (0, 1):  # 'full' and cut, not 'same', which gives the kernel's length on a grid narrower than it
+        a = np.apply_along_axis(lambda x: np.convolve(x, k / k.sum())[len(k) // 2:len(k) // 2 + len(x)], axis, a)
     return a
 
 
@@ -161,7 +162,73 @@ def large(mask, cells=100):
     return out
 
 
-def grown(sides, outline, surface, target, lift, out, tolerance, limit, mirror):
+def frame(view, side=1):
+    """A view's ways between the car and its 2D: lift(2D points, heights) gives Blender points, flat(Blender
+    points) the 2D points and their heights, and facing(2D points) the way the panel faces at each.
+
+    'top', 'side', 'front' and 'rear' look along one axis. ('round', half, length, radius, end) is unrolled round
+    the car's front (end=1) or rear (end=-1), for a bumper with its corners and its returns to the wheel arches. Its
+    2D is (the distance along a guide line seen from above, counted from the car's middle to the left; y), and the
+    height is the distance out from the guide. The guide runs straight across at |z| = length out to |x| = half,
+    turns back through a quarter circle of `radius` and runs straight back along the side: where it is straight,
+    the first coordinate is the car's x, as in 'front' and 'rear'. Put it some centimetres inside the bumper all
+    the way round: the closer, the less the corners are stretched."""
+    if view == 'top':  # 2D (x, z) and the height y; Blender X = x, Y = -z, Z = y
+        def lift(uv, h):
+            return np.column_stack([uv[:, 0], -uv[:, 1], np.broadcast_to(h, len(uv))])
+
+        def flat(p):
+            return np.column_stack([p[:, 0], -p[:, 1]]), p[:, 2]
+    elif view == 'side':  # 2D (z, y) and the width x, counted outwards on either side
+        def lift(uv, h):
+            return np.column_stack([side * np.broadcast_to(h, len(uv)), -uv[:, 0], uv[:, 1]])
+
+        def flat(p):
+            return np.column_stack([-p[:, 1], p[:, 2]]), side * p[:, 0]
+    elif view in ('front', 'rear'):  # 2D (x, y) and the length z, counted outwards at either end
+        end = 1 if view == 'front' else -1
+
+        def lift(uv, h):
+            return np.column_stack([uv[:, 0], -end * np.broadcast_to(h, len(uv)), uv[:, 1]])
+
+        def flat(p):
+            return np.column_stack([p[:, 0], p[:, 2]]), -end * p[:, 1]
+    else:
+        _, half, length, radius, end = view
+        back = length - radius  # the quarter circles' middles lie at (+-half, back)
+        turn = radius * np.pi / 2
+
+        def parts(s):
+            """Along the guide: the side of the car, how far round the corner (0 to a quarter turn) and how far
+            back along the side."""
+            a = np.abs(s) - half
+            return np.where(s < 0, -1.0, 1.0), np.clip(a, 0, turn) / radius, np.maximum(a - turn, 0)
+
+        def lift(uv, h):
+            sign, angle, along_side = parts(uv[:, 0])
+            r = np.where(np.abs(uv[:, 0]) > half, radius + h, 0)
+            x = np.where(np.abs(uv[:, 0]) > half, sign * (half + r * np.sin(angle)), uv[:, 0])
+            z = np.where(np.abs(uv[:, 0]) > half, back + r * np.cos(angle) - along_side, length + h)
+            return np.column_stack([x, -end * z, uv[:, 1]])
+
+        def flat(p):
+            x, z = p[:, 0], -end * p[:, 1]
+            sign, a = np.where(x < 0, -1.0, 1.0), np.abs(x) - half
+            angle = np.arctan2(a, z - back)
+            s = np.where(a <= 0, x, sign * (half + np.where(z >= back, radius * angle, turn + back - z)))
+            h = np.where(a <= 0, z - length, np.where(z >= back, np.hypot(a, z - back) - radius, a - radius))
+            return np.column_stack([s, p[:, 2]]), h
+
+        def facing(uv):
+            sign, angle, _ = parts(uv[:, 0])
+            return np.column_stack([sign * np.sin(angle), -end * np.cos(angle), np.zeros(len(uv))])
+
+        return lift, flat, facing
+    out = lift(np.zeros((1, 2)), 1)[0] - lift(np.zeros((1, 2)), 0)[0]
+    return lift, flat, lambda uv: np.broadcast_to(out, (len(uv), 3))
+
+
+def grown(sides, outline, surface, target, lift, facing, tolerance, limit, mirror):
     """The grid between four sides, bent to `surface` and grown a column or a row at a time, through the place
     where it is furthest from the points `target` or from the outline, until it is within `tolerance` of them or
     another step would pass `limit` triangles. Gives the grid (its points, triangles, rim and the rim's segments'
@@ -188,6 +255,7 @@ def grown(sides, outline, surface, target, lift, out, tolerance, limit, mirror):
                 tri += [(a, b, c), (a, c, d)]
             else:
                 tri += [(a, b, d), (b, c, d)]
+        out = facing(p[list(tri[0])].mean(axis=0)[None])[0]
         if np.cross(pts[tri[0][1]] - pts[tri[0][0]], pts[tri[0][2]] - pts[tri[0][0]]) @ out < 0:
             tri = [x[::-1] for x in tri]  # facing out
         rim = np.vstack([bottom, right[1:], top[::-1][1:], left[::-1][1:-1]])
@@ -240,32 +308,28 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     into the part `part`. mirror=True keeps the patch the same on both sides of the car (a panel across it, seen
     from above). whole=True says the patch is all of the part: what is left of the part outside it goes to the
     shell 'body'. seal=True paints what is left of the old panel just outside the patch black (a window's seal).
-    recesses is a list of (a point in the detail, how far from it to look for its outline, its colour), or with
+    recesses is a list of (a point in the detail, how far from it to look for its outline, its colour; a pair of
+    colours gives the tray's floor the first and its walls the second), or with
     the detail's outline as a list of points in place of the point, or (the detail's four sides, the most
     triangles its own patch may get, its colour). vents is a list of (a louvred vent's four sides, its colour, its
     slats' colour); the slats run from the first side to the third.
     """
     co, tris = source
-    if view == 'top':  # 2D (x, z) and the height y; Blender X = x, Y = -z, Z = y
-        def lift(uv, h):
-            return np.column_stack([uv[:, 0], -uv[:, 1], np.broadcast_to(h, len(uv))])
+    lift, flat, facing = frame(view, side)
+    unrolled = not isinstance(view, str)
 
-        def flat(p):
-            return np.column_stack([p[:, 0], -p[:, 1]]), p[:, 2]
-    else:  # 2D (z, y) and the width x, counted outwards on either side
-        def lift(uv, h):
-            return np.column_stack([side * np.broadcast_to(h, len(uv)), -uv[:, 0], uv[:, 1]])
-
-        def flat(p):
-            return np.column_stack([-p[:, 1], p[:, 2]]), side * p[:, 0]
-    out = lift(np.zeros((1, 2)), 1)[0] - lift(np.zeros((1, 2)), 0)[0]  # the way the panel faces
+    def turned(points, faces):
+        """Triangles turned to face out of the panel."""
+        out = facing(flat(points[np.array(faces)].mean(axis=1))[0])
+        return [t if np.cross(points[t[1]] - points[t[0]], points[t[2]] - points[t[0]]) @ n > 0 else t[::-1]
+                for t, n in zip(faces, out)]
 
     sides = [rounded(s) for s in plan]
     outline = np.vstack([s[:-1] for s in sides])
 
     # The source's height on a grid inside the outline, by rays cast on it from outside.
     uv, h = flat(co)
-    near = np.all((uv > outline.min(axis=0) - 0.1) & (uv < outline.max(axis=0) + 0.1), axis=1) & (h > 0)
+    near = np.all((uv > outline.min(axis=0) - 0.1) & (uv < outline.max(axis=0) + 0.1), axis=1) & (h > (-0.2 if unrolled else 0))
     tree = BVHTree.FromPolygons(co.tolist(), tris[near[tris].all(axis=1)].tolist())
     lo = outline.min(axis=0)
     shape = np.ceil((outline.max(axis=0) - lo) / STEP).astype(int) + 1
@@ -273,7 +337,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
 
     def cast(p):
         """The source's height at 2D points, nan where it has none."""
-        hits = [tree.ray_cast(Vector(x), Vector(-out))[0] for x in lift(p, 3)]
+        hits = [tree.ray_cast(Vector(x), Vector(-n))[0] for x, n in zip(lift(p, 3), facing(p))]
         return np.array([np.nan if x is None else flat(np.array([x]))[1][0] for x in hits])
 
     got = inside(outline, dense)
@@ -283,7 +347,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     height[~got] = 0
     # The details given by their outlines, and two centimetres round them, are not the panel's surface.
     given = np.zeros(len(dense), bool)
-    for where, _, _ in list(recesses) + list(vents):
+    for where, *_ in list(recesses) + list(vents):
         if ring_of(where) is not None:
             given |= inside(ring_of(where), dense)
     given = blur(given.reshape(shape).astype(float), 1) > 0.01
@@ -377,7 +441,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
 
             there = inside(ring, fine)
             (p3, t3, rim3, _), grid3, off3, _, _ = grown(
-                [np.asarray(x, float) for x in centre], ring, on_source, lift(fine[there], raw[there]), lift, out,
+                [np.asarray(x, float) for x in centre], ring, on_source, lift(fine[there], raw[there]), lift, facing,
                 tolerance, reach, mirror and abs(ring[:, 0].min() + ring[:, 0].max()) < 1e-6)
             holes.append(rim3)
             trays.append((p3, t3, shade))
@@ -405,13 +469,14 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
             level = np.where(np.isnan(on), level, on)
         p3 = np.vstack([lift(ring, surface(ring)), lift(floor, level)])
         n = len(ring)
-        t3 = []
+        walls, bottom = [], []
         for i in range(n):
             j = (i + 1) % n
-            t3 += [(i, j, n + j), (i, n + j, n + i), (n + i, n + j, 2 * n)]
-        t3 = [t if np.cross(p3[t[1]] - p3[t[0]], p3[t[2]] - p3[t[0]]) @ out > 0 else t[::-1] for t in t3]
+            walls += [(i, j, n + j), (i, n + j, n + i)]
+            bottom.append((n + i, n + j, 2 * n))
         holes.append(ring)
-        trays.append((p3, t3, shade))
+        for faces, tone in zip((bottom, walls), (shade, shade) if isinstance(shade, str) else shade):
+            trays.append((p3, turned(p3, faces), tone))
         got &= ~inside(ring, dense)
         print(f'{name}: a recess of {n} points round ({centre[0]:.3f}, {centre[1]:.3f}), {-depth * 1000:.0f} mm deep')
     for where, shade, slat in vents:
@@ -456,42 +521,71 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
         extra = np.where(blur(hollow.astype(float), 1) > 0.01, base, extra)
         holes.append(ring)
         for points, faces, tone in ((np.array(p3), t3, shade), (np.array(q3), s3, slat)):
-            faces = [t if np.cross(points[t[1]] - points[t[0]], points[t[2]] - points[t[0]]) @ out > 0 else t[::-1]
-                     for t in faces]
-            trays.append((points, faces, tone))
+            trays.append((points, turned(points, faces), tone))
         got &= ~inside(ring, dense)
         print(f'{name}: a vent of {count} slats round ({centre[0]:.3f}, {centre[1]:.3f}), {-depth * 1000:.0f} mm deep')
     got &= panel
     target = lift(dense[got], surface(dense[got]))
 
-    best, lines, worst, surf, edge = grown(sides, outline, surface, target, lift, out, tolerance, limit, mirror)
+    best, lines, worst, surf, edge = grown(sides, outline, surface, target, lift, facing, tolerance, limit, mirror)
     pts, tri, rim, _ = best
-    rim_h = surface(rim)
+
+    def edges(poly):
+        """A closed polygon on the fitted surface as its edges in space: each one's two ends, the way the panel
+        faces at its middle, and its picture in 2D, which in an unrolled view is not the straight line between its
+        ends' 2D points."""
+        found = []
+        for p0, p1, a, b in zip(poly, np.roll(poly, -1, axis=0), *[np.roll(lift(poly, surface(poly)), -k, axis=0) for k in (0, 1)]):
+            steps = int(np.ceil(np.linalg.norm(b - a) / 0.01)) if unrolled else 1
+            picture = flat(a + np.linspace(0, 1, steps + 1)[:, None] * (b - a))[0] if unrolled else np.array([p0, p1])
+            found.append((a, b, facing(((p0 + p1) / 2)[None])[0], picture))
+        return found
+
+    def drawn(lines):
+        """The edges' pictures as one closed 2D polygon."""
+        return np.vstack([picture[:-1] for *_, picture in lines])
+
+    rim3 = edges(rim)
 
     def centres(bm):
         return flat(np.array([f.calc_center_median() for f in bm.faces]))[0]
 
-    def slit(bm, on, poly):
-        """Cuts the faces marked in the layer `on` along the polygon's edges."""
-        for p0, p1 in zip(poly, np.roll(poly, -1, axis=0)):
-            faces = [f for f in bm.faces
-                     if f[on] and crosses(list(zip(*flat(np.array([v.co for v in f.verts]))[0].T)), p0, p1, 0.0005)]
+    def slit(bm, on, lines):
+        """Cuts the faces marked in the layer `on` along the edges, each with the plane through it that the panel
+        faces along."""
+        for a, b, out, picture in lines:
+            marked = [f for f in bm.faces if f[on]]
+            if not marked:
+                continue
+            ends = np.cumsum([len(f.verts) for f in marked])
+            seen = flat(np.array([v.co for f in marked for v in f.verts]))[0]
+            low, high = picture.min(axis=0) - 0.001, picture.max(axis=0) + 0.001
+            faces = []
+            for f, i, j in zip(marked, np.concatenate([[0], ends]), ends):
+                if (seen[i:j].max(axis=0) < low).any() or (seen[i:j].min(axis=0) > high).any():
+                    continue
+                corners = [tuple(q) for q in seen[i:j]]
+                if any(crosses(corners, p0, p1, 0.0005) for p0, p1 in zip(picture, picture[1:])):
+                    faces.append(f)
             if faces:
                 geom = list({v for f in faces for v in f.verts}) + list({e for f in faces for e in f.edges}) + faces
-                a, b = lift(np.array([p0, p1]), 0)
                 bmesh.ops.bisect_plane(bm, geom=geom, plane_co=Vector(a), plane_no=Vector(np.cross(b - a, out)).normalized())
         bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
 
-    def settle(bm, layer, poly, heights):
-        """Moves the vertices a cut along the polygon left (on faces marked in the layer) onto the polygon's lines."""
+    def settle(bm, layer, lines):
+        """Moves the vertices a cut along the edges left (on faces marked in the layer) onto the edges, the way
+        the panel faces."""
         cut = [v for v in bm.verts if any(f[layer] for f in v.link_faces)]
-        if cut:
-            p = flat(np.array([v.co for v in cut]))[0]
-            d, seg, f = nearest(p, poly)
-            h = heights[seg] * (1 - f) + heights[(seg + 1) % len(poly)] * f
-            for v, pi, di, hi in zip(cut, p, d, h):
-                if di < 0.0005:
-                    v.co = lift(pi[None], [hi])[0]
+        if not cut:
+            return
+        co = np.array([v.co for v in cut])
+        for a, b, out, _ in lines:
+            # Each vertex as a + t (b - a) - k out; it is on the cut if that leaves under half a millimetre.
+            t = np.linalg.lstsq(np.column_stack([b - a, -out]), (co - a).T, rcond=None)[0][0]
+            on_edge = a + np.clip(t, 0, 1)[:, None] * (b - a)
+            off = co - on_edge
+            for i in np.nonzero(np.linalg.norm(off - np.outer(off @ out, out), axis=1) < 0.0005)[0]:
+                cut[i].co = co[i] = on_edge[i]
 
     # The patch, with the holes for the recesses cut out of it.
     patch = bmesh.new()
@@ -502,12 +596,12 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
         on = patch.faces.layers.int.new('on_panel')
         for f in patch.faces:
             f[on] = 1
-        for hole in holes:
+        for hole in map(edges, holes):
             slit(patch, on, hole)
-            for f, hit in zip(list(patch.faces), inside(hole, centres(patch))):
+            for f, hit in zip(list(patch.faces), inside(drawn(hole), centres(patch))):
                 if hit:
                     patch.faces.remove(f)
-            settle(patch, on, hole, surface(hole))
+            settle(patch, on, hole)
         for x in [x for x in patch.verts if not x.link_faces]:
             patch.verts.remove(x)
     patch.verts.index_update()
@@ -532,9 +626,9 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
             reach[inside(hole, c)] = 4 * REACH
         for f, hit in zip(bm.faces, box & (np.abs(ch - surface(c)) < reach)):
             f[on] = int(hit and not f[done])
-        slit(bm, on, rim)
+        slit(bm, on, rim3)
         c = centres(bm)
-        gone = inside(rim, c)
+        gone = inside(drawn(rim3), c)
         away = nearest(c, rim)[0]
         for f, g, d in zip(list(bm.faces), gone, away):
             if f[on] and g:
@@ -542,7 +636,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
                 bm.faces.remove(f)
             elif seal and f[on] and d < 0.03 and slots[f.material_index] == colour:
                 f.material_index = slots.index('black')
-        settle(bm, on, rim, rim_h)
+        settle(bm, on, rim3)
         if whole and obj.name == part:
             for f in list(bm.faces):
                 spill.append(([v.co.copy() for v in f.verts], slots[f.material_index]))
@@ -571,7 +665,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
                 face.smooth = True
                 face[done] = 1
             for p3, t3, shade in trays:
-                new = [bm.verts.new(p) for p in p3]
+                new = {i: bm.verts.new(p3[i]) for i in sorted({i for t in t3 for i in t})}
                 for t in t3:
                     face = bm.faces.new([new[i] for i in t])
                     face.material_index = slots.index(shade)

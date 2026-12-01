@@ -6,21 +6,26 @@ where to look with blender/seams.py, and whether a panel has a seam to end on at
 
 Views and coordinates as in blender/patch.py: 'top' is car (x, z), 'side' is car (z, y), on the left side (1, the
 default) or the right (-1). 'front' and 'rear' are car (x, y) seen from ahead and from behind, both with x to the
-right (so the rear is mirrored). The four numbers are the first coordinate's range and the second's. The image has the
-first coordinate to the right and the second up, 2 mm a pixel, with a line every 0.1 m: red at 0, yellow at every
-0.5 m, dotted green between.
+right (so the rear is mirrored). round:<half>:<length>:<radius>:<end> is a bumper unrolled round the car's front
+(end 1) or rear (end -1), as blender/patch.py's frame() describes it: the distance along the guide line and y. The
+four numbers are the first coordinate's range and the second's. The image has the first coordinate to the right and
+the second up, 2 mm a pixel, with a line every 0.1 m: red at 0, yellow at every 0.5 m, dotted green between.
 
 It shows the height's short waves (the height less its mean over about a centimetre), grey where the surface is
 smooth, darker where it dips and lighter where it stands up, +-4 mm from black to white. A shut line is a thin dark
 line; a panel that runs into the next without one has none to put an outline on.
 """
 
+import os
 import sys
 
 import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from patch import frame  # noqa: E402
 
 STEP = 0.002
 args = sys.argv[sys.argv.index('--') + 1:]
@@ -36,19 +41,11 @@ me.polygons.foreach_get('vertices', tris)
 tree = BVHTree.FromPolygons(co.reshape(-1, 3).tolist(), tris.reshape(-1, 3).tolist())
 
 first, second = np.arange(a0, a1, STEP), np.arange(b0, b1, STEP)
-h = np.full((len(second), len(first)), np.nan)
-for j, b in enumerate(second):
-    for i, a in enumerate(first):
-        if view == 'top':  # Blender X = x, Y = -z, Z = y
-            hit = tree.ray_cast(Vector((side * a, -b, 3)), Vector((0, 0, -1)))[0]
-            h[j, i] = hit.z if hit else np.nan
-        elif view == 'side':
-            hit = tree.ray_cast(Vector((3 * side, -a, b)), Vector((-side, 0, 0)))[0]
-            h[j, i] = side * hit.x if hit else np.nan
-        else:
-            ahead = 1 if view == 'front' else -1
-            hit = tree.ray_cast(Vector((a, -3 * ahead, b)), Vector((0, ahead, 0)))[0]
-            h[j, i] = -ahead * hit.y if hit else np.nan
+lift, flat, facing = frame(('round', *map(float, view.split(':')[1:])) if ':' in view else view, side)
+# Seen from above, the right side is drawn mirrored, with the same coordinates as the left.
+at = np.array([((side if view == 'top' else 1) * a, b) for b in second for a in first])
+hits = [tree.ray_cast(Vector(p), Vector(-n))[0] for p, n in zip(lift(at, 3), facing(at))]
+h = np.array([flat(np.array([p]))[1][0] if p else np.nan for p in hits]).reshape(len(second), len(first))
 
 
 def blur(a):
