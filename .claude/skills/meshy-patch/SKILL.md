@@ -290,6 +290,22 @@ of that width would chase the source's lumps. A whole tube would spend half its 
   post goes grey towards its foot). The game splits points by colour and does not show it; look there before
   chasing it.
 
+Where the source has no shape worth following, make one. A mirror grows out of a lump in the corner between the
+door's glass, the A-pillar's foot and the belt, and taking the mirror off the source leaves a crater. The Sora's
+mount is a new shape instead (panels.py's mounted()): a rounded pyramid whose foot is the points of the edges
+round it (the glass's front edge, the pillar patch's front end, the windscreen's side, the wing's corner, the
+door skin's upper edge, the moulding's end), with its tip under the mirror's stalk, 2 cm out of the door, and
+one ring between that stands 8 mm out of the straight lines to the tip. 63 triangles for 460 old ones a side.
+
+- Read the foot's points off one side only. A test like `abs(z - 0.30) < 0.002` takes the other side's points
+  too; the outline then folds back on itself, the old mesh in the fold is not taken out and stands as saw teeth.
+- Where the foot's outline crosses old mesh that stays (here from the windscreen's corner to the wing's), cut the
+  old mesh along it before taking out what lies inside. Picked by their middles, whole triangles leave teeth.
+- The mirror's cut edge is the ragged outline of where it was grown to the door, 25 cm long. Carried straight in
+  it stands as fins. Put each of its points onto a small oval round the mount's tip, the way it lies from the
+  edge's middle, and inside the mount: the mirror then ends in a stalk.
+- Build it after the seal to the glass, which moves the pillar patch's front end.
+
 **Look behind the patches.** A part cut out of the shell by planes (a bumper: all that lies beyond one line and
 under another) takes the car's inside along, and a patch replaces only its face. The Sora's rear bumper kept a
 top the body stands on, a front wall, the source's tunnels round the exhaust pipes and a ragged valance: 5,439 of
@@ -335,7 +351,7 @@ Not built yet. Do not improvise these in the middle of a car; report them as the
   ends. A patch is a height field seen from 'top' or 'side'. (A shoulder that rolls in at a panel's edge is kept
   now: a large piece that stands off the fitted surface counts as the panel's own shape. Check the rim from a low
   angle all the same; fit() measures against the fitted surface, not the source.)
-- The other wide strips the patches leave between them (the cowl, the A-pillars' feet with the doors' sails,
+- The other wide strips the patches leave between them (the cowl with its ends beside the mirrors' mounts,
   the corners where three patches meet): thinning crumples a narrow strip, and it shows in a close render.
 - Wipers that lie inside the windscreen's outline go with the old glass; tell the user.
 
