@@ -251,6 +251,23 @@ What the three moves showed on the Sora:
 - A part that is all patch keeps slivers of its old mesh along the patch's edges, and the tops of stumps more
   than 6 cm high. Delete what is not a patch in it afterwards (the Sora's lid had 236 such triangles left).
 
+**Look behind the patches.** A part cut out of the shell by planes (a bumper: all that lies beyond one line and
+under another) takes the car's inside along, and a patch replaces only its face. The Sora's rear bumper kept a
+top the body stands on, a front wall, the source's tunnels round the exhaust pipes and a ragged valance: 5,439 of
+its 6,458 triangles, none of them its shape. Render the part alone with its patch faces deleted, and print a
+section (the faces a ray meets on its way through the part, patch or old), to see such a box.
+
+- Close it underneath with one flat black face on the points of the patch's lower edge (panels.py's floored()),
+  run a few centimetres in under the body's floor, whose edge is ragged, and kept clear of the wheel houses.
+  Then take out the old faces over the floor, and the old black under the bumper's top. Floors of 57 and 45
+  triangles replaced 8,448 and 3,661 old ones (before thinning), and the car went from 33,106 to 27,208.
+- Keep the part's top, though most of it lies under the body: a line of sight in between the bumper's upper edge
+  and the body's lower one lands on it, and without it that slit is dark. Keep the strip of the bumper's face
+  beside the wheel arch too, where the patch stops short.
+- A test of what can be seen from outside (lines from every old face, all round, against the shell) was tried
+  and found little: a car is open underneath, so all that lies over the opening can be seen from below until
+  the floor is there, and after that there is nothing left for the test to find.
+
 Where a zone's triangles go down and the part's total does not, that is reduce.py: it finds one ratio for the
 whole part, and with less old mesh left it thins the rest a little less. If it prints `ratio 1.00, all within
 0.0 mm` for a part, nothing was thinned: one place moves further than the tolerance at any ratio. Thin the part
