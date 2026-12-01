@@ -22,4 +22,5 @@ export const hoshi4wd: BodyShape = {
   tailX: 0.332,
   tailOuterX: 0.658,
   bumperY: [-0.25, 0.15],
+  modelUnderbody: true,
 };
