@@ -58,11 +58,14 @@ def weld(obj):
     if not new or not old:
         bm.free()
         return 0, 0
+    # A window is left out: a triangle laid on its edge's points would share them, and the window, a few large
+    # smooth triangles, would shade as if it were dented beside it.
+    glass = {i for i, m in enumerate(obj.data.materials) if m.name == 'glass'}
     number = islands(new)
     # A patch's edge runs with the patch on its left: from each point on it to the next, and back.
     ahead, back, of = {}, {}, {}
     for e in bm.edges:
-        if len(e.link_faces) == 1 and e.link_faces[0] in new:
+        if len(e.link_faces) == 1 and e.link_faces[0] in new and e.link_faces[0].material_index not in glass:
             loop = next(l for l in e.link_faces[0].loops if l.edge == e)
             start, end = loop.vert, loop.link_loop_next.vert
             ahead[start], back[end] = end, start
