@@ -72,14 +72,13 @@ def to_car(v):
 
 # Front (z > FRONT): a headlamp either side of an oval grille, its inner edge slanted (|x| - k y > d), and beyond
 # HEAD_X its clear corner lamp, which wraps round to the side as far back as CORNER_Z. In the bumper a wide intake
-# with a bar down the middle, narrowing downwards (|x| < d + k y), and in a pocket at each outer corner the
-# blinker, amber. The round covers between them are painted, as on the original. The grille and intake are black
-# whichever way their faces point.
+# with a bar down the middle, narrowing downwards (|x| < d + k y). The blinkers in the bumper's corners are laid
+# in with the bumper's patch (panels.py), which is unrolled round the corner they sit on; here they stay paint,
+# like the round covers beside them. The grille and intake are black whichever way their faces point.
 FRONT = 1.6
 HEAD_Y, HEAD_X, HEAD_INNER, CORNER_Z = (0.078, 0.214), (0.64, 0.79), (0.423, 0.312), 1.64
 GRILLE = (0.0, 0.142, 0.33, 0.06)
 INTAKE_Y, INTAKE_SIDE, INTAKE_BAR, INTAKE_Z = (-0.226, -0.026), (0.39, 0.22), 0.016, 1.55
-BLINK_X, BLINK_Y = (0.655, 0.81), (-0.22, -0.1)
 # On the bonnet: a slatted vent each side (|x|, z), and the scoop's mouth, the faces in it that face forward.
 BONNET_VENT = ((0.415, 0.616), (1.305, 1.5))
 SCOOP_X, SCOOP_Z, SCOOP_Y = 0.265, (1.27, 1.36), 0.38
@@ -148,8 +147,6 @@ def body_material(c, n):
     if z > INTAKE_Z:
         if INTAKE_Y[0] < y < INTAKE_Y[1] and INTAKE_BAR < ax < INTAKE_SIDE[0] + INTAKE_SIDE[1] * y:
             return 'black'
-        if BLINK_Y[0] < y < BLINK_Y[1] and BLINK_X[0] < ax < BLINK_X[1]:
-            return 'amber'
     if y > 0.3 and BONNET_VENT[0][0] < ax < BONNET_VENT[0][1] and BONNET_VENT[1][0] < z < BONNET_VENT[1][1]:
         return 'black'
     if y > SCOOP_Y and ax < SCOOP_X and SCOOP_Z[0] < z < SCOOP_Z[1] and n.z > 0.5:
@@ -206,7 +203,7 @@ def cuts():
         (lambda c: front(c) and c[1] > 0, [Y(v) for v in HEAD_Y] + X(*HEAD_X) + Xy(-HEAD_INNER[0], HEAD_INNER[1])),
         (lambda c: c[2] > CORNER_Z - 0.05 and abs(c[0]) > 0.6 and 0 < c[1] < 0.3, [Z(CORNER_Z)]),
         (lambda c: front(c) and near(c, GRILLE), oval(GRILLE, mirror=False)),
-        (lambda c: front(c) and c[1] < 0, [Y(v) for v in (*INTAKE_Y, *BLINK_Y)] + X(INTAKE_BAR, *BLINK_X)
+        (lambda c: front(c) and c[1] < 0, [Y(v) for v in INTAKE_Y] + X(INTAKE_BAR)
          + Xy(-INTAKE_SIDE[1], INTAKE_SIDE[0])),
         (lambda c: c[1] > 0.3 and 1.2 < c[2] < 1.6, X(*BONNET_VENT[0], SCOOP_X) + [Z(v) for v in (*BONNET_VENT[1], *SCOOP_Z)]),
         (lambda c: c[2] < REAR + 0.05 and c[1] > -0.15, [Y(v) for v in (*TAIL_Y, TAIL_SPLIT, *PLATE_Y)]
@@ -331,28 +328,26 @@ def recolor(obj, test, mat):
             p.material_index = M[mat]
 
 
-def lamp_unit(obj, pocket=False):
+def lamp_unit(obj):
     """A lamp lifted 5 mm out of the body along its normal, so it shows over the black hole it leaves when it
-    falls off. A lamp in a pocket goes along each vertex's own normal instead, or the pocket's walls would stay in
-    the body; on the other lamps that frays the edge, where the cuts' thin triangles give the normals no direction."""
+    falls off."""
     normal = sum((p.normal * p.area for p in obj.data.polygons), Vector()).normalized()
     for v in obj.data.vertices:
-        v.co += (v.normal if pocket else normal) * 0.005
+        v.co += normal * 0.005
     return obj
 
 
 def lamps(body):
-    """Headlamps (with their corner lamps), the blinkers in the bumper and the tail lamps as units of their own."""
+    """Headlamps (with their corner lamps) and the tail lamps as units of their own."""
     groups = [
         ('headlight', lambda c, n, m: c[2] > FRONT and m == 'lamp'),
-        ('blinker', lambda c, n, m: c[2] > INTAKE_Z and m == 'amber'),
         ('taillight', lambda c, n, m: c[2] < REAR and m in ('tail', 'lamp')),
     ]
     units = []
     for name, test in groups:
         for s, side in ((1, 'L'), (-1, 'R')):
             t = lambda c, n, m, s=s, test=test: test(c, n, m) and c[0] * s > 0  # noqa: E731
-            units.append(lamp_unit(extract(body, f'{name}_{side}', t, keep=True), pocket=name == 'blinker'))
+            units.append(lamp_unit(extract(body, f'{name}_{side}', t, keep=True)))
             recolor(body, t, 'black')
     return units
 

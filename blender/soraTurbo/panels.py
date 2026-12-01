@@ -18,6 +18,14 @@ and the headlamps (the rounded lip stays) and a line ahead of the cowl, which ha
 and its scoop are what the car is known by. The vents are black trays with dark louvres, as many as the source
 has. The scoop gets a patch of its own on the source, between four sides measured there, with the opening sunk in
 front of its mouth; the opening and the wall up to the scoop's lip are made black, for the mouth.
+
+A bumper is one patch unrolled round the car's end (blender/patch.py's frame()), from the middle round the corner
+to 3 cm ahead of the wheel arch's lip either side. The front one lies between the lip's lower edge and the beam's
+upper one, with the intake either side of its bar as two black trays. The pocket at each corner is what the front
+is known by: its upper edge, the shelf across it and the edge sweeping up from under it meet in a point out towards
+the wheel. It is two trays drawn along those curves, one over the shelf and one under it, with the lamps as their
+amber floors: the source's own surface there is too lumpy to follow. The rear one lies above the exhaust pipes' cut-outs, with the plate's recess as a tray with the plate on its
+floor; under it the bumper is the old mesh.
 """
 
 import os
@@ -50,6 +58,21 @@ SCOOP_FRONT = [(0.0, 1.3475), (0.1, 1.3475), (0.2, 1.3375), (0.24, 1.3175), (0.2
 SCOOP_SIDE = [(0.267, 1.28), (0.30, 1.24), (0.315, 1.2), (0.34, 1.12), (0.34, 1.06)]
 SCOOP_REAR = [(0.34, 1.06), (0.25, 1.03), (0.0, 1.02)]
 SCOOP_LIP = [(0.0, 1.3025), (0.1, 1.3025), (0.2, 1.2875), (0.24, 1.2825), (0.262, 1.277)]
+# The bumpers unrolled: the guide lines 10-12 cm inside them, and in (distance along the guide from the middle, y)
+# how far round each patch goes and its lower and upper edges. The intake's left half (convert.py's INTAKE_Y,
+# INTAKE_BAR and INTAKE_SIDE), the left corner's pocket as its two halves (over the shelf: along the pocket's upper
+# edge out to its point, down the outer edge to the shelf and back along it; under the shelf: along it outwards,
+# then down and in along the edge that sweeps under the pocket), and the plate's recess (convert.py's PLATE_X and
+# PLATE_Y), measured on unrolled seam maps.
+FRONT_ROUND, REAR_ROUND = ('round', 0.68, 1.88, 0.10, 1), ('round', 0.68, 2.23, 0.10, -1)
+FRONT_FACE = (1.14, (-0.32, 0.045))
+INTAKE = [(0.016, -0.027), (0.38, -0.027), (0.325, -0.233), (0.016, -0.233)]
+OVER_SHELF = [(0.62, -0.02), (0.72, -0.017), (0.82, -0.015), (0.90, -0.013), (0.935, -0.012), (0.925, -0.045),
+              (0.905, -0.068), (0.80, -0.088), (0.70, -0.096), (0.63, -0.10)]
+UNDER_SHELF = [(0.665, -0.115), (0.70, -0.111), (0.80, -0.103), (0.895, -0.083), (0.90, -0.10), (0.862, -0.15),
+               (0.80, -0.188), (0.735, -0.21), (0.70, -0.212)]
+REAR_FACE = (1.14, (-0.13, 0.065))
+PLATE = (0.095, (-0.1, 0.05))
 # Seen from the side, car (z, y): the door's skin from the sill to under the belt, between the seam at its front
 # and the one at its rear (DOOR_FRONT, DOOR_REAR and SILL_Y in convert.py), and a point in the handle.
 SILL, TOP, FRONT = -0.256, 0.415, 0.587
@@ -69,9 +92,20 @@ def right(line):
     return [(-x, z) for x, z in line[::-1]]
 
 
+def eased(ring):
+    """A closed outline with its corners cut once (Chaikin's method), so a curve measured at a few points bends
+    evenly."""
+    return [(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])) for a, b in zip(ring, ring[1:] + ring[:1]) for f in (0.25, 0.75)]
+
+
 def box(corners):
     """Four corners as four sides."""
     return [[a, b] for a, b in zip(corners, corners[1:] + corners[:1])]
+
+
+def band(half, low, high):
+    """A band across the car as four sides: the first coordinate under `half` either way, y from `low` to `high`."""
+    return box([(-half, low), (half, low), (half, high), (-half, high)])
 
 
 source = load(args[0])
@@ -91,6 +125,14 @@ at = np.array([(p.center.x, -p.center.y) for p in body.polygons])  # Blender X =
 for p, patch, low, high in zip(body.polygons, body.attributes['patch'].data, inside(opening, at), inside(wall, at)):
     if patch.value and (low or (high and p.normal.y < -0.3)):
         p.material_index = black
+fit(source, 'front bumper', 'body_bumper_front', 'paint', FRONT_ROUND, band(FRONT_FACE[0], *FRONT_FACE[1]),
+    mirror=True, detail=0.015, limit=1400,
+    recesses=[(INTAKE, 0, 'black'), (right(INTAKE), 0, 'black'),
+              *[(eased(lamp), 0, ('amber', 'paint')) for half in (OVER_SHELF, UNDER_SHELF) for lamp in (half, right(half))]])
+fit(source, 'rear bumper', 'body_bumper_rear', 'paint', REAR_ROUND, band(REAR_FACE[0], *REAR_FACE[1]), mirror=True,
+    detail=0.015, limit=700,
+    recesses=[([(-PLATE[0], PLATE[1][0]), (PLATE[0], PLATE[1][0]), (PLATE[0], PLATE[1][1]), (-PLATE[0], PLATE[1][1])],
+               0, ('plate', 'paint'))])
 for side, tag in ((1, 'L'), (-1, 'R')):
     fit(source, f'door {tag}', f'body_door_{tag}', 'paint', 'side', DOOR, side=side, detail=0.015,
         recesses=[(HANDLE, 0.12, 'black')], limit=500)
