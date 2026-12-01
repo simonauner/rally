@@ -24,6 +24,15 @@
       :root { --card: #000000d9; --pick: #f2c230; --skew: skewX(-10deg); }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #cfd8dc; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
       canvas#view { display: block; width: 100vw; height: 100vh; }
+      /* While the page loads, a photo of the corner behind the main menu shows through the still empty canvas; the
+         menu scene removes it (menuScene.ts, which also says how it is framed; taken by tools/menuPhotos.html). */
+      html[data-photo] canvas#view { background-repeat: no-repeat; background-size: auto 100%; background-position: calc(31vw - 110vh) 0; }
+      @media (max-width: 900px) { html[data-photo] canvas#view { background-position-x: calc(50vw - 110vh); } }
+      /* The colour is the photo's average: seen while it loads, and beside it in very wide windows. */
+      html[data-photo='day'] canvas#view { background-image: url('/src/assets/menu-day.webp'); background-color: #5c6a3d; }
+      html[data-photo='dawn'] canvas#view { background-image: url('/src/assets/menu-dawn.webp'); background-color: #3f3c20; }
+      html[data-photo='dusk'] canvas#view { background-image: url('/src/assets/menu-dusk.webp'); background-color: #281f17; }
+      html[data-photo='night'] canvas#view { background-image: url('/src/assets/menu-night.webp'); background-color: #040807; }
       #hud { position: fixed; left: 12px; bottom: 12px; color: #1b1b1b; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.35; pointer-events: none; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
       #hud .big { font-size: 34px; font-weight: 700; }
       #gauges { position: fixed; left: 12px; top: 200px; width: 240px; height: 435px; pointer-events: none; }
@@ -65,7 +74,7 @@
       #menu { display: none; position: fixed; inset: 0; z-index: 2000; align-items: center; justify-content: center; background: #1b1b2499; }
       #menu.solid { background: linear-gradient(160deg, #cfe3ee, #a9c3a0); }
       /* The main menu shows the corner with the cars (menuScene.ts) behind it. */
-      body.menu-scene #menu.solid { background: none; }
+      body.menu-scene #menu.solid, html[data-photo] #menu.solid { background: none; }
       /* Above #menu (z-index 2000). */
       #menu-cars-mute { position: fixed; left: 12px; top: 12px; z-index: 2001; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #fff; border: none; border-radius: 50%; background: #000000d9; cursor: pointer; }
       #menu-cars-mute[hidden] { display: none; }
@@ -257,6 +266,10 @@
     <!-- Shown immediately while the scripts load; replaced by the first menu (menu.ts). -->
     <div id="menu" class="solid" style="display: flex"><div class="panel"><h1>RALLY</h1><div class="subtitle">Gasen i botten, kartläsaren i örat.</div><div class="loading"><span class="spinner"></span>Laddar…</div><div class="body">🌲 Riktiga vägar baserat på verkliga kartor<br />🏁 Karriär: tävla, tjäna pengar, köp bilar och delar<br />👻 Slå ditt eget spöke och veckans utmaning<br />🎮 Tangentbord eller handkontroll</div></div></div>
     <script>
+      // The loading photo in the clock's light, as the menu scene will be. Not for the links that skip the main menu's corner.
+      if (!['testbana', 'etapp', 'mastarskap'].some((key) => new URLSearchParams(location.search).has(key)))
+        document.documentElement.dataset.photo = (%LIGHT_AT%)(new Date());
+
       // The start screen in English for those who have picked it (i18n.ts), before any module has loaded.
       let english = false;
       try {

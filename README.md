@@ -43,6 +43,10 @@ driving is not supported. `?testbana` skips the menu and goes straight to the te
 `?etapp=<name>` (e.g. `?etapp=Trollberget`, the night stage) goes straight to free driving on that stage, even if
 its championship is still locked in the career; for testing.
 
+While the page loads it shows a photo of the corner behind the main menu, in the clock's light, framed like the
+3D scene that replaces it (`src/assets/menu-*.webp`, up to 2.39:1 windows). When that corner, its lighting or the
+look of the stage changes, retake the photos: run `npm run menu:photos` and open the address it prints in Chrome.
+
 ## The stages
 
 All stages are real roads (`src/physics/real/`): special stages from Rally Sweden (snow, and three driven as

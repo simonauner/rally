@@ -4,6 +4,7 @@ import type { Light } from './stage';
  * The light at a given time, from the sun's elevation above the horizon: dusk/dawn when the sun is
  * between 6° below and 6° above the horizon.
  * shortcut: the location is guessed (59° N, longitude from the time zone's standard time), replace with a real position if needed.
+ * vite.config.ts also copies the function's source into index.html, so it must not use anything outside itself.
  */
 export function lightAt(date: Date): Light {
   const rad = Math.PI / 180;

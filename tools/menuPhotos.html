@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- Takes the photos shown while the page loads (index.html). Run `npm run menu:photos` and open the address it prints.
+     Retake them when the menu's corner, its lighting or the look of the stage changes. -->
+<meta charset="UTF-8" />
+<title>Menu photos</title>
+<p id="status">Rendering…</p>
+<canvas id="view" style="max-width: 100%"></canvas>
+<script type="module">
+  import * as THREE from 'three/webgpu';
+  import { menuScene } from '/src/menuScene.ts';
+  import { STAGE_GRINSBOL } from '/src/physics/stage.ts';
+
+  const status = document.getElementById('status');
+  try {
+    const canvas = document.getElementById('view');
+    // The same renderer settings as the game (main.ts).
+    const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: new URLSearchParams(location.search).has('webgl') });
+    await renderer.init();
+    renderer.shadowMap.enabled = true;
+    // The summer corner is the one behind the main menu.
+    const scene = menuScene(renderer, STAGE_GRINSBOL);
+    const sizes = [];
+    for (const light of ['day', 'dawn', 'dusk', 'night']) {
+      // A first frame to compile the shaders, then the one that is kept.
+      scene.photo(light);
+      await new Promise((r) => setTimeout(r, 1000));
+      scene.photo(light);
+      // In the same task as the render, or a WebGPU canvas is already blank.
+      const blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', 0.8));
+      if (blob?.type !== 'image/webp') throw new Error('This browser cannot encode WebP; use Chrome.');
+      const res = await fetch(`/menu-photo?light=${light}`, { method: 'POST', body: blob });
+      if (!res.ok) throw new Error(await res.text());
+      sizes.push(`${light} ${Math.round(blob.size / 1024)} kB`);
+    }
+    status.textContent = `Saved to src/assets: ${sizes.join(', ')}`;
+  } catch (e) {
+    status.textContent = `Failed: ${e}`;
+    throw e;
+  }
+</script>

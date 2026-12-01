@@ -32,6 +32,12 @@ const VOLUME_OFF = icon(
   '<path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z"/><path d="m16.5 14.5 5-5"/><path d="m16.5 9.5 5 5"/>',
 );
 
+/**
+ * The size and framing of the photos shown while the page loads, with the corner `anchor` heights in from the left.
+ * index.html places them by the same numbers. They cover windows up to 2.39:1.
+ */
+export const PHOTO = { width: 2970, height: 1080, anchor: 1.1 };
+
 /** The menu's stage lent to the car selector, which parks its car at the start line instead of the passing cars. */
 export interface Backdrop {
   scene: THREE.Scene;
@@ -51,6 +57,8 @@ export interface MenuScene {
   play(light?: Light, weather?: Weather): void;
   /** Lends the stage, without the passing cars, in the same light and weather as play(); the caller runs the loop until the next play(). */
   lend(light?: Light, weather?: Weather): Backdrop;
+  /** Renders one frame without cars at the size of PHOTO, for tools/menuPhotos.html. */
+  photo(light: Light): void;
   /** Stops the loop; the scene stays until the next play(). */
   stop(): void;
   dispose(): void;
@@ -234,7 +242,19 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
       lent.relight(light ?? shownLight);
       return lent;
     },
+    photo(light) {
+      setLight(light);
+      holder.visible = dust.mesh.visible = headlights.group.visible = false;
+      const { width, height, anchor } = PHOTO;
+      renderer.setPixelRatio(1);
+      renderer.setSize(width, height);
+      camera.aspect = width / height;
+      camera.setViewOffset(width, height, width / 2 - anchor * height, 0, width, height);
+      pipeline.render();
+    },
     stop() {
+      // The canvas covers the loading photo while the scene plays; whatever comes next must not show it.
+      delete document.documentElement.dataset.photo;
       renderer.setAnimationLoop(null);
       sound?.close();
       sound = null;
