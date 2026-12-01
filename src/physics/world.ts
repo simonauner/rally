@@ -81,6 +81,19 @@ export class World {
     return out.set(-dx, 1, -dz).normalize();
   }
 
+  /**
+   * How far into a bank that holds the car back the point is (m), 0 if it is not in one. `out` gets the unit direction
+   * along the ground that leads out of it. Banks are only on winter stages.
+   */
+  bankWall(_x: number, _z: number, _out: Vector3): number {
+    return 0;
+  }
+
+  /** The height a car drives on. */
+  groundAt(x: number, z: number): number {
+    return this.heightAt(x, z);
+  }
+
   surfaceAt(x: number, z: number): SurfaceId {
     if (z >= 40 && z <= 100) {
       if (Math.hypot(x - 24, z - 70) < 11) return 'mud';

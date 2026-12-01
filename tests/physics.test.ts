@@ -452,26 +452,38 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('tyre advice per stage', ok, advice.join(', '));
 }
 
-// 15. Snowbanks: a car driving into the bank is slowed hard, takes a little damage and doesn't roll.
+// 15. Snowbanks: a ploughed bank lets a car in easily, but the further in it gets the more it ploughs. A graze slides along it and
+// nothing rolls; a hit at 11° is slowed and one that hits it hard goes through into the deep snow and is slowed hard.
 {
   const stage = new Stage(STAGE_ASJON);
-  const results = [12, 22].map((v0) => {
+  const hit = (v0: number, angle: number) => {
     const car = makeCar(stage, 'snow');
     const p = stage.poseAt(START_S + 30);
-    // 25° out towards the left road edge from the middle of the road.
-    car.reset(p.x, p.z, p.heading + 0.44, v0);
-    let maxSpeedOut = 0;
+    // `angle` out towards the left road edge from the middle of the road.
+    car.reset(p.x, p.z, p.heading + angle, v0);
     let rolled = false;
     run(car, 2, () => idle, () => {
       if (new Vector3(0, 1, 0).applyQuaternion(car.quat).y < 0.3) rolled = true;
     });
-    maxSpeedOut = car.speed;
     const dmg = Object.values(car.damage).reduce((a, b) => a + b, 0);
-    const hit = stage.project(car.pos.x, car.pos.z);
-    return { v0, out: maxSpeedOut, dmg, rolled, off: hit.d - hit.width / 2 };
-  });
-  const ok = results.every((r) => !r.rolled && r.out < r.v0 * 0.45 && r.off < 8) && results[1]!.dmg > 0.01 && results.every((r) => r.dmg < 0.25);
-  check('snowbanks slow the car and damage it mildly', ok, results.map((r) => `${r.v0} m/s → ${r.out.toFixed(1)} m/s after 2 s, damage ${(r.dmg * 100).toFixed(0)} %, ${r.off.toFixed(1)} m off${r.rolled ? ', ROLLED' : ''}`).join(' · '));
+    const at = stage.project(car.pos.x, car.pos.z);
+    return { v0, out: car.speed, dmg, rolled, off: at.d - at.width / 2 };
+  };
+  const results = [hit(15, 0.2), hit(25, 0.1)];
+  const hard = hit(30, 0.6);
+  const ok =
+    results.every((r) => !r.rolled && r.off < 1) &&
+    results[0]!.out < results[0]!.v0 * 0.9 && // a hit at 11° is slowed
+    results[1]!.out > results[1]!.v0 * 0.8 && // a graze slides along it, like along a fence
+
+    results.every((r) => r.dmg < 0.25) &&
+    hard.off > 3 &&
+    hard.out < hard.v0 * 0.6;
+  check(
+    'snowbanks slow a car that ploughs into them',
+    ok,
+    [...results, hard].map((r) => `${r.v0} m/s → ${r.out.toFixed(1)} m/s after 2 s, damage ${(r.dmg * 100).toFixed(0)} %, ${r.off.toFixed(1)} m off${r.rolled ? ', ROLLED' : ''}`).join(' · '),
+  );
 }
 
 // 16. Headlights: a light nudge from the front damages the lamp slightly, a hard hit on the left corner

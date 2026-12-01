@@ -126,11 +126,17 @@ const TREES_PER_M = 0.9;
 export const STAGE_CORRIDOR = 45;
 /** Height of the snowbanks above the road on winter stages (m). */
 export const SNOWBANK_HEIGHT = 0.7;
+/** Where a ploughed bank starts to hold a car back (m from the road edge) and how thick it is. A harder hit goes through it. */
+const BANK_WALL_AT = -0.2;
+const BANK_WALL_THICKNESS = 2.9;
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+
+/** Height of the ploughed bank above the road (m) at distance d from the centre line, on a road of half-width hw. */
+const snowbankHeight = (d: number, hw: number) => SNOWBANK_HEIGHT * smooth(hw + 0.3, hw + 1.4, d) * (1 - smooth(hw + 2.4, hw + 4.5, d));
 
 /** The rolling hills of the terrain away from the road (m), also used by the scenery beyond the corridor. */
 export const terrainHills = (x: number, z: number) => 1.8 * Math.sin(x * 0.021 + 1) * Math.cos(z * 0.017) + 0.9 * Math.sin(z * 0.043 + x * 0.029);
@@ -581,7 +587,7 @@ export class Stage extends World {
     const blend = smooth(stageHw + 2, stageHw + 12, stageD);
     const roadY = blend > 0 ? nearY + (this.nearbyRoadY(x, z, stageD) - nearY) * blend : nearY;
     // Winter roads have ploughed snowbanks where other roads have a ditch.
-    const edge = this.def.winter ? SNOWBANK_HEIGHT * smooth(hw + 0.3, hw + 1.4, d) * (1 - smooth(hw + 2.4, hw + 4.5, d)) : -0.35 * smooth(hw + 0.3, hw + 1.5, d) * (1 - smooth(hw + 2.5, hw + 4.5, d));
+    const edge = this.def.winter ? snowbankHeight(d, hw) : -0.35 * smooth(hw + 0.3, hw + 1.5, d) * (1 - smooth(hw + 2.5, hw + 4.5, d));
     const bank = smooth(hw + 2.5, hw + 8, d) * 0.12 * (d - hw - 2.5);
     const hills = smooth(hw + 4, hw + 30, d) * terrainHills(x, z);
     let h = roadY + edge + bank + hills;
@@ -609,11 +615,29 @@ export class Stage extends World {
     return null;
   }
 
+  override bankWall(x: number, z: number, out: Vector3): number {
+    if (!this.def.winter) return 0;
+    const { d, width } = this.roadAt(x, z);
+    const depth = d - (width / 2 + BANK_WALL_AT);
+    if (depth <= 0 || depth > BANK_WALL_THICKNESS) return 0;
+    // Towards the road: against the gradient of the distance to it.
+    const e = 0.25;
+    out.set(this.roadAt(x - e, z).d - this.roadAt(x + e, z).d, 0, this.roadAt(x, z - e).d - this.roadAt(x, z + e).d);
+    return out.lengthSq() > 1e-12 ? (out.normalize(), depth) : 0;
+  }
+
+  /** The ground a car drives on: without the ploughed banks, which hold and give way through bankWall instead of as a ramp. */
+  override groundAt(x: number, z: number): number {
+    if (!this.def.winter) return this.heightAt(x, z);
+    const { d, width } = this.roadAt(x, z);
+    return this.heightAt(x, z) - snowbankHeight(d, width / 2);
+  }
+
   override surfaceAt(x: number, z: number): SurfaceId {
     const { d, width, surface } = this.roadAt(x, z);
     if (d <= width / 2 + 0.3) return surface;
-    // Beside a winter road there are banks and then deep snow: the wheels dig in.
-    if (this.def.winter) return 'snowbank';
+    // Beside a winter road there is the ploughed bank, hard enough to drive along, and then deep snow: the wheels dig in.
+    if (this.def.winter) return d <= width / 2 + BANK_WALL_AT + BANK_WALL_THICKNESS ? 'snow' : 'snowbank';
     if (this.landmarks.length && this.waterAt(x, z) !== null) return 'water';
     // The road edge: loose soil, or snow if the road is snowy.
     return surface === 'snow' ? 'snow' : 'mud';

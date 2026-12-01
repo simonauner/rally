@@ -50,7 +50,7 @@ export function collide(car: Car, world: World, dt: number) {
   for (const lp of car.collisionPoints) {
     pw.copy(lp).applyQuaternion(car.quat).add(car.pos);
 
-    const h = world.heightAt(pw.x, pw.z);
+    const h = world.groundAt(pw.x, pw.z);
     if (pw.y < h) {
       world.normalAt(pw.x, pw.z, n);
       pushContact(car, contacts, lp, pw, n, h - pw.y, 0.6, 'ground');

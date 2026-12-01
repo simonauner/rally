@@ -61,6 +61,22 @@ export const brakeFade = (temp: number, fadeTemp: number) => Math.min(1, Math.ma
 const V_MIN = 1.5;
 /** Torque (Nm) a wheel loses to its bearings: all that is left of rolling resistance in the wheel itself. */
 const BEARING_FRICTION = 2;
+/**
+ * The ploughed banks beside a winter road: a spring and damper per wheel that push the car back towards the road, up to a
+ * strength (N per wheel). A glancing hit stays under it and the car slides along the bank like a fence; a harder one asks for
+ * more than the bank can give and goes through it. Sliding along it costs speed (BANK_FRICTION of the push).
+ */
+const BANK_STIFFNESS = 4000;
+const BANK_DAMPING = 250;
+const BANK_STRENGTH = 500;
+const BANK_FRICTION = 0.25;
+/** Ploughing: the deeper a wheel is in the bank (up to BANK_PLOUGH_DEPTH m), the more it holds the car back, per N of wheel load. */
+const BANK_PLOUGH_DEPTH = 1.5;
+const BANK_PLOUGH_V = 0.05;
+const BANK_PLOUGH_C = 0.25;
+const _bn = new Vector3();
+const _bf = new Vector3();
+const _bp = new Vector3();
 
 const _fwd = new Vector3();
 const _up = new Vector3();
@@ -311,11 +327,11 @@ export class Car {
       _local.set(...def.mount).applyQuaternion(this.quat);
       w.mountW.copy(this.pos).add(_local);
 
-      let t = w.mountW.y - this.world.heightAt(w.mountW.x, w.mountW.z);
+      let t = w.mountW.y - this.world.groundAt(w.mountW.x, w.mountW.z);
       if (_up.y > 0.15) {
         for (let k = 0; k < 3; k++) {
           _tmp.copy(w.mountW).addScaledVector(_up, -t);
-          const err = _tmp.y - this.world.heightAt(_tmp.x, _tmp.z);
+          const err = _tmp.y - this.world.groundAt(_tmp.x, _tmp.z);
           t += err / Math.max(0.5, _up.y);
         }
       } else {
@@ -503,6 +519,20 @@ export class Car {
       // Fades out below 1 m/s so the force doesn't flip sign at a standstill.
       _fw.multiplyScalar(-sp.rolling * fz * clamp(vx, 1));
       this.addForceAt(_fw, w.contactW);
+      const pen = this.world.bankWall(w.contactW.x, w.contactW.z, _bn);
+      if (pen > 0) {
+        const f = Math.min(BANK_STRENGTH, BANK_STIFFNESS * pen + BANK_DAMPING * Math.max(0, -_vP.dot(_bn)));
+        // At the height of the centre of mass: the bank meets the body's side, and a push at ground level would trip the car over it.
+        this.addForceAt(_bf.copy(_bn).multiplyScalar(f), _bp.copy(w.contactW).setY(this.pos.y));
+        _vP.addScaledVector(_bn, -_vP.dot(_bn));
+        _vP.y = 0;
+        const vt = _vP.length();
+        if (vt > 1e-3) this.force.addScaledVector(_vP, (-BANK_FRICTION * f * Math.min(1, vt)) / vt);
+        // From the car's own speed along the ground, at its centre of mass, so it slows the car without turning it.
+        _vP.copy(this.vel).y = 0;
+        const v = _vP.length();
+        if (v > 1e-3) this.force.addScaledVector(_vP, (-Math.min(pen, BANK_PLOUGH_DEPTH) * fz * (BANK_PLOUGH_V * v + BANK_PLOUGH_C * Math.min(1, v))) / v);
+      }
       if (sp.sink) {
         // The wheel ploughs through snow: resistance to the car's speed along the ground. It acts on the centre of mass, not
         // at the wheel: a hard ploughed bank slows the car without turning it, so a car that clips one slides along it.
