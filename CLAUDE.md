@@ -9,7 +9,7 @@ a career with money/upgrades, fictional cars and brands. See README.md for archi
 npm install
 npm run dev           # Vite on :5173
 npm run typecheck
-npm run test:physics  # runs in Node, must always be green
+npm run test:physics  # runs in Node, must always be green; test:physics:core + test:stages
 npm run test:account  # account: key, sanitizing, merging
 npm run test:career   # career: purchases, daily bonus, prizes, upgrades
 npm run test:free     # free roaming (free.html): smooth roads, solid houses, trees off the road

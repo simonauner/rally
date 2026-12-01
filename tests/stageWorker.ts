@@ -1,6 +1,6 @@
 /**
- * Test 13 for some of the stages, run in a worker thread so the stages are checked in parallel (the driver on
- * every stage is most of the physics tests' time). Posts the checks back to tests/physics.test.ts in stage order.
+ * The checks for some of the stages, run in a worker thread so the stages are checked in parallel (the driver on
+ * every stage is most of the physics tests' time). Posts the checks back to tests/stageDrive.test.ts.
  */
 
 import { parentPort, workerData } from 'node:worker_threads';

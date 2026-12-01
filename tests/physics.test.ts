@@ -6,7 +6,6 @@ import { STREET_CARS, tierOf } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
 import { rollWeather, type Weather } from '../src/physics/weather';
 import { bestTyre, FULL_STAGES, lightAt, surfaceShares, START_S, Stage, STAGE_ASJON, STAGES } from '../src/physics/stage';
-import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 import { STAGE_MYRKULLA, STAGE_SKOGSBERG } from './stages';
 import { brakeAlongRoad, driveAlongRoad } from '../src/physics/autopilot';
 import { GhostRecorder, sampleGhost } from '../src/physics/ghost';
@@ -15,10 +14,7 @@ import { StageTimer } from '../src/physics/timing';
 import { World } from '../src/physics/world';
 import { carSpecs, FlatWorld } from '../src/physics/specs';
 import { recordValid } from '../src/records';
-import { availableParallelism } from 'node:os';
-import { Worker } from 'node:worker_threads';
 import { DT, idle, makeCar, run } from './sim';
-import type { StageCheck } from './stageWorker';
 
 let failures = 0;
 
@@ -26,25 +22,6 @@ function check(name: string, ok: boolean, detail: string) {
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}: ${detail}`);
   if (!ok) failures++;
 }
-
-// Test 13 drives every stage, which is most of the time; the stages run in worker threads meanwhile, the longest
-// first, and are reported in stage order. One core is left to the main thread, whose timing checks fail when it shares.
-const stageChecks = (() => {
-  const all = [...STAGES, ...FULL_STAGES];
-  const threads = Math.max(1, Math.min(availableParallelism() - 1, all.length));
-  const names = all.map((d) => d.name).sort((a, b) => (STAGE_LENGTHS[b] ?? 0) - (STAGE_LENGTHS[a] ?? 0));
-  const parts = Array.from({ length: threads }, (_, k) => names.filter((_, i) => i % threads === k));
-  const done = parts.map(
-    (part) =>
-      new Promise<StageCheck[][]>((resolve, reject) =>
-        new Worker(new URL('./stageWorker.ts', import.meta.url), { workerData: part }).once('message', resolve).once('error', reject),
-      ),
-  );
-  return Promise.all(done).then((results) => {
-    const byName = new Map(parts.flatMap((part, k) => part.map((n, i) => [n, results[k]![i]!] as const)));
-    return all.map((d) => byName.get(d.name)!);
-  });
-})();
 
 // 1. Standstill: correct load and weight distribution (the axles as in the model: 1.404 of 2.477 m on the front), no drift.
 {
@@ -432,10 +409,6 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   const wrong = cases.filter(([v, want]) => recordValid(v, stage) !== want);
   check('records: stage version', wrong.length === 0, wrong.length ? `wrong for ${wrong.map(([v]) => v).join(', ')}` : `${cases.length} cases`);
 }
-
-// 13. Every stage: the road doesn't cross itself and a simple driver reaches the finish on the road
-// (tests/stageWorker.ts, started at the top so the stages run in parallel with the tests before).
-for (const checks of await stageChecks) for (const c of checks) check(c.name, c.ok, c.detail);
 
 // Real forest: the same spot in the world gets the same density and tree height driven forwards, backwards and as part of the whole stage.
 {
