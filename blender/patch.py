@@ -41,6 +41,9 @@ A detail the car is known by (a scoop with its mouth) can be given as four sides
 own: a grid grown the same way, to its own limit of triangles, but bent to the source as it is, so the mouth comes
 out as far as the triangles reach.
 
+A lamp that is part of the panel's surface (a headlamp in the nose) is a field (`fields`): the patch is cut along
+its outline and gets the lamp's colour inside, with no step.
+
 A louvred vent is a tray with slats in it (`vents`). An AI-generated source has its louvres as ripples a few
 millimetres high, which no grid catches and no black shows, so only their number is taken from the source: the
 ripples across the vent's middle are counted. Each slat is a ramp from the floor up to a quarter of the depth under
@@ -301,7 +304,7 @@ def grown(sides, outline, surface, target, lift, facing, tolerance, limit, mirro
     return best, lines, worst, surf, edge
 
 
-def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=None, recesses=(), vents=(),
+def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=None, recesses=(), vents=(), fields=(),
         whole=False, seal=False, tolerance=0.002, limit=300):
     """
     Replaces the panel `name`, drawn in `view` as the four sides `plan`, with a patch of the part's `colour` put
@@ -312,7 +315,8 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     colours gives the tray's floor the first and its walls the second), or with
     the detail's outline as a list of points in place of the point, or (the detail's four sides, the most
     triangles its own patch may get, its colour). vents is a list of (a louvred vent's four sides, its colour, its
-    slats' colour); the slats run from the first side to the third.
+    slats' colour); the slats run from the first side to the third. fields is a list of (an outline, a colour):
+    the patch is cut along the outline and gets that colour inside it (a lamp that is part of the surface).
     """
     co, tris = source
     lift, flat, facing = frame(view, side)
@@ -590,21 +594,26 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     # The patch, with the holes for the recesses cut out of it.
     patch = bmesh.new()
     verts = [patch.verts.new(p) for p in pts]
+    on = patch.faces.layers.int.new('on_panel')
+    tone = patch.faces.layers.int.new('tone')  # 0 for the panel's colour, k for the k-th field's
     for t in tri:
-        patch.faces.new([verts[i] for i in t])
-    if holes:
-        on = patch.faces.layers.int.new('on_panel')
-        for f in patch.faces:
-            f[on] = 1
-        for hole in map(edges, holes):
-            slit(patch, on, hole)
-            for f, hit in zip(list(patch.faces), inside(drawn(hole), centres(patch))):
-                if hit:
-                    patch.faces.remove(f)
-            settle(patch, on, hole)
-        for x in [x for x in patch.verts if not x.link_faces]:
-            patch.verts.remove(x)
+        patch.faces.new([verts[i] for i in t])[on] = 1
+    for hole in map(edges, holes):
+        slit(patch, on, hole)
+        for f, hit in zip(list(patch.faces), inside(drawn(hole), centres(patch))):
+            if hit:
+                patch.faces.remove(f)
+        settle(patch, on, hole)
+    for k, (field, _) in enumerate(fields, 1):
+        field = edges(np.asarray(field, float))
+        slit(patch, on, field)
+        for f, hit in zip(patch.faces, inside(drawn(field), centres(patch))):
+            if hit:
+                f[tone] = k
+    for x in [x for x in patch.verts if not x.link_faces]:
+        patch.verts.remove(x)
     patch.verts.index_update()
+    tones = [colour] + [shade for _, shade in fields]
     put = len(patch.faces) + sum(len(t) for _, t, _ in trays)
 
     # The hole for it: in every part of the shell, cut the faces on the panel along the patch's rim, take out those
@@ -661,7 +670,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
             new = [bm.verts.new(v.co) for v in patch.verts]
             for f in patch.faces:
                 face = bm.faces.new([new[v.index] for v in f.verts])
-                face.material_index = slots.index(colour)
+                face.material_index = slots.index(tones[f[tone]])
                 face.smooth = True
                 face[done] = 1
             for p3, t3, shade in trays:
