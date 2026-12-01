@@ -55,13 +55,33 @@ to search from finds nothing in louvres or in a shape that fades into the panel:
 Ask the user which details are the car's marks before spending triangles on them; the Sora's vents and scoop got
 36 and 280 triangles on request, after 12 and 60 looked too plain.
 
+A bumper works as one patch unrolled round the car's end, corners and returns to the wheel arches included (the
+Sora's; view `('round', half, length, radius, end)`, see frame() in blender/patch.py). The 2D is the distance along
+a guide line seen from above and y, so in the straight middle the first coordinate is the car's x:
+
+- Put the guide 5-12 cm inside the bumper all the way round, with a corner radius near the bumper's own. Read the
+  bumper's outline from above off a probe or a top map first.
+- Draw the bumper unrolled with `seam_map.py -- round:<half>:<length>:<radius>:<end> ...` and measure every
+  outline there: the band from the lip to the beam, the intake, the lamps.
+- End the band 3 cm ahead of the wheel arch's lip, and above the exhaust pipes' cut-outs at the rear.
+- A lamp in the bumper belongs to the patch: do not cut it out as a unit in convert.py. The Sora's corner pocket
+  is two trays drawn along the pocket's own curves (its upper edge, the shelf across it, the edge sweeping under
+  it), a strip of the bumper's surface left between them for the shelf, with the lamps as the trays' amber floors
+  (`('amber', 'paint')`). Draw such curves with ten points or so and cut their corners once before passing them.
+  A patch of its own grown on the source was tried there first and came out crumpled, at eight times the
+  triangles: the source is lumpy where a lamp sits. Ask the user to mark the curves they mean on a render.
+- Give the front 1,400 triangles and the rear 700. The round covers beside the intake fade below that.
+
+The patch has no seam to end on, and its edge shows as a line in a close render; in the game it reads as a shut
+line. The plainer views 'front' and 'rear' (car (x, y)) take only the face, out to where the bumper turns.
+
 Not built yet. Do not improvise these in the middle of a car; report them as the next step instead:
 
 - A panel with no seam to end on (above), and a panel that turns more than ~45 degrees away from its view before it
   ends. A patch is a height field seen from 'top' or 'side'. (A shoulder that rolls in at a panel's edge is kept
   now: a large piece that stands off the fitted surface counts as the panel's own shape. Check the rim from a low
   angle all the same; fit() measures against the fitted surface, not the source.)
-- Wings, bumpers, and anything that wraps round a corner.
+- Wings and the rear quarters: their outline is not four-sided (the wheel arch cuts into it).
 - A strip between two patches (the cowl between bonnet and windscreen): its edges would have to take their
   heights from the neighbours, or a slit opens that shows through the car.
 - A panel under another part (a boot lid under its wing): the rays from above hit the wing, and the wing's stays
