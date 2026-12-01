@@ -1,0 +1,83 @@
+"""
+Draws a map of the seams on a car's high-resolution source in the game model's frame (blender/align_source.py):
+where to look with blender/seams.py, and whether a panel has a seam to end on at all.
+
+    blender -b <source.blend> -P blender/seam_map.py -- top -0.9 0.9 0.4 2.0 <out.png> [side]
+
+Views and coordinates as in blender/patch.py: 'top' is car (x, z), 'side' is car (z, y), on the left side (1, the
+default) or the right (-1). 'front' and 'rear' are car (x, y) seen from ahead and from behind, both with x to the
+right (so the rear is mirrored). The four numbers are the first coordinate's range and the second's. The image has the
+first coordinate to the right and the second up, 2 mm a pixel, with a line every 0.1 m: red at 0, yellow at every
+0.5 m, dotted green between.
+
+It shows the height's short waves (the height less its mean over about a centimetre), grey where the surface is
+smooth, darker where it dips and lighter where it stands up, +-4 mm from black to white. A shut line is a thin dark
+line; a panel that runs into the next without one has none to put an outline on.
+"""
+
+import sys
+
+import bpy
+import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+STEP = 0.002
+args = sys.argv[sys.argv.index('--') + 1:]
+view, out = args[0], args[5]
+a0, a1, b0, b1 = map(float, args[1:5])
+side = int(args[6]) if len(args) > 6 else 1
+
+me = max((o for o in bpy.data.objects if o.type == 'MESH'), key=lambda o: len(o.data.vertices)).data
+co = np.empty(len(me.vertices) * 3)
+me.vertices.foreach_get('co', co)
+tris = np.empty(len(me.polygons) * 3, dtype=np.int64)
+me.polygons.foreach_get('vertices', tris)
+tree = BVHTree.FromPolygons(co.reshape(-1, 3).tolist(), tris.reshape(-1, 3).tolist())
+
+first, second = np.arange(a0, a1, STEP), np.arange(b0, b1, STEP)
+h = np.full((len(second), len(first)), np.nan)
+for j, b in enumerate(second):
+    for i, a in enumerate(first):
+        if view == 'top':  # Blender X = x, Y = -z, Z = y
+            hit = tree.ray_cast(Vector((side * a, -b, 3)), Vector((0, 0, -1)))[0]
+            h[j, i] = hit.z if hit else np.nan
+        elif view == 'side':
+            hit = tree.ray_cast(Vector((3 * side, -a, b)), Vector((-side, 0, 0)))[0]
+            h[j, i] = side * hit.x if hit else np.nan
+        else:
+            ahead = 1 if view == 'front' else -1
+            hit = tree.ray_cast(Vector((a, -3 * ahead, b)), Vector((0, ahead, 0)))[0]
+            h[j, i] = -ahead * hit.y if hit else np.nan
+
+
+def blur(a):
+    k = np.exp(-0.5 * (np.arange(-8, 9) / 2.5)**2)  # 5 mm
+    for axis in (0, 1):
+        a = np.apply_along_axis(np.convolve, axis, a, k / k.sum(), mode='same')
+    return a
+
+
+there = ~np.isnan(h)
+filled = np.where(there, h, 0)
+wave = filled - blur(filled) / np.maximum(blur(there.astype(float)), 1e-9)
+grey = np.clip(0.5 + wave / 0.008, 0, 1)
+img = np.stack([grey, grey, grey], axis=2)
+img[~there] = (0.15, 0.15, 0.3)
+for start, n, across in ((a0, len(first), True), (b0, len(second), False)):
+    for v in np.arange(np.ceil(start * 10) / 10, start + n * STEP, 0.1):
+        k = int(round((v - start) / STEP))
+        if k < n:
+            strong = abs(v * 2 - round(v * 2)) < 1e-6
+            colour = (1, 0.2, 0.2) if abs(v) < 1e-6 else (1, 0.85, 0) if strong else (0.25, 0.6, 0.25)
+            dots = slice(None, None, 1 if strong else 3)
+            if across:
+                img[dots, k] = colour
+            else:
+                img[k, dots] = colour
+image = bpy.data.images.new('map', len(first), len(second))
+image.pixels.foreach_set(np.dstack([img, np.ones(img.shape[:2])]).astype(np.float32).ravel())
+image.filepath_raw = out
+image.file_format = 'PNG'
+image.save()
+print(f'saved {out}: {len(first)} x {len(second)} pixels')

@@ -33,6 +33,8 @@ for o in dst.objects:
     used = sorted({v for p in o.data.polygons if p.material_index in skin for v in p.vertices})
     g += [o.matrix_world @ o.data.vertices[i].co for i in used]
 g = np.array(g)
+bpy.data.batch_remove(dst.objects)  # or the game model's parts and materials are saved with the source
+bpy.data.orphans_purge(do_recursive=True)
 
 # Start from the lengths, the noses and the roofs (the source's lowest point is a tyre, which g leaves out), then
 # fit g = s * h + t to the nearest points.
