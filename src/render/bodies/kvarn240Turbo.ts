@@ -22,4 +22,5 @@ export const kvarn240Turbo: BodyShape = {
   tailX: 0.34,
   tailOuterX: 0.774,
   bumperY: [-0.15, -0.14],
+  modelUnderbody: true, // blender/kvarn240/underbody.py
 };

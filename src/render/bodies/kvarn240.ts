@@ -23,4 +23,5 @@ export const kvarn240: BodyShape = {
   tailOuterX: 0.774,
   bumperY: [-0.15, -0.14],
   noWing: true, // the Turbo's
+  modelUnderbody: true, // blender/kvarn240/underbody.py
 };
