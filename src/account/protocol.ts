@@ -2,8 +2,8 @@
  * Account and sync: how the game and the sync server (sync/) talk. Shared by both, so plain
  * TypeScript without DOM only. The model comes from season-o-meter:
  *
- * The account is a secret of 128 random bits created in the browser. The server stores the account
- * under the SHA-256 of the secret, so it never sees the secret itself. Whoever has the secret
+ * The account is a secret of 128 random bits created in the browser. Every request sends it, over HTTPS. The server
+ * stores the account under the SHA-256 of the secret and never stores the secret itself. Whoever has the secret
  * (or the recovery key, recoveryKey.ts) can read and write the account.
  */
 

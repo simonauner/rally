@@ -1,7 +1,8 @@
 /**
  * Sync server for rally-sim. One Durable Object per account holds the account's data in SQLite and merges
  * changes from devices according to `replaces` in src/account/protocol.ts: for records the lowest
- * time wins, for the career the latest change. The account is stored under the SHA-256 of the secret, so the server never sees the secret.
+ * time wins, for the career the latest change. Requests carry the account's secret, but the account is stored under
+ * its SHA-256 and the secret itself is never stored.
  * The design comes from season-o-meter (sync/ there).
  */
 

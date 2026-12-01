@@ -280,7 +280,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   with a public driver name). After the week the placing pays out once to the career: 10 000 / 7 000 / 5 000 kr for
   the podium, 3 000 kr for the top ten and 1 500 kr for taking part. Needs the sync server.
   Each run is sent with a trace (`traceOf`: x and z in decimetres at 4 Hz as differences, about 5 kB), which the
-  server checks before it counts (`checkRun`): no faster than 80 % of the class's gold time, a trace as long as the
+  server checks before it counts (`checkRun`): no faster than 50 % of the class's gold time (`MIN_SHARE`), a trace as long as the
   time that stays by the road from start to finish without advancing faster than 70 m/s, and at most one run per
   account every 20 s. A made-up trace at a believable pace still passes; replaying the inputs would be next.
 
@@ -330,7 +330,8 @@ Which origins may call the sync server is set in `ALLOWED_ORIGINS` in `sync/wran
 
 The design comes from season-o-meter. The account is created automatically on the first visit: a
 128-bit secret in the browser. The server (`sync/`, a Cloudflare Worker with one Durable Object
-per account) stores the account under the SHA-256 of the secret and never sees the secret itself.
+per account) stores the account under the SHA-256 of the secret and never stores the secret itself, though
+every request sends it, over HTTPS.
 Under Konto in the main menu are the recovery key (Crockford base32 with a checksum, so a
 mistyped key is rejected) and "Återställ med nyckel", which switches account and brings the records along.
 It switches only once the server has answered for that account.
