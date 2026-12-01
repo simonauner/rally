@@ -504,9 +504,10 @@ export class Car {
       _fw.multiplyScalar(-sp.rolling * fz * clamp(vx, 1));
       this.addForceAt(_fw, w.contactW);
       if (sp.sink) {
-        // The wheel ploughs through deep snow: resistance to the contact point's speed along the ground.
-        _vP.addScaledVector(_n, -_vP.dot(_n)).multiplyScalar(-sp.sink * fz);
-        this.addForceAt(_vP, w.contactW);
+        // The wheel ploughs through snow: resistance to the car's speed along the ground. It acts on the centre of mass, not
+        // at the wheel: a hard ploughed bank slows the car without turning it, so a car that clips one slides along it.
+        _vP.copy(this.vel).addScaledVector(_n, -this.vel.dot(_n)).multiplyScalar(-sp.sink * fz);
+        this.force.add(_vP);
       }
     }
 
