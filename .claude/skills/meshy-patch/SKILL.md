@@ -84,6 +84,13 @@ Let an edge with no seam follow something that is there (the belt line, a recess
 flank. Give them 700-800 triangles for round arches: that is more than the thinned old mesh had, so the car's
 total goes up a little; they are there for the even flanks.
 
+The nose between the bonnet's lip and the bumper works as a patch unrolled round the corners too (the Sora's).
+The headlamps are part of its surface, not details: fitted with the rest, then cut out as `fields` in the lamp's
+colour, with no step, so the patch has a surface to be fitted to (what is left between a grille and two lamps is
+too little). The grille is a black tray; ask whether it needs a mesh or a badge (the Sora's has neither). Do not
+cut the headlamps out as units in convert.py. Put the patch's lower edge on the bumper's upper seam exactly: an
+8 mm strip of the old lamp left under it cost the Sora 700 triangles.
+
 Not built yet. Do not improvise these in the middle of a car; report them as the next step instead:
 
 - A panel with no seam to end on (above), and a panel that turns more than ~45 degrees away from its view before it
