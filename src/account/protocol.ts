@@ -154,7 +154,8 @@ export interface HistoryEntry {
 }
 
 export const MAX_HISTORY = 200;
-const str = (v: unknown, optional = true) => (v === undefined ? optional : typeof v === 'string' && v.length > 0 && v.length <= 40);
+/** A short name in the career. The menus put these in HTML, and a restored account's career may be someone else's, so no '<'. */
+const str = (v: unknown, optional = true) => (v === undefined ? optional : typeof v === 'string' && v.length > 0 && v.length <= 40 && !v.includes('<'));
 const num = (v: unknown) => v === undefined || (typeof v === 'number' && Number.isFinite(v));
 
 function isHistoryEntry(value: unknown): value is HistoryEntry {
