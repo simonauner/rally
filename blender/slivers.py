@@ -9,6 +9,9 @@ left long, thin triangles (fans in flat panels, and the n-gons Blender fans out 
 vertex normals of a sliver differ by more than its width, it turns inside out when pushed and the outline draws it
 as a dark streak across the paint. Rotating the edges of nearly flat paint to the better-shaped diagonal removes the
 slivers without moving any vertex: the outlines, seams and colour edges stay where they are.
+
+The patches blender/patch.py has laid in are left as they are: each of their cells is already split along its
+shorter diagonal, and a patch is bent, so the other diagonal of a skewed cell stands across it as a flap.
 """
 
 import math
@@ -36,10 +39,12 @@ for o in PANELS:
     bm.from_mesh(o.data)
     bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method='BEAUTY', ngon_method='BEAUTY')
     before = sliver_count(bm)
+    patch = bm.faces.layers.int.get('patch')
+    old = {f for f in bm.faces if f.material_index in paint and not (patch and f[patch])}
     edges = [e for e in bm.edges
              if len(e.link_faces) == 2 and e.smooth and e.calc_face_angle(math.pi) < FLAT
-             and all(f.material_index in paint for f in e.link_faces)]
-    bmesh.ops.beautify_fill(bm, faces=[f for f in bm.faces if f.material_index in paint], edges=edges, method='ANGLE')
+             and all(f in old for f in e.link_faces)]
+    bmesh.ops.beautify_fill(bm, faces=list(old), edges=edges, method='ANGLE')
     print(f'{o.name}: slivers {before} -> {sliver_count(bm)}')
     bm.to_mesh(o.data)
     bm.free()
