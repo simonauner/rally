@@ -212,8 +212,31 @@ edge. Two things it showed:
   patch's straight pieces lay 4.7 mm off the screen's edge. What is left between is old mesh, so raise the
   limit until the outline's distance, which fit() prints apart from the surface's, is small enough.
 
+A panel that another part stands on (the Sora's boot lid under its wing) is fitted to the source without that
+part: pass fit() the source's points with only the triangles that are not the part's, picked by the rule
+convert.py takes the part off the body with (panels.py's on_wing). The lid turns a quarter turn from its top to
+its rear face and is one patch in `('tilt', 45, 90)`, the tipped view turned all the way to the rear: 2D
+(x, (y + z) / sqrt 2), with `mirror=True`. Its front and lower sides are the neighbouring patches' edges read
+off the model, the other two the lid's side edges: 286 triangles with the block below, for 1,083, within 2.2 mm.
+
+- The old panel carried the stumps of what stood on it (the wing's feet, the inner walls of its end plates),
+  and the patch takes them away. Carry the loose part's own lower edge down under the patch's surface instead:
+  move the points of its open edge, which adds no triangle, and the part leaves a clean panel when it falls
+  off. Look along the whole foot afterwards: where a wall runs a few millimetres outside the panel's edge its
+  stump is in the shell, and the cut leaves a hole under it unless that stretch is carried down too.
+- A raised detail between the feet (the Sora has a block there) is left out of the fit with `without` and built
+  by hand from points measured on the source: a wedge of six triangles, sunk into the patch at its front and
+  under its rear wall, so it rises out of the surface with no seam to close. A recess with a lid does not work
+  in a tipped view: it tells the lid's edge by height, and there the panel's own slope is height.
+- A part that is all patch keeps slivers of its old mesh along the patch's edges, and the tops of stumps more
+  than 6 cm high. Delete what is not a patch in it afterwards (the Sora's lid had 236 such triangles left).
+
 Where a zone's triangles go down and the part's total does not, that is reduce.py: it finds one ratio for the
-whole part, and with less old mesh left it thins the rest a little less.
+whole part, and with less old mesh left it thins the rest a little less. If it prints `ratio 1.00, all within
+0.0 mm` for a part, nothing was thinned: one place moves further than the tolerance at any ratio. Thin the part
+by 1 % the way reduce.py does and list the points furthest from the other surface. The Sora's shell had one
+triangle without area there, left where a patch's cut moved two corners of an old sliver onto the same point;
+fit() takes those out now.
 
 When a flap stands across a patch in the finished model, find the step that made it before changing the patch:
 render the model after each step of the chain (keep a copy of the .blend after each). The Sora's C-pillar got
@@ -235,10 +258,9 @@ Not built yet. Do not improvise these in the middle of a car; report them as the
   angle all the same; fit() measures against the fitted surface, not the source.)
 - The other wide strips the patches leave between them (the pillars, the cowl, the corners where three patches
   meet): thinning crumples a narrow strip, and it shows in a close render. Each needs a patch of its own as above.
-- What is left round the Sora's rear shoulders: the boot lid, which the wing stands on, and what lies under the
-  wing's end plates.
-- A panel under another part (a boot lid under its wing): the rays from above hit the wing, and the wing's stays
-  stand on the old faces. Wipers that lie inside the windscreen's outline go with the old glass; tell the user.
+- What lies under the Sora's wing's end plates: the ledge their feet stand on is old mesh, with a flap of it
+  left at each plate's front inner corner.
+- Wipers that lie inside the windscreen's outline go with the old glass; tell the user.
 
 ## When the source is another generation than the game model
 
