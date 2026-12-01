@@ -91,6 +91,33 @@ too little). The grille is a black tray; ask whether it needs a mesh or a badge 
 cut the headlamps out as units in convert.py. Put the patch's lower edge on the bumper's upper seam exactly: an
 8 mm strip of the old lamp left under it cost the Sora 700 triangles.
 
+What nobody sees comes before more patches, when triangles are the aim. On the Sora the paint under the car and
+inside the wheel houses was thinned as carefully as the paint that shows; made black in convert.py and with the
+wheel houses rebuilt it took the car from 50,300 to 44,300 triangles:
+
+- In convert.py, make black what faces down under the car and what lies inside the body near a wheel.
+- The source's wheel houses are lumpy bowls that will not thin: blender/soraTurbo/underbody.py takes their faces
+  out and puts half a barrel over each wheel, with a wall behind it and a rim out to the arch's lip (17,000
+  triangles before thinning became 240). Take out only what lies outside the wall, or the floor between the
+  wheels goes with it, and render from below without the ground to see holes.
+- The same script hangs the car's works under the floor as boxes and rods (engine, gearbox, shafts, differential,
+  tank, exhaust; 530 triangles), in 'dark' and 'chrome' against the black floor: the user wants a car on its roof to
+  show an underside, not a black plate. Keep it above the sills' lower edge.
+
+The rim is rebuilt too (blender/soraTurbo/rim.py, after the car's tyre.py): the wheel is drawn four times, so
+its triangles count four times. A source's rim has every spoke of its own lumpy shape and torn pieces behind them.
+Measure it from outside along the axle, on circles round it: the face's distance out at each radius, how much of
+each circle is spoke, the windows' depth. Build one spoke from that and repeat it; add the hub, a lip that reaches
+a little out over the tyre's bead (a ring of few sides inside the bead leaves gaps), the barrel and a plate that
+closes the wheel's back. The Sora's went from 1,610 triangles to 358.
+
+- Let a spoke's straight end reach the lip's ring at its middle, with its corners under the ring, and start the
+  ring where the windows begin to close, or crescents open between the spokes and the lip.
+- The brake behind the spokes is the source's too: a steel disc ('chrome') only as large as the windows show it,
+  found going outwards from the hub (further out the source shows the barrel again), and a caliper ('dark') where
+  the source has a lump in a window. The user wants a gap between the disc and the barrel, and the caliper.
+- The game turns the whole wheel, so the caliper goes round with it. Say so.
+
 Not built yet. Do not improvise these in the middle of a car; report them as the next step instead:
 
 - A panel with no seam to end on (above), and a panel that turns more than ~45 degrees away from its view before it
