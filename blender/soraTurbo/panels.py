@@ -65,6 +65,9 @@ window is a black patch of its own. Last of all the paint's patches are sealed t
 within a centimetre or two of a glass's edge are moved onto it, and their edges get a point at each of the glass's corners, since
 a pillar stands proud of the glass and a slit shows under its edge otherwise.
 
+Along the side windows' feet, where a door's skin and the quarter's patch stop 15 mm under the glass, runs a
+moulding: a bead laid between the two edges' own points, with a row between them that makes it an arc.
+
 A rear corner, above the tail lamp and beside the boot lid, turns three ways: it is a patch in the tipped view
 turned 45 degrees towards the rear. It lies between the tail patch's upper edge and the shoulder patch's rear end,
 both read off the model, a line down the rear face just outside the boot lid's side edge and a line 1 cm under
@@ -426,6 +429,44 @@ def sealed(reaches=(('body', 0.012), ('body_door', 0.025))):
     bm.free()
 
 
+def beaded(part, side, low, high, bulge=0.004):
+    """Lays a bead between two patches' edges that run side by side, `low` and `high` as (z, x counted outwards, y)
+    points, and takes out the part's old mesh between them: the moulding along a side window's foot, a ledge
+    15 mm high. It is as long as `high` and has a point for every point of either edge, so it meets both exactly,
+    and a row between that stands `bulge` out of the straight line from one edge to the other, which makes it
+    an arc. The old mesh stays a centimetre in under its ends, where it would leave a hole."""
+    low, high = (np.array(sorted(line)) for line in (low, high))
+    first, last = high[0, 0], high[-1, 0]  # as long as the upper edge; the lower one runs on past it
+    at = sorted({first, last} | {z for z in list(low[:, 0]) + list(high[:, 0]) if first < z < last})
+    at = np.array([z for z, before in zip(at, [None] + at[:-1]) if before is None or z - before > 0.005])
+    low, high = (np.column_stack([np.interp(at, line[:, 0], line[:, k]) for k in range(3)]) for line in (low, high))
+    across = (high - low)[:, 1:]  # in (x, y); the way out of it is a quarter turn on
+    middle = (low + high) / 2
+    middle[:, 1:] += bulge * np.column_stack([across[:, 1], -across[:, 0]]) / np.linalg.norm(across, axis=1)[:, None]
+    me = bpy.data.objects[part].data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    patch = bm.faces.layers.int['patch']
+    old = [f for f in bm.faces for c in [f.calc_center_median()]  # Blender X = x, Y = -z, Z = y
+           if not f[patch] and first + 0.01 < -c.y < last - 0.01 and side * c.x > 0.6
+           and low[:, 2].min() - 0.004 < c.z < high[:, 2].max() + 0.004]
+    bmesh.ops.delete(bm, geom=old, context='FACES')
+    rows = [[bm.verts.new((side * x, -z, y)) for z, x, y in row] for row in (low, middle, high)]
+    for under, over in zip(rows, rows[1:]):
+        for k in range(len(at) - 1):
+            for corners in ((under[k], under[k + 1], over[k + 1]), (under[k], over[k + 1], over[k])):
+                face = bm.faces.new(corners)
+                face.normal_update()
+                if face.normal.x * side + face.normal.z < 0:
+                    face.normal_flip()
+                face.material_index = [m.name for m in me.materials].index('paint')
+                face.smooth = True
+                face[patch] = 1
+    print(f'{part}: a bead of {4 * (len(at) - 1)} triangles for {len(old)} old ones')
+    bm.to_mesh(me)
+    bm.free()
+
+
 def seen(view, points):
     """Points (z, x counted outwards, y) in a view's 2D."""
     return [tuple(p) for p in frame(view)[1](np.array([(x, -z, y) for z, x, y in points], float))[0]]
@@ -599,6 +640,22 @@ for p, patch in zip(body.polygons, body.attributes['patch'].data):  # Blender X 
 for side, tag in ((1, 'L'), (-1, 'R')):
     fit(source, f'door {tag}', f'body_door_{tag}', 'paint', 'side', DOOR, side=side, detail=0.015,
         recesses=[(HANDLE, 0.12, 'black')], limit=500)
+    # The door skin's upper rear corner dips in towards the glass, where the source's ledge begins, and leaves a
+    # notch at the shut line: it is put level with the quarter's corner across the line.
+    level = laid(side, lambda z, x, y: x > 0.6 and abs(y - TOP) < 0.003 and abs(z - REAR[0][0]) < 0.003)[0][1]
+    door = bpy.data.objects[f'body_door_{tag}'].data
+    bm = bmesh.new()
+    bm.from_mesh(door)
+    for v in bm.verts:  # Blender X = x, Y = -z, Z = y
+        if abs(v.co.z - TOP) < 0.002 and abs(-v.co.y - REAR[0][0]) < 0.003 and v.link_faces[0][bm.faces.layers.int['patch']]:
+            v.co.x = side * level
+    bm.to_mesh(door)
+    bm.free()
+    # The mouldings along the side windows' feet: a door's from its skin up to its glass, and the quarter's, which
+    # runs on under the post to meet it.
+    for part, front, rear in ((f'body_door_{tag}', 0.39, POST[1] - 0.001), ('body', REAR[0][0] + 0.001, -1.26)):
+        beaded(part, side, laid(side, lambda z, x, y: x > 0.6 and abs(y - TOP) < 0.003, part),
+               laid(side, lambda z, x, y: x > 0.6 and rear < z < front and -0.003 < y - GLASS_BELT < 0.02, part))
 sealed()
 if len(args) > 1:
     bpy.ops.wm.save_as_mainfile(filepath=args[1])
