@@ -251,6 +251,27 @@ What the three moves showed on the Sora:
 - A part that is all patch keeps slivers of its old mesh along the patch's edges, and the tops of stumps more
   than 6 cm high. Delete what is not a patch in it afterwards (the Sora's lid had 236 such triangles left).
 
+An A-pillar and the roof's edge behind it are one long patch a side in the tipped view, between the glass on
+either hand: the windscreen's side and the roof panel's seam, and the side windows' edge, read off the model
+(panels.py's begun() starts both lines at the same place and drops the doubled points where two patches' corners
+meet). On a car whose doors have no frames the patch takes the band convert.py gave the door round its glass as
+well. Begin it where both edges exist, a third of the way up the pillar: the foot, with the mirror's sail, is
+the door's. 150 triangles for 940 a side. The post between two side windows is a black patch of 4 to 12.
+
+- Seal the paint to the glass afterwards (panels.py's sealed()). A pillar stands some millimetres proud of the
+  glass beside it; a patch that ends at its own height leaves a slit under its edge, which shows from across
+  the car and not from its own side, so look at each pillar over the roof. The patch's edge points within reach
+  of a glass's edge are moved onto it, and the paint's edge gets a point at each corner of the glass's, or
+  dashes of the slit are left at the bends. A centimetre's reach does for the screens; the door glass may lie
+  2 cm inside the pillar. With 2 cm to the screens too, the three patches at a screen's corner were drawn into
+  each other.
+- blender/weld.py leaves windows out: a triangle laid on a window's edge points shares them, and the window, a
+  few large smooth triangles, shades as if dented beside it (the Sora's windscreen got a pale smear over its
+  base). The ledge a side window stands on is therefore not welded either.
+- The cowl was tried as a patch between the bonnet's rear edge and the windscreen's base and taken out again:
+  40 % of it stood off the fitted surface (the wipers and their trough), and its ends, which are on no seam,
+  stood as flaps beside the pillars' feet.
+
 **Look behind the patches.** A part cut out of the shell by planes (a bumper: all that lies beyond one line and
 under another) takes the car's inside along, and a patch replaces only its face. The Sora's rear bumper kept a
 top the body stands on, a front wall, the source's tunnels round the exhaust pipes and a ragged valance: 5,439 of
@@ -269,11 +290,14 @@ section (the faces a ray meets on its way through the part, patch or old), to se
   the floor is there, and after that there is nothing left for the test to find.
 
 Where a zone's triangles go down and the part's total does not, that is reduce.py: it finds one ratio for the
-whole part, and with less old mesh left it thins the rest a little less. If it prints `ratio 1.00, all within
-0.0 mm` for a part, nothing was thinned: one place moves further than the tolerance at any ratio. Thin the part
-by 1 % the way reduce.py does and list the points furthest from the other surface. The Sora's shell had one
-triangle without area there, left where a patch's cut moved two corners of an old sliver onto the same point;
-fit() takes those out now.
+whole part, and with less old mesh left it thins the rest a little less. One place can stop a whole part: a
+triangle without width left between two patches collapses first, whatever is locked, and moves a point by more
+than the tolerance at any ratio. reduce.py then prints how many points give way at the lightest thinning, leaves
+those places out of its measure and thins the rest; fit() takes out the triangles its own cut leaves without
+area. If a part still prints `ratio 1.00, all within 0.0 mm`, thin it by 1 % the way reduce.py does and list the
+points furthest from the other surface. The same build can give two totals a thousand triangles apart while
+this happens (the weld and the seal walk sets, whose order changes), so run the chain twice before believing a
+number.
 
 When a flap stands across a patch in the finished model, find the step that made it before changing the patch:
 render the model after each step of the chain (keep a copy of the .blend after each). The Sora's C-pillar got
@@ -293,8 +317,8 @@ Not built yet. Do not improvise these in the middle of a car; report them as the
   ends. A patch is a height field seen from 'top' or 'side'. (A shoulder that rolls in at a panel's edge is kept
   now: a large piece that stands off the fitted surface counts as the panel's own shape. Check the rim from a low
   angle all the same; fit() measures against the fitted surface, not the source.)
-- The other wide strips the patches leave between them (the pillars, the cowl, the corners where three patches
-  meet): thinning crumples a narrow strip, and it shows in a close render. Each needs a patch of its own as above.
+- The other wide strips the patches leave between them (the cowl, the A-pillars' feet with the doors' sails,
+  the corners where three patches meet): thinning crumples a narrow strip, and it shows in a close render.
 - Wipers that lie inside the windscreen's outline go with the old glass; tell the user.
 
 ## When the source is another generation than the game model
