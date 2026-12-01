@@ -165,15 +165,41 @@ a shut line; where the views differ (crest against wing) slivers of old mesh are
 weld.py closes them. Do not join patches that merely touch: a detail's patch (the bonnet's scoop) then shares
 its points with the panel round it and loses its sharp edges.
 
+A shoulder that turns a quarter turn (the Sora's rear deck's side, from the deck down to the quarter's patch) is
+seen neither from above nor from the side. Draw it in the view `('tilt', 45)`, the side view tipped up 45
+degrees: 2D (z, (y - x) / sqrt 2), which sees the whole turn within 25 degrees. Map the source in that view first
+(rays along the view on a 3 cm grid, heights printed as a table); it shows at once what the next three points
+are about.
+
+- A moulding the source has and the car should not (Meshy gave the Sora a recess there) goes in `without`, as an
+  outline in the same view: the surface is fitted without it and carried on across it. Draw the outline 2 cm
+  inside the moulding's walls, since fit() leaves that much out round it, and no further: across what is left
+  out the surface is a guess, and beside a neighbouring patch a guess stands a centimetre proud of its edge.
+- The source has the wing on it. A ray that lands on an end plate's foot is centimetres off the shoulder, and
+  fit() reports it as a few per cent that stand off. Keep the patch's edge 2 cm clear of the foot.
+- The grid is four sides. Give none of them a corner that turns inwards (the grid does not reach into it, and
+  columns pile up there without the distance shrinking), and make no side much shorter than the one opposite:
+  rows are not divided under 2 cm measured on the second side, so a patch 9 cm high at one end and 30 cm at
+  the other gets four rows and stripes. If a patch ends at its `limit` far outside its tolerance, with many
+  columns and few rows, it is one of these two.
+
+A sill is such a strip too, seen from the side: from the doors' lower edge down to where it turns in under the
+car, between the wings' lower edges' ends. Measure that lower line on the source, not on the game model, and
+stay 5 mm above it: a ray that passes under the sill hits the car's far side, and fit() then reports a patch
+tens of centimetres off. Give it upright ends: below the axle an arch's opening does not follow its circle, and
+a patch drawn along the circle ends in the opening. What paint is left under the line is made black.
+
 Not built yet. Do not improvise these in the middle of a car; report them as the next step instead:
 
 - A panel with no seam to end on (above), and a panel that turns more than ~45 degrees away from its view before it
   ends. A patch is a height field seen from 'top' or 'side'. (A shoulder that rolls in at a panel's edge is kept
   now: a large piece that stands off the fitted surface counts as the panel's own shape. Check the rim from a low
   angle all the same; fit() measures against the fitted surface, not the source.)
-- The other wide strips the patches leave between them (the sills, the pillars, the cowl, the corners where three
-  patches meet): thinning crumples a narrow strip, and it shows in a close render. Each needs a patch of its own
-  as above.
+- The other wide strips the patches leave between them (the pillars, the cowl, the corners where three patches
+  meet): thinning crumples a narrow strip, and it shows in a close render. Each needs a patch of its own as above.
+- What is left round the Sora's rear shoulders: the C-pillars' feet ahead of them, the corners between them, the
+  tail's patch and the wing's end plates, the deck between the rear screen and the boot lid, and the lid itself,
+  which the wing stands on.
 - A panel under another part (a boot lid under its wing): the rays from above hit the wing, and the wing's stays
   stand on the old faces. Wipers that lie inside the windscreen's outline go with the old glass; tell the user.
 
