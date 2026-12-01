@@ -56,6 +56,10 @@ turned 45 degrees towards the rear. It lies between the tail patch's upper edge 
 both read off the model, a line down the rear face just outside the boot lid's side edge and a line 1 cm under
 the foot of the wing's end plate.
 
+The panel between the rear screen and the boot lid is a patch seen from above, across the car: between the
+screen's lower edge and the shoulder patches' upper edges, both read off the model, and a line just ahead of the
+lid's front edge. Its ends run under the front corners of the wing's end plates, which hide them.
+
 A sill is a patch seen from the side, under the doors and as far as the wings' lower edges go along it either
 way: from the doors' lower edge down to where it turns in under the car, a line measured on the source. Its ends
 are upright, since an arch's opening does not follow its circle below the axle. What paint is left under that
@@ -178,6 +182,10 @@ CORNER_LID = [(-2.229, 0.624, 0.33), (-2.228, 0.624, 0.348), (-2.225, 0.624, 0.3
               (-2.213, 0.624, 0.411), (-2.203, 0.624, 0.43), (-2.188, 0.624, 0.452), (-2.168, 0.624, 0.478),
               (-2.156, 0.624, 0.489)]
 CORNER_TOP = [(-1.08, -0.903), (-1.04, -0.92), (-1.00, -0.90), (-0.96, -0.88)]
+# The panel between the rear screen and the boot lid, seen from above, car (x, z): its front edge (glass.py's
+# REAR_BASE) and the left end of its rear edge, 4 mm ahead of the lid's front edge and at the lid's side edge.
+DECK_FRONT = [(0.0, -1.877), (0.2, -1.87), (0.4, -1.827), (0.624, -1.70)]
+DECK_REAR = (0.62, -1.886)
 # The line a sill turns in under the car at, 5 mm above it: its heights at its rear and front ends, and the points
 # between.
 SILL_ENDS, SILL_LOW = (-0.365, -0.37), [(-0.9, -0.35), (-0.7, -0.333), (-0.2, -0.333), (0.1, -0.34), (0.5, -0.34),
@@ -341,6 +349,12 @@ for side, tag in ((1, 'L'), (-1, 'R')):
     lid = seen(CORNER, CORNER_LID)
     fit(source, f'rear corner {tag}', 'body', 'paint', CORNER,
         [low, [low[-1]] + end, [end[-1]] + CORNER_TOP[::-1] + [lid[-1]], lid[::-1]], side=side, detail=0.015, limit=100)
+front = [(x, z) for z, x, _ in laid(1, lambda z, x, y: x > -0.001 and z < -1.699 and beside(DECK_FRONT, (x, z)))]
+end = [DECK_REAR] + [(x, z) for z, x, _ in laid(1, lambda z, x, y: 0.63 < x < 0.72 and -1.83 < z < -1.70 and y > 0.5)]
+end.append(front[-1])
+fit(source, 'rear deck', 'body', 'paint', 'top',
+    [[(-DECK_REAR[0], DECK_REAR[1]), DECK_REAR], end, mirrored(front)[::-1], right(end)], mirror=True, detail=0.015,
+    limit=220)
 # A sill ends where over_arch() takes the wings' lower edges off it.
 rear, front = (z + way * math.sqrt(r * r - (SILL - y)**2) for (z, y, r), way in zip(ARCHES[::-1], (1, -1)))
 low = [(rear, SILL_ENDS[0])] + SILL_LOW + [(front, SILL_ENDS[1])]
