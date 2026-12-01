@@ -23,22 +23,15 @@ import sys
 import bpy
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
-from outlines import DOOR_FRONT, FLAP, FRONT_ARCH, QUARTER, REAR_ARCH, WHEELS, arch, joined  # noqa: E402
+from outlines import DOOR_FRONT, FLAP, FRONT_ARCH, QUARTER, REAR_ARCH, WHEELS, WING_TOP, arch, joined  # noqa: E402
 from hoshi_patch import fit, load  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 
-def raised(line, by=0.005):
-    """A shut line against a panel fitted from above, but for its ends that much higher: the two panels' edges are
-    then not left a few millimetres apart with gaps between, the one from above is trimmed to this one's."""
-    return [line[0]] + [(z, y + by) for z, y in line[1:-1]] + [line[-1]]
-
-
 # The front wing, round it from its top rear corner at the door: the bonnet's shut line on its crest, the head
 # lamp's rear edge and the bumper's seam, the arch, and the door's shut line.
 WING = [
-    raised([DOOR_FRONT[-1], (0.585, 0.40), (0.65, 0.397), (0.7, 0.391), (0.8, 0.38), (0.9, 0.37), (1.0, 0.359),
-            (1.1, 0.348), (1.2, 0.335), (1.3, 0.321), (1.4, 0.30), (1.5, 0.2745), (1.55, 0.2575), (1.6, 0.241)]),
+    WING_TOP,
     [(1.6, 0.241), (1.583, 0.214), (1.563, 0.18), (1.568, 0.146), (1.592, 0.108), (1.63, 0.093), (1.635, 0.06),
      (1.635, -0.2)],
     joined([(1.635, -0.2), arch(WHEELS[0], FRONT_ARCH)[0]], arch(WHEELS[0], FRONT_ARCH),

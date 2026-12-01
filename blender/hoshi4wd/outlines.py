@@ -1,14 +1,15 @@
 """
 The outlines the Hoshi 2.0 4WD's side is rebuilt along, seen from the side as car (z, y), shared by the scripts
-that fit patches to them (glass.py, door_panels.py, window_frames.py, side_panels.py, sills.py, shoulders.py), and
-the hatch's shut line seen from above (pillars.py, shoulders.py, wing_feet.py, corner_tops.py). Only numbers and
-geometry: importing it changes nothing.
+that fit patches to them (glass.py, door_panels.py, window_frames.py, side_panels.py, sills.py, shoulders.py,
+cowl_ends.py, bonnet_sides.py), and the hatch's shut line seen from above (pillars.py, shoulders.py, wing_feet.py,
+corner_tops.py). Only numbers and geometry: importing it changes nothing.
 """
 
 import os
 import sys
 
 import numpy as np
+from mathutils import Vector
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
 from outline import rounded_rect  # noqa: E402
@@ -46,6 +47,28 @@ DOOR_BOTTOM = [(-0.6, -0.154), (-0.56, -0.171), (-0.52, -0.174), (-0.36, -0.176)
                (0.3, -0.189), (0.42, -0.193), (0.5, -0.19), (0.538, -0.178)]
 DOOR_FRONT = [(0.538, -0.178), (0.55, -0.16), (0.556, -0.13), (0.561, -0.08), (0.567, 0.0), (0.576, 0.06),
               (0.576, 0.14), (0.5755, 0.22), (0.562, 0.26), (0.554, 0.30), (0.5335, 0.34), (0.501, 0.38), (0.497, 0.39)]
+
+
+def raised(line, by=0.005):
+    """A shut line against a panel fitted from above, but for its ends that much higher: the two panels' edges are
+    then not left a few millimetres apart with gaps between, the one from above is trimmed to this one's."""
+    return [line[0]] + [(z, y + by) for z, y in line[1:-1]] + [line[-1]]
+
+
+# The front wing's top edge, from the door's corner to the head lamp: the bonnet's shut line on the wing's crest.
+WING_TOP = raised([DOOR_FRONT[-1], (0.585, 0.40), (0.65, 0.397), (0.7, 0.391), (0.8, 0.38), (0.9, 0.37), (1.0, 0.359),
+                   (1.1, 0.348), (1.2, 0.335), (1.3, 0.321), (1.4, 0.30), (1.5, 0.2745), (1.55, 0.2575), (1.6, 0.241)])
+
+
+def wing_edge(shell, sign, z):
+    """The front wing's top edge seen from above, as the model has it on one side: its |x| at z. `shell` is the
+    body's BVH tree. The wing's surface is read 1.5 and 4 mm under the edge and carried on up to it; seen from
+    above the edge differs by up to 5 mm between the two sides."""
+    line = rounded(WING_TOP)
+    y = float(np.interp(z, line[:, 0], line[:, 1]))
+    under = [sign * shell.ray_cast(Vector((sign * 1.5, -z, y - drop)), Vector((-sign, 0, 0)))[0].x
+             for drop in (0.0015, 0.004)]
+    return under[0] - (under[1] - under[0]) * 0.0015 / 0.0025
 
 
 def normals(line):

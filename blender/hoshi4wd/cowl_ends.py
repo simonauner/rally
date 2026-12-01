@@ -18,9 +18,8 @@ from above, as car (x, z) on the left side:
 
 - inside, the pillar's inner corner, the cowl's end (cowl_panel.py) and on along the bonnet's edge to FRONT, where
   the old mesh between the bonnet and the wing is a smooth strip a centimetre wide;
-- outside, the wing's top edge (side_panels.py's line seen from the side). Seen from above it differs by up to
-  5 mm between the two sides, so it is read off the model on each: the wing's surface just under the edge, carried
-  on up to it. From the door's corner it follows the door's edge in to the pillar's foot;
+- outside, the wing's top edge (side_panels.py's line seen from the side), read off the model on each side
+  (outlines.py). From the door's corner it follows the door's edge in to the pillar's foot;
 - behind, the foot of the pillar's patch (pillars.py), out to the door's edge.
 """
 
@@ -28,13 +27,11 @@ import os
 import sys
 
 import bpy
-import numpy as np
-from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
-from outlines import DOOR_FRONT  # noqa: E402
-from hoshi_patch import fit, load, rounded  # noqa: E402
+from outlines import DOOR_FRONT, wing_edge  # noqa: E402
+from hoshi_patch import fit, load  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 
@@ -43,8 +40,6 @@ COWL_END, BONNET = [(0.71, 0.4795), (0.722, 0.585)], [(0.722, 0.585), (0.7386, 0
 FRONT = 0.70
 # The door's corner, and the corner it has at the outer end of the pillar's foot (mirror_feet.py), car (z, y).
 TIP, FOOT_OUT = DOOR_FRONT[-1], (0.47, 0.401)
-# The wing's top edge seen from the side, car (z, y), as side_panels.py fitted the wing to it.
-WING_TOP = rounded([TIP, (0.585, 0.405), (0.65, 0.402), (0.7, 0.396), (0.8, 0.385)])
 ALONG = [FRONT, 0.68, 0.66, 0.64, 0.62, 0.60, 0.58, 0.56, 0.54, 0.52, 0.505]
 
 source = load(args[0])
@@ -52,13 +47,6 @@ body = bpy.data.objects['body']
 assert body.matrix_world.is_identity
 for tag, sign in (('L', 1), ('R', -1)):
     shell = BVHTree.FromPolygons([v.co for v in body.data.vertices], [list(p.vertices) for p in body.data.polygons])
-
-    def wing_edge(z):
-        """The wing's top edge seen from above: its |x| at z."""
-        y = float(np.interp(z, WING_TOP[:, 0], WING_TOP[:, 1]))
-        under = [sign * shell.ray_cast(Vector((sign * 1.5, -z, y - drop)), Vector((-sign, 0, 0)))[0].x
-                 for drop in (0.0015, 0.004)]
-        return under[0] - (under[1] - under[0]) * 0.0015 / 0.0025
 
     # The door's edge from its corner to the pillar's foot, as the door has it: a few millimetres outside the
     # wing's own corner, and at the foot 7 mm further out on the right side than on the left. At the
@@ -74,7 +62,7 @@ for tag, sign in (('L', 1), ('R', -1)):
     inner = [FOOT_IN] + COWL_END + [(bonnet_at, FRONT)]
     # A point 3 mm either side of the corner keeps the side's rounding from cutting it.
     beside = tuple(a + (b - a) * 0.1 for a, b in zip((corner, TIP[0]), foot[0]))
-    outer = [(wing_edge(z), z) for z in ALONG + [TIP[0] + 0.003]] + [(corner, TIP[0]), beside, foot[0]]
+    outer = [(wing_edge(shell, sign, z), z) for z in ALONG + [TIP[0] + 0.003]] + [(corner, TIP[0]), beside, foot[0]]
     print(f'cowl end {tag}: the wing\'s edge from |x| = {outer[0][0]:.4f} at the front to {outer[-4][0]:.4f}, '
           f'the door\'s corner at {corner:.4f}, the foot\'s outer end at {foot[0][0]:.4f}')
     fit(source, f'cowl end {tag}', 'body', 'paint', 'top',
