@@ -34,6 +34,11 @@ A panel between two that are already patches (a cowl between the bonnet and the 
 sides it takes the height the shell has just beyond them, and in between it follows its own surface, shifted by
 what the two sides needed, each counting by how near it is. So it meets its neighbours without a step to see into.
 Without a source (None) the patch is only that: a strip ruled between its two pinned sides (a window's frame).
+
+A grid spends as many triangles on a flat stretch as on a curved one, and a panel round a wheel arch needs a fine
+one to follow the arch. With `thin` the grid may grow to four times the limit and is refined to 0.8 of the
+tolerance, and what the panel does not need is then taken out again (Blender's decimation, with the rim locked) as
+far as it stays within the tolerance.
 """
 
 import itertools
@@ -111,17 +116,18 @@ def blur(a, sigma):
 
 
 def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=None, recesses=(), whole=False,
-        seal=False, pin=(), tolerance=0.002, limit=300):
+        seal=False, pin=(), thin=False, reach=REACH, tolerance=0.002, limit=300):
     """
     Replaces the panel `name`, drawn in `view` as the four sides `plan`, with a patch of the part's `colour` put
     into the part `part`. mirror=True keeps the patch the same on both sides of the car (a panel across it, seen
-    from above). whole=True says the patch is all of the part: what is left of the part outside it goes to the
+    from above). thin=True thins the grid out again where the panel is flat. whole=True says the patch is all of the part: what is left of the part outside it goes to the
     shell 'body'. seal=True paints what is left of the old panel just outside the patch black (a window's seal).
     recesses is a list of dicts: `at` a point in the detail, `reach` how far from it to look for its outline,
     `colour`, and if need be `off`, how far off the surface counts as the detail (3 mm unless given; less for one
     with a low rim round it), and `oval`, to make the outline the oval that spans it (a door handle's pocket, whose
     own outline comes out ragged). pin is the sides (0 to 3, as in `plan`) along which the patch takes the shell's
-    height as it is now; with source=None the patch is ruled between two such sides.
+    height as it is now; with source=None the patch is ruled between two such sides. reach is how far from the
+    panel's surface the shell's faces count as the old panel (less where a wheel arch's liner lies close behind).
     """
     if view == 'top':  # 2D (x, z) and the height y; Blender X = x, Y = -z, Z = y
         def lift(uv, h):
@@ -167,7 +173,9 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
             off = height - terms(dense) @ coef
             keep = got & (np.abs(off) < max(0.001, 3 * 1.48 * np.median(np.abs(off[keep]))))
         if detail:
-            keep = got.copy()
+            # From all but what is far off the polynomial (a ray into a wheel arch, a mirror): one such point
+            # would drag the blur round it with it.
+            keep = got & (np.abs(off) < 0.02)
             for _ in range(4):
                 weight = blur(keep.reshape(shape).astype(float), detail / STEP)
                 extra = blur((off * keep).reshape(shape), detail / STEP) / np.maximum(weight, 1e-9)
@@ -283,6 +291,22 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
         # A Coons patch: the sides blended across, less the corners counted twice.
         p = ((1 - t) * bottom[None] + t * top[None] + (1 - s) * left[:, None] + s * right[:, None]
              - (1 - s) * (1 - t) * bottom[0] - s * (1 - t) * bottom[-1] - (1 - s) * t * top[0] - s * t * top[-1])
+        # Round a corner that points into the panel (a wheel arch's end) that blend folds cells over each other.
+        # Where a cell has turned over, the grid is evened out the way Winslow's method does it, which unfolds it:
+        # each point to where the grid's lines, as seen from it, would be straight and evenly spaced.
+        def turned(q):
+            e, n = q[:-1, 1:] - q[:-1, :-1], q[1:, :-1] - q[:-1, :-1]
+            e2, n2 = q[1:, 1:] - q[1:, :-1], q[1:, 1:] - q[:-1, 1:]
+            way = np.stack([e[..., 0] * n[..., 1] - e[..., 1] * n[..., 0], e2[..., 0] * n2[..., 1] - e2[..., 1] * n2[..., 0]])
+            return way.min() * way.max() < 0
+
+        if nu > 1 and nv > 1 and turned(p):
+            for _ in range(300):
+                e, n = (p[1:-1, 2:] - p[1:-1, :-2]) / 2, (p[2:, 1:-1] - p[:-2, 1:-1]) / 2
+                a, b, c = (n * n).sum(-1)[..., None], (e * n).sum(-1)[..., None], (e * e).sum(-1)[..., None]
+                mixed = (p[2:, 2:] - p[:-2, 2:] - p[2:, :-2] + p[:-2, :-2]) / 4
+                p[1:-1, 1:-1] = ((a * (p[1:-1, 2:] + p[1:-1, :-2]) + c * (p[2:, 1:-1] + p[:-2, 1:-1]) - 2 * b * mixed)
+                                 / (2 * (a + c) + 1e-12))
         p = p.reshape(-1, 2)
         pts = lift(p, surface(p))
         tri = []
@@ -318,7 +342,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     lines = [0.0, 1.0], [0.0, 1.0]  # the columns' and the rows' places
     best = grid(*lines)
     worst, surf, edge, _, where = error(*best)
-    while worst > tolerance:
+    while worst > (0.8 if thin else 1) * tolerance:  # thinning needs some of the tolerance for itself
         # A new column or row through the middle of the one where the patch is furthest off: on the rim if the
         # outline is the worse of the two, else whichever of the surface's column and row brings the patch closer.
         steps = []
@@ -330,7 +354,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
                 continue  # a ruled strip is straight across: one row
             mid = (new[axis][i] + new[axis][i + 1]) / 2
             new[axis] = sorted(set(new[axis]) | ({mid, 1 - mid} if mirror and axis == 0 else {mid}))
-            if 2 * (len(new[0]) - 1) * (len(new[1]) - 1) <= limit:
+            if 2 * (len(new[0]) - 1) * (len(new[1]) - 1) <= (4 if thin else 1) * limit:
                 steps.append(new)
         steps = steps[:1 if edge > surf else 2]
         if not steps:
@@ -386,6 +410,39 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
             settle(patch, on, hole, surface(hole))
         for x in [x for x in patch.verts if not x.link_faces]:
             patch.verts.remove(x)
+    if thin:
+        # The fewest triangles that keep the panel's surface as near as the grid had it: by bisection of the
+        # decimation's ratio. The rim and the holes' edges are locked.
+        me = bpy.data.meshes.new('thin')
+        patch.to_mesh(me)
+        ob = bpy.data.objects.new('thin', me)
+        bpy.context.scene.collection.objects.link(ob)
+        ob.vertex_groups.new(name='lock').add([x.index for x in patch.verts if x.is_boundary], 1.0, 'REPLACE')
+        mod = ob.modifiers.new('thin', 'DECIMATE')
+        mod.vertex_group, mod.invert_vertex_group, mod.vertex_group_factor = 'lock', True, 1000
+        mod.use_collapse_triangulate = True
+        low, high, kept = 0.0, 1.0, None
+        for _ in range(7):
+            mod.ratio = (low + high) / 2
+            graph = bpy.context.evaluated_depsgraph_get()
+            graph.update()
+            thinned = ob.evaluated_get(graph).to_mesh()
+            at = [np.array(x.co) for x in thinned.vertices]
+            faces = [tuple(p.vertices) for p in thinned.polygons]
+            ob.to_mesh_clear()
+            tree_thin = BVHTree.FromPolygons([x.tolist() for x in at], faces)
+            flipped = any(np.cross(at[b] - at[a], at[c] - at[a]) @ out <= 0 for a, b, c in faces)
+            if not flipped and max(tree_thin.find_nearest(p)[3] for p in target.tolist()) <= max(tolerance, 1.25 * surf):
+                high, kept = mod.ratio, (at, faces)
+            else:
+                low = mod.ratio
+        bpy.data.objects.remove(ob)
+        bpy.data.meshes.remove(me)
+        if kept:
+            patch.clear()
+            verts = [patch.verts.new(p) for p in kept[0]]
+            for t in kept[1]:
+                patch.faces.new([verts[i] for i in t])
     patch.verts.index_update()
     put = len(patch.faces) + sum(len(t) for _, t, _ in trays)
 
@@ -402,10 +459,10 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
         on = bm.faces.layers.int.new('on_panel')
         c, ch = flat(np.array([f.calc_center_median() for f in bm.faces]))
         box = np.all((c > rim.min(axis=0) - 0.05) & (c < rim.max(axis=0) + 0.05), axis=1)
-        reach = np.full(len(c), REACH)
+        deep = np.full(len(c), reach)
         for hole in holes:
-            reach[inside(hole, c)] = 4 * REACH
-        for f, hit in zip(bm.faces, box & (np.abs(ch - surface(c)) < reach)):
+            deep[inside(hole, c)] = 4 * REACH
+        for f, hit in zip(bm.faces, box & (np.abs(ch - surface(c)) < deep)):
             f[on] = int(hit)
         slit(bm, on, rim)
         c = centres(bm)
@@ -418,14 +475,12 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
             elif seal and f[on] and d < 0.03 and slots[f.material_index] == colour:
                 f.material_index = slots.index('black')
         settle(bm, on, rim, rim_h, pinned)
-        if pinned.any():
-            # Along a pinned side the cut runs within the tolerance of the neighbour's own edge and leaves slivers
-            # of it, which shade as dents: weld each cut vertex to what is within 3 mm of it there.
-            cut = [v for v in bm.verts if any(f[on] for f in v.link_faces)]
-            if cut:
-                d, seg, _ = nearest(flat(np.array([v.co for v in cut]))[0], rim)
-                bmesh.ops.remove_doubles(bm, verts=[v for v, di, k in zip(cut, d, seg) if di < 0.004 and pinned[k]],
-                                         dist=0.003)
+        # The cut leaves slivers of what is beside the patch, which shade as dents (most along a pinned side, where
+        # it runs within the tolerance of the neighbour's own edge): weld each cut vertex to what is within 3 mm.
+        cut = [v for v in bm.verts if any(f[on] for f in v.link_faces)]
+        if cut:
+            d = nearest(flat(np.array([v.co for v in cut]))[0], rim)[0]
+            bmesh.ops.remove_doubles(bm, verts=[v for v, di in zip(cut, d) if di < 0.004], dist=0.003)
         if whole and obj.name == part:
             for f in list(bm.faces):
                 spill.append(([v.co.copy() for v in f.verts], slots[f.material_index]))
