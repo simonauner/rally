@@ -123,9 +123,14 @@ type Attachment = { token: string; id: number };
 export class Room extends DurableObject<Env> {
   /** When each socket last sent a position; in memory only, so it starts over after hibernation. */
   private lastPose = new Map<WebSocket, number>();
+  /** The room once read, so that the many positions don't each read it; gone when the object sleeps. */
+  private loaded?: RoomRules;
 
-  private load(code: string): RoomRules {
-    return new RoomRules(this.ctx.storage.kv.get<RoomState>('state') ?? newRoomState(code, (Math.random() * 2 ** 31) | 0));
+  /** Read from storage after waking. It only changes when the rules say so, and every such change is saved. */
+  private load(): RoomRules {
+    return (this.loaded ??= new RoomRules(
+      this.ctx.storage.kv.get<RoomState>('state') ?? newRoomState(this.ctx.storage.kv.get<string>('code')!, (Math.random() * 2 ** 31) | 0),
+    ));
   }
 
   private save(room: RoomRules, now: number) {
@@ -163,7 +168,7 @@ export class Room extends DurableObject<Env> {
     const m = typeof data === 'string' ? parseClientMessage(data) : null;
     if (!m) return send(ws, { t: 'error', error: 'bad-message' });
     const now = Date.now();
-    const room = this.load(this.ctx.storage.kv.get<string>('code')!);
+    const room = this.load();
     const me = ws.deserializeAttachment() as Attachment | null;
     if (m.t === 'hello') {
       if (me) return;
@@ -205,7 +210,7 @@ export class Room extends DurableObject<Env> {
     const others = this.sockets().filter((s) => s.ws !== ws);
     if (!others.length) this.ctx.storage.kv.put('emptySince', Date.now());
     const now = Date.now();
-    const room = this.load(this.ctx.storage.kv.get<string>('code')!);
+    const room = this.load();
     // Replaced by a newer socket for the same player: they are still here.
     const gone = !!me && !others.some((s) => s.token === me.token) && room.disconnect(me.token);
     // Saved either way, so an empty room gets its cleanup alarm.
@@ -220,8 +225,11 @@ export class Room extends DurableObject<Env> {
   async alarm() {
     const now = Date.now();
     const empty = this.ctx.storage.kv.get<number>('emptySince');
-    if (empty !== undefined && now >= empty + EMPTY_ROOM_MS && !this.sockets().length) return this.ctx.storage.deleteAll();
-    const room = this.load(this.ctx.storage.kv.get<string>('code')!);
+    if (empty !== undefined && now >= empty + EMPTY_ROOM_MS && !this.sockets().length) {
+      this.loaded = undefined;
+      return this.ctx.storage.deleteAll();
+    }
+    const room = this.load();
     if (room.tick(now)) this.broadcast(room, now);
     this.save(room, now);
   }
