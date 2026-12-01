@@ -666,6 +666,8 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
             elif seal and f[on] and d < 0.03 and slots[f.material_index] == colour:
                 f.material_index = slots.index('black')
         settle(bm, on, rim3)
+        for f in [f for f in bm.faces if f[on] and f.calc_area() < 1e-9]:
+            bm.faces.remove(f)  # the move left it without area: blender/reduce.py would take its corners for surface
         if whole and obj.name == part:
             for f in list(bm.faces):
                 spill.append(([v.co.copy() for v in f.verts], slots[f.material_index]))
