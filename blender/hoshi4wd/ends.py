@@ -1,7 +1,7 @@
 """
-What the scripts that rebuild the Hoshi 2.0 4WD's two ends in the 'round' view share (bumpers.py, tail.py): lines
-drawn as (degrees round the upright axis, y), the rear's axis and the seam along the rear bumper's top, and the
-number plates. Importing it changes nothing.
+What the scripts that rebuild the Hoshi 2.0 4WD's two ends in the 'round' view share (bumpers.py, tail.py,
+lamps.py): lines drawn as (degrees round the upright axis, y), the two axes, the head lamps' places and sockets,
+the seam along the rear bumper's top, and the number plates. Importing it changes nothing.
 """
 
 import os
@@ -36,6 +36,14 @@ def box(a0, a1, y0, y1, r):
     return out
 
 
+def socket(a0, a1, y0, y1, points, grow=0.004):
+    """A lamp's socket: the oval that spans a lens from degrees a0 to a1 and heights y0 to y1, a little wider all
+    round."""
+    turn = np.linspace(0, 2 * np.pi, points, endpoint=False)
+    return list(zip(np.radians((a0 + a1) / 2) + (np.radians(a1 - a0) / 2 + grow) * np.cos(turn),
+                    (y0 + y1) / 2 + ((y1 - y0) / 2 + grow) * np.sin(turn)))
+
+
 def plate(part, corners):
     """A number plate in the part: a quad through the Blender points, given anticlockwise as seen from outside."""
     part = bpy.data.objects[part]
@@ -49,6 +57,9 @@ def plate(part, corners):
     bm.free()
 
 
-REAR_AXIS = -1.36
+FRONT_AXIS, REAR_AXIS = 0.99, -1.36
+# The head lamps' lenses as the converted model had them, each from degrees a0 to a1 and heights y0 to y1 on the
+# left: the inner and the outer one.
+HEAD_LAMPS = (20.6, 30.8, 0.05, 0.207), (36.1, 52.5, 0.073, 0.233)
 # The seam along the rear bumper's top: under the tail lamps, and stepping down round the number plate's recess.
 REAR_TOP = unrolled((0, 0.153), (17, 0.153), (21, 0.207), (52, 0.207))

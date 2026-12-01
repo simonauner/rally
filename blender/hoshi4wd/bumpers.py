@@ -30,7 +30,8 @@ import bpy
 import numpy as np
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
-from ends import REAR_AXIS, REAR_TOP, box, mirrored, plate, unrolled  # noqa: E402
+from ends import (FRONT_AXIS, HEAD_LAMPS, REAR_AXIS, REAR_TOP, box, mirrored, plate, socket,  # noqa: E402
+                  unrolled)
 from hoshi_patch import fit, load  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
@@ -39,7 +40,6 @@ args = sys.argv[sys.argv.index('--') + 1:]
 REAR_SIDE = unrolled((52, 0.207), (52.1, 0.1), (52.1, 0.0), (51.7, -0.05), (51.1, -0.10), (50.8, -0.135))
 REAR_BOTTOM = unrolled((0, -0.10), (25, -0.10), (40, -0.115), (50.8, -0.135))
 
-FRONT_AXIS = 0.99
 FRONT_TOP = unrolled((0, 0.237), (7.2, 0.237), (14.3, 0.234), (21, 0.2255), (24.4, 0.2205), (29.3, 0.2255), (34.1, 0.226),
                      (37.2, 0.225), (40.1, 0.229), (42.6, 0.2355), (44.9, 0.244), (47.3, 0.2535), (49.1, 0.2575),
                      (50.46, 0.241))
@@ -47,13 +47,6 @@ FRONT_SIDE = unrolled((50.46, 0.241), (52.45, 0.214), (54.57, 0.18), (54.8, 0.14
                       (51.69, 0.06), (51.69, -0.02), (51.51, -0.1), (51.2, -0.2), (50.8, -0.25))
 FRONT_BOTTOM = unrolled((0, -0.25), (50.8, -0.25))
 PLATE = (0.31, -0.178, -0.06, 1.992)  # half its width, its lower and upper edge, how far ahead it stands
-
-
-def oval(a0, a1, y0, y1, points, grow=0.004):
-    """The oval that spans a lens from degrees a0 to a1 and heights y0 to y1, a little wider all round."""
-    turn = np.linspace(0, 2 * np.pi, points, endpoint=False)
-    return list(zip(np.radians((a0 + a1) / 2) + (np.radians(a1 - a0) / 2 + grow) * np.cos(turn),
-                    (y0 + y1) / 2 + ((y1 - y0) / 2 + grow) * np.sin(turn)))
 
 
 def both(outline, **tray):
@@ -68,8 +61,8 @@ FRONT_TRAYS = [
     dict(outline=box(-33.6, 33.6, -0.212, -0.05, 0.03), depth=0.12, inner=1.06, colour='black'),  # the air intake
     *both(box(35.3, 45.5, -0.203, -0.162, 0.012), depth=0.04, inner=0.9),  # the slits at the corners
     *both(box(34.9, 45.9, -0.104, -0.046, 0.01), depth=0.015, inner=0.9),  # behind the indicators
-    *both(oval(20.6, 30.8, 0.05, 0.207, 12), depth=0.05, colour='paint', floor='black'),  # the inner head lamps' sockets
-    *both(oval(36.1, 52.5, 0.073, 0.233, 16), depth=0.05, colour='paint', floor='black'),  # the outer ones'
+    *both(socket(*HEAD_LAMPS[0], 12), depth=0.05, colour='paint', floor='black'),  # the inner head lamps' sockets
+    *both(socket(*HEAD_LAMPS[1], 16), depth=0.05, colour='paint', floor='black'),  # the outer ones'
 ]
 
 source = load(args[0])
