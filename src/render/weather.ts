@@ -26,6 +26,7 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
 
 const BOX = 36;
 const HALF_H = 12;
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** Rain or snowfall in a box around the camera; drops that fall out of the box start over at the top. */
 export class Precipitation {
@@ -36,6 +37,8 @@ export class Precipitation {
   private q = new THREE.Quaternion();
   private s = new THREE.Vector3(1, 1, 1);
   private p = new THREE.Vector3();
+  private dir = new THREE.Vector3();
+  private last: THREE.Vector3 | null = null;
 
   constructor(private kind: 'rain' | 'snowfall') {
     const rain = kind === 'rain';
@@ -58,6 +61,17 @@ export class Precipitation {
   update(dt: number, camera: THREE.Vector3, time: number) {
     const rain = this.kind === 'rain';
     const fall = rain ? 11 : 1.3;
+    // Streaks lie along the particle's velocity as the moving camera sees it.
+    if (dt > 0) {
+      this.dir.subVectors(camera, this.last ?? camera).divideScalar(dt);
+      // Faster than any car means the camera cut or was moved, not that it drove there.
+      if (this.dir.length() > 100) this.dir.set(0, 0, 0);
+      // Flakes are round when the camera stands still and stretch with its speed, to about half a raindrop's length.
+      if (!rain) this.s.y = 1 + this.dir.length() * 0.05;
+      this.dir.y += fall;
+      this.q.setFromUnitVectors(UP, this.dir.normalize());
+      (this.last ??= new THREE.Vector3()).copy(camera);
+    }
     const wrap = (v: number, size: number) => v - size * Math.floor(v / size + 0.5);
     for (let i = 0; i < this.phase.length; i++) {
       const k = i * 3;
