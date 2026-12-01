@@ -169,7 +169,9 @@ def frame(view, side=1):
     """A view's ways between the car and its 2D: lift(2D points, heights) gives Blender points, flat(Blender
     points) the 2D points and their heights, and facing(2D points) the way the panel faces at each.
 
-    'top', 'side', 'front' and 'rear' look along one axis. ('round', half, length, radius, end) is unrolled round
+    'top', 'side', 'front' and 'rear' look along one axis. ('tilt', degrees) is the side view tipped up towards the
+    top view, for a shoulder that turns from one to the other: its 2D is (z, the distance up the tipped plane) and
+    its height the distance out of that plane. ('round', half, length, radius, end) is unrolled round
     the car's front (end=1) or rear (end=-1), for a bumper with its corners and its returns to the wheel arches. Its
     2D is (the distance along a guide line seen from above, counted from the car's middle to the left; y), and the
     height is the distance out from the guide. The guide runs straight across at |z| = length out to |x| = half,
@@ -196,6 +198,14 @@ def frame(view, side=1):
 
         def flat(p):
             return np.column_stack([p[:, 0], p[:, 2]]), -end * p[:, 1]
+    elif view[0] == 'tilt':  # 2D (z, up the plane) and the height out of it; x counted outwards on either side
+        c, s = np.cos(np.radians(view[1])), np.sin(np.radians(view[1]))
+
+        def lift(uv, h):
+            return np.column_stack([side * (c * h - s * uv[:, 1]), -uv[:, 0], s * h + c * uv[:, 1]])
+
+        def flat(p):
+            return np.column_stack([-p[:, 1], c * p[:, 2] - s * side * p[:, 0]]), c * side * p[:, 0] + s * p[:, 2]
     else:
         _, half, length, radius, end = view
         back = length - radius  # the quarter circles' middles lie at (+-half, back)
@@ -305,7 +315,7 @@ def grown(sides, outline, surface, target, lift, facing, tolerance, limit, mirro
 
 
 def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=None, recesses=(), vents=(), fields=(),
-        whole=False, seal=False, tolerance=0.002, limit=300):
+        without=(), whole=False, seal=False, tolerance=0.002, limit=300):
     """
     Replaces the panel `name`, drawn in `view` as the four sides `plan`, with a patch of the part's `colour` put
     into the part `part`. mirror=True keeps the patch the same on both sides of the car (a panel across it, seen
@@ -317,10 +327,12 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     triangles its own patch may get, its colour). vents is a list of (a louvred vent's four sides, its colour, its
     slats' colour); the slats run from the first side to the third. fields is a list of (an outline, a colour):
     the patch is cut along the outline and gets that colour inside it (a lamp that is part of the surface).
+    without is a list of outlines of what the source has and the panel should not (a moulding): the surface is
+    fitted without what lies in them and carried on across them from the panel round them.
     """
     co, tris = source
     lift, flat, facing = frame(view, side)
-    unrolled = not isinstance(view, str)
+    unrolled = view[0] == 'round'
 
     def turned(points, faces):
         """Triangles turned to face out of the panel."""
@@ -351,7 +363,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     height[~got] = 0
     # The details given by their outlines, and two centimetres round them, are not the panel's surface.
     given = np.zeros(len(dense), bool)
-    for where, *_ in list(recesses) + list(vents):
+    for where in [where for where, *_ in list(recesses) + list(vents)] + list(without):
         if ring_of(where) is not None:
             given |= inside(ring_of(where), dense)
     given = blur(given.reshape(shape).astype(float), 1) > 0.01
