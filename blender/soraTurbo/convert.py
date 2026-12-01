@@ -4,11 +4,13 @@ Turns the Sora 2.0 Turbo's base model (base.py's: an untextured 'body' of 90,000
 
     blender -b --factory-startup -P blender/soraTurbo/convert.py -- <base.blend>
     blender -b blender/soraTurbo/soraTurbo.blend -P blender/soraTurbo/tyre.py
+    blender -b blender/soraTurbo/soraTurbo.blend -P blender/soraTurbo/rim.py -- <source.blend>
     blender -b blender/soraTurbo/soraTurbo.blend -P blender/soraTurbo/glass.py -- <source.blend>
     blender -b blender/soraTurbo/soraTurbo.blend -P blender/soraTurbo/panels.py -- <source.blend>
+    blender -b blender/soraTurbo/soraTurbo.blend -P blender/soraTurbo/underbody.py
     blender -b blender/soraTurbo/soraTurbo.blend -P blender/reduce.py -- 1
     blender -b blender/soraTurbo/soraTurbo.blend -P blender/reduce.py -- 15 black
-    blender -b blender/soraTurbo/soraTurbo.blend -P blender/reduce.py -- 3 gold    (then 5 chrome, 2 lamp, 2 amber, 2 tail)
+    blender -b blender/soraTurbo/soraTurbo.blend -P blender/reduce.py -- 3 gold    (then 5 chrome, 2 lamp, 2 white, 2 amber, 2 tail)
     blender -b blender/soraTurbo/soraTurbo.blend -P blender/slivers.py
 
 The mesh is used as base.py left it; the physics in src/physics/params.ts follow its measurements. The source has
@@ -83,9 +85,9 @@ INTAKE_Y, INTAKE_SIDE, INTAKE_BAR, INTAKE_Z = (-0.226, -0.026), (0.39, 0.22), 0.
 # On the bonnet: a slatted vent each side (|x|, z), and the scoop's mouth, the faces in it that face forward.
 BONNET_VENT = ((0.415, 0.616), (1.305, 1.5))
 SCOOP_X, SCOOP_Z, SCOOP_Y = 0.265, (1.27, 1.36), 0.38
-# Rear (z < REAR): the lamps round the corners, red above TAIL_SPLIT and clear below, and the plate in its recess
-# in the bumper (the panel between the lamps is paint). An exhaust pipe either side under the bumper: (|x|, y)
-# ranges, z behind.
+# Rear (z < REAR): the lamps round the corners, red above TAIL_SPLIT and clear below (white: only the red glows),
+# and the plate in its recess in the bumper (the panel between the lamps is paint). An exhaust pipe either side
+# under the bumper: (|x|, y) ranges, z behind.
 REAR = -2.03
 TAIL_X, TAIL_Y, TAIL_SPLIT = (0.34, 0.815), (0.11, 0.32), 0.175
 PLATE_X, PLATE_Y = 0.095, (-0.1, 0.05)
@@ -112,8 +114,11 @@ BOOT = (-1.89, 0.33, 0.62)
 WING_Z, WING_Y, WING_PLATE_Z, WING_PLATE_X = -1.98, 0.56, -1.83, 0.60
 # The mirrors: |x| beyond, and their y and z ranges.
 MIRROR = (0.775, (0.42, 0.60), (0.18, 0.46))
-# The underbody is black, below UNDER.
-UNDER = -0.37
+# What is never seen is black, so it can be thinned hard: everything below UNDER, what faces down below UNDERSIDE
+# (the floor, the bumpers' and sills' undersides; underbody.py hangs the car's works under it), and what lies
+# inside the body within ARCH_INSIDE of a wheel's middle and |x| under ARCH_INNER (the wheel houses).
+UNDER, UNDERSIDE = -0.37, -0.2
+ARCH_INSIDE, ARCH_INNER = 0.435, 0.80
 
 
 def ahead(c, line):
@@ -127,6 +132,11 @@ def ahead(c, line):
 
 def in_arch(c):
     return abs(c[0]) < ARCH_X and any(Vector((c[2] - zw, c[1] - yw)).length < ARCH_R for zw, yw in WHEELS)
+
+
+def unseen(c, n):
+    return (n.y < -0.5 and c[1] < UNDERSIDE) or (
+        abs(c[0]) < ARCH_INNER and any(Vector((c[2] - zw, c[1] - yw)).length < ARCH_INSIDE for zw, yw in WHEELS))
 
 
 def in_oval(a, b, oval):
@@ -156,10 +166,10 @@ def body_material(c, n):
         if n.z < -0.3 and PLATE_Y[0] < y < PLATE_Y[1] and ax < PLATE_X:
             return 'plate'
         if TAIL_Y[0] < y < TAIL_Y[1] and TAIL_X[0] < ax < TAIL_X[1]:
-            return 'tail' if y > TAIL_SPLIT else 'lamp'
+            return 'tail' if y > TAIL_SPLIT else 'white'
     if z < PIPE_Z and PIPE_Y[0] < y < PIPE_Y[1] and PIPE_X[0] < ax < PIPE_X[1]:
         return 'chrome'
-    if y < UNDER:
+    if y < UNDER or unseen(c, n):
         return 'black'
     if abs(n.x) > 0.4:
         if REPEATER[0][0] < z < REPEATER[0][1] and REPEATER[1][0] < y < REPEATER[1][1]:
@@ -341,7 +351,7 @@ def lamp_unit(obj):
 def lamps(body):
     """The tail lamps as units of their own. The headlamps are laid in with the nose's patch (panels.py)."""
     groups = [
-        ('taillight', lambda c, n, m: c[2] < REAR and m in ('tail', 'lamp')),
+        ('taillight', lambda c, n, m: c[2] < REAR and m in ('tail', 'white')),
     ]
     units = []
     for name, test in groups:

@@ -23,4 +23,5 @@ export const soraTurbo: BodyShape = {
   tailOuterX: 0.815,
   bumperY: [-0.13, -0.12],
   hoodScoopZ: [1.1, 1.36], // the scoop moulded into the bonnet
+  modelUnderbody: true, // blender/soraTurbo/underbody.py
 };

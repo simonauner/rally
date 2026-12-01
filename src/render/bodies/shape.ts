@@ -39,5 +39,7 @@ export interface BodyShape {
   discRim?: { x: number; r: number };
   /** The tailpipes are hidden in the rear bumper, so no exhaust pipe is drawn under the car. */
   hiddenExhaust?: boolean;
+  /** The model has an underside of its own (engine, shafts, tank, exhaust), so none is built under it in code. */
+  modelUnderbody?: boolean;
 }
 
