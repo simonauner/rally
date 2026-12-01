@@ -28,6 +28,12 @@ amber floors: the source's own surface there is too lumpy to follow. The rear on
 lower edge, with the plate's recess as a tray with the plate on its floor and the exhaust pipes' cut-outs as black
 trays; underbody.py puts the pipes in them.
 
+The rear bumper as convert.py cut it is a box: behind its face lie a top the body stands on, a front wall and the
+source's tunnels round the pipes, and under it a ragged valance, most of the part's triangles and none of them the
+bumper's shape. A flat black floor on the patch's lower edge closes it, and what the floor and the patch hide is
+taken out; of the old mesh the top is left, and the strip of the bumper's face beside the wheel arch. The front
+bumper gets the same floor.
+
 A front wing and a rear quarter are each a patch seen from the side, though a wheel arch cuts into them: the
 lower edge runs along the sill, over the arch 2-4 cm outside its lip and on above the bumper. A front wing ends
 4 cm under the crest where it rolls over to the bonnet, and at the headlamp's corner; a rear quarter at the doors'
@@ -215,6 +221,12 @@ UNDER_PLATE = ((0.612, 0.74), (-2.21, -1.805), 0.47)
 SILL_ENDS, SILL_LOW = (-0.365, -0.37), [(-0.9, -0.35), (-0.7, -0.333), (-0.2, -0.333), (0.1, -0.34), (0.5, -0.34),
                                          (0.65, -0.365)]
 QUARTER_VENT = [(-0.99, 0.05), (-0.79, 0.05), (-0.795, -0.014), (-0.985, -0.014)]
+# The bumpers' floors. From SHELF under a bumper's upper edge down, the old bumper is its underside and what lies
+# behind its face; above that, its top, which the body stands on and which stays. A floor's inner edge on the left, car (x, z):
+# from clear of the wheel house's barrel along its wall (underbody.py's HOUSE_WALL) to 6 cm in under the body's
+# floor, whose ragged edge it covers (the bumpers begin at convert.py's BUMPER_REAR and BUMPER_FRONT).
+SHELF = 0.015
+REAR_FLOOR, FRONT_FLOOR = [(0.45, -1.845), (0.45, -1.72)], [(0.45, 1.46), (0.45, 1.37)]
 
 
 
@@ -345,6 +357,40 @@ def tipped(points):
     return seen(TIPPED, points)
 
 
+def floored(part, view, low, high, inner):
+    """Closes a bumper underneath with a flat black floor on its patch's lower edge, at the height `low`, and takes
+    out the old mesh the floor and the patch hide: what lies over the floor from SHELF under the patch's upper edge
+    `high` down, and the old black anywhere under that, which was a wheel house's. The bumper's top stays (a line
+    of sight in between it and the body's lower edge lands on it), and so does the strip of its face beside the
+    wheel arch, which the patch stops short of."""
+    me = bpy.data.objects[part].data
+    black = [m.name for m in me.materials].index('black')
+    flat = frame(view)[1]
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    patch = bm.faces.layers.int['patch']
+    rim = {tuple(v.co) for e in bm.edges if len(e.link_faces) == 1 and e.link_faces[0][patch] for v in e.verts
+           if abs(v.co.z - low) < 0.002}  # Blender X = x, Y = -z, Z = y
+    rim = sorted(rim, key=lambda p: flat(np.array([p]))[0][0][0])  # round the car, from the right
+    rim = [p for p, q in zip(rim, [None] + rim[:-1]) if q is None or math.dist(p, q) > 0.005]
+    rim += [(x, -z, low) for x, z in inner] + [(-x, -z, low) for x, z in inner[::-1]]
+    old = [f for f in bm.faces if not f[patch]]
+    at = np.array([f.calc_center_median() for f in old])
+    under = (at[:, 2] < high - SHELF) & (inside(np.array(rim)[:, :2], at[:, :2])
+                                         | np.array([f.material_index == black for f in old]))
+    bmesh.ops.delete(bm, geom=[f for f, gone in zip(old, under) if gone], context='FACES')
+    face = bm.faces.new([bm.verts.new(p) for p in rim])
+    face.normal_update()
+    if face.normal.z > 0:
+        face.normal_flip()
+    face.material_index = black
+    face[patch] = 1
+    bmesh.ops.triangulate(bm, faces=[face])
+    print(f'{part}: a floor of {len(rim) - 2} triangles for {int(under.sum())} old ones over and under it')
+    bm.to_mesh(me)
+    bm.free()
+
+
 CREST_INNER = [p for p in BONNET_SIDE if p[1] < WING_FRONT] + [
     (float(np.interp(WING_FRONT, *zip(*[(z, x) for x, z in BONNET_SIDE]))), WING_FRONT)]
 for side, tag in ((1, 'L'), (-1, 'R')):
@@ -444,6 +490,8 @@ for side in (1, -1):
     bmesh.ops.triangulate(bm, faces=[face])
 bm.to_mesh(body)
 bm.free()
+floored('body_bumper_rear', REAR_ROUND, *REAR_FACE[1], REAR_FLOOR)
+floored('body_bumper_front', FRONT_ROUND, *FRONT_FACE[1], FRONT_FLOOR)
 # A sill ends where over_arch() takes the wings' lower edges off it.
 rear, front = (z + way * math.sqrt(r * r - (SILL - y)**2) for (z, y, r), way in zip(ARCHES[::-1], (1, -1)))
 low = [(rear, SILL_ENDS[0])] + SILL_LOW + [(front, SILL_ENDS[1])]
