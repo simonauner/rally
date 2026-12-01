@@ -115,11 +115,12 @@ def blur(a, sigma):
 
 
 def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=None, recesses=(), whole=False,
-        seal=False, pin=(), thin=False, reach=REACH, pivot=0.0, degree=4, rough=0.02, margin=None,
+        seal=False, pin=(), thin=False, reach=REACH, pivot=0.0, degree=4, rough=0.02, margin=None, proud=0.0,
         tolerance=0.002, limit=300):
     """
     Replaces the panel `name`, drawn in `view` as the four sides `plan`, with a patch of the part's `colour` put
-    into the part `part`. mirror=True keeps the patch the same on both sides of the car (a panel across it, seen
+    into the part `part` (if that is not one of the shell's 'body' parts but a loose one, a lamp's lens, the patch
+    is only added to it). mirror=True keeps the patch the same on both sides of the car (a panel across it, seen
     from above). thin=True thins the grid out again where the panel is flat. whole=True says the patch is all of the part: what is left of the part outside it goes to the
     shell 'body'. seal=True paints what is left of the old panel just outside the patch black (a window's seal).
     recesses is a list of dicts: `at` a point in the detail, `reach` how far from it to look for its outline,
@@ -135,6 +136,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     far off the polynomial the source may be and still be the panel (20 mm unless given; a bumper's shoulder is
     further); a tenth of it is how far off the blurred detail it may be. margin is how far past the outline the fit
     reads the source (twice `detail` unless given; 0 where what is beyond is no panel, a spoiler over a hatch's edge).
+    proud is how far off the fitted surface the patch stands (a lens in front of its backing).
     """
     if view == 'top':  # 2D (x, z) and the height y; Blender X = x, Y = -z, Z = y
         def lift(uv, h):
@@ -226,7 +228,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
         f = g - i
         e = (extra[i[:, 0], i[:, 1]] * (1 - f[:, 0]) * (1 - f[:, 1]) + extra[i[:, 0] + 1, i[:, 1]] * f[:, 0] * (1 - f[:, 1])
              + extra[i[:, 0], i[:, 1] + 1] * (1 - f[:, 0]) * f[:, 1] + extra[i[:, 0] + 1, i[:, 1] + 1] * f[:, 0] * f[:, 1])
-        return np.clip(terms(p) @ coef + e, *span)
+        return np.clip(terms(p) @ coef + e, *span) + proud
 
     # The pinned sides: how far the shell, 2 mm beyond the side, is from the fitted surface.
     # shortcut: with one side pinned the whole patch shifts by its offsets; pin two opposite sides, or add a fade.
@@ -509,11 +511,35 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     patch.verts.index_update()
     put = len(patch.faces) + sum(len(t) for _, t, _ in trays)
 
+    def add(bm, slots, place=lambda p: p):
+        """Puts the patch and its trays in a part's mesh."""
+        new = [bm.verts.new(place(v.co)) for v in patch.verts]
+        for f in patch.faces:
+            face = bm.faces.new([new[v.index] for v in f.verts])
+            face.material_index = slots.index(colour)
+            face.smooth = True
+        for p3, t3, shades in trays:
+            new = [bm.verts.new(place(p)) for p in p3]
+            for t, shade in zip(t3, shades):
+                bm.faces.new([new[i] for i in t]).material_index = slots.index(shade)
+
+    # A loose part (a lamp's lens) gets the patch as it is, in the part's own frame: nothing is cut for it, in it
+    # or in the shell.
+    loose = not part.startswith('body')
+    if loose:
+        obj = bpy.data.objects[part]
+        back = obj.matrix_world.inverted()
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        add(bm, [m.name for m in obj.data.materials], lambda p: back @ Vector(p))
+        bm.to_mesh(obj.data)
+        bm.free()
+
     # The hole for it: in every part of the shell, cut the faces on the panel along the patch's rim, take out those
     # inside it (in a recess, the deeper ones too), and move the cut's vertices onto the rim.
     old = 0
     spill = []  # the part's faces outside the patch, on their way to the shell: their corners and colour
-    shell = [o for o in bpy.data.collections['Export'].objects if o.name.startswith('body')]
+    shell = [] if loose else [o for o in bpy.data.collections['Export'].objects if o.name.startswith('body')]
     for obj in sorted(shell, key=lambda o: (o.name == 'body', o.name)):  # the shell last, to take the spill
         assert obj.matrix_world.is_identity, obj.name
         slots = [m.name for m in obj.data.materials]
@@ -565,15 +591,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
         for v in [v for v in bm.verts if not v.link_faces]:
             bm.verts.remove(v)
         if obj.name == part:
-            new = [bm.verts.new(v.co) for v in patch.verts]
-            for f in patch.faces:
-                face = bm.faces.new([new[v.index] for v in f.verts])
-                face.material_index = slots.index(colour)
-                face.smooth = True
-            for p3, t3, shades in trays:
-                new = [bm.verts.new(p) for p in p3]
-                for t, shade in zip(t3, shades):
-                    bm.faces.new([new[i] for i in t]).material_index = slots.index(shade)
+            add(bm, slots)
         bm.faces.layers.int.remove(on)
         bm.to_mesh(obj.data)
         bm.free()
