@@ -93,10 +93,10 @@ export class Hud {
     this.help.style.display = this.help.style.display === 'none' ? '' : 'none';
   }
 
-  /** Hides the speedometer, rev counter and stopwatch, e.g. on the finish screen. */
-  showGauges(on: boolean) {
-    this.gauges.style.visibility = on ? '' : 'hidden';
-    this.timer.style.visibility = on ? '' : 'hidden';
+  /** Hides what is only needed while driving (gauges, stopwatch, key help, damage panel), e.g. on the finish screen. */
+  showDrivingHud(on: boolean) {
+    // visibility rather than display, so the help stays as the H key left it.
+    for (const el of [this.gauges, this.timer, this.help, this.damage]) el.style.visibility = on ? '' : 'hidden';
   }
 
   update(car: Car, input: Input, cameraName: string) {

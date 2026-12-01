@@ -909,7 +909,7 @@ async function main() {
     carMesh.setLamps(!!headlights, car.lamps, input.brake > 0.05);
     sun.target.position.copy(car.pos);
     hud.update(car, input, CAMERAS[camMode]!);
-    hud.showGauges(!finishShown);
+    hud.showDrivingHud(!finishShown);
     if (!stage.def.loop) hud.updateTimer(timer, best, field);
     const along = stage.project(car.pos.x, car.pos.z).s;
     race?.update(car, along);
