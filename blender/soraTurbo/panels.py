@@ -1,0 +1,100 @@
+"""
+Replaces the Sora 2.0 Turbo's roof panel, bonnet and the doors' skins with patches of few polygons bent to fit the car's
+high-resolution source, and saves the file. Run once, after glass.py and before blender/reduce.py; the .blend is
+the source after that.
+
+    blender -b blender/soraTurbo/soraTurbo.blend -P blender/soraTurbo/panels.py -- <source.blend> [out.blend]
+
+<source.blend> as for glass.py. With [out.blend] the result is saved there instead. See blender/patch.py for the
+method.
+
+The roof panel lies between the screens' top edges (glass.py's) and the seams along its sides, measured on the
+source. A door's skin lies between the door's seams as convert.py cut them, from the sill up to 15 mm under the
+belt: the ledge the glass stands on stays, or a slit would open between the skin and the glass. The door handle
+is found on the source and made as a black tray.
+
+The bonnet lies between its shut lines along the wings, its front edge 12 mm behind the drop to the grille
+and the headlamps (the rounded lip stays) and a line ahead of the cowl, which has no seam to end on. Its two vents
+and its scoop are what the car is known by. The vents are black trays with dark louvres, as many as the source
+has. The scoop gets a patch of its own on the source, between four sides measured there, with the opening sunk in
+front of its mouth; the opening and the wall up to the scoop's lip are made black, for the mouth.
+"""
+
+import os
+import sys
+
+import bpy
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from patch import fit, inside, load  # noqa: E402
+
+args = sys.argv[sys.argv.index('--') + 1:]
+
+# Seen from above, car (x, z): the roof panel's front and rear edges (the screens' top edges in glass.py) and its
+# side seam.
+ROOF_FRONT = [(-0.455, -0.08), (0.0, -0.05), (0.455, -0.08)]
+ROOF_REAR = [(0.47, -1.26), (0.0, -1.30), (-0.47, -1.26)]
+ROOF_SIDE = [(0.455, -0.08), (0.462, -0.4), (0.462, -0.9), (0.47, -1.26)]
+# The bonnet's left half: its rear edge from the middle out, the shut line along the wing forwards and the front
+# edge from the middle out. The left vent's corners. The left half of the scoop: the front of the opening ahead
+# of its mouth from the middle out, its side's foot rearwards, its rear edge from the side in, where it has faded
+# into the bonnet, and its lip over the mouth from the middle out.
+BONNET_REAR = [(0.0, 0.915), (0.2, 0.910), (0.4, 0.893), (0.55, 0.876), (0.688, 0.870)]
+BONNET_SIDE = [(0.688, 0.870), (0.684, 0.95), (0.679, 1.06), (0.680, 1.16), (0.675, 1.27), (0.670, 1.375),
+               (0.667, 1.48), (0.659, 1.59), (0.652, 1.69), (0.648, 1.786)]
+BONNET_FRONT = [(0.0, 1.920), (0.1, 1.918), (0.2, 1.914), (0.3, 1.906), (0.33, 1.904), (0.36, 1.894), (0.4, 1.882),
+                (0.45, 1.862), (0.5, 1.844), (0.55, 1.826), (0.6, 1.808), (0.648, 1.786)]
+VENT = [(0.414, 1.49), (0.607, 1.468), (0.602, 1.31), (0.412, 1.334)]
+SCOOP_FRONT = [(0.0, 1.3475), (0.1, 1.3475), (0.2, 1.3375), (0.24, 1.3175), (0.267, 1.28)]
+SCOOP_SIDE = [(0.267, 1.28), (0.30, 1.24), (0.315, 1.2), (0.34, 1.12), (0.34, 1.06)]
+SCOOP_REAR = [(0.34, 1.06), (0.25, 1.03), (0.0, 1.02)]
+SCOOP_LIP = [(0.0, 1.3025), (0.1, 1.3025), (0.2, 1.2875), (0.24, 1.2825), (0.262, 1.277)]
+# Seen from the side, car (z, y): the door's skin from the sill to under the belt, between the seam at its front
+# and the one at its rear (DOOR_FRONT, DOOR_REAR and SILL_Y in convert.py), and a point in the handle.
+SILL, TOP, FRONT = -0.256, 0.415, 0.587
+REAR = [(-0.6508, TOP), (-0.6123, SILL)]
+DOOR = [[REAR[1], (FRONT, SILL)], [(FRONT, SILL), (FRONT, TOP)], [(FRONT, TOP), REAR[0]], REAR]
+HANDLE = (-0.39, 0.26)
+
+
+
+def mirrored(half):
+    """A line across the car from its left half, car (x, z) from the middle out."""
+    return [(-x, z) for x, z in half[:0:-1]] + half
+
+
+def right(line):
+    """The right side's line from the left side's, run the other way."""
+    return [(-x, z) for x, z in line[::-1]]
+
+
+def box(corners):
+    """Four corners as four sides."""
+    return [[a, b] for a, b in zip(corners, corners[1:] + corners[:1])]
+
+
+source = load(args[0])
+fit(source, 'roof', 'body', 'paint', 'top',
+    [ROOF_FRONT, ROOF_SIDE, ROOF_REAR, [(-x, z) for x, z in ROOF_SIDE[::-1]]], mirror=True, detail=0.015)
+fit(source, 'bonnet', 'body', 'paint', 'top',
+    [mirrored(BONNET_REAR), BONNET_SIDE, mirrored(BONNET_FRONT)[::-1], [(-x, z) for x, z in BONNET_SIDE[::-1]]],
+    mirror=True, detail=0.015, limit=500,
+    vents=[(box(VENT), 'black', 'dark'), (box(right(VENT)), 'black', 'dark')],
+    recesses=[([mirrored(SCOOP_FRONT), SCOOP_SIDE, SCOOP_REAR + right(SCOOP_REAR)[1:], right(SCOOP_SIDE)], 300, 'paint')])
+# The mouth: the scoop's faces in the opening, and those of the wall behind it, which face forwards.
+body = bpy.data.objects['body'].data
+black = [m.name for m in body.materials].index('black')
+opening = np.array(mirrored(SCOOP_FRONT) + right(mirrored(SCOOP_LIP)))
+wall = np.array(mirrored(SCOOP_FRONT) + right(mirrored([(x, z - 0.02) for x, z in SCOOP_LIP])))
+at = np.array([(p.center.x, -p.center.y) for p in body.polygons])  # Blender X = x, Y = -z, Z = y
+for p, patch, low, high in zip(body.polygons, body.attributes['patch'].data, inside(opening, at), inside(wall, at)):
+    if patch.value and (low or (high and p.normal.y < -0.3)):
+        p.material_index = black
+for side, tag in ((1, 'L'), (-1, 'R')):
+    fit(source, f'door {tag}', f'body_door_{tag}', 'paint', 'side', DOOR, side=side, detail=0.015,
+        recesses=[(HANDLE, 0.12, 'black')], limit=500)
+if len(args) > 1:
+    bpy.ops.wm.save_as_mainfile(filepath=args[1])
+else:
+    bpy.ops.wm.save_mainfile()

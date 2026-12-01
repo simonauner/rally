@@ -6,21 +6,21 @@ import type { BodyShape } from './shape';
  * dimensions.
  */
 export const soraTurbo: BodyShape = {
-  halfX: 0.894,
+  halfX: 0.916,
   bottom: -0.33,
-  nose: 1.99,
-  tail: -2.35,
+  nose: 2.008,
+  tail: -2.351,
   belt: 0.43,
-  roof: 0.931,
-  screen: [0.77, 0.09],
-  backlight: [-1.86, -1.45],
-  cabinHalfX: 0.77,
-  archY: -0.14,
-  archR: [0.375, 0.375],
-  doorSeams: [-0.7],
-  tailY: [0.195, 0.333],
-  tailX: 0.385,
-  tailOuterX: 0.782,
+  roof: 0.93,
+  screen: [0.858, -0.05],
+  backlight: [-1.877, -1.3],
+  cabinHalfX: 0.79,
+  archY: -0.153,
+  archR: [0.36, 0.36],
+  doorSeams: [-0.63],
+  tailY: [0.175, 0.32],
+  tailX: 0.34,
+  tailOuterX: 0.815,
   bumperY: [-0.13, -0.12],
-  hoodScoopZ: [0.85, 1.32], // the scoop moulded into the bonnet
+  hoodScoopZ: [1.1, 1.36], // the scoop moulded into the bonnet
 };

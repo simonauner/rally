@@ -1,19 +1,27 @@
 """
-Turns the Sora 2.0 Turbo's model (an AI-generated mesh from Meshy, a .blend or .glb with a textured 'body' and four
-textured wheels) into the game's format, and saves soraTurbo.blend next to this script.
+Turns the Sora 2.0 Turbo's base model (base.py's: an untextured 'body' of 90,000 triangles and the left front wheel
+'wheel_fl', at real size in the game's frame) into the game's format, and saves soraTurbo.blend next to this script.
 
-    blender -b --factory-startup -P blender/soraTurbo/convert.py -- <model.blend|model.glb>
+    blender -b --factory-startup -P blender/soraTurbo/convert.py -- <base.blend>
+    blender -b blender/soraTurbo/soraTurbo.blend -P blender/soraTurbo/tyre.py
+    blender -b blender/soraTurbo/soraTurbo.blend -P blender/soraTurbo/glass.py -- <source.blend>
+    blender -b blender/soraTurbo/soraTurbo.blend -P blender/soraTurbo/panels.py -- <source.blend>
+    blender -b blender/soraTurbo/soraTurbo.blend -P blender/reduce.py -- 1
+    blender -b blender/soraTurbo/soraTurbo.blend -P blender/reduce.py -- 15 black
+    blender -b blender/soraTurbo/soraTurbo.blend -P blender/reduce.py -- 3 gold    (then 5 chrome, 2 lamp, 2 amber, 2 tail)
+    blender -b blender/soraTurbo/soraTurbo.blend -P blender/slivers.py
 
-The mesh is used as it is: it is not smoothed, thinned, mirrored, scaled or moved (it is already in the game's
-frame: Blender X = x, Y = -z, Z = y, ground at y = -0.486), and the physics in src/physics/params.ts follow its
-measurements. Only its look changes: the game draws cars in flat palette colours, so the textures are dropped and
-the colour fields (glass, lamps, plates, grille) are bounded by planes measured on the texture, which the mesh is
-cut along; everything else, the livery and its trademarks included, is plain paint. The source is not in the repo,
-because its textures carry real trademarks and a real number plate.
+The mesh is used as base.py left it; the physics in src/physics/params.ts follow its measurements. The source has
+no texture, so the colour fields (lamps, grille, intakes, vents, plates) are bounded by planes measured on maps of
+the source (blender/seam_map.py, blender/seams.py), which the mesh is cut along; everything else is paint, the
+cabin's glass too: glass.py lays the glass in as patches. The faces base.py closed the wheel arches with (the body's
+second material) are black.
 
 Parts, as the game expects them (src/render/carMesh.ts): the shell split into body, doors, bumpers and boot lid,
-which dent separately; the lamps copied out as units of their own; mirrors, the front plate, the wing and the
-exhaust pipe as loose parts; and the left front wheel as 'wheel', which the game copies to the other corners.
+which dent separately; the lamps copied out as units of their own; mirrors, the wing and one exhaust pipe as loose
+parts; and the left front wheel as 'wheel', which the game copies to the other corners.
+
+The paint that panels.py has not replaced is thinned to within 1 mm only: at 1.5 mm and more it creases.
 
 After that the .blend file is the source: edit it in Blender and run blender/export.py.
 """
@@ -30,8 +38,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 GROUND = -0.486
 # The wheel centres (z, y) front and rear and the half tracks, as in the mesh and in params.ts.
-WHEELS = [(1.087, -0.175), (-1.447, -0.175)]
-TRACK = [0.785, 0.785]
+WHEELS = [(1.0832, -0.1533), (-1.4416, -0.1533)]
+TRACK = [0.76, 0.76]
+# The rim's radius on the wheel's outer face, |x| beyond which a face is on that face.
+RIM_R, RIM_X = 0.24, 0.8
 
 # The materials; the names are the colours in the game's palette (src/render/carMesh.ts).
 MATERIALS = [
@@ -60,44 +70,50 @@ def to_car(v):
 
 # --- Colour fields on the mesh (car coordinates: x left, y up, z forward) -------------------------
 
-# Front: headlamps with an oval grille between them; in the bumper round fog lamps, blinkers at the corners
-# above black vents, and a black intake with the plate in it.
-HEAD_Y, HEAD_X, GRILLE_X = (0.1, 0.21), (0.37, 0.79), 0.33
-BLINK_Y, BLINK_X, VENT_Y = (-0.065, -0.02), (0.62, 0.8), -0.17
-FOG = (0.525, -0.126, 0.1)  # |x|, y, radius of the octagon
-INTAKE_Y, INTAKE_X = (-0.17, -0.035), 0.24
-FRONT_PLATE_Y, FRONT_PLATE_X = (-0.15, -0.06), 0.17
-# The bonnet scoop's black mouth faces forward between these z.
-SCOOP_Z, SCOOP_X, SCOOP_Y = (1.25, 1.42), 0.25, 0.39
-# Rear: lamps with the blinker outermost, the plate between them, the pipe under the bumper on the left.
-TAIL_Y, TAIL_X, TAIL_BLINK = (0.195, 0.333), (0.385, 0.86), 0.78
-PLATE_Y, PLATE_X = (0.268, 0.345), 0.15
-PIPE = ((0.33, 0.58), -0.2, -2.05)  # |x| range, y below which, z behind which
-# The cabin: the frameless door glass and the rear quarter glass between the belt and the top edge, behind the
-# lines along the door glass's front edge and ahead of those along the quarter glass's rear edge ((z, y) pairs;
-# the edges are curved, so they are polygons, and the glass is convex at both). A thin black post between the
-# two, and the black mirror sail in front of the door glass. The windscreen and rear screen between their base
-# and top, narrowing upwards (|x| + k y < d), with the sides a little inside the texture's, where the surface
-# still faces the plane at a steep angle.
-BELT, SIDE_TOP = 0.43, 0.833
-SAIL_EDGE = ((0.314, 0.558), (0.064, 0.725))
-FRONT_GLASS = [((0.31, 0.4), (0.31, 0.6)), SAIL_EDGE, ((0.064, 0.725), (-0.2, 0.825))]
-REAR_GLASS = [((-1.369, 0.483), (-1.286, 0.6)), ((-1.286, 0.6), (-1.0, 0.85))]
-B_POST = (-0.70, -0.665)
-SCREEN_Y, SCREEN_SIDE = (0.462, 0.83), (0.523, 0.92)
-BACKLIGHT_Y, BACKLIGHT_SIDE = (0.565, 0.845), (0.424, 0.895)
-# Panels: door seams below the belt (z), the sill, the bumpers (z ahead of / behind which, y below which), the
-# boot lid (z, y, half width of the deck and, below DECK_EDGE, of the tail face between the lamps) and the
-# wing above the deck.
-DOOR_SEAMS = (0.66, -0.70)
-SILL_Y = -0.185
-BUMPER_FRONT = (1.45, 0.03)
-BUMPER_REAR = (-1.78, 0.15)
-DECK = (-1.9, 0.15, 0.62, 0.38)
-DECK_EDGE = 0.5
-WING_Y = 0.575
-
-OCTAGON = [Vector((np.cos(a), np.sin(a), 0)) for a in np.arange(8) * np.pi / 4 + np.pi / 8]
+# Front (z > FRONT): a headlamp either side of an oval grille, its inner edge slanted (|x| - k y > d), and beyond
+# HEAD_X its clear corner lamp, which wraps round to the side as far back as CORNER_Z. In the bumper a wide intake
+# with a bar down the middle, narrowing downwards (|x| < d + k y), and in a pocket at each outer corner the
+# blinker, amber. The round covers between them are painted, as on the original. The grille and intake are black
+# whichever way their faces point.
+FRONT = 1.6
+HEAD_Y, HEAD_X, HEAD_INNER, CORNER_Z = (0.078, 0.214), (0.64, 0.79), (0.423, 0.312), 1.64
+GRILLE = (0.0, 0.142, 0.33, 0.06)
+INTAKE_Y, INTAKE_SIDE, INTAKE_BAR, INTAKE_Z = (-0.226, -0.026), (0.39, 0.22), 0.016, 1.55
+BLINK_X, BLINK_Y = (0.655, 0.81), (-0.22, -0.1)
+# On the bonnet: a slatted vent each side (|x|, z), and the scoop's mouth, the faces in it that face forward.
+BONNET_VENT = ((0.415, 0.616), (1.305, 1.5))
+SCOOP_X, SCOOP_Z, SCOOP_Y = 0.265, (1.27, 1.36), 0.38
+# Rear (z < REAR): the lamps round the corners, red above TAIL_SPLIT and clear below, and the plate in its recess
+# in the bumper (the panel between the lamps is paint). An exhaust pipe either side under the bumper: (|x|, y)
+# ranges, z behind.
+REAR = -2.03
+TAIL_X, TAIL_Y, TAIL_SPLIT = (0.34, 0.815), (0.11, 0.32), 0.175
+PLATE_X, PLATE_Y = 0.095, (-0.1, 0.05)
+PIPE_X, PIPE_Y, PIPE_Z = (0.49, 0.61), (-0.27, -0.15), -2.2
+# The door's upper half, seen from the side: its glass between the belt and the top edge, behind the line up the
+# A-pillar ((z, y) pairs) and ahead of the B-post, with a frame FRAME wide round it.
+BELT, SIDE_TOP, FRAME = 0.43, 0.86, 0.02
+FRONT_GLASS = ((0.30, 0.575), (-0.1, 0.809))
+B_POST = -0.672
+# On the side: the repeater on the front wing (amber) and the slatted vent ahead of the rear wheel (black).
+REPEATER = ((0.69, 0.77), (0.168, 0.216))
+SIDE_VENT = ((-0.99, -0.78), (-0.012, 0.046))
+# The wheel arches: inside this radius round the axle and inside |x| the arch's insides are black.
+ARCH_R, ARCH_X = 0.345, 0.84
+# Panels: the doors between the seam at their front (z) and the one at their rear (a line, (z, y) pairs) above the
+# sill; the bumpers (z ahead of / behind which, y below which); the boot lid behind the rear screen's base, above
+# the lamps and between the wing's end plates.
+DOOR_FRONT, DOOR_REAR, SILL_Y = 0.587, ((-0.6155, -0.2), (-0.65, 0.4)), -0.256
+BUMPER_FRONT = (1.43, 0.079)
+BUMPER_REAR = (-1.78, 0.078)
+BOOT = (-1.89, 0.33, 0.62)
+# The wing on the boot lid, in the body colour: the blade and its feet behind WING_Z, the end plates from PLATE_Z
+# beyond |x| = PLATE_SIDE, all above WING_Y.
+WING_Z, WING_Y, WING_PLATE_Z, WING_PLATE_X = -1.98, 0.56, -1.83, 0.60
+# The mirrors: |x| beyond, and their y and z ranges.
+MIRROR = (0.775, (0.42, 0.60), (0.18, 0.46))
+# The underbody is black, below UNDER.
+UNDER = -0.37
 
 
 def ahead(c, line):
@@ -109,57 +125,51 @@ def ahead(c, line):
     return (c[2] - z0) * n.x + (c[1] - y0) * n.y
 
 
-def in_fog(c):
-    return all((abs(c[0]) - FOG[0]) * d.x + (c[1] - FOG[1]) * d.y < FOG[2] for d in OCTAGON)
+def in_arch(c):
+    return abs(c[0]) < ARCH_X and any(Vector((c[2] - zw, c[1] - yw)).length < ARCH_R for zw, yw in WHEELS)
 
 
-def side_glass(c):
-    return BELT < c[1] < SIDE_TOP and all(ahead(c, line) < 0 for line in FRONT_GLASS) and all(ahead(c, line) > 0 for line in REAR_GLASS)
-
-
-def sail(c):
-    return BELT < c[1] and c[2] > FRONT_GLASS[0][0][0] and ahead(c, SAIL_EDGE) < 0
+def in_oval(a, b, oval):
+    """(a, b) inside the oval round (oval[0], oval[1]) with half axes oval[2], oval[3]."""
+    return ((a - oval[0]) / oval[2]) ** 2 + ((b - oval[1]) / oval[3]) ** 2 < 1
 
 
 def body_material(c, n):
     """The palette material of a body face from its centre and normal."""
     x, y, z = c
     ax = abs(x)
-    if z > 1.5 and n.z > 0:
-        if in_fog(c):
+    if z > FRONT:
+        if HEAD_Y[0] < y < HEAD_Y[1] and n.z > 0.2 and ax - HEAD_INNER[0] * y > HEAD_INNER[1] and ax < HEAD_X[0]:
             return 'lamp'
-        if HEAD_Y[0] < y < HEAD_Y[1]:
-            if HEAD_X[0] < ax < HEAD_X[1]:
-                return 'lamp'
-            if ax < GRILLE_X:
-                return 'black'
-        if BLINK_X[0] < ax < BLINK_X[1]:
-            if BLINK_Y[0] < y < BLINK_Y[1]:
-                return 'amber'
-            if VENT_Y < y < BLINK_Y[0]:
-                return 'black'
-        if INTAKE_Y[0] < y < INTAKE_Y[1] and ax < INTAKE_X:
+        if in_oval(x, y, GRILLE):
             return 'black'
-    if SCOOP_Z[0] < z < SCOOP_Z[1] and n.z > 0.5 and ax < SCOOP_X and y > SCOOP_Y:
+    if z > CORNER_Z and HEAD_Y[0] < y < HEAD_Y[1] and HEAD_X[0] <= ax and (ax < HEAD_X[1] or n.z < 0.5):
+        return 'lamp'
+    if z > INTAKE_Z:
+        if INTAKE_Y[0] < y < INTAKE_Y[1] and INTAKE_BAR < ax < INTAKE_SIDE[0] + INTAKE_SIDE[1] * y:
+            return 'black'
+        if BLINK_Y[0] < y < BLINK_Y[1] and BLINK_X[0] < ax < BLINK_X[1]:
+            return 'amber'
+    if y > 0.3 and BONNET_VENT[0][0] < ax < BONNET_VENT[0][1] and BONNET_VENT[1][0] < z < BONNET_VENT[1][1]:
         return 'black'
-    if z < -2.05 and n.z < 0 and TAIL_Y[0] < y < TAIL_Y[1] and TAIL_BLINK < ax < TAIL_X[1]:
-        return 'amber'  # the blinker wraps round the corner, so it faces more sideways than the rest
-    if z < -2.05 and n.z < -0.3:
-        if TAIL_Y[0] < y < TAIL_Y[1] and TAIL_X[0] < ax < TAIL_X[1]:
-            return 'tail'
-        if PLATE_Y[0] < y < PLATE_Y[1] and ax < PLATE_X:
+    if y > SCOOP_Y and ax < SCOOP_X and SCOOP_Z[0] < z < SCOOP_Z[1] and n.z > 0.5:
+        return 'black'
+    if z < REAR:
+        if n.z < -0.3 and PLATE_Y[0] < y < PLATE_Y[1] and ax < PLATE_X:
             return 'plate'
-    if PIPE[0][0] < x < PIPE[0][1] and y < PIPE[1] and z < PIPE[2]:
+        if TAIL_Y[0] < y < TAIL_Y[1] and TAIL_X[0] < ax < TAIL_X[1]:
+            return 'tail' if y > TAIL_SPLIT else 'lamp'
+    if z < PIPE_Z and PIPE_Y[0] < y < PIPE_Y[1] and PIPE_X[0] < ax < PIPE_X[1]:
         return 'chrome'
-    if abs(n.x) > 0.5:
-        if side_glass(c):
-            return 'black' if B_POST[0] < z < B_POST[1] else 'glass'
-        if sail(c):
+    if y < UNDER:
+        return 'black'
+    if abs(n.x) > 0.4:
+        if REPEATER[0][0] < z < REPEATER[0][1] and REPEATER[1][0] < y < REPEATER[1][1]:
+            return 'amber'
+        if SIDE_VENT[0][0] < z < SIDE_VENT[0][1] and SIDE_VENT[1][0] < y < SIDE_VENT[1][1]:
             return 'black'
-    if n.z > 0.1 and -0.2 < z < 0.82 and SCREEN_Y[0] < y < SCREEN_Y[1] and ax + SCREEN_SIDE[0] * y < SCREEN_SIDE[1]:
-        return 'glass'
-    if n.z < 0.05 and -1.9 < z < -0.9 and BACKLIGHT_Y[0] < y < BACKLIGHT_Y[1] and ax + BACKLIGHT_SIDE[0] * y < BACKLIGHT_SIDE[1]:
-        return 'glass'
+    if in_arch(c):
+        return 'black'
     return 'paint'
 
 
@@ -175,21 +185,43 @@ def cuts():
         n = Vector((0, z1 - z0, y0 - y1)).normalized()
         return n, n.dot(Vector((0, y0, z0)))
 
-    fog = [p for d in OCTAGON for p in (((d.x, d.y, 0), FOG[0] * d.x + FOG[1] * d.y + FOG[2]),
-                                        ((-d.x, d.y, 0), FOG[0] * d.x + FOG[1] * d.y + FOG[2]))]
+    def oval(o, mirror=True):
+        # A 16-gon round (|x|, y) on a face across the car, its sides tangent to the oval.
+        out = []
+        for a in np.arange(16) * np.pi / 8:
+            u, v = np.cos(a) / o[2], np.sin(a) / o[3]
+            k = np.hypot(u, v)
+            u, v = u / k, v / k
+            d = u * o[0] + v * o[1] + 1 / k
+            out += [((u, v, 0), d), ((-u, v, 0), d)] if mirror else [((u, v, 0), d)]
+        return out
+
+    def arch(zw, yw):
+        # A 24-gon round the axle, so the arch's black edge follows the circle.
+        return [((0, np.sin(a), np.cos(a)), yw * np.sin(a) + zw * np.cos(a) + ARCH_R) for a in np.arange(24) * np.pi / 12]
+
+    front = lambda c: c[2] > INTAKE_Z - 0.05  # noqa: E731
+    near = lambda c, o: in_oval(abs(c[0]), c[1], (o[0], o[1], 1.3 * o[2], 1.3 * o[3]))  # noqa: E731
     return [
-        (lambda c: c[2] > 1.5, [Y(v) for v in (*HEAD_Y, *BLINK_Y, VENT_Y, *INTAKE_Y, *FRONT_PLATE_Y, BUMPER_FRONT[1])]
-         + X(*HEAD_X, GRILLE_X, *BLINK_X, INTAKE_X, FRONT_PLATE_X)),
-        (lambda c: c[2] > 1.5 and Vector((abs(c[0]) - FOG[0], c[1] - FOG[1])).length < 2 * FOG[2], fog),
-        (lambda c: SCOOP_Z[0] - 0.1 < c[2] < SCOOP_Z[1] + 0.1 and c[1] > 0.3, X(SCOOP_X)),
-        (lambda c: c[2] < -2.05, [Y(v) for v in (*TAIL_Y, *PLATE_Y, BUMPER_REAR[1])] + X(*TAIL_X, TAIL_BLINK, PLATE_X)),
-        (lambda c: c[1] > 0.35 and -2.0 < c[2] < 0.9, [Y(v) for v in (BELT, SIDE_TOP, *SCREEN_Y, *BACKLIGHT_Y)]
-         + [Z(v) for v in B_POST] + [line(l) for l in FRONT_GLASS + REAR_GLASS] + Xy(*SCREEN_SIDE) + Xy(*BACKLIGHT_SIDE)),
-        (lambda c: abs(c[0]) > 0.5, [Z(v) for v in (*DOOR_SEAMS, BUMPER_FRONT[0], BUMPER_REAR[0])] + [Y(SILL_Y)]),
+        (lambda c: front(c) and c[1] > 0, [Y(v) for v in HEAD_Y] + X(*HEAD_X) + Xy(-HEAD_INNER[0], HEAD_INNER[1])),
+        (lambda c: c[2] > CORNER_Z - 0.05 and abs(c[0]) > 0.6 and 0 < c[1] < 0.3, [Z(CORNER_Z)]),
+        (lambda c: front(c) and near(c, GRILLE), oval(GRILLE, mirror=False)),
+        (lambda c: front(c) and c[1] < 0, [Y(v) for v in (*INTAKE_Y, *BLINK_Y)] + X(INTAKE_BAR, *BLINK_X)
+         + Xy(-INTAKE_SIDE[1], INTAKE_SIDE[0])),
+        (lambda c: c[1] > 0.3 and 1.2 < c[2] < 1.6, X(*BONNET_VENT[0], SCOOP_X) + [Z(v) for v in (*BONNET_VENT[1], *SCOOP_Z)]),
+        (lambda c: c[2] < REAR + 0.05 and c[1] > -0.15, [Y(v) for v in (*TAIL_Y, TAIL_SPLIT, *PLATE_Y)]
+         + X(*TAIL_X, PLATE_X) + [Z(REAR)]),
+        (lambda c: c[2] < PIPE_Z + 0.05 and c[1] < PIPE_Y[1] + 0.05, [Y(v) for v in PIPE_Y] + X(*PIPE_X) + [Z(PIPE_Z)]),
+        (lambda c: abs(c[0]) > 0.6 and -0.1 < c[1] < 0.3, [Z(v) for v in (*REPEATER[0], *SIDE_VENT[0])]
+         + [Y(v) for v in (*REPEATER[1], *SIDE_VENT[1])]),
+        (lambda c: c[2] < WING_PLATE_Z + 0.1 and c[1] > WING_Y - 0.1, [Y(WING_Y), Z(WING_Z), Z(WING_PLATE_Z)]
+         + X(WING_PLATE_X)),
+        (lambda c: abs(c[0]) > 0.5 and c[1] < BELT + 0.05, [Z(DOOR_FRONT), Z(BUMPER_FRONT[0]), Z(BUMPER_REAR[0]),
+                                                           Y(SILL_Y), line(DOOR_REAR)]),
         (lambda c: c[2] > BUMPER_FRONT[0] - 0.1, [Y(BUMPER_FRONT[1])]),
         (lambda c: c[2] < BUMPER_REAR[0] + 0.1, [Y(BUMPER_REAR[1])]),
-        (lambda c: c[2] < DECK[0] + 0.05 and c[1] > DECK[1] - 0.05,
-         X(DECK[2], DECK[3]) + [Y(v) for v in (DECK[1], DECK_EDGE, WING_Y)] + [Z(DECK[0])]),
+        (lambda c: c[2] < BOOT[0] + 0.1 and c[1] > BOOT[1] - 0.1, [Y(BOOT[1]), Z(BOOT[0])] + X(BOOT[2])),
+        *[(lambda c, zw=zw: abs(c[2] - zw) < ARCH_R + 0.1 and c[1] < 0.25, arch(zw, yw)) for zw, yw in WHEELS],
     ]
 
 
@@ -197,38 +229,8 @@ def cuts():
 
 
 def load(path):
-    if path.endswith('.blend'):
-        bpy.ops.wm.open_mainfile(filepath=path)
-    else:
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        bpy.ops.import_scene.gltf(filepath=path)
-    for o in bpy.data.objects:
-        if o.type == 'MESH':
-            o.data.transform(o.matrix_world)
-            o.matrix_world = Matrix.Identity(4)
+    bpy.ops.wm.open_mainfile(filepath=path)
     return bpy.data.objects['body'], bpy.data.objects['wheel_fl']
-
-
-def base_colour(mat):
-    """The pixels (h, w, rgb) of the image that gives the material its base colour, or None."""
-    if not (mat and mat.node_tree):
-        return None
-    for link in mat.node_tree.links:
-        if link.to_socket.name == 'Base Color' and link.from_node.type == 'TEX_IMAGE':
-            img = link.from_node.image
-            w, h = img.size
-            return np.array(img.pixels[:]).reshape(h, w, 4)[..., :3]
-    return None
-
-
-def weld(obj):
-    """Joins the vertices the import splits along the texture seams, so the surface shades as one piece. Moves
-    nothing: the vertices it joins lie on top of each other."""
-    bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
-    bm.to_mesh(obj.data)
-    bm.free()
 
 
 def set_materials(obj):
@@ -247,45 +249,49 @@ def face_info(f):
 
 def cut(body):
     """Cuts the faces in each zone along its planes, so the colour fields and the parts get straight edges. The
-    cuts add edges but leave the surface where it is."""
+    cuts add edges but leave the surface where it is. Only the faces on an edge are cut, those whose colour or part
+    differs from a neighbour's: the mesh is dense, and a plane across a whole zone would split thousands of faces
+    that no edge runs through."""
     bm = bmesh.new()
     bm.from_mesh(body.data)
+    edge = bm.faces.layers.int.new('edge')  # a layer, since a cut face's halves must stay marked
+
+    def key(f):
+        c, n = face_info(f)
+        m = 'black' if f.material_index == 1 else body_material(c, n)
+        return m, next((name for name, test in PARTS if test(c, n, m)), 'body')
+
+    keys = {f: key(f) for f in bm.faces}
+    for f in bm.faces:
+        f[edge] = any(keys[g] != keys[f] for e in f.edges for g in e.link_faces)
     for zone, planes in cuts():
         for n, d in planes:
             n = Vector(n)
             n, d = n.normalized(), d / n.length
-            faces = [f for f in bm.faces if zone(to_car(f.calc_center_median()))]
+            faces = [f for f in bm.faces if f[edge] and zone(to_car(f.calc_center_median()))]
             geom = faces + list({e for f in faces for e in f.edges}) + list({v for f in faces for v in f.verts})
             bmesh.ops.bisect_plane(bm, geom=geom, plane_co=to_blender(*(n * d)), plane_no=to_blender(*n))
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+    bm.faces.layers.int.remove(edge)
     bm.to_mesh(body.data)
     bm.free()
 
 
 def colour_body(body):
-    """Palette material per face; the untextured faces (the arch liners) are black."""
-    liner = {i for i, m in enumerate(body.data.materials) if base_colour(m) is None}
+    """Palette material per face; the faces base.py closed the arches with (the second material) are black."""
     old = [p.material_index for p in body.data.polygons]
     set_materials(body)
-    body.data.polygons.foreach_set('material_index', [M['black'] if old[p.index] in liner else M[body_material(*face_info(p))]
+    body.data.polygons.foreach_set('material_index', [M['black'] if old[p.index] == 1 else M[body_material(*face_info(p))]
                                                       for p in body.data.polygons])
 
 
 def colour_wheel(wheel):
-    """Gold rim and black tyre from the texture's colour under each face (two clearly different colours, so
-    sampling is safe here, unlike on the body)."""
-    img = base_colour(wheel.data.materials[0])
-    h, w = img.shape[:2]
-    uv = wheel.data.uv_layers.active.data
-    mats = []
-    for p in wheel.data.polygons:
-        u, v = sum((uv[i].uv for i in p.loop_indices), Vector((0, 0))) / p.loop_total
-        r, g, b = img[int(v % 1 * (h - 1)), int(u % 1 * (w - 1))]
-        # A few long triangles from the rim's lip out over the sidewall sample gold; the rim ends at 0.25 m.
-        out = max(np.hypot(to_car(wheel.data.vertices[i].co)[2] - WHEELS[0][0], to_car(wheel.data.vertices[i].co)[1] - WHEELS[0][1])
-                  for i in p.vertices) > 0.26
-        mats.append('gold' if r > 0.35 and r > 1.4 * b and g > 0.6 * r and not out else 'rubber')
+    """Gold rim inside RIM_R on the outer face, the rest tyre."""
+    zw, yw = WHEELS[0]
     set_materials(wheel)
-    wheel.data.polygons.foreach_set('material_index', [M[m] for m in mats])
+    for p in wheel.data.polygons:
+        x, y, z = to_car(p.center)
+        p.material_index = M['gold' if Vector((z - zw, y - yw)).length < RIM_R and x > RIM_X - 0.12 else 'rubber']
 
 
 # --- Splitting into parts ------------------------------------------------------------------------
@@ -302,6 +308,10 @@ def extract(obj, name, test, keep=False):
     bmesh.ops.delete(new, geom=[f for f in new.faces if f.index not in hits], context='FACES')
     if not keep:
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.index in hits], context='FACES')
+    # No points without faces in either: a part's middle is taken from all its points (origin_to_centre).
+    for mesh in (new, bm):
+        bmesh.ops.delete(mesh, geom=[v for v in mesh.verts if not v.link_faces], context='VERTS')
+    if not keep:
         bm.to_mesh(obj.data)
     bm.free()
     mesh = bpy.data.meshes.new(name)
@@ -321,68 +331,62 @@ def recolor(obj, test, mat):
             p.material_index = M[mat]
 
 
-def lamp_unit(obj, mat=None):
+def lamp_unit(obj, pocket=False):
     """A lamp lifted 5 mm out of the body along its normal, so it shows over the black hole it leaves when it
-    falls off."""
+    falls off. A lamp in a pocket goes along each vertex's own normal instead, or the pocket's walls would stay in
+    the body; on the other lamps that frays the edge, where the cuts' thin triangles give the normals no direction."""
     normal = sum((p.normal * p.area for p in obj.data.polygons), Vector()).normalized()
     for v in obj.data.vertices:
-        v.co += normal * 0.005
-    if mat:
-        for p in obj.data.polygons:
-            p.material_index = M[mat]
+        v.co += (v.normal if pocket else normal) * 0.005
     return obj
 
 
 def lamps(body):
-    """Headlamps, blinkers, fog lamps, tail lamps and the front plate as units of their own."""
-    front = lambda c, n: c[2] > 1.5 and n.z > 0  # noqa: E731
+    """Headlamps (with their corner lamps), the blinkers in the bumper and the tail lamps as units of their own."""
     groups = [
-        ('headlight', lambda c, n, m: front(c, n) and m == 'lamp' and c[1] > HEAD_Y[0] - 0.01),
-        ('blinker', lambda c, n, m: front(c, n) and m == 'amber'),
-        ('foglight', lambda c, n, m: front(c, n) and m == 'lamp' and c[1] < BLINK_Y[1] + 0.01),
-        ('taillight', lambda c, n, m: c[2] < -2.05 and m in ('tail', 'amber')),
+        ('headlight', lambda c, n, m: c[2] > FRONT and m == 'lamp'),
+        ('blinker', lambda c, n, m: c[2] > INTAKE_Z and m == 'amber'),
+        ('taillight', lambda c, n, m: c[2] < REAR and m in ('tail', 'lamp')),
     ]
     units = []
     for name, test in groups:
         for s, side in ((1, 'L'), (-1, 'R')):
             t = lambda c, n, m, s=s, test=test: test(c, n, m) and c[0] * s > 0  # noqa: E731
-            units.append(lamp_unit(extract(body, f'{name}_{side}', t, keep=True)))
+            units.append(lamp_unit(extract(body, f'{name}_{side}', t, keep=True), pocket=name == 'blinker'))
             recolor(body, t, 'black')
-    plate = lambda c, n, m: front(c, n) and FRONT_PLATE_Y[0] < c[1] < FRONT_PLATE_Y[1] and abs(c[0]) < FRONT_PLATE_X  # noqa: E731
-    units.append(lamp_unit(extract(body, 'plate_front', plate, keep=True), 'plate'))
-    recolor(body, plate, 'black')
     return units
 
 
-def loose_parts(body):
-    """Mirrors, the wing moulded onto the boot lid and the exhaust pipe under the rear bumper."""
-    parts = [extract(body, f'mirror_{side}', lambda c, n, m, s=s: c[0] * s > 0.8 and 0.43 < c[1] < 0.6 and 0.28 < c[2] < 0.5)
-             for s, side in ((1, 'L'), (-1, 'R'))]
-    parts.append(extract(body, 'wing', lambda c, n, m: c[2] < DECK[0] and c[1] > WING_Y))
-    parts.append(extract(body, 'exhaust', lambda c, n, m: m == 'chrome'))
-    return parts
-
-
 def is_door(s):
-    """The door on side s: the panel between its seams, and its glass and the mirror sail up to the top edge."""
+    """The door on side s: the panel between its seams, and its glass and frame up to the top edge."""
 
     def test(c, n, m):
         x, y, z = c
-        if x * s < 0.55 or abs(n.x) < 0.35 or not (SILL_Y < y < SIDE_TOP and DOOR_SEAMS[1] < z < DOOR_SEAMS[0]):
+        if x * s < 0.5 or abs(n.x) < 0.3 or not (SILL_Y < y < SIDE_TOP + FRAME and z < DOOR_FRONT):
             return False
-        return y < BELT or (z > B_POST[1] and all(ahead(c, line) < 0 for line in FRONT_GLASS[1:]))
+        if y < BELT:
+            return ahead(c, DOOR_REAR) > 0
+        return z > B_POST and ahead(c, FRONT_GLASS) < FRAME
 
     return test
 
 
-def panels(body):
-    """Doors, bumpers and boot lid as parts of their own; in the game each part dents on its own."""
-    parts = [extract(body, f'body_door_{side}', is_door(s)) for s, side in ((1, 'L'), (-1, 'R'))]
-    parts.append(extract(body, 'body_bumper_front', lambda c, n, m: c[2] > BUMPER_FRONT[0] and c[1] < BUMPER_FRONT[1]))
-    parts.append(extract(body, 'body_bumper_rear', lambda c, n, m: c[2] < BUMPER_REAR[0] and c[1] < BUMPER_REAR[1]))
-    parts.append(extract(body, 'body_bootlid', lambda c, n, m: c[2] < DECK[0] and DECK[1] < c[1] < WING_Y and m != 'glass'
-                         and abs(c[0]) < (DECK[2] if c[1] > DECK_EDGE else DECK[3])))
-    return parts
+# The parts cut out of the body, in the order they are taken: the loose ones (mirrors, the wing on the boot lid and
+# the right exhaust pipe; the left one stays on the bumper), then the panels, which dent on their own in the game
+# (doors, bumpers, boot lid).
+LOOSE = [
+    *[(f'mirror_{side}', lambda c, n, m, s=s: c[0] * s > MIRROR[0] and MIRROR[1][0] < c[1] < MIRROR[1][1]
+       and MIRROR[2][0] < c[2] < MIRROR[2][1]) for s, side in ((1, 'L'), (-1, 'R'))],
+    ('wing', lambda c, n, m: c[1] > WING_Y and (c[2] < WING_Z or (c[2] < WING_PLATE_Z and abs(c[0]) > WING_PLATE_X))),
+    ('exhaust', lambda c, n, m: m == 'chrome' and c[0] < 0),
+]
+PANELS = [
+    *[(f'body_door_{side}', is_door(s)) for s, side in ((1, 'L'), (-1, 'R'))],
+    ('body_bumper_front', lambda c, n, m: c[2] > BUMPER_FRONT[0] and c[1] < BUMPER_FRONT[1]),
+    ('body_bumper_rear', lambda c, n, m: c[2] < BUMPER_REAR[0] and c[1] < BUMPER_REAR[1]),
+    ('body_bootlid', lambda c, n, m: c[2] < BOOT[0] and c[1] > BOOT[1] and abs(c[0]) < BOOT[2]),
+]
+PARTS = LOOSE + PANELS
 
 
 # --- The rest --------------------------------------------------------------------------------------
@@ -397,10 +401,7 @@ def origin_to_centre(obj):
 
 
 def finish(obj):
-    """Smooth shading with sharp edges over 40°, which the export turns into creases. The imported custom normals
-    are dropped, so Blender shades the mesh as the game does (from the faces)."""
-    if obj.data.has_custom_normals:
-        obj.data.attributes.remove(obj.data.attributes['custom_normal'])
+    """Smooth shading with sharp edges over 40°, which the export turns into creases."""
     for p in obj.data.polygons:
         p.use_smooth = True
     obj.data.set_sharp_from_angle(angle=0.7)
@@ -429,26 +430,21 @@ def reference(wheel):
 
 def main():
     body, wheel = load(sys.argv[sys.argv.index('--') + 1])
-    for o in list(bpy.data.objects):  # the other three wheels: the game copies the left front one
-        if o not in (body, wheel):
-            bpy.data.objects.remove(o)
     wheel.name = 'wheel'
     colour_wheel(wheel)
-    weld(body)
     cut(body)
     colour_body(body)
-    loose = lamps(body) + loose_parts(body)
-    shell = [body, *panels(body)]
+    loose = lamps(body) + [extract(body, name, test) for name, test in LOOSE]
+    shell = [body, *[extract(body, name, test) for name, test in PANELS]]
     for o in shell + loose + [wheel]:
         finish(o)
-    # Panels dent in car coordinates, so they keep the car's origin; loose parts get their own, the wheel its centre.
+    # Panels dent in car coordinates, so they keep the car's origin; loose parts get their own, the wheel its axle.
     for o in loose:
         origin_to_centre(o)
-    origin_to_centre(wheel)
+    c = to_blender(TRACK[0], *WHEELS[0][::-1])
+    wheel.data.transform(Matrix.Translation(-c))
+    wheel.location = c
     objs = shell + loose + [wheel]
-    # Nothing from the source's look is kept: no textures, no materials but the palette.
-    for img in list(bpy.data.images):
-        bpy.data.images.remove(img)
     for m in list(bpy.data.materials):
         if m.name not in M:
             bpy.data.materials.remove(m)

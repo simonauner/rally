@@ -583,30 +583,31 @@ export function brenner5t(): CarParams {
 /**
  * Class 2: a fictional Japanese two-door coupé with a boxer engine, low centre of mass and soft suspension. Stable
  * and forgiving over bumps, and pulls evenly out of corners. Weight and engine follow the original from 1999:
- * 1,260 kg, 206 kW at 6,500 rpm and 352 Nm at 4,000 rpm, tyres 205/50 R16. The dimensions follow the car's model
- * (blender/soraTurbo/): 4.34 × 1.79 × 1.42 m with the wide wings, wheelbase 2.534 m, track 1.57 m.
+ * 1,260 kg, 206 kW at 6,500 rpm and 352 Nm at 4,000 rpm. The dimensions follow the car's model
+ * (blender/soraTurbo/): 4.36 × 1.83 × 1.42 m with the wide wings, wheelbase 2.525 m, track 1.52 m, and wheels
+ * 0.67 m across, larger than the original's 205/50 R16.
  */
 export function soraTurbo(): CarParams {
   const p = henryTurbo4x4();
   const mass = 1260;
-  const R = 0.31;
+  const R = 0.333;
   const cg = 0.47;
-  const wheelbase = 2.534;
+  const wheelbase = 2.525;
   return {
     ...p,
     name: 'Sora 2.0 Turbo',
     mass,
     // The boxer sits low and between the axles: lower yaw inertia than the other 4WD saloons.
-    inertia: boxInertia(mass, 4.34, 1.79, 1.42, 0.75),
+    inertia: boxInertia(mass, 4.36, 1.83, 1.42, 0.75),
     cgHeight: cg,
     wheelRadius: R,
     wheelbase,
-    trackFront: 1.57,
-    // The wheel centres as in the model: 1.087 m ahead of and 1.447 m behind the centre of gravity.
-    wheels: wheelsAt(R - cg + 0.125, 0.785, 0.785, 1.087, -1.447),
-    // As the model, bumpers included: 1.99 m forward, 2.35 m back, body sides 0.894 m out, roof 0.931 m above the
+    trackFront: 1.52,
+    // The wheel centres as in the model: 1.083 m ahead of and 1.442 m behind the centre of gravity.
+    wheels: wheelsAt(R - cg + 0.125, 0.76, 0.76, 1.083, -1.442),
+    // As the model, bumpers included: 2.01 m forward, 2.35 m back, body sides 0.916 m out, roof 0.93 m above the
     // centre of gravity.
-    body: { halfX: 0.894, halfZ: 2.17, centerZ: -0.18, bottomY: -0.3, topY: 0.931 },
+    body: { halfX: 0.916, halfZ: 2.18, centerZ: -0.17, bottomY: -0.3, topY: 0.93 },
     // Stiffer rear bar and more rear brake so it turns in on the brakes without the handbrake.
     susp: { ...p.susp, kFront: 30000, kRear: 27000, bump: 2500, rebound: 4000, arbFront: 11000, arbRear: 14000 },
     brake: { ...p.brake, bias: 0.6 },
@@ -616,7 +617,7 @@ export function soraTurbo(): CarParams {
     diff: { lock: 0.25, preload: 40 },
     frontShare: 0.4,
     centerDiff: { lock: 0.4, preload: 70 },
-    // The wide 205/50 R16 tyres: without them the heavier car corners at a lower g than the small Ljungs.
+    // The wide tyres: without them the heavier car corners at a lower g than the small Ljungs.
     gripScale: 1.04,
     engine: {
       ...p.engine,
