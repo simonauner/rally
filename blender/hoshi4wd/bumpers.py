@@ -29,27 +29,13 @@ import sys
 import bpy
 import numpy as np
 
-import bmesh  # noqa: E402
-
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
-from outline import rounded_rect  # noqa: E402
+from ends import REAR_AXIS, REAR_TOP, box, mirrored, plate, unrolled  # noqa: E402
 from hoshi_patch import fit, load  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 
 
-def unrolled(*points):
-    """A line of (degrees round the axis, y) points as the round view has them."""
-    return [(np.radians(a), y) for a, y in points]
-
-
-def mirrored(half):
-    """A line across the car from its left half, from the middle out."""
-    return [(-a, y) for a, y in half[:0:-1]] + half
-
-
-REAR_AXIS = -1.36
-REAR_TOP = unrolled((0, 0.153), (17, 0.153), (21, 0.207), (52, 0.207))
 REAR_SIDE = unrolled((52, 0.207), (52.1, 0.1), (52.1, 0.0), (51.7, -0.05), (51.1, -0.10), (50.8, -0.135))
 REAR_BOTTOM = unrolled((0, -0.10), (25, -0.10), (40, -0.115), (50.8, -0.135))
 
@@ -61,17 +47,6 @@ FRONT_SIDE = unrolled((50.46, 0.241), (52.45, 0.214), (54.57, 0.18), (54.8, 0.14
                       (51.69, 0.06), (51.69, -0.02), (51.51, -0.1), (51.2, -0.2), (50.8, -0.25))
 FRONT_BOTTOM = unrolled((0, -0.25), (50.8, -0.25))
 PLATE = (0.31, -0.178, -0.06, 1.992)  # half its width, its lower and upper edge, how far ahead it stands
-
-
-def box(a0, a1, y0, y1, r):
-    """A rounded rectangle from degrees a0 to a1 and heights y0 to y1, in steps of 4 degrees at most: a tray's edge
-    is straight between its points, and round the nose a long one would cut through the surface."""
-    pts = rounded_rect(np.radians(a0), np.radians(a1), y0, y1, r, 2)
-    out = []
-    for (a, y), (b, z) in zip(pts, pts[1:] + pts[:1]):
-        n = int(np.ceil(np.hypot(b - a, z - y) / np.radians(4)))
-        out += [(a + (b - a) * i / n, y + (z - y) * i / n) for i in range(n)]
-    return out
 
 
 def oval(a0, a1, y0, y1, points, grow=0.004):
@@ -106,16 +81,8 @@ fit(source, 'front bumper', 'body_bumper_front', 'paint', 'round',
     [mirrored(FRONT_TOP), FRONT_SIDE, mirrored(FRONT_BOTTOM)[::-1], [(-a, y) for a, y in FRONT_SIDE[::-1]]],
     pivot=FRONT_AXIS, mirror=True, detail=0.03, degree=8, rough=0.04, recesses=FRONT_TRAYS, thin=True, whole=True,
     reach=0.1, tolerance=0.003, limit=600)
-part = bpy.data.objects['body_bumper_front']
-if 'plate' not in part.data.materials:
-    part.data.materials.append(bpy.data.materials['plate'])
-bm = bmesh.new()
-bm.from_mesh(part.data)
 half, low, high, ahead = PLATE
-bm.faces.new([bm.verts.new((x, -ahead, y)) for x, y in ((-half, low), (half, low), (half, high), (-half, high))]
-             ).material_index = list(part.data.materials).index(bpy.data.materials['plate'])
-bm.to_mesh(part.data)
-bm.free()
+plate('body_bumper_front', [(x, -ahead, y) for x, y in ((-half, low), (half, low), (half, high), (-half, high))])
 if len(args) > 1:
     bpy.ops.wm.save_as_mainfile(filepath=args[1])
 else:
