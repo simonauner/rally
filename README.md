@@ -347,4 +347,5 @@ Without `VITE_SYNC_URL` the account exists only locally.
 cd sync && npm install
 npm run dev                                        # the sync server on :8787, allows :5173
 VITE_SYNC_URL=http://localhost:8787 npm run dev    # the game against the local server (in the root)
+npm run test:sync                                  # tests against the real server, run locally (in the root)
 ```

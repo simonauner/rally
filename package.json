@@ -15,7 +15,8 @@
     "test:account": "tsx tests/account.test.ts",
     "test:career": "tsx tests/career.test.ts",
     "test:free": "tsx tests/freeWorld.test.ts",
-    "test:party": "tsx tests/party.test.ts"
+    "test:party": "tsx tests/party.test.ts",
+    "test:sync": "tsx tests/syncServer.test.ts"
   },
   "dependencies": {
     "geotiff": "^2.1.3",

@@ -34,6 +34,7 @@ jobs:
       - run: npm run test:party
       - run: npm ci --prefix sync
       - run: npm run typecheck --prefix sync
+      - run: npm run test:sync
 
       - run: npm run build
         env:
