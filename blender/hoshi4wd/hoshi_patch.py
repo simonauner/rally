@@ -33,6 +33,7 @@ along it, and in the hole a tray: a wall down to a floor as deep as the source i
 A panel between two that are already patches (a cowl between the bonnet and the windscreen) gets `pin`: along those
 sides it takes the height the shell has just beyond them, and in between it follows its own surface, shifted by
 what the two sides needed, each counting by how near it is. So it meets its neighbours without a step to see into.
+Without a source (None) the patch is only that: a strip ruled between its two pinned sides (a window's frame).
 """
 
 import itertools
@@ -119,10 +120,9 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     recesses is a list of dicts: `at` a point in the detail, `reach` how far from it to look for its outline,
     `colour`, and if need be `off`, how far off the surface counts as the detail (3 mm unless given; less for one
     with a low rim round it), and `oval`, to make the outline the oval that spans it (a door handle's pocket, whose
-    own outline comes out ragged). pin is
-    the sides (0 to 3, as in `plan`) along which the patch takes the shell's height as it is now.
+    own outline comes out ragged). pin is the sides (0 to 3, as in `plan`) along which the patch takes the shell's
+    height as it is now; with source=None the patch is ruled between two such sides.
     """
-    co, tris = source
     if view == 'top':  # 2D (x, z) and the height y; Blender X = x, Y = -z, Z = y
         def lift(uv, h):
             return np.column_stack([uv[:, 0], -uv[:, 1], np.broadcast_to(h, len(uv))])
@@ -140,40 +140,42 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
     sides = [rounded(s) for s in plan]
     outline = np.vstack([s[:-1] for s in sides])
 
-    # The source's height on a grid inside the outline, by rays cast on it from outside.
-    uv, h = flat(co)
-    near = np.all((uv > outline.min(axis=0) - 0.1) & (uv < outline.max(axis=0) + 0.1), axis=1) & (h > 0)
-    tree = BVHTree.FromPolygons(co.tolist(), tris[near[tris].all(axis=1)].tolist())
+    # A grid of points inside the outline, and at them the source's height, by rays cast on it from outside.
     lo = outline.min(axis=0)
     shape = np.ceil((outline.max(axis=0) - lo) / STEP).astype(int) + 1
     dense = lo + STEP * np.array(list(itertools.product(range(shape[0]), range(shape[1]))))
-
-    def cast(p):
-        """The source's height at 2D points, nan where it has none."""
-        hits = [tree.ray_cast(Vector(x), Vector(-out))[0] for x in lift(p, 3)]
-        return np.array([np.nan if x is None else flat(np.array([x]))[1][0] for x in hits])
-
     got = inside(outline, dense)
-    height = np.zeros(len(dense))
-    height[got] = cast(dense[got])
-    got &= ~np.isnan(height)
-    height[~got] = 0
-    keep = got.copy()
-    for _ in range(6):
-        coef = np.linalg.lstsq(terms(dense[keep]), height[keep], rcond=None)[0]
-        off = height - terms(dense) @ coef
-        keep = got & (np.abs(off) < max(0.001, 3 * 1.48 * np.median(np.abs(off[keep]))))
-    extra = np.zeros(shape)
-    if detail:
+    coef, extra = np.zeros(15), np.zeros(shape)
+    if source is not None:
+        co, tris = source
+        uv, h = flat(co)
+        near = np.all((uv > outline.min(axis=0) - 0.1) & (uv < outline.max(axis=0) + 0.1), axis=1) & (h > 0)
+        tree = BVHTree.FromPolygons(co.tolist(), tris[near[tris].all(axis=1)].tolist())
+
+        def cast(p):
+            """The source's height at 2D points, nan where it has none."""
+            hits = [tree.ray_cast(Vector(x), Vector(-out))[0] for x in lift(p, 3)]
+            return np.array([np.nan if x is None else flat(np.array([x]))[1][0] for x in hits])
+
+        height = np.zeros(len(dense))
+        height[got] = cast(dense[got])
+        got &= ~np.isnan(height)
+        height[~got] = 0
         keep = got.copy()
-        for _ in range(4):
-            weight = blur(keep.reshape(shape).astype(float), detail / STEP)
-            extra = blur((off * keep).reshape(shape), detail / STEP) / np.maximum(weight, 1e-9)
-            keep = got & (np.abs(off - extra.ravel()) < 0.002)
-        off = off - extra.ravel()
-    print(f'{name}: the fitted surface is within {np.sqrt(np.mean(off[keep]**2)) * 1000:.2f} mm (rms) of the '
-          f'source, without the {100 * (1 - keep.sum() / got.sum()):.0f} % that stands off it by up to '
-          f'{np.abs(off[got]).max() * 1000:.0f} mm')
+        for _ in range(6):
+            coef = np.linalg.lstsq(terms(dense[keep]), height[keep], rcond=None)[0]
+            off = height - terms(dense) @ coef
+            keep = got & (np.abs(off) < max(0.001, 3 * 1.48 * np.median(np.abs(off[keep]))))
+        if detail:
+            keep = got.copy()
+            for _ in range(4):
+                weight = blur(keep.reshape(shape).astype(float), detail / STEP)
+                extra = blur((off * keep).reshape(shape), detail / STEP) / np.maximum(weight, 1e-9)
+                keep = got & (np.abs(off - extra.ravel()) < 0.002)
+            off = off - extra.ravel()
+        print(f'{name}: the fitted surface is within {np.sqrt(np.mean(off[keep]**2)) * 1000:.2f} mm (rms) of the '
+              f'source, without the {100 * (1 - keep.sum() / got.sum()):.0f} % that stands off it by up to '
+              f'{np.abs(off[got]).max() * 1000:.0f} mm')
 
     def bare(p):
         """The fitted surface's height at 2D points: the polynomial, and the detail between the grid's points."""
@@ -199,8 +201,17 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
             way = np.column_stack([way[:, 1], -way[:, 0]]) / np.linalg.norm(way, axis=1)[:, None]
             way *= np.where(inside(outline, sides[k] + 0.002 * way), -1, 1)[:, None]  # out of the panel
             hits = [shell_now.ray_cast(Vector(x), Vector(-out))[0] for x in lift(sides[k] + 0.002 * way, 3)]
-            lifts[k] = np.array([0 if x is None else flat(np.array([x]))[1][0] - b
-                                 for x, b in zip(hits, bare(sides[k]))])
+            h = np.array([np.nan if x is None else flat(np.array([x]))[1][0] for x in hits])
+            hit = np.flatnonzero(~np.isnan(h))  # where a ray misses the shell, as the nearest that hit
+            h = np.interp(np.arange(len(h)), hit, h[hit])
+            # A ray through a hole in the old mesh lands deep inside the car: what is 20 mm off the median of the
+            # 9 points round it is given that median (mirrored past the ends, so an end can be told apart too).
+            near = np.median(np.lib.stride_tricks.sliding_window_view(np.pad(h, 4, mode='reflect'), 9), axis=1)
+            h = np.where(np.abs(h - near) > 0.02, near, h)
+            # Then evened out along the side (the mean of 7): the old mesh beside a patch is lumpy, and a patch
+            # that follows every lump never gets within its tolerance.
+            h = np.convolve(np.pad(h, 3, mode='edge'), np.ones(7) / 7, mode='valid')
+            lifts[k] = h - bare(sides[k])
 
     def surface(p):
         """The height the patch is bent to at 2D points: the fitted surface, shifted towards the pinned sides."""
@@ -313,6 +324,10 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
         steps = []
         for axis, i in where[int(edge > surf)] + where[int(edge <= surf)]:
             new = [list(lines[0]), list(lines[1])]
+            if new[axis][i + 1] - new[axis][i] < 1 / 128:
+                continue  # lines this close have not helped: what is off here is not for a finer grid to mend
+            if source is None and axis == 1:
+                continue  # a ruled strip is straight across: one row
             mid = (new[axis][i] + new[axis][i + 1]) / 2
             new[axis] = sorted(set(new[axis]) | ({mid, 1 - mid} if mirror and axis == 0 else {mid}))
             if 2 * (len(new[0]) - 1) * (len(new[1]) - 1) <= limit:
@@ -324,6 +339,9 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
         (worst, surf, edge, _, where), best, lines = min(tried, key=lambda x: (round(x[0][0], 5), x[0][3]))
     pts, tri, rim, _ = best
     rim_h = surface(rim)
+    # The rim's segments along pinned sides: the faces beyond them are a neighbour's, already where the rim is.
+    nu, nv = len(lines[0]) - 1, len(lines[1]) - 1
+    pinned = np.isin([0] * nu + [1] * nv + [2] * nu + [3] * nv, pin)
 
     def centres(bm):
         return flat(np.array([f.calc_center_median() for f in bm.faces]))[0]
@@ -339,15 +357,16 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
                 bmesh.ops.bisect_plane(bm, geom=geom, plane_co=Vector(a), plane_no=Vector(np.cross(b - a, out)).normalized())
         bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
 
-    def settle(bm, layer, poly, heights):
-        """Moves the vertices a cut along the polygon left (on faces marked in the layer) onto the polygon's lines."""
+    def settle(bm, layer, poly, heights, leave=None):
+        """Moves the vertices a cut along the polygon left (on faces marked in the layer) onto the polygon's lines,
+        but for the segments to leave as they are."""
         cut = [v for v in bm.verts if any(f[layer] for f in v.link_faces)]
         if cut:
             p = flat(np.array([v.co for v in cut]))[0]
             d, seg, f = nearest(p, poly)
             h = heights[seg] * (1 - f) + heights[(seg + 1) % len(poly)] * f
-            for v, pi, di, hi in zip(cut, p, d, h):
-                if di < 0.0005:
+            for v, pi, di, hi, k in zip(cut, p, d, h, seg):
+                if di < 0.0005 and not (leave is not None and leave[k]):
                     v.co = lift(pi[None], [hi])[0]
 
     # The patch, with the holes for the recesses cut out of it.
@@ -398,7 +417,15 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
                 bm.faces.remove(f)
             elif seal and f[on] and d < 0.03 and slots[f.material_index] == colour:
                 f.material_index = slots.index('black')
-        settle(bm, on, rim, rim_h)
+        settle(bm, on, rim, rim_h, pinned)
+        if pinned.any():
+            # Along a pinned side the cut runs within the tolerance of the neighbour's own edge and leaves slivers
+            # of it, which shade as dents: weld each cut vertex to what is within 3 mm of it there.
+            cut = [v for v in bm.verts if any(f[on] for f in v.link_faces)]
+            if cut:
+                d, seg, _ = nearest(flat(np.array([v.co for v in cut]))[0], rim)
+                bmesh.ops.remove_doubles(bm, verts=[v for v, di, k in zip(cut, d, seg) if di < 0.004 and pinned[k]],
+                                         dist=0.003)
         if whole and obj.name == part:
             for f in list(bm.faces):
                 spill.append(([v.co.copy() for v in f.verts], slots[f.material_index]))
