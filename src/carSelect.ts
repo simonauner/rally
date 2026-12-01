@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { emissive, mrt, output, toonOutlinePass } from 'three/tsl';
 import type { CarDamage } from './career/championship';
+import { lang, locale, t, tn } from './i18n';
 import { LOCK_ICON, showMenu } from './menu';
 import { Car } from './physics/car';
 import type { CarModel, CarParams } from './physics/params';
@@ -16,16 +17,16 @@ import type { Weather } from './physics/weather';
 /** The light picked where no stage decides, kept for the rest of the session. */
 let garageLight: Light = 'day';
 const LIGHT_CHOICES: [Light, string][] = [
-  ['dawn', 'Gryning'],
-  ['day', 'Dag'],
-  ['dusk', 'Skymning'],
-  ['night', 'Natt'],
+  ['dawn', t('Gryning', 'Dawn')],
+  ['day', t('Dag', 'Day')],
+  ['dusk', t('Skymning', 'Dusk')],
+  ['night', t('Natt', 'Night')],
 ];
 
-const num = (x: number, digits = 0) => x.toLocaleString('sv-SE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const num = (x: number, digits = 0) => x.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 const DRIVE = (p: CarParams) =>
-  p.frontShare === 0 ? 'Bakhjulsdrift' : p.frontShare === 1 ? 'Framhjulsdrift' : 'Fyrhjulsdrift';
+  p.frontShare === 0 ? t('Bakhjulsdrift', 'Rear-wheel drive') : p.frontShare === 1 ? t('Framhjulsdrift', 'Front-wheel drive') : t('Fyrhjulsdrift', 'Four-wheel drive');
 
 interface Row {
   k: string;
@@ -43,22 +44,27 @@ function specRows(p: CarParams, s: CarSpecs): Row[] {
   const z = s.zeroTo100;
   // Rally tyres don't change the tyre type but raise grip, so it has to show here.
   const grip = Math.round((p.gripScale - 1) * 100);
-  const gripText = grip ? `, ${grip > 0 ? '+' : '−'}${Math.abs(grip)} % grepp` : '';
+  const gripText = grip ? `, ${grip > 0 ? '+' : '−'}${Math.abs(grip)} % ${t('grepp', 'grip')}` : '';
+  const hpUnit = t('hk', 'hp');
+  const at = t('vid', 'at');
   return [
-    { k: 'Motoreffekt', full: `${num(hp)} hk (${num(s.powerKw)} kW) vid ${num(s.powerRpm)} rpm`, v: hp, more: true, unit: 'hk' },
-    { k: 'Vridmoment', full: `${num(s.torqueNm)} Nm vid ${num(s.torqueRpm)} rpm`, v: s.torqueNm, more: true, unit: 'Nm' },
-    { k: 'Vikt', full: `${num(p.mass)} kg · ${num(p.mass / hp, 1)} kg/hk`, v: p.mass, more: false, unit: 'kg' },
-    { k: 'Viktfördelning', full: `${num(s.frontWeight * 100)}/${num(100 - s.frontWeight * 100)} fram/bak` },
-    { k: 'Drivning', full: `${DRIVE(p)}, ${p.gearbox.ratios.length} växlar` },
-    { k: 'Däck', full: `${TYRE_NAMES[p.tyre]}, Ø ${num(p.wheelRadius * 200)} cm${gripText}` },
-    { k: '0–100 km/h', full: Number.isNaN(z) ? 'når inte 100' : `${num(z, 1)} s på grus`, v: Number.isNaN(z) ? undefined : z, more: false, unit: 's', digits: 1 },
-    { k: 'Toppfart', full: `${num(s.topSpeedKmh)} km/h`, v: s.topSpeedKmh, more: true, unit: 'km/h' },
+    { k: t('Motoreffekt', 'Power'), full: `${num(hp)} ${hpUnit} (${num(s.powerKw)} kW) ${at} ${num(s.powerRpm)} rpm`, v: hp, more: true, unit: hpUnit },
+    { k: t('Vridmoment', 'Torque'), full: `${num(s.torqueNm)} Nm ${at} ${num(s.torqueRpm)} rpm`, v: s.torqueNm, more: true, unit: 'Nm' },
+    { k: t('Vikt', 'Weight'), full: `${num(p.mass)} kg · ${num(p.mass / hp, 1)} kg/${hpUnit}`, v: p.mass, more: false, unit: 'kg' },
+    { k: t('Viktfördelning', 'Weight distribution'), full: `${num(s.frontWeight * 100)}/${num(100 - s.frontWeight * 100)} ${t('fram/bak', 'front/rear')}` },
+    { k: t('Drivning', 'Drivetrain'), full: `${DRIVE(p)}, ${p.gearbox.ratios.length} ${t('växlar', 'gears')}` },
+    { k: tn('Däck'), full: `${tn(TYRE_NAMES[p.tyre])}, Ø ${num(p.wheelRadius * 200)} cm${gripText}` },
+    { k: '0–100 km/h', full: Number.isNaN(z) ? t('når inte 100', "doesn't reach 100") : `${num(z, 1)} ${t('s på grus', 's on gravel')}`, v: Number.isNaN(z) ? undefined : z, more: false, unit: 's', digits: 1 },
+    { k: t('Toppfart', 'Top speed'), full: `${num(s.topSpeedKmh)} km/h`, v: s.topSpeedKmh, more: true, unit: 'km/h' },
     {
-      k: 'Bromsar',
-      full: s.hardStops >= HARD_STOPS_MAX ? `tappar inte av ${HARD_STOPS_MAX} hårda inbromsningar i rad` : `tappar efter ${s.hardStops} hårda inbromsningar i rad`,
+      k: tn('Bromsar'),
+      full:
+        s.hardStops >= HARD_STOPS_MAX
+          ? t(`tappar inte av ${HARD_STOPS_MAX} hårda inbromsningar i rad`, `no fade after ${HARD_STOPS_MAX} hard stops in a row`)
+          : t(`tappar efter ${s.hardStops} hårda inbromsningar i rad`, `fade after ${s.hardStops} hard stops in a row`),
       v: s.hardStops,
       more: true,
-      unit: 'st',
+      unit: t('st', 'stops'),
     },
   ];
 }
@@ -217,7 +223,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
   const lights = document.createElement('div');
   lights.id = 'garage-lights';
   lights.role = 'radiogroup';
-  lights.ariaLabel = 'Ljus';
+  lights.ariaLabel = t('Ljus', 'Light');
   lights.innerHTML = LIGHT_CHOICES.map(([l, label]) => `<button role="radio" data-light="${l}">${label}</button>`).join('');
   const setLight = (l: Light) => {
     light = l;
@@ -346,12 +352,12 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   /** The car's text and values, coloured against vs if given. */
   const specsHtml = (m: CarModel, vs?: CarModel) => {
     const stock = opts.stock?.(m);
-    return `<div>${m.blurb}</div><table class="specs">${rowsOf(m)
+    return `<div>${m.blurb[lang]}</div><table class="specs">${rowsOf(m)
       .map((r, i) => `<tr><th>${r.k}</th><td class="${vs ? verdict(r, rowsOf(vs)[i]!) : ''}">${r.full}${stock ? delta(r, rowsOf(stock)[i]!) : ''}</td></tr>`)
       .join('')}</table>`;
   };
   const bodyHtml = (m: CarModel) => {
-    const hints = [cars.length > 1 ? '← → byter bil.' : '', 'Dra för att snurra bilen.'];
+    const hints = [cars.length > 1 ? t('← → byter bil.', '← → changes car.') : '', t('Dra för att snurra bilen.', 'Drag to turn the car.')];
     // .more folds away on small screens so the car shows above the panel; .details toggles it (index.html).
     return `${navHtml(cars, m, 'data-step', opts.detail?.(m))}<div class="more">${specsHtml(m)}<div class="hint">${hints.filter(Boolean).join(' ')}</div></div><span class="details" data-details role="button"></span>`;
   };
@@ -362,7 +368,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   };
   const asideHtml = () => {
     const o = cmp[compared]!;
-    return `<h1>I garaget</h1><div class="subtitle">${cmp.length > 1 ? '← → byter bil.' : '&nbsp;'}</div><div class="body">${navHtml(cmp, o, 'data-cmp')}${specsHtml(o, cars[current])}</div>`;
+    return `<h1>${t('I garaget', 'In the garage')}</h1><div class="subtitle">${cmp.length > 1 ? t('← → byter bil.', '← → changes car.') : '&nbsp;'}</div><div class="body">${navHtml(cmp, o, 'data-cmp')}${specsHtml(o, cars[current])}</div>`;
   };
   /** Changes the panel (its text, or folding the details) with a smooth transition to the new height. */
   const reflow = (change: (body: Element, panel: HTMLElement) => void) => {
@@ -378,7 +384,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     if (from !== to) panel.animate({ height: [`${from}px`, `${to}px`], overflow: ['hidden', 'hidden'] }, { duration: 200, easing: 'ease-out' });
   };
   const render = () => reflow((body) => (body.innerHTML = bodyHtml(cars[current]!)));
-  const pickLabel = (m: CarModel) => (locked(m) ? ((typeof opts.lockedLabel === 'function' ? opts.lockedLabel(m) : opts.lockedLabel) ?? 'Lås upp i Karriär-läget') : (opts.action?.label ?? 'Kör'));
+  const pickLabel = (m: CarModel) => (locked(m) ? ((typeof opts.lockedLabel === 'function' ? opts.lockedLabel(m) : opts.lockedLabel) ?? t('Lås upp i Karriär-läget', 'Unlock in career mode')) : (opts.action?.label ?? t('Kör', 'Drive')));
   let shown: CarModel | null = null;
   const show = (m: CarModel) => {
     if (m === shown) return;
@@ -425,25 +431,25 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   let pick: 'pick' | 'compare' | 'back';
   for (;;) {
     pick = await showMenu<typeof pick>({
-      title: opts.title ?? 'Välj bil',
+      title: opts.title ?? t('Välj bil', 'Choose car'),
       subtitle: opts.subtitle?.(),
       side: true,
       body: bodyHtml(cars[current]!),
       items: [
         { label: pickLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => locked(cars[current]!) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
-        ...(cmp.length ? [{ label: 'Jämför', value: 'compare' as const }] : []),
-        { label: '← Tillbaka', value: 'back' },
+        ...(cmp.length ? [{ label: t('Jämför', 'Compare'), value: 'compare' as const }] : []),
+        { label: t('← Tillbaka', '← Back'), value: 'back' },
       ],
       cancel: 'back',
     });
     if (pick === 'compare') {
       view = 'compare';
       await showMenu({
-        title: 'Till salu',
+        title: t('Till salu', 'For sale'),
         subtitle: opts.subtitle?.(),
         body: leftHtml(),
         aside: asideHtml(),
-        items: [{ label: '← Tillbaka', value: 0 }],
+        items: [{ label: t('← Tillbaka', '← Back'), value: 0 }],
         cancel: 0,
       });
       view = 'browse';

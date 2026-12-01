@@ -1,3 +1,4 @@
+import { t, tn } from './i18n';
 import { showMenu } from './menu';
 import { DARK_LIGHT_NAMES, settings } from './settings';
 import type { Light } from './physics/stage';
@@ -9,7 +10,7 @@ import { adjustUpgrade, levelOf, settingOf, upgradesFor, type Upgrade } from './
 import { loadCareer, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
 
-/** ?vader=regn|dimma|snöfall forces a weather for debugging. */
+/** ?vader=regn|dimma|snöfall (the Swedish names in either language) forces a weather for debugging. */
 export const forcedWeather = () =>
   forcedLightning() ? 'rain' : (Object.keys(WEATHER_NAMES) as Weather[]).find((w) => WEATHER_NAMES[w] === new URLSearchParams(location.search).get('vader'));
 
@@ -32,28 +33,28 @@ export async function pickTyre(stage: StageDef, weather: Weather, model: CarMode
   shares.sort((a, b) => b[1] - a[1]);
   const best = bestTyre(stage);
   const tyres = (Object.keys(TYRE_GRIP) as TyreType[]).sort((a, b) => (a === best ? -1 : b === best ? 1 : 0));
-  const gripText = (t: TyreType) => shares.map(([s]) => `${SURFACES[s].name.toLowerCase()} ${grip(t, s).toFixed(2)}`).join(' · ');
+  const gripText = (type: TyreType) => shares.map(([s]) => `${tn(SURFACES[s].name).toLowerCase()} ${grip(type, s).toFixed(2)}`).join(' · ');
   let tyre = best;
   let initial: 'start' | 'tyre' | Upgrade = 'start';
   for (;;) {
     const career = loadCareer().career;
     const fitted = car ? upgradesFor(car).filter((u) => levelOf(career, car, u.id)) : [];
     const parts = fitted.filter((u) => u.settings);
-    const tyreParts = fitted.filter((u) => u.id === 'rallytyres' || u.id === 'gravelslicks').map((u) => `+${u.name}`);
+    const tyreParts = fitted.filter((u) => u.id === 'rallytyres' || u.id === 'gravelslicks').map((u) => `+${tn(u.name)}`);
     const pick: 'start' | 'tyre' | Upgrade | null = await showMenu<'start' | 'tyre' | Upgrade | null>({
-      title: 'Inför etappen',
-      subtitle: stage.name,
+      title: t('Inför etappen', 'Before the stage'),
+      subtitle: tn(stage.name),
       side: true,
       initial,
-      body: `${weather === 'clear' ? '' : `<div><b>Väder: ${WEATHER_NAMES[weather]}.</b> ${weather === 'fog' ? 'Sikten är kort.' : 'Vägen är halare än vanligt.'}</div>`}<div>Underlag: ${shares.map(([s, k]) => `${SURFACES[s].name.toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}.</div>`,
+      body: `${weather === 'clear' ? '' : `<div><b>${t('Väder', 'Weather')}: ${tn(WEATHER_NAMES[weather])}.</b> ${weather === 'fog' ? t('Sikten är kort.', 'Visibility is short.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}<div>${t('Underlag', 'Surface')}: ${shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}.</div>`,
       items: [
-        { label: 'Starta etappen →', value: 'start' },
-        { label: 'Däck', detail: TYRE_NAMES[tyre], note: [tyre === best ? 'rekommenderas' : '', gripText(tyre), ...tyreParts].filter(Boolean).join(' · '), value: 'tyre' },
+        { label: t('Starta etappen →', 'Start the stage →'), value: 'start' },
+        { label: tn('Däck'), detail: tn(TYRE_NAMES[tyre]), note: [tyre === best ? t('rekommenderas', 'recommended') : '', gripText(tyre), ...tyreParts].filter(Boolean).join(' · '), value: 'tyre' },
         ...parts.map((u) => {
           const s = u.settings![settingOf(u, levelOf(career, car!, u.id))]!;
-          return { label: u.name, detail: s.name, note: s.effect, value: u };
+          return { label: tn(u.name), detail: s.name, note: s.effect, value: u };
         }),
-        { label: '← Tillbaka', value: null },
+        { label: t('← Tillbaka', '← Back'), value: null },
       ],
       cancel: null,
     });
@@ -61,18 +62,18 @@ export async function pickTyre(stage: StageDef, weather: Weather, model: CarMode
     if (pick === 'start') return tyre;
     initial = pick;
     if (pick === 'tyre') {
-      const t = await showMenu<TyreType | null>({
-        title: 'Däck',
-        subtitle: stage.name,
+      const chosen = await showMenu<TyreType | null>({
+        title: tn('Däck'),
+        subtitle: tn(stage.name),
         side: true,
         initial: tyre,
         items: [
-          ...tyres.map((t) => ({ label: TYRE_NAMES[t], detail: [t === best ? 'rekommenderas' : '', gripText(t)].filter(Boolean).join(' · '), value: t })),
-          { label: '← Tillbaka', value: null },
+          ...tyres.map((type) => ({ label: tn(TYRE_NAMES[type]), detail: [type === best ? t('rekommenderas', 'recommended') : '', gripText(type)].filter(Boolean).join(' · '), value: type })),
+          { label: t('← Tillbaka', '← Back'), value: null },
         ],
         cancel: null,
       });
-      if (t) tyre = t;
+      if (chosen) tyre = chosen;
     } else await pickSetting(car!, pick);
   }
 }
@@ -82,13 +83,13 @@ export async function pickSetting(car: string, u: Upgrade): Promise<string | nul
   const career = loadCareer().career;
   const current = settingOf(u, levelOf(career, car, u.id));
   const pick = await showMenu<number>({
-    title: u.name,
+    title: tn(u.name),
     initial: current,
     subtitle: car,
     side: true,
     items: [
-      ...u.settings!.map((s, i) => ({ label: s.name, note: s.effect, detail: i === current ? 'vald' : '', value: i })),
-      { label: '← Tillbaka', value: -1 },
+      ...u.settings!.map((s, i) => ({ label: s.name, note: s.effect, detail: i === current ? t('vald', 'chosen') : '', value: i })),
+      { label: t('← Tillbaka', '← Back'), value: -1 },
     ],
     cancel: -1,
   });
@@ -108,15 +109,15 @@ export async function mountLightBar(stage: StageDef): Promise<boolean> {
   if (saved !== null) return saved;
   const name = DARK_LIGHT_NAMES[light];
   const c = await showMenu<'yes' | 'no' | 'always' | 'never'>({
-    title: 'Ljusramp',
-    subtitle: stage.name,
+    title: tn('Ljusramp'),
+    subtitle: tn(stage.name),
     side: true,
-    body: `<div>Etappen körs i ${name}. Vill du ha ljusrampen monterad på taket?</div>`,
+    body: `<div>${t(`Etappen körs i ${name}. Vill du ha ljusrampen monterad på taket?`, `The stage is run at ${name}. Do you want the light bar fitted on the roof?`)}</div>`,
     items: [
-      { label: 'Ja', value: 'yes' },
-      { label: 'Nej', value: 'no' },
-      { label: `Ja, alltid för ${name}`, value: 'always' },
-      { label: `Nej, aldrig för ${name}`, value: 'never' },
+      { label: t('Ja', 'Yes'), value: 'yes' },
+      { label: t('Nej', 'No'), value: 'no' },
+      { label: t(`Ja, alltid för ${name}`, `Yes, always at ${name}`), value: 'always' },
+      { label: t(`Nej, aldrig för ${name}`, `No, never at ${name}`), value: 'never' },
     ],
     cancel: 'yes',
   });

@@ -108,7 +108,7 @@
       #menu button.shake { animation: shake 0.45s ease-in-out; }
       @keyframes shake { 15% { transform: translateX(-7px) var(--skew); } 35% { transform: translateX(6px) var(--skew); } 55% { transform: translateX(-4px) var(--skew); } 75% { transform: translateX(2px) var(--skew); } }
       #menu button.flipped .choices { display: flex; gap: 6px; }
-      #menu button.flipped .choices b { padding: 2px 12px; border: 2px solid #fff6; border-radius: 6px; font-weight: 600; }
+      #menu button.flipped .choices b { padding: 2px 12px; border: 2px solid #fff6; border-radius: 6px; font-weight: 600; white-space: nowrap; }
       #menu button.flipped .choices b.on { background: var(--pick); color: #111; border-color: var(--pick); }
       /* Tall picture buttons stick out further at the slanted corners (tan 10° of half the height); room so the panel's scrolling doesn't cut them. */
       #menu .panel:has(button.pic) { padding-inline: 24px; }
@@ -188,6 +188,8 @@
         #menu .details { display: block; margin-top: 10px; padding: 8px 14px; background: var(--card); font-weight: 700; text-align: center; font-size: 15px; cursor: pointer; user-select: none; }
         #menu .details::after { content: 'Visa detaljer'; }
         #menu .panel.open .details::after { content: 'Dölj detaljer'; }
+        html[lang='en'] #menu .details::after { content: 'Show details'; }
+        html[lang='en'] #menu .panel.open .details::after { content: 'Hide details'; }
       }
       #menu .car-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 20px; }
       #menu .car-nav b { flex: 1; text-align: center; }
@@ -252,7 +254,18 @@
     <!-- Shown immediately while the scripts load; replaced by the first menu (menu.ts). -->
     <div id="menu" class="solid" style="display: flex"><div class="panel"><h1>RALLY</h1><div class="subtitle">Gasen i botten, kartläsaren i örat.</div><div class="loading"><span class="spinner"></span>Laddar…</div><div class="body">🌲 Riktiga vägar baserat på verkliga kartor<br />🏁 Karriär: tävla, tjäna pengar, köp bilar och delar<br />👻 Slå ditt eget spöke och veckans utmaning<br />🎮 Tangentbord eller handkontroll</div></div></div>
     <script>
-      // Lists the files the start screen is waiting for, and each one's size (or "från cache") once loaded.
+      // The start screen in English for those who have picked it (i18n.ts), before any module has loaded.
+      let english = false;
+      try {
+        english = localStorage.getItem('rally.lang') === 'en';
+      } catch {}
+      if (english) {
+        document.documentElement.lang = 'en';
+        document.querySelector('#menu .subtitle').textContent = 'Pedal to the metal, co-driver in your ear.';
+        document.querySelector('#menu .loading').lastChild.textContent = 'Loading…';
+        document.querySelector('#menu .body').innerHTML = '🌲 Real roads based on real maps<br />🏁 Career: compete, earn money, buy cars and parts<br />👻 Beat your own ghost and the weekly challenge<br />🎮 Keyboard or gamepad';
+      }
+      // Lists the files the start screen is waiting for, and each one's size (or that it came from the cache) once loaded.
       // menu.ts replaces the screen when the game is ready, which ends the list.
       (() => {
         const list = document.createElement('div');
@@ -275,13 +288,14 @@
             // Less than the body over the wire: served by the service worker or a 304. Firefox reports both
             // sizes as 0 for the service worker's responses.
             const cached = e.transferSize === 0 || e.transferSize < e.encodedBodySize;
-            el.textContent = `${name} ✓ ${cached ? 'från cache' : `${Math.round(e.encodedBodySize / 1024)} kB`}`;
+            el.textContent = `${name} ✓ ${cached ? (english ? 'from cache' : 'från cache') : `${Math.round(e.encodedBodySize / 1024)} kB`}`;
           }
         }).observe({ type: 'resource', buffered: true });
       })();
     </script>
     <div id="unsupported">
-      <div>Det här spelet kräver WebGPU.<br />Uppdatera till Chrome/Edge, Firefox 141+ eller Safari 26.</div>
+      <!-- In both languages: it can show before a language is picked. -->
+      <div>Det här spelet kräver WebGPU.<br />Uppdatera till Chrome/Edge, Firefox 141+ eller Safari 26.<br /><br />This game requires WebGPU.<br />Update to Chrome/Edge, Firefox 141+ or Safari 26.</div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

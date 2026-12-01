@@ -1,3 +1,4 @@
+import type { Lang } from './pacenotes';
 import type { DiffParams, EngineParams, GearboxParams } from './drivetrain';
 import type { TyreType } from './surfaces';
 
@@ -740,7 +741,7 @@ export interface CarModel {
   /** The car's own body in src/render/bodies/ (same name as the file). */
   body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'ljung2000' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'kvarnTerra';
   /** A one-line description of the car in the car picker. */
-  blurb: string;
+  blurb: Record<Lang, string>;
   /** Paint colour. */
   paint: number;
   /** Decals from fitted parts, read when the car is built. Absent outside the career. */
@@ -751,66 +752,66 @@ export interface CarModel {
 
 /** The cars you can pick before a stage. */
 export const CARS: CarModel[] = [
-  { make: kvarn240, body: 'kvarn240', paint: 0xc4553a, blurb: 'Tung och bakhjulsdriven 80-talssedan. Förlåtande, men vill sladda.' },
+  { make: kvarn240, body: 'kvarn240', paint: 0xc4553a, blurb: { sv: 'Tung och bakhjulsdriven 80-talssedan. Förlåtande, men vill sladda.', en: 'Heavy rear-wheel-drive saloon from the 80s. Forgiving, but likes to slide.' } },
   {
     make: kvarn240Turbo,
     body: 'kvarn240Turbo',
     paint: 0x24365c,
-    blurb: 'Samma kaross med turbo. Seg under 3 000 rpm, sedan kommer allt på en gång.',
+    blurb: { sv: 'Samma kaross med turbo. Seg under 3 000 rpm, sedan kommer allt på en gång.', en: 'The same body with a turbo. Sluggish below 3,000 rpm, then it all arrives at once.' },
   },
   {
     make: ljung1600,
     body: 'ljung1600',
     paint: 0xd9b22e,
-    blurb: 'Liten och lätt framhjulsdriven halvkombi. Billig, kvick och understyr, men vrids runt med handbromsen.',
+    blurb: { sv: 'Liten och lätt framhjulsdriven halvkombi. Billig, kvick och understyr, men vrids runt med handbromsen.', en: 'Small, light front-wheel-drive hatchback. Cheap, nimble and understeers, but swings round with the handbrake.' },
   },
   // Class 2: unlocked when all class 1 championships are won.
   {
     make: ljung2000,
     body: 'ljung2000',
     paint: 0xf2f2ee,
-    blurb: 'Kitcar på Ljungens kaross. Varvglad och nervös, och spärren fram drar i ratten när du gasar.',
+    blurb: { sv: 'Kitcar på Ljungens kaross. Varvglad och nervös, och spärren fram drar i ratten när du gasar.', en: "A kit car on the Ljung's body. Rev-happy and nervous, and the front diff tugs at the wheel when you open the throttle." },
   },
   {
     make: henry1800,
     body: 'henry1800',
     paint: 0x2f7d4f,
-    blurb: 'Lätt bakhjulsdriven tvådörrars sedan med kort hjulbas. Mycket gas och vrider sig lätt; för den som vill sladda.',
+    blurb: { sv: 'Lätt bakhjulsdriven tvådörrars sedan med kort hjulbas. Mycket gas och vrider sig lätt; för den som vill sladda.', en: 'Light rear-wheel-drive two-door saloon with a short wheelbase. Plenty of power and turns easily; for those who like to slide.' },
   },
   {
     make: henryTurbo4x4,
     body: 'henryTurbo4x4',
     paint: 0x9ca3b4, // blue-tinged silver grey, as the reference car in its usual factory colour
-    blurb: 'Fyrhjulsdriven turbosedan i Grupp A-stil. Mest effekt och grepp, men tung och seg under 3 000 rpm.',
+    blurb: { sv: 'Fyrhjulsdriven turbosedan i Grupp A-stil. Mest effekt och grepp, men tung och seg under 3 000 rpm.', en: 'Four-wheel-drive Group A style turbo saloon. The most power and grip, but heavy and sluggish below 3,000 rpm.' },
   },
   {
     make: hoshi4wd,
     body: 'hoshi4wd',
     paint: 0xf2f2ee,
-    blurb: 'Rundad japansk turbocoupé med fyrhjulsdrift. Enormt mellanregister, stabil i fart men trög att vrida in.',
+    blurb: { sv: 'Rundad japansk turbocoupé med fyrhjulsdrift. Enormt mellanregister, stabil i fart men trög att vrida in.', en: 'Rounded Japanese turbo coupé with four-wheel drive. Huge mid-range, stable at speed but slow to turn in.' },
   },
   {
     make: volpeTurbo,
     body: 'volpeTurbo',
     paint: 0xc8141c,
-    blurb: 'Kantig italiensk halvkombi med kort hjulbas och mer moment bak. Vrider sig villigt, men nervös på krön.',
+    blurb: { sv: 'Kantig italiensk halvkombi med kort hjulbas och mer moment bak. Vrider sig villigt, men nervös på krön.', en: 'Boxy Italian hatchback with a short wheelbase and more torque to the rear. Turns in willingly, but nervous over crests.' },
   },
   {
     make: brenner5t,
     body: 'brenner5t',
     paint: 0xd8d4c8,
-    blurb: 'Femcylindrig turbocoupé med motorn långt fram och låst mittdiff. Stort turbohål och tung nos som understyr.',
+    blurb: { sv: 'Femcylindrig turbocoupé med motorn långt fram och låst mittdiff. Stort turbohål och tung nos som understyr.', en: 'Five-cylinder turbo coupé with the engine far forward and a locked centre diff. Big turbo lag and a heavy nose that understeers.' },
   },
   {
     make: soraTurbo,
     body: 'soraTurbo',
     paint: 0x1f4fb4,
-    blurb: 'Tvådörrars boxercoupé med hög vinge och låg tyngdpunkt. Mjuk fjädring, stabil över ojämnheter och drar jämnt ur kurvorna.',
+    blurb: { sv: 'Tvådörrars boxercoupé med hög vinge och låg tyngdpunkt. Mjuk fjädring, stabil över ojämnheter och drar jämnt ur kurvorna.', en: 'Two-door boxer coupé with a tall wing and a low centre of gravity. Soft suspension, stable over bumps and pulls evenly out of corners.' },
   },
   {
     make: kvarnTerra,
     body: 'kvarnTerra',
     paint: 0x546676, // grey-blue, as the source model
-    blurb: 'Modern familjesuv med automat och fyrhjulsdrift. Snabb rakt fram och tål gropar, men tung, hög och vill rakt fram i kurvorna.',
+    blurb: { sv: 'Modern familjesuv med automat och fyrhjulsdrift. Snabb rakt fram och tål gropar, men tung, hög och vill rakt fram i kurvorna.', en: 'Modern family SUV with an automatic and four-wheel drive. Fast in a straight line and shrugs off potholes, but heavy, tall and wants to go straight on in corners.' },
   },
 ];

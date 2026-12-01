@@ -117,7 +117,7 @@ The best time is saved in the browser (localStorage), together with
 a ghost: the best run recorded at 20 Hz, which is driven as a translucent car beside you. The ghosts are in
 IndexedDB, since localStorage is too small for one per stage (`src/records.ts`).
 
-The co-driver reads pace notes with the browser's Swedish speech synthesis, about three seconds before each note.
+The co-driver reads pace notes with the browser's speech synthesis in the UI language (Swedish or English), about three seconds before each note.
 The notes are computed from the spline: corners 1–6 (1 tightest) with direction and "lång", crests, surface changes,
 finish and distance between the notes. They are also shown at the top of the screen.
 

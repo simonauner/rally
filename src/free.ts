@@ -7,6 +7,7 @@ import 'leaflet/dist/leaflet.css';
 import * as THREE from 'three/webgpu';
 import { toonOutlinePass } from 'three/tsl';
 import { Sound } from './audio';
+import { lang, t } from './i18n';
 import { Controls } from './input';
 import { Busy, outerRings, overpass, surfaceOf, terrainTiles, terrarium, tilePixel, type LatLon } from './mapData';
 import { Car } from './physics/car';
@@ -32,7 +33,10 @@ const WIDTH: Record<string, number> = { trunk: 8, primary: 7, secondary: 6.5, te
 const HIGHWAY = /^(trunk|primary|secondary|tertiary)(_link)?$|^(unclassified|road|residential|living_street|service|track)$/;
 const BARN = /^(barn|farm_auxiliary|shed|stable|cowshed|sty|greenhouse|hut|cabin)$/;
 const HOUSE = /^(house|detached|residential|farm|semidetached_house|terrace|bungalow|villa|apartments)$/;
-const CREDIT = 'Kartdata © OpenStreetMap contributors (ODbL) · höjd Terrain Tiles (Mapzen, AWS) · marktäcke © ESA WorldCover 2021 (CC BY 4.0)';
+const CREDIT = t(
+  'Kartdata © OpenStreetMap contributors (ODbL) · höjd Terrain Tiles (Mapzen, AWS) · marktäcke © ESA WorldCover 2021 (CC BY 4.0)',
+  'Map data © OpenStreetMap contributors (ODbL) · elevation Terrain Tiles (Mapzen, AWS) · land cover © ESA WorldCover 2021 (CC BY 4.0)',
+);
 
 /** Lucide's locate-fixed (lucide-static, ISC). */
 const LOCATE_ICON =
@@ -40,11 +44,15 @@ const LOCATE_ICON =
 
 /** Centres the map on the player's position; says in `where` why not when it can't. */
 function locate(map: L.Map, where: HTMLElement) {
-  if (!navigator.geolocation) return void (where.textContent = 'Webbläsaren kan inte ge din position.');
+  if (!navigator.geolocation) return void (where.textContent = t('Webbläsaren kan inte ge din position.', "The browser can't give your position."));
   where.textContent = '';
   navigator.geolocation.getCurrentPosition(
     (pos) => map.setView([pos.coords.latitude, pos.coords.longitude], 13),
-    (err) => (where.textContent = err.code === err.PERMISSION_DENIED ? 'Du har inte tillåtit att visa din position.' : 'Kunde inte hämta din position.'),
+    (err) =>
+      (where.textContent =
+        err.code === err.PERMISSION_DENIED
+          ? t('Du har inte tillåtit att visa din position.', "You haven't allowed your position to be shown.")
+          : t('Kunde inte hämta din position.', "Couldn't get your position.")),
     { timeout: 15_000 },
   );
 }
@@ -67,11 +75,11 @@ function pickPlace(status: string): Promise<LatLon> {
   </style>
   <div id="free-map"></div>
   <div id="free-panel">
-    <div class="head"><h1>Fri körning</h1><button class="locate" title="Visa min position" aria-label="Visa min position">${LOCATE_ICON}</button></div>
-    <div>Klicka på kartan där du vill köra. Du får vägarna, husen och skogen i en ruta på 2 × 2 km runt punkten.</div>
+    <div class="head"><h1>${t('Fri körning', 'Free drive')}</h1><button class="locate" title="${t('Visa min position', 'Show my position')}" aria-label="${t('Visa min position', 'Show my position')}">${LOCATE_ICON}</button></div>
+    <div>${t('Klicka på kartan där du vill köra. Du får vägarna, husen och skogen i en ruta på 2 × 2 km runt punkten.', 'Click on the map where you want to drive. You get the roads, houses and forest in a 2 × 2 km square around the point.')}</div>
     <div class="where" role="status"></div>
     <div class="status" role="status"></div>
-    <button class="go" disabled>Kör här</button>
+    <button class="go" disabled>${t('Kör här', 'Drive here')}</button>
   </div>`;
   document.body.append(root);
   root.querySelector('.status')!.textContent = status;
@@ -102,7 +110,7 @@ async function fetchArea(c: LatLon, say: (s: string) => void): Promise<FreeMap> 
   const ll = (x: number, z: number): LatLon => ({ lat: c.lat + z / KY, lon: c.lon - x / K });
   const S = c.lat - HALF / KY, N = c.lat + HALF / KY, W = c.lon - HALF / K, E = c.lon + HALF / K;
   const bbox = [S, W, N, E].map((v) => v.toFixed(5)).join(',');
-  say('Hämtar vägar, hus, höjd och marktäcke…');
+  say(t('Hämtar vägar, hus, höjd och marktäcke…', 'Fetching roads, houses, elevation and land cover…'));
   const n = (2 * HALF) / STEP + 1;
   const grid = Array.from({ length: n * n }, (_, k) => ll(-HALF + (k % n) * STEP, -HALF + Math.floor(k / n) * STEP));
   const [osm, heights, cover] = await Promise.all([
@@ -155,6 +163,9 @@ async function fetchHeights(points: LatLon[]): Promise<number[]> {
 }
 
 async function main() {
+  document.documentElement.lang = lang;
+  document.title = t('Fri körning', 'Free drive');
+  document.getElementById('keys')!.textContent = t('WASD/pilar kör · mellanslag handbroms · R tillbaka till vägen · Esc ny plats', 'WASD/arrows drive · space handbrake · R back to the road · Esc new place');
   const query = new URLSearchParams(location.search);
   const forceWebGL = query.has('webgl');
   let status = '';
@@ -170,14 +181,14 @@ async function main() {
     document.body.append(note);
     try {
       const map = await fetchArea(place, (s) => (note.textContent = s));
-      if (!map.roads.length) throw new Error('det finns inga vägar i rutan');
-      note.textContent = `Bygger ${map.roads.length} vägar och ${map.buildings.length} hus…`;
+      if (!map.roads.length) throw new Error(t('det finns inga vägar i rutan', 'there are no roads in the square'));
+      note.textContent = t(`Bygger ${map.roads.length} vägar och ${map.buildings.length} hus…`, `Building ${map.roads.length} roads and ${map.buildings.length} houses…`);
       await new Promise((r) => setTimeout(r, 30));
       world = new FreeWorld(map);
       console.info(`Fri körning: ${place.lat.toFixed(5)},${place.lon.toFixed(5)}, ${map.roads.length} vägar, ${map.buildings.length} hus, ${world.trees.length} träd`);
     } catch (e) {
       console.warn(e);
-      status = `Det gick inte: ${e instanceof Busy ? 'Overpass är upptaget, vänta en stund' : e instanceof Error ? e.message : String(e)}. Välj igen.`;
+      status = `${t('Det gick inte', "That didn't work")}: ${e instanceof Busy ? t('Overpass är upptaget, vänta en stund', 'Overpass is busy, wait a while') : e instanceof Error ? e.message : String(e)}. ${t('Välj igen.', 'Choose again.')}`;
     }
     note.remove();
   }

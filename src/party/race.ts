@@ -9,6 +9,7 @@ import type { Car, Input } from '../physics/car';
 import type { CarParams } from '../physics/params';
 import { trophy } from '../career/menus';
 import { formatTime } from '../hud';
+import { t } from '../i18n';
 import { START_S } from '../physics/stage';
 import { buildGhostMesh } from '../render/ghostMesh';
 import type { PartyClient } from './client';
@@ -176,12 +177,12 @@ export class PartyRace {
     if (this.over) return '';
     if (this.goAt === null) {
       const waiting = this.room.players.filter((p) => !p.ready && p.connected).length;
-      return `<div class="small">Väntar på ${waiting === 1 ? '1 förare' : `${waiting} förare`}…</div>`;
+      return `<div class="small">${t(`Väntar på ${waiting} förare…`, `Waiting for ${waiting} ${waiting === 1 ? 'driver' : 'drivers'}…`)}</div>`;
     }
     const left = this.goAt - now;
     if (left > 0) return `<div class="count">${Math.ceil(left / 1000)}</div>`;
-    if (left > -800) return '<div class="count go">KÖR!</div>';
-    if (this.finishBy !== null) return `<div class="small">Målet stänger om ${Math.max(0, Math.ceil((this.finishBy - now) / 1000))} s</div>`;
+    if (left > -800) return `<div class="count go">${t('KÖR!', 'GO!')}</div>`;
+    if (this.finishBy !== null) return `<div class="small">${t('Målet stänger om', 'The finish closes in')} ${Math.max(0, Math.ceil((this.finishBy - now) / 1000))} s</div>`;
     return '';
   }
 
@@ -213,9 +214,9 @@ export class PartyRace {
       .sort((a, b) => (a.t ?? (a.t === null ? Infinity : 1e9)) - (b.t ?? (b.t === null ? Infinity : 1e9)));
     const fastest = rows[0]?.t;
     return `<table class="specs">${rows
-      .map(({ p, t }, i) => {
-        const time = t === undefined ? 'kör…' : t === null ? 'bröt' : `${formatTime(t)}${i > 0 && fastest ? ` <span class="behind">+${(t - fastest).toFixed(2)}</span>` : ''}`;
-        return `<tr><th>${t ? `${i + 1}. ` : ''}${p.name}${p.id === this.client.you ? ' (du)' : ''}</th><td>${time}</td></tr>`;
+      .map(({ p, t: own }, i) => {
+        const time = own === undefined ? t('kör…', 'driving…') : own === null ? t('bröt', 'retired') : `${formatTime(own)}${i > 0 && fastest ? ` <span class="behind">+${(own - fastest).toFixed(2)}</span>` : ''}`;
+        return `<tr><th>${own ? `${i + 1}. ` : ''}${p.name}${p.id === this.client.you ? t(' (du)', ' (you)') : ''}</th><td>${time}</td></tr>`;
       })
       .join('')}</table>`;
   }
@@ -228,10 +229,10 @@ export class PartyRace {
       .map((s, i) => {
         const name = s.id === this.client.you ? `<b>${s.name}</b>` : s.name;
         const gap = i === 0 ? formatTime(s.total) : `+${(s.total - lead).toFixed(2)}`;
-        const dnfs = s.dnfs ? ` <span class="behind">${s.dnfs === 1 ? '1 bruten' : `${s.dnfs} brutna`}</span>` : '';
+        const dnfs = s.dnfs ? ` <span class="behind">${t(s.dnfs === 1 ? '1 bruten' : `${s.dnfs} brutna`, `${s.dnfs} retired`)}</span>` : '';
         return `<tr${s.id === this.client.you ? ' class="ahead"' : ''}><th>${trophy(i + 1)}${name}${dnfs}</th><td>${gap}</td></tr>`;
       })
       .join('');
-    return `<table class="specs standings"><tr><th></th><td>totalt</td></tr>${rows}</table>`;
+    return `<table class="specs standings"><tr><th></th><td>${t('totalt', 'total')}</td></tr>${rows}</table>`;
   }
 }

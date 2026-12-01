@@ -6,6 +6,7 @@
 
 import { CHAMPIONSHIPS, championshipById, championshipKm, championshipUnlocked, legWeather, newProgress, type ChampionshipDef } from '../career/championship';
 import { loadCareer } from '../career/store';
+import { decimal, t, tn } from '../i18n';
 import { CHAMPIONSHIP_IMAGES } from '../images';
 import { showMenu } from '../menu';
 import { CARS, type CarModel } from '../physics/params';
@@ -28,11 +29,11 @@ export interface PartyLaunch {
 }
 
 const ERRORS: Record<JoinError | 'replaced', string> = {
-  'not-found': 'Det finns inget rum med den koden.',
-  taken: 'Koden är redan tagen.',
-  full: 'Rummet är fullt.',
-  started: 'De har redan börjat köra.',
-  replaced: 'Rummet öppnades i en annan flik.',
+  'not-found': t('Det finns inget rum med den koden.', 'There is no room with that code.'),
+  taken: t('Koden är redan tagen.', 'The code is already taken.'),
+  full: t('Rummet är fullt.', 'The room is full.'),
+  started: t('De har redan börjat köra.', 'They have already started driving.'),
+  replaced: t('Rummet öppnades i en annan flik.', 'The room was opened in another tab.'),
 };
 
 const carName = (m: CarModel) => m.make().name;
@@ -60,12 +61,12 @@ function configFor(def: ChampionshipDef | null, stage: StageDef | null, car: str
 function lobbyHtml(room: RoomView, you: number) {
   const c = room.config;
   const def = c?.championship ? championshipById(c.championship) : null;
-  const what = !c ? 'Värden väljer…' : def ? `${def.name} (${c.stages.length} etapper)` : c.stages[0];
+  const what = !c ? t('Värden väljer…', 'The host is choosing…') : def ? `${tn(def.name)} (${c.stages.length} ${t('etapper', 'stages')})` : tn(c.stages[0]!);
   const players = room.players
-    .map((p) => `<tr><th>${p.name}${p.id === you ? ' (du)' : ''}</th><td>${[p.host && 'värd', !p.connected && 'frånkopplad'].filter(Boolean).join(', ')}</td></tr>`)
+    .map((p) => `<tr><th>${p.name}${p.id === you ? t(' (du)', ' (you)') : ''}</th><td>${[p.host && t('värd', 'host'), !p.connected && t('frånkopplad', 'disconnected')].filter(Boolean).join(', ')}</td></tr>`)
     .join('');
-  return `Dela koden eller länken med dem som ska köra.<div class="recovery">${room.code}</div>
-    <table class="specs"><tr><th>${def ? 'Mästerskap' : 'Etapp'}</th><td>${what}</td></tr><tr><th>Bil</th><td>${c?.car ?? '–'}</td></tr></table>
+  return `${t('Dela koden eller länken med dem som ska köra.', 'Share the code or the link with those who are going to drive.')}<div class="recovery">${room.code}</div>
+    <table class="specs"><tr><th>${def ? t('Mästerskap', 'Championship') : t('Etapp', 'Stage')}</th><td>${what}</td></tr><tr><th>${t('Bil', 'Car')}</th><td>${c?.car ?? '–'}</td></tr></table>
     <table class="specs">${players}</table>`;
 }
 
@@ -86,18 +87,18 @@ function launchOf(client: PartyClient): PartyLaunch | null {
 async function pickChampionship(): Promise<ChampionshipDef | null> {
   const career = loadCareer().career;
   const id = await showMenu<string>({
-    title: 'Mästerskap',
+    title: t('Mästerskap', 'Championship'),
     side: true,
     items: [
       ...CHAMPIONSHIPS.map((c) => ({
-        label: c.name,
-        note: `<span>Klass ${c.tier}</span><span>${c.legs.length} etapper, ${championshipKm(c).toFixed(1).replace('.', ',')} km</span>`,
+        label: tn(c.name),
+        note: `<span>${t('Klass', 'Class')} ${c.tier}</span><span>${c.legs.length} ${t('etapper', 'stages')}, ${decimal(championshipKm(c))} km</span>`,
         image: CHAMPIONSHIP_IMAGES[c.id],
         value: c.id,
         // The host's career decides what can be picked, as in free driving.
         locked: !championshipUnlocked(career, c),
       })),
-      { label: '← Tillbaka', value: '' },
+      { label: t('← Tillbaka', '← Back'), value: '' },
     ],
     cancel: '',
   });
@@ -109,7 +110,7 @@ async function lobby(client: PartyClient, pick: (models: CarModel[]) => Promise<
   setAddress(client.code);
   for (;;) {
     const room = client.room!;
-    if (room.phase !== 'lobby') return launchOf(client) ?? 'Värden kör en annan version av spelet. Ladda om sidan.';
+    if (room.phase !== 'lobby') return launchOf(client) ?? t('Värden kör en annan version av spelet. Ladda om sidan.', 'The host is running another version of the game. Reload the page.');
     const host = room.players.find((p) => p.id === client.you)?.host ?? false;
     if (host && !room.config) client.send({ t: 'config', config: configFor(CHAMPIONSHIPS[0]!, null, carName(CARS[0]!)) });
     // The menu is redrawn in place as players come and go, and closes by itself when the host starts.
@@ -132,19 +133,19 @@ async function lobby(client: PartyClient, pick: (models: CarModel[]) => Promise<
       items: [
         ...(host && c
           ? [
-              { label: 'Läge', detail: def ? 'Mästerskap' : 'Enskild etapp', value: 'mode' as const },
-              { label: def ? 'Välj mästerskap' : 'Välj etapp', detail: def?.name ?? c.stages[0], value: 'what' as const },
-              { label: 'Välj bil', detail: c.car, value: 'car' as const },
+              { label: t('Läge', 'Mode'), detail: def ? t('Mästerskap', 'Championship') : t('Enskild etapp', 'Single stage'), value: 'mode' as const },
+              { label: def ? t('Välj mästerskap', 'Choose championship') : t('Välj etapp', 'Choose stage'), detail: tn(def?.name ?? c.stages[0]!), value: 'what' as const },
+              { label: t('Välj bil', 'Choose car'), detail: c.car, value: 'car' as const },
             ]
           : []),
-        { label: 'Kopiera länken', value: 'copy' },
-        ...(host ? [{ label: 'Starta', detail: `${room.players.length} förare`, value: 'start' as const, denied: () => !c }] : []),
-        { label: 'Lämna rummet', value: 'leave' },
+        { label: t('Kopiera länken', 'Copy the link'), value: 'copy' },
+        ...(host ? [{ label: t('Starta', 'Start'), detail: `${room.players.length} ${t('förare', room.players.length === 1 ? 'driver' : 'drivers')}`, value: 'start' as const, denied: () => !c }] : []),
+        { label: t('Lämna rummet', 'Leave the room'), value: 'leave' },
       ],
       cancel: 'leave',
       until: left,
     });
-    if (choice === 'error') return 'Anslutningen till rummet bröts.';
+    if (choice === 'error') return t('Anslutningen till rummet bröts.', 'The connection to the room was lost.');
     if (choice === 'leave') {
       client.leave();
       setAddress(null);
@@ -159,7 +160,7 @@ async function lobby(client: PartyClient, pick: (models: CarModel[]) => Promise<
       if (picked) client.send({ t: 'config', config: configFor(picked, null, c.car) });
     }
     if (choice === 'what' && !def) {
-      const picked = await pickStage('Välj etapp');
+      const picked = await pickStage(t('Välj etapp', 'Choose stage'));
       if (picked) client.send({ t: 'config', config: configFor(null, picked, c.car) });
     }
     if (choice === 'car') {
@@ -186,12 +187,12 @@ export async function partyMenu(pick: (models: CarModel[]) => Promise<CarModel |
       const c = await showMenu<'create' | 'join' | 'back'>({
         title: 'Party',
         side: true,
-        body: `Kör samma etapp eller mästerskap samtidigt som dina kompisar, och se dem som spökbilar.${problem ? `<div class="behind">${problem}</div>` : ''}`,
-        input: { placeholder: 'Kod att gå med i', onDone: (v) => (typed = v.trim().toUpperCase()) },
+        body: `${t('Kör samma etapp eller mästerskap samtidigt som dina kompisar, och se dem som spökbilar.', 'Drive the same stage or championship at the same time as your friends, and see them as ghost cars.')}${problem ? `<div class="behind">${problem}</div>` : ''}`,
+        input: { placeholder: t('Kod att gå med i', 'Code to join'), onDone: (v) => (typed = v.trim().toUpperCase()) },
         items: [
-          { label: 'Gå med', note: 'skriv koden ovan', value: 'join' },
-          { label: 'Skapa rum', value: 'create' },
-          { label: '← Tillbaka', value: 'back' },
+          { label: t('Gå med', 'Join'), note: t('skriv koden ovan', 'type the code above'), value: 'join' },
+          { label: t('Skapa rum', 'Create a room'), value: 'create' },
+          { label: t('← Tillbaka', '← Back'), value: 'back' },
         ],
         cancel: 'back',
       });
@@ -199,7 +200,7 @@ export async function partyMenu(pick: (models: CarModel[]) => Promise<CarModel |
       create = c === 'create';
       wanted = create ? newRoomCode() : typed;
       if (!isRoomCode(wanted)) {
-        problem = 'Koden är fem bokstäver och siffror.';
+        problem = t('Koden är fem bokstäver och siffror.', 'The code is five letters and digits.');
         continue;
       }
     }

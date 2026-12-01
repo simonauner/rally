@@ -3,6 +3,7 @@
  * into roads, areas and heights. The fetching needs a browser; the rest is pure and tested in Node.
  */
 import type { SurfaceId } from './physics/surfaces';
+import { t } from './i18n';
 
 export interface LatLon {
   lat: number;
@@ -96,7 +97,7 @@ export function terrainTiles(): (tx: number, ty: number) => Promise<Uint8Clamped
         key,
         (async () => {
           const res = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${TILE_ZOOM}/${key}.png`);
-          if (!res.ok) throw new Error(`höjddata svarade ${res.status}`);
+          if (!res.ok) throw new Error(`${t('höjddata svarade', 'the elevation data answered')} ${res.status}`);
           // No colour conversion: the colours are the height.
           const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
           const ctx = new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true })!;

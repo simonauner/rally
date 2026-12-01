@@ -1,10 +1,11 @@
 import type { Lang, PaceNote } from './physics/pacenotes';
+import { lang } from './i18n';
 import { settings } from './settings';
 
 /** The co-driver's voice via the browser's built-in speech synthesis; no audio files. */
 export class CoDriver {
   private voice: SpeechSynthesisVoice | null = null;
-  /** true when the browser has loaded its voices but none of them is Swedish or English. */
+  /** true when the browser has loaded its voices but none of them speaks the UI language or English. */
   missingVoice = false;
 
   constructor() {
@@ -24,8 +25,8 @@ export class CoDriver {
       const all = voices.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith(lang));
       return all.find((v) => v.localService) ?? all[0];
     };
-    // Without a Swedish voice the notes are read in English, with an English voice.
-    this.voice = find('sv') ?? find('en') ?? null;
+    // Without a voice in the UI language the notes are read in English, with an English voice.
+    this.voice = find(lang) ?? find('en') ?? null;
     this.missingVoice = !this.voice;
   }
 
@@ -34,8 +35,8 @@ export class CoDriver {
     if (!this.voice) this.pickVoice();
     // Without a voice the browser reads with its default voice in the wrong language. Better silent.
     if (!this.voice) return;
-    const lang: Lang = this.voice.lang.toLowerCase().startsWith('sv') ? 'sv' : 'en';
-    const u = new SpeechSynthesisUtterance(notes.map((n) => n.speech[lang]).join(', '));
+    const spoken: Lang = this.voice.lang.toLowerCase().startsWith('sv') ? 'sv' : 'en';
+    const u = new SpeechSynthesisUtterance(notes.map((n) => n.speech[spoken]).join(', '));
     u.voice = this.voice;
     u.lang = this.voice.lang;
     u.rate = 1.25;

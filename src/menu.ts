@@ -1,6 +1,7 @@
 import applauseUrl from './assets/applause.mp3';
 import coinsUrl from './assets/coins.mp3';
 import { DAILY_BONUS, formatMoney } from './career/career';
+import { t } from './i18n';
 import { settings } from './settings';
 
 export interface MenuItem<T> {
@@ -22,8 +23,13 @@ export interface MenuItem<T> {
    * the highlight on the row; with denied that applies, and the value is returned as usual.
    */
   locked?: boolean;
-  /** The question when the row flips for confirmation, e.g. on purchase. Read on click; Ja gives the value, Nej flips back. */
+  /** The question when the row flips for confirmation, e.g. on purchase. Read on click; yes gives the value, no flips back. */
   confirm?: () => string;
+  /**
+   * The row flips like a confirmation, but to two alternatives (HTML) under its own label. `current` is highlighted
+   * and flips back; the other gives the value.
+   */
+  alternatives?: { labels: [string, string]; current: 0 | 1 };
 }
 
 /** Lucide's lock (lucide-static 1.81.0, ISC). */
@@ -172,8 +178,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   }
   leaving = null;
   let sel = 0;
-  // The flipped row (index) and whether Ja is highlighted; alongside it sits the row's usual content.
-  let flipped: { i: number; yes: boolean; html: string } | null = null;
+  // The flipped row (index), which of its two answers is highlighted and which one flips it back; alongside it sits the row's usual content.
+  let flipped: { i: number; on: number; back: number; html: string } | null = null;
   // The row showing why it was denied, and its usual content.
   let noted: { i: number; html: string } | null = null;
   const unnote = () => {
@@ -192,23 +198,23 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     b.classList.add('unflip');
     flipped = null;
   };
-  const choose = (yes: boolean) => {
+  const choose = (on: number) => {
     if (!flipped) return;
-    if (yes !== flipped.yes) click(3000);
-    flipped.yes = yes;
-    buttons[flipped.i]!.querySelectorAll('.choices b').forEach((c, j) => c.classList.toggle('on', (j === 0) === yes));
+    if (on !== flipped.on) click(3000);
+    flipped.on = on;
+    buttons[flipped.i]!.querySelectorAll('.choices b').forEach((c, j) => c.classList.toggle('on', j === on));
   };
-  const flip = (i: number, question: string) => {
+  const flip = (i: number, question: string, answers: string[], on: number, back: number) => {
     unflip();
     click(4500);
     const b = buttons[i]!;
-    flipped = { i, yes: true, html: b.innerHTML };
-    b.innerHTML = `<span>${question}</span><span class="choices"><b data-c="yes">Ja</b><b data-c="no">Nej</b></span>`;
+    flipped = { i, on, back, html: b.innerHTML };
+    b.innerHTML = `<span>${question}</span><span class="choices">${answers.map((a, j) => `<b data-c="${j}">${a}</b>`).join('')}</span>`;
     // Same animation as unflip: without a reflow in between it doesn't restart.
     b.classList.remove('unflip');
     void b.offsetWidth;
     b.classList.add('flipped');
-    choose(true);
+    choose(on);
   };
   const select = (i: number, scroll = true) => {
     if ((i + buttons.length) % buttons.length !== sel) {
@@ -253,12 +259,15 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         b.classList.add('shake');
         return;
       }
-      // The first choice of a row that needs confirming flips it instead of choosing.
-      if (item?.confirm && !denied && flipped?.i !== opts.items.indexOf(item)) {
-        flip(opts.items.indexOf(item), item.confirm());
+      // The first choice of a row that needs confirming, or has alternatives, flips it instead of choosing.
+      if (item && (item.confirm || item.alternatives) && !denied && flipped?.i !== opts.items.indexOf(item)) {
+        const i = opts.items.indexOf(item);
+        const alt = item.alternatives;
+        if (alt) flip(i, item.label, alt.labels, alt.current, alt.current);
+        else flip(i, item.confirm!(), [t('Ja', 'Yes'), t('Nej', 'No')], 0, 1);
         return;
       }
-      if (flipped && item && flipped.i === opts.items.indexOf(item) && !flipped.yes) {
+      if (flipped && item && flipped.i === opts.items.indexOf(item) && flipped.on === flipped.back) {
         click(2600);
         click(1400, 0.06);
         unflip();
@@ -310,8 +319,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       if (e.target === input && e.code !== 'Enter' && e.code !== 'Escape') return;
       e.preventDefault();
       if (e.repeat && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) return;
-      if (flipped && (e.code === 'ArrowLeft' || e.code === 'KeyA')) choose(true);
-      else if (flipped && (e.code === 'ArrowRight' || e.code === 'KeyD')) choose(false);
+      if (flipped && (e.code === 'ArrowLeft' || e.code === 'KeyA')) choose(0);
+      else if (flipped && (e.code === 'ArrowRight' || e.code === 'KeyD')) choose(1);
       else if (flipped && e.code === 'Escape') {
         click(2600);
         click(1400, 0.06);
@@ -330,12 +339,12 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       b.addEventListener('mouseenter', () => select(i));
       b.addEventListener('click', (e) => {
         const c = (e.target as HTMLElement).closest<HTMLElement>('.choices b');
-        if (c && flipped?.i === i) choose(c.dataset.c === 'yes');
+        if (c && flipped?.i === i) choose(Number(c.dataset.c));
         done(opts.items[i]!.value, opts.items[i]);
       });
       b.addEventListener('mousemove', (e) => {
         const c = (e.target as HTMLElement).closest<HTMLElement>('.choices b');
-        if (c && flipped?.i === i) choose(c.dataset.c === 'yes');
+        if (c && flipped?.i === i) choose(Number(c.dataset.c));
       });
     });
   });
@@ -343,15 +352,15 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
 
 /** One of these shows at random on the loading screen. */
 const TIPS = [
-  'Släpp gasen och tryck den i botten igen, så växlar automatlådan ner (kickdown).',
-  'Dra handbromsen (mellanslag) i snäva kurvor för att få bakvagnen att svänga.',
-  'Hamnat i diket? Tryck R för att komma tillbaka på vägen.',
-  'Rätt däck för underlaget gör stor skillnad. Däcken väljs före start.',
-  'Lyssna på kartläsaren: 1 är den snävaste kurvan, 6 den mildaste.',
-  'Spöket visar ditt bästa åk. Slå av och på det med G.',
-  'Tryck M för manuell låda och växla med E och Q.',
-  `Kom tillbaka varje dag för en bonus på ${formatMoney(DAILY_BONUS)}.`,
-  'Tryck C för att byta kameravinkel.',
+  t('Släpp gasen och tryck den i botten igen, så växlar automatlådan ner (kickdown).', 'Lift off the throttle and floor it again, and the automatic shifts down (kickdown).'),
+  t('Dra handbromsen (mellanslag) i snäva kurvor för att få bakvagnen att svänga.', 'Pull the handbrake (space) in tight corners to swing the rear round.'),
+  t('Hamnat i diket? Tryck R för att komma tillbaka på vägen.', 'In the ditch? Press R to get back on the road.'),
+  t('Rätt däck för underlaget gör stor skillnad. Däcken väljs före start.', 'The right tyres for the surface make a big difference. You pick them before the start.'),
+  t('Lyssna på kartläsaren: 1 är den snävaste kurvan, 6 den mildaste.', 'Listen to the co-driver: 1 is the tightest corner, 6 the gentlest.'),
+  t('Spöket visar ditt bästa åk. Slå av och på det med G.', 'The ghost shows your best run. Toggle it with G.'),
+  t('Tryck M för manuell låda och växla med E och Q.', 'Press M for a manual gearbox and shift with E and Q.'),
+  t(`Kom tillbaka varje dag för en bonus på ${formatMoney(DAILY_BONUS)}.`, `Come back every day for a bonus of ${formatMoney(DAILY_BONUS)}.`),
+  t('Tryck C för att byta kameravinkel.', 'Press C to change the camera angle.'),
 ];
 
 /**
@@ -361,12 +370,12 @@ const TIPS = [
 export function showLoading(title: string, body = '', subtitle = ''): { status: (text: string) => Promise<void>; hide: () => void } {
   const el = root();
   leaving = null;
-  const loading = `<div class="loading"><span class="spinner"></span><span>Laddar…</span></div><div class="body"><b>Tips:</b> ${TIPS[Math.floor(Math.random() * TIPS.length)]}</div>`;
+  const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${TIPS[Math.floor(Math.random() * TIPS.length)]}</div>`;
   const head = `<h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}`;
   // With a stage card, laid out like the pause menu: the card in the main panel and the progress and tip in a panel of their own to its right.
   el.className = body ? 'solid pair' : 'solid';
   el.innerHTML = body
-    ? `<div class="panel">${head}<div class="body">${body}</div></div><div class="panel aside"><h1>Laddar</h1>${loading}</div>`
+    ? `<div class="panel">${head}<div class="body">${body}</div></div><div class="panel aside"><h1>${t('Laddar', 'Loading')}</h1>${loading}</div>`
     : `<div class="panel">${head}${loading}</div>`;
   el.style.display = 'flex';
   const text = el.querySelector('.loading > span:last-child')!;

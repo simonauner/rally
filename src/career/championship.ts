@@ -5,6 +5,7 @@
  */
 
 import type { CareerState } from '../account/protocol';
+import { t, tn } from '../i18n';
 import type { DamageState } from '../physics/car';
 import { STAGE_TARGETS, STREET_CARS, TIER_PACE, TIER_PRIZE, tierOf, type Tier } from './career';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
@@ -117,7 +118,11 @@ export const carUnlocked = (career: CareerState, car: string) =>
 
 /** What unlocks the car, for the dealer's button. */
 export const carUnlockHint = (car: string) =>
-  STREET_CARS.includes(car) ? `Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på svår` : LATE_CARS.includes(car) ? `Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på medel eller svår` : 'Vinn alla mästerskap i klass 1';
+  STREET_CARS.includes(car)
+    ? t(`Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på svår`, `Win ${LATE_CAR_WINS} class 2 championships on hard`)
+    : LATE_CARS.includes(car)
+      ? t(`Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på medel eller svår`, `Win ${LATE_CAR_WINS} class 2 championships on medium or hard`)
+      : t('Vinn alla mästerskap i klass 1', 'Win all class 1 championships');
 
 /** Skogsrallyt is always open; after that the class must be unlocked and the class's earlier championships won. */
 export const championshipUnlocked = (career: CareerState, def: ChampionshipDef) =>
@@ -129,7 +134,8 @@ export const championshipUnlocked = (career: CareerState, def: ChampionshipDef) 
  */
 export const unlockHint = (career: CareerState, def: ChampionshipDef) => {
   const opensTier = CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.findIndex((c) => c.tier === def.tier));
-  return `vinn ${[...opensTier, ...earlierInTier(def)].filter((c) => !hasWon(career, c)).at(-1)?.name}`;
+  const name = [...opensTier, ...earlierInTier(def)].filter((c) => !hasWon(career, c)).at(-1)!.name;
+  return `${t('vinn', 'win')} ${tn(name)}`;
 };
 
 /** The career with the championship won on the difficulty; `won` keeps any-difficulty wins for unlocking. */

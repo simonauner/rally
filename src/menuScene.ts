@@ -11,6 +11,7 @@ import { buildStage } from './render/stage';
 import { applyLight, Headlights, LIGHTS } from './render/lighting';
 import { applyWeather, Precipitation } from './render/weather';
 import type { Weather } from './physics/weather';
+import { t } from './i18n';
 import { settings } from './settings';
 
 const DT = 1 / 240;
@@ -138,7 +139,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   mute.id = 'menu-cars-mute';
   const showMute = () => {
     mute.innerHTML = settings.menuCars ? VOLUME_ON : VOLUME_OFF;
-    mute.title = mute.ariaLabel = settings.menuCars ? 'Stäng av bilarnas ljud' : 'Sätt på bilarnas ljud';
+    mute.title = mute.ariaLabel = settings.menuCars ? t('Stäng av bilarnas ljud', "Mute the cars") : t('Sätt på bilarnas ljud', "Unmute the cars");
   };
   mute.onclick = () => {
     settings.menuCars = !settings.menuCars;

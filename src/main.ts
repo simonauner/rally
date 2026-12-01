@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { emissive, mrt, output, toonOutlinePass, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { Sound } from './audio';
+import { lang, locale, ordinal, t, tn } from './i18n';
 import { createGui } from './gui';
 import { CONTROLS_TABLE, Hud, resultHtml } from './hud';
 import { CoDriver } from './codriver';
@@ -60,7 +61,7 @@ const CHASE: Record<string, { back: number; up: number; tight?: boolean }> = {
 };
 const CAMERA_KEY = 'rally.camera';
 /** Set at build time in vite.config.ts. */
-const VERSION = `version ${import.meta.env.VITE_COMMIT} · byggd ${new Date(import.meta.env.VITE_BUILT_AT).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })}`;
+const VERSION = `version ${import.meta.env.VITE_COMMIT} · ${t('byggd', 'built')} ${new Date(import.meta.env.VITE_BUILT_AT).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}`;
 
 function readCamera() {
   try {
@@ -71,6 +72,7 @@ function readCamera() {
 }
 
 async function main() {
+  document.documentElement.lang = lang;
   // ?webgl is only for debugging in environments without real WebGPU.
   const query = new URLSearchParams(location.search);
   const forceWebGL = query.has('webgl');
@@ -130,20 +132,23 @@ async function main() {
       const key = recoveryKey(account().secret);
       const { phase, syncedAt } = syncStatus();
       const status = !syncAvailable
-        ? 'Ingen synkserver är inställd, så kontot finns bara i den här webbläsaren.'
+        ? t('Ingen synkserver är inställd, så kontot finns bara i den här webbläsaren.', 'No sync server is set up, so the account only exists in this browser.')
         : phase === 'failed'
-          ? 'Senaste synken misslyckades; den försöker igen om en stund.'
+          ? t('Senaste synken misslyckades; den försöker igen om en stund.', 'The latest sync failed; it will try again in a while.')
           : syncedAt
-            ? `Synkat ${new Date(syncedAt).toLocaleTimeString('sv-SE')}.`
-            : 'Synkar…';
+            ? `${t('Synkat', 'Synced')} ${new Date(syncedAt).toLocaleTimeString(locale)}.`
+            : t('Synkar…', 'Syncing…');
       const c = await showMenu<'copy' | 'restore' | 'back'>({
-        title: 'Konto',
+        title: t('Konto', 'Account'),
         side: true,
-        body: `Ditt konto skapades automatiskt i den här webbläsaren. Spara återställningsnyckeln: med den får du tillbaka dina rekord på en annan enhet, eller om webbläsarens data rensas.<div class="recovery">${key}</div>${status}`,
+        body: `${t(
+          'Ditt konto skapades automatiskt i den här webbläsaren. Spara återställningsnyckeln: med den får du tillbaka dina rekord på en annan enhet, eller om webbläsarens data rensas.',
+          "Your account was created automatically in this browser. Save the recovery key: with it you get your records back on another device, or if the browser's data is cleared.",
+        )}<div class="recovery">${key}</div>${status}`,
         items: [
-          { label: 'Kopiera nyckeln', value: 'copy' },
-          { label: 'Återställ med nyckel', value: 'restore' },
-          { label: '← Tillbaka', value: 'back' },
+          { label: t('Kopiera nyckeln', 'Copy the key'), value: 'copy' },
+          { label: t('Återställ med nyckel', 'Restore with a key'), value: 'restore' },
+          { label: t('← Tillbaka', '← Back'), value: 'back' },
         ],
         cancel: 'back',
       });
@@ -158,15 +163,15 @@ async function main() {
     for (;;) {
       let typed = '';
       const c = await showMenu<'ok' | 'cancel'>({
-        title: 'Återställ konto',
+        title: t('Återställ konto', 'Restore account'),
         side: true,
-        body: `Skriv in återställningsnyckeln. Rekorden i den här webbläsaren följer med till det återställda kontot.${
-          wrong ? '<div class="behind">Nyckeln stämmer inte. Kontrollera att alla 28 tecken är rätt.</div>' : ''
+        body: `${t('Skriv in återställningsnyckeln. Rekorden i den här webbläsaren följer med till det återställda kontot.', 'Enter the recovery key. The records in this browser move over to the restored account.')}${
+          wrong ? `<div class="behind">${t('Nyckeln stämmer inte. Kontrollera att alla 28 tecken är rätt.', 'The key is wrong. Check that all 28 characters are right.')}</div>` : ''
         }`,
         input: { placeholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX', onDone: (v) => (typed = v) },
         items: [
-          { label: 'Återställ', value: 'ok' },
-          { label: 'Avbryt', value: 'cancel' },
+          { label: t('Återställ', 'Restore'), value: 'ok' },
+          { label: t('Avbryt', 'Cancel'), value: 'cancel' },
         ],
         cancel: 'cancel',
       });
@@ -182,7 +187,7 @@ async function main() {
   };
 
   const showControls = (side: boolean) =>
-    showMenu({ title: 'Kontroller', body: CONTROLS_TABLE, items: [{ label: '← Tillbaka', value: 0 }], cancel: 0, side });
+    showMenu({ title: t('Kontroller', 'Controls'), body: CONTROLS_TABLE, items: [{ label: t('← Tillbaka', '← Back'), value: 0 }], cancel: 0, side });
 
   // The world is only built once the player has chosen in the main menu. ?testbana jumps straight to the test track.
   type MainChoice = 'stage' | 'test' | 'settings' | 'controls' | 'account' | 'career' | 'weekly' | 'party';
@@ -231,9 +236,12 @@ async function main() {
     // The placement line is filled in when the leaderboard answers; without the sync server it stays empty.
     void weeklyBoard({ week: w.week }).then((r) => {
       const el = document.getElementById('weekly-place');
-      if (el && 'board' in r) el.textContent = r.board.you ? `Du ligger ${r.board.you.place}:a av ${r.board.count}` : 'Inte körd än';
+      if (el && 'board' in r)
+        el.textContent = r.board.you
+          ? t(`Du ligger ${ordinal(r.board.you.place)} av ${r.board.count}`, `You're ${ordinal(r.board.you.place)} of ${r.board.count}`)
+          : t('Inte körd än', 'Not driven yet');
     });
-    return `${w.stage.name}<br>${w.model.make().name}<span id="weekly-place" style="display: block"></span>`;
+    return `${tn(w.stage.name)}<br>${w.model.make().name}<span id="weekly-place" style="display: block"></span>`;
   };
   const freeDriveDetail = () => {
     const career = loadCareer().career;
@@ -241,7 +249,7 @@ async function main() {
     const won = new Set(CHAMPIONSHIPS.filter((c) => hasWon(career, c)).flatMap((c) => c.legs));
     const stages = legs + FULL_STAGES.filter((f) => f.legs!.every((leg) => won.has(leg))).length;
     const cars = freeCars().length;
-    return `${stages} etapper och ${cars === 1 ? '1 bil' : `${cars} bilar`} upplåsta`;
+    return t(`${stages} etapper och ${cars === 1 ? '1 bil' : `${cars} bilar`} upplåsta`, `${stages} stages and ${cars === 1 ? '1 car' : `${cars} cars`} unlocked`);
   };
   /** The corner with the cars behind the menus, one for summer and one for winter; built the first time they are shown. */
   const backdrops = new Map<boolean, MenuScene>();
@@ -294,14 +302,14 @@ async function main() {
         title: 'RALLY',
         side: true,
         items: [
-          { label: 'Karriär', detail: formatMoney(loadCareer().career.money), value: 'career' },
-          { label: 'Veckans utmaning', detail: thisWeek(), value: 'weekly' },
-          ...(syncAvailable ? [{ label: 'Party', detail: 'tävla mot kompisar live', value: 'party' as const }] : []),
-          { label: 'Fri körning', detail: freeDriveDetail(), value: 'stage' },
-          { label: 'Testbana', detail: 'rundbana med alla underlag', value: 'test' },
-          { label: 'Inställningar', value: 'settings' },
-          { label: 'Kontroller', value: 'controls' },
-          { label: 'Konto', value: 'account' },
+          { label: t('Karriär', 'Career'), detail: formatMoney(loadCareer().career.money), value: 'career' },
+          { label: tn('Veckans utmaning'), detail: thisWeek(), value: 'weekly' },
+          ...(syncAvailable ? [{ label: 'Party', detail: t('tävla mot kompisar live', 'race your friends live'), value: 'party' as const }] : []),
+          { label: t('Fri körning', 'Free drive'), detail: freeDriveDetail(), value: 'stage' },
+          { label: tn('Testbana'), detail: t('rundbana med alla underlag', 'a loop with every surface'), value: 'test' },
+          { label: t('Inställningar', 'Settings'), value: 'settings' },
+          { label: t('Kontroller', 'Controls'), value: 'controls' },
+          { label: t('Konto', 'Account'), value: 'account' },
         ],
         footer: VERSION,
       });
@@ -356,7 +364,7 @@ async function main() {
       continue;
     }
     if (choice === 'stage') {
-      const picked = namedStage ?? (await pickStage('Fri körning'));
+      const picked = namedStage ?? (await pickStage(t('Fri körning', 'Free drive')));
       namedStage = undefined;
       hideScenery();
       if (!picked) {
@@ -388,13 +396,13 @@ async function main() {
   // The heading of the loading screen and pause menu: the rally, and in a championship or party which stage of how many, above the stage.
   const stageHeading = stageTitle(stageDef, champ ? championshipById(champ.id)! : party?.championship ?? undefined, champ ? champ.leg : party?.championship ? party.leg : -1);
   const loading = choice === 'test'
-    ? showLoading('Laddar: Testbana')
+    ? showLoading(`${t('Laddar', 'Loading')}: ${tn(stageDef.name)}`)
     : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather));
   let hideLoading: (() => void) | null = loading.hide;
-  await loading.status('Bygger vägen…');
+  await loading.status(t('Bygger vägen…', 'Building the road…'));
   const stage = new Stage(stageDef);
   stage.weather = weather;
-  await loading.status('Bygger landskapet…');
+  await loading.status(t('Bygger landskapet…', 'Building the landscape…'));
   const stageGroup = buildStage(stage);
   scene.add(stageGroup);
   const cullForest = edgeForestCuller(stageGroup);
@@ -416,7 +424,7 @@ async function main() {
   const barrierMeshes = buildBarriers(barriers);
   scene.add(barrierMeshes.group);
 
-  await loading.status('Hämtar bilen…');
+  await loading.status(t('Hämtar bilen…', 'Fetching the car…'));
   await loadCarModel(model);
   const car = new Car(model.make(), stage);
   if (tyre) car.params.tyre = tyre;
@@ -439,13 +447,13 @@ async function main() {
 
   type Spawn = { x: number; z: number; heading: number; speed: number };
   const spawns: Record<string, Spawn> = { start: { ...stage.poseAt(START_S - 8), speed: 0 } };
-  const places: [string, string][] = [['Etappstart', 'start']];
+  const places: [string, string][] = [[t('Etappstart', 'Stage start'), 'start']];
   // A jump to where each further surface begins, at 15 m/s.
   for (const surf of new Set(stage.surfaces)) {
     const i = stage.surfaces.indexOf(surf);
     if (i < START_S) continue;
     spawns[surf] = { ...stage.poseAt(Math.max(START_S, i - 30)), speed: 15 };
-    places.push([`${SURFACES[surf].name} (15 m/s)`, surf]);
+    places.push([`${tn(SURFACES[surf].name)} (15 m/s)`, surf]);
   }
   let spawn = Object.values(spawns)[0]!;
   const timer = new StageTimer(START_S, stage.finish);
@@ -656,7 +664,7 @@ async function main() {
    */
   const showPartyFinish = async (race: PartyRace) => {
     const stages = race.room.config!.stages.length;
-    const title = party!.championship?.name ?? stageDef.name;
+    const title = tn(party!.championship?.name ?? stageDef.name);
     for (;;) {
       if (race.moved) return goToParty(race.client.code);
       const { phase } = race.room;
@@ -671,7 +679,7 @@ async function main() {
           if (race.over !== over || race.moved || race.isHost !== host || race.room.phase !== phase) resolve('redraw');
         };
       });
-      const own = timer.state === 'finished' ? resultHtml(timer, previousBest) : '<div>Du bröt etappen.</div>';
+      const own = timer.state === 'finished' ? resultHtml(timer, previousBest) : `<div>${t('Du bröt etappen.', 'You retired from the stage.')}</div>`;
       const place = race.place;
       if (final) {
         // A screen of its own, as at the end of a championship in the career.
@@ -680,18 +688,18 @@ async function main() {
         if (place === 1 && race.room.players.length > 1) confetti();
       }
       const c = await showMenu<'leave' | 'next' | 'redraw'>({
-        title: final ? title : over ? `Etapp ${race.leg + 1} av ${stages}` : timer.state === 'finished' ? 'Mål' : 'Bröt',
-        subtitle: final ? 'Slutresultat' : over ? stageDef.name : undefined,
+        title: final ? title : over ? t(`Etapp ${race.leg + 1} av ${stages}`, `Stage ${race.leg + 1} of ${stages}`) : timer.state === 'finished' ? t('Mål', 'Finish') : t('Bröt', 'Retired'),
+        subtitle: final ? t('Slutresultat', 'Final result') : over ? tn(stageDef.name) : undefined,
         side: true,
         body: final
-          ? `<div>${place === 1 ? '<b class="ahead">Du vann!</b>' : `Du kom <b>${place}:a</b> av ${race.room.players.length}.`}</div>${stages > 1 ? race.standingsHtml() : race.resultsHtml()}`
-          : `${own}${over ? '' : '<div>Väntar på de andra…</div>'}<div id="party-results">${race.resultsHtml()}</div>${over && !host ? '<div>Värden startar nästa etapp.</div>' : ''}`,
-        aside: over && !final && stages > 1 ? `<h1>Ställning</h1><div class="subtitle">efter ${race.leg + 1} av ${stages} etapper</div><div class="body">${race.standingsHtml()}</div>` : undefined,
+          ? `<div>${place === 1 ? `<b class="ahead">${t('Du vann!', 'You won!')}</b>` : `${t('Du kom', 'You finished')} <b>${ordinal(place)}</b> ${t('av', 'of')} ${race.room.players.length}.`}</div>${stages > 1 ? race.standingsHtml() : race.resultsHtml()}`
+          : `${own}${over ? '' : `<div>${t('Väntar på de andra…', 'Waiting for the others…')}</div>`}<div id="party-results">${race.resultsHtml()}</div>${over && !host ? `<div>${t('Värden startar nästa etapp.', 'The host starts the next stage.')}</div>` : ''}`,
+        aside: over && !final && stages > 1 ? `<h1>${t('Ställning', 'Standings')}</h1><div class="subtitle">${t(`efter ${race.leg + 1} av ${stages} etapper`, `after ${race.leg + 1} of ${stages} stages`)}</div><div class="body">${race.standingsHtml()}</div>` : undefined,
         items: [
           ...(over && !final && host
-            ? [{ label: 'Nästa etapp', value: 'next' as const, denied: () => (race.nextInMs > 0 ? `Alla ser resultatet ${Math.ceil(race.nextInMs / 1000)} s till` : false) }]
+            ? [{ label: t('Nästa etapp', 'Next stage'), value: 'next' as const, denied: () => (race.nextInMs > 0 ? t(`Alla ser resultatet ${Math.ceil(race.nextInMs / 1000)} s till`, `Everyone sees the result for ${Math.ceil(race.nextInMs / 1000)} s more`) : false) }]
             : []),
-          final ? { label: 'Avsluta', value: 'leave' as const } : { label: 'Lämna rummet', value: 'leave' as const, confirm: () => 'Lämna rummet?' },
+          final ? { label: t('Avsluta', 'Finish'), value: 'leave' as const } : { label: t('Lämna rummet', 'Leave the room'), value: 'leave' as const, confirm: () => t('Lämna rummet?', 'Leave the room?') },
         ],
         until: final ? undefined : changed,
       });
@@ -710,12 +718,12 @@ async function main() {
       return 'tyre' in next ? goToNextLeg(next.tyre) : goToCareer(next.prize);
     }
     const finishMenu = showMenu<'again' | 'menu'>({
-      title: 'Mål',
+      title: t('Mål', 'Finish'),
       side: true,
       body: resultHtml(timer, previousBest) + prizeHtml + (weeklyResult ? RUN_RESULT_PENDING : ''),
       items: [
-        { label: 'Kör igen', value: 'again' },
-        { label: 'Huvudmeny', value: 'menu' },
+        { label: t('Kör igen', 'Drive again'), value: 'again' },
+        { label: t('Huvudmeny', 'Main menu'), value: 'menu' },
       ],
     });
     if (weeklyResult) showRunResult(document.querySelector('#menu .body'), weeklyResult, timer.time);
@@ -734,8 +742,8 @@ async function main() {
     for (;;) {
       // There's no restart in the championship; leaving it means retiring.
       // In a party the clock keeps going (the others are driving), so there is no restart either.
-      const pauseTitle = race ? 'Meny' : 'Paus';
-      const pauseSubtitle = race ? 'Klockan går medan du är här.' : undefined;
+      const pauseTitle = race ? t('Meny', 'Menu') : t('Paus', 'Paused');
+      const pauseSubtitle = race ? t('Klockan går medan du är här.', 'The clock keeps running while you are here.') : undefined;
       const c = await showMenu<'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort' | 'retire' | 'leave'>({
         // With a stage card the card takes the main panel and the choices sit in a panel of their own to its right.
         ...(stageCard
@@ -747,16 +755,16 @@ async function main() {
             }
           : { title: pauseTitle, subtitle: pauseSubtitle }),
         items: [
-          { label: 'Fortsätt', value: 'resume' },
-          ...(!champ && !race ? [{ label: 'Starta om etappen', value: 'restart' as const }] : []),
-          { label: 'Inställningar', value: 'settings' },
-          { label: 'Kontroller', value: 'controls' },
+          { label: t('Fortsätt', 'Resume'), value: 'resume' },
+          ...(!champ && !race ? [{ label: t('Starta om etappen', 'Restart the stage'), value: 'restart' as const }] : []),
+          { label: t('Inställningar', 'Settings'), value: 'settings' },
+          { label: t('Kontroller', 'Controls'), value: 'controls' },
           ...(race
             ? [
-                { label: 'Bryt etappen', value: 'retire' as const, confirm: () => 'Bryta etappen?' },
-                { label: 'Lämna rummet', value: 'leave' as const, confirm: () => 'Lämna rummet?' },
+                { label: t('Bryt etappen', 'Retire from the stage'), value: 'retire' as const, confirm: () => t('Bryta etappen?', 'Retire from the stage?') },
+                { label: t('Lämna rummet', 'Leave the room'), value: 'leave' as const, confirm: () => t('Lämna rummet?', 'Leave the room?') },
               ]
-            : [champ ? { label: 'Avbryt mästerskapet', value: 'abort' as const } : { label: 'Huvudmeny', value: 'menu' as const }]),
+            : [champ ? { label: t('Avbryt mästerskapet', 'Retire from the championship'), value: 'abort' as const } : { label: t('Huvudmeny', 'Main menu'), value: 'menu' as const }]),
         ],
         cancel: 'resume',
       });
@@ -794,7 +802,7 @@ async function main() {
   };
 
   // The first frame compiles shaders, which can take a while.
-  await loading.status('Förbereder grafiken…');
+  await loading.status(t('Förbereder grafiken…', 'Preparing the graphics…'));
   let acc = 0;
   let last = performance.now();
   renderer.setAnimationLoop((now: number) => {

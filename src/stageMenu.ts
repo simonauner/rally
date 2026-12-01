@@ -1,6 +1,7 @@
 import { CHAMPIONSHIPS, championshipKm, championshipUnlocked, hasWon, unlockHint, type ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
+import { decimal, t, tn } from './i18n';
 import { CHAMPIONSHIP_IMAGES, stageImage } from './images';
 import { showMenu } from './menu';
 import { STAGE_LENGTHS } from './physics/real/lengths';
@@ -9,7 +10,20 @@ import { SURFACES, type SurfaceId } from './physics/surfaces';
 import { WEATHER_NAMES, type Weather } from './physics/weather';
 import { loadRecord } from './records';
 
-const LIGHT_NAMES: Record<Light, string> = { day: '', dawn: 'gryning', dusk: 'skymning', night: 'natt' };
+const LIGHT_NAMES: Record<Light, string> = { day: '', dawn: t('gryning', 'dawn'), dusk: t('skymning', 'dusk'), night: t('natt', 'night') };
+
+/** The map data's source (StageDef.credit) is built from these Swedish phrases. */
+const CREDIT_PHRASES: [RegExp, string][] = [
+  [/ i (Rally Sweden|Royal Rally)/g, ' in $1'],
+  [/\bdel (\d+) av (\d+)/g, 'part $1 of $2'],
+  [/hela sträckan/g, 'full stage'],
+  [/kartdata/g, 'map data'],
+  [/\bhöjd\b/g, 'elevation'],
+  [/\bskogsdata\b/g, 'forest data'],
+];
+const creditText = (credit: string) => t(credit, CREDIT_PHRASES.reduce((s, [from, to]) => s.replace(from, to), credit));
+/** The stage's length in km, e.g. "4,5 km". */
+const km = (kilometres: number) => `${decimal(kilometres)} km`;
 
 /**
  * Picks a stage in two steps: first the championship it belongs to, then the stage, with the best time per
@@ -39,10 +53,10 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
       items: [
         ...groups.map(({ c, legs }) =>
           championshipUnlocked(career, c)
-            ? { label: c.name, note: `<span>Klass ${c.tier}</span><span>${legs.length === 1 ? '1 etapp' : `${legs.length} etapper`}, ${championshipKm(c).toFixed(1).replace('.', ',')} km</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id }
-            : { label: c.name, note: `<span>Klass ${c.tier}</span><span>${unlockHint(career, c).replace(/^v/, 'V')} i karriären för att låsa upp</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id, locked: true },
+            ? { label: tn(c.name), note: `<span>${t('Klass', 'Class')} ${c.tier}</span><span>${legs.length === 1 ? t('1 etapp', '1 stage') : `${legs.length} ${t('etapper', 'stages')}`}, ${km(championshipKm(c))}</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id }
+            : { label: tn(c.name), note: `<span>${t('Klass', 'Class')} ${c.tier}</span><span>${unlockHint(career, c).replace(/^./, (x) => x.toUpperCase())} ${t('i karriären för att låsa upp', 'in career mode to unlock')}</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id, locked: true },
         ),
-        { label: '← Tillbaka', value: '' },
+        { label: t('← Tillbaka', '← Back'), value: '' },
       ],
       cancel: '',
     });
@@ -51,7 +65,7 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
     const champ = group.c;
     if (!championshipUnlocked(career, champ)) continue;
     const name = await showMenu<string>({
-      title: champ.name,
+      title: tn(champ.name),
       side: true,
       items: [
         ...group.legs.flatMap((leg) => {
@@ -60,15 +74,15 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
           const best = loadRecord(s);
           // Under the name: light, best time, the extra and the source, one line each.
           const lines = [
-            s.legs ? `alla ${s.legs.length} etapper i ett svep, ${((STAGE_LENGTHS[s.name] ?? 0) / 1000).toFixed(1).replace('.', ',')} km` : '',
+            s.legs ? `${t(`alla ${s.legs.length} etapper i ett svep`, `all ${s.legs.length} stages in one run`)}, ${km((STAGE_LENGTHS[s.name] ?? 0) / 1000)}` : '',
             LIGHT_NAMES[s.light ?? 'day'],
-            best ? `bästa ${formatTime(best.time)}` : '',
+            best ? `${t('bästa', 'best')} ${formatTime(best.time)}` : '',
             extra?.(s) ?? '',
-            s.credit ? 'verklig väg · kartdata © OpenStreetMap contributors' : '',
+            s.credit ? `${t('verklig väg · kartdata', 'real road · map data')} © OpenStreetMap contributors` : '',
           ].filter(Boolean);
-          return [{ label: s.name, note: lines.map((l) => `<span>${l}</span>`).join('') || undefined, image: stageImage(s.name), value: s.name }];
+          return [{ label: tn(s.name), note: lines.map((l) => `<span>${l}</span>`).join('') || undefined, image: stageImage(s.name), value: s.name }];
         }),
-        { label: '← Tillbaka', value: '' },
+        { label: t('← Tillbaka', '← Back'), value: '' },
       ],
       cancel: '',
     });
@@ -132,8 +146,8 @@ export function rallyOf(def: StageDef): ChampionshipDef | undefined {
  * A stage screen's heading (HTML): the rally, and in a championship which stage of how many (`leg`, 0-based), above the stage's name.
  * `name` replaces the name's HTML, e.g. with arrows around it.
  */
-export function stageTitle(def: StageDef, rally = rallyOf(def), leg = -1, name = def.name): string {
-  const line = rally ? `${rally.name}${leg >= 0 ? ` etapp ${leg + 1} av ${rally.legs.length}` : ''}` : '';
+export function stageTitle(def: StageDef, rally = rallyOf(def), leg = -1, name = tn(def.name)): string {
+  const line = rally ? `${tn(rally.name)}${leg >= 0 ? t(` etapp ${leg + 1} av ${rally.legs.length}`, ` stage ${leg + 1} of ${rally.legs.length}`) : ''}` : '';
   return `${line ? `<small class="rally">${line}</small>` : ''}${name}`;
 }
 
@@ -143,10 +157,10 @@ export function stagePreviewHtml(def: StageDef, map = true, weather?: Weather): 
   const { length } = stageAlong(def);
   const image = stageImage(def.name);
   return `${image ? `<img class="banner" src="${image}" alt="">` : ''}<table class="specs">
-    ${weather ? `<tr><th>Väder</th><td>${WEATHER_NAMES[weather]}</td></tr>` : ''}
-    <tr><th>Tid på dygnet</th><td>${LIGHT_NAMES[def.light ?? 'day'] || 'dag'}</td></tr>
-    <tr><th>Längd</th><td>${(length / 1000).toFixed(1).replace('.', ',')} km</td></tr>
-    <tr><th>Underlag</th><td>${shares.map(([s, k]) => `${SURFACES[s].name.toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}${def.winter ? ' · vinter' : def.autumn ? ' · höst' : ''}</td></tr>
-    ${def.credit ? `<tr><th>Källa</th><td>${def.credit}</td></tr>` : ''}
+    ${weather ? `<tr><th>${t('Väder', 'Weather')}</th><td>${tn(WEATHER_NAMES[weather])}</td></tr>` : ''}
+    <tr><th>${t('Tid på dygnet', 'Time of day')}</th><td>${LIGHT_NAMES[def.light ?? 'day'] || t('dag', 'day')}</td></tr>
+    <tr><th>${t('Längd', 'Length')}</th><td>${km(length / 1000)}</td></tr>
+    <tr><th>${t('Underlag', 'Surface')}</th><td>${shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}${def.winter ? t(' · vinter', ' · winter') : def.autumn ? t(' · höst', ' · autumn') : ''}</td></tr>
+    ${def.credit ? `<tr><th>${t('Källa', 'Source')}</th><td>${creditText(def.credit)}</td></tr>` : ''}
   </table>${map ? stageMapHtml(def) : ''}`;
 }

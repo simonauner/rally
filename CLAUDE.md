@@ -31,8 +31,11 @@ them deliberately.
 - Stages are real roads from open map data (OpenStreetMap, ODbL, in `src/physics/real/`) that
   give the source in `StageDef.credit`. Use place names, never a rally's trademark, as stage names.
   The tests have two fictional stages as fixtures (`tests/stages.ts`).
-- Language: UI text in Swedish (for now). Everything else in the repo — code, comments, identifiers,
-  docs including Markdown files, test output, commit messages — in English.
+- Language: the UI is in Swedish and English. Write both where the text is used, with `t('svenska', 'english')`
+  (`src/i18n.ts`). Names that are also identifiers (championships, parts, paints, saved history) stay Swedish in
+  the data and get an entry in `EN_NAMES`; show them through `tn()`. Never store the result of `t()` or `tn()`.
+  Everything else in the repo — code, comments, identifiers, docs including Markdown files, test output, commit
+  messages — in English.
 - Graphics: WebGPU only. `?webgl` exists only for debugging in environments without WebGPU.
 
 ## Tips

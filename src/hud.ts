@@ -1,3 +1,4 @@
+import { decimal, lang, t, tn } from './i18n';
 import { LAMP_BROKEN, type Car, type Input } from './physics/car';
 import type { CarParams, GaugeStyle } from './physics/params';
 import { SURFACES, TYRE_NAMES } from './physics/surfaces';
@@ -5,24 +6,24 @@ import type { PaceNote } from './physics/pacenotes';
 import type { StageTimer } from './physics/timing';
 import type { StageRecord } from './account/protocol';
 
-const WHEEL_NAMES = ['VF', 'HF', 'VB', 'HB'];
+const WHEEL_NAMES = t(['VF', 'HF', 'VB', 'HB'], ['FL', 'FR', 'RL', 'RR']);
 
-/** The keys, one per row in the menu's Kontroller. */
+/** The keys, one per row in the menu's controls list. */
 const CONTROLS: [string, string][] = [
-  ['W', 'gas'],
-  ['S', 'broms, bakåt vid stopp'],
-  ['A/D', 'styr'],
-  ['Mellanslag', 'handbroms'],
-  ['R', 'tillbaka på vägen'],
-  ['C', 'kamera'],
-  ['M', 'manuell låda'],
-  ['E/Q', 'växla upp/ner'],
-  ['N', 'ljud av/på'],
-  ['G', 'ghost av/på'],
-  ['H', 'visa/dölj hjälpen'],
-  ['F1', 'felsökning'],
-  ['F3', 'kraftvektorer'],
-  ['Esc', 'meny'],
+  ['W', t('gas', 'throttle')],
+  ['S', t('broms, bakåt vid stopp', 'brake, reverse when stopped')],
+  ['A/D', t('styr', 'steer')],
+  [t('Mellanslag', 'Space'), t('handbroms', 'handbrake')],
+  ['R', t('tillbaka på vägen', 'back on the road')],
+  ['C', t('kamera', 'camera')],
+  ['M', t('manuell låda', 'manual gearbox')],
+  ['E/Q', t('växla upp/ner', 'shift up/down')],
+  ['N', t('ljud av/på', 'sound on/off')],
+  ['G', t('ghost av/på', 'ghost on/off')],
+  ['H', t('visa/dölj hjälpen', 'show/hide help')],
+  ['F1', t('felsökning', 'debug')],
+  ['F3', t('kraftvektorer', 'force vectors')],
+  ['Esc', t('meny', 'menu')],
 ];
 export const CONTROLS_TABLE = `<table class="specs">${CONTROLS.map(([k, a]) => `<tr><th>${k}</th><td>${a}</td></tr>`).join('')}</table>`;
 /** The same keys in the help box, in sequence so the box stays short. */
@@ -31,10 +32,10 @@ const CONTROLS_HTML = CONTROLS.map(([k, a]) => `<b>${k}</b> ${a}`).join(' · ');
 /** The headlights' condition in words, for the service. */
 export function lampStatus(lamps: number[]): string {
   const broken = lamps.map((l) => l >= LAMP_BROKEN);
-  if (broken[0] && broken[1]) return 'båda trasiga';
-  if (broken[0]) return 'vänster trasig';
-  if (broken[1]) return 'höger trasig';
-  return lamps.some((l) => l > 0.05) ? 'skadade' : 'hela';
+  if (broken[0] && broken[1]) return t('båda trasiga', 'both broken');
+  if (broken[0]) return t('vänster trasig', 'left one broken');
+  if (broken[1]) return t('höger trasig', 'right one broken');
+  return lamps.some((l) => l > 0.05) ? t('skadade', 'damaged') : t('hela', 'intact');
 }
 
 /** Green, yellow, orange, red: from whole to broken (or from cold to fading brakes). */
@@ -106,22 +107,22 @@ export class Hud {
     if (this.frame % 3 === 0) {
       const rows = car.wheels
         .map((w, i) => {
-          const surf = SURFACES[w.surface].name;
-          const air = w.contact ? '' : ' (luft)';
+          const surf = tn(SURFACES[w.surface].name);
+          const air = w.contact ? '' : t(' (luft)', ' (air)');
           return `<tr><th>${WHEEL_NAMES[i]}</th><td>${w.fz.toFixed(0)} N</td><td>${(w.kappa * 100).toFixed(0)} %</td><td>${((Math.atan(w.tanAlpha) * 180) / Math.PI).toFixed(1)}°</td><td>${(w.usage * 100).toFixed(0)} %</td><td>${surf}${air}</td></tr>`;
         })
         .join('');
       const flags = [
-        `ABS ${car.assists.abs ? (car.absActive ? '<b>●</b>' : 'på') : 'av'}`,
-        `TC ${car.assists.tc ? (car.tcActive ? '<b>●</b>' : 'på') : 'av'}`,
-        dtn.autoShift ? 'auto' : 'manuell',
-        TYRE_NAMES[car.params.tyre],
+        `ABS ${car.assists.abs ? (car.absActive ? '<b>●</b>' : t('på', 'on')) : t('av', 'off')}`,
+        `TC ${car.assists.tc ? (car.tcActive ? '<b>●</b>' : t('på', 'on')) : t('av', 'off')}`,
+        dtn.autoShift ? 'auto' : t('manuell', 'manual'),
+        tn(TYRE_NAMES[car.params.tyre]),
       ].join(' · ');
       this.hud.innerHTML = `
         <div>${kmh.toFixed(0)} km/h · ${dtn.rpm.toFixed(0)} rpm ${dtn.limiterCut ? '⚠' : ''}</div>
-        <div>gas ${(input.throttle * 100).toFixed(0)} % · broms ${(input.brake * 100).toFixed(0)} % · ratt ${(car.steerAngle * 57.3).toFixed(0)}° · ${flags}</div>
-        <div>kamera: ${cameraName}</div>
-        <table id="wheels"><tr><th></th><td>last</td><td>slip</td><td>vinkel</td><td>grepp</td><td>underlag</td></tr>${rows}</table>`;
+        <div>${t('gas', 'throttle')} ${(input.throttle * 100).toFixed(0)} % · ${t('broms', 'brake')} ${(input.brake * 100).toFixed(0)} % · ${t('ratt', 'wheel')} ${(car.steerAngle * 57.3).toFixed(0)}° · ${flags}</div>
+        <div>${t('kamera', 'camera')}: ${tn(cameraName)}</div>
+        <table id="wheels"><tr><th></th><td>${t('last', 'load')}</td><td>slip</td><td>${t('vinkel', 'angle')}</td><td>${t('grepp', 'grip')}</td><td>${t('underlag', 'surface')}</td></tr>${rows}</table>`;
       this.drawDamage(car);
     }
 
@@ -178,7 +179,7 @@ export class Hud {
       // Long scales get a number every 40 km/h, otherwise the numbers are too small to read.
       drawFace(c, s, speedo, 10, g.speedMax - g.speedMin > 240 ? 40 : 20, String, null, 'km/h');
       drawKnob(c, s, shift, null);
-      if (turbo) drawFace(c, s, gauge, 1, 5, (v) => String(v / 10).replace('.', ','), null, 'bar');
+      if (turbo) drawFace(c, s, gauge, 1, 5, (v) => decimal(v / 10, v % 10 ? 1 : 0), null, 'bar');
       this.faces = { params, canvas };
     }
     const ctx = this.gctx;
@@ -208,12 +209,12 @@ export class Hud {
     const splits = timer.splits.map((t, i) => `M${i + 1} ${formatTime(t)}${formatDelta(t, best?.splits[i])}`).join(' · ');
     let html: string;
     if (timer.state === 'ready') {
-      html = `Kör över startlinjen${best ? `<br/>Bästa ${formatTime(best.time)}` : ''}${fieldHtml(timer, best, field)}`;
+      html = `${t('Kör över startlinjen', 'Cross the start line')}${best ? `<br/>${t('Bästa', 'Best')} ${formatTime(best.time)}` : ''}${fieldHtml(timer, best, field)}`;
     } else if (timer.state === 'running') {
       html = `<div class="clock">${formatTime(timer.time)}</div>${splits}${fieldHtml(timer, best, field)}`;
     } else {
       // The result with comparisons is shown on the finish screen.
-      html = `<div class="clock">Mål ${formatTime(timer.time)}</div>${fieldHtml(timer, best, field)}`;
+      html = `<div class="clock">${t('Mål', 'Finish')} ${formatTime(timer.time)}</div>${fieldHtml(timer, best, field)}`;
     }
     if (this.timer.innerHTML !== html) this.timer.innerHTML = html;
   }
@@ -223,8 +224,8 @@ export class Hud {
     const icon = (n: PaceNote) => (n.kind === 'corner' ? (n.dir! > 0 ? '↰' : '↱') : n.kind === 'crest' ? '⌒' : n.kind === 'finish' ? '⚑' : '▦');
     const html = notes
       .slice(0, 3)
-      .map((n, i) => `<div class="${i === 0 ? 'now' : ''} ${n.grade ? `g${n.grade}` : ''}"><span class="icon">${icon(n)}</span> ${n.label}</div>`)
-      .join('') + (missingVoice ? '<div class="hint">Ingen svensk eller engelsk röst i webbläsaren, noterna visas bara här</div>' : '');
+      .map((n, i) => `<div class="${i === 0 ? 'now' : ''} ${n.grade ? `g${n.grade}` : ''}"><span class="icon">${icon(n)}</span> ${n.label[lang]}</div>`)
+      .join('') + (missingVoice ? `<div class="hint">${t('Ingen svensk eller engelsk röst i webbläsaren, noterna visas bara här', 'No English voice in the browser, the notes are only shown here')}</div>` : '');
     if (this.notes.innerHTML !== html) this.notes.innerHTML = html;
   }
 
@@ -417,8 +418,8 @@ export function resultHtml(timer: StageTimer, previousBest: StageRecord | null) 
   const splits = timer.splits.map((t, i) => `M${i + 1} ${formatTime(t)}${formatDelta(t, previousBest?.splits[i])}`).join(' · ');
   const record = !previousBest || timer.time < previousBest.time;
   const verdict = record
-    ? `<b>Nytt rekord!</b>${previousBest ? ` Förra ${formatTime(previousBest.time)}${formatDelta(timer.time, previousBest.time)}` : ''}`
-    : `Bästa ${formatTime(previousBest.time)}${formatDelta(timer.time, previousBest.time)}`;
+    ? `<b>${t('Nytt rekord!', 'New record!')}</b>${previousBest ? ` ${t('Förra', 'Previous')} ${formatTime(previousBest.time)}${formatDelta(timer.time, previousBest.time)}` : ''}`
+    : `${t('Bästa', 'Best')} ${formatTime(previousBest.time)}${formatDelta(timer.time, previousBest.time)}`;
   return `<div class="result">${formatTime(timer.time)}</div><div>${splits}</div><div>${verdict}</div>`;
 }
 
@@ -433,16 +434,16 @@ function fieldHtml(timer: StageTimer, best: StageRecord | null, field: RoadTime[
   if (!field.length) return '';
   const done = timer.state === 'finished';
   const k = timer.splits.length - 1;
-  if (!done && k < 0) return `<div class="field">${field.length} förare före dig på vägen</div>`;
+  if (!done && k < 0) return `<div class="field">${field.length} ${t('förare före dig på vägen', field.length === 1 ? 'driver ahead of you on the road' : 'drivers ahead of you on the road')}</div>`;
   // The opponents only have a finish time; the split is taken as the same share of it as in your record.
   const frac = done ? 1 : best?.splits[k] && best.time ? best.splits[k]! / best.time : (k + 1) / (timer.splitAt.length + 1);
   const mine = done ? timer.time : timer.splits[k]!;
   const rows = [...field.map((f) => ({ name: f.name, t: f.time * frac })), { name: 'Du', t: mine }].sort((a, b) => a.t - b.t);
   const rival = rows.find((r) => r.name !== 'Du')!.t;
   const html = rows
-    .map((r, i) => (r.name === 'Du' ? `<div class="me">${i + 1}. Du ${formatTime(r.t)}${formatDelta(r.t, rival)}</div>` : `<div>${i + 1}. ${r.name} ${formatTime(r.t)}</div>`))
+    .map((r, i) => (r.name === 'Du' ? `<div class="me">${i + 1}. ${tn(r.name)} ${formatTime(r.t)}${formatDelta(r.t, rival)}</div>` : `<div>${i + 1}. ${r.name} ${formatTime(r.t)}</div>`))
     .join('');
-  return `<div class="field"><div>${done ? 'Mål' : `M${k + 1}`}</div>${html}</div>`;
+  return `<div class="field"><div>${done ? t('Mål', 'Finish') : `M${k + 1}`}</div>${html}</div>`;
 }
 
 function formatDelta(t: number, ref: number | undefined) {

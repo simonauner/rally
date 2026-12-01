@@ -411,8 +411,8 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   const sorted = notes.every((n, i) => i === 0 || notes[i - 1]!.s <= n.s);
   // The tight corner onto the asphalt (control points 285,334 → 309,368) turns right.
   const tight = corners.find((n) => n.grade! <= 2 && n.dir === -1 && n.s < 700);
-  check('pacenotes: corners and order', sorted && corners.length >= 8 && !!tight, `${corners.length} corners, tight: ${tight?.label ?? 'missing'}`);
-  const surfaces = notes.filter((n) => n.kind === 'surface').map((n) => n.label.split(' · ')[0]);
+  check('pacenotes: corners and order', sorted && corners.length >= 8 && !!tight, `${corners.length} corners, tight: ${tight?.label.sv ?? 'missing'}`);
+  const surfaces = notes.filter((n) => n.kind === 'surface').map((n) => n.label.sv.split(' · ')[0]);
   check('pacenotes: surface changes at junctions and the finish', surfaces.join(', ') === 'korsning asfalt, korsning grus, korsning lera, korsning grus' && notes[notes.length - 1]!.kind === 'finish', surfaces.join(', '));
   const english = notes.map((n) => n.speech.en).join(' | ');
   check('pacenotes: English when no Swedish voice is available', notes.every((n) => n.speech.sv && n.speech.en && !/undefined/.test(n.speech.sv + n.speech.en)) && /junction, tarmac/.test(english), notes[0]!.speech.en);
@@ -421,7 +421,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   const firstAfter = caller.update(1000, 50)[0];
   check('pacenotes: skips ahead on teleport', !!firstAfter && firstAfter.s > 1000, `first ${firstAfter?.s.toFixed(0)} m`);
   // A tight corner is called five seconds ahead, and the note before it comes along so the order holds.
-  const note = (kind: PaceNote['kind'], at: number, grade?: number): PaceNote => ({ kind, s: at, end: at, speech: { sv: '', en: '' }, label: '', grade });
+  const note = (kind: PaceNote['kind'], at: number, grade?: number): PaceNote => ({ kind, s: at, end: at, speech: { sv: '', en: '' }, label: { sv: '', en: '' }, grade });
   const early = new NoteCaller([note('crest', 280), note('corner', 300, 2), note('corner', 400, 4)]).update(110, 40);
   check('pacenotes: tight corners are called early', early.map((n) => n.s).join() === '280,300', `at 110 m at 40 m/s: ${early.map((n) => n.s).join(', ')}`);
 }

@@ -1,0 +1,200 @@
+/**
+ * The UI language. A change reloads the page, so texts can be picked once, when the modules load.
+ *
+ * Texts are written in both languages where they are used, with t(). Names that are also identifiers (saved in
+ * the history, records or party rooms, or compared in code) stay Swedish in the data and are translated by tn()
+ * only when shown, so a career synced between devices in different languages stays the same.
+ */
+
+import type { Lang } from './physics/pacenotes';
+
+const KEY = 'rally.lang';
+
+interface Store {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+// Reached through globalThis.window: the sync server (no DOM) imports this through the career rules, and the tests run in Node.
+const storage = () => (globalThis as { window?: { localStorage: Store } }).window?.localStorage;
+
+function read(): Lang | null {
+  try {
+    const v = storage()?.getItem(KEY);
+    return v === 'sv' || v === 'en' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Null until the player has picked a language. */
+export const savedLang = read();
+/** Swedish until picked, so players from before the choice keep it. */
+export const lang: Lang = savedLang ?? 'sv';
+
+/** Saves the choice; true if the page must be reloaded to show it. False in private mode, where it can't be kept. */
+export function saveLanguage(l: Lang): boolean {
+  try {
+    storage()!.setItem(KEY, l);
+  } catch {
+    return false;
+  }
+  return l !== lang;
+}
+
+export const t = <T>(sv: T, en: T): T => (lang === 'en' ? en : sv);
+
+export const locale = t('sv-SE', 'en-GB');
+
+/** A number with the language's decimal mark and a fixed number of decimals. */
+export const decimal = (x: number, digits = 1) => t(x.toFixed(digits).replace('.', ','), x.toFixed(digits));
+
+/** A place in a result: "3:a" or "3rd". */
+export function ordinal(n: number) {
+  const suffix = n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return t(`${n}:a`, `${n}${suffix}`);
+}
+
+/** English for the Swedish names that are identifiers. Place, car, sponsor and driver names stay as they are. */
+export const EN_NAMES: Record<string, string> = {
+  // The player among the rivals.
+  Du: 'You',
+  // Championships.
+  Skogsrallyt: 'Forest Rally',
+  Myrkullarallyt: 'Anthill Rally',
+  Vinterrallyt: 'Winter Rally',
+  Tallmoklassikern: 'Pine Heath Classic',
+  Ljunghedsrallyt: 'Heather Moor Rally',
+  Israllyt: 'Ice Rally',
+  Höstrallyt: 'Autumn Rally',
+  Kustrallyt: 'Coast Rally',
+  Forsrallyt: 'Rapids Rally',
+  Sjörallyt: 'Lake Rally',
+  Träforsrallyt: 'Träfors Rally',
+  // Stages that aren't places.
+  Testbana: 'Test track',
+  'Veckans utmaning': 'Weekly challenge',
+  // Upgrade groups.
+  Motor: 'Engine',
+  Drivlina: 'Drivetrain',
+  Bromsar: 'Brakes',
+  Fjädring: 'Suspension',
+  Kaross: 'Body',
+  Däck: 'Tyres',
+  // Parts.
+  Sportluftfilter: 'Sports air filter',
+  Sportavgassystem: 'Sports exhaust',
+  Racekatalysator: 'Race catalytic converter',
+  'Vassare kamaxlar': 'Hotter camshafts',
+  'Smidda kolvar': 'Forged pistons',
+  Racelåda: 'Race gearbox',
+  Spärrdiff: 'Limited-slip diff',
+  Racebelägg: 'Race brake pads',
+  'Borrade bromsskivor': 'Drilled brake discs',
+  'Större bromsskivor': 'Bigger brake discs',
+  'Ställbara gasstötdämpare': 'Adjustable gas dampers',
+  Sportfjädrar: 'Sports springs',
+  'Ställbara krängningshämmare': 'Adjustable anti-roll bars',
+  Rallydäck: 'Rally tyres',
+  'Justerbar wastegate': 'Adjustable wastegate',
+  'Kortare turboslangar': 'Shorter turbo hoses',
+  'Blow-off-ventil': 'Blow-off valve',
+  'Lättat svänghjul': 'Lightened flywheel',
+  'Större motorblock': 'Bigger engine block',
+  Laddluftkylare: 'Intercooler',
+  'Dubbla förgasare': 'Twin carburettors',
+  'Svetsad diff': 'Welded diff',
+  'Förstärkt handbroms': 'Uprated handbrake',
+  'Snabbare styrväxel': 'Quicker steering rack',
+  'Bakre krängningshämmare': 'Rear anti-roll bar',
+  'Urplockad inredning': 'Stripped interior',
+  'Lätta fälgar': 'Light wheels',
+  Ljusramp: 'Light bar',
+  'Programmerbar motorstyrning': 'Programmable ECU',
+  Tävlingsinsug: 'Competition intake',
+  'Lätt svänghjul': 'Light flywheel',
+  Klolåda: 'Dog box',
+  Lamellspärr: 'Plate diff',
+  Fyrkolvsok: 'Four-pot calipers',
+  'Hydraulisk handbroms': 'Hydraulic handbrake',
+  'Justerbara coilovers': 'Adjustable coilovers',
+  Lättviktskaross: 'Lightweight body',
+  Tävlingsdäck: 'Competition tyres',
+  'Närstegad låda': 'Close-ratio gearbox',
+  'Launch control': 'Launch control',
+  'Separata gasspjäll': 'Individual throttle bodies',
+  'Större laddluftkylare': 'Bigger intercooler',
+  'Högre laddtryck': 'More boost',
+  Antilag: 'Anti-lag',
+  'Justerbar mittdiff': 'Adjustable centre diff',
+  Bromsbalansventil: 'Brake bias valve',
+  Torrsumpssmörjning: 'Dry-sump lubrication',
+  'Lätt turbohjul': 'Light turbo wheel',
+  'Sportläge för automatlådan': 'Sport mode for the automatic',
+  'Lika långa grenrör': 'Equal-length headers',
+  'Kort slutväxelpaket': 'Short final drive',
+  'Lätt bakparti': 'Light rear end',
+  'Sekventiell låda': 'Sequential gearbox',
+  '20-ventilstopp': '20-valve head',
+  'Stor tävlingsturbo': 'Big competition turbo',
+  Kevlarkaross: 'Kevlar body',
+  // Paints.
+  Polarvit: 'Polar white',
+  Midnattsblå: 'Midnight blue',
+  Racinggrön: 'Racing green',
+  Signalgul: 'Signal yellow',
+  Tävlingsröd: 'Competition red',
+  Lavaorange: 'Lava orange',
+  Mattsvart: 'Matt black',
+  Guld: 'Gold',
+  // Liveries.
+  Fabriksteamet: 'Works team',
+  'Svarta turbon': 'The black turbo',
+  Bruksteamet: 'Ironworks team',
+  Kitcar: 'Kit car',
+  Klassiker: 'Classic',
+  'Grupp A': 'Group A',
+  'Tre ränder': 'Three stripes',
+  'Grupp B': 'Group B',
+  Stjärnblå: 'Star blue',
+  Följebilen: 'Course car',
+  // Medals.
+  guld: 'gold',
+  silver: 'silver',
+  brons: 'bronze',
+  // Surfaces, tyres and weather.
+  Asfalt: 'Tarmac',
+  Grus: 'Gravel',
+  Lera: 'Mud',
+  Snö: 'Snow',
+  Snövall: 'Snowbank',
+  Vatten: 'Water',
+  Asfaltsdäck: 'Tarmac tyres',
+  Grusdäck: 'Gravel tyres',
+  Vinterdäck: 'Winter tyres',
+  uppehåll: 'dry',
+  regn: 'rain',
+  dimma: 'fog',
+  snöfall: 'snowfall',
+  // Cameras.
+  'bakifrån nära': 'chase, close',
+  'bakifrån långt': 'chase, far',
+  motorhuv: 'bonnet',
+  förarvy: 'driver view',
+  uppifrån: 'top down',
+  'sidovy (skador)': 'side (damage)',
+};
+
+/**
+ * An identifier as shown to the player: a name in EN_NAMES, or a text built from them the way the history saves
+ * it (a reversed stage, a paint or livery, a weekly placing). Anything else, such as a place name, is returned as it is.
+ */
+export function tn(name: string): string {
+  if (lang === 'sv') return name;
+  const known = Object.hasOwn(EN_NAMES, name) ? EN_NAMES[name] : undefined;
+  if (known) return known;
+  const prefixed = /^(Lack|Tävlingsdekor): (.*)$/.exec(name);
+  if (prefixed) return `${prefixed[1] === 'Lack' ? 'Paint' : 'Livery'}: ${tn(prefixed[2]!)}`;
+  const placing = /^(\d+):a av (\d+)$/.exec(name);
+  if (placing) return `${ordinal(Number(placing[1]))} of ${placing[2]}`;
+  return name.replace(/ baklänges$/, ' reverse');
+}

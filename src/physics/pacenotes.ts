@@ -1,7 +1,7 @@
 import type { Stage } from './stage';
 import type { SurfaceId } from './surfaces';
 
-/** Swedish, or English when the browser has no Swedish voice. */
+/** The languages of the notes, and of the UI (i18n.ts). */
 export type Lang = 'sv' | 'en';
 
 export type NoteKind = 'corner' | 'crest' | 'surface' | 'finish';
@@ -13,8 +13,8 @@ export interface PaceNote {
   end: number;
   /** Spoken text per language, e.g. "vänster fyra lång, hundra". */
   speech: Record<Lang, string>;
-  /** Short text for the screen, e.g. "V4 lång · 100". */
-  label: string;
+  /** Short text for the screen per language, e.g. "V4 lång · 100". */
+  label: Record<Lang, string>;
   /** 1 = left, -1 = right (corners only). */
   dir?: number;
   /** 1 = tightest, 6 = fastest (corners only). */
@@ -39,6 +39,8 @@ const WORDS = {
   sv: {
     left: 'vänster',
     right: 'höger',
+    leftShort: 'V',
+    rightShort: 'H',
     grades: ['', 'ett', 'två', 'tre', 'fyra', 'fem', 'sex'],
     long: 'lång',
     crest: 'krön',
@@ -50,6 +52,8 @@ const WORDS = {
   en: {
     left: 'left',
     right: 'right',
+    leftShort: 'L',
+    rightShort: 'R',
     grades: ['', 'one', 'two', 'three', 'four', 'five', 'six'],
     long: 'long',
     crest: 'crest',
@@ -103,7 +107,7 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
       dir,
       grade,
       speech: speak((w) => `${dir > 0 ? w.left : w.right} ${w.grades[grade]}${long ? ` ${w.long}` : ''}`),
-      label: `${dir > 0 ? 'V' : 'H'}${grade}${long ? ' lång' : ''}`,
+      label: speak((w) => `${dir > 0 ? w.leftShort : w.rightShort}${grade}${long ? ` ${w.long}` : ''}`),
     });
   }
 
@@ -112,7 +116,7 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
   for (let i = CREST_SPAN; i < n - CREST_SPAN; i++) {
     const drop = stage.ys[i - CREST_SPAN]! + stage.ys[i + CREST_SPAN]! - 2 * stage.ys[i]!;
     if (drop < -CREST_DROP && i - lastCrest > 40 && i > startS && i < finishS) {
-      notes.push({ kind: 'crest', s: i - 5, end: i + 5, speech: speak((w) => w.crest), label: 'krön' });
+      notes.push({ kind: 'crest', s: i - 5, end: i + 5, speech: speak((w) => w.crest), label: speak((w) => w.crest) });
       lastCrest = i;
     }
   }
@@ -122,19 +126,18 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
   for (let i = 1; i < n; i++) {
     if (stage.surfaces[i] === stage.surfaces[i - 1] || i < startS || i > finishS) continue;
     const surface = stage.surfaces[i]!;
-    const word = WORDS.sv.surfaces[surface];
     const atJunction = junctions.some((js) => Math.abs(js - i) < JUNCTION_GAP);
     notes.push({
       kind: 'surface',
       s: i,
       end: i,
       speech: speak((w) => (atJunction ? `${w.junction}, ${w.surfaces[surface]}` : w.surfaces[surface])),
-      label: atJunction ? `korsning ${word}` : word,
+      label: speak((w) => (atJunction ? `${w.junction} ${w.surfaces[surface]}` : w.surfaces[surface])),
     });
   }
 
   // A loop has no finish.
-  if (Number.isFinite(finishS)) notes.push({ kind: 'finish', s: finishS, end: finishS, speech: speak((w) => w.finish), label: 'mål' });
+  if (Number.isFinite(finishS)) notes.push({ kind: 'finish', s: finishS, end: finishS, speech: speak((w) => w.finish), label: speak((w) => w.finish) });
   notes.sort((x, y) => x.s - y.s);
 
   // Distance from where everything so far ends to the next note, rounded down to 50 m.
@@ -143,8 +146,10 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
     end = Math.max(end, notes[i]!.end);
     const gap = Math.min(300, Math.floor((notes[i + 1]!.s - end) / 50) * 50);
     if (gap < 50) continue;
-    for (const lang of ['sv', 'en'] as const) notes[i]!.speech[lang] += `, ${WORDS[lang].distances[gap]}`;
-    notes[i]!.label += ` · ${gap}`;
+    for (const lang of ['sv', 'en'] as const) {
+      notes[i]!.speech[lang] += `, ${WORDS[lang].distances[gap]}`;
+      notes[i]!.label[lang] += ` · ${gap}`;
+    }
   }
   return notes;
 }

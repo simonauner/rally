@@ -4,6 +4,7 @@
  */
 
 import { MAX_HISTORY, type CareerState, type HistoryEntry } from '../account/protocol';
+import { locale, t } from '../i18n';
 import { CARS, type CarParams, type Livery, type Sponsor } from '../physics/params';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { FULL_STAGES } from '../physics/stage';
@@ -123,7 +124,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Sportluftfilter',
     price: 800,
-    effect: '+2 % vridmoment',
+    effect: t('+2 % vridmoment', '+2% torque'),
     apply: (p) => torque(p, () => 1.02),
   },
   {
@@ -133,7 +134,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Sportavgassystem',
     price: 2000,
-    effect: '+4 % vridmoment över 3 500 rpm',
+    effect: t('+4 % vridmoment över 3 500 rpm', '+4% torque above 3,500 rpm'),
     apply: (p) => torque(p, (rpm) => (rpm >= 3500 ? 1.04 : 1.01)),
   },
   {
@@ -143,7 +144,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Racekatalysator',
     price: 1500,
-    effect: '+3 % vridmoment över 3 500 rpm',
+    effect: t('+3 % vridmoment över 3 500 rpm', '+3% torque above 3,500 rpm'),
     apply: (p) => torque(p, (rpm) => (rpm >= 3500 ? 1.03 : 1)),
   },
   {
@@ -153,7 +154,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Vassare kamaxlar',
     price: 3500,
-    effect: '+8 % vridmoment över 4 500 rpm, −4 % under 2 500',
+    effect: t('+8 % vridmoment över 4 500 rpm, −4 % under 2 500', '+8% torque above 4,500 rpm, −4% below 2,500'),
     apply: (p) => torque(p, (rpm) => (rpm >= 4500 ? 1.08 : rpm < 2500 ? 0.96 : 1.02)),
   },
   {
@@ -163,7 +164,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Smidda kolvar',
     price: 4500,
-    effect: 'Varvtaket höjs 500 rpm',
+    effect: t('Varvtaket höjs 500 rpm', 'Raises the rev limit by 500 rpm'),
     apply: (p) => {
       p.engine = { ...p.engine, limiterRpm: p.engine.limiterRpm + 500 };
       p.gearbox = { ...p.gearbox, upshiftRpm: p.gearbox.upshiftRpm + 400 };
@@ -176,7 +177,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Racelåda',
     price: 5000,
-    effect: 'Snabbare växlingar och 6 % kortare slutväxel',
+    effect: t('Snabbare växlingar och 6 % kortare slutväxel', 'Faster shifts and a 6% shorter final drive'),
     apply: (p) => {
       p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.6, final: p.gearbox.final * 1.06 };
     },
@@ -188,7 +189,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Spärrdiff',
     price: 4000,
-    effect: 'Hårdare låsning: mindre spinn på innerhjulet ut ur kurvor',
+    effect: t('Hårdare låsning: mindre spinn på innerhjulet ut ur kurvor', 'Locks harder: less inside wheelspin out of corners'),
     apply: (p) => {
       p.diff = { lock: Math.max(p.diff.lock, 0.6), preload: Math.max(p.diff.preload, 80) };
     },
@@ -200,7 +201,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Bromsar',
     name: 'Racebelägg',
     price: 1000,
-    effect: 'Tål 120 °C mer innan bromsarna börjar tappa',
+    effect: t('Tål 120 °C mer innan bromsarna börjar tappa', 'Takes 120 °C more before the brakes start to fade'),
     apply: (p) => {
       p.brake = { ...p.brake, fadeTemp: p.brake.fadeTemp + 120 };
     },
@@ -212,7 +213,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Bromsar',
     name: 'Borrade bromsskivor',
     price: 1500,
-    effect: '+40 % kylning: bromsarna svalnar fortare mellan kurvorna',
+    effect: t('+40 % kylning: bromsarna svalnar fortare mellan kurvorna', '+40% cooling: the brakes cool faster between corners'),
     apply: (p) => {
       p.brake = { ...p.brake, cooling: p.brake.cooling * 1.4 };
     },
@@ -224,7 +225,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Bromsar',
     name: 'Större bromsskivor',
     price: 3000,
-    effect: '+40 % värmekapacitet: tål fler hårda inbromsningar i rad',
+    effect: t('+40 % värmekapacitet: tål fler hårda inbromsningar i rad', '+40% heat capacity: takes more hard stops in a row'),
     apply: (p) => {
       p.brake = { ...p.brake, capacity: p.brake.capacity * 1.4 };
     },
@@ -236,11 +237,11 @@ export const UPGRADES: Upgrade[] = [
     group: 'Fjädring',
     name: 'Ställbara gasstötdämpare',
     price: 2500,
-    effect: 'Dämpningen ställs i garaget: mjuk för gropig grus och snö, hård för jämna vägar',
+    effect: t('Dämpningen ställs i garaget: mjuk för gropig grus och snö, hård för jämna vägar', 'Damping set in the garage: soft for rough gravel and snow, hard for smooth roads'),
     settings: [
-      { name: 'Medel', effect: '+15 % dämpning' },
-      { name: 'Mjuk', effect: '+5 % dämpning: följer gropar och krön' },
-      { name: 'Hård', effect: '+25 % dämpning: kränger och nickar mindre' },
+      { name: t('Medel', 'Medium'), effect: t('+15 % dämpning', '+15% damping') },
+      { name: t('Mjuk', 'Soft'), effect: t('+5 % dämpning: följer gropar och krön', '+5% damping: follows bumps and crests') },
+      { name: t('Hård', 'Hard'), effect: t('+25 % dämpning: kränger och nickar mindre', '+25% damping: less roll and pitch') },
     ],
     apply: (p, s) => {
       const d = [1.15, 1.05, 1.25][s]!;
@@ -254,7 +255,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Fjädring',
     name: 'Sportfjädrar',
     price: 2000,
-    effect: '+12 % fjäderkonstant',
+    effect: t('+12 % fjäderkonstant', '+12% spring rate'),
     apply: (p) => {
       p.susp = { ...p.susp, kFront: p.susp.kFront * 1.12, kRear: p.susp.kRear * 1.12 };
     },
@@ -266,11 +267,11 @@ export const UPGRADES: Upgrade[] = [
     group: 'Fjädring',
     name: 'Ställbara krängningshämmare',
     price: 1500,
-    effect: 'Ställs i garaget: styvare fram ger understyrning, styvare bak överstyrning',
+    effect: t('Ställs i garaget: styvare fram ger understyrning, styvare bak överstyrning', 'Set in the garage: stiffer front gives understeer, stiffer rear oversteer'),
     settings: [
-      { name: 'Båda', effect: '+25 % krängningsstyvhet fram och bak' },
-      { name: 'Fram', effect: '+40 % fram: stabil och förutsägbar, men understyr' },
-      { name: 'Bak', effect: '+40 % bak: vrider in villigt, men bakvagnen släpper lättare' },
+      { name: t('Båda', 'Both'), effect: t('+25 % krängningsstyvhet fram och bak', '+25% roll stiffness front and rear') },
+      { name: t('Fram', 'Front'), effect: t('+40 % fram: stabil och förutsägbar, men understyr', '+40% front: stable and predictable, but understeers') },
+      { name: t('Bak', 'Rear'), effect: t('+40 % bak: vrider in villigt, men bakvagnen släpper lättare', '+40% rear: turns in willingly, but the rear lets go more easily') },
     ],
     apply: (p, s) => {
       const [f, r] = ([[1.25, 1.25], [1.4, 1], [1, 1.4]] as const)[s]!;
@@ -284,7 +285,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Däck',
     name: 'Rallydäck',
     price: 6000,
-    effect: '+6 % grepp',
+    effect: t('+6 % grepp', '+6% grip'),
     apply: (p) => {
       p.gripScale *= 1.06;
     },
@@ -296,12 +297,12 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Justerbar wastegate',
     price: 3000,
-    effect: 'Laddtrycket ställs i garaget: högre tryck ger mer effekt men längre turbohål',
+    effect: t('Laddtrycket ställs i garaget: högre tryck ger mer effekt men längre turbohål', 'Boost set in the garage: more boost gives more power but more turbo lag'),
     fits: turbo,
     settings: [
-      { name: 'Medel', effect: '+8 % vridmoment över 3 500 rpm' },
-      { name: 'Lågt', effect: '+3 % vridmoment över 3 500 rpm, och laddtrycket byggs upp 10 % snabbare' },
-      { name: 'Högt', effect: '+12 % vridmoment över 3 500 rpm, men laddtrycket byggs upp 15 % långsammare' },
+      { name: t('Medel', 'Medium'), effect: t('+8 % vridmoment över 3 500 rpm', '+8% torque above 3,500 rpm') },
+      { name: t('Lågt', 'Low'), effect: t('+3 % vridmoment över 3 500 rpm, och laddtrycket byggs upp 10 % snabbare', '+3% torque above 3,500 rpm, and boost builds 10% faster') },
+      { name: t('Högt', 'High'), effect: t('+12 % vridmoment över 3 500 rpm, men laddtrycket byggs upp 15 % långsammare', '+12% torque above 3,500 rpm, but boost builds 15% slower') },
     ],
     apply: (p, s) => {
       const [t, bar, spool] = ([[1.08, 1.15, 1], [1.03, 1.05, 0.9], [1.12, 1.25, 1.15]] as const)[s]!;
@@ -316,7 +317,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Kortare turboslangar',
     price: 2000,
-    effect: 'Laddtrycket byggs upp 20 % snabbare',
+    effect: t('Laddtrycket byggs upp 20 % snabbare', 'Boost builds 20% faster'),
     fits: turbo,
     apply: (p) => tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.8 }),
   },
@@ -327,7 +328,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Blow-off-ventil',
     price: 500,
-    effect: 'Bara ljud: släpper ut laddtrycket med ett pys när du växlar eller lyfter av',
+    effect: t('Bara ljud: släpper ut laddtrycket med ett pys när du växlar eller lyfter av', 'Sound only: vents the boost with a hiss when you shift or lift off'),
     fits: turbo,
     apply: (p) => tuneTurbo(p, { vents: true }),
   },
@@ -338,7 +339,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Lättat svänghjul',
     price: 1500,
-    effect: 'Motorn varvar upp och ner 15 % snabbare',
+    effect: t('Motorn varvar upp och ner 15 % snabbare', 'The engine revs up and down 15% faster'),
     apply: (p) => {
       p.engine = { ...p.engine, inertia: p.engine.inertia * 0.85 };
     },
@@ -350,7 +351,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Större motorblock',
     price: 4000,
-    effect: '2,3 liter: +10 % vridmoment under 4 000 rpm, +3 % över',
+    effect: t('2,3 liter: +10 % vridmoment under 4 000 rpm, +3 % över', '2.3 litres: +10% torque below 4,000 rpm, +3% above'),
     fits: only('Kvarn 240 GL'),
     apply: (p) => torque(p, (rpm) => (rpm < 4000 ? 1.1 : 1.03)),
   },
@@ -361,7 +362,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Laddluftkylare',
     price: 2500,
-    effect: '+6 % vridmoment mellan 3 000 och 6 000 rpm',
+    effect: t('+6 % vridmoment mellan 3 000 och 6 000 rpm', '+6% torque between 3,000 and 6,000 rpm'),
     fits: only('Kvarn 240 Turbo'),
     apply: (p) => torque(p, (rpm) => (rpm >= 3000 && rpm <= 6000 ? 1.06 : 1.02)),
   },
@@ -372,7 +373,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Dubbla förgasare',
     price: 3000,
-    effect: '+6 % vridmoment över 4 000 rpm',
+    effect: t('+6 % vridmoment över 4 000 rpm', '+6% torque above 4,000 rpm'),
     fits: only('Ljung 1600 S'),
     apply: (p) => torque(p, (rpm) => (rpm >= 4000 ? 1.06 : 1)),
   },
@@ -383,7 +384,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Svetsad diff',
     price: 1000,
-    effect: 'Helt låst bakaxel: drar som tusan ut ur kurvorna men vill gå rakt fram in i dem',
+    effect: t('Helt låst bakaxel: drar som tusan ut ur kurvorna men vill gå rakt fram in i dem', 'Fully locked rear axle: pulls like mad out of corners but wants to go straight on into them'),
     fits: rwd,
     apply: (p) => {
       p.diff = { lock: 1, preload: 200 };
@@ -396,7 +397,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Bromsar',
     name: 'Förstärkt handbroms',
     price: 1000,
-    effect: '+20 % handbroms',
+    effect: t('+20 % handbroms', '+20% handbrake'),
     apply: (p) => {
       p.brake = { ...p.brake, handbrake: p.brake.handbrake * 1.2 };
     },
@@ -408,7 +409,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Fjädring',
     name: 'Snabbare styrväxel',
     price: 2000,
-    effect: 'Hjulen vrids 20 % snabbare och lite längre',
+    effect: t('Hjulen vrids 20 % snabbare och lite längre', 'The wheels turn 20% faster and a little further'),
     apply: (p) => {
       p.steer = { ...p.steer, rate: p.steer.rate * 1.2, centerRate: p.steer.centerRate * 1.2, maxAngle: p.steer.maxAngle + 0.03 };
     },
@@ -420,7 +421,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Fjädring',
     name: 'Bakre krängningshämmare',
     price: 1500,
-    effect: '+40 % krängningsstyvhet bak: bakvagnen hjälper till att vrida bilen',
+    effect: t('+40 % krängningsstyvhet bak: bakvagnen hjälper till att vrida bilen', '+40% rear roll stiffness: the rear helps turn the car'),
     fits: fwd,
     apply: (p) => {
       p.susp = { ...p.susp, arbRear: p.susp.arbRear * 1.4 };
@@ -433,7 +434,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Kaross',
     name: 'Urplockad inredning',
     price: 2000,
-    effect: '−25 kg: baksäte, mattor och isolering ut',
+    effect: t('−25 kg: baksäte, mattor och isolering ut', '−25 kg: rear seat, carpets and sound deadening out'),
     apply: (p) => lighten(p, 25),
   },
   {
@@ -443,7 +444,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Däck',
     name: 'Lätta fälgar',
     price: 2500,
-    effect: '−20 % tröghet i hjulen: accelererar och bromsar skarpare',
+    effect: t('−20 % tröghet i hjulen: accelererar och bromsar skarpare', '−20% wheel inertia: sharper acceleration and braking'),
     apply: (p) => {
       p.wheelInertia *= 0.8;
     },
@@ -455,7 +456,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Kaross',
     name: 'Ljusramp',
     price: 2500,
-    effect: 'Fyra extraljus på taket. Släcks bara av takskador, inte när fronten krockas',
+    effect: t('Fyra extraljus på taket. Släcks bara av takskador, inte när fronten krockas', 'Four extra lamps on the roof. Only roof damage knocks them out, not a crash at the front'),
     apply: (p) => {
       p.lightBar = true;
     },
@@ -468,11 +469,11 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Programmerbar motorstyrning',
     price: 6000,
-    effect: 'Motorkartan väljs i garaget: mjuk för halt underlag, aggressiv för fart',
+    effect: t('Motorkartan väljs i garaget: mjuk för halt underlag, aggressiv för fart', 'Engine map chosen in the garage: soft for slippery surfaces, aggressive for speed'),
     settings: [
-      { name: 'Standard', effect: '+5 % vridmoment över 3 000 rpm' },
-      { name: 'Mjuk', effect: '−8 % vridmoment under 4 000 rpm: lättare att hålla greppet på is och lera' },
-      { name: 'Aggressiv', effect: '+9 % vridmoment över 4 500 rpm, men −3 % under 3 000' },
+      { name: t('Standard', 'Standard'), effect: t('+5 % vridmoment över 3 000 rpm', '+5% torque above 3,000 rpm') },
+      { name: t('Mjuk', 'Soft'), effect: t('−8 % vridmoment under 4 000 rpm: lättare att hålla greppet på is och lera', '−8% torque below 4,000 rpm: easier to keep grip on ice and mud') },
+      { name: t('Aggressiv', 'Aggressive'), effect: t('+9 % vridmoment över 4 500 rpm, men −3 % under 3 000', '+9% torque above 4,500 rpm, but −3% below 3,000') },
     ],
     apply: (p, s) =>
       torque(p, [(rpm: number) => (rpm >= 3000 ? 1.05 : 1), (rpm: number) => (rpm < 4000 ? 0.92 : 1.03), (rpm: number) => (rpm >= 4500 ? 1.09 : rpm < 3000 ? 0.97 : 1.03)][s]!),
@@ -484,7 +485,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Tävlingsinsug',
     price: 4000,
-    effect: '+3 % vridmoment',
+    effect: t('+3 % vridmoment', '+3% torque'),
     apply: (p) => torque(p, () => 1.03),
   },
   {
@@ -494,7 +495,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Lätt svänghjul',
     price: 3500,
-    effect: 'Motorn varvar upp och ner 30 % snabbare',
+    effect: t('Motorn varvar upp och ner 30 % snabbare', 'The engine revs up and down 30% faster'),
     apply: (p) => {
       p.engine = { ...p.engine, inertia: p.engine.inertia * 0.7 };
     },
@@ -506,7 +507,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Klolåda',
     price: 9000,
-    effect: 'Växlar på halva tiden',
+    effect: t('Växlar på halva tiden', 'Shifts in half the time'),
     apply: (p) => {
       p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.5 };
     },
@@ -518,12 +519,12 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Lamellspärr',
     price: 7000,
-    effect: 'Låsningen ställs i garaget med fler eller färre lameller',
+    effect: t('Låsningen ställs i garaget med fler eller färre lameller', 'Lock set in the garage with more or fewer plates'),
     // Locks both the front and rear axle on a 4WD car and only makes it understeer more.
     fits: (p) => !awd(p),
     settings: [
-      { name: 'Hård', effect: 'Nästan låst diff: drar rakt ut ur kurvorna men vill gå rakt fram' },
-      { name: 'Mjuk', effect: 'Mindre låsning: vrider in lättare, men innerhjulet spinner mer' },
+      { name: t('Hård', 'Hard'), effect: t('Nästan låst diff: drar rakt ut ur kurvorna men vill gå rakt fram', 'Nearly locked diff: pulls straight out of corners but wants to go straight on') },
+      { name: t('Mjuk', 'Soft'), effect: t('Mindre låsning: vrider in lättare, men innerhjulet spinner mer', 'Less lock: turns in more easily, but the inside wheel spins more') },
     ],
     apply: (p, s) => {
       const [lock, preload] = s === 1 ? [0.6, 80] : [0.75, 120];
@@ -537,7 +538,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Bromsar',
     name: 'Fyrkolvsok',
     price: 5000,
-    effect: '+25 % värmekapacitet och tål 80 °C mer innan bromsarna börjar tappa',
+    effect: t('+25 % värmekapacitet och tål 80 °C mer innan bromsarna börjar tappa', '+25% heat capacity and takes 80 °C more before the brakes start to fade'),
     apply: (p) => {
       p.brake = { ...p.brake, capacity: p.brake.capacity * 1.25, fadeTemp: p.brake.fadeTemp + 80 };
     },
@@ -549,7 +550,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Bromsar',
     name: 'Hydraulisk handbroms',
     price: 2500,
-    effect: '+40 % handbroms: låser bakhjulen direkt',
+    effect: t('+40 % handbroms: låser bakhjulen direkt', '+40% handbrake: locks the rear wheels at once'),
     apply: (p) => {
       p.brake = { ...p.brake, handbrake: p.brake.handbrake * 1.4 };
     },
@@ -561,12 +562,12 @@ export const UPGRADES: Upgrade[] = [
     group: 'Fjädring',
     name: 'Justerbara coilovers',
     price: 8000,
-    effect: '+10 % fjäderkonstant. Dämpningen ställs i garaget: mjuk för gropig grus och snö, hård för jämna vägar',
+    effect: t('+10 % fjäderkonstant. Dämpningen ställs i garaget: mjuk för gropig grus och snö, hård för jämna vägar', '+10% spring rate. Damping set in the garage: soft for rough gravel and snow, hard for smooth roads'),
     // A spring's rate is fixed; only the damping is adjustable, as on the real thing.
     settings: [
-      { name: 'Medel', effect: '+20 % dämpning' },
-      { name: 'Mjuk', effect: '+5 % dämpning: följer gropar och krön' },
-      { name: 'Hård', effect: '+35 % dämpning: kränger och nickar mindre' },
+      { name: t('Medel', 'Medium'), effect: t('+20 % dämpning', '+20% damping') },
+      { name: t('Mjuk', 'Soft'), effect: t('+5 % dämpning: följer gropar och krön', '+5% damping: follows bumps and crests') },
+      { name: t('Hård', 'Hard'), effect: t('+35 % dämpning: kränger och nickar mindre', '+35% damping: less roll and pitch') },
     ],
     apply: (p, s) => {
       const d = [1.2, 1.05, 1.35][s]!;
@@ -580,7 +581,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Kaross',
     name: 'Lättviktskaross',
     price: 7000,
-    effect: '−50 kg: tunnare plåt och plexiglasrutor',
+    effect: t('−50 kg: tunnare plåt och plexiglasrutor', '−50 kg: thinner panels and perspex windows'),
     apply: (p) => lighten(p, 50),
   },
   {
@@ -590,7 +591,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Däck',
     name: 'Tävlingsdäck',
     price: 12000,
-    effect: '+6 % grepp',
+    effect: t('+6 % grepp', '+6% grip'),
     apply: (p) => {
       p.gripScale *= 1.06;
     },
@@ -602,7 +603,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Närstegad låda',
     price: 7500,
-    effect: 'Tätare växlar: varvet faller mindre i varje växling, men lägre fart i ettan',
+    effect: t('Tätare växlar: varvet faller mindre i varje växling, men lägre fart i ettan', 'Closer gears: the revs drop less at each shift, but a lower speed in first'),
     // The top gear stays, the lower ones move closer to it.
     apply: (p) => {
       const top = p.gearbox.ratios.at(-1)!;
@@ -616,7 +617,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Launch control',
     price: 4000,
-    effect: 'Håller 800 rpm mer vid start och kopplingen tar senare',
+    effect: t('Håller 800 rpm mer vid start och kopplingen tar senare', 'Holds 800 rpm more at the start and the clutch bites later'),
     apply: (p) => {
       p.engine = { ...p.engine, launchRpm: p.engine.launchRpm + 800, clutchLockRpm: p.engine.clutchLockRpm + 400 };
     },
@@ -629,7 +630,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Separata gasspjäll',
     price: 6500,
-    effect: '+7 % vridmoment över 5 000 rpm',
+    effect: t('+7 % vridmoment över 5 000 rpm', '+7% torque above 5,000 rpm'),
     fits: (p) => !turbo(p),
     apply: (p) => torque(p, (rpm) => (rpm >= 5000 ? 1.07 : 1.01)),
   },
@@ -640,7 +641,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Större laddluftkylare',
     price: 5000,
-    effect: '+6 % vridmoment mellan 3 000 och 6 000 rpm',
+    effect: t('+6 % vridmoment mellan 3 000 och 6 000 rpm', '+6% torque between 3,000 and 6,000 rpm'),
     fits: turbo,
     apply: (p) => torque(p, (rpm) => (rpm >= 3000 && rpm <= 6000 ? 1.06 : 1.02)),
   },
@@ -651,7 +652,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Högre laddtryck',
     price: 8000,
-    effect: '+10 % vridmoment över 3 500 rpm',
+    effect: t('+10 % vridmoment över 3 500 rpm', '+10% torque above 3,500 rpm'),
     fits: turbo,
     apply: (p) => {
       torque(p, (rpm) => (rpm >= 3500 ? 1.1 : 1));
@@ -665,7 +666,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Antilag',
     price: 12000,
-    effect: 'Håller laddtrycket när du lyfter av gasen, och +15 % vridmoment under 3 500 rpm',
+    effect: t('Håller laddtrycket när du lyfter av gasen, och +15 % vridmoment under 3 500 rpm', 'Holds the boost when you lift off, and +15% torque below 3,500 rpm'),
     fits: rallyTurbo,
     apply: (p) => {
       tuneTurbo(p, { antilag: 0.8 });
@@ -679,7 +680,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Blow-off-ventil',
     price: 1000,
-    effect: 'Bara ljud: släpper ut laddtrycket med ett pys när du växlar eller lyfter av. Hörs inte med antilag, som håller kvar trycket',
+    effect: t('Bara ljud: släpper ut laddtrycket med ett pys när du växlar eller lyfter av. Hörs inte med antilag, som håller kvar trycket', "Sound only: vents the boost with a hiss when you shift or lift off. Can't be heard with anti-lag, which holds the boost"),
     fits: rallyTurbo,
     apply: (p) => tuneTurbo(p, { vents: true }),
   },
@@ -690,11 +691,11 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Justerbar mittdiff',
     price: 8000,
-    effect: 'Ställbar i garaget: bakvriden som vrider in på gas, eller stabil som drar rakt',
+    effect: t('Ställbar i garaget: bakvriden som vrider in på gas, eller stabil som drar rakt', 'Set in the garage: rear-biased to turn in on the throttle, or stable to pull straight'),
     fits: awd,
     settings: [
-      { name: 'Bakvriden', effect: 'Mer moment bak och hårdare låsning: vrider in på gas' },
-      { name: 'Stabil', effect: 'Mer moment fram och nästan låst: drar rakt och lugnt ut ur kurvorna, men understyr' },
+      { name: t('Bakvriden', 'Rear-biased'), effect: t('Mer moment bak och hårdare låsning: vrider in på gas', 'More torque to the rear and more lock: turns in on the throttle') },
+      { name: t('Stabil', 'Stable'), effect: t('Mer moment fram och nästan låst: drar rakt och lugnt ut ur kurvorna, men understyr', 'More torque to the front and nearly locked: pulls straight and calmly out of corners, but understeers') },
     ],
     apply: (p, s) => {
       const c = p.centerDiff!;
@@ -714,11 +715,11 @@ export const UPGRADES: Upgrade[] = [
     group: 'Bromsar',
     name: 'Bromsbalansventil',
     price: 3000,
-    effect: 'Ställbar i garaget: mer broms bak eller fram',
+    effect: t('Ställbar i garaget: mer broms bak eller fram', 'Set in the garage: more braking at the rear or the front'),
     fits: rwd,
     settings: [
-      { name: 'Bak', effect: 'Mer broms bak: vrider in när du bromsar i kurvan' },
-      { name: 'Fram', effect: 'Mer broms fram: stabil under hård inbromsning, men svårare att vrida in' },
+      { name: t('Bak', 'Rear'), effect: t('Mer broms bak: vrider in när du bromsar i kurvan', 'More rear braking: turns in when you brake in the corner') },
+      { name: t('Fram', 'Front'), effect: t('Mer broms fram: stabil under hård inbromsning, men svårare att vrida in', 'More front braking: stable under hard braking, but harder to turn in') },
     ],
     apply: (p, s) => {
       p.brake = { ...p.brake, bias: p.brake.bias + (s === 1 ? 0.05 : -0.05) };
@@ -731,7 +732,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Fjädring',
     name: 'Bakre krängningshämmare',
     price: 3000,
-    effect: '+40 % krängningsstyvhet bak: bakvagnen hjälper till att vrida bilen',
+    effect: t('+40 % krängningsstyvhet bak: bakvagnen hjälper till att vrida bilen', '+40% rear roll stiffness: the rear helps turn the car'),
     fits: fwd,
     apply: (p) => {
       p.susp = { ...p.susp, arbRear: p.susp.arbRear * 1.4 };
@@ -745,7 +746,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Torrsumpssmörjning',
     price: 6000,
-    effect: 'Motorn sitter 3 cm lägre: tyngdpunkten sänks och bilen kränger mindre',
+    effect: t('Motorn sitter 3 cm lägre: tyngdpunkten sänks och bilen kränger mindre', 'The engine sits 3 cm lower: a lower centre of gravity and less body roll'),
     fits: only('Henry 1800 RS'),
     // The centre of mass moves down in the body, so everything else is 3 cm higher relative to it.
     apply: (p) => {
@@ -762,7 +763,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Lätt turbohjul',
     price: 6000,
-    effect: 'Laddtrycket byggs upp 25 % snabbare',
+    effect: t('Laddtrycket byggs upp 25 % snabbare', 'Boost builds 25% faster'),
     fits: only('Henry 2.0 Turbo 4x4'),
     apply: (p) => tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.75 }),
   },
@@ -773,7 +774,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Sportläge för automatlådan',
     price: 3500,
-    effect: 'Växlar 40 % snabbare och håller växeln 300 rpm längre',
+    effect: t('Växlar 40 % snabbare och håller växeln 300 rpm längre', 'Shifts 40% faster and holds the gear 300 rpm longer'),
     fits: only('Kvarn Terra 2.0T AWD'),
     apply: (p) => {
       p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.6, upshiftRpm: p.gearbox.upshiftRpm + 300 };
@@ -786,7 +787,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Lika långa grenrör',
     price: 7000,
-    effect: '+6 % vridmoment mellan 3 000 och 5 000 rpm, och laddtrycket byggs upp 20 % snabbare',
+    effect: t('+6 % vridmoment mellan 3 000 och 5 000 rpm, och laddtrycket byggs upp 20 % snabbare', '+6% torque between 3,000 and 5,000 rpm, and boost builds 20% faster'),
     fits: only('Sora 2.0 Turbo'),
     apply: (p) => {
       torque(p, (rpm) => (rpm >= 3000 && rpm <= 5000 ? 1.06 : 1));
@@ -800,7 +801,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Kort slutväxelpaket',
     price: 4500,
-    effect: '8 % kortare slutväxel: drar starkare men når toppfarten tidigare',
+    effect: t('8 % kortare slutväxel: drar starkare men når toppfarten tidigare', '8% shorter final drive: pulls harder but reaches top speed sooner'),
     fits: only('Hoshi 2.0 4WD'),
     apply: (p) => {
       p.gearbox = { ...p.gearbox, final: p.gearbox.final * 1.08 };
@@ -813,7 +814,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Kaross',
     name: 'Lätt bakparti',
     price: 6000,
-    effect: '−35 kg i baklucka och bakre skärmar: vrider sig ännu villigare',
+    effect: t('−35 kg i baklucka och bakre skärmar: vrider sig ännu villigare', '−35 kg in the boot lid and rear wings: turns even more willingly'),
     fits: only('Volpe 2.0 Turbo 16V'),
     apply: (p) => {
       lighten(p, 35);
@@ -827,7 +828,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Sekventiell låda',
     price: 10000,
-    effect: 'Växlar på 40 % av tiden',
+    effect: t('Växlar på 40 % av tiden', 'Shifts in 40% of the time'),
     fits: only('Ljung 2000 16V'),
     apply: (p) => {
       p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.4 };
@@ -841,7 +842,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: '20-ventilstopp',
     price: 14000,
-    effect: '+10 % vridmoment över 4 500 rpm och 500 rpm högre varvtak',
+    effect: t('+10 % vridmoment över 4 500 rpm och 500 rpm högre varvtak', '+10% torque above 4,500 rpm and a 500 rpm higher rev limit'),
     fits: brenner,
     apply: (p) => {
       torque(p, (rpm) => (rpm >= 4500 ? 1.1 : 1));
@@ -856,7 +857,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Stor tävlingsturbo',
     price: 18000,
-    effect: '+20 % vridmoment över 4 500 rpm, men −10 % under 3 500 och 40 % längre turbohål',
+    effect: t('+20 % vridmoment över 4 500 rpm, men −10 % under 3 500 och 40 % längre turbohål', '+20% torque above 4,500 rpm, but −10% below 3,500 and 40% more turbo lag'),
     fits: brenner,
     apply: (p) => {
       torque(p, (rpm) => (rpm >= 4500 ? 1.2 : rpm < 3500 ? 0.9 : 1.05));
@@ -870,7 +871,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Kaross',
     name: 'Kevlarkaross',
     price: 16000,
-    effect: '−90 kg: skärmar, huv och luckor i kevlar',
+    effect: t('−90 kg: skärmar, huv och luckor i kevlar', '−90 kg: kevlar wings, bonnet and lids'),
     fits: brenner,
     apply: (p) => lighten(p, 90),
   },
@@ -881,7 +882,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Kaross',
     name: 'Ljusramp',
     price: 5000,
-    effect: 'Fyra extraljus på taket. Släcks bara av takskador, inte när fronten krockas',
+    effect: t('Fyra extraljus på taket. Släcks bara av takskador, inte när fronten krockas', 'Four extra lamps on the roof. Only roof damage knocks them out, not a crash at the front'),
     apply: (p) => {
       p.lightBar = true;
     },
@@ -1277,4 +1278,4 @@ export function prizeFor(stageName: string, time: number, tier: Tier = 1): { med
   return { medal: i >= 0 ? MEDALS[i]!.name : null, prize: prize * TIER_PRIZE[tier] };
 }
 
-export const formatMoney = (kr: number) => `${kr.toLocaleString('sv-SE')} kr`;
+export const formatMoney = (kr: number) => `${kr.toLocaleString(locale)} kr`;

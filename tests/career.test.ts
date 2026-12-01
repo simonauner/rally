@@ -1,5 +1,6 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
-import { applyUpgrades, buyCar, buyLivery, buyPaint, LIVERIES, liveryPrice, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, STREET_CARS, tierOf, upgradesFor } from '../src/career/career';
+import { applyUpgrades, buyCar, buyLivery, buyPaint, LIVERIES, liveryPrice, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, STREET_CARS, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
+import { EN_NAMES } from '../src/i18n';
 import { afterLeg, bestPlace, hasWon, wonDifficulties, carUnlocked, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
@@ -432,6 +433,13 @@ const CAR = 'Kvarn 240 GL';
   const short = { ...fair, trace: fair.trace.slice(0, fair.trace.length / 2) };
   check('weekly: run check', checkRun(a, fair.time, fair.trace) === 'ok' && checkRun(a, fast.time, fast.trace) === 'too-fast' && checkRun(a, offRoad.time, offRoad.trace) === 'bad-trace' && checkRun(a, short.time, short.trace) === 'bad-trace' && checkRun(a, fair.time + 30, fair.trace) === 'bad-trace' && checkRun(a, fair.time, [1.5, 2]) === 'bad-trace' && checkRun(a, cut.time, cut.trace) === 'bad-trace', `${(JSON.stringify(fair.trace).length / 1024).toFixed(1)} kB for ${fair.time.toFixed(0)} s at ${TRACE_HZ} Hz`);
   check('weekly: driver names never contain HTML', isDriverName('Simon') && isDriverName('Åsa 2') && !isDriverName('<b>x</b>') && !isDriverName(' x') && !isDriverName('a') && !isDriverName('a'.repeat(17)) && !isCareerState({ ...career, driver: '<i>' }), 'checked');
+}
+
+{
+  // Names that stay Swedish in the data (saved in the history) need English in EN_NAMES, or tn() shows them in Swedish.
+  const saved = [...UPGRADES.flatMap((u) => [u.name, u.group]), ...PAINTS.map((p) => p.name), ...Object.values(LIVERIES).map((l) => l.name), ...CHAMPIONSHIPS.map((c) => c.name), ...MEDALS.map((m) => m.name), 'Veckans utmaning', 'Du'];
+  const missing = saved.filter((n) => !(n in EN_NAMES));
+  check('language: every saved name has an English one', missing.length === 0, missing.join(', ') || `${saved.length} names`);
 }
 
 if (failures) {

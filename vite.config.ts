@@ -6,7 +6,7 @@ const commit = (() => {
   try {
     return execSync('git rev-parse --short HEAD').toString().trim();
   } catch {
-    return 'okänd';
+    return 'unknown';
   }
 })();
 

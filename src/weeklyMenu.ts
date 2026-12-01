@@ -7,37 +7,39 @@ import { loadCareer } from './career/store';
 import { formatMoney } from './career/career';
 import { settleWeek, weeklyChallenge, weeklyPrize, type WeeklyChallenge } from './career/weekly';
 import { formatTime } from './hud';
+import { locale, ordinal, t, tn } from './i18n';
 import { coins, showMenu } from './menu';
 import { stageMapHtml, stagePreviewHtml } from './stageMenu';
 
 /** Why a run did not count, for the finish screen. */
 const REFUSED: Record<Exclude<WeeklyResult, { board: WeeklyResponse }>['error'], string> = {
-  'too-fast': 'Tiden underkändes: den är snabbare än vad som går att köra på etappen.',
-  'bad-trace': 'Tiden underkändes: körningen följde inte vägen från start till mål.',
-  'too-often': 'Tiden underkändes: för tätt efter förra tiden. Vänta en stund och kör igen.',
-  'week-over': 'Veckan hann ta slut innan tiden skickades, så den räknas inte.',
-  failed: 'Tiden kunde inte skickas: servern svarade inte.',
+  'too-fast': t('Tiden underkändes: den är snabbare än vad som går att köra på etappen.', 'The time was rejected: it is faster than the stage can be driven.'),
+  'bad-trace': t('Tiden underkändes: körningen följde inte vägen från start till mål.', 'The time was rejected: the run did not follow the road from start to finish.'),
+  'too-often': t('Tiden underkändes: för tätt efter förra tiden. Vänta en stund och kör igen.', 'The time was rejected: too soon after the last one. Wait a while and drive again.'),
+  'week-over': t('Veckan hann ta slut innan tiden skickades, så den räknas inte.', "The week ended before the time was sent, so it doesn't count."),
+  failed: t('Tiden kunde inte skickas: servern svarade inte.', 'The time could not be sent: the server did not answer.'),
 };
 
 /** The leaderboard as a table, with the player's own row below if outside the top ten. */
 export function boardHtml(board: WeeklyResponse | null): string {
-  if (!board) return '<div class="behind">Topplistan kunde inte hämtas.</div>';
-  if (!board.count) return '<div>Ingen har kört än den här veckan.</div>';
+  if (!board) return `<div class="behind">${t('Topplistan kunde inte hämtas.', 'The leaderboard could not be fetched.')}</div>`;
+  if (!board.count) return `<div>${t('Ingen har kört än den här veckan.', 'Nobody has driven yet this week.')}</div>`;
   // The server only stores names that pass isDriverName, which never contain HTML; checked again here.
   const rows = board.top
     .slice(0, 10)
     .map((e, i) => `<tr${board.you?.place === i + 1 ? ' class="ahead"' : ''}><th>${i + 1}. ${isDriverName(e.name) ? e.name : '?'}</th><td>${formatTime(e.time)}</td></tr>`)
     .join('');
-  const you = board.you && board.you.place > 10 ? `<tr class="ahead"><th>${board.you.place}. Du</th><td>${formatTime(board.you.time)}</td></tr>` : '';
-  return `<table class="specs">${rows}${you}</table><div>${board.count} förare har kört.</div>`;
+  const you = board.you && board.you.place > 10 ? `<tr class="ahead"><th>${board.you.place}. ${tn('Du')}</th><td>${formatTime(board.you.time)}</td></tr>` : '';
+  return `<table class="specs">${rows}${you}</table><div>${t(`${board.count} förare har kört.`, `${board.count} ${board.count === 1 ? 'driver has' : 'drivers have'} driven.`)}</div>`;
 }
 
 /** The finish screen's verdict on a submitted run of `time` seconds, with the leaderboard if it counted. */
 export function runResultHtml(result: WeeklyResult, time: number): string {
   if ('error' in result) return `<div class="behind">${REFUSED[result.error]}</div>`;
   const { you, count } = result.board;
-  const kept = you && you.time < time - 0.005 ? ` Din bästa tid ${formatTime(you.time)} gäller.` : '';
-  return `<div class="ahead">✓ Godkänd av servern.</div>${you ? `<div>Du ligger ${you.place}:a av ${count} den här veckan.${kept}</div>` : ''}${boardHtml(result.board)}`;
+  const kept = you && you.time < time - 0.005 ? t(` Din bästa tid ${formatTime(you.time)} gäller.`, ` Your best time ${formatTime(you.time)} counts.`) : '';
+  const standing = you ? `<div>${t(`Du ligger ${ordinal(you.place)} av ${count} den här veckan.`, `You're ${ordinal(you.place)} of ${count} this week.`)}${kept}</div>` : '';
+  return `<div class="ahead">✓ ${t('Godkänd av servern.', 'Approved by the server.')}</div>${standing}${boardHtml(result.board)}`;
 }
 
 /**
@@ -49,7 +51,7 @@ export function showRunResult(body: Element | null, result: Promise<WeeklyResult
   if (!el) return;
   const step = setTimeout(() => {
     const text = el.querySelector('.loading > span:last-child');
-    if (text) text.textContent = 'Servern kontrollerar körningen…';
+    if (text) text.textContent = t('Servern kontrollerar körningen…', 'The server is checking the run…');
   }, 600);
   void Promise.all([result, new Promise((r) => setTimeout(r, 1400))]).then(([r]) => {
     clearTimeout(step);
@@ -58,8 +60,7 @@ export function showRunResult(body: Element | null, result: Promise<WeeklyResult
 }
 
 /** The placeholder the finish screen shows until showRunResult has the verdict. */
-export const RUN_RESULT_PENDING =
-  '<div><b>Veckans utmaning</b></div><div class="weekly-result"><div class="loading"><span class="spinner"></span><span>Laddar upp körningen…</span></div></div>';
+export const RUN_RESULT_PENDING = `<div><b>${tn('Veckans utmaning')}</b></div><div class="weekly-result"><div class="loading"><span class="spinner"></span><span>${t('Laddar upp körningen…', 'Uploading the run…')}</span></div></div>`;
 
 /** Last week's result, paid out once to the career. Returns a line for the menu, or ''. */
 async function settleLastWeek(): Promise<string> {
@@ -73,7 +74,7 @@ async function settleLastWeek(): Promise<string> {
   commit(settled);
   if (!board.you) return '';
   coins();
-  return `<div>Förra veckan: ${board.you.place}:a av ${board.count}, <span class="ahead">+${formatMoney(weeklyPrize(board.you.place))}</span> till karriären.</div>`;
+  return `<div>${t('Förra veckan', 'Last week')}: ${ordinal(board.you.place)} ${t('av', 'of')} ${board.count}, <span class="ahead">+${formatMoney(weeklyPrize(board.you.place))}</span> ${t('till karriären', 'to your career')}.</div>`;
 }
 
 /** Asks for the driver name; saved in the career so it follows the account. Null = cancelled. */
@@ -82,13 +83,13 @@ export async function askName(): Promise<string | null> {
   for (;;) {
     let typed = '';
     const c = await showMenu<'ok' | 'cancel'>({
-      title: 'Förarnamn',
+      title: t('Förarnamn', 'Driver name'),
       side: true,
-      body: `Namnet syns för andra förare: på topplistan och i Party.${wrong ? '<div class="behind">2–16 tecken: bokstäver, siffror, mellanslag och . _ -</div>' : ''}`,
-      input: { placeholder: 'Ditt namn', onDone: (v) => (typed = v.trim()) },
+      body: `${t('Namnet syns för andra förare: på topplistan och i Party.', 'Other drivers see the name: on the leaderboard and in Party.')}${wrong ? `<div class="behind">${t('2–16 tecken: bokstäver, siffror, mellanslag och . _ -', '2–16 characters: letters, digits, spaces and . _ -')}</div>` : ''}`,
+      input: { placeholder: t('Ditt namn', 'Your name'), onDone: (v) => (typed = v.trim()) },
       items: [
-        { label: 'Spara', value: 'ok' },
-        { label: 'Avbryt', value: 'cancel' },
+        { label: t('Spara', 'Save'), value: 'ok' },
+        { label: t('Avbryt', 'Cancel'), value: 'cancel' },
       ],
       cancel: 'cancel',
     });
@@ -104,33 +105,36 @@ export async function askName(): Promise<string | null> {
 
 /** A rosette for a top-ten place. */
 const RIBBON =
-  '<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="topp tio"><path d="M8.5 13 6 22l3.5-1.8L12 23l1-9zM15.5 13 18 22l-3.5-1.8L12 23l-1-9z" fill="#2f6fd6" stroke="#1b437f" stroke-width=".6"/><circle cx="12" cy="9" r="7" fill="#3d82ea" stroke="#1b437f" stroke-width=".8"/><circle cx="12" cy="9" r="4.2" fill="#f2c230" stroke="#9a7413" stroke-width=".6"/></svg>';
+  `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t('topp tio', 'top ten')}"><path d="M8.5 13 6 22l3.5-1.8L12 23l1-9zM15.5 13 18 22l-3.5-1.8L12 23l-1-9z" fill="#2f6fd6" stroke="#1b437f" stroke-width=".6"/><circle cx="12" cy="9" r="7" fill="#3d82ea" stroke="#1b437f" stroke-width=".8"/><circle cx="12" cy="9" r="4.2" fill="#f2c230" stroke="#9a7413" stroke-width=".6"/></svg>`;
 /** A chequered flag for having driven. */
 const FLAG =
-  '<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="kört"><path d="M5 2.5v20" stroke="#ccc" stroke-width="1.6" stroke-linecap="round"/><rect x="5.8" y="3" width="15" height="10" fill="#fff" stroke="#222" stroke-width=".6"/><path d="M5.8 3h3.75v3.33H5.8zM13.3 3h3.75v3.33H13.3zM9.55 6.33h3.75v3.33H9.55zM17.05 6.33h3.75v3.33h-3.75zM5.8 9.67h3.75V13H5.8zM13.3 9.67h3.75V13H13.3z" fill="#222"/></svg>';
+  `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t('kört', 'driven')}"><path d="M5 2.5v20" stroke="#ccc" stroke-width="1.6" stroke-linecap="round"/><rect x="5.8" y="3" width="15" height="10" fill="#fff" stroke="#222" stroke-width=".6"/><path d="M5.8 3h3.75v3.33H5.8zM13.3 3h3.75v3.33H13.3zM9.55 6.33h3.75v3.33H9.55zM17.05 6.33h3.75v3.33h-3.75zM5.8 9.67h3.75V13H5.8zM13.3 9.67h3.75V13H13.3z" fill="#222"/></svg>`;
 /** What each place pays out: the podium's trophies, a rosette for the rest of the top ten and a flag for everyone who drove. */
-const prizesHtml = () => `<table class="specs">${[1, 2, 3].map((p) => `<tr><th>${trophy(p)}${p}:a</th><td>${formatMoney(weeklyPrize(p))}</td></tr>`).join('')}<tr><th>${RIBBON}4–10:a</th><td>${formatMoney(weeklyPrize(10))}</td></tr><tr><th>${FLAG}Alla som kört</th><td>${formatMoney(weeklyPrize(11))}</td></tr></table>`;
+const prizesHtml = () => `<table class="specs">${[1, 2, 3].map((p) => `<tr><th>${trophy(p)}${ordinal(p)}</th><td>${formatMoney(weeklyPrize(p))}</td></tr>`).join('')}<tr><th>${RIBBON}${t('4–10:a', '4th–10th')}</th><td>${formatMoney(weeklyPrize(10))}</td></tr><tr><th>${FLAG}${t('Alla som kört', 'Everyone who drove')}</th><td>${formatMoney(weeklyPrize(11))}</td></tr></table>`;
 
 /** The weekly challenge; returns the challenge to drive, or null for Tillbaka. */
 export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
   const c = weeklyChallenge(weekOf());
   const [paid, board] = await Promise.all([settleLastWeek(), weeklyBoard({ week: c.week })]);
-  const ends = new Date(weekEnd(c.week)).toLocaleString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const ends = new Date(weekEnd(c.week)).toLocaleString(locale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   for (;;) {
     const driver = loadCareer().career.driver;
     const choice = await showMenu<'go' | 'name' | 'back'>({
       // The challenge and its deadline above both panels, so the stage and car line up with the rules' heading.
-      heading: `<h1>Veckans utmaning</h1><div class="subtitle">slutar ${ends}</div>`,
-      title: `${c.stage.name} · ${c.model.make().name}`,
+      heading: `<h1>${tn('Veckans utmaning')}</h1><div class="subtitle">${t('slutar', 'ends')} ${ends}</div>`,
+      title: `${tn(c.stage.name)} · ${c.model.make().name}`,
       side: true,
       // The rules, the prizes and the choices in a panel of their own to the card's right, like the other stage screens.
-      aside: `<h1>Så funkar det</h1><div class="body">${paid}<div>Alla kör samma etapp med samma standardbil och väder hela veckan. Kör hur många gånger du vill; bästa tiden räknas. När veckan är slut betalar placeringen ut till karriären:</div>${prizesHtml()}${syncAvailable ? '' : '<div>Topplistan kräver synkservern; utan den räknas bara dina egna tider.</div>'}</div>`,
+      aside: `<h1>${t('Så funkar det', 'How it works')}</h1><div class="body">${paid}<div>${t(
+        'Alla kör samma etapp med samma standardbil och väder hela veckan. Kör hur många gånger du vill; bästa tiden räknas. När veckan är slut betalar placeringen ut till karriären:',
+        'Everyone drives the same stage with the same standard car and weather all week. Drive as many times as you like; your best time counts. When the week is over, your place pays out to your career:',
+      )}</div>${prizesHtml()}${syncAvailable ? '' : `<div>${t('Topplistan kräver synkservern; utan den räknas bara dina egna tider.', 'The leaderboard needs the sync server; without it only your own times count.')}</div>`}</div>`,
       itemsInAside: true,
       body: `${stagePreviewHtml(c.stage, false, c.weather)}<div class="mapside">${stageMapHtml(c.stage)}${syncAvailable ? `<div class="board">${boardHtml('board' in board ? board.board : null)}</div>` : ''}</div>`,
       items: [
-        { label: 'Kör', detail: driver ? `som ${driver}` : 'välj förarnamn först', value: 'go' },
-        ...(driver ? [{ label: 'Byt förarnamn', value: 'name' as const }] : []),
-        { label: '← Tillbaka', value: 'back' },
+        { label: t('Kör', 'Drive'), detail: driver ? `${t('som', 'as')} ${driver}` : t('välj förarnamn först', 'pick a driver name first'), value: 'go' },
+        ...(driver ? [{ label: t('Byt förarnamn', 'Change driver name'), value: 'name' as const }] : []),
+        { label: t('← Tillbaka', '← Back'), value: 'back' },
       ],
       cancel: 'back',
     });

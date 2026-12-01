@@ -1,8 +1,10 @@
 /** The player's settings, saved in the browser, and their menu. */
 
+import { lang, saveLanguage, savedLang, t } from './i18n';
 import { showMenu } from './menu';
 import { DIFFICULTY_PACE, type Difficulty } from './career/championship';
 import type { Light } from './physics/stage';
+import type { Lang } from './physics/pacenotes';
 
 const VOICE_KEY = 'rally.codriver';
 const SOUND_KEY = 'rally.sound';
@@ -14,7 +16,7 @@ const TC_KEY = 'rally.tc';
 const LIGHT_BAR_KEY = 'rally.lightbar.';
 /** The times of day the roof light bar is asked about. */
 export const DARK_LIGHTS = ['dawn', 'dusk', 'night'] as const;
-export const DARK_LIGHT_NAMES: Record<(typeof DARK_LIGHTS)[number], string> = { dawn: 'gryning', dusk: 'skymning', night: 'natt' };
+export const DARK_LIGHT_NAMES: Record<(typeof DARK_LIGHTS)[number], string> = { dawn: t('gryning', 'dawn'), dusk: t('skymning', 'dusk'), night: t('natt', 'night') };
 
 function read(key: string) {
   try {
@@ -41,12 +43,12 @@ const savedDifficulty = read(DIFFICULTY_KEY);
 let difficulty: Difficulty = savedDifficulty && savedDifficulty in DIFFICULTY_PACE ? (savedDifficulty as Difficulty) : 'easy';
 
 const STEER_ASSISTS = [0, 0.5, 1];
-const STEER_ASSIST_LABEL = ['av', 'halv', 'full'];
+const STEER_ASSIST_LABEL = t(['av', 'halv', 'full'], ['off', 'half', 'full']);
 const savedSteerAssist = Number(read(STEER_ASSIST_KEY) ?? 0.5);
 let steerAssist = STEER_ASSISTS.includes(savedSteerAssist) ? savedSteerAssist : 0.5;
 
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
-export const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: 'lätt', medium: 'medel', hard: 'svår' };
+export const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: t('lätt', 'easy'), medium: t('medel', 'medium'), hard: t('svår', 'hard') };
 
 export const settings = {
   /** Whether the co-driver reads the notes aloud; they are shown on screen anyway. */
@@ -127,37 +129,73 @@ export const settings = {
   },
 };
 
+/** Flags as SVG: Windows has no flag emoji. */
+const flag = (shapes: string) => `<svg viewBox="0 0 60 36" width="30" height="18" aria-hidden="true" style="vertical-align: -3px; margin-right: 10px">${shapes}</svg>`;
+const LANGUAGES: Record<Lang, { name: string; flag: string }> = {
+  sv: { name: 'Svenska', flag: flag('<path fill="#006aa7" d="M0 0h60v36H0z"/><path fill="#fecc02" d="M18 0h8v36h-8zM0 14h60v8H0z"/>') },
+  en: {
+    name: 'English',
+    flag: flag('<path fill="#012169" d="M0 0h60v36H0z"/><path stroke="#fff" stroke-width="7" d="m0 0 60 36M60 0 0 36"/><path stroke="#c8102e" stroke-width="3" d="m0 0 60 36M60 0 0 36"/><path stroke="#fff" stroke-width="12" d="M30 0v36M0 18h60"/><path stroke="#c8102e" stroke-width="7" d="M30 0v36M0 18h60"/>'),
+  },
+};
+
+const languageLabel = (l: Lang) => LANGUAGES[l].flag + LANGUAGES[l].name;
+
+/** Changes the language. The page reloads to show it, so then this never returns. */
+async function switchLanguage(l: Lang) {
+  if (!saveLanguage(l)) return;
+  location.reload();
+  await new Promise<never>(() => {});
+}
+
 /** The welcome screen the first time the game starts. */
 export async function showWelcome() {
+  if (!savedLang) {
+    // In both languages, as the player has not picked one yet.
+    await switchLanguage(
+      await showMenu<Lang>({
+        title: 'Språk · Language',
+        solid: true,
+        items: (Object.keys(LANGUAGES) as Lang[]).map((l) => ({ label: languageLabel(l), value: l })),
+        initial: navigator.language.startsWith('sv') ? 'sv' : 'en',
+      }),
+    );
+  }
   settings.sound = await showMenu({
-    title: 'Välkommen!',
+    title: t('Välkommen!', 'Welcome!'),
     solid: true,
-    body: 'Hej och välkommen till rally direkt i webbläsaren! Först en fråga: vill du ha ljud på? Det går att ändra under Inställningar, eller med N när du kör.',
+    body: t(
+      'Hej och välkommen till rally direkt i webbläsaren! Först en fråga: vill du ha ljud på? Det går att ändra under Inställningar, eller med N när du kör.',
+      'Hi and welcome to rallying right in your browser! First a question: do you want sound? You can change it in Settings, or with N while driving.',
+    ),
     items: [
-      { label: 'Ja, ljud på', value: true },
-      { label: 'Nej, inget ljud', value: false },
+      { label: t('Ja, ljud på', 'Yes, sound on'), value: true },
+      { label: t('Nej, inget ljud', 'No, no sound'), value: false },
     ],
   });
   if (settings.sound) {
     settings.menuSound = await showMenu({
-      title: 'Välkommen!',
+      title: t('Välkommen!', 'Welcome!'),
       solid: true,
-      body: 'Vill du ha ljudeffekter i menyerna?',
+      body: t('Vill du ha ljudeffekter i menyerna?', 'Do you want sound effects in the menus?'),
       items: [
-        { label: 'Ja, menyljud på', value: true },
-        { label: 'Nej, bara i spelet', value: false },
+        { label: t('Ja, menyljud på', 'Yes, menu sounds on'), value: true },
+        { label: t('Nej, bara i spelet', 'No, only in the game'), value: false },
       ],
     });
   }
   let c: 'steerAssist' | 'done' | undefined;
   for (;;) {
     c = await showMenu<'steerAssist' | 'done'>({
-      title: 'Hur mycket hjälpmedel vill du ha?',
+      title: t('Hur mycket hjälpmedel vill du ha?', 'How much assistance do you want?'),
       solid: true,
-      body: 'Förvalt är halv motstyrning, full är enklast. Välj raden för att ändra den. Det går att ändra under Inställningar senare.',
+      body: t(
+        'Förvalt är halv motstyrning, full är enklast. Välj raden för att ändra den. Det går att ändra under Inställningar senare.',
+        'Half countersteering is the default, full is the easiest. Choose the row to change it. You can change it later in Settings.',
+      ),
       items: [
-        { label: 'Motstyrning', detail: steerAssistLabel(), note: 'Bilen styr själv emot i sladd.', value: 'steerAssist' },
-        { label: 'Klart', value: 'done' },
+        { label: t('Motstyrning', 'Countersteering'), detail: steerAssistLabel(), note: t('Bilen styr själv emot i sladd.', 'The car countersteers by itself in a slide.'), value: 'steerAssist' },
+        { label: t('Klart', 'Done'), value: 'done' },
       ],
       cancel: 'done',
       initial: c,
@@ -169,7 +207,7 @@ export async function showWelcome() {
 
 function steerAssistLabel() {
   const i = STEER_ASSISTS.indexOf(settings.steerAssist);
-  return STEER_ASSIST_LABEL[i] + (i === STEER_ASSISTS.length - 1 ? ' (enklast)' : '');
+  return STEER_ASSIST_LABEL[i] + (i === STEER_ASSISTS.length - 1 ? t(' (enklast)', ' (easiest)') : '');
 }
 
 function cycleSteerAssist() {
@@ -178,31 +216,45 @@ function cycleSteerAssist() {
 
 /** The settings menu, from both the main (to the side) and pause menus. */
 export async function showSettings(side: boolean) {
-  let c: 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'steerAssist' | 'tc' | 'lightBar' | 'back' | undefined;
+  type Row = 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'steerAssist' | 'tc' | 'lightBar' | 'language' | 'back';
+  let c: Row | undefined;
+  const onOff = (on: boolean) => (on ? t('på', 'on') : t('av', 'off'));
   for (;;) {
     const saved = DARK_LIGHTS.filter((l) => settings.lightBar(l) !== null);
-    c = await showMenu<'sound' | 'menuSound' | 'voice' | 'difficulty' | 'steerAssist' | 'tc' | 'lightBar' | 'back'>({
-      title: 'Inställningar',
+    c = await showMenu<Row>({
+      title: t('Inställningar', 'Settings'),
       side,
       items: [
-        { label: 'Ljud', detail: settings.sound ? 'på' : 'av', value: 'sound' },
-        { label: 'Menyljud', detail: settings.menuSound ? 'på' : 'av', value: 'menuSound' },
-        { label: 'Kartläsarens röst', detail: settings.voice ? 'på' : 'av', note: 'Noterna visas på skärmen ändå.', value: 'voice' },
-        { label: 'Motståndare', detail: DIFFICULTY_LABEL[settings.difficulty], note: 'Gäller mästerskap som startas efter ändringen.', value: 'difficulty' },
-        { label: 'Motstyrning', detail: steerAssistLabel(), note: 'Bilen styr själv emot i sladd.', value: 'steerAssist' },
-        { label: 'Antispinn', detail: settings.tc ? 'på (enklast)' : 'av', note: 'Drar ner gasen när drivhjulen spinner.', value: 'tc' },
+        { label: t('Ljud', 'Sound'), detail: onOff(settings.sound), value: 'sound' },
+        { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound), value: 'menuSound' },
+        { label: t('Kartläsarens röst', 'Co-driver voice'), detail: onOff(settings.voice), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice' },
+        { label: t('Motståndare', 'Opponents'), detail: DIFFICULTY_LABEL[settings.difficulty], note: t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty' },
+        { label: t('Motstyrning', 'Countersteering'), detail: steerAssistLabel(), note: t('Bilen styr själv emot i sladd.', 'The car countersteers by itself in a slide.'), value: 'steerAssist' },
+        { label: t('Antispinn', 'Traction control'), detail: settings.tc ? t('på (enklast)', 'on (easiest)') : onOff(false), note: t('Drar ner gasen när drivhjulen spinner.', 'Cuts the throttle when the driven wheels spin.'), value: 'tc' },
         // Only while an "always" or "never" is saved; choosing it asks before each stage again.
         ...(saved.length
-          ? [{ label: 'Ljusramp på taket', detail: saved.map((l) => `${DARK_LIGHT_NAMES[l]}: ${settings.lightBar(l) ? 'alltid' : 'aldrig'}`).join(' · '), note: 'Välj för att få frågan före varje etapp igen.', value: 'lightBar' as const }]
+          ? [{ label: t('Ljusramp på taket', 'Roof light bar'), detail: saved.map((l) => `${DARK_LIGHT_NAMES[l]}: ${settings.lightBar(l) ? t('alltid', 'always') : t('aldrig', 'never')}`).join(' · '), note: t('Välj för att få frågan före varje etapp igen.', 'Choose to be asked before each stage again.'), value: 'lightBar' as const }]
           : []),
-        { label: '← Tillbaka', value: 'back' },
+        // Only in the main menu (to the side): the reload would throw away a run in progress. In both languages, to be found in either.
+        ...(side
+          ? [
+              {
+                label: 'Språk · Language',
+                detail: languageLabel(lang),
+                value: 'language' as const,
+                alternatives: { labels: [languageLabel('sv'), languageLabel('en')] as [string, string], current: lang === 'sv' ? (0 as const) : (1 as const) },
+              },
+            ]
+          : []),
+        { label: t('← Tillbaka', '← Back'), value: 'back' },
       ],
       cancel: 'back',
       // The highlight stays on the row you just changed.
       initial: c,
     });
     if (c === 'back') return;
-    if (c === 'difficulty') settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length]!;
+    if (c === 'language') await switchLanguage(lang === 'sv' ? 'en' : 'sv');
+    else if (c === 'difficulty') settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length]!;
     else if (c === 'steerAssist') cycleSteerAssist();
     else if (c === 'tc') settings.tc = !settings.tc;
     else if (c === 'lightBar') DARK_LIGHTS.forEach((l) => settings.setLightBar(l, null));
