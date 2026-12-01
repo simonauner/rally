@@ -1,7 +1,7 @@
 """
 The outlines the Hoshi 2.0 4WD's side is rebuilt along, seen from the side as car (z, y), shared by the scripts
-that fit patches to them (glass.py, door_panels.py, window_frames.py, side_panels.py, sills.py), and
-the hatch's shut line seen from above (pillars.py). Only numbers and geometry: importing it
+that fit patches to them (glass.py, door_panels.py, window_frames.py, side_panels.py, sills.py, shoulders.py), and
+the hatch's shut line seen from above (pillars.py, shoulders.py). Only numbers and geometry: importing it
 changes nothing.
 """
 
@@ -130,3 +130,6 @@ FLAP = dict(outline=rounded_rect(-1.756, -1.543, 0.256, 0.392, 0.02, 1), depth=0
 HATCH_SEAM = [(0.607, -1.0), (0.619, -1.05), (0.628, -1.1), (0.638, -1.2), (0.649, -1.3), (0.66, -1.4), (0.67, -1.45),
               (0.6775, -1.5), (0.69, -1.55), (0.695, -1.6), (0.695, -1.7), (0.6875, -1.75), (0.68, -1.8),
               (0.6725, -1.85), (0.665, -1.9)]
+# The same line on behind the hatch's frame, along the foot of the wing's end and round onto the tail's corner.
+HATCH_SEAM_REAR = [(0.657, -1.94), (0.651, -1.97), (0.648, -2.0), (0.643, -2.03), (0.638, -2.06), (0.635, -2.09),
+                   (0.632, -2.12)]
