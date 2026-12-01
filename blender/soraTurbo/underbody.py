@@ -1,7 +1,9 @@
 """
 Hangs the Sora 2.0 Turbo's works under its floor, so the car has something to show when it lies on its roof: engine,
 gearbox, propeller shaft, rear differential, drive shafts, suspension arms, fuel tank and exhaust, as boxes and
-rods of a few polygons each. Run once, after panels.py and before blender/reduce.py; the .blend is the source after
+rods of a few polygons each. The two tail pipes are clean tubes with black bores, in the cut-outs panels.py made for
+them. Both are the loose part 'exhaust', whose lumpy mesh they replace: the game takes the exhaust's outlet from
+that part and lets it fall off. Run once, after panels.py and before blender/reduce.py; the .blend is the source after
 that.
 
     blender -b blender/soraTurbo/soraTurbo.blend -P blender/soraTurbo/underbody.py [-- out.blend]
@@ -44,10 +46,10 @@ BOXES = [
 RODS = [
     ('dark', 0.035, 8, (0, -0.345, 0.50), (0, -0.335, -1.32)),  # propeller shaft
     ('chrome', 0.03, 8, (-0.18, -0.36, 1.10), (-0.28, -0.36, 0.34)),  # exhaust: down pipe,
-    ('chrome', 0.07, 10, (-0.28, -0.33, 0.34), (-0.28, -0.33, -0.22)),  # middle silencer,
+    ('dark', 0.07, 10, (-0.28, -0.33, 0.34), (-0.28, -0.33, -0.22)),  # middle silencer,
     ('chrome', 0.03, 8, (-0.28, -0.355, -0.22), (-0.28, -0.345, -1.25)),  # pipe past the tank
-    ('chrome', 0.03, 8, (-0.28, -0.345, -1.25), (-0.28, -0.30, -1.84)),  # and over the rear axle,
-    ('chrome', 0.085, 10, (-0.52, -0.265, -1.90), (0.52, -0.265, -1.90)),  # rear silencer, across the car
+    ('chrome', 0.03, 8, (-0.28, -0.345, -1.25), (-0.28, -0.27, -1.84)),  # and over the rear axle,
+    ('dark', 0.07, 10, (-0.52, -0.24, -1.90), (0.52, -0.24, -1.90)),  # rear silencer, across the car, 5 cm under the bumper
 ]
 for side in (1, -1):
     RODS += [
@@ -56,8 +58,18 @@ for side in (1, -1):
         ('dark', 0.022, 6, (side * 0.30, -0.35, 1.00), (side * HUB_X, -0.24, FRONT_AXLE + 0.07)),  # front lower arm
         ('dark', 0.022, 6, (side * 0.30, -0.32, -1.65), (side * HUB_X, -0.24, REAR_AXLE - 0.07)),  # rear lateral link
         ('dark', 0.022, 6, (side * 0.52, -0.35, -0.95), (side * 0.60, -0.24, REAR_AXLE + 0.08)),  # rear trailing arm
-        ('chrome', 0.03, 8, (side * 0.52, -0.25, -1.94), (side * 0.55, -0.21, -2.20)),  # tail pipe to the bumper's
     ]
+
+
+# A tail pipe: its middle's |x| and y, its radius and its bore's, where it starts in the rear silencer and its tip.
+PIPE = (0.54, -0.22, 0.05, 0.037, -1.95, -2.255)
+
+
+def tail_pipe(side):
+    """A tail pipe's rods: the tube, and a black plug a hair out of its end for the bore."""
+    x, y, radius, bore, start, tip = PIPE
+    return [('chrome', radius, 10, (side * x, y, start), (side * x, y, tip)),
+            ('black', bore, 8, (side * x, y, tip + 0.04), (side * x, y, tip - 0.002))]
 
 
 def to_blender(p):
@@ -123,19 +135,39 @@ for colour, xs, ys, zs in BOXES:
         + [[(0, 0, k), (1, 0, k), (1, 1, k), (0, 1, k)] for k in (0, 1)]
     for side in sides:
         facing(bm, [corner[c] for c in side], middle, slots.index(colour))[done] = 1
-for colour, radius, n, start, end in RODS:
+
+
+def rod(mesh, names, mark, colour, radius, n, start, end, origin=Vector()):
+    """A rod of n sides between two points, in a mesh whose origin is at `origin`."""
     assert min(start[1], end[1]) - radius >= LOWEST, (colour, start, end)
-    a, b = to_blender(start), to_blender(end)
+    a, b = to_blender(start) - origin, to_blender(end) - origin
     axis = (b - a).normalized()
     u = axis.orthogonal().normalized()
     v = axis.cross(u)
     ring = [u * math.cos(2 * math.pi * k / n) + v * math.sin(2 * math.pi * k / n) for k in range(n)]
-    ends = [[bm.verts.new(p + r * radius) for r in ring] for p in (a, b)]
+    ends = [[mesh.verts.new(p + r * radius) for r in ring] for p in (a, b)]
     middle = (a + b) / 2
     for k in range(n):
-        facing(bm, [ends[0][k], ends[0][(k + 1) % n], ends[1][(k + 1) % n], ends[1][k]], middle, slots.index(colour))[done] = 1
+        facing(mesh, [ends[0][k], ends[0][(k + 1) % n], ends[1][(k + 1) % n], ends[1][k]], middle, names.index(colour))[mark] = 1
     for cap in ends:
-        facing(bm, cap, middle, slots.index(colour))[done] = 1
+        facing(mesh, cap, middle, names.index(colour))[mark] = 1
+
+
+for spec in RODS:
+    rod(bm, slots, done, *spec)
+# The tail pipes are the loose part 'exhaust', with its origin between them.
+loose = bpy.data.objects['exhaust']
+for name in ('chrome', 'black'):
+    if name not in [m.name for m in loose.data.materials]:
+        loose.data.materials.append(bpy.data.materials[name])
+pipe = bmesh.new()
+mark = pipe.faces.layers.int.new('patch')
+loose.location = to_blender((0, PIPE[1], (PIPE[4] + PIPE[5]) / 2))
+for spec in tail_pipe(1) + tail_pipe(-1):
+    rod(pipe, [m.name for m in loose.data.materials], mark, *spec, origin=loose.location)
+bmesh.ops.triangulate(pipe, faces=pipe.faces[:])
+pipe.to_mesh(loose.data)
+pipe.free()
 bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3 and f[done]])
 print(f'underbody: 4 wheel houses, {len(BOXES)} boxes and {len(RODS)} rods, {len(bm.faces) - before} triangles '
       f'for {old} of the old wheel houses')

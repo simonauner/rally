@@ -18,7 +18,7 @@ export const soraTurbo: BodyShape = {
   archY: -0.153,
   archR: [0.36, 0.36],
   doorSeams: [-0.63],
-  tailY: [0.175, 0.32],
+  tailY: [0.197, 0.32],
   tailX: 0.34,
   tailOuterX: 0.815,
   bumperY: [-0.13, -0.12],

@@ -1,5 +1,5 @@
 """
-Replaces the Sora 2.0 Turbo's roof panel, bonnet, nose, bumpers, wings and the doors' skins with patches of few polygons bent to fit the car's
+Replaces the Sora 2.0 Turbo's roof panel, bonnet, nose, tail, bumpers, wings and the doors' skins with patches of few polygons bent to fit the car's
 high-resolution source, and saves the file. Run once, after glass.py and before blender/reduce.py; the .blend is
 the source after that.
 
@@ -24,8 +24,9 @@ to 3 cm ahead of the wheel arch's lip either side. The front one lies between th
 upper one, with the intake either side of its bar as two black trays. The pocket at each corner is what the front
 is known by: its upper edge, the shelf across it and the edge sweeping up from under it meet in a point out towards
 the wheel. It is two trays drawn along those curves, one over the shelf and one under it, with the lamps as their
-amber floors: the source's own surface there is too lumpy to follow. The rear one lies above the exhaust pipes' cut-outs, with the plate's recess as a tray with the plate on its
-floor; under it the bumper is the old mesh.
+amber floors: the source's own surface there is too lumpy to follow. The rear one reaches down to the bumper's
+lower edge, with the plate's recess as a tray with the plate on its floor and the exhaust pipes' cut-outs as black
+trays; underbody.py puts the pipes in them.
 
 A front wing and a rear quarter are each a patch seen from the side, though a wheel arch cuts into them: the
 lower edge runs along the sill, over the arch 2-4 cm outside its lip and on above the bumper. A front wing ends
@@ -34,16 +35,28 @@ upper edge, which it follows back to the recess behind the window, then down tha
 and ahead of the tail lamp. The repeater on the wing is an amber
 lid and the vent ahead of the rear wheel a black tray with dark louvres.
 
+A front wing's crest, which its patch leaves, is a patch of its own seen from above: from the bonnet's shut line
+out to the wing patch's upper edge as it was laid, read off the model, and as long as the two run side by side.
+Against the bonnet it leaves a hairline, which is the shut line; against the wing blender/weld.py closes what
+slivers of the old mesh are left between the two edges.
+
 The nose between the bonnet's lip and the front bumper is one patch unrolled round the corners, as far back as the
 corner lamps reach. The headlamps and the blinkers beside them, round the corners, are part of its surface: fields
 in their colours, with no step, divided where the bonnet's shut line would run on down over them. The blinkers are
 clear lenses, white, which do not glow with the headlamps. The grille is a black tray, with no mesh or badge in it.
+
+The tail between the rear bumper and the boot lid is a patch unrolled round the corners like the nose, as far
+forward as the lamps reach. The lamps are fields in its surface, as on the car it is modelled on: red above, and
+below it amber with a clear reversing lamp at the inner end; only the red glows. Their outline is the source's,
+with both upper corners rounded; the division, which the source does not have, is 40 % up, as on the car. The
+panel sunk between them gets a patch of its own on the source.
 """
 
 import math
 import os
 import sys
 
+import bmesh
 import bpy
 import numpy as np
 
@@ -84,7 +97,8 @@ OVER_SHELF = [(0.62, -0.02), (0.72, -0.017), (0.82, -0.015), (0.90, -0.013), (0.
               (0.905, -0.068), (0.80, -0.088), (0.70, -0.096), (0.63, -0.10)]
 UNDER_SHELF = [(0.665, -0.115), (0.70, -0.111), (0.80, -0.103), (0.895, -0.083), (0.90, -0.10), (0.862, -0.15),
                (0.80, -0.188), (0.735, -0.21), (0.70, -0.212)]
-REAR_FACE = (1.14, (-0.13, 0.065))
+REAR_FACE = (1.14, (-0.25, 0.065))
+PIPE_CUT = [(0.475, -0.15), (0.625, -0.15), (0.625, -0.265), (0.475, -0.265)]  # the left pipe's cut-out, open below
 PLATE = (0.095, (-0.1, 0.05))
 # The nose unrolled: the guide line 6-13 cm inside it, how far round the patch goes and its lower and upper edges,
 # the grille's left half from the middle of its upper edge round, the left headlamp from its inner lower corner up
@@ -98,6 +112,15 @@ DIVIDE = 0.645  # 3 cm outside the groove in the source, as the user asked
 HEADLAMP = [(0.345, 0.07), (0.35, 0.10), (0.36, 0.125), (0.37, 0.147), (0.38, 0.165), (0.395, 0.182), (0.41, 0.195),
             (0.43, 0.204), (0.45, 0.21), (0.475, 0.214), (0.50, 0.216), (DIVIDE, 0.224), (DIVIDE, 0.07)]
 CORNER_LAMP = [(DIVIDE, 0.07), (DIVIDE, 0.224), (0.79, 0.226), (0.80, 0.07)]
+# The tail unrolled: the guide line about 10 cm inside it, how far round the patch goes and its lower and upper
+# edges (convert.py's BUMPER_REAR and BOOT, the bumper's upper seam and the boot lid's lower edge), the left lamp
+# (its inner and outer edges; its lower and upper ones and where the red ends; its corners' radii, inner upper,
+# outer upper and lower; and how wide the reversing lamp at its inner end is) and the panel sunk between the lamps
+# (its half width, its lower and upper edges).
+TAIL_ROUND = ('round', 0.55, 2.13, 0.20, -1)
+TAIL = (0.781, (0.078, 0.33))
+TAIL_LAMP = ((0.34, 0.777), (0.115, 0.197, 0.32), (0.10, 0.08, 0.015), 0.12)
+TAIL_PANEL = (0.29, (0.115, 0.285))
 # Seen from the side, car (z, y): the door's skin from the sill to under the belt, between the seam at its front
 # and the one at its rear (DOOR_FRONT, DOOR_REAR and SILL_Y in convert.py), and a point in the handle.
 SILL, TOP, FRONT = -0.256, 0.415, 0.587
@@ -111,7 +134,7 @@ HANDLE = (-0.39, 0.26)
 ARCHES, OVER_BUMPER = ((1.083, -0.153, 0.385), (-1.442, -0.153, 0.40)), 0.085
 WING_FRONT, WING_TOP = 1.62, [(1.62, 0.29), (1.5, 0.305), (1.4, 0.315), (1.3, 0.345), (1.2, 0.36), (1.1, 0.375),
                               (1.0, 0.39), (0.8, 0.405), (0.7, 0.41), (FRONT, TOP)]
-QUARTER_END, QUARTER_TOP = -2.06, [(-2.06, 0.33), (-1.495, 0.33), (-1.495, TOP), REAR[0]]
+QUARTER_END, QUARTER_TOP = -2.035, [(-2.035, 0.33), (-1.495, 0.33), (-1.495, TOP), REAR[0]]
 REPEATER = [(0.69, 0.216), (0.77, 0.216), (0.77, 0.168), (0.69, 0.168)]
 QUARTER_VENT = [(-0.99, 0.05), (-0.79, 0.05), (-0.795, -0.014), (-0.985, -0.014)]
 
@@ -147,6 +170,12 @@ def over_arch(arch, start, end):
     return [start] + [(z + r * math.cos(a), y + r * math.sin(a)) for a in turn] + [(end, OVER_BUMPER)]
 
 
+def arc(a, b, radius, start, end, steps=6):
+    """Points along a circle round (a, b) between two angles in degrees."""
+    turn = [math.radians(start + (end - start) * k / steps) for k in range(steps + 1)]
+    return [(a + radius * math.cos(t), b + radius * math.sin(t)) for t in turn]
+
+
 def box(corners):
     """Four corners as four sides."""
     return [[a, b] for a, b in zip(corners, corners[1:] + corners[:1])]
@@ -177,20 +206,52 @@ for p, patch, low, high in zip(body.polygons, body.attributes['patch'].data, ins
 fit(source, 'nose', 'body', 'paint', NOSE_ROUND, band(NOSE[0], *NOSE[1]), mirror=True, detail=0.015, limit=600,
     recesses=[(eased(GRILLE + right(GRILLE)[1:-1]), 0, 'black')],
     fields=[(HEADLAMP, 'lamp'), (right(HEADLAMP), 'lamp'), (CORNER_LAMP, 'white'), (right(CORNER_LAMP), 'white')])
+(inner, outer), (low, split, high), (r_in, r_out, r_low), clear = TAIL_LAMP
+TAIL_FIELDS = [
+    ('tail', [(inner, split), *arc(inner + r_in, high - r_in, r_in, 180, 90), *arc(outer - r_out, high - r_out, r_out, 90, 0),
+              (outer, split)]),
+    ('reverse', [(inner, split), (inner + clear, split), (inner + clear, low), *arc(inner + r_low, low + r_low, r_low, 270, 180)]),
+    ('amber', [(inner + clear, split), (outer, split), *arc(outer - r_low, low + r_low, r_low, 0, -90), (inner + clear, low)]),
+]
+fit(source, 'tail', 'body', 'paint', TAIL_ROUND, band(TAIL[0], *TAIL[1]), mirror=True, detail=0.015, limit=500,
+    recesses=[(band(TAIL_PANEL[0], *TAIL_PANEL[1]), 240, 'paint')],
+    fields=[(lamp, colour) for colour, half in TAIL_FIELDS for lamp in (half, right(half))])
 fit(source, 'front bumper', 'body_bumper_front', 'paint', FRONT_ROUND, band(FRONT_FACE[0], *FRONT_FACE[1]),
     mirror=True, detail=0.015, limit=1400,
     recesses=[(INTAKE, 0, 'black'), (right(INTAKE), 0, 'black'),
               *[(eased(lamp), 0, ('amber', 'paint')) for half in (OVER_SHELF, UNDER_SHELF) for lamp in (half, right(half))]])
 fit(source, 'rear bumper', 'body_bumper_rear', 'paint', REAR_ROUND, band(REAR_FACE[0], *REAR_FACE[1]), mirror=True,
-    detail=0.015, limit=700,
+    detail=0.015, limit=900,
     recesses=[([(-PLATE[0], PLATE[1][0]), (PLATE[0], PLATE[1][0]), (PLATE[0], PLATE[1][1]), (-PLATE[0], PLATE[1][1])],
-               0, ('plate', 'paint'))])
+               0, ('plate', 'paint')), (eased(PIPE_CUT), 0, 'black'), (eased(right(PIPE_CUT)), 0, 'black')])
 WING = [over_arch(ARCHES[0], (FRONT, SILL), WING_FRONT), [(WING_FRONT, OVER_BUMPER), WING_TOP[0]], WING_TOP,
         [(FRONT, TOP), (FRONT, SILL)]]
 QUARTER = [over_arch(ARCHES[1], REAR[1], QUARTER_END), [(QUARTER_END, OVER_BUMPER), QUARTER_TOP[0]], QUARTER_TOP, REAR]
+
+
+def upper_edge(side):
+    """A wing patch's upper edge seen from above, the left side's (x, z) from the bonnet's rear end forwards."""
+    bm = bmesh.new()
+    bm.from_mesh(bpy.data.objects['body'].data)  # Blender X = x, Y = -z, Z = y
+    patch = bm.faces.layers.int['patch']
+    z, y = zip(*WING_TOP[::-1])
+    rim = {v for e in bm.edges if len(e.link_faces) == 1 and e.link_faces[0][patch] for v in e.verts}
+    line = sorted((-v.co.y, side * v.co.x) for v in rim if side * v.co.x > BONNET_SIDE[0][0] + 0.005
+                  and -v.co.y < WING_FRONT + 0.001 and abs(v.co.z - np.interp(-v.co.y, z, y)) < 0.004)
+    bm.free()
+    rear = BONNET_SIDE[0][1]
+    return [(float(np.interp(rear, *zip(*line))), rear)] + [(x, z) for z, x in line if z > rear + 0.01]
+
+
+CREST_INNER = [p for p in BONNET_SIDE if p[1] < WING_FRONT] + [
+    (float(np.interp(WING_FRONT, *zip(*[(z, x) for x, z in BONNET_SIDE]))), WING_FRONT)]
 for side, tag in ((1, 'L'), (-1, 'R')):
     fit(source, f'wing {tag}', 'body', 'paint', 'side', WING, side=side, detail=0.015, limit=700,
         recesses=[(REPEATER, 0, 'amber')])
+    outer = upper_edge(side)
+    crest = [[CREST_INNER[0], outer[0]], outer, [outer[-1], CREST_INNER[-1]], CREST_INNER[::-1]]
+    fit(source, f'wing crest {tag}', 'body', 'paint', 'top',
+        crest if side > 0 else [right(line) for line in crest[::-1]], detail=0.015, limit=120)
     fit(source, f'quarter {tag}', 'body', 'paint', 'side', QUARTER, side=side, detail=0.015, limit=800,
         vents=[(box(QUARTER_VENT), 'black', 'dark')])
 for side, tag in ((1, 'L'), (-1, 'R')):
