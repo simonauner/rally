@@ -29,6 +29,10 @@ A detail sunk into the panel (an air vent) is made the same way, from the source
 names a point in each. Its outline is found on the source, as where the source leaves the fitted surface along
 rays out from that point, and thinned to the fewest points that follow it within 3 mm. The patch gets a hole
 along it, and in the hole a tray: a wall down to a floor as deep as the source is there, in the detail's colour.
+
+A panel between two that are already patches (a cowl between the bonnet and the windscreen) gets `pin`: along those
+sides it takes the height the shell has just beyond them, and in between it follows its own surface, shifted by
+what the two sides needed, each counting by how near it is. So it meets its neighbours without a step to see into.
 """
 
 import itertools
@@ -82,9 +86,9 @@ def inside(poly, pts):
     return hit
 
 
-def nearest(pts, line):
-    """Each point's distance to a closed polyline, the segment it is nearest to and its share along that segment."""
-    a, b = line, np.roll(line, -1, axis=0)
+def nearest(pts, line, closed=True):
+    """Each point's distance to a polyline, the segment it is nearest to and its share along that segment."""
+    a, b = (line, np.roll(line, -1, axis=0)) if closed else (line[:-1], line[1:])
     ab = b - a
     f = np.clip(((pts[:, None] - a) * ab).sum(axis=2) / np.maximum((ab * ab).sum(axis=1), 1e-12), 0, 1)
     d = np.linalg.norm(pts[:, None] - (a + f[..., None] * ab), axis=2)
@@ -106,13 +110,14 @@ def blur(a, sigma):
 
 
 def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=None, recesses=(), whole=False,
-        seal=False, tolerance=0.002, limit=300):
+        seal=False, pin=(), tolerance=0.002, limit=300):
     """
     Replaces the panel `name`, drawn in `view` as the four sides `plan`, with a patch of the part's `colour` put
     into the part `part`. mirror=True keeps the patch the same on both sides of the car (a panel across it, seen
     from above). whole=True says the patch is all of the part: what is left of the part outside it goes to the
     shell 'body'. seal=True paints what is left of the old panel just outside the patch black (a window's seal).
-    recesses is a list of (a point in the detail, how far from it to look for its outline, its colour).
+    recesses is a list of (a point in the detail, how far from it to look for its outline, its colour). pin is
+    the sides (0 to 3, as in `plan`) along which the patch takes the shell's height as it is now.
     """
     co, tris = source
     if view == 'top':  # 2D (x, z) and the height y; Blender X = x, Y = -z, Z = y
@@ -167,7 +172,7 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
           f'source, without the {100 * (1 - keep.sum() / got.sum()):.0f} % that stands off it by up to '
           f'{np.abs(off[got]).max() * 1000:.0f} mm')
 
-    def surface(p):
+    def bare(p):
         """The fitted surface's height at 2D points: the polynomial, and the detail between the grid's points."""
         g = np.clip((p - lo) / STEP, 0, shape - 1.001)
         i = g.astype(int)
@@ -175,6 +180,34 @@ def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=Non
         e = (extra[i[:, 0], i[:, 1]] * (1 - f[:, 0]) * (1 - f[:, 1]) + extra[i[:, 0] + 1, i[:, 1]] * f[:, 0] * (1 - f[:, 1])
              + extra[i[:, 0], i[:, 1] + 1] * (1 - f[:, 0]) * f[:, 1] + extra[i[:, 0] + 1, i[:, 1] + 1] * f[:, 0] * f[:, 1])
         return terms(p) @ coef + e
+
+    # The pinned sides: how far the shell, 2 mm beyond the side, is from the fitted surface.
+    # shortcut: with one side pinned the whole patch shifts by its offsets; pin two opposite sides, or add a fade.
+    lifts = {}
+    if pin:
+        now, faces = [], []
+        for o in bpy.data.collections['Export'].objects:
+            if o.name.startswith('body'):
+                faces += [[len(now) + v for v in p.vertices] for p in o.data.polygons]
+                now += [v.co.copy() for v in o.data.vertices]
+        shell_now = BVHTree.FromPolygons(now, faces)
+        for k in pin:
+            way = np.gradient(sides[k], axis=0)
+            way = np.column_stack([way[:, 1], -way[:, 0]]) / np.linalg.norm(way, axis=1)[:, None]
+            way *= np.where(inside(outline, sides[k] + 0.002 * way), -1, 1)[:, None]  # out of the panel
+            hits = [shell_now.ray_cast(Vector(x), Vector(-out))[0] for x in lift(sides[k] + 0.002 * way, 3)]
+            lifts[k] = np.array([0 if x is None else flat(np.array([x]))[1][0] - b
+                                 for x, b in zip(hits, bare(sides[k]))])
+
+    def surface(p):
+        """The height the patch is bent to at 2D points: the fitted surface, shifted towards the pinned sides."""
+        h = bare(p)
+        if lifts:
+            near = {k: nearest(p, sides[k], closed=False) for k in lifts}
+            weight = sum(1 / np.maximum(d, 1e-6) for d, _, _ in near.values())
+            for k, (d, seg, f) in near.items():
+                h = h + (lifts[k][seg] * (1 - f) + lifts[k][seg + 1] * f) / np.maximum(d, 1e-6) / weight
+        return h
 
     def recess(centre, reach):
         """A sunk detail's outline, its middle and its depth: along rays out from a point in it, the outline is
