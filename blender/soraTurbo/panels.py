@@ -40,6 +40,17 @@ out to the wing patch's upper edge as it was laid, read off the model, and as lo
 Against the bonnet it leaves a hairline, which is the shut line; against the wing blender/weld.py closes what
 slivers of the old mesh are left between the two edges.
 
+A rear shoulder, from the deck down to the quarter's patch, turns a quarter turn and is seen neither from above
+nor from the side: it is a patch in the side view tipped up 45 degrees. It lies between the quarter patch's upper
+edge, read off the model as far forwards as it runs level, a line from there up to the rear screen's corner (the
+C-pillar's foot stands ahead of it) and the deck's edge, which runs along the foot of the wing's end plate. The recess moulded into the source there, which the car it is modelled on does not
+have, is left out: the surface is carried on across it.
+
+A sill is a patch seen from the side, under the doors and as far as the wings' lower edges go along it either
+way: from the doors' lower edge down to where it turns in under the car, a line measured on the source. Its ends
+are upright, since an arch's opening does not follow its circle below the axle. What paint is left under that
+line is made black, with the rest of the underside.
+
 The nose between the bonnet's lip and the front bumper is one patch unrolled round the corners, as far back as the
 corner lamps reach. The headlamps and the blinkers beside them, round the corners, are part of its surface: fields
 in their colours, with no step, divided where the bonnet's shut line would run on down over them. The blinkers are
@@ -136,6 +147,19 @@ WING_FRONT, WING_TOP = 1.62, [(1.62, 0.29), (1.5, 0.305), (1.4, 0.315), (1.3, 0.
                               (1.0, 0.39), (0.8, 0.405), (0.7, 0.41), (FRONT, TOP)]
 QUARTER_END, QUARTER_TOP = -2.035, [(-2.035, 0.33), (-1.495, 0.33), (-1.495, TOP), REAR[0]]
 REPEATER = [(0.69, 0.216), (0.77, 0.216), (0.77, 0.168), (0.69, 0.168)]
+# The rear shoulder's upper edge in the view tipped up 45 degrees, (z, (y - x) / sqrt 2): from the rear screen's
+# corner out to the deck's edge and back along it, 2 cm under the foot of the wing's end plate (the source has the
+# wing on it, and a ray that lands on the plate is 3 cm off the shoulder). It has no step in it: a grid between
+# four sides does not reach into a corner that turns inwards.
+TIPPED = ('tilt', 45)
+SHOULDER_TOP = [(-1.70, -0.066), (-1.80, -0.14), (-1.87, -0.17), (QUARTER_END, -0.17)]
+# The moulding in the source, in the same view, 2 cm inside its walls: fit() leaves that much out round an outline,
+# and the surface just outside the walls is the shoulder's own, which the patch should follow.
+RECESS = [(-1.545, -0.245), (-1.855, -0.245), (-1.855, -0.33), (-1.545, -0.33)]
+# The line a sill turns in under the car at, 5 mm above it: its heights at its rear and front ends, and the points
+# between.
+SILL_ENDS, SILL_LOW = (-0.365, -0.37), [(-0.9, -0.35), (-0.7, -0.333), (-0.2, -0.333), (0.1, -0.34), (0.5, -0.34),
+                                         (0.65, -0.365)]
 QUARTER_VENT = [(-0.99, 0.05), (-0.79, 0.05), (-0.795, -0.014), (-0.985, -0.014)]
 
 
@@ -229,18 +253,31 @@ WING = [over_arch(ARCHES[0], (FRONT, SILL), WING_FRONT), [(WING_FRONT, OVER_BUMP
 QUARTER = [over_arch(ARCHES[1], REAR[1], QUARTER_END), [(QUARTER_END, OVER_BUMPER), QUARTER_TOP[0]], QUARTER_TOP, REAR]
 
 
-def upper_edge(side):
-    """A wing patch's upper edge seen from above, the left side's (x, z) from the bonnet's rear end forwards."""
+def laid(side, keep):
+    """The points on the edges of the patches laid in the body so far, on one side: (z, x counted outwards, y) from
+    the rear forwards, for those keep(z, x, y) picks."""
     bm = bmesh.new()
     bm.from_mesh(bpy.data.objects['body'].data)  # Blender X = x, Y = -z, Z = y
     patch = bm.faces.layers.int['patch']
-    z, y = zip(*WING_TOP[::-1])
     rim = {v for e in bm.edges if len(e.link_faces) == 1 and e.link_faces[0][patch] for v in e.verts}
-    line = sorted((-v.co.y, side * v.co.x) for v in rim if side * v.co.x > BONNET_SIDE[0][0] + 0.005
-                  and -v.co.y < WING_FRONT + 0.001 and abs(v.co.z - np.interp(-v.co.y, z, y)) < 0.004)
+    points = sorted(p for p in ((-v.co.y, side * v.co.x, v.co.z) for v in rim) if keep(*p))
     bm.free()
+    return points
+
+
+def upper_edge(side):
+    """A wing patch's upper edge seen from above, the left side's (x, z) from the bonnet's rear end forwards."""
+    top = list(zip(*WING_TOP[::-1]))
+    line = laid(side, lambda z, x, y: x > BONNET_SIDE[0][0] + 0.005 and z < WING_FRONT + 0.001
+                and abs(y - np.interp(z, *top)) < 0.004)
     rear = BONNET_SIDE[0][1]
-    return [(float(np.interp(rear, *zip(*line))), rear)] + [(x, z) for z, x in line if z > rear + 0.01]
+    first = float(np.interp(rear, *zip(*[p[:2] for p in line])))
+    return [(first, rear)] + [(x, z) for z, x, _ in line if z > rear + 0.01]
+
+
+def tipped(points):
+    """Points (z, x, y) in the view tipped up 45 degrees."""
+    return [(z, (y - x) / math.sqrt(2)) for z, x, y in points]
 
 
 CREST_INNER = [p for p in BONNET_SIDE if p[1] < WING_FRONT] + [
@@ -254,6 +291,24 @@ for side, tag in ((1, 'L'), (-1, 'R')):
         crest if side > 0 else [right(line) for line in crest[::-1]], detail=0.015, limit=120)
     fit(source, f'quarter {tag}', 'body', 'paint', 'side', QUARTER, side=side, detail=0.015, limit=800,
         vents=[(box(QUARTER_VENT), 'black', 'dark')])
+    under = tipped(laid(side, lambda z, x, y: x > 0.77 and 0.325 < y < 0.42 and QUARTER_END - 0.001 < z < -1.43))
+    fit(source, f'rear shoulder {tag}', 'body', 'paint', TIPPED,
+        [under, [under[-1], SHOULDER_TOP[0]], SHOULDER_TOP, [SHOULDER_TOP[-1], under[0]]], side=side, detail=0.015,
+        without=[RECESS], limit=250)
+# A sill ends where over_arch() takes the wings' lower edges off it.
+rear, front = (z + way * math.sqrt(r * r - (SILL - y)**2) for (z, y, r), way in zip(ARCHES[::-1], (1, -1)))
+low = [(rear, SILL_ENDS[0])] + SILL_LOW + [(front, SILL_ENDS[1])]
+for side, tag in ((1, 'L'), (-1, 'R')):
+    fit(source, f'sill {tag}', 'body', 'paint', 'side',
+        [low, [low[-1], (front, SILL)], [(front, SILL), (rear, SILL)], [(rear, SILL), low[0]]], side=side, detail=0.015,
+        limit=120)
+body = bpy.data.objects['body'].data
+black = [m.name for m in body.materials].index('black')
+paint = [m.name for m in body.materials].index('paint')
+for p, patch in zip(body.polygons, body.attributes['patch'].data):  # Blender X = x, Y = -z, Z = y
+    under = low[0][0] < -p.center.y < low[-1][0] and p.center.z < np.interp(-p.center.y, *zip(*low))
+    if not patch.value and p.material_index == paint and abs(p.center.x) > 0.6 and under:
+        p.material_index = black
 for side, tag in ((1, 'L'), (-1, 'R')):
     fit(source, f'door {tag}', f'body_door_{tag}', 'paint', 'side', DOOR, side=side, detail=0.015,
         recesses=[(HANDLE, 0.12, 'black')], limit=500)
