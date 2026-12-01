@@ -21,35 +21,14 @@ import os
 import sys
 
 import bpy
-import numpy as np
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
 from outline import rounded_rect  # noqa: E402
-from outlines import DOOR_FRONT, DOOR_REAR, QUARTER_FOOT, TAIL, W, normals, quarter_belt  # noqa: E402
+from outlines import (DOOR_FRONT, DOOR_REAR, FRONT_ARCH, QUARTER_FOOT, REAR_ARCH, TAIL, W, WHEELS, arch, joined,  # noqa: E402
+                      normals, quarter_belt)
 from hoshi_patch import fit, load, rounded  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
-
-WHEELS = (1.065, -0.178), (-1.470, -0.178)  # the wheels' centres, front and rear (z, y)
-# The arches' radii every 20 degrees from straight ahead of the wheel (0) over it to straight behind (180).
-# Each is where the width has come out to the panel; 10 mm nearer the wheel it is the arch's liner. The rear arch
-# is followed to 174 degrees: behind that the body's lower edge is above it.
-FRONT_ARCH = [0.381, 0.378, 0.374, 0.369, 0.364, 0.365, 0.372, 0.377, 0.377, 0.383]
-REAR_ARCH = [0.365, 0.377, 0.386, 0.3835, 0.376, 0.371, 0.375, 0.374, 0.37, 0.37]
-
-
-def arch(wheel, radii, end=180, inset=0.005):
-    """An arch's lip from ahead of the wheel to `end` degrees round it, a point every 2 degrees."""
-    turn = np.arange(0, end + 1, 2)
-    r = np.interp(turn, np.arange(0, 181, 20), radii) - inset
-    return np.column_stack([wheel[0] + r * np.cos(np.radians(turn)), wheel[1] + r * np.sin(np.radians(turn))])
-
-
-def joined(*lines):
-    """Lines end to end as one side, with points close enough that the corners between them stay corners."""
-    lines = [rounded(line) for line in lines]
-    return np.vstack([lines[0]] + [line[1:] for line in lines[1:]])
-
 
 def raised(line, by=0.005):
     """A shut line against a panel fitted from above, but for its ends that much higher: the two panels' edges are

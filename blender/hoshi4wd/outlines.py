@@ -1,7 +1,7 @@
 """
 The outlines the Hoshi 2.0 4WD's side is rebuilt along, seen from the side as car (z, y), shared by the scripts
-that fit patches to them (glass.py, door_panels.py, window_frames.py, side_panels.py). Only numbers and geometry:
-importing it changes nothing.
+that fit patches to them (glass.py, door_panels.py, window_frames.py, side_panels.py, sills.py). Only numbers and
+geometry: importing it changes nothing.
 """
 
 import os
@@ -78,3 +78,24 @@ def door_edge(z):
 # The quarter window's frame: the outer points at its rear corners, and its ends at the B-post.
 TOP_REAR, TAIL = corner(quarter_top, quarter_rear), corner(quarter_rear, quarter_belt)
 QUARTER_START, QUARTER_FOOT = (POST[0], post_top[0][1] + W), (POST[0], post_belt[0][1] - W)
+
+
+WHEELS = (1.065, -0.178), (-1.470, -0.178)  # the wheels' centres, front and rear (z, y)
+# The arches' radii every 20 degrees from straight ahead of the wheel (0) over it to straight behind (180).
+# Each is where the width has come out to the panel; 10 mm nearer the wheel it is the arch's liner. The rear arch
+# is followed to 174 degrees: behind that the body's lower edge is above it.
+FRONT_ARCH = [0.381, 0.378, 0.374, 0.369, 0.364, 0.365, 0.372, 0.377, 0.377, 0.383]
+REAR_ARCH = [0.365, 0.377, 0.386, 0.3835, 0.376, 0.371, 0.375, 0.374, 0.37, 0.37]
+
+
+def arch(wheel, radii, end=180, inset=0.005):
+    """An arch's lip from ahead of the wheel to `end` degrees round it, a point every 2 degrees."""
+    turn = np.arange(0, end + 1, 2)
+    r = np.interp(turn, np.arange(0, 181, 20), radii) - inset
+    return np.column_stack([wheel[0] + r * np.cos(np.radians(turn)), wheel[1] + r * np.sin(np.radians(turn))])
+
+
+def joined(*lines):
+    """Lines end to end as one side, with points close enough that the corners between them stay corners."""
+    lines = [rounded(line) for line in lines]
+    return np.vstack([lines[0]] + [line[1:] for line in lines[1:]])
