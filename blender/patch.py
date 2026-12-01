@@ -1,0 +1,393 @@
+"""
+Shared by the cars' scripts that replace a panel with a patch of few polygons bent to fit the car's
+high-resolution source (blender/hoshi4wd/glass.py, panels.py). Import it from a script run with blender -P, with
+this folder (blender/) put on the path.
+
+The source is the car's high-resolution mesh in the game model's frame (blender/smooth_panels.py, then
+blender/align_source.py). A panel is drawn in one view, as in blender/outline.py: 'top' as car (x, z) or 'side' as
+car (z, y), on the left side (side=1) or the right (side=-1). Its outline is four sides in order round it, each a
+line of points; their corners are rounded (Chaikin's method, the ends kept), since they come from the few points
+they were measured at.
+
+The patch is a grid between the four sides. It starts as one cell (two triangles) and gets one more column or row
+at a time, through the place where it is furthest from the panel, until no point of the panel is further than
+`tolerance` from it or another step would pass `limit` triangles. The distance counts both the surface (the grid's
+flat cells against the curved panel) and the outline (the grid's straight edges against the outline's curves).
+
+The surface it is bent to is a polynomial fitted to the source inside the outline, without the points that stand
+off it (wipers, a mirror in front of the glass), so glass comes out as smooth as glass should be. A panel with a
+shape of its own (a bonnet's bulge) gets `detail`: what the polynomial misses, blurred over that distance and
+without what stands off the blur (an air vent, a washer jet, a shut line's groove), is added to it.
+
+The shell's old faces under the patch are cut along its rim and taken out, and the cut's vertices are moved onto the
+rim, so the patch sits in a hole of its own shape.
+
+A detail sunk into the panel (an air vent) is made the same way, from the source and with few polygons: `recesses`
+names a point in each. Its outline is found on the source, as where the source leaves the fitted surface along
+rays out from that point, and thinned to the fewest points that follow it within 3 mm. The patch gets a hole
+along it, and in the hole a tray: a wall down to a floor as deep as the source is there, in the detail's colour.
+"""
+
+import itertools
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+from outline import crosses
+
+REACH = 0.06  # the shell's faces this close to the panel's surface are the old panel (and its wipers)
+STEP = 0.01  # between the points the source is measured at
+
+
+def load(path):
+    """The source's points and triangles."""
+    with bpy.data.libraries.load(path) as (src, dst):
+        dst.meshes = src.meshes
+    high = max(dst.meshes, key=lambda m: len(m.vertices))
+    co = np.empty(len(high.vertices) * 3)
+    high.vertices.foreach_get('co', co)
+    tris = np.empty(len(high.polygons) * 3, dtype=np.int64)
+    high.polygons.foreach_get('vertices', tris)
+    return co.reshape(-1, 3), tris.reshape(-1, 3)
+
+
+def along(side, at):
+    """The points at the shares `at` (0 to 1) of a polyline's length."""
+    d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(side, axis=0), axis=1))])
+    return np.stack([np.interp(np.asarray(at) * d[-1], d, side[:, k]) for k in range(2)], axis=1)
+
+
+def rounded(side):
+    """A side with its corners rounded, as points a centimetre apart."""
+    side = np.asarray(side, float)
+    for _ in range(3):
+        cut = np.stack([0.75 * side[:-1] + 0.25 * side[1:], 0.25 * side[:-1] + 0.75 * side[1:]], axis=1)
+        side = np.vstack([side[:1], cut.reshape(-1, 2), side[-1:]])
+    length = np.linalg.norm(np.diff(side, axis=0), axis=1).sum()
+    return along(side, np.linspace(0, 1, int(np.ceil(length / 0.01)) + 1))
+
+
+def inside(poly, pts):
+    px, py = pts.T
+    hit = np.zeros(len(pts), bool)
+    for (a0, b0), (a1, b1) in zip(poly, np.roll(poly, -1, axis=0)):
+        if b0 != b1:
+            hit ^= ((b0 > py) != (b1 > py)) & (px < a0 + (py - b0) * (a1 - a0) / (b1 - b0))
+    return hit
+
+
+def nearest(pts, line):
+    """Each point's distance to a closed polyline, the segment it is nearest to and its share along that segment."""
+    a, b = line, np.roll(line, -1, axis=0)
+    ab = b - a
+    f = np.clip(((pts[:, None] - a) * ab).sum(axis=2) / np.maximum((ab * ab).sum(axis=1), 1e-12), 0, 1)
+    d = np.linalg.norm(pts[:, None] - (a + f[..., None] * ab), axis=2)
+    seg = d.argmin(axis=1)
+    rows = np.arange(len(pts))
+    return d[rows, seg], seg, f[rows, seg]
+
+
+def terms(uv):
+    return np.stack([uv[:, 0]**i * uv[:, 1]**j for i in range(5) for j in range(5 - i)], axis=1)
+
+
+def blur(a, sigma):
+    """A grid blurred with a Gaussian of `sigma` cells."""
+    k = np.exp(-0.5 * (np.arange(-int(4 * sigma), int(4 * sigma) + 1) / sigma)**2)
+    for axis in (0, 1):
+        a = np.apply_along_axis(np.convolve, axis, a, k / k.sum(), mode='same')
+    return a
+
+
+def fit(source, name, part, colour, view, plan, side=1, mirror=False, detail=None, recesses=(), whole=False,
+        seal=False, tolerance=0.002, limit=300):
+    """
+    Replaces the panel `name`, drawn in `view` as the four sides `plan`, with a patch of the part's `colour` put
+    into the part `part`. mirror=True keeps the patch the same on both sides of the car (a panel across it, seen
+    from above). whole=True says the patch is all of the part: what is left of the part outside it goes to the
+    shell 'body'. seal=True paints what is left of the old panel just outside the patch black (a window's seal).
+    recesses is a list of (a point in the detail, how far from it to look for its outline, its colour).
+    """
+    co, tris = source
+    if view == 'top':  # 2D (x, z) and the height y; Blender X = x, Y = -z, Z = y
+        def lift(uv, h):
+            return np.column_stack([uv[:, 0], -uv[:, 1], np.broadcast_to(h, len(uv))])
+
+        def flat(p):
+            return np.column_stack([p[:, 0], -p[:, 1]]), p[:, 2]
+    else:  # 2D (z, y) and the width x, counted outwards on either side
+        def lift(uv, h):
+            return np.column_stack([side * np.broadcast_to(h, len(uv)), -uv[:, 0], uv[:, 1]])
+
+        def flat(p):
+            return np.column_stack([-p[:, 1], p[:, 2]]), side * p[:, 0]
+    out = lift(np.zeros((1, 2)), 1)[0] - lift(np.zeros((1, 2)), 0)[0]  # the way the panel faces
+
+    sides = [rounded(s) for s in plan]
+    outline = np.vstack([s[:-1] for s in sides])
+
+    # The source's height on a grid inside the outline, by rays cast on it from outside.
+    uv, h = flat(co)
+    near = np.all((uv > outline.min(axis=0) - 0.1) & (uv < outline.max(axis=0) + 0.1), axis=1) & (h > 0)
+    tree = BVHTree.FromPolygons(co.tolist(), tris[near[tris].all(axis=1)].tolist())
+    lo = outline.min(axis=0)
+    shape = np.ceil((outline.max(axis=0) - lo) / STEP).astype(int) + 1
+    dense = lo + STEP * np.array(list(itertools.product(range(shape[0]), range(shape[1]))))
+
+    def cast(p):
+        """The source's height at 2D points, nan where it has none."""
+        hits = [tree.ray_cast(Vector(x), Vector(-out))[0] for x in lift(p, 3)]
+        return np.array([np.nan if x is None else flat(np.array([x]))[1][0] for x in hits])
+
+    got = inside(outline, dense)
+    height = np.zeros(len(dense))
+    height[got] = cast(dense[got])
+    got &= ~np.isnan(height)
+    height[~got] = 0
+    keep = got.copy()
+    for _ in range(6):
+        coef = np.linalg.lstsq(terms(dense[keep]), height[keep], rcond=None)[0]
+        off = height - terms(dense) @ coef
+        keep = got & (np.abs(off) < max(0.001, 3 * 1.48 * np.median(np.abs(off[keep]))))
+    extra = np.zeros(shape)
+    if detail:
+        keep = got.copy()
+        for _ in range(4):
+            weight = blur(keep.reshape(shape).astype(float), detail / STEP)
+            extra = blur((off * keep).reshape(shape), detail / STEP) / np.maximum(weight, 1e-9)
+            keep = got & (np.abs(off - extra.ravel()) < 0.002)
+        off = off - extra.ravel()
+    print(f'{name}: the fitted surface is within {np.sqrt(np.mean(off[keep]**2)) * 1000:.2f} mm (rms) of the '
+          f'source, without the {100 * (1 - keep.sum() / got.sum()):.0f} % that stands off it by up to '
+          f'{np.abs(off[got]).max() * 1000:.0f} mm')
+
+    def surface(p):
+        """The fitted surface's height at 2D points: the polynomial, and the detail between the grid's points."""
+        g = np.clip((p - lo) / STEP, 0, shape - 1.001)
+        i = g.astype(int)
+        f = g - i
+        e = (extra[i[:, 0], i[:, 1]] * (1 - f[:, 0]) * (1 - f[:, 1]) + extra[i[:, 0] + 1, i[:, 1]] * f[:, 0] * (1 - f[:, 1])
+             + extra[i[:, 0], i[:, 1] + 1] * (1 - f[:, 0]) * f[:, 1] + extra[i[:, 0] + 1, i[:, 1] + 1] * f[:, 0] * f[:, 1])
+        return terms(p) @ coef + e
+
+    def recess(centre, reach):
+        """A sunk detail's outline, its middle and its depth: along rays out from a point in it, the outline is
+        where the source has come back to the surface (within 3 mm for 25 mm on) and 5 mm further out."""
+        radii = np.arange(0, reach, 0.0025)
+        for _ in range(2):  # again from the first outline's middle
+            ring, deep = [], []
+            for a in np.linspace(0, 2 * np.pi, 64, endpoint=False):
+                way = np.array([np.cos(a), np.sin(a)])
+                p = centre + radii[:, None] * way
+                dev = cast(p) - surface(p)
+                back = np.abs(np.nan_to_num(dev, nan=1)) < 0.003
+                end = min(i for i in range(len(p) - 9) if back[i:i + 10].all())
+                ring.append(p[end] + 0.005 * way)
+                deep += list(dev[:end])
+            ring = np.array(ring)
+            centre = ring.mean(axis=0)
+        while len(ring) > 4:  # drop the point least off the line between its neighbours, while that is within 3 mm
+            a, b = np.roll(ring, 1, axis=0), np.roll(ring, -1, axis=0)
+            f = np.clip(((ring - a) * (b - a)).sum(axis=1) / ((b - a)**2).sum(axis=1), 0, 1)
+            d = np.linalg.norm(ring - (a + f[:, None] * (b - a)), axis=1)
+            if d.min() > 0.003:
+                break
+            ring = np.delete(ring, d.argmin(), axis=0)
+        return ring, centre, np.nanmedian(deep)
+
+    holes, trays = [], []  # each tray: its points, triangles and colour
+    for centre, reach, shade in recesses:
+        ring, centre, depth = recess(np.asarray(centre, float), reach)
+        floor = np.vstack([centre + 0.7 * (ring - centre), centre])
+        p3 = np.vstack([lift(ring, surface(ring)), lift(floor, surface(floor) + depth)])
+        n = len(ring)
+        t3 = []
+        for i in range(n):
+            j = (i + 1) % n
+            t3 += [(i, j, n + j), (i, n + j, n + i), (n + i, n + j, 2 * n)]
+        t3 = [t if np.cross(p3[t[1]] - p3[t[0]], p3[t[2]] - p3[t[0]]) @ out > 0 else t[::-1] for t in t3]
+        holes.append(ring)
+        trays.append((p3, t3, shade))
+        got &= ~inside(ring, dense)
+        print(f'{name}: a recess of {n} points round ({centre[0]:.3f}, {centre[1]:.3f}), {-depth * 1000:.0f} mm deep')
+    target = lift(dense[got], surface(dense[got]))
+
+    def grid(S, T):
+        """The patch with its columns at the shares S of the first and third sides and its rows at the shares T of
+        the other two: its points (2D), triangles, rim and the rim's segments' columns (0, i) and rows (1, j)."""
+        nu, nv = len(S) - 1, len(T) - 1
+        bottom, right = along(sides[0], S), along(sides[1], T)
+        top, left = along(sides[2][::-1], S), along(sides[3][::-1], T)  # run the way the side opposite does
+        s = np.asarray(S)[None, :, None]
+        t = np.asarray(T)[:, None, None]
+        # A Coons patch: the sides blended across, less the corners counted twice.
+        p = ((1 - t) * bottom[None] + t * top[None] + (1 - s) * left[:, None] + s * right[:, None]
+             - (1 - s) * (1 - t) * bottom[0] - s * (1 - t) * bottom[-1] - (1 - s) * t * top[0] - s * t * top[-1])
+        p = p.reshape(-1, 2)
+        pts = lift(p, surface(p))
+        tri = []
+        for j, i in itertools.product(range(nv), range(nu)):
+            a = j * (nu + 1) + i
+            b, c, d = a + 1, a + nu + 2, a + nu + 1
+            # Split each cell along its shorter diagonal.
+            if np.linalg.norm(pts[a] - pts[c]) <= np.linalg.norm(pts[b] - pts[d]):
+                tri += [(a, b, c), (a, c, d)]
+            else:
+                tri += [(a, b, d), (b, c, d)]
+        if np.cross(pts[tri[0][1]] - pts[tri[0][0]], pts[tri[0][2]] - pts[tri[0][0]]) @ out < 0:
+            tri = [x[::-1] for x in tri]  # facing out
+        rim = np.vstack([bottom, right[1:], top[::-1][1:], left[::-1][1:-1]])
+        spans = ([(0, i) for i in range(nu)] + [(1, j) for j in range(nv)]
+                 + [(0, i) for i in reversed(range(nu))] + [(1, j) for j in reversed(range(nv))])
+        return pts, tri, rim, spans
+
+    def error(pts, tri, rim, spans):
+        """How far the panel is from the patch: the furthest of its surface and of the patch's rim from the
+        outline, each of the two, the surface's rms, and where they are furthest: the surface's column and row
+        and the rim's column or row."""
+        nu = sum(axis == 0 for axis, _ in spans) // 2
+        patch = BVHTree.FromPolygons(pts.tolist(), tri)
+        found = [patch.find_nearest(p) for p in target.tolist()]
+        dist = np.array([x[3] for x in found])
+        cell = found[int(dist.argmax())][2] // 2
+        a, b = rim, np.roll(rim, -1, axis=0)
+        edge = np.stack([nearest(a * (1 - f) + b * f, outline)[0] for f in (0.25, 0.5, 0.75)]).max(axis=0)
+        where = [(0, cell % nu), (1, cell // nu)], [spans[int(edge.argmax())]]
+        return max(dist.max(), edge.max()), dist.max(), edge.max(), np.sqrt(np.mean(dist**2)), where
+
+    lines = [0.0, 1.0], [0.0, 1.0]  # the columns' and the rows' places
+    best = grid(*lines)
+    worst, surf, edge, _, where = error(*best)
+    while worst > tolerance:
+        # A new column or row through the middle of the one where the patch is furthest off: on the rim if the
+        # outline is the worse of the two, else whichever of the surface's column and row brings the patch closer.
+        steps = []
+        for axis, i in where[int(edge > surf)] + where[int(edge <= surf)]:
+            new = [list(lines[0]), list(lines[1])]
+            mid = (new[axis][i] + new[axis][i + 1]) / 2
+            new[axis] = sorted(set(new[axis]) | ({mid, 1 - mid} if mirror and axis == 0 else {mid}))
+            if 2 * (len(new[0]) - 1) * (len(new[1]) - 1) <= limit:
+                steps.append(new)
+        steps = steps[:1 if edge > surf else 2]
+        if not steps:
+            break
+        tried = [(error(*g), g, s) for s in steps for g in [grid(*s)]]
+        (worst, surf, edge, _, where), best, lines = min(tried, key=lambda x: (round(x[0][0], 5), x[0][3]))
+    pts, tri, rim, _ = best
+    rim_h = surface(rim)
+
+    def centres(bm):
+        return flat(np.array([f.calc_center_median() for f in bm.faces]))[0]
+
+    def slit(bm, on, poly):
+        """Cuts the faces marked in the layer `on` along the polygon's edges."""
+        for p0, p1 in zip(poly, np.roll(poly, -1, axis=0)):
+            faces = [f for f in bm.faces
+                     if f[on] and crosses(list(zip(*flat(np.array([v.co for v in f.verts]))[0].T)), p0, p1, 0.0005)]
+            if faces:
+                geom = list({v for f in faces for v in f.verts}) + list({e for f in faces for e in f.edges}) + faces
+                a, b = lift(np.array([p0, p1]), 0)
+                bmesh.ops.bisect_plane(bm, geom=geom, plane_co=Vector(a), plane_no=Vector(np.cross(b - a, out)).normalized())
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+
+    def settle(bm, layer, poly, heights):
+        """Moves the vertices a cut along the polygon left (on faces marked in the layer) onto the polygon's lines."""
+        cut = [v for v in bm.verts if any(f[layer] for f in v.link_faces)]
+        if cut:
+            p = flat(np.array([v.co for v in cut]))[0]
+            d, seg, f = nearest(p, poly)
+            h = heights[seg] * (1 - f) + heights[(seg + 1) % len(poly)] * f
+            for v, pi, di, hi in zip(cut, p, d, h):
+                if di < 0.0005:
+                    v.co = lift(pi[None], [hi])[0]
+
+    # The patch, with the holes for the recesses cut out of it.
+    patch = bmesh.new()
+    verts = [patch.verts.new(p) for p in pts]
+    for t in tri:
+        patch.faces.new([verts[i] for i in t])
+    if holes:
+        on = patch.faces.layers.int.new('on_panel')
+        for f in patch.faces:
+            f[on] = 1
+        for hole in holes:
+            slit(patch, on, hole)
+            for f, hit in zip(list(patch.faces), inside(hole, centres(patch))):
+                if hit:
+                    patch.faces.remove(f)
+            settle(patch, on, hole, surface(hole))
+        for x in [x for x in patch.verts if not x.link_faces]:
+            patch.verts.remove(x)
+    patch.verts.index_update()
+    put = len(patch.faces) + sum(len(t) for _, t, _ in trays)
+
+    # The hole for it: in every part of the shell, cut the faces on the panel along the patch's rim, take out those
+    # inside it (in a recess, the deeper ones too), and move the cut's vertices onto the rim.
+    old = 0
+    spill = []  # the part's faces outside the patch, on their way to the shell: their corners and colour
+    shell = [o for o in bpy.data.collections['Export'].objects if o.name.startswith('body')]
+    for obj in sorted(shell, key=lambda o: (o.name == 'body', o.name)):  # the shell last, to take the spill
+        assert obj.matrix_world.is_identity, obj.name
+        slots = [m.name for m in obj.data.materials]
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        on = bm.faces.layers.int.new('on_panel')
+        c, ch = flat(np.array([f.calc_center_median() for f in bm.faces]))
+        box = np.all((c > rim.min(axis=0) - 0.05) & (c < rim.max(axis=0) + 0.05), axis=1)
+        reach = np.full(len(c), REACH)
+        for hole in holes:
+            reach[inside(hole, c)] = 4 * REACH
+        for f, hit in zip(bm.faces, box & (np.abs(ch - surface(c)) < reach)):
+            f[on] = int(hit)
+        slit(bm, on, rim)
+        c = centres(bm)
+        gone = inside(rim, c)
+        away = nearest(c, rim)[0]
+        for f, g, d in zip(list(bm.faces), gone, away):
+            if f[on] and g:
+                old += 1
+                bm.faces.remove(f)
+            elif seal and f[on] and d < 0.03 and slots[f.material_index] == colour:
+                f.material_index = slots.index('black')
+        settle(bm, on, rim, rim_h)
+        if whole and obj.name == part:
+            for f in list(bm.faces):
+                spill.append(([v.co.copy() for v in f.verts], slots[f.material_index]))
+                bm.faces.remove(f)
+        if obj.name == 'body' and spill:
+            new = {}
+            for corners, mat in spill:
+                for p in corners:
+                    key = tuple(round(x, 5) for x in p)
+                    if key not in new:
+                        new[key] = bm.verts.new(p)
+                corners = [new[tuple(round(x, 5) for x in p)] for p in corners]
+                if len(set(corners)) == len(corners) and not bm.faces.get(corners):  # not a sliver the cut left
+                    face = bm.faces.new(corners)
+                    face.material_index = slots.index(mat)
+                    face.smooth = True
+            # Weld the spill to the shell where the two parts' seam was.
+            bmesh.ops.remove_doubles(bm, verts=list(set(new.values()) | {v for v in bm.verts if v.is_boundary}), dist=1e-5)
+        for v in [v for v in bm.verts if not v.link_faces]:
+            bm.verts.remove(v)
+        if obj.name == part:
+            new = [bm.verts.new(v.co) for v in patch.verts]
+            for f in patch.faces:
+                face = bm.faces.new([new[v.index] for v in f.verts])
+                face.material_index = slots.index(colour)
+                face.smooth = True
+            for p3, t3, shade in trays:
+                new = [bm.verts.new(p) for p in p3]
+                for t in t3:
+                    bm.faces.new([new[i] for i in t]).material_index = slots.index(shade)
+        bm.faces.layers.int.remove(on)
+        bm.to_mesh(obj.data)
+        bm.free()
+    patch.free()
+    print(f'{name}: {old} triangles replaced by {put} ({len(lines[0]) - 1} x {len(lines[1]) - 1}'
+          f'{f", {len(spill)} moved to the shell" if spill else ""}), {worst * 1000:.1f} mm off at most '
+          f'(surface {surf * 1000:.1f}, outline {edge * 1000:.1f})')
+    return old, put
