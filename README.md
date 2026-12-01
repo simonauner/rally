@@ -340,7 +340,8 @@ It switches only once the server has answered for that account.
 What is synced is the career and the best time, splits and ghost per track. The key contains the track's
 version epoch, and the server always keeps the lowest time, so a record is never overwritten by a
 worse run from another device. The browser remembers what the server has and sends only what differs;
-a new or restored account sends everything once. Without `VITE_SYNC_URL` the account exists only locally.
+a new or restored account sends everything once. Large uploads and answers go in parts of about 8 MB.
+Without `VITE_SYNC_URL` the account exists only locally.
 
 ```sh
 cd sync && npm install

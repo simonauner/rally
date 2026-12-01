@@ -149,7 +149,11 @@ async function run() {
   try {
     let since = state.cursor;
     const unsent = unsentData(state.sent ?? {});
-    for (const changes of batches(unsent.data)) {
+    const parts = batches(unsent.data);
+    let more = false;
+    // A request per part of what is unsent, and then as many as it takes to fetch the rest.
+    for (let i = 0; i < parts.length || more; i++) {
+      const changes = parts[i] ?? {};
       const response = await post(state.secret, { since, changes });
       // The account may have been switched (restore) in the meantime.
       const latest = readState();
@@ -157,6 +161,7 @@ async function run() {
       const incoming = sanitize(response.changes);
       importData(incoming);
       since = response.cursor;
+      more = !!response.more;
       const sent = { ...latest.sent };
       for (const key of Object.keys(changes)) sent[key] = unsent.marks[key]!;
       // The answer comes last, since it is what the server holds now. Saved after each part, so a later failure doesn't send it again.
@@ -176,18 +181,25 @@ async function run() {
  * Local records are merged with the account's, while the account's career replaces this device's.
  */
 export async function restore(secret: string): Promise<boolean> {
-  let response: SyncResponse = { cursor: 0, changes: {} };
+  // All of it is fetched before anything changes, so the switch never happens with the career still on its way.
+  const changes: AccountData = {};
+  let cursor = 0;
   if (syncAvailable) {
     try {
-      response = await post(secret, { since: 0, changes: {} });
+      for (let more = true; more; ) {
+        const response = await post(secret, { since: cursor, changes: {} });
+        Object.assign(changes, response.changes);
+        cursor = response.cursor;
+        more = !!response.more;
+      }
     } catch {
       return false;
     }
   }
-  const incoming = sanitize(response.changes);
+  const incoming = sanitize(changes);
   // No await until the account's data is in, so closing the tab can't leave the switch half done.
   saveCareer(loadCareer().career, 0);
-  writeState({ secret, cursor: response.cursor, sent: marksOf(incoming) });
+  writeState({ secret, cursor, sent: marksOf(incoming) });
   importData(incoming);
   // Sends the records the account lacks.
   await syncNow();

@@ -14,6 +14,11 @@ import { newRoomState, Room as RoomRules, type RoomState } from '../../src/party
 
 /** Far more tracks than the game has, but stops an account from growing without bound. */
 const MAX_ENTRIES = 1000;
+/**
+ * An answer stops growing here, since all of an account's ghosts together can outgrow the 32 MiB a Durable Object
+ * can answer with. It stops only between two syncs' entries, so it can go over by one request's worth.
+ */
+const ANSWER_LENGTH = MAX_BODY_BYTES;
 
 class HttpError extends Error {
   constructor(
@@ -36,6 +41,21 @@ export class Account extends DurableObject<Env> {
   private lastSeq() {
     const [{ last }] = this.sql.exec<{ last: number | null }>('SELECT MAX(seq) AS last FROM entries').toArray();
     return last ?? 0;
+  }
+
+  /** The entries written since `since`, oldest first, up to about ANSWER_LENGTH; `more` if that was not all. */
+  private changesSince(since: number): SyncResponse {
+    const rows: Row[] = [];
+    let length = 0;
+    let cursor = since;
+    for (const row of this.sql.exec<Row & { seq: number }>('SELECT key, value, updated_at, seq FROM entries WHERE seq > ? ORDER BY seq', since)) {
+      // Entries with the same seq are never split: the cursor could not point between them.
+      if (row.seq !== cursor && length >= ANSWER_LENGTH) return { cursor, changes: toData(rows), more: true };
+      rows.push(row);
+      length += row.value.length;
+      cursor = row.seq;
+    }
+    return { cursor: this.lastSeq(), changes: toData(rows) };
   }
 
   /** Merges the device's data and returns what has changed since `since`. */
@@ -69,10 +89,7 @@ export class Account extends DurableObject<Env> {
       const [{ count }] = this.sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM entries').toArray();
       // A throw rolls back the transaction.
       if (count > MAX_ENTRIES) throw new HttpError(413, 'Too many entries');
-      return {
-        cursor: this.lastSeq(),
-        changes: toData(this.sql.exec<Row>('SELECT key, value, updated_at FROM entries WHERE seq > ?', since)),
-      };
+      return this.changesSince(since);
     });
   }
 }

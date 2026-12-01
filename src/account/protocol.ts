@@ -38,10 +38,11 @@ export type AccountData = Record<string, Stamped>;
 
 /**
  * POST /v1/sync with `Authorization: Bearer <secret>`: sends the device's data and gets
- * back everything changed on the server since `since`, the cursor from the previous sync.
+ * back everything changed on the server since `since`, the cursor from the previous sync. A large answer comes
+ * in parts: with `more`, the rest is fetched by asking again from the new cursor.
  */
 export type SyncRequest = { since: number; changes: AccountData };
-export type SyncResponse = { cursor: number; changes: AccountData };
+export type SyncResponse = { cursor: number; changes: AccountData; more?: boolean };
 
 /** The server refuses larger request bodies. */
 export const MAX_BODY_BYTES = 8 * 1024 * 1024;

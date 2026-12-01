@@ -132,14 +132,22 @@ function check(name: string, ok: boolean, detail: string) {
   const server = new Map<string, { stamped: Stamped; seq: number }>();
   let seq = 0;
   let offline = false;
+  /** How many more requests are answered before the server goes quiet. */
+  let answers = Infinity;
+  /** The most entries in one answer; entries from the same request stay together, as on the real server. */
+  let perAnswer = Infinity;
   let sentKeys: string[] = [];
   globalThis.fetch = (async (_url: string, init: RequestInit) => {
-    if (offline) throw new Error('offline');
+    if (offline || answers-- <= 0) throw new Error('offline');
     const { since, changes } = JSON.parse(init.body as string) as SyncRequest;
     sentKeys.push(...Object.keys(changes));
     seq++;
     for (const [k, v] of Object.entries(changes)) if (replaces(k, v, server.get(k)?.stamped)) server.set(k, { stamped: v, seq });
-    return Response.json({ cursor: seq, changes: Object.fromEntries([...server].filter(([, e]) => e.seq > since).map(([k, e]) => [k, e.stamped])) });
+    const newer = [...server].filter(([, e]) => e.seq > since).sort((a, b) => a[1].seq - b[1].seq);
+    let end = Math.min(perAnswer, newer.length);
+    while (end < newer.length && newer[end]![1].seq === newer[end - 1]![1].seq) end++;
+    const more = end < newer.length;
+    return Response.json({ cursor: more ? newer[end - 1]![1].seq : seq, changes: Object.fromEntries(newer.slice(0, end).map(([k, e]) => [k, e.stamped])), more });
   }) as typeof fetch;
 
   process.env.VITE_SYNC_URL = 'http://sync.test';
@@ -206,6 +214,32 @@ function check(name: string, ok: boolean, detail: string) {
   const sentOnRestore = await sync(() => restore(newSecret()));
   const money = (JSON.parse(localStorage.getItem('rally.career')!) as { career: { money: number } }).career.money;
   check("restore takes the account's career", money === 999 && !sentOnRestore.split(',').includes('career'), `${money} kr, sent ${sentOnRestore || 'nothing'}`);
+
+  // A large account comes in parts; the career, often the latest change, comes last.
+  const third = STAGES[2]!;
+  const put = (key: string, value: unknown) => server.set(key, { stamped: [JSON.stringify(value), 3], seq: ++seq });
+  server.clear();
+  put(recordKey(third), { time: 75, splits: [], version: third.version });
+  put('career', { money: 555, garage: {} });
+  perAnswer = 1;
+  storeCareer(50);
+  const untouched = stored();
+  answers = 1;
+  const cutOff = await restore(newSecret());
+  answers = Infinity;
+  check('restore cut off between parts changes nothing', !cutOff && stored() === untouched, cutOff ? 'switched' : 'same account and career');
+  await restore(newSecret());
+  const restored = (JSON.parse(localStorage.getItem('rally.career')!) as { career: { money: number } }).career.money;
+  check('restore fetches every part', restored === 555 && !!localStorage.getItem(`rally.best.${third.name}`), `${restored} kr`);
+
+  const fourth = STAGES[3]!;
+  put(recordKey(fourth), { time: 76, splits: [], version: fourth.version });
+  put('career', { money: 556, garage: {} });
+  server.get('career')!.stamped[1] = Date.now() + 1000;
+  await syncNow();
+  const synced = (JSON.parse(localStorage.getItem('rally.career')!) as { career: { money: number } }).career.money;
+  check('one sync fetches every part', synced === 556 && !!localStorage.getItem(`rally.best.${fourth.name}`), `${synced} kr`);
+  perAnswer = Infinity;
   await vite.close();
 }
 
