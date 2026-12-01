@@ -31,15 +31,13 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
-from outlines import HATCH_SEAM, HATCH_SEAM_REAR  # noqa: E402
+from outlines import HATCH_SEAM, HATCH_SEAM_REAR, WING_END  # noqa: E402
 from hoshi_patch import fit, load  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 
-FRONT, REAR = -1.9, -2.12
-# The loose part's edge, from the wing end's ridge at the hatch's frame rearwards.
-TOP = [(0.575, FRONT), (0.5775, -1.911), (0.582, -1.925), (0.59, -1.935), (0.591, -1.95), (0.5915, -2.0),
-       (0.59, -2.035), (0.5875, -2.055), (0.585, -2.08), (0.583, REAR)]
+TOP = WING_END  # the loose part's edge
+REAR = TOP[-1][1]
 FOOT = [HATCH_SEAM[-1]] + HATCH_SEAM_REAR  # the hatch's shut line at the slope's foot
 
 source = load(args[0])

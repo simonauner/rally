@@ -156,3 +156,7 @@ HATCH_SEAM = [(0.607, -1.0), (0.619, -1.05), (0.628, -1.1), (0.638, -1.2), (0.64
 # The same line on behind the hatch's frame, along the foot of the wing's end and round onto the tail's corner.
 HATCH_SEAM_REAR = [(0.657, -1.94), (0.651, -1.97), (0.648, -2.0), (0.643, -2.03), (0.638, -2.06), (0.635, -2.09),
                    (0.632, -2.12)]
+# The upper edge of the wing's end where the hatch has it, which is the edge of the loose part 'wing' cut off level
+# at y = 0.545: from the end's ridge at the hatch's frame rearwards.
+WING_END = [(0.575, -1.9), (0.5775, -1.911), (0.582, -1.925), (0.59, -1.935), (0.591, -1.95), (0.5915, -2.0),
+            (0.59, -2.035), (0.5875, -2.055), (0.585, -2.08), (0.583, -2.12)]
