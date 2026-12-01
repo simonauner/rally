@@ -171,7 +171,9 @@ def frame(view, side=1):
 
     'top', 'side', 'front' and 'rear' look along one axis. ('tilt', degrees) is the side view tipped up towards the
     top view, for a shoulder that turns from one to the other: its 2D is (z, the distance up the tipped plane) and
-    its height the distance out of that plane. ('round', half, length, radius, end) is unrolled round
+    its height the distance out of that plane. ('tilt', degrees, turn) is that view turned `turn` degrees towards
+    the rear as well (towards the front if negative), for a corner that turns three ways: its first coordinate
+    runs level along the turned plane, forwards and outwards. ('round', half, length, radius, end) is unrolled round
     the car's front (end=1) or rear (end=-1), for a bumper with its corners and its returns to the wheel arches. Its
     2D is (the distance along a guide line seen from above, counted from the car's middle to the left; y), and the
     height is the distance out from the guide. The guide runs straight across at |z| = length out to |x| = half,
@@ -198,14 +200,20 @@ def frame(view, side=1):
 
         def flat(p):
             return np.column_stack([p[:, 0], p[:, 2]]), -end * p[:, 1]
-    elif view[0] == 'tilt':  # 2D (z, up the plane) and the height out of it; x counted outwards on either side
-        c, s = np.cos(np.radians(view[1])), np.sin(np.radians(view[1]))
+    elif view[0] == 'tilt':  # 2D (level along the plane, up it) and the height out of it
+        up, turn = np.radians(view[1]), np.radians(view[2] if len(view) > 2 else 0)
+        # In (x counted outwards on either side, y, z): the ways off the plane, level along it and up it.
+        off = np.array([np.cos(up) * np.cos(turn), np.sin(up), -np.cos(up) * np.sin(turn)])
+        level = np.array([np.sin(turn), 0, np.cos(turn)])
+        rise = np.array([-np.sin(up) * np.cos(turn), np.cos(up), np.sin(up) * np.sin(turn)])
 
         def lift(uv, h):
-            return np.column_stack([side * (c * h - s * uv[:, 1]), -uv[:, 0], s * h + c * uv[:, 1]])
+            p = uv[:, :1] * level + uv[:, 1:] * rise + np.broadcast_to(h, len(uv))[:, None] * off
+            return np.column_stack([side * p[:, 0], -p[:, 2], p[:, 1]])
 
         def flat(p):
-            return np.column_stack([-p[:, 1], c * p[:, 2] - s * side * p[:, 0]]), c * side * p[:, 0] + s * p[:, 2]
+            q = np.column_stack([side * p[:, 0], p[:, 2], -p[:, 1]])
+            return np.column_stack([q @ level, q @ rise]), q @ off
     else:
         _, half, length, radius, end = view
         back = length - radius  # the quarter circles' middles lie at (+-half, back)
