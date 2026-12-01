@@ -765,7 +765,7 @@ export const CARS: CarModel[] = [
     paint: 0xd9b22e,
     blurb: { sv: 'Liten och lätt framhjulsdriven halvkombi. Billig, kvick och understyr, men vrids runt med handbromsen.', en: 'Small, light front-wheel-drive hatchback. Cheap, nimble and understeers, but swings round with the handbrake.' },
   },
-  // Class 2: unlocked when all class 1 championships are won.
+  // Class 2: unlocked when the first class 1 championships are won (tierUnlocked).
   {
     make: ljung2000,
     body: 'ljung2000',

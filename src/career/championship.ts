@@ -93,9 +93,11 @@ export function bestPlace(career: CareerState, def: ChampionshipDef): number | n
 /** The championships in the same class that come before it in the list. */
 const earlierInTier = (def: ChampionshipDef) => CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.indexOf(def)).filter((c) => c.tier === def.tier);
 
-/** The class is unlocked when the championships before the class's first one in the list are won. */
-export const tierUnlocked = (career: CareerState, tier: Tier) =>
-  CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.findIndex((c) => c.tier === tier)).every((c) => hasWon(career, c));
+/** The championships to win for the class: those before the class's first one in the list. */
+const opening = (tier: Tier) => CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.findIndex((c) => c.tier === tier));
+
+/** The class is unlocked when those championships are won. */
+export const tierUnlocked = (career: CareerState, tier: Tier) => opening(tier).every((c) => hasWon(career, c));
 
 /** Class 2 cars that are only sold once three class 2 championships are won on medium or hard. */
 const LATE_CARS = ['Sora 2.0 Turbo', 'Hoshi 2.0 4WD', 'Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé'];
@@ -122,7 +124,7 @@ export const carUnlockHint = (car: string) =>
     ? t(`Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på svår`, `Win ${LATE_CAR_WINS} class 2 championships on hard`)
     : LATE_CARS.includes(car)
       ? t(`Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på medel eller svår`, `Win ${LATE_CAR_WINS} class 2 championships on medium or hard`)
-      : t('Vinn alla mästerskap i klass 1', 'Win all class 1 championships');
+      : t(`Vinn de ${opening(2).length} första mästerskapen i klass 1`, `Win the first ${opening(2).length} class 1 championships`);
 
 /** Skogsrallyt is always open; after that the class must be unlocked and the class's earlier championships won. */
 export const championshipUnlocked = (career: CareerState, def: ChampionshipDef) =>
@@ -133,8 +135,7 @@ export const championshipUnlocked = (career: CareerState, def: ChampionshipDef) 
  * The class's first championship has none before it in the class; there it is the championships that unlock the class.
  */
 export const unlockHint = (career: CareerState, def: ChampionshipDef) => {
-  const opensTier = CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.findIndex((c) => c.tier === def.tier));
-  const name = [...opensTier, ...earlierInTier(def)].filter((c) => !hasWon(career, c)).at(-1)!.name;
+  const name = [...opening(def.tier), ...earlierInTier(def)].filter((c) => !hasWon(career, c)).at(-1)!.name;
   return `${t('vinn', 'win')} ${tn(name)}`;
 };
 

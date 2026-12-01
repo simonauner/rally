@@ -33,7 +33,7 @@ export const CAR_PRICES: Record<string, number> = {
 
 /**
  * The cars' class: 1 is 80s amateur cars, 2 is kit cars and Group A cars that unlock
- * when all class 1 championships are won. Cars missing here count as class 1.
+ * when the first class 1 championships are won (tierUnlocked). Cars missing here count as class 1.
  */
 export type Tier = 1 | 2;
 const CAR_TIERS: Record<string, Tier> = {
