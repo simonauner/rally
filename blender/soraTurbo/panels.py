@@ -57,6 +57,14 @@ A C-pillar is a patch in the same view, from the roof's corner down to the shoul
 side and the quarter window's rear edge, both read off the model, the line the shoulder's patch ends at and the
 quarter patch's upper edge ahead of it.
 
+An A-pillar and the roof's edge behind it are one long patch in that view too, from a third of the way up the
+pillar to the C-pillar's top: between the windscreen's side and the roof panel's seam on one hand and the side
+windows' edge on the other, all read off the model. The doors have no frames round their glass, so the patch
+takes the band of old mesh convert.py gave the door there as well. The post between a door's glass and the quarter
+window is a black patch of its own. Last of all the paint's patches are sealed to the glass: their edge points
+within a centimetre or two of a glass's edge are moved onto it, and their edges get a point at each of the glass's corners, since
+a pillar stands proud of the glass and a slit shows under its edge otherwise.
+
 A rear corner, above the tail lamp and beside the boot lid, turns three ways: it is a patch in the tipped view
 turned 45 degrees towards the rear. It lies between the tail patch's upper edge and the shoulder patch's rear end,
 both read off the model, a line down the rear face just outside the boot lid's side edge and a line 1 cm under
@@ -189,6 +197,13 @@ TIPPED = ('tilt', 45)
 PILLAR_REAR = [(0.624, -1.70), (0.67, -1.60), (0.647, -1.50), (0.591, -1.40), (0.53, -1.30), (0.47, -1.26)]
 PILLAR_FRONT = [(-1.0, 0.86), (-1.07, 0.82), (-1.15, 0.70), (-1.25, 0.55), (-1.266, 0.49), (-1.25, 0.445)]
 SHOULDER_TOP = [(-1.70, -0.066), (-1.80, -0.14), (-1.87, -0.17), (QUARTER_END, -0.17)]
+# An A-pillar and the roof's edge behind it, as glass.py drew the glass round them: the windscreen's side seen
+# from above, (x, z); the door glass's edge up the pillar seen from the side, (z, y), and the side windows' top
+# edge and belt; the post between the door's glass and the quarter window, (z of its rear and front edges). The
+# patch begins RAIL_FRONT up the pillar: its foot, with the sail the mirror stands on, is the door's.
+SCREEN_SIDE = [(0.71, 0.53), (0.70, 0.5), (0.62, 0.3), (0.535, 0.1), (0.455, -0.08)]
+A_PILLAR = [(0.30, 0.575), (0.2, 0.634), (0.1, 0.690), (0.0, 0.752), (-0.1, 0.809), (-0.19, 0.855)]
+GLASS_BELT, GLASS_TOP, POST, RAIL_FRONT = 0.43, 0.86, (-0.69, -0.655), 0.30
 # The moulding in the source, in the same view, 2 cm inside its walls: fit() leaves that much out round an outline,
 # and the surface just outside the walls is the shoulder's own, which the patch should follow.
 RECESS = [(-1.545, -0.245), (-1.855, -0.245), (-1.855, -0.33), (-1.545, -0.33)]
@@ -347,6 +362,70 @@ def beside(line, p, reach=0.012):
     return nearest(np.array([p], float), np.array(line + line[-2:0:-1], float))[0][0] < reach
 
 
+def begun(line, z):
+    """A line of (z, x, y) points run from the front rearwards and begun at `z`, without the points within a
+    centimetre of the one before (two patches' corners at the same place)."""
+    line = sorted(line, reverse=True)
+    first = tuple(float(np.interp(z, [p[0] for p in line][::-1], [p[k] for p in line][::-1])) for k in range(3))
+    line = [first] + [p for p in line if p[0] < z - 0.01]
+    return [p for p, q in zip(line, [None] + line[:-1]) if q is None or math.dist(p, q) > 0.01]
+
+
+def sealed(reaches=(('body', 0.012), ('body_door', 0.025))):
+    """Moves the points on the edges of the shell's paint patches that lie within reach of a glass's edge onto
+    that edge, and gives a paint's edge a point at each corner of the glass's edge beside it. A pillar stands some
+    millimetres proud of the glass beside it, and a patch that ends at its own height there leaves a slit under
+    its edge, seen from across the car. The reach is longer to a door's glass, which the source has up to 2 cm
+    inside the pillar; with that reach to the screens the patches at a screen's corner are drawn into each other.
+    Under the belt nothing is moved: the ledge a side window stands on is not a slit."""
+    me = bpy.data.objects['body'].data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    patch = bm.faces.layers.int['patch']
+
+    def edges():
+        return [e for e in bm.edges if len(e.link_faces) == 1 and e.link_faces[0][patch]
+                and me.materials[e.link_faces[0].material_index].name == 'paint'
+                and min(v.co.z for v in e.verts) > GLASS_BELT]
+
+    def onto(p, a, b):
+        """The nearest point to p on each line from a to b, its share along the line and how far off it is."""
+        share = np.clip(((p - a) * (b - a)).sum(axis=1) / np.maximum(((b - a)**2).sum(axis=1), 1e-12), 0, 1)
+        on = a + share[:, None] * (b - a)
+        return on, share, np.linalg.norm(on - p, axis=1)
+
+    moved = added = 0
+    for name, reach in reaches:
+        ends = []
+        for obj in [o for o in bpy.data.collections['Export'].objects
+                    if o.name == name or (name != 'body' and o.name.startswith(name))]:
+            part = bmesh.new()
+            part.from_mesh(obj.data)
+            done = part.faces.layers.int['patch']
+            ends += [[v.co.copy() for v in e.verts] for e in part.edges if len(e.link_faces) == 1
+                     and e.link_faces[0][done] and obj.data.materials[e.link_faces[0].material_index].name == 'glass']
+            part.free()
+        a, b = (np.array(x) for x in zip(*ends))
+        for v in {v for e in edges() for v in e.verts}:
+            on, _, off = onto(np.array(v.co), a, b)
+            if 1e-5 < off.min() < reach:
+                v.co = on[off.argmin()]
+                moved += 1
+        for corner in {tuple(p) for p in a}:
+            rim = edges()
+            _, share, off = onto(np.array(corner), *(np.array([e.verts[k].co for e in rim]) for k in (0, 1)))
+            k = int(off.argmin())
+            if 1e-4 < off[k] < reach and 0.02 < share[k] < 0.98:  # not at a point the edge has already
+                bmesh.utils.edge_split(rim[k], rim[k].verts[0], share[k])[1].co = corner
+                added += 1
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+    # Two points moved onto the same place leave a triangle without area, which blender/reduce.py stops at.
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_area() < 1e-9], context='FACES')
+    print(f'sealed: {moved} points of the paint moved onto the glass beside them, {added} added at its corners')
+    bm.to_mesh(me)
+    bm.free()
+
+
 def seen(view, points):
     """Points (z, x counted outwards, y) in a view's 2D."""
     return [tuple(p) for p in frame(view)[1](np.array([(x, -z, y) for z, x, y in points], float))[0]]
@@ -419,6 +498,17 @@ for side, tag in ((1, 'L'), (-1, 'R')):
     lid = seen(CORNER, CORNER_LID)
     fit(source, f'rear corner {tag}', 'body', 'paint', CORNER,
         [low, [low[-1]] + end, [end[-1]] + CORNER_TOP[::-1] + [lid[-1]], lid[::-1]], side=side, detail=0.015, limit=100)
+    inner = tipped(begun(laid(side, lambda z, x, y: (-0.07 < z < 0.45 and beside(SCREEN_SIDE, (x, z)))
+                              or (z <= -0.07 and y > 0.8 and beside(ROOF_SIDE, (x, z)))), RAIL_FRONT))
+    outer = laid(side, lambda z, x, y: beside(A_PILLAR, (z, y)) or (abs(y - GLASS_TOP) < 0.004 and z < -0.15),
+                 f'body_door_{tag}')
+    outer = tipped(begun(outer + laid(side, lambda z, x, y: x > 0.5 and abs(y - GLASS_TOP) < 0.004
+                                      and PILLAR_FRONT[0][0] - 0.01 < z < POST[0] + 0.01), RAIL_FRONT))
+    fit(source, f'pillar and rail {tag}', 'body', 'paint', TIPPED,
+        [inner, [inner[-1], outer[-1]], outer[::-1], [outer[0], inner[0]]], side=side, detail=0.015, limit=150)
+    fit(source, f'post {tag}', 'body', 'black', 'side',
+        box([(POST[0], GLASS_BELT), (POST[1], GLASS_BELT), (POST[1], GLASS_TOP), (POST[0], GLASS_TOP)]), side=side,
+        limit=12)
 front = [(x, z) for z, x, _ in laid(1, lambda z, x, y: x > -0.001 and z < -1.699 and beside(DECK_FRONT, (x, z)))]
 end = [DECK_REAR] + [(x, z) for z, x, _ in laid(1, lambda z, x, y: 0.63 < x < 0.72 and -1.83 < z < -1.70 and y > 0.5)]
 end.append(front[-1])
@@ -509,6 +599,7 @@ for p, patch in zip(body.polygons, body.attributes['patch'].data):  # Blender X 
 for side, tag in ((1, 'L'), (-1, 'R')):
     fit(source, f'door {tag}', f'body_door_{tag}', 'paint', 'side', DOOR, side=side, detail=0.015,
         recesses=[(HANDLE, 0.12, 'black')], limit=500)
+sealed()
 if len(args) > 1:
     bpy.ops.wm.save_as_mainfile(filepath=args[1])
 else:
