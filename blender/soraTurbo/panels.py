@@ -1,5 +1,5 @@
 """
-Replaces the Sora 2.0 Turbo's roof panel, bonnet, bumpers, wings and the doors' skins with patches of few polygons bent to fit the car's
+Replaces the Sora 2.0 Turbo's roof panel, bonnet, nose, bumpers, wings and the doors' skins with patches of few polygons bent to fit the car's
 high-resolution source, and saves the file. Run once, after glass.py and before blender/reduce.py; the .blend is
 the source after that.
 
@@ -33,6 +33,11 @@ lower edge runs along the sill, over the arch 2-4 cm outside its lip and on abov
 upper edge, which it follows back to the recess behind the window, then down that recess's end and on under it,
 and ahead of the tail lamp. The repeater on the wing is an amber
 lid and the vent ahead of the rear wheel a black tray with dark louvres.
+
+The nose between the bonnet's lip and the front bumper is one patch unrolled round the corners, as far back as the
+corner lamps reach. The headlamps and the blinkers beside them, round the corners, are part of its surface: fields
+in their colours, with no step, divided where the bonnet's shut line would run on down over them. The blinkers are
+clear lenses, white, which do not glow with the headlamps. The grille is a black tray, with no mesh or badge in it.
 """
 
 import math
@@ -81,6 +86,18 @@ UNDER_SHELF = [(0.665, -0.115), (0.70, -0.111), (0.80, -0.103), (0.895, -0.083),
                (0.80, -0.188), (0.735, -0.21), (0.70, -0.212)]
 REAR_FACE = (1.14, (-0.13, 0.065))
 PLATE = (0.095, (-0.1, 0.05))
+# The nose unrolled: the guide line 6-13 cm inside it, how far round the patch goes and its lower and upper edges,
+# the grille's left half from the middle of its upper edge round, the left headlamp from its inner lower corner up
+# its slanted inner edge and along its upper edge to the line that divides it from the blinker, and the blinker
+# from there, with a square outer end. Both run on past the patch's lower edge.
+NOSE_ROUND = ('round', 0.55, 1.76, 0.20, 1)
+NOSE = (0.805, (0.079, 0.232))  # down to convert.py's BUMPER_FRONT, the bumper's upper seam
+GRILLE = [(0.0, 0.201), (0.30, 0.201), (0.318, 0.19), (0.322, 0.17), (0.31, 0.11), (0.297, 0.09), (0.275, 0.082),
+          (0.0, 0.082)]
+DIVIDE = 0.645  # 3 cm outside the groove in the source, as the user asked
+HEADLAMP = [(0.345, 0.07), (0.35, 0.10), (0.36, 0.125), (0.37, 0.147), (0.38, 0.165), (0.395, 0.182), (0.41, 0.195),
+            (0.43, 0.204), (0.45, 0.21), (0.475, 0.214), (0.50, 0.216), (DIVIDE, 0.224), (DIVIDE, 0.07)]
+CORNER_LAMP = [(DIVIDE, 0.07), (DIVIDE, 0.224), (0.79, 0.226), (0.80, 0.07)]
 # Seen from the side, car (z, y): the door's skin from the sill to under the belt, between the seam at its front
 # and the one at its rear (DOOR_FRONT, DOOR_REAR and SILL_Y in convert.py), and a point in the handle.
 SILL, TOP, FRONT = -0.256, 0.415, 0.587
@@ -157,6 +174,9 @@ at = np.array([(p.center.x, -p.center.y) for p in body.polygons])  # Blender X =
 for p, patch, low, high in zip(body.polygons, body.attributes['patch'].data, inside(opening, at), inside(wall, at)):
     if patch.value and (low or (high and p.normal.y < -0.3)):
         p.material_index = black
+fit(source, 'nose', 'body', 'paint', NOSE_ROUND, band(NOSE[0], *NOSE[1]), mirror=True, detail=0.015, limit=600,
+    recesses=[(eased(GRILLE + right(GRILLE)[1:-1]), 0, 'black')],
+    fields=[(HEADLAMP, 'lamp'), (right(HEADLAMP), 'lamp'), (CORNER_LAMP, 'white'), (right(CORNER_LAMP), 'white')])
 fit(source, 'front bumper', 'body_bumper_front', 'paint', FRONT_ROUND, band(FRONT_FACE[0], *FRONT_FACE[1]),
     mirror=True, detail=0.015, limit=1400,
     recesses=[(INTAKE, 0, 'black'), (right(INTAKE), 0, 'black'),

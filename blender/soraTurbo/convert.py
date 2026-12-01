@@ -51,6 +51,7 @@ MATERIALS = [
     ('dark', (0.23, 0.23, 0.23)),
     ('chrome', (0.73, 0.75, 0.76)),
     ('lamp', (0.95, 0.91, 0.63)),
+    ('white', (0.95, 0.95, 0.93)),
     ('amber', (0.91, 0.56, 0.16)),
     ('tail', (0.63, 0.09, 0.09)),
     ('plate', (0.93, 0.93, 0.92)),
@@ -338,9 +339,8 @@ def lamp_unit(obj):
 
 
 def lamps(body):
-    """Headlamps (with their corner lamps) and the tail lamps as units of their own."""
+    """The tail lamps as units of their own. The headlamps are laid in with the nose's patch (panels.py)."""
     groups = [
-        ('headlight', lambda c, n, m: c[2] > FRONT and m == 'lamp'),
         ('taillight', lambda c, n, m: c[2] < REAR and m in ('tail', 'lamp')),
     ]
     units = []
