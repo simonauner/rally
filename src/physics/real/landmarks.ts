@@ -282,4 +282,13 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'farm', side: -1, from: 790, to: 960 },
     { kind: 'power', side: 0, from: 1425, to: 1425 },
   ],
+  'Svenstorp': [
+    { kind: 'farm', side: 1, from: 4080, to: 4190 },
+    { kind: 'farm', side: -1, from: 4110, to: 4170 },
+    { kind: 'clearcut', side: 1, from: 5200, to: 5250 },
+    { kind: 'clearcut', side: 1, from: 5350, to: 5440 },
+  ],
+  'Samuelstorp': [
+    { kind: 'power', side: 0, from: 936, to: 936 },
+  ],
 };

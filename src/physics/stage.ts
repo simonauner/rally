@@ -1,10 +1,12 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { TYRE_GRIP, type SurfaceId, type TyreType } from './surfaces';
+import { ALGSJOTORP } from './real/algsjotorp';
 import { ANDERSVATTNET } from './real/andersvattnet';
 import { BACK } from './real/back';
 import { BYGDSILJUM } from './real/bygdsiljum';
 import { ANGEBACKSTORP } from './real/angebackstorp';
 import { COLINS } from './real/colins';
+import { DREMO } from './real/dremo';
 import { GARDSJO } from './real/gardsjo';
 import { KOLKSELE } from './real/kolksele';
 import { LOVHOJDEN } from './real/lovhojden';
@@ -826,6 +828,23 @@ export const [STAGE_LUSTIGKULLA, STAGE_HOGFORSEN, STAGE_GRUBBERGET, STAGE_RONNAS
   '1.0.0',
 ) as [StageDef, StageDef, StageDef, StageDef, StageDef];
 
+const MIDNIGHT_SUN = 'i Midnattssolsrallyt 2025';
+
+/**
+ * Dremo in four parts and Älgsjötorp in two (see real/dremo.ts, real/algsjotorp.ts), special stages 1 and 10 of
+ * Midnattssolsrallyt 2025 in Södermanland. Kråksten is run at dawn and Samuelstorp at dusk.
+ */
+export const [STAGE_KRAKSTEN, STAGE_FALLUDDEN, STAGE_STOCKSJO, STAGE_OLOFSLUND] = realStages(`Dremo ${MIDNIGHT_SUN}`, DREMO, 'summer', ['dawn'], '1.0.0') as [
+  StageDef,
+  StageDef,
+  StageDef,
+  StageDef,
+];
+export const [STAGE_SVENSTORP, STAGE_SAMUELSTORP] = realStages(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, 'summer', [undefined, 'dusk'], '1.0.0') as [
+  StageDef,
+  StageDef,
+];
+
 /**
  * A real stage driven backwards: the old finish's runout becomes the run-up to the start, a new runout is
  * added past the old start, and the landmarks are mirrored along the road and to the other side.
@@ -864,6 +883,7 @@ export const STAGE_GORANSTORP_BACK = reversed(STAGE_GORANSTORP);
 export const STAGE_RISTRASK_BACK = reversed(STAGE_RISTRASK);
 export const STAGE_OLMSKOG_BACK = reversed(STAGE_OLMSKOG);
 export const STAGE_SANDA_BACK = reversed(STAGE_SANDA);
+export const STAGE_SAMUELSTORP_BACK = reversed(STAGE_SAMUELSTORP);
 
 /**
  * A whole special stage in one run, stitched from its parts. The parts overlap by about 100 m in the same
@@ -972,6 +992,8 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Lövhöjden ${ROYAL}`, LOVHOJDEN, false),
   fullStage('Västervik i Rally Sweden', VASTERVIK, true),
   fullStage(`Träfors ${ROYAL}`, TRAFORS, false),
+  fullStage(`Dremo ${MIDNIGHT_SUN}`, DREMO, false),
+  fullStage(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, false),
 ];
 
 /** All stages, in the order the menus show them. */
@@ -1034,6 +1056,13 @@ export const STAGES: StageDef[] = [
   STAGE_OLMSKOG,
   STAGE_OLMSKOG_BACK,
   STAGE_SANDA_BACK,
+  STAGE_KRAKSTEN,
+  STAGE_FALLUDDEN,
+  STAGE_STOCKSJO,
+  STAGE_OLOFSLUND,
+  STAGE_SVENSTORP,
+  STAGE_SAMUELSTORP,
+  STAGE_SAMUELSTORP_BACK,
 ];
 
 /** Fraction of the stage per surface, measured along straight lines between the control points. */

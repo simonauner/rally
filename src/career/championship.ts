@@ -64,6 +64,14 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
   },
   // Träfors, Royal Rally 2026's shakedown stage, in two short parts and back; four stages like Forsrallyt.
   { id: 'traforsrallyt', name: 'Träforsrallyt', legs: ['Sanda', 'Sanda baklänges', 'Ölmskog', 'Ölmskog baklänges'], pace: 0.945, tier: 1 },
+  // Dremo and Älgsjötorp from Midnattssolsrallyt 2025 in Södermanland; seven stages like Höstrallyt.
+  {
+    id: 'sormlandsrallyt',
+    name: 'Sörmlandsrallyt',
+    legs: ['Kråksten', 'Fålludden', 'Stocksjö', 'Olofslund', 'Svenstorp', 'Samuelstorp', 'Samuelstorp baklänges'],
+    pace: 0.935,
+    tier: 2,
+  },
 ];
 
 /** The field's pace in class 1 gold times: class 2 drives faster. */

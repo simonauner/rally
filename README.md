@@ -54,7 +54,7 @@ look of the stage changes, retake the photos: run `npm run menu:photos` and open
 ## The stages
 
 All stages are real roads (`src/physics/real/`): special stages from Rally Sweden (snow, and three driven as
-autumn gravel) and Royal Rally of Scandinavia (gravel), split into stages of 3.1–6 km and named after places along
+autumn gravel), Royal Rally of Scandinavia (gravel) and Midnattssolsrallyt in Södermanland (gravel), split into stages of 3.1–6 km and named after places along
 the road. Each championship ends with one of its stages driven backwards ("baklänges"). The geometry comes from OpenStreetMap and the elevation from EU-DEM.
 
 | Championship | Class | Special stage | Stages |
@@ -70,10 +70,12 @@ the road. Each championship ends with one of its stages driven backwards ("bakl�
 | Israllyt | 2 | Andersvattnet (snow) | Storberget, Hösjöälven, Röjmyrberget, Flarkån at dusk, Flarkån baklänges at dusk |
 | Höstrallyt | 2 | Vännäs, Sarsjöliden and Kolksele (autumn gravel) | Håknäs, Granlundsberget, Västerbäck, Önskanäs, Ytterkolksele, Holmbäck at dusk, Holmbäck baklänges at dusk |
 | Kustrallyt | 2 | Västervik (snow) | Lustigkulla at dawn, Högforsen, Grubberget, Rönnäs, Ristråsk at dusk, Ristråsk baklänges at dusk |
+| Sörmlandsrallyt | 2 | Dremo and Älgsjötorp, Midnattssolsrallyt 2025 (gravel) | Kråksten at dawn, Fålludden, Stocksjö, Olofslund, Svenstorp, Samuelstorp at dusk, Samuelstorp baklänges at dusk |
 
 Rally Sweden's stage maps have GPS points (Vännäs, Sarsjöliden, Kolksele and Västervik were fitted by matching the map's
 red line against the road network in OpenStreetMap instead); Royal Rally's stages are traced from the rally's
-overview map (about 26 m per pixel) and can be off by ±50 m. Where a forest road is missing from OpenStreetMap it is
+overview map (about 26 m per pixel) and can be off by ±50 m. Midnattssolsrallyt's stages follow the organiser's GPS
+line from the rally's tracking map (tulospalvelu.fi), routed over OpenStreetMap to within 10 m of it. Where a forest road is missing from OpenStreetMap it is
 traced from the map. Corners at junctions are smoothed and widened so the car gets round,
 the gradient on the gravel stages is capped at 12 % (otherwise the elevation data picks up steep banks beside the
 road), and after the finish there are 240 m to stop in. Beyond the road edge the terrain follows an average of
@@ -276,7 +278,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   Sora 2.0 Turbo). They have their own parts in the garage, by drivetrain and engine (centre diff for
   four-wheel drive, boost and anti-lag for turbo, throttle bodies for naturally aspirated engines, some parts for a single
   car, and the Brenner has its own Group B parts), and their own championships
-  (Tallmoklassikern, Ljunghedsrallyt, Israllyt, Höstrallyt and Kustrallyt). The medal thresholds and the field are
+  (Tallmoklassikern, Ljunghedsrallyt, Israllyt, Höstrallyt, Kustrallyt and Sörmlandsrallyt). The medal thresholds and the field are
   8 % faster and the prize money doubled (`TIER_PACE` and `TIER_PRIZE` in `src/career/career.ts`).
   Each class races only its own championships. The Sora, Hoshi, Volpe and Brenner (`LATE_CARS`) are only sold once
   three class 2 championships of the player's choice are won on medium or hard (`LATE_CAR_WINS`), and the

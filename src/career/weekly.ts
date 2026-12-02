@@ -30,7 +30,15 @@ const NAMED_WEEK = 2970;
  * The stages and cars added since 2026-12-01, by name, each with the first week it can be drawn: the week after its
  * release (weekOf), so that a release never changes a week under way. tests/career.test.ts fails for one missing here.
  */
-export const JOINED: Record<string, number> = {};
+export const JOINED: Record<string, number> = {
+  Kråksten: 2970,
+  Fålludden: 2970,
+  Stocksjö: 2970,
+  Olofslund: 2970,
+  Svenstorp: 2970,
+  Samuelstorp: 2970,
+  'Samuelstorp baklänges': 2970,
+};
 
 /** The one whose name scores lowest in the week. Another one in the list changes the draw only by scoring lower still. */
 function draw<T>(list: T[], week: number, name: (x: T) => string): T {

@@ -70,6 +70,7 @@ export const EN_NAMES: Record<string, string> = {
   Forsrallyt: 'Rapids Rally',
   Sjörallyt: 'Lake Rally',
   Träforsrallyt: 'Träfors Rally',
+  Sörmlandsrallyt: 'Sörmland Rally',
   // Stages that aren't places.
   Testbana: 'Test track',
   'Veckans utmaning': 'Weekly challenge',
