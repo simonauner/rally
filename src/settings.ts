@@ -149,7 +149,7 @@ async function switchLanguage(l: Lang) {
 }
 
 /** The first question to a new player, unless a language is picked already; in both languages. */
-export async function askLanguage() {
+async function askLanguage() {
   if (languagePicked()) return;
   await switchLanguage(
     await showMenu<Lang>({
