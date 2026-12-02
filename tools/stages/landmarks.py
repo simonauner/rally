@@ -1,5 +1,5 @@
 """Landmarks along the stages from OpenStreetMap -> src/physics/real/landmarks.ts.
-Usage: python3 -I tools/stages/landmarks.py > src/physics/real/landmarks.ts
+Usage: python3 -I tools/stages/landmarks.py [stages...] > src/physics/real/landmarks.ts  (all stages if none given)
 Fetches OSM objects around each route via Overpass into <stage>/features.json (once) and gives
 the landmarks as spans along the road, so they land right even where the route deviates from the map."""
 import json, math, os, sys, time, urllib.parse, urllib.request
@@ -122,7 +122,7 @@ def stage(name):
     return out
 
 all_ = {}
-for n in STAGES: all_.update(stage(n))
+for n in sys.argv[1:] or STAGES: all_.update(stage(n))
 print('''/**
  * Landmarks along the stages from OpenStreetMap: fields, farms, lakes, bogs, clear-cuts, power lines,
  * bridges and crests, as stretches along the road (m from the stage start). side 1 = left in the driving

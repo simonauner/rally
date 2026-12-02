@@ -1,6 +1,6 @@
 # The stage generator
 
-The scripts that build `src/physics/real/*.ts` from the rally's stage maps, OpenStreetMap and EU-DEM.
+The scripts that build `src/physics/real/*.ts` from the rally's stage maps or GPS tracking lines, OpenStreetMap and EU-DEM.
 Python 3 without extra packages; `sips` (macOS) reads the map images.
 
 Each special stage has a folder with:
@@ -42,6 +42,18 @@ OSM roads, so `fit` starts close. Västervik's OSM extract is too large for the 
 and `pixel_gap` lets the traced gaps jump the markers drawn over the line. Stensjön, Lövhöjden and Träfors (Royal Rally
 2026) are fitted the same way on crops of the 2026 overview map (about 17 m per pixel), with `line: "orange"`
 for the overview map's orange stage lines.
+
+Midnattssolsrallyt 2025 (Dremo and Älgsjötorp) have no map: `"gps": [event id, line]` in the config names the
+organiser's line of the special stage on the rally's tracking map, `https://www.tulospalvelu.fi/gps/<event id>/`
+(linked from raceconsulting.se's "Tracking kartor"), whose `extrafile1.txt` holds each line as dense GPS points. The `gps`
+step makes that line `red.json` (1 px = 1 m) with an identity `affine.json`, start and finish are its ends, and
+`bbox` replaces the anchors. The specials are the lines between the "Start SS" and "Finish SS" points; the longer lines
+are the transport legs. E.g. Dremo, special stage 1 (line 1 of event 1604F):
+
+```sh
+python3 -I tools/stages/pipeline.py tools/stages/dremo/config.json gps osm route parts
+python3 -I tools/stages/gen_ts.py tools/stages/dremo/parts.json DREMO '<description>' > src/physics/real/dremo.ts
+```
 
 Royal Rally (overview map without GPS points), e.g. Värmskog:
 

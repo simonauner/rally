@@ -1,6 +1,7 @@
 """Real special stage -> stage parts. Usage: python3 -I pipeline.py <config.json> <steps...>
-Steps: red, osm, fit, route, parts. Config: map (png, relative), anchors [[px,py,lat,lon]...], start [px,py],
-goal [px,py], parts [[name, from_m, to_m]...]. Working folder: the config's folder."""
+Steps: red, osm, fit, route, parts, or gps, osm, route, parts. Config: map (png, relative), anchors [[px,py,lat,lon]...],
+start [px,py], goal [px,py], parts [[name, from_m, to_m]...]; or gps [event id, line] and bbox in place of map, anchors,
+start and goal. Working folder: the config's folder."""
 import json, math, sys, struct, subprocess, heapq, os, time, urllib.request
 import xml.etree.ElementTree as ET
 # The working folder is the config's folder; 'map' is given relative to it.
@@ -24,10 +25,32 @@ if 'red' in steps:
             if hit: pts.append((x, y))
     save('red.json', pts); print('red px', len(pts), file=sys.stderr)
 
-lats = [a[2] for a in cfg['anchors']]; lons = [a[3] for a in cfg['anchors']]
+if 'anchors' in cfg: lats = [a[2] for a in cfg['anchors']]; lons = [a[3] for a in cfg['anchors']]
+else: lons, lats = cfg['bbox'][0::2], cfg['bbox'][1::2]
 LAT0, LON0 = sum(lats) / len(lats), sum(lons) / len(lons)
 KX = 111320 * math.cos(math.radians(LAT0)); KY = 110540
 def m(lat, lon): return ((lon - LON0) * KX, (lat - LAT0) * KY)
+
+if 'gps' in steps:
+    # 'gps': [event id, line] on tulospalvelu.fi's tracking map: the organiser's line of the special stage, in place of
+    # a map. It becomes red.json with 1 px = 1 m and an identity affine.json, so 'route' and 'parts' work unchanged.
+    gid, k = cfg['gps']
+    req = urllib.request.Request(f'https://www.tulospalvelu.fi/gps/{gid}/extrafile1.txt', headers={'User-Agent': 'rally-sim-research/0.1'})
+    lines, cur = [], None
+    for row in urllib.request.urlopen(req, timeout=60).read().decode('utf-8', 'replace').splitlines():
+        p = row.strip().split('|')
+        if p[0] == 'LINESTART': cur = []
+        elif p[0] == 'LINEPOINT' and cur is not None: cur.append(m(float(p[2]), float(p[1])))
+        elif p[0] == 'LINEEND' and cur: lines.append(cur); cur = None
+    line = lines[k]; pts = []
+    for a, b in zip(line, line[1:]):
+        n = max(1, int(math.hypot(b[0]-a[0], b[1]-a[1])))
+        pts += [(round(a[0]+(b[0]-a[0])*i/n), round(a[1]+(b[1]-a[1])*i/n)) for i in range(n)]
+    pts = list(dict.fromkeys(pts))
+    save('red.json', pts); save('affine.json', {'AX': [1, 0, 0], 'AY': [0, 1, 0]})
+    print('gps line', k, 'of', len(lines), 'km', round(sum(math.hypot(b[0]-a[0], b[1]-a[1]) for a, b in zip(line, line[1:])) / 1000, 2), file=sys.stderr)
+if 'gps' in cfg and 'route' in steps:
+    red = load('red.json'); cfg.setdefault('start', red[0]); cfg.setdefault('goal', red[-1])
 
 if 'osm' in steps:
     pad = 0.04; bb = tuple(cfg['bbox']) if 'bbox' in cfg else (min(lons) - pad * 2, min(lats) - pad, max(lons) + pad * 2, max(lats) + pad)
