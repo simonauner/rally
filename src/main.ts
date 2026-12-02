@@ -4,7 +4,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { Sound } from './audio';
 import { lang, locale, ordinal, t, tn } from './i18n';
 import { createGui } from './gui';
-import { Hud, resultHtml } from './hud';
+import { Hud, progressLine, resultHtml } from './hud';
 import { showControls } from './controlsMenu';
 import { CoDriver } from './codriver';
 import { settings, showSettings, showWelcome } from './settings';
@@ -464,6 +464,7 @@ async function main() {
   scene.add(ghostMesh);
   // In a party the friends are the ghosts; the own record's ghost is still a G away.
   let showGhost = !party;
+  const leadersEl = document.getElementById('leaders')!;
   const race = party ? new PartyRace(party.client, party.leg, scene, car.params, stage.finish, timer.splitAt) : null;
   /** Gave up the party stage from the pause menu; the car stays where it is. */
   let retired = false;
@@ -937,6 +938,10 @@ async function main() {
     if (!stage.def.loop) hud.updateTimer(timer, best, field, race?.leaderSplits);
     const along = stage.project(car.pos.x, car.pos.z).s;
     race?.update(car, along);
+    if (!race && !stage.def.loop) {
+      const line = finished ? '' : progressLine([{ s: along, name: '', cls: 'me' }], stage.finish);
+      if (leadersEl.innerHTML !== line) leadersEl.innerHTML = line;
+    }
     // A new lap on the loop: the pace notes start over.
     if (along < lastAlong - stage.length / 2) caller.seek(along);
     lastAlong = along;

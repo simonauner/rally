@@ -4,6 +4,7 @@ import type { CarParams, GaugeStyle } from './physics/params';
 import { SURFACES, TYRE_NAMES } from './physics/surfaces';
 import type { PaceNote } from './physics/pacenotes';
 import type { StageTimer } from './physics/timing';
+import { START_S } from './physics/stage';
 import type { StageRecord } from './account/protocol';
 import { SHOWN_ACTIONS, kbdHtml, keysFor, onKeysChanged } from './keybinds';
 
@@ -447,6 +448,15 @@ function fieldHtml(timer: StageTimer, best: StageRecord | null, field: RoadTime[
 function formatDelta(t: number, ref: number | undefined) {
   if (ref === undefined) return '';
   return ` <span class="${t <= ref ? 'ahead' : 'behind'}">${t <= ref ? '−' : '+'}${Math.abs(t - ref).toFixed(2)}</span>`;
+}
+
+/**
+ * The stage as a line up the right edge, start at the bottom, with a name where each driver is (`s`: distance
+ * along the stage). Drawn in order, so the last one is on top.
+ */
+export function progressLine(markers: { s: number; name: string; cls: string }[], finishS: number) {
+  const share = (s: number) => Math.min(1, Math.max(0, (s - START_S) / (finishS - START_S)));
+  return `<div class="line"></div>${markers.map((m) => `<div class="${m.cls}" style="bottom: ${(share(m.s) * 100).toFixed(1)}%">${m.name}</div>`).join('')}`;
 }
 
 /** m:ss.cc */

@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import type { Car, Input } from '../physics/car';
 import type { CarParams } from '../physics/params';
 import { trophy } from '../career/menus';
-import { formatTime } from '../hud';
+import { formatTime, progressLine } from '../hud';
 import { t } from '../i18n';
 import { START_S } from '../physics/stage';
 import { buildGhostMesh } from '../render/ghostMesh';
@@ -196,23 +196,19 @@ export class PartyRace {
     if (bounce) this.placeEl.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.5)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 450, easing: 'ease-out' });
   }
 
-  /** The stage as a line up the right edge, start at the bottom, with every driver's name where they are. */
+  /** The stage line with every driver's name where they are. */
   private leaderLine(along: number) {
-    const share = (s: number) => Math.min(1, Math.max(0, (s - START_S) / (this.finishS - START_S)));
     const markers = this.room.players.flatMap((p) => {
       const t = p.times[this.leg];
       if (t === null) return [];
       const me = p.id === this.client.you;
-      const at = t !== undefined ? 1 : me ? share(along) : share(this.ghosts.get(p.id)?.samples.at(-1)?.s ?? START_S);
+      const s = t !== undefined ? this.finishS : me ? along : (this.ghosts.get(p.id)?.samples.at(-1)?.s ?? START_S);
       const cls = [me && 'me', !p.connected && 'gone'].filter(Boolean).join(' ');
-      return [{ at, me, html: `<div class="${cls}" style="bottom: ${(at * 100).toFixed(1)}%">${p.name}</div>` }];
+      return [{ s: Math.min(s, this.finishS), me, name: p.name, cls }];
     });
     // shortcut: names at the same place overlap (mostly on the start line); spread them out if it bothers.
     // The leader last, so it is drawn on top; on a tie, this player.
-    return `<div class="line"></div>${markers
-      .sort((a, b) => a.at - b.at || Number(a.me) - Number(b.me))
-      .map((m) => m.html)
-      .join('')}`;
+    return progressLine(markers.sort((a, b) => a.s - b.s || Number(a.me) - Number(b.me)), this.finishS);
   }
 
   /** The big text in the middle: waiting and the countdown. */
