@@ -33,6 +33,15 @@ const STYLES: Record<SurfaceId, DustStyle> = {
   asphalt: { color: 0xd9d9d9, perSpeed: 0, perSlip: 3, slipMin: 4, life: 1.4, size: 0.15, grow: 0.6, gravity: -0.2, drag: 1.6, lift: 0.3 },
 };
 
+/** Snow thrown aside by a wheel ploughing into a bank: wet clumps that fall back, and fine powder that hangs in the air. */
+const PLOUGH_CLUMPS: DustStyle = { color: 0xeef3f8, perSpeed: 0, perSlip: 0, slipMin: 0, life: 0.9, size: 0.09, grow: 0.05, gravity: 9, drag: 0.4, lift: 0 };
+const PLOUGH_POWDER: DustStyle = { color: 0xf8fafc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.8, size: 0.14, grow: 0.8, gravity: 0.3, drag: 2, lift: 0 };
+/** Joules of ploughing work per particle: the spray follows the power the plough drag takes, in proportion to the snow moved. */
+const PLOUGH_JOULES_PER_PARTICLE = 400;
+/** The share of a ploughed car's speed the snow leaves it with, to the side. */
+const PLOUGH_THROW = 0.45;
+const PLOUGH_MAX_RATE = 70;
+
 /** Exhaust puffs at idle: small, light grey, rise slowly and thin out. */
 const EXHAUST: DustStyle = { color: 0xd4d8dc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.2, size: 0.025, grow: 0.09, gravity: -0.5, drag: 1.8, lift: 0.1 };
 /** Puffs per second and rpm: ~1.5 per second at idle, sparse but in time with the engine. */
@@ -55,6 +64,7 @@ export class Dust {
   private style: DustStyle[] = new Array(MAX).fill(STYLES.gravel);
   private next = 0;
   private debt = [0, 0, 0, 0];
+  private ploughDebt = [0, 0, 0, 0];
   private puffDebt = 0;
   private tip = new THREE.Vector3();
   private m = new THREE.Matrix4();
@@ -88,8 +98,10 @@ export class Dust {
     car.wheels.forEach((w, i) => {
       if (!w.contact) {
         this.debt[i] = 0;
+        this.ploughDebt[i] = 0;
         return;
       }
+      this.plough(car, w, i, dt);
       const st = STYLES[w.surface];
       const vx = Math.max(Math.abs(car.forwardSpeed), 1.5);
       const slipLong = w.omega * R - car.forwardSpeed;
@@ -101,6 +113,31 @@ export class Dust {
         this.spawn(st, w.contactW, car, slipLong);
       }
     });
+  }
+
+  /**
+   * Snow thrown to the side of a wheel that ploughs into a bank. The rate follows the power of the plough drag (the work of
+   * moving the snow); each particle leaves at a share of the car's speed, out from the car's side with an upward angle,
+   * so it lands as far out as a thrown lump does (range ~ v² sin 2θ / g): further the faster the car goes.
+   */
+  private plough(car: Car, w: Car['wheels'][number], i: number, dt: number) {
+    if (w.plough <= 0) {
+      this.ploughDebt[i] = 0;
+      return;
+    }
+    this.ploughDebt[i]! += Math.min(PLOUGH_MAX_RATE, (w.plough * car.speed) / PLOUGH_JOULES_PER_PARTICLE) * dt;
+    const side = this.s.set(1, 0, 0).applyQuaternion(car.quat).multiplyScalar(car.params.wheels[i]!.left ? 1 : -1);
+    while (this.ploughDebt[i]! >= 1) {
+      this.ploughDebt[i]! -= 1;
+      const throwSpeed = car.speed * PLOUGH_THROW * (0.4 + Math.random() * 0.8);
+      const powder = Math.random() < 0.6;
+      const st = powder ? PLOUGH_POWDER : PLOUGH_CLUMPS;
+      // Mostly out to the side, some of the car's own motion carried on, and up at about 40° for the lumps.
+      this.v.copy(car.vel).multiplyScalar(0.25).addScaledVector(side, throwSpeed * (powder ? 0.5 : 1)).setY(car.vel.y + throwSpeed * (powder ? 0.4 : 0.8));
+      const r = (Math.random() * 2 - 1) * 0.2;
+      this.v.set(this.v.x + r * throwSpeed * 0.3, this.v.y, this.v.z + r * throwSpeed * 0.3);
+      this.put(st, this.tip.set(w.contactW.x + side.x * 0.3, w.contactW.y + 0.1, w.contactW.z + side.z * 0.3), this.v);
+    }
   }
 
   /** Exhaust puffs from the pipe when the car stands still at idle, e.g. after the finish. */

@@ -36,6 +36,8 @@ export class WheelState {
   tanAlpha = 0;
   usage = 0;
   surface: SurfaceId = 'gravel';
+  /** The drag (N) from ploughing into a snowbank this step, for the snow spray. */
+  plough = 0;
   absFactor = 1;
   damage = 0;
   mountW = new Vector3();
@@ -458,6 +460,7 @@ export class Car {
         w.omega = om;
         w.spin += om * dt;
         w.fz = 0;
+        w.plough = 0;
         w.fx = 0;
         w.fy = 0;
         w.kappa = 0;
@@ -522,6 +525,7 @@ export class Car {
       _fw.multiplyScalar(-sp.rolling * fz * clamp(vx, 1));
       this.addForceAt(_fw, w.contactW);
       const pen = this.world.bankWall(w.contactW.x, w.contactW.z, _bn);
+      w.plough = 0;
       if (pen > 0) {
         const f = Math.min(BANK_STRENGTH, BANK_STIFFNESS * pen + BANK_DAMPING * Math.max(0, -_vP.dot(_bn)));
         // At the height of the centre of mass: the bank meets the body's side, and a push at ground level would trip the car over it.
@@ -533,7 +537,10 @@ export class Car {
         // From the car's own speed along the ground, at its centre of mass, so it slows the car without turning it.
         _vP.copy(this.vel).y = 0;
         const v = _vP.length();
-        if (v > 1e-3) this.force.addScaledVector(_vP, (-Math.min(pen, BANK_PLOUGH_DEPTH) * fz * (BANK_PLOUGH_Q * v * v + BANK_PLOUGH_V * v + BANK_PLOUGH_C * Math.min(1, v))) / v);
+        if (v > 1e-3) {
+          w.plough = Math.min(pen, BANK_PLOUGH_DEPTH) * fz * (BANK_PLOUGH_Q * v * v + BANK_PLOUGH_V * v + BANK_PLOUGH_C * Math.min(1, v));
+          this.force.addScaledVector(_vP, -w.plough / v);
+        }
       }
       if (sp.sink) {
         // The wheel ploughs through snow: resistance to the car's speed along the ground. It acts on the centre of mass, not
