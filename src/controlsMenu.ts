@@ -1,19 +1,25 @@
 /** The controls menu: the keys of each action, each row editable by recording new keys. */
 
 import { t } from './i18n';
-import { SHOWN_ACTIONS, kbdHtml, keysFor, MAX_KEYS, RESERVED, resetKeys, setKeys, type Action } from './keybinds';
+import { SHOWN_ACTIONS, escapeHtml, kbdHtml, keysFor, MAX_KEYS, RESERVED, resetKeys, setKeys, type Action } from './keybinds';
+import { padButtonsFor } from './gamepad';
 import { showMenu } from './menu';
 
 let opened = 0;
 
 export async function showControls(side: boolean) {
+  const padRows = SHOWN_ACTIONS.map((a) => [a.label, padButtonsFor(a.id)] as const)
+    .filter(([, names]) => names.length)
+    .map(([label, names]) => `<tr><td>${label}</td><td class="keys">${names.map((n) => `<kbd class="kbd">${escapeHtml(n)}</kbd>`).join('')}</td></tr>`)
+    .join('');
   const id = `keybinds-${++opened}`;
   const closed = showMenu({
-    title: t('Kontroller', 'Controls'),
+    title: t('Tangentbord', 'Keyboard'),
     body: `<div class="keybinds" id="${id}"></div>`,
     items: [{ label: t('← Tillbaka', '← Back'), value: 0 }],
     cancel: 0,
     side,
+    aside: `<h1>${t('Handkontroll', 'Gamepad')}</h1><div class="body"><table class="specs keytable"><tbody>${padRows}</tbody></table></div>`,
   });
   const root = document.getElementById(id);
   if (root) mount(root);

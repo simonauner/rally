@@ -20,6 +20,18 @@ const BUTTONS: Record<number, string | { action: Action }> = {
   15: 'ArrowRight',
 };
 
+const NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'D↑', 'D↓', 'D←', 'D→'];
+/** The analogue controls, read in Controls.sample. */
+const ANALOGUE: Partial<Record<Action, string[]>> = { throttle: ['RT'], brake: ['LT'], left: ['L ←'], right: ['L →'], handbrake: ['A'] };
+
+/** The gamepad controls of an action, for the controls menu. The D-pad is left out: it follows the arrow keys' bindings. */
+export const padButtonsFor = (a: Action): string[] => [
+  ...(ANALOGUE[a] ?? []),
+  ...Object.entries(BUTTONS)
+    .filter(([, target]) => (typeof target === 'string' ? a === 'menu' && target === 'Escape' : target.action === a))
+    .map(([i]) => NAMES[Number(i)]!),
+];
+
 /** The key each button pressed down, so its release lets go of the same key even if the bindings changed. */
 const held = new Map<number, string>();
 

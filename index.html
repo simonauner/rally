@@ -207,6 +207,10 @@
       #menu .kbd-input { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 30px; box-sizing: border-box; padding: 4px 8px; border: 1px solid #fff4; border-radius: 4px; background: #ffffff0d; cursor: text; outline: none; }
       #menu .kbd-input.recording { border-color: var(--pick); box-shadow: 0 0 0 2px #f2c23040; }
       #menu .kbd-input .hint { font-size: 12px; color: #fff8; }
+      /* The gamepad buttons beside the keys: only as wide as they need, so both fit on a laptop. */
+      #menu .panel.aside:has(> .body > .keytable) { width: auto; }
+      /* The whole menu scrolls instead of the keys panel alone, so both panels and the back button move together. */
+      #menu.side .panels:has(.keybinds) .panel { max-height: none; overflow: visible; }
       #menu .keybinds-foot { margin-top: 10px; text-align: right; }
       #menu .map { display: block; width: 100%; max-height: 40vh; margin-top: 10px; }
       /* A stage card with its map on a wide, low screen: the map in a second column of the same card, as tall as the screen allows.
