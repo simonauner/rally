@@ -95,6 +95,8 @@ export interface PickOptions {
   action?: { label: string; denied?: (m: CarModel) => boolean | string; confirm?: (m: CarModel) => string; run: (m: CarModel, preview: (m: CarModel) => void) => Promise<boolean | void> };
   /** Small text next to the car name, e.g. the price. */
   detail?: (m: CarModel) => string;
+  /** The text of the Kör button, e.g. Spara when the car is only chosen, not driven. */
+  pickLabel?: string;
   /** Locked cars can be browsed to but not driven; Kör then becomes a pointer to the career. */
   locked?: (m: CarModel) => boolean;
   /** The button text for a locked car. */
@@ -384,7 +386,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     if (from !== to) panel.animate({ height: [`${from}px`, `${to}px`], overflow: ['hidden', 'hidden'] }, { duration: 200, easing: 'ease-out' });
   };
   const render = () => reflow((body) => (body.innerHTML = bodyHtml(cars[current]!)));
-  const pickLabel = (m: CarModel) => (locked(m) ? ((typeof opts.lockedLabel === 'function' ? opts.lockedLabel(m) : opts.lockedLabel) ?? t('Lås upp i Karriär-läget', 'Unlock in career mode')) : (opts.action?.label ?? t('Kör', 'Drive')));
+  const pickLabel = (m: CarModel) => (locked(m) ? ((typeof opts.lockedLabel === 'function' ? opts.lockedLabel(m) : opts.lockedLabel) ?? t('Lås upp i Karriär-läget', 'Unlock in career mode')) : (opts.action?.label ?? opts.pickLabel ?? t('Kör', 'Drive')));
   let shown: CarModel | null = null;
   const show = (m: CarModel) => {
     if (m === shown) return;

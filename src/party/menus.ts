@@ -4,6 +4,7 @@
  * reload (the game reloads between stages) and the shared link both lead back here.
  */
 
+import type { PickOptions } from '../carSelect';
 import { CHAMPIONSHIPS, championshipById, championshipKm, championshipUnlocked, legWeather, newProgress, type ChampionshipDef } from '../career/championship';
 import { loadCareer } from '../career/store';
 import { decimal, t, tn } from '../i18n';
@@ -106,7 +107,7 @@ async function pickChampionship(): Promise<ChampionshipDef | null> {
 }
 
 /** The lobby until the room starts (the launch) or the player leaves (null). */
-async function lobby(client: PartyClient, pick: (models: CarModel[]) => Promise<CarModel | null>): Promise<PartyLaunch | null | string> {
+async function lobby(client: PartyClient, pick: (models: CarModel[], opts?: PickOptions) => Promise<CarModel | null>): Promise<PartyLaunch | null | string> {
   setAddress(client.code);
   for (;;) {
     const room = client.room!;
@@ -164,7 +165,7 @@ async function lobby(client: PartyClient, pick: (models: CarModel[]) => Promise<
       if (picked) client.send({ t: 'config', config: configFor(null, picked, c.car) });
     }
     if (choice === 'car') {
-      const picked = await pick(CARS);
+      const picked = await pick(CARS, { pickLabel: t('Spara', 'Save') });
       if (picked) client.send({ t: 'config', config: { ...c, car: carName(picked) } });
     }
   }
@@ -174,7 +175,7 @@ async function lobby(client: PartyClient, pick: (models: CarModel[]) => Promise<
  * Party from the main menu, or straight into a room with `code` (from ?party=). Returns what to drive once
  * the room starts, or null for Tillbaka.
  */
-export async function partyMenu(pick: (models: CarModel[]) => Promise<CarModel | null>, code: string | null): Promise<PartyLaunch | null> {
+export async function partyMenu(pick: (models: CarModel[], opts?: PickOptions) => Promise<CarModel | null>, code: string | null): Promise<PartyLaunch | null> {
   const name = loadCareer().career.driver ?? (await askName());
   if (!name) return null;
   let problem = '';
