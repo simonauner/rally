@@ -697,7 +697,7 @@ async function main() {
           if (race.over !== over || race.moved || race.isHost !== host || race.room.phase !== phase) resolve('redraw');
         };
       });
-      const own = timer.state === 'finished' ? resultHtml(timer, previousBest) : `<div>${t('Du bröt etappen.', 'You retired from the stage.')}</div>`;
+      const own = timer.state === 'finished' ? resultHtml(timer, previousBest) : retired ? `<div>${t('Du bröt etappen.', 'You retired from the stage.')}</div>` : `<div>${t('Du hann inte i mål i tid.', "You didn't make it to the finish in time.")}</div>`;
       const place = race.place;
       if (final) {
         // A screen of its own, as at the end of a championship in the career.
@@ -706,7 +706,7 @@ async function main() {
         if (place === 1 && race.room.players.length > 1) confetti();
       }
       const c = await showMenu<'leave' | 'next' | 'redraw'>({
-        title: final ? title : over ? t(`Etapp ${race.leg + 1} av ${stages}`, `Stage ${race.leg + 1} of ${stages}`) : timer.state === 'finished' ? t('Mål', 'Finish') : t('Bröt', 'Retired'),
+        title: final ? title : over ? t(`Etapp ${race.leg + 1} av ${stages}`, `Stage ${race.leg + 1} of ${stages}`) : timer.state === 'finished' ? t('Mål', 'Finish') : retired ? t('Bröt', 'Retired') : t('Tiden ute', 'Out of time'),
         subtitle: final ? t('Slutresultat', 'Final result') : over ? tn(stageDef.name) : undefined,
         side: true,
         body: final
