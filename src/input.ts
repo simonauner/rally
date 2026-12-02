@@ -1,5 +1,6 @@
 import type { Input } from './physics/car';
 import { actionOf, keysFor, type Action } from './keybinds';
+import './gamepad';
 
 /** Keyboard and gamepad. Ramps make keys softer than on/off. */
 export class Controls {
