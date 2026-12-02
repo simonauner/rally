@@ -21,8 +21,8 @@ const DELAY_MS = 200;
 /** A ghost not heard from for this long (closed tab, lost connection) is hidden. */
 const STALE_MS = 2_000;
 const SAMPLES = 20;
-/** On the start line: brakes on. */
-export const HOLD: Input = { throttle: 0, brake: 1, steer: 0, handbrake: 1 };
+/** On the start line: brakes on. Brake at 0.2, not more: above it the automatic gearbox puts a standing car in reverse. */
+export const HOLD: Input = { throttle: 0, brake: 0.2, steer: 0, handbrake: 1 };
 
 interface Ghost {
   mesh: THREE.Group;
