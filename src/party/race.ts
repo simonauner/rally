@@ -46,6 +46,7 @@ export class PartyRace {
   private el = document.getElementById('party')!;
   private leaders = document.getElementById('leaders')!;
   private placeEl = document.getElementById('place')!;
+  private closingEl = document.getElementById('closing')!;
   private done = false;
   /** Called when the room changes, e.g. to redraw the results. */
   onRoom: (room: RoomView) => void = () => {};
@@ -152,6 +153,8 @@ export class PartyRace {
     if (this.el.innerHTML !== banner) this.el.innerHTML = banner;
     const line = this.done || this.over ? '' : this.leaderLine(along);
     if (this.leaders.innerHTML !== line) this.leaders.innerHTML = line;
+    const closing = this.finishBy === null || this.over || banner !== '' ? '' : `${t('Målet stänger om', 'The finish closes in')} ${Math.max(0, Math.ceil((this.finishBy - now) / 1000))} s`;
+    if (this.closingEl.textContent !== closing) this.closingEl.textContent = closing;
     if (this.over) this.placeEl.innerHTML = '';
     else if (!this.done && this.room.phase === 'racing') this.showPlace(along);
   }
@@ -189,7 +192,7 @@ export class PartyRace {
       .join('')}`;
   }
 
-  /** The big text in the middle: waiting, the countdown, and how long the finish stays open. */
+  /** The big text in the middle: waiting and the countdown. */
   private banner(now: number) {
     if (this.over) return '';
     if (this.goAt === null) {
@@ -199,7 +202,6 @@ export class PartyRace {
     const left = this.goAt - now;
     if (left > 0) return `<div class="count">${Math.ceil(left / 1000)}</div>`;
     if (left > -800) return `<div class="count go">${t('KÖR!', 'GO!')}</div>`;
-    if (this.finishBy !== null) return `<div class="small">${t('Målet stänger om', 'The finish closes in')} ${Math.max(0, Math.ceil((this.finishBy - now) / 1000))} s</div>`;
     return '';
   }
 
