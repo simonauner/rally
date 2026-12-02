@@ -56,7 +56,7 @@ export class Hud {
   private hud = document.getElementById('hud')!;
   private help = document.getElementById('help')!;
   private damage = document.getElementById('damage')!;
-  private timer = document.getElementById('timer')!;
+  private timer = document.getElementById('readout')!;
   private notes = document.getElementById('notes')!;
   private gg = document.getElementById('gg') as HTMLCanvasElement;
   private ctx = this.gg.getContext('2d')!;

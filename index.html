@@ -48,7 +48,9 @@
       #unsupported { display: none; position: fixed; inset: 0; z-index: 2002; align-items: center; justify-content: center; text-align: center; padding: 24px; font-size: 18px; background: #eceff1; }
       /* The clock at the top right, in the same style as the notes: white text with a black outline. */
       #timer { position: fixed; right: 16px; top: 12px; text-align: right; color: #fff; font-size: 16px; font-weight: 700; line-height: 1.35; font-variant-numeric: tabular-nums; pointer-events: none; -webkit-text-stroke: 4px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
-      #timer:empty { display: none; }
+      #readout:empty { display: none; }
+      #place { font-size: 18px; transform-origin: right center; }
+      #place b { font-size: 44px; font-weight: 900; font-style: italic; -webkit-text-stroke-width: 6px; }
       #timer .clock { font-size: 44px; font-weight: 900; font-style: italic; -webkit-text-stroke-width: 6px; }
       #timer .field { margin-top: 8px; font-size: 14px; -webkit-text-stroke-width: 3px; }
       #timer .field .me { color: var(--pick); }
@@ -290,7 +292,7 @@
     <canvas id="gg" width="280" height="280"></canvas>
     <canvas id="gauges" width="480" height="870"></canvas>
     <div id="damage"></div>
-    <div id="timer"></div>
+    <div id="timer"><div id="readout"></div><div id="place"></div></div>
     <div id="notes"></div>
     <div id="party"></div>
     <div id="leaders"></div>

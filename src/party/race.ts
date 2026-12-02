@@ -45,6 +45,7 @@ export class PartyRace {
   private ghosts = new Map<number, Ghost>();
   private el = document.getElementById('party')!;
   private leaders = document.getElementById('leaders')!;
+  private placeEl = document.getElementById('place')!;
   private done = false;
   /** Called when the room changes, e.g. to redraw the results. */
   onRoom: (room: RoomView) => void = () => {};
@@ -151,6 +152,22 @@ export class PartyRace {
     if (this.el.innerHTML !== banner) this.el.innerHTML = banner;
     const line = this.done || this.over ? '' : this.leaderLine(along);
     if (this.leaders.innerHTML !== line) this.leaders.innerHTML = line;
+    if (this.over) this.placeEl.innerHTML = '';
+    else if (!this.done && this.room.phase === 'racing') this.showPlace(along);
+  }
+
+  /** "Plats 3/7" under the clock, by finish or by how far along the stage; it bounces when the place changes. */
+  private showPlace(along: number) {
+    const ahead = this.room.players.filter((p) => {
+      if (p.id === this.client.you) return false;
+      const t = p.times[this.leg];
+      return t !== undefined ? t !== null : (this.ghosts.get(p.id)?.samples.at(-1)?.s ?? START_S) > along;
+    }).length;
+    const html = `${t('plats', 'place')} <b>${ahead + 1}/${this.room.players.length}</b>`;
+    if (this.placeEl.innerHTML === html) return;
+    const bounce = this.placeEl.innerHTML !== '';
+    this.placeEl.innerHTML = html;
+    if (bounce) this.placeEl.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.5)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 450, easing: 'ease-out' });
   }
 
   /** The stage as a line up the right edge, start at the bottom, with every driver's name where they are. */
