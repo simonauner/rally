@@ -45,7 +45,8 @@ const WORDS = {
     right: 'höger',
     leftShort: 'V',
     rightShort: 'H',
-    grades: ['', 'ett', 'två', 'tre', 'fyra', 'fem', 'sex', 'slight'],
+    grades: ['', 'ett', 'två', 'tre', 'fyra', 'fem', 'sex'],
+    slight: (dir: string) => `lätt ${dir}`,
     long: 'lång',
     crest: 'krön',
     junction: 'korsning',
@@ -58,7 +59,8 @@ const WORDS = {
     right: 'right',
     leftShort: 'L',
     rightShort: 'R',
-    grades: ['', 'one', 'two', 'three', 'four', 'five', 'six', 'slight'],
+    grades: ['', 'one', 'two', 'three', 'four', 'five', 'six'],
+    slight: (dir: string) => `${dir} slight`,
     long: 'long',
     crest: 'crest',
     junction: 'junction',
@@ -114,8 +116,8 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
       end: b,
       dir,
       grade,
-      speech: speak((w) => `${dir > 0 ? w.left : w.right} ${w.grades[grade]}${long ? ` ${w.long}` : ''}`),
-      label: speak((w) => `${dir > 0 ? w.leftShort : w.rightShort}${grade === 7 ? ` ${w.grades[7]}` : grade}${long ? ` ${w.long}` : ''}`),
+      speech: speak((w) => (grade === 7 ? w.slight(dir > 0 ? w.left : w.right) : `${dir > 0 ? w.left : w.right} ${w.grades[grade]}${long ? ` ${w.long}` : ''}`)),
+      label: speak((w) => (grade === 7 ? w.slight(dir > 0 ? w.leftShort : w.rightShort) : `${dir > 0 ? w.leftShort : w.rightShort}${grade}${long ? ` ${w.long}` : ''}`)),
     });
   }
 
