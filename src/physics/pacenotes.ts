@@ -17,7 +17,7 @@ export interface PaceNote {
   label: Record<Lang, string>;
   /** 1 = left, -1 = right (corners only). */
   dir?: number;
-  /** 1 = tightest, 6 = fastest (corners only). */
+  /** 1 = tightest, 6 = fastest, 7 = slight: flat out, but not at top speed on gravel (corners only). */
   grade?: number;
 }
 
@@ -27,7 +27,11 @@ const WINDOW = 6;
 const STRAIGHT_R = 200;
 /** Radius limits for grades 1..6. */
 const GRADE_R = [20, 35, 55, 80, 120, STRAIGHT_R];
+/** Bends gentler than a corner but tighter than this (m) are slight: at 200 km/h on gravel they need about 390 m. */
+const SLIGHT_R = 450;
 const MIN_TURN = 0.3;
+/** A slight bend must turn at least this much (rad, about 8°) to be called. */
+const MIN_SLIGHT_TURN = 0.14;
 const MERGE_GAP = 12;
 const LONG = 70;
 const CREST_SPAN = 15;
@@ -41,7 +45,7 @@ const WORDS = {
     right: 'höger',
     leftShort: 'V',
     rightShort: 'H',
-    grades: ['', 'ett', 'två', 'tre', 'fyra', 'fem', 'sex'],
+    grades: ['', 'ett', 'två', 'tre', 'fyra', 'fem', 'sex', 'slight'],
     long: 'lång',
     crest: 'krön',
     junction: 'korsning',
@@ -54,7 +58,7 @@ const WORDS = {
     right: 'right',
     leftShort: 'L',
     rightShort: 'R',
-    grades: ['', 'one', 'two', 'three', 'four', 'five', 'six'],
+    grades: ['', 'one', 'two', 'three', 'four', 'five', 'six', 'slight'],
     long: 'long',
     crest: 'crest',
     junction: 'junction',
@@ -82,24 +86,28 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
 
   const notes: PaceNote[] = [];
 
-  // Corners: contiguous stretches with the same direction and a radius below STRAIGHT_R.
-  const groups: { a: number; b: number; dir: number }[] = [];
-  for (let i = 0; i < n; i++) {
-    if (Math.abs(k[i]!) < 1 / STRAIGHT_R) continue;
-    const dir = Math.sign(k[i]!);
-    const last = groups[groups.length - 1];
-    if (last && last.dir === dir && i - last.b <= MERGE_GAP) last.b = i;
-    else groups.push({ a: i, b: i, dir });
-  }
-  for (const { a, b, dir } of groups) {
+  // Corners: contiguous stretches with the same direction and a radius below r.
+  const bends = (r: number) => {
+    const groups: { a: number; b: number; dir: number; maxK: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      const ki = Math.abs(k[i]!);
+      if (ki < 1 / r) continue;
+      const dir = Math.sign(k[i]!);
+      const last = groups[groups.length - 1];
+      if (last && last.dir === dir && i - last.b <= MERGE_GAP) (last.b = i), (last.maxK = Math.max(last.maxK, ki));
+      else groups.push({ a: i, b: i, dir, maxK: ki });
+    }
+    return groups;
+  };
+  // Slight bends are found separately, so they never change the extent of a real corner.
+  const slight = bends(SLIGHT_R).filter((g) => g.maxK < 1 / STRAIGHT_R);
+  for (const { a, b, dir, maxK } of [...bends(STRAIGHT_R), ...slight]) {
     if (a < startS || a > finishS) continue;
-    const turn = Math.abs(wrap(heading(b) - heading(a)));
-    if (turn < MIN_TURN) continue;
-    let maxK = 0;
-    for (let i = a; i <= b; i++) maxK = Math.max(maxK, Math.abs(k[i]!));
     const r = 1 / maxK;
-    const grade = GRADE_R.findIndex((g) => r < g) + 1 || 6;
-    const long = b - a > LONG;
+    const grade = GRADE_R.findIndex((g) => r < g) + 1 || 7;
+    const turn = Math.abs(wrap(heading(b) - heading(a)));
+    if (turn < (grade === 7 ? MIN_SLIGHT_TURN : MIN_TURN)) continue;
+    const long = grade < 7 && b - a > LONG;
     notes.push({
       kind: 'corner',
       s: a,
@@ -107,7 +115,7 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
       dir,
       grade,
       speech: speak((w) => `${dir > 0 ? w.left : w.right} ${w.grades[grade]}${long ? ` ${w.long}` : ''}`),
-      label: speak((w) => `${dir > 0 ? w.leftShort : w.rightShort}${grade}${long ? ` ${w.long}` : ''}`),
+      label: speak((w) => `${dir > 0 ? w.leftShort : w.rightShort}${grade === 7 ? ` ${w.grades[7]}` : grade}${long ? ` ${w.long}` : ''}`),
     });
   }
 
