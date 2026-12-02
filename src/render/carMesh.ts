@@ -250,8 +250,8 @@ function modelMaterial(data: ModelData, paint: THREE.Color, lamp: THREE.Node<'fl
   };
   const mat = new THREE.MeshToonNodeMaterial();
   mat.colorNode = data.materials.reduce<THREE.Node<'color'>>((acc, name) => select(is(name), colorOf(name), acc), color(BLACK));
-  // A bright tail light burns out towards white in the middle, like an overexposed lamp at night.
-  const tailCore = vec3(1, 0.7, 0.65).mul(max(tail.sub(2), 0).mul(0.2));
+  // A bright tail light burns out towards a hot orange-red in the middle, like an overexposed lamp at night.
+  const tailCore = vec3(1, 0.3, 0.2).mul(max(tail.sub(2), 0).mul(0.2));
   mat.emissiveNode = select(is('lamp'), color(LAMP).mul(lamp), select(is('tail'), color(TAIL).mul(tail).add(tailCore), vec3(0)));
   return mat;
 }
@@ -521,9 +521,9 @@ export class CarMesh {
   /** The tail lights' red glow: always on, brighter with the headlights and much brighter under braking. */
   private tailGlow: FloatUniform = uniform(0.9);
   /** The tail lights' red glow on the ground behind the car, one per lamp; aimed steeply down behind the bumper, so it is brightest closest to the car. */
-  private tailLights = [0, 1].map(() => new THREE.SpotLight(0xff1a0a, 0, 8, 1.3, 1, 2));
+  private tailLights = [0, 1].map(() => new THREE.SpotLight(0xb00800, 0, 8, 1.3, 1, 2));
   /** Narrow cone from behind towards the bumper under each lamp, so the area between the lamps stays dark. */
-  private bumperLights = [0, 1].map(() => new THREE.SpotLight(0xff1a0a, 0, 1.2, 0.3, 0.5, 2));
+  private bumperLights = [0, 1].map(() => new THREE.SpotLight(0xb00800, 0, 1.2, 0.3, 0.5, 2));
   readonly wheels: THREE.Group[] = [];
   private parts: DeformablePart[];
   private hits: Record<keyof DamageState, Hit[]>;
@@ -668,11 +668,11 @@ export class CarMesh {
     if (this.lightBar) this.lightBar.visible = on;
     const roof = this.car.damage.roof;
     this.barGlow.value = roof >= LAMP_BROKEN ? 0 : 2.4 * (1 - 0.6 * roof);
-    // The lens glows brightly with the headlights on; even brighter under braking. By day it stays below 2, where the
-    // white-hot core starts (modelMaterial), so sunlight on top doesn't wash the red out to pink.
-    this.tailGlow.value = braking ? (on ? 3.4 : 1.9) : on ? 2.1 : 0.9;
+    // The lens glows with the headlights on and brighter under braking, always below 2 where the hot core starts
+    // (modelMaterial), so it stays a deep red in the dark and sunlight on top doesn't wash it out to pink.
+    this.tailGlow.value = braking ? 1.9 : on ? 1.0 : 0.9;
     // The glow on the bumper, ground, smoke and dust shows in the dark (headlights on), much stronger under braking.
-    const tail = on ? (braking ? 2.1 : 0.7) : 0;
+    const tail = on ? (braking ? 1.4 : 0.5) : 0;
     this.tailLights.forEach((l) => (l.intensity = tail));
     this.bumperLights.forEach((l) => (l.intensity = tail * 0.8));
   }
