@@ -48,6 +48,8 @@ export class PartyRace {
   private placeEl = document.getElementById('place')!;
   private closingEl = document.getElementById('closing')!;
   private done = false;
+  /** The fastest other driver's time at each split, counted from the start; a gap until someone has passed it. */
+  readonly leaderSplits: number[] = [];
   /** Called when the room changes, e.g. to redraw the results. */
   onRoom: (room: RoomView) => void = () => {};
 
@@ -58,9 +60,17 @@ export class PartyRace {
     private readonly params: CarParams,
     /** The finish line's distance along the stage, for the leader line. */
     private readonly finishS: number,
+    /** The split points' distances along the stage, as in StageTimer. */
+    private readonly splitAt: readonly number[],
   ) {
     client.onRoom = (r) => this.receive(r);
-    client.onPose = (id, s, p) => this.ghost(id).samples.push({ at: performance.now(), s, p });
+    client.onPose = (id, s, p) => {
+      const samples = this.ghost(id).samples;
+      const prev = samples.at(-1);
+      const at = performance.now();
+      samples.push({ at, s, p });
+      if (prev && this.goAt !== null) this.passSplits(prev.at, prev.s, at, s);
+    };
     if (client.room) this.receive(client.room);
   }
 
@@ -157,6 +167,19 @@ export class PartyRace {
     if (this.closingEl.textContent !== closing) this.closingEl.textContent = closing;
     if (this.over) this.placeEl.innerHTML = '';
     else if (!this.done && this.room.phase === 'racing') this.showPlace(along);
+  }
+
+  /**
+   * Another driver moved from s0 to s1 between two positions: the time at each split passed in between,
+   * interpolated, is a candidate for the leader's split.
+   * shortcut: timed by when the position arrived, so network lag adds a few hundredths; send split times in the protocol if that matters.
+   */
+  private passSplits(at0: number, s0: number, at1: number, s1: number) {
+    this.splitAt.forEach((x, k) => {
+      if (!(s0 < x && s1 >= x)) return;
+      const time = (at0 + ((at1 - at0) * (x - s0)) / (s1 - s0) - this.goAt!) / 1000;
+      this.leaderSplits[k] = Math.min(this.leaderSplits[k] ?? Infinity, time);
+    });
   }
 
   /** "Plats 3/7" under the clock, by finish or by how far along the stage; it bounces when the place changes. */

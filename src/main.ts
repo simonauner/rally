@@ -464,7 +464,7 @@ async function main() {
   scene.add(ghostMesh);
   // In a party the friends are the ghosts; the own record's ghost is still a G away.
   let showGhost = !party;
-  const race = party ? new PartyRace(party.client, party.leg, scene, car.params, stage.finish) : null;
+  const race = party ? new PartyRace(party.client, party.leg, scene, car.params, stage.finish, timer.splitAt) : null;
   /** Gave up the party stage from the pause menu; the car stays where it is. */
   let retired = false;
   /** The distance along the stage last frame, to notice a new lap on a loop. */
@@ -934,7 +934,7 @@ async function main() {
     sun.target.position.copy(car.pos);
     hud.update(car, input, CAMERAS[camMode]!);
     hud.showDrivingHud(!finishShown);
-    if (!stage.def.loop) hud.updateTimer(timer, best, field);
+    if (!stage.def.loop) hud.updateTimer(timer, best, field, race?.leaderSplits);
     const along = stage.project(car.pos.x, car.pos.z).s;
     race?.update(car, along);
     // A new lap on the loop: the pace notes start over.

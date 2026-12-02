@@ -190,10 +190,11 @@ export class Hud {
 
   /**
    * Clock, splits and result. best is the current record. field is the drivers who started before you
-   * in the championship, with their times on the stage.
+   * in the championship, with their times on the stage. splitRef is what the splits are compared with: the record,
+   * or in a party the leader's splits.
    */
-  updateTimer(timer: StageTimer, best: StageRecord | null, field: RoadTime[] = []) {
-    const splits = timer.splits.map((t, i) => `M${i + 1} ${formatTime(t)}${formatDelta(t, best?.splits[i])}`).join(' · ');
+  updateTimer(timer: StageTimer, best: StageRecord | null, field: RoadTime[] = [], splitRef = best?.splits ?? []) {
+    const splits = timer.splits.map((t, i) => `M${i + 1} ${formatTime(t)}${formatDelta(t, splitRef[i])}`).join(' · ');
     let html: string;
     if (timer.state === 'ready') {
       html = `${t('Kör över startlinjen', 'Cross the start line')}${best ? `<br/>${t('Bästa', 'Best')} ${formatTime(best.time)}` : ''}${fieldHtml(timer, best, field)}`;
