@@ -60,7 +60,7 @@ const WORDS = {
     leftShort: 'L',
     rightShort: 'R',
     grades: ['', 'one', 'two', 'three', 'four', 'five', 'six'],
-    slight: (dir: string) => `${dir} slight`,
+    slight: (dir: string) => `slight ${dir}`,
     long: 'long',
     crest: 'crest',
     junction: 'junction',
