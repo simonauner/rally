@@ -47,6 +47,7 @@ function part(p: Prop, x: number, y: number, z: number, sx: number, sy: number, 
 export function buildLandmarks(stage: Stage): THREE.Group {
   const group = new THREE.Group();
   const winter = !!stage.def.winter;
+  const dark = (stage.def.light ?? 'day') !== 'day';
   const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   // The ice is blue-grey, so the frozen lakes stand out against the snow.
   const waterMat = new THREE.MeshToonMaterial({ color: winter ? 0xa9c2d2 : 0x47809b, side: THREE.DoubleSide });
@@ -126,7 +127,11 @@ export function buildLandmarks(stage: Stage): THREE.Group {
       for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) add('trim', part(p, cx * (hx - 0.1), -1, cz * (hz - 0.1), 0.3, wall + 1.05, 0.3));
       if (p.kind === 'house') {
         // White windows on the long sides and a door.
-        for (const side of [-1, 1]) for (const wx of [-2.6, 0, 2.6]) add('trim', part(p, wx, 1.1, side * (hz + 0.01), 0.9, 1.0, 0.06));
+        for (const side of [-1, 1]) for (const wx of [-2.6, 0, 2.6]) {
+          add('trim', part(p, wx, 1.1, side * (hz + 0.01), 0.9, 1.0, 0.06));
+          // In the dark a warm lamp shines inside: a glowing pane just in front of the frame.
+          if (dark) add('pane', part(p, wx, 1.17, side * (hz + 0.05), 0.72, 0.86, 0.02));
+        }
         add('door', part(p, 1.3, 0, -(hz + 0.02), 0.9, 2.0, 0.06));
       } else {
         add('trim', part(p, 0, 0, -(hz + 0.02), 3.2, 3.4, 0.08));
@@ -202,6 +207,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
     roof: [prism, winter ? 0xf1f4f6 : 0x3b3936],
     barnRoof: [prism, winter ? 0xf1f4f6 : 0x5d6266],
     trim: [box, WHITE],
+    pane: [box, 0xffc77a],
     door: [box, 0x5a4636],
     fencePost: [box, 0x857a68],
     fenceSlat: [box, 0x9a8f7a],
@@ -215,7 +221,11 @@ export function buildLandmarks(stage: Stage): THREE.Group {
     stump: [new THREE.CylinderGeometry(0.28, 0.33, 0.45, 7).translate(0, 0.22, 0), winter ? 0xe9eef1 : 0x9a7c58],
     slash: [new THREE.DodecahedronGeometry(0.6, 0).translate(0, 0.3, 0), winter ? 0xe4eaee : 0x7a6a4a],
   };
-  for (const [key, list] of Object.entries(mats)) group.add(instances(look[key]![0], look[key]![1], list, key !== 'fenceSlat'));
+  for (const [key, list] of Object.entries(mats)) {
+    const mesh = instances(look[key]![0], look[key]![1], list, key !== 'fenceSlat' && key !== 'pane');
+    if (key === 'pane') (mesh.material as THREE.MeshToonMaterial).emissive.set(0xffb45a).multiplyScalar(1.6);
+    group.add(mesh);
+  }
 
   group.add(instances(new THREE.CylinderGeometry(0.025, 0.025, 1, 4).rotateX(Math.PI / 2), 0x2f3134, wireSpans, false));
 
