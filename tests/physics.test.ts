@@ -5,7 +5,7 @@ import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { STREET_CARS, tierOf } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
 import { rollWeather, type Weather } from '../src/physics/weather';
-import { bestTyre, FULL_STAGES, surfaceShares, START_S, Stage, STAGE_ASJON, STAGES } from '../src/physics/stage';
+import { bestTyre, FOREST_WALL, FULL_STAGES, surfaceShares, START_S, Stage, STAGE_ASJON, STAGES } from '../src/physics/stage';
 import { lightAt } from '../src/physics/lightAt';
 import { STAGE_MYRKULLA, STAGE_SKOGSBERG } from './stages';
 import { brakeAlongRoad, driveAlongRoad } from '../src/physics/autopilot';
@@ -483,6 +483,38 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
     'snowbanks slow a car that ploughs into them',
     ok,
     [...results, hard].map((r) => `${r.v0} m/s → ${r.out.toFixed(1)} m/s after 2 s, damage ${(r.dmg * 100).toFixed(0)} %, ${r.off.toFixed(1)} m off${r.rolled ? ', ROLLED' : ''}`).join(' · '),
+  );
+}
+
+// 15a. The forest at the corridor's edge is a wall: a car driving straight out from the road at full throttle into the woods
+// stops there instead of cutting across country.
+{
+  const stage = new Stage(STAGES.find((d) => !d.winter && d.forest)!);
+  // Without the trees that collide, so only the wall can stop the car.
+  stage.trunks.length = 0;
+  const drive = (side: number, wall = true) => {
+    // A spot well into the stage where the forest grows on that side, with the corridor's edge further than 90 m from any other part.
+    for (let s = 300; s < stage.length - 300; s += 50) {
+      const p = stage.poseAt(s);
+      const out = (d: number) => ({ x: p.x + Math.cos(p.heading) * d * side, z: p.z - Math.sin(p.heading) * d * side });
+      const far = out(FOREST_WALL + 40);
+      if (stage.project(far.x, far.z).d < FOREST_WALL + 35 || !stage.wooded(s, side, FOREST_WALL)) continue;
+      const start = out(15);
+      const car = makeCar(stage, 'gravel');
+      if (!wall) car.world = Object.assign(Object.create(stage) as Stage, { corridorWall: () => 0 });
+      car.reset(start.x, start.z, p.heading + (side * Math.PI) / 2, 25);
+      run(car, 6, () => ({ ...idle, throttle: 1 }));
+      return { s, d: stage.project(car.pos.x, car.pos.z).d };
+    }
+    return null;
+  };
+  const hits = [drive(1), drive(-1)];
+  // The same run without the wall, so it is the wall and not the terrain that stops the car.
+  const free = drive(1, false);
+  check(
+    'the forest wall stops a car cutting across country',
+    hits.every((h) => h && h.d < FOREST_WALL + 1) && !!free && free.d > FOREST_WALL + 20,
+    [...hits, free].map((h, i) => (h ? `${i === 2 ? 'without the wall ' : ''}at ${h.s} m: ${h.d.toFixed(1)} m from the road` : 'no spot')).join(' · '),
   );
 }
 

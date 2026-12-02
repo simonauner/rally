@@ -89,6 +89,19 @@ export class World {
     return 0;
   }
 
+  /**
+   * How far past a wall that stops the car the point is (m), 0 if it is not past one. `out` gets the horizontal unit
+   * direction back out of it. On stages: the forest at the edge of the corridor, so nobody cuts across country.
+   */
+  corridorWall(_x: number, _z: number, _out: Vector3): number {
+    return 0;
+  }
+
+  /** At least how far (m) from (x, z) the nearest such wall is; corridorWall can be skipped for points closer than that. */
+  wallClearance(_x: number, _z: number): number {
+    return Infinity;
+  }
+
   /** The height a car drives on. */
   groundAt(x: number, z: number): number {
     return this.heightAt(x, z);

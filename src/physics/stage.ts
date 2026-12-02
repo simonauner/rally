@@ -129,6 +129,11 @@ export const SNOWBANK_HEIGHT = 0.7;
 /** Where a ploughed bank starts to hold a car back (m from the road edge) and how thick it is. A harder hit goes through it. */
 const BANK_WALL_AT = -0.2;
 const BANK_WALL_THICKNESS = 2.9;
+/**
+ * Where the forest stops a car (m from the centre line): at the corridor's edge, where the trees that collide end and the
+ * graphics-only edge forest begins. Without it a car could cut across country between two parts of the stage.
+ */
+export const FOREST_WALL = STAGE_CORRIDOR;
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -624,6 +629,21 @@ export class Stage extends World {
     const e = 0.25;
     out.set(this.roadAt(x - e, z).d - this.roadAt(x + e, z).d, 0, this.roadAt(x, z - e).d - this.roadAt(x, z + e).d);
     return out.lengthSq() > 1e-12 ? (out.normalize(), depth) : 0;
+  }
+
+  override corridorWall(x: number, z: number, out: Vector3): number {
+    const h = this.project(x, z);
+    const depth = h.d - FOREST_WALL;
+    if (depth <= 0 || !this.wooded(h.s, h.side, h.d - h.width / 2)) return 0;
+    // Back towards the nearest point on the centre line.
+    const i = Math.min(this.xs.length - 2, Math.floor(h.s / SAMPLE_STEP));
+    const u = h.s / SAMPLE_STEP - i;
+    out.set(this.xs[i]! + (this.xs[i + 1]! - this.xs[i]!) * u - x, 0, this.zs[i]! + (this.zs[i + 1]! - this.zs[i]!) * u - z);
+    return out.lengthSq() > 1e-12 ? (out.normalize(), depth) : 0;
+  }
+
+  override wallClearance(x: number, z: number): number {
+    return FOREST_WALL - this.project(x, z).d;
   }
 
   /** The ground a car drives on: without the ploughed banks, which hold and give way through bankWall instead of as a ramp. */

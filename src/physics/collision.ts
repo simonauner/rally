@@ -46,6 +46,9 @@ export function collide(car: Car, world: World, dt: number) {
   const contacts: Contact[] = [];
   const pw = new Vector3();
   const n = new Vector3();
+  const body = car.params.body;
+  // Only near the edge is the wall looked up for every point; it costs a search along the road each time.
+  const nearWall = world.wallClearance(car.pos.x, car.pos.z) < Math.hypot(body.halfX, body.halfZ + Math.abs(body.centerZ ?? 0)) + 1;
 
   for (const lp of car.collisionPoints) {
     pw.copy(lp).applyQuaternion(car.quat).add(car.pos);
@@ -70,6 +73,11 @@ export function collide(car: Car, world: World, dt: number) {
       else if (k === 4) n.z = -1;
       else n.z = 1;
       pushContact(car, contacts, lp, pw, n, d[k]!, 0.4, 'object');
+    }
+
+    if (nearWall) {
+      const depth = world.corridorWall(pw.x, pw.z, n);
+      if (depth > 0) pushContact(car, contacts, lp, pw, n, depth, 0.4, 'object');
     }
   }
   collideTrunks(car, world, contacts);
