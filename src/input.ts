@@ -1,4 +1,5 @@
 import type { Input } from './physics/car';
+import { actionOf, keysFor, type Action } from './keybinds';
 
 /** Keyboard and gamepad. Ramps make keys softer than on/off. */
 export class Controls {
@@ -10,10 +11,12 @@ export class Controls {
 
   constructor() {
     addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement) return;
+      // Typing in a text field, or rebinding keys in the controls menu.
+      if (e.target instanceof HTMLInputElement || (e.target instanceof Element && e.target.closest('[data-keys]'))) return;
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F1', 'F3'].includes(e.code)) e.preventDefault();
+      // Bound keys shouldn't scroll the page or open the browser's help.
+      if (actionOf(e.code) || e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
@@ -24,21 +27,28 @@ export class Controls {
     return this.pressed.delete(code);
   }
 
+  /** True once per press of any key bound to the action. */
+  wasAction(a: Action): boolean {
+    let hit = false;
+    for (const k of keysFor(a)) if (this.wasPressed(k)) hit = true;
+    return hit;
+  }
+
   endFrame() {
     this.pressed.clear();
   }
 
-  private down(...codes: string[]) {
-    return codes.some((c) => this.keys.has(c));
+  private down(a: Action) {
+    return keysFor(a).some((c) => this.keys.has(c));
   }
 
   sample(dt: number): Input {
     const pad = navigator.getGamepads?.().find((g) => g && g.connected) ?? null;
 
-    let throttleT = this.down('KeyW', 'ArrowUp') ? 1 : 0;
-    let brakeT = this.down('KeyS', 'ArrowDown') ? 1 : 0;
-    let steerT = (this.down('KeyA', 'ArrowLeft') ? 1 : 0) - (this.down('KeyD', 'ArrowRight') ? 1 : 0);
-    let handbrake = this.down('Space') ? 1 : 0;
+    let throttleT = this.down('throttle') ? 1 : 0;
+    let brakeT = this.down('brake') ? 1 : 0;
+    let steerT = (this.down('left') ? 1 : 0) - (this.down('right') ? 1 : 0);
+    let handbrake = this.down('handbrake') ? 1 : 0;
 
     if (pad) {
       const dead = (v: number) => (Math.abs(v) < 0.08 ? 0 : v);

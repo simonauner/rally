@@ -177,7 +177,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     ${opts.footer ? `<div class="corner">${opts.footer}</div>` : ''}`;
   el.style.display = 'flex';
   // Before the leaving menu's panels are put back below: their buttons are not items of this menu.
-  const buttons = [...el.querySelectorAll('button')];
+  // Only the rows of the menu: a body may have buttons of its own (the controls list's Edit).
+  const buttons = [...el.querySelectorAll<HTMLButtonElement>('.items > button')];
   const itemsEl = el.querySelector<HTMLElement>('.items');
   const incoming = el.querySelector<HTMLElement>('.panels');
   // Only the next menu soon after (a click or a quick fetch, e.g. the weekly leaderboard; showLoading clears it)
@@ -334,6 +335,9 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       select(t >= n ? (sel === n - 1 ? 0 : n - 1) : t < 0 ? (sel === 0 ? n - 1 : 0) : t);
     };
     const onKey = (e: KeyboardEvent) => {
+      // The body's own keys: a field recording keys takes them all, its buttons Enter and Space (see controlsMenu.ts).
+      const own = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-keys]') : null;
+      if (own && (own.dataset.keys === 'all' || e.code === 'Enter' || e.code === 'Space')) return;
       e.stopImmediatePropagation();
       // In the text field keys are typed as usual; only Enter and Esc control the menu.
       if (e.target === input && e.code !== 'Enter' && e.code !== 'Escape') return;

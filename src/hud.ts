@@ -5,29 +5,15 @@ import { SURFACES, TYRE_NAMES } from './physics/surfaces';
 import type { PaceNote } from './physics/pacenotes';
 import type { StageTimer } from './physics/timing';
 import type { StageRecord } from './account/protocol';
+import { ACTIONS, escapeHtml, keyName, keysFor, onKeysChanged } from './keybinds';
 
 const WHEEL_NAMES = t(['VF', 'HF', 'VB', 'HB'], ['FL', 'FR', 'RL', 'RR']);
 
-/** The keys, one per row in the menu's controls list. */
-const CONTROLS: [string, string][] = [
-  ['W', t('gas', 'throttle')],
-  ['S', t('broms, bakåt vid stopp', 'brake, reverse when stopped')],
-  ['A/D', t('styr', 'steer')],
-  [t('Mellanslag', 'Space'), t('handbroms', 'handbrake')],
-  ['R', t('tillbaka på vägen', 'back on the road')],
-  ['C', t('kamera', 'camera')],
-  ['M', t('manuell låda', 'manual gearbox')],
-  ['E/Q', t('växla upp/ner', 'shift up/down')],
-  ['N', t('ljud av/på', 'sound on/off')],
-  ['G', t('ghost av/på', 'ghost on/off')],
-  ['H', t('visa/dölj hjälpen', 'show/hide help')],
-  ['F1', t('felsökning', 'debug')],
-  ['F3', t('kraftvektorer', 'force vectors')],
-  ['Esc', t('meny', 'menu')],
-];
-export const CONTROLS_TABLE = `<table class="specs">${CONTROLS.map(([k, a]) => `<tr><th>${k}</th><td>${a}</td></tr>`).join('')}</table>`;
-/** The same keys in the help box, in sequence so the box stays short. */
-const CONTROLS_HTML = CONTROLS.map(([k, a]) => `<b>${k}</b> ${a}`).join(' · ');
+/** The keys in the help box, in sequence so the box stays short; built again when the bindings change. */
+const controlsHtml = () =>
+  ACTIONS.filter((a) => keysFor(a.id).length)
+    .map((a) => `<b>${keysFor(a.id).map((k) => escapeHtml(keyName(k))).join('/')}</b> ${a.label}`)
+    .join(' · ');
 
 /** The headlights' condition in words, for the service. */
 export function lampStatus(lamps: number[]): string {
@@ -86,7 +72,8 @@ export class Hud {
   private frame = 0;
 
   constructor() {
-    this.help.innerHTML = CONTROLS_HTML;
+    this.help.innerHTML = controlsHtml();
+    onKeysChanged(() => (this.help.innerHTML = controlsHtml()));
   }
 
   toggleHelp() {

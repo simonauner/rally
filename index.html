@@ -180,6 +180,27 @@
       #menu .specs { margin-top: 10px; border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
       #menu .specs th { text-align: left; font-weight: 600; padding: 3px 14px 3px 0; white-space: nowrap; vertical-align: top; }
       #menu .specs td { padding: 3px 0; }
+      /* Keycaps, after shadcn/ui's Kbd: a small rounded chip in a muted tone. */
+      .kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 4px; background: #ffffff24; color: #fffd; font: 500 12px/1 system-ui, sans-serif; white-space: nowrap; user-select: none; pointer-events: none; }
+      .kbd-none { color: #fff6; }
+      /* The controls list (controlsMenu.ts): action, its keys and an Edit button per row. */
+      #menu .keytable thead th { font-size: 12px; font-weight: 600; color: #fff9; padding-bottom: 6px; }
+      #menu .keytable td { padding: 4px 10px 4px 0; vertical-align: middle; }
+      #menu .keytable td:first-child { white-space: nowrap; }
+      #menu .keytable td.keys { width: 100%; }
+      #menu .keytable td.keys > .kbd + .kbd { margin-left: 4px; }
+      #menu .keytable td.act { padding-right: 0; white-space: nowrap; text-align: right; }
+      #menu .keybinds button.small { display: inline-flex; transform: none; font-size: 12px; font-weight: 600; padding: 4px 10px; border: 1px solid #fff4; border-radius: 4px; background: #ffffff10; color: #fff; }
+      #menu .keybinds button.small + button.small { margin-left: 6px; }
+      #menu .keybinds button.small:hover:not(:disabled), #menu .keybinds button.small:focus-visible { background: #ffffff26; outline: none; border-color: #fff9; }
+      #menu .keybinds button.small.primary { background: var(--pick); border-color: var(--pick); color: #111; }
+      #menu .keybinds button.small.primary:hover:not(:disabled) { background: #ffd34d; }
+      #menu .keybinds button.small:disabled { opacity: 0.4; cursor: default; }
+      #menu .keybinds button.small > * { transform: none; }
+      #menu .kbd-input { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 30px; box-sizing: border-box; padding: 4px 8px; border: 1px solid #fff4; border-radius: 4px; background: #ffffff0d; cursor: text; outline: none; }
+      #menu .kbd-input.recording { border-color: var(--pick); box-shadow: 0 0 0 2px #f2c23040; }
+      #menu .kbd-input .hint { font-size: 12px; color: #fff8; }
+      #menu .keybinds-foot { margin-top: 10px; text-align: right; }
       #menu .map { display: block; width: 100%; max-height: 40vh; margin-top: 10px; }
       /* A stage card with its map on a wide, low screen: the map in a second column of the same card, as tall as the screen allows.
          The map spans every row the text can use; the last row (1fr) takes up the map's extra height so the text stays packed at the top. */

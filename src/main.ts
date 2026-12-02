@@ -4,7 +4,8 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { Sound } from './audio';
 import { lang, locale, ordinal, t, tn } from './i18n';
 import { createGui } from './gui';
-import { CONTROLS_TABLE, Hud, resultHtml } from './hud';
+import { Hud, resultHtml } from './hud';
+import { showControls } from './controlsMenu';
 import { CoDriver } from './codriver';
 import { askLanguage, settings, showSettings, showWelcome } from './settings';
 import { Controls } from './input';
@@ -179,9 +180,6 @@ async function main() {
       problem = t('Det gick inte att nå servern, så inget har ändrats. Försök igen om en stund.', "The server couldn't be reached, so nothing has changed. Try again in a while.");
     }
   };
-
-  const showControls = (side: boolean) =>
-    showMenu({ title: t('Kontroller', 'Controls'), body: CONTROLS_TABLE, items: [{ label: t('← Tillbaka', '← Back'), value: 0 }], cancel: 0, side });
 
   // The world is only built once the player has chosen in the main menu. ?testbana jumps straight to the test track.
   type MainChoice = 'stage' | 'test' | 'settings' | 'controls' | 'account' | 'career' | 'weekly' | 'party';
@@ -835,10 +833,10 @@ async function main() {
     }
     // After the finish the autopilot steers; the finish screen takes over the keys when shown.
     const finished = timer.state === 'finished';
-    if (controls.wasPressed('Escape') && !finishShown) void pause();
+    if (controls.wasAction('menu') && !finishShown) void pause();
 
-    if (controls.wasPressed('KeyR') && !finished) recover();
-    if (controls.wasPressed('KeyC')) {
+    if (controls.wasAction('recover') && !finished) recover();
+    if (controls.wasAction('camera')) {
       camMode = (camMode + 1) % CAMERAS.length;
       camInit = false;
       try {
@@ -847,19 +845,19 @@ async function main() {
         // Private mode: the choice only applies to this session.
       }
     }
-    if (controls.wasPressed('F1')) document.body.classList.toggle('debug');
-    if (controls.wasPressed('F3')) view.vectors = !view.vectors;
-    if (controls.wasPressed('KeyH')) hud.toggleHelp();
-    if (controls.wasPressed('KeyN')) sound.toggleMute();
-    if (controls.wasPressed('KeyG')) showGhost = !showGhost;
-    if (controls.wasPressed('KeyM')) car.drivetrain.autoShift = !car.drivetrain.autoShift;
+    if (controls.wasAction('debug')) document.body.classList.toggle('debug');
+    if (controls.wasAction('vectors')) view.vectors = !view.vectors;
+    if (controls.wasAction('help')) hud.toggleHelp();
+    if (controls.wasAction('mute')) sound.toggleMute();
+    if (controls.wasAction('ghost')) showGhost = !showGhost;
+    if (controls.wasAction('manual')) car.drivetrain.autoShift = !car.drivetrain.autoShift;
     const dtn = car.drivetrain;
     if (!dtn.autoShift) {
-      if (controls.wasPressed('KeyE')) {
+      if (controls.wasAction('shiftUp')) {
         if (dtn.gear < 1) dtn.gear += 1;
         else dtn.shiftUp();
       }
-      if (controls.wasPressed('KeyQ')) {
+      if (controls.wasAction('shiftDown')) {
         if (dtn.gear <= 1) dtn.gear = Math.max(-1, dtn.gear - 1);
         else dtn.shiftDown();
       }

@@ -21,8 +21,8 @@ Requires WebGPU: Chrome/Edge, Firefox 141+ (Windows, ARM Mac) or Safari 26.
 
 | Key | Function |
 | --- | --- |
-| W / S | Throttle / brake (S reverses when stopped) |
-| A / D | Steer |
+| W / S or ↑ / ↓ | Throttle / brake (brake reverses when stopped) |
+| A / D or ← / → | Steer |
 | Space | Handbrake |
 | R | Back on the road where the car is (the clock keeps running; on the test track: to the start) |
 | G | Ghost on/off |
@@ -32,6 +32,10 @@ Requires WebGPU: Chrome/Edge, Firefox 141+ (Windows, ARM Mac) or Safari 26.
 | F1 | Debug on/off: telemetry, damage, g-force and, in Fri körning and on the test track, the tuning panel (hidden at start) |
 | F3 | Force vectors on/off (red = tyre force, blue = wheel load, green = direction of travel) |
 | H | Hide/show help text |
+
+These are the defaults. Every key but Esc can be rebound under Controls in the menus (`src/controlsMenu.ts`,
+`src/keybinds.ts`): Edit, click the field and press the keys (up to four), then Save. The bindings are saved in the
+browser (`rally.keys`); a key bound to another action moves over.
 
 Gamepad: left stick, RT/LT, A = handbrake. The tuning panel (F1) tunes the car while you drive; it is left out of the career, the weekly challenge and Party.
 

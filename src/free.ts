@@ -255,7 +255,7 @@ async function main() {
   renderer.setAnimationLoop((now: number) => {
     const frameDt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (controls.wasPressed('KeyR')) toRoad();
+    if (controls.wasAction('recover')) toRoad();
     const input = controls.sample(frameDt);
     acc += frameDt;
     while (acc >= DT) {
