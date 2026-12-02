@@ -33,7 +33,7 @@ Requires WebGPU: Chrome/Edge, Firefox 141+ (Windows, ARM Mac) or Safari 26.
 | F3 | Force vectors on/off (red = tyre force, blue = wheel load, green = direction of travel) |
 | H | Hide/show help text |
 
-These are the defaults. Every key but Esc can be rebound under Controls in the menus (`src/controlsMenu.ts`,
+These are the defaults. Every key but Esc and F1 (left out of the list, like the debug tools) can be rebound under Controls in the menus (`src/controlsMenu.ts`,
 `src/keybinds.ts`): Edit, click the field and press the keys (up to four), then Save. The bindings are saved in the
 browser (`rally.keys`); a key bound to another action moves over.
 

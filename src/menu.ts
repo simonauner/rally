@@ -3,6 +3,7 @@ import coinsUrl from './assets/coins.mp3';
 import { DAILY_BONUS, formatMoney } from './career/career';
 import { t } from './i18n';
 import { settings } from './settings';
+import { kbdHtml, keysFor, type Action } from './keybinds';
 
 export interface MenuItem<T> {
   label: string;
@@ -374,18 +375,45 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   });
 }
 
-/** One of these shows at random on the loading screen. */
-const TIPS = [
-  t('Släpp gasen och tryck den i botten igen, så växlar automatlådan ner (kickdown).', 'Lift off the throttle and floor it again, and the automatic shifts down (kickdown).'),
-  t('Dra handbromsen (mellanslag) i snäva kurvor för att få bakvagnen att svänga.', 'Pull the handbrake (space) in tight corners to swing the rear round.'),
-  t('Hamnat i diket? Tryck R för att komma tillbaka på vägen.', 'In the ditch? Press R to get back on the road.'),
-  t('Rätt däck för underlaget gör stor skillnad. Däcken väljs före start.', 'The right tyres for the surface make a big difference. You pick them before the start.'),
-  t('Lyssna på kartläsaren: 1 är den snävaste kurvan, 6 den mildaste.', 'Listen to the co-driver: 1 is the tightest corner, 6 the gentlest.'),
-  t('Spöket visar ditt bästa åk. Slå av och på det med G.', 'The ghost shows your best run. Toggle it with G.'),
-  t('Tryck M för manuell låda och växla med E och Q.', 'Press M for a manual gearbox and shift with E and Q.'),
-  t(`Kom tillbaka varje dag för en bonus på ${formatMoney(DAILY_BONUS)}.`, `Come back every day for a bonus of ${formatMoney(DAILY_BONUS)}.`),
-  t('Tryck C för att byta kameravinkel.', 'Press C to change the camera angle.'),
+/** An action's keys as keycaps, as the player has bound them; null if it has none. */
+function keyTip(a: Action): string | null {
+  const keys = keysFor(a);
+  return keys.length ? keys.map((k) => kbdHtml([k])).join('/') : null;
+}
+
+/** One of these shows at random on the loading screen; a tip about keys the player has unbound is left out. */
+const TIPS: (() => string | null)[] = [
+  () => t('Släpp gasen och tryck den i botten igen, så växlar automatlådan ner (kickdown).', 'Lift off the throttle and floor it again, and the automatic shifts down (kickdown).'),
+  () => {
+    const hb = keyTip('handbrake');
+    return hb && t(`Dra handbromsen (${hb}) i snäva kurvor för att få bakvagnen att svänga.`, `Pull the handbrake (${hb}) in tight corners to swing the rear round.`);
+  },
+  () => {
+    const r = keyTip('recover');
+    return r && t(`Hamnat i diket? Tryck ${r} för att komma tillbaka på vägen.`, `In the ditch? Press ${r} to get back on the road.`);
+  },
+  () => t('Rätt däck för underlaget gör stor skillnad. Däcken väljs före start.', 'The right tyres for the surface make a big difference. You pick them before the start.'),
+  () => t('Lyssna på kartläsaren: 1 är den snävaste kurvan, 6 den mildaste.', 'Listen to the co-driver: 1 is the tightest corner, 6 the gentlest.'),
+  () => {
+    const g = keyTip('ghost');
+    return g && t(`Spöket visar ditt bästa åk. Slå av och på det med ${g}.`, `The ghost shows your best run. Toggle it with ${g}.`);
+  },
+  () => {
+    const [m, up, down] = [keyTip('manual'), keyTip('shiftUp'), keyTip('shiftDown')];
+    return m && up && down && t(`Tryck ${m} för manuell låda och växla med ${up} och ${down}.`, `Press ${m} for a manual gearbox and shift with ${up} and ${down}.`);
+  },
+  () => t(`Kom tillbaka varje dag för en bonus på ${formatMoney(DAILY_BONUS)}.`, `Come back every day for a bonus of ${formatMoney(DAILY_BONUS)}.`),
+  () => {
+    const c = keyTip('camera');
+    return c && t(`Tryck ${c} för att byta kameravinkel.`, `Press ${c} to change the camera angle.`);
+  },
 ];
+
+/** A random tip, built from the current bindings. */
+function randomTip(): string {
+  const tips = TIPS.map((f) => f()).filter((s): s is string => !!s);
+  return tips[Math.floor(Math.random() * tips.length)]!;
+}
 
 /**
  * Loading screen covering the game, with `body` (e.g. the stage card) under the spinner, so it shows above the map. `status` changes the line
@@ -394,7 +422,7 @@ const TIPS = [
 export function showLoading(title: string, body = '', subtitle = ''): { status: (text: string) => Promise<void>; hide: () => void } {
   const el = root();
   leaving = null;
-  const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${TIPS[Math.floor(Math.random() * TIPS.length)]}</div>`;
+  const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${randomTip()}</div>`;
   const head = `<h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}`;
   // With a stage card, laid out like the pause menu: the card in the main panel and the progress and tip in a panel of their own to its right.
   el.className = body ? 'solid pair' : 'solid';

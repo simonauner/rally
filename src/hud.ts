@@ -5,13 +5,13 @@ import { SURFACES, TYRE_NAMES } from './physics/surfaces';
 import type { PaceNote } from './physics/pacenotes';
 import type { StageTimer } from './physics/timing';
 import type { StageRecord } from './account/protocol';
-import { ACTIONS, escapeHtml, keyName, keysFor, onKeysChanged } from './keybinds';
+import { SHOWN_ACTIONS, escapeHtml, keyName, keysFor, onKeysChanged } from './keybinds';
 
 const WHEEL_NAMES = t(['VF', 'HF', 'VB', 'HB'], ['FL', 'FR', 'RL', 'RR']);
 
 /** The keys in the help box, in sequence so the box stays short; built again when the bindings change. */
 const controlsHtml = () =>
-  ACTIONS.filter((a) => keysFor(a.id).length)
+  SHOWN_ACTIONS.filter((a) => keysFor(a.id).length)
     .map((a) => `<b>${keysFor(a.id).map((k) => escapeHtml(keyName(k))).join('/')}</b> ${a.label}`)
     .join(' · ');
 

@@ -1,7 +1,7 @@
 /** The controls menu: the keys of each action, each row editable by recording new keys. */
 
 import { t } from './i18n';
-import { ACTIONS, kbdHtml, keysFor, MAX_KEYS, RESERVED, resetKeys, setKeys, type Action } from './keybinds';
+import { SHOWN_ACTIONS, kbdHtml, keysFor, MAX_KEYS, RESERVED, resetKeys, setKeys, type Action } from './keybinds';
 import { showMenu } from './menu';
 
 let opened = 0;
@@ -31,7 +31,7 @@ function mount(root: HTMLElement) {
   };
 
   const render = () => {
-    const rows = ACTIONS.map((a) => {
+    const rows = SHOWN_ACTIONS.map((a) => {
       if (editing?.a === a.id) {
         return `<tr class="editing" data-a="${a.id}"><td>${a.label}</td>
           <td class="keys"><div class="kbd-input${editing.recording ? ' recording' : ''}" tabindex="0" role="textbox" aria-label="${t('Nya tangenter för', 'New keys for')} ${a.label}" data-keys="all">${fieldHtml()}</div></td>

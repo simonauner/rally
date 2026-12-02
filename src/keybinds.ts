@@ -26,6 +26,8 @@ interface ActionDef {
   keys: string[];
   /** Can't be rebound: Esc also closes every menu. */
   fixed?: boolean;
+  /** Left out of the controls list and the help box: the debug tools aren't for players. Implies fixed. */
+  hidden?: boolean;
 }
 
 /** In the order of the controls list. Keys are KeyboardEvent.code values. */
@@ -43,15 +45,18 @@ export const ACTIONS: readonly ActionDef[] = [
   { id: 'mute', label: t('ljud av/på', 'sound on/off'), keys: ['KeyN'] },
   { id: 'ghost', label: t('ghost av/på', 'ghost on/off'), keys: ['KeyG'] },
   { id: 'help', label: t('visa/dölj hjälpen', 'show/hide help'), keys: ['KeyH'] },
-  { id: 'debug', label: t('felsökning', 'debug'), keys: ['F1'] },
+  { id: 'debug', label: t('felsökning', 'debug'), keys: ['F1'], fixed: true, hidden: true },
   { id: 'vectors', label: t('kraftvektorer', 'force vectors'), keys: ['F3'] },
   { id: 'menu', label: t('meny', 'menu'), keys: ['Escape'], fixed: true },
 ];
 
 /** At most this many keys per action. */
 export const MAX_KEYS = 4;
-/** Keys that can't be bound: Esc belongs to the menus, Tab moves focus. */
-export const RESERVED = new Set(['Escape', 'Tab']);
+/** Keys that can't be bound: Esc belongs to the menus, Tab moves focus, F1 opens the (hidden) debug tools. */
+export const RESERVED = new Set(['Escape', 'Tab', 'F1']);
+
+/** The actions shown to the player, in the controls list and the help box. */
+export const SHOWN_ACTIONS = ACTIONS.filter((a) => !a.hidden);
 
 const STORE_KEY = 'rally.keys';
 
