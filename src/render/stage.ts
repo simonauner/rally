@@ -3,7 +3,7 @@ import { STAGE_CORRIDOR, START_S, terrainHills, type Stage } from '../physics/st
 import { rng } from '../physics/rng';
 import { COLORS } from './terrain';
 import { buildLandmarks } from './landmarks';
-import { buildSponsorSigns } from './sponsorSigns';
+import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
 
 const VERGE = 0x6f5a3e;
 const FOREST = 0x6f7d4c;
@@ -196,7 +196,8 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
     group.add(gate);
   });
 
-  if (!stage.def.loop && keep(stage.finish)) group.add(buildSponsorSigns(stage));
+  if (!stage.def.loop && keep(START_S)) group.add(buildSponsorSigns(stage, START_S, START_BOARDS, false));
+  if (!stage.def.loop && keep(stage.finish)) group.add(buildSponsorSigns(stage, stage.finish, FINISH_BOARDS, true));
 
   // Forest along the road (placed in the physics, where the trunks collide). In autumn some of the trees are
   // birches and aspens: the same trunks in the physics, only drawn differently.

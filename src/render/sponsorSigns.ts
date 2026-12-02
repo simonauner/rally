@@ -1,6 +1,6 @@
 /**
- * Sponsor boards beside the road at the finish: low boards on legs, angled towards the arriving car, and a tall
- * L-shaped sign on each side. Graphics only, no collision, like the gantry.
+ * Sponsor boards beside the road at a start or finish line: low boards on legs, angled towards the arriving car,
+ * and a tall L-shaped sign on each side. Graphics only, no collision, like the gantry.
  */
 
 import * as THREE from 'three/webgpu';
@@ -9,7 +9,9 @@ import type { Sponsor } from '../physics/params';
 import type { Stage } from '../physics/stage';
 
 /** Where the low boards stand along the road, in metres from the finish line. */
-const BOARDS_AT = [-22, -16, -10, -4, 5, 11];
+export const FINISH_BOARDS = [-22, -16, -10, -4, 5, 11];
+/** At the start they stand before the line, from the road's beginning (20 m back) past the waiting car (8 m back). */
+export const START_BOARDS = [-18, -12, -6];
 const BOARD = { w: 3.2, h: 1, y: 0.3 };
 const TALL_AT = 2.5;
 /** Clear space from the road edge to a sign's nearest end (m). The trees start 7 m out. */
@@ -18,7 +20,8 @@ const CLEAR = 2;
 const TURN = 0.6;
 const PX_PER_M = 160;
 
-export function buildSponsorSigns(stage: Stage): THREE.Group {
+/** The signs around the line at `line` m along the road, low boards at `boards` m from it; the tall ones if `tall`. */
+export function buildSponsorSigns(stage: Stage, line: number, boards: number[], tall: boolean): THREE.Group {
   const group = new THREE.Group();
   // The works liveries' title sponsors; the course car carries the organisers' name, not a sponsor's.
   const sponsors = Object.values(LIVERIES).filter((l) => l.name !== 'Följebilen').map((l) => l.sponsor);
@@ -55,8 +58,8 @@ export function buildSponsorSigns(stage: Stage): THREE.Group {
 
   let n = 0;
   for (const side of [1, -1]) {
-    for (const at of BOARDS_AT) {
-      const s = stage.finish + at;
+    for (const at of boards) {
+      const s = line + at;
       const hw = stage.project(stage.poseAt(s).x, stage.poseAt(s).z).width / 2;
       const g = stand(s, side * (hw + CLEAR + (BOARD.w / 2) * Math.cos(TURN)));
       if (!g) continue;
@@ -70,12 +73,13 @@ export function buildSponsorSigns(stage: Stage): THREE.Group {
         g.add(leg);
       }
     }
+    if (!tall) continue;
     // The tall sign: an upright with a head reaching in towards the road, one sponsor per side.
     const sp = sponsors[n++ % sponsors.length]!;
-    const hw = stage.project(stage.poseAt(stage.finish + TALL_AT).x, stage.poseAt(stage.finish + TALL_AT).z).width / 2;
-    const g = stand(stage.finish + TALL_AT, side * (hw + CLEAR + 2));
+    const hw = stage.project(stage.poseAt(line + TALL_AT).x, stage.poseAt(line + TALL_AT).z).width / 2;
+    const g = stand(line + TALL_AT, side * (hw + CLEAR + 2));
     if (!g) continue;
-    g.rotation.y = stage.poseAt(stage.finish + TALL_AT).heading + Math.PI;
+    g.rotation.y = stage.poseAt(line + TALL_AT).heading + Math.PI;
     // The group faces back along the road, so its +x is the road's right: `side` points in towards the road.
     const upright = panel({ ...sp, name: '' }, 0.9, 4.2);
     upright.position.y = 2.1 - 0.3;
