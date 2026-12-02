@@ -52,6 +52,16 @@ function damageSvg(p: CarParams): string {
     ${r('rear', 10, 94, 40, 10)}${wheels}</svg>`;
 }
 
+// Lucide's corner-up-left, corner-up-right and flag (lucide-static, ISC), drawn twice: a wide black stroke under the coloured one
+// gives the same outline as the note text, which the font's own arrows did not match.
+const noteIcon = (paths: string) =>
+  `<svg viewBox="-2 -2 28 28" width="1em" height="1em" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g stroke="#000" stroke-width="8.5">${paths}</g><g stroke="currentColor" stroke-width="4">${paths}</g></svg>`;
+const TURN_LEFT = noteIcon('<path d="M20 20v-7a4 4 0 0 0-4-4H4"/><path d="M9 14 4 9l5-5"/>');
+const TURN_RIGHT = noteIcon('<path d="m15 14 5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/>');
+const FINISH = noteIcon(
+  '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>',
+);
+
 export class Hud {
   private hud = document.getElementById('hud')!;
   private help = document.getElementById('help')!;
@@ -209,7 +219,7 @@ export class Hud {
 
   /** Read-out notes ahead of the car, nearest first. */
   updateNotes(notes: PaceNote[], missingVoice: boolean) {
-    const icon = (n: PaceNote) => (n.kind === 'corner' ? (n.dir! > 0 ? '↰' : '↱') : n.kind === 'crest' ? '⌒' : n.kind === 'finish' ? '⚑' : '▦');
+    const icon = (n: PaceNote) => (n.kind === 'corner' ? (n.dir! > 0 ? TURN_LEFT : TURN_RIGHT) : n.kind === 'crest' ? '⌒' : n.kind === 'finish' ? FINISH : '▦');
     const html = notes
       .slice(0, 3)
       .map((n, i) => `<div class="${i === 0 ? 'now' : ''} ${n.grade ? `g${n.grade}` : ''}"><span class="icon">${icon(n)}</span> ${n.label[lang]}</div>`)
