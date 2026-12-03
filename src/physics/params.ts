@@ -76,6 +76,8 @@ export interface GaugeStyle {
   rpmUnit: 100 | 1000;
   /** The red zone as red ticks and numbers instead of an arc. */
   redInk?: boolean;
+  /** An 80s LCD panel instead of dials: a bar-graph rev counter and seven-segment speed; face is the glass, ink the lit segments. */
+  lcd?: boolean;
 }
 
 function boxInertia(m: number, l: number, w: number, h: number, k: number): [number, number, number] {
@@ -579,7 +581,14 @@ export function brenner5t(): CarParams {
       turbo: { spool: 0.8, offBoost: 0.55, antilag: 0, bar: 1.6 },
     },
     gearbox: { ...p.gearbox, ratios: [3.0, 2.0, 1.5, 1.18, 0.95], final: 4.4, shiftTime: 0.2 },
-    gauges: { rpmMax: 8000, rpmRed: 7000, speedMin: 20, speedMax: 240 },
+    // The original's digital panel: a bar-graph rev counter to 7000 and the speed in seven-segment digits.
+    gauges: {
+      rpmMax: 7000,
+      rpmRed: 7000,
+      speedMin: 0,
+      speedMax: 240,
+      style: { face: '#140806', ink: '#ff4d1f', needle: '#ff4d1f', red: '#ff2a1a', tachoArc: [180, 270], speedoArc: [180, 270], rpmUnit: 1000, lcd: true },
+    },
   };
 }
 

@@ -173,19 +173,24 @@ export class Hud {
       canvas.width = this.gauges.width;
       canvas.height = this.gauges.height;
       const c = canvas.getContext('2d')!;
-      drawFace(c, s, tacho, 500, 1000, (v) => String(v / s.rpmUnit), g.rpmRed, `1/min x${s.rpmUnit}`);
-      // Long scales get a number every 40 km/h, otherwise the numbers are too small to read.
-      drawFace(c, s, speedo, 10, g.speedMax - g.speedMin > 240 ? 40 : 20, String, null, 'km/h');
+      if (!s.lcd) {
+        drawFace(c, s, tacho, 500, 1000, (v) => String(v / s.rpmUnit), g.rpmRed, `1/min x${s.rpmUnit}`);
+        // Long scales get a number every 40 km/h, otherwise the numbers are too small to read.
+        drawFace(c, s, speedo, 10, g.speedMax - g.speedMin > 240 ? 40 : 20, String, null, 'km/h');
+        if (turbo) drawFace(c, s, gauge, 1, 5, (v) => decimal(v / 10, v % 10 ? 1 : 0), null, 'bar');
+      }
       drawKnob(c, s, shift, null);
-      if (turbo) drawFace(c, s, gauge, 1, 5, (v) => decimal(v / 10, v % 10 ? 1 : 0), null, 'bar');
       this.faces = { params, canvas };
     }
     const ctx = this.gctx;
     ctx.clearRect(0, 0, this.gauges.width, this.gauges.height);
     ctx.drawImage(this.faces.canvas, 0, 0);
-    drawNeedle(ctx, s, tacho, rpm);
-    drawNeedle(ctx, s, speedo, kmh);
-    if (turbo) drawNeedle(ctx, s, gauge, boost * turbo.bar * 10);
+    if (s.lcd) drawLcd(ctx, s, g.rpmMax, g.rpmRed, rpm, kmh, turbo ? boost * turbo.bar : null);
+    else {
+      drawNeedle(ctx, s, tacho, rpm);
+      drawNeedle(ctx, s, speedo, kmh);
+      if (turbo) drawNeedle(ctx, s, gauge, boost * turbo.bar * 10);
+    }
 
     // The lever's knob slides to the selected gear and the gear's number lights up.
     const at = shift.slot(gearNo);
@@ -410,6 +415,139 @@ function drawNeedle(ctx: CanvasRenderingContext2D, s: GaugeStyle, d: Dial, v: nu
   ctx.beginPath();
   ctx.arc(d.x, d.y, d.r * 0.09, 0, Math.PI * 2);
   ctx.fill();
+}
+
+/** Segments a–g (top, top right, bottom right, bottom, bottom left, top left, middle) lit for each digit. */
+const SEGMENTS = ['abcdef', 'bc', 'abged', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
+
+/** One seven-segment digit, leaning like the LCD's; null draws only the unlit segments. */
+function drawDigit(ctx: CanvasRenderingContext2D, digit: number | null, x: number, y: number, w: number, h: number, t: number) {
+  const m = y + h / 2;
+  const ends: Record<string, [number, number, number, number]> = {
+    a: [x, y, x + w, y],
+    b: [x + w, y, x + w, m],
+    c: [x + w, m, x + w, y + h],
+    d: [x, y + h, x + w, y + h],
+    e: [x, m, x, y + h],
+    f: [x, y, x, m],
+    g: [x, m, x + w, m],
+  };
+  const lit = digit === null ? '' : SEGMENTS[digit]!;
+  for (const [name, [x0, y0, x1, y1]] of Object.entries(ends)) {
+    if (digit !== null && !lit.includes(name)) continue;
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const [ux, uy] = [(x1 - x0) / len, (y1 - y0) / len];
+    const [nx, ny] = [-uy * (t / 2), ux * (t / 2)];
+    // A hexagon with pointed ends and a small gap at each joint.
+    const g = t * 0.15;
+    const pt = (along: number, side: number): [number, number] => {
+      const px = x0 + ux * along + nx * side;
+      const py = y0 + uy * along + ny * side;
+      return [px + (y + h - py) * 0.1, py];
+    };
+    const corners = [pt(g, 0), pt(g + t / 2, 1), pt(len - g - t / 2, 1), pt(len - g, 0), pt(len - g - t / 2, -1), pt(g + t / 2, -1)];
+    ctx.beginPath();
+    for (const [px, py] of corners) ctx.lineTo(px, py);
+    ctx.fill();
+  }
+}
+
+/** A bar-graph cell between two angles (degrees) and radii around a centre. */
+function arcCell(ctx: CanvasRenderingContext2D, cx: number, cy: number, r0: number, r1: number, a0: number, a1: number) {
+  const [b0, b1] = [(a0 * Math.PI) / 180, (a1 * Math.PI) / 180];
+  ctx.beginPath();
+  ctx.arc(cx, cy, r1, b0, b1);
+  ctx.arc(cx, cy, r0, b1, b0, true);
+  ctx.fill();
+}
+
+/**
+ * The 80s digital panel in red-orange LCD: a quarter-circle bar graph for the revs, the speed in big
+ * seven-segment digits and a bar for the boost. Unlit segments show faintly, as on the real glass.
+ */
+function drawLcd(ctx: CanvasRenderingContext2D, s: GaugeStyle, rpmMax: number, rpmRed: number, rpm: number, kmh: number, bar: number | null) {
+  const ghost = s.ink + '1a';
+  const glow = (on: boolean) => {
+    ctx.shadowColor = on ? s.ink : 'transparent';
+    ctx.shadowBlur = on ? 10 : 0;
+  };
+  const panel = (x: number, y: number, w: number, h: number) => {
+    glow(false);
+    ctx.fillStyle = s.face;
+    ctx.strokeStyle = '#2a2a2a';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+  };
+  ctx.textBaseline = 'middle';
+
+  // Rev counter: the scale curves from the bottom left up to the top right around a centre in the bottom right corner.
+  panel(8, 8, 284, 284);
+  const [cx, cy, R] = [282, 282, 236];
+  const steps = rpmMax / 200;
+  for (let i = 0; i < steps; i++) {
+    const a = 180 + (90 * i) / steps;
+    const on = rpm > i * 200 + 100;
+    glow(on);
+    ctx.fillStyle = on ? ((i + 1) * 200 > rpmRed ? s.red : s.ink) : ghost;
+    arcCell(ctx, cx, cy, R - 40, R - 6, a + 0.3, a + (90 / steps) * 0.7);
+  }
+  glow(true);
+  ctx.strokeStyle = ctx.fillStyle = s.ink;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, Math.PI, Math.PI * 1.5);
+  ctx.stroke();
+  ctx.font = 'bold 26px Helvetica, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  for (let k = 1; k <= rpmMax / 1000; k++) {
+    const a = Math.PI + (Math.PI / 2) * (k * 1000 / rpmMax);
+    ctx.fillText(String(k), cx + Math.cos(a) * (R + 18), cy + Math.sin(a) * (R + 18));
+  }
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 20px Helvetica, Arial, sans-serif';
+  ctx.fillText('RPM', 22, 34);
+  ctx.font = 'bold 16px Helvetica, Arial, sans-serif';
+  ctx.fillText('x1000', 22, 54);
+
+  // Speedometer: three digits, right-aligned, unused leading digits dark.
+  panel(8, 308, 284, 190);
+  const speed = String(Math.min(999, Math.round(kmh)));
+  for (let i = 0; i < 3; i++) {
+    const x = 26 + i * 76;
+    const d = speed[speed.length - 3 + i];
+    glow(false);
+    ctx.fillStyle = ghost;
+    drawDigit(ctx, null, x, 340, 58, 120, 14);
+    if (d === undefined) continue;
+    glow(true);
+    ctx.fillStyle = s.ink;
+    drawDigit(ctx, Number(d), x, 340, 58, 120, 14);
+  }
+  ctx.font = 'bold 18px Helvetica, Arial, sans-serif';
+  ctx.fillText('km/h', 236, 476);
+
+  // Boost: a row of bars to 2.5 bar beside the rev counter, like the panel's fuel and temperature bars.
+  if (bar !== null) {
+    panel(306, 8, 168, 140);
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 16px Helvetica, Arial, sans-serif';
+    for (const [v, label] of [[0, '0'], [1, '1'], [2, '2']] as const) ctx.fillText(label, 318 + (v / 2.5) * 144, 30);
+    ctx.fillRect(318, 44, 144, 3);
+    const cells = 20;
+    for (let i = 0; i < cells; i++) {
+      const on = bar > ((i + 0.5) / cells) * 2.5;
+      glow(on);
+      ctx.fillStyle = on ? s.ink : ghost;
+      ctx.fillRect(318 + (i * 144) / cells, 54, (144 / cells) * 0.65, 48);
+    }
+    glow(true);
+    ctx.fillStyle = s.ink;
+    ctx.fillText('TURBO bar', 390, 124);
+  }
+  glow(false);
 }
 
 /** Result for the finish screen: time, splits and comparison with the record before the run. */
