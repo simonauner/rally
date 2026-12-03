@@ -1,7 +1,7 @@
 """
-Shared by the cars' panel scripts (blender/hoshi4wd/bonnet.py, ...): moves a panel's vertices onto a smooth surface
-fitted to them (smooth), or smooths a small area no surface fits (taubin). Import it from a script run with blender -P, with this folder (blender/) put on the
-path.
+Shared by the cars' panel scripts (blender/henry1800/backlight.py, ...): moves a panel's vertices onto a smooth
+surface fitted to them (smooth), or smooths a small area no surface fits (taubin). Import it from a script run with
+blender -P, with this folder (blender/) put on the path.
 
 The surface gives one coordinate (the value) as a function of the other two, e.g. the height of a roof from its width
 and length. It is fitted by least squares to the panel's vertices that face along the value's axis, the vertices

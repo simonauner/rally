@@ -207,7 +207,7 @@ named `rim` is only the rim and is fitted into a hollow tyre. The colour is chos
 scratch and overwrites the old one. The build scripts decimate the body after colouring with `blender/simplify.py`
 (colour edges and sharp edges are locked), so the mesh stays close to the shape with a third of the triangles.
 The converted cars' paint is thinned out with `blender/reduce.py` to the fewest triangles that keep each panel within
-3 mm, leaving lamps, grilles, glass and trim at full resolution (so far the Hoshi and the Henry).
+3 mm, leaving lamps, grilles, glass and trim at full resolution (so far the Henry).
 The Kvarn 240 is built from scratch as cast panels, as the Ljung 1600 S below (`blender/kvarn240/cast_body.py`): four doors,
 wings, bonnet, boot lid and roof that dent separately, black bumpers and a spoiler under the front one, the lamps cast in the
 front face and round the rear corners, and a lip spoiler on the boot lid as the part `wing` (left off on the GL by `noWing`
@@ -223,9 +223,6 @@ The Brenner is an AI-generated mesh used as it is, recoloured and split into par
 into the game's frame:
 a door per side, bumpers and a tailgate that dent separately, the headlamps with their blinkers, fog lamps and the tail
 lamp band as units, the black spoiler on the tailgate (`wing`), the exhaust pipe and white rims.
-The Hoshi is an untextured AI-generated mesh converted the same way (`blender/hoshi4wd/convert.py`), its colour fields
-measured on orthographic renders: doors, bumpers, bonnet and tailgate that dent separately, four round headlamps, fog
-lamps, blinkers and tail lamps as units, the tall spoiler in the body colour (`wing`), the exhaust pipe and white rims.
 The Henry is a high-resolution AI-generated mesh (1.4 million faces) brought down to ~46k by `blender/henry1800/convert.py`:
 the open side windows glazed, the hidden cabin and underbody deleted, Meshy's dents flattened by feature-preserving
 denoising, then decimated with symmetry. Doors, black bumpers and boot lid dent separately; four round headlamps,
@@ -245,6 +242,11 @@ per side, a roof scoop (`scoop`), mud flaps (`flap…`) and twin tail pipes.
 The Sora 2.0 Turbo is cast the same way as the 1600 (`blender/soraTurbo/cast_body.py`), from a textured source whose
 colours show where glass, lamps and black plastic end: painted bumpers, a bonnet scoop with a black mouth, the wing
 and the mirrors as skins over sections cut through the source, and gold rims; `soraTurbo.blend` is built, not edited.
+The Hoshi 2.0 4WD is cast the same way (`blender/hoshi4wd/cast_body.py`), from an untextured source, so its colours
+follow photographs: a painted front bumper cast with the rounded nose, the grille's slot, the intake and the pocket for each
+inner headlamp in it, four round headlamps and the tail lamps cast as the source has them, the hatch with its glass, and
+the wing on it as a skin over sections of the source (`wing`), with white three-spoke rims; `hoshi4wd.blend` is built, not
+edited.
 
 ### The physics' key choices
 
