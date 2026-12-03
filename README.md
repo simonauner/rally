@@ -204,11 +204,12 @@ and `common.py` (dimensions, materials and mesh tools). The
 scratch and overwrites the old one. The build scripts decimate the body after colouring with `blender/simplify.py`
 (colour edges and sharp edges are locked), so the mesh stays close to the shape with a third of the triangles.
 The converted cars' paint is thinned out with `blender/reduce.py` to the fewest triangles that keep each panel within
-3 mm, leaving lamps, grilles, glass and trim at full resolution (so far the Hoshi, the Kvarn and the Henry).
-The Kvarn is an AI-generated mesh converted by `blender/kvarn240/convert.py` (as the Sora by `blender/soraTurbo/convert.py`):
-four doors that dent separately (`body_door_front…`, `body_door_rear…`), black bumpers (`body_bumper…`) and a wing (left off on the GL by `noWing` in its body shape); its
-headlamps, grille, tail lamps and plates (`headlamp…`, `grille`, `taillamp…`, `plate…`) are built from boxes and bent onto
-the mesh's front and rear, since the mesh's own lamps are vague.
+3 mm, leaving lamps, grilles, glass and trim at full resolution (so far the Hoshi and the Henry).
+The Kvarn 240 is built from scratch as cast panels, as the Ljung 1600 S below (`blender/kvarn240/cast_body.py`): four doors,
+wings, bonnet, boot lid and roof that dent separately, black bumpers and a spoiler under the front one, the lamps cast in the
+front face and round the rear corners, and a lip spoiler on the boot lid as the part `wing` (left off on the GL by `noWing`
+in its body shape). `kvarn240.blend` is that recipe's output and is not edited. The Sora is still a mesh converted by
+`blender/soraTurbo/convert.py`.
 The Volpe is an AI-generated mesh converted the same way (`blender/volpeTurbo/convert.py`): four doors, bumpers and a
 tailgate that dent separately, its own four round headlamps, fog lamps and tail lamps as units, and the roof spoiler moulded into the roof.
 The Brenner is an AI-generated mesh converted the same way (`blender/brenner5t/convert.py`), moved into the game's frame:

@@ -7,7 +7,7 @@ AI-generated mesh left, and saves the file. Run once; the .blend is the source a
 
 The side's width is fitted with surface.py as a smooth surface of height and length. The box flare's top edge is
 a sharp step in the side's cross-section, which a polynomial would smear, so the fit carries a piecewise linear
-profile in height (the same all along the wing but for a change in depth along it), as kvarn240/sides.py does for
+profile in height (the same all along the wing but for a change in depth along it), as the Kvarn 240's earlier sides.py did for
 its waistline, plus the flare round the wheel arch. The arch's lip stays put. The rear door is smoothed with the wing
 so their seam stays closed.
 """

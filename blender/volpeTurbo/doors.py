@@ -4,7 +4,7 @@ saves the file. Run once; the .blend is the source after that.
 
     blender -b blender/volpeTurbo/volpeTurbo.blend -P blender/volpeTurbo/doors.py
 
-As blender/kvarn240/sides.py does for the Kvarn 240: a smooth surface |x| = F(y, z) is fitted to the side-facing
+As the Kvarn 240's sides.py did for its earlier model (in the repository's history): a smooth surface |x| = F(y, z) is fitted to the side-facing
 paint vertices of the body and the two doors of each side together, between the wheel arches, and every vertex is
 moved sideways onto it. The fit is a polynomial in height and length plus a flare round each wheel arch, so the
 box flare that the rear door runs into stays. The move fades in over a few centimetres from everything that must
