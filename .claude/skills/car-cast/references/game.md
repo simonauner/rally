@@ -127,6 +127,22 @@ and dimensions with the user before starting.
 
 ## Kept outside the repo
 
-Outside the repo, keep three files where the user keeps the car's reference material, named without the real
-car's name: the prepared source, the built file with the source in it, and the check's report. Update them when
-the build changes, and tell the user where they are.
+Outside the repo, keep four files where the user keeps the car's reference material, named without the real
+car's name: the prepared source (the joined one, if a part came from a second source), the built file with the
+source in it, the check's report, and the comparison picture. Update them when the build changes, and tell the
+user where they are.
+
+```bash
+git show <commit before the cast>:blender/<carId>/<carId>.blend > $S/old.blend
+$B -b --factory-startup --disable-autoexec -P blender/cast_compare.py -- <folder>/<carId>_comparison.png \
+   "<Car>: tre modeller, samma kameror i varje kolumn" \
+   <source.blend> source "Högupplösta källan från Meshy  ·  {} trianglar" \
+   $S/old.blend game "Förra spelmodellen  ·  {} trianglar" \
+   blender/<carId>/<carId>.blend game "Nya spelmodellen, gjuten panel för panel från källan  ·  {} trianglar"
+```
+
+The captions are the user's to read, so in Swedish, with the game's name for the car.
+
+A tool you wrote in the scratchpad and used more than once belongs in `blender/` as a `cast_*.py` of its own,
+in its own commit, before the scratchpad is cleared: the seam follower and the comparison picture both lived
+there for a whole car first.

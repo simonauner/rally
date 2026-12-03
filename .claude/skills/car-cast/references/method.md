@@ -3,8 +3,8 @@
 Read `blender/cast.py`'s docstring first; this page is what it does not say: how to choose, how to read what the
 build prints, and what went wrong on the first car.
 
-Contents: Frame and views · Writing a panel · Surface options · Edge kinds · Choosing a treatment · Reading the
-build's output · Checking · Review pictures · Mistakes that cost time
+Contents: Frame and views · Writing a panel · Surface options · Edge kinds · Corners where panels meet ·
+Choosing a treatment · Reading the build's output · Checking · Review pictures · Mistakes that cost time
 
 ## Frame and views
 
@@ -65,6 +65,19 @@ Things that are easy to get wrong:
 - **An opening needs room.** Its rim stands 2 mm outside its seam and the panel's rim 2 mm inside its own: closer
   than about 5 mm in all and the build stops with "a rim crosses itself or another". Move or shrink the opening, and
   say in the report that you did.
+- **A sharp corner crosses itself too.** Rims stand 2 mm inside their seams, and where two seams meet at under
+  about 45 degrees the rims cross before the seams do: the same "a rim crosses itself". Run both lines on past
+  the corner so they cross cleanly, or place the seam where it meets the other more squarely in the panel's own
+  view (the Kvarn's `wing_low` is level in the wing's unrolled view; seen from the side it met the arch's lip at
+  40 degrees). Do not run an arch's seam on into the wheel's opening: its points there have no surface and the
+  panel grows a spike.
+- **Seams that meet in a corner end on the same point.** Type the shared point into each of them (the Kvarn's
+  pillar feet). Ends a centimetre apart leave a hole that `met()` cannot reach.
+- **A seam has a depth as well as a line.** It lies on the source where it was measured. Seen in another view,
+  noise in that depth moves the line by millimetres, and across a notch or a cut-out the seam dips in: the
+  panel cast there gets faces turned over ("facing in" in the check) or a rim that crosses. Measure the seam in
+  the view of the panel that sees it most edge-on, or level its depth across the notch in the recipe after
+  `seam()` (the Kvarn's `tail_lamp_top` and `rear_bumper_low`).
 
 ## Surface options
 
@@ -82,8 +95,16 @@ triangles.
 | `swept='curved'` | one section, following an even bow along the panel | the panel under a tailgate, a sill |
 | `swept='straight'` | one section, dead straight | (the user turned this down for the rear panel: it lost the car's curvature) |
 | `swept='path'` | one section, following any even path | a bumper unrolled round its corners |
+| `even=` (with `swept='path'`) | the path smoothed over that length, 2 cm unless given | 6 cm for a bumper that is lumpy along its length |
 | `without=[...]` | carried on under the named outlines | a handle, a strip, a badge, a mirror's foot |
 | `detail=` | what counts as a detail's width | rarely changed |
+
+How `without` carries the surface on depends on how much of the outline's border has surface round it. With 70 %
+or more, the surface is blurred straight across, which is what you want under a handle or a strip. With less (a
+detail on the panel's own edge: a lock's block in a boot lid's lip, a wing's foot at a rim) it is run on from
+each side, and the two runs meet in a crease. Measure beside such a detail instead: the Kvarn's `Beside` wraps
+the source so that inside the detail's outline the panel takes the height at a first coordinate next to it,
+and the recipe marks those points `bridged` afterwards so the check measures them apart.
 
 ## Edge kinds
 
@@ -99,13 +120,44 @@ edges' ends together.
 - `sunk=`, `trim=`: how deep and what colour the edges against glass and into openings are. 1 cm black round a
   window; 6 cm round lamps that stand upright in a leaning grille; 3 cm into a brake duct.
 
+## Corners where panels meet
+
+`joined()` pairs the ends of two panels' rolled edges where each is the other's nearest. At a point where three
+or four panels meet (the foot of an A-pillar: door, wing and roof; the foot of a C-pillar: door, roof, deck and
+rear wing; a windscreen's lower corner) that leaves each panel's end on its own, and the corner open by up to a
+centimetre. `met(made, point)` closes it: run it after `joined(made)` for each such point, given in car
+coordinates on the left side, and it puts one end of every panel within 12 mm of the point in one place, on
+both sides of the car.
+
+```python
+joined(made)
+for point in ((0.781, 0.326, 0.496), (0.7095, 0.398, 0.4636), (0.7655, 0.36, -1.579)):
+    met(made, point)
+```
+
+What it needs to work:
+
+- The seams round the corner end on the one point (above). Read the point off the recipe's seams, not off a
+  picture.
+- No sliver between two of the panels. The Kvarn's roof first ran down the A-pillar as a strip a few
+  millimetres wide between door and wing; its end could not be put anywhere without a face of no area. End
+  the roof's outline at the pillar's foot along a seam of its own (`pillar_foot`) so three panels meet, not a
+  strip and two panels.
+- A look afterwards, in a close-up half a metre wide. The build prints how many panels it put together at each
+  point and side: fewer than you expect means an end is over 12 mm away, and the seams are wrong, not `reach`.
+
+The check may still give the seams beside the point as 2 to 5 mm from `closed` over a centimetre of their
+length, where the ends were pulled sideways. Report the numbers as printed, with the close-up.
+
 ## Choosing a treatment
 
 1. Is it sheet metal with a shape of its own? Cast it plainly.
 2. Is it glass, a lens or a flat floor? `order` 3, 2 or 1, `rolled=False`.
 3. Is it one section pulled along a line (bumper, sill, the panel under the tailgate)? `swept`. A swept part
    cannot have a shape that changes along it: if the section at the front differs from the section at the side
-   (a valance whose ledge fades), cast it plainly instead.
+   (a valance whose ledge fades), cast it plainly instead. Its section must also be a height field in the
+   view: a bumper's flat top, seen edge-on from the front, comes out as a zigzag of triangles. Sweep the face
+   only, from a seam on its brink, and lay the top as flat strips (references/parts.md, "Bumpers").
 4. Does it have a sharp fold across it? **Split it along the fold into two panels.** One smoothed surface across
    a fold takes the fold for a detail and leaves a row of dents (the Ljung's valance and spoiler).
 5. Is it too small or uneven to follow, or not on the source? Not cast: see references/parts.md, "Not cast".
@@ -152,10 +204,14 @@ On the finished Ljung 73 of 221 lines fail. Know which kind a failure is:
 
 - **By design**, say so and move on: fit and back of a swept bumper, a flat grille or intake, a lamp cast as one
   dome; `back` of a flare (the tyre beside it), of a panel beside slats; `flush` of two panels that meet at a fold
-  (valance and spoiler, a flare rising out of a wing); "facing in" on a flat panel over slats.
+  (valance and spoiler, a flare rising out of a wing), or at a right angle (a roof's edge against the doors'
+  frames, 3 to 4 mm on the Kvarn); "facing in" on a flat panel over slats.
 - **Real**, fix or report as a defect: `closed` over 2 mm (a corner that does not shut: the Ljung's A-pillar foot
   is open by up to 10 mm), "edges with three faces" or "turned against each other" (a wall on the middle line, a
-  flipped part), `mirror` differing, `fit` of an ordinary panel.
+  flipped part), `mirror` differing, `fit` of an ordinary panel. "Facing in" on anything but a flat panel over
+  slats has a cause, and it was a different one each time on the Kvarn: a seam dipping into a notch (above), a
+  lamp with no seam along its lower edge, an end cap the source has not got (references/parts.md, "Mirrors"),
+  a second source's part standing inside the car's own (references/measuring.md), and once the shared rim tool.
 - **The source's own**: the right side failing where the left passes. Meshy's two sides differ; the panels are the
   mean.
 
@@ -177,6 +233,11 @@ black background need `eq=gamma=2` in ffmpeg to be seen.
 What to look for: parts buried in other parts, flaps and spikes, a see-through slit under a bumper, a rim that
 zigzags, a surface with dents along a line, a lamp or window the wrong size against the source.
 
+Add the word `holes` and each view gets a fifth picture, `_holes`, with only the faces that look at the camera
+drawn against a bright sky: a hole, or a face turned the wrong way, is sky. Take it from below
+(`low:35:-25:4.6:0:-0.1:0`) and low from each end through the arches once the underside is on. In the ordinary
+pictures a hole under the car shows the inside of the roof, dark on dark, and is not seen.
+
 ## Mistakes that cost time
 
 - **Filtering the check and calling it a pass.** I once reported the glass as passing after leaving the right
@@ -197,6 +258,15 @@ zigzags, a surface with dents along a line, a lamp or window the wrong size agai
   an opening for every lamp and cast the lens in it.
 - **A part laid on a swept surface.** An indicator standing 7 mm proud of the source's bumper was half under the
   swept bumper, which is up to 15 mm off the source. It needed its own opening in the bumper.
+- **A detail on a panel's edge named in `without`.** The Kvarn's boot lid has a block in its lip. Named in
+  `without` it gave a V-shaped crease; with only the wing's foot named, a crumpled boss; swept, ends a
+  centimetre off. Measuring beside the block was the answer ("Surface options").
+- **Two panels where the car has one part.** The same lid was first cast as a lid and a panel under it, along
+  a line the source shows. They never closed, and the user said they are one part. Ask first.
+- **A swept bumper that stays lumpy.** More triangles did nothing. The two causes were the path following
+  the source's bumps (`even=0.06`) and the top lying edge-on in the view (references/parts.md, "Bumpers").
+- **Holes nobody looked for.** The floor lay between the wheel houses only, and one saw through the car
+  behind each wheel. It passed the check and every picture taken from eye height. Take the `holes` picture.
 - **Guessing why the check fails.** When a part came out with a wall on its middle line, the cause was in the
   shared code (edge kinds shifting when an outline's first point was thinned away). "Edges with three faces" on a
   mirrored part is that kind of fault: list the points on x = 0 before changing the recipe.

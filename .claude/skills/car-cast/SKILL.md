@@ -13,10 +13,14 @@ seams round it, with a rolled edge that closes against its neighbour. The first 
 
 **The worked example is `blender/ljung1600/cast_body.py`.** Read it before you start: it is the template for
 every other car's recipe, and most of what this skill says is visible in it. The method itself is
-`blender/cast.py`, whose docstring explains it.
+`blender/cast.py`, whose docstring explains it. `blender/kvarn240/cast_body.py` is a second one: a four-door saloon
+with a boot, cast from a source put together from two, its corners closed with `met()`, its bumpers swept as faces
+with flat tops. Where this skill says "the Kvarn", look there.
 
 Arguments: the car (its body id, e.g. `soraTurbo`) and the path to its high-resolution source. Ask for whichever
-is missing. Blender is `/Applications/Blender.app/Contents/MacOS/Blender`, always run with `-b`.
+is missing. Blender is `/Applications/Blender.app/Contents/MacOS/Blender`, always run with `-b`. The shell is zsh,
+which does not split a variable into words: put a long command in a small script in the scratchpad, not in a
+variable. The system's `python3` has no numpy: do array work in Blender's Python.
 
 ## What you are making
 
@@ -60,6 +64,10 @@ docstring as you run them. Save the prepared source somewhere that survives a re
 Ljung it is beside the source in the user's reference folder): the scratchpad is cleared, and a source prepared
 slightly differently puts every measurement a millimetre off.
 
+If a part of the source is not the car's (another market's front face, the wrong lamps, an estate's rear), ask
+the user for a second source that has it and put only that part on (references/measuring.md, "A part from a
+second source"). Find this out now, from the photos or by asking: it changes every seam of that part.
+
 Look at the user's reference photos of the real car if they have a folder of them. They settle what the source
 cannot: which parts are black plastic, where a window really ends, what a lamp looks like.
 
@@ -76,14 +84,16 @@ measured yet, and fill it in as you go.
 
 Seams first, panels second. Every seam is measured once, as the mean of the car's two sides, and shared by the
 panels on either side of it, so two neighbours can never disagree about where they meet. Draw maps
-(`blender/cast_map.py`), follow grooves (`blender/seams.py`), read sections (`blender/cast_sections.py`). Where the
+(`blender/cast_map.py`), follow grooves (`blender/seams.py`, and `blender/cast_follow.py` for faint ones, brinks and
+views seams.py does not take), read sections (`blender/cast_sections.py`). Where the
 source has no groove, read the edge off sections, or ask the user to draw it.
 
 ### 4. Cast three panels that meet, and close their corners
 
 Bonnet, front wing, door: the first three panels prove the frame, the seams and the corners before thirty more
 are built on them. Build with `blender/cast_subset.py` (seconds), check, render, look. Fix what the corner
-between them shows before going on.
+between them shows before going on. A point where three or four panels meet (a pillar's foot) is closed with
+`met()` after `joined(made)` (references/method.md, "Corners where panels meet").
 
 ### 5. Cast the rest of the body (references/parts.md)
 
@@ -105,7 +115,11 @@ B=/Applications/Blender.app/Contents/MacOS/Blender
 $B -b --factory-startup --disable-autoexec -P blender/<carId>/cast_body.py -- <source.blend> <out.blend> --game
 $B -b --disable-autoexec <out.blend> --python-exit-code 1 -P blender/cast_check.py -- --selftest
 $B -b --disable-autoexec <out.blend> -P blender/cast_review.py -- <folder> front34:40:22:4.6:0.2:0.2:0.0
+$B -b --disable-autoexec <out.blend> -P blender/cast_review.py -- <folder> low:35:-25:4.6:0:-0.1:0 holes
 ```
+
+The last one, once the underside is on, draws the car from below with a hole showing as sky: the user found
+holes round the Kvarn's wheels that no number and no ordinary picture had shown.
 
 A whole build takes about ten minutes: run it in the background and write while it runs. Keep the check's report
 from the last round and diff the new one against it, so you see what a change did to panels you did not mean to
@@ -122,8 +136,9 @@ chooser, a drive, night. Ask the user to crash it; that needs a person. Delete t
 
 Per round: what was built, review pictures (send them, don't just mention them), the check's result with the
 failing lines explained, what was chosen without being asked, and what is not done or not tried. At the end: the
-recipe, the .blend, the game's model, the check's report, and the prepared source's and built file's place
-outside the repo.
+recipe, the .blend, the game's model, the check's report, the prepared source's and built file's place
+outside the repo, and the comparison picture (`blender/cast_compare.py`: the source, the game's model before and
+the cast one, the same cameras), saved with them. The user has asked for it for both cars so far.
 
 ## Working with the user
 
@@ -135,9 +150,14 @@ The user steers part by part, in Swedish, and looks closely at pictures. What ha
 - When you chose something they did not ask for (a colour, a lamp 7 mm smaller so its hole fits, a seam placed
   where the source has none), say so in the report, in one line each.
 - Offer the drawing sheet as soon as a seam is uncertain. "Jag ritar först" is the usual answer.
+- When you ask whether a part should be swapped or built another way, build the other way first and show both
+  in one picture with the question. Asked without one, the answer was "då får du ju visa hur den ser ut".
+- Before splitting something into two panels along a line the source shows, ask whether it is two parts on the
+  car. The Kvarn's boot lid and the panel under it were "nog egentligen samma del".
 - Corrections so far, to save them repeating: arch flares are black plastic; the panel under a bumper is painted
   and a spoiler under it black; a panel that "ska vara slät" still keeps its rounded shoulder and its curvature;
-  holes that are holes on the car (brake ducts) are cut, not painted on.
+  holes that are holes on the car (brake ducts) are cut, not painted on; a boot lid closes tight against the
+  panel under it; the underside is closed round the wheels, so nobody sees in under the car or through it.
 
 ## Working beside other agents
 
@@ -157,6 +177,6 @@ Ljung still builds to the same model (that needs its prepared source, which is n
   kinds, reading the build's output, the check's lines, and the mistakes that cost time. Read before step 4.
 - **references/measuring.md**: preparing the source, every measuring tool with an example, sheets for the user to
   draw on and reading them back. Read before step 3.
-- **references/parts.md**: the car part by part, as built on the Ljung. Read each part's entry before building it.
+- **references/parts.md**: the car part by part, as built on the Ljung, with what the Kvarn added. Read each part's entry before building it.
 - **references/game.md**: what the game expects of a model, exporting, physics and body shape, trying it in the
   game, repo housekeeping, committing and pushing. Read before step 8.

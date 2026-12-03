@@ -4,8 +4,9 @@ Everything in a recipe is a number read off the source. This page is the tools, 
 on the Ljung. `B` is `/Applications/Blender.app/Contents/MacOS/Blender`, `S` your scratchpad, and coordinates are
 the car's: x left, y up, z forward, in metres.
 
-Contents: The source · Maps · Following a groove · Sections · Edges that are not grooves · Sheets for the user
-to draw on · Wheels and arches · What stands proud · A part that stands free · Recording a measurement
+Contents: The source · A part from a second source · Maps · Following a groove · Sections · Edges that are not
+grooves · Sheets for the user to draw on · Wheels and arches · What stands proud · A part that stands free ·
+Recording a measurement
 
 ## The source
 
@@ -30,7 +31,9 @@ to draw on · Wheels and arches · What stands proud · A part that stands free 
    which fails when one has a part the other lacks; the Ljung needed a start, `... <out.blend> 2.116879 0
    0.243244 0.200777` (scale, then the shift x y z). Get a start from the wheels: the scale is the game's
    wheelbase (`src/physics/params.ts`) over the source's, read off a side map of the raw source; the shift puts
-   the front axle and the ground where the game has them, and x = 0 on the car's middle.
+   the front axle and the ground where the game has them, and x = 0 on the car's middle. If the game's model
+   was converted from this same source, its old conversion script has the numbers already (the Kvarn's were
+   `REF_TO_CAR` in the deleted `blender/kvarn240/onto_reference.py`, in the history): with them the fit was 0.5 mm.
 
    If it still lies centimetres off, the game's model is of another generation than this source. Stop and ask
    the user: rebuilding from a different source changes the car's size and look. With their yes, or for a car
@@ -41,6 +44,33 @@ to draw on · Wheels and arches · What stands proud · A part that stands free 
 5. Copy `source.blend` to where the user keeps the car's reference material, under a name without the real car's.
 
 Blender prints a lot; pipe a tool's output through `grep` for the lines you want.
+
+## A part from a second source
+
+Meshy rarely gives a whole car right. The Kvarn's source had the wrong market's front face, with lamps that
+were only vague fields, and no source had the right front, rear and number of doors at once. The user pointed
+at a second source (an estate) for the front alone, and `blender/kvarn240/front_source.py` put that part on
+the prepared source. The recipe is then run on the result, and every seam of that part is measured on it.
+Copy that script for another car; what it does and what to watch:
+
+1. Prepare the car's own source as above. The second source needs no smoothing if only flat faces, lamps and
+   a grille are taken from it.
+2. Bring the second source into the same frame: turn it, scale it (two bodies of one car are as long, so the
+   own source's scale is a start) and shift it until what the two share lies together. Compare sections of
+   both across the cut (`blender/cast_sections.py`): widths and heights beside the part should agree within
+   millimetres. If they do not, the part will not fit and nothing may be stretched to make it: say so.
+3. Take the own source's triangles out inside a box round the part, and keep the second source's inside the
+   same box, widened where the part has returns onto the flanks (a corner indicator).
+4. **Keep nothing of the second source where the car's own part stays.** The estate's bumper is deeper than
+   the saloon's, and its top stood inside the own bumper: the swept bumper curled over along its upper edge
+   and 63 faces turned in. The cut ends 3 mm under the own bumper's upper edge.
+5. Write the numbers and the reasons into the script's docstring and the command into the recipe's, and keep
+   the joined source with the car's reference material.
+
+Show the user the two fronts side by side, own and grafted, before measuring on. If a neighbouring part could
+come from the second source as well (its bumper), build that too and show both: the user chose to keep the
+Kvarn's own bumper, from a picture. Ask which Meshy plan the second source came from, as for the first
+(references/game.md).
 
 ## Maps
 
@@ -75,6 +105,21 @@ seam is a candidate for the user to draw. Pointed at the wrong place it returns 
 millimetres "deep". It knows only the views `top` and `side`: a seam on the front or rear face, or round a corner,
 is read off a map and sections in that view.
 
+`blender/cast_follow.py` is for what seams.py loses: a groove under 0.3 mm, a seam in any view (also an
+unrolled one), and edges that are not grooves. It reads the mean of the two sides and averages 1.5 cm along
+the seam, and takes several seams from a file in one run, since loading a source of two million triangles is
+the slow part. A line of the file is `name view first|second from to start end step
+[window|-] [groove|ridge|drop|rise|slope45] [guess]`, a view with numbers written without spaces:
+
+```bash
+echo "front_bumper_brink ('round',0.63,1.84,0.075,1) second -0.12 -0.055 0.02 1.0 0.07 0.008 drop -0.09" > $S/q.txt
+$B -b --factory-startup -P blender/cast_follow.py -- $S/source/source.blend $S/q.txt | grep -E "^##|^  "
+```
+
+It prints each point with the signal there, and the points as a list for `MEASURED`. A signal that falls to a
+tenth of its neighbours' (here from 25 mm to 2 mm past 0.72, where the bumper turns the corner and its top
+fades) is where the seam was lost: use the points before it and read the rest off a map.
+
 ## Sections
 
 ```bash
@@ -92,7 +137,8 @@ In an unrolled view, sections are also the test of the view itself (references/m
 ## Edges that are not grooves
 
 - **A brink** (a bonnet's front edge over a grille, a wing's edge beside the lamps, a roof's gutter): read where
-  the height drops on sections across it and put the seam 4 to 5 mm back from the brink, on the panel.
+  the height drops on sections across it, or follow it with `cast_follow.py`'s `drop` or `rise`, and put the
+  seam 4 to 5 mm back from the brink, on the panel.
 - **A fold** (where a spoiler starts under a valance): the place where straight lines fitted to the section above
   and below a point meet at the widest angle. Read it on sections 1 mm apart.
 - **An edge with no mark at all** (a sill rolled in under the car, the place a panel is said to end): it is placed,

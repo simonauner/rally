@@ -1,7 +1,8 @@
 # The car, part by part
 
 How each part was built on the Ljung 1600 (`blender/ljung1600/cast_body.py`), and what went wrong first. Another
-car has other seams and may need other views, but the treatments carry over. Triangle counts are a part's surface
+car has other seams and may need other views, but the treatments carry over. Parts the Ljung lacks, and what a
+second car taught, are from the Kvarn 240 (`blender/kvarn240/cast_body.py`) and say so. Triangle counts are a part's surface
 plus its rolled edges, for one side.
 
 Contents: Order · Body panels · Glass · Front · Rear · Arches · Lamps · Not cast: laid, skinned, turned, hung ·
@@ -50,6 +51,17 @@ number plate's recess is a brink `('plate', 0.002, 0.025)`, its edge round the r
 the middle is three `'=...'` lines between them. The recess's floor is a second panel in the same object:
 `order=1, lowest=True, rolled=False`. 900 triangles.
 
+**Boot lid of a saloon** (the Kvarn) — `('tilt', 45, 90)`, `mirror=True`: one panel from the deck's rear edge over
+the lid's fold and down its rear face to the tail lamps' upper edge. The lid and the painted panel under it are
+one part on the car; cast as two they never closed against each other. The lock's block and the notch in its
+lip sit on the panel's edge, where `without` gives a crease: the surface is measured beside them
+(references/method.md, "Surface options"). The seam along the tail lamps' upper edge is levelled across the
+notch. 500 triangles.
+
+**Deck** between a saloon's rear window and its boot lid (the Kvarn) — `'top'`, `mirror=True`, plain, out to the
+C-pillars' feet and the rear wings' shoulders. Its corners at the C-pillars' feet are four-panel corners
+(references/method.md, "Corners where panels meet").
+
 **Panel under the tailgate** — `'rear'`, `mirror=True`, `swept='curved'`: one section swept across the car. Cast
 plainly it came out lumpy; the sweep keeps its rounded shoulder towards the gap and the car's bow.
 
@@ -74,6 +86,20 @@ panel's opening or glass edge. The panel's edge towards it is rolled 1 cm deep i
 **Bumpers** — `('round', ...)` with the guide 7 to 10 cm inside, `mirror=True`, `swept='path'`, `joins=False`,
 black. One section pulled round the corner to the arch; overriders, plate and lamps are not in it because the
 section is each height's median along the bumper. A lamp in the bumper gets an opening.
+
+On the Kvarn the bumpers came out lumpy, and stayed so with more triangles. What made them smooth:
+
+- A view of the bumper's own with the guide close inside it and a small radius (`('round', 0.63, 1.84, 0.075, 1)`),
+  not the one the grille or the valance uses, so the guide follows the bumper round the corner.
+- `even=0.06`: the source's bumper waves along its length, and the path follows the waves unless it is
+  smoothed over more than the default 2 cm.
+- **The face only is swept.** The top of a bumper is a flat shelf with a small lip behind it, edge-on in the
+  view: swept, it is a zigzag. The panel starts at a seam on the face's upper brink (`front_bumper_brink`,
+  found with `blender/cast_follow.py`'s `drop`, placed 8 mm down the face), and the top is two flat strips
+  between three lines along the bumper (`top()` in the Kvarn's recipe).
+- The lower seam is measured in the bumper's own view. Measured in another, its depth's noise made the rim cross.
+- A cut-out in the lower edge (for an exhaust) is named in `without` and the seam's depth is carried level
+  across it.
 
 **Grille** — `'front'`, `mirror=True`, `order=1`, `joins=False`, black, with an opening for each lamp and
 `sunk=0.06` (lamps stand upright in a grille that leans, up to 6 cm behind it at their lower edges). With the
@@ -108,7 +134,9 @@ Lamps are the game's loose parts `headlight_L/R`, `blinker_L/R`, `taillight_L/R`
   bumper.
 - **Tail lamp**: one part in three colours, three panels with `rolled=False` in the unrolled corner view, divided
   by two plain lines (lists of points). The source has no colour, so the layout follows the game's earlier model
-  (`tail` below, `amber` above on the corner, `reverse` above on the rear face); ask if unsure.
+  (`tail` below, `amber` above on the corner, `reverse` above on the rear face); ask if unsure. Where the lamp
+  rolls in over the bumper under its lens, end the lens on a seam above the roll and close the part down to the
+  bumper with an even black strip (`order=2`): a lens cast over the roll turns its lowest faces over.
 
 ## Not cast: laid, skinned, turned, hung
 
@@ -133,7 +161,9 @@ by rays in the view, the top is half as wide.
 from the front view, flat top and bottom, and from behind a frame with the glass sunk in it; the sections are as
 high as the outline from `cast_outline.py`. The glass starts and ends between two sections 3 mm apart. The ball
 joint is a rod into the door. Casting it as two panels with deep edges gave ragged rims and no frame; the user
-asked for it again.
+asked for it again. The housing's end towards the door is not on the source, where it runs into its foot: held
+to the source it fails as "facing in". The Kvarn's `put()` takes a colour as `(colour, False)` for such faces,
+which keeps them out of what `measured=True` holds to the source.
 
 **Wheel**: only the left front wheel is a part (`wheel`, origin on its axle); the game copies it. The tyre is the
 source's section turned round the axle from bead to bead (`turned()`); the rim is `blender/rim.py`'s `replace()`,
@@ -152,6 +182,13 @@ propeller shaft down the middle to a differential between the rear wheels, drive
 or beside the shaft. Four-wheel drive: both, with the front differential in the gearbox. The exhaust runs from
 the engine past the tank on the side the tank leaves free. Nothing hangs below the sills' lower edge, or it
 shows under the car from the side. Set `modelUnderbody` in the car's body shape (references/game.md).
+
+Close it. The barrels end level with the sills' lower edge, and a floor that lies only between the wheel
+houses leaves a way in under the car, and through it, ahead of and behind every wheel. On the Kvarn: a wall
+across each end of each wheel house, from the house's inner wall out to the inside of the sill or the wing
+(`wall()`); the floor out to the wings' lower edges ahead of the front wheels and behind the rear ones; and a
+painted skirt under each rear wing where the wing's own lower edge stops short. Then take the `holes` picture
+from below (references/method.md, "Review pictures").
 
 **Exhaust**: the loose part `exhaust`, whose rearmost point the game takes as the outlet: the rear silencer and
 a tail pipe sized for the car (4 cm on a small old car), ending just under the apron's lower edge.
