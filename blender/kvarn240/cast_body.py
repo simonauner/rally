@@ -66,6 +66,11 @@ NOSE_VIEW = ('round', 0.62, 1.80, 0.12, 1)
 # The same round the rear corner, the guide 4-7 cm inside the rear face: behind the corner (0.62 to 0.808)
 # z = the coordinate - 3.078.
 TAIL_VIEW = ('round', 0.62, 2.39, 0.12, -1)
+# The views the bumpers are seen in: unrolled round the corner as the faces behind them are, but with the guide
+# 8 to 12 cm inside the bumper all the way: it turns the corner on a radius of 7.5 cm, where the bumper's own is
+# 15.5. Over the faces' guides a bumper's height changes 10 cm round the corner.
+FRONT_BUMPER_VIEW = ('round', 0.63, 1.84, 0.075, 1)
+REAR_BUMPER_VIEW = ('round', 0.63, 2.43, 0.075, -1)
 # The view the boot lid is seen in: from behind and above, 45 degrees down, which takes its top and the lip that
 # goes down the rear face to the tail lamps. Its 2D is (x, up the tipped plane: 0.707 (y + z)).
 BOOT_VIEW = ('tilt', 45, 90)
@@ -151,6 +156,10 @@ MEASURED = {
     'front_bumper_low': (NOSE_VIEW, [(-0.02, -0.2425), (0.02, -0.2425), (0.16, -0.242), (0.30, -0.2415),
                                      (0.44, -0.241), (0.58, -0.239), (0.65, -0.237), (0.72, -0.234),
                                      (0.79, -0.238), (0.86, -0.239), (0.93, -0.242), (1.02, -0.244)]),
+    # The front edge of each bumper's top, where its face starts to roll over, in the bumper's own view: the
+    # swept face ends there, and the top is laid on as two flat strips (see the bumpers' tops).
+    'front_bumper_brink': (FRONT_BUMPER_VIEW, [(-0.02, -0.095), (0.5, -0.095), (1.06, -0.095)]),
+    'rear_bumper_brink': (REAR_BUMPER_VIEW, [(-0.02, -0.079), (0.5, -0.079), (1.06, -0.079)]),
     # The wing's lower edge between the bumper's end and the arch. PLACED, not measured: the wing rolls in
     # under the car there, to y = -0.32, and this line lies where the roll begins, y = -0.26 to -0.28. In the
     # wing's unrolled view, level in it: seen from the side the same line meets the arch's lip at 40 degrees
@@ -265,8 +274,12 @@ MEASURED = {
                                     (0.86, -0.0435), (0.93, -0.0435), (1.0, -0.0475), (1.04, -0.0475)]),
     'rear_bumper_end': (TAIL_VIEW, [(0.99, -0.02), (0.99, -0.07), (0.99, -0.10), (0.995, -0.13), (1.003, -0.16),
                                     (1.006, -0.19), (1.0, -0.22), (0.996, -0.30)]),
-    'rear_bumper_low': (TAIL_VIEW, [(-0.02, -0.22), (0.38, -0.2195), (0.66, -0.2235), (0.74, -0.225),
-                                    (0.86, -0.233), (0.98, -0.24), (1.03, -0.242)]),
+    # (The lower edge is measured in the bumper's own view: a line along the bumper's very edge takes its
+    # depth from the bumper at one point and from what lies behind it at the next, and seen over another guide
+    # than it was measured over, such a line steps back on itself round the corner.)
+    'rear_bumper_low': (REAR_BUMPER_VIEW, [(-0.02, -0.2195), (0.38, -0.2195), (0.64, -0.2195), (0.70, -0.221),
+                                           (0.76, -0.2245), (0.82, -0.2285), (0.88, -0.233), (0.94, -0.237),
+                                           (1.0, -0.24), (1.05, -0.242)]),
     # The rear wing's lower edge between the bumper's end and the arch. PLACED, as the front wing's.
     'quarter_low': (TAIL_VIEW, [(0.96, -0.272), (1.30, -0.272)]),
     'arch_rear': ('side', [(-1.766, -0.251), (-1.738, -0.203), (-1.708, -0.162), (-1.682, -0.126),
@@ -461,15 +474,19 @@ made += panel(source, seams, 'body_quarter', 'paint', TAIL_VIEW,
 # arches. One section swept along the car.
 made += panel(source, seams, 'body_sill', 'paint', 'side',
               ['sill', 'sill_end_front', 'sill_low', '-sill_end_rear'], pair=True, swept='curved', limit=200)
-# The bumpers, each unrolled round its corners: its left half, one section swept from the car's middle round
-# the corner to the arch. A bumper stands proud of the panels round it, so it is not brought together with them
-# (joins=False), and nor are the front face and the panel between the tail lamps, which lie back from them.
-made += panel(source, seams, 'body_bumper_front', 'black', NOSE_VIEW,
-              ['front_bumper_top', 'front_bumper_end', '-front_bumper_low', [(0.0, -0.27), (0.0, -0.03)]],
-              mirror=True, swept='path', joins=False, limit=500)
-made += panel(source, seams, 'body_bumper_rear', 'black', TAIL_VIEW,
-              ['rear_bumper_top', 'rear_bumper_end', '-rear_bumper_low', [(0.0, -0.25), (0.0, -0.02)]],
-              mirror=True, swept='path', without=['exhaust_notch'], joins=False, limit=500)
+# The bumpers' faces, each unrolled round its corners: its left half, one section swept from the car's middle
+# round the corner to the arch, from the front edge of the bumper's top down. The source's bumpers are lumpy
+# along their length, 2 to 4 mm over 3 to 8 cm, and a sweep that follows its path within 2 cm takes the lumps
+# with it: here the path is smoothed over 6 cm (even), in a view whose guide follows the bumper closely enough
+# for that not to cut its corner. A bumper stands proud of the panels round it, so it is not brought together
+# with them (joins=False), and nor are the front face and the panel between the tail lamps, which lie back
+# from them.
+made += panel(source, seams, 'body_bumper_front', 'black', FRONT_BUMPER_VIEW,
+              ['front_bumper_brink', 'front_bumper_end', '-front_bumper_low', [(0.0, -0.27), (0.0, -0.07)]],
+              mirror=True, swept='path', even=0.06, joins=False, limit=600)
+made += panel(source, seams, 'body_bumper_rear', 'black', REAR_BUMPER_VIEW,
+              ['rear_bumper_brink', 'rear_bumper_end', '-rear_bumper_low', [(0.0, -0.25), (0.0, -0.06)]],
+              mirror=True, swept='path', even=0.06, without=['exhaust_notch'], joins=False, limit=600)
 # The spoiler under the front bumper, unrolled round the corner: its left half, black as the bumper.
 made += panel(source, seams, 'body_spoiler', 'black', NOSE_VIEW,
               ['front_bumper_low', 'front_bumper_end', '-dam_low', [(0.0, -0.41), (0.0, -0.22)]], mirror=True,
@@ -822,6 +839,31 @@ def shelf(name, low, middle, share, up=False, ahead=None):
 
 
 shelf('body_bumper_rear', 'rear_bumper_low', -1.90, 0.80)  # in to the slope up from the floor
+
+
+def top(name, view, rows, end, inside):
+    """A bumper's top, from its face's upper edge back to the gap along the body: across the car a level shelf
+    6 cm deep and behind it an upstand 3 cm high, which run out into a rounded top along the flanks. Cast with
+    the face, in a view from the front, the shelf lies edge on, and a face of 700 triangles a side was still a
+    centimetre off it, with its triangles in a zigzag. So it is two flat strips between three lines along the
+    bumper: each line (y, the height the source's depth is taken at, the one beside it if that has none) with
+    the depth evened out over 6 cm."""
+    lift, along = frame(view, 1)[0], np.append(np.arange(0.0, end, 0.03), end)
+    lines = []
+    for y, at in rows:
+        h = source.mean_height(view, np.column_stack([along, np.full(len(along), at)]), 1)
+        h = np.interp(along, along[~np.isnan(h)], h[~np.isnan(h)])
+        k = np.exp(-0.5 * (np.arange(-6, 7) / 2)**2)
+        lines.append(lift(np.column_stack([along, np.full(len(along), y)]), np.convolve(np.pad(h, 6, mode='edge'), k / k.sum(), mode='valid')))
+    n, points = len(along), np.vstack(lines)
+    quads = [(r * n + k, r * n + k + 1, (r + 1) * n + k + 1, (r + 1) * n + k) for r in range(len(rows) - 1) for k in range(n - 1)]
+    for side in (1, -1):
+        strips = points * [side, 1, 1]
+        put(name, 'black', strips, solid(strips, quads, strips.mean(axis=0) + [0, inside, -0.3]))
+
+
+top('body_bumper_front', FRONT_BUMPER_VIEW, [(-0.094, -0.101), (-0.086, -0.074), (-0.056, -0.058)], 1.02, 0.3)
+top('body_bumper_rear', REAR_BUMPER_VIEW, [(-0.078, -0.086), (-0.069, -0.056), (-0.042, -0.044)], 1.005, -0.3)
 # The second source's front face lies 2 to 6 cm behind the bumper's upper edge: a shelf closes the slot.
 shelf('body_bumper_front', 'front_bumper_top', 1.45, 0.86, up=True, ahead=1.70)
 
