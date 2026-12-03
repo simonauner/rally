@@ -1,9 +1,9 @@
 import type { BodyShape } from './shape';
 
 /**
- * Hoshi 2.0 4WD: rounded three-door liftback coupé from the mid 90s with four round headlamps and a tall rear
- * spoiler. The body is drawn by the model (blender/hoshi4wd/), so this shape is only used for the damage zones, the
- * decals and the tail lamp glow, and follows the model's measurements.
+ * Hoshi 2.0 4WD: rounded three-door liftback coupé from the mid 90s with four round headlamps and a wing on the
+ * hatch. The body is drawn by the model (blender/hoshi4wd/cast_body.py), so this shape is only used for the damage
+ * zones, the decals and the tail lamp glow, and follows the model's measurements.
  */
 export const hoshi4wd: BodyShape = {
   halfX: 0.89,
@@ -18,9 +18,9 @@ export const hoshi4wd: BodyShape = {
   archY: -0.178,
   archR: [0.36, 0.365],
   doorSeams: [-0.6],
-  tailY: [0.2, 0.375],
-  tailX: 0.332,
-  tailOuterX: 0.658,
+  tailY: [0.212, 0.379],
+  tailX: 0.33,
+  tailOuterX: 0.63, // the two red fields; the amber one round the corner is outside it
   bumperY: [-0.25, 0.15],
-  modelUnderbody: true,
+  modelUnderbody: true, // blender/hoshi4wd/cast_body.py hangs it under the car
 };
