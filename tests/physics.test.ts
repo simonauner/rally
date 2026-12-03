@@ -169,7 +169,7 @@ for (const [surface, tyre, lo, hi] of [
   const car = makeCar(new FlatWorld('gravel'), 'gravel');
   run(car, 2, () => ({ ...idle, throttle: 1, brake: 0.2, handbrake: 1, neutral: true }));
   const rpm = car.drivetrain.rpm;
-  check('neutral: revs on the line', rpm > 3500 && car.speed < 0.1 && car.drivetrain.gear === 0, `${rpm.toFixed(0)} rpm, ${car.speed.toFixed(2)} m/s, gear ${car.drivetrain.gear}`);
+  check('neutral: revs on the line', rpm > car.params.engine.limiterRpm * 0.95 && car.speed < 0.1 && car.drivetrain.gear === 0, `${rpm.toFixed(0)} rpm, ${car.speed.toFixed(2)} m/s, gear ${car.drivetrain.gear}`);
   run(car, 1, () => ({ ...idle, throttle: 1 }));
   check('neutral: drive at GO', car.drivetrain.gear >= 1 && car.forwardSpeed > 2, `gear ${car.drivetrain.gear}, ${car.forwardSpeed.toFixed(1)} m/s after 1 s`);
 }

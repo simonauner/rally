@@ -155,7 +155,7 @@ export class Drivetrain {
     // Engine rpm: follows the shaft, or clutch slip at launch.
     const launch = engine.idleRpm + (engine.launchRpm - engine.idleRpm) * throttle;
     const free = this.gear === 0 || declutch;
-    const target = free ? engine.idleRpm + throttle * 3500 : Math.max(shaftRpmIn, launch, engine.idleRpm);
+    const target = free ? engine.idleRpm + throttle * (engine.limiterRpm - engine.idleRpm) : Math.max(shaftRpmIn, launch, engine.idleRpm);
     const follow = !free && shaftRpmIn >= launch ? 1 : Math.min(1, dt * 18);
     this.rpm += (target - this.rpm) * follow;
     this.rpm = Math.min(this.rpm, engine.limiterRpm * 1.02);
