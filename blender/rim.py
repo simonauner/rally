@@ -28,9 +28,11 @@ FLANGE = 0.006  # the lip reaches this far out over the tyre's bead, so its corn
 CALIPER = (0.06, 0.015, 22, 0.035)  # how far it reaches in and out from the disc's edge, half its angle, its height
 
 
-def replace(source, spokes, colour, bead, back, thick=0.03):
+def replace(source, spokes, colour, bead, back, thick=0.03, deep=None):
     """A rim of `spokes` spokes in `colour`, out to the tyre's bead at r = bead, closed at x = back behind.
-    `source` is the source's points and triangles (patch.load); thick is a spoke's depth."""
+    `source` is the source's points and triangles (patch.load); thick is a spoke's depth. `deep` is the brake
+    disc's face (x), for a source whose windows are open right through the wheel and show no disc: otherwise it
+    is as deep as the windows are, and a caliper is built where the source has a lump in a window."""
     wheel = bpy.data.objects['wheel']
     co, tris = source
     tree = BVHTree.FromPolygons(co.tolist(), tris.tolist())
@@ -51,7 +53,9 @@ def replace(source, spokes, colour, bead, back, thick=0.03):
     lip = radii[np.nonzero(share < 0.6)[0][-1]] + 0.005  # the lip's ring begins where the windows start to close
     between = (radii > hub) & (radii < lip)
     phase = np.angle((solid[between] * np.exp(1j * spokes * angles)).sum()) / spokes  # a spoke's middle
-    deep = float(np.nanmedian(out[between][~solid[between]]))  # the windows' depth: the brake disc's face
+    seen = deep is None  # whether the source shows a brake behind its windows
+    if seen:
+        deep = float(np.nanmedian(out[between][~solid[between]]))  # the windows' depth: the brake disc's face
     window = ~solid & ~np.isnan(out) & between[:, None]
     # The disc reaches as far out as the windows show it, going outwards; beyond that one sees through the wheel.
     gone = [i for i in np.nonzero(between & (radii > hub + 0.02))[0]
@@ -59,7 +63,7 @@ def replace(source, spokes, colour, bead, back, thick=0.03):
     disc = radii[gone[0]] - 0.0025 if gone else lip - 0.02
     # The caliper: where something stands 2 cm or more out of the disc in a window.
     lump = window & (out > deep + 0.02) & (radii[:, None] < disc + 0.02)
-    caliper = np.angle((lump * np.exp(1j * angles)).sum()) if lump.sum() > 10 else None
+    caliper = np.angle((lump * np.exp(1j * angles)).sum()) if seen and lump.sum() > 10 else None
     print(f'rim: hub to {hub * 1000:.0f} mm, lip from {lip * 1000:.0f} mm, face {face[between].min() * 1000:.0f} to '
           f'{face[between].max() * 1000:.0f} mm out, spokes from {share[between].max() * 100:.0f} to '
           f'{share[between].min() * 100:.0f} % of the circle; disc to {disc * 1000:.0f} mm at {deep * 1000:.0f} mm '
@@ -95,7 +99,7 @@ def replace(source, spokes, colour, bead, back, thick=0.03):
         f.material_index = material
 
     turn = [2 * math.pi * k / SEGS for k in range(SEGS)]
-    inside = (deep, 0, 0)  # a point in the wheel, behind the rim's face
+    inside = (deep if seen else back, 0, 0)  # a point in the wheel, behind the rim's face
 
     def ring(x, r):
         return [point(x, r, a) for a in turn]
