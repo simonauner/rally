@@ -1,25 +1,26 @@
 import type { BodyShape } from './shape';
 
 /**
- * Henry 2.0 Turbo 4x4: four-door saloon from around 1990 in Group A rally trim. The body is drawn by the
- * Blender model (blender/henryTurbo4x4Meshy/), so this shape is only used for the damage zones, the decals and
- * the tail lamp glow, and follows the model's measurements.
+ * Henry 2.0 Turbo 4x4: four-door saloon from around 1990. The body is drawn by the model (blender/henryTurbo4x4/),
+ * so the shape here is only used for the damage zones, the decals and the tail-light glow, and follows the model's
+ * dimensions.
  */
 export const henryTurbo4x4: BodyShape = {
-  halfX: 0.8485,
+  halfX: 0.837,
   bottom: -0.37,
-  nose: 1.897,
-  tail: -2.571,
-  belt: 0.29,
-  roof: 0.777,
-  screen: [0.93, 0.0],
-  backlight: [-1.9, -1.36],
+  nose: 1.857,
+  tail: -2.535,
+  belt: 0.255,
+  roof: 0.75,
+  screen: [0.605, 0.012],
+  backlight: [-1.8425, -1.356],
   cabinHalfX: 0.76,
-  archY: -0.26,
-  archR: [0.36, 0.36],
-  doorSeams: [-0.473, -1.244],
-  tailY: [0.0, 0.14],
-  tailX: 0.378,
-  tailOuterX: 0.682,
-  bumperY: [-0.15, -0.15],
+  archY: -0.28,
+  archR: [0.34, 0.34],
+  doorSeams: [-0.452, -1.4],
+  tailY: [0.0165, 0.1525],
+  tailX: 0.437, // the brake lamps' fields: the reversing and fog lamps are inside them, the indicators outside
+  tailOuterX: 0.655,
+  bumperY: [-0.139, -0.094],
+  modelUnderbody: true, // blender/henryTurbo4x4/cast_body.py hangs it under the car
 };

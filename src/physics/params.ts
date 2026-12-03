@@ -371,7 +371,8 @@ export function henry1800(): CarParams {
 
 /**
  * Class 2: a fictional four-door saloon from around 1990 with four-wheel drive and a big turbo, a Group A
- * car. Dimensions follow the original: 4.468 × 1.697 × 1.359 m, wheelbase 2.608 m, track 1.468 m.
+ * car. Mass distribution and wheelbase 2.608 m follow the original (4.468 × 1.697 × 1.359 m); the body's box, the
+ * track (1.43 m) and the wheels (0.30 m) follow the model, which is 4.39 × 1.67 × 1.33 m.
  * Lots of grip and the most power, but heavy and sluggish low down; forgiving but hard to slide.
  */
 export function henryTurbo4x4(): CarParams {
@@ -380,7 +381,7 @@ export function henryTurbo4x4(): CarParams {
   const wheelbase = 2.608;
   const zF = wheelbase * 0.42;
   const zR = -wheelbase * 0.58;
-  const R = 0.32;
+  const R = 0.3;
   const y = R - 0.55 + 0.125;
   return {
     ...p,
@@ -390,14 +391,14 @@ export function henryTurbo4x4(): CarParams {
     cgHeight: 0.52,
     wheelRadius: R,
     wheelbase,
-    trackFront: 1.468,
-    // As the Blender model: nose 1.897 m forward, tail 2.571 m back, roof 0.779 m above the centre of gravity.
-    body: { halfX: 0.85, halfZ: 2.234, centerZ: -0.337, bottomY: -0.37, topY: 0.779 },
+    trackFront: 1.43,
+    // As the model (blender/henryTurbo4x4/): nose 1.857 m forward, tail 2.535 m back, roof 0.75 m above the origin.
+    body: { halfX: 0.837, halfZ: 2.196, centerZ: -0.339, bottomY: -0.37, topY: 0.75 },
     wheels: [
-      { mount: [0.734, y, zF], front: true, left: true },
-      { mount: [-0.734, y, zF], front: true, left: false },
-      { mount: [0.734, y, zR], front: false, left: true },
-      { mount: [-0.734, y, zR], front: false, left: false },
+      { mount: [0.715, y, zF], front: true, left: true },
+      { mount: [-0.715, y, zF], front: true, left: false },
+      { mount: [0.715, y, zR], front: false, left: true },
+      { mount: [-0.715, y, zR], front: false, left: false },
     ],
     susp: { ...p.susp, kFront: 34000, kRear: 30000, bump: 2700, rebound: 4300, arbFront: 15000, arbRear: 11000 },
     brake: { total: 5600, bias: 0.64, handbrake: 3800, capacity: 1, cooling: 1, fadeTemp: 400 },
@@ -421,7 +422,8 @@ export function henryTurbo4x4(): CarParams {
     gearbox: {
       ratios: [3.2, 2.2, 1.65, 1.3, 1.06, 0.88],
       reverse: 3.3,
-      final: 4.5,
+      // 4.5 with the 0.32 m wheels the car had before: the same road speed in every gear.
+      final: 4.22,
       efficiency: 0.88,
       upshiftRpm: 6500,
       downshiftRpm: 3600,
