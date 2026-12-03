@@ -365,10 +365,11 @@ WITHOUT = {
     'wipers': ('top', [(-0.01, 0.64), (0.70, 0.56), (0.70, 0.80), (-0.01, 0.80), (-0.01, 0.64)]),
     # The washer nozzle in the middle of the scuttle.
     'nozzle': ('top', [(-0.01, 0.795), (0.06, 0.795), (0.06, 0.875), (-0.01, 0.875), (-0.01, 0.795)]),
-    # The number plate's well in the tailgate, seen from behind, its left half from the car's middle and back to it:
-    # the source has only its frame, as a faint line, 1.0 m wide and 15 cm high. The well is sunk 15 mm inside it
-    # (PLACED depth; Simon's photo of the car's rear, 2026-12-03).
-    'plate_well': ('rear', [(-0.02, 0.335), (0.0, 0.335), (0.50, 0.335), (0.50, 0.185), (0.0, 0.185), (-0.02, 0.185)]),
+    # The number plate's well in the tailgate, seen from behind, its left half from the car's middle and back to it.
+    # PLACED, with the measures of Simon's photos of the car's rear (2026-12-03) against the tail lamps and the
+    # tailgate's height: 0.76 m wide, 18.5 cm high, its upper edge 3.5 cm under the tailgate's fold, and sunk 15 mm.
+    # The source has only a frame there, as a faint line, and has it wider and lower (1.0 m by 15 cm).
+    'plate_well': ('rear', [(-0.02, 0.385), (0.0, 0.385), (0.38, 0.385), (0.38, 0.20), (0.0, 0.20), (-0.02, 0.20)]),
     # The small lamp on the tailgate and the script on it (left off: the car is fictional), seen from behind. The
     # badge over them has no box: it is under the casting's 4 mm, and carried on under a box at the car's middle,
     # against the panel's upper edge, the surface stood a centimetre in.
@@ -609,8 +610,8 @@ made += panel(shell, seams, 'body_tailgate', 'paint', REAR_VIEW,
               without=['gate_lamp', 'gate_script'], sunk=0.015, trim='paint', tolerance=0.004,
               limit=320, picture=picture('tailgate'))
 made += panel(Sunk(shell, 0.015), seams, 'body_tailgate', 'paint', REAR_VIEW,
-              ['-plate_well', [(0.0, 0.36), (0.0, 0.16)]], mirror=True, without=['gate_lamp', 'gate_script'],
-              rolled=False, order=2, lowest=True, limit=60)
+              ['-plate_well', [(0.0, 0.40), (0.0, 0.18)]], mirror=True, rolled=False, order=2, lowest=True,
+              limit=60)
 # Its frame beside the rear screen, in the same part, seen from behind and above: the strip between the glass and
 # the tailgate's edge, from the fold over the rear face up to the spoiler's end.
 made += panel(shell, seams, 'body_tailgate', 'paint', GATE_VIEW, ['gate_glass_low', 'gate_side', '~-gate_glass_side'],
@@ -859,7 +860,7 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     # The indicator repeater on the wing.
     put('body_wing' + tag, 'amber', *laid(tree, 'side', [(0.775, 0.205), (0.825, 0.205)], (-0.012, 0.012), 0.006, side))
     # The small lamp at each end of the number plate's well, a loose part: a clear upright reversing lamp.
-    put('reverse' + tag, 'reverse', *laid(tree, 'rear', [(side * 0.45, 0.205), (side * 0.45, 0.315)], (-0.025, 0.025), 0.006))
+    put('reverse' + tag, 'reverse', *laid(tree, 'rear', [(side * 0.346, 0.212), (side * 0.346, 0.373)], (-0.024, 0.024), 0.006))
 
 # The black round the windscreen: a band on the glass inside its line, which is the seal's outer edge, laid along
 # the left half of the line, from the car's middle and back to it, and mirrored. The black field at its foot,
@@ -933,7 +934,7 @@ for y in (-0.232, -0.266):
     put('body_bumper_front', 'paint', *box((-0.405, 0.405), (-1.889, -1.862), (y - 0.007, y + 0.007), top=True))
 # The number plates, loose parts: blank plates (no text: the car is fictional), the front one where the source has
 # it, in front of the upper intake, and the rear one in its well in the tailgate.
-for name, view, at, half, end in (('plate_rear', 'rear', (0.0, 0.26), 0.26, -1), ('plate_front', 'front', (0.0, -0.110), 0.26, 1)):
+for name, view, at, half, end in (('plate_rear', 'rear', (0.0, 0.2925), 0.26, -1), ('plate_front', 'front', (0.0, -0.110), 0.26, 1)):
     if end > 0:  # where the source's plate is
         depth = float(np.nanmax(source.height(view, np.array([(x, at[1]) for x in (-0.12, 0.0, 0.12)]))))
     else:  # on the well's floor as cast
