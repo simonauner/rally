@@ -329,8 +329,8 @@ async function championshipMenu(
       title: t("Mästerskap", "Championships"),
       side: true,
       body: `<div>${t(
-        "Flera etapper i följd med samma bil mot ett fält av andra förare. Skador följer med mellan etapperna; du kan göra service mellan etapperna och laga bilen om du behöver. Varje klass har egna mästerskap, och bara bilar i klassen får köra.",
-        "Several stages in a row with the same car against a field of other drivers. Damage carries over between the stages; you can service between them and repair the car if you need to. Each class has its own championships, and only cars in the class may enter.",
+        "Flera etapper i följd med samma bil mot ett fält av andra förare. Skador följer med mellan etapperna; du kan göra service mellan etapperna och laga bilen om du behöver.",
+        "Several stages in a row with the same car against a field of other drivers. Damage carries over between the stages; you can service between them and repair the car if you need to.",
       )}</div>`,
       items: [
         ...CHAMPIONSHIPS.filter((ch) => ch.tier === tier).map((ch) => ({
