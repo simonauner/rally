@@ -236,6 +236,10 @@ MEASURED = {
                                     (0.31, -0.06)]),
     'tail_lamp_outer': (TAIL_VIEW, [(0.7405, 0.17), (0.7405, 0.12), (0.744, 0.10), (0.747, 0.07), (0.75, 0.03),
                                     (0.7505, 0.0), (0.751, -0.03), (0.751, -0.07)]),
+    # The tail lamp's lower edge, 6 mm above the foot of the roll under it: at the corner that is the bumper's
+    # upper edge, towards the car's middle 2 cm over it.
+    'tail_lamp_low': (TAIL_VIEW, [(0.28, -0.012), (0.32, -0.0155), (0.44, -0.0195), (0.56, -0.023), (0.68, -0.031),
+                                  (0.72, -0.033), (0.79, -0.033)]),
     # The rear bumper: the gap along its upper edge, its end towards the arch and its lower edge (without the
     # cut-out over the exhaust).
     'rear_bumper_top': (TAIL_VIEW, [(-0.02, -0.0385), (0.30, -0.0385), (0.58, -0.0385), (0.79, -0.0395),
@@ -298,6 +302,9 @@ WITHOUT = {
     # The row of slots along the top of the spoiler under the front bumper, in the front face's view: holes
     # right through, and parts of their own later.
     'slots': (NOSE_VIEW, [(-0.02, -0.292), (0.60, -0.292), (0.60, -0.247), (-0.02, -0.247), (-0.02, -0.292)]),
+    # The cut-out in the rear bumper's lower edge over the exhaust, in the rear face's view: the bumper is cast
+    # across it.
+    'exhaust_notch': (TAIL_VIEW, [(0.39, -0.26), (0.64, -0.26), (0.64, -0.15), (0.39, -0.15), (0.39, -0.26)]),
     # The rear door's handle.
     'handle_rear': ('side', [(-1.16, 0.215), (-0.98, 0.215), (-0.98, 0.295), (-1.16, 0.295), (-1.16, 0.215)]),
     # The wing on the boot lid with the block under its middle, seen from above, car (x, z): the Turbo's, a part
@@ -321,6 +328,13 @@ MEASURED.update(WITHOUT)
 # behind the boot lid's lip: there it is put level with the lip beside the block.
 edge = seams['tail_top']
 edge[np.abs(edge[:, 0]) < 0.2, 1] = edge[np.abs(edge[:, 0] - 0.22).argmin(), 1]
+# The rear bumper's lower edge runs across the cut-out over the exhaust, where the source has no bumper and the
+# line lies 12 cm further in: there its depth is the edge's on either side of the cut-out.
+edge = seams['rear_bumper_low']
+across = np.abs(edge[:, 0])
+notch, beside = (across > 0.39) & (across < 0.64), ((across <= 0.39) | (across >= 0.64)) & (across < 0.70)
+order = np.argsort(across[beside])
+edge[notch, 1] = np.interp(across[notch], across[beside][order], edge[beside, 1][order])
 
 def picture(name):
     return os.path.join(args[2], f'{name}_left_out.png') if len(args) > 2 else None
@@ -406,7 +420,7 @@ made += panel(source, seams, 'body_bumper_front', 'black', NOSE_VIEW,
               mirror=True, swept='path', joins=False, limit=500)
 made += panel(source, seams, 'body_bumper_rear', 'black', TAIL_VIEW,
               ['rear_bumper_top', 'rear_bumper_end', '-rear_bumper_low', [(0.0, -0.25), (0.0, -0.02)]],
-              mirror=True, swept='path', joins=False, limit=500)
+              mirror=True, swept='path', without=['exhaust_notch'], joins=False, limit=500)
 # The spoiler under the front bumper, unrolled round the corner: its left half, black as the bumper.
 made += panel(source, seams, 'body_spoiler', 'black', NOSE_VIEW,
               ['front_bumper_low', 'front_bumper_end', '-dam_low', [(0.0, -0.41), (0.0, -0.22)]], mirror=True,
@@ -434,13 +448,15 @@ made += panel(source, seams, 'body_tail', 'black', 'rear',
               order=1, joins=False, limit=40)
 # The tail lamp, unrolled round the rear corner: one part in three colours, laid out as the Ljung's (red below,
 # the indicator above on the corner and the reversing lamp above on the rear face). The source's lamp has a
-# line across it at y = 0.065, where the parts meet here.
+# line across it at y = 0.065, where the parts meet here. Under the lens the lamp rolls in over the bumper: the
+# lens ends above the roll, and an even black strip (order 2) closes the part down to the bumper's upper edge.
 across, down = [(0.28, 0.065), (0.78, 0.065)], [(0.62, 0.17), (0.62, 0.05)]
-for colour, round_it in (('tail', ['tail_lamp_inner', '-rear_bumper_top', '-tail_lamp_outer', across[::-1]]),
-                         ('amber', [across, 'tail_lamp_outer', '-tail_lamp_top', down]),
-                         ('reverse', [across, down[::-1], '-tail_lamp_top', 'tail_lamp_inner'])):
-    made += panel(source, seams, 'taillight', colour, TAIL_VIEW, round_it, pair=True, rolled=False, joins=False,
-                  limit=80)
+for colour, round_it, even in (('tail', ['tail_lamp_inner', 'tail_lamp_low', '-tail_lamp_outer', across[::-1]], None),
+                               ('amber', [across, 'tail_lamp_outer', '-tail_lamp_top', down], None),
+                               ('reverse', [across, down[::-1], '-tail_lamp_top', 'tail_lamp_inner'], None),
+                               ('black', ['tail_lamp_inner', 'rear_bumper_top', '-tail_lamp_outer', '-tail_lamp_low'], 2)):
+    made += panel(source, seams, 'taillight', colour, TAIL_VIEW, round_it, pair=True, rolled=False, order=even,
+                  joins=False, limit=80)
 joined(made)
 
 # What follows is not cast from the source: plain shapes laid on the panels where the source's own are too small
@@ -453,12 +469,15 @@ parts = {}
 
 def put(name, colour, points, faces, sharp=(), measured=False):
     """Adds triangles to the part `name`: in `colour`, or, with no colour, `faces` as triangles by colour.
-    `measured` is for a shape whose points are measured on the source: the check then holds it to the source."""
+    `measured` is for a shape whose points are measured on the source: the check then holds it to the source. A
+    colour given as (colour, False) keeps its triangles out of that: a face the source has not got (the end of
+    a mirror's housing, which on the source runs into its foot)."""
     kept, by_colour, edges = parts.setdefault(name, ([], {}, []))
     first = sum(len(p) for p, _ in kept)
     kept.append((np.asarray(points, float), measured))
     for shade, group in (faces.items() if colour is None else [(colour, faces)]):
-        by_colour.setdefault((shade, measured), []).extend(tuple(int(i) + first for i in f) for f in group)
+        key = shade if isinstance(shade, tuple) else (shade, measured)
+        by_colour.setdefault(key, []).extend(tuple(int(i) + first for i in f) for f in group)
     edges.extend((int(a) + first, int(b) + first) for a, b in sharp)
 
 
@@ -568,8 +587,10 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     span = len(bands[GLASS]) // (len(stations) - 1)  # triangles a band has between two sections
     glazed = [f for k in range(len(stations) - 1) if stations[k][1] and stations[k + 1][1]
               for f in bands[GLASS][k * span:(k + 1) * span]]
-    black = [f for j, band in enumerate(bands) for f in band if j != GLASS or f not in glazed] + ends
-    put('mirror' + tag, None, points, {'black': black, 'glass': glazed}, measured=True)
+    inner = [f for f in ends if all(abs(abs(points[i][0]) - stations[0][0]) < 1e-6 for i in f)]  # towards the door
+    black = [f for j, band in enumerate(bands) for f in band if j != GLASS or f not in glazed]
+    black += [f for f in ends if f not in inner]
+    put('mirror' + tag, None, points, {'black': black, 'glass': glazed, ('black', False): inner}, measured=True)
     put('mirror' + tag, 'black', *rod(blender((side * 0.745, 0.375, 0.31))[0], blender((side * 0.815, 0.385, 0.31))[0],
                                       0.018, 8))
 

@@ -18,7 +18,9 @@ their bonnets' front edges as high, so nothing is stretched.
 
 Of the car's own source, the front face goes: the triangles ahead of z = CUT between the bumper's upper edge and
 the bonnet's lip (y = LOW to HIGH). Of the second, the same heights are kept from FLANK forwards, which takes its
-front face with the indicators' returns along the flanks, without its bumper and its bonnet.
+front face with the indicators' returns along the flanks, without its bumper and its bonnet. Nothing of it is
+kept under the own bumper's upper edge: the top of its bumper there stood in the own bumper's, and the bumper's
+swept section curled over along its upper edge.
 """
 
 import sys
@@ -59,7 +61,7 @@ high = max(dst.meshes, key=lambda m: len(m.vertices))
 co2, tris2 = read(high)
 co2 = np.stack([-co2[:, 1], co2[:, 0], co2[:, 2]], axis=1) * SCALE + SHIFT
 middle = co2[tris2].mean(axis=1)
-front = (-middle[:, 1] > FLANK) & (middle[:, 2] > LOW - 0.04) & (middle[:, 2] < HIGH)
+front = (-middle[:, 1] > FLANK) & (middle[:, 2] > LOW - 0.003) & (middle[:, 2] < HIGH)
 co2, tris2 = kept(co2, tris2, front)
 bpy.data.batch_remove(dst.meshes)  # or the second source's material and texture are saved with the car's
 
