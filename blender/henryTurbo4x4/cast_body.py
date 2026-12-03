@@ -793,6 +793,22 @@ half = [(0.0, -1.356), (0.12, -1.352), (0.24, -1.3475), (0.36, -1.337), (0.44, -
 points, faces, _ = laid(tree, 'top', half, (-0.008, 0.008), 0.003, half=True)
 put('body_backlight', 'black', points, faces)
 put('body_backlight', 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
+# The same seal round the windscreen: its path is the glass's outline seen from above, its left half, from the middle
+# of the lower edge out to the lower corner, up the A-pillar and back along the upper edge. The source shows the
+# seal only up the A-pillar; along the upper and lower edges the band lies on the placed edges.
+half = [(0.0, 0.605), (0.20, 0.603), (0.30, 0.597), (0.42, 0.583), (0.54, 0.562), (0.60, 0.538), (0.65, 0.512),
+        (0.666, 0.501), (0.675, 0.490), (0.667, 0.44), (0.6605, 0.40), (0.647, 0.36), (0.6365, 0.32), (0.6245, 0.28),
+        (0.616, 0.24), (0.6025, 0.20), (0.591, 0.16), (0.5795, 0.12), (0.5655, 0.08), (0.5525, 0.04), (0.534, 0.0),
+        (0.523, -0.022), (0.50, -0.024), (0.40, -0.012), (0.30, -0.002), (0.15, 0.008), (0.0, 0.012)]
+points, faces, _ = laid(tree, 'top', half, (-0.008, 0.008), 0.003, half=True)
+put('body_screen', 'black', points, faces)
+put('body_screen', 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
+# The wipers, seen from above: plain bars PLACED where the source has its two (lumps that cannot be told apart, one
+# pivoting at the car's middle and one at its left, both lying to the right along the windscreen's foot). Each is
+# a blade 40 cm long and a thinner, higher arm from its pivot to the blade's middle.
+for pivot, blade in (((0.60, 0.530), ((0.56, 0.517), (0.16, 0.536))), ((0.042, 0.625), ((0.02, 0.602), (-0.36, 0.556)))):
+    put('wipers', 'black', *laid(tree, 'top', blade, (-0.014, 0.014), 0.022))
+    put('wipers', 'black', *laid(tree, 'top', [pivot, np.mean(blade, axis=0)], (-0.007, 0.007), 0.03))
 
 # The step of 4 cm from the rear screen's lower edge down to the boot lid, in the roof's part: a plain strip between
 # the two seams (it is too narrow to cast: seen from behind the lid hides its foot, and from above it is edge on).
@@ -977,14 +993,14 @@ for name, (kept, by_colour, edges) in parts.items():
                  np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
-for name in ['body_floor', 'exhaust', 'wheel']:
+for name in ['body_floor', 'wipers', 'exhaust', 'wheel']:
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them; the wheel's is its own middle. A
 # lamp glows on the side its origin lies on.
 bpy.data.objects['wheel'].data.transform(Matrix.Translation(-Vector(blender(WHEEL)[0])))
 bpy.data.objects['wheel'].location = Vector(blender(WHEEL)[0])
 LOOSE = ['headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinker_L', 'blinker_R', 'foglight_L',
-         'foglight_R', 'mirror_L', 'mirror_R', 'wing', 'plate_front', 'plate_rear', 'exhaust']
+         'foglight_R', 'wipers', 'mirror_L', 'mirror_R', 'wing', 'plate_front', 'plate_rear', 'exhaust']
 for name in LOOSE:
     part = bpy.data.objects[name]
     co = np.array([v.co for v in part.data.vertices])
