@@ -132,8 +132,10 @@ def replace(source, spokes, colour, bead, back, thick=0.03, deep=None):
             core = (a[0].co + a[-1].co + b[0].co + b[-1].co) / 4 - Vector((thick, 0, 0))
             for i in range(across):
                 quad([a[i], a[i + 1], b[i + 1], b[i]], core, paint)
-            quad([a[0], b[0], b_back[0], a_back[0]], core, paint)
-            quad([a[-1], b[-1], b_back[1], a_back[1]], core, paint)
+            # A wall faces away from the face beside it. Its place against the spoke's middle says little where a
+            # broad spoke flares along the lip: there the wall runs round the axle, and came out turned.
+            quad([a[0], b[0], b_back[0], a_back[0]], (a[0].co + a[1].co + b[1].co + b[0].co) / 4, paint)
+            quad([a[-1], b[-1], b_back[1], a_back[1]], (a[-2].co + a[-1].co + b[-1].co + b[-2].co) / 4, paint)
     # The lip out to the bead, the barrel behind it, the brake disc and the wheel's back.
     outer = [ring(at(lip, face), lip), ring(at(bead - 0.005, face), bead + FLANGE), ring(deep - 0.02, lip)]
     band(outer[0], outer[1], inside, paint)
