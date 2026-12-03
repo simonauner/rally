@@ -182,11 +182,11 @@ tests/         physics tests with expected ranges
 ### Cars from Blender
 
 Every car is modelled in Blender (Kvarn 240 GL and Turbo share a model); `src/render/bodies/` only gives each car's
-dimensions for the decals, the dents and the tail lights. `blender/<car>/<car>.blend` is the source (e.g. `blender/volpeTurbo/volpeTurbo.blend`): edit it in Blender and transfer it to the game with
+dimensions for the decals, the dents and the tail lights. `blender/<car>/<car>.blend` is the source (e.g. `blender/brenner5t/brenner5t.blend`): edit it in Blender and transfer it to the game with
 
 ```sh
-blender -b blender/volpeTurbo/volpeTurbo.blend -P blender/export.py   # writes src/render/models/volpeTurbo.ts
-blender -b blender/volpeTurbo/volpeTurbo.blend -P blender/render.py -- /tmp/volpe   # the whole car and close-ups of the parts
+blender -b blender/brenner5t/brenner5t.blend -P blender/export.py   # writes src/render/models/brenner5t.ts
+blender -b blender/brenner5t/brenner5t.blend -P blender/render.py -- /tmp/brenner   # the whole car and close-ups of the parts
 ```
 
 The model is in the car's coordinates (origin at the centre of mass, the ground at y = −0.486) with Blender's
@@ -208,9 +208,14 @@ wings, bonnet, boot lid and roof that dent separately, black bumpers and a spoil
 front face and round the rear corners, and a lip spoiler on the boot lid as the part `wing` (left off on the GL by `noWing`
 in its body shape). Its source's blank front face is first replaced by a second source's, with the grille and the round
 lamps (`blender/kvarn240/front_source.py`). `kvarn240.blend` is that recipe's output and is not edited.
-The Volpe is an AI-generated mesh converted the same way (`blender/volpeTurbo/convert.py`): four doors, bumpers and a
-tailgate that dent separately, its own four round headlamps, fog lamps and tail lamps as units, and the roof spoiler moulded into the roof.
-The Brenner is an AI-generated mesh converted the same way (`blender/brenner5t/convert.py`), moved into the game's frame:
+The Volpe is built from scratch as cast panels the same way (`blender/volpeTurbo/cast_body.py`): four doors, wings, bonnet,
+tailgate and roof that dent separately, painted bumpers, the four round headlamps in their black surround, indicators, fog
+lamps and tail lamps as units, the raised roof spoiler as the part `wing` and white multi-spoke rims. Its source has no seam
+between the bonnet and the wings or round the tailgate: those were drawn by hand on sheets of the source and are in the
+recipe. `volpeTurbo.blend` is that recipe's
+output and is not edited.
+The Brenner is an AI-generated mesh used as it is, recoloured and split into parts (`blender/brenner5t/convert.py`), moved
+into the game's frame:
 a door per side, bumpers and a tailgate that dent separately, the headlamps with their blinkers, fog lamps and the tail
 lamp band as units, the black spoiler on the tailgate (`wing`), the exhaust pipe and white rims.
 The Hoshi is an untextured AI-generated mesh converted the same way (`blender/hoshi4wd/convert.py`), its colour fields
