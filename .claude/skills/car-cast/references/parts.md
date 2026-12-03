@@ -214,6 +214,13 @@ out as a fan of wedges whatever the spoke count. Take the middle from the rim th
 on) and keep `cast_wheel.py`'s only for the arch. A lattice rim, with a ring that joins the spokes part of the
 way out, takes `ring=(inner, outer)`; a hub sunk as a dish takes `dish=(the brink of its wall, its foot)`.
 
+A rim whose spokes fork or cross (a mesh rim) does not look like one straight spoke repeated, however many are
+given: `windows=True` builds the rim's face whole and cuts the source's own windows in it, with `spokes` as the
+number of times the pattern repeats (the Sora: 8 forked spokes, 16 windows). The Sora's middle was only 15 mm
+too high, on both axles, and that was enough: its spokes came out 38 to 51 degrees apart where 45 was meant, and
+the rim was first built as 16 thin spokes that the user said did not look like the source's. Where a rim has no
+clear circle to take, its middle is the point its spokes are most evenly spaced about.
+
 **Underside**: nothing of it is on the source. A flat black floor 6 cm above the sills' lower edge, a tray up
 from the spoiler and a slope to the apron; half a barrel over each wheel, 5 to 6 cm clear of the tyre and inside
 the wings; engine, gearbox, cross member, shafts, arms, tank and axle as boxes and rods **laid out for the car's
