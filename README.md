@@ -182,24 +182,22 @@ tests/         physics tests with expected ranges
 ### Cars from Blender
 
 Every car is modelled in Blender (Kvarn 240 GL and Turbo share a model); `src/render/bodies/` only gives each car's
-dimensions for the decals, the dents and the tail lights. `blender/<car>/<car>.blend` is the source (e.g. `blender/soraTurbo/soraTurbo.blend`): edit it in Blender and transfer it to the game with
+dimensions for the decals, the dents and the tail lights. `blender/<car>/<car>.blend` is the source (e.g. `blender/volpeTurbo/volpeTurbo.blend`): edit it in Blender and transfer it to the game with
 
 ```sh
-blender -b blender/soraTurbo/soraTurbo.blend -P blender/export.py   # writes src/render/models/soraTurbo.ts
-blender -b blender/soraTurbo/soraTurbo.blend -P blender/render.py -- /tmp/sora   # the whole car and close-ups of the parts
+blender -b blender/volpeTurbo/volpeTurbo.blend -P blender/export.py   # writes src/render/models/volpeTurbo.ts
+blender -b blender/volpeTurbo/volpeTurbo.blend -P blender/render.py -- /tmp/volpe   # the whole car and close-ups of the parts
 ```
 
 The model is in the car's coordinates (origin at the centre of mass, the ground at y = −0.486) with Blender's
 X = x, Y = −z, Z = y, so the car points towards −Y. The objects in the *Export* collection become the car's parts:
-`body` and `body_…` (the Sora's doors, bumpers, bonnet and tailgate) are panels that dent separately, get their own
+`body` and `body_…` (a car's doors, bumpers, bonnet and tailgate) are panels that dent separately, get their own
 outline (so their seams show as lines) and have their origin at the car's; `blender/bonnet_panel.py` cuts the bonnet out
 of a finished model; the others are loose details that fall off (`flap…` = mud flaps, `pod…` = auxiliary lights, only
 class 2). A part named `wheel` is a whole wheel with the outside towards +x, mirrored on the right side; a part
 named `rim` is only the rim and is fitted into a hollow tyre. The colour is chosen per face by the material's name
 (`paint`, `shade`, `glass`, `black`, `dark`, `chrome`, `lamp`, `amber`, `tail`, `reverse`, `plate`, `white`,
-`gold`, `rubber`); `paint` and `shade` follow the car's paint. The Sora's build script is split per part:
-`shell.py` (the body, the lamps and the panels), `parts.py` (wing, exhaust, wheels and other details)
-and `common.py` (dimensions, materials and mesh tools). The
+`gold`, `rubber`); `paint` and `shade` follow the car's paint. The
 *Reference* collection (wheels and ground) is not exported. `blender/<car>/build.py` builds a new .blend from
 scratch and overwrites the old one. The build scripts decimate the body after colouring with `blender/simplify.py`
 (colour edges and sharp edges are locked), so the mesh stays close to the shape with a third of the triangles.
@@ -209,8 +207,7 @@ The Kvarn 240 is built from scratch as cast panels, as the Ljung 1600 S below (`
 wings, bonnet, boot lid and roof that dent separately, black bumpers and a spoiler under the front one, the lamps cast in the
 front face and round the rear corners, and a lip spoiler on the boot lid as the part `wing` (left off on the GL by `noWing`
 in its body shape). Its source's blank front face is first replaced by a second source's, with the grille and the round
-lamps (`blender/kvarn240/front_source.py`). `kvarn240.blend` is that recipe's output and is not edited. The Sora is still a mesh converted by
-`blender/soraTurbo/convert.py`.
+lamps (`blender/kvarn240/front_source.py`). `kvarn240.blend` is that recipe's output and is not edited.
 The Volpe is an AI-generated mesh converted the same way (`blender/volpeTurbo/convert.py`): four doors, bumpers and a
 tailgate that dent separately, its own four round headlamps, fog lamps and tail lamps as units, and the roof spoiler moulded into the roof.
 The Brenner is an AI-generated mesh converted the same way (`blender/brenner5t/convert.py`), moved into the game's frame:
@@ -232,6 +229,9 @@ wipers and the underside are plain shapes laid on them. `ljung1600.blend` is tha
 edited. The Ljung 2000 16V is built from that model by `blender/ljung2000/kit.py`, and again whenever the 1600 changes:
 the same panels with the wings swollen round the wheels over the wider track, wider tyres, no rubbing strip, one lamp
 per side, a roof scoop (`scoop`), mud flaps (`flap…`) and twin tail pipes.
+The Sora 2.0 Turbo is cast the same way as the 1600 (`blender/soraTurbo/cast_body.py`), from a textured source whose
+colours show where glass, lamps and black plastic end: painted bumpers, a bonnet scoop with a black mouth, the wing
+and the mirrors as skins over sections cut through the source, and gold rims; `soraTurbo.blend` is built, not edited.
 
 ### The physics' key choices
 

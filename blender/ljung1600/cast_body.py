@@ -707,7 +707,7 @@ TYRE = [(BEAD, 0.640, 'rubber'), (0.25, 0.631, 'rubber'), (0.295, 0.655, 'rubber
         (0.304, 0.795, 'rubber'), (0.295, 0.82, 'rubber'), (0.25, 0.841, 'rubber'), (BEAD, 0.8355, None)]
 put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
 
-# The car's underside, as blender/soraTurbo/underbody.py hangs the Sora's, laid out for front-wheel drive: none
+# The car's underside, as the Sora's had it before that car was cast too, laid out for front-wheel drive: none
 # of it is on the source. A flat black floor 6 cm above the sills' lower edge, with a tray up from the spoiler
 # and a slope to the apron; over each wheel half a barrel 56 mm clear of the tyre, from a wall at |x| = 0.45 out
 # to 0.76, which is inside the wings; under the floor an engine across the car with the gearbox beside it, a
