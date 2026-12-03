@@ -490,7 +490,7 @@ export function hoshi4wd(): CarParams {
 /**
  * Class 2: a fictional boxy Italian hatchback with four-wheel drive, a short wheelbase and more torque to the rear.
  * Turns in willingly but is nervous over crests; for those who want to slide on four wheels. Dimensions follow its
- * model (blender/volpeTurbo/): 4.01 × 1.66 × 1.34 m (1.45 m over the roof spoiler), wheelbase 2.48 m, track 1.38 m
+ * model (blender/volpeTurbo/): 4.06 × 1.68 × 1.35 m (1.45 m over the roof spoiler), wheelbase 2.48 m, track 1.38 m
  * front and 1.40 m rear, so the tyres sit under the flares.
  */
 export function volpeTurbo(): CarParams {
@@ -503,16 +503,16 @@ export function volpeTurbo(): CarParams {
     ...p,
     name: 'Volpe 2.0 Turbo 16V',
     mass,
-    inertia: boxInertia(mass, 4.01, 1.66, 1.34, 0.75),
+    inertia: boxInertia(mass, 4.06, 1.68, 1.35, 0.75),
     cgHeight: cg,
     wheelRadius: R,
     wheelbase,
     trackFront: 1.38,
     // The wheel centres as in the model: 1.066 m ahead of and 1.414 m behind the centre of gravity.
     wheels: wheelsAt(R - cg + 0.125, 0.69, 0.7, 1.066, -1.414),
-    // As the model, bumpers included: 1.858 m forward, 2.153 m back, body sides 0.83 m out, roof spoiler 0.93 m above
+    // As the model, bumpers included: 1.895 m forward, 2.16 m back, body sides 0.84 m out, roof spoiler 0.93 m above
     // the centre of gravity.
-    body: { halfX: 0.83, halfZ: 2.006, centerZ: -0.148, bottomY: -0.3, topY: 0.93 },
+    body: { halfX: 0.84, halfZ: 2.028, centerZ: -0.133, bottomY: -0.3, topY: 0.93 },
     susp: { ...p.susp, kFront: 34000, kRear: 32000, arbFront: 12000, arbRear: 14000 },
     steer: { ...p.steer, rate: 2.2, centerRate: 3.6 },
     // 47/53 as in the original: epicyclic centre diff with a viscous coupling.
