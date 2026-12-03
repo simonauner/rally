@@ -221,6 +221,11 @@ too high, on both axles, and that was enough: its spokes came out 38 to 51 degre
 the rim was first built as 16 thin spokes that the user said did not look like the source's. Where a rim has no
 clear circle to take, its middle is the point its spokes are most evenly spaced about.
 
+`replace()` draws the lip 6 mm out over the tyre's bead. A real rim's flange is 17 mm, so a wheel built to a real
+size shows 2 cm less rim across than that size does on a car, and the tyre looks fat: `flange=0.0175` gives the
+real one (the Sora, where the user saw "ballongdäck" beside a source with a 19-inch rim, and chose the real
+16-inch one). When a source's wheel is another size than the car's real one, show both and ask which.
+
 **Underside**: nothing of it is on the source. A flat black floor 6 cm above the sills' lower edge, a tray up
 from the spoiler and a slope to the apron; half a barrel over each wheel, 5 to 6 cm clear of the tyre and inside
 the wings; engine, gearbox, cross member, shafts, arms, tank and axle as boxes and rods **laid out for the car's
