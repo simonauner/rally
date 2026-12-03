@@ -21,6 +21,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import delaunay_2d_cdt
 
 SEGS = 20
 STATIONS = 7  # along a spoke
@@ -28,7 +29,70 @@ FLANGE = 0.006  # the lip reaches this far out over the tyre's bead, so its corn
 CALIPER = (0.06, 0.015, 22, 0.035)  # how far it reaches in and out from the disc's edge, half its angle, its height
 
 
-def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None, dish=None):
+def within(outline, p):
+    """Whether the 2D point lies inside the closed outline."""
+    a, b = outline, np.roll(outline, -1, axis=0)
+    at = a[:, 0] + (p[1] - a[:, 1]) * (b[:, 0] - a[:, 0]) / (b[:, 1] - a[:, 1] + 1e-30)  # where each edge is at p's height
+    return bool((((a[:, 1] > p[1]) != (b[:, 1] > p[1])) & (p[0] < at)).sum() % 2)
+
+
+def cut(seen, level, hub, lip, repeats, phase):
+    """The windows of a rim whose pattern repeats `repeats` times round the axle, each as 2D points (local y, z)
+    round it. `seen(r, angles)` is how far out the source is there and `level(r)` how far out counts as spoke.
+    The pattern is the mean of all its repeats and of the two halves either side of a spoke's middle (`phase`),
+    which evens out a source whose spokes are each of their own lumpy shape. A window lies about the spoke's
+    middle (between a forked spoke's two arms), about the line half way to the next spoke, or beside it, and is
+    then built on both sides."""
+    from cast import thinned
+    half, fine = math.pi / repeats, np.radians(np.arange(0, 360, 0.5))
+    rows = np.arange(hub + 0.005, lip - 0.006, 0.0025)
+    cols = round(half / math.radians(1))
+    wide = half / cols
+    rel = (fine - phase) % (2 * half)
+    col = np.minimum((np.where(rel > half, 2 * half - rel, rel) / wide).astype(int), cols - 1)
+    gap = np.empty((len(rows), cols), bool)
+    for i, r in enumerate(rows):
+        low = seen(r, fine) < level(r)
+        gap[i] = [low[col == c].mean() > 0.5 for c in range(cols)]
+    label, found = np.zeros(gap.shape, int), 0
+    for i, c in zip(*np.nonzero(gap)):  # the windows: what is open and hangs together
+        if label[i, c]:
+            continue
+        found += 1
+        label[i, c], todo = found, [(i, c)]
+        while todo:
+            a, b = todo.pop()
+            for x, y in ((a + 1, b), (a - 1, b), (a, b + 1), (a, b - 1)):
+                if 0 <= x < len(rows) and 0 <= y < cols and gap[x, y] and not label[x, y]:
+                    label[x, y] = found
+                    todo.append((x, y))
+    even = np.array([0.25, 0.5, 0.25])
+    outlines = []
+    for k in range(1, found + 1):
+        own = np.nonzero((label == k).any(axis=1))[0]
+        if len(own) < 4:
+            continue  # a speck
+        low = np.array([np.nonzero(label[i] == k)[0].min() for i in own]) * wide
+        high = np.array([np.nonzero(label[i] == k)[0].max() + 1 for i in own]) * wide
+        middle, edge = (low == 0).mean() > 0.5, (high > half - 1e-9).mean() > 0.5
+        low, high = (np.convolve(np.pad(v, 1, mode='edge'), even, mode='valid') for v in (low, high))
+        r = rows[own]
+        if middle:
+            sides = [(-high, high)]
+        elif edge:
+            sides = [(low, 2 * half - low)]
+        else:
+            sides = [(low, high), (-high, -low)]
+        for first, second in sides:
+            ra = np.vstack([np.column_stack([r, first]), np.column_stack([r, second])[::-1]])
+            for turn in range(repeats):
+                a = phase + turn * 2 * half + ra[:, 1]
+                loop = np.column_stack([ra[:, 0] * np.cos(a), ra[:, 0] * np.sin(a)])
+                outlines.append(thinned(np.vstack([loop, loop[:1]]), 0.0015)[:-1])
+    return outlines
+
+
+def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None, dish=None, windows=False):
     """A rim of `spokes` spokes in `colour`, out to the tyre's bead at r = bead, closed at x = back behind.
     `source` is the source's points and triangles (patch.load); thick is a spoke's depth. `deep` is the brake
     disc's face (x), for a source whose windows are open right through the wheel and show no disc: otherwise it
@@ -36,7 +100,10 @@ def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None
     inner and outer radius of a ring that joins the spokes part of the way out (a lattice wheel): it is built
     between them, and the spokes keep the width they have on either side of it. `dish` is the radii inside the
     hub where its face turns (a hub sunk as a dish: the foot and the brink of its wall); without it the hub is
-    one cone down to a ring at 0.55 of its radius."""
+    one cone down to a ring at 0.55 of its radius.
+    windows=True is for a rim whose spokes fork or cross, which one straight spoke repeated does not show:
+    `spokes` is then how many times its pattern repeats round the wheel, and the rim's face is built whole,
+    from the hub to the lip, with the source's windows cut in it (cut())."""
     wheel = bpy.data.objects['wheel']
     co, tris = source
     tree = BVHTree.FromPolygons(co.tolist(), tris.tolist())
@@ -120,6 +187,37 @@ def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None
     for first, second in zip(rings, rings[1:]):
         band(first, second, behind, paint)
     quad(rings[-1], behind, paint)
+    if windows:
+        # The face whole, with the windows cut in it and a wall round each down to `thick` behind it.
+        def seen(r, turns):
+            hits = [tree.ray_cast(wheel.location + Vector((0.5, r * math.cos(a), r * math.sin(a))), Vector((-1, 0, 0)))[0]
+                    for a in turns]
+            return np.array([h.x - wheel.location.x if h else -1 for h in hits])
+
+        edge = circle(at(lip, face), lip)
+        loops = [np.array([v.co.yz for v in loop]) for loop in (edge, rings[0])]
+        loops += cut(seen, lambda r: at(r, face) - thick / 2, hub, lip, spokes, phase)
+        points = np.vstack(loops)
+        starts = np.cumsum([0] + [len(loop) for loop in loops])
+        edges = [(a + i, a + (i + 1) % (b - a)) for a, b in zip(starts, starts[1:]) for i in range(b - a)]
+        mesh = delaunay_2d_cdt([Vector(q) for q in points], edges, [list(range(starts[1]))], 1, 1e-7)
+        assert len(mesh[0]) == len(points) and all(len(x) == 1 for x in mesh[3]), \
+            'rim: two windows cross, or one crosses the hub or the lip'
+        own = [x[0] for x in mesh[3]]  # each point of the mesh as one of those given
+        verts = edge + rings[0] + [point(at(float(np.hypot(*q)), face), float(np.hypot(*q)), math.atan2(q[1], q[0]))
+                                   for q in points[starts[2]:]]
+        for tri in ([own[i] for i in t] for t in mesh[2]):
+            if not any(within(loop, points[tri].mean(axis=0)) for loop in loops[1:]):
+                quad([verts[i] for i in tri], inside, paint)
+        for a, b in zip(starts[2:], starts[3:]):
+            front = verts[a:b]
+            behind = [bm.verts.new(v.co - Vector((thick, 0, 0))) for v in front]
+            core = sum((v.co for v in front), Vector()) / len(front)
+            for i in range(len(front)):
+                j = (i + 1) % len(front)
+                quad([front[i], front[j], behind[j], behind[i]], (front[i].co + front[j].co) - core, paint)
+        print(f'rim: {len(loops) - 2} windows cut in its face')
+        spokes = 0
     # The spokes: the face, and a wall either side down to `thick` behind it.
     stations = np.linspace(hub, lip, STATIONS)
     spoke = np.ones(len(radii), bool)  # the circles that show the spokes' own width
@@ -130,7 +228,7 @@ def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None
         spoke = ((radii < ring[0] - 0.006) | (radii > ring[1] + 0.006)) & (radii < lip - 0.008)
 
     def breadth(r):  # half the angle a spoke takes up at a radius
-        return max(float(np.interp(r, radii[spoke], share[spoke])), 0.12) * math.pi / spokes
+        return max(float(np.interp(r, radii[spoke], share[spoke])), 0.12) * math.pi / max(spokes, 1)
 
     halves = [breadth(r) for r in stations]
     # A broad spoke is bent round the axle in steps no longer than the rings': a straight end across it would
