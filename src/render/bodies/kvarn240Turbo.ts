@@ -17,10 +17,10 @@ export const kvarn240Turbo: BodyShape = {
   cabinHalfX: 0.75,
   archY: -0.255,
   archR: [0.345, 0.345],
-  doorSeams: [-0.405, -1.5],
-  tailY: [-0.025, 0.083],
-  tailX: 0.34,
+  doorSeams: [-0.38, -1.19],
+  tailY: [-0.03, 0.06],
+  tailX: 0.31,
   tailOuterX: 0.774,
   bumperY: [-0.15, -0.14],
-  modelUnderbody: true, // blender/kvarn240/underbody.py
+  modelUnderbody: true, // blender/kvarn240/cast_body.py
 };
