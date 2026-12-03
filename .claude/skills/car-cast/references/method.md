@@ -4,7 +4,8 @@ Read `blender/cast.py`'s docstring first; this page is what it does not say: how
 build prints, and what went wrong on the first car.
 
 Contents: Frame and views · Writing a panel · Surface options · Edge kinds · Corners where panels meet ·
-Choosing a treatment · Reading the build's output · Checking · Review pictures · Mistakes that cost time
+Choosing a treatment · Reading the build's output · Checking · Review pictures · A lighter car · Mistakes that
+cost time
 
 ## Frame and views
 
@@ -252,6 +253,27 @@ drawn against a bright sky: a hole, or a face turned the wrong way, is sky. Take
 close up, from above and from below (`front:50:15:1.6:0.2:-0.1:1.8`, `front:30:-20:...`), into every opening. Sky
 under an overhanging edge (a bonnet's lip seen from below) is the panel's own back, and no hole. In the ordinary
 pictures a hole under the car shows the inside of the roof, dark on dark, and is not seen.
+
+## A lighter car
+
+A third of a cast car's triangles are rolled edges, two for every point of every seam on either side of it. On
+the Sora these took 14 % off (24,108 to 20,776) with no difference to be seen in pictures before and after, and
+no panel further from the source:
+
+- `seam(..., tolerance=0.001)` for every seam in the recipe: at the default half millimetre a third more points
+  are kept, for the source's own ripples. A seam that lies on a brink (an intake's or a grille's outline) has
+  only noise for a height: 3 mm there.
+- `rolled=False` on a flat black panel behind an opening (an intake's or a grille's mesh): its rolled edge is
+  behind the opening's own.
+- `laid(..., follow=0.002, sink=0.003)` for a long moulding: at the default it has a place at every edge of the
+  triangles under it.
+- A loose part that does not dent (a wing) has its faces within a degree of flat made one, in the recipe after
+  the parts are built, a half at a time so the halves stay mirror images.
+
+Leave the panels' own surfaces: the game dents a panel by moving its points, and a door with fewer of them dents
+coarser. Leave what is round because it should be (a wheel, a mirror). After the change, a corner closed with
+`met()` may find fewer panels within its reach: read the build's lines for it again. Compare with pictures from
+the same cameras before and after, and with the check's `fit` lines.
 
 ## Mistakes that cost time
 
