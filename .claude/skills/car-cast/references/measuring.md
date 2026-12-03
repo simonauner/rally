@@ -1,0 +1,176 @@
+# Measuring the source
+
+Everything in a recipe is a number read off the source. This page is the tools, with the commands that were used
+on the Ljung. `B` is `/Applications/Blender.app/Contents/MacOS/Blender`, `S` your scratchpad, and coordinates are
+the car's: x left, y up, z forward, in metres.
+
+Contents: The source · Maps · Following a groove · Sections · Edges that are not grooves · Sheets for the user
+to draw on · Wheels and arches · What stands proud · A part that stands free · Recording a measurement
+
+## The source
+
+1. Copy the user's file to the scratchpad. Never write to the original, and keep scripts in another folder than
+   the copy. Meshy exports a .blend beside its .glb: use the .blend. With only a .glb, import it in Blender
+   (`bpy.ops.import_scene.gltf`), join it to one mesh and save that as the copy.
+2. Smooth it, twice, as `blender/smooth_panels.py`'s docstring says (fine for the crumples, then coarse for the
+   waves). The details stay; the panels lose Meshy's lumps:
+
+   ```bash
+   $B -b $S/source/raw.blend -P blender/smooth_panels.py -- $S/source/fine.blend 0.015 16 950
+   $B -b $S/source/fine.blend -P blender/smooth_panels.py -- $S/source/smooth.blend
+   ```
+3. Move it into the game's frame, real size, front towards +z:
+
+   ```bash
+   $B -b $S/source/smooth.blend -P blender/align_source.py -- blender/<carId>/<carId>.blend $S/source/source.blend
+   ```
+
+   It fits the source to the car's current game model and prints how close they lie (the Ljung: 0.6 mm median).
+   It stops without saving when the fit is worse than 5 mm. Its first guess comes from the two models' extremes,
+   which fails when one has a part the other lacks; the Ljung needed a start, `... <out.blend> 2.116879 0
+   0.243244 0.200777` (scale, then the shift x y z). Get a start from the wheels: the scale is the game's
+   wheelbase (`src/physics/params.ts`) over the source's, read off a side map of the raw source; the shift puts
+   the front axle and the ground where the game has them, and x = 0 on the car's middle.
+
+   If it still lies centimetres off, the game's model is of another generation than this source. Stop and ask
+   the user: rebuilding from a different source changes the car's size and look. With their yes, or for a car
+   with no model at all, set the frame by hand with the same four numbers: real size from the car's wheelbase,
+   x = 0 on its middle, the axles and the ground where `src/physics/params.ts` has them, and afterwards fit the
+   physics and the body shape to the model, never the reverse (references/game.md).
+4. Write the three commands, with every number, into the recipe's docstring.
+5. Copy `source.blend` to where the user keeps the car's reference material, under a name without the real car's.
+
+Blender prints a lot; pipe a tool's output through `grep` for the lines you want.
+
+## Maps
+
+A map shows where seams are before anything is measured.
+
+```bash
+$B -b --factory-startup -P blender/cast_map.py -- blender/<carId>/cast_body.py $S/source/source.blend \
+   $S/out/maps/side.png side -2.3 1.75 -0.33 0.9 0.001 all
+```
+
+The picture is the height's short waves: a shut line is a thin dark line, a brink is a white line beside a dark
+one, a proud part has a white rim. One millimetre a pixel for a whole side; half a millimetre and a narrow range
+for a faint edge. The tool prints how a pixel becomes a coordinate. Give a seam's name (or `all`) to see the
+recipe's seams over the source, each with its points numbered: do this after measuring, every time, because a
+point typed wrong shows at once.
+
+A map can be drawn in any view, also the unrolled ones, by the name the recipe gives the view (`WING_VIEW`).
+Seams round a corner are read off a map unrolled round that corner.
+
+## Following a groove
+
+`blender/seams.py` finds the lowest point of the short waves along lines across a seam, on both sides of the car:
+
+```bash
+$B -b $S/source/source.blend -P blender/seams.py -- side z 0.40 0.52 y -0.25 0.37 0.04 0.01
+```
+
+looks for a seam's z between 0.40 and 0.52 on the lines y = -0.25, -0.21 ... 0.37, following it within 1 cm from
+line to line. Take the range from a map. It prints the place and the depth on each side: use the mean of the two
+sides. A depth under 0.3 mm is noise; where the sides differ by a centimetre the source is lopsided there, and the
+seam is a candidate for the user to draw. Pointed at the wrong place it returns the silhouette or a wiper, tens of
+millimetres "deep". It knows only the views `top` and `side`: a seam on the front or rear face, or round a corner,
+is read off a map and sections in that view.
+
+## Sections
+
+```bash
+$B -b --factory-startup -P blender/cast_sections.py -- $S/source/source.blend side second -0.14 0 0.004 -1.0 -0.4 0.4
+```
+
+prints the flank's x (in mm) every 4 mm of height on three lines along the car. Use sections for what a map does
+not tell: a strip's height and width, where a flare starts to rise, how deep a glass sits in its frame, where a
+valance folds. `left` or `right` as a last word gives one side alone, to see what only one side has.
+
+In an unrolled view, sections are also the test of the view itself (references/method.md). `cast_sections.py`,
+`cast_proud.py` and `cast_outline.py` do not read the recipe, so they take such a view written out in quotes,
+`"('round', 0.47, 1.50, 0.25, 1)"`, not by its name.
+
+## Edges that are not grooves
+
+- **A brink** (a bonnet's front edge over a grille, a wing's edge beside the lamps, a roof's gutter): read where
+  the height drops on sections across it and put the seam 4 to 5 mm back from the brink, on the panel.
+- **A fold** (where a spoiler starts under a valance): the place where straight lines fitted to the section above
+  and below a point meet at the widest angle. Read it on sections 1 mm apart.
+- **An edge with no mark at all** (a sill rolled in under the car, the place a panel is said to end): it is placed,
+  not measured. Say so in the seam's comment (`# PLACED, not measured: ...`) and in the report.
+- **An edge the source shows as two lines** (a window with a frame inside a frame): ask which one.
+
+## Sheets for the user to draw on
+
+When a seam cannot be measured, or the user says a part ends in the wrong place, give them the source to draw on.
+
+1. Draw a map of the area with the seams that are there now, half a millimetre a pixel, wide enough to show
+   what surrounds the seam (the user asked for the whole side when given one door):
+
+   ```bash
+   $B -b --factory-startup -P blender/cast_map.py -- blender/<carId>/cast_body.py $S/source/source.blend \
+      $S/out/sheets/draw_side_windows.png side -1.75 0.60 0.28 0.90 0.0005 door_glass quarter_glass
+   ```
+2. Send the file and say which way the car faces, what the coloured lines are, and to draw in **pure green or
+   pure blue**. Then stop and wait: the answer is usually "nu har jag ritat".
+3. They draw on the file itself. Copy it to another name before anything else, then read it:
+
+   ```bash
+   $B -b --factory-startup -P blender/cast_drawn.py -- $S/out/drawn_side_windows.png blue -1.75 0.90 0.0005 loops 2150
+   $B -b --factory-startup -P blender/cast_drawn.py -- $S/out/drawn_bonnet.png green 0.0 1.75 0.001 line first 20
+   ```
+
+   `loops` reads closed lines, one each side of the columns given; `line` reads an open stroke as so many points.
+   The three numbers are the sheet's first-coordinate start, second-coordinate end and scale.
+4. Put the points in `MEASURED` with a comment that the line was drawn by hand and when. A closed outline takes
+   `True` as its third element, so its corners are kept as drawn.
+5. Build, and show the result with the source over it.
+
+What the user draws is what they want, even where it differs from what you expected. On the Ljung the door's
+window was drawn with its lower edge where it already was; the complaint was the frame, not the height.
+
+## Wheels and arches
+
+```bash
+$B -b --factory-startup -P blender/cast_wheel.py -- $S/source/source.blend 0.95 -1.53
+```
+
+Give each axle's z roughly (from a side map). For the left wheel it prints the middle and radius (a circle through
+the tyre's lower edge, the only part no arch hides), the tyre's width, the outer face's x by radius, how much of
+each circle round the axle is rim, the spoke counts that fit best, and the arch's opening as points round the
+wheel. The recipe's `WHEEL`, `REAR`, `BEAD`, the tyre's section, `blender/rim.py`'s arguments and the seams
+`arch_front` and `arch_rear` all come from these lines.
+
+Read the section with care: the rim's lip is where the face stops rising and the tyre's bulge begins (`BEAD`); a
+"lowest" of 550 between hub and lip means the windows are open right through. The tyre is looked for under
+y = -0.33; on a car whose body or sills reach lower than that, the width and the circle take in bodywork. Give
+a lower height as a last argument, `low=-0.40`, and check the width against a map.
+
+## What stands proud
+
+Once the panels under a part are built, the built file tells where the part is:
+
+```bash
+$B -b $S/out/cast.blend -P blender/cast_proud.py -- side -0.70 -0.36 0.20 0.33 4
+```
+
+prints where the source stands over 4 mm proud of the panels in that range of the side view: the box, the line
+through it, its width and height. That is a handle's bar, a strip's path and width, a wiper's line. One part to a
+range, one side at a time (`right` for the other).
+
+## A part that stands free
+
+A mirror's housing has no panel under it. Its outline is where rays meet it at all:
+
+```bash
+$B -b --factory-startup -P blender/cast_outline.py -- $S/source/source.blend front 0.74 0.97 0.32 0.53 0.2 0.34
+```
+
+In the front view, in that range, everything whose z lies between 0.2 and 0.34 is the mirror; the outline comes
+out 2 mm inside, so rays cast at its points still hit. Then sections through the part, from the front and from
+behind, give its faces (references/parts.md, "Mirrors").
+
+## Recording a measurement
+
+In `MEASURED`, every seam has a comment saying what it is, how it was found (a groove so deep, sections, a map
+unrolled round the corner, drawn by hand, placed) and anything a later reader would trip on. Those comments are
+the only record of a day's measuring: a recipe whose seams say only their names cannot be revised.

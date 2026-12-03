@@ -1,0 +1,164 @@
+# The car, part by part
+
+How each part was built on the Ljung 1600 (`blender/ljung1600/cast_body.py`), and what went wrong first. Another
+car has other seams and may need other views, but the treatments carry over. Triangle counts are a part's surface
+plus its rolled edges, for one side.
+
+Contents: Order · Body panels · Glass · Front · Rear · Arches · Lamps · Not cast: laid, skinned, turned, hung ·
+Colours
+
+## Order
+
+1. Bonnet, front wing, door: three panels that meet, to prove the frame and close a corner.
+2. Windscreen, roof with the A-pillars, quarter panel with its glass, tailgate with glass and plate recess, the
+   panel under it, cowl.
+3. Sills, bumpers, grille, valance, spoiler, intake, apron.
+4. Arch flares, headlamps, indicators, tail lamps.
+5. After `joined(made)`: strip, handles, mouldings, wipers, grille bars, mirrors, wheel, underside, exhaust.
+
+A car without a part (no flares, no spoiler) skips it; a car with a part the Ljung lacks (a wing on the boot, a
+bonnet scoop, a light pod) gets a panel or a skin of its own. The part names the game treats specially (`wing`,
+`pod…`, `flap…`) are in references/game.md.
+
+## Body panels
+
+**Bonnet** — `'top'`, `mirror=True`: rear edge, side shut line, front edge, the middle line. The rear edge and
+the front corner were drawn by the user (the source has a faint arc and two sides a centimetre apart). The front
+edge is a brink over the grille: seam 5 mm behind it.
+
+**Front wing** — `('wrap', x, y, radius)`, `pair=True`. A wing turns over 100 degrees from its foot under the strip,
+over its crest, onto the top where the bonnet's shut line is: no flat view takes that. Put the axis inside the
+wing and **below the bumper's upper edge**, or the bumper hides the wing's lower edge. `without` the strip and the
+indicator repeater.
+
+**Door** — `'side'`, `pair=True`: sill line, front shut line, the A-pillar's edge, the roof gutter, rear shut line,
+with the window as an **opening** and the glass cast in it. First built as a C-shape that stopped at the glass's
+lower edge with the glass out to the gutter; the user's drawing showed a painted frame all round the glass.
+`without` strip, handle and the mirror's foot.
+
+**Roof** — `'top'`, `mirror=True`, with the A-pillars' upper faces. The gutter is a 15 mm step: the roof ends on
+its brink with a deep edge, `('roof_gutter', 0.008, 0.016)`. Measure the gutter as one line from the pillar's foot
+to the rear and cut it after lifting, at the roof's front corner. Aerial stubs go in `without` (the user had them
+removed). `tolerance=0.002`: a roof is large and nearly flat.
+
+**Quarter panel** — `('round', 0.25, length, 0.25, -1)`, `pair=True`: a wide curve round the rear corner, the guide
+inside the gutter. It **wraps round the corner and ends on the rear face** under the tail lamp, by a seam the user
+placed with a photo. The side window is an opening with its glass.
+
+**Tailgate** — `('tilt', 30, 65)`, `mirror=True`: it leans and reaches round onto the flank. Its edge round the
+number plate's recess is a brink `('plate', 0.002, 0.025)`, its edge round the rear glass `'~-hatch_glass'`, and
+the middle is three `'=...'` lines between them. The recess's floor is a second panel in the same object:
+`order=1, lowest=True, rolled=False`. 900 triangles.
+
+**Panel under the tailgate** — `'rear'`, `mirror=True`, `swept='curved'`: one section swept across the car. Cast
+plainly it came out lumpy; the sweep keeps its rounded shoulder towards the gap and the car's bow.
+
+**Cowl** — `'top'`, `mirror=True`, plain. The wipers lie on it differently on the two sides, so taking the lower
+side removes them; naming them in `without` covered most of the cowl and left nothing to carry on from.
+
+**Sill** — `'side'`, `pair=True`, `swept='curved'`, between the arches, from the sill's line to 7 mm above the
+body's lower edge (placed: it rolls in under the car).
+
+## Glass
+
+Every glass is `order=3`, `rolled=False`, in the object of the panel it sits in, cast to the same seam as that
+panel's opening or glass edge. The panel's edge towards it is rolled 1 cm deep in black, which is the seal.
+
+- The windscreen is cast on **under** its drawn lower edge to a `screen_tuck` line, so it disappears under the
+  cowl instead of ending in a visible rim; the wipers' whole area is in `without`.
+- A window's outline is the **inner** of the two edges the source shows; the frame outside it belongs to the door.
+- A corner hidden behind a mirror is closed straight across.
+
+## Front
+
+**Bumpers** — `('round', ...)` with the guide 7 to 10 cm inside, `mirror=True`, `swept='path'`, `joins=False`,
+black. One section pulled round the corner to the arch; overriders, plate and lamps are not in it because the
+section is each height's median along the bumper. A lamp in the bumper gets an opening.
+
+**Grille** — `'front'`, `mirror=True`, `order=1`, `joins=False`, black, with an opening for each lamp and
+`sunk=0.06` (lamps stand upright in a grille that leans, up to 6 cm behind it at their lower edges). With the
+lamps out of it a grille is slats and gaps, and a plane is all that can be told of it. The outer lamp's opening
+was made 7 mm smaller and 3.5 mm lower than the source's lens, which runs in under the bonnet's lip, so that it
+fits inside the grille; the recipe says so.
+
+**Valance, spoiler, intake** — `('round', ...)` with a wide radius and its own guide (the valance lies 15 to 20 cm
+behind the bumper's face). Three parts: the painted valance from the bumper's shadow down to the fold, with a
+black edge 5 cm deep into the intake; the black spoiler from the fold down, with the brake duct as an opening;
+the intake as a flat black panel at the slats' middle depth. Its seams were read off sections (the bumper hides
+them on a map).
+
+**Apron** under the rear bumper — the same again at the rear, painted, with the foot of the arch's flare in it.
+
+## Arches
+
+**Flares** — `'side'`, `pair=True`, black plastic: between the flare's outer edge on the panels (shared with wing,
+sill and quarter) and the arch's opening from `cast_wheel.py`, where the edge is a brink rolled 25 mm in,
+`('arch_front', 0.002, 0.025)`. The outer seam runs on down the bumper's end, so the flare covers the strip
+between the bumper and the wheel. A flare rises out of the panel in a fillet, so its seam is never flush: the
+check fails `flush` there by 2 to 5 mm, by design.
+
+## Lamps
+
+Lamps are the game's loose parts `headlight_L/R`, `blinker_L/R`, `taillight_L/R` (`pair=True` on the names
+`headlight`, `blinker`, `taillight`), all `joins=False`.
+
+- **Headlamps**: each lens `order=2`, `rolled=False`, in its opening in the grille. Circles are written out as
+  points every 20 degrees; middle and radius come from sections along four directions.
+- **Indicator** standing proud of a bumper: `'~blinker'` with `sunk=0.012` for black sides, in an opening in the
+  bumper.
+- **Tail lamp**: one part in three colours, three panels with `rolled=False` in the unrolled corner view, divided
+  by two plain lines (lists of points). The source has no colour, so the layout follows the game's earlier model
+  (`tail` below, `amber` above on the corner, `reverse` above on the rear face); ask if unsure.
+
+## Not cast: laid, skinned, turned, hung
+
+All of it comes after `joined(made)`, is added with the recipe's `put()`, and is marked so the check measures
+only its mesh (`put(..., measured=True)` holds a part to the source after all, as the mirrors are). A part of
+its own that is not the same on the car's two sides (wipers, exhaust, the floor with its tank, the wheel) gets
+the object property `lopsided`, in the recipe's loop for that, or the check fails its `mirror` line.
+
+**Bars laid on panels** (`laid(tree, view, path, across, proud, side)`): the foot sinks 2 mm into the panels found
+by rays in the view, the top is half as wide.
+
+| Part | View | Width × proud | Notes |
+|---|---|---|---|
+| Rubbing strip | side | 74 × 17 mm | one piece per panel it crosses, 4 mm short of each door seam, so the door has its own |
+| Door handle | side | 28 × 20 mm | where `cast_proud.py` finds the source's |
+| Window moulding | the glass's | 18 × 4 mm, from 3 mm outside the glass | closed path; across the car as a mirrored half (`half=True`), or the two sides differ |
+| Wiper | front | arm 14 × 30, blade 28 × 22 mm | as the source has them, both pointing the same way |
+| Grille bars | (a plane) | 18 × 12 mm | five, stopped short of each lamp's circle |
+
+**Mirrors** (`skinned(rings)`): sections along the mirror from the door outwards. Each section is the front face
+from the front view, flat top and bottom, and from behind a frame with the glass sunk in it; the sections are as
+high as the outline from `cast_outline.py`. The glass starts and ends between two sections 3 mm apart. The ball
+joint is a rod into the door. Casting it as two panels with deep edges gave ragged rims and no frame; the user
+asked for it again.
+
+**Wheel**: only the left front wheel is a part (`wheel`, origin on its axle); the game copies it. The tyre is the
+source's section turned round the axle from bead to bead (`turned()`); the rim is `blender/rim.py`'s `replace()`,
+which measures spokes, hub, lip and windows on the source and prints what it found. If the windows are open
+right through and show no brake, pass `deep=`: the brake disc's face as an x in the wheel's own frame (metres
+out from the wheel's middle), 2 cm behind the spokes' backs. On the Ljung the spokes' face is 0.07 to 0.09 out
+and 3 cm deep, so `deep=0.02`; work it out from `cast_wheel.py`'s section for another wheel. The other three
+wheels are copies in the collection 'Show', to look at.
+
+**Underside**: nothing of it is on the source. A flat black floor 6 cm above the sills' lower edge, a tray up
+from the spoiler and a slope to the apron; half a barrel over each wheel, 5 to 6 cm clear of the tyre and inside
+the wings; engine, gearbox, cross member, shafts, arms, tank and axle as boxes and rods **laid out for the car's
+drive**. Front-wheel drive, as the Ljung: engine across the car with the gearbox beside it, drive shafts to the
+front hubs, a beam axle on trailing arms behind. Rear-wheel drive: engine lengthwise, gearbox behind it, a
+propeller shaft down the middle to a differential between the rear wheels, drive shafts from it, the tank over
+or beside the shaft. Four-wheel drive: both, with the front differential in the gearbox. The exhaust runs from
+the engine past the tank on the side the tank leaves free. Nothing hangs below the sills' lower edge, or it
+shows under the car from the side. Set `modelUnderbody` in the car's body shape (references/game.md).
+
+**Exhaust**: the loose part `exhaust`, whose rearmost point the game takes as the outlet: the rear silencer and
+a tail pipe sized for the car (4 cm on a small old car), ending just under the apron's lower edge.
+
+**Bumper undersides**: a black shelf from each bumper's lower seam in under the car (`shelf()` in the recipe).
+
+## Colours
+
+A source without texture says nothing about colour. Use the user's photos of the real car, then the car's earlier
+game model, then ask. Material names are the game's palette (references/game.md). Decided for the Ljung: flares,
+bumpers, grille, spoiler, strip, mouldings, wipers, mirror housings black; valance and apron painted.

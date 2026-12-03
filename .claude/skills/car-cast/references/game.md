@@ -1,0 +1,131 @@
+# Into the game
+
+Contents: What the game expects of a model · Building the car's .blend and exporting · Physics and body shape ·
+Trying it in the game · Housekeeping in the repo · Committing and pushing · A car the game does not have yet ·
+Kept outside the repo
+
+## What the game expects of a model
+
+`blender/export.py` turns the collection 'Export' of `blender/<carId>/<carId>.blend` into
+`src/render/models/<carId>.ts`; `src/render/carMesh.ts` (`buildModel`) reads it. Each object is a part, and its
+name decides what it is:
+
+| Name | The game treats it as | Origin |
+|---|---|---|
+| `body`, `body_…` | a panel that dents on its own and carries the decals | the car's origin, or the game throws |
+| `wheel` | the whole left front wheel, outside towards +x; copied to the other corners | on its axle |
+| `rim` | only a rim, fitted in a tyre the game builds (older cars; a cast car has a whole `wheel`) | on its axle |
+| `exhaust` | the pipe; its rearmost point is the outlet for smoke | in its middle |
+| `headlight_L/R`, `taillight_L/R`, `blinker_L/R`, `mirror_L/R`, `plate_front`, anything else | a loose detail that falls off in a crash | in its middle |
+| `wing`, `pod…`, `flap…` | a wing (left off if the body shape says `noWing`), a light pod (class 2 only), mud flaps that swing | in its middle |
+
+- A cast car's thirty-odd `body_…` panels all dent separately. That is fine: the user crashed the Ljung and it
+  looked right.
+- A lamp glows on the side its **origin** lies on, so a lamp's origin must be in its middle, not at the car's.
+  The recipe moves the loose parts' origins at its end; add every loose part you make to that loop.
+- Material names are the game's palette: `paint` (the car's colour, with decals), `glass`, `black`, `dark`,
+  `chrome`, `lamp` (glows with the headlights), `amber`, `tail` (glows, brighter under braking), `reverse`,
+  `plate`, `rubber`, `gold`, `white`. An unknown name throws when the car loads. `blender/cast.py`'s `COLOURS` must
+  have every name a recipe uses.
+- The game computes normals per vertex; edges marked sharp in the mesh become creases. Panels' rims are sharp
+  already.
+- No real brand, badge, plate text or logo may be in the model. Leave a badge's place bridged.
+
+## Building the car's .blend and exporting
+
+```bash
+$B -b --factory-startup --disable-autoexec -P blender/<carId>/cast_body.py -- <source.blend> <out.blend> --game
+$B -b --disable-autoexec blender/<carId>/<carId>.blend -P blender/export.py
+```
+
+`--game` saves the car a second time as `blender/<carId>/<carId>.blend` (named after the recipe's folder): without the source (which stays out of
+the repository), with the other three wheels in the collection 'Reference', where `blender/render.py` looks for
+them. `<out.blend>` keeps the source for the check and the review pictures and stays outside the repo.
+
+After any change to the recipe, build with `--game` and export, and commit recipe, .blend and .ts together: the
+three must always be one build. Before committing, confirm it: a fresh build's export should be the file you
+are committing, byte for byte.
+
+## Physics and body shape
+
+The physics and the damage zones have their own numbers for the car. A cast car is built in the frame of the
+model it replaces, so they usually still fit, but check them against what you measured:
+
+- `src/physics/params.ts`, the car's function: `wheelbase`, `trackFront`, `wheelRadius`, and `wheelsAt(y, half
+  track front, half track rear, front axle z, rear axle z)` against `cast_wheel.py`'s wheel middles; the `body` box
+  (`halfX`, `halfZ`, `centerZ`, `bottomY`, `topY`) against the car's extremes. On the Ljung everything agreed to a
+  few millimetres and nothing was changed.
+- `src/render/bodies/<carId>.ts` (`BodyShape`): `halfX`, `nose`, `tail`, `belt`, `roof`, `screen`, `backlight`,
+  `cabinHalfX`, `archY`, `archR`, `doorSeams`, `tailY`, `tailX`. They place the decals, the damage zones and the
+  lamps' glow. `discRim` draws a slotted rim over the wheel's face: remove it when the car gets a real rim.
+  **Set `modelUnderbody: true`** when the recipe hangs an underside under the car, or the game builds its own
+  floor, engine and shafts under it as well (the Ljung shipped with both for a day). `hiddenExhaust` is for a
+  car whose pipes are inside its bumper.
+- A sister car (the Ljung 2000) has a body shape and a model of its own: changing one car's does not touch it.
+
+Where the model and these numbers disagree, change the numbers to fit the model, not the model, and keep
+`npm run test:physics` green. If a number would move by centimetres, tell the user before changing it: it changes
+how the car drives.
+
+## Trying it in the game
+
+1. Start the dev server with the Browser pane's preview: an uncommitted `.claude/launch.json` running
+   `npm run dev -- --port <free port> --strictPort`. Check the port is free with `lsof` first; other worktrees run
+   the same command. Leave the server running when you are done.
+2. Open `http://localhost:<port>/?webgl&unlock`. A WebGPU canvas does not show in a headless screenshot; `?webgl`
+   does. `?unlock` opens every car.
+3. Testbana → step to the car with the arrows in the chooser. The car turns slowly: take a few screenshots
+   to see it all round. Then the radio "Natt": headlamps and tail lamps must glow, on the right sides.
+4. Kör, and take a screenshot from the driver's view.
+5. Read the console for errors. "Unknown material", "the panel's origin must be at the car's origin" and "has
+   neither a wheel nor a rim" are the model's; WebGPU errors about a texture of size 0 come from the pane being
+   hidden at load and are not.
+6. Ask the user to crash it and to look at it in WebGPU (without `?webgl`). You cannot drive into a tree by
+   pressing keys, and they will want to see it themselves anyway.
+
+Say in the report which of these you did.
+
+## Housekeeping in the repo
+
+When the car's .blend becomes the cast one:
+
+- Delete the old model's one-off scripts in `blender/<carId>/` (`convert.py`, `tyre.py`, `taillights.py` and the
+  like). They do not run on the new file, and one run by mistake overwrites part of it. They stay in the history.
+  First grep for who else uses them: a script that another car's script imports from, or runs on, is not yours
+  to delete. Leave it, say so, and tell the user.
+- Grep for what pointed at the deleted ones (`README.md`, comments in other cars' scripts, this skill) and
+  correct the words. That is the one edit outside your car's files that needs no asking: text only, its own
+  commit. `README.md` has a paragraph on how each car's model was made: rewrite the car's sentences.
+- A car built from this one by a script (the Ljung 2000 from the Ljung 1600 by `blender/ljung2000/kit.py`) keeps
+  its own .blend and its old look. Add a line to that script saying which model it was run on, and tell the user
+  the sister car still has the old model.
+- `.claude/launch.json` stays uncommitted.
+
+## Committing and pushing
+
+Only when the user asks. Then, as the repo's rules say:
+
+- Run `npm run typecheck`, `test:physics`, `test:account`, `test:career`, `test:free`, `test:party` first.
+- Self-contained commits in the order a reviewer reads them: shared tools if you changed any (each change its own
+  commit), the recipe, the car's .blend and the game's model, physics or body shape if they moved, housekeeping.
+  English, no real car names, the co-author line the session asks for.
+- The user usually wants a first commit **without** a push, as a place to come back to.
+- Before a push: fetch, rebase onto `origin/main`, run the checks again, look at the car in the game once more.
+  A push to `main` runs "Build and deploy" and puts the car in front of players, so it needs the user's explicit
+  word, and say what you have not tried. Push with `git push origin HEAD:main`, then confirm the deploy succeeded.
+- Before the first commit of a model from a new Meshy source, ask which Meshy plan it came from: a free-plan model
+  is CC BY 4.0 and needs a credit line.
+
+## A car the game does not have yet
+
+Not done with this method so far. Besides everything above it needs the car added to the game: its entry and
+the `body` union in `src/physics/params.ts`, a `src/render/bodies/<carId>.ts`, and its lines in `BODIES` and
+`MODEL_LOADERS` in `src/render/carMesh.ts`. There is no model to align the source to, so its frame is set by
+hand (references/measuring.md, "The source") and the physics follows the model. Agree the car's name, class
+and dimensions with the user before starting.
+
+## Kept outside the repo
+
+Outside the repo, keep three files where the user keeps the car's reference material, named without the real
+car's name: the prepared source, the built file with the source in it, and the check's report. Update them when
+the build changes, and tell the user where they are.

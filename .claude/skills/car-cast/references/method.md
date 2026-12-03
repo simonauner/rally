@@ -1,0 +1,202 @@
+# The method: casting panels
+
+Read `blender/cast.py`'s docstring first; this page is what it does not say: how to choose, how to read what the
+build prints, and what went wrong on the first car.
+
+Contents: Frame and views · Writing a panel · Surface options · Edge kinds · Choosing a treatment · Reading the
+build's output · Checking · Review pictures · Mistakes that cost time
+
+## Frame and views
+
+Car coordinates: x left, y up, z forward. Blender: X = x, Y = -z, Z = y. A panel is cast in a **view**: two
+coordinates across and a height, so the panel must be a height field in its view, with its faces within about 30
+degrees of facing the viewer. `blender/patch.py`'s `frame()` documents them:
+
+| View | Its two coordinates | Height | Use |
+|---|---|---|---|
+| `'top'` | x, z | y | bonnet, roof, cowl |
+| `'side'` | z, y | x outwards | doors, sills, flares, side glass |
+| `'front'`, `'rear'` | x, y | z out of the end | windscreen, rear panel, glass, lamps, mirror faces |
+| `('tilt', up, turn)` | the side view tipped | | a tailgate that leans and turns onto the flank |
+| `('wrap', x, y, radius)` | z, the way round an axis along the car | out from the radius | a wing, from its foot over its crest to the bonnet |
+| `('round', half, length, radius, end)` | the way along a guide round a corner, y | out from the guide | bumpers, valance, apron, quarter panel round the rear corner, tail lamps |
+
+For `'round'`, the guide is a line seen from above: straight across at |z| = `length` out to |x| = `half`, a quarter
+circle of `radius`, then straight back along the flank at |x| = `half + radius`. Put it 3 to 10 cm **inside** the
+part all the way round. Check with `cast_sections.py` in that view: heights should be small, positive and smooth.
+Heights of -180 mm, or the same number repeated along a row, mean the rays pass the part and hit something behind
+it: the guide is wrong. Different parts at one corner need different guides (the Ljung has five).
+
+Seams are lines in space, so a seam measured in one view can bound a panel cast in another.
+
+## Writing a panel
+
+```python
+made += panel(source, seams, 'body_wing', 'paint', WING_VIEW,
+              ['door_front', 'pillar_foot', 'bonnet_side', '-wing_front', 'front_bumper_top', 'flare', '-sill'],
+              pair=True, without=['strip', 'repeater'], limit=700)
+```
+
+The list is the seams round the panel, in order. Where one seam crosses the next, both end there; where they do
+not meet, a straight edge joins them. A piece is:
+
+| Piece | Meaning |
+|---|---|
+| `'name'` | the seam, as measured; a rolled edge against a neighbour |
+| `'-name'` | the same, run backwards |
+| `'~name'` | a seam against glass or into a hole: the edge is rolled `sunk` deep, in the colour `trim` |
+| `'=name'` | a line that is no seam (the car's middle in a view where it is not straight): no edge |
+| `(name, inset, depth)` | a brink: the panel ends `inset` inside the seam and its edge goes `depth` down (a roof's gutter, a recess's wall) |
+| a list of 2D points | a line in the panel's own view that is no seam: the middle of a half panel |
+
+`mirror=True` builds the left half and mirrors it into one part (bonnet, roof, bumper). `pair=True` builds the
+left part as `name_L` and its mirror image as `name_R` (doors, wings). `openings=[[...]]` cuts holes, each given as
+a list of pieces: the panel ends round each and rolls an edge into it. A panel cast under a name that exists is
+added to that object: a door's glass goes in its door.
+
+Things that are easy to get wrong:
+
+- **A half panel's middle line overshoots both ends** (`[(0.0, -0.44), (0.0, -0.22)]`), so it crosses the seams it
+  meets. Lines that only touch at their ends are not reliably found to cross.
+- **No measured point exactly on the car's middle.** Start a seam that runs from the middle at -0.02 and let the
+  middle line cut it.
+- **Two lines that lie on each other cross nowhere.** If a panel's edge follows one seam and then another that
+  overlaps it, give the second stretch as a list of its points (the Ljung's tail lamp does).
+- **An opening needs room.** Its rim stands 2 mm outside its seam and the panel's rim 2 mm inside its own: closer
+  than about 5 mm in all and the build stops with "a rim crosses itself or another". Move or shrink the opening, and
+  say in the report that you did.
+
+## Surface options
+
+The surface is the source inside the outline. By default it is lightly smoothed, what stands 2 mm off it is taken
+for a detail and bridged, and the mesh is refined until it is within `tolerance` (1.5 mm) or reaches `limit`
+triangles.
+
+| Option | The surface becomes | Use |
+|---|---|---|
+| (none) | the source, smoothed | every ordinary panel |
+| `order=3` | one polynomial of that order | glass: no dents, runs on under wipers |
+| `order=2` | a gentle dome | a lamp's lens |
+| `order=1` | a plane | a grille behind slats, an intake, a recess's floor |
+| `lowest=True` (with `order`) | moved down to where the source's lowest tenth lies | a recess's floor under what stands in it |
+| `swept='curved'` | one section, following an even bow along the panel | the panel under a tailgate, a sill |
+| `swept='straight'` | one section, dead straight | (the user turned this down for the rear panel: it lost the car's curvature) |
+| `swept='path'` | one section, following any even path | a bumper unrolled round its corners |
+| `without=[...]` | carried on under the named outlines | a handle, a strip, a badge, a mirror's foot |
+| `detail=` | what counts as a detail's width | rarely changed |
+
+## Edge kinds
+
+Sheet metal ends in a rolled edge, one row of faces from the rim down `DEPTH` (4 mm), and the rolled edges are
+what close the body: `joined(made)` runs once after every `panel()` and brings neighbours' rims level and their
+edges' ends together.
+
+- `rolled=False`: no edge at all. Glass, lenses, a recess's floor, tail-lamp zones.
+- `joins=False`: the part stands proud of its neighbours or back from them (bumpers, grille, intake, apron,
+  lamps), so `joined()` leaves it alone and the check asks for no flush seam round it. Without it, `joined()` pulls
+  a bumper's rim and a wing's rim together and breaks both. Two such parts that share a seam with each other
+  (the Ljung's valance and spoiler) are left joining, so that seam is closed and checked.
+- `sunk=`, `trim=`: how deep and what colour the edges against glass and into openings are. 1 cm black round a
+  window; 6 cm round lamps that stand upright in a leaning grille; 3 cm into a brake duct.
+
+## Choosing a treatment
+
+1. Is it sheet metal with a shape of its own? Cast it plainly.
+2. Is it glass, a lens or a flat floor? `order` 3, 2 or 1, `rolled=False`.
+3. Is it one section pulled along a line (bumper, sill, the panel under the tailgate)? `swept`. A swept part
+   cannot have a shape that changes along it: if the section at the front differs from the section at the side
+   (a valance whose ledge fades), cast it plainly instead.
+4. Does it have a sharp fold across it? **Split it along the fold into two panels.** One smoothed surface across
+   a fold takes the fold for a detail and leaves a row of dents (the Ljung's valance and spoiler).
+5. Is it too small or uneven to follow, or not on the source? Not cast: see references/parts.md, "Not cast".
+
+## Reading the build's output
+
+```
+body_door: the surface is within 0.17 mm (rms) of the source, without the 0 % that stands off it by up to 4 mm
+body_door: 631 triangles, 1.5 mm off the surface at most (1.5 mm within 7 mm of a rim, at [0.467 0.192] in its view)
+body_door_L and body_quarter_L: 62 points brought together, moved 0.5 mm each (at most 2.3)
+```
+
+- rms over about 0.6 mm, or "without the 20 %": the panel holds something that is not its surface. Look for a
+  detail to name in `without`, a neighbour inside the outline, or a fold.
+- "N mm off the surface at most" well above 1.5 with the triangle count at `limit`: raise `limit`. The user's
+  ceilings were about 300 triangles for a windscreen and 500 for a door; a tailgate with its recess took 900.
+- "within 7 mm of a rim" much larger than the first number: the outline includes a step at its edge (a seam
+  measured on the wrong side of a brink).
+- "brought together, moved 2 mm each": the two panels' surfaces disagree at their seam. Look at the seam.
+- `the surface, one section swept along it, is within 10 mm`: expected for a bumper with lamps and overriders on
+  it, a warning for a panel that should be plain.
+
+## Checking
+
+```bash
+$B -b --disable-autoexec <out.blend> --python-exit-code 1 -P blender/cast_check.py -- --selftest > check.txt
+```
+
+Without `--python-exit-code 1` a crash in the check looks like a pass. Per panel it prints:
+
+| Line | Measures | Fails when |
+|---|---|---|
+| fit | the panel's points against the source | 95 % are not within 2.5 mm, or any point is over 30 mm off |
+| back | the source's points near the panel against it | 95 % are not within 2.5 mm: the panel lacks something the source has there |
+| bridged | how far the bridged parts leave the source | never: it is the detail's height |
+| mesh | no triangle without area, no edge with three faces, no two neighbours turned against each other, no hole, faces the way the source does | any of them |
+| mirror | the same on both sides | not (a part with the object property `lopsided` is not asked) |
+| laid on | (parts that are not cast) | never: only their mesh is checked |
+
+and per pair of neighbours that join: `seam`, with the gap (about 4 mm), `flush` (within 2 mm) and `closed`
+(within 2 mm).
+
+On the finished Ljung 73 of 221 lines fail. Know which kind a failure is:
+
+- **By design**, say so and move on: fit and back of a swept bumper, a flat grille or intake, a lamp cast as one
+  dome; `back` of a flare (the tyre beside it), of a panel beside slats; `flush` of two panels that meet at a fold
+  (valance and spoiler, a flare rising out of a wing); "facing in" on a flat panel over slats.
+- **Real**, fix or report as a defect: `closed` over 2 mm (a corner that does not shut: the Ljung's A-pillar foot
+  is open by up to 10 mm), "edges with three faces" or "turned against each other" (a wall on the middle line, a
+  flipped part), `mirror` differing, `fit` of an ordinary panel.
+- **The source's own**: the right side failing where the left passes. Meshy's two sides differ; the panels are the
+  mean.
+
+The self-test breaks a panel four ways and must say "caught" four times.
+
+## Review pictures
+
+```bash
+$B -b --disable-autoexec <out.blend> -P blender/cast_review.py -- <folder> name:yaw:pitch:width:x:y:z ...
+```
+
+Yaw 0 is straight from the front, 90 the left side; width is the picture's width in metres; x y z the point looked
+at, in car coordinates. For each view it writes `_source`, `_both` (the source half transparent over the panels),
+`_cast` and `_wire`, all from one camera. Stack them with ffmpeg (`hstack`, `vstack=inputs=3`). A set that has
+served: `front34:40:22:4.6:0.2:0.2:0.0`, `rear34:140:22:4.6:0.2:0.2:-0.6`, `side:90:0:4.6:0:0.25:-0.25`, a low
+`low:35:-8:2.6:0.3:-0.05:1.3`, and close-ups 0.5 to 1.5 m wide of whatever the round changed. Black parts on a
+black background need `eq=gamma=2` in ffmpeg to be seen.
+
+What to look for: parts buried in other parts, flaps and spikes, a see-through slit under a bumper, a rim that
+zigzags, a surface with dents along a line, a lamp or window the wrong size against the source.
+
+## Mistakes that cost time
+
+- **Filtering the check and calling it a pass.** I once reported the glass as passing after leaving the right
+  side's lines out. Report the lines as printed.
+- **A swept section where the shape changes.** The panel under the tailgate came out dead smooth and lost its
+  rounded shoulder; then dead straight and lost its curvature. `swept='curved'` kept both.
+- **A recess bridged as a detail.** The tailgate went lumpy when the plate's recess was named in `without`. A
+  recess is a brink edge `(name, inset, depth)` round a flat floor (`order=1, lowest=True, rolled=False`).
+- **A panel ending where it does not.** The quarter panel was first ended on the flank; on the car it wraps round
+  the corner and ends on the rear face under the tail lamp. Ask, or look at a photo, before closing a panel at the
+  first convenient line.
+- **One-sided details.** A rod along one C-pillar, wipers that lie differently on the two sides: the mean of the
+  sides would put half of each on both. The surface takes the lower side where they differ by over 3 mm; name the
+  detail in `WITHOUT` anyway so the check counts it as one.
+- **Two seams measured apart that should be one line.** A gutter measured as two seams ended 1 cm apart in height.
+  Measure a line once and cut it after it is lifted (the Ljung's `gutter` becomes `pillar_edge` and `roof_gutter`).
+- **A lamp buried in the panel behind it.** A grille fitted with the lamps inside it runs through the lamps. Cut
+  an opening for every lamp and cast the lens in it.
+- **A part laid on a swept surface.** An indicator standing 7 mm proud of the source's bumper was half under the
+  swept bumper, which is up to 15 mm off the source. It needed its own opening in the bumper.
+- **Guessing why the check fails.** When a part came out with a wall on its middle line, the cause was in the
+  shared code (edge kinds shifting when an outline's first point was thinned away). "Edges with three faces" on a
+  mirrored part is that kind of fault: list the points on x = 0 before changing the recipe.

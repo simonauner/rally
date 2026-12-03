@@ -13,7 +13,7 @@ The deck was still the converted mesh: 160 lumpy triangles, the stump of the sta
 in the middle, and under each end of the wing the stump of its leg, a thin wall open at the top where the loose
 part 'wing' was cut off level (y = 0.545). The source has the wing on it, which hides the deck from above.
 
-So the deck is laid the way the Sora 2.0 Turbo's boot lid was (the meshy-patch skill: a part in the way), in three
+So the deck is laid the way the Sora 2.0 Turbo's boot lid was (a part in the way), in three
 moves:
 
 1. The wing is taken off the source, for these fits only: the triangles of its blade, picked as convert.py
