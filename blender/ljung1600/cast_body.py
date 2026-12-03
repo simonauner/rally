@@ -612,6 +612,14 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     for name, front, rear in (('body_wing', 0.575, 0.482), ('body_door', 0.4735, -0.675), ('body_quarter', -0.683, -1.175)):
         put(name + tag, 'black', *laid(tree, 'side', [(z, -0.0652 - 0.0055 * z) for z in (front, rear)],
                                        (-0.037, 0.037), 0.017, side))
+    # The waist: the pressed line along the flank, over the arches, from the wing's front edge to the tail lamp
+    # (asked for 2026-12-03). On the source it is a groove 0.3-0.9 mm deep (blender/seams.py, side, every 10 cm
+    # from z = -2.0 to 0.8, the two sides within 2.5 mm of this straight line; ahead of the front arch only
+    # 0.1-0.3 mm, but in the same place on both sides), far too shallow to cast or to see in the game. So it
+    # is a painted ridge 8 mm wide and 3 mm proud instead, in a piece for each panel.
+    for name, front, rear in (('body_wing', 1.62, 0.4905), ('body_door', 0.4825, -0.691), ('body_quarter', -0.699, -1.995)):
+        put(name + tag, 'paint', *laid(tree, 'side', [(z, 0.1657 - 0.0121 * z) for z in (front, rear)],
+                                       (-0.004, 0.004), 0.003, side))
     # The door handle: one bar where the source's handle stands 22 mm proud of the door.
     put('body_door' + tag, 'black', *laid(tree, 'side', [(-0.65, 0.275), (-0.40, 0.275)], (-0.014, 0.014), 0.02, side))
 

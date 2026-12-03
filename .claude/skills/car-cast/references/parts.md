@@ -123,6 +123,7 @@ by rays in the view, the top is half as wide.
 | Part | View | Width × proud | Notes |
 |---|---|---|---|
 | Rubbing strip | side | 74 × 17 mm | one piece per panel it crosses, 4 mm short of each door seam, so the door has its own |
+| Waist line | side | 8 × 3 mm, painted | a pressed line under 2 mm deep is smoothed away by casting: follow its groove with `seams.py` and lay a ridge there, one piece per panel |
 | Door handle | side | 28 × 20 mm | where `cast_proud.py` finds the source's |
 | Window moulding | the glass's | 18 × 4 mm, from 3 mm outside the glass | closed path; across the car as a mirrored half (`half=True`), or the two sides differ |
 | Wiper | front | arm 14 × 30, blade 28 × 22 mm | as the source has them, both pointing the same way |
