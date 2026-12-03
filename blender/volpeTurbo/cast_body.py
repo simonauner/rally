@@ -57,7 +57,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, box, built, collection, joined, laid, met, panel, reference, rested, rod,  # noqa: E402
-                  seam, skinned, solid, turned)
+                  seam, skinned, solid, thinned, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -183,9 +183,10 @@ MEASURED = {
     # with holes through it, and its edges are the change between glass and paint (below and at the sides) or the
     # black seal (above) in the source's colours, seen from behind. Within a centimetre. The lower edge is run on
     # past the screen's corner to the tailgate's edge: the fold between the tailgate's rear face and its frame
-    # beside the screen.
-    'gate_glass_low': ('rear', [(-0.02, 0.4955), (0.05, 0.4955), (0.20, 0.487), (0.35, 0.4705), (0.50, 0.4565),
-                                (0.58, 0.4555), (0.615, 0.455), (0.635, 0.455), (0.665, 0.4545), (0.68, 0.454)]),
+    # beside the screen. It is PLACED straight across at its corners' height (Simon's line on a picture of the
+    # game, 2026-12-03): the colours had it 4 cm higher at the car's middle, where the source has the wiper.
+    'gate_glass_low': ('rear', [(-0.02, 0.455), (0.0, 0.455), (0.20, 0.455), (0.40, 0.455), (0.58, 0.455),
+                                (0.615, 0.455), (0.635, 0.455), (0.665, 0.4545), (0.68, 0.454)]),
     'gate_glass_side': ('rear', [(0.623, 0.440), (0.615, 0.455), (0.5765, 0.54), (0.5485, 0.60), (0.5115, 0.66),
                                  (0.479, 0.72), (0.459, 0.7575), (0.451, 0.772)]),
     'gate_glass_top': ('rear', [(0.475, 0.757), (0.459, 0.7575), (0.25, 0.7595), (0.05, 0.7635), (-0.02, 0.7635)]),
@@ -364,14 +365,20 @@ WITHOUT = {
     'wipers': ('top', [(-0.01, 0.64), (0.70, 0.56), (0.70, 0.80), (-0.01, 0.80), (-0.01, 0.64)]),
     # The washer nozzle in the middle of the scuttle.
     'nozzle': ('top', [(-0.01, 0.795), (0.06, 0.795), (0.06, 0.875), (-0.01, 0.875), (-0.01, 0.795)]),
-    # The small lamp on the tailgate and the badges on it (left off: the car is fictional), seen from behind.
+    # The number plate's well in the tailgate, seen from behind, its left half from the car's middle and back to it:
+    # the source has only its frame, as a faint line, 1.0 m wide and 15 cm high. The well is sunk 15 mm inside it
+    # (PLACED depth; Simon's photo of the car's rear, 2026-12-03).
+    'plate_well': ('rear', [(-0.02, 0.335), (0.0, 0.335), (0.50, 0.335), (0.50, 0.185), (0.0, 0.185), (-0.02, 0.185)]),
+    # The small lamp on the tailgate and the script on it (left off: the car is fictional), seen from behind. The
+    # badge over them has no box: it is under the casting's 4 mm, and carried on under a box at the car's middle,
+    # against the panel's upper edge, the surface stood a centimetre in.
     'gate_lamp': ('rear', [(0.39, 0.24), (0.51, 0.24), (0.51, 0.35), (0.39, 0.35), (0.39, 0.24)]),
-    'gate_badge': ('rear', [(-0.06, 0.36), (0.06, 0.36), (0.06, 0.45), (-0.06, 0.45), (-0.06, 0.36)]),
     'gate_script': ('rear', [(0.46, 0.165), (0.56, 0.165), (0.56, 0.225), (0.46, 0.225), (0.46, 0.165)]),
     # The bar between the lower intake's end and the fog lamp, where the source has a slot that rays pass into the
     # car by: the bumper is cast even across it.
     'intake_corner': (FRONT_VIEW, [(0.385, -0.30), (0.428, -0.30), (0.428, -0.18), (0.385, -0.18), (0.385, -0.30)]),
-    # The number plates: the front one stands in front of the upper intake, the rear one lies on the bumper.
+    # The source's number plates: the front one stands in front of the upper intake, the rear one lies on the
+    # bumper, which is cast even under it (the car's rear plate is in the tailgate's well).
     'front_plate': (FRONT_VIEW, [(-0.02, -0.17), (0.285, -0.17), (0.285, -0.05), (-0.02, -0.05), (-0.02, -0.17)]),
     'rear_plate': ('rear', [(-0.02, -0.045), (0.32, -0.045), (0.32, 0.078), (-0.02, 0.078), (-0.02, -0.045)]),
     # The indicator repeater on the wing.
@@ -429,6 +436,20 @@ class Even(Source):
         across = view in ('top', 'front', 'rear') or view[0] == 'round'
         other = self.height(view, uv * [-1, 1] if across else uv, side if across else -side)
         return np.where(np.isnan(h), other, np.where(np.isnan(other), h, (h + other) / 2))
+
+
+class Sunk(Source):
+    """A source lying `by` under another: the floor of a well in a panel, where the source has the well's outline
+    and no depth."""
+
+    def __init__(self, like, by):
+        self.like, self.by = like, by
+
+    def mean_height(self, view, uv, side=1):
+        return self.like.mean_height(view, uv, side) - self.by
+
+    def height(self, view, uv, side=1):
+        return self.like.height(view, uv, side) - self.by
 
 
 class Back(Source):
@@ -492,6 +513,26 @@ def _terms(q):
 _glass = np.linalg.lstsq(_terms(_clear[~np.isnan(_at)]), _at[~np.isnan(_at)], rcond=None)[0]
 _low = (-seams['screen'][:, 1] > 0.67) & (np.abs(seams['screen'][:, 0]) < 0.66)
 seams['screen'][_low, 2] = _terms(seams['screen'][_low][:, :2] * [1, -1]) @ _glass
+# The rear screen's lower edge is a placed line, across the source's wiper and the lower end of its torn glass, and
+# a line's height is the source's too, steps and all. Out to the car's half width less 20 cm it is put on an even
+# curve instead (order 4 along the line) through the source's own surface there, without the places that stand
+# over 8 mm off the curve (holes, the glass's torn edge); from there it goes over evenly, in 12 cm, to the height
+# it has as the other edges of the glass have theirs, which it meets at the corner.
+_lift, _flat, _ = frame('rear', 1)
+_uv, _h = _flat(seams['gate_glass_low'])
+_x = np.arange(-0.02, 0.6801, 0.01)
+_line = np.column_stack([_x, np.interp(_x, [0.635, 0.68], [0.455, 0.454])])
+_true = shell.height('rear', _line)
+_kept = np.abs(np.nan_to_num(_true, nan=9.0) - np.nanmedian(_true)) < 0.15
+for _ in range(3):
+    _curve = np.polyfit(_x[_kept], _true[_kept], 4)
+    _kept &= np.abs(_true - np.polyval(_curve, _x)) < 0.008
+_share = np.clip((_x - 0.48) / 0.12, 0, 1)
+_even = (1 - _share) * np.polyval(_curve, _x) + _share * np.interp(_x, _uv[:, 0], _h)
+print(f'gate_glass_low: an even curve through {_kept.sum()} of {len(_x)} places, '
+      f'{1000 * np.abs(_true - np.polyval(_curve, _x))[_kept].max():.1f} mm off them at most; the line moved by up '
+      f'to {1000 * np.abs(_even - np.interp(_x, _uv[:, 0], _h)).max():.1f} mm')
+seams['gate_glass_low'] = thinned(_lift(_line, _even), 0.001)
 # The windscreen's line in two where the A-pillar's foot crosses it, each run on a point past the cut so that it
 # crosses the foot's seam: the upper edge and the side for the roof, the lower edge for the scuttle.
 _foot = int(np.hypot(seams['screen'][:, 0] - 0.659, seams['screen'][:, 1] + 0.664).argmin())
@@ -559,11 +600,17 @@ made += panel(shell, seams, 'body_quarter', 'paint', QUARTER_VIEW,
               picture=picture('quarter'))
 # The tailgate. Its rear face, unrolled round the corner: from the bumper up between the tail lamps to the rear
 # screen. The source's is lumpy all over, by 2-4 mm, so it is cast no closer than 4 mm (one polynomial sheet
-# stood 2 cm off at its upper corners). The small lamps on it are laid on later.
+# stood 2 cm off at its upper corners). The number plate's well is cut out of it, with its walls painted, 15 mm
+# deep (so the edge against the rear screen is painted too, down in the gap under the moulding), and the well's
+# floor is one even sheet that far under the source. The small lamps and the plate are laid in it later.
 made += panel(shell, seams, 'body_tailgate', 'paint', REAR_VIEW,
-              ['gate_low', 'gate_side', '~-gate_glass_low', [(0.0, 0.52), (0.0, 0.08)]], mirror=True,
-              without=['gate_lamp', 'gate_badge', 'gate_script'], tolerance=0.004, limit=300,
-              picture=picture('tailgate'))
+              ['gate_low', 'gate_side', '~-gate_glass_low', [(0.0, 0.52), (0.0, 0.30)], '~plate_well',
+               [(0.0, 0.22), (0.0, 0.08)]], mirror=True,
+              without=['gate_lamp', 'gate_script'], sunk=0.015, trim='paint', tolerance=0.004,
+              limit=320, picture=picture('tailgate'))
+made += panel(Sunk(shell, 0.015), seams, 'body_tailgate', 'paint', REAR_VIEW,
+              ['-plate_well', [(0.0, 0.36), (0.0, 0.16)]], mirror=True, without=['gate_lamp', 'gate_script'],
+              rolled=False, order=2, lowest=True, limit=60)
 # Its frame beside the rear screen, in the same part, seen from behind and above: the strip between the glass and
 # the tailgate's edge, from the fold over the rear face up to the spoiler's end.
 made += panel(shell, seams, 'body_tailgate', 'paint', GATE_VIEW, ['gate_glass_low', 'gate_side', '~-gate_glass_side'],
@@ -811,8 +858,8 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     put('body_door_rear' + tag, 'black', *laid(tree, 'side', [(-1.350, 0.301), (-1.225, 0.301)], (-0.022, 0.022), 0.010, side))
     # The indicator repeater on the wing.
     put('body_wing' + tag, 'amber', *laid(tree, 'side', [(0.775, 0.205), (0.825, 0.205)], (-0.012, 0.012), 0.006, side))
-    # The small lamp on the tailgate, a loose part: a clear reversing lamp, as the model this one replaces had it.
-    put('reverse' + tag, 'reverse', *laid(tree, 'rear', [(side * 0.405, 0.295), (side * 0.492, 0.295)], (-0.04, 0.04), 0.006))
+    # The small lamp at each end of the number plate's well, a loose part: a clear upright reversing lamp.
+    put('reverse' + tag, 'reverse', *laid(tree, 'rear', [(side * 0.45, 0.205), (side * 0.45, 0.315)], (-0.025, 0.025), 0.006))
 
 # The black round the windscreen: a band on the glass inside its line, which is the seal's outer edge, laid along
 # the left half of the line, from the car's middle and back to it, and mirrored. The black field at its foot,
@@ -829,17 +876,23 @@ low = np.vstack([low[(low[:, 0] > 1e-6) & (low[:, 0] < 0.64)], (0.0, low[:, 1].m
 points, faces, _ = laid(tree, 'top', low, (0.0, 0.05), 0.003, half=True)
 put('body_screen', 'black', points, faces)
 put('body_screen', 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
-# The black moulding round the rear screen: a band on the tailgate's frame and the roof round the glass.
-lines = [top_view(seams[n])[0] for n in ('gate_glass_top', 'gate_glass_side', 'gate_glass_low')]
+# The black moulding round the rear screen: a band on the roof and the tailgate's frame round the glass, along its
+# upper edge and down its side, laid as seen from above, and one along its lower edge, laid as the tailgate is
+# seen there, from behind and above. Laid from above, the lower one was as wide again at the corners as at the
+# car's middle, where the tailgate slopes less, and looked bowed from behind over a straight edge.
+lines = [top_view(seams[n])[0] for n in ('gate_glass_top', 'gate_glass_side')]
 lines[0] = lines[0][np.argsort(lines[0][:, 0])]  # the upper edge from the middle out
-lines[1] = lines[1][::-1]  # the side from its upper corner down
-lines[2] = lines[2][np.argsort(-lines[2][:, 0])]
-lines[2] = lines[2][lines[2][:, 0] < 0.62]  # the lower edge without what runs on past the glass's corner
+lines[1] = lines[1][::-1]  # the side from its upper corner down, past the lower one
 line = np.vstack(lines)
 line = line[line[:, 0] > 1e-6]
-points, faces, _ = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line, (0.0, line[-1][1])]), *MOULDING, half=True)
-put('body_tailgate', 'black', points, faces)
-put('body_tailgate', 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
+low = frame(GATE_VIEW, 1)[1](seams['gate_glass_low'])[0]
+low = low[np.argsort(low[:, 0])]
+across = np.linspace(0.615, 0.0, 42)  # the lower edge from the glass's corner to the middle (the seam has few points)
+low = np.column_stack([across, np.interp(across, low[:, 0], low[:, 1])])
+for view, path in (('top', np.vstack([(0.0, line[0][1]), line])), (GATE_VIEW, low)):
+    points, faces, ends = laid(tree, view, path, *MOULDING)
+    put('body_tailgate', 'black', points, faces, ends)
+    put('body_tailgate', 'black', points * [-1, 1, 1], [f[::-1] for f in faces], ends)
 # The slot across the bonnet's bulge: a black band where the source has its louvres.
 put('body_bonnet', 'black', *laid(tree, 'top', [(-0.36, 1.50), (0.36, 1.50)], (-0.04, 0.04), 0.002))
 # The wipers, seen from above, PLACED on the glass along the windscreen's foot, 2 cm inside its drawn edge, as the
@@ -879,11 +932,11 @@ for side in (1, -1):
 for y in (-0.232, -0.266):
     put('body_bumper_front', 'paint', *box((-0.405, 0.405), (-1.889, -1.862), (y - 0.007, y + 0.007), top=True))
 # The number plates, loose parts: blank plates (no text: the car is fictional), the front one where the source has
-# it, in front of the upper intake, and the rear one on the bumper's face.
-for name, view, at, half, end in (('plate_rear', 'rear', (0.0, 0.019), 0.30, -1), ('plate_front', 'front', (0.0, -0.110), 0.26, 1)):
+# it, in front of the upper intake, and the rear one in its well in the tailgate.
+for name, view, at, half, end in (('plate_rear', 'rear', (0.0, 0.26), 0.26, -1), ('plate_front', 'front', (0.0, -0.110), 0.26, 1)):
     if end > 0:  # where the source's plate is
         depth = float(np.nanmax(source.height(view, np.array([(x, at[1]) for x in (-0.12, 0.0, 0.12)]))))
-    else:  # on the bumper as cast
+    else:  # on the well's floor as cast
         depth = max(-end * tree.ray_cast(Vector((x, end * -3, at[1])), Vector((0, end, 0)))[0].y for x in (-0.12, 0.0, 0.12))
     corners = blender([(x, y, end * (depth + out)) for out in (-0.02, 0.006) for x in (-half, half) for y in (at[1] - 0.05, at[1] + 0.05)])
     faces = [(0, 1, 3, 2), (4, 5, 7, 6), (0, 1, 5, 4), (2, 3, 7, 6), (0, 2, 6, 4), (1, 3, 7, 5)]
