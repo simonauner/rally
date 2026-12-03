@@ -14,7 +14,11 @@ blender/align_source.py:
     blender -b smooth.blend -P blender/align_source.py -- blender/kvarn240/kvarn240.blend source.blend \
         2.373228 0.000019 0.29891 0.141277
 
-The start is the frame the car's earlier model was converted in (its onto_reference.py, REF_TO_CAR); without it
+    blender -b source.blend -P blender/kvarn240/front_source.py -- <second source.blend> source.blend
+
+The last puts the front face of a second source on the car's own, whose front is blank (see that script): the
+grille, the head lamps and the indicators are measured on it. The start is the frame the car's earlier model was
+converted in (its onto_reference.py, REF_TO_CAR); without it
 the fit lands 9 mm off, since that model's roof, pillars and lamps were rebuilt away from the source. With it the
 fit ends at the scale 2.3729 and the shift 0, 0.2992, 0.1412, the earlier model 0.5 mm from the source (median).
 
@@ -118,14 +122,14 @@ MEASURED = {
     # at y = 0.30. In the wing's unrolled view, since it turns over the shoulder; read off the same map.
     'pillar_foot': (WING_VIEW, [(0.495, 0.266), (0.508, 0.2864), (0.525, 0.2982), (0.565, 0.3173), (0.605, 0.3399),
                                 (0.64, 0.3642), (0.665, 0.39), (0.685, 0.41)]),
-    # The upper edge of the car's front face: under the bonnet's lip over the grille, and on outwards over the
-    # lamp, where it is the wing's front edge, round the corner. The last point runs it on.
-    'face_top': (NOSE_VIEW, [(-0.02, 0.1455), (0.02, 0.1455), (0.12, 0.1465), (0.22, 0.1455), (0.32, 0.147),
-                             (0.42, 0.147), (0.47, 0.152), (0.52, 0.154), (0.56, 0.152), (0.62, 0.154),
-                             (0.68, 0.1565), (0.74, 0.1555), (0.77, 0.150), (0.80, 0.146), (0.84, 0.146)]),
-    # The lamp's rear edge on the flank, from over its upper corner down past the bumper's upper edge.
-    'lamp_rear': (NOSE_VIEW, [(0.807, 0.17), (0.807, 0.12), (0.813, 0.10), (0.8155, 0.08), (0.817, 0.06),
-                              (0.8205, 0.04), (0.8205, 0.0), (0.821, -0.03), (0.821, -0.08)]),
+    # The upper edge of the car's front face, under the bonnet's lip and the wings' front ends: 3 mm above where
+    # the second source's front face begins (y = 0.185), level across the car and round the corner.
+    'face_top': (NOSE_VIEW, [(-0.02, 0.188), (0.02, 0.188), (0.20, 0.188), (0.41, 0.188), (0.55, 0.188),
+                             (0.66, 0.188), (0.74, 0.188), (0.81, 0.188)]),
+    # The wing's front edge on the flank, 6 mm behind the indicator's rear edge.
+    'lamp_rear': (NOSE_VIEW, [(0.782, 0.21), (0.782, 0.10), (0.782, 0.0), (0.782, -0.08)]),
+    # The grille's side, against the head lamp's surround.
+    'grille_side': (NOSE_VIEW, [(0.4155, 0.21), (0.4155, 0.06), (0.4155, -0.08)]),
     # The gap along the front bumper's upper edge, its end towards the arch and its lower edge, where the
     # spoiler under it begins.
     'front_bumper_top': (NOSE_VIEW, [(-0.02, -0.051), (0.02, -0.051), (0.30, -0.0525), (0.65, -0.0525),
@@ -253,20 +257,19 @@ MEASURED = {
     'sill_low': ('side', [(0.72, -0.35), (-1.10, -0.35)]),
     'sill_end_front': ('side', [(0.665, -0.25), (0.655, -0.30), (0.645, -0.36)]),
     'sill_end_rear': ('side', [(-1.040, -0.25), (-1.035, -0.36)]),
-    # The lamp unit in the front face, round the corner onto the flank, all round: 5-9 mm inside the lines round
-    # it, so that the hole for it fits in the face. The head lamp is its part on the front face and the
-    # indicator its part on the corner (PLACED: the source's unit is one blank piece).
-    'lamp_unit': (NOSE_VIEW, [(0.545, 0.06), (0.545, 0.125), (0.552, 0.139), (0.565, 0.143), (0.62, 0.145),
-                              (0.70, 0.147), (0.76, 0.142), (0.79, 0.137), (0.80, 0.128), (0.803, 0.11),
-                              (0.807, 0.06), (0.809, 0.0), (0.807, -0.006), (0.80, -0.011), (0.76, -0.012),
-                              (0.62, -0.012), (0.565, -0.012), (0.552, -0.008), (0.545, 0.005), (0.545, 0.06)],
+    # The head lamp's round lens in its square surround, seen from the front (x, y): a circle of 104 mm round
+    # (0.544, 0.0605), read off a map of the front; it ends 9 mm above the bumper.
+    'headlamp': (NOSE_VIEW, [(0.6480, 0.0605), (0.6417, 0.0961), (0.6237, 0.1273), (0.5960, 0.1506), (0.5621,
+                             0.1629), (0.5259, 0.1629), (0.4920, 0.1506), (0.4643, 0.1273), (0.4463, 0.0961),
+                             (0.4400, 0.0605), (0.4463, 0.0249), (0.4643, -0.0063), (0.4920, -0.0296), (0.5259,
+                             -0.0419), (0.5621, -0.0419), (0.5960, -0.0296), (0.6237, -0.0063), (0.6417, 0.0249),
+                             (0.6480, 0.0605)], True),
+    # The indicator on the corner, all round: from beside the head lamp's surround round the corner onto the
+    # flank, and from the bonnet's lip down to the bumper (it runs on 2 cm behind the bumper).
+    'indicator': (NOSE_VIEW, [(0.664, 0.06), (0.664, 0.170), (0.670, 0.181), (0.69, 0.183), (0.75, 0.183),
+                              (0.768, 0.180), (0.775, 0.168), (0.776, 0.06), (0.776, -0.036), (0.772, -0.044),
+                              (0.76, -0.046), (0.68, -0.046), (0.668, -0.044), (0.664, -0.036), (0.664, 0.06)],
                   True),
-    'headlamp': (NOSE_VIEW, [(0.545, 0.06), (0.545, 0.125), (0.552, 0.139), (0.565, 0.143), (0.62, 0.145),
-                             (0.70, 0.147), (0.715, 0.1465), (0.715, -0.012), (0.62, -0.012), (0.565, -0.012),
-                             (0.552, -0.008), (0.545, 0.005), (0.545, 0.06)], True),
-    'indicator': (NOSE_VIEW, [(0.715, 0.1465), (0.76, 0.142), (0.79, 0.137), (0.80, 0.128), (0.803, 0.11),
-                              (0.807, 0.06), (0.809, 0.0), (0.807, -0.006), (0.80, -0.011), (0.76, -0.012),
-                              (0.715, -0.012), (0.715, 0.1465)], True),
     # The door mirror's outline seen from the front, car (x, y): where rays from the front meet it, 2 mm inside
     # (blender/cast_outline.py).
     'mirror_rim': ('front', [(0.962, 0.400), (0.962, 0.427), (0.958, 0.455), (0.938, 0.476), (0.908, 0.480),
@@ -408,16 +411,23 @@ made += panel(source, seams, 'body_bumper_rear', 'black', TAIL_VIEW,
 made += panel(source, seams, 'body_spoiler', 'black', NOSE_VIEW,
               ['front_bumper_low', 'front_bumper_end', '-dam_low', [(0.0, -0.41), (0.0, -0.22)]], mirror=True,
               without=['slots'], joins=False, limit=400)
-# The car's front face between the bonnet's lip, the wings and the bumper, unrolled round the corner: its left
-# half, one even black surface with a hole for the lamp unit. The grille's bars come later.
+# The car's front face between the bonnet's lip, the wings and the bumper, unrolled round the corner, in two flat
+# black pieces of one part. The grille is a box that stands 7 cm ahead of the lamps' surrounds, bars with gaps
+# right through to a plate behind them: its field here is a plane at the bars' middle depth (the bars come
+# later), with its edges under the bonnet's lip and beside the surrounds rolled 7 cm back as the box's walls. On
+# either side the surround, with a hole for the round lamp, carried on under the indicator to the wing.
 made += panel(source, seams, 'body_grille', 'black', NOSE_VIEW,
-              [[(0.0, -0.07), (0.0, 0.17)], 'face_top', 'lamp_rear', '-front_bumper_top'], mirror=True, order=2,
-              openings=[['lamp_unit']], sunk=0.03, joins=False, limit=200)
-# The head lamp and the indicator beside it on the corner, each one even lens (order 2) in the unit's hole.
+              [[(0.0, -0.08), (0.0, 0.21)], '~face_top', '~grille_side', '-front_bumper_top'], mirror=True, order=1,
+              sunk=0.07, joins=False, limit=40)
+made += panel(source, seams, 'body_grille', 'black', NOSE_VIEW,
+              ['face_top', 'lamp_rear', '-front_bumper_top', '-grille_side'], mirror=True, order=1,
+              openings=[['headlamp']], without=['indicator'], sunk=0.03, joins=False, limit=120)
+# The head lamp: one even lens (order 2) in its hole. The indicator stands proud on the corner: an even amber
+# face with black sides down to the surround's face behind it.
 made += panel(source, seams, 'headlight', 'lamp', NOSE_VIEW, ['headlamp'], pair=True, rolled=False, order=2,
-              joins=False, limit=40)
-made += panel(source, seams, 'blinker', 'amber', NOSE_VIEW, ['indicator'], pair=True, rolled=False, order=2,
-              joins=False, limit=40)
+              joins=False, limit=60)
+made += panel(source, seams, 'blinker', 'amber', NOSE_VIEW, ['~indicator'], pair=True, order=2, sunk=0.04,
+              trim='black', joins=False, limit=60)
 # The panel between the tail lamps, seen from behind: one flat black surface, where the source has slats.
 made += panel(source, seams, 'body_tail', 'black', 'rear',
               ['tail_lamp_top', 'tail_lamp_inner', '-rear_bumper_top', [(0.0, -0.06), (0.0, 0.17)]], mirror=True,
@@ -463,11 +473,15 @@ def cuboid(name, colour, xs, ys, zs, top=True):
     put(name, colour, *box(xs, (-zs[1], -zs[0]), ys, top=top))
 
 
-# The grille's bars: six plain bars laid on the front face between the lamp units, 14 mm high and 9 mm proud.
-# Not cast: the source's own slats are too uneven to follow.
+# The grille's bars, as the second source has them: a frame bar along its upper edge, seven bars under it and
+# two uprights a side, laid on the grille's flat field. Not cast: bars 13 mm high with gaps right through between
+# them are a part each, not a surface. Each is laid as its left half and mirrored, so that the halves are the same.
 face = rested([bpy.data.objects['body_grille']])
-for y in 0.005 + 0.025 * np.arange(6):  # each as its left half, mirrored, so that the two halves are the same
-    points, faces, _ = laid(face, 'front', [(0.0, y), (0.515, y)], (-0.007, 0.007), 0.009, half=True)
+PROUD = 0.032  # the field lies at the bars' middle depth: their faces are 32 mm ahead of it
+BARS = [((0.0, 0.176), (0.408, 0.176), 0.010)] + [((0.0, y), (0.408, y), 0.0065) for y in 0.142 - 0.0273 * np.arange(7)]
+BARS += [((x, -0.045), (x, 0.170), 0.005) for x in (0.165, 0.290, 0.403)]
+for start, end, half_width in BARS:
+    points, faces, _ = laid(face, 'front', [start, end], (-half_width, half_width), PROUD, half=start[0] == 0)
     put('body_grille', 'dark', points, faces)
     put('body_grille', 'dark', points * [-1, 1, 1], [f[::-1] for f in faces])
 
@@ -646,20 +660,25 @@ for colour, radius, sides, start, end in (('chrome', 0.03, 10, -2.23, -2.53), ('
     put('exhaust', colour, *rod(blender((*EXHAUST, start))[0], blender((*EXHAUST, end))[0], radius, sides))
 
 
-def shelf(name, low, middle, share):
+def shelf(name, low, middle, share, up=False, ahead=None):
     """A bumper's underside: a black shelf from its lower edge, the seam `low`, in under the car, each point a
-    share of the way towards the point `middle` on the car's length."""
+    share of the way towards the point `middle` on the car's length. With `up` it is a shelf that faces up, from
+    a bumper's upper edge in to the face behind it; `ahead` keeps only the seam's points ahead of that z."""
     line = seams[low][seams[low][:, 0] > 0]
     line = np.vstack([(0, *line[0, 1:]), line])  # from the car's middle
+    if ahead is not None:
+        line = line[-line[:, 1] > ahead]
     for side in (1, -1):
         outer = line * [side, 1, 1]
         inner = np.column_stack([share * outer[:, 0], -middle + share * (outer[:, 1] + middle), outer[:, 2]])
         points = np.vstack([outer, inner])
         faces = [(k, k + 1, len(line) + k + 1, len(line) + k) for k in range(len(line) - 1)]
-        put(name, 'black', points, solid(points, faces, points.mean(axis=0) + (0, 0, 1)))
+        put(name, 'black', points, solid(points, faces, points.mean(axis=0) + (0, 0, -1 if up else 1)))
 
 
 shelf('body_bumper_rear', 'rear_bumper_low', -1.90, 0.80)  # in to the slope up from the floor
+# The second source's front face lies 2 to 6 cm behind the bumper's upper edge: a shelf closes the slot.
+shelf('body_bumper_front', 'front_bumper_top', 1.45, 0.86, up=True, ahead=1.70)
 
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),

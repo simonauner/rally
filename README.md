@@ -208,7 +208,8 @@ The converted cars' paint is thinned out with `blender/reduce.py` to the fewest 
 The Kvarn 240 is built from scratch as cast panels, as the Ljung 1600 S below (`blender/kvarn240/cast_body.py`): four doors,
 wings, bonnet, boot lid and roof that dent separately, black bumpers and a spoiler under the front one, the lamps cast in the
 front face and round the rear corners, and a lip spoiler on the boot lid as the part `wing` (left off on the GL by `noWing`
-in its body shape). `kvarn240.blend` is that recipe's output and is not edited. The Sora is still a mesh converted by
+in its body shape). Its source's blank front face is first replaced by a second source's, with the grille and the round
+lamps (`blender/kvarn240/front_source.py`). `kvarn240.blend` is that recipe's output and is not edited. The Sora is still a mesh converted by
 `blender/soraTurbo/convert.py`.
 The Volpe is an AI-generated mesh converted the same way (`blender/volpeTurbo/convert.py`): four doors, bumpers and a
 tailgate that dent separately, its own four round headlamps, fog lamps and tail lamps as units, and the roof spoiler moulded into the roof.
