@@ -92,7 +92,8 @@ def cut(seen, level, hub, lip, repeats, phase):
     return outlines
 
 
-def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None, dish=None, windows=False):
+def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None, dish=None, windows=False,
+            flange=FLANGE):
     """A rim of `spokes` spokes in `colour`, out to the tyre's bead at r = bead, closed at x = back behind.
     `source` is the source's points and triangles (patch.load); thick is a spoke's depth. `deep` is the brake
     disc's face (x), for a source whose windows are open right through the wheel and show no disc: otherwise it
@@ -103,7 +104,9 @@ def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None
     one cone down to a ring at 0.55 of its radius.
     windows=True is for a rim whose spokes fork or cross, which one straight spoke repeated does not show:
     `spokes` is then how many times its pattern repeats round the wheel, and the rim's face is built whole,
-    from the hub to the lip, with the source's windows cut in it (cut())."""
+    from the hub to the lip, with the source's windows cut in it (cut()). `flange` is how far the lip reaches
+    out over the tyre's bead: a real rim's flange is 17 mm high, and with less of it a wheel looks smaller in
+    its tyre than the same size does on a car."""
     wheel = bpy.data.objects['wheel']
     co, tris = source
     tree = BVHTree.FromPolygons(co.tolist(), tris.tolist())
@@ -263,7 +266,7 @@ def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None
         for corners in ([a[0], a[1], b[1], b[0]], [a[0], a[1], a_back[1], a_back[0]], [b[0], b[1], b_back[1], b_back[0]]):
             quad(corners, core, paint)
     # The lip out to the bead, the barrel behind it, the brake disc and the wheel's back.
-    outer = [circle(at(lip, face), lip), circle(at(bead - 0.005, face), bead + FLANGE), circle(deep - 0.02, lip)]
+    outer = [circle(at(lip, face), lip), circle(at(bead - 0.005, face), bead + flange), circle(deep - 0.02, lip)]
     band(outer[0], outer[1], inside, paint)
     for k in range(SEGS):  # the barrel faces the axle
         quad([outer[0][k], outer[0][(k + 1) % SEGS], outer[2][(k + 1) % SEGS], outer[2][k]],
