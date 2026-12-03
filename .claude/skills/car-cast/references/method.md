@@ -73,6 +73,10 @@ Things that are easy to get wrong:
   panel grows a spike.
 - **Seams that meet in a corner end on the same point.** Type the shared point into each of them (the Kvarn's
   pillar feet). Ends a centimetre apart leave a hole that `met()` cannot reach.
+- **A part joins or it does not, as a whole.** `joins=False` on any one `panel()` call switches the joining
+  off for the whole object it adds to: a black back given `joins=False` in the Sora's front bumper left the
+  bumper's seams against the bonnet and the wings unjoined, and their lines gone from the check. Leave `joins`
+  alone on a piece added to a part that joins.
 - **A seam has a depth as well as a line.** It lies on the source where it was measured. Seen in another view,
   noise in that depth moves the line by millimetres, and across a notch or a cut-out the seam dips in: the
   panel cast there gets faces turned over ("facing in" in the check) or a rim that crosses. Measure the seam in
@@ -98,6 +102,11 @@ triangles.
 | `even=` (with `swept='path'`) | the path smoothed over that length, 2 cm unless given | 6 cm for a bumper that is lumpy along its length |
 | `without=[...]` | carried on under the named outlines | a handle, a strip, a badge, a mirror's foot |
 | `detail=` | what counts as a detail's width | rarely changed |
+
+Where the source's two sides differ, a panel takes their mean, and the lower side where they differ by over
+3 mm (a one-sided detail). On a part whose two sides differ by that much all over (the Sora's bumpers, 2 to 5 mm)
+that rule picks a side patch by patch and the surface comes out crumpled. The Sora's `Even` wraps the source so
+that the height is always the plain mean; pass `Even(source)` to `panel()` for such a part.
 
 How `without` carries the surface on depends on how much of the outline's border has surface round it. With 70 %
 or more, the surface is blurred straight across, which is what you want under a handle or a strip. With less (a
@@ -145,6 +154,10 @@ What it needs to work:
   strip and two panels.
 - A look afterwards, in a close-up half a metre wide. The build prints how many panels it put together at each
   point and side: fewer than you expect means an end is over 12 mm away, and the seams are wrong, not `reach`.
+
+It closes a T as well, where two panels' corners meet on the edge of a third (the Sora's door and wing on its
+skirt): the third panel's nearest edge point is taken. On the Sora five points, taken from where the check
+printed `closed`, moved five failing seams to passing.
 
 The check may still give the seams beside the point as 2 to 5 mm from `closed` over a centimetre of their
 length, where the ends were pulled sideways. Report the numbers as printed, with the close-up.
@@ -235,7 +248,9 @@ zigzags, a surface with dents along a line, a lamp or window the wrong size agai
 
 Add the word `holes` and each view gets a fifth picture, `_holes`, with only the faces that look at the camera
 drawn against a bright sky: a hole, or a face turned the wrong way, is sky. Take it from below
-(`low:35:-25:4.6:0:-0.1:0`) and low from each end through the arches once the underside is on. In the ordinary
+(`low:35:-25:4.6:0:-0.1:0`) and low from each end through the arches once the underside is on, and of each end
+close up, from above and from below (`front:50:15:1.6:0.2:-0.1:1.8`, `front:30:-20:...`), into every opening. Sky
+under an overhanging edge (a bonnet's lip seen from below) is the panel's own back, and no hole. In the ordinary
 pictures a hole under the car shows the inside of the roof, dark on dark, and is not seen.
 
 ## Mistakes that cost time
@@ -267,6 +282,21 @@ pictures a hole under the car shows the inside of the roof, dark on dark, and is
   the source's bumps (`even=0.06`) and the top lying edge-on in the view (references/parts.md, "Bumpers").
 - **Holes nobody looked for.** The floor lay between the wheel houses only, and one saw through the car
   behind each wheel. It passed the check and every picture taken from eye height. Take the `holes` picture.
+- **A hole with nothing behind it.** The Sora's brake ducts were cut as openings with black sides 4 cm deep, and
+  one saw the tyre through them. A floor cast at the source's depth (`lowest=True`) lay 6 to 15 cm in, far
+  behind those sides, and from the side one still saw past it; so did the intake's mesh, 17 cm in. An opening
+  whose back lies deeper than its panel's `sunk` gets walls: `well()` in the Sora's recipe runs black walls from
+  just under the rim straight in, to a flat back or to behind the mesh. Only the `holes` picture showed it: in
+  an ordinary one the inside of the car is as dark as the walls.
+- **A shelf laid over a gap.** The Sora's bumpers were first cast as faces, and the gap above each closed with a
+  laid shelf. The user called them patches. The top is a surface on the car: cast it (references/parts.md,
+  "Bumpers").
+- **One view for a part that turns under itself.** Seen from 45 degrees above, a bumper's brake duct lay behind
+  the indicator over it and the nose's bars shadowed the top face: rays meet whatever is in front. Cast each
+  face in the view that sees it, as pieces of one part.
+- **Rebasing over a change to the shared tools.** Another car's branch had changed `blender/cast.py` three times
+  in a day. After each rebase, build again and compare the exported model's checksum with the committed one's
+  (the .blend itself is not the same byte for byte from one build to the next, the export is).
 - **Guessing why the check fails.** When a part came out with a wall on its middle line, the cause was in the
   shared code (edge kinds shifting when an outline's first point was thinned away). "Edges with three faces" on a
   mirrored part is that kind of fault: list the points on x = 0 before changing the recipe.

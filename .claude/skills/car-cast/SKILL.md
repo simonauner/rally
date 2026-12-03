@@ -15,7 +15,9 @@ seams round it, with a rolled edge that closes against its neighbour. The first 
 every other car's recipe, and most of what this skill says is visible in it. The method itself is
 `blender/cast.py`, whose docstring explains it. `blender/kvarn240/cast_body.py` is a second one: a four-door saloon
 with a boot, cast from a source put together from two, its corners closed with `met()`, its bumpers swept as faces
-with flat tops. Where this skill says "the Kvarn", look there.
+with flat tops. Where this skill says "the Kvarn", look there. `blender/soraTurbo/cast_body.py` is a third: a
+two-door with painted bumpers cast plainly, a textured source read for its colours, a frame set by hand, and a
+wing and mirrors skinned over cuts through the source ("the Sora").
 
 Arguments: the car (its body id, e.g. `soraTurbo`) and the path to its high-resolution source. Ask for whichever
 is missing. Blender is `/Applications/Blender.app/Contents/MacOS/Blender`, always run with `-b`. The shell is zsh,
@@ -71,6 +73,10 @@ second source"). Find this out now, from the photos or by asking: it changes eve
 Look at the user's reference photos of the real car if they have a folder of them. They settle what the source
 cannot: which parts are black plastic, where a window really ends, what a lamp looks like.
 
+Ask now for what an AI source never has right, and for a photo of each: how every lamp is divided and coloured,
+whether the number plate sits in a recess, and which shapes are the car's signature (a wing, a scoop, the
+mirrors) and must follow the source closely. On the Sora all of these came back as corrections to a finished car.
+
 ### 2. Start the recipe from the template
 
 Copy `blender/ljung1600/cast_body.py` to `blender/<carId>/cast_body.py` (the folder's name is the car's id: the
@@ -86,7 +92,8 @@ Seams first, panels second. Every seam is measured once, as the mean of the car'
 panels on either side of it, so two neighbours can never disagree about where they meet. Draw maps
 (`blender/cast_map.py`), follow grooves (`blender/seams.py`, and `blender/cast_follow.py` for faint ones, brinks and
 views seams.py does not take), read sections (`blender/cast_sections.py`). Where the
-source has no groove, read the edge off sections, or ask the user to draw it.
+source has no groove, read the edge off sections, or ask the user to draw it. A source with a texture also
+shows where glass, lenses and black plastic end: draw its colours with `blender/cast_colours.py`.
 
 ### 4. Cast three panels that meet, and close their corners
 
@@ -157,7 +164,10 @@ The user steers part by part, in Swedish, and looks closely at pictures. What ha
 - Corrections so far, to save them repeating: arch flares are black plastic; the panel under a bumper is painted
   and a spoiler under it black; a panel that "ska vara slät" still keeps its rounded shoulder and its curvature;
   holes that are holes on the car (brake ducts) are cut, not painted on; a boot lid closes tight against the
-  panel under it; the underside is closed round the wheels, so nobody sees in under the car or through it.
+  panel under it; the underside is closed round the wheels, so nobody sees in under the car or through it; a
+  hole that is cut gets a back at its depth, so nobody sees through the panel either; a gap is closed by casting
+  the surface that is there on the car, not by laying a shelf over it ("lappar"); of a headlamp unit only the
+  headlamp itself is lit, and a corner lamp beside it is a clear lens.
 
 ## Working beside other agents
 

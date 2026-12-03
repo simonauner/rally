@@ -101,6 +101,16 @@ On the Kvarn the bumpers came out lumpy, and stayed so with more triangles. What
 - A cut-out in the lower edge (for an exhaust) is named in `without` and the seam's depth is carried level
   across it.
 
+A painted bumper with a shape of its own is not swept (the Sora): it is cast plainly from `Even(source)`
+(references/method.md, "Surface options") in its `('round', ...)` view, from its lower seam up to the brink of
+its upper face, with `tolerance=0.0025`. Its upper face is a second piece of the same part, cast in a view tilted
+45 degrees up and turned 60 towards the end (`('tilt', 45, -60)` in front, `('tilt', 45, 60)` behind), from the
+brink over the crest to the seam under the lamps; the face's edge towards it is left unrolled and the top's is
+rolled in under it, so the two close without a gap (the check counts the unrolled edge as open edges: by
+design). A brake duct is an opening with a back (references/method.md, "Mistakes"); fog lamp covers are named
+in `without`. The number plate's recess in the rear bumper is a brink `('-plate_recess', 0.002, 0.03)` round a
+floor of its own, as on a tailgate: the user asked for it sharp and rectangular.
+
 **Grille** — `'front'`, `mirror=True`, `order=1`, `joins=False`, black, with an opening for each lamp and
 `sunk=0.06` (lamps stand upright in a grille that leans, up to 6 cm behind it at their lower edges). With the
 lamps out of it a grille is slats and gaps, and a plane is all that can be told of it. The outer lamp's opening
@@ -129,7 +139,11 @@ Lamps are the game's loose parts `headlight_L/R`, `blinker_L/R`, `taillight_L/R`
 `headlight`, `blinker`, `taillight`), all `joins=False`.
 
 - **Headlamps**: each lens `order=2`, `rolled=False`, in its opening in the grille. Circles are written out as
-  points every 20 degrees; middle and radius come from sections along four directions.
+  points every 20 degrees; middle and radius come from sections along four directions. A lens that wraps round
+  the corner (the Sora) is cast as the source has it, in the bumper's unrolled view. The game lights what has
+  the colour `lamp` and nothing else: a unit with a corner lamp beside the headlamp is two closed outlines in
+  the one part, `lamp` and `reverse` (a clear lens), sharing a placed line. The source does not show that line;
+  on the Sora it runs straight down from the bonnet's shut line, after a photo.
 - **Indicator** standing proud of a bumper: `'~blinker'` with `sunk=0.012` for black sides, in an opening in the
   bumper.
 - **Tail lamp**: one part in three colours, three panels with `rolled=False` in the unrolled corner view, divided
@@ -165,6 +179,14 @@ asked for it again. The housing's end towards the door is not on the source, whe
 to the source it fails as "facing in". The Kvarn's `put()` takes a colour as `(colour, False)` for such faces,
 which keeps them out of what `measured=True` holds to the source.
 
+**Wing on the boot lid** (the Sora), the loose part `wing`: one closed hoop, blade and posts in one, skinned
+over cuts through the source: level cuts through the posts, cuts turned round the corner where a post becomes
+the blade, upright cuts along the blade, mirrored. The recipe's `loops()` cuts the source with a plane and
+`ring()` takes the loop wanted and resamples it; choose the loop by where it lies (the Sora's by x over 0.40),
+or the skin twists where a cut also meets the other post. Everything under the wing (the lid, its foot) is
+cast from a copy of the source without the wing's triangles (`deck`). A wing drawn as a slab on posts was
+turned down: its shape is the car's signature. The mirrors were skinned the same way, over cuts along x.
+
 **Wheel**: only the left front wheel is a part (`wheel`, origin on its axle); the game copies it. The tyre is the
 source's section turned round the axle from bead to bead (`turned()`); the rim is `blender/rim.py`'s `replace()`,
 which measures spokes, hub, lip and windows on the source and prints what it found. If the windows are open
@@ -183,6 +205,10 @@ or beside the shaft. Four-wheel drive: both, with the front differential in the 
 the engine past the tank on the side the tank leaves free. Nothing hangs below the sills' lower edge, or it
 shows under the car from the side. Set `modelUnderbody` in the car's body shape (references/game.md).
 
+The Sora's floor is closed from the seams themselves (`apron()` in its recipe): a fan from the floor's edge at
+each wheel house's end out to the bumper's lower seam, 4 mm up it, and a strip from the floor's sides down to the
+skirts' lower seam with a cap at each end. Nothing was measured for it, and it follows a seam that is moved.
+
 Close it. The barrels end level with the sills' lower edge, and a floor that lies only between the wheel
 houses leaves a way in under the car, and through it, ahead of and behind every wheel. On the Kvarn: a wall
 across each end of each wheel house, from the house's inner wall out to the inside of the sill or the wing
@@ -198,5 +224,6 @@ a tail pipe sized for the car (4 cm on a small old car), ending just under the a
 ## Colours
 
 A source without texture says nothing about colour. Use the user's photos of the real car, then the car's earlier
-game model, then ask. Material names are the game's palette (references/game.md). Decided for the Ljung: flares,
+game model, then ask. A source with one is read with `blender/cast_colours.py` (references/measuring.md,
+"Colours"); its colours say where a part ends, not what the game's colour for it is. Material names are the game's palette (references/game.md). Decided for the Ljung: flares,
 bumpers, grille, spoiler, strip, mouldings, wipers, mirror housings black; valance and apron painted.

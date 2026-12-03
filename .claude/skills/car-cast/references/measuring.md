@@ -5,8 +5,8 @@ on the Ljung. `B` is `/Applications/Blender.app/Contents/MacOS/Blender`, `S` you
 the car's: x left, y up, z forward, in metres.
 
 Contents: The source · A part from a second source · Maps · Following a groove · Sections · Edges that are not
-grooves · Sheets for the user to draw on · Wheels and arches · What stands proud · A part that stands free ·
-Recording a measurement
+grooves · Colours · Sheets for the user to draw on · Wheels and arches · What stands proud · A part that stands
+free · Recording a measurement
 
 ## The source
 
@@ -39,7 +39,9 @@ Recording a measurement
    the user: rebuilding from a different source changes the car's size and look. With their yes, or for a car
    with no model at all, set the frame by hand with the same four numbers: real size from the car's wheelbase,
    x = 0 on its middle, the axles and the ground where `src/physics/params.ts` has them, and afterwards fit the
-   physics and the body shape to the model, never the reverse (references/game.md).
+   physics and the body shape to the model, never the reverse (references/game.md). The word `set` after the
+   four numbers (`... <out.blend> 2.2596 0 0.1798 0.2094 set`, the Sora's) applies them without fitting; the
+   tool still prints how far the old model lies from the source.
 4. Write the three commands, with every number, into the recipe's docstring.
 5. Copy `source.blend` to where the user keeps the car's reference material, under a name without the real car's.
 
@@ -144,6 +146,28 @@ In an unrolled view, sections are also the test of the view itself (references/m
 - **An edge with no mark at all** (a sill rolled in under the car, the place a panel is said to end): it is placed,
   not measured. Say so in the seam's comment (`# PLACED, not measured: ...`) and in the report.
 - **An edge the source shows as two lines** (a window with a frame inside a frame): ask which one.
+
+## Colours
+
+A source with a texture (Meshy's "texture" exports) shows what its height does not: where glass that lies flush
+ends, a lamp's lenses, what is black plastic. Draw its colours as a map, in the same pixels as `cast_map.py`'s,
+and read an edge off it as the place the colour turns from dark to light:
+
+```bash
+$B -b $S/source/source.blend -P blender/cast_colours.py -- $S/out/col/side.png side -1.75 0.60 0.28 0.90 0.001
+$B -b --factory-startup -P blender/cast_colour_edge.py -- $S/out/col/side.png.npy -1.75 0.90 0.001 \
+   second 0.40 0.60 -1.20 -1.00 -0.80
+```
+
+The second command looks along the second coordinate between 0.40 and 0.60 on the lines -1.20, -1.00 and -0.80
+of the first, and prints each crossing and which way it turns: a window's lower edge is "to dark" as the height
+grows. It always finds a darker and a lighter half, so read the two levels it prints and look at the map: on a
+line with no edge they lie close together. `w=1,0,-1` tells an amber lens from a white one. `cast_colours.py`
+takes a view by its numbers in quotes, not by the recipe's name, and loads the source with its texture, so it is
+run with the source as Blender's file, not with `--factory-startup`.
+
+The Sora's side windows, rear window, lamps and black intake were read this way. What a texture does not show is
+how a lamp is divided: the lens of an AI source is one field. Ask for a photo (references/parts.md, "Lamps").
 
 ## Sheets for the user to draw on
 

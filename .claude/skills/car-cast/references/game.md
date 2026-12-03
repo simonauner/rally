@@ -63,6 +63,12 @@ model it replaces, so they usually still fit, but check them against what you me
   car whose pipes are inside its bumper.
 - A sister car (the Ljung 2000) has a body shape and a model of its own: changing one car's does not touch it.
 
+When the user names the real car the model is after, look its figures up (a subagent with web search): mass,
+length, width, height, wheelbase, tracks, tyre size, power and torque with their revs, the limiter, the gear
+ratios and the final drive. Use the tyre's real size for the wheel when the source's is off (the Sora's source
+had tyres 2 cm too tall), and say which figures had one source only or none (centre of gravity, the torque
+curve). If the new figures push a shared test's bound (the Sora's top speed), ask before moving the bound.
+
 Where the model and these numbers disagree, change the numbers to fit the model, not the model, and keep
 `npm run test:physics` green. If a number would move by centimetres, tell the user before changing it: it changes
 how the car drives.
