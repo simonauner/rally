@@ -211,8 +211,10 @@ print(f'{len(panels)} panels, {sum(len(p[1]) for p in panels.values())} triangle
       + (f'FAILED at {sorted(set(failed))}' if failed else 'all checks passed'))
 
 if '--selftest' in sys.argv:
-    first = next(iter(panels))
-    side = next((n for n in panels if n.endswith('_R')), first)
+    # The first panel with a cast surface to break: a part that is all glass or lens (no rolled edge) has none.
+    cast = [n for n, (_, _, lip, glass, _) in panels.items() if (~lip & ~glass).sum() > 3]
+    first = cast[0]
+    side = next((n for n in cast if n.endswith('_R')), first)
 
     def broken(name, change):
         co, tris, lip, glass, bridged = panels[name]
