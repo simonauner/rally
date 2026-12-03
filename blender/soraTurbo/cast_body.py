@@ -935,9 +935,11 @@ for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinke
 # is built whole with the source's windows cut in it, 8 between the spokes and 8 between each spoke's arms, each
 # the mean of its eight places. One straight spoke repeated 16 times, about the tyre's measured middle, was what
 # the car had first, and did not look like it. The brake disc and the caliper are where the source shows them.
-# Gold, as the source has it.
+# Gold, as the source has it. The lip reaches a real rim's flange out over the bead, 17.5 mm, so that 441 mm of
+# the wheel is rim, as on a 16-inch wheel (asked for 2026-12-04): the source's own rim is 485 mm, with a broad lip
+# outside its spokes, and beside it the car looked as if it stood on balloon tyres.
 bpy.data.objects['wheel'].location = Vector(blender(AXLE)[0])
-rim(load(args[0]), 8, 'gold', BEAD, TYRE[0][1] - WHEEL[0], windows=True)
+rim(load(args[0]), 8, 'gold', BEAD, TYRE[0][1] - WHEEL[0], windows=True, flange=0.0175)
 bpy.data.objects['wheel'].location = Vector(blender(FRONT)[0])
 wheel = bpy.data.objects['wheel'].data
 wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
