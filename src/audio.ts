@@ -444,6 +444,29 @@ export class Sound {
     src.stop(t + len + 0.01);
   }
 
+  /** A start light beep: 3, 2 and 1 short on G4 (step 0–2), GO long and a fifth up on D5 (step 3); a fifth is softer than an octave. */
+  startBeep(step: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const go = step >= 3;
+    const len = go ? 0.7 : 0.18;
+    const osc = ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.value = go ? 587.33 : 392;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 2500;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.25, t + 0.01);
+    g.gain.setValueAtTime(0.25, t + len - 0.05);
+    g.gain.linearRampToValueAtTime(0, t + len);
+    osc.connect(f).connect(g).connect(this.master);
+    osc.start(t);
+    osc.stop(t + len + 0.01);
+  }
+
   /** Bang on a crash, stronger the bigger the impulse. */
   impact(events: DamageEvent[]) {
     const ctx = this.ctx;

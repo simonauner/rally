@@ -486,6 +486,8 @@ async function main() {
   let goAt: number | null = null;
   /** A pause on the line before the countdown, so the driver can settle after the intro pan. */
   const COUNT_DELAY_MS = 1000;
+  /** The number or GO last shown, to beep once for each. */
+  let lastCount = '';
   const cancelCountdown = () => {
     if (goAt === null || performance.now() >= goAt) return;
     goAt = null;
@@ -984,6 +986,12 @@ async function main() {
     if (!stage.def.loop) hud.updateTimer(timer, best, field, race?.leaderSplits);
     const along = stage.project(car.pos.x, car.pos.z).s;
     race?.update(car, along);
+    // A beep with each new number and GO, solo or party (both draw them in #party).
+    const shown = countdownEl.querySelector('.count')?.textContent ?? '';
+    if (shown !== lastCount) {
+      lastCount = shown;
+      if (shown) sound.startBeep(/^\d$/.test(shown) ? 3 - Number(shown) : 3);
+    }
     if (!race && !stage.def.loop) {
       const line = finished ? '' : progressLine([{ s: along, name: '', cls: 'me' }], stage.finish);
       if (leadersEl.innerHTML !== line) leadersEl.innerHTML = line;
