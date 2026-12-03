@@ -1,0 +1,1015 @@
+"""
+Builds the Hoshi 2.0 4WD as cast panels from its high-resolution source, into a new file: the whole car. Every
+panel of the body, the glass, the bumpers and the lamps are cast from the source along measured seams (see
+blender/cast.py for the method, and blender/ljung1600/cast_body.py and blender/soraTurbo/cast_body.py, the recipes
+this one is written after); the small details, the wing, the mirrors, the wheel and the underside are plain or
+sectioned shapes laid on or hung under them, at the end of this file.
+
+    blender -b --factory-startup -P blender/hoshi4wd/cast_body.py -- <source.blend> <out.blend> [sheets folder] [--game]
+
+<source.blend> is the source prepared with
+
+    blender -b raw.blend -P blender/smooth_panels.py -- fine.blend 0.015 16 950
+    blender -b fine.blend -P blender/smooth_panels.py -- smooth.blend
+    blender -b smooth.blend -P blender/align_source.py -- blender/hoshi4wd/hoshi4wd.blend source.blend
+
+The last line fitted the source to the model this one replaces, which was converted from a lighter export of the
+same source: scale 2.2921, shift (0.0001, 0.1877, 0.1731), and that model lay 0.9 mm from it (median). Measured
+that way (blender/cast_wheel.py) the source's wheels have their middles at (0.7585, -0.164, 1.063) and
+(0.7555, -0.168, -1.471), radius 0.314 and 0.310, and stand on y = -0.477.
+
+<out.blend> gets the panels in the collection 'Export' and the source's bare surface in 'Reference'; keep it out of
+the repository while the source is in it. With a sheets folder, a map of what each of the larger panels' surfaces
+leaves of the source is drawn there (blender/cast.py's fitted()). Check the result with blender/cast_check.py and
+render it with blender/cast_review.py. To move a seam, change its points here and build again: both panels along
+it follow.
+
+With --game the car is also saved as hoshi4wd.blend next to this script: the same without the source, with the
+other three wheels in 'Reference', where blender/render.py looks for them. That file is the game's model, exported
+with blender/export.py as every car's is. It is built, not edited: what is changed in it by hand is lost when it
+is built again, so change the car here. The model it replaced was a lighter export of the same source, converted
+and patched by scripts that are gone with it; it is in the repository's history, as they are.
+
+How the seams were found is said at each. "Followed" means with blender/cast_follow.py (the lowest point of the
+height's short waves on lines across the seam, the mean of the car's two sides, or for a brink the place the height
+steps most). The source has no texture, so what its height does not show (where glass that lies flush ends, what
+is black, how a lamp is divided) follows photographs of the car it is modelled on and the model this one replaced.
+A few seams are PLACED and say so: lines this source does not have.
+"""
+
+import os
+import sys
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from cast import (Source, box, built, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
+                  rested, rod, seam, sheet, skinned, solid, turned)
+from patch import frame, load  # noqa: E402
+from rim import replace as rim  # noqa: E402
+
+args = sys.argv[sys.argv.index('--') + 1:]
+GAME = '--game' in args
+args = [a for a in args if a != '--game']
+
+# The view the front wings are seen in: unrolled round an axis along the car inside the wing, from which the flank,
+# the shoulder and the top beside the bonnet are all seen within some 30 degrees.
+WING_VIEW = ('wrap', 0.55, 0.0, 0.3)
+# The view the outer headlamps are seen in, and their outline was measured in: from the side, tipped 40 degrees up
+# and turned 45 degrees towards the front. The lens lies round the car's front corner and leans back, and this is
+# the direction it faces.
+LAMP_VIEW = ('tilt', 40, -45)
+
+# The view the front end is seen in, and its seams were measured in: unrolled round the car's front corner. The
+# guide lies 3-14 cm inside the bumper's face; the nose above it leans back behind the guide, which the rays do
+# not mind.
+FRONT_VIEW = ('round', 0.40, 1.85, 0.42, 1)
+# The view the rear end is seen in, and its seams were measured in: unrolled round the car's rear corner, car (the
+# way round a guide line seen from above, from the car's middle out along the rear face, round the corner and
+# forwards along the flank; y). The guide lies 5-10 cm inside the body at the tail lamps' height.
+REAR_VIEW = ('round', 0.45, 2.15, 0.30, -1)
+# The same for the rear bumper, which stands 8 cm further out: its guide lies 3-11 cm inside its face.
+REAR_BUMPER_VIEW = ('round', 0.45, 2.25, 0.33, -1)
+# The view the rear bumper's upper face is seen in: from the side, tipped 45 degrees up and turned 60 degrees
+# towards the rear.
+REAR_TOP_VIEW = ('tilt', 45, 60)
+# The view the A-pillars are seen in: from the side, tipped 45 degrees up and turned 60 degrees towards the front,
+# which is the way the windscreen faces along its side edge.
+PILLAR_VIEW = ('tilt', 45, -60)
+# The view the top of the wing's posts is seen in: from the side, tipped 60 degrees up.
+POST_VIEW = ('tilt', 60)
+# The view the quarter panels are seen in: from the side, tipped 30 degrees up and turned 40 degrees towards the
+# rear. A quarter panel has a flank, a shoulder beside the hatch, a C-pillar and a part round the corner on the
+# rear face, and this is the one direction all four are seen from.
+QUARTER_VIEW = ('tilt', 30, 40)
+# The view the sills are seen in: from the side, tipped 40 degrees down. A sill rolls in under the car through
+# most of a quarter turn, and from the side its lower half is seen nearly edge on: cast from there, the last
+# centimetre of the sill and of the quarter panel's foot behind it came out 3 mm apart at the seam between them.
+SILL_VIEW = ('tilt', -40)
+
+
+def oval(start, end, middle=(0.7033, -0.962), half=(0.1505, 0.1065), turned_by=-8.5, step=6):
+    """The outer headlamp's outline in LAMP_VIEW from `start` to `end` degrees round it (0 is its front tip, 90
+    its upper edge, 180 its rear tip), a point every `step` degrees. The lens is an oval that lies along the
+    corner, its front tip 4 cm lower than its rear one. It is an ellipse fitted to what the source shows of its
+    edge: a groove 6-10 mm deep along its lower edge and round its front tip (the lowest point on sections: the
+    front tip at 0.851, the lower edge at -1.066), and a groove under 0.5 mm along its upper edge (-0.853) and
+    round its rear tip (0.554, read off a map at half a millimetre a pixel). The source has a second, fainter
+    line 9 mm inside this one; this is the outer of the two, which the deep groove runs on into."""
+    t = np.radians(np.arange(start, end + (1 if end > start else -1), step if end > start else -step))
+    a = np.radians(turned_by)
+    u, v = half[0] * np.cos(t), half[1] * np.sin(t)
+    return [(round(float(middle[0] + p * np.cos(a) - q * np.sin(a)), 4),
+             round(float(middle[1] + p * np.sin(a) + q * np.cos(a)), 4)) for p, q in zip(u, v)]
+
+
+def ring(middle, half, step=15):
+    """A closed ellipse in a view, a point every `step` degrees."""
+    t = np.radians(np.arange(0, 360 + step, step))
+    return [(round(float(middle[0] + half[0] * np.cos(a)), 4), round(float(middle[1] + half[1] * np.sin(a)), 4)) for a in t]
+
+
+# Each seam: the view it was measured in and its points (and True for one whose corners are kept sharp, not
+# rounded). 'side' is car (z, y), 'top' is car (x, z). Every seam is the mean of the source's two sides.
+MEASURED = {
+    # The door's front shut line, in the wing's view (z, the way round its axis): a groove 0.3-0.8 mm deep followed
+    # from the sill's line up the flank to the shoulder, and from there, where it turns in over the shoulder to the
+    # foot of the A-pillar and is under 0.2 mm deep, read off a map from above. The first point runs it on down
+    # past the sill's line and the last on past the pillar's foot, which is at car (0.769, 0.398, 0.476).
+    'door_front': (WING_VIEW, [(0.5410, -0.2167), (0.5450, -0.1761), (0.5475, -0.1577), (0.5530, -0.1396),
+                               (0.5550, -0.1215), (0.5555, -0.1036), (0.5615, -0.0856), (0.5615, -0.0671),
+                               (0.5630, -0.0481), (0.5640, -0.0287), (0.5640, -0.0095), (0.5690, 0.0095),
+                               (0.5680, 0.0281), (0.5735, 0.0458), (0.5730, 0.0633), (0.5775, 0.0803),
+                               (0.5775, 0.0962), (0.5745, 0.1120), (0.5745, 0.1276), (0.5745, 0.1426),
+                               (0.5730, 0.1579), (0.5730, 0.1730), (0.5725, 0.1869), (0.5655, 0.2014),
+                               (0.5620, 0.2155), (0.5565, 0.2305), (0.5480, 0.2460), (0.5240, 0.2717),
+                               (0.5050, 0.2927), (0.4870, 0.3109), (0.4760, 0.3202), (0.4670, 0.3280)]),
+    # The door's rear shut line, 0.2-0.8 mm deep, followed from where it leaves the door's rounded lower corner up
+    # to the belt. The first points are that corner's own sweep, read off a map, down to the sill's line: the door's
+    # corner, car (0.840, -0.1735, -0.585), which the sill's line and the seam at the sill's end pass through as well
+    # (each of the three is run on a centimetre past it).
+    'door_rear': ('side', [(-0.578, -0.180), (-0.585, -0.1735), (-0.597, -0.162), (-0.612, -0.145), (-0.6260, -0.12),
+                           (-0.6315, -0.10), (-0.6365, -0.08), (-0.6370, -0.06), (-0.6445, -0.04), (-0.6460, -0.02),
+                           (-0.6460, 0.0), (-0.6510, 0.02), (-0.6535, 0.04), (-0.6555, 0.06), (-0.6600, 0.08),
+                           (-0.6620, 0.10), (-0.6635, 0.12), (-0.6635, 0.14), (-0.6645, 0.16), (-0.6645, 0.18),
+                           (-0.6645, 0.20), (-0.6645, 0.22), (-0.6645, 0.24), (-0.6615, 0.26), (-0.6595, 0.28),
+                           (-0.6570, 0.30), (-0.6520, 0.32), (-0.6450, 0.34), (-0.6410, 0.36), (-0.6335, 0.38),
+                           (-0.6250, 0.40), (-0.6180, 0.42), (-0.6120, 0.44), (-0.6060, 0.46)]),
+    # The gap under the door, 1-3 mm deep, followed from the door's rear corner to its front one, and run on level
+    # to the front arch's lip. PLACED there, not measured: the source's sill is one with the wing ahead of the
+    # door. Behind the door there is no such line: the quarter panel reaches down to the body's lower edge, and
+    # the sill ends on a seam under the door's rear corner ('sill_seam', after a photograph of the car).
+    'sill': ('side', [(-0.600, -0.1735), (-0.585, -0.1735), (-0.52, -0.1735), (-0.46, -0.1760),
+                      (-0.40, -0.1740), (-0.34, -0.1750), (-0.28, -0.1825), (-0.22, -0.1845), (-0.16, -0.1840),
+                      (-0.10, -0.1830), (-0.04, -0.1850), (0.02, -0.1840), (0.08, -0.1850), (0.14, -0.1865),
+                      (0.20, -0.1890), (0.26, -0.1880), (0.32, -0.1880), (0.38, -0.1890), (0.44, -0.1905),
+                      (0.50, -0.1895), (0.60, -0.190), (0.678, -0.191)]),
+    # The belt: the door's upper edge, where the side glass starts. The door's shoulder rolls in to the glass over
+    # 3 cm with no step, so this is where sections show the roll ending, 2 cm above its steepest place (which was
+    # followed). Under the mirror's foot (z > 0.05) it is not seen and runs on straight to the pillar's foot; the
+    # first point runs it on behind the door.
+    'belt': ('side', [(-0.70, 0.4375), (-0.62, 0.4370), (-0.54, 0.4365), (-0.46, 0.4340), (-0.38, 0.4315),
+                      (-0.30, 0.4280), (-0.22, 0.4270), (-0.14, 0.4240), (-0.06, 0.4220), (0.02, 0.4215),
+                      (0.14, 0.4160), (0.26, 0.4100), (0.38, 0.4040), (0.46, 0.4000), (0.52, 0.3970)]),
+    # The door's glass, all round: along the belt, up the A-pillar and back under the roof's edge as drawn by hand
+    # on a sheet 2026-12-03 (12 mm under the crest of the seal along the pillar and the roof, which is as far as
+    # the source's glass is even; behind the sheet's edge at z = -0.35 the line is run on that far under the
+    # roof's brink), and down the front edge of the post between the two side windows (a step of 12 mm).
+    'door_glass': ('side', [(-0.571, 0.4375), (-0.54, 0.4365), (-0.46, 0.4340), (-0.38, 0.4315), (-0.30, 0.4280),
+                            (-0.22, 0.4270), (-0.14, 0.4240), (-0.06, 0.4220), (0.02, 0.4215), (0.14, 0.4160),
+                            (0.26, 0.4100), (0.38, 0.4040), (0.445, 0.4010), (0.43, 0.4102), (0.40, 0.4327),
+                            (0.37, 0.4542), (0.34, 0.4752), (0.31, 0.4955), (0.28, 0.5150), (0.25, 0.5337),
+                            (0.22, 0.5517), (0.19, 0.5693), (0.16, 0.5857), (0.13, 0.6018), (0.10, 0.6170),
+                            (0.07, 0.6315), (0.04, 0.6455), (0.01, 0.6587), (-0.02, 0.6715), (-0.05, 0.6840),
+                            (-0.08, 0.6940), (-0.11, 0.7030), (-0.14, 0.7110), (-0.17, 0.7180), (-0.20, 0.7240),
+                            (-0.23, 0.7290), (-0.26, 0.7330), (-0.29, 0.7355), (-0.32, 0.7372), (-0.37, 0.7400),
+                            (-0.43, 0.7430), (-0.49, 0.7445), (-0.55, 0.7450), (-0.571, 0.7450), (-0.572, 0.60),
+                            (-0.571, 0.4375)], True),
+    # The roof's edge over the door's glass: that brink, 4 mm up it, on the roof. The first point runs it on down
+    # the A-pillar (seen from above it meets the windscreen's corner there, at z = -0.045); the last is where the roof is cut off from the quarter panel (see 'cpillar_top').
+    'cant_rail': ('side', [(0.0, 0.6810), (-0.09, 0.7205), (-0.15, 0.7310),
+                           (-0.21, 0.7415), (-0.27, 0.7495), (-0.31, 0.7535), (-0.37, 0.7570), (-0.43, 0.7600),
+                           (-0.49, 0.7615), (-0.55, 0.7620), (-0.61, 0.7625), (-0.67, 0.7605), (-0.73, 0.7555),
+                           (-0.79, 0.7490), (-0.85, 0.7370), (-0.91, 0.7195), (-0.97, 0.6995), (-1.00, 0.6915)]),
+    # The A-pillar. On the source it is no panel, only the crest of the seal between the windscreen and the door's
+    # glass, so its edges were drawn by hand on two sheets 2026-12-03: the windscreen's edge 5-6 cm inside the
+    # crest (below), and the door's glass 12 mm under it (above). The pillar is cast between the two, across the
+    # crest. Its upper end, where the roof takes over: a cut from the windscreen's upper corner, as drawn, out to
+    # the roof's edge over the door's glass. PLACED.
+    'pillar_top': ('top', [(0.515, -0.045), (0.545, -0.066), (0.575, -0.090), (0.600, -0.110)]),
+    # The crest itself, from the pillar's foot on the wing up to the roof's edge: a ridge 1-3 mm high, followed,
+    # and at its two ends run on along the lines it joins.
+    'pillar_crest': ('top', [(0.784, 0.47), (0.772, 0.44), (0.7605, 0.41), (0.7505, 0.38), (0.7405, 0.35),
+                             (0.732, 0.32), (0.7225, 0.29), (0.7155, 0.26), (0.7065, 0.23), (0.696, 0.20),
+                             (0.6865, 0.17), (0.6755, 0.14), (0.664, 0.11), (0.6515, 0.08), (0.643, 0.05),
+                             (0.630, 0.02), (0.612, -0.01), (0.597, -0.04), (0.585, -0.07), (0.577, -0.10)]),
+    # The windscreen's side edge, seen from the front, car (x, y): drawn by hand 2026-12-03, from the end of its
+    # upper edge (the measured one below, which the drawn one lies on within a millimetre) round its corner and
+    # down to its lower outer corner.
+    'screen_side': ('front', [(0.48, 0.7357), (0.51, 0.7298), (0.529, 0.7250), (0.545, 0.7135), (0.563, 0.70),
+                              (0.5822, 0.675), (0.6002, 0.65), (0.6168, 0.625), (0.6322, 0.60), (0.6467, 0.575),
+                              (0.6607, 0.55), (0.6738, 0.525), (0.6863, 0.50), (0.6983, 0.475), (0.7095, 0.45),
+                              (0.7205, 0.425)]),
+    # The pillar's toe: from the windscreen's lower outer corner, where the drawn edge ends (its own last point,
+    # seen from above), forwards across the end of the cowl to the wing's edge. PLACED: nothing shows from the
+    # front under that corner, where the bonnet and the wing stand in the way.
+    'pillar_toe': ('top', [(0.7205, 0.4722), (0.729, 0.50), (0.742, 0.533), (0.748, 0.548)]),
+    'screen_top_glass': ('top', [(-0.02, -0.0445), (0.0, -0.0445), (0.04, -0.0430), (0.08, -0.0445),
+                                 (0.12, -0.0465), (0.16, -0.0470), (0.20, -0.0455), (0.24, -0.0455),
+                                 (0.28, -0.0495), (0.32, -0.0530), (0.36, -0.0530), (0.40, -0.0565),
+                                 (0.44, -0.0585), (0.48, -0.0615)]),
+    # The windscreen's upper edge, a groove 0.1-0.3 mm deep, followed from the car's middle out; the last points
+    # run it on round the corner the source has, past where the pillar's upper end meets it.
+    'screen_top': ('top', [(-0.02, -0.0445), (0.0, -0.0445), (0.04, -0.0430), (0.08, -0.0445), (0.12, -0.0465),
+                           (0.16, -0.0470), (0.20, -0.0455), (0.24, -0.0455), (0.28, -0.0495), (0.32, -0.0530),
+                           (0.36, -0.0530), (0.40, -0.0565), (0.44, -0.0585), (0.48, -0.0615), (0.52, -0.0620),
+                           (0.56, -0.0580), (0.59, -0.0450), (0.612, -0.0220), (0.626, 0.0050), (0.635, 0.05)]),
+    # The quarter window's edge on the quarter panel: from the door's shut line back along its lower edge (a
+    # groove 1 mm deep, level with the door's belt), round its rear tip (read off a map) and forwards along its
+    # upper edge (the roof's brink run on, 4-9 mm deep, followed) to where the roof takes over. The first point
+    # runs it on ahead of the door's shut line.
+    'quarter_window': ('side', [(-0.60, 0.4365), (-0.66, 0.4370), (-0.70, 0.4370), (-0.78, 0.4340), (-0.86, 0.4360),
+                                (-0.90, 0.4405), (-0.94, 0.4425), (-0.98, 0.4465), (-1.02, 0.4510), (-1.06, 0.4540),
+                                (-1.10, 0.4560), (-1.14, 0.4610), (-1.18, 0.4700), (-1.22, 0.4790), (-1.25, 0.4870),
+                                (-1.266, 0.4970), (-1.262, 0.5100), (-1.24, 0.5490), (-1.21, 0.5820),
+                                (-1.18, 0.6060), (-1.15, 0.6230), (-1.12, 0.6375), (-1.09, 0.6510),
+                                (-1.06, 0.6645), (-1.03, 0.6790), (-1.00, 0.6915), (-0.97, 0.6995)]),
+    # The quarter window's glass, all round: that edge, on forwards along the roof's brink and down the rear edge
+    # of the post between the windows (a step of 3 mm).
+    'quarter_glass': ('side', [(-0.676, 0.4375), (-0.70, 0.4370), (-0.78, 0.4340), (-0.86, 0.4360), (-0.90, 0.4405),
+                               (-0.94, 0.4425), (-0.98, 0.4465), (-1.02, 0.4510), (-1.06, 0.4540), (-1.10, 0.4560),
+                               (-1.14, 0.4610), (-1.18, 0.4700), (-1.22, 0.4790), (-1.25, 0.4870), (-1.266, 0.4970),
+                               (-1.262, 0.5100), (-1.24, 0.5490), (-1.21, 0.5820), (-1.18, 0.6060),
+                               (-1.15, 0.6230), (-1.12, 0.6375), (-1.09, 0.6510), (-1.06, 0.6645),
+                               (-1.03, 0.6790), (-1.00, 0.6915), (-0.97, 0.6995), (-0.91, 0.7195),
+                               (-0.85, 0.7370), (-0.79, 0.7490), (-0.73, 0.7555), (-0.676, 0.7600),
+                               (-0.680, 0.60), (-0.676, 0.4375)], True),
+    # The windscreen's lower edge, where the glass ends against the cowl: read off sections along the car (the
+    # glass's even slope ends there), within a centimetre under the wipers. Its outer end is run up to the cowl's
+    # front edge at the bonnet's corner. (A line drawn along the bonnet's rear edge on the sheet of 2026-12-03 was not meant
+    # as the glass's edge: the glass ends here, and the cowl lies between it and the bonnet.)
+    'screen_lower': ('top', [(-0.02, 0.647), (0.0, 0.647), (0.20, 0.646), (0.40, 0.628), (0.55, 0.604), (0.65, 0.574),
+                             (0.70, 0.565), (0.72, 0.560), (0.745, 0.556)]),
+    # The same for the glass itself, whose outer end turns to where the pillar's toe meets the wing's edge.
+    'screen_lower_glass': ('top', [(-0.02, 0.647), (0.0, 0.647), (0.20, 0.646), (0.40, 0.628), (0.55, 0.604),
+                                   (0.65, 0.574), (0.70, 0.565), (0.725, 0.552), (0.742, 0.535)]),
+    # The cowl's front edge: the foot of the bonnet's brink, 4 mm behind it.
+    'cowl_front': ('top', [(-0.02, 0.7265), (0.0, 0.7265), (0.08, 0.7250), (0.16, 0.7200), (0.24, 0.7125),
+                           (0.32, 0.7025), (0.40, 0.6900), (0.48, 0.6720), (0.56, 0.6440), (0.60, 0.6320),
+                           (0.64, 0.6110), (0.68, 0.5860), (0.70, 0.5740), (0.72, 0.5560), (0.735, 0.5420)]),
+    # The roof's rear edge over the hatch, 4 mm ahead of its brink (a step of 7-9 mm down to the hatch, followed).
+    'roof_rear': ('top', [(-0.02, -0.9915), (0.0, -0.9915), (0.08, -0.9920), (0.16, -0.9910), (0.24, -0.9920),
+                          (0.32, -0.9890), (0.40, -0.9875), (0.44, -0.9870), (0.515, -0.9915)]),
+    # Where the roof ends over the C-pillar, from the quarter window's upper edge to the hatch's corner. PLACED,
+    # not measured: the source has no seam there (the car's roof is one with its sides). Its first point and the
+    # roof edge's last run the two on past where they meet, at car (0.601, 0.700, -0.970).
+    'cpillar_top': ('top', [(0.6350, -0.960), (0.6014, -0.970), (0.57, -0.979), (0.54, -0.987), (0.515, -0.9915)]),
+    # The hatch's upper edge, 6 mm behind that brink, and its side seam: a groove 0.4-1.8 mm deep followed from
+    # z = -1.18 back to the tail; ahead of that it is under 0.3 mm deep and read off a map, as its corner is.
+    'hatch_top': ('top', [(-0.02, -1.0020), (0.0, -1.0020), (0.16, -1.0015), (0.32, -0.9995), (0.44, -0.9975),
+                          (0.50, -0.9990), (0.53, -1.0030)]),
+    'hatch_side': ('top', [(0.53, -1.0030), (0.555, -1.015), (0.573, -1.035), (0.585, -1.06), (0.600, -1.10),
+                           (0.608, -1.14), (0.616, -1.18), (0.6245, -1.22), (0.631, -1.26), (0.6365, -1.30),
+                           (0.6515, -1.36), (0.657, -1.39), (0.661, -1.42), (0.6675, -1.45), (0.6785, -1.50),
+                           (0.6895, -1.55), (0.6975, -1.60), (0.6950, -1.65), (0.6935, -1.70), (0.6880, -1.75),
+                           (0.6800, -1.80), (0.6725, -1.85), (0.6640, -1.90), (0.6570, -1.95), (0.6480, -2.00),
+                           (0.6380, -2.05), (0.6245, -2.10), (0.6160, -2.13)]),
+    # The hatch's glass: its upper edge 14 mm behind the hatch's own, its side (a groove 0.2 mm deep, followed) and
+    # its lower edge, PLACED 2 cm ahead of where the glass's slope ends on the deck (z = -1.95): the source shows
+    # only faint lines there.
+    'hatch_glass': ('top', [(-0.02, -1.016), (0.0, -1.016), (0.30, -1.014), (0.46, -1.012), (0.505, -1.018),
+                            (0.535, -1.040), (0.548, -1.10), (0.554, -1.20), (0.558, -1.26), (0.5675, -1.32),
+                            (0.576, -1.38), (0.5845, -1.44), (0.591, -1.50), (0.598, -1.56), (0.600, -1.62),
+                            (0.5995, -1.68), (0.591, -1.74), (0.572, -1.80), (0.545, -1.86), (0.50, -1.905),
+                            (0.40, -1.925), (0.20, -1.930), (0.0, -1.930), (-0.02, -1.930)]),
+    # The wing's end. The blade stands free of the deck out to x = 0.57 (sections from behind: the slot under it
+    # is 6 cm high in the car's middle and closes there); outside that it is a post, one with the hatch, that comes
+    # down from the blade to the hatch's seam (x = 0.62) and runs forwards on the hatch's shoulder as a fairing
+    # with a nose at z = -1.73. The hatch's edge round it: in along the fairing's nose to the blade's leading edge
+    # (read off a map).
+    'post_notch': ('top', [(0.70, -1.70), (0.69, -1.72), (0.63, -1.73), (0.605, -1.76), (0.59, -1.85), (0.58, -1.92),
+                           (0.575, -1.965)]),
+    # The blade's leading edge, 6-8 mm ahead of its brink (a step of 7 cm up from the deck, read off sections), and
+    # the post's inner side back under the blade. Between them and the deck's rear edge, where the hatch's rear
+    # face starts, the deck is a level shelf under the blade.
+    'wing_lead': ('top', [(-0.02, -2.046), (0.0, -2.046), (0.15, -2.040), (0.30, -2.022), (0.40, -2.008),
+                          (0.50, -1.986), (0.53, -1.975), (0.56, -1.964), (0.58, -1.957)]),
+    'post_inner': ('top', [(0.572, -1.94), (0.572, -2.00), (0.572, -2.10), (0.572, -2.20)]),
+    'deck_rear': ('top', [(-0.02, -2.184), (0.0, -2.184), (0.25, -2.176), (0.40, -2.162), (0.50, -2.146),
+                          (0.56, -2.146), (0.59, -2.146)]),
+    # The post's trailing edge, seen from above, 6 mm inside it (read off sections): where its cast top ends.
+    'post_rear': ('top', [(0.565, -2.178), (0.580, -2.165), (0.590, -2.149), (0.605, -2.143), (0.618, -2.137)]),
+
+    # The bonnet's shut line on the wing's top, 0.2-0.5 mm deep, followed from the bonnet's rear corner (z = 0.55)
+    # forwards to the headlamp; and behind that corner the end of the cowl, a brink that fades out towards the
+    # foot of the A-pillar (3 mm at z = 0.57, nothing at z = 0.51), where the line is read off a map. The wing's
+    # inner edge all the way. The first point runs it on past the pillar's foot and the last ones into the lamp.
+    'bonnet_side': ('top', [(0.7760, 0.455), (0.7690, 0.476), (0.7620, 0.497), (0.7520, 0.517), (0.7420, 0.533), (0.7270, 0.551),
+                            (0.7265, 0.60), (0.7285, 0.64), (0.7315, 0.66), (0.7320, 0.68), (0.7405, 0.70),
+                            (0.7425, 0.74), (0.7485, 0.78), (0.7470, 0.82), (0.7465, 0.86), (0.7500, 0.90),
+                            (0.7490, 0.94), (0.7485, 0.98), (0.7470, 1.02), (0.7480, 1.06), (0.7465, 1.10),
+                            (0.7455, 1.14), (0.7425, 1.18), (0.7410, 1.22), (0.7390, 1.26), (0.7345, 1.30),
+                            (0.7315, 1.34), (0.7280, 1.38), (0.7250, 1.42), (0.7210, 1.46), (0.7165, 1.50),
+                            (0.7150, 1.54), (0.7135, 1.58), (0.7120, 1.62)]),
+    # The bonnet's rear edge, 5 mm ahead of its brink over the cowl (a drop of 4 cm at the car's middle, 1 cm at
+    # the corner), followed as the place the height rises most. The last points run it on past the side's line.
+    'bonnet_rear': ('top', [(0.0, 0.7355), (0.04, 0.7355), (0.08, 0.7340), (0.12, 0.7315), (0.16, 0.7290),
+                            (0.20, 0.7255), (0.24, 0.7215), (0.28, 0.7180), (0.32, 0.7115), (0.36, 0.7065),
+                            (0.40, 0.6990), (0.44, 0.6895), (0.48, 0.6810), (0.52, 0.6690), (0.56, 0.6530),
+                            (0.60, 0.6410), (0.64, 0.6200), (0.68, 0.5950), (0.70, 0.5830), (0.72, 0.5650),
+                            (0.74, 0.5450)]),
+    # The bonnet's front edge, 0.2-0.9 mm deep, followed from the car's middle out to the headlamp. The last point
+    # runs it on into the lamp.
+    'bonnet_front': ('top', [(0.0, 1.7840), (0.04, 1.7820), (0.08, 1.7815), (0.12, 1.7790), (0.16, 1.7765),
+                             (0.20, 1.7755), (0.24, 1.7735), (0.28, 1.7680), (0.32, 1.7650), (0.36, 1.7605),
+                             (0.40, 1.7510), (0.44, 1.7405), (0.48, 1.7310), (0.52, 1.7250), (0.56, 1.7130),
+                             (0.60, 1.7020), (0.64, 1.6910)]),
+    # The outer headlamp's outline (see oval()), in the three stretches its neighbours end on, each run on a little
+    # past where the next seam meets it: the wing round its rear tip, the bonnet along its upper edge and the
+    # bumper round its front tip and along its lower edge. And the whole of it, for the lens.
+    'lamp_wing': (LAMP_VIEW, oval(104, 222)),
+    'lamp_bonnet': (LAMP_VIEW, oval(132, 42)),
+    'lamp_bumper': (LAMP_VIEW, oval(68, -166)),
+    'lamp_outer': (LAMP_VIEW, oval(0, 360), True),
+    # The seam between the wing and the front bumper, 0.1-0.3 mm deep: straight down the flank from the headlamp
+    # to the body's lower edge. The last points run it on up into the lamp.
+    'wing_bumper': ('side', [(1.6425, -0.264), (1.6425, -0.24), (1.6360, -0.22), (1.6340, -0.20), (1.6340, -0.18),
+                             (1.6340, -0.16), (1.6340, -0.14), (1.6345, -0.12), (1.6365, -0.10), (1.6365, -0.08),
+                             (1.6365, -0.06), (1.6370, -0.04), (1.6355, -0.02), (1.6350, 0.0), (1.6350, 0.02),
+                             (1.6350, 0.04), (1.6350, 0.08), (1.6350, 0.12)]),
+    # The wing's lower edge ahead of the wheel, 1 cm above the body's (it rolls in under the car). PLACED.
+    'wing_low': ('side', [(1.456, -0.262), (1.50, -0.262), (1.60, -0.258), (1.67, -0.255)]),
+    # The arches' openings: the crest of the lip round each, from blender/cast_wheel.py (the last place the source
+    # steps out by over 25 mm along rays from the wheel's middle). The front one from the wing's lower edge ahead
+    # of the wheel over it and down to the sill's line; its first point runs it on down the lip to that edge (not
+    # past it: a seam's height is the source's, and inside the arch that is the tyre).
+    'arch_front': ('side', [(1.452, -0.262), (1.450, -0.218), (1.449, -0.164), (1.441, -0.111), (1.427, -0.060),
+                            (1.406, -0.011), (1.379, 0.033), (1.346, 0.073), (1.308, 0.108), (1.266, 0.136),
+                            (1.221, 0.158), (1.174, 0.175), (1.125, 0.185), (1.076, 0.188), (1.026, 0.187),
+                            (0.977, 0.181), (0.929, 0.167), (0.882, 0.150), (0.838, 0.125), (0.798, 0.093),
+                            (0.763, 0.054), (0.734, 0.011), (0.712, -0.036), (0.695, -0.086), (0.684, -0.138),
+                            (0.678, -0.191)]),
+    # The rear arch's opening, as the front one's: from the sill's level (the first point of 'quarter_sill') over
+    # the wheel and down to the body's lower
+    # edge behind it, where the lip fades out.
+    'arch_rear': ('side', [(-1.103, -0.172), (-1.105, -0.116), (-1.110, -0.064), (-1.124, -0.013),
+                           (-1.147, 0.034), (-1.178, 0.078), (-1.215, 0.116), (-1.259, 0.147), (-1.306, 0.171),
+                           (-1.356, 0.187), (-1.407, 0.195), (-1.458, 0.198), (-1.509, 0.195), (-1.559, 0.186),
+                           (-1.608, 0.172), (-1.655, 0.152), (-1.699, 0.124), (-1.737, 0.090), (-1.770, 0.050),
+                           (-1.798, 0.006), (-1.818, -0.041), (-1.832, -0.091), (-1.842, -0.142)]),
+    # The quarter panel's lower edge behind the wheel, 8 mm above the body's (read off sections: it rises towards
+    # the rear). PLACED.
+    'quarter_low': ('side', [(-2.01, -0.122), (-1.96, -0.140), (-1.90, -0.158), (-1.848, -0.160)]),
+    # The seam between the quarter panel and the rear bumper, 0.2-0.5 mm deep: straight down the flank from the
+    # tail lamp's lower corner to the body's lower edge. The first and last points run it on.
+    'quarter_bumper': ('side', [(-1.992, -0.14), (-1.994, -0.12), (-1.9975, -0.09), (-1.9995, -0.06), (-1.999, -0.03),
+                                (-1.999, 0.0), (-2.000, 0.03), (-2.0005, 0.06), (-2.002, 0.09), (-2.0025, 0.12),
+                                (-2.0005, 0.15), (-2.000, 0.18), (-2.000, 0.205), (-2.000, 0.225)]),
+    # The hatch's seam down the rear face, from the deck's corner to the tail lamp's upper edge (which it runs on
+    # through, as the line between the lamp's second and third fields). Read off a map unrolled round the corner,
+    # as the tail lamp's outline is: a groove 1-2 mm deep all round it.
+    'hatch_rear': (REAR_VIEW, [(0.607, 0.455), (0.605, 0.420), (0.603, 0.379), (0.602, 0.360)]),
+    # The tail lamp's outline in the stretches its neighbours end on, each run on a little: its upper edge on the
+    # hatch, its inner end (run on down to the bumper), its upper edge on the quarter panel with its rounded tip
+    # on the corner, and its lower edge over the bumper.
+    'lamp_top_hatch': (REAR_VIEW, [(0.320, 0.3780), (0.330, 0.3770), (0.40, 0.3790), (0.4625, 0.3790), (0.53, 0.3780),
+                                   (0.60, 0.3750), (0.62, 0.3730)]),
+    'lamp_inner': (REAR_VIEW, [(0.330, 0.390), (0.330, 0.377), (0.327, 0.350), (0.326, 0.300), (0.328, 0.240),
+                               (0.335, 0.215), (0.337, 0.150)]),
+    'lamp_quarter': (REAR_VIEW, [(0.59, 0.3760), (0.60, 0.3750), (0.66, 0.3660), (0.71, 0.3540), (0.76, 0.3360),
+                                 (0.795, 0.3150), (0.817, 0.2900), (0.822, 0.2650), (0.815, 0.2350), (0.805, 0.2130),
+                                 (0.795, 0.2050)]),
+    'lamp_low': (REAR_VIEW, [(0.320, 0.2145), (0.335, 0.2150), (0.4625, 0.2140), (0.60, 0.2130), (0.75, 0.2120),
+                             (0.805, 0.2120), (0.820, 0.2120)]),
+    # Where the hatch's rear face starts under the deck's rear edge, 6 mm down it, seen from behind, car (x, y). Out
+    # at the wing's post, which stands on the deck's corner, it runs up the post's rear face to y = 0.50, where the
+    # wing's skin takes over, and down again to the hatch's seam: the foot of the post's rear face is the hatch's
+    # own (as a piece of its own it left a ragged corner).
+    'lid_fold': ('rear', [(-0.02, 0.516), (0.0, 0.516), (0.25, 0.516), (0.40, 0.502), (0.50, 0.489), (0.56, 0.478),
+                          (0.575, 0.497), (0.595, 0.500), (0.608, 0.490), (0.612, 0.470), (0.613, 0.452)]),
+    # The recess for the number plate between the tail lamps, seen from behind: from its lower outer corner up its
+    # rounded end and along its upper edge to the car's middle. Read off a map, as the foot of the ramp its end is
+    # (the ramp's own upper edge touches the tail lamp, and would leave no panel between the two); the first point
+    # runs it on down into the bumper's upper face, which its floor runs out onto.
+    'plate_recess': ('rear', [(0.235, 0.150), (0.250, 0.165), (0.275, 0.200), (0.288, 0.250), (0.290, 0.300),
+                              (0.283, 0.340), (0.262, 0.360), (0.220, 0.367), (0.10, 0.367), (0.0, 0.367),
+                              (-0.02, 0.367)]),
+    # The foot of the rear bumper's upper face: where it meets the hatch's rear face and, under the tail lamps,
+    # the strip of body below them. PLACED within 5 mm: the bumper's top runs into them in a fillet (sections).
+    'bumper_foot': (REAR_VIEW, [(-0.02, 0.160), (0.0, 0.160), (0.30, 0.160), (0.45, 0.165), (0.80, 0.165), (0.83, 0.165)]),
+    # Where the rear bumper's face ends and its upper face starts, 2 cm under the brink (y = 0.13): PLACED, no seam.
+    'rear_crest': (REAR_VIEW, [(-0.02, 0.110), (0.0, 0.110), (0.40, 0.110), (0.75, 0.110), (0.83, 0.110)]),
+    # The rear bumper's lower edge, 8 mm above where its face rolls under (read off sections in its own view).
+    'rear_bumper_low': (REAR_BUMPER_VIEW, [(-0.02, -0.110), (0.0, -0.110), (0.40, -0.110), (0.75, -0.108),
+                                           (0.85, -0.118), (0.92, -0.130)]),
+    # The front bumper's lower edge, 1 cm above where its face rolls under (read off sections in the front's view).
+    'bumper_low': (FRONT_VIEW, [(-0.02, -0.254), (0.0, -0.254), (0.30, -0.252), (0.45, -0.248), (0.70, -0.244),
+                                (0.84, -0.250), (0.865, -0.256), (0.90, -0.258)]),
+    # Where the bumper's face ends over the grille and the top of the nose starts, which leans back over 60
+    # degrees and is cast from above: PLACED, no seam. It turns up to the bonnet's front edge beside the grille;
+    # further out the face reaches that edge itself.
+    'nose_crest': (FRONT_VIEW, [(-0.02, 0.168), (0.0, 0.168), (0.10, 0.170), (0.20, 0.172), (0.26, 0.174),
+                                (0.285, 0.195), (0.295, 0.225), (0.300, 0.250)]),
+    # The grille's slot in the nose, a mesh 3-4 cm behind the face: from the middle of its upper edge round its
+    # rounded end and back along its lower edge. Read off a map in the front's view, as all the openings are, and
+    # off sections: the mesh sits in a dished surround, which ends on a ridge 5 mm above the mesh along its upper
+    # edge and 1-2 cm outside it at its ends. The outline goes round the surround: on its slopes the edge came out
+    # lumpy.
+    'grille_slot': (FRONT_VIEW, [(-0.02, 0.137), (0.0, 0.137), (0.12, 0.139), (0.22, 0.142), (0.255, 0.136),
+                                 (0.275, 0.112), (0.275, 0.085), (0.258, 0.060), (0.230, 0.054), (0.0, 0.054),
+                                 (-0.02, 0.054)], True),
+    # The slot over the number plate's place: a slit 25 mm high and 69 cm wide in the bumper's face, 4 cm under
+    # the grille (sections every 5 mm: a hole from y = -0.0175 to 0.0075, and from -0.0275 outside x = 0.305: the
+    # outline follows that step, for a straight edge over the deeper part came out buckled).
+    'plate_slot': (FRONT_VIEW, [(-0.02, 0.008), (0.0, 0.008), (0.325, 0.008), (0.340, 0.003), (0.348, -0.009),
+                                (0.343, -0.022), (0.330, -0.028), (0.312, -0.028), (0.300, -0.019), (0.0, -0.019),
+                                (-0.02, -0.019)], True),
+    # The air intake: an opening either side of the number plate's place, the fog lamp in its outer end, and the
+    # two joined by a slot 4 cm high under that place. From the middle along the lower edge of the plate's place
+    # (the face ends at y = -0.1775), up its side at x = 0.305 to the intake's upper edge (y = -0.0535), round its
+    # outer end and back along the top of the lip, which is 1 cm above a ledge the lip has 5 cm further in (on
+    # the ledge the edge came out lumpy). The plate's place itself is the bumper's face, flush with it over the
+    # slot above.
+    'intake_edge': (FRONT_VIEW, [(-0.02, -0.176), (0.0, -0.176), (0.293, -0.176), (0.305, -0.164), (0.305, -0.068),
+                                 (0.316, -0.055), (0.535, -0.055), (0.555, -0.066), (0.564, -0.090), (0.564, -0.165),
+                                 (0.556, -0.188), (0.535, -0.203), (0.45, -0.210), (0.30, -0.215), (0.0, -0.216),
+                                 (-0.02, -0.216)], True),
+    # The inner headlamp: a round lens 175 mm across in a pocket in the nose, which leans back 30 degrees (so the
+    # circle is 150 mm high in this view). The groove round the lens.
+    'inner_lamp': (FRONT_VIEW, ring((0.4232, 0.1233), (0.0915, 0.0787)), True),
+    # The fog lamp in the intake's outer end: a round lens 12 cm across.
+    'fog_lamp': (FRONT_VIEW, ring((0.500, -0.125), (0.061, 0.061), 20), True),
+    # The indicator in the bumper, flush with it in a groove, and the slot under it, a hole 12 cm deep.
+    'blinker': (FRONT_VIEW, [(0.623, -0.046), (0.774, -0.046), (0.786, -0.058), (0.786, -0.109), (0.774, -0.121),
+                             (0.623, -0.121), (0.611, -0.109), (0.611, -0.058), (0.623, -0.046)], True),
+    'side_slot': (FRONT_VIEW, [(0.615, -0.166), (0.750, -0.164), (0.766, -0.172), (0.768, -0.182), (0.760, -0.196),
+                               (0.740, -0.200), (0.620, -0.200), (0.603, -0.190), (0.602, -0.176), (0.615, -0.166)],
+                  True),
+    # The sill under the door, in the sills' view (the second coordinate is 0.643 x + 0.766 y): its front end, 5 mm
+    # inside the front arch's lip; its rear end, a seam straight down from the door's rear corner (the car has one
+    # there, on a photograph; the source shows none); and its lower edge, level at y = -0.258, which is 7 mm above
+    # the body's lowest at the rear arch and just above the knee where the roll ends on the floor under the door's
+    # rear corner (the source's floor is a centimetre lower at the front, and the sill flares out to the front
+    # arch): the body's x at that height every 6 cm, from sections seen from the side, put in the sills' view. The
+    # quarter panel runs on along it behind that seam. PLACED.
+    'sill_front': (SILL_VIEW, [(0.672, 0.43), (0.672, 0.33), (0.672, 0.250)]),
+    # The line the quarter panel is cast down to from its own view, level with the gap under the door, from the
+    # rear arch to the door's corner: no seam (the panel's foot below it, which rolls in under the car and is seen
+    # edge on from that view, is a piece of the same part cast from the side), and the foot's rear end, 5 mm inside
+    # the arch's lip. PLACED.
+    'quarter_sill': ('side', [(-1.103, -0.172), (-0.90, -0.172), (-0.70, -0.173), (-0.60, -0.1735), (-0.585, -0.1735),
+                              (-0.570, -0.1735)]),
+    'sill_rear': (SILL_VIEW, [(-1.098, 0.43), (-1.098, 0.33), (-1.098, 0.250)]),
+    'sill_seam': (SILL_VIEW, [(-0.585, 0.250), (-0.585, 0.33), (-0.585, 0.42)]),
+    'sill_low': (SILL_VIEW, [(-1.11, 0.291), (-0.94, 0.286), (-0.82, 0.279), (-0.70, 0.272), (-0.58, 0.2685),
+                             (-0.46, 0.270), (-0.34, 0.272), (-0.22, 0.276), (-0.10, 0.2805), (0.14, 0.285),
+                             (0.38, 0.288), (0.50, 0.290), (0.56, 0.302), (0.62, 0.323), (0.685, 0.337)]),
+}
+# What a panel's surface is carried on under: parts of their own later, or left off.
+WITHOUT = {
+    # The door handle in its pocket, seen from the side.
+    'handle': ('side', [(-0.63, 0.215), (-0.37, 0.215), (-0.37, 0.325), (-0.63, 0.325), (-0.63, 0.215)]),
+    # The door mirror and the foot it stands on, in the front corner of the door's glass.
+    'mirror': ('side', [(0.17, 0.37), (0.42, 0.37), (0.42, 0.57), (0.17, 0.57), (0.17, 0.37)]),
+    # The fuel filler's flap on the left quarter panel, seen from the side (the source has it on both sides).
+    'flap': ('side', [(-1.78, 0.245), (-1.52, 0.245), (-1.52, 0.410), (-1.78, 0.410), (-1.78, 0.245)]),
+    # The wipers along the windscreen's foot, seen from above.
+    'wipers': ('top', [(-0.01, 0.50), (0.70, 0.50), (0.70, 0.60), (0.40, 0.66), (-0.01, 0.68), (-0.01, 0.50)]),
+    # The small scoop on the bonnet, seen from above: a hump 8 mm high round a slot 5 cm deep. Only the right side
+    # of the source has it (x = -0.36 to -0.28); a panel is the same on both sides, so it is left out on both.
+    'vent': ('top', [(0.265, 1.035), (0.375, 1.035), (0.375, 1.31), (0.265, 1.31), (0.265, 1.035)]),
+}
+
+# The tools beside blender/cast.py read this file down to the next line for its views and seams (cast.recipe()),
+# and blender/cast_subset.py runs it down to joined(): only panel() is called between the two.
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+source = Source(args[0])
+# The same without the rear wing's blade (every triangle wholly above y = 0.538 behind z = -1.97, between the
+# posts its ends come down in): what lies under it is cast and measured from this one.
+deck = Source.__new__(Source)
+deck.co = source.co
+_wing = (source.co[:, 2] > 0.538) & (source.co[:, 1] > 1.97) & (np.abs(source.co[:, 0]) < 0.565)
+deck.tris = source.tris[~_wing[source.tris].all(axis=1)]
+deck.tree = BVHTree.FromPolygons(deck.co.tolist(), deck.tris.tolist())
+
+
+class Even(Source):
+    """A source whose height is always the mean of the car's two sides, also where they differ by over 3 mm. The
+    bumpers are cast from it: neither side of them has a detail the other lacks, and taking the lower side where
+    the source's two sides differ most gives a surface crumpled into patches (found on the Sora)."""
+
+    def __init__(self, like):
+        self.co, self.tris, self.tree = like.co, like.tris, like.tree
+
+    def mean_height(self, view, uv, side=1):
+        h = self.height(view, uv, side)
+        across = view in ('top', 'front', 'rear') or view[0] == 'round'
+        other = self.height(view, uv * [-1, 1] if across else uv, side if across else -side)
+        return np.where(np.isnan(h), other, np.where(np.isnan(other), h, (h + other) / 2))
+
+
+seams = {name: seam(deck, line[0], line[1], corners=len(line) > 2) for name, line in MEASURED.items()}
+seams.update({name: seam(deck, view, points, corners=True) for name, (view, points) in WITHOUT.items()})
+MEASURED.update(WITHOUT)
+
+
+def picture(name):
+    return os.path.join(args[2], f'{name}_left_out.png') if len(args) > 2 else None
+
+
+# The bonnet, seen from above: its left half, from the middle of its rear edge out to its corner, forwards along the
+# wing to the headlamp, round the lamp's upper edge and back along its front edge to the middle. Its rear edge
+# stands over the cowl and goes 2 cm down.
+made = panel(source, seams, 'body_bonnet', 'paint', 'top',
+             [('bonnet_rear', 0.0, 0.02), 'bonnet_side', 'lamp_bonnet', '-bonnet_front', [(0.0, 1.80), (0.0, 0.72)]],
+             mirror=True, without=['vent'], limit=700, picture=picture('bonnet'))
+# A door from the sill to the belt, seen from the side, and its glass in the same part: the door has no frame
+# round its window. At the belt its edge is the seal, rolled in black.
+made += panel(source, seams, 'body_door', 'paint', 'side', ['sill', 'door_front', '~-belt', '-door_rear'],
+              pair=True, without=['handle', 'mirror'], limit=800, picture=picture('door'))
+made += panel(source, seams, 'body_door', 'glass', 'side', ['door_glass'], pair=True, rolled=False,
+              without=['mirror'], order=3, limit=160)
+# A front wing, unrolled round an axis inside it: from the door's shut line over the shoulder to the foot of the
+# A-pillar, forwards along the bonnet's shut line to the headlamp, round the lamp's rear tip, down the bumper's
+# seam, back along the lower edge and over the arch, whose lip it ends on with a black edge rolled in.
+made += panel(source, seams, 'body_wing', 'paint', WING_VIEW,
+              ['door_front', 'bonnet_side', 'lamp_wing', '-wing_bumper', '-wing_low', '~arch_front', '-sill'],
+              pair=True, sunk=0.02, limit=700, picture=picture('wing'))
+# The windscreen, seen from the front: its left half, one even sheet (a polynomial of order 3) that runs on under
+# the wipers.
+made += panel(source, seams, 'body_screen', 'glass', 'front',
+              ['screen_top_glass', 'screen_side', '-screen_lower_glass', [(0.0, 0.40), (0.0, 0.80)]], mirror=True,
+              rolled=False, without=['wipers'], order=3, limit=300)
+# The cowl between the bonnet and the windscreen, seen from above: black plastic in a trough under the bonnet's
+# rear edge: one even sheet (a polynomial of order 3) under the wipers and the grille's teeth, which cast as they
+# are gave faces turned over.
+made += panel(source, seams, 'body_cowl', 'black', 'top', ['cowl_front', '-screen_lower', [(0.0, 0.63), (0.0, 0.74)]],
+              mirror=True, order=3, joins=False, limit=120)
+# The roof, the A-pillars and the quarter panels are one part, 'body_shell', as on the car, where they are one
+# pressing down to the sill (asked for 2026-12-03, after a photograph): cast as pieces, each in the view that sees
+# it, that end on the lines between them without a rolled edge, so that no seam shows there.
+# The roof, seen from above: its left half, from the middle of its rear edge forwards to the windscreen, out along
+# it to the screen's corner, across the top of the A-pillar and back along the roof's edge over the door's glass,
+# where its edge is the black seal, and across the top of the C-pillar to the hatch. Over the hatch it ends on a
+# brink and its edge goes 12 mm down.
+made += panel(source, seams, 'body_shell', 'paint', 'top',
+              [[(0.0, -1.01), (0.0, -0.03)], '~screen_top', ('pillar_top', 0.0, 0.0), '~cant_rail',
+               ('cpillar_top', 0.0, 0.0),
+               ('-roof_rear', 0.0, 0.012)], mirror=True, sunk=0.02, tolerance=0.002, limit=700, picture=picture('roof'))
+# An A-pillar, in the same part: from the windscreen's drawn edge, where its edge is the black seal, down to its
+# foot, across the end of the cowl to the wing and back along the wing's edge, up the crest of the seal and across its upper end, where the roof takes over. Along the crest
+# it ends on a brink and its edge goes 3 cm down, past the door's glass, so that nobody sees in between the two
+# from the front.
+made += panel(source, seams, 'body_shell', 'paint', PILLAR_VIEW,
+              ['~screen_side', 'pillar_toe', '-bonnet_side', ('pillar_crest', 0.0, 0.03), ('-pillar_top', 0.0, 0.0)],
+              two_sides=True, limit=140)
+# The hatch, seen from above: its left half, from the roof back along its seam to the wing's fairing, round that
+# to the blade's leading edge and along it to the middle, and back up the middle round the glass, where its edge is
+# the black seal. The glass is cast in the same part.
+made += panel(deck, seams, 'body_bootlid', 'paint', 'top',
+              ['hatch_top', 'hatch_side', 'post_notch', '-wing_lead', [(0.0, -2.06), (0.0, -1.92)],
+               '~-hatch_glass', [(0.0, -1.03), (0.0, -0.99)]], mirror=True, limit=700, picture=picture('hatch'))
+made += panel(deck, seams, 'body_bootlid', 'glass', 'top', ['hatch_glass', [(0.0, -1.94), (0.0, -1.0)]], mirror=True,
+              rolled=False, order=3, limit=200)
+# The shelf under the wing's blade, in the same part: one even surface from the blade's leading edge back to the
+# deck's rear edge (the source has a web between blade and deck in the car's middle, and holes, under there). Of
+# order 2: the deck falls 4 cm from the car's middle to the posts, and a plane stood 2 cm proud of it at its outer
+# rear corners, as a flap at the foot of each post.
+made += panel(deck, seams, 'body_bootlid', 'paint', 'top',
+              ['wing_lead', 'post_inner', '-deck_rear', [(0.0, -2.20), (0.0, -2.03)]], mirror=True, order=2, limit=60)
+# A quarter panel, in the same part: from the door's rear shut line back round the quarter window, across the top
+# of the C-pillar, where the roof takes over, and along the hatch's seam to the tail, down the rear face to the tail
+# lamp, round the lamp's tip to the bumper's seam and down it, forwards under the wheel's rear and over the arch,
+# and forwards level with the gap under the door to the door's corner. The quarter window's glass is in the same
+# part.
+made += panel(deck, seams, 'body_shell', 'paint', QUARTER_VIEW,
+              ['door_rear', '~quarter_window', ('cpillar_top', 0.0, 0.0), 'hatch_side', 'hatch_rear', 'lamp_quarter',
+               '-quarter_bumper', 'quarter_low', '~-arch_rear', ('quarter_sill', 0.0, 0.0)],
+              two_sides=True, without=['flap'], sunk=0.015, limit=1000, picture=picture('quarter'))
+# Its foot under that line, seen in the sills' view: down to the body's lower edge, from the arch forwards to the
+# seam at the sill's end.
+made += panel(source, seams, 'body_shell', 'paint', SILL_VIEW,
+              [('quarter_sill', 0.0, 0.0), '-sill_seam', '-sill_low', '-sill_rear'], two_sides=True, limit=120)
+made += panel(source, seams, 'body_shell', 'glass', 'side', ['quarter_glass'], two_sides=True, rolled=False, order=3,
+              limit=100)
+# The hatch's rear face, seen from behind, in the hatch's part: from under the deck's edge down between the tail
+# lamps to the bumper, round the recess for the number plate, whose edge is a brink 3 cm deep; and the recess's
+# floor, one plane under the plate.
+made += panel(deck, seams, 'body_bootlid', 'paint', 'rear',
+              ['lid_fold', 'hatch_rear', '-lamp_top_hatch', 'lamp_inner', '-bumper_foot', ('plate_recess', 0.002, 0.03),
+               [(0.0, 0.36), (0.0, 0.52)]], mirror=True, limit=400)
+made += panel(deck, seams, 'body_bootlid', 'paint', 'rear', ['plate_recess', [(0.0, 0.38), (0.0, 0.15)], 'bumper_foot'],
+              mirror=True, rolled=False, order=1, lowest=True, limit=40)
+# The tail lamps, unrolled round the rear corner: one part in three fields, as the source has them, each cast as
+# it is. The two inner fields are red and the outer one, round the corner, is the amber indicator (after
+# photographs of the car: the source has no colour).
+FIELDS = [(0.4625, 0.39), (0.4625, 0.20)], [(0.603, 0.39), (0.603, 0.20)]
+for colour, round_it in (('tail', ['lamp_top_hatch', FIELDS[0], '-lamp_low', '-lamp_inner']),
+                         ('tail', ['lamp_top_hatch', FIELDS[1], '-lamp_low', FIELDS[0][::-1]]),
+                         ('amber', ['lamp_quarter', '-lamp_low', FIELDS[1][::-1]])):
+    made += panel(deck, seams, 'taillight', colour, REAR_VIEW, round_it, pair=True, rolled=False, joins=False,
+                  limit=160)
+# The rear bumper, unrolled round its corner: its left half, from the middle of its lower edge round to the quarter
+# panel's seam, up it to where its face ends and back along that line. Painted.
+made += panel(Even(deck), seams, 'body_bumper_rear', 'paint', REAR_BUMPER_VIEW,
+              ['rear_bumper_low', 'quarter_bumper', ('-rear_crest', 0.0, 0.0), [(0.0, 0.13), (0.0, -0.13)]], mirror=True,
+              tolerance=0.0025, limit=700, picture=picture('bumper_rear'))
+# Its upper face, in the same part, seen from behind and above: from where the face ends over the crest and in to
+# the hatch's rear face, and under the tail lamps up to their lower edge.
+made += panel(Even(deck), seams, 'body_bumper_rear', 'paint', REAR_TOP_VIEW,
+              ['rear_crest', 'quarter_bumper', '-lamp_low', 'lamp_inner', '-bumper_foot',
+               [(-1.11, -1.217), (-1.20, -1.405)]], mirror=True, limit=300)
+# The front bumper, unrolled round its corner: its left half, from the middle of its lower edge round to the wing's
+# seam, up it to the outer headlamp, round the lamp's lower edge and front tip to the bonnet's front edge, in along
+# that to the grille and down the middle, round the grille's slot, the slot over the number plate's place and the
+# air intake. The inner headlamp, the indicator and the slot under it are openings in it. Painted; cast as it is,
+# with more triangles than a flat panel gets: the rounded nose is this car's face.
+made += panel(Even(source), seams, 'body_bumper_front', 'paint', FRONT_VIEW,
+              ['bumper_low', 'wing_bumper', '-lamp_bumper', '-bonnet_front', ('-nose_crest', 0.0, 0.0),
+               [(0.0, 0.18), (0.0, 0.12)], '~grille_slot', [(0.0, 0.06), (0.0, 0.0)], '~plate_slot',
+               [(0.0, -0.012), (0.0, -0.18)], '~intake_edge', [(0.0, -0.21), (0.0, -0.27)]], mirror=True,
+              openings=[['inner_lamp'], ['blinker'], ['side_slot']], sunk=0.03, tolerance=0.002, limit=1600,
+              picture=picture('bumper_front'))
+# The top of the nose over the grille, in the same part, seen from above: from where the face ends back to the
+# bonnet's front edge.
+made += panel(Even(source), seams, 'body_bumper_front', 'paint', 'top',
+              ['nose_crest', '-bonnet_front', [(0.0, 1.76), (0.0, 1.96)]], mirror=True, limit=160)
+# The grille's mesh, the air intake's back and the back of the slot over the plate: each one flat black panel at
+# its depth.
+made += panel(source, seams, 'body_grille', 'black', FRONT_VIEW, ['grille_slot', [(0.0, 0.04), (0.0, 0.15)]],
+              mirror=True, order=1, lowest=True, joins=False, limit=40)
+made += panel(source, seams, 'body_intake', 'black', FRONT_VIEW, ['intake_edge', [(0.0, -0.22), (0.0, -0.17)]],
+              mirror=True, order=1, lowest=True, joins=False, limit=60)
+made += panel(source, seams, 'body_intake', 'black', FRONT_VIEW, ['plate_slot', [(0.0, -0.025), (0.0, 0.012)]],
+              mirror=True, order=1, lowest=True, joins=False, limit=20)
+# The headlamps, one part: the outer lens, an oval round the corner, in its own view, and the inner one, round, in
+# its pocket in the nose. Both are cast as the source has them, and both are lit.
+made += panel(source, seams, 'headlight', 'lamp', LAMP_VIEW, ['lamp_outer'], pair=True, rolled=False, joins=False,
+              limit=200)
+made += panel(source, seams, 'headlight', 'lamp', FRONT_VIEW, ['inner_lamp'], pair=True, rolled=False, joins=False,
+              limit=140)
+# The fog lamps in the intake: a clear lens, not lit.
+made += panel(source, seams, 'foglight', 'reverse', FRONT_VIEW, ['fog_lamp'], pair=True, rolled=False, joins=False,
+              limit=60)
+# The indicators in the front bumper: an amber lens with black sides down into its hole.
+made += panel(source, seams, 'blinker', 'amber', FRONT_VIEW, ['~blinker'], pair=True, sunk=0.012, joins=False, limit=40)
+# The post each end of the wing comes down in, with its fairing on the hatch's shoulder: a panel of its own on the
+# hatch, under the wing's skin (further down), whose foot it closes. Its top, seen from above and outside (it
+# falls 11 cm in 6 towards the hatch's seam): from the fairing's nose back between the hatch's seam and the blade's
+# leading edge to its trailing edge.
+made += panel(source, seams, 'body_fairing', 'paint', POST_VIEW,
+              ['-post_notch', 'hatch_side', '-post_rear', ('-post_inner', 0.0, 0.0)], pair=True, limit=260)
+# A sill, seen from the side and 40 degrees below: from the gap under the door down to its lower edge, from the
+# seam under the door's rear corner forwards to the front arch.
+made += panel(source, seams, 'body_sill', 'paint', SILL_VIEW, ['sill', 'sill_front', '-sill_low', 'sill_seam'],
+              pair=True, limit=260)
+joined(made)
+# Where three panels meet, their rolled edges' ends are put in one place: the door's lower corners on the sill, the
+# lower end of the seam at the sill's end, the
+# foot of the A-pillar, the deck's rear corner under the wing's post, the rear bumper's lower end on the flank and
+# its upper face's corner under the tail lamp's inner end.
+for point in ((0.836, -0.190, 0.545), (0.840, -0.172, -0.585), (0.725, -0.258, -0.585), (0.769, 0.398, 0.476), (0.774, 0.398, 0.460),
+              (0.617, 0.455, -2.130),
+              (0.775, -0.115, -2.000), (0.332, 0.213, -2.250)):
+    met(made, point)
+
+# What follows is not cast from the source: plain shapes laid on the panels where the source's own are too small
+# or uneven to follow (the posts between the side windows, handles, wipers, plates), parts that
+# stand free and are measured as sections (the wing's blade, the mirrors), the wheel, which is measured in its own
+# way, and the car's underside. All of it but the blade and the mirrors is marked as standing off the source, and
+# blender/cast_check.py measures only its mesh.
+tree = rested(dict.fromkeys(o for o in made if o.name.startswith('body')))
+parts = {}
+
+
+def put(name, colour, points, faces, sharp=(), measured=False):
+    """Adds triangles to the part `name`: in `colour`, or, with no colour, `faces` as triangles by colour.
+    `measured` is for a shape whose points are measured on the source: the check then holds it to the source."""
+    kept, by_colour, edges = parts.setdefault(name, ([], {}, []))
+    first = sum(len(p) for p, _ in kept)
+    kept.append((np.asarray(points, float), measured))
+    for shade, group in (faces.items() if colour is None else [(colour, faces)]):
+        by_colour.setdefault((shade, measured), []).extend(tuple(int(i) + first for i in f) for f in group)
+    edges.extend((int(a) + first, int(b) + first) for a, b in sharp)
+
+
+def blender(points):
+    """Car points (x left, y up, z forward) as Blender's."""
+    p = np.atleast_2d(np.asarray(points, float))
+    return np.column_stack([p[:, 0], -p[:, 2], p[:, 1]])
+
+
+CAR = np.column_stack([source.co[:, 0], source.co[:, 2], -source.co[:, 1]])  # the source's points as car (x, y, z)
+
+
+def loops(point, normal):
+    """The source cut by the plane through the car point `point` with the normal `normal`: its closed loops, each
+    as car points in order round it. A part that stands free of the body (a mirror's housing, a wing's blade) is
+    a loop of its own in such a cut."""
+    d = ((CAR - np.asarray(point, float)) @ np.asarray(normal, float))[source.tris]
+    cut = (d.min(axis=1) < 0) & (d.max(axis=1) >= 0)
+    place, ends = {}, {}
+    for t, dd in zip(source.tris[cut], d[cut]):
+        nodes = []
+        for i, j in ((0, 1), (1, 2), (2, 0)):
+            if (dd[i] < 0) != (dd[j] < 0):
+                key = (min(t[i], t[j]), max(t[i], t[j]))
+                place[key] = CAR[t[i]] + dd[i] / (dd[i] - dd[j]) * (CAR[t[j]] - CAR[t[i]])
+                nodes.append(key)
+        if len(nodes) == 2:
+            ends.setdefault(nodes[0], []).append(nodes[1])
+            ends.setdefault(nodes[1], []).append(nodes[0])
+    found, seen = [], set()
+    for first in ends:
+        if first in seen or len(ends[first]) != 2:
+            continue
+        loop, last, here = [first], None, first
+        while True:
+            seen.add(here)
+            ahead = [n for n in ends[here] if n != last]
+            if len(ends[here]) != 2 or not ahead:
+                loop = None
+                break
+            last, here = here, ahead[0]
+            if here == first:
+                break
+            if here in seen:
+                loop = None
+                break
+            loop.append(here)
+        if loop and len(loop) > 8:
+            found.append(np.array([place[n] for n in loop]))
+    return found
+
+
+def section(point, normal, low, high, count):
+    """The loop of such a cut whose middle lies between the car points `low` and `high`, as `count` points evenly
+    along it: turning the same way round the normal every time and starting from its foremost point, so that the
+    sections of a row of cuts match point for point."""
+    normal = np.asarray(normal, float)
+    inside = [r for r in loops(point, normal) if np.all(r.mean(axis=0) >= low) and np.all(r.mean(axis=0) <= high)]
+    assert inside, f'the source has no loop of its own in the cut at {point} there'
+    r = max(inside, key=len)
+    if np.cross(r, np.roll(r, -1, axis=0)).sum(axis=0) @ normal < 0:
+        r = r[::-1]
+    r = np.roll(r, -int(r[:, 2].argmax()), axis=0)
+    r = np.vstack([r, r[:1]])
+    d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(r, axis=0), axis=1))])
+    return np.stack([np.interp(np.linspace(0, d[-1], count, endpoint=False), d, r[:, i]) for i in range(3)], axis=1)
+
+
+# The rear wing, the game's loose part 'wing': one hoop, as the source has it, from the fairing on the hatch's left
+# shoulder up round the corner, across the blade and down the other side. It stands free of the body all the way
+# (the slot under the blade runs on round the corner as a groove under the fairing), so it is a skin over sections
+# along the hoop, each a loop of its own in a cut of the source: cuts turned in steps round a line along the car
+# through the slot's end, from 15 degrees over level to upright, then upright cuts across the blade. In the car's
+# middle the source has a web between blade and deck, so the section there is the one 4 cm out. The outermost
+# section is the one at 15 degrees once more, 2 cm down in the hatch's notch and drawn in by a sixth (carried
+# straight down, its trailing end hung 7 mm behind the hatch's rear face, as a flap at the hoop's foot). All the cuts are parallel to the
+# car's length, so each section starts at its foremost point and they match. 32 points round each: the hoop's
+# section is the wing's shape. The post and its fairing are cast as well (above), under this skin, and close what
+# it leaves open at its foot.
+CORNER, FAR = np.array([0.545, 0.505, 0.0]), ((0.48, 0.47, -2.30), (0.68, 0.62, -1.75))
+hoop = [section(CORNER, (-np.sin(a), np.cos(a), 0), *FAR, 32) for a in np.radians([15, 30, 45, 60, 75, 90])]
+foot = hoop[0].mean(axis=0)
+hoop = [foot + (hoop[0] - foot) * [1, 0.8, 0.85] + [0.008, -0.020, 0]] + hoop
+hoop += [section((x, 0, 0), (-1, 0, 0), (x - 0.01, 0.48, -2.35), (x + 0.01, 0.70, -1.93), 32)
+         for x in (0.53, 0.49, 0.46, 0.38, 0.26, 0.14, 0.04)]
+hoop += [hoop[-1] * [0, 1, 1]]
+hoop += [r * [-1, 1, 1] for r in hoop[-2::-1]]
+points, bands, ends = skinned(blender(np.concatenate(hoop)).reshape(len(hoop), -1, 3))
+put('wing', 'paint', points, [f for band in bands for f in band] + ends, measured=True)
+
+# The door mirrors, loose parts: each a skin over sections of the source from where its housing leaves its foot
+# out to its tip, every one a loop of its own in an upright cut along the car. The glass is the part of the skin
+# that looks backwards inside the frame round the housing's rear face (12 mm wide): the same places in every
+# section, read off the one in the housing's middle, so that its edge runs along the skin's own edges. The foot is
+# a black rod from the housing in to the door.
+STATIONS, FRAME = (0.78, 0.79, 0.80, 0.82, 0.85, 0.88, 0.90, 0.915, 0.925, 0.93), 0.012
+housing = np.array([section((x, 0, 0), (1, 0, 0), (x - 0.01, 0.36, 0.12), (x + 0.01, 0.60, 0.45), 28) for x in STATIONS])
+central = housing[STATIONS.index(0.85)]
+edge = np.roll(central, -1, axis=0) - central  # from each place in the section to the next
+rear = (np.abs(edge[:, 2]) < 0.5 * np.linalg.norm(edge, axis=1)) & (central[:, 2] < central[:, 2].mean())
+PLACES = [j for j in range(len(central)) if rear[j] and min(central[j, 1], central[(j + 1) % len(central), 1]) > central[:, 1].min() + FRAME
+          and max(central[j, 1], central[(j + 1) % len(central), 1]) < central[:, 1].max() - FRAME]
+SPANS = [k for k in range(len(STATIONS) - 1) if STATIONS[k] >= 0.79 + FRAME and STATIONS[k + 1] <= 0.93 - FRAME]
+for side, tag in ((1, '_L'), (-1, '_R')):
+    points, bands, ends = skinned(blender(housing.reshape(-1, 3) * [side, 1, 1]).reshape(len(STATIONS), -1, 3))
+    glass = [f for j in PLACES for k in SPANS for f in bands[j][2 * k:2 * k + 2]]
+    paint = [f for j, band in enumerate(bands) for k in range(len(STATIONS) - 1) for f in band[2 * k:2 * k + 2]
+             if j not in PLACES or k not in SPANS]
+    put('mirror' + tag, None, points, {'paint': paint + ends, 'glass': glass}, measured=True)
+    put('mirror' + tag, 'black', *rod(blender((side * 0.74, 0.445, 0.33))[0], blender((side * 0.80, 0.455, 0.29))[0], 0.022, 8))
+
+for side, tag in ((1, '_L'), (-1, '_R')):
+    # The black post between the door's glass and the quarter window: a strip over the gap between the two, on
+    # the source's own post.
+    strip = np.array([(-0.688, 0.4365), (-0.566, 0.4365), (-0.566, 0.60), (-0.566, 0.762), (-0.682, 0.764), (-0.688, 0.60)])
+    strip = frame('side', side)[0](strip, source.mean_height('side', strip, side) + 0.002)
+    put('body_shell', 'black', strip, solid(strip, [(0, 1, 2, 5), (5, 2, 3, 4)], strip.mean(axis=0) - (side, 0, 0)))
+    # The door handle: a black bar in the pocket the source's handle lies in.
+    put('body_door' + tag, 'black', *laid(tree, 'side', [(-0.585, 0.272), (-0.415, 0.272)], (-0.014, 0.014), 0.008, side))
+
+
+# The tail lamps' details, after a photograph of the car: a clear reversing lens upright in the middle of the inner
+# red field, a black bar between the fields, and a black frame round the whole lamp, on the panels round it.
+lamps = rested(dict.fromkeys(o for o in made if o.name.startswith('taillight')))
+RIM_OF_LAMP = [(0.330, 0.377), (0.40, 0.379), (0.4625, 0.379), (0.53, 0.378), (0.60, 0.375), (0.66, 0.366),
+               (0.71, 0.354), (0.76, 0.336), (0.795, 0.315), (0.817, 0.290), (0.822, 0.265), (0.815, 0.235),
+               (0.805, 0.213), (0.75, 0.212), (0.60, 0.213), (0.4625, 0.214), (0.335, 0.215), (0.328, 0.24),
+               (0.326, 0.30), (0.327, 0.35), (0.330, 0.377)]
+for side, tag in ((1, '_L'), (-1, '_R')):
+    def mirrored(points, faces, edges):
+        return (points, faces, edges) if side > 0 else (points * [-1, 1, 1], [f[::-1] for f in faces], edges)
+    put('taillight' + tag, 'reverse', *mirrored(*laid(lamps, REAR_VIEW, [(0.395, 0.255), (0.395, 0.335)], (-0.013, 0.013), 0.002)))
+    for u in (0.4625, 0.603):
+        put('taillight' + tag, 'black', *mirrored(*laid(lamps, REAR_VIEW, [(u, 0.218), (u, 0.372)], (-0.004, 0.004), 0.003)))
+    put('taillight' + tag, 'black', *mirrored(*laid(tree, REAR_VIEW, RIM_OF_LAMP, (0.0005, 0.009), 0.003, closed=True)))
+
+
+def across_car(name, colour, view, line, bar):
+    """A bar across the car, laid along the left half of its line and mirrored."""
+    points, faces, edges = laid(tree, view, line, *bar)
+    put(name, colour, points, faces, edges)
+    put(name, colour, points * [-1, 1, 1], [f[::-1] for f in faces], edges)
+
+
+# The wipers, seen from above, roughly where the source has them: both lie along the screen's foot and point to the
+# car's left. Each is a thin arm with a wider, lower blade along its outer three fifths.
+for pivot, tip in (((0.08, 0.600), (0.64, 0.545)), ((-0.52, 0.585), (-0.03, 0.615))):
+    pivot, tip = np.array(pivot), np.array(tip)
+    put('wipers', 'black', *laid(tree, 'top', [pivot, tip], (-0.007, 0.007), 0.03))
+    put('wipers', 'black', *laid(tree, 'top', [pivot + 0.4 * (tip - pivot), tip], (-0.014, 0.014), 0.022))
+# The small scoop on the bonnet, which the source has on the car's right side only: a painted hump with a black
+# slot along it, laid where the source's is (it was left out of the bonnet's surface: see 'vent').
+put('body_bonnet', 'paint', *laid(tree, 'top', [(-0.32, 1.06), (-0.32, 1.28)], (-0.035, 0.035), 0.008))
+put('body_bonnet', 'black', *laid(tree, 'top', [(-0.32, 1.10), (-0.32, 1.25)], (-0.012, 0.012), 0.0095))
+# The number plates, loose parts: blank plates (no text: the car is fictional) in the front bumper's middle, between the intake's two openings,
+# and in the recess between the tail lamps, where the source has them, each leaning as the panel under it does.
+for name, at, end in (('plate_rear', 0.270, -1), ('plate_front', -0.097, 1)):
+    def depth(y):  # how far out of the car's end the panel under the plate stands at that height
+        return max(-end * tree.ray_cast(Vector((x, end * -3, y)), Vector((0, end, 0)))[0].y for x in (-0.12, 0.0, 0.12))
+    corners = blender([(x, y, end * (depth(y) + out)) for out in (-0.01, 0.008) for x in (-0.16, 0.16)
+                       for y in (at - 0.057, at + 0.057)])
+    faces = [(0, 1, 3, 2), (4, 5, 7, 6), (0, 1, 5, 4), (2, 3, 7, 6), (0, 2, 6, 4), (1, 3, 7, 5)]
+    put(name, 'plate', corners, solid(corners, faces, corners.mean(axis=0)))
+
+# The wheel: the left front one, as the game takes it. WHEEL and REAR are the middles of the source's wheels
+# (blender/cast_wheel.py: a circle through the tyre's lower edge), where the rim is measured and the wheel houses
+# are hung. The source's tyres are 0.624 m across and 227 mm wide; the tyre here is that section (radius, x) turned
+# round the axle from bead to bead, but 0.610 m across, the wheel the game's physics has, so that it stands on the
+# ground where the physics puts it. FRONT and BACK are where the physics puts the wheels: the wheel is moved
+# there once its rim is measured.
+WHEEL, REAR, BEAD, TREAD = (0.7585, -0.164, 1.063), (0.7555, -0.168, -1.471), 0.197, 0.305
+FRONT, BACK = (0.765, -0.48 + TREAD, 1.065), (0.765, -0.48 + TREAD, -1.47)
+TYRE = [(BEAD, -0.098, 'rubber'), (0.240, -0.1135, 'rubber'), (0.280, -0.1135, 'rubber'), (0.297, -0.104, 'rubber'),
+        (TREAD, -0.088, 'rubber'), (TREAD, 0.088, 'rubber'), (0.297, 0.104, 'rubber'), (0.280, 0.1135, 'rubber'),
+        (0.240, 0.1135, 'rubber'), (BEAD, 0.098, 'white'), (BEAD - 0.004, 0.098, None)]  # the last band only gives the wheel the rim's colour
+TYRE = [(r, WHEEL[0] + x, colour) for r, x, colour in TYRE]
+put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
+
+
+# The openings in the front bumper. Its edge into each goes 3 cm in, and what the source has behind lies 12 to 23 cm
+# in, so from the side one would see past it into the car. Black walls run from 1 cm under the opening's rim
+# straight in: round the grille, the air intake and the slot over the plate to behind their backs, which lean, and
+# into each slot under the indicators to a flat back. Each wall faces into its opening: the side of its
+# outline the opening is on, an outline that ends on the car's middle being closed along it.
+def well(name, floor, back):
+    lift, flat, _ = frame(FRONT_VIEW, 1)
+    outline = np.array([q for q in MEASURED[name][1] if q[0] >= 0])
+    uv, h = flat(np.array([v.co for v in bpy.data.objects['body_bumper_front'].data.vertices]))
+    rim_at = np.array([h[np.linalg.norm(uv - q, axis=1) < 0.015].max() for q in outline])  # the bumper's face there
+    n = len(outline)
+    a, b = outline, np.roll(outline, -1, axis=0)
+    turn = np.sign((a[:, 0] * b[:, 1] - b[:, 0] * a[:, 1]).sum())  # 1 if the outline runs counter-clockwise
+    for side in (1, -1):
+        points = np.vstack([lift(outline, rim_at - 0.01), lift(outline, np.full(n, floor))]) * [side, 1, 1]
+        walls = []
+        for k in range(n - 1):
+            along = outline[k + 1] - outline[k]
+            if not along.any():  # a closed outline's last point is its first
+                continue
+            inside = (outline[k] + outline[k + 1]) / 2 + 0.005 * turn * np.array([-along[1], along[0]]) / np.linalg.norm(along)
+            walls += solid(points, [(k, k + 1, n + k + 1, n + k)], lift(inside[None], rim_at[k] - 0.01)[0] * [side, 1, 1])
+        put('body_bumper_front', 'black', points, [f[::-1] for f in walls])
+        if back:
+            flat_back = solid(points[n:], [tuple(range(n - 1))], points[:n].mean(axis=0))
+            put('body_bumper_front', 'black', points[n:], [f[::-1] for f in flat_back])  # it faces out of the opening
+
+
+well('grille_slot', -0.05, 0)
+well('intake_edge', -0.18, 0)
+well('plate_slot', -0.18, 0)
+well('side_slot', -0.03, 1)
+
+# The car's underside, laid out for four-wheel drive with the engine across the car ahead of the front axle: a
+# flat black floor 6 cm above the sills' lower edge; over each wheel half a barrel 5 cm clear of the tyre, from a
+# wall at |x| = 0.50 out to 0.85, which is inside the wings; under the floor the engine with the gearbox beside it,
+# a cross member, a propeller shaft down the middle to the rear differential, drive shafts to all four hubs, lower
+# arms, a fuel tank ahead of the rear axle and the exhaust down the right side to a silencer behind the right rear
+# wheel, where the source has its tail pipe. Nothing hangs lower than LOWEST, just above the sills' lower edge, so none of it shows under the car from
+# the side. It is closed all round, so that nobody sees in under the car or through it: the floor's ends reach out
+# to the bumpers' lower edges, its sides down to the sills', and the sills' ends are capped towards the wheels.
+FLOOR, LOWEST, HOUSE, WALL, RIM = -0.200, -0.258, 0.370, 0.50, 0.85
+END = HOUSE * np.cos(np.radians(15))  # from an axle to where its barrel ends, level with the floor
+AHEAD, BEHIND, BETWEEN = WHEEL[2] + END, REAR[2] - END, (WHEEL[2] - END, REAR[2] + END)
+
+
+def plate(corners):
+    points = blender(corners)
+    put('body_floor', 'black', points, solid(points, [tuple(range(len(points)))], points.mean(axis=0) + (0, 0, 1)))
+
+
+def apron(name, z, side):
+    """The floor's end under a bumper: a fan from the middle of the floor's edge at `z` out to the bumper's lower
+    seam, 4 mm up it (where its rolled edge ends), and back along the end of the wheel house."""
+    edge = seams[name][seams[name][:, 0] > 0]
+    edge = np.vstack([edge[:1] * [0, 1, 1], edge]) * [side, 1, 1] + [0, 0, 0.004]
+    points = np.vstack([blender((0, FLOOR, z)), edge, blender((edge[-1, 0], FLOOR, z))])
+    fan = [(0, k, k + 1) for k in range(1, len(points) - 1)]
+    put('body_floor', 'black', points, solid(points, fan, points.mean(axis=0) + (0, 0, 1)))
+
+
+plate([(-WALL, FLOOR, AHEAD), (WALL, FLOOR, AHEAD), (WALL, FLOOR, BEHIND), (-WALL, FLOOR, BEHIND)])
+for side in (1, -1):
+    apron('bumper_low', AHEAD, side)
+    apron('rear_bumper_low', BEHIND, side)
+    plate([(side * WALL, FLOOR, BETWEEN[0]), (side * 0.78, FLOOR, BETWEEN[0]), (side * 0.78, FLOOR, BETWEEN[1]),
+           (side * WALL, FLOOR, BETWEEN[1])])
+    # Down to the sill's lower edge, 4 mm up and in from its seam, with a cap at each end, facing the wheel.
+    low = seams['sill_low'][np.argsort(-seams['sill_low'][:, 1])]  # Blender's Y is -z: from the rear forwards
+    zs = np.linspace(*BETWEEN, 7)
+    xs = np.interp(-zs, low[:, 1][::-1], low[:, 0][::-1]) - 0.004
+    for k in range(6):
+        plate([(side * 0.78, FLOOR, zs[k]), (side * xs[k], LOWEST + 0.004, zs[k]),
+               (side * xs[k + 1], LOWEST + 0.004, zs[k + 1]), (side * 0.78, FLOOR, zs[k + 1])])
+    for k, wheel in ((0, WHEEL), (6, REAR)):
+        points = blender([(side * 0.78, FLOOR, zs[k]), (side * xs[k], LOWEST + 0.004, zs[k]), (side * xs[k], FLOOR, zs[k])])
+        put('body_floor', 'black', points, solid(points, [(0, 1, 2)], blender((side * 0.80, FLOOR, 2 * zs[k] - wheel[2]))[0]))
+    for _, y, z in (WHEEL, REAR):
+        turn = np.radians(np.linspace(-15, 195, 13))
+        arc = [[(side * x, y + HOUSE * np.sin(a), z + HOUSE * np.cos(a)) for a in turn] for x in (WALL, RIM)]
+        points = blender(arc[0] + arc[1])
+        barrel = solid(points, [(k, k + 1, 14 + k, 13 + k) for k in range(12)], blender((side * 0.65, y, z))[0])
+        put('body_floor', 'black', points, [f[::-1] for f in barrel])  # the barrel faces the wheel
+        put('body_floor', 'black', points, solid(points, [tuple(range(13))], blender((side * 0.2, y, z))[0]))
+# Boxes: colour, x from and to, y from and to, z from and to. Their tops are in the floor and are left out.
+for colour, xs, ys, zs in (('dark', (-0.30, 0.22), (LOWEST, FLOOR), (1.14, 1.50)),  # the engine, across the car
+                           ('chrome', (0.22, 0.44), (-0.25, FLOOR), (1.14, 1.46)),  # gearbox and front differential
+                           ('dark', (-0.48, 0.48), (-0.24, FLOOR), (0.84, 0.90)),  # front cross member
+                           ('dark', (-0.11, 0.11), (-0.25, FLOOR), (-1.57, -1.37)),  # rear differential
+                           ('dark', (-0.18, 0.40), (-0.24, FLOOR), (-1.20, -0.80)),  # fuel tank
+                           ('dark', (-0.42, -0.24), (LOWEST, FLOOR), (-0.60, 0.00))):  # middle silencer
+    assert ys[0] >= LOWEST, (colour, ys)
+    put('body_floor', colour, *box(xs, (-zs[1], -zs[0]), ys))
+# Rods: colour, radius, sides, from and to (x, y, z).
+PIPE = -0.228
+RODS = [('dark', 0.03, 8, (0.0, -0.225, 1.14), (0.0, -0.225, -1.37)),  # propeller shaft
+        ('chrome', 0.028, 8, (-0.33, PIPE, 1.14), (-0.33, PIPE, 0.00)),  # exhaust: from the engine to the silencer,
+        ('chrome', 0.028, 8, (-0.33, PIPE, -0.60), (-0.33, PIPE, -1.26)),  # past the tank
+        ('chrome', 0.028, 8, (-0.33, PIPE, -1.26), (-0.59, PIPE, -1.90))]  # and under the axle to the rear silencer
+for side in (1, -1):
+    RODS += [('dark', 0.02, 8, (side * 0.14, -0.22, 1.063), (side * 0.64, WHEEL[1], WHEEL[2])),  # front drive shaft
+             ('dark', 0.02, 6, (side * 0.36, -0.235, 0.87), (side * 0.66, -0.21, 1.04)),  # front lower arm
+             ('dark', 0.02, 8, (side * 0.11, -0.22, REAR[2]), (side * 0.64, REAR[1], REAR[2])),  # rear drive shaft
+             ('dark', 0.02, 6, (side * 0.30, -0.235, -1.22), (side * 0.66, -0.21, -1.45))]  # rear trailing arm
+for colour, radius, sides, start, end in RODS:
+    assert min(start[1], end[1]) - radius >= LOWEST - 1e-9, (colour, start, end)
+    put('body_floor', colour, *rod(blender(start)[0], blender(end)[0], radius, sides))
+# The loose part 'exhaust', whose outlet the game takes from it: the rear silencer and a wide tail pipe that
+# comes out under the rear bumper on the right, where the source has it, with a black bore.
+EXHAUST = (-0.59, -0.215)
+put('exhaust', 'dark', *box((-0.71, -0.47), (1.90, 2.16), (LOWEST, FLOOR), top=True))
+for colour, radius, sides, start, end in (('chrome', 0.040, 10, -2.14, -2.275), ('black', 0.032, 10, -2.24, -2.277)):
+    put('exhaust', colour, *rod(blender((*EXHAUST, start))[0], blender((*EXHAUST, end))[0], radius, sides))
+
+for name, (kept, by_colour, edges) in parts.items():
+    part = built(name, np.vstack([p for p, _ in kept]),
+                 [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
+                 np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
+    if part.get('joins') is None:
+        part['joins'] = 0  # a part of its own: it shares no seam
+for name in ('body_floor', 'wipers', 'exhaust', 'wheel', 'body_bonnet'):
+    bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
+# The loose parts have their origins in their middles, as the game wants them (a lamp glows on the side its origin
+# lies on); the wheel's is its own middle.
+for name, middle in (('wheel', WHEEL), ('exhaust', (EXHAUST[0], -0.22, -2.10))):
+    part, at = bpy.data.objects[name], Vector(blender(middle)[0])
+    part.data.transform(Matrix.Translation(-at))
+    part.location = at
+for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinker_L', 'blinker_R', 'foglight_L',
+             'foglight_R', 'wipers', 'mirror_L', 'mirror_R', 'wing', 'plate_front', 'plate_rear'):
+    part = bpy.data.objects[name]
+    co = np.array([v.co for v in part.data.vertices])
+    at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
+    part.data.transform(Matrix.Translation(-at))
+    part.location = at
+# The rim, as blender/rim.py measures the source's on circles round the axle: its face at each radius, how much of
+# each circle is spoke, and from that one spoke repeated, with the hub, the lip, the barrel and a plate behind.
+# The source's rim has three broad spokes with windows between them; white, as on photographs of the car.
+rim(load(args[0]), 3, 'white', BEAD, TYRE[0][1] - WHEEL[0])
+bpy.data.objects['wheel'].location = Vector(blender(FRONT)[0])
+wheel = bpy.data.objects['wheel'].data
+wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
+wheel.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.vertices))
+# The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
+# them, so these are outside the collection 'Export'.
+for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
+    copy = bpy.data.objects.new('wheel_ref', bpy.data.objects['wheel'].data)
+    copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
+    collection('Show').objects.link(copy)
+shown = reference(source)
+bpy.ops.wm.save_as_mainfile(filepath=args[1])
+if GAME:  # the car's own file: without the source, which stays out of the repository
+    bpy.data.objects.remove(shown)
+    for copy in list(collection('Show').objects):
+        collection('Reference').objects.link(copy)
+        collection('Show').objects.unlink(copy)
+    bpy.data.collections.remove(collection('Show'))
+    bpy.data.orphans_purge(do_recursive=True)
+    here = os.path.dirname(os.path.abspath(__file__))  # blender/<car>/: the file is named after the folder
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))
