@@ -885,8 +885,15 @@ async function main() {
     if (goAt === null && intro === 1 && document.hasFocus()) goAt = now + COUNTDOWN_MS;
     const left = goAt === null ? Infinity : goAt - now;
     const driver = controls.sample(frameDt);
-    const held = left > 0 || (race && (race.holding || paused || retired || race.over));
-    const input = finished ? brakeAlongRoad(stage, car) : held ? HOLD : driver;
+    // During the countdown the driver can rev with the clutch down; at GO it bites (an automatic goes into drive).
+    const counting = left > 0 || !!race?.holding;
+    const input = finished
+      ? brakeAlongRoad(stage, car)
+      : counting
+        ? { ...HOLD, throttle: driver.throttle, neutral: true }
+        : race && (paused || retired || race.over)
+          ? HOLD
+          : driver;
     if (!race) {
       const banner =
         goAt === null
@@ -981,7 +988,7 @@ async function main() {
     if (along < lastAlong - stage.length / 2) caller.seek(along);
     lastAlong = along;
     lightning?.update(frameDt, along);
-    if (input.throttle > 0) rolling = true;
+    if (input.throttle > 0 && !counting) rolling = true;
     const called = rolling ? caller.update(along, car.speed) : [];
     if (called.length && !sound.muted) codriver.say(called);
     hud.updateNotes(finished || retired ? [] : caller.active(along), settings.voice && codriver.missingVoice);

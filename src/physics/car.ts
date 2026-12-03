@@ -13,6 +13,8 @@ export interface Input {
   /** -1..1, left positive. */
   steer: number;
   handbrake: number;
+  /** Clutch down (manual) or neutral (automatic), e.g. revving on the start line; leaving it puts an automatic in drive. */
+  neutral?: boolean;
 }
 
 export interface Assists {
@@ -273,7 +275,10 @@ export class Car {
     const dtn = this.drivetrain;
 
     // --- Reverse and pedals ----------------------------------------------------
-    if (dtn.autoShift && Math.abs(this.forwardSpeed) < 1.2) {
+    if (input.neutral) {
+      if (dtn.autoShift) dtn.gear = 0;
+    } else if (dtn.autoShift && dtn.gear === 0) dtn.gear = 1;
+    else if (dtn.autoShift && Math.abs(this.forwardSpeed) < 1.2) {
       if (input.brake > 0.2 && input.throttle < 0.05 && dtn.gear >= 0) dtn.gear = -1;
       else if (input.throttle > 0.2 && input.brake < 0.05 && dtn.gear <= 0) dtn.gear = 1;
     }
@@ -401,7 +406,7 @@ export class Car {
     }
 
     // The handbrake locks the rear wheels; with driven rear wheels the driver declutches, otherwise the engine drags the speed down and the gearbox shifts down to first.
-    const declutch = p.frontShare < 1 && input.handbrake > 0.1;
+    const declutch = !!input.neutral || (p.frontShare < 1 && input.handbrake > 0.1);
     const shaftTorque = dtn.update(dt, gas, shaftOmega, input.throttle, declutch, this.forwardSpeed / p.wheelRadius);
     const iRef = p.engine.inertia * dtn.ratio * dtn.ratio * dtn.engage * dtn.engage;
 
