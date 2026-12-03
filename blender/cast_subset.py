@@ -8,7 +8,8 @@ The names are the ones the recipe gives panel() ('body_door' for both doors). Th
 so the panels named are cast, brought together along their seams and saved with the source for
 blender/cast_check.py and blender/cast_review.py; what a recipe lays on the finished car after that (strips,
 mouldings, wheels) is left out, and so is its --game file. Each panel's rim is printed as it is meshed: when
-panel() stops with "an outline crosses itself", the points show where.
+panel() stops with "an outline crosses itself", the points show where. What a recipe builds before joined() without
+panel() (the Volpe's plain rear bumper) is in every subset.
 
 The check's lines for seams against panels that were not built are of course missing: a subset passing says
 nothing about the whole car.

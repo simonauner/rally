@@ -49,6 +49,7 @@ panels lack.
 
 import os
 import sys
+import warnings
 
 import bpy
 import numpy as np
@@ -56,7 +57,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cast import (Source, box, built, collection, joined, laid, met, panel, reference, rested, rod,  # noqa: E402
+from cast import (DEPTH, GAP, OVER, Source, box, built, collection, joined, laid, met, panel, reference, rested, rod,  # noqa: E402
                   seam, skinned, solid, thinned, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
@@ -292,21 +293,17 @@ MEASURED = {
     # the unrolled view, where a length across the car is stretched round the corner: the lamps came out oval.
     'head_inner': ('front', [(0.52, 0.073), (0.5162, 0.0945), (0.5053, 0.1135), (0.4885, 0.1276), (0.4679, 0.135), (0.4461, 0.135), (0.4255, 0.1276), (0.4087, 0.1135), (0.3978, 0.0945), (0.394, 0.073), (0.3978, 0.0515), (0.4087, 0.0325), (0.4255, 0.0184), (0.4461, 0.011), (0.4679, 0.011), (0.4885, 0.0184), (0.5053, 0.0325), (0.5162, 0.0515), (0.52, 0.073)], True),
     'head_outer': ('front', [(0.654, 0.073), (0.6502, 0.0945), (0.6393, 0.1135), (0.6225, 0.1276), (0.6019, 0.135), (0.5801, 0.135), (0.5595, 0.1276), (0.5427, 0.1135), (0.5318, 0.0945), (0.528, 0.073), (0.5318, 0.0515), (0.5427, 0.0325), (0.5595, 0.0184), (0.5801, 0.011), (0.6019, 0.011), (0.6225, 0.0184), (0.6393, 0.0325), (0.6502, 0.0515), (0.654, 0.073)], True),
-    # The rear bumper, in the rear end's unrolled view, as the front one: its lower edge, the brink of its upper
-    # face and its end on the rear arch's lip; and, seen from above, the rear edge of its upper face: the foot of
-    # the tailgate (a ledge 11 cm deep) and round the corner 4 mm outside the rear wing's flank.
+    # The rear bumper, in the rear end's unrolled view, as the front one: its lower edge and its end on the rear
+    # arch's lip; and, seen from above, the rear edge of its upper face: the foot of the tailgate (a ledge 11 cm
+    # deep) and round the corner 4 mm outside the rear wing's flank.
     'rear_bumper_low': (REAR_VIEW, [(-0.02, -0.257), (0.0, -0.257), (0.30, -0.257), (0.50, -0.257), (0.60, -0.265),
                                     (0.70, -0.276), (0.80, -0.282), (0.818, -0.283)]),
-    'rear_crest': (REAR_VIEW, [(-0.02, 0.080), (0.0, 0.080), (0.26, 0.0805), (0.50, 0.081), (0.66, 0.0795),
-                               (0.82, 0.079), (0.90, 0.080), (0.93, 0.080)]),
     'arch_rear_low': ('side', [(-1.625, 0.096), (-1.655, 0.072), (-1.688, 0.039), (-1.717, 0.002),
                                (-1.732, -0.043), (-1.743, -0.089), (-1.753, -0.135), (-1.758, -0.182),
                                (-1.760, -0.24), (-1.760, -0.2845)]),
     'rear_shelf': ('top', [(-0.02, -2.056), (0.0, -2.056), (0.50, -2.056), (0.60, -2.050), (0.66, -2.035),
                            (0.70, -2.015), (0.722, -1.99), (0.75, -1.93), (0.785, -1.85), (0.816, -1.70),
                            (0.822, -1.64)]),
-    # The black mesh in either end of the rear bumper's lower half, read off the source's colours.
-    'rear_vent': (REAR_VIEW, [(0.40, -0.085), (0.59, -0.085), (0.62, -0.21), (0.345, -0.21), (0.40, -0.085)], True),
     # The bonnet's edge beside the wing, DRAWN BY HAND on a sheet seen from above (2026-12-03): this source has no
     # shut line there, its bonnet and wings are one surface. From the bonnet's rear corner, which is sharp, to the
     # front corner; behind the rear corner it is run on straight to the foot of the A-pillar, as the wing's edge
@@ -378,16 +375,16 @@ WITHOUT = {
     # The bar between the lower intake's end and the fog lamp, where the source has a slot that rays pass into the
     # car by: the bumper is cast even across it.
     'intake_corner': (FRONT_VIEW, [(0.385, -0.30), (0.428, -0.30), (0.428, -0.18), (0.385, -0.18), (0.385, -0.30)]),
-    # The source's number plates: the front one stands in front of the upper intake, the rear one lies on the
-    # bumper, which is cast even under it (the car's rear plate is in the tailgate's well).
+    # The source's front number plate, which stands in front of the upper intake. (Its rear one lies on the bumper,
+    # which is cast plain; the car's rear plate is in the tailgate's well.)
     'front_plate': (FRONT_VIEW, [(-0.02, -0.17), (0.285, -0.17), (0.285, -0.05), (-0.02, -0.05), (-0.02, -0.17)]),
-    'rear_plate': ('rear', [(-0.02, -0.045), (0.32, -0.045), (0.32, 0.078), (-0.02, 0.078), (-0.02, -0.045)]),
     # The indicator repeater on the wing.
     'repeater': ('side', [(0.765, 0.185), (0.835, 0.185), (0.835, 0.225), (0.765, 0.225), (0.765, 0.185)]),
 }
 
 # The tools beside blender/cast.py read this file down to the next line for its views and seams (cast.recipe()),
-# and blender/cast_subset.py runs it down to joined(): only panel() is called between the two.
+# and blender/cast_subset.py runs it down to joined(): between the two only panel() is called, and plain_bumper()
+# for the rear bumper, which a subset therefore always has.
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 source = Source(args[0])
@@ -451,6 +448,157 @@ class Sunk(Source):
 
     def height(self, view, uv, side=1):
         return self.like.height(view, uv, side) - self.by
+
+
+def plain_bumper(name, view, low, shelf, arch, along, stations, rows=(13, 5), belts=(-0.055, -0.235), brow=0.0775):
+    """The rear bumper as one plain skin, from its lower seam `low` up its face, over its brink and in along its
+    upper face to the seam `shelf`, and round the car to the seam `arch`; in its unrolled `view`, mirrored into
+    one part. The source has a number plate's recess, a sunk panel and a black mesh at either end in it, so only
+    what is plain on it is measured: two belts that are whole all along it (at the heights `belts`: under the
+    plate's recess and under the sunk panels), each evened over 2 cm of its length, and the section between the
+    places `along`, where nothing is let into it. Above the upper belt the section stands as it is on that belt;
+    between the belts it is stretched from one to the other, since the face leans in more behind the car than
+    along its flank; under the lower belt it is the lip, sized by its own height. Past `brow` the section is read
+    from above (the brink and the upper face).
+
+    The net is rows along the bumper and columns across it, at `stations` and three more out to the arch:
+    `rows` below and above the brow, spaced by the section's length and by how much it turns (10 cm a radian).
+    Cast as a panel, in a net grown where it was furthest off, the same surface came out mottled: the normals
+    of neighbouring points at one height stood 2-5 degrees apart. Its face and its upper face were two pieces
+    then, and stood 2-13 mm apart along the brink."""
+    lift, flat, _ = frame(view, 1)
+    like, over = Even(shell), Even(tail)
+    arch = flat(seams[arch])[0]
+    arch = arch[np.argsort(arch[:, 1])]
+    low = flat(seams[low])[0]
+    low = low[np.argsort(low[:, 0])]
+    inner, inner_out = flat(seams[shelf])  # a seam seen from above: only its place along and out counts here
+    inner_out = inner_out[np.argsort(inner[:, 0])]
+    inner = np.sort(inner[:, 0])
+
+    def evened(y, sigma, mirrored=False):
+        n = int(3 * sigma)
+        k = np.exp(-0.5 * (np.arange(-n, n + 1) / sigma)**2)
+        y = np.concatenate([y[n:0:-1] if mirrored else np.full(n, y[0]), y, np.full(n, y[-1])])
+        return np.convolve(y, k / k.sum(), mode='valid')
+
+    def held(y):  # what is missing: between its neighbours inside, as the last one past the ends
+        there = ~np.isnan(y)
+        return np.interp(np.arange(len(y)), np.nonzero(there)[0], y[there])
+
+    us, vs = np.arange(0.0, 0.951, 0.01), np.arange(-0.30, brow + 1e-9, 0.0025)
+    H = np.array([like.mean_height(view, np.column_stack([us, np.full(len(us), v)])) for v in vs])
+    with np.errstate(invalid='ignore'):  # in the wheel arch, or past the lip under the car
+        H[(us[None] > np.interp(vs, arch[:, 1], arch[:, 0])[:, None] - 0.01) | (H < -0.05)] = np.nan
+    upper, lower = (evened(held(H[np.abs(vs - v) < 0.0051].mean(axis=0)), 2, True) for v in belts)
+    i1, i2 = (int(np.argmin(np.abs(vs - v))) for v in belts)
+    k = np.nonzero((us > along[0] - 1e-9) & (us < along[1] + 1e-9))[0]
+    ts = np.linspace(0, 1, 9)
+    feet = np.interp(us[k], low[:, 0], low[:, 1])
+    with np.errstate(all='ignore'), warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)
+        stands = held(np.nanmedian(H[:, k] - upper[k], axis=1))
+        share = held(np.nanmedian((H[:, k] - upper[k]) / (lower[k] - upper[k]), axis=1))
+        lip = held(np.nanmedian([[(np.interp(f + t * (belts[1] - f), vs, H[:, j]) - lower[j]) / (belts[1] - f)
+                                  for t in ts] for j, f in zip(k, feet)], axis=0))
+        # From above: the height at each distance in from the upper belt's line, along the whole bumper.
+        ins = np.arange(stands[-1] - 0.004, -0.14, -0.0025)
+        wide = us < along[1] + 1e-9
+        Y = np.array([over.mean_height('top', frame('top')[1](lift(np.column_stack([us[wide], np.zeros(wide.sum())]),
+                                                                    upper[wide] + d))[0]) for d in ins])
+        Y[(Y < brow - 0.01) | (Y > 0.10)] = np.nan
+        ledge = np.where((~np.isnan(Y)).sum(axis=1) >= 5, np.nanmedian(Y, axis=1), np.nan)
+    ledge = evened(held(ledge), 2)
+    lip -= lip[-1]
+    print(f'{name}: its section stands {np.ptp(stands[i1:]) * 1000:.0f} mm deep above the upper belt, the lower belt '
+          f'{(lower - upper)[0] * 1000:.0f} mm inside the upper behind the car and {(lower - upper)[k].mean() * 1000:.0f} mm '
+          f'at the corner; its upper face lies at {ledge.min() * 1000:.0f}-{ledge.max() * 1000:.0f} mm')
+
+    def section(u):
+        """The section at a place along the bumper, as (height, distance out) at each row."""
+        b1, b2, f = np.interp(u, us, upper), np.interp(u, us, lower), np.interp(u, low[:, 0], low[:, 1])
+        foot = np.linspace(f + GAP / 2, belts[1], 9)[:-1]
+        end = min(np.interp(u, inner, inner_out) + GAP / 2 - b1, ins[0] - 0.006)
+        deep = ins[ins > end + 0.001]
+        line = np.vstack([
+            np.column_stack([foot, b2 + (belts[1] - f) * np.interp((foot - f) / (belts[1] - f), ts, lip)]),
+            np.column_stack([vs[i2:i1 + 1], b1 + (b2 - b1) * share[i2:i1 + 1]]),
+            np.column_stack([vs[i1 + 1:], b1 + stands[i1 + 1:]]),
+            np.column_stack([np.interp(deep, ins[::-1], ledge[::-1]), b1 + deep]),
+            [[np.interp(end, ins[::-1], ledge[::-1]), b1 + end]]])
+        # Evened over 4 mm of its length, where its pieces meet at a slight angle; then the rows.
+        s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+        at = np.append(np.arange(0, s[-1], 0.002), s[-1])
+        fine = np.column_stack([evened(np.interp(at, s, line[:, c]), 2) for c in (0, 1)])
+        fine[0], fine[-1] = line[0], line[-1]
+        d = np.diff(fine, axis=0)
+        turn = np.abs(np.diff(np.unwrap(np.arctan2(d[:, 1], d[:, 0]))))
+        m = np.concatenate([[0], np.cumsum(np.linalg.norm(d, axis=1) + 0.10 * np.append(turn, 0))])
+        split = np.interp(s[len(foot) + len(vs) - i2 - 1], at, m)  # the brow
+        want = np.concatenate([np.linspace(0, split, rows[0] + 1), np.linspace(split, m[-1], rows[1] + 1)[1:]])
+        return np.column_stack([np.interp(want, m, fine[:, c]) for c in (0, 1)])
+
+    def placed(u, row=None):
+        r = section(u) if row is None else section(u)[row:row + 1]
+        return np.column_stack([np.full(len(r), u), r])
+
+    # Each row's own end on the arch's lip, and three columns from the last station out to it.
+    n, last = sum(rows) + 1, stations[-1]
+    ends = np.full(n, last + 0.05)
+    for _ in range(3):
+        ends = np.array([np.interp(section(e)[i, 0], arch[:, 1], arch[:, 0]) - GAP / 2 for i, e in enumerate(ends)])
+    assert ends.min() > last + 0.01, f'{name}: the last station lies in the arch'
+    seen = np.array([placed(u) for u in stations] + [np.vstack([placed(last + part * (e - last), i) for i, e in enumerate(ends)])
+                                                     for part in (1 / 3, 2 / 3, 1)])  # [column, row]: along, height, out
+    cols = len(seen)
+    grid = lift(seen.reshape(-1, 3)[:, :2], seen.reshape(-1, 3)[:, 2]).reshape(cols, n, 3)
+    skin = grid.reshape(-1, 3)
+    middle = np.array([0.0, 1.75, -0.08])  # a point inside the bumper, in Blender's coordinates
+    quads = [(c * n + r, (c + 1) * n + r, (c + 1) * n + r + 1, c * n + r + 1) for c in range(cols - 1) for r in range(n - 1)]
+    faces = solid(skin, quads, middle)
+    # The rolled edges, as a panel's: from each rim point out past the seam and down under the surface, 4 mm deep
+    # along the lower seam and the upper face's, and 6 cm in black into the wheel arch. The lip's goes by the
+    # surface's own normal; the other two by the view's ways, since the upper face narrows to nothing at the arch
+    # and its rows give no normal there.
+    def unit(v):
+        return v / np.linalg.norm(v)
+
+    rim = [(c, 0) for c in range(cols)] + [(cols - 1, r) for r in range(1, n)] + [(c, n - 1) for c in range(cols - 2, -1, -1)]
+    under = []
+    for c, r in rim:
+        if r == 0:
+            along_it = unit(grid[min(c + 1, cols - 1), r] - grid[max(c - 1, 0), r])
+            up_it = unit(grid[c, 1] - grid[c, 0])
+            normal = unit(np.cross(along_it, up_it))
+            normal *= np.sign(normal @ (grid[c, r] - middle))
+            under.append(grid[c, r] + (GAP / 2 + OVER) * ((c == cols - 1) * along_it - up_it) - DEPTH * normal)
+        else:
+            u, v, h = seen[c, r]
+            top, end = r == n - 1, c == cols - 1
+            under.append(lift(np.array([[u + end * (GAP / 2 + OVER), v - top * DEPTH]]),
+                              h - (GAP / 2 + OVER if top else 0.06))[0])
+    under = np.array(under)
+    under[[0, -1], 0] = 0  # on the car's middle
+    verts = np.vstack([skin, under])
+    ways = {(f[i], f[(i + 1) % 3]) for f in faces for i in range(3)}
+    lips, trims, sharp = [], [], []
+    for i in range(len(rim) - 1):
+        a, b = (rim[i][0] * n + rim[i][1], rim[i + 1][0] * n + rim[i + 1][1])
+        ua, ub = len(skin) + i, len(skin) + i + 1
+        if (a, b) not in ways:
+            a, b, ua, ub = b, a, ub, ua
+        (trims if rim[i][0] == rim[i + 1][0] == cols - 1 else lips).extend([(b, a, ua), (b, ua, ub)])
+        sharp.append((a, b))
+    on_middle = np.abs(verts[:, 0]) < 1e-9
+    twin = np.where(on_middle, np.arange(len(verts)), len(verts) + np.cumsum(~on_middle) - 1)
+    verts = np.vstack([verts, (verts * [-1, 1, 1])[~on_middle]])
+    faces, lips, trims = (group + [tuple(int(twin[i]) for i in f)[::-1] for f in group] for group in (faces, lips, trims))
+    sharp += [(twin[a], twin[b]) for a, b in sharp]
+    part = built(name, verts, [(faces, 'paint', False), (lips, 'paint', True), (trims, 'black', True)], sharp,
+                 np.zeros(len(verts), bool), False)
+    part['joins'] = 1
+    print(f'{name}: {len(faces)} triangles in {n - 1} rows and {2 * (cols - 1)} columns, and {len(lips) + len(trims)} in its rolled edges')
+    return [part]
 
 
 class Back(Source):
@@ -681,17 +829,11 @@ for colour, lens in (('dark', '~blinker_dark'), ('amber', '~blinker_amber')):
                   joins=False, limit=24)
 made += panel(shell, seams, 'foglight', 'reverse', FRONT_VIEW, ['~fog'], pair=True, order=2, sunk=0.012,
               joins=False, limit=24)
-# The rear bumper, unrolled round its corner: its left half, from the middle of its lower edge round to the arch,
-# up the arch's lip and back along the brink of its upper face. The black mesh in its lower corner is a hole with
-# a flat black back. Painted.
-made += panel(Even(shell), seams, 'body_bumper_rear', 'paint', REAR_VIEW,
-              ['rear_bumper_low', '~-arch_rear_low', ('-rear_crest', 0.0, 0.0), [(0.0, 0.10), (0.0, -0.27)]],
-              mirror=True, without=['rear_plate'], openings=[['~rear_vent']], sunk=0.06, tolerance=0.0025,
-              limit=700, picture=picture('bumper_rear'))
-made += panel(Even(tail), seams, 'body_bumper_rear', 'paint', 'top',
-              ['rear_crest', '-rear_shelf', [(0.0, -2.03), (0.0, -2.19)]], mirror=True, limit=200)
-made += panel(whole, seams, 'body_bumper_rear', 'black', REAR_VIEW, ['rear_vent'], mirror=True, rolled=False,
-              order=1, lowest=True, limit=24)
+# The rear bumper, unrolled round its corner: one plain skin, as the car's is (Simon, 2026-12-03: even the bumper out,
+# its holes may go). Its section is the source's own at the corner, where nothing is let into it; behind the car
+# it has columns every 7.5 cm, round the corner every 4.
+made += plain_bumper('body_bumper_rear', REAR_VIEW, 'rear_bumper_low', 'rear_shelf', 'arch_rear_low', (0.64, 0.75),
+                     [*np.linspace(0, 0.45, 7), *np.linspace(0.45, 0.76, 9)[1:]])
 joined(made)
 # Where three or four panels meet, their rolled edges' ends are put in one place: the foot of the A-pillar (wing,
 # scuttle, roof), the bonnet's rear corner (bonnet, wing, scuttle), the front door's lower front corner on the

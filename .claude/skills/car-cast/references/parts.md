@@ -111,6 +111,18 @@ design). A brake duct is an opening with a back (references/method.md, "Mistakes
 in `without`. The number plate's recess in the rear bumper is a brink `('-plate_recess', 0.002, 0.03)` round a
 floor of its own, as on a tailgate: the user asked for it sharp and rectangular.
 
+A painted bumper that is to be plain where the source has things let into it (the Volpe's rear one: a number
+plate's recess, sunk panels) is neither: `plain_bumper()` in the Volpe's recipe builds it as one skin on a net of
+rows along it and columns across it, from the lower seam over the brink to the seam of the upper face. It measures
+only what is whole all along the bumper (two belts, above and below what is let in) and the section where nothing
+is let in, and stretches the section between the belts, since a bumper leans in more behind the car than along
+its flank. Two things went wrong before that, and both look like a lumpy bumper:
+
+- A smooth surface in panel()'s net, which grows where it is furthest off, comes out mottled: neighbouring
+  points' normals stood 2-5 degrees apart at one height. A surface with one section needs rows and columns.
+- One section all along, hung on the brink's seam, stood up to 9 cm off the source at the lower edge, and its
+  face and upper face, two pieces from two sources, stood 2-13 mm apart along the brink.
+
 **Grille** — `'front'`, `mirror=True`, `order=1`, `joins=False`, black, with an opening for each lamp and
 `sunk=0.06` (lamps stand upright in a grille that leans, up to 6 cm behind it at their lower edges). With the
 lamps out of it a grille is slats and gaps, and a plane is all that can be told of it. The outer lamp's opening
