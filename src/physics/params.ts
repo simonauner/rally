@@ -583,15 +583,16 @@ export function brenner5t(): CarParams {
 
 /**
  * Class 2: a fictional Japanese two-door coupé with a boxer engine, low centre of mass and soft suspension. Stable
- * and forgiving over bumps, and pulls evenly out of corners. Weight and engine follow the original from 1999:
- * 1,260 kg, 206 kW at 6,500 rpm and 352 Nm at 4,000 rpm. The dimensions follow the car's model
- * (blender/soraTurbo/): 4.36 × 1.83 × 1.42 m with the wide wings, wheelbase 2.525 m, track 1.52 m, and wheels
- * 0.67 m across, larger than the original's 205/50 R16.
+ * and forgiving over bumps, and pulls evenly out of corners. Weight, track, tyres, engine and gearing follow the
+ * original two-door from 1997: 1,240 kg, 205/50 R16 tyres on a 1.47 m track, 206 kW at 6,500 rpm and 343 Nm at
+ * 4,000 rpm through five close gears and a 4.444 final drive, 35 % of the torque to the front. Its length, width
+ * and height (4.34 × 1.69 × 1.405 m) are within 4 cm of the car's model (blender/soraTurbo/), which gives the
+ * wheelbase (2.525 m, the original's 2.52), the axles' places and the body's box.
  */
 export function soraTurbo(): CarParams {
   const p = henryTurbo4x4();
-  const mass = 1260;
-  const R = 0.333;
+  const mass = 1240;
+  const R = 0.3057;
   const cg = 0.47;
   const wheelbase = 2.525;
   return {
@@ -599,34 +600,39 @@ export function soraTurbo(): CarParams {
     name: 'Sora 2.0 Turbo',
     mass,
     // The boxer sits low and between the axles: lower yaw inertia than the other 4WD saloons.
-    inertia: boxInertia(mass, 4.36, 1.83, 1.42, 0.75),
+    inertia: boxInertia(mass, 4.34, 1.69, 1.405, 0.75),
     cgHeight: cg,
     wheelRadius: R,
     wheelbase,
-    trackFront: 1.52,
-    // The wheel centres as in the model: 1.083 m ahead of and 1.442 m behind the centre of gravity.
-    wheels: wheelsAt(R - cg + 0.125, 0.76, 0.76, 1.083, -1.442),
-    // As the model, bumpers included: 2.01 m forward, 2.35 m back, body sides 0.916 m out, roof 0.93 m above the
+    trackFront: 1.47,
+    // The wheel centres: 1.083 m ahead of and 1.442 m behind the centre of gravity, as the model's arches, on the
+    // original's track (1.47 m front, 1.46 m rear).
+    wheels: wheelsAt(R - cg + 0.125, 0.735, 0.73, 1.083, -1.442),
+    // As the model, bumpers included: 1.97 m forward, 2.33 m back, body sides 0.842 m out, roof 0.90 m above the
     // centre of gravity.
-    body: { halfX: 0.916, halfZ: 2.18, centerZ: -0.17, bottomY: -0.3, topY: 0.93 },
+    body: { halfX: 0.842, halfZ: 2.149, centerZ: -0.181, bottomY: -0.3, topY: 0.904 },
     // Stiffer rear bar and more rear brake so it turns in on the brakes without the handbrake.
     susp: { ...p.susp, kFront: 30000, kRear: 27000, bump: 2500, rebound: 4000, arbFront: 11000, arbRear: 14000 },
     brake: { ...p.brake, bias: 0.6 },
-    // Quicker, wider steering, looser axle diffs and a slightly rear-biased centre diff: it rotates on a lift instead
-    // of pulling straight on. More rear bias or open diffs make it spin at the start under full throttle.
+    // Quicker, wider steering and looser axle diffs: it rotates on a lift instead of pulling straight on. The
+    // centre diff sends 35 % forwards, as the original's does left alone.
     steer: { ...p.steer, maxAngle: 0.55, rate: 2.2, centerRate: 3.6 },
     diff: { lock: 0.25, preload: 40 },
-    frontShare: 0.4,
+    frontShare: 0.35,
     centerDiff: { lock: 0.4, preload: 70 },
     // The wide tyres: without them the heavier car corners at a lower g than the small Ljungs.
     gripScale: 1.04,
     engine: {
       ...p.engine,
-      curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 5000, 6000, 6800, 7200],
-      curveNm: [115, 150, 230, 310, 340, 352, 345, 325, 295, 225],
-      // The road version of the original: 1.1 bar from 3,000 rpm.
-      turbo: { ...p.engine.turbo!, bar: 1.1 },
+      limiterRpm: 7800,
+      // 343 Nm at 4,000 rpm and 303 Nm at 6,500 (206 kW) are the original's figures; the rest is drawn through them.
+      curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 5000, 6000, 6500, 7000, 7800, 8200],
+      curveNm: [115, 150, 225, 300, 332, 343, 338, 318, 303, 280, 235, 190],
+      // The road version of the original: 1.07 bar from 3,000 rpm.
+      turbo: { ...p.engine.turbo!, bar: 1.07 },
     },
+    // The original's five close ratios.
+    gearbox: { ...p.gearbox, ratios: [3.083, 2.062, 1.545, 1.151, 0.825], reverse: 3.416, final: 4.444, upshiftRpm: 7300 },
     // White dial with black numbers and an orange needle; red zone from 8000 as on the original.
     gauges: {
       rpmMax: 10000,

@@ -64,11 +64,12 @@ for (const [surface, tyre, lo, hi] of [
   // About 80 ms locally and up to 400 ms on a shared CI runner, so the budget only catches big slowdowns.
   check('specs: fast enough for the menu', ms < 1000, `${ms.toFixed(0)} ms`);
 }
-// Every selectable car must be drivable: reaches 100 and has a reasonable top speed.
+// Every selectable car must be drivable: reaches 100 and has a reasonable top speed. The upper limit leaves room for
+// the Sora, whose original does some 245 km/h on its gearing.
 for (const m of CARS) {
   const p = m.make();
   const s = carSpecs(p);
-  check(`specs: ${p.name}`, s.zeroTo100 < 15 && s.topSpeedKmh > 150 && s.topSpeedKmh < 240, `${(s.powerKw * 1.36).toFixed(0)} hp, 0-100 ${s.zeroTo100.toFixed(1)} s, ${s.topSpeedKmh.toFixed(0)} km/h`);
+  check(`specs: ${p.name}`, s.zeroTo100 < 15 && s.topSpeedKmh > 150 && s.topSpeedKmh < 250, `${(s.powerKw * 1.36).toFixed(0)} hp, 0-100 ${s.zeroTo100.toFixed(1)} s, ${s.topSpeedKmh.toFixed(0)} km/h`);
 }
 
 // Class 2 is a clear step up: 4–5 kg/hp and quicker to 100 than every class 1 car.

@@ -6,22 +6,22 @@ import type { BodyShape } from './shape';
  * dimensions.
  */
 export const soraTurbo: BodyShape = {
-  halfX: 0.916,
-  bottom: -0.33,
-  nose: 2.008,
-  tail: -2.351,
+  halfX: 0.842,
+  bottom: -0.325,
+  nose: 1.968,
+  tail: -2.33,
   belt: 0.43,
-  roof: 0.93,
-  screen: [0.858, -0.05],
-  backlight: [-1.877, -1.3],
-  cabinHalfX: 0.79,
-  archY: -0.153,
-  archR: [0.36, 0.36],
-  doorSeams: [-0.63],
-  tailY: [0.197, 0.32],
-  tailX: 0.34,
-  tailOuterX: 0.815,
-  bumperY: [-0.13, -0.12],
-  hoodScoopZ: [1.1, 1.36], // the scoop moulded into the bonnet
-  modelUnderbody: true, // blender/soraTurbo/underbody.py
+  roof: 0.904,
+  screen: [0.73, 0.02],
+  backlight: [-1.79, -1.2],
+  cabinHalfX: 0.7,
+  archY: -0.162,
+  archR: [0.35, 0.35],
+  doorSeams: [-0.69],
+  tailY: [0.256, 0.334], // the red upper half of each lamp
+  tailX: 0.42,
+  tailOuterX: 0.8,
+  bumperY: [-0.08, -0.07],
+  hoodScoopZ: [0.85, 1.27], // the scoop bonded onto the bonnet
+  modelUnderbody: true, // blender/soraTurbo/cast_body.py hangs it under the car
 };
