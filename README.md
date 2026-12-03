@@ -230,8 +230,11 @@ The Henry is a high-resolution AI-generated mesh (1.4 million faces) brought dow
 the open side windows glazed, the hidden cabin and underbody deleted, Meshy's dents flattened by feature-preserving
 denoising, then decimated with symmetry. Doors, black bumpers and boot lid dent separately; four round headlamps,
 blinkers and tail lamps are units, with mud flaps behind the rear wheels and white eight-spoke rims.
-The Henry 2.0 Turbo 4x4 is built from modules (`blender/henryTurbo4x4/build.py`): four doors that dent separately (`body_door_front…`,
-`body_door_rear…`), louvred bonnet vents, a small black boot spoiler (`wing`) and gold eight-spoke rims.
+The Henry 2.0 Turbo 4x4 is cast the same way as the Ljung 1600 S below (`blender/henryTurbo4x4/cast_body.py`): four doors,
+wings, bonnet, boot lid and roof that dent separately, painted bumpers, the lamps cast in the front face and round the
+rear corners, the low wing over the boot lid's rear edge (`wing`) and lattice rims. Its source is the road car: the
+sunroof it has is left off. Where the source shows no shut line the recipe places one and says so.
+`henryTurbo4x4.blend` is that recipe's output and is not edited.
 The Ljung 1600 S is built from scratch as panels cast from its high-resolution AI-generated source
 (`blender/ljung1600/cast_body.py`, with the method in `blender/cast.py`): every panel of the body, the glass, the bumpers
 and the lamps are meshes of their own, measured on the source inside its seams, and the strip, the mouldings, the
