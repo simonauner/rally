@@ -44,7 +44,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cast import (CHUNKS, Source, box, built, collection, crossing, joined, laid, panel, reference,  # noqa: E402
+from cast import (Source, box, built, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, turned)
 from patch import frame, inside, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
@@ -525,40 +525,10 @@ for colour, round_it, even in (('tail', ['tail_lamp_inner', 'tail_lamp_low', '-t
                   joins=False, limit=80)
 joined(made)
 
-
-def met(point, reach=0.012):
-    """Where three or four panels meet in one point (car x, y, z, on the left side: the right side's is done
-    with it), the ends of their rolled edges are all put in one place: of each panel the one end nearest the
-    point (two ends of one panel in one place would leave a face without area). joined() brings two panels'
-    ends together where each is the other's nearest, which at such a point leaves each panel's end on its own."""
-    for side in (1, -1):
-        at, ends = np.array([side * point[0], -point[2], point[1]]), []
-        for obj in dict.fromkeys(o for o in made if o.get('joins', 1)):
-            me = obj.data
-            lip = np.array([f.value for f in me.attributes['lip'].data])
-            faces = np.array([f.vertices[:] for f in me.polygons])
-            low = np.setdiff1d(faces[lip], faces[~lip])  # the points a rolled edge ends on
-            co = np.array([v.co for v in me.vertices])
-            away = np.linalg.norm(co[low] - at, axis=1)
-            if len(low) and away.min() < reach:  # a glass alone has no rolled edge
-                ends.append((obj, co, low[[away.argmin()]]))
-        if len(ends) > 1:
-            middle = np.vstack([co[near] for _, co, near in ends]).mean(axis=0)
-            for obj, co, near in ends:
-                co[near] = middle
-                obj.data.vertices.foreach_set('co', co.ravel())
-                obj.data.update()
-                start = 0  # as joined() does: a part added to the object later is built of what CHUNKS keeps
-                for chunk in CHUNKS[obj.name]:
-                    chunk[0][:] = co[start:start + len(chunk[0])]
-                    start += len(chunk[0])
-            print(f'{len(ends)} panels\' rolled edges put together at {point} ' + ('left' if side > 0 else 'right'))
-
-
 # The foot of the A-pillar (door, wing and roof), the windscreen's lower corner (cowl and roof) and the foot of the
 # C-pillar (door, roof, deck and rear wing).
 for point in ((0.781, 0.326, 0.496), (0.7095, 0.398, 0.4636), (0.7655, 0.36, -1.579)):
-    met(point)
+    met(made, point)
 
 # The boot lid's points where the block and the notch are leave the source by design: marked as carried on under
 # a detail, so that blender/cast_check.py measures them apart.
