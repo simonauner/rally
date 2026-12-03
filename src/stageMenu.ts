@@ -1,3 +1,4 @@
+import type { CareerState } from './account/protocol';
 import { CHAMPIONSHIPS, championshipKm, championshipUnlocked, hasWon, unlockHint, type ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
@@ -26,6 +27,24 @@ const creditText = (credit: string) => t(credit, CREDIT_PHRASES.reduce((s, [from
 const km = (kilometres: number) => `${decimal(kilometres)} km`;
 
 /**
+ * The stages per championship: each stage under the first championship it is run in (class 2 lists only its new
+ * stages), and a won championship also its whole special stages.
+ */
+function stageGroups(career: CareerState) {
+  const listed = new Set<string>();
+  return CHAMPIONSHIPS.map((c) => {
+    const legs = c.legs.filter((leg) => !listed.has(leg));
+    legs.forEach((leg) => listed.add(leg));
+    if (hasWon(career, c)) legs.push(...FULL_STAGES.filter((f) => f.legs!.every((leg) => c.legs.includes(leg))).map((f) => f.name));
+    return { c, legs };
+  }).filter((g) => g.legs.length > 0);
+}
+
+/** How many stages the career can drive as single stages. */
+export const unlockedStageCount = (career: CareerState) =>
+  stageGroups(career).reduce((n, g) => n + (championshipUnlocked(career, g.c) ? g.legs.length : 0), 0);
+
+/**
  * Picks a stage in two steps: first the championship it belongs to, then the stage, with the best time per
  * stage. `extra` adds text after the time. Null = Tillbaka from the first step.
  * Stages in championships not yet unlocked in the career are shown locked. A won championship also lists its
@@ -38,14 +57,7 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
     const url = stageImage(s.name);
     if (url) new Image().src = url;
   }
-  // Each stage is listed under the first championship it is run in; class 2 shows only its new stages.
-  const listed = new Set<string>();
-  const groups = CHAMPIONSHIPS.map((c) => {
-    const legs = c.legs.filter((leg) => !listed.has(leg));
-    legs.forEach((leg) => listed.add(leg));
-    if (hasWon(career, c)) legs.push(...FULL_STAGES.filter((f) => f.legs!.every((leg) => c.legs.includes(leg))).map((f) => f.name));
-    return { c, legs };
-  }).filter((g) => g.legs.length > 0);
+  const groups = stageGroups(career);
   for (;;) {
     const id = await showMenu<string>({
       title,

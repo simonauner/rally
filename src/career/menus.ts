@@ -5,11 +5,12 @@ import { caughtUp, syncNow } from "../account/sync";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
 import { applause, coins, showMenu } from "../menu";
+import { kbdHtml, keysFor } from "../keybinds";
 import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES } from "../images";
 import { CARS, type CarModel } from "../physics/params";
 import { STAGES, type StageDef } from "../physics/stage";
-import { pickStage, stagePreviewHtml, stageTitle } from "../stageMenu";
+import { pickStage, stagePreviewHtml, stageTitle, unlockedStageCount } from "../stageMenu";
 import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
 import { forcedWeather, pickSetting, pickTyre } from "../tyreMenu";
@@ -31,17 +32,14 @@ import {
   levelOf,
   localDay,
   logged,
-  MEDALS,
   prizeFor,
   stageTargets,
   tierOf,
   STREET_CARS,
-  TIER_PRIZE,
   upgradesFor,
   settingOf,
   type Upgrade,
   type BuyResult,
-  type Tier,
 } from "./career";
 import {
   afterLeg,
@@ -226,12 +224,12 @@ export async function careerMenu(
                 }
               : {
                   label: t("Mästerskap", "Championships"),
-                  detail: `${t("upp till", "up to")} ${formatMoney(Math.max(...CHAMPIONSHIPS.map((ch) => championshipMedals(ch, settings.difficulty, hasWon(career, ch, settings.difficulty))[0]!.prize)))}`,
+                  detail: `${CHAMPIONSHIPS.filter((ch) => hasWon(career, ch)).length}/${CHAMPIONSHIPS.length} ${t("vunna", "won")}`,
                   value: "champ",
                 },
             {
               label: t("Enstaka lopp", "Single stage"),
-              detail: `${t("upp till", "up to")} ${formatMoney(MEDALS[0].prize * Math.max(...Object.keys(career.garage).map((car) => TIER_PRIZE[tierOf(car)])))}`,
+              detail: `${unlockedStageCount(career)} ${t("upplåsta", "unlocked")}`,
               value: "stage",
             },
             {
@@ -294,7 +292,10 @@ export async function careerMenu(
   }
 }
 
-/** The championships: first the class, then the championship within it. */
+/**
+ * The championships, one class at a time with arrows to change class, as the stages before a championship. Starts in
+ * the lowest class with a championship left to win.
+ */
 async function championshipMenu(
   career: CareerState,
   pick: Pick,
@@ -302,8 +303,29 @@ async function championshipMenu(
   scenery: Scenery,
 ): Promise<Launch | null> {
   const tiers = [...new Set(CHAMPIONSHIPS.map((ch) => ch.tier))];
+  let i = tiers.findIndex((n) => CHAMPIONSHIPS.some((ch) => ch.tier === n && !hasWon(career, ch)));
+  if (i < 0) i = tiers.length - 1;
+  let last: string | undefined;
+  const menu = document.getElementById("menu")!;
   for (;;) {
-    const tier = await showMenu<Tier | 0>({
+    const tier = tiers[i]!;
+    // The class changes by closing the menu with "<" or ">" and opening it again with the same title, which stays put.
+    let turn!: (v: string) => void;
+    const turned = new Promise<string>((r) => (turn = r));
+    const click = (e: MouseEvent) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tier]");
+      if (el) turn(el.dataset.tier!);
+    };
+    // Captured before the menu's own listener; the gear keys, so a gamepad's LB/RB change class too (see gamepad.ts).
+    const key = (e: KeyboardEvent) => {
+      if (keysFor("shiftDown").includes(e.code)) turn("<");
+      else if (keysFor("shiftUp").includes(e.code)) turn(">");
+    };
+    menu.addEventListener("click", click);
+    addEventListener("keydown", key, true);
+    // Arrows as in the stage browser; no <button> since showMenu turns every button in the menu into a menu item.
+    const nav = tiers.length > 1 ? `<span class="leg-nav"><span data-tier="<">‹</span>${classLabel(tier)}<span data-tier=">">›</span></span>` : classLabel(tier);
+    const id = await showMenu<string>({
       title: t("Mästerskap", "Championships"),
       side: true,
       body: `<div>${t(
@@ -311,67 +333,34 @@ async function championshipMenu(
         "Several stages in a row with the same car against a field of other drivers. Damage carries over between the stages; you can service between them and repair the car if you need to. Each class has its own championships, and only cars in the class may enter.",
       )}</div>`,
       items: [
-        ...tiers.map((n) => {
-          const list = CHAMPIONSHIPS.filter((ch) => ch.tier === n);
-          const cars = CARS.map(nameOf)
-            .filter((car) => tierOf(car) === n)
-            .join(", ");
-          return tierUnlocked(career, n)
-            ? {
-                label: classLabel(n),
-                note: cars,
-                detail: `${list.filter((ch) => hasWon(career, ch)).length}/${list.length} ${t("vunna", "won")}`,
-                value: n,
-              }
-            : {
-                label: classLabel(n),
-                note: cars,
-                detail: `${t("vinn", "win")} ${CHAMPIONSHIPS.slice(
-                  0,
-                  CHAMPIONSHIPS.findIndex((ch) => ch.tier === n),
-                )
-                  .filter((ch) => !hasWon(career, ch))
-                  .map((ch) => tn(ch.name))
-                  .join(t(" och ", " and "))}`,
-                value: n,
-                locked: true,
-              };
-        }),
-        { label: t("← Tillbaka", "← Back"), value: 0 },
-      ],
-      cancel: 0,
-    });
-    if (!tier) return null;
-    if (!tierUnlocked(career, tier)) continue;
-    const launch = await tierMenu(tier, career, pick, showCar, scenery);
-    if (launch) return launch;
-  }
-}
-
-/** The championships in a class. Null = back to the classes. */
-async function tierMenu(
-  tier: Tier,
-  career: CareerState,
-  pick: Pick,
-  showCar: ShowCar,
-  scenery: Scenery,
-): Promise<Launch | null> {
-  for (;;) {
-    const id = await showMenu<string>({
-      title: classLabel(tier),
-      side: true,
-      items: [
-        ...CHAMPIONSHIPS.filter((ch) => ch.tier === tier).map((ch) =>
-          championshipUnlocked(career, ch)
-            ? { label: tn(ch.name), note: championshipNote(career, ch), image: CHAMPIONSHIP_IMAGES[ch.id], value: ch.id }
-            : { label: tn(ch.name), note: championshipNote(career, ch), image: CHAMPIONSHIP_IMAGES[ch.id], value: ch.id, locked: true },
-        ),
+        ...CHAMPIONSHIPS.filter((ch) => ch.tier === tier).map((ch) => ({
+          label: tn(ch.name),
+          note: championshipNote(career, ch),
+          image: CHAMPIONSHIP_IMAGES[ch.id],
+          value: ch.id,
+          locked: !championshipUnlocked(career, ch),
+        })),
         { label: t("← Tillbaka", "← Back"), value: "" },
       ],
+      initial: last,
       cancel: "",
+      until: turned,
+      subheading: `${nav}<span class="hint">${
+        tierUnlocked(career, tier)
+          ? `${kbdHtml(keysFor("shiftDown"))} ${kbdHtml(keysFor("shiftUp"))} ${t("byter klass", "changes class")}`
+          : `${t("Låst", "Locked")}: ${t("vinn", "win")} ${CHAMPIONSHIPS.filter((ch) => ch.tier < tier && !hasWon(career, ch)).map((ch) => tn(ch.name)).join(t(" och ", " and "))}`
+      }</span>`,
     });
+    menu.removeEventListener("click", click);
+    removeEventListener("keydown", key, true);
+    if (id === "<" || id === ">") {
+      i = (i + (id === ">" ? 1 : -1) + tiers.length) % tiers.length;
+      last = undefined;
+      continue;
+    }
     const def = championshipById(id);
     if (!def) return null;
+    last = id;
     if (!championshipUnlocked(career, def)) continue;
     const launch = await startChampionship(def, career, pick, showCar, scenery);
     if (launch) return launch;

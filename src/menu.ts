@@ -57,6 +57,8 @@ export interface MenuOptions<T> {
   heading?: string;
   /** Small text in the bottom right corner of the screen, e.g. version. */
   footer?: string;
+  /** A heading of its own between the text and the choices (HTML), e.g. the championships' class picker. */
+  subheading?: string;
   /** A text field below the text, with `value` filled in; onDone gets what was typed when the menu closes. */
   input?: { placeholder: string; value?: string; onDone: (value: string) => void };
   /** The choice highlighted when the menu opens; otherwise the first. */
@@ -169,6 +171,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       <h1>${opts.title}</h1>
       ${opts.subtitle ? `<div class="subtitle">${opts.subtitle}</div>` : ''}
       ${opts.body ? `<div class="body">${opts.body}</div>` : ''}
+      ${opts.subheading ? `<h2 class="subheading">${opts.subheading}</h2>` : ''}
       ${opts.input ? `<input type="text" autocomplete="off" spellcheck="false" placeholder="${opts.input.placeholder}" />` : ''}
       ${opts.itemsInAside ? '' : items}
     </div>
