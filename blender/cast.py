@@ -266,7 +266,7 @@ def levelled(values, keep, sigma):
 
 
 def fitted(source, name, view, side, outline, openings=(), without=(), detail=0.005, picture=None, order=None,
-           lowest=False, swept=False):
+           lowest=False, swept=False, even=0.02):
     """A panel's surface, as a function from 2D points to heights: see the module's docstring. With `picture`, a map
     of what the surface leaves of the source is saved there: grey where they agree, lighter where the source stands
     above it and darker where it lies under, +-5 mm from black to white, red where the source was left out as a
@@ -279,7 +279,9 @@ def fitted(source, name, view, side, outline, openings=(), without=(), detail=0.
     shoulder along its edge keeps the shoulder, as the source has it at most places along it, and is even along
     its length. swept='curved' lets the section follow a gentle curve along it (order 2), as a car's end bows;
     swept='straight' keeps it dead straight; swept='path' lets it follow any even path (each place's median along
-    it, smoothed over 2 cm), for a bumper unrolled round its corners, which no guide line follows exactly."""
+    it, smoothed over `even`, 2 cm), for a bumper unrolled round its corners, which no guide line follows exactly.
+    A source whose bumper is lumpy along its length takes a longer `even`, with a guide that follows the bumper
+    within a centimetre or two: the path is smoothed over that length round the corners too."""
     lo = outline.min(axis=0) - 2 * FINE
     shape = np.ceil((outline.max(axis=0) + 2 * FINE - lo) / FINE).astype(int) + 1
     dense = lo + FINE * np.array(list(itertools.product(range(shape[0]), range(shape[1]))))
@@ -306,8 +308,11 @@ def fitted(source, name, view, side, outline, openings=(), without=(), detail=0.
                 known = ~np.isnan(rest)
                 if swept == 'path':
                     i = np.arange(shape[0])
-                    k = np.exp(-0.5 * (np.arange(-12, 13) / 4)**2)
-                    bend = np.convolve(np.pad(np.interp(i, i[known], rest[known]), 12, mode='edge'), k / k.sum(), mode='valid')
+                    wide = even / FINE  # the smoothing's width in cells
+                    reach = int(round(3 * wide))
+                    k = np.exp(-0.5 * (np.arange(-reach, reach + 1) / wide)**2)
+                    bend = np.convolve(np.pad(np.interp(i, i[known], rest[known]), reach, mode='edge'), k / k.sum(),
+                                       mode='valid')
                 else:
                     bend = curve @ np.linalg.lstsq(curve[known], rest[known], rcond=None)[0]
         j, there = np.arange(shape[1]), ~np.isnan(section)
@@ -456,7 +461,7 @@ def meshed(name, rims, surface, lift, tolerance, limit):
 
 def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pair=False, without=(), openings=(),
           rolled=True, sunk=0.01, trim='black', detail=0.005, tolerance=0.0015, limit=500, picture=None, order=None,
-          lowest=False, swept=False, joins=True):
+          lowest=False, swept=False, joins=True, even=0.02):
     """
     Casts the panel `name` in `colour`, seen in `view`, and links it to the collection 'Export'; a panel cast
     under a name that is there already becomes part of that object (a door's glass in its door). `round_it` is
@@ -473,8 +478,8 @@ def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pai
     given as `round_it` is: the panel ends GAP / 2 outside each, and its edge is rolled `sunk` deep into it, in
     the colour `trim` (the seal round a window's glass). rolled=False gives the panel no rolled edge at all (the
     glass in such an opening, cast to the opening's own seams). `limit` counts the whole panel's triangles.
-    `picture`, `order`, `lowest` and `swept` are fitted()'s; a panel cast with `lowest` is not the source's surface
-    anywhere, and all its points are marked 'bridged'. joins=False is for a part that stands proud of its
+    `picture`, `order`, `lowest`, `swept` and `even` are fitted()'s; a panel cast with `lowest` is not the source's
+    surface anywhere, and all its points are marked 'bridged'. joins=False is for a part that stands proud of its
     neighbours or back from them (a bumper, a grille): joined() leaves it where it is, and the object gets the
     property 'joins' as 0 for blender/cast_check.py, which then looks for no flush seam round it.
     """
@@ -509,10 +514,11 @@ def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pai
     loops = [(*sparse(outline, kinds, 1.5 * gap.max()), way) for outline, kinds, way in loops]
     rings = [flat(seams[ring])[0] for ring in without]
     surface = fitted(source, name, view, side, loops[0][0], [loop[0] for loop in loops[1:]], rings, detail, picture,
-                     order, lowest, swept)
+                     order, lowest, swept, even)
     rims = [inset(outline, way * gap[kinds], surface) for outline, kinds, way in loops]
     if len(styles) > 4:  # a rim on a brink: what lies between it and the seam is the drop, not the panel
-        surface = fitted(source, name, view, side, rims[0], rims[1:], rings, detail, picture, order, lowest, swept)
+        surface = fitted(source, name, view, side, rims[0], rims[1:], rings, detail, picture, order, lowest, swept,
+                         even)
     for rim in rims:
         assert knot(rim) is None, f'{name}: a rim crosses itself at {knot(rim).round(3)} in its view'
     pts, tri = meshed(name, rims, surface, lift, tolerance, limit // 2 if mirror else limit)
