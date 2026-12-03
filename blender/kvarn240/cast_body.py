@@ -44,7 +44,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cast import (Source, box, built, collection, crossing, joined, laid, panel, reference,  # noqa: E402
+from cast import (CHUNKS, Source, box, built, collection, crossing, joined, laid, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, turned)
 from patch import frame, inside, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
@@ -78,12 +78,15 @@ MEASURED = {
     # averaged over the car's two sides and 1.5 cm along the seam first, and checked against maps.
     #
     # The front door's shut lines, from below the sill's line up. The front one ends on the shoulder at the foot
-    # of the A-pillar; the rear one runs on up the middle of the B-pillar, a flat band 9.4 cm wide with no line
-    # in it (PLACED above y = 0.36: the band's middle).
+    # of the A-pillar, at (x, y, z) = (0.781, 0.326, 0.496), where the wing's rear edge ('pillar_foot') and the
+    # pillar's outer edge ('gutter') start: the three panels there meet in one point. (The wing's edge first met
+    # this line at y = 0.30 and ran a centimetre beside it up to here, which left the roof's panel a sliver
+    # between the two, 4 cm long, that did not close.) The rear one runs on up the middle of the B-pillar, a
+    # flat band 9.4 cm wide with no line in it (PLACED above y = 0.36: the band's middle).
     'door_front': ('side', [(0.470, -0.30), (0.475, -0.27), (0.479, -0.24), (0.484, -0.20), (0.489, -0.16),
                             (0.4935, -0.12), (0.4985, -0.08), (0.504, -0.04), (0.510, 0.0), (0.510, 0.04),
                             (0.5085, 0.08), (0.5135, 0.12), (0.513, 0.16), (0.512, 0.20), (0.5075, 0.24),
-                            (0.503, 0.28), (0.501, 0.30), (0.4975, 0.32), (0.494, 0.34), (0.492, 0.36)]),
+                            (0.503, 0.28), (0.501, 0.30), (0.4975, 0.32), (0.4965, 0.326)]),
     'door_mid': ('side', [(-0.393, -0.30), (-0.393, -0.24), (-0.388, -0.20), (-0.387, -0.16), (-0.3855, -0.12),
                           (-0.3825, -0.08), (-0.3795, -0.04), (-0.3795, 0.0), (-0.3745, 0.04), (-0.374, 0.08),
                           (-0.374, 0.12), (-0.375, 0.16), (-0.3745, 0.20), (-0.378, 0.24), (-0.383, 0.28),
@@ -95,17 +98,21 @@ MEASURED = {
                       (0.38, -0.271), (0.50, -0.271), (0.62, -0.2705), (0.68, -0.269), (0.70, -0.269)]),
     # The roof's edge, seen from above: from the A-pillar's foot up the pillar's outer edge, along the roof and
     # down the C-pillar's. No trough: the roof and the pillars end on a brink over the doors' frames, and this
-    # line lies 4 mm inside the brink (the place the height drops fastest across it). It ends at the rear door
-    # frame's lower corner on the shoulder; the last point runs it on.
+    # line lies 4 mm inside the brink (the place the height drops fastest across it). It starts where the front
+    # door's shut line ends, and between z = 0.44 and 0.38 it is evened out: the brink as found steps 12 mm in
+    # there, beside the mirror's foot, and the door's and the pillar's edges ended 5 mm apart at the step. It
+    # ends on the rear door frame's lower corner on the shoulder, (0.7655, 0.36, -1.579), where the line under
+    # the frame ('dogleg') ends and the two lines across the C-pillar's foot start ('c_foot', 'c_shoulder'): the
+    # door, the roof, the deck and the rear wing meet in that point.
     'gutter': ('top', [(x - 0.004, z) for x, z in [
-        (0.788, 0.52), (0.785, 0.50), (0.783, 0.48), (0.7805, 0.46), (0.778, 0.44), (0.777, 0.42), (0.775, 0.40),
-        (0.763, 0.38), (0.760, 0.36), (0.757, 0.34), (0.753, 0.32), (0.743, 0.30), (0.736, 0.28), (0.7305, 0.26),
+        (0.785, 0.496), (0.783, 0.48), (0.7805, 0.46), (0.776, 0.44), (0.771, 0.42), (0.766, 0.40),
+        (0.762, 0.38), (0.760, 0.36), (0.757, 0.34), (0.753, 0.32), (0.743, 0.30), (0.736, 0.28), (0.7305, 0.26),
         (0.725, 0.24), (0.7165, 0.22), (0.7085, 0.20), (0.7015, 0.18), (0.6945, 0.16), (0.6865, 0.14),
         (0.677, 0.12), (0.6705, 0.10), (0.666, 0.08), (0.6635, 0.06), (0.662, 0.04), (0.661, 0.02), (0.661, 0.0),
         (0.6595, -0.05), (0.6585, -0.15), (0.658, -0.25), (0.657, -0.35), (0.6575, -0.50), (0.657, -0.65),
         (0.658, -0.80), (0.6595, -0.95), (0.661, -1.05), (0.662, -1.10), (0.664, -1.15), (0.669, -1.20),
         (0.675, -1.25), (0.690, -1.30), (0.712, -1.35), (0.730, -1.40), (0.7435, -1.45), (0.7585, -1.50),
-        (0.767, -1.54), (0.7695, -1.56), (0.7695, -1.58), (0.7695, -1.60)]]),
+        (0.767, -1.54), (0.7695, -1.56), (0.7695, -1.579)]]),
     # The bonnet's side shut line, in the bonnet's own view: along the wing's top and down the nose to the
     # lamp's upper inner corner. Its first two points and its last run it on.
     'bonnet_edge': (BONNET_VIEW, [(-0.688, -0.13), (-0.685, -0.17), (-0.682, -0.21), (-0.680, -0.25), (-0.6745, -0.29), (-0.6725, -0.33),
@@ -121,9 +128,10 @@ MEASURED = {
                             (0.38, 0.7385), (0.44, 0.734), (0.50, 0.727), (0.54, 0.706), (0.58, 0.685),
                             (0.62, 0.665), (0.66, 0.640), (0.70, 0.605), (0.72, 0.585), (0.74, 0.565),
                             (0.76, 0.545)]),
-    # The same line on outwards: the wing's rear upper edge, over the shoulder and down to the door's shut line
-    # at y = 0.30. In the wing's unrolled view, since it turns over the shoulder; read off the same map.
-    'pillar_foot': (WING_VIEW, [(0.495, 0.266), (0.508, 0.2864), (0.525, 0.2982), (0.565, 0.3173), (0.605, 0.3399),
+    # The same line on outwards: the wing's rear upper edge, over the shoulder to the end of the door's shut
+    # line. In the wing's unrolled view, since it turns over the shoulder; read off the same map, but for its
+    # first 3 cm, which are PLACED: on the map the line runs on to the flank at y = 0.30.
+    'pillar_foot': (WING_VIEW, [(0.4965, 0.2964), (0.510, 0.2975), (0.525, 0.2982), (0.565, 0.3173), (0.605, 0.3399),
                                 (0.64, 0.3642), (0.665, 0.39), (0.685, 0.41)]),
     # The upper edge of the car's front face, under the bonnet's lip and the wings' front ends: 3 mm above where
     # the second source's front face begins (y = 0.185), level across the car and round the corner.
@@ -173,7 +181,7 @@ MEASURED = {
                            (-1.107, -0.11), (-1.094, -0.14), (-1.084, -0.17), (-1.075, -0.20), (-1.068, -0.23),
                            (-1.062, -0.26), (-1.058, -0.29)]),
     'dogleg': ('side', [(-1.15, 0.3615), (-1.22, 0.3615), (-1.30, 0.361), (-1.38, 0.361), (-1.46, 0.362),
-                        (-1.54, 0.36), (-1.572, 0.36)]),
+                        (-1.54, 0.36), (-1.579, 0.36)]),
     # The rear door's glass and the fixed quarter light behind it, each all round: the foot of the step up to
     # the frame. The quarter light's slanted rear edge is read off a map (followed, it came out 2-4 cm behind).
     'rear_glass': ('side', [(-0.4585, 0.50), (-0.4585, 0.63), (-0.458, 0.70), (-0.465, 0.725), (-0.49, 0.7375),
@@ -198,9 +206,10 @@ MEASURED = {
     'screen_lower': ('front', [(0.7095, 0.398), (0.706, 0.389), (0.69, 0.384), (0.66, 0.3825), (0.58, 0.387),
                                (0.50, 0.3925), (0.42, 0.393), (0.34, 0.396), (0.26, 0.3975), (0.18, 0.401),
                                (0.02, 0.4015), (-0.02, 0.4015)]),
-    # The foot of the A-pillar, from the windscreen's lower corner out and forwards to the wing's rear edge.
-    # PLACED, not measured: the source has no line between the cowl and the pillar.
-    'pillar_low': ('top', [(0.713, 0.468), (0.735, 0.515), (0.748, 0.55), (0.757, 0.575)]),
+    # The foot of the A-pillar, from the windscreen's lower corner (the point its two lines end on) out and
+    # forwards to the wing's rear edge. PLACED, not measured: the source has no line between the cowl and the
+    # pillar.
+    'pillar_low': ('top', [(0.7095, 0.4636), (0.735, 0.515), (0.748, 0.55), (0.757, 0.575)]),
     # The rear screen's glass seen from above, car (x, z), as the windscreen's: its upper edge, corner and side
     # down to its lower corner, and its lower edge back to the middle.
     'backlight_upper': ('top', [(-0.02, -1.372), (0.02, -1.372), (0.10, -1.367), (0.18, -1.3635), (0.34, -1.363),
@@ -210,10 +219,11 @@ MEASURED = {
     'backlight_lower': ('top', [(0.678, -1.705), (0.668, -1.713), (0.64, -1.715), (0.58, -1.7125), (0.50, -1.713),
                                 (0.42, -1.7245), (0.34, -1.734), (0.26, -1.742), (0.18, -1.747), (0.10, -1.749),
                                 (0.02, -1.75), (-0.02, -1.75)]),
-    # The foot of the C-pillar: from the shoulder in past the rear door frame's lower corner and across the
-    # pillar's foot to the rear screen's lower corner. PLACED, not measured: the pillar runs into the rear wing
-    # without a line.
-    'c_foot': ('top', [(0.82, -1.556), (0.75, -1.585), (0.73, -1.65), (0.71, -1.695), (0.685, -1.705)]),
+    # The foot of the C-pillar, in two lines from the rear door frame's lower corner: 'c_foot' in across the
+    # pillar's foot to the rear screen's lower corner, and 'c_shoulder' out over the shoulder to the roll onto
+    # the deck, which it runs past. PLACED, not measured: the pillar runs into the rear wing without a line.
+    'c_foot': ('top', [(0.7655, -1.579), (0.75, -1.5855), (0.73, -1.65), (0.71, -1.695), (0.685, -1.705)]),
+    'c_shoulder': ('top', [(0.7655, -1.579), (0.797, -1.5655), (0.82, -1.556)]),
     # The boot lid's side shut line on the deck, 0.1-0.2 mm deep, run on backwards under the wing; and its front
     # edge. The front edge is PLACED, not measured: the source shows no line between the rear screen and the lid.
     'boot_side': ('top', [(0.690, -1.78), (0.6865, -1.85), (0.6875, -1.95), (0.6835, -2.05), (0.682, -2.15),
@@ -225,7 +235,7 @@ MEASURED = {
     # in one piece, and this divides what is seen from the side from what is seen from above.
     'tail_top': (TAIL_VIEW, [(0.56, 0.2845), (0.62, 0.282), (0.68, 0.281), (0.74, 0.284), (0.78, 0.2865),
                              (0.86, 0.293), (0.94, 0.299), (1.02, 0.3045), (1.10, 0.308), (1.18, 0.3105),
-                             (1.26, 0.3135), (1.34, 0.316), (1.42, 0.319), (1.506, 0.3265)]),
+                             (1.26, 0.3135), (1.34, 0.316), (1.42, 0.319), (1.506, 0.3265), (1.54, 0.329)]),
     # The boot lid's side shut line in the lid's own view, from ahead of its front edge back along the deck, over
     # the roll at its rear edge and down the rear face past the tail lamp's upper edge: the same line as
     # 'boot_side' and 'lid_side_rear', which the deck and the rear wing take. Followed on the deck and on the
@@ -318,11 +328,13 @@ WITHOUT = {
     'handle_rear': ('side', [(-1.16, 0.215), (-0.98, 0.215), (-0.98, 0.295), (-1.16, 0.295), (-1.16, 0.215)]),
     # The wing on the boot lid with the block under its middle, seen from above, car (x, z): the Turbo's, a part
     # of its own. The lid is cast on under it as it runs ahead of it.
-    'wing_top': ('top', [(-0.02, -2.15), (0.17, -2.15), (0.17, -2.25), (0.76, -2.25), (0.76, -2.50), (-0.02, -2.50),
-                         (-0.02, -2.15)]),
+    'wing_top': ('top', [(-0.02, -2.15), (0.17, -2.15), (0.17, -2.25), (0.58, -2.25), (0.62, -2.28), (0.68, -2.31),
+                         (0.76, -2.32), (0.76, -2.50), (-0.02, -2.50), (-0.02, -2.15)]),
     # The same wing in the boot lid's view: all of the lid that the wing hides from behind and above, from 2 cm
-    # ahead of the wing's front edge to under its rear edge, across the whole car.
-    'wing_tilt': (BOOT_VIEW, [(-0.02, -1.335), (0.76, -1.335), (0.76, -1.515), (-0.02, -1.515), (-0.02, -1.335)]),
+    # ahead of the wing's front edge to under its rear edge, across the whole car. The wing's front edge sweeps
+    # back towards its ends (z = -2.265 in to x = 0.58, -2.325 at 0.68), and both outlines follow it.
+    'wing_tilt': (BOOT_VIEW, [(-0.02, -1.335), (0.56, -1.335), (0.60, -1.35), (0.64, -1.363), (0.68, -1.378),
+                              (0.76, -1.40), (0.76, -1.515), (-0.02, -1.515), (-0.02, -1.335)]),
     # The block under the wing's middle and the notch under it, on the lid's lip, in the same view: the lid is
     # cast without them (see the lid).
     'boss': (BOOT_VIEW, [(-0.02, -1.50), (0.17, -1.50), (0.17, -1.68), (-0.02, -1.68), (-0.02, -1.50)]),
@@ -390,8 +402,8 @@ made += panel(source, seams, 'body_screen', 'glass', 'front',
 # the wing, back up the pillar's outer edge, along the roof's edge over the doors, down the C-pillar's outer
 # edge to its foot, across that and up round the rear screen.
 made += panel(source, seams, 'body_roof', 'paint', 'top',
-              [[(0.0, -1.40), (0.0, 0.30)], 'screen_upper', 'pillar_low', '-pillar_foot', 'door_front', 'gutter',
-               'c_foot', '-backlight_upper'], mirror=True, tolerance=0.002, limit=1300, picture=picture('roof'))
+              [[(0.0, -1.40), (0.0, 0.30)], 'screen_upper', 'pillar_low', '-pillar_foot', 'gutter', 'c_foot',
+               '-backlight_upper'], mirror=True, tolerance=0.002, limit=1300, picture=picture('roof'))
 # The rear screen, seen from above (it leans 43 degrees).
 made += panel(source, seams, 'body_backlight', 'glass', 'top',
               ['backlight_upper', 'backlight_lower', [(0.0, -1.78), (0.0, -1.34)]], mirror=True, rolled=False,
@@ -403,7 +415,7 @@ made += panel(source, seams, 'body_cowl', 'paint', 'top',
 # The deck round the boot lid, seen from above: its left half, the strip between the rear screen and the lid
 # and the rear wing's top from the C-pillar's foot to the tail, out to where it rolls over to the flank.
 made += panel(source, seams, 'body_deck', 'paint', 'top',
-              [[(0.0, -1.86), (0.0, -1.72)], '-backlight_lower', '-c_foot', '-tail_top', '-boot_side',
+              [[(0.0, -1.86), (0.0, -1.72)], '-backlight_lower', '-c_foot', 'c_shoulder', '-tail_top', '-boot_side',
                '-boot_front'], mirror=True, without=['wing_top'], limit=700, picture=picture('deck'))
 # The boot lid, seen from behind and above: its left half, one part from its front edge on the deck over the roll
 # at its rear edge and down the rear face to the tail lamps (asked for 2026-12-03: as two parts it showed a gap
@@ -442,7 +454,7 @@ made += panel(Beside(source, BOOT_VIEW, WITHOUT['boss'][1], 0.185), seams, 'body
 # rear face as far as the boot lid's side line, from the roll onto the deck down to the lip of the arch, the
 # bumper and the tail lamp.
 made += panel(source, seams, 'body_quarter', 'paint', TAIL_VIEW,
-              ['-door_rear', 'dogleg', '-tail_top', 'lid_side_rear', 'tail_lamp_top', 'tail_lamp_outer',
+              ['-door_rear', 'dogleg', 'c_shoulder', '-tail_top', 'lid_side_rear', 'tail_lamp_top', 'tail_lamp_outer',
                'rear_bumper_top', 'rear_bumper_end', 'quarter_low', ('arch_rear', 0.002, 0.025)], pair=True,
               without=['strip'], limit=900, picture=picture('quarter'))
 # A sill, seen from the side: from the sill's line down to 15 mm above the body's lower edge, between the
@@ -495,6 +507,41 @@ for colour, round_it, even in (('tail', ['tail_lamp_inner', 'tail_lamp_low', '-t
     made += panel(source, seams, 'taillight', colour, TAIL_VIEW, round_it, pair=True, rolled=False, order=even,
                   joins=False, limit=80)
 joined(made)
+
+
+def met(point, reach=0.012):
+    """Where three or four panels meet in one point (car x, y, z, on the left side: the right side's is done
+    with it), the ends of their rolled edges are all put in one place: of each panel the one end nearest the
+    point (two ends of one panel in one place would leave a face without area). joined() brings two panels'
+    ends together where each is the other's nearest, which at such a point leaves each panel's end on its own."""
+    for side in (1, -1):
+        at, ends = np.array([side * point[0], -point[2], point[1]]), []
+        for obj in dict.fromkeys(o for o in made if o.get('joins', 1)):
+            me = obj.data
+            lip = np.array([f.value for f in me.attributes['lip'].data])
+            faces = np.array([f.vertices[:] for f in me.polygons])
+            low = np.setdiff1d(faces[lip], faces[~lip])  # the points a rolled edge ends on
+            co = np.array([v.co for v in me.vertices])
+            away = np.linalg.norm(co[low] - at, axis=1)
+            if len(low) and away.min() < reach:  # a glass alone has no rolled edge
+                ends.append((obj, co, low[[away.argmin()]]))
+        if len(ends) > 1:
+            middle = np.vstack([co[near] for _, co, near in ends]).mean(axis=0)
+            for obj, co, near in ends:
+                co[near] = middle
+                obj.data.vertices.foreach_set('co', co.ravel())
+                obj.data.update()
+                start = 0  # as joined() does: a part added to the object later is built of what CHUNKS keeps
+                for chunk in CHUNKS[obj.name]:
+                    chunk[0][:] = co[start:start + len(chunk[0])]
+                    start += len(chunk[0])
+            print(f'{len(ends)} panels\' rolled edges put together at {point} ' + ('left' if side > 0 else 'right'))
+
+
+# The foot of the A-pillar (door, wing and roof), the windscreen's lower corner (cowl and roof) and the foot of the
+# C-pillar (door, roof, deck and rear wing).
+for point in ((0.781, 0.326, 0.496), (0.7095, 0.398, 0.4636), (0.7655, 0.36, -1.579)):
+    met(point)
 
 # The boot lid's points where the block and the notch are leave the source by design: marked as carried on under
 # a detail, so that blender/cast_check.py measures them apart.
