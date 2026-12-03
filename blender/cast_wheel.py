@@ -15,6 +15,10 @@ For the left wheel at each axle it prints:
 - the arch's opening, as points (z, y) round the wheel: along each ray from the wheel's middle, the last place
   the source steps out by over 25 mm, followed to its crest (a flare's lip, or the edge of the wing).
 
+A source whose tyres are flattened on the ground gives a circle that is too large and lies too high (the Volpe's:
+0.358 m for 0.308, 6 cm high), and a rim measured round that middle comes out as a fan. Look at the wheel along
+its axle before trusting the middle: the hub is in the middle of the rim.
+
 The tyre's lower edge is looked for under y = -0.33; if the car sits higher or lower, give another height as a
 last argument, low=-0.28.
 """

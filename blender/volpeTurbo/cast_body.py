@@ -1086,20 +1086,23 @@ for name, view, at, half, end in (('plate_rear', 'rear', (0.0, 0.2925), 0.26, -1
     put(name, 'plate', corners, solid(corners, faces, corners.mean(axis=0)))
 
 # The wheel: the left front one, as the game takes it. The source's front wheels are steered, so the wheel is
-# measured on the left rear one: REAR is its middle and WHEEL the front one's (blender/cast_wheel.py: a circle
-# through the tyre's lower edge), where the wheel houses are hung. The source's wheels are a fifth too large for
-# its body (0.716 m across on a wheelbase of 2.48 m; their rims 0.50 m): the wheel is built in the source's size,
-# the tyre as a section (radius, x) turned round the axle from bead to bead and the rim as blender/rim.py measures
-# it, and then made smaller, to the radius the game's physics has, 0.30 m, which gives a 16 inch rim. FRONT and
-# BACK are where the physics puts the wheels: on the track it has, with the tyres on the ground the source's stand
-# on.
-WHEEL, REAR, BEAD, TREAD, RADIUS = (0.741, -0.160, 1.062), (0.754, -0.158, -1.416), 0.25, 0.358, 0.30
+# measured on the left rear one. WHEEL and REAR are the front and rear wheels' middles as blender/cast_wheel.py
+# gives them, a circle through the tyre's lower edge, and the wheel houses are hung on them. This source's tyres
+# are flattened on the ground, so that circle is too large and lies 6 cm high (0.716 m across; the rim measured
+# round that middle came out as a fan of 25 wedges). HUB is the rear wheel's true middle, the middle of the circle
+# its rim's windows end on, seen along the axle; round it the rim's edge is at 0.245 m and the tyre's tread at
+# 0.308 (0.313 level with the hub, 0.299 down to the ground). The wheel is built in that size, the tyre as a
+# section (radius, x) turned round the axle from bead to bead and the rim as blender/rim.py measures it, and then
+# brought to the radius the game's physics has, 0.30 m. FRONT and BACK are where the physics puts the wheels: on
+# the track it has, with the tyres on the ground the source's stand on.
+WHEEL, REAR, HUB, BEAD, TREAD, RADIUS = (0.741, -0.160, 1.062), (0.754, -0.158, -1.416), (0.754, -0.220, -1.413), 0.245, 0.308, 0.30
 FRONT, BACK = (0.69, -0.519 + RADIUS, 1.066), (0.70, -0.519 + RADIUS, -1.414)
-TYRE = [(BEAD, -0.100, 'rubber'), (0.27, -0.114, 'rubber'), (0.33, -0.114, 'rubber'), (0.348, -0.104, 'rubber'),
-        (TREAD, -0.085, 'rubber'), (TREAD, 0.085, 'rubber'), (0.348, 0.104, 'rubber'), (0.33, 0.114, 'rubber'),
-        (0.27, 0.114, 'rubber'), (BEAD, 0.100, 'white'), (BEAD - 0.004, 0.100, None)]  # the last band only gives the wheel the rim's colour
-TYRE = [(r, REAR[0] + x, colour) for r, x, colour in TYRE]
-put('wheel', None, *turned(TYRE, blender(REAR)[0], 32))
+TYRE = [(BEAD, -0.108, 'rubber'), (0.27, -0.110, 'rubber'), (0.285, -0.107, 'rubber'), (0.297, -0.100, 'rubber'),
+        (0.305, -0.090, 'rubber'), (TREAD, -0.080, 'rubber'), (TREAD, 0.080, 'rubber'), (0.305, 0.090, 'rubber'),
+        (0.297, 0.100, 'rubber'), (0.285, 0.107, 'rubber'), (0.27, 0.110, 'rubber'), (BEAD, 0.108, 'white'),
+        (BEAD - 0.004, 0.108, None)]  # the last band only gives the wheel the rim's colour
+TYRE = [(r, HUB[0] + x, colour) for r, x, colour in TYRE]
+put('wheel', None, *turned(TYRE, blender(HUB)[0], 32))
 
 # The car's underside, laid out for four-wheel drive with the engine across the car ahead of the front axle: a flat
 # black floor 6 cm above the skirts' lower edge; over each wheel half a barrel, from a wall at |x| = 0.45 out to
@@ -1212,7 +1215,7 @@ for name in ('body_floor', 'wipers', 'exhaust', 'wheel'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them (a lamp glows on the side its origin
 # lies on); the wheel's is its own middle.
-for name, middle in (('wheel', REAR), ('exhaust', (EXHAUST[0], -0.29, -2.0))):
+for name, middle in (('wheel', HUB), ('exhaust', (EXHAUST[0], -0.29, -2.0))):
     part, at = bpy.data.objects[name], Vector(blender(middle)[0])
     part.data.transform(Matrix.Translation(-at))
     part.location = at
@@ -1226,10 +1229,11 @@ for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinke
     part.location = at
 # The rim, as blender/rim.py measures the source's on circles round the axle: its face at each radius, how much of
 # each circle is spoke, and from that one spoke repeated, with the hub, the lip, the barrel and a plate behind.
-# The source's rim has 25 thin spokes and is open right through between them, so the brake disc's face is put
-# 3 cm out from the wheel's middle, behind the spokes' backs. The spokes are taken 45 mm deep: they stand 35 mm
-# proud of the hub's face, which at the default 30 mm counted as window, and the spokes ran in to the axle. White, as the source has it.
-rim(load(args[0]), 25, 'white', BEAD, TYRE[0][1] - REAR[0], thick=0.045, deep=0.03)
+# The source's is a lattice rim: a hub sunk 35 mm as a dish (flat out to 64 mm, its wall's brink at 82), 19 spokes
+# some 2 cm wide out to a ring at 157-169 mm, and thin stays from the ring to the lip at 210. The spokes are taken
+# 40 mm deep, so that the dish counts as rim and the brake behind the windows, 5 cm in, does not. White, as the
+# source has it.
+rim(load(args[0]), 19, 'white', BEAD, TYRE[0][1] - HUB[0], thick=0.04, ring=(0.157, 0.169), dish=(0.082, 0.064))
 wheel = bpy.data.objects['wheel']
 wheel.data.transform(Matrix.Scale(RADIUS / TREAD, 4))
 wheel.location = Vector(blender(FRONT)[0])

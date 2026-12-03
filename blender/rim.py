@@ -28,11 +28,15 @@ FLANGE = 0.006  # the lip reaches this far out over the tyre's bead, so its corn
 CALIPER = (0.06, 0.015, 22, 0.035)  # how far it reaches in and out from the disc's edge, half its angle, its height
 
 
-def replace(source, spokes, colour, bead, back, thick=0.03, deep=None):
+def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None, dish=None):
     """A rim of `spokes` spokes in `colour`, out to the tyre's bead at r = bead, closed at x = back behind.
     `source` is the source's points and triangles (patch.load); thick is a spoke's depth. `deep` is the brake
     disc's face (x), for a source whose windows are open right through the wheel and show no disc: otherwise it
-    is as deep as the windows are, and a caliper is built where the source has a lump in a window."""
+    is as deep as the windows are, and a caliper is built where the source has a lump in a window. `ring` is the
+    inner and outer radius of a ring that joins the spokes part of the way out (a lattice wheel): it is built
+    between them, and the spokes keep the width they have on either side of it. `dish` is the radii inside the
+    hub where its face turns (a hub sunk as a dish: the foot and the brink of its wall); without it the hub is
+    one cone down to a ring at 0.55 of its radius."""
     wheel = bpy.data.objects['wheel']
     co, tris = source
     tree = BVHTree.FromPolygons(co.tolist(), tris.tolist())
@@ -101,7 +105,7 @@ def replace(source, spokes, colour, bead, back, thick=0.03, deep=None):
     turn = [2 * math.pi * k / SEGS for k in range(SEGS)]
     inside = (deep if seen else back, 0, 0)  # a point in the wheel, behind the rim's face
 
-    def ring(x, r):
+    def circle(x, r):
         return [point(x, r, a) for a in turn]
 
     def band(first, second, away_from, material):
@@ -109,24 +113,37 @@ def replace(source, spokes, colour, bead, back, thick=0.03, deep=None):
             quad([first[k], first[(k + 1) % SEGS], second[(k + 1) % SEGS], second[k]], away_from, material)
 
     # The hub, with the nut in its middle as the source has it.
-    rings = [ring(at(r, face), r) for r in (hub, hub * 0.55, 0.012)]
-    band(rings[0], rings[1], inside, paint)
-    band(rings[1], rings[2], inside, paint)
-    quad(rings[2], inside, paint)
+    rings = [circle(at(r, face), r) for r in (hub, *(dish or (hub * 0.55,)), 0.012)]
+    # A dish's wall faces the axle more than it faces out: seen from a point in the wheel it came out turned, so
+    # a dish is turned away from a point far behind the wheel instead.
+    behind = (-10, 0, 0) if dish else inside
+    for first, second in zip(rings, rings[1:]):
+        band(first, second, behind, paint)
+    quad(rings[-1], behind, paint)
     # The spokes: the face, and a wall either side down to `thick` behind it.
     stations = np.linspace(hub, lip, STATIONS)
-    halves = [max(at(r, share), 0.12) * math.pi / spokes for r in stations]
+    spoke = np.ones(len(radii), bool)  # the circles that show the spokes' own width
+    if ring:
+        # The spokes have a station on either edge of the ring and none inside it, and outside it they are stays
+        # that keep their width out to the lip: read at the lip itself, they flared into it.
+        stations = np.sort(np.concatenate([stations[(stations < ring[0] - 0.008) | (stations > ring[1] + 0.008)], ring]))
+        spoke = ((radii < ring[0] - 0.006) | (radii > ring[1] + 0.006)) & (radii < lip - 0.008)
+
+    def breadth(r):  # half the angle a spoke takes up at a radius
+        return max(float(np.interp(r, radii[spoke], share[spoke])), 0.12) * math.pi / spokes
+
+    halves = [breadth(r) for r in stations]
     # A broad spoke is bent round the axle in steps no longer than the rings': a straight end across it would
     # leave a crescent open under the lip, or stand out over the tyre with its corners.
     across = max(1, math.ceil(2 * max(halves) * SEGS / (2 * math.pi)))
     for s in range(spokes):
         middle = phase + 2 * math.pi * s / spokes
         rows = []
-        for k, (r, half) in enumerate(zip(stations, halves)):
-            if k == STATIONS - 1:
-                r /= math.cos(half / across)  # each step of the spoke's end reaches the lip's ring at its middle
+        for k, (r, wide) in enumerate(zip(stations, halves)):
+            if k == len(stations) - 1:
+                r /= math.cos(wide / across)  # each step of the spoke's end reaches the lip's ring at its middle
             x = at(r, face)
-            spread = [middle + half * (2 * i / across - 1) for i in range(across + 1)]
+            spread = [middle + wide * (2 * i / across - 1) for i in range(across + 1)]
             rows.append(([point(x, r, a) for a in spread], [point(x - thick, r, a) for a in (spread[0], spread[-1])]))
         for (a, a_back), (b, b_back) in zip(rows, rows[1:]):
             core = (a[0].co + a[-1].co + b[0].co + b[-1].co) / 4 - Vector((thick, 0, 0))
@@ -136,13 +153,24 @@ def replace(source, spokes, colour, bead, back, thick=0.03, deep=None):
             # broad spoke flares along the lip: there the wall runs round the axle, and came out turned.
             quad([a[0], b[0], b_back[0], a_back[0]], (a[0].co + a[1].co + b[1].co + b[0].co) / 4, paint)
             quad([a[-1], b[-1], b_back[1], a_back[1]], (a[-2].co + a[-1].co + b[-1].co + b[-2].co) / 4, paint)
+    # The ring: a piece from each spoke's side to the next one's, with a wall towards the axle and one away from it.
+    for s in range(spokes if ring else 0):
+        start = phase + 2 * math.pi * s / spokes
+        rows = []
+        for r in ring:
+            x, ends = at(r, face), (start + breadth(r), start + 2 * math.pi / spokes - breadth(r))
+            rows.append(([point(x, r, a) for a in ends], [point(x - thick, r, a) for a in ends]))
+        (a, a_back), (b, b_back) = rows
+        core = (a[0].co + a[1].co + b[0].co + b[1].co) / 4 - Vector((thick / 2, 0, 0))
+        for corners in ([a[0], a[1], b[1], b[0]], [a[0], a[1], a_back[1], a_back[0]], [b[0], b[1], b_back[1], b_back[0]]):
+            quad(corners, core, paint)
     # The lip out to the bead, the barrel behind it, the brake disc and the wheel's back.
-    outer = [ring(at(lip, face), lip), ring(at(bead - 0.005, face), bead + FLANGE), ring(deep - 0.02, lip)]
+    outer = [circle(at(lip, face), lip), circle(at(bead - 0.005, face), bead + FLANGE), circle(deep - 0.02, lip)]
     band(outer[0], outer[1], inside, paint)
     for k in range(SEGS):  # the barrel faces the axle
         quad([outer[0][k], outer[0][(k + 1) % SEGS], outer[2][(k + 1) % SEGS], outer[2][k]],
              (0, 2 * outer[0][k].co.y, 2 * outer[0][k].co.z), paint)
-    band(ring(deep, disc), ring(deep, 0.03), (deep - 1, 0, 0), steel)
+    band(circle(deep, disc), circle(deep, 0.03), (deep - 1, 0, 0), steel)
     if caliper is not None:
         reach_in, reach_out, half, height = CALIPER
         core = (deep, (disc - reach_in / 2) * math.cos(caliper), (disc - reach_in / 2) * math.sin(caliper))
@@ -155,7 +183,7 @@ def replace(source, spokes, colour, bead, back, thick=0.03, deep=None):
         for k in (0, -1):
             quad([corner[(low, deep)][k], corner[(low, far)][k], corner[(high, far)][k], corner[(high, deep)][k]],
                  core, dark)
-    quad(ring(back, bead), (1, 0, 0), black)
+    quad(circle(back, bead), (1, 0, 0), black)
     new = [f for f in bm.faces if f not in kept]
     bmesh.ops.triangulate(bm, faces=[f for f in new if len(f.verts) > 3])
     print(f'rim: {len(old)} triangles replaced by {len(bm.faces) - len(kept)}')

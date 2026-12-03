@@ -207,6 +207,13 @@ out from the wheel's middle), 2 cm behind the spokes' backs. On the Ljung the sp
 and 3 cm deep, so `deep=0.02`; work it out from `cast_wheel.py`'s section for another wheel. The other three
 wheels are copies in the collection 'Show', to look at.
 
+Check the wheel's middle before measuring the rim: look at the source's wheel along its axle, the hub must be in
+the middle. `cast_wheel.py` fits a circle to the tyre's lower edge, and on a source whose tyres are flattened on
+the ground that circle is too large and too high (the Volpe: 6 cm). A rim measured round a wrong middle comes
+out as a fan of wedges whatever the spoke count. Take the middle from the rim then (the circle its windows end
+on) and keep `cast_wheel.py`'s only for the arch. A lattice rim, with a ring that joins the spokes part of the
+way out, takes `ring=(inner, outer)`; a hub sunk as a dish takes `dish=(the brink of its wall, its foot)`.
+
 **Underside**: nothing of it is on the source. A flat black floor 6 cm above the sills' lower edge, a tray up
 from the spoiler and a slope to the apron; half a barrel over each wheel, 5 to 6 cm clear of the tyre and inside
 the wings; engine, gearbox, cross member, shafts, arms, tank and axle as boxes and rods **laid out for the car's
