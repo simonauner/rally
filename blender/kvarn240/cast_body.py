@@ -671,7 +671,8 @@ put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
 
 # The car's underside, laid out for rear-wheel drive: none of it is on the source. A flat black floor 6 cm above
 # the sills' lower edge (y = -0.35 as cast), with a tray up from the spoiler and a slope up to the rear bumper; over each wheel half
-# a barrel 6 cm clear of the tyre, from a wall at |x| = 0.48 out to 0.83, which is inside the wings; under the
+# a barrel 6 cm clear of the tyre, from a wall at |x| = 0.48 out to 0.83, which is inside the wings, closed at
+# its ends (see below); under the
 # floor an engine lengthwise with the gearbox behind it, a cross member, a propeller shaft to the differential
 # on a live rear axle, lower arms, trailing arms, a fuel tank behind the axle, and the exhaust from the engine
 # through a silencer under the floor and over the axle to a silencer behind the left rear wheel. Nothing hangs
@@ -688,8 +689,38 @@ plate([(-WALL, FLOOR, 1.45), (WALL, FLOOR, 1.45), (WALL, FLOOR, -1.80), (-WALL, 
 plate([(-WALL, -0.36, 1.78), (WALL, -0.36, 1.78), (WALL, FLOOR, 1.45), (-WALL, FLOOR, 1.45)])  # up from the spoiler
 plate([(-WALL, FLOOR, -1.80), (WALL, FLOOR, -1.80), (WALL, -0.34, -2.13), (-WALL, -0.34, -2.13)])
 plate([(-0.70, -0.34, -2.13), (0.70, -0.34, -2.13), (0.70, -0.225, -2.42), (-0.70, -0.225, -2.42)])  # to the bumper
+
+
+def wall(side, z, wheel_z, outer):
+    """A wall across the end of a wheel house, facing the wheel: from the house's inner wall out to the inside of
+    the body there, `outer` as (x, y) up its outer edge."""
+    points = blender([(side * WALL, -0.35, z)] + [(side * x, y, z) for x, y in outer] + [(side * WALL, -0.20, z)])
+    behind = blender((side * 0.6, -0.27, z + np.sign(z - wheel_z)))[0]
+    put('body_floor', 'black', points, solid(points, [tuple(range(len(points)))], behind))
+
+
+# The wheel houses' barrels end level with the sills' lower edge, and the floor lay only between the houses'
+# inner walls and under the doors: behind and ahead of each wheel one saw in under the car and through it (said
+# 2026-12-03). A wall closes each end of a house, at the sills' ends inside the sill's section and at the car's
+# ends inside the wing's lower edge; and the floor goes out to the wings' lower edges ahead of the front wheels
+# and behind the rear ones.
+SILL_END, WING_END = [(0.72, -0.35), (0.79, -0.30), (0.81, -0.27), (0.81, -0.20)], [(0.70, -0.35), (0.74, -0.275), (0.78, -0.24), (0.78, -0.20)]
 for side in (1, -1):
-    plate([(side * WALL, FLOOR, 0.70), (side * 0.74, FLOOR, 0.70), (side * 0.74, FLOOR, -1.05), (side * WALL, FLOOR, -1.05)])
+    plate([(side * WALL, FLOOR, 0.668), (side * 0.74, FLOOR, 0.668), (side * 0.74, FLOOR, -1.043), (side * WALL, FLOOR, -1.043)])
+    for z, wheel_z, outer in ((1.43, WHEEL[2], WING_END), (0.668, WHEEL[2], SILL_END), (-1.043, REAR[2], SILL_END),
+                              (-1.76, REAR[2], WING_END)):
+        wall(side, z, wheel_z, outer)
+    plate([(side * WALL, FLOOR, 1.45), (side * 0.74, -0.272, 1.45), (side * 0.74, -0.272, 1.43), (side * WALL, FLOOR, 1.43)])
+    plate([(side * WALL, -0.36, 1.78), (side * 0.70, -0.36, 1.78), (side * 0.74, -0.272, 1.45), (side * WALL, FLOOR, 1.45)])
+    plate([(side * WALL, FLOOR, -1.76), (side * 0.67, -0.34, -1.76), (side * 0.67, -0.34, -1.80), (side * WALL, FLOOR, -1.80)])
+    plate([(side * WALL, FLOOR, -1.80), (side * 0.67, -0.34, -1.80), (side * 0.67, -0.34, -2.13), (side * WALL, -0.34, -2.13)])
+    # Behind the rear wheel the wing is cast down to where it starts to roll in under the car (y = -0.272); on
+    # the source it rolls on down to y = -0.34. A plain painted skirt takes it there, 6 cm in, from the wheel
+    # house's end to the bumper's.
+    upper = seams['quarter_low'] * [side, 1, 1]
+    skirt = np.vstack([upper, upper + [-0.06 * side, 0, -0.068]])
+    quads = [(k, k + 1, len(upper) + k + 1, len(upper) + k) for k in range(len(upper) - 1)]
+    put('body_quarter' + ('_L' if side > 0 else '_R'), 'paint', skirt, solid(skirt, quads, skirt.mean(axis=0) + [-0.3 * side, 0, 0.3]))
     for _, y, z in (WHEEL, REAR):
         turn = np.radians(np.linspace(-15, 195, 13))
         ring = [[(side * x, y + HOUSE * np.sin(a), z + HOUSE * np.cos(a)) for a in turn] for x in (WALL, RIM)]
