@@ -8,12 +8,14 @@ import { ANGEBACKSTORP } from './real/angebackstorp';
 import { COLINS } from './real/colins';
 import { DREMO } from './real/dremo';
 import { GARDSJO } from './real/gardsjo';
+import { KARETORP } from './real/karetorp';
 import { KOLKSELE } from './real/kolksele';
 import { LOVHOJDEN } from './real/lovhojden';
 import { OLME } from './real/olme';
 import { ROYAL_FOREST } from './real/royalForest';
 import { SARSJOLIDEN } from './real/sarsjoliden';
 import { STENSJON } from './real/stensjon';
+import { STOCKTORP } from './real/stocktorp';
 import { TRAFORS } from './real/trafors';
 import { VANNAS } from './real/vannas';
 import { VARMSKOG } from './real/varmskog';
@@ -846,6 +848,16 @@ export const [STAGE_SVENSTORP, STAGE_SAMUELSTORP] = realStages(`Älgsjötorp ${M
 ];
 
 /**
+ * Kåretorp and Stocktorp in two parts each (see real/karetorp.ts, real/stocktorp.ts), special stages 2/4 and 3/5 of
+ * Midnattssolsrallyt 2025 in Södermanland. Kärrsätter is run at dawn and Vinsätter at dusk.
+ */
+export const [STAGE_KARRSATTER, STAGE_STORA_ASA] = realStages(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, 'summer', ['dawn'], '1.0.0') as [StageDef, StageDef];
+export const [STAGE_VIKMANSTORP, STAGE_VINSATTER] = realStages(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, 'summer', [undefined, 'dusk'], '1.0.0') as [
+  StageDef,
+  StageDef,
+];
+
+/**
  * A real stage driven backwards: the old finish's runout becomes the run-up to the start, a new runout is
  * added past the old start, and the landmarks are mirrored along the road and to the other side.
  */
@@ -884,6 +896,7 @@ export const STAGE_RISTRASK_BACK = reversed(STAGE_RISTRASK);
 export const STAGE_OLMSKOG_BACK = reversed(STAGE_OLMSKOG);
 export const STAGE_SANDA_BACK = reversed(STAGE_SANDA);
 export const STAGE_SAMUELSTORP_BACK = reversed(STAGE_SAMUELSTORP);
+export const STAGE_VINSATTER_BACK = reversed(STAGE_VINSATTER);
 
 /**
  * A whole special stage in one run, stitched from its parts. The parts overlap by about 100 m in the same
@@ -994,6 +1007,8 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Träfors ${ROYAL}`, TRAFORS, false),
   fullStage(`Dremo ${MIDNIGHT_SUN}`, DREMO, false),
   fullStage(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, false),
+  fullStage(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, false),
+  fullStage(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, false),
 ];
 
 /** All stages, in the order the menus show them. */
@@ -1063,6 +1078,11 @@ export const STAGES: StageDef[] = [
   STAGE_SVENSTORP,
   STAGE_SAMUELSTORP,
   STAGE_SAMUELSTORP_BACK,
+  STAGE_KARRSATTER,
+  STAGE_STORA_ASA,
+  STAGE_VIKMANSTORP,
+  STAGE_VINSATTER,
+  STAGE_VINSATTER_BACK,
 ];
 
 /** Fraction of the stage per surface, measured along straight lines between the control points. */

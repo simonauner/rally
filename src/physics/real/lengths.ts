@@ -68,6 +68,11 @@ export const STAGE_LENGTHS: Record<string, number> = {
   'Svenstorp': 5682,
   'Samuelstorp': 5676,
   'Samuelstorp baklänges': 5676,
+  'Kärrsätter': 5153,
+  'Stora-Åsa': 5000,
+  'Vikmanstorp': 2712,
+  'Vinsätter': 2682,
+  'Vinsätter baklänges': 2682,
   // The whole special stages (FULL_STAGES in stage.ts).
   'Grinsbol–Åsterud': 13579,
   'Botten–Rannsjön': 11761,
@@ -84,4 +89,6 @@ export const STAGE_LENGTHS: Record<string, number> = {
   'Lustigkulla–Ristråsk': 25122,
   'Kråksten–Olofslund': 18296,
   'Svenstorp–Samuelstorp': 11359,
+  'Kärrsätter–Stora-Åsa': 10153,
+  'Vikmanstorp–Vinsätter': 5395,
 };

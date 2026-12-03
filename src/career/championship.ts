@@ -72,6 +72,14 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
     pace: 0.935,
     tier: 2,
   },
+  // Kåretorp and Stocktorp from Midnattssolsrallyt 2025: many medium-fast corners between quick runs, no hairpins.
+  {
+    id: 'sommarrallyt',
+    name: 'Sommarrallyt',
+    legs: ['Kärrsätter', 'Stora-Åsa', 'Vikmanstorp', 'Vinsätter', 'Vinsätter baklänges'],
+    pace: 0.945,
+    tier: 1,
+  },
 ];
 
 /** The field's pace in class 1 gold times: class 2 drives faster. */

@@ -38,6 +38,11 @@ export const JOINED: Record<string, number> = {
   Svenstorp: 2970,
   Samuelstorp: 2970,
   'Samuelstorp baklänges': 2970,
+  Kärrsätter: 2970,
+  'Stora-Åsa': 2970,
+  Vikmanstorp: 2970,
+  Vinsätter: 2970,
+  'Vinsätter baklänges': 2970,
 };
 
 /** The one whose name scores lowest in the week. Another one in the list changes the draw only by scoring lower still. */

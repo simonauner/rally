@@ -1252,9 +1252,15 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   Olofslund: [195, 215, 246],
   Svenstorp: [236, 261, 298],
   Samuelstorp: [234, 258, 296],
+  // Kåretorp in two parts of about 5 km and Stocktorp in two of 2.7 km. The test driver on gravel tyres: Kärrsätter
+  // 246 s at dawn, Stora-Åsa 267 s, Vikmanstorp 134 s and Vinsätter 139 s at dusk.
+  Kärrsätter: [211, 232, 267],
+  'Stora-Åsa': [229, 252, 290],
+  Vikmanstorp: [115, 127, 145],
+  Vinsätter: [119, 131, 151],
   // Each championship's closing stage driven backwards. The test driver: Åsterud 221 s, Stor-Jangen 214 s,
   // Trollberget 293 s, Valsfäboda 192 s, Flarkån 317 s, Lindås 226 s, Broby 203 s, Holmbäck 236 s,
-  // Göranstorp 200 s, Ristråsk 287 s, Ölmskog 149 s, Sanda 145 s and Samuelstorp 272 s.
+  // Göranstorp 200 s, Ristråsk 287 s, Ölmskog 149 s, Sanda 145 s, Samuelstorp 272 s and Vinsätter 138 s.
   'Åsterud baklänges': [190, 210, 241],
   'Stor-Jangen baklänges': [184, 203, 234],
   'Trollberget baklänges': [252, 278, 320],
@@ -1268,6 +1274,7 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   'Ölmskog baklänges': [128, 141, 162],
   'Sanda baklänges': [124, 137, 157],
   'Samuelstorp baklänges': [233, 257, 295],
+  'Vinsätter baklänges': [118, 130, 149],
 };
 // The whole special stages: the sum of their parts' thresholds, scaled by length since the parts overlap.
 // shortcut: one flying run saves the parts' standing starts, so gold is a few seconds easier; time it with the test driver if that matters.

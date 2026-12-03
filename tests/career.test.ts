@@ -253,7 +253,7 @@ const CAR = 'Kvarn 240 GL';
   const both = withWin(one, myr);
   const old = logged(fresh, { kind: 'championship', name: skog.name, car: CAR, place: 1, of: 8, time: 300, amount: 9000 });
   const second = logged(fresh, { kind: 'championship', name: skog.name, car: CAR, place: 2, of: 8, time: 300, amount: 6000 });
-  const ok = open(fresh) === '100000000000' && open(one) === '110000000000' && open(myrOnly) === '100000000000' && open(both) === '111000000000' && open(old) === '110000000000' && open(second) === '100000000000';
+  const ok = open(fresh) === '1000000000000' && open(one) === '1100000000000' && open(myrOnly) === '1000000000000' && open(both) === '1110000000000' && open(old) === '1100000000000' && open(second) === '1000000000000';
   check('championship: unlocking', ok && withWin(one, skog) === one && isCareerState(both) && !isCareerState({ ...fresh, won: [''] }), `${open(fresh)} ${open(one)} ${open(both)}`);
   const legacy = { ...fresh, won: [skog.id] };
   const hard = withWin(legacy, skog, 'hard');
@@ -265,7 +265,7 @@ const CAR = 'Kvarn 240 GL';
       wonDifficulties(hard, skog).join() === 'easy,hard' &&
       withWin(hard, skog, 'easy') === hard &&
       hasWon(hardOnly, skog) && !hasWon(hardOnly, skog, 'easy') && hasWon(hardOnly, skog, 'hard') &&
-      open(hardOnly) === '110000000000' &&
+      open(hardOnly) === '1100000000000' &&
       isCareerState(hard) && !isCareerState({ ...fresh, wonOn: { [skog.id]: ['brutal'] } }) && !isCareerState({ ...fresh, wonOn: { [skog.id]: [skog.id] } as never }),
     wonDifficulties(hard, skog).join(),
   );
