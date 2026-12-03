@@ -179,7 +179,12 @@ def frame(view, side=1):
     height is the distance out from the guide. The guide runs straight across at |z| = length out to |x| = half,
     turns back through a quarter circle of `radius` and runs straight back along the side: where it is straight,
     the first coordinate is the car's x, as in 'front' and 'rear'. Put it some centimetres inside the bumper all
-    the way round: the closer, the less the corners are stretched."""
+    the way round: the closer, the less the corners are stretched.
+
+    ('wrap', x, y, radius) is unrolled round an axis along the car through (x counted outwards on either side, y),
+    for a panel that turns more than a tipped view takes (a wing from its foot under the car over its crest to the
+    bonnet's shut line). Its 2D is (z, the way round the axis from level, upwards, as an arc at `radius`) and the
+    height the distance out from that radius. Put the axis where the panel's faces look away from it."""
     if view == 'top':  # 2D (x, z) and the height y; Blender X = x, Y = -z, Z = y
         def lift(uv, h):
             return np.column_stack([uv[:, 0], -uv[:, 1], np.broadcast_to(h, len(uv))])
@@ -214,6 +219,22 @@ def frame(view, side=1):
         def flat(p):
             q = np.column_stack([side * p[:, 0], p[:, 2], -p[:, 1]])
             return np.column_stack([q @ level, q @ rise]), q @ off
+    elif view[0] == 'wrap':
+        _, x0, y0, radius = view
+
+        def lift(uv, h):
+            r, angle = radius + np.broadcast_to(h, len(uv)), uv[:, 1] / radius
+            return np.column_stack([side * (x0 + r * np.cos(angle)), -uv[:, 0], y0 + r * np.sin(angle)])
+
+        def flat(p):
+            dx, dy = side * p[:, 0] - x0, p[:, 2] - y0
+            return np.column_stack([-p[:, 1], radius * np.arctan2(dy, dx)]), np.hypot(dx, dy) - radius
+
+        def facing(uv):
+            angle = uv[:, 1] / radius
+            return np.column_stack([side * np.cos(angle), np.zeros(len(uv)), np.sin(angle)])
+
+        return lift, flat, facing
     else:
         _, half, length, radius, end = view
         back = length - radius  # the quarter circles' middles lie at (+-half, back)
