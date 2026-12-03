@@ -5,7 +5,7 @@ from the source along measured seams (see blender/cast.py for the method); the s
 underside are plain shapes laid on or hung under them, at the end of this file. Nothing here touches
 ljung1600.blend or the game's model.
 
-    blender -b --factory-startup -P blender/ljung1600/cast_body.py -- <source.blend> <out.blend> [sheets folder]
+    blender -b --factory-startup -P blender/ljung1600/cast_body.py -- <source.blend> <out.blend> [sheets folder] [--game]
 
 <source.blend> is the source smoothed by blender/smooth_panels.py and moved into the game model's frame by
 blender/align_source.py (started from the scale and shift in onto_reference.py's REF_TO_CAR: 2.116879 0 0.243244
@@ -18,10 +18,11 @@ the source (blender/cast.py's fitted()). Then check the result with blender/cast
 
 To move a seam, change its points here and build again: both panels along it follow.
 
-The game's model of the car (src/render/models/ljung1600.ts) is exported from <out.blend>, not from
-ljung1600.blend: blender/export.py names what it writes after the file it runs on and puts it under the folder two
-levels above it, so <out.blend> is saved as <anywhere>/blender/ljung1600/ljung1600.blend, exported, and the
-<anywhere>/src/render/models/ljung1600.ts it writes copied over the repository's.
+With --game the car is also saved as ljung1600.blend next to this script: the same without the source, with the
+other three wheels in 'Reference', where blender/render.py looks for them. That file is the game's model, exported
+with blender/export.py as every car's is. It is built, not edited: what is changed in it by hand is lost when it
+is built again, so change the car here. The model it replaced, converted from the source's own mesh by convert.py
+and the scripts beside it, is the frame the source was moved into (see above) and is in the repository's history.
 
 The seams are measured on the source with blender/seams.py, as the mean of the car's two sides (they agree within
 3 mm), most of them followed with its window from a line where the seam is alone. An edge that is a drop and not a
@@ -43,6 +44,8 @@ from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
+GAME = '--game' in args
+args = [a for a in args if a != '--game']
 
 # The view the front wings are seen in (see where they are cast below).
 WING_VIEW = ('wrap', 0.55, -0.02, 0.3)
@@ -803,5 +806,13 @@ for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
     copy = bpy.data.objects.new('wheel_ref', bpy.data.objects['wheel'].data)
     copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
     collection('Show').objects.link(copy)
-reference(source)
+shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
+if GAME:  # the car's own file: without the source, which stays out of the repository
+    bpy.data.objects.remove(shown)
+    for copy in list(collection('Show').objects):
+        collection('Reference').objects.link(copy)
+        collection('Show').objects.unlink(copy)
+    bpy.data.collections.remove(collection('Show'))
+    bpy.data.orphans_purge(do_recursive=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ljung1600.blend'))
