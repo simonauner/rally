@@ -297,6 +297,13 @@ pictures a hole under the car shows the inside of the roof, dark on dark, and is
 - **Rebasing over a change to the shared tools.** Another car's branch had changed `blender/cast.py` three times
   in a day. After each rebase, build again and compare the exported model's checksum with the committed one's
   (the .blend itself is not the same byte for byte from one build to the next, the export is).
+- **A fold nobody was given.** The Sora's bonnet folds 1 to 2 cm down its front, to the grille's frame and the
+  lenses. The top was cast from above and ended 5 mm behind the brink; the frame was cast from the front and
+  ended under it; the lenses ended on their own groove. The fold between them was a slit along the whole
+  front, dark in every picture and sky in the `holes` one. A seam measured on a brink ends one view's panel,
+  not the part: cast the fold in the view that sees it, as a piece of the same part, from the brink's seam
+  (ended on it with `(name, 0.0, 0.0)`, so the other piece's rolled edge closes under it) down to the next
+  real seam. Project the brink's seam into that view to see how far apart the two lie.
 - **Guessing why the check fails.** When a part came out with a wall on its middle line, the cause was in the
   shared code (edge kinds shifting when an outline's first point was thinned away). "Edges with three faces" on a
   mirrored part is that kind of fault: list the points on x = 0 before changing the recipe.
