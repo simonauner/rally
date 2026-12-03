@@ -346,17 +346,23 @@ MEASURED = {
                                  (0.8832, 0.11), (0.8940, 0.13), (0.8985, 0.15), (0.8982, 0.17), (0.890, 0.185),
                                  (0.88, 0.1873), (0.84, 0.1945), (0.80, 0.1963), (0.76, 0.1988), (0.72, 0.1995),
                                  (0.70, 0.1993), (0.70, 0.0713)], True),
-    # The bonnet's nose, which has the grille in it (asked for 2026-12-03): the upper edge of its front face, just
-    # under the crest it turns over on; and the opening for the grille's mesh, from the middle of its upper edge out
-    # and down its slanted end to the bumper (the mesh has no bar under it). Read off sections: the face stands
-    # 5 cm proud of the mesh, and its side bars are 4 cm wide between the mesh and the lamp.
-    'nose_top': (FRONT_VIEW, [(-0.02, 0.186), (0.0, 0.186), (0.15, 0.186), (0.27, 0.184), (0.33, 0.180),
-                              (0.37, 0.174), (0.395, 0.172)]),
+    # The bonnet's nose, which has the grille in it (asked for 2026-12-03): the opening for the grille's mesh, from
+    # the middle of its upper edge out and down its slanted end to the bumper (the mesh has no bar under it), and
+    # the nose's end against the lamp. Read off sections: the face stands 5 cm proud of the mesh, and its side bars
+    # are 4 cm wide between the mesh and the lamp. The nose's upper edge is the bonnet's front edge, on the crest.
     'grille_mesh': (FRONT_VIEW, [(-0.02, 0.166), (0.0, 0.166), (0.15, 0.166), (0.28, 0.165), (0.312, 0.160),
                                  (0.318, 0.155), (0.305, 0.13), (0.289, 0.10), (0.278, 0.082), (0.275, 0.066),
                                  (0.273, 0.055)]),
     'lamp_in': (FRONT_VIEW, [(0.332, 0.060), (0.3385, 0.09), (0.3475, 0.11), (0.3578, 0.13), (0.3698, 0.15),
                              (0.378, 0.165), (0.384, 0.175)]),
+    # The bonnet's lip over the headlamp: the bonnet's front edge above is on its brink, and under the brink the
+    # bonnet folds 1 to 2 cm down the front to the lens. The lip's lower edge is the lens's upper edge ('lamp_main',
+    # the same points, run on at both ends), and its outer end the bonnet's corner, PLACED: from the lens up to
+    # where the bonnet's front edge starts.
+    'lamp_brow': (FRONT_VIEW, [(0.372, 0.1625), (0.378, 0.165), (0.40, 0.1718), (0.44, 0.1813), (0.48, 0.1865),
+                               (0.52, 0.1900), (0.56, 0.1913), (0.60, 0.1930), (0.64, 0.1958), (0.68, 0.1990),
+                               (0.70, 0.1993), (0.72, 0.1995)]),
+    'lip_end': (FRONT_VIEW, [(0.699, 0.190), (0.700, 0.199), (0.7046, 0.2101)]),
     # The rear bumper's lower edge, read off sections; it ends on the arch's lip.
     'rear_bumper_low': (REAR_VIEW, [(-0.02, -0.222), (0.0, -0.222), (0.30, -0.222), (0.45, -0.228), (0.60, -0.243),
                                     (0.70, -0.255), (0.80, -0.262), (0.93, -0.262)]),
@@ -540,11 +546,14 @@ made += panel(Even(source), seams, 'body_bumper_front', 'paint', FRONT_TOP_VIEW,
 # The air intake's mesh: one flat black panel at its depth.
 made += panel(source, seams, 'body_intake', 'black', FRONT_VIEW, ['intake_edge', [(0.0, 0.0), (0.0, -0.23)]],
               mirror=True, order=1, lowest=True, without=['front_plate'], joins=False, limit=40)
-# The bonnet's nose, in the bonnet's part: the front face round the grille, between the lamps, from the bumper up
-# to just under the crest the bonnet's top ends on; its edge into the grille's opening goes 5 cm in, in black.
+# The bonnet's nose, in the bonnet's part: the front face round the grille, between the lamps, and the lip over
+# each lamp out to the bonnet's corner, from the bumper and the lenses up over the crest to the seam the bonnet's
+# top ends on, 5 mm behind the brink. It ends on that seam with no rolled edge, and the top's is rolled in under
+# it, so the two close without a seam's gap (ended under the crest, and without the lips, it left a slit 1 to 2 cm
+# wide along the bonnet's whole front). Its edge into the grille's opening goes 5 cm in, in black.
 made += panel(Even(source), seams, 'body_bonnet', 'paint', FRONT_VIEW,
-              ['lamp_in', '-nose_top', [(0.0, 0.20), (0.0, 0.15)], '~grille_mesh', 'bumper_brow'], mirror=True,
-              sunk=0.05, limit=160)
+              ['lamp_in', 'lamp_brow', 'lip_end', ('bonnet_front', 0.0, 0.0), [(0.0, 0.19), (0.0, 0.15)],
+               '~grille_mesh', 'bumper_brow'], mirror=True, sunk=0.05, limit=220)
 # The grille's mesh: one flat black panel at its depth.
 made += panel(source, seams, 'body_grille', 'black', FRONT_VIEW,
               ['bumper_brow', '-grille_mesh', [(0.0, 0.19), (0.0, 0.06)]], mirror=True, order=1,
