@@ -220,6 +220,12 @@ from below (references/method.md, "Review pictures").
 a tail pipe sized for the car (4 cm on a small old car), ending just under the apron's lower edge.
 
 **Bumper undersides**: a black shelf from each bumper's lower seam in under the car (`shelf()` in the recipe).
+Under a swept bumper, start it on the face's own lower edge as built, not on the seam: the bumper's underside
+lies edge-on in the view, so the swept face ends some centimetres ahead of the seam's line on the source (5 cm
+on the Kvarn), and from below one sees up between the two. The Kvarn's `brim()` reads where the built panel's
+rolled edge ends along a seam, and its `shelf(..., view=)` starts there. A bumper is also a shell open at its
+ends: `cap()` puts a wall across each, facing the wheel, or from behind the wheel one sees in at the end and out
+through the face. The game draws only the faces that look at the camera, so each of these is a hole in it.
 
 ## Colours
 
