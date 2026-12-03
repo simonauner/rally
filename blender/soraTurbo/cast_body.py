@@ -41,9 +41,11 @@ boot lid's edges on the rear face and the tail lamps' division are among them; t
 same car, whose rear end was fitted to this source's (scale 2.3938, 12.6 mm apart, median), and a photograph.
 """
 
+import math
 import os
 import sys
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
@@ -441,8 +443,13 @@ class Even(Source):
         return np.where(np.isnan(h), other, np.where(np.isnan(other), h, (h + other) / 2))
 
 
-seams = {name: seam(deck, line[0], line[1], corners=len(line) > 2) for name, line in MEASURED.items()}
-seams.update({name: seam(deck, view, points, corners=True) for name, (view, points) in WITHOUT.items()})
+# A seam's points follow it within a millimetre: at cast.py's half millimetre a third more of them were kept,
+# for the source's own ripples, and each is triangles in two panels' rolled edges. The two openings whose outlines
+# lie on a brink, where the height along them is only noise, are held to their shape in their own view.
+SEAM, BRINKS = 0.001, ('intake_edge', 'grille_mesh')
+seams = {name: seam(deck, line[0], line[1], corners=len(line) > 2, tolerance=0.003 if name in BRINKS else SEAM)
+         for name, line in MEASURED.items()}
+seams.update({name: seam(deck, view, points, corners=True, tolerance=SEAM) for name, (view, points) in WITHOUT.items()})
 MEASURED.update(WITHOUT)
 
 
@@ -543,9 +550,10 @@ made += panel(Even(source), seams, 'body_bumper_front', 'paint', FRONT_VIEW,
 made += panel(Even(source), seams, 'body_bumper_front', 'paint', FRONT_TOP_VIEW,
               ['bumper_crest', 'crest_end', '-bumper_shelf', [(0.895, -1.03), (0.99, -1.19)]], mirror=True,
               without=['nose_bar', 'grille_badge'], limit=260)
-# The air intake's mesh: one flat black panel at its depth.
+# The air intake's mesh: one flat black panel at its depth, without a rolled edge, which nobody sees behind the
+# bumper's own.
 made += panel(source, seams, 'body_intake', 'black', FRONT_VIEW, ['intake_edge', [(0.0, 0.0), (0.0, -0.23)]],
-              mirror=True, order=1, lowest=True, without=['front_plate'], joins=False, limit=40)
+              mirror=True, order=1, lowest=True, rolled=False, without=['front_plate'], joins=False, limit=40)
 # The bonnet's nose, in the bonnet's part: the front face round the grille, between the lamps, and the lip over
 # each lamp out to the bonnet's corner, from the bumper and the lenses up over the crest to the seam the bonnet's
 # top ends on, 5 mm behind the brink. It ends on that seam with no rolled edge, and the top's is rolled in under
@@ -554,10 +562,10 @@ made += panel(source, seams, 'body_intake', 'black', FRONT_VIEW, ['intake_edge',
 made += panel(Even(source), seams, 'body_bonnet', 'paint', FRONT_VIEW,
               ['lamp_in', 'lamp_brow', 'lip_end', ('bonnet_front', 0.0, 0.0), [(0.0, 0.19), (0.0, 0.15)],
                '~grille_mesh', 'bumper_brow'], mirror=True, sunk=0.05, limit=220)
-# The grille's mesh: one flat black panel at its depth.
+# The grille's mesh: one flat black panel at its depth, without a rolled edge as the intake's.
 made += panel(source, seams, 'body_grille', 'black', FRONT_VIEW,
               ['bumper_brow', '-grille_mesh', [(0.0, 0.19), (0.0, 0.06)]], mirror=True, order=1,
-              lowest=True, joins=False, limit=60)
+              lowest=True, rolled=False, joins=False, limit=60)
 # The headlamps: each lens as the source has it, round the corner (one polynomial sheet lay up to 8 mm off). One
 # part in two colours: the headlamp, which is lit, and the clear corner lamp outside it, which is not.
 for colour, lens, limit in (('lamp', 'lamp_main', 100), ('reverse', 'lamp_corner', 60)):
@@ -730,7 +738,8 @@ def across_car(name, colour, view, line, bar):
 
 # The black mouldings round the windscreen and the rear screen (asked for 2026-12-03): a band 18 mm wide and 4 mm
 # proud on the panels round each glass, from 3 mm outside its edge, laid along the left half of the edge, from the
-# car's middle and back to it, and mirrored.
+# car's middle and back to it, and mirrored. It follows the panels within 2 mm, with its foot 3 mm under them: at
+# cast.py's millimetre it had a place at every edge of the panels' triangles, 1,400 triangles for the two.
 MOULDING = ((0.003, 0.021), 0.004)
 top = frame('top', 1)[1]
 for name, edge in (('body_screen', ('screen_upper', 'screen_lower')), ('body_backlight', ('roof_rear', 'rscreen_side', 'rscreen_low'))):
@@ -739,7 +748,8 @@ for name, edge in (('body_screen', ('screen_upper', 'screen_lower')), ('body_bac
     lines[0] = lines[0][np.argsort(lines[0][:, 0])] if name == 'body_backlight' else lines[0]
     line = np.vstack(lines)
     line = line[line[:, 0] > 1e-6]
-    points, faces, _ = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line, (0.0, line[-1][1])]), *MOULDING, half=True)
+    points, faces, _ = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line, (0.0, line[-1][1])]), *MOULDING, half=True,
+                            sink=0.003, follow=0.002)
     put(name, 'black', points, faces)
     put(name, 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
 # The bonnet's two vents: a raised painted frame round a black slot, seen from above.
@@ -788,7 +798,8 @@ def well(name, floor, back):
     lift, flat, _ = frame(FRONT_VIEW, 1)
     outline = np.array([q for q in MEASURED[name][1] if q[0] >= 0])
     uv, h = flat(np.array([v.co for v in bpy.data.objects['body_bumper_front'].data.vertices]))
-    rim = np.array([h[np.linalg.norm(uv - q, axis=1) < 0.012].max() for q in outline])  # the bumper's face there
+    away = np.linalg.norm(uv[None] - outline[:, None], axis=2)  # the bumper's face at each point: the highest of
+    rim = np.array([h[d <= max(0.012, np.sort(d)[2])].max() for d in away])  # what lies by it, its rim among them
     n = len(outline)
     for side in (1, -1):
         points = np.vstack([lift(outline, rim - 0.01), lift(outline, np.full(n, floor))]) * [side, 1, 1]
@@ -865,14 +876,14 @@ for colour, xs, ys, zs in (('dark', (-0.36, 0.36), (LOWEST, FLOOR), (1.12, 1.50)
     put('body_floor', colour, *box(xs, (-zs[1], -zs[0]), ys))
 # Rods: colour, radius, sides, from and to (x, y, z).
 PIPE = -0.288
-RODS = [('dark', 0.03, 8, (0.0, -0.285, 0.55), (0.0, -0.285, -1.34)),  # propeller shaft
-        ('chrome', 0.028, 8, (0.31, PIPE, 1.12), (0.31, PIPE, 0.00)),  # exhaust: from the engine to the silencer,
-        ('chrome', 0.028, 8, (0.31, PIPE, -0.60), (0.31, PIPE, -1.26)),  # past the tank
-        ('chrome', 0.028, 8, (0.31, PIPE, -1.26), (0.36, PIPE, -1.86))]  # and under the axle to the rear silencer
+RODS = [('dark', 0.03, 6, (0.0, -0.285, 0.55), (0.0, -0.285, -1.34)),  # propeller shaft
+        ('chrome', 0.028, 6, (0.31, PIPE, 1.12), (0.31, PIPE, 0.00)),  # exhaust: from the engine to the silencer,
+        ('chrome', 0.028, 6, (0.31, PIPE, -0.60), (0.31, PIPE, -1.26)),  # past the tank
+        ('chrome', 0.028, 6, (0.31, PIPE, -1.26), (0.36, PIPE, -1.86))]  # and under the axle to the rear silencer
 for side in (1, -1):
-    RODS += [('dark', 0.02, 8, (side * 0.14, -0.28, 1.083), (side * 0.60, WHEEL[1], WHEEL[2])),  # front drive shaft
+    RODS += [('dark', 0.02, 6, (side * 0.14, -0.28, 1.083), (side * 0.60, WHEEL[1], WHEEL[2])),  # front drive shaft
              ('dark', 0.02, 6, (side * 0.36, -0.295, 0.89), (side * 0.62, -0.27, 1.06)),  # front lower arm
-             ('dark', 0.02, 8, (side * 0.11, -0.28, REAR[2]), (side * 0.60, REAR[1], REAR[2])),  # rear drive shaft
+             ('dark', 0.02, 6, (side * 0.11, -0.28, REAR[2]), (side * 0.60, REAR[1], REAR[2])),  # rear drive shaft
              ('dark', 0.02, 6, (side * 0.30, -0.295, -1.20), (side * 0.62, -0.27, -1.42))]  # rear trailing arm
 for colour, radius, sides, start, end in RODS:
     assert min(start[1], end[1]) - radius >= LOWEST - 1e-9, (colour, start, end)
@@ -890,6 +901,18 @@ for name, (kept, by_colour, edges) in parts.items():
                  np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
+# The wing's skin has as many points round every section as its leading edge needs, and most of its faces are flat:
+# what lies within a degree of flat becomes one face. The wing does not dent, so it needs no points for that. Its
+# left half is done and mirrored (it has a section on the car's middle), so the two halves stay each other's image.
+flat = bmesh.new()
+flat.from_mesh(bpy.data.objects['wing'].data)
+bmesh.ops.delete(flat, geom=[v for v in flat.verts if v.co.x < -1e-6], context='VERTS')
+bmesh.ops.dissolve_limit(flat, angle_limit=math.radians(1), verts=flat.verts, edges=flat.edges, delimit={'MATERIAL', 'SHARP'})
+bmesh.ops.triangulate(flat, faces=flat.faces)
+bmesh.ops.mirror(flat, geom=flat.verts[:] + flat.edges[:] + flat.faces[:], axis='X', merge_dist=1e-6)
+bmesh.ops.recalc_face_normals(flat, faces=flat.faces)
+flat.to_mesh(bpy.data.objects['wing'].data)
+flat.free()
 for name in ('body_floor', 'wipers', 'exhaust', 'wheel'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them (a lamp glows on the side its origin
