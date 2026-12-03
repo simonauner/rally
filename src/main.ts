@@ -25,6 +25,7 @@ import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly'
 import { weekOf } from './account/protocol';
 import { partyMenu, type PartyLaunch } from './party/menus';
 import { HOLD, PartyRace } from './party/race';
+import { COUNTDOWN_MS } from './party/protocol';
 import { weeklyBoard, type WeeklyResult } from './account/sync';
 import { forcedLightning, forcedWeather, isTyre, mountLightBar, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
@@ -479,6 +480,17 @@ async function main() {
   let finishShown = false;
   /** The angle around the car when the camera circles after the finish; null = normal camera. */
   let orbit: number | null = null;
+  /** Solo stages count down from 3 with the car held on the start line, so a slope can't roll it through the start. */
+  const countdownEl = document.getElementById('party')!;
+  /** When the countdown reaches 0 (rAF time); null = not started yet: it starts once the intro pan is done and the window has focus. */
+  let goAt: number | null = null;
+  const cancelCountdown = () => {
+    if (goAt === null || performance.now() >= goAt) return;
+    goAt = null;
+    countdownEl.innerHTML = '';
+  };
+  // Losing focus mid-countdown starts it over, so nobody is sent off while looking elsewhere.
+  addEventListener('blur', cancelCountdown);
   const place = (s: Spawn, keepDamage: boolean) => {
     camInit = false;
     finishedFor = 0;
@@ -494,6 +506,8 @@ async function main() {
     codriver.stop();
     caller.seek(stage.project(s.x, s.z).s);
     rolling = s.speed > 0;
+    // A party has the room's countdown; a loop and a flying spawn have no start to hold the car at.
+    goAt = race || stage.def.loop || s.speed > 0 ? 0 : null;
     resultSaved = false;
     damageAtFinish = null;
   };
@@ -759,6 +773,7 @@ async function main() {
   let paused = false;
   const pause = async () => {
     paused = true;
+    cancelCountdown();
     codriver.stop();
     sound.setPaused(true);
     for (;;) {
@@ -867,7 +882,24 @@ async function main() {
       }
     }
 
-    const input = finished ? brakeAlongRoad(stage, car) : race && (race.holding || paused || retired || race.over) ? HOLD : controls.sample(frameDt);
+    if (goAt === null && intro === 1 && document.hasFocus()) goAt = now + COUNTDOWN_MS;
+    const left = goAt === null ? Infinity : goAt - now;
+    const driver = controls.sample(frameDt);
+    const held = left > 0 || (race && (race.holding || paused || retired || race.over));
+    const input = finished ? brakeAlongRoad(stage, car) : held ? HOLD : driver;
+    if (!race) {
+      const banner =
+        goAt === null
+          ? intro === 1
+            ? `<div class="small">${t('Klicka i fönstret för att starta', 'Click the window to start')}</div>`
+            : ''
+          : left > 0
+            ? `<div class="count">${Math.ceil(left / 1000)}</div>`
+            : left > -800 && !finished
+              ? `<div class="count go">${t('KÖR!', 'GO!')}</div>`
+              : '';
+      if (countdownEl.innerHTML !== banner) countdownEl.innerHTML = banner;
+    }
     acc += frameDt;
     while (acc >= DT) {
       car.step(DT, input);
@@ -927,7 +959,7 @@ async function main() {
     updateCamera(frameDt);
     if (intro < 1) {
       // Throttle hurries the pan along (for good, once pressed), so nobody has to drive off without the gauges.
-      if (input.throttle > 0) introHurry = true;
+      if (driver.throttle > 0) introHurry = true;
       intro = Math.min(1, intro + (frameDt / INTRO.time) * (introHurry ? 4 : 1));
       sweepIntro();
       if (intro === 1) document.body.classList.remove('intro');
