@@ -107,6 +107,7 @@ export const EN_NAMES: Record<string, string> = {
   'Svetsad diff': 'Welded diff',
   'Förstärkt handbroms': 'Uprated handbrake',
   'Snabbare styrväxel': 'Quicker steering rack',
+  // A removed part, still named in saved history.
   'Bakre krängningshämmare': 'Rear anti-roll bar',
   'Urplockad inredning': 'Stripped interior',
   'Lätta fälgar': 'Light wheels',

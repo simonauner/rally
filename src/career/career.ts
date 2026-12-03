@@ -88,7 +88,6 @@ export interface Upgrade {
 const PARAMS = new Map(CARS.map((m) => [m.make().name, m.make()]));
 const awd = (p: CarParams) => !!p.centerDiff;
 const rwd = (p: CarParams) => p.frontShare === 0;
-const fwd = (p: CarParams) => p.frontShare === 1;
 const turbo = (p: CarParams) => !!p.engine.turbo;
 /** Rally-car turbo parts that a modern road car isn't built for. */
 const rallyTurbo = (p: CarParams) => turbo(p) && !STREET_CARS.includes(p.name);
@@ -715,15 +714,20 @@ export const UPGRADES: Upgrade[] = [
   },
   {
     tier: 2,
-    id: 'reararb2',
+    id: 'arb2',
     sponsor: { name: 'Stagab', fg: '#1b1b1b' },
     group: 'Fjädring',
-    name: 'Bakre krängningshämmare',
+    name: 'Ställbara krängningshämmare',
     price: 3000,
-    effect: t('+40 % krängningsstyvhet bak: bakvagnen hjälper till att vrida bilen', '+40% rear roll stiffness: the rear helps turn the car'),
-    fits: fwd,
-    apply: (p) => {
-      p.susp = { ...p.susp, arbRear: p.susp.arbRear * 1.4 };
+    effect: t('Ställs i garaget: styvare fram ger understyrning, styvare bak överstyrning', 'Set in the garage: stiffer front gives understeer, stiffer rear oversteer'),
+    settings: [
+      { name: t('Båda', 'Both'), effect: t('+25 % krängningsstyvhet fram och bak', '+25% roll stiffness front and rear') },
+      { name: t('Fram', 'Front'), effect: t('+40 % fram: stabil och förutsägbar, men understyr', '+40% front: stable and predictable, but understeers') },
+      { name: t('Bak', 'Rear'), effect: t('+40 % bak: vrider in villigt, men bakvagnen släpper lättare', '+40% rear: turns in willingly, but the rear lets go more easily') },
+    ],
+    apply: (p, s) => {
+      const [f, r] = ([[1.25, 1.25], [1.4, 1], [1, 1.4]] as const)[s]!;
+      p.susp = { ...p.susp, arbFront: p.susp.arbFront * f, arbRear: p.susp.arbRear * r };
     },
   },
   // Parts for a single car.
@@ -885,8 +889,9 @@ const OLD_UPGRADES: Record<string, number[]> = {
   tyres: [1500, 3500, 6000],
   // The stable centre diff was briefly its own part; it is now a setting of the adjustable one.
   stablecentre: [8000],
-  // The class 1 rear anti-roll bar overlapped the adjustable bars' rear setting.
+  // The rear anti-roll bars overlapped the adjustable bars' rear setting.
   reararb: [1500],
+  reararb2: [3000],
 };
 
 /** Cars that changed name: old name → new. Careers and championships saved before are moved over on load. */
