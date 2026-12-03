@@ -115,9 +115,13 @@ def checked(panels, tree, source, joins):
                     back.append(dist)
                     where.append(p)
             back = np.array(back)
-            say(np.percentile(back, 95) <= FIT, name,
-                f'back: the source is {np.median(back) * 1000:.2f} mm from it (median of {len(back)} points), 95 % within '
-                f'{np.percentile(back, 95) * 1000:.2f}, at most {back.max() * 1000:.1f} at {car(where[back.argmax()])}')
+            if len(back):
+                say(np.percentile(back, 95) <= FIT, name,
+                    f'back: the source is {np.median(back) * 1000:.2f} mm from it (median of {len(back)} points), 95 % '
+                    f'within {np.percentile(back, 95) * 1000:.2f}, at most {back.max() * 1000:.1f} at '
+                    f'{car(where[back.argmax()])}')
+            else:  # a strip under 4 cm wide: all of it is by its rim
+                say(True, name, 'back: none of the source lies over its middle, 2 cm or more inside its rim')
         else:
             say(True, name, 'laid on: none of it is cast from the source, so none of it is measured against it')
 
