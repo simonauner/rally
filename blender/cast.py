@@ -33,7 +33,7 @@ its seams, and from it one row of faces goes down to the seam itself, DEPTH unde
 and OVER past the seam's line, where it runs into the neighbour's. The rim is a sharp edge, so the roll does not shade into the
 panel. Two panels' surfaces are measured apart and differ by a millimetre or two at their seam, most at corners,
 so joined() runs last: along every seam two neighbours' rims are put level, each moved half the way, and their
-rolled edges end in the same points, so the body is closed. The faces of the roll carry the face attribute 'lip', and the points where the surface is carried on under
+rolled edges end in the same points, so the body is closed; met() then closes a corner where three or four panels meet. The faces of the roll carry the face attribute 'lip', and the points where the surface is carried on under
 a detail named in `without` the point attribute 'bridged': there the panel is meant to leave the source
 (blender/cast_check.py measures those points apart).
 
@@ -682,6 +682,36 @@ def joined(panels, reach=0.006):
         for chunk in CHUNKS[obj.name]:
             chunk[0][:] = co[start:start + len(chunk[0])]
             start += len(chunk[0])
+
+
+def met(panels, point, reach=0.012):
+    """Run after joined(), for a point where three or four panels meet (car x, y, z on the left side; the right
+    side's is done with it): the ends of their rolled edges are all put in one place, of each panel the one end
+    nearest the point (two ends of one panel in one place would leave a face without area). joined() brings two
+    panels' ends together where each is the other's nearest, which at such a point leaves each panel's end on
+    its own and the corner open. Prints how many panels it closed, a side."""
+    for side in (1, -1):
+        at, ends = np.array([side * point[0], -point[2], point[1]]), []
+        for obj in dict.fromkeys(o for o in panels if o.get('joins', 1)):
+            me = obj.data
+            lip = np.array([f.value for f in me.attributes['lip'].data])
+            faces = np.array([f.vertices[:] for f in me.polygons])
+            low = np.setdiff1d(faces[lip], faces[~lip])  # the points a rolled edge ends on
+            co = np.array([v.co for v in me.vertices])
+            away = np.linalg.norm(co[low] - at, axis=1)
+            if len(low) and away.min() < reach:  # a glass alone has no rolled edge
+                ends.append((obj, co, low[[away.argmin()]]))
+        if len(ends) > 1:
+            middle = np.vstack([co[near] for _, co, near in ends]).mean(axis=0)
+            for obj, co, near in ends:
+                co[near] = middle
+                obj.data.vertices.foreach_set('co', co.ravel())
+                obj.data.update()
+                start = 0  # as joined() does: a part added to the object later is built of what CHUNKS keeps
+                for chunk in CHUNKS[obj.name]:
+                    chunk[0][:] = co[start:start + len(chunk[0])]
+                    start += len(chunk[0])
+            print(f'{len(ends)} panels\' rolled edges put together at {point} ' + ('left' if side > 0 else 'right'))
 
 
 def rested(objects):
