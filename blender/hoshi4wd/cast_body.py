@@ -818,6 +818,38 @@ def across_car(name, colour, view, line, bar):
     put(name, colour, points * [-1, 1, 1], [f[::-1] for f in faces], edges)
 
 
+# The black mouldings round the glass, after photographs of the car (the source has no shape for them): a band 4 mm
+# proud on each glass along its edge, from 2 mm outside it. Round the windscreen's upper edge and its sides (the
+# cowl is black along its foot), 16 mm wide.
+top_view = frame('top', 1)[1]
+line = np.vstack([top_view(seams[n])[0] for n in ('screen_top_glass', 'screen_side')])
+line = line[line[:, 0] > 1e-6]
+points, faces, ends = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line]), (-0.002, 0.016), 0.004, follow=0.002)
+put('body_screen', 'black', points, faces, ends)
+put('body_screen', 'black', points * [-1, 1, 1], [f[::-1] for f in faces], ends)
+# All round the hatch's glass, as wide: along the left half of its edge, from the car's middle and back to it. The
+# path is the edge drawn in 6 mm towards the glass's middle: laid along the edge itself, where a ray finds the
+# glass at one place and the gap beside it at the next, the band had three times the places.
+line = top_view(seams['hatch_glass'])[0]
+line = np.vstack([(0.0, line[0][1]), line[line[:, 0] > 1e-6], (0.0, line[-1][1])])
+out = line - (0.0, -1.47)
+line -= 0.006 * out / np.linalg.norm(out, axis=1)[:, None]
+points, faces, _ = laid(tree, 'top', line, (-0.010, 0.008), 0.004, half=True, sink=0.003, follow=0.002)
+put('body_bootlid', 'black', points, faces)
+put('body_bootlid', 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
+# Round the side windows, 20 mm wide, each from the post between them and back to it: along the door's glass at
+# the belt, up the A-pillar and back under the roof, and round the quarter window. The door's glass ends in a tip
+# ahead of the mirror's foot, narrower than the band: the band is cut across it at z = 0.40.
+edge = np.array(MEASURED['door_glass'][1][:-2])  # without its edge down the post
+tip = edge[:, 0].argmax()
+low, up = edge[:tip + 1], edge[tip:][::-1]
+door = np.vstack([low[low[:, 0] < 0.40], (0.40, np.interp(0.40, low[:, 0], low[:, 1])),
+                  (0.40, np.interp(0.40, up[:, 0], up[:, 1])), up[up[:, 0] < 0.40][::-1]])
+quarter = np.array(MEASURED['quarter_glass'][1][:-2])[::-1]  # the same way round: the glass on its left
+door[[0, -1], 0], quarter[[0, -1], 0] = -0.566, -0.688  # the post's two edges
+for side, tag in ((1, '_L'), (-1, '_R')):
+    put('body_door' + tag, 'black', *laid(tree, 'side', door, (-0.002, 0.020), 0.004, side, follow=0.002))
+    put('body_shell', 'black', *laid(tree, 'side', quarter, (-0.002, 0.020), 0.004, side, follow=0.002))
 # The wipers, seen from above, roughly where the source has them: both lie along the screen's foot and point to the
 # car's left. Each is a thin arm with a wider, lower blade along its outer three fifths.
 for pivot, tip in (((0.08, 0.600), (0.64, 0.545)), ((-0.52, 0.585), (-0.03, 0.615))):
