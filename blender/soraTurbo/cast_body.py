@@ -776,15 +776,17 @@ for name, view, at, end in (('plate_rear', 'rear', (0.0, -0.045), -1), ('plate_f
     faces = [(0, 1, 3, 2), (4, 5, 7, 6), (0, 1, 5, 4), (2, 3, 7, 6), (0, 2, 6, 4), (1, 3, 7, 5)]
     put(name, 'plate', corners, solid(corners, faces, corners.mean(axis=0)))
 
-# The wheel: the left front one, as the game takes it. WHEEL and REAR are the middles of the source's wheels
-# (blender/cast_wheel.py: a circle through the tyre's lower edge), where the rim is measured and the wheel houses
-# are hung. The tyre is not the source's, which is 0.647 m across and 249 mm wide: it has the size the car this
-# one is modelled on had (asked for 2026-12-03), 205/50 R16 on a 16 x 7 rim, so 0.611 m across, as a section
-# (radius, x) turned round the axle from bead to bead. FRONT and BACK are where the game's physics puts the
-# wheels, on that car's track with the tyres on the ground the source stands on: the wheel is moved there once
-# its rim is measured.
+# The wheel: the left front one, as the game takes it. WHEEL and REAR are the middles of the source's wheels as
+# blender/cast_wheel.py gave them (a circle through the tyre's lower edge), where the wheel houses are hung. That
+# circle came out 15 mm too high and as much too large on both axles: the rims' spokes are evenly spaced about a
+# point that far below, AXLE, and the rim is measured there. The tyre has the size the car this one is modelled on
+# had (asked for 2026-12-03), 205/50 R16 on a 16 x 7 rim, so 0.611 m across, which is also the source's about its
+# rim's middle within a centimetre, as a section (radius, x) turned round the axle from bead to bead. FRONT and
+# BACK are where the game's physics puts the wheels, on that car's track with the tyres on the ground the source
+# stands on: the wheel is moved there once its rim is measured.
 WHEEL, REAR, BEAD, TREAD = (0.7045, -0.162, 1.083), (0.7055, -0.163, -1.442), 0.2032, 0.3057
 FRONT, BACK = (0.735, -0.4855 + TREAD, 1.083), (0.730, -0.4855 + TREAD, -1.442)
+AXLE = (WHEEL[0], WHEEL[1] - 0.015, WHEEL[2])
 TYRE = [(BEAD, -0.089, 'rubber'), (0.245, -0.1025, 'rubber'), (0.285, -0.1025, 'rubber'), (0.300, -0.094, 'rubber'),
         (TREAD, -0.078, 'rubber'), (TREAD, 0.078, 'rubber'), (0.300, 0.094, 'rubber'), (0.285, 0.1025, 'rubber'),
         (0.245, 0.1025, 'rubber'), (BEAD, 0.089, 'gold'), (BEAD - 0.004, 0.089, None)]  # the last band only gives the wheel the rim's colour
@@ -928,11 +930,14 @@ for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinke
     at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
     part.data.transform(Matrix.Translation(-at))
     part.location = at
-# The rim, as blender/rim.py measures the source's on circles round the axle: its face at each radius, how much of
-# each circle is spoke, and from that one spoke repeated, with the hub, the lip, the barrel and a plate behind.
-# The source's rim is a mesh of 8 forked spokes, 16 where they meet the lip, and is open right through between
-# them, so the brake disc's face is put 2 cm behind the spokes' backs. Gold, as the source has it.
-rim(load(args[0]), 16, 'gold', BEAD, TYRE[0][1] - WHEEL[0], deep=0.01)
+# The rim, as blender/rim.py measures the source's from outside along the axle, about the rim's own middle. The
+# source's is a mesh of 8 spokes that each fork into two arms half way out, 16 where they meet the lip: its face
+# is built whole with the source's windows cut in it, 8 between the spokes and 8 between each spoke's arms, each
+# the mean of its eight places. One straight spoke repeated 16 times, about the tyre's measured middle, was what
+# the car had first, and did not look like it. The brake disc and the caliper are where the source shows them.
+# Gold, as the source has it.
+bpy.data.objects['wheel'].location = Vector(blender(AXLE)[0])
+rim(load(args[0]), 8, 'gold', BEAD, TYRE[0][1] - WHEEL[0], windows=True)
 bpy.data.objects['wheel'].location = Vector(blender(FRONT)[0])
 wheel = bpy.data.objects['wheel'].data
 wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
