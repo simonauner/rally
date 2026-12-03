@@ -37,9 +37,10 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cast import (Source, box, built, chained, collection, crossing, joined, laid, panel, reference,  # noqa: E402
-                  rested, rod, seam, sheet, solid, turned)
-from patch import frame  # noqa: E402
+from cast import (Source, box, built, collection, crossing, joined, laid, panel, reference,  # noqa: E402
+                  rested, rod, seam, sheet, skinned, solid, turned)
+from patch import frame, load  # noqa: E402
+from rim import replace as rim  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 
@@ -155,6 +156,13 @@ MEASURED = {
     # that the hole for it fits inside the grille.
     'headlamp_outer': ('front', [(0.6910, 0.1105), (0.6856, 0.1413), (0.6699, 0.1684), (0.6460, 0.1884), (0.6166, 0.1991), (0.5854, 0.1991), (0.5560, 0.1884), (0.5321, 0.1684), (0.5164, 0.1413), (0.5110, 0.1105), (0.5164, 0.0797), (0.5321, 0.0526), (0.5560, 0.0326), (0.5854, 0.0219), (0.6166, 0.0219), (0.6460, 0.0326), (0.6699, 0.0526), (0.6856, 0.0797), (0.6910, 0.1105)], True),
     'headlamp_inner': ('front', [(0.4535, 0.1340), (0.4495, 0.1566), (0.4381, 0.1764), (0.4205, 0.1912), (0.3990, 0.1990), (0.3760, 0.1990), (0.3545, 0.1912), (0.3369, 0.1764), (0.3255, 0.1566), (0.3215, 0.1340), (0.3255, 0.1114), (0.3369, 0.0916), (0.3545, 0.0768), (0.3760, 0.0690), (0.3990, 0.0690), (0.4205, 0.0768), (0.4381, 0.0916), (0.4495, 0.1114), (0.4535, 0.1340)], True),
+    # The door mirror's outline seen from the front, car (x, y): where rays from the front meet it, 2 mm inside.
+    # Its inner end is in the door's glass.
+    'mirror_rim': ('front', [(0.938, 0.434), (0.934, 0.458), (0.925, 0.479), (0.902, 0.488), (0.881, 0.491),
+                             (0.847, 0.490), (0.813, 0.490), (0.790, 0.487), (0.777, 0.474), (0.770, 0.455),
+                             (0.768, 0.434), (0.770, 0.410), (0.777, 0.388), (0.790, 0.379), (0.813, 0.378),
+                             (0.847, 0.378), (0.878, 0.381), (0.898, 0.384), (0.921, 0.392), (0.934, 0.410),
+                             (0.938, 0.434)], True),
     # The indicator on the front bumper's flank, from the corner back towards the arch: the outer edge of the
     # frame round it, in the bumper's view.
     'blinker': (FRONT_VIEW, [(0.752, -0.037), (1.027, -0.037), (1.017, -0.103), (0.752, -0.103), (0.752, -0.037)], True),
@@ -206,17 +214,15 @@ MEASURED = {
     # which a line that only reaches the middle may end a millimetre short of the line down it.
     'roof_rear': ('top', [(-0.02, -1.5875), (0.0, -1.5875), (0.1, -1.5875), (0.2, -1.5855), (0.3, -1.584), (0.4, -1.583),
                           (0.5, -1.581), (0.56, -1.579)]),
-    # The door's frame round its glass, from the glass's lower front corner back along the top of the belt's seal
-    # (1-2 mm deep), up the frame's rear post (0.1-0.8 mm) and forwards along its upper bar (0.3-0.7 mm) to the
-    # A-pillar. There the glass has no frame: its front edge is the gutter. The mirror hides the lower edge from
-    # z = 0.26 to the front corner: assumed straight. The first and last points run it on across the gutter.
-    'glass_frame': ('side', [(0.46, 0.374), (0.40, 0.374), (0.30, 0.375), (0.18, 0.3763), (0.10, 0.378),
-                             (0.02, 0.378), (-0.06, 0.380), (-0.14, 0.3805), (-0.22, 0.3805), (-0.30, 0.3805),
-                             (-0.38, 0.3802), (-0.46, 0.3792), (-0.54, 0.3788), (-0.611, 0.3805), (-0.613, 0.40),
-                             (-0.6185, 0.45), (-0.624, 0.50), (-0.628, 0.55), (-0.630, 0.60), (-0.635, 0.65),
-                             (-0.636, 0.70), (-0.64, 0.75), (-0.638, 0.775), (-0.62, 0.7745), (-0.54, 0.770),
-                             (-0.46, 0.771), (-0.38, 0.769), (-0.30, 0.769), (-0.22, 0.765), (-0.14, 0.763),
-                             (-0.06, 0.758), (0.02, 0.760), (0.08, 0.757)]),
+    # The door's glass, all round. Drawn by hand on a sheet of the side (2026-12-03), along the inner of the two
+    # edges the source has round the window: the frame outside it is the door's. Its front corner is behind the
+    # mirror, where the drawn line stops: a straight edge closes it there.
+    'door_glass': ('side', [(-0.6100, 0.5755), (-0.5975, 0.4244), (-0.5978, 0.4077), (-0.5920, 0.3932),
+        (-0.5727, 0.3852), (-0.5473, 0.3815), (-0.5206, 0.3803), (-0.4916, 0.3824), (-0.2306, 0.3825), (0.1894,
+        0.3778), (0.2148, 0.3817), (0.2581, 0.4978), (0.2466, 0.5152), (0.2279, 0.5324), (0.0025, 0.7307),
+        (-0.0254, 0.7500), (-0.0409, 0.7567), (-0.0580, 0.7601), (-0.0847, 0.7594), (-0.3832, 0.7693), (-0.5534,
+        0.7727), (-0.5873, 0.7729), (-0.6141, 0.7677), (-0.6247, 0.7542), (-0.6248, 0.7365), (-0.6115, 0.5905),
+        (-0.6100, 0.5755)], True),
     # The windscreen's glass seen from the front, car (x, y): from the middle of its upper edge out, round its
     # upper corner and down its side; and its lower edge from that corner back to the middle. Drawn by hand on the
     # front sheet (2026-12-03): the upper edge and the side show on the source and were redrawn with a tighter
@@ -234,18 +240,13 @@ MEASURED = {
     # cowl's rear edge, which is cast under the wipers and lies lower than the glass's edge. No seam and not seen.
     'screen_tuck': ('front', [(0.70, 0.385), (0.65, 0.3867), (0.55, 0.394), (0.45, 0.4005), (0.35, 0.4062),
                               (0.25, 0.4108), (0.15, 0.4135), (0.05, 0.4135), (0.0, 0.4135)]),
-    # The quarter window's glass, round from the middle of its lower edge rearwards: the top of the belt's seal,
-    # up the C-pillar, forwards along the upper bar and down the post behind the door, 0.3-1.2 mm deep all round.
-    'quarter_glass': ('side', [(-1.13, 0.398), (-1.2, 0.398), (-1.263, 0.4015), (-1.327, 0.403), (-1.39, 0.404),
-                               (-1.453, 0.405), (-1.517, 0.4068), (-1.565, 0.4105), (-1.588, 0.425),
-                               (-1.5905, 0.44), (-1.582, 0.46), (-1.567, 0.48), (-1.552, 0.50), (-1.52, 0.54),
-                               (-1.486, 0.58), (-1.453, 0.62), (-1.418, 0.66), (-1.384, 0.70), (-1.353, 0.73),
-                               (-1.335, 0.762), (-1.32, 0.779), (-1.30, 0.781), (-1.24, 0.787), (-1.18, 0.7855),
-                               (-1.12, 0.791), (-1.06, 0.7905), (-1.0, 0.791), (-0.945, 0.7905), (-0.89, 0.793),
-                               (-0.835, 0.795), (-0.78, 0.794), (-0.7645, 0.79), (-0.7635, 0.76), (-0.761, 0.72),
-                               (-0.764, 0.68), (-0.764, 0.64), (-0.7663, 0.60), (-0.772, 0.555), (-0.774, 0.51),
-                               (-0.776, 0.465), (-0.7795, 0.42), (-0.781, 0.3935), (-0.85, 0.393), (-0.92, 0.393),
-                               (-0.99, 0.395), (-1.06, 0.3965), (-1.13, 0.398)]),
+    # The rear side window's glass, all round, drawn by hand on the same sheet.
+    'quarter_glass': ('side', [(-1.4835, 0.5867), (-1.5632, 0.4900), (-1.5844, 0.4538), (-1.5892, 0.4361),
+        (-1.5867, 0.4205), (-1.5738, 0.4093), (-1.5450, 0.4064), (-1.4844, 0.4082), (-0.9665, 0.3988), (-0.8187,
+        0.3972), (-0.7923, 0.4000), (-0.7806, 0.4110), (-0.7776, 0.4261), (-0.7622, 0.6897), (-0.7619, 0.7053),
+        (-0.7647, 0.7201), (-0.7636, 0.7366), (-0.7662, 0.7520), (-0.7742, 0.7653), (-0.7907, 0.7743), (-0.8930,
+        0.7771), (-1.1816, 0.7679), (-1.2608, 0.7621), (-1.3067, 0.7550), (-1.3228, 0.7507), (-1.3380, 0.7439),
+        (-1.4081, 0.6715), (-1.4745, 0.5972), (-1.4835, 0.5867)], True),
     # The outer edge of the rear arch's flare, from the bumper over the wheel and down to the sill: 3 mm outside
     # where the flare starts to rise from the panel, read off sections (it is a groove, 0.7-1.4 mm deep, only
     # behind the wheel and at two places over it). The first five points run it on down the rear bumper's end.
@@ -390,12 +391,13 @@ def picture(name):
 # The bonnet, seen from above: its left half, from the middle of its rear edge round to the middle of its front.
 made = panel(source, seams, 'body_bonnet', 'paint', 'top',
       ['bonnet_rear', 'bonnet_side', 'bonnet_front', [(0.0, 1.650), (0.0, 0.7555)]], mirror=True, picture=picture('bonnet'))
-# A door from the sill's line to the gutter, seen from the side: its skin, the post behind its glass and the bar
-# over it, round the glass, which lies in the same part. The mirror stands in the glass's front corner and is
-# left out by itself.
-made += panel(source, seams, 'body_door', 'paint', 'side', ['sill', 'door_front', '~glass_frame', 'pillar_edge', 'roof_gutter', '-door_rear'],
-              pair=True, without=['strip', 'handle', 'mirror'], limit=800, picture=picture('door'))
-made += panel(source, seams, 'body_door', 'glass', 'side', ['glass_frame', '-pillar_edge'], pair=True, rolled=False,
+# A door from the sill's line to the gutter, seen from the side: its skin and the frame round its window, with
+# the glass in the window's opening, in the same part. The mirror stands in the glass's front corner and is left
+# out by itself.
+made += panel(source, seams, 'body_door', 'paint', 'side', ['sill', 'door_front', 'pillar_edge', 'roof_gutter', '-door_rear'],
+              pair=True, without=['strip', 'handle', 'mirror'], openings=[['door_glass']], limit=900,
+              picture=picture('door'))
+made += panel(source, seams, 'body_door', 'glass', 'side', ['door_glass'], pair=True, rolled=False,
               without=['mirror'], order=3, limit=100)
 # The windscreen, seen from the front: its left half, mirrored. Like every glass it is one even sheet (a
 # polynomial of order 3), with no dents from the source and none where the wipers hide it.
@@ -575,19 +577,20 @@ joined(made)
 
 # What follows is not cast from the source (asked for 2026-12-03): plain shapes laid on the panels where the
 # source's own are too small or uneven to follow (strip, handles, mouldings, wipers), and where it has nothing to
-# measure (mirrors as boxes, a wheel turned from the source's section, the car's underside). All of it is marked
+# measure (the car's underside); the wheel is measured on the source in its own way. All of it is marked
 # as standing off the source, and blender/cast_check.py measures none of it.
 tree = rested(dict.fromkeys(o for o in made if o.name.startswith('body')))
 parts = {}
 
 
-def put(name, colour, points, faces, sharp=()):
-    """Adds triangles to the part `name`: in `colour`, or, with no colour, `faces` as triangles by colour."""
+def put(name, colour, points, faces, sharp=(), measured=False):
+    """Adds triangles to the part `name`: in `colour`, or, with no colour, `faces` as triangles by colour.
+    `measured` is for a shape whose points are measured on the source: the check then holds it to the source."""
     kept, by_colour, edges = parts.setdefault(name, ([], {}, []))
-    first = sum(len(p) for p in kept)
-    kept.append(np.asarray(points, float))
+    first = sum(len(p) for p, _ in kept)
+    kept.append((np.asarray(points, float), measured))
     for shade, group in (faces.items() if colour is None else [(colour, faces)]):
-        by_colour.setdefault(shade, []).extend(tuple(int(i) + first for i in f) for f in group)
+        by_colour.setdefault((shade, measured), []).extend(tuple(int(i) + first for i in f) for f in group)
     edges.extend((int(a) + first, int(b) + first) for a, b in sharp)
 
 
@@ -625,10 +628,9 @@ cut = crossing(upper, lower)
 screen = np.vstack([upper[:cut[0] + 1], lower[cut[2] + 1:]]) if cut else np.vstack([upper, lower])
 across_car('body_screen', 'front', screen)
 across_car('body_bootlid', 'rear', flat['rear'](seams['hatch_glass'])[0])
-door_glass = chained([(flat['side'](seams['glass_frame'])[0], 1), (flat['side'](seams['pillar_edge'])[0][::-1], 1)])[0]
 for side, tag in ((1, '_L'), (-1, '_R')):
     put('body_quarter' + tag, 'black', *laid(tree, 'side', flat['side'](seams['quarter_glass'])[0], *MOULDING, side, closed=True))
-    put('body_door' + tag, 'black', *laid(tree, 'side', door_glass, *MOULDING, side, closed=True))
+    put('body_door' + tag, 'black', *laid(tree, 'side', flat['side'](seams['door_glass'])[0], *MOULDING, side, closed=True))
 
 # The wipers, seen from the front, car (x, y), where the source has them: both point to the car's right, from a
 # pivot at the screen's foot. Each is a thin arm with a wider, lower blade along its outer three fifths.
@@ -637,28 +639,59 @@ for pivot, tip in (((-0.045, 0.428), (-0.66, 0.462)), ((0.57, 0.415), (-0.02, 0.
     put('wipers', 'black', *laid(tree, 'front', [pivot, tip], (-0.007, 0.007), 0.03))
     put('wipers', 'black', *laid(tree, 'front', [pivot + 0.4 * (tip - pivot), tip], (-0.014, 0.014), 0.022))
 
-# The door mirrors: a box that widens from its foot on the door to its head, as large as the source's mirror
-# (x to 0.94), black with the face that looks backwards as its glass. Loose parts, as in the game.
-foot = [(0.775, y, z) for y, z in ((0.385, 0.235), (0.455, 0.235), (0.455, 0.33), (0.385, 0.33))]
-head = [(0.94, y, z) for y, z in ((0.375, 0.20), (0.49, 0.20), (0.49, 0.34), (0.375, 0.34))]
-housing, glass = [(4, 5, 6, 7), (3, 2, 6, 7), (0, 3, 7, 4), (1, 2, 6, 5)], [(0, 1, 5, 4)]
-for side, tag in ((1, '_L'), (-1, '_R')):
-    corners = blender(np.array(foot + head) * [side, 1, 1])
-    edges = sorted({tuple(sorted((f[i], f[(i + 1) % 4]))) for f in housing + glass for i in range(4)})
-    put('mirror' + tag, 'black', corners, solid(corners, housing, corners.mean(axis=0)), edges)
-    put('mirror' + tag, 'glass', corners, solid(corners, glass, corners.mean(axis=0)))
+# The door mirrors, loose parts as in the game, measured on the source as sections along the mirror, from the
+# door outwards. A section is the housing's front face seen from the front (a dome that rounds back to an edge
+# 16 mm thick), its flat top and bottom, and behind it the frame with the glass 12 mm deep in it, seen from
+# behind; the sections are as high as the outline 'mirror_rim' at their x. The glass ends a frame's width short
+# of the mirror's two ends. The ball joint it stands on, at its lower inner corner, is a short rod from inside
+# the door into the housing.
+outline = np.array(MEASURED['mirror_rim'][1])
+FRAME, LEDGE = 0.012, 0.003
 
-# The wheel: the left front one, as the game takes it, turned from the source's wheel. Its middle and radius are
-# a circle through the tyre's lower edge, its width the tyre's on the source, and its section (radius, x) the
-# source's outer face along rays from its middle: a hub, spokes that lean in to the rim's well, the rim's lip and
-# the tyre's bulge. The source's spokes are 16 dark wedges here; the inner face, which the source hides, is a
-# dark disc. REAR is the rear wheel's middle on the source.
-WHEEL, REAR = (0.7365, -0.186, 0.941), (0.7355, -0.201, -1.534)
-SECTION = [(0, 0.67, 'dark'), (0.19, 0.67, 'chrome'), (0.205, 0.640, 'rubber'), (0.25, 0.631, 'rubber'),
-           (0.295, 0.655, 'rubber'), (0.304, 0.68, 'rubber'), (0.304, 0.795, 'rubber'), (0.295, 0.82, 'rubber'),
-           (0.25, 0.841, 'rubber'), (0.205, 0.833, 'chrome'), (0.19, 0.802, 'chrome'), (0.18, 0.805, ('chrome', 'dark')),
-           (0.11, 0.827, 'chrome'), (0.05, 0.824, 'chrome'), (0, 0.829, None)]
-put('wheel', None, *turned(SECTION, blender(WHEEL)[0], 32))
+
+def mirror_section(x, glazed):
+    edge = np.roll(outline, -1, axis=0) - outline
+    cuts = [a[1] + (x - a[0]) / e[0] * e[1] for a, e in zip(outline, edge) if e[0] and 0 <= (x - a[0]) / e[0] < 1]
+    low, high = min(cuts), max(cuts)
+
+    def front(y):
+        return float(source.mean_height('front', np.array([(x, y)]), 1)[0])
+
+    def rear(y):
+        return -float(source.mean_height('rear', np.array([(x, y)]), 1)[0])
+
+    ring = [(front(y), y) for y in low + (high - low) * np.array([0, 0.06, 0.25, 0.5, 0.75, 0.94, 1])]
+    upper, lower, glass = rear(high - FRAME / 2), rear(low + FRAME / 2), rear((low + high) / 2)
+    sunk = (glass, glass) if glazed else (upper, lower)
+    ring += [(rear(high), high), (upper, high - LEDGE), (upper, high - FRAME), (sunk[0], high - FRAME - LEDGE),
+             (sunk[1], low + FRAME + LEDGE), (lower, low + FRAME), (lower, low + LEDGE), (rear(low), low)]
+    assert not np.isnan(ring).any(), f'the mirror has no source at x = {x}'
+    return [(x, y, z) for z, y in ring]
+
+
+# The sections' x, and whether the glass is in them: it starts and ends between two sections 3 mm apart.
+stations = [(0.779, False), (0.789, False), (0.792, True), (0.81, True), (0.84, True), (0.87, True), (0.90, True),
+            (0.920, True), (0.923, False), (0.931, False), (0.936, False)]
+rings = np.array([mirror_section(x, glazed) for x, glazed in stations])
+GLASS = 10  # the place in a section where the glass starts
+for side, tag in ((1, '_L'), (-1, '_R')):
+    points, bands, ends = skinned(blender((rings * [side, 1, 1]).reshape(-1, 3)).reshape(len(stations), -1, 3))
+    span = len(bands[GLASS]) // (len(stations) - 1)  # triangles a band has between two sections
+    glazed = [f for k in range(len(stations) - 1) if stations[k][1] and stations[k + 1][1]
+              for f in bands[GLASS][k * span:(k + 1) * span]]
+    black = [f for j, band in enumerate(bands) for f in band if j != GLASS or f not in glazed] + ends
+    put('mirror' + tag, None, points, {'black': black, 'glass': glazed}, measured=True)
+    put('mirror' + tag, 'black', *rod(blender((side * 0.735, 0.398, 0.30))[0], blender((side * 0.80, 0.398, 0.30))[0],
+                                      0.013, 8))
+
+# The wheel: the left front one, as the game takes it, measured on the source's. Its middle and radius are a
+# circle through the tyre's lower edge and its width the tyre's on the source. The tyre is its section (radius, x)
+# turned round the axle, from bead to bead: the source's outer face along rays from the wheel's middle, and the
+# same on the inside. The rim is built further down by blender/rim.py. REAR is the rear wheel's middle.
+WHEEL, REAR, BEAD = (0.7365, -0.186, 0.941), (0.7355, -0.201, -1.534), 0.205
+TYRE = [(BEAD, 0.640, 'rubber'), (0.25, 0.631, 'rubber'), (0.295, 0.655, 'rubber'), (0.304, 0.68, 'rubber'),
+        (0.304, 0.795, 'rubber'), (0.295, 0.82, 'rubber'), (0.25, 0.841, 'rubber'), (BEAD, 0.8355, None)]
+put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
 
 # The car's underside, as blender/soraTurbo/underbody.py hangs the Sora's, laid out for front-wheel drive: none
 # of it is on the source. A flat black floor 6 cm above the sills' lower edge, with a tray up from the spoiler
@@ -734,17 +767,17 @@ def shelf(name, low, middle, share):
 shelf('body_bumper_front', 'front_bumper_low', 1.25, 0.78)  # in to the valance
 shelf('body_bumper_rear', 'rear_bumper_low', -1.60, 0.80)  # in to the apron
 
-for name, (points, by_colour, edges) in parts.items():
-    points = np.vstack(points)
-    part = built(name, points, [(faces, colour, True) for colour, faces in by_colour.items()], edges,
-                 np.ones(len(points), bool), False)
+for name, (kept, by_colour, edges) in parts.items():
+    part = built(name, np.vstack([p for p, _ in kept]),
+                 [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
+                 np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
 for name in ('body_floor', 'wipers', 'exhaust', 'wheel'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides
 # The loose parts have their origins in their middles, as the game wants them; the wheel's is its own middle.
 for name, middle in (('wheel', WHEEL), ('exhaust', (EXHAUST[0], -0.26, -1.9)), ('mirror_L', (0.86, 0.43, 0.27)),
-                     ('mirror_R', (-0.86, 0.43, 0.27))):
+                     ('mirror_R', (-0.86, 0.43, 0.27))):  # the mirrors are cast, and loose too
     part, at = bpy.data.objects[name], Vector(blender(middle)[0])
     part.data.transform(Matrix.Translation(-at))
     part.location = at
@@ -756,6 +789,14 @@ for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinke
     at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
     part.data.transform(Matrix.Translation(-at))
     part.location = at
+# The rim, as blender/rim.py measures the source's on circles round the axle: its face at each radius, how much of
+# each circle is spoke, and from that one spoke repeated, with the hub, the lip, the barrel and a plate behind.
+# The source's rim has 17 spokes (the strongest count round its windows) and is open right through between them,
+# so the brake disc's face is put 2 cm behind the spokes' backs.
+rim(load(args[0]), 17, 'chrome', BEAD, TYRE[0][1] - WHEEL[0], deep=0.02)
+wheel = bpy.data.objects['wheel'].data
+wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
+wheel.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.vertices))
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
 # them, so these are outside the collection 'Export'.
 for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):

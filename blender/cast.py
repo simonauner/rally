@@ -759,6 +759,27 @@ def solid(corners, faces, middle):
     return out
 
 
+def skinned(rings):
+    """A skin over rings of as many points each, from each ring to the next and closed at both ends (a part
+    measured on the source as sections along it, such as a mirror's housing): its points, its triangles by the
+    place in the ring they start at, and the two end faces' triangles. All of it faces out: the closed skin's
+    volume is counted positive."""
+    rings = np.asarray(rings, float)
+    count, n = rings.shape[:2]
+    points = rings.reshape(-1, 3)
+    bands = [[] for _ in range(n)]
+    for k in range(count - 1):
+        for j in range(n):
+            a, b, c, d = k * n + j, k * n + (j + 1) % n, (k + 1) * n + (j + 1) % n, (k + 1) * n + j
+            bands[j] += [(a, b, c), (a, c, d)]
+    last = (count - 1) * n
+    ends = [(0, j + 1, j) for j in range(1, n - 1)] + [(last, last + j, last + j + 1) for j in range(1, n - 1)]
+    corners = (points - points.mean(axis=0))[np.array([f for band in bands for f in band] + ends)]
+    if (corners[:, 0] * np.cross(corners[:, 1], corners[:, 2])).sum() < 0:
+        bands, ends = [[f[::-1] for f in band] for band in bands], [f[::-1] for f in ends]
+    return points, bands, ends
+
+
 def box(xs, ys, zs, top=False):
     """A box between two values each of Blender's X, Y and Z, without the face at its upper Z unless `top`: its
     corners, its triangles and its edges, all of them sharp."""
