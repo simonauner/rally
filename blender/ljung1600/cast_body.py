@@ -18,6 +18,11 @@ the source (blender/cast.py's fitted()). Then check the result with blender/cast
 
 To move a seam, change its points here and build again: both panels along it follow.
 
+The game's model of the car (src/render/models/ljung1600.ts) is exported from <out.blend>, not from
+ljung1600.blend: blender/export.py names what it writes after the file it runs on and puts it under the folder two
+levels above it, so <out.blend> is saved as <anywhere>/blender/ljung1600/ljung1600.blend, exported, and the
+<anywhere>/src/render/models/ljung1600.ts it writes copied over the repository's.
+
 The seams are measured on the source with blender/seams.py, as the mean of the car's two sides (they agree within
 3 mm), most of them followed with its window from a line where the seam is alone. An edge that is a drop and not a
 groove (the bonnet's front edge over the grille, the wing's front edge beside the lamps) is read off sections
@@ -741,6 +746,14 @@ for name in ('body_floor', 'wipers', 'exhaust', 'wheel'):
 for name, middle in (('wheel', WHEEL), ('exhaust', (EXHAUST[0], -0.26, -1.9)), ('mirror_L', (0.86, 0.43, 0.27)),
                      ('mirror_R', (-0.86, 0.43, 0.27))):
     part, at = bpy.data.objects[name], Vector(blender(middle)[0])
+    part.data.transform(Matrix.Translation(-at))
+    part.location = at
+# So have the cast lamps and the wipers, which the game takes as loose parts too: a lamp glows on the side its
+# origin lies on.
+for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinker_L', 'blinker_R', 'wipers'):
+    part = bpy.data.objects[name]
+    co = np.array([v.co for v in part.data.vertices])
+    at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
     part.data.transform(Matrix.Translation(-at))
     part.location = at
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has

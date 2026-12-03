@@ -65,7 +65,8 @@ def read(obj):
     me.attributes['bridged'].data.foreach_get('value', bridged)
     glass = np.empty(len(me.polygons), dtype=bool)  # a glass or a recess's floor: no rolled edge, an open rim
     me.attributes['loose'].data.foreach_get('value', glass)
-    return co.reshape(-1, 3), tris.reshape(-1, 3), lip, glass, bridged
+    # In the car's frame: a loose part's points are counted from its own origin.
+    return co.reshape(-1, 3) + np.array(obj.matrix_world.translation), tris.reshape(-1, 3), lip, glass, bridged
 
 
 def rim_of(tris, lip):
