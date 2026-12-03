@@ -96,9 +96,10 @@ When the car's .blend becomes the cast one:
 - Grep for what pointed at the deleted ones (`README.md`, comments in other cars' scripts, this skill) and
   correct the words. That is the one edit outside your car's files that needs no asking: text only, its own
   commit. `README.md` has a paragraph on how each car's model was made: rewrite the car's sentences.
-- A car built from this one by a script (the Ljung 2000 from the Ljung 1600 by `blender/ljung2000/kit.py`) keeps
-  its own .blend and its old look. Add a line to that script saying which model it was run on, and tell the user
-  the sister car still has the old model.
+- A car built from this one by a script (the Ljung 2000 from the Ljung 1600 by `blender/ljung2000/kit.py`) is
+  built again and exported when this car's .blend changes, and looked at: the script leans on this car's part
+  names and measurements. If it ran on the old model and does not run on the new one, say so in that script and
+  tell the user the sister car still has the old model.
 - `.claude/launch.json` stays uncommitted.
 
 ## Committing and pushing

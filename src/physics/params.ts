@@ -240,7 +240,7 @@ export function ljung1600(): CarParams {
 /**
  * Class 2: a fictional kit car hatchback with a two-litre 16-valve engine. Light, rev-happy and nervous,
  * with a front limited-slip diff that tugs at the wheel under throttle. Ljung 1600 S in competition trim: the same
- * body and wheelbase, 2 cm lower, with a wider track (1.508 m front, 1.488 m rear) under the flares (blender/ljung2000/).
+ * body and wheelbase, 2 cm lower, with a wider track (1.508 m front, 1.488 m rear) under swollen wings (blender/ljung2000/).
  */
 export function ljung2000(): CarParams {
   const p = ljung1600();
@@ -256,7 +256,8 @@ export function ljung2000(): CarParams {
     wheelInertia: 1.05,
     trackFront: 1.508,
     wheels: wheelsAt(R - cg + 0.125, 0.754, 0.744, 0.939, -1.536),
-    // As the model: the flares 0.88 m out, the roof scoop 0.919 m above the centre of gravity.
+    // 0.88 m out, between the model's flank (0.83 m) and its arches' lips (0.91 m); the roof scoop 0.919 m above the
+    // centre of gravity.
     body: { ...p.body, halfX: 0.88, topY: 0.919 },
     susp: {
       kFront: 30000,

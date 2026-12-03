@@ -227,9 +227,9 @@ The Ljung 1600 S is built from scratch as panels cast from its high-resolution A
 (`blender/ljung1600/cast_body.py`, with the method in `blender/cast.py`): every panel of the body, the glass, the bumpers
 and the lamps are meshes of their own, measured on the source inside its seams, and the strip, the mouldings, the
 wipers and the underside are plain shapes laid on them. `ljung1600.blend` is that script's output and is built, not
-edited. The Ljung 2000 16V still has the model the 1600 had before, the source's own mesh converted and reduced, built into a kit car by `blender/ljung2000/kit.py`:
-the same mesh with bolt-on kit-car parts, black flares over the wider track (`flare…`), one large lamp per side, a roof
-scoop (`scoop`) and mud flaps (`flap…`).
+edited. The Ljung 2000 16V is built from that model by `blender/ljung2000/kit.py`, and again whenever the 1600 changes:
+the same panels with the wings swollen round the wheels over the wider track, wider tyres, no rubbing strip, one lamp
+per side, a roof scoop (`scoop`), mud flaps (`flap…`) and twin tail pipes.
 
 ### The physics' key choices
 

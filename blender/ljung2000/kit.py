@@ -1,199 +1,264 @@
 """
 Builds the Ljung 2000 16V's model from the Ljung 1600 S's: the kit car on the same body, and saves ljung2000.blend
-next to this script.
+next to this script. Run it again whenever the 1600's model changes, then export:
 
     blender -b blender/ljung1600/ljung1600.blend -P blender/ljung2000/kit.py
+    blender -b blender/ljung2000/ljung2000.blend -P blender/export.py
 
-The 1600's mesh is left as it is; the kit car's look is bolted on as parts of their own: black flares over the wider
-track (1.51 m instead of 1.48 m), one large lamp per side in place of the twin lamps, a roof
-scoop and mud flaps behind the wheels. The body sits 2 cm lower over the wheels; that is the centre of gravity in
-src/physics/params.ts, not the model.
+The 1600 is a cast car (blender/ljung1600/cast_body.py); the kit car is that model with these differences (chosen
+2026-12-03 from mock-ups of three ways to widen it):
 
-After that the .blend file is the source: edit it in Blender and run blender/export.py.
+- The wings are swollen round the wheels, so the arches' lips stand 0.91 m out instead of 0.876 m. Every point
+  under the waist moves out by one smooth function of its place on the flank, so neighbouring panels move alike
+  and their seams stay closed. Nothing is bolted on, and the 1600's black flares round the arches are painted:
+  they are the wings' own edges here.
+- The wheels have tyres a quarter wider and stand at the kit car's track, 2 cm higher in the arches.
+- No rubbing strip along the flank.
+- One lamp per side: the inner lamps are taken out, their holes in the grille filled, and the grille's bars run
+  on across them, from the car's middle to the outer lamps.
+- A roof scoop and mud flaps behind the wheels, as loose parts.
+- Two tail pipes side by side, each twice as wide as the 1600's one.
 
-A record only: it was run on the Ljung 1600's model as it was until December 2026, the source's own mesh converted.
-The 1600 has since been built anew (blender/ljung1600/cast_body.py), and this script does not run on that file.
+ljung2000.blend is this script's output: built, not edited. The body sitting 2 cm lower is the centre of gravity
+in src/physics/params.ts; the game places the wheels itself.
 """
 
-import math
 import os
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# The wheel centres (z, y) and half tracks as in params.ts; the wheels sit 2 cm higher in the arches than on the 1600.
-WHEELS = [(0.939, -0.18), (-1.536, -0.18)]
-TRACK = [0.754, 0.744]
-# The flares: an arc around the arch (centre z, y as the 1600's wheels) from the inner to the outer radius, out to
-# FLARE_X, 1 cm inside the front tyres' outer face (0.89 m), so the tyres stand out a little.
-ARCHES = [(0.939, -0.192), (-1.536, -0.206)]
-FLARE_R, FLARE_X = (0.345, 0.43), 0.88
-# The single headlamp per side: centre (|x|, y) and radius, over the 1600's outer lamp; the inner one is covered by
-# the black lamp housing.
-LAMP = (0.60, 0.12, 0.1)
-# The roof scoop: half width, and its foot from z0 (front, intake) to z1, height above the roof.
+# The 1600's wheel middles, car (z, y), and the kit car's half tracks as in params.ts.
+WHEELS = ((0.941, -0.186), (-1.534, -0.201))
+TRACK, RAISED, WIDER = (0.754, 0.744), 0.02, 1.25
+# The swelling: all of it within NEAR of a wheel's middle in the side view, which holds the arch's lip and the
+# flare round it, none of it beyond FAR, and none from 6 cm above the waist line (the 1600's pressed line).
+LIP, OUT, NEAR, FAR = 0.876, 0.034, 0.37, 0.55
+SWOLLEN = ('body_wing', 'body_door', 'body_quarter', 'body_sill', 'body_flare', 'body_bumper', 'body_valance',
+           'body_spoiler', 'body_apron', 'body_floor', 'blinker', 'taillight')
+# The inner lamp's hole in the grille, seen from the front: |x|, y and radius (cast_body.py's 'headlamp_inner'),
+# and the grille's bars as cast_body.py lays them: their heights, how high each is, and how far short of the
+# lamp's hole they stop.
+INNER_LAMP = (0.3875, 0.134, 0.066)
+BARS, BAR_HIGH, BAR_CLEAR = 0.032 + 0.04 * np.arange(5), 0.018, 0.006
+# The roof scoop: half width, its foot from z0 (front, intake) to z1, height above the roof.
 SCOOP = (0.17, -0.02, -0.42, 0.065)
+# The tail pipes out of the 1600's rear silencer (cast_body.py's EXHAUST: one pipe 4 cm across at x = 0.47,
+# y = -0.28): each one's x, their y (1 cm lower, so they come out under the apron's edge), radius and z from and
+# to, and the black bore's radius and z.
+PIPES = ((0.425, 0.515), -0.29, 0.04, (-1.97, -2.15), 0.028, (-2.11, -2.152))
+# The mud flaps: |x| from and to, y from and to, and each one's z just behind its arch's rear edge.
+FLAP = ((0.64, 0.87), (-0.36, -0.2), (0.555, -1.87), 0.015)
+
+export = bpy.data.collections['Export']
+parts = {o.name: o for o in export.objects}
 
 
 def to_blender(x, y, z):
     return Vector((x, -z, y))
 
 
-def to_car(v):
-    return v.x, v.z, -v.y
+def car(o):
+    """An object's points in the car's frame: x left, y up, z forward."""
+    co = np.empty(len(o.data.vertices) * 3)
+    o.data.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3) + np.array(o.location)
+    return np.column_stack([co[:, 0], co[:, 2], -co[:, 1]])
 
 
-def shell_tree():
-    """The body and its panels as one BVH, to fit the parts onto (the objects have no transform)."""
+def smooth(v, a, b):
+    t = np.clip((v - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def swell(o):
+    """Moves an object's points out from the car's middle, most round the wheels."""
+    p = car(o)
+    x, y, z = p.T
+    near = np.max([1 - smooth(np.hypot(z - zc, y - yc), NEAR, FAR) for zc, yc in WHEELS], axis=0)
+    # The wheel houses are inside the wings at every height; the panels are left alone above the waist.
+    under = 1 if o.name == 'body_floor' else smooth(0.2257 - 0.0121 * z - y, 0, 0.08)
+    x += np.sign(x) * OUT * near * under * smooth(np.abs(x), 0.55, 0.70)
+    co = np.column_stack([x, -z, y]) - np.array(o.location)
+    o.data.vertices.foreach_set('co', co.ravel())
+    o.data.update()
+
+
+def without_strip(o):
+    """Takes the rubbing strip off a panel: its black faces round the strip's line (cast_body.py)."""
+    p = car(o)
+    black = [m.name for m in o.data.materials].index('black')
     bm = bmesh.new()
-    for o in bpy.data.collections['Export'].objects:
-        if o.name == 'body' or o.name.startswith('body_'):
-            bm.from_mesh(o.data)
-    tree = BVHTree.FromBMesh(bm)
+    bm.from_mesh(o.data)
+    strip = [f for f in bm.faces if f.material_index == black
+             and all(abs(p[v.index][1] + 0.0652 + 0.0055 * p[v.index][2]) < 0.045 for v in f.verts)]
+    assert strip, f'{o.name} has no rubbing strip to take off'
+    bmesh.ops.delete(bm, geom=strip, context='FACES')
+    bm.to_mesh(o.data)
     bm.free()
-    return tree
 
 
-def hit(tree, origin, direction):
-    loc = tree.ray_cast(to_blender(*origin), to_blender(*direction))[0]
-    return to_car(loc) if loc else None
+def one_lamp(side, s):
+    """Takes a side's inner lamp out: the lens out of the lamp's part, its hole in the grille filled level with
+    the grille's face, and each bar that stopped on either side of it made one."""
+    lamp = parts[f'headlight_{side}']
+    p = car(lamp)
+    bm = bmesh.new()
+    bm.from_mesh(lamp.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if abs(p[v.index][0]) < 0.47], context='VERTS')
+    bm.to_mesh(lamp.data)
+    bm.free()
+
+    x, y, r = INNER_LAMP
+    grille = parts['body_grille']
+    p = car(grille)
+    bm = bmesh.new()
+    bm.from_mesh(grille.data)
+    bm.verts.ensure_lookup_table()
+    # The hole's rim: the points round it (the face ends up to 4 mm outside the lamp's circle) that the grille's
+    # face, not only the hole's wall, is made of. The bars' ends are 6 mm outside the circle.
+    lip = bm.faces.layers.bool.get('lip')
+    off = np.hypot(p[:, 0] - s * x, p[:, 1] - y)
+    rim = [v for v in bm.verts if abs(off[v.index] - r) < 0.004 and any(not f[lip] for f in v.link_faces)]
+    round_it = sum(e.verts[0] in rim and e.verts[1] in rim for e in bm.edges)
+    assert len(rim) == round_it > 8, f"the {len(rim)} points round the inner lamp's hole are not one closed rim"
+    rim.sort(key=lambda v: np.arctan2(p[v.index][1] - y, p[v.index][0] - s * x))
+    fill = bm.faces.new(rim)
+    fill.normal_update()
+    if fill.normal.y > 0:  # it faces forward, Blender's -Y
+        fill.normal_flip()
+    # A bar's piece outside the hole starts where its piece from the car's middle ends, instead of across the hole.
+    joined = 0
+    for bar in BARS:
+        up = max(abs(bar - y) - BAR_HIGH / 2, 0)
+        if up >= r + BAR_CLEAR:
+            continue  # this bar passes under or over the hole and is one piece already
+        half = np.sqrt((r + BAR_CLEAR) ** 2 - up ** 2)
+        on_bar = np.abs(p[:, 1] - bar) < BAR_HIGH
+        for i in np.nonzero(on_bar & (np.abs(p[:, 0] - s * (x + half)) < 1e-5))[0]:
+            to = np.nonzero(on_bar & (np.abs(p[:, 0] - s * (x - half)) < 1e-5) & (np.abs(p[:, 1] - p[i, 1]) < 1e-5)
+                            & (np.abs(p[:, 2] - p[i, 2]) < 0.03))[0]
+            assert len(to) == 1, f'the bar at y = {bar:.3f} has no end to join at the inner lamp'
+            bm.verts[i].co = bm.verts[to[0]].co
+            joined += 1
+    assert joined == 16, f'{joined} of the 16 points of four bars joined across the inner lamp'
+    bm.to_mesh(grille.data)
+    bm.free()
 
 
-def new_part(name, bm, mats, centre=True):
-    """An object in the Export collection from a bmesh in car coordinates, material indices into mats, with its
-    origin at its centre (a loose part)."""
+def new_part(name, bm, materials):
+    """A loose part in the Export collection from a bmesh in Blender's frame, with its origin in its middle."""
     mesh = bpy.data.meshes.new(name)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
     bm.free()
-    for m in mats:
+    for m in materials:
         mesh.materials.append(bpy.data.materials[m])
+    co = np.array([v.co for v in mesh.vertices])
+    middle = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
+    mesh.transform(Matrix.Translation(-middle))
     obj = bpy.data.objects.new(name, mesh)
-    bpy.data.collections['Export'].objects.link(obj)
-    if centre:
-        vs = mesh.vertices
-        c = (Vector([min(v.co[i] for v in vs) for i in range(3)]) + Vector([max(v.co[i] for v in vs) for i in range(3)])) / 2
-        mesh.transform(Matrix.Translation(-c))
-        obj.location = c
+    obj.location = middle
+    export.objects.link(obj)
     for p in mesh.polygons:
         p.use_smooth = True
     mesh.set_sharp_from_angle(angle=0.7)
     return obj
 
 
-def box(bm, xs, ys, zs, mat=0):
-    r = bmesh.ops.create_cube(bm, size=1)
-    bmesh.ops.scale(bm, vec=Vector((xs[1] - xs[0], zs[1] - zs[0], ys[1] - ys[0])), verts=r['verts'])
-    bmesh.ops.translate(bm, vec=to_blender(sum(xs) / 2, sum(ys) / 2, sum(zs) / 2), verts=r['verts'])
-    for f in {f for v in r['verts'] for f in v.link_faces}:
-        f.material_index = mat
-
-
-def disc(bm, x, y, r, zs, mat):
-    res = bmesh.ops.create_cone(bm, cap_ends=True, segments=24, radius1=r, radius2=r, depth=zs[1] - zs[0])
-    bmesh.ops.rotate(bm, cent=Vector(), matrix=Matrix.Rotation(math.pi / 2, 3, 'X'), verts=res['verts'])
-    bmesh.ops.translate(bm, vec=to_blender(x, y, sum(zs) / 2), verts=res['verts'])
-    for f in {f for v in res['verts'] for f in v.link_faces}:
-        f.material_index = mat
-
-
-def flare(tree, s, zw, yw, name):
-    """Black flare around the arch: from the body's side out to FLARE_X, over the wheel from sill to sill."""
-    bm = bmesh.new()
-    r0, r1 = FLARE_R
-    rings, x0 = [], None
-    for i in range(25):
-        a = math.radians(-12 + 204 * i / 24)
-        c, sn = math.cos(a), math.sin(a)
-        p = hit(tree, (s * 2, yw + (r1 - 0.01) * sn, zw + (r1 - 0.01) * c), (-s, 0, 0))
-        x0 = abs(p[0]) - 0.006 if p else x0  # below the sill there is no side; keep the last one
-        ring = [(x0, r0), (FLARE_X, r0 + 0.008), (FLARE_X, r1 - 0.015), (x0, r1)]
-        rings.append([bm.verts.new(to_blender(s * x, yw + r * sn, zw + r * c)) for x, r in ring])
-    for a, b in zip(rings, rings[1:]):
-        for i in range(4):
-            j = (i + 1) % 4
-            bm.faces.new((a[i], a[j], b[j], b[i]))
-    bm.faces.new(rings[0])
-    bm.faces.new(list(reversed(rings[-1])))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return new_part(name, bm, ['black'])
-
-
-def headlamp(tree, s, side):
-    """One large lamp in a black ring; the whole lens glows with the headlights on."""
-    x, y, r = LAMP
-    face = hit(tree, (s * x, y, 3), (0, 0, -1))[2] + 0.006
-    bm = bmesh.new()
-    disc(bm, s * x, y, r + 0.01, (face - 0.04, face - 0.004), 0)
-    disc(bm, s * x, y, r, (face - 0.04, face), 1)
-    return new_part(f'headlight_{side}', bm, ['black', 'lamp'])
-
-
-def scoop(tree):
+def scoop(body):
     """A painted air scoop on the roof with a black intake facing forward; its foot follows the roof."""
     hx, z0, z1, h = SCOOP
-    roof = lambda z: hit(tree, (0, 3, z), (0, -1, 0))[1] - 0.005  # noqa: E731
+
+    def roof(z):
+        return body.ray_cast(to_blender(0, 3, z), Vector((0, 0, -1)))[0].z - 0.005
+
     # Side profile (z, y): the intake at the front, sloping down to the roof at the back.
-    prof = [(z0, roof(z0)), (z1, roof(z1)), (z1 + 0.06, roof(z1 + 0.06) + 0.02), (z0 - 0.05, roof(z0) + h), (z0, roof(z0) + h)]
+    profile = [(z0, roof(z0)), (z1, roof(z1)), (z1 + 0.06, roof(z1 + 0.06) + 0.02), (z0 - 0.05, roof(z0) + h), (z0, roof(z0) + h)]
     bm = bmesh.new()
-    left = [bm.verts.new(to_blender(hx, y, z)) for z, y in prof]
-    right = [bm.verts.new(to_blender(-hx, y, z)) for z, y in prof]
-    faces = [bm.faces.new(left), bm.faces.new(list(reversed(right)))]
-    for i in range(len(prof)):
-        j = (i + 1) % len(prof)
-        f = bm.faces.new((left[i], left[j], right[j], right[i]))
-        f.material_index = 1 if i == len(prof) - 1 else 0  # the front face is the intake
-        faces.append(f)
-    bmesh.ops.recalc_face_normals(bm, faces=faces)
+    left = [bm.verts.new(to_blender(hx, y, z)) for z, y in profile]
+    right = [bm.verts.new(to_blender(-hx, y, z)) for z, y in profile]
+    bm.faces.new(left)
+    bm.faces.new(right[::-1])
+    for i in range(len(profile)):
+        j = (i + 1) % len(profile)
+        bm.faces.new((left[i], left[j], right[j], right[i])).material_index = i == len(profile) - 1  # the intake
     return new_part('scoop', bm, ['paint', 'black'])
 
 
-def flap(s, zw, name):
-    """A mud flap behind the wheel, inside the flare, about 12 cm above the ground."""
+def flap(name, s, z):
+    (x0, x1), (y0, y1), _, thick = FLAP
     bm = bmesh.new()
-    box(bm, sorted((s * 0.64, s * 0.86)), (-0.36, -0.2), (zw - 0.395, zw - 0.38))
+    cube = bmesh.ops.create_cube(bm, size=1)['verts']
+    bmesh.ops.scale(bm, vec=Vector((x1 - x0, thick, y1 - y0)), verts=cube)
+    bmesh.ops.translate(bm, vec=to_blender(s * (x0 + x1) / 2, (y0 + y1) / 2, z), verts=cube)
     return new_part(name, bm, ['black'])
 
 
-def reference(wheel):
-    """The model's wheel (the game places it by the physics) and the Reference collection's three others at the kit
-    car's track and height."""
-    refs = [o for o in bpy.data.collections['Reference'].objects if o.name.startswith('wheel_ref')]
-    for o in refs:
-        bpy.data.objects.remove(o)
-    coll = bpy.data.collections['Reference']
-    wheel.location = to_blender(TRACK[0], WHEELS[0][1], WHEELS[0][0])
-    for (zw, yw), xw in zip(WHEELS, TRACK):
-        for s in (1, -1):
-            if (zw, s) == (WHEELS[0][0], 1):
-                continue
-            w = wheel.copy()
-            w.name = 'wheel_ref'
-            w.location = to_blender(s * xw, yw, zw)
-            w.scale.x = s
-            coll.objects.link(w)
-    for o in coll.objects:
-        if o.name.startswith('ground'):
-            o.location.z = -0.48
+def tail_pipes():
+    """Takes the 1600's tail pipe off the exhaust's part and puts the kit car's two in its place."""
+    o = parts['exhaust']
+    names = [m.name for m in o.data.materials]
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    old = {v for f in bm.faces if names[f.material_index] != 'dark' for v in f.verts}
+    assert old and len(old) < len(bm.verts), 'the exhaust is not a dark silencer with a pipe of other colours'
+    bmesh.ops.delete(bm, geom=list(old), context='VERTS')
+    xs, y, radius, pipe, bore, mouth = PIPES
+    for x in xs:
+        for colour, r, (start, end) in (('chrome', radius, pipe), ('black', bore, mouth)):
+            made = bmesh.ops.create_cone(bm, cap_ends=True, segments=12, radius1=r, radius2=r, depth=start - end)['verts']
+            bmesh.ops.rotate(bm, cent=Vector(), matrix=Matrix.Rotation(np.pi / 2, 3, 'X'), verts=made)
+            bmesh.ops.translate(bm, vec=to_blender(x, y, (start + end) / 2) - o.location, verts=made)
+            for f in {f for v in made for f in v.link_faces}:
+                f.material_index = names.index(colour)
+                f.smooth = len(f.verts) == 4  # the pipe's side; its two ends are flat
+                for e in f.edges if len(f.verts) > 4 else ():
+                    e.smooth = False
+    bm.to_mesh(o.data)
+    bm.free()
 
 
-def main():
-    tree = shell_tree()
-    for side in 'LR':
-        bpy.data.objects.remove(bpy.data.objects[f'headlight_{side}'])
-    parts = [scoop(tree)]
-    for s, side in ((1, 'L'), (-1, 'R')):
-        parts.append(headlamp(tree, s, side))
-        for (zw, yw), pos in zip(ARCHES, 'FR'):
-            parts.append(flare(tree, s, zw, yw, f'flare_{pos}{side}'))
-            parts.append(flap(s, zw, f'flap_{pos}{side}'))
-    reference(bpy.data.objects['wheel'])
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'ljung2000.blend'))
-    for o in parts:
-        print(f'{o.name}: {len(o.data.polygons)} faces')
+def tree(objects):
+    points, faces = [], []
+    for o in objects:
+        first = len(points)
+        points += [v.co + o.location for v in o.data.vertices]
+        faces += [tuple(first + i for i in f.vertices) for f in o.data.polygons]
+    return BVHTree.FromPolygons(points, faces)
 
 
-main()
+for name, o in parts.items():
+    if name.startswith(('body_wing', 'body_door', 'body_quarter')):
+        without_strip(o)
+    if name.startswith(SWOLLEN):
+        swell(o)
+    if name.startswith('body_flare'):
+        assert [m.name for m in o.data.materials] == ['black'], f'{name} is not one black part'
+        o.data.materials[0] = bpy.data.materials['paint']
+lips = max(np.abs(car(o)[:, 0]).max() for name, o in parts.items() if name.startswith('body_flare'))
+assert abs(lips - LIP - OUT) < 0.002, f"the arches' lips stand {lips:.3f} m out, not {LIP + OUT:.3f}"
+
+for side, s in (('L', 1), ('R', -1)):
+    one_lamp(side, s)
+    for end, z in zip('FR', FLAP[2]):
+        flap(f'flap_{end}{side}', s, z)
+scoop(tree([parts['body_roof']]))
+tail_pipes()
+
+# The wheel the game copies, and the three in 'Reference' for pictures of the whole car.
+wheels = [o for o in bpy.data.objects if o.name.startswith('wheel')]
+for mesh in {o.data for o in wheels}:
+    mesh.transform(Matrix.Diagonal((WIDER, 1, 1, 1)))
+for o in wheels:
+    o.location.x = (1 if o.location.x > 0 else -1) * TRACK[o.location.y > 0]
+    o.location.z += RAISED
+
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'ljung2000.blend'))
+print(f"ljung2000: {sum(len(o.data.polygons) for o in export.objects)} faces in {len(export.objects)} parts, "
+      f"the arches' lips {lips:.3f} m out")
