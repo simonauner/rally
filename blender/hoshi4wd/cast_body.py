@@ -917,6 +917,22 @@ well('grille_slot', -0.05, 0)
 well('intake_edge', -0.18, 0)
 well('plate_slot', -0.18, 0)
 well('side_slot', -0.03, 1)
+# The grille's mesh: flat grey strips in the grille's well, where the source has its mesh (3 cm behind the bumper's
+# face, 1 cm further back at the ends than in the middle). The source's is an uneven honeycomb of cells some 30 mm
+# wide and 20 mm high between bars of 6-7 mm; this one is the plainest with those measures, three bars across and
+# uprights between them that stand half a cell apart from one row to the next. It runs on past the opening, behind
+# the bumper's face.
+CELL, ROW, BAR, FOOT, HALF = 0.030, 0.022, 0.006, 0.054, 0.285
+strips = [[(x, FOOT + ROW * r - BAR / 2), (x + HALF / 5, FOOT + ROW * r - BAR / 2), (x + HALF / 5, FOOT + ROW * r + BAR / 2),
+           (x, FOOT + ROW * r + BAR / 2)] for r in (1, 2, 3) for x in np.arange(-HALF, HALF - 1e-9, HALF / 5)]
+strips += [[(x - BAR / 2, FOOT + ROW * r), (x + BAR / 2, FOOT + ROW * r), (x + BAR / 2, FOOT + ROW * (r + 1)),
+            (x - BAR / 2, FOOT + ROW * (r + 1))] for r in range(4)
+           for x in np.arange(-HALF + CELL / 2 * (r % 2), HALF + 1e-9, CELL)]  # the same on both sides of the car
+strips = np.array(strips).reshape(-1, 2)
+front = frame(FRONT_VIEW, 1)[0]
+points = front(strips, 0.068 - 0.16 * strips[:, 0]**2)
+put('body_grille', 'dark', points, solid(points, [tuple(range(k, k + 4)) for k in range(0, len(points), 4)],
+                                         front(np.array([(0.0, 0.1)]), -0.5)[0]))
 
 # The car's underside, laid out for four-wheel drive with the engine across the car ahead of the front axle: a
 # flat black floor 6 cm above the sills' lower edge; over each wheel half a barrel 5 cm clear of the tyre, from a
