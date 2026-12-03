@@ -4,11 +4,16 @@ for each view the source alone, the panels with the source laid over them half t
 the panels with their triangles drawn. All four use one camera, so they can be laid over each other or flipped
 between; the cameras are orthographic, so a view's scale is the same wherever the car stands in it.
 
-    blender -b <out.blend> -P blender/cast_review.py -- <folder> [name:yaw:pitch:width:x:y:z ...]
+    blender -b <out.blend> -P blender/cast_review.py -- <folder> [name:yaw:pitch:width:x:y:z ...] [holes]
 
 A view is its name, the angle round the car in degrees (0 = straight from the front, 90 = the left side), the
 elevation, the picture's width in metres and the point to look at in car coordinates (x left, y up, z forward).
 Views given after the folder are rendered instead of the standard ones. Nothing is saved to the file.
+
+With the word `holes` each view gets a fifth picture, `_holes`: the panels alone with only the faces that look at
+the camera drawn, against a bright sky. A hole in the body, or a face turned the wrong way, shows as sky. Use it
+from below and through the wheel arches (low:35:-25:4.6:0:-0.1:0), where the other pictures show the inside of
+the roof through a hole, dark on dark.
 """
 
 import math
@@ -19,6 +24,8 @@ import bpy
 from mathutils import Vector
 
 args = sys.argv[sys.argv.index('--') + 1:]
+holes = 'holes' in args
+args = [a for a in args if a != 'holes']
 VIEWS = [
     ('side', 90, 0, 4.6, (0, 0.15, -0.2)),
     ('front', 0, 0, 4.6, (0, 0.15, 0)),
@@ -75,3 +82,9 @@ for name, yaw, pitch, width, (tx, ty, tz) in VIEWS:
         shown(*setup)
         scene.render.filepath = os.path.join(args[0], f'{name}_{kind}.png')
         bpy.ops.render.render(write_still=True)
+    if holes:
+        shown(True, False, 1, False)
+        shading.show_backface_culling, shading.background_type, shading.background_color = True, 'VIEWPORT', (0.5, 0.75, 1)
+        scene.render.filepath = os.path.join(args[0], f'{name}_holes.png')
+        bpy.ops.render.render(write_still=True)
+        shading.show_backface_culling, shading.background_type = False, 'THEME'
