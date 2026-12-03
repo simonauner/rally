@@ -361,6 +361,8 @@ WITHOUT = {
     'front_plate': (VALANCE_VIEW, [(-0.02, -0.228), (0.292, -0.228), (0.292, -0.12), (-0.02, -0.12), (-0.02, -0.228)]),
 }
 
+# The tools beside blender/cast.py read this file down to the next line for its views and seams (cast.recipe()),
+# and blender/cast_subset.py runs it down to joined(): only panel() is called between the two.
 bpy.ops.wm.read_factory_settings(use_empty=True)
 source = Source(args[0])
 seams = {name: seam(source, line[0], line[1], corners=len(line) > 2) for name, line in MEASURED.items()}
@@ -480,52 +482,6 @@ made += panel(source, seams, 'body_bumper_rear', 'black', CORNER_VIEW,
 made += panel(source, seams, 'body_grille', 'black', 'front',
               [[(0.0, 0.0), (0.0, 0.23)], 'grille_top', '-wing_front', '-front_bumper_top'], mirror=True, order=1,
               openings=[['headlamp_outer'], ['headlamp_inner']], sunk=0.06, joins=False, limit=160)
-# The grille's bars (asked for 2026-12-03): five plain bars laid on the grille's flat face, 18 mm high and 12 mm
-# proud with their upper and lower faces leaning, from the car's middle out to the outer lamps and broken round
-# the inner ones. Not cast: the source's own slats are too uneven to follow. They stand off the source by
-# design (marked 'bridged') and are open at the back, as a rolled edge is.
-face = bpy.data.objects['body_grille'].data
-on_it = np.array([face.vertices[i].co for f, lip in zip(face.polygons, face.attributes['lip'].data) if not lip.value
-                  for i in f.vertices])
-on_it = on_it[on_it[:, 0] > 0]  # the left half: z = a + b x + c y (Blender X = x, Y = -z, Z = y)
-plane = np.linalg.lstsq(np.column_stack([np.ones(len(on_it)), on_it[:, 0], on_it[:, 2]]), -on_it[:, 1], rcond=None)[0]
-HIGH, PROUD, CLEAR = 0.018, 0.012, 0.006
-lamps = [(np.array(MEASURED[name][1][:-1]).mean(axis=0), np.ptp(np.array(MEASURED[name][1])[:, 0]) / 2 + CLEAR)
-         for name in ('headlamp_inner', 'headlamp_outer')]
-bar_verts, bar_faces, bar_ends = [], [], []
-
-
-def bar(stations, y):
-    """One bar along the car's x through the stations given, its section the same at each, closed at both ends."""
-    first = len(bar_verts)
-    for x in stations:
-        z = plane @ (1, abs(x), y)
-        bar_verts.extend((x, -(z + out), y + up) for up, out in ((-HIGH / 2, 0), (-HIGH / 4, PROUD), (HIGH / 4, PROUD),
-                                                                  (HIGH / 2, 0)))
-    for k in range(len(stations) - 1):
-        for j in range(3):
-            a, b, c, d = first + 4 * k + j, first + 4 * k + 4 + j, first + 4 * k + 5 + j, first + 4 * k + 1 + j
-            bar_faces.extend([(a, b, c), (a, c, d)])
-    last = first + 4 * (len(stations) - 1)
-    bar_faces.extend([(first, first + 1, first + 2), (first, first + 2, first + 3),
-                      (last, last + 2, last + 1), (last, last + 3, last + 2)])
-    bar_ends.extend((i + j, i + (j + 1) % 4) for i in (first, last) for j in range(4))
-
-
-for y in 0.032 + 0.04 * np.arange(5):
-    # Where each lamp's circle, with some clearance, is widest across the bar's height: the bar stops short of it.
-    cut = []
-    for (cx, cy), r in lamps:
-        dy = max(abs(y - cy) - HIGH / 2, 0)
-        cut.append((cx - np.sqrt(r * r - dy * dy), cx + np.sqrt(r * r - dy * dy)) if dy < r else None)
-    end = cut[1][0] if cut[1] else 0.69
-    if cut[0]:
-        bar([-cut[0][0], 0, cut[0][0]], y)
-        for side in (1, -1):
-            bar(sorted([side * cut[0][1], side * end]), y)
-    else:
-        bar([-end, 0, end], y)
-built('body_grille', np.array(bar_verts), [(bar_faces, 'black', True)], bar_ends, np.ones(len(bar_verts), bool), False)
 # The valance under the front bumper, unrolled round its corner: its left half, from the brink round the air
 # intake and the bumper's shadow down to the fold and round to the wheel arch. Its edge on the brink goes down to
 # the intake's floor. The spoiler under it is a part of its own from the fold down: the source has a sharp fold
@@ -602,6 +558,53 @@ def blender(points):
     p = np.atleast_2d(np.asarray(points, float))
     return np.column_stack([p[:, 0], -p[:, 2], p[:, 1]])
 
+
+# The grille's bars (asked for 2026-12-03): five plain bars laid on the grille's flat face, 18 mm high and 12 mm
+# proud with their upper and lower faces leaning, from the car's middle out to the outer lamps and broken round
+# the inner ones. Not cast: the source's own slats are too uneven to follow. They stand off the source by
+# design (marked 'bridged') and are open at the back, as a rolled edge is.
+face = bpy.data.objects['body_grille'].data
+on_it = np.array([face.vertices[i].co for f, lip in zip(face.polygons, face.attributes['lip'].data) if not lip.value
+                  for i in f.vertices])
+on_it = on_it[on_it[:, 0] > 0]  # the left half: z = a + b x + c y (Blender X = x, Y = -z, Z = y)
+plane = np.linalg.lstsq(np.column_stack([np.ones(len(on_it)), on_it[:, 0], on_it[:, 2]]), -on_it[:, 1], rcond=None)[0]
+HIGH, PROUD, CLEAR = 0.018, 0.012, 0.006
+lamps = [(np.array(MEASURED[name][1][:-1]).mean(axis=0), np.ptp(np.array(MEASURED[name][1])[:, 0]) / 2 + CLEAR)
+         for name in ('headlamp_inner', 'headlamp_outer')]
+bar_verts, bar_faces, bar_ends = [], [], []
+
+
+def bar(stations, y):
+    """One bar along the car's x through the stations given, its section the same at each, closed at both ends."""
+    first = len(bar_verts)
+    for x in stations:
+        z = plane @ (1, abs(x), y)
+        bar_verts.extend((x, -(z + out), y + up) for up, out in ((-HIGH / 2, 0), (-HIGH / 4, PROUD), (HIGH / 4, PROUD),
+                                                                  (HIGH / 2, 0)))
+    for k in range(len(stations) - 1):
+        for j in range(3):
+            a, b, c, d = first + 4 * k + j, first + 4 * k + 4 + j, first + 4 * k + 5 + j, first + 4 * k + 1 + j
+            bar_faces.extend([(a, b, c), (a, c, d)])
+    last = first + 4 * (len(stations) - 1)
+    bar_faces.extend([(first, first + 1, first + 2), (first, first + 2, first + 3),
+                      (last, last + 2, last + 1), (last, last + 3, last + 2)])
+    bar_ends.extend((i + j, i + (j + 1) % 4) for i in (first, last) for j in range(4))
+
+
+for y in 0.032 + 0.04 * np.arange(5):
+    # Where each lamp's circle, with some clearance, is widest across the bar's height: the bar stops short of it.
+    cut = []
+    for (cx, cy), r in lamps:
+        dy = max(abs(y - cy) - HIGH / 2, 0)
+        cut.append((cx - np.sqrt(r * r - dy * dy), cx + np.sqrt(r * r - dy * dy)) if dy < r else None)
+    end = cut[1][0] if cut[1] else 0.69
+    if cut[0]:
+        bar([-cut[0][0], 0, cut[0][0]], y)
+        for side in (1, -1):
+            bar(sorted([side * cut[0][1], side * end]), y)
+    else:
+        bar([-end, 0, end], y)
+put('body_grille', 'black', bar_verts, bar_faces, bar_ends)
 
 # The rubbing strip along the flank, between the arches' flares: 74 mm high and 17 mm proud on the source, in a
 # piece for each panel it crosses, 4 mm short of the door's seams. It rises 1 cm from front to rear.
@@ -777,7 +780,7 @@ for name, (kept, by_colour, edges) in parts.items():
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
 for name in ('body_floor', 'wipers', 'exhaust', 'wheel'):
-    bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides
+    bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them; the wheel's is its own middle.
 for name, middle in (('wheel', WHEEL), ('exhaust', (EXHAUST[0], -0.26, -1.9)), ('mirror_L', (0.86, 0.43, 0.27)),
                      ('mirror_R', (-0.86, 0.43, 0.27))):  # the mirrors are cast, and loose too
@@ -815,4 +818,5 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
         collection('Show').objects.unlink(copy)
     bpy.data.collections.remove(collection('Show'))
     bpy.data.orphans_purge(do_recursive=True)
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ljung1600.blend'))
+    here = os.path.dirname(os.path.abspath(__file__))  # blender/<car>/: the file is named after the folder
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))
