@@ -10,6 +10,7 @@ import { CoDriver } from './codriver';
 import { settings, showSettings, showWelcome } from './settings';
 import { Controls } from './input';
 import { applause, showLoading, showMenu } from './menu';
+import { perfPanel } from './perf';
 import { confetti } from './confetti';
 import { menuScene, type MenuScene } from './menuScene';
 import { account, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
@@ -86,7 +87,8 @@ async function main() {
   }
 
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL });
+  // ?perf shows where the frame time goes (perf.ts). ?nomsaa, ?noshadows and ?dpr=0.5 each switch off one cost, to see what it was.
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: !query.has('nomsaa'), forceWebGL, trackTimestamp: query.has('perf') });
   try {
     await renderer.init();
   } catch (e) {
@@ -94,9 +96,10 @@ async function main() {
     document.getElementById('unsupported')!.style.display = 'flex';
     return;
   }
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Number(query.get('dpr')) || Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !query.has('noshadows');
+  const perf = query.has('perf') ? perfPanel(renderer) : null;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcfe3ee);
@@ -849,6 +852,7 @@ async function main() {
     // rAF's timestamp can be earlier than performance.now() from when the loop was created.
     const frameDt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
+    perf?.begin();
     // A party keeps running behind its menu: the others are driving and the clock is shared.
     if (paused && !race) {
       pipeline.render();
@@ -913,6 +917,7 @@ async function main() {
               : '';
       if (countdownEl.innerHTML !== banner) countdownEl.innerHTML = banner;
     }
+    perf?.lap(t('inmatning', 'input'));
     acc += frameDt;
     while (acc >= DT) {
       car.step(DT, input);
@@ -921,6 +926,7 @@ async function main() {
       if (timer.state === 'running') recorder.record(timer.time, car.pos, car.quat);
       acc -= DT;
     }
+    perf?.lap(t('fysik', 'physics'));
     if (timer.state === 'finished' && !resultSaved) {
       resultSaved = true;
       race?.finish(timer.time);
@@ -977,6 +983,7 @@ async function main() {
       sweepIntro();
       if (intro === 1) document.body.classList.remove('intro');
     }
+    perf?.lap(t('scen', 'scene'));
     sun.position.set(car.pos.x + light.sunOffset[0], car.pos.y + light.sunOffset[1], car.pos.z + light.sunOffset[2]);
     headlights?.update(car);
     carMesh.setLamps(!!headlights, car.lamps, input.brake > 0.05);
@@ -1004,9 +1011,12 @@ async function main() {
     const called = rolling ? caller.update(along, car.speed) : [];
     if (called.length && !sound.muted) codriver.say(called);
     hud.updateNotes(finished || retired ? [] : caller.active(along), settings.voice && codriver.missingVoice);
+    perf?.lap('hud');
     cullForest(camera.position, (scene.fog as THREE.Fog).far);
     fitShadows();
     pipeline.render();
+    perf?.lap(t('rendering', 'render'));
+    perf?.end();
     // The first frame is drawn: on the start line.
     if (hideLoading) race?.ready();
     hideLoading?.();
