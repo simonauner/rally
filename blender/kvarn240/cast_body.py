@@ -46,7 +46,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, box, built, collection, crossing, joined, laid, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, turned)
-from patch import frame, load  # noqa: E402
+from patch import frame, inside, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
@@ -66,6 +66,9 @@ NOSE_VIEW = ('round', 0.62, 1.80, 0.12, 1)
 # The same round the rear corner, the guide 4-7 cm inside the rear face: behind the corner (0.62 to 0.808)
 # z = the coordinate - 3.078.
 TAIL_VIEW = ('round', 0.62, 2.39, 0.12, -1)
+# The view the boot lid is seen in: from behind and above, 45 degrees down, which takes its top and the lip that
+# goes down the rear face to the tail lamps. Its 2D is (x, up the tipped plane: 0.707 (y + z)).
+BOOT_VIEW = ('tilt', 45, 90)
 # Each seam: the view it was measured in and its points (and True for one whose corners are kept sharp, not
 # rounded). 'side' is car (z, y), 'top' is car (x, z). A seam runs on a little past the seams it meets, so that
 # they cross, but not off the surface it lies on: its height is taken from the source at every point.
@@ -216,15 +219,21 @@ MEASURED = {
     'boot_side': ('top', [(0.690, -1.78), (0.6865, -1.85), (0.6875, -1.95), (0.6835, -2.05), (0.682, -2.15),
                           (0.682, -2.25), (0.680, -2.35), (0.678, -2.46)]),
     'boot_front': ('top', [(-0.02, -1.83), (0.30, -1.83), (0.50, -1.829), (0.62, -1.828), (0.72, -1.828)]),
-    # The upper edge of the car's rear end and, round the corner, of its flank: the line where the surface leans
-    # 45 degrees, on the roll from the rear face onto the boot lid and from the flank onto the deck. From the
-    # car's middle out, round the corner and forwards to the C-pillar's foot. No seam on the flank (PLACED
-    # there): the rear wing turns onto the deck in one piece, and this divides what is seen from the side from
-    # what is seen from above.
-    'tail_top': (TAIL_VIEW, [(-0.02, 0.29), (0.2, 0.29), (0.32, 0.289), (0.44, 0.287), (0.56, 0.2845), (0.62, 0.282),
-                             (0.68, 0.281), (0.74, 0.284), (0.78, 0.2865), (0.86, 0.293), (0.94, 0.299),
-                             (1.02, 0.3045), (1.10, 0.308), (1.18, 0.3105), (1.26, 0.3135), (1.34, 0.316),
-                             (1.42, 0.319), (1.506, 0.3265)]),
+    # The upper edge of the car's rear corner and of its flank: the line where the surface leans 45 degrees, on
+    # the roll from the rear face and from the flank onto the deck. From inside the boot lid's side line out,
+    # round the corner and forwards to the C-pillar's foot. No seam (PLACED): the rear wing turns onto the deck
+    # in one piece, and this divides what is seen from the side from what is seen from above.
+    'tail_top': (TAIL_VIEW, [(0.56, 0.2845), (0.62, 0.282), (0.68, 0.281), (0.74, 0.284), (0.78, 0.2865),
+                             (0.86, 0.293), (0.94, 0.299), (1.02, 0.3045), (1.10, 0.308), (1.18, 0.3105),
+                             (1.26, 0.3135), (1.34, 0.316), (1.42, 0.319), (1.506, 0.3265)]),
+    # The boot lid's side shut line in the lid's own view, from ahead of its front edge back along the deck, over
+    # the roll at its rear edge and down the rear face past the tail lamp's upper edge: the same line as
+    # 'boot_side' and 'lid_side_rear', which the deck and the rear wing take. Followed on the deck and on the
+    # rear face; between them (0.707 (y + z) from -1.33 to -1.51) the Turbo's wing hides it, and it runs straight.
+    'lid_side': (BOOT_VIEW, [(0.690, -1.00), (0.6875, -1.06), (0.6865, -1.12), (0.684, -1.18), (0.683, -1.24),
+                             (0.682, -1.30), (0.682, -1.33), (0.681, -1.40), (0.679, -1.47), (0.670, -1.50),
+                             (0.664, -1.521), (0.6625, -1.541), (0.6605, -1.575), (0.658, -1.614), (0.660, -1.626),
+                             (0.660, -1.66)]),
     # The boot lid's side shut line down the rear face, to the tail lamp's upper edge.
     'lid_side_rear': (TAIL_VIEW, [(0.672, 0.31), (0.664, 0.28), (0.6625, 0.26), (0.6605, 0.22), (0.658, 0.18),
                                   (0.660, 0.16), (0.660, 0.13)]),
@@ -311,8 +320,12 @@ WITHOUT = {
     # of its own. The lid is cast on under it as it runs ahead of it.
     'wing_top': ('top', [(-0.02, -2.15), (0.17, -2.15), (0.17, -2.25), (0.76, -2.25), (0.76, -2.50), (-0.02, -2.50),
                          (-0.02, -2.15)]),
-    # The block under the wing's middle seen from behind, car (x, y), and the notch under it.
-    'block_rear': ('rear', [(-0.02, 0.14), (0.17, 0.14), (0.17, 0.37), (-0.02, 0.37), (-0.02, 0.14)]),
+    # The same wing in the boot lid's view: all of the lid that the wing hides from behind and above, from 2 cm
+    # ahead of the wing's front edge to under its rear edge, across the whole car.
+    'wing_tilt': (BOOT_VIEW, [(-0.02, -1.335), (0.76, -1.335), (0.76, -1.515), (-0.02, -1.515), (-0.02, -1.335)]),
+    # The block under the wing's middle and the notch under it, on the lid's lip, in the same view: the lid is
+    # cast without them (see the lid).
+    'boss': (BOOT_VIEW, [(-0.02, -1.50), (0.17, -1.50), (0.17, -1.68), (-0.02, -1.68), (-0.02, -1.50)]),
     # The door mirror, which stands on the door's shoulder in the front corner of its glass.
     'mirror': ('side', [(0.225, 0.335), (0.42, 0.335), (0.42, 0.505), (0.225, 0.505), (0.225, 0.335)]),
 }
@@ -324,10 +337,10 @@ source = Source(args[0])
 seams = {name: seam(source, line[0], line[1], corners=len(line) > 2) for name, line in MEASURED.items()}
 seams.update({name: seam(source, view, points, corners=True) for name, (view, points) in WITHOUT.items()})
 MEASURED.update(WITHOUT)
-# The line along the rear end's upper edge runs over the block under the wing's middle, which stands 25 mm
-# behind the boot lid's lip: there it is put level with the lip beside the block.
-edge = seams['tail_top']
-edge[np.abs(edge[:, 0]) < 0.2, 1] = edge[np.abs(edge[:, 0] - 0.22).argmin(), 1]
+# The boot lid's lower edge runs across the notch in the middle of the lip, 2.5 cm deep, which the lid is cast
+# without: there the line's depth is the lip's beside the notch.
+edge = seams['tail_lamp_top']
+edge[np.abs(edge[:, 0]) < 0.17, 1] = edge[np.abs(np.abs(edge[:, 0]) - 0.20).argmin(), 1]
 # The rear bumper's lower edge runs across the cut-out over the exhaust, where the source has no bumper and the
 # line lies 12 cm further in: there its depth is the edge's on either side of the cut-out.
 edge = seams['rear_bumper_low']
@@ -392,15 +405,39 @@ made += panel(source, seams, 'body_cowl', 'paint', 'top',
 made += panel(source, seams, 'body_deck', 'paint', 'top',
               [[(0.0, -1.86), (0.0, -1.72)], '-backlight_lower', '-c_foot', '-tail_top', '-boot_side',
                '-boot_front'], mirror=True, without=['wing_top'], limit=700, picture=picture('deck'))
-# The boot lid: its top seen from above, cast on under the Turbo's wing, and its lip seen from behind, from the
-# roll at its rear edge down to the tail lamps. The lip is a part of its own, so that the two are brought together
-# along the roll (joined() pairs parts, not the pieces of one).
-made += panel(source, seams, 'body_bootlid', 'paint', 'top',
-              ['boot_front', 'boot_side', '-tail_top', [(0.0, -2.48), (0.0, -1.80)]], mirror=True,
-              without=['wing_top'], limit=300, picture=picture('bootlid'))
-made += panel(source, seams, 'body_bootlip', 'paint', 'rear',
-              ['tail_top', 'lid_side_rear', '-tail_lamp_top', [(0.0, 0.13), (0.0, 0.31)]], mirror=True,
-              without=['block_rear'], limit=200)
+# The boot lid, seen from behind and above: its left half, one part from its front edge on the deck over the roll
+# at its rear edge and down the rear face to the tail lamps (asked for 2026-12-03: as two parts it showed a gap
+# along the roll). The Turbo's wing lies on the roll and hides a band of the lid 17 cm wide right across: under
+# it the lid is carried on straight, from the deck ahead of the wing to the lip under it.
+#
+# Under the wing's middle the lip has a block, up to 4 cm proud, with a notch 2.5 cm deep under it, 31 cm wide in
+# all. They lie on the middle line, so a half panel has the lip on one side of them only, and the surface run on
+# under them from there met the roll in a crease; cast with them, the lip had a crumpled boss; swept across the
+# car as one section, the lid's ends stood a centimetre off the rear wings' (its top is crowned and the rear end
+# bowed, and one section cannot follow both). So where the block and the notch are, the lid is measured on the
+# lip just beside them instead (x = 0.185): the lip runs straight across the car there within a millimetre.
+
+
+class Beside:
+    """The source, measured beside a detail where the detail is: inside `ring` in `view`, at the first
+    coordinate `at`."""
+
+    def __init__(self, source, view, ring, at):
+        self.source, self.view, self.ring, self.at = source, view, np.asarray(ring, float), at
+
+    def mean_height(self, view, uv, side=1):
+        uv = np.array(uv, float)
+        if view == self.view:
+            uv[inside(self.ring, uv), 0] = self.at
+        return self.source.mean_height(view, uv, side)
+
+    def __getattr__(self, name):
+        return getattr(self.source, name)
+
+
+made += panel(Beside(source, BOOT_VIEW, WITHOUT['boss'][1], 0.185), seams, 'body_bootlid', 'paint', BOOT_VIEW,
+              ['boot_front', 'lid_side', '-tail_lamp_top', [(0.0, -1.68), (0.0, -0.99)]], mirror=True,
+              without=['wing_tilt'], limit=500, picture=picture('bootlid'))
 # A rear wing, unrolled round the rear corner: the flank from the rear door back, round the corner and onto the
 # rear face as far as the boot lid's side line, from the roll onto the deck down to the lip of the arch, the
 # bumper and the tail lamp.
@@ -458,6 +495,15 @@ for colour, round_it, even in (('tail', ['tail_lamp_inner', 'tail_lamp_low', '-t
     made += panel(source, seams, 'taillight', colour, TAIL_VIEW, round_it, pair=True, rolled=False, order=even,
                   joins=False, limit=80)
 joined(made)
+
+# The boot lid's points where the block and the notch are leave the source by design: marked as carried on under
+# a detail, so that blender/cast_check.py measures them apart.
+lid = bpy.data.objects['body_bootlid'].data
+at = frame(BOOT_VIEW, 1)[1](np.array([v.co for v in lid.vertices]) * [1, 1, 1])[0]
+over = inside(np.asarray(WITHOUT['boss'][1], float), np.abs(at) * [1, 0] + at * [0, 1])
+marks = np.empty(len(lid.vertices), dtype=bool)
+lid.attributes['bridged'].data.foreach_get('value', marks)
+lid.attributes['bridged'].data.foreach_set('value', marks | over)
 
 # What follows is not cast from the source: plain shapes laid on the panels where the source's own are too small
 # or uneven to follow (mouldings, handles, the grille's bars), and where it has nothing to measure (the car's
