@@ -61,7 +61,7 @@ STEP = 0.01  # between the points a mesh is measured at, and along a seam
 COLOURS = {'paint': (0.75, 0.2, 0.15, 1), 'glass': (0.1, 0.12, 0.15, 1), 'black': (0.03, 0.03, 0.03, 1),
            'chrome': (0.73, 0.75, 0.76, 1), 'lamp': (0.95, 0.91, 0.63, 1), 'amber': (0.91, 0.56, 0.16, 1),
            'tail': (0.63, 0.09, 0.09, 1), 'reverse': (0.85, 0.83, 0.8, 1), 'rubber': (0.14, 0.14, 0.14, 1),
-           'dark': (0.23, 0.23, 0.23, 1)}
+           'dark': (0.23, 0.23, 0.23, 1), 'plate': (0.9, 0.9, 0.86, 1)}
 
 
 class Source:
