@@ -108,11 +108,12 @@ def thinned(line, tolerance):
     return line[keep]
 
 
-def seam(source, view, points, side=1, corners=False):
+def seam(source, view, points, side=1, corners=False, tolerance=0.0005):
     """A seam measured in a view, as a line in space on the source (Blender coordinates): its corners rounded
     (unless corners=True keeps them, for an outline round a detail), its height the source's, evened out along
-    the line (it runs in a groove), and thinned to the points that follow it within half a millimetre. Every
-    panel along the seam takes these same points."""
+    the line (it runs in a groove), and thinned to the points that follow it within `tolerance`, half a
+    millimetre unless given. Every panel along the seam takes these same points, and each point is two triangles
+    of rolled edge on either side of it: a looser tolerance makes a lighter car."""
     lift, _, _ = frame(view, side)
     uv = np.asarray(points, float)
     if corners:
@@ -125,7 +126,7 @@ def seam(source, view, points, side=1, corners=False):
     h = np.interp(np.arange(len(h)), np.nonzero(there)[0], h[there])
     k = np.exp(-0.5 * (np.arange(-6, 7) / 2)**2)
     h = np.convolve(np.pad(h, 6, mode='edge'), k / k.sum(), mode='valid')
-    return thinned(lift(uv, h), 0.0005)
+    return thinned(lift(uv, h), tolerance)
 
 
 def crossing(a, b):
@@ -724,14 +725,16 @@ def rested(objects):
     return BVHTree.FromPolygons(co, faces)
 
 
-def laid(tree, view, path, across, proud, side=1, closed=False, sink=0.002, half=False):
+def laid(tree, view, path, across, proud, side=1, closed=False, sink=0.002, half=False, follow=0.001):
     """A bar laid on panels already built (a rubbing strip, a handle, a window's moulding, a wiper): its points,
     its triangles and its end faces' edges, for built(). It follows `path`, 2D points in `view`, and at each place
     reaches `across` = (from, to) sideways from it, counted to the left of the way the path runs, or outwards from
     a closed path. half=True is for the left half of a closed path across the car, from the car's middle and
     back to it: counted outwards too, and open at both ends, where its mirror image meets it. Its foot stands `sink` under the panels' surface there, as rays cast in the view find it, and
     its top, half as wide, `proud` above it. It is not cast from the source: a plain shape where the source's own
-    is too small or too uneven to follow."""
+    is too small or too uneven to follow. It has a place wherever the panels under its path turn by more than
+    `follow`, a millimetre unless given, and six triangles between two places: a bar that may ride a little
+    looser (with more `sink`, so its foot stays under the surface) is a lighter one."""
     lift, flat, facing = frame(view, side)
 
     def height(uv):
@@ -746,7 +749,7 @@ def laid(tree, view, path, across, proud, side=1, closed=False, sink=0.002, half
     h = height(uv)
     assert not np.isnan(h).all(), f'a bar in the view {view} lies on nothing'
     h = np.interp(np.arange(len(h)), np.nonzero(~np.isnan(h))[0], h[~np.isnan(h)])
-    at = flat(thinned(lift(uv, h), 0.001))[0]  # as few places as follow the panels within a millimetre
+    at = flat(thinned(lift(uv, h), follow))[0]  # as few places as follow the panels that closely
     if closed:
         at = at[:-1]
         way = np.roll(at, -1, axis=0) - np.roll(at, 1, axis=0)
