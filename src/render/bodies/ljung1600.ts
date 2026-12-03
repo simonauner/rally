@@ -22,4 +22,5 @@ export const ljung1600: BodyShape = {
   tailX: 0.5,
   tailOuterX: 0.73,
   bumperY: [-0.05, -0.03],
+  modelUnderbody: true, // blender/ljung1600/cast_body.py
 };
