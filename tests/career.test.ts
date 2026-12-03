@@ -327,7 +327,7 @@ const CAR = 'Kvarn 240 GL';
   // Parts by drivetrain and the single-car parts added for the rest of the cars.
   const newFit =
     has(CAR, 'welded') && has('Kvarn 240 Turbo', 'welded') && !has('Ljung 1600 S', 'welded') &&
-    has('Ljung 1600 S', 'reararb') && !has(CAR, 'reararb') && has('Ljung 2000 16V', 'reararb2') && !has(B, 'reararb2') &&
+    !has('Ljung 1600 S', 'reararb') && has('Ljung 2000 16V', 'reararb2') && !has(B, 'reararb2') &&
     has('Henry 1800 RS', 'biasvalve') && !has(B, 'biasvalve') && !has('Ljung 2000 16V', 'biasvalve') &&
     single('bigblock', CAR) && single('intercooler1', 'Kvarn 240 Turbo') && single('twincarbs', 'Ljung 1600 S') &&
     single('drysump', 'Henry 1800 RS') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && single('sportmode', STREET_CARS[0]!) &&
@@ -374,6 +374,8 @@ const CAR = 'Kvarn 240 GL';
     `boost ${gLow.engine.turbo!.bar.toFixed(2)}–${gHigh.engine.turbo!.bar.toFixed(2)} bar`,
   );
   const briefStable = migrateCareer({ ...newCareer(), garage: { [B]: { upgrades: { stablecentre: 1 } } } });
+  const rearBar = migrateCareer({ ...newCareer(), garage: { 'Ljung 1600 S': { upgrades: { reararb: 1, arb: 3 } } } });
+  check('the class 1 rear anti-roll bar is refunded', rearBar.money === START_MONEY + 1500 && JSON.stringify(rearBar.garage['Ljung 1600 S']!.upgrades) === '{"arb":3}', `${rearBar.money} kr`);
   check('settings: the brief stable centre diff part is refunded', briefStable.money === START_MONEY + 8000 && JSON.stringify(briefStable.garage[B]!.upgrades) === '{}', `${briefStable.money} kr`);
   check('parts by drivetrain and the remaining cars', newFit, upgradesFor(CAR).map((u) => u.id).join(', '));
   const k = kvarn240();

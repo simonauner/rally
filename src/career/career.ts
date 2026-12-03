@@ -417,19 +417,6 @@ export const UPGRADES: Upgrade[] = [
   },
   {
     tier: 1,
-    id: 'reararb',
-    sponsor: { name: 'Stagab', fg: '#1b1b1b' },
-    group: 'Fjädring',
-    name: 'Bakre krängningshämmare',
-    price: 1500,
-    effect: t('+40 % krängningsstyvhet bak: bakvagnen hjälper till att vrida bilen', '+40% rear roll stiffness: the rear helps turn the car'),
-    fits: fwd,
-    apply: (p) => {
-      p.susp = { ...p.susp, arbRear: p.susp.arbRear * 1.4 };
-    },
-  },
-  {
-    tier: 1,
     id: 'stripped',
     sponsor: { name: 'Lättkaross', fg: '#e8202a' },
     group: 'Kaross',
@@ -898,6 +885,8 @@ const OLD_UPGRADES: Record<string, number[]> = {
   tyres: [1500, 3500, 6000],
   // The stable centre diff was briefly its own part; it is now a setting of the adjustable one.
   stablecentre: [8000],
+  // The class 1 rear anti-roll bar overlapped the adjustable bars' rear setting.
+  reararb: [1500],
 };
 
 /** Cars that changed name: old name → new. Careers and championships saved before are moved over on load. */
