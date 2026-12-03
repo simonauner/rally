@@ -830,6 +830,17 @@ def turned(section, middle, sides):
     return points, by_colour
 
 
+def recipe(path, upto='bpy.ops.wm.read_factory_settings'):
+    """What a car's recipe (blender/<car>/cast_body.py) defines above the line where it starts to build: its views
+    and its seams, MEASURED and WITHOUT, as a dictionary of names. The tools beside this file read a recipe that way,
+    so a recipe keeps everything they need above that line and builds nothing before it."""
+    import os
+    source = open(path).read()
+    names = {'__file__': os.path.abspath(path), '__name__': 'recipe'}
+    exec(compile(source[:source.index(upto)], path, 'exec'), names)
+    return names
+
+
 def collection(name):
     found = bpy.data.collections.get(name)
     if not found:
