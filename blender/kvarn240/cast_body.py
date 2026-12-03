@@ -792,11 +792,34 @@ for colour, radius, sides, start, end in (('chrome', 0.03, 10, -2.23, -2.53), ('
     put('exhaust', colour, *rod(blender((*EXHAUST, start))[0], blender((*EXHAUST, end))[0], radius, sides))
 
 
-def shelf(name, low, middle, share, up=False, ahead=None):
+def brim(name, along, view):
+    """Where the rolled edge of the built panel `name` ends along the seam `along`, on the car's left side: the
+    points, and their places in `view`, the view the panel was cast in. A swept face ends where its section
+    does, not on the seam's line on the source, so what closes the part behind it starts here."""
+    line = seams[along][seams[along][:, 0] > 0]
+    me = bpy.data.objects[name].data
+    lip = np.array([f.value for f in me.attributes['lip'].data])
+    faces = np.array([f.vertices[:] for f in me.polygons])
+    ends = np.array([v.co for v in me.vertices])[np.setdiff1d(faces[lip], faces[~lip])]
+    flat = frame(view, 1)[1]
+    at = flat(ends)[0]
+    on = (at[:, 0] > 0) & (np.linalg.norm(at[:, None] - flat(line)[0][None], axis=2).min(axis=1) < 0.008)
+    return ends[on], at[on]
+
+
+def shelf(name, low, middle, share, up=False, ahead=None, view=None):
     """A bumper's underside: a black shelf from its lower edge, the seam `low`, in under the car, each point a
     share of the way towards the point `middle` on the car's length. With `up` it is a shelf that faces up, from
-    a bumper's upper edge in to the face behind it; `ahead` keeps only the seam's points ahead of that z."""
+    a bumper's upper edge in to the face behind it; `ahead` keeps only the seam's points ahead of that z.
+
+    With `view`, the view the bumper's swept face was cast in, the shelf starts on the face's own lower edge as
+    built: where its rolled edge ends along the seam in that view. The bumper's underside lies edge on in the
+    view, so the swept face ends 5 cm ahead of the seam on the source, and from below one saw up between the
+    face and a shelf that started on the seam (said 2026-12-03)."""
     line = seams[low][seams[low][:, 0] > 0]
+    if view:
+        line, at = brim(name, low, view)
+        line = line[np.argsort(at[:, 0])]
     line = np.vstack([(0, *line[0, 1:]), line])  # from the car's middle
     if ahead is not None:
         line = line[-line[:, 1] > ahead]
@@ -808,7 +831,7 @@ def shelf(name, low, middle, share, up=False, ahead=None):
         put(name, 'black', points, solid(points, faces, points.mean(axis=0) + (0, 0, -1 if up else 1)))
 
 
-shelf('body_bumper_rear', 'rear_bumper_low', -1.90, 0.80)  # in to the slope up from the floor
+shelf('body_bumper_rear', 'rear_bumper_low', -1.90, 0.80, view=REAR_BUMPER_VIEW)  # in to the slope up from the floor
 
 
 def top(name, view, rows, end, inside):
@@ -836,6 +859,24 @@ top('body_bumper_front', FRONT_BUMPER_VIEW, [(-0.094, -0.101), (-0.086, -0.074),
 top('body_bumper_rear', REAR_BUMPER_VIEW, [(-0.078, -0.086), (-0.069, -0.056), (-0.042, -0.044)], 1.005, -0.3)
 # The second source's front face lies 2 to 6 cm behind the bumper's upper edge: a shelf closes the slot.
 shelf('body_bumper_front', 'front_bumper_top', 1.45, 0.86, up=True, ahead=1.70)
+shelf('body_bumper_front', 'front_bumper_low', 1.45, 0.86, view=FRONT_BUMPER_VIEW)  # in over the spoiler's upper edge
+
+
+def cap(name, end, view, faces_z):
+    """A bumper's end beside the wheel: a black wall from the end of its swept face in to x = 0.70, inside the
+    body, facing the wheel (`faces_z` is the way along the car it faces). The bumper is a shell, and from behind
+    the wheel one saw in at its end and out through its face."""
+    line, at = brim(name, end, view)
+    line = line[np.argsort(at[:, 1])]
+    for side in (1, -1):
+        outer = line * [side, 1, 1]
+        points = np.vstack([outer, np.column_stack([np.full(len(line), side * 0.70), outer[:, 1:]])])
+        quads = [(k, k + 1, len(line) + k + 1, len(line) + k) for k in range(len(line) - 1)]
+        put(name, 'black', points, solid(points, quads, points.mean(axis=0) + (0, faces_z, 0)))
+
+
+cap('body_bumper_front', 'front_bumper_end', FRONT_BUMPER_VIEW, -1)
+cap('body_bumper_rear', 'rear_bumper_end', REAR_BUMPER_VIEW, 1)
 
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
