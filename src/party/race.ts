@@ -22,6 +22,8 @@ const DELAY_MS = 200;
 const STALE_MS = 2_000;
 const SAMPLES = 20;
 /** On the start line: brakes on. Brake at 0.2, not more: above it the automatic gearbox puts a standing car in reverse. */
+/** How long GO is shown; the count-go animation in index.html lasts as long. */
+export const GO_MS = 1000;
 export const HOLD: Input = { throttle: 0, brake: 0.2, steer: 0, handbrake: 1 };
 
 interface Ghost {
@@ -220,7 +222,7 @@ export class PartyRace {
     }
     const left = this.goAt - now;
     if (left > 0) return `<div class="count">${Math.ceil(left / 1000)}</div>`;
-    if (left > -800) return `<div class="count go">${t('KÖR!', 'GO!')}</div>`;
+    if (left > -GO_MS) return `<div class="count go">${t('KÖR!', 'GO!')}</div>`;
     return '';
   }
 

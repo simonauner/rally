@@ -67,11 +67,11 @@
       #notes .g4 { color: #d4e157; } #notes .g5 { color: #8bc34a; } #notes .g6 { color: #4caf50; }
       #notes .icon { display: inline-block; min-width: 1.2em; } #notes .icon svg { vertical-align: -0.1em; overflow: visible; }
       #party { position: fixed; left: 50%; top: 32vh; transform: translateX(-50%); text-align: center; color: #fff; font-weight: 700; pointer-events: none; -webkit-text-stroke: 6px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
-      /* Each number flies in from the camera, lands above the car and fades before the next (each lives 1 s); GO flies back into the camera (it lives 0.8 s). */
-      #party .count { font-size: 120px; line-height: 1; animation: count-land 1s ease-out both; }
-      #party .go { color: #4caf50; animation: count-go 0.8s both; }
+      /* Each number flies in from the camera, lands above the car and fades before the next (each lives 1 s); GO flies back into the camera (it lives GO_MS, src/party/race.ts). */
+      #party .count { font-size: 240px; line-height: 1; font-weight: 900; font-style: italic; animation: count-land 1s ease-out both; }
+      #party .go { color: var(--pick); animation: count-go 1s both; }
       @keyframes count-land { 0% { transform: scale(5); opacity: 0; } 30% { transform: scale(1); opacity: 1; } 70% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.85); opacity: 0; } }
-      @keyframes count-go { 0% { transform: scale(5); opacity: 0; animation-timing-function: ease-out; } 30% { transform: scale(1); opacity: 1; } 65% { transform: scale(1); opacity: 1; animation-timing-function: ease-in; } 100% { transform: scale(6); opacity: 0; } }
+      @keyframes count-go { 0% { transform: scale(5); opacity: 0; animation-timing-function: ease-out; } 24% { transform: scale(1); opacity: 1; } 72% { transform: scale(1); opacity: 1; animation-timing-function: ease-in; } 100% { transform: scale(6); opacity: 0; } }
       #party .small { font-size: 24px; -webkit-text-stroke-width: 4px; }
       /* Ends above the damage panel (about 162 px tall from the bottom, 314 px in debug). */
       #leaders { position: fixed; right: 28px; top: 200px; bottom: 184px; width: 6px; pointer-events: none; }

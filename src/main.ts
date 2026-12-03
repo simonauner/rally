@@ -24,7 +24,7 @@ import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
 import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly';
 import { weekOf } from './account/protocol';
 import { partyMenu, type PartyLaunch } from './party/menus';
-import { HOLD, PartyRace } from './party/race';
+import { GO_MS, HOLD, PartyRace } from './party/race';
 import { COUNTDOWN_MS } from './party/protocol';
 import { weeklyBoard, type WeeklyResult } from './account/sync';
 import { forcedLightning, forcedWeather, isTyre, mountLightBar, pickTyre } from './tyreMenu';
@@ -484,6 +484,8 @@ async function main() {
   const countdownEl = document.getElementById('party')!;
   /** When the countdown reaches 0 (rAF time); null = not started yet: it starts once the intro pan is done and the window has focus. */
   let goAt: number | null = null;
+  /** A pause on the line before the countdown, so the driver can settle after the intro pan. */
+  const COUNT_DELAY_MS = 1000;
   const cancelCountdown = () => {
     if (goAt === null || performance.now() >= goAt) return;
     goAt = null;
@@ -882,7 +884,7 @@ async function main() {
       }
     }
 
-    if (goAt === null && intro === 1 && document.hasFocus()) goAt = now + COUNTDOWN_MS;
+    if (goAt === null && intro === 1 && document.hasFocus()) goAt = now + COUNT_DELAY_MS + COUNTDOWN_MS;
     const left = goAt === null ? Infinity : goAt - now;
     const driver = controls.sample(frameDt);
     // During the countdown the driver can rev with the clutch down; at GO it bites (an automatic goes into drive).
@@ -900,9 +902,11 @@ async function main() {
           ? intro === 1
             ? `<div class="small">${t('Klicka i fönstret för att starta', 'Click the window to start')}</div>`
             : ''
-          : left > 0
-            ? `<div class="count">${Math.ceil(left / 1000)}</div>`
-            : left > -800 && !finished
+          : left > COUNTDOWN_MS
+            ? ''
+            : left > 0
+              ? `<div class="count">${Math.ceil(left / 1000)}</div>`
+              : left > -GO_MS && !finished
               ? `<div class="count go">${t('KÖR!', 'GO!')}</div>`
               : '';
       if (countdownEl.innerHTML !== banner) countdownEl.innerHTML = banner;
