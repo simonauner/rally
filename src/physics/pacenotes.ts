@@ -104,7 +104,8 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
   // Slight bends are found separately, so they never change the extent of a real corner.
   const slight = bends(SLIGHT_R).filter((g) => g.maxK < 1 / STRAIGHT_R);
   for (const { a, b, dir, maxK } of [...bends(STRAIGHT_R), ...slight]) {
-    if (a < startS || a > finishS) continue;
+    // A corner mostly past the finish is never driven at speed.
+    if (a < startS || (a + b) / 2 > finishS) continue;
     const r = 1 / maxK;
     const grade = GRADE_R.findIndex((g) => r < g) + 1 || 7;
     const turn = Math.abs(wrap(heading(b) - heading(a)));

@@ -470,6 +470,8 @@ async function main() {
   let retired = false;
   /** The distance along the stage last frame, to notice a new lap on a loop. */
   let lastAlong = 0;
+  // The co-driver keeps quiet on the start line until the driver first touches the throttle.
+  let rolling = false;
   /** false = the camera jumps straight to the car next frame instead of gliding there. */
   let camInit = false;
   /** Time since the finish and whether the finish screen is shown; the autopilot drives the car meanwhile. */
@@ -491,6 +493,7 @@ async function main() {
     recorder.reset();
     codriver.stop();
     caller.seek(stage.project(s.x, s.z).s);
+    rolling = s.speed > 0;
     resultSaved = false;
     damageAtFinish = null;
   };
@@ -946,7 +949,8 @@ async function main() {
     if (along < lastAlong - stage.length / 2) caller.seek(along);
     lastAlong = along;
     lightning?.update(frameDt, along);
-    const called = caller.update(along, car.speed);
+    if (input.throttle > 0) rolling = true;
+    const called = rolling ? caller.update(along, car.speed) : [];
     if (called.length && !sound.muted) codriver.say(called);
     hud.updateNotes(finished || retired ? [] : caller.active(along), settings.voice && codriver.missingVoice);
     cullForest(camera.position, (scene.fog as THREE.Fog).far);
