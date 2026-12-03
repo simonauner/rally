@@ -223,10 +223,11 @@ denoising, then decimated with symmetry. Doors, black bumpers and boot lid dent 
 blinkers and tail lamps are units, with mud flaps behind the rear wheels and white eight-spoke rims.
 The Henry 2.0 Turbo 4x4 is built from modules (`blender/henryTurbo4x4/build.py`): four doors that dent separately (`body_door_front…`,
 `body_door_rear…`), louvred bonnet vents, a small black boot spoiler (`wing`) and gold eight-spoke rims.
-The Ljung is an AI-generated mesh converted the same way (`blender/ljung1600/convert.py`), with its colour fields measured on
-the shape since the source has no texture: a door per side, black bumpers and a tailgate that dent separately, twin round
-headlamps, blinkers and tail lamps as units. Its painted panels below the belt line and its roof are laid onto the
-high-resolution Meshy model it was reduced from (`blender/ljung1600/onto_reference.py`). The Ljung 2000 16V's model is built from it by `blender/ljung2000/kit.py`:
+The Ljung 1600 S is built from scratch as panels cast from its high-resolution AI-generated source
+(`blender/ljung1600/cast_body.py`, with the method in `blender/cast.py`): every panel of the body, the glass, the bumpers
+and the lamps are meshes of their own, measured on the source inside its seams, and the strip, the mouldings, the
+wipers and the underside are plain shapes laid on them. `ljung1600.blend` is that script's output and is built, not
+edited. The Ljung 2000 16V still has the model the 1600 had before, the source's own mesh converted and reduced, built into a kit car by `blender/ljung2000/kit.py`:
 the same mesh with bolt-on kit-car parts, black flares over the wider track (`flare…`), one large lamp per side, a roof
 scoop (`scoop`) and mud flaps (`flap…`).
 

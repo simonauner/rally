@@ -8,8 +8,7 @@ ljung1600.blend or the game's model.
     blender -b --factory-startup -P blender/ljung1600/cast_body.py -- <source.blend> <out.blend> [sheets folder] [--game]
 
 <source.blend> is the source smoothed by blender/smooth_panels.py and moved into the game model's frame by
-blender/align_source.py (started from the scale and shift in onto_reference.py's REF_TO_CAR: 2.116879 0 0.243244
-0.200777). <out.blend> gets the panels in the collection 'Export' and the source's bare surface in 'Reference';
+blender/align_source.py (started from the scale 2.116879 and the shift 0 0.243244 0.200777). <out.blend> gets the panels in the collection 'Export' and the source's bare surface in 'Reference';
 keep it out of the repository while the source is in it. With a sheets folder, the seams are drawn there over maps
 of the source (side.png, top.png, front.png for the windscreen, wing.png in the wing's unrolled view and rear.png unrolled
 round the rear corner), their measured points numbered, to
@@ -21,8 +20,9 @@ To move a seam, change its points here and build again: both panels along it fol
 With --game the car is also saved as ljung1600.blend next to this script: the same without the source, with the
 other three wheels in 'Reference', where blender/render.py looks for them. That file is the game's model, exported
 with blender/export.py as every car's is. It is built, not edited: what is changed in it by hand is lost when it
-is built again, so change the car here. The model it replaced, converted from the source's own mesh by convert.py
-and the scripts beside it, is the frame the source was moved into (see above) and is in the repository's history.
+is built again, so change the car here. The model it replaced was the source's own mesh, converted and reduced by
+scripts that are gone with it; it is the frame the source was moved into (see above) and is in the repository's
+history, as they are.
 
 The seams are measured on the source with blender/seams.py, as the mean of the car's two sides (they agree within
 3 mm), most of them followed with its window from a line where the seam is alone. An edge that is a drop and not a

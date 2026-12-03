@@ -10,6 +10,9 @@ scoop and mud flaps behind the wheels. The body sits 2 cm lower over the wheels;
 src/physics/params.ts, not the model.
 
 After that the .blend file is the source: edit it in Blender and run blender/export.py.
+
+A record only: it was run on the Ljung 1600's model as it was until December 2026, the source's own mesh converted.
+The 1600 has since been built anew (blender/ljung1600/cast_body.py), and this script does not run on that file.
 """
 
 import math
