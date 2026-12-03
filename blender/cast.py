@@ -463,7 +463,7 @@ def meshed(name, rims, surface, lift, tolerance, limit):
 
 def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pair=False, without=(), openings=(),
           rolled=True, sunk=0.01, trim='black', detail=0.005, tolerance=0.0015, limit=500, picture=None, order=None,
-          lowest=False, swept=False, joins=True, even=0.02):
+          lowest=False, swept=False, joins=True, even=0.02, two_sides=False):
     """
     Casts the panel `name` in `colour`, seen in `view`, and links it to the collection 'Export'; a panel cast
     under a name that is there already becomes part of that object (a door's glass in its door). `round_it` is
@@ -475,7 +475,9 @@ def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pai
     gutter: the roof ends on the brink and its edge goes down to the gutter's floor), or a list of 2D points in
     the panel's own view for an edge that is no seam and gets no rolled edge (the middle of a panel built as a
     half). mirror=True builds the half given and mirrors it across the car into one panel. pair=True makes
-    the panel for the car's left side as `name`_L and its mirror image as `name`_R. `without` names closed lines
+    the panel for the car's left side as `name`_L and its mirror image as `name`_R; two_sides=True makes the left side's
+    and its mirror image in the one part `name` (the two sides of a part that reaches across the car, such as a
+    body side that is one with the roof). `without` names closed lines
     in `seams` round what the surface is carried on under. `openings` are holes in the panel (a window), each
     given as `round_it` is: the panel ends GAP / 2 outside each, and its edge is rolled `sunk` deep into it, in
     the colour `trim` (the seal round a window's glass). rolled=False gives the panel no rolled edge at all (the
@@ -579,7 +581,11 @@ def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pai
         made.append(built(name + '_R', verts * [-1, 1, 1], [([f[::-1] for f in group], c, lip) for group, c, lip in groups],
                           sharp, bridged, not rolled))
         made[1]['joins'] = int(joins)
-    print(f'{name}: {len(faces)} triangles and {len(lips) + len(trims)} in its rolled edges' + (', each side' if pair else ''))
+    if two_sides:  # the mirror image in the same part
+        built(name, verts * [-1, 1, 1], [([f[::-1] for f in group], c, lip) for group, c, lip in groups], sharp, bridged,
+              not rolled)
+    print(f'{name}: {len(faces)} triangles and {len(lips) + len(trims)} in its rolled edges'
+          + (', each side' if pair or two_sides else ''))
     return made
 
 
