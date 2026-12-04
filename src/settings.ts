@@ -5,6 +5,7 @@ import { showMenu } from './menu';
 import { DIFFICULTY_PACE, type Difficulty } from './career/championship';
 import type { Light } from './physics/stage';
 import type { Lang } from './physics/pacenotes';
+import { autoScale, resolution, RESOLUTIONS, setResolution } from './resolution';
 
 const VOICE_KEY = 'rally.codriver';
 const SOUND_KEY = 'rally.sound';
@@ -208,6 +209,13 @@ export async function showWelcome() {
   }
 }
 
+const percent = (share: number) => t(`${Math.round(share * 100)}\u00a0%`, `${Math.round(share * 100)}%`);
+
+function resolutionLabel() {
+  const r = resolution();
+  return r !== 'auto' ? percent(r) : autoScale() < 1 ? `auto (${percent(autoScale())})` : 'auto';
+}
+
 function steerAssistLabel() {
   const i = STEER_ASSISTS.indexOf(settings.steerAssist);
   return STEER_ASSIST_LABEL[i] + (i === STEER_ASSISTS.length - 1 ? t(' (enklast)', ' (easiest)') : '');
@@ -219,7 +227,7 @@ function cycleSteerAssist() {
 
 /** The settings menu, from both the main (to the side) and pause menus. */
 export async function showSettings(side: boolean) {
-  type Row = 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'steerAssist' | 'tc' | 'lightBar' | 'language' | 'back';
+  type Row = 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'steerAssist' | 'tc' | 'lightBar' | 'resolution' | 'language' | 'back';
   let c: Row | undefined;
   const onOff = (on: boolean) => (on ? t('på', 'on') : t('av', 'off'));
   for (;;) {
@@ -238,6 +246,12 @@ export async function showSettings(side: boolean) {
         ...(saved.length
           ? [{ label: t('Ljusramp på taket', 'Roof light bar'), detail: saved.map((l) => `${DARK_LIGHT_NAMES[l]}: ${settings.lightBar(l) ? t('alltid', 'always') : t('aldrig', 'never')}`).join(' · '), note: t('Välj för att få frågan före varje etapp igen.', 'Choose to be asked before each stage again.'), value: 'lightBar' as const }]
           : []),
+        {
+          label: t('Upplösning', 'Resolution'),
+          detail: resolutionLabel(),
+          note: t('Lägre ger fler bilder per sekund på ett svagt grafikkort. Auto sänker den när kortet inte hinner med.', "Lower gives more frames per second on a weak graphics card. Auto lowers it when the card can't keep up."),
+          value: 'resolution',
+        },
         // Only in the main menu (to the side): the reload would throw away a run in progress. In both languages, to be found in either.
         ...(side
           ? [
@@ -260,6 +274,7 @@ export async function showSettings(side: boolean) {
     else if (c === 'difficulty') settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length]!;
     else if (c === 'steerAssist') cycleSteerAssist();
     else if (c === 'tc') settings.tc = !settings.tc;
+    else if (c === 'resolution') setResolution(RESOLUTIONS[(RESOLUTIONS.indexOf(resolution()) + 1) % RESOLUTIONS.length]!);
     else if (c === 'lightBar') DARK_LIGHTS.forEach((l) => settings.setLightBar(l, null));
     else if (c === 'sound') settings.sound = !settings.sound;
     else if (c === 'menuSound') settings.menuSound = !settings.menuSound;

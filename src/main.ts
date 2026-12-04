@@ -11,6 +11,7 @@ import { settings, showSettings, showWelcome } from './settings';
 import { Controls } from './input';
 import { applause, showLoading, showMenu } from './menu';
 import { perfPanel } from './perf';
+import { watchResolution } from './resolution';
 import { confetti } from './confetti';
 import { menuScene, type MenuScene } from './menuScene';
 import { account, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
@@ -89,7 +90,8 @@ async function main() {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   // A laptop's discrete GPU over its integrated one; the browser may still pick by the OS's setting.
   // ?perf shows where the frame time goes (perf.ts). ?nomsaa, ?noshadows and ?dpr=0.5 each switch off one cost, to see what it was.
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: !query.has('nomsaa'), forceWebGL, trackTimestamp: query.has('perf'), powerPreference: 'high-performance' });
+  // The GPU's own timing lets the automatic resolution (resolution.ts) tell a slow GPU from a capped frame rate.
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: !query.has('nomsaa'), forceWebGL, trackTimestamp: true, powerPreference: 'high-performance' });
   try {
     await renderer.init();
   } catch (e) {
@@ -97,7 +99,7 @@ async function main() {
     document.getElementById('unsupported')!.style.display = 'flex';
     return;
   }
-  renderer.setPixelRatio(Number(query.get('dpr')) || Math.min(devicePixelRatio, 2));
+  watchResolution(renderer, Number(query.get('dpr')) || null);
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = !query.has('noshadows');
   const perf = query.has('perf') ? perfPanel(renderer) : null;

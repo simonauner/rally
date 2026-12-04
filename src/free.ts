@@ -18,6 +18,7 @@ import { Dust } from './render/dust';
 import { buildFreeWorld } from './render/freeWorld';
 import { applyLight, LIGHTS } from './render/lighting';
 import { fetchCover } from './worldCover';
+import { watchResolution } from './resolution';
 
 // Caches the hashed build assets across deploys (public/sw.js). Not in dev, where files have no hashes.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -196,9 +197,9 @@ async function main() {
   document.getElementById('keys')!.hidden = false;
 
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL, trackTimestamp: true, powerPreference: 'high-performance' });
   await renderer.init();
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  watchResolution(renderer, null);
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
   const scene = new THREE.Scene();
