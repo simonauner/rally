@@ -909,6 +909,47 @@ for name in ('body_screen', 'body_backlight'):
         points = np.vstack([low, high]) * [side, 1, 1]
         put('body_roof', 'paint', points, solid(points, quads, blender((0.0, 0.5, -0.45))[0]))
 
+# The mouldings round the windscreen and the rear screen, after the photographs (the source has only a groove
+# there): a black rubber 2 cm wide and 3 mm proud on the glass along its edge, from 2 mm inside it, and a chrome
+# strip 1 cm wide down its middle, 2 mm prouder (asked for 2026-12-04). Plain bars laid on the glass as built, each
+# seen square on, along the left half of the glass's own rim, evened out and drawn in 12 mm towards its middle, and
+# mirrored.
+def evened(line):
+    """A half rim in a view's 2D with the measured seams' ripples taken out, a few millimetres every 4 cm, which
+    a bright strip shows: a place every centimetre, each the mean over 2 cm to each side (binomial weights), as if
+    the line ran on across the car's middle as its mirror image, so that it ends square on the middle."""
+    d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+    line = np.stack([np.interp(np.linspace(0, d[-1], round(d[-1] / 0.01) + 1), d, line[:, k]) for k in range(2)], axis=1)
+    line = np.vstack([line[8:0:-1] * [-1, 1], line, line[-2:-10:-1] * [-1, 1]])
+    return np.stack([np.convolve(line[:, k], (np.poly1d([0.5, 0.5]) ** 16).coeffs, mode='valid') for k in range(2)], axis=1)
+
+
+for name, view in (('body_screen', SCREEN_VIEW), ('body_backlight', LID_VIEW)):
+    line = evened(frame(view, 1)[1](rim_half(name))[0])
+    way = np.gradient(line, axis=0)
+    inwards = np.stack([-way[:, 1], way[:, 0]], axis=1) / np.linalg.norm(way, axis=1)[:, None]
+    inwards *= np.sign(((line[[0, -1]].mean(axis=0) - line) * inwards).sum(axis=1))[:, None]
+    line = line + 0.012 * inwards
+    line[[0, -1], 0] = 0.0
+    for colour, across, proud in (('black', (-0.010, 0.010), 0.003), ('chrome', (-0.005, 0.005), 0.005)):
+        points, faces, _ = laid(tree, view, line, across, proud, half=True, sink=0.003, follow=0.002)
+        put(name, colour, points, faces)
+        put(name, colour, points * [-1, 1, 1], [f[::-1] for f in faces])
+
+# The same round each side window, on the frame outside the opening and a little narrower, for the post between the
+# door's two windows: the rubber from 2 to 14 mm outside the glass, the chrome 8 mm wide down its middle. The path
+# is the opening's outline moved 8 mm out, onto the frame: on the outline itself a ray finds the frame at one
+# place and the glass under it at the next.
+for name, glass in (('body_door', 'door_glass'), ('body_door', 'quarter_light'), ('body_quarter', 'rear_glass')):
+    ring = np.array(MEASURED[glass][1][:-1])
+    way = np.roll(ring, -1, axis=0) - np.roll(ring, 1, axis=0)
+    turns = np.sign((ring[:, 0] * np.roll(ring[:, 1], -1) - np.roll(ring[:, 0], -1) * ring[:, 1]).sum())
+    ring = ring + 0.008 * turns * np.stack([way[:, 1], -way[:, 0]], axis=1) / np.linalg.norm(way, axis=1)[:, None]
+    for side, tag in ((1, '_L'), (-1, '_R')):
+        for colour, across, proud in (('black', (-0.006, 0.006), 0.003), ('chrome', (-0.004, 0.004), 0.005)):
+            put(name + tag, colour, *laid(tree, 'side', ring, across, proud, side, closed=True, sink=0.003,
+                                          follow=0.002))
+
 # The wipers: a blade each, parked along the windscreen's lower edge and pointing the same way, as the source's
 # lie. Plain bars laid on the glass.
 for start, end in (((0.52, 0.468), (0.16, 0.478)), ((-0.06, 0.478), (-0.42, 0.468))):

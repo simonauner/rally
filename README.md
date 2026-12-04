@@ -232,7 +232,7 @@ and is not edited.
 The Henry 1800 RS is cast the same way as the Ljung 1600 S below (`blender/henry1800/cast_body.py`): two doors, wings
 with their arch extensions, bonnet, boot lid and roof that dent separately, black bumpers (the front one in two halves),
 the round headlamps in a black grille with a chrome frame round it, the indicators in the front bumper, the lamps on the
-wings' flanks and the tail lamps as units, a lip spoiler on the boot lid as the part `wing`, mud flaps behind the rear
+wings' flanks and the tail lamps as units, rubber and chrome mouldings round every window, a lip spoiler on the boot lid as the part `wing`, mud flaps behind the rear
 wheels and white eight-spoke rims. Its source has four auxiliary lamps over the grille, which are taken off first
 (`blender/henry1800/bare_source.py`), and side windows that stand open: their glass is a plane through each frame.
 `henry1800.blend` is that recipe's output and is not edited.
