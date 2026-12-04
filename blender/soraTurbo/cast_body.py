@@ -154,13 +154,16 @@ MEASURED = {
                              (0.0387, 1.8745), (0.0, 1.875)]),
     # The air scoop on the bonnet. Its mouth: the brink of its upper lip (a drop of 4-5 cm to the bonnet) from the
     # car's middle out, and round the horn its side wall ends in ahead of the mouth. Its side: the foot of that
-    # wall, which is a fold only beside the mouth and fades out half way back; PLACED, not measured, from there to
-    # the bonnet's rear edge, as the scoop's own outline (it is a part bonded onto the bonnet on the car).
+    # wall, which is a fold only beside the mouth and fades out half way back, at z = 1.04. From there to the
+    # bonnet's rear edge the scoop's top runs level into the bonnet, on the source and on photographs: the line
+    # behind it is PLACED, only so that the scoop's top and the bonnet under its mouth can be two pieces, and both
+    # end on it with no rolled edge, so that it does not show. (It was the side's line run on, with a rolled edge
+    # on either side: two dark lines down the bonnet that the car has not got. blender/cast_check.py's `split`.)
     'scoop_mouth': ('top', [(-0.02, 1.2105), (0.0, 1.2105), (0.08, 1.2102), (0.16, 1.2090), (0.24, 1.2057),
                             (0.262, 1.2090), (0.2683, 1.2150), (0.2728, 1.2330), (0.2753, 1.2510), (0.279, 1.262),
                             (0.290, 1.268), (0.312, 1.255)]),
-    'scoop_side': ('top', [(0.300, 0.80), (0.300, 0.90), (0.300, 1.00), (0.301, 1.10), (0.302, 1.20),
-                           (0.302, 1.285)]),
+    'scoop_side': ('top', [(0.3005, 1.04), (0.301, 1.10), (0.302, 1.20), (0.302, 1.285)]),
+    'scoop_back': ('top', [(0.300, 0.80), (0.300, 0.90), (0.300, 1.00), (0.3005, 1.04)]),
     # The wing's front edge round the rear end of the headlamp, a groove 1.5-3 mm deep: from the bumper's seam up
     # the lamp's end and forwards along its upper edge to the bonnet's front corner.
     'wing_front': ('side', [(1.6300, 0.065), (1.6175, 0.09), (1.6075, 0.11), (1.5975, 0.13), (1.5920, 0.15),
@@ -458,15 +461,17 @@ def picture(name):
 
 
 # The bonnet, seen from above: its left half, from its rear edge beside the scoop round to the middle of its front
-# and back along the middle to the scoop's mouth, under the mouth and down the scoop's side. The vents are parts
+# and back along the middle to the scoop's mouth, under the mouth, down the scoop's side and on along the placed
+# line behind it, where it has no edge. The vents are parts
 # of their own later.
 made = panel(source, seams, 'body_bonnet', 'paint', 'top',
-             ['bonnet_rear', 'bonnet_side', 'bonnet_front', [(0.0, 1.875), (0.0, 1.19)], 'scoop_mouth', '-scoop_side'],
-             mirror=True, without=['vent'], limit=700, picture=picture('bonnet'))
+             ['bonnet_rear', 'bonnet_side', 'bonnet_front', [(0.0, 1.875), (0.0, 1.19)], 'scoop_mouth', '-scoop_side',
+              ('-scoop_back', 0.0, 0.0)], mirror=True, without=['vent'], limit=700, picture=picture('bonnet'))
 # The scoop, in the same part: its top from the bonnet's rear edge forwards to the lip over its mouth, where its
 # edge goes 4 cm down in black: the mouth, as a dark opening.
 made += panel(source, seams, 'body_bonnet', 'paint', 'top',
-              ['bonnet_rear', 'scoop_side', '~-scoop_mouth', [(0.0, 1.2105), (0.0, 0.85)]], mirror=True,
+              ['bonnet_rear', ('scoop_back', 0.0, 0.0), 'scoop_side', '~-scoop_mouth', [(0.0, 1.2105), (0.0, 0.85)]],
+              mirror=True,
               without=['nozzle_inner', 'nozzle_outer'], sunk=0.04, limit=200)
 # A door from the skirt to the belt, seen from the side, and its glass in the same part: the door has no frame
 # round its window. At the belt the door ends on a brink and its edge goes 25 mm in, to the glass.
