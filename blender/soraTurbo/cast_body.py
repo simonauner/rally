@@ -52,8 +52,8 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
-                  rested, rod, seam, sheet, skinned, solid, turned)
+from cast import (CHUNKS, Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
+                  reference, rested, rod, seam, sheet, skinned, solid, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -614,6 +614,20 @@ for point in ((0.771, -0.214, 0.668), (0.772, -0.211, -0.629), (0.672, 0.449, 0.
 # that stand free and are measured as sections (the mirrors, the wing), the wheel, which is measured in its own
 # way, and the car's underside. All of it but the mirrors and the wing is marked as standing off the source, and
 # blender/cast_check.py measures only its mesh.
+# The screens' glass lies lower than the roof and the pillars round it, by the height of the rubber moulding that
+# sits on its edge against them (the user, 2026-12-04: the moulding lay on top of the A-pillar). The source has
+# glass and panels in one surface, so each glass, cast on it, is moved SUNK in along its own normals here, before
+# the mouldings are laid over its edge. The panels' black edges round it are 2 cm deep and close the step.
+SUNK = 0.004
+for name in ('body_screen', 'body_backlight'):
+    glass = bpy.data.objects[name]
+    co = np.array([v.co for v in glass.data.vertices]) - SUNK * np.array([v.normal for v in glass.data.vertices])
+    glass.data.vertices.foreach_set('co', co.ravel())
+    glass.data.update()
+    start = 0  # built() makes an object anew of what CHUNKS keeps when a part is added to it
+    for chunk in CHUNKS[name]:
+        chunk[0][:] = co[start:start + len(chunk[0])]
+        start += len(chunk[0])
 tree = rested(dict.fromkeys(o for o in made if o.name.startswith('body')))
 parts = {}
 
@@ -746,20 +760,38 @@ def across_car(name, colour, view, line, bar):
     put(name, colour, points * [-1, 1, 1], [f[::-1] for f in faces], edges)
 
 
-# The black mouldings round the windscreen and the rear screen (asked for 2026-12-03): a band 18 mm wide and 4 mm
-# proud on the panels round each glass, from 3 mm outside its edge, laid along the left half of the edge, from the
-# car's middle and back to it, and mirrored. It follows the panels within 2 mm, with its foot 3 mm under them: at
+# The side windows' black mouldings (asked for 2026-12-04): a band 15 mm wide over the edge of the door's glass and
+# of the quarter window, all the way round each, against the panel beside the glass and level with it (laid()'s
+# `level`). Along the belt, where the glass lies 25 mm in from the door's skin, it is the seal the glass runs in;
+# between the two windows it lies under the black post.
+side_view = frame('side', 1)[1]
+for side, tag in ((1, '_L'), (-1, '_R')):
+    for name, line in (('body_door', 'door_glass'), ('body_quarter', 'quarter_glass')):
+        put(name + tag, 'black', *laid(tree, 'side', side_view(seams[line])[0], (-0.015, 0.008), 0.0, side, closed=True,
+                                       sink=0.003, follow=0.002, level=0.010))
+# The black mouldings round the windscreen and the rear screen (asked for 2026-12-03): a band on the glass along
+# its edge, 18 mm wide, against the roof and the pillars and level with them: its top takes its height from the
+# panel 6 mm outside the glass's edge (laid()'s `level`; the user, 2026-12-04: the moulding is anchored on the
+# sheet metal), and its foot runs 7 mm on under the panel. (It was first laid on the panels, from 3 mm outside
+# the glass, 4 mm proud of both: a band on top of the A-pillar.) Laid along the left half of the edge, from the
+# car's middle and back to it, and mirrored. It follows the glass within 2 mm, with its foot 3 mm under it: at
 # cast.py's millimetre it had a place at every edge of the panels' triangles, 1,400 triangles for the two.
-MOULDING = ((0.003, 0.021), 0.004)
+MOULDING = ((-0.018, 0.007), 0.0)
 top = frame('top', 1)[1]
 for name, edge in (('body_screen', ('screen_upper', 'screen_lower')), ('body_backlight', ('roof_rear', 'rscreen_side', 'rscreen_low'))):
     lines = [top(seams[n])[0] for n in edge]
     lines[-1] = lines[-1][np.argsort(-lines[-1][:, 0])]  # the lower edge back towards the middle
     lines[0] = lines[0][np.argsort(lines[0][:, 0])] if name == 'body_backlight' else lines[0]
+    for k in range(len(lines) - 1):  # each edge ends where it crosses the next: run on past it, the band made a knot
+        hit = crossing(lines[k], lines[k + 1])
+        if hit:
+            i, t, j, _ = hit
+            corner = lines[k][i] + t * (lines[k][i + 1] - lines[k][i])
+            lines[k], lines[k + 1] = np.vstack([lines[k][:i + 1], corner]), np.vstack([corner, lines[k + 1][j + 1:]])
     line = np.vstack(lines)
     line = line[line[:, 0] > 1e-6]
     points, faces, _ = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line, (0.0, line[-1][1])]), *MOULDING, half=True,
-                            sink=0.003, follow=0.002)
+                            sink=0.003, follow=0.002, level=0.006)
     put(name, 'black', points, faces)
     put(name, 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
 # The bonnet's two vents: a raised painted frame round a black slot, seen from above.
