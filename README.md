@@ -223,10 +223,12 @@ lamps and tail lamps as units, the raised roof spoiler as the part `wing` and wh
 between the bonnet and the wings or round the tailgate: those were drawn by hand on sheets of the source and are in the
 recipe. `volpeTurbo.blend` is that recipe's
 output and is not edited.
-The Brenner is an AI-generated mesh used as it is, recoloured and split into parts (`blender/brenner5t/convert.py`), moved
-into the game's frame:
-a door per side, bumpers and a tailgate that dent separately, the headlamps with their blinkers, fog lamps and the tail
-lamp band as units, the black spoiler on the tailgate (`wing`), the exhaust pipe and white rims.
+The Brenner is cast the same way as the Ljung 1600 S below (`blender/brenner5t/cast_body.py`), from a source without
+colours, so its colours follow photographs: doors, wings, bonnet, roof and a boot lid whose top is the spoiler, all
+denting separately, painted bumpers, a ribbed grille, the headlamps with their clear outer halves, the indicators and
+the clear lamps in the bumper, the black panel between the smoked tail lamps and white multi-spoke rims. The source
+is scaled to the car's real length, and the physics follows its wheelbase, its track and its wheels' size. `brenner5t.blend` is that recipe's output
+and is not edited.
 The Henry is a high-resolution AI-generated mesh (1.4 million faces) brought down to ~46k by `blender/henry1800/convert.py`:
 the open side windows glazed, the hidden cabin and underbody deleted, Meshy's dents flattened by feature-preserving
 denoising, then decimated with symmetry. Doors, black bumpers and boot lid dent separately; four round headlamps,
