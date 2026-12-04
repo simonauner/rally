@@ -829,6 +829,25 @@ def met(panels, point, reach=0.012):
             print(f'{len(ends)} panels\' rolled edges put together at {point} ' + ('left' if side > 0 else 'right'))
 
 
+def sunk(names, depth=0.004):
+    """Moves the glass in the parts `names` `depth` in along its own normals, after joined() and before rested().
+    A windscreen and a rear screen lie lower than the roof and the pillars round them, by the height of the
+    moulding that sits on the glass's edge against them, and a source has glass and panels in one surface. The
+    panels' edges round a glass are rolled a centimetre deep and close the step."""
+    for name in names:
+        obj = bpy.data.objects[name]
+        co = np.array([v.co for v in obj.data.vertices])
+        normal = np.array([v.normal for v in obj.data.vertices])
+        start = 0  # built() makes an object anew of what CHUNKS keeps when a part is added to it
+        for chunk in CHUNKS[name]:
+            if all(colour == 'glass' for faces, colour, _ in chunk[1] if len(faces)):
+                co[start:start + len(chunk[0])] -= depth * normal[start:start + len(chunk[0])]
+                chunk[0][:] = co[start:start + len(chunk[0])]
+            start += len(chunk[0])
+        obj.data.vertices.foreach_set('co', co.ravel())
+        obj.data.update()
+
+
 def rested(objects):
     """A tree of the faces of built panels, for laid() to lay bars on."""
     co, faces = [], []
@@ -850,10 +869,13 @@ def laid(tree, view, path, across, proud, side=1, closed=False, sink=0.002, half
     looser (with more `sink`, so its foot stays under the surface) is a lighter one.
     `level` is for a moulding round a glass, whose path is the glass's edge: its top is then `proud` above the
     panel beside the glass, found `level` and twice that outside the path (the higher of the two: the nearer
-    may fall on the panel's rolled edge), and not above the glass under it. A moulding sits
-    against the sheet metal and level with it, whatever the glass does under it: on a glass that lies deep (a
-    side window at the belt) one laid on the glass is out of sight, and on a glass cast a little high it stands
-    over the panel. Its foot still goes down to the glass, or to the panel where that is lower."""
+    may fall on the panel's rolled edge). A moulding sits against the sheet metal and level with it, whatever
+    the glass does under it: on a glass that lies deep (a side window at the belt) one laid on the glass is out
+    of sight, and on a glass cast a little high it stands over the panel. Level is counted from the glass, not
+    in the view: the top lies as far over the glass's own plane, all its width, as the panel stands over that
+    plane beside the path, and never less than 3 mm. (Level in the view, a top on a glass that leans in the view
+    went in under the glass along one edge and stood a centimetre over it along the other.) Its foot still goes
+    down to the glass, or to the panel where that is lower."""
     lift, flat, facing = frame(view, side)
 
     def height(uv):
@@ -888,12 +910,43 @@ def laid(tree, view, path, across, proud, side=1, closed=False, sink=0.002, half
     left = out * (before + after) / np.maximum(1 + (before * after).sum(axis=1), 0.5)[:, None]
     quarter = (across[1] - across[0]) / 4
     middle = height(at)
-    beside = None
-    if level is not None:  # the panel's height beside each place: its skin, not the edge it is rolled in with
+    plane = None
+    if level is not None:
+        def filled(values, what):
+            assert not np.isnan(values).all(), f'a moulding in the view {view} has no {what}'
+            return np.interp(np.arange(len(values)), np.nonzero(~np.isnan(values))[0], values[~np.isnan(values)])
+
+        def calm(values):  # at each place the middle one of the five round it
+            ring = np.pad(values, 2, mode='wrap' if closed else 'edge')
+            return np.median([ring[k:k + len(values)] for k in range(5)], axis=0)
+
+        # The glass's plane across each place, from its height a quarter in and all the way in under the moulding;
+        # and how far the panel's skin (not the edge it is rolled in with) stands over that plane.
+        far = across[0] if level > 0 else across[1]
+        near, deep = (filled(height(at + reach * left), 'glass under it') for reach in (far / 4, far))
+        slope = (deep - near) / (far - far / 4)
+        edge = near - slope * far / 4
+        # A place where one of the two fell beside the glass (on a wiper, a pillar's foot, the panel round a tight
+        # corner): its lean is over 60 degrees, or 17 degrees off the middle one of the five places round it.
+        # Its plane is its good neighbours'.
+        off = (np.abs(slope) > 1.7) | (np.abs(slope - calm(slope)) > 0.3)
+        if off.any() and not off.all():
+            slope, edge = (np.interp(np.arange(len(at)), np.nonzero(~off)[0], values[~off],
+                                     period=len(at) if closed else None) for values in (slope, edge))
         with np.errstate(all='ignore'):
-            beside = np.nanmax([height(at + reach * left) for reach in (level, 2 * level)], axis=0)
-        assert not np.isnan(beside).all(), f'a moulding in the view {view} has no panel beside it'
-        beside = np.interp(np.arange(len(beside)), np.nonzero(~np.isnan(beside))[0], beside[~np.isnan(beside)])
+            step = np.nanmax([height(at + reach * left) - (edge + slope * reach) for reach in (level, 2 * level)], axis=0)
+        # A moulding has one section along an edge: the step is the middle one of five places', and a wing or a
+        # lip that stands over the glass's edge at one place is not the panel's level.
+        step = calm(filled(step, 'panel beside it'))
+        most = max(2 * np.median(step), 0.008)
+        print(f'a moulding in the view {view}: {np.median(step) * 1000:.1f} mm over the glass (median); '
+              f"{off.sum()} of {len(at)} places' glass taken from their neighbours, {(step > most).sum()} held to "
+              f'{most * 1000:.1f} mm, the highest {step.max() * 1000:.0f} at ({at[step.argmax()][0]:.3f}, '
+              f'{at[step.argmax()][1]:.3f})')
+        step = np.clip(step, 0.003, most)
+
+        def plane(sideways):
+            return edge + slope * sideways + step
     verts = []
     for sideways, up, top in ((across[0], -sink, False), (across[0] + quarter, proud, True),
                               (across[1] - quarter, proud, True), (across[1], -sink, False)):
@@ -901,8 +954,8 @@ def laid(tree, view, path, across, proud, side=1, closed=False, sink=0.002, half
         on = height(there)
         on = np.where(np.isnan(on), middle, on)
         on = np.interp(np.arange(len(on)), np.nonzero(~np.isnan(on))[0], on[~np.isnan(on)])
-        if beside is not None:
-            on = beside if top else np.minimum(on, beside)
+        if plane:
+            on = plane(sideways) if top else np.minimum(on, plane(sideways))
         verts.append(lift(there, on + up))
     verts = np.stack(verts, axis=1).reshape(-1, 3)  # four points a place
     spans = len(at) if closed else len(at) - 1

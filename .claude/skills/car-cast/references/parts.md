@@ -273,10 +273,21 @@ outside the path and not from the glass under it, whatever the glass does there:
 pillar. Laid on the panels instead, from 3 mm outside the glass and proud of both, it was a band on top of the
 A-pillar with a line of paint between it and the glass (the Sora, until the user saw it).
 
+Level is counted from the glass's own plane, not in the view: the top lies as far over that plane, all its
+width, as the panel stands over it beside the path, and at least 3 mm. So the moulding is the same in any view
+its path is given in. (Level in the view, the Kvarn's windscreen, laid in the front view, lost its moulding along
+the roof and the pillars, in under the glass, and kept it only along the bonnet.) Render every glass from
+straight on and from a low angle after building: a moulding that is gone along one edge shows in neither check.
+`laid()` prints each moulding's step over the glass. Where the median is 3 mm or under, the glass is flush with
+its panels and there is nothing to stand against (the Hoshi's side windows): end the moulding 2 mm outside the
+glass, not 7 mm on under a panel that is not over it, or its outer side shows as a ragged second edge.
+
 A windscreen and a rear screen lie lower than the roof and the pillars round them by the moulding's height, and
-the source has glass and panels in one surface: after `joined(made)` and before `rested()`, move each screen's
-glass 4 mm in along its own normals, in the object and in `CHUNKS` (the Sora's and the Brenner's recipes have
-the lines). A side window's glass already lies deep.
+the source has glass and panels in one surface: after `joined(made)` and before `rested()`, `sunk(('body_screen', 'body_backlight'))`
+moves each screen's glass 4 mm in along its own normals; in a part that has more than the glass (a hatch with
+its glass in it) only the glass moves. The check's `fit` and `back` then fail for those parts by 4 mm, and where
+the source's glass has an inside face, `mesh` counts the glass as facing in: all three by design. A side
+window's glass already lies deep.
 
 ## Colours
 
