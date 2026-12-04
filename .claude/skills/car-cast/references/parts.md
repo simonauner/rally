@@ -278,6 +278,26 @@ width, as the panel stands over it beside the path, and at least 3 mm. So the mo
 its path is given in. (Level in the view, the Kvarn's windscreen, laid in the front view, lost its moulding along
 the roof and the pillars, in under the glass, and kept it only along the bonnet.) Render every glass from
 straight on and from a low angle after building: a moulding that is gone along one edge shows in neither check.
+What the user has asked for on built cars (2026-12-04), so do it from the start:
+
+- **None along the windscreen's foot.** The glass goes down behind the bonnet's edge there, and a moulding along
+  it looked odd on the Brenner and the Sora: lay the windscreen's as an open path, from the pillar's foot up the
+  side and along the roof. Where a path ends at the glass's lower corner, run it 4 cm on down behind the bonnet,
+  or its end stands open over the cowl (the Hoshi).
+- **A moulding shows every ripple of the glass's edge.** Give the windows' seams `fair=` (references/measuring.md)
+  before laying mouldings on them; on the Kvarn the rear door's and the rear screen's lower edges were asked
+  for again as uneven.
+- **Wipers lie on the mouldings.** Lay them after the mouldings, on `rested(panels, more=[(points, faces), ...])`
+  with the windscreen's mouldings in `more`, 12 mm proud, from 12 mm over the glass's lower edge at the pivot to
+  28 mm at the tip. A bright strip in the moulding comes through a bar that crosses it this flat: start the
+  wiper over the strip's upper side instead (the Henry 1800, from 20 mm).
+- **A door without a frame** has a seal between its glass and the roof, 12 to 17 mm wide on the Hoshi's source.
+  Cast as the roof's rolled edge it is a black slot over the glass's moulding ("the door does not reach the
+  roof"): lay the band from the roof's brink over that gap and on over the glass, `(-0.020, 0.020)` about the
+  glass's edge, and take it down the post behind the glass too.
+- **A lamp's frame** is laid as a window's moulding, smaller: `(-0.006, 0.004)` about the lens's outline with
+  `level=0.006`, on a tree that has the lamp and the panels round it.
+
 `laid()` prints each moulding's step over the glass. Where the median is 3 mm or under, the glass is flush with
 its panels and there is nothing to stand against (the Hoshi's side windows): end the moulding 2 mm outside the
 glass, not 7 mm on under a panel that is not over it, or its outer side shows as a ragged second edge.

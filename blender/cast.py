@@ -848,12 +848,17 @@ def sunk(names, depth=0.004):
         obj.data.update()
 
 
-def rested(objects):
-    """A tree of the faces of built panels, for laid() to lay bars on."""
+def rested(objects, more=()):
+    """A tree of the faces of built panels, for laid() to lay bars on. `more` are bars already laid on them, each
+    its points and its triangles as laid() gave them: what is laid next then lies on those too (a wiper over the
+    moulding along the windscreen's foot, not through it)."""
     co, faces = [], []
     for obj in objects:
         faces += [tuple(i + len(co) for i in f.vertices) for f in obj.data.polygons]
         co += [v.co[:] for v in obj.data.vertices]
+    for points, triangles in more:
+        faces += [tuple(int(i) + len(co) for i in f) for f in triangles]
+        co += [tuple(p) for p in np.asarray(points, float).tolist()]
     return BVHTree.FromPolygons(co, faces)
 
 
@@ -935,9 +940,10 @@ def laid(tree, view, path, across, proud, side=1, closed=False, sink=0.002, half
                                      period=len(at) if closed else None) for values in (slope, edge))
         with np.errstate(all='ignore'):
             step = np.nanmax([height(at + reach * left) - (edge + slope * reach) for reach in (level, 2 * level)], axis=0)
-        # A moulding has one section along an edge: the step is the middle one of five places', and a wing or a
-        # lip that stands over the glass's edge at one place is not the panel's level.
-        step = calm(filled(step, 'panel beside it'))
+        # A moulding has one section along an edge: the step is the middle one of five places', evened over five
+        # more, and a wing or a lip that stands over the glass's edge at one place is not the panel's level.
+        step = np.pad(calm(filled(step, 'panel beside it')), 2, mode='wrap' if closed else 'edge')
+        step = np.convolve(step, np.array([1, 4, 6, 4, 1]) / 16, mode='valid')
         most = max(2 * np.median(step), 0.008)
         print(f'a moulding in the view {view}: {np.median(step) * 1000:.1f} mm over the glass (median); '
               f"{off.sum()} of {len(at)} places' glass taken from their neighbours, {(step > most).sum()} held to "
