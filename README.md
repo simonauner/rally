@@ -17,7 +17,7 @@ npm run build:single # a single HTML file in dist-single/
 Requires WebGPU: Chrome/Edge, Firefox 141+ (Windows, ARM Mac) or Safari 26.
 `?webgl` in the address forces the WebGL2 backend and is only meant for debugging.
 
-Settings → Resolution renders at 100, 75 or 50 % of the screen's resolution; the default, auto, starts at full and steps
+Settings → Resolution renders at 100, 75, 50 or 25 % of the screen's resolution; the default, auto, starts at full and steps
 down while the GPU's own timing (or, without it, the frame time) says it can't keep up. On a slow Windows start screen a
 notice explains how to give the browser a laptop's discrete GPU (`src/gpuNotice.ts`).
 

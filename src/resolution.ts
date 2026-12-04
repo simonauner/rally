@@ -1,13 +1,16 @@
 import type * as THREE from 'three/webgpu';
 
 /** The render resolution as a share of the screen's; 'auto' starts at full and lowers it while the GPU can't keep up. */
-export const RESOLUTIONS = ['auto', 1, 0.75, 0.5] as const;
+export const RESOLUTIONS = ['auto', 1, 0.75, 0.5, 0.25] as const;
 export type Resolution = (typeof RESOLUTIONS)[number];
 
 const KEY = 'rally.resolution';
-/** Steps 'auto' takes (each 64 % of the pixels), down to half the resolution, below which the road gets hard to read. */
+/**
+ * Steps 'auto' takes (each 64 % of the pixels), down to a quarter of the resolution: an integrated GPU with a 4K-sized
+ * canvas still took 18 ms a frame at half, as a good part of its frame (about 8 ms) doesn't shrink with the pixels.
+ */
 const STEP = 0.8;
-const MIN_SCALE = 0.5;
+const MIN_SCALE = 0.25;
 /** GPU time per frame above which 'auto' steps down: most of a 60 Hz frame. */
 const SLOW_GPU_MS = 14;
 /** Without the GPU's own timing: frame time above which (under 45 fps) it steps down. */
