@@ -44,7 +44,7 @@ from mathutils.geometry import convex_hull_2d
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (CHUNKS, Source, box, built, collection, joined, laid, met, panel, reference,  # noqa: E402
-                  rested, rod, seam, skinned, solid, turned)
+                  rested, rod, seam, skinned, solid, sunk, turned)
 from patch import frame, inside, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -748,6 +748,9 @@ for point, reach in (((0.68, 0.43, 0.541), 0.012), ((0.677, 0.49, -1.37), 0.03))
 # the mirrors, the spoiler, the mud flaps and the exhausts are plain shapes sized on the source, and the wheel is
 # measured on it in its own way. All of it is marked as standing off the source, and blender/cast_check.py
 # measures only its mesh.
+# The screens' glass lies lower than the panels round it, by the height of the moulding that sits on its edge
+# against them; the source has glass and panels in one surface (cast.py's sunk()).
+sunk(('body_screen', 'body_backlight'))
 tree = rested(dict.fromkeys(o for o in made if o.name.startswith('body')))
 parts = {}
 
@@ -910,8 +913,9 @@ for name in ('body_screen', 'body_backlight'):
         put('body_roof', 'paint', points, solid(points, quads, blender((0.0, 0.5, -0.45))[0]))
 
 # The mouldings round the windscreen and the rear screen, after the photographs (the source has only a groove
-# there): a black rubber 2 cm wide and 3 mm proud on the glass along its edge, from 2 mm inside it, and a chrome
-# strip 1 cm wide down its middle, 2 mm prouder (asked for 2026-12-04). Plain bars laid on the glass as built, each
+# there): a black rubber over the glass's edge, 22 mm of it on the glass, against the panel beside the glass and
+# level with it (laid()'s `level`: a moulding is anchored on the sheet metal; it lay on the glass, 3 mm proud of
+# it, from 2 mm inside its edge), and a chrome strip 1 cm wide along it, 2 mm prouder (asked for 2026-12-04). Plain bars laid on the glass as built, each
 # seen square on, along the left half of the glass's own rim, evened out and drawn in 12 mm towards its middle, and
 # mirrored.
 def evened(line):
@@ -931,8 +935,8 @@ for name, view in (('body_screen', SCREEN_VIEW), ('body_backlight', LID_VIEW)):
     inwards *= np.sign(((line[[0, -1]].mean(axis=0) - line) * inwards).sum(axis=1))[:, None]
     line = line + 0.012 * inwards
     line[[0, -1], 0] = 0.0
-    for colour, across, proud in (('black', (-0.010, 0.010), 0.003), ('chrome', (-0.005, 0.005), 0.005)):
-        points, faces, _ = laid(tree, view, line, across, proud, half=True, sink=0.003, follow=0.002)
+    for colour, across, proud in (('black', (-0.010, 0.019), 0.0), ('chrome', (-0.005, 0.005), 0.002)):
+        points, faces, _ = laid(tree, view, line, across, proud, half=True, sink=0.003, follow=0.002, level=0.018)
         put(name, colour, points, faces)
         put(name, colour, points * [-1, 1, 1], [f[::-1] for f in faces])
 
