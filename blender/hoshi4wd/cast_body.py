@@ -800,8 +800,11 @@ for side, tag in ((1, '_L'), (-1, '_R')):
 
 
 # The tail lamps' details, after a photograph of the car: a clear reversing lens upright in the middle of the inner
-# red field, a black bar between the fields, and a black frame round the whole lamp, on the panels round it.
+# red field, a black bar between the fields, and a black frame round the whole lamp: over the lens's edge, 6 mm
+# of it, against the panels round the lamp and level with them, as a window's moulding (the user, 2026-12-04;
+# it lay on the panels, 9 mm wide and 3 mm proud of them).
 lamps = rested(dict.fromkeys(o for o in made if o.name.startswith('taillight')))
+round_lamps = rested(dict.fromkeys(o for o in made if o.name.startswith(('body', 'taillight'))))
 RIM_OF_LAMP = [(0.330, 0.377), (0.40, 0.379), (0.4625, 0.379), (0.53, 0.378), (0.60, 0.375), (0.66, 0.366),
                (0.71, 0.354), (0.76, 0.336), (0.795, 0.315), (0.817, 0.290), (0.822, 0.265), (0.815, 0.235),
                (0.805, 0.213), (0.75, 0.212), (0.60, 0.213), (0.4625, 0.214), (0.335, 0.215), (0.328, 0.24),
@@ -812,7 +815,8 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     put('taillight' + tag, 'reverse', *mirrored(*laid(lamps, REAR_VIEW, [(0.395, 0.255), (0.395, 0.335)], (-0.013, 0.013), 0.002)))
     for u in (0.4625, 0.603):
         put('taillight' + tag, 'black', *mirrored(*laid(lamps, REAR_VIEW, [(u, 0.218), (u, 0.372)], (-0.004, 0.004), 0.003)))
-    put('taillight' + tag, 'black', *mirrored(*laid(tree, REAR_VIEW, RIM_OF_LAMP, (0.0005, 0.009), 0.003, closed=True)))
+    put('taillight' + tag, 'black', *mirrored(*laid(round_lamps, REAR_VIEW, RIM_OF_LAMP, (-0.006, 0.004), 0.0, closed=True,
+                                                    level=0.006)))
 
 
 def across_car(name, colour, view, line, bar):
@@ -829,9 +833,13 @@ def across_car(name, colour, view, line, bar):
 # roof: their bands end 2 mm outside the glass as before, or their outer side shows as a ragged second edge.
 # Round the windscreen's upper edge and its sides (the cowl is black along its foot), 16 mm wide.
 top_view = frame('top', 1)[1]
+# It runs 4 cm on past the glass's lower corner, down behind the bonnet's edge: ending at the corner, its end
+# stood open over the cowl (the user, 2026-12-04: the lower corner looked broken).
 line = np.vstack([top_view(seams[n])[0] for n in ('screen_top_glass', 'screen_side')])
 line = line[line[:, 0] > 1e-6]
-points, faces, ends = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line]), (-0.007, 0.016), 0.0, follow=0.002, level=-0.006)
+on = (line[-1] - line[-3]) / np.linalg.norm(line[-1] - line[-3])
+points, faces, ends = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line, line[-1] + 0.04 * on]), (-0.007, 0.016), 0.0,
+                           follow=0.002, level=-0.006)
 put('body_screen', 'black', points, faces, ends)
 put('body_screen', 'black', points * [-1, 1, 1], [f[::-1] for f in faces], ends)
 # All round the hatch's glass, as wide: along the left half of its edge, from the car's middle and back to it. The
@@ -844,19 +852,26 @@ line -= 0.006 * out / np.linalg.norm(out, axis=1)[:, None]
 points, faces, _ = laid(tree, 'top', line, (-0.010, 0.013), 0.0, half=True, sink=0.003, follow=0.002, level=0.012)
 put('body_bootlid', 'black', points, faces)
 put('body_bootlid', 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
-# Round the side windows, 20 mm wide, each from the post between them and back to it: along the door's glass at
-# the belt, up the A-pillar and back under the roof, and round the quarter window. The door's glass ends in a tip
-# ahead of the mirror's foot, narrower than the band: the band is cut across it at z = 0.40.
+# Round the side windows, 20 mm wide. The door's glass ends in a tip ahead of the mirror's foot, narrower than
+# the band: the band is cut across it at z = 0.40. Along the belt it lies on the glass from the door's edge. Up
+# the A-pillar and back under the roof the door has no frame, and its glass ends 12 to 17 mm short of the pillar's
+# crest and the roof's brink, the seal's width on the source: there the band is the seal, from the brink over that
+# gap and 20 mm in over the glass (the user, 2026-12-04: the door did not reach the roof; the gap showed as a
+# black slot over the band). It turns down the post between the windows along the glass's rear edge, and the
+# quarter window's band goes all round its glass, along the post too (the post had no moulding).
 edge = np.array(MEASURED['door_glass'][1][:-2])  # without its edge down the post
 tip = edge[:, 0].argmax()
 low, up = edge[:tip + 1], edge[tip:][::-1]
 door = np.vstack([low[low[:, 0] < 0.40], (0.40, np.interp(0.40, low[:, 0], low[:, 1])),
                   (0.40, np.interp(0.40, up[:, 0], up[:, 1])), up[up[:, 0] < 0.40][::-1]])
-quarter = np.array(MEASURED['quarter_glass'][1][:-2])[::-1]  # the same way round: the glass on its left
-door[[0, -1], 0], quarter[[0, -1], 0] = -0.566, -0.688  # the post's two edges
+door[[0, -1], 0] = -0.566  # the post's front edge
+cut = len(low[low[:, 0] < 0.40]) + 1
+belt, seal = door[:cut], np.vstack([door[cut:], (-0.566, 0.60), (-0.566, 0.4375)])
 for side, tag in ((1, '_L'), (-1, '_R')):
-    put('body_door' + tag, 'black', *laid(tree, 'side', door, (-0.002, 0.020), 0.0, side, follow=0.002, level=-0.010))
-    put('body_shell', 'black', *laid(tree, 'side', quarter, (-0.002, 0.020), 0.0, side, follow=0.002, level=-0.010))
+    put('body_door' + tag, 'black', *laid(tree, 'side', belt, (-0.002, 0.020), 0.003, side, follow=0.002))
+    put('body_door' + tag, 'black', *laid(tree, 'side', seal, (-0.020, 0.020), 0.0, side, follow=0.002, level=-0.012))
+    put('body_shell', 'black', *laid(tree, 'side', MEASURED['quarter_glass'][1], (-0.020, 0.002), 0.0, side, closed=True,
+                                     follow=0.002, level=0.010))
 # The wipers, seen from above, roughly where the source has them: both lie along the screen's foot and point to the
 # car's left. Each is a thin arm with a wider, lower blade along its outer three fifths.
 for pivot, tip in (((0.08, 0.600), (0.64, 0.545)), ((-0.52, 0.585), (-0.03, 0.615))):
