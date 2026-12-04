@@ -187,7 +187,7 @@ by rays in the view, the top is half as wide.
 | Rubbing strip | side | 74 × 17 mm | one piece per panel it crosses, 4 mm short of each door seam, so the door has its own |
 | Waist line | side | 8 × 3 mm, painted | a pressed line under 2 mm deep is smoothed away by casting: follow its groove with `seams.py` and lay a ridge there, one piece per panel |
 | Door handle | side | 28 × 20 mm | where `cast_proud.py` finds the source's |
-| Window moulding | the glass's | 18 × 4 mm, from 3 mm outside the glass | closed path; across the car as a mirrored half (`half=True`), or the two sides differ |
+| Window moulding | the glass's | 18 mm in over the glass, 7 mm on under the panel; `proud=0`, `level=0.006` (0.010 on a side window) | closed path; across the car as a mirrored half (`half=True`), or the two sides differ. See below |
 | Wiper | front | arm 14 × 30, blade 28 × 22 mm | as the source has them, both pointing the same way |
 | Grille bars | (a plane) | 18 × 12 mm | five, stopped short of each lamp's circle |
 
@@ -265,6 +265,18 @@ on the Kvarn), and from below one sees up between the two. The Kvarn's `brim()` 
 rolled edge ends along a seam, and its `shelf(..., view=)` starts there. A bumper is also a shell open at its
 ends: `cap()` puts a wall across each, facing the wheel, or from behind the wheel one sees in at the end and out
 through the face. The game draws only the faces that look at the camera, so each of these is a hole in it.
+
+**A window's moulding is anchored on the sheet metal**: it sits on the glass's edge, against the panel beside
+the glass, and its top is level with that panel. `laid(..., level=)` takes the top's height from the panel
+outside the path and not from the glass under it, whatever the glass does there: along a belt the glass lies
+2 cm deep, and a moulding laid on it was out of sight; a screen cast a little high pushed one up over the
+pillar. Laid on the panels instead, from 3 mm outside the glass and proud of both, it was a band on top of the
+A-pillar with a line of paint between it and the glass (the Sora, until the user saw it).
+
+A windscreen and a rear screen lie lower than the roof and the pillars round them by the moulding's height, and
+the source has glass and panels in one surface: after `joined(made)` and before `rested()`, move each screen's
+glass 4 mm in along its own normals, in the object and in `CHUNKS` (the Sora's and the Brenner's recipes have
+the lines). A side window's glass already lies deep.
 
 ## Colours
 

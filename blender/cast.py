@@ -838,7 +838,7 @@ def rested(objects):
     return BVHTree.FromPolygons(co, faces)
 
 
-def laid(tree, view, path, across, proud, side=1, closed=False, sink=0.002, half=False, follow=0.001):
+def laid(tree, view, path, across, proud, side=1, closed=False, sink=0.002, half=False, follow=0.001, level=None):
     """A bar laid on panels already built (a rubbing strip, a handle, a window's moulding, a wiper): its points,
     its triangles and its end faces' edges, for built(). It follows `path`, 2D points in `view`, and at each place
     reaches `across` = (from, to) sideways from it, counted to the left of the way the path runs, or outwards from
@@ -847,7 +847,13 @@ def laid(tree, view, path, across, proud, side=1, closed=False, sink=0.002, half
     its top, half as wide, `proud` above it. It is not cast from the source: a plain shape where the source's own
     is too small or too uneven to follow. It has a place wherever the panels under its path turn by more than
     `follow`, a millimetre unless given, and six triangles between two places: a bar that may ride a little
-    looser (with more `sink`, so its foot stays under the surface) is a lighter one."""
+    looser (with more `sink`, so its foot stays under the surface) is a lighter one.
+    `level` is for a moulding round a glass, whose path is the glass's edge: its top is then `proud` above the
+    panel beside the glass, found `level` and twice that outside the path (the higher of the two: the nearer
+    may fall on the panel's rolled edge), and not above the glass under it. A moulding sits
+    against the sheet metal and level with it, whatever the glass does under it: on a glass that lies deep (a
+    side window at the belt) one laid on the glass is out of sight, and on a glass cast a little high it stands
+    over the panel. Its foot still goes down to the glass, or to the panel where that is lower."""
     lift, flat, facing = frame(view, side)
 
     def height(uv):
@@ -865,22 +871,38 @@ def laid(tree, view, path, across, proud, side=1, closed=False, sink=0.002, half
     at = flat(thinned(lift(uv, h), follow))[0]  # as few places as follow the panels that closely
     if closed:
         at = at[:-1]
-        way = np.roll(at, -1, axis=0) - np.roll(at, 1, axis=0)
         x, y = at.T
         out = -1 if (x * np.roll(y, -1) - np.roll(x, -1) * y).sum() > 0 else 1  # the left is inside a loop that turns left
     else:
-        way = np.gradient(at, axis=0)
         x, y = at.T
         out = -1 if half and (x * np.roll(y, -1) - np.roll(x, -1) * y).sum() > 0 else 1
-    left = out * np.stack([-way[:, 1], way[:, 0]], axis=1) / np.linalg.norm(way, axis=1)[:, None]
+    # Sideways at each place is the mitre of the two stretches that meet there: the bar's edges along one stretch
+    # and along the next then meet in the corner, and each stretch keeps its width and its section from end to
+    # end. (Half way between the two stretches' own sideways, at its own length, a corner's place lay inside
+    # both, and with the next place 14 cm off along a straight edge the bar twisted and tapered all that way.)
+    way = (np.roll(at, -1, axis=0) - at) if closed else np.diff(at, axis=0)
+    way = way / np.linalg.norm(way, axis=1)[:, None]
+    across_it = np.stack([-way[:, 1], way[:, 0]], axis=1)
+    after = across_it if closed else np.vstack([across_it, across_it[-1:]])
+    before = np.roll(across_it, 1, axis=0) if closed else np.vstack([across_it[:1], across_it])
+    left = out * (before + after) / np.maximum(1 + (before * after).sum(axis=1), 0.5)[:, None]
     quarter = (across[1] - across[0]) / 4
     middle = height(at)
+    beside = None
+    if level is not None:  # the panel's height beside each place: its skin, not the edge it is rolled in with
+        with np.errstate(all='ignore'):
+            beside = np.nanmax([height(at + reach * left) for reach in (level, 2 * level)], axis=0)
+        assert not np.isnan(beside).all(), f'a moulding in the view {view} has no panel beside it'
+        beside = np.interp(np.arange(len(beside)), np.nonzero(~np.isnan(beside))[0], beside[~np.isnan(beside)])
     verts = []
-    for sideways, up in ((across[0], -sink), (across[0] + quarter, proud), (across[1] - quarter, proud), (across[1], -sink)):
+    for sideways, up, top in ((across[0], -sink, False), (across[0] + quarter, proud, True),
+                              (across[1] - quarter, proud, True), (across[1], -sink, False)):
         there = at + sideways * left
         on = height(there)
         on = np.where(np.isnan(on), middle, on)
         on = np.interp(np.arange(len(on)), np.nonzero(~np.isnan(on))[0], on[~np.isnan(on)])
+        if beside is not None:
+            on = beside if top else np.minimum(on, beside)
         verts.append(lift(there, on + up))
     verts = np.stack(verts, axis=1).reshape(-1, 3)  # four points a place
     spans = len(at) if closed else len(at) - 1
