@@ -359,7 +359,13 @@ WITHOUT = {
 # and blender/cast_subset.py runs it down to joined(): only panel() is called between the two.
 bpy.ops.wm.read_factory_settings(use_empty=True)
 source = Source(args[0])
-seams = {name: seam(source, line[0], line[1], corners=len(line) > 2) for name, line in MEASURED.items()}
+# The windows' edges are straight or evenly curved on the car, and measured on the source they wander by
+# millimetres, which a moulding laid along them shows (the user, 2026-12-04: uneven along the foot of the rear side
+# windows and of the rear screen). Each is the smoothest line within 4 mm of its measured points (cast.py's
+# seam(fair=)).
+FAIR = dict.fromkeys(['door_glass', 'rear_glass', 'tri_glass', 'screen_upper', 'screen_lower', 'backlight_upper',
+                      'backlight_lower'], 0.004)
+seams = {name: seam(source, line[0], line[1], corners=len(line) > 2, fair=FAIR.get(name)) for name, line in MEASURED.items()}
 seams.update({name: seam(source, view, points, corners=True) for name, (view, points) in WITHOUT.items()})
 MEASURED.update(WITHOUT)
 # The boot lid's lower edge runs across the notch in the middle of the lip, 2.5 cm deep, which the lid is cast
@@ -614,6 +620,7 @@ def across_car(name, view, line):
                             level=0.006)
     put(name, 'black', points, faces)
     put(name, 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
+    return [(points, faces), (points * [-1, 1, 1], [f[::-1] for f in faces])]
 
 
 # The mouldings round the windows: a black band 18 mm wide over each glass's edge, against the panel beside the
@@ -621,8 +628,17 @@ def across_car(name, view, line):
 # on under that panel. (It lay on the panels, from 3 mm outside the glass and 4 mm proud of both.)
 MOULDING, SIDE = ((-0.018, 0.007), 0.0), ((-0.018, 0.008), 0.0)
 flat = {view: frame(view, 1)[1] for view in ('front', 'top', 'side')}
-across_car('body_screen', 'front', np.vstack([flat['front'](seams['screen_upper'])[0],
-                                              flat['front'](seams['screen_lower'])[0][1:]]))
+round_screen = across_car('body_screen', 'front', np.vstack([flat['front'](seams['screen_upper'])[0],
+                                                             flat['front'](seams['screen_lower'])[0][1:]]))
+# The wipers (asked for 2026-12-04; the source has none): a blade each, parked along the windscreen's foot and
+# pointing the same way, as the Henry 1800's. Plain bars laid on the glass and on the moulding along its foot,
+# from 12 mm over the glass's lower edge at the pivot to 28 mm at the tip.
+foot = rested(dict.fromkeys(o for o in made if o.name.startswith('body')), round_screen)
+lower = flat['front'](seams['screen_lower'])[0]
+lower = lower[np.argsort(lower[:, 0])]
+for pivot, tip in ((0.52, 0.16), (-0.06, -0.42)):
+    ends = [(x, np.interp(abs(x), lower[:, 0], lower[:, 1]) + up) for x, up in ((pivot, 0.012), (tip, 0.028))]
+    put('body_screen', 'black', *laid(foot, 'front', ends, (-0.008, 0.008), 0.012))
 across_car('body_backlight', 'top', np.vstack([flat['top'](seams['backlight_upper'])[0],
                                                flat['top'](seams['backlight_lower'])[0][1:]]))
 for side, tag in ((1, '_L'), (-1, '_R')):
