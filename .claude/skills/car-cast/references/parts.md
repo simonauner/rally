@@ -37,7 +37,13 @@ with the window as an **opening** and the glass cast in it. First built as a C-s
 lower edge with the glass out to the gutter; the user's drawing showed a painted frame all round the glass.
 `without` strip, handle and the mirror's foot.
 
-**Roof** — `'top'`, `mirror=True`, with the A-pillars' upper faces. The gutter is a 15 mm step: the roof ends on
+**Roof** — `'top'`, `mirror=True`, with the A-pillars' upper faces. An A-pillar is the painted band between the
+windscreen and the door's window frame, a few centimetres wide and in one piece with the roof: its inner edge
+is the outer edge of the rubber round the windscreen (which is also the glass's seam; the moulding laid inside
+it is the rubber), its outer edge the corner where the surface falls away to the door's frame, straight on down
+to its foot. The Brenner's was first cast apart from the roof, from ahead, between the inner of the windscreen's
+two grooves and an edge that turned in beside the mirror: it met the roof in a knob and tapered to a point at
+its foot, beside a black wedge, until the user drew the pillar on a picture of the source. The gutter is a 15 mm step: the roof ends on
 its brink with a deep edge, `('roof_gutter', 0.008, 0.016)`. Measure the gutter as one line from the pillar's foot
 to the rear and cut it after lifting, at the roof's front corner. Aerial stubs go in `without` (the user had them
 removed). `tolerance=0.002`: a roof is large and nearly flat.
