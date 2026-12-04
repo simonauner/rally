@@ -1,5 +1,5 @@
 """
-Shared by the cars' panel scripts (blender/henry1800/backlight.py, ...): moves a panel's vertices onto a smooth
+Shared by the cars' panel scripts: moves a panel's vertices onto a smooth
 surface fitted to them (smooth), or smooths a small area no surface fits (taubin). Import it from a script run with
 blender -P, with this folder (blender/) put on the path.
 

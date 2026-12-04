@@ -210,8 +210,8 @@ named `rim` is only the rim and is fitted into a hollow tyre. The colour is chos
 *Reference* collection (wheels and ground) is not exported. `blender/<car>/build.py` builds a new .blend from
 scratch and overwrites the old one. The build scripts decimate the body after colouring with `blender/simplify.py`
 (colour edges and sharp edges are locked), so the mesh stays close to the shape with a third of the triangles.
-The converted cars' paint is thinned out with `blender/reduce.py` to the fewest triangles that keep each panel within
-3 mm, leaving lamps, grilles, glass and trim at full resolution (so far the Henry).
+A converted car's paint can be thinned out with `blender/reduce.py` to the fewest triangles that keep each panel within
+3 mm, leaving lamps, grilles, glass and trim at full resolution.
 The Kvarn 240 is built from scratch as cast panels, as the Ljung 1600 S below (`blender/kvarn240/cast_body.py`): four doors,
 wings, bonnet, boot lid and roof that dent separately, black bumpers and a spoiler under the front one, the lamps cast in the
 front face and round the rear corners, and a lip spoiler on the boot lid as the part `wing` (left off on the GL by `noWing`
@@ -229,10 +229,13 @@ denting separately, painted bumpers, a ribbed grille, the headlamps with their c
 the clear lamps in the bumper, the black panel between the smoked tail lamps and white multi-spoke rims. The source
 is scaled to the car's real length, and the physics follows its wheelbase, its track and its wheels' size. `brenner5t.blend` is that recipe's output
 and is not edited.
-The Henry is a high-resolution AI-generated mesh (1.4 million faces) brought down to ~46k by `blender/henry1800/convert.py`:
-the open side windows glazed, the hidden cabin and underbody deleted, Meshy's dents flattened by feature-preserving
-denoising, then decimated with symmetry. Doors, black bumpers and boot lid dent separately; four round headlamps,
-blinkers and tail lamps are units, with mud flaps behind the rear wheels and white eight-spoke rims.
+The Henry 1800 RS is cast the same way as the Ljung 1600 S below (`blender/henry1800/cast_body.py`): two doors, wings
+with their arch extensions, bonnet, boot lid and roof that dent separately, black bumpers (the front one in two halves),
+the round headlamps in a black grille with a chrome frame round it, the indicators in the front bumper, the lamps on the
+wings' flanks and the tail lamps as units, a lip spoiler on the boot lid as the part `wing`, mud flaps behind the rear
+wheels and white eight-spoke rims. Its source has four auxiliary lamps over the grille, which are taken off first
+(`blender/henry1800/bare_source.py`), and side windows that stand open: their glass is a plane through each frame.
+`henry1800.blend` is that recipe's output and is not edited.
 The Henry 2.0 Turbo 4x4 is cast the same way as the Ljung 1600 S below (`blender/henryTurbo4x4/cast_body.py`): four doors,
 wings, bonnet, boot lid and roof that dent separately, painted bumpers, the lamps cast in the front face and round the
 rear corners, the low wing over the boot lid's rear edge (`wing`) and lattice rims. Its source is the road car: the
