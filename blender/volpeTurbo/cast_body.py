@@ -58,7 +58,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (DEPTH, GAP, OVER, Source, box, built, collection, joined, laid, met, panel, reference, rested, rod,  # noqa: E402
-                  seam, skinned, solid, thinned, turned)
+                  seam, skinned, solid, sunk, thinned, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -846,6 +846,9 @@ for point in ((0.690, 0.32, 0.664), (0.690, 0.31, 0.775), (0.751, -0.251, 0.674)
 # (the mirrors, the roof spoiler's blade), the wheel, which is measured in its own way, and the car's underside.
 # All of it but the mirrors and the blade is marked as standing off the source, and blender/cast_check.py measures
 # only its mesh.
+# The screens' glass lies lower than the panels round it, by the height of the moulding that sits on its edge
+# against them; the source has glass and panels in one surface (cast.py's sunk()).
+sunk(('body_screen', 'body_tailgate'))
 tree = rested(dict.fromkeys(o for o in made if o.name.startswith('body')))
 parts = {}
 
@@ -979,12 +982,15 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     xs = sorted((side * 0.70, side * STATIONS[0]))
     put('mirror' + tag, 'black', *box(xs, (-foot[1][2] + 0.02, -foot[0][2] - 0.02), (foot[0][1] + 0.02, foot[1][1] - 0.03), top=True))
 
-MOULDING = ((0.003, 0.021), 0.004)  # a window's black moulding: from 3 mm outside the glass, 18 mm wide, 4 mm proud
+# A window's black moulding: 18 mm wide over the glass's edge, against the panel beside the glass and level with it
+# (laid()'s `level`: a moulding is anchored on the sheet metal), its foot 7 mm on under that panel. (It lay on
+# the panels, from 3 mm outside the glass and 4 mm proud of both.)
+MOULDING = ((-0.018, 0.007), 0.0)
 side_view = frame('side', 1)[1]
 for side, tag in ((1, '_L'), (-1, '_R')):
-    # The black frames round the side windows: a band on the door round each glass.
+    # The black frames round the side windows: a band over each glass's edge, against the door.
     for door, glass in (('body_door_front', 'front_glass'), ('body_door_rear', 'rear_glass'), ('body_door_rear', 'quarter_glass')):
-        put(door + tag, 'black', *laid(tree, 'side', side_view(seams[glass])[0], *MOULDING, side, closed=True)[:2])
+        put(door + tag, 'black', *laid(tree, 'side', side_view(seams[glass])[0], *MOULDING, side, closed=True, level=0.010)[:2])
     # The black post between the doors' windows, on either door from its glass's band to the shut line, and the
     # bar between the rear door's glass and its quarter light.
     for door, strip in (('body_door_front', [(-0.418, 0.345), (-0.434, 0.47), (-0.4495, 0.60), (-0.456, 0.735),
@@ -1004,13 +1010,14 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     # The small lamp at each end of the number plate's well, a loose part: a clear upright reversing lamp.
     put('reverse' + tag, 'reverse', *laid(tree, 'rear', [(side * 0.346, 0.212), (side * 0.346, 0.373)], (-0.024, 0.024), 0.006))
 
-# The black round the windscreen: a band on the glass inside its line, which is the seal's outer edge, laid along
+# The black round the windscreen: the same band over the glass's edge, whose line is the seal's outer edge, laid along
 # the left half of the line, from the car's middle and back to it, and mirrored. The black field at its foot,
 # where the wipers lie, is a wider band inside its lower edge.
 top_view = frame('top', 1)[1]
 line = top_view(seams['screen'])[0]
 line = line[line[:, 0] > 1e-6]
-points, faces, _ = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line, (0.0, line[-1][1])]), (-0.021, -0.003), 0.004, half=True)
+points, faces, _ = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line, (0.0, line[-1][1])]), *MOULDING, half=True,
+                        level=0.006)
 put('body_screen', 'black', points, faces)
 put('body_screen', 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
 low = top_view(seams['screen_lower'])[0]
@@ -1019,7 +1026,7 @@ low = np.vstack([low[(low[:, 0] > 1e-6) & (low[:, 0] < 0.64)], (0.0, low[:, 1].m
 points, faces, _ = laid(tree, 'top', low, (0.0, 0.05), 0.003, half=True)
 put('body_screen', 'black', points, faces)
 put('body_screen', 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
-# The black moulding round the rear screen: a band on the roof and the tailgate's frame round the glass, along its
+# The black moulding round the rear screen: the same band, against the roof and the tailgate's frame, along its
 # upper edge and down its side, laid as seen from above, and one along its lower edge, laid as the tailgate is
 # seen there, from behind and above. Laid from above, the lower one was as wide again at the corners as at the
 # car's middle, where the tailgate slopes less, and looked bowed from behind over a straight edge.
@@ -1033,7 +1040,7 @@ low = low[np.argsort(low[:, 0])]
 across = np.linspace(0.615, 0.0, 42)  # the lower edge from the glass's corner to the middle (the seam has few points)
 low = np.column_stack([across, np.interp(across, low[:, 0], low[:, 1])])
 for view, path in (('top', np.vstack([(0.0, line[0][1]), line])), (GATE_VIEW, low)):
-    points, faces, ends = laid(tree, view, path, *MOULDING)
+    points, faces, ends = laid(tree, view, path, *MOULDING, level=0.006)
     put('body_tailgate', 'black', points, faces, ends)
     put('body_tailgate', 'black', points * [-1, 1, 1], [f[::-1] for f in faces], ends)
 # The slot across the bonnet's bulge: a black band where the source has its louvres.
