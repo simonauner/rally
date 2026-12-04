@@ -84,9 +84,6 @@ REAR_BUMPER_VIEW = ('round', 0.64, 2.26, 0.18, -1)
 # rear. A quarter panel has a flank, a shoulder, a C-pillar and a part round the corner on the rear face, and this
 # is the one direction all four are seen from.
 QUARTER_VIEW = ('tilt', 30, 40)
-# The view the A-pillars are seen in: from the side, tipped 45 degrees up and turned 60 degrees towards the front,
-# which is the way the windscreen faces along its side edge.
-PILLAR_VIEW = ('tilt', 45, -60)
 # Each seam: the view it was measured in and its points (and True for one whose corners are kept sharp, not
 # rounded). 'side' is car (z, y), 'top' is car (x, z). Every seam is the mean of the source's two sides.
 # No seam runs on below the body's lower edge (y = -0.285) or into a wheel's opening: seen from the side the source
@@ -219,27 +216,32 @@ MEASURED = {
     'glass_front': ('side', [(0.455, 0.385), (0.372, 0.46), (0.317, 0.50), (0.262, 0.54), (0.216, 0.58),
                              (0.1505, 0.62), (0.0915, 0.66), (0.027, 0.70), (-0.018, 0.74), (-0.060, 0.774),
                              (-0.085, 0.795)]),
-    # The outer edge of the A-pillar, which is a band 4-8 cm wide flush with the windscreen: the corner where the
-    # surface falls away to the door's window frame, read off sections across the car and a map from above, from
-    # the roof down to the pillar's foot. Under z = 0.30 it runs beside the mirror's foot and is faint.
-    'pillar_edge': ('top', [(0.570, -0.08), (0.585, -0.05), (0.600, 0.0), (0.622, 0.05), (0.642, 0.10),
-                            (0.662, 0.15), (0.682, 0.20), (0.702, 0.25), (0.722, 0.30), (0.730, 0.36),
-                            (0.733, 0.42), (0.736, 0.47), (0.742, 0.51), (0.752, 0.54)]),
-    # Where the roof ends and the A-pillar starts, from the windscreen's upper corner out to the door's glass.
-    # PLACED, not measured: the roof is cast from above and the pillar from ahead, and here both see the surface.
-    # It starts 2 cm in on the glass, so that it crosses the windscreen's upper edge wherever that is made fair.
-    'pillar_top': ('top', [(0.44, -0.0195), (0.46, -0.028), (0.50, -0.045), (0.54, -0.055), (0.58, -0.065),
-                           (0.63, -0.078)]),
-    # The windscreen's glass, read off a map from above: its upper edge (a groove 0.1-0.3 mm deep, followed) from
-    # the car's middle out to its upper corner; from that corner down its side, the inner of two grooves 12 mm
-    # apart, to its lower corner; and its lower edge, 4 cm up the glass from where sections along the car show it
-    # end under the wipers, clear of the blades (on them the line took the blades' height and the glass a ragged
-    # edge): the black scuttle runs that much further up.
-    'screen_top': ('top', [(-0.02, 0.014), (0.02, 0.014), (0.076, 0.014), (0.132, 0.0115), (0.188, 0.009),
-                           (0.244, 0.002), (0.30, -0.0045), (0.356, -0.0145), (0.412, -0.023), (0.46, -0.030),
-                           (0.50, -0.036), (0.54, -0.040)]),
-    'screen_side': ('top', [(0.490, -0.06), (0.4975, -0.035), (0.530, 0.02), (0.5775, 0.12), (0.625, 0.22),
-                            (0.670, 0.32), (0.6925, 0.42), (0.705, 0.505)]),
+    # The A-pillar's two edges, as the user drew them on a picture of the source (2026-12-04, kept with the car's
+    # reference pictures as astolpe_ritad_av_simon.png) and read back onto the source along the picture's rays: the
+    # pillar is the painted band between the windscreen and the door's window frame, 5 to 7 cm wide, in one piece
+    # with the roof. Its outer edge, the corner where the surface falls away to the door's frame, from where it
+    # meets the roof's edge over the door (run on 3 cm past it) down to the pillar's foot. (Read off sections it
+    # was the same line down to z = 0.30, and under that turned 2 cm in beside the mirror's foot, where it is
+    # faint: the black limb beside the pillar then swelled to a wedge at the foot.)
+    'pillar_edge': ('top', [(0.553, -0.115), (0.570, -0.08), (0.585, -0.05), (0.602, 0.0), (0.625, 0.0485),
+                            (0.6426, 0.0901), (0.660, 0.13), (0.6777, 0.1706), (0.6922, 0.2225), (0.7077, 0.2568),
+                            (0.7229, 0.304), (0.7354, 0.3508), (0.7471, 0.4001), (0.7569, 0.4517), (0.766, 0.50),
+                            (0.772, 0.535)]),
+    # The windscreen's glass, seen from above. Its side is the pillar's other edge as drawn, the outer edge of
+    # the rubber round the glass: 13 to 30 mm outside the inner of the source's two grooves there, which was
+    # taken first and left the rubber's width painted as pillar. Its upper edge was a groove 0.1-0.3 mm deep,
+    # followed, and is PLACED 22 mm further back, where the user drew it over the corner (four points between
+    # x = 0.34 and 0.49, each within 2 mm of that): the rubber's outer edge again, taken as that wide all the
+    # way across. Its lower edge is 4 cm up the glass from where sections along the car show it end under the
+    # wipers, clear of the blades (on them the line took the blades' height and the glass a ragged edge): the
+    # black scuttle runs that much further up.
+    'screen_top': ('top', [(-0.02, -0.008), (0.02, -0.008), (0.076, -0.008), (0.132, -0.0105), (0.188, -0.013),
+                           (0.244, -0.020), (0.30, -0.0265), (0.356, -0.0365), (0.412, -0.045), (0.46, -0.052),
+                           (0.50, -0.058), (0.54, -0.062)]),
+    'screen_side': ('top', [(0.509, -0.076), (0.5221, -0.0509), (0.5435, -0.0097), (0.5654, 0.0315),
+                            (0.5861, 0.0731), (0.6051, 0.1151), (0.6232, 0.1594), (0.6402, 0.2022),
+                            (0.6572, 0.2456), (0.6731, 0.2895), (0.6873, 0.3339), (0.6996, 0.3783),
+                            (0.7109, 0.4257), (0.722, 0.47), (0.733, 0.52), (0.740, 0.55)]),
     'screen_lower': ('top', [(-0.02, 0.612), (0.0, 0.612), (0.15, 0.607), (0.30, 0.597), (0.45, 0.574),
                              (0.55, 0.552), (0.62, 0.530), (0.69, 0.505), (0.735, 0.488)]),
     # The rear screen's glass, seen from above: its upper edge (a groove 0.5-1 mm deep, followed), its side (read
@@ -425,7 +427,7 @@ SEAM = 0.001
 # that (cast.py's seam(fair=)): the windows' edges and the lines the panels beside the glass end on.
 FAIR = dict.fromkeys(['door_glass', 'quarter_glass', 'belt', 'cant_rail', 'glass_front', 'post_front', 'post_rear',
                       'cpillar_glass', 'screen_top', 'screen_side', 'screen_lower', 'back_top', 'back_side',
-                      'back_low'], 0.004)
+                      'back_low', 'pillar_edge'], 0.004)
 seams = {name: seam(source, line[0], line[1], corners=len(line) > 2, tolerance=SEAM, fair=FAIR.get(name))
          for name, line in MEASURED.items()}
 seams.update({name: seam(source, view, points, corners=True, tolerance=SEAM) for name, (view, points) in WITHOUT.items()})
@@ -458,9 +460,12 @@ made += panel(source, seams, 'body_door', 'paint', 'side', ['sill', 'door_front'
               pair=True, without=['handle', 'mirror'], swept='curved', limit=600, picture=picture('door'))
 made += panel(source, seams, 'body_door', 'glass', 'side', ['door_glass'], pair=True, rolled=False, without=['mirror'],
               order=3, limit=160)
-# The black strip between the door's glass and the A-pillar, in the same part: the window frame's front limb, which
-# widens down to the belt, where the mirror stands on it.
-made += panel(source, seams, 'body_door', 'black', 'side', ['-belt', 'glass_front', 'pillar_edge'], pair=True,
+# The black strip between the door's glass and the A-pillar, in the same part: the window frame's front limb,
+# 11 to 16 mm wide along the pillar, which widens under 50 cm to the triangle the mirror stands on at the belt.
+# It is cut off level at 70.5 cm, 9 mm wide: over that the glass's edge runs in to the pillar's and crosses it
+# 3 cm further up, and the limb's point there was a sliver whose rim crossed itself.
+made += panel(source, seams, 'body_door', 'black', 'side',
+              ['-belt', 'glass_front', [(0.010, 0.705), (0.060, 0.705)], 'pillar_edge'], pair=True,
               without=['mirror'], limit=200)
 # A front wing, unrolled round an axis inside it: from the door's shut line round the foot of the A-pillar,
 # forwards along the bonnet's shut line, out along the brink over the lamp, down the lamp's rear end, where its
@@ -480,16 +485,15 @@ made += panel(source, seams, 'body_screen', 'glass', 'front',
 made += panel(source, seams, 'body_cowl', 'black', 'top',
               ['bonnet_rear', '-bonnet_side', '-screen_lower', [(0.0, 0.64), (0.0, 0.69)]], mirror=True, order=2,
               rolled=False, joins=False, limit=160)
-# The roof, seen from above: its left half, from the middle of its rear edge on the rear screen forwards to the
-# windscreen, out to the top of the A-pillar, back along both side windows, where its edge is the black window
-# frame, and across the top of the C-pillar to the rear screen.
+# The roof and the A-pillars, seen from above, in one piece as they are on the car: its left half, from the
+# middle of its rear edge on the rear screen forwards to the windscreen, out along its upper edge and down its
+# side to the pillar's foot, out round the foot and back up the pillar's outer edge, back along both side
+# windows, where its edge is the black window frame, and across the top of the C-pillar to the rear screen. (The
+# pillars were cast apart, from ahead, and met the roof along a placed line that showed as a knob at their top.)
 made += panel(source, seams, 'body_roof', 'paint', 'top',
-              [[(0.0, -1.38), (0.0, 0.03)], '~screen_top', ('pillar_top', 0.0, 0.0), '~cant_rail', 'cpillar_top',
-               '~-back_top'], mirror=True, without=['aerial'], tolerance=0.002, limit=800, picture=picture('roof'))
-# The A-pillars, in the roof's part, each seen from ahead and above: from the roof down the windscreen's side to
-# the pillar's foot, out round the foot and back up along the door's window frame.
-made += panel(source, seams, 'body_roof', 'paint', PILLAR_VIEW,
-              ['~screen_side', '-pillar_foot', '-pillar_edge', '-pillar_top'], two_sides=True, limit=140)
+              [[(0.0, -1.38), (0.0, 0.03)], '~screen_top', '~screen_side', '-pillar_foot', '-pillar_edge', '~cant_rail',
+               'cpillar_top', '~-back_top'], mirror=True, without=['aerial'], tolerance=0.002, limit=950,
+              picture=picture('roof'))
 # The rear screen, seen from above: one even sheet under its wiper.
 made += panel(source, seams, 'body_backlight', 'glass', 'top',
               ['back_top', 'back_side', '-back_low', [(0.0, -2.20), (0.0, -1.34)]], mirror=True, rolled=False, order=3,
