@@ -616,6 +616,20 @@ for point in ((0.776, -0.200, -0.520), (0.786, 0.412, -0.573), (0.744, 0.419, 0.
 # or uneven to follow (handles, wipers, the vents, the grille's ribs), parts that stand free and are measured as sections (the
 # mirrors), the wheel, which is measured in its own way, and the car's underside. All of it but the
 # mirrors is marked as standing off the source, and blender/cast_check.py measures only its mesh.
+# The screens' glass lies lower than the roof and the pillars round it, by the height of the rubber that sits on
+# its edge against them. The source has glass and panels in one surface, so each glass, cast on it, is moved SUNK
+# in along its own normals here, before its frame is laid over its edge. The panels' black edges round it are a
+# centimetre deep and close the step.
+SUNK = 0.004
+for name in ('body_screen', 'body_backlight'):
+    glass = bpy.data.objects[name]
+    co = np.array([v.co for v in glass.data.vertices]) - SUNK * np.array([v.normal for v in glass.data.vertices])
+    glass.data.vertices.foreach_set('co', co.ravel())
+    glass.data.update()
+    start = 0  # built() makes an object anew of what CHUNKS keeps when a part is added to it
+    for chunk in CHUNKS[name]:
+        chunk[0][:] = co[start:start + len(chunk[0])]
+        start += len(chunk[0])
 tree = rested(dict.fromkeys(o for o in made if o.name.startswith('body')))
 parts = {}
 
@@ -746,14 +760,16 @@ for side, tag in ((1, '_L'), (-1, '_R')):
 points, faces, edges = laid(tree, REAR_BUMPER_VIEW, [(0.79, 0.05), (0.79, -0.062)], (-0.012, 0.012), 0.003)
 put('body_bumper_rear', 'fog', points, faces, edges)
 put('body_bumper_rear', 'fog', points * [-1, 1, 1], [f[::-1] for f in faces], edges)
-# The windows' black frames, as on photographs: a band along each glass's edge, on the glass, where the source
-# has a moulding as a ridge 2 to 3 cm in from the edge. 22 mm wide round the side windows, 25 mm round the rear
-# screen and 12 mm round the windscreen; each reaches 4 mm out under the edge of the panel beside the glass.
+# The windows' black frames, as on photographs: a band over each glass's edge, against the panel beside the glass
+# and level with it (laid()'s `level`: the frame is anchored on the sheet metal, the user 2026-12-04; laid on
+# the glass, 1.5 mm proud of it, it was out of sight along the belt, where the glass lies 2 cm deep). 22 mm wide
+# round the side windows, 25 mm round the rear screen and 12 mm round the windscreen; each runs 7 or 8 mm on
+# under the panel's edge.
 flat = frame('side', 1)[1]
 for side, tag in ((1, '_L'), (-1, '_R')):
     for name, line in (('body_door', 'door_glass'), ('body_quarter', 'quarter_glass')):
-        put(name + tag, 'black', *laid(tree, 'side', flat(seams[line])[0], (-0.022, 0.004), 0.0015, side, closed=True,
-                                       sink=0.003, follow=0.002))
+        put(name + tag, 'black', *laid(tree, 'side', flat(seams[line])[0], (-0.022, 0.008), 0.0, side, closed=True,
+                                       sink=0.003, follow=0.002, level=0.010))
 # The screens' are each the left half of the band round the glass, seen from above, and its mirror image.
 flat = frame('top', 1)[1]
 SCREENS = (('body_screen', 0.012, ('screen_lower', '-screen_side', '-screen_top', [(0.0, 0.0), (0.0, 0.63)])),
@@ -764,7 +780,7 @@ for name, wide, lines in SCREENS:
     path = chained(round_it)[0]
     path = path[path[:, 0] > 1e-6]
     path = np.vstack([path[:1] * [0, 1], path, path[-1:] * [0, 1]])
-    points, faces, edges = laid(tree, 'top', path, (-wide, 0.004), 0.0015, half=True, sink=0.003, follow=0.002)
+    points, faces, edges = laid(tree, 'top', path, (-wide, 0.007), 0.0, half=True, sink=0.003, follow=0.002, level=0.006)
     put(name, 'black', points, faces, edges)
     put(name, 'black', points * [-1, 1, 1], [f[::-1] for f in faces], edges)
 # The notch between the front bumper's top and the lamps, the grille and the wings' front ends over it, 2 cm high
