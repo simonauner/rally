@@ -938,7 +938,7 @@ put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
 # The car's underside, laid out for rear-wheel drive: none of it is cast from the source. A flat black floor 6 cm
 # above the sills' lower edge, with a tray up from the panel under the front bumper and a slope up to the one
 # under the rear bumper; over each wheel half a barrel 6 cm clear of the tyre, from a wall at |x| = 0.46 out to
-# 0.80, which is inside the wings, closed at its ends; under the floor an engine lengthwise with the gearbox
+# the inside of the arch's lip (0.80 at most), closed at its ends; under the floor an engine lengthwise with the gearbox
 # behind it, a cross member, a propeller shaft to the differential on a live rear axle, lower arms, trailing
 # arms, a fuel tank behind the axle, and an exhaust on each side from the engine through a silencer under the
 # floor to the tail pipes. Nothing hangs lower than LOWEST, just above the sills' lower edge, so none of it shows
@@ -975,9 +975,20 @@ for side in (1, -1):
         wall(side, z, wheel_z, outer)
     plate([(side * WALL, FLOOR, 1.52), (side * 0.62, -0.25, 1.545), (side * 0.56, -0.262, 1.73), (side * WALL, FLOOR, 1.545)])
     plate([(side * WALL, FLOOR, -1.60), (side * 0.62, -0.215, -1.60), (side * 0.60, -0.19, -1.90), (side * 0.56, -0.172, -2.06)])
-    for _, y, z in (WHEEL, REAR):
-        around = np.radians(np.linspace(-9, 189, 13))  # down to the sills' lower edge
-        ring = [[(side * x, y + HOUSE * np.sin(a), z + HOUSE * np.cos(a)) for a in around] for x in (WALL, RIM)]
+    for (_, y, z), lip in ((WHEEL, 'arch_front'), (REAR, 'arch_rear')):
+        # The barrel's outer edge follows the arch's lip, a centimetre inside it and a centimetre further from the
+        # axle where the lip is as far out as the barrel, from one foot of the arch to the other: the body is
+        # narrower at the feet than over the wheel, and a barrel straight across at RIM stood out of it there.
+        edge = seams[lip][seams[lip][:, 0] > 0]
+        angle = np.mod(np.arctan2(edge[:, 2] - y, -edge[:, 1] - z) + np.pi / 2, 2 * np.pi) - np.pi / 2  # -90 to 270
+        edge, angle = edge[np.argsort(angle)], np.sort(angle)
+        around = np.linspace(angle[0], angle[-1], 13)
+        out = np.minimum(np.interp(around, angle, edge[:, 0]) - 0.01, RIM)
+        reach = np.maximum(np.interp(around, angle, np.hypot(edge[:, 2] - y, -edge[:, 1] - z)) + 0.01, HOUSE)
+        # Its inner edge, at the wall, goes down to the sills' lower edge as before, so that nobody sees in under
+        # the car between a tyre and the arch's foot.
+        ring = [[(side * WALL, y + HOUSE * np.sin(a), z + HOUSE * np.cos(a)) for a in np.radians(np.linspace(-9, 189, 13))],
+                [(side * x, y + r * np.sin(a), z + r * np.cos(a)) for a, x, r in zip(around, out, reach)]]
         points = blender(ring[0] + ring[1])
         barrel = solid(points, [(k, k + 1, 14 + k, 13 + k) for k in range(12)], blender((side * 0.65, y, z))[0])
         put('body_floor', 'black', points, [f[::-1] for f in barrel])  # the barrel faces the wheel
