@@ -607,7 +607,7 @@ def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pai
             if isinstance(piece, str):
                 kind = 2 if piece.startswith('~') else 0 if piece.startswith('=') else 1
             elif isinstance(piece[0], str):
-                styles.append((piece[1], piece[2], False))
+                styles.append((piece[1], piece[2], len(piece) > 3 and piece[3]))  # (seam, gap, depth[, in the trim's colour])
                 piece, kind = piece[0], len(styles) - 1
             else:  # put on the source and thinned as a seam is, or it would cut straight under a curved panel
                 lines.append((flat(seam(source, view, piece, side))[0], 0))
