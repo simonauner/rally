@@ -47,7 +47,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
-                  rested, rod, seam, sheet, skinned, solid, turned)
+                  rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -663,6 +663,9 @@ for point in ((0.836, -0.190, 0.545), (0.840, -0.172, -0.585), (0.725, -0.258, -
 # stand free and are measured as sections (the wing's blade, the mirrors), the wheel, which is measured in its own
 # way, and the car's underside. All of it but the blade and the mirrors is marked as standing off the source, and
 # blender/cast_check.py measures only its mesh.
+# The screens' glass lies lower than the panels round it, by the height of the moulding that sits on its edge
+# against them; the source has glass and panels in one surface (cast.py's sunk()).
+sunk(('body_screen', 'body_bootlid'))
 tree = rested(dict.fromkeys(o for o in made if o.name.startswith('body')))
 parts = {}
 
@@ -819,13 +822,16 @@ def across_car(name, colour, view, line, bar):
     put(name, colour, points * [-1, 1, 1], [f[::-1] for f in faces], edges)
 
 
-# The black mouldings round the glass, after photographs of the car (the source has no shape for them): a band 4 mm
-# proud on each glass along its edge, from 2 mm outside it. Round the windscreen's upper edge and its sides (the
-# cowl is black along its foot), 16 mm wide.
+# The black mouldings round the glass, after photographs of the car (the source has no shape for them): a band
+# over each glass's edge, against the panel beside the glass and level with it (laid()'s `level`: a moulding is
+# anchored on the sheet metal), its foot 5 to 7 mm on under that panel round the two screens. (It lay on the
+# glass, 4 mm proud of it.) The side windows' glass is flush with the panels, which fall away from it round the
+# roof: their bands end 2 mm outside the glass as before, or their outer side shows as a ragged second edge.
+# Round the windscreen's upper edge and its sides (the cowl is black along its foot), 16 mm wide.
 top_view = frame('top', 1)[1]
 line = np.vstack([top_view(seams[n])[0] for n in ('screen_top_glass', 'screen_side')])
 line = line[line[:, 0] > 1e-6]
-points, faces, ends = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line]), (-0.002, 0.016), 0.004, follow=0.002)
+points, faces, ends = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line]), (-0.007, 0.016), 0.0, follow=0.002, level=-0.006)
 put('body_screen', 'black', points, faces, ends)
 put('body_screen', 'black', points * [-1, 1, 1], [f[::-1] for f in faces], ends)
 # All round the hatch's glass, as wide: along the left half of its edge, from the car's middle and back to it. The
@@ -835,7 +841,7 @@ line = top_view(seams['hatch_glass'])[0]
 line = np.vstack([(0.0, line[0][1]), line[line[:, 0] > 1e-6], (0.0, line[-1][1])])
 out = line - (0.0, -1.47)
 line -= 0.006 * out / np.linalg.norm(out, axis=1)[:, None]
-points, faces, _ = laid(tree, 'top', line, (-0.010, 0.008), 0.004, half=True, sink=0.003, follow=0.002)
+points, faces, _ = laid(tree, 'top', line, (-0.010, 0.013), 0.0, half=True, sink=0.003, follow=0.002, level=0.012)
 put('body_bootlid', 'black', points, faces)
 put('body_bootlid', 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
 # Round the side windows, 20 mm wide, each from the post between them and back to it: along the door's glass at
@@ -849,8 +855,8 @@ door = np.vstack([low[low[:, 0] < 0.40], (0.40, np.interp(0.40, low[:, 0], low[:
 quarter = np.array(MEASURED['quarter_glass'][1][:-2])[::-1]  # the same way round: the glass on its left
 door[[0, -1], 0], quarter[[0, -1], 0] = -0.566, -0.688  # the post's two edges
 for side, tag in ((1, '_L'), (-1, '_R')):
-    put('body_door' + tag, 'black', *laid(tree, 'side', door, (-0.002, 0.020), 0.004, side, follow=0.002))
-    put('body_shell', 'black', *laid(tree, 'side', quarter, (-0.002, 0.020), 0.004, side, follow=0.002))
+    put('body_door' + tag, 'black', *laid(tree, 'side', door, (-0.002, 0.020), 0.0, side, follow=0.002, level=-0.010))
+    put('body_shell', 'black', *laid(tree, 'side', quarter, (-0.002, 0.020), 0.0, side, follow=0.002, level=-0.010))
 # The wipers, seen from above, roughly where the source has them: both lie along the screen's foot and point to the
 # car's left. Each is a thin arm with a wider, lower blade along its outer three fifths.
 for pivot, tip in (((0.08, 0.600), (0.64, 0.545)), ((-0.52, 0.585), (-0.03, 0.615))):
