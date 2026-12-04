@@ -928,6 +928,7 @@ def evened(line):
     return np.stack([np.convolve(line[:, k], (np.poly1d([0.5, 0.5]) ** 16).coeffs, mode='valid') for k in range(2)], axis=1)
 
 
+ROUND_GLASS = []  # the rubbers and the strips as laid, for the wipers to lie on
 for name, view in (('body_screen', SCREEN_VIEW), ('body_backlight', LID_VIEW)):
     line = evened(frame(view, 1)[1](rim_half(name))[0])
     way = np.gradient(line, axis=0)
@@ -939,6 +940,7 @@ for name, view in (('body_screen', SCREEN_VIEW), ('body_backlight', LID_VIEW)):
         points, faces, _ = laid(tree, view, line, across, proud, half=True, sink=0.003, follow=0.002, level=0.018)
         put(name, colour, points, faces)
         put(name, colour, points * [-1, 1, 1], [f[::-1] for f in faces])
+        ROUND_GLASS.extend([(points, faces), (points * [-1, 1, 1], [f[::-1] for f in faces])])
 
 # The same round each side window, on the frame outside the opening and a little narrower, for the post between the
 # door's two windows: the rubber from 2 to 14 mm outside the glass, the chrome 8 mm wide down its middle. The path
@@ -955,9 +957,17 @@ for name, glass in (('body_door', 'door_glass'), ('body_door', 'quarter_light'),
                                           follow=0.002))
 
 # The wipers: a blade each, parked along the windscreen's lower edge and pointing the same way, as the source's
-# lie. Plain bars laid on the glass.
-for start, end in (((0.52, 0.468), (0.16, 0.478)), ((-0.06, 0.478), (-0.42, 0.468))):
-    put('body_screen', 'black', *laid(tree, 'front', [start, end], (-0.008, 0.008), 0.012))
+# lie. Plain bars laid on the glass and on the rubber along its foot, 12 mm proud, from 20 mm over the glass's
+# lower edge at the pivot to 36 mm at the tip: over the rubber's upper half and against the chrome strip's upper
+# side (the user, 2026-12-04: the wipers lie on top of the mouldings; they lay on the cowl under the glass, and
+# the rubber now reaches down to there. Across the chrome strip, which a bar this flat crosses over 10 cm, the
+# strip came through the bar between its places).
+foot = rested(dict.fromkeys(o for o in made if o.name.startswith('body')), ROUND_GLASS)
+lower = frame('front', 1)[1](seams['screen_lower'])[0]
+lower = lower[np.argsort(lower[:, 0])]
+for pivot, tip in ((0.52, 0.16), (-0.06, -0.42)):
+    ends = [(x, np.interp(abs(x), lower[:, 0], lower[:, 1]) + up) for x, up in ((pivot, 0.020), (tip, 0.036))]
+    put('body_screen', 'black', *laid(foot, 'front', ends, (-0.008, 0.008), 0.012))
 
 # The indicators in the front bumper, the parts `blinker…`: on the car in the photographs an amber lens 14 cm wide
 # sits in the bumper's lower half under each head lamp (asked for 2026-12-03, beside the lamps on the wings). The
