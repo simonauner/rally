@@ -52,8 +52,8 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cast import (CHUNKS, Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
-                  reference, rested, rod, seam, sheet, skinned, solid, turned)
+from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
+                  reference, rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -616,18 +616,9 @@ for point in ((0.771, -0.214, 0.668), (0.772, -0.211, -0.629), (0.672, 0.449, 0.
 # blender/cast_check.py measures only its mesh.
 # The screens' glass lies lower than the roof and the pillars round it, by the height of the rubber moulding that
 # sits on its edge against them (the user, 2026-12-04: the moulding lay on top of the A-pillar). The source has
-# glass and panels in one surface, so each glass, cast on it, is moved SUNK in along its own normals here, before
-# the mouldings are laid over its edge. The panels' black edges round it are 2 cm deep and close the step.
-SUNK = 0.004
-for name in ('body_screen', 'body_backlight'):
-    glass = bpy.data.objects[name]
-    co = np.array([v.co for v in glass.data.vertices]) - SUNK * np.array([v.normal for v in glass.data.vertices])
-    glass.data.vertices.foreach_set('co', co.ravel())
-    glass.data.update()
-    start = 0  # built() makes an object anew of what CHUNKS keeps when a part is added to it
-    for chunk in CHUNKS[name]:
-        chunk[0][:] = co[start:start + len(chunk[0])]
-        start += len(chunk[0])
+# glass and panels in one surface, so each glass, cast on it, is moved 4 mm in along its own normals here (cast.py's
+# sunk()), before the mouldings are laid over its edge. The panels' black edges round it are 2 cm deep and close the step.
+sunk(('body_screen', 'body_backlight'))
 tree = rested(dict.fromkeys(o for o in made if o.name.startswith('body')))
 parts = {}
 
