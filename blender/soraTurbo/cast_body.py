@@ -52,7 +52,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cast import (Source, box, built, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
+from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
@@ -453,6 +453,11 @@ SEAM, BRINKS = 0.001, ('intake_edge', 'grille_mesh')
 seams = {name: seam(deck, line[0], line[1], corners=len(line) > 2, tolerance=0.003 if name in BRINKS else SEAM)
          for name, line in MEASURED.items()}
 seams.update({name: seam(deck, view, points, corners=True, tolerance=SEAM) for name, (view, points) in WITHOUT.items()})
+# The bands that have one width on the car, each between two seams (cast.py's banded()), measured from the edge
+# that ends with the band to the one that runs on round a corner: the painted A-pillar, and the post between the
+# side windows.
+banded(seams, 'the A-pillar', 'pillar_edge', 'screen_upper')
+banded(seams, 'the post between the side windows', 'door_glass', 'quarter_glass')
 MEASURED.update(WITHOUT)
 
 

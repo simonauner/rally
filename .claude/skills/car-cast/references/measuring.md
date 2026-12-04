@@ -184,7 +184,10 @@ laid along it follow, and so does the edge of a panel cast in another view, whic
 A pillar, a post between two windows and a frame's limb each have one width on the car, or one that changes
 evenly and little. Before casting, measure each with `banded(seams, name, one seam, the other)` in the recipe,
 right after the seams: it prints the band's width along its length, and `blender/cast_check.py` fails a band
-whose widest place is over half as wide again as its narrowest (`band`). Hold the printed widths against the
+whose widest place is over half as wide again as its narrowest (`band`). Give the edge that ends with the band first
+(a pillar's outer edge) and the one that runs on round a corner second (a windscreen's edge that is one seam
+with its upper edge): measured the other way the Sora's A-pillar came out 191 mm wide at the screen's corner,
+where it is 74 to 91. Hold the printed widths against the
 photographs at three heights: a band that tapers to a point, or swells, where the photographs show an even one
 has an edge that was measured wrong, and the two entries under "Edges that are not grooves" say which.
 
