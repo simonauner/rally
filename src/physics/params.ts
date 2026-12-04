@@ -307,28 +307,30 @@ export function ljung2000(): CarParams {
  * Class 2: a fictional light two-door saloon from the late 70s in rally trim, with rear-wheel drive and a
  * high-revving four-cylinder set far back in the engine bay. Short wheelbase and lots of power, so it
  * turns easily; for those who like to slide. The dimensions follow the car's model (blender/henry1800/):
- * 4.08 × 1.64 × 1.42 m with the arch extensions, wheelbase 2.398 m, track 1.33 m.
+ * 4.03 × 1.64 × 1.42 m with the arch extensions, wheelbase 2.398 m, track 1.34 m, tyres 0.60 m tall.
  */
 export function henry1800(): CarParams {
   const mass = 1050;
-  const R = 0.306;
-  const cg = 0.495;
+  const R = 0.302;
+  // Where the model's tyres stand on the ground.
+  const cg = 0.508;
   const wheelbase = 2.398;
   return {
     name: 'Henry 1800 RS',
     mass,
     // Low yaw inertia: heavy parts near the middle and a short body.
-    inertia: boxInertia(mass, 4.08, 1.64, 1.42, 0.72),
+    inertia: boxInertia(mass, 4.03, 1.64, 1.42, 0.72),
     cgHeight: cg,
     wheelRadius: R,
     wheelInertia: 1.15,
     wheelbase,
-    trackFront: 1.33,
-    // The wheel centres as in the model: 1.162 m ahead of and 1.236 m behind the centre of gravity.
-    wheels: wheelsAt(R - cg + 0.125, 0.665, 0.665, 1.162, -1.236),
-    // As the model, bumpers included: 1.89 m forward, 2.20 m back, arches 0.82 m out, roof 0.91 m above the centre
+    trackFront: 1.344,
+    // The wheel centres as in the model: 1.162 m ahead of and 1.236 m behind the centre of gravity, and 0.206 m
+    // below it with the car standing still, where the springs are 0.158 m long.
+    wheels: wheelsAt(R - cg + 0.158, 0.672, 0.674, 1.162, -1.236),
+    // As the model, bumpers included: 1.86 m forward, 2.17 m back, arches 0.82 m out, roof 0.91 m above the centre
     // of gravity.
-    body: { halfX: 0.82, halfZ: 2.042, centerZ: -0.154, bottomY: -0.275, topY: 0.911 },
+    body: { halfX: 0.82, halfZ: 2.013, centerZ: -0.154, bottomY: -0.267, topY: 0.912 },
     susp: {
       kFront: 29000,
       kRear: 27000,
