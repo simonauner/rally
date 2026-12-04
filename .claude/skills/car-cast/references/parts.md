@@ -84,7 +84,9 @@ panel's opening or glass edge. The panel's edge towards it is rolled 1 cm deep i
 
 - The windscreen is cast on **under** its drawn lower edge to a `screen_tuck` line, so it disappears under the
   cowl instead of ending in a visible rim; the wipers' whole area is in `without`.
-- A window's outline is the **inner** of the two edges the source shows; the frame outside it belongs to the door.
+- Which of the two edges the source shows round a window is its outline is decided by where the paint ends on
+  the photographs (references/measuring.md, "Edges that are not grooves"): a door's painted frame belongs to the
+  door, and the outline is the inner edge; a screen's rubber belongs to the glass, and the outline is the outer.
 - A corner hidden behind a mirror is closed straight across.
 
 ## Front

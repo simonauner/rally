@@ -211,6 +211,8 @@ Without `--python-exit-code 1` a crash in the check looks like a pass. Per panel
 | mirror | the same on both sides | not (a part with the object property `lopsided` is not asked) |
 | laid on | (parts that are not cast) | never: only their mesh is checked |
 | fair | a rim's points along a seam made fair (`seam(fair=)`): how far to one side of that line each is, across the seam | a point is over 1.5 mm off the even run of the others beside the line: the rim wanders where the line does not |
+| split | a part whose surface is in pieces: two pieces of one colour with rims side by side | they turn by under 8 degrees across that seam (median): one surface cast in two, such as a pillar apart from its roof |
+| band | the width of each band the recipe named with `banded()` (a pillar, a post, a limb), along it | its widest place is over half as wide again as its narrowest |
 
 and per pair of neighbours that join: `seam`, with the gap (about 4 mm), `flush` (within 2 mm) and `closed`
 (within 2 mm).
@@ -230,7 +232,8 @@ On the finished Ljung 73 of 221 lines fail. Know which kind a failure is:
 - **The source's own**: the right side failing where the left passes. Meshy's two sides differ; the panels are the
   mean.
 
-The self-test breaks a panel four ways and must say "caught" four times; five with a fair seam in the file.
+The self-test breaks a panel four ways and must say "caught" four times; five with a fair seam in the file, and
+once more for `split`, on two squares it makes itself.
 `fair` is printed for a rim with six points along a stretch, on the car's left side: a straight rim of three
 points has nothing to wander with, and `mirror` holds the right side to the left.
 

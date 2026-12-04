@@ -145,7 +145,16 @@ In an unrolled view, sections are also the test of the view itself (references/m
   and below a point meet at the widest angle. Read it on sections 1 mm apart.
 - **An edge with no mark at all** (a sill rolled in under the car, the place a panel is said to end): it is placed,
   not measured. Say so in the seam's comment (`# PLACED, not measured: ...`) and in the report.
-- **An edge the source shows as two lines** (a window with a frame inside a frame): ask which one.
+- **An edge the source shows as two lines** (a window with a frame inside a frame, a screen with its rubber): the
+  seam is where the paint ends on the photographs. Rubber, frame and moulding are on the glass's side of it and
+  are laid on as a moulding. Round a windscreen or a rear screen that is the outer line, the rubber's outer
+  edge; round a door's window it is the outer line if the frame is black or chrome on the photographs and the
+  inner one if the frame is painted. Ask only if the photographs do not show it. (The Brenner's windscreen was
+  taken on the inner line, which left the rubber's width, 13 to 30 mm, painted as A-pillar.)
+- **An edge that turns or fades beside something mounted on it** (a mirror's foot, a hinge, a wiper's spindle):
+  a pillar's or a post's edge runs its whole length without turning. Follow the stretch that is clear and carry
+  it straight on past the part, and name the seam in `FAIR` (below). (The Brenner's A-pillar edge was followed
+  2 cm in beside the mirror's foot, and the black limb beside it swelled to a wedge there.)
 
 ## Lines that are straight on the car
 
@@ -169,6 +178,19 @@ laid along it follow, and so does the edge of a panel cast in another view, whic
 - `blender/cast_check.py` prints a `fair` line for each panel's rim along such a seam (references/method.md,
   "Checking"). It holds the built rim to the fair line; it cannot tell that a seam should have been named, so
   still look at the panels' edges in the review pictures, from above and along the car.
+
+## Bands: pillars, posts and limbs
+
+A pillar, a post between two windows and a frame's limb each have one width on the car, or one that changes
+evenly and little. Before casting, measure each with `banded(seams, name, one seam, the other)` in the recipe,
+right after the seams: it prints the band's width along its length, and `blender/cast_check.py` fails a band
+whose widest place is over half as wide again as its narrowest (`band`). Hold the printed widths against the
+photographs at three heights: a band that tapers to a point, or swells, where the photographs show an even one
+has an edge that was measured wrong, and the two entries under "Edges that are not grooves" say which.
+
+A band that is in one piece with its neighbour on the car is cast with it: the A-pillars with the roof, from
+above (references/parts.md, "Roof"). The check's `split` line fails a part whose surface is in two pieces of one
+colour that meet level, which is what a pillar cast apart from its roof is.
 
 ## Colours
 

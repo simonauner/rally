@@ -41,6 +41,22 @@ points of its rim along it, 3 cm in from the stretch's ends:
   not. How high the rim stands over the line is not measured: that is the panel's surface, which fit
   measures. Only the car's left side has lines; mirror holds the right side to it.
 
+For each panel whose surface is in more than one piece (a door and its glass, a bumper cast in the surfaces its
+face turns between):
+
+- split: whether two of its pieces in one colour have rims that run side by side, within NEAR of each other,
+  and turn by less than LEVEL across that seam (the median of the points along it, four at least). That is one
+  surface cast in two: a pillar cast apart from its roof, a panel cut along a line the car does not have. Two
+  pieces that meet at a fold (a bumper's crease, 20 degrees) or in two colours (a lid's black band) are meant to
+  be two.
+
+For each band the recipe named (cast.py's banded(): a pillar, a post, a frame's limb, between two seams):
+
+- band: how wide it is along its length, as the recipe measured it between its two seams. Fails if the widest
+  place is more than the band's limit (half, unless the recipe gave another) wider than the narrowest: a
+  pillar that tapers to a point, or a limb that swells, has an edge that was measured wrong. The widths are
+  printed either way: hold them against the photographs.
+
 --selftest breaks the panels four ways in memory (a panel moved 6 mm, a triangle taken out, a triangle turned
 over, a point of one side moved 1 mm) and fails unless each is caught with the panel's name; with a fair seam in
 the file, a fifth: a point of a rim along it moved 3 mm across the seam.
@@ -60,6 +76,7 @@ FLUSH = 0.002  # half of cast.py's DEPTH: a rolled edge covers a step until the 
 CLOSED = 0.002
 NEAR = 0.006  # one and a half of cast.py's GAP: further apart, two rims do not share a seam there
 FAIR = 0.0015  # a rim along a fair seam: what a panel cast in another view than the seam's may move a point
+LEVEL = 8  # degrees two surfaces turn by across a seam: under it they are one surface, over it they meet at a fold
 
 
 def car(p):
@@ -267,6 +284,76 @@ def fairness(panels, lines):
     return out
 
 
+def split(panels, shades):
+    """The report's lines for the panels whose surface is in pieces: whether two pieces of one colour are one
+    surface cast in two. `shades` is each panel's faces' colours."""
+    out = []
+    for name, (co, tris, lip, _, _) in panels.items():
+        skin, shade = tris[~lip], np.asarray(shades[name])[~lip]
+        if len(skin) < 2:
+            continue
+        piece = np.arange(len(co))  # each point's piece of the surface: the lowest number of a point joined to it
+        while True:
+            low = piece[skin].min(axis=1)
+            before = piece.copy()
+            for k in range(3):
+                np.minimum.at(piece, skin[:, k], low)
+            piece = piece[piece]
+            if (piece == before).all():
+                break
+        if len(np.unique(piece[np.unique(skin)])) < 2:
+            continue
+        edges = np.sort(np.concatenate([skin[:, [0, 1]], skin[:, [1, 2]], skin[:, [2, 0]]]), axis=1)
+        sides, count = np.unique(edges, axis=0, return_counts=True)
+        sides = sides[count == 1]  # the surface's own edge, with a rolled edge under it or none
+        rim = np.unique(sides)
+        faces = np.cross(co[skin[:, 1]] - co[skin[:, 0]], co[skin[:, 2]] - co[skin[:, 0]])
+        normal, colour = np.zeros_like(co), np.empty(len(co), dtype=object)
+        for k in range(3):
+            np.add.at(normal, skin[:, k], faces)
+            colour[skin[:, k]] = shade
+        normal /= np.maximum(np.linalg.norm(normal, axis=1), 1e-12)[:, None]
+        ways = {}
+        for a, b in sides:
+            way = (co[b] - co[a]) / max(np.linalg.norm(co[b] - co[a]), 1e-12)
+            ways.setdefault(int(a), []).append(way)
+            ways.setdefault(int(b), []).append(way)
+        d = np.linalg.norm(co[rim, None] - co[rim][None], axis=2)
+        found = {}  # for each two pieces of one colour: the points where their rims run side by side
+        for i, j in zip(*np.nonzero((d > 0.0005) & (d < NEAR))):  # nearer than that they are one line's two halves
+            a, b = int(rim[i]), int(rim[j])
+            if (i < j and piece[a] != piece[b] and colour[a] == colour[b]
+                    and max(abs(u @ v) for u in ways[a] for v in ways[b]) > 0.82):
+                turn = np.degrees(np.arccos(min(1.0, normal[a] @ normal[b])))
+                found.setdefault((min(piece[a], piece[b]), max(piece[a], piece[b])), []).append((a, d[i, j], turn))
+        # Level along the seam as a whole: a fold that fades out towards one end is still a fold.
+        one = [pairs for pairs in found.values() if len(pairs) >= 4 and np.median([t for _, _, t in pairs]) < LEVEL]
+        for pairs in one:
+            at = co[[a for a, _, _ in pairs]]
+            far = np.linalg.norm(at[:, None] - at[None], axis=2)
+            first, last = np.unravel_index(far.argmax(), far.shape)
+            out.append((False, name, f'split: two pieces of its {colour[pairs[0][0]]} surface have {len(pairs)} points of their '
+                        f'rims side by side, {min(g for _, g, _ in pairs) * 1000:.1f} to {max(g for _, g, _ in pairs) * 1000:.1f} mm '
+                        f'apart, and turn {np.median([t for _, _, t in pairs]):.0f} degrees across the seam (median), from '
+                        f'{car(at[first])} to {car(at[last])}: one surface cast in two'))
+        if not one:
+            out.append((True, name, f'split: its surface is in {len(np.unique(piece[np.unique(skin)]))} pieces, none of them one '
+                        f'surface cast in two'))
+    return out
+
+
+def bands(measured):
+    """The report's lines for the bands the recipe named: each as (its name, the limit, its widths along it,
+    where each was measured)."""
+    out = []
+    for name, limit, wide, at in measured:
+        wide, at = np.array(wide), np.array(at)
+        out.append((wide.max() <= limit * wide.min(), name, f'band: {wide.min() * 1000:.0f} to {wide.max() * 1000:.0f} mm wide '
+                    f'along {len(wide)} cm, narrowest at {car(at[wide.argmin()])}, widest at {car(at[wide.argmax()])}; '
+                    f'it may be {(limit - 1) * 100:.0f} % wider at its widest than at its narrowest'))
+    return out
+
+
 def report(lines):
     for ok, who, text in lines:
         print(f'{"ok  " if ok else "FAIL"} {who}: {text}')
@@ -284,7 +371,10 @@ panels = {o.name: read(o) for o in sorted(bpy.data.collections['Export'].objects
 joins = {o.name: o.get('joins', 1) for o in bpy.data.collections['Export'].objects}
 lopsided = {o.name: o.get('lopsided', 0) for o in bpy.data.collections['Export'].objects}
 fair = [np.array(line) for line in json.loads(bpy.context.scene.get('fair', '[]'))]
-failed = report(checked(panels, tree, source, joins) + fairness(panels, fair))
+shades = {o.name: [o.data.materials[f.material_index].name for f in o.data.polygons]
+          for o in bpy.data.collections['Export'].objects if o.type == 'MESH'}
+failed = report(checked(panels, tree, source, joins) + fairness(panels, fair) + split(panels, shades)
+                + bands(json.loads(bpy.context.scene.get('bands', '[]'))))
 print(f'{len(panels)} panels, {sum(len(p[1]) for p in panels.values())} triangles in all: '
       + (f'FAILED at {sorted(set(failed))}' if failed else 'all checks passed'))
 
@@ -331,4 +421,12 @@ if '--selftest' in sys.argv:
         caught = any(not ok for ok, _, _ in fairness({name: broken(name, off_line)[name]}, fair))
         print(f'selftest: {name} with a point of a fair rim moved 3 mm: {"caught" if caught else "NOT CAUGHT"} by fair')
         failed += [] if caught else ['fair']
+    # Two flat squares 3 mm apart in one part: one surface cast in two, unless they are of two colours.
+    strip = np.array([(x, 0.02 * k, 0) for k in range(6) for x in (0, 0.1)], float)  # a ladder of five squares
+    rungs = np.array([f for k in range(5) for f in ((2 * k, 2 * k + 1, 2 * k + 3), (2 * k, 2 * k + 3, 2 * k + 2))])
+    made = {'two': (np.vstack([strip, strip + (0.103, 0, 0)]), np.vstack([rungs, rungs + 12]), np.zeros(20, bool),
+                    np.zeros(20, bool), None)}
+    caught = (not split(made, {'two': ['paint'] * 20})[0][0]) and split(made, {'two': ['paint'] * 10 + ['black'] * 10})[0][0]
+    print(f'selftest: one surface in two pieces 3 mm apart: {"caught" if caught else "NOT CAUGHT"} by split, and not in two colours')
+    failed += [] if caught else ['split']
 sys.exit(1 if failed else 0)

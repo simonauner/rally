@@ -111,6 +111,7 @@ def thinned(line, tolerance):
 
 CORNER = 15  # degrees a measured line turns by at one of its points for that point to be a corner
 FAIRED = []  # the line in space of each stretch of a seam made fair, for blender/cast_check.py
+BANDS = []  # each band banded() measured: its name, its limit, its widths and their places, for the same
 
 
 def smoothest(values, tolerance, fixed=(), given=None):
@@ -204,6 +205,35 @@ def seam(source, view, points, side=1, corners=False, tolerance=0.0005, fair=Non
                 h[a:b + 1] = smoothest(h[a:b + 1], fair, fixed=inner)
                 FAIRED.append(lift(uv[a:b + 1], h[a:b + 1]))
     return thinned(lift(uv, h), tolerance)
+
+
+def banded(seams, name, one, other, limit=1.5):
+    """How wide the band between the seams `one` and `other` is along it: a pillar, a post between two windows,
+    a frame's limb. Such a band has one width on a car, or one that changes evenly and little (a pillar is a
+    little wider where it runs into the roof: the Brenner's 42 mm at its foot and 59 under the roof); a band
+    that tapers to a point or swells has an edge that was measured wrong (a faint line followed past a
+    mirror's foot: the limb beside that pillar was 12 mm wide at one place and 65 at another). Measured from `one`, a centimetre apart, to the nearest
+    place on `other`, where the two run side by side within 25 degrees and 25 cm, without the tenth at each
+    end of that run, where they part or meet a corner. Printed, and kept for blender/cast_check.py, which
+    fails the band if its widest place is more than `limit` times its narrowest."""
+    def dense(line):
+        d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+        p = np.stack([np.interp(np.arange(0, d[-1], STEP), d, line[:, k]) for k in range(3)], axis=1)
+        way = np.gradient(p, axis=0)
+        return p, way / np.maximum(np.linalg.norm(way, axis=1), 1e-12)[:, None]
+
+    (p, pway), (q, qway) = dense(seams[one]), dense(seams[other])
+    d = np.linalg.norm(p[:, None] - q[None], axis=2)
+    near = d.argmin(axis=1)
+    wide = d[np.arange(len(p)), near]
+    beside = (np.abs((pway * qway[near]).sum(axis=1)) > np.cos(np.radians(25))) & (wide < 0.25)
+    runs = np.split(np.arange(len(p)), np.nonzero(~beside)[0])  # each run starts on the place that ended the last
+    run = max(runs, key=lambda r: beside[r].sum())
+    run = run[beside[run]]
+    assert len(run) >= 10, f'{name}: {one} and {other} do not run side by side for 10 cm'
+    run = run[max(len(run) // 10, 1):-max(len(run) // 10, 1)]
+    print(f'{name}: {wide[run].min() * 1000:.0f} to {wide[run].max() * 1000:.0f} mm wide along {len(run)} cm')
+    BANDS.append((name, limit, wide[run].round(5).tolist(), np.round(p[run], 5).tolist()))
 
 
 def crossing(a, b):
@@ -989,6 +1019,7 @@ def reference(source):
     collection('Reference').objects.link(obj)
     # The seams made fair, for blender/cast_check.py: each stretch's line, a centimetre between its points.
     bpy.context.scene['fair'] = json.dumps([np.round(line, 5).tolist() for line in FAIRED])
+    bpy.context.scene['bands'] = json.dumps(BANDS)
     return obj
 
 
