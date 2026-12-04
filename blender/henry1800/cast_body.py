@@ -866,6 +866,49 @@ for side in (1, -1):
     points, faces, _ = laid(face, 'front', [(0.06, 0.102), (0.43, 0.102)], (-0.006, 0.006), 0.018)
     put('body_grille', 'chrome', points * [side, 1, 1], faces if side > 0 else [f[::-1] for f in faces])
 
+# The roof is carried on level past its edges over the screens, and its edge stands 5 cm over the rear screen's
+# upper edge and 2 cm over the windscreen's, more than its black roll of 1 cm closes: one saw in under it. A
+# painted face in the roof's part closes it, from the glass's rim straight up to the roof's edge, wherever the
+# roof stands more than 5 mm over the rim: 1.5 mm inside the rim, so that it stands ahead of the roll.
+def rim_half(name):
+    """The left half of a built glass's rim, from the car's middle and back to it."""
+    mesh = bpy.data.objects[name].data
+    uses = {}
+    for polygon in mesh.polygons:
+        for key in polygon.edge_keys:
+            uses[key] = uses.get(key, 0) + 1
+    beside = {}
+    for a, b in (key for key, n in uses.items() if n == 1):
+        beside.setdefault(a, []).append(b)
+        beside.setdefault(b, []).append(a)
+    assert all(len(v) == 2 for v in beside.values()), f"{name}'s rim is not one loop"
+    co = np.array([v.co for v in mesh.vertices])
+    start = min(beside, key=lambda i: (abs(co[i][0]) > 1e-5, co[i][1]))  # on the car's middle
+    loop = [start, max(beside[start], key=lambda i: co[i][0])]
+    while abs(co[loop[-1]][0]) > 1e-5:
+        loop.append(next(i for i in beside[loop[-1]] if i != loop[-2]))
+    return co[loop]
+
+
+roof = rested([bpy.data.objects['body_roof']])
+for name in ('body_screen', 'body_backlight'):
+    glass_rim = rim_half(name)
+    way = np.gradient(glass_rim[:, :2], axis=0)
+    out = np.stack([way[:, 1], -way[:, 0]], axis=1) / np.maximum(np.linalg.norm(way, axis=1), 1e-9)[:, None]
+    out *= np.sign(((glass_rim[:, :2] - glass_rim[[0, -1], :2].mean(axis=0)) * out).sum(axis=1))[:, None]  # off the glass
+    over = [roof.ray_cast(Vector((*(p[:2] + 0.002 * n), 3.0)), Vector((0, 0, -1)))[0] for p, n in zip(glass_rim, out)]
+    wall = [(k, hit.z) for k, hit in enumerate(over) if hit is not None and hit.z - glass_rim[k][2] > 0.005]
+    assert wall, f'{name}: the roof is not over its rim anywhere'
+    print(f'{name}: the roof stands over {len(wall)} of the {len(glass_rim)} points of its rim, '
+          f'{max(z - glass_rim[k][2] for k, z in wall) * 1000:.0f} mm at most')
+    low = np.array([(*(glass_rim[k][:2] - 0.0015 * out[k]), glass_rim[k][2] - 0.003) for k, _ in wall])
+    high = np.array([(*(glass_rim[k][:2] - 0.0015 * out[k]), z - 0.001) for k, z in wall])
+    quads = [(k, k + 1, len(wall) + k + 1, len(wall) + k) for k in range(len(wall) - 1)
+             if wall[k + 1][0] == wall[k][0] + 1]
+    for side in (1, -1):
+        points = np.vstack([low, high]) * [side, 1, 1]
+        put('body_roof', 'paint', points, solid(points, quads, blender((0.0, 0.5, -0.45))[0]))
+
 # The wipers: a blade each, parked along the windscreen's lower edge and pointing the same way, as the source's
 # lie. Plain bars laid on the glass.
 for start, end in (((0.52, 0.468), (0.16, 0.478)), ((-0.06, 0.478), (-0.42, 0.468))):
