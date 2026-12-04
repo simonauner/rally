@@ -30,10 +30,23 @@ away at a corner the two no longer share a seam), along that seam:
 - closed: how far one panel's rolled edge ends from the other's, at those same points. Fails over CLOSED: a slit
   would show.
 
+For each stretch of a seam the recipe made fair (cast.py's seam(fair=): a window's edge, a moulding, a belt line,
+which are straight or evenly curved on a car; the file keeps each stretch's line), and each panel with six
+points of its rim along it, 3 cm in from the stretch's ends:
+
+- fair: how far to one side of the line each of those points is, across the seam in the panel's own surface.
+  A rim that follows the line stays beside it: at one distance (half of cast.py's GAP), or at one that changes
+  evenly along it, where the panel's surface stands over or under the line and is seen at a slant. Fails if a
+  point is more than FAIR off that even run (a straight line or one bow): the rim wanders where the line does
+  not. How high the rim stands over the line is not measured: that is the panel's surface, which fit
+  measures. Only the car's left side has lines; mirror holds the right side to it.
+
 --selftest breaks the panels four ways in memory (a panel moved 6 mm, a triangle taken out, a triangle turned
-over, a point of one side moved 1 mm) and fails unless each is caught with the panel's name.
+over, a point of one side moved 1 mm) and fails unless each is caught with the panel's name; with a fair seam in
+the file, a fifth: a point of a rim along it moved 3 mm across the seam.
 """
 
+import json
 import sys
 
 import bpy
@@ -46,6 +59,7 @@ FAR = 0.03
 FLUSH = 0.002  # half of cast.py's DEPTH: a rolled edge covers a step until the step is as deep as the edge
 CLOSED = 0.002
 NEAR = 0.006  # one and a half of cast.py's GAP: further apart, two rims do not share a seam there
+FAIR = 0.0015  # a rim along a fair seam: what a panel cast in another view than the seam's may move a point
 
 
 def car(p):
@@ -194,6 +208,65 @@ def checked(panels, tree, source, joins):
     return out
 
 
+def beside(panel, lines):
+    """For each fair line a panel's rim runs along: the line's number, the rim's points there (each point
+    belongs to the line it is nearest to, within NEAR of it and 3 cm in from its ends, where the rim runs along
+    the line within 10 degrees), how far along the line and how far to one side of it each is, and which way
+    that is."""
+    co, tris, lip, glass, _ = panel
+    edges = np.sort(np.concatenate([tris[glass][:, [0, 1]], tris[glass][:, [1, 2]], tris[glass][:, [2, 0]]]), axis=1)
+    pairs, count = np.unique(edges, axis=0, return_counts=True)
+    sides = np.concatenate([rim_of(tris, lip), pairs[count == 1]]).astype(np.int64)  # the rim's edges
+    rim = np.unique(sides)
+    if not len(rim) or not lines:
+        return []
+    ways = {}  # at each rim point, the ways its rim's edges run
+    for a, b in sides:
+        way = (co[b] - co[a]) / max(np.linalg.norm(co[b] - co[a]), 1e-12)
+        ways.setdefault(int(a), []).append(way)
+        ways.setdefault(int(b), []).append(way)
+    surface = tris[~lip]
+    faces = np.cross(co[surface[:, 1]] - co[surface[:, 0]], co[surface[:, 2]] - co[surface[:, 0]])
+    normal = np.zeros_like(co)
+    for k in range(3):
+        np.add.at(normal, surface[:, k], faces)
+    found = []  # for each line: each rim point's distance, its foot on the line, the line's way there, how far along
+    for line in lines:
+        a, ab = line[:-1], np.diff(line, axis=0)
+        long = np.linalg.norm(ab, axis=1)
+        t = np.clip(((co[rim, None] - a) * ab).sum(axis=2) / long**2, 0, 1)
+        d = np.linalg.norm(co[rim, None] - (a + t[..., None] * ab), axis=2)
+        k, each = d.argmin(axis=1), np.arange(len(rim))
+        found.append((d[each, k], a[k] + t[each, k, None] * ab[k], ab[k] / long[k, None],
+                      np.concatenate([[0], np.cumsum(long)])[k] + t[each, k] * long[k], long.sum()))
+    nearest = np.argmin([f[0] for f in found], axis=0)
+    out = []
+    for number, (d, foot, way, far, length) in enumerate(found):
+        # A point counts where its rim runs along the line on both sides of it: not at a corner of the panel,
+        # nor where another of its rims comes in.
+        runs = np.array([len(ways[int(v)]) == 2 and min(abs(w @ t) for w in ways[int(v)]) > 0.985 for v, t in zip(rim, way)])
+        pick = (nearest == number) & (d < NEAR) & (far > 0.03) & (far < length - 0.03) & runs
+        if length >= 0.15 and pick.sum() >= 6:
+            across = np.cross(normal[rim[pick]], way[pick])
+            across /= np.maximum(np.linalg.norm(across, axis=1), 1e-12)[:, None]
+            out.append((number, rim[pick], far[pick], ((co[rim[pick]] - foot[pick]) * across).sum(axis=1), across))
+    return out
+
+
+def fairness(panels, lines):
+    """The report's lines for the seams made fair: how far the rim's points wander about an even line beside
+    the fair one (their distance to its side as a straight line or one bow along it)."""
+    out = []
+    for name, panel in panels.items():
+        for number, points, far, off, _ in beside(panel, lines):
+            wander = np.abs(off - np.polyval(np.polyfit(far, off, 2), far)).max()
+            long = np.linalg.norm(np.diff(lines[number], axis=0), axis=1).sum()
+            out.append((wander <= FAIR, name, f'fair: {len(points)} points of its rim wander {wander * 1000:.2f} mm, '
+                        f'{off.min() * 1000:.1f} to {off.max() * 1000:.1f} mm to one side of the fair line of {long * 100:.0f} cm '
+                        f'from {car(lines[number][0])}'))
+    return out
+
+
 def report(lines):
     for ok, who, text in lines:
         print(f'{"ok  " if ok else "FAIL"} {who}: {text}')
@@ -210,7 +283,8 @@ tree = BVHTree.FromPolygons(source.tolist(), faces.reshape(-1, 3).tolist())
 panels = {o.name: read(o) for o in sorted(bpy.data.collections['Export'].objects, key=lambda o: o.name) if o.type == 'MESH'}
 joins = {o.name: o.get('joins', 1) for o in bpy.data.collections['Export'].objects}
 lopsided = {o.name: o.get('lopsided', 0) for o in bpy.data.collections['Export'].objects}
-failed = report(checked(panels, tree, source, joins))
+fair = [np.array(line) for line in json.loads(bpy.context.scene.get('fair', '[]'))]
+failed = report(checked(panels, tree, source, joins) + fairness(panels, fair))
 print(f'{len(panels)} panels, {sum(len(p[1]) for p in panels.values())} triangles in all: '
       + (f'FAILED at {sorted(set(failed))}' if failed else 'all checks passed'))
 
@@ -246,4 +320,15 @@ if '--selftest' in sys.argv:
         print(f'selftest: {name} with {what}: {"caught" if caught else "NOT CAUGHT"} by {kind}')
         missed += [] if caught else [what]
     failed += missed
+    along = next(((name, hits[0]) for name in panels for hits in [beside(panels[name], fair)] if hits), None)
+    if along:
+        name, (number, points, _, _, across) = along
+
+        def off_line(co, tris, lip, glass):
+            co[points[len(points) // 2]] += 0.003 * across[len(points) // 2]
+            return co, tris, lip, glass
+
+        caught = any(not ok for ok, _, _ in fairness({name: broken(name, off_line)[name]}, fair))
+        print(f'selftest: {name} with a point of a fair rim moved 3 mm: {"caught" if caught else "NOT CAUGHT"} by fair')
+        failed += [] if caught else ['fair']
 sys.exit(1 if failed else 0)

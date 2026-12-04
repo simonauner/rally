@@ -147,6 +147,29 @@ In an unrolled view, sections are also the test of the view itself (references/m
   not measured. Say so in the seam's comment (`# PLACED, not measured: ...`) and in the report.
 - **An edge the source shows as two lines** (a window with a frame inside a frame): ask which one.
 
+## Lines that are straight on the car
+
+A window's edge, a moulding, a belt line and a roof's edge over the doors are straight or evenly curved on a
+car. Measured on a source they wander: the points of the Brenner's window seams lay 2 to 8 mm off an even curve,
+and a moulding 2 cm wide laid along such a seam shows every millimetre of it (the user: "de ser ofta ganska
+ojämna ut på våra spelmodeller men i verkligheten är de ju alltid raka, eller följer en kurva").
+
+Name those seams in the recipe's `FAIR`, each with how far it may leave what was measured (4 mm on the Brenner),
+and pass `fair=FAIR.get(name)` to `seam()`. Between each two corners the seam is then the smoothest line that
+stays within that of every measured point, and of the source's height along it: straight if that fits, else one
+even bow, else the line whose bend changes least from place to place. Both panels along the seam and every bar
+laid along it follow, and so does the edge of a panel cast in another view, which is the seam's height.
+
+- A corner is a point the measured line turns by more than 15 degrees at. It stays where it was measured, and
+  nothing is smoothed across it: give a corner that must stay sharp a point of its own.
+- Not for a line that is meant to follow the source round a tight turn of its own (an arch's lip, a lamp's
+  outline): there the measured points are the shape.
+- A placed line that starts on a fair seam must run on a centimetre or two past it: the seam moves by up to its
+  tolerance, and a line that only touched it no longer crosses it (the Brenner's roof: "a rim crosses itself").
+- `blender/cast_check.py` prints a `fair` line for each panel's rim along such a seam (references/method.md,
+  "Checking"). It holds the built rim to the fair line; it cannot tell that a seam should have been named, so
+  still look at the panels' edges in the review pictures, from above and along the car.
+
 ## Colours
 
 A source with a texture (Meshy's "texture" exports) shows what its height does not: where glass that lies flush

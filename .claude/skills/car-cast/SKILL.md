@@ -94,6 +94,8 @@ panels on either side of it, so two neighbours can never disagree about where th
 views seams.py does not take), read sections (`blender/cast_sections.py`). Where the
 source has no groove, read the edge off sections, or ask the user to draw it. A source with a texture also
 shows where glass, lenses and black plastic end: draw its colours with `blender/cast_colours.py`.
+The windows' edges, the belt line and every line a moulding follows are straight or evenly curved on the car:
+name them in `FAIR` (references/measuring.md, "Lines that are straight on the car").
 
 ### 4. Cast three panels that meet, and close their corners
 

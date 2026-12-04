@@ -210,6 +210,7 @@ Without `--python-exit-code 1` a crash in the check looks like a pass. Per panel
 | mesh | no triangle without area, no edge with three faces, no two neighbours turned against each other, no hole, faces the way the source does | any of them |
 | mirror | the same on both sides | not (a part with the object property `lopsided` is not asked) |
 | laid on | (parts that are not cast) | never: only their mesh is checked |
+| fair | a rim's points along a seam made fair (`seam(fair=)`): how far to one side of that line each is, across the seam | a point is over 1.5 mm off the even run of the others beside the line: the rim wanders where the line does not |
 
 and per pair of neighbours that join: `seam`, with the gap (about 4 mm), `flush` (within 2 mm) and `closed`
 (within 2 mm).
@@ -229,7 +230,9 @@ On the finished Ljung 73 of 221 lines fail. Know which kind a failure is:
 - **The source's own**: the right side failing where the left passes. Meshy's two sides differ; the panels are the
   mean.
 
-The self-test breaks a panel four ways and must say "caught" four times.
+The self-test breaks a panel four ways and must say "caught" four times; five with a fair seam in the file.
+`fair` is printed for a rim with six points along a stretch, on the car's left side: a straight rim of three
+points has nothing to wander with, and `mirror` holds the right side to the left.
 
 ## Review pictures
 

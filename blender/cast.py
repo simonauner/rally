@@ -44,6 +44,7 @@ underside and a wheel. A script adds them with built() after joined(), as rolled
 """
 
 import itertools
+import json
 
 import bpy
 import numpy as np
@@ -108,14 +109,83 @@ def thinned(line, tolerance):
     return line[keep]
 
 
-def seam(source, view, points, side=1, corners=False, tolerance=0.0005):
+CORNER = 15  # degrees a measured line turns by at one of its points for that point to be a corner
+FAIRED = []  # the line in space of each stretch of a seam made fair, for blender/cast_check.py
+
+
+def smoothest(values, tolerance, fixed=(), given=None):
+    """`values` at evenly spaced places as the smoothest line that is within `tolerance` of every one of them:
+    straight if that is, else one even bow (a parabola), else the line whose bend changes least from place to
+    place (the smallest sum of its third differences' squares) and that stays in that band, which turns only
+    where the values make it. It passes through the places `fixed`. `given` marks the places that were measured:
+    the others are filled in between them."""
+    n = len(values)
+    given = np.ones(n, bool) if given is None else given
+    pinned = np.zeros(n, bool)
+    pinned[list(fixed)] = True
+    at = np.arange(n) / max(n - 1, 1)
+    known = given | pinned
+    for order in (1, 2):
+        fit = np.polyval(np.polyfit(at[known], values[known], order, w=np.where(pinned, 1e3, 1.0)[known]), at)
+        if np.abs(fit - values)[known].max() <= tolerance:
+            return fit
+    # Each measured place pulls the line a little; one the line leaves by more than the tolerance pulls harder,
+    # until none does. Counted from the straight line through the ends, so that the sums stay small numbers.
+    base = values[0] + (values[-1] - values[0]) * at
+    third = np.diff(np.eye(n), 3, axis=0)
+    bend, pull = third.T @ third, np.where(pinned, 1e4, np.where(given, 1e-10, 0.0))
+    for _ in range(120):
+        fit = base + np.linalg.solve(np.diag(pull) + bend, pull * (values - base))
+        far = known & ~pinned & (np.abs(fit - values) > tolerance)
+        if not far.any():
+            break
+        pull[far] = np.minimum(pull[far] * 4, 1e4)
+    return fit
+
+
+def faired(points, tolerance):
+    """A measured line with each stretch between two corners made fair: its points moved, across the stretch's
+    chord, onto the smoothest line within `tolerance` of them (smoothest()). A window's edge, a moulding and a
+    belt line are straight or evenly curved on a car; measured on a source they wander by millimetres from
+    point to point. A corner is a point the line turns by more than CORNER at, and stays where it is. With the
+    line, its corners."""
+    p = np.asarray(points, float).copy()
+    way = np.diff(p, axis=0)
+    across = way[:-1, 0] * way[1:, 1] - way[:-1, 1] * way[1:, 0]
+    turn = np.degrees(np.abs(np.arctan2(across, (way[:-1] * way[1:]).sum(axis=1))))
+    corners = [0] + [int(i) + 1 for i in np.nonzero(turn > CORNER)[0]] + [len(p) - 1]
+    for a, b in zip(corners, corners[1:]):
+        chord = p[b] - p[a]
+        length = np.linalg.norm(chord)
+        if b - a < 2 or length < 4 * STEP:
+            continue
+        normal = np.array([-chord[1], chord[0]]) / length
+        u, v = (p[a:b + 1] - p[a]) @ chord / length, (p[a:b + 1] - p[a]) @ normal
+        place = np.round(u / STEP).astype(int)
+        if (np.diff(place) < 1).any():  # it doubles back, or two points are closer than a line's places
+            continue
+        values, given = np.zeros(place[-1] + 1), np.zeros(place[-1] + 1, bool)
+        values[place], given[place] = v, True
+        fit = smoothest(values, tolerance, fixed=(0, place[-1]), given=given)
+        p[a:b + 1] = p[a] + np.outer(u, chord / length) + np.outer(fit[place], normal)
+    return p, p[corners]
+
+
+def seam(source, view, points, side=1, corners=False, tolerance=0.0005, fair=None):
     """A seam measured in a view, as a line in space on the source (Blender coordinates): its corners rounded
     (unless corners=True keeps them, for an outline round a detail), its height the source's, evened out along
     the line (it runs in a groove), and thinned to the points that follow it within `tolerance`, half a
     millimetre unless given. Every panel along the seam takes these same points, and each point is two triangles
-    of rolled edge on either side of it: a looser tolerance makes a lighter car."""
+    of rolled edge on either side of it: a looser tolerance makes a lighter car.
+    `fair` is for a line that is straight or evenly curved on the car (a window's edge, a moulding, a belt
+    line): how far the seam may leave its measured points, and the source's heights along it, to be the
+    smoothest line between each two corners (faired()). The panels and the bars along a fair seam are
+    fair with it; a panel cast in another view has the seam's height as its edge, so the height matters as
+    much. blender/cast_check.py holds the panels' rims to the line ('fair')."""
     lift, _, _ = frame(view, side)
     uv = np.asarray(points, float)
+    if fair:
+        uv, ends = faired(uv, fair)
     if corners:
         d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(uv, axis=0), axis=1))])
         uv = np.stack([np.interp(np.arange(0, d[-1], STEP), d, uv[:, k]) for k in range(2)], axis=1)
@@ -126,6 +196,13 @@ def seam(source, view, points, side=1, corners=False, tolerance=0.0005):
     h = np.interp(np.arange(len(h)), np.nonzero(there)[0], h[there])
     k = np.exp(-0.5 * (np.arange(-6, 7) / 2)**2)
     h = np.convolve(np.pad(h, 6, mode='edge'), k / k.sum(), mode='valid')
+    if fair:  # the height too, between the places nearest the same corners; the line's own two ends are free
+        at = sorted({int(np.linalg.norm(uv - end, axis=1).argmin()) for end in ends})
+        for a, b in zip(at, at[1:]):
+            if b - a >= 6:
+                inner = [i for i, place in ((0, a), (b - a, b)) if 0 < place < len(h) - 1]
+                h[a:b + 1] = smoothest(h[a:b + 1], fair, fixed=inner)
+                FAIRED.append(lift(uv[a:b + 1], h[a:b + 1]))
     return thinned(lift(uv, h), tolerance)
 
 
@@ -910,6 +987,8 @@ def reference(source):
     mesh.update(calc_edges=True)
     obj = bpy.data.objects.new('source', mesh)
     collection('Reference').objects.link(obj)
+    # The seams made fair, for blender/cast_check.py: each stretch's line, a centimetre between its points.
+    bpy.context.scene['fair'] = json.dumps([np.round(line, 5).tolist() for line in FAIRED])
     return obj
 
 
