@@ -12,6 +12,7 @@ import { Controls } from './input';
 import { applause, showLoading, showMenu } from './menu';
 import { perfPanel } from './perf';
 import { watchResolution } from './resolution';
+import { slowGpuNotice } from './gpuNotice';
 import { confetti } from './confetti';
 import { menuScene, type MenuScene } from './menuScene';
 import { account, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
@@ -99,7 +100,7 @@ async function main() {
     document.getElementById('unsupported')!.style.display = 'flex';
     return;
   }
-  watchResolution(renderer, Number(query.get('dpr')) || null);
+  watchResolution(renderer, Number(query.get('dpr')) || null, slowGpuNotice);
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = !query.has('noshadows');
   const perf = query.has('perf') ? perfPanel(renderer) : null;

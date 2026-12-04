@@ -88,6 +88,13 @@
       /* Above #menu (z-index 2000). */
       #menu-cars-mute { position: fixed; left: 12px; top: 12px; z-index: 2001; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #fff; border: none; border-radius: 50%; background: #000000d9; cursor: pointer; }
       #menu-cars-mute[hidden] { display: none; }
+      /* The slow-GPU tip on the start screen (gpuNotice.ts), at the bottom left beside the main menu. */
+      #gpu-notice { position: fixed; left: 12px; bottom: 12px; z-index: 2001; max-width: min(440px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 16px; font-size: 13px; line-height: 1.6; color: #fff; background: var(--card); }
+      #gpu-notice :is(p, ol) { margin: 6px 0; }
+      #gpu-notice ol { padding-left: 20px; }
+      #gpu-notice > div { display: flex; gap: 8px; margin-top: 10px; }
+      #gpu-notice button { padding: 6px 14px; font: inherit; font-weight: 800; color: #fff; border: none; background: #ffffff26; transform: var(--skew); cursor: pointer; }
+      #gpu-notice button:first-child { color: #111; background: var(--pick); }
       #garage-lights { position: fixed; left: 12px; top: 12px; z-index: 2001; display: flex; gap: 2px; padding: 4px; border-radius: 22px; background: #000000d9; }
       #garage-lights button { padding: 8px 14px; color: #fff; font: inherit; font-weight: 700; border: none; border-radius: 18px; background: none; cursor: pointer; }
       #garage-lights button[aria-checked='true'] { color: #000; background: var(--pick); }
