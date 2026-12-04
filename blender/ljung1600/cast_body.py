@@ -302,6 +302,16 @@ MEASURED = {
                              (0.44, 0.770), (0.454, 0.75), (0.488, 0.70), (0.52, 0.65), (0.544, 0.60),
                              (0.572, 0.55), (0.594, 0.50), (0.60, 0.485), (0.595, 0.478), (0.54, 0.478),
                              (0.30, 0.478), (0.0, 0.4785), (-0.02, 0.4785)]),
+    # The recess round the rear screen, which the glass and its rubber lie in and which is black on the car: its
+    # outer edge, where the paint ends, from the middle of its upper edge out, down its side and back along its
+    # lower edge. Drawn by hand by the user on a picture of the source 2026-12-04 (the outermost of three lines,
+    # read back onto the source along the camera's rays; the other two are the rubber's edges, the inner one the
+    # glass's, which 'hatch_glass' is within 10 mm of). The source has a line there 1 mm deep.
+    'hatch_recess': ('rear', [(-0.02, 0.829), (0.0, 0.829), (0.10, 0.828), (0.18, 0.8256), (0.26, 0.822),
+                              (0.34, 0.8175), (0.42, 0.8124), (0.459, 0.810), (0.480, 0.808), (0.504, 0.769),
+                              (0.517, 0.748), (0.541, 0.707), (0.564, 0.668), (0.585, 0.628), (0.604, 0.588),
+                              (0.621, 0.548), (0.637, 0.508), (0.658, 0.4535), (0.60, 0.4525), (0.528, 0.4528),
+                              (0.459, 0.451), (0.34, 0.4505), (0.18, 0.4486), (0.0, 0.4482), (-0.02, 0.4482)]),
     # The tailgate's edge over the tail lamp, 3 mm above the gap along the lamp's upper edge: from the flank
     # round the corner onto the rear face, read off the map unrolled round the corner.
     'lamp_over': (CORNER_VIEW, [(0.735, 0.428), (0.71, 0.4205), (0.69, 0.4195), (0.67, 0.4165), (0.65, 0.4155),
@@ -436,11 +446,16 @@ made += panel(source, seams, 'body_wing', 'paint', WING_VIEW,
       without=['strip', 'repeater'], limit=700, picture=picture('wing'))
 # The tailgate: its left half, from the middle of the roof's rear edge out, down its side seam on the flank, over
 # the tail lamp and down the lamp's inner edge, back along its lower edge to the middle, and up the middle round
-# the number plate's recess and the rear screen. The glass and the recess's flat floor lie in the same part.
+# the number plate's recess and the rear screen's. The glass, the black recess round it (from the paint's edge in
+# to the glass, cast as its own piece: the user, 2026-12-04, with a photograph of the car: too little black round
+# the glass) and the plate's recess's flat floor lie in the same part.
 made += panel(source, seams, 'body_bootlid', 'paint', HATCH_VIEW,
               ['roof_rear', 'hatch_side', 'lamp_over', 'lamp_inner', '-hatch_low', '=hatch_mid_low',
-               ('plate', 0.002, 0.025), '=hatch_mid_bar', '~-hatch_glass', '=-hatch_mid_top'], mirror=True, limit=900,
+               ('plate', 0.002, 0.025), '=hatch_mid_bar', '~-hatch_recess', '=-hatch_mid_top'], mirror=True, limit=900,
               picture=picture('tailgate'))
+made += panel(source, seams, 'body_bootlid', 'black', 'rear',
+              ['hatch_recess', [(0.0, 0.43), (0.0, 0.50)], '~-hatch_glass', [(0.0, 0.77), (0.0, 0.84)]], mirror=True,
+              limit=300)
 made += panel(source, seams, 'body_bootlid', 'glass', 'rear', ['hatch_glass', [(0.0, 0.46), (0.0, 0.80)]],
               mirror=True, rolled=False, order=3, limit=200)
 made += panel(source, seams, 'body_bootlid', 'paint', 'rear', ['plate', [(0.0, 0.45), (0.0, 0.22)]], mirror=True,

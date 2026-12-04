@@ -295,6 +295,11 @@ What the user has asked for on built cars (2026-12-04), so do it from the start:
   Cast as the roof's rolled edge it is a black slot over the glass's moulding ("the door does not reach the
   roof"): lay the band from the roof's brink over that gap and on over the glass, `(-0.020, 0.020)` about the
   glass's edge, and take it down the post behind the glass too.
+- **A black surround round a glass** (a hatch's screen in a recess painted black, 3 to 5 cm wide on the Ljung)
+  is its own piece, cast in black between the paint's edge and the glass: a seam along the recess's outer edge,
+  the paint's opening on that seam, and a ring `[recess, middle, '~-glass', middle]`. Without it the glass has
+  only its moulding round it, and "too little black". The source has two or three faint lines there: ask which
+  is which with one picture, the photos beside it.
 - **A lamp's frame** is laid as a window's moulding, smaller: `(-0.006, 0.004)` about the lens's outline with
   `level=0.006`, on a tree that has the lamp and the panels round it.
 
