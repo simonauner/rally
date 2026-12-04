@@ -39,11 +39,11 @@ height's short waves on lines across the seam, or for a brink the place the heig
 car's two sides. This source's shut lines are 0.1-0.2 mm deep after smoothing, so they are followed in narrow
 ranges read off maps (blender/cast_map.py). Some are PLACED and say so: lines the source does not have.
 
-The source has no colours: they follow photographs of the car. The bonnet's nose and the spoiler, which is the
-boot lid's own top, are painted, the headlamp's lens is clear all the way round the corner and the indicator sits
-in the bumper beside a clear lamp, the panel between the tail lamps is black with the number plate in its recess
-and the lamps at its ends are smoked, with one red field that is lit, the window frames, the door handles and the mirrors are black, and a
-thin black line runs along the flank.
+The source has no colours: they follow photographs of the car. The bonnet's nose and the spoiler, which is the boot
+lid's own top, are painted, the headlamp's lens is clear all the way round the corner and the indicator sits in the
+bumper beside a clear lamp, the panel between the tail lamps is black with the number plate in its recess and the
+lamps at its ends are smoked, with one red field that is lit, the window frames, the door handles and the mirrors
+are black, and a thin black line runs along the flank.
 """
 
 import math
@@ -57,8 +57,8 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cast import (CHUNKS, Source, box, built, collection, joined, laid, met, panel, reference, rested, rod,  # noqa: E402
-                  seam, skinned, solid, turned)
+from cast import (CHUNKS, Source, box, built, chained, collection, joined, laid, met, panel, reference,  # noqa: E402
+                  rested, rod, seam, skinned, solid, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -730,6 +730,27 @@ for side, tag in ((1, '_L'), (-1, '_R')):
 points, faces, edges = laid(tree, REAR_BUMPER_VIEW, [(0.79, 0.05), (0.79, -0.062)], (-0.012, 0.012), 0.003)
 put('body_bumper_rear', 'fog', points, faces, edges)
 put('body_bumper_rear', 'fog', points * [-1, 1, 1], [f[::-1] for f in faces], edges)
+# The windows' black frames, as on photographs: a band along each glass's edge, on the glass, where the source
+# has a moulding as a ridge 2 to 3 cm in from the edge. 22 mm wide round the side windows, 25 mm round the rear
+# screen and 12 mm round the windscreen; each reaches 4 mm out under the edge of the panel beside the glass.
+flat = frame('side', 1)[1]
+for side, tag in ((1, '_L'), (-1, '_R')):
+    for name, line in (('body_door', 'door_glass'), ('body_quarter', 'quarter_glass')):
+        put(name + tag, 'black', *laid(tree, 'side', flat(seams[line])[0], (-0.022, 0.004), 0.0015, side, closed=True,
+                                       sink=0.003, follow=0.002))
+# The screens' are each the left half of the band round the glass, seen from above, and its mirror image.
+flat = frame('top', 1)[1]
+SCREENS = (('body_screen', 0.012, ('screen_lower', '-screen_side', '-screen_top', [(0.0, 0.0), (0.0, 0.63)])),
+           ('body_backlight', 0.025, ('back_top', 'back_side', '-back_low', [(0.0, -2.20), (0.0, -1.34)])))
+for name, wide, lines in SCREENS:
+    round_it = [(np.array(line, float), 0) if isinstance(line, list) else
+                (flat(seams[line.lstrip('-')])[0][::-1 if line.startswith('-') else 1], 1) for line in lines]
+    path = chained(round_it)[0]
+    path = path[path[:, 0] > 1e-6]
+    path = np.vstack([path[:1] * [0, 1], path, path[-1:] * [0, 1]])
+    points, faces, edges = laid(tree, 'top', path, (-wide, 0.004), 0.0015, half=True, sink=0.003, follow=0.002)
+    put(name, 'black', points, faces, edges)
+    put(name, 'black', points * [-1, 1, 1], [f[::-1] for f in faces], edges)
 # The notch between the front bumper's top and the lamps, the grille and the wings' front ends over it, 2 cm high
 # and up to 10 cm deep on the source: a black wall along its upper brink, 4 mm in, from under the bumper's shelf
 # up to the lenses' and the wings' lower edge, so that nobody sees in over the bumper.
@@ -994,11 +1015,14 @@ for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinke
     part.location = at
 # The rim, as blender/rim.py measures the source's on circles round the axle: its face at each radius, how much of
 # each circle is spoke, and from that one spoke repeated, with the hub, the lip, the barrel and a plate behind.
-# The source's rim has 20 straight spokes, 16 to 20 degrees apart about that middle, 15 mm deep here (at the
-# usual 30 mm the windows between them, which are shallow at their inner ends, were half closed). It is measured
-# where the source's wheel is. White, as on photographs.
+# The source's rim has 20 thin spokes from a hub 6 cm in radius out to the lip, 16 to 20 degrees apart about
+# that middle and joined in pairs at the hub. They are built as 20 alike, 6 mm deep: the windows between them
+# are that shallow at their inner ends, and with deeper spokes the hub came out as a disc 11 cm in radius with
+# stubs round it (at 15 mm), or the windows half closed (at the usual 30 mm). Cut as the source's own windows
+# (windows=True, 10 repeats) the hub was as large, and at this depth two windows crossed. It is measured where
+# the source's wheel is. White, as on photographs.
 wheel = bpy.data.objects['wheel']
-rim(load(args[0]), 20, 'white', BEAD, TYRE[0][1] - SOURCE[0], thick=0.015)
+rim(load(args[0]), 20, 'white', BEAD, TYRE[0][1] - SOURCE[0], thick=0.006)
 wheel.location = Vector(blender(FRONT)[0])
 wheel.data.attributes['lip'].data.foreach_set('value', [True] * len(wheel.data.polygons))  # none of it is a cast surface
 wheel.data.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.data.vertices))
