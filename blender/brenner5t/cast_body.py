@@ -227,7 +227,9 @@ MEASURED = {
                             (0.733, 0.42), (0.736, 0.47), (0.742, 0.51), (0.752, 0.54)]),
     # Where the roof ends and the A-pillar starts, from the windscreen's upper corner out to the door's glass.
     # PLACED, not measured: the roof is cast from above and the pillar from ahead, and here both see the surface.
-    'pillar_top': ('top', [(0.46, -0.028), (0.50, -0.045), (0.54, -0.055), (0.58, -0.065), (0.63, -0.078)]),
+    # It starts 2 cm in on the glass, so that it crosses the windscreen's upper edge wherever that is made fair.
+    'pillar_top': ('top', [(0.44, -0.0195), (0.46, -0.028), (0.50, -0.045), (0.54, -0.055), (0.58, -0.065),
+                           (0.63, -0.078)]),
     # The windscreen's glass, read off a map from above: its upper edge (a groove 0.1-0.3 mm deep, followed) from
     # the car's middle out to its upper corner; from that corner down its side, the inner of two grooves 12 mm
     # apart, to its lower corner; and its lower edge, 4 cm up the glass from where sections along the car show it
@@ -419,7 +421,13 @@ class Even(Source):
 
 # A seam's points follow it within a millimetre: each is triangles in two panels' rolled edges.
 SEAM = 0.001
-seams = {name: seam(source, line[0], line[1], corners=len(line) > 2, tolerance=SEAM) for name, line in MEASURED.items()}
+# The lines that are straight or one even curve on the car, and how far each may leave what was measured to be
+# that (cast.py's seam(fair=)): the windows' edges and the lines the panels beside the glass end on.
+FAIR = dict.fromkeys(['door_glass', 'quarter_glass', 'belt', 'cant_rail', 'glass_front', 'post_front', 'post_rear',
+                      'cpillar_glass', 'screen_top', 'screen_side', 'screen_lower', 'back_top', 'back_side',
+                      'back_low'], 0.004)
+seams = {name: seam(source, line[0], line[1], corners=len(line) > 2, tolerance=SEAM, fair=FAIR.get(name))
+         for name, line in MEASURED.items()}
 seams.update({name: seam(source, view, points, corners=True, tolerance=SEAM) for name, (view, points) in WITHOUT.items()})
 MEASURED.update(WITHOUT)
 # The rear bumper's lower edge runs across the cut-out for the tail pipes, where the source has no bumper and the
