@@ -45,7 +45,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, box, built, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
-                  rested, rod, seam, sheet, skinned, solid, turned)
+                  rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, inside, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -543,6 +543,9 @@ lid.attributes['bridged'].data.foreach_set('value', marks | over)
 # or uneven to follow (mouldings, handles, the grille's bars), and where it has nothing to measure (the car's
 # underside); the mirrors, the wheel and the Turbo's wing are measured on the source in their own ways. All of it
 # is marked as standing off the source, and blender/cast_check.py measures only its mesh.
+# The screens' glass lies lower than the panels round it, by the height of the moulding that sits on its edge
+# against them; the source has glass and panels in one surface (cast.py's sunk()).
+sunk(('body_screen', 'body_backlight'))
 tree = rested(dict.fromkeys(o for o in made if o.name.startswith('body')))
 parts = {}
 
@@ -607,23 +610,27 @@ def across_car(name, view, line):
     """A moulding round a glass across the car: laid along the left half of its edge, from the car's middle and
     back to it, and mirrored, so that the two halves are the same."""
     line = np.array([p for p in line if p[0] > 1e-6])
-    points, faces, _ = laid(tree, view, np.vstack([(0.0, line[0][1]), line, (0.0, line[-1][1])]), *MOULDING, half=True)
+    points, faces, _ = laid(tree, view, np.vstack([(0.0, line[0][1]), line, (0.0, line[-1][1])]), *MOULDING, half=True,
+                            level=0.006)
     put(name, 'black', points, faces)
     put(name, 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
 
 
-# The mouldings round the windows: a black band 18 mm wide and 4 mm proud on the panels round each glass, from
-# 3 mm outside the glass's edge.
-MOULDING = ((0.003, 0.021), 0.004)
+# The mouldings round the windows: a black band 18 mm wide over each glass's edge, against the panel beside the
+# glass and level with it (laid()'s `level`: a moulding is anchored on the sheet metal), with its foot 7 or 8 mm
+# on under that panel. (It lay on the panels, from 3 mm outside the glass and 4 mm proud of both.)
+MOULDING, SIDE = ((-0.018, 0.007), 0.0), ((-0.018, 0.008), 0.0)
 flat = {view: frame(view, 1)[1] for view in ('front', 'top', 'side')}
 across_car('body_screen', 'front', np.vstack([flat['front'](seams['screen_upper'])[0],
                                               flat['front'](seams['screen_lower'])[0][1:]]))
 across_car('body_backlight', 'top', np.vstack([flat['top'](seams['backlight_upper'])[0],
                                                flat['top'](seams['backlight_lower'])[0][1:]]))
 for side, tag in ((1, '_L'), (-1, '_R')):
-    put('body_door_front' + tag, 'black', *laid(tree, 'side', flat['side'](seams['door_glass'])[0], *MOULDING, side, closed=True))
+    put('body_door_front' + tag, 'black', *laid(tree, 'side', flat['side'](seams['door_glass'])[0], *SIDE, side, closed=True,
+                                                level=0.010))
     for glass in ('rear_glass', 'tri_glass'):
-        put('body_door_rear' + tag, 'black', *laid(tree, 'side', flat['side'](seams[glass])[0], *MOULDING, side, closed=True))
+        put('body_door_rear' + tag, 'black', *laid(tree, 'side', flat['side'](seams[glass])[0], *SIDE, side, closed=True,
+                                                   level=0.010))
 
 # The door mirrors, loose parts as in the game, measured on the source as sections along the mirror, from the
 # door outwards (as the Ljung's). A section is the housing's front face seen from the front, its flat top and
