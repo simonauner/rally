@@ -779,12 +779,20 @@ for name, edge in (('body_screen', ('screen_upper', 'screen_lower')), ('body_bac
             i, t, j, _ = hit
             corner = lines[k][i] + t * (lines[k][i + 1] - lines[k][i])
             lines[k], lines[k + 1] = np.vstack([lines[k][:i + 1], corner]), np.vstack([corner, lines[k + 1][j + 1:]])
-    line = np.vstack(lines)
-    line = line[line[:, 0] > 1e-6]
-    points, faces, _ = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line, (0.0, line[-1][1])]), *MOULDING, half=True,
-                            sink=0.003, follow=0.002, level=0.006)
-    put(name, 'black', points, faces)
-    put(name, 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
+    if name == 'body_screen':
+        # None along the windscreen's foot, where the glass goes down behind the bonnet's edge (the user,
+        # 2026-12-04: "behövs ingen list nedtill i framrutan, ser konstigt ut"): from the car's middle along
+        # the roof and down the pillar to its foot, the glass on the path's left.
+        line = lines[0][lines[0][:, 0] > 1e-6]
+        points, faces, ends = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line]), (-MOULDING[0][1], -MOULDING[0][0]),
+                                   0.0, sink=0.003, follow=0.002, level=-0.006)
+    else:
+        line = np.vstack(lines)
+        line = line[line[:, 0] > 1e-6]
+        points, faces, ends = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line, (0.0, line[-1][1])]), *MOULDING,
+                                   half=True, sink=0.003, follow=0.002, level=0.006)
+    put(name, 'black', points, faces, ends)
+    put(name, 'black', points * [-1, 1, 1], [f[::-1] for f in faces], ends)
 # The bonnet's two vents: a raised painted frame round a black slot, seen from above.
 vent = [(0.36, 1.50), (0.565, 1.42), (0.565, 1.33), (0.36, 1.425)]
 for side in (1, -1):
