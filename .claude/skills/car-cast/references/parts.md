@@ -291,10 +291,13 @@ What the user has asked for on built cars (2026-12-04), so do it from the start:
   with the windscreen's mouldings in `more`, 12 mm proud, from 12 mm over the glass's lower edge at the pivot to
   28 mm at the tip. A bright strip in the moulding comes through a bar that crosses it this flat: start the
   wiper over the strip's upper side instead (the Henry 1800, from 20 mm).
-- **A door without a frame** has a seal between its glass and the roof, 12 to 17 mm wide on the Hoshi's source.
-  Cast as the roof's rolled edge it is a black slot over the glass's moulding ("the door does not reach the
-  roof"): lay the band from the roof's brink over that gap and on over the glass, `(-0.020, 0.020)` about the
-  glass's edge, and take it down the post behind the glass too.
+- **A door without a frame** has a seal between its glass and the roof, one centimetre of black on photographs
+  of the Hoshi. Put the glass's edge 5 mm inside the pillar's crest and the roof's brink (the Hoshi's recipe
+  derives it from those two seams, `under_the_seal()`), roll the pillar's and the roof's edges there in black
+  (`'~seam'`, or `(seam, 0.0, depth, True)` where a gap would knot the rim), and lay the seal from 2 mm in under
+  that edge to 5 mm in over the glass. With the glass 12 to 17 mm short of the brink, the gap was a black slot
+  ("the door does not reach the roof"), and a band over it and on over the glass was 4 cm wide ("heavy"). Take
+  the band down the post behind the glass too.
 - **A black surround round a glass** (a hatch's screen in a recess painted black, 3 to 5 cm wide on the Ljung)
   is its own piece, cast in black between the paint's edge and the glass: a seam along the recess's outer edge,
   the paint's opening on that seam, and a ring `[recess, middle, '~-glass', middle]`. Without it the glass has

@@ -155,6 +155,7 @@ MEASURED = {
     # on a sheet 2026-12-03 (12 mm under the crest of the seal along the pillar and the roof, which is as far as
     # the source's glass is even; behind the sheet's edge at z = -0.35 the line is run on that far under the
     # roof's brink), and down the front edge of the post between the two side windows (a step of 12 mm).
+    # under_the_seal() below moves its edge up the pillar and under the roof to 5 mm inside the crest and the brink.
     'door_glass': ('side', [(-0.571, 0.4375), (-0.54, 0.4365), (-0.46, 0.4340), (-0.38, 0.4315), (-0.30, 0.4280),
                             (-0.22, 0.4270), (-0.14, 0.4240), (-0.06, 0.4220), (0.02, 0.4215), (0.14, 0.4160),
                             (0.26, 0.4100), (0.38, 0.4040), (0.445, 0.4010), (0.43, 0.4102), (0.40, 0.4327),
@@ -487,6 +488,34 @@ class Even(Source):
         return np.where(np.isnan(h), other, np.where(np.isnan(other), h, (h + other) / 2))
 
 
+def under_the_seal(gap):
+    """The door's glass with its edge up the A-pillar and under the roof `gap` inside the pillar's crest and the
+    roof's brink, as the seal there is one centimetre of black on photographs of the car: the glass was drawn
+    12 mm under the crest and lay 17 mm under the brink, the seal over that gap and on over the glass was 4 cm
+    wide, and the user asked for the glass moved up (2026-12-04). The belt and the post's edge are as drawn."""
+    flat = frame('side', 1)[1]
+    crest, rail = (flat(seam(deck, *MEASURED[name][:2]))[0] for name in ('pillar_crest', 'cant_rail'))
+    crest, rail = crest[np.argsort(-crest[:, 0])], rail[np.argsort(-rail[:, 0])]  # from the pillar's foot back
+    brink = np.vstack([crest[crest[:, 0] > rail[0, 0] + 0.01], rail])
+    even = np.stack([np.convolve(np.pad(brink[:, k], 4, mode='edge'), (np.poly1d([0.5, 0.5]) ** 8).coeffs, mode='valid')
+                     for k in range(2)], axis=1)  # the crest runs into the brink with a jog of some millimetres
+    brink[4:-4] = even[4:-4]
+    way = np.gradient(brink, axis=0)
+    upper = brink + gap * np.stack([-way[:, 1], way[:, 0]], axis=1) / np.linalg.norm(way, axis=1)[:, None]
+    drawn = np.array(MEASURED['door_glass'][1])
+    post = drawn[-3, 0]  # the glass's rear edge, down the post
+    hit = crossing(upper, np.array(MEASURED['belt'][1]))
+    assert hit, "the door glass's edge up the pillar does not come down to the belt"
+    tip = upper[hit[0]] + hit[1] * (upper[hit[0] + 1] - upper[hit[0]])
+    upper = upper[hit[0] + 1:]
+    upper = upper[upper[:, 0] > post + 0.02][::6]  # a point every 3 cm, as it was drawn
+    belt = drawn[:drawn[:, 0].argmax()]
+    return [tuple(q) for q in np.vstack([belt[belt[:, 0] < tip[0] - 0.02], tip, upper,
+                                         (post, np.interp(post, brink[::-1, 0], brink[::-1, 1]) - gap), drawn[-2:]]).round(4)]
+
+
+SEAL = 0.005
+MEASURED['door_glass'] = ('side', under_the_seal(SEAL), True)
 seams = {name: seam(deck, line[0], line[1], corners=len(line) > 2) for name, line in MEASURED.items()}
 seams.update({name: seam(deck, view, points, corners=True) for name, (view, points) in WITHOUT.items()})
 # The bands that have one width on the car, each between two seams (cast.py's banded()), measured from the edge
@@ -534,6 +563,8 @@ made += panel(source, seams, 'body_cowl', 'black', 'top', ['cowl_front', '-scree
 # it, that end on the lines between them without a rolled edge, so that no seam shows there. blender/cast_check.py's
 # `split` fails the part for the line between the roof and each quarter panel, across the top of the C-pillar: the
 # roof is seen from above and the quarter panel from the side, and no one view sees both, so that line stays.
+# The pillar's edge at its crest is rolled in black, as the roof's over the door is: it is the seal's side, and in
+# paint it showed as a red strip between the seal and the door's glass once the glass came up to it.
 # The roof and the A-pillars, seen from above, in one piece: its left half, from the middle of its rear edge
 # forwards to the windscreen, out along it and down its drawn edge, where its edge is the black seal, to the
 # pillar's foot, across the end of the cowl to the wing and back along the wing's edge, up the crest of the seal,
@@ -544,7 +575,7 @@ made += panel(source, seams, 'body_cowl', 'black', 'top', ['cowl_front', '-scree
 # showed: blender/cast_check.py's `split`.)
 made += panel(source, seams, 'body_shell', 'paint', 'top',
               [[(0.0, -1.01), (0.0, -0.03)], '~screen_top', '~screen_side', 'pillar_toe', '-bonnet_side',
-               ('pillar_crest', 0.0, 0.03), '~cant_rail', ('cpillar_top', 0.0, 0.0), ('-roof_rear', 0.0, 0.012)],
+               ('pillar_crest', 0.0, 0.03, True), '~cant_rail', ('cpillar_top', 0.0, 0.0), ('-roof_rear', 0.0, 0.012)],
               mirror=True, sunk=0.02, tolerance=0.002, limit=850, picture=picture('roof'))
 # The hatch, seen from above: its left half, from the roof back along its seam to the wing's fairing, round that
 # to the blade's leading edge and along it to the middle, and back up the middle round the glass, where its edge is
@@ -854,11 +885,13 @@ put('body_bootlid', 'black', points, faces)
 put('body_bootlid', 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
 # Round the side windows, 20 mm wide. The door's glass ends in a tip ahead of the mirror's foot, narrower than
 # the band: the band is cut across it at z = 0.40. Along the belt it lies on the glass from the door's edge. Up
-# the A-pillar and back under the roof the door has no frame, and its glass ends 12 to 17 mm short of the pillar's
-# crest and the roof's brink, the seal's width on the source: there the band is the seal, from the brink over that
-# gap and 20 mm in over the glass (the user, 2026-12-04: the door did not reach the roof; the gap showed as a
-# black slot over the band). It turns down the post between the windows along the glass's rear edge, and the
-# quarter window's band goes all round its glass, along the post too (the post had no moulding).
+# the A-pillar and back under the roof the door has no frame, and its glass ends SEAL inside the pillar's crest
+# and the roof's brink (under_the_seal()): there the band is the seal, one centimetre of black from 2 mm in under
+# the crest and the brink, whose own edge is its outer edge, to 5 mm in over the glass (the user, 2026-12-04:
+# the door did not reach the roof, the gap showing as a black slot over the band; then, with the seal 4 cm wide
+# over a gap of 12 to 17 mm, that it was heavy). It turns down the post between the windows along the glass's
+# rear edge, and the quarter window's band goes all round its glass, along the post too (the post had no
+# moulding).
 edge = np.array(MEASURED['door_glass'][1][:-2])  # without its edge down the post
 tip = edge[:, 0].argmax()
 low, up = edge[:tip + 1], edge[tip:][::-1]
@@ -869,7 +902,7 @@ cut = len(low[low[:, 0] < 0.40]) + 1
 belt, seal = door[:cut], np.vstack([door[cut:], (-0.566, 0.60), (-0.566, 0.4375)])
 for side, tag in ((1, '_L'), (-1, '_R')):
     put('body_door' + tag, 'black', *laid(tree, 'side', belt, (-0.002, 0.020), 0.003, side, follow=0.002))
-    put('body_door' + tag, 'black', *laid(tree, 'side', seal, (-0.020, 0.020), 0.0, side, follow=0.002, level=-0.012))
+    put('body_door' + tag, 'black', *laid(tree, 'side', seal, (-SEAL - 0.002, 0.005), 0.0, side, follow=0.002, level=-0.012))
     put('body_shell', 'black', *laid(tree, 'side', MEASURED['quarter_glass'][1], (-0.020, 0.002), 0.0, side, closed=True,
                                      follow=0.002, level=0.010))
 # The wipers, seen from above, roughly where the source has them: both lie along the screen's foot and point to the
