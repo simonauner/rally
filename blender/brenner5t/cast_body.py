@@ -57,8 +57,8 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cast import (CHUNKS, Source, box, built, chained, collection, joined, laid, met, panel, reference,  # noqa: E402
-                  rested, rod, seam, skinned, solid, turned)
+from cast import (CHUNKS, Source, banded, box, built, chained, collection, joined, laid, met, panel,  # noqa: E402
+                  reference, rested, rod, seam, skinned, solid, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -430,6 +430,10 @@ FAIR = dict.fromkeys(['door_glass', 'quarter_glass', 'belt', 'cant_rail', 'glass
                       'back_low', 'pillar_edge'], 0.004)
 seams = {name: seam(source, line[0], line[1], corners=len(line) > 2, tolerance=SEAM, fair=FAIR.get(name))
          for name, line in MEASURED.items()}
+# The bands that have one width on the car, each between two seams (cast.py's banded()): the painted A-pillar
+# and the black post between the side windows.
+banded(seams, 'the A-pillar', 'screen_side', 'pillar_edge')
+banded(seams, 'the post between the side windows', 'post_front', 'post_rear')
 seams.update({name: seam(source, view, points, corners=True, tolerance=SEAM) for name, (view, points) in WITHOUT.items()})
 MEASURED.update(WITHOUT)
 # The rear bumper's lower edge runs across the cut-out for the tail pipes, where the source has no bumper and the
