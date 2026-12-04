@@ -58,7 +58,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (CHUNKS, Source, banded, box, built, chained, collection, joined, laid, met, panel,  # noqa: E402
-                  reference, rested, rod, seam, skinned, solid, turned)
+                  reference, rested, rod, seam, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -617,19 +617,10 @@ for point in ((0.776, -0.200, -0.520), (0.786, 0.412, -0.573), (0.744, 0.419, 0.
 # mirrors), the wheel, which is measured in its own way, and the car's underside. All of it but the
 # mirrors is marked as standing off the source, and blender/cast_check.py measures only its mesh.
 # The screens' glass lies lower than the roof and the pillars round it, by the height of the rubber that sits on
-# its edge against them. The source has glass and panels in one surface, so each glass, cast on it, is moved SUNK
-# in along its own normals here, before its frame is laid over its edge. The panels' black edges round it are a
+# its edge against them. The source has glass and panels in one surface, so each glass, cast on it, is moved 4 mm
+# in along its own normals here (cast.py's sunk()), before its frame is laid over its edge. The panels' black edges round it are a
 # centimetre deep and close the step.
-SUNK = 0.004
-for name in ('body_screen', 'body_backlight'):
-    glass = bpy.data.objects[name]
-    co = np.array([v.co for v in glass.data.vertices]) - SUNK * np.array([v.normal for v in glass.data.vertices])
-    glass.data.vertices.foreach_set('co', co.ravel())
-    glass.data.update()
-    start = 0  # built() makes an object anew of what CHUNKS keeps when a part is added to it
-    for chunk in CHUNKS[name]:
-        chunk[0][:] = co[start:start + len(chunk[0])]
-        start += len(chunk[0])
+sunk(('body_screen', 'body_backlight'))
 tree = rested(dict.fromkeys(o for o in made if o.name.startswith('body')))
 parts = {}
 
