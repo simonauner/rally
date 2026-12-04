@@ -196,7 +196,7 @@ async function main() {
   document.getElementById('keys')!.hidden = false;
 
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL });
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL, powerPreference: 'high-performance' });
   await renderer.init();
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);

@@ -87,8 +87,9 @@ async function main() {
   }
 
   const canvas = document.getElementById('view') as HTMLCanvasElement;
+  // A laptop's discrete GPU over its integrated one; the browser may still pick by the OS's setting.
   // ?perf shows where the frame time goes (perf.ts). ?nomsaa, ?noshadows and ?dpr=0.5 each switch off one cost, to see what it was.
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: !query.has('nomsaa'), forceWebGL, trackTimestamp: query.has('perf') });
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: !query.has('nomsaa'), forceWebGL, trackTimestamp: query.has('perf'), powerPreference: 'high-performance' });
   try {
     await renderer.init();
   } catch (e) {
