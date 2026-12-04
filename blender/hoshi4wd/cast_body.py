@@ -76,9 +76,6 @@ REAR_BUMPER_VIEW = ('round', 0.45, 2.25, 0.33, -1)
 # The view the rear bumper's upper face is seen in: from the side, tipped 45 degrees up and turned 60 degrees
 # towards the rear.
 REAR_TOP_VIEW = ('tilt', 45, 60)
-# The view the A-pillars are seen in: from the side, tipped 45 degrees up and turned 60 degrees towards the front,
-# which is the way the windscreen faces along its side edge.
-PILLAR_VIEW = ('tilt', 45, -60)
 # The view the top of the wing's posts is seen in: from the side, tipped 60 degrees up.
 POST_VIEW = ('tilt', 60)
 # The view the quarter panels are seen in: from the side, tipped 30 degrees up and turned 40 degrees towards the
@@ -168,18 +165,16 @@ MEASURED = {
                             (-0.23, 0.7290), (-0.26, 0.7330), (-0.29, 0.7355), (-0.32, 0.7372), (-0.37, 0.7400),
                             (-0.43, 0.7430), (-0.49, 0.7445), (-0.55, 0.7450), (-0.571, 0.7450), (-0.572, 0.60),
                             (-0.571, 0.4375)], True),
-    # The roof's edge over the door's glass: that brink, 4 mm up it, on the roof. The first point runs it on down
-    # the A-pillar (seen from above it meets the windscreen's corner there, at z = -0.045); the last is where the roof is cut off from the quarter panel (see 'cpillar_top').
-    'cant_rail': ('side', [(0.0, 0.6810), (-0.09, 0.7205), (-0.15, 0.7310),
+    # The roof's edge over the door's glass: that brink, 4 mm up it, on the roof, from where the A-pillar's crest
+    # runs into it; the last point is where the roof is cut off from the quarter panel (see 'cpillar_top').
+    'cant_rail': ('side', [(-0.09, 0.7205), (-0.15, 0.7310),
                            (-0.21, 0.7415), (-0.27, 0.7495), (-0.31, 0.7535), (-0.37, 0.7570), (-0.43, 0.7600),
                            (-0.49, 0.7615), (-0.55, 0.7620), (-0.61, 0.7625), (-0.67, 0.7605), (-0.73, 0.7555),
                            (-0.79, 0.7490), (-0.85, 0.7370), (-0.91, 0.7195), (-0.97, 0.6995), (-1.00, 0.6915)]),
     # The A-pillar. On the source it is no panel, only the crest of the seal between the windscreen and the door's
     # glass, so its edges were drawn by hand on two sheets 2026-12-03: the windscreen's edge 5-6 cm inside the
     # crest (below), and the door's glass 12 mm under it (above). The pillar is cast between the two, across the
-    # crest. Its upper end, where the roof takes over: a cut from the windscreen's upper corner, as drawn, out to
-    # the roof's edge over the door's glass. PLACED.
-    'pillar_top': ('top', [(0.515, -0.045), (0.545, -0.066), (0.575, -0.090), (0.600, -0.110)]),
+    # crest, in one piece with the roof.
     # The crest itself, from the pillar's foot on the wing up to the roof's edge: a ridge 1-3 mm high, followed,
     # and at its two ends run on along the lines it joins.
     'pillar_crest': ('top', [(0.784, 0.47), (0.772, 0.44), (0.7605, 0.41), (0.7505, 0.38), (0.7405, 0.35),
@@ -531,22 +526,21 @@ made += panel(source, seams, 'body_cowl', 'black', 'top', ['cowl_front', '-scree
               mirror=True, order=3, joins=False, limit=120)
 # The roof, the A-pillars and the quarter panels are one part, 'body_shell', as on the car, where they are one
 # pressing down to the sill (asked for 2026-12-03, after a photograph): cast as pieces, each in the view that sees
-# it, that end on the lines between them without a rolled edge, so that no seam shows there.
-# The roof, seen from above: its left half, from the middle of its rear edge forwards to the windscreen, out along
-# it to the screen's corner, across the top of the A-pillar and back along the roof's edge over the door's glass,
-# where its edge is the black seal, and across the top of the C-pillar to the hatch. Over the hatch it ends on a
-# brink and its edge goes 12 mm down.
+# it, that end on the lines between them without a rolled edge, so that no seam shows there. blender/cast_check.py's
+# `split` fails the part for the line between the roof and each quarter panel, across the top of the C-pillar: the
+# roof is seen from above and the quarter panel from the side, and no one view sees both, so that line stays.
+# The roof and the A-pillars, seen from above, in one piece: its left half, from the middle of its rear edge
+# forwards to the windscreen, out along it and down its drawn edge, where its edge is the black seal, to the
+# pillar's foot, across the end of the cowl to the wing and back along the wing's edge, up the crest of the seal,
+# where it ends on a brink and its edge goes 3 cm down, past the door's glass, so that nobody sees in between the
+# two from the front, back along the roof's edge over the door's glass, where its edge is the black seal again,
+# and across the top of the C-pillar to the hatch. Over the hatch it ends on a brink and its edge goes 12 mm
+# down. (The pillars were cast apart, from ahead, and met the roof along a placed line across their top, which
+# showed: blender/cast_check.py's `split`.)
 made += panel(source, seams, 'body_shell', 'paint', 'top',
-              [[(0.0, -1.01), (0.0, -0.03)], '~screen_top', ('pillar_top', 0.0, 0.0), '~cant_rail',
-               ('cpillar_top', 0.0, 0.0),
-               ('-roof_rear', 0.0, 0.012)], mirror=True, sunk=0.02, tolerance=0.002, limit=700, picture=picture('roof'))
-# An A-pillar, in the same part: from the windscreen's drawn edge, where its edge is the black seal, down to its
-# foot, across the end of the cowl to the wing and back along the wing's edge, up the crest of the seal and across its upper end, where the roof takes over. Along the crest
-# it ends on a brink and its edge goes 3 cm down, past the door's glass, so that nobody sees in between the two
-# from the front.
-made += panel(source, seams, 'body_shell', 'paint', PILLAR_VIEW,
-              ['~screen_side', 'pillar_toe', '-bonnet_side', ('pillar_crest', 0.0, 0.03), ('-pillar_top', 0.0, 0.0)],
-              two_sides=True, limit=140)
+              [[(0.0, -1.01), (0.0, -0.03)], '~screen_top', '~screen_side', 'pillar_toe', '-bonnet_side',
+               ('pillar_crest', 0.0, 0.03), '~cant_rail', ('cpillar_top', 0.0, 0.0), ('-roof_rear', 0.0, 0.012)],
+              mirror=True, sunk=0.02, tolerance=0.002, limit=850, picture=picture('roof'))
 # The hatch, seen from above: its left half, from the roof back along its seam to the wing's fairing, round that
 # to the blade's leading edge and along it to the middle, and back up the middle round the glass, where its edge is
 # the black seal. The glass is cast in the same part.
@@ -555,6 +549,8 @@ made += panel(deck, seams, 'body_bootlid', 'paint', 'top',
                '~-hatch_glass', [(0.0, -1.03), (0.0, -0.99)]], mirror=True, limit=700, picture=picture('hatch'))
 made += panel(deck, seams, 'body_bootlid', 'glass', 'top', ['hatch_glass', [(0.0, -1.94), (0.0, -1.0)]], mirror=True,
               rolled=False, order=3, limit=200)
+# (`split` fails the hatch for the line between the two, under the blade's leading edge: the shelf is one even
+# surface where the source is a web and holes, and the hatch ahead of it is the source's, so they are two pieces.)
 # The shelf under the wing's blade, in the same part: one even surface from the blade's leading edge back to the
 # deck's rear edge (the source has a web between blade and deck in the car's middle, and holes, under there). Of
 # order 2: the deck falls 4 cm from the car's middle to the posts, and a plane stood 2 cm proud of it at its outer
