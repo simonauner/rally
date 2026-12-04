@@ -676,6 +676,9 @@ def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pai
     if mirror:
         verts[plain, 0] = 0  # the middle's points lie on it within what the view's surface is off: put them on it
         middle = np.abs(verts[:, 0]) < 1e-6
+        # A triangle with all three points on the middle is a sliver along it that has been folded flat into the
+        # middle's plane: its mirror image lies in it, face to face. The triangle beside it ends on the middle.
+        faces = [f for f in faces if not middle[list(f)].all()]
         twin = np.where(middle, np.arange(len(verts)), len(verts) + np.cumsum(~middle) - 1)
         verts = np.vstack([verts, (verts * [-1, 1, 1])[~middle]])
         bridged = np.concatenate([bridged, bridged[~middle]])
