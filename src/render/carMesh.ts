@@ -229,6 +229,7 @@ const PALETTE: Record<string, THREE.Color> = {
   tail: TAIL,
   reverse: REVERSE,
   fog: new THREE.Color(0x8a1414), // a rear fog lamp's red lens, which is not lit
+  smoked: new THREE.Color(0x331717), // a smoked tail lamp's lens round its lit field
   plate: PLATE,
   gold: new THREE.Color(0xc9a243),
   rubber: new THREE.Color(0x242424),

@@ -25,7 +25,8 @@ name decides what it is:
   The recipe moves the loose parts' origins at its end; add every loose part you make to that loop.
 - Material names are the game's palette: `paint` (the car's colour, with decals), `glass`, `black`, `dark`,
   `chrome`, `lamp` (glows with the headlights), `amber`, `tail` (glows, brighter under braking), `reverse`,
-  `fog` (a rear fog lamp's red lens, which does not glow), `plate`, `rubber`, `gold`, `white`. An unknown name throws when the car loads. `blender/cast.py`'s `COLOURS` must
+  `fog` (a rear fog lamp's red lens, which does not glow), `smoked` (a smoked tail lamp's lens round its `tail`
+  field), `plate`, `rubber`, `gold`, `white`. An unknown name throws when the car loads. `blender/cast.py`'s `COLOURS` must
   have every name a recipe uses.
 - The game computes normals per vertex; edges marked sharp in the mesh become creases. Panels' rims are sharp
   already.
