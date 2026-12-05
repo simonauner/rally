@@ -149,8 +149,11 @@ them on a map).
 
 **Flares** — `'side'`, `pair=True`, black plastic: between the flare's outer edge on the panels (shared with wing,
 sill and quarter) and the arch's opening from `cast_wheel.py`, where the edge is a brink rolled 25 mm in,
-`('arch_front', 0.002, 0.025)`. The outer seam runs on down the bumper's end, so the flare covers the strip
-between the bumper and the wheel. A flare rises out of the panel in a fillet, so its seam is never flush: the
+`('arch_front', 0.002, 0.025)`. On the Ljung the outer seam runs on down the bumper's end, so the flare covers the
+strip between the bumper and the wheel. Not every car's does: the Corbeau's flares stop at the bumpers, and the
+bumpers and the valance reach to the arch's lip. Look at the photographs for where a flare ends before running it
+down. A flare's outer edge often has no groove: find it on rays from the wheel's middle, where the fall from the
+flare's crown into the panel ends (the Corbeau's: 6.6 cm outside the lip at the front, 7.2 at the rear). A flare rises out of the panel in a fillet, so its seam is never flush: the
 check fails `flush` there by 2 to 5 mm, by design.
 
 ## Lamps

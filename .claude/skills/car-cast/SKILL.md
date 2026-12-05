@@ -40,7 +40,9 @@ variable. The system's `python3` has no numpy: do array work in Blender's Python
 - **Measure, don't guess; where you can't measure, ask.** A seam that the source shows as a groove is measured. A
   seam it does not show (no groove, two edges side by side, hidden behind a part) is the user's to draw: give
   them a sheet and read their line back (references/measuring.md). The user has drawn bonnet edges, a windscreen's
-  outline and both side windows this way, and it took them minutes. A guessed seam costs a rebuild later.
+  outline and both side windows this way, and it took them minutes. A guessed seam costs a rebuild later. A seam
+  you place yourself is held against the photographs to its ends, and no other part ends along it: the check
+  cannot see a panel that lies on the source over its neighbour's place.
 - **Look at the pictures before you report.** Numbers passed while headlamps were buried in the grille and a
   panel had a flap hanging off its middle. Render after every round and actually look (references/method.md).
 - **Report the check as it is.** `blender/cast_check.py` will fail lines on a good car (a flat grille over slats,

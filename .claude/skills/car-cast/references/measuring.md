@@ -118,6 +118,13 @@ echo "front_bumper_brink ('round',0.63,1.84,0.075,1) second -0.12 -0.055 0.02 1.
 $B -b --factory-startup -P blender/cast_follow.py -- $S/source/source.blend $S/q.txt | grep -E "^##|^  "
 ```
 
+A seam on a part that turns a corner (a lamp unit's split, a bumper's joint) is followed in a plain view that sees
+it square (`front`, `side`), not only in the unrolled one, and its seam is drawn over a map in that plain view
+before it is used. The Corbeau's lamp split was followed in the front's unrolled view as a 5-7 mm `rise`, which was
+the indicator lens's own proud edge; seen from 35 degrees it looked right, and straight from the front it lay up
+to 1.8 cm off the groove and leaned the other way. Compare with the source from the directions a player sees the
+car: straight from the front, the side and behind, as well as from the corners.
+
 It prints each point with the signal there, and the points as a list for `MEASURED`. A signal that falls to a
 tenth of its neighbours' (here from 25 mm to 2 mm past 0.72, where the bumper turns the corner and its top
 fades) is where the seam was lost: use the points before it and read the rest off a map.
@@ -144,7 +151,12 @@ In an unrolled view, sections are also the test of the view itself (references/m
 - **A fold** (where a spoiler starts under a valance): the place where straight lines fitted to the section above
   and below a point meet at the widest angle. Read it on sections 1 mm apart.
 - **An edge with no mark at all** (a sill rolled in under the car, the place a panel is said to end): it is placed,
-  not measured. Say so in the seam's comment (`# PLACED, not measured: ...`) and in the report.
+  not measured. Say so in the seam's comment (`# PLACED, not measured: ...`) and in the report. Hold a placed edge
+  against the photographs along its whole length, its ends too: where does the part stop, and which part lies
+  beyond it? The check cannot tell: a panel cast over a neighbour's surface still lies on the source, and passes.
+  And end no other panel on a placed edge: end it on the source's own line there. (The Corbeau's flares were
+  placed all round the arches, down past the bumpers, and the bumpers' ends were drawn along them; on the source
+  and the photographs the flares stop at the bumpers, which reach to the arch's lip.)
 - **An edge the source shows as two lines** (a window with a frame inside a frame, a screen with its rubber): the
   seam is where the paint ends on the photographs. Rubber, frame and moulding are on the glass's side of it and
   are laid on as a moulding. Round a windscreen or a rear screen that is the outer line, the rubber's outer

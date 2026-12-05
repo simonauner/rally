@@ -57,6 +57,13 @@ added to that object: a door's glass goes in its door.
 
 Things that are easy to get wrong:
 
+- **A seam is given in the direction the outline runs.** `'name'` runs as the seam was measured, `'-name'`
+  backwards. Given the wrong way round, a seam is not refused: it is silently replaced by a straight edge between
+  its crossings with its two neighbours. The build passes, and so does the check (`fit` measures the panel's
+  points, and a panel cut short has none where it is missing). The Corbeau's bonnet lost 3 cm over its grille
+  that way, and showed as a front edge that dipped to a point; the user saw it in the game. After a panel's first
+  build, read its `rim of N points` line (blender/cast_subset.py prints it): a long seam that comes out as two
+  points is one given backwards.
 - **A half panel's middle line overshoots both ends** (`[(0.0, -0.44), (0.0, -0.22)]`), so it crosses the seams it
   meets. Lines that only touch at their ends are not reliably found to cross.
 - **No measured point exactly on the car's middle.** Start a seam that runs from the middle at -0.02 and let the
@@ -283,6 +290,11 @@ the same cameras before and after, and with the check's `fit` lines.
 
 ## Mistakes that cost time
 
+- **A placed edge taken further than the part goes.** The Corbeau's flares had no groove, so their edges were
+  placed round the whole arch and the bumpers were ended along them. Every check passed (the panels lay on the
+  source's surface; it was only the wrong part's) and the seams were compared with the source where it had lines;
+  the user saw it on a photograph. Hold every placed edge against the photographs to its ends
+  (references/measuring.md, "Edges that are not grooves").
 - **Filtering the check and calling it a pass.** I once reported the glass as passing after leaving the right
   side's lines out. Report the lines as printed.
 - **A swept section where the shape changes.** The panel under the tailgate came out dead smooth and lost its
