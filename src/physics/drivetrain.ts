@@ -156,7 +156,8 @@ export class Drivetrain {
     const launch = engine.idleRpm + (engine.launchRpm - engine.idleRpm) * throttle;
     const free = this.gear === 0 || declutch;
     const target = free ? engine.idleRpm + throttle * (engine.limiterRpm - engine.idleRpm) : Math.max(shaftRpmIn, launch, engine.idleRpm);
-    const follow = !free && shaftRpmIn >= launch ? 1 : Math.min(1, dt * 18);
+    // Dropping the clutch above the launch rpm (revved at the start), the flywheel lets the revs sink over half a second instead of at once.
+    const follow = !free && shaftRpmIn >= launch ? 1 : Math.min(1, dt * (!free && this.rpm > target ? 3 : 18));
     this.rpm += (target - this.rpm) * follow;
     this.rpm = Math.min(this.rpm, engine.limiterRpm * 1.02);
 
