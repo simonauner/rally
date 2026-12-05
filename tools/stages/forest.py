@@ -5,6 +5,8 @@ Reads only the 128 x 128 tiles it needs from SLU's national GeoTIFF over HTTP ra
 of the ground the crowns cover, sampled every STEP m along the route at OFFSETS m to each side, and the height of the
 tallest trees (P95, the 95th percentile of the laser returns' heights) on each side."""
 import json, math, os, struct, sys, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's folder out
+from lidar import sweref
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = 'https://gis.slu.se/data/slu_skogliga_grunddata/SGD2/data/SGD2_{}.tif'
@@ -90,26 +92,6 @@ class Raster:
         v = t[(row % L['th']) * L['tw'] + col % L['tw']]
         return None if v < 0 else v
 
-def sweref(lat, lon):
-    """WGS84 -> SWEREF99 TM (easting, northing), Lantmäteriet's Gauss-Krüger formulas."""
-    a = 6378137.0; f = 1 / 298.257222101; e2 = f * (2 - f); n = f / (2 - f)
-    ar = a / (1 + n) * (1 + n * n / 4 + n ** 4 / 64)
-    A = e2; B = (5 * e2 ** 2 - e2 ** 3) / 6; C = (104 * e2 ** 3 - 45 * e2 ** 4) / 120; D = 1237 * e2 ** 4 / 1260
-    b1 = n / 2 - 2 * n ** 2 / 3 + 5 * n ** 3 / 16 + 41 * n ** 4 / 180
-    b2 = 13 * n ** 2 / 48 - 3 * n ** 3 / 5 + 557 * n ** 4 / 1440
-    b3 = 61 * n ** 3 / 240 - 103 * n ** 4 / 140
-    b4 = 49561 * n ** 4 / 161280
-    phi = math.radians(lat); dl = math.radians(lon - 15)
-    s = math.sin(phi)
-    ps = phi - s * math.cos(phi) * (A + B * s ** 2 + C * s ** 4 + D * s ** 6)
-    xi = math.atan(math.tan(ps) / math.cos(dl)); eta = math.atanh(math.cos(ps) * math.sin(dl))
-    N = 0.9996 * ar * (xi + b1 * math.sin(2 * xi) * math.cosh(2 * eta) + b2 * math.sin(4 * xi) * math.cosh(4 * eta)
-                       + b3 * math.sin(6 * xi) * math.cosh(6 * eta) + b4 * math.sin(8 * xi) * math.cosh(8 * eta))
-    E = 0.9996 * ar * (eta + b1 * math.cos(2 * xi) * math.sinh(2 * eta) + b2 * math.cos(4 * xi) * math.sinh(4 * eta)
-                       + b3 * math.cos(6 * xi) * math.sinh(6 * eta) + b4 * math.cos(8 * xi) * math.sinh(8 * eta)) + 500000
-    return E, N
-
-assert abs(sweref(62, 15)[0] - 500000) < 1e-6, 'SWEREF99 TM: the central meridian lies at easting 500 000'
 
 def encode(row):
     """One row: the cover at each offset, left then right, then the tree height on the left and on the right."""

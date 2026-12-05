@@ -2,7 +2,7 @@
 Steps: red, osm, fit, route, parts, or gps, osm, route, parts. Config: map (png, relative), anchors [[px,py,lat,lon]...],
 start [px,py], goal [px,py], parts [[name, from_m, to_m]...]; or gps [event id, line] and bbox in place of map, anchors,
 start and goal. Working folder: the config's folder."""
-import json, math, sys, struct, subprocess, heapq, os, time, urllib.request
+import json, math, sys, struct, subprocess, heapq, os, urllib.request
 import xml.etree.ElementTree as ET
 # The working folder is the config's folder; 'map' is given relative to it.
 cfg = json.load(open(sys.argv[1])); D = os.path.dirname(os.path.abspath(sys.argv[1]))
@@ -238,14 +238,15 @@ if 'parts' in steps:
     print('corner smoothing: max shift m', round(moved, 1), file=sys.stderr)
     if os.path.exists(f'{D}/elev.json') and len(load('elev.json')) == len(sm): ys = load('elev.json')
     else:
-        lls = [(LAT0 + n / KY, LON0 + e / KX) for e, n in sm]; ys = []
-        for k in range(0, len(lls), 100):
-            q = '|'.join(f'{a:.6f},{b:.6f}' for a, b in lls[k:k+100])
-            req = urllib.request.Request('https://api.opentopodata.org/v1/eudem25m?locations=' + q, headers={'User-Agent': 'rally-sim-research/0.1'})
-            ys += [r['elevation'] for r in json.load(urllib.request.urlopen(req, timeout=60))['results']]; time.sleep(1.1)
-        save('elev.json', ys)
+        # The road surface in Lantmäteriet's laser-scanned terrain model (lidar.py). Stages made before it have EU-DEM
+        # (25 m, via OpenTopoData) in their elev.json.
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from lidar import heights
+        ys = heights([(LAT0 + n / KY, LON0 + e / KX) for e, n in sm])
+        assert None not in ys, 'the terrain model has no height for part of the route'
+        save('elev.json', [round(y, 2) for y in ys])
     ys = [(ys[max(0,i-1)] + 2*ys[i] + ys[min(len(ys)-1,i+1)]) / 4 for i in range(len(ys))]
-    # The elevation data (25 m) picks up shore banks and ditches beside the road. With 'max_grade' the
+    # EU-DEM (25 m) picks up shore banks and ditches beside the road. With 'max_grade' the
     # profile is smoothed where it is steeper, but only there, so hills and crests otherwise stay.
     if 'max_grade' in cfg:
         g = cfg['max_grade']; seg = [math.hypot(sm[i+1][0]-sm[i][0], sm[i+1][1]-sm[i][1]) for i in range(len(sm)-1)]
