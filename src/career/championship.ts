@@ -8,7 +8,7 @@ import { devUnlock } from '../dev';
 import type { CareerState } from '../account/protocol';
 import { t, tn } from '../i18n';
 import type { DamageState } from '../physics/car';
-import { STAGE_TARGETS, STREET_CARS, TIER_PACE, TIER_PRIZE, tierOf, type Tier } from './career';
+import { CAR_PRICES, STAGE_TARGETS, STREET_CARS, TIER_PACE, TIER_PRIZE, tierOf, type Tier } from './career';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
@@ -147,6 +147,16 @@ export const carUnlockHint = (car: string) =>
 /** Skogsrallyt is always open; after that the class must be unlocked and the class's earlier championships won. */
 export const championshipUnlocked = (career: CareerState, def: ChampionshipDef) =>
   devUnlock || (tierUnlocked(career, def.tier) && earlierInTier(def).every((c) => hasWon(career, c)));
+
+/** What a win opened: the championships (ids) and the dealer's cars that are unlocked in `after` but were not in `before`. */
+export interface Unlocks {
+  championships: string[];
+  cars: string[];
+}
+export const newUnlocks = (before: CareerState, after: CareerState): Unlocks => ({
+  championships: CHAMPIONSHIPS.filter((c) => championshipUnlocked(after, c) && !championshipUnlocked(before, c)).map((c) => c.id),
+  cars: Object.keys(CAR_PRICES).filter((car) => carUnlocked(after, car) && !carUnlocked(before, car)),
+});
 
 /**
  * What unlocks the championship, for the menu: only the last unwon one before it, the earlier ones follow from it.

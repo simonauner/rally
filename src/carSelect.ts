@@ -113,6 +113,8 @@ export interface PickOptions {
   scenery?: { stage: StageDef; weather: Weather };
   /** On the turntable indoors instead of at a start line, e.g. at the car dealer. */
   indoor?: boolean;
+  /** The car shown first; otherwise the first one that isn't locked. */
+  initial?: CarModel;
 }
 
 export interface Showroom {
@@ -334,7 +336,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   const room = opts.room ?? showroom(renderer, opts.backdrop);
   const cmp = opts.compare ?? [];
   const locked = (m: CarModel) => opts.locked?.(m) ?? false;
-  let current = Math.max(0, cars.findIndex((m) => !locked(m)));
+  let current = Math.max(0, cars.findIndex((m) => (opts.initial ? m === opts.initial : !locked(m))));
   let compared = 0;
   // The car name with arrows; no <button> since showMenu turns every button in the menu into a menu item.
   const navHtml = (list: CarModel[], m: CarModel, attr: string, detail = '') => {

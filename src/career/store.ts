@@ -5,7 +5,7 @@
 
 import { isCareerState, type CareerState } from '../account/protocol';
 import { currentCarName, migrateCareer, newCareer } from './career';
-import { isProgress, type ChampionshipProgress } from './championship';
+import { isProgress, type ChampionshipProgress, type Unlocks } from './championship';
 
 const KEY = 'rally.career';
 
@@ -55,5 +55,29 @@ export function saveChampionship(p: ChampionshipProgress | null) {
     else localStorage.removeItem(CHAMPIONSHIP_KEY);
   } catch {
     // Private mode: the championship cannot be continued after a reload.
+  }
+}
+
+const UNLOCKS_KEY = 'rally.unlocks';
+
+/** What the championship just won unlocked, kept for the career menu's notices on the other side of the page reload. */
+export function saveUnlocks(u: Unlocks) {
+  try {
+    localStorage.setItem(UNLOCKS_KEY, JSON.stringify(u));
+  } catch {
+    // Private mode: no notices.
+  }
+}
+
+const names = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/** The saved unlocks, once: they are removed as they are read. */
+export function takeUnlocks(): Unlocks {
+  try {
+    const u = JSON.parse(localStorage.getItem(UNLOCKS_KEY) ?? 'null') as Partial<Unlocks> | null;
+    localStorage.removeItem(UNLOCKS_KEY);
+    return { championships: names(u?.championships), cars: names(u?.cars) };
+  } catch {
+    return { championships: [], cars: [] };
   }
 }

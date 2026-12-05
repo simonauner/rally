@@ -1,7 +1,7 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
 import { applyUpgrades, buyCar, buyLivery, buyPaint, LIVERIES, liveryPrice, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, STREET_CARS, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
-import { afterLeg, bestPlace, hasWon, wonDifficulties, carUnlocked, carUnlockHint, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
+import { afterLeg, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
 import { CARS, kvarn240, henryTurbo4x4 } from '../src/physics/params';
@@ -286,6 +286,12 @@ const CAR = 'Kvarn 240 GL';
   const fors = CHAMPIONSHIPS.find((c) => c.id === 'forsrallyt')!;
   check('forsrallyt: unlocked by vinterrallyt', !championshipUnlocked(almost, fors) && championshipUnlocked(firstThree, fors) && tierUnlocked(firstThree, 2), `${tier1.length} championships in class 1`);
   check('class 2: unlocking', !tierUnlocked(almost, 2) && tierUnlocked(allOne, 2) && tierUnlocked(newCareer(), 1) && openTwo(almost) === '000000' && openTwo(allOne) === '100000' && openTwo(withWin(allOne, tier2[0]!)) === '110000', `${openTwo(almost)} → ${openTwo(allOne)}`);
+  const opened = (before: ReturnType<typeof newCareer>, after: ReturnType<typeof newCareer>) => {
+    const u = newUnlocks(before, after);
+    return `${u.championships.join(',')} | ${u.cars.join(',')}`;
+  };
+  check('new unlocks: the next championship, nothing on a repeat win', opened(newCareer(), withWin(newCareer(), tier1[0]!)) === `${tier1[1]!.id} | ` && opened(firstThree, withWin(firstThree, tier1[0]!, 'hard')) === ' | ', opened(newCareer(), withWin(newCareer(), tier1[0]!)));
+  check('new unlocks: class 2 opens its first championship and its cars', opened(almost, firstThree) === 'tallmoklassikern,forsrallyt | Ljung 2000 16V,Henry 1800 RS,Henry 2.0 Turbo 4x4', opened(almost, firstThree));
   const tall = tier2[0]!;
   check('unlock hint: first in class names class 1', unlockHint(newCareer(), tall) === 'vinn Vinterrallyt' && unlockHint(almost, tall) === 'vinn Vinterrallyt' && unlockHint(allOne, tier2[1]!) === `vinn ${tall.name}` && unlockHint(newCareer(), CHAMPIONSHIPS[1]!) === 'vinn Skogsrallyt', unlockHint(newCareer(), tall));
   // The dealer's hint counts the championships that really open class 2, in the order they are listed.

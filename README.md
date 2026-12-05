@@ -300,6 +300,10 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   money or drive on damaged. There is no restart. If you retire, the car is repaired for free
   but you get no prize money. Progress is saved in the browser, since the page reloads between
   stages (`?mastarskap=<tyre>` loads the next stage with the tyres chosen before the reload).
+  Back in the career menu, notices along the top edge from the right corner (`src/toast.ts`, three at
+  a time, the rest queued) tell what the win unlocked (`newUnlocks`) and the prize money; Visa opens
+  the new championship in its class or the dealer on the new car, and Esc closes the oldest notice
+  before it does anything else.
 - **Class 2:** once the first three championships in class 1 are won, the car dealer sells seven faster
   cars (Ljung 2000 16V with front-wheel drive, Henry 1800 RS with rear-wheel drive and five with
   four-wheel drive and a centre diff: Henry 2.0 Turbo 4x4, Hoshi 2.0 4WD, Volpe 2.0 Turbo 16V, Brenner 5T Coupé and

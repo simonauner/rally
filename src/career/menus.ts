@@ -5,6 +5,7 @@ import { caughtUp, syncNow } from "../account/sync";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
 import { applause, coins, showMenu } from "../menu";
+import { showToast } from "../toast";
 import { kbdHtml, keysFor } from "../keybinds";
 import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES } from "../images";
@@ -60,6 +61,7 @@ import {
   DIFFICULTIES,
   legWeather,
   newProgress,
+  newUnlocks,
   raceRivals,
   championshipKm,
   championshipMedals,
@@ -70,6 +72,7 @@ import {
   type CarDamage,
   type ChampionshipDef,
   type ChampionshipProgress,
+  type Unlocks,
 } from "./championship";
 import { RIVAL_COUNT, standings, type Standing } from "./rivals";
 import { DIFFICULTY_LABEL, settings } from "../settings";
@@ -79,6 +82,8 @@ import {
   loadChampionship,
   saveCareer,
   saveChampionship,
+  saveUnlocks,
+  takeUnlocks,
 } from "./store";
 
 const nameOf = (m: CarModel) => m.make().name;
@@ -168,6 +173,32 @@ export async function confirmAbort(): Promise<boolean> {
   return c === "abort";
 }
 
+/** A notice in the career menu (HTML). Its Visa button leads to the championship in its class, or to the first of the cars at the dealer. */
+interface Notice {
+  html: string;
+  champ?: ChampionshipDef;
+  cars?: string[];
+}
+
+/** Two to ten as the first word of a sentence; digits beyond that. */
+const countWord = (n: number) =>
+  t(["Två", "Tre", "Fyra", "Fem", "Sex", "Sju", "Åtta", "Nio", "Tio"], ["Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"])[n - 2] ?? String(n);
+
+/** The notices after a championship: what the win unlocked, and the prize money. */
+function noticesOf(u: Unlocks, prize: number): Notice[] {
+  const champs = u.championships.flatMap((id) => championshipById(id) ?? []);
+  const notices: Notice[] = [];
+  if (champs.length === 1)
+    notices.push({ html: t(`Mästerskapet ${tn(champs[0]!.name)} är nu upplåst!`, `The ${tn(champs[0]!.name)} championship is now unlocked!`), champ: champs[0] });
+  else if (champs.length)
+    notices.push({ html: t(`${countWord(champs.length)} nya mästerskap är nu upplåsta!`, `${countWord(champs.length)} new championships are now unlocked!`), champ: champs[0] });
+  if (u.cars.length === 1) notices.push({ html: t(`Bilen ${u.cars[0]} är nu upplåst!`, `The ${u.cars[0]} is now unlocked!`), cars: u.cars });
+  else if (u.cars.length)
+    notices.push({ html: t(`${countWord(u.cars.length)} nya bilar är nu upplåsta!`, `${countWord(u.cars.length)} new cars are now unlocked!`), cars: u.cars });
+  if (prize > 0) notices.push({ html: t(`Du har fått ${formatMoney(prize)} i prispengar till kassan!`, `You have won ${formatMoney(prize)} in prize money, added to your cash!`) });
+  return notices;
+}
+
 /**
  * The career main menu. Hands out the daily bonus the first time each day, once synced. Returns what to
  * drive, or null if the player backs out. With `gained` (e.g. prize money from a finished championship)
@@ -192,12 +223,18 @@ export async function careerMenu(
     message = `${t("Dagens besök", "Today's visit")}: <span class="ahead">+${formatMoney(bonus.bonus)}</span>`;
   }
   let countFrom = career.money - gained - bonus.bonus;
+  // Shown with this menu, where their Visa buttons leave from; those still up when the player moves on come back with it.
+  let notices = noticesOf(takeUnlocks(), gained);
   for (;;) {
     // Purchases have already counted down and jingled; here only income counts up.
     countFrom = Math.min(countFrom, career.money);
     const ongoing = loadChampionship();
     // A new career starts without a car: then there is only the dealer.
     const firstCar = Object.keys(career.garage).length === 0;
+    // Visa on a notice closes the menu with the notice's place in the list.
+    let leave!: (notice: string) => void;
+    const left = new Promise<string>((r) => (leave = r));
+    const toasts = notices.map((n, i) => showToast(n.html, (n.champ || n.cars) && { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) }));
     const menu = showMenu<string>({
       title: t("Karriär", "Career"),
       subtitle: cash(formatMoney(countFrom)),
@@ -248,9 +285,12 @@ export async function careerMenu(
               value: "garage",
             },
             { label: t("Bilhandlare", "Car dealer"), value: "dealer" },
+            // Dev server only: every kind of notice at once, to try them without winning a championship.
+            ...(import.meta.env.DEV ? [{ label: t("Visa toast", "Show toast"), detail: "dev", value: "toast" }] : []),
             { label: t("← Tillbaka", "← Back"), value: "back" },
           ],
       cancel: "back",
+      until: left,
     });
     if (countFrom !== career.money) {
       coins();
@@ -258,6 +298,15 @@ export async function careerMenu(
     }
     countFrom = career.money;
     const c = await menu;
+    // The notice whose Visa closed the menu, if one did.
+    const via = c.startsWith("notice ") ? notices[Number(c.slice(7))] : undefined;
+    notices = notices.filter((_, i) => toasts[i]!());
+    if (c === "toast") {
+      notices = [
+        ...noticesOf({ championships: ["vinterrallyt"], cars: ["Kvarn 240 Turbo"] }, 0),
+        ...noticesOf({ championships: ["tallmoklassikern", "ljunghedsrallyt", "israllyt"], cars: ["Ljung 2000 16V", "Henry 1800 RS", "Henry 2.0 Turbo 4x4"] }, 75000),
+      ];
+    }
     message = "";
     if (c === "back") return null;
     if (c === "stage") {
@@ -279,33 +328,34 @@ export async function careerMenu(
         if (model && tyre) return { model, stage, championship: null, weather, tyre };
       }
     }
-    if (c === "champ") {
+    if (c === "champ" || via?.champ) {
       const launch = ongoing
         ? await ongoingMenu(showCar)
-        : await championshipMenu(career, pick, showCar, scenery);
+        : await championshipMenu(career, pick, showCar, scenery, via?.champ);
       if (launch) return launch;
     }
     if (c === "history") await history(career);
     if (c === "garage") await garage(pick);
-    if (c === "dealer") await dealer(pick);
+    if (c === "dealer" || via?.cars) await dealer(pick, via?.cars);
     career = loadCareer().career;
   }
 }
 
 /**
  * The championships, one class at a time with arrows to change class, as the stages before a championship. Starts in
- * the lowest class with a championship left to win.
+ * the lowest class with a championship left to win, or on `show` in its class.
  */
 async function championshipMenu(
   career: CareerState,
   pick: Pick,
   showCar: ShowCar,
   scenery: Scenery,
+  show?: ChampionshipDef,
 ): Promise<Launch | null> {
   const tiers = [...new Set(CHAMPIONSHIPS.map((ch) => ch.tier))];
-  let i = tiers.findIndex((n) => CHAMPIONSHIPS.some((ch) => ch.tier === n && !hasWon(career, ch)));
+  let i = tiers.findIndex((n) => (show ? n === show.tier : CHAMPIONSHIPS.some((ch) => ch.tier === n && !hasWon(career, ch))));
   if (i < 0) i = tiers.length - 1;
-  let last: string | undefined;
+  let last = show?.id;
   const menu = document.getElementById("menu")!;
   for (;;) {
     const tier = tiers[i]!;
@@ -675,8 +725,8 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
   }
 }
 
-/** The dealer: the same turntable as the car picker, with owned cars to compare against. */
-async function dealer(pick: Pick) {
+/** The dealer: the same turntable as the car picker, with owned cars to compare against. Opens on the first of the cars in `show`. */
+async function dealer(pick: Pick, show: string[] = []) {
   for (;;) {
     const career = loadCareer().career;
     const first = Object.keys(career.garage).length === 0;
@@ -695,6 +745,7 @@ async function dealer(pick: Pick) {
       title: t("Bilhandlare", "Car dealer"),
       // Cars are bought in a showroom, not out in the forest.
       indoor: true,
+      initial: forSale.find((m) => show.includes(nameOf(m))),
       subtitle: () => cash(formatMoney(loadCareer().career.money)),
       detail: (m) =>
         `${STREET_CARS.includes(nameOf(m)) ? t("gatbil, ", "road car, ") : ""}${t("klass", "class")} ${tierOf(nameOf(m))} · ${formatMoney(CAR_PRICES[nameOf(m)] ?? 0)}`,
@@ -989,10 +1040,13 @@ export async function championshipLegDone(
   if (times.length === def.legs.length) {
     const career = loadCareer().career;
     const { prize } = championshipPrize(def, place, difficultyOf(p), hasWon(career, def, difficultyOf(p)));
+    const won = place === 1 ? withWin(career, def, difficultyOf(p)) : career;
+    // For the career menu's notices, on the other side of the page reload.
+    saveUnlocks(newUnlocks(career, won));
     commit(
       logged(
         {
-          ...(place === 1 ? withWin(career, def, difficultyOf(p)) : career),
+          ...won,
           money: career.money + prize,
         },
         {
