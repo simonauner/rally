@@ -48,7 +48,7 @@ import { Dust } from './render/dust';
 import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
 import { buildStage, edgeForestCuller } from './render/stage';
-import { applyLight, cascadedShadows, Headlights, LIGHTS } from './render/lighting';
+import { applyLight, BAR_REACH, cascadedShadows, Headlights, LIGHTS } from './render/lighting';
 import { applyWeather, Precipitation } from './render/weather';
 import { Lightning } from './render/lightning';
 import { rollWeather, type Weather } from './physics/weather';
@@ -417,6 +417,9 @@ async function main() {
   const cullForest = edgeForestCuller(stageGroup);
   const light = LIGHTS[stage.def.light ?? 'day'];
   applyLight(scene, hemi, sun, light);
+  // The dark hides what the light bar reaches, so the fog must not; before applyWeather, so rain and fog still close in.
+  const fog = scene.fog as THREE.Fog;
+  if (lightBar && light.headlights) fog.far = Math.max(fog.far, BAR_REACH + 20);
   applyWeather(scene, hemi, sun, weather);
   const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather) : null;
   if (precipitation) scene.add(precipitation.mesh);
