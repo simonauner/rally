@@ -12,7 +12,7 @@ import { CAR_PRICES, STAGE_TARGETS, STREET_CARS, TIER_PACE, TIER_PRIZE, tierOf, 
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
-import { STAGES } from '../physics/stage';
+import { FULL_STAGES, stageByName } from '../physics/stage';
 import { rollWeather, WEATHER_SLOWDOWN, type Weather } from '../physics/weather';
 
 export interface ChampionshipDef {
@@ -24,6 +24,8 @@ export interface ChampionshipDef {
   pace: number;
   /** The car class allowed to enter. */
   tier: Tier;
+  /** Whole special stages from one real rally, in a class of their own ("Klass 1 lång"), unlocked later (see championshipUnlocked). */
+  long?: true;
 }
 
 // Each championship ends on one of its stages driven backwards (Lungsund's reverse has a terrain ridge, so Lindås).
@@ -80,6 +82,30 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
     pace: 0.945,
     tier: 1,
   },
+  // The long championships: one real rally's special stages, each whole. Few but long stages, so the field
+  // gets fewer chances to catch up than in the seven-stage ones and the base pace is higher.
+  // Royal Rally of Scandinavia 2025's class 1 roads: Värmskog, Gårdsjö and Colins.
+  { id: 'varmlandsrallyt', name: 'Värmlandsrallyt', legs: ['Grinsbol–Åsterud', 'Botten–Rannsjön', 'Larssäter–Stor-Jangen'], pace: 0.96, tier: 1, long: true },
+  // Royal Rally of Scandinavia 2026: the Träfors shakedown first, then Lövhöjden and Stensjön.
+  { id: 'vanerrallyt', name: 'Vänerrallyt', legs: ['Sanda–Ölmskog', 'Västana–Göranstorp', 'Sälsjön–Svartåna'], pace: 0.955, tier: 1, long: true },
+  // Midnattssolsrallyt 2025 in its running order: Dremo (SS1), Kåretorp and Stocktorp twice (SS2–5), Älgsjötorp (SS10).
+  {
+    id: 'midsommarrallyt',
+    name: 'Midsommarrallyt',
+    legs: ['Kråksten–Olofslund', 'Kärrsätter–Stora-Åsa', 'Vikmanstorp–Vinsätter', 'Kärrsätter–Stora-Åsa', 'Vikmanstorp–Vinsätter', 'Svenstorp–Samuelstorp'],
+    pace: 0.94,
+    tier: 2,
+    long: true,
+  },
+  // Rally Sweden's snow stages in Västerbotten, 81 km.
+  {
+    id: 'vasterbottensrallyt',
+    name: 'Västerbottensrallyt',
+    legs: ['Näs–Valsfäboda', 'Åsjön–Trollberget', 'Storberget–Flarkån', 'Lustigkulla–Ristråsk'],
+    pace: 0.945,
+    tier: 2,
+    long: true,
+  },
 ];
 
 /** The field's pace in class 1 gold times: class 2 drives faster. */
@@ -108,7 +134,16 @@ export function bestPlace(career: CareerState, def: ChampionshipDef): number | n
 }
 
 /** The championships in the same class that come before it in the list. */
-const earlierInTier = (def: ChampionshipDef) => CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.indexOf(def)).filter((c) => c.tier === def.tier);
+const earlierInTier = (def: ChampionshipDef) => CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.indexOf(def)).filter((c) => c.tier === def.tier && !c.long);
+
+/** The championships that drive parts of a long championship's special stages. */
+export const sourcesOf = (def: ChampionshipDef) => {
+  const parts = new Set(FULL_STAGES.filter((f) => def.legs.includes(f.name)).flatMap((f) => f.legs!));
+  return CHAMPIONSHIPS.filter((c) => !c.long && c.legs.some((leg) => parts.has(leg)));
+};
+
+/** Won on medium or hard, which a long championship asks of every championship it takes its roads from. */
+const wonHarder = (career: CareerState, def: ChampionshipDef) => hasWon(career, def, 'medium') || hasWon(career, def, 'hard');
 
 /** The championships to win for the class: those before the class's first one in the list. */
 const opening = (tier: Tier) => CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.findIndex((c) => c.tier === tier));
@@ -150,9 +185,13 @@ export const carUnlockHint = (car: string) =>
         ? t('Vinn ditt första mästerskap', 'Win your first championship')
         : t(`Vinn de ${opening(2).length} första mästerskapen i klass 1`, `Win the first ${opening(2).length} class 1 championships`);
 
-/** Skogsrallyt is always open; after that the class must be unlocked and the class's earlier championships won. */
+/**
+ * Skogsrallyt is always open; after that the class must be unlocked and the class's earlier championships won.
+ * A long championship instead needs every championship on its roads won on medium or hard, so it comes later and one at a time.
+ */
 export const championshipUnlocked = (career: CareerState, def: ChampionshipDef) =>
-  devUnlock || (tierUnlocked(career, def.tier) && earlierInTier(def).every((c) => hasWon(career, c)));
+  devUnlock ||
+  (tierUnlocked(career, def.tier) && (def.long ? sourcesOf(def).every((c) => wonHarder(career, c)) : earlierInTier(def).every((c) => hasWon(career, c))));
 
 /** What a win opened: the championships (ids) and the dealer's cars that are unlocked in `after` but were not in `before`. */
 export interface Unlocks {
@@ -169,6 +208,11 @@ export const newUnlocks = (before: CareerState, after: CareerState): Unlocks => 
  * The class's first championship has none before it in the class; there it is the championships that unlock the class.
  */
 export const unlockHint = (career: CareerState, def: ChampionshipDef) => {
+  if (def.long)
+    return `${t('vinn', 'win')} ${sourcesOf(def)
+      .filter((c) => !wonHarder(career, c))
+      .map((c) => tn(c.name))
+      .join(t(' och ', ' and '))} ${t('på medel eller svår', 'on medium or hard')}`;
   const name = [...opening(def.tier), ...earlierInTier(def)].filter((c) => !hasWon(career, c)).at(-1)!.name;
   return `${t('vinn', 'win')} ${tn(name)}`;
 };
@@ -230,11 +274,21 @@ export const REPEAT_PRIZE = 0.4;
 /** The championship's stages combined (km), from the precomputed lengths. */
 export const championshipKm = (def: ChampionshipDef) => def.legs.reduce((sum, leg) => sum + (STAGE_LENGTHS[leg] ?? 0), 0) / 1000;
 
+/** A long championship pays per stage, as if each were a normal part of about 5 km, plus a bonus for being unlocked late. */
+const LONG_LEG_KM = 5;
+const LONG_BONUS = 1.5;
+
+/**
+ * The distance the prize money is paid for: the real one, but per stage for a long championship, since repairs
+ * cost the same per service however long the stage was and few long stages would otherwise pay far more.
+ */
+const prizeKm = (def: ChampionshipDef) => (def.long ? def.legs.length * LONG_LEG_KM * LONG_BONUS : championshipKm(def));
+
 /** The medals with prize money that grows with distance, so long championships pay for their repairs. `won`: already won on this difficulty. */
 export const championshipMedals = (def: ChampionshipDef, difficulty: Difficulty, won = false) =>
   CHAMPIONSHIP_MEDALS.map((m) => ({
     name: m.name,
-    prize: Math.round((m.prize * championshipKm(def) * DIFFICULTY_PRIZE[difficulty] * (won ? REPEAT_PRIZE : 1)) / 500) * 500 * TIER_PRIZE[def.tier],
+    prize: Math.round((m.prize * prizeKm(def) * DIFFICULTY_PRIZE[difficulty] * (won ? REPEAT_PRIZE : 1)) / 500) * 500 * TIER_PRIZE[def.tier],
   }));
 
 export const championshipById = (id: string) => CHAMPIONSHIPS.find((c) => c.id === id) ?? null;
@@ -262,7 +316,7 @@ export const WEATHER_CARRY = 0.4;
  */
 export function legWeather(p: ChampionshipProgress, leg = p.leg): Weather {
   const def = championshipById(p.id)!;
-  const stage = STAGES.find((s) => s.name === def.legs[leg]);
+  const stage = stageByName(def.legs[leg]!);
   if (!stage) return 'clear';
   const r = rng(mix((p.seed ?? 0) + 31 * (leg + 1)));
   // The own roll is drier by as much as the carry-over adds, so about as many stages are wet as on a single stage.

@@ -1,11 +1,11 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
 import { applyUpgrades, buyCar, buyLivery, buyPaint, LIVERIES, liveryPrice, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, STREET_CARS, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
-import { afterLeg, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
+import { sourcesOf, afterLeg, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
 import { CARS, kvarn240, henryTurbo4x4 } from '../src/physics/params';
-import { STAGES } from '../src/physics/stage';
+import { stageByName, STAGES } from '../src/physics/stage';
 import { rollWeather, WEATHER_SLOWDOWN } from '../src/physics/weather';
 import { carSpecs } from '../src/physics/specs';
 import { checkRun, JOINED, settleWeek, traceOf, TRACE_HZ, weeklyChallenge, weeklyPrize } from '../src/career/weekly';
@@ -103,7 +103,7 @@ const CAR = 'Kvarn 240 GL';
 // 5. Championships: thresholds, prizes, repairs and progress.
 {
   const def = CHAMPIONSHIPS[0]!;
-  const legsExist = CHAMPIONSHIPS.every((c) => c.legs.every((name) => STAGES.some((s) => s.name === name)) && !!championshipTargets(c));
+  const legsExist = CHAMPIONSHIPS.every((c) => c.legs.every((name) => !!stageByName(name)) && !!championshipTargets(c));
   const targets = championshipTargets(def);
   check('championship: stages and thresholds', legsExist && !!targets && targets[0] === def.legs.reduce((sum, leg) => sum + STAGE_TARGETS[leg]![0], 0) && def.legs.length === 4 && STAGES.every((s) => CHAMPIONSHIPS.some((c) => c.legs.includes(s.name))), `${CHAMPIONSHIPS.length} championships, ${def.legs.join(' + ')}: gold under ${targets?.[0]} s`);
   const prizes = [1, 2, 3, 4].map((place) => championshipPrize(def, place, 'medium'));
@@ -167,9 +167,9 @@ const CAR = 'Kvarn 240 GL';
         const p = newProgress(c, 'Kvarn 240 GL', seed);
         const w = c.legs.map((_, i) => legWeather(p, i));
         c.legs.forEach((name, i) => {
-          const winter = STAGES.find((s) => s.name === name)?.winter;
+          const winter = stageByName(name)?.winter;
           if (w[i] === (winter ? 'rain' : 'snowfall')) outOfSeason++;
-          const stage = STAGES.find((s) => s.name === name)!;
+          const stage = stageByName(name)!;
           legs++;
           if (w[i] !== 'clear') wetLegs++;
           expected += Array.from({ length: 100 }, (_, k) => rollWeather(stage, k / 100)).filter((x) => x !== 'clear').length / 100;
@@ -254,7 +254,7 @@ const CAR = 'Kvarn 240 GL';
   const both = withWin(one, myr);
   const old = logged(fresh, { kind: 'championship', name: skog.name, car: CAR, place: 1, of: 8, time: 300, amount: 9000 });
   const second = logged(fresh, { kind: 'championship', name: skog.name, car: CAR, place: 2, of: 8, time: 300, amount: 6000 });
-  const ok = open(fresh) === '1000000000000' && open(one) === '1100000000000' && open(myrOnly) === '1000000000000' && open(both) === '1110000000000' && open(old) === '1100000000000' && open(second) === '1000000000000';
+  const ok = open(fresh) === '10000000000000000' && open(one) === '11000000000000000' && open(myrOnly) === '10000000000000000' && open(both) === '11100000000000000' && open(old) === '11000000000000000' && open(second) === '10000000000000000';
   check('championship: unlocking', ok && withWin(one, skog) === one && isCareerState(both) && !isCareerState({ ...fresh, won: [''] }), `${open(fresh)} ${open(one)} ${open(both)}`);
   const legacy = { ...fresh, won: [skog.id] };
   const hard = withWin(legacy, skog, 'hard');
@@ -266,7 +266,7 @@ const CAR = 'Kvarn 240 GL';
       wonDifficulties(hard, skog).join() === 'easy,hard' &&
       withWin(hard, skog, 'easy') === hard &&
       hasWon(hardOnly, skog) && !hasWon(hardOnly, skog, 'easy') && hasWon(hardOnly, skog, 'hard') &&
-      open(hardOnly) === '1100000000000' &&
+      open(hardOnly) === '11000000000000000' &&
       isCareerState(hard) && !isCareerState({ ...fresh, wonOn: { [skog.id]: ['brutal'] } }) && !isCareerState({ ...fresh, wonOn: { [skog.id]: [skog.id] } as never }),
     wonDifficulties(hard, skog).join(),
   );
@@ -275,10 +275,29 @@ const CAR = 'Kvarn 240 GL';
   check('trophies: first win on a harder difficulty pays in full', repeat(legacy, 'hard') === championshipPrize(skog, 1, 'hard').prize && repeat(hard, 'hard') < repeat(legacy, 'hard') && repeat(legacy, 'easy') === 8000, `${repeat(legacy, 'hard')} → ${repeat(hard, 'hard')}`);
 }
 
+// The long championships: whole special stages, unlocked one by one by winning their roads' championships on medium or hard.
+{
+  const long = CHAMPIONSHIPS.filter((c) => c.long);
+  const varmland = long.find((c) => c.id === 'varmlandsrallyt')!;
+  const sources = sourcesOf(varmland);
+  const easy = sources.reduce((c, ch) => withWin(c, ch), newCareer());
+  const medium = sources.reduce((c, ch) => withWin(c, ch, 'medium'), newCareer());
+  const opened = long.filter((c) => championshipUnlocked(medium, c)).map((c) => c.id);
+  const allSources = long.every((c) => sourcesOf(c).length >= 2 && sourcesOf(c).every((s) => !s.long));
+  check(
+    'long championships: unlocked by their roads on medium or hard',
+    sources.map((c) => c.id).join() === 'skogsrallyt,myrkullarallyt' && !championshipUnlocked(easy, varmland) && opened.join() === 'varmlandsrallyt' && allSources && unlockHint(easy, varmland) === 'vinn Skogsrallyt och Myrkullarallyt på medel eller svår',
+    long.map((c) => `${c.id} ← ${sourcesOf(c).map((s) => s.id).join('+')}`).join(', '),
+  );
+  // Paid per stage with a bonus, not per km: Västerbottensrallyt's four stages pay less than Midsommarrallyt's six.
+  const win = (id: string) => championshipPrize(long.find((c) => c.id === id)!, 1, 'medium').prize;
+  check('long championships: paid per stage', win('varmlandsrallyt') === 34000 && win('vasterbottensrallyt') === 90000 && win('midsommarrallyt') === 135000, long.map((c) => `${c.id} ${win(c.id)}`).join(', '));
+}
+
 // Class 2: unlocked by all class 1 championships, has its own parts, tighter thresholds and bigger prizes.
 {
-  const tier1 = CHAMPIONSHIPS.filter((c) => c.tier === 1);
-  const tier2 = CHAMPIONSHIPS.filter((c) => c.tier === 2);
+  const tier1 = CHAMPIONSHIPS.filter((c) => c.tier === 1 && !c.long);
+  const tier2 = CHAMPIONSHIPS.filter((c) => c.tier === 2 && !c.long);
   const allOne = tier1.reduce((c, ch) => withWin(c, ch), newCareer());
   const almost = tier1.slice(0, 2).reduce((c, ch) => withWin(c, ch), newCareer());
   const openTwo = (c: ReturnType<typeof newCareer>) => tier2.map((ch) => (championshipUnlocked(c, ch) ? 1 : 0)).join('');

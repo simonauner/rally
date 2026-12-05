@@ -1106,3 +1106,6 @@ export function bestTyre(def: StageDef): TyreType {
   const grip = (t: TyreType) => shares.reduce((sum, [surf, share]) => sum + share * TYRE_GRIP[t][surf], 0);
   return (Object.keys(TYRE_GRIP) as TyreType[]).reduce((best, t) => (grip(t) > grip(best) ? t : best));
 }
+
+/** A stage or whole special stage by name; championships can run either. */
+export const stageByName = (name: string) => STAGES.find((s) => s.name === name) ?? FULL_STAGES.find((s) => s.name === name);

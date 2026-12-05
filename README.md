@@ -81,6 +81,15 @@ the road. Each championship ends with one of its stages driven backwards ("bakl�
 | Höstrallyt | 2 | Vännäs, Sarsjöliden and Kolksele (autumn gravel) | Håknäs, Granlundsberget, Västerbäck, Önskanäs, Ytterkolksele, Holmbäck at dusk, Holmbäck baklänges at dusk |
 | Kustrallyt | 2 | Västervik (snow) | Lustigkulla at dawn, Högforsen, Grubberget, Rönnäs, Ristråsk at dusk, Ristråsk baklänges at dusk |
 | Sörmlandsrallyt | 2 | Dremo and Älgsjötorp, Midnattssolsrallyt 2025 (gravel) | Kråksten at dawn, Fålludden, Stocksjö, Olofslund, Svenstorp, Samuelstorp at dusk, Samuelstorp baklänges at dusk |
+| Värmlandsrallyt | 1 long | Värmskog, Gårdsjö and Colins, Royal Rally of Scandinavia 2025 (gravel) | Grinsbol–Åsterud, Botten–Rannsjön, Larssäter–Stor-Jangen |
+| Vänerrallyt | 1 long | Träfors, Lövhöjden and Stensjön, Royal Rally of Scandinavia 2026 (gravel) | Sanda–Ölmskog, Västana–Göranstorp, Sälsjön–Svartåna |
+| Midsommarrallyt | 2 long | Midnattssolsrallyt 2025 in its running order (gravel) | Kråksten–Olofslund, Kärrsätter–Stora-Åsa, Vikmanstorp–Vinsätter, the same two again, Svenstorp–Samuelstorp |
+| Västerbottensrallyt | 2 long | Bäck, Bygdsiljum, Andersvattnet and Västervik, Rally Sweden (snow) | Näs–Valsfäboda, Åsjön–Trollberget, Storberget–Flarkån, Lustigkulla–Ristråsk |
+
+The long championships run one real rally's special stages whole (`long` in `CHAMPIONSHIPS`), on pages of their own
+in the career menu ("Klass 1 lång", "Klass 2 lång"). Each unlocks once every championship that drives parts of its
+roads is won on medium or hard (`sourcesOf` in `src/career/championship.ts`). They pay per stage, as if each were a
+7.5 km part (5 km plus a 50 % bonus), not per km: repairs cost the same per service however long the stage was.
 
 Rally Sweden's stage maps have GPS points (Vännäs, Sarsjöliden, Kolksele and Västervik were fitted by matching the map's
 red line against the road network in OpenStreetMap instead); Royal Rally's stages are traced from the rally's
@@ -292,7 +301,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   successful sync (so is the weekly challenge's payout), so an old career is never saved over a newer one.
 - **Single races:** prize money by time (gold, silver, bronze, otherwise a finishing fee). The car is repaired
   for free afterwards, so the cars in the garage never take damage.
-- **Championships** (Skogsrallyt, Myrkullarallyt, Vinterrallyt, Forsrallyt, Sjörallyt, Träforsrallyt and Sommarrallyt, four to seven stages each, some at dusk, dawn or night; the prize money grows with the number of stages): you race against seven
+- **Championships** (Skogsrallyt, Myrkullarallyt, Vinterrallyt, Forsrallyt, Sjörallyt, Träforsrallyt and Sommarrallyt, four to seven stages each, and the long Värmlandsrallyt, Vänerrallyt, Midsommarrallyt and Västerbottensrallyt on whole special stages, some at dusk, dawn or night; the prize money grows with the number of stages): you race against seven
   randomized fictional drivers, and the standings are shown after each stage. The placing decides
   the prize money, which is larger than for single races and scales with difficulty (easy ×0.75, hard ×1.25, `DIFFICULTY_PRIZE`); a championship already won on the same difficulty pays 40 % (`REPEAT_PRIZE`). Wins are kept per difficulty (`wonOn`) and shown as trophies: bronze = easy, silver = medium, gold = hard; any difficulty unlocks the next championship. The field's best drives at gold time; if you have
   your own records on the stages, the two fastest are placed close to your pace, and if you are faster than the whole

@@ -251,7 +251,7 @@ async function main() {
   };
   const freeDriveDetail = () => {
     const career = loadCareer().career;
-    const legs = new Set(CHAMPIONSHIPS.filter((c) => championshipUnlocked(career, c)).flatMap((c) => c.legs)).size;
+    const legs = new Set(CHAMPIONSHIPS.filter((c) => !c.long && championshipUnlocked(career, c)).flatMap((c) => c.legs)).size;
     const won = new Set(CHAMPIONSHIPS.filter((c) => hasWon(career, c)).flatMap((c) => c.legs));
     const stages = legs + FULL_STAGES.filter((f) => f.legs!.every((leg) => won.has(leg))).length;
     const cars = freeCars().length;

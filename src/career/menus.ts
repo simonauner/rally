@@ -10,7 +10,7 @@ import { kbdHtml, keysFor } from "../keybinds";
 import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES } from "../images";
 import { CARS, type CarModel } from "../physics/params";
-import { STAGES, type StageDef } from "../physics/stage";
+import { stageByName, type StageDef } from "../physics/stage";
 import { pickStage, stagePreviewHtml, stageTitle, unlockedStageCount } from "../stageMenu";
 import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
@@ -154,7 +154,7 @@ export interface Launch {
 export function resumeChampionship(): Omit<Launch, "weather" | "tyre"> | null {
   const p = loadChampionship();
   const def = p && championshipById(p.id);
-  const stage = def && STAGES.find((s) => s.name === def.legs[p.leg]);
+  const stage = def && stageByName(def.legs[p.leg]!);
   const model =
     p && ownedModels(loadCareer().career).find((m) => nameOf(m) === p.car);
   return p && stage && model ? { model, stage, championship: p } : null;
@@ -358,13 +358,18 @@ async function championshipMenu(
   show?: ChampionshipDef,
 ): Promise<Launch | null> {
   const unseen = new Set(loadNew("championships"));
-  const tiers = [...new Set(CHAMPIONSHIPS.map((ch) => ch.tier))];
-  let i = tiers.findIndex((n) => (show ? n === show.tier : CHAMPIONSHIPS.some((ch) => ch.tier === n && !hasWon(career, ch))));
+  // A page per class, the long championships on pages of their own after the others ("Klass 1 lång").
+  const groupOf = (ch: ChampionshipDef) => `${ch.tier}${ch.long ? " long" : ""}`;
+  const tiers = [...new Set(CHAMPIONSHIPS.map(groupOf))];
+  let i = tiers.findIndex((n) => (show ? n === groupOf(show) : CHAMPIONSHIPS.some((ch) => groupOf(ch) === n && !hasWon(career, ch))));
   if (i < 0) i = tiers.length - 1;
   let last = show?.id;
   const menu = document.getElementById("menu")!;
   for (;;) {
-    const tier = tiers[i]!;
+    const group = tiers[i]!;
+    const shown = CHAMPIONSHIPS.filter((ch) => groupOf(ch) === group);
+    const tier = shown[0]!.tier;
+    const label = shown[0]!.long ? `${classLabel(tier)} ${t("lång", "long")}` : classLabel(tier);
     // The class changes by closing the menu with "<" or ">" and opening it again with the same title, which stays put.
     let turn!: (v: string) => void;
     const turned = new Promise<string>((r) => (turn = r));
@@ -380,7 +385,7 @@ async function championshipMenu(
     menu.addEventListener("click", click);
     addEventListener("keydown", key, true);
     // Arrows as in the stage browser; no <button> since showMenu turns every button in the menu into a menu item.
-    const nav = tiers.length > 1 ? `<span class="leg-nav"><span data-tier="<">‹</span>${classLabel(tier)}<span data-tier=">">›</span></span>` : classLabel(tier);
+    const nav = tiers.length > 1 ? `<span class="leg-nav"><span data-tier="<">‹</span>${label}<span data-tier=">">›</span></span>` : label;
     const id = await showMenu<string>({
       title: t("Mästerskap", "Championships"),
       side: true,
@@ -389,7 +394,7 @@ async function championshipMenu(
         "Several stages in a row with the same car against a field of other drivers. Damage carries over between the stages; you can service between them and repair the car if you need to.",
       )}</div>`,
       items: [
-        ...CHAMPIONSHIPS.filter((ch) => ch.tier === tier).map((ch) => ({
+        ...shown.map((ch) => ({
           label: tn(ch.name),
           note: championshipNote(career, ch),
           image: CHAMPIONSHIP_IMAGES[ch.id],
@@ -851,19 +856,19 @@ async function browseLegs(def: ChampionshipDef, scenery: Scenery) {
   // The heading names the stage as on the other stage screens, with the arrows on either side of its name.
   const titleHtml = () => {
     const name = def.legs[leg]!;
-    const stage = STAGES.find((s) => s.name === name);
+    const stage = stageByName(name);
     const arrowed = n > 1 ? `<span class="leg-nav"><span data-leg="-1">‹</span>${tn(name)}<span data-leg="1">›</span></span>` : tn(name);
     return stage ? stageTitle(stage, def, leg, arrowed) : arrowed;
   };
   const bodyHtml = () => {
-    const stage = STAGES.find((s) => s.name === def.legs[leg]);
+    const stage = stageByName(def.legs[leg]!);
     return `${stage ? stagePreviewHtml(stage) : ""}${n > 1 ? `<div class="hint">${t("← → byter etapp.", "← → changes stage.")}</div>` : ""}`;
   };
   const step = (d: number) => {
     leg = (leg + d + n) % n;
     document.querySelector("#menu h1")!.innerHTML = titleHtml();
     document.querySelector("#menu .body")!.innerHTML = bodyHtml();
-    scenery(STAGES.find((s) => s.name === def.legs[leg]) ?? null);
+    scenery(stageByName(def.legs[leg]!) ?? null);
   };
   const click = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-leg]");
@@ -882,7 +887,7 @@ async function browseLegs(def: ChampionshipDef, scenery: Scenery) {
   const menu = document.getElementById("menu")!;
   menu.addEventListener("click", click);
   addEventListener("keydown", key, true);
-  scenery(STAGES.find((s) => s.name === def.legs[0]) ?? null);
+  scenery(stageByName(def.legs[0]!) ?? null);
   await showMenu({
     title: titleHtml(),
     side: true,
@@ -926,7 +931,7 @@ async function startChampionship(
     if (c === "difficulty") settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length]!;
     else await browseLegs(def, scenery);
   if (c !== "go") return null;
-  const stage = STAGES.find((s) => s.name === def.legs[0]);
+  const stage = stageByName(def.legs[0]!);
   if (!stage) return null;
   // The progress is created before the car picker, so the car waits in the first stage's light and weather; it gets
   // its car once picked and is only saved at start.
@@ -1146,7 +1151,7 @@ async function beforeLeg(
   | null
 > {
   const nextName = def.legs[leg]!;
-  const nextStage = STAGES.find((s) => s.name === nextName);
+  const nextStage = stageByName(nextName);
   weather = forcedWeather() ?? weather;
   // The turntable opens on the first visit to service and stays behind the preview.
   let room: Showroom | null = null;
