@@ -11,7 +11,7 @@ Each special stage has a folder with:
 - `route.json`: the finished route in lat/lon, where on Earth the stage lies.
 - `affine.json`: the transform map pixel → metres.
 - `elev.json`: the height every 20 m along the route, saved so it is not fetched again: the road surface in
-  Lantmäteriet's terrain model (Bygdsiljum), or EU-DEM from OpenTopoData (the stages made before it).
+  Lantmäteriet's terrain model (Bygdsiljum, Bäck), or EU-DEM from OpenTopoData (the stages made before it).
 
 `maps/` (the rally's maps), `map.osm` and intermediate files are not checked in; see `.gitignore`.
 
@@ -91,11 +91,16 @@ python3 -I tools/stages/lidar.py tools/stages/bygdsiljum/config.json box S W N E
 python3 -I tools/stages/lidar.py tools/stages/bygdsiljum/config.json trace box.png S W N E # the drawn line into route.json
 ```
 
-Draw the new road on the box picture in bright green, from where it leaves the route to where it joins it again.
-`trace` replaces the route between the points nearest the drawn ends. Then run `parts` (with the `osm` step first if
-there is no `map.osm`), `gen_ts.py`, `cap_grade.py`, `forest.py` and `landmarks.py` for the stage. Only the parts
-whose road changed need their forest and landmarks replaced in the generated files. Bygdsiljum's last 2.3 km are
-drawn this way, along the forest roads the scan shows, where the old route was traced from the rally's map.
+Draw the new road on the box picture in bright green, from where it leaves the route to where it joins it again
+(a box that holds both). `trace` follows the shortest green path between those two places and replaces the route
+there: dead ends and loose pieces are left out, gaps of up to 3 px are bridged, and OSM road nodes within 6 m of the
+line join it so the junctions are found. Several green pieces that each meet the route twice are ambiguous; then
+keep only the one that is meant. Then run `parts` (with the `osm` step first if there is no `map.osm`), re-split
+`parts` in the config if the length changed, `gen_ts.py`, `cap_grade.py` where the stage has a cap, `forest.py` and
+`landmarks.py` for the stage. Only the parts whose road changed need their forest and landmarks replaced in the
+generated files. Redrawn this way, where the route traced from the rally's map ran where the scan shows no road:
+Bygdsiljum's last 2.3 km (along new forest roads), and Bäck's stretches over a lake and fields (along the roads beside
+them; the rally may have used winter roads there).
 
 ## Landmarks
 

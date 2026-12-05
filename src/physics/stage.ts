@@ -694,7 +694,7 @@ const RUNOUT_EXTRA = 160;
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
 const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
 /** The stages whose heights come from Lantmäteriet's laser scan; the rest have EU-DEM. */
-const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM]);
+const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK]);
 const elevationCredit = (parts: RealStagePart[]) => (LIDAR.has(parts) ? 'höjd © Lantmäteriet (CC BY 4.0)' : 'höjd EU-DEM, Copernicus');
 /** Per row: the cover at each offset left and right, then the tree height, the broadleaved share and the pines' share, each left and right. */
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
@@ -789,8 +789,12 @@ export const [STAGE_ASJON, STAGE_ALTARLIDEN, STAGE_BERGTJARNEN, STAGE_TORPET, ST
   '1.4.0',
 ) as [StageDef, StageDef, StageDef, StageDef, StageDef];
 
-/** Bäck from Rally Sweden in three parts (see back.ts). The last part is run at dusk, like the afternoon loop. */
-export const [STAGE_NAS, STAGE_RICKLEAN, STAGE_VALSFABODA] = realStages('Bäck i Rally Sweden', BACK, 'winter', [undefined, undefined, 'dusk']) as [
+/**
+ * Bäck from Rally Sweden in three parts (see back.ts). The last part is run at dusk, like the afternoon loop.
+ * 1.3.0: heights from Lantmäteriet's laser scan and the stretches over a lake and fields redrawn on its roads, so
+ * older records don't apply.
+ */
+export const [STAGE_NAS, STAGE_RICKLEAN, STAGE_VALSFABODA] = realStages('Bäck i Rally Sweden', BACK, 'winter', [undefined, undefined, 'dusk'], '1.3.0', '1.3.0') as [
   StageDef,
   StageDef,
   StageDef,
@@ -1022,7 +1026,8 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Colins ${ROYAL}`, COLINS, false),
   // 1.1.0: laser heights and a redrawn end, as its parts.
   fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true, '1.1.0'),
-  fullStage('Bäck i Rally Sweden', BACK, true),
+  // 1.1.0: laser heights and redrawn stretches, as its parts.
+  fullStage('Bäck i Rally Sweden', BACK, true, '1.1.0'),
   fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true),
   fullStage(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false),
   fullStage(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, false),
