@@ -147,7 +147,9 @@ a weather for debugging. One rainy stage in seven has a thunderstorm with 2–4 
 Before each start you choose tyres (gravel, tarmac or winter); the menu shows the stage's surfaces and
 preselects the tyre with the best average grip (`bestTyre` in `src/physics/stage.ts`).
 The road is a spline through control points, and each point has elevation, width and surface
-(the surface applies until the next point). Off the road there is a ditch and then mud.
+(the surface applies until the next point). On the real stages the width follows the road's type in OpenStreetMap:
+forest tracks 6 m, small roads 7 m, larger ones 8 m, and at least 8 m in tight corners. Off the road there is a
+ditch and then mud.
 
 The clock starts when the car passes the start gate and stops at the finish gate, with two splits.
 After the finish an autopilot takes over and brakes the car along the road (there is an 80 m run-out), and
