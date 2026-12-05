@@ -297,6 +297,34 @@ MEASURED = {
     # tyre), so this is the lip moved that far outwards. (Moved 5 cm, its first place, it lay on the flare's slope.)
     'flare': ('side', [(1.3268, -0.2527), (1.3261, -0.2119), (1.3201, -0.1565), (1.3105, -0.1025), (1.2916, -0.0513), (1.2660, -0.0037), (1.2377, 0.0417), (1.2018, 0.0813), (1.1610, 0.1154), (1.1160, 0.1434), (1.0671, 0.1628), (1.0170, 0.1769), (0.9659, 0.1859), (0.9140, 0.1878), (0.8624, 0.1824), (0.8120, 0.1698), (0.7631, 0.1521), (0.7168, 0.1278), (0.6727, 0.0984), (0.6343, 0.0615), (0.5996, 0.0206), (0.5689, -0.0246), (0.5444, -0.0743), (0.5230, -0.1272), (0.5070, -0.1840), (0.5031, -0.2318), (0.503, -0.266)]),
 }
+
+
+def split(line, level=-0.06):
+    """A flare's line in the side view, (z, y), in two at the strip's lower edge where it goes under that edge
+    on the doors' side of its arch: the part over the edge and the leg under it, each in the line's own direction
+    and ending on the edge. The leg is run on down past the sill's lower edge, so that it crosses it."""
+    line = [np.array(p) for p in line]
+    middle = (line[0][0] + line[-1][0]) / 2
+    doors = min(line[0], line[-1], key=lambda p: abs(p[0] + 0.28))  # the end nearer the doors
+    if doors is line[0]:  # the leg comes first
+        k = next(i for i, p in enumerate(line) if p[1] > level)
+        on = line[k - 1] + (level - line[k - 1][1]) / (line[k][1] - line[k - 1][1]) * (line[k] - line[k - 1])
+        return [on, *line[k:]], [np.array((line[0][0], -0.275)), *line[:k], on]
+    k = next(i for i in range(len(line) - 1, -1, -1) if line[i][1] > level)
+    on = line[k] + (level - line[k][1]) / (line[k + 1][1] - line[k][1]) * (line[k + 1] - line[k])
+    return [*line[:k + 1], on], [on, *line[k + 1:], np.array((line[-1][0], -0.275))]
+
+
+# The flares end on the strip's lower edge on the doors' side of each arch, as on the photographs: a flare's leg
+# there is as high as the strip, which runs into it, and under the strip the body is painted up to the lip round
+# the arch's opening (the user, 2026-12-06, drawn on a picture; cast as the source has them, the legs went on down
+# to the sill's lower edge). So each flare's two lines are split at y = -0.06: '..._cut' is the part the flare
+# keeps, '..._leg' the part under the strip, between which a painted panel takes the leg's place.
+for name in ('flare', 'rear_flare', 'arch_front', 'arch_rear'):
+    over, leg = split(MEASURED[name][1])
+    MEASURED[name + '_cut'] = ('side', [tuple(q) for q in over])
+    MEASURED[name + '_leg'] = ('side', [tuple(q) for q in leg])
+
 # Seams that are straight or evenly curved on the car, and how far each may leave its measured points
 # (cast.py's seam(fair=)): the window's edges and the frame's.
 FAIR = {'screen_upper': 0.003, 'screen_lower': 0.003, 'frame_top': 0.003, 'door_glass': 0.003, 'hatch_glass': 0.003, 'hatch_low': 0.003, 'quarter_glass': 0.003, 'quarter_frame': 0.003, 'quarter_window': 0.003, 'door_frame': 0.003, 'belt': 0.003, 'bonnet_side': 0.003}
@@ -474,18 +502,26 @@ made += panel(source, seams, 'body_bumper_rear', 'black', CORNER_VIEW,
               [[(0.0, -0.25), (0.0, 0.07)], 'rear_bumper_top', 'rear_bumper_end', '-rear_bumper_low'],
               mirror=True, without=['rear_plate', 'reflector'], swept='path', even=0.06, joins=False, limit=500)
 # A sill, seen from the side: from the sill's line under the doors down to where it rolls in under the car,
-# between the arches' flares. One section swept along the car.
-made += panel(source, seams, 'body_sill', 'paint', 'side', ['sill', 'flare', 'sill_low', 'rear_flare'], pair=True,
+# between the lips round the arches' openings. One section swept along the car.
+made += panel(source, seams, 'body_sill', 'paint', 'side',
+              ['sill', ('-arch_front_leg', 0.002, 0.025), 'sill_low', ('-arch_rear_leg', 0.002, 0.025)], pair=True,
               swept='curved', limit=200)
-# The arches' flares, black plastic: each from the sill over the wheel, between its outer edge on the panels and
-# the lip round the arch's opening, where its edge is rolled 25 mm in. Neither reaches past the bumper beside it,
+# The arches' flares, black plastic: each from the strip's lower edge over the wheel, between its outer edge on the
+# panels and the lip round the arch's opening, where its edge is rolled 25 mm in. Neither reaches past the bumper beside it,
 # as on the source and the photographs (asked for 2026-12-05): the front one ends on the bar's lower edge, beside
 # the bar's slanted end, with the valance under it reaching to the lip; the rear one ends on the bumper's upper
 # edge, and the bumper reaches to the lip.
 made += panel(source, seams, 'body_flare_front', 'black', 'side',
-              ['flare', ('arch_front', 0.002, 0.025), 'front_bumper_low'], pair=True, limit=400)
+              ['flare_cut', ('arch_front_cut', 0.002, 0.025), 'front_bumper_low'], pair=True, limit=400)
 made += panel(source, seams, 'body_flare_rear', 'black', 'side',
-              ['rear_flare', 'rear_bumper_top', ('arch_rear', 0.002, 0.025)], pair=True, limit=400)
+              ['rear_flare_cut', 'rear_bumper_top', ('arch_rear_cut', 0.002, 0.025)], pair=True, limit=400)
+# Where the flares' legs were, under the strip: a painted panel in each wing and quarter panel, between the leg's
+# outer edge and the lip, down to the sill's line. The source has the flare's leg there, with its ridges; painted
+# as cast they showed as dents, so each is one flat face (order 1), its edge rolled in round the lip as the flare's.
+made += panel(source, seams, 'body_wing', 'paint', 'side', ['flare_leg', 'sill', ('arch_front_leg', 0.002, 0.025)],
+              pair=True, order=1, limit=30)
+made += panel(source, seams, 'body_quarter', 'paint', 'side', [('arch_rear_leg', 0.002, 0.025), 'sill', 'rear_flare_leg'],
+              pair=True, order=1, limit=30)
 joined(made)
 
 # What follows is not cast from the source: plain shapes laid on the panels where the source's own are too small
