@@ -611,14 +611,19 @@ async function main() {
       }
       // At speed the view widens and the camera shakes a little; it doesn't pull back, since that shrinks the sense of speed.
       const fast = Math.min(1, car.speed / 40);
+      // How far the road drops over the next 15 m (0 uphill, capped so a crest or a jump doesn't swing the view):
+      // downhill the camera rises and looks down along the slope so the road ahead stays in view.
+      const ground = stage.heightAt(car.pos.x, car.pos.z);
+      const drop = Math.min(4, Math.max(0, ground - stage.heightAt(car.pos.x + fwd.x * 15, car.pos.z + fwd.z * 15)));
       const wantPos = tmpV.copy(car.pos).addScaledVector(fwd, -chase.back);
       // Never below the ground behind the car, e.g. in a dip or heading up towards a crest.
-      wantPos.y = Math.max(car.pos.y + chase.up, stage.heightAt(wantPos.x, wantPos.z) + 0.9);
+      wantPos.y = Math.max(car.pos.y + chase.up + drop * 0.25, stage.heightAt(wantPos.x, wantPos.z) + 0.9);
       const lookX = car.pos.x + fwd.x * 5;
       const lookZ = car.pos.z + fwd.z * 5;
+      const lookY = car.pos.y + 0.5 - drop * 0.5;
       if (!camInit) {
         camPos.copy(wantPos);
-        camLook.set(lookX, car.pos.y + 0.5, lookZ);
+        camLook.set(lookX, lookY, lookZ);
         camInit = true;
       } else if (chase.tight) {
         const moved = tmpDir.subVectors(car.pos, camCar);
@@ -627,7 +632,7 @@ async function main() {
       }
       camCar.copy(car.pos);
       camPos.lerp(wantPos, 1 - Math.exp(-dt * 5));
-      camLook.lerp(tmpV.set(lookX, car.pos.y + 0.5, lookZ), 1 - Math.exp(-dt * 9));
+      camLook.lerp(tmpV.set(lookX, lookY, lookZ), 1 - Math.exp(-dt * 9));
       camera.position.copy(camPos);
       camera.up.set(0, 1, 0);
       const t = performance.now() / 1000;
