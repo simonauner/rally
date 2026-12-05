@@ -258,6 +258,10 @@ if 'parts' in steps:
                     adj = (abs(d) - lim) / 2 * (1 if d > 0 else -1); ys[i] += adj; ys[i+1] -= adj; changed = True
             if not changed: break
         print('max grade after', round(max(abs(ys[i+1]-ys[i]) / max(seg[i], 1e-6) for i in range(len(ys)-1)) * 100, 1), '%', file=sys.stderr)
+    # The width from the road's type in OSM (widths.py), at least 8 m in tight corners.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from widths import widths
+    byType = widths([(LAT0 + n / KY, LON0 + e / KX) for e, n in sm], f'{D}/map.osm')
     ridx = {(round(p['lat'], 7), round(p['lon'], 7)): i for i, p in enumerate(route)}
     def segd(q, A, B):
         vx, vy = B[0]-A[0], B[1]-A[1]; L2 = vx*vx + vy*vy or 1e-9
@@ -274,7 +278,7 @@ if 'parts' in steps:
             ang = abs(math.atan2(math.sin(h2-h1), math.cos(h2-h1)))
             return ang > 1e-6 and STEP / ang < 30
         wide = lambda i: any(sharp(j) for j in (i-1, i, i+1))
-        pts = [(*loc(*sm[i]), ys[i] - ys[i0], 8 if wide(i) else 6) for i in range(i0, i1 + 1)]
+        pts = [(*loc(*sm[i]), ys[i] - ys[i0], max(byType[i], 8 if wide(i) else 6)) for i in range(i0, i1 + 1)]
         road = sm[max(0, i0-2):i1+3]; droad = lambda q: min(segd(q, A, B) for A, B in zip(road, road[1:]))
         spurs = []
         for _, _, refs in ways:

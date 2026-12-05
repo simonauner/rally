@@ -76,6 +76,13 @@ bounding box, then `gen_ts.py` (with `lidar`) and `cap_grade.py` as above.
 `<description>` is the first paragraph of the file's comment; take it from the existing file. After a changed
 road: update `src/physics/real/lengths.ts` (the physics test prints the right value) and bump the stage's version.
 
+## Road width
+
+The `parts` step (and `andersvattnet/parts.py`) gives each point the width of the nearest OSM road within 8 m
+(`widths.py`): tracks 6 m, unclassified and residential roads 7 m, tertiary and larger 8 m, the most common within
+40 m so a crossing road doesn't widen one point, and at least 8 m in tight corners. The laser scan measures the real
+roads narrower (tracks about 5 m, the others about 6 m), so the types only set the order.
+
 ## Laser heights and redrawing a route
 
 `lidar.py` reads Lantmäteriet's terrain model (Markhöjdmodell: laser-scanned ground on a 1 m grid, CC BY 4.0), which

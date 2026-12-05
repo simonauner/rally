@@ -30,6 +30,10 @@ else:
     ys = [round(y, 2) for y in ys]
     json.dump(ys, open(cache, 'w'))
 ys = [(ys[max(0,i-1)] + 2*ys[i] + ys[min(len(ys)-1,i+1)]) / 4 for i in range(len(ys))]
+# The width from the road's type in OSM (../widths.py).
+sys.path.insert(0, os.path.dirname(SP))
+from widths import widths
+byType = widths([(LAT0 + n / KY, LON0 + e / KX) for e, n in sm], SP + '/map.osm')
 root = ET.parse(SP + '/map.osm').getroot()
 nodes = {n.get('id'): (float(n.get('lat')), float(n.get('lon'))) for n in root.iter('node')}
 roadways = []
@@ -43,7 +47,7 @@ for name, a, b in PARTS:
     i0, i1 = a // STEP, min(len(sm) - 1, b // STEP)
     ox, oz = sm[i0]
     loc = lambda e, n: (-(e - ox), n - oz)  # x = west, z = north, origin at the start point
-    pts = [(*loc(*sm[i]), ys[i] - ys[i0]) for i in range(i0, i1 + 1)]
+    pts = [(*loc(*sm[i]), ys[i] - ys[i0], byType[i]) for i in range(i0, i1 + 1)]
     spurs = []
     for refs in roadways:
         for k, ref in enumerate(refs):
@@ -76,5 +80,5 @@ for name, a, b in PARTS:
                 spurs.append(ps)
     sep = min((math.hypot(pts[i][0]-pts[j][0], pts[i][1]-pts[j][1]), i*STEP, j*STEP) for i in range(len(pts)) for j in range(i+8, len(pts)))
     print(name, f'{(b-a)/1000:.1f} km', 'elev', round(min(p[2] for p in pts)), round(max(p[2] for p in pts)), 'spurs', len(spurs), 'closest', [round(v) for v in sep], file=sys.stderr)
-    out.append({'name': name, 'road': [[round(x, 1), round(z, 1), round(y, 1)] for x, z, y in pts], 'spurs': [[{'x': round(loc(*q)[0]), 'z': round(loc(*q)[1])} for q in sp] for sp in spurs]})
+    out.append({'name': name, 'road': [[round(x, 1), round(z, 1), round(y, 1)] + ([w] if w != 6 else []) for x, z, y, w in pts], 'spurs': [[{'x': round(loc(*q)[0]), 'z': round(loc(*q)[1])} for q in sp] for sp in spurs]})
 json.dump(out, open(SP + '/parts.json', 'w'))
