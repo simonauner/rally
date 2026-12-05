@@ -42,6 +42,7 @@ them deliberately.
 ## Tips
 
 - A WebGPU canvas does not show up in headless screenshots. Use `?webgl` to verify the scene visually.
+- For a picture of a place on a stage, don't drive there: `?webgl&etapp=Grinsbol&at=1500&car=Hoshi&cam=3,1.5,5` (dev server only) parks the car 1500 m along the stage with a fixed camera and no menus, pan, countdown or HUD; `__photo(at, [x, y, z])` in the page moves both without rebuilding the stage. See "Menus" in README.md.
 - `http://localhost:5173/?unlock` (dev server only, `src/dev.ts`) opens every car and championship and makes cars free, to test-drive a change in any class. Nothing is saved to the career.
 - On slow computers the frame time is capped at 50 ms, so the simulation then runs in slow motion.
 

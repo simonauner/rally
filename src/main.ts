@@ -203,6 +203,12 @@ async function main() {
   type MainChoice = 'stage' | 'test' | 'settings' | 'controls' | 'account' | 'career' | 'weekly' | 'party';
   /** ?etapp=<name>: free driving on that stage without the stage menu, even if its championship is locked (for testing). */
   let namedStage = [...STAGES, ...FULL_STAGES].find((s) => s.name === query.get('etapp'));
+  /**
+   * ?at=<metres> (dev server only): the car stands that far along the stage with no car or tyre menu, pan or countdown,
+   * to take pictures. ?car=<part of its name> picks the car, and ?cam=x,y,z[,x,y,z] fixes the camera at that offset from
+   * the car (x left, y up, z forward) looking at the second offset, with the HUD hidden.
+   */
+  const photoAt = import.meta.env.DEV && query.has('at') ? Number(query.get('at')) || 0 : null;
   /** ?party=<code>: a shared link to a party room, or back in one after a reload. */
   let choice: MainChoice = query.has('testbana') ? 'test' : query.has('karriar') ? 'career' : query.has('party') && syncAvailable ? 'party' : namedStage ? 'stage' : 'controls';
   /** ?karriar=<kr>: back from a championship; the cash counts up with the prize money. */
@@ -386,10 +392,11 @@ async function main() {
     // The car selector before every start and the tyres after it; Tillbaka goes to the main menu and the car selector respectively.
     let picked: CarModel | null;
     // The car waits at the start line in the chosen stage's season, light and weather, and stays there behind the tyres and the light bar.
-    carRoom = query.has('testbana') ? null : showroom(renderer, backdropOf(stageDef, weather));
+    if (photoAt !== null) model = CARS.find((m) => m.make().name.includes(query.get('car') ?? model.make().name)) ?? model;
+    carRoom = query.has('testbana') || photoAt !== null ? null : showroom(renderer, backdropOf(stageDef, weather));
     while ((picked = carRoom ? await pickCar(renderer, CARS, { locked: (m) => !freeCars().includes(m.make().name), room: carRoom }) : model)) {
       model = picked;
-      if (choice === 'test' || (tyre = await pickTyre(stageDef, weather, model))) break;
+      if (choice === 'test' || photoAt !== null || (tyre = await pickTyre(stageDef, weather, model))) break;
     }
     if (picked) break;
     carRoom?.close();
@@ -467,7 +474,11 @@ async function main() {
     spawns[surf] = { ...stage.poseAt(Math.max(START_S, i - 30)), speed: 15 };
     places.push([`${tn(SURFACES[surf].name)} (15 m/s)`, surf]);
   }
-  let spawn = Object.values(spawns)[0]!;
+  let spawn = photoAt === null ? spawns.start! : { ...stage.poseAt(photoAt), speed: 0 };
+  /** No countdown: the car is placed to be looked at, not to start a run. */
+  let photo = photoAt !== null;
+  /** The fixed camera's offset from the car and where it looks, in the car's frame; null = the driving camera. */
+  let photoCam = photo && query.has('cam') ? query.get('cam')!.split(',').map(Number) : null;
   const timer = new StageTimer(START_S, stage.finish);
   let best: StageRecord | null = loadRecord(stage.def);
   /** The drivers starting before you in the championship, and their times on the stage. */
@@ -531,7 +542,7 @@ async function main() {
     caller.seek(stage.project(s.x, s.z).s);
     rolling = s.speed > 0;
     // A party has the room's countdown; a loop and a flying spawn have no start to hold the car at.
-    goAt = race || stage.def.loop || s.speed > 0 ? 0 : null;
+    goAt = race || stage.def.loop || s.speed > 0 || photo ? 0 : null;
     resultSaved = false;
     damageAtFinish = null;
   };
@@ -584,7 +595,14 @@ async function main() {
     const fwd = tmpDir.set(0, 0, 1).applyQuaternion(car.quat);
     fwd.y = 0;
     fwd.normalize();
-    if (finishShown) {
+    if (photoCam) {
+      const [x = 0, y = 2, z = -6, lx = 0, ly = 0.5, lz = 0] = photoCam;
+      camera.position.copy(tmpV.set(x, y, z).applyQuaternion(car.quat).add(car.pos));
+      // Straight down has no "up" of its own: the top of the picture is then the way the car points.
+      camera.up.copy(x === lx && z === lz ? fwd : tmpV.set(0, 1, 0));
+      camera.lookAt(tmpV.set(lx, ly, lz).applyQuaternion(car.quat).add(car.pos));
+      camera.fov = 55;
+    } else if (finishShown) {
       // Start where the camera is (whatever the camera mode), glide out onto the circle and spin slowly.
       if (orbit === null) {
         // Continue from exactly the same image: the look-at point along the camera's current line of sight.
@@ -671,10 +689,21 @@ async function main() {
   };
 
   /** How far the pan before the start has come, 0–1. The HUD is hidden until it is done. Only the first start has one. */
-  let intro = 0;
+  let intro = photo ? 1 : 0;
   /** Set by the first throttle press: the pan then finishes at full speed even if the pedal is released. */
   let introHurry = false;
-  document.body.classList.add('intro');
+  document.body.classList.toggle('intro', !photo || !!photoCam);
+  if (import.meta.env.DEV)
+    Object.assign(window, {
+      /** `__photo(at, [x, y, z])` from the console: ?at and ?cam without a reload. */
+      __photo: (at: number, cam: number[] | null = null) => {
+        photo = true;
+        photoCam = cam;
+        intro = 1;
+        document.body.classList.toggle('intro', !!cam);
+        place({ ...stage.poseAt(at), speed: 0 }, true);
+      },
+    });
   const endQuat = new THREE.Quaternion();
   /** Moves the camera updateCamera has just placed back along the pan, so it ends exactly there in every camera mode. */
   const sweepIntro = () => {
@@ -923,7 +952,10 @@ async function main() {
         ? { ...HOLD, throttle: driver.throttle, neutral: true }
         : race && (paused || retired || race.over)
           ? HOLD
-          : driver;
+          : photo && !rolling && !driver.throttle && !driver.brake
+            ? // Parked for the picture until the driver wants to move; the handbrake alone, so the brake lights stay off.
+              { ...HOLD, brake: 0 }
+            : driver;
     if (!race) {
       const banner =
         goAt === null

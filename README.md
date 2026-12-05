@@ -56,6 +56,14 @@ driving is not supported. `?testbana` skips the menu and goes straight to the te
 `?etapp=<name>` (e.g. `?etapp=Trollberget`, the night stage) goes straight to free driving on that stage, even if
 its championship is still locked in the career; for testing.
 
+To take pictures anywhere on a stage without driving there (dev server only): `?etapp=Grinsbol&at=1500` parks the
+car 1500 m along the stage, with no car or tyre menu, opening pan or countdown. `&car=Hoshi` picks the car by part
+of its name, `&vader=regn` the weather. `&cam=3,1.5,5` fixes the camera at that offset from the car (x left, y up,
+z forward, in metres) and hides the HUD; three more numbers say where it looks (default `0,0.5,0`, the car), so
+`&cam=0,40,0` is straight down and `&cam=0,3,0,0,2,50` looks down the road. The stage takes a while to build, so
+for several pictures call `__photo(2200, [3, 1.5, 5])` in the console instead of reloading (`__photo(2200)` gives
+the driving camera and the HUD back). The car stays parked until you touch a pedal.
+
 While the page loads it shows a photo of the corner behind the main menu, in the clock's light, framed like the
 3D scene that replaces it (`src/assets/menu-*.webp`, up to 2.39:1 windows). When that corner, its lighting or the
 look of the stage changes, retake the photos: run `npm run menu:photos` and open the address it prints in Chrome.
