@@ -144,7 +144,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   const center = (a: Area, draw: (cx: number, cy: number) => void) => a.at.forEach(([cx, top]) => draw(cx, top + (a.h * S) / 2));
 
   // Start numbers on the front doors, hood and roof.
-  const door = { z: (screen[0] + b.doorSeams[0]!) / 2, y0: belt - 0.38, y1: belt - 0.04, w: 0.52 };
+  const door = { z: b.doorNumberZ ?? (screen[0] + b.doorSeams[0]!) / 2, y0: b.doorNumberY?.[0] ?? belt - 0.38, y1: b.doorNumberY?.[1] ?? belt - 0.04, w: 0.52 };
   center(sideArea(door.z - door.w / 2, door.z + door.w / 2, door.y0, door.y1), (cx, cy) => plate(cx, cy, door.w, door.y1 - door.y0));
   // With a raised air intake on the hood, the number goes in front of the intake and sponsors behind it.
   const scoop = b.hoodScoopZ;

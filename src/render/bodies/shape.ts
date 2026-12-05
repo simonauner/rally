@@ -24,6 +24,10 @@ export interface BodyShape {
   archR: Range;
   /** Door seams behind the windscreen base (z). */
   doorSeams: number[];
+  /** Where the side start numbers' middle is (z), for a car whose door does not start at the windscreen's base; without it they sit half way between the two. */
+  doorNumberZ?: number;
+  /** The side start numbers' lower and upper edge (y), for a car with a strip that would cover their foot; without it they reach from 0.38 to 0.04 under the belt. */
+  doorNumberY?: Range;
   /** Height of the tail lights' red brake lens, where the brake light sources sit. */
   tailY: Range;
   /** Inner edge of the tail lights. */
