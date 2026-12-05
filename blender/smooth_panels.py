@@ -185,8 +185,10 @@ v0, v1, v2 = pb - pa, pc - pa, at - pa
 d00, d01, d11 = (v0 * v0).sum(1), (v0 * v1).sum(1), (v1 * v1).sum(1)
 d20, d21 = (v2 * v0).sum(1), (v2 * v1).sum(1)
 den = d00 * d11 - d01 * d01
-wb = (d11 * d20 - d01 * d21) / den
-wc = (d00 * d21 - d01 * d20) / den
+ok = den > 0  # a proxy triangle without area takes its first corner's move, not a NaN
+with np.errstate(divide='ignore', invalid='ignore'):
+    wb = np.where(ok, (d11 * d20 - d01 * d21) / den, 0)
+    wc = np.where(ok, (d00 * d21 - d01 * d20) / den, 0)
 w = np.clip(np.stack([1 - wb - wc, wb, wc], axis=1), 0, 1)
 w /= w.sum(axis=1, keepdims=True)
 co += (u[t] * w[:, :, None]).sum(axis=1)
