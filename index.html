@@ -157,6 +157,10 @@
       /* Slanted like the button so the frame is even; the image inside stands upright and is cut by the slanted edges. */
       #menu button.pic .thumb { flex: none; width: 48%; align-self: stretch; min-height: 120px; position: relative; overflow: hidden; transform: none; }
       #menu button.pic .thumb::before { content: ''; position: absolute; inset: 0 -30px; background: var(--img) center / cover; transform: skewX(10deg); }
+      /* Ny on what was just unlocked: on a championship's picture, where it leans with the row as the thumb does, and after a car's name at the dealer. */
+      #menu .badge { padding: 1px 10px; font-size: 12px; font-style: normal; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #111; background: var(--pick); border: 2px solid #000; }
+      #menu button.pic .thumb .badge { position: absolute; left: 10px; top: 8px; }
+      #menu .car-nav .badge { display: inline-block; margin-left: 10px; vertical-align: middle; transform: var(--skew); }
       #menu button.pic .note { margin-top: 6px; font-size: 13px; line-height: 1.6; }
       #menu button.pic .note > span { display: block; }
       #menu button.pic .note b { display: block; margin-top: 4px; }

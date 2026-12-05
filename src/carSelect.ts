@@ -115,6 +115,10 @@ export interface PickOptions {
   indoor?: boolean;
   /** The car shown first; otherwise the first one that isn't locked. */
   initial?: CarModel;
+  /** A small label after the car's name, e.g. Ny on a car just unlocked at the dealer. */
+  badge?: (m: CarModel) => string | undefined;
+  /** Called with each car the player browses to, the first one included. */
+  onShow?: (m: CarModel) => void;
 }
 
 export interface Showroom {
@@ -341,7 +345,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   // The car name with arrows; no <button> since showMenu turns every button in the menu into a menu item.
   const navHtml = (list: CarModel[], m: CarModel, attr: string, detail = '') => {
     const extra = [list.length > 1 ? `${list.indexOf(m) + 1}/${list.length}` : '', detail].filter(Boolean).join(' · ');
-    const name = `<b>${m.make().name}${locked(m) ? LOCK_ICON : ''}</b>`;
+    const badge = opts.badge?.(m);
+    const name = `<b>${m.make().name}${locked(m) ? LOCK_ICON : ''}${badge ? `<i class="badge">${badge}</i>` : ''}</b>`;
     return `<div class="car-nav">${list.length > 1 ? `<span ${attr}="-1">‹</span>${name}<span ${attr}="1">›</span>` : name}</div>${extra ? `<div class="car-extra">${extra}</div>` : ''}`;
   };
   // carSpecs runs an acceleration simulation, so the values are cached per car.
@@ -393,6 +398,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   const show = (m: CarModel) => {
     if (m === shown) return;
     shown = m;
+    opts.onShow?.(m);
     room.show(m);
     render();
     // The Kör button follows the car you browsed to.

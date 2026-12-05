@@ -13,6 +13,8 @@ export interface MenuItem<T> {
   note?: string;
   /** Image (URL) on the left of the button, e.g. a view from the championship's stages. */
   image?: string;
+  /** A small label in the top left corner of the image, e.g. Ny on a championship just unlocked. */
+  badge?: string;
   value: T;
   /**
    * True if the choice isn't allowed, e.g. too little money: then it goes duh-duh instead of a click. Read on click.
@@ -163,7 +165,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const items = `<div class="items">${opts.items
     .map((it, i) => {
       const cls = [it.image && 'pic', it.locked && 'locked'].filter(Boolean).join(' ');
-      return `<button data-i="${i}"${cls ? ` class="${cls}"` : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? '<i class="thumb"></i>' : ''}<span>${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
+      return `<button data-i="${i}"${cls ? ` class="${cls}"` : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
     })
     .join('')}</div>`;
   const panels = `${opts.heading ? `<div class="heading">${opts.heading}</div>` : ''}

@@ -80,6 +80,8 @@ import { formatTime, lampStatus } from "../hud";
 import {
   loadCareer,
   loadChampionship,
+  loadNew,
+  saveNew,
   saveCareer,
   saveChampionship,
   saveUnlocks,
@@ -302,6 +304,8 @@ export async function careerMenu(
     const via = c.startsWith("notice ") ? notices[Number(c.slice(7))] : undefined;
     notices = notices.filter((_, i) => toasts[i]!());
     if (c === "toast") {
+      saveNew("championships", ["vinterrallyt", "tallmoklassikern", "ljunghedsrallyt", "israllyt"]);
+      saveNew("cars", ["Kvarn 240 Turbo", "Ljung 2000 16V", "Henry 1800 RS", "Henry 2.0 Turbo 4x4"]);
       notices = [
         ...noticesOf({ championships: ["vinterrallyt"], cars: ["Kvarn 240 Turbo"] }, 0),
         ...noticesOf({ championships: ["tallmoklassikern", "ljunghedsrallyt", "israllyt"], cars: ["Ljung 2000 16V", "Henry 1800 RS", "Henry 2.0 Turbo 4x4"] }, 75000),
@@ -343,7 +347,8 @@ export async function careerMenu(
 
 /**
  * The championships, one class at a time with arrows to change class, as the stages before a championship. Starts in
- * the lowest class with a championship left to win, or on `show` in its class.
+ * the lowest class with a championship left to win, or on `show` in its class. A championship unlocked but not opened yet
+ * has a Ny badge on its picture.
  */
 async function championshipMenu(
   career: CareerState,
@@ -352,6 +357,7 @@ async function championshipMenu(
   scenery: Scenery,
   show?: ChampionshipDef,
 ): Promise<Launch | null> {
+  const unseen = new Set(loadNew("championships"));
   const tiers = [...new Set(CHAMPIONSHIPS.map((ch) => ch.tier))];
   let i = tiers.findIndex((n) => (show ? n === show.tier : CHAMPIONSHIPS.some((ch) => ch.tier === n && !hasWon(career, ch))));
   if (i < 0) i = tiers.length - 1;
@@ -387,6 +393,7 @@ async function championshipMenu(
           label: tn(ch.name),
           note: championshipNote(career, ch),
           image: CHAMPIONSHIP_IMAGES[ch.id],
+          badge: unseen.has(ch.id) && championshipUnlocked(career, ch) ? t("Ny", "New") : undefined,
           value: ch.id,
           locked: !championshipUnlocked(career, ch),
         })),
@@ -412,6 +419,7 @@ async function championshipMenu(
     if (!def) return null;
     last = id;
     if (!championshipUnlocked(career, def)) continue;
+    if (unseen.delete(id)) saveNew("championships", [...unseen]);
     const launch = await startChampionship(def, career, pick, showCar, scenery);
     if (launch) return launch;
   }
@@ -725,8 +733,13 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
   }
 }
 
-/** The dealer: the same turntable as the car picker, with owned cars to compare against. Opens on the first of the cars in `show`. */
+/**
+ * The dealer: the same turntable as the car picker, with owned cars to compare against. Opens on the first of the cars in `show`.
+ * A car unlocked but not looked at yet has a Ny badge after its name; the ones seen here lose it when the dealer is left.
+ */
 async function dealer(pick: Pick, show: string[] = []) {
+  const fresh = loadNew("cars");
+  const seen = new Set<string>();
   for (;;) {
     const career = loadCareer().career;
     const first = Object.keys(career.garage).length === 0;
@@ -746,6 +759,8 @@ async function dealer(pick: Pick, show: string[] = []) {
       // Cars are bought in a showroom, not out in the forest.
       indoor: true,
       initial: forSale.find((m) => show.includes(nameOf(m))),
+      badge: (m) => (fresh.includes(nameOf(m)) && carUnlocked(career, nameOf(m)) ? t("Ny", "New") : undefined),
+      onShow: (m) => seen.add(nameOf(m)),
       subtitle: () => cash(formatMoney(loadCareer().career.money)),
       detail: (m) =>
         `${STREET_CARS.includes(nameOf(m)) ? t("gatbil, ", "road car, ") : ""}${t("klass", "class")} ${tierOf(nameOf(m))} · ${formatMoney(CAR_PRICES[nameOf(m)] ?? 0)}`,
@@ -784,7 +799,7 @@ async function dealer(pick: Pick, show: string[] = []) {
       },
     });
     // After a purchase the dealer is shown again without the bought car; after the first one, back to the career.
-    if (!bought || first) return;
+    if (!bought || first) return saveNew("cars", fresh.filter((car) => !seen.has(car)));
   }
 }
 
@@ -1041,8 +1056,10 @@ export async function championshipLegDone(
     const career = loadCareer().career;
     const { prize } = championshipPrize(def, place, difficultyOf(p), hasWon(career, def, difficultyOf(p)));
     const won = place === 1 ? withWin(career, def, difficultyOf(p)) : career;
-    // For the career menu's notices, on the other side of the page reload.
-    saveUnlocks(newUnlocks(career, won));
+    // For the career menu's notices, on the other side of the page reload, and the Ny badges in the championship menu.
+    const unlocked = newUnlocks(career, won);
+    saveUnlocks(unlocked);
+    for (const kind of ["championships", "cars"] as const) saveNew(kind, [...new Set([...loadNew(kind), ...unlocked[kind]])]);
     commit(
       logged(
         {
