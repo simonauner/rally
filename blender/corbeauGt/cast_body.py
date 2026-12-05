@@ -517,13 +517,44 @@ def blender(points):
     return np.column_stack([p[:, 0], -p[:, 2], p[:, 1]])
 
 
-# The black rubbing strip along the flank, from the front bumper's end to the rear one's, between the grooves
-# at its edges on the source (y = 0.058 and -0.06), 12 mm proud, in a piece for each panel it crosses, 4 mm short
-# of the doors' shut lines; and the red stripe in its upper part, 1 cm high and a millimetre prouder.
+# The black rubbing strip along the flank, between the arches' flares, between the grooves at its edges on the
+# source (y = 0.058 and -0.06), 12 mm proud, in a piece for each panel it crosses, 4 mm short of the doors' shut
+# lines; and the red stripe in its upper part, 1 cm high and a millimetre prouder. It ends on the flares' outer
+# edges, 5 mm short of them, and those lean: a strip with square ends ran 7 cm in over the front flare along its
+# lower edge and stopped 5 cm short of the rear one along its upper (the user, 2026-12-06, with a picture).
+FLARE_ENDS = {  # each flare's edge towards the doors as (y, z) upwards, and which way along the car the strip lies
+    0.62: (np.array(sorted((y, z) for z, y in MEASURED['flare'][1] if z < 0.9 and abs(y) < 0.09)), -1),
+    -1.17: (np.array(sorted((y, z) for z, y in MEASURED['rear_flare'][1] if z > -1.5 and abs(y) < 0.09)), 1),
+}
+
+
+def strip(side, y, across, proud, front, rear):
+    """A bar of the strip from z = front to rear at the height y. An end at a flare is laid to where the flare's
+    edge is nearest at the bar's heights, and its end face is then leant along the edge: each of its points is
+    moved along the car to 5 mm short of the edge at its own height, and keeps its height over the panel."""
+    ends = {z: FLARE_ENDS[z] for z in (front, rear) if z in FLARE_ENDS}
+    reach = {z: (lambda at, edge=edge, way=way: np.interp(at, edge[:, 0], edge[:, 1]) + 0.005 * way)
+             for z, (edge, way) in ends.items()}
+    short = {z: (min if ends[z][1] < 0 else max)(reach[z](y + np.array(across))) for z in ends}
+    points, faces, sharp = laid(tree, 'side', [(short.get(front, front), y), (short.get(rear, rear), y)], across,
+                                proud, side)
+    points = np.array(points, float)
+
+    def skin(z, height):
+        return tree.ray_cast(Vector((2 * side, -z, height)), Vector((-side, 0, 0)))[0].x
+
+    for z, to in short.items():
+        for i in np.nonzero(np.abs(-points[:, 1] - to) < 1e-6)[0]:
+            new = float(reach[z](points[i, 2]))
+            points[i, 0] += skin(new, points[i, 2]) - skin(to, points[i, 2])
+            points[i, 1] = -new
+    return points, faces, sharp
+
+
 for side, tag in ((1, '_L'), (-1, '_R')):
     for name, front, rear in (('body_wing', 0.62, 0.465), ('body_door', 0.455, -0.753), ('body_quarter', -0.773, -1.17)):
-        put(name + tag, 'black', *laid(tree, 'side', [(front, -0.001), (rear, -0.001)], (-0.059, 0.059), 0.012, side))
-        put(name + tag, 'red', *laid(tree, 'side', [(front, 0.034), (rear, 0.034)], (-0.005, 0.005), 0.013, side))
+        put(name + tag, 'black', *strip(side, -0.001, (-0.059, 0.059), 0.012, front, rear))
+        put(name + tag, 'red', *strip(side, 0.034, (-0.005, 0.005), 0.013, front, rear))
     # The door handle: one bar where the source's handle stands proud of the door.
     put('body_door' + tag, 'black', *laid(tree, 'side', [(-0.735, 0.243), (-0.615, 0.243)], (-0.013, 0.013), 0.018,
                                           side))
