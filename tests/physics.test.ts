@@ -422,7 +422,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('records: stage version', wrong.length === 0, wrong.length ? `wrong for ${wrong.map(([v]) => v).join(', ')}` : `${cases.length} cases`);
 }
 
-// Real forest: the same spot in the world gets the same density, tree height and broadleaved share driven forwards, backwards and as part of the whole stage.
+// Real forest: the same spot in the world gets the same density, tree height and species shares driven forwards, backwards and as part of the whole stage.
 {
   const byName = (n: string) => new Stage([...STAGES, ...FULL_STAGES].find((d) => d.name === n)!);
   const fwd = byName('Trollberget');
@@ -432,7 +432,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   const shift = [{ x: 0, z: 0 }, { x: end.x - last.x, z: end.z - last.z }];
   const diffs = others.map(() => [] as number[]);
   const heightDiffs = others.map(() => [] as number[]);
-  const broadDiffs = others.map(() => [] as number[]);
+  const speciesDiffs = others.map(() => [] as number[]);
   for (let s = 200; s < fwd.length - 200; s += 37) {
     const p = fwd.poseAt(s);
     for (const off of [-120, -40, 25, 90]) {
@@ -441,22 +441,23 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
       const a = fwd.forestAt(x, z, s, Math.abs(off));
       const h = fwd.treeHeightAt(x, z, s)!;
       const b = fwd.broadleafAt(x, z, s)!;
+      const pine = fwd.pineAt(x, z, s)!;
       others.forEach((o, k) => {
         const [ox, oz] = [x + shift[k]!.x, z + shift[k]!.z];
         const os = o.project(ox, oz).s;
         diffs[k]!.push(Math.abs(o.forestAt(ox, oz, os, Math.abs(off)) - a));
         heightDiffs[k]!.push(Math.abs(o.treeHeightAt(ox, oz, os)! - h));
-        broadDiffs[k]!.push(Math.abs(o.broadleafAt(ox, oz, os)! - b));
+        speciesDiffs[k]!.push(Math.abs(o.broadleafAt(ox, oz, os)! - b) + Math.abs(o.pineAt(ox, oz, os)! - pine));
       });
     }
   }
   const mean = diffs.map((d) => d.reduce((u, v) => u + v, 0) / d.length);
   const heightMean = heightDiffs.map((d) => d.reduce((u, v) => u + v, 0) / d.length);
-  const broadMean = broadDiffs.map((d) => d.reduce((u, v) => u + v, 0) / d.length);
+  const speciesMean = speciesDiffs.map((d) => d.reduce((u, v) => u + v, 0) / d.length);
   check(
     'real forest follows the stage when reversed and stitched',
-    !!fwd.def.forest && mean.every((m) => m < 0.08) && heightMean.every((m) => m < 1.5) && broadMean.every((m) => m < 0.08),
-    `density ${mean.map((m) => m.toFixed(3)).join(' · ')}, height ${heightMean.map((m) => m.toFixed(2)).join(' · ')} m, broadleaved ${broadMean.map((m) => m.toFixed(3)).join(' · ')}`,
+    !!fwd.def.forest && mean.every((m) => m < 0.08) && heightMean.every((m) => m < 1.5) && speciesMean.every((m) => m < 0.16),
+    `density ${mean.map((m) => m.toFixed(3)).join(' · ')}, height ${heightMean.map((m) => m.toFixed(2)).join(' · ')} m, species ${speciesMean.map((m) => m.toFixed(3)).join(' · ')}`,
   );
 }
 

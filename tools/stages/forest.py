@@ -5,7 +5,7 @@ Reads only the tiles or strips it needs from SLU's national GeoTIFFs over HTTP r
 <stage>/sgd/. The values used are the vegetation ratio (Vegkvot, % of laser returns from vegetation), i.e. how much
 of the ground the crowns cover, sampled every STEP m along the route at OFFSETS m to each side, the height of the
 tallest trees (P95, the 95th percentile of the laser returns' heights) on each side, and the broadleaved trees'
-share of the timber volume on each side."""
+and the pines' shares of the timber volume on each side."""
 import array, json, math, os, struct, sys, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's folder out
 from lidar import sweref
@@ -14,7 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SGD = 'https://gis.slu.se/data/slu_skogliga_grunddata/SGD2/data/SGD2_{}.tif'
 # Each layer is the species' share (%) of the volume; together they make 100 where there is forest.
 SPECIES = 'https://gis.slu.se/data/slu_forest_map/2018/data/{}_andel.tif'
-CONIFERS = ['Gran', 'Tall', 'Contorta']
+SPRUCES = ['Gran']
+PINES = ['Tall', 'Contorta']
 BROADLEAVES = ['Bjork', 'OvrLov', 'Ek', 'Bok']
 STEP = 40
 OFFSETS = list(range(10, 251, 20))
@@ -114,19 +115,20 @@ class Raster:
 
 def encode(row):
     """One row: the cover at each offset, left then right, then the tree height on the left and on the right, then
-    the broadleaved share on the left and on the right."""
+    the broadleaved share on the left and on the right, then the pines' share on the left and on the right."""
     letter = lambda v, top: chr(97 + round(max(0, min(top, v)) / top * (LEVELS - 1)))
-    cover = ''.join(letter(60 if c is None else c, 100) for c, h, b in row)
+    cover = ''.join(letter(60 if r[0] is None else r[0], 100) for r in row)
     sides = (row[:len(OFFSETS)], row[len(OFFSETS):])
-    # Where the trees are: weighted by the cover. The height in metres, the broadleaved share in %.
+    # Where the trees are: weighted by the cover. The height in metres, the species' shares in %.
     def weighted(side, k, scale):
         w = [(r[0], r[k]) for r in side if r[0] and r[k] is not None]
         return sum(c * v for c, v in w) / sum(c for c, v in w) * scale if w else 0
     heights = ''.join(letter(weighted(s, 1, 0.1), MAX_HEIGHT) for s in sides)
     broad = ''.join(letter(weighted(s, 2, 1), 100) for s in sides)
-    return cover + heights + broad
+    pines = ''.join(letter(weighted(s, 3, 1), 100) for s in sides)
+    return cover + heights + broad + pines
 
-assert encode([(100, 200, 50)] * len(OFFSETS) + [(0, None, None)] * len(OFFSETS)) == 'z' * len(OFFSETS) + 'a' * len(OFFSETS) + 'rama', 'encode'
+assert encode([(100, 200, 50, 40)] * len(OFFSETS) + [(0, None, None, None)] * len(OFFSETS)) == 'z' * len(OFFSETS) + 'a' * len(OFFSETS) + 'ramaka', 'encode'
 
 
 def stage(name):
@@ -134,7 +136,7 @@ def stage(name):
     parts = json.load(open(D + '/config.json'))['parts']
     cache = os.path.join(D, 'sgd')
     R = Raster(SGD.format('Vegkvot'), cache); H = Raster(SGD.format('P95'), cache)
-    C = [Raster(SPECIES.format(k), cache) for k in CONIFERS]; B = [Raster(SPECIES.format(k), cache) for k in BROADLEAVES]
+    G, T, B = ([Raster(SPECIES.format(k), cache) for k in ks] for ks in (SPRUCES, PINES, BROADLEAVES))
     # Distances along the route in the same flat metres as pipeline.py, which the game's stages are built in.
     LAT0, LON0 = route[0]['lat'], route[0]['lon']; KX = 111320 * math.cos(math.radians(LAT0)); KY = 110540
     P = [((p['lon'] - LON0) * KX, (p['lat'] - LAT0) * KY) for p in route]; S = [0.0]
@@ -144,15 +146,15 @@ def stage(name):
         # Mean over 3 x 3 cells (30 m), so single gaps and single trees don't flicker.
         vs = [v for v in near(r, e, n) if v is not None]
         return sum(vs) / len(vs) if vs else None
-    def broadleaved(e, n):
-        """The broadleaved trees' share (%) of the volume over 3 x 3 cells (37.5 m), None without forest."""
-        b = sum(v or 0 for r in B for v in near(r, e, n))
-        total = b + sum(v or 0 for r in C for v in near(r, e, n))
-        return b / total * 100 if total else None
+    def species(e, n):
+        """The broadleaved trees' and the pines' shares (%) of the volume over 3 x 3 cells (37.5 m), None without forest."""
+        g, t, b = (sum(v or 0 for r in rs for v in near(r, e, n)) for rs in (G, T, B))
+        total = g + t + b
+        return (b / total * 100, t / total * 100) if total else (None, None)
     def sample(x, z):
-        """Crown cover (%), the height of the tallest trees (P95, dm) and the broadleaved share (%) at (x, z)."""
+        """Crown cover (%), the height of the tallest trees (P95, dm), the broadleaved and the pines' shares (%) at (x, z)."""
         e, n = sweref(LAT0 + z / KY, LON0 + x / KX)
-        return mean(R, e, n), mean(H, e, n), broadleaved(e, n)
+        return (mean(R, e, n), mean(H, e, n), *species(e, n))
     def row(d):
         i = max(0, min(len(S) - 2, next((k for k in range(len(S) - 1) if S[k + 1] >= d), len(S) - 2)))
         t = (d - S[i]) / ((S[i + 1] - S[i]) or 1); hx, hz = P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]; L = math.hypot(hx, hz) or 1
@@ -162,10 +164,10 @@ def stage(name):
     out = {}
     for pn, a, b in parts:
         rows = [row(d) for d in range(a, b + 1, STEP)]
-        vals = [c for r in rows for c, h, b in r if c is not None]
-        broad = [b for r in rows for c, h, b in r if b is not None]
+        vals = [c for r in rows for c, h, b, t in r if c is not None]
+        share = lambda k: (lambda vs: round(sum(vs) / len(vs)) if vs else '-')([v[k] for r in rows for v in r if v[k] is not None])
         missing = 1 - len(vals) / (len(rows) * len(rows[0]))
-        print(f'{name} {pn}: cover {round(sum(vals) / len(vals)) if vals else "-"} %, broadleaved {round(sum(broad) / len(broad)) if broad else "-"} %, missing {missing:.0%}', file=sys.stderr)
+        print(f'{name} {pn}: cover {round(sum(vals) / len(vals)) if vals else "-"} %, broadleaved {share(2)} %, pine {share(3)} %, missing {missing:.0%}', file=sys.stderr)
         # A part mostly outside the scanned area keeps the game's noise; scattered gaps count as ordinary forest.
         if missing > 0.2: continue
         out[pn] = ''.join(encode(r) for r in rows)
@@ -178,7 +180,8 @@ if __name__ == '__main__':
  * The forest along the stages, one row every {STEP} m along the road from the part's start: how much of the ground
  * the tree crowns cover (0-1, as the letters a-z) at each of FOREST_OFFSETS m to the left and then the same to the
  * right, then the height of the tallest trees (0-{MAX_HEIGHT} m, a-z) on the left and on the right, then the share of
- * broadleaved trees (birch, aspen, oak, beech and others; 0-1, a-z) on the left and on the right.
+ * broadleaved trees (birch, aspen, oak, beech and others; 0-1, a-z) on the left and on the right, then the share of
+ * pines (Scots and lodgepole; 0-1, a-z) on the left and on the right; the rest are spruces.
  * Generated by tools/stages/forest.py.
  *
  * Sources: Skogliga grunddata (vegetation ratio and 95th percentile height from Lantmäteriet's laser scanning),

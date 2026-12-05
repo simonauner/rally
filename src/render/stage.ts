@@ -20,6 +20,10 @@ const AUTUMN_LEAVES = [0xe3b93a, 0xe3b93a, 0xd9a12c, 0xd9a12c, 0xcf7a2a, 0xb9482
 const SUMMER_LEAVES = [0x7fa64a, 0x6f9a42, 0x88ad50, 0x76a046];
 /** Bare birches and aspens in winter: the twigs read as a grey-brown haze. */
 const BARE_TWIGS = [0x8d8079, 0x7f746f, 0x978a82];
+/** Pine crowns: darker and bluer than the spruces. */
+const PINE_GREEN = [0x3d5f3a, 0x43663c, 0x385834];
+/** Pine bark: reddish brown, and paler and redder up the stem. */
+const PINE_BARK = 0x9a5f3c;
 /** Share of the trees that are deciduous on autumn stages without forest data; the rest stay spruces. */
 const DECIDUOUS = 0.45;
 /** Snow-covered forest floor on winter stages. */
@@ -203,12 +207,12 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
   if (!stage.def.loop && keep(START_S)) group.add(buildSponsorSigns(stage, START_S, START_BOARDS, false));
   if (!stage.def.loop && keep(stage.finish)) group.add(buildSponsorSigns(stage, stage.finish, FINISH_BOARDS, true));
 
-  // Forest along the road (placed in the physics, where the trunks collide). Some of the trees are birches and
-  // aspens, as many as the forest data says: the same trunks in the physics, only drawn differently.
+  // Forest along the road (placed in the physics, where the trunks collide). Some of the trees are birches,
+  // aspens and pines, as many as the forest data says: the same trunks in the physics, only drawn differently.
   const all = stage.trunks.filter((t) => !t.hidden).map((t) => ({ ...t, s: stage.project(t.x, t.z).s })).filter((t) => !parts || keep(t.s));
   const pick = rng(53);
-  const leafy = all.map((t) => pick() < broadleafShare(stage, t.x, t.z, t.s));
-  const trees = all.filter((_, i) => !leafy[i]);
+  const species = all.map((t) => treeKind(stage, t.x, t.z, t.s, pick()));
+  const trees = all.filter((_, i) => species[i] === 'spruce');
   const N = trees.length;
   const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2.2, 8);
   const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshToonMaterial({ color: 0x6b4a32 }), N);
@@ -254,8 +258,10 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
     l.mesh.castShadow = true;
     group.add(l.mesh);
   }
-  const broadleaf = all.filter((_, i) => leafy[i]);
+  const broadleaf = all.filter((_, i) => species[i] === 'birch');
   if (broadleaf.length) group.add(buildBroadleaf(broadleaf, leafColors(stage)));
+  const pines = all.filter((_, i) => species[i] === 'pine');
+  if (pines.length) group.add(buildPines(pines, !!stage.def.winter));
 
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const snowy = stage.surfaces.includes('snow');
@@ -293,9 +299,60 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
   return group;
 }
 
-/** How likely a tree at (x, z), at s along the road, is a birch or aspen rather than a spruce. */
-function broadleafShare(stage: Stage, x: number, z: number, s: number): number {
-  return stage.broadleafAt(x, z, s) ?? (stage.def.autumn ? DECIDUOUS : 0);
+/** Which tree stands at (x, z), at s along the road, for a random number `u` in 0–1: as the forest data's shares. */
+function treeKind(stage: Stage, x: number, z: number, s: number, u: number): 'spruce' | 'pine' | 'birch' {
+  const birch = stage.broadleafAt(x, z, s) ?? (stage.def.autumn ? DECIDUOUS : 0);
+  return u < birch ? 'birch' : u < birch + (stage.pineAt(x, z, s) ?? 0) ? 'pine' : 'spruce';
+}
+
+/**
+ * Pines: a tall, bare reddish stem and a flat, uneven crown of three lumps at the top, as tall as the spruces
+ * around them; snow on top of each lump in winter.
+ */
+function buildPines(trees: { x: number; y: number; z: number; scale: number; tall?: number }[], winter: boolean): THREE.Group {
+  const group = new THREE.Group();
+  const n = trees.length;
+  const stem = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.22, 5.4, 7).translate(0, 2.7, 0), new THREE.MeshToonMaterial({ color: PINE_BARK }), n);
+  const crown = new THREE.MeshToonMaterial({ color: 0xffffff });
+  const snow = new THREE.MeshToonMaterial({ color: 0xeef2f5 });
+  // [radius, x, y, z] of each lump, flattened: pines carry their needles in flat clumps near the top.
+  const lumps = [
+    [1.4, 0, 5.75, 0],
+    [1.0, 0.95, 4.95, 0.3],
+    [0.9, -0.8, 5.15, -0.45],
+  ] as const;
+  const meshes: { mesh: THREE.InstancedMesh; tint: boolean }[] = [];
+  for (const [r, x, y, z] of lumps) {
+    meshes.push({ mesh: new THREE.InstancedMesh(new THREE.IcosahedronGeometry(r, 0).scale(1, 0.5, 1).translate(x, y, z), crown, n), tint: true });
+    if (winter) meshes.push({ mesh: new THREE.InstancedMesh(new THREE.IcosahedronGeometry(r * 0.9, 0).scale(1, 0.25, 1).translate(x, y + r * 0.22, z), snow, n), tint: false });
+  }
+  const mat = new THREE.Matrix4();
+  const scale = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const pos = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const color = new THREE.Color();
+  const r = rng(83);
+  trees.forEach((t, i) => {
+    // As tall as the spruces, a little narrower in the crown; the stem leans a little.
+    scale.set(t.scale * 0.95, (t.tall ?? t.scale) * (0.95 + r() * 0.15), t.scale * 0.95);
+    q.setFromAxisAngle(up, r() * Math.PI * 2);
+    pos.set(t.x, t.y - 0.2, t.z);
+    mat.compose(pos, q, scale);
+    stem.setMatrixAt(i, mat);
+    color.setHex(PINE_GREEN[Math.floor(r() * PINE_GREEN.length)]!).multiplyScalar(0.92 + r() * 0.12);
+    for (const m of meshes) {
+      m.mesh.setMatrixAt(i, mat);
+      if (m.tint) m.mesh.setColorAt(i, color);
+    }
+  });
+  stem.castShadow = true;
+  group.add(stem);
+  for (const m of meshes) {
+    m.mesh.castShadow = true;
+    group.add(m.mesh);
+  }
+  return group;
 }
 
 /** The birches' and aspens' crown colours in the stage's season. */
@@ -455,7 +512,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
 
   // The forest goes on beyond the corridor: graphics-only cones (no collision, no shadows) on the wooded ring,
   // in tiles so the ones behind the camera are culled.
-  const tiles = new Map<string, { x: number; y: number; z: number; scale: number; tall: number; color: number }[]>();
+  const tiles = new Map<string, { x: number; y: number; z: number; scale: number; tall: number; color: number; pine: boolean }[]>();
   const palette = stage.def.winter ? EDGE_WINTER : EDGE_GREEN;
   const leaves = leafColors(stage);
   const r = rng(71);
@@ -476,8 +533,9 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
         }
         const keep = stage.forestAt(x, z, k, d) * (1 - 0.6 * smooth(150, EDGE_FOREST, d));
         if (d < STAGE_CORRIDOR + 0.5 || r() > keep) continue;
-        const leafy = r() < broadleafShare(stage, x, z, k);
-        const color = leafy ? leaves[Math.floor(r() * leaves.length)]! : palette[Math.floor(r() * palette.length)]!;
+        const kind = treeKind(stage, x, z, k, r());
+        const colors = kind === 'birch' ? leaves : kind === 'pine' && !stage.def.winter ? PINE_GREEN : palette;
+        const color = colors[Math.floor(r() * colors.length)]!;
         const key = `${Math.floor(x / EDGE_TILE)},${Math.floor(z / EDGE_TILE)}`;
         let tile = tiles.get(key);
         if (!tile) tiles.set(key, (tile = []));
@@ -485,25 +543,38 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
         const thick = 0.8 + r() * 0.8;
         const h = stage.treeHeightAt(x, z, k);
         const tall = h === null ? thick : Math.max(0.4, (h / EDGE_TOP) * (0.7 + r() * 0.35));
-        tile.push({ x, y: heightOut(x, z, k, d).y - 0.4, z, scale: Math.min(thick, tall), tall, color });
+        tile.push({ x, y: heightOut(x, z, k, d).y - 0.4, z, scale: Math.min(thick, tall), tall, color, pine: kind === 'pine' });
       }
     }
   }
   const group = new THREE.Group();
   group.add(mesh);
   const cone = new THREE.ConeGeometry(1.9, 7, 6, 1, true).translate(0, 4.5, 0);
+  // Pines far off: a bare stem and one flat crown at the top, as tall as the cones.
+  const stem = new THREE.CylinderGeometry(0.15, 0.25, 6.6, 5).translate(0, 3.3, 0);
+  const flat = new THREE.IcosahedronGeometry(2, 0).scale(1, 0.5, 1).translate(0, 7, 0);
   const coneMat = new THREE.MeshToonMaterial({ color: 0xffffff });
+  const barkMat = new THREE.MeshToonMaterial({ color: PINE_BARK });
   const m = new THREE.Matrix4();
   const tc = new THREE.Color();
   for (const tile of tiles.values()) {
-    const inst = new THREE.InstancedMesh(cone, coneMat, tile.length);
-    tile.forEach((t, i) => {
-      inst.setMatrixAt(i, m.makeScale(t.scale, t.tall, t.scale).setPosition(t.x, t.y, t.z));
-      inst.setColorAt(i, tc.setHex(t.color));
-    });
-    inst.computeBoundingSphere();
-    inst.name = EDGE_NAME;
-    group.add(inst);
+    const sorts = [tile.filter((t) => !t.pine), tile.filter((t) => t.pine)];
+    const meshes = [
+      { trees: sorts[0]!, geo: cone, mat: coneMat, tint: true },
+      { trees: sorts[1]!, geo: stem, mat: barkMat, tint: false },
+      { trees: sorts[1]!, geo: flat, mat: coneMat, tint: true },
+    ];
+    for (const { trees, geo, mat, tint } of meshes) {
+      if (!trees.length) continue;
+      const inst = new THREE.InstancedMesh(geo, mat, trees.length);
+      trees.forEach((t, i) => {
+        inst.setMatrixAt(i, m.makeScale(t.scale, t.tall, t.scale).setPosition(t.x, t.y, t.z));
+        if (tint) inst.setColorAt(i, tc.setHex(t.color));
+      });
+      inst.computeBoundingSphere();
+      inst.name = EDGE_NAME;
+      group.add(inst);
+    }
   }
   return group;
 }
