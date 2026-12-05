@@ -26,7 +26,7 @@ name decides what it is:
 - Material names are the game's palette: `paint` (the car's colour, with decals), `glass`, `black`, `dark`,
   `chrome`, `lamp` (glows with the headlights), `amber`, `tail` (glows, brighter under braking), `reverse`,
   `fog` (a rear fog lamp's red lens, which does not glow), `smoked` (a smoked tail lamp's lens round its `tail`
-  field), `plate`, `rubber`, `gold`, `white`. An unknown name throws when the car loads. `blender/cast.py`'s `COLOURS` must
+  field), `plate`, `rubber`, `gold`, `white`, `red` (a red trim line that does not glow, such as a bumper's stripe). An unknown name throws when the car loads. `blender/cast.py`'s `COLOURS` must
   have every name a recipe uses.
 - The game computes normals per vertex; edges marked sharp in the mesh become creases. Panels' rims are sharp
   already.

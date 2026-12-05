@@ -234,6 +234,7 @@ const PALETTE: Record<string, THREE.Color> = {
   gold: new THREE.Color(0xc9a243),
   rubber: new THREE.Color(0x242424),
   white: new THREE.Color(0xf2f2ee),
+  red: new THREE.Color(0xc8141c), // a red trim line that is not a lamp, such as the stripe in a bumper
 };
 
 /**
