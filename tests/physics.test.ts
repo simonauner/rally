@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import { Car, LAMP_BROKEN } from '../src/physics/car';
 import { CARS, kvarn240, kvarn240Turbo, henryTurbo4x4 } from '../src/physics/params';
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
-import { STREET_CARS, tierOf } from '../src/career/career';
+import { tierOf } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
 import { rollWeather, type Weather } from '../src/physics/weather';
 import { bestTyre, CORRIDOR_WALL, FULL_STAGES, surfaceShares, START_S, Stage, STAGE_ASJON, STAGES } from '../src/physics/stage';
@@ -74,7 +74,7 @@ for (const m of CARS) {
 
 // Class 2 is a clear step up: 4–5 kg/hp and quicker to 100 than every class 1 car.
 {
-  const all = CARS.map((m) => ({ p: m.make(), tier: tierOf(m.make().name) })).filter(({ p }) => !STREET_CARS.includes(p.name));
+  const all = CARS.map((m) => ({ p: m.make(), tier: tierOf(m.make().name) }));
   const specs = all.map(({ p, tier }) => ({ name: p.name, tier, s: carSpecs(p), kgHp: p.mass / (carSpecs(p).powerKw * 1.36) }));
   const two = specs.filter((x) => x.tier === 2);
   const slowestTwo = Math.max(...two.map((x) => x.s.zeroTo100));

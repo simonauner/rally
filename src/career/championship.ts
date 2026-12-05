@@ -8,7 +8,7 @@ import { devUnlock } from '../dev';
 import type { CareerState } from '../account/protocol';
 import { t, tn } from '../i18n';
 import type { DamageState } from '../physics/car';
-import { CAR_PRICES, STAGE_TARGETS, STREET_CARS, TIER_PACE, TIER_PRIZE, tierOf, type Tier } from './career';
+import { CAR_PRICES, STAGE_TARGETS, TIER_PACE, TIER_PRIZE, tierOf, type Tier } from './career';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
@@ -157,7 +157,7 @@ const FIRST_WIN_CARS = ['Kvarn 240 Turbo', 'Corbeau 1.6 GT'];
 /** Class 2 cars that are only sold once three class 2 championships are won on medium or hard. */
 const LATE_CARS = ['Sora 2.0 Turbo', 'Hoshi 2.0 4WD', 'Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé'];
 
-/** How many class 2 championships unlock the late and street cars; a count, so it holds as championships are added. */
+/** How many class 2 championships unlock the late cars; a count, so it holds as championships are added. */
 const LATE_CAR_WINS = 3;
 
 /** How many class 2 championships are won on one of the difficulties. */
@@ -166,24 +166,21 @@ const tier2WonOn = (career: CareerState, difficulties: Difficulty[]) =>
 
 /**
  * Whether the dealer sells the car: the class must be unlocked, the 240 Turbo and the Corbeau require a championship won, the late cars require three class 2 championships won
- * on medium or hard, and the street cars, a reward for the very end, three won on hard.
+ * on medium or hard.
  */
 export const carUnlocked = (career: CareerState, car: string) =>
   devUnlock ||
   (tierUnlocked(career, tierOf(car)) &&
   (!FIRST_WIN_CARS.includes(car) || CHAMPIONSHIPS.some((c) => hasWon(career, c))) &&
-  (!LATE_CARS.includes(car) || tier2WonOn(career, ['medium', 'hard']) >= LATE_CAR_WINS) &&
-  (!STREET_CARS.includes(car) || tier2WonOn(career, ['hard']) >= LATE_CAR_WINS));
+  (!LATE_CARS.includes(car) || tier2WonOn(career, ['medium', 'hard']) >= LATE_CAR_WINS));
 
 /** What unlocks the car, for the dealer's button. */
 export const carUnlockHint = (car: string) =>
-  STREET_CARS.includes(car)
-    ? t(`Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på svår`, `Win ${LATE_CAR_WINS} class 2 championships on hard`)
-    : LATE_CARS.includes(car)
-      ? t(`Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på medel eller svår`, `Win ${LATE_CAR_WINS} class 2 championships on medium or hard`)
-      : FIRST_WIN_CARS.includes(car)
-        ? t('Vinn ditt första mästerskap', 'Win your first championship')
-        : t(`Vinn de ${opening(2).length} första mästerskapen i klass 1`, `Win the first ${opening(2).length} class 1 championships`);
+  LATE_CARS.includes(car)
+    ? t(`Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på medel eller svår`, `Win ${LATE_CAR_WINS} class 2 championships on medium or hard`)
+    : FIRST_WIN_CARS.includes(car)
+      ? t('Vinn ditt första mästerskap', 'Win your first championship')
+      : t(`Vinn de ${opening(2).length} första mästerskapen i klass 1`, `Win the first ${opening(2).length} class 1 championships`);
 
 /**
  * Skogsrallyt is always open; after that the class must be unlocked and the class's earlier championships won.

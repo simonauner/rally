@@ -29,8 +29,6 @@ export const CAR_PRICES: Record<string, number> = {
   'Sora 2.0 Turbo': 72000,
   'Hoshi 2.0 4WD': 75000,
   'Volpe 2.0 Turbo 16V': 90000,
-  // More than any rally car: something to save up for late in the career, for fun rather than to win.
-  'Kvarn Terra 2.0T AWD': 120000,
 };
 
 /**
@@ -46,10 +44,7 @@ const CAR_TIERS: Record<string, Tier> = {
   'Volpe 2.0 Turbo 16V': 2,
   'Brenner 5T Coupé': 2,
   'Sora 2.0 Turbo': 2,
-  'Kvarn Terra 2.0T AWD': 2,
 };
-/** Modern road cars, sold in class 2 but not built for rallying; the class's rally-car rules don't apply to them. */
-export const STREET_CARS = ['Kvarn Terra 2.0T AWD'];
 export const tierOf = (car: string): Tier => CAR_TIERS[car] ?? 1;
 
 /**
@@ -90,8 +85,6 @@ const PARAMS = new Map(CARS.map((m) => [m.make().name, m.make()]));
 const awd = (p: CarParams) => !!p.centerDiff;
 const rwd = (p: CarParams) => p.frontShare === 0;
 const turbo = (p: CarParams) => !!p.engine.turbo;
-/** Rally-car turbo parts that a modern road car isn't built for. */
-const rallyTurbo = (p: CarParams) => turbo(p) && !STREET_CARS.includes(p.name);
 const only = (name: string) => (p: CarParams) => p.name === name;
 const brenner = only('Brenner 5T Coupé');
 /** Changes the turbo's properties; only for parts with `fits: turbo`. */
@@ -679,7 +672,7 @@ export const UPGRADES: Upgrade[] = [
     name: 'Antilag',
     price: 12000,
     effect: t('Håller laddtrycket när du lyfter av gasen, och +15 % vridmoment under 3 500 rpm', 'Holds the boost when you lift off, and +15% torque below 3,500 rpm'),
-    fits: rallyTurbo,
+    fits: turbo,
     apply: (p) => {
       tuneTurbo(p, { antilag: 0.8 });
       torque(p, (rpm) => (rpm < 3500 ? 1.15 : 1));
@@ -693,7 +686,7 @@ export const UPGRADES: Upgrade[] = [
     name: 'Blow-off-ventil',
     price: 1000,
     effect: t('Bara ljud: släpper ut laddtrycket med ett pys när du växlar eller lyfter av. Hörs inte med antilag, som håller kvar trycket', "Sound only: vents the boost with a hiss when you shift or lift off. Can't be heard with anti-lag, which holds the boost"),
-    fits: rallyTurbo,
+    fits: turbo,
     apply: (p) => tuneTurbo(p, { vents: true }),
   },
   {
@@ -783,19 +776,6 @@ export const UPGRADES: Upgrade[] = [
     effect: t('Laddtrycket byggs upp 25 % snabbare', 'Boost builds 25% faster'),
     fits: only('Henry 2.0 Turbo 4x4'),
     apply: (p) => tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.75 }),
-  },
-  {
-    tier: 2,
-    id: 'sportmode',
-    sponsor: { name: 'Lägesväljarn', fg: '#1b1b1b', bg: '#f2d22e' },
-    group: 'Drivlina',
-    name: 'Sportläge för automatlådan',
-    price: 3500,
-    effect: t('Växlar 40 % snabbare och håller växeln 300 rpm längre', 'Shifts 40% faster and holds the gear 300 rpm longer'),
-    fits: only('Kvarn Terra 2.0T AWD'),
-    apply: (p) => {
-      p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.6, upshiftRpm: p.gearbox.upshiftRpm + 300 };
-    },
   },
   {
     tier: 2,
@@ -1139,13 +1119,6 @@ export const LIVERIES: Record<string, Livery> = {
     // A swoosh that starts in a point on the front door and sweeps up wide over the rear wheel arch.
     bands: [{ color: '#f0c419', top: 0.78, bottom: 0.86, from: 0.22, rise: 0.3, flare: 0.5, bend: 0.2 }],
     sponsor: { name: 'STJÄRNAN', fg: '#1a3e9a', bg: '#f0c419' },
-  },
-  'Kvarn Terra 2.0T AWD': {
-    name: 'Följebilen',
-    paint: 0xf2f2ee,
-    // The organisers' course car: a broad orange band along the sides and a narrow one under it.
-    bands: [{ color: '#e8641a', top: 0.35, bottom: 0.7 }, { color: '#161618', top: 0.74, bottom: 0.8 }],
-    sponsor: { name: 'TÄVLINGSLEDNING', fg: '#ffffff', bg: '#e8641a' },
   },
 };
 

@@ -63,7 +63,8 @@ export function weeklyChallenge(week: number): WeeklyChallenge {
   // Both taken also when the draw is by name, so the weather keeps its place in the sequence.
   const [forStage, forCar] = [r(), r()];
   const stage = named ? draw(stages, week, (s) => s.name) : stages[Math.floor(forStage * stages.length)]!;
-  const model = named ? draw(cars, week, (m) => m.make().name) : cars[Math.floor(forCar * cars.length)]!;
+  // The weeks drawn by place had eleven cars; the last of them has since left the game.
+  const model = named ? draw(cars, week, (m) => m.make().name) : (cars[Math.floor(forCar * 11)] ?? cars[0]!);
   return { week, stage, model, weather: rollWeather(stage, r()) };
 }
 

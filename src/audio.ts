@@ -139,7 +139,6 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Brenner 5T Coupé': FIVE,
   'Sora 2.0 Turbo': BOXER,
   // Modern road car: a muffled turbo.
-  'Kvarn Terra 2.0T AWD': { ...BIG_FOUR, turbo: { level: 0.06, hz: [900, 4200], hiss: 0.05, blowoff: [0.4, 0.3] } },
 };
 
 /** Synthesised sound with Web Audio: engine, tyres/surface and crashes. */

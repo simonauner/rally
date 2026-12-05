@@ -1,5 +1,5 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
-import { applyUpgrades, buyCar, buyLivery, buyPaint, LIVERIES, liveryPrice, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, STREET_CARS, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
+import { applyUpgrades, buyCar, buyLivery, buyPaint, LIVERIES, liveryPrice, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
 import { sourcesOf, afterLeg, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
@@ -322,12 +322,8 @@ const CAR = 'Kvarn 240 GL';
   const allTwo = tier2.reduce((c, ch) => withWin(c, ch), allOne);
   const allTwoHarder = tier2.reduce((c, ch, i) => withWin(c, ch, i ? 'medium' : 'hard'), allOne);
   check('late cars: require three class 2 championships won on medium or hard', carUnlocked(allOne, 'Henry 2.0 Turbo 4x4') && !carUnlocked(allOne, 'Sora 2.0 Turbo') && !carUnlocked(withWin(allOne, tier2[0]!, 'hard'), 'Hoshi 2.0 4WD') && !carUnlocked(allTwo, 'Sora 2.0 Turbo') && carUnlocked(allTwoHarder, 'Sora 2.0 Turbo') && carUnlocked(allTwoHarder, 'Brenner 5T Coupé') && carUnlocked(withWin(allTwoHarder, tier2[0]!, 'easy'), 'Volpe 2.0 Turbo 16V') && !carUnlocked(almost, 'Volpe 2.0 Turbo 16V'), `${tier2.length} championships in class 2`);
-  const allTwoHard = tier2.reduce((c, ch) => withWin(c, ch, 'hard'), allOne);
-  const terra = STREET_CARS[0]!;
-  const twoHard = tier2.slice(0, 2).reduce((c, ch) => withWin(c, ch, 'hard'), allTwoHarder);
-  check('street cars: require three class 2 championships won on hard', !carUnlocked(allTwoHarder, terra) && !carUnlocked(twoHard, terra) && carUnlocked(allTwoHard, terra), terra);
   const names = CARS.map((m) => m.make().name);
-  check('class 2: seven rally cars and a street car', names.filter((n) => tierOf(n) === 2).length === 8 && STREET_CARS.every((n) => names.includes(n) && tierOf(n) === 2) && names.every((n) => tierOf(n) === 1 || tierOf(n) === 2), names.map((n) => `${n} ${tierOf(n)}`).join(', '));
+  check('class 2: seven cars', names.filter((n) => tierOf(n) === 2).length === 7 && names.every((n) => tierOf(n) === 1 || tierOf(n) === 2), names.map((n) => `${n} ${tierOf(n)}`).join(', '));
   const T2 = 'Henry 2.0 Turbo 4x4';
   const rich = buyCar(buyCar({ ...newCareer(), money: 200_000 }, T2) as ReturnType<typeof newCareer>, CAR) as ReturnType<typeof newCareer>;
   const own = upgradesFor(T2).map((u) => u.id);
@@ -357,8 +353,7 @@ const CAR = 'Kvarn 240 GL';
     has('Henry 1800 RS', 'biasvalve') && !has(B, 'biasvalve') && !has('Ljung 2000 16V', 'biasvalve') &&
     single('bigblock', CAR) && single('intercooler1', 'Kvarn 240 Turbo') && single('twincarbs', 'Ljung 1600 S') &&
     single('stroker', 'Corbeau 1.6 GT') && single('portedhead', 'Corbeau 1.6 GT') &&
-    single('drysump', 'Henry 1800 RS') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && single('sportmode', STREET_CARS[0]!) &&
-    !has(STREET_CARS[0]!, 'antilag') && !has(STREET_CARS[0]!, 'bov') && has('Hoshi 2.0 4WD', 'bov');
+    single('drysump', 'Henry 1800 RS') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && has('Hoshi 2.0 4WD', 'bov');
   // Adjustable parts: bought once, then switched between their settings for free.
   const withB = buyCar({ ...newCareer(), money: 200_000 }, B) as ReturnType<typeof newCareer>;
   const fitted = buyUpgrade(withB, B, 'centerdiff') as typeof withB;
@@ -482,8 +477,8 @@ const CAR = 'Kvarn 240 GL';
   const original = [STAGES.filter((s) => !(s.name in JOINED)).length, CARS.filter((m) => !(m.make().name in JOINED)).length];
   check(
     'weekly: every new stage and car says when it joins',
-    original.join() === '58,11' && Object.values(JOINED).every((w) => w > week),
-    original.join() === '58,11' ? `${Object.keys(JOINED).length} joined since` : `${original[0]} stages and ${original[1]} cars without a week: add each new one to JOINED in src/career/weekly.ts, with the week after it is released`,
+    original.join() === '58,10' && Object.values(JOINED).every((w) => w > week),
+    original.join() === '58,10' ? `${Object.keys(JOINED).length} joined since` : `${original[0]} stages and ${original[1]} cars without a week: add each new one to JOINED in src/career/weekly.ts, with the week after it is released`,
   );
   const times = (names: string[], pickOf: (x: (typeof before)[number]) => string) => names.map((n) => before.filter((x) => pickOf(x) === n).length);
   const stageTimes = times(STAGES.map((s) => s.name), (x) => x.stage);

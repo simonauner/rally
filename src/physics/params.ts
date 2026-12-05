@@ -728,79 +728,6 @@ export function soraTurbo(): CarParams {
   };
 }
 
-/**
- * A fictional modern family SUV, sold in class 2 for fun rather than to win: a two-litre turbo with a broad
- * torque plateau, an eight-speed automatic, front-biased four-wheel drive with open axle diffs, soft springs and big
- * wheels. Fast in a straight line and shrugs off potholes, but heavy, high and rolls into understeer, and the
- * electric parking brake hardly rotates it. Modelled on a mid-size Swedish SUV with a 250 hp mild-hybrid petrol four
- * (published data: 1,850 kg, 360 Nm, the eight-speed's ratios). The dimensions follow its model (blender/kvarnTerra/):
- * 4.78 × 1.92 × 1.71 m, wheelbase 2.865 m, track 1.664 m, wheels 0.385 m in radius.
- * shortcut: the centre of gravity and the final drive are estimated, not published; adjust after test drives.
- */
-export function kvarnTerra(): CarParams {
-  const mass = 1850;
-  const R = 0.385;
-  const cg = 0.68;
-  const wheelbase = 2.865;
-  return {
-    name: 'Kvarn Terra 2.0T AWD',
-    mass,
-    inertia: boxInertia(mass, 4.775, 1.92, 1.71, 0.8),
-    cgHeight: cg,
-    wheelRadius: R,
-    wheelInertia: 1.8,
-    wheelbase,
-    trackFront: 1.664,
-    wheels: wheelsAt(R - cg + 0.16, 0.832, 0.832, 1.347, -1.518),
-    // As the model, bumpers included: 2.235 m forward, 2.54 m back, roof rails 1.03 m above the centre of gravity; about
-    // 21 cm ground clearance under the lowest parts, a little more than the rally cars.
-    body: { halfX: 0.96, halfZ: 2.3875, centerZ: -0.1525, bottomY: -0.47, topY: 1.03 },
-    susp: {
-      kFront: 36000,
-      kRear: 38000,
-      bump: 3000,
-      rebound: 4600,
-      // Stiff front bar and soft rear: safe road-car understeer.
-      arbFront: 20000,
-      arbRear: 10000,
-      freeLen: 0.28,
-      minLen: 0,
-      maxLen: 0.28,
-      bumpStopK: 400000,
-    },
-    // Big discs, but the electric parking brake only just locks the rear wheels.
-    brake: { total: 7400, bias: 0.68, handbrake: 2400, capacity: 1, cooling: 1, fadeTemp: 400 },
-    steer: { maxAngle: 0.5, speedRef: 26, rate: 1.6, centerRate: 3.0 },
-    aero: { cdA: 0.95, rho: 1.2 },
-    diff: { lock: 0.05, preload: 10 },
-    frontShare: 0.6,
-    centerDiff: { lock: 0.3, preload: 40 },
-    engine: {
-      idleRpm: 750,
-      limiterRpm: 6300,
-      curveRpm: [750, 1500, 2000, 3000, 4000, 5000, 5500, 6000, 6500],
-      curveNm: [210, 310, 360, 360, 360, 345, 320, 290, 230],
-      engineBrakeNm: 70,
-      inertia: 0.25,
-      clutchLockRpm: 1800,
-      launchRpm: 2500,
-      turbo: { spool: 0.5, offBoost: 0.7, antilag: 0, bar: 1.3 },
-    },
-    gearbox: {
-      ratios: [5.057, 3.07, 2.05, 1.52, 1.262, 1.0, 0.792, 0.661],
-      reverse: 3.992,
-      final: 3.3,
-      efficiency: 0.88,
-      upshiftRpm: 5800,
-      downshiftRpm: 2200,
-      shiftTime: 0.15,
-    },
-    tyre: 'gravel',
-    gripScale: 1,
-    gauges: { rpmMax: 8000, rpmRed: 6300, speedMin: 0, speedMax: 260 },
-  };
-}
-
 /** A decal on the body: fictional name, text colour and optional background (CSS colours). */
 export interface Sponsor {
   name: string;
@@ -831,7 +758,7 @@ export interface Livery {
 export interface CarModel {
   make: () => CarParams;
   /** The car's own body in src/render/bodies/ (same name as the file). */
-  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'ljung2000' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'kvarnTerra';
+  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'ljung2000' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd';
   /** A one-line description of the car in the car picker. */
   blurb: Record<Lang, string>;
   /** Paint colour. */
@@ -905,11 +832,5 @@ export const CARS: CarModel[] = [
     body: 'soraTurbo',
     paint: 0x1f4fb4,
     blurb: { sv: 'Tvådörrars boxercoupé med hög vinge och låg tyngdpunkt. Mjuk fjädring, stabil över ojämnheter och drar jämnt ur kurvorna.', en: 'Two-door boxer coupé with a tall wing and a low centre of gravity. Soft suspension, stable over bumps and pulls evenly out of corners.' },
-  },
-  {
-    make: kvarnTerra,
-    body: 'kvarnTerra',
-    paint: 0x546676, // grey-blue, as the source model
-    blurb: { sv: 'Modern familjesuv med automat och fyrhjulsdrift. Snabb rakt fram och tål gropar, men tung, hög och vill rakt fram i kurvorna.', en: 'Modern family SUV with an automatic and four-wheel drive. Fast in a straight line and shrugs off potholes, but heavy, tall and wants to go straight on in corners.' },
   },
 ];

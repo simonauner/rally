@@ -36,7 +36,6 @@ import {
   prizeFor,
   stageTargets,
   tierOf,
-  STREET_CARS,
   upgradesFor,
   settingOf,
   type Upgrade,
@@ -768,7 +767,7 @@ async function dealer(pick: Pick, show: string[] = []) {
       onShow: (m) => seen.add(nameOf(m)),
       subtitle: () => cash(formatMoney(loadCareer().career.money)),
       detail: (m) =>
-        `${STREET_CARS.includes(nameOf(m)) ? t("gatbil, ", "road car, ") : ""}${t("klass", "class")} ${tierOf(nameOf(m))} · ${formatMoney(CAR_PRICES[nameOf(m)] ?? 0)}`,
+        `${t("klass", "class")} ${tierOf(nameOf(m))} · ${formatMoney(CAR_PRICES[nameOf(m)] ?? 0)}`,
       compare: ownedModels(career),
       locked: (m) => !carUnlocked(career, nameOf(m)),
       lockedLabel: (m) => carUnlockHint(nameOf(m)),

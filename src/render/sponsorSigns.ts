@@ -23,8 +23,8 @@ const PX_PER_M = 160;
 /** The signs around the line at `line` m along the road, low boards at `boards` m from it; the tall ones if `tall`. */
 export function buildSponsorSigns(stage: Stage, line: number, boards: number[], tall: boolean): THREE.Group {
   const group = new THREE.Group();
-  // The works liveries' title sponsors; the course car carries the organisers' name, not a sponsor's.
-  const sponsors = Object.values(LIVERIES).filter((l) => l.name !== 'Följebilen').map((l) => l.sponsor);
+  // The works liveries' title sponsors.
+  const sponsors = Object.values(LIVERIES).map((l) => l.sponsor);
   const faces = new Map<string, THREE.Material[]>();
   const legMat = new THREE.MeshToonMaterial({ color: 0x2b2b2b });
   const legGeo = new THREE.BoxGeometry(0.08, 1, 0.08);

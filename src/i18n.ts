@@ -138,7 +138,6 @@ export const EN_NAMES: Record<string, string> = {
   Bromsbalansventil: 'Brake bias valve',
   Torrsumpssmörjning: 'Dry-sump lubrication',
   'Lätt turbohjul': 'Light turbo wheel',
-  'Sportläge för automatlådan': 'Sport mode for the automatic',
   'Lika långa grenrör': 'Equal-length headers',
   'Kort slutväxelpaket': 'Short final drive',
   'Lätt bakparti': 'Light rear end',
@@ -166,7 +165,6 @@ export const EN_NAMES: Record<string, string> = {
   'Tre ränder': 'Three stripes',
   'Grupp B': 'Group B',
   Stjärnblå: 'Star blue',
-  Följebilen: 'Course car',
   // Medals.
   guld: 'gold',
   silver: 'silver',
