@@ -10,7 +10,8 @@ Usage, from the repo root:
   python3 -I tools/stages/lidar.py <config.json> box S W N E out.png
       A 1 m hillshade of the box (degrees), the route red and the roads in <stage>/map.osm green, to draw on.
   python3 -I tools/stages/lidar.py <config.json> trace drawn.png S W N E
-      A bright green line drawn on a 'box' picture replaces the stretch of route.json between its ends.
+      A bright green line drawn on a 'box' picture, from where it leaves the route to where it joins it again,
+      replaces the route between those points. Dead ends and loose pieces of green are left out.
 pipeline.py's 'parts' step calls heights() for elev.json.
 """
 import collections, json, math, os, struct, sys, urllib.error, urllib.request, zlib, base64
@@ -95,9 +96,13 @@ def _header(te, tn):
                 tags[tag] = (typ, cnt, e + 8 if cnt * (2 if typ == 3 else 4) <= 4 else u32(e + 8))
             one = lambda t: (u16 if tags[t][0] == 3 else u32)(tags[t][2])
             table = lambda t: struct.unpack_from(f'<{tags[t][1]}I', h, tags[t][2])
-            # Lantmäteriet's tiles: 10 000 px of float32, 512 px blocks, deflate, predictor 3 (floating point) or none.
-            assert one(256) == 10000 and one(322) == 512 and one(259) == 8 and one(339) == 3 and one(258) == 32, 'an unexpected layout'
-            _headers[(te, tn)] = dict(path=path, pred=one(317) if 317 in tags else 1, off=table(324), cnt=table(325))
+            # Lantmäteriet's tiles: float32 in 512 px blocks, deflate, predictor 3 (floating point) or none, 1 m pixels.
+            # Most cover 10 x 10 km; some along the coast and the border less, so the size and corner come from the tags.
+            assert one(322) == 512 and one(323) == 512 and one(259) == 8 and one(339) == 3 and one(258) == 32, 'an unexpected layout'
+            sx, sy = struct.unpack_from('<2d', h, tags[33550][2]); _, _, _, x0, y0, _ = struct.unpack_from('<6d', h, tags[33922][2])
+            assert sx == 1 and sy == 1, 'pixels of 1 m'
+            _headers[(te, tn)] = dict(path=path, pred=one(317) if 317 in tags else 1, off=table(324), cnt=table(325),
+                                      w=one(256), h=one(257), across=-(-one(256) // 512), x0=x0, y0=y0)
     return _headers[(te, tn)]
 
 
@@ -113,7 +118,7 @@ def _block(te, tn, bx, by):
             if H is None:
                 _blocks[key] = None
                 return None
-            b = by * 20 + bx
+            b = by * H['across'] + bx
             raw = zlib.decompress(_get(H['path'], H['off'][b], H['off'][b] + H['cnt'][b] - 1))
             if H['pred'] == 3:
                 # Each row holds the pixels' most significant bytes first, then the next, as differences.
@@ -132,9 +137,11 @@ def _block(te, tn, bx, by):
 def ground(E, N):
     """The ground height (m, RH 2000) of the 1 m pixel at (E, N) in SWEREF 99 TM, or None."""
     te, tn = int(E // 10000), int(N // 10000)
-    col, row = int(E - te * 10000), int(tn * 10000 + 9999 - N)
+    H = _header(te, tn)
+    if H is None: return None
+    col, row = int(E - H['x0']), int(H['y0'] - N)
+    if not (0 <= col < H['w'] and 0 <= row < H['h']): return None
     B = _block(te, tn, col // 512, row // 512)
-    if B is None: return None
     v = B[(row % 512) * 512 + col % 512]
     return None if v == NODATA else v
 
@@ -302,36 +309,96 @@ def main():
         assert (pw, ph) == (w, h), f'the picture is {pw} x {ph}, the box {w} x {h}: give the box it was made with'
         mask = {(x, y) for y in range(h) for x in range(w) if rgb[(y * w + x) * 3 + 1] > 200 and rgb[(y * w + x) * 3] < 120 and rgb[(y * w + x) * 3 + 2] < 120}
         assert mask, 'no bright green line in the picture'
-
-        def walk(start):
-            """Walking distance (px) from `start` to every drawn pixel."""
-            far = {start: 0}; q = collections.deque([start])
-            while q:
-                p = q.popleft()
-                for dx in (-1, 0, 1):
-                    for dy in (-1, 0, 1):
-                        n = (p[0] + dx, p[1] + dy)
-                        if n in mask and n not in far: far[n] = far[p] + 1; q.append(n)
-            return far
-        # The line's two ends: the pixel farthest from anywhere on it, then the one farthest from that.
-        d0 = walk(next(iter(mask)))
-        assert len(d0) == len(mask), f'{len(mask) - len(d0)} drawn pixels are not connected to the rest of the line'
-        tip = max(d0, key=d0.get); dt = walk(tip); other = max(dt, key=dt.get)
-        near = lambda P: min(range(len(EN)), key=lambda i: math.hypot(EN[i][0] - P[0], EN[i][1] - P[1]))
+        # Gaps of a few pixels, where one stroke meets another, are bridged.
+        mask = {(x + dx, y + dy) for x, y in mask for dx in range(-3, 4) for dy in range(-3, 4)}
         at = lambda p: (E0 + p[0] + 0.5, N1 - p[1] - 0.5)
-        far = dt if near(at(tip)) <= near(at(other)) else walk(other)
-        # Ordered by walking distance from the end nearer the route's start: the middle of each 6 px step.
-        bins = collections.defaultdict(list)
-        for p, d in far.items(): bins[d // 6].append(p)
-        drawn = [at((sum(x for x, _ in v) / len(v), sum(y for _, y in v) / len(v))) for _, v in sorted(bins.items())]
-        # The route's points nearest the drawn ends; the drawn line is cut at its points nearest those.
-        a, b = near(drawn[0]), near(drawn[-1])
-        assert a < b, 'the drawn line must run the same way as the route'
-        cut = lambda Q: min(range(len(drawn)), key=lambda i: math.hypot(drawn[i][0] - Q[0], drawn[i][1] - Q[1]))
-        new = drawn[cut(EN[a]) + 1:cut(EN[b])]
+        # The route as pixels, each with the index of the route segment through it.
+        rpx = {}
+        for i in range(len(EN) - 1):
+            (e1, n1), (e2, n2) = EN[i], EN[i + 1]; n = max(1, int(math.hypot(e2 - e1, n2 - n1) * 2))
+            for k in range(n + 1): rpx.setdefault((int(e1 + (e2 - e1) * k / n - E0), int(N1 - n1 - (n2 - n1) * k / n)), i)
+        # Where the drawn line meets the route: drawn pixels within 4 px of it, grouped where they touch each other.
+        R = range(-4, 5)
+        touch = {}
+        for p in mask:
+            idx = [rpx[q] for q in ((p[0] + dx, p[1] + dy) for dx in R for dy in R) if q in rpx]
+            if idx: touch[p] = min(idx)
+        assert touch, 'the drawn line does not reach the route'
+        groups, seen = [], set()
+        for p in touch:
+            if p in seen: continue
+            g, q = [p], collections.deque([p]); seen.add(p)
+            while q:
+                c = q.popleft()
+                for d in ((c[0] + dx, c[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+                    if d in touch and d not in seen: seen.add(d); g.append(d); q.append(d)
+            groups.append(g)
+        # The drawn piece that ties together the longest stretch of route; pieces that only follow the route, or that
+        # don't reach it, are left out.
+        comp = {}
+        for p in mask:
+            if p in comp: continue
+            comp[p] = p; q = collections.deque([p])
+            while q:
+                c = q.popleft()
+                for d in ((c[0] + dx, c[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+                    if d in mask and d not in comp: comp[d] = p; q.append(d)
+        pieces = collections.defaultdict(list)
+        for g in groups: pieces[comp[g[0]]].append(g)
+        span = lambda gs: max(touch[p] for g in gs for p in g) - min(touch[p] for g in gs for p in g)
+        best = max((gs for gs in pieces.values() if len(gs) > 1), key=span, default=None)
+        assert best, 'the drawn line meets the route in one place only: draw it from where it leaves the route to where it joins it again'
+        first = min(best, key=lambda g: min(touch[p] for p in g)); last = max(best, key=lambda g: max(touch[p] for p in g))
+        # The shortest drawn path between them; dead ends and loose pieces are left out.
+        prev = {p: None for p in first}; q = collections.deque(first); goal = set(last); end = None
+        while q and end is None:
+            c = q.popleft()
+            for d in ((c[0] + dx, c[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+                if d in mask and d not in prev:
+                    prev[d] = c; q.append(d)
+                    if d in goal: end = d; break
+        assert end is not None, 'the drawn line is broken between where it leaves the route and where it joins it again'
+        path = [end]
+        while prev[path[-1]] is not None: path.append(prev[path[-1]])
+        path.reverse()
+        # Smoothed over 9 px, a point every 6 px.
+        drawn = [at((sum(x for x, _ in path[max(0, i - 4):i + 5]) / len(path[max(0, i - 4):i + 5]), sum(y for _, y in path[max(0, i - 4):i + 5]) / len(path[max(0, i - 4):i + 5]))) for i in range(0, len(path), 6)]
+        a, b = touch[path[0]], touch[path[-1]]
+        new = drawn[1:-1]
+        # OSM road nodes on the drawn line join it, so the 'parts' step finds the junctions there (it matches nodes exactly).
+        if os.path.exists(f'{D}/map.osm') and len(new) > 1:
+            import xml.etree.ElementTree as ET
+            root = ET.parse(f'{D}/map.osm').getroot()
+            used = {r.get('ref') for w in root.iter('way') if any(t.get('k') == 'highway' for t in w.iter('tag')) for r in w.iter('nd')}
+            lo_e, hi_e = min(p[0] for p in new) - 10, max(p[0] for p in new) + 10
+            lo_n, hi_n = min(p[1] for p in new) - 10, max(p[1] for p in new) + 10
+            along = [0.0]
+            for p, q in zip(new, new[1:]): along.append(along[-1] + math.hypot(q[0] - p[0], q[1] - p[1]))
+            keep = []
+            for nd in root.iter('node'):
+                if nd.get('id') not in used: continue
+                E, N = sweref(float(nd.get('lat')), float(nd.get('lon')))
+                if not (lo_e < E < hi_e and lo_n < N < hi_n): continue
+                best = None
+                for i, (p, q) in enumerate(zip(new, new[1:])):
+                    vx, vy = q[0] - p[0], q[1] - p[1]; L2 = vx * vx + vy * vy or 1e-9
+                    t = max(0.0, min(1.0, ((E - p[0]) * vx + (N - p[1]) * vy) / L2))
+                    d = math.hypot(p[0] + vx * t - E, p[1] + vy * t - N)
+                    if best is None or d < best[0]: best = (d, along[i] + t * math.sqrt(L2))
+                if best[0] < 6: keep.append((best[1], (float(nd.get('lat')), float(nd.get('lon')))))
+            # In order along the line; drawn points within 3 m of a node give way to it.
+            nodes_at = sorted(keep)
+            merged = [(s, ('drawn', p)) for s, p in zip(along, new) if all(abs(s - k) > 3 for k, _ in nodes_at)] + [(s, ('osm', ll)) for s, ll in nodes_at]
+            merged.sort(key=lambda m: m[0])
+            print(f'{len(nodes_at)} OSM road nodes on the drawn line', file=sys.stderr)
+            new = [m[1] for m in merged]
+        else:
+            new = [('drawn', p) for p in new]
+        # OSM nodes keep their exact coordinates, so they match the extract.
+        points = [{'lat': round(v[0], 7), 'lon': round(v[1], 7)} if kind == 'osm' else dict(zip(('lat', 'lon'), (round(c, 7) for c in unsweref(*v)))) for kind, v in new]
         dist = lambda pts: sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(pts, pts[1:]))
-        print(f'route points {a}..{b} ({dist(EN[a:b + 1]):.0f} m) replaced by {len(new)} drawn points ({dist([EN[a]] + new + [EN[b]]):.0f} m)', file=sys.stderr)
-        out = route[:a + 1] + [dict(zip(('lat', 'lon'), (round(v, 7) for v in unsweref(*p)))) for p in new] + route[b:]
+        print(f'route points {a + 1}..{b} ({dist(EN[a:b + 2]):.0f} m) replaced by {len(points)} points ({dist([EN[a]] + [sweref(p["lat"], p["lon"]) for p in points] + [EN[b + 1]]):.0f} m)', file=sys.stderr)
+        out = route[:a + 1] + points + route[b + 1:]
         json.dump(out, open(f'{D}/route.json', 'w'))
 
     else:
