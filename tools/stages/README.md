@@ -1,6 +1,7 @@
 # The stage generator
 
-The scripts that build `src/physics/real/*.ts` from the rally's stage maps or GPS tracking lines, OpenStreetMap and EU-DEM.
+The scripts that build `src/physics/real/*.ts` from the rally's stage maps or GPS tracking lines, OpenStreetMap and
+Lantmäteriet's laser-scanned terrain model (older stages: EU-DEM).
 Python 3 without extra packages; `sips` (macOS) reads the map images.
 
 Each special stage has a folder with:
@@ -9,7 +10,8 @@ Each special stage has a folder with:
   optional `via` points, `bbox` and `pixel_gap`, the parts `[name, from_m, to_m]` and `max_grade`.
 - `route.json`: the finished route in lat/lon, where on Earth the stage lies.
 - `affine.json`: the transform map pixel → metres.
-- `elev.json`: the elevation from OpenTopoData, saved so the API is not needed again.
+- `elev.json`: the height every 20 m along the route, saved so it is not fetched again: the road surface in
+  Lantmäteriet's terrain model (Bygdsiljum), or EU-DEM from OpenTopoData (the stages made before it).
 
 `maps/` (the rally's maps), `map.osm` and intermediate files are not checked in; see `.gitignore`.
 
@@ -72,6 +74,28 @@ point) and `elev_full.json`, then `gen_ts.py` and `cap_grade.py` as above.
 
 `<description>` is the first paragraph of the file's comment; take it from the existing file. After a changed
 road: update `src/physics/real/lengths.ts` (the physics test prints the right value) and bump the stage's version.
+
+## Laser heights and redrawing a route
+
+`lidar.py` reads Lantmäteriet's terrain model (Markhöjdmodell: laser-scanned ground on a 1 m grid, CC BY 4.0), which
+needs a free order of the product on Geotorget and its login as `LM_USER` and `LM_PASS` in the environment. The
+`parts` step uses it when `elev.json` is missing or doesn't match the route: at each point it looks for the road
+surface within 10 m of the line (the flattest, most level 5 m, raised over the ditches) and takes its height. Pass
+`lidar` as `gen_ts.py`'s fourth argument for the right credit, and add the stage to `LIDAR` in `src/physics/stage.ts`.
+
+To check a stage against the road the scan shows, and redraw it where it is wrong:
+
+```sh
+python3 -I tools/stages/lidar.py tools/stages/bygdsiljum/config.json sheet sheet.png    # one crop per km
+python3 -I tools/stages/lidar.py tools/stages/bygdsiljum/config.json box S W N E box.png  # 1 m hillshade to draw on
+python3 -I tools/stages/lidar.py tools/stages/bygdsiljum/config.json trace box.png S W N E # the drawn line into route.json
+```
+
+Draw the new road on the box picture in bright green, from where it leaves the route to where it joins it again.
+`trace` replaces the route between the points nearest the drawn ends. Then run `parts` (with the `osm` step first if
+there is no `map.osm`), `gen_ts.py`, `cap_grade.py`, `forest.py` and `landmarks.py` for the stage. Only the parts
+whose road changed need their forest and landmarks replaced in the generated files. Bygdsiljum's last 2.3 km are
+drawn this way, along the forest roads the scan shows, where the old route was traced from the rally's map.
 
 ## Landmarks
 

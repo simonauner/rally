@@ -674,6 +674,9 @@ const RUNOUT_EXTRA = 160;
 
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
 const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU';
+/** The stages whose heights come from Lantmäteriet's laser scan; the rest have EU-DEM. */
+const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM]);
+const elevationCredit = (parts: RealStagePart[]) => (LIDAR.has(parts) ? 'höjd © Lantmäteriet (CC BY 4.0)' : 'höjd EU-DEM, Copernicus');
 /** Per row: the cover at each offset left and right, then the tree height left and right. */
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 2;
 
@@ -729,7 +732,7 @@ function realStages(
     recordsSince,
     ...(season === 'winter' ? { winter: true } : season === 'autumn' ? { autumn: true } : {}),
     ...(light[i] ? { light: light[i] } : {}),
-    credit: `${source}, del ${i + 1} av ${parts.length} · kartdata © OpenStreetMap contributors (ODbL) · höjd EU-DEM, Copernicus${FOREST[part.name] ? FOREST_CREDIT : ''}`,
+    credit: `${source}, del ${i + 1} av ${parts.length} · kartdata © OpenStreetMap contributors (ODbL) · ${elevationCredit(parts)}${FOREST[part.name] ? FOREST_CREDIT : ''}`,
     points: withRunout(part.road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
     spurs: part.spurs.map((points) => ({ points, width: 5, surface })),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
@@ -755,15 +758,16 @@ export const [STAGE_STORBERGET, STAGE_HOSJOALVEN, STAGE_ROJMYRBERGET, STAGE_FLAR
 /**
  * Bygdsiljum from Rally Sweden in five parts (see bygdsiljum.ts). The last part is run at night.
  * 1.1.0: gradient capped at 12 %, so older records don't apply. 1.2.0: landmarks.
- * 1.3.0: bogs and clear-cuts.
+ * 1.3.0: bogs and clear-cuts. 1.4.0: heights from Lantmäteriet's laser scan and Trollberget's end redrawn on it,
+ * so older records don't apply.
  */
 export const [STAGE_ASJON, STAGE_ALTARLIDEN, STAGE_BERGTJARNEN, STAGE_TORPET, STAGE_TROLLBERGET] = realStages(
   'Bygdsiljum i Rally Sweden',
   BYGDSILJUM,
   'winter',
   [undefined, undefined, undefined, undefined, 'night'],
-  '1.3.0',
-  '1.1.0',
+  '1.4.0',
+  '1.4.0',
 ) as [StageDef, StageDef, StageDef, StageDef, StageDef];
 
 /** Bäck from Rally Sweden in three parts (see back.ts). The last part is run at dusk, like the afternoon loop. */
@@ -901,9 +905,9 @@ export const STAGE_VINSATTER_BACK = reversed(STAGE_VINSATTER);
 /**
  * A whole special stage in one run, stitched from its parts. The parts overlap by about 100 m in the same
  * frame (only the origin differs), so each part is joined where its first points fit the previous part's
- * road; spurs and landmarks move along. Named after its first and last part.
+ * road; spurs and landmarks move along. Named after its first and last part. A new `version` drops older records.
  */
-function fullStage(source: string, parts: RealStagePart[], winter: boolean): StageDef {
+function fullStage(source: string, parts: RealStagePart[], winter: boolean, version = '1.0.0'): StageDef {
   const surface = winter ? ('snow' as const) : ('gravel' as const);
   const road: RealStagePart['road'] = [];
   const spurs: { x: number; z: number }[][] = [];
@@ -946,10 +950,10 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean): Sta
     : undefined;
   return {
     name: `${parts[0]!.name}–${parts[parts.length - 1]!.name}`,
-    version: '1.0.0',
-    recordsSince: '1.0.0',
+    version,
+    recordsSince: version,
     ...(winter ? { winter } : {}),
-    credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · höjd EU-DEM, Copernicus${forest ? FOREST_CREDIT : ''}`,
+    credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · ${elevationCredit(parts)}${forest ? FOREST_CREDIT : ''}`,
     points: withRunout(road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
     spurs: spurs.map((points) => ({ points, width: 5, surface })),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
@@ -995,7 +999,8 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false),
   fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false),
   fullStage(`Colins ${ROYAL}`, COLINS, false),
-  fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true),
+  // 1.1.0: laser heights and a redrawn end, as its parts.
+  fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true, '1.1.0'),
   fullStage('Bäck i Rally Sweden', BACK, true),
   fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true),
   fullStage(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false),
