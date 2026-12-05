@@ -116,6 +116,9 @@ const opening = (tier: Tier) => CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.findIndex((
 /** The class is unlocked when those championships are won. */
 export const tierUnlocked = (career: CareerState, tier: Tier) => devUnlock || opening(tier).every((c) => hasWon(career, c));
 
+/** Class 1 cars that are only sold once the first championship is won; at the start the player picks between the others. */
+const FIRST_WIN_CARS = ['Kvarn 240 Turbo'];
+
 /** Class 2 cars that are only sold once three class 2 championships are won on medium or hard. */
 const LATE_CARS = ['Sora 2.0 Turbo', 'Hoshi 2.0 4WD', 'Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé'];
 
@@ -127,12 +130,13 @@ const tier2WonOn = (career: CareerState, difficulties: Difficulty[]) =>
   CHAMPIONSHIPS.filter((c) => c.tier === 2 && difficulties.some((d) => hasWon(career, c, d))).length;
 
 /**
- * Whether the dealer sells the car: the class must be unlocked, the late cars require three class 2 championships won
+ * Whether the dealer sells the car: the class must be unlocked, the 240 Turbo requires a championship won, the late cars require three class 2 championships won
  * on medium or hard, and the street cars, a reward for the very end, three won on hard.
  */
 export const carUnlocked = (career: CareerState, car: string) =>
   devUnlock ||
   (tierUnlocked(career, tierOf(car)) &&
+  (!FIRST_WIN_CARS.includes(car) || CHAMPIONSHIPS.some((c) => hasWon(career, c))) &&
   (!LATE_CARS.includes(car) || tier2WonOn(career, ['medium', 'hard']) >= LATE_CAR_WINS) &&
   (!STREET_CARS.includes(car) || tier2WonOn(career, ['hard']) >= LATE_CAR_WINS));
 
@@ -142,7 +146,9 @@ export const carUnlockHint = (car: string) =>
     ? t(`Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på svår`, `Win ${LATE_CAR_WINS} class 2 championships on hard`)
     : LATE_CARS.includes(car)
       ? t(`Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på medel eller svår`, `Win ${LATE_CAR_WINS} class 2 championships on medium or hard`)
-      : t(`Vinn de ${opening(2).length} första mästerskapen i klass 1`, `Win the first ${opening(2).length} class 1 championships`);
+      : FIRST_WIN_CARS.includes(car)
+        ? t('Vinn ditt första mästerskap', 'Win your first championship')
+        : t(`Vinn de ${opening(2).length} första mästerskapen i klass 1`, `Win the first ${opening(2).length} class 1 championships`);
 
 /** Skogsrallyt is always open; after that the class must be unlocked and the class's earlier championships won. */
 export const championshipUnlocked = (career: CareerState, def: ChampionshipDef) =>
