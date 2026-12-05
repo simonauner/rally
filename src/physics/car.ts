@@ -57,6 +57,8 @@ export interface DamageState {
 }
 
 const G = 9.81;
+/** Body slip angle (rad) a car has when it corners on grip; the countersteer assist ignores it. */
+const BETA_GRIP = 0.09;
 export const BRAKE_AMBIENT = 20;
 /** J/K per Nm of brake torque: a stop from 100 km/h warms the factory brakes about 85 °C. */
 const BRAKE_HEAT_CAPACITY = 0.9;
@@ -294,7 +296,9 @@ export class Car {
     if (this.assists.steerAssist > 0 && v > 4) {
       // Point the front wheels in the direction of travel: helps in a slide.
       const beta = Math.atan2(this.lateralSpeed, Math.abs(this.forwardSpeed)) * (this.forwardSpeed >= 0 ? 1 : -1);
-      target += clamp(beta, 0.3) * this.assists.steerAssist;
+      // Only the slide beyond normal cornering slip (~5° at the grip limit), or it steers out of every corner.
+      const slide = Math.sign(beta) * Math.max(0, Math.abs(beta) - BETA_GRIP);
+      target += clamp(slide, 0.3) * this.assists.steerAssist;
       // Yaw damper: counter-steers when the car rotates faster than the driver steers (or grip allows).
       const yaw = this.angVel.dot(_up);
       const mu = TYRE_GRIP[p.tyre][wheels[0]!.surface] * p.gripScale * (WEATHER_GRIP[this.world.weather][wheels[0]!.surface] ?? 1);
