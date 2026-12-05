@@ -11,7 +11,7 @@ Each special stage has a folder with:
 - `route.json`: the finished route in lat/lon, where on Earth the stage lies.
 - `affine.json`: the transform map pixel → metres.
 - `elev.json`: the height every 20 m along the route, saved so it is not fetched again: the road surface in
-  Lantmäteriet's terrain model (Bygdsiljum, Bäck, Andersvattnet), or EU-DEM from OpenTopoData (the stages made before it).
+  Lantmäteriet's terrain model (Bygdsiljum, Bäck, Andersvattnet, Västervik), or EU-DEM from OpenTopoData (the stages made before it).
 
 `maps/` (the rally's maps), `map.osm` and intermediate files are not checked in; see `.gitignore`.
 
