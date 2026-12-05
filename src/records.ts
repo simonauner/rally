@@ -105,3 +105,9 @@ export function saveRecord(stage: StageDef, record: StageRecord) {
   // If IndexedDB refuses the ghost, keep it where it used to be.
   void putGhost(database, stage.name, entry).catch(() => write(stage.name, full));
 }
+
+/** Empties the ghost store; the times are cleared with the rest of the account's keys (resetAccount). */
+export async function clearGhosts() {
+  ghosts.clear();
+  if (db) await done(db.transaction(GHOSTS, 'readwrite').objectStore(GHOSTS).clear()).catch(() => {});
+}

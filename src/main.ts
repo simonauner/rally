@@ -15,7 +15,7 @@ import { watchResolution } from './resolution';
 import { slowGpuNotice } from './gpuNotice';
 import { confetti } from './confetti';
 import { menuScene, type MenuScene } from './menuScene';
-import { account, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
+import { account, resetAccount, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
 import { brakeAlongRoad } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
@@ -141,7 +141,7 @@ async function main() {
           : syncedAt
             ? `${t('Synkat', 'Synced')} ${new Date(syncedAt).toLocaleTimeString(locale)}.`
             : t('Synkar…', 'Syncing…');
-      const c = await showMenu<'copy' | 'restore' | 'back'>({
+      const c = await showMenu<'copy' | 'restore' | 'reset' | 'back'>({
         title: t('Konto', 'Account'),
         side: true,
         body: `${t(
@@ -151,6 +151,11 @@ async function main() {
         items: [
           { label: t('Kopiera nyckeln', 'Copy the key'), value: 'copy' },
           { label: t('Återställ med nyckel', 'Restore with a key'), value: 'restore' },
+          {
+            label: t('Nollställ kontot', 'Reset the account'),
+            value: 'reset',
+            confirm: () => t('Börja om som ny spelare? Spara nyckeln först.', 'Start over as a new player? Save the key first.'),
+          },
           { label: t('← Tillbaka', '← Back'), value: 'back' },
         ],
         cancel: 'back',
@@ -158,6 +163,11 @@ async function main() {
       if (c === 'back') return;
       if (c === 'copy') await navigator.clipboard?.writeText(key).catch(() => {});
       if (c === 'restore') await showRestore();
+      if (c === 'reset') {
+        await resetAccount();
+        location.reload();
+        return;
+      }
     }
   };
 

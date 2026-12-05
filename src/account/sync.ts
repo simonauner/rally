@@ -5,7 +5,7 @@
  */
 
 import { FULL_STAGES, STAGES } from '../physics/stage';
-import { loadRecord, saveRecord } from '../records';
+import { clearGhosts, loadRecord, saveRecord } from '../records';
 import { loadCareer, saveCareer } from '../career/store';
 import { batches, CAREER_KEY, careerOf, isSecret, marksOf, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type Marks, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
 
@@ -238,4 +238,17 @@ export async function weeklyBoard(request: WeeklyRequest): Promise<WeeklyResult>
   } catch {
     return { error: 'failed' };
   }
+}
+
+/**
+ * Starts over as a new player in this browser: the account, career and records go, the settings stay. Reload the page
+ * afterwards. The old account is left on the server, so its recovery key still restores it.
+ */
+export async function resetAccount() {
+  await running;
+  const progress = /^rally\.(account|career|championship|unlocks|new\.|best\.)/;
+  Object.keys(localStorage)
+    .filter((k) => progress.test(k))
+    .forEach((k) => localStorage.removeItem(k));
+  await clearGhosts();
 }
