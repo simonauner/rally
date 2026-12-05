@@ -8,6 +8,9 @@ import { START_S } from './physics/stage';
 import type { StageRecord } from './account/protocol';
 import { SHOWN_ACTIONS, kbdHtml, keysFor, onKeysChanged } from './keybinds';
 
+/** Remembers across races whether the key help is hidden. */
+const HELP_KEY = 'rally.help';
+
 const WHEEL_NAMES = t(['VF', 'HF', 'VB', 'HB'], ['FL', 'FR', 'RL', 'RR']);
 
 /** The keys in the help box, in sequence so the box stays short; built again when the bindings change. */
@@ -85,10 +88,22 @@ export class Hud {
   constructor() {
     this.help.innerHTML = controlsHtml();
     onKeysChanged(() => (this.help.innerHTML = controlsHtml()));
+    try {
+      if (localStorage.getItem(HELP_KEY) === 'off') this.help.style.display = 'none';
+    } catch {
+      // Private mode: the help starts shown.
+    }
   }
 
   toggleHelp() {
-    this.help.style.display = this.help.style.display === 'none' ? '' : 'none';
+    const off = this.help.style.display !== 'none';
+    this.help.style.display = off ? 'none' : '';
+    try {
+      if (off) localStorage.setItem(HELP_KEY, 'off');
+      else localStorage.removeItem(HELP_KEY);
+    } catch {
+      // Private mode: only applies to this session.
+    }
   }
 
   /** Hides what is only needed while driving (gauges, stopwatch, key help, damage panel), e.g. on the finish screen. */
