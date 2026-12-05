@@ -209,15 +209,12 @@ export const LANDMARKS: Record<string, Landmark[]> = {
   'Håknäs': [
     { kind: 'field', side: -1, from: 0, to: 130 },
     { kind: 'field', side: 1, from: 400, to: 580 },
-    { kind: 'farm', side: 1, from: 880, to: 960 },
-    { kind: 'power', side: 0, from: 1268, to: 1268 },
-    { kind: 'field', side: 1, from: 5160, to: 5300 },
-    { kind: 'field', side: -1, from: 5160, to: 5250 },
+    { kind: 'farm', side: -1, from: 950, to: 1010 },
+    { kind: 'power', side: 0, from: 1393, to: 1393 },
   ],
   'Granlundsberget': [
-    { kind: 'bog', side: -1, from: 740, to: 790 },
-    { kind: 'bridge', side: 0, from: 1853, to: 1853 },
-    { kind: 'bridge', side: 0, from: 3727, to: 3727 },
+    { kind: 'bridge', side: 0, from: 1854, to: 1854 },
+    { kind: 'bridge', side: 0, from: 3728, to: 3728 },
   ],
   'Sälsjön': [
     { kind: 'power', side: 0, from: 4181, to: 4181 },

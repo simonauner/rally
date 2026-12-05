@@ -11,7 +11,7 @@ Each special stage has a folder with:
 - `route.json`: the finished route in lat/lon, where on Earth the stage lies.
 - `affine.json`: the transform map pixel → metres.
 - `elev.json`: the height every 20 m along the route, saved so it is not fetched again: the road surface in
-  Lantmäteriet's terrain model (Bygdsiljum, Bäck, Andersvattnet, Västervik), or EU-DEM from OpenTopoData (the stages made before it).
+  Lantmäteriet's terrain model (Bygdsiljum, Bäck, Andersvattnet, Västervik, Vännäs), or EU-DEM from OpenTopoData (the stages made before it).
 
 `maps/` (the rally's maps), `map.osm` and intermediate files are not checked in; see `.gitignore`.
 
@@ -108,7 +108,8 @@ keep only the one that is meant. Then run `parts` (with the `osm` step first if 
 `landmarks.py` for the stage. Only the parts whose road changed need their forest and landmarks replaced in the
 generated files. Redrawn this way, where the route traced from the rally's map ran where the scan shows no road:
 Bygdsiljum's last 2.3 km (along new forest roads), and Bäck's stretches over a lake and fields (along the roads beside
-them; the rally may have used winter roads there).
+them; the rally may have used winter roads there), and Vännäs's stretch through the forest at the start (along the
+track beside it).
 
 ## Landmarks
 
