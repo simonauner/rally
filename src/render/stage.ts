@@ -16,7 +16,11 @@ const AUTUMN_FOREST = 0x8c7c44;
 const AUTUMN_VERGE = 0x7a5d38;
 /** Birch, aspen and rowan crowns in autumn: mostly yellow, some orange and red, a few still green-yellow. */
 const AUTUMN_LEAVES = [0xe3b93a, 0xe3b93a, 0xd9a12c, 0xd9a12c, 0xcf7a2a, 0xb9482a, 0xa7a742];
-/** Share of the trees that are deciduous on autumn stages; the rest stay spruces. */
+/** Birch and aspen crowns in summer, lighter than the spruces. */
+const SUMMER_LEAVES = [0x7fa64a, 0x6f9a42, 0x88ad50, 0x76a046];
+/** Bare birches and aspens in winter: the twigs read as a grey-brown haze. */
+const BARE_TWIGS = [0x8d8079, 0x7f746f, 0x978a82];
+/** Share of the trees that are deciduous on autumn stages without forest data; the rest stay spruces. */
 const DECIDUOUS = 0.45;
 /** Snow-covered forest floor on winter stages. */
 const WINTER_FOREST = 0xf2f5f7;
@@ -199,11 +203,11 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
   if (!stage.def.loop && keep(START_S)) group.add(buildSponsorSigns(stage, START_S, START_BOARDS, false));
   if (!stage.def.loop && keep(stage.finish)) group.add(buildSponsorSigns(stage, stage.finish, FINISH_BOARDS, true));
 
-  // Forest along the road (placed in the physics, where the trunks collide). In autumn some of the trees are
-  // birches and aspens: the same trunks in the physics, only drawn differently.
-  const all = stage.trunks.filter((t) => !t.hidden && (!parts || keep(stage.project(t.x, t.z).s)));
+  // Forest along the road (placed in the physics, where the trunks collide). Some of the trees are birches and
+  // aspens, as many as the forest data says: the same trunks in the physics, only drawn differently.
+  const all = stage.trunks.filter((t) => !t.hidden).map((t) => ({ ...t, s: stage.project(t.x, t.z).s })).filter((t) => !parts || keep(t.s));
   const pick = rng(53);
-  const leafy = all.map(() => !!stage.def.autumn && pick() < DECIDUOUS);
+  const leafy = all.map((t) => pick() < broadleafShare(stage, t.x, t.z, t.s));
   const trees = all.filter((_, i) => !leafy[i]);
   const N = trees.length;
   const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2.2, 8);
@@ -251,7 +255,7 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
     group.add(l.mesh);
   }
   const broadleaf = all.filter((_, i) => leafy[i]);
-  if (broadleaf.length) group.add(buildBroadleaf(broadleaf));
+  if (broadleaf.length) group.add(buildBroadleaf(broadleaf, leafColors(stage)));
 
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const snowy = stage.surfaces.includes('snow');
@@ -289,10 +293,20 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
   return group;
 }
 
+/** How likely a tree at (x, z), at s along the road, is a birch or aspen rather than a spruce. */
+function broadleafShare(stage: Stage, x: number, z: number, s: number): number {
+  return stage.broadleafAt(x, z, s) ?? (stage.def.autumn ? DECIDUOUS : 0);
+}
+
+/** The birches' and aspens' crown colours in the stage's season. */
+function leafColors(stage: Stage): number[] {
+  return stage.def.winter ? BARE_TWIGS : stage.def.autumn ? AUTUMN_LEAVES : SUMMER_LEAVES;
+}
+
 /**
- * Birches and aspens in autumn colours: a slim white trunk and a rounded crown of two lumps, one colour per tree.
+ * Birches and aspens: a slim white trunk and a rounded crown of two lumps, one colour per tree from `colors`.
  */
-function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number; tall?: number }[]): THREE.Group {
+function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number; tall?: number }[], colors: number[]): THREE.Group {
   const group = new THREE.Group();
   const n = trees.length;
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.2, 5, 7).translate(0, 2.5, 0), new THREE.MeshToonMaterial({ color: 0xe6e1d6 }), n);
@@ -316,7 +330,7 @@ function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number;
     pos.set(t.x, t.y - 0.2, t.z);
     mat.compose(pos, q, scale);
     trunk.setMatrixAt(i, mat);
-    color.setHex(AUTUMN_LEAVES[Math.floor(r() * AUTUMN_LEAVES.length)]!).multiplyScalar(0.9 + r() * 0.15);
+    color.setHex(colors[Math.floor(r() * colors.length)]!).multiplyScalar(0.9 + r() * 0.15);
     for (const l of lumps) {
       l.mesh.setMatrixAt(i, mat);
       l.mesh.setColorAt(i, color);
@@ -443,6 +457,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
   // in tiles so the ones behind the camera are culled.
   const tiles = new Map<string, { x: number; y: number; z: number; scale: number; tall: number; color: number }[]>();
   const palette = stage.def.winter ? EDGE_WINTER : EDGE_GREEN;
+  const leaves = leafColors(stage);
   const r = rng(71);
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
@@ -461,8 +476,8 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
         }
         const keep = stage.forestAt(x, z, k, d) * (1 - 0.6 * smooth(150, EDGE_FOREST, d));
         if (d < STAGE_CORRIDOR + 0.5 || r() > keep) continue;
-        const leafy = !!stage.def.autumn && r() < DECIDUOUS;
-        const color = leafy ? AUTUMN_LEAVES[Math.floor(r() * AUTUMN_LEAVES.length)]! : palette[Math.floor(r() * palette.length)]!;
+        const leafy = r() < broadleafShare(stage, x, z, k);
+        const color = leafy ? leaves[Math.floor(r() * leaves.length)]! : palette[Math.floor(r() * palette.length)]!;
         const key = `${Math.floor(x / EDGE_TILE)},${Math.floor(z / EDGE_TILE)}`;
         let tile = tiles.get(key);
         if (!tile) tiles.set(key, (tile = []));

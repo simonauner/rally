@@ -114,6 +114,9 @@ Lantmäteriet's laser scanning, 10 m cells) every 40 m along each route, out to 
 of the tallest trees on each side (P95, the 95th percentile of the laser returns' heights). It reads only
 the tiles it needs from SLU's national GeoTIFF with HTTP range requests and keeps them in `<stage>/sgd/`. A part
 with more than a fifth of its samples outside the scanned area is left out and gets the game's noise instead.
+From SLU Skogskarta 2018 (each species' share of the timber volume, 12.5 m cells) it also takes the share of
+broadleaved trees (birch, other broadleaves, oak, beech against spruce, pine, contorta) on each side; those maps
+are stored in 20-row strips across all of Sweden, so a stage downloads a few hundred MB once.
 
 ```sh
 python3 -I tools/stages/forest.py > src/physics/real/forest.ts

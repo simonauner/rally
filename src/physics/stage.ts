@@ -381,6 +381,15 @@ export class Stage extends World {
     return at(r0) * (1 - tr) + at(r1) * tr;
   }
 
+  /** The broadleaved trees' share (0–1) on the side of the road where (x, z) lies at s, or null without forest data. */
+  broadleafAt(x: number, z: number, s: number): number | null {
+    const f = this.def.forest;
+    if (!f) return null;
+    const { half, r0, r1, tr } = this.forestRows(f, x, z, s);
+    const at = (ri: number) => (f.charCodeAt(ri * FOREST_ROW + 2 * FOREST_OFFSETS.length + 2 + half) - 97) / 25;
+    return at(r0) * (1 - tr) + at(r1) * tr;
+  }
+
   /** The forest data's rows around s, and which side of the road (0 left, 1 right) (x, z) lies on. */
   private forestRows(f: string, x: number, z: number, s: number) {
     const i = Math.min(this.xs.length - 2, Math.max(0, Math.round(s)));
@@ -673,12 +682,12 @@ export class Stage extends World {
 const RUNOUT_EXTRA = 160;
 
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
-const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU';
+const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
 /** The stages whose heights come from Lantmäteriet's laser scan; the rest have EU-DEM. */
 const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM]);
 const elevationCredit = (parts: RealStagePart[]) => (LIDAR.has(parts) ? 'höjd © Lantmäteriet (CC BY 4.0)' : 'höjd EU-DEM, Copernicus');
-/** Per row: the cover at each offset left and right, then the tree height left and right. */
-const FOREST_ROW = 2 * FOREST_OFFSETS.length + 2;
+/** Per row: the cover at each offset left and right, then the tree height left and right, then the broadleaved share left and right. */
+const FOREST_ROW = 2 * FOREST_OFFSETS.length + 4;
 
 /** The forest row nearest s m along the road, clamped to the data. */
 function forestRow(forest: string, s: number): string {
@@ -882,7 +891,7 @@ function reversed(def: StageDef): StageDef {
     ...(def.forest ? { forest: forestRows(r, (s) => {
           const row = forestRow(def.forest!, r - s);
           const n = FOREST_OFFSETS.length;
-          return row.slice(n, 2 * n) + row.slice(0, n) + row[2 * n + 1] + row[2 * n];
+          return row.slice(n, 2 * n) + row.slice(0, n) + row[2 * n + 1] + row[2 * n] + row[2 * n + 3] + row[2 * n + 2];
         }) } : {}),
   };
 }

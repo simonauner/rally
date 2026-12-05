@@ -112,12 +112,14 @@ contributors, ODbL 1.0; the derived data in `src/physics/real/` is shared under 
 Along the road stands what the map shows: fields with fences and bales, red farmhouses, lakes and
 ponds, power lines, bridges over streams and the crowd at Colin's Crest (`src/physics/real/landmarks.ts`).
 The forest is as dense and as tall as the laser-scanned crown cover and tree height in Skogliga grunddata
-(Skogsstyrelsen/SLU, `src/physics/real/forest.ts`), clear-cuts and all.
+(Skogsstyrelsen/SLU, `src/physics/real/forest.ts`), clear-cuts and all, with as many birches and aspens among the
+spruces as SLU Skogskarta gives: green in summer, bare in winter.
 The scripts that generate the stages, including where on the map each special stage lies, are in
 `tools/stages/` (see the README there).
 The tests also run two fictional stages with known junctions and surfaces (`tests/stages.ts`).
 
-Autumn stages (`autumn` on the stage) mix birches and aspens in yellow, orange and red among the spruces
+Autumn stages (`autumn` on the stage) turn the birches and aspens yellow, orange and red (45 % of the trees on
+stages without forest data)
 (graphics only: the trunks are the same in the physics), with withered ground, stubble fields and more rain
 and fog.
 
