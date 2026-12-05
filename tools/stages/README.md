@@ -11,7 +11,7 @@ Each special stage has a folder with:
 - `route.json`: the finished route in lat/lon, where on Earth the stage lies.
 - `affine.json`: the transform map pixel → metres.
 - `elev.json`: the height every 20 m along the route, saved so it is not fetched again: the road surface in
-  Lantmäteriet's terrain model (Bygdsiljum, Bäck), or EU-DEM from OpenTopoData (the stages made before it).
+  Lantmäteriet's terrain model (Bygdsiljum, Bäck, Andersvattnet), or EU-DEM from OpenTopoData (the stages made before it).
 
 `maps/` (the rally's maps), `map.osm` and intermediate files are not checked in; see `.gitignore`.
 
@@ -70,7 +70,8 @@ Running only `parts` (a new split or smoothing) needs just `route.json` and `ele
 OSM extract for the junctions: run the `osm` step with a `bbox` around the route, or `overview_local.py`.
 
 Andersvattnet was made before `pipeline.py`: `andersvattnet/parts.py` reads `route.json` (with the OSM way per
-point) and `elev_full.json`, then `gen_ts.py` and `cap_grade.py` as above.
+point), `elev_full.json` (the laser heights, fetched by `lidar.py` when missing) and a `map.osm` with the route's
+bounding box, then `gen_ts.py` (with `lidar`) and `cap_grade.py` as above.
 
 `<description>` is the first paragraph of the file's comment; take it from the existing file. After a changed
 road: update `src/physics/real/lengths.ts` (the physics test prints the right value) and bump the stage's version.

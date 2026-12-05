@@ -694,7 +694,7 @@ const RUNOUT_EXTRA = 160;
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
 const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
 /** The stages whose heights come from Lantmäteriet's laser scan; the rest have EU-DEM. */
-const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK]);
+const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET]);
 const elevationCredit = (parts: RealStagePart[]) => (LIDAR.has(parts) ? 'höjd © Lantmäteriet (CC BY 4.0)' : 'höjd EU-DEM, Copernicus');
 /** Per row: the cover at each offset left and right, then the tree height, the broadleaved share and the pines' share, each left and right. */
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
@@ -763,15 +763,16 @@ function realStages(
 /**
  * Andersvattnet from Rally Sweden in four parts (see andersvattnet.ts). The last part is run at dusk,
  * like the afternoon loop in the rally. 1.1.0: gradient capped at 12 %, so older records don't apply.
- * 1.2.0: landmarks. 1.3.0: bogs and clear-cuts.
+ * 1.2.0: landmarks. 1.3.0: bogs and clear-cuts. 1.4.0: heights from Lantmäteriet's laser scan, so older records
+ * don't apply.
  */
 export const [STAGE_STORBERGET, STAGE_HOSJOALVEN, STAGE_ROJMYRBERGET, STAGE_FLARKAN] = realStages(
   'Andersvattnet i Rally Sweden',
   ANDERSVATTNET,
   'winter',
   [undefined, undefined, undefined, 'dusk'],
-  '1.3.0',
-  '1.1.0',
+  '1.4.0',
+  '1.4.0',
 ) as [StageDef, StageDef, StageDef, StageDef];
 
 /**
@@ -1028,7 +1029,8 @@ export const FULL_STAGES: StageDef[] = [
   fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true, '1.1.0'),
   // 1.1.0: laser heights and redrawn stretches, as its parts.
   fullStage('Bäck i Rally Sweden', BACK, true, '1.1.0'),
-  fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true),
+  // 1.1.0: laser heights, as its parts.
+  fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true, '1.1.0'),
   fullStage(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false),
   fullStage(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, false),
   fullStage(`Ölme ${ROYAL}`, OLME, false),

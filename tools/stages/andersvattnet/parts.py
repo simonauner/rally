@@ -1,5 +1,5 @@
 """Andersvattnet, the first stage: the route (route.json) was made before pipeline.py. Usage: python3 -I parts.py"""
-import json, math, sys, urllib.request, time, os
+import json, math, sys, os
 import xml.etree.ElementTree as ET
 SP = os.path.dirname(os.path.abspath(__file__))
 PARTS = [('Storberget', 0, 5100), ('Hösjöälven', 5000, 10300), ('Röjmyrberget', 10200, 15600), ('Flarkån', 15500, 20860)]
@@ -22,12 +22,12 @@ sm = [full[0]] + [((full[i-1][0]+2*full[i][0]+full[i+1][0])/4, (full[i-1][1]+2*f
 cache = SP + '/elev_full.json'
 if os.path.exists(cache): ys = json.load(open(cache))
 else:
-    lls = [(LAT0 + n / KY, LON0 + e / KX) for e, n in sm]; ys = []
-    for k in range(0, len(lls), 100):
-        q = '|'.join(f'{a:.6f},{b:.6f}' for a, b in lls[k:k+100])
-        req = urllib.request.Request('https://api.opentopodata.org/v1/eudem25m?locations=' + q, headers={'User-Agent': 'rally-sim-research/0.1'})
-        ys += [r['elevation'] for r in json.load(urllib.request.urlopen(req, timeout=60))['results']]
-        time.sleep(1.1)
+    # The road surface in Lantmäteriet's laser-scanned terrain model (../lidar.py, needs LM_USER and LM_PASS).
+    sys.path.insert(0, os.path.dirname(SP))
+    from lidar import heights
+    ys = heights([(LAT0 + n / KY, LON0 + e / KX) for e, n in sm])
+    assert None not in ys, 'the terrain model has no height for part of the route'
+    ys = [round(y, 2) for y in ys]
     json.dump(ys, open(cache, 'w'))
 ys = [(ys[max(0,i-1)] + 2*ys[i] + ys[min(len(ys)-1,i+1)]) / 4 for i in range(len(ys))]
 root = ET.parse(SP + '/map.osm').getroot()
