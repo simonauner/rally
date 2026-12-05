@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STAGE_CORRIDOR, START_S, terrainHills, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
 import { COLORS } from './terrain';
@@ -18,8 +19,10 @@ const AUTUMN_VERGE = 0x7a5d38;
 const AUTUMN_LEAVES = [0xe3b93a, 0xe3b93a, 0xd9a12c, 0xd9a12c, 0xcf7a2a, 0xb9482a, 0xa7a742];
 /** Birch and aspen crowns in summer, lighter than the spruces. */
 const SUMMER_LEAVES = [0x7fa64a, 0x6f9a42, 0x88ad50, 0x76a046];
-/** Bare birches and aspens in winter: the twigs read as a grey-brown haze. */
+/** Bare birches and aspens far off in winter: the twigs read as a grey-brown haze. */
 const BARE_TWIGS = [0x8d8079, 0x7f746f, 0x978a82];
+/** Their boughs along the road, where each one shows: dark purple-brown against the snow. */
+const BARE_BOUGHS = [0x75625c, 0x695751, 0x806c64];
 /** Pine crowns: darker and bluer than the spruces. */
 const PINE_GREEN = [0x3d5f3a, 0x43663c, 0x385834];
 /** Pine bark: reddish brown, and paler and redder up the stem. */
@@ -259,7 +262,7 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
     group.add(l.mesh);
   }
   const broadleaf = all.filter((_, i) => species[i] === 'birch');
-  if (broadleaf.length) group.add(buildBroadleaf(broadleaf, leafColors(stage)));
+  if (broadleaf.length) group.add(buildBroadleaf(broadleaf, stage.def.winter ? BARE_BOUGHS : leafColors(stage), !!stage.def.winter));
   const pines = all.filter((_, i) => species[i] === 'pine');
   if (pines.length) group.add(buildPines(pines, !!stage.def.winter));
 
@@ -361,18 +364,51 @@ function leafColors(stage: Stage): number[] {
 }
 
 /**
- * Birches and aspens: a slim white trunk and a rounded crown of two lumps, one colour per tree from `colors`.
+ * A leafless crown in the tree's scale, as one geometry: a leader above the trunk and boughs that reach out low
+ * down and up near the top, each with three twigs. Every tree shares it, turned and stretched per tree; the boughs
+ * lie flatter here than they should look, since the trees are stretched upwards.
  */
-function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number; tall?: number }[], colors: number[]): THREE.Group {
+function bareCrown(): THREE.BufferGeometry {
+  const r = rng(67);
+  const up = new THREE.Vector3(0, 1, 0);
+  const q = new THREE.Quaternion();
+  const sticks: THREE.BufferGeometry[] = [];
+  /** A stick from `from` along `dir`, tapering from `thick` at its foot. */
+  const stick = (from: THREE.Vector3, dir: THREE.Vector3, len: number, thick: number) =>
+    sticks.push(new THREE.CylinderGeometry(thick * 0.3, thick, len, 4, 1, true).translate(0, len / 2, 0).applyQuaternion(q.setFromUnitVectors(up, dir)).translate(from.x, from.y, from.z));
+  /** The direction `pitch` from straight up, towards `yaw`. */
+  const towards = (yaw: number, pitch: number) => new THREE.Vector3(Math.sin(pitch) * Math.cos(yaw), Math.cos(pitch), Math.sin(pitch) * Math.sin(yaw));
+  stick(new THREE.Vector3(0, 4.8, 0), up, 2.6, 0.12);
+  const BOUGHS = 10;
+  for (let i = 0; i < BOUGHS; i++) {
+    const k = i / (BOUGHS - 1);
+    // The golden angle apart, so no two boughs stand above each other.
+    const yaw = i * 2.4 + r() * 0.5;
+    const pitch = 1.3 - 0.5 * k + (r() - 0.5) * 0.2;
+    const len = 2.7 - 1.4 * k;
+    const from = new THREE.Vector3(0, 2.8 + 3.4 * k, 0);
+    const dir = towards(yaw, pitch);
+    stick(from, dir, len, 0.07);
+    for (const [side, at] of [[-1, 0.3], [1, 0.5], [-1, 0.7]] as const) {
+      const foot = from.clone().addScaledVector(dir, len * (at + r() * 0.1));
+      stick(foot, towards(yaw + side * (0.6 + r() * 0.4), pitch * 0.75), len * (1.05 - at) * (0.6 + r() * 0.3), 0.04);
+    }
+  }
+  return mergeGeometries(sticks)!;
+}
+
+/**
+ * Birches and aspens: a slim white trunk and a rounded crown of two lumps, or the `bare` boughs of winter; one
+ * colour per tree from `colors`.
+ */
+function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number; tall?: number }[], colors: number[], bare: boolean): THREE.Group {
   const group = new THREE.Group();
   const n = trees.length;
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.2, 5, 7).translate(0, 2.5, 0), new THREE.MeshToonMaterial({ color: 0xe6e1d6 }), n);
   // The lumps are white in the material and take the tree's colour per instance.
   const leaves = new THREE.MeshToonMaterial({ color: 0xffffff });
-  const lumps = [
-    { mesh: new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.5, 1).scale(1, 1.35, 1).translate(0, 5.2, 0), leaves, n), dx: 0 },
-    { mesh: new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.0, 1).translate(0.75, 4.2, 0.2), leaves, n), dx: 1 },
-  ];
+  const crown = bare ? [bareCrown()] : [new THREE.IcosahedronGeometry(1.5, 1).scale(1, 1.35, 1).translate(0, 5.2, 0), new THREE.IcosahedronGeometry(1.0, 1).translate(0.75, 4.2, 0.2)];
+  const lumps = crown.map((geo) => ({ mesh: new THREE.InstancedMesh(geo, leaves, n) }));
   const mat = new THREE.Matrix4();
   const scale = new THREE.Vector3();
   const q = new THREE.Quaternion();
