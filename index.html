@@ -95,6 +95,18 @@
       #gpu-notice > div { display: flex; gap: 8px; margin-top: 10px; }
       #gpu-notice button { padding: 6px 14px; font: inherit; font-weight: 800; color: #fff; border: none; background: #ffffff26; transform: var(--skew); cursor: pointer; }
       #gpu-notice button:first-child { color: #111; background: var(--pick); }
+      /* Notices (toast.ts) in a row from the top right corner, in the strip above the side menu's heading and clear of the mute button on the left; above #menu. The oldest is in the corner and new ones come in on the left. */
+      #toasts { position: fixed; top: 12px; right: 12px; left: 68px; z-index: 2001; display: flex; flex-flow: row-reverse wrap; align-items: flex-start; gap: 8px; pointer-events: none; }
+      .toast { pointer-events: auto; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 10px 12px; max-width: min(380px, calc(100vw - 80px)); box-sizing: border-box; padding: 12px 12px 12px 16px; font-size: 14px; font-weight: 700; line-height: 1.5; color: #fff; background: var(--card); border-left: 4px solid var(--pick); animation: toast-in 0.3s ease-out backwards; transition: translate 0.2s ease-in, opacity 0.2s ease-in; }
+      /* On its way out a toast still holds its place; toast.ts then removes it and glides the others into the gap. */
+      .toast.out { translate: 48px 0; opacity: 0; pointer-events: none; }
+      @keyframes toast-in { from { translate: -48px 0; opacity: 0; } }
+      .toast button { font: inherit; border: none; cursor: pointer; }
+      .toast .close { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: #fff; background: none; opacity: 0.7; }
+      .toast .close:hover { opacity: 1; }
+      .toast .close svg { width: 18px; height: 18px; }
+      .toast .act { justify-self: start; padding: 4px 16px; font-weight: 800; color: #111; background: var(--pick); transform: var(--skew); }
+      @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } }
       #garage-lights { position: fixed; left: 12px; top: 12px; z-index: 2001; display: flex; gap: 2px; padding: 4px; border-radius: 22px; background: #000000d9; }
       #garage-lights button { padding: 8px 14px; color: #fff; font: inherit; font-weight: 700; border: none; border-radius: 18px; background: none; cursor: pointer; }
       #garage-lights button[aria-checked='true'] { color: #000; background: var(--pick); }
@@ -314,6 +326,7 @@
     <div id="party"></div>
     <div id="leaders"></div>
     <!-- Shown immediately while the scripts load, where the main menu will be; replaced by the first menu (menu.ts). -->
+    <div id="toasts" role="status"></div>
     <div id="menu" class="solid side" style="display: flex"><div class="panels"><div id="boot" class="panel"><h1>RALLY</h1><div class="subtitle">Gasen i botten, kartläsaren i örat.</div><div class="loading"><span class="spinner"></span>Laddar…</div><div class="body">🌲 Riktiga vägar baserat på verkliga kartor<br />🏁 Karriär: tävla, tjäna pengar, köp bilar och delar<br />👻 Slå ditt eget spöke och veckans utmaning<br />🎮 Tangentbord eller handkontroll</div></div></div></div>
     <script>
       // The loading photo in the clock's light, as the menu scene will be. Not for the links that skip the main menu's corner.
