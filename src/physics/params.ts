@@ -778,7 +778,7 @@ export const CARS: CarModel[] = [
     make: kvarn240Turbo,
     body: 'kvarn240Turbo',
     paint: 0x24365c,
-    blurb: { sv: 'Samma kaross med turbo. Seg under 3 000 rpm, sedan kommer allt på en gång.', en: 'The same body with a turbo. Sluggish below 3,000 rpm, then it all arrives at once.' },
+    blurb: { sv: 'Bakhjulsdriven 80-talssedan med turbo. Seg under 3 000 rpm, sedan kommer allt på en gång.', en: 'Rear-wheel-drive 80s saloon with a turbo. Sluggish below 3,000 rpm, then it all arrives at once.' },
   },
   {
     make: ljung1600,
