@@ -240,6 +240,77 @@ export function ljung1600(): CarParams {
 }
 
 /**
+ * A fictional small French front-wheel-drive hatchback from the mid 80s with a fuel-injected 1.6 (85 kW at
+ * 6,250 rpm, 134 Nm at 4,000): light and eager, with a stiff rear axle that lets the tail step out when you lift
+ * off in a corner. Its engine figures, gear ratios (the 1987 five-speed) and final drive follow the real car it is
+ * modelled on; its dimensions follow its model (blender/corbeauGt/): 3.63 x 1.66 x 1.35 m, wheelbase 2.42 m, wheels
+ * 0.712 m (front) and 0.708 m (rear) from the middle, tyres 185/60 R14.
+ * shortcut: the rev limiter, the reverse ratio, the centre of gravity and the torque curve's shape between its two
+ * published points are estimated, not published; adjust after test drives.
+ */
+export function corbeauGt(): CarParams {
+  const mass = 850;
+  const R = 0.289;
+  const cg = 0.48;
+  const wheelbase = 2.42;
+  return {
+    name: 'Corbeau 1.6 GT',
+    mass,
+    inertia: boxInertia(mass, 3.63, 1.66, 1.36, 0.8),
+    cgHeight: cg,
+    wheelRadius: R,
+    wheelInertia: 1.0,
+    wheelbase,
+    trackFront: 1.424,
+    // The wheel centres as in the model: 0.927 m ahead of and 1.493 m behind the centre of gravity (heavy front: the
+    // engine sits transversely over the front axle).
+    wheels: wheelsAt(R - cg + 0.125, 0.712, 0.708, 0.927, -1.493),
+    // As the model, bumpers included: 1.582 m forward, 2.049 m back, roof 0.865 m above the centre of gravity.
+    body: { halfX: 0.83, halfZ: 1.816, centerZ: -0.234, bottomY: -0.27, topY: 0.865 },
+    susp: {
+      kFront: 23000,
+      kRear: 19000,
+      bump: 1700,
+      rebound: 2800,
+      arbFront: 8000,
+      // A stiffer rear axle than the Ljung's: the tail comes round when you lift off.
+      arbRear: 12500,
+      freeLen: 0.24,
+      minLen: 0,
+      maxLen: 0.24,
+      bumpStopK: 250000,
+    },
+    brake: { total: 3500, bias: 0.7, handbrake: 2800, capacity: 1, cooling: 1.1, fadeTemp: 420 },
+    steer: { maxAngle: 0.55, speedRef: 26, rate: 2.1, centerRate: 3.5 },
+    aero: { cdA: 0.62, rho: 1.2 },
+    diff: { lock: 0.1, preload: 20 },
+    frontShare: 1,
+    engine: {
+      idleRpm: 900,
+      limiterRpm: 6900,
+      curveRpm: [900, 1500, 2500, 3500, 4000, 5000, 6250, 7100],
+      curveNm: [78, 98, 118, 130, 134, 133, 129, 100],
+      engineBrakeNm: 45,
+      inertia: 0.13,
+      clutchLockRpm: 2500,
+      launchRpm: 4200,
+    },
+    gearbox: {
+      ratios: [3.25, 1.85, 1.36, 1.069, 0.865],
+      reverse: 3.33,
+      final: 4.063,
+      efficiency: 0.92,
+      upshiftRpm: 6600,
+      downshiftRpm: 3300,
+      shiftTime: 0.18,
+    },
+    tyre: 'gravel',
+    gripScale: 1,
+    gauges: { rpmMax: 8000, rpmRed: 6900, speedMin: 20, speedMax: 220 },
+  };
+}
+
+/**
  * Class 2: a fictional kit car hatchback with a two-litre 16-valve engine. Light, rev-happy and nervous,
  * with a front limited-slip diff that tugs at the wheel under throttle. Ljung 1600 S in competition trim: the same
  * body and wheelbase, 2 cm lower, with a wider track (1.508 m front, 1.488 m rear) under swollen wings (blender/ljung2000/).
@@ -760,7 +831,7 @@ export interface Livery {
 export interface CarModel {
   make: () => CarParams;
   /** The car's own body in src/render/bodies/ (same name as the file). */
-  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'ljung2000' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'kvarnTerra';
+  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'ljung2000' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'kvarnTerra';
   /** A one-line description of the car in the car picker. */
   blurb: Record<Lang, string>;
   /** Paint colour. */
@@ -785,6 +856,12 @@ export const CARS: CarModel[] = [
     body: 'ljung1600',
     paint: 0xd9b22e,
     blurb: { sv: 'Liten och lätt framhjulsdriven halvkombi. Billig, kvick och understyr, men vrids runt med handbromsen.', en: 'Small, light front-wheel-drive hatchback. Cheap, nimble and understeers, but swings round with the handbrake.' },
+  },
+  {
+    make: corbeauGt,
+    body: 'corbeauGt',
+    paint: 0xb9bcc0,
+    blurb: { sv: 'Fransk framhjulsdriven halvkombi med insprutad 1,6. Varvglad och lätt, och bakvagnen kliver ut när du släpper gasen i kurvan.', en: 'French front-wheel-drive hatchback with a fuel-injected 1.6. Rev-happy and light, and the tail steps out when you lift off in a corner.' },
   },
   // Class 2: unlocked when the first class 1 championships are won (tierUnlocked).
   {

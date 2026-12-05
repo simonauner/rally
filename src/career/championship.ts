@@ -152,7 +152,7 @@ const opening = (tier: Tier) => CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.findIndex((
 export const tierUnlocked = (career: CareerState, tier: Tier) => devUnlock || opening(tier).every((c) => hasWon(career, c));
 
 /** Class 1 cars that are only sold once the first championship is won; at the start the player picks between the others. */
-const FIRST_WIN_CARS = ['Kvarn 240 Turbo'];
+const FIRST_WIN_CARS = ['Kvarn 240 Turbo', 'Corbeau 1.6 GT'];
 
 /** Class 2 cars that are only sold once three class 2 championships are won on medium or hard. */
 const LATE_CARS = ['Sora 2.0 Turbo', 'Hoshi 2.0 4WD', 'Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé'];
@@ -165,7 +165,7 @@ const tier2WonOn = (career: CareerState, difficulties: Difficulty[]) =>
   CHAMPIONSHIPS.filter((c) => c.tier === 2 && difficulties.some((d) => hasWon(career, c, d))).length;
 
 /**
- * Whether the dealer sells the car: the class must be unlocked, the 240 Turbo requires a championship won, the late cars require three class 2 championships won
+ * Whether the dealer sells the car: the class must be unlocked, the 240 Turbo and the Corbeau require a championship won, the late cars require three class 2 championships won
  * on medium or hard, and the street cars, a reward for the very end, three won on hard.
  */
 export const carUnlocked = (career: CareerState, car: string) =>

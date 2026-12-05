@@ -310,7 +310,7 @@ const CAR = 'Kvarn 240 GL';
     const u = newUnlocks(before, after);
     return `${u.championships.join(',')} | ${u.cars.join(',')}`;
   };
-  check('new unlocks: the next championship, nothing on a repeat win', opened(newCareer(), withWin(newCareer(), tier1[0]!)) === `${tier1[1]!.id} | Kvarn 240 Turbo` && opened(firstThree, withWin(firstThree, tier1[0]!, 'hard')) === ' | ', opened(newCareer(), withWin(newCareer(), tier1[0]!)));
+  check('new unlocks: the next championship, nothing on a repeat win', opened(newCareer(), withWin(newCareer(), tier1[0]!)) === `${tier1[1]!.id} | Kvarn 240 Turbo,Corbeau 1.6 GT` && opened(firstThree, withWin(firstThree, tier1[0]!, 'hard')) === ' | ', opened(newCareer(), withWin(newCareer(), tier1[0]!)));
   check('new unlocks: class 2 opens its first championship and its cars', opened(almost, firstThree) === 'tallmoklassikern,forsrallyt | Ljung 2000 16V,Henry 1800 RS,Henry 2.0 Turbo 4x4', opened(almost, firstThree));
   const tall = tier2[0]!;
   check('unlock hint: first in class names class 1', unlockHint(newCareer(), tall) === 'vinn Vinterrallyt' && unlockHint(almost, tall) === 'vinn Vinterrallyt' && unlockHint(allOne, tier2[1]!) === `vinn ${tall.name}` && unlockHint(newCareer(), CHAMPIONSHIPS[1]!) === 'vinn Skogsrallyt', unlockHint(newCareer(), tall));
@@ -356,6 +356,7 @@ const CAR = 'Kvarn 240 GL';
     !has('Ljung 1600 S', 'reararb') && !has('Ljung 2000 16V', 'reararb2') && has('Ljung 2000 16V', 'arb2') && has(B, 'arb2') && !has(CAR, 'arb2') &&
     has('Henry 1800 RS', 'biasvalve') && !has(B, 'biasvalve') && !has('Ljung 2000 16V', 'biasvalve') &&
     single('bigblock', CAR) && single('intercooler1', 'Kvarn 240 Turbo') && single('twincarbs', 'Ljung 1600 S') &&
+    single('stroker', 'Corbeau 1.6 GT') && single('portedhead', 'Corbeau 1.6 GT') &&
     single('drysump', 'Henry 1800 RS') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && single('sportmode', STREET_CARS[0]!) &&
     !has(STREET_CARS[0]!, 'antilag') && !has(STREET_CARS[0]!, 'bov') && has('Hoshi 2.0 4WD', 'bov');
   // Adjustable parts: bought once, then switched between their settings for free.

@@ -269,6 +269,11 @@ wipers and the underside are plain shapes laid on them. `ljung1600.blend` is tha
 edited. The Ljung 2000 16V is built from that model by `blender/ljung2000/kit.py`, and again whenever the 1600 changes:
 the same panels with the wings swollen round the wheels over the wider track, wider tyres, no rubbing strip, one lamp
 per side, a roof scoop (`scoop`), mud flaps (`flap…`) and twin tail pipes.
+The Corbeau 1.6 GT is cast the same way as the 1600 (`blender/corbeauGt/cast_body.py`), with its frame set by hand
+from the real wheelbase, as the car had no model before: the door and rear side windows' glass and their black frames
+drawn by hand, the roof cast smooth over the source's sunroof, a black bumper bar with a red stripe over a painted
+valance with fog lamps, the tail lamps divided as on photographs, black arch flares and a black rubbing strip with a
+red stripe (the palette's `red`). `corbeauGt.blend` is built, not edited.
 The Sora 2.0 Turbo is cast the same way as the 1600 (`blender/soraTurbo/cast_body.py`), from a textured source whose
 colours show where glass, lamps and black plastic end: painted bumpers, a bonnet scoop with a black mouth, the wing
 and the mirrors as skins over sections cut through the source, and gold rims; `soraTurbo.blend` is built, not edited.
@@ -377,7 +382,8 @@ cars at the car dealer. The garage also sells paint, a money sink for late in th
 from 2 000 to 6 000 kr (`PAINTS`), and a works livery per car for 40 000 kr (`LIVERIES`): bands and crescents along the sides,
 stripes over the top and a title sponsor, in the spirit of the car's era but with fictional sponsors. Class 2 pays
 double. Both are purely cosmetic and shown in the game and on the turntable; the factory paint is free, and a
-livery that was painted over goes back on for free. You start with the Kvarn 240 GL. Rules and prices are in
+livery that was painted over goes back on for free. You start with the Kvarn 240 GL or the Ljung 1600 S; the Kvarn 240
+Turbo and the Corbeau 1.6 GT are sold once the first championship is won (`FIRST_WIN_CARS`). Rules and prices are in
 `src/career/career.ts`. Fri körning is still there with all cars and without money.
 
 ## Deployment

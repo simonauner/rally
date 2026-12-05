@@ -21,6 +21,7 @@ export const CAR_PRICES: Record<string, number> = {
   'Kvarn 240 GL': 6000,
   'Kvarn 240 Turbo': 25000,
   'Ljung 1600 S': 9000,
+  'Corbeau 1.6 GT': 16000,
   'Ljung 2000 16V': 50000,
   'Henry 1800 RS': 65000,
   'Henry 2.0 Turbo 4x4': 70000,
@@ -376,6 +377,30 @@ export const UPGRADES: Upgrade[] = [
     effect: t('+6 % vridmoment över 4 000 rpm', '+6% torque above 4,000 rpm'),
     fits: only('Ljung 1600 S'),
     apply: (p) => torque(p, (rpm) => (rpm >= 4000 ? 1.06 : 1)),
+  },
+  // The Corbeau's two own parts are priced as such work costs today (a reconditioned crankshaft with bearings, and a
+  // head ported with larger inlet valves), which makes them the dearest parts in the class.
+  {
+    tier: 1,
+    id: 'stroker',
+    sponsor: { name: 'Slaglängden', fg: '#ffffff', bg: '#1d5fa8' },
+    group: 'Motor',
+    name: 'Vevaxel med längre slag',
+    price: 7500,
+    effect: t('1,9 liter: +10 % vridmoment under 4 500 rpm, +3 % över', '1.9 litres: +10% torque below 4,500 rpm, +3% above'),
+    fits: only('Corbeau 1.6 GT'),
+    apply: (p) => torque(p, (rpm) => (rpm < 4500 ? 1.1 : 1.03)),
+  },
+  {
+    tier: 1,
+    id: 'portedhead',
+    sponsor: { name: 'Kanalverket', fg: '#1b1b1b', bg: '#e8902a' },
+    group: 'Motor',
+    name: 'Portat topplock',
+    price: 6000,
+    effect: t('+6 % vridmoment över 4 500 rpm', '+6% torque above 4,500 rpm'),
+    fits: only('Corbeau 1.6 GT'),
+    apply: (p) => torque(p, (rpm) => (rpm >= 4500 ? 1.06 : 1)),
   },
   {
     tier: 1,
@@ -1029,6 +1054,13 @@ export const LIVERIES: Record<string, Livery> = {
     bands: [{ color: '#f2f2ee', top: 0.12, bottom: 0.3 }],
     stripes: [{ color: '#f2f2ee', x: 0, w: 0.3 }],
     sponsor: { name: 'Ljungby Bil', fg: '#b8141a', bg: '#f2f2ee' },
+  },
+  'Corbeau 1.6 GT': {
+    name: 'Tricolore',
+    paint: 0xf2f2ee,
+    bands: [{ color: '#1d3f7a', top: 0.12, bottom: 0.3 }, { color: '#d0141c', top: 0.33, bottom: 0.38 }],
+    stripes: [{ color: '#1d3f7a', x: 0.14, w: 0.1 }, { color: '#d0141c', x: -0.14, w: 0.1 }],
+    sponsor: { name: 'Corbeau Sport', fg: '#ffffff', bg: '#1d3f7a' },
   },
   'Ljung 2000 16V': {
     name: 'Kitcar',

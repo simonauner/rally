@@ -129,6 +129,7 @@ const RECIRCULATED = 0.25;
 /** Exported for the sound test page (sound.html), which tunes it live. */
 export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Ljung 1600 S': SMALL_FOUR,
+  'Corbeau 1.6 GT': SMALL_FOUR,
   // Road car: turbo but no anti-lag.
   'Kvarn 240 Turbo': { ...BIG_FOUR, turbo: { level: 0.075, hz: [800, 7600], hiss: 0.125, blowoff: [0.27, 0.35] }, crackle: 3.65 },
   // The Group A cars' turbos, tuned by ear on sound.html.
