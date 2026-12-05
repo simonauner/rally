@@ -64,6 +64,13 @@ Things that are easy to get wrong:
   that way, and showed as a front edge that dipped to a point; the user saw it in the game. After a panel's first
   build, read its `rim of N points` line (blender/cast_subset.py prints it): a long seam that comes out as two
   points is one given backwards.
+- **In a mirrored panel a plain list of points is the middle, whatever it was meant as.** `panel(mirror=True)`
+  puts every point of such an edge at x = 0, so a list given for an edge out at the car's side (the Corbeau's
+  pillar foot, placed where the source has no groove) folds the panel in to the middle, and the hole it was to
+  close stays. Give a placed edge as a seam of its own in the car's `MEASURED`, marked PLACED, and name it.
+- **A lens that leans back under a lip needs an edge there.** Cast with `rolled=False`, a headlamp ends in the air
+  under the bonnet's lip and one sees through between the two from in front. Roll the edges under the lip and
+  beside the grille deep, `('grille_top', 0.0, 0.025)`, and keep `'='` on the lines it shares with the next lens.
 - **A half panel's middle line overshoots both ends** (`[(0.0, -0.44), (0.0, -0.22)]`), so it crosses the seams it
   meets. Lines that only touch at their ends are not reliably found to cross.
 - **No measured point exactly on the car's middle.** Start a seam that runs from the middle at -0.02 and let the

@@ -271,6 +271,15 @@ MEASURED = {
     # The wing's rear upper edge, from the door's shut line along the brink where the wing falls to the cowl and
     # the bonnet's corner: PLACED on the step in sections at z = 0.35 and 0.42 (y 0.41 and 0.384).
     'pillar_foot': ('side', [(0.26, 0.422), (0.30, 0.415), (0.35, 0.407), (0.40, 0.394), (0.45, 0.378), (0.50, 0.365)]),
+    # The A-pillar's foot, seen from above, car (x, z): the pillar does not end in a point over the screen's lower
+    # corner but runs on down onto the wing's top, as on the source, from the screen's corner along the cowl's outer
+    # end to the bonnet's rear corner and back along the wing's rear upper edge to the door frame's corner. PLACED:
+    # the source has no groove there, and these are the built neighbours' own edges, 3 mm in over them, with a
+    # point down between the wing's rear edge and the door's frame. (Ended on a line between the
+    # screen's corner and the frame's, the pillar stood as a wedge over a hole 5 cm across. Given as a plain list of
+    # points in the roof's outline it was taken for the panel's middle, and its points were put at x = 0.)
+    'roof_foot': ('top', [(0.656, 0.380), (0.634, 0.397), (0.697, 0.421), (0.707, 0.413), (0.707, 0.373),
+                          (0.717, 0.357), (0.728, 0.3765), (0.733, 0.3765)]),
     # The wing's front edge beside the indicator, its groove seen from the side, run on up to the bonnet's edge
     # and down past the bumper's upper edge.
     'wing_front': ('side', [(1.345, 0.30), (1.352, 0.24), (1.355, 0.19), (1.37, 0.12), (1.385, 0.045),
@@ -374,9 +383,9 @@ made += panel(source, seams, 'body_screen', 'glass', 'front',
               without=['wipers'], order=3, limit=200)
 # The roof with the A-pillars, seen from above: its left half, from the middle of its rear edge forwards to the
 # windscreen, round the screen's corner and down its side, then up the pillar's outer edge along the door's frame
-# and back along the roof's side to its rear edge.
+# and back along the roof's side to its rear edge. The pillar's foot runs on down onto the wing's top ('roof_foot').
 made += panel(source, seams, 'body_roof', 'paint', 'top',
-              [[(0.0, -1.32), (0.0, 0.70)], 'screen_upper', 'frame_top', '-roof_rear'], mirror=True,
+              [[(0.0, -1.32), (0.0, 0.70)], 'screen_upper', 'roof_foot', 'frame_top', '-roof_rear'], mirror=True,
               without=['sunroof', 'roof_stub'], tolerance=0.002, limit=800, picture=picture('roof'))
 # The cowl between the bonnet and the windscreen, seen from above: its left half, under the wipers. In the
 # middle it is a strip 2.5 cm wide under the bonnet's rear edge. Its outer end, from the wing's top to the
@@ -412,14 +421,17 @@ made += panel(source, seams, 'body_grille', 'black', FRONT_VIEW,
               lowest=True, joins=False, limit=160)
 # The headlamp, from the grille to the indicator: cast as the source has it, as the indicator is, so the two
 # lenses meet in one surface on the line between them (as even domes, the two stood apart there).
-made += panel(source, seams, 'headlight', 'lamp', FRONT_VIEW, ['-headlamp_left', 'grille_top', '-lamp_split', '-lamp_low'],
-              pair=True, rolled=False, joins=False, limit=80)
+# Its upper and inner edges are rolled 25 and 20 mm back, in under the bonnet's lip and in beside the grille's end:
+# the lens leans back under the lip, and with no edge there one saw through between the two.
+made += panel(source, seams, 'headlight', 'lamp', FRONT_VIEW,
+              [('-headlamp_left', 0.0, 0.02), ('grille_top', 0.0, 0.025), '=-lamp_split', '=-lamp_low'],
+              pair=True, joins=False, limit=80)
 # The indicator is cast as the source has it, not as a dome: it curves from the front round the corner onto the
 # flank, where it ends on the wing's front edge (the user, 2026-12-05: one even dome stood out flat in front of
 # the corner, with a gap to the wing behind it).
 # Its edge on the line stands proud of the headlamp: it is rolled 10 mm down in amber, down past the headlamp's lens,
 # so no slit shows between the two.
-made += panel(source, seams, 'blinker', 'amber', FRONT_VIEW, ['~lamp_split', 'grille_top', 'wing_front', '-lamp_low'],
+made += panel(source, seams, 'blinker', 'amber', FRONT_VIEW, ['~lamp_split', ('grille_top', 0.0, 0.025), 'wing_front', '-lamp_low'],
               pair=True, sunk=0.010, trim='amber', joins=False, limit=80)
 # The front bumper's black bar, from the middle round the corner to the arch's flare; it stands proud of the
 # panels round it and joins none of them.
