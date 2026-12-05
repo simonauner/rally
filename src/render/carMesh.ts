@@ -401,9 +401,13 @@ interface Detail {
   /** Mud flap: hangs below the body, so hits above it count and it comes loose more easily. */
   flap: boolean;
   loose: boolean;
+  /** A lamp sits in a hole in the body: a dark copy, pushed in a little, left in its place once it is gone, so you don't see into the car. */
+  socket?: THREE.Mesh;
   vel: THREE.Vector3;
   spin: THREE.Vector3;
 }
+
+const SOCKET = new THREE.MeshToonMaterial({ color: 0x2c2c2c, side: THREE.DoubleSide });
 
 /** Dent depth (m) at a detail before it comes loose. */
 const DETACH_DENT = 0.12;
@@ -556,15 +560,30 @@ export class CarMesh {
     this.parts.forEach((p) => this.group.add(p.mesh));
     this.detailGroup = built.details;
     this.group.add(this.detailGroup);
-    this.details = (this.detailGroup.children as THREE.Mesh[]).map((mesh) => ({
-      mesh,
-      home: mesh.position.clone(),
-      dent: 0,
-      flap: mesh.name.startsWith('flap'),
-      loose: false,
-      vel: new THREE.Vector3(),
-      spin: new THREE.Vector3(),
-    }));
+    this.details = (this.detailGroup.children as THREE.Mesh[]).map((mesh) => {
+      let socket: THREE.Mesh | undefined;
+      if (/light|lamp|blinker|reverse/.test(mesh.name)) {
+        socket = new THREE.Mesh(mesh.geometry, SOCKET);
+        // Inward: against the normal of an ellipse around the body, so a corner lamp goes in at the corner.
+        const p = mesh.position;
+        const inward = new THREE.Vector3(-p.x / b.halfX, 0, -p.z / (p.z > 0 ? b.nose : -b.tail)).normalize();
+        socket.position.copy(p).addScaledVector(inward, 0.03);
+        // A little larger, so the hole's edge doesn't show past it from the side.
+        socket.scale.setScalar(1.08);
+        socket.visible = false;
+        this.group.add(socket);
+      }
+      return {
+        mesh,
+        home: mesh.position.clone(),
+        dent: 0,
+        flap: mesh.name.startsWith('flap'),
+        loose: false,
+        socket,
+        vel: new THREE.Vector3(),
+        spin: new THREE.Vector3(),
+      };
+    });
     const pipe = this.details.find((d) => d.mesh.name === 'exhaust');
     if (pipe) {
       // The outlet: the centre of the pipe's rearmost vertices (the pipe may be bent, so not the whole pipe's centre).
@@ -639,6 +658,7 @@ export class CarMesh {
 
   private detach(d: Detail, fall: boolean) {
     d.loose = true;
+    if (d.socket) d.socket.visible = true;
     const scene = this.group.parent;
     if (!fall || !scene) {
       d.mesh.visible = false;
@@ -656,6 +676,7 @@ export class CarMesh {
     for (const d of this.details) {
       d.dent = 0;
       d.loose = false;
+      if (d.socket) d.socket.visible = false;
       d.mesh.visible = true;
       d.mesh.position.copy(d.home);
       d.mesh.quaternion.identity();
