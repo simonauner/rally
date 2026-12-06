@@ -130,6 +130,11 @@ const RALLY_FOUR: EngineSound = { ...BIG_FOUR, crackle: 0.8 };
  */
 const HENRY_EDGE: Record<number, number> = { 8: 0.63, 12: 0.27, 16: 0.1 };
 const HENRY_FOUR: EngineSound = { ...BIG_FOUR, harmonic: (k) => HENRY_EDGE[k] ?? BIG_FOUR.harmonic(k) };
+/**
+ * The 1800: carburettors and no turbo to muffle the exhaust, so more rasp and intake howl as it strains towards the
+ * limiter, some 3–4 dB more at 1–2 kHz from 6,500 rpm. Set by ear; the recording stops at 5,650 rpm.
+ */
+const HENRY_1800: EngineSound = { ...HENRY_FOUR, rasp: [0.25, 0.1, 1], intake: [0.01, 0.04, 0.5] };
 
 /** The turbo's sound at this boost: the factory one, blended towards the big one as the boost is raised. */
 function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
@@ -157,9 +162,9 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
   // follows the boost, and a whistle almost too faint to hear.
   'Kvarn 240 Turbo': { ...BIG_FOUR, turbo: { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] }, crackle: 3.65 },
-  // Carburettors and no turbo to muffle the exhaust: more rasp and intake howl as it strains towards the limiter,
-  // some 3–4 dB more at 1–2 kHz from 6,500 rpm. Set by ear; the recording stops at 5,650 rpm.
-  'Henry 1800 RS': { ...HENRY_FOUR, rasp: [0.25, 0.1, 1], intake: [0.01, 0.04, 0.5] },
+  'Henry 1800 RS': HENRY_1800,
+  // Stand-in until there is a recording of a sixteen-valve four: the nearest engine measured, also unblown and revving past 7,500.
+  'Ljung 2000 16V': HENRY_1800,
   // The Group A cars' turbos, tuned by ear on sound.html.
   'Henry 2.0 Turbo 4x4': { ...HENRY_FOUR, turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.49, 0.45] }, crackle: 5 },
   'Hoshi 2.0 4WD': { ...RALLY_FOUR, turbo: { level: 0.09, hz: [1000, 9750], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 5 },
