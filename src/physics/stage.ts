@@ -694,7 +694,7 @@ const RUNOUT_EXTRA = 160;
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
 const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
 /** The stages whose heights come from Lantmäteriet's laser scan; the rest have EU-DEM. */
-const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE]);
+const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE, VARMSKOG]);
 const elevationCredit = (parts: RealStagePart[]) => (LIDAR.has(parts) ? 'höjd © Lantmäteriet (CC BY 4.0)' : 'höjd EU-DEM, Copernicus');
 /** Per row: the cover at each offset left and right, then the tree height, the broadleaved share and the pines' share, each left and right. */
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
@@ -805,7 +805,8 @@ export const [STAGE_NAS, STAGE_RICKLEAN, STAGE_VALSFABODA] = realStages('Bäck i
 const ROYAL = 'i Royal Rally of Scandinavia';
 
 /** Värmskog in three parts (see real/varmskog.ts). The last part is run at dusk. */
-export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk']) as [
+// 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
+export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.4.0') as [
   StageDef,
   StageDef,
   StageDef,
@@ -1029,7 +1030,8 @@ export const TEST_TRACK: StageDef = (() => {
 
 /** The whole special stages, unlocked under Fri körning and Enstaka lopp once their championship is won. */
 export const FULL_STAGES: StageDef[] = [
-  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false),
+  // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
+  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.2.0'),
   fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false),
   fullStage(`Colins ${ROYAL}`, COLINS, false),
   // 1.1.0: laser heights and a redrawn end, as its parts. 1.2.0: widths.
