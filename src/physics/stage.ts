@@ -694,7 +694,7 @@ const RUNOUT_EXTRA = 160;
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
 const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
 /** The stages whose heights come from Lantmäteriet's laser scan; the rest have EU-DEM. */
-const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE, VARMSKOG, GARDSJO, COLINS, TRAFORS, STENSJON, LOVHOJDEN, KARETORP, STOCKTORP]);
+const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE, VARMSKOG, GARDSJO, COLINS, TRAFORS, STENSJON, LOVHOJDEN, KARETORP, STOCKTORP, ROYAL_FOREST]);
 const elevationCredit = (parts: RealStagePart[]) => (LIDAR.has(parts) ? 'höjd © Lantmäteriet (CC BY 4.0)' : 'höjd EU-DEM, Copernicus');
 /** Per row: the cover at each offset left and right, then the tree height, the broadleaved share and the pines' share, each left and right. */
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
@@ -817,7 +817,8 @@ export const [STAGE_BOTTEN, STAGE_RANNSJON] = realStages(`Gårdsjö ${ROYAL}`, G
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
 export const [STAGE_LARSSATER, STAGE_STOR_JANGEN] = realStages(`Colins ${ROYAL}`, COLINS, 'summer', [], '1.4.0') as [StageDef, StageDef];
 /** Royal Forest in four parts (see real/royalForest.ts). */
-export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = realStages(`Royal Forest ${ROYAL}`, ROYAL_FOREST, 'summer') as [
+// 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
+export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = realStages(`Royal Forest ${ROYAL}`, ROYAL_FOREST, 'summer', [], '1.4.0') as [
   StageDef,
   StageDef,
   StageDef,
@@ -1049,7 +1050,8 @@ export const FULL_STAGES: StageDef[] = [
   fullStage('Bäck i Rally Sweden', BACK, true, '1.2.0'),
   // 1.1.0: laser heights, as its parts.
   fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true, '1.1.0'),
-  fullStage(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false),
+  // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
+  fullStage(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false, '1.2.0'),
   fullStage(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, false),
   fullStage(`Ölme ${ROYAL}`, OLME, false),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
