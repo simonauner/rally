@@ -73,7 +73,7 @@ look of the stage changes, retake the photos: run `npm run menu:photos` and open
 All stages are real roads (`src/physics/real/`): special stages from Rally Sweden (snow, and three driven as
 autumn gravel), Royal Rally of Scandinavia (gravel) and Midnattssolsrallyt in Södermanland (gravel), split into stages of 2.7–6 km and named after places along
 the road. Each championship ends with one of its stages driven backwards ("baklänges"). The geometry comes from OpenStreetMap and the elevation from the road surface in
-Lantmäteriet's laser-scanned terrain model, or EU-DEM for the stages not yet moved over (see `tools/stages/README.md`).
+Lantmäteriet's laser-scanned terrain model (see `tools/stages/README.md`).
 
 | Championship | Class | Special stage | Stages |
 |---|---|---|---|
@@ -104,9 +104,9 @@ Rally Sweden's stage maps have GPS points (Vännäs, Sarsjöliden, Kolksele and 
 red line against the road network in OpenStreetMap instead); Royal Rally's stages are traced from the rally's
 overview map (about 26 m per pixel) and can be off by ±50 m. Midnattssolsrallyt's stages follow the organiser's GPS
 line from the rally's tracking map (tulospalvelu.fi), routed over OpenStreetMap to within 10 m of it. Where a forest road is missing from OpenStreetMap it is
-traced from the map. Corners at junctions are smoothed and widened so the car gets round,
-the gradient on the gravel stages is capped at 12 % (otherwise the elevation data picks up steep banks beside the
-road), and after the finish there are 240 m to stop in. Beyond the road edge the terrain follows an average of
+traced from the map, or drawn by hand on Lantmäteriet's laser scan where the scan shows the map's line runs where
+there is no road. Corners at junctions are smoothed and widened so the car gets round, the gradient is capped at 12 %,
+and after the finish there are 240 m to stop in. Beyond the road edge the terrain follows an average of
 the surrounding road, so there are no ledges on the inside of tight corners. Road data © OpenStreetMap
 contributors, ODbL 1.0; the derived data in `src/physics/real/` is shared under the same licence.
 Along the road stands what the map shows: fields with fences and bales, red farmhouses, lakes and

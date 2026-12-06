@@ -238,16 +238,15 @@ if 'parts' in steps:
     print('corner smoothing: max shift m', round(moved, 1), file=sys.stderr)
     if os.path.exists(f'{D}/elev.json') and len(load('elev.json')) == len(sm): ys = load('elev.json')
     else:
-        # The road surface in Lantmäteriet's laser-scanned terrain model (lidar.py). Stages made before it have EU-DEM
-        # (25 m, via OpenTopoData) in their elev.json.
+        # The road surface in Lantmäteriet's laser-scanned terrain model (lidar.py).
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         from lidar import heights
         ys = heights([(LAT0 + n / KY, LON0 + e / KX) for e, n in sm])
         assert None not in ys, 'the terrain model has no height for part of the route'
         save('elev.json', [round(y, 2) for y in ys])
     ys = [(ys[max(0,i-1)] + 2*ys[i] + ys[min(len(ys)-1,i+1)]) / 4 for i in range(len(ys))]
-    # EU-DEM (25 m) picks up shore banks and ditches beside the road. With 'max_grade' the
-    # profile is smoothed where it is steeper, but only there, so hills and crests otherwise stay.
+    # With 'max_grade' the profile is smoothed where it is steeper, but only there, so hills and crests otherwise stay.
+    # It was needed for EU-DEM, whose 25 m pixels picked up shore banks and ditches; the laser heights seldom reach it.
     if 'max_grade' in cfg:
         g = cfg['max_grade']; seg = [math.hypot(sm[i+1][0]-sm[i][0], sm[i+1][1]-sm[i][1]) for i in range(len(sm)-1)]
         for _ in range(2000):

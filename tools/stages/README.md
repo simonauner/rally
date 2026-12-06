@@ -1,7 +1,7 @@
 # The stage generator
 
 The scripts that build `src/physics/real/*.ts` from the rally's stage maps or GPS tracking lines, OpenStreetMap and
-Lantmäteriet's laser-scanned terrain model (older stages: EU-DEM).
+Lantmäteriet's laser-scanned terrain model.
 Python 3 without extra packages; `sips` (macOS) reads the map images.
 
 Each special stage has a folder with:
@@ -11,8 +11,7 @@ Each special stage has a folder with:
 - `route.json`: the finished route in lat/lon, where on Earth the stage lies.
 - `affine.json`: the transform map pixel → metres.
 - `elev.json`: the height every 20 m along the route, saved so it is not fetched again: the road surface in
-  Lantmäteriet's terrain model (all of Rally Sweden's stages, Värmskog, Gårdsjö, Colins, Träfors, Stensjön, Lövhöjden, Kåretorp, Stocktorp, Royal
-  Forest, Ängebäckstorp, Ölme, Dremo, Älgsjötorp), or EU-DEM from OpenTopoData (the stages made before it).
+  Lantmäteriet's terrain model. Until December 2026 the stages had EU-DEM (25 m, via OpenTopoData) here.
 
 `maps/` (the rally's maps), `map.osm` and intermediate files are not checked in; see `.gitignore`.
 
@@ -72,7 +71,7 @@ OSM extract for the junctions: run the `osm` step with a `bbox` around the route
 
 Andersvattnet was made before `pipeline.py`: `andersvattnet/parts.py` reads `route.json` (with the OSM way per
 point), `elev_full.json` (the laser heights, fetched by `lidar.py` when missing) and a `map.osm` with the route's
-bounding box, then `gen_ts.py` (with `lidar`) and `cap_grade.py` as above.
+bounding box, then `gen_ts.py` and `cap_grade.py` as above.
 
 `<description>` is the first paragraph of the file's comment; take it from the existing file. After a changed
 road: update `src/physics/real/lengths.ts` (the physics test prints the right value) and bump the stage's version.
@@ -89,8 +88,7 @@ roads narrower (tracks about 5 m, the others about 6 m), so the types only set t
 `lidar.py` reads Lantmäteriet's terrain model (Markhöjdmodell: laser-scanned ground on a 1 m grid, CC BY 4.0), which
 needs a free order of the product on Geotorget and its login as `LM_USER` and `LM_PASS` in the environment. The
 `parts` step uses it when `elev.json` is missing or doesn't match the route: at each point it looks for the road
-surface within 10 m of the line (the flattest, most level 5 m, raised over the ditches) and takes its height. Pass
-`lidar` as `gen_ts.py`'s fourth argument for the right credit, and add the stage to `LIDAR` in `src/physics/stage.ts`.
+surface within 10 m of the line (the flattest, most level 5 m, raised over the ditches) and takes its height.
 
 To check a stage against the road the scan shows, and redraw it where it is wrong:
 

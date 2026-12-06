@@ -693,9 +693,6 @@ const RUNOUT_EXTRA = 160;
 
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
 const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
-/** The stages whose heights come from Lantmäteriet's laser scan; the rest have EU-DEM. */
-const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE, VARMSKOG, GARDSJO, COLINS, TRAFORS, STENSJON, LOVHOJDEN, KARETORP, STOCKTORP, ROYAL_FOREST, ANGEBACKSTORP, OLME, DREMO, ALGSJOTORP]);
-const elevationCredit = (parts: RealStagePart[]) => (LIDAR.has(parts) ? 'höjd © Lantmäteriet (CC BY 4.0)' : 'höjd EU-DEM, Copernicus');
 /** Per row: the cover at each offset left and right, then the tree height, the broadleaved share and the pines' share, each left and right. */
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
 
@@ -752,7 +749,7 @@ function realStages(
     recordsSince,
     ...(season === 'winter' ? { winter: true } : season === 'autumn' ? { autumn: true } : {}),
     ...(light[i] ? { light: light[i] } : {}),
-    credit: `${source}, del ${i + 1} av ${parts.length} · kartdata © OpenStreetMap contributors (ODbL) · ${elevationCredit(parts)}${FOREST[part.name] ? FOREST_CREDIT : ''}`,
+    credit: `${source}, del ${i + 1} av ${parts.length} · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${FOREST[part.name] ? FOREST_CREDIT : ''}`,
     points: withRunout(part.road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
     spurs: part.spurs.map((points) => ({ points, width: 5, surface })),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
@@ -999,7 +996,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     version,
     recordsSince: version,
     ...(winter ? { winter } : {}),
-    credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · ${elevationCredit(parts)}${forest ? FOREST_CREDIT : ''}`,
+    credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${forest ? FOREST_CREDIT : ''}`,
     points: withRunout(road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
     spurs: spurs.map((points) => ({ points, width: 5, surface })),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
