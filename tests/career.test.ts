@@ -330,9 +330,10 @@ const CAR = 'Kvarn 240 GL';
   const ids = new Set([...upgradesFor(CAR), ...upgradesFor(T2)].map((u) => u.id));
   const ok = own.length >= 8 && ids.size === upgradesFor(CAR).length + own.length && buyUpgrade(rich, T2, 'exhaust') === 'unknown' && buyUpgrade(rich, CAR, 'dogbox') === 'unknown' && typeof buyUpgrade(rich, T2, 'dogbox') === 'object';
   check('class 2: own parts', ok, own.join(', '));
+  // Every part fitted, the sump guard's 10 kg among them.
   const base = henryTurbo4x4();
   const built = applyUpgrades(base, Object.fromEntries(own.map((id) => [id, 1])));
-  check('class 2: parts take effect', built.mass === base.mass - 50 && built.gearbox.shiftTime < base.gearbox.shiftTime && built.brake.handbrake > base.brake.handbrake && built.engine.inertia < base.engine.inertia && built.gripScale > base.gripScale, `${base.mass} → ${built.mass} kg`);
+  check('class 2: parts take effect', built.mass === base.mass - 50 + 10 && built.gearbox.shiftTime < base.gearbox.shiftTime && built.brake.handbrake > base.brake.handbrake && built.engine.inertia < base.engine.inertia && built.gripScale > base.gripScale, `${base.mass} → ${built.mass} kg`);
   // Parts by drivetrain, engine and car.
   const has = (car: string, id: string) => upgradesFor(car).some((u) => u.id === id);
   const B = 'Brenner 5T Coupé';
@@ -420,7 +421,9 @@ const CAR = 'Kvarn 240 GL';
     'class 1 parts without power take effect',
     c1.brake.bias > c0.brake.bias && Math.abs(c1.brake.handbrake - 1.4 * c0.brake.handbrake) < 1e-9 && c1.mass === c0.mass - 20 && c1.cgHeight < c0.cgHeight &&
       c1.protection?.ground === 0.5 && c1.protection?.wheels === 0.5 && carSpecs(c1).powerKw === carSpecs(c0).powerKw && c0.protection === undefined &&
-      !has('Kvarn 240 Turbo', 'lightpanels') && has('Kvarn 240 GL', 'lightpanels') && has('Kvarn 240 Turbo', 'sumpguard') && !has(B, 'sumpguard') && !has(B, 'biasvalve1'),
+      !has('Kvarn 240 Turbo', 'lightpanels') && has('Kvarn 240 GL', 'lightpanels') && has('Kvarn 240 Turbo', 'sumpguard') && !has(B, 'sumpguard') && !has(B, 'biasvalve1') &&
+      has(B, 'sumpguard2') && has(B, 'strongrims2') && !has('Corbeau 1.6 GT', 'sumpguard2') &&
+      applyUpgrades(h, { sumpguard2: 1, strongrims2: 1 }).protection?.ground === 0.5 && applyUpgrades(h, { sumpguard2: 1 }).mass === h.mass + 10,
     `${c0.mass} → ${c1.mass} kg, ${(carSpecs(c1).powerKw * 1.36).toFixed(0)} hp`,
   );
   const stale = migrateCareer({ ...newCareer(), garage: { [B]: { upgrades: { platelsd: 1, dogbox: 1 } } } });
@@ -428,7 +431,7 @@ const CAR = 'Kvarn 240 GL';
   const bBase = CARS.find((m) => m.make().name === B)!.make();
   const quattro = applyUpgrades(bBase, Object.fromEntries(upgradesFor(B).map((u) => [u.id, 1])));
   const peak = (p: typeof bBase) => Math.max(...p.engine.curveNm);
-  check('brenner fully built', quattro.mass === bBase.mass - 140 && peak(quattro) > peak(bBase) * 1.5 && quattro.frontShare < bBase.frontShare && applyUpgrades(bBase, { platelsd: 1 }).diff.lock === bBase.diff.lock && quattro.engine.turbo!.antilag > 0 && quattro.engine.turbo!.spool > bBase.engine.turbo!.spool, `${peak(bBase)} → ${Math.round(peak(quattro))} Nm, ${quattro.mass} kg`);
+  check('brenner fully built', quattro.mass === bBase.mass - 140 + 10 && peak(quattro) > peak(bBase) * 1.5 && quattro.frontShare < bBase.frontShare && applyUpgrades(bBase, { platelsd: 1 }).diff.lock === bBase.diff.lock && quattro.engine.turbo!.antilag > 0 && quattro.engine.turbo!.spool > bBase.engine.turbo!.spool, `${peak(bBase)} → ${Math.round(peak(quattro))} Nm, ${quattro.mass} kg`);
   // The same time just under class 1 gold earns silver in class 2; gold there needs 8 % faster.
   const g1 = STAGE_TARGETS.Grinsbol![0];
   const gold1 = prizeFor('Grinsbol', g1 - 2, 1);

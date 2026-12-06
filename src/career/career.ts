@@ -955,6 +955,32 @@ export const UPGRADES: Upgrade[] = [
       p.lightBar = true;
     },
   },
+  // The same protection as class 1's, at class 2's prices.
+  {
+    tier: 2,
+    id: 'sumpguard2',
+    sponsor: { name: 'Plåtslagarn', fg: '#f2d22e', bg: '#1b1b1b' },
+    group: 'Kaross',
+    name: 'Hasplåt',
+    price: 10000,
+    effect: t('Halverar skadorna från hopp och markkänningar, på kaross, hjul och motor. +10 kg', 'Halves the damage from jumps and ground hits, to body, wheels and engine. +10 kg'),
+    apply: (p) => {
+      lighten(p, -10);
+      p.protection = { ...p.protection, ground: 0.5 };
+    },
+  },
+  {
+    tier: 2,
+    id: 'strongrims2',
+    sponsor: { name: 'Stålhjulet', fg: '#ffffff', bg: '#2f7d4f' },
+    group: 'Däck',
+    name: 'Förstärkta fälgar',
+    price: 7000,
+    effect: t('Hjulen tar hälften så mycket skada i smällar', 'The wheels take half as much damage in impacts'),
+    apply: (p) => {
+      p.protection = { ...p.protection, wheels: 0.5 };
+    },
+  },
 ];
 
 /** The old levelled upgrades, and what each level cost. Bought levels are refunded. */
