@@ -491,8 +491,8 @@ export class Sound {
         })
         .catch(() => {});
     }
-    // 1.5: the clip is quiet next to the engine.
-    this.cheerGain.gain.setTargetAtTime(1.5 * level, ctx.currentTime, 0.1);
+    // 3: the clip is quiet next to the engine (peaks at -9.5 dB, so 3 brings it to full scale).
+    this.cheerGain.gain.setTargetAtTime(3 * level, ctx.currentTime, 0.1);
   }
 
   /** Bang on a crash, stronger the bigger the impulse. */
