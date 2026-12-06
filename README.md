@@ -110,7 +110,7 @@ and after the finish there are 240 m to stop in. Beyond the road edge the terrai
 the surrounding road, so there are no ledges on the inside of tight corners. Road data © OpenStreetMap
 contributors, ODbL 1.0; the derived data in `src/physics/real/` is shared under the same licence.
 Along the road stands what the map shows: fields with fences and bales, red farmhouses, lakes and
-ponds, power lines, bridges over streams and the crowd at Colin's Crest (`src/physics/real/landmarks.ts`).
+ponds, power lines, bridges over streams and the crowd at Colin's Crest, which cheers as you pass (`src/physics/real/landmarks.ts`).
 The forest is as dense and as tall as the laser-scanned crown cover and tree height in Skogliga grunddata
 (Skogsstyrelsen/SLU, `src/physics/real/forest.ts`), clear-cuts and all, with as many birches, aspens and pines among the
 spruces as SLU Skogskarta gives: birches green in summer and bare in winter, pines with a tall bare stem and a flat

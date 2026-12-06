@@ -438,6 +438,15 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('records: stage version', wrong.length === 0, wrong.length ? `wrong for ${wrong.map(([v]) => v).join(', ')}` : `${cases.length} cases`);
 }
 
+// The crowd at the crest cheers loudest in the middle of it and is silent far away, and on stages without one.
+{
+  const byName = (n: string) => new Stage(STAGES.find((d) => d.name === n)!);
+  const [crest, plain] = [byName('Stor-Jangen'), byName('Grinsbol')];
+  const at = crest.landmarks.find((lm) => lm.kind === 'crest')!.from - 15;
+  const levels = [crest.crowdAt(at), crest.crowdAt(at - 60), crest.crowdAt(at + 200), plain.crowdAt(at)];
+  check('crowd: cheers near the crest only', levels.join() === '1,0.5,0,0', levels.join(' · '));
+}
+
 // Real forest: the same spot in the world gets the same density, tree height and species shares driven forwards, backwards and as part of the whole stage.
 {
   const byName = (n: string) => new Stage([...STAGES, ...FULL_STAGES].find((d) => d.name === n)!);

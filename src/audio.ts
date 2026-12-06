@@ -1,3 +1,4 @@
+import cheerUrl from './assets/cheer.mp3';
 import { settings } from './settings';
 import type { DamageEvent } from './physics/collision';
 import type { Car } from './physics/car';
@@ -174,6 +175,8 @@ export class Sound {
   /** When the next anti-lag bang is due. */
   private nextBang = 0;
   private noise!: AudioBuffer;
+  /** The crowd's cheering, made the first time a crowd is near. */
+  private cheerGain: GainNode | null = null;
   get muted() {
     return !settings.sound;
   }
@@ -465,6 +468,31 @@ export class Sound {
     osc.connect(f).connect(g).connect(this.master);
     osc.start(t);
     osc.stop(t + len + 0.01);
+  }
+
+  /** The crowd at a crest cheers, level 0–1 by how near the car is (Stage.crowdAt). */
+  crowd(level: number) {
+    const ctx = this.ctx;
+    if (!ctx || (!this.cheerGain && level <= 0)) return;
+    if (!this.cheerGain) {
+      const gain = (this.cheerGain = ctx.createGain());
+      gain.gain.value = 0;
+      gain.connect(this.master);
+      // The clip loops for as long as the car is on the stage; no cheering if it can't be fetched or decoded.
+      void fetch(cheerUrl)
+        .then((r) => r.arrayBuffer())
+        .then((b) => ctx.decodeAudioData(b))
+        .then((buffer) => {
+          const cheer = ctx.createBufferSource();
+          cheer.buffer = buffer;
+          cheer.loop = true;
+          cheer.connect(gain);
+          cheer.start();
+        })
+        .catch(() => {});
+    }
+    // 1.5: the clip is quiet next to the engine.
+    this.cheerGain.gain.setTargetAtTime(1.5 * level, ctx.currentTime, 0.1);
   }
 
   /** Bang on a crash, stronger the bigger the impulse. */

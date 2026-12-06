@@ -1048,6 +1048,7 @@ async function main() {
     hud.showDrivingHud(!finishShown);
     if (!stage.def.loop) hud.updateTimer(timer, best, field, race?.leaderSplits);
     const along = stage.project(car.pos.x, car.pos.z).s;
+    sound.crowd(stage.crowdAt(along));
     race?.update(car, along);
     // A beep with each new number and GO, solo or party (both draw them in #party).
     const shown = countdownEl.querySelector('.count')?.textContent ?? '';
