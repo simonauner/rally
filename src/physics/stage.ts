@@ -694,7 +694,7 @@ const RUNOUT_EXTRA = 160;
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
 const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
 /** The stages whose heights come from Lantmäteriet's laser scan; the rest have EU-DEM. */
-const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE, VARMSKOG, GARDSJO, COLINS, TRAFORS]);
+const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE, VARMSKOG, GARDSJO, COLINS, TRAFORS, STENSJON]);
 const elevationCredit = (parts: RealStagePart[]) => (LIDAR.has(parts) ? 'höjd © Lantmäteriet (CC BY 4.0)' : 'höjd EU-DEM, Copernicus');
 /** Per row: the cover at each offset left and right, then the tree height, the broadleaved share and the pines' share, each left and right. */
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
@@ -844,7 +844,8 @@ export const [STAGE_YTTERKOLKSELE, STAGE_HOLMBACK] = realStages('Kolksele i Rall
  * Stensjön in four parts and Lövhöjden in two (see real/stensjon.ts, real/lovhojden.ts), from Royal Rally 2026.
  * Sälsjön is run at dawn and Göranstorp at dusk.
  */
-export const [STAGE_SALSJON, STAGE_BAKSJON, STAGE_GRASJON, STAGE_SVARTANA] = realStages(`Stensjön ${ROYAL}`, STENSJON, 'summer', ['dawn'], '1.1.0') as [
+// 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
+export const [STAGE_SALSJON, STAGE_BAKSJON, STAGE_GRASJON, STAGE_SVARTANA] = realStages(`Stensjön ${ROYAL}`, STENSJON, 'summer', ['dawn'], '1.2.0') as [
   StageDef,
   StageDef,
   StageDef,
@@ -1048,7 +1049,8 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false),
   fullStage(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, false),
   fullStage(`Ölme ${ROYAL}`, OLME, false),
-  fullStage(`Stensjön ${ROYAL}`, STENSJON, false),
+  // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
+  fullStage(`Stensjön ${ROYAL}`, STENSJON, false, '1.2.0'),
   fullStage(`Lövhöjden ${ROYAL}`, LOVHOJDEN, false),
   // 1.2.0: laser heights, as its parts.
   fullStage('Västervik i Rally Sweden', VASTERVIK, true, '1.2.0'),
