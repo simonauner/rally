@@ -79,6 +79,14 @@ const SMALL_FOUR: EngineSound = {
 };
 
 /**
+ * The Corbeau's four is fuller in the middle and softer on top than SMALL_FOUR. A recording of the original revved
+ * standing still, in two takes that disagree, has the firing frequency's second to fourth harmonics at 0.24–0.97,
+ * 0.15–0.52 and 0.07–0.46 of it; these values come out at 0.5, 0.27 and 0.2 at full throttle. Both takes have
+ * 4–10 dB less above 4 kHz than SMALL_FOUR, hence the lower exhaust filter.
+ */
+const CORBEAU_MIDS: Record<number, number> = { 8: 0.19, 12: 0.23, 16: 0.23 };
+
+/**
  * Boxer four with unequal-length headers: the firing frequency leads but half orders 1.5, 2.5 and 3.5 are strong
  * and give the uneven rumble. The proportions lie midway between two recordings of turbo boxers: one where the
  * firing frequency dominates, and one revved without load where orders 1.5 and 3.5 are nearly as loud as it. The
@@ -145,7 +153,7 @@ const RECIRCULATED = 0.25;
 /** Exported for the sound test page (sound.html), which tunes it live. */
 export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Ljung 1600 S': SMALL_FOUR,
-  'Corbeau 1.6 GT': SMALL_FOUR,
+  'Corbeau 1.6 GT': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_MIDS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20] },
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
   // follows the boost, and a whistle almost too faint to hear.
   'Kvarn 240 Turbo': { ...BIG_FOUR, turbo: { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] }, crackle: 3.65 },
