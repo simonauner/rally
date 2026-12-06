@@ -79,10 +79,12 @@ const SMALL_FOUR: EngineSound = {
 };
 
 /**
- * Boxer four with unequal-length headers: the firing frequency dominates but half orders 2.5 and 3.5 are strong
- * and give the uneven rumble. The proportions are measured from a recording of a turbo boxer.
+ * Boxer four with unequal-length headers: the firing frequency leads but half orders 1.5, 2.5 and 3.5 are strong
+ * and give the uneven rumble. The proportions lie midway between two recordings of turbo boxers: one where the
+ * firing frequency dominates, and one revved without load where orders 1.5 and 3.5 are nearly as loud as it. The
+ * values are those that come out at these proportions after the distortion, off throttle.
  */
-const BOXER_ORDERS = [0, 0, 0.03, 0.05, 1, 0.4, 0.08, 0.2, 0.1, 0.1, 0.06, 0.04, 0.04];
+const BOXER_ORDERS = [0, 0, 0.1, 0.34, 1, 0.47, 0.15, 0.48, 0.33, 0.23, 0.16, 0.21, 0.17];
 const BOXER: EngineSound = {
   ...BIG_FOUR,
   harmonic: (k) => BOXER_ORDERS[k] ?? (k % 2 === 0 ? 0.02 : 0.01),
