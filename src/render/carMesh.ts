@@ -300,7 +300,7 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
     if (part.name === 'body' || part.name.startsWith('body_')) {
       // Decals and dents are computed in car coordinates, so the panels have their origin at the car's.
       if (part.at.some((c) => c !== 0)) throw new Error(`${part.name}: the panel's origin must be at the car's origin`);
-      const panel = new DeformablePart(g, panelMaterial, 0.35);
+      const panel = new DeformablePart(g, panelMaterial, PANEL_SIDE);
       if (part.name !== 'body') panel.mesh.add(shutLines(g, paint));
       panels.push(panel);
       continue;
@@ -407,6 +407,9 @@ interface Detail {
   vel: THREE.Vector3;
   spin: THREE.Vector3;
 }
+
+/** How much less a body panel dents from a hit straight from the side (DeformablePart's `side`). */
+const PANEL_SIDE = 0.35;
 
 const SOCKET = new THREE.MeshToonMaterial({ color: 0x2c2c2c, side: THREE.DoubleSide });
 
@@ -564,13 +567,14 @@ export class CarMesh {
     this.details = (this.detailGroup.children as THREE.Mesh[]).map((mesh) => {
       let socket: THREE.Mesh | undefined;
       if (/light|lamp|blinker|reverse/.test(mesh.name)) {
-        socket = new THREE.Mesh(mesh.geometry, SOCKET);
         // Inward: against the normal of an ellipse around the body, so a corner lamp goes in at the corner.
         const p = mesh.position;
-        const inward = new THREE.Vector3(-p.x / b.halfX, 0, -p.z / (p.z > 0 ? b.nose : -b.tail)).normalize();
-        socket.position.copy(p).addScaledVector(inward, 0.03);
-        // A little larger, so the hole's edge doesn't show past it from the side.
-        socket.scale.setScalar(1.08);
+        const at = new THREE.Vector3(-p.x / b.halfX, 0, -p.z / (p.z > 0 ? b.nose : -b.tail)).normalize().multiplyScalar(0.03).add(p);
+        // A little larger, so the hole's edge doesn't show past it from the side. Dented like a panel, in car
+        // coordinates: the lamp falls off a panel that has been pushed in, and the socket has to go in with the hole.
+        const part = new DeformablePart(mesh.geometry.clone().scale(1.08, 1.08, 1.08).translate(at.x, at.y, at.z), SOCKET, PANEL_SIDE);
+        this.parts.push(part);
+        socket = part.mesh;
         socket.visible = false;
         this.group.add(socket);
       }
