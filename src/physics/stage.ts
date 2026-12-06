@@ -694,7 +694,7 @@ const RUNOUT_EXTRA = 160;
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
 const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
 /** The stages whose heights come from Lantmäteriet's laser scan; the rest have EU-DEM. */
-const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE, VARMSKOG, GARDSJO, COLINS, TRAFORS, STENSJON, LOVHOJDEN]);
+const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE, VARMSKOG, GARDSJO, COLINS, TRAFORS, STENSJON, LOVHOJDEN, KARETORP]);
 const elevationCredit = (parts: RealStagePart[]) => (LIDAR.has(parts) ? 'höjd © Lantmäteriet (CC BY 4.0)' : 'höjd EU-DEM, Copernicus');
 /** Per row: the cover at each offset left and right, then the tree height, the broadleaved share and the pines' share, each left and right. */
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
@@ -891,7 +891,8 @@ export const [STAGE_SVENSTORP, STAGE_SAMUELSTORP] = realStages(`Älgsjötorp ${M
  * Kåretorp and Stocktorp in two parts each (see real/karetorp.ts, real/stocktorp.ts), special stages 2/4 and 3/5 of
  * Midnattssolsrallyt 2025 in Södermanland. Kärrsätter is run at dawn and Vinsätter at dusk.
  */
-export const [STAGE_KARRSATTER, STAGE_STORA_ASA] = realStages(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, 'summer', ['dawn'], '1.1.0') as [StageDef, StageDef];
+// 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
+export const [STAGE_KARRSATTER, STAGE_STORA_ASA] = realStages(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, 'summer', ['dawn'], '1.2.0') as [StageDef, StageDef];
 export const [STAGE_VIKMANSTORP, STAGE_VINSATTER] = realStages(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, 'summer', [undefined, 'dusk'], '1.1.0') as [
   StageDef,
   StageDef,
@@ -1060,7 +1061,8 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Träfors ${ROYAL}`, TRAFORS, false, '1.2.0'),
   fullStage(`Dremo ${MIDNIGHT_SUN}`, DREMO, false),
   fullStage(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, false),
-  fullStage(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, false),
+  // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
+  fullStage(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, false, '1.2.0'),
   fullStage(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, false),
 ];
 
