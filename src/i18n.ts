@@ -116,6 +116,9 @@ export const EN_NAMES: Record<string, string> = {
   // A removed part, still named in saved history.
   'Bakre krängningshämmare': 'Rear anti-roll bar',
   'Urplockad inredning': 'Stripped interior',
+  'Plastrutor och glasfiberluckor': 'Plastic windows and glass-fibre lids',
+  Hasplåt: 'Sump guard',
+  'Förstärkta fälgar': 'Reinforced rims',
   'Lätta fälgar': 'Light wheels',
   Ljusramp: 'Light bar',
   'Programmerbar motorstyrning': 'Programmable ECU',

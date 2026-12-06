@@ -413,6 +413,16 @@ const CAR = 'Kvarn 240 GL';
       h2.cgHeight < h.cgHeight && h2.wheels[0]!.mount[1] > h.wheels[0]!.mount[1] && h2.gearbox.ratios.at(-1) === h.gearbox.ratios.at(-1) && spread(h2) < spread(h) && h2.engine.launchRpm > h.engine.launchRpm && h2.brake.bias < h.brake.bias,
     `gear spread ${spread(h).toFixed(2)} → ${spread(h2).toFixed(2)}`,
   );
+  // The class 1 parts that add no power.
+  const c0 = CARS.find((m) => m.make().name === 'Corbeau 1.6 GT')!.make();
+  const c1 = applyUpgrades(c0, { biasvalve1: 2, hydrohandbrake1: 1, lightpanels: 1, sumpguard: 1, strongrims: 1 });
+  check(
+    'class 1 parts without power take effect',
+    c1.brake.bias > c0.brake.bias && Math.abs(c1.brake.handbrake - 1.4 * c0.brake.handbrake) < 1e-9 && c1.mass === c0.mass - 20 && c1.cgHeight < c0.cgHeight &&
+      c1.protection?.ground === 0.5 && c1.protection?.wheels === 0.5 && carSpecs(c1).powerKw === carSpecs(c0).powerKw && c0.protection === undefined &&
+      !has('Kvarn 240 Turbo', 'lightpanels') && has('Kvarn 240 GL', 'lightpanels') && has('Kvarn 240 Turbo', 'sumpguard') && !has(B, 'sumpguard') && !has(B, 'biasvalve1'),
+    `${c0.mass} → ${c1.mass} kg, ${(carSpecs(c1).powerKw * 1.36).toFixed(0)} hp`,
+  );
   const stale = migrateCareer({ ...newCareer(), garage: { [B]: { upgrades: { platelsd: 1, dogbox: 1 } } } });
   check('parts that no longer fit are refunded', stale.money === START_MONEY + 7000 && JSON.stringify(stale.garage[B]!.upgrades) === '{"dogbox":1}' && migrateCareer(stale) === stale, `${stale.money} kr`);
   const bBase = CARS.find((m) => m.make().name === B)!.make();

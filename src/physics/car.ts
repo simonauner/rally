@@ -215,7 +215,8 @@ export class Car {
   }
 
   registerDamage(local: Vector3, impulse: number, kind: 'object' | 'ground') {
-    const scale = (kind === 'ground' ? 0.35 : 1) * impulse / (this.params.mass * 14);
+    const guard = this.params.protection;
+    const scale = (kind === 'ground' ? 0.35 * (guard?.ground ?? 1) : 1) * impulse / (this.params.mass * 14);
     const d = this.damage;
     const b = this.params.body;
     const lz = local.z - (b.centerZ ?? 0);
@@ -235,7 +236,7 @@ export class Car {
       }
     });
     const wheel = this.wheels[best]!;
-    wheel.damage = Math.min(1, wheel.damage + scale * 0.8);
+    wheel.damage = Math.min(1, wheel.damage + scale * 0.8 * (guard?.wheels ?? 1));
     // Hits from the front take out the headlight on that side, and a little of the other.
     if (lz > b.halfZ * 0.6) {
       const side = local.x > 0 ? 0 : 1;

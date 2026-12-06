@@ -222,6 +222,22 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('crash: the wall stops the car', car.pos.z < 261 && car.speed < 3, `z=${car.pos.z.toFixed(2)} speed ${car.speed.toFixed(2)}`);
   check('crash: damage registered', car.damage.front > 0.1 && events > 3, `front damage ${car.damage.front.toFixed(2)}, ${events} contact events, largest ${maxJ.toFixed(0)} Ns`);
   check('crash: power reduced', car.drivetrain.powerFactor < 1, `power factor ${car.drivetrain.powerFactor.toFixed(2)}`);
+  // Protection (career parts): a sump guard halves what a ground hit does, reinforced rims what any hit does to a wheel.
+  const struck = (protection?: { ground?: number; wheels?: number }) => {
+    const c = new Car({ ...kvarn240(), protection }, world);
+    c.registerDamage(new Vector3(0.5, -0.2, 0), 6000, 'ground');
+    const ground = { body: c.damage.left, wheel: Math.max(...c.wheels.map((w) => w.damage)) };
+    c.registerDamage(new Vector3(-0.5, 0, 0), 6000, 'object');
+    return { ground, object: c.damage.right };
+  };
+  const [bare, guarded, rimmed] = [struck(), struck({ ground: 0.5 }), struck({ wheels: 0.5 })];
+  const half = (a: number, b: number) => Math.abs(a - 2 * b) < 1e-9 && b > 0;
+  check(
+    'protection: sump guard and reinforced rims',
+    half(bare.ground.body, guarded.ground.body) && half(bare.ground.wheel, guarded.ground.wheel) && guarded.object === bare.object &&
+      half(bare.ground.wheel, rimmed.ground.wheel) && rimmed.ground.body === bare.ground.body,
+    `ground hit: body ${bare.ground.body.toFixed(3)} → ${guarded.ground.body.toFixed(3)}, wheel ${bare.ground.wheel.toFixed(3)} → ${rimmed.ground.wheel.toFixed(3)}`,
+  );
 }
 
 // 8. Stage: geometry and surface per control point.

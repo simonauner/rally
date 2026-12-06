@@ -58,6 +58,11 @@ export interface CarParams {
   gripScale: number;
   /** The scales on the rev counter and speedometer, as on the car's own instrument panel. */
   gauges: { rpmMax: number; rpmRed: number; speedMin: number; speedMax: number; style?: GaugeStyle };
+  /**
+   * How much of an impact's damage the car takes (career parts), 1 if missing: `ground` for hits against the
+   * ground (a sump guard), `wheels` for the wheel nearest any hit (reinforced rims).
+   */
+  protection?: { ground?: number; wheels?: number };
   /** A light bar on the roof (a career part); it shines while the roof is whole, so a front hit doesn't put it out. */
   lightBar?: boolean;
 }

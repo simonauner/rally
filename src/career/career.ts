@@ -100,6 +100,13 @@ const lighten = (p: CarParams, kg: number) => {
   p.inertia = p.inertia.map((i) => i * k) as CarParams['inertia'];
 };
 
+/** Moves the centre of mass `d` metres down in the body, so everything else is that much higher relative to it. */
+const lowerCg = (p: CarParams, d: number) => {
+  p.cgHeight -= d;
+  p.wheels = p.wheels.map((w) => ({ ...w, mount: [w.mount[0], w.mount[1] + d, w.mount[2]] }));
+  p.body = { ...p.body, bottomY: p.body.bottomY + d, topY: p.body.topY + d };
+};
+
 /** Scales the torque curve by a factor that depends on rpm. */
 const torque = (p: CarParams, factor: (rpm: number) => number) => {
   p.engine = { ...p.engine, curveNm: p.engine.curveNm.map((nm, i) => nm * factor(p.engine.curveRpm[i]!)) };
@@ -466,6 +473,76 @@ export const UPGRADES: Upgrade[] = [
       p.lightBar = true;
     },
   },
+  // Class 1 parts that add no power, so a fully built class 1 car stays slower than a class 2 car.
+  {
+    tier: 1,
+    id: 'biasvalve1',
+    sponsor: { name: 'Balansen', fg: '#ffffff', bg: '#e8902a' },
+    group: 'Bromsar',
+    name: 'Bromsbalansventil',
+    price: 2000,
+    effect: t('Ställbar i garaget: mer broms bak eller fram', 'Set in the garage: more braking at the rear or the front'),
+    settings: [
+      { name: t('Bak', 'Rear'), effect: t('Mer broms bak: vrider in när du bromsar i kurvan', 'More rear braking: turns in when you brake in the corner') },
+      { name: t('Fram', 'Front'), effect: t('Mer broms fram: stabil under hård inbromsning, men svårare att vrida in', 'More front braking: stable under hard braking, but harder to turn in') },
+    ],
+    apply: (p, s) => {
+      p.brake = { ...p.brake, bias: p.brake.bias + (s === 1 ? 0.05 : -0.05) };
+    },
+  },
+  {
+    tier: 1,
+    id: 'hydrohandbrake1',
+    sponsor: { name: 'Hydrex', fg: '#ffffff', bg: '#1d5fa8' },
+    group: 'Bromsar',
+    name: 'Hydraulisk handbroms',
+    price: 3000,
+    effect: t('+40 % handbroms: låser bakhjulen direkt', '+40% handbrake: locks the rear wheels at once'),
+    apply: (p) => {
+      p.brake = { ...p.brake, handbrake: p.brake.handbrake * 1.4 };
+    },
+  },
+  {
+    tier: 1,
+    id: 'lightpanels',
+    sponsor: { name: 'Plastlaget', fg: '#1b1b1b', bg: '#7fd0e8' },
+    group: 'Kaross',
+    name: 'Plastrutor och glasfiberluckor',
+    price: 9000,
+    effect: t('−30 kg högt upp i bilen: lättare, och tyngdpunkten sjunker 1 cm', '−30 kg high up in the car: lighter, and the centre of gravity drops 1 cm'),
+    // Not for the turbo car: with all its parts it is already as quick as the slowest class 2 car, and 30 kg less
+    // would take it past it.
+    fits: (p) => !turbo(p),
+    apply: (p) => {
+      lighten(p, 30);
+      lowerCg(p, 0.01);
+    },
+  },
+  {
+    tier: 1,
+    id: 'sumpguard',
+    sponsor: { name: 'Plåtslagarn', fg: '#f2d22e', bg: '#1b1b1b' },
+    group: 'Kaross',
+    name: 'Hasplåt',
+    price: 5000,
+    effect: t('Halverar skadorna från hopp och markkänningar, på kaross, hjul och motor. +10 kg', 'Halves the damage from jumps and ground hits, to body, wheels and engine. +10 kg'),
+    apply: (p) => {
+      lighten(p, -10);
+      p.protection = { ...p.protection, ground: 0.5 };
+    },
+  },
+  {
+    tier: 1,
+    id: 'strongrims',
+    sponsor: { name: 'Stålhjulet', fg: '#ffffff', bg: '#2f7d4f' },
+    group: 'Däck',
+    name: 'Förstärkta fälgar',
+    price: 3500,
+    effect: t('Hjulen tar hälften så mycket skada i smällar', 'The wheels take half as much damage in impacts'),
+    apply: (p) => {
+      p.protection = { ...p.protection, wheels: 0.5 };
+    },
+  },
   // Class 2: competition parts for kit cars and Group A cars.
   {
     tier: 2,
@@ -758,13 +835,7 @@ export const UPGRADES: Upgrade[] = [
     price: 6000,
     effect: t('Motorn sitter 3 cm lägre: tyngdpunkten sänks och bilen kränger mindre', 'The engine sits 3 cm lower: a lower centre of gravity and less body roll'),
     fits: only('Henry 1800 RS'),
-    // The centre of mass moves down in the body, so everything else is 3 cm higher relative to it.
-    apply: (p) => {
-      const d = 0.03;
-      p.cgHeight -= d;
-      p.wheels = p.wheels.map((w) => ({ ...w, mount: [w.mount[0], w.mount[1] + d, w.mount[2]] }));
-      p.body = { ...p.body, bottomY: p.body.bottomY + d, topY: p.body.topY + d };
-    },
+    apply: (p) => lowerCg(p, 0.03),
   },
   {
     tier: 2,
