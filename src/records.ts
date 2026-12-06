@@ -1,9 +1,10 @@
 /**
- * Best time per stage in the browser. Time and splits are in localStorage. The ghost, about 200 kB per stage, is
+ * Best time per stage and car class in the browser. Time and splits are in localStorage. The ghost, about 200 kB per stage, is
  * in IndexedDB, since localStorage only holds about 5 million characters in all; loadGhosts() reads the ghosts into
  * memory at startup, so reading a record stays synchronous. The account (account/sync.ts) syncs them between devices.
  */
 import { isStageRecord, type StageRecord } from './account/protocol';
+import type { Tier } from './career/career';
 import type { StageDef } from './physics/stage';
 
 /** Does a record set on `version` apply to the track in its current version? */
@@ -81,29 +82,38 @@ export async function loadGhosts() {
   }
 }
 
-export function loadRecord(stage: StageDef): StageRecord | null {
+/**
+ * A record's name in both stores. Class 1 has the name from before records were kept per class, so those records
+ * count as class 1; no stage name has a colon (RECORD_KEY in account/protocol.ts).
+ */
+const slot = (stage: StageDef, tier: Tier) => (tier === 1 ? stage.name : `${stage.name}:${tier}`);
+
+/** The best run on the stage in a car of this class: a faster class's time is not one to beat in a slower car. */
+export function loadRecord(stage: StageDef, tier: Tier): StageRecord | null {
+  const name = slot(stage, tier);
   try {
-    const r: unknown = JSON.parse(localStorage.getItem(PREFIX + stage.name) ?? 'null');
+    const r: unknown = JSON.parse(localStorage.getItem(PREFIX + name) ?? 'null');
     // Records from an older track version are overwritten by the next finished run.
     if (!isStageRecord(r) || !recordValid(r.version, stage)) return null;
-    const stored = ghosts.get(stage.name);
+    const stored = ghosts.get(name);
     return !r.ghost && stored && stored.time === r.time && stored.version === r.version ? { ...r, ghost: stored.ghost } : r;
   } catch {
     return null;
   }
 }
 
-export function saveRecord(stage: StageDef, record: StageRecord) {
+export function saveRecord(stage: StageDef, tier: Tier, record: StageRecord) {
+  const name = slot(stage, tier);
   const full = { ...record, version: stage.version };
   const database = db;
-  if (!database || !full.ghost) return write(stage.name, full);
+  if (!database || !full.ghost) return write(name, full);
   const { ghost, ...rest } = full;
   const entry = { time: full.time, version: full.version, ghost };
-  ghosts.set(stage.name, entry);
+  ghosts.set(name, entry);
   // The time first and at once, since the page may reload before IndexedDB is done.
-  write(stage.name, rest);
+  write(name, rest);
   // If IndexedDB refuses the ghost, keep it where it used to be.
-  void putGhost(database, stage.name, entry).catch(() => write(stage.name, full));
+  void putGhost(database, name, entry).catch(() => write(name, full));
 }
 
 /** Empties the ghost store; the times are cleared with the rest of the account's keys (resetAccount). */

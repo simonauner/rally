@@ -40,7 +40,7 @@ import type { StageRecord } from './account/protocol';
 import { loadGhosts, loadRecord, saveRecord } from './records';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
-import { formatMoney } from './career/career';
+import { formatMoney, tierOf } from './career/career';
 import { awardPrize, careerMenu, championshipLegDone, confirmAbort, posBadge, resumeChampionship } from './career/menus';
 import { loadCareer } from './career/store';
 import { DebugVectors } from './render/debug';
@@ -480,7 +480,9 @@ async function main() {
   /** The fixed camera's offset from the car and where it looks, in the car's frame; null = the driving camera. */
   let photoCam = photo && query.has('cam') ? query.get('cam')!.split(',').map(Number) : null;
   const timer = new StageTimer(START_S, stage.finish);
-  let best: StageRecord | null = loadRecord(stage.def);
+  /** Records are kept per car class. */
+  const tier = tierOf(car.params.name);
+  let best: StageRecord | null = loadRecord(stage.def, tier);
   /** The drivers starting before you in the championship, and their times on the stage. */
   const field = champ ? aheadOnRoad(champ) : [];
   /** The best time before the latest run, to show the difference at the finish. */
@@ -736,7 +738,7 @@ async function main() {
 
   const restart = () => {
     // A better record may have come from another device since the last run.
-    best = loadRecord(stage.def);
+    best = loadRecord(stage.def, tier);
     repair();
     place(spawns.start!, true);
   };
@@ -990,7 +992,7 @@ async function main() {
       if (weekly) weeklyResult = weeklyBoard({ week: weekly.week, time: timer.time, name: loadCareer().career.driver, trace: traceOf(recorder.data()) });
       if (!best || timer.time < best.time) {
         best = { time: timer.time, splits: [...timer.splits], ghost: recorder.data() };
-        saveRecord(stage.def, best);
+        saveRecord(stage.def, tier, best);
         void syncNow();
       }
     }

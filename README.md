@@ -156,7 +156,8 @@ After the finish an autopilot takes over and brakes the car along the road (ther
 a finish screen shows the time, splits and comparison with the record, with the choices Kör igen and Huvudmeny.
 The finish screen has a top-down map of the stage where each 25 m piece is coloured green or red by how
 much time the run gained or lost against the previous record's ghost, plus where you lost and gained the most.
-The best time is saved in the browser (localStorage), together with
+The best time is kept per stage and car class, so a class 2 time is never the one to beat in a class 1 car
+(the stage menu shows both). It is saved in the browser (localStorage), together with
 a ghost: the best run recorded at 20 Hz, which is driven as a translucent car beside you. The ghosts are in
 IndexedDB, since localStorage is too small for one per stage (`src/records.ts`).
 
@@ -409,8 +410,8 @@ Under Konto in the main menu are the recovery key (Crockford base32 with a check
 mistyped key is rejected) and "Återställ med nyckel", which switches account and brings the records along.
 It switches only once the server has answered for that account.
 
-What is synced is the career and the best time, splits and ghost per track. The key contains the track's
-version epoch, and the server always keeps the lowest time, so a record is never overwritten by a
+What is synced is the career and the best time, splits and ghost per track and car class. The key contains the
+track's version epoch, and the server always keeps the lowest time, so a record is never overwritten by a
 worse run from another device. The browser remembers what the server has and sends only what differs;
 a new or restored account sends everything once. Large uploads and answers go in parts of about 8 MB.
 An account holds at most 64 MB, and the server takes 120 requests a minute from one IP address (`ratelimits` in

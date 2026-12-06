@@ -62,7 +62,7 @@ async function post<T>(path: string, secret: string | null, body: unknown) {
 }
 const sync = (secret: string, since: number, changes: AccountData = {}) => post<SyncResponse>('/v1/sync', secret, { since, changes });
 
-const key = recordKey({ name: 'Skogsberg', version: '1.0.0', recordsSince: '1.0.0' });
+const key = recordKey({ name: 'Skogsberg', version: '1.0.0', recordsSince: '1.0.0' }, 1);
 const record = (time: number, at: number): Stamped => [JSON.stringify({ time, splits: [] }), at];
 const career = (money: number, at: number): Stamped => [JSON.stringify({ money, garage: {} }), at];
 const timeOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { time: number }).time;
@@ -87,7 +87,7 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
 {
   const secret = newSecret();
   const ghost = { hz: 20, frames: new Array<number>(7 * 24_000).fill(123456.789) };
-  const names = ['Ett', 'Två', 'Tre', 'Fyra', 'Fem', 'Sex'].map((name) => recordKey({ name, version: '1.0.0', recordsSince: '1.0.0' }));
+  const names = ['Ett', 'Två', 'Tre', 'Fyra', 'Fem', 'Sex'].map((name) => recordKey({ name, version: '1.0.0', recordsSince: '1.0.0' }, 1));
   for (const name of names) await sync(secret, 1e9, { [name]: [JSON.stringify({ time: 90, splits: [], ghost }), 1] });
   const got: string[] = [];
   const sizes: number[] = [];
@@ -105,7 +105,7 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
   let status = 200;
   let stored = names.length;
   while (status === 200 && stored < 45) {
-    const name = recordKey({ name: `Mer ${stored}`, version: '1.0.0', recordsSince: '1.0.0' });
+    const name = recordKey({ name: `Mer ${stored}`, version: '1.0.0', recordsSince: '1.0.0' }, 1);
     status = (await sync(secret, 1e9, { [name]: [JSON.stringify({ time: 90, splits: [], ghost }), 1] })).status;
     if (status === 200) stored++;
   }

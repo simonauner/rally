@@ -84,12 +84,15 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
         ...group.legs.flatMap((leg) => {
           const s = [...STAGES, ...FULL_STAGES].find((x) => x.name === leg);
           if (!s) return [];
-          const best = loadRecord(s);
-          // Under the name: light, best time, the extra and the source, one line each.
+          // Under the name: light, the best time per car class, the extra and the source, one line each.
           const lines = [
             s.legs ? `${t(`alla ${s.legs.length} etapper i ett svep`, `all ${s.legs.length} stages in one run`)}, ${km((STAGE_LENGTHS[s.name] ?? 0) / 1000)}` : '',
             LIGHT_NAMES[s.light ?? 'day'],
-            best ? `${t('bästa', 'best')} ${formatTime(best.time)}` : '',
+            // The class is named when it is not the championship's own.
+            ...([1, 2] as const).map((tier) => {
+              const best = loadRecord(s, tier);
+              return best ? `${t('bästa', 'best')}${tier === champ.tier ? '' : ` ${t('i klass', 'in class')} ${tier}`} ${formatTime(best.time)}` : '';
+            }),
             extra?.(s) ?? '',
             s.credit ? `${t('verklig väg · kartdata', 'real road · map data')} © OpenStreetMap contributors` : '',
           ].filter(Boolean);

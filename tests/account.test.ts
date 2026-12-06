@@ -35,14 +35,14 @@ function check(name: string, ok: boolean, detail: string) {
   const rec = (time: number, at: number): Stamped => [JSON.stringify({ time, splits: [time / 3, (2 * time) / 3] }), at];
   const fast = rec(88.5, 1);
   const slow = rec(91.2, 2);
-  const k = recordKey({ name: 'Skogsberg', version: '1.0.0', recordsSince: '1.0.0' });
+  const k = recordKey({ name: 'Skogsberg', version: '1.0.0', recordsSince: '1.0.0' }, 1);
   check('lowest time wins', replaces(k, fast, slow) && !replaces(k, slow, fast) && replaces(k, slow, undefined) && !replaces(k, fast, fast), 'faster replaces slower, not the other way round');
-  const key = recordKey({ name: 'Skogsberg', version: '1.2.3', recordsSince: '1.2.0' });
+  const key = recordKey({ name: 'Skogsberg', version: '1.2.3', recordsSince: '1.2.0' }, 1);
   const clean = sanitize({
     [key]: fast,
     'best:Skogsberg': fast, // without version epoch
     [`${key}x`]: fast,
-    [recordKey({ name: 'Skogsberg', version: '2.0.0', recordsSince: '2.0.0' })]: [JSON.stringify({ time: -1, splits: [] }), 1],
+    [recordKey({ name: 'Skogsberg', version: '2.0.0', recordsSince: '2.0.0' }, 1)]: [JSON.stringify({ time: -1, splits: [] }), 1],
     other: ['x', 1],
   });
   check('sanitizing', Object.keys(clean).join() === key && key === 'best:Skogsberg:1:1.2.0', Object.keys(clean).join() || 'empty');
@@ -52,8 +52,10 @@ function check(name: string, ok: boolean, detail: string) {
 // 2b. Every stage's record gets through: a key the sanitizing refuses is dropped without a word, and never syncs.
 {
   const all = [...STAGES, ...FULL_STAGES];
-  const dropped = all.filter((s) => !Object.keys(sanitize({ [recordKey(s)]: [JSON.stringify({ time: 100, splits: [] }), 1] })).length);
-  check('every stage syncs', dropped.length === 0, dropped.map((s) => s.name).join(', ') || `${all.length} stages`);
+  const dropped = all.filter((s) => ([1, 2] as const).some((tier) => !Object.keys(sanitize({ [recordKey(s, tier)]: [JSON.stringify({ time: 100, splits: [] }), 1] })).length));
+  check('every stage syncs in both classes', dropped.length === 0, dropped.map((s) => s.name).join(', ') || `${all.length} stages`);
+  const [one, two] = ([1, 2] as const).map((tier) => recordKey(all[0]!, tier));
+  check('a key per car class', one !== two && two === `${one}:2`, `${one} and ${two}`);
 }
 
 // 3. Syncing in parts, so every stage's ghost together stays under the server's body limit.
@@ -83,8 +85,8 @@ function check(name: string, ok: boolean, detail: string) {
   const run = (time: number): StageRecord => ({ time, splits: [], ghost: { hz: 20, frames: [time, 0, 0, 0, 0, 0, 1] } });
   const inLocal = (name: string) => JSON.parse(local.get(`rally.best.${name}`)!) as StageRecord;
 
-  saveRecord(stage('A'), run(90));
-  check('without IndexedDB', !!inLocal('A').ghost && loadRecord(stage('A'))?.ghost?.frames[0] === 90, 'ghost stays in localStorage');
+  saveRecord(stage('A'), 1, run(90));
+  check('without IndexedDB', !!inLocal('A').ghost && loadRecord(stage('A'), 1)?.ghost?.frames[0] === 90, 'ghost stays in localStorage');
 
   const answer = (result: unknown) => {
     const request = { result, onsuccess: () => {} };
@@ -112,16 +114,18 @@ function check(name: string, ok: boolean, detail: string) {
   idb.set('B', { time: 80, version: '1.0.0', ghost: run(80).ghost });
   local.set('rally.best.B', JSON.stringify({ time: 80, splits: [], version: '1.0.0' }));
   await loadGhosts();
-  check('old ghost moved', idb.has('A') && !inLocal('A').ghost && inLocal('A').time === 90 && loadRecord(stage('A'))?.ghost?.frames[0] === 90, 'out of localStorage, still loaded');
-  check('ghost read at startup', loadRecord(stage('B'))?.ghost?.frames[0] === 80, 'from IndexedDB');
+  check('old ghost moved', idb.has('A') && !inLocal('A').ghost && inLocal('A').time === 90 && loadRecord(stage('A'), 1)?.ghost?.frames[0] === 90, 'out of localStorage, still loaded');
+  check('ghost read at startup', loadRecord(stage('B'), 1)?.ghost?.frames[0] === 80, 'from IndexedDB');
 
-  saveRecord(stage('C'), run(70));
-  check('new ghost', !inLocal('C').ghost && idb.has('C') && loadRecord(stage('C'))?.ghost?.frames[0] === 70, 'only the time in localStorage');
+  saveRecord(stage('C'), 1, run(70));
+  check('new ghost', !inLocal('C').ghost && idb.has('C') && loadRecord(stage('C'), 1)?.ghost?.frames[0] === 70, 'only the time in localStorage');
+  saveRecord(stage('C'), 2, run(50));
+  check('a faster class', loadRecord(stage('C'), 1)?.ghost?.frames[0] === 70 && loadRecord(stage('C'), 2)?.ghost?.frames[0] === 50, 'leaves the class 1 record and ghost alone');
   local.set('rally.best.C', JSON.stringify({ time: 69, splits: [], version: '1.0.0' }));
-  check("another run's ghost", loadRecord(stage('C'))?.time === 69 && !loadRecord(stage('C'))?.ghost, 'not shown');
+  check("another run's ghost", loadRecord(stage('C'), 1)?.time === 69 && !loadRecord(stage('C'), 1)?.ghost, 'not shown');
 
   refuse = true;
-  saveRecord(stage('D'), run(60));
+  saveRecord(stage('D'), 1, run(60));
   await new Promise((r) => setTimeout(r, 0));
   check('IndexedDB refuses', !!inLocal('D').ghost, 'ghost kept in localStorage');
 }
@@ -165,7 +169,7 @@ function check(name: string, ok: boolean, detail: string) {
     return sentKeys.sort().join();
   };
   const keys = (...k: string[]) => k.sort().join();
-  const all = keys('career', recordKey(first!), recordKey(whole));
+  const all = keys('career', recordKey(first!, 1), recordKey(whole, 1));
   const expect = (name: string, got: string, want: string) => check(name, got === want, got || 'nothing');
 
   store(first!, 90);
@@ -183,7 +187,11 @@ function check(name: string, ok: boolean, detail: string) {
   await sync();
   check('offline', syncStatus().phase === 'failed', syncStatus().phase);
   offline = false;
-  expect('sent when back online', await sync(), recordKey(first!));
+  expect('sent when back online', await sync(), recordKey(first!, 1));
+
+  localStorage.setItem(`rally.best.${first!.name}:2`, JSON.stringify({ time: 60, splits: [], version: first!.version }));
+  expect('a class 2 record', await sync(), recordKey(first!, 2));
+  check('beats no class 1 record', (JSON.parse(server.get(recordKey(first!, 1))!.stamped[0]) as StageRecord).time === 85, 'both kept on the server');
 
   // The daily bonus waits for this: saved on an old career, it would replace a newer one on the server.
   offline = true;
@@ -192,7 +200,7 @@ function check(name: string, ok: boolean, detail: string) {
   const upToDate = await caughtUp();
   check('caught up only when the server answers', !behind && upToDate, `offline ${behind}, online ${upToDate}`);
 
-  server.set(recordKey(second!), { stamped: [JSON.stringify({ time: 70, splits: [], version: second!.version }), 1], seq: ++seq });
+  server.set(recordKey(second!, 1), { stamped: [JSON.stringify({ time: 70, splits: [], version: second!.version }), 1], seq: ++seq });
   await sync();
   check("another device's record", !!localStorage.getItem(`rally.best.${second!.name}`), 'imported');
   expect('not sent back', await sync(), '');
@@ -207,7 +215,7 @@ function check(name: string, ok: boolean, detail: string) {
 
   // The restored account's career replaces this device's, so only the records go.
   server.clear();
-  expect('restore sends the records', await sync(() => restore(newSecret())), keys(recordKey(first!), recordKey(second!), recordKey(whole)));
+  expect('restore sends the records', await sync(() => restore(newSecret())), keys(recordKey(first!, 1), recordKey(first!, 2), recordKey(second!, 1), recordKey(whole, 1)));
   server.clear();
   server.set('career', { stamped: [JSON.stringify({ money: 999, garage: {} }), 3], seq: ++seq });
   storeCareer(50);
@@ -219,7 +227,7 @@ function check(name: string, ok: boolean, detail: string) {
   const third = STAGES[2]!;
   const put = (key: string, value: unknown) => server.set(key, { stamped: [JSON.stringify(value), 3], seq: ++seq });
   server.clear();
-  put(recordKey(third), { time: 75, splits: [], version: third.version });
+  put(recordKey(third, 1), { time: 75, splits: [], version: third.version });
   put('career', { money: 555, garage: {} });
   perAnswer = 1;
   storeCareer(50);
@@ -233,7 +241,7 @@ function check(name: string, ok: boolean, detail: string) {
   check('restore fetches every part', restored === 555 && !!localStorage.getItem(`rally.best.${third.name}`), `${restored} kr`);
 
   const fourth = STAGES[3]!;
-  put(recordKey(fourth), { time: 76, splits: [], version: fourth.version });
+  put(recordKey(fourth, 1), { time: 76, splits: [], version: fourth.version });
   put('career', { money: 556, garage: {} });
   server.get('career')!.stamped[1] = Date.now() + 1000;
   await syncNow();

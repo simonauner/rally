@@ -67,7 +67,7 @@ export function batches(data: AccountData, maxLength = MAX_BODY_BYTES * 0.75): A
   return parts;
 }
 
-/** Best run on a stage. The ghost has the same shape as GhostData in physics/ghost.ts. */
+/** Best run on a stage in a car class. The ghost has the same shape as GhostData in physics/ghost.ts. */
 export interface StageRecord {
   time: number;
   splits: number[];
@@ -93,14 +93,15 @@ export function isStageRecord(value: unknown): value is StageRecord {
 }
 
 /**
- * The key for the best run on a stage. The version epoch is included (major and recordsSince, see
- * StageDef), so records from different stage versions are never compared with each other.
+ * The key for the best run on a stage in a car class (Tier in career/career.ts). The version epoch is included
+ * (major and recordsSince, see StageDef), so records from different stage versions are never compared with each
+ * other. Class 1 has the key from before records were kept per class, so those records count as class 1.
  */
-export const recordKey = (stage: { name: string; version: string; recordsSince: string }) =>
-  `best:${stage.name}:${stage.version.split('.')[0]}:${stage.recordsSince}`;
+export const recordKey = (stage: { name: string; version: string; recordsSince: string }, tier: 1 | 2) =>
+  `best:${stage.name}:${stage.version.split('.')[0]}:${stage.recordsSince}${tier === 1 ? '' : `:${tier}`}`;
 
 /** A whole special stage is named after its first and last part, with a dash between them. */
-const RECORD_KEY = /^best:[\p{L}\p{N} _–-]{1,40}:\d{1,4}:\d{1,4}\.\d{1,4}\.\d{1,4}$/u;
+const RECORD_KEY = /^best:[\p{L}\p{N} _–-]{1,40}:\d{1,4}:\d{1,4}\.\d{1,4}\.\d{1,4}(:2)?$/u;
 
 function parseRecord(value: string): StageRecord | null {
   if (value.length > MAX_VALUE_LENGTH) return null;

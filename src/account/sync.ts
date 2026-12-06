@@ -64,9 +64,12 @@ export function account(): AccountState {
 
 export const syncStatus = () => ({ phase, syncedAt: readState()?.syncedAt ?? null });
 
+/** Every record there can be: each stage in each car class. */
+const SLOTS = () => [...STAGES, ...FULL_STAGES].flatMap((stage) => ([1, 2] as const).map((tier) => [stage, tier] as const));
+
 /**
- * What the device has that the server lacks, by the marks of what it has: the best time per stage (under the key
- * for the stage's version epoch) and the career. Only these are written out, since a record with its ghost is large.
+ * What the device has that the server lacks, by the marks of what it has: the best time per stage and car class
+ * (under the key for the stage's version epoch) and the career. Only these are written out, since a record with its ghost is large.
  */
 function unsentData(sent: Marks) {
   const data: AccountData = {};
@@ -76,9 +79,9 @@ function unsentData(sent: Marks) {
     data[CAREER_KEY] = [JSON.stringify(career), updatedAt];
     marks[CAREER_KEY] = updatedAt;
   }
-  for (const stage of [...STAGES, ...FULL_STAGES]) {
-    const r = loadRecord(stage);
-    const key = recordKey(stage);
+  for (const [stage, tier] of SLOTS()) {
+    const r = loadRecord(stage, tier);
+    const key = recordKey(stage, tier);
     if (r && sent[key] !== r.time) {
       data[key] = [JSON.stringify(r), Date.now()];
       marks[key] = r.time;
@@ -92,12 +95,12 @@ function importData(changes: AccountData) {
   const incomingCareer = changes[CAREER_KEY];
   const career = careerOf(incomingCareer);
   if (incomingCareer && career && incomingCareer[1] > loadCareer().updatedAt) saveCareer(career, incomingCareer[1]);
-  for (const stage of [...STAGES, ...FULL_STAGES]) {
-    const incoming = changes[recordKey(stage)];
-    const local = loadRecord(stage);
+  for (const [stage, tier] of SLOTS()) {
+    const key = recordKey(stage, tier);
+    const incoming = changes[key];
+    const local = loadRecord(stage, tier);
     const record = recordOf(incoming);
-    const key = recordKey(stage);
-    if (incoming && record && replaces(key, incoming, local ? [JSON.stringify(local), 0] : undefined)) saveRecord(stage, record);
+    if (incoming && record && replaces(key, incoming, local ? [JSON.stringify(local), 0] : undefined)) saveRecord(stage, tier, record);
   }
 }
 
