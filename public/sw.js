@@ -13,6 +13,9 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Audio elements fetch in ranges, and the partial (206) answer can't be put in a cache: the failed put
+  // failed the whole request, so the sound clips never played. Ranges go to the network as usual.
+  if (request.headers.has('range')) return;
   if (!url.pathname.startsWith(new URL('assets/', self.registration.scope).pathname)) return;
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
