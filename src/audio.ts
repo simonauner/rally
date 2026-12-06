@@ -138,8 +138,9 @@ const RECIRCULATED = 0.25;
 export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Ljung 1600 S': SMALL_FOUR,
   'Corbeau 1.6 GT': SMALL_FOUR,
-  // Road car: turbo but no anti-lag.
-  'Kvarn 240 Turbo': { ...BIG_FOUR, turbo: { level: 0.075, hz: [800, 7600], hiss: 0.125, blowoff: [0.27, 0.35] }, crackle: 3.65 },
+  // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
+  // follows the boost, and a whistle almost too faint to hear.
+  'Kvarn 240 Turbo': { ...BIG_FOUR, turbo: { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] }, crackle: 3.65 },
   // The Group A cars' turbos, tuned by ear on sound.html.
   'Henry 2.0 Turbo 4x4': { ...RALLY_FOUR, turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.49, 0.45] }, crackle: 5 },
   'Hoshi 2.0 4WD': { ...RALLY_FOUR, turbo: { level: 0.09, hz: [1000, 9750], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 5 },
