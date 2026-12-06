@@ -694,7 +694,7 @@ const RUNOUT_EXTRA = 160;
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
 const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
 /** The stages whose heights come from Lantmäteriet's laser scan; the rest have EU-DEM. */
-const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN]);
+const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE]);
 const elevationCredit = (parts: RealStagePart[]) => (LIDAR.has(parts) ? 'höjd © Lantmäteriet (CC BY 4.0)' : 'höjd EU-DEM, Copernicus');
 /** Per row: the cover at each offset left and right, then the tree height, the broadleaved share and the pines' share, each left and right. */
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
@@ -827,12 +827,12 @@ export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME
 /**
  * Vännäs, Sarsjöliden and Kolksele from Rally Sweden in two parts each (see real/vannas.ts, real/sarsjoliden.ts,
  * real/kolksele.ts), driven on gravel in autumn. Holmbäck is run at dusk. Vännäs 1.2.0: heights from Lantmäteriet's
- * laser scan and the stretch through the forest at the start moved onto the track beside it. Sarsjöliden 1.2.0: heights
- * from the laser scan.
+ * laser scan and the stretch through the forest at the start moved onto the track beside it. Sarsjöliden and Kolksele 1.2.0:
+ * heights from the laser scan.
  */
 export const [STAGE_HAKNAS, STAGE_GRANLUNDSBERGET] = realStages('Vännäs i Rally Sweden', VANNAS, 'autumn', [], '1.2.0') as [StageDef, StageDef];
 export const [STAGE_VASTERBACK, STAGE_ONSKANAS] = realStages('Sarsjöliden i Rally Sweden', SARSJOLIDEN, 'autumn', [], '1.2.0') as [StageDef, StageDef];
-export const [STAGE_YTTERKOLKSELE, STAGE_HOLMBACK] = realStages('Kolksele i Rally Sweden', KOLKSELE, 'autumn', [undefined, 'dusk'], '1.1.0') as [
+export const [STAGE_YTTERKOLKSELE, STAGE_HOLMBACK] = realStages('Kolksele i Rally Sweden', KOLKSELE, 'autumn', [undefined, 'dusk'], '1.2.0') as [
   StageDef,
   StageDef,
 ];
