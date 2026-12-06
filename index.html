@@ -85,6 +85,10 @@
       #menu.solid, #menu.solid.side { background: linear-gradient(160deg, #cfe3ee, #a9c3a0); }
       /* The main menu shows the corner with the cars (menuScene.ts) behind it. */
       body.menu-scene #menu.solid, html[data-photo] #menu.solid { background: none; }
+      /* The stage's picture behind its loading screen. Blurred until no pixel of the small menu picture shows, and larger than its clipping
+         frame so the blur's faded edge is outside the screen. Fixed, so a scrolling #menu neither scrolls it nor grows by it. */
+      #menu .backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
+      #menu .backdrop::before { content: ''; position: absolute; inset: -80px; background: var(--img) center / cover; filter: blur(32px); }
       /* Above #menu (z-index 2000). */
       #menu-cars-mute { position: fixed; left: 12px; top: 12px; z-index: 2001; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #fff; border: none; border-radius: 50%; background: #000000d9; cursor: pointer; }
       #menu-cars-mute[hidden] { display: none; }

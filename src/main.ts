@@ -23,6 +23,7 @@ import { BRAKE_AMBIENT, Car } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
 import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
 import { pickStage, stagePreviewHtml, stageTitle } from './stageMenu';
+import { stageImage } from './images';
 import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
 import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly';
 import { weekOf } from './account/protocol';
@@ -413,7 +414,7 @@ async function main() {
   const stageHeading = stageTitle(stageDef, champ ? championshipById(champ.id)! : party?.championship ?? undefined, champ ? champ.leg : party?.championship ? party.leg : -1);
   const loading = choice === 'test'
     ? showLoading(`${t('Laddar', 'Loading')}: ${tn(stageDef.name)}`)
-    : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather));
+    : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather), '', stageImage(stageDef.name));
   let hideLoading: (() => void) | null = loading.hide;
   await loading.status(t('Bygger vägen…', 'Building the road…'));
   const stage = new Stage(stageDef);

@@ -422,9 +422,9 @@ function randomTip(): string {
 
 /**
  * Loading screen covering the game, with `body` (e.g. the stage card) under the spinner, so it shows above the map. `status` changes the line
- * by the spinner and waits until it is visible; `hide` removes the screen.
+ * by the spinner and waits until it is visible; `hide` removes the screen. `image` (the stage's picture) fills the screen behind it, blurred.
  */
-export function showLoading(title: string, body = '', subtitle = ''): { status: (text: string) => Promise<void>; hide: () => void } {
+export function showLoading(title: string, body = '', subtitle = '', image?: string): { status: (text: string) => Promise<void>; hide: () => void } {
   const el = root();
   leaving = null;
   const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${randomTip()}</div>`;
@@ -434,6 +434,7 @@ export function showLoading(title: string, body = '', subtitle = ''): { status: 
   el.innerHTML = body
     ? `<div class="panel">${head}<div class="body">${body}</div></div><div class="panel aside"><h1>${t('Laddar', 'Loading')}</h1>${loading}</div>`
     : `<div class="panel">${head}${loading}</div>`;
+  if (image) el.insertAdjacentHTML('afterbegin', `<i class="backdrop" style="--img: url('${image}')"></i>`);
   el.style.display = 'flex';
   const text = el.querySelector('.loading > span:last-child')!;
   return {
