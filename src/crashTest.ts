@@ -1,0 +1,89 @@
+// Dev-only page (crash.html): click a car to hit it there from the camera's direction, to see how it dents and
+// what falls off without driving into something. Only the drawn damage: the car's damage numbers are untouched.
+import * as THREE from 'three/webgpu';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Car } from './physics/car';
+import { CARS } from './physics/params';
+import { FlatWorld } from './physics/specs';
+import { CarMesh, loadCarModel } from './render/carMesh';
+import { applyLight, LIGHTS } from './render/lighting';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = $<HTMLCanvasElement>('view');
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: new URLSearchParams(location.search).has('webgl') });
+await renderer.init();
+renderer.shadowMap.enabled = true;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+camera.position.set(-4, 1.6, -5);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 0.4, 0);
+const hemi = new THREE.HemisphereLight();
+const sun = new THREE.DirectionalLight();
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.normalBias = 0.04; // as in the game (main.ts)
+sun.position.set(5, 10, -6);
+const floor = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 0.1, 64), new THREE.MeshToonMaterial({ color: 0x8f9396 }));
+floor.position.y = -0.05;
+floor.receiveShadow = true;
+const holder = new THREE.Group();
+scene.add(hemi, sun, floor, holder);
+applyLight(scene, hemi, sun, LIGHTS.day);
+scene.fog = null;
+
+const resize = () => {
+  renderer.setPixelRatio(devicePixelRatio);
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+};
+resize();
+addEventListener('resize', resize);
+
+const carSelect = $<HTMLSelectElement>('car');
+carSelect.innerHTML = CARS.map((m, i) => `<option value="${i}">${m.make().name}</option>`).join('');
+let car: Car;
+let mesh: CarMesh | null = null;
+const show = async () => {
+  const model = CARS[+carSelect.value]!;
+  await loadCarModel(model);
+  if (model !== CARS[+carSelect.value]) return; // another car was picked while this one loaded
+  car = new Car(model.make(), new FlatWorld('asphalt'));
+  // Settle on the suspension so the wheels end up right; handbrake only, as in the showroom (carSelect.ts).
+  for (let i = 0; i < 480; i++) car.step(1 / 240, { throttle: 0, brake: 0, steer: 0, handbrake: 1 });
+  holder.clear();
+  mesh = new CarMesh(car, model);
+  mesh.addTo(holder);
+  mesh.setLamps(false, car.lamps, false);
+};
+carSelect.onchange = show;
+await show();
+$('repair').onclick = () => mesh?.repair();
+
+const force = $<HTMLInputElement>('force');
+const showForce = () => ($('forceOut').textContent = `${force.value} Ns`);
+force.oninput = showForce;
+showForce();
+
+const ray = new THREE.Raycaster();
+ray.params.Line.threshold = 0; // the panels' shut lines must not catch the click
+let down = { x: 0, y: 0 };
+canvas.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY }));
+canvas.addEventListener('pointerup', (e) => {
+  if (!mesh || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return; // a drag turns the camera
+  ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
+  const hit = ray.intersectObject(holder)[0];
+  if (!hit) return;
+  const toLocal = car.quat.clone().invert();
+  mesh.applyDamage([
+    { local: hit.point.sub(car.pos).applyQuaternion(toLocal), normal: ray.ray.direction.clone().applyQuaternion(toLocal), impulse: +force.value, kind: 'object' },
+  ]);
+});
+
+renderer.setAnimationLoop(() => {
+  controls.update();
+  mesh?.update();
+  renderer.render(scene, camera);
+});
