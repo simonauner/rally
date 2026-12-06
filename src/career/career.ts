@@ -238,10 +238,10 @@ export const UPGRADES: Upgrade[] = [
     group: 'Fjädring',
     name: 'Ställbara gasstötdämpare',
     price: 2500,
-    effect: t('Dämpningen ställs i garaget: mjuk för gropig grus och snö, hård för jämna vägar', 'Damping set in the garage: soft for rough gravel and snow, hard for smooth roads'),
+    effect: t('Dämpningen ställs i garaget: mjuk för krön och svackor, hård för jämna vägar', 'Damping set in the garage: soft for crests and dips, hard for smooth roads'),
     settings: [
       { name: t('Medel', 'Medium'), effect: t('+15 % dämpning', '+15% damping') },
-      { name: t('Mjuk', 'Soft'), effect: t('+5 % dämpning: följer gropar och krön', '+5% damping: follows bumps and crests') },
+      { name: t('Mjuk', 'Soft'), effect: t('+5 % dämpning: följer krön och svackor', '+5% damping: follows crests and dips') },
       { name: t('Hård', 'Hard'), effect: t('+25 % dämpning: kränger och nickar mindre', '+25% damping: less roll and pitch') },
     ],
     apply: (p, s) => {
@@ -256,7 +256,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Fjädring',
     name: 'Sportfjädrar',
     price: 2000,
-    effect: t('+12 % fjäderkonstant', '+12% spring rate'),
+    effect: t('12 % styvare fjädrar: kränger och dyker mindre, slår igenom mer sällan efter krön', '12% stiffer springs: less roll and dive, bottoms out less often after crests'),
     apply: (p) => {
       p.susp = { ...p.susp, kFront: p.susp.kFront * 1.12, kRear: p.susp.kRear * 1.12 };
     },
@@ -644,11 +644,11 @@ export const UPGRADES: Upgrade[] = [
     group: 'Fjädring',
     name: 'Justerbara coilovers',
     price: 8000,
-    effect: t('+10 % fjäderkonstant. Dämpningen ställs i garaget: mjuk för gropig grus och snö, hård för jämna vägar', '+10% spring rate. Damping set in the garage: soft for rough gravel and snow, hard for smooth roads'),
+    effect: t('10 % styvare fjädrar. Dämpningen ställs i garaget: mjuk för krön och svackor, hård för jämna vägar', '10% stiffer springs. Damping set in the garage: soft for crests and dips, hard for smooth roads'),
     // A spring's rate is fixed; only the damping is adjustable, as on the real thing.
     settings: [
       { name: t('Medel', 'Medium'), effect: t('+20 % dämpning', '+20% damping') },
-      { name: t('Mjuk', 'Soft'), effect: t('+5 % dämpning: följer gropar och krön', '+5% damping: follows bumps and crests') },
+      { name: t('Mjuk', 'Soft'), effect: t('+5 % dämpning: följer krön och svackor', '+5% damping: follows crests and dips') },
       { name: t('Hård', 'Hard'), effect: t('+35 % dämpning: kränger och nickar mindre', '+35% damping: less roll and pitch') },
     ],
     apply: (p, s) => {
