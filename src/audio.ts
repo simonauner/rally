@@ -116,11 +116,12 @@ const FIVE: EngineSound = {
 const RALLY_FOUR: EngineSound = { ...BIG_FOUR, crackle: 0.8 };
 
 /**
- * The Henry's four is harder-edged: more of the firing frequency's second to fourth harmonics, midway between
- * BIG_FOUR and a recording of the original held on its limiter, where they are 0.7, 0.3 and 0.15 of it. The values
- * are those that come out so after the distortion.
+ * The Henrys' fours are harder-edged: the firing frequency's second to fourth harmonics come out of the distortion
+ * at 0.5, 0.2 and 0.12 of it. A recording of the 1800's original pulling past has them at 0.5, 0.2 and 0.17, and one
+ * of the turbo's original held on its limiter at 0.7, 0.3 and 0.15.
  */
 const HENRY_EDGE: Record<number, number> = { 8: 0.63, 12: 0.27, 16: 0.1 };
+const HENRY_FOUR: EngineSound = { ...BIG_FOUR, harmonic: (k) => HENRY_EDGE[k] ?? BIG_FOUR.harmonic(k) };
 
 /** The turbo's sound at this boost: the factory one, blended towards the big one as the boost is raised. */
 function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
@@ -148,8 +149,11 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
   // follows the boost, and a whistle almost too faint to hear.
   'Kvarn 240 Turbo': { ...BIG_FOUR, turbo: { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] }, crackle: 3.65 },
+  // Carburettors and no turbo to muffle the exhaust: more rasp and intake howl as it strains towards the limiter,
+  // some 3–4 dB more at 1–2 kHz from 6,500 rpm. Set by ear; the recording stops at 5,650 rpm.
+  'Henry 1800 RS': { ...HENRY_FOUR, rasp: [0.25, 0.1, 1], intake: [0.01, 0.04, 0.5] },
   // The Group A cars' turbos, tuned by ear on sound.html.
-  'Henry 2.0 Turbo 4x4': { ...RALLY_FOUR, harmonic: (k) => HENRY_EDGE[k] ?? BIG_FOUR.harmonic(k), turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.49, 0.45] }, crackle: 5 },
+  'Henry 2.0 Turbo 4x4': { ...HENRY_FOUR, turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.49, 0.45] }, crackle: 5 },
   'Hoshi 2.0 4WD': { ...RALLY_FOUR, turbo: { level: 0.09, hz: [1000, 9750], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 5 },
   'Volpe 2.0 Turbo 16V': { ...RALLY_FOUR, turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.51, 0.4] }, crackle: 5 },
   'Brenner 5T Coupé': FIVE,
