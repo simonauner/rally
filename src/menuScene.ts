@@ -5,6 +5,7 @@ import { driveAlongRoad, turnAt } from './physics/autopilot';
 import { Car } from './physics/car';
 import { CARS } from './physics/params';
 import { lightAt } from './physics/lightAt';
+import { TREE_TOP } from './physics/world';
 import { type Light, START_S, Stage, type StageDef } from './physics/stage';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { Dust } from './render/dust';
@@ -21,6 +22,11 @@ const RUN_IN = 150;
 const RUN_OUT = 220;
 /** Road built beyond what the cars drive, so its ends lie out of view. */
 const VIEW = 200;
+/** The camera sees the road this far before and after the corner with no tree in front of it (m). */
+const CLEAR = 60;
+/** A tree hides what lies within this of its trunk, and reaches this high at scale 1: the birches' crowns, the tallest (m). */
+const CROWN = 3;
+const CROWN_TOP = 1.4 * TREE_TOP;
 
 // Lucide's volume-2 and volume-x (lucide-static 1.81.0, ISC).
 export const icon = (paths: string) =>
@@ -95,8 +101,6 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
     const gravel = stage.surfaces.slice(s - 60, s + 60).every((x) => x === surface);
     if (gravel && Math.abs(turnAt(stage, s)) > Math.abs(turnAt(stage, corner))) corner = s;
   }
-  // Only the corner and the start, where the car selector parks: the whole stage takes seconds to build.
-  scene.add(buildStage(stage, [[corner - RUN_IN - VIEW, corner + RUN_OUT + VIEW], [0, START_S + VIEW]]));
   const apex = stage.poseAt(corner);
   const a = stage.poseAt(corner - 30);
   const b = stage.poseAt(corner + 30);
@@ -105,6 +109,20 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   const look = new THREE.Vector3(apex.x, apexY + 1, apex.z);
   camera.position.set(apex.x + out.x * 42, 0, apex.z + out.y * 42);
   camera.position.y = Math.max(apexY, stage.heightAt(camera.position.x, camera.position.z)) + 22;
+  // The camera stands in the forest, whose tallest trees reach up past it: none is drawn between it and the corner.
+  const eye = camera.position;
+  for (let s = corner - CLEAR; s <= corner + CLEAR; s += 2) {
+    const p = stage.poseAt(s);
+    const [dx, dz, dy] = [p.x - eye.x, p.z - eye.z, stage.heightAt(p.x, p.z) - eye.y];
+    for (const t of stage.trunks) {
+      // The point on the line of sight nearest the tree, seen from above.
+      const k = Math.min(1, Math.max(0, ((t.x - eye.x) * dx + (t.z - eye.z) * dz) / (dx * dx + dz * dz)));
+      const beside = Math.hypot(t.x - eye.x - dx * k, t.z - eye.z - dz * k);
+      if (beside < CROWN && t.y + CROWN_TOP * (t.tall ?? t.scale) > eye.y + dy * k) t.hidden = true;
+    }
+  }
+  // Only the corner and the start, where the car selector parks: the whole stage takes seconds to build.
+  scene.add(buildStage(stage, [[corner - RUN_IN - VIEW, corner + RUN_OUT + VIEW], [0, START_S + VIEW]]));
   // The light follows the player's clock unless given otherwise; re-read every time the menu is shown.
   let precipitation: Precipitation | null = null;
   let shownLight: Light = 'day';
