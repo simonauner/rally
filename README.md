@@ -72,7 +72,7 @@ look of the stage changes, retake the photos: run `npm run menu:photos` and open
 
 All stages are real roads (`src/physics/real/`): special stages from Rally Sweden (snow, and three driven as
 autumn gravel), Royal Rally of Scandinavia (gravel) and Midnattssolsrallyt in Södermanland (gravel), split into stages of 2.7–6 km and named after places along
-the road. Each championship ends with one of its stages driven backwards ("baklänges"). The geometry comes from OpenStreetMap and the elevation from EU-DEM, or for Rally Sweden's stages, Värmskog, Gårdsjö, Colins, Träfors and Stensjön from the road surface in
+the road. Each championship ends with one of its stages driven backwards ("baklänges"). The geometry comes from OpenStreetMap and the elevation from EU-DEM, or for Rally Sweden's stages, Värmskog, Gårdsjö, Colins, Träfors, Stensjön and Lövhöjden from the road surface in
 Lantmäteriet's laser-scanned terrain model (see `tools/stages/README.md`).
 
 | Championship | Class | Special stage | Stages |
