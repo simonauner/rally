@@ -812,7 +812,11 @@ async function main() {
   const showFinish = async () => {
     if (race) return showPartyFinish(race);
     if (champ) {
-      const next = await championshipLegDone(champ, timer.time, resultHtml(timer, previousBest), damageAtFinish ?? readDamage(), (d) => showCar(model, d));
+      const next = await championshipLegDone(champ, timer.time, resultHtml(timer, previousBest), damageAtFinish ?? readDamage(), (d) => {
+        // The turntable takes over the renderer, so the stage's sound would hang on its last frame. Every way out reloads the page.
+        sound.close();
+        return showCar(model, d);
+      });
       return 'tyre' in next ? goToNextLeg(next.tyre) : goToCareer(next.prize);
     }
     const finishMenu = showMenu<'again' | 'menu'>({
