@@ -694,7 +694,7 @@ const RUNOUT_EXTRA = 160;
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
 const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
 /** The stages whose heights come from Lantmäteriet's laser scan; the rest have EU-DEM. */
-const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE, VARMSKOG, GARDSJO]);
+const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE, VARMSKOG, GARDSJO, COLINS]);
 const elevationCredit = (parts: RealStagePart[]) => (LIDAR.has(parts) ? 'höjd © Lantmäteriet (CC BY 4.0)' : 'höjd EU-DEM, Copernicus');
 /** Per row: the cover at each offset left and right, then the tree height, the broadleaved share and the pines' share, each left and right. */
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
@@ -814,7 +814,8 @@ export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Vär
 /** Gårdsjö and Colins in two parts each (see real/gardsjo.ts, real/colins.ts). The first part is run at dawn. */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
 export const [STAGE_BOTTEN, STAGE_RANNSJON] = realStages(`Gårdsjö ${ROYAL}`, GARDSJO, 'summer', ['dawn'], '1.4.0') as [StageDef, StageDef];
-export const [STAGE_LARSSATER, STAGE_STOR_JANGEN] = realStages(`Colins ${ROYAL}`, COLINS, 'summer') as [StageDef, StageDef];
+// 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
+export const [STAGE_LARSSATER, STAGE_STOR_JANGEN] = realStages(`Colins ${ROYAL}`, COLINS, 'summer', [], '1.4.0') as [StageDef, StageDef];
 /** Royal Forest in four parts (see real/royalForest.ts). */
 export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = realStages(`Royal Forest ${ROYAL}`, ROYAL_FOREST, 'summer') as [
   StageDef,
@@ -1035,7 +1036,8 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.2.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false, '1.2.0'),
-  fullStage(`Colins ${ROYAL}`, COLINS, false),
+  // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
+  fullStage(`Colins ${ROYAL}`, COLINS, false, '1.2.0'),
   // 1.1.0: laser heights and a redrawn end, as its parts. 1.2.0: widths.
   fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true, '1.2.0'),
   // 1.1.0: laser heights and redrawn stretches, as its parts. 1.2.0: widths.
