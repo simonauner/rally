@@ -694,7 +694,7 @@ const RUNOUT_EXTRA = 160;
 /** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
 const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
 /** The stages whose heights come from Lantmäteriet's laser scan; the rest have EU-DEM. */
-const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE, VARMSKOG, GARDSJO, COLINS]);
+const LIDAR = new Set<RealStagePart[]>([BYGDSILJUM, BACK, ANDERSVATTNET, VASTERVIK, VANNAS, SARSJOLIDEN, KOLKSELE, VARMSKOG, GARDSJO, COLINS, TRAFORS]);
 const elevationCredit = (parts: RealStagePart[]) => (LIDAR.has(parts) ? 'höjd © Lantmäteriet (CC BY 4.0)' : 'höjd EU-DEM, Copernicus');
 /** Per row: the cover at each offset left and right, then the tree height, the broadleaved share and the pines' share, each left and right. */
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
@@ -853,7 +853,8 @@ export const [STAGE_SALSJON, STAGE_BAKSJON, STAGE_GRASJON, STAGE_SVARTANA] = rea
 export const [STAGE_VASTANA, STAGE_GORANSTORP] = realStages(`Lövhöjden ${ROYAL}`, LOVHOJDEN, 'summer', [undefined, 'dusk'], '1.1.0') as [StageDef, StageDef];
 
 /** Träfors, the shakedown stage of Royal Rally 2026, in two parts (see real/trafors.ts). Ölmskog is run at dusk. */
-export const [STAGE_SANDA, STAGE_OLMSKOG] = realStages(`Träfors ${ROYAL}`, TRAFORS, 'summer', [undefined, 'dusk'], '1.1.0') as [StageDef, StageDef];
+// 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
+export const [STAGE_SANDA, STAGE_OLMSKOG] = realStages(`Träfors ${ROYAL}`, TRAFORS, 'summer', [undefined, 'dusk'], '1.2.0') as [StageDef, StageDef];
 
 /**
  * Västervik from Rally Sweden in five parts (see real/vastervik.ts). Lustigkulla is run at dawn and Ristråsk at dusk.
@@ -1051,7 +1052,8 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Lövhöjden ${ROYAL}`, LOVHOJDEN, false),
   // 1.2.0: laser heights, as its parts.
   fullStage('Västervik i Rally Sweden', VASTERVIK, true, '1.2.0'),
-  fullStage(`Träfors ${ROYAL}`, TRAFORS, false),
+  // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
+  fullStage(`Träfors ${ROYAL}`, TRAFORS, false, '1.2.0'),
   fullStage(`Dremo ${MIDNIGHT_SUN}`, DREMO, false),
   fullStage(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, false),
   fullStage(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, false),
