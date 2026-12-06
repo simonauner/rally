@@ -24,6 +24,8 @@ const SAMPLES = 20;
 /** On the start line: brakes on. Brake at 0.2, not more: above it the automatic gearbox puts a standing car in reverse. */
 /** How long GO is shown; the count-go animation in index.html lasts as long. */
 export const GO_MS = 1000;
+/** The last part of the finish window is counted down as big as the start. */
+const CLOSING_COUNT_MS = 5_000;
 export const HOLD: Input = { throttle: 0, brake: 0.2, steer: 0, handbrake: 1 };
 
 interface Ghost {
@@ -54,6 +56,8 @@ export class PartyRace {
   readonly leaderSplits: number[] = [];
   /** Called when the room changes, e.g. to redraw the results. */
   onRoom: (room: RoomView) => void = () => {};
+  /** Called when the first driver is in and the finish window opens. */
+  onClosing: () => void = () => {};
 
   constructor(
     readonly client: PartyClient,
@@ -213,7 +217,7 @@ export class PartyRace {
     return progressLine(markers.sort((a, b) => a.s - b.s || Number(a.me) - Number(b.me)), this.finishS);
   }
 
-  /** The big text in the middle: waiting and the countdown. */
+  /** The big text in the middle: waiting, the countdown, and the last seconds before the finish closes for those still driving. */
   private banner(now: number) {
     if (this.over) return '';
     if (this.goAt === null) {
@@ -223,6 +227,8 @@ export class PartyRace {
     const left = this.goAt - now;
     if (left > 0) return `<div class="count">${Math.ceil(left / 1000)}</div>`;
     if (left > -GO_MS) return `<div class="count go">${t('KÖR!', 'GO!')}</div>`;
+    const closing = this.done || this.finishBy === null ? Infinity : this.finishBy - now;
+    if (closing > 0 && closing <= CLOSING_COUNT_MS) return `<div class="count">${Math.ceil(closing / 1000)}</div>`;
     return '';
   }
 
@@ -239,8 +245,10 @@ export class PartyRace {
   private receive(r: RoomView) {
     const now = performance.now();
     if (r.phase === 'racing' && r.leg === this.leg) {
-      // Taken again on every view, so it follows the server's clock rather than drifting with this one.
-      this.goAt = now + r.startInMs!;
+      // Taken again on every view until the start, so it follows the server's clock rather than drifting with this one.
+      // Not after it: the view then says 0, which would move the start to now (GO again, and the leader's splits off).
+      if (this.goAt === null || r.startInMs! > 0) this.goAt = now + r.startInMs!;
+      if (this.finishBy === null && r.finishInMs !== null) this.onClosing();
       this.finishBy = r.finishInMs === null ? null : now + r.finishInMs;
     }
     if (r.nextInMs !== null) this.nextAt = now + r.nextInMs;

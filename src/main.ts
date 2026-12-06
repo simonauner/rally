@@ -500,6 +500,7 @@ async function main() {
   let showGhost = !party;
   const leadersEl = document.getElementById('leaders')!;
   const race = party ? new PartyRace(party.client, party.leg, scene, car.params, stage.finish, timer.splitAt) : null;
+  if (race) race.onClosing = () => sound.startBeep(3);
   /** Gave up the party stage from the pause menu; the car stays where it is. */
   let retired = false;
   /** The distance along the stage last frame, to notice a new lap on a loop. */
@@ -1050,7 +1051,7 @@ async function main() {
     const along = stage.project(car.pos.x, car.pos.z).s;
     sound.crowd(stage.crowdAt(along));
     race?.update(car, along);
-    // A beep with each new number and GO, solo or party (both draw them in #party).
+    // A beep with each new number and GO, solo or party (both draw them in #party); the numbers before a party's finish closes too.
     const shown = countdownEl.querySelector('.count')?.textContent ?? '';
     if (shown !== lastCount) {
       lastCount = shown;
