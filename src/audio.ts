@@ -98,12 +98,17 @@ const BOXER: EngineSound = {
   crackle: 4.55,
 };
 
-/** Inline five: firing frequency at 2.5 times rpm and a clear once-per-rev rumble below. */
+/**
+ * Inline five: firing frequency at 2.5 times rpm, a clear once-per-rev rumble below, and the howl above: the
+ * firing frequency's second to fourth harmonics, midway between the first tuning and a recording from inside the
+ * car, where they are 0.7, 0.5 and 0.4 of it. The values are those that come out so after the distortion.
+ */
+const FIVE_HOWL: Record<number, number> = { 5: 1, 10: 0.56, 15: 0.31, 20: 0.24 };
 const FIVE: EngineSound = {
   ...BIG_FOUR,
-  harmonic: (k) => (k === 5 ? 1 : k === 10 ? 0.35 : k % 5 === 0 ? 0.4 / k : k === 2 || k === 3 ? 0.08 : 0.02),
-  // Tuned by ear on sound.html.
-  turbo: { level: 0.03, hz: [800, 5950], hiss: 0.235, blowoff: [0.66, 0.3] },
+  harmonic: (k) => FIVE_HOWL[k] ?? (k % 5 === 0 ? 0.4 / k : k === 2 || k === 3 ? 0.08 : 0.02),
+  // Tuned by ear on sound.html, but for the blow-off's length: a recording has a chirp of 25–85 ms at each shift.
+  turbo: { level: 0.03, hz: [800, 5950], hiss: 0.235, blowoff: [0.66, 0.1] },
   crackle: 5,
 };
 
