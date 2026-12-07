@@ -1,5 +1,5 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
-import { applyUpgrades, buyCar, buyLivery, buyPaint, LIVERIES, liveryPrice, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
+import { applyUpgrades, buyCar, buyPaint, isWorks, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
 import { sourcesOf, afterLeg, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
@@ -233,12 +233,17 @@ const CAR = 'Kvarn 240 GL';
   check('paint: factory paint is free', !('paint' in factory.garage[CAR]!) && factory.money === painted.money, `${factory.money} kr`);
   const t2 = { ...c, garage: { ...c.garage, 'Sora 2.0 Turbo': { upgrades: {} } } };
   check('paint: class 2 costs double', (buyPaint(t2, 'Sora 2.0 Turbo', gold.color) as typeof c).money === c.money - 2 * gold.price, 'doubled');
-  check('livery: one per car', CARS.every((m) => !!LIVERIES[m.make().name]) && Object.keys(LIVERIES).length === CARS.length, `${Object.keys(LIVERIES).length} liveries`);
-  const dressed = buyLivery(painted, CAR) as typeof c;
-  check('livery: bought', dressed.garage[CAR]!.livery === true && dressed.money === painted.money - liveryPrice(CAR) && buyLivery(dressed, CAR) === 'maxed' && buyLivery({ ...c, money: 0 }, CAR) === 'poor' && isCareerState(dressed), `${dressed.money} kr`);
-  const over = buyPaint(dressed, CAR, PAINTS[0]!.color) as typeof c;
-  const back = buyLivery(over, CAR) as typeof c;
-  check('livery: painted over, put back free', over.garage[CAR]!.livery === false && back.garage[CAR]!.livery === true && back.money === over.money && buyPaint(back, CAR, PAINTS[0]!.color) !== 'maxed', `${back.money} kr`);
+  // Works cars: sold in their livery as they are, with no paint and no parts.
+  const works = CARS.filter((m) => m.livery).map((m) => m.make().name);
+  const V = 'Volpe 2.0 Turbo 16V';
+  const withV = { ...c, garage: { ...c.garage, [V]: { upgrades: {} } } };
+  const vStock = CARS.find((m) => m.make().name === V)!.make();
+  check('works: the rally-built cars wear their livery', works.join() === 'Henry 2.0 4x4 Grp A,Hoshi 2.0 4WD Grp A,Volpe 2.0 Turbo 16V,Brenner 5T Coupé' && works.every(isWorks) && !isWorks(CAR) && CARS.every((m) => !m.livery || m.paint === m.livery().paint), works.join(', '));
+  check('works: no paint and no parts', buyPaint(withV, V, gold.color) === 'unknown' && upgradesFor(V).length === 0 && buyUpgrade(withV, V, 'ecu') === 'unknown' && JSON.stringify(applyUpgrades(vStock, { ecu: 1, lightweight: 1 })) === JSON.stringify(vStock), 'refused');
+  // Liveries were once sold for any car, painted over or not; parts and paint once fitted a works car.
+  const sold = migrateCareer({ ...c, garage: { [CAR]: { upgrades: {}, livery: true, paint: gold.color }, 'Sora 2.0 Turbo': { upgrades: {}, livery: false }, [V]: { upgrades: { ecu: 2, bigturbo: 1, lightrear: 1 }, paint: gold.color, livery: true } } });
+  const back = c.money + 40_000 + 80_000 + (80_000 + 2 * gold.price + 6000 + 18_000 + 6000);
+  check('works: sold liveries, and paint and parts on a works car, are refunded', sold.money === back && JSON.stringify(sold.garage) === JSON.stringify({ [CAR]: { upgrades: {}, paint: gold.color }, 'Sora 2.0 Turbo': { upgrades: {} }, [V]: { upgrades: {} } }) && migrateCareer(sold) === sold && isCareerState(sold), `${c.money} → ${sold.money} kr`);
   check('livery: sanitized', !isCareerState({ ...c, garage: { [CAR]: { upgrades: {}, livery: 1 } } }), 'rejected');
   check('paint: sanitized', [-1, 0x1000000, 1.5, '#fff'].every((paint) => !isCareerState({ ...c, garage: { [CAR]: { upgrades: {}, paint } } })), 'rejected');
 }
@@ -311,7 +316,7 @@ const CAR = 'Kvarn 240 GL';
     return `${u.championships.join(',')} | ${u.cars.join(',')}`;
   };
   check('new unlocks: the next championship, nothing on a repeat win', opened(newCareer(), withWin(newCareer(), tier1[0]!)) === `${tier1[1]!.id} | Kvarn 240 Turbo,Corbeau 1.6 GT` && opened(firstThree, withWin(firstThree, tier1[0]!, 'hard')) === ' | ', opened(newCareer(), withWin(newCareer(), tier1[0]!)));
-  check('new unlocks: class 2 opens its first championship and its cars', opened(almost, firstThree) === 'tallmoklassikern,forsrallyt | Ljung 2000 16V,Henry 1800 RS,Henry 2.0 Turbo 4x4', opened(almost, firstThree));
+  check('new unlocks: class 2 opens its first championship and its cars', opened(almost, firstThree) === 'tallmoklassikern,forsrallyt | Ljung 2000 16V,Henry 1800 RS', opened(almost, firstThree));
   const tall = tier2[0]!;
   check('unlock hint: first in class names class 1', unlockHint(newCareer(), tall) === 'vinn Vinterrallyt' && unlockHint(almost, tall) === 'vinn Vinterrallyt' && unlockHint(allOne, tier2[1]!) === `vinn ${tall.name}` && unlockHint(newCareer(), CHAMPIONSHIPS[1]!) === 'vinn Skogsrallyt', unlockHint(newCareer(), tall));
   // The dealer's hint counts the championships that really open class 2, in the order they are listed.
@@ -322,10 +327,13 @@ const CAR = 'Kvarn 240 GL';
   const allTwo = tier2.reduce((c, ch) => withWin(c, ch), allOne);
   const allTwoHarder = tier2.reduce((c, ch, i) => withWin(c, ch, i ? 'medium' : 'hard'), allOne);
   const harder = (n: number) => tier2.slice(0, n).reduce((c, ch, i) => withWin(c, ch, i ? 'medium' : 'hard'), allOne);
-  check('late cars: Hoshi and Volpe after three class 2 championships on medium or hard', carUnlocked(allOne, 'Henry 2.0 Turbo 4x4') && !carUnlocked(allOne, 'Volpe 2.0 Turbo 16V') && !carUnlocked(harder(2), 'Hoshi 2.0 4WD') && !carUnlocked(allTwo, 'Volpe 2.0 Turbo 16V') && carUnlocked(harder(3), 'Volpe 2.0 Turbo 16V') && carUnlocked(harder(3), 'Hoshi 2.0 4WD') && !carUnlocked(almost, 'Hoshi 2.0 4WD'), `${tier2.length} championships in class 2`);
-  check('late cars: Sora and Brenner after six', !carUnlocked(harder(5), 'Brenner 5T Coupé') && !carUnlocked(withWin(harder(5), tier2[5]!, 'easy'), 'Sora 2.0 Turbo') && carUnlocked(allTwoHarder, 'Brenner 5T Coupé') && carUnlocked(allTwoHarder, 'Sora 2.0 Turbo') && carUnlockHint('Sora 2.0 Turbo').includes('6'), carUnlockHint('Sora 2.0 Turbo'));
+  const hard = (n: number) => tier2.slice(0, n).reduce((c, ch) => withWin(c, ch, 'hard'), allOne);
+  const [H, HO, GA] = ['Henry 2.0 Turbo 4x4', 'Hoshi 2.0 4WD', 'Henry 2.0 4x4 Grp A'];
+  check('late cars: the road-going Henry and Hoshi after three class 2 championships on medium or hard', carUnlocked(allOne, 'Henry 1800 RS') && !carUnlocked(allOne, H) && !carUnlocked(harder(2), HO) && !carUnlocked(allTwo, H) && carUnlocked(harder(3), H) && carUnlocked(harder(3), HO) && !carUnlocked(harder(3), GA) && !carUnlocked(almost, HO), `${tier2.length} championships in class 2`);
+  check('late cars: Sora after six', !carUnlocked(harder(5), 'Sora 2.0 Turbo') && !carUnlocked(withWin(harder(5), tier2[5]!, 'easy'), 'Sora 2.0 Turbo') && carUnlocked(allTwoHarder, 'Sora 2.0 Turbo') && carUnlockHint('Sora 2.0 Turbo').includes('6'), carUnlockHint('Sora 2.0 Turbo'));
+  check('late cars: the rally-built ones after six on hard', ['Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé', GA, 'Hoshi 2.0 4WD Grp A'].every((car) => !carUnlocked(allTwoHarder, car) && !carUnlocked(hard(5), car) && carUnlocked(hard(6), car) && isWorks(car)) && carUnlockHint(GA).endsWith('på svår') && !carUnlockHint(H).endsWith('på svår'), carUnlockHint(GA));
   const names = CARS.map((m) => m.make().name);
-  check('class 2: seven cars', names.filter((n) => tierOf(n) === 2).length === 7 && names.every((n) => tierOf(n) === 1 || tierOf(n) === 2), names.map((n) => `${n} ${tierOf(n)}`).join(', '));
+  check('class 2: nine cars', names.filter((n) => tierOf(n) === 2).length === 9 && names.every((n) => tierOf(n) === 1 || tierOf(n) === 2), names.map((n) => `${n} ${tierOf(n)}`).join(', '));
   const T2 = 'Henry 2.0 Turbo 4x4';
   const rich = buyCar(buyCar({ ...newCareer(), money: 200_000 }, T2) as ReturnType<typeof newCareer>, CAR) as ReturnType<typeof newCareer>;
   const own = upgradesFor(T2).map((u) => u.id);
@@ -338,15 +346,15 @@ const CAR = 'Kvarn 240 GL';
   check('class 2: parts take effect', built.mass === base.mass - 50 + 10 && built.gearbox.shiftTime < base.gearbox.shiftTime && built.brake.handbrake > base.brake.handbrake && built.engine.inertia < base.engine.inertia && built.gripScale > base.gripScale, `${base.mass} → ${built.mass} kg`);
   // Parts by drivetrain, engine and car.
   const has = (car: string, id: string) => upgradesFor(car).some((u) => u.id === id);
-  const B = 'Brenner 5T Coupé';
+  const B = 'Hoshi 2.0 4WD';
   const fit =
     !has(B, 'platelsd') && has('Henry 1800 RS', 'platelsd') && has(B, 'centerdiff') && !has('Henry 1800 RS', 'centerdiff') &&
     has('Hoshi 2.0 4WD', 'antilag') && !has('Ljung 2000 16V', 'antilag') && has('Ljung 2000 16V', 'throttles') && !has(B, 'throttles') &&
-    has(B, 'bigturbo') && has(B, 'kevlar') && !has('Sora 2.0 Turbo', 'bigturbo');
+    upgradesFor('Brenner 5T Coupé').length === 0;
   const single = (id: string, car: string) => CARS.map((m) => m.make().name).filter((n) => has(n, id)).join() === car;
   const fitMore =
     has('Kvarn 240 Turbo', 'wastegate') && !has(CAR, 'wastegate') && !has('Henry 2.0 Turbo 4x4', 'wastegate') &&
-    single('headers', 'Sora 2.0 Turbo') && single('shortfinal', 'Hoshi 2.0 4WD') && single('lightrear', 'Volpe 2.0 Turbo 16V') && single('sequential', 'Ljung 2000 16V');
+    single('headers', 'Sora 2.0 Turbo') && single('shortfinal', 'Hoshi 2.0 4WD') && single('sequential', 'Ljung 2000 16V');
   check('single-car and turbo parts in class 1', fitMore, upgradesFor('Kvarn 240 Turbo').map((u) => u.id).join(', '));
   check('class 2: parts by car', fit, upgradesFor(B).map((u) => u.id).join(', '));
   // Parts by drivetrain and the single-car parts added for the rest of the cars.
@@ -393,7 +401,7 @@ const CAR = 'Kvarn 240 GL';
   check(
     'settings: wastegate, engine map, anti-roll bars and plate diff',
     gLow.engine.turbo!.bar < gMid.engine.turbo!.bar && gMid.engine.turbo!.bar < gHigh.engine.turbo!.bar && gLow.engine.turbo!.spool < gHigh.engine.turbo!.spool &&
-      ecuSoft.engine.curveNm[2]! < ecuStd.engine.curveNm[2]! && Math.max(...ecuHard.engine.curveNm) > Math.max(...ecuStd.engine.curveNm) &&
+      ecuSoft.engine.curveNm[2]! < ecuStd.engine.curveNm[2]! && ecuHard.engine.curveNm.at(-1)! > ecuStd.engine.curveNm.at(-1)! &&
       arbFront.susp.arbFront > arbBoth.susp.arbFront && arbFront.susp.arbRear === kStock.susp.arbRear && arbRear.susp.arbRear > arbBoth.susp.arbRear &&
       lsdSoft.diff.lock < lsdHard.diff.lock,
     `boost ${gLow.engine.turbo!.bar.toFixed(2)}–${gHigh.engine.turbo!.bar.toFixed(2)} bar`,
@@ -430,10 +438,6 @@ const CAR = 'Kvarn 240 GL';
   );
   const stale = migrateCareer({ ...newCareer(), garage: { [B]: { upgrades: { platelsd: 1, dogbox: 1 } } } });
   check('parts that no longer fit are refunded', stale.money === START_MONEY + 7000 && JSON.stringify(stale.garage[B]!.upgrades) === '{"dogbox":1}' && migrateCareer(stale) === stale, `${stale.money} kr`);
-  const bBase = CARS.find((m) => m.make().name === B)!.make();
-  const quattro = applyUpgrades(bBase, Object.fromEntries(upgradesFor(B).map((u) => [u.id, 1])));
-  const peak = (p: typeof bBase) => Math.max(...p.engine.curveNm);
-  check('brenner fully built', quattro.mass === bBase.mass - 140 + 10 && peak(quattro) > peak(bBase) * 1.5 && quattro.frontShare < bBase.frontShare && applyUpgrades(bBase, { platelsd: 1 }).diff.lock === bBase.diff.lock && quattro.engine.turbo!.antilag > 0 && quattro.engine.turbo!.spool > bBase.engine.turbo!.spool, `${peak(bBase)} → ${Math.round(peak(quattro))} Nm, ${quattro.mass} kg`);
   // The same time just under class 1 gold earns silver in class 2; gold there needs 8 % faster.
   const g1 = STAGE_TARGETS.Grinsbol![0];
   const gold1 = prizeFor('Grinsbol', g1 - 2, 1);
@@ -527,7 +531,7 @@ const CAR = 'Kvarn 240 GL';
 
 {
   // Names that stay Swedish in the data (saved in the history) need English in EN_NAMES, or tn() shows them in Swedish.
-  const saved = [...UPGRADES.flatMap((u) => [u.name, u.group]), ...PAINTS.map((p) => p.name), ...Object.values(LIVERIES).map((l) => l.name), ...CHAMPIONSHIPS.map((c) => c.name), ...MEDALS.map((m) => m.name), 'Veckans utmaning', 'Du'];
+  const saved = [...UPGRADES.flatMap((u) => [u.name, u.group]), ...PAINTS.map((p) => p.name), ...CHAMPIONSHIPS.map((c) => c.name), ...MEDALS.map((m) => m.name), 'Veckans utmaning', 'Du'];
   const missing = saved.filter((n) => !(n in EN_NAMES));
   check('language: every saved name has an English one', missing.length === 0, missing.join(', ') || `${saved.length} names`);
 }

@@ -155,6 +155,9 @@ function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
 /** How loud a recirculating valve's blow-off is next to one venting to the air: a soft whoosh in the intake. */
 const RECIRCULATED = 0.25;
 
+const HENRY_TURBO: EngineSound = { ...HENRY_FOUR, turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.49, 0.45] }, crackle: 5 };
+const HOSHI_TURBO: EngineSound = { ...RALLY_FOUR, turbo: { level: 0.09, hz: [1000, 9750], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 5 };
+
 /** Exported for the sound test page (sound.html), which tunes it live. */
 export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Ljung 1600 S': SMALL_FOUR,
@@ -166,8 +169,11 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // Stand-in until there is a recording of a sixteen-valve four: the nearest engine measured, also unblown and revving past 7,500.
   'Ljung 2000 16V': HENRY_1800,
   // The Group A cars' turbos, tuned by ear on sound.html.
-  'Henry 2.0 Turbo 4x4': { ...HENRY_FOUR, turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.49, 0.45] }, crackle: 5 },
-  'Hoshi 2.0 4WD': { ...RALLY_FOUR, turbo: { level: 0.09, hz: [1000, 9750], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 5 },
+  // shortcut: the road-going Henry and Hoshi sound like their Group A versions; give them muffled turbos once tuned by ear.
+  'Henry 2.0 Turbo 4x4': HENRY_TURBO,
+  'Henry 2.0 4x4 Grp A': HENRY_TURBO,
+  'Hoshi 2.0 4WD': HOSHI_TURBO,
+  'Hoshi 2.0 4WD Grp A': HOSHI_TURBO,
   'Volpe 2.0 Turbo 16V': { ...RALLY_FOUR, turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.51, 0.4] }, crackle: 5 },
   'Brenner 5T Coupé': FIVE,
   'Sora 2.0 Turbo': BOXER,

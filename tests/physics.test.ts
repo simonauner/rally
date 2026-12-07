@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { Car, LAMP_BROKEN } from '../src/physics/car';
-import { CARS, kvarn240, kvarn240Turbo, henryTurbo4x4 } from '../src/physics/params';
+import { CARS, kvarn240, kvarn240Turbo, henryGrpA } from '../src/physics/params';
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { tierOf } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
@@ -72,14 +72,15 @@ for (const m of CARS) {
   check(`specs: ${p.name}`, s.zeroTo100 < 15 && s.topSpeedKmh > 150 && s.topSpeedKmh < 250, `${(s.powerKw * 1.36).toFixed(0)} hp, 0-100 ${s.zeroTo100.toFixed(1)} s, ${s.topSpeedKmh.toFixed(0)} km/h`);
 }
 
-// Class 2 is a clear step up: 3.5–5 kg/hp (the Volpe is at its real weight) and quicker to 100 than every class 1 car.
+// Class 2 is a clear step up: from 3.7 kg/hp for the works cars at their real weights, up to 6 for the four-wheel-drive
+// road cars, and quicker to 100 than every class 1 car.
 {
   const all = CARS.map((m) => ({ p: m.make(), tier: tierOf(m.make().name) }));
   const specs = all.map(({ p, tier }) => ({ name: p.name, tier, s: carSpecs(p), kgHp: p.mass / (carSpecs(p).powerKw * 1.36) }));
   const two = specs.filter((x) => x.tier === 2);
   const slowestTwo = Math.max(...two.map((x) => x.s.zeroTo100));
   const fastestOne = Math.min(...specs.filter((x) => x.tier === 1).map((x) => x.s.zeroTo100));
-  check('class 2: step up', two.length === 7 && two.every((x) => x.kgHp > 3.5 && x.kgHp < 5) && slowestTwo < fastestOne - 1, two.map((x) => `${x.name} ${x.kgHp.toFixed(1)} kg/hp, ${x.s.zeroTo100.toFixed(1)} s`).join(' · '));
+  check('class 2: step up', two.length === 9 && two.every((x) => x.kgHp > 3.5 && x.kgHp < 6) && slowestTwo < fastestOne - 1, two.map((x) => `${x.name} ${x.kgHp.toFixed(1)} kg/hp, ${x.s.zeroTo100.toFixed(1)} s`).join(' · '));
 }
 
 // Centre diff: the base split when the axles turn equally fast, and more torque to the rear when the front axle spins.
@@ -89,7 +90,7 @@ for (const m of CARS) {
   const [f1, r1] = splitDiff(1000, 60, 50, d, 0.4);
   const [l, r] = splitDiff(800, 50, 50, d);
   check('centre diff', f0 === 400 && r0 === 600 && f1 < 400 && r1 > 600 && f1 + r1 === 1000 && l === 400 && r === 400, `equal ${f0}/${r0}, front axle spinning ${f1}/${r1}`);
-  const awd = henryTurbo4x4();
+  const awd = henryGrpA();
   const s = carSpecs(awd);
   const fixed = carSpecs({ ...awd, centerDiff: undefined });
   check('four-wheel drive: quickest off the line', s.zeroTo100 < carSpecs(kvarn240Turbo()).zeroTo100 - 2 && Math.abs(s.zeroTo100 - fixed.zeroTo100) < 1, `0–100 ${s.zeroTo100.toFixed(1)} s (fixed split ${fixed.zeroTo100.toFixed(1)} s)`);
@@ -624,7 +625,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
 
 // 16b. Turbo: boost builds after applying throttle, drops when lifting, and anti-lag holds it.
 {
-  const p = henryTurbo4x4();
+  const p = henryGrpA();
   const torqueAfter = (antilag: number, offFor: number) => {
     const d = new Drivetrain({ ...p.engine, turbo: { ...p.engine.turbo!, antilag } }, p.gearbox);
     d.autoShift = false;

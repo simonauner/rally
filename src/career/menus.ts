@@ -19,11 +19,8 @@ import {
   applyUpgrades,
   sponsorsOf,
   buyCar,
-  buyLivery,
   buyPaint,
-  LIVERIES,
-  liveryOf,
-  liveryPrice,
+  isWorks,
   buyUpgrade,
   PAINTS,
   paintPrice,
@@ -104,10 +101,8 @@ function ownedModels(career: CareerState): CarModel[] {
     sponsors: () => sponsorsOf(loadCareer().career.garage[nameOf(m)]!.upgrades),
     // Read when the car is built, like the upgrades, so a new paint shows up immediately.
     get paint() {
-      const owned = loadCareer().career.garage[nameOf(m)];
-      return liveryOf(owned, nameOf(m))?.paint ?? owned?.paint ?? m.paint;
+      return loadCareer().career.garage[nameOf(m)]?.paint ?? m.paint;
     },
-    livery: () => liveryOf(loadCareer().career.garage[nameOf(m)], nameOf(m)),
   }));
 }
 
@@ -304,10 +299,10 @@ export async function careerMenu(
     notices = notices.filter((_, i) => toasts[i]!());
     if (c === "toast") {
       saveNew("championships", ["vinterrallyt", "tallmoklassikern", "ljunghedsrallyt", "israllyt"]);
-      saveNew("cars", ["Kvarn 240 Turbo", "Ljung 2000 16V", "Henry 1800 RS", "Henry 2.0 Turbo 4x4"]);
+      saveNew("cars", ["Kvarn 240 Turbo", "Ljung 2000 16V", "Henry 1800 RS"]);
       notices = [
         ...noticesOf({ championships: ["vinterrallyt"], cars: ["Kvarn 240 Turbo"] }, 0),
-        ...noticesOf({ championships: ["tallmoklassikern", "ljunghedsrallyt", "israllyt"], cars: ["Ljung 2000 16V", "Henry 1800 RS", "Henry 2.0 Turbo 4x4"] }, 75000),
+        ...noticesOf({ championships: ["tallmoklassikern", "ljunghedsrallyt", "israllyt"], cars: ["Ljung 2000 16V", "Henry 1800 RS"] }, 75000),
       ];
     }
     message = "";
@@ -563,6 +558,7 @@ async function garage(pick: Pick) {
       const car = nameOf(m);
       const career = loadCareer().career;
       const parts = upgradesFor(car);
+      if (isWorks(car)) return t("fabriksbyggd tävlingsbil", "works-built rally car");
       return `${parts.filter((u) => levelOf(career, car, u.id)).length}/${parts.length} ${t("delar monterade", "parts fitted")}`;
     },
   });
@@ -573,10 +569,12 @@ async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
   for (;;) {
     const career = loadCareer().career;
     const groups = [...new Set(upgradesFor(car).map((u) => u.group))];
+    const works = isWorks(car);
     const group = await showMenu<string>({
       title: car,
       subtitle: cash(formatMoney(career.money)),
       side: true,
+      body: works ? `<div class="ahead">${t("Fabriksbyggd tävlingsbil: den körs som den är, utan delar eller omlackering.", "Works-built rally car: it is driven as it is, with no parts or repaint.")}</div>` : "",
       items: [
         ...groups.map((g) => {
           const parts = upgradesFor(car).filter((u) => u.group === g);
@@ -586,11 +584,15 @@ async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
             value: g,
           };
         }),
-        {
-          label: t("Lack", "Paint"),
-          detail: tn(liveryOf(career.garage[car], car)?.name ?? PAINTS.find((p) => p.color === career.garage[car]?.paint)?.name ?? t("fabrikslack", "factory paint")),
-          value: "paint",
-        },
+        ...(works
+          ? []
+          : [
+              {
+                label: t("Lack", "Paint"),
+                detail: tn(PAINTS.find((p) => p.color === career.garage[car]?.paint)?.name ?? t("fabrikslack", "factory paint")),
+                value: "paint",
+              },
+            ]),
         { label: t("← Tillbaka", "← Back"), value: "" },
       ],
       cancel: "",
@@ -671,45 +673,28 @@ async function adjust(model: CarModel, u: Upgrade, preview: (m: CarModel) => voi
 const swatch = (color: number) =>
   `<span style="display:inline-block;width:0.9em;height:0.9em;margin-right:0.5em;vertical-align:-0.1em;border-radius:2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,0.25);background:#${color.toString(16).padStart(6, "0")}"></span>`;
 
-/** The car's livery and paint colours: cosmetic only. The highlighted choice is shown on the turntable. */
+/** The car's paint colours: cosmetic only. The highlighted choice is shown on the turntable. */
 async function paints(model: CarModel, preview: (m: CarModel) => void) {
   const car = nameOf(model);
   const factory = CARS.find((m) => nameOf(m) === car)!.paint;
-  const livery = LIVERIES[car];
-  const LIVERY = 100;
   let message = "";
   let chosen: number | undefined;
   for (;;) {
     const career = loadCareer().career;
     const owned = career.garage[car];
-    const current = owned?.livery ? LIVERY : (owned?.paint ?? null);
+    const current = owned?.paint ?? null;
     const choices = [{ name: t("Fabrikslack", "Factory paint"), color: null, price: 0 }, ...PAINTS.map((p) => ({ ...p, price: paintPrice(car, p) }))];
-    // Paid once: putting the livery back after painting over it is free.
-    const liveryCost = owned?.livery === undefined ? liveryPrice(car) : 0;
     const pick = await showMenu<number>({
       title: t("Lack", "Paint"),
-      initial: chosen ?? (current === LIVERY ? LIVERY : choices.findIndex((p) => p.color === current)),
+      initial: chosen ?? choices.findIndex((p) => p.color === current),
       onSelect: (v) => {
-        if (v === LIVERY) preview({ ...model, paint: livery!.paint, livery: () => livery });
-        else if (v >= 0) preview({ ...model, paint: choices[v]!.color ?? factory, livery: () => undefined });
+        if (v >= 0) preview({ ...model, paint: choices[v]!.color ?? factory });
         else preview(model);
       },
       subtitle: `${car} · ${cash(formatMoney(career.money))}`,
       side: true,
       body: message,
       items: [
-        ...(livery
-          ? [
-              {
-                label: swatch(livery.paint) + tn(livery.name),
-                note: t("Tävlingsdekor med ränder och huvudsponsor", "Competition livery with stripes and a main sponsor"),
-                detail: current === LIVERY ? t("på bilen", "on the car") : liveryCost ? formatMoney(liveryCost) : t("köpt", "bought"),
-                value: LIVERY,
-                denied: () => buyLivery(career, car) === "poor" && poor(liveryCost),
-                confirm: current === LIVERY || !liveryCost ? undefined : () => buyFor(liveryCost),
-              },
-            ]
-          : []),
         ...choices.map((p, i) => ({
           label: swatch(p.color ?? factory) + tn(p.name),
           detail: p.color === current ? t("lackerad", "painted") : p.price ? formatMoney(p.price) : t("gratis", "free"),
@@ -723,8 +708,8 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
     });
     if (pick < 0) return preview(model);
     chosen = pick;
-    const p = pick === LIVERY ? { name: livery!.name, price: liveryCost } : choices[pick]!;
-    const result = pick === LIVERY ? buyLivery(career, car) : buyPaint(career, car, choices[pick]!.color);
+    const p = choices[pick]!;
+    const result = buyPaint(career, car, p.color);
     if (typeof result === "object") {
       commit(result);
       if (p.price) coins();
@@ -732,7 +717,7 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
     message = buyMessage(
       result,
       p.price,
-      `<div class="ahead">${car} ${t("har nu", "now has")} ${pick === LIVERY ? `${t("tävlingsdekoren", "the livery")} ${tn(p.name)}` : tn(p.name).toLowerCase()}.</div>`,
+      `<div class="ahead">${car} ${t("har nu", "now has")} ${tn(p.name).toLowerCase()}.</div>`,
     );
   }
 }

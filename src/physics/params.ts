@@ -450,14 +450,16 @@ export function henry1800(): CarParams {
 }
 
 /**
- * Class 2: a fictional four-door saloon from around 1990 with four-wheel drive and a big turbo, a Group A
- * car. Mass distribution and wheelbase 2.608 m follow the original (4.468 × 1.697 × 1.359 m); the body's box, the
- * track (1.43 m) and the wheels (0.30 m) follow the model, which is 4.39 × 1.67 × 1.33 m.
- * Lots of grip and the most power, but heavy and sluggish low down; forgiving but hard to slide.
+ * Class 2: a fictional four-door saloon from around 1990 with four-wheel drive and a big turbo, in Group A trim.
+ * The engine (300 hp at 6,500 rpm, 408 Nm at 4,500, limiter at 7,600, 1.6 bar), the 34/66 torque split and the top
+ * speed (some 217 km/h at 7,500 rpm in top) follow the Group A original; so does the wheelbase, 2.608 m. The body's
+ * box, the track (1.43 m) and the wheels (0.30 m) follow the model, which is 4.39 × 1.67 × 1.33 m.
+ * So does the weight, 1,150 kg. Revs high and sends most of its torque to the rear; sluggish below 3,000 rpm.
+ * shortcut: the weight distribution is not published and stays as the model's axles give it; adjust if a figure turns up.
  */
-export function henryTurbo4x4(): CarParams {
+export function henryGrpA(): CarParams {
   const p = kvarn240();
-  const mass = 1230;
+  const mass = 1150;
   const wheelbase = 2.608;
   const zF = wheelbase * 0.42;
   const zR = -wheelbase * 0.58;
@@ -465,7 +467,7 @@ export function henryTurbo4x4(): CarParams {
   const y = R - 0.55 + 0.125;
   return {
     ...p,
-    name: 'Henry 2.0 Turbo 4x4',
+    name: 'Henry 2.0 4x4 Grp A',
     mass,
     inertia: boxInertia(mass, 4.468, 1.697, 1.359, 0.8),
     cgHeight: 0.52,
@@ -484,32 +486,57 @@ export function henryTurbo4x4(): CarParams {
     brake: { total: 5600, bias: 0.64, handbrake: 3800, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { ...p.steer, rate: 2.0, centerRate: 3.4 },
     diff: { lock: 0.4, preload: 60 },
-    // Rear-biased torque split like a Group A car, and a viscous centre diff.
-    frontShare: 0.4,
+    // 34/66 as in the original: an epicyclic centre diff with a viscous coupling.
+    frontShare: 0.34,
     centerDiff: { lock: 0.5, preload: 100 },
     engine: {
       idleRpm: 950,
-      limiterRpm: 6800,
-      curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 5000, 6000, 6800, 7200],
-      curveNm: [100, 120, 170, 260, 330, 360, 370, 340, 280, 220],
+      limiterRpm: 7600,
+      curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 4500, 5000, 6000, 6500, 7000, 7600, 8000],
+      curveNm: [100, 125, 200, 290, 360, 400, 408, 400, 345, 323, 290, 245, 200],
       engineBrakeNm: 65,
       inertia: 0.2,
       clutchLockRpm: 2600,
       launchRpm: 4500,
-      // The Group A cars ran around 1.5 bar before the 1995 restrictors.
-      turbo: { spool: 0.6, offBoost: 0.6, antilag: 0, bar: 1.5 },
+      turbo: { spool: 0.6, offBoost: 0.6, antilag: 0, bar: 1.6 },
     },
     gearbox: {
       ratios: [3.2, 2.2, 1.65, 1.3, 1.06, 0.88],
       reverse: 3.3,
-      // 4.5 with the 0.32 m wheels the car had before: the same road speed in every gear.
-      final: 4.22,
+      final: 4.5,
       efficiency: 0.88,
-      upshiftRpm: 6500,
-      downshiftRpm: 3600,
+      upshiftRpm: 7200,
+      downshiftRpm: 4000,
       shiftTime: 0.18,
     },
-    gauges: { rpmMax: 8000, rpmRed: 6750, speedMin: 20, speedMax: 220 },
+    gauges: { rpmMax: 8000, rpmRed: 7500, speedMin: 20, speedMax: 220 },
+  };
+}
+
+/**
+ * Class 2: the same saloon as it left the factory. Engine (220 hp at 6,000 rpm, 290 Nm at 3,500), weight, the
+ * five-speed gearbox and its 3.62 final drive follow the road-going original; fully built in the garage it gets
+ * close to the Group A car.
+ * shortcut: suspension, brakes and tyres are the Group A car's, the turbo's 0.7 bar is the original engine
+ * family's, and the torque curve between its two published points is estimated.
+ */
+export function henryTurbo4x4(): CarParams {
+  const p = henryGrpA();
+  const mass = 1290;
+  return {
+    ...p,
+    name: 'Henry 2.0 Turbo 4x4',
+    mass,
+    inertia: boxInertia(mass, 4.468, 1.697, 1.359, 0.8),
+    engine: {
+      ...p.engine,
+      limiterRpm: 6500,
+      curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 5000, 6000, 6500, 6900],
+      curveNm: [100, 125, 200, 265, 290, 288, 278, 258, 235, 200],
+      turbo: { ...p.engine.turbo!, bar: 0.7 },
+    },
+    gearbox: { ...p.gearbox, ratios: [3.61, 2.08, 1.36, 1.0, 0.83], final: 3.62, upshiftRpm: 6200, downshiftRpm: 3600 },
+    gauges: { rpmMax: 8000, rpmRed: 6500, speedMin: 20, speedMax: 240 },
   };
 }
 
@@ -523,20 +550,20 @@ const wheelsAt = (y: number, xF: number, xR: number, zF: number, zR: number): Wh
 
 /**
  * Class 2: a fictional rounded Japanese coupé with four-wheel drive and a two-litre turbo, modelled on a
- * Group A car from the mid 90s: 300 hp at 5,600 rpm but 500 Nm already at 3,750, so it pulls
+ * Group A car from the mid 90s: 1,200 kg, 300 hp at 5,600 rpm but 500 Nm already at 3,750, so it pulls
  * hard out of corners but runs out of breath towards the limiter. Long wheelbase and heavy nose: stable at speed
  * but reluctant to turn in; even torque split with a viscous centre diff. The dimensions follow the car's model
  * (blender/hoshi4wd/): 4.35 × 1.78 × 1.30 m, wheelbase 2.535 m, track 1.53 m.
  */
-export function hoshi4wd(): CarParams {
-  const p = henryTurbo4x4();
+export function hoshiGrpA(): CarParams {
+  const p = henryGrpA();
   const mass = 1200;
   const R = 0.305;
   const cg = 0.48;
   const wheelbase = 2.535;
   return {
     ...p,
-    name: 'Hoshi 2.0 4WD',
+    name: 'Hoshi 2.0 4WD Grp A',
     mass,
     // Long body with heavy parts far forward and back: high yaw inertia.
     inertia: boxInertia(mass, 4.35, 1.78, 1.3, 0.86),
@@ -557,15 +584,41 @@ export function hoshi4wd(): CarParams {
     engine: {
       ...p.engine,
       limiterRpm: 7000,
-      // As the Group A car: 500 Nm at 3,750 rpm, 300 hp (here 299, so it stays above 4 kg/hp) at 5,600.
+      turbo: { ...p.engine.turbo!, bar: 1.5 },
+      // As the Group A car: 500 Nm at 3,750 rpm, 300 hp at 5,600.
       curveRpm: [950, 1500, 2500, 3000, 3500, 3750, 4500, 5000, 5600, 6500, 7000, 7400],
-      curveNm: [120, 150, 270, 390, 480, 500, 455, 415, 375, 300, 240, 185],
+      curveNm: [120, 150, 270, 390, 480, 500, 455, 415, 376, 300, 240, 185],
       launchRpm: 4500,
     },
     // The original's close-ratio six-speed dog box; the final drive keeps the top speed at the rev limit as before.
     // Shift up just after peak power, since torque falls steeply above 5,600 rpm.
     gearbox: { ...p.gearbox, ratios: [3.35, 2.56, 2.0, 1.65, 1.37, 1.19], final: 3.33, upshiftRpm: 6300, downshiftRpm: 3600, shiftTime: 0.16 },
     gauges: { rpmMax: 8000, rpmRed: 7000, speedMin: 20, speedMax: 220 },
+  };
+}
+
+/**
+ * Class 2: the same coupé as it left the factory. Engine (242 hp at 6,000 rpm, 305 Nm at 4,000, 0.9 bar), weight,
+ * the five-speed gearbox and its 4.29 final drive follow the road-going original, which does some 239 km/h.
+ * shortcut: suspension, brakes and tyres are the Group A car's, and the torque curve between its two published
+ * points is estimated.
+ */
+export function hoshi4wd(): CarParams {
+  const p = hoshiGrpA();
+  const mass = 1390;
+  return {
+    ...p,
+    name: 'Hoshi 2.0 4WD',
+    mass,
+    inertia: boxInertia(mass, 4.35, 1.78, 1.3, 0.86),
+    engine: {
+      ...p.engine,
+      curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 5000, 6000, 6500, 7000, 7400],
+      curveNm: [110, 140, 215, 275, 298, 305, 300, 283, 255, 225, 190],
+      turbo: { ...p.engine.turbo!, bar: 0.9 },
+    },
+    gearbox: { ...p.gearbox, ratios: [3.38, 1.91, 1.26, 0.92, 0.73], final: 4.29, upshiftRpm: 6600 },
+    gauges: { rpmMax: 8000, rpmRed: 7000, speedMin: 20, speedMax: 260 },
   };
 }
 
@@ -579,7 +632,7 @@ export function hoshi4wd(): CarParams {
  * front and 1.40 m rear, so the tyres sit under the flares.
  */
 export function volpeTurbo(): CarParams {
-  const p = henryTurbo4x4();
+  const p = henryGrpA();
   const mass = 1100;
   const R = 0.3;
   const cg = 0.52;
@@ -631,7 +684,7 @@ export function volpeTurbo(): CarParams {
  * (blender/brenner5t/cast_body.py): 4.40 × 1.80 × 1.41 m with the flares, wheelbase 2.465 m, track 1.538 m, wheels 0.636 m across.
  */
 export function brenner5t(): CarParams {
-  const p = henryTurbo4x4();
+  const p = henryGrpA();
   const mass = 1190;
   const R = 0.318;
   const cg = 0.53;
@@ -688,7 +741,7 @@ export function brenner5t(): CarParams {
  * wheelbase (2.525 m, the original's 2.52), the axles' places and the body's box.
  */
 export function soraTurbo(): CarParams {
-  const p = henryTurbo4x4();
+  const p = henryGrpA();
   const mass = 1240;
   const R = 0.3057;
   const cg = 0.47;
@@ -730,7 +783,7 @@ export function soraTurbo(): CarParams {
       turbo: { ...p.engine.turbo!, bar: 1.07 },
     },
     // The original's five close ratios.
-    gearbox: { ...p.gearbox, ratios: [3.083, 2.062, 1.545, 1.151, 0.825], reverse: 3.416, final: 4.444, upshiftRpm: 7300 },
+    gearbox: { ...p.gearbox, ratios: [3.083, 2.062, 1.545, 1.151, 0.825], reverse: 3.416, final: 4.444, upshiftRpm: 7300, downshiftRpm: 3600 },
     // White dial with black numbers and an orange needle; red zone from 8000 as on the original.
     gauges: {
       rpmMax: 10000,
@@ -749,9 +802,8 @@ export interface Sponsor {
   bg?: string;
 }
 
-/** A racing livery: a base paint with bands along the sides, stripes over the top and a title sponsor. */
+/** A works livery: a base paint with bands along the sides, stripes over the top and a title sponsor. */
 export interface Livery {
-  name: string;
   paint: number;
   /**
    * Bands along the sides, from `from` to `to` (fractions of the length from the nose, default the whole car). `top` and
@@ -779,9 +831,67 @@ export interface CarModel {
   paint: number;
   /** Decals from fitted parts, read when the car is built. Absent outside the career. */
   sponsors?: () => Sponsor[];
-  /** The career's livery, read when the car is built; it also sets `paint`. */
-  livery?: () => Livery | undefined;
+  /**
+   * The works livery of a rally-built car, which also sets `paint`. Such a car is sold as it is: the career neither
+   * repaints it nor fits parts to it.
+   */
+  livery?: () => Livery;
 }
+
+/** The works liveries of the rally-built cars. */
+const HENRY_WORKS: Livery = {
+  paint: 0xf2f2ee,
+  bands: [{ color: '#1d5fa8', top: 0.35, bottom: 0.65, rise: 0.35 }, { color: '#d0141c', top: 0.69, bottom: 0.77, rise: 0.35 }],
+  sponsor: { name: 'SKOGSGAS', fg: '#ffffff', bg: '#1d5fa8' },
+};
+const HOSHI_WORKS: Livery = {
+  paint: 0xf2f2ee,
+  // A green sweep from the headlamp to the windscreen's base, a red crescent under the headlamp, red and green
+  // crescents hugging the front arch, and from the door's rear a red sweep with a green one inside it rising over the
+  // rear arch to the tail lamps.
+  bands: [
+    { color: '#1f9a48', top: 0.3, bottom: 0.55, from: 0.02, to: 0.33, rise: 0.49, flare: -0.17, bend: 0.04 },
+    { color: '#e0202a', top: 0.66, bottom: 0.74, from: 0.6, rise: 0.44, flare: 0.3, bend: -0.15 },
+    { color: '#1f9a48', top: 0.85, bottom: 0.92, from: 0.68, rise: 0.47, flare: 0.18, bend: -0.2 },
+  ],
+  moons: [
+    { color: '#e0202a', z: 1.7, y: 0.1, r: 0.17, cut: [1.76, 0.16, 0.14] },
+    { color: '#e0202a', z: 0.765, y: -0.18, r: 0.52, cut: [1.065, -0.178, 0.4] },
+    { color: '#1f9a48', z: 0.935, y: -0.18, r: 0.45, cut: [1.065, -0.178, 0.4] },
+  ],
+  sponsor: { name: 'HOSHI OIL', fg: '#1f7a3a', bg: '#ffffff' },
+};
+const VOLPE_WORKS: Livery = {
+  paint: 0xf2f2ee,
+  // Red along the top of the sides and over the rear corner; navy and sky blue stripes under it that bend down to the rear wheel arch.
+  bands: [
+    { color: '#d8262f', top: 0, bottom: 0.28 },
+    { color: '#d8262f', top: 0, bottom: 0.6, from: 0.8 },
+    { color: '#14234f', top: 0.32, bottom: 0.37, to: 0.5 },
+    { color: '#14234f', top: 0.32, bottom: 0.37, from: 0.5, to: 0.8, rise: -0.4, bend: -0.1 },
+    { color: '#3fa6dc', top: 0.39, bottom: 0.44, to: 0.5 },
+    { color: '#3fa6dc', top: 0.39, bottom: 0.44, from: 0.5, to: 0.8, rise: -0.4, bend: -0.1 },
+    { color: '#14234f', top: 0.46, bottom: 0.51, to: 0.5 },
+    { color: '#14234f', top: 0.46, bottom: 0.51, from: 0.5, to: 0.8, rise: -0.4, bend: -0.1 },
+    { color: '#3fa6dc', top: 0.53, bottom: 0.58, to: 0.5 },
+    { color: '#3fa6dc', top: 0.53, bottom: 0.58, from: 0.5, to: 0.8, rise: -0.4, bend: -0.1 },
+  ],
+  // Only the hood: the roof stays white.
+  stripes: [
+    { color: '#d8262f', x: 0, w: 0.5, hoodOnly: true },
+    { color: '#14234f', x: 0.3, w: 0.05, hoodOnly: true },
+    { color: '#3fa6dc', x: 0.37, w: 0.05, hoodOnly: true },
+    { color: '#14234f', x: -0.3, w: 0.05, hoodOnly: true },
+    { color: '#3fa6dc', x: -0.37, w: 0.05, hoodOnly: true },
+  ],
+  sponsor: { name: 'ROSSETTO', fg: '#14234f', bg: '#ffffff' },
+};
+const BRENNER_WORKS: Livery = {
+  paint: 0xf2f2ee,
+  bands: [{ color: '#d0141c', top: 0.52, bottom: 0.85, rise: 0.25 }, { color: '#d9a520', top: 0.44, bottom: 0.49, rise: 0.25 }],
+  stripes: [{ color: '#d0141c', x: 0.22, w: 0.1 }, { color: '#d0141c', x: -0.22, w: 0.1 }],
+  sponsor: { name: 'Bergwerk', fg: '#ffffff', bg: '#d0141c' },
+};
 
 /** The cars you can pick before a stage. */
 export const CARS: CarModel[] = [
@@ -821,24 +931,40 @@ export const CARS: CarModel[] = [
     make: henryTurbo4x4,
     body: 'henryTurbo4x4',
     paint: 0x9ca3b4, // blue-tinged silver grey, as the reference car in its usual factory colour
-    blurb: { sv: 'Fyrhjulsdriven turbosedan i Grupp A-stil. Mest effekt och grepp, men tung och seg under 3 000 rpm.', en: 'Four-wheel-drive Group A style turbo saloon. The most power and grip, but heavy and sluggish below 3,000 rpm.' },
+    blurb: { sv: 'Fyrhjulsdriven turbosedan i gatutförande. Mest moment bak och lång utväxling; tung, men svarar bra på trimning.', en: 'Four-wheel-drive turbo saloon in road trim. Most of its torque to the rear and long gearing; heavy, but takes well to tuning.' },
   },
   {
     make: hoshi4wd,
     body: 'hoshi4wd',
     paint: 0xf2f2ee,
-    blurb: { sv: 'Rundad japansk turbocoupé med fyrhjulsdrift. Enormt mellanregister, stabil i fart men trög att vrida in.', en: 'Rounded Japanese turbo coupé with four-wheel drive. Huge mid-range, stable at speed but slow to turn in.' },
+    blurb: { sv: 'Rundad japansk turbocoupé med fyrhjulsdrift, i gatutförande. Stabil i fart och snabbast på raksträckan, men tyngst och trög att vrida in.', en: 'Rounded Japanese turbo coupé with four-wheel drive, in road trim. Stable at speed and the fastest down a straight, but the heaviest and slow to turn in.' },
+  },
+  {
+    make: henryGrpA,
+    body: 'henryTurbo4x4',
+    paint: HENRY_WORKS.paint,
+    livery: () => HENRY_WORKS,
+    blurb: { sv: 'Turbosedanen i Grupp A-utförande. Varvar till 7 600 och skickar två tredjedelar av momentet bak, men seg under 3 000 rpm.', en: 'The turbo saloon in Group A trim. Revs to 7,600 and sends two thirds of its torque to the rear, but sluggish below 3,000 rpm.' },
+  },
+  {
+    make: hoshiGrpA,
+    body: 'hoshi4wd',
+    paint: HOSHI_WORKS.paint,
+    livery: () => HOSHI_WORKS,
+    blurb: { sv: 'Turbocoupén i Grupp A-utförande. Enormt mellanregister och tätstegad sexväxlad låda, stabil i fart men trög att vrida in.', en: 'The turbo coupé in Group A trim. Huge mid-range and a close-ratio six-speed, stable at speed but slow to turn in.' },
   },
   {
     make: volpeTurbo,
     body: 'volpeTurbo',
-    paint: 0xc8141c,
-    blurb: { sv: 'Kantig italiensk halvkombi med kort hjulbas och mer moment bak. Vrider sig villigt, men nervös på krön.', en: 'Boxy Italian hatchback with a short wheelbase and more torque to the rear. Turns in willingly, but nervous over crests.' },
+    paint: VOLPE_WORKS.paint,
+    livery: () => VOLPE_WORKS,
+    blurb: { sv: 'Kantig italiensk halvkombi i Grupp A-utförande, med kort hjulbas och mer moment bak. Varvvillig och vrider sig villigt, men nervös på krön.', en: 'Boxy Italian hatchback in Group A trim, with a short wheelbase and more torque to the rear. Rev-happy and turns in willingly, but nervous over crests.' },
   },
   {
     make: brenner5t,
     body: 'brenner5t',
-    paint: 0xd8d4c8,
+    paint: BRENNER_WORKS.paint,
+    livery: () => BRENNER_WORKS,
     blurb: { sv: 'Femcylindrig turbocoupé med motorn långt fram och låst mittdiff. Stort turbohål och tung nos som understyr.', en: 'Five-cylinder turbo coupé with the engine far forward and a locked centre diff. Big turbo lag and a heavy nose that understeers.' },
   },
   {

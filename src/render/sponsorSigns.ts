@@ -4,9 +4,23 @@
  */
 
 import * as THREE from 'three/webgpu';
-import { LIVERIES } from '../career/career';
 import type { Sponsor } from '../physics/params';
 import type { Stage } from '../physics/stage';
+
+/** The fictional sponsors on the boards; four of them are also the works liveries' title sponsors. */
+const SPONSORS: Sponsor[] = [
+  { name: 'Kvarn Motorsport', fg: '#ffffff', bg: '#1d3f7a' },
+  { name: 'TURBOLAGET', fg: '#ffffff', bg: '#d0141c' },
+  { name: 'Ljungby Bil', fg: '#b8141a', bg: '#f2f2ee' },
+  { name: 'Corbeau Sport', fg: '#ffffff', bg: '#1d3f7a' },
+  { name: 'NORDVOLT', fg: '#ffffff', bg: '#1d3f7a' },
+  { name: 'Nordolja', fg: '#ffffff', bg: '#1b2f6e' },
+  { name: 'SKOGSGAS', fg: '#ffffff', bg: '#1d5fa8' },
+  { name: 'HOSHI OIL', fg: '#1f7a3a', bg: '#ffffff' },
+  { name: 'ROSSETTO', fg: '#14234f', bg: '#ffffff' },
+  { name: 'Bergwerk', fg: '#ffffff', bg: '#d0141c' },
+  { name: 'STJÄRNAN', fg: '#1a3e9a', bg: '#f0c419' },
+];
 
 /** Where the low boards stand along the road, in metres from the finish line. */
 export const FINISH_BOARDS = [-22, -16, -10, -4, 5, 11];
@@ -23,8 +37,7 @@ const PX_PER_M = 160;
 /** The signs around the line at `line` m along the road, low boards at `boards` m from it; the tall ones if `tall`. */
 export function buildSponsorSigns(stage: Stage, line: number, boards: number[], tall: boolean): THREE.Group {
   const group = new THREE.Group();
-  // The works liveries' title sponsors.
-  const sponsors = Object.values(LIVERIES).map((l) => l.sponsor);
+  const sponsors = SPONSORS;
   const faces = new Map<string, THREE.Material[]>();
   const legMat = new THREE.MeshToonMaterial({ color: 0x2b2b2b });
   const legGeo = new THREE.BoxGeometry(0.08, 1, 0.08);

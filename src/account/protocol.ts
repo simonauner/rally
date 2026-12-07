@@ -116,8 +116,8 @@ function parseRecord(value: string): StageRecord | null {
 /** The career: money and garage. Shared with the server for validation. */
 export interface CareerState {
   money: number;
-  /** Owned cars (the car's name), their upgrade levels per category and a bought paint colour (0xRRGGBB; missing = factory paint)
-   *  and the car's livery (missing = not bought, false = bought but painted over). */
+  /** Owned cars (the car's name), their upgrade levels per category and a bought paint colour (0xRRGGBB; missing = factory paint).
+   *  `livery` is from when liveries were sold (true or false = bought); migrateCareer refunds it. */
   garage: Record<string, { upgrades: Record<string, number>; paint?: number; livery?: boolean }>;
   /** The day (YYYY-MM-DD, local time) the daily bonus was last collected. */
   bonusDay?: string;

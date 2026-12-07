@@ -6,7 +6,7 @@
 import { devUnlock } from '../dev';
 import { MAX_HISTORY, type CareerState, type HistoryEntry } from '../account/protocol';
 import { locale, t } from '../i18n';
-import { CARS, type CarParams, type Livery, type Sponsor } from '../physics/params';
+import { CARS, type CarParams, type Sponsor } from '../physics/params';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { FULL_STAGES } from '../physics/stage';
 
@@ -24,15 +24,17 @@ export const CAR_PRICES: Record<string, number> = {
   'Corbeau 1.6 GT': 16000,
   'Ljung 2000 16V': 50000,
   'Henry 1800 RS': 65000,
-  'Henry 2.0 Turbo 4x4': 70000,
-  'Brenner 5T Coupé': 85000,
+  'Henry 2.0 Turbo 4x4': 60000,
+  'Brenner 5T Coupé': 160000,
   'Sora 2.0 Turbo': 72000,
-  'Hoshi 2.0 4WD': 75000,
-  'Volpe 2.0 Turbo 16V': 90000,
+  'Hoshi 2.0 4WD': 65000,
+  'Volpe 2.0 Turbo 16V': 180000,
+  'Henry 2.0 4x4 Grp A': 180000,
+  'Hoshi 2.0 4WD Grp A': 190000,
 };
 
 /**
- * The cars' class: 1 is 80s amateur cars, 2 is kit cars and Group A cars that unlock
+ * The cars' class: 1 is 80s amateur cars, 2 is kit cars, four-wheel-drive road cars and Group A cars that unlock
  * when the first class 1 championships are won (tierUnlocked). Cars missing here count as class 1.
  */
 export type Tier = 1 | 2;
@@ -41,6 +43,8 @@ const CAR_TIERS: Record<string, Tier> = {
   'Henry 1800 RS': 2,
   'Henry 2.0 Turbo 4x4': 2,
   'Hoshi 2.0 4WD': 2,
+  'Henry 2.0 4x4 Grp A': 2,
+  'Hoshi 2.0 4WD Grp A': 2,
   'Volpe 2.0 Turbo 16V': 2,
   'Brenner 5T Coupé': 2,
   'Sora 2.0 Turbo': 2,
@@ -86,12 +90,14 @@ const awd = (p: CarParams) => !!p.centerDiff;
 const rwd = (p: CarParams) => p.frontShare === 0;
 const turbo = (p: CarParams) => !!p.engine.turbo;
 const only = (name: string) => (p: CarParams) => p.name === name;
-const brenner = only('Brenner 5T Coupé');
 /** Changes the turbo's properties; only for parts with `fits: turbo`. */
 const tuneTurbo = (p: CarParams, t: Partial<NonNullable<CarParams['engine']['turbo']>>) => {
   p.engine = { ...p.engine, turbo: { ...p.engine.turbo!, ...t } };
 };
-const fits = (u: Upgrade, p: CarParams) => u.fits?.(p) ?? true;
+/** The rally-built cars, sold in their works livery as they are: no paint and no parts. */
+const WORKS = new Set(CARS.filter((m) => m.livery).map((m) => m.make().name));
+export const isWorks = (car: string) => WORKS.has(car);
+const fits = (u: Upgrade, p: CarParams) => !isWorks(p.name) && (u.fits?.(p) ?? true);
 
 /** Removes mass and inertia in the same proportion. */
 const lighten = (p: CarParams, kg: number) => {
@@ -877,20 +883,6 @@ export const UPGRADES: Upgrade[] = [
   },
   {
     tier: 2,
-    id: 'lightrear',
-    sponsor: { name: 'Bakvikt', fg: '#e8202a', bg: '#ffffff' },
-    group: 'Kaross',
-    name: 'Lätt bakparti',
-    price: 6000,
-    effect: t('−35 kg i baklucka och bakre skärmar: vrider sig ännu villigare', '−35 kg in the boot lid and rear wings: turns even more willingly'),
-    fits: only('Volpe 2.0 Turbo 16V'),
-    apply: (p) => {
-      lighten(p, 35);
-      p.inertia = [p.inertia[0], p.inertia[1] * 0.94, p.inertia[2]];
-    },
-  },
-  {
-    tier: 2,
     id: 'sequential',
     sponsor: { name: 'SEKVENS', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Drivlina',
@@ -903,46 +895,6 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   // Brenner: the five-cylinder and the coupé body from the Group B era.
-  {
-    tier: 2,
-    id: 'head20v',
-    sponsor: { name: 'Fünfzylinder', fg: '#ffffff', bg: '#1b1b1b' },
-    group: 'Motor',
-    name: '20-ventilstopp',
-    price: 14000,
-    effect: t('+10 % vridmoment över 4 500 rpm och 500 rpm högre varvtak', '+10% torque above 4,500 rpm and a 500 rpm higher rev limit'),
-    fits: brenner,
-    apply: (p) => {
-      torque(p, (rpm) => (rpm >= 4500 ? 1.1 : 1));
-      p.engine = { ...p.engine, limiterRpm: p.engine.limiterRpm + 500 };
-      p.gearbox = { ...p.gearbox, upshiftRpm: p.gearbox.upshiftRpm + 400 };
-    },
-  },
-  {
-    tier: 2,
-    id: 'bigturbo',
-    sponsor: { name: 'GROSSLADER', fg: '#f2d22e', bg: '#e8202a' },
-    group: 'Motor',
-    name: 'Stor tävlingsturbo',
-    price: 18000,
-    effect: t('+20 % vridmoment över 4 500 rpm, men −10 % under 3 500 och 40 % längre turbohål', '+20% torque above 4,500 rpm, but −10% below 3,500 and 40% more turbo lag'),
-    fits: brenner,
-    apply: (p) => {
-      torque(p, (rpm) => (rpm >= 4500 ? 1.2 : rpm < 3500 ? 0.9 : 1.05));
-      tuneTurbo(p, { spool: p.engine.turbo!.spool * 1.4, bar: p.engine.turbo!.bar + 0.3 });
-    },
-  },
-  {
-    tier: 2,
-    id: 'kevlar',
-    sponsor: { name: 'Faserwerk', fg: '#1b1b1b', bg: '#f2d22e' },
-    group: 'Kaross',
-    name: 'Kevlarkaross',
-    price: 16000,
-    effect: t('−90 kg: skärmar, huv och luckor i kevlar', '−90 kg: kevlar wings, bonnet and lids'),
-    fits: brenner,
-    apply: (p) => lighten(p, 90),
-  },
   {
     tier: 2,
     id: 'lightbar2',
@@ -994,6 +946,11 @@ const OLD_UPGRADES: Record<string, number[]> = {
   // The rear anti-roll bars overlapped the adjustable bars' rear setting.
   reararb: [1500],
   reararb2: [3000],
+  // Parts for the Volpe and the Brenner alone, from before the rally-built cars were sold as they are.
+  lightrear: [6000],
+  head20v: [14000],
+  bigturbo: [18000],
+  kevlar: [16000],
 };
 
 /** Cars that changed name: old name → new. Careers and championships saved before are moved over on load. */
@@ -1006,9 +963,13 @@ export const RENAMED_CARS: Record<string, string> = {
 };
 export const currentCarName = (car: string) => RENAMED_CARS[car] ?? car;
 
+/** What a works livery cost while they were sold, before the class's factor (TIER_PRIZE). */
+const OLD_LIVERY_PRICE = 40000;
+
 /**
- * Moves renamed cars to their new names, and swaps old levelled upgrades, and parts that no longer fit the
- * car, for a refund. Same result every time, so it can run on every load.
+ * Moves renamed cars to their new names, and swaps old levelled upgrades, parts that no longer fit the car, the
+ * liveries that were once sold and paint on a works car for a refund. Same result every time, so it can run on
+ * every load.
  */
 export function migrateCareer(career: CareerState): CareerState {
   let refund = 0;
@@ -1026,7 +987,13 @@ export function migrateCareer(career: CareerState): CareerState {
       else if (part && p && !fits(part, p)) refund += part.price;
       else kept[id] = level;
     }
-    garage[car] = { ...owned, upgrades: { ...garage[car]?.upgrades, ...kept } };
+    const { livery, ...rest } = owned;
+    // Bought, whether on the car or painted over.
+    if (livery !== undefined) refund += OLD_LIVERY_PRICE * TIER_PRIZE[tierOf(car)];
+    const paint = isWorks(car) ? PAINTS.find((x) => x.color === rest.paint) : undefined;
+    if (paint) refund += paintPrice(car, paint);
+    if (isWorks(car)) delete rest.paint;
+    garage[car] = { ...rest, upgrades: { ...garage[car]?.upgrades, ...kept } };
   }
   if (!refund && !renamed) return career;
   const history = career.history?.map((e) => ({
@@ -1110,148 +1077,19 @@ export const PAINTS: { name: string; color: number; price: number }[] = [
 
 export const paintPrice = (car: string, paint: (typeof PAINTS)[number]) => paint.price * TIER_PRIZE[tierOf(car)];
 
-/** Each car's works livery, in the spirit of its era's rally colours but with fictional sponsors. The money sink late in the career. */
-export const LIVERIES: Record<string, Livery> = {
-  'Kvarn 240 GL': {
-    name: 'Fabriksteamet',
-    paint: 0xf2f2ee,
-    bands: [{ color: '#1d3f7a', top: 0.42, bottom: 0.74 }, { color: '#f0c419', top: 0.78, bottom: 0.85 }],
-    sponsor: { name: 'Kvarn Motorsport', fg: '#ffffff', bg: '#1d3f7a' },
-  },
-  'Kvarn 240 Turbo': {
-    name: 'Svarta turbon',
-    paint: 0x161618,
-    bands: [{ color: '#d0141c', top: 0.5, bottom: 0.6 }, { color: '#f2f2ee', top: 0.63, bottom: 0.67 }],
-    stripes: [{ color: '#d0141c', x: 0.18, w: 0.12 }, { color: '#d0141c', x: -0.18, w: 0.12 }],
-    sponsor: { name: 'TURBOLAGET', fg: '#ffffff', bg: '#d0141c' },
-  },
-  'Ljung 1600 S': {
-    name: 'Bruksteamet',
-    paint: 0xb8141a,
-    bands: [{ color: '#f2f2ee', top: 0.12, bottom: 0.3 }],
-    stripes: [{ color: '#f2f2ee', x: 0, w: 0.3 }],
-    sponsor: { name: 'Ljungby Bil', fg: '#b8141a', bg: '#f2f2ee' },
-  },
-  'Corbeau 1.6 GT': {
-    name: 'Tricolore',
-    paint: 0xf2f2ee,
-    bands: [{ color: '#1d3f7a', top: 0.12, bottom: 0.3 }, { color: '#d0141c', top: 0.33, bottom: 0.38 }],
-    stripes: [{ color: '#1d3f7a', x: 0.14, w: 0.1 }, { color: '#d0141c', x: -0.14, w: 0.1 }],
-    sponsor: { name: 'Corbeau Sport', fg: '#ffffff', bg: '#1d3f7a' },
-  },
-  'Ljung 2000 16V': {
-    name: 'Kitcar',
-    paint: 0xf2f2ee,
-    bands: [{ color: '#1d3f7a', top: 0.6, bottom: 1.1, rise: 0.2 }, { color: '#d0141c', top: 0.5, bottom: 0.56, rise: 0.2 }],
-    stripes: [{ color: '#1d3f7a', x: 0, w: 0.24 }],
-    sponsor: { name: 'NORDVOLT', fg: '#ffffff', bg: '#1d3f7a' },
-  },
-  'Henry 1800 RS': {
-    name: 'Klassiker',
-    paint: 0xf2f2ee,
-    bands: [{ color: '#1b2f6e', top: 0.3, bottom: 0.56 }, { color: '#d0141c', top: 0.6, bottom: 0.65 }],
-    stripes: [{ color: '#1b2f6e', x: 0.2, w: 0.14 }, { color: '#1b2f6e', x: -0.2, w: 0.14 }],
-    sponsor: { name: 'Nordolja', fg: '#ffffff', bg: '#1b2f6e' },
-  },
-  'Henry 2.0 Turbo 4x4': {
-    name: 'Grupp A',
-    paint: 0xf2f2ee,
-    bands: [{ color: '#1d5fa8', top: 0.35, bottom: 0.65, rise: 0.35 }, { color: '#d0141c', top: 0.69, bottom: 0.77, rise: 0.35 }],
-    sponsor: { name: 'SKOGSGAS', fg: '#ffffff', bg: '#1d5fa8' },
-  },
-  'Hoshi 2.0 4WD': {
-    name: 'Fabriksteamet',
-    paint: 0xf2f2ee,
-    // A green sweep from the headlamp to the windscreen's base, a red crescent under the headlamp, red and green
-    // crescents hugging the front arch, and from the door's rear a red sweep with a green one inside it rising over the
-    // rear arch to the tail lamps.
-    bands: [
-      { color: '#1f9a48', top: 0.3, bottom: 0.55, from: 0.02, to: 0.33, rise: 0.49, flare: -0.17, bend: 0.04 },
-      { color: '#e0202a', top: 0.66, bottom: 0.74, from: 0.6, rise: 0.44, flare: 0.3, bend: -0.15 },
-      { color: '#1f9a48', top: 0.85, bottom: 0.92, from: 0.68, rise: 0.47, flare: 0.18, bend: -0.2 },
-    ],
-    moons: [
-      { color: '#e0202a', z: 1.7, y: 0.1, r: 0.17, cut: [1.76, 0.16, 0.14] },
-      { color: '#e0202a', z: 0.765, y: -0.18, r: 0.52, cut: [1.065, -0.178, 0.4] },
-      { color: '#1f9a48', z: 0.935, y: -0.18, r: 0.45, cut: [1.065, -0.178, 0.4] },
-    ],
-    sponsor: { name: 'HOSHI OIL', fg: '#1f7a3a', bg: '#ffffff' },
-  },
-  'Volpe 2.0 Turbo 16V': {
-    name: 'Tre ränder',
-    paint: 0xf2f2ee,
-    // Red along the top of the sides and over the rear corner; navy and sky blue stripes under it that bend down to the rear wheel arch.
-    bands: [
-      { color: '#d8262f', top: 0, bottom: 0.28 },
-      { color: '#d8262f', top: 0, bottom: 0.6, from: 0.8 },
-      { color: '#14234f', top: 0.32, bottom: 0.37, to: 0.5 },
-      { color: '#14234f', top: 0.32, bottom: 0.37, from: 0.5, to: 0.8, rise: -0.4, bend: -0.1 },
-      { color: '#3fa6dc', top: 0.39, bottom: 0.44, to: 0.5 },
-      { color: '#3fa6dc', top: 0.39, bottom: 0.44, from: 0.5, to: 0.8, rise: -0.4, bend: -0.1 },
-      { color: '#14234f', top: 0.46, bottom: 0.51, to: 0.5 },
-      { color: '#14234f', top: 0.46, bottom: 0.51, from: 0.5, to: 0.8, rise: -0.4, bend: -0.1 },
-      { color: '#3fa6dc', top: 0.53, bottom: 0.58, to: 0.5 },
-      { color: '#3fa6dc', top: 0.53, bottom: 0.58, from: 0.5, to: 0.8, rise: -0.4, bend: -0.1 },
-    ],
-    // Only the hood: the roof stays white.
-    stripes: [
-      { color: '#d8262f', x: 0, w: 0.5, hoodOnly: true },
-      { color: '#14234f', x: 0.3, w: 0.05, hoodOnly: true },
-      { color: '#3fa6dc', x: 0.37, w: 0.05, hoodOnly: true },
-      { color: '#14234f', x: -0.3, w: 0.05, hoodOnly: true },
-      { color: '#3fa6dc', x: -0.37, w: 0.05, hoodOnly: true },
-    ],
-    sponsor: { name: 'ROSSETTO', fg: '#14234f', bg: '#ffffff' },
-  },
-  'Brenner 5T Coupé': {
-    name: 'Grupp B',
-    paint: 0xf2f2ee,
-    bands: [{ color: '#d0141c', top: 0.52, bottom: 0.85, rise: 0.25 }, { color: '#d9a520', top: 0.44, bottom: 0.49, rise: 0.25 }],
-    stripes: [{ color: '#d0141c', x: 0.22, w: 0.1 }, { color: '#d0141c', x: -0.22, w: 0.1 }],
-    sponsor: { name: 'Bergwerk', fg: '#ffffff', bg: '#d0141c' },
-  },
-  'Sora 2.0 Turbo': {
-    name: 'Stjärnblå',
-    paint: 0x1a3e9a,
-    // A swoosh that starts in a point on the front door and sweeps up wide over the rear wheel arch.
-    bands: [{ color: '#f0c419', top: 0.78, bottom: 0.86, from: 0.22, rise: 0.3, flare: 0.5, bend: 0.2 }],
-    sponsor: { name: 'STJÄRNAN', fg: '#1a3e9a', bg: '#f0c419' },
-  },
-};
-
-export const LIVERY_PRICE = 40000;
-export const liveryPrice = (car: string) => LIVERY_PRICE * TIER_PRIZE[tierOf(car)];
-
-/** Paints the car and hides its livery; `color` null goes back to the factory paint for free. Earlier colours are not kept. */
+/** Paints the car; `color` null goes back to the factory paint for free. Earlier colours are not kept. A works car keeps its livery. */
 export function buyPaint(career: CareerState, car: string, color: number | null): BuyResult {
   const owned = career.garage[car];
   const paint = PAINTS.find((p) => p.color === color);
-  if (!owned || (color !== null && !paint)) return 'unknown';
-  if ((owned.paint ?? null) === color && !owned.livery) return 'maxed';
+  if (!owned || isWorks(car) || (color !== null && !paint)) return 'unknown';
+  if ((owned.paint ?? null) === color) return 'maxed';
   const { paint: _, ...rest } = owned;
-  if (owned.livery) rest.livery = false;
   if (!paint) return { ...career, garage: { ...career.garage, [car]: rest } };
   const price = paintPrice(car, paint);
   if (career.money < price) return 'poor';
   // Logged as an upgrade so older clients, which only know the existing kinds, still accept the history.
   return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...rest, paint: color! } } }, { kind: 'upgrade', name: `Lack: ${paint.name}`, car, amount: -price });
 }
-
-/** Puts the car's livery on: paid once, free to put back after painting over it. */
-export function buyLivery(career: CareerState, car: string): BuyResult {
-  const owned = career.garage[car];
-  const livery = LIVERIES[car];
-  if (!owned || !livery) return 'unknown';
-  if (owned.livery) return 'maxed';
-  const garage = { ...career.garage, [car]: { ...owned, livery: true } };
-  if (owned.livery === false) return { ...career, garage };
-  const price = liveryPrice(car);
-  if (career.money < price) return 'poor';
-  return logged({ ...career, money: career.money - price, garage }, { kind: 'upgrade', name: `Tävlingsdekor: ${livery.name}`, car, amount: -price });
-}
-
-/** The livery the car shows, if any. */
-export const liveryOf = (owned: CareerState['garage'][string] | undefined, car: string) => (owned?.livery ? LIVERIES[car] : undefined);
 
 /** The daily bonus, once per day. `today` is YYYY-MM-DD in local time. */
 export function claimDailyBonus(career: CareerState, today: string): { career: CareerState; bonus: number } {

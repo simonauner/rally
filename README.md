@@ -335,16 +335,20 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   before it does anything else. A championship unlocked but not opened yet has a Ny badge on its
   picture, and a car not looked at yet has one after its name at the dealer; both are kept in this
   browser only (`rally.new.championships`, `rally.new.cars`).
-- **Class 2:** once the first three championships in class 1 are won, the car dealer sells seven faster
-  cars (Ljung 2000 16V with front-wheel drive, Henry 1800 RS with rear-wheel drive and five with
-  four-wheel drive and a centre diff: Henry 2.0 Turbo 4x4, Hoshi 2.0 4WD, Volpe 2.0 Turbo 16V, Brenner 5T Coupé and
-  Sora 2.0 Turbo). They have their own parts in the garage, by drivetrain and engine (centre diff for
-  four-wheel drive, boost and anti-lag for turbo, throttle bodies for naturally aspirated engines, some parts for a single
-  car, and the Brenner has its own Group B parts), and their own championships
+- **Class 2:** once the first three championships in class 1 are won, the car dealer sells nine faster
+  cars, in three kinds. The Ljung 2000 16V (front-wheel drive) and the Henry 1800 RS (rear-wheel drive) are sold from
+  the start. Three are four-wheel-drive road cars with the figures of their road-going originals: the Henry 2.0 Turbo
+  4x4 and the Hoshi 2.0 4WD are sold once three class 2 championships of the player's choice are won on medium or
+  hard, the Sora 2.0 Turbo once six are. Four are rally-built, with the figures of their originals in rally trim, and
+  are sold once six are won on hard: the Henry 2.0 4x4 Grp A and the Hoshi 2.0 4WD Grp A (the same bodies as the road
+  cars), the Volpe 2.0 Turbo 16V and the Brenner 5T Coupé (`LATE_CAR_WINS`, `HARD_WIN_CARS`). A rally-built car is a
+  works car: it wears its works livery (`livery` in `CARS`) and is driven as it is, with no paint and no parts. The
+  others have their own parts in the garage, by drivetrain and engine (centre diff for four-wheel drive, boost and
+  anti-lag for turbo, throttle bodies for naturally aspirated engines, some parts for a single car); fully built, a
+  road car gets close to its Grp A version. Class 2 has its own championships
   (Tallmoklassikern, Ljunghedsrallyt, Israllyt, Höstrallyt, Kustrallyt and Sörmlandsrallyt). The medal thresholds and the field are
   8 % faster and the prize money doubled (`TIER_PACE` and `TIER_PRIZE` in `src/career/career.ts`).
-  Each class races only its own championships. The Hoshi and Volpe are only sold once three class 2 championships of
-  the player's choice are won on medium or hard, the Sora and Brenner once six are (`LATE_CAR_WINS`).
+  Each class races only its own championships.
 
 - **Weekly challenge** (Veckans utmaning in the main menu, `src/career/weekly.ts`): the week number (Monday to
   Monday, UTC) picks a stage, a factory car of any class and the weather, the same for everyone. A new stage or car
@@ -382,10 +386,10 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
 
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. The garage also sells paint, a money sink for late in the career (Lack): eight colours per car
-from 2 000 to 6 000 kr (`PAINTS`), and a works livery per car for 40 000 kr (`LIVERIES`): bands and crescents along the sides,
-stripes over the top and a title sponsor, in the spirit of the car's era but with fictional sponsors. Class 2 pays
-double. Both are purely cosmetic and shown in the game and on the turntable; the factory paint is free, and a
-livery that was painted over goes back on for free. You start with the Kvarn 240 GL or the Ljung 1600 S; the Kvarn 240
+from 2 000 to 6 000 kr (`PAINTS`); class 2 pays double. It is purely cosmetic and shown in the game and on the
+turntable, and the factory paint is free. Liveries are not sold: only the works cars have one (bands and crescents
+along the sides, stripes over the top and a title sponsor, in the spirit of the car's era but with fictional
+sponsors), and one bought while they were sold is refunded when the career is loaded (`migrateCareer`). You start with the Kvarn 240 GL or the Ljung 1600 S; the Kvarn 240
 Turbo and the Corbeau 1.6 GT are sold once the first championship is won (`FIRST_WIN_CARS`). Rules and prices are in
 `src/career/career.ts`. Fri körning is still there with all cars and without money.
 

@@ -159,11 +159,17 @@ const FIRST_WIN_CARS = ['Kvarn 240 Turbo', 'Corbeau 1.6 GT'];
  * a count, so it holds as championships are added.
  */
 const LATE_CAR_WINS: Record<string, number> = {
+  'Henry 2.0 Turbo 4x4': 3,
   'Hoshi 2.0 4WD': 3,
-  'Volpe 2.0 Turbo 16V': 3,
   'Sora 2.0 Turbo': 6,
+  'Volpe 2.0 Turbo 16V': 6,
   'Brenner 5T Coupé': 6,
+  'Henry 2.0 4x4 Grp A': 6,
+  'Hoshi 2.0 4WD Grp A': 6,
 };
+/** The rally-built ones among them, whose wins must all be on hard. */
+const HARD_WIN_CARS = ['Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé', 'Henry 2.0 4x4 Grp A', 'Hoshi 2.0 4WD Grp A'];
+const lateCarDifficulties = (car: string): Difficulty[] => (HARD_WIN_CARS.includes(car) ? ['hard'] : ['medium', 'hard']);
 
 /** How many class 2 championships are won on one of the difficulties. */
 const tier2WonOn = (career: CareerState, difficulties: Difficulty[]) =>
@@ -171,18 +177,20 @@ const tier2WonOn = (career: CareerState, difficulties: Difficulty[]) =>
 
 /**
  * Whether the dealer sells the car: the class must be unlocked, the 240 Turbo and the Corbeau require a championship won, the late cars require three or six class 2
- * championships won on medium or hard.
+ * championships won on medium or hard, and the rally-built ones six on hard.
  */
 export const carUnlocked = (career: CareerState, car: string) =>
   devUnlock ||
   (tierUnlocked(career, tierOf(car)) &&
   (!FIRST_WIN_CARS.includes(car) || CHAMPIONSHIPS.some((c) => hasWon(career, c))) &&
-  tier2WonOn(career, ['medium', 'hard']) >= (LATE_CAR_WINS[car] ?? 0));
+  tier2WonOn(career, lateCarDifficulties(car)) >= (LATE_CAR_WINS[car] ?? 0));
 
 /** What unlocks the car, for the dealer's button. */
 export const carUnlockHint = (car: string) =>
   LATE_CAR_WINS[car]
-    ? t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 på medel eller svår`, `Win ${LATE_CAR_WINS[car]} class 2 championships on medium or hard`)
+    ? HARD_WIN_CARS.includes(car)
+      ? t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 på svår`, `Win ${LATE_CAR_WINS[car]} class 2 championships on hard`)
+      : t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 på medel eller svår`, `Win ${LATE_CAR_WINS[car]} class 2 championships on medium or hard`)
     : FIRST_WIN_CARS.includes(car)
       ? t('Vinn ditt första mästerskap', 'Win your first championship')
       : t(`Vinn de ${opening(2).length} första mästerskapen i klass 1`, `Win the first ${opening(2).length} class 1 championships`);
