@@ -589,7 +589,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Klolåda',
     price: 9000,
-    effect: t('Växlar på halva tiden', 'Shifts in half the time'),
+    effect: t('−50 % växlingstid', '−50% shift time'),
     apply: (p) => {
       p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.5 };
     },
@@ -896,7 +896,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Sekventiell låda',
     price: 10000,
-    effect: t('Växlar på 40 % av tiden', 'Shifts in 40% of the time'),
+    effect: t('−60 % växlingstid', '−60% shift time'),
     fits: only('Ljung 2000 16V'),
     apply: (p) => {
       p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.4 };
