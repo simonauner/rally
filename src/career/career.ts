@@ -601,7 +601,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Lamellspärr',
     price: 7000,
-    effect: t('Låsningen ställs i garaget med fler eller färre lameller', 'Lock set in the garage with more or fewer plates'),
+    effect: t('Hårdare diffspärr: mindre spinn på innerhjulet. Hård eller mjuk väljs i garaget', 'Harder diff lock: less inside wheelspin. Hard or soft is chosen in the garage'),
     // Locks both the front and rear axle on a 4WD car and only makes it understeer more.
     fits: (p) => !awd(p),
     settings: [
