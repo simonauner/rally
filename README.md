@@ -33,7 +33,7 @@ stage, so add them again. Example: `?perf&testbana&noshadows`.
 | W / S or ↑ / ↓ | Throttle / brake (brake reverses when stopped) |
 | A / D or ← / → | Steer |
 | Space | Handbrake |
-| R | Back on the road where the car is (the clock keeps running; on the test track: to the start) |
+| R | Back on the road where the car is, held there for 5 s (the clock keeps running; on the test track: to the start) |
 | G | Ghost on/off |
 | Esc | Pause menu (continue, restart, controls, main menu) |
 | C | Change camera (chase near and far, bonnet, driver view, top-down, side view for damage); the choice is saved |

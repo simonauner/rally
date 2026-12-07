@@ -523,6 +523,9 @@ async function main() {
   const COUNT_DELAY_MS = 1000;
   /** The number or GO last shown, to beep once for each. */
   let lastCount = '';
+  /** Seconds the car is still held after R: getting back on the road costs more than braking for the corner would have. */
+  const RECOVER_HOLD = 5;
+  let holdLeft = 0;
   const cancelCountdown = () => {
     if (goAt === null || performance.now() >= goAt) return;
     goAt = null;
@@ -549,9 +552,12 @@ async function main() {
     goAt = race || stage.def.loop || s.speed > 0 || photo ? 0 : null;
     resultSaved = false;
     damageAtFinish = null;
+    holdLeft = 0;
   };
-  // On the stage R puts the car back on the road where it is, and the clock keeps running.
+  // On the stage R puts the car back on the road where it is and holds it there a while, and the clock keeps running.
   const recover = () => {
+    // Only against the clock: before the start and on the loop there is nothing to gain.
+    if (timer.state === 'running') holdLeft = RECOVER_HOLD;
     const p = stage.poseAt(stage.project(car.pos.x, car.pos.z).s);
     car.reset(p.x, p.z, p.heading, 0, true);
     camInit = false;
@@ -927,7 +933,9 @@ async function main() {
     const finished = timer.state === 'finished';
     if (controls.wasAction('menu') && !finishShown) void pause();
 
-    if (controls.wasAction('recover') && !finished) recover();
+    // Sim time, so a pause doesn't wait the hold out.
+    holdLeft = Math.max(0, holdLeft - frameDt);
+    if (controls.wasAction('recover') && !finished && !holdLeft) recover();
     if (controls.wasAction('camera')) {
       camMode = (camMode + 1) % CAMERAS.length;
       camInit = false;
@@ -959,7 +967,7 @@ async function main() {
     const left = goAt === null ? Infinity : goAt - now;
     const driver = controls.sample(frameDt);
     // During the countdown the driver can rev with the clutch down; at GO it bites (an automatic goes into drive).
-    const counting = left > 0 || !!race?.holding;
+    const counting = left > 0 || !!race?.holding || holdLeft > 0;
     const input = finished
       ? brakeAlongRoad(stage, car)
       : counting
@@ -970,7 +978,7 @@ async function main() {
             ? // Parked for the picture until the driver wants to move; the handbrake alone, so the brake lights stay off.
               { ...HOLD, brake: 0 }
             : driver;
-    if (!race) {
+    if (!race && !holdLeft) {
       const banner =
         goAt === null
           ? intro === 1
@@ -1062,6 +1070,11 @@ async function main() {
     const along = stage.project(car.pos.x, car.pos.z).s;
     sound.crowd(stage.crowdAt(along));
     race?.update(car, along);
+    if (holdLeft && !finished) {
+      // After the party's own banner, which shares the element.
+      const banner = `<div class="small">${t(`Tillbaka på vägen om ${Math.ceil(holdLeft)}`, `Back on the road in ${Math.ceil(holdLeft)}`)}</div>`;
+      if (countdownEl.innerHTML !== banner) countdownEl.innerHTML = banner;
+    }
     // A beep with each new number and GO, solo or party (both draw them in #party); the numbers before a party's finish closes too.
     const shown = countdownEl.querySelector('.count')?.textContent ?? '';
     if (shown !== lastCount) {
