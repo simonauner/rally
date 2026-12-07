@@ -11,15 +11,14 @@ hung under them, at the end of this file.
 
     blender -b raw.blend -P blender/smooth_panels.py -- fine.blend 0.015 16 950
     blender -b fine.blend -P blender/smooth_panels.py -- smooth.blend
-    blender -b smooth.blend -P blender/align_source.py -- blender/soraTurbo/soraTurbo.blend source.blend 2.2596 0 0.1798 0.2094 set
+    blender -b smooth.blend -P blender/align_source.py -- blender/soraTurbo/soraTurbo.blend source.blend 2.2993 0 0.1809 0.2007 set
 
-The last line sets the frame by hand (`set`): this source is of another generation than the model it replaced
-(that model lay 5 cm from it, median), so nothing could be fitted. The scale gives the wheelbase the game has,
-2.525 m; the shift puts the front axle at z = 1.083, the tyres' lower edge at y = -0.4855 and the car's middle on
-x = 0. Measured that way (blender/cast_wheel.py) the source's wheels have their middles at (0.705, -0.162, 1.083)
-and (0.7055, -0.163, -1.442). The body's box and shape in src/physics/params.ts and
-src/render/bodies/soraTurbo.ts follow the model; the wheels' size and track follow the car it is modelled on
-(see the wheel below).
+The last line sets the frame by hand (`set`): this source (2026-12-07) is a new one, with other proportions than the
+model it replaced, so nothing could be fitted. The scale gives the wheelbase the game has, 2.525 m; the shift puts
+the front axle at z = 1.083, the tyres' lower edge at y = -0.4855 and the car's middle on x = 0. Measured that way
+(blender/cast_wheel.py) the source's wheels have their middles at (0.7525, -0.157, 1.084) and
+(0.7525, -0.159, -1.440). The body's box and shape in src/physics/params.ts and src/render/bodies/soraTurbo.ts
+follow the model; the wheels' size and track follow the car it is modelled on (see the wheel below).
 
 <out.blend> gets the panels in the collection 'Export' and the source's bare surface in 'Reference'; keep it out of
 the repository while the source is in it. With a sheets folder, a map of what each of the larger panels' surfaces
@@ -30,15 +29,15 @@ it follow.
 With --game the car is also saved as soraTurbo.blend next to this script: the same without the source, with the
 other three wheels in 'Reference', where blender/render.py looks for them. That file is the game's model, exported
 with blender/export.py as every car's is. It is built, not edited: what is changed in it by hand is lost when it
-is built again, so change the car here. The model it replaced was an earlier source's own mesh, converted and
-patched by scripts that are gone with it; it is in the repository's history, as they are.
+is built again, so change the car here. The model it replaced was this recipe's cast of an earlier source, and
+before that the first source's own mesh, converted and patched by scripts that are gone with it; both are in the
+repository's history.
 
-How the seams were found is said at each. Most are grooves or brinks followed on lines across them, on both sides
-of the car, in the view named (blender/seams.py's method, also in the unrolled views). Where the source's height
-shows nothing (glass that lies flush, black plastic, a lamp's lens) the edge is read off the source's own colours,
-its texture drawn as a map in the same view. A few are PLACED and say so: lines this source does not have. The
-boot lid's edges on the rear face and the tail lamps' division are among them; they follow a second model of the
-same car, whose rear end was fitted to this source's (scale 2.3938, 12.6 mm apart, median), and a photograph.
+How the seams were found is said at each. Most are lines followed on lines across them, on both sides of the car,
+in the view named (blender/seams.py's method, also in the unrolled views): grooves and brinks in the source's
+height, and, where the height shows nothing (a shut line too shallow to follow, glass that lies flush, black
+plastic, a lamp's lens), dark lines and edges in the source's own colours, its texture drawn as a map in the same
+view. A few are PLACED and say so: lines this source does not have.
 """
 
 import math
@@ -87,334 +86,441 @@ QUARTER_VIEW = ('tilt', 30, 40)
 # and every seam is their mean. "Followed" means with blender/seams.py's method (the lowest point of the height's
 # short waves on lines across the seam, or for a brink the place the height steps most).
 MEASURED = {
-    # The door's front shut line, 0.5-2 mm deep, followed from the sill's line up to the belt, where it meets the
-    # wing's edge round the foot of the A-pillar. The first point runs it on past the sill's line.
-    'door_front': ('side', [(0.6560, -0.23), (0.6562, -0.20), (0.6592, -0.18), (0.6592, -0.16), (0.6607, -0.14),
-                            (0.6620, -0.12), (0.6625, -0.10), (0.6632, -0.08), (0.6627, -0.06), (0.6625, -0.04),
-                            (0.6632, -0.02), (0.6625, 0.0), (0.6595, 0.02), (0.6587, 0.04), (0.6567, 0.06),
-                            (0.6557, 0.08), (0.6575, 0.10), (0.6577, 0.12), (0.6517, 0.14), (0.6500, 0.16),
-                            (0.6502, 0.18), (0.6487, 0.20), (0.6460, 0.22), (0.6442, 0.24), (0.6425, 0.26),
-                            (0.6390, 0.28), (0.6305, 0.30), (0.6205, 0.32), (0.6117, 0.34), (0.6012, 0.36),
-                            (0.5892, 0.38), (0.5825, 0.40), (0.5750, 0.42)]),
-    # The door's rear shut line, 0.4-1.1 mm deep, from the sill's line (where it sweeps forwards) up to the belt.
-    # At y = 0 a crease along the flank crosses it and it is not found: the point there is between its neighbours.
-    'door_rear': ('side', [(-0.6270, -0.23), (-0.6285, -0.20), (-0.6298, -0.18), (-0.6408, -0.16), (-0.6513, -0.14),
-                           (-0.6603, -0.12), (-0.6675, -0.10), (-0.6730, -0.08), (-0.6768, -0.06), (-0.6818, -0.04),
-                           (-0.6850, -0.02), (-0.6875, 0.0), (-0.6895, 0.02), (-0.6910, 0.04), (-0.6933, 0.06),
-                           (-0.6953, 0.08), (-0.6953, 0.10), (-0.6963, 0.12), (-0.6975, 0.14), (-0.6985, 0.16),
-                           (-0.6993, 0.18), (-0.6988, 0.20), (-0.6988, 0.22), (-0.6963, 0.24), (-0.6950, 0.26),
-                           (-0.6935, 0.28), (-0.6910, 0.30), (-0.6883, 0.32), (-0.6820, 0.34), (-0.6745, 0.36),
-                           (-0.6638, 0.38), (-0.6535, 0.40), (-0.6420, 0.42), (-0.6360, 0.445)]),
-    # The gap between the doors' lower edge and the side skirt, 4-6 mm deep and level: from the rear arch to the
-    # front one, under the quarter panel, the door and the wing. It starts and ends on the arches' lips: a seam's
-    # height is the source's, and inside an arch that is the tyre.
-    'sill': ('side', [(-1.088, -0.2135), (-1.00, -0.2135), (-0.80, -0.2135), (-0.60, -0.2132), (-0.50, -0.2165),
-                      (-0.40, -0.2165), (-0.30, -0.2162), (-0.20, -0.2152), (-0.10, -0.2177), (0.0, -0.2175),
-                      (0.10, -0.2175), (0.20, -0.2175), (0.30, -0.2175), (0.40, -0.2152), (0.50, -0.2155),
-                      (0.60, -0.2162), (0.68, -0.2162), (0.716, -0.2162)]),
-    # The belt: the brink at the doors' upper edge, where the surface steps 3 cm in to the side glass. Followed as
-    # the place the height drops most. Under the mirror's foot (z > 0.3) it is not seen and runs on straight.
-    'belt': ('side', [(-0.70, 0.4395), (-0.66, 0.4380), (-0.58, 0.4360), (-0.50, 0.4338), (-0.42, 0.4323),
-                      (-0.34, 0.4300), (-0.26, 0.4278), (-0.18, 0.4258), (-0.10, 0.4235), (-0.02, 0.4208),
-                      (0.06, 0.4183), (0.14, 0.4155), (0.22, 0.4123), (0.30, 0.4095), (0.38, 0.4065),
-                      (0.46, 0.4040), (0.54, 0.4015), (0.61, 0.3990)]),
-    # The door's glass, all round: along the belt, up the edge of the A-pillar and back along the roof's edge (both
-    # followed as the place the height rises most, 1-3 mm; the tip behind the mirror's foot is that edge run on
-    # straight to the belt) and down the front edge of the black post between the two side windows (a step of
-    # 3 mm).
-    'door_glass': ('side', [(-0.6300, 0.4390), (-0.58, 0.4380), (-0.50, 0.4358), (-0.42, 0.4343), (-0.34, 0.4320),
-                            (-0.26, 0.4298), (-0.18, 0.4278), (-0.10, 0.4255), (-0.02, 0.4228), (0.06, 0.4203),
-                            (0.14, 0.4175), (0.22, 0.4143), (0.30, 0.4115), (0.38, 0.4085), (0.46, 0.4060),
-                            (0.54, 0.4035), (0.58, 0.4025), (0.56, 0.4190), (0.52, 0.4430), (0.46, 0.4780),
-                            (0.40, 0.5140), (0.34, 0.5490), (0.28, 0.5845), (0.22, 0.6210), (0.16, 0.6555),
-                            (0.10, 0.6888), (0.04, 0.7190), (-0.02, 0.7475), (-0.08, 0.7690), (-0.14, 0.7835),
-                            (-0.20, 0.7933), (-0.26, 0.8023), (-0.32, 0.8073), (-0.38, 0.8113), (-0.44, 0.8150),
-                            (-0.50, 0.8183), (-0.56, 0.8215), (-0.61, 0.8225), (-0.6245, 0.8150), (-0.6258, 0.76),
-                            (-0.6268, 0.72), (-0.6278, 0.68), (-0.6285, 0.64), (-0.6290, 0.60), (-0.6293, 0.56),
-                            (-0.6298, 0.52), (-0.6305, 0.48), (-0.6300, 0.4390)], True),
-    # The bonnet's shut line on the wing's top, 0.4-1.1 mm deep, and on behind the bonnet's rear corner (z = 0.70)
-    # as the brink at the end of the cowl and the windscreen (3.5 mm deep), to the foot of the A-pillar: the wing's
-    # inner edge all the way.
-    'bonnet_side': ('top', [(0.6670, 0.60), (0.6687, 0.62), (0.6695, 0.64), (0.6712, 0.66), (0.6747, 0.68),
-                            (0.6790, 0.70), (0.6855, 0.72), (0.6860, 0.74), (0.6857, 0.76), (0.6827, 0.83),
-                            (0.6802, 0.90), (0.6782, 0.97), (0.6747, 1.04), (0.6725, 1.11), (0.6695, 1.18),
-                            (0.6647, 1.25), (0.6632, 1.32), (0.6595, 1.39), (0.6557, 1.46), (0.6525, 1.53),
-                            (0.6462, 1.60), (0.6387, 1.67), (0.6280, 1.74)]),
-    # The bonnet's rear edge against the cowl, 0.3-1 mm deep out to x = 0.44. From there to the corner it is under
-    # 0.1 mm deep and read off a map at half a millimetre a pixel. The last point runs it on past the side's line.
-    'bonnet_rear': ('top', [(0.0, 0.8500), (0.04, 0.8502), (0.08, 0.8492), (0.12, 0.8492), (0.16, 0.8457),
-                            (0.20, 0.8420), (0.24, 0.8385), (0.28, 0.8307), (0.32, 0.8255), (0.36, 0.8177),
-                            (0.40, 0.8082), (0.44, 0.7985), (0.48, 0.7850), (0.52, 0.7690), (0.56, 0.7520),
-                            (0.60, 0.7350), (0.64, 0.7170), (0.66, 0.7080), (0.675, 0.7030), (0.70, 0.6950)]),
-    # The bonnet's front edge, 4-5 mm behind its brink: over the grille (a drop of 12 cm) out to x = 0.33, then
-    # along the headlamp's upper edge, where the lens starts to fall away, read off sections along the car.
-    'bonnet_front': ('top', [(0.635, 1.733), (0.62, 1.742), (0.60, 1.752), (0.55, 1.772), (0.50, 1.787),
-                             (0.45, 1.802), (0.40, 1.823), (0.36, 1.838), (0.33, 1.853), (0.27, 1.861),
-                             (0.2325, 1.865), (0.1938, 1.868), (0.155, 1.870), (0.1162, 1.872), (0.0775, 1.8735),
-                             (0.0387, 1.8745), (0.0, 1.875)]),
-    # The air scoop on the bonnet. Its mouth: the brink of its upper lip (a drop of 4-5 cm to the bonnet) from the
-    # car's middle out, and round the horn its side wall ends in ahead of the mouth. Its side: the foot of that
-    # wall, which is a fold only beside the mouth and fades out half way back, at z = 1.04. From there to the
-    # bonnet's rear edge the scoop's top runs level into the bonnet, on the source and on photographs: the line
-    # behind it is PLACED, only so that the scoop's top and the bonnet under its mouth can be two pieces, and both
-    # end on it with no rolled edge, so that it does not show. (It was the side's line run on, with a rolled edge
-    # on either side: two dark lines down the bonnet that the car has not got. blender/cast_check.py's `split`.)
-    'scoop_mouth': ('top', [(-0.02, 1.2105), (0.0, 1.2105), (0.08, 1.2102), (0.16, 1.2090), (0.24, 1.2057),
-                            (0.262, 1.2090), (0.2683, 1.2150), (0.2728, 1.2330), (0.2753, 1.2510), (0.279, 1.262),
-                            (0.290, 1.268), (0.312, 1.255)]),
-    'scoop_side': ('top', [(0.3005, 1.04), (0.301, 1.10), (0.302, 1.20), (0.302, 1.285)]),
-    'scoop_back': ('top', [(0.300, 0.80), (0.300, 0.90), (0.300, 1.00), (0.3005, 1.04)]),
-    # The wing's front edge round the rear end of the headlamp, a groove 1.5-3 mm deep: from the bumper's seam up
-    # the lamp's end and forwards along its upper edge to the bonnet's front corner.
-    'wing_front': ('side', [(1.6300, 0.065), (1.6175, 0.09), (1.6075, 0.11), (1.5975, 0.13), (1.5920, 0.15),
-                            (1.5915, 0.17), (1.5990, 0.185), (1.6200, 0.1908), (1.6400, 0.1945), (1.6600, 0.1945),
-                            (1.6800, 0.1985), (1.7000, 0.1988), (1.7200, 0.1998), (1.7400, 0.1988)]),
-    # The seam between the wing and the front bumper on the flank, 0.7-1 mm deep, from the arch forwards to the
-    # headlamp's lower rear corner. It starts on the arch's lip: a seam's height is the source's, and inside the
+    # The door's front shut line, a dark line in the source's colours over a groove 0.5-2 mm deep, followed from
+    # the door's lower corner up to the foot of the A-pillar. Under the corner it is PLACED, straight down to the gap
+    # over the skirt, where it starts: there the wing and the strip under the door are one surface on the source.
+    'door_front': ('side', [(0.6225, -0.2388), (0.6225, -0.211), (0.6245, -0.205), (0.629, -0.19), (0.6282, -0.1781),
+                            (0.6313, -0.1586), (0.6356, -0.1393), (0.6389, -0.1198), (0.6424, -0.1004),
+                            (0.6437, -0.0806), (0.6456, -0.061), (0.6478, -0.0414), (0.6486, -0.0216),
+                            (0.6513, -0.002), (0.6511, 0.0176), (0.652, 0.0373), (0.6523, 0.0571), (0.6519, 0.0768),
+                            (0.6509, 0.0966), (0.6503, 0.1162), (0.6492, 0.1358), (0.6472, 0.1552), (0.6453, 0.1749),
+                            (0.643, 0.1945), (0.64, 0.214), (0.637, 0.2335), (0.6329, 0.2529), (0.6293, 0.2722),
+                            (0.6239, 0.291), (0.6189, 0.3101), (0.6128, 0.3289), (0.6069, 0.3478), (0.6002, 0.3662),
+                            (0.5925, 0.3844), (0.5856, 0.4029), (0.5773, 0.4209)]),
+    # The door's rear shut line, the same kind of line, from the door's lower corner, where it sweeps forwards, up
+    # to the belt. The first point runs it on past the corner.
+    'door_rear': ('side', [(-0.575, -0.215), (-0.585, -0.2125), (-0.6, -0.2085), (-0.618, -0.204), (-0.638, -0.194),
+                           (-0.651, -0.182), (-0.6575, -0.1722), (-0.6662, -0.1542), (-0.6714, -0.1352),
+                           (-0.6772, -0.1161), (-0.6817, -0.0968), (-0.6861, -0.0774), (-0.6896, -0.0578),
+                           (-0.6921, -0.0381), (-0.6957, -0.0186), (-0.6981, 0.0012), (-0.7001, 0.0209),
+                           (-0.7012, 0.0408), (-0.7038, 0.0605), (-0.7048, 0.0804), (-0.7063, 0.1002),
+                           (-0.7068, 0.12), (-0.707, 0.1399), (-0.7075, 0.1597), (-0.7078, 0.1796), (-0.7073, 0.1995),
+                           (-0.7073, 0.2194), (-0.706, 0.2392), (-0.7046, 0.259), (-0.7026, 0.2788),
+                           (-0.7007, 0.2986), (-0.698, 0.3184), (-0.6936, 0.3379), (-0.6882, 0.3571),
+                           (-0.6818, 0.3761), (-0.6743, 0.3947), (-0.6644, 0.412), (-0.6537, 0.4288),
+                           (-0.6486, 0.4481)]),
+    # The door's lower shut line, a groove 0.5-2 mm deep, between its corners; run on at both ends.
+    'door_low': ('side', [(-0.62, -0.2111), (-0.5869, -0.2111), (-0.4865, -0.212), (-0.3861, -0.2125),
+                          (-0.2856, -0.2131), (-0.1852, -0.2136), (-0.0847, -0.2137), (0.0157, -0.2145),
+                          (0.1162, -0.2135), (0.2167, -0.214), (0.3171, -0.2136), (0.4176, -0.2138), (0.518, -0.2128),
+                          (0.58, -0.2115), (0.64, -0.211)]),
+    # The gap over the side skirt, a groove 4-6 mm deep that the source's colours do not show, 2 cm under the door:
+    # from the rear arch to the front one, in three: under the quarter panel, under the painted strip the door closes
+    # on, and under the wing. (As one line it did not cross the door's shut lines in the wing's and the quarter panel's
+    # views: the skirt under it stands further out than the panels over it.) It starts and ends on the arches' lips: a
+    # seam's height is the source's, and inside an arch that is the tyre.
+    'sill_quarter': ('side', [(-1.087, -0.2283), (-1.0507, -0.229), (-1.0014, -0.2301), (-0.9521, -0.2321),
+                              (-0.9028, -0.2337), (-0.8535, -0.2348), (-0.8041, -0.235), (-0.7548, -0.2351),
+                              (-0.7055, -0.2347), (-0.6561, -0.2349), (-0.632, -0.2352)]),
+    'sill': ('side', [(-0.632, -0.2352), (-0.6068, -0.2355), (-0.5575, -0.2356), (-0.5082, -0.2352),
+                      (-0.4588, -0.2352), (-0.4095, -0.2353), (-0.3602, -0.2354), (-0.3108, -0.236),
+                      (-0.2615, -0.2366), (-0.2122, -0.2366), (-0.1629, -0.2367), (-0.1135, -0.2368),
+                      (-0.0642, -0.2369), (-0.0149, -0.237), (0.0345, -0.2375), (0.0838, -0.2375), (0.1331, -0.2375),
+                      (0.1824, -0.2375), (0.2318, -0.238), (0.2811, -0.238), (0.3304, -0.238), (0.3798, -0.238),
+                      (0.4291, -0.2385), (0.4784, -0.239), (0.5277, -0.2395), (0.5771, -0.2394), (0.6225, -0.2388)]),
+    'sill_wing': ('side', [(0.6225, -0.2388), (0.6264, -0.2387), (0.6757, -0.2379), (0.706, -0.2395)]),
+    # Where the strip under the door ends against the quarter panel. PLACED: the source has them in one surface.
+    'sill_rear': ('side', [(-0.632, -0.2352), (-0.632, -0.18)]),
+    # The belt: the paint's upper edge under the door's window, where the black band round the glass starts, read
+    # off the source's colours (the first change from dark to light going down). The glass lies nearly flush, 6 mm in.
+    # Under the mirror's foot (z 0.30 to 0.45) it is not seen and runs on straight.
+    'belt': ('side', [(-0.7, 0.4065), (-0.66, 0.4082), (-0.62, 0.4079), (-0.58, 0.4077), (-0.54, 0.4064),
+                      (-0.5, 0.4061), (-0.46, 0.4048), (-0.42, 0.4035), (-0.38, 0.4038), (-0.34, 0.403),
+                      (-0.3, 0.4022), (-0.26, 0.4014), (-0.22, 0.4016), (-0.18, 0.4004), (-0.14, 0.3991),
+                      (-0.1, 0.3983), (-0.06, 0.398), (-0.02, 0.3972), (0.02, 0.396), (0.06, 0.3947), (0.1, 0.3944),
+                      (0.1399, 0.3931), (0.1799, 0.3923), (0.2199, 0.3916), (0.2599, 0.3893), (0.2999, 0.389),
+                      (0.45, 0.383), (0.4879, 0.3814), (0.5258, 0.3809), (0.5639, 0.3808), (0.61, 0.3805)]),
+    # The door's window with the black band round its glass, all round: the paint's edge along the belt, up the
+    # A-pillar (behind the mirror it runs on straight) and back under the roof, and down the front edge of the black post
+    # between the two side windows. Read off the source's colours with the window on the line's left all the way, so
+    # that it is the paint's edge everywhere and never the glass's own inside the band.
+    'door_glass': ('side', [(-0.6497, 0.4082), (-0.62, 0.4079), (-0.58, 0.4077), (-0.54, 0.4064), (-0.5, 0.4061),
+                            (-0.46, 0.4048), (-0.42, 0.4035), (-0.38, 0.4038), (-0.34, 0.403), (-0.3, 0.4022),
+                            (-0.26, 0.4014), (-0.22, 0.4016), (-0.18, 0.4004), (-0.14, 0.3991), (-0.1, 0.3983),
+                            (-0.06, 0.398), (-0.02, 0.3972), (0.02, 0.396), (0.06, 0.3947), (0.1, 0.3944),
+                            (0.1399, 0.3931), (0.1799, 0.3923), (0.2199, 0.3916), (0.2599, 0.3893), (0.2999, 0.389),
+                            (0.45, 0.383), (0.4879, 0.3814), (0.5258, 0.3809), (0.5639, 0.3808), (0.596, 0.3808),
+                            (0.596, 0.408), (0.5779, 0.4197), (0.5616, 0.4297), (0.5456, 0.4402), (0.5301, 0.4516),
+                            (0.5137, 0.4616), (0.498, 0.4725), (0.4823, 0.4834), (0.4672, 0.4951), (0.4517, 0.5064),
+                            (0.3199, 0.5965), (0.2946, 0.6123), (0.2691, 0.6275), (0.2433, 0.6425), (0.2176, 0.6574),
+                            (0.1917, 0.6722), (0.1654, 0.6861), (0.1392, 0.7002), (0.1128, 0.714), (0.0858, 0.7266),
+                            (0.0589, 0.7394), (0.032, 0.7521), (0.0045, 0.7634), (-0.0233, 0.7743), (-0.0518, 0.7828),
+                            (-0.0804, 0.7911), (-0.1092, 0.7985), (-0.1383, 0.8049), (-0.1676, 0.8102),
+                            (-0.197, 0.8146), (-0.2265, 0.8191), (-0.256, 0.8227), (-0.2856, 0.826),
+                            (-0.3152, 0.8295), (-0.3448, 0.8322), (-0.3745, 0.8343), (-0.4042, 0.8372),
+                            (-0.4339, 0.8385), (-0.4636, 0.8404), (-0.4934, 0.8417), (-0.5231, 0.8431),
+                            (-0.5529, 0.8447), (-0.5826, 0.8448), (-0.6002, 0.8449), (-0.6025, 0.8197),
+                            (-0.606, 0.7812), (-0.6115, 0.7428), (-0.617, 0.7045), (-0.621, 0.666), (-0.626, 0.6276),
+                            (-0.63, 0.5891), (-0.6345, 0.5507), (-0.6385, 0.5122), (-0.6425, 0.4737),
+                            (-0.647, 0.4352), (-0.6497, 0.4082)], True),
+    # The bonnet's shut line on the wing's top, a dark line in the source's colours, from the foot of the A-pillar
+    # forwards to the headlamp.
+    'bonnet_side': ('top', [(0.6919, 0.5979), (0.6969, 0.6586), (0.7111, 0.7166), (0.7117, 0.7772), (0.7122, 0.838),
+                            (0.7122, 0.8988), (0.7118, 0.9595), (0.7132, 1.0203), (0.7122, 1.081), (0.7122, 1.1418),
+                            (0.7121, 1.2026), (0.7104, 1.2633), (0.7096, 1.324), (0.7077, 1.3847), (0.7054, 1.4455),
+                            (0.7029, 1.5062), (0.6999, 1.5668), (0.6961, 1.6275), (0.6912, 1.6882),
+                            (0.6813, 1.7483)]),
+    # The bonnet's rear edge against the black cowl: the change from paint to black in the source's colours. The
+    # last point runs it on past the side's line.
+    'bonnet_rear': ('top', [(0.0, 0.842), (0.0402, 0.8412), (0.0804, 0.8392), (0.1204, 0.8346), (0.1603, 0.8306),
+                            (0.2002, 0.827), (0.24, 0.8216), (0.2797, 0.8166), (0.3192, 0.8098), (0.3581, 0.7992),
+                            (0.3961, 0.7864), (0.4333, 0.7716), (0.4718, 0.7602), (0.51, 0.7482), (0.5482, 0.7359),
+                            (0.5864, 0.7218), (0.6212, 0.7013), (0.6546, 0.6814), (0.689, 0.6607), (0.72, 0.645)]),
+    # The bonnet's front edge, 4.5 mm behind its brink over the grille and the headlamp (the place the height
+    # drops most, followed and moved back). The first point runs it on past the side's line.
+    'bonnet_front': ('top', [(0.7, 1.716), (0.6401, 1.7416), (0.6044, 1.7587), (0.5689, 1.7756), (0.5324, 1.7904),
+                             (0.4959, 1.8059), (0.46, 1.8228), (0.4255, 1.8416), (0.3887, 1.8553), (0.3523, 1.8702),
+                             (0.3153, 1.8813), (0.2763, 1.8823), (0.2369, 1.8848), (0.1974, 1.8864), (0.158, 1.8884),
+                             (0.1186, 1.8904), (0.0791, 1.8915), (0.0397, 1.8925), (0.0, 1.893)]),
+    # The air scoop on the bonnet: a hoop over an open pit, with a slot in the bonnet under its front lip. Its
+    # mouth: the brink of the lip (a drop of 6 cm to the bonnet) from the car's middle out, and round the front of the
+    # fairing its end runs out in. Its side: the foot of that fairing's outer slope, back to the pit's rear end. From
+    # there to the bonnet's rear edge the scoop's top runs level into the bonnet: the line behind it is PLACED, only so
+    # that the scoop's top and the bonnet under its mouth can be two pieces, and both end on it with no rolled edge, so
+    # that it does not show. Read off sections along and across the car.
+    'scoop_mouth': ('top', [(-0.02, 1.18), (0.0, 1.18), (0.15, 1.18), (0.305, 1.18), (0.315, 1.193), (0.335, 1.198),
+                            (0.355, 1.192), (0.375, 1.175), (0.388, 1.15), (0.392, 1.12)]),
+    'scoop_side': ('top', [(0.335, 0.88), (0.337, 0.95), (0.348, 1.0), (0.372, 1.05), (0.388, 1.085), (0.392, 1.12)]),
+    'scoop_back': ('top', [(0.335, 0.7), (0.335, 0.8), (0.335, 0.88)]),
+    # The wing's front edge round the rear end of the headlamp, a dark line in the source's colours: from the
+    # bumper's seam up the lamp's end and forwards along its upper edge to the bonnet's front corner.
+    'wing_front': ('side', [(1.652, 0.065), (1.6503, 0.0745), (1.645, 0.094), (1.6385, 0.113), (1.6322, 0.1323),
+                            (1.629, 0.1519), (1.6272, 0.1719), (1.63, 0.182), (1.6374, 0.1887), (1.6572, 0.1949),
+                            (1.6775, 0.1995), (1.6982, 0.2018), (1.7192, 0.2028), (1.7403, 0.2013),
+                            (1.7483, 0.2008)]),
+    # The seam between the wing and the front bumper on the flank, a groove 1 mm deep, from the arch forwards to
+    # the headlamp's lower rear corner. It starts on the arch's lip: a seam's height is the source's, and inside the
     # arch that is the tyre.
-    'wing_bumper': ('side', [(1.3110, 0.0772), (1.34, 0.0770), (1.36, 0.0763), (1.38, 0.0778), (1.40, 0.0780),
-                             (1.42, 0.0795), (1.44, 0.0778), (1.46, 0.0778), (1.48, 0.0775), (1.50, 0.0773),
-                             (1.52, 0.0758), (1.54, 0.0755), (1.56, 0.0748), (1.58, 0.0755), (1.60, 0.0740),
-                             (1.62, 0.0740), (1.64, 0.0733)]),
-    # The wing's rear upper edge round the foot of the A-pillar, 0.7-2.7 mm deep: from the top of the door's shut
-    # line in to the end of the windscreen.
-    'pillar_foot': ('top', [(0.7230, 0.5825), (0.7120, 0.5905), (0.7010, 0.5937),
-                            (0.6900, 0.5942), (0.6750, 0.5945), (0.6550, 0.5950)]),
+    'wing_bumper': ('side', [(1.3265, 0.0852), (1.3316, 0.083), (1.3521, 0.0829), (1.3727, 0.0838), (1.3933, 0.0838),
+                             (1.4139, 0.0838), (1.4344, 0.0824), (1.4549, 0.0813), (1.4755, 0.0811), (1.4961, 0.0812),
+                             (1.5167, 0.0806), (1.5373, 0.0805), (1.5579, 0.0799), (1.5785, 0.0804), (1.5991, 0.0801),
+                             (1.6196, 0.0805), (1.6402, 0.0808), (1.66, 0.0805)]),
+    # The wing's rear upper edge round the foot of the A-pillar, from the top of the door's shut line in to the
+    # end of the windscreen: a faint line in the source's colours, read off a map of them from above within half a
+    # centimetre. Both ends are run on.
+    'pillar_foot': ('top', [(0.79, 0.594), (0.775, 0.6), (0.745, 0.6065), (0.7225, 0.619), (0.7025, 0.6325),
+                            (0.685, 0.646)]),
     # The arches' openings: the crest of the lip round each, from blender/cast_wheel.py (the last place the source
     # steps out by over 25 mm along rays from the wheel's middle). From the bumper over the wheel and down to the
     # skirt. Each is in two at the bumper's seam: the wing's or quarter panel's part, and the bumper's below it,
     # which is run on straight down the bumper's end to its lower edge.
-    'arch_front_low': ('side', [(1.434, -0.300), (1.433, -0.26), (1.431, -0.211), (1.425, -0.162), (1.415, -0.115), (1.402, -0.070), (1.383, -0.028),
-                                (1.361, 0.013), (1.334, 0.050), (1.3095, 0.0772)]),
-    'arch_front': ('side', [(1.3095, 0.0772), (1.303, 0.084), (1.266, 0.112), (1.226, 0.135),
-                            (1.184, 0.153), (1.139, 0.166), (1.093, 0.174), (1.046, 0.177), (0.998, 0.171),
-                            (0.952, 0.158), (0.907, 0.140), (0.865, 0.114), (0.827, 0.084), (0.793, 0.048),
-                            (0.765, 0.006), (0.745, -0.040), (0.731, -0.088), (0.723, -0.137), (0.720, -0.187),
-                            (0.7195, -0.2145)]),
-    'arch_rear_low': ('side', [(-1.656, 0.1175), (-1.659, 0.115), (-1.695, 0.082), (-1.724, 0.042), (-1.748, 0.0),
-                               (-1.766, -0.045), (-1.780, -0.091), (-1.789, -0.138), (-1.796, -0.187),
-                               (-1.798, -0.23), (-1.800, -0.262)]),
-    'arch_rear': ('side', [(-1.656, 0.1175), (-1.619, 0.143), (-1.574, 0.163), (-1.527, 0.176), (-1.479, 0.182),
-                           (-1.430, 0.183), (-1.383, 0.177), (-1.336, 0.164), (-1.292, 0.146), (-1.251, 0.121),
-                           (-1.214, 0.091), (-1.182, 0.056), (-1.155, 0.017), (-1.134, -0.025), (-1.118, -0.069),
-                           (-1.107, -0.115), (-1.101, -0.162), (-1.094, -0.2115)]),
+    'arch_front_low': ('side', [(1.449, -0.33), (1.449, -0.26), (1.449, -0.208), (1.444, -0.157), (1.434, -0.107),
+                                (1.419, -0.061), (1.4, -0.016), (1.375, 0.025), (1.346, 0.063), (1.325, 0.0852)]),
+    'arch_front': ('side', [(1.325, 0.0852), (1.313, 0.098), (1.275, 0.125), (1.233, 0.149), (1.189, 0.166),
+                            (1.143, 0.176), (1.096, 0.18), (1.049, 0.18), (1.002, 0.173), (0.956, 0.161),
+                            (0.911, 0.144), (0.867, 0.121), (0.83, 0.089), (0.798, 0.052), (0.772, 0.01),
+                            (0.75, -0.035), (0.732, -0.082), (0.72, -0.131), (0.712, -0.183), (0.7115, -0.2395)]),
+    'arch_rear_low': ('side', [(-1.652, 0.094), (-1.674, 0.067), (-1.703, 0.032), (-1.727, -0.006), (-1.748, -0.047),
+                               (-1.764, -0.09), (-1.775, -0.136), (-1.781, -0.183), (-1.783, -0.24),
+                               (-1.784, -0.31)]),
+    'arch_rear': ('side', [(-1.652, 0.094), (-1.645, 0.103), (-1.603, 0.124), (-1.561, 0.14), (-1.518, 0.152),
+                           (-1.474, 0.16), (-1.429, 0.163), (-1.384, 0.158), (-1.341, 0.147), (-1.297, 0.134),
+                           (-1.255, 0.115), (-1.216, 0.089), (-1.184, 0.056), (-1.157, 0.018), (-1.137, -0.024),
+                           (-1.121, -0.068), (-1.108, -0.112), (-1.099, -0.159), (-1.093, -0.208),
+                           (-1.0925, -0.2285)]),
     # The windscreen's glass, from the middle of its upper edge out, round its upper corner and down its side to
-    # the end of the cowl. The upper edge is a groove 0.2-0.5 mm deep; the side shows only as the change from
-    # glass to paint in the source's colours (the glass lies flush), read off a map of them from above.
-    'screen_upper': ('top', [(0.0, 0.0245), (0.11, 0.0245), (0.22, 0.0173), (0.33, 0.0063), (0.44, -0.0077),
-                             (0.49, -0.0120), (0.515, 0.0), (0.5275, 0.04), (0.5455, 0.10), (0.5755, 0.20),
-                             (0.6055, 0.30), (0.6315, 0.40), (0.6565, 0.50), (0.6620, 0.55), (0.6660, 0.60),
-                             (0.6680, 0.625)]),
-    # The windscreen's lower edge against the black cowl, where the wipers lie: the first change from dark to light
-    # in the source's colours going forwards, which is not a sure sign under the wipers. Within a centimetre.
-    'screen_lower': ('top', [(0.0, 0.7315), (0.15, 0.7275), (0.30, 0.7055), (0.45, 0.6665), (0.55, 0.6500),
-                             (0.62, 0.6335), (0.655, 0.6120), (0.672, 0.5980)]),
-    # The A-pillar's outer edge beside the door's glass, seen from above: a brink of 3 cm from the mirror up to
-    # z = 0.26 (from the side the mirror hides it). Beside the mirror's foot it is that line run on straight.
-    'pillar_edge': ('top', [(0.742, 0.565), (0.725, 0.51), (0.7095, 0.46), (0.694, 0.41), (0.6782, 0.36),
-                            (0.6627, 0.31), (0.647, 0.26)]),
-    # The upper edge of the side windows, both of them, where the roof starts: from there on up the A-pillar and
-    # back along the roof to where the quarter window's edge turns down. A step of 1-3 mm, followed as the place
-    # the height rises most, seen from the side.
-    'cant_rail': ('side', [(0.22, 0.6210), (0.16, 0.6555), (0.10, 0.6888),
-                           (0.04, 0.7190), (-0.02, 0.7475), (-0.08, 0.7690), (-0.14, 0.7835), (-0.20, 0.7933),
-                           (-0.26, 0.8023), (-0.32, 0.8073), (-0.38, 0.8113), (-0.44, 0.8150), (-0.50, 0.8183),
-                           (-0.56, 0.8215), (-0.62, 0.8225), (-0.70, 0.8230), (-0.7387, 0.8227), (-0.7773, 0.8222),
-                           (-0.8160, 0.8207), (-0.8547, 0.8180), (-0.8933, 0.8130), (-0.9320, 0.8070),
-                           (-0.9707, 0.7950), (-1.0093, 0.7775)]),
+    # the foot of the A-pillar. The upper edge is a groove 0.5 mm deep; the side shows only as the change from glass to
+    # paint in the source's colours (the glass lies flush), read off a map of them from above. The corner between the
+    # two, and the last four points, where the wiper crosses the line, are laid by hand on that map; the last runs it on.
+    'screen_upper': ('top', [(0.0, 0.076), (0.0407, 0.0771), (0.0814, 0.0782), (0.1221, 0.0773), (0.1627, 0.0752),
+                             (0.2034, 0.073), (0.2442, 0.0712), (0.2846, 0.0663), (0.3249, 0.0598), (0.3647, 0.051),
+                             (0.4051, 0.0453), (0.4447, 0.0361), (0.485, 0.027), (0.512, 0.022), (0.528, 0.03),
+                             (0.5397, 0.0476), (0.5507, 0.0859), (0.5621, 0.124), (0.5745, 0.1619), (0.586, 0.2),
+                             (0.5977, 0.2381), (0.6095, 0.2761), (0.6216, 0.314), (0.6339, 0.3518), (0.6471, 0.3894),
+                             (0.6589, 0.4275), (0.6697, 0.4658), (0.6797, 0.5043), (0.6875, 0.5434), (0.692, 0.5837),
+                             (0.696, 0.6228), (0.699, 0.648)]),
+    # The windscreen's lower edge. The source's colours do not show it: all is black from the glass to the bonnet,
+    # and the wipers lie on it. Laid by hand on a map of the heights, within a centimetre.
+    'screen_lower': ('top', [(0.0, 0.775), (0.15, 0.775), (0.25, 0.772), (0.35, 0.755), (0.45, 0.722), (0.55, 0.695),
+                             (0.6, 0.68), (0.66, 0.645), (0.69, 0.61), (0.71, 0.585)]),
+    # The A-pillar's outer edge beside the door's window, seen from above: the same line as the window's front
+    # edge above, each of its points put on the source from the side (the source's colours seen from above do not
+    # show it under the mirror). The first point runs it on past the pillar's foot.
+    'pillar_edge': ('top', [(0.7495, 0.62), (0.7451, 0.607), (0.7408, 0.5939), (0.7355, 0.5779), (0.7315, 0.5616),
+                            (0.7275, 0.5456), (0.7228, 0.5301), (0.7198, 0.5137), (0.7155, 0.498), (0.7112, 0.4823),
+                            (0.7055, 0.4672), (0.7008, 0.4517), (0.6656, 0.3199), (0.6577, 0.2946)]),
+    # The paint's edge over both side windows, where the roof starts: from the A-pillar back along the roof to
+    # where the quarter window's edge turns down. Read off the source's colours, seen from the side.
+    'cant_rail': ('side', [(0.2691, 0.6275), (0.2433, 0.6425), (0.2176, 0.6574), (0.1917, 0.6722), (0.1654, 0.6861),
+                           (0.1392, 0.7002), (0.1128, 0.714), (0.0858, 0.7266), (0.0589, 0.7394), (0.032, 0.7521),
+                           (0.0045, 0.7634), (-0.0233, 0.7743), (-0.0518, 0.7828), (-0.0804, 0.7911),
+                           (-0.1092, 0.7985), (-0.1383, 0.8049), (-0.1676, 0.8102), (-0.197, 0.8146),
+                           (-0.2265, 0.8191), (-0.256, 0.8227), (-0.2856, 0.826), (-0.3152, 0.8295),
+                           (-0.3448, 0.8322), (-0.3745, 0.8343), (-0.4042, 0.8372), (-0.4339, 0.8385),
+                           (-0.4636, 0.8404), (-0.4934, 0.8417), (-0.5231, 0.8431), (-0.5529, 0.8447),
+                           (-0.5826, 0.8448), (-0.6124, 0.845), (-0.6422, 0.8455), (-0.6719, 0.8458),
+                           (-0.7017, 0.8451), (-0.7315, 0.8451), (-0.7613, 0.845), (-0.791, 0.8437),
+                           (-0.8208, 0.8429), (-0.8505, 0.8416), (-0.8802, 0.8397), (-0.9099, 0.8373),
+                           (-0.9395, 0.8341), (-0.9689, 0.8296), (-0.9976, 0.8215), (-1.0255, 0.8113)]),
     # Where the roof ends over the C-pillar, from the quarter window to the rear screen's upper corner. PLACED,
     # not measured: the source has no seam there (the car's roof is joined to its sides along the rails).
-    'cpillar_top': ('top', [(0.535, -1.01), (0.51, -1.09), (0.487, -1.145), (0.480, -1.165)]),
-    # The roof's rear edge over the rear screen, 1-2 mm deep. The last points run it on.
-    'roof_rear': ('top', [(0.0, -1.1990), (0.04, -1.1985), (0.08, -1.1973), (0.12, -1.1940), (0.16, -1.1920),
-                          (0.20, -1.1908), (0.24, -1.1860), (0.28, -1.1830), (0.32, -1.1780), (0.36, -1.1720),
-                          (0.40, -1.1655), (0.44, -1.1563), (0.47, -1.150), (0.495, -1.143)]),
+    'cpillar_top': ('top', [(0.541, -1.0255), (0.522, -1.09), (0.505, -1.145), (0.497, -1.178)]),
+    # The roof's rear edge over the rear screen, a groove 1-2 mm deep.
+    'roof_rear': ('top', [(0.0, -1.251), (0.0401, -1.2505), (0.0795, -1.2498), (0.1188, -1.2487), (0.1582, -1.2471),
+                          (0.1975, -1.244), (0.2366, -1.2398), (0.2756, -1.2341), (0.3143, -1.227), (0.3529, -1.219),
+                          (0.391, -1.2091), (0.4282, -1.1961), (0.4651, -1.1823), (0.5025, -1.17)]),
     # The rear screen's side and lower edges: the change from glass to paint in the source's colours, seen from
-    # above (the glass lies flush and the height shows nothing).
-    'rscreen_side': ('top', [(0.482, -1.13), (0.487, -1.16), (0.4985, -1.20), (0.5285, -1.28), (0.5605, -1.36),
-                             (0.5915, -1.44), (0.6185, -1.52), (0.6225, -1.575)]),
-    'rscreen_low': ('top', [(0.6225, -1.590), (0.615, -1.600), (0.56, -1.6455), (0.50, -1.6845), (0.40, -1.7285),
-                            (0.30, -1.7565), (0.20, -1.7775), (0.10, -1.7885), (0.0, -1.7915)]),
-    # The quarter window. Its lower edge is the belt run on (the same brink as the door's); its rear end is where
-    # the glass starts, the inner of two edges the source has there (a second lies 7 cm further back).
-    'qbelt': ('side', [(-0.62, 0.4375), (-0.70, 0.4387), (-0.76, 0.4397), (-0.82, 0.4405), (-0.88, 0.4415),
-                       (-0.94, 0.4425), (-1.00, 0.4435), (-1.06, 0.4445), (-1.12, 0.4460), (-1.18, 0.4470),
-                       (-1.24, 0.4490), (-1.306, 0.4550)]),
-    'qglass_rear': ('side', [(-1.314, 0.46), (-1.325, 0.48), (-1.321, 0.50), (-1.309, 0.52),
-                             (-1.294, 0.54), (-1.277, 0.56), (-1.2413, 0.5967), (-1.2027, 0.6332),
-                             (-1.1640, 0.6672), (-1.1253, 0.7000), (-1.0867, 0.7292), (-1.0480, 0.7550),
-                             (-1.0093, 0.7775)]),
-    'quarter_glass': ('side', [(-0.6478, 0.4400), (-0.70, 0.4407), (-0.76, 0.4417), (-0.82, 0.4425),
-                               (-0.88, 0.4435), (-0.94, 0.4445), (-1.00, 0.4455), (-1.06, 0.4465), (-1.12, 0.4480),
-                               (-1.18, 0.4490), (-1.24, 0.4510), (-1.29, 0.4550), (-1.314, 0.46), (-1.325, 0.48),
-                               (-1.321, 0.50), (-1.309, 0.52), (-1.294, 0.54), (-1.277, 0.56), (-1.2413, 0.5967),
-                               (-1.2027, 0.6332), (-1.1640, 0.6672), (-1.1253, 0.7000), (-1.0867, 0.7292),
-                               (-1.0480, 0.7550), (-1.0093, 0.7775), (-0.9707, 0.7950), (-0.9320, 0.8070),
-                               (-0.8933, 0.8130), (-0.8547, 0.8180), (-0.8160, 0.8207), (-0.7773, 0.8222),
-                               (-0.7387, 0.8227), (-0.70, 0.8230), (-0.66, 0.8230), (-0.6408, 0.8150),
-                               (-0.6433, 0.72), (-0.6455, 0.64), (-0.6473, 0.56), (-0.6478, 0.48),
-                               (-0.6478, 0.4400)], True),
-    # The boot lid's side seam on the rear deck, 0.4-1 mm deep, from the rear screen's lower corner back to where
-    # the wing's foot starts; and on from there along the side of that foot, a slab 4-5 cm high that lies on the
-    # lid under the wing and is cast as the lid's own top: the seam is 2 mm outside the slab's edge.
-    'boot_side': ('top', [(0.6232, -1.595), (0.6235, -1.60), (0.6242, -1.64), (0.6215, -1.68), (0.6180, -1.72),
-                          (0.6175, -1.76), (0.6127, -1.80), (0.6090, -1.83)]),
-    'slab_side': ('top', [(0.6090, -1.83), (0.6060, -1.90), (0.6060, -1.96), (0.6045, -2.02), (0.6030, -2.08),
-                          (0.6005, -2.14), (0.6000, -2.165)]),
-    # The rear edge of that slab, a brink with a drop of 5 cm, from the corner in to the car's middle.
-    'slab_rear': ('top', [(0.58, -2.170), (0.56, -2.163), (0.52, -2.158), (0.45, -2.156),
-                          (0.36, -2.158), (0.27, -2.161), (0.18, -2.1637), (0.09, -2.165), (0.0, -2.1665),
-                          (-0.02, -2.1665)]),
-    # Where the boot lid's rear face starts under the slab's overhang, seen from behind, car (x, y).
-    'lid_fold': ('rear', [(-0.02, 0.5085), (0.0, 0.5085), (0.08, 0.5078), (0.16, 0.5065), (0.24, 0.5050),
-                          (0.32, 0.5025), (0.40, 0.4988), (0.48, 0.4933), (0.56, 0.4830), (0.62, 0.4720)]),
-    # The boot lid's side edge down the rear face, to the tail lamp's upper edge, and its edge down the lamp's
-    # inner end. PLACED, not measured: this source shows neither (its rear face is one piece, with a band across
-    # it where the lamps are); they are laid as a second model of the same car and a photograph have them: the
-    # lid's edge comes down from the deck's seam, turns in along the lamp's upper edge and down its inner end.
-    'boot_rear_side': ('rear', [(0.60, 0.50), (0.60, 0.42), (0.60, 0.36), (0.60, 0.325)]),
-    'lamp_inner': ('rear', [(0.437, 0.345), (0.435, 0.334), (0.425, 0.25), (0.415, 0.177), (0.414, 0.165)]),
-    # The band the tail lamps lie in: its upper edge (0.5-1 mm deep) from the lamp's inner end out, round the
-    # corner and down the lamp's rounded end on the flank; and its lower edge from the car's middle out to there.
-    'lamp_top': (REAR_VIEW, [(0.40, 0.3340), (0.44, 0.3340), (0.48, 0.3340), (0.52, 0.3343), (0.56, 0.3353),
-                             (0.60, 0.3335), (0.64, 0.3330), (0.68, 0.3307), (0.72, 0.3277), (0.76, 0.3220),
-                             (0.79, 0.3000), (0.804, 0.28), (0.813, 0.26), (0.823, 0.24), (0.829, 0.22),
-                             (0.829, 0.20), (0.822, 0.186), (0.800, 0.1775), (0.785, 0.1745)]),
-    'lamp_low': (REAR_VIEW, [(-0.02, 0.1755), (0.0, 0.1755), (0.15, 0.1783), (0.30, 0.1780), (0.40, 0.1763),
-                             (0.48, 0.1773), (0.56, 0.1768), (0.64, 0.1763), (0.72, 0.1763), (0.76, 0.1763),
-                             (0.81, 0.1795)]),
-    # The short seam down from the lamp's lower outer corner to the bumper, 3-5 mm deep, seen from behind.
-    'rear_vert': ('rear', [(0.7672, 0.185), (0.7657, 0.17), (0.7650, 0.15), (0.7647, 0.14), (0.7645, 0.12),
-                           (0.7645, 0.10)]),
-    # Where the rear bumper's face ends and its upper face starts, 2 cm under the brink: PLACED, as the front one's.
-    # With it the bumper's edge down the corner under the short seam above, where its upper face ends on the flank.
-    'rear_crest': (REAR_VIEW, [(-0.02, 0.085), (0.0, 0.085), (0.30, 0.085), (0.60, 0.085), (0.75, 0.085), (0.82, 0.085)]),
-    'rear_crest_end': (REAR_VIEW, [(0.797, 0.140), (0.797, 0.110), (0.797, 0.075)]),
-    # The recess for the number plate in the rear bumper: a rectangle with sharp edges and a flat floor (asked for
-    # 2026-12-03). On the source it is a shallow hollow with ramps 25 mm wide at its sides and upper edge and none
-    # below; its floor is 3 cm behind the bumper's face at the upper edge.
-    'plate_recess': ('rear', [(-0.02, -0.115), (0.0, -0.115), (0.185, -0.115), (0.185, 0.030), (0.0, 0.030),
-                              (-0.02, 0.030)], True),
-    # The lower edge of the panel over the rear bumper, in the fillet it ends in, 1 cm above the brink of the
-    # bumper's upper face (y = 0.1065, a step of 8 cm); and the groove (1 mm) between the quarter panel and the
-    # bumper on the flank, from the short seam forwards to the arch's lip.
-    'rear_bumper_top': ('rear', [(-0.02, 0.118), (0.0, 0.118), (0.16, 0.118), (0.32, 0.118), (0.48, 0.118),
-                                 (0.56, 0.118), (0.64, 0.118), (0.72, 0.118), (0.78, 0.118)]),
-    'quarter_bumper': (REAR_VIEW, [(0.785, 0.1350), (0.80, 0.1343), (0.84, 0.1300), (0.88, 0.1278), (0.92, 0.1268),
-                                   (0.96, 0.1263), (1.00, 0.1243), (1.04, 0.1198), (1.079, 0.1175)]),
-    # The lower edge of the lens of the headlamp, a groove 1 cm behind the brink of the front bumper's upper face,
-    # and on in under the grille (there the brink itself, a drop of 10 cm): the bumper's upper edge from the car's
-    # middle round to the lamp's outer corner, where the seam to the wing takes over.
-    'bumper_brow': (FRONT_VIEW, [(-0.02, 0.0720), (0.0, 0.0720), (0.14, 0.0723), (0.28, 0.0715), (0.34, 0.0710),
-                                 (0.44, 0.0703), (0.50, 0.0685), (0.56, 0.0695), (0.62, 0.0698), (0.68, 0.0713),
-                                 (0.74, 0.0713), (0.80, 0.0723), (0.85, 0.0750)]),
-    # Where the front bumper's face ends and its upper face starts, 35 mm under that line: no seam, the bumper is one
-    # piece, but its face is cast seen from the front and its upper face from above, and here both views see the
-    # surface well (it leans 40 degrees). PLACED. With it the short line down from the headlamp's outer corner,
-    # where the upper face ends on the flank, and the upper face's rear edge: the foot of the grille's mesh, 5 cm
-    # behind the bumper's face, out to the bar beside it, and on along the groove under the lens.
-    'bumper_crest': (FRONT_VIEW, [(-0.02, 0.0370), (0.0, 0.0370), (0.14, 0.0373), (0.28, 0.0365), (0.34, 0.0360),
-                                  (0.44, 0.0353), (0.50, 0.0335), (0.56, 0.0345), (0.62, 0.0348), (0.68, 0.0363),
-                                  (0.74, 0.0363), (0.80, 0.0373), (0.85, 0.0400), (0.88, 0.0420)]),
-    'crest_end': (FRONT_VIEW, [(0.861, 0.028), (0.864, 0.060), (0.866, 0.086)]),
-    'bumper_shelf': (FRONT_VIEW, [(-0.02, 0.080), (0.0, 0.080), (0.14, 0.080), (0.265, 0.080), (0.30, 0.078),
-                                  (0.335, 0.0745), (0.38, 0.0725), (0.44, 0.0703), (0.50, 0.0685), (0.56, 0.0695),
-                                  (0.62, 0.0698), (0.68, 0.0713), (0.74, 0.0713), (0.80, 0.0723), (0.85, 0.0750),
-                                  (0.88, 0.0770)]),
-    # The front bumper's lower edge, the underside of its lip, read off sections; it ends on the arch's lip.
-    'bumper_low': (FRONT_VIEW, [(-0.02, -0.274), (0.0, -0.274), (0.30, -0.274), (0.45, -0.283), (0.60, -0.296),
-                                (0.75, -0.300), (0.90, -0.302), (1.05, -0.302)]),
-    # The air intake in the bumper, a black mesh 10 cm behind its face: from the middle of its lower edge out, up
+    # above (the glass lies flush and the height shows nothing). The lower corner is laid by hand on that map.
+    'rscreen_side': ('top', [(0.489, -1.1291), (0.4968, -1.167), (0.5119, -1.2028), (0.5201, -1.2407),
+                             (0.5301, -1.2781), (0.54, -1.3156), (0.552, -1.3524), (0.5623, -1.3898),
+                             (0.5732, -1.427), (0.5796, -1.4652), (0.591, -1.5023), (0.6013, -1.5396),
+                             (0.6137, -1.5764), (0.62, -1.61), (0.622, -1.635)]),
+    'rscreen_low': ('top', [(0.6258, -1.6345), (0.619, -1.652), (0.5983, -1.6742), (0.5619, -1.693),
+                            (0.5236, -1.7075), (0.4848, -1.7209), (0.4456, -1.7327), (0.4061, -1.7436),
+                            (0.3664, -1.7538), (0.3262, -1.7619), (0.2857, -1.7687), (0.2453, -1.7751),
+                            (0.2046, -1.7797), (0.1639, -1.7824), (0.1229, -1.7821), (0.082, -1.7845),
+                            (0.041, -1.785), (0.0, -1.7845)]),
+    # The quarter window with the black band round its glass. Its lower edge is the paint's, the belt run on,
+    # round the window's lower rear tip; its rear edge is the paint's up the slanted side to the roof. Both read off
+    # the source's colours as the door's window is.
+    'qbelt': ('side', [(-0.62, 0.4079), (-0.68, 0.4065), (-0.7187, 0.408), (-0.7575, 0.4085), (-0.7962, 0.4105),
+                       (-0.835, 0.4123), (-0.8737, 0.4131), (-0.9125, 0.4139), (-0.9513, 0.4142), (-0.99, 0.4151),
+                       (-1.0288, 0.4164), (-1.0675, 0.4167), (-1.1063, 0.419), (-1.145, 0.4203), (-1.1838, 0.4206),
+                       (-1.2225, 0.4218), (-1.2613, 0.4234), (-1.3, 0.4255), (-1.3093, 0.4262), (-1.321, 0.4266),
+                       (-1.3327, 0.428), (-1.3441, 0.4294), (-1.3553, 0.4323), (-1.3656, 0.4376), (-1.374, 0.446)]),
+    'qglass_rear': ('side', [(-1.374, 0.446), (-1.3803, 0.4662), (-1.3789, 0.4745), (-1.3747, 0.486),
+                             (-1.3691, 0.4971), (-1.3623, 0.5072), (-1.3555, 0.5173), (-1.3483, 0.5272),
+                             (-1.34, 0.5362), (-1.3382, 0.5386), (-1.3188, 0.5611), (-1.2988, 0.5832),
+                             (-1.2779, 0.6044), (-1.2569, 0.6256), (-1.2351, 0.6459), (-1.2136, 0.6664),
+                             (-1.1905, 0.6852), (-1.1691, 0.706), (-1.1467, 0.7255), (-1.1239, 0.7447),
+                             (-1.1009, 0.7636), (-1.0767, 0.7809), (-1.0518, 0.7973), (-1.0255, 0.8113)]),
+    'quarter_glass': ('side', [(-0.7187, 0.408), (-0.7575, 0.4085), (-0.7962, 0.4105), (-0.835, 0.4123),
+                               (-0.8737, 0.4131), (-0.9125, 0.4139), (-0.9513, 0.4142), (-0.99, 0.4151),
+                               (-1.0288, 0.4164), (-1.0675, 0.4167), (-1.1063, 0.419), (-1.145, 0.4203),
+                               (-1.1838, 0.4206), (-1.2225, 0.4218), (-1.2613, 0.4234), (-1.3, 0.4255),
+                               (-1.3093, 0.4262), (-1.321, 0.4266), (-1.3327, 0.428), (-1.3441, 0.4294),
+                               (-1.3553, 0.4323), (-1.3656, 0.4376), (-1.374, 0.446), (-1.3803, 0.4662),
+                               (-1.3789, 0.4745), (-1.3747, 0.486), (-1.3691, 0.4971), (-1.3623, 0.5072),
+                               (-1.3555, 0.5173), (-1.3483, 0.5272), (-1.34, 0.5362), (-1.3382, 0.5386),
+                               (-1.3188, 0.5611), (-1.2988, 0.5832), (-1.2779, 0.6044), (-1.2569, 0.6256),
+                               (-1.2351, 0.6459), (-1.2136, 0.6664), (-1.1905, 0.6852), (-1.1691, 0.706),
+                               (-1.1467, 0.7255), (-1.1239, 0.7447), (-1.1009, 0.7636), (-1.0767, 0.7809),
+                               (-1.0518, 0.7973), (-1.0255, 0.8113), (-0.9976, 0.8215), (-0.9689, 0.8296),
+                               (-0.9395, 0.8341), (-0.9099, 0.8373), (-0.8802, 0.8397), (-0.8505, 0.8416),
+                               (-0.8208, 0.8429), (-0.791, 0.8437), (-0.7613, 0.845), (-0.7315, 0.8451),
+                               (-0.7017, 0.8451), (-0.6719, 0.8458), (-0.637, 0.8455), (-0.6395, 0.8202),
+                               (-0.644, 0.7818), (-0.6485, 0.7433), (-0.653, 0.7049), (-0.6575, 0.6664),
+                               (-0.6625, 0.628), (-0.6665, 0.5895), (-0.6705, 0.551), (-0.6745, 0.5125),
+                               (-0.6785, 0.474), (-0.68, 0.4353), (-0.6815, 0.4066)], True),
+    # The boot lid's side seam on the rear deck, a dark line in the source's colours, from the rear screen's lower
+    # corner back to where the wing's leg starts; and on from there along the inside of that leg, which stands on the
+    # quarter panel's shoulder, to the rear corner. Beside the leg it is read off sections across the car.
+    'boot_side': ('top', [(0.6258, -1.6345), (0.6259, -1.6739), (0.6269, -1.7133), (0.6266, -1.7527),
+                          (0.6263, -1.7921), (0.6258, -1.838)]),
+    'slab_side': ('top', [(0.6258, -1.838), (0.624, -1.9), (0.622, -2.0), (0.62, -2.1), (0.618, -2.174)]),
+    # The front edge of the low spoiler that lies on the boot lid under the wing: the top of a step of 15 to 40 mm
+    # up from the lid, from the lid's side seam in to the car's middle, where the spoiler starts 10 cm further back. Read
+    # off heights seen from above, every centimetre.
+    'slab_front': ('top', [(0.6258, -1.838), (0.53, -1.838), (0.52, -1.848), (0.24, -1.849), (0.215, -1.858),
+                           (0.206, -1.868), (0.201, -1.898), (0.186, -1.912), (0.15, -1.931), (0.12, -1.941),
+                           (0.06, -1.943), (0.03, -1.951), (0.0, -1.951), (-0.02, -1.951)]),
+    # Where the lid ends under that spoiler: the same line 2 cm further in under the spoiler's nose.
+    'slab_under': ('top', [(0.6258, -1.858), (0.53, -1.858), (0.52, -1.868), (0.24, -1.869), (0.228, -1.872),
+                           (0.222, -1.88), (0.219, -1.905), (0.2, -1.925), (0.15, -1.951), (0.12, -1.961),
+                           (0.06, -1.963), (0.03, -1.971), (0.0, -1.971), (-0.02, -1.971)]),
+    # Its rear edge:
+    # the nose of a lip that overhangs the lid's rear face by 4 to 6 cm, from the lid's side seam in to the car's
+    # middle. Read off sections along the car.
+    'slab_rear': ('top', [(0.618, -2.174), (0.6, -2.18), (0.55, -2.192), (0.3, -2.236), (0.0, -2.25),
+                          (-0.02, -2.25)]),
+    # Where the boot lid's rear face starts under that lip's overhang, seen from behind, car (x, y): the crease
+    # between the face and the lip's underside, 5 to 6 cm under the lip's top.
+    'lid_fold': ('rear', [(-0.02, 0.4925), (0.0, 0.4925), (0.15, 0.489), (0.3, 0.4825), (0.45, 0.4765),
+                          (0.55, 0.4725), (0.62, 0.466), (0.66, 0.462)]),
+    # The boot lid's side edge down the rear corner, from the lip's nose to the tail lamp's upper edge, and its edge down the lamp's
+    # inner end and on down to the bumper: dark lines in the source's colours, in the rear end's view. The inner end's
+    # upper half is laid by hand on a map of them.
+    'boot_rear_side': (REAR_VIEW, [(0.5865, 0.526), (0.5986, 0.4807), (0.5951, 0.4606), (0.5901, 0.4409),
+                                   (0.5851, 0.4211), (0.5808, 0.4013), (0.577, 0.3813), (0.5741, 0.3609),
+                                   (0.572, 0.3405), (0.569, 0.3204)]),
+    'lamp_inner': (REAR_VIEW, [(0.47, 0.336), (0.458, 0.3265), (0.44, 0.313), (0.425, 0.297), (0.413, 0.275),
+                               (0.406, 0.245), (0.4019, 0.2119), (0.3975, 0.1926), (0.3927, 0.1734), (0.3875, 0.1649),
+                               (0.3865, 0.1499), (0.3845, 0.135), (0.382, 0.1201), (0.38, 0.104)]),
+    # The tail lamp's lens, read off the source's colours: its upper edge from its inner end out, round the corner
+    # and down its rounded end on the flank to its lower outer corner; its lower edge out to there; and the line across
+    # it between the red part and the clear one below, which turns down to the lower edge near the corner.
+    'lamp_top': (REAR_VIEW, [(0.44, 0.3215), (0.4594, 0.3262), (0.4794, 0.3289), (0.5196, 0.3288), (0.5598, 0.3288),
+                             (0.5998, 0.327), (0.6399, 0.3255), (0.66, 0.3225), (0.6795, 0.3176), (0.6989, 0.3124),
+                             (0.7175, 0.3043), (0.7248, 0.2959), (0.7404, 0.281), (0.7572, 0.2689), (0.7617, 0.2478),
+                             (0.767, 0.2274), (0.7751, 0.2071), (0.776, 0.1855), (0.7744, 0.1644), (0.772, 0.154)]),
+    'lamp_low': (REAR_VIEW, [(0.36, 0.1655), (0.39, 0.1655), (0.45, 0.1665), (0.51, 0.166), (0.575, 0.1645),
+                             (0.64, 0.1645), (0.7, 0.1655), (0.728, 0.161), (0.75, 0.1595), (0.79, 0.159)]),
+    'lamp_across': (REAR_VIEW, [(0.39, 0.222), (0.4095, 0.222), (0.4486, 0.223), (0.5071, 0.222), (0.5462, 0.223),
+                                (0.5852, 0.2215), (0.6243, 0.221), (0.6438, 0.221), (0.6628, 0.2189),
+                                (0.6809, 0.2126), (0.7025, 0.205), (0.7177, 0.1868), (0.722, 0.1654),
+                                (0.7225, 0.152)]),
+    # Where the rear bumper's face ends and its upper face starts, under the brink: PLACED, as the front one's.
+    # With it the line down the corner where its upper face ends on the flank, PLACED too.
+    'rear_crest': (REAR_VIEW, [(-0.02, 0.06), (0.0, 0.06), (0.3, 0.06), (0.6, 0.06), (0.75, 0.06), (0.82, 0.06)]),
+    'rear_crest_end': (REAR_VIEW, [(0.8, 0.125), (0.8, 0.09), (0.8, 0.045)]),
+    # The recess for the number plate in the rear bumper, 7 cm deep with a flat floor: its upper edge and its side,
+    # which runs down to the bumper's lower edge (the recess is open below). Read off sections; sharp corners. The
+    # last point runs it on.
+    'plate_recess': (REAR_VIEW, [(-0.02, 0.006), (0.0, 0.006), (0.315, 0.006), (0.315, -0.23)], True),
+    # The rear bumper's upper edge: the foot of its upper face against the boot lid and, from the tail lamp's
+    # inner end out, the painted strip under the lamp, which is the quarter panel's; and on round the corner as the
+    # groove between the quarter panel and the bumper on the flank, to the arch's lip. A dark line in the source's
+    # colours.
+    'rear_bumper_top': (REAR_VIEW, [(-0.02, 0.111), (0.0, 0.111), (0.19, 0.1105), (0.36, 0.11), (0.44, 0.1085),
+                                    (0.63, 0.1085), (0.71, 0.1073), (0.79, 0.1058), (0.87, 0.1037), (0.944, 0.1003),
+                                    (1.02, 0.098), (1.06, 0.0959), (1.0835, 0.0945)]),
+    # The front bumper's upper edge: the brink under the grille from the car's middle out, and on along the lower
+    # edge of the headlamp's lens (the change from paint to lens in the source's colours) round to the lamp's outer
+    # corner, where the seam to the wing takes over.
+    'bumper_brow': (FRONT_VIEW, [(-0.02, 0.085), (0.0, 0.085), (0.15, 0.085), (0.3, 0.085), (0.3637, 0.0837),
+                                 (0.4037, 0.0832), (0.4429, 0.0853), (0.5021, 0.0845), (0.5615, 0.0855),
+                                 (0.6208, 0.0858), (0.6802, 0.0858), (0.7397, 0.0868), (0.7793, 0.0861),
+                                 (0.8192, 0.0854), (0.8588, 0.0875)]),
+    # Where the front bumper's face ends and its upper face starts, 45 mm under that line: no seam, the bumper is
+    # one piece, but its face is cast seen from the front and its upper face from above, and here both views see the
+    # surface well. PLACED. With it the short line down from the headlamp's outer corner, where the upper face ends on
+    # the flank, and the upper face's rear edge: the same line as the bumper's upper edge, run on.
+    'bumper_crest': (FRONT_VIEW, [(-0.02, 0.04), (0.0, 0.04), (0.3, 0.04), (0.6, 0.04), (0.8, 0.041), (0.85, 0.043),
+                                  (0.89, 0.045)]),
+    'crest_end': (FRONT_VIEW, [(0.868, 0.028), (0.87, 0.06), (0.872, 0.092)]),
+    'bumper_shelf': (FRONT_VIEW, [(-0.02, 0.085), (0.0, 0.085), (0.15, 0.085), (0.3, 0.085), (0.3637, 0.0837),
+                                  (0.4037, 0.0832), (0.4429, 0.0853), (0.5021, 0.0845), (0.5615, 0.0855),
+                                  (0.6208, 0.0858), (0.6802, 0.0858), (0.7397, 0.0868), (0.7793, 0.0861),
+                                  (0.8192, 0.0854), (0.8588, 0.0875), (0.89, 0.089)]),
+    # The front bumper's lower edge, the underside of its lip, followed as the place the height drops; it ends on
+    # the arch's lip.
+    'bumper_low': (FRONT_VIEW, [(-0.02, -0.2915), (0.0, -0.2915), (0.3, -0.292), (0.45, -0.2928), (0.5154, -0.294),
+                                (0.5746, -0.3022), (0.6336, -0.3119), (0.7, -0.32), (0.8, -0.326), (0.9, -0.329),
+                                (1.05, -0.325)]),
+    # The air intake in the bumper, a black mesh 4 cm behind its face: from the middle of its lower edge out, up
     # its slanted end and back along its upper edge. Read off the source's colours and sections.
-    'intake_edge': (FRONT_VIEW, [(-0.02, -0.212), (0.0, -0.212), (0.18, -0.212), (0.30, -0.214), (0.335, -0.210),
-                                 (0.345, -0.195), (0.3495, -0.16), (0.3685, -0.10), (0.3915, -0.04), (0.391, -0.030),
-                                 (0.380, -0.024), (0.30, -0.024), (0.18, -0.024), (0.0, -0.024), (-0.02, -0.024)],
-                    True),
+    'intake_edge': (FRONT_VIEW, [(-0.02, -0.198), (0.0, -0.198), (0.3, -0.198), (0.33, -0.193), (0.345, -0.178),
+                                 (0.3558, -0.1533), (0.3658, -0.1228), (0.3792, -0.0939), (0.3966, -0.0671),
+                                 (0.408, -0.04), (0.405, -0.027), (0.39, -0.02), (0.3, -0.02), (0.0, -0.02),
+                                 (-0.02, -0.02)], True),
     # The brake duct beside it and the indicator over that: read off the source's colours.
-    'duct': (FRONT_VIEW, [(0.607, -0.100), (0.70, -0.096), (0.775, -0.098), (0.787, -0.106), (0.778, -0.121),
-                          (0.752, -0.141), (0.716, -0.161), (0.68, -0.175), (0.64, -0.184), (0.612, -0.187),
-                          (0.603, -0.170), (0.603, -0.12), (0.607, -0.100)], True),
-    'blinker': (FRONT_VIEW, [(0.567, -0.021), (0.68, -0.0195), (0.79, -0.022), (0.805, -0.035), (0.806, -0.065),
-                             (0.796, -0.0795), (0.68, -0.0805), (0.62, -0.0775), (0.588, -0.064), (0.572, -0.04),
-                             (0.567, -0.021)], True),
-    # The headlamp's lens all round, a groove 1.5-5 mm deep: along its lower edge, up its outer end on the flank,
-    # back along its upper edge under the wing and the bonnet, and down its inner end beside the grille. In two
-    # halves: the car has the headlamp inside the bonnet's shut line and a clear corner lamp outside it (asked for
-    # 2026-12-03), which the source's lens does not show. The line between them is PLACED, straight down from the
-    # bonnet's front corner.
-    'lamp_main': (FRONT_VIEW, [(0.335, 0.0745), (0.38, 0.0725), (0.44, 0.0703), (0.50, 0.0685), (0.56, 0.0695),
-                               (0.62, 0.0698), (0.68, 0.0713), (0.70, 0.0713), (0.70, 0.1993), (0.68, 0.1990),
-                               (0.64, 0.1958), (0.60, 0.1930), (0.56, 0.1913), (0.52, 0.1900), (0.48, 0.1865),
-                               (0.44, 0.1813), (0.40, 0.1718), (0.378, 0.165), (0.3698, 0.15), (0.3578, 0.13),
-                               (0.3475, 0.11), (0.3385, 0.09), (0.335, 0.0745)], True),
-    'lamp_corner': (FRONT_VIEW, [(0.70, 0.0713), (0.74, 0.0713), (0.80, 0.0723), (0.85, 0.0750), (0.8717, 0.09),
-                                 (0.8832, 0.11), (0.8940, 0.13), (0.8985, 0.15), (0.8982, 0.17), (0.890, 0.185),
-                                 (0.88, 0.1873), (0.84, 0.1945), (0.80, 0.1963), (0.76, 0.1988), (0.72, 0.1995),
-                                 (0.70, 0.1993), (0.70, 0.0713)], True),
-    # The bonnet's nose, which has the grille in it (asked for 2026-12-03): the opening for the grille's mesh, from
-    # the middle of its upper edge out and down its slanted end to the bumper (the mesh has no bar under it), and
-    # the nose's end against the lamp. Read off sections: the face stands 5 cm proud of the mesh, and its side bars
-    # are 4 cm wide between the mesh and the lamp. The nose's upper edge is the bonnet's front edge, on the crest.
-    'grille_mesh': (FRONT_VIEW, [(-0.02, 0.166), (0.0, 0.166), (0.15, 0.166), (0.28, 0.165), (0.312, 0.160),
-                                 (0.318, 0.155), (0.305, 0.13), (0.289, 0.10), (0.278, 0.082), (0.275, 0.066),
-                                 (0.273, 0.055)]),
-    'lamp_in': (FRONT_VIEW, [(0.332, 0.060), (0.3385, 0.09), (0.3475, 0.11), (0.3578, 0.13), (0.3698, 0.15),
-                             (0.378, 0.165), (0.384, 0.175)]),
+    'duct': (FRONT_VIEW, [(0.612, -0.0905), (0.7, -0.0895), (0.764, -0.0907), (0.785, -0.096), (0.7916, -0.1091),
+                          (0.7822, -0.1246), (0.772, -0.1397), (0.7602, -0.1552), (0.7436, -0.163), (0.7263, -0.1711),
+                          (0.708, -0.1764), (0.6893, -0.1803), (0.6704, -0.1823), (0.6516, -0.1849),
+                          (0.6327, -0.1873), (0.615, -0.187), (0.609, -0.175), (0.609, -0.105),
+                          (0.612, -0.0905)], True),
+    'blinker': (FRONT_VIEW, [(0.585, -0.019), (0.68, -0.0195), (0.79, -0.021), (0.808, -0.028), (0.815, -0.045),
+                             (0.812, -0.062), (0.8, -0.0745), (0.78, -0.0757), (0.635, -0.0748), (0.612, -0.0712),
+                             (0.6028, -0.0576), (0.5921, -0.0417), (0.585, -0.019)], True),
+    # The headlamp's lens all round, the change from lens to paint in the source's colours: along its lower edge,
+    # up its outer end on the flank, back along its upper edge under the wing and the bonnet, and down its inner end
+    # beside the grille. In two halves, as the source's lens is: the headlamp, and a clear corner lamp outside the line
+    # down the lens at 0.703. The corner lamp's outer end is within half a centimetre.
+    'lamp_main': (FRONT_VIEW, [(0.3637, 0.0837), (0.4037, 0.0832), (0.4429, 0.0853), (0.5021, 0.0845),
+                               (0.5615, 0.0855), (0.6208, 0.0858), (0.6802, 0.0858), (0.703, 0.0858), (0.703, 0.2005),
+                               (0.68, 0.2005), (0.66, 0.1997), (0.64, 0.1988), (0.6195, 0.1979), (0.5992, 0.197),
+                               (0.579, 0.1956), (0.5588, 0.1938), (0.5387, 0.1919), (0.5187, 0.1904),
+                               (0.4987, 0.1884), (0.4788, 0.1863), (0.459, 0.183), (0.4391, 0.1796), (0.4193, 0.1759),
+                               (0.402, 0.176), (0.3937, 0.1583), (0.3821, 0.1409), (0.3743, 0.1217), (0.3683, 0.102),
+                               (0.3637, 0.0837)], True),
+    'lamp_corner': (FRONT_VIEW, [(0.703, 0.0858), (0.74, 0.0868), (0.78, 0.0861), (0.82, 0.0856), (0.845, 0.0865),
+                                 (0.86, 0.093), (0.868, 0.105), (0.873, 0.12), (0.875, 0.14), (0.875, 0.16),
+                                 (0.872, 0.175), (0.864, 0.186), (0.8544, 0.1885), (0.8373, 0.1933), (0.8187, 0.1962),
+                                 (0.7989, 0.1973), (0.7792, 0.1986), (0.7595, 0.2003), (0.7397, 0.1994),
+                                 (0.72, 0.2005), (0.703, 0.2005), (0.703, 0.0858)], True),
+    # The bonnet's nose, which has the grille in it: the opening for the grille's mesh, from the middle of its upper
+    # edge out and down its slanted end to the bumper (the mesh has no bar under it), and the nose's end against the
+    # lamp. Read off the source's colours and sections. The nose's upper edge is the bonnet's front edge, on the crest.
+    'grille_mesh': (FRONT_VIEW, [(-0.02, 0.17), (0.0, 0.17), (0.28, 0.168), (0.31, 0.164), (0.325, 0.155),
+                                 (0.328, 0.14), (0.322, 0.12), (0.312, 0.1), (0.305, 0.085), (0.3, 0.07)]),
+    'lamp_in': (FRONT_VIEW, [(0.36, 0.066), (0.3637, 0.0837), (0.3683, 0.102), (0.3743, 0.1217), (0.3821, 0.1409),
+                             (0.3937, 0.1583), (0.402, 0.176), (0.407, 0.186)]),
     # The bonnet's lip over the headlamp: the bonnet's front edge above is on its brink, and under the brink the
-    # bonnet folds 1 to 2 cm down the front to the lens. The lip's lower edge is the lens's upper edge ('lamp_main',
-    # the same points, run on at both ends), and its outer end the bonnet's corner, PLACED: from the lens up to
-    # where the bonnet's front edge starts.
-    'lamp_brow': (FRONT_VIEW, [(0.372, 0.1625), (0.378, 0.165), (0.40, 0.1718), (0.44, 0.1813), (0.48, 0.1865),
-                               (0.52, 0.1900), (0.56, 0.1913), (0.60, 0.1930), (0.64, 0.1958), (0.68, 0.1990),
-                               (0.70, 0.1993), (0.72, 0.1995)]),
-    'lip_end': (FRONT_VIEW, [(0.699, 0.190), (0.700, 0.199), (0.7046, 0.2101)]),
-    # The rear bumper's lower edge, read off sections; it ends on the arch's lip.
-    'rear_bumper_low': (REAR_VIEW, [(-0.02, -0.222), (0.0, -0.222), (0.30, -0.222), (0.45, -0.228), (0.60, -0.243),
-                                    (0.70, -0.255), (0.80, -0.262), (0.93, -0.262)]),
-    # The side skirt: its upper edge, the same gap as 'sill' run on to the skirt's own ends, which reach a
-    # centimetre past the arches' lips; its ends; and its lower edge, 7 mm above the body's (it rolls in under
-    # the car).
-    'skirt_top': ('side', [(-1.105, -0.2135), (-1.00, -0.2135), (-0.80, -0.2135), (-0.60, -0.2132), (-0.50, -0.2165),
-                           (-0.30, -0.2162), (-0.10, -0.2177), (0.10, -0.2175), (0.30, -0.2175), (0.40, -0.2152),
-                           (0.60, -0.2162), (0.729, -0.2162)]),
-    'skirt_front': ('side', [(0.727, -0.200), (0.727, -0.26), (0.727, -0.33)]),
-    'skirt_rear': ('side', [(-1.101, -0.200), (-1.101, -0.26), (-1.101, -0.33)]),
-    'skirt_low': ('side', [(-1.11, -0.318), (0.735, -0.318)]),
-    # The lid's edge round the foot of the wing's post, which stands on the slab's outer end: the post is a part
-    # of its own and covers what lies between this edge and the quarter panel.
-    'post_notch': ('top', [(0.609, -1.845), (0.585, -1.852), (0.560, -1.858), (0.553, -1.875), (0.553, -2.00),
-                           (0.553, -2.12), (0.553, -2.175)]),
+    # bonnet folds 1 to 2 cm down the front to the lens. The lip's lower edge is the lens's upper edge (the lamps' own
+    # points, run on at both ends), and its outer end the bonnet's corner, PLACED: from the lens up to where the
+    # bonnet's front edge starts.
+    'lamp_brow': (FRONT_VIEW, [(0.385, 0.1755), (0.402, 0.176), (0.4193, 0.1759), (0.4391, 0.1796), (0.459, 0.183),
+                               (0.4788, 0.1863), (0.4987, 0.1884), (0.5187, 0.1904), (0.5387, 0.1919),
+                               (0.5588, 0.1938), (0.579, 0.1956), (0.5992, 0.197), (0.6195, 0.1979), (0.64, 0.1988),
+                               (0.66, 0.1997), (0.68, 0.2005), (0.703, 0.2005), (0.72, 0.2005), (0.7397, 0.1994),
+                               (0.7595, 0.2003), (0.7792, 0.1986)]),
+    'lip_end': (FRONT_VIEW, [(0.748, 0.19), (0.749, 0.2), (0.752, 0.212)]),
+    # The rear bumper's lower edge: 2 mm over the brink of its face from the car's middle out to 0.50, where the
+    # edge steps 7 cm down, and from there to the arch's lip the place its rolled underside ends. Read off the heights
+    # on lines up the bumper, on the car's right: on its left the source has a cut-out for the tail pipe in the middle
+    # part's edge.
+    'rear_bumper_low': (REAR_VIEW, [(-0.02, -0.213), (0.0, -0.213), (0.3, -0.213), (0.47, -0.214), (0.485, -0.218),
+                                    (0.495, -0.227), (0.501, -0.242), (0.503, -0.27), (0.506, -0.288),
+                                    (0.52, -0.2905), (0.55, -0.291), (0.65, -0.2915), (0.75, -0.2925), (0.85, -0.294),
+                                    (0.95, -0.295), (1.0, -0.295)]),
+    # The side skirt: its upper edge, the same gap as 'sill' run on to the skirt's own ends, which reach 7 mm past
+    # the arches' lips; its ends; and its lower edge, 5 mm above the body's (it rolls in under the car).
+    'skirt_top': ('side', [(-1.105, -0.228), (-1.0507, -0.229), (-1.0014, -0.2301), (-0.9521, -0.2321),
+                           (-0.9028, -0.2337), (-0.8535, -0.2348), (-0.8041, -0.235), (-0.7548, -0.2351),
+                           (-0.7055, -0.2347), (-0.6561, -0.2349), (-0.6068, -0.2355), (-0.5575, -0.2356),
+                           (-0.5082, -0.2352), (-0.4588, -0.2352), (-0.4095, -0.2353), (-0.3602, -0.2354),
+                           (-0.3108, -0.236), (-0.2615, -0.2366), (-0.2122, -0.2366), (-0.1629, -0.2367),
+                           (-0.1135, -0.2368), (-0.0642, -0.2369), (-0.0149, -0.237), (0.0345, -0.2375),
+                           (0.0838, -0.2375), (0.1331, -0.2375), (0.1824, -0.2375), (0.2318, -0.238),
+                           (0.2811, -0.238), (0.3304, -0.238), (0.3798, -0.238), (0.4291, -0.2385), (0.4784, -0.239),
+                           (0.5277, -0.2395), (0.5771, -0.2394), (0.6264, -0.2387), (0.6757, -0.2379),
+                           (0.725, -0.2405)]),
+    # A line along the skirt's face 12 mm under that edge: where the skirt's level top, 3 cm wide and edge on from
+    # the side, and the rounding at its outer edge end, and the face seen from the side starts.
+    'skirt_brink': ('side', [(-1.105, -0.24), (-1.0507, -0.241), (-1.0014, -0.2421), (-0.9521, -0.2441),
+                             (-0.9028, -0.2457), (-0.8535, -0.2468), (-0.8041, -0.247), (-0.7548, -0.2471),
+                             (-0.7055, -0.2467), (-0.6561, -0.2469), (-0.6068, -0.2475), (-0.5575, -0.2476),
+                             (-0.5082, -0.2472), (-0.4588, -0.2472), (-0.4095, -0.2473), (-0.3602, -0.2474),
+                             (-0.3108, -0.248), (-0.2615, -0.2486), (-0.2122, -0.2486), (-0.1629, -0.2487),
+                             (-0.1135, -0.2488), (-0.0642, -0.2489), (-0.0149, -0.249), (0.0345, -0.2495),
+                             (0.0838, -0.2495), (0.1331, -0.2495), (0.1824, -0.2495), (0.2318, -0.25),
+                             (0.2811, -0.25), (0.3304, -0.25), (0.3798, -0.25), (0.4291, -0.2505), (0.4784, -0.251),
+                             (0.5277, -0.2515), (0.5771, -0.2514), (0.6264, -0.2507), (0.6757, -0.2499),
+                             (0.725, -0.2525)]),
+    'skirt_front': ('side', [(0.7195, -0.215), (0.7195, -0.27), (0.7195, -0.34)]),
+    'skirt_rear': ('side', [(-1.1, -0.205), (-1.1, -0.27), (-1.1, -0.34)]),
+    'skirt_low': ('side', [(-1.115, -0.32), (0.735, -0.32)]),
 }
 # What a panel's surface is carried on under: parts of their own later, or left off.
 WITHOUT = {
     # The door handle in its pocket, seen from the side.
-    'handle': ('side', [(-0.64, 0.245), (-0.40, 0.245), (-0.40, 0.335), (-0.64, 0.335), (-0.64, 0.245)]),
-    # The door mirror and the black foot it stands on, in the front corner of the door's glass.
-    'mirror': ('side', [(0.25, 0.37), (0.61, 0.37), (0.61, 0.60), (0.25, 0.60), (0.25, 0.37)]),
+    'handle': ('side', [(-0.64, 0.245), (-0.4, 0.245), (-0.4, 0.335), (-0.64, 0.335), (-0.64, 0.245)]),
+    # The door mirror and the foot it stands on, in the front corner of the door's window.
+    'mirror': ('side', [(0.25, 0.37), (0.61, 0.37), (0.61, 0.6), (0.25, 0.6), (0.25, 0.37)]),
     # The indicator repeater and the round marker on the wing.
     'repeater': ('side', [(0.69, 0.205), (0.81, 0.205), (0.81, 0.26), (0.69, 0.26), (0.69, 0.205)]),
-    'marker': ('side', [(0.67, -0.005), (0.725, -0.005), (0.725, 0.05), (0.67, 0.05), (0.67, -0.005)]),
-    # The two washer nozzles on the scoop's rear half, seen from above (the car's left half).
-    'nozzle_inner': ('top', [(0.03, 0.91), (0.08, 0.91), (0.08, 0.96), (0.03, 0.96), (0.03, 0.91)]),
-    'nozzle_outer': ('top', [(0.235, 0.895), (0.29, 0.895), (0.29, 0.95), (0.235, 0.95), (0.235, 0.895)]),
-    # The vent on either side of the bonnet: a raised frame round a dark slot.
-    'vent': ('top', [(0.335, 1.30), (0.60, 1.30), (0.60, 1.53), (0.335, 1.53), (0.335, 1.30)]),
+    'marker': ('side', [(0.685, -0.01), (0.755, -0.01), (0.755, 0.05), (0.685, 0.05), (0.685, -0.01)]),
+    # The scoop's pit, which its top is carried on over, and the slot under its lip, which the bonnet is: seen
+    # from above (the car's left half).
+    'scoop_pit': ('top', [(-0.01, 0.88), (0.33, 0.88), (0.33, 1.07), (-0.01, 1.07), (-0.01, 0.88)]),
+    'scoop_slot': ('top', [(-0.01, 1.172), (0.315, 1.172), (0.315, 1.228), (-0.01, 1.228), (-0.01, 1.172)]),
+    # The washer nozzle near the bonnet's rear corner, and the outline of the vent on either side of the bonnet.
+    'nozzle': ('top', [(0.565, 0.74), (0.615, 0.74), (0.615, 0.815), (0.565, 0.815), (0.565, 0.74)]),
+    'vent': ('top', [(0.36, 1.24), (0.62, 1.24), (0.62, 1.5), (0.36, 1.5), (0.36, 1.24)]),
     # The wipers along the windscreen's foot, seen from above.
-    'wipers': ('top', [(-0.01, 0.60), (0.67, 0.60), (0.67, 0.70), (0.40, 0.80), (-0.01, 0.86), (-0.01, 0.60)]),
-    # The number plates: the front one's bracket hangs over the intake's upper edge, in the front end's view, and
-    # the rear one lies in a shallow recess in the bumper, seen from behind. The bumpers are cast without them.
-    'front_plate': (FRONT_VIEW, [(-0.02, -0.085), (0.17, -0.085), (0.17, -0.005), (-0.02, -0.005), (-0.02, -0.085)]),
-    'rear_plate': ('rear', [(-0.02, -0.15), (0.21, -0.15), (0.21, 0.05), (-0.02, 0.05), (-0.02, -0.15)]),
+    'wipers': ('top', [(-0.01, 0.6), (0.67, 0.6), (0.67, 0.7), (0.4, 0.8), (-0.01, 0.86), (-0.01, 0.6)]),
+    # The foot of the wing's leg on the quarter panel's shoulder, seen from above: the quarter panel is carried on
+    # under it.
+    'wing_foot': ('top', [(0.6, -1.82), (0.74, -1.82), (0.74, -2.16), (0.6, -2.16), (0.6, -1.82)]),
+    # The number plates: the front one hangs over the intake's upper edge, in the front end's view, and the rear
+    # one stands in the recess in the bumper. The bumpers are cast without them.
+    'front_plate': (FRONT_VIEW, [(-0.02, -0.125), (0.17, -0.125), (0.17, -0.005), (-0.02, -0.005), (-0.02, -0.125)]),
+    'rear_plate': (REAR_VIEW, [(-0.02, -0.21), (0.2, -0.21), (0.2, 0.0), (-0.02, 0.0), (-0.02, -0.21)]),
     # The round cover over the fog lamp's place in the front bumper, with the groove round it: the bumper is cast
     # even under it.
-    'fog_cover': (FRONT_VIEW, [(0.385, -0.225), (0.60, -0.225), (0.60, -0.005), (0.385, -0.005), (0.385, -0.225)]),
+    'fog_cover': (FRONT_VIEW, [(0.39, -0.235), (0.615, -0.235), (0.615, -0.008), (0.39, -0.008), (0.39, -0.235)]),
     # The bar of the bonnet's nose beside the grille, which stands on the bumper's upper face: seen from that
     # face's view it hides a patch of the face behind it, which is carried on even.
-    'nose_bar': (FRONT_VIEW, [(0.255, 0.066), (0.35, 0.066), (0.40, 0.20), (0.29, 0.20), (0.255, 0.066)]),
+    'nose_bar': (FRONT_VIEW, [(0.285, 0.066), (0.375, 0.066), (0.425, 0.2), (0.315, 0.2), (0.285, 0.066)]),
     # The badge in the middle of the grille, whose foot stands on that face too: left off (the car is fictional).
-    'grille_badge': (FRONT_VIEW, [(-0.09, 0.060), (0.09, 0.060), (0.09, 0.17), (-0.09, 0.17), (-0.09, 0.060)]),
-    # The round badge on the boot lid's rear face.
-    'badge': ('rear', [(-0.05, 0.36), (0.05, 0.36), (0.05, 0.46), (-0.05, 0.46), (-0.05, 0.36)]),
+    'grille_badge': (FRONT_VIEW, [(-0.09, 0.06), (0.09, 0.06), (0.09, 0.18), (-0.09, 0.18), (-0.09, 0.06)]),
+    # The low spoiler on the boot lid, from the foot of its front step back, seen from above: the lid is carried
+    # on under its nose.
+    'slab': ('top', [(0.66, -1.83), (0.53, -1.83), (0.52, -1.84), (0.24, -1.841), (0.213, -1.848), (0.198, -1.862),
+                     (0.193, -1.895), (0.18, -1.905), (0.15, -1.923), (0.12, -1.933), (0.06, -1.935), (0.03, -1.943),
+                     (-0.02, -1.943), (-0.02, -2.0), (0.66, -2.0), (0.66, -1.83)]),
+    # The badge on the boot lid's rear face, which the source has on the car's left only: left off.
+    'badge': ('rear', [(0.2, 0.15), (0.34, 0.15), (0.34, 0.24), (0.2, 0.24), (0.2, 0.15)]),
 }
 
 # The tools beside blender/cast.py read this file down to the next line for its views and seams (cast.recipe()),
@@ -422,11 +528,13 @@ WITHOUT = {
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 source = Source(args[0])
-# The same without the rear wing's blade and posts (every triangle wholly above y = 0.56 behind z = -1.80): what
-# lies under them is cast and measured from this one.
+# The same without the rear wing's blade and legs (every triangle wholly above y = 0.56 behind z = -1.80, and above
+# y = 0.50 outside the boot lid's seam, where the legs stand on the quarter panels): what lies under them is cast
+# and measured from this one.
 deck = Source.__new__(Source)
 deck.co = source.co
-_wing = (source.co[:, 2] > 0.56) & (source.co[:, 1] > 1.80) & (np.abs(source.co[:, 0]) < 0.75)
+_wing = ((source.co[:, 2] > 0.56) | ((source.co[:, 2] > 0.50) & (np.abs(source.co[:, 0]) > 0.63))) \
+    & (source.co[:, 1] > 1.80) & (np.abs(source.co[:, 0]) < 0.75)
 deck.tris = source.tris[~_wing[source.tris].all(axis=1)]
 deck.tree = BVHTree.FromPolygons(deck.co.tolist(), deck.tris.tolist())
 
@@ -446,12 +554,44 @@ class Even(Source):
         return np.where(np.isnan(h), other, np.where(np.isnan(other), h, (h + other) / 2))
 
 
+class Whole(Even):
+    """The same, but where the two sides differ by over a centimetre the higher one: the rear bumper without the
+    cut-out the source has in its lower edge for the tail pipe, on the car's left only."""
+
+    def mean_height(self, view, uv, side=1):
+        h, other = self.height(view, uv, side), self.height(view, uv * [-1, 1], side)
+        return np.where(np.abs(h - other) > 0.01, np.fmax(h, other), super().mean_height(view, uv, side))
+
+
+class Under(Even):
+    """The boot lid's own height where its low spoiler lies on it: the lid's 2 cm in front of the spoiler, at the same
+    place across the car (the lid is level along the car there)."""
+
+    def mean_height(self, view, uv, side=1):
+        return super().mean_height(view, np.column_stack([uv[:, 0], np.full(len(uv), -1.82)]), side)
+
+
+class Proud(Even):
+    """A shut line's height beside its groove: the highest of the line's own and those 8 mm to either side of it."""
+
+    def mean_height(self, view, uv, side=1):
+        return np.nanmax([Even.mean_height(self, view, uv + [d, 0], side) for d in (-0.008, 0.0, 0.008)], axis=0)
+
+
 # A seam's points follow it within a millimetre: at cast.py's half millimetre a third more of them were kept,
 # for the source's own ripples, and each is triangles in two panels' rolled edges. The two openings whose outlines
 # lie on a brink, where the height along them is only noise, are held to their shape in their own view.
 SEAM, BRINKS = 0.001, ('intake_edge', 'grille_mesh')
 seams = {name: seam(deck, line[0], line[1], corners=len(line) > 2, tolerance=0.003 if name in BRINKS else SEAM)
          for name, line in MEASURED.items()}
+# The rear bumper's lower edge crosses the cut-out for the tail pipe, where the source has no edge on the left.
+seams['rear_bumper_low'] = seam(Whole(deck), *MEASURED['rear_bumper_low'], tolerance=SEAM)
+# The boot lid's edge under its spoiler has the lid's own height, not the spoiler's over it.
+seams['slab_under'] = seam(Under(deck), *MEASURED['slab_under'], tolerance=SEAM)
+# The door's rear shut line lies on the panels beside it, not in its own groove: the quarter panel is seen 40
+# degrees from behind, where a line 7 mm under the panel lies 6 mm further back on it, and one saw through the
+# shut line at the door's widest.
+seams['door_rear'] = seam(Proud(deck), *MEASURED['door_rear'], tolerance=SEAM)
 seams.update({name: seam(deck, view, points, corners=True, tolerance=SEAM) for name, (view, points) in WITHOUT.items()})
 # The bands that have one width on the car, each between two seams (cast.py's banded()), measured from the edge
 # that ends with the band to the one that runs on round a corner: the painted A-pillar, and the post between the
@@ -466,148 +606,163 @@ def picture(name):
 
 
 # The bonnet, seen from above: its left half, from its rear edge beside the scoop round to the middle of its front
-# and back along the middle to the scoop's mouth, under the mouth, down the scoop's side and on along the placed
-# line behind it, where it has no edge. The vents are parts
-# of their own later.
+# and back along the middle to the scoop's mouth, under the mouth (carried on across the slot the source has there),
+# round the fairing the scoop's end runs out in and on along the placed line behind it, where it has no edge. The
+# vents are parts of their own later.
 made = panel(source, seams, 'body_bonnet', 'paint', 'top',
-             ['bonnet_rear', 'bonnet_side', 'bonnet_front', [(0.0, 1.875), (0.0, 1.19)], 'scoop_mouth', '-scoop_side',
-              ('-scoop_back', 0.0, 0.0)], mirror=True, without=['vent'], limit=700, picture=picture('bonnet'))
+             ['bonnet_rear', 'bonnet_side', 'bonnet_front', [(0.0, 1.893), (0.0, 1.17)], 'scoop_mouth', '-scoop_side',
+              ('-scoop_back', 0.0, 0.0)], mirror=True, without=['vent', 'nozzle', 'scoop_slot'], limit=700,
+             picture=picture('bonnet'))
 # The scoop, in the same part: its top from the bonnet's rear edge forwards to the lip over its mouth, where its
-# edge goes 4 cm down in black: the mouth, as a dark opening.
+# edge goes 6 cm down in black: the mouth, as a dark opening. The source's scoop is a hoop with an open pit behind
+# it; the top is carried on across the pit, as the scoop it is modelled on has it.
 made += panel(source, seams, 'body_bonnet', 'paint', 'top',
-              ['bonnet_rear', ('scoop_back', 0.0, 0.0), 'scoop_side', '~-scoop_mouth', [(0.0, 1.2105), (0.0, 0.85)]],
-              mirror=True,
-              without=['nozzle_inner', 'nozzle_outer'], sunk=0.04, limit=200)
-# A door from the skirt to the belt, seen from the side, and its glass in the same part: the door has no frame
-# round its window. At the belt the door ends on a brink and its edge goes 25 mm in, to the glass.
-made += panel(source, seams, 'body_door', 'paint', 'side', ['sill', 'door_front', ('-belt', 0.002, 0.025), '-door_rear'],
+              ['bonnet_rear', ('scoop_back', 0.0, 0.0), 'scoop_side', '~-scoop_mouth', [(0.0, 1.19), (0.0, 0.83)]],
+              mirror=True, without=['scoop_pit'], sunk=0.06, limit=200)
+# A door from its lower shut line to the belt, seen from the side, and its window in the same part: the door has no
+# frame round its window. At the belt the door's paint ends against the black band round the glass.
+made += panel(source, seams, 'body_door', 'paint', 'side', ['door_low', 'door_front', '~-belt', '-door_rear'],
               pair=True, without=['handle', 'mirror'], limit=800, picture=picture('door'))
 made += panel(source, seams, 'body_door', 'glass', 'side', ['door_glass'], pair=True, rolled=False,
               without=['mirror'], order=3, limit=160)
 # A front wing, unrolled round an axis inside it: from the door's shut line round the foot of the A-pillar, along
 # the bonnet's shut line to the headlamp, round the lamp's rear end, back along the bumper's seam and over the
-# arch, whose lip it ends on with a black edge rolled in.
+# arch, whose lip it ends on with a black edge rolled in, and back along the gap over the skirt.
 made += panel(source, seams, 'body_wing', 'paint', WING_VIEW,
-              ['door_front', 'pillar_foot', 'bonnet_side', '-wing_front', '-wing_bumper', '~arch_front', '-sill'],
+              ['door_front', 'pillar_foot', 'bonnet_side', '-wing_front', '-wing_bumper', '~arch_front', '-sill_wing'],
               pair=True, without=['repeater', 'marker'], sunk=0.02, limit=700, picture=picture('wing'))
 # The windscreen, seen from the front: its left half, one even sheet (a polynomial of order 3) that runs on under
 # the wipers.
 made += panel(source, seams, 'body_screen', 'glass', 'front',
-              ['screen_upper', '-screen_lower', [(0.0, 0.42), (0.0, 0.84)]], mirror=True, rolled=False,
+              ['screen_upper', '-screen_lower', [(0.0, 0.455), (0.0, 0.825)]], mirror=True, rolled=False,
               without=['wipers'], order=3, limit=300)
 # The roof with the A-pillars and the rails over the side windows, seen from above: its left half, from the middle
 # of its rear edge forwards to the windscreen, round the screen's corner and down its side to the pillar's foot,
-# back up the pillar along the door's glass and along both side windows, where its edge is the black seal, and
+# back up the pillar along the door's window and along both side windows, where its edge is the black band, and
 # across the top of the C-pillar to the rear screen.
 made += panel(source, seams, 'body_roof', 'paint', 'top',
-              [[(0.0, -1.21), (0.0, 0.035)], '~screen_upper', '-pillar_foot', '~pillar_edge', '~cant_rail',
+              [[(0.0, -1.261), (0.0, 0.086)], '~screen_upper', '-pillar_foot', '~pillar_edge', '~cant_rail',
                'cpillar_top', '-roof_rear'], mirror=True, tolerance=0.002, limit=900, picture=picture('roof'))
 # The cowl between the bonnet and the windscreen, seen from above: black plastic, cast under the wipers, which
 # lie differently on the car's two sides (the lower side is taken).
 made += panel(source, seams, 'body_cowl', 'black', 'top',
-              ['bonnet_rear', '-bonnet_side', '-screen_lower', [(0.0, 0.72), (0.0, 0.86)]], mirror=True, limit=400)
-# The rear screen, seen from above, as the source has it: nothing lies on it, and one polynomial sheet stood up
-# to 15 mm off at its lower corners.
+              ['bonnet_rear', '-bonnet_side', '-screen_lower', [(0.0, 0.765), (0.0, 0.852)]], mirror=True, limit=400)
+# The rear screen, seen from above, as the source has it: nothing lies on it.
 made += panel(deck, seams, 'body_backlight', 'glass', 'top',
-              ['roof_rear', 'rscreen_side', 'rscreen_low', [(0.0, -1.80), (0.0, -1.19)]], mirror=True, rolled=False,
+              ['roof_rear', 'rscreen_side', 'rscreen_low', [(0.0, -1.795), (0.0, -1.241)]], mirror=True, rolled=False,
               limit=240)
 # A quarter panel: from the door's rear shut line back along the belt and up the quarter window's rear edge, over
-# the C-pillar and down the rear screen's side, along the boot lid's seam to the rear corner and down the rear face
-# to the tail lamp, round the lamp, down to the bumper and forwards along it to the arch, over the arch and along
-# the skirt. The quarter window's glass is in the same part.
+# the C-pillar and down the rear screen's side, along the boot lid's seam to the rear corner and down it to the
+# tail lamp, round the lamp and in under it, down to the bumper and round the corner along it to the arch, over the
+# arch and along the gap over the skirt to where the strip under the door takes over. The quarter window is in the
+# same part. The wing's leg stands on its shoulder, and it is carried on under the leg's foot.
 made += panel(deck, seams, 'body_quarter', 'paint', QUARTER_VIEW,
-              ['door_rear', ('qbelt', 0.002, 0.025), '~qglass_rear', 'cpillar_top', '~rscreen_side', 'boot_side',
-               'slab_side', 'boot_rear_side', 'lamp_top', 'rear_vert', 'quarter_bumper', '~arch_rear', 'sill'],
-              pair=True, sunk=0.015, limit=1000, picture=picture('quarter'))
+              ['door_rear', '~qbelt', '~qglass_rear', 'cpillar_top', '~rscreen_side', 'boot_side', 'slab_side',
+               'boot_rear_side', 'lamp_top', '-lamp_low', 'lamp_inner', 'rear_bumper_top', '~arch_rear',
+               'sill_quarter', 'sill_rear'], pair=True, without=['wing_foot'], sunk=0.015, limit=1100, picture=picture('quarter'))
 made += panel(source, seams, 'body_quarter', 'glass', 'side', ['quarter_glass'], pair=True, rolled=False, order=3,
               limit=100)
-# The boot lid. Its top, seen from above: from the rear screen back to the rear edge of the slab the wing stands
-# on, which is cast as the lid's own top; round the post's foot and along the slab's rear the lid ends on a brink
-# and its edge goes 45 mm down, the slab's own height.
+# The boot lid. Its top, seen from above, in two pieces: from the rear screen back to the step up onto the low
+# spoiler under the wing, and the spoiler, which is cast as the lid's own top. The spoiler starts on a brink, with
+# its edge 30 mm down to the lid, which is carried on 2 cm in under it: the source's spoiler is a piece of its
+# own that lies on the lid, with a rounded nose. (Cast as one with the lid, the step came out as lumps: it was no
+# line of the mesh; and with the lid ending on the step's own line, it climbed the nose.) Its rear is a lip that overhangs the lid's rear face, and along it the lid ends on a brink and its edge
+# goes 60 mm straight down, to the height the rear face starts at under the overhang. (With the lip's underside
+# cast from behind, the face dived into a slot the source has under the lip; with the edge 35 mm deep, one saw in
+# under it from behind.)
 made += panel(deck, seams, 'body_bootlid', 'paint', 'top',
-              ['~-rscreen_low', 'boot_side', ('post_notch', 0.002, 0.045), ('slab_rear', 0.002, 0.045),
-               [(0.0, -2.18), (0.0, -1.78)]], mirror=True, limit=500, picture=picture('bootlid'))
-# Its rear face, seen from behind, in the same part: from under the slab's overhang down between the tail lamps to
-# the panel over the bumper, with a notch for each lamp.
+              ['~-rscreen_low', 'boot_side', 'slab_under', [(0.0, -1.98), (0.0, -1.775)]], mirror=True, without=['slab'],
+              limit=150)
+made += panel(deck, seams, 'body_bootlid', 'paint', 'top',
+              ['slab_side', ('slab_rear', 0.002, 0.06), [(0.0, -2.26), (0.0, -1.94)], ('-slab_front', 0.002, 0.03)],
+              mirror=True, limit=350, picture=picture('bootlid'))
+# Its rear face, seen from behind, in the same part: from under the lip's overhang down between the tail lamps
+# to the bumper, with a notch for each lamp.
 made += panel(deck, seams, 'body_bootlid', 'paint', 'rear',
-              ['lid_fold', 'boot_rear_side', '-lamp_top', 'lamp_inner', '-lamp_low', [(0.0, 0.16), (0.0, 0.52)]],
+              ['lid_fold', 'boot_rear_side', '-lamp_top', 'lamp_inner', '-rear_bumper_top', [(0.0, 0.10), (0.0, 0.50)]],
               mirror=True, without=['badge'], limit=400)
-# The panel under the boot lid and the tail lamps, over the bumper, seen from behind. Cast as it is: it turns
-# the corner at its ends, which one section swept across the car does not.
-made += panel(deck, seams, 'body_rear', 'paint', 'rear',
-              ['lamp_low', 'rear_vert', '-rear_bumper_top', [(0.0, 0.09), (0.0, 0.19)]], mirror=True, limit=200)
-# The tail lamps, unrolled round the rear corner: one part in three colours, laid out as on a photograph of the
-# car (red above, and below it the indicator on the corner and the reversing lamp at the inner end). The source's
-# lamp has no such division: the line across lies half way up and the one down a third of the way out. PLACED.
-across, down = [(0.39, 0.2555), (0.86, 0.2555)], [(0.555, 0.27), (0.555, 0.16)]
-for colour, round_it in (('tail', [across, '-lamp_top', 'lamp_inner']),
-                         ('amber', ['lamp_low', '-lamp_top', across[::-1], down]),
-                         ('reverse', ['lamp_low', down[::-1], across[::-1], 'lamp_inner'])):
+# The tail lamps, unrolled round the rear corner: one part in two colours, as the source's lens has them: red
+# above and round the corner, clear below.
+for colour, round_it in (('tail', ['lamp_across', 'lamp_low', '-lamp_top', 'lamp_inner']),
+                         ('reverse', ['lamp_low', '-lamp_across', 'lamp_inner'])):
     made += panel(deck, seams, 'taillight', colour, REAR_VIEW, round_it, pair=True, rolled=False, joins=False,
                   limit=120)
 # The front bumper, unrolled round its corner: its left half, from the middle of its lower edge round to the arch,
 # up the arch's lip, forwards along the wing's seam to the headlamp's corner, down to where its face ends and
-# back along that line, 35 mm under the headlamp and the grille; then down the middle and round the air intake.
+# back along that line, 45 mm under the headlamp and the grille; then down the middle and round the air intake.
 # The brake duct is a hole in it, closed behind by well() below, and the indicator sits in another. Painted.
 made += panel(Even(source), seams, 'body_bumper_front', 'paint', FRONT_VIEW,
               ['bumper_low', '~arch_front_low', 'wing_bumper', ('-crest_end', 0.0, 0.0), ('-bumper_crest', 0.0, 0.0),
-               [(0.0, 0.05), (0.0, -0.035)], '~-intake_edge', [(0.0, -0.20), (0.0, -0.29)]], mirror=True,
+               [(0.0, 0.05), (0.0, -0.03)], '~-intake_edge', [(0.0, -0.19), (0.0, -0.30)]], mirror=True,
               without=['front_plate', 'fog_cover'], openings=[['duct'], ['blinker']], sunk=0.04, tolerance=0.0025,
               limit=900, picture=picture('bumper_front'))
 # Its upper face, in the same part, seen from ahead and above: from where the face ends back over the crest and
-# in under the headlamp and the grille, to the foot of the mesh. Its edge towards the face is rolled in under the
-# face's, which has none there, so the two close without a seam's gap.
+# in under the headlamp and the grille. Its edge towards the face is rolled in under the face's, which has none
+# there, so the two close without a seam's gap.
 made += panel(Even(source), seams, 'body_bumper_front', 'paint', FRONT_TOP_VIEW,
-              ['bumper_crest', 'crest_end', '-bumper_shelf', [(0.895, -1.03), (0.99, -1.19)]], mirror=True,
+              ['bumper_crest', 'crest_end', '-bumper_shelf', [(0.950, -1.100), (0.9992, -1.2025)]], mirror=True,
               without=['nose_bar', 'grille_badge'], limit=260)
 # The air intake's mesh: one flat black panel at its depth, without a rolled edge, which nobody sees behind the
 # bumper's own.
-made += panel(source, seams, 'body_intake', 'black', FRONT_VIEW, ['intake_edge', [(0.0, 0.0), (0.0, -0.23)]],
+made += panel(source, seams, 'body_intake', 'black', FRONT_VIEW, ['intake_edge', [(0.0, 0.0), (0.0, -0.22)]],
               mirror=True, order=1, lowest=True, rolled=False, without=['front_plate'], joins=False, limit=40)
 # The bonnet's nose, in the bonnet's part: the front face round the grille, between the lamps, and the lip over
 # each lamp out to the bonnet's corner, from the bumper and the lenses up over the crest to the seam the bonnet's
-# top ends on, 5 mm behind the brink. It ends on that seam with no rolled edge, and the top's is rolled in under
-# it, so the two close without a seam's gap (ended under the crest, and without the lips, it left a slit 1 to 2 cm
-# wide along the bonnet's whole front). Its edge into the grille's opening goes 5 cm in, in black.
+# top ends on, 4.5 mm behind the brink. It ends on that seam with no rolled edge, and the top's is rolled in under
+# it, so the two close without a seam's gap. Its edge into the grille's opening goes 5 cm in, in black.
 made += panel(Even(source), seams, 'body_bonnet', 'paint', FRONT_VIEW,
-              ['lamp_in', 'lamp_brow', 'lip_end', ('bonnet_front', 0.0, 0.0), [(0.0, 0.19), (0.0, 0.15)],
-               '~grille_mesh', 'bumper_brow'], mirror=True, sunk=0.05, limit=220)
+              ['lamp_in', 'lamp_brow', 'lip_end', ('bonnet_front', 0.0, 0.0), [(0.0, 0.205), (0.0, 0.16)],
+               '~grille_mesh', 'bumper_brow'], mirror=True, without=['grille_badge'], sunk=0.05, limit=220)
 # The grille's mesh: one flat black panel at its depth, without a rolled edge as the intake's.
 made += panel(source, seams, 'body_grille', 'black', FRONT_VIEW,
-              ['bumper_brow', '-grille_mesh', [(0.0, 0.19), (0.0, 0.06)]], mirror=True, order=1,
+              ['bumper_brow', '-grille_mesh', [(0.0, 0.18), (0.0, 0.075)]], mirror=True, order=1,
               lowest=True, rolled=False, joins=False, limit=60)
-# The headlamps: each lens as the source has it, round the corner (one polynomial sheet lay up to 8 mm off). One
-# part in two colours: the headlamp, which is lit, and the clear corner lamp outside it, which is not.
+# The headlamps: each lens as the source has it, round the corner. One part in two colours: the headlamp, which is
+# lit, and the clear corner lamp outside it, which is not.
 for colour, lens, limit in (('lamp', 'lamp_main', 100), ('reverse', 'lamp_corner', 60)):
     made += panel(source, seams, 'headlight', colour, FRONT_VIEW, [lens], pair=True, rolled=False, joins=False,
                   limit=limit)
 # The indicators in the front bumper: an even amber face with black sides down into its hole.
 made += panel(source, seams, 'blinker', 'amber', FRONT_VIEW, ['~blinker'], pair=True, order=2, sunk=0.012,
               joins=False, limit=24)
-# The rear bumper, unrolled round its corner: its left half, from the middle of its lower edge round to the arch,
-# up the arch's lip, back along the quarter panel's seam and down the corner to where its face ends, back
-# along that line and down the middle, round the recess for the number plate, whose edge is a brink 3 cm deep.
-# Painted.
+# The rear bumper, unrolled round its corner: its left half, from the side of the plate's recess along its lower
+# edge, which steps down outside the middle part, round to the arch, up the arch's lip, back along the quarter panel's seam and down the corner to where its
+# face ends, back along that line and down the middle, and round the recess for the number plate, whose edge is a
+# brink 6 cm deep. Painted. The source has a cut-out for the tail pipe in the lower edge on the car's left only:
+# the bumper is one half mirrored, cast from the side that is whole there (Whole).
+made += panel(Whole(deck), seams, 'body_bumper_rear', 'paint', REAR_VIEW,
+              ['rear_bumper_low', '~-arch_rear_low', '-rear_bumper_top', 'rear_crest_end', ('-rear_crest', 0.0, 0.0),
+               [(0.0, 0.07), (0.0, 0.0)], ('plate_recess', 0.002, 0.06)], mirror=True, sunk=0.02, limit=700,
+              picture=picture('bumper_rear'))
+# The floor of the recess for the number plate, flat, down to the bumper's lower edge; and the bumper's upper
+# face, seen from behind and above: from where the face ends over the crest and in to the foot of the boot lid
+# and the quarter panels.
 made += panel(Even(deck), seams, 'body_bumper_rear', 'paint', REAR_VIEW,
-              ['rear_bumper_low', '~-arch_rear_low', '-quarter_bumper', 'rear_crest_end', ('-rear_crest', 0.0, 0.0),
-               [(0.0, 0.10), (0.0, 0.02)], ('-plate_recess', 0.002, 0.03), [(0.0, -0.10), (0.0, -0.24)]], mirror=True,
-              without=['rear_plate'], sunk=0.02, limit=700, picture=picture('bumper_rear'))
-# The floor of the recess for the number plate, flat, and the bumper's upper face, seen from behind and above: from
-# where the face ends over the crest and in to the foot of the panel over the bumper.
-made += panel(Even(deck), seams, 'body_bumper_rear', 'paint', REAR_VIEW, ['plate_recess', [(0.0, 0.04), (0.0, -0.125)]],
-              mirror=True, rolled=False, order=1, lowest=True, limit=40)
+              ['plate_recess', '-rear_bumper_low', [(0.0, -0.23), (0.0, 0.02)]], mirror=True,
+              rolled=False, order=1, lowest=True, without=['rear_plate'], limit=40)
 made += panel(Even(deck), seams, 'body_bumper_rear', 'paint', REAR_TOP_VIEW,
-              ['rear_crest', '-rear_crest_end', '-rear_bumper_top', [(-1.105, -1.263), (-1.175, -1.386)]], mirror=True, limit=200)
-# A side skirt, seen from the side: from the gap under the door down to 7 mm above the body's lower edge, between
-# the arches. Cast as it is: one section swept along it left its ends 1-3 cm off.
-made += panel(source, seams, 'body_sill', 'paint', 'side', ['skirt_top', 'skirt_front', '-skirt_low', '-skirt_rear'],
+              ['rear_crest', '-rear_crest_end', '-rear_bumper_top', [(-1.132, -1.304), (-1.184, -1.411)]],
+              mirror=True, limit=200)
+# A side skirt, in two pieces that meet without a seam 12 mm down its face: its level top, 3 cm wide, from the gap
+# over it out over the rounding, seen from the side and 30 degrees from above; and its face, seen from the side,
+# down to 5 mm above the body's lower edge, between the arches. (Seen from the side alone its top was edge on and
+# left out, and one saw through the car over the skirt; seen from above alone the face's lower half was.) The
+# top runs 8 mm past the gap's own line, in under the strip's edge (the strip is seen from the side, where its 2 mm
+# short of the gap are 8 mm across the car on a surface this level, and one saw through there), its face 2 mm in
+# over its top (two edges on one line leaked points of light). The top ends 15 and 32 mm short of the skirt's own
+# ends, where its seam turns in round the arches' lips, and the face's ends are rolled 3 cm in: the skirt's end
+# faces, towards the wheels. With it, in the same part, the painted strip between that gap and the door's lower shut line: the sill the door
+# closes on, from the wing to the quarter panel.
+made += panel(source, seams, 'body_sill', 'paint', ('tilt', 30, 0),
+              [('skirt_top', -0.008, 0.01), [(0.705, -0.58), (0.705, -0.69)], ('-skirt_brink', 0.0, 0.0),
+               [(-1.068, -0.69), (-1.068, -0.58)]],
+              pair=True, limit=80)
+made += panel(source, seams, 'body_sill', 'paint', 'side',
+              [('skirt_brink', -0.002, 0.0), ('skirt_front', 0.002, 0.03), '-skirt_low', ('-skirt_rear', 0.002, 0.03)],
               pair=True, limit=260)
+made += panel(source, seams, 'body_sill', 'paint', 'side', ['sill', 'door_front', '-door_low', 'door_rear', '-sill_rear'],
+              pair=True, limit=80)
 joined(made)
-# Where three panels meet, their rolled edges' ends are put in one place: the door's lower corners on the skirt,
-# the foot of the A-pillar, the bonnet's rear corner and the rear panel's end under the tail lamp.
-for point in ((0.771, -0.214, 0.668), (0.772, -0.211, -0.629), (0.672, 0.449, 0.599), (0.680, 0.406, 0.699),
-              (0.757, 0.133, -1.959)):
-    met(made, point)
 
 # What follows is not cast from the source: plain shapes laid on the panels where the source's own are too small
 # or uneven to follow (handles, wipers, the posts between the side windows, the bonnet's vents, the plates), parts
@@ -699,32 +854,34 @@ def ring(point, normal, low, high, count):
     return np.stack([np.interp(np.linspace(0, d[-1], count, endpoint=False), d, r[:, i]) for i in range(3)], axis=1)
 
 
-# The rear wing, the game's loose part 'wing': one hoop from the slab on the boot lid up its left end, across the
-# blade and down its right end, as the source has it. It is a skin over sections along that hoop, each a loop of
-# its own in a cut of the source: level cuts up the end (the lowest once more 5 cm down, into the lid's notch),
-# cuts turned in steps round a line along the car through the hoop's inner corner, and upright cuts across the
-# blade. All the cuts are parallel to the car's length, so each ring starts at its foremost point and they match.
-CORNER, FAR = np.array([0.47, 0.64, 0.0]), ((0.40, 0.5, -2.32), (0.70, 0.82, -1.78))  # the left end only
-hoop = [ring((0, y, 0), (0, 1, 0), *FAR, 24) for y in (0.54, 0.60)]
-hoop = [hoop[0] - [0, 0.05, 0]] + hoop
-hoop += [ring(CORNER, (-np.sin(a), np.cos(a), 0), *FAR, 24) for a in np.radians([0, 20, 40, 60, 75, 90])]
-hoop += [ring((x, 0, 0), (-1, 0, 0), (x - 0.01, 0.66, -2.32), (x + 0.01, 0.82, -1.95), 24) for x in (0.32, 0.16, 0.0)]
+# The rear wing, the game's loose part 'wing': one hoop from the quarter panel's shoulder up its left leg, across
+# the blade and down its right leg, as the source has it. It is a skin over sections along that hoop, each a loop
+# of its own in a cut of the source: level cuts up the leg (the lowest once more 7 cm down, into the quarter panel:
+# under y = 0.54 the leg is one with the body in a cut), cuts turned in steps round a line along the car through
+# the hoop's inner corner, and upright cuts across the blade. All the cuts are parallel to the car's length, so
+# each ring starts at its foremost point and they match.
+CORNER, FAR = np.array([0.56, 0.64, 0.0]), ((0.45, 0.45, -2.35), (0.76, 0.82, -1.78))  # the left end only
+hoop = [ring((0, y, 0), (0, 1, 0), *FAR, 24) for y in (0.54, 0.59)]
+hoop = [hoop[0] - [0, 0.07, 0]] + hoop
+hoop += [ring(CORNER, (-np.sin(a), np.cos(a), 0), *FAR, 24) for a in np.radians([0, 15, 30, 45, 60, 75, 90])]
+hoop += [ring((x, 0, 0), (-1, 0, 0), (x - 0.01, 0.62, -2.35), (x + 0.01, 0.82, -1.95), 24) for x in (0.42, 0.28, 0.14, 0.0)]
 hoop += [r * [-1, 1, 1] for r in hoop[-2::-1]]
 points, bands, ends = skinned(blender(np.concatenate(hoop)).reshape(len(hoop), -1, 3))
 put('wing', 'paint', points, [f for band in bands for f in band] + ends, measured=True)
 
 # The door mirrors, loose parts: each a skin over sections of the source from its foot in the corner of the door's
 # glass out to its tip, every one a loop of its own in an upright cut along the car. The glass is the part of the
-# skin that looks backwards inside the frame round the housing's rear face (14 mm wide): the same places in every
+# skin that looks backwards inside the frame round the housing's rear face (14 mm wide; the housing is the part of
+# the skin between x = 0.80 and its tip, outside the stalk): the same places in every
 # ring, read off the ring in the housing's middle, so that its edge runs along the skin's own edges.
-STATIONS, FRAME = (0.75, 0.76, 0.77, 0.78, 0.79, 0.80, 0.82, 0.86, 0.90, 0.93, 0.95, 0.957), 0.014
+STATIONS, HOUSING, FRAME = (0.77, 0.78, 0.79, 0.80, 0.82, 0.84, 0.86, 0.88, 0.90, 0.92, 0.94, 0.95), (0.80, 0.95), 0.014
 housing = np.array([ring((x, 0, 0), (1, 0, 0), (x - 0.01, 0.36, 0.20), (x + 0.01, 0.62, 0.64), 28) for x in STATIONS])
 central = housing[STATIONS.index(0.86)]
 edge = np.roll(central, -1, axis=0) - central  # from each place in the ring to the next
 rear = (np.abs(edge[:, 2]) < 0.5 * np.linalg.norm(edge, axis=1)) & (central[:, 2] < central[:, 2].mean())
 PLACES = [j for j in range(len(central)) if rear[j] and min(central[j, 1], central[(j + 1) % len(central), 1]) > central[:, 1].min() + FRAME
           and max(central[j, 1], central[(j + 1) % len(central), 1]) < central[:, 1].max() - FRAME]
-SPANS = [k for k in range(len(STATIONS) - 1) if STATIONS[k] >= 0.80 + FRAME and STATIONS[k + 1] <= 0.957 - FRAME]
+SPANS = [k for k in range(len(STATIONS) - 1) if STATIONS[k] >= HOUSING[0] + FRAME and STATIONS[k + 1] <= HOUSING[1] - FRAME]
 for side, tag in ((1, '_L'), (-1, '_R')):
     points, bands, ends = skinned(blender(housing.reshape(-1, 3) * [side, 1, 1]).reshape(len(STATIONS), -1, 3))
     glass = [f for j in PLACES for k in SPANS for f in bands[j][2 * k:2 * k + 2]]
@@ -733,15 +890,20 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     put('mirror' + tag, None, points, {'paint': paint + ends, 'glass': glass}, measured=True)
 
 for side, tag in ((1, '_L'), (-1, '_R')):
-    # The black post between the door's glass and the quarter window: a strip over the gap between the two, on
-    # the source's own post.
-    strip = np.array([(-0.652, 0.438), (-0.626, 0.438), (-0.626, 0.63), (-0.622, 0.822), (-0.645, 0.822), (-0.650, 0.63)])
+    # The black post between the door's window and the quarter window: a strip over the gap between the two, on
+    # the source's own post, from edge to edge of it.
+    strip = np.array([(-0.6815, 0.4066), (-0.6497, 0.4082), (-0.626, 0.6276), (-0.6002, 0.8449), (-0.637, 0.8455), (-0.6625, 0.628)])
     strip = frame('side', side)[0](strip, source.mean_height('side', strip, side) + 0.002)
     put('body_quarter' + tag, 'black', strip, solid(strip, [(0, 1, 2, 5), (5, 2, 3, 4)], strip.mean(axis=0) - (side, 0, 0)))
+    # The painted plate the mirror stands on, in the front corner of the door's window: flat, in the glass's
+    # plane, as the source has it. Its corners are put on the source from above, 2 mm proud of it.
+    plate = np.array([(0.752, 0.545), (0.709, 0.375), (0.762, 0.375), (0.764, 0.46)]) * [side, 1]
+    plate = frame('top')[0](plate, Even(source).mean_height('top', plate) + 0.002)
+    put('body_door' + tag, 'paint', plate, solid(plate, [(0, 1, 2, 3)], plate.mean(axis=0) - (0, 0, 1)))
     # The door handle: a black bar in the pocket the source's handle lies in.
-    put('body_door' + tag, 'black', *laid(tree, 'side', [(-0.605, 0.292), (-0.435, 0.292)], (-0.014, 0.014), 0.008, side))
+    put('body_door' + tag, 'black', *laid(tree, 'side', [(-0.60, 0.277), (-0.455, 0.277)], (-0.014, 0.014), 0.008, side))
     # The indicator repeater on the wing.
-    put('body_wing' + tag, 'amber', *laid(tree, 'side', [(0.715, 0.232), (0.785, 0.232)], (-0.012, 0.012), 0.005, side))
+    put('body_wing' + tag, 'amber', *laid(tree, 'side', [(0.715, 0.23), (0.80, 0.23)], (-0.012, 0.012), 0.005, side))
 
 
 def across_car(name, colour, view, line, bar):
@@ -751,14 +913,14 @@ def across_car(name, colour, view, line, bar):
     put(name, colour, points * [-1, 1, 1], [f[::-1] for f in faces], edges)
 
 
-# The side windows' black mouldings (asked for 2026-12-04): a band 15 mm wide over the edge of the door's glass and
-# of the quarter window, all the way round each, against the panel beside the glass and level with it (laid()'s
-# `level`). Along the belt, where the glass lies 25 mm in from the door's skin, it is the seal the glass runs in;
-# between the two windows it lies under the black post.
+# The black band round each side window (asked for as a moulding 2026-12-04; on this source it is a band 2 cm
+# wide between the paint and the glass, all the way round both windows): laid on the glass along the paint's edge,
+# which is each window's outline, against the panel beside it and level with it (laid()'s `level`). Between the
+# two windows it lies under the black post.
 side_view = frame('side', 1)[1]
 for side, tag in ((1, '_L'), (-1, '_R')):
     for name, line in (('body_door', 'door_glass'), ('body_quarter', 'quarter_glass')):
-        put(name + tag, 'black', *laid(tree, 'side', side_view(seams[line])[0], (-0.015, 0.008), 0.0, side, closed=True,
+        put(name + tag, 'black', *laid(tree, 'side', side_view(seams[line])[0], (-0.022, 0.004), 0.0, side, closed=True,
                                        sink=0.003, follow=0.002, level=0.010))
 # The black mouldings round the windscreen and the rear screen (asked for 2026-12-03): a band on the glass along
 # its edge, 18 mm wide, against the roof and the pillars and level with them: its top takes its height from the
@@ -793,48 +955,48 @@ for name, edge in (('body_screen', ('screen_upper', 'screen_lower')), ('body_bac
                                    half=True, sink=0.003, follow=0.002, level=0.006)
     put(name, 'black', points, faces, ends)
     put(name, 'black', points * [-1, 1, 1], [f[::-1] for f in faces], ends)
-# The bonnet's two vents: a raised painted frame round a black slot, seen from above.
-vent = [(0.36, 1.50), (0.565, 1.42), (0.565, 1.33), (0.36, 1.425)]
+# The bonnet's two vents: a raised painted frame round a black slot, seen from above, where the source has the
+# outline of each (it has the outline only, as a groove).
+vent = [(0.385, 1.475), (0.59, 1.385), (0.59, 1.285), (0.385, 1.385)]
 for side in (1, -1):
     outline = [(side * x, z) for x, z in vent]
     points, faces, _ = laid(tree, 'top', outline, (0.0, 0.014), 0.010, closed=True)
     put('body_bonnet', 'paint', points, faces)
-    put('body_bonnet', 'black', *laid(tree, 'top', [(side * 0.385, 1.458), (side * 0.545, 1.381)], (-0.028, 0.028), 0.003))
+    put('body_bonnet', 'black', *laid(tree, 'top', [(side * 0.41, 1.419), (side * 0.565, 1.346)], (-0.028, 0.028), 0.003))
 # The wipers, seen from above, where the source has them: both point to the car's left, from pivots at the
 # screen's foot. Each is a thin arm with a wider, lower blade along its outer three fifths.
-for pivot, tip in (((0.30, 0.800), (0.65, 0.645)), ((-0.33, 0.805), (0.18, 0.775))):
+for pivot, tip in (((0.091, 0.814), (0.646, 0.626)), ((-0.571, 0.711), (-0.006, 0.786))):
     pivot, tip = np.array(pivot), np.array(tip)
     put('wipers', 'black', *laid(tree, 'top', [pivot, tip], (-0.007, 0.007), 0.03))
     put('wipers', 'black', *laid(tree, 'top', [pivot + 0.4 * (tip - pivot), tip], (-0.014, 0.014), 0.022))
 # The number plates, loose parts: blank plates (no text: the car is fictional) on the rear bumper, where the
-# source has one in a shallow recess, and under the front bumper's brow, where it has a bracket.
-for name, view, at, end in (('plate_rear', 'rear', (0.0, -0.045), -1), ('plate_front', 'front', (0.0, -0.052), 1)):
-    if end > 0:  # on the source's bracket
+# source has one in the recess, and over the air intake's upper edge at the front.
+for name, view, at, end in (('plate_rear', 'rear', (0.0, -0.10), -1), ('plate_front', 'front', (0.0, -0.062), 1)):
+    if end > 0:  # on the source's own
         depth = float(np.nanmax(source.height(view, np.array([(x, at[1]) for x in (-0.12, 0.0, 0.12)]))))
-    else:  # on the bumper as cast, which has no recess
+    else:  # on the floor of the recess as cast
         depth = max(-end * tree.ray_cast(Vector((x, end * -3, at[1])), Vector((0, end, 0)))[0].y for x in (-0.12, 0.0, 0.12))
     corners = blender([(x, y, end * (depth + out)) for out in (-0.02, 0.006) for x in (-0.16, 0.16) for y in (at[1] - 0.057, at[1] + 0.057)])
     faces = [(0, 1, 3, 2), (4, 5, 7, 6), (0, 1, 5, 4), (2, 3, 7, 6), (0, 2, 6, 4), (1, 3, 7, 5)]
     put(name, 'plate', corners, solid(corners, faces, corners.mean(axis=0)))
 
 # The wheel: the left front one, as the game takes it. WHEEL and REAR are the middles of the source's wheels as
-# blender/cast_wheel.py gave them (a circle through the tyre's lower edge), where the wheel houses are hung. That
-# circle came out 15 mm too high and as much too large on both axles: the rims' spokes are evenly spaced about a
-# point that far below, AXLE, and the rim is measured there. The tyre has the size the car this one is modelled on
-# had (asked for 2026-12-03), 205/50 R16 on a 16 x 7 rim, so 0.611 m across, which is also the source's about its
-# rim's middle within a centimetre, as a section (radius, x) turned round the axle from bead to bead. FRONT and
-# BACK are where the game's physics puts the wheels, on that car's track with the tyres on the ground the source
-# stands on: the wheel is moved there once its rim is measured.
-WHEEL, REAR, BEAD, TREAD = (0.7045, -0.162, 1.083), (0.7055, -0.163, -1.442), 0.2032, 0.3057
+# blender/cast_wheel.py gave them (a circle through the tyre's lower edge), where the wheel houses are hung. The
+# rims' middles lie 23 mm lower, at y = -0.180 (the source's tyres are flattened on the ground): AXLE, where the
+# rim is measured. The tyre has the size the car this one is modelled on had (asked for 2026-12-03), 205/50 R16 on
+# a 16 x 7 rim, so 0.611 m across, as a section (radius, x) turned round the axle from bead to bead; the source's
+# own is 0.664 m across and 0.237 wide. FRONT and BACK are where the game's physics puts the wheels, on that car's
+# track with the tyres on the ground the source stands on: the wheel is moved there once its rim is measured.
+WHEEL, REAR, BEAD, TREAD = (0.7525, -0.157, 1.084), (0.7525, -0.159, -1.440), 0.2032, 0.3057
 FRONT, BACK = (0.735, -0.4855 + TREAD, 1.083), (0.730, -0.4855 + TREAD, -1.442)
-AXLE = (WHEEL[0], WHEEL[1] - 0.015, WHEEL[2])
+AXLE = (WHEEL[0], -0.180, WHEEL[2])
 TYRE = [(BEAD, -0.089, 'rubber'), (0.245, -0.1025, 'rubber'), (0.285, -0.1025, 'rubber'), (0.300, -0.094, 'rubber'),
         (TREAD, -0.078, 'rubber'), (TREAD, 0.078, 'rubber'), (0.300, 0.094, 'rubber'), (0.285, 0.1025, 'rubber'),
         (0.245, 0.1025, 'rubber'), (BEAD, 0.089, 'gold'), (BEAD - 0.004, 0.089, None)]  # the last band only gives the wheel the rim's colour
 TYRE = [(r, WHEEL[0] + x, colour) for r, x, colour in TYRE]
 put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
 
-# The openings in the front bumper. Its edge into each goes 4 cm in, and what the source has behind lies 6 to 17 cm
+# The openings in the front bumper. Its edge into each goes 4 cm in, and what the source has behind lies 4 to 13 cm
 # in, so from the side one saw past it into the car. Black walls run from 1 cm under the opening's rim straight
 # in: round the air intake to behind its mesh, and into each brake duct to a flat back 7 cm under the guide.
 def well(name, floor, back):
@@ -859,14 +1021,15 @@ well('duct', -0.07, 1)
 
 # The car's underside, laid out for four-wheel drive with a flat four ahead of the front axle: a flat black floor
 # 6 cm above the skirts' lower edge; over each wheel half a barrel 5 cm clear of the tyre, from a wall at
-# |x| = 0.45 out to 0.80, which is inside the wings; under the floor the engine with the gearbox behind it, a cross
+# |x| = 0.45 out to 0.85, which is inside the wings; under the floor the engine with the gearbox behind it, a cross
 # member, a propeller shaft down the middle to the rear differential, drive shafts to all four hubs, lower arms, a
 # fuel tank ahead of the rear axle and the exhaust down the left side to a silencer behind the left rear wheel.
 # Nothing hangs lower than LOWEST, just above the skirts' lower edge, so none of it shows under the car from the side.
 # It is closed all round, so that nobody sees in under the car or through it: the floor's ends reach out to the
 # bumpers' lower edges, its sides down to the skirts', and the skirts' ends are capped towards the wheels.
-FLOOR, LOWEST, HOUSE, WALL, RIM = -0.262, -0.318, 0.375, 0.45, 0.80
-END = HOUSE * np.cos(np.radians(15))  # from an axle to where its barrel ends, level with the floor
+FLOOR, LOWEST, HOUSE, WALL, RIM = -0.262, -0.320, 0.375, 0.45, 0.85
+DIP = np.arcsin((FLOOR - WHEEL[1]) / HOUSE)  # the angle under an axle's level at which its barrel meets the floor
+END = HOUSE * np.cos(DIP)  # from an axle to where its barrel ends, level with the floor
 AHEAD, BEHIND, BETWEEN = WHEEL[2] + END, REAR[2] - END, (WHEEL[2] - END, REAR[2] + END)
 
 
@@ -902,7 +1065,7 @@ for side in (1, -1):
         points = blender([(side * 0.74, FLOOR, zs[k]), (side * xs[k], LOWEST + 0.004, zs[k]), (side * xs[k], FLOOR, zs[k])])
         put('body_floor', 'black', points, solid(points, [(0, 1, 2)], blender((side * 0.76, FLOOR, 2 * zs[k] - wheel[2]))[0]))
     for _, y, z in (WHEEL, REAR):
-        turn = np.radians(np.linspace(-15, 195, 13))
+        turn = np.linspace(DIP, np.pi - DIP, 13)
         arc = [[(side * x, y + HOUSE * np.sin(a), z + HOUSE * np.cos(a)) for a in turn] for x in (WALL, RIM)]
         points = blender(arc[0] + arc[1])
         barrel = solid(points, [(k, k + 1, 14 + k, 13 + k) for k in range(12)], blender((side * 0.6, y, z))[0])
@@ -922,7 +1085,7 @@ PIPE = -0.288
 RODS = [('dark', 0.03, 6, (0.0, -0.285, 0.55), (0.0, -0.285, -1.34)),  # propeller shaft
         ('chrome', 0.028, 6, (0.31, PIPE, 1.12), (0.31, PIPE, 0.00)),  # exhaust: from the engine to the silencer,
         ('chrome', 0.028, 6, (0.31, PIPE, -0.60), (0.31, PIPE, -1.26)),  # past the tank
-        ('chrome', 0.028, 6, (0.31, PIPE, -1.26), (0.36, PIPE, -1.86))]  # and under the axle to the rear silencer
+        ('chrome', 0.028, 6, (0.31, PIPE, -1.26), (0.38, PIPE, -1.86))]  # and under the axle to the rear silencer
 for side in (1, -1):
     RODS += [('dark', 0.02, 6, (side * 0.14, -0.28, 1.083), (side * 0.60, WHEEL[1], WHEEL[2])),  # front drive shaft
              ('dark', 0.02, 6, (side * 0.36, -0.295, 0.89), (side * 0.62, -0.27, 1.06)),  # front lower arm
@@ -931,11 +1094,13 @@ for side in (1, -1):
 for colour, radius, sides, start, end in RODS:
     assert min(start[1], end[1]) - radius >= LOWEST - 1e-9, (colour, start, end)
     put('body_floor', colour, *rod(blender(start)[0], blender(end)[0], radius, sides))
-# The loose part 'exhaust', whose outlet the game takes from it: the rear silencer and a wide tail pipe that
-# comes out under the rear bumper's lower edge on the left, with a black bore.
-EXHAUST = (0.36, -0.272)
-put('exhaust', 'dark', *box((0.24, 0.48), (1.86, 2.20), (LOWEST, FLOOR), top=True))
-for colour, radius, sides, start, end in (('chrome', 0.045, 10, -2.18, -2.345), ('black', 0.036, 10, -2.31, -2.347)):
+# The loose part 'exhaust', whose outlet the game takes from it: the rear silencer and a tail pipe that comes out
+# under the rear bumper's lower edge on the left, with a black bore. (The source has a cut-out in the bumper's
+# edge for it there, on that side only; the bumper is one half mirrored, without the cut-out, and the pipe hangs
+# under its edge, 15 mm lower than the source's.)
+EXHAUST = (0.385, -0.25)
+put('exhaust', 'dark', *box((0.26, 0.50), (1.86, 2.20), (LOWEST, FLOOR), top=True))
+for colour, radius, sides, start, end in (('chrome', 0.032, 10, -2.18, -2.375), ('black', 0.025, 10, -2.34, -2.377)):
     put('exhaust', colour, *rod(blender((*EXHAUST, start))[0], blender((*EXHAUST, end))[0], radius, sides))
 
 for name, (kept, by_colour, edges) in parts.items():
@@ -972,13 +1137,11 @@ for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinke
     part.data.transform(Matrix.Translation(-at))
     part.location = at
 # The rim, as blender/rim.py measures the source's from outside along the axle, about the rim's own middle. The
-# source's is a mesh of 8 spokes that each fork into two arms half way out, 16 where they meet the lip: its face
-# is built whole with the source's windows cut in it, 8 between the spokes and 8 between each spoke's arms, each
-# the mean of its eight places. One straight spoke repeated 16 times, about the tyre's measured middle, was what
-# the car had first, and did not look like it. The brake disc and the caliper are where the source shows them.
-# Gold, as the source has it. The lip reaches a real rim's flange out over the bead, 17.5 mm, so that 441 mm of
-# the wheel is rim, as on a 16-inch wheel (asked for 2026-12-04): the source's own rim is 485 mm, with a broad lip
-# outside its spokes, and beside it the car looked as if it stood on balloon tyres.
+# source's is a mesh of 8 spokes that each fork into two arms half way out: its face is built whole with the
+# source's windows cut in it, between the spokes and between each spoke's arms, each the mean of its eight places.
+# The brake disc and the caliper are where the source shows them. Gold, as the source has it. The lip reaches a
+# real rim's flange out over the bead, 17.5 mm, so that 441 mm of the wheel is rim, as on a 16-inch wheel (asked
+# for 2026-12-04).
 bpy.data.objects['wheel'].location = Vector(blender(AXLE)[0])
 rim(load(args[0]), 8, 'gold', BEAD, TYRE[0][1] - WHEEL[0], windows=True, flange=0.0175)
 bpy.data.objects['wheel'].location = Vector(blender(FRONT)[0])
