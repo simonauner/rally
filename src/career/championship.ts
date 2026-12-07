@@ -162,6 +162,7 @@ const LATE_CAR_WINS: Record<string, number> = {
   'Henry 2.0 Turbo 4x4': 3,
   'Hoshi 2.0 4WD': 3,
   'Sora 2.0 Turbo': 6,
+  'Arashi III 2.0 Turbo': 6,
   'Volpe 2.0 Turbo 16V Rally': 6,
   'Brenner 5T Coupé Rally': 6,
   'Henry 2.0 4x4 Rally': 6,

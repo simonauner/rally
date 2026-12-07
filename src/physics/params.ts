@@ -795,6 +795,70 @@ export function soraTurbo(): CarParams {
   };
 }
 
+/**
+ * Class 2: a fictional boxy Japanese four-door saloon from the mid 90s with a transverse two-litre turbo and
+ * four-wheel drive, with the figures of its road-going original: 1,260 kg, 199 kW at 6,250 rpm and 309 Nm already at
+ * 3,000, five gears (2.750 to 0.617, final drive 5.358), 205/60 R15 tyres, wheelbase 2.51 m, track 1.465 m front and
+ * 1.47 m rear, an even torque split through a viscous centre diff. Boost comes early and the steering is quick, but
+ * the engine hangs ahead of the front axle: sharp on turn-in, pushes wide on the throttle. The body's box follows
+ * the car's model (blender/arashiTurbo/): 4.29 x 1.755 x 1.395 m, within 3 cm of the original's length and height
+ * and 6 cm wider; its wheels stand where the original's wheelbase and tracks put them, within 1 cm of the model's.
+ * shortcut: the weight distribution (60 % front), the centre of gravity's height, the rev limiter and the boost
+ * (0.9 bar) are estimates; replace them when measured figures turn up.
+ */
+export function arashiTurbo(): CarParams {
+  const p = henryGrpA();
+  const mass = 1260;
+  const R = 0.3135;
+  const cg = 0.52;
+  const wheelbase = 2.51;
+  return {
+    ...p,
+    name: 'Arashi III 2.0 Turbo',
+    mass,
+    // The engine sits across the car ahead of the front axle: high yaw inertia for its length.
+    inertia: boxInertia(mass, 4.29, 1.755, 1.395, 0.85),
+    cgHeight: cg,
+    wheelRadius: R,
+    wheelbase,
+    trackFront: 1.465,
+    // 60 % of the weight on the front axle: 1.004 m ahead of and 1.506 m behind the centre of gravity.
+    wheels: wheelsAt(R - cg + 0.125, 0.7325, 0.735, 1.004, -1.506),
+    // As the model, bumpers included: 1.84 m forward, 2.45 m back, body sides 0.878 m out, roof 0.875 m above the
+    // centre of gravity.
+    body: { halfX: 0.878, halfZ: 2.145, centerZ: -0.302, bottomY: -0.3, topY: 0.875 },
+    // Stiffer than the Sora, most at the front, and more front brake for the heavy nose.
+    susp: { ...p.susp, kFront: 34000, kRear: 28000, arbFront: 14000, arbRear: 12000 },
+    brake: { ...p.brake, bias: 0.64 },
+    // The quickest steering in the class.
+    steer: { ...p.steer, maxAngle: 0.55, rate: 2.4, centerRate: 3.8 },
+    // Even 50/50 split with a viscous centre diff, as in the original.
+    frontShare: 0.5,
+    centerDiff: { lock: 0.4, preload: 80 },
+    // The same tyre width as the Sora's.
+    gripScale: 1.04,
+    engine: {
+      ...p.engine,
+      limiterRpm: 7500,
+      // 309 Nm at 3,000 rpm and 304 Nm at 6,250 (199 kW) are the original's figures: a flat curve between them.
+      curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 5000, 6000, 6250, 7000, 7500, 7900],
+      curveNm: [115, 150, 235, 309, 309, 308, 307, 305, 304, 265, 235, 190],
+      // A small turbo that is on boost from 3,000 rpm.
+      turbo: { ...p.engine.turbo!, spool: 0.5, bar: 0.9 },
+    },
+    // The original's five ratios: a short first and a long fifth.
+    gearbox: { ...p.gearbox, ratios: [2.75, 1.684, 1.16, 0.862, 0.617], reverse: 3.166, final: 5.358, upshiftRpm: 6900, downshiftRpm: 3600 },
+    // Black dials with white numbers and a red needle; red zone from 7000 as on the original.
+    gauges: {
+      rpmMax: 9000,
+      rpmRed: 7000,
+      speedMin: 0,
+      speedMax: 260,
+      style: { face: '#0c0c0c', ink: '#f0f0ec', needle: '#e3261b', red: '#e3261b', tachoArc: [125, 415], speedoArc: [120, 390], rpmUnit: 1000 },
+    },
+  };
+}
+
 /** A decal on the body: fictional name, text colour and optional background (CSS colours). */
 export interface Sponsor {
   name: string;
@@ -944,6 +1008,12 @@ export const CARS: CarModel[] = [
     body: 'soraTurbo',
     paint: 0x1f4fb4,
     blurb: { sv: 'Tvådörrars boxercoupé med hög vinge och låg tyngdpunkt. Mjuk fjädring, stabil över ojämnheter och drar jämnt ur kurvorna.', en: 'Two-door boxer coupé with a tall wing and a low centre of gravity. Soft suspension, stable over bumps and pulls evenly out of corners.' },
+  },
+  {
+    make: arashiTurbo,
+    body: 'arashiTurbo',
+    paint: 0xb81d24,
+    blurb: { sv: 'Kantig fyrdörrars turbosedan med stor vinge och tvärställd motor. Tidigt laddtryck och snabb styrning, men tung nos som trycker utåt på gas.', en: 'Boxy four-door turbo saloon with a big wing and a transverse engine. Early boost and quick steering, but a heavy nose that pushes wide on the throttle.' },
   },
   {
     make: henryGrpA,

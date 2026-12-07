@@ -344,11 +344,11 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   before it does anything else. A championship unlocked but not opened yet has a Ny badge on its
   picture, and a car not looked at yet has one after its name at the dealer; both are kept in this
   browser only (`rally.new.championships`, `rally.new.cars`).
-- **Class 2:** once the first three championships in class 1 are won, the car dealer sells nine faster
+- **Class 2:** once the first three championships in class 1 are won, the car dealer sells ten faster
   cars, in three kinds. The Ljung 2000 16V (front-wheel drive) and the Henry 1800 RS (rear-wheel drive) are sold from
-  the start. Three are four-wheel-drive road cars with the figures of their road-going originals: the Henry 2.0 Turbo
+  the start. Four are four-wheel-drive road cars with the figures of their road-going originals: the Henry 2.0 Turbo
   4x4 and the Hoshi 2.0 4WD are sold once three class 2 championships of the player's choice are won on medium or
-  hard, the Sora 2.0 Turbo once six are. Four are rally-built, with the figures of their originals in rally trim, and
+  hard, the Sora 2.0 Turbo and the Arashi III 2.0 Turbo once six are. Four are rally-built, with the figures of their originals in rally trim, and
   are sold once six are won on hard: the Henry 2.0 4x4 Rally and the Hoshi 2.0 4WD Rally (the same bodies as the road
   cars), the Volpe 2.0 Turbo 16V Rally and the Brenner 5T Coupé Rally (`LATE_CAR_WINS`, `HARD_WIN_CARS`). A rally-built car is a
   works car: it wears its works livery (`livery` in `CARS`) and is driven as it is, with no paint and no parts. The

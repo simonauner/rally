@@ -177,6 +177,8 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Volpe 2.0 Turbo 16V Rally': { ...RALLY_FOUR, turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.51, 0.4] }, crackle: 5 },
   'Brenner 5T Coupé Rally': FIVE,
   'Sora 2.0 Turbo': BOXER,
+  // shortcut: the Hoshi's four until this one is tuned by ear on sound.html.
+  'Arashi III 2.0 Turbo': HOSHI_TURBO,
   // Modern road car: a muffled turbo.
 };
 

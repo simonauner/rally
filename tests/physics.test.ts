@@ -80,7 +80,7 @@ for (const m of CARS) {
   const two = specs.filter((x) => x.tier === 2);
   const slowestTwo = Math.max(...two.map((x) => x.s.zeroTo100));
   const fastestOne = Math.min(...specs.filter((x) => x.tier === 1).map((x) => x.s.zeroTo100));
-  check('class 2: step up', two.length === 9 && two.every((x) => x.kgHp > 3.5 && x.kgHp < 6) && slowestTwo < fastestOne - 1, two.map((x) => `${x.name} ${x.kgHp.toFixed(1)} kg/hp, ${x.s.zeroTo100.toFixed(1)} s`).join(' · '));
+  check('class 2: step up', two.length === 10 && two.every((x) => x.kgHp > 3.5 && x.kgHp < 6) && slowestTwo < fastestOne - 1, two.map((x) => `${x.name} ${x.kgHp.toFixed(1)} kg/hp, ${x.s.zeroTo100.toFixed(1)} s`).join(' · '));
 }
 
 // Centre diff: the base split when the axles turn equally fast, and more torque to the rear when the front axle spins.
