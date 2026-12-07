@@ -44,8 +44,8 @@ export const JOINED: Record<string, number> = {
   Vinsätter: 2970,
   'Vinsätter baklänges': 2970,
   'Corbeau 1.6 GT': 2970,
-  'Henry 2.0 4x4 Grp A': 2971,
-  'Hoshi 2.0 4WD Grp A': 2971,
+  'Henry 2.0 4x4 Rally': 2971,
+  'Hoshi 2.0 4WD Rally': 2971,
 };
 
 /** The cars the weeks drawn by place picked from, in their order then, so reordering the dealer never changes those weeks. */
@@ -57,10 +57,13 @@ const PLACED_CARS = [
   'Henry 1800 RS',
   'Henry 2.0 Turbo 4x4',
   'Hoshi 2.0 4WD',
-  'Volpe 2.0 Turbo 16V',
-  'Brenner 5T Coupé',
+  'Volpe 2.0 Turbo 16V Rally',
+  'Brenner 5T Coupé Rally',
   'Sora 2.0 Turbo',
 ];
+
+/** Cars renamed after they could be drawn by name, scored under the name they had then so the weeks drawn keep their car. */
+const DRAWN_AS: Record<string, string> = { 'Volpe 2.0 Turbo 16V Rally': 'Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé Rally': 'Brenner 5T Coupé' };
 
 /** The one whose name scores lowest in the week. Another one in the list changes the draw only by scoring lower still. */
 function draw<T>(list: T[], week: number, name: (x: T) => string): T {
@@ -81,7 +84,7 @@ export function weeklyChallenge(week: number): WeeklyChallenge {
   const stage = named ? draw(stages, week, (s) => s.name) : stages[Math.floor(forStage * stages.length)]!;
   // The weeks drawn by place had eleven cars; the last of them has since left the game.
   const placed = PLACED_CARS[Math.floor(forCar * 11)] ?? PLACED_CARS[0];
-  const model = named ? draw(cars, week, (m) => m.make().name) : CARS.find((m) => m.make().name === placed)!;
+  const model = named ? draw(cars, week, (m) => DRAWN_AS[m.make().name] ?? m.make().name) : CARS.find((m) => m.make().name === placed)!;
   return { week, stage, model, weather: rollWeather(stage, r()) };
 }
 

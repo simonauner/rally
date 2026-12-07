@@ -25,12 +25,12 @@ export const CAR_PRICES: Record<string, number> = {
   'Ljung 2000 16V': 50000,
   'Henry 1800 RS': 65000,
   'Henry 2.0 Turbo 4x4': 60000,
-  'Brenner 5T Coupé': 160000,
+  'Brenner 5T Coupé Rally': 160000,
   'Sora 2.0 Turbo': 72000,
   'Hoshi 2.0 4WD': 65000,
-  'Volpe 2.0 Turbo 16V': 180000,
-  'Henry 2.0 4x4 Grp A': 180000,
-  'Hoshi 2.0 4WD Grp A': 190000,
+  'Volpe 2.0 Turbo 16V Rally': 180000,
+  'Henry 2.0 4x4 Rally': 180000,
+  'Hoshi 2.0 4WD Rally': 190000,
 };
 
 /**
@@ -43,10 +43,10 @@ const CAR_TIERS: Record<string, Tier> = {
   'Henry 1800 RS': 2,
   'Henry 2.0 Turbo 4x4': 2,
   'Hoshi 2.0 4WD': 2,
-  'Henry 2.0 4x4 Grp A': 2,
-  'Hoshi 2.0 4WD Grp A': 2,
-  'Volpe 2.0 Turbo 16V': 2,
-  'Brenner 5T Coupé': 2,
+  'Henry 2.0 4x4 Rally': 2,
+  'Hoshi 2.0 4WD Rally': 2,
+  'Volpe 2.0 Turbo 16V Rally': 2,
+  'Brenner 5T Coupé Rally': 2,
   'Sora 2.0 Turbo': 2,
 };
 export const tierOf = (car: string): Tier => CAR_TIERS[car] ?? 1;
@@ -960,6 +960,10 @@ export const RENAMED_CARS: Record<string, string> = {
   'Henry 1800': 'Henry 1800 RS',
   'Kvarn Turbo 4x4': 'Henry 2.0 Turbo 4x4',
   'Strand 2.0 Turbo 4x4': 'Henry 2.0 Turbo 4x4',
+  'Henry 2.0 4x4 Grp A': 'Henry 2.0 4x4 Rally',
+  'Hoshi 2.0 4WD Grp A': 'Hoshi 2.0 4WD Rally',
+  'Volpe 2.0 Turbo 16V': 'Volpe 2.0 Turbo 16V Rally',
+  'Brenner 5T Coupé': 'Brenner 5T Coupé Rally',
 };
 export const currentCarName = (car: string) => RENAMED_CARS[car] ?? car;
 

@@ -340,12 +340,12 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   the start. Three are four-wheel-drive road cars with the figures of their road-going originals: the Henry 2.0 Turbo
   4x4 and the Hoshi 2.0 4WD are sold once three class 2 championships of the player's choice are won on medium or
   hard, the Sora 2.0 Turbo once six are. Four are rally-built, with the figures of their originals in rally trim, and
-  are sold once six are won on hard: the Henry 2.0 4x4 Grp A and the Hoshi 2.0 4WD Grp A (the same bodies as the road
-  cars), the Volpe 2.0 Turbo 16V and the Brenner 5T Coupé (`LATE_CAR_WINS`, `HARD_WIN_CARS`). A rally-built car is a
+  are sold once six are won on hard: the Henry 2.0 4x4 Rally and the Hoshi 2.0 4WD Rally (the same bodies as the road
+  cars), the Volpe 2.0 Turbo 16V Rally and the Brenner 5T Coupé Rally (`LATE_CAR_WINS`, `HARD_WIN_CARS`). A rally-built car is a
   works car: it wears its works livery (`livery` in `CARS`) and is driven as it is, with no paint and no parts. The
   others have their own parts in the garage, by drivetrain and engine (centre diff for four-wheel drive, boost and
   anti-lag for turbo, throttle bodies for naturally aspirated engines, some parts for a single car); fully built, a
-  road car gets close to its Grp A version. Class 2 has its own championships
+  road car gets close to its rally version. Class 2 has its own championships
   (Tallmoklassikern, Ljunghedsrallyt, Israllyt, Höstrallyt, Kustrallyt and Sörmlandsrallyt). The medal thresholds and the field are
   8 % faster and the prize money doubled (`TIER_PACE` and `TIER_PRIZE` in `src/career/career.ts`).
   Each class races only its own championships.

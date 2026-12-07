@@ -235,10 +235,10 @@ const CAR = 'Kvarn 240 GL';
   check('paint: class 2 costs double', (buyPaint(t2, 'Sora 2.0 Turbo', gold.color) as typeof c).money === c.money - 2 * gold.price, 'doubled');
   // Works cars: sold in their livery as they are, with no paint and no parts.
   const works = CARS.filter((m) => m.livery).map((m) => m.make().name);
-  const V = 'Volpe 2.0 Turbo 16V';
+  const V = 'Volpe 2.0 Turbo 16V Rally';
   const withV = { ...c, garage: { ...c.garage, [V]: { upgrades: {} } } };
   const vStock = CARS.find((m) => m.make().name === V)!.make();
-  check('works: the rally-built cars wear their livery', works.join() === 'Henry 2.0 4x4 Grp A,Hoshi 2.0 4WD Grp A,Volpe 2.0 Turbo 16V,Brenner 5T Coupé' && works.every(isWorks) && !isWorks(CAR) && CARS.every((m) => !m.livery || m.paint === m.livery().paint), works.join(', '));
+  check('works: the rally-built cars wear their livery', works.join() === 'Henry 2.0 4x4 Rally,Hoshi 2.0 4WD Rally,Volpe 2.0 Turbo 16V Rally,Brenner 5T Coupé Rally' && works.every(isWorks) && !isWorks(CAR) && CARS.every((m) => !m.livery || m.paint === m.livery().paint), works.join(', '));
   check('works: no paint and no parts', buyPaint(withV, V, gold.color) === 'unknown' && upgradesFor(V).length === 0 && buyUpgrade(withV, V, 'ecu') === 'unknown' && JSON.stringify(applyUpgrades(vStock, { ecu: 1, lightweight: 1 })) === JSON.stringify(vStock), 'refused');
   // Liveries were once sold for any car, painted over or not; parts and paint once fitted a works car.
   const sold = migrateCareer({ ...c, garage: { [CAR]: { upgrades: {}, livery: true, paint: gold.color }, 'Sora 2.0 Turbo': { upgrades: {}, livery: false }, [V]: { upgrades: { ecu: 2, bigturbo: 1, lightrear: 1 }, paint: gold.color, livery: true } } });
@@ -328,10 +328,10 @@ const CAR = 'Kvarn 240 GL';
   const allTwoHarder = tier2.reduce((c, ch, i) => withWin(c, ch, i ? 'medium' : 'hard'), allOne);
   const harder = (n: number) => tier2.slice(0, n).reduce((c, ch, i) => withWin(c, ch, i ? 'medium' : 'hard'), allOne);
   const hard = (n: number) => tier2.slice(0, n).reduce((c, ch) => withWin(c, ch, 'hard'), allOne);
-  const [H, HO, GA] = ['Henry 2.0 Turbo 4x4', 'Hoshi 2.0 4WD', 'Henry 2.0 4x4 Grp A'];
+  const [H, HO, GA] = ['Henry 2.0 Turbo 4x4', 'Hoshi 2.0 4WD', 'Henry 2.0 4x4 Rally'];
   check('late cars: the road-going Henry and Hoshi after three class 2 championships on medium or hard', carUnlocked(allOne, 'Henry 1800 RS') && !carUnlocked(allOne, H) && !carUnlocked(harder(2), HO) && !carUnlocked(allTwo, H) && carUnlocked(harder(3), H) && carUnlocked(harder(3), HO) && !carUnlocked(harder(3), GA) && !carUnlocked(almost, HO), `${tier2.length} championships in class 2`);
   check('late cars: Sora after six', !carUnlocked(harder(5), 'Sora 2.0 Turbo') && !carUnlocked(withWin(harder(5), tier2[5]!, 'easy'), 'Sora 2.0 Turbo') && carUnlocked(allTwoHarder, 'Sora 2.0 Turbo') && carUnlockHint('Sora 2.0 Turbo').includes('6'), carUnlockHint('Sora 2.0 Turbo'));
-  check('late cars: the rally-built ones after six on hard', ['Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé', GA, 'Hoshi 2.0 4WD Grp A'].every((car) => !carUnlocked(allTwoHarder, car) && !carUnlocked(hard(5), car) && carUnlocked(hard(6), car) && isWorks(car)) && carUnlockHint(GA).endsWith('på svår') && !carUnlockHint(H).endsWith('på svår'), carUnlockHint(GA));
+  check('late cars: the rally-built ones after six on hard', ['Volpe 2.0 Turbo 16V Rally', 'Brenner 5T Coupé Rally', GA, 'Hoshi 2.0 4WD Rally'].every((car) => !carUnlocked(allTwoHarder, car) && !carUnlocked(hard(5), car) && carUnlocked(hard(6), car) && isWorks(car)) && carUnlockHint(GA).endsWith('på svår') && !carUnlockHint(H).endsWith('på svår'), carUnlockHint(GA));
   const names = CARS.map((m) => m.make().name);
   check('class 2: nine cars', names.filter((n) => tierOf(n) === 2).length === 9 && names.every((n) => tierOf(n) === 1 || tierOf(n) === 2), names.map((n) => `${n} ${tierOf(n)}`).join(', '));
   const T2 = 'Henry 2.0 Turbo 4x4';
@@ -350,7 +350,7 @@ const CAR = 'Kvarn 240 GL';
   const fit =
     !has(B, 'platelsd') && has('Henry 1800 RS', 'platelsd') && has(B, 'centerdiff') && !has('Henry 1800 RS', 'centerdiff') &&
     has('Hoshi 2.0 4WD', 'antilag') && !has('Ljung 2000 16V', 'antilag') && has('Ljung 2000 16V', 'throttles') && !has(B, 'throttles') &&
-    upgradesFor('Brenner 5T Coupé').length === 0;
+    upgradesFor('Brenner 5T Coupé Rally').length === 0;
   const single = (id: string, car: string) => CARS.map((m) => m.make().name).filter((n) => has(n, id)).join() === car;
   const fitMore =
     has('Kvarn 240 Turbo', 'wastegate') && !has(CAR, 'wastegate') && !has('Henry 2.0 Turbo 4x4', 'wastegate') &&
@@ -471,7 +471,7 @@ const CAR = 'Kvarn 240 GL';
     const c = weeklyChallenge(w);
     return `${c.stage.name} / ${c.model.make().name}`;
   };
-  check('weekly: the weeks already under way stay', drawn(week - 1) === 'Gräsjön / Hoshi 2.0 4WD' && drawn(week) === 'Tollesrud / Brenner 5T Coupé' && a.weather === 'clear', `${drawn(week - 1)} · ${drawn(week)}`);
+  check('weekly: the weeks already under way stay', drawn(week - 1) === 'Gräsjön / Hoshi 2.0 4WD' && drawn(week) === 'Tollesrud / Brenner 5T Coupé Rally' && a.weather === 'clear', `${drawn(week - 1)} · ${drawn(week)}`);
   // Nor may a release that adds a stage and a car, wherever in the lists they go.
   const picks = () =>
     Array.from({ length: 1000 }, (_, i) => {

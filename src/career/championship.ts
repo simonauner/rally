@@ -162,13 +162,13 @@ const LATE_CAR_WINS: Record<string, number> = {
   'Henry 2.0 Turbo 4x4': 3,
   'Hoshi 2.0 4WD': 3,
   'Sora 2.0 Turbo': 6,
-  'Volpe 2.0 Turbo 16V': 6,
-  'Brenner 5T Coupé': 6,
-  'Henry 2.0 4x4 Grp A': 6,
-  'Hoshi 2.0 4WD Grp A': 6,
+  'Volpe 2.0 Turbo 16V Rally': 6,
+  'Brenner 5T Coupé Rally': 6,
+  'Henry 2.0 4x4 Rally': 6,
+  'Hoshi 2.0 4WD Rally': 6,
 };
 /** The rally-built ones among them, whose wins must all be on hard. */
-const HARD_WIN_CARS = ['Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé', 'Henry 2.0 4x4 Grp A', 'Hoshi 2.0 4WD Grp A'];
+const HARD_WIN_CARS = ['Volpe 2.0 Turbo 16V Rally', 'Brenner 5T Coupé Rally', 'Henry 2.0 4x4 Rally', 'Hoshi 2.0 4WD Rally'];
 const lateCarDifficulties = (car: string): Difficulty[] => (HARD_WIN_CARS.includes(car) ? ['hard'] : ['medium', 'hard']);
 
 /** How many class 2 championships are won on one of the difficulties. */

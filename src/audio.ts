@@ -171,11 +171,11 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // The Group A cars' turbos, tuned by ear on sound.html.
   // shortcut: the road-going Henry and Hoshi sound like their Group A versions; give them muffled turbos once tuned by ear.
   'Henry 2.0 Turbo 4x4': HENRY_TURBO,
-  'Henry 2.0 4x4 Grp A': HENRY_TURBO,
+  'Henry 2.0 4x4 Rally': HENRY_TURBO,
   'Hoshi 2.0 4WD': HOSHI_TURBO,
-  'Hoshi 2.0 4WD Grp A': HOSHI_TURBO,
-  'Volpe 2.0 Turbo 16V': { ...RALLY_FOUR, turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.51, 0.4] }, crackle: 5 },
-  'Brenner 5T Coupé': FIVE,
+  'Hoshi 2.0 4WD Rally': HOSHI_TURBO,
+  'Volpe 2.0 Turbo 16V Rally': { ...RALLY_FOUR, turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.51, 0.4] }, crackle: 5 },
+  'Brenner 5T Coupé Rally': FIVE,
   'Sora 2.0 Turbo': BOXER,
   // Modern road car: a muffled turbo.
 };

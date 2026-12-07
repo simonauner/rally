@@ -467,7 +467,7 @@ export function henryGrpA(): CarParams {
   const y = R - 0.55 + 0.125;
   return {
     ...p,
-    name: 'Henry 2.0 4x4 Grp A',
+    name: 'Henry 2.0 4x4 Rally',
     mass,
     inertia: boxInertia(mass, 4.468, 1.697, 1.359, 0.8),
     cgHeight: 0.52,
@@ -563,7 +563,7 @@ export function hoshiGrpA(): CarParams {
   const wheelbase = 2.535;
   return {
     ...p,
-    name: 'Hoshi 2.0 4WD Grp A',
+    name: 'Hoshi 2.0 4WD Rally',
     mass,
     // Long body with heavy parts far forward and back: high yaw inertia.
     inertia: boxInertia(mass, 4.35, 1.78, 1.3, 0.86),
@@ -639,7 +639,7 @@ export function volpeTurbo(): CarParams {
   const wheelbase = 2.48;
   return {
     ...p,
-    name: 'Volpe 2.0 Turbo 16V',
+    name: 'Volpe 2.0 Turbo 16V Rally',
     mass,
     inertia: boxInertia(mass, 4.06, 1.68, 1.35, 0.75),
     cgHeight: cg,
@@ -691,7 +691,7 @@ export function brenner5t(): CarParams {
   const wheelbase = 2.465;
   return {
     ...p,
-    name: 'Brenner 5T Coupé',
+    name: 'Brenner 5T Coupé Rally',
     mass,
     inertia: boxInertia(mass, 4.4, 1.8, 1.41, 0.85),
     cgHeight: cg,
