@@ -38,6 +38,15 @@ export interface EngineSound {
   bigTurbo?: TurboSound & { bar: [number, number] };
   /** Strength of the exhaust bangs when anti-lag is fitted (0.8 if absent). */
   crackle?: number;
+  /** A second cam profile that takes over at `rpm` under throttle: intake and rasp times these, and this much more drive. */
+  cam?: CamSound;
+}
+
+export interface CamSound {
+  rpm: number;
+  intake: number;
+  rasp: number;
+  drive: number;
 }
 
 export interface TurboSound {
@@ -366,14 +375,16 @@ export class Sound {
     const strain = Math.max(0, (dtn.rpm - 4500) / (limiterRpm - 4500));
     // Small random rpm variation so the tone isn't perfectly steady.
     this.engOsc.frequency.setTargetAtTime(half * (1 + (Math.random() - 0.5) * 0.012), t, tau);
-    this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr, t, tau);
+    // The wild cam only runs under throttle, as the real switch wants load as well as revs.
+    const cam = es.cam && thr > 0 && dtn.rpm >= es.cam.rpm ? es.cam : undefined;
+    this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr + (cam?.drive ?? 0), t, tau);
     this.engFilter.frequency.setTargetAtTime(es.filter[0] + half * (es.filter[1] + es.filter[2] * thr), t, tau);
     this.engGain.gain.setTargetAtTime(es.gain[0] + es.gain[1] * thr + es.gain[2] * rev * rev, t, tau);
-    const rasp = es.rasp[0] + es.rasp[1] * thr + es.rasp[2] * strain;
+    const rasp = (es.rasp[0] + es.rasp[1] * thr + es.rasp[2] * strain) * (cam?.rasp ?? 1);
     this.raspGain.gain.setTargetAtTime(rasp, t, tau);
     this.raspDepth.gain.setTargetAtTime(rasp, t, tau);
     this.intakeFilter.frequency.setTargetAtTime(es.intakeHz[0] + es.intakeHz[1] * rev + es.intakeHz[2] * half, t, tau);
-    this.intakeGain.gain.setTargetAtTime(thr * (es.intake[0] + es.intake[1] * rev + es.intake[2] * strain), t, tau);
+    this.intakeGain.gain.setTargetAtTime(thr * (es.intake[0] + es.intake[1] * rev + es.intake[2] * strain) * (cam?.intake ?? 1), t, tau);
     this.turbo(es, car.params.engine.turbo, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, dtn.gear, t);
 
     // Tyres: rolling noise by speed, slip sound by how much the wheels slide.

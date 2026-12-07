@@ -1,4 +1,4 @@
-// Dev-only page (sound.html): rev the engine, shift and lift as in the game, and tune the turbo sound live.
+// Dev-only page (sound.html): rev the engine, shift and lift as in the game, and tune the turbo and cam-change sound live.
 import { ENGINE_SOUND, Sound, type TurboSound } from './audio';
 import type { Car } from './physics/car';
 import { Drivetrain } from './physics/drivetrain';
@@ -58,8 +58,18 @@ function sliders() {
   root.innerHTML = '';
   const tp = car.params.engine.turbo;
   const es = ENGINE_SOUND[car.params.name];
+  const cam = es?.cam;
+  if (cam) {
+    const f = document.createElement('fieldset');
+    f.innerHTML = '<legend>Kamskifte</legend>';
+    slider(f, 'Varvtal', 3000, 9000, 50, () => cam.rpm, (v) => (cam.rpm = v));
+    slider(f, 'Insug ×', 1, 4, 0.05, () => cam.intake, (v) => (cam.intake = v));
+    slider(f, 'Rasp ×', 1, 4, 0.05, () => cam.rasp, (v) => (cam.rasp = v));
+    slider(f, 'Distorsion +', 0, 1, 0.01, () => cam.drive, (v) => (cam.drive = v));
+    root.append(f);
+  }
   if (!tp || !es?.turbo) {
-    root.textContent = 'Den här bilen har ingen turbo.';
+    if (!cam) root.textContent = 'Den här bilen har ingen turbo.';
     return dump();
   }
   slider(root, 'Laddtryck (bar)', 0.5, 2.5, 0.01, () => tp.bar, (v) => (tp.bar = v));
@@ -81,7 +91,7 @@ function sliders() {
 
 function dump() {
   const es = ENGINE_SOUND[car.params.name];
-  $('out').textContent = es ? JSON.stringify({ turbo: es.turbo, bigTurbo: es.bigTurbo, crackle: es.crackle }, null, 1) : '';
+  $('out').textContent = es ? JSON.stringify({ turbo: es.turbo, bigTurbo: es.bigTurbo, crackle: es.crackle, cam: es.cam }, null, 1) : '';
 }
 
 const gas = $('gas');
