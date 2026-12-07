@@ -72,14 +72,14 @@ for (const m of CARS) {
   check(`specs: ${p.name}`, s.zeroTo100 < 15 && s.topSpeedKmh > 150 && s.topSpeedKmh < 250, `${(s.powerKw * 1.36).toFixed(0)} hp, 0-100 ${s.zeroTo100.toFixed(1)} s, ${s.topSpeedKmh.toFixed(0)} km/h`);
 }
 
-// Class 2 is a clear step up: 4–5 kg/hp and quicker to 100 than every class 1 car.
+// Class 2 is a clear step up: 3.5–5 kg/hp (the Volpe is at its real weight) and quicker to 100 than every class 1 car.
 {
   const all = CARS.map((m) => ({ p: m.make(), tier: tierOf(m.make().name) }));
   const specs = all.map(({ p, tier }) => ({ name: p.name, tier, s: carSpecs(p), kgHp: p.mass / (carSpecs(p).powerKw * 1.36) }));
   const two = specs.filter((x) => x.tier === 2);
   const slowestTwo = Math.max(...two.map((x) => x.s.zeroTo100));
   const fastestOne = Math.min(...specs.filter((x) => x.tier === 1).map((x) => x.s.zeroTo100));
-  check('class 2: step up', two.length === 7 && two.every((x) => x.kgHp > 4 && x.kgHp < 5) && slowestTwo < fastestOne - 1, two.map((x) => `${x.name} ${x.kgHp.toFixed(1)} kg/hp, ${x.s.zeroTo100.toFixed(1)} s`).join(' · '));
+  check('class 2: step up', two.length === 7 && two.every((x) => x.kgHp > 3.5 && x.kgHp < 5) && slowestTwo < fastestOne - 1, two.map((x) => `${x.name} ${x.kgHp.toFixed(1)} kg/hp, ${x.s.zeroTo100.toFixed(1)} s`).join(' · '));
 }
 
 // Centre diff: the base split when the axles turn equally fast, and more torque to the rear when the front axle spins.

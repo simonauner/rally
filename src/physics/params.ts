@@ -570,14 +570,17 @@ export function hoshi4wd(): CarParams {
 }
 
 /**
- * Class 2: a fictional boxy Italian hatchback with four-wheel drive, a short wheelbase and more torque to the rear.
- * Turns in willingly but is nervous over crests; for those who want to slide on four wheels. Dimensions follow its
+ * Class 2: a fictional boxy Italian hatchback with four-wheel drive, a short wheelbase and more torque to the rear,
+ * in Group A trim. Weight (1,100 kg), engine (300 hp at 7,000 rpm, 420 Nm at 4,500, 1.8 bar), the six ratios and the
+ * 45/55 torque split follow the sixteen-valve Group A original. The lightest car in the class: turns in willingly
+ * and revs high, but is nervous over crests.
+ * shortcut: the rev limiter and the final drive are estimated; adjust if figures turn up. Dimensions follow its
  * model (blender/volpeTurbo/): 4.06 × 1.68 × 1.35 m (1.45 m over the roof spoiler), wheelbase 2.48 m, track 1.38 m
  * front and 1.40 m rear, so the tyres sit under the flares.
  */
 export function volpeTurbo(): CarParams {
   const p = henryTurbo4x4();
-  const mass = 1200;
+  const mass = 1100;
   const R = 0.3;
   const cg = 0.52;
   const wheelbase = 2.48;
@@ -597,18 +600,22 @@ export function volpeTurbo(): CarParams {
     body: { halfX: 0.84, halfZ: 2.028, centerZ: -0.133, bottomY: -0.3, topY: 0.93 },
     susp: { ...p.susp, kFront: 34000, kRear: 32000, arbFront: 12000, arbRear: 14000 },
     steer: { ...p.steer, rate: 2.2, centerRate: 3.6 },
-    // 47/53 as in the original: epicyclic centre diff with a viscous coupling.
-    frontShare: 0.47,
+    // 45/55, one of the original's three splits: epicyclic centre diff with a viscous coupling.
+    frontShare: 0.45,
     centerDiff: { lock: 0.45, preload: 90 },
     engine: {
       ...p.engine,
-      curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 5000, 6000, 6800, 7200],
-      curveNm: [105, 130, 190, 280, 340, 360, 360, 330, 270, 210],
+      limiterRpm: 7500,
+      curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 4500, 5000, 6000, 6500, 7000, 7500, 7800],
+      curveNm: [105, 130, 200, 290, 370, 410, 420, 410, 345, 322, 300, 262, 220],
+      turbo: { ...p.engine.turbo!, bar: 1.8 },
     },
+    // The original's six-speed set.
+    gearbox: { ...p.gearbox, ratios: [3.182, 2.286, 1.706, 1.35, 1.13, 0.96], final: 4.272, upshiftRpm: 7100, downshiftRpm: 3600 },
     // Orange scale on black; the rev counter starts at three o'clock, the speedometer at nine o'clock.
     gauges: {
       rpmMax: 9000,
-      rpmRed: 7000,
+      rpmRed: 7500,
       speedMin: 0,
       speedMax: 240,
       style: { face: '#0b0b0b', ink: '#f7a21b', needle: '#ffc21a', red: '#e3261b', tachoArc: [0, 270], speedoArc: [180, 450], rpmUnit: 100 },
