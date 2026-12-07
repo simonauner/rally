@@ -144,6 +144,18 @@
       /* The text stands upright in the slanted button. */
       #menu button > * { transform: skewX(10deg); }
       #menu button.selected { background: var(--pick); color: #111; }
+      /* A heading among the choices (MenuItem.heading): the shape of a button, with its choices in a row under it. */
+      #menu .step { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin: 12px 0 0; padding: 10px 14px; font-size: 17px; font-weight: 800; background: var(--card); border-bottom: 3px solid var(--pick); transform: var(--skew); }
+      #menu .step:first-child { margin-top: 0; }
+      #menu .step > * { transform: skewX(10deg); }
+      #menu .step small { font-size: 12px; opacity: 0.7; white-space: nowrap; }
+      #menu .items:has(.step) { flex-direction: row; flex-wrap: wrap; }
+      #menu .items:has(.step) > :is(.step, button:last-child) { flex: 1 0 100%; box-sizing: border-box; }
+      #menu .items:has(.step) > button:not(:last-child) { flex: 0 0 calc((100% - 18px) / 4); box-sizing: border-box; min-width: 190px; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 15px; }
+      /* Moving up to a step's first choice brings its heading into view too. */
+      #menu .step + button { scroll-margin-top: 64px; }
+      #menu.side .panel:has(.step) { width: min(940px, 100%); max-width: none; padding-inline: 12px; }
+      #menu button.selected .ahead { color: #1b5e20; }
       /* Row flipped to confirm (MenuItem.confirm): flips around its horizontal axis. */
       #menu button.flipped { align-items: center; background: #000c; color: #fff; animation: flip 0.22s ease-out; }
       #menu button.unflip { animation: flip 0.22s ease-out; }

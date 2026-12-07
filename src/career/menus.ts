@@ -4,7 +4,7 @@ import type { CareerState, HistoryEntry } from "../account/protocol";
 import { caughtUp, syncNow } from "../account/sync";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
-import { applause, coins, showMenu } from "../menu";
+import { applause, coins, LOCK_ICON, showMenu } from "../menu";
 import { showToast } from "../toast";
 import { kbdHtml, keysFor } from "../keybinds";
 import { confetti } from "../confetti";
@@ -46,6 +46,7 @@ import {
   difficultyOf,
   carUnlocked,
   carUnlockHint,
+  unlockSteps,
   championshipUnlocked,
   bestPlace,
   hasWon,
@@ -281,6 +282,7 @@ export async function careerMenu(
               value: "garage",
             },
             { label: t("Bilhandlare", "Car dealer"), value: "dealer" },
+            { label: t("Bilstegen", "Car ladder"), detail: `${Object.keys(career.garage).length}/${CARS.length} ${t("ägda", "owned")}`, value: "ladder" },
             // Dev server only: every kind of notice at once, to try them without winning a championship.
             ...(import.meta.env.DEV ? [{ label: t("Visa toast", "Show toast"), detail: "dev", value: "toast" }] : []),
             { label: t("← Tillbaka", "← Back"), value: "back" },
@@ -333,6 +335,7 @@ export async function careerMenu(
       if (launch) return launch;
     }
     if (c === "history") await history(career);
+    if (c === "ladder") await ladder(pick);
     if (c === "garage") await garage(pick);
     if (c === "dealer" || via?.cars) await dealer(pick, via?.cars);
     career = loadCareer().career;
@@ -528,6 +531,41 @@ async function history(career: CareerState) {
   });
 }
 
+/**
+ * The way to every car: what to win for it, with a lock on the steps not reached. An owned car opens in the garage,
+ * any other at the dealer, and Back from there returns here.
+ */
+async function ladder(pick: Pick) {
+  let last = "";
+  for (;;) {
+    const career = loadCareer().career;
+    const car = await showMenu<string>({
+      title: t("Bilstegen", "Car ladder"),
+      subtitle: cash(formatMoney(career.money)),
+      side: true,
+      items: [
+        ...unlockSteps().flatMap(({ goal, cars }) =>
+          cars.map((name, i) => ({
+            heading: i
+              ? undefined
+              : `<span>${goal}${carUnlocked(career, name) ? "" : LOCK_ICON}</span><small>${t("Klass", "Class")} ${tierOf(name)}</small>`,
+            label: name,
+            detail: career.garage[name] ? `<span class="ahead">✓ ${t("i garaget", "in the garage")}</span>` : formatMoney(CAR_PRICES[name]!),
+            value: name,
+          })),
+        ),
+        { label: t("← Tillbaka", "← Back"), value: "" },
+      ],
+      initial: last || undefined,
+      cancel: "",
+    });
+    if (!car) return;
+    last = car;
+    if (career.garage[car]) await garage(pick, car);
+    else await dealer(pick, [car]);
+  }
+}
+
 /** Counts the cash in the menu subtitle up or down over 1.5 s, fast at first and slowing towards the end. */
 function countUp(
   from: number,
@@ -547,10 +585,12 @@ function countUp(
   requestAnimationFrame(tick);
 }
 
-/** The garage: the same turntable as the car picker, with the upgrades as a submenu. */
-async function garage(pick: Pick) {
-  await pick(ownedModels(loadCareer().career), {
+/** The garage: the same turntable as the car picker, with the upgrades as a submenu. Opens on the car `show`. */
+async function garage(pick: Pick, show?: string) {
+  const cars = ownedModels(loadCareer().career);
+  await pick(cars, {
     title: "Garage",
+    initial: cars.find((m) => nameOf(m) === show),
     subtitle: () => cash(formatMoney(loadCareer().career.money)),
     action: { label: t("Uppgradera", "Upgrade"), run: (m, preview) => upgrades(m, preview) },
     stock: (m) => CARS.find((c) => nameOf(c) === nameOf(m))!,

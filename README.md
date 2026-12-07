@@ -344,6 +344,8 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   before it does anything else. A championship unlocked but not opened yet has a Ny badge on its
   picture, and a car not looked at yet has one after its name at the dealer; both are kept in this
   browser only (`rally.new.championships`, `rally.new.cars`).
+- **Car ladder** (Bilstegen in the career menu): every car under what unlocks it (`unlockSteps`), with a
+  lock on the steps not reached. An owned car (checked) opens in the garage, any other at the dealer.
 - **Class 2:** once the first three championships in class 1 are won, the car dealer sells ten faster
   cars, in three kinds. The Ljung 2000 16V (front-wheel drive) and the Henry 1800 RS (rear-wheel drive) are sold from
   the start. Four are four-wheel-drive road cars with the figures of their road-going originals: the Henry 2.0 Turbo

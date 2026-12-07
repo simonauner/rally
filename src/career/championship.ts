@@ -194,7 +194,21 @@ export const carUnlockHint = (car: string) =>
       : t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 på medel`, `Win ${LATE_CAR_WINS[car]} class 2 championships on medium`)
     : FIRST_WIN_CARS.includes(car)
       ? t('Vinn ditt första mästerskap', 'Win your first championship')
-      : t(`Vinn de ${opening(2).length} första mästerskapen i klass 1`, `Win the first ${opening(2).length} class 1 championships`);
+      : tierOf(car) === 1
+        ? t('Start', 'Start')
+        : t(`Vinn de ${opening(2).length} första mästerskapen i klass 1`, `Win the first ${opening(2).length} class 1 championships`);
+
+/** The dealer's cars grouped by what unlocks them, in the order a career gets there. */
+export const unlockSteps = () => {
+  const rank = (car: string) =>
+    tierOf(car) * 100 + (LATE_CAR_WINS[car] ?? 0) * 2 + Number(HARD_WIN_CARS.includes(car) || FIRST_WIN_CARS.includes(car));
+  const steps = new Map<string, string[]>();
+  for (const car of Object.keys(CAR_PRICES).sort((a, b) => rank(a) - rank(b))) {
+    const goal = carUnlockHint(car);
+    steps.set(goal, [...(steps.get(goal) ?? []), car]);
+  }
+  return [...steps].map(([goal, cars]) => ({ goal, cars }));
+};
 
 /**
  * Skogsrallyt is always open; after that the class must be unlocked and the class's earlier championships won.

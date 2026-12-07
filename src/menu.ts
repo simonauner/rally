@@ -6,6 +6,8 @@ import { settings } from './settings';
 import { kbdHtml, keysFor, type Action } from './keybinds';
 
 export interface MenuItem<T> {
+  /** A row above this choice that looks like one but can't be picked (HTML), e.g. a step in the car ladder. */
+  heading?: string;
   label: string;
   /** Small text on the right, e.g. best time. */
   detail?: string;
@@ -167,7 +169,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const items = `<div class="items">${opts.items
     .map((it, i) => {
       const cls = [it.image && 'pic', it.locked && 'locked'].filter(Boolean).join(' ');
-      return `<button data-i="${i}"${cls ? ` class="${cls}"` : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
+      return `${it.heading ? `<h3 class="step">${it.heading}</h3>` : ''}<button data-i="${i}"${cls ? ` class="${cls}"` : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
     })
     .join('')}</div>`;
   const panels = `${opts.heading ? `<div class="heading">${opts.heading}</div>` : ''}
@@ -342,6 +344,17 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       const t = sel + d;
       select(t >= n ? (sel === n - 1 ? 0 : n - 1) : t < 0 ? (sel === 0 ? n - 1 : 0) : t);
     };
+    // With headings the choices sit in rows of different lengths: up and down go to the first of the next row.
+    const rows = opts.items.some((it) => it.heading);
+    const sideways = () => rows || columns() > 1;
+    const vertical = (d: 1 | -1) => {
+      if (!rows) return step(d * columns());
+      const top = (i: number) => buttons[i]?.offsetTop;
+      let i = sel + d;
+      while (top(i) === top(sel)) i += d;
+      while (buttons[i] && top(i - 1) === top(i)) i--;
+      step(i - sel);
+    };
     const onKey = (e: KeyboardEvent) => {
       // The body's own keys: a field recording keys takes them all, its buttons Enter and Space (see controlsMenu.ts).
       const own = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-keys]') : null;
@@ -357,10 +370,10 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         click(2600);
         click(1400, 0.06);
         unflip();
-      } else if (e.code === 'ArrowUp' || e.code === 'KeyW') step(-columns());
-      else if (e.code === 'ArrowDown' || e.code === 'KeyS') step(columns());
-      else if (columns() > 1 && (e.code === 'ArrowLeft' || e.code === 'KeyA')) select(sel - 1);
-      else if (columns() > 1 && (e.code === 'ArrowRight' || e.code === 'KeyD')) select(sel + 1);
+      } else if (e.code === 'ArrowUp' || e.code === 'KeyW') vertical(-1);
+      else if (e.code === 'ArrowDown' || e.code === 'KeyS') vertical(1);
+      else if (sideways() && (e.code === 'ArrowLeft' || e.code === 'KeyA')) select(sel - 1);
+      else if (sideways() && (e.code === 'ArrowRight' || e.code === 'KeyD')) select(sel + 1);
       else if (e.code === 'Enter' || e.code === 'Space') done(opts.items[sel]!.value, opts.items[sel]);
       else if (e.code === 'Escape' && opts.cancel !== undefined) done(opts.cancel);
     };

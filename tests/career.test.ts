@@ -1,7 +1,7 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
-import { applyUpgrades, buyCar, buyPaint, isWorks, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
+import { applyUpgrades, buyCar, CAR_PRICES, buyPaint, isWorks, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
-import { sourcesOf, afterLeg, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
+import { sourcesOf, afterLeg, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, unlockSteps, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
 import { CARS, kvarn240, henryTurbo4x4 } from '../src/physics/params';
@@ -323,6 +323,16 @@ const CAR = 'Kvarn 240 GL';
   const hint = carUnlockHint('Ljung 2000 16V');
   const needed = Number(/\d+(?= första)/.exec(hint)?.[0]);
   const wins = (n: number) => ({ ...newCareer(), won: CHAMPIONSHIPS.filter((c) => c.tier === 1).slice(0, n).map((c) => c.id) });
+  const steps = unlockSteps();
+  check(
+    'unlock steps: every car once, each step with one rule and one class',
+    steps.flatMap((s) => s.cars).sort().join() === Object.keys(CAR_PRICES).sort().join() &&
+      steps.map((s) => tierOf(s.cars[0]!)).join('') === '112222' &&
+      steps.every((s) => s.cars.every((car) => tierOf(car) === tierOf(s.cars[0]!))) &&
+      steps[0]!.cars.join() === 'Kvarn 240 GL,Ljung 1600 S' &&
+      steps.at(-1)!.goal.endsWith('på svår'),
+    steps.map((s) => s.goal).join(' | '),
+  );
   check("unlock hint: the dealer's count opens class 2", carUnlocked(wins(needed), 'Ljung 2000 16V') && !carUnlocked(wins(needed - 1), 'Ljung 2000 16V'), hint);
   const allTwo = tier2.reduce((c, ch) => withWin(c, ch), allOne);
   const allTwoHarder = tier2.reduce((c, ch, i) => withWin(c, ch, i ? 'medium' : 'hard'), allOne);
