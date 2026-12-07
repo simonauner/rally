@@ -267,7 +267,8 @@ function modelMaterial(data: ModelData, paint: THREE.Color, lamp: THREE.Node<'fl
  * The parts of a Blender model. 'body' and 'body_…' (doors, bumpers, bonnet, boot lid) are panels that dent
  * separately and carry the decals, 'wheel' is the whole wheel (outside towards +x), 'rim'
  * only the rim (fitted in a tyre built in code) and the rest are loose details that fall
- * off. The auxiliary light pod ('pod…') only if `pod`, the wing unless the body says `noWing`.
+ * off. The auxiliary light pod ('pod…') only if `pod`. A part named '<part>@<trim>' is only on the cars whose body
+ * says that `trim`, where it takes the place of the plain '<part>' if the model has one.
  */
 function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, decals: THREE.Texture, pod: boolean) {
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
@@ -289,11 +290,13 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   let rim: THREE.Mesh | undefined;
   const details = new THREE.Group();
   let wheel: THREE.Mesh | null = null;
+  const own = new Set(data.parts.filter((part) => b.trim && part.name.endsWith('@' + b.trim)).map((part) => part.name.split('@')[0]));
   for (const part of data.parts) {
-    if (part.name.startsWith('pod') && !pod) continue;
-    if (part.name === 'wing' && b.noWing) continue;
+    const [name = '', trim] = part.name.split('@');
+    if (trim ? trim !== b.trim : own.has(name)) continue;
+    if (name.startsWith('pod') && !pod) continue;
     const g = partGeometry(part);
-    if (part.name === 'rim') {
+    if (name === 'rim') {
       // Flat faces: the rim's sharp edges shouldn't be rounded off by smooth normals.
       const flat = g.toNonIndexed();
       flat.computeVertexNormals();
@@ -301,21 +304,21 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
       rim.castShadow = true;
       continue;
     }
-    if (part.name === 'body' || part.name.startsWith('body_')) {
+    if (name === 'body' || name.startsWith('body_')) {
       // Decals and dents are computed in car coordinates, so the panels have their origin at the car's.
       if (part.at.some((c) => c !== 0)) throw new Error(`${part.name}: the panel's origin must be at the car's origin`);
       const panel = new DeformablePart(g, panelMaterial, PANEL_SIDE);
-      if (part.name !== 'body') panel.mesh.add(shutLines(g, paint));
+      if (name !== 'body') panel.mesh.add(shutLines(g, paint));
       panels.push(panel);
       continue;
     }
     const mesh = new THREE.Mesh(g, modelMaterial(data, paint, lampGlow[part.at[0] > 0 ? 0 : 1], tailGlow));
     mesh.castShadow = true;
-    if (part.name === 'wheel') {
+    if (name === 'wheel') {
       wheel = mesh;
       continue;
     }
-    mesh.name = part.name;
+    mesh.name = name;
     mesh.position.set(...part.at);
     details.add(mesh);
   }

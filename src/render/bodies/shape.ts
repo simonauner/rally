@@ -37,8 +37,8 @@ export interface BodyShape {
   bumperY: Range;
   /** A raised air intake on the hood covers z from, to; the start number and sponsors are drawn outside it. */
   hoodScoopZ?: Range;
-  /** Leaves off the model's wing (the 'wing' part), for a car that shares its model with a winged version. */
-  noWing?: boolean;
+  /** The car's trim, for a model shared by several cars: it gets the model's parts named '<part>@<trim>', the others don't. */
+  trim?: string;
   /** The model's rim is a flat disc whose spokes were only in the texture: its outer face (x, m) and radius, where a slotted rim is drawn. */
   discRim?: { x: number; r: number };
   /** The tailpipes are hidden in the rear bumper, so no exhaust pipe is drawn under the car. */

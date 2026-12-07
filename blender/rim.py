@@ -93,7 +93,7 @@ def cut(seen, level, hub, lip, repeats, phase):
 
 
 def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None, dish=None, windows=False,
-            flange=FLANGE):
+            flange=FLANGE, name='wheel'):
     """A rim of `spokes` spokes in `colour`, out to the tyre's bead at r = bead, closed at x = back behind.
     `source` is the source's points and triangles (patch.load); thick is a spoke's depth. `deep` is the brake
     disc's face (x), for a source whose windows are open right through the wheel and show no disc: otherwise it
@@ -106,8 +106,8 @@ def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None
     `spokes` is then how many times its pattern repeats round the wheel, and the rim's face is built whole,
     from the hub to the lip, with the source's windows cut in it (cut()). `flange` is how far the lip reaches
     out over the tyre's bead: a real rim's flange is 17 mm high, and with less of it a wheel looks smaller in
-    its tyre than the same size does on a car."""
-    wheel = bpy.data.objects['wheel']
+    its tyre than the same size does on a car. `name` is the wheel's object, for a car with more wheels than one."""
+    wheel = bpy.data.objects[name]
     co, tris = source
     tree = BVHTree.FromPolygons(co.tolist(), tris.tolist())
 

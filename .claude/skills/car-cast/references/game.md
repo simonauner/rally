@@ -17,7 +17,8 @@ name decides what it is:
 | `rim` | only a rim, fitted in a tyre the game builds (older cars; a cast car has a whole `wheel`) | on its axle |
 | `exhaust` | the pipe; its rearmost point is the outlet for smoke | in its middle |
 | `headlight_L/R`, `taillight_L/R`, `blinker_L/R`, `mirror_L/R`, `plate_front`, anything else | a loose detail that falls off in a crash | in its middle |
-| `wing`, `pod…`, `flap…` | a wing (left off if the body shape says `noWing`), a light pod (class 2 only), mud flaps that swing | in its middle |
+| `wing`, `pod…`, `flap…` | a wing, a light pod (class 2 only), mud flaps that swing | in its middle |
+| `<part>@<trim>` | a part only for the cars whose body shape says that `trim` (a model shared by two cars); it replaces the plain `<part>` there | as the part |
 
 - A cast car's thirty-odd `body_…` panels all dent separately. That is fine: the user crashed the Ljung and it
   looked right.

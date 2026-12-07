@@ -4,7 +4,8 @@ glass, the bumpers and the lamps are cast from the source along measured seams (
 method, and blender/ljung1600/cast_body.py, the first car built this way and this recipe's template); the small
 details, the wheel and the underside are plain shapes laid on or hung under them, at the end of this file.
 
-    blender -b --factory-startup -P blender/kvarn240/cast_body.py -- <source.blend> <out.blend> [sheets folder] [--game]
+    blender -b --factory-startup -P blender/kvarn240/cast_body.py -- <source.blend> <out.blend> [sheets folder] \
+        --rim=<rim-source.blend> [--game]
 
 <source.blend> is the source smoothed by blender/smooth_panels.py and moved into the game model's frame by
 blender/align_source.py:
@@ -24,13 +25,17 @@ of the repository while the source is in it. With a sheets folder, the seams are
 source, their measured points numbered. Then check the result with blender/cast_check.py and render it with
 blender/cast_review.py.
 
+<rim-source.blend> is the wheel the Turbo's rim is measured on, from another source of the car, as
+blender/kvarn240/rim_source.py prepares it.
+
 To move a seam, change its points here and build again: both panels along it follow.
 
 With --game the car is also saved as kvarn240.blend next to this script: the same in the car's real size, without
 the source, with the other three wheels in 'Reference', where blender/render.py looks for them. That file is the game's model, exported
 with blender/export.py as every car's is. It is built, not edited: what is changed in it by hand is lost when it
-is built again, so change the car here. The Kvarn 240 GL and the Kvarn 240 Turbo share it; the wing on the boot
-lid is the Turbo's (the GL's body shape says `noWing`).
+is built again, so change the car here. The Kvarn 240 GL and the Kvarn 240 Turbo share it. The parts named
+`<part>@turbo` are the Turbo's (its body shape says `trim: 'turbo'`): its black grille and its alloy wheel, which
+take the place of the GL's bright grille and steel wheel, and the wing on the boot lid, which the GL lacks.
 """
 
 import os
@@ -43,11 +48,13 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, banded, box, built, collection, joined, laid, met, panel, reference, rested, rod, seam,  # noqa: E402
                   skinned, solid, sunk, turned)
-from patch import frame  # noqa: E402
+from patch import frame, load  # noqa: E402
+from rim import replace as rim  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 GAME = '--game' in args
-args = [a for a in args if a != '--game']
+RIM = next((a[6:] for a in args if a.startswith('--rim=')), None)
+args = [a for a in args if not a.startswith('--')]
 SIZE = 2.645 / 2.477  # how much larger the game's car is than the source as prepared: see the end
 
 # The view the bonnet is seen in: from the front and above, 45 degrees down, which takes its top and the lip that
@@ -519,6 +526,9 @@ made += panel(source, seams, 'body_front', 'paint', NOSE_VIEW,
 made += panel(source, seams, 'body_grille', 'black', NOSE_VIEW,
               [[(0.0, 0.0), (0.0, 0.23)], '~face_top', '~grille_side', '~-lamp_low'], mirror=True, order=1,
               sunk=0.04, joins=False, limit=40)
+made += panel(source, seams, 'body_grille@turbo', 'black', NOSE_VIEW,  # the same field under the Turbo's grille
+              [[(0.0, 0.0), (0.0, 0.23)], '~face_top', '~grille_side', '~-lamp_low'], mirror=True, order=1,
+              sunk=0.04, joins=False, limit=40)
 # The head lamp: one even lens (order 2) between the grille and the corner lamp. The corner lamp: a clear
 # parking lamp over an amber indicator, its line across at y = 0.105.
 CORNER = [(0.64, 0.105), (0.90, 0.105)]
@@ -594,6 +604,15 @@ for start, end, half_width in BARS:
     points, faces, _ = laid(face, 'front', [start, end], (-half_width, half_width), PROUD, half=start[0] == 0)
     put('body_grille', 'chrome', points, faces)
     put('body_grille', 'chrome', points * [-1, 1, 1], [f[::-1] for f in faces])
+# The Turbo's grille: a black grid of 14 by 6 cells in a black frame, as the car's sports model had (PLACED: the
+# source has the bright one). Its bars are a shade lighter than the field behind them, or the grid would not show.
+# The real car's diagonal bar and badge are a trademark and are left out.
+GRID = [((x, 0.012), (x, 0.205), 0.003) for x in 0.293 / 7 * np.arange(8)]
+GRID += [((0.0, y), (0.293, y), 0.003) for y in 0.010 + 0.197 / 6 * np.arange(1, 6)] + BARS[-3:]
+for start, end, half_width in GRID:
+    points, faces, _ = laid(face, 'front', [start, end], (-half_width, half_width), PROUD, half=start[0] == 0)
+    put('body_grille@turbo', 'rubber', points, faces)
+    put('body_grille@turbo', 'rubber', points * [-1, 1, 1], [f[::-1] for f in faces])
 
 # The moulding along the flank, from the front lamp to the tail: 25 mm high and 9 mm proud on the source, in a
 # piece for each panel it crosses, 4 mm short of the doors' seams. A door handle on each door: one bar where the
@@ -700,7 +719,7 @@ for x, section in ((0.0, WEDGE), (0.52, WEDGE), (0.58, TIP), (0.60, TIP.mean(axi
     rings.append([(x, y, z) for z, y in section])
 rings = [[(-x, y, z) for x, y, z in ring] for ring in rings[:0:-1]] + rings
 points, bands, ends = skinned(blender(np.array(rings).reshape(-1, 3)).reshape(len(rings), -1, 3))
-put('wing', 'black', points, [f for band in bands for f in band] + ends)
+put('wing@turbo', 'black', points, [f for band in bands for f in band] + ends)
 
 # The number plates, loose parts as in the game: blank, on the front bumper's face and on the panel between the
 # tail lamps.
@@ -727,6 +746,15 @@ points = [(hub[0] + 0.077 + (r - 0.13) * 0.0952 + 0.0015, hub[1] + r * np.cos(a 
            hub[2] + r * np.sin(a + side * SLOT[2] / r))
           for a in 2 * np.pi * np.arange(18) / 18 for r, side in ((SLOT[0], -1), (SLOT[1], -1), (SLOT[1], 1), (SLOT[0], 1))]
 put('wheel', 'black', points, [f for k in range(18) for f in ((4 * k, 4 * k + 1, 4 * k + 2), (4 * k, 4 * k + 2, 4 * k + 3))])
+
+# The Turbo's wheel: the same size outside, as 195/60 R15, with the tyre's section and the five-spoke alloy rim of
+# another source of the car (blender/kvarn240/rim_source.py; the rim is built after the parts, at the end).
+# (radius, x from the wheel's middle) from bead to bead; the rim's lip reaches 16 mm out over the bead.
+ALLOY = 0.1784
+LOW = [(ALLOY, 0.060), (0.1993, 0.0709), (0.2085, 0.0783), (0.2268, 0.0874), (0.2543, 0.0913), (0.272, 0.086),
+       (0.2835, 0.074), (0.2875, 0.064)]
+put('wheel@turbo', None, *turned([(r, WHEEL[0] + side * x, 'rubber') for side, half in ((-1, LOW), (1, LOW[::-1]))
+                                 for r, x in half], hub, 32))
 
 # The car's underside, laid out for rear-wheel drive: none of it is on the source. A flat black floor 4 cm above
 # the sills' lower edge, with a tray up from the valance and a slope up to the rear bumper; over each wheel half a
@@ -919,26 +947,30 @@ for name, (kept, by_colour, edges) in parts.items():
                  np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
-for name in ('body_floor', 'exhaust', 'wheel'):
+for name in ('body_floor', 'exhaust', 'wheel', 'wheel@turbo'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them; the wheel's is its own middle.
-for name, middle in (('wheel', WHEEL), ('exhaust', (EXHAUST[0], -0.255, -2.2)), ('mirror_L', (0.83, 0.42, 0.265)),
+for name, middle in (('wheel', WHEEL), ('wheel@turbo', WHEEL), ('exhaust', (EXHAUST[0], -0.255, -2.2)), ('mirror_L', (0.83, 0.42, 0.265)),
                      ('mirror_R', (-0.83, 0.42, 0.265))):
     part, at = bpy.data.objects[name], Vector(blender(middle)[0])
     part.data.transform(Matrix.Translation(-at))
     part.location = at
 # So have the lamps, the wing and the plates, which the game takes as loose parts too: a lamp glows on the side
 # its origin lies on.
-for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinker_L', 'blinker_R', 'wing',
+for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinker_L', 'blinker_R', 'wing@turbo',
              'plate_front', 'plate_rear'):
     part = bpy.data.objects[name]
     co = np.array([v.co for v in part.data.vertices])
     at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
     part.data.transform(Matrix.Translation(-at))
     part.location = at
-wheel = bpy.data.objects['wheel'].data
-wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
-wheel.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.vertices))
+# The Turbo's rim (blender/rim.py), measured on its own source: five slim spokes with the windows cut as the
+# source has them (one straight spoke repeated came out broader), and the brake disc behind them.
+rim(load(RIM), 5, 'chrome', ALLOY, -LOW[0][1], windows=True, flange=0.0164, name='wheel@turbo')
+for name in ('wheel', 'wheel@turbo'):
+    wheel = bpy.data.objects[name].data
+    wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
+    wheel.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.vertices))
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
 # them, so these are outside the collection 'Export'.
 for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
