@@ -985,10 +985,10 @@ for name, view, at, end in (('plate_rear', 'rear', (0.0, -0.10), -1), ('plate_fr
 # rims' middles lie 23 mm lower, at y = -0.180 (the source's tyres are flattened on the ground): AXLE, where the
 # rim is measured. The tyre has the size the car this one is modelled on had (asked for 2026-12-03), 205/50 R16 on
 # a 16 x 7 rim, so 0.611 m across, as a section (radius, x) turned round the axle from bead to bead; the source's
-# own is 0.664 m across and 0.237 wide. FRONT and BACK are where the game's physics puts the wheels, on that car's
-# track with the tyres on the ground the source stands on: the wheel is moved there once its rim is measured.
+# own is 0.664 m across and 0.237 wide. FRONT and BACK are where the game's physics puts the wheels, on the
+# source's track with the tyres on the ground the source stands on: the wheel is moved there once its rim is measured.
 WHEEL, REAR, BEAD, TREAD = (0.7525, -0.157, 1.084), (0.7525, -0.159, -1.440), 0.2032, 0.3057
-FRONT, BACK = (0.735, -0.4855 + TREAD, 1.083), (0.730, -0.4855 + TREAD, -1.442)
+FRONT, BACK = (0.7525, -0.4855 + TREAD, 1.083), (0.7525, -0.4855 + TREAD, -1.442)
 AXLE = (WHEEL[0], -0.180, WHEEL[2])
 TYRE = [(BEAD, -0.089, 'rubber'), (0.245, -0.1025, 'rubber'), (0.285, -0.1025, 'rubber'), (0.300, -0.094, 'rubber'),
         (TREAD, -0.078, 'rubber'), (TREAD, 0.078, 'rubber'), (0.300, 0.094, 'rubber'), (0.285, 0.1025, 'rubber'),

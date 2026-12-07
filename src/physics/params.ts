@@ -755,13 +755,13 @@ export function soraTurbo(): CarParams {
     cgHeight: cg,
     wheelRadius: R,
     wheelbase,
-    trackFront: 1.47,
+    trackFront: 1.505,
     // The wheel centres: 1.083 m ahead of and 1.442 m behind the centre of gravity, as the model's arches, on the
-    // original's track (1.47 m front, 1.46 m rear).
-    wheels: wheelsAt(R - cg + 0.125, 0.735, 0.73, 1.083, -1.442),
-    // As the model, bumpers included: 1.97 m forward, 2.33 m back, body sides 0.842 m out, roof 0.90 m above the
+    // track its wide body's wheels have (1.505 m front and rear).
+    wheels: wheelsAt(R - cg + 0.125, 0.7525, 0.7525, 1.083, -1.442),
+    // As the model, bumpers included: 2.01 m forward, 2.37 m back, body sides 0.90 m out, roof 0.89 m above the
     // centre of gravity.
-    body: { halfX: 0.842, halfZ: 2.149, centerZ: -0.181, bottomY: -0.3, topY: 0.904 },
+    body: { halfX: 0.9, halfZ: 2.187, centerZ: -0.181, bottomY: -0.3, topY: 0.886 },
     // Stiffer rear bar and more rear brake so it turns in on the brakes without the handbrake.
     susp: { ...p.susp, kFront: 30000, kRear: 27000, bump: 2500, rebound: 4000, arbFront: 11000, arbRear: 14000 },
     brake: { ...p.brake, bias: 0.6 },
