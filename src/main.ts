@@ -758,7 +758,8 @@ async function main() {
   const goToParty = (code: string) => void (location.href = `${location.pathname}?party=${code}${forceWebGL ? '&webgl' : ''}`);
   /**
    * The party stage's finish: the times so far, updated as the others come in; then the stage result with the
-   * standings and, for the host, the next stage; after the last stage the final standings.
+   * standings and, for the host, the next stage; after the last stage the final standings, and from them back
+   * to the room's lobby for another round.
    */
   const showPartyFinish = async (race: PartyRace) => {
     const stages = race.room.config!.stages.length;
@@ -769,12 +770,14 @@ async function main() {
       const over = race.over;
       const final = phase === 'final';
       const host = race.isHost;
-      // Redrawn when the stage ends, the room goes on, or this player becomes the host.
+      // Redrawn when the stage ends, the room goes on, or this player becomes the host. The final standings stay
+      // as they are until a new round starts from the lobby.
       const changed = new Promise<'redraw'>((resolve) => {
         race.onRoom = () => {
           const el = document.getElementById('party-results');
           if (el) el.innerHTML = race.resultsHtml();
-          if (race.over !== over || race.moved || race.isHost !== host || race.room.phase !== phase) resolve('redraw');
+          const now = race.room.phase;
+          if (final ? now !== 'final' && now !== 'lobby' : race.over !== over || race.moved || race.isHost !== host || now !== phase) resolve('redraw');
         };
       });
       const own = timer.state === 'finished' ? resultHtml(timer, previousBest) : retired ? `<div>${t('Du bröt etappen.', 'You retired from the stage.')}</div>` : `<div>${t('Du hann inte i mål i tid.', "You didn't make it to the finish in time.")}</div>`;
@@ -785,7 +788,7 @@ async function main() {
         applause();
         if (place === 1 && race.room.players.length > 1) confetti();
       }
-      const c = await showMenu<'leave' | 'next' | 'redraw'>({
+      const c = await showMenu<'leave' | 'next' | 'room' | 'redraw'>({
         title: final ? title : over ? t(`Etapp ${race.leg + 1} av ${stages}`, `Stage ${race.leg + 1} of ${stages}`) : timer.state === 'finished' ? t('Mål', 'Finish') : retired ? t('Bröt', 'Retired') : t('Tiden ute', 'Out of time'),
         subtitle: final ? t('Slutresultat', 'Final result') : over ? tn(stageDef.name) : undefined,
         side: true,
@@ -797,12 +800,15 @@ async function main() {
           ...(over && !final && host
             ? [{ label: t('Nästa etapp', 'Next stage'), value: 'next' as const, denied: () => (race.nextInMs > 0 ? t(`Alla ser resultatet ${Math.ceil(race.nextInMs / 1000)} s till`, `Everyone sees the result for ${Math.ceil(race.nextInMs / 1000)} s more`) : false) }]
             : []),
-          final ? { label: t('Avsluta', 'Finish'), value: 'leave' as const } : { label: t('Lämna rummet', 'Leave the room'), value: 'leave' as const, confirm: () => t('Lämna rummet?', 'Leave the room?') },
+          ...(final ? [{ label: t('Till rummet', 'Back to the room'), detail: t('kör mer med samma gäng', 'drive more with the same crowd'), value: 'room' as const }] : []),
+          { label: t('Lämna rummet', 'Leave the room'), value: 'leave' as const, confirm: () => t('Lämna rummet?', 'Leave the room?') },
         ],
-        until: final ? undefined : changed,
+        until: changed,
       });
       document.body.classList.remove('final-results');
       if (c === 'next') race.next();
+      // The reload lands in the room's lobby (see lobby() in party/menus.ts), or in the round already started from it.
+      if (c === 'room' || (final && c === 'redraw')) return goToParty(race.client.code);
       if (c === 'leave') {
         race.leave();
         return goToMainMenu();

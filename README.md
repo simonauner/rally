@@ -377,7 +377,8 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   When the stage is over the result shows with the championship standings beside it (a DNF counts as the
   stage's slowest time plus 60 s, `standings` in `src/party/room.ts`); after 10 s the host can start the next stage,
   which reloads the page with `?party=<code>` for everyone. After the last stage come the final standings, with
-  confetti for the winner. Party gives no money and changes nothing in the career.
+  confetti for the winner; from there anyone can take the room back to its lobby (those who left are dropped and
+  the seed changes), where the host sets up the next round. Party gives no money and changes nothing in the career.
 
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. The garage also sells paint, a money sink for late in the career (Lack): eight colours per car

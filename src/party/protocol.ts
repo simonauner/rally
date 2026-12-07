@@ -86,6 +86,8 @@ export type ClientMessage =
   | { t: 'finish'; leg: number; time: number }
   | { t: 'retire'; leg: number }
   | { t: 'next'; leg: number }
+  /** After the final standings: back to the lobby for another round. */
+  | { t: 'lobby' }
   | { t: 'leave' };
 
 export type JoinError = 'not-found' | 'taken' | 'full' | 'started';
@@ -137,6 +139,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case 'next':
       return isLeg(o.leg) ? { t: o.t, leg: o.leg } : null;
     case 'start':
+    case 'lobby':
     case 'leave':
       return { t: o.t };
     default:

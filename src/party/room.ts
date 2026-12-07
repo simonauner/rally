@@ -3,7 +3,7 @@
  * tests alike. The caller passes the time in, sends the view to everyone when a method says the room
  * changed, and calls tick() at alarmAt().
  *
- * lobby → loading → racing → results → loading … → final. A dropped connection keeps the player's place
+ * lobby → loading → racing → results → loading … → final → lobby. A dropped connection keeps the player's place
  * (and times), so a reload reconnects; leaving the lobby, or being disconnected when it starts, removes them.
  */
 
@@ -138,6 +138,14 @@ export class Room {
       case 'next':
         if (!isHost || s.phase !== 'results' || now < s.resultsAt! + RESULTS_MS) return { changed: false };
         this.load(leg + 1, now);
+        return { changed: true };
+      case 'lobby':
+        // Anyone may open the lobby again after the final standings; those who left are gone from it.
+        if (s.phase !== 'final') return { changed: false };
+        s.players = s.players.filter((q) => !q.left);
+        for (const q of s.players) Object.assign(q, { ready: false, times: [] });
+        // A new seed: other weather for the next round, and how the clients tell the rounds apart (see PartyClient).
+        Object.assign(s, { phase: 'lobby', leg: 0, resultsAt: null, seed: (Math.imul(s.seed, 1664525) + 1013904223) >>> 1 });
         return { changed: true };
       case 'leave':
         if (s.phase === 'lobby') {

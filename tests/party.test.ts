@@ -136,6 +136,14 @@ function setup(guests: number) {
     table.map((s) => s.name).join() === 'Förare 0,Förare 1,Förare 2' && table[1]!.total === 90 + DNF_PENALTY + 100 && table[2]!.dnfs === 2,
     table.map((s) => `${s.name} ${s.total} (${s.dnfs} DNF)`).join(', '),
   );
+  // Back to the lobby for another round: the leaver is gone, the times are cleared, the weather is new.
+  check('no lobby before the final', !setup(1).send(1, { t: 'lobby' }, 0).changed, 'ignored');
+  send(1, { t: 'lobby' }, 0);
+  const l = room.view(0);
+  check('back to the lobby', l.phase === 'lobby' && l.leg === 0 && l.players.length === 2 && l.players.every((p) => !p.times.length) && l.seed !== f.seed, `${l.phase}, ${l.players.length} players, seed ${f.seed} → ${l.seed}`);
+  check('a new player can join again', typeof room.join(newSecret(), 'Ny', false) === 'number', 'joined');
+  send(0, { t: 'start' }, 0);
+  check('another round', room.view(0).phase === 'loading', room.view(0).phase);
 }
 
 // 4. Load timeout: a player who never comes back does not block the start forever.

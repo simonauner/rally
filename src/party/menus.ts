@@ -111,6 +111,12 @@ async function lobby(client: PartyClient, pick: (models: CarModel[], opts?: Pick
   setAddress(client.code);
   for (;;) {
     const room = client.room!;
+    // Back from the final standings: the room opens its lobby again, for another round with those still here.
+    if (room.phase === 'final') {
+      client.send({ t: 'lobby' });
+      await new Promise((resolve) => (client.onRoom = resolve));
+      continue;
+    }
     if (room.phase !== 'lobby') return launchOf(client) ?? t('Värden kör en annan version av spelet. Ladda om sidan.', 'The host is running another version of the game. Reload the page.');
     const host = room.players.find((p) => p.id === client.you)?.host ?? false;
     if (host && !room.config) client.send({ t: 'config', config: configFor(CHAMPIONSHIPS[0]!, null, carName(CARS[0]!)) });

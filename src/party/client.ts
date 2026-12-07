@@ -104,6 +104,8 @@ export class PartyClient {
 
   private receive(m: ServerMessage) {
     if (m.t === 'room') {
+      // A new seed is a new round (the room went back to its lobby): nothing sent for the old one applies to it.
+      if (this.room && m.room.seed !== this.room.seed) this.sent = [];
       const first = !this.connected;
       Object.assign(this, { room: m.room, you: m.you, connected: true, retries: 0, create: false });
       if (first) {
