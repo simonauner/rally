@@ -700,9 +700,12 @@ export class CarMesh {
     // (modelMaterial), so it stays a deep red in the dark and sunlight on top doesn't wash it out to pink.
     this.tailGlow.value = braking ? 1.9 : on ? 1.0 : 0.9;
     // The glow on the bumper, ground, smoke and dust shows in the dark (headlights on), much stronger under braking.
-    const tail = on ? (braking ? 1.4 : 0.5) : 0;
-    this.tailLights.forEach((l) => (l.intensity = tail));
-    this.bumperLights.forEach((l) => (l.intensity = tail * 0.8));
+    // A lamp that has fallen off lights nothing.
+    ['taillight_L', 'taillight_R'].forEach((name, i) => {
+      const tail = !on || this.details.some((d) => d.loose && d.mesh.name === name) ? 0 : braking ? 1.4 : 0.5;
+      this.tailLights[i]!.intensity = tail;
+      this.bumperLights[i]!.intensity = tail * 0.8;
+    });
   }
 
   /**
