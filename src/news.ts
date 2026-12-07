@@ -1,0 +1,47 @@
+/** The news panel to the left of the main menu. */
+
+import { locale, t } from './i18n';
+
+export interface NewsItem {
+  /** Publication day, YYYY-MM-DD. */
+  date: string;
+  sv: string;
+  en: string;
+}
+
+/** Newest first. */
+export const NEWS: NewsItem[] = [
+  { date: '2026-12-07', sv: 'Ett partyrum går tillbaka till sin lobby efter slutställningen, så ni kan köra igen.', en: 'A party room goes back to its lobby after the final standings, so you can race again.' },
+  { date: '2026-12-07', sv: 'När du tar dig tillbaka till vägen med R står bilen still i 5 s innan du kan köra.', en: 'When you get back on the road with R, the car is held for 5 s before you can drive.' },
+  { date: '2026-12-06', sv: 'Alla etapper har höjder från Lantmäteriets laserskanning.', en: 'Every stage has heights from Lantmäteriet’s laser scan.' },
+];
+
+const DAY = 24 * 3600 * 1000;
+const KEY = 'rally.lastvisit';
+
+/** News published since the last visit, or less than three days ago. */
+export const visibleNews = (news: NewsItem[], lastVisit: number, now: number) =>
+  news.filter((n) => {
+    const at = Date.parse(n.date);
+    return at > lastVisit || now - at < 3 * DAY;
+  });
+
+let shown: NewsItem[] | null = null;
+
+/** The panel's HTML, or '' without news. The last visit is read and moved to now once per page load. */
+export function newsHtml(): string {
+  if (!shown) {
+    const now = Date.now();
+    let last = now;
+    try {
+      last = Number(localStorage.getItem(KEY) ?? now);
+      localStorage.setItem(KEY, String(now));
+    } catch {
+      // Private mode: only the last three days.
+    }
+    shown = visibleNews(NEWS, last, now);
+  }
+  if (!shown.length) return '';
+  const day = (d: string) => new Date(d).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+  return `<div class="news"><h2>${t('Nyheter', 'News')}</h2>${shown.map((n) => `<p><small>${day(n.date)}</small>${t(n.sv, n.en)}</p>`).join('')}</div>`;
+}

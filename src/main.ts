@@ -8,6 +8,7 @@ import { Hud, progressLine, resultHtml } from './hud';
 import { showControls } from './controlsMenu';
 import { CoDriver } from './codriver';
 import { settings, showSettings, showWelcome } from './settings';
+import { newsHtml } from './news';
 import { Controls } from './input';
 import { applause, showLoading, showMenu } from './menu';
 import { perfPanel } from './perf';
@@ -326,6 +327,7 @@ async function main() {
           { label: t('Konto', 'Account'), value: 'account' },
         ],
         footer: VERSION,
+        left: newsHtml(),
       });
       if (choice === 'settings') await showSettings(true);
       if (choice === 'controls') await showControls(true);

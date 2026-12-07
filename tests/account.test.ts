@@ -3,6 +3,7 @@ import { accountIdFor, batches, isSecret, newSecret, recordKey, replaces, saniti
 import { recoveryKey, secretFromKey } from '../src/account/recoveryKey';
 import { FULL_STAGES, STAGES, type StageDef } from '../src/physics/stage';
 import { loadGhosts, loadRecord, saveRecord } from '../src/records';
+import { visibleNews } from '../src/news';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail: string) {
@@ -28,6 +29,14 @@ function check(name: string, ok: boolean, detail: string) {
   }
   check('mistyped key rejected', accepted < 5, `${accepted} of ${28 * 31} single-character errors accepted`);
   check('garbage rejected', secretFromKey('hej') === null && secretFromKey('') === null, 'ok');
+}
+
+// News: new since the last visit, or under three days old.
+{
+  const news = ['2026-12-01', '2026-12-05', '2026-12-07'].map((date) => ({ date, sv: date, en: date }));
+  const shown = (last: string, now: string) => visibleNews(news, Date.parse(last), Date.parse(now)).map((n) => n.date).join(' ');
+  check('news since last visit', shown('2026-11-30', '2026-12-10') === '2026-12-01 2026-12-05 2026-12-07', shown('2026-11-30', '2026-12-10'));
+  check('news under three days old', shown('2026-12-07T12:00', '2026-12-07T13:00') === '2026-12-05 2026-12-07', shown('2026-12-07T12:00', '2026-12-07T13:00'));
 }
 
 // 2. Merging: lowest time wins, regardless of order.

@@ -59,6 +59,8 @@ export interface MenuOptions<T> {
   heading?: string;
   /** Small text in the bottom right corner of the screen, e.g. version. */
   footer?: string;
+  /** A panel fixed at the screen's left edge (HTML), e.g. the main menu's news. */
+  left?: string;
   /** A heading of its own between the text and the choices (HTML), e.g. the championships' class picker. */
   subheading?: string;
   /** A text field below the text, with `value` filled in; onDone gets what was typed when the menu closes. */
@@ -180,7 +182,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     ${opts.aside ? `<div class="panel aside">${opts.aside}${opts.itemsInAside ? items : ''}</div>` : ''}`;
   // To the side, the panels sit in a row that can slide up (see #menu.side in index.html).
   el.innerHTML = `${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
-    ${opts.footer ? `<div class="corner">${opts.footer}</div>` : ''}`;
+    ${opts.footer ? `<div class="corner">${opts.footer}</div>` : ''}${opts.left ?? ''}`;
   el.style.display = 'flex';
   // Before the leaving menu's panels are put back below: their buttons are not items of this menu.
   // Only the rows of the menu: a body may have buttons of its own (the controls list's Edit).
