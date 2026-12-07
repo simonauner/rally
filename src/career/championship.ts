@@ -154,30 +154,35 @@ export const tierUnlocked = (career: CareerState, tier: Tier) => devUnlock || op
 /** Class 1 cars that are only sold once the first championship is won; at the start the player picks between the others. */
 const FIRST_WIN_CARS = ['Kvarn 240 Turbo', 'Corbeau 1.6 GT'];
 
-/** Class 2 cars that are only sold once three class 2 championships are won on medium or hard. */
-const LATE_CARS = ['Sora 2.0 Turbo', 'Hoshi 2.0 4WD', 'Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé'];
-
-/** How many class 2 championships unlock the late cars; a count, so it holds as championships are added. */
-const LATE_CAR_WINS = 3;
+/**
+ * Class 2 cars that are only sold once enough class 2 championships are won on medium or hard, and how many:
+ * a count, so it holds as championships are added.
+ */
+const LATE_CAR_WINS: Record<string, number> = {
+  'Hoshi 2.0 4WD': 3,
+  'Volpe 2.0 Turbo 16V': 3,
+  'Sora 2.0 Turbo': 6,
+  'Brenner 5T Coupé': 6,
+};
 
 /** How many class 2 championships are won on one of the difficulties. */
 const tier2WonOn = (career: CareerState, difficulties: Difficulty[]) =>
   CHAMPIONSHIPS.filter((c) => c.tier === 2 && difficulties.some((d) => hasWon(career, c, d))).length;
 
 /**
- * Whether the dealer sells the car: the class must be unlocked, the 240 Turbo and the Corbeau require a championship won, the late cars require three class 2 championships won
- * on medium or hard.
+ * Whether the dealer sells the car: the class must be unlocked, the 240 Turbo and the Corbeau require a championship won, the late cars require three or six class 2
+ * championships won on medium or hard.
  */
 export const carUnlocked = (career: CareerState, car: string) =>
   devUnlock ||
   (tierUnlocked(career, tierOf(car)) &&
   (!FIRST_WIN_CARS.includes(car) || CHAMPIONSHIPS.some((c) => hasWon(career, c))) &&
-  (!LATE_CARS.includes(car) || tier2WonOn(career, ['medium', 'hard']) >= LATE_CAR_WINS));
+  tier2WonOn(career, ['medium', 'hard']) >= (LATE_CAR_WINS[car] ?? 0));
 
 /** What unlocks the car, for the dealer's button. */
 export const carUnlockHint = (car: string) =>
-  LATE_CARS.includes(car)
-    ? t(`Vinn ${LATE_CAR_WINS} mästerskap i klass 2 på medel eller svår`, `Win ${LATE_CAR_WINS} class 2 championships on medium or hard`)
+  LATE_CAR_WINS[car]
+    ? t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 på medel eller svår`, `Win ${LATE_CAR_WINS[car]} class 2 championships on medium or hard`)
     : FIRST_WIN_CARS.includes(car)
       ? t('Vinn ditt första mästerskap', 'Win your first championship')
       : t(`Vinn de ${opening(2).length} första mästerskapen i klass 1`, `Win the first ${opening(2).length} class 1 championships`);
