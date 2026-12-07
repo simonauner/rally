@@ -146,9 +146,11 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   // Start numbers on the front doors, hood and roof.
   const door = { z: b.doorNumberZ ?? (screen[0] + b.doorSeams[0]!) / 2, y0: b.doorNumberY?.[0] ?? belt - 0.38, y1: b.doorNumberY?.[1] ?? belt - 0.04, w: 0.52 };
   center(sideArea(door.z - door.w / 2, door.z + door.w / 2, door.y0, door.y1), (cx, cy) => plate(cx, cy, door.w, door.y1 - door.y0));
-  // With a raised air intake on the hood, the number goes in front of the intake and sponsors behind it.
+  // With a raised air intake on the hood, the number goes in front of the intake and sponsors behind it. Where the
+  // intake leaves no room in front for the plate, the two swap.
   const scoop = b.hoodScoopZ;
-  const hoodPlate = scoop ? (scoop[1] + nose - 0.14) / 2 : screen[0] + (nose - screen[0]) / 2 + 0.05;
+  const behind = scoop !== undefined && nose - 0.14 - scoop[1] < 0.36;
+  const hoodPlate = !scoop ? screen[0] + (nose - screen[0]) / 2 + 0.05 : behind ? (screen[0] + 0.08 + scoop[0]) / 2 : (scoop[1] + nose - 0.14) / 2;
   center(hoodArea(hoodPlate - 0.18, hoodPlate + 0.18), (cx, cy) => plate(cx, cy, 0.62, 0.36));
   const roofZ: Range = [(backlight[1] + screen[1]) / 2 - 0.42 * (screen[1] - backlight[1]), (backlight[1] + screen[1]) / 2 + 0.42 * (screen[1] - backlight[1])];
   const roofPlate = Math.min(0.62, 2 * roofHalf);
@@ -157,8 +159,8 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   // Sponsors are stacked in rows in the fields around the number plates; fields ordered by how visible they are.
   const GAP = 0.022;
   const rearArch = wheelZ[1] + archR[1] + 0.04;
-  const hoodBack = scoop ? hoodArea((screen[0] + scoop[0]) / 2 - 0.18, (screen[0] + scoop[0]) / 2 + 0.18) : hoodArea(screen[0] + 0.08, hoodPlate - 0.21);
-  const hoodFront = hoodArea(hoodPlate + 0.21, nose - 0.14);
+  const hoodBack = behind ? hoodArea(0, 0) : scoop ? hoodArea((screen[0] + scoop[0]) / 2 - 0.18, (screen[0] + scoop[0]) / 2 + 0.18) : hoodArea(screen[0] + 0.08, hoodPlate - 0.21);
+  const hoodFront = hoodArea(behind ? scoop[1] + 0.02 : hoodPlate + 0.21, nose - 0.14);
   const areas = [
     sideArea(screen[0] + 0.06, nose - 0.16, archY + archR[0] + 0.04, belt - 0.03), // front fender
     scoop ? hoodFront : hoodBack, // hood behind the plate (with an intake: the strip in front of the plate)
