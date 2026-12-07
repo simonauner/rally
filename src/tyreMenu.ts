@@ -35,6 +35,7 @@ export async function pickTyre(stage: StageDef, weather: Weather, model: CarMode
   const best = bestTyre(stage);
   const tyres = (Object.keys(TYRE_GRIP) as TyreType[]).sort((a, b) => (a === best ? -1 : b === best ? 1 : 0));
   const gripText = (type: TyreType) => shares.map(([s]) => `${tn(SURFACES[s].name).toLowerCase()} ${grip(type, s).toFixed(2)}`).join(' · ');
+  const light: Light = stage.light ?? 'day';
   let tyre = best;
   let initial: 'start' | 'tyre' | Upgrade = 'start';
   for (;;) {
@@ -47,7 +48,7 @@ export async function pickTyre(stage: StageDef, weather: Weather, model: CarMode
       subtitle: tn(stage.name),
       side: true,
       initial,
-      body: `${weather === 'clear' ? '' : `<div><b>${t('Väder', 'Weather')}: ${tn(WEATHER_NAMES[weather])}.</b> ${weather === 'fog' ? t('Sikten är kort.', 'Visibility is short.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}<div>${t('Underlag', 'Surface')}: ${shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}.</div>`,
+      body: `${weather === 'clear' ? '' : `<div><b>${t('Väder', 'Weather')}: ${tn(WEATHER_NAMES[weather])}.</b> ${weather === 'fog' ? t('Sikten är kort.', 'Visibility is short.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}${light === 'day' ? '' : `<div>${t('Ljus', 'Light')}: ${DARK_LIGHT_NAMES[light]}.</div>`}<div>${t('Underlag', 'Surface')}: ${shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}.</div>`,
       items: [
         { label: t('Starta etappen →', 'Start the stage →'), value: 'start' },
         { label: tn('Däck'), detail: tn(TYRE_NAMES[tyre]), note: [tyre === best ? t('rekommenderas', 'recommended') : '', gripText(tyre), ...tyreParts].filter(Boolean).join(' · '), value: 'tyre' },
