@@ -940,6 +940,12 @@ export const CARS: CarModel[] = [
     blurb: { sv: 'Rundad japansk turbocoupé med fyrhjulsdrift, i gatutförande. Stabil i fart och snabbast på raksträckan, men tyngst och trög att vrida in.', en: 'Rounded Japanese turbo coupé with four-wheel drive, in road trim. Stable at speed and the fastest down a straight, but the heaviest and slow to turn in.' },
   },
   {
+    make: soraTurbo,
+    body: 'soraTurbo',
+    paint: 0x1f4fb4,
+    blurb: { sv: 'Tvådörrars boxercoupé med hög vinge och låg tyngdpunkt. Mjuk fjädring, stabil över ojämnheter och drar jämnt ur kurvorna.', en: 'Two-door boxer coupé with a tall wing and a low centre of gravity. Soft suspension, stable over bumps and pulls evenly out of corners.' },
+  },
+  {
     make: henryGrpA,
     body: 'henryTurbo4x4',
     paint: HENRY_WORKS.paint,
@@ -966,11 +972,5 @@ export const CARS: CarModel[] = [
     paint: BRENNER_WORKS.paint,
     livery: () => BRENNER_WORKS,
     blurb: { sv: 'Femcylindrig turbocoupé med motorn långt fram och låst mittdiff. Stort turbohål och tung nos som understyr.', en: 'Five-cylinder turbo coupé with the engine far forward and a locked centre diff. Big turbo lag and a heavy nose that understeers.' },
-  },
-  {
-    make: soraTurbo,
-    body: 'soraTurbo',
-    paint: 0x1f4fb4,
-    blurb: { sv: 'Tvådörrars boxercoupé med hög vinge och låg tyngdpunkt. Mjuk fjädring, stabil över ojämnheter och drar jämnt ur kurvorna.', en: 'Two-door boxer coupé with a tall wing and a low centre of gravity. Soft suspension, stable over bumps and pulls evenly out of corners.' },
   },
 ];

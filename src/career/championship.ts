@@ -190,7 +190,7 @@ export const carUnlockHint = (car: string) =>
   LATE_CAR_WINS[car]
     ? HARD_WIN_CARS.includes(car)
       ? t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 på svår`, `Win ${LATE_CAR_WINS[car]} class 2 championships on hard`)
-      : t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 på medel eller svår`, `Win ${LATE_CAR_WINS[car]} class 2 championships on medium or hard`)
+      : t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 på medel`, `Win ${LATE_CAR_WINS[car]} class 2 championships on medium`)
     : FIRST_WIN_CARS.includes(car)
       ? t('Vinn ditt första mästerskap', 'Win your first championship')
       : t(`Vinn de ${opening(2).length} första mästerskapen i klass 1`, `Win the first ${opening(2).length} class 1 championships`);
