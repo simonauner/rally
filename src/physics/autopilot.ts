@@ -6,12 +6,13 @@ const _fwd = new Vector3();
 
 /**
  * Brings the car to a stop along the road after the finish: steers towards a point ahead of the car on the centre line,
- * brakes fully (ABS keeps it on the road) and pulls the handbrake once stopped (otherwise the automatic gearbox selects reverse).
+ * brakes fully (ABS keeps it on the road) and pulls the handbrake once stopped. In neutral, because an automatic near
+ * standstill takes the brake pedal as "select reverse" and then as throttle: the car would back away from the finish.
  */
 export function brakeAlongRoad(stage: Stage, car: Car): Input {
   const s = stage.project(car.pos.x, car.pos.z).s;
   const rolling = car.speed > 1;
-  return { throttle: 0, brake: rolling ? 1 : 0, handbrake: rolling ? 0 : 1, steer: steerAlongRoad(stage, car, s) };
+  return { throttle: 0, brake: rolling ? 1 : 0, handbrake: rolling ? 0 : 1, steer: steerAlongRoad(stage, car, s), neutral: true };
 }
 
 /** Steers towards a point ahead of the car on the centre line. */

@@ -373,6 +373,11 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('stage: stays on the road', maxOver < 1, `at most ${maxOver.toFixed(2)} m past the edge`);
   const after = stage.project(car.pos.x, car.pos.z);
   check('after finish: car stops on the road', car.speed < 0.5 && after.d < after.width / 2 && after.s < stage.length - 5, `speed ${car.speed.toFixed(2)} m/s, ${(after.s - finish).toFixed(0)} m after the finish, ${after.d.toFixed(2)} m from the centre`);
+  // A finish on a slope lets the car roll back: the brake must stay a brake, not turn into the automatic's reverse throttle.
+  const back = stage.poseAt(finish);
+  car.reset(back.x, back.z, back.heading, -3);
+  run(car, 5, (_t, c) => brakeAlongRoad(stage, c));
+  check('after finish: a car rolling backwards stops', car.speed < 0.5, `speed ${car.speed.toFixed(2)} m/s, gear ${car.drivetrain.gear}`);
   const expected = time - startT;
   check('timing: start to finish', timer.state === 'finished' && Math.abs(timer.time - expected) < 0.05, `${timer.time.toFixed(2)} s (driver ${expected.toFixed(2)} s), state ${timer.state}`);
   const ghost = recorder.data();
