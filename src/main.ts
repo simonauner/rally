@@ -356,7 +356,7 @@ async function main() {
       if (party) {
         ({ model, stage: stageDef, weather } = party);
         // Everyone is waiting on the start line, so there is no going back from the tyres.
-        while (!(tyre = await pickTyre(stageDef, weather, party.model)));
+        while (!(tyre = await pickTyre(stageDef, weather, party.model, false, party.leg, party.championship?.legs.length)));
         hideScenery();
         choice = 'stage';
         break;

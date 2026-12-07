@@ -1161,7 +1161,7 @@ async function beforeLeg(
   let countFrom = loadCareer().career.money;
   const serviceSubtitle = (money: string) => `${cash(money)} · ${t("nästa", "next")}: ${tn(nextName)}`;
   const start = async () => {
-    const tyre = await pickTyre(nextStage!, weather, ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!, true);
+    const tyre = await pickTyre(nextStage!, weather, ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!, true, leg, def.legs.length);
     if (!tyre) return null;
     room?.close();
     return { damage, later: false as const, weather, tyre };

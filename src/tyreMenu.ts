@@ -23,9 +23,10 @@ export const isTyre = (v: string | null): v is TyreType => v !== null && Object.
 /**
  * The setup before the start: Starta etappen on top, then the tyres (the one with the best average grip on the stage's
  * surface preselected) and the settings of the career car's adjustable parts (`career` only for a car from the career
- * garage). The grip shown includes the car's own grip scale, e.g. from Rallydäck. Returns the chosen tyre at start; null = Tillbaka.
+ * garage). The grip shown includes the car's own grip scale, e.g. from Rallydäck. `leg` of `legs` goes in the title when the
+ * stage is one of several. Returns the chosen tyre at start; null = Tillbaka.
  */
-export async function pickTyre(stage: StageDef, weather: Weather, model: CarModel, career = false): Promise<TyreType | null> {
+export async function pickTyre(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, legs = 1): Promise<TyreType | null> {
   const params = model.make();
   const car = career ? params.name : undefined;
   const grip = (t: TyreType, s: SurfaceId) => TYRE_GRIP[t][s] * params.gripScale * (WEATHER_GRIP[weather][s] ?? 1);
@@ -42,7 +43,7 @@ export async function pickTyre(stage: StageDef, weather: Weather, model: CarMode
     const parts = fitted.filter((u) => u.settings);
     const tyreParts = fitted.filter((u) => u.id === 'rallytyres' || u.id === 'gravelslicks').map((u) => `+${tn(u.name)}`);
     const pick: 'start' | 'tyre' | Upgrade | null = await showMenu<'start' | 'tyre' | Upgrade | null>({
-      title: t('Inför etappen', 'Before the stage'),
+      title: legs > 1 ? t(`Inför etapp ${leg + 1} av ${legs}`, `Before stage ${leg + 1} of ${legs}`) : t('Inför etappen', 'Before the stage'),
       subtitle: tn(stage.name),
       side: true,
       initial,
