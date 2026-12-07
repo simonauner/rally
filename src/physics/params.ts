@@ -824,7 +824,7 @@ export interface Livery {
 export interface CarModel {
   make: () => CarParams;
   /** The car's own body in src/render/bodies/ (same name as the file). */
-  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'ljung2000' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd';
+  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'ljung2000' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'arashiTurbo';
   /** A one-line description of the car in the car picker. */
   blurb: Record<Lang, string>;
   /** Paint colour. */

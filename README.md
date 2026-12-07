@@ -280,6 +280,15 @@ red stripe (the palette's `red`). `corbeauGt.blend` is built, not edited.
 The Sora 2.0 Turbo is cast the same way as the 1600 (`blender/soraTurbo/cast_body.py`), from a textured source whose
 colours show where glass, lamps and black plastic end: painted bumpers, a bonnet scoop with a black mouth, the wing
 and the mirrors as skins over sections cut through the source, and gold rims; `soraTurbo.blend` is built, not edited.
+The Arashi III 2.0 Turbo is cast the same way (`blender/arashiTurbo/cast_body.py`), from a textured source: a painted
+front bumper in two pieces that meet on the fold over its lip, with the grille's opening, the large intake (an
+intercooler behind the number plate, set back behind the opening), the side intakes and the slots under them cut
+and given black backs; a bonnet cast whole, with the air duct sunk in its right half and two fields of louvres laid
+level with it; the wing's blade, end plates and strut as skins over sections cut through the source, the strut
+flaring into the blade and into its foot, with the gap under the blade open and the high-level brake lamp in the
+lip it stands on; head and tail lamps in black gaskets, the tail lamps with an amber end round the corner, a smoked
+lamp low in the red lens and a black panel for the plate between them; an oval pocket with its flap on each door;
+twin tail pipes out of a dark oval silencer, and white five-spoke rims. `arashiTurbo.blend` is built, not edited.
 The Hoshi 2.0 4WD is cast the same way (`blender/hoshi4wd/cast_body.py`), from an untextured source, so its colours
 follow photographs: a painted front bumper cast with the rounded nose, the grille's slot, the intake and the pocket for each
 inner headlamp in it, four round headlamps and the tail lamps cast as the source has them, the hatch with its glass, and

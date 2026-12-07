@@ -17,6 +17,7 @@ import { henry1800 } from './bodies/henry1800';
 import { brenner5t } from './bodies/brenner5t';
 import { volpeTurbo } from './bodies/volpeTurbo';
 import { hoshi4wd } from './bodies/hoshi4wd';
+import { arashiTurbo } from './bodies/arashiTurbo';
 import { partGeometry, type ModelData } from './models/model';
 import { ambientLevel } from './lighting';
 
@@ -182,6 +183,7 @@ const BODIES: Record<CarModel['body'], BodyShape> = {
   brenner5t,
   volpeTurbo,
   hoshi4wd,
+  arashiTurbo,
 };
 
 /** Every car's model from Blender (blender/); the shapes in bodies/ place the decals, dents and tail lights. */
@@ -198,6 +200,7 @@ const MODEL_LOADERS: Record<CarModel['body'], () => Promise<ModelData>> = {
   brenner5t: () => import('./models/brenner5t').then((m) => m.brenner5t),
   henry1800: () => import('./models/henry1800').then((m) => m.henry1800),
   henryTurbo4x4: () => import('./models/henryTurbo4x4').then((m) => m.henryTurbo4x4),
+  arashiTurbo: () => import('./models/arashiTurbo').then((m) => m.arashiTurbo),
 };
 const MODELS: Partial<Record<CarModel['body'], ModelData>> = {};
 const loading: Partial<Record<CarModel['body'], Promise<void>>> = {};
