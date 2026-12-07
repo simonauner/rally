@@ -237,10 +237,10 @@ scratch and overwrites the old one. The build scripts decimate the body after co
 A converted car's paint can be thinned out with `blender/reduce.py` to the fewest triangles that keep each panel within
 3 mm, leaving lamps, grilles, glass and trim at full resolution.
 The Kvarn 240 is built from scratch as cast panels, as the Ljung 1600 S below (`blender/kvarn240/cast_body.py`): four doors,
-wings, bonnet, boot lid and roof that dent separately, black bumpers and a spoiler under the front one, the lamps cast in the
-front face and round the rear corners, and a lip spoiler on the boot lid as the part `wing` (left off on the GL by `noWing`
-in its body shape). Its source's blank front face is first replaced by a second source's, with the grille and the round
-lamps (`blender/kvarn240/front_source.py`). `kvarn240.blend` is that recipe's output and is not edited.
+wings, bonnet, boot lid and roof that dent separately, black bumpers over a painted valance, black window frames, the square
+lamps and the grille cast in the front face and the tail lamps round the rear corners, and a lip spoiler on the boot lid as
+the part `wing` (left off on the GL by `noWing` in its body shape). `kvarn240.blend` is that recipe's output and is not edited.
+The recipe works in its source's size, and the game's file is saved 6.8 % larger, at the car's real wheelbase of 2.645 m.
 The Volpe is built from scratch as cast panels the same way (`blender/volpeTurbo/cast_body.py`): four doors, wings, bonnet,
 tailgate and roof that dent separately, painted bumpers, the four round headlamps in their black surround, indicators, fog
 lamps and tail lamps as units, the raised roof spoiler as the part `wing` and white multi-spoke rims. Its source has no seam

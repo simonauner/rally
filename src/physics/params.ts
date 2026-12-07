@@ -91,26 +91,26 @@ function boxInertia(m: number, l: number, w: number, h: number, k: number): [num
 
 /**
  * A fictional club rally car: a big, heavy, rear-wheel-drive saloon from the 80s. Dimensions follow its model
- * (blender/kvarn240/): 4.51 × 1.73 × 1.38 m, wheelbase 2.477 m, track 1.41 m front and 1.46 m rear.
+ * (blender/kvarn240/): 4.82 × 1.71 × 1.43 m, wheelbase 2.645 m, track 1.436 m front and 1.438 m rear.
  */
 export function kvarn240(): CarParams {
   const mass = 1250;
-  const R = 0.3;
+  const R = 0.307;
   const cg = 0.55;
-  const wheelbase = 2.477;
+  const wheelbase = 2.645;
   return {
     name: 'Kvarn 240 GL',
     mass,
-    inertia: boxInertia(mass, 4.51, 1.73, 1.38, 0.8),
+    inertia: boxInertia(mass, 4.82, 1.71, 1.43, 0.8),
     cgHeight: cg,
     wheelRadius: R,
     wheelInertia: 1.3,
     wheelbase,
-    trackFront: 1.41,
-    // The wheel centres as in the model: 1.073 m ahead of and 1.404 m behind the centre of gravity.
-    wheels: wheelsAt(R - cg + 0.125, 0.705, 0.731, 1.073, -1.404),
-    // As the model, bumpers included: 1.96 m forward, 2.55 m back, roof 0.83 m above the centre of gravity.
-    body: { halfX: 0.866, halfZ: 2.257, centerZ: -0.297, bottomY: -0.37, topY: 0.828 },
+    trackFront: 1.436,
+    // The wheel centres as in the model: 1.146 m ahead of and 1.499 m behind the centre of gravity.
+    wheels: wheelsAt(R - cg + 0.125, 0.718, 0.719, 1.146, -1.499),
+    // As the model, bumpers included: 2.07 m forward, 2.75 m back, roof 0.89 m above the centre of gravity.
+    body: { halfX: 0.854, halfZ: 2.411, centerZ: -0.339, bottomY: -0.292, topY: 0.876 },
     susp: {
       kFront: 28000,
       kRear: 26000,
@@ -161,7 +161,7 @@ export function kvarn240Turbo(): CarParams {
     ...p,
     name: 'Kvarn 240 Turbo',
     mass: 1310,
-    inertia: boxInertia(1310, 4.51, 1.73, 1.38, 0.8),
+    inertia: boxInertia(1310, 4.82, 1.71, 1.43, 0.8),
     engine: {
       ...p.engine,
       curveRpm: [900, 1500, 2500, 3000, 3500, 4500, 5500, 6200, 6800],

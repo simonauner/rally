@@ -6,22 +6,22 @@ import type { BodyShape } from './shape';
  * zones, the decals and the lamp glow, and follows the model's dimensions.
  */
 export const kvarn240: BodyShape = {
-  halfX: 0.866,
-  bottom: -0.37,
-  nose: 1.96,
-  tail: -2.554,
-  belt: 0.38,
-  roof: 0.828,
-  screen: [0.61, 0.21],
-  backlight: [-1.76, -1.32],
-  cabinHalfX: 0.75,
-  archY: -0.255,
-  archR: [0.345, 0.345],
-  doorSeams: [-0.38, -1.19],
-  tailY: [-0.03, 0.06],
-  tailX: 0.31,
-  tailOuterX: 0.774,
-  bumperY: [-0.15, -0.14],
+  halfX: 0.854,
+  bottom: -0.292,
+  nose: 2.07,
+  tail: -2.75,
+  belt: 0.41,
+  roof: 0.876,
+  screen: [0.65, 0.11],
+  backlight: [-1.87, -1.43],
+  cabinHalfX: 0.76,
+  archY: -0.244,
+  archR: [0.385, 0.32],
+  doorSeams: [-0.44, -1.275],
+  tailY: [0.03, 0.127],
+  tailX: 0.346,
+  tailOuterX: 0.8,
+  bumperY: [-0.08, -0.085],
   noWing: true, // the Turbo's
   modelUnderbody: true, // blender/kvarn240/cast_body.py
 };

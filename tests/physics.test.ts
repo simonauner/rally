@@ -24,7 +24,7 @@ function check(name: string, ok: boolean, detail: string) {
   if (!ok) failures++;
 }
 
-// 1. Standstill: correct load and weight distribution (the axles as in the model: 1.404 of 2.477 m on the front), no drift.
+// 1. Standstill: correct load and weight distribution (the axles as in the model: 1.499 of 2.645 m on the front), no drift.
 {
   const car = makeCar(new FlatWorld('asphalt'), 'tarmac');
   run(car, 4, () => idle);

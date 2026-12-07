@@ -49,11 +49,12 @@ Blender prints a lot; pipe a tool's output through `grep` for the lines you want
 
 ## A part from a second source
 
-Meshy rarely gives a whole car right. The Kvarn's source had the wrong market's front face, with lamps that
-were only vague fields, and no source had the right front, rear and number of doors at once. The user pointed
-at a second source (an estate) for the front alone, and `blender/kvarn240/front_source.py` put that part on
-the prepared source. The recipe is then run on the result, and every seam of that part is measured on it.
-Copy that script for another car; what it does and what to watch:
+Meshy rarely gives a whole car right. The Kvarn's first source had the wrong market's front face, with lamps
+that were only vague fields, and no source had the right front, rear and number of doors at once. The user
+pointed at a second source (an estate) for the front alone, and `blender/kvarn240/front_source.py` put that
+part on the prepared source. The recipe was then run on the result, and every seam of that part measured on it.
+The script is deleted, since the Kvarn is now cast from one better source: copy it from the history for another
+car. What it does and what to watch:
 
 1. Prepare the car's own source as above. The second source needs no smoothing if only flat faces, lamps and
    a grille are taken from it.
