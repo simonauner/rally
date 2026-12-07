@@ -925,6 +925,7 @@ made += panel(deck, seams, 'body_bootlid', 'paint', REAR_VIEW,
               ['lid_low', '-lid_edge', '-tlamp_low', ('recess_low', 0.002, 0.04, True), [(0.0, 0.17), (0.0, 0.115)]],
               mirror=True, without=['rear_plate'], detail=0.02, limit=120)
 # The floor of the recess, in the same part: flat and black, at the depth the source has round the number plate.
+# (Its walls are recess_walls(), after joined().)
 made += panel(deck, seams, 'body_bootlid', 'black', REAR_VIEW,
               ['recess_top', 'recess_side', 'recess_low', [(0.0, 0.14), (0.0, 0.345)]], mirror=True, rolled=False,
               order=1, lowest=True, limit=40)
@@ -1271,6 +1272,34 @@ for name, edge in (('body_screen', ('screen_upper', 'screen_lower')), ('body_bac
                                    half=True, sink=0.003, follow=0.002, level=0.006)
     put(name, 'black', points, faces, ends)
     put(name, 'black', points * [-1, 1, 1], [f[::-1] for f in faces], ends)
+# The walls of the recess the rear number plate stands in. Its floor lies 3 to 12 cm in, the lid's edges along its
+# upper and lower brinks are rolled 5 and 4 cm in (and 4 mm at their ends, beside the lamps), and the lamps' black
+# strips at its sides have no edge at all: one saw past the plate into the car, from the side most of all. A black
+# wall goes from each edge of the floor's rim straight up to the rim over it: the strip's, which has the floor's
+# own points seen from behind, or the lid's, which has them 2 mm outside the brink.
+def recess_walls():
+    flat = frame(REAR_VIEW, 1)[1]
+    lid = bpy.data.objects['body_bootlid'].data
+    loose = [value.value for value in lid.attributes['loose'].data]
+    floor = [tuple(face.vertices) for face in lid.polygons
+             if loose[face.index] and lid.materials[face.material_index].name == 'black']
+    edges = [frozenset(edge) for face in floor for edge in zip(face, face[1:] + face[:1])]
+    open_edges = [tuple(edge) for edge in set(edges) if edges.count(edge) == 1]
+    ids = sorted({i for edge in open_edges for i in edge})
+    at = np.array([v.co for v in lid.vertices])
+    lamps = np.array([v.co for side in 'LR' for v in bpy.data.objects['taillight_' + side].data.vertices])
+    (uv, h), lamp_uv, over = flat(at), flat(lamps)[0], []
+    for i in ids:
+        strip = lamps[np.linalg.norm(lamp_uv - uv[i], axis=1) < 0.0005]
+        beside = np.linalg.norm(uv - uv[i], axis=1) < 0.003
+        over.append(strip[0] if len(strip) else at[beside][h[beside].argmax()])
+    assert (flat(np.array(over))[1] - h[ids]).min() > 0.02, "a point of the recess's floor has no rim over it"
+    points, n = np.vstack([at[ids], over]), len(ids)
+    walls = [(ids.index(a), ids.index(b), n + ids.index(b), n + ids.index(a)) for a, b in open_edges]
+    put('body_bootlid', 'black', points, [f[::-1] for f in solid(points, walls, points.mean(axis=0))])
+
+
+recess_walls()
 # The upper side of the black frame the texture has round the recess between the tail lamps (its sides are the
 # black strips in the lamps' part): a black band 15 mm high on the lid's face along the recess's upper brink, as
 # wide as the recess. PLACED: the source has a step of 1 mm along its upper edge. All of it

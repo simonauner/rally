@@ -308,6 +308,11 @@ the same cameras before and after, and with the check's `fit` lines.
   rounded shoulder; then dead straight and lost its curvature. `swept='curved'` kept both.
 - **A recess bridged as a detail.** The tailgate went lumpy when the plate's recess was named in `without`. A
   recess is a brink edge `(name, inset, depth)` round a flat floor (`order=1, lowest=True, rolled=False`).
+- **A recess whose brinks do not reach its floor.** The Arashi's plate recess lies 3 to 12 cm in; its brinks were
+  5 and 4 cm deep (4 mm at an end beside a seam against a neighbour), and its sides were lamps cast with
+  `rolled=False`, with no edge at all: in the game one saw into the car beside the plate. Measure the floor's depth
+  under each brink, and where the brinks fall short run walls from the floor's rim to the rims over it
+  (`recess_walls()` in the Arashi's recipe). Take the `holes` picture from the side, from above and from below.
 - **A panel ending where it does not.** The quarter panel was first ended on the flank; on the car it wraps round
   the corner and ends on the rear face under the tail lamp. Ask, or look at a photo, before closing a panel at the
   first convenient line.
