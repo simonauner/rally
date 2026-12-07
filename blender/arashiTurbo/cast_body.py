@@ -935,11 +935,12 @@ made += panel(deck, seams, 'body_rear', 'paint', REAR_VIEW, ['tlamp_low', 'under
 # The tail lamps, unrolled round the rear corner: one part a side, in the colours the texture has. The black strip
 # between the recess and the inner unit; the inner unit, a black gasket round a red lens with a darker square; and
 # the outer unit, a black gasket round a lens that is red, with a small smoked lamp low in it, and amber on the
-# corner. The pieces have no rolled edges and meet on their outlines.
+# corner. Only the outer unit's red lens is lit, as on the car this one is modelled on: the inner unit's is a
+# reflector. The pieces have no rolled edges and meet on their outlines.
 for colour, round_it, holes, limit in (
         ('black', ['recess_side', 'tlamp_low', '-tlamp_inner', '-tlamp_top'], [], 16),
         ('black', ['tlamp_low', '-lid_edge', '-tlamp_top', 'tlamp_inner'], [['tl_inner_lens']], 60),
-        ('tail', ['tl_inner_lens'], [['tl_square']], 60),
+        ('reflector', ['tl_inner_lens'], [['tl_square']], 60),
         ('fog', ['tl_square'], [], 8),
         ('black', ['tlamp_low', '-tlamp_outer', '-tlamp_top', 'lid_edge'], [['tl_red_edge', '-tl_amber_edge']], 140),
         ('tail', ['tl_red_edge', '-tl_divide'], [['tl_clear']], 120),
