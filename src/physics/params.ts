@@ -626,12 +626,13 @@ export function volpeTurbo(): CarParams {
 /**
  * Class 2: a fictional German coupé from the early 80s with a five-cylinder turbo far forward and
  * four-wheel drive with a nearly locked centre diff. Masses of power after a big turbo lag, but a heavy nose
- * that understeers; brake early and get on the throttle late. The dimensions follow the car's model
+ * that understeers; brake early and get on the throttle late. Weighs 1,190 kg, as the original in its first rally
+ * trim. The dimensions follow the car's model
  * (blender/brenner5t/cast_body.py): 4.40 × 1.80 × 1.41 m with the flares, wheelbase 2.465 m, track 1.538 m, wheels 0.636 m across.
  */
 export function brenner5t(): CarParams {
   const p = henryTurbo4x4();
-  const mass = 1250;
+  const mass = 1190;
   const R = 0.318;
   const cg = 0.53;
   const wheelbase = 2.465;
@@ -658,14 +659,15 @@ export function brenner5t(): CarParams {
       ...p.engine,
       idleRpm: 900,
       limiterRpm: 7000,
+      // 412 Nm at 3,500 rpm and some 305 hp at 6,500, as the original in its first rally trim.
       curveRpm: [900, 1500, 2500, 3500, 4000, 4500, 5500, 6500, 7000, 7400],
-      curveNm: [100, 115, 140, 200, 310, 360, 370, 330, 275, 210],
+      curveNm: [100, 120, 190, 412, 405, 390, 355, 328, 275, 210],
       inertia: 0.22,
       launchRpm: 5000,
       // 1.6 bar like the rally version of the original with 230 kW.
       turbo: { spool: 0.8, offBoost: 0.55, antilag: 0, bar: 1.6 },
     },
-    gearbox: { ...p.gearbox, ratios: [3.0, 2.0, 1.5, 1.18, 0.95], final: 4.4, shiftTime: 0.2 },
+    gearbox: { ...p.gearbox, ratios: [3.0, 2.0, 1.5, 1.18, 0.95], final: 4.4, upshiftRpm: 6500, downshiftRpm: 3600, shiftTime: 0.2 },
     // The original's digital panel: a bar-graph rev counter to 7000 and the speed in seven-segment digits.
     gauges: {
       rpmMax: 7000,
