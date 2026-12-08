@@ -28,7 +28,7 @@ name decides what it is:
   `chrome`, `lamp` (glows with the headlights), `amber`, `tail` (glows, brighter under braking), `reverse`,
   `fog` (a rear fog lamp's red lens, which does not glow), `reflector` (the part of a tail lamp's red lens that
   does not glow, in `tail`'s red), `smoked` (a smoked tail lamp's lens round its `tail`
-  field), `plate`, `rubber`, `gold`, `white`, `red` (a red trim line that does not glow, such as a bumper's stripe). An unknown name throws when the car loads. `blender/cast.py`'s `COLOURS` must
+  field), `tinted` (a clear lens tinted faintly red, such as an indicator's in a red tail lamp), `plate`, `rubber`, `gold`, `white`, `red` (a red trim line that does not glow, such as a bumper's stripe). An unknown name throws when the car loads. `blender/cast.py`'s `COLOURS` must
   have every name a recipe uses.
 - The game computes normals per vertex; edges marked sharp in the mesh become creases. Panels' rims are sharp
   already.
