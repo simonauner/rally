@@ -687,6 +687,11 @@ seams['cpillar_top'] = np.vstack([seams['roof_rail'][-1:], seams['cpillar_top'][
 # The crest's ends lie past the wing's front edge and the door's shut line, where a ray from the side meets the
 # headlamps' surround and the gap: they are put out level with the crest's points before them, or the crest and the
 # edge it ends on cross at a different place in each view they are seen in.
+# Ahead of 1.64 the crest has faded and the wing's top runs smoothly into its face: there the crest's points are put
+# on the source (the measured line, pulled in by its first point on the surround, lay up to 1.5 cm inside it).
+_front = -seams['wing_crest'][:, 1] > 1.64
+seams['wing_crest'][_front, 0] = shell.height('side', np.column_stack([-seams['wing_crest'][_front, 1],
+                                                                       seams['wing_crest'][_front, 2]]))
 seams['wing_crest'][0, 0], seams['wing_crest'][-1, 0] = seams['wing_crest'][1, 0], seams['wing_crest'][-2, 0]
 seams['rear_crest'][0, 0] = seams['rear_crest'][1, 0]
 # The front flare's crest in three where the shelf is: from where its foot runs out into it to where it ends
@@ -761,11 +766,13 @@ made = panel(shell, seams, 'body_bonnet', 'paint', 'top',
 # which one smoothed surface took for details and rounded away: the shelf over it, seen from above, and its upright
 # face, seen from the side, from the crest down to the bumper's seam and over the arch, whose lip it ends on with
 # an edge 8 cm deep, in to the wheel house. The face ends sharp on the crest, and the shelf's rolled edge, or
-# ahead of and behind the shelf the top's, closes under it; the shelf ends sharp on its foot, and the top's
-# rolled edge closes under it.
+# behind the shelf the top's, closes under it; ahead of the shelf, where the crest has faded and the top runs
+# smoothly into the face, the top's edge is bare too and the two meet flush. The shelf ends sharp on its foot, and
+# the top's rolled edge closes under it. The top is smoothed only finely: at 2 cm its rounded shoulder, from the
+# bonnet's level down to the face, became a flat bevel up to 1 cm inside the source.
 made += panel(shell, seams, 'body_wing', 'paint', WING_VIEW,
-              ['door_front', 'pillar_foot', 'bonnet_side', '-wing_front', '-crest_front', 'shelf_foot', 'crest_rear'],
-              pair=True, without=['wing_badge'], detail=0.02, limit=500, picture=picture('wing'))
+              ['door_front', 'pillar_foot', 'bonnet_side', '-wing_front', ('-crest_front', 0.0, 0.0), 'shelf_foot', 'crest_rear'],
+              pair=True, without=['wing_badge'], limit=700, picture=picture('wing'))
 made += panel(shell, seams, 'body_wing', 'paint', 'top', ['crest_shelf', ('-shelf_foot', 0.0, 0.0)],
               pair=True, detail=0.02, limit=160, picture=picture('wing_shelf'))
 made += panel(shell, seams, 'body_wing', 'paint', 'side',
