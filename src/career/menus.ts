@@ -301,10 +301,10 @@ export async function careerMenu(
     notices = notices.filter((_, i) => toasts[i]!());
     if (c === "toast") {
       saveNew("championships", ["vinterrallyt", "tallmoklassikern", "ljunghedsrallyt", "israllyt"]);
-      saveNew("cars", ["Kvarn 240 Turbo", "Ljung 2000 16V", "Henry 1800 RS"]);
+      saveNew("cars", ["Kvarn 240 Turbo", "Kaze 1.8 R", "Henry 1800 RS"]);
       notices = [
         ...noticesOf({ championships: ["vinterrallyt"], cars: ["Kvarn 240 Turbo"] }, 0),
-        ...noticesOf({ championships: ["tallmoklassikern", "ljunghedsrallyt", "israllyt"], cars: ["Ljung 2000 16V", "Henry 1800 RS"] }, 75000),
+        ...noticesOf({ championships: ["tallmoklassikern", "ljunghedsrallyt", "israllyt"], cars: ["Kaze 1.8 R", "Henry 1800 RS"] }, 75000),
       ];
     }
     message = "";

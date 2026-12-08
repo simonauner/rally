@@ -64,7 +64,7 @@ model it replaces, so they usually still fit, but check them against what you me
   **Set `modelUnderbody: true`** when the recipe hangs an underside under the car, or the game builds its own
   floor, engine and shafts under it as well (the Ljung shipped with both for a day). `hiddenExhaust` is for a
   car whose pipes are inside its bumper.
-- A sister car (the Ljung 2000) has a body shape and a model of its own: changing one car's does not touch it.
+- A sister car (the Kvarn 240 Turbo) has a body shape of its own: changing one car's does not touch it.
 
 When the user names the real car the model is after, look its figures up (a subagent with web search): mass,
 length, width, height, wheelbase, tracks, tyre size, power and torque with their revs, the limiter, the gear
@@ -106,7 +106,7 @@ When the car's .blend becomes the cast one:
 - Grep for what pointed at the deleted ones (`README.md`, comments in other cars' scripts, this skill) and
   correct the words. That is the one edit outside your car's files that needs no asking: text only, its own
   commit. `README.md` has a paragraph on how each car's model was made: rewrite the car's sentences.
-- A car built from this one by a script (the Ljung 2000 from the Ljung 1600 by `blender/ljung2000/kit.py`) is
+- A car built from this one by a script (none now; the Ljung 2000 was, from the Ljung 1600, by a `kit.py`) is
   built again and exported when this car's .blend changes, and looked at: the script leans on this car's part
   names and measurements. If it ran on the old model and does not run on the new one, say so in that script and
   tell the user the sister car still has the old model.

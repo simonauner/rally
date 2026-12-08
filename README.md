@@ -270,9 +270,7 @@ The Ljung 1600 S is built from scratch as panels cast from its high-resolution A
 (`blender/ljung1600/cast_body.py`, with the method in `blender/cast.py`): every panel of the body, the glass, the bumpers
 and the lamps are meshes of their own, measured on the source inside its seams, and the strip, the mouldings, the
 wipers and the underside are plain shapes laid on them. `ljung1600.blend` is that script's output and is built, not
-edited. The Ljung 2000 16V is built from that model by `blender/ljung2000/kit.py`, and again whenever the 1600 changes:
-the same panels with the wings swollen round the wheels over the wider track, wider tyres, no rubbing strip, one lamp
-per side, a roof scoop (`scoop`), mud flaps (`flap…`) and twin tail pipes.
+edited.
 The Corbeau 1.6 GT is cast the same way as the 1600 (`blender/corbeauGt/cast_body.py`), with its frame set by hand
 from the real wheelbase, as the car had no model before: the door and rear side windows' glass and their black frames
 drawn by hand, the roof cast smooth over the source's sunroof, a black bumper bar with a red stripe over a painted
@@ -354,7 +352,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
 - **Car ladder** (Bilstegen in the career menu): every car under what unlocks it (`unlockSteps`), with a
   lock on the steps not reached. An owned car (checked) opens in the garage, any other at the dealer.
 - **Class 2:** once the first three championships in class 1 are won, the car dealer sells ten faster
-  cars, in three kinds. The Ljung 2000 16V (front-wheel drive) and the Henry 1800 RS (rear-wheel drive) are sold from
+  cars, in three kinds. The Kaze 1.8 R (a front-wheel-drive road car whose engine changes to a wilder cam at 6,000 rpm) and the Henry 1800 RS (rear-wheel drive) are sold from
   the start. Four are four-wheel-drive road cars with the figures of their road-going originals: the Henry 2.0 Turbo
   4x4 and the Hoshi 2.0 4WD are sold once three class 2 championships of the player's choice are won on medium or
   hard, the Sora 2.0 Turbo and the Arashi III 2.0 Turbo once six are. Four are rally-built, with the figures of their originals in rally trim, and

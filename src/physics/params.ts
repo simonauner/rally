@@ -316,34 +316,44 @@ export function corbeauGt(): CarParams {
 }
 
 /**
- * Class 2: a fictional kit car hatchback with a two-litre 16-valve engine. Light, rev-happy and nervous,
- * with a front limited-slip diff that tugs at the wheel under throttle. Ljung 1600 S in competition trim: the same
- * body and wheelbase, 2 cm lower, with a wider track (1.508 m front, 1.488 m rear) under swollen wings (blender/ljung2000/).
+ * Class 2: a fictional Japanese three-door coupé from the mid 90s with a 1.8 that has two cam profiles, with the
+ * figures of its road-going original in its 1998 form: 1,080 kg, 147 kW at 8,000 rpm and 186 Nm at 6,200, five close
+ * gears (3.230 to 0.787, final drive 4.785), a helical limited-slip diff at the front, wheelbase 2.57 m, track 1.48 m
+ * front and 1.475 m rear. Below 6,000 rpm it runs on the mild cam and is tame; there it snaps onto the wild one and
+ * pulls hard to the limiter, so it wants to be kept high. Light, rev-happy and nervous, and the diff tugs at the wheel
+ * under throttle.
+ * The body's box is the car's model's (blender/kaze18r/).
+ * shortcut: the weight distribution (62 % front), the centre of gravity's height and the limiter are estimates;
+ * replace them when measured figures turn up.
  */
-export function ljung2000(): CarParams {
+export function kaze18r(): CarParams {
   const p = ljung1600();
-  const mass = 1000;
+  const mass = 1080;
   const R = 0.3;
-  const cg = 0.48;
+  const cg = 0.49;
+  const wheelbase = 2.57;
   return {
     ...p,
-    name: 'Ljung 2000 16V',
+    name: 'Kaze 1.8 R',
     mass,
-    inertia: boxInertia(mass, 4.02, 1.76, 1.4, 0.8),
+    inertia: boxInertia(mass, 4.38, 1.695, 1.33, 0.8),
     cgHeight: cg,
-    wheelInertia: 1.05,
-    trackFront: 1.508,
-    wheels: wheelsAt(R - cg + 0.125, 0.754, 0.744, 0.939, -1.536),
-    // 0.88 m out, between the model's flank (0.83 m) and its arches' lips (0.91 m); the roof scoop 0.919 m above the
-    // centre of gravity.
-    body: { ...p.body, halfX: 0.88, topY: 0.919 },
+    wheelRadius: R,
+    wheelInertia: 1.0,
+    wheelbase,
+    trackFront: 1.48,
+    // 62 % of the weight on the front axle: 0.977 m ahead of and 1.593 m behind the centre of gravity.
+    wheels: wheelsAt(R - cg + 0.125, 0.74, 0.7375, 0.977, -1.593),
+    // The model's box (blender/kaze18r/): 4.40 m long with overhangs of 0.91 m front and 0.92 m rear, 1.71 m wide,
+    // roof 0.81 m above the centre of gravity.
+    body: { halfX: 0.856, halfZ: 2.2, centerZ: -0.313, bottomY: -0.305, topY: 0.809 },
     susp: {
       kFront: 30000,
-      kRear: 23000,
+      kRear: 24000,
       bump: 2400,
       rebound: 3900,
       arbFront: 9000,
-      arbRear: 14000,
+      arbRear: 15000,
       freeLen: 0.25,
       minLen: 0,
       maxLen: 0.25,
@@ -351,31 +361,34 @@ export function ljung2000(): CarParams {
     },
     brake: { total: 4300, bias: 0.68, handbrake: 3200, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.55, speedRef: 26, rate: 2.2, centerRate: 3.6 },
-    aero: { cdA: 0.72, rho: 1.2 },
-    diff: { lock: 0.45, preload: 60 },
+    aero: { cdA: 0.66, rho: 1.2 },
+    // A helical diff: locks with the torque, so it pulls harder on the wild cam.
+    diff: { lock: 0.4, preload: 30 },
     frontShare: 1,
     engine: {
-      idleRpm: 1000,
-      limiterRpm: 7800,
-      curveRpm: [1000, 2000, 3000, 4000, 5000, 6000, 7000, 7500, 8000],
-      curveNm: [110, 140, 170, 195, 215, 225, 215, 200, 170],
-      engineBrakeNm: 50,
-      inertia: 0.14,
+      idleRpm: 900,
+      limiterRpm: 8600,
+      // The cam change: the mild profile runs out of breath towards 5,800 rpm and the wild one comes in 200 rpm later.
+      curveRpm: [900, 2000, 3000, 4000, 5000, 5800, 6000, 6200, 7000, 8000, 8600, 9100],
+      curveNm: [100, 125, 140, 150, 152, 146, 180, 186, 183, 176, 160, 135],
+      engineBrakeNm: 45,
+      inertia: 0.12,
       clutchLockRpm: 2800,
-      launchRpm: 5000,
+      launchRpm: 6500,
     },
     gearbox: {
-      ratios: [3.0, 2.1, 1.6, 1.3, 1.08, 0.92],
-      reverse: 3.2,
-      final: 4.6,
+      ratios: [3.23, 2.105, 1.458, 1.034, 0.787],
+      reverse: 3.0,
+      final: 4.785,
       efficiency: 0.92,
-      upshiftRpm: 7400,
-      downshiftRpm: 4200,
+      upshiftRpm: 8400, // the original's red line
+      // Downshifts land on the wild cam.
+      downshiftRpm: 5200,
       shiftTime: 0.15,
     },
     tyre: 'gravel',
     gripScale: 1,
-    gauges: { rpmMax: 9000, rpmRed: 7800, speedMin: 20, speedMax: 220 },
+    gauges: { rpmMax: 10000, rpmRed: 8400, speedMin: 0, speedMax: 240 },
   };
 }
 
@@ -888,7 +901,7 @@ export interface Livery {
 export interface CarModel {
   make: () => CarParams;
   /** The car's own body in src/render/bodies/ (same name as the file). */
-  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'ljung2000' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'arashiTurbo';
+  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'kaze18r' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'arashiTurbo';
   /** A one-line description of the car in the car picker. */
   blurb: Record<Lang, string>;
   /** Paint colour. */
@@ -981,10 +994,13 @@ export const CARS: CarModel[] = [
   },
   // Class 2: unlocked when the first class 1 championships are won (tierUnlocked).
   {
-    make: ljung2000,
-    body: 'ljung2000',
+    make: kaze18r,
+    body: 'kaze18r',
     paint: 0xf2f2ee,
-    blurb: { sv: 'Kitcar på Ljungens kaross. Varvglad och nervös, och spärren fram drar i ratten när du gasar.', en: "A kit car on the Ljung's body. Rev-happy and nervous, and the front diff tugs at the wheel when you open the throttle." },
+    blurb: {
+      sv: 'Lätt japansk coupé med två kamprofiler. Tam under 6 000 rpm, sedan slår den vilda kammen in; håll varvet uppe.',
+      en: 'Light Japanese coupé with two cam profiles. Tame below 6,000 rpm, then the wild cam kicks in; keep the revs up.',
+    },
   },
   {
     make: henry1800,

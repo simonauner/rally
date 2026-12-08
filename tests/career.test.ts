@@ -319,11 +319,11 @@ const CAR = 'Kvarn 240 GL';
     return `${u.championships.join(',')} | ${u.cars.join(',')}`;
   };
   check('new unlocks: the next championship, nothing on a repeat win', opened(newCareer(), withWin(newCareer(), tier1[0]!)) === `${tier1[1]!.id} | Kvarn 240 Turbo,Corbeau 1.6 GT` && opened(firstThree, withWin(firstThree, tier1[0]!, 'hard')) === ' | ', opened(newCareer(), withWin(newCareer(), tier1[0]!)));
-  check('new unlocks: class 2 opens its first championship and its cars', opened(almost, firstThree) === 'tallmoklassikern,forsrallyt | Ljung 2000 16V,Henry 1800 RS', opened(almost, firstThree));
+  check('new unlocks: class 2 opens its first championship and its cars', opened(almost, firstThree) === 'tallmoklassikern,forsrallyt | Kaze 1.8 R,Henry 1800 RS', opened(almost, firstThree));
   const tall = tier2[0]!;
   check('unlock hint: first in class names class 1', unlockHint(newCareer(), tall) === 'vinn Vinterrallyt' && unlockHint(almost, tall) === 'vinn Vinterrallyt' && unlockHint(allOne, tier2[1]!) === `vinn ${tall.name}` && unlockHint(newCareer(), CHAMPIONSHIPS[1]!) === 'vinn Skogsrallyt', unlockHint(newCareer(), tall));
   // The dealer's hint counts the championships that really open class 2, in the order they are listed.
-  const hint = carUnlockHint('Ljung 2000 16V');
+  const hint = carUnlockHint('Kaze 1.8 R');
   const needed = Number(/\d+(?= första)/.exec(hint)?.[0]);
   const wins = (n: number) => ({ ...newCareer(), won: CHAMPIONSHIPS.filter((c) => c.tier === 1).slice(0, n).map((c) => c.id) });
   const steps = unlockSteps();
@@ -336,7 +336,7 @@ const CAR = 'Kvarn 240 GL';
       steps.at(-1)!.goal.endsWith('på svår'),
     steps.map((s) => s.goal).join(' | '),
   );
-  check("unlock hint: the dealer's count opens class 2", carUnlocked(wins(needed), 'Ljung 2000 16V') && !carUnlocked(wins(needed - 1), 'Ljung 2000 16V'), hint);
+  check("unlock hint: the dealer's count opens class 2", carUnlocked(wins(needed), 'Kaze 1.8 R') && !carUnlocked(wins(needed - 1), 'Kaze 1.8 R'), hint);
   const allTwo = tier2.reduce((c, ch) => withWin(c, ch), allOne);
   const allTwoHarder = tier2.reduce((c, ch, i) => withWin(c, ch, i ? 'medium' : 'hard'), allOne);
   const harder = (n: number) => tier2.slice(0, n).reduce((c, ch, i) => withWin(c, ch, i ? 'medium' : 'hard'), allOne);
@@ -362,19 +362,19 @@ const CAR = 'Kvarn 240 GL';
   const B = 'Hoshi 2.0 4WD';
   const fit =
     !has(B, 'platelsd') && has('Henry 1800 RS', 'platelsd') && has(B, 'centerdiff') && !has('Henry 1800 RS', 'centerdiff') &&
-    has('Hoshi 2.0 4WD', 'antilag') && !has('Ljung 2000 16V', 'antilag') && has('Ljung 2000 16V', 'throttles') && !has(B, 'throttles') &&
+    has('Hoshi 2.0 4WD', 'antilag') && !has('Kaze 1.8 R', 'antilag') && has('Kaze 1.8 R', 'throttles') && !has(B, 'throttles') &&
     upgradesFor('Brenner 5T Coupé Rally').length === 0;
   const single = (id: string, car: string) => CARS.map((m) => m.make().name).filter((n) => has(n, id)).join() === car;
   const fitMore =
     has('Kvarn 240 Turbo', 'wastegate') && !has(CAR, 'wastegate') && !has('Henry 2.0 Turbo 4x4', 'wastegate') &&
-    single('headers', 'Sora 2.0 Turbo') && single('shortfinal', 'Hoshi 2.0 4WD') && single('sequential', 'Ljung 2000 16V');
+    single('headers', 'Sora 2.0 Turbo') && single('shortfinal', 'Hoshi 2.0 4WD') && single('sequential', 'Kaze 1.8 R');
   check('single-car and turbo parts in class 1', fitMore, upgradesFor('Kvarn 240 Turbo').map((u) => u.id).join(', '));
   check('class 2: parts by car', fit, upgradesFor(B).map((u) => u.id).join(', '));
   // Parts by drivetrain and the single-car parts added for the rest of the cars.
   const newFit =
     has(CAR, 'welded') && has('Kvarn 240 Turbo', 'welded') && !has('Ljung 1600 S', 'welded') &&
-    !has('Ljung 1600 S', 'reararb') && !has('Ljung 2000 16V', 'reararb2') && has('Ljung 2000 16V', 'arb2') && has(B, 'arb2') && !has(CAR, 'arb2') &&
-    has('Henry 1800 RS', 'biasvalve') && !has(B, 'biasvalve') && !has('Ljung 2000 16V', 'biasvalve') &&
+    !has('Ljung 1600 S', 'reararb') && !has('Kaze 1.8 R', 'reararb2') && has('Kaze 1.8 R', 'arb2') && has(B, 'arb2') && !has(CAR, 'arb2') &&
+    has('Henry 1800 RS', 'biasvalve') && !has(B, 'biasvalve') && !has('Kaze 1.8 R', 'biasvalve') &&
     single('bigblock', CAR) && single('intercooler1', 'Kvarn 240 Turbo') && single('twincarbs', 'Ljung 1600 S') &&
     single('stroker', 'Corbeau 1.6 GT') && single('portedhead', 'Corbeau 1.6 GT') &&
     single('drysump', 'Henry 1800 RS') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && has('Hoshi 2.0 4WD', 'bov');
@@ -423,7 +423,7 @@ const CAR = 'Kvarn 240 GL';
   const rearBar = migrateCareer({ ...newCareer(), garage: { 'Ljung 1600 S': { upgrades: { reararb: 1, arb: 3 } } } });
   check('the class 1 rear anti-roll bar is refunded', rearBar.money === START_MONEY + 1500 && JSON.stringify(rearBar.garage['Ljung 1600 S']!.upgrades) === '{"arb":3}', `${rearBar.money} kr`);
   const rearBar2 = migrateCareer({ ...newCareer(), garage: { 'Ljung 2000 16V': { upgrades: { reararb2: 1 } } } });
-  check('the class 2 rear anti-roll bar is refunded', rearBar2.money === START_MONEY + 3000 && JSON.stringify(rearBar2.garage['Ljung 2000 16V']!.upgrades) === '{}', `${rearBar2.money} kr`);
+  check('the class 2 rear anti-roll bar is refunded, and the Ljung 2000 is replaced by the Kaze', rearBar2.money === START_MONEY + 3000 && JSON.stringify(rearBar2.garage['Kaze 1.8 R']!.upgrades) === '{}', `${rearBar2.money} kr`);
   check('settings: the brief stable centre diff part is refunded', briefStable.money === START_MONEY + 8000 && JSON.stringify(briefStable.garage[B]!.upgrades) === '{}', `${briefStable.money} kr`);
   check('parts by drivetrain and the remaining cars', newFit, upgradesFor(CAR).map((u) => u.id).join(', '));
   const k = kvarn240();
@@ -509,8 +509,8 @@ const CAR = 'Kvarn 240 GL';
   const original = [STAGES.filter((s) => !(s.name in JOINED)).length, CARS.filter((m) => !(m.make().name in JOINED)).length];
   check(
     'weekly: every new stage and car says when it joins',
-    original.join() === '58,10' && Object.values(JOINED).every((w) => w > week),
-    original.join() === '58,10' ? `${Object.keys(JOINED).length} joined since` : `${original[0]} stages and ${original[1]} cars without a week: add each new one to JOINED in src/career/weekly.ts, with the week after it is released`,
+    original.join() === '58,9' && Object.values(JOINED).every((w) => w > week),
+    original.join() === '58,9' ? `${Object.keys(JOINED).length} joined since` : `${original[0]} stages and ${original[1]} cars without a week: add each new one to JOINED in src/career/weekly.ts, with the week after it is released`,
   );
   const times = (names: string[], pickOf: (x: (typeof before)[number]) => string) => names.map((n) => before.filter((x) => pickOf(x) === n).length);
   const stageTimes = times(STAGES.map((s) => s.name), (x) => x.stage);

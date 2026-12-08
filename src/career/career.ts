@@ -22,7 +22,7 @@ export const CAR_PRICES: Record<string, number> = {
   'Kvarn 240 Turbo': 25000,
   'Ljung 1600 S': 9000,
   'Corbeau 1.6 GT': 16000,
-  'Ljung 2000 16V': 50000,
+  'Kaze 1.8 R': 50000,
   'Henry 1800 RS': 65000,
   'Henry 2.0 Turbo 4x4': 60000,
   'Brenner 5T Coupé Rally': 160000,
@@ -40,7 +40,7 @@ export const CAR_PRICES: Record<string, number> = {
  */
 export type Tier = 1 | 2;
 const CAR_TIERS: Record<string, Tier> = {
-  'Ljung 2000 16V': 2,
+  'Kaze 1.8 R': 2,
   'Henry 1800 RS': 2,
   'Henry 2.0 Turbo 4x4': 2,
   'Hoshi 2.0 4WD': 2,
@@ -891,7 +891,7 @@ export const UPGRADES: Upgrade[] = [
     name: 'Sekventiell låda',
     price: 10000,
     effect: t('−60 % växlingstid', '−60% shift time'),
-    fits: only('Ljung 2000 16V'),
+    fits: only('Kaze 1.8 R'),
     apply: (p) => {
       p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.4 };
     },
@@ -955,8 +955,12 @@ const OLD_UPGRADES: Record<string, number[]> = {
   kevlar: [16000],
 };
 
-/** Cars that changed name: old name → new. Careers and championships saved before are moved over on load. */
+/**
+ * Cars that changed name, or left the game for one that took their place: old name → new. Careers and championships
+ * saved before are moved over on load.
+ */
 export const RENAMED_CARS: Record<string, string> = {
+  'Ljung 2000 16V': 'Kaze 1.8 R',
   'Strand 2.0 GT': 'Henry 1800 RS',
   'Strand 1800': 'Henry 1800 RS',
   'Henry 1800': 'Henry 1800 RS',

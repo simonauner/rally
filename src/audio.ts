@@ -175,8 +175,8 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // follows the boost, and a whistle almost too faint to hear.
   'Kvarn 240 Turbo': { ...BIG_FOUR, turbo: { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] }, crackle: 3.65 },
   'Henry 1800 RS': HENRY_1800,
-  // Stand-in until there is a recording of a sixteen-valve four: the nearest engine measured, also unblown and revving past 7,500.
-  'Ljung 2000 16V': HENRY_1800,
+  // shortcut: the small four with a guessed cam change; tune it by ear on sound.html, against a recording if one turns up.
+  'Kaze 1.8 R': { ...SMALL_FOUR, filter: [2500, 20, 25], cam: { rpm: 6000, intake: 2, rasp: 1.8, drive: 0.25 } },
   // The Group A cars' turbos, tuned by ear on sound.html.
   // shortcut: the road-going Henry and Hoshi sound like their Group A versions; give them muffled turbos once tuned by ear.
   'Henry 2.0 Turbo 4x4': HENRY_TURBO,

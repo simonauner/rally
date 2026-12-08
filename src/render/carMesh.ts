@@ -12,7 +12,7 @@ import { henryTurbo4x4 } from './bodies/henryTurbo4x4';
 import { soraTurbo } from './bodies/soraTurbo';
 import { ljung1600 } from './bodies/ljung1600';
 import { corbeauGt } from './bodies/corbeauGt';
-import { ljung2000 } from './bodies/ljung2000';
+import { kaze18r } from './bodies/kaze18r';
 import { henry1800 } from './bodies/henry1800';
 import { brenner5t } from './bodies/brenner5t';
 import { volpeTurbo } from './bodies/volpeTurbo';
@@ -179,7 +179,7 @@ const BODIES: Record<CarModel['body'], BodyShape> = {
   soraTurbo,
   ljung1600,
   corbeauGt,
-  ljung2000,
+  kaze18r,
   henry1800,
   brenner5t,
   volpeTurbo,
@@ -197,7 +197,7 @@ const MODEL_LOADERS: Record<CarModel['body'], () => Promise<ModelData>> = {
   volpeTurbo: () => import('./models/volpeTurbo').then((m) => m.volpeTurbo),
   ljung1600: () => import('./models/ljung1600').then((m) => m.ljung1600),
   corbeauGt: () => import('./models/corbeauGt').then((m) => m.corbeauGt),
-  ljung2000: () => import('./models/ljung2000').then((m) => m.ljung2000),
+  kaze18r: () => import('./models/kaze18r').then((m) => m.kaze18r),
   brenner5t: () => import('./models/brenner5t').then((m) => m.brenner5t),
   henry1800: () => import('./models/henry1800').then((m) => m.henry1800),
   henryTurbo4x4: () => import('./models/henryTurbo4x4').then((m) => m.henryTurbo4x4),
