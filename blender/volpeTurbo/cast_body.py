@@ -271,10 +271,13 @@ MEASURED = {
     'grille_mesh': (FRONT_VIEW, [(0.030, 0.065), (0.360, 0.065), (0.360, 0.190), (0.030, 0.190), (0.030, 0.065)],
                     True),
     # The headlamps' black surround, seen from straight ahead, car (x, y): from the grille's end out to the wing's
-    # front end and from the bumper's upper face up in under the bonnet's lip, read off maps of the source's height
+    # front end and from the bumper's upper face up in under the bonnet's lip, its outer upper corner round as the
+    # opening's (see 'nose_edge'), 7 mm outside it, read off maps of the source's height
     # and colours in that view. Its inner and lower edges run on 1 cm in behind the grille's frame and 5 mm down
     # behind the bumper, so that the inner lamp, which reaches the grille, has a rim round it.
-    'housing': ('front', [(0.372, 0.026), (0.700, 0.026), (0.700, 0.214), (0.372, 0.214), (0.372, 0.026)], True),
+    'housing': ('front', [(0.372, 0.026), (0.712, 0.026), (0.712, 0.162)]
+                         + [(0.652 + 0.060 * np.cos(a), 0.162 + 0.060 * np.sin(a)) for a in np.radians(range(15, 90, 15))]
+                         + [(0.652, 0.222), (0.372, 0.222), (0.372, 0.026)], True),
     # The four round headlamps, as circles written out in the same view, two a side and of two sizes, as the car has
     # them: the inner one 132 mm across, the outer 158 mm, their middles 158 mm apart and the outer one 4 mm
     # higher, read off the lenses in the source's colours (140 and 165 mm across, which the rings round them take a
@@ -307,16 +310,18 @@ MEASURED = {
                             (0.40, 0.904), (0.45, 0.896), (0.50, 0.884), (0.56, 0.852), (0.58, 0.839),
                             (0.60, 0.821), (0.62, 0.793), (0.64, 0.761), (0.66, 0.722), (0.68, 0.695),
                             (0.70, 0.678), (0.72, 0.668)]),
-    # The bonnet's front edge, 5 mm behind its brink: over the grille (a drop of 10 cm onto the grille's frame) and
-    # over the headlamps (a drop of 6-11 cm), followed.
-    'bonnet_front': ('top', [(0.68, 1.689), (0.66, 1.6925), (0.63, 1.699), (0.60, 1.7025), (0.57, 1.704),
-                             (0.51, 1.7045), (0.45, 1.714), (0.42, 1.726), (0.39, 1.742), (0.36, 1.7435),
-                             (0.30, 1.749), (0.24, 1.754), (0.18, 1.758), (0.12, 1.7615), (0.06, 1.764),
-                             (0.0, 1.766), (-0.02, 1.766)]),
-    # The wing's front end beside the headlamps' black surround, 3-4 mm behind the brink it ends on (a step of
-    # 6-7 cm in), followed; above the lamps it runs on up to the bonnet's front corner.
-    'wing_front': ('side', [(1.690, 0.025), (1.690, 0.04), (1.6915, 0.08), (1.6925, 0.10), (1.6915, 0.12),
-                            (1.690, 0.14), (1.689, 0.16), (1.686, 0.18), (1.686, 0.20), (1.684, 0.24)]),
+    # The edge of the opening round the grille and the headlamps, seen from straight ahead, car (x, y): the bonnet's
+    # lip along its top and the wing's front end down its side, with a rounded corner between them, as the user drew
+    # it on the source. Read off the front view, where the lip's lower edge (where a ray from ahead stops meeting
+    # the grille or the lamps behind and meets the lip) lies level within 4 mm, at y = 0.215 in the middle and 0.211
+    # beside the lamps, and the wing's front end stands upright at x = 0.702; the corner is round (0.652, 0.162),
+    # 5 cm across. The line is 3 mm on the panels' side of that edge, so that each point's depth is the lip's or the
+    # wing's. (From above, the bonnet's front edge fell off the brink onto the lamps in places and drooped; from the
+    # side, the wing's corner was not seen at all.)
+    'nose_edge': ('front', [(-0.02, 0.218), (0.0, 0.218), (0.10, 0.218), (0.20, 0.216), (0.30, 0.216), (0.40, 0.216),
+                            (0.50, 0.214), (0.60, 0.214)]
+                           + [(0.652 + 0.053 * np.cos(a), 0.162 + 0.053 * np.sin(a)) for a in np.radians(range(90, -1, -15))]
+                           + [(0.705, 0.12), (0.705, 0.08), (0.705, 0.05), (0.705, 0.035)]),
     # The wing's lower edge over the front bumper on the flank, from the arch forwards to the corner: 4 mm above the
     # gap between the two (followed, 4-9 mm deep). The bumper's upper face stands 3-4 cm proud of the wing below it.
     'wing_bumper': ('side', [(1.30, 0.039), (1.36, 0.0365), (1.44, 0.0345), (1.52, 0.0325), (1.60, 0.031),
@@ -693,6 +698,15 @@ seams['shelf_foot'] = np.vstack([seams['crest_shelf'][:1], seams['shelf_foot'], 
 for _name in ('door_brink', 'door_foot'):
     seams[_name][0, 0] = seams[_name][1, 0]
 seams['door_foot'] = np.vstack([seams['door_foot'], seams['door_brink'][-1:]])
+# The opening's edge in two where the bonnet's side meets it: the bonnet's front edge, from there in to the middle,
+# and the wing's front end, from the bumper up round the corner to there; the bonnet's side is ended on that point
+# (its last 2.5 cm, measured from above, fell off the brink onto the lamps).
+_k = int(np.argmin(np.where(seams['nose_edge'][:, 2] > 0.2, np.abs(seams['nose_edge'][:, 0] - 0.657), 9)))
+seams['bonnet_front'], seams['wing_front'] = seams['nose_edge'][:_k + 1][::-1], seams['nose_edge'][_k:][::-1]
+seams['bonnet_side'] = np.vstack([seams['bonnet_side'][-seams['bonnet_side'][:, 1] < 1.675], seams['nose_edge'][_k:_k + 1]])
+# The wing's lower edge is ended on the foot of its front end, level with it: from the side its last 3 cm lie past
+# the wing's end (at 1.695), where a ray meets the lamps' surround 10-20 cm in.
+seams['wing_bumper'] = np.vstack([seams['wing_bumper'][-seams['wing_bumper'][:, 1] < 1.67], seams['wing_front'][:1]])
 # The windscreen's lower edge lies under the wipers, and a seam's height is the source's: there it is put at the
 # glass's own height instead, a surface of order 2 through the clear glass above the wipers, run on down.
 _clear = np.array([(x, z) for x in np.arange(0.0, 0.50, 0.03) for z in np.arange(0.22, 0.67, 0.03)])
