@@ -377,18 +377,21 @@ deck.tris = source.tris[~(_wing[source.tris].all(axis=1) & (_z[source.tris].min(
 # The tail lamp's inner end: round the corner where the hatch, the rear panel and the lamp meet, the source's
 # faces roll down into the lamp's groove over 2-3 cm, where the car's are flat to the lamp's edge, and every panel
 # cast there was dimpled round the corner. Those points are lifted onto the face carried on from beside the roll
-# (from x = 0.11 and 0.14 at the same height), up to the lamp's rounded end, fading out along its upper and lower
-# edges by x = 0.19. The seams there are measured on the lifted face, so the panels' edges meet on it.
-_end = np.array([(0.21, 0.209), (0.19, 0.218), (0.176, 0.235), (0.172, 0.262), (0.176, 0.295), (0.19, 0.312),
-                 (0.21, 0.322)])
+# (from x = 0.11 and 0.14 at the same height), up to the lamp's rounded end, fading out along its upper edge by
+# x = 0.19 and along its lower edge by x = 0.24: under the lower end's curve the groove is 4 mm deeper than along the
+# rest of the edge, and a shorter fade there left a bright crease. The seams there are measured on the lifted face,
+# so the panels' edges meet on it.
+_end = np.array([(0.24, 0.2065), (0.21, 0.209), (0.19, 0.218), (0.176, 0.235), (0.172, 0.262), (0.176, 0.295),
+                 (0.19, 0.312), (0.21, 0.322)])
 _bx, _by, _bz = np.abs(deck.co[:, 0]), deck.co[:, 1], deck.co[:, 2]
 _lamp = np.interp(_bz, _end[:, 1], _end[:, 0], left=1, right=1)
-for _i in np.nonzero((_by > 2.3) & (_bx > 0.145) & (_bx < np.minimum(_lamp + 0.001, 0.19)) & (_bz > 0.205)
+_out = np.where(_bz < 0.262, 0.24, 0.19)
+for _i in np.nonzero((_by > 2.3) & (_bx > 0.145) & (_bx < np.minimum(_lamp + 0.001, _out)) & (_bz > 0.199)
                      & (_bz < 0.335))[0]:
     _s = np.sign(deck.co[_i, 0])
     _f = [source.tree.ray_cast(Vector((_s * x, 3.0, _bz[_i])), Vector((0, -1, 0)))[0].y for x in (0.11, 0.14)]
     _face = _f[1] + (_f[1] - _f[0]) / 0.03 * (_bx[_i] - 0.14)
-    deck.co[_i, 1] += np.clip((0.19 - _bx[_i]) / 0.015, 0, 1) * max(0.0, _face - _by[_i])
+    deck.co[_i, 1] += np.clip((_out[_i] - _bx[_i]) / (_out[_i] - 0.175), 0, 1) * max(0.0, _face - _by[_i])
 deck.tree = BVHTree.FromPolygons(deck.co.tolist(), deck.tris.tolist())
 
 
