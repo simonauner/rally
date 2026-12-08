@@ -11,9 +11,9 @@ const KEY = 'rally.resolution';
  */
 const STEP = 0.8;
 const MIN_SCALE = 0.25;
-/** GPU time per frame above which 'auto' steps down: most of a 60 Hz frame. */
+/** GPU time per frame above which a slow frame is the GPU's: most of a 60 Hz frame. */
 const SLOW_GPU_MS = 14;
-/** Without the GPU's own timing: frame time above which (under 45 fps) it steps down. */
+/** Frame time above which (under 45 fps) 'auto' steps down, if the GPU's timing doesn't put it on something else. */
 const SLOW_FRAME_MS = 22;
 /** How long each measurement runs before a verdict. */
 const WINDOW_MS = 2000;
@@ -85,7 +85,9 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
     }
     if (since < WINDOW_MS) return;
     // shortcut: without GPU timing a slow CPU also lowers the resolution, which doesn't help it; fine while that's rare.
-    const slow = gpuFrames ? gpu / gpuFrames > SLOW_GPU_MS : since / frames > SLOW_FRAME_MS;
+    // Slow frames are needed too: on Apple's GPUs the passes overlap, so the summed pass times of the dusk's bloom
+    // (17 passes) said 32 ms while the frames kept up at 60 fps.
+    const slow = since / frames > SLOW_FRAME_MS && (!gpuFrames || gpu / gpuFrames > SLOW_GPU_MS);
     since = frames = gpu = gpuFrames = 0;
     if (!slow) return;
     if (chosen === 'auto') auto = Math.max(MIN_SCALE, auto * STEP);
