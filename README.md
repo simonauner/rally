@@ -92,7 +92,7 @@ Lantmäteriet's laser-scanned terrain model (see `tools/stages/README.md`).
 | Sörmlandsrallyt | 2 | Dremo and Älgsjötorp, Midnattssolsrallyt 2025 (gravel) | Kråksten at dawn, Fålludden, Stocksjö, Olofslund, Svenstorp, Samuelstorp at dusk, Samuelstorp baklänges at dusk |
 | Värmlandsrallyt | 1 long | Värmskog, Gårdsjö and Colins, Royal Rally of Scandinavia 2025 (gravel) | Grinsbol–Åsterud, Botten–Rannsjön, Larssäter–Stor-Jangen |
 | Vänerrallyt | 1 long | Träfors, Lövhöjden and Stensjön, Royal Rally of Scandinavia 2026 (gravel) | Sanda–Ölmskog, Västana–Göranstorp, Sälsjön–Svartåna |
-| Midsommarrallyt | 2 long | Midnattssolsrallyt 2025 in its running order (gravel) | Kråksten–Olofslund, Kärrsätter–Stora-Åsa, Vikmanstorp–Vinsätter, the same two again, Svenstorp–Samuelstorp |
+| Midsommarrallyt | 2 long | Midnattssolsrallyt 2025 in its running order (gravel) | Kråksten–Olofslund, Kärrsätter–Stora-Åsa, Vikmanstorp–Vinsätter, Svenstorp–Samuelstorp |
 | Västerbottensrallyt | 2 long | Bäck, Bygdsiljum, Andersvattnet and Västervik, Rally Sweden (snow) | Näs–Valsfäboda, Åsjön–Trollberget, Storberget–Flarkån, Lustigkulla–Ristråsk |
 | Mälardalsrallyt | 1 long | Rally Bergslagen 2026 in Västmanland, all eight special stages (gravel), only here | Hemlinge, Lisjö–Färna, Staffas–Tarmansbo, Bockhammar–Rönningen, Godkärra, Ormkärret–Trummelsberg, Botvidstorp–Gullarsbo, Trugsbo–Djupebo |
 | Dalarnarallyt | 2 long | Nattkröken 2024 in Dalarna, all five special stages (gravel), only here | Dalvik–Nysveden, Nya Larsbo, Saxrönningen–Matsbo, Vibberbo–Larsbo, Tunkarlsbo–Lexsjöbo |

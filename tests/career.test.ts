@@ -298,7 +298,7 @@ const CAR = 'Kvarn 240 GL';
     sources.map((c) => c.id).join() === 'skogsrallyt,myrkullarallyt' && !championshipUnlocked(easy, varmland) && opened.join() === 'varmlandsrallyt' && allSources && unlockHint(easy, varmland) === 'vinn Skogsrallyt och Myrkullarallyt på medel eller svår',
     long.map((c) => `${c.id} ← ${sourcesOf(c).map((s) => s.id).join('+')}`).join(', '),
   );
-  // Paid per stage with a bonus, not per km: Västerbottensrallyt's four stages pay less than Midsommarrallyt's six.
+  // Paid per stage with a bonus, not per km: Västerbottensrallyt's four stages (82 km) pay less than Dalarnarallyt's five (60 km).
   const win = (id: string) => championshipPrize(long.find((c) => c.id === id)!, 1, 'medium').prize;
   // The third long one in each class opens when the class's two earlier long ones are won, on any difficulty.
   const third = long.filter((c) => c.unlockedBy);
@@ -311,7 +311,7 @@ const CAR = 'Kvarn 240 GL';
     return before.length === 2 && before.every((x) => x.long && x.tier === c.tier) && !championshipUnlocked(allClasses, c) && !championshipUnlocked(one, c) && championshipUnlocked(both, c) && unlockHint(one, c) === `vinn ${before[1]!.name}`;
   });
   check('long championships: the third opens after the two earlier long ones in its class', thirdOk, third.map((c) => `${c.id} ← ${c.unlockedBy!.join('+')}`).join(', '));
-  check('long championships: paid per stage', win('varmlandsrallyt') === 34000 && win('vasterbottensrallyt') === 90000 && win('midsommarrallyt') === 135000, long.map((c) => `${c.id} ${win(c.id)}`).join(', '));
+  check('long championships: paid per stage', win('varmlandsrallyt') === 34000 && win('vasterbottensrallyt') === 90000 && win('dalarnarallyt') === 113000, long.map((c) => `${c.id} ${win(c.id)}`).join(', '));
 }
 
 // Class 2: unlocked by all class 1 championships, has its own parts, tighter thresholds and bigger prizes.

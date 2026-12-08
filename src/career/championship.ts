@@ -90,11 +90,11 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
   { id: 'varmlandsrallyt', name: 'Värmlandsrallyt', legs: ['Grinsbol–Åsterud', 'Botten–Rannsjön', 'Larssäter–Stor-Jangen'], pace: 0.96, tier: 1, long: true },
   // Royal Rally of Scandinavia 2026: the Träfors shakedown first, then Lövhöjden and Stensjön.
   { id: 'vanerrallyt', name: 'Vänerrallyt', legs: ['Sanda–Ölmskog', 'Västana–Göranstorp', 'Sälsjön–Svartåna'], pace: 0.955, tier: 1, long: true },
-  // Midnattssolsrallyt 2025 in its running order: Dremo (SS1), Kåretorp and Stocktorp twice (SS2–5), Älgsjötorp (SS10).
+  // Midnattssolsrallyt 2025 in its running order, each road once: Dremo (SS1), Kåretorp (SS2/4), Stocktorp (SS3/5), Älgsjötorp (SS10).
   {
     id: 'midsommarrallyt',
     name: 'Midsommarrallyt',
-    legs: ['Kråksten–Olofslund', 'Kärrsätter–Stora-Åsa', 'Vikmanstorp–Vinsätter', 'Kärrsätter–Stora-Åsa', 'Vikmanstorp–Vinsätter', 'Svenstorp–Samuelstorp'],
+    legs: ['Kråksten–Olofslund', 'Kärrsätter–Stora-Åsa', 'Vikmanstorp–Vinsätter', 'Svenstorp–Samuelstorp'],
     pace: 0.94,
     tier: 2,
     long: true,
