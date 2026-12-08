@@ -455,6 +455,28 @@ function tailpipe(kind: 'sport' | 'race', r: number): THREE.Group {
   return g;
 }
 
+/**
+ * A flame out of the tailpipe on an exhaust bang: a glowing drop 1 long and 1 wide pointing backwards from the
+ * outlet, swelling just behind it and burning out to a point, with a yellow-white core in an orange one. Added to what
+ * is behind it, so it hardly shows in daylight and blazes at night.
+ */
+function flameMesh(): THREE.Group {
+  const profile = Array.from({ length: 9 }, (_, i) => {
+    const y = i / 8;
+    return new THREE.Vector2(0.5 * Math.sin(Math.PI * (0.12 + 0.88 * y)) ** 0.8 * (1 - 0.3 * y), y);
+  });
+  const drop = new THREE.LatheGeometry(profile, 12).rotateX(-Math.PI / 2);
+  const g = new THREE.Group();
+  for (const [width, length, colour] of [[1, 1, 0xff6a10], [0.5, 0.7, 0xffe0a0]] as const) {
+    const material = new THREE.MeshBasicMaterial({ color: colour, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(drop, material);
+    mesh.scale.set(width, width, length);
+    g.add(mesh);
+  }
+  g.visible = false;
+  return g;
+}
+
 const SOCKET = new THREE.MeshToonMaterial({ color: 0x2c2c2c, side: THREE.DoubleSide });
 
 /** Dent depth (m) at a detail before it comes loose. */
@@ -590,6 +612,11 @@ export class CarMesh {
   private details: Detail[];
   /** The exhaust pipe (model part 'exhaust') and its outlet in car coordinates; absent when the model has no pipe. */
   private exhaust?: { detail: Detail; tip: THREE.Vector3 };
+  /** The flame at the outlet, and how long it has left of how long it burns (s) and its size (0–1). */
+  private flameMesh?: THREE.Group;
+  private flameLeft = 0;
+  private flameTime = 0;
+  private flameSize = 0;
   private lastUpdate = 0;
 
   constructor(
@@ -667,6 +694,10 @@ export class CarMesh {
         pipe.mesh.add(t);
         tip.z -= kind === 'race' ? 0.1 : 0.07;
       }
+      // On the pipe too, so no flame comes out of thin air once it has fallen off.
+      this.flameMesh = flameMesh();
+      this.flameMesh.position.copy(tip);
+      pipe.mesh.add(this.flameMesh);
       tip.add(pipe.home);
       this.exhaust = { detail: pipe, tip };
     }
@@ -698,6 +729,13 @@ export class CarMesh {
     if (!this.exhaust || this.exhaust.detail.loose) return false;
     out.copy(this.exhaust.tip).applyQuaternion(this.car.quat).add(this.car.pos);
     return true;
+  }
+
+  /** A flame of `size` 0–1 out of the tailpipe, for an exhaust bang (Sound.flame). */
+  flame(size: number) {
+    if (!this.flameMesh || this.exhaust!.detail.loose) return;
+    this.flameTime = this.flameLeft = 0.04 + Math.random() * 0.05;
+    this.flameSize = size;
   }
 
   addTo(scene: THREE.Object3D) {
@@ -840,6 +878,16 @@ export class CarMesh {
     const dt = Math.min(0.05, (now - this.lastUpdate) / 1000);
     this.lastUpdate = now;
     for (const d of this.details) if (d.loose && d.mesh.visible) this.fallStep(d, dt);
+    if (this.flameMesh) {
+      this.flameLeft -= dt;
+      this.flameMesh.visible = this.flameLeft > 0;
+      if (this.flameMesh.visible) {
+        // Flickers as it shrinks back into the pipe: up to ~40 cm long and 18 cm wide at full size.
+        const k = this.flameLeft / this.flameTime;
+        const w = 0.18 * this.flameSize * (0.5 + 0.5 * k);
+        this.flameMesh.scale.set(w, w, 0.4 * this.flameSize * Math.sqrt(k) * (0.7 + 0.3 * Math.random()));
+      }
+    }
     this.group.position.copy(car.pos);
     this.group.quaternion.copy(car.quat);
     car.wheels.forEach((w, i) => {

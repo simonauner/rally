@@ -327,6 +327,8 @@ export class Sound {
   /** When the fuel was last cut (a lift, a shift or the limiter), and when a free exhaust's next pop is due. */
   private cutAt = 0;
   private nextPop = 0;
+  /** The size (0–1) of a flame the exhaust spat with a bang or pop since the car's model last took it; 0 for none. */
+  flame = 0;
   private noise!: AudioBuffer;
   /** Sparse random clicks, the raw stuff of an exhaust pop. */
   private crackle!: AudioBuffer;
@@ -558,7 +560,10 @@ export class Sound {
     this.lastThr = thr;
     if (antilag && thr < 0.2 && this.boost > 0.3) {
       if (t >= this.nextBang) {
-        this.bang((es.crackle ?? 0.8) * this.boost * (0.5 + Math.random() * 0.7), Math.max(t, this.nextBang));
+        const size = this.boost * (0.4 + Math.random() * 0.6);
+        this.bang((es.crackle ?? 0.8) * size * 1.2, Math.max(t, this.nextBang));
+        // Anti-lag burns its fuel in the manifold and turbo, so a third or so of the bangs spit a flame, the big ones most.
+        if (Math.random() < 0.55 * size) this.flame = Math.max(this.flame, size);
         // ~150 ms apart, mostly 100–250 ms, as the strong bangs on a recording of a car with anti-lag.
         this.nextBang = Math.max(t, this.nextBang) + 0.1 - Math.log(1 - Math.random()) * 0.05;
       }
@@ -571,7 +576,10 @@ export class Sound {
     if (shifted) this.nextPop = t;
     if (!antilag && thr < 0.2 && loud >= 0.5 && rpm > 3500 && t - this.cutAt < 0.3 + 0.5 * loud && t >= this.nextPop) {
       // Square root: twice the exhaust is not twice the bang, and the output would clip.
-      this.pop(POP_LEVEL * Math.sqrt(loud) * (0.8 + Math.random() * 0.3), t);
+      const size = 0.8 + Math.random() * 0.3;
+      this.pop(POP_LEVEL * Math.sqrt(loud) * size, t);
+      // A pop seldom lights up outside the pipe: one in five or so on a full system, and small.
+      if (Math.random() < 0.2 * Math.min(1, loud)) this.flame = Math.max(this.flame, 0.5 * size);
       // ~220 ms apart on the recording, 113–668 ms.
       this.nextPop = t + 0.1 - Math.log(1 - Math.random()) * 0.12;
     }

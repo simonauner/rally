@@ -1086,6 +1086,10 @@ async function main() {
     if (!Number.isFinite(car.pos.y) || car.pos.y < stage.heightAt(car.pos.x, car.pos.z) - 20) place(spawn, true);
 
     sound.update(car, input.throttle);
+    if (sound.flame) {
+      carMesh.flame(sound.flame);
+      sound.flame = 0;
+    }
     carMesh.update();
     dust.update(car, stage, frameDt, carMesh);
     precipitation?.update(frameDt, camera.position, now / 1000);
