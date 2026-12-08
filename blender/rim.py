@@ -93,7 +93,7 @@ def cut(seen, level, hub, lip, repeats, phase):
 
 
 def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None, dish=None, windows=False,
-            flange=FLANGE, name='wheel'):
+            flange=FLANGE, name='wheel', brake='chrome'):
     """A rim of `spokes` spokes in `colour`, out to the tyre's bead at r = bead, closed at x = back behind.
     `source` is the source's points and triangles (patch.load); thick is a spoke's depth. `deep` is the brake
     disc's face (x), for a source whose windows are open right through the wheel and show no disc: otherwise it
@@ -106,7 +106,8 @@ def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None
     `spokes` is then how many times its pattern repeats round the wheel, and the rim's face is built whole,
     from the hub to the lip, with the source's windows cut in it (cut()). `flange` is how far the lip reaches
     out over the tyre's bead: a real rim's flange is 17 mm high, and with less of it a wheel looks smaller in
-    its tyre than the same size does on a car. `name` is the wheel's object, for a car with more wheels than one."""
+    its tyre than the same size does on a car. `name` is the wheel's object, for a car with more wheels than one.
+    `brake` is the brake disc's colour: 'dark' behind a white rim, where bare steel hardly shows between the spokes."""
     wheel = bpy.data.objects[name]
     co, tris = source
     tree = BVHTree.FromPolygons(co.tolist(), tris.tolist())
@@ -155,7 +156,7 @@ def replace(source, spokes, colour, bead, back, thick=0.03, deep=None, ring=None
                 bpy.data.materials.new(name).diffuse_color = (0.04, 0.04, 0.04, 1)  # as the game has 'dark'
             wheel.data.materials.append(bpy.data.materials[name])
             slots.append(name)
-    paint, dark, black, steel = (slots.index(name) for name in (colour, 'dark', 'black', 'chrome'))
+    paint, dark, black, steel = (slots.index(name) for name in (colour, 'dark', 'black', brake))
     old = [f for f in bm.faces if f.material_index == paint]
     bmesh.ops.delete(bm, geom=old, context='FACES_ONLY')
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')

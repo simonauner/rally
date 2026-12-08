@@ -295,6 +295,12 @@ follow photographs: a painted front bumper cast with the rounded nose, the grill
 inner headlamp in it, four round headlamps and the tail lamps cast as the source has them, the hatch with its glass, and
 the wing on it as a skin over sections of the source (`wing`), with white three-spoke rims; `hoshi4wd.blend` is built, not
 edited.
+The Kaze 1.8 R is cast the same way (`blender/kaze18r/cast_body.py`), from a textured source: a painted front
+bumper with the four round headlamps and the indicators in it, the air intake under the number plate with black
+walls and a black back, and a lip under a step across it; the windscreen in its black band; the roof's sides one
+with the quarter panels; the long hatch with its glass, and the wing on it cast from above with an underside
+(`wing`); a painted rear bumper with the plate's recess, a slit across it and a bar under the slit; side skirts,
+mud flaps (`flap…`), one tail pipe and white ten-spoke rims. `kaze18r.blend` is built, not edited.
 
 ### The physics' key choices
 
