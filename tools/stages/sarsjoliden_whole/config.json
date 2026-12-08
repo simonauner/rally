@@ -1,0 +1,62 @@
+{
+ "map": "../maps/sarsjoliden/p1.png",
+ "anchors": [
+  [
+   222,
+   1202,
+   64.046436,
+   19.597328
+  ],
+  [
+   876,
+   1202,
+   64.042753,
+   19.713383
+  ],
+  [
+   222,
+   2038,
+   63.980988,
+   19.586658
+  ],
+  [
+   876,
+   2038,
+   63.977306,
+   19.702713
+  ]
+ ],
+ "start": [
+  232,
+  1372
+ ],
+ "goal": [
+  562,
+  2040
+ ],
+ "bbox": [
+  19.57,
+  63.965,
+  19.74,
+  64.06
+ ],
+ "parts": [
+  [
+   "Sarsjön",
+   0,
+   5500
+  ],
+  [
+   "Brännfors",
+   5400,
+   10900
+  ],
+  [
+   "Fällfors",
+   10800,
+   16206
+  ]
+ ],
+ "max_grade": 0.12,
+ "note": "The whole stage: route.json, affine.json and elev.json are copied from ../sarsjoliden/, only the parts differ"
+}

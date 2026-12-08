@@ -26,7 +26,7 @@ export interface ChampionshipDef {
   tier: Tier;
   /** Whole special stages from one real rally, in a class of their own ("Klass 1 lång"), unlocked later (see championshipUnlocked). */
   long?: true;
-  /** A long championship opened by winning these (ids), the class's earlier long ones, in place of its roads' championships. */
+  /** A long championship opened by winning these (ids), the class's earlier long ones, in place of the class's ordinary championships. */
   unlockedBy?: string[];
 }
 
@@ -98,20 +98,40 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
   // Royal Rally of Scandinavia 2026: Stensjön, Bäckelid, Ängebäckstorp and Lövhöjden in their running order. Träfors was
   // only the shakedown.
   { id: 'vanerrallyt', name: 'Vänerrallyt', legs: ['Sälsjön–Svartåna', 'Norenberg–Sten', 'Gräsås–Östra Hult', 'Västana–Göranstorp'], pace: 0.955, tier: 1, long: true },
-  // Midnattssolsrallyt 2025 in its running order, each road once: Dremo (SS1), Kåretorp (SS2/4), Stocktorp (SS3/5), Älgsjötorp (SS10).
+  // Midnattssolsrallyt 2025 in its running order, each road once, 76 km: Dremo (SS1), Kåretorp (SS2/4), Stocktorp (SS3/5),
+  // SS6–SS9, Älgsjötorp (SS10) and SS11. SS6–SS9 and SS11 are unnamed on the tracking map and named after places on them.
   {
     id: 'midsommarrallyt',
     name: 'Midsommarrallyt',
-    legs: ['Kråksten–Olofslund', 'Kärrsätter–Stora-Åsa', 'Vikmanstorp–Vinsätter', 'Svenstorp–Samuelstorp'],
+    legs: [
+      'Kråksten–Olofslund',
+      'Kärrsätter–Stora-Åsa',
+      'Vikmanstorp–Vinsätter',
+      'Öknaby–Solberga',
+      'Klickesta',
+      'Tybblenäs–Ramsjöhult',
+      'Stubbetorp–Jutstugan',
+      'Svenstorp–Samuelstorp',
+      'Knutsberg',
+    ],
     pace: 0.94,
     tier: 2,
     long: true,
   },
-  // Rally Sweden's snow stages in Västerbotten, 81 km.
+  // Rally Sweden 2026's stages in Västerbotten in their running order, on snow, without the two in Umeå: Bygdsiljum,
+  // Andersvattnet, Bäck, Vännäs, Sarsjöliden, Kolksele and Västervik.
   {
     id: 'vasterbottensrallyt',
     name: 'Västerbottensrallyt',
-    legs: ['Näs–Valsfäboda', 'Åsjön–Trollberget', 'Storberget–Flarkån', 'Lustigkulla–Ristråsk'],
+    legs: [
+      'Åsjön–Trollberget',
+      'Storberget–Flarkån',
+      'Näs–Valsfäboda',
+      'Hössjö–Kallhöge',
+      'Sarsjön–Fällfors',
+      'Pengfors–Mjösjö',
+      'Lustigkulla–Ristråsk',
+    ],
     pace: 0.945,
     tier: 2,
     long: true,

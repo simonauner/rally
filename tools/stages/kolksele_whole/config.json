@@ -1,0 +1,62 @@
+{
+ "map": "../maps/kolksele/p1.png",
+ "anchors": [
+  [
+   474,
+   1596,
+   63.968563,
+   19.511096
+  ],
+  [
+   1436,
+   1596,
+   63.963165,
+   19.681538
+  ],
+  [
+   474,
+   2226,
+   63.919243,
+   19.503095
+  ],
+  [
+   1436,
+   2226,
+   63.913844,
+   19.673537
+  ]
+ ],
+ "start": [
+  1340,
+  2205
+ ],
+ "goal": [
+  578,
+  2067
+ ],
+ "bbox": [
+  19.47,
+  63.9,
+  19.72,
+  63.99
+ ],
+ "parts": [
+  [
+   "Pengfors",
+   0,
+   5300
+  ],
+  [
+   "Hällnäs",
+   5200,
+   10500
+  ],
+  [
+   "Mjösjö",
+   10400,
+   15617
+  ]
+ ],
+ "max_grade": 0.12,
+ "note": "The whole stage: route.json, affine.json and elev.json are copied from ../kolksele/, only the parts differ"
+}

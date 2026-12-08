@@ -19,21 +19,29 @@ import { GRONLUND } from './real/gronlund';
 import { HEMLINGE } from './real/hemlinge';
 import { KARETORP } from './real/karetorp';
 import { KOLKSELE } from './real/kolksele';
+import { KOLKSELE_WHOLE } from './real/kolkseleWhole';
+import { KLICKESTA } from './real/klickesta';
+import { KNUTSBERG } from './real/knutsberg';
 import { LISJO } from './real/lisjo';
 import { LOVHOJDEN } from './real/lovhojden';
 import { NYA_LARSBO } from './real/nyalarsbo';
+import { OKNABY } from './real/oknaby';
 import { OLME } from './real/olme';
 import { ORMKARRET } from './real/ormkarret';
 import { ROYAL_FOREST } from './real/royalForest';
 import { SARSJOLIDEN } from './real/sarsjoliden';
+import { SARSJOLIDEN_WHOLE } from './real/sarsjolidenWhole';
 import { SAXRONNINGEN } from './real/saxronningen';
 import { STAFFAS } from './real/staffas';
 import { STENSJON } from './real/stensjon';
 import { STOCKTORP } from './real/stocktorp';
+import { STUBBETORP } from './real/stubbetorp';
 import { TRAFORS } from './real/trafors';
 import { TRUGSBO } from './real/trugsbo';
 import { TUNKARLSBO } from './real/tunkarlsbo';
+import { TYBBLE } from './real/tybble';
 import { VANNAS } from './real/vannas';
+import { VANNAS_WHOLE } from './real/vannasWhole';
 import { VARMSKOG } from './real/varmskog';
 import { VASTERVIK } from './real/vastervik';
 import { VIBBERBO } from './real/vibberbo';
@@ -1114,6 +1122,14 @@ export const FULL_STAGES: StageDef[] = [
   fullStage('Saxrönningen i Nattkröken 2024', SAXRONNINGEN, false, '1.0.0'),
   fullStage('Vibberbo i Nattkröken 2024', VIBBERBO, false, '1.0.0'),
   fullStage('Tunkarlsbo i Nattkröken 2024', TUNKARLSBO, false, '1.0.0'),
+  fullStage('Vännäs i Rally Sweden', VANNAS_WHOLE, true, '1.0.0'),
+  fullStage('Sarsjöliden i Rally Sweden', SARSJOLIDEN_WHOLE, true, '1.0.0'),
+  fullStage('Kolksele i Rally Sweden', KOLKSELE_WHOLE, true, '1.0.0'),
+  fullStage(`SS6 ${MIDNIGHT_SUN}`, OKNABY, false, '1.0.0'),
+  fullStage(`SS7 ${MIDNIGHT_SUN}`, KLICKESTA, false, '1.0.0'),
+  fullStage(`SS8 ${MIDNIGHT_SUN}`, TYBBLE, false, '1.0.0'),
+  fullStage(`SS9 ${MIDNIGHT_SUN}`, STUBBETORP, false, '1.0.0'),
+  fullStage(`SS11 ${MIDNIGHT_SUN}`, KNUTSBERG, false, '1.0.0'),
 ];
 
 /** All stages, in the order the menus show them. */

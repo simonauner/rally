@@ -92,8 +92,8 @@ Lantmäteriet's laser-scanned terrain model (see `tools/stages/README.md`).
 | Sörmlandsrallyt | 2 | Dremo and Älgsjötorp, Midnattssolsrallyt 2025 (gravel) | Kråksten at dawn, Fålludden, Stocksjö, Olofslund, Svenstorp, Samuelstorp at dusk, Samuelstorp baklänges at dusk |
 | Värmlandsrallyt | 1 long | Grönlund, Värmskog, Gårdsjö, Colins and Bjurerud, Royal Rally of Scandinavia 2025 (gravel) | Grönlund–Backarna, Grinsbol–Åsterud, Botten–Rannsjön, Larssäter–Stor-Jangen, Berget–Bjurerud |
 | Vänerrallyt | 1 long | Stensjön, Bäckelid, Ängebäckstorp and Lövhöjden, Royal Rally of Scandinavia 2026 (gravel) | Sälsjön–Svartåna, Norenberg–Sten, Gräsås–Östra Hult, Västana–Göranstorp |
-| Midsommarrallyt | 2 long | Midnattssolsrallyt 2025 in its running order (gravel) | Kråksten–Olofslund, Kärrsätter–Stora-Åsa, Vikmanstorp–Vinsätter, Svenstorp–Samuelstorp |
-| Västerbottensrallyt | 2 long | Bäck, Bygdsiljum, Andersvattnet and Västervik, Rally Sweden (snow) | Näs–Valsfäboda, Åsjön–Trollberget, Storberget–Flarkån, Lustigkulla–Ristråsk |
+| Midsommarrallyt | 2 long | Midnattssolsrallyt 2025 in its running order, all eleven specials with each road once (gravel) | Kråksten–Olofslund, Kärrsätter–Stora-Åsa, Vikmanstorp–Vinsätter, Öknaby–Solberga, Klickesta, Tybblenäs–Ramsjöhult, Stubbetorp–Jutstugan, Svenstorp–Samuelstorp, Knutsberg |
+| Västerbottensrallyt | 2 long | Bygdsiljum, Andersvattnet, Bäck, Vännäs, Sarsjöliden, Kolksele and Västervik, Rally Sweden 2026 without the Umeå stages (snow) | Åsjön–Trollberget, Storberget–Flarkån, Näs–Valsfäboda, Hössjö–Kallhöge, Sarsjön–Fällfors, Pengfors–Mjösjö, Lustigkulla–Ristråsk |
 | Mälardalsrallyt | 1 long | Rally Bergslagen 2026 in Västmanland, all eight special stages (gravel), only here | Hemlinge, Lisjö–Färna, Staffas–Tarmansbo, Bockhammar–Rönningen, Godkärra, Ormkärret–Trummelsberg, Botvidstorp–Gullarsbo, Trugsbo–Djupebo |
 | Dalarnarallyt | 2 long | Nattkröken 2024 in Dalarna, all five special stages (gravel), only here | Dalvik–Nysveden, Nya Larsbo, Saxrönningen–Matsbo, Vibberbo–Larsbo, Tunkarlsbo–Lexsjöbo |
 

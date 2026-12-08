@@ -1,0 +1,85 @@
+{
+ "map": "../maps/vannas/p1.png",
+ "anchors": [
+  [
+   300,
+   344,
+   63.918829,
+   19.745727
+  ],
+  [
+   1532,
+   344,
+   63.911747,
+   19.963056
+  ],
+  [
+   300,
+   1862,
+   63.800005,
+   19.726062
+  ],
+  [
+   1532,
+   1862,
+   63.792923,
+   19.943392
+  ]
+ ],
+ "start": [
+  960,
+  1822
+ ],
+ "goal": [
+  525,
+  1238
+ ],
+ "bbox": [
+  19.72,
+  63.79,
+  19.89,
+  63.86
+ ],
+ "parts": [
+  [
+   "Hössjö",
+   0,
+   4950
+  ],
+  [
+   "Mobäck",
+   4850,
+   9900
+  ],
+  [
+   "Kallhöge",
+   9800,
+   14806
+  ]
+ ],
+ "max_grade": 0.12,
+ "via": [
+  [
+   605,
+   1657
+  ],
+  [
+   618,
+   1564
+  ],
+  [
+   530,
+   1422
+  ],
+  [
+   735,
+   1394
+  ],
+  [
+   728,
+   1192
+  ]
+ ],
+ "pixel_gap": 10,
+ "note": "The whole stage: route.json is ../vannas/route.json with the road from Håknäs past Mobäck to Bergnäs drawn on Lantmäteriet's laser scan (lidar.py trace) in place of the out-and-back the map trace took"
+}
