@@ -863,9 +863,12 @@ for colour, round_it in (('tail', ['lamp_low', '-lamp_outer', lower[::-1], '-lam
     made += panel(shell, seams, 'taillight', colour, REAR_VIEW, round_it, pair=True, rolled=False, joins=False,
                   limit=60)
 # A side skirt, seen from the side: from the gap under the doors down to 7 mm above the body's lower edge, between
-# the arches.
+# the arches. Its surface is smoothed only finely: its face is a narrow strip that leans out 3 cm over its 7 cm
+# and rounds in to the gap at its top, and smoothed over 2 cm the face was taken for a detail in places and the
+# skirt came out with a dent every 20 cm, where the source is even along its length. (Cast as one section swept
+# along it, it was even, but the skirt rises 1.5 cm towards the rear and the section missed the source by 1 cm.)
 made += panel(shell, seams, 'body_sill', 'paint', 'side', ['sill', 'skirt_front', '-skirt_low', '-skirt_rear'],
-              pair=True, detail=0.02, limit=260)
+              pair=True, limit=260, picture=picture('sill'))
 # The front bumper, unrolled round its corner: its left half, from the middle of its lower edge round to the arch,
 # up the arch's lip and back along the brink of its upper face, then down the middle round the two intakes, whose
 # edges go 8 cm in, in black. The indicator and the fog lamp sit in holes of their own. Painted.
