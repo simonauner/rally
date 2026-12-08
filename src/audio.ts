@@ -99,11 +99,13 @@ const CORBEAU_MIDS: Record<number, number> = { 8: 0.19, 12: 0.23, 16: 0.23 };
 
 /**
  * Boxer four with unequal-length headers: the firing frequency leads but half orders 1.5, 2.5 and 3.5 are strong
- * and give the uneven rumble. The proportions lie midway between two recordings of turbo boxers: one where the
- * firing frequency dominates, and one revved without load where orders 1.5 and 3.5 are nearly as loud as it. The
- * values are those that come out at these proportions after the distortion, off throttle.
+ * and give the uneven rumble. Three dyno recordings of turbo boxers pulling under load have, through a lot of roller
+ * and turbo noise, half orders 1.5 to 5.5 at -6 to -18 dB of the firing frequency. They disagree on its second and
+ * third harmonics (orders 4 and 6): two have them at -3 and -6 dB, the third at -14 and -17. These values come out
+ * at their mean, -7 and -10 dB, at full throttle, and orders 0.5 to 2.5 at -15 to -6 dB, raised by ear for more
+ * rumble, which the third recording's strong 1.5 and 2.5 bear out.
  */
-const BOXER_ORDERS = [0, 0, 0.1, 0.34, 1, 0.47, 0.15, 0.48, 0.33, 0.23, 0.16, 0.21, 0.17];
+const BOXER_ORDERS = [0, 0.204, 0.304, 0.507, 1, 0.605, 0.274, 0.426, 0.553, 0.341, 0.183, 0.362, 0.33];
 const BOXER: EngineSound = {
   ...BIG_FOUR,
   harmonic: (k) => BOXER_ORDERS[k] ?? (k % 2 === 0 ? 0.02 : 0.01),
