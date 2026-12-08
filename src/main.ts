@@ -55,6 +55,7 @@ import { applyLight, BAR_REACH, cascadedShadows, Headlights, LIGHTS } from './re
 import { applyWeather, Precipitation } from './render/weather';
 import { Lightning } from './render/lightning';
 import { rollWeather, type Weather } from './physics/weather';
+import { lite } from './quality';
 
 // Caches the hashed build assets across deploys (public/sw.js). Not in dev, where files have no hashes.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -437,7 +438,7 @@ async function main() {
   // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
   const lightning = weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
   outlineColor.value.setHex(light.outline);
-  if (light.bloom > 0) {
+  if (light.bloom > 0 && !lite) {
     // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
     outlinePass.setMRT(mrt({ output, emissive }));
     pipeline.outputNode = outlinePass.getTextureNode('output').add(bloom(outlinePass.getTextureNode('emissive'), light.bloom, 0.5, 0));

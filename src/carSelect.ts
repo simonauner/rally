@@ -13,6 +13,7 @@ import { applyLight, Headlights, LIGHTS } from './render/lighting';
 import type { Backdrop } from './menuScene';
 import { type Light, START_S, type StageDef } from './physics/stage';
 import type { Weather } from './physics/weather';
+import { SHADOW_SIZE } from './quality';
 
 /** The light picked where no stage decides, kept for the rest of the session. */
 let garageLight: Light = 'day';
@@ -151,7 +152,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
   const hemi = new THREE.HemisphereLight();
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
   // Otherwise the Blender cars' dense meshes self-shadow in blotches, worst on panels edge-on to the sun (the 240's
   // rear panel). The same as in the game (main.ts).
   sun.shadow.normalBias = 0.04;

@@ -15,6 +15,7 @@ import { applyWeather, Precipitation } from './render/weather';
 import type { Weather } from './physics/weather';
 import { t } from './i18n';
 import { settings } from './settings';
+import { SHADOW_SIZE } from './quality';
 
 const DT = 1 / 240;
 /** The car starts this far before the corner and is swapped this far after it (m). */
@@ -86,7 +87,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   const hemi = new THREE.HemisphereLight();
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 200 });
   sun.shadow.bias = -0.0004;
   // The same as in the game (main.ts), or the cars in the garage and car dealer self-shadow in blotches.

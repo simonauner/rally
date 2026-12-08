@@ -3,6 +3,7 @@ import { uniform } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
+import { lite, SHADOW_SIZE } from '../quality';
 
 interface LightPreset {
   sky: number;
@@ -40,8 +41,8 @@ export function applyLight(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun:
   sun.intensity = preset.sun[1];
 }
 
-/** View depths where each shadow cascade ends, in metres; the last one fades out towards its end. */
-const CASCADE_ENDS = [20, 60, 200];
+/** View depths where each shadow cascade ends, in metres; the last one fades out towards its end. Lite: shadows end sooner. */
+const CASCADE_ENDS = lite ? [20, 80] : [20, 60, 200];
 /** The widest vertical field of view any camera uses (main.ts). */
 const WIDEST_FOV = 75;
 
@@ -50,7 +51,7 @@ const WIDEST_FOV = 75;
  * Returns a function to call every frame, which refits the cascades when the window's shape changes.
  */
 export function cascadedShadows(sun: THREE.DirectionalLight, camera: THREE.PerspectiveCamera): () => void {
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
   // The far slices are hundreds of metres deep along the light. The bias is a fraction of that depth (about 6 cm
   // in the nearest cascade; the node scales it up for the farther ones).
   sun.shadow.camera.near = 1;

@@ -1,4 +1,5 @@
 import type * as THREE from 'three/webgpu';
+import { lite } from './quality';
 
 /** The render resolution as a share of the screen's; 'auto' starts at full and lowers it while the GPU can't keep up. */
 export const RESOLUTIONS = ['auto', 1, 0.75, 0.5, 0.25] as const;
@@ -49,7 +50,7 @@ export function setResolution(r: Resolution) {
  * `fixed` (?dpr) overrides the setting. The renderer needs `trackTimestamp` for the GPU's own timing.
  */
 export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | null, onSlow: () => void = () => {}) {
-  const full = Math.min(devicePixelRatio, 2);
+  const full = Math.min(devicePixelRatio, lite ? 1.5 : 2);
   const apply = () => renderer.setPixelRatio(fixed ?? full * (chosen === 'auto' ? auto : chosen));
   apply();
   const timed = (renderer.backend as unknown as { trackTimestamp: boolean }).trackTimestamp;

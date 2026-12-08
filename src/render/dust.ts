@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import type { Car } from '../physics/car';
 import type { SurfaceId } from '../physics/surfaces';
 import type { World } from '../physics/world';
+import { lite } from '../quality';
 
 interface DustStyle {
   color: number;
@@ -47,7 +48,8 @@ const EXHAUST: DustStyle = { color: 0xd4d8dc, perSpeed: 0, perSlip: 0, slipMin: 
 /** Puffs per second and rpm: ~1.5 per second at idle, sparse but in time with the engine. */
 const PUFFS_PER_RPM = 1 / 600;
 
-const MAX = 1200;
+/** Particles alive at once; the oldest give way to new ones. */
+const MAX = lite ? 600 : 1200;
 const MAX_RATE = 60;
 
 const smooth = (a: number, b: number, x: number) => {
@@ -75,7 +77,7 @@ export class Dust {
   private fwd = new THREE.Vector3();
 
   constructor() {
-    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshToonMaterial({ color: 0xffffff }), MAX);
+    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 0 : 1), new THREE.MeshToonMaterial({ color: 0xffffff }), MAX);
     // The particles move across the whole stage; the mesh's own bounding sphere says nothing about where they are.
     this.mesh.frustumCulled = false;
     this.m.makeScale(0, 0, 0);

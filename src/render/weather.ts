@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { Weather } from '../physics/weather';
+import { lite } from '../quality';
 
 /** Visibility and light per weather, on top of time of day. `grey` = how much the sky is greyed out. */
 const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: number; hemi: number }> = {
@@ -42,7 +43,7 @@ export class Precipitation {
 
   constructor(private kind: 'rain' | 'snowfall') {
     const rain = kind === 'rain';
-    const count = rain ? 2600 : 3200;
+    const count = (rain ? 2600 : 3200) / (lite ? 2 : 1);
     const geo = rain ? new THREE.BoxGeometry(0.015, 0.55, 0.015) : new THREE.IcosahedronGeometry(0.05, 0);
     // Without a toon material the particles avoid the cel-shading outlines.
     const mat = new THREE.MeshBasicMaterial({ color: rain ? 0xaab6c4 : 0xffffff, transparent: rain, opacity: rain ? 0.55 : 1 });

@@ -21,6 +21,10 @@ Settings → Resolution renders at 100, 75, 50 or 25 % of the screen's resolutio
 down while the frames come too slowly and the GPU's own timing (where there is one) puts it on the GPU. On a slow Windows
 start screen a notice explains how to give the browser a laptop's discrete GPU (`src/gpuNotice.ts`).
 
+Phones and tablets get lighter graphics (`src/quality.ts`): two shadow cascades instead of three with half-size maps, no
+bloom around the lamps, half the dust and rain, and at most 1.5 rendered pixels per screen point. `?lite` turns it on
+on a computer and `?lite=0` off on a touch screen.
+
 Slow on some computer? `?perf` in the address shows a panel with the graphics card the browser picked, the frame time
 split into CPU steps and GPU time, and the draw calls; a click copies it. Each of `?nomsaa`, `?noshadows` and `?dpr=0.5`
 (render at half resolution) switches off one cost, to see how much it was. The menus drop these on the way back from a

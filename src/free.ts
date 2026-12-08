@@ -19,6 +19,7 @@ import { buildFreeWorld } from './render/freeWorld';
 import { applyLight, LIGHTS } from './render/lighting';
 import { fetchCover } from './worldCover';
 import { watchResolution } from './resolution';
+import { SHADOW_SIZE } from './quality';
 
 // Caches the hashed build assets across deploys (public/sw.js). Not in dev, where files have no hashes.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -208,7 +209,7 @@ async function main() {
   const hemi = new THREE.HemisphereLight();
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 200 });
   // The same as in the game (main.ts), or the cars self-shadow in blotches.
   sun.shadow.bias = -0.0004;
