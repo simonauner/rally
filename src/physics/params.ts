@@ -393,36 +393,41 @@ export function kaze18r(): CarParams {
 }
 
 /**
- * Class 2: a fictional light two-door saloon from the late 70s in rally trim, with rear-wheel drive and a
- * high-revving four-cylinder set far back in the engine bay. Short wheelbase and lots of power, so it
- * turns easily; for those who like to slide. The dimensions follow the car's model (blender/henry1800/):
- * 4.03 × 1.64 × 1.42 m with the arch extensions, wheelbase 2.398 m, track 1.34 m, tyres 0.60 m tall.
+ * Class 2: a fictional German two-door sports saloon from the late 80s in road trim, with rear-wheel drive and a
+ * high-revving 2.3-litre sixteen-valve four without a turbo, with the figures of its road-going original: 147 kW at
+ * 6,750 rpm and 240 Nm at 4,750, 1,165 kg, five gears with a direct top, a limited-slip diff, 205/55 R15 tyres,
+ * wheelbase 2.56 m, track 1.412 m front and 1.424 m rear. As many kilos per horsepower as the Henry 2.0 Turbo 4x4,
+ * but two driven wheels and no boost: balanced and easy to place, slow off the line on gravel. The body's box
+ * follows the car's model (blender/bayern3/): 4.44 x 1.75 x 1.42 m, 10 cm longer, 7 cm wider and 5 cm taller than
+ * the original; its wheels stand where the original's wheelbase and tracks put them.
+ * shortcut: suspension, brakes and steering are those of the rally-trimmed saloon it replaced (the Henry 1800 RS),
+ * a little stiffer for the weight, and the gear ratios, the final drive, the diff's lock, the torque curve between
+ * its two published points, the rev limiter and the centre of gravity's height are estimates; the weight
+ * distribution (52 % front) is the model's axles'. Replace them when measured figures turn up.
  */
-export function henry1800(): CarParams {
-  const mass = 1050;
-  const R = 0.302;
+export function bayern3(): CarParams {
+  const mass = 1165;
+  const R = 0.303;
   // Where the model's tyres stand on the ground.
-  const cg = 0.508;
-  const wheelbase = 2.398;
+  const cg = 0.498;
   return {
-    name: 'Henry 1800 RS',
+    name: 'Bayern 3 Sport',
     mass,
-    // Low yaw inertia: heavy parts near the middle and a short body.
-    inertia: boxInertia(mass, 4.03, 1.64, 1.42, 0.72),
+    inertia: boxInertia(mass, 4.44, 1.75, 1.42, 0.78),
     cgHeight: cg,
     wheelRadius: R,
     wheelInertia: 1.15,
-    wheelbase,
-    trackFront: 1.344,
-    // The wheel centres as in the model: 1.162 m ahead of and 1.236 m behind the centre of gravity, and 0.206 m
-    // below it with the car standing still, where the springs are 0.158 m long.
-    wheels: wheelsAt(R - cg + 0.158, 0.672, 0.674, 1.162, -1.236),
-    // As the model, bumpers included: 1.86 m forward, 2.17 m back, arches 0.82 m out, roof 0.91 m above the centre
-    // of gravity.
-    body: { halfX: 0.82, halfZ: 2.013, centerZ: -0.154, bottomY: -0.267, topY: 0.912 },
+    wheelbase: 2.56,
+    trackFront: 1.412,
+    // The wheel centres as in the model: 1.231 m ahead of and 1.329 m behind the centre of gravity, with the springs
+    // 0.155 m long when the car stands still.
+    wheels: wheelsAt(R - cg + 0.155, 0.706, 0.712, 1.231, -1.329),
+    // As the model, bumpers included: 2.04 m forward, 2.40 m back, bumpers 0.875 m out, roof 0.925 m above the
+    // centre of gravity.
+    body: { halfX: 0.875, halfZ: 2.22, centerZ: -0.18, bottomY: -0.29, topY: 0.925 },
     susp: {
-      kFront: 29000,
-      kRear: 27000,
+      kFront: 31000,
+      kRear: 29000,
       bump: 2400,
       rebound: 3800,
       arbFront: 13000,
@@ -432,85 +437,34 @@ export function henry1800(): CarParams {
       maxLen: 0.25,
       bumpStopK: 300000,
     },
-    brake: { total: 4700, bias: 0.62, handbrake: 3600, capacity: 1, cooling: 1, fadeTemp: 400 },
+    brake: { total: 5200, bias: 0.62, handbrake: 3600, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.55, speedRef: 26, rate: 2.1, centerRate: 3.5 },
-    aero: { cdA: 0.68, rho: 1.2 },
-    diff: { lock: 0.55, preload: 70 },
+    aero: { cdA: 0.63, rho: 1.2 },
+    // A 25 % limited-slip diff, as the original's.
+    diff: { lock: 0.25, preload: 40 },
     frontShare: 0,
     engine: {
-      idleRpm: 1000,
-      limiterRpm: 7600,
-      curveRpm: [1000, 2000, 3000, 4000, 5000, 6000, 7000, 7600, 8000],
-      curveNm: [120, 155, 185, 210, 230, 240, 232, 215, 180],
+      idleRpm: 900,
+      limiterRpm: 7250,
+      // 240 Nm at 4,750 rpm and 208 Nm at 6,750 (147 kW) are the original's figures.
+      curveRpm: [900, 1500, 2500, 3500, 4000, 4750, 5500, 6000, 6750, 7250, 7600],
+      curveNm: [130, 160, 190, 215, 228, 240, 236, 227, 208, 188, 150],
       engineBrakeNm: 55,
       inertia: 0.16,
       clutchLockRpm: 2600,
       launchRpm: 4800,
     },
     gearbox: {
-      ratios: [3.1, 2.15, 1.6, 1.25, 1.0],
-      reverse: 3.3,
-      final: 4.4,
+      ratios: [3.72, 2.4, 1.77, 1.26, 1.0],
+      reverse: 4.23,
+      final: 3.25,
       efficiency: 0.91,
-      upshiftRpm: 7200,
-      downshiftRpm: 4000,
+      upshiftRpm: 7000,
+      downshiftRpm: 3800,
       shiftTime: 0.17,
     },
     tyre: 'gravel',
     gripScale: 1,
-    gauges: { rpmMax: 9000, rpmRed: 7600, speedMin: 20, speedMax: 220 },
-  };
-}
-
-/**
- * Class 2: a fictional German two-door sports saloon from the late 80s in road trim, with rear-wheel drive and a
- * high-revving 2.3-litre sixteen-valve four without a turbo, with the figures of its road-going original: 147 kW at
- * 6,750 rpm and 240 Nm at 4,750, 1,165 kg, five gears with a direct top, a limited-slip diff, 205/55 R15 tyres,
- * wheelbase 2.56 m, track 1.412 m front and 1.424 m rear. As many kilos per horsepower as the Henry 2.0 Turbo 4x4,
- * but two driven wheels and no boost: balanced and easy to place, slow off the line on gravel. The body's box
- * follows the car's model (blender/bayern3/): 4.44 x 1.75 x 1.42 m, 10 cm longer, 7 cm wider and 5 cm taller than
- * the original; its wheels stand where the original's wheelbase and tracks put them.
- * shortcut: suspension, brakes, steering and tyres are scaled from the Henry 1800 RS's, and the gear ratios, the
- * final drive, the diff's lock, the torque curve between its two published points, the rev limiter and the centre
- * of gravity's height are estimates; the weight distribution (52 % front) is the model's axles'. Replace them when
- * measured figures turn up.
- */
-export function bayern3(): CarParams {
-  const p = henry1800();
-  const mass = 1165;
-  const R = 0.303;
-  // Where the model's tyres stand on the ground.
-  const cg = 0.498;
-  return {
-    ...p,
-    name: 'Bayern 3 Sport',
-    mass,
-    inertia: boxInertia(mass, 4.44, 1.75, 1.42, 0.78),
-    cgHeight: cg,
-    wheelRadius: R,
-    wheelbase: 2.56,
-    trackFront: 1.412,
-    // The wheel centres as in the model: 1.231 m ahead of and 1.329 m behind the centre of gravity, with the springs
-    // 0.155 m long when the car stands still.
-    wheels: wheelsAt(R - cg + 0.155, 0.706, 0.712, 1.231, -1.329),
-    // As the model, bumpers included: 2.04 m forward, 2.40 m back, bumpers 0.875 m out, roof 0.925 m above the
-    // centre of gravity.
-    body: { halfX: 0.875, halfZ: 2.22, centerZ: -0.18, bottomY: -0.29, topY: 0.925 },
-    // The Henry 1800's, a little stiffer for the weight.
-    susp: { ...p.susp, kFront: 31000, kRear: 29000 },
-    brake: { ...p.brake, total: 5200 },
-    aero: { cdA: 0.63, rho: 1.2 },
-    // A 25 % limited-slip diff, as the original's.
-    diff: { lock: 0.25, preload: 40 },
-    engine: {
-      ...p.engine,
-      idleRpm: 900,
-      limiterRpm: 7250,
-      // 240 Nm at 4,750 rpm and 208 Nm at 6,750 (147 kW) are the original's figures.
-      curveRpm: [900, 1500, 2500, 3500, 4000, 4750, 5500, 6000, 6750, 7250, 7600],
-      curveNm: [130, 160, 190, 215, 228, 240, 236, 227, 208, 188, 150],
-    },
-    gearbox: { ...p.gearbox, ratios: [3.72, 2.4, 1.77, 1.26, 1.0], reverse: 4.23, final: 3.25, upshiftRpm: 7000, downshiftRpm: 3800 },
     gauges: { rpmMax: 8000, rpmRed: 7250, speedMin: 20, speedMax: 260 },
   };
 }
@@ -954,7 +908,7 @@ export interface Livery {
 export interface CarModel {
   make: () => CarParams;
   /** The car's own body in src/render/bodies/ (same name as the file). */
-  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'kaze18r' | 'henry1800' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'arashiTurbo' | 'bayern3';
+  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'kaze18r' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'arashiTurbo' | 'bayern3';
   /** A one-line description of the car in the car picker. */
   blurb: Record<Lang, string>;
   /** Paint colour. */
@@ -1054,12 +1008,6 @@ export const CARS: CarModel[] = [
       sv: 'Lätt japansk coupé med två kamprofiler. Tam under 6 000 rpm, sedan slår den vilda kammen in; håll varvet uppe.',
       en: 'Light Japanese coupé with two cam profiles. Tame below 6,000 rpm, then the wild cam kicks in; keep the revs up.',
     },
-  },
-  {
-    make: henry1800,
-    body: 'henry1800',
-    paint: 0x2f7d4f,
-    blurb: { sv: 'Lätt bakhjulsdriven tvådörrars sedan med kort hjulbas. Mycket gas och vrider sig lätt; för den som vill sladda.', en: 'Light rear-wheel-drive two-door saloon with a short wheelbase. Plenty of power and turns easily; for those who like to slide.' },
   },
   {
     make: bayern3,

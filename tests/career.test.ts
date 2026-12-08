@@ -84,8 +84,8 @@ const CAR = 'Kvarn 240 GL';
   };
   const m = migrateCareer(old);
   const ok =
-    JSON.stringify(Object.keys(m.garage)) === '["Henry 2.0 Turbo 4x4","Henry 1800 RS"]' &&
-    m.history![0]!.name === 'Henry 2.0 Turbo 4x4' && m.history![1]!.car === 'Henry 1800 RS' && m.history![1]!.name === 'Myrkulla' &&
+    JSON.stringify(Object.keys(m.garage)) === '["Henry 2.0 Turbo 4x4","Bayern 3 Sport"]' &&
+    m.history![0]!.name === 'Henry 2.0 Turbo 4x4' && m.history![1]!.car === 'Bayern 3 Sport' && m.history![1]!.name === 'Myrkulla' &&
     m.money === old.money && migrateCareer(m) === m;
   check('renamed cars move over', ok, Object.keys(m.garage).join(', '));
 }
@@ -231,7 +231,7 @@ const CAR = 'Kvarn 240 GL';
   check('paint: bought', painted.garage[CAR]!.paint === gold.color && painted.money === c.money - gold.price && painted.history!.at(-1)!.amount === -gold.price && isCareerState(painted), `${painted.money} kr`);
   check('paint: same colour and unknown rejected', buyPaint(painted, CAR, gold.color) === 'maxed' && buyPaint(c, CAR, 0x123456) === 'unknown' && buyPaint(c, 'Ingen bil', gold.color) === 'unknown' && buyPaint({ ...c, money: 0 }, CAR, gold.color) === 'poor', 'rejected');
   const kept = buyUpgrade(painted, CAR, 'pads') as typeof c;
-  check('paint: kept through upgrades and migration', kept.garage[CAR]!.paint === gold.color && migrateCareer({ ...kept, garage: { 'Strand 2.0 GT': kept.garage[CAR]! } }).garage['Henry 1800 RS']!.paint === gold.color, 'kept');
+  check('paint: kept through upgrades and migration', kept.garage[CAR]!.paint === gold.color && migrateCareer({ ...kept, garage: { 'Strand 2.0 GT': kept.garage[CAR]! } }).garage['Bayern 3 Sport']!.paint === gold.color, 'kept');
   const factory = buyPaint(painted, CAR, null) as typeof c;
   check('paint: factory paint is free', !('paint' in factory.garage[CAR]!) && factory.money === painted.money, `${factory.money} kr`);
   const t2 = { ...c, garage: { ...c.garage, 'Sora 2.0 Turbo': { upgrades: {} } } };
@@ -319,7 +319,7 @@ const CAR = 'Kvarn 240 GL';
     return `${u.championships.join(',')} | ${u.cars.join(',')}`;
   };
   check('new unlocks: the next championship, nothing on a repeat win', opened(newCareer(), withWin(newCareer(), tier1[0]!)) === `${tier1[1]!.id} | Kvarn 240 Turbo,Corbeau 1.6 GT` && opened(firstThree, withWin(firstThree, tier1[0]!, 'hard')) === ' | ', opened(newCareer(), withWin(newCareer(), tier1[0]!)));
-  check('new unlocks: class 2 opens its first championship and its cars', opened(almost, firstThree) === 'tallmoklassikern,forsrallyt | Kaze 1.8 R,Henry 1800 RS,Bayern 3 Sport', opened(almost, firstThree));
+  check('new unlocks: class 2 opens its first championship and its cars', opened(almost, firstThree) === 'tallmoklassikern,forsrallyt | Kaze 1.8 R,Bayern 3 Sport', opened(almost, firstThree));
   const tall = tier2[0]!;
   check('unlock hint: first in class names class 1', unlockHint(newCareer(), tall) === 'vinn Vinterrallyt' && unlockHint(almost, tall) === 'vinn Vinterrallyt' && unlockHint(allOne, tier2[1]!) === `vinn ${tall.name}` && unlockHint(newCareer(), CHAMPIONSHIPS[1]!) === 'vinn Skogsrallyt', unlockHint(newCareer(), tall));
   // The dealer's hint counts the championships that really open class 2, in the order they are listed.
@@ -342,11 +342,11 @@ const CAR = 'Kvarn 240 GL';
   const harder = (n: number) => tier2.slice(0, n).reduce((c, ch, i) => withWin(c, ch, i ? 'medium' : 'hard'), allOne);
   const hard = (n: number) => tier2.slice(0, n).reduce((c, ch) => withWin(c, ch, 'hard'), allOne);
   const [H, HO, GA] = ['Henry 2.0 Turbo 4x4', 'Hoshi 2.0 4WD', 'Henry 2.0 4x4 Rally'];
-  check('late cars: the road-going Henry and Hoshi after three class 2 championships on medium or hard', carUnlocked(allOne, 'Henry 1800 RS') && !carUnlocked(allOne, H) && !carUnlocked(harder(2), HO) && !carUnlocked(allTwo, H) && carUnlocked(harder(3), H) && carUnlocked(harder(3), HO) && !carUnlocked(harder(3), GA) && !carUnlocked(almost, HO), `${tier2.length} championships in class 2`);
+  check('late cars: the road-going Henry and Hoshi after three class 2 championships on medium or hard', carUnlocked(allOne, 'Bayern 3 Sport') && !carUnlocked(allOne, H) && !carUnlocked(harder(2), HO) && !carUnlocked(allTwo, H) && carUnlocked(harder(3), H) && carUnlocked(harder(3), HO) && !carUnlocked(harder(3), GA) && !carUnlocked(almost, HO), `${tier2.length} championships in class 2`);
   check('late cars: Sora and Arashi after six', carUnlocked(allTwoHarder, 'Arashi III 2.0 Turbo') && !carUnlocked(harder(5), 'Arashi III 2.0 Turbo') && !carUnlocked(harder(5), 'Sora 2.0 Turbo') && !carUnlocked(withWin(harder(5), tier2[5]!, 'easy'), 'Sora 2.0 Turbo') && carUnlocked(allTwoHarder, 'Sora 2.0 Turbo') && carUnlockHint('Sora 2.0 Turbo').includes('6'), carUnlockHint('Sora 2.0 Turbo'));
   check('late cars: the rally-built ones after six on hard', ['Volpe 2.0 Turbo 16V Rally', 'Brenner 5T Coupé Rally', GA, 'Hoshi 2.0 4WD Rally'].every((car) => !carUnlocked(allTwoHarder, car) && !carUnlocked(hard(5), car) && carUnlocked(hard(6), car) && isWorks(car)) && carUnlockHint(GA).endsWith('på svår') && !carUnlockHint(H).endsWith('på svår'), carUnlockHint(GA));
   const names = CARS.map((m) => m.make().name);
-  check('class 2: eleven cars', names.filter((n) => tierOf(n) === 2).length === 11 && names.every((n) => tierOf(n) === 1 || tierOf(n) === 2), names.map((n) => `${n} ${tierOf(n)}`).join(', '));
+  check('class 2: ten cars', names.filter((n) => tierOf(n) === 2).length === 10 && names.every((n) => tierOf(n) === 1 || tierOf(n) === 2), names.map((n) => `${n} ${tierOf(n)}`).join(', '));
   const T2 = 'Henry 2.0 Turbo 4x4';
   const rich = buyCar(buyCar({ ...newCareer(), money: 200_000 }, T2) as ReturnType<typeof newCareer>, CAR) as ReturnType<typeof newCareer>;
   const own = upgradesFor(T2).map((u) => u.id);
@@ -361,7 +361,7 @@ const CAR = 'Kvarn 240 GL';
   const has = (car: string, id: string) => upgradesFor(car).some((u) => u.id === id);
   const B = 'Hoshi 2.0 4WD';
   const fit =
-    !has(B, 'platelsd') && has('Henry 1800 RS', 'platelsd') && has(B, 'centerdiff') && !has('Henry 1800 RS', 'centerdiff') &&
+    !has(B, 'platelsd') && has('Bayern 3 Sport', 'platelsd') && has(B, 'centerdiff') && !has('Bayern 3 Sport', 'centerdiff') &&
     has('Hoshi 2.0 4WD', 'antilag') && !has('Kaze 1.8 R', 'antilag') && has('Kaze 1.8 R', 'throttles') && !has(B, 'throttles') &&
     upgradesFor('Brenner 5T Coupé Rally').length === 0;
   const single = (id: string, car: string) => CARS.map((m) => m.make().name).filter((n) => has(n, id)).join() === car;
@@ -378,10 +378,10 @@ const CAR = 'Kvarn 240 GL';
   const newFit =
     has(CAR, 'welded') && has('Kvarn 240 Turbo', 'welded') && !has('Ljung 1600 S', 'welded') &&
     !has('Ljung 1600 S', 'reararb') && !has('Kaze 1.8 R', 'reararb2') && has('Kaze 1.8 R', 'arb2') && has(B, 'arb2') && !has(CAR, 'arb2') &&
-    has('Henry 1800 RS', 'biasvalve') && !has(B, 'biasvalve') && !has('Kaze 1.8 R', 'biasvalve') &&
+    has('Bayern 3 Sport', 'biasvalve') && !has(B, 'biasvalve') && !has('Kaze 1.8 R', 'biasvalve') &&
     single('bigblock', CAR) && single('intercooler1', 'Kvarn 240 Turbo') && single('twincarbs', 'Ljung 1600 S') &&
     single('stroker', 'Corbeau 1.6 GT') && single('portedhead', 'Corbeau 1.6 GT') &&
-    single('drysump', 'Henry 1800 RS') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && has('Hoshi 2.0 4WD', 'bov');
+    single('drysump', 'Bayern 3 Sport') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && has('Hoshi 2.0 4WD', 'bov');
   // Adjustable parts: bought once, then switched between their settings for free.
   const withB = buyCar({ ...newCareer(), money: 200_000 }, B) as ReturnType<typeof newCareer>;
   const fitted = buyUpgrade(withB, B, 'centerdiff') as typeof withB;
@@ -413,7 +413,7 @@ const CAR = 'Kvarn 240 GL';
   const [gLow, gMid, gHigh] = [2, 1, 3].map((wastegate) => applyUpgrades(kTurbo, { wastegate }));
   const [ecuStd, ecuSoft, ecuHard] = [1, 2, 3].map((ecu) => applyUpgrades(hStock, { ecu }));
   const [arbBoth, arbFront, arbRear] = [1, 2, 3].map((arb) => applyUpgrades(kStock, { arb }));
-  const hRs = CARS.find((m) => m.make().name === 'Henry 1800 RS')!.make();
+  const hRs = CARS.find((m) => m.make().name === 'Bayern 3 Sport')!.make();
   const [lsdHard, lsdSoft] = [1, 2].map((platelsd) => applyUpgrades(hRs, { platelsd }));
   check(
     'settings: wastegate, engine map, anti-roll bars and plate diff',
@@ -432,7 +432,7 @@ const CAR = 'Kvarn 240 GL';
   check('parts by drivetrain and the remaining cars', newFit, upgradesFor(CAR).map((u) => u.id).join(', '));
   const k = kvarn240();
   const k1 = applyUpgrades(k, { welded: 1, quickrack: 1, stripped: 1, lightrims: 1, flywheel1: 1, handbrake1: 1 });
-  const h = CARS.find((m) => m.make().name === 'Henry 1800 RS')!.make();
+  const h = CARS.find((m) => m.make().name === 'Bayern 3 Sport')!.make();
   const h2 = applyUpgrades(h, { drysump: 1, closeratio: 1, launch: 1, biasvalve: 1 });
   const spread = (p: typeof h) => p.gearbox.ratios[0]! / p.gearbox.ratios.at(-1)!;
   check(
@@ -513,13 +513,13 @@ const CAR = 'Kvarn 240 GL';
   const original = [STAGES.filter((s) => !(s.name in JOINED)).length, CARS.filter((m) => !(m.make().name in JOINED)).length];
   check(
     'weekly: every new stage and car says when it joins',
-    original.join() === '58,9' && Object.values(JOINED).every((w) => w > week),
-    original.join() === '58,9' ? `${Object.keys(JOINED).length} joined since` : `${original[0]} stages and ${original[1]} cars without a week: add each new one to JOINED in src/career/weekly.ts, with the week after it is released`,
+    original.join() === '58,8' && Object.values(JOINED).every((w) => w > week),
+    original.join() === '58,8' ? `${Object.keys(JOINED).length} joined since` : `${original[0]} stages and ${original[1]} cars without a week: add each new one to JOINED in src/career/weekly.ts, with the week after it is released`,
   );
   const times = (names: string[], pickOf: (x: (typeof before)[number]) => string) => names.map((n) => before.filter((x) => pickOf(x) === n).length);
   const stageTimes = times(STAGES.map((s) => s.name), (x) => x.stage);
   const carTimes = times(CARS.map((m) => m.make().name), (x) => x.car);
-  check('weekly: all are drawn about as often', Math.min(...stageTimes) >= 5 && Math.max(...stageTimes) <= 40 && Math.min(...carTimes) >= 50 && Math.max(...carTimes) <= 135, `stages ${Math.min(...stageTimes)}–${Math.max(...stageTimes)} of 1000 weeks, cars ${Math.min(...carTimes)}–${Math.max(...carTimes)}`);
+  check('weekly: all are drawn about as often', Math.min(...stageTimes) >= 5 && Math.max(...stageTimes) <= 40 && Math.min(...carTimes) >= 55 && Math.max(...carTimes) <= 135, `stages ${Math.min(...stageTimes)}–${Math.max(...stageTimes)} of 1000 weeks, cars ${Math.min(...carTimes)}–${Math.max(...carTimes)}`);
   check('weekly: weeks run Monday to Monday UTC', weekOf(Date.UTC(2026, 10, 30)) === weekOf(Date.UTC(2026, 11, 6, 23, 59)) && weekOf(Date.UTC(2026, 11, 7)) === week + 1 && weekEnd(week) === Date.UTC(2026, 11, 7), `week ${week}`);
   const career = { money: 1000, garage: {} };
   const won = settleWeek(career, week, { place: 1, time: 200 }, 12, 0);

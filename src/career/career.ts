@@ -23,8 +23,7 @@ export const CAR_PRICES: Record<string, number> = {
   'Ljung 1600 S': 9000,
   'Corbeau 1.6 GT': 16000,
   'Kaze 1.8 R': 50000,
-  'Henry 1800 RS': 65000,
-  'Bayern 3 Sport': 50000,
+  'Bayern 3 Sport': 65000,
   'Henry 2.0 Turbo 4x4': 60000,
   'Brenner 5T Coupé Rally': 160000,
   'Sora 2.0 Turbo': 72000,
@@ -42,7 +41,6 @@ export const CAR_PRICES: Record<string, number> = {
 export type Tier = 1 | 2;
 const CAR_TIERS: Record<string, Tier> = {
   'Kaze 1.8 R': 2,
-  'Henry 1800 RS': 2,
   'Bayern 3 Sport': 2,
   'Henry 2.0 Turbo 4x4': 2,
   'Hoshi 2.0 4WD': 2,
@@ -846,7 +844,7 @@ export const UPGRADES: Upgrade[] = [
     name: 'Torrsumpssmörjning',
     price: 6000,
     effect: t('Motorn sitter 3 cm lägre: tyngdpunkten sänks och bilen kränger mindre', 'The engine sits 3 cm lower: a lower centre of gravity and less body roll'),
-    fits: only('Henry 1800 RS'),
+    fits: only('Bayern 3 Sport'),
     apply: (p) => lowerCg(p, 0.03),
   },
   {
@@ -981,9 +979,10 @@ const OLD_UPGRADES: Record<string, number[]> = {
  */
 export const RENAMED_CARS: Record<string, string> = {
   'Ljung 2000 16V': 'Kaze 1.8 R',
-  'Strand 2.0 GT': 'Henry 1800 RS',
-  'Strand 1800': 'Henry 1800 RS',
-  'Henry 1800': 'Henry 1800 RS',
+  'Henry 1800 RS': 'Bayern 3 Sport',
+  'Strand 2.0 GT': 'Bayern 3 Sport',
+  'Strand 1800': 'Bayern 3 Sport',
+  'Henry 1800': 'Bayern 3 Sport',
   'Kvarn Turbo 4x4': 'Henry 2.0 Turbo 4x4',
   'Strand 2.0 Turbo 4x4': 'Henry 2.0 Turbo 4x4',
   'Henry 2.0 4x4 Grp A': 'Henry 2.0 4x4 Rally',

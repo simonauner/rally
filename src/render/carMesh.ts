@@ -13,7 +13,6 @@ import { soraTurbo } from './bodies/soraTurbo';
 import { ljung1600 } from './bodies/ljung1600';
 import { corbeauGt } from './bodies/corbeauGt';
 import { kaze18r } from './bodies/kaze18r';
-import { henry1800 } from './bodies/henry1800';
 import { brenner5t } from './bodies/brenner5t';
 import { volpeTurbo } from './bodies/volpeTurbo';
 import { hoshi4wd } from './bodies/hoshi4wd';
@@ -181,7 +180,6 @@ const BODIES: Record<CarModel['body'], BodyShape> = {
   ljung1600,
   corbeauGt,
   kaze18r,
-  henry1800,
   brenner5t,
   volpeTurbo,
   hoshi4wd,
@@ -201,7 +199,6 @@ const MODEL_LOADERS: Record<CarModel['body'], () => Promise<ModelData>> = {
   corbeauGt: () => import('./models/corbeauGt').then((m) => m.corbeauGt),
   kaze18r: () => import('./models/kaze18r').then((m) => m.kaze18r),
   brenner5t: () => import('./models/brenner5t').then((m) => m.brenner5t),
-  henry1800: () => import('./models/henry1800').then((m) => m.henry1800),
   henryTurbo4x4: () => import('./models/henryTurbo4x4').then((m) => m.henryTurbo4x4),
   arashiTurbo: () => import('./models/arashiTurbo').then((m) => m.arashiTurbo),
   bayern3: () => import('./models/bayern3').then((m) => m.bayern3),
@@ -282,7 +279,7 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   const painted = roofDecals(bodyDecals(color(paint), p, side, b, decals, paint), p.x, p.z, roof, b, decals, paint);
   const panelMaterial = modelMaterial(data, paint, select(p.x.greaterThan(0), lampGlow[0], lampGlow[1]), tailGlow, painted);
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
-  // shell (the Henry 1800 has no floor or panel insides).
+  // shell (a model without a floor or panel insides).
   panelMaterial.shadowSide = THREE.DoubleSide;
   // The dense, irregular Meshy meshes self-shadow in blotches (worse with both sides in the shadow map). Offset only
   // the receiving sample, on top of the light's normalBias, so the car's silhouette and the scenery's shadows stay.

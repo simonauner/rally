@@ -254,13 +254,6 @@ denting separately, painted bumpers, a ribbed grille, the headlamps with their c
 the clear lamps in the bumper, the black panel between the smoked tail lamps and white multi-spoke rims. The source
 is scaled to the car's real length, and the physics follows its wheelbase, its track and its wheels' size. `brenner5t.blend` is that recipe's output
 and is not edited.
-The Henry 1800 RS is cast the same way as the Ljung 1600 S below (`blender/henry1800/cast_body.py`): two doors, wings
-with their arch extensions, bonnet, boot lid and roof that dent separately, black bumpers (the front one in two halves),
-the round headlamps in a black grille with a chrome frame round it, the indicators in the front bumper, the lamps on the
-wings' flanks and the tail lamps as units, rubber and chrome mouldings round every window, a lip spoiler on the boot lid as the part `wing`, mud flaps behind the rear
-wheels and white eight-spoke rims. Its source has four auxiliary lamps over the grille, which are taken off first
-(`blender/henry1800/bare_source.py`), and side windows that stand open: their glass is a plane through each frame.
-`henry1800.blend` is that recipe's output and is not edited.
 The Henry 2.0 Turbo 4x4 is cast the same way as the Ljung 1600 S below (`blender/henryTurbo4x4/cast_body.py`): four doors,
 wings, bonnet, boot lid and roof that dent separately, painted bumpers, the lamps cast in the front face and round the
 rear corners, the low wing over the boot lid's rear edge (`wing`) and lattice rims. Its source is the road car: the
@@ -359,8 +352,8 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   browser only (`rally.new.championships`, `rally.new.cars`).
 - **Car ladder** (Bilstegen in the career menu): every car under what unlocks it (`unlockSteps`), with a
   lock on the steps not reached. An owned car (checked) opens in the garage, any other at the dealer.
-- **Class 2:** once the first three championships in class 1 are won, the car dealer sells eleven faster
-  cars, in three kinds. The Kaze 1.8 R (a front-wheel-drive road car whose engine changes to a wilder cam at 6,000 rpm), the Henry 1800 RS (rear-wheel drive) and the Bayern 3
+- **Class 2:** once the first three championships in class 1 are won, the car dealer sells ten faster
+  cars, in three kinds. The Kaze 1.8 R (a front-wheel-drive road car whose engine changes to a wilder cam at 6,000 rpm) and the Bayern 3
   Sport (a rear-wheel-drive road car without a turbo, with the figures of its road-going original) are sold from
   the start. Four are four-wheel-drive road cars with the figures of their road-going originals: the Henry 2.0 Turbo
   4x4 and the Hoshi 2.0 4WD are sold once three class 2 championships of the player's choice are won on medium or
