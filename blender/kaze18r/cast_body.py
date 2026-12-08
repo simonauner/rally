@@ -944,12 +944,16 @@ put('body_rear', 'black', points, solid(points, [(0, 1, 2, 3)], points.mean(axis
 # through the tyre's lower edge puts the middle 5 cm too high). The rim reaches out to r = 0.19 to 0.20 there, a
 # 15 inch one, and the tyre's tread lies on a circle of 0.29 m. The tyre is a 195/55 R15's section (radius, x)
 # turned round the axle from bead to bead, 0.60 m across, which is what the physics has. FRONT and BACK are where
-# the game's physics puts the wheels: the wheel is moved there once its rim is measured.
-WHEEL, BEAD, TREAD = (0.7475, -0.19, 0.977), 0.1905, 0.30
+# the game's physics puts the wheels: the wheel is moved there once its rim is measured. The rim's flange reaches
+# FLANGE out over the bead, as a real one does, its face at x = 0.084, and the tyre's sidewall stays behind it, at
+# LIP, to the flange's top: bulging out from a bead at 0.085, it lay in front of the flange and hid it, and the rim
+# showed 0.63 of the tyre across where the photographs show 0.70.
+WHEEL, BEAD, FLANGE, LIP, TREAD = (0.7475, -0.19, 0.977), 0.1905, 0.0175, 0.080, 0.30
 FRONT, BACK = (0.74, -0.19, 0.977), (0.7375, -0.19, -1.593)
-TYRE = [(BEAD, -0.085, 'rubber'), (0.23, -0.0975, 'rubber'), (0.272, -0.0975, 'rubber'), (0.292, -0.089, 'rubber'),
-        (TREAD, -0.073, 'rubber'), (TREAD, 0.073, 'rubber'), (0.292, 0.089, 'rubber'), (0.272, 0.0975, 'rubber'),
-        (0.23, 0.0975, 'rubber'), (BEAD, 0.085, 'white'), (BEAD - 0.004, 0.085, None)]  # the last band only gives the wheel the rim's colour
+TYRE = [(BEAD, -0.085, 'rubber'), (BEAD + FLANGE, -0.085, 'rubber'), (0.23, -0.0975, 'rubber'), (0.272, -0.0975, 'rubber'),
+        (0.292, -0.089, 'rubber'), (TREAD, -0.073, 'rubber'), (TREAD, 0.073, 'rubber'), (0.292, 0.089, 'rubber'),
+        (0.272, 0.0975, 'rubber'), (0.23, 0.0975, 'rubber'), (BEAD + FLANGE, LIP, 'rubber'), (BEAD, LIP, 'white'),
+        (BEAD - 0.004, LIP, None)]  # the last band only gives the wheel the rim's colour
 TYRE = [(r, WHEEL[0] + x, colour) for r, x, colour in TYRE]
 put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
 # Five wheel nuts on the hub's floor, each in line with every other spoke, as the photographs show them (the
@@ -1136,7 +1140,7 @@ for name in ('headlight_L', 'headlight_R', 'blinker_L', 'blinker_R', 'taillight_
 # middle, grey in the texture out to r = 0.13 and dark outside that: the brake disc, at that depth, and dark grey,
 # since the game's bare steel is as light as the rim's white and the spokes did not show against it.
 rim(load(args[0]), 5, 'white', BEAD, TYRE[0][1] - WHEEL[0], thick=0.012, deep=0.03, dish=(0.06, 0.022), windows=True,
-    flange=0.0175, brake='dark')
+    flange=FLANGE, brake='dark')
 bpy.data.objects['wheel'].location = Vector(blender(FRONT)[0])
 wheel = bpy.data.objects['wheel'].data
 wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface

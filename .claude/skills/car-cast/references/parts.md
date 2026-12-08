@@ -240,6 +240,9 @@ clear circle to take, its middle is the point its spokes are most evenly spaced 
 size shows 2 cm less rim across than that size does on a car, and the tyre looks fat: `flange=0.0175` gives the
 real one (the Sora, where the user saw "ballongdäck" beside a source with a 19-inch rim, and chose the real
 16-inch one). When a source's wheel is another size than the car's real one, show both and ask which.
+The flange only shows if the tyre's sidewall stays behind its face up to its top: the Kaze's tyre bulged out
+from a bead 1 mm in front of the lip and hid all 17.5 mm of it. Keep the tyre's outer bead a few mm inside the
+lip's face and add a point at bead + flange before the sidewall bulges.
 
 **Underside**: nothing of it is on the source. A flat black floor 6 cm above the sills' lower edge, a tray up
 from the spoiler and a slope to the apron; half a barrel over each wheel, 5 to 6 cm clear of the tyre and inside
