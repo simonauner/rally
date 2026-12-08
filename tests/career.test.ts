@@ -118,10 +118,13 @@ const CAR = 'Kvarn 240 GL';
   check('championship: repair cost', repairCost(none) === 0 && repairCost(crashed) === 2400 && repairCost(noLamp) === 2750, `${repairCost(crashed)} kr, with broken lamp ${repairCost(noLamp)} kr`);
   const lampsFixed = repairPart(noLamp, 'lamps');
   check('championship: repair one part', repairCost(lampsFixed) === 2400 && lampsFixed.powerFactor === 0.76 && repairCost(repairPart(repairPart(repairPart(lampsFixed, 'body'), 'wheels'), 'engine')) === 0, `lamps for ${repairCost(noLamp) - repairCost(lampsFixed)} kr`);
+  const lost: CarDamage = { ...noLamp, lost: ['headlight_L', 'taillight_R'] };
+  const kept = (d: CarDamage) => d.lost?.join();
+  check('championship: lost parts stay off until repaired', kept(repairPart(lost, 'wheels')) === 'headlight_L,taillight_R' && kept(repairPart(lost, 'lamps')) === 'taillight_R' && kept(repairPart(lost, 'body')) === '' && repairPart(noLamp, 'lamps').lost === undefined, kept(lost)!);
   const start = { id: def.id, car: 'Kvarn 240 GL', leg: 0, times: [], damage: null };
   const next = afterLeg(start, 91.2, crashed, false);
   const fixed = afterLeg(start, 91.2, crashed, true);
-  check('championship: progress', isProgress(start) && isProgress(next) && next.leg === 1 && next.damage === crashed && fixed.damage === null && !isProgress({ ...next, leg: 4, times: [1, 2, 3, 4] }) && isProgress(afterLeg(start, 91.2, noLamp, false)) && !isProgress(afterLeg(start, 91.2, { ...noLamp, lamps: [2, 0] }, false)) && !isProgress({ ...start, id: 'okänt' }), `stage ${next.leg + 1}, times ${next.times.join()}`);
+  check('championship: progress', isProgress(start) && isProgress(next) && next.leg === 1 && next.damage === crashed && fixed.damage === null && !isProgress({ ...next, leg: 4, times: [1, 2, 3, 4] }) && isProgress(afterLeg(start, 91.2, noLamp, false)) && !isProgress(afterLeg(start, 91.2, { ...noLamp, lamps: [2, 0] }, false)) && isProgress(afterLeg(start, 91.2, lost, false)) && !isProgress(afterLeg(start, 91.2, { ...lost, lost: [1] as unknown as string[] }, false)) && !isProgress({ ...start, id: 'okänt' }), `stage ${next.leg + 1}, times ${next.times.join()}`);
 }
 
 // 6. Rivals: driving at gold pace fights for the podium, driving much faster than gold

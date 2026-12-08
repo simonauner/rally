@@ -1299,7 +1299,7 @@ async function beforeLeg(
       // Saved along with the money, so closing the page at service can't lose a paid repair.
       const progress = loadChampionship();
       if (progress) saveChampionship({ ...progress, damage: repairCost(damage) === 0 ? null : damage });
-      room?.repair(fix.includes("body"), fix.includes("wheels"));
+      room?.repair(fix.includes("body"), fix.includes("wheels"), fix.includes("lamps"));
       message = `<div class="ahead">${c === "all" ? t("Lagad", "Repaired") : `${t("Lagade", "Repaired")} ${PART_NAMES[c]}`} ${t("för", "for")} ${formatMoney(price)}.</div>`;
       continue;
     }

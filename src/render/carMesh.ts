@@ -429,6 +429,7 @@ const SOCKET = new THREE.MeshToonMaterial({ color: 0x2c2c2c, side: THREE.DoubleS
 
 /** Dent depth (m) at a detail before it comes loose. */
 const DETACH_DENT = 0.12;
+const detachAt = (d: Detail) => (d.flap ? DETACH_DENT * 0.6 : DETACH_DENT);
 
 /**
  * A simple underside for a car whose model has none of its own (`modelUnderbody`): dark floor pan, engine and
@@ -659,8 +660,11 @@ export class CarMesh {
     this.wheels.forEach((w) => scene.add(w));
   }
 
-  /** `fall` = false when the damage is recreated (dentFrom): loose details are then just missing, they don't fall. */
-  applyDamage(events: DamageEvent[], fall = true) {
+  /**
+   * `fall` = false when the damage is recreated (dentFrom): loose details are then just missing, they don't fall.
+   * `detach` = false when dentFrom knows which are gone.
+   */
+  applyDamage(events: DamageEvent[], fall = true, detach = true) {
     if (events.length === 0) return;
     for (const e of events) {
       const amount = Math.min(0.32, e.impulse * 0.00009);
@@ -672,11 +676,16 @@ export class CarMesh {
         // The mud flap sits at the body's lower edge: measure only sideways and lengthways.
         const d2 = d.flap ? (d.home.x - e.local.x) ** 2 + (d.home.z - e.local.z) ** 2 : d.home.distanceToSquared(e.local);
         d.dent += amount * Math.exp(-d2 / (radius * radius));
-        if (d.dent > (d.flap ? DETACH_DENT * 0.6 : DETACH_DENT)) this.detach(d, fall);
+        if (detach && d.dent > detachAt(d)) this.detach(d, fall);
       }
     }
     for (const part of this.parts) part.commit();
     for (const d of this.details) d.part.commit();
+  }
+
+  /** The names of the details that have come off. */
+  lost(): string[] {
+    return this.details.filter((d) => d.loose).map((d) => d.mesh.name);
   }
 
   private detach(d: Detail, fall: boolean) {
@@ -698,14 +707,23 @@ export class CarMesh {
     for (const p of this.parts) p.reset();
     for (const d of this.details) {
       d.part.reset();
-      d.dent = 0;
-      d.loose = false;
-      if (d.socket) d.socket.visible = false;
-      d.mesh.visible = true;
-      d.mesh.position.copy(d.home);
-      d.mesh.quaternion.identity();
-      this.detailGroup.add(d.mesh);
+      this.reattach(d);
     }
+  }
+
+  /** New headlights in a body that may still be dented. */
+  refitHeadlights() {
+    for (const d of this.details) if (d.mesh.name.startsWith('headlight')) this.reattach(d);
+  }
+
+  private reattach(d: Detail) {
+    d.dent = 0;
+    d.loose = false;
+    if (d.socket) d.socket.visible = false;
+    d.mesh.visible = true;
+    d.mesh.position.copy(d.home);
+    d.mesh.quaternion.identity();
+    this.detailGroup.add(d.mesh);
   }
 
   /** The lamp lens: faint glow by day, bright with the headlights on, off when the lamp is broken. The tail lights are always lit. */
@@ -730,8 +748,9 @@ export class CarMesh {
   /**
    * Dents matching the damage numbers, when the real hits are no longer available
    * (e.g. after the reload between stages). The same impulse that gave the number in Car.registerDamage.
+   * `lost` are the details that had come off; without it (older saves) the redrawn dents decide.
    */
-  dentFrom(d: DamageState) {
+  dentFrom(d: DamageState, lost?: string[]) {
     const events: DamageEvent[] = [];
     for (const zone of Object.keys(this.hits) as (keyof DamageState)[]) {
       if (d[zone] <= 0) continue;
@@ -741,7 +760,13 @@ export class CarMesh {
         events.push({ local: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(nx, ny, nz), impulse, kind: 'object' });
       }
     }
-    this.applyDamage(events, false);
+    this.applyDamage(events, false, !lost);
+    if (!lost) return;
+    for (const detail of this.details) {
+      if (lost.includes(detail.mesh.name)) this.detach(detail, false);
+      // The made-up hits may exceed the limit on a detail that stayed on; the next scrape must not take it off.
+      else detail.dent = Math.min(detail.dent, detachAt(detail) / 2);
+    }
   }
 
   /** Shrinks the dents towards k; called every frame during a repair. */

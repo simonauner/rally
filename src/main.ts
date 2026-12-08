@@ -575,13 +575,13 @@ async function main() {
   };
   place(spawn, false);
   // The championship's damage carries over from the previous stage; the dents are drawn from the numbers.
-  const readDamage = (): CarDamage => ({ body: { ...car.damage }, wheels: car.wheels.map((w) => w.damage), powerFactor: car.drivetrain.powerFactor, lamps: [...car.lamps] });
+  const readDamage = (): CarDamage => ({ body: { ...car.damage }, wheels: car.wheels.map((w) => w.damage), powerFactor: car.drivetrain.powerFactor, lamps: [...car.lamps], lost: carMesh.lost() });
   if (champ?.damage) {
     Object.assign(car.damage, champ.damage.body);
     car.wheels.forEach((w, i) => (w.damage = champ!.damage!.wheels[i] ?? 0));
     car.drivetrain.powerFactor = champ.damage.powerFactor;
     if (champ.damage.lamps) car.lamps = [...champ.damage.lamps];
-    carMesh.dentFrom(champ.damage.body);
+    carMesh.dentFrom(champ.damage.body, champ.damage.lost);
   }
   // The tuning panel changes grip and brakes and repairs the car, so it is left out when something is competed for.
   if (!careerMode && !champ && !weekly && !party) {

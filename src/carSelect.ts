@@ -124,8 +124,8 @@ export interface PickOptions {
 export interface Showroom {
   /** Puts the car on the turntable, with dents and bent wheels if it is damaged. */
   show(m: CarModel, damage?: CarDamage | null): void;
-  /** Repairs the car on the turntable: the wheels are straightened and/or the dents smoothed out. */
-  repair(body: boolean, wheels: boolean): void;
+  /** Repairs the car on the turntable: the wheels are straightened, the dents smoothed out and/or the headlights refitted. */
+  repair(body: boolean, wheels: boolean, headlights: boolean): void;
   close(): void;
 }
 
@@ -202,7 +202,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
     holder.clear();
     mesh = new CarMesh(car, m);
     mesh.addTo(holder);
-    if (damage) mesh.dentFrom(damage.body);
+    if (damage) mesh.dentFrom(damage.body, damage.lost);
     mesh.update();
     healing = 0;
     center = car.pos.clone();
@@ -257,8 +257,9 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
   };
   setLight(light);
   document.body.append(lights);
-  const repair = (body: boolean, wheels: boolean) => {
+  const repair = (body: boolean, wheels: boolean, headlights: boolean) => {
     if (!car || !mesh) return;
+    if (headlights) mesh.refitHeadlights();
     if (wheels) {
       car.wheels.forEach((w) => (w.damage = 0));
       settle(car);
