@@ -938,9 +938,12 @@ made += plain_bumper('body_bumper_rear', REAR_VIEW, 'rear_bumper_low', 'rear_she
                      [*np.linspace(0, 0.45, 7), *np.linspace(0.45, 0.76, 9)[1:]], belts=(-0.02, -0.12), brow=0.04)
 
 
-# The front wings' three pieces meet flush along the flare's crest and the shelf's foot.
+# Pieces that meet bare are brought together: the front wings' three along the flare's crest and the shelf's foot,
+# and the tail lamps' fields. (Not the rear doors: where their crease's shelf runs out, its bare tip lies against the
+# face's rolled edge, and brought together the two opened a slit.)
 for _side in 'LR':
-    knit(f'body_wing_{_side}')
+    for _name in ('body_wing', 'taillight'):
+        knit(f'{_name}_{_side}')
 joined(made)
 # Where three or four panels meet, their rolled edges' ends are put in one place: the foot of the A-pillar (wing,
 # scuttle, roof), the bonnet's rear corner (bonnet, wing, scuttle), the front door's lower front corner on the
