@@ -188,8 +188,8 @@ const LATE_CAR_WINS: Record<string, number> = {
   'Hoshi 2.0 4WD': 3,
   'Sora 2.0 Turbo': 6,
   'Arashi III 2.0 Turbo': 6,
-  'Volpe 2.0 Turbo 16V Rally': 2,
-  'Brenner 5T Coupé Rally': 2,
+  'Volpe 2.0 Turbo 16V Rally': 3,
+  'Brenner 5T Coupé Rally': 3,
   'Henry 2.0 4x4 Rally': 6,
   'Hoshi 2.0 4WD Rally': 6,
 };
@@ -205,7 +205,7 @@ const tier2WonOn = (career: CareerState, difficulties: Difficulty[], long: boole
 
 /**
  * Whether the dealer sells the car: the class must be unlocked, the 240 Turbo and the Corbeau require a championship won, the late cars require three or six class 2
- * championships won on medium or hard, the rally-built ones six on hard and the Volpe and Brenner two long ones on hard.
+ * championships won on medium or hard, the rally-built ones six on hard and the Volpe and Brenner three long ones on hard.
  */
 export const carUnlocked = (career: CareerState, car: string) =>
   devUnlock ||
