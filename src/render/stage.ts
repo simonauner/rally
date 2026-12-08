@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { attribute, instanceColor, mix, vec3 } from 'three/tsl';
 import { STAGE_CORRIDOR, START_S, terrainHills, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
 import { COLORS } from './terrain';
@@ -249,11 +250,8 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
   const pick = rng(53);
   const species = all.map((t) => treeKind(stage, t.x, t.z, t.s, pick()));
   const trees = all.filter((_, i) => species[i] === 'spruce');
-  const N = trees.length;
-  const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2.2, 8);
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshToonMaterial({ color: 0x6b4a32 }), N);
-  // The crown as cone(s) around the trunk: y = the cone's centre, in the tree's scale. Winter spruces have three
-  // tiers with snow on top of each, so green shows at the edges and underneath.
+  // The trunk and the crown as cone(s) around it, in one geometry: y = each part's centre, in the tree's scale.
+  // Winter spruces have three tiers with snow on top of each, so green shows at the edges and underneath.
   const tiers = stage.def.winter
     ? [
         { r: 1.7, h: 2.6, y: 3.2 },
@@ -261,39 +259,26 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
         { r: 0.8, h: 1.8, y: 5.6 },
       ]
     : [{ r: 1.6, h: 4.5, y: 4.2 }];
-  const green = new THREE.MeshToonMaterial({ color: 0x4f7a4a });
-  const snowMat = new THREE.MeshToonMaterial({ color: 0xeef2f5 });
-  const layers: { mesh: THREE.InstancedMesh; y: number }[] = [];
+  const spruce: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.25, 0.35, 2.2, 8).translate(0, 1.1, 0), color: 0x6b4a32 }];
   for (const t of tiers) {
-    layers.push({ mesh: new THREE.InstancedMesh(new THREE.ConeGeometry(t.r, t.h, 9), green, N), y: t.y });
-    if (stage.def.winter) {
-      // The snow cap has the same slope as the branches and its tip slightly above them.
-      const k = 0.8;
-      layers.push({ mesh: new THREE.InstancedMesh(new THREE.ConeGeometry(t.r * k * 1.05, t.h * k, 9), snowMat, N), y: t.y + t.h / 2 + 0.06 - (t.h * k) / 2 });
-    }
+    spruce.push({ geo: new THREE.ConeGeometry(t.r, t.h, 9).translate(0, t.y, 0), color: 0x4f7a4a });
+    // The snow cap has the same slope as the branches and its tip slightly above them.
+    const k = 0.8;
+    if (stage.def.winter) spruce.push({ geo: new THREE.ConeGeometry(t.r * k * 1.05, t.h * k, 9).translate(0, t.y + t.h / 2 + 0.06 - (t.h * k) / 2, 0), color: 0xeef2f5 });
   }
+  const spruces = new THREE.InstancedMesh(treeGeometry(spruce), new THREE.MeshToonMaterial({ vertexColors: true }), trees.length);
   const scale = new THREE.Vector3();
   const q = new THREE.Quaternion();
   const pos = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   const tr = rng(47);
   trees.forEach((t, i) => {
-    const tall = t.tall ?? t.scale;
-    scale.set(t.scale, tall, t.scale);
+    scale.set(t.scale, t.tall ?? t.scale, t.scale);
     q.setFromAxisAngle(up, tr() * Math.PI * 2);
-    pos.set(t.x, t.y + 1.1 * tall, t.z);
-    trunks.setMatrixAt(i, mat.compose(pos, q, scale));
-    for (const l of layers) {
-      pos.set(t.x, t.y + l.y * tall, t.z);
-      l.mesh.setMatrixAt(i, mat.compose(pos, q, scale));
-    }
+    spruces.setMatrixAt(i, mat.compose(pos.set(t.x, t.y, t.z), q, scale));
   });
-  trunks.castShadow = true;
-  group.add(...tiled(trunks));
-  for (const l of layers) {
-    l.mesh.castShadow = true;
-    group.add(...tiled(l.mesh));
-  }
+  spruces.castShadow = true;
+  group.add(...tiled(spruces));
   const broadleaf = all.filter((_, i) => species[i] === 'birch');
   if (broadleaf.length) group.add(buildBroadleaf(broadleaf, stage.def.winter ? BARE_BOUGHS : leafColors(stage), !!stage.def.winter));
   const pines = all.filter((_, i) => species[i] === 'pine');
@@ -347,21 +332,18 @@ function treeKind(stage: Stage, x: number, z: number, s: number, u: number): 'sp
  */
 function buildPines(trees: { x: number; y: number; z: number; scale: number; tall?: number }[], winter: boolean): THREE.Group {
   const group = new THREE.Group();
-  const n = trees.length;
-  const stem = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.22, 5.4, 7).translate(0, 2.7, 0), new THREE.MeshToonMaterial({ color: PINE_BARK }), n);
-  const crown = new THREE.MeshToonMaterial({ color: 0xffffff });
-  const snow = new THREE.MeshToonMaterial({ color: 0xeef2f5 });
   // [radius, x, y, z] of each lump, flattened: pines carry their needles in flat clumps near the top.
   const lumps = [
     [1.4, 0, 5.75, 0],
     [1.0, 0.95, 4.95, 0.3],
     [0.9, -0.8, 5.15, -0.45],
   ] as const;
-  const meshes: { mesh: THREE.InstancedMesh; tint: boolean }[] = [];
+  const parts: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.12, 0.22, 5.4, 7).translate(0, 2.7, 0), color: PINE_BARK }];
   for (const [r, x, y, z] of lumps) {
-    meshes.push({ mesh: new THREE.InstancedMesh(new THREE.IcosahedronGeometry(r, 0).scale(1, 0.5, 1).translate(x, y, z), crown, n), tint: true });
-    if (winter) meshes.push({ mesh: new THREE.InstancedMesh(new THREE.IcosahedronGeometry(r * 0.9, 0).scale(1, 0.25, 1).translate(x, y + r * 0.22, z), snow, n), tint: false });
+    parts.push({ geo: new THREE.IcosahedronGeometry(r, 0).scale(1, 0.5, 1).translate(x, y, z), color: 0xffffff, tint: true });
+    if (winter) parts.push({ geo: new THREE.IcosahedronGeometry(r * 0.9, 0).scale(1, 0.25, 1).translate(x, y + r * 0.22, z), color: 0xeef2f5 });
   }
+  const pines = new THREE.InstancedMesh(treeGeometry(parts), tintMaterial(), trees.length);
   const mat = new THREE.Matrix4();
   const scale = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -375,19 +357,11 @@ function buildPines(trees: { x: number; y: number; z: number; scale: number; tal
     q.setFromAxisAngle(up, r() * Math.PI * 2);
     pos.set(t.x, t.y - 0.2, t.z);
     mat.compose(pos, q, scale);
-    stem.setMatrixAt(i, mat);
-    color.setHex(PINE_GREEN[Math.floor(r() * PINE_GREEN.length)]!).multiplyScalar(0.92 + r() * 0.12);
-    for (const m of meshes) {
-      m.mesh.setMatrixAt(i, mat);
-      if (m.tint) m.mesh.setColorAt(i, color);
-    }
+    pines.setMatrixAt(i, mat);
+    pines.setColorAt(i, color.setHex(PINE_GREEN[Math.floor(r() * PINE_GREEN.length)]!).multiplyScalar(0.92 + r() * 0.12));
   });
-  stem.castShadow = true;
-  group.add(...tiled(stem));
-  for (const m of meshes) {
-    m.mesh.castShadow = true;
-    group.add(...tiled(m.mesh));
-  }
+  pines.castShadow = true;
+  group.add(...tiled(pines));
   return group;
 }
 
@@ -436,12 +410,10 @@ function bareCrown(): THREE.BufferGeometry {
  */
 function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number; tall?: number }[], colors: number[], bare: boolean): THREE.Group {
   const group = new THREE.Group();
-  const n = trees.length;
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.2, 5, 7).translate(0, 2.5, 0), new THREE.MeshToonMaterial({ color: 0xe6e1d6 }), n);
-  // The lumps are white in the material and take the tree's colour per instance.
-  const leaves = new THREE.MeshToonMaterial({ color: 0xffffff });
+  // The crown is white and takes the tree's colour per instance; the trunk keeps its own.
   const crown = bare ? [bareCrown()] : [new THREE.IcosahedronGeometry(1.5, 1).scale(1, 1.35, 1).translate(0, 5.2, 0), new THREE.IcosahedronGeometry(1.0, 1).translate(0.75, 4.2, 0.2)];
-  const lumps = crown.map((geo) => ({ mesh: new THREE.InstancedMesh(geo, leaves, n) }));
+  const parts: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.13, 0.2, 5, 7).translate(0, 2.5, 0), color: 0xe6e1d6 }, ...crown.map((geo) => ({ geo, color: 0xffffff, tint: true }))];
+  const broadleaf = new THREE.InstancedMesh(treeGeometry(parts), tintMaterial(), trees.length);
   const mat = new THREE.Matrix4();
   const scale = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -455,19 +427,11 @@ function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number;
     q.setFromAxisAngle(up, r() * Math.PI * 2);
     pos.set(t.x, t.y - 0.2, t.z);
     mat.compose(pos, q, scale);
-    trunk.setMatrixAt(i, mat);
-    color.setHex(colors[Math.floor(r() * colors.length)]!).multiplyScalar(0.9 + r() * 0.15);
-    for (const l of lumps) {
-      l.mesh.setMatrixAt(i, mat);
-      l.mesh.setColorAt(i, color);
-    }
+    broadleaf.setMatrixAt(i, mat);
+    broadleaf.setColorAt(i, color.setHex(colors[Math.floor(r() * colors.length)]!).multiplyScalar(0.9 + r() * 0.15));
   });
-  trunk.castShadow = true;
-  group.add(...tiled(trunk));
-  for (const l of lumps) {
-    l.mesh.castShadow = true;
-    group.add(...tiled(l.mesh));
-  }
+  broadleaf.castShadow = true;
+  group.add(...tiled(broadleaf));
   return group;
 }
 
@@ -639,25 +603,26 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
   group.add(...meshes);
   const cone = new THREE.ConeGeometry(1.9, 7, 6, 1, true).translate(0, 4.5, 0);
   // Pines far off: a bare stem and one flat crown at the top, as tall as the cones.
-  const stem = new THREE.CylinderGeometry(0.15, 0.25, 6.6, 5).translate(0, 3.3, 0);
-  const flat = new THREE.IcosahedronGeometry(2, 0).scale(1, 0.5, 1).translate(0, 7, 0);
+  const pine = treeGeometry([
+    { geo: new THREE.CylinderGeometry(0.15, 0.25, 6.6, 5).translate(0, 3.3, 0), color: PINE_BARK },
+    { geo: new THREE.IcosahedronGeometry(2, 0).scale(1, 0.5, 1).translate(0, 7, 0), color: 0xffffff, tint: true },
+  ]);
   const coneMat = new THREE.MeshToonMaterial({ color: 0xffffff });
-  const barkMat = new THREE.MeshToonMaterial({ color: PINE_BARK });
+  const pineMat = tintMaterial();
   const m = new THREE.Matrix4();
   const tc = new THREE.Color();
   for (const tile of tiles.values()) {
     const sorts = [tile.filter((t) => !t.pine), tile.filter((t) => t.pine)];
     const meshes = [
-      { trees: sorts[0]!, geo: cone, mat: coneMat, tint: true },
-      { trees: sorts[1]!, geo: stem, mat: barkMat, tint: false },
-      { trees: sorts[1]!, geo: flat, mat: coneMat, tint: true },
+      { trees: sorts[0]!, geo: cone, mat: coneMat },
+      { trees: sorts[1]!, geo: pine, mat: pineMat },
     ];
-    for (const { trees, geo, mat, tint } of meshes) {
+    for (const { trees, geo, mat } of meshes) {
       if (!trees.length) continue;
       const inst = new THREE.InstancedMesh(geo, mat, trees.length);
       trees.forEach((t, i) => {
         inst.setMatrixAt(i, m.makeScale(t.scale, t.tall, t.scale).setPosition(t.x, t.y, t.z));
-        if (tint) inst.setColorAt(i, tc.setHex(t.color));
+        inst.setColorAt(i, tc.setHex(t.color));
       });
       inst.computeBoundingSphere();
       inst.name = TILE_NAME;
@@ -710,6 +675,41 @@ function tiled(inst: THREE.InstancedMesh): THREE.InstancedMesh[] {
     out.computeBoundingSphere();
     return out;
   });
+}
+
+/** A part of a tree in its own colour; `tint` parts also take the tree's colour (setColorAt), through `tintMaterial`. */
+interface TreePart {
+  geo: THREE.BufferGeometry;
+  color: number;
+  tint?: boolean;
+}
+
+/** A tree's parts as one geometry with their colours per vertex, so each kind of tree is one draw call, not one per part. */
+function treeGeometry(parts: TreePart[]): THREE.BufferGeometry {
+  const c = new THREE.Color();
+  return mergeGeometries(
+    parts.map(({ geo, color, tint }) => {
+      // The icosahedra come without an index; the others have one, and they can only be merged all alike.
+      const g = geo.index ? geo : mergeVertices(geo);
+      const n = g.getAttribute('position').count;
+      c.setHex(color);
+      const colors = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      g.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(n).fill(tint ? 1 : 0), 1));
+      return g;
+    }),
+  )!;
+}
+
+/**
+ * The material for a `treeGeometry` with a colour per tree: three multiplies every vertex by the instance colour, so
+ * the parts without `tint` (trunks, snow) divide it out again and keep their own.
+ */
+function tintMaterial(): THREE.MeshToonMaterial {
+  const m = new THREE.MeshToonMaterial({ vertexColors: true });
+  m.colorNode = mix(vec3(1).div(instanceColor), vec3(1), attribute('tint', 'float'));
+  return m;
 }
 
 /** A fixed random number in 0–1 per grid point (i, j), the same in each tile that has the point. */
