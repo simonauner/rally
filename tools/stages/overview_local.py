@@ -62,8 +62,10 @@ def near(p, r):
 sample = (orange + green)[::7]
 tf = lambda p, AX, AY, dx=0, dy=0: (AX[0]*p[0]+AX[1]*p[1]+AX[2]+dx, AY[0]*p[0]+AY[1]*p[1]+AY[2]+dy)
 best = (-1, 0, 0)
-for dx in range(-3000, 3001, 100):
-    for dy in range(-3000, 3001, 100):
+# "shift": [east, north] in metres, read off the map's place labels, where the coarse search would snap to the wrong roads.
+sx, sy = cfg.get('shift', (0, 0)); span = 600 if 'shift' in cfg else 3000
+for dx in range(sx - span, sx + span + 1, 100):
+    for dy in range(sy - span, sy + span + 1, 100):
         sc = sum(1 for p in sample[::3] if near(tf(p, AX, AY, dx, dy), 40)[1] is not None)
         if sc > best[0]: best = (sc, dx, dy)
 print('coarse shift', best[1:], 'hits', best[0], 'of', len(sample[::3]), file=sys.stderr)

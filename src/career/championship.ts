@@ -86,10 +86,17 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
   },
   // The long championships: one real rally's special stages, each whole. Few but long stages, so the field
   // gets fewer chances to catch up than in the seven-stage ones and the base pace is higher.
-  // Royal Rally of Scandinavia 2025's class 1 roads: Värmskog, Gårdsjö and Colins.
-  { id: 'varmlandsrallyt', name: 'Värmlandsrallyt', legs: ['Grinsbol–Åsterud', 'Botten–Rannsjön', 'Larssäter–Stor-Jangen'], pace: 0.96, tier: 1, long: true },
-  // Royal Rally of Scandinavia 2026: the Träfors shakedown first, then Lövhöjden and Stensjön.
-  { id: 'vanerrallyt', name: 'Vänerrallyt', legs: ['Sanda–Ölmskog', 'Västana–Göranstorp', 'Sälsjön–Svartåna'], pace: 0.955, tier: 1, long: true },
+  // Royal Rally of Scandinavia 2025 in its running order: Grönlund, Värmskog, Gårdsjö, Colins and Bjurerud.
+  {
+    id: 'varmlandsrallyt',
+    name: 'Värmlandsrallyt',
+    legs: ['Grönlund–Backarna', 'Grinsbol–Åsterud', 'Botten–Rannsjön', 'Larssäter–Stor-Jangen', 'Berget–Bjurerud'],
+    pace: 0.96,
+    tier: 1,
+    long: true,
+  },
+  // Royal Rally of Scandinavia 2026: the Träfors shakedown first, then Lövhöjden, Stensjön and Bäckelid.
+  { id: 'vanerrallyt', name: 'Vänerrallyt', legs: ['Sanda–Ölmskog', 'Västana–Göranstorp', 'Sälsjön–Svartåna', 'Norenberg–Sten'], pace: 0.955, tier: 1, long: true },
   // Midnattssolsrallyt 2025 in its running order, each road once: Dremo (SS1), Kåretorp (SS2/4), Stocktorp (SS3/5), Älgsjötorp (SS10).
   {
     id: 'midsommarrallyt',

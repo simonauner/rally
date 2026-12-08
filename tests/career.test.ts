@@ -311,7 +311,7 @@ const CAR = 'Kvarn 240 GL';
     return before.length === 2 && before.every((x) => x.long && x.tier === c.tier) && !championshipUnlocked(allClasses, c) && !championshipUnlocked(one, c) && championshipUnlocked(both, c) && unlockHint(one, c) === `vinn ${before[1]!.name}`;
   });
   check('long championships: the third opens after the two earlier long ones in its class', thirdOk, third.map((c) => `${c.id} ← ${c.unlockedBy!.join('+')}`).join(', '));
-  check('long championships: paid per stage', win('varmlandsrallyt') === 34000 && win('vasterbottensrallyt') === 90000 && win('dalarnarallyt') === 113000, long.map((c) => `${c.id} ${win(c.id)}`).join(', '));
+  check('long championships: paid per stage', win('varmlandsrallyt') === 56500 && win('vasterbottensrallyt') === 90000 && win('dalarnarallyt') === 113000, long.map((c) => `${c.id} ${win(c.id)}`).join(', '));
 }
 
 // Class 2: unlocked by all class 1 championships, has its own parts, tighter thresholds and bigger prizes.

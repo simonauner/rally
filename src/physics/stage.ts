@@ -3,6 +3,8 @@ import { TYRE_GRIP, type SurfaceId, type TyreType } from './surfaces';
 import { ALGSJOTORP } from './real/algsjotorp';
 import { ANDERSVATTNET } from './real/andersvattnet';
 import { BACK } from './real/back';
+import { BACKELID } from './real/backelid';
+import { BJURERUD } from './real/bjurerud';
 import { BOCKHAMMAR } from './real/bockhammar';
 import { BOTVIDSTORP } from './real/botvidstorp';
 import { BYGDSILJUM } from './real/bygdsiljum';
@@ -12,6 +14,7 @@ import { DALVIK } from './real/dalvik';
 import { DREMO } from './real/dremo';
 import { GARDSJO } from './real/gardsjo';
 import { GODKARRA } from './real/godkarra';
+import { GRONLUND } from './real/gronlund';
 import { HEMLINGE } from './real/hemlinge';
 import { KARETORP } from './real/karetorp';
 import { KOLKSELE } from './real/kolksele';
@@ -1101,6 +1104,9 @@ export const FULL_STAGES: StageDef[] = [
   fullStage('Ormkärret i Rally Bergslagen 2026', ORMKARRET, false, '1.0.0'),
   fullStage('Botvidstorp i Rally Bergslagen 2026', BOTVIDSTORP, false, '1.0.0'),
   fullStage('Trugsbo i Rally Bergslagen 2026', TRUGSBO, false, '1.0.0'),
+  fullStage(`Grönlund ${ROYAL}`, GRONLUND, false, '1.0.0'),
+  fullStage(`Bjurerud ${ROYAL}`, BJURERUD, false, '1.0.0'),
+  fullStage(`Bäckelid ${ROYAL}`, BACKELID, false, '1.0.0'),
   fullStage('Dalvik i Nattkröken 2024', DALVIK, false, '1.0.0'),
   fullStage('Nya Larsbo i Nattkröken 2024', NYA_LARSBO, false, '1.0.0'),
   fullStage('Saxrönningen i Nattkröken 2024', SAXRONNINGEN, false, '1.0.0'),
