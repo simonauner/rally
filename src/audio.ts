@@ -207,7 +207,14 @@ const HENRY_TURBO: EngineSound = {
   turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.49, 0.45] },
   crackle: 5,
 };
-const HOSHI_TURBO: EngineSound = { ...RALLY_FOUR, turbo: { level: 0.09, hz: [1000, 9750], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 5 };
+/**
+ * The Hoshi's four, from two dyno pulls of the original from 3,000 to 6,500 rpm: the firing frequency's second and
+ * third harmonics at -9 and -11 dB, and orders 3 and 5, which the rally four hardly had, at -15 and -16; half orders
+ * 2.5 and 3.5 at -33 and -29. These values and a softer distortion come out so at full throttle, but for orders 0.5
+ * to 1.5, at -32 to -17 dB in the recordings, raised by ear to -15 to -12 dB for rumble like the other cars.
+ */
+const HOSHI_ORDERS = [0, 0.182, 0.276, 0.199, 1, 0.063, 0.239, 0.069, 0.416, 0.006, 0.188, 0.006, 0.276];
+const HOSHI_FOUR: EngineSound = { ...RALLY_FOUR, harmonic: (k) => HOSHI_ORDERS[k] ?? RALLY_FOUR.harmonic(k), drive: [0.25, 0.35] };
 
 /** Exported for the sound test page (sound.html), which tunes it live. */
 export const ENGINE_SOUND: Record<string, EngineSound> = {
@@ -227,12 +234,13 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // shortcut: the sound of the car it replaced (the Henry 1800 RS), the nearest engine measured: unblown too and
   // revving past 7,000; tune it by ear on sound.html.
   'Bayern 3 Sport': HENRY_1800,
-  // The Group A cars' turbos, tuned by ear on sound.html.
-  // shortcut: the road-going Henry and Hoshi sound like their Group A versions; give them muffled turbos once tuned by ear.
+  // The turbos, tuned by ear on sound.html.
+  // shortcut: the road-going Henry sounds like its Group A version; give it a muffled turbo once tuned by ear.
   'Henry 2.0 Turbo 4x4': HENRY_TURBO,
   'Henry 2.0 4x4 Rally': HENRY_TURBO,
-  'Hoshi 2.0 4WD': HOSHI_TURBO,
-  'Hoshi 2.0 4WD Rally': HOSHI_TURBO,
+  // The road Hoshi's turbo whistles softer and lower than the Group A car's, with a smaller blow-off.
+  'Hoshi 2.0 4WD': { ...HOSHI_FOUR, turbo: { level: 0.04, hz: [1000, 6950], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 4.3 },
+  'Hoshi 2.0 4WD Rally': { ...HOSHI_FOUR, turbo: { level: 0.055, hz: [1000, 8150], hiss: 0.165, blowoff: [0.33, 0.2] }, crackle: 5 },
   'Volpe 2.0 Turbo 16V Rally': { ...RALLY_FOUR, turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.51, 0.4] }, crackle: 5 },
   'Brenner 5T Coupé Rally': FIVE,
   'Sora 2.0 Turbo': BOXER,
@@ -241,8 +249,14 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // third harmonics at -21 and -27 dB and half orders at -28 to -40 dB. On the road the once-per-rev rumble (order 1)
   // is at -12 dB, on the dyno below -45; it keeps the road's. These values and a softer distortion come out at the
   // two recordings' mean at full throttle, within 5 dB.
-  // shortcut: the Hoshi's turbo until this one's is tuned by ear on sound.html.
-  'Arashi III 2.0 Turbo': { ...HOSHI_TURBO, harmonic: (k) => ARASHI_ORDERS[k] ?? BIG_FOUR.harmonic(k), drive: [0.25, 0.35] },
+  // shortcut: the Hoshi's first turbo until this one's is tuned by ear on sound.html.
+  'Arashi III 2.0 Turbo': {
+    ...RALLY_FOUR,
+    harmonic: (k) => ARASHI_ORDERS[k] ?? BIG_FOUR.harmonic(k),
+    drive: [0.25, 0.35],
+    turbo: { level: 0.09, hz: [1000, 9750], hiss: 0.165, blowoff: [0.22, 0.4] },
+    crackle: 5,
+  },
   // Modern road car: a muffled turbo.
 };
 
