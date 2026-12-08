@@ -262,9 +262,12 @@ MEASURED = {
     'backlight_lower': ('top', [(0.615, -1.703), (0.58, -1.708), (0.50, -1.712), (0.40, -1.73), (0.30, -1.74),
                                 (0.20, -1.744), (0.10, -1.746), (-0.02, -1.746)]),
     # The foot of the C-pillar, from its foot on the belt in across the pillar's foot to the rear screen's lower
-    # corner (a crease 2 cm deep at z = -1.65 to -1.70).
-    'c_foot': ('top', [(C_FOOT[0], C_FOOT[2]), (0.70, -1.595), (0.675, -1.63), (0.653, -1.66), (0.632, -1.688),
-                       (0.615, -1.703)]),
+    # corner. No seam on the car (PLACED; the roof and the deck meet on it without a gap): it runs a centimetre
+    # outside the foot of the moulding round the rear screen, which stands 2 cm proud, and crosses the moulding
+    # square at the screen's corner. Run along the moulding's flank, the deck could not follow it and lay 17 mm
+    # under the roof there.
+    'c_foot': ('top', [(C_FOOT[0], C_FOOT[2]), (0.70, -1.595), (0.680, -1.625), (0.666, -1.650), (0.658, -1.672),
+                       (0.648, -1.688), (0.636, -1.701), (0.624, -1.712), (0.615, -1.703)]),
     # The boot lid's side line on the deck and its front edge, a step 2 cm down from the strip under the rear
     # screen. The side line is PLACED: the deck has no line, and this one is the line down the rear face
     # ('lid_side_rear') carried straight forwards.
@@ -461,7 +464,7 @@ class Pillar:
 
 
 made += panel(Pillar(source, seams['screen_upper'], seams['gutter']), seams, 'body_roof', 'paint', 'top',
-              [[(0.0, -1.40), (0.0, 0.30)], 'screen_upper', 'pillar_top', 'gutter', 'c_foot', '-backlight_upper'], mirror=True,
+              [[(0.0, -1.40), (0.0, 0.30)], 'screen_upper', 'pillar_top', 'gutter', ('c_foot', 0.0, 0.004), '-backlight_upper'], mirror=True,
               tolerance=0.002, limit=1300, picture=picture('roof'))
 # The rear screen, seen from above (it leans 40 degrees).
 made += panel(source, seams, 'body_backlight', 'glass', 'top',
@@ -474,7 +477,7 @@ made += panel(source, seams, 'body_cowl', 'paint', 'top',
 # The deck round the boot lid, seen from above: its left half, the strip between the rear screen and the lid
 # and the rear wing's top from the C-pillar's foot to the tail, out to where it rolls over to the flank.
 made += panel(source, seams, 'body_deck', 'paint', 'top',
-              [[(0.0, -1.80), (0.0, -1.70)], '-backlight_lower', '-c_foot', '-tail_top', '-boot_side',
+              [[(0.0, -1.80), (0.0, -1.70)], '-backlight_lower', ('-c_foot', 0.0, 0.004), '-tail_top', '-boot_side',
                ('-boot_front', 0.002, 0.025)], mirror=True, limit=700, picture=picture('deck'))
 # The boot lid, seen from behind and above: its left half, one part from its front edge on the deck over the roll
 # at its rear edge and down the rear face to the tail lamps. Its lower edge is a lip that stands 4 cm proud of the
@@ -553,8 +556,11 @@ for colour, round_it in (('tail', ['tail_lamp_inner', 'tail_lamp_low', '-tail_la
                   joins=False, limit=60)
 joined(made)
 
-for point in (A_FOOT, SCREEN_CORNER, C_FOOT, BONNET_CORNER):
+for point in (A_FOOT, SCREEN_CORNER, BONNET_CORNER):
     met(made, point)
+# At the C-pillar's foot the deck's and the rear wing's corners end 15 and 23 mm off, on the drop from the belt to
+# the flank, which neither panel's view takes well: within the usual reach the corner stayed open.
+met(made, C_FOOT, reach=0.026)
 
 # What follows is not cast from the source: plain shapes laid on the panels where the source's own are too small
 # or uneven to follow (mouldings, handles, the grille's bars), and where it has nothing to measure (the car's
