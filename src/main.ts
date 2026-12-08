@@ -50,7 +50,7 @@ import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
 import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
-import { buildStage, tileCuller } from './render/stage';
+import { stageSteps, tileCuller } from './render/stage';
 import { applyLight, BAR_REACH, cascadedShadows, Headlights, LIGHTS } from './render/lighting';
 import { applyWeather, Precipitation } from './render/weather';
 import { Lightning } from './render/lightning';
@@ -423,8 +423,17 @@ async function main() {
   await loading.status(t('Bygger vägen…', 'Building the road…'));
   const stage = new Stage(stageDef);
   stage.weather = weather;
-  await loading.status(t('Bygger landskapet…', 'Building the landscape…'));
-  const stageGroup = buildStage(stage);
+  const steps = stageSteps(stage);
+  let built: IteratorResult<number, THREE.Group>;
+  // Redrawn at most four times a second: every redraw waits for a frame, which would add up over the stage's tiles.
+  let drawn = -Infinity;
+  while (!(built = steps.next()).done) {
+    if (performance.now() - drawn < 250) continue;
+    const pct = Math.round(built.value * 100);
+    await loading.status(t(`Bygger landskapet… ${pct} %`, `Building the landscape… ${pct}%`));
+    drawn = performance.now();
+  }
+  const stageGroup = built.value;
   scene.add(stageGroup);
   const cullTiles = tileCuller(stageGroup);
   const light = LIGHTS[stage.def.light ?? 'day'];

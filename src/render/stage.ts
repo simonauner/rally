@@ -34,6 +34,8 @@ const DECIDUOUS = 0.45;
 const WINTER_FOREST = 0xf2f5f7;
 const BANK_SHADE = 0xaab9cd;
 const STEP = 0.75;
+/** The share of `stageSteps`' time spent on the corridor's ground (measured on Grinsbol), for its progress. */
+const GROUND = 0.9;
 /** The corridor's grid is visited in blocks of this many cells a side, and only the blocks near the road. */
 const BLOCK = 32;
 /** The corridor's ground is one mesh per tile of this many blocks a side (192 m), so the ones out of sight are culled. */
@@ -66,6 +68,15 @@ const EDGE_WINTER = [0xc9d6d0, 0xb4c7bd, 0xdbe3e4, 0x9fb5a8];
  * switch to a band along the spline if stages start getting hairpins.
  */
 export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Group {
+  const steps = stageSteps(stage, parts);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** `buildStage` in steps, yielding how far it has come (0–1) between them so a loading screen can show it. */
+export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator<number, THREE.Group> {
   const keep = (s: number) => !parts || parts.some(([a, b]) => s >= a && s <= b);
   const group = new THREE.Group();
   let minX = Infinity;
@@ -121,7 +132,9 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
   const tiles = new Set<number>();
   near.forEach((n, v) => n && tiles.add(Math.floor(Math.floor(v / nbx) / TILE_BLOCKS) * ntx + Math.floor((v % nbx) / TILE_BLOCKS)));
   const index = new Int32Array(W * W);
+  let done = 0;
   for (const tile of tiles) {
+    yield GROUND * (done++ / tiles.size);
     const i0 = (tile % ntx) * T - 1;
     const j0 = Math.floor(tile / ntx) * T - 1;
     index.fill(-1);
@@ -175,6 +188,7 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
     group.add(ground);
   }
 
+  yield GROUND;
   group.add(buildTracks(stage));
   group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, forest, keep));
 
