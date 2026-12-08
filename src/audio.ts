@@ -184,6 +184,9 @@ const ARASHI_ORDERS = [0, 0.018, 0.27, 0.056, 1, 0.042, 0.079, 0.033, 0.092, 0.0
  */
 const VOLPE_ORDERS = [0, 0.208, 0.311, 0.267, 1, 0.21, 0.264, 0.172, 0.197, 0.006, 0.072, 0.006, 0.035];
 
+/** The Bayern's harmonics (order k/2), see its entry in ENGINE_SOUND. */
+const BAYERN_ORDERS = [0, 0.211, 0.295, 0.266, 1, 0.414, 0.195, 0.433, 0.375, 0.006, 0.187, 0.006, 0.137];
+
 /** The turbo's sound at this boost: the factory one, blended towards the big one as the boost is raised. */
 function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
   const a = es.turbo;
@@ -242,9 +245,12 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
     rasp: [0.15, 0.2, 0.25],
     cam: { rpm: 6000, intake: 2, rasp: 1.3, drive: 0.25, harmonic: (k) => KAZE_WILD[k] ?? SMALL_FOUR.harmonic(k) },
   },
-  // shortcut: the sound of the car it replaced (the Henry 1800 RS), the nearest engine measured: unblown too and
-  // revving past 7,000; tune it by ear on sound.html.
-  'Bayern 3 Sport': HENRY_1800,
+  // The Henry 1800's rasp and intake howl, unblown and revving past 7,000, with a note of its own: three dyno pulls
+  // of the original, 3,000 to 7,500 rpm, have half orders 2.5 and 3.5 at -10 and -9 dB of the firing frequency, a
+  // hard warble the Henry hardly has (-45), its second and third harmonics at -10 and -16 and orders 3 and 5 at -23
+  // and -16. These values come out so at full throttle, but for orders 0.5 to 1.5, at -39 to -24 dB in the
+  // recordings, raised by ear to -15 to -12 dB for rumble.
+  'Bayern 3 Sport': { ...HENRY_1800, harmonic: (k) => BAYERN_ORDERS[k] ?? HENRY_1800.harmonic(k) },
   // The turbos, tuned by ear on sound.html.
   // shortcut: the road-going Henry sounds like its Group A version; give it a muffled turbo once tuned by ear.
   'Henry 2.0 Turbo 4x4': HENRY_TURBO,
