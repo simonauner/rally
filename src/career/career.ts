@@ -101,6 +101,11 @@ const WORKS = new Set(CARS.filter((m) => m.livery).map((m) => m.make().name));
 export const isWorks = (car: string) => WORKS.has(car);
 const fits = (u: Upgrade, p: CarParams) => !isWorks(p.name) && (u.fits?.(p) ?? true);
 
+/** A freer exhaust: `loud` more for the sound, and a new tailpipe if the part is a whole system. */
+const louder = (p: CarParams, loud: number, tip?: 'sport' | 'race') => {
+  p.exhaust = { loud: (p.exhaust?.loud ?? 0) + loud, tip: tip ?? p.exhaust?.tip };
+};
+
 /** Removes mass and inertia in the same proportion. */
 const lighten = (p: CarParams, kg: number) => {
   const k = (p.mass - kg) / p.mass;
@@ -143,8 +148,16 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Sportavgassystem',
     price: 2000,
-    effect: t('+4 % vridmoment över 3 500 rpm', '+4% torque above 3,500 rpm'),
-    apply: (p) => torque(p, (rpm) => (rpm >= 3500 ? 1.04 : 1.01)),
+    effect: t(
+      '+4 % vridmoment över 3 500 rpm, turbon laddar 10 % snabbare. Grövre ljud och större slutrör',
+      '+4% torque above 3,500 rpm, the turbo spools 10% faster. A deeper note and a bigger tailpipe',
+    ),
+    apply: (p) => {
+      torque(p, (rpm) => (rpm >= 3500 ? 1.04 : 1.01));
+      // Less back pressure behind the turbine.
+      if (turbo(p)) tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.9 });
+      louder(p, 0.5, 'sport');
+    },
   },
   {
     tier: 1,
@@ -153,8 +166,25 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Racekatalysator',
     price: 1500,
-    effect: t('+3 % vridmoment över 3 500 rpm', '+3% torque above 3,500 rpm'),
-    apply: (p) => torque(p, (rpm) => (rpm >= 3500 ? 1.03 : 1)),
+    effect: t('+3 % vridmoment över 3 500 rpm. Lite mer ljud', '+3% torque above 3,500 rpm. A little louder'),
+    apply: (p) => {
+      torque(p, (rpm) => (rpm >= 3500 ? 1.03 : 1));
+      louder(p, 0.2);
+    },
+  },
+  {
+    tier: 1,
+    id: 'headers1',
+    sponsor: { name: 'Rörkröken', fg: '#ffffff', bg: '#e8902a' },
+    group: 'Motor',
+    name: 'Sportgrenrör',
+    price: 2500,
+    effect: t('+5 % vridmoment över 4 000 rpm, −2 % under 2 500. Lite mer ljud', '+5% torque above 4,000 rpm, −2% below 2,500. A little louder'),
+    fits: (p) => !turbo(p),
+    apply: (p) => {
+      torque(p, (rpm) => (rpm >= 4000 ? 1.05 : rpm < 2500 ? 0.98 : 1));
+      louder(p, 0.2);
+    },
   },
   {
     tier: 1,
@@ -580,6 +610,68 @@ export const UPGRADES: Upgrade[] = [
   },
   {
     tier: 2,
+    id: 'exhaust2',
+    sponsor: { name: 'DÅNA', fg: '#f2d22e', bg: '#1b1b1b' },
+    group: 'Motor',
+    name: 'Tävlingsavgassystem',
+    price: 5000,
+    effect: t(
+      'Sugmotor: +5 % vridmoment över 4 000 rpm, −2 % under 2 500. Turbo: +3 % över 3 500 rpm och laddar 15 % snabbare. Rått ljud och grovt slutrör',
+      'Naturally aspirated: +5% torque above 4,000 rpm, −2% below 2,500. Turbo: +3% above 3,500 rpm and spools 15% faster. A raw note and a big tailpipe',
+    ),
+    apply: (p) => {
+      if (turbo(p)) {
+        torque(p, (rpm) => (rpm >= 3500 ? 1.03 : 1));
+        tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.85 });
+      } else torque(p, (rpm) => (rpm >= 4000 ? 1.05 : rpm < 2500 ? 0.98 : 1));
+      louder(p, 0.6, 'race');
+    },
+  },
+  {
+    tier: 2,
+    id: 'racecat2',
+    sponsor: { name: 'Kattvik', fg: '#1b1b1b', bg: '#f2d22e' },
+    group: 'Motor',
+    name: 'Racekatalysator',
+    price: 3500,
+    effect: t('+3 % vridmoment över 3 500 rpm. Lite mer ljud', '+3% torque above 3,500 rpm. A little louder'),
+    apply: (p) => {
+      torque(p, (rpm) => (rpm >= 3500 ? 1.03 : 1));
+      louder(p, 0.2);
+    },
+  },
+  {
+    tier: 2,
+    id: 'headers2',
+    sponsor: { name: 'Rörkröken', fg: '#ffffff', bg: '#e8902a' },
+    group: 'Motor',
+    name: 'Tävlingsgrenrör',
+    price: 6000,
+    effect: t('+6 % vridmoment mellan 4 500 och 7 500 rpm. Lite mer ljud', '+6% torque between 4,500 and 7,500 rpm. A little louder'),
+    fits: (p) => !turbo(p),
+    apply: (p) => {
+      torque(p, (rpm) => (rpm >= 4500 && rpm <= 7500 ? 1.06 : 1));
+      louder(p, 0.2);
+    },
+  },
+  {
+    tier: 2,
+    id: 'downpipe',
+    sponsor: { name: 'Nedåt', fg: '#ffffff', bg: '#2f7d4f' },
+    group: 'Motor',
+    name: 'Nedrör',
+    price: 5000,
+    effect: t('Laddtrycket byggs upp 20 % snabbare och +3 % vridmoment över 3 000 rpm. Lite mer ljud', 'Boost builds 20% faster and +3% torque above 3,000 rpm. A little louder'),
+    // The Sora gets its equal-length headers instead.
+    fits: (p) => turbo(p) && p.name !== 'Sora 2.0 Turbo',
+    apply: (p) => {
+      torque(p, (rpm) => (rpm >= 3000 ? 1.03 : 1));
+      tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.8 });
+      louder(p, 0.2);
+    },
+  },
+  {
+    tier: 2,
     id: 'flywheel',
     sponsor: { name: 'Svänga', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Motor',
@@ -870,6 +962,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => {
       torque(p, (rpm) => (rpm >= 3000 && rpm <= 5000 ? 1.06 : 1));
       tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.8 });
+      louder(p, 0.2);
     },
   },
   {

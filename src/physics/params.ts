@@ -65,6 +65,11 @@ export interface CarParams {
   protection?: { ground?: number; wheels?: number };
   /** A light bar on the roof (a career part); it shines while the roof is whole, so a front hit doesn't put it out. */
   lightBar?: boolean;
+  /**
+   * A freer exhaust (career parts), for the sound and the model only: `loud` adds up over the parts (0 is the
+   * factory exhaust, ~1 a full system), and `tip` is the tailpipe a new exhaust system ends in.
+   */
+  exhaust?: { loud: number; tip?: 'sport' | 'race' };
 }
 
 /** Colours and scale angles for cars with their own instrument panel; without it the dial is black with white numbers. */
