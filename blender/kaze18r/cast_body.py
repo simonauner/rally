@@ -498,6 +498,15 @@ for corner in ((('hatch_low', -1), ('lamp_top', 0), ('lamp_low', 0)),):
     at = np.mean([seams[name][end] for name, end in corner], axis=0)
     for name, end in corner:
         seams[name][end] = at
+# The hatch's lower edge between the lamps is one straight groove, but in the middle (x < 0.10) the source has the
+# handle's recess under it, and the groove's height dips into that: the hatch's edge stood out over the rear
+# panel there and the line bulged. There it is levelled: it lies under the hatch's face 3 cm above it (clear of the
+# recess) by as much as it does beside the recess.
+_low = seams['hatch_low']
+_above = seam(deck, REAR_VIEW, [(x, 0.295) for x in np.linspace(0.0, 0.17, 18)], corners=True, tolerance=SEAM)
+_back = np.interp(_low[:, 0], _above[:, 0], _above[:, 1])
+_beside, _recess = (_low[:, 0] > 0.10) & (_low[:, 0] < 0.16), _low[:, 0] < 0.10
+_low[_recess, 1] = _back[_recess] + np.mean(_low[_beside, 1] - _back[_beside])
 # The seams that are parts of a measured one. The paint's edge over the side windows (`window_top`) is the roof
 # rail's as far back as the cut across the C-pillar (z = -1.15), the quarter panel's from there on round the
 # quarter window, and the quarter window's black frame's from the post between the windows on. The foot of the
@@ -624,11 +633,13 @@ made += panel(deck, seams, 'body_quarter', 'paint', QUARTER_VIEW,
               ['sill_rear', 'door_rear', '-quarter_edge', '=cpillar_top', 'hatch_side', 'hatch_rear', 'lamp_top', 'lamp_tip',
                'rear_corner', 'rear_bumper_top', '~-arch_rear'], pair=True, sunk=0.015, limit=1000)
 # The hatch: its glass, seen from above, as the source has it; and its painted part, seen from behind and above,
-# from the glass back over its rear edge and down its rear face to the tail lamps and the seam between them.
+# from the glass back over its rear edge and down its rear face to the tail lamps and the seam between them. The
+# lamps lie up to 8 mm under its face: its edge along them goes 12 mm down, onto the lamp's rim.
 made += panel(deck, seams, 'body_hatch', 'glass', 'top', ['hatch_top', 'hatch_side', 'hatch_glass', [(0.0, -2.08), (0.0, -1.10)]],
               mirror=True, rolled=False, without=['hatch_knob'], limit=800)
 made += panel(deck, seams, 'body_hatch', 'paint', BOOT_VIEW,
-              ['~-hatch_glass', 'hatch_side', 'hatch_rear', '-lamp_top', '-hatch_low', [(0.0, -1.56), (0.0, -1.07)]],
+              ['~-hatch_glass', 'hatch_side', 'hatch_rear', ('-lamp_top', 0.002, 0.012), '-hatch_low',
+               [(0.0, -1.56), (0.0, -1.07)]],
               mirror=True, without=['hatch_notch'], limit=1000)
 # The rear panel, unrolled round the rear corners: its left half, under the hatch and the tail lamp, over the
 # bumper, round to the quarter panel's rear edge.
@@ -710,6 +721,10 @@ for name, end in (('door_rear', 0), ('door_rear', -1), ('door_front', 0), ('door
                   ('arch_rear', -1), ('rail', -1), ('screen_side', 0), ('screen_side', -1)):
     x, y, z = seams[name][end]
     met(made, (x, z, -y))
+# The middle of the hatch's lower edge, where its two halves meet the rear panel's: the hatch's rolled edge ends
+# 13 mm from the seam there, past met()'s usual reach, and the corner was open.
+x, y, z = seams['hatch_low'][0]
+met(made, (x, z, -y), reach=0.015)
 
 # What follows is not cast from the source: plain shapes laid on the panels where the source's own are too small
 # to follow (handles, wipers, the plates), the mirrors, which stand free and are measured as sections, the wheel,
