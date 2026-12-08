@@ -46,7 +46,13 @@ These are the defaults. Every key but Esc and F1 (left out of the list, like the
 `src/keybinds.ts`): Edit, click the field and press the keys (up to four), then Save. The bindings are saved in the
 browser (`rally.keys`); a key bound to another action moves over.
 
-Gamepad: left stick, RT/LT, A = handbrake. The tuning panel (F1) tunes the car while you drive; it is left out of the career, the weekly challenge and Party.
+Gamepad: left stick, RT/LT, A = handbrake.
+
+Touch (phones and tablets, `src/touch.ts`): asked once when a stage has loaded on a touch screen, and switched in
+Settings. Held in landscape, the left thumb steers on a sideways slider, the right thumb pushes up for throttle and down
+to brake (each slider centres where the thumb lands), and a hold in the middle of the screen is the handbrake. Buttons at
+the top open the menu, change the camera and put the car back on the road. Held upright, a prompt asks to turn the phone;
+the countdown waits for it, and turning it upright mid-run opens the pause menu. The tuning panel (F1) tunes the car while you drive; it is left out of the career, the weekly challenge and Party.
 
 ## Menus
 

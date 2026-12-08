@@ -10,6 +10,7 @@ import { CoDriver } from './codriver';
 import { settings, showSettings, showWelcome } from './settings';
 import { newsHtml } from './news';
 import { Controls } from './input';
+import { portrait, touchCapable, TouchControls } from './touch';
 import { applause, showLoading, showMenu } from './menu';
 import { perfPanel } from './perf';
 import { watchResolution } from './resolution';
@@ -464,6 +465,29 @@ async function main() {
   const view = { vectors: false }; // the F3/GUI toggle, independent of F1 debug mode
 
   const controls = new Controls();
+  const touch = new TouchControls();
+  controls.touch = touch;
+  touch.enable(touchCapable() && settings.touch === true);
+  /** Whether there is no question about touch controls left to ask; the countdown waits for the answer. */
+  let touchAsked = photoAt !== null || !touchCapable() || settings.touch !== null;
+  /** Asked once the stage is on screen, the first time on a touch screen; the answer is kept and can be changed in Settings. */
+  const askTouch = async () => {
+    const on = await showMenu<boolean>({
+      title: t('Touchkontroller?', 'Touch controls?'),
+      body: t(
+        'Vill du köra med kontroller på skärmen? Håll telefonen på sidan: vänster tumme styr åt sidorna, höger tumme gasar uppåt och bromsar nedåt, och ett tryck mitt på skärmen drar handbromsen. Det går att ändra under Inställningar.',
+        'Do you want to drive with on-screen controls? Hold the phone on its side: the left thumb steers sideways, the right thumb pushes up for throttle and down to brake, and a touch in the middle of the screen pulls the handbrake. You can change it in Settings.',
+      ),
+      items: [
+        { label: t('Ja, touchkontroller', 'Yes, touch controls'), value: true },
+        { label: t('Nej, tangentbord eller handkontroll', 'No, keyboard or gamepad'), value: false },
+      ],
+    });
+    settings.touch = on;
+    touch.enable(on);
+    if (on) TouchControls.goFullscreen();
+    touchAsked = true;
+  };
   const hud = new Hud();
   const sound = new Sound();
 
@@ -889,6 +913,7 @@ async function main() {
         await showSettings(false);
         car.assists.steerAssist = settings.steerAssist;
         car.assists.tc = settings.tc;
+        touch.enable(touchCapable() && settings.touch === true);
         continue;
       }
       if (c === 'controls') {
@@ -926,6 +951,8 @@ async function main() {
     const frameDt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
     perf?.begin();
+    // The sliders hide behind the menus and the finish screen.
+    touch.setVisible(!paused && !finishShown && !retired);
     // A party keeps running behind its menu: the others are driving and the clock is shared.
     if (paused && !race) {
       pipeline.render();
@@ -934,6 +961,8 @@ async function main() {
     // After the finish the autopilot steers; the finish screen takes over the keys when shown.
     const finished = timer.state === 'finished';
     if (controls.wasAction('menu') && !finishShown) void pause();
+    // Turned upright mid-run: the sliders are gone under the rotate prompt, so stop rather than drive blind.
+    else if (touch.on && portrait() && goAt !== null && !paused && !finishShown && !retired) void pause();
 
     // Sim time, so a pause doesn't wait the hold out.
     holdLeft = Math.max(0, holdLeft - frameDt);
@@ -965,7 +994,8 @@ async function main() {
       }
     }
 
-    if (goAt === null && intro === 1 && document.hasFocus()) goAt = now + COUNT_DELAY_MS + COUNTDOWN_MS;
+    // On a touch screen the countdown also waits for the touch question and, with the controls on, for landscape.
+    if (goAt === null && intro === 1 && document.hasFocus() && touchAsked && !(touch.on && portrait())) goAt = now + COUNT_DELAY_MS + COUNTDOWN_MS;
     const left = goAt === null ? Infinity : goAt - now;
     const driver = controls.sample(frameDt);
     // During the countdown the driver can rev with the clutch down; at GO it bites (an automatic goes into drive).
@@ -1103,8 +1133,11 @@ async function main() {
     perf?.end();
     // The first frame is drawn: on the start line.
     if (hideLoading) race?.ready();
+    const firstFrame = !!hideLoading;
     hideLoading?.();
     hideLoading = null;
+    // After the loading screen is gone, since both use the menu's panel.
+    if (firstFrame && !touchAsked) void askTouch();
     (window as unknown as { __afterRender?: () => void }).__afterRender?.();
   });
 }

@@ -1,9 +1,12 @@
 import type { Input } from './physics/car';
 import { actionOf, keysFor, type Action } from './keybinds';
 import './gamepad';
+import type { TouchControls } from './touch';
 
-/** Keyboard and gamepad. Ramps make keys softer than on/off. */
+/** Keyboard, gamepad and touch. Ramps make keys softer than on/off. */
 export class Controls {
+  /** The on-screen sliders, when the race view has them; a thumb on them overrides the keys like the gamepad does. */
+  touch: TouchControls | null = null;
   private keys = new Set<string>();
   private pressed = new Set<string>();
   private throttle = 0;
@@ -60,6 +63,14 @@ export class Controls {
       const ax = dead(pad.axes[0] ?? 0);
       if (ax !== 0) steerT = -ax;
       if (pad.buttons[0]?.pressed) handbrake = 1;
+    }
+
+    const touch = this.touch?.sample();
+    if (touch) {
+      if (touch.throttle) throttleT = touch.throttle;
+      if (touch.brake) brakeT = touch.brake;
+      if (touch.steer) steerT = touch.steer;
+      if (touch.handbrake) handbrake = 1;
     }
 
     const ramp = (cur: number, target: number, up: number, down: number) =>
