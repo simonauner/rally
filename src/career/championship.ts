@@ -163,33 +163,37 @@ const LATE_CAR_WINS: Record<string, number> = {
   'Hoshi 2.0 4WD': 3,
   'Sora 2.0 Turbo': 6,
   'Arashi III 2.0 Turbo': 6,
-  'Volpe 2.0 Turbo 16V Rally': 6,
-  'Brenner 5T Coupé Rally': 6,
+  'Volpe 2.0 Turbo 16V Rally': 2,
+  'Brenner 5T Coupé Rally': 2,
   'Henry 2.0 4x4 Rally': 6,
   'Hoshi 2.0 4WD Rally': 6,
 };
 /** The rally-built ones among them, whose wins must all be on hard. */
 const HARD_WIN_CARS = ['Volpe 2.0 Turbo 16V Rally', 'Brenner 5T Coupé Rally', 'Henry 2.0 4x4 Rally', 'Hoshi 2.0 4WD Rally'];
+/** The ones among them that count only long class 2 championships; the others count only the regular ones. */
+const LONG_WIN_CARS = ['Volpe 2.0 Turbo 16V Rally', 'Brenner 5T Coupé Rally'];
 const lateCarDifficulties = (car: string): Difficulty[] => (HARD_WIN_CARS.includes(car) ? ['hard'] : ['medium', 'hard']);
 
-/** How many class 2 championships are won on one of the difficulties. */
-const tier2WonOn = (career: CareerState, difficulties: Difficulty[]) =>
-  CHAMPIONSHIPS.filter((c) => c.tier === 2 && difficulties.some((d) => hasWon(career, c, d))).length;
+/** How many class 2 championships, long or regular, are won on one of the difficulties. */
+const tier2WonOn = (career: CareerState, difficulties: Difficulty[], long: boolean) =>
+  CHAMPIONSHIPS.filter((c) => c.tier === 2 && !!c.long === long && difficulties.some((d) => hasWon(career, c, d))).length;
 
 /**
  * Whether the dealer sells the car: the class must be unlocked, the 240 Turbo and the Corbeau require a championship won, the late cars require three or six class 2
- * championships won on medium or hard, and the rally-built ones six on hard.
+ * championships won on medium or hard, the rally-built ones six on hard and the Volpe and Brenner two long ones on hard.
  */
 export const carUnlocked = (career: CareerState, car: string) =>
   devUnlock ||
   (tierUnlocked(career, tierOf(car)) &&
   (!FIRST_WIN_CARS.includes(car) || CHAMPIONSHIPS.some((c) => hasWon(career, c))) &&
-  tier2WonOn(career, lateCarDifficulties(car)) >= (LATE_CAR_WINS[car] ?? 0));
+  tier2WonOn(career, lateCarDifficulties(car), LONG_WIN_CARS.includes(car)) >= (LATE_CAR_WINS[car] ?? 0));
 
 /** What unlocks the car, for the dealer's button. */
 export const carUnlockHint = (car: string) =>
   LATE_CAR_WINS[car]
-    ? HARD_WIN_CARS.includes(car)
+    ? LONG_WIN_CARS.includes(car)
+      ? t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 lång på svår`, `Win ${LATE_CAR_WINS[car]} long class 2 championships on hard`)
+      : HARD_WIN_CARS.includes(car)
       ? t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 på svår`, `Win ${LATE_CAR_WINS[car]} class 2 championships on hard`)
       : t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 på medel`, `Win ${LATE_CAR_WINS[car]} class 2 championships on medium`)
     : FIRST_WIN_CARS.includes(car)
@@ -201,7 +205,10 @@ export const carUnlockHint = (car: string) =>
 /** The dealer's cars grouped by what unlocks them, in the order a career gets there. */
 export const unlockSteps = () => {
   const rank = (car: string) =>
-    tierOf(car) * 100 + (LATE_CAR_WINS[car] ?? 0) * 2 + Number(HARD_WIN_CARS.includes(car) || FIRST_WIN_CARS.includes(car));
+    tierOf(car) * 100 +
+    (LATE_CAR_WINS[car] ?? 0) * 2 +
+    Number(HARD_WIN_CARS.includes(car) || FIRST_WIN_CARS.includes(car)) +
+    Number(LONG_WIN_CARS.includes(car)) * 50;
   const steps = new Map<string, string[]>();
   for (const car of Object.keys(CAR_PRICES).sort((a, b) => rank(a) - rank(b))) {
     const goal = carUnlockHint(car);

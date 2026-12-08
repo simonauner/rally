@@ -330,10 +330,10 @@ const CAR = 'Kvarn 240 GL';
   check(
     'unlock steps: every car once, each step with one rule and one class',
     steps.flatMap((s) => s.cars).sort().join() === Object.keys(CAR_PRICES).sort().join() &&
-      steps.map((s) => tierOf(s.cars[0]!)).join('') === '112222' &&
+      steps.map((s) => tierOf(s.cars[0]!)).join('') === '1122222' &&
       steps.every((s) => s.cars.every((car) => tierOf(car) === tierOf(s.cars[0]!))) &&
       steps[0]!.cars.join() === 'Kvarn 240 GL,Ljung 1600 S' &&
-      steps.at(-1)!.goal.endsWith('på svår'),
+      steps.at(-1)!.goal.endsWith('lång på svår'),
     steps.map((s) => s.goal).join(' | '),
   );
   check("unlock hint: the dealer's count opens class 2", carUnlocked(wins(needed), 'Kaze 1.8 R') && !carUnlocked(wins(needed - 1), 'Kaze 1.8 R'), hint);
@@ -344,7 +344,10 @@ const CAR = 'Kvarn 240 GL';
   const [H, HO, GA] = ['Henry 2.0 Turbo 4x4', 'Hoshi 2.0 4WD', 'Henry 2.0 4x4 Rally'];
   check('late cars: the road-going Henry and Hoshi after three class 2 championships on medium or hard', carUnlocked(allOne, 'Bayern 3 Sport') && !carUnlocked(allOne, H) && !carUnlocked(harder(2), HO) && !carUnlocked(allTwo, H) && carUnlocked(harder(3), H) && carUnlocked(harder(3), HO) && !carUnlocked(harder(3), GA) && !carUnlocked(almost, HO), `${tier2.length} championships in class 2`);
   check('late cars: Sora and Arashi after six', carUnlocked(allTwoHarder, 'Arashi III 2.0 Turbo') && !carUnlocked(harder(5), 'Arashi III 2.0 Turbo') && !carUnlocked(harder(5), 'Sora 2.0 Turbo') && !carUnlocked(withWin(harder(5), tier2[5]!, 'easy'), 'Sora 2.0 Turbo') && carUnlocked(allTwoHarder, 'Sora 2.0 Turbo') && carUnlockHint('Sora 2.0 Turbo').includes('6'), carUnlockHint('Sora 2.0 Turbo'));
-  check('late cars: the rally-built ones after six on hard', ['Volpe 2.0 Turbo 16V Rally', 'Brenner 5T Coupé Rally', GA, 'Hoshi 2.0 4WD Rally'].every((car) => !carUnlocked(allTwoHarder, car) && !carUnlocked(hard(5), car) && carUnlocked(hard(6), car) && isWorks(car)) && carUnlockHint(GA).endsWith('på svår') && !carUnlockHint(H).endsWith('på svår'), carUnlockHint(GA));
+  check('late cars: the rally-built Henry and Hoshi after six on hard', [GA, 'Hoshi 2.0 4WD Rally'].every((car) => !carUnlocked(allTwoHarder, car) && !carUnlocked(hard(5), car) && carUnlocked(hard(6), car) && isWorks(car)) && carUnlockHint(GA).endsWith('på svår') && !carUnlockHint(H).endsWith('på svår'), carUnlockHint(GA));
+  const long2 = CHAMPIONSHIPS.filter((c) => c.tier === 2 && c.long);
+  const longHard = (n: number, base = hard(6)) => long2.slice(0, n).reduce((c, ch) => withWin(c, ch, 'hard'), base);
+  check('late cars: the Volpe and Brenner after two long class 2 championships on hard', ['Volpe 2.0 Turbo 16V Rally', 'Brenner 5T Coupé Rally'].every((car) => !carUnlocked(hard(6), car) && !carUnlocked(longHard(1), car) && !carUnlocked(long2.reduce((c, ch) => withWin(c, ch, 'medium'), hard(6)), car) && carUnlocked(longHard(2), car) && carUnlocked(longHard(2, allOne), car) && isWorks(car) && carUnlockHint(car).endsWith('lång på svår')) && !carUnlocked(longHard(2, allOne), GA), carUnlockHint('Brenner 5T Coupé Rally'));
   const names = CARS.map((m) => m.make().name);
   check('class 2: ten cars', names.filter((n) => tierOf(n) === 2).length === 10 && names.every((n) => tierOf(n) === 1 || tierOf(n) === 2), names.map((n) => `${n} ${tierOf(n)}`).join(', '));
   const T2 = 'Henry 2.0 Turbo 4x4';
