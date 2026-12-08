@@ -25,12 +25,16 @@ bonnet scoop, a light pod) gets a panel or a skin of its own. The part names the
 
 **Bonnet** — `'top'`, `mirror=True`: rear edge, side shut line, front edge, the middle line. The rear edge and
 the front corner were drawn by the user (the source has a faint arc and two sides a centimetre apart). The front
-edge is a brink over the grille: seam 5 mm behind it.
+edge is a brink over the grille: seam 5 mm behind it. Where it runs round an opening for the grille and the
+lamps, it and the wings' front ends are one line measured from ahead (references/measuring.md, "Edges that are
+not grooves").
 
 **Front wing** — `('wrap', x, y, radius)`, `pair=True`. A wing turns over 100 degrees from its foot under the strip,
 over its crest, onto the top where the bonnet's shut line is: no flat view takes that. Put the axis inside the
 wing and **below the bumper's upper edge**, or the bumper hides the wing's lower edge. `without` the strip and the
-indicator repeater.
+indicator repeater. Keep the default `detail` on its top: the rounding from the bonnet's level down to the flank
+is the wing's shape. A flared wing is three pieces of one part (top, shelf, face) that meet bare and are knitted
+(references/method.md, "Pieces of one part").
 
 **Door** — `'side'`, `pair=True`: sill line, front shut line, the A-pillar's edge, the roof gutter, rear shut line,
 with the window as an **opening** and the glass cast in it. First built as a C-shape that stopped at the glass's

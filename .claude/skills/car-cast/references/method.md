@@ -4,7 +4,7 @@ Read `blender/cast.py`'s docstring first; this page is what it does not say: how
 build prints, and what went wrong on the first car.
 
 Contents: Frame and views · Writing a panel · Surface options · Edge kinds · Corners where panels meet ·
-Choosing a treatment · Reading the build's output · Checking · Review pictures · A lighter car · Mistakes that
+Pieces of one part · Choosing a treatment · Reading the build's output · Checking · Review pictures · A lighter car · Mistakes that
 cost time
 
 ## Frame and views
@@ -116,12 +116,17 @@ triangles.
 | `swept='path'` | one section, following any even path | a bumper unrolled round its corners |
 | `even=` (with `swept='path'`) | the path smoothed over that length, 2 cm unless given | 6 cm for a bumper that is lumpy along its length |
 | `without=[...]` | carried on under the named outlines | a handle, a strip, a badge, a mirror's foot |
-| `detail=` | what counts as a detail's width | rarely changed |
+| `detail=` | what counts as a detail's width | rarely changed, and never coarser on a panel that rounds over |
 
 Where the source's two sides differ, a panel takes their mean, and the lower side where they differ by over
 3 mm (a one-sided detail). On a part whose two sides differ by that much all over (the Sora's bumpers, 2 to 5 mm)
 that rule picks a side patch by patch and the surface comes out crumpled. The Sora's `Even` wraps the source so
 that the height is always the plain mean; pass `Even(source)` to `panel()` for such a part.
+
+A coarser `detail` smooths a rounded shoulder away. At 2 cm the Volpe's wing top turned its rounding, 4 to 5 cm
+across from the bonnet's level down to the flank, into a flat bevel up to 1 cm inside the source, and the user saw
+it at once; the default (5 mm) followed it within a millimetre. The check had said so ("fit": 95 % within 8 mm),
+among failures put down to the flares.
 
 How `without` carries the surface on depends on how much of the outline's border has surface round it. With 70 %
 or more, the surface is blurred straight across, which is what you want under a handle or a strip. With less (a
@@ -177,6 +182,28 @@ printed `closed`, moved five failing seams to passing.
 The check may still give the seams beside the point as 2 to 5 mm from `closed` over a centimetre of their
 length, where the ends were pulled sideways. Report the numbers as printed, with the close-up.
 
+## Pieces of one part
+
+Pieces cast under one name (a wing's top, the shelf over its flare and the flare's face; a bonnet and the fold
+down its front) are one object, and `joined()` brings only different objects together: each piece's rim stands
+at its own smoothed surface, millimetres off its neighbour's. How they meet depends on the fold between them:
+
+- **A real brink**, a step the source shows (the Sora's bonnet fold): the one piece ends on the brink's seam
+  bare, `(name, 0.0, 0.0)`, and the other's rolled edge closes under it.
+- **A soft fold, or one that fades out** (a flare's crest running out into the wing beside the lamps, a shelf
+  narrowing to nothing): a rolled edge closing under its neighbour shows as a slit where the fold flattens and as
+  a dark line along it. Give both pieces bare edges there, put the seam's points on the source
+  (references/measuring.md, "A seam's ends"), and run `knit(name)` for each side's object before
+  `joined(made)`. It puts each pair of the pieces' rim points in the middle between them, and a point without a
+  partner on the other piece's edge; it prints how many and how far (on the Volpe's wings 52 a side, 1.2 mm each,
+  at most 4.8). The check's `meet` line measures what is left ("Checking"), and counts those bare edges as open
+  edges in the surface: they share their points but are not one mesh. Knit only pieces that meet bare on both
+  sides: where a bare tip lies against a rolled edge (the Volpe's rear doors, where the crease's shelf runs out),
+  bringing the two together opened a slit. A lamp's fields cast side by side are such pieces too.
+
+Look at such a fold in a close-up 35 cm wide, from where the light falls along it: a slit a millimetre wide is
+dark there and invisible in a picture of the whole car.
+
 ## Choosing a treatment
 
 1. Is it sheet metal with a shape of its own? Cast it plainly.
@@ -226,6 +253,7 @@ Without `--python-exit-code 1` a crash in the check looks like a pass. Per panel
 | laid on | (parts that are not cast) | never: only their mesh is checked |
 | fair | a rim's points along a seam made fair (`seam(fair=)`): how far to one side of that line each is, across the seam | a point is over 1.5 mm off the even run of the others beside the line: the rim wanders where the line does not |
 | split | a part whose surface is in pieces: two pieces of one colour with rims side by side | they turn by under 8 degrees across that seam (median): one surface cast in two, such as a pillar apart from its roof |
+| meet | a part whose pieces meet with bare edges on both (no rolled edge under either): how far each such rim point lies from the other piece's rim, where the two run side by side within 6 mm | a point is over 1 mm off: a slit along the fold, dark in pictures |
 | band | the width of each band the recipe named with `banded()` (a pillar, a post, a limb), along it | its widest place is over half as wide again as its narrowest |
 
 and per pair of neighbours that join: `seam`, with the gap (about 4 mm), `flush` (within 2 mm) and `closed`
@@ -246,8 +274,13 @@ On the finished Ljung 73 of 221 lines fail. Know which kind a failure is:
 - **The source's own**: the right side failing where the left passes. Meshy's two sides differ; the panels are the
   mean.
 
+A shape the panel lost (a shoulder bevelled, a ridge at a seam, an edge drooping) shows best on sections. Cast
+rays at a few stations along the panel, inwards from a half circle round an axis inside it, into the source and
+into the cast panels, and print the two side by side: on the Volpe's wing that showed the bevel in millimetres,
+and the next build showed it gone.
+
 The self-test breaks a panel four ways and must say "caught" four times; five with a fair seam in the file, and
-once more for `split`, on two squares it makes itself.
+once more each for `split` and `meet`, on two squares it makes itself.
 `fair` is printed for a rim with six points along a stretch, on the car's left side: a straight rim of three
 points has nothing to wander with, and `mirror` holds the right side to the left.
 
@@ -356,6 +389,12 @@ the same cameras before and after, and with the check's `fit` lines.
   not the part: cast the fold in the view that sees it, as a piece of the same part, from the brink's seam
   (ended on it with `(name, 0.0, 0.0)`, so the other piece's rolled edge closes under it) down to the next
   real seam. Project the brink's seam into that view to see how far apart the two lie.
+- **A fit failure put down to the wrong cause.** The Volpe's wings failed "fit" with 95 % within 8 mm, and it was
+  taken for the flares, which the source rounds away. Half of it was the wing's top, smoothed at 2 cm into a
+  bevel ("Surface options"). Cut sections before calling a failure by design.
+- **An edge measured in a view that sees it edge-on.** The bonnet's front edge from above and the wings' front
+  ends from the side drooped onto the lamps and lost the corner between them (references/measuring.md, "Edges
+  that are not grooves").
 - **Guessing why the check fails.** When a part came out with a wall on its middle line, the cause was in the
   shared code (edge kinds shifting when an outline's first point was thinned away). "Edges with three faces" on a
   mirrored part is that kind of fault: list the points on x = 0 before changing the recipe.

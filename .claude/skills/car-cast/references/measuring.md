@@ -149,6 +149,13 @@ In an unrolled view, sections are also the test of the view itself (references/m
 - **A brink** (a bonnet's front edge over a grille, a wing's edge beside the lamps, a roof's gutter): read where
   the height drops on sections across it, or follow it with `cast_follow.py`'s `drop` or `rise`, and put the
   seam 4 to 5 mm back from the brink, on the panel.
+- **The edge of an opening** (a bonnet's lip and the wings' front ends round the grille and the headlamps):
+  measure it in the view that looks into the opening, as one line with its corners, and cut it into the panels'
+  edges after lifting (the Volpe's `nose_edge`, split into `bonnet_front` and `wing_front`). Seen from above or
+  from the side the edge lies on a brink: rays slip off it onto the lamps behind, so the line droops in places,
+  and a corner seen edge-on is not seen at all. The Volpe's bonnet front was measured from above and its wings'
+  front ends from the side; the user drew the line they should have followed on a picture. Put the line 3 mm on
+  the panels' side of the edge, so that each point's height is the panel's.
 - **A fold** (where a spoiler starts under a valance): the place where straight lines fitted to the section above
   and below a point meet at the widest angle. Read it on sections 1 mm apart.
 - **An edge with no mark at all** (a sill rolled in under the car, the place a panel is said to end): it is placed,
@@ -168,6 +175,16 @@ In an unrolled view, sections are also the test of the view itself (references/m
   a pillar's or a post's edge runs its whole length without turning. Follow the stretch that is clear and carry
   it straight on past the part, and name the seam in `FAIR` (below). (The Brenner's A-pillar edge was followed
   2 cm in beside the mirror's foot, and the black limb beside it swelled to a wedge there.)
+
+## A seam's ends
+
+`seam()` evens a seam's heights out along it (over about six points each way), so an end that runs past its
+panel onto something else (the lamps' surround, the wheel house, the bumper's gap) drags its neighbours' heights
+with it, and every panel ending on that stretch drops inside the source. The Volpe's flare crest lay 1.5 cm
+inside the source 3 cm from its end, and the seam over its front bumper ran its last 3 cm onto the lamps'
+surround, 16 cm in, which left a flap. After lifting, print a seam's points near each end against the source's
+height there (`shell.height(view, ...)`); end the seam where its panel ends, on the point of the seam it meets
+(`np.vstack([seams[a][...], seams[b][:1]])`), and put points that must lie on the surface back on it.
 
 ## Lines that are straight on the car
 
