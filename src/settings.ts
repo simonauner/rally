@@ -6,7 +6,7 @@ import { DIFFICULTY_PACE, type Difficulty } from './career/championship';
 import type { Light } from './physics/stage';
 import type { Lang } from './physics/pacenotes';
 import { autoScale, resolution, RESOLUTIONS, setResolution } from './resolution';
-import { touchCapable } from './touch';
+import { requestTilt, touchCapable, type SteerMode } from './touch';
 
 const VOICE_KEY = 'rally.codriver';
 const SOUND_KEY = 'rally.sound';
@@ -16,6 +16,7 @@ const DIFFICULTY_KEY = 'rally.difficulty';
 const STEER_ASSIST_KEY = 'rally.steerassist';
 const TC_KEY = 'rally.tc';
 const TOUCH_KEY = 'rally.touch';
+const TOUCH_STEER_KEY = 'rally.touchsteer';
 const LIGHT_BAR_KEY = 'rally.lightbar.';
 /** The times of day the roof light bar is asked about. */
 export const DARK_LIGHTS = ['dawn', 'dusk', 'night'] as const;
@@ -44,6 +45,7 @@ let menuCars = read(MENU_CARS_KEY) !== 'off';
 let tc = read(TC_KEY) === 'on';
 const savedTouch = read(TOUCH_KEY);
 let touch: boolean | null = savedTouch === 'on' ? true : savedTouch === 'off' ? false : null;
+let touchSteer: SteerMode = read(TOUCH_STEER_KEY) === 'tilt' ? 'tilt' : 'slider';
 const savedDifficulty = read(DIFFICULTY_KEY);
 let difficulty: Difficulty = savedDifficulty && savedDifficulty in DIFFICULTY_PACE ? (savedDifficulty as Difficulty) : 'easy';
 
@@ -120,6 +122,14 @@ export const settings = {
   set touch(on: boolean | null) {
     touch = on;
     write(TOUCH_KEY, on ? 'on' : 'off');
+  },
+  /** How the touch controls steer: the left thumb's slider, or by tilting the phone like a steering wheel. */
+  get touchSteer() {
+    return touchSteer;
+  },
+  set touchSteer(m: SteerMode) {
+    touchSteer = m;
+    write(TOUCH_STEER_KEY, m);
   },
   /** A saved answer to whether the roof light bar goes on at this time of day; null = ask before each stage. */
   lightBar(light: Light): boolean | null {
@@ -233,6 +243,11 @@ function steerAssistLabel() {
   return STEER_ASSIST_LABEL[i] + (i === STEER_ASSISTS.length - 1 ? t(' (enklast)', ' (easiest)') : '');
 }
 
+function touchLabel() {
+  if (!settings.touch) return t('av', 'off');
+  return settings.touchSteer === 'tilt' ? t('lutning', 'tilt') : t('reglage', 'slider');
+}
+
 function cycleSteerAssist() {
   settings.steerAssist = STEER_ASSISTS[(STEER_ASSISTS.indexOf(settings.steerAssist) + 1) % STEER_ASSISTS.length]!;
 }
@@ -255,7 +270,7 @@ export async function showSettings(side: boolean) {
         { label: t('Motstyrning', 'Countersteering'), detail: steerAssistLabel(), note: t('Bilen styr själv emot i sladd.', 'The car countersteers by itself in a slide.'), value: 'steerAssist' },
         { label: t('Antispinn', 'Traction control'), detail: settings.tc ? t('på (enklast)', 'on (easiest)') : onOff(false), note: t('Drar ner gasen när drivhjulen spinner.', 'Cuts the throttle when the driven wheels spin.'), value: 'tc' },
         ...(touchCapable()
-          ? [{ label: t('Touchkontroller', 'Touch controls'), detail: onOff(settings.touch === true), note: t('Styr med vänster tumme, gasa och bromsa med höger, handbroms mitt på skärmen.', 'Steer with the left thumb, throttle and brake with the right, handbrake in the middle of the screen.'), value: 'touch' as const }]
+          ? [{ label: t('Touchkontroller', 'Touch controls'), detail: touchLabel(), note: t('Gasa och bromsa med höger tumme. Styr med vänster tumme eller genom att vrida telefonen som en ratt.', 'Throttle and brake with the right thumb. Steer with the left thumb or by turning the phone like a steering wheel.'), value: 'touch' as const }]
           : []),
         // Only while an "always" or "never" is saved; choosing it asks before each stage again.
         ...(saved.length
@@ -289,7 +304,17 @@ export async function showSettings(side: boolean) {
     else if (c === 'difficulty') settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length]!;
     else if (c === 'steerAssist') cycleSteerAssist();
     else if (c === 'tc') settings.tc = !settings.tc;
-    else if (c === 'touch') settings.touch = !settings.touch;
+    else if (c === 'touch') {
+      // Off → slider → tilt → off.
+      if (!settings.touch) {
+        settings.touch = true;
+        settings.touchSteer = 'slider';
+      } else if (settings.touchSteer === 'slider') {
+        settings.touchSteer = 'tilt';
+        // The menu tap is the gesture iOS wants before the sensors may be read.
+        void requestTilt();
+      } else settings.touch = false;
+    }
     else if (c === 'resolution') setResolution(RESOLUTIONS[(RESOLUTIONS.indexOf(resolution()) + 1) % RESOLUTIONS.length]!);
     else if (c === 'lightBar') DARK_LIGHTS.forEach((l) => settings.setLightBar(l, null));
     else if (c === 'sound') settings.sound = !settings.sound;

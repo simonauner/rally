@@ -10,7 +10,7 @@ import { CoDriver } from './codriver';
 import { settings, showSettings, showWelcome } from './settings';
 import { newsHtml } from './news';
 import { Controls } from './input';
-import { portrait, touchCapable, TouchControls } from './touch';
+import { portrait, requestTilt, touchCapable, TouchControls, type SteerMode } from './touch';
 import { applause, showLoading, showMenu } from './menu';
 import { perfPanel } from './perf';
 import { watchResolution } from './resolution';
@@ -467,24 +467,29 @@ async function main() {
   const controls = new Controls();
   const touch = new TouchControls();
   controls.touch = touch;
-  touch.enable(touchCapable() && settings.touch === true);
+  touch.enable(touchCapable() && settings.touch === true, settings.touchSteer);
   /** Whether there is no question about touch controls left to ask; the countdown waits for the answer. */
   let touchAsked = photoAt !== null || !touchCapable() || settings.touch !== null;
   /** Asked once the stage is on screen, the first time on a touch screen; the answer is kept and can be changed in Settings. */
   const askTouch = async () => {
-    const on = await showMenu<boolean>({
+    const c = await showMenu<SteerMode | 'off'>({
       title: t('Touchkontroller?', 'Touch controls?'),
       body: t(
-        'Vill du köra med kontroller på skärmen? Håll telefonen på sidan: vänster tumme styr åt sidorna, höger tumme gasar uppåt och bromsar nedåt, och ett tryck mitt på skärmen drar handbromsen. Det går att ändra under Inställningar.',
-        'Do you want to drive with on-screen controls? Hold the phone on its side: the left thumb steers sideways, the right thumb pushes up for throttle and down to brake, and a touch in the middle of the screen pulls the handbrake. You can change it in Settings.',
+        'Vill du köra med kontroller på skärmen? Håll telefonen på sidan: höger tumme gasar uppåt och bromsar nedåt, och ett tryck mitt på skärmen drar handbromsen. Styr med vänster tumme åt sidorna, eller genom att vrida telefonen som en ratt. Det går att ändra under Inställningar.',
+        'Do you want to drive with on-screen controls? Hold the phone on its side: the right thumb pushes up for throttle and down to brake, and a touch in the middle of the screen pulls the handbrake. Steer with the left thumb sideways, or by turning the phone like a steering wheel. You can change it in Settings.',
       ),
       items: [
-        { label: t('Ja, touchkontroller', 'Yes, touch controls'), value: true },
-        { label: t('Nej, tangentbord eller handkontroll', 'No, keyboard or gamepad'), value: false },
+        { label: t('Ja, styr med tummen', 'Yes, steer with the thumb'), value: 'slider' },
+        { label: t('Ja, styr genom att luta telefonen', 'Yes, steer by tilting the phone'), value: 'tilt' },
+        { label: t('Nej, tangentbord eller handkontroll', 'No, keyboard or gamepad'), value: 'off' },
       ],
     });
+    const on = c !== 'off';
     settings.touch = on;
-    touch.enable(on);
+    if (on) settings.touchSteer = c;
+    touch.enable(on, settings.touchSteer);
+    // First, while still inside the tap where the browser allows it (iOS); otherwise a button on the screen asks.
+    if (c === 'tilt') void requestTilt();
     if (on) TouchControls.goFullscreen();
     touchAsked = true;
   };
@@ -913,7 +918,7 @@ async function main() {
         await showSettings(false);
         car.assists.steerAssist = settings.steerAssist;
         car.assists.tc = settings.tc;
-        touch.enable(touchCapable() && settings.touch === true);
+        touch.enable(touchCapable() && settings.touch === true, settings.touchSteer);
         continue;
       }
       if (c === 'controls') {
@@ -995,7 +1000,7 @@ async function main() {
     }
 
     // On a touch screen the countdown also waits for the touch question and, with the controls on, for landscape.
-    if (goAt === null && intro === 1 && document.hasFocus() && touchAsked && !(touch.on && portrait())) goAt = now + COUNT_DELAY_MS + COUNTDOWN_MS;
+    if (goAt === null && intro === 1 && document.hasFocus() && touchAsked && !touch.waiting && !(touch.on && portrait())) goAt = now + COUNT_DELAY_MS + COUNTDOWN_MS;
     const left = goAt === null ? Infinity : goAt - now;
     const driver = controls.sample(frameDt);
     // During the countdown the driver can rev with the clutch down; at GO it bites (an automatic goes into drive).
