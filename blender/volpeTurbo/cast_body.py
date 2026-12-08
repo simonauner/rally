@@ -53,7 +53,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cast import (DEPTH, GAP, OVER, Source, box, built, collection, joined, laid, met, panel, reference, rested, rod,  # noqa: E402
+from cast import (CHUNKS, DEPTH, GAP, OVER, Source, box, built, collection, joined, laid, met, panel, reference, rested, rod,  # noqa: E402
                   seam, skinned, solid, sunk, thinned, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
@@ -687,11 +687,10 @@ seams['cpillar_top'] = np.vstack([seams['roof_rail'][-1:], seams['cpillar_top'][
 # The crest's ends lie past the wing's front edge and the door's shut line, where a ray from the side meets the
 # headlamps' surround and the gap: they are put out level with the crest's points before them, or the crest and the
 # edge it ends on cross at a different place in each view they are seen in.
-# Ahead of 1.64 the crest has faded and the wing's top runs smoothly into its face: there the crest's points are put
-# on the source (the measured line, pulled in by its first point on the surround, lay up to 1.5 cm inside it).
-_front = -seams['wing_crest'][:, 1] > 1.64
-seams['wing_crest'][_front, 0] = shell.height('side', np.column_stack([-seams['wing_crest'][_front, 1],
-                                                                       seams['wing_crest'][_front, 2]]))
+# The wing's three pieces meet flush on the crest, so its points are put on the source (the measured line lay up to
+# 1.5 cm inside it ahead of the shelf, pulled in by its first point on the surround, and 4-6 mm inside it in places).
+seams['wing_crest'][1:-1, 0] = shell.height('side', np.column_stack([-seams['wing_crest'][1:-1, 1],
+                                                                     seams['wing_crest'][1:-1, 2]]))
 seams['wing_crest'][0, 0], seams['wing_crest'][-1, 0] = seams['wing_crest'][1, 0], seams['wing_crest'][-2, 0]
 seams['rear_crest'][0, 0] = seams['rear_crest'][1, 0]
 # The front flare's crest in three where the shelf is: from where its foot runs out into it to where it ends
@@ -765,15 +764,15 @@ made = panel(shell, seams, 'body_bonnet', 'paint', 'top',
 # foot and on along the crest to the door: the wing's top. The flare is two more pieces of the same part, split from it along its two folds,
 # which one smoothed surface took for details and rounded away: the shelf over it, seen from above, and its upright
 # face, seen from the side, from the crest down to the bumper's seam and over the arch, whose lip it ends on with
-# an edge 8 cm deep, in to the wheel house. The face ends sharp on the crest, and the shelf's rolled edge, or
-# behind the shelf the top's, closes under it; ahead of the shelf, where the crest has faded and the top runs
-# smoothly into the face, the top's edge is bare too and the two meet flush. The shelf ends sharp on its foot, and
-# the top's rolled edge closes under it. The top is smoothed only finely: at 2 cm its rounded shoulder, from the
+# an edge 8 cm deep, in to the wheel house. The three are one panel, and on the source its folds are soft: they meet
+# flush, every edge between them bare (a rolled edge closing under its neighbour showed as a slit where the shelf
+# runs out narrow, and as a dark line along its foot). The top is smoothed only finely: at 2 cm its rounded shoulder, from the
 # bonnet's level down to the face, became a flat bevel up to 1 cm inside the source.
 made += panel(shell, seams, 'body_wing', 'paint', WING_VIEW,
-              ['door_front', 'pillar_foot', 'bonnet_side', '-wing_front', ('-crest_front', 0.0, 0.0), 'shelf_foot', 'crest_rear'],
+              ['door_front', 'pillar_foot', 'bonnet_side', '-wing_front', ('-crest_front', 0.0, 0.0), ('shelf_foot', 0.0, 0.0),
+               ('crest_rear', 0.0, 0.0)],
               pair=True, without=['wing_badge'], limit=700, picture=picture('wing'))
-made += panel(shell, seams, 'body_wing', 'paint', 'top', ['crest_shelf', ('-shelf_foot', 0.0, 0.0)],
+made += panel(shell, seams, 'body_wing', 'paint', 'top', [('crest_shelf', 0.0, 0.0), ('-shelf_foot', 0.0, 0.0)],
               pair=True, detail=0.02, limit=160, picture=picture('wing_shelf'))
 made += panel(shell, seams, 'body_wing', 'paint', 'side',
               ['door_front', ('-crest_rear', 0.0, 0.0), ('-crest_shelf', 0.0, 0.0), ('crest_front', 0.0, 0.0), '-wing_front',
@@ -937,6 +936,67 @@ made += panel(shell, seams, 'foglight', 'reverse', FRONT_VIEW, ['~fog'], pair=Tr
 # cut-out ends at 0.64); behind the car it has columns every 7.5 cm, round the corner every 4.
 made += plain_bumper('body_bumper_rear', REAR_VIEW, 'rear_bumper_low', 'rear_shelf', 'arch_rear_low', (0.66, 0.76),
                      [*np.linspace(0, 0.45, 7), *np.linspace(0.45, 0.76, 9)[1:]], belts=(-0.02, -0.12), brow=0.04)
+
+
+def knit(name, reach=0.01):
+    """Brings the pieces of one panel together where they meet edge to edge: joined() does that only between
+    panels, and each piece's rim stands at its own smoothed surface, up to a few millimetres off its neighbour's,
+    which shows as a dark line. Of two pieces' rim points that are each other's nearest within `reach`, both are put
+    in the middle between them, and with them any point lying on either; a rim point left without a partner is put
+    on the other piece's rim edge, where one passes within reach."""
+    obj = bpy.data.objects.get(name)
+    if obj is None:  # not in a subset
+        return
+    me = obj.data
+    co = np.array([v.co for v in me.vertices])
+    lip = np.array([f.value for f in me.attributes['lip'].data])
+    count = {}
+    for poly in (p for p, is_lip in zip(me.polygons, lip) if not is_lip):
+        for key in poly.edge_keys:
+            count[key] = count.get(key, 0) + 1
+    rim = np.array(sorted({v for key, n in count.items() if n == 1 for v in key}))
+    piece = np.repeat(np.arange(len(CHUNKS[name])), [len(chunk[0]) for chunk in CHUNKS[name]])[rim]
+    moved, old = [], co.copy()
+    for a in range(piece.max() + 1):
+        for b in range(a + 1, piece.max() + 1):
+            one, other = rim[piece == a], rim[piece == b]
+            if not len(one) or not len(other):
+                continue
+            d = np.linalg.norm(old[one][:, None] - old[other][None], axis=2)
+            for m, n in enumerate(d.argmin(axis=1)):
+                if d[m, n] < reach and d[:, n].argmin() == m:
+                    middle = (old[one[m]] + old[other[n]]) / 2
+                    for i in (one[m], other[n]):
+                        co[np.linalg.norm(old - old[i], axis=1) < 1e-5] = middle
+                    moved.append(d[m, n] / 2)
+    # A rim point the other piece has none beside is put on that piece's rim edge, if one passes within reach.
+    edges = [(u, v) for (u, v), n in count.items() if n == 1]
+    owner = np.repeat(np.arange(len(CHUNKS[name])), [len(chunk[0]) for chunk in CHUNKS[name]])
+    for i in rim[np.linalg.norm(co[rim] - old[rim], axis=1) == 0]:
+        best = None
+        for u, v in edges:
+            if owner[u] == owner[i]:
+                continue
+            t = np.clip((co[i] - co[u]) @ (co[v] - co[u]) / max((co[v] - co[u]) @ (co[v] - co[u]), 1e-12), 0, 1)
+            at = co[u] + t * (co[v] - co[u])
+            if np.linalg.norm(at - co[i]) < reach and (best is None or np.linalg.norm(at - co[i]) < np.linalg.norm(best - co[i])):
+                best = at
+        if best is not None:
+            moved.append(np.linalg.norm(best - co[i]))
+            co[np.linalg.norm(old - old[i], axis=1) < 1e-5] = best
+    me.vertices.foreach_set('co', co.ravel())
+    me.update()
+    start = 0  # as joined() does: built() makes the object anew of what CHUNKS keeps
+    for chunk in CHUNKS[name]:
+        chunk[0][:] = co[start:start + len(chunk[0])]
+        start += len(chunk[0])
+    print(f'{name}: {len(moved)} points of its pieces brought together, moved {np.mean(moved or [0]) * 1000:.1f} mm '
+          f'each (at most {max(moved or [0]) * 1000:.1f})')
+
+
+# The front wings' three pieces meet flush along the flare's crest and the shelf's foot.
+for _side in 'LR':
+    knit(f'body_wing_{_side}')
 joined(made)
 # Where three or four panels meet, their rolled edges' ends are put in one place: the foot of the A-pillar (wing,
 # scuttle, roof), the bonnet's rear corner (bonnet, wing, scuttle), the front door's lower front corner on the
