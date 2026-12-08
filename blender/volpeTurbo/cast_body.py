@@ -99,6 +99,12 @@ MEASURED = {
                             (0.6445, 0.10), (0.642, 0.12), (0.6385, 0.14), (0.637, 0.16), (0.6355, 0.18),
                             (0.632, 0.20), (0.629, 0.22), (0.6275, 0.24), (0.625, 0.26), (0.617, 0.28),
                             (0.611, 0.30), (0.600, 0.325)]),
+    # The front wing's rear end, where its flank stops sharp 1.5-2 cm proud of the door, read off sections: just
+    # ahead of the shut line below the crease, and 3 cm ahead of it over the crease, where the brake vent opens
+    # behind it; at the top it bends back into the flare's crest.
+    'flare_end': ('side', [(0.618, -0.27), (0.624, -0.25), (0.634, -0.20), (0.645, -0.15), (0.656, -0.10),
+                           (0.667, -0.05), (0.677, 0.0), (0.681, 0.02), (0.682, 0.04), (0.680, 0.07), (0.678, 0.10),
+                           (0.674, 0.115), (0.668, 0.13), (0.660, 0.15), (0.652, 0.17)]),
     # The shut line between the front door and the rear one, followed on the car's right side (1-2 mm deep, and in
     # the colours on both) up to the belt, and up the black post between the windows to the roof's edge in the
     # colours.
@@ -499,6 +505,27 @@ class Carried(Source):
         return self.like.height(view, self.carried(uv), side)
 
 
+class Level(Source):
+    """A source's height a set distance behind a line seen from the side, carried forwards level: the strip behind
+    the front wing's flare, at the door's level. (Cast from the source, which has the brake vent's slot 7 cm deep
+    there, the strip sank in towards the flare and opened.)"""
+
+    def __init__(self, like, line, back):
+        line = np.asarray(line, float)
+        self.like, self.line, self.back = like, line[np.argsort(line[:, 1])], back
+
+    def behind(self, uv):
+        uv = np.array(uv, float)
+        uv[:, 0] = np.interp(uv[:, 1], self.line[:, 1], self.line[:, 0]) - self.back
+        return uv
+
+    def mean_height(self, view, uv, side=1):
+        return self.like.mean_height(view, self.behind(uv), side)
+
+    def height(self, view, uv, side=1):
+        return self.like.height(view, self.behind(uv), side)
+
+
 def plain_bumper(name, view, low, shelf, arch, along, stations, rows=(13, 5), belts=(-0.055, -0.235), brow=0.0775):
     """The rear bumper as one plain skin, from its lower seam `low` up its face, over its brink and in along its
     upper face to the seam `shelf`, and round the car to the seam `arch`; in its unrolled `view`, mirrored into
@@ -799,10 +826,17 @@ made += panel(shell, seams, 'body_wing', 'paint', WING_VIEW,
 made += panel(shell, seams, 'body_wing', 'paint', 'top', [('crest_shelf', 0.0, 0.0), ('-shelf_foot', 0.0, 0.0)],
               pair=True, detail=0.02, limit=160, picture=picture('wing_shelf'))
 made += panel(shell, seams, 'body_wing', 'paint', 'side',
-              ['door_front', ('-crest_rear', 0.0, 0.0), ('-crest_shelf', 0.0, 0.0), ('crest_front', 0.0, 0.0), '-wing_front',
-               '-wing_bumper',
+              [('flare_end', 0.0, 0.03), ('-crest_rear', 0.0, 0.0), ('-crest_shelf', 0.0, 0.0), ('crest_front', 0.0, 0.0),
+               '-wing_front', '-wing_bumper',
                ('-arch_front', 0.002, 0.08), '-sill'], pair=True, without=['repeater'], detail=0.02, limit=500,
               picture=picture('wing_face'))
+# The face ends sharp on the flare's end, its edge turned straight in 3 cm: the wing stands that proud of the door
+# there, and ended on the shut line, smoothed, it rounded down to the door. Behind it, a fourth piece at the door's
+# level (1.2 cm behind the shut line, on the door's face) fills in to the shut line: narrow below the crease, and
+# over it the strip the brake vent opens in.
+made += panel(Level(shell, MEASURED['door_front'][1], 0.012), seams, 'body_wing', 'paint', 'side',
+              ['door_front', ('-crest_rear', 0.0, 0.0), ('-flare_end', 0.0, 0.0), '-sill'], pair=True,
+              limit=80, picture=picture('wing_end'))
 # A front door, seen from the side: from the skirt up its front shut line, up the A-pillar and back along the
 # roof's edge to the post, and down the shut line to the rear door, with its window as an opening and the glass in
 # the same part. The window's frame is the door's own, painted; its black is laid on it later.
@@ -1184,9 +1218,9 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     # The door handles: a black bar where the source has each handle in its pocket.
     put('body_door_front' + tag, 'black', *laid(tree, 'side', [(-0.37, 0.2775), (-0.20, 0.2775)], (-0.025, 0.025), 0.010, side))
     put('body_door_rear' + tag, 'black', *laid(tree, 'side', [(-1.325, 0.305), (-1.16, 0.305)], (-0.025, 0.025), 0.010, side))
-    # The indicator repeater on the wing, and the vent at the wing's rear edge behind the arch.
+    # The indicator repeater on the wing, and the brake vent behind the flare's end: black, flush with the strip it opens in.
     put('body_wing' + tag, 'amber', *laid(tree, 'side', [(0.738, 0.1025), (0.783, 0.1025)], (-0.015, 0.015), 0.006, side))
-    put('body_wing' + tag, 'black', *laid(tree, 'side', [(0.664, 0.035), (0.672, 0.145)], (-0.007, 0.007), 0.004, side))
+    put('body_wing' + tag, 'black', *laid(tree, 'side', [(0.673, 0.04), (0.6715, 0.128)], (-0.006, 0.006), 0.001, side))
     # The small lamp at each end of the number plate's well, a loose part: a clear upright reversing lamp.
     put('reverse' + tag, 'reverse', *laid(tree, 'rear', [(side * 0.318, 0.195), (side * 0.318, 0.305)], (-0.017, 0.017), 0.006))
 # The louvres in the bonnet: the field across its bulge (where the source has its ridges) and a small one ahead
