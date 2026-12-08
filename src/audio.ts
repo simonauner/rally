@@ -159,6 +159,17 @@ const HENRY_1800: EngineSound = { ...HENRY_FOUR, rasp: [0.25, 0.1, 1], intake: [
 const KAZE_MILD: Record<number, number> = { 1: 0.04, 2: 0.1, 3: 0.058, 6: 0.045, 8: 0.089, 12: 0.168, 16: 0.102, 20: 0.013, 24: 0.03 };
 const KAZE_WILD: Record<number, number> = { 1: 0.04, 2: 0.25, 3: 0.068, 6: 0.225, 8: 0.72, 12: 1.033, 16: 0.355, 20: 0.176, 24: 0.117 };
 
+/**
+ * The Kvarns' big four. Two free revs of the original on a dyno, to 4,400 rpm, have the firing frequency's second
+ * and third harmonics (orders 4 and 6) at about the same level as each other and from -3 to +10 dB of it, as the
+ * camera's microphone loses the firing frequency itself below ~150 Hz; half orders and orders 3 and 5 at -20 to
+ * -25 dB. These values come out at the low end of that, -3 and -6 dB, with the rest at -20 to -30 dB, at full
+ * throttle: some 10–15 dB more of orders 4 to 6 than the big four had, and much less of a pure tone. Orders 0.5 to
+ * 1.5 are 15–19 dB up from the recording, to -11 to -15 dB, by ear for more rumble.
+ */
+const KVARN_ORDERS = [0, 0.2, 0.3, 0.2, 1, 0.11, 0.178, 0.111, 0.8, 0.006, 0.163, 0.006, 0.536];
+const KVARN_FOUR: EngineSound = { ...BIG_FOUR, harmonic: (k) => KVARN_ORDERS[k] ?? BIG_FOUR.harmonic(k) };
+
 /** The turbo's sound at this boost: the factory one, blended towards the big one as the boost is raised. */
 function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
   const a = es.turbo;
@@ -187,7 +198,8 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Corbeau 1.6 GT': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_MIDS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20] },
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
   // follows the boost, and a whistle almost too faint to hear.
-  'Kvarn 240 Turbo': { ...BIG_FOUR, turbo: { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] }, crackle: 3.65 },
+  'Kvarn 240 GL': KVARN_FOUR,
+  'Kvarn 240 Turbo': { ...KVARN_FOUR, turbo: { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] }, crackle: 3.65 },
   'Kaze 1.8 R': {
     ...SMALL_FOUR,
     harmonic: (k) => KAZE_MILD[k] ?? SMALL_FOUR.harmonic(k),
