@@ -11,6 +11,8 @@ import kustrallytImg from './assets/champ-kustrallyt.webp';
 import traforsrallytImg from './assets/champ-traforsrallyt.webp';
 import sormlandsrallytImg from './assets/champ-sormlandsrallyt.webp';
 import sommarrallytImg from './assets/champ-sommarrallyt.webp';
+import malardalsrallytImg from './assets/champ-malardalsrallyt.webp';
+import dalarnarallytImg from './assets/champ-dalarnarallyt.webp';
 // The long championships show one of their stages' pictures.
 import larssaterImg from './assets/stage-larssater.webp';
 import svartanaImg from './assets/stage-svartana.webp';
@@ -39,6 +41,8 @@ export const CHAMPIONSHIP_IMAGES: Record<string, string> = {
   vanerrallyt: svartanaImg,
   midsommarrallyt: stocksjoImg,
   vasterbottensrallyt: bergtjarnenImg,
+  malardalsrallyt: malardalsrallytImg,
+  dalarnarallyt: dalarnarallytImg,
 };
 
 const stageFiles = import.meta.glob<string>('./assets/stage-*.webp', { eager: true, import: 'default' });

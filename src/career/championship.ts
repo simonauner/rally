@@ -26,6 +26,8 @@ export interface ChampionshipDef {
   tier: Tier;
   /** Whole special stages from one real rally, in a class of their own ("Klass 1 lång"), unlocked later (see championshipUnlocked). */
   long?: true;
+  /** A long championship opened by winning these (ids), the class's earlier long ones, in place of its roads' championships. */
+  unlockedBy?: string[];
 }
 
 // Each championship ends on one of its stages driven backwards (Lungsund's reverse has a terrain ridge, so Lindås).
@@ -106,6 +108,26 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
     tier: 2,
     long: true,
   },
+  // Rally Bergslagen 2026 in Västmanland in its running order, 79 km, roads driven only here; opened by the two earlier long class 1 championships.
+  {
+    id: 'malardalsrallyt',
+    name: 'Mälardalsrallyt',
+    legs: ['Hemlinge', 'Lisjö–Färna', 'Staffas–Tarmansbo', 'Bockhammar–Rönningen', 'Godkärra', 'Ormkärret–Trummelsberg', 'Botvidstorp–Gullarsbo', 'Trugsbo–Djupebo'],
+    pace: 0.955,
+    tier: 1,
+    long: true,
+    unlockedBy: ['varmlandsrallyt', 'vanerrallyt'],
+  },
+  // Nattkröken 2024 in Dalarna, all five special stages in their running order, 60 km, roads driven only here; opened by the two earlier long class 2 championships.
+  {
+    id: 'dalarnarallyt',
+    name: 'Dalarnarallyt',
+    legs: ['Dalvik–Nysveden', 'Nya Larsbo', 'Saxrönningen–Matsbo', 'Vibberbo–Larsbo', 'Tunkarlsbo–Lexsjöbo'],
+    pace: 0.945,
+    tier: 2,
+    long: true,
+    unlockedBy: ['midsommarrallyt', 'vasterbottensrallyt'],
+  },
 ];
 
 /** The field's pace in class 1 gold times: class 2 drives faster. */
@@ -135,6 +157,9 @@ export function bestPlace(career: CareerState, def: ChampionshipDef): number | n
 
 /** The championships in the same class that come before it in the list. */
 const earlierInTier = (def: ChampionshipDef) => CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.indexOf(def)).filter((c) => c.tier === def.tier && !c.long);
+
+/** The long championships to win before one that names them in unlockedBy. */
+const unlockersOf = (def: ChampionshipDef) => CHAMPIONSHIPS.filter((c) => def.unlockedBy?.includes(c.id));
 
 /** The championships that drive parts of a long championship's special stages. */
 export const sourcesOf = (def: ChampionshipDef) => {
@@ -223,7 +248,10 @@ export const unlockSteps = () => {
  */
 export const championshipUnlocked = (career: CareerState, def: ChampionshipDef) =>
   devUnlock ||
-  (tierUnlocked(career, def.tier) && (def.long ? sourcesOf(def).every((c) => wonHarder(career, c)) : earlierInTier(def).every((c) => hasWon(career, c))));
+  (tierUnlocked(career, def.tier) && (def.unlockedBy
+      ? unlockersOf(def).every((c) => hasWon(career, c))
+      : def.long
+        ? sourcesOf(def).every((c) => wonHarder(career, c)) : earlierInTier(def).every((c) => hasWon(career, c))));
 
 /** What a win opened: the championships (ids) and the dealer's cars that are unlocked in `after` but were not in `before`. */
 export interface Unlocks {
@@ -240,6 +268,11 @@ export const newUnlocks = (before: CareerState, after: CareerState): Unlocks => 
  * The class's first championship has none before it in the class; there it is the championships that unlock the class.
  */
 export const unlockHint = (career: CareerState, def: ChampionshipDef) => {
+  if (def.unlockedBy)
+    return `${t('vinn', 'win')} ${unlockersOf(def)
+      .filter((c) => !hasWon(career, c))
+      .map((c) => tn(c.name))
+      .join(t(' och ', ' and '))}`;
   if (def.long)
     return `${t('vinn', 'win')} ${sourcesOf(def)
       .filter((c) => !wonHarder(career, c))

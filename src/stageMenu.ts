@@ -32,9 +32,10 @@ const km = (kilometres: number) => `${decimal(kilometres)} km`;
  */
 function stageGroups(career: CareerState) {
   const listed = new Set<string>();
-  // The long championships run whole stages that are already listed under the championships they come from.
-  return CHAMPIONSHIPS.filter((c) => !c.long).map((c) => {
-    const legs = c.legs.filter((leg) => !listed.has(leg));
+  // The long championships run whole stages that are already listed under the championships they come from, except
+  // those opened by earlier long ones, whose stages are driven only whole: those are listed once the championship is won.
+  return CHAMPIONSHIPS.filter((c) => !c.long || c.unlockedBy).map((c) => {
+    const legs = c.unlockedBy && !hasWon(career, c) ? [] : c.legs.filter((leg) => !listed.has(leg));
     legs.forEach((leg) => listed.add(leg));
     if (hasWon(career, c)) legs.push(...FULL_STAGES.filter((f) => f.legs!.every((leg) => c.legs.includes(leg))).map((f) => f.name));
     return { c, legs };

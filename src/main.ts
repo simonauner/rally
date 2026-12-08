@@ -261,7 +261,7 @@ async function main() {
     const career = loadCareer().career;
     const legs = new Set(CHAMPIONSHIPS.filter((c) => !c.long && championshipUnlocked(career, c)).flatMap((c) => c.legs)).size;
     const won = new Set(CHAMPIONSHIPS.filter((c) => hasWon(career, c)).flatMap((c) => c.legs));
-    const stages = legs + FULL_STAGES.filter((f) => f.legs!.every((leg) => won.has(leg))).length;
+    const stages = legs + FULL_STAGES.filter((f) => f.legs!.every((leg) => won.has(leg)) || won.has(f.name)).length;
     const cars = freeCars().length;
     return t(`${stages} etapper och ${cars === 1 ? '1 bil' : `${cars} bilar`} upplåsta`, `${stages} stages and ${cars === 1 ? '1 car' : `${cars} cars`} unlocked`);
   };

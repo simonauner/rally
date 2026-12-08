@@ -262,7 +262,7 @@ const CAR = 'Kvarn 240 GL';
   const both = withWin(one, myr);
   const old = logged(fresh, { kind: 'championship', name: skog.name, car: CAR, place: 1, of: 8, time: 300, amount: 9000 });
   const second = logged(fresh, { kind: 'championship', name: skog.name, car: CAR, place: 2, of: 8, time: 300, amount: 6000 });
-  const ok = open(fresh) === '10000000000000000' && open(one) === '11000000000000000' && open(myrOnly) === '10000000000000000' && open(both) === '11100000000000000' && open(old) === '11000000000000000' && open(second) === '10000000000000000';
+  const ok = open(fresh) === '1000000000000000000' && open(one) === '1100000000000000000' && open(myrOnly) === '1000000000000000000' && open(both) === '1110000000000000000' && open(old) === '1100000000000000000' && open(second) === '1000000000000000000';
   check('championship: unlocking', ok && withWin(one, skog) === one && isCareerState(both) && !isCareerState({ ...fresh, won: [''] }), `${open(fresh)} ${open(one)} ${open(both)}`);
   const legacy = { ...fresh, won: [skog.id] };
   const hard = withWin(legacy, skog, 'hard');
@@ -274,7 +274,7 @@ const CAR = 'Kvarn 240 GL';
       wonDifficulties(hard, skog).join() === 'easy,hard' &&
       withWin(hard, skog, 'easy') === hard &&
       hasWon(hardOnly, skog) && !hasWon(hardOnly, skog, 'easy') && hasWon(hardOnly, skog, 'hard') &&
-      open(hardOnly) === '11000000000000000' &&
+      open(hardOnly) === '1100000000000000000' &&
       isCareerState(hard) && !isCareerState({ ...fresh, wonOn: { [skog.id]: ['brutal'] } }) && !isCareerState({ ...fresh, wonOn: { [skog.id]: [skog.id] } as never }),
     wonDifficulties(hard, skog).join(),
   );
@@ -291,7 +291,8 @@ const CAR = 'Kvarn 240 GL';
   const easy = sources.reduce((c, ch) => withWin(c, ch), newCareer());
   const medium = sources.reduce((c, ch) => withWin(c, ch, 'medium'), newCareer());
   const opened = long.filter((c) => championshipUnlocked(medium, c)).map((c) => c.id);
-  const allSources = long.every((c) => sourcesOf(c).length >= 2 && sourcesOf(c).every((s) => !s.long));
+  // The ones opened by earlier long championships drive roads that exist only whole, so they have no sources.
+  const allSources = long.every((c) => (c.unlockedBy ? sourcesOf(c).length === 0 : sourcesOf(c).length >= 2 && sourcesOf(c).every((s) => !s.long)));
   check(
     'long championships: unlocked by their roads on medium or hard',
     sources.map((c) => c.id).join() === 'skogsrallyt,myrkullarallyt' && !championshipUnlocked(easy, varmland) && opened.join() === 'varmlandsrallyt' && allSources && unlockHint(easy, varmland) === 'vinn Skogsrallyt och Myrkullarallyt på medel eller svår',
@@ -299,6 +300,17 @@ const CAR = 'Kvarn 240 GL';
   );
   // Paid per stage with a bonus, not per km: Västerbottensrallyt's four stages pay less than Midsommarrallyt's six.
   const win = (id: string) => championshipPrize(long.find((c) => c.id === id)!, 1, 'medium').prize;
+  // The third long one in each class opens when the class's two earlier long ones are won, on any difficulty.
+  const third = long.filter((c) => c.unlockedBy);
+  // Class 2 needs class 1's regular championships won first.
+  const allClasses = CHAMPIONSHIPS.filter((c) => c.tier === 1 && !c.long).reduce((c, ch) => withWin(c, ch), newCareer());
+  const thirdOk = third.length === 2 && third.every((c) => {
+    const before = CHAMPIONSHIPS.filter((x) => c.unlockedBy!.includes(x.id));
+    const one = withWin(allClasses, before[0]!);
+    const both = withWin(one, before[1]!);
+    return before.length === 2 && before.every((x) => x.long && x.tier === c.tier) && !championshipUnlocked(allClasses, c) && !championshipUnlocked(one, c) && championshipUnlocked(both, c) && unlockHint(one, c) === `vinn ${before[1]!.name}`;
+  });
+  check('long championships: the third opens after the two earlier long ones in its class', thirdOk, third.map((c) => `${c.id} ← ${c.unlockedBy!.join('+')}`).join(', '));
   check('long championships: paid per stage', win('varmlandsrallyt') === 34000 && win('vasterbottensrallyt') === 90000 && win('midsommarrallyt') === 135000, long.map((c) => `${c.id} ${win(c.id)}`).join(', '));
 }
 
