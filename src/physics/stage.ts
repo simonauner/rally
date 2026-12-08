@@ -9,6 +9,7 @@ import { BOCKHAMMAR } from './real/bockhammar';
 import { BOTVIDSTORP } from './real/botvidstorp';
 import { BYGDSILJUM } from './real/bygdsiljum';
 import { ANGEBACKSTORP } from './real/angebackstorp';
+import { ANGEBACKSTORP_2026 } from './real/angebackstorp2026';
 import { COLINS } from './real/colins';
 import { DALVIK } from './real/dalvik';
 import { DREMO } from './real/dremo';
@@ -1107,6 +1108,7 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Grönlund ${ROYAL}`, GRONLUND, false, '1.0.0'),
   fullStage(`Bjurerud ${ROYAL}`, BJURERUD, false, '1.0.0'),
   fullStage(`Bäckelid ${ROYAL}`, BACKELID, false, '1.0.0'),
+  fullStage(`Ängebäckstorp ${ROYAL} 2026`, ANGEBACKSTORP_2026, false, '1.0.0'),
   fullStage('Dalvik i Nattkröken 2024', DALVIK, false, '1.0.0'),
   fullStage('Nya Larsbo i Nattkröken 2024', NYA_LARSBO, false, '1.0.0'),
   fullStage('Saxrönningen i Nattkröken 2024', SAXRONNINGEN, false, '1.0.0'),

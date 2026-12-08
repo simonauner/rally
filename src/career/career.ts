@@ -1241,7 +1241,7 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   // Driven only whole, in the long championships. The test driver on gravel tyres: Hemlinge 199 s,
   // Lisjö–Färna 704 s, Staffas–Tarmansbo 420 s, Bockhammar–Rönningen 441 s, Godkärra 248 s,
   // Ormkärret–Trummelsberg 427 s, Botvidstorp–Gullarsbo 827 s, Trugsbo–Djupebo 363 s, Grönlund–Backarna 419 s,
-  // Berget–Bjurerud 322 s, Norenberg–Sten 878 s, Dalvik–Nysveden 474 s, Nya Larsbo 167 s,
+  // Berget–Bjurerud 322 s, Norenberg–Sten 878 s, Gräsås–Östra Hult 633 s, Dalvik–Nysveden 474 s, Nya Larsbo 167 s,
   // Tunkarlsbo–Lexsjöbo 843 s, Vibberbo–Larsbo 230 s and Saxrönningen–Matsbo 1082 s.
   'Hemlinge': [171, 188, 216],
   'Lisjö–Färna': [604, 664, 764],
@@ -1254,6 +1254,7 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   'Grönlund–Backarna': [359, 395, 454],
   'Berget–Bjurerud': [276, 304, 349],
   'Norenberg–Sten': [753, 828, 953],
+  'Gräsås–Östra Hult': [543, 597, 687],
   'Dalvik–Nysveden': [407, 448, 515],
   'Nya Larsbo': [143, 157, 181],
   'Tunkarlsbo–Lexsjöbo': [723, 795, 915],

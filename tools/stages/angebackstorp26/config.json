@@ -1,0 +1,47 @@
+{
+ "map": "../maps/royal26/angebackstorp26.png",
+ "line": "orange",
+ "anchors": [
+  [
+   412,
+   474,
+   59.5274115,
+   13.9352131
+  ]
+ ],
+ "fit": "translate",
+ "scale": 16.72,
+ "start": [
+  414,
+  474
+ ],
+ "goal": [
+  50,
+  38
+ ],
+ "bbox": [
+  13.8,
+  59.5,
+  13.97,
+  59.61
+ ],
+ "parts": [
+  [
+   "Gräsås",
+   0,
+   4700
+  ],
+  [
+   "Asplunden",
+   4600,
+   9300
+  ],
+  [
+   "Östra Hult",
+   9200,
+   13862
+  ]
+ ],
+ "max_grade": 0.12,
+ "note": "route.json = the 2025 route (angebackstorp/route.json) plus the 2026 extension north to Valserud from the route step"
+}

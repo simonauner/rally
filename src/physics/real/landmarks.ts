@@ -475,4 +475,22 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'field', side: 1, from: 3390, to: 3570 },
     { kind: 'farm', side: -1, from: 3440, to: 3520 },
   ],
+  'Gräsås': [
+    { kind: 'field', side: -1, from: 1030, to: 1900 },
+  ],
+  'Asplunden': [
+    { kind: 'field', side: 1, from: 3420, to: 3700 },
+    { kind: 'field', side: 1, from: 4170, to: 4350 },
+  ],
+  'Östra Hult': [
+    { kind: 'farm', side: 1, from: 1140, to: 1220 },
+    { kind: 'field', side: -1, from: 1670, to: 2070 },
+    { kind: 'field', side: 1, from: 1980, to: 2060 },
+    { kind: 'field', side: 1, from: 2350, to: 2630 },
+    { kind: 'farm', side: -1, from: 2590, to: 2660 },
+    { kind: 'farm', side: 1, from: 2630, to: 2770 },
+    { kind: 'farm', side: 1, from: 2840, to: 2940 },
+    { kind: 'farm', side: -1, from: 4120, to: 4220 },
+    { kind: 'farm', side: 1, from: 4180, to: 4260 },
+  ],
 };

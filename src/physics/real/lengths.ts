@@ -103,6 +103,7 @@ export const STAGE_LENGTHS: Record<string, number> = {
   'Grönlund–Backarna': 8777,
   'Berget–Bjurerud': 6793,
   'Norenberg–Sten': 18996,
+  'Gräsås–Östra Hult': 13634,
   'Dalvik–Nysveden': 10100,
   'Nya Larsbo': 3402,
   'Tunkarlsbo–Lexsjöbo': 18009,
