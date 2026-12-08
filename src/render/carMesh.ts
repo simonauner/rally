@@ -692,7 +692,11 @@ export class CarMesh {
         t.position.copy(tip);
         // A child of the pipe, so it falls off with it.
         pipe.mesh.add(t);
-        tip.z -= kind === 'race' ? 0.1 : 0.07;
+        // The whole pipe moves in by as much as the tailpipe sticks out, so it ends where the factory pipe did.
+        const out = kind === 'race' ? 0.1 : 0.07;
+        tip.z -= out;
+        pipe.home.z += out;
+        pipe.mesh.position.z += out;
       }
       // On the pipe too, so no flame comes out of thin air once it has fallen off.
       this.flameMesh = flameMesh();
