@@ -177,6 +177,8 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Henry 1800 RS': HENRY_1800,
   // shortcut: the small four with a guessed cam change; tune it by ear on sound.html, against a recording if one turns up.
   'Kaze 1.8 R': { ...SMALL_FOUR, filter: [2500, 20, 25], cam: { rpm: 6000, intake: 2, rasp: 1.8, drive: 0.25 } },
+  // shortcut: the Henry 1800's, the nearest engine measured: unblown too and revving past 7,000; tune it by ear on sound.html.
+  'Bayern 3 Sport': HENRY_1800,
   // The Group A cars' turbos, tuned by ear on sound.html.
   // shortcut: the road-going Henry and Hoshi sound like their Group A versions; give them muffled turbos once tuned by ear.
   'Henry 2.0 Turbo 4x4': HENRY_TURBO,

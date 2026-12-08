@@ -359,8 +359,9 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   browser only (`rally.new.championships`, `rally.new.cars`).
 - **Car ladder** (Bilstegen in the career menu): every car under what unlocks it (`unlockSteps`), with a
   lock on the steps not reached. An owned car (checked) opens in the garage, any other at the dealer.
-- **Class 2:** once the first three championships in class 1 are won, the car dealer sells ten faster
-  cars, in three kinds. The Kaze 1.8 R (a front-wheel-drive road car whose engine changes to a wilder cam at 6,000 rpm) and the Henry 1800 RS (rear-wheel drive) are sold from
+- **Class 2:** once the first three championships in class 1 are won, the car dealer sells eleven faster
+  cars, in three kinds. The Kaze 1.8 R (a front-wheel-drive road car whose engine changes to a wilder cam at 6,000 rpm), the Henry 1800 RS (rear-wheel drive) and the Bayern 3
+  Sport (a rear-wheel-drive road car without a turbo, with the figures of its road-going original) are sold from
   the start. Four are four-wheel-drive road cars with the figures of their road-going originals: the Henry 2.0 Turbo
   4x4 and the Hoshi 2.0 4WD are sold once three class 2 championships of the player's choice are won on medium or
   hard, the Sora 2.0 Turbo and the Arashi III 2.0 Turbo once six are. Four are rally-built, with the figures of their originals in rally trim, and

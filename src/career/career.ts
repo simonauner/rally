@@ -24,6 +24,7 @@ export const CAR_PRICES: Record<string, number> = {
   'Corbeau 1.6 GT': 16000,
   'Kaze 1.8 R': 50000,
   'Henry 1800 RS': 65000,
+  'Bayern 3 Sport': 50000,
   'Henry 2.0 Turbo 4x4': 60000,
   'Brenner 5T Coupé Rally': 160000,
   'Sora 2.0 Turbo': 72000,
@@ -42,6 +43,7 @@ export type Tier = 1 | 2;
 const CAR_TIERS: Record<string, Tier> = {
   'Kaze 1.8 R': 2,
   'Henry 1800 RS': 2,
+  'Bayern 3 Sport': 2,
   'Henry 2.0 Turbo 4x4': 2,
   'Hoshi 2.0 4WD': 2,
   'Henry 2.0 4x4 Rally': 2,

@@ -463,6 +463,59 @@ export function henry1800(): CarParams {
 }
 
 /**
+ * Class 2: a fictional German two-door sports saloon from the late 80s in road trim, with rear-wheel drive and a
+ * high-revving 2.3-litre sixteen-valve four without a turbo, with the figures of its road-going original: 147 kW at
+ * 6,750 rpm and 240 Nm at 4,750, 1,165 kg, five gears with a direct top, a limited-slip diff, 205/55 R15 tyres,
+ * wheelbase 2.56 m, track 1.412 m front and 1.424 m rear. As many kilos per horsepower as the Henry 2.0 Turbo 4x4,
+ * but two driven wheels and no boost: balanced and easy to place, slow off the line on gravel. The body's box
+ * follows the car's model (blender/bayern3/): 4.44 x 1.75 x 1.42 m, 10 cm longer, 7 cm wider and 5 cm taller than
+ * the original; its wheels stand where the original's wheelbase and tracks put them.
+ * shortcut: suspension, brakes, steering and tyres are scaled from the Henry 1800 RS's, and the gear ratios, the
+ * final drive, the diff's lock, the torque curve between its two published points, the rev limiter and the centre
+ * of gravity's height are estimates; the weight distribution (52 % front) is the model's axles'. Replace them when
+ * measured figures turn up.
+ */
+export function bayern3(): CarParams {
+  const p = henry1800();
+  const mass = 1165;
+  const R = 0.303;
+  // Where the model's tyres stand on the ground.
+  const cg = 0.498;
+  return {
+    ...p,
+    name: 'Bayern 3 Sport',
+    mass,
+    inertia: boxInertia(mass, 4.44, 1.75, 1.42, 0.78),
+    cgHeight: cg,
+    wheelRadius: R,
+    wheelbase: 2.56,
+    trackFront: 1.412,
+    // The wheel centres as in the model: 1.231 m ahead of and 1.329 m behind the centre of gravity, with the springs
+    // 0.155 m long when the car stands still.
+    wheels: wheelsAt(R - cg + 0.155, 0.706, 0.712, 1.231, -1.329),
+    // As the model, bumpers included: 2.04 m forward, 2.40 m back, bumpers 0.875 m out, roof 0.925 m above the
+    // centre of gravity.
+    body: { halfX: 0.875, halfZ: 2.22, centerZ: -0.18, bottomY: -0.29, topY: 0.925 },
+    // The Henry 1800's, a little stiffer for the weight.
+    susp: { ...p.susp, kFront: 31000, kRear: 29000 },
+    brake: { ...p.brake, total: 5200 },
+    aero: { cdA: 0.63, rho: 1.2 },
+    // A 25 % limited-slip diff, as the original's.
+    diff: { lock: 0.25, preload: 40 },
+    engine: {
+      ...p.engine,
+      idleRpm: 900,
+      limiterRpm: 7250,
+      // 240 Nm at 4,750 rpm and 208 Nm at 6,750 (147 kW) are the original's figures.
+      curveRpm: [900, 1500, 2500, 3500, 4000, 4750, 5500, 6000, 6750, 7250, 7600],
+      curveNm: [130, 160, 190, 215, 228, 240, 236, 227, 208, 188, 150],
+    },
+    gearbox: { ...p.gearbox, ratios: [3.72, 2.4, 1.77, 1.26, 1.0], reverse: 4.23, final: 3.25, upshiftRpm: 7000, downshiftRpm: 3800 },
+    gauges: { rpmMax: 8000, rpmRed: 7250, speedMin: 20, speedMax: 260 },
+  };
+}
+
+/**
  * Class 2: a fictional four-door saloon from around 1990 with four-wheel drive and a big turbo, in Group A trim.
  * The engine (300 hp at 6,500 rpm, 408 Nm at 4,500, limiter at 7,600, 1.6 bar), the 34/66 torque split and the top
  * speed (some 217 km/h at 7,500 rpm in top) follow the Group A original; so does the wheelbase, 2.608 m. The body's
@@ -1007,6 +1060,12 @@ export const CARS: CarModel[] = [
     body: 'henry1800',
     paint: 0x2f7d4f,
     blurb: { sv: 'Lätt bakhjulsdriven tvådörrars sedan med kort hjulbas. Mycket gas och vrider sig lätt; för den som vill sladda.', en: 'Light rear-wheel-drive two-door saloon with a short wheelbase. Plenty of power and turns easily; for those who like to slide.' },
+  },
+  {
+    make: bayern3,
+    body: 'bayern3',
+    paint: 0x3a3d42,
+    blurb: { sv: 'Bakhjulsdriven tvådörrars sportsedan i gatutförande, med breddade skärmar och en varvvillig sugfyra. Balanserad och lättplacerad, men lång utväxling och inget tryck i botten.', en: 'Rear-wheel-drive two-door sports saloon in road trim, with flared arches and a rev-happy naturally aspirated four. Balanced and easy to place, but long gearing and little shove low down.' },
   },
   {
     make: henryTurbo4x4,

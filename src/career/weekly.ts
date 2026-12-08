@@ -48,6 +48,7 @@ export const JOINED: Record<string, number> = {
   'Hoshi 2.0 4WD Rally': 2971,
   'Arashi III 2.0 Turbo': 2971,
   'Kaze 1.8 R': 2971,
+  'Bayern 3 Sport': 2971,
 };
 
 /** The cars the weeks drawn by place picked from, in their order then, so reordering the dealer never changes those weeks. */
