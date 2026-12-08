@@ -295,7 +295,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
     const car = makeCar(world, 'gravel');
     const h = (deg * Math.PI) / 180;
     car.reset(3 - Math.sin(h) * 6, 20 - Math.cos(h) * 6, h, 20);
-    run(car, 1.5, () => idle);
+    run(car, 2, () => idle);
     return { speed: car.speed, damage: car.damage.front + car.damage.left + car.damage.right };
   };
   const glance = fenceRun(12);
@@ -500,7 +500,9 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
 }
 
 // 15. Snowbanks: a ploughed bank lets a car in easily, but the further in it gets the more it ploughs. A graze slides along it and
-// nothing rolls; a hit at 11° is slowed and one that hits it hard goes through into the deep snow and is slowed hard.
+// nothing rolls; a hit at 11° is slowed and one that hits it hard goes through into the deep snow and is slowed hard, as does
+// one straight in at 50 km/h. A tail sliding out into it meets the hard outer half like a fence: back onto the road, dented.
+// The bank only holds: a car standing with its nose deep in it is not pushed back out onto the road.
 {
   const stage = new Stage(STAGE_ASJON);
   const hit = (v0: number, angle: number) => {
@@ -518,6 +520,34 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   };
   const results = [hit(15, 0.2), hit(25, 0.1)];
   const hard = hit(30, 0.6);
+  const straight = hit(14, Math.PI / 2);
+  // At 25 m/s along the road near its left edge, drifting 8 m/s towards the bank with the tail swinging out.
+  const tail = (() => {
+    const car = makeCar(stage, 'snow');
+    const p = stage.poseAt(START_S + 30);
+    const lx = Math.cos(p.heading);
+    const lz = -Math.sin(p.heading);
+    const o = stage.project(p.x, p.z).width / 2 - 1.3;
+    car.reset(p.x + lx * o, p.z + lz * o, p.heading - 0.4, 25);
+    car.vel.set(Math.sin(p.heading) * 25 + lx * 8, car.vel.y, Math.cos(p.heading) * 25 + lz * 8);
+    car.angVel.set(0, -1.5, 0);
+    run(car, 2, () => idle);
+    const at = stage.project(car.pos.x, car.pos.z);
+    return { v0: 25, out: car.speed, dmg: Object.values(car.damage).reduce((a, b) => a + b, 0), rolled: false, off: at.d - at.width / 2 };
+  })();
+  // Standing still facing out from the road, front wheels in the hard half, in neutral.
+  const parked = (() => {
+    const car = makeCar(stage, 'snow');
+    const p = stage.poseAt(START_S + 30);
+    const o = stage.project(p.x, p.z).width / 2 + 1.5;
+    car.reset(p.x + Math.cos(p.heading) * o, p.z - Math.sin(p.heading) * o, p.heading + Math.PI / 2, 0);
+    // After it has dropped onto the ground from the reset: the fastest it rolls along it.
+    let fastest = 0;
+    run(car, 3, () => idle, (t) => {
+      if (t > 1) fastest = Math.max(fastest, Math.hypot(car.vel.x, car.vel.z));
+    });
+    return fastest;
+  })();
   const ok =
     results.every((r) => !r.rolled && r.off < 1) &&
     results[0]!.out < results[0]!.v0 * 0.9 && // a hit at 11° is slowed
@@ -525,11 +555,16 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
 
     results.every((r) => r.dmg < 0.25) &&
     hard.off > 3 &&
-    hard.out < hard.v0 * 0.6;
+    hard.out < hard.v0 * 0.6 &&
+    straight.off > 3 &&
+    tail.off < 0 &&
+    tail.dmg > 0.03 &&
+    tail.dmg < 0.25 &&
+    parked < 0.5;
   check(
     'snowbanks slow a car that ploughs into them',
     ok,
-    [...results, hard].map((r) => `${r.v0} m/s → ${r.out.toFixed(1)} m/s after 2 s, damage ${(r.dmg * 100).toFixed(0)} %, ${r.off.toFixed(1)} m off${r.rolled ? ', ROLLED' : ''}`).join(' · '),
+    [...results, hard, straight, tail].map((r) => `${r.v0} m/s → ${r.out.toFixed(1)} m/s after 2 s, damage ${(r.dmg * 100).toFixed(0)} %, ${r.off.toFixed(1)} m off${r.rolled ? ', ROLLED' : ''}`).join(' · ') + `, parked in it rolls back at most ${parked.toFixed(2)} m/s`,
   );
 }
 

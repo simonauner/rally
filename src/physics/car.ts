@@ -40,6 +40,8 @@ export class WheelState {
   surface: SurfaceId = 'gravel';
   /** The drag (N) from ploughing into a snowbank this step, for the snow spray. */
   plough = 0;
+  /** Impulse (Ns) the hard outer half of a snowbank has taken from this wheel's current push into it, for the damage. */
+  bankHit = 0;
   absFactor = 1;
   damage = 0;
   mountW = new Vector3();
@@ -76,6 +78,18 @@ const BANK_STIFFNESS = 4000;
 const BANK_DAMPING = 250;
 const BANK_STRENGTH = 500;
 const BANK_FRICTION = 0.25;
+/**
+ * From about the middle of the bank (BANK_HARD_AT m in) and out, packed snow, full from BANK_HARD_RAMP m further: a damper
+ * (Ns/m) against a wheel moving further in, up to BANK_HARD_STRENGTH N. Only a damper: it stops a car, never pushes one that
+ * stands still in it back out. A tail sliding into it is stopped like by a fence, while a straight hit carries through.
+ * Every BANK_HIT Ns of its push dents the car.
+ */
+const BANK_HARD_AT = 1.2;
+const BANK_HARD_RAMP = 0.5;
+const BANK_HARD_DAMPING = 8000;
+const BANK_HARD_STRENGTH = 9000;
+const BANK_HIT = 1000;
+const BANK_HIT_SHARE = 0.3;
 /** Ploughing: the deeper a wheel is in the bank (up to BANK_PLOUGH_DEPTH m), the more it holds the car back, per N of wheel load. */
 const BANK_PLOUGH_DEPTH = 1.5;
 const BANK_PLOUGH_C = 0.2;
@@ -167,6 +181,7 @@ export class Car {
       w.omega = speed / p.wheelRadius;
       w.steer = 0;
       w.absFactor = 1;
+      w.bankHit = 0;
     }
     this.steerAngle = 0;
     this.drivetrain.reset();
@@ -536,8 +551,11 @@ export class Car {
       this.addForceAt(_fw, w.contactW);
       const pen = this.world.bankWall(w.contactW.x, w.contactW.z, _bn);
       w.plough = 0;
+      let hard = 0;
       if (pen > 0) {
-        const f = Math.min(BANK_STRENGTH, BANK_STIFFNESS * pen + BANK_DAMPING * Math.max(0, -_vP.dot(_bn)));
+        const vIn = Math.max(0, -_vP.dot(_bn));
+        hard = Math.min(1, Math.max(0, (pen - BANK_HARD_AT) / BANK_HARD_RAMP)) * Math.min(BANK_HARD_STRENGTH, BANK_HARD_DAMPING * vIn);
+        const f = Math.min(BANK_STRENGTH, BANK_STIFFNESS * pen + BANK_DAMPING * vIn) + hard;
         // At the height of the centre of mass: the bank meets the body's side, and a push at ground level would trip the car over it.
         this.addForceAt(_bf.copy(_bn).multiplyScalar(f), _bp.copy(w.contactW).setY(this.pos.y));
         _vP.addScaledVector(_bn, -_vP.dot(_bn));
@@ -551,6 +569,16 @@ export class Car {
           w.plough = Math.min(pen, BANK_PLOUGH_DEPTH) * fz * (BANK_PLOUGH_Q * v * v + BANK_PLOUGH_V * v + BANK_PLOUGH_C * Math.min(1, v));
           this.force.addScaledVector(_vP, -w.plough / v);
         }
+      }
+      // Damage in even portions of the hard snow's push, at the body's side where the bank meets it; packed snow gives, so
+      // only BANK_HIT_SHARE of it dents. A wheel back out of the hard half forgets what was left.
+      w.bankHit = hard ? w.bankHit + hard * dt : 0;
+      if (w.bankHit >= BANK_HIT) {
+        const local = _bp.copy(w.contactW).setY(this.pos.y).sub(this.pos).applyQuaternion(this.quatInv).clone();
+        const impulse = w.bankHit * BANK_HIT_SHARE;
+        this.damageEvents.push({ local, normal: _bn.clone().applyQuaternion(this.quatInv), impulse, kind: 'object' });
+        this.registerDamage(local, impulse, 'object');
+        w.bankHit = 0;
       }
       if (sp.sink) {
         // The wheel ploughs through snow: resistance to the car's speed along the ground. It acts on the centre of mass, not
