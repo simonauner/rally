@@ -367,7 +367,8 @@ const CAR = 'Kvarn 240 GL';
   const single = (id: string, car: string) => CARS.map((m) => m.make().name).filter((n) => has(n, id)).join() === car;
   const fitMore =
     has('Kvarn 240 Turbo', 'wastegate') && !has(CAR, 'wastegate') && !has('Henry 2.0 Turbo 4x4', 'wastegate') &&
-    single('headers', 'Sora 2.0 Turbo') && single('shortfinal', 'Hoshi 2.0 4WD') && single('sequential', 'Kaze 1.8 R');
+    single('headers', 'Sora 2.0 Turbo') && single('shortfinal', 'Hoshi 2.0 4WD') && single('sequential', 'Kaze 1.8 R') &&
+    !has('Kaze 1.8 R', 'dogbox') && has(B, 'dogbox');
   check('single-car and turbo parts in class 1', fitMore, upgradesFor('Kvarn 240 Turbo').map((u) => u.id).join(', '));
   check('class 2: parts by car', fit, upgradesFor(B).map((u) => u.id).join(', '));
   // Parts by drivetrain and the single-car parts added for the rest of the cars.

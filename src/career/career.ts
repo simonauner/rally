@@ -598,6 +598,8 @@ export const UPGRADES: Upgrade[] = [
     name: 'Klolåda',
     price: 9000,
     effect: t('−50 % växlingstid', '−50% shift time'),
+    // The Kaze's sequential box takes its place; both would stack to a near-instant shift.
+    fits: (p) => p.name !== 'Kaze 1.8 R',
     apply: (p) => {
       p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.5 };
     },
