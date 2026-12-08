@@ -898,6 +898,22 @@ export const UPGRADES: Upgrade[] = [
       p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.4 };
     },
   },
+  {
+    tier: 2,
+    id: 'valvesprings',
+    sponsor: { name: 'Fjäderhuset', fg: '#e8202a', bg: '#ffffff' },
+    group: 'Motor',
+    name: 'Hårdare ventilfjädrar',
+    price: 6000,
+    effect: t('Varvtaket höjs 400 rpm: drar längre på den vilda kammen', 'Raises the rev limit by 400 rpm: pulls longer on the wild cam'),
+    fits: only('Kaze 1.8 R'),
+    // Shifting later also lands the next gear on the wild cam more often; the curve already runs to 9,100 rpm.
+    apply: (p) => {
+      p.engine = { ...p.engine, limiterRpm: p.engine.limiterRpm + 400 };
+      p.gearbox = { ...p.gearbox, upshiftRpm: p.gearbox.upshiftRpm + 400 };
+      p.gauges = { ...p.gauges, rpmRed: p.gauges.rpmRed + 400 };
+    },
+  },
   // Brenner: the five-cylinder and the coupé body from the Group B era.
   {
     tier: 2,

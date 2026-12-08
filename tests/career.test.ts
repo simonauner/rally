@@ -4,7 +4,7 @@ import { EN_NAMES } from '../src/i18n';
 import { sourcesOf, afterLeg, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, unlockSteps, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
-import { CARS, kvarn240, henryTurbo4x4 } from '../src/physics/params';
+import { CARS, kvarn240, henryTurbo4x4, kaze18r } from '../src/physics/params';
 import { stageByName, STAGES } from '../src/physics/stage';
 import { rollWeather, WEATHER_SLOWDOWN } from '../src/physics/weather';
 import { carSpecs } from '../src/physics/specs';
@@ -368,7 +368,10 @@ const CAR = 'Kvarn 240 GL';
   const fitMore =
     has('Kvarn 240 Turbo', 'wastegate') && !has(CAR, 'wastegate') && !has('Henry 2.0 Turbo 4x4', 'wastegate') &&
     single('headers', 'Sora 2.0 Turbo') && single('shortfinal', 'Hoshi 2.0 4WD') && single('sequential', 'Kaze 1.8 R') &&
-    !has('Kaze 1.8 R', 'dogbox') && has(B, 'dogbox');
+    single('valvesprings', 'Kaze 1.8 R') && !has('Kaze 1.8 R', 'dogbox') && has(B, 'dogbox');
+  const kz0 = kaze18r();
+  const kz1 = applyUpgrades(kz0, { valvesprings: 1 });
+  check('Kaze: valve springs raise the limit, shift point and red line together', kz1.engine.limiterRpm === kz0.engine.limiterRpm + 400 && kz1.gearbox.upshiftRpm === kz0.gearbox.upshiftRpm + 400 && kz1.gauges.rpmRed === kz0.gauges.rpmRed + 400 && kz1.engine.limiterRpm <= kz0.engine.curveRpm.at(-1)!, `${kz1.engine.limiterRpm} rpm`);
   check('single-car and turbo parts in class 1', fitMore, upgradesFor('Kvarn 240 Turbo').map((u) => u.id).join(', '));
   check('class 2: parts by car', fit, upgradesFor(B).map((u) => u.id).join(', '));
   // Parts by drivetrain and the single-car parts added for the rest of the cars.

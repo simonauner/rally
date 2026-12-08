@@ -145,6 +145,7 @@ export const EN_NAMES: Record<string, string> = {
   'Kort slutväxelpaket': 'Short final drive',
   'Lätt bakparti': 'Light rear end',
   'Sekventiell låda': 'Sequential gearbox',
+  'Hårdare ventilfjädrar': 'Stiffer valve springs',
   '20-ventilstopp': '20-valve head',
   'Stor tävlingsturbo': 'Big competition turbo',
   Kevlarkaross: 'Kevlar body',
