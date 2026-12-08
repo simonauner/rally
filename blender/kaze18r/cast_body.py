@@ -374,6 +374,21 @@ deck = Source.__new__(Source)
 deck.co = source.co.copy()
 deck.co[_wing, 2] = _d[_wing]
 deck.tris = source.tris[~(_wing[source.tris].all(axis=1) & (_z[source.tris].min(axis=1) < -2.385))]
+# The tail lamp's inner end: round the corner where the hatch, the rear panel and the lamp meet, the source's
+# faces roll down into the lamp's groove over 2-3 cm, where the car's are flat to the lamp's edge, and every panel
+# cast there was dimpled round the corner. Those points are lifted onto the face carried on from beside the roll
+# (from x = 0.11 and 0.14 at the same height), up to the lamp's rounded end, fading out along its upper and lower
+# edges by x = 0.19. The seams there are measured on the lifted face, so the panels' edges meet on it.
+_end = np.array([(0.21, 0.209), (0.19, 0.218), (0.176, 0.235), (0.172, 0.262), (0.176, 0.295), (0.19, 0.312),
+                 (0.21, 0.322)])
+_bx, _by, _bz = np.abs(deck.co[:, 0]), deck.co[:, 1], deck.co[:, 2]
+_lamp = np.interp(_bz, _end[:, 1], _end[:, 0], left=1, right=1)
+for _i in np.nonzero((_by > 2.3) & (_bx > 0.145) & (_bx < np.minimum(_lamp + 0.001, 0.19)) & (_bz > 0.205)
+                     & (_bz < 0.335))[0]:
+    _s = np.sign(deck.co[_i, 0])
+    _f = [source.tree.ray_cast(Vector((_s * x, 3.0, _bz[_i])), Vector((0, -1, 0)))[0].y for x in (0.11, 0.14)]
+    _face = _f[1] + (_f[1] - _f[0]) / 0.03 * (_bx[_i] - 0.14)
+    deck.co[_i, 1] += np.clip((0.19 - _bx[_i]) / 0.015, 0, 1) * max(0.0, _face - _by[_i])
 deck.tree = BVHTree.FromPolygons(deck.co.tolist(), deck.tris.tolist())
 
 
@@ -505,8 +520,9 @@ for corner in ((('hatch_low', -1), ('lamp_top', 0), ('lamp_low', 0)),):
 _low = seams['hatch_low']
 _above = seam(deck, REAR_VIEW, [(x, 0.295) for x in np.linspace(0.0, 0.17, 18)], corners=True, tolerance=SEAM)
 _back = np.interp(_low[:, 0], _above[:, 0], _above[:, 1])
-_beside, _recess = (_low[:, 0] > 0.10) & (_low[:, 0] < 0.16), _low[:, 0] < 0.10
-_low[_recess, 1] = _back[_recess] + np.mean(_low[_beside, 1] - _back[_beside])
+_beside = seam(deck, REAR_VIEW, [(x, 0.263) for x in np.linspace(0.11, 0.15, 5)], tolerance=SEAM)
+_recess = _low[:, 0] < 0.10
+_low[_recess, 1] = _back[_recess] + np.mean(_beside[:, 1] - np.interp(_beside[:, 0], _above[:, 0], _above[:, 1]))
 # The seams that are parts of a measured one. The paint's edge over the side windows (`window_top`) is the roof
 # rail's as far back as the cut across the C-pillar (z = -1.15), the quarter panel's from there on round the
 # quarter window, and the quarter window's black frame's from the post between the windows on. The foot of the
