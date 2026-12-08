@@ -90,12 +90,16 @@ const SMALL_FOUR: EngineSound = {
 };
 
 /**
- * The Corbeau's four is fuller in the middle and softer on top than SMALL_FOUR. A recording of the original revved
- * standing still, in two takes that disagree, has the firing frequency's second to fourth harmonics at 0.24–0.97,
- * 0.15–0.52 and 0.07–0.46 of it; these values come out at 0.5, 0.27 and 0.2 at full throttle. Both takes have
- * 4–10 dB less above 4 kHz than SMALL_FOUR, hence the lower exhaust filter.
+ * The Corbeau's harmonics (order k/2). Three dyno pulls of the original, 3,500 to 7,000 rpm, have the firing
+ * frequency's second and third harmonics (orders 4 and 6) nearly as strong as it, at -2 and -3 dB, the half orders
+ * 1.5 to 3.5 at -21 to -11 and order 5 at -20. These values come out so at full throttle, but for orders 0.5 to 1.5,
+ * at -38 to -21 dB in the recordings (under the noise of a cooling fan), raised by ear to -15 to -12 dB for rumble.
+ * An earlier recording revved standing still had 4–10 dB less above 4 kHz than SMALL_FOUR, hence the lower exhaust
+ * filter.
  */
-const CORBEAU_MIDS: Record<number, number> = { 8: 0.19, 12: 0.23, 16: 0.23 };
+const CORBEAU_ORDERS: Record<number, number> = {
+  1: 0.198, 2: 0.299, 3: 0.24, 4: 1, 5: 0.229, 6: 0.301, 7: 0.228, 8: 0.357, 10: 0.16, 12: 0.644, 16: 0.23,
+};
 
 /**
  * Boxer four with unequal-length headers: the firing frequency leads but half orders 1.5, 2.5 and 3.5 are strong
@@ -233,7 +237,7 @@ const HOSHI_FOUR: EngineSound = { ...RALLY_FOUR, harmonic: (k) => HOSHI_ORDERS[k
 /** Exported for the sound test page (sound.html), which tunes it live. */
 export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Ljung 1600 S': SMALL_FOUR,
-  'Corbeau 1.6 GT': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_MIDS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20] },
+  'Corbeau 1.6 GT': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_ORDERS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20] },
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
   // follows the boost, and a whistle almost too faint to hear.
   'Kvarn 240 GL': KVARN_FOUR,
