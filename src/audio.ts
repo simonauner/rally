@@ -192,7 +192,21 @@ function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
 /** How loud a recirculating valve's blow-off is next to one venting to the air: a soft whoosh in the intake. */
 const RECIRCULATED = 0.25;
 
-const HENRY_TURBO: EngineSound = { ...HENRY_FOUR, turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.49, 0.45] }, crackle: 5 };
+/**
+ * The Henry Turbo's four is grittier than its edge alone: two dyno recordings of the original pulling from 3,500 to
+ * 6,000 rpm agree on the firing frequency's second and third harmonics at -7 and -17 dB as before, but also on
+ * orders 3 and 5 at -18 and -21 dB and half orders 2.5 and 3.5 at -30 and -28, 15–25 dB more than HENRY_FOUR. These
+ * values and a softer distortion come out so at full throttle, but for orders 0.5 to 1.5, raised by ear from -47 to
+ * -35 dB to -15 to -12 dB for more rumble.
+ */
+const HENRY_TURBO_ORDERS = [0, 0.183, 0.273, 0.202, 1, 0.078, 0.193, 0.078, 0.472, 0.006, 0.108, 0.006, 0.132];
+const HENRY_TURBO: EngineSound = {
+  ...HENRY_FOUR,
+  harmonic: (k) => HENRY_TURBO_ORDERS[k] ?? HENRY_FOUR.harmonic(k),
+  drive: [0.25, 0.35],
+  turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.49, 0.45] },
+  crackle: 5,
+};
 const HOSHI_TURBO: EngineSound = { ...RALLY_FOUR, turbo: { level: 0.09, hz: [1000, 9750], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 5 };
 
 /** Exported for the sound test page (sound.html), which tunes it live. */
