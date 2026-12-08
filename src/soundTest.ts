@@ -59,6 +59,9 @@ function sliders() {
   const tp = car.params.engine.turbo;
   const es = ENGINE_SOUND[car.params.name];
   const cam = es?.cam;
+  // 0.5 is a sports exhaust system, ~1 a full system with race cat and headers (career parts).
+  const ex = (car.params.exhaust ??= { loud: 0 });
+  slider(root, 'Avgassystem', 0, 1.5, 0.05, () => ex.loud, (v) => (ex.loud = v));
   if (cam) {
     const f = document.createElement('fieldset');
     f.innerHTML = '<legend>Kamskifte</legend>';
@@ -69,7 +72,7 @@ function sliders() {
     root.append(f);
   }
   if (!tp || !es?.turbo) {
-    if (!cam) root.textContent = 'Den här bilen har ingen turbo.';
+    if (!cam) root.append('Den här bilen har ingen turbo.');
     return dump();
   }
   slider(root, 'Laddtryck (bar)', 0.5, 2.5, 0.01, () => tp.bar, (v) => (tp.bar = v));

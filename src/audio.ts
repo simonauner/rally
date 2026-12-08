@@ -286,6 +286,9 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // Modern road car: a muffled turbo.
 };
 
+/** The exhaust pops' level for `loud` 1. */
+const POP_LEVEL = 9;
+
 /** Synthesised sound with Web Audio: engine, tyres/surface and crashes. */
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -295,8 +298,9 @@ export class Sound {
   private engDrive!: GainNode;
   private raspBand!: BiquadFilterNode;
   private engSound: EngineSound | null = null;
-  /** The timbre the oscillator plays now: the car's, or its wild cam's. */
+  /** The timbre the oscillator plays now: the car's, or its wild cam's, and how loud an exhaust it went through. */
   private engHarmonic: ((k: number) => number) | null = null;
+  private engLoud = 0;
   private raspGain!: GainNode;
   private raspDepth!: GainNode;
   private intakeFilter!: BiquadFilterNode;
@@ -320,7 +324,12 @@ export class Sound {
   private blowoffUntil = 0;
   /** When the next anti-lag bang is due. */
   private nextBang = 0;
+  /** When the fuel was last cut (a lift, a shift or the limiter), and when a free exhaust's next pop is due. */
+  private cutAt = 0;
+  private nextPop = 0;
   private noise!: AudioBuffer;
+  /** Sparse random clicks, the raw stuff of an exhaust pop. */
+  private crackle!: AudioBuffer;
   /** The crowd's cheering, made the first time a crowd is near. */
   private cheerGain: GainNode | null = null;
   get muted() {
@@ -370,6 +379,11 @@ export class Sound {
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // A pop on a dyno recording is a dense burst of separate clicks, under a millisecond apart, not a smooth hiss,
+    // which sounds like rattling cardboard.
+    this.crackle = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const c = this.crackle.getChannelData(0);
+    for (let i = 0; i < c.length; i += Math.ceil(ctx.sampleRate * (0.0002 + Math.random() * 0.001))) c[i] = (Math.random() < 0.5 ? -1 : 1) * (0.3 + 0.7 * Math.random());
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
 
@@ -465,11 +479,15 @@ export class Sound {
     // The wild cam only runs under throttle, as the real switch wants load as well as revs.
     const cam = es.cam && thr > 0 && dtn.rpm >= es.cam.rpm ? es.cam : undefined;
     const harmonic = cam?.harmonic ?? es.harmonic;
-    if (harmonic !== this.engHarmonic) {
+    // A freer exhaust (career parts): more rumble, louder, brighter and raspier.
+    const loud = car.params.exhaust?.loud ?? 0;
+    if (harmonic !== this.engHarmonic || loud !== this.engLoud) {
       this.engHarmonic = harmonic;
+      this.engLoud = loud;
       const real = new Float32Array(41);
       const imag = new Float32Array(41);
-      for (let k = 1; k <= 40; k++) imag[k] = harmonic(k);
+      // Orders 0.5 to 1.5, the rumble, up to ~4 dB with a full system.
+      for (let k = 1; k <= 40; k++) imag[k] = harmonic(k) * (k <= 3 ? 1 + 0.5 * loud : 1);
       this.engOsc.setPeriodicWave(ctx.createPeriodicWave(real, imag));
     }
     // 0 at idle, 1 at the limiter. The engine doesn't like it above ~4500 rpm, so it sounds strained there.
@@ -478,15 +496,15 @@ export class Sound {
     const strain = Math.max(0, (dtn.rpm - 4500) / (limiterRpm - 4500));
     // Small random rpm variation so the tone isn't perfectly steady.
     this.engOsc.frequency.setTargetAtTime(half * (1 + (Math.random() - 0.5) * 0.012), t, tau);
-    this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr + (cam?.drive ?? 0), t, tau);
-    this.engFilter.frequency.setTargetAtTime(es.filter[0] + half * (es.filter[1] + es.filter[2] * thr), t, tau);
-    this.engGain.gain.setTargetAtTime(es.gain[0] + es.gain[1] * thr + es.gain[2] * rev * rev, t, tau);
-    const rasp = (es.rasp[0] + es.rasp[1] * thr + es.rasp[2] * strain) * (cam?.rasp ?? 1);
+    this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr + (cam?.drive ?? 0) + 0.1 * loud, t, tau);
+    this.engFilter.frequency.setTargetAtTime((es.filter[0] + half * (es.filter[1] + es.filter[2] * thr)) * (1 + 0.3 * loud), t, tau);
+    this.engGain.gain.setTargetAtTime((es.gain[0] + es.gain[1] * thr + es.gain[2] * rev * rev) * (1 + 0.3 * loud), t, tau);
+    const rasp = (es.rasp[0] + es.rasp[1] * thr + es.rasp[2] * strain) * (cam?.rasp ?? 1) * (1 + 0.6 * loud);
     this.raspGain.gain.setTargetAtTime(rasp, t, tau);
     this.raspDepth.gain.setTargetAtTime(rasp, t, tau);
     this.intakeFilter.frequency.setTargetAtTime(es.intakeHz[0] + es.intakeHz[1] * rev + es.intakeHz[2] * half, t, tau);
     this.intakeGain.gain.setTargetAtTime(thr * (es.intake[0] + es.intake[1] * rev + es.intake[2] * strain) * (cam?.intake ?? 1), t, tau);
-    this.turbo(es, car.params.engine.turbo, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, dtn.gear, t);
+    this.turbo(es, car.params.engine.turbo, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, dtn.gear, t, loud);
 
     // Tyres: rolling noise by speed, slip sound by how much the wheels slide.
     let slip = 0;
@@ -519,7 +537,7 @@ export class Sound {
    * Boost and the turbo tone. Off throttle, anti-lag holds the boost and bangs in the exhaust for as long as you
    * stay off; without it the boost is released through the blow-off valve.
    */
-  private turbo(es: EngineSound, params: TurboParams | undefined, rpm: number, thr: number, gear: number, t: number) {
+  private turbo(es: EngineSound, params: TurboParams | undefined, rpm: number, thr: number, gear: number, t: number, loud: number) {
     const dt = Math.min(0.1, t - this.lastT);
     this.lastT = t;
     // Boost comes above ~3,000 rpm at full throttle (or off it with anti-lag); builds in ~0.4 s and releases in ~0.15 s.
@@ -545,6 +563,18 @@ export class Sound {
         this.nextBang = Math.max(t, this.nextBang) + 0.015 - Math.log(1 - Math.random()) * 0.07;
       }
     } else this.nextBang = t + 0.02;
+    // A full exhaust system (loud ≥ 0.5) pops from the moment the fuel is cut at high revs, on a lift, a shift or the
+    // limiter, for longer the freer it is. The spacing holds across cuts, so the limiter crackles rather than buzzes.
+    // Anti-lag keeps the fuel on, so its bangs take the pops' place.
+    if (thr >= 0.2) this.cutAt = t;
+    // A shift is short, so it pops at once even if the limiter just did.
+    if (shifted) this.nextPop = t;
+    if (!antilag && thr < 0.2 && loud >= 0.5 && rpm > 3500 && t - this.cutAt < 0.3 + 0.5 * loud && t >= this.nextPop) {
+      // Square root: twice the exhaust is not twice the bang, and the output would clip.
+      this.pop(POP_LEVEL * Math.sqrt(loud) * (0.8 + Math.random() * 0.3), t);
+      // ~220 ms apart on the recording, 113–668 ms.
+      this.nextPop = t + 0.1 - Math.log(1 - Math.random()) * 0.12;
+    }
     if (!antilag && (shifted || lifted) && this.boost > 0.3 && t > this.blowoffUntil) {
       this.blowoffUntil = t + 0.4;
       const vent = params?.vents ? 1 : RECIRCULATED;
@@ -597,6 +627,36 @@ export class Sound {
     src.connect(f).connect(g).connect(this.master);
     src.start(t, Math.random());
     src.stop(t + len + 0.01);
+  }
+
+  /**
+   * An exhaust pop, measured on 100 pops of a dyno recording: the crackle rises in ~6 ms and falls 20 dB in
+   * 30–200 ms (median 85), with its energy evenly over the octaves from 250 Hz to 2 kHz and little above.
+   */
+  private pop(level: number, t: number) {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.crackle;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 200;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1800;
+    // Clicks are white, with most energy in the top octaves; this tilts them down to the recording's balance.
+    const tilt = ctx.createBiquadFilter();
+    tilt.type = 'lowshelf';
+    tilt.frequency.value = 500;
+    tilt.gain.value = 8;
+    const g = ctx.createGain();
+    // To -20 dB; the recording's 85 ms is to where the engine drowns the pop again, some 13 dB down.
+    const fall = 0.06 + Math.random() ** 2 * 0.25;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(level, t + 0.006);
+    g.gain.setTargetAtTime(0, t + 0.006, fall / Math.log(10));
+    src.connect(hp).connect(lp).connect(tilt).connect(g).connect(this.master);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + 0.006 + fall * 2.5);
   }
 
   /** A start light beep: 3, 2 and 1 short on G4 (step 0–2), GO long and a fifth up on D5 (step 3); a fifth is softer than an octave. */
