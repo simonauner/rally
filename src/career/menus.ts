@@ -404,11 +404,7 @@ async function championshipMenu(
       initial: last,
       cancel: "",
       until: turned,
-      subheading: `${nav}<span class="hint">${
-        tierUnlocked(career, tier)
-          ? `${kbdHtml(keysFor("shiftDown"))} ${kbdHtml(keysFor("shiftUp"))} ${t("byter klass", "changes class")}`
-          : `${t("Låst", "Locked")}: ${t("vinn", "win")} ${CHAMPIONSHIPS.filter((ch) => ch.tier < tier && !hasWon(career, ch)).map((ch) => tn(ch.name)).join(t(" och ", " and "))}`
-      }</span>`,
+      subheading: `${nav}<span class="hint">${kbdHtml(keysFor("shiftDown"))} ${kbdHtml(keysFor("shiftUp"))} ${t("byter klass", "changes class")}</span>`,
     });
     menu.removeEventListener("click", click);
     removeEventListener("keydown", key, true);
