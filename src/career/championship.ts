@@ -12,7 +12,7 @@ import { CAR_PRICES, STAGE_TARGETS, TIER_PACE, TIER_PRIZE, tierOf, type Tier } f
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
-import { FULL_STAGES, stageByName } from '../physics/stage';
+import { stageByName } from '../physics/stage';
 import { rollWeather, WEATHER_SLOWDOWN, type Weather } from '../physics/weather';
 
 export interface ChampionshipDef {
@@ -176,15 +176,6 @@ const earlierInTier = (def: ChampionshipDef) => CHAMPIONSHIPS.slice(0, CHAMPIONS
 /** The long championships to win before one that names them in unlockedBy. */
 const unlockersOf = (def: ChampionshipDef) => CHAMPIONSHIPS.filter((c) => def.unlockedBy?.includes(c.id));
 
-/** The championships that drive parts of a long championship's special stages. */
-export const sourcesOf = (def: ChampionshipDef) => {
-  const parts = new Set(FULL_STAGES.filter((f) => def.legs.includes(f.name)).flatMap((f) => f.legs!));
-  return CHAMPIONSHIPS.filter((c) => !c.long && c.legs.some((leg) => parts.has(leg)));
-};
-
-/** Won on medium or hard, which a long championship asks of every championship it takes its roads from. */
-const wonHarder = (career: CareerState, def: ChampionshipDef) => hasWon(career, def, 'medium') || hasWon(career, def, 'hard');
-
 /** The championships to win for the class: those before the class's first one in the list. */
 const opening = (tier: Tier) => CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.findIndex((c) => c.tier === tier));
 
@@ -259,14 +250,13 @@ export const unlockSteps = () => {
 
 /**
  * Skogsrallyt is always open; after that the class must be unlocked and the class's earlier championships won.
- * A long championship instead needs every championship on its roads won on medium or hard, so it comes later and one at a time.
+ * The long ones come after every ordinary championship in the list, so a long one needs its whole class won, on any difficulty.
  */
 export const championshipUnlocked = (career: CareerState, def: ChampionshipDef) =>
   devUnlock ||
   (tierUnlocked(career, def.tier) && (def.unlockedBy
       ? unlockersOf(def).every((c) => hasWon(career, c))
-      : def.long
-        ? sourcesOf(def).every((c) => wonHarder(career, c)) : earlierInTier(def).every((c) => hasWon(career, c))));
+      : earlierInTier(def).every((c) => hasWon(career, c))));
 
 /** What a win opened: the championships (ids) and the dealer's cars that are unlocked in `after` but were not in `before`. */
 export interface Unlocks {
@@ -288,11 +278,6 @@ export const unlockHint = (career: CareerState, def: ChampionshipDef) => {
       .filter((c) => !hasWon(career, c))
       .map((c) => tn(c.name))
       .join(t(' och ', ' and '))}`;
-  if (def.long)
-    return `${t('vinn', 'win')} ${sourcesOf(def)
-      .filter((c) => !wonHarder(career, c))
-      .map((c) => tn(c.name))
-      .join(t(' och ', ' and '))} ${t('på medel eller svår', 'on medium or hard')}`;
   const name = [...opening(def.tier), ...earlierInTier(def)].filter((c) => !hasWon(career, c)).at(-1)!.name;
   return `${t('vinn', 'win')} ${tn(name)}`;
 };

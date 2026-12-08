@@ -98,10 +98,9 @@ Lantmäteriet's laser-scanned terrain model (see `tools/stages/README.md`).
 | Dalarnarallyt | 2 long | Nattkröken 2024 in Dalarna, all five special stages (gravel), only here | Dalvik–Nysveden, Nya Larsbo, Saxrönningen–Matsbo, Vibberbo–Larsbo, Tunkarlsbo–Lexsjöbo |
 
 The long championships run one real rally's special stages whole (`long` in `CHAMPIONSHIPS`), on pages of their own
-in the career menu ("Klass 1 lång", "Klass 2 lång"). Each unlocks once every championship that drives parts of its
-roads is won on medium or hard (`sourcesOf` in `src/career/championship.ts`); Mälardalsrallyt and Dalarnarallyt
-instead once the class's two earlier long championships are won (`unlockedBy`); their roads are driven only whole,
-so their parts are no stages of their own. They pay per stage, as if each were a
+in the career menu ("Klass 1 lång", "Klass 2 lång"). Each unlocks once every ordinary championship in its class is
+won, on any difficulty; Mälardalsrallyt and Dalarnarallyt instead once the class's two earlier long championships are
+won (`unlockedBy`). Some long stages are driven only whole, so their parts are no stages of their own. They pay per stage, as if each were a
 7.5 km part (5 km plus a 50 % bonus), not per km: repairs cost the same per service however long the stage was.
 
 Rally Sweden's stage maps have GPS points (Vännäs, Sarsjöliden, Kolksele and Västervik were fitted by matching the map's

@@ -1,7 +1,7 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
 import { applyUpgrades, buyCar, CAR_PRICES, buyPaint, isWorks, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
-import { sourcesOf, afterLeg, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, unlockSteps, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
+import { afterLeg, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, unlockSteps, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
 import { CARS, kvarn240, henryTurbo4x4, kaze18r } from '../src/physics/params';
@@ -283,20 +283,20 @@ const CAR = 'Kvarn 240 GL';
   check('trophies: first win on a harder difficulty pays in full', repeat(legacy, 'hard') === championshipPrize(skog, 1, 'hard').prize && repeat(hard, 'hard') < repeat(legacy, 'hard') && repeat(legacy, 'easy') === 8000, `${repeat(legacy, 'hard')} → ${repeat(hard, 'hard')}`);
 }
 
-// The long championships: whole special stages, unlocked one by one by winning their roads' championships on medium or hard.
+// The long championships: whole special stages, unlocked when every ordinary championship in the class is won, on any difficulty.
 {
   const long = CHAMPIONSHIPS.filter((c) => c.long);
-  const varmland = long.find((c) => c.id === 'varmlandsrallyt')!;
-  const sources = sourcesOf(varmland);
-  const easy = sources.reduce((c, ch) => withWin(c, ch), newCareer());
-  const medium = sources.reduce((c, ch) => withWin(c, ch, 'medium'), newCareer());
-  const opened = long.filter((c) => championshipUnlocked(medium, c)).map((c) => c.id);
-  // The ones opened by earlier long championships drive roads that exist only whole, so they have no sources.
-  const allSources = long.every((c) => (c.unlockedBy ? sourcesOf(c).length === 0 : sourcesOf(c).length >= 2 && sourcesOf(c).every((s) => !s.long)));
+  const regular1 = CHAMPIONSHIPS.filter((c) => c.tier === 1 && !c.long);
+  const allButLast = regular1.slice(0, -1).reduce((c, ch) => withWin(c, ch), newCareer());
+  const all = withWin(allButLast, regular1.at(-1)!);
+  const first = long.filter((c) => !c.unlockedBy);
+  const opened = long.filter((c) => championshipUnlocked(all, c)).map((c) => c.id);
   check(
-    'long championships: unlocked by their roads on medium or hard',
-    sources.map((c) => c.id).join() === 'skogsrallyt,myrkullarallyt' && !championshipUnlocked(easy, varmland) && opened.join() === 'varmlandsrallyt' && allSources && unlockHint(easy, varmland) === 'vinn Skogsrallyt och Myrkullarallyt på medel eller svår',
-    long.map((c) => `${c.id} ← ${sourcesOf(c).map((s) => s.id).join('+')}`).join(', '),
+    'long championships: unlocked by the whole class won on any difficulty',
+    first.every((c) => !championshipUnlocked(allButLast, c)) &&
+      first.filter((c) => c.tier === 1).every((c) => unlockHint(allButLast, c) === `vinn ${regular1.at(-1)!.name}`) &&
+      opened.join() === 'varmlandsrallyt,vanerrallyt',
+    opened.join(', '),
   );
   // Paid per stage with a bonus, not per km: Västerbottensrallyt's four stages (82 km) pay less than Dalarnarallyt's five (60 km).
   const win = (id: string) => championshipPrize(long.find((c) => c.id === id)!, 1, 'medium').prize;
