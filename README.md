@@ -288,6 +288,14 @@ flaring into the blade and into its foot, with the gap under the blade open and 
 lip it stands on; head and tail lamps in black gaskets, the tail lamps with an amber end round the corner, a smoked
 lamp low in the red lens and a black panel for the plate between them; an oval pocket with its flap on each door;
 twin tail pipes out of a dark oval silencer, and white five-spoke rims. `arashiTurbo.blend` is built, not edited.
+The Bayern 3 Sport is cast the same way (`blender/bayern3/cast_body.py`), from a textured source: both bumpers
+unrolled round their corners, the front one's face as one section swept round it and the rear one in an upper face,
+a bar, an apron and a lip, with the cut-out for the twin tail pipes on the left only (the panels and seams there
+have each side's own height, not the lower of the two); the grille's band as one black surface with two bright
+kidney frames and four round lamps in it; the wing as a hoop of sections cut through the source, standing on a rail
+along each side of the boot lid; mirrors as skins over sections, the number plate's recess with walls down to its
+floor, an underside for rear-wheel drive, and silver spoked rims in the original's size. `bayern3.blend` is built,
+not edited.
 The Hoshi 2.0 4WD is cast the same way (`blender/hoshi4wd/cast_body.py`), from an untextured source, so its colours
 follow photographs: a painted front bumper cast with the rounded nose, the grille's slot, the intake and the pocket for each
 inner headlamp in it, four round headlamps and the tail lamps cast as the source has them, the hatch with its glass, and
