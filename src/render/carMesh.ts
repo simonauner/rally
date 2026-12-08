@@ -70,11 +70,12 @@ class DeformablePart {
   /** Dent strength per vertex, from smooth spatial noise: vertices at the same position (at a colour edge) get the same. */
   private noise: Float32Array;
 
-  /** `side` (0..1) scales dents from hits straight from the side: a stiffer long side. */
+  /** `side` (0..1) scales dents from hits straight from the side: a stiffer long side. `at` is the part's origin in the car. */
   constructor(
     geo: THREE.BufferGeometry,
     material: THREE.Material,
     private side = 1,
+    private at = new THREE.Vector3(),
   ) {
     this.mesh = new THREE.Mesh(geo, material);
     this.mesh.castShadow = true;
@@ -85,7 +86,7 @@ class DeformablePart {
     this.disp = new Float32Array(this.orig.length);
     const o = this.orig;
     this.noise = new Float32Array(this.pos.count);
-    for (let i = 0; i < this.pos.count; i++) this.noise[i] = valueNoise(o[i * 3]!, o[i * 3 + 1]!, o[i * 3 + 2]!, DENT_CELL);
+    for (let i = 0; i < this.pos.count; i++) this.noise[i] = valueNoise(o[i * 3]! + at.x, o[i * 3 + 1]! + at.y, o[i * 3 + 2]! + at.z, DENT_CELL);
   }
 
   dent(local: THREE.Vector3, dir: THREE.Vector3, amount: number, radius: number) {
@@ -93,9 +94,9 @@ class DeformablePart {
     amount *= 1 + (this.side - 1) * Math.abs(dir.x);
     for (let i = 0; i < this.pos.count; i++) {
       // Distance from the undamaged surface, so repeated hits deepen the same dent instead of creeping inward.
-      const dx = this.orig[i * 3]! - local.x;
-      const dy = this.orig[i * 3 + 1]! - local.y;
-      const dz = this.orig[i * 3 + 2]! - local.z;
+      const dx = this.orig[i * 3]! + this.at.x - local.x;
+      const dy = this.orig[i * 3 + 1]! + this.at.y - local.y;
+      const dz = this.orig[i * 3 + 2]! + this.at.z - local.z;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > r2 * 5) continue;
       const k = amount * Math.exp(-d2 / r2) * (0.7 + 0.6 * this.noise[i]!);
@@ -289,6 +290,7 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   const panels: DeformablePart[] = [];
   let rim: THREE.Mesh | undefined;
   const details = new THREE.Group();
+  const bending: DeformablePart[] = [];
   let wheel: THREE.Mesh | null = null;
   const own = new Set(data.parts.filter((part) => b.trim && part.name.endsWith('@' + b.trim)).map((part) => part.name.split('@')[0]));
   for (const part of data.parts) {
@@ -312,19 +314,22 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
       panels.push(panel);
       continue;
     }
-    const mesh = new THREE.Mesh(g, modelMaterial(data, paint, lampGlow[part.at[0] > 0 ? 0 : 1], tailGlow));
-    mesh.castShadow = true;
+    const material = modelMaterial(data, paint, lampGlow[part.at[0] > 0 ? 0 : 1], tailGlow);
     if (name === 'wheel') {
-      wheel = mesh;
+      wheel = new THREE.Mesh(g, material);
+      wheel.castShadow = true;
       continue;
     }
-    mesh.name = name;
-    mesh.position.set(...part.at);
-    details.add(mesh);
+    const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
+    detail.mesh.receiveShadow = false; // no shadow bias like the panels' (above)
+    detail.mesh.name = name;
+    detail.mesh.position.set(...part.at);
+    details.add(detail.mesh);
+    bending.push(detail);
   }
   if (!panels.length) throw new Error('The car model has no body');
   if (!wheel && !rim) throw new Error('The car model has neither a wheel nor a rim');
-  return { panels, details, wheel, rim };
+  return { panels, details, bending, wheel, rim };
 }
 
 /** A slotted white rally rim, drawn once: a ring of small holes at the lip, radial slots and a hub with four nuts. */
@@ -404,6 +409,8 @@ function zoneHits(b: BodyShape): Record<keyof DamageState, Hit[]> {
 /** A detail that comes loose when the body under it has been dented in, and then falls to the ground. */
 interface Detail {
   mesh: THREE.Mesh;
+  /** Dents the mesh along with the body for as long as it stays on. */
+  part: DeformablePart;
   home: THREE.Vector3;
   dent: number;
   /** Mud flap: hangs below the body, so hits above it count and it comes loose more easily. */
@@ -571,7 +578,8 @@ export class CarMesh {
     this.parts.forEach((p) => this.group.add(p.mesh));
     this.detailGroup = built.details;
     this.group.add(this.detailGroup);
-    this.details = (this.detailGroup.children as THREE.Mesh[]).map((mesh) => {
+    this.details = built.bending.map((part) => {
+      const mesh = part.mesh;
       let socket: THREE.Mesh | undefined;
       if (/light|lamp|blinker|reverse/.test(mesh.name)) {
         // Inward: against the normal of an ellipse around the body, so a corner lamp goes in at the corner.
@@ -579,14 +587,15 @@ export class CarMesh {
         const at = new THREE.Vector3(-p.x / b.halfX, 0, -p.z / (p.z > 0 ? b.nose : -b.tail)).normalize().multiplyScalar(0.03).add(p);
         // A little larger, so the hole's edge doesn't show past it from the side. Dented like a panel, in car
         // coordinates: the lamp falls off a panel that has been pushed in, and the socket has to go in with the hole.
-        const part = new DeformablePart(mesh.geometry.clone().scale(1.08, 1.08, 1.08).translate(at.x, at.y, at.z), SOCKET, PANEL_SIDE);
-        this.parts.push(part);
-        socket = part.mesh;
+        const hole = new DeformablePart(mesh.geometry.clone().scale(1.08, 1.08, 1.08).translate(at.x, at.y, at.z), SOCKET, PANEL_SIDE);
+        this.parts.push(hole);
+        socket = hole.mesh;
         socket.visible = false;
         this.group.add(socket);
       }
       return {
         mesh,
+        part,
         home: mesh.position.clone(),
         dent: 0,
         flap: mesh.name.startsWith('flap'),
@@ -659,6 +668,7 @@ export class CarMesh {
       for (const part of this.parts) part.dent(e.local, e.normal, amount, radius);
       for (const d of this.details) {
         if (d.loose) continue;
+        d.part.dent(e.local, e.normal, amount, radius);
         // The mud flap sits at the body's lower edge: measure only sideways and lengthways.
         const d2 = d.flap ? (d.home.x - e.local.x) ** 2 + (d.home.z - e.local.z) ** 2 : d.home.distanceToSquared(e.local);
         d.dent += amount * Math.exp(-d2 / (radius * radius));
@@ -666,6 +676,7 @@ export class CarMesh {
       }
     }
     for (const part of this.parts) part.commit();
+    for (const d of this.details) d.part.commit();
   }
 
   private detach(d: Detail, fall: boolean) {
@@ -686,6 +697,7 @@ export class CarMesh {
   repair() {
     for (const p of this.parts) p.reset();
     for (const d of this.details) {
+      d.part.reset();
       d.dent = 0;
       d.loose = false;
       if (d.socket) d.socket.visible = false;
@@ -735,6 +747,7 @@ export class CarMesh {
   /** Shrinks the dents towards k; called every frame during a repair. */
   heal(k: number) {
     for (const p of this.parts) p.scale(k);
+    for (const d of this.details) d.part.scale(k);
   }
 
   /** Loose detail: falls, bounces a little on the ground and slides to a standstill. */
