@@ -3,6 +3,9 @@
  * thumb works a slider up (throttle) and down (brake), and a hold in the middle of the screen is the handbrake.
  * Each slider centres where the thumb lands, so there is nothing to aim for. A row of buttons at the top stands in
  * for the keys a driver needs besides the pedals: the menu, the camera and back on the road.
+ *
+ * With tilt steering the phone is the steering wheel instead: turning it in the plane of the screen steers, with a
+ * generous straight-ahead, and the whole left of the screen is the handbrake.
  */
 
 import { t } from './i18n';
@@ -20,7 +23,50 @@ const SIDE = 0.38;
 /** Below this share of a slider's travel nothing happens, so a resting thumb doesn't creep. */
 const DEAD = 0.06;
 
+/** Tilt steering: within this many degrees of level the car goes straight, so a held phone doesn't wander. */
+const TILT_DEAD = 6;
+/** Degrees of tilt for full lock. */
+const TILT_FULL = 32;
+/** Seconds the tilt is smoothed over, against the sensor's jitter. */
+const TILT_SMOOTH = 0.06;
+
+export type SteerMode = 'slider' | 'tilt';
+
 type Zone = 'steer' | 'pedal' | 'handbrake';
+
+type PermissionApi = { requestPermission?: () => Promise<'granted' | 'denied'> };
+/** iOS asks before a page may read the motion sensors, and only from a tap. */
+const tiltNeedsPermission = () => typeof DeviceOrientationEvent !== 'undefined' && typeof (DeviceOrientationEvent as unknown as PermissionApi).requestPermission === 'function';
+let tiltGranted = !tiltNeedsPermission();
+
+/** Asks for the motion sensors where the browser wants that (iOS); call it from a tap. True if tilt can be read. */
+export async function requestTilt(): Promise<boolean> {
+  if (tiltGranted) return true;
+  try {
+    tiltGranted = (await (DeviceOrientationEvent as unknown as PermissionApi).requestPermission!()) === 'granted';
+  } catch {
+    // Not from a tap: the button in the overlay asks again.
+  }
+  return tiltGranted;
+}
+
+/**
+ * How far the phone is turned like a steering wheel, in degrees, positive to the left (anticlockwise), from the
+ * device's orientation: the angle of "up" in the plane of the screen, less the screen's own rotation. It doesn't
+ * matter how far the phone leans back; null when it lies so flat that there is no up on the screen.
+ */
+function wheelAngle(beta: number, gamma: number): number | null {
+  const b = (beta * Math.PI) / 180;
+  const g = (gamma * Math.PI) / 180;
+  // Up in the device's frame (x right, y to the top of the phone held upright).
+  const ux = -Math.sin(g) * Math.cos(b);
+  const uy = Math.sin(b);
+  if (Math.hypot(ux, uy) < 0.25) return null;
+  const screenAngle = screen.orientation?.angle ?? Number((window as unknown as { orientation?: number }).orientation ?? 0);
+  let a = (Math.atan2(ux, uy) * 180) / Math.PI - screenAngle;
+  a = ((((a + 180) % 360) + 360) % 360) - 180;
+  return a;
+}
 
 interface Finger {
   zone: Zone;
@@ -54,6 +100,11 @@ export class TouchControls {
   private readonly pedalKnob: HTMLDivElement;
   private readonly pedalTrack: HTMLDivElement;
   private readonly fingers = new Map<number, Finger>();
+  private readonly tiltButton: HTMLButtonElement;
+  private mode: SteerMode = 'slider';
+  /** The smoothed wheel angle in degrees, and when the sensor last said anything (performance.now()). */
+  private tiltDeg = 0;
+  private tiltAt = -Infinity;
 
   constructor() {
     this.root = document.createElement('div');
@@ -62,6 +113,7 @@ export class TouchControls {
       <div class="track steer"><div class="knob"></div></div>
       <div class="track pedal"><span class="up">${t('Gas', 'Throttle')}</span><span class="down">${t('Broms', 'Brake')}</span><div class="knob"></div></div>
       <div class="handbrake">${t('Handbroms', 'Handbrake')}</div>
+      <button class="tilt-permission">${t('Tryck här för att styra genom att luta telefonen', 'Tap here to steer by tilting the phone')}</button>
       <div class="buttons">
         <button data-action="menu" aria-label="${t('Meny', 'Menu')}">${icon(ICONS.menu)}</button>
         <button data-action="camera" aria-label="${t('Kamera', 'Camera')}">${icon(ICONS.camera)}</button>
@@ -80,6 +132,11 @@ export class TouchControls {
     this.steerKnob = this.steerTrack.querySelector('.knob')!;
     this.pedalTrack = this.root.querySelector('.track.pedal')!;
     this.pedalKnob = this.pedalTrack.querySelector('.knob')!;
+
+    this.tiltButton = this.root.querySelector('.tilt-permission')!;
+    this.tiltButton.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.tiltButton.addEventListener('click', () => void requestTilt().then(() => this.draw()));
+    addEventListener('deviceorientation', (e) => this.orient(e));
 
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('.buttons button')) {
       const a = b.dataset.action as Action;
@@ -106,9 +163,13 @@ export class TouchControls {
     this.draw();
   }
 
-  /** Switches the controls on or off; on, it asks for the whole screen on its side where the browser allows. */
-  enable(on: boolean) {
+  /** Switches the controls on or off, and chooses how they steer. */
+  enable(on: boolean, mode: SteerMode = this.mode) {
     this.on = on;
+    this.mode = mode;
+    this.root.classList.toggle('tilt', mode === 'tilt');
+    // Some browsers grant it without a tap (Chrome); iOS refuses outside one, and the button on the screen asks.
+    if (on && mode === 'tilt') void requestTilt().then(() => this.draw());
     document.body.classList.toggle('touch', on);
     if (!on) this.release();
     this.draw();
@@ -131,12 +192,43 @@ export class TouchControls {
     this.draw();
   }
 
-  /** The thumbs' wishes, or null when no thumb is down (the keyboard and gamepad then have their say). */
+  /** Tilt steering is chosen but the phone hasn't been allowed to tell its tilt yet (iOS): the start waits for the tap. */
+  get waiting() {
+    return this.on && this.mode === 'tilt' && !tiltGranted;
+  }
+
+  /** Steering by tilt right now: chosen, allowed and the sensor is talking. Otherwise the left slider steers. */
+  private get tilting() {
+    return this.mode === 'tilt' && tiltGranted && performance.now() - this.tiltAt < 1000;
+  }
+
+  /** The tilt as steering, -1…1 (positive left), with the straight-ahead dead zone. */
+  private tiltSteer() {
+    const a = Math.abs(this.tiltDeg);
+    return a <= TILT_DEAD ? 0 : Math.sign(this.tiltDeg) * Math.min(1, (a - TILT_DEAD) / (TILT_FULL - TILT_DEAD));
+  }
+
+  private orient(e: DeviceOrientationEvent) {
+    if (e.beta === null || e.gamma === null) return;
+    // Readings arrive: the sensors are allowed, whatever requestPermission would have said (Android Chrome).
+    tiltGranted = true;
+    const a = wheelAngle(e.beta, e.gamma);
+    const now = performance.now();
+    if (a !== null) {
+      const dt = Math.min(0.2, (now - this.tiltAt) / 1000);
+      this.tiltDeg = Number.isFinite(dt) ? this.tiltDeg + (a - this.tiltDeg) * Math.min(1, dt / TILT_SMOOTH) : a;
+    }
+    this.tiltAt = now;
+    if (this.on && this.visible && this.mode === 'tilt') this.draw();
+  }
+
+  /** The thumbs' (and with tilt the phone's) wishes, or null when there are none (the keyboard and gamepad then have their say). */
   sample(): { throttle: number; brake: number; steer: number; handbrake: number } | null {
-    if (!this.on || !this.fingers.size) return null;
+    const tilting = this.on && this.visible && this.tilting;
+    if (!this.on || (!this.fingers.size && !tilting)) return null;
     let throttle = 0;
     let brake = 0;
-    let steer = 0;
+    let steer = tilting ? this.tiltSteer() : 0;
     let handbrake = 0;
     for (const f of this.fingers.values()) {
       if (f.zone === 'handbrake') handbrake = 1;
@@ -156,7 +248,8 @@ export class TouchControls {
     if (!this.on || !this.visible) return;
     e.preventDefault();
     const share = e.clientX / innerWidth;
-    const zone: Zone = share < SIDE ? 'steer' : share > 1 - SIDE ? 'pedal' : 'handbrake';
+    // Steering by tilt, all of the screen left of the pedal is the handbrake.
+    const zone: Zone = share > 1 - SIDE ? 'pedal' : share < SIDE && !this.tilting ? 'steer' : 'handbrake';
     // One thumb per slider: a second one on the same side takes over from the first.
     for (const [id, f] of this.fingers) if (f.zone === zone) this.fingers.delete(id);
     this.fingers.set(e.pointerId, { zone, x0: e.clientX, y0: e.clientY, value: 0 });
@@ -198,6 +291,9 @@ export class TouchControls {
       else handbrake = true;
     }
     this.root.classList.toggle('handbraking', handbrake);
+    const tilting = this.tilting;
+    this.root.classList.toggle('tilting', tilting);
+    this.tiltButton.style.display = this.waiting ? '' : 'none';
     this.root.style.setProperty('--range', `${r}px`);
     const place = (track: HTMLElement, f: Finger | undefined, rest: [number, number]) => {
       const [x, y] = f ? [f.x0, f.y0] : rest;
@@ -209,7 +305,9 @@ export class TouchControls {
     const restY = Math.max(r + 56, innerHeight - r - 56);
     place(this.steerTrack, steer, [innerWidth * SIDE * 0.5, restY]);
     place(this.pedalTrack, pedal, [innerWidth * (1 - SIDE * 0.5), restY]);
-    this.steerKnob.style.transform = `translate(calc(-50% + ${(steer?.value ?? 0) * r}px), -50%)`;
+    // With tilt the steering track only shows where the wheel is (right is positive on screen, left in the physics).
+    const steerShown = tilting ? -this.tiltSteer() : steer?.value ?? 0;
+    this.steerKnob.style.transform = `translate(calc(-50% + ${steerShown * r}px), -50%)`;
     this.pedalKnob.style.transform = `translate(-50%, calc(-50% - ${(pedal?.value ?? 0) * r}px))`;
     this.pedalKnob.classList.toggle('throttle', (pedal?.value ?? 0) > 0);
     this.pedalKnob.classList.toggle('brake', (pedal?.value ?? 0) < 0);
