@@ -33,6 +33,10 @@ const DECIDUOUS = 0.45;
 const WINTER_FOREST = 0xf2f5f7;
 const BANK_SHADE = 0xaab9cd;
 const STEP = 0.75;
+/** The corridor's grid is visited in blocks of this many cells a side, and only the blocks near the road. */
+const BLOCK = 32;
+/** The corridor's ground is one mesh per tile of this many blocks a side (192 m), so the ones out of sight are culled. */
+const TILE_BLOCKS = 8;
 /** The coarse scenery terrain beyond the corridor reaches this far from the road, about where the day fog is thick. */
 const RING = 400;
 const RING_STEP = 10;
@@ -42,16 +46,19 @@ const RING_SINK = 2.5;
 const EDGE_FOREST = 240;
 /** Candidate trees per ring cell (10 × 10 m), thinned by the forest density. */
 const EDGE_PER_CELL = 3;
-const EDGE_TILE = 400;
+/** The trees, bushes and edge forest are instanced per tile of this size (m), so the ones out of sight are culled. */
+const TILE = 400;
 /** The top of an edge-forest cone at scale 1 (m). */
 const EDGE_TOP = 8;
-const EDGE_NAME = 'edge-forest';
+/** The name of every tiled mesh, which `tileCuller` hides beyond the fog. */
+const TILE_NAME = 'tile';
 const EDGE_GREEN = [0x4f7a4a, 0x46703f, 0x58804c, 0x3f6638];
 /** Spruces far off on winter stages: snow-laden, with a little green showing. */
 const EDGE_WINTER = [0xc9d6d0, 0xb4c7bd, 0xdbe3e4, 0x9fb5a8];
 
 /**
- * Terrain for a stage: a grid over the stage's extent where only vertices near the road are kept.
+ * Terrain for a stage: a grid over the stage's extent where only vertices near the road are kept, in tiles that
+ * `tileCuller` and frustum culling skip when out of sight, as are the trees and bushes along the road.
  * `parts` limits the corridor, its trees and roadside to those stretches ([from, to] in metres along the road),
  * for a backdrop that only shows a few places; building the whole corridor takes seconds on a long stage.
  * shortcut: roads that come closer to themselves than 2 × STAGE_CORRIDOR give overlapping meshes;
@@ -76,70 +83,96 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
   const z0 = minZ - STAGE_CORRIDOR;
   const nx = Math.ceil((maxX + STAGE_CORRIDOR - x0) / STEP);
   const nz = Math.ceil((maxZ + STAGE_CORRIDOR - z0) / STEP);
-  // With parts, only the cells within the corridor of their road (sampled every 5 m) are visited.
-  let visit: Uint8Array | null = null;
-  if (parts) {
-    visit = new Uint8Array((nx + 1) * (nz + 1));
-    const reach = Math.ceil((STAGE_CORRIDOR + 5) / STEP);
-    for (const [a, b] of parts) {
-      for (let k = Math.max(0, Math.floor(a)); k <= Math.min(stage.xs.length - 1, b); k += 5) {
-        const ci = Math.round((stage.xs[k]! - x0) / STEP);
-        const cj = Math.round((stage.zs[k]! - z0) / STEP);
-        for (let j = Math.max(0, cj - reach); j <= Math.min(nz, cj + reach); j++) {
-          visit.fill(1, j * (nx + 1) + Math.max(0, ci - reach), j * (nx + 1) + Math.min(nx, ci + reach) + 1);
-        }
-      }
+  // Only the cells in blocks near the road are visited: within reach of a road sample (every 5 m), or of a crossing
+  // road, which has its corridor too. A grid over the whole extent of a long stage would be hundreds of megabytes.
+  const nbx = Math.floor(nx / BLOCK) + 1;
+  const nbz = Math.floor(nz / BLOCK) + 1;
+  const near = new Uint8Array(nbx * nbz);
+  const reach = Math.ceil((STAGE_CORRIDOR + 5) / STEP);
+  const mark = (x: number, z: number) => {
+    const ci = Math.round((x - x0) / STEP);
+    const cj = Math.round((z - z0) / STEP);
+    const bi0 = Math.max(0, Math.floor((ci - reach) / BLOCK));
+    const bi1 = Math.min(nbx - 1, Math.floor((ci + reach) / BLOCK));
+    for (let bj = Math.max(0, Math.floor((cj - reach) / BLOCK)); bj <= Math.min(nbz - 1, Math.floor((cj + reach) / BLOCK)); bj++) near.fill(1, bj * nbx + bi0, bj * nbx + bi1 + 1);
+  };
+  for (const [a, b] of parts ?? [[0, stage.xs.length - 1]]) {
+    for (let k = Math.max(0, Math.floor(a)); k <= Math.min(stage.xs.length - 1, b); k += 5) mark(stage.xs[k]!, stage.zs[k]!);
+  }
+  for (const { points: p } of parts ? [] : stage.spurs) {
+    for (let i = 0; i + 1 < p.length; i++) {
+      const n = Math.ceil(Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z) / 5);
+      for (let k = 0; k <= n; k++) mark(p[i]!.x + ((p[i + 1]!.x - p[i]!.x) * k) / n, p[i]!.z + ((p[i + 1]!.z - p[i]!.z) * k) / n);
     }
   }
 
-  const index = new Int32Array((nx + 1) * (nz + 1)).fill(-1);
-  const positions: number[] = [];
-  const colors: number[] = [];
   const c = new THREE.Color();
   const road = new THREE.Color();
   const side = new THREE.Color();
-  const rand = rng(11);
   const forest = stage.def.winter ? WINTER_FOREST : stage.def.autumn ? AUTUMN_FOREST : FOREST;
   const areaColors = stage.def.autumn ? AUTUMN_AREA : AREA;
-  let count = 0;
-  for (let j = 0; j <= nz; j++) {
-    for (let i = 0; i <= nx; i++) {
-      if (visit && !visit[j * (nx + 1) + i]) continue;
-      const x = x0 + i * STEP;
-      const z = z0 + j * STEP;
-      const { d, width, surface, s, side: lr } = stage.roadAt(x, z, STAGE_CORRIDOR);
-      if (d > STAGE_CORRIDOR || !keep(s)) continue;
-      const hw = width / 2;
-      const area = stage.def.winter ? null : stage.areaAt(s, lr);
-      road.setHex(COLORS[surface]!);
-      side.setHex(stage.def.winter ? COLORS.snowbank! : surface === 'snow' ? COLORS.snow! : stage.def.autumn ? AUTUMN_VERGE : VERGE).lerp(c.setHex(forest), smooth(hw + 2, hw + 6, d));
-      if (area && area.lm.kind !== 'lake') side.lerp(c.setHex(areaColors[area.lm.kind]!), area.t * smooth(hw + 3, hw + 7, d));
-      c.copy(road).lerp(side, smooth(hw - 0.2, hw + 0.4, d)).multiplyScalar(0.93 + rand() * 0.14);
-      // The inside of the snowbank facing the road lies in blue shadow, as in low winter sunlight.
-      if (stage.def.winter) c.lerp(side.setHex(BANK_SHADE), 0.9 * smooth(hw + 0.1, hw + 0.7, d) * (1 - smooth(hw + 1.3, hw + 1.9, d)));
-      positions.push(x, stage.heightAt(x, z), z);
-      colors.push(c.r, c.g, c.b);
-      index[j * (nx + 1) + i] = count++;
+  const groundMat = new THREE.MeshToonMaterial({ vertexColors: true });
+  // One mesh per tile, from its own T × T quads plus a ring of one quad around them, so the normals along its edges
+  // are the same as in the neighbouring tile's.
+  const T = BLOCK * TILE_BLOCKS;
+  const W = T + 3;
+  const ntx = Math.ceil(nbx / TILE_BLOCKS);
+  const tiles = new Set<number>();
+  near.forEach((n, v) => n && tiles.add(Math.floor(Math.floor(v / nbx) / TILE_BLOCKS) * ntx + Math.floor((v % nbx) / TILE_BLOCKS)));
+  const index = new Int32Array(W * W);
+  for (const tile of tiles) {
+    const i0 = (tile % ntx) * T - 1;
+    const j0 = Math.floor(tile / ntx) * T - 1;
+    index.fill(-1);
+    const positions: number[] = [];
+    const colors: number[] = [];
+    for (let lj = 0; lj < W; lj++) {
+      const j = j0 + lj;
+      if (j < 0 || j > nz) continue;
+      for (let li = 0; li < W; li++) {
+        const i = i0 + li;
+        if (i < 0 || i > nx || !near[Math.floor(j / BLOCK) * nbx + Math.floor(i / BLOCK)]) continue;
+        const x = x0 + i * STEP;
+        const z = z0 + j * STEP;
+        const { d, width, surface, s, side: lr } = stage.roadAt(x, z, STAGE_CORRIDOR);
+        if (d > STAGE_CORRIDOR || !keep(s)) continue;
+        const hw = width / 2;
+        const area = stage.def.winter ? null : stage.areaAt(s, lr);
+        road.setHex(COLORS[surface]!);
+        side.setHex(stage.def.winter ? COLORS.snowbank! : surface === 'snow' ? COLORS.snow! : stage.def.autumn ? AUTUMN_VERGE : VERGE).lerp(c.setHex(forest), smooth(hw + 2, hw + 6, d));
+        if (area && area.lm.kind !== 'lake') side.lerp(c.setHex(areaColors[area.lm.kind]!), area.t * smooth(hw + 3, hw + 7, d));
+        c.copy(road).lerp(side, smooth(hw - 0.2, hw + 0.4, d)).multiplyScalar(0.93 + cellNoise(i, j) * 0.14);
+        // The inside of the snowbank facing the road lies in blue shadow, as in low winter sunlight.
+        if (stage.def.winter) c.lerp(side.setHex(BANK_SHADE), 0.9 * smooth(hw + 0.1, hw + 0.7, d) * (1 - smooth(hw + 1.3, hw + 1.9, d)));
+        index[lj * W + li] = positions.length / 3;
+        positions.push(x, stage.heightAt(x, z), z);
+        colors.push(c.r, c.g, c.b);
+      }
     }
-  }
-  const idx: number[] = [];
-  for (let j = 0; j < nz; j++) {
-    for (let i = 0; i < nx; i++) {
-      const a = index[j * (nx + 1) + i]!;
-      const b = index[j * (nx + 1) + i + 1]!;
-      const d = index[(j + 1) * (nx + 1) + i]!;
-      const e = index[(j + 1) * (nx + 1) + i + 1]!;
-      if (a >= 0 && b >= 0 && d >= 0 && e >= 0) idx.push(a, d, b, b, d, e);
+    const own: number[] = [];
+    const ring: number[] = [];
+    for (let lj = 0; lj + 1 < W; lj++) {
+      for (let li = 0; li + 1 < W; li++) {
+        const a = index[lj * W + li]!;
+        const b = index[lj * W + li + 1]!;
+        const d = index[(lj + 1) * W + li]!;
+        const e = index[(lj + 1) * W + li + 1]!;
+        if (a >= 0 && b >= 0 && d >= 0 && e >= 0) (li && lj && li <= T && lj <= T ? own : ring).push(a, d, b, b, d, e);
+      }
     }
+    if (!own.length) continue;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(own.concat(ring));
+    geo.computeVertexNormals();
+    geo.setIndex(own);
+    geo.computeBoundingSphere();
+    const ground = new THREE.Mesh(geo, groundMat);
+    ground.receiveShadow = true;
+    ground.name = TILE_NAME;
+    group.add(ground);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  const ground = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true }));
-  ground.receiveShadow = true;
-  group.add(ground);
 
   group.add(buildTracks(stage));
   group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, forest, keep));
@@ -179,7 +212,7 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
   }
   poles.count = pi;
   poles.castShadow = true;
-  group.add(poles);
+  group.add(...tiled(poles));
 
   // Start and finish gantry (graphics only, no collision)
   const postMat = new THREE.MeshToonMaterial({ color: 0x2b2b2b });
@@ -256,10 +289,10 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
     }
   });
   trunks.castShadow = true;
-  group.add(trunks);
+  group.add(...tiled(trunks));
   for (const l of layers) {
     l.mesh.castShadow = true;
-    group.add(l.mesh);
+    group.add(...tiled(l.mesh));
   }
   const broadleaf = all.filter((_, i) => species[i] === 'birch');
   if (broadleaf.length) group.add(buildBroadleaf(broadleaf, stage.def.winter ? BARE_BOUGHS : leafColors(stage), !!stage.def.winter));
@@ -297,7 +330,7 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
     }
     inst.count = ki;
     inst.castShadow = k.every > 2;
-    group.add(inst);
+    group.add(...tiled(inst));
   }
   return group;
 }
@@ -350,10 +383,10 @@ function buildPines(trees: { x: number; y: number; z: number; scale: number; tal
     }
   });
   stem.castShadow = true;
-  group.add(stem);
+  group.add(...tiled(stem));
   for (const m of meshes) {
     m.mesh.castShadow = true;
-    group.add(m.mesh);
+    group.add(...tiled(m.mesh));
   }
   return group;
 }
@@ -430,10 +463,10 @@ function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number;
     }
   });
   trunk.castShadow = true;
-  group.add(trunk);
+  group.add(...tiled(trunk));
   for (const l of lumps) {
     l.mesh.castShadow = true;
-    group.add(l.mesh);
+    group.add(...tiled(l.mesh));
   }
   return group;
 }
@@ -543,8 +576,27 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true }));
-  mesh.receiveShadow = true;
+  // One mesh per tile, sharing the vertices, so the ones out of sight are culled.
+  const quads = new Map<string, number[]>();
+  for (let q = 0; q < idx.length; q += 6) {
+    const v = idx[q]! * 3;
+    const key = `${Math.floor(positions[v]! / TILE)},${Math.floor(positions[v + 2]! / TILE)}`;
+    let tile = quads.get(key);
+    if (!tile) quads.set(key, (tile = []));
+    tile.push(...idx.slice(q, q + 6));
+  }
+  const ringMat = new THREE.MeshToonMaterial({ vertexColors: true });
+  const meshes = [...quads.values()].map((tile) => {
+    const g = new THREE.BufferGeometry();
+    for (const name of ['position', 'color', 'normal']) g.setAttribute(name, geo.getAttribute(name));
+    g.setIndex(tile);
+    // Its own vertices only: computeBoundingSphere would take every vertex of the shared buffer.
+    g.boundingSphere = new THREE.Sphere().setFromPoints(tile.map((v) => new THREE.Vector3().fromArray(positions, v * 3)));
+    const mesh = new THREE.Mesh(g, ringMat);
+    mesh.receiveShadow = true;
+    mesh.name = TILE_NAME;
+    return mesh;
+  });
 
   // The forest goes on beyond the corridor: graphics-only cones (no collision, no shadows) on the wooded ring,
   // in tiles so the ones behind the camera are culled.
@@ -572,7 +624,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
         const kind = treeKind(stage, x, z, k, r());
         const colors = kind === 'birch' ? leaves : kind === 'pine' && !stage.def.winter ? PINE_GREEN : palette;
         const color = colors[Math.floor(r() * colors.length)]!;
-        const key = `${Math.floor(x / EDGE_TILE)},${Math.floor(z / EDGE_TILE)}`;
+        const key = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
         let tile = tiles.get(key);
         if (!tile) tiles.set(key, (tile = []));
         // As tall as the laser data's tallest trees where there is data, most a little lower, as along the road.
@@ -584,7 +636,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
     }
   }
   const group = new THREE.Group();
-  group.add(mesh);
+  group.add(...meshes);
   const cone = new THREE.ConeGeometry(1.9, 7, 6, 1, true).translate(0, 4.5, 0);
   // Pines far off: a bare stem and one flat crown at the top, as tall as the cones.
   const stem = new THREE.CylinderGeometry(0.15, 0.25, 6.6, 5).translate(0, 3.3, 0);
@@ -608,7 +660,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
         if (tint) inst.setColorAt(i, tc.setHex(t.color));
       });
       inst.computeBoundingSphere();
-      inst.name = EDGE_NAME;
+      inst.name = TILE_NAME;
       group.add(inst);
     }
   }
@@ -616,15 +668,55 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
 }
 
 /**
- * Hides the edge-forest tiles of a built stage that lie wholly beyond `far` (the fog's far end) from `eye`:
- * frustum culling alone would still draw them up to the camera's far plane, hidden in the fog.
+ * Hides the tiles of a built stage (ground, trees, bushes, edge forest) that lie wholly beyond `far` (the fog's far
+ * end) from `eye`: frustum culling alone would still draw them up to the camera's far plane, hidden in the fog.
  */
-export function edgeForestCuller(stageGroup: THREE.Object3D): (eye: THREE.Vector3, far: number) => void {
-  const tiles: THREE.InstancedMesh[] = [];
-  stageGroup.traverse((o) => o.name === EDGE_NAME && tiles.push(o as THREE.InstancedMesh));
+export function tileCuller(stageGroup: THREE.Object3D): (eye: THREE.Vector3, far: number) => void {
+  const tiles: { mesh: THREE.Object3D; sphere: THREE.Sphere }[] = [];
+  stageGroup.traverse((o) => {
+    if (o.name !== TILE_NAME) return;
+    // The tiles are in world coordinates: an instanced mesh's sphere holds its instances, a plain mesh's its geometry.
+    const sphere = o instanceof THREE.InstancedMesh ? o.boundingSphere : (o as THREE.Mesh).geometry.boundingSphere;
+    tiles.push({ mesh: o, sphere: sphere! });
+  });
   return (eye, far) => {
-    for (const t of tiles) t.visible = t.boundingSphere!.center.distanceTo(eye) - t.boundingSphere!.radius < far;
+    for (const t of tiles) t.mesh.visible = t.sphere.center.distanceTo(eye) - t.sphere.radius < far;
   };
+}
+
+/**
+ * Splits an instanced mesh into one per TILE square, by where each instance stands, so the ones out of sight are
+ * culled; a single mesh along the whole stage is always drawn, in every shadow cascade too.
+ */
+function tiled(inst: THREE.InstancedMesh): THREE.InstancedMesh[] {
+  const m = inst.instanceMatrix.array;
+  const tiles = new Map<string, number[]>();
+  for (let i = 0; i < inst.count; i++) {
+    const key = `${Math.floor(m[i * 16 + 12]! / TILE)},${Math.floor(m[i * 16 + 14]! / TILE)}`;
+    let tile = tiles.get(key);
+    if (!tile) tiles.set(key, (tile = []));
+    tile.push(i);
+  }
+  const color = new THREE.Color();
+  return [...tiles.values()].map((ids) => {
+    const out = new THREE.InstancedMesh(inst.geometry, inst.material, ids.length);
+    ids.forEach((id, n) => {
+      out.instanceMatrix.array.set(m.subarray(id * 16, id * 16 + 16), n * 16);
+      if (inst.instanceColor) out.setColorAt(n, color.fromArray(inst.instanceColor.array, id * 3));
+    });
+    out.castShadow = inst.castShadow;
+    out.receiveShadow = inst.receiveShadow;
+    out.name = TILE_NAME;
+    out.computeBoundingSphere();
+    return out;
+  });
+}
+
+/** A fixed random number in 0–1 per grid point (i, j), the same in each tile that has the point. */
+function cellNoise(i: number, j: number): number {
+  let h = Math.imul(i, 0x27d4eb2d) ^ Math.imul(j, 0x165667b1);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 }
 
 /** Wheel-track colour per surface: packed snow turns beige-grey, gravel and mud darker where the stones are swept away. */

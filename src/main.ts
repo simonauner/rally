@@ -50,7 +50,7 @@ import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
 import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
-import { buildStage, edgeForestCuller } from './render/stage';
+import { buildStage, tileCuller } from './render/stage';
 import { applyLight, BAR_REACH, cascadedShadows, Headlights, LIGHTS } from './render/lighting';
 import { applyWeather, Precipitation } from './render/weather';
 import { Lightning } from './render/lightning';
@@ -425,7 +425,7 @@ async function main() {
   await loading.status(t('Bygger landskapet…', 'Building the landscape…'));
   const stageGroup = buildStage(stage);
   scene.add(stageGroup);
-  const cullForest = edgeForestCuller(stageGroup);
+  const cullTiles = tileCuller(stageGroup);
   const light = LIGHTS[stage.def.light ?? 'day'];
   applyLight(scene, hemi, sun, light);
   // The dark hides what the light bar reaches, so the fog must not; before applyWeather, so rain and fog still close in.
@@ -1131,7 +1131,7 @@ async function main() {
     if (called.length && !sound.muted) codriver.say(called);
     hud.updateNotes(finished || retired ? [] : caller.active(along), settings.voice && codriver.missingVoice);
     perf?.lap('hud');
-    cullForest(camera.position, (scene.fog as THREE.Fog).far);
+    cullTiles(camera.position, (scene.fog as THREE.Fog).far);
     fitShadows();
     pipeline.render();
     perf?.lap(t('rendering', 'render'));
