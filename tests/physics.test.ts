@@ -623,6 +623,22 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('snow launch: no gear hunting', shifts <= 1, `${shifts} shifts in 4 s, ${(car.forwardSpeed * 3.6).toFixed(0)} km/h`);
 }
 
+// 16a3. A badly damaged engine at full throttle: no car may fall back a gear right after an upshift (the Henry 2.0
+// Turbo's long first-to-second gap made it hunt).
+for (const { make } of CARS) {
+  const p = make();
+  p.tyre = 'gravel';
+  const car = new Car(p, new FlatWorld('gravel'));
+  car.drivetrain.powerFactor = 0.6;
+  let downshifts = 0;
+  let last = car.drivetrain.gear;
+  run(car, 8, () => ({ ...idle, throttle: 1 }), () => {
+    if (car.drivetrain.gear < last) downshifts++;
+    last = car.drivetrain.gear;
+  });
+  check(`damaged engine: no gear hunting, ${p.name}`, downshifts === 0, `${downshifts} downshifts in 8 s, gear ${last}`);
+}
+
 // 16b. Turbo: boost builds after applying throttle, drops when lifting, and anti-lag holds it.
 {
   const p = henryGrpA();

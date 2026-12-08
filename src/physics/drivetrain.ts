@@ -42,8 +42,8 @@ export interface GearboxParams {
   shiftTime: number;
 }
 
-/** How far below the upshift rpm a kickdown must land, so the gearbox doesn't hunt between gears. */
-const KICKDOWN_MARGIN_RPM = 700;
+/** How far a shift must land from the rpm that would shift straight back, so the gearbox doesn't hunt between gears. */
+const HUNT_MARGIN_RPM = 700;
 
 export function interp(xs: number[], ys: number[], x: number): number {
   if (x <= xs[0]!) return ys[0]!;
@@ -95,6 +95,16 @@ export class Drivetrain {
     this.kickdownArmed = false;
   }
 
+  /**
+   * Rpm under which the gearbox shifts down from `gear`: never above where an upshift into that gear lands, less a
+   * margin, or a long gap between gears (the Henry 2.0 Turbo's first to second) makes a car that is short of power
+   * fall back to the gear below during the shift and hunt.
+   */
+  downshiftRpm(gear: number): number {
+    const { ratios, upshiftRpm, downshiftRpm } = this.gearbox;
+    return gear < 2 ? downshiftRpm : Math.min(downshiftRpm, (upshiftRpm * ratios[gear - 1]!) / ratios[gear - 2]! - HUNT_MARGIN_RPM);
+  }
+
   shiftUp() {
     if (this.gear < this.gearbox.ratios.length && this.shiftTimer <= 0) {
       this.gear = this.gear <= 0 ? 1 : this.gear + 1;
@@ -134,19 +144,19 @@ export class Drivetrain {
         this.rpm > gearbox.upshiftRpm &&
         throttle > 0.1 &&
         this.gear < gearbox.ratios.length &&
-        Math.abs(groundOmega * this.totalRatio(this.gear + 1)) * (60 / (2 * Math.PI)) > gearbox.downshiftRpm
+        Math.abs(groundOmega * this.totalRatio(this.gear + 1)) * (60 / (2 * Math.PI)) > this.downshiftRpm(this.gear + 1)
       )
         this.shiftUp();
       // Downshift even when the clutch slips and holds the revs up while the wheels have nearly stopped,
       // e.g. after wheelspin on a steep snowy hill; otherwise the car gets stuck in a high gear.
-      else if (Math.min(this.rpm, shaftRpmIn) < gearbox.downshiftRpm && this.gear > 1) this.shiftDown();
+      else if (Math.min(this.rpm, shaftRpmIn) < this.downshiftRpm(this.gear) && this.gear > 1) this.shiftDown();
       // Kickdown: when the driver floors the throttle the gearbox shifts down if the rpm in the gear below lands well
       // under the upshift rpm, so it doesn't immediately shift up again.
       else if (
         this.kickdownArmed &&
         pedal > 0.8 &&
         this.gear > 1 &&
-        (Math.max(this.rpm, shaftRpmIn) * gearbox.ratios[this.gear - 2]!) / gearbox.ratios[this.gear - 1]! < gearbox.upshiftRpm - KICKDOWN_MARGIN_RPM
+        (Math.max(this.rpm, shaftRpmIn) * gearbox.ratios[this.gear - 2]!) / gearbox.ratios[this.gear - 1]! < gearbox.upshiftRpm - HUNT_MARGIN_RPM
       )
         this.shiftDown();
     }
