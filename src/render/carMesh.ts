@@ -426,6 +426,35 @@ interface Detail {
 /** How much less a body panel dents from a hit straight from the side (DeformablePart's `side`). */
 const PANEL_SIDE = 0.35;
 
+const TIP_INSIDE = new THREE.MeshToonMaterial({ color: 0x141414 });
+const TIP_METAL = {
+  sport: new THREE.MeshToonMaterial({ color: CHROME, side: THREE.DoubleSide }),
+  race: new THREE.MeshToonMaterial({ color: 0x5e5f6e, side: THREE.DoubleSide }),
+};
+
+/**
+ * The tailpipe of a career exhaust system, centred on the factory outlet of radius `r` and pointing backwards: a
+ * chrome tip with a rolled edge for a sports system, a bigger, longer heat-blued one for a competition system.
+ */
+function tailpipe(kind: 'sport' | 'race', r: number): THREE.Group {
+  const race = kind === 'race';
+  // Round a narrow outlet, but no wider than a real tip (~10 and ~13 cm), whatever the factory outlet's shape.
+  const radius = THREE.MathUtils.clamp(r + (race ? 0.018 : 0.01), race ? 0.052 : 0.04, race ? 0.065 : 0.05);
+  // Over the last few centimetres of the factory pipe and this far behind it.
+  const [over, out] = race ? [0.06, 0.1] : [0.05, 0.07];
+  const g = new THREE.Group();
+  const shell = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, over + out, 24, 1, true).rotateX(Math.PI / 2), TIP_METAL[kind]);
+  shell.position.z = (over - out) / 2;
+  shell.castShadow = true;
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(radius, race ? 0.004 : 0.006, 6, 24), TIP_METAL[kind]);
+  lip.position.z = -out;
+  // The dark inside, a little way in from the end.
+  const inside = new THREE.Mesh(new THREE.CircleGeometry(radius, 24).rotateY(Math.PI), TIP_INSIDE);
+  inside.position.z = -out + 0.03;
+  g.add(shell, lip, inside);
+  return g;
+}
+
 const SOCKET = new THREE.MeshToonMaterial({ color: 0x2c2c2c, side: THREE.DoubleSide });
 
 /** Dent depth (m) at a detail before it comes loose. */
@@ -623,7 +652,22 @@ export class CarMesh {
         tip.z += pos.getZ(i);
         n++;
       }
-      tip.divideScalar(n).add(pipe.home);
+      tip.divideScalar(n);
+      const kind = car.params.exhaust?.tip;
+      if (kind) {
+        // The outlet's radius, so the tailpipe fits over the factory pipe.
+        let r = 0;
+        for (let i = 0; i < pos.count; i++) {
+          if (pos.getZ(i) > pos.getZ(rearmost) + 0.02 || Math.abs(pos.getX(i) - pos.getX(rearmost)) > 0.15) continue;
+          r = Math.max(r, Math.hypot(pos.getX(i) - tip.x, pos.getY(i) - tip.y));
+        }
+        const t = tailpipe(kind, r);
+        t.position.copy(tip);
+        // A child of the pipe, so it falls off with it.
+        pipe.mesh.add(t);
+        tip.z -= kind === 'race' ? 0.1 : 0.07;
+      }
+      tip.add(pipe.home);
       this.exhaust = { detail: pipe, tip };
     }
     if (!b.modelUnderbody) this.group.add(buildUnderbody(b, wheels, car.params.frontShare, !pipe && !b.hiddenExhaust));
