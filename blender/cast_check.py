@@ -50,6 +50,11 @@ face turns between):
   pieces that meet at a fold (a bumper's crease, 20 degrees) or in two colours (a lid's black band) are meant to
   be two.
 
+- meet: where two of its pieces meet with bare edges on both (no rolled edge under either: pieces of one part
+  across a soft fold, which cast.py's knit() brings together), how far each such rim point lies from the other
+  piece's rim, for the points within NEAR of it where the two rims run side by side. Fails over MEET: each piece's rim stands at its own smoothed
+  surface, and a slit of a millimetre shows as a dark line along the fold (the Volpe's flares).
+
 For each band the recipe named (cast.py's banded(): a pillar, a post, a frame's limb, between two seams):
 
 - band: how wide it is along its length, as the recipe measured it between its two seams. Fails if the widest
@@ -59,7 +64,8 @@ For each band the recipe named (cast.py's banded(): a pillar, a post, a frame's 
 
 --selftest breaks the panels four ways in memory (a panel moved 6 mm, a triangle taken out, a triangle turned
 over, a point of one side moved 1 mm) and fails unless each is caught with the panel's name; with a fair seam in
-the file, a fifth: a point of a rim along it moved 3 mm across the seam.
+the file, a fifth: a point of a rim along it moved 3 mm across the seam. Then two squares of one part 3 mm apart,
+which split and meet must both catch, and, touching, which meet must pass.
 """
 
 import json
@@ -76,6 +82,7 @@ FLUSH = 0.002  # half of cast.py's DEPTH: a rolled edge covers a step until the 
 CLOSED = 0.002
 NEAR = 0.006  # one and a half of cast.py's GAP: further apart, two rims do not share a seam there
 FAIR = 0.0015  # a rim along a fair seam: what a panel cast in another view than the seam's may move a point
+MEET = 0.001  # two pieces' bare rims: knit() leaves nothing, but joined() moves a point on another panel's seam after
 LEVEL = 8  # degrees two surfaces turn by across a seam: under it they are one surface, over it they meet at a fold
 
 
@@ -284,6 +291,19 @@ def fairness(panels, lines):
     return out
 
 
+def pieces(count, skin):
+    """Each point's piece of a surface: the lowest number of a point joined to it."""
+    piece = np.arange(count)
+    while True:
+        low = piece[skin].min(axis=1)
+        before = piece.copy()
+        for k in range(3):
+            np.minimum.at(piece, skin[:, k], low)
+        piece = piece[piece]
+        if (piece == before).all():
+            return piece
+
+
 def split(panels, shades):
     """The report's lines for the panels whose surface is in pieces: whether two pieces of one colour are one
     surface cast in two. `shades` is each panel's faces' colours."""
@@ -292,15 +312,7 @@ def split(panels, shades):
         skin, shade = tris[~lip], np.asarray(shades[name])[~lip]
         if len(skin) < 2:
             continue
-        piece = np.arange(len(co))  # each point's piece of the surface: the lowest number of a point joined to it
-        while True:
-            low = piece[skin].min(axis=1)
-            before = piece.copy()
-            for k in range(3):
-                np.minimum.at(piece, skin[:, k], low)
-            piece = piece[piece]
-            if (piece == before).all():
-                break
+        piece = pieces(len(co), skin)
         if len(np.unique(piece[np.unique(skin)])) < 2:
             continue
         edges = np.sort(np.concatenate([skin[:, [0, 1]], skin[:, [1, 2]], skin[:, [2, 0]]]), axis=1)
@@ -342,6 +354,43 @@ def split(panels, shades):
     return out
 
 
+def meeting(panels):
+    """The report's lines for the panels whose pieces meet with bare edges: how far apart their rims are there."""
+    out = []
+    for name, (co, tris, lip, _, _) in panels.items():
+        skin = tris[~lip]
+        if len(skin) < 2:
+            continue
+        piece = pieces(len(co), skin)
+        edges = np.sort(np.concatenate([skin[:, [0, 1]], skin[:, [1, 2]], skin[:, [2, 0]]]), axis=1)
+        sides, count = np.unique(edges, axis=0, return_counts=True)
+        rolled = np.unique(tris[lip]) if lip.any() else np.array([], np.int64)
+        bare = sides[(count == 1) & ~np.isin(sides, rolled).all(axis=1)]  # the surface's edge with nothing under it
+        if len(np.unique(piece[bare])) < 2:
+            continue
+        a, b = co[bare[:, 0]], co[bare[:, 1]]
+        way = (b - a) / np.maximum(np.linalg.norm(b - a, axis=1), 1e-12)[:, None]
+        gaps = []
+        for i in np.unique(bare):
+            other = piece[bare[:, 0]] != piece[i]
+            if not other.any():
+                continue
+            ab = b[other] - a[other]
+            t = np.clip(((co[i] - a[other]) * ab).sum(axis=1) / np.maximum((ab * ab).sum(axis=1), 1e-12), 0, 1)
+            d = np.linalg.norm(a[other] + t[:, None] * ab - co[i], axis=1)
+            own = way[(bare == i).any(axis=1)]
+            # Only where the two rims run side by side: beside a corner where they part, a point is near the
+            # other's end without a seam between them.
+            if d.min() < NEAR and np.abs(own @ way[other][d.argmin()]).max() > 0.82:
+                gaps.append((d.min(), i))
+        if gaps:
+            worst, at = max(gaps)
+            out.append((worst <= MEET, name, f'meet: {len(gaps)} points where its pieces meet with bare edges, '
+                        f'{np.mean([g for g, _ in gaps]) * 1000:.1f} mm apart on average, at most {worst * 1000:.1f} at '
+                        f'{car(co[at])}'))
+    return out
+
+
 def bands(measured):
     """The report's lines for the bands the recipe named: each as (its name, the limit, its widths along it,
     where each was measured)."""
@@ -373,7 +422,7 @@ lopsided = {o.name: o.get('lopsided', 0) for o in bpy.data.collections['Export']
 fair = [np.array(line) for line in json.loads(bpy.context.scene.get('fair', '[]'))]
 shades = {o.name: [o.data.materials[f.material_index].name for f in o.data.polygons]
           for o in bpy.data.collections['Export'].objects if o.type == 'MESH'}
-failed = report(checked(panels, tree, source, joins) + fairness(panels, fair) + split(panels, shades)
+failed = report(checked(panels, tree, source, joins) + fairness(panels, fair) + split(panels, shades) + meeting(panels)
                 + bands(json.loads(bpy.context.scene.get('bands', '[]'))))
 print(f'{len(panels)} panels, {sum(len(p[1]) for p in panels.values())} triangles in all: '
       + (f'FAILED at {sorted(set(failed))}' if failed else 'all checks passed'))
@@ -429,4 +478,9 @@ if '--selftest' in sys.argv:
     caught = (not split(made, {'two': ['paint'] * 20})[0][0]) and split(made, {'two': ['paint'] * 10 + ['black'] * 10})[0][0]
     print(f'selftest: one surface in two pieces 3 mm apart: {"caught" if caught else "NOT CAUGHT"} by split, and not in two colours')
     failed += [] if caught else ['split']
+    touching = {'two': (np.vstack([strip, strip + (0.1, 0, 0)]), *made['two'][1:])}
+    caught = (not meeting(made)[0][0]) and meeting(touching)[0][0]
+    print(f'selftest: two pieces meeting with bare edges 3 mm apart: {"caught" if caught else "NOT CAUGHT"} by meet, '
+          f'and touching: {"passed" if meeting(touching)[0][0] else "FAILED"}')
+    failed += [] if caught else ['meet']
 sys.exit(1 if failed else 0)
