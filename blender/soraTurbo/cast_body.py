@@ -1137,10 +1137,10 @@ for colour, radius, sides, start, end in RODS:
 # The loose part 'exhaust', whose outlet the game takes from it: the rear silencer and a tail pipe that comes out
 # under the rear bumper's lower edge on the left, with a black bore. (The source has a cut-out in the bumper's
 # edge for it there, on that side only; the bumper is one half mirrored, without the cut-out, and the pipe hangs
-# under its edge, 15 mm lower than the source's.)
-EXHAUST = (0.385, -0.25)
+# under its edge: as wide as the source's, 90 mm, and 23 mm lower than it.)
+EXHAUST = (0.385, -0.258)
 put('exhaust', 'dark', *box((0.26, 0.50), (1.86, 2.20), (LOWEST, FLOOR), top=True))
-for colour, radius, sides, start, end in (('chrome', 0.032, 10, -2.18, -2.375), ('black', 0.025, 10, -2.34, -2.377)):
+for colour, radius, sides, start, end in (('chrome', 0.045, 12, -2.18, -2.375), ('black', 0.038, 12, -2.34, -2.377)):
     put('exhaust', colour, *rod(blender((*EXHAUST, start))[0], blender((*EXHAUST, end))[0], radius, sides))
 
 for name, (kept, by_colour, edges) in parts.items():
