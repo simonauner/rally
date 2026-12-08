@@ -279,7 +279,7 @@ MEASURED = {
     # the roll from the rear face and from the flank onto the deck. From inside the boot lid's side line out,
     # round the corner and forwards to the C-pillar's foot, where it rises to cross the belt. No seam (PLACED):
     # the rear wing turns onto the deck in one piece, and this divides what is seen from the side from what is
-    # seen from above.
+    # seen from above. The deck and the rear wing meet on it without a gap.
     'tail_top': (TAIL_VIEW, [(0.56, 0.3045), (0.64, 0.299), (0.72, 0.2955), (0.80, 0.30), (0.88, 0.3015),
                              (0.96, 0.303), (1.04, 0.305), (1.12, 0.3075), (1.20, 0.3095), (1.28, 0.312),
                              (1.36, 0.313), (1.44, 0.3175), (1.49, 0.326), (1.51, 0.334), (1.525, 0.368)]),
@@ -477,7 +477,7 @@ made += panel(source, seams, 'body_cowl', 'paint', 'top',
 # The deck round the boot lid, seen from above: its left half, the strip between the rear screen and the lid
 # and the rear wing's top from the C-pillar's foot to the tail, out to where it rolls over to the flank.
 made += panel(source, seams, 'body_deck', 'paint', 'top',
-              [[(0.0, -1.80), (0.0, -1.70)], '-backlight_lower', ('-c_foot', 0.0, 0.004), '-tail_top', '-boot_side',
+              [[(0.0, -1.80), (0.0, -1.70)], '-backlight_lower', ('-c_foot', 0.0, 0.004), ('-tail_top', 0.0, 0.004), '-boot_side',
                ('-boot_front', 0.002, 0.025)], mirror=True, limit=700, picture=picture('deck'))
 # The boot lid, seen from behind and above: its left half, one part from its front edge on the deck over the roll
 # at its rear edge and down the rear face to the tail lamps. Its lower edge is a lip that stands 4 cm proud of the
@@ -490,7 +490,7 @@ made += panel(source, seams, 'body_bootlid', 'paint', BOOT_VIEW,
 # rear face as far as the boot lid's side line, from the roll onto the deck down to the lip of the arch, the
 # bumper and the tail lamp. The black band's end between the door and the arch is a piece of it.
 made += panel(source, seams, 'body_quarter', 'paint', TAIL_VIEW,
-              ['-door_rear', '-belt_rear', '-tail_top', ('lid_side_rear', 0.002, 0.03), ('tail_lamp_top', 0.002, 0.03),
+              ['-door_rear', '-belt_rear', ('-tail_top', 0.0, 0.004), ('lid_side_rear', 0.002, 0.03), ('tail_lamp_top', 0.002, 0.03),
                'tail_lamp_outer', 'rear_bumper_top', 'rear_bumper_end', 'quarter_low', ('arch_rear', 0.002, 0.025),
                '=band_rear'], pair=True, without=['strip'], limit=900, picture=picture('quarter'))
 made += panel(source, seams, 'body_quarter', 'black', 'side', ['door_rear', '-sill', ('-arch_rear', 0.002, 0.025),
