@@ -91,4 +91,18 @@ export const STAGE_LENGTHS: Record<string, number> = {
   'Svenstorp–Samuelstorp': 11359,
   'Kärrsätter–Stora-Åsa': 10153,
   'Vikmanstorp–Vinsätter': 5395,
+  // Driven only whole (no parts of their own in STAGES).
+  'Hemlinge': 4256,
+  'Lisjö–Färna': 15756,
+  'Staffas–Tarmansbo': 9184,
+  'Bockhammar–Rönningen': 9188,
+  'Godkärra': 5351,
+  'Ormkärret–Trummelsberg': 9209,
+  'Botvidstorp–Gullarsbo': 17339,
+  'Trugsbo–Djupebo': 7234,
+  'Dalvik–Nysveden': 10100,
+  'Nya Larsbo': 3402,
+  'Tunkarlsbo–Lexsjöbo': 18009,
+  'Vibberbo–Larsbo': 4752,
+  'Saxrönningen–Matsbo': 23244,
 };

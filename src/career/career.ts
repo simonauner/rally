@@ -1238,10 +1238,29 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   'Sanda baklänges': [124, 137, 157],
   'Samuelstorp baklänges': [233, 257, 295],
   'Vinsätter baklänges': [118, 130, 149],
+  // Driven only whole, in Mälardalsrallyt and Dalarnarallyt. The test driver on gravel tyres: Hemlinge 199 s,
+  // Lisjö–Färna 704 s, Staffas–Tarmansbo 420 s, Bockhammar–Rönningen 441 s, Godkärra 248 s,
+  // Ormkärret–Trummelsberg 427 s, Botvidstorp–Gullarsbo 827 s, Trugsbo–Djupebo 363 s, Dalvik–Nysveden 474 s, Nya Larsbo 167 s,
+  // Tunkarlsbo–Lexsjöbo 843 s, Vibberbo–Larsbo 230 s and Saxrönningen–Matsbo 1082 s.
+  'Hemlinge': [171, 188, 216],
+  'Lisjö–Färna': [604, 664, 764],
+  'Staffas–Tarmansbo': [360, 396, 455],
+  'Bockhammar–Rönningen': [378, 416, 478],
+  'Godkärra': [213, 234, 269],
+  'Ormkärret–Trummelsberg': [367, 404, 464],
+  'Botvidstorp–Gullarsbo': [709, 780, 897],
+  'Trugsbo–Djupebo': [312, 343, 395],
+  'Dalvik–Nysveden': [407, 448, 515],
+  'Nya Larsbo': [143, 157, 181],
+  'Tunkarlsbo–Lexsjöbo': [723, 795, 915],
+  'Vibberbo–Larsbo': [197, 217, 249],
+  'Saxrönningen–Matsbo': [928, 1021, 1174],
 };
 // The whole special stages: the sum of their parts' thresholds, scaled by length since the parts overlap.
 // shortcut: one flying run saves the parts' standing starts, so gold is a few seconds easier; time it with the test driver if that matters.
 for (const { name, legs = [] } of FULL_STAGES) {
+  // The ones driven only whole have thresholds of their own.
+  if (STAGE_TARGETS[name]) continue;
   const k = STAGE_LENGTHS[name]! / legs.reduce((sum, leg) => sum + STAGE_LENGTHS[leg]!, 0);
   STAGE_TARGETS[name] = [0, 1, 2].map((m) => Math.round(k * legs.reduce((sum, leg) => sum + STAGE_TARGETS[leg]![m]!, 0))) as [number, number, number];
 }

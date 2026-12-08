@@ -3,23 +3,36 @@ import { TYRE_GRIP, type SurfaceId, type TyreType } from './surfaces';
 import { ALGSJOTORP } from './real/algsjotorp';
 import { ANDERSVATTNET } from './real/andersvattnet';
 import { BACK } from './real/back';
+import { BOCKHAMMAR } from './real/bockhammar';
+import { BOTVIDSTORP } from './real/botvidstorp';
 import { BYGDSILJUM } from './real/bygdsiljum';
 import { ANGEBACKSTORP } from './real/angebackstorp';
 import { COLINS } from './real/colins';
+import { DALVIK } from './real/dalvik';
 import { DREMO } from './real/dremo';
 import { GARDSJO } from './real/gardsjo';
+import { GODKARRA } from './real/godkarra';
+import { HEMLINGE } from './real/hemlinge';
 import { KARETORP } from './real/karetorp';
 import { KOLKSELE } from './real/kolksele';
+import { LISJO } from './real/lisjo';
 import { LOVHOJDEN } from './real/lovhojden';
+import { NYA_LARSBO } from './real/nyalarsbo';
 import { OLME } from './real/olme';
+import { ORMKARRET } from './real/ormkarret';
 import { ROYAL_FOREST } from './real/royalForest';
 import { SARSJOLIDEN } from './real/sarsjoliden';
+import { SAXRONNINGEN } from './real/saxronningen';
+import { STAFFAS } from './real/staffas';
 import { STENSJON } from './real/stensjon';
 import { STOCKTORP } from './real/stocktorp';
 import { TRAFORS } from './real/trafors';
+import { TRUGSBO } from './real/trugsbo';
+import { TUNKARLSBO } from './real/tunkarlsbo';
 import { VANNAS } from './real/vannas';
 import { VARMSKOG } from './real/varmskog';
 import { VASTERVIK } from './real/vastervik';
+import { VIBBERBO } from './real/vibberbo';
 import { FOREST, FOREST_MAX_HEIGHT, FOREST_OFFSETS, FOREST_STEP } from './real/forest';
 import { LANDMARKS } from './real/landmarks';
 import { STAGE_LENGTHS } from './real/lengths';
@@ -953,7 +966,7 @@ export const STAGE_VINSATTER_BACK = reversed(STAGE_VINSATTER);
 /**
  * A whole special stage in one run, stitched from its parts. The parts overlap by about 100 m in the same
  * frame (only the origin differs), so each part is joined where its first points fit the previous part's
- * road; spurs and landmarks move along. Named after its first and last part. A new `version` drops older records;
+ * road; spurs and landmarks move along. Named after its first and last part, or its only one. A new `version` drops older records;
  * 1.1.0 is the widths from the OSM road types.
  */
 function fullStage(source: string, parts: RealStagePart[], winter: boolean, version = '1.1.0'): StageDef {
@@ -998,7 +1011,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
       })
     : undefined;
   return {
-    name: `${parts[0]!.name}–${parts[parts.length - 1]!.name}`,
+    name: parts.length === 1 ? parts[0]!.name : `${parts[0]!.name}–${parts[parts.length - 1]!.name}`,
     version,
     recordsSince: version,
     ...(winter ? { winter } : {}),
@@ -1079,6 +1092,20 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, false, '1.2.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, false, '1.2.0'),
+  // Driven only whole, in the long championships: their parts are not stages of their own.
+  fullStage('Hemlinge i Rally Bergslagen 2026', HEMLINGE, false, '1.0.0'),
+  fullStage('Lisjö i Rally Bergslagen 2026', LISJO, false, '1.0.0'),
+  fullStage('Staffas i Rally Bergslagen 2026', STAFFAS, false, '1.0.0'),
+  fullStage('Bockhammar i Rally Bergslagen 2026', BOCKHAMMAR, false, '1.0.0'),
+  fullStage('Godkärra i Rally Bergslagen 2026', GODKARRA, false, '1.0.0'),
+  fullStage('Ormkärret i Rally Bergslagen 2026', ORMKARRET, false, '1.0.0'),
+  fullStage('Botvidstorp i Rally Bergslagen 2026', BOTVIDSTORP, false, '1.0.0'),
+  fullStage('Trugsbo i Rally Bergslagen 2026', TRUGSBO, false, '1.0.0'),
+  fullStage('Dalvik i Nattkröken 2024', DALVIK, false, '1.0.0'),
+  fullStage('Nya Larsbo i Nattkröken 2024', NYA_LARSBO, false, '1.0.0'),
+  fullStage('Saxrönningen i Nattkröken 2024', SAXRONNINGEN, false, '1.0.0'),
+  fullStage('Vibberbo i Nattkröken 2024', VIBBERBO, false, '1.0.0'),
+  fullStage('Tunkarlsbo i Nattkröken 2024', TUNKARLSBO, false, '1.0.0'),
 ];
 
 /** All stages, in the order the menus show them. */

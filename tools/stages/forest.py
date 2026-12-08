@@ -21,7 +21,7 @@ STEP = 40
 OFFSETS = list(range(10, 251, 20))
 LEVELS = 26  # one letter a-z per value
 MAX_HEIGHT = 30  # m, the top letter of the tree height
-STAGES = ['varmskog', 'gardsjo', 'colins', 'bygdsiljum', 'back', 'andersvattnet', 'royalforest', 'angebackstorp', 'olme', 'kolksele', 'sarsjoliden', 'vannas', 'stensjon', 'lovhojden', 'vastervik', 'trafors', 'dremo', 'algsjotorp', 'karetorp', 'stocktorp']
+STAGES = ['varmskog', 'gardsjo', 'colins', 'bygdsiljum', 'back', 'andersvattnet', 'royalforest', 'angebackstorp', 'olme', 'kolksele', 'sarsjoliden', 'vannas', 'stensjon', 'lovhojden', 'vastervik', 'trafors', 'dremo', 'algsjotorp', 'karetorp', 'stocktorp', 'dalvik', 'nyalarsbo', 'saxronningen', 'vibberbo', 'tunkarlsbo', 'hemlinge', 'lisjo', 'staffas', 'bockhammar', 'godkarra', 'ormkarret', 'botvidstorp', 'trugsbo']
 
 def get(url, a, n):
     req = urllib.request.Request(url, headers={'User-Agent': 'rally-sim-stage-tools/0.1', 'Range': f'bytes={a}-{a + n - 1}'})

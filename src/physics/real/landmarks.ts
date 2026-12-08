@@ -314,4 +314,124 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'bridge', side: 0, from: 93, to: 93 },
     { kind: 'power', side: 0, from: 755, to: 755 },
   ],
+  'Dalvik': [
+    { kind: 'farm', side: -1, from: 2680, to: 2760 },
+    { kind: 'field', side: 1, from: 3430, to: 3940 },
+    { kind: 'field', side: -1, from: 3460, to: 3660 },
+  ],
+  'Nysveden': [
+    { kind: 'bog', side: 1, from: 2660, to: 2790 },
+  ],
+  'Nya Larsbo': [
+    { kind: 'bridge', side: 0, from: 3465, to: 3465 },
+  ],
+  'Saxrönningen': [
+    { kind: 'bridge', side: 0, from: 924, to: 924 },
+    { kind: 'bog', side: -1, from: 1240, to: 1560 },
+    { kind: 'bog', side: 1, from: 2780, to: 2870 },
+  ],
+  'Björkberget': [
+    { kind: 'bog', side: -1, from: 1990, to: 2100 },
+    { kind: 'bog', side: -1, from: 3090, to: 3270 },
+  ],
+  'Östanberg': [
+    { kind: 'lake', side: 1, from: 1730, to: 1820 },
+  ],
+  'Spjutsbo': [
+    { kind: 'lake', side: 1, from: 2790, to: 2970 },
+  ],
+  'Matsbo': [
+    { kind: 'lake', side: 1, from: 240, to: 600 },
+    { kind: 'lake', side: 1, from: 3860, to: 4250 },
+  ],
+  'Sjöfallet': [
+    { kind: 'lake', side: -1, from: 2100, to: 2420 },
+    { kind: 'lake', side: -1, from: 4130, to: 4230 },
+  ],
+  'Trehörningen': [
+    { kind: 'lake', side: 1, from: 110, to: 480 },
+    { kind: 'lake', side: 1, from: 700, to: 750 },
+    { kind: 'lake', side: -1, from: 1800, to: 2080 },
+    { kind: 'lake', side: -1, from: 2350, to: 2470 },
+  ],
+  'Hemlinge': [
+    { kind: 'farm', side: 1, from: 4240, to: 4300 },
+  ],
+  'Lisjö': [
+    { kind: 'field', side: 1, from: 70, to: 310 },
+    { kind: 'farm', side: 1, from: 360, to: 460 },
+    { kind: 'field', side: 1, from: 470, to: 560 },
+    { kind: 'farm', side: -1, from: 2620, to: 2680 },
+    { kind: 'bog', side: -1, from: 2980, to: 3210 },
+  ],
+  'Laggarbo': [
+    { kind: 'bog', side: -1, from: 700, to: 770 },
+    { kind: 'bog', side: -1, from: 840, to: 940 },
+    { kind: 'bog', side: 1, from: 2910, to: 3230 },
+    { kind: 'bog', side: -1, from: 3530, to: 3650 },
+  ],
+  'Hjortronmossen': [
+    { kind: 'bog', side: 1, from: 1670, to: 1770 },
+    { kind: 'bog', side: -1, from: 1680, to: 1800 },
+    { kind: 'bog', side: 1, from: 2640, to: 2830 },
+    { kind: 'bog', side: -1, from: 3220, to: 3340 },
+  ],
+  'Färna': [
+    { kind: 'bog', side: 1, from: 270, to: 350 },
+    { kind: 'bog', side: 1, from: 1760, to: 1830 },
+    { kind: 'bog', side: 1, from: 3120, to: 3270 },
+    { kind: 'bog', side: 1, from: 3650, to: 3760 },
+  ],
+  'Staffas': [
+    { kind: 'bog', side: -1, from: 450, to: 510 },
+    { kind: 'bog', side: -1, from: 730, to: 870 },
+    { kind: 'bog', side: -1, from: 1120, to: 1260 },
+    { kind: 'bog', side: 1, from: 1130, to: 1250 },
+    { kind: 'bog', side: -1, from: 1900, to: 2000 },
+    { kind: 'bog', side: 1, from: 3670, to: 3800 },
+  ],
+  'Tarmansbo': [
+    { kind: 'bridge', side: 0, from: 1221, to: 1221 },
+    { kind: 'bog', side: -1, from: 2950, to: 3140 },
+  ],
+  'Bockhammar': [
+    { kind: 'power', side: 0, from: 4165, to: 4165 },
+  ],
+  'Rönningen': [
+    { kind: 'power', side: 0, from: 3779, to: 3779 },
+  ],
+  'Godkärra': [
+    { kind: 'bog', side: 1, from: 210, to: 320 },
+  ],
+  'Trummelsberg': [
+    { kind: 'farm', side: 1, from: 350, to: 420 },
+    { kind: 'lake', side: -1, from: 3180, to: 3330 },
+  ],
+  'Botvidstorp': [
+    { kind: 'field', side: -1, from: 350, to: 1010 },
+    { kind: 'field', side: 1, from: 500, to: 720 },
+    { kind: 'field', side: 1, from: 770, to: 920 },
+    { kind: 'farm', side: -1, from: 1010, to: 1060 },
+    { kind: 'field', side: -1, from: 1230, to: 1940 },
+    { kind: 'farm', side: -1, from: 1920, to: 1980 },
+    { kind: 'field', side: -1, from: 1980, to: 2150 },
+    { kind: 'bog', side: -1, from: 2590, to: 2810 },
+    { kind: 'farm', side: 1, from: 2820, to: 2960 },
+  ],
+  'Klämstorpet': [
+    { kind: 'bridge', side: 0, from: 215, to: 215 },
+    { kind: 'bridge', side: 0, from: 1129, to: 1129 },
+    { kind: 'field', side: -1, from: 2880, to: 3070 },
+    { kind: 'farm', side: 1, from: 3130, to: 3230 },
+    { kind: 'farm', side: -1, from: 3240, to: 3340 },
+    { kind: 'bridge', side: 0, from: 3366, to: 3366 },
+  ],
+  'Gullarsbo': [
+    { kind: 'field', side: -1, from: 1940, to: 2110 },
+    { kind: 'farm', side: 1, from: 1940, to: 2010 },
+    { kind: 'farm', side: -1, from: 3070, to: 3190 },
+    { kind: 'farm', side: -1, from: 3640, to: 3700 },
+    { kind: 'field', side: -1, from: 3710, to: 4410 },
+    { kind: 'field', side: 1, from: 3960, to: 4380 },
+  ],
 };

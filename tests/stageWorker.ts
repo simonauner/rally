@@ -65,7 +65,8 @@ function checkStage(def: StageDef): StageCheck[] {
   }
 
   // A long run joins stages the driver already finishes one by one; driving it again doubled the test time.
-  if (FULL_STAGES.includes(def)) return out;
+  // One driven only whole has no such stages, so it is driven.
+  if (FULL_STAGES.includes(def) && def.legs!.every((leg) => STAGES.some((s) => s.name === leg))) return out;
 
   const tyre = bestTyre(def);
   const car = makeCar(stage, tyre);
