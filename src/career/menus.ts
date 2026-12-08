@@ -1105,8 +1105,8 @@ export async function championshipLegDone(
     );
     saveChampionship(null);
     await showMenu({
-      title: tn(def.legs[times.length - 1]!),
-      subtitle: t("Sista etappen", "Last stage"),
+      title: t(`Etapp ${times.length} av ${def.legs.length}`, `Stage ${times.length} of ${def.legs.length}`),
+      subtitle: tn(def.legs[times.length - 1]!),
       side: true,
       body: `${resultBody}${legResultHtml(table)}`,
       items: [{ label: t("Se slutresultat", "See the final result"), value: 0 }],
@@ -1133,8 +1133,14 @@ export async function championshipLegDone(
     side: true,
     subtitle: tn(def.legs[times.length - 1]!),
     body: `${resultBody}${legResultHtml(table)}`,
-    // The championship standings in a card of their own, so they are not mixed up with the stage result.
-    aside: `<h1>${t("Ställning", "Standings")}</h1><div class="subtitle">${tn(def.name)}</div><div class="body"><div>${t("Du ligger", "You're")} <b>${ordinal(place)}</b> ${t(`av ${table.length} efter ${times.length} av ${def.legs.length} etapper.`, `of ${table.length} after ${times.length} of ${def.legs.length} stages.`)}</div>${standingsHtml(table)}</div>`,
+    items: [{ label: t("Fortsätt", "Continue"), value: 0 }],
+  });
+  // The standings on a screen of their own after the stage result, as the final result follows the last stage.
+  await showMenu({
+    title: t("Ställning", "Standings"),
+    side: true,
+    subtitle: t(`${tn(def.name)} efter etapp ${times.length} av ${def.legs.length}`, `${tn(def.name)} after stage ${times.length} of ${def.legs.length}`),
+    body: `<div>${t("Du ligger", "You're")} <b>${ordinal(place)}</b> ${t(`av ${table.length}.`, `of ${table.length}.`)}</div>${standingsHtml(table)}`,
     items: [{ label: t("Fortsätt", "Continue"), value: 0 }],
   });
 
