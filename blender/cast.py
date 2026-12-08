@@ -804,6 +804,64 @@ def joined(panels, reach=0.006):
             start += len(chunk[0])
 
 
+def knit(name, reach=0.01):
+    """Brings the pieces of one panel together where they meet edge to edge: joined() does that only between
+    panels, and each piece's rim stands at its own smoothed surface, up to a few millimetres off its neighbour's,
+    which shows as a dark line. Of two pieces' rim points that are each other's nearest within `reach`, both are put
+    in the middle between them, and with them any point lying on either; a rim point left without a partner is put
+    on the other piece's rim edge, where one passes within reach. Run it before joined(made), for a panel cast in
+    pieces (pair=True: each side's object) whose pieces meet with bare edges, `(name, 0.0, 0.0)` on both; a subset
+    (blender/cast_subset.py) runs it too."""
+    obj = bpy.data.objects.get(name)
+    if obj is None:  # not in a subset
+        return
+    me = obj.data
+    co = np.array([v.co for v in me.vertices])
+    lip = np.array([f.value for f in me.attributes['lip'].data])
+    count = {}
+    for poly in (p for p, is_lip in zip(me.polygons, lip) if not is_lip):
+        for key in poly.edge_keys:
+            count[key] = count.get(key, 0) + 1
+    rim = np.array(sorted({v for key, n in count.items() if n == 1 for v in key}))
+    owner = np.repeat(np.arange(len(CHUNKS[name])), [len(chunk[0]) for chunk in CHUNKS[name]])
+    piece = owner[rim]
+    moved, old = [], co.copy()
+    for a in range(piece.max() + 1):
+        for b in range(a + 1, piece.max() + 1):
+            one, other = rim[piece == a], rim[piece == b]
+            if not len(one) or not len(other):
+                continue
+            d = np.linalg.norm(old[one][:, None] - old[other][None], axis=2)
+            for m, n in enumerate(d.argmin(axis=1)):
+                if d[m, n] < reach and d[:, n].argmin() == m:
+                    middle = (old[one[m]] + old[other[n]]) / 2
+                    for i in (one[m], other[n]):
+                        co[np.linalg.norm(old - old[i], axis=1) < 1e-5] = middle
+                    moved.append(d[m, n] / 2)
+    # A rim point the other piece has none beside is put on that piece's rim edge, if one passes within reach.
+    edges = [(u, v) for (u, v), n in count.items() if n == 1]
+    for i in rim[np.linalg.norm(co[rim] - old[rim], axis=1) == 0]:
+        best = None
+        for u, v in edges:
+            if owner[u] == owner[i]:
+                continue
+            t = np.clip((co[i] - co[u]) @ (co[v] - co[u]) / max((co[v] - co[u]) @ (co[v] - co[u]), 1e-12), 0, 1)
+            at = co[u] + t * (co[v] - co[u])
+            if np.linalg.norm(at - co[i]) < reach and (best is None or np.linalg.norm(at - co[i]) < np.linalg.norm(best - co[i])):
+                best = at
+        if best is not None:
+            moved.append(np.linalg.norm(best - co[i]))
+            co[np.linalg.norm(old - old[i], axis=1) < 1e-5] = best
+    me.vertices.foreach_set('co', co.ravel())
+    me.update()
+    start = 0  # as joined() does: built() makes the object anew of what CHUNKS keeps
+    for chunk in CHUNKS[name]:
+        chunk[0][:] = co[start:start + len(chunk[0])]
+        start += len(chunk[0])
+    print(f'{name}: {len(moved)} points of its pieces brought together, moved {np.mean(moved or [0]) * 1000:.1f} mm '
+          f'each (at most {max(moved or [0]) * 1000:.1f})')
+
+
 def met(panels, point, reach=0.012):
     """Run after joined(), for a point where three or four panels meet (car x, y, z on the left side; the right
     side's is done with it): the ends of their rolled edges are all put in one place, of each panel the one end
