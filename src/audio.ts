@@ -47,6 +47,8 @@ export interface CamSound {
   intake: number;
   rasp: number;
   drive: number;
+  /** The wild cam's own timbre, which takes over from `EngineSound.harmonic` at once, as the real switch does. */
+  harmonic?: (k: number) => number;
 }
 
 export interface TurboSound {
@@ -145,6 +147,16 @@ const HENRY_FOUR: EngineSound = { ...BIG_FOUR, harmonic: (k) => HENRY_EDGE[k] ??
  */
 const HENRY_1800: EngineSound = { ...HENRY_FOUR, rasp: [0.25, 0.1, 1], intake: [0.01, 0.04, 0.5] };
 
+/**
+ * The Kaze's two cam profiles, from a dyno recording of the original pulling from 2,500 to 8,500 rpm (MrGidod,
+ * "Dyno TEST - Honda Integra Type R DC2", CC BY). On the mild cam the firing frequency leads, with its second and
+ * third harmonics at -13 dB; from about 6,200 rpm the wild cam howls, with them at +6 and +1 dB, louder than the
+ * firing frequency itself. These values come out at those levels at full throttle, 4,500 and 7,500 rpm, but for
+ * orders 0.5 and 1 (k = 1, 2), raised some 10 dB by ear for more rumble, as are the softer rasp and exhaust filter.
+ */
+const KAZE_MILD: Record<number, number> = { 1: 0.04, 2: 0.1, 3: 0.058, 6: 0.045, 8: 0.089, 12: 0.168, 16: 0.102, 20: 0.013, 24: 0.03 };
+const KAZE_WILD: Record<number, number> = { 1: 0.04, 2: 0.25, 3: 0.068, 6: 0.225, 8: 0.72, 12: 1.033, 16: 0.355, 20: 0.176, 24: 0.117 };
+
 /** The turbo's sound at this boost: the factory one, blended towards the big one as the boost is raised. */
 function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
   const a = es.turbo;
@@ -174,8 +186,13 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
   // follows the boost, and a whistle almost too faint to hear.
   'Kvarn 240 Turbo': { ...BIG_FOUR, turbo: { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] }, crackle: 3.65 },
-  // shortcut: the small four with a guessed cam change; tune it by ear on sound.html, against a recording if one turns up.
-  'Kaze 1.8 R': { ...SMALL_FOUR, filter: [2500, 20, 25], cam: { rpm: 6000, intake: 2, rasp: 1.8, drive: 0.25 } },
+  'Kaze 1.8 R': {
+    ...SMALL_FOUR,
+    harmonic: (k) => KAZE_MILD[k] ?? SMALL_FOUR.harmonic(k),
+    filter: [1800, 20, 15],
+    rasp: [0.15, 0.2, 0.25],
+    cam: { rpm: 6000, intake: 2, rasp: 1.3, drive: 0.25, harmonic: (k) => KAZE_WILD[k] ?? SMALL_FOUR.harmonic(k) },
+  },
   // shortcut: the sound of the car it replaced (the Henry 1800 RS), the nearest engine measured: unblown too and
   // revving past 7,000; tune it by ear on sound.html.
   'Bayern 3 Sport': HENRY_1800,
@@ -202,6 +219,8 @@ export class Sound {
   private engDrive!: GainNode;
   private raspBand!: BiquadFilterNode;
   private engSound: EngineSound | null = null;
+  /** The timbre the oscillator plays now: the car's, or its wild cam's. */
+  private engHarmonic: ((k: number) => number) | null = null;
   private raspGain!: GainNode;
   private raspDepth!: GainNode;
   private intakeFilter!: BiquadFilterNode;
@@ -362,23 +381,27 @@ export class Sound {
     const es = ENGINE_SOUND[car.params.name] ?? BIG_FOUR;
     if (es !== this.engSound) {
       this.engSound = es;
-      const real = new Float32Array(41);
-      const imag = new Float32Array(41);
-      for (let k = 1; k <= 40; k++) imag[k] = es.harmonic(k);
-      this.engOsc.setPeriodicWave(ctx.createPeriodicWave(real, imag));
       this.raspBand.frequency.value = es.raspHz;
     }
 
     const half = dtn.rpm / 120;
     const thr = dtn.limiterCut ? 0 : throttle;
+    // The wild cam only runs under throttle, as the real switch wants load as well as revs.
+    const cam = es.cam && thr > 0 && dtn.rpm >= es.cam.rpm ? es.cam : undefined;
+    const harmonic = cam?.harmonic ?? es.harmonic;
+    if (harmonic !== this.engHarmonic) {
+      this.engHarmonic = harmonic;
+      const real = new Float32Array(41);
+      const imag = new Float32Array(41);
+      for (let k = 1; k <= 40; k++) imag[k] = harmonic(k);
+      this.engOsc.setPeriodicWave(ctx.createPeriodicWave(real, imag));
+    }
     // 0 at idle, 1 at the limiter. The engine doesn't like it above ~4500 rpm, so it sounds strained there.
     const { idleRpm, limiterRpm } = dtn.engine;
     const rev = Math.min(1, Math.max(0, (dtn.rpm - idleRpm) / (limiterRpm - idleRpm)));
     const strain = Math.max(0, (dtn.rpm - 4500) / (limiterRpm - 4500));
     // Small random rpm variation so the tone isn't perfectly steady.
     this.engOsc.frequency.setTargetAtTime(half * (1 + (Math.random() - 0.5) * 0.012), t, tau);
-    // The wild cam only runs under throttle, as the real switch wants load as well as revs.
-    const cam = es.cam && thr > 0 && dtn.rpm >= es.cam.rpm ? es.cam : undefined;
     this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr + (cam?.drive ?? 0), t, tau);
     this.engFilter.frequency.setTargetAtTime(es.filter[0] + half * (es.filter[1] + es.filter[2] * thr), t, tau);
     this.engGain.gain.setTargetAtTime(es.gain[0] + es.gain[1] * thr + es.gain[2] * rev * rev, t, tau);
