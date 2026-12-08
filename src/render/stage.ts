@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, instanceColor, mix, vec3 } from 'three/tsl';
+import { attribute, diffuseColor, instanceColor, mix, vec3, vertexColor } from 'three/tsl';
 import { STAGE_CORRIDOR, START_S, terrainHills, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
 import { COLORS } from './terrain';
@@ -357,7 +357,7 @@ function buildPines(trees: { x: number; y: number; z: number; scale: number; tal
     parts.push({ geo: new THREE.IcosahedronGeometry(r, 0).scale(1, 0.5, 1).translate(x, y, z), color: 0xffffff, tint: true });
     if (winter) parts.push({ geo: new THREE.IcosahedronGeometry(r * 0.9, 0).scale(1, 0.25, 1).translate(x, y + r * 0.22, z), color: 0xeef2f5 });
   }
-  const pines = new THREE.InstancedMesh(treeGeometry(parts), tintMaterial(), trees.length);
+  const pines = new THREE.InstancedMesh(treeGeometry(parts), new TintMaterial(), trees.length);
   const mat = new THREE.Matrix4();
   const scale = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -427,7 +427,7 @@ function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number;
   // The crown is white and takes the tree's colour per instance; the trunk keeps its own.
   const crown = bare ? [bareCrown()] : [new THREE.IcosahedronGeometry(1.5, 1).scale(1, 1.35, 1).translate(0, 5.2, 0), new THREE.IcosahedronGeometry(1.0, 1).translate(0.75, 4.2, 0.2)];
   const parts: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.13, 0.2, 5, 7).translate(0, 2.5, 0), color: 0xe6e1d6 }, ...crown.map((geo) => ({ geo, color: 0xffffff, tint: true }))];
-  const broadleaf = new THREE.InstancedMesh(treeGeometry(parts), tintMaterial(), trees.length);
+  const broadleaf = new THREE.InstancedMesh(treeGeometry(parts), new TintMaterial(), trees.length);
   const mat = new THREE.Matrix4();
   const scale = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -622,7 +622,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
     { geo: new THREE.IcosahedronGeometry(2, 0).scale(1, 0.5, 1).translate(0, 7, 0), color: 0xffffff, tint: true },
   ]);
   const coneMat = new THREE.MeshToonMaterial({ color: 0xffffff });
-  const pineMat = tintMaterial();
+  const pineMat = new TintMaterial();
   const m = new THREE.Matrix4();
   const tc = new THREE.Color();
   for (const tile of tiles.values()) {
@@ -691,7 +691,7 @@ function tiled(inst: THREE.InstancedMesh): THREE.InstancedMesh[] {
   });
 }
 
-/** A part of a tree in its own colour; `tint` parts also take the tree's colour (setColorAt), through `tintMaterial`. */
+/** A part of a tree in its own colour; `tint` parts also take the tree's colour (setColorAt), through `TintMaterial`. */
 interface TreePart {
   geo: THREE.BufferGeometry;
   color: number;
@@ -718,12 +718,18 @@ function treeGeometry(parts: TreePart[]): THREE.BufferGeometry {
 
 /**
  * The material for a `treeGeometry` with a colour per tree: three multiplies every vertex by the instance colour, so
- * the parts without `tint` (trunks, snow) divide it out again and keep their own.
+ * the colour is set again afterwards with the instance colour on the `tint` parts only; trunks and snow keep their own.
+ * (Dividing the instance colour out of the trunks instead made them flash black now and then.)
  */
-function tintMaterial(): THREE.MeshToonMaterial {
-  const m = new THREE.MeshToonMaterial({ vertexColors: true });
-  m.colorNode = mix(vec3(1).div(instanceColor), vec3(1), attribute('tint', 'float'));
-  return m;
+class TintMaterial extends THREE.MeshToonNodeMaterial {
+  constructor() {
+    super({ vertexColors: true });
+  }
+
+  override setupDiffuseColor(builder: THREE.NodeBuilder): void {
+    super.setupDiffuseColor(builder);
+    diffuseColor.rgb.assign(vertexColor().mul(mix(vec3(1), instanceColor, attribute('tint', 'float'))));
+  }
 }
 
 /** A fixed random number in 0–1 per grid point (i, j), the same in each tile that has the point. */
