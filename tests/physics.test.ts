@@ -37,6 +37,17 @@ function check(name: string, ok: boolean, detail: string) {
   check('rest: centre of mass height', Math.abs(car.pos.y - car.params.cgHeight + 0.02) < 0.12, `y=${car.pos.y.toFixed(3)} (suspension sinks a little)`);
 }
 
+// 1b. Every car stands level at rest, though the front axle carries more and sinks further on its springs.
+{
+  const pitches = CARS.map(({ make }) => {
+    const car = new Car(make(), new FlatWorld('asphalt'));
+    run(car, 4, () => idle);
+    const nose = new Vector3(0, 0, 1).applyQuaternion(car.quat);
+    return { name: car.params.name, deg: (Math.asin(nose.y) * 180) / Math.PI };
+  });
+  check('rest: every car stands level', pitches.every((x) => Math.abs(x.deg) < 0.05), pitches.map((x) => `${x.name} ${x.deg.toFixed(2)}°`).join(' · '));
+}
+
 // 2. Acceleration 0-100 km/h
 for (const [surface, tyre, lo, hi] of [
   ['asphalt', 'tarmac', 6.5, 10.5],

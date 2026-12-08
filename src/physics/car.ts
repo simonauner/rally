@@ -59,6 +59,23 @@ export interface DamageState {
 }
 
 const G = 9.81;
+
+/**
+ * The front axle usually carries more of the weight and sinks further on its springs, so with the same mount height
+ * front and rear the car stands nose-down: its rear wheels hang low in their arches (a few centimetres, measured on
+ * the Kaze 1.8 R against a side photo of its original), and the springs, which push along the body's up, then
+ * shove it forward like a slight downhill. Moves the rear mounts so both axles' wheel centres sit at the same height
+ * in the body at rest: the car stands level, also after upgrades that change its springs or weight.
+ */
+export function levelled(p: CarParams): CarParams {
+  const f = p.wheels.find((w) => w.front)!;
+  const r = p.wheels.find((w) => !w.front)!;
+  const wheelbase = f.mount[2] - r.mount[2];
+  // How far each axle's springs are compressed at rest; z is measured from the centre of mass.
+  const sag = (k: number, lever: number) => (p.mass * G * lever) / wheelbase / 2 / k;
+  const dy = f.mount[1] + sag(p.susp.kFront, -r.mount[2]) - r.mount[1] - sag(p.susp.kRear, f.mount[2]);
+  return { ...p, wheels: p.wheels.map((w) => (w.front ? w : { ...w, mount: [w.mount[0], w.mount[1] + dy, w.mount[2]] })) };
+}
 /** Body slip angle (rad) a car has when it corners on grip; the countersteer assist ignores it. */
 const BETA_GRIP = 0.09;
 export const BRAKE_AMBIENT = 20;
@@ -150,10 +167,13 @@ export class Car {
   private torque = new Vector3();
   private lastVel = new Vector3();
 
+  params: CarParams;
+
   constructor(
-    public params: CarParams,
+    params: CarParams,
     public world: World,
   ) {
+    this.params = params = levelled(params);
     this.wheels = params.wheels.map(() => new WheelState());
     this.drivetrain = new Drivetrain(params.engine, params.gearbox);
     const b = params.body;
