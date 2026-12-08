@@ -175,6 +175,15 @@ const KVARN_FOUR: EngineSound = { ...BIG_FOUR, harmonic: (k) => KVARN_ORDERS[k] 
 /** The Arashi's harmonics (order k/2), see its entry in ENGINE_SOUND; 10 and 12 come from the distortion alone. */
 const ARASHI_ORDERS = [0, 0.018, 0.27, 0.056, 1, 0.042, 0.079, 0.033, 0.092, 0.006, 0, 0.006, 0];
 
+/**
+ * The Volpe's four, from two dyno recordings: one of the original held at 4,500 to 5,500 rpm, and a pull of the 16V
+ * to 7,000 rpm (GioBert, "Lancia Delta Integrale 16V on dyno", CC BY). The first has orders 2.5 to 6 at -22 to
+ * -29 dB of the firing frequency, the second, noisier, has orders 3 and 4 nearly as loud as it. These values come out
+ * at the two's mean at full throttle: orders 2.5 to 6 at -16 to -22 dB, where the rally four had its second
+ * harmonic at -11 and the rest near -45. Orders 0.5 to 1.5, at -36 to -24 dB, are raised by ear to -15 to -12 dB.
+ */
+const VOLPE_ORDERS = [0, 0.208, 0.311, 0.267, 1, 0.21, 0.264, 0.172, 0.197, 0.006, 0.072, 0.006, 0.035];
+
 /** The turbo's sound at this boost: the factory one, blended towards the big one as the boost is raised. */
 function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
   const a = es.turbo;
@@ -243,7 +252,12 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // The road Hoshi's turbo whistles softer and lower than the Group A car's, with a smaller blow-off.
   'Hoshi 2.0 4WD': { ...HOSHI_FOUR, turbo: { level: 0.04, hz: [1000, 6950], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 4.3 },
   'Hoshi 2.0 4WD Rally': { ...HOSHI_FOUR, turbo: { level: 0.055, hz: [1000, 8150], hiss: 0.165, blowoff: [0.33, 0.2] }, crackle: 5 },
-  'Volpe 2.0 Turbo 16V Rally': { ...RALLY_FOUR, turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.51, 0.4] }, crackle: 5 },
+  'Volpe 2.0 Turbo 16V Rally': {
+    ...RALLY_FOUR,
+    harmonic: (k) => VOLPE_ORDERS[k] ?? RALLY_FOUR.harmonic(k),
+    turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.51, 0.4] },
+    crackle: 5,
+  },
   'Brenner 5T Coupé Rally': FIVE,
   'Sora 2.0 Turbo': BOXER,
   // The Arashi's four is smooth and round. A recording of the original on a dyno, 3,100 to 6,500 rpm, and one of a
