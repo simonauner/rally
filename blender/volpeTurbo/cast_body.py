@@ -264,12 +264,16 @@ MEASURED = {
                                    (0.579, -0.010)], True),
     'fog': (FRONT_VIEW, [(0.443, -0.145), (0.562, -0.145), (0.562, -0.247), (0.443, -0.247), (0.443, -0.145)], True),
     # The grille between the headlamps, a bright frame round a black mesh, read off the unrolled maps. Its upper
-    # edge is PLACED 8 mm above the source's, in under the bonnet's lip, so that no slot shows over it.
+    # edge is PLACED 8 mm above the source's, in under the bonnet's lip, so that no slot shows over it. The bar
+    # down its middle is 32 mm wide and swells at the top into the round boss the badge sits on, 64 mm across, as
+    # the photographs have it (the source has a shield there, as wide).
     'grille_top': (FRONT_VIEW, [(-0.02, 0.214), (0.0, 0.214), (0.36, 0.214), (0.39, 0.214)]),
     'grille_end': (FRONT_VIEW, [(0.381, 0.225), (0.381, 0.214), (0.381, 0.040), (0.381, 0.030)]),
     'grille_low': (FRONT_VIEW, [(-0.02, 0.040), (0.0, 0.040), (0.36, 0.040), (0.39, 0.040)]),
-    'grille_mesh': (FRONT_VIEW, [(0.030, 0.065), (0.360, 0.065), (0.360, 0.190), (0.030, 0.190), (0.030, 0.065)],
-                    True),
+    'grille_mesh': (FRONT_VIEW, [(0.016, 0.065), (0.360, 0.065), (0.360, 0.190)]
+                                + [(float(np.sqrt(0.032 ** 2 - (y - 0.172) ** 2)), y)
+                                   for y in (0.19, 0.182, 0.172, 0.162, 0.152, 0.145)]
+                                + [(0.016, 0.140), (0.016, 0.065)], True),
     # The headlamps' black surround, seen from straight ahead, car (x, y): from the grille's end out to the wing's
     # front end and from the bumper's upper face up in under the bonnet's lip, its outer upper corner round as the
     # opening's (see 'nose_edge'), 7 mm outside it, read off maps of the source's height
@@ -473,6 +477,26 @@ class Sunk(Source):
 
     def height(self, view, uv, side=1):
         return self.like.height(view, uv, side) - self.by
+
+
+class Carried(Source):
+    """A source whose height nearer the car's middle than `edge` is its height at `edge`: the headlamps' surround
+    carried on level in under the grille's frame. (The source has the frame's own end there, and cast from it the
+    surround's inner edge rose in front of the chrome.)"""
+
+    def __init__(self, like, edge):
+        self.like, self.edge = like, edge
+
+    def carried(self, uv):
+        uv = np.array(uv, float)
+        uv[:, 0] = np.where(np.abs(uv[:, 0]) < self.edge, np.copysign(self.edge, uv[:, 0]), uv[:, 0])
+        return uv
+
+    def mean_height(self, view, uv, side=1):
+        return self.like.mean_height(view, self.carried(uv), side)
+
+    def height(self, view, uv, side=1):
+        return self.like.height(view, self.carried(uv), side)
 
 
 def plain_bumper(name, view, low, shelf, arch, along, stations, rows=(13, 5), belts=(-0.055, -0.235), brow=0.0775):
@@ -908,9 +932,40 @@ made += panel(Even(nose), seams, 'body_bumper_front', 'paint', 'top',
 for name, depth in (('intake_up', 0.080), ('intake_low', 0.045)):
     made += panel(Back(depth), seams, 'body_intake', 'black', FRONT_VIEW, [name, [(0.0, -0.27), (0.0, 0.0)]],
                   mirror=True, order=1, lowest=True, joins=False, limit=40)
+class Fitted(Source):
+    """A smooth surface fitted to another at some places in one view, the same on the car's two sides: a + b u² + c v
+    + d v² + e u² v + f u⁴ + g u⁴ v, fitted once more without the places over 4 mm off it. The grille's bright frame is cast from
+    it: the source's frame is lumpy, its slats are grown onto it, and cast from it the chrome came out crumpled."""
+
+    def __init__(self, like, view, uv):
+        uv = np.asarray(uv, float)
+        h = like.mean_height(view, uv)
+        keep = ~np.isnan(h)
+        for _ in range(2):
+            self.c = np.linalg.lstsq(self.terms(uv[keep]), h[keep], rcond=None)[0]
+            keep &= np.abs(self.terms(uv) @ self.c - np.nan_to_num(h)) < 0.004
+        self.view = view
+
+    @staticmethod
+    def terms(uv):
+        u2, v = uv[:, 0] ** 2, uv[:, 1]
+        return np.column_stack([np.ones(len(uv)), u2, v, v * v, u2 * v, u2 * u2, u2 * u2 * v])
+
+    def mean_height(self, view, uv, side=1):
+        assert view == self.view
+        return self.terms(np.atleast_2d(np.asarray(uv, float))) @ self.c
+
+    height = mean_height
+
+
 # The grille: a bright frame, whose edge into the mesh goes 2 cm in, in black, the mesh as a flat black panel,
-# and the black back behind the whole front face.
-made += panel(shell, seams, 'body_grille', 'chrome', FRONT_VIEW,
+# and the black back behind the whole front face. The frame is cast from a smooth surface fitted to the source's
+# frame: along its upper and lower bars (the lower short of its rounded outer corners), its ends and the bar down
+# its middle. It stands 1.5-2 cm proud of the headlamps' surround, as on the car.
+_frame = ([(x, y) for x in np.linspace(0.0, 0.33, 12) for y in (0.048, 0.056)]
+          + [(x, y) for x in np.linspace(0.0, 0.36, 19) for y in (0.198, 0.206)]
+          + [(x, y) for x in (0.0, 0.008, 0.362, 0.368, 0.374) for y in np.linspace(0.07, 0.195, 10)])
+made += panel(Fitted(shell, FRONT_VIEW, _frame), seams, 'body_grille', 'chrome', FRONT_VIEW,
               ['grille_low', '-grille_end', '-grille_top', [(0.0, 0.225), (0.0, 0.03)]], mirror=True,
               openings=[['~grille_mesh']], sunk=0.02, joins=False, limit=160)
 made += panel(whole, seams, 'body_grille', 'black', FRONT_VIEW, ['grille_mesh'], mirror=True, rolled=False,
@@ -918,8 +973,9 @@ made += panel(whole, seams, 'body_grille', 'black', FRONT_VIEW, ['grille_mesh'],
 made += panel(Back(0.0), seams, 'body_grille', 'black', FRONT_VIEW, ['face_back', [(0.0, 0.23), (0.0, -0.16)]],
               mirror=True, rolled=False, order=1, lowest=True, joins=False, limit=24)
 # The headlamps, loose parts, seen from straight ahead: the black surround with a round hole for each lamp, and
-# each lens as an even dome, nearly flush with the surround as the source's are. All four are lit.
-made += panel(shell, seams, 'headlight', 'black', 'front', ['housing'], pair=True,
+# each lens as an even dome, nearly flush with the surround as the source's are. All four are lit. The surround is
+# level in under the grille's frame, behind its chrome.
+made += panel(Carried(shell, 0.386), seams, 'headlight', 'black', 'front', ['housing'], pair=True,
               openings=[['~head_inner'], ['~head_outer']], sunk=0.02, joins=False, limit=160)
 for lens in ('head_inner', 'head_outer'):
     made += panel(shell, seams, 'headlight', 'lamp', 'front', [lens], pair=True, rolled=False, order=2,
@@ -1133,6 +1189,19 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     put('body_wing' + tag, 'black', *laid(tree, 'side', [(0.664, 0.035), (0.672, 0.145)], (-0.007, 0.007), 0.004, side))
     # The small lamp at each end of the number plate's well, a loose part: a clear upright reversing lamp.
     put('reverse' + tag, 'reverse', *laid(tree, 'rear', [(side * 0.318, 0.195), (side * 0.318, 0.305)], (-0.017, 0.017), 0.006))
+# The louvres in the bonnet: the field across its bulge (where the source has its ridges) and a small one ahead
+# of it near each side, which the source lacks and the photographs have. Each is a black floor with bars in the
+# car's colour across it, 13.5 mm apart: the slots between them read dark, as on the car.
+# Laid on the left and mirrored, as the bonnet is; the field from the car's middle out.
+for xs, zs, bars in (((0.0, 0.40), (1.392, 1.462), 5), ((0.48, 0.64), (1.468, 1.530), 5)):
+    middle, half = sum(zs) / 2, (zs[1] - zs[0]) / 2
+    louvres = [('black', laid(tree, 'top', [(xs[0], middle), (xs[1], middle)], (-half, half), 0.0015))]
+    for z in middle + 0.0135 * (np.arange(bars) - (bars - 1) / 2):
+        louvres.append(('paint', laid(tree, 'top', [(xs[0] + (0.005 if xs[0] else 0.0), z), (xs[1] - 0.005, z)],
+                                      (-0.004, 0.004), 0.005)))
+    for colour, (points, faces, _) in louvres:
+        put('body_bonnet', colour, points, faces)
+        put('body_bonnet', colour, points * [-1, 1, 1], [f[::-1] for f in faces])
 # The tailgate's handle under the plate's well: a black bar.
 put('body_tailgate', 'black', *laid(tree, 'rear', [(-0.07, 0.125), (0.07, 0.125)], (-0.03, 0.03), 0.006))
 
@@ -1200,13 +1269,15 @@ for name, part, low, high, across in (('bumper_shelf', 'body_bumper_front', 0.01
         points = np.vstack([edge * [side, 1, 0] + [0, 0, y] for y in (low, high)])
         n = len(edge)
         put(part, 'black', points, solid(points, [(k, k + 1, n + k + 1, n + k) for k in range(n - 1)], points.mean(axis=0) * [0, 1, 1]))
-# The grille in the lower intake in the front bumper, black as the car's: two bars across its middle just behind
-# the bumper's face, between the posts that part it from the square openings at its ends, and a post halfway out.
+# The grille in the lower intake in the front bumper, painted as the car's: two bars across it just behind the
+# bumper's face, from end to end as the photographs have them (the source's stop at the posts), a post halfway out
+# and one at the end of the plate's intake over it, and one in the middle between the two bars.
 for y in (-0.181, -0.218):
-    put('body_bumper_front', 'black', *box((-0.33, 0.33), (-1.768, -1.745), (y - 0.008, y + 0.008), top=True))
+    put('body_bumper_front', 'paint', *box((-0.428, 0.428), (-1.768, -1.745), (y - 0.008, y + 0.008), top=True))
 for side in (1, -1):
     for xs in ((0.16, 0.17), (0.325, 0.337)):
-        put('body_bumper_front', 'black', *box(sorted((side * xs[0], side * xs[1])), (-1.768, -1.745), (-0.240, -0.165)))
+        put('body_bumper_front', 'paint', *box(sorted((side * xs[0], side * xs[1])), (-1.768, -1.745), (-0.240, -0.165)))
+put('body_bumper_front', 'paint', *box((-0.005, 0.005), (-1.768, -1.745), (-0.211, -0.188)))
 # The number plates, loose parts: blank plates (no text: the car is fictional), the front one where the source has
 # it, in front of the upper intake, and the rear one in its well in the tailgate.
 for name, view, at, half, end in (('plate_rear', 'rear', (0.0, 0.2495), 0.26, -1), ('plate_front', 'front', (0.0, -0.075), 0.26, 1)):
