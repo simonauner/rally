@@ -701,6 +701,7 @@ def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pai
     return made
 
 
+KNITTED = set()  # the objects knit() has put points of different pieces in one place, which joined() moves together
 CHUNKS = {}  # what each object has been built of so far: a panel cast under a name already there is added to it
 
 
@@ -776,22 +777,35 @@ def joined(panels, reach=0.006):
         j = d.argmin(axis=1)
         return [(m, n) for m, n in zip(i, j) if d[m, n] < reach and d[:, n].argmin() == m]
 
+    def twins(obj, co, points):
+        """For each point knit() put in one place with others (its pieces' meeting corners), those others: only
+        one of them is paired below, and the rest go where it goes."""
+        if obj.name not in KNITTED:
+            return {}
+        found = {}
+        for i in points:
+            same = np.flatnonzero(np.linalg.norm(co - co[i], axis=1) < 1e-5)
+            if len(same) > 1:
+                found[int(i)] = same
+        return found
+
     # A door and its glass are one object; a bumper is joined to nothing.
     parts = [(obj, *read(obj)) for obj in dict.fromkeys(panels) if obj.get('joins', 1)]
-    for k, (obj, co, normal, rim, low) in enumerate(parts):
-        for other, far, far_normal, far_rim, far_low in (p for p in parts[k + 1:]):
+    parts = [(*part, twins(part[0], part[1], np.concatenate(part[3:5]))) for part in parts]
+    for k, (obj, co, normal, rim, low, tied) in enumerate(parts):
+        for other, far, far_normal, far_rim, far_low, far_tied in (p for p in parts[k + 1:]):
             moved = []
             for m, n in pairs(co[rim], far[far_rim]):
                 way = normal[rim[m]] + far_normal[far_rim[n]]
                 way /= np.linalg.norm(way)
                 step = (far[far_rim[n]] - co[rim[m]]) @ way / 2
-                co[rim[m]] += step * way
-                far[far_rim[n]] -= step * way
+                co[tied.get(int(rim[m]), rim[m])] += step * way
+                far[far_tied.get(int(far_rim[n]), far_rim[n])] -= step * way
                 moved.append(abs(step))
             for m, n in pairs(co[low], far[far_low]):
                 middle = (co[low[m]] + far[far_low[n]]) / 2
                 moved.append(np.linalg.norm(middle - co[low[m]]))
-                co[low[m]] = far[far_low[n]] = middle
+                co[tied.get(int(low[m]), low[m])] = far[far_tied.get(int(far_low[n]), far_low[n])] = middle
             if moved:
                 print(f'{obj.name} and {other.name}: {len(moved)} points brought together, moved {np.mean(moved) * 1000:.1f} mm '
                       f'each (at most {max(moved) * 1000:.1f})')
@@ -809,7 +823,7 @@ def knit(name, reach=0.01):
     panels, and each piece's rim stands at its own smoothed surface, up to a few millimetres off its neighbour's,
     which shows as a dark line. Of two pieces' rim points that are each other's nearest within `reach`, both are put
     in the middle between them (all of them, where three pieces meet in a point), and with them any point lying on
-    either; a rim point left without a partner is put
+    either and, where rolled edges end on them, those edges' ends; a rim point left without a partner is put
     on the other piece's rim edge, where one passes within reach. Run it before joined(made), for a panel cast in
     pieces (pair=True: each side's object) whose pieces meet with bare edges, `(name, 0.0, 0.0)` on both; a subset
     (blender/cast_subset.py) runs it too."""
@@ -851,11 +865,24 @@ def knit(name, reach=0.01):
     together = {}
     for i in group:
         together.setdefault(top(i), []).append(i)
+    # Where pieces' rolled edges end on such a point, their rolled edges' ends are put together too: one end left
+    # apart is paired with nothing across the seam by joined(), and stands open.
+    lip_faces = [p.vertices for p, is_lip in zip(me.polygons, lip) if is_lip]
+    skin = {v for p, is_lip in zip(me.polygons, lip) if not is_lip for v in p.vertices}
+
+    def end_of(i):
+        under = {v for f in lip_faces if i in f for v in f} - skin
+        return min(under, key=lambda v: np.linalg.norm(old[v] - old[i]))
     for members in (m for m in together.values() if len(m) > 1):
         middle = old[members].mean(axis=0)
         for i in members:
             co[np.linalg.norm(old - old[i], axis=1) < 1e-5] = middle
             moved.append(np.linalg.norm(middle - old[i]))
+        ends = [end_of(i) for i in members if i in rolled]
+        if len(ends) > 1:
+            co[ends] = old[ends].mean(axis=0)
+            moved += list(np.linalg.norm(co[ends] - old[ends], axis=1))
+    KNITTED.add(name)
     # A rim point the other piece has none beside is put on that piece's rim edge, if one passes within reach.
     for i in rim[np.linalg.norm(co[rim] - old[rim], axis=1) == 0]:
         best = None

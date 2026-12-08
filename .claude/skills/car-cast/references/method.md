@@ -196,7 +196,10 @@ at its own smoothed surface, millimetres off its neighbour's. How they meet depe
   (references/measuring.md, "A seam's ends"), and run `knit(name)` for each side's object before
   `joined(made)`. It puts each pair of the pieces' rim points in the middle between them, and a point without a
   partner on the other piece's edge; it prints how many and how far (on the Volpe's wings 52 a side, 1.2 mm each,
-  at most 4.8). The check's `meet` line measures what is left ("Checking"), and counts those bare edges as open
+  at most 4.8). Where two pieces' rolled edges end on one such point (the Volpe's wing top and the strip behind its
+  flare, both rolled along the door's shut line), it puts those edges' ends together too, and `joined()` then
+  moves the points it put in one place as one: left apart, only one end was paired across the seam and the other
+  stood 2.3 mm open. The check's `meet` line measures what is left ("Checking"), and counts those bare edges as open
   edges in the surface: they share their points but are not one mesh. Knit only pieces that meet bare on both
   sides: where a bare tip lies against a rolled edge (the Volpe's rear doors, where the crease's shelf runs out),
   bringing the two together opened a slit. A lamp's fields cast side by side are such pieces too.
