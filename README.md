@@ -91,7 +91,7 @@ Lantmäteriet's laser-scanned terrain model (see `tools/stages/README.md`).
 | Kustrallyt | 2 | Västervik (snow) | Lustigkulla at dawn, Högforsen, Grubberget, Rönnäs, Ristråsk at dusk, Ristråsk baklänges at dusk |
 | Sörmlandsrallyt | 2 | Dremo and Älgsjötorp, Midnattssolsrallyt 2025 (gravel) | Kråksten at dawn, Fålludden, Stocksjö, Olofslund, Svenstorp, Samuelstorp at dusk, Samuelstorp baklänges at dusk |
 | Värmlandsrallyt | 1 long | Grönlund, Värmskog, Gårdsjö, Colins and Bjurerud, Royal Rally of Scandinavia 2025 (gravel) | Grönlund–Backarna, Grinsbol–Åsterud, Botten–Rannsjön, Larssäter–Stor-Jangen, Berget–Bjurerud |
-| Vänerrallyt | 1 long | Träfors, Stensjön, Bäckelid, Ängebäckstorp and Lövhöjden, Royal Rally of Scandinavia 2026 (gravel) | Sanda–Ölmskog, Sälsjön–Svartåna, Norenberg–Sten, Gräsås–Östra Hult, Västana–Göranstorp |
+| Vänerrallyt | 1 long | Stensjön, Bäckelid, Ängebäckstorp and Lövhöjden, Royal Rally of Scandinavia 2026 (gravel) | Sälsjön–Svartåna, Norenberg–Sten, Gräsås–Östra Hult, Västana–Göranstorp |
 | Midsommarrallyt | 2 long | Midnattssolsrallyt 2025 in its running order (gravel) | Kråksten–Olofslund, Kärrsätter–Stora-Åsa, Vikmanstorp–Vinsätter, Svenstorp–Samuelstorp |
 | Västerbottensrallyt | 2 long | Bäck, Bygdsiljum, Andersvattnet and Västervik, Rally Sweden (snow) | Näs–Valsfäboda, Åsjön–Trollberget, Storberget–Flarkån, Lustigkulla–Ristråsk |
 | Mälardalsrallyt | 1 long | Rally Bergslagen 2026 in Västmanland, all eight special stages (gravel), only here | Hemlinge, Lisjö–Färna, Staffas–Tarmansbo, Bockhammar–Rönningen, Godkärra, Ormkärret–Trummelsberg, Botvidstorp–Gullarsbo, Trugsbo–Djupebo |
