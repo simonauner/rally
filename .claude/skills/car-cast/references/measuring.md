@@ -227,6 +227,11 @@ line with no edge they lie close together. `w=1,0,-1` tells an amber lens from a
 takes a view by its numbers in quotes, not by the recipe's name, and loads the source with its texture, so it is
 run with the source as Blender's file, not with `--factory-startup`.
 
+A shut line whose groove has faded in the height is often still drawn in the texture, as a thin dark line with
+paint on both sides (a moulding as a light one). That is no edge between two colours: follow it with
+`blender/cast_colour_line.py`, which takes the same map and a file of queries like `cast_follow.py`'s, and prints
+each point's contrast, which falls where the line is lost.
+
 The Sora's side windows, rear window, lamps and black intake were read this way. What a texture does not show is
 how a lamp is divided: the lens of an AI source is one field. Ask for a photo (references/parts.md, "Lamps").
 
