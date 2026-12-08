@@ -170,6 +170,9 @@ const KAZE_WILD: Record<number, number> = { 1: 0.04, 2: 0.25, 3: 0.068, 6: 0.225
 const KVARN_ORDERS = [0, 0.2, 0.3, 0.2, 1, 0.11, 0.178, 0.111, 0.8, 0.006, 0.163, 0.006, 0.536];
 const KVARN_FOUR: EngineSound = { ...BIG_FOUR, harmonic: (k) => KVARN_ORDERS[k] ?? BIG_FOUR.harmonic(k) };
 
+/** The Arashi's harmonics (order k/2), see its entry in ENGINE_SOUND; 10 and 12 come from the distortion alone. */
+const ARASHI_ORDERS = [0, 0.018, 0.27, 0.056, 1, 0.042, 0.079, 0.033, 0.092, 0.006, 0, 0.006, 0];
+
 /** The turbo's sound at this boost: the factory one, blended towards the big one as the boost is raised. */
 function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
   const a = es.turbo;
@@ -219,8 +222,13 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Volpe 2.0 Turbo 16V Rally': { ...RALLY_FOUR, turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.51, 0.4] }, crackle: 5 },
   'Brenner 5T Coupé Rally': FIVE,
   'Sora 2.0 Turbo': BOXER,
-  // shortcut: the Hoshi's four until this one is tuned by ear on sound.html.
-  'Arashi III 2.0 Turbo': HOSHI_TURBO,
+  // The Arashi's four is smooth and round. A recording of the original on a dyno, 3,100 to 6,500 rpm, and one of a
+  // later model pulling through first gear agree on the firing frequency well ahead of everything, its second and
+  // third harmonics at -21 and -27 dB and half orders at -28 to -40 dB. On the road the once-per-rev rumble (order 1)
+  // is at -12 dB, on the dyno below -45; it keeps the road's. These values and a softer distortion come out at the
+  // two recordings' mean at full throttle, within 5 dB.
+  // shortcut: the Hoshi's turbo until this one's is tuned by ear on sound.html.
+  'Arashi III 2.0 Turbo': { ...HOSHI_TURBO, harmonic: (k) => ARASHI_ORDERS[k] ?? BIG_FOUR.harmonic(k), drive: [0.25, 0.35] },
   // Modern road car: a muffled turbo.
 };
 
