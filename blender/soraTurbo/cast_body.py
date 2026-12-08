@@ -319,19 +319,19 @@ MEASURED = {
                           (0.6263, -1.7921), (0.6258, -1.838)]),
     'slab_side': ('top', [(0.6258, -1.838), (0.624, -1.9), (0.622, -2.0), (0.62, -2.1), (0.618, -2.174)]),
     # The front edge of the low spoiler that lies on the boot lid under the wing: the top of a step of 15 to 40 mm
-    # up from the lid, from the lid's side seam in to the car's middle, where the spoiler starts 10 cm further back. Read
+    # up from the lid, from inside the toe of the wing's leg in to the car's middle, where the spoiler starts 10 cm further back. Read
     # off heights seen from above, every centimetre.
-    'slab_front': ('top', [(0.6258, -1.838), (0.53, -1.838), (0.52, -1.848), (0.24, -1.849), (0.215, -1.858),
-                           (0.206, -1.868), (0.201, -1.898), (0.186, -1.912), (0.15, -1.931), (0.12, -1.941),
-                           (0.06, -1.943), (0.03, -1.951), (0.0, -1.951), (-0.02, -1.951)]),
+    'slab_front': ('top', [(0.632, -1.845), (0.6258, -1.838), (0.53, -1.838), (0.52, -1.848), (0.24, -1.849),
+                           (0.215, -1.858), (0.206, -1.868), (0.201, -1.898), (0.186, -1.912), (0.15, -1.931),
+                           (0.12, -1.941), (0.06, -1.943), (0.03, -1.951), (0.0, -1.951), (-0.02, -1.951)]),
     # Where the lid ends under that spoiler: the same line 2 cm further in under the spoiler's nose.
     'slab_under': ('top', [(0.6258, -1.858), (0.53, -1.858), (0.52, -1.868), (0.24, -1.869), (0.228, -1.872),
                            (0.222, -1.88), (0.219, -1.905), (0.2, -1.925), (0.15, -1.951), (0.12, -1.961),
                            (0.06, -1.963), (0.03, -1.971), (0.0, -1.971), (-0.02, -1.971)]),
     # Its rear edge:
-    # the nose of a lip that overhangs the lid's rear face by 4 to 6 cm, from the lid's side seam in to the car's
-    # middle. Read off sections along the car.
-    'slab_rear': ('top', [(0.618, -2.174), (0.6, -2.18), (0.55, -2.192), (0.3, -2.236), (0.0, -2.25),
+    # the nose of a lip that overhangs the lid's rear face by 4 to 6 cm, from inside the heel of the wing's leg, which it
+    # turns into, in to the car's middle. Read off sections along the car.
+    'slab_rear': ('top', [(0.64, -2.152), (0.618, -2.174), (0.6, -2.18), (0.55, -2.192), (0.3, -2.236), (0.0, -2.25),
                           (-0.02, -2.25)]),
     # Where the boot lid's rear face starts under that lip's overhang, seen from behind, car (x, y): the crease
     # between the face and the lip's underside, 5 to 6 cm under the lip's top.
@@ -662,20 +662,13 @@ made += panel(deck, seams, 'body_quarter', 'paint', QUARTER_VIEW,
                'sill_quarter', 'sill_rear'], pair=True, without=['wing_foot'], sunk=0.015, limit=1100, picture=picture('quarter'))
 made += panel(source, seams, 'body_quarter', 'glass', 'side', ['quarter_glass'], pair=True, rolled=False, order=3,
               limit=100)
-# The boot lid. Its top, seen from above, in two pieces: from the rear screen back to the step up onto the low
-# spoiler under the wing, and the spoiler, which is cast as the lid's own top. The spoiler starts on a brink, with
-# its edge 30 mm down to the lid, which is carried on 2 cm in under it: the source's spoiler is a piece of its
-# own that lies on the lid, with a rounded nose. (Cast as one with the lid, the step came out as lumps: it was no
-# line of the mesh; and with the lid ending on the step's own line, it climbed the nose.) Its rear is a lip that overhangs the lid's rear face, and along it the lid ends on a brink and its edge
-# goes 60 mm straight down, to the height the rear face starts at under the overhang. (With the lip's underside
-# cast from behind, the face dived into a slot the source has under the lip; with the edge 35 mm deep, one saw in
-# under it from behind.)
+# The boot lid. Its top, seen from above, from the rear screen back to the step up onto the low spoiler under the
+# wing, and 2 cm in under it: the source's spoiler is a piece of its own that lies on the lid, with a rounded nose,
+# and is cast with the wing (further down, with the lid's top under it). (Cast as one with the lid, the step came
+# out as lumps: it was no line of the mesh; and with the lid ending on the step's own line, it climbed the nose.)
 made += panel(deck, seams, 'body_bootlid', 'paint', 'top',
               ['~-rscreen_low', 'boot_side', 'slab_under', [(0.0, -1.98), (0.0, -1.775)]], mirror=True, without=['slab'],
               limit=150)
-made += panel(deck, seams, 'body_bootlid', 'paint', 'top',
-              ['slab_side', ('slab_rear', 0.002, 0.06), [(0.0, -2.26), (0.0, -1.94)], ('-slab_front', 0.002, 0.03)],
-              mirror=True, limit=350, picture=picture('bootlid'))
 # Its rear face, seen from behind, in the same part: from under the lip's overhang down between the tail lamps
 # to the bumper, with a notch for each lamp.
 made += panel(deck, seams, 'body_bootlid', 'paint', 'rear',
@@ -854,20 +847,67 @@ def ring(point, normal, low, high, count):
     return np.stack([np.interp(np.linspace(0, d[-1], count, endpoint=False), d, r[:, i]) for i in range(3)], axis=1)
 
 
-# The rear wing, the game's loose part 'wing': one hoop from the quarter panel's shoulder up its left leg, across
-# the blade and down its right leg, as the source has it. It is a skin over sections along that hoop, each a loop
-# of its own in a cut of the source: level cuts up the leg (the lowest once more 7 cm down, into the quarter panel:
-# under y = 0.54 the leg is one with the body in a cut), cuts turned in steps round a line along the car through
-# the hoop's inner corner, and upright cuts across the blade. All the cuts are parallel to the car's length, so
-# each ring starts at its foremost point and they match.
+# The rear wing, the game's loose part 'wing', in one piece as the source has it (the user, 2026-12-08: the part
+# that lies on the boot lid must be one with the sides that stand up): the low spoiler on the boot lid, whose ends
+# rise into the legs, the legs and the blade.
+# The hoop, from the quarter panel's shoulder up its left leg, across the blade and down its right leg, is a skin
+# over sections along it, each a loop of its own in a cut of the source: level cuts up the leg, cuts turned in
+# steps round a line along the car through the hoop's inner corner, and upright cuts across the blade. All the cuts
+# are parallel to the car's length, so each ring starts at its foremost point and they match. The lowest level cut
+# is at FOOT, where the spoiler's top has turned 25 degrees up into the leg's inner side (lower, the leg is one
+# with the spoiler in a cut), and the cuts are a centimetre apart up through that turn; the lowest is there once
+# more 7 cm down, into the quarter panel.
 CORNER, FAR = np.array([0.56, 0.64, 0.0]), ((0.45, 0.45, -2.35), (0.76, 0.82, -1.78))  # the left end only
-hoop = [ring((0, y, 0), (0, 1, 0), *FAR, 24) for y in (0.54, 0.59)]
+FOOT = 0.53
+hoop = [ring((0, y, 0), (0, 1, 0), *FAR, 24) for y in (FOOT, 0.54, 0.55, 0.57, 0.59)]
+# The spoiler, seen from above with everything over it taken off the source, in the same part: from the car's
+# middle out to the leg's own outline at FOOT, 1 mm inside it, so that the two surfaces meet on the one line where
+# the source has them as one (ending at the lid's side seam it stopped 15 to 30 mm short of the leg, and looked
+# loose from it). It starts on a brink over the lid, its edge 30 mm down, and its rear is a lip that overhangs the
+# lid's rear face: there it ends on a brink too and its edge goes 60 mm straight down, to the height the rear face
+# starts at under the overhang. (With the lip's underside cast from behind, the face dived into a slot the source
+# has under the lip; with the edge 35 mm deep, one saw in under it from behind.)
+bare = Source.__new__(Source)
+bare.co = source.co
+_over = (source.co[:, 2] > 0.56) & (source.co[:, 1] > 1.80) & (np.abs(source.co[:, 0]) < 0.75)
+bare.tris = source.tris[~_over[source.tris].all(axis=1)]
+bare.tree = BVHTree.FromPolygons(bare.co.tolist(), bare.tris.tolist())
+foot = hoop[0]  # the hoop's own points: with a finer line the spoiler's edge stood proud of the leg's rounded toe
+inner = foot[foot[:, 2].argmin():][::-1]  # the leg's inner side, from its toe back to its heel
+inner = inner[np.argmax(inner[:, 0] < 0.612):np.argmax(inner[:, 2] < -2.14) + 1]  # between the spoiler's two edges
+inner = inner + 0.001 * (foot.mean(axis=0) - inner) / np.linalg.norm(foot.mean(axis=0) - inner, axis=1)[:, None]
+seams['wing_inner'] = blender(inner)  # a seam and not loose points, which a mirrored panel puts on the car's middle
+panel(bare, seams, 'wing', 'paint', 'top',
+      [('wing_inner', 0.0, 0.0), ('slab_rear', 0.002, 0.06), [(0.0, -2.26), (0.0, -1.94)],
+       ('-slab_front', 0.002, 0.03)], mirror=True, joins=False, limit=450, picture=picture('spoiler'))
+# The boot lid's top under the spoiler, which shows when the wing has come off: straight from where the lid ends
+# under the spoiler's nose back to where its rear face starts under the lip.
+front, back = (seams[n][np.argsort(seams[n][:, 0])] for n in ('slab_under', 'lid_fold'))
+across = np.linspace(-0.618, 0.618, 17)
+lid = np.array([[np.interp(abs(x), line[:, 0], line[:, i]) if i else x for i in range(3)]
+                for x in across for line in (front, back)])
+put('body_bootlid', 'paint', lid, solid(lid, [(2 * k, 2 * k + 2, 2 * k + 3, 2 * k + 1) for k in range(16)],
+                                        lid.mean(axis=0) - (0, 0, 1)))
 hoop = [hoop[0] - [0, 0.07, 0]] + hoop
 hoop += [ring(CORNER, (-np.sin(a), np.cos(a), 0), *FAR, 24) for a in np.radians([0, 15, 30, 45, 60, 75, 90])]
 hoop += [ring((x, 0, 0), (-1, 0, 0), (x - 0.01, 0.62, -2.35), (x + 0.01, 0.82, -1.95), 24) for x in (0.42, 0.28, 0.14, 0.0)]
 hoop += [r * [-1, 1, 1] for r in hoop[-2::-1]]
 points, bands, ends = skinned(blender(np.concatenate(hoop)).reshape(len(hoop), -1, 3))
-put('wing', 'paint', points, [f for band in bands for f in band] + ends, measured=True)
+# The skin has as many points round every section as its leading edge needs, and most of its faces are flat: what
+# lies within a degree of flat becomes one face. The wing does not dent, so it needs no points for that. Its left
+# half is done and mirrored (it has a section on the car's middle), so the two halves stay each other's image.
+flat = bmesh.new()
+corners = [flat.verts.new(p) for p in points]
+for face in [f for band in bands for f in band] + ends:
+    flat.faces.new([corners[i] for i in face])
+bmesh.ops.delete(flat, geom=[v for v in flat.verts if v.co.x < -1e-6], context='VERTS')
+bmesh.ops.dissolve_limit(flat, angle_limit=math.radians(1), verts=flat.verts, edges=flat.edges, delimit={'MATERIAL', 'SHARP'})
+bmesh.ops.triangulate(flat, faces=flat.faces)
+bmesh.ops.mirror(flat, geom=flat.verts[:] + flat.edges[:] + flat.faces[:], axis='X', merge_dist=1e-6)
+bmesh.ops.recalc_face_normals(flat, faces=flat.faces)
+flat.verts.index_update()
+put('wing', 'paint', [v.co[:] for v in flat.verts], [[v.index for v in f.verts] for f in flat.faces], measured=True)
+flat.free()
 
 # The door mirrors, loose parts: each a skin over sections of the source from its foot in the corner of the door's
 # glass out to its tip, every one a loop of its own in an upright cut along the car. The glass is the part of the
@@ -1109,18 +1149,6 @@ for name, (kept, by_colour, edges) in parts.items():
                  np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
-# The wing's skin has as many points round every section as its leading edge needs, and most of its faces are flat:
-# what lies within a degree of flat becomes one face. The wing does not dent, so it needs no points for that. Its
-# left half is done and mirrored (it has a section on the car's middle), so the two halves stay each other's image.
-flat = bmesh.new()
-flat.from_mesh(bpy.data.objects['wing'].data)
-bmesh.ops.delete(flat, geom=[v for v in flat.verts if v.co.x < -1e-6], context='VERTS')
-bmesh.ops.dissolve_limit(flat, angle_limit=math.radians(1), verts=flat.verts, edges=flat.edges, delimit={'MATERIAL', 'SHARP'})
-bmesh.ops.triangulate(flat, faces=flat.faces)
-bmesh.ops.mirror(flat, geom=flat.verts[:] + flat.edges[:] + flat.faces[:], axis='X', merge_dist=1e-6)
-bmesh.ops.recalc_face_normals(flat, faces=flat.faces)
-flat.to_mesh(bpy.data.objects['wing'].data)
-flat.free()
 for name in ('body_floor', 'wipers', 'exhaust', 'wheel'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them (a lamp glows on the side its origin
