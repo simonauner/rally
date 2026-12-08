@@ -959,11 +959,12 @@ const BRENNER_WORKS: Livery = {
 
 /** The cars you can pick before a stage. */
 export const CARS: CarModel[] = [
-  { make: kvarn240, body: 'kvarn240', paint: 0xc4553a, blurb: { sv: 'Tung och bakhjulsdriven 80-talssedan. Förlåtande, men vill sladda.', en: 'Heavy rear-wheel-drive saloon from the 80s. Forgiving, but likes to slide.' } },
+  // The two Kvarn 240s wear factory paints that were everyday sights on Swedish roads: red 211 and silver 130.
+  { make: kvarn240, body: 'kvarn240', paint: 0x761911, blurb: { sv: 'Tung och bakhjulsdriven 80-talssedan. Förlåtande, men vill sladda.', en: 'Heavy rear-wheel-drive saloon from the 80s. Forgiving, but likes to slide.' } },
   {
     make: kvarn240Turbo,
     body: 'kvarn240Turbo',
-    paint: 0x24365c,
+    paint: 0xc4cdd4,
     blurb: { sv: 'Bakhjulsdriven 80-talssedan med turbo. Seg under 3 000 rpm, sedan kommer allt på en gång.', en: 'Rear-wheel-drive 80s saloon with a turbo. Sluggish below 3,000 rpm, then it all arrives at once.' },
   },
   {
