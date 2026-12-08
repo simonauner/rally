@@ -559,8 +559,8 @@ export class Sound {
     if (antilag && thr < 0.2 && this.boost > 0.3) {
       if (t >= this.nextBang) {
         this.bang((es.crackle ?? 0.8) * this.boost * (0.5 + Math.random() * 0.7), Math.max(t, this.nextBang));
-        // Exponential intervals with a mean of ~70 ms, as in a recording of a rally car with anti-lag.
-        this.nextBang = Math.max(t, this.nextBang) + 0.015 - Math.log(1 - Math.random()) * 0.07;
+        // ~150 ms apart, mostly 100–250 ms, as the strong bangs on a recording of a car with anti-lag.
+        this.nextBang = Math.max(t, this.nextBang) + 0.1 - Math.log(1 - Math.random()) * 0.05;
       }
     } else this.nextBang = t + 0.02;
     // A full exhaust system (loud ≥ 0.5) pops from the moment the fuel is cut at high revs, on a lift, a shift or the
@@ -611,52 +611,49 @@ export class Sound {
   }
 
   /** One anti-lag bang: 10–40 ms of noise, mostly 100–500 Hz. */
+  /**
+   * An anti-lag bang: the exhaust pop's crackle, measured on a recording of a car with anti-lag. It hits in ~2 ms and
+   * falls 20 dB in 50–130 ms, and is bright: its energy lies from 500 Hz to 8 kHz, most round 2–4 kHz, and hardly
+   * any below 250 Hz.
+   */
   private bang(a: number, t: number) {
-    const ctx = this.ctx!;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = 120 + Math.random() * 380;
-    f.Q.value = 0.8;
-    const g = ctx.createGain();
-    const len = 0.01 + Math.random() * 0.03;
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(a, t + 0.001);
-    g.gain.exponentialRampToValueAtTime(0.001, t + len);
-    src.connect(f).connect(g).connect(this.master);
-    src.start(t, Math.random());
-    src.stop(t + len + 0.01);
+    this.burst(a, t, 350, 5000, 800, 6, 0.002, 0.05 + Math.random() * 0.08);
   }
 
   /**
    * An exhaust pop, measured on 100 pops of a dyno recording: the crackle rises in ~6 ms and falls 20 dB in
-   * 30–200 ms (median 85), with its energy evenly over the octaves from 250 Hz to 2 kHz and little above.
+   * 30–200 ms (median 85, to where the engine drowns it again, some 13 dB down), with its energy evenly over the
+   * octaves from 250 Hz to 2 kHz and little above.
    */
   private pop(level: number, t: number) {
+    this.burst(level, t, 200, 1800, 500, 8, 0.006, 0.06 + Math.random() ** 2 * 0.25);
+  }
+
+  /**
+   * A burst of crackle between `hp` and `lp` Hz, tilted up `shelfDb` below `shelfHz` (clicks are white, with most
+   * energy in the top octaves), rising in `rise` s and falling 20 dB in `fall` s.
+   */
+  private burst(level: number, t: number, hp: number, lp: number, shelfHz: number, shelfDb: number, rise: number, fall: number) {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = this.crackle;
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 200;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 1800;
-    // Clicks are white, with most energy in the top octaves; this tilts them down to the recording's balance.
+    const high = ctx.createBiquadFilter();
+    high.type = 'highpass';
+    high.frequency.value = hp;
+    const low = ctx.createBiquadFilter();
+    low.type = 'lowpass';
+    low.frequency.value = lp;
     const tilt = ctx.createBiquadFilter();
     tilt.type = 'lowshelf';
-    tilt.frequency.value = 500;
-    tilt.gain.value = 8;
+    tilt.frequency.value = shelfHz;
+    tilt.gain.value = shelfDb;
     const g = ctx.createGain();
-    // To -20 dB; the recording's 85 ms is to where the engine drowns the pop again, some 13 dB down.
-    const fall = 0.06 + Math.random() ** 2 * 0.25;
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(level, t + 0.006);
-    g.gain.setTargetAtTime(0, t + 0.006, fall / Math.log(10));
-    src.connect(hp).connect(lp).connect(tilt).connect(g).connect(this.master);
+    g.gain.linearRampToValueAtTime(level, t + rise);
+    g.gain.setTargetAtTime(0, t + rise, fall / Math.log(10));
+    src.connect(high).connect(low).connect(tilt).connect(g).connect(this.master);
     src.start(t, Math.random() * 1.5);
-    src.stop(t + 0.006 + fall * 2.5);
+    src.stop(t + rise + fall * 2.5);
   }
 
   /** A start light beep: 3, 2 and 1 short on G4 (step 0–2), GO long and a fifth up on D5 (step 3); a fifth is softer than an octave. */
