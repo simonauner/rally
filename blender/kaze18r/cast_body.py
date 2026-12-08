@@ -61,6 +61,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, banded, box, built, chained, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
+from outline import rounded_rect  # noqa: E402
 from patch import frame, inside, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -549,6 +550,15 @@ _rear = frame(REAR_VIEW, 1)
 _rim = chained([(_rear[1](seams['lamp_low'])[0], 1), (_rear[1](seams['lamp_tip'])[0][::-1], 1),
                 (_rear[1](seams['lamp_top'])[0][::-1], 1)])[0]
 seams['tail_lens'] = seam(deck, REAR_VIEW, shrunk(np.vstack([_rim, _rim[:1]]), 0.012), corners=True, tolerance=SEAM)
+# The three fields in the red lens, as photographs and the source's texture show them: the white reversing lamp at
+# the inner end, the brake lamp's darker red field in the middle and the indicator's clear lens, faintly red,
+# towards the corner, with the lens's red between and round them. Their edges are read off the colours; the
+# corners' radius is the photographs'.
+for name, (a0, a1, b0, b1) in (('tail_reverse', (0.195, 0.306, 0.231, 0.296)),
+                               ('tail_brake', (0.325, 0.555, 0.228, 0.300)),
+                               ('tail_blinker', (0.574, 0.726, 0.226, 0.310))):
+    _field = rounded_rect(a0, a1, b0, b1, 0.015)
+    seams[name] = seam(deck, REAR_VIEW, _field + _field[:1], corners=True, tolerance=SEAM)
 MEASURED.update(WITHOUT)
 
 def picture(name):
@@ -616,11 +626,15 @@ made += panel(deck, seams, 'body_hatch', 'paint', BOOT_VIEW,
 made += panel(deck, seams, 'body_rear', 'paint', REAR_VIEW,
               ['hatch_low', 'lamp_low', 'rear_corner', '-rear_bumper_top', [(0.0, 0.10), (0.0, 0.27)]], mirror=True,
               without=['hatch_notch'], limit=400)
-# A tail lamp, unrolled round the rear corner: a black rim round a red lens. The pieces have no rolled edges and
-# meet on their outlines.
+# A tail lamp, unrolled round the rear corner: a black rim round a red lens, which is not lit, with its three
+# fields in it: the reversing lamp, the brake lamp, which glows, and the indicator. The pieces have no rolled edges
+# and meet on their outlines.
 made += panel(deck, seams, 'taillight', 'black', REAR_VIEW, ['lamp_low', '-lamp_tip', '-lamp_top'], pair=True,
               rolled=False, joins=False, openings=[['tail_lens']], limit=120)
-made += panel(deck, seams, 'taillight', 'tail', REAR_VIEW, ['tail_lens'], pair=True, rolled=False, joins=False, limit=120)
+made += panel(deck, seams, 'taillight', 'reflector', REAR_VIEW, ['tail_lens'], pair=True, rolled=False, joins=False,
+              openings=[['tail_reverse'], ['tail_brake'], ['tail_blinker']], limit=160)
+for name, colour in (('tail_reverse', 'reverse'), ('tail_brake', 'tail'), ('tail_blinker', 'tinted')):
+    made += panel(deck, seams, 'taillight', colour, REAR_VIEW, [name], pair=True, rolled=False, joins=False, limit=40)
 # The rear bumper, unrolled round its corner: its left half, from its lower edge up the arch's lip to its seam
 # under the quarter panel and the rear panel.
 made += panel(Even(deck), seams, 'body_bumper_rear', 'paint', REAR_VIEW,
