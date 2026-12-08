@@ -40,6 +40,8 @@ What blender/cast_check.py still fails, and why each stays:
 - body_bumper_front's fit (3.6 mm at 95 %): the pinch between the indicator's pocket and the intake's corner, and
   the lip. body_bumper_rear's fit and back (3.5 mm) and its open edges at 'valance_end': it is cast from the mean
   of two unlike sides, and the swept valance leaves the source by up to 17 mm at its ends.
+- foglight's fit and back (3 mm median): it is laid 3 mm proud of the bumper over the source's lamp, whose lens
+  lies level with the bumper inside a groove and a raised lip.
 - body_hatch's fit and back: the source's knobs and rear wiper are cast away, and under the wing it follows the
   even sheet. body_quarter's open edges at 'cpillar_top' (PLACED, no rolled edge) and its fair line along
   'window_top' on the left. body_quarterlight's fit (14.5 mm at the window's tip): 'quarter_glass' is PLACED.
@@ -559,6 +561,13 @@ for name, (a0, a1, b0, b1) in (('tail_reverse', (0.195, 0.306, 0.231, 0.296)),
                                ('tail_blinker', (0.574, 0.726, 0.226, 0.310))):
     _field = rounded_rect(a0, a1, b0, b1, 0.015)
     seams[name] = seam(deck, REAR_VIEW, _field + _field[:1], corners=True, tolerance=SEAM)
+# The rear fog lamp in the bumper, on the car's right only: the raised lip round it, read off the source's height
+# and a picture of it from behind (x -0.605 to -0.425, y -0.089 to -0.019), and its lens 8 mm inside that, inside
+# the black bezel photographs show.
+for name, (a0, a1, b0, b1, r) in (('fog_rim', (0.425, 0.605, -0.089, -0.019, 0.025)),
+                                  ('fog_lens', (0.433, 0.597, -0.081, -0.027, 0.017))):
+    _field = rounded_rect(a0, a1, b0, b1, r)
+    seams[name] = seam(deck, REAR_VIEW, _field + _field[:1], corners=True, tolerance=SEAM)
 MEASURED.update(WITHOUT)
 
 def picture(name):
@@ -646,6 +655,16 @@ made += panel(Even(deck), seams, 'body_bumper_rear', 'paint', REAR_VIEW,
 made += panel(Even(deck), seams, 'body_bumper_rear', 'paint', REAR_VIEW,
               ['plate_recess', ('recess_low', 0.0, 0.0), [(0.0, -0.14), (0.0, 0.04)]], mirror=True, order=1, lowest=True,
               rolled=False, joins=False, limit=20)
+# The rear fog lamp, the game's loose part 'foglight': a black bezel with an edge 12 mm down round a red lens that
+# does not glow, laid 3 mm proud of the bumper. It is on the car's right only, so it is cast on the left, where
+# the bumper is plain, and its mirror image is kept.
+for colour, ring, holes, limit in (('black', [('fog_rim', 0.002, 0.012)], [['fog_lens']], 80),
+                                   ('fog', ['fog_lens'], [], 30)):
+    panel(Even(deck), seams, 'foglight', colour, REAR_VIEW, ring, pair=True, rolled=colour == 'black', joins=False,
+          openings=holes, sunk=0.004, limit=limit)
+bpy.data.objects.remove(bpy.data.objects['foglight_L'])
+bpy.data.objects['foglight_R'].name = 'foglight'
+bpy.data.objects['foglight'].data.transform(Matrix.Translation((0, 0.003, 0)))
 # The valance under it, in the same part: the source's bumper has a slit across it, 3 cm high and as wide as the
 # car between the wheels, and under the slit a second surface that bulges out again. From the slit down to the
 # bumper's lower edge, and out to the PLACED line where the slit has faded out and the two are one surface.
@@ -1060,7 +1079,7 @@ for f in lower:
 bmesh.ops.reverse_faces(under, faces=lower)
 under.to_mesh(bpy.data.objects['wing'].data)
 under.free()
-for name in ('body_floor', 'body_bumper_rear', 'wipers', 'exhaust', 'wheel'):
+for name in ('body_floor', 'body_bumper_rear', 'foglight', 'wipers', 'exhaust', 'wheel'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them (a lamp glows on the side its origin
 # lies on); the wheel's is its own middle.
@@ -1068,8 +1087,8 @@ for name, middle in (('wheel', WHEEL), ('exhaust', (EXHAUST[0], EXHAUST[1], -2.2
     part, at = bpy.data.objects[name], Vector(blender(middle)[0])
     part.data.transform(Matrix.Translation(-at))
     part.location = at
-for name in ('headlight_L', 'headlight_R', 'blinker_L', 'blinker_R', 'taillight_L', 'taillight_R', 'wipers', 'mirror_L',
-             'mirror_R', 'wing', 'plate_front', 'plate_rear', 'flap_front_L', 'flap_front_R', 'flap_rear_L', 'flap_rear_R'):
+for name in ('headlight_L', 'headlight_R', 'blinker_L', 'blinker_R', 'taillight_L', 'taillight_R', 'foglight', 'wipers',
+             'mirror_L', 'mirror_R', 'wing', 'plate_front', 'plate_rear', 'flap_front_L', 'flap_front_R', 'flap_rear_L', 'flap_rear_R'):
     part = bpy.data.objects[name]
     co = np.array([v.co for v in part.data.vertices])
     at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
