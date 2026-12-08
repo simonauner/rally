@@ -303,7 +303,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
       else mesh.repair();
     }
     // Start spinning again a while after release.
-    if (!dragging && idle > 2) yaw += dt * 0.35;
+    // Slow: a faster spin makes people motion-sick on large screens.
+    if (!dragging && idle > 2) yaw += dt * 0.15;
     const at = (r: number) => camera.position.set(center.x + Math.sin(yaw) * Math.cos(pitch) * r, center.y + Math.sin(pitch) * r, center.z + Math.cos(yaw) * Math.cos(pitch) * r);
     // In front of the first crown in the way, eased so it doesn't jump between trees.
     let want = d;
