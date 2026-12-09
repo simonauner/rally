@@ -40,14 +40,15 @@ take the place of the GL's bright grille and steel wheel, and the wing on the bo
 
 import os
 import sys
+import warnings
 
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cast import (Source, banded, box, built, collection, joined, laid, met, panel, reference, rested, rod, seam,  # noqa: E402
-                  skinned, solid, sunk, turned)
+from cast import (Source, banded, box, built, collection, joined, knit, laid, met, panel, reference, rested, rod,  # noqa: E402
+                  seam, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -483,9 +484,42 @@ made += panel(source, seams, 'body_deck', 'paint', 'top',
 # at its rear edge and down the rear face to the tail lamps. Its lower edge is a lip that stands 4 cm proud of the
 # lamps, 2 cm over them, and its rear face stands as proud of the wings' ends: its edges there are rolled 3 cm
 # deep, or one sees in under the lip and past the lid's end. The deck's edge over the lid's front edge likewise.
-made += panel(source, seams, 'body_bootlid', 'paint', BOOT_VIEW,
+# Cast from the source as it is, the lid was lumpy over the roll, the rear face and the lip, which the car has even
+# from side to side; one section swept across it left the lip 5 to 8 mm high over the lamps, where its shape turns
+# towards the lid's ends. So the source is evened across the car only (Across), over 12 cm either side, and the
+# lid is meshed finer than its tolerance needs: with the default, the roll's irregular triangles showed as facets.
+class Across:
+    """A source evened along the view's first coordinate, across the car (a mirrored panel's left half): the height
+    at a point is the mean over `reach` either side of it, between `inner` and `outer` (beyond them the source is
+    another panel's). A lumpy panel that runs across the car comes out even along it and keeps its section's shape
+    as it changes towards its ends."""
+
+    def __init__(self, source, reach, inner, outer, count=17):
+        self.source, self.inner, self.outer = source, inner, outer
+        self.offsets = np.linspace(-reach, reach, count)
+
+    def evened(self, view, uv, read, side):
+        uv = np.asarray(uv, float)
+        hs = [read(view, np.stack([np.clip(uv[:, 0] + d, self.inner, self.outer), uv[:, 1]], axis=1), side)
+              for d in self.offsets]
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', RuntimeWarning)  # all NaN off the source
+            mean = np.nanmean(hs, axis=0)
+        return np.where(np.isnan(read(view, uv, side)), np.nan, mean)
+
+    def mean_height(self, view, uv, side=1):
+        return self.evened(view, uv, self.source.mean_height, side)
+
+    def height(self, view, uv, side=1):
+        return self.evened(view, uv, self.source.height, side)
+
+    def __getattr__(self, name):
+        return getattr(self.source, name)
+
+
+made += panel(Across(source, 0.12, 0.0, 0.62), seams, 'body_bootlid', 'paint', BOOT_VIEW,
               ['boot_front', ('lid_side', 0.002, 0.03), ('-tail_lamp_top', 0.002, 0.03), [(0.0, -1.70), (0.0, -0.95)]], mirror=True,
-              limit=500, picture=picture('bootlid'))
+              tolerance=0.0008, limit=1000, picture=picture('bootlid'))
 # A rear wing, unrolled round the rear corner: the flank from the rear door back, round the corner and onto the
 # rear face as far as the boot lid's side line, from the roll onto the deck down to the lip of the arch, the
 # bumper and the tail lamp. The black band's end between the door and the arch is a piece of it.
@@ -554,6 +588,10 @@ for colour, round_it in (('tail', ['tail_lamp_inner', 'tail_lamp_low', '-tail_la
     made += panel(source, seams, 'taillight', colour, TAIL_VIEW,
                   [(edge, 0.0, 0.045) if isinstance(edge, str) else edge for edge in round_it], pair=True, order=2,
                   joins=False, limit=60)
+# The tail lamp's cells meet bare: brought together, or each stands at its own surface and the lines between them
+# show as dark gaps.
+for side in 'LR':
+    knit(f'taillight_{side}')
 joined(made)
 
 for point in (A_FOOT, SCREEN_CORNER, BONNET_CORNER):
