@@ -333,9 +333,13 @@ async function handle(request: Request, env: Env): Promise<unknown> {
     if (board === 'too-often') throw new HttpError(429, 'too-often');
     return board;
   }
-  // Own stages: what is left of the day's quota, a build ticket for the map data, and saving the built stage.
+  // Own stages: what is left of the day's quota, the account's stages, a build ticket for the map data, and saving the
+  // built stage.
   if (pathname === '/v1/stages/quota' && request.method === 'POST') {
     return stagesOf(env).quota(await accountIdFor(secretOf(request)));
+  }
+  if (pathname === '/v1/stages/mine' && request.method === 'POST') {
+    return { stages: await stagesOf(env).mine(await accountIdFor(secretOf(request))) };
   }
   if (pathname === '/v1/stages/ticket' && request.method === 'POST') {
     const secret = secretOf(request);

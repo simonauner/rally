@@ -36,6 +36,21 @@ export interface CustomStage {
   roads?: number[][];
 }
 
+/** One of an account's own stages as POST /v1/stages/mine lists them, newest first. */
+export interface OwnStageSummary {
+  id: string;
+  name: string;
+  season: Season;
+  light: Light;
+  /** Along the road (m). */
+  length: number;
+  /** When it was saved (ms since 1970). */
+  created: number;
+}
+
+/** The road's length along its points (m). */
+export const roadLength = (road: unknown[][]) => road.slice(1).reduce<number>((a, p, i) => a + Math.hypot((p[0] as number) - (road[i]![0] as number), (p[1] as number) - (road[i]![1] as number)), 0);
+
 /** A stage's id on the server. */
 export const STAGE_ID = /^[a-z2-9]{10}$/;
 export const isStageId = (v: unknown): v is string => typeof v === 'string' && STAGE_ID.test(v);

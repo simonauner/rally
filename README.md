@@ -204,7 +204,9 @@ Limits: 1–10 km along the road; one stage per account a day, and 10 a day for 
 the day's stages are gone the page says to come back tomorrow. A build first takes a ticket that reserves one of
 the day's stages for an hour and limits the area it may read. The stage is saved on the sync server and gets a
 link, `?egen=<id>`, which anyone can open to drive it freely as a single stage, with your own best time and ghost
-for it (records under `egen <id>`; there is no leaderboard). Needs the sync server (`VITE_SYNC_URL`).
+for it (records under `egen <id>`; there is no leaderboard). "Dina sträckor" under the panel lists the account's
+own stages, to drive again or copy their links (`POST /v1/stages/mine`). A stage is stored as built: heights, houses
+and forest don't change when the builder gets better. Needs the sync server (`VITE_SYNC_URL`).
 
 - Browser: `src/custom/` — `builder.ts` (map page, Leaflet), `make.ts` (fetching and building), `build.ts` and
   `roadside.ts` (pure, port `tools/stages`' scripts; keep them in step), `rasters.ts` and `geo.ts` (TIFF tiles in range requests),

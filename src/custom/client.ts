@@ -4,7 +4,7 @@
  */
 import { account, SYNC_URL } from '../account/sync';
 import type { RangeGet } from './geo';
-import { isStageId, parseCustomStage, toStageDef, type CustomStage } from './protocol';
+import { isStageId, parseCustomStage, toStageDef, type CustomStage, type OwnStageSummary } from './protocol';
 import type { StageDef } from '../physics/stage';
 
 /** The server said no: `error` is its reason, e.g. 'limit' when the day's stage is built. */
@@ -30,6 +30,9 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 
 /** What is left today: the account's builds and stage, and the stages left for all players together of `total`. */
 export const quota = () => post<{ tickets: number; saves: number; left: number; total: number }>('/v1/stages/quota', {});
+
+/** The stages this account has built, newest first. */
+export const myStages = async () => (await post<{ stages: OwnStageSummary[] }>('/v1/stages/mine', {})).stages;
 
 /**
  * A ticket to read the map data inside the box [S, W, N, E] for an hour, which reserves one of the day's stages;

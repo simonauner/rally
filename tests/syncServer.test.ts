@@ -144,7 +144,7 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
   check('weekly: the best time stays', slower.status === 200 && slower.body.you?.time === best.time && slower.body.top.length === 1, `${slower.status}, ${slower.body.you?.time?.toFixed(1)} s after a slower run`);
 }
 
-// 4. Own stages: the day's quota, build tickets and the map data proxy's checks, saving and sharing. From an address of
+// 4. Own stages: the day's quota, build tickets and the map data proxy's checks, saving, sharing and listing. From an address of
 // its own, so the requests don't count against the other tests' limit.
 {
   let ip = 0;
@@ -193,6 +193,17 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
   const saved = await call<{ id: string }>('/v1/stages', me, { stage, ticket: pass.body.ticket });
   const shared = await call<CustomStage>(`/v1/stages/${saved.body.id}`, null);
   check('a stage is saved and shared by its id', saved.status === 200 && shared.status === 200 && shared.body.name === stage.name && shared.body.road.length === 101, `${saved.body.id}: ${shared.body?.name}`);
+  type Mine = { stages: { id: string; name: string; season: string; light: string; length: number; created: number }[] };
+  const mine = await call<Mine>('/v1/stages/mine', me, {});
+  const notMine = await call<Mine>('/v1/stages/mine', newSecret(), {});
+  const first = mine.body.stages?.[0];
+  check(
+    "an account lists its own stages, and no one else's",
+    mine.status === 200 && mine.body.stages.length === 1 && first?.id === saved.body.id && first.name === stage.name && first.season === 'winter' && first.length === 2000 && Date.now() - first.created < 600_000 && notMine.status === 200 && notMine.body.stages.length === 0,
+    `${first?.name}, ${first?.length} m, ${first?.season}; another account ${notMine.body.stages?.length}`,
+  );
+  const anonymous = await call('/v1/stages/mine', null, {});
+  check('the list needs an account', anonymous.status === 401, String(anonymous.status));
   const again = await call('/v1/stages/ticket', me, { box });
   const q1 = await call<{ saves: number; left: number }>('/v1/stages/quota', me, {});
   check("one stage per account and day", again.status === 429 && again.body.error === 'limit' && q1.body.saves === 0 && q1.body.left === 9, `${again.status} ${again.body?.error}, ${q1.body.left} left for everyone`);

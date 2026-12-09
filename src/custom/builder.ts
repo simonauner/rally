@@ -1,15 +1,16 @@
 /**
  * The page for building an own stage (?bygg): click the start and the finish on the map, see the route the roads
  * give, name it and pick the season and light, and build it. Loaded only on that address, so Leaflet stays out of the
- * game's own bundle. Resolves with the built stage's id when the player chooses to drive it.
+ * game's own bundle. Resolves with the built stage's id when the player chooses to drive it. Below, the stages the
+ * account has built before, to drive again or share.
  */
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { decimal, t } from '../i18n';
+import { decimal, locale, t } from '../i18n';
 import { Busy, overpass } from '../mapData';
 import type { Light } from '../physics/stage';
 import { findRoute, frame, HIGHWAY_TYPES, MAX_LENGTH, MIN_LENGTH, placeName, type OsmElement, type OsmWay, type Route } from './build';
-import { quota, ServerError } from './client';
+import { myStages, quota, ServerError } from './client';
 import { makeStage } from './make';
 import { STAGE_NAME, type Season } from './protocol';
 
@@ -69,6 +70,14 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
     #own-panel .bar { height: 6px; background: #ddd; border-radius: 3px; overflow: hidden; margin-top: 6px; }
     #own-panel .bar div { height: 100%; width: 0; background: #1b1b1b; transition: width 0.2s; }
     #own-panel .link { word-break: break-all; font-family: monospace; font-size: 14px; background: #eee; padding: 8px; border-radius: 6px; margin: 8px 0; }
+    #own-panel .mine { margin-top: 18px; border-top: 1px solid #ddd; padding-top: 12px; }
+    #own-panel .mine summary { font-weight: 600; cursor: pointer; }
+    #own-panel .mine ul { list-style: none; margin: 8px 0 0; padding: 0; }
+    #own-panel .mine li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
+    #own-panel .mine li > div { flex: 1; min-width: 0; }
+    #own-panel .mine .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #own-panel .mine .meta { font-size: 14px; color: #555; }
+    #own-panel .mine li button { width: auto; font-size: 15px; padding: 5px 10px; }
     #own-panel [hidden] { display: none !important; }
   </style>
   <div id="own-map"></div>
@@ -96,6 +105,7 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
       <div class="link"></div>
       <div class="row"><button class="copy">${t('Kopiera länken', 'Copy the link')}</button><button class="drive">${t('Kör', 'Drive')}</button></div>
     </div>
+    <details class="mine" hidden><summary></summary><ul></ul></details>
   </div>`;
   document.body.append(root);
   // The start screen from index.html would cover the map; the next menu shows the menu again.
@@ -195,6 +205,43 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
     update();
   };
   void showQuota();
+
+  // The account's earlier stages: name, length, season, light and date, each to drive or to copy its link.
+  const showMine = async () => {
+    const list = await myStages().catch(() => null);
+    const box = $<HTMLDetailsElement>('.mine');
+    box.hidden = !list?.length;
+    if (!list?.length) return;
+    box.querySelector('summary')!.textContent = `${t('Dina sträckor', 'Your stages')} (${list.length})`;
+    // The year only for stages from an earlier one.
+    const day = (ms: number) =>
+      new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+    const label = (pairs: [string, string][], v: string) => pairs.find(([k]) => k === v)?.[1].toLowerCase() ?? v;
+    box.querySelector('ul')!.replaceChildren(
+      ...list.map((s) => {
+        const li = document.createElement('li');
+        const text = document.createElement('div');
+        const name = document.createElement('div');
+        name.className = 'name';
+        name.textContent = s.name;
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = [km(s.length), label(SEASONS, s.season), label(LIGHTS, s.light), day(s.created)].join(' · ');
+        text.append(name, meta);
+        const link = `${location.origin}${location.pathname}?egen=${s.id}`;
+        const copy = document.createElement('button');
+        copy.textContent = t('Länk', 'Link');
+        copy.title = t('Kopiera länken', 'Copy the link');
+        copy.addEventListener('click', () => void navigator.clipboard?.writeText(link).then(() => (copy.textContent = t('Kopierad!', 'Copied!'))));
+        const drive = document.createElement('button');
+        drive.textContent = t('Kör', 'Drive');
+        drive.addEventListener('click', () => location.assign(link));
+        li.append(text, copy, drive);
+        return li;
+      }),
+    );
+  };
+  void showMine();
 
   const flag = (color: string) =>
     L.divIcon({ className: '', html: `<div style="width:18px;height:18px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 1px 4px #0008"></div>`, iconSize: [24, 24], iconAnchor: [12, 12] });
@@ -311,6 +358,7 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
         $('.quota').hidden = true;
         $('.done').hidden = false;
         $('.link').textContent = link;
+        void showMine();
         $('.copy').addEventListener('click', () => void navigator.clipboard?.writeText(link).then(() => ($('.copy').textContent = t('Kopierad!', 'Copied!'))));
         $('.drive').addEventListener('click', () => {
           map.remove();

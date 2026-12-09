@@ -8,7 +8,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { sweref } from '../../src/custom/geo';
-import { isStageId, newStageId, parseCustomStage } from '../../src/custom/protocol';
+import { isStageId, newStageId, parseCustomStage, roadLength, type CustomStage, type OwnStageSummary } from '../../src/custom/protocol';
 
 /** Builds a day per account: one stage, with room for a build that failed half-way. */
 export const TICKETS_PER_DAY = 3;
@@ -23,6 +23,8 @@ const TICKET_MS = 60 * 60_000;
 const MAX_BOX = 0.2;
 /** The largest range one request may ask for: an SLU strip or a terrain block is well under it. */
 const MAX_RANGE = 8 * 1024 * 1024;
+/** The most of an account's stages listed: more than a year of one a day. */
+const MINE = 500;
 
 export type Box = [number, number, number, number];
 export type TicketAnswer = { ticket: string; lidar: boolean } | 'limit' | 'busy';
@@ -39,6 +41,7 @@ export class CustomStages extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS stages (id TEXT PRIMARY KEY, owner TEXT NOT NULL, created_at INTEGER NOT NULL, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, owner TEXT NOT NULL, day INTEGER NOT NULL, expires INTEGER NOT NULL, used INTEGER NOT NULL, box TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS daily (day INTEGER NOT NULL, owner TEXT NOT NULL, tickets INTEGER NOT NULL, saves INTEGER NOT NULL, PRIMARY KEY (day, owner));
+      CREATE INDEX IF NOT EXISTS stages_owner ON stages (owner, created_at);
     `);
     return sql;
   }
@@ -117,6 +120,17 @@ export class CustomStages extends DurableObject<Env> {
       this.sql.exec('INSERT INTO stages (id, owner, created_at, body) VALUES (?, ?, ?, ?)', id, owner, Date.now(), body);
       return { id };
     });
+  }
+
+  /** The account's own stages, newest first, at most MINE. */
+  mine(owner: string): OwnStageSummary[] {
+    return this.sql
+      .exec<{ id: string; created_at: number; body: string }>('SELECT id, created_at, body FROM stages WHERE owner = ? ORDER BY created_at DESC LIMIT ?', owner, MINE)
+      .toArray()
+      .map(({ id, created_at, body }) => {
+        const s = JSON.parse(body) as CustomStage;
+        return { id, name: s.name, season: s.season, light: s.light, length: Math.round(roadLength(s.road)), created: created_at };
+      });
   }
 
   load(id: string): string | null {
