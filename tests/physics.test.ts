@@ -291,11 +291,15 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
     });
     const past = (car.pos.x - r.x) * fx + (car.pos.z - r.z) * fz > 2;
     const flown = barriers.parts.filter((p) => p.pos.distanceTo(p.home.pos) > 3).length;
-    return { past, loss: 1 - after / before, flown, front: car.damage.front };
+    // Let the parts land: air drag and ground friction stop them within a few car lengths.
+    for (let t = 0; t < 8; t += DT) barriers.update(car, DT);
+    const spread = Math.max(...barriers.parts.map((p) => Math.hypot(p.pos.x - p.home.pos.x, p.pos.z - p.home.pos.z)));
+    const settled = barriers.parts.every((p) => p.resting);
+    return { past, loss: 1 - after / before, flown, front: car.damage.front, spread, settled };
   });
-  const ok = results.every((x) => x.past && x.loss > 0.01 && x.loss < 0.15 && x.flown >= 4 && x.front < 0.1);
+  const ok = results.every((x) => x.past && x.loss > 0.01 && x.loss < 0.15 && x.flown >= 4 && x.front < 0.1 && x.spread < 25 && x.settled);
   const r0 = results[0]!;
-  check('stage: barriers give way', ok, `${results.filter((x) => x.past).length}/${results.length} through, speed loss ${(r0.loss * 100).toFixed(1)} %, ${r0.flown} parts flown, front damage ${(r0.front * 100).toFixed(0)} %`);
+  check('stage: barriers give way', ok, `${results.filter((x) => x.past).length}/${results.length} through, speed loss ${(r0.loss * 100).toFixed(1)} %, ${r0.flown} parts flown, furthest ${Math.max(...results.map((x) => x.spread)).toFixed(1)} m, front damage ${(r0.front * 100).toFixed(0)} %`);
 }
 
 // 7b. A fence along the road: a glancing hit slides along it, a steep one stops the car.

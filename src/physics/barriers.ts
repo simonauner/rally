@@ -12,6 +12,10 @@ const BOARD_T = 0.06;
 /** Half the depth within which a hit counts; thicker than the board so the car can't skip past it in one step. */
 const HIT_DEPTH = 0.3;
 const GRAVITY = 9.81;
+/** Quadratic air drag per metre of flight (1/m): light boards with a big face slow down quickly. */
+const DRAG = 0.04;
+/** Sliding friction of wood on gravel. */
+const FRICTION = 0.6;
 
 export interface BarrierPart {
   size: Vector3;
@@ -91,14 +95,18 @@ export class Barriers {
     for (const p of this.parts) {
       if (p.resting) continue;
       p.vel.y -= GRAVITY * dt;
+      p.vel.multiplyScalar(1 / (1 + DRAG * p.vel.length() * dt));
       p.pos.addScaledVector(p.vel, dt);
       const w = p.spin.length();
       if (w > 1e-4) p.quat.premultiply(tmpQ.setFromAxisAngle(tmpAxis.copy(p.spin).divideScalar(w), w * dt));
       const ground = this.stage.heightAt(p.pos.x, p.pos.z) + Math.min(p.size.x, p.size.y, p.size.z) / 2;
       if (p.pos.y < ground) {
         p.pos.y = ground;
+        // Coulomb friction: the ground's normal impulse (a bounce, or carrying the weight while sliding) brakes the part.
+        const normal = p.vel.y < 0 ? -1.3 * p.vel.y : 0;
         if (p.vel.y < 0) p.vel.y *= -0.3;
-        const f = Math.max(0, 1 - 4 * dt);
+        const h = Math.hypot(p.vel.x, p.vel.z);
+        const f = h > 0 ? Math.max(0, 1 - (FRICTION * normal) / h) : 0;
         p.vel.x *= f;
         p.vel.z *= f;
         p.spin.multiplyScalar(Math.max(0, 1 - 6 * dt));
