@@ -120,6 +120,23 @@ the road:
 python3 -I tools/stages/landmarks.py > src/physics/real/landmarks.ts
 ```
 
+## Houses and the roads beyond the wall
+
+`roadside.py` places the real buildings beside each part, out to 220 m, as their smallest rectangles: where they stand,
+which way they face and how big they are. A part without buildings on the map keeps the made-up farm houses. Where a
+crossing road ends, it also takes the road on the map that carries on from there, out to 300 m, straight on through
+junctions but not into driveways; the renderer draws these beyond the corridor's wall, so the crossing roads seem to
+go on. Each part's objects are placed by fitting `route.json` onto the part's road in `src/physics/real/`.
+
+```sh
+python3 -I tools/stages/roadside.py > src/physics/real/roadside.ts
+```
+
+It reads the map data from the geodata folder (`$RALLY_GEO`, `~/Documents/rally/geo` by default), not from the stage
+folders: `<stage>/map.osm` where the `osm` step left one, else what it fetched there itself, from Overpass
+(`roadside.json`) or, when Overpass is down, the OSM API in tiles (`tile_*.osm`). Keep downloads in that folder, so a
+new worktree doesn't fetch them again.
+
 ## Forest density
 
 `forest.py` samples the crown cover (the vegetation ratio in Skogsstyrelsen's and SLU's Skogliga grunddata, from
