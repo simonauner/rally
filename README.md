@@ -67,7 +67,8 @@ The game starts in a main menu: drive the stage, the test track, or view the con
 once you have chosen. Esc opens the pause menu; "Huvudmeny" reloads the page, since switching worlds while
 driving is not supported. `?testbana` skips the menu and goes straight to the test track.
 `?etapp=<name>` (e.g. `?etapp=Trollberget`, the night stage) goes straight to free driving on that stage, even if
-its championship is still locked in the career; for testing.
+its championship is still locked in the career; for testing. `?bygg` opens the stage builder and `?egen=<id>` an
+own stage (see "Own stages").
 
 To take pictures anywhere on a stage without driving there (dev server only): `?etapp=Grinsbol&at=1500` parks the
 car 1500 m along the stage, with no car or tyre menu, opening pan or countdown. `&car=Hoshi` picks the car by part
@@ -181,30 +182,37 @@ The co-driver reads pace notes with the browser's speech synthesis in the UI lan
 The notes are computed from the spline: corners 1–6 (1 tightest) and "lätt"/"slight" (gentle bends that matter at speed) with direction and "lång", crests, surface changes,
 finish and distance between the notes. They are also shown at the top of the screen.
 
-## Free roaming (`free.html`)
+## Own stages (`?bygg`, `?egen=<id>`)
 
-A separate page, sharing the physics and graphics: click a place on the map (or open `free.html?plats=lat,lon`) and
-drive freely in a 2 × 2 km square around it, with no stage or clock. Prototype.
+Not in the menus: open `?bygg` (or `?bygg=lat,lon` to start the map there), click a start and a finish on the map,
+and the page routes along OSM roads between them (Dijkstra over the Overpass ways, preferring tracks and small roads).
+The flags can be dragged; the route snaps to roads within 300 m. Give it a name (suggested from the places along
+it), a season and a light, and "Bygg sträckan" builds it in the browser, from the same data as the real stages:
 
-- **Roads**: every drivable OSM way in the square (Overpass), with width from the highway type and surface from the tags.
-  The ground follows the elevation tiles, smoothed over 20 m on the roads and blended back over 6 m beside them.
-- **Buildings**: extruded from their OSM footprints, with walls from `height` or `building:levels`. Four-cornered houses
-  and barns get a gable roof along the long side, the rest a flat one. The walls are solid (posts along the footprint).
-- **Forest and open land**: ESA WorldCover 2021, 10 m land cover from Sentinel satellite data (`src/worldCover.ts`, read
-  from Microsoft Planetary Computer since the ESA bucket sends no CORS headers). OSM's land use in the countryside is
-  often decades old, so it isn't used.
-- Physics: `src/physics/freeWorld.ts` (pure, tested by `npm run test:free`). Graphics: `src/render/freeWorld.ts`.
-  Page: `src/free.ts`. Fetching and OSM helpers: `src/mapData.ts`.
-- Limits: one fixed square (Esc picks a new place), the elevation is about 10 m per pixel, and the trees have no real
-  heights (SLU's forest data, which the stages use, sends no CORS headers). Overpass can take tens of seconds and
-  refuses when busy; then pick the place again.
+- **Road**: the OSM ways, resampled every 20 m, smoothed, with corners eased to at least 30 m radius; width and
+  surface from the tags (`widths.py`), spurs at junctions, landmarks (houses, barns, bridges) from a second
+  Overpass query.
+- **Heights**: Lantmäteriet's laser model (Markhöjdmodell) read in range requests from its 10 km tiles, levelled
+  across the road (`lidar.py`); if that is not configured or covers less than 90 % of the road, the elevation tiles.
+  Grades are capped at 12 % (`cap_grade.py`).
+- **Forest**: SLU Skogskarta (species shares) and Skogliga grunddata (density, height), 3 × 3 means encoded like
+  `forest.py`. A stage without forest data still builds.
 
-## The test track (`?testbana`)
+Limits: 1–10 km along the road; one stage per account a day, and 10 a day for all players together, so when
+the day's stages are gone the page says to come back tomorrow. A build first takes a ticket that reserves one of
+the day's stages for an hour and limits the area it may read. The stage is saved on the sync server and gets a
+link, `?egen=<id>`, which anyone can open to drive it freely as a single stage, with your own best time and ghost
+for it (records under `egen <id>`; there is no leaderboard). Needs the sync server (`VITE_SYNC_URL`).
 
-A fictional closed loop of about 1.6 km (`TEST_TRACK` in `stage.ts`, `loop: true`), driven lap after lap with pace
-notes but no start, finish or timing: gravel, tarmac, gravel, mud, a ford, snow and gravel again, over gentle hills.
-"Testplatser" in the panel moves the car to the start or to just before each surface.
-The old playground (washboard, jump, crash wall) lives on in `world.ts` as a fixture for the physics tests.
+- Browser: `src/custom/` — `builder.ts` (map page, Leaflet), `make.ts` (fetching and building), `build.ts` (pure,
+  ports `tools/stages`' scripts; keep them in step), `rasters.ts` and `geo.ts` (TIFF tiles in range requests),
+  `protocol.ts` (the stage format and its checks, shared with `sync/`), `client.ts` (server calls).
+- Server: `sync/src/stages.ts` — the `CustomStages` Durable Object (stages, tickets, daily counts) and a proxy for
+  the SLU and Lantmäteriet files (they send no CORS headers), which reads only ranges, only within the ticket's
+  area, rate-limited by the `DATA` binding. The laser heights need Lantmäteriet's login as secrets:
+  `wrangler secret put LM_USER` and `wrangler secret put LM_PASS` in `sync/`.
+- Tests: `npm run test:custom` (routing, profile, forest encoding, the TIFF readers, a car driving a built stage)
+  and the "Own stages" part of `npm run test:sync`.
 
 ## Architecture
 
@@ -219,6 +227,7 @@ src/physics/   pure TypeScript, no browser code (also runs in Node)
   world.ts       base world; its playground (washboard, jump, wall) is a physics-test fixture
   stage.ts       stage as a spline with elevation, width and surface per control point
 src/account/   account: protocol (shared with sync/), recovery key, sync in the browser
+src/custom/    own stages: map page, building from OSM, laser and forest data (see "Own stages")
 sync/          the sync server (Cloudflare Worker, Durable Objects)
 src/render/    Three.js (WebGPU), clay look, deformable body, terrain, dust per surface, debug
   bodies/        each car's dimensions for decals, dents and tail lights

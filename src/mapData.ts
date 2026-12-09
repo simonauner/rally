@@ -1,14 +1,12 @@
 /**
- * Open map data in the browser: Overpass (OpenStreetMap) and the Terrarium terrain tiles, and turning their answers
- * into roads, areas and heights. The fetching needs a browser; the rest is pure and tested in Node.
+ * Open map data in the browser for own stages (src/custom/): Overpass (OpenStreetMap) and the Terrarium terrain tiles.
+ * The fetching needs a browser; the tile maths is pure and tested in Node.
  */
-import type { SurfaceId } from './physics/surfaces';
 import { t } from './i18n';
 
-export interface LatLon {
-  lat: number;
-  lon: number;
-}
+import type { LatLon } from './custom/geo';
+
+export type { LatLon };
 
 /** The parts of an Overpass JSON answer that are used. */
 export interface OsmData {
@@ -23,40 +21,6 @@ export interface OsmData {
     geometry?: LatLon[];
     members?: { role: string; geometry?: LatLon[] }[];
   }[];
-}
-
-const PAVED = /^(asphalt|paved|concrete|chipseal|paving_stones|sett)/;
-
-/** The road surface from the OSM tags; without a surface tag, main and residential roads are tarmac and the rest gravel. */
-export function surfaceOf(tags: Record<string, string>): SurfaceId {
-  const s = tags.surface;
-  if (s) return PAVED.test(s) ? 'asphalt' : s === 'mud' ? 'mud' : 'gravel';
-  return ['trunk', 'primary', 'secondary', 'residential'].includes((tags.highway ?? '').replace('_link', '')) ? 'asphalt' : 'gravel';
-}
-
-const same = (a: LatLon, b: LatLon) => a.lat === b.lat && a.lon === b.lon;
-
-/** A multipolygon's outer ways joined end to end into closed rings; pieces that close nothing are dropped. */
-export function outerRings(members: { role: string; geometry?: LatLon[] }[]): LatLon[][] {
-  const open = members.filter((mm) => mm.role === 'outer' && mm.geometry?.length).map((mm) => mm.geometry!);
-  const rings: LatLon[][] = [];
-  while (open.length) {
-    const ring = [...open.pop()!];
-    for (let grew = true; grew && !same(ring[0]!, ring.at(-1)!); ) {
-      grew = false;
-      for (let i = 0; i < open.length; i++) {
-        const w = open[i]!, end = ring.at(-1)!;
-        if (same(w[0]!, end)) ring.push(...w.slice(1));
-        else if (same(w.at(-1)!, end)) ring.push(...w.slice(0, -1).reverse());
-        else continue;
-        open.splice(i, 1);
-        grew = true;
-        break;
-      }
-    }
-    if (ring.length > 3 && same(ring[0]!, ring.at(-1)!)) rings.push(ring);
-  }
-  return rings;
 }
 
 /** Terrain tile zoom: about 10 m per pixel in Sweden. */
@@ -107,4 +71,20 @@ export function terrainTiles(): (tx: number, ty: number) => Promise<Uint8Clamped
       );
     return tiles.get(key)!;
   };
+}
+
+/** The ground height at each point, interpolated between the terrain tiles' pixels (about 10 m in Sweden). */
+export async function terrainHeights(points: LatLon[]): Promise<number[]> {
+  const tile = terrainTiles();
+  const at = async (gx: number, gy: number) => terrarium(await tile(Math.floor(gx / 256), Math.floor(gy / 256)), ((gy % 256) * 256 + (gx % 256)) * 4);
+  return Promise.all(
+    points.map(async (p) => {
+      const { tx, ty, px, py } = tilePixel(p);
+      // Pixel centres sit at +0.5.
+      const fx = tx * 256 + px - 0.5, fy = ty * 256 + py - 0.5;
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), u = fx - x0, v = fy - y0;
+      const [a, b, c, d] = await Promise.all([at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1)]);
+      return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+    }),
+  );
 }

@@ -30,7 +30,7 @@ jobs:
       - run: npm run test:physics:core
       - run: npm run test:account
       - run: npm run test:career
-      - run: npm run test:free
+      - run: npm run test:custom
       - run: npm run test:party
       - run: npm ci --prefix sync
       - run: npm run typecheck --prefix sync

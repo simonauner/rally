@@ -1,0 +1,620 @@
+/**
+ * A player's own stage from open map data, in the browser: the route between two clicked points over the roads in
+ * OpenStreetMap, and from it the stage's centre line, heights, widths, surfaces, crossing roads, landmarks and forest.
+ * Pure: the data is fetched elsewhere (builder.ts) and passed in. Ported from tools/stages/pipeline.py ('route' and
+ * 'parts'), widths.py, cap_grade.py, landmarks.py and forest.py, so an own stage comes out like the game's own.
+ */
+import type { Landmark } from '../physics/stage';
+import { FOREST_MAX_HEIGHT, FOREST_OFFSETS, FOREST_STEP } from '../physics/real/forest';
+import { KY, kx, type LatLon } from './geo';
+
+export { MAX_LENGTH, MIN_LENGTH } from './protocol';
+
+/** A way from Overpass with `out geom`: its node ids and their positions. */
+export interface OsmWay {
+  type: 'way';
+  id: number;
+  nodes: number[];
+  geometry: LatLon[];
+  tags: Record<string, string>;
+}
+
+/** Any element from Overpass with `out tags geom` (landmarks). */
+export interface OsmElement {
+  type: string;
+  id: number;
+  lat?: number;
+  lon?: number;
+  nodes?: number[];
+  tags?: Record<string, string>;
+  geometry?: LatLon[];
+  members?: { role: string; geometry?: LatLon[] }[];
+}
+
+/** The road types a stage may follow, and how much less a route likes each per metre than a forest track. */
+export const ROAD_COST: Record<string, number> = {
+  track: 1,
+  unclassified: 1,
+  road: 1.1,
+  tertiary: 1.3,
+  service: 1.6,
+  residential: 1.8,
+  secondary: 2.2,
+  primary: 3,
+  living_street: 3,
+  trunk: 5,
+};
+export const HIGHWAY_TYPES = Object.keys(ROAD_COST).flatMap((k) => (['tertiary', 'secondary', 'primary', 'trunk'].includes(k) ? [k, `${k}_link`] : [k]));
+const typeOf = (w: { tags?: Record<string, string> }) => (w.tags?.highway ?? '').replace('_link', '');
+
+/** How far from a clicked point the nearest road may be (m). */
+export const SNAP = 300;
+
+/** A flat frame in metres (east, north) around a point, like the stage generator's. */
+export function frame(o: LatLon) {
+  const KX = kx(o.lat);
+  return {
+    m: (p: LatLon): [number, number] => [(p.lon - o.lon) * KX, (p.lat - o.lat) * KY],
+    ll: (e: number, n: number): LatLon => ({ lat: o.lat + n / KY, lon: o.lon + e / KX }),
+  };
+}
+
+export interface Route {
+  /** The route's points, the nodes of the ways it follows. */
+  points: LatLon[];
+  /** The OSM node id of each point. */
+  nodes: number[];
+  /** The way each stretch from a point to the next follows. */
+  ways: number[];
+  /** Length (m). */
+  length: number;
+}
+
+/**
+ * The route from `start` to `finish` over the roads, preferring the small gravel roads a rally would drive.
+ * A string says why there is none: 'no-road-start', 'no-road-finish' or 'no-route'.
+ */
+export function findRoute(ways: OsmWay[], start: LatLon, finish: LatLon): Route | 'no-road-start' | 'no-road-finish' | 'no-route' {
+  const f = frame(start);
+  const pos = new Map<number, LatLon>();
+  const adj = new Map<number, { to: number; cost: number; way: number; length: number }[]>();
+  for (const w of ways) {
+    const factor = ROAD_COST[typeOf(w)];
+    if (!factor || w.tags.area === 'yes' || w.nodes.length !== w.geometry.length) continue;
+    w.nodes.forEach((id, i) => pos.set(id, w.geometry[i]!));
+    for (let i = 1; i < w.nodes.length; i++) {
+      const [a, b] = [w.nodes[i - 1]!, w.nodes[i]!];
+      const [ax, az] = f.m(w.geometry[i - 1]!), [bx, bz] = f.m(w.geometry[i]!);
+      const length = Math.hypot(bx - ax, bz - az);
+      for (const [u, v] of [[a, b], [b, a]] as const) {
+        if (!adj.has(u)) adj.set(u, []);
+        adj.get(u)!.push({ to: v, cost: length * factor, way: w.id, length });
+      }
+    }
+  }
+  const nearest = (p: LatLon) => {
+    const [px, pz] = f.m(p);
+    let best: [number, number] | null = null;
+    for (const [id, q] of pos) {
+      if (!adj.has(id)) continue;
+      const [x, z] = f.m(q);
+      const d = Math.hypot(x - px, z - pz);
+      if (d <= SNAP && (!best || d < best[1])) best = [id, d];
+    }
+    return best?.[0];
+  };
+  const a = nearest(start), b = nearest(finish);
+  if (a === undefined) return 'no-road-start';
+  if (b === undefined) return 'no-road-finish';
+  // Dijkstra with a binary heap.
+  const dist = new Map<number, number>([[a, 0]]);
+  const prev = new Map<number, { from: number; way: number; length: number }>();
+  const heap: [number, number][] = [[0, a]];
+  const push = (item: [number, number]) => {
+    heap.push(item);
+    for (let i = heap.length - 1; i > 0; ) {
+      const p = (i - 1) >> 1;
+      if (heap[p]![0] <= heap[i]![0]) break;
+      [heap[p], heap[i]] = [heap[i]!, heap[p]!];
+      i = p;
+    }
+  };
+  const pop = () => {
+    const top = heap[0]!, last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      for (let i = 0; ; ) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < heap.length && heap[l]![0] < heap[m]![0]) m = l;
+        if (r < heap.length && heap[r]![0] < heap[m]![0]) m = r;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i]!, heap[m]!];
+        i = m;
+      }
+    }
+    return top;
+  };
+  while (heap.length) {
+    const [d, u] = pop();
+    if (u === b) break;
+    if (d > dist.get(u)!) continue;
+    for (const e of adj.get(u) ?? []) {
+      const nd = d + e.cost;
+      if (nd < (dist.get(e.to) ?? Infinity)) {
+        dist.set(e.to, nd);
+        prev.set(e.to, { from: u, way: e.way, length: e.length });
+        push([nd, e.to]);
+      }
+    }
+  }
+  if (!dist.has(b) || a === b) return 'no-route';
+  const nodes = [b], wayIds: number[] = [];
+  let length = 0;
+  while (nodes.at(-1) !== a) {
+    const p = prev.get(nodes.at(-1)!)!;
+    wayIds.push(p.way);
+    length += p.length;
+    nodes.push(p.from);
+  }
+  nodes.reverse();
+  wayIds.reverse();
+  return { points: nodes.map((id) => pos.get(id)!), nodes, ways: wayIds, length };
+}
+
+/** Distance from q to segment AB. */
+function segDist(q: [number, number], A: [number, number], B: [number, number]) {
+  const vx = B[0] - A[0], vy = B[1] - A[1];
+  const L2 = vx * vx + vy * vy || 1e-9;
+  const t = Math.max(0, Math.min(1, ((q[0] - A[0]) * vx + (q[1] - A[1]) * vy) / L2));
+  return Math.hypot(A[0] + vx * t - q[0], A[1] + vy * t - q[1]);
+}
+
+/** The point every STEP m. */
+export const STEP = 20;
+/** The tightest radius (m) a corner at a junction is smoothed to, about 15 m in the end. */
+const MIN_R = 30;
+
+/** The direction change at point i of a polyline (rad). */
+function turn(p: [number, number][], i: number) {
+  const a = p[i - 1]!, b = p[i]!, c = p[i + 1]!;
+  const h1 = Math.atan2(b[1] - a[1], b[0] - a[0]), h2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
+  return Math.abs(Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1)));
+}
+
+/** Distances along a polyline. */
+function along(P: [number, number][]) {
+  const s = [0];
+  for (let i = 1; i < P.length; i++) s.push(s[i - 1]! + Math.hypot(P[i]![0] - P[i - 1]![0], P[i]![1] - P[i - 1]![1]));
+  return s;
+}
+
+/** The centre line every STEP m in metres east and north of the start, smoothed, and with corners at junctions eased. */
+export function centreLine(route: Route): { sm: [number, number][]; lls: LatLon[]; total: number } {
+  const f = frame(route.points[0]!);
+  const P = route.points.map(f.m);
+  const s = along(P);
+  const total = s.at(-1)!;
+  const at = (d: number): [number, number] => {
+    d = Math.min(Math.max(d, 0), total);
+    let i = 0;
+    while (i < s.length - 2 && s[i + 1]! < d) i++;
+    const t = (d - s[i]!) / (s[i + 1]! - s[i]! || 1);
+    return [P[i]![0] + (P[i + 1]![0] - P[i]![0]) * t, P[i]![1] + (P[i + 1]![1] - P[i]![1]) * t];
+  };
+  const full: [number, number][] = [];
+  for (let d = 0; d <= Math.floor(total); d += STEP) full.push(at(d));
+  const sm = full.map((p, i): [number, number] =>
+    i === 0 || i === full.length - 1 ? p : [(full[i - 1]![0] + 2 * p[0] + full[i + 1]![0]) / 4, (full[i - 1]![1] + 2 * p[1] + full[i + 1]![1]) / 4],
+  );
+  for (let it = 0; it < 200; it++) {
+    let changed = false;
+    for (let i = 1; i < sm.length - 1; i++) {
+      const ang = turn(sm, i);
+      if (ang > 1e-6 && STEP / ang < MIN_R) {
+        const a = sm[i - 1]!, b = sm[i]!, c = sm[i + 1]!;
+        sm[i] = [0.5 * b[0] + 0.25 * (a[0] + c[0]), 0.5 * b[1] + 0.25 * (a[1] + c[1])];
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  return { sm, lls: sm.map(([e, n]) => f.ll(e, n)), total };
+}
+
+/** The steepest grade an own stage keeps, as the game's real stages. */
+export const MAX_GRADE = 0.12;
+
+/**
+ * The height profile from the heights at each centre line point (null where none was found): gaps filled, lightly
+ * smoothed, the grade capped (on snow the first 60 m nearly flat, so a car pulls away), and the start at 0.
+ */
+export function profile(raw: (number | null)[], sm: [number, number][], winter: boolean): number[] {
+  const known = raw.flatMap((y, i) => (y === null || !Number.isFinite(y) ? [] : [i]));
+  if (!known.length) return raw.map(() => 0);
+  let ys = raw.map((y, i) => {
+    if (y !== null && Number.isFinite(y)) return y;
+    const after = known.find((k) => k > i), before = [...known].reverse().find((k) => k < i);
+    if (before === undefined) return raw[after!]!;
+    if (after === undefined) return raw[before]!;
+    return raw[before]! + ((raw[after]! - raw[before]!) * (i - before)) / (after - before);
+  });
+  ys = ys.map((y, i) => (ys[Math.max(0, i - 1)]! + 2 * y + ys[Math.min(ys.length - 1, i + 1)]!) / 4);
+  const seg = sm.slice(1).map((p, i) => Math.hypot(p[0] - sm[i]![0], p[1] - sm[i]![1]));
+  for (let it = 0; it < 5000; it++) {
+    let changed = false;
+    let s = 0;
+    for (let i = 0; i < ys.length - 1; i++) {
+      const lim = (winter && s < 60 ? 0.05 : MAX_GRADE) * seg[i]!;
+      const d = ys[i + 1]! - ys[i]!;
+      if (Math.abs(d) > lim + 1e-3) {
+        const adj = ((Math.abs(d) - lim) / 2) * Math.sign(d);
+        ys[i] += adj;
+        ys[i + 1] -= adj;
+        changed = true;
+      }
+      s += seg[i]!;
+    }
+    if (!changed) break;
+  }
+  return ys.map((y) => y - ys[0]!);
+}
+
+/** Width (m) per road type, as widths.py. */
+const WIDTH: Record<string, number> = { track: 6, service: 6, road: 6, unclassified: 7, residential: 7, tertiary: 8, secondary: 8, primary: 8, trunk: 8 };
+const PAVED = /^(asphalt|paved|concrete|chipseal|paving_stones|sett)/;
+
+/** The surface from a road's tags: paved roads tarmac, the rest gravel; main and residential roads without a tag tarmac. */
+export function surfaceLetter(tags: Record<string, string> | undefined): 'a' | 'g' {
+  const s = tags?.surface;
+  if (s) return PAVED.test(s) ? 'a' : 'g';
+  return ['trunk', 'primary', 'secondary', 'residential'].includes(typeOf({ tags })) ? 'a' : 'g';
+}
+
+/**
+ * The width and surface at each centre line point from the nearest OSM road within 8 m: the most common within two
+ * points either side, so a crossing road doesn't change one point; ties go to the narrower and to gravel.
+ */
+export function widthsAndSurfaces(sm: [number, number][], origin: LatLon, ways: OsmWay[]): { widths: number[]; surfaces: string } {
+  const f = frame(origin);
+  const cells = new Map<string, [[number, number], [number, number], number, 'a' | 'g'][]>();
+  for (const w of ways) {
+    const width = WIDTH[typeOf(w)];
+    if (!width) continue;
+    const pts = w.geometry.map(f.m);
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1]!, pts[i]!];
+      for (let cx = Math.floor(Math.min(a[0], b[0]) / 50) - 1; cx <= Math.floor(Math.max(a[0], b[0]) / 50) + 1; cx++)
+        for (let cy = Math.floor(Math.min(a[1], b[1]) / 50) - 1; cy <= Math.floor(Math.max(a[1], b[1]) / 50) + 1; cy++) {
+          const k = `${cx},${cy}`;
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k)!.push([a, b, width, surfaceLetter(w.tags)]);
+        }
+    }
+  }
+  const raw = sm.map((p) => {
+    let best: [number, number, 'a' | 'g'] = [8, 6, 'g'];
+    for (const [a, b, width, surface] of cells.get(`${Math.floor(p[0] / 50)},${Math.floor(p[1] / 50)}`) ?? []) {
+      const d = segDist(p, a, b);
+      if (d < best[0]) best = [d, width, surface];
+    }
+    return best;
+  });
+  const mode = <T>(near: T[], order: T[]) => order.reduce((m, v) => (near.filter((x) => x === v).length > near.filter((x) => x === m).length ? v : m), order[0]!);
+  const widths = raw.map((_, i) => {
+    const near = raw.slice(Math.max(0, i - 2), i + 3).map((r) => r[1]);
+    return mode(near, [...new Set(near)].sort((a, b) => a - b));
+  });
+  const surfaces = raw.map((_, i) => mode(raw.slice(Math.max(0, i - 2), i + 3).map((r) => r[2]), ['g', 'a'] as const)).join('');
+  return { widths, surfaces };
+}
+
+/**
+ * The crossing roads the stage passes, 80 m of each from the junction, in metres east and north of the start: not in
+ * the first 40 m or the last 60 m, not ones that run back along the stage, and one per place they end.
+ */
+export function spursOf(route: Route, sm: [number, number][], ways: OsmWay[]): [number, number][][] {
+  const f = frame(route.points[0]!);
+  const s = along(route.points.map(f.m));
+  const total = s.at(-1)!;
+  const index = new Map(route.nodes.map((id, i) => [id, i]));
+  const droad = (q: [number, number]) => {
+    let d = Infinity;
+    for (let i = 1; i < sm.length; i++) d = Math.min(d, segDist(q, sm[i - 1]!, sm[i]!));
+    return d;
+  };
+  const spurs: [number, number][][] = [];
+  for (const w of ways) {
+    if (!ROAD_COST[typeOf(w)] && typeOf(w) !== 'track') continue;
+    w.nodes.forEach((id, k) => {
+      const ri = index.get(id);
+      if (ri === undefined || !(40 < s[ri]! && s[ri]! < total - 60)) return;
+      for (const dir of [1, -1]) {
+        const seq: [number, number][] = [];
+        for (let j = k; j >= 0 && j < w.nodes.length; j += dir) seq.push(f.m(w.geometry[j]!));
+        if (seq.length < 2) continue;
+        // Not the stage's own road: the next node along this way is not the stage's next or previous point.
+        const nextId = w.nodes[k + dir];
+        if (nextId !== undefined && (route.nodes[ri + 1] === nextId || route.nodes[ri - 1] === nextId)) continue;
+        let ps: [number, number][] = [seq[0]!];
+        let L = 0;
+        for (let j = 1; j < seq.length; j++) {
+          const [pa, pb] = [seq[j - 1]!, seq[j]!];
+          const d = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
+          if (L + d >= 80) {
+            const t = (80 - L) / d;
+            ps.push([pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t]);
+            L = 80;
+            break;
+          }
+          L += d;
+          ps.push(pb);
+        }
+        if (L < 40) continue;
+        // The first point after the junction at least 20 m away, so the direction and the barrier come out right.
+        ps = [ps[0]!, ...ps.slice(1, -1).filter((q) => Math.hypot(q[0] - ps[0]![0], q[1] - ps[0]![1]) >= 20), ps.at(-1)!];
+        let acc = 0, back = false;
+        for (let j = 1; j < ps.length && !back; j++) {
+          const [pa, pb] = [ps[j - 1]!, ps[j]!];
+          const d = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]), n = Math.max(1, Math.floor(d / 5));
+          for (let kk = 1; kk <= n; kk++) {
+            acc += d / n;
+            const q: [number, number] = [pa[0] + ((pb[0] - pa[0]) * kk) / n, pa[1] + ((pb[1] - pa[1]) * kk) / n];
+            if (acc >= 15 && droad(q) < 12) back = true;
+          }
+        }
+        if (back) continue;
+        if (spurs.some((o) => Math.hypot(ps.at(-1)![0] - o.at(-1)![0], ps.at(-1)![1] - o.at(-1)![1]) < 40)) continue;
+        spurs.push(ps);
+      }
+    });
+  }
+  return spurs;
+}
+
+/** The OSM keys the landmarks are read from. */
+export const LANDMARK_KEYS = ['natural', 'waterway', 'landuse', 'building', 'power', 'place'];
+
+function inside(x: number, z: number, pts: [number, number][]) {
+  let c = false;
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, z1] = pts[i - 1]!, [x2, z2] = pts[i]!;
+    if (z1 > z !== z2 > z && x < x1 + ((z - z1) * (x2 - x1)) / (z2 - z1)) c = !c;
+  }
+  return c;
+}
+
+/** Where segments ab and cd cross, as a fraction along ab, or null. */
+function cross(a: [number, number], b: [number, number], c: [number, number], d: [number, number]) {
+  const r = [b[0] - a[0], b[1] - a[1]], s = [d[0] - c[0], d[1] - c[1]];
+  const den = r[0]! * s[1]! - r[1]! * s[0]!;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c[0] - a[0]) * s[1]! - (c[1] - a[1]) * s[0]!) / den, u = ((c[0] - a[0]) * r[1]! - (c[1] - a[1]) * r[0]!) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : null;
+}
+
+type AreaKind = 'field' | 'farm' | 'lake' | 'bog' | 'clearcut';
+function areaKind(t: Record<string, string>): AreaKind | undefined {
+  if (['farmland', 'meadow', 'grass'].includes(t.landuse!) || t.natural === 'grassland') return 'field';
+  if (['residential', 'farmyard'].includes(t.landuse!)) return 'farm';
+  if (t.natural === 'water') return 'lake';
+  if (t.natural === 'wetland') return 'bog';
+  if (['scrub', 'heath'].includes(t.natural!) || t.landuse === 'clearcut') return 'clearcut';
+}
+
+/** Fields, farms, lakes, bogs, clear-cuts, power lines, bridges and crests along the route, as landmarks.py. */
+export function landmarksOf(route: Route, features: OsmElement[]): Landmark[] {
+  const f = frame(route.points[0]!);
+  const P = route.points.map(f.m);
+  const S = along(P);
+  const total = S.at(-1)!;
+  // The route every 10 m with the normal pointing left in the direction of travel.
+  const R: [number, number, number, number, number][] = [];
+  for (let d = 0, i = 0; d < total; d += 10) {
+    while (S[i + 1]! < d) i++;
+    const t = (d - S[i]!) / (S[i + 1]! - S[i]! || 1);
+    const hx = P[i + 1]![0] - P[i]![0], hz = P[i + 1]![1] - P[i]![1], L = Math.hypot(hx, hz) || 1;
+    R.push([d, P[i]![0] + hx * t, P[i]![1] + hz * t, -hz / L, hx / L]);
+  }
+  const polys: [AreaKind, [number, number][], [number, number, number, number]][] = [];
+  for (const e of features) {
+    const k = areaKind(e.tags ?? {});
+    if (!k) continue;
+    const rings = e.type === 'way' && e.geometry ? [e.geometry] : (e.members ?? []).flatMap((m) => (m.role === 'outer' && m.geometry ? [m.geometry] : []));
+    for (const r of rings) {
+      if (r.length < 4 || r[0]!.lat !== r.at(-1)!.lat || r[0]!.lon !== r.at(-1)!.lon) continue;
+      const pts = r.map(f.m);
+      const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+      polys.push([k, pts, [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]]);
+    }
+  }
+  const OFFSETS: Record<AreaKind, number[]> = { field: [20, 35], farm: [20, 35], lake: [25, 40], bog: [20, 35], clearcut: [20, 35] };
+  const hits = new Map<string, number[]>();
+  const hit = (k: string, side: number, d: number) => {
+    const key = `${k},${side}`;
+    if (!hits.has(key)) hits.set(key, []);
+    hits.get(key)!.push(d);
+  };
+  for (const [d, x, z, nx, nz] of R)
+    for (const side of [1, -1])
+      for (const [k, pts, [x0, z0, x1, z1]] of polys) {
+        if (hits.get(`${k},${side}`)?.at(-1) === d) continue;
+        for (const off of OFFSETS[k]) {
+          const px = x + nx * off * side, pz = z + nz * off * side;
+          if (x0 <= px && px <= x1 && z0 <= pz && pz <= z1 && inside(px, pz, pts)) {
+            hit(k, side, d);
+            break;
+          }
+        }
+      }
+  // Houses near the road become farms even where OSM has no residential area.
+  const grid = new Map<string, (typeof R)[number][]>();
+  for (const r of R) {
+    const key = `${Math.floor(r[1] / 50)},${Math.floor(r[2] / 50)}`;
+    if (!grid.has(key)) grid.set(key, []);
+    grid.get(key)!.push(r);
+  }
+  for (const e of features) {
+    if (!e.tags?.building || !e.geometry?.length) continue;
+    const g = e.geometry.map(f.m);
+    const cx = g.reduce((a, p) => a + p[0], 0) / g.length, cz = g.reduce((a, p) => a + p[1], 0) / g.length;
+    let best: [number, number, number] | null = null;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++)
+        for (const [d, x, z, nx, nz] of grid.get(`${Math.floor(cx / 50) + dx},${Math.floor(cz / 50) + dz}`) ?? []) {
+          const dist = Math.hypot(cx - x, cz - z);
+          if (!best || dist < best[0]) best = [dist, d, (cx - x) * nx + (cz - z) * nz > 0 ? 1 : -1];
+        }
+    if (best && best[0] >= 5 && best[0] <= 45) for (let d = best[1] - 20; d <= best[1] + 20; d += 10) hit('farm', best[2], d);
+  }
+  const spans: [string, number, number, number][] = [];
+  for (const [key, list] of hits) {
+    const [k, side] = key.split(',');
+    const ds = [...new Set(list)].sort((a, b) => a - b);
+    let cur: [number, number] | null = null;
+    for (const d of ds) {
+      if (cur && d - cur[1] <= 30) cur[1] = d;
+      else {
+        if (cur) spans.push([k!, Number(side), cur[0], cur[1]]);
+        cur = [d, d];
+      }
+    }
+    if (cur) spans.push([k!, Number(side), cur[0], cur[1]]);
+  }
+  const out: Landmark[] = spans
+    .filter(([k, , a, b]) => b - a >= (k === 'lake' ? 40 : 50))
+    .map(([kind, side, from, to]) => ({ kind: kind as Landmark['kind'], side: side as -1 | 1, from: Math.max(0, from), to: Math.min(total, to) }));
+  // Points where the route crosses a power line or a stream, and named crests.
+  const points: [Landmark['kind'], number][] = [];
+  for (const e of features) {
+    const t = e.tags ?? {};
+    const g = e.geometry;
+    const k = t.power === 'line' ? 'power' : t.waterway === 'river' || (t.waterway === 'stream' && t.name) ? 'bridge' : null;
+    if (k && g && e.type === 'way') {
+      const L = g.map(f.m);
+      for (let j = 0; j < P.length - 1; j++)
+        for (let c = 1; c < L.length; c++) {
+          const u = cross(P[j]!, P[j + 1]!, L[c - 1]!, L[c]!);
+          if (u !== null) points.push([k, S[j]! + u * (S[j + 1]! - S[j]!)]);
+        }
+    }
+    if (t.place && (t.name ?? '').includes('Crest') && e.lat !== undefined && e.lon !== undefined) {
+      const [x, z] = f.m({ lat: e.lat, lon: e.lon });
+      const near = R.reduce((b, r) => (Math.hypot(r[1] - x, r[2] - z) < Math.hypot(b[1] - x, b[2] - z) ? r : b), R[0]!);
+      if (Math.hypot(near[1] - x, near[2] - z) < 40) points.push(['crest', near[0]]);
+    }
+  }
+  points.sort((a, b) => a[1] - b[1]);
+  const merged: [Landmark['kind'], number][] = [];
+  for (const [k, s] of points) if (!merged.some(([k2, s2]) => k === k2 && Math.abs(s - s2) < 60)) merged.push([k, s]);
+  for (const [kind, s] of merged) if (s > 30 && s < total - 30) out.push({ kind, side: 0, from: Math.round(s), to: Math.round(s) });
+  return out.map((l) => ({ ...l, from: Math.round(l.from), to: Math.round(l.to) })).sort((a, b) => a.from - b.from);
+}
+
+/** One letter a-z per value, as forest.py. */
+const LEVELS = 26;
+/** Python's round(): halves to the even neighbour, so the letters come out as forest.py's. */
+const roundEven = (x: number) => {
+  const r = Math.round(x);
+  return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r;
+};
+const letter = (v: number, top: number) => String.fromCharCode(97 + roundEven((Math.max(0, Math.min(top, v)) / top) * (LEVELS - 1)));
+
+/** A forest sample: crown cover (%), tallest trees (dm), broadleaved and pines' shares (%), each null where unknown. */
+export type ForestSample = [number | null, number | null, number | null, number | null];
+
+/** One forest row from the samples at FOREST_OFFSETS on the left and then on the right, as forest.py's encode(). */
+export function encodeForestRow(row: ForestSample[]): string {
+  const n = FOREST_OFFSETS.length;
+  const cover = row.map((r) => letter(r[0] ?? 60, 100)).join('');
+  const sides = [row.slice(0, n), row.slice(n)];
+  const weighted = (side: ForestSample[], k: 1 | 2 | 3, scale: number) => {
+    const w = side.filter((r) => r[0] && r[k] !== null);
+    const sum = w.reduce((a, r) => a + r[0]!, 0);
+    return w.length ? (w.reduce((a, r) => a + r[0]! * r[k]!, 0) / sum) * scale : 0;
+  };
+  return (
+    cover +
+    sides.map((s) => letter(weighted(s, 1, 0.1), FOREST_MAX_HEIGHT)).join('') +
+    sides.map((s) => letter(weighted(s, 2, 1), 100)).join('') +
+    sides.map((s) => letter(weighted(s, 3, 1), 100)).join('')
+  );
+}
+
+/** The places sampled for the forest: one row every FOREST_STEP m along the route, at the offsets to each side. */
+export function forestPlaces(route: Route): LatLon[][] {
+  const f = frame(route.points[0]!);
+  const P = route.points.map(f.m);
+  const S = along(P);
+  const rows: LatLon[][] = [];
+  for (let d = 0, i = 0; d <= S.at(-1)!; d += FOREST_STEP) {
+    while (i < S.length - 2 && S[i + 1]! < d) i++;
+    const t = (d - S[i]!) / (S[i + 1]! - S[i]! || 1);
+    const hx = P[i + 1]![0] - P[i]![0], hz = P[i + 1]![1] - P[i]![1], L = Math.hypot(hx, hz) || 1;
+    const x = P[i]![0] + hx * t, z = P[i]![1] + hz * t;
+    const nx = -hz / L, nz = hx / L;
+    rows.push([1, -1].flatMap((side) => FOREST_OFFSETS.map((o) => f.ll(x + nx * o * side, z + nz * o * side))));
+  }
+  return rows;
+}
+
+/** The forest string from the samples per row, or undefined when over a fifth is unknown (outside the data). */
+export function forestString(rows: ForestSample[][]): string | undefined {
+  const all = rows.flat();
+  if (!all.length || all.filter((r) => r[0] === null).length / all.length > 0.2) return undefined;
+  return rows.map(encodeForestRow).join('');
+}
+
+/** The closest place names to a point, for a stage's name: a hamlet or village within 3 km. */
+export function placeName(places: OsmElement[], p: LatLon): string | undefined {
+  const f = frame(p);
+  let best: [string, number] | undefined;
+  for (const e of places) {
+    const name = e.tags?.name;
+    if (!name || e.lat === undefined || e.lon === undefined) continue;
+    const [x, z] = f.m({ lat: e.lat, lon: e.lon });
+    const d = Math.hypot(x, z);
+    if (d < 3000 && (!best || d < best[1])) best = [name, d];
+  }
+  return best?.[0];
+}
+
+/** Half a cross-section for finding the road surface in the laser scan (m). */
+export const ROAD_HALF = 15;
+
+/**
+ * The road surface's height at each point (E, N) of a line in SWEREF 99 TM, from the 1 m ground heights `ground`, as
+ * lidar.py: in the cross-section through each point, the flattest, most level 5 m within 10 m of the line, best raised
+ * over ditches on both sides. The point's own pixel where no road is found; null where the model has nothing.
+ */
+export function roadHeights(EN: [number, number][], ground: (E: number, N: number) => number | null): (number | null)[] {
+  return EN.map(([E, N], i) => {
+    const a = EN[Math.max(0, i - 1)]!, b = EN[Math.min(EN.length - 1, i + 1)]!;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
+    const h: (number | null)[] = [];
+    for (let t = -ROAD_HALF; t <= ROAD_HALF; t++) h.push(ground(E + nx * t, N + ny * t));
+    let best: [number, number] | null = null;
+    for (let c = -10; c <= 10; c++) {
+      const k = c + ROAD_HALF;
+      const win = h.slice(k - 2, k + 3);
+      if (win.some((v) => v === null)) continue;
+      const w = win as number[];
+      const m = w.reduce((s, v) => s + v, 0) / 5, slope = (w[4]! - w[0]!) / 4;
+      const rms = Math.sqrt(w.reduce((s, v, j) => s + (v - (m + slope * (j - 2))) ** 2, 0) / 5);
+      const left = h.slice(Math.max(0, k - 7), k - 2).filter((v): v is number => v !== null);
+      const right = h.slice(k + 3, k + 8).filter((v): v is number => v !== null);
+      const raised = left.length && right.length ? Math.min(...[left, right].map((s) => Math.max(0, Math.min(1, m - Math.min(...s))))) : 0;
+      const score = rms + 0.3 * Math.abs(slope) - 0.08 * raised + 0.006 * Math.abs(c);
+      if (!best || score < best[0]) best = [score, m];
+    }
+    return best ? best[1] : ground(E, N);
+  });
+}
+
+/** Whether the centre line turns tighter than about a 30 m radius at point i, where the road is widened. */
+export function sharpAt(sm: [number, number][], i: number): boolean {
+  if (i <= 0 || i >= sm.length - 1) return false;
+  const ang = turn(sm, i);
+  return ang > 1e-6 && STEP / ang < 30;
+}

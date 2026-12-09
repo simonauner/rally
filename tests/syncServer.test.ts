@@ -9,6 +9,7 @@ import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { CustomStage } from '../src/custom/protocol';
 import { newSecret, recordKey, weekOf, type AccountData, type Stamped, type SyncResponse, type WeeklyResponse } from '../src/account/protocol';
 import { stageTargets, tierOf } from '../src/career/career';
 import { traceOf, weeklyChallenge } from '../src/career/weekly';
@@ -143,7 +144,69 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
   check('weekly: the best time stays', slower.status === 200 && slower.body.you?.time === best.time && slower.body.top.length === 1, `${slower.status}, ${slower.body.you?.time?.toFixed(1)} s after a slower run`);
 }
 
-// 4. Too many requests from one address. Last, and from an address of its own. 250 spans two of the limit's minutes.
+// 4. Own stages: the day's quota, build tickets and the map data proxy's checks, saving and sharing. From an address of
+// its own, so the requests don't count against the other tests' limit.
+{
+  let ip = 0;
+  const call = async <T>(path: string, secret: string | null, body?: unknown, headers: Record<string, string> = {}) => {
+    const res = await fetch(`${url}${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'CF-Connecting-IP': `198.51.100.${ip++ % 250}`, ...(secret ? { Authorization: `Bearer ${secret}` } : {}), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json().catch(() => null)) as T & { error?: string } };
+  };
+  const box = [59.9, 14.9, 60.0, 15.1];
+  // A straight 2 km stage.
+  const stage: CustomStage = {
+    v: 1,
+    name: 'Provsträckan',
+    season: 'winter',
+    light: 'day',
+    start: { lat: 60, lon: 15 },
+    finish: { lat: 60.018, lon: 15 },
+    road: Array.from({ length: 101 }, (_, i) => [0, i * 20, 0, 6]),
+    surfaces: 'g'.repeat(101),
+    spurs: [],
+    landmarks: [],
+    lidar: false,
+  };
+  const me = newSecret();
+  const q0 = await call<{ tickets: number; saves: number; left: number; total: number }>('/v1/stages/quota', me, {});
+  check('a new account may build today', q0.status === 200 && q0.body.saves === 1 && q0.body.tickets === 3 && q0.body.left === 10 && q0.body.total === 10, JSON.stringify(q0.body));
+  const noTicket = await call('/v1/stages', me, { stage, ticket: 'f'.repeat(32) });
+  check('no stage is saved without a build ticket', noTicket.status === 429, `${noTicket.status} ${noTicket.body?.error}`);
+  const badBox = await call('/v1/stages/ticket', me, { box: [50, 10, 60, 20] });
+  check('a build ticket only for a small box', badBox.status === 400, `${badBox.status} ${badBox.body?.error}`);
+  const pass = await call<{ ticket: string; lidar: boolean }>('/v1/stages/ticket', me, { box });
+  check('a build ticket', pass.status === 200 && /^[0-9a-f]{32}$/.test(pass.body.ticket) && pass.body.lidar === false, `lidar ${pass.body.lidar} without a Lantmäteriet login`);
+  const data = (path: string, range = 'bytes=0-15') => call(`/v1/data/${path}`, null, undefined, { Range: range });
+  const bad = await Promise.all([
+    data(`${'0'.repeat(32)}/slu/slu_forest_map/2018/data/Gran_andel.tif`),
+    data(`${pass.body.ticket}/slu/etc/passwd`),
+    data(`${pass.body.ticket}/slu/slu_forest_map/2018/data/Gran_andel.tif`, 'bytes=0-99999999'),
+    data(`${pass.body.ticket}/lm/66_50/m668_505.tif`),
+  ]);
+  check('the data proxy refuses what a ticket does not allow', bad.map((r) => r.status).join() === '403,400,416,503', `unknown ticket, another file, a huge range, laser data without a login: ${bad.map((r) => r.status).join(', ')}`);
+  const broken = await call('/v1/stages', me, { stage: { ...stage, road: stage.road.slice(0, 20), surfaces: 'g'.repeat(20) }, ticket: pass.body.ticket });
+  check('a stage under 1 km is refused', broken.status === 400, `${broken.status} ${broken.body?.error}`);
+  const saved = await call<{ id: string }>('/v1/stages', me, { stage, ticket: pass.body.ticket });
+  const shared = await call<CustomStage>(`/v1/stages/${saved.body.id}`, null);
+  check('a stage is saved and shared by its id', saved.status === 200 && shared.status === 200 && shared.body.name === stage.name && shared.body.road.length === 101, `${saved.body.id}: ${shared.body?.name}`);
+  const again = await call('/v1/stages/ticket', me, { box });
+  const q1 = await call<{ saves: number; left: number }>('/v1/stages/quota', me, {});
+  check("one stage per account and day", again.status === 429 && again.body.error === 'limit' && q1.body.saves === 0 && q1.body.left === 9, `${again.status} ${again.body?.error}, ${q1.body.left} left for everyone`);
+  // Nine more players reserve the rest of the day's ten; the next is told to come back tomorrow.
+  const others = await Promise.all(Array.from({ length: 9 }, () => call<{ ticket: string }>('/v1/stages/ticket', newSecret(), { box })));
+  const late = newSecret();
+  const tooLate = await call('/v1/stages/ticket', late, { box });
+  const lateQuota = await call<{ left: number }>('/v1/stages/quota', late, {});
+  check('ten stages a day for everyone', others.every((r) => r.status === 200) && tooLate.status === 429 && tooLate.body.error === 'busy' && lateQuota.body.left === 0, `the 11th: ${tooLate.status} ${tooLate.body?.error}, ${lateQuota.body.left} left`);
+  const missing = await call('/v1/stages/abcdefgh23', null);
+  check('an unknown stage', missing.status === 404, String(missing.status));
+}
+
+// 5. Too many requests from one address. Last, and from an address of its own. 250 spans two of the limit's minutes.
 {
   const from = async (ip: string) => (await fetch(`${url}/v1/sync`, { method: 'POST', headers: { 'CF-Connecting-IP': ip } })).status;
   const statuses: number[] = [];

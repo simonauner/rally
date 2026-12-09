@@ -18,6 +18,7 @@ const CREDIT_PHRASES: [RegExp, string][] = [
   [/ i (Rally Sweden|Royal Rally)/g, ' in $1'],
   [/\bdel (\d+) av (\d+)/g, 'part $1 of $2'],
   [/hela sträckan/g, 'full stage'],
+  [/egen sträcka/g, 'own stage'],
   [/kartdata/g, 'map data'],
   [/\bhöjd\b/g, 'elevation'],
   [/\bskogsdata\b/g, 'forest data'],
@@ -156,6 +157,7 @@ export function stageMapHtml(def: StageDef): string {
 
 /** The championship a stage is run in; for a whole special stage, the one all its parts are run in. */
 export function rallyOf(def: StageDef): ChampionshipDef | undefined {
+  if (def.id) return undefined;
   return CHAMPIONSHIPS.find((c) => c.legs.includes(def.name) || def.legs?.every((l) => c.legs.includes(l)));
 }
 

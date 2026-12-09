@@ -11,6 +11,9 @@ import { accountIdFor, isDriverName, isRunTime, isSecret, MAX_BODY_BYTES, replac
 import { checkRun, weeklyChallenge } from '../../src/career/weekly';
 import { isRoomCode, parseClientMessage, POSE_HZ, type ServerMessage } from '../../src/party/protocol';
 import { newRoomState, Room as RoomRules, type RoomState } from '../../src/party/room';
+import { hasLidar, isStageId, parseBox, proxyData, stageBody, stagesOf, type StageEnv } from './stages';
+
+export { CustomStages } from './stages';
 
 /** Far more tracks than the game has, but stops an account from growing without bound. */
 const MAX_ENTRIES = 1000;
@@ -274,8 +277,9 @@ function corsHeaders(request: Request, env: Env): HeadersInit {
   if (!origin || !allowed.includes(origin)) return {};
   return {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, Range',
+    'Access-Control-Expose-Headers': 'Content-Range',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -329,12 +333,37 @@ async function handle(request: Request, env: Env): Promise<unknown> {
     if (board === 'too-often') throw new HttpError(429, 'too-often');
     return board;
   }
+  // Own stages: what is left of the day's quota, a build ticket for the map data, and saving the built stage.
+  if (pathname === '/v1/stages/quota' && request.method === 'POST') {
+    return stagesOf(env).quota(await accountIdFor(secretOf(request)));
+  }
+  if (pathname === '/v1/stages/ticket' && request.method === 'POST') {
+    const secret = secretOf(request);
+    const box = parseBox((await readJson(request)).box);
+    if (!box) throw new HttpError(400, 'Bad box');
+    const answer = await stagesOf(env).ticket(await accountIdFor(secret), box, hasLidar(env as StageEnv));
+    if (answer === 'limit' || answer === 'busy') throw new HttpError(429, answer);
+    return answer;
+  }
+  if (pathname === '/v1/stages' && request.method === 'POST') {
+    const secret = secretOf(request);
+    const json = await readJson(request);
+    const body = stageBody(json.stage);
+    if (!body || typeof json.ticket !== 'string') throw new HttpError(400, 'Bad stage');
+    const saved = await stagesOf(env).save(await accountIdFor(secret), json.ticket, body);
+    if (saved === 'limit') throw new HttpError(429, 'limit');
+    return saved;
+  }
   throw new HttpError(404, 'Not found');
 }
 
 export default {
   async fetch(request, env) {
     const cors = corsHeaders(request, env);
+    const { pathname } = new URL(request.url);
+    // The map data for a build: limited per ticket instead of per address (DATA in wrangler.jsonc).
+    const data = pathname.match(/^\/v1\/data\/([^/]+)\/(slu|lm)\/(.+)$/);
+    if (data && request.method !== 'OPTIONS') return proxyData(request, env, data[1]!, data[2]!, data[3]!, cors);
     if (request.method !== 'OPTIONS') {
       const { success } = await env.REQUESTS.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
       if (!success) return Response.json({ error: 'rate-limited' }, { status: 429, headers: cors });
@@ -348,6 +377,13 @@ export default {
       return env.ROOMS.get(env.ROOMS.idFromName(party[1])).fetch(request);
     }
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    // A shared own stage: public, and never changed once saved.
+    const shared = pathname.match(/^\/v1\/stages\/([^/]+)$/);
+    if (shared && request.method === 'GET') {
+      const body = isStageId(shared[1]) ? await stagesOf(env).load(shared[1]) : null;
+      if (!body) return Response.json({ error: 'Not found' }, { status: 404, headers: cors });
+      return new Response(body, { headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=31536000, immutable' } });
+    }
     try {
       return Response.json(await handle(request, env), { headers: { ...cors, 'Cache-Control': 'no-store' } });
     } catch (error) {

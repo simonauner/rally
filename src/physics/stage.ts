@@ -159,6 +159,8 @@ export interface StageDef {
   forest?: string;
   /** A closed loop driven lap after lap: the last point meets the first, and there is no start, finish or timing. */
   loop?: boolean;
+  /** A player's own stage (src/custom/): its id on the server, under which its records are kept instead of the name. */
+  id?: string;
 }
 
 export type Light = 'day' | 'dawn' | 'dusk' | 'night';
@@ -824,8 +826,10 @@ export class Stage extends World {
 /** Extra straight after the real road ends (m): on snow and gravel more than 80 m is needed to stop. */
 const RUNOUT_EXTRA = 160;
 
-/** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
-const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
+/** The run-off after the finish of a real stage (m), StageDef.runout. */
+export const REAL_RUNOUT = FINISH_MARGIN + RUNOUT_EXTRA;
+
+export const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
 /** Per row: the cover at each offset left and right, then the tree height, the broadleaved share and the pines' share, each left and right. */
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
 
@@ -842,7 +846,8 @@ function forestRows(length: number, row: (s: number) => string): string {
   return out;
 }
 
-function withRunout(road: RealStagePart['road']): RealStagePart['road'] {
+/** Extends the road straight ahead from the last point, so the finish line stays put but the run-off gets longer. */
+export function withRunout(road: RealStagePart['road']): RealStagePart['road'] {
   const [x1, z1, y1, w = 6] = road[road.length - 1]!;
   const [x0, z0] = road[road.length - 2]!;
   const d = Math.hypot(x1 - x0, z1 - z0);
