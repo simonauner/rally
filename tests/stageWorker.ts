@@ -8,7 +8,7 @@ import { Vector3 } from 'three';
 import { brakeAlongRoad } from '../src/physics/autopilot';
 import { groundOf, loadGround } from '../src/physics/ground';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
-import { bestTyre, FULL_STAGES, STAGE_CORRIDOR, START_S, Stage, STAGES, type StageDef } from '../src/physics/stage';
+import { bestTyre, FINISH_MARGIN, FULL_STAGES, STAGE_CORRIDOR, START_S, Stage, STAGES, type StageDef } from '../src/physics/stage';
 import { TYRE_GRIP, TYRE_NAMES, type SurfaceId } from '../src/physics/surfaces';
 import { idle, makeCar, run } from './sim';
 
@@ -32,8 +32,10 @@ function checkStage(def: StageDef): StageCheck[] {
       minSep = Math.min(minSep, Math.hypot(stage.xs[i]! - stage.xs[j]!, stage.zs[i]! - stage.zs[j]!));
   // Real roads can bend tighter than two corridors, as in a hairpin; the terrain is then blended
   // between the road sections. The roads just must not meet.
-  const length = Math.round(stage.finish - START_S);
-  check(`${def.name}: precomputed length`, STAGE_LENGTHS[def.name] === length, `'${def.name}': ${length} in real/lengths.ts, which has ${STAGE_LENGTHS[def.name]}`);
+  // A real stage's finish is START_S + its length there, so the length must match the road: about the runout before its end.
+  const length = Math.round(stage.length - (def.runout ?? FINISH_MARGIN) - START_S);
+  const known = STAGE_LENGTHS[def.name];
+  check(`${def.name}: precomputed length`, known !== undefined && Math.abs(known - length) <= 2, `'${def.name}': ${length} in real/lengths.ts, which has ${known}`);
   check(`${def.name}: road doesn't cross itself`, minSep > STAGE_CORRIDOR, `${stage.length} m long, minimum separation ${minSep.toFixed(0)} m`);
   // The terrain is continuous: no ridges in the corridor, not even on the inside of tight corners and
   // hairpins or at crossing roads. The banks on winter roads give up to about 0.8 m per 2 m. The real ground can be

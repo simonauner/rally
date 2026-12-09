@@ -156,6 +156,8 @@ export interface StageDef {
   credit?: string;
   /** Road after the finish to stop on (m); FINISH_MARGIN if not given. */
   runout?: number;
+  /** The last RUNOUT_EXTRA m of the runout is a made-up straight, not a road on the map. */
+  straightRunout?: boolean;
   landmarks?: Landmark[];
   /** A whole special stage stitched from these stages (StageDef.name), in running order. */
   legs?: string[];
@@ -188,7 +190,7 @@ export interface StageHit {
 const SAMPLE_STEP = 1;
 /** The start and finish lines sit a little in from the spline's ends; after the finish there are at least 80 m to stop on. */
 export const START_S = 20;
-const FINISH_MARGIN = 80;
+export const FINISH_MARGIN = 80;
 const CELL = 20;
 /** Trees per stage, and more on long stages so the forest is equally dense. */
 const TREES = 2500;
@@ -316,7 +318,9 @@ export class Stage extends World {
     this.widths = Float64Array.from(widths);
     this.surfaces = surfaces;
     this.length = (xs.length - 1) * SAMPLE_STEP;
-    this.finish = def.loop ? Infinity : this.length - (def.runout ?? FINISH_MARGIN);
+    // A real stage's finish stays where the records were set, whichever way the road runs on past it.
+    const known = def.credit ? STAGE_LENGTHS[def.name] : undefined;
+    this.finish = def.loop ? Infinity : known !== undefined ? START_S + known : this.length - (def.runout ?? FINISH_MARGIN);
 
     for (let i = 0; i < xs.length; i++) {
       const key = this.key(Math.floor(xs[i]! / CELL), Math.floor(zs[i]! / CELL));
@@ -339,7 +343,7 @@ export class Stage extends World {
     // The made-up straight past the finish (withRunout) leaves the map's road: on the real ground it follows the
     // ground's rise and fall from where the real road ends, instead of cutting through hills at one height.
     const end = Math.round((this.length - RUNOUT_EXTRA) / SAMPLE_STEP);
-    const base = def.ground && (def.runout ?? 0) >= RUNOUT_EXTRA ? this.realGround(this.xs[end]!, this.zs[end]!, 0, end * SAMPLE_STEP) : null;
+    const base = def.straightRunout ? this.realGround(this.xs[end]!, this.zs[end]!, 0, end * SAMPLE_STEP) : null;
     if (base !== null)
       for (let i = end + 1; i < this.ys.length; i++) {
         const g = this.realGround(this.xs[i]!, this.zs[i]!, 0, i * SAMPLE_STEP);
@@ -916,6 +920,50 @@ export function withRunout(road: RealStagePart['road']): RealStagePart['road'] {
   return [...road, ...extra];
 }
 
+type Road = RealStagePart['road'];
+
+/**
+ * Where `next` starts along `a`: the point among a's last 20 whose following 5 points best match next's first 5, and
+ * how far off they are (m). Parts split from one road match within a metre; the autumn parts of Vännäs, Sarsjöliden
+ * and Kolksele were drawn apart and don't.
+ */
+function joint(a: Road, next: Road): [number, number] {
+  let k = a.length;
+  let best = Infinity;
+  for (let c = a.length - 25; c < a.length - 5; c++) {
+    let e = 0;
+    for (let j = 1; j < 5; j++) e += Math.hypot(a[c + j]![0] - a[c]![0] - next[j]![0], a[c + j]![1] - a[c]![1] - next[j]![1]);
+    if (e < best) [best, k] = [e, c];
+  }
+  return [k, best];
+}
+
+/** How far off (m) a joint may be for the road past a part's end to run on along its neighbour. */
+const JOINED = 2;
+
+/** A road's length along its points in x/z, as the landmarks measure it. */
+const roadLength = (a: Road) => a.reduce((sum, p, i) => sum + (i ? Math.hypot(p[0] - a[i - 1]![0], p[1] - a[i - 1]![1]) : 0), 0);
+
+/** `road` with RUNOUT_EXTRA m more along `path` (which starts at road's last point), a point every 20 m; null if `path` is shorter. */
+function runOnto(road: Road, path: Road): Road | null {
+  const extra: Road = [];
+  let walked = 0;
+  for (let i = 1; i < path.length && extra.length < RUNOUT_EXTRA / 20; i++) {
+    const [x0, z0, y0, w = 6] = path[i - 1]!;
+    const [x1, z1, y1] = path[i]!;
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    for (let want = (extra.length + 1) * 20; want <= walked + len && extra.length < RUNOUT_EXTRA / 20; want += 20) {
+      const u = (want - walked) / len;
+      extra.push([x0 + (x1 - x0) * u, z0 + (z1 - z0) * u, y0 + (y1 - y0) * u, w]);
+    }
+    walked += len;
+  }
+  return extra.length === RUNOUT_EXTRA / 20 ? [...road, ...extra] : null;
+}
+
+/** Each real stage part (realStages) and the part before it, for its reversed stage's runout. */
+const NEIGHBOURS = new WeakMap<StageDef, { part: RealStagePart; before?: RealStagePart }>();
+
 /** One part of a real stage, from open map data. */
 export interface RealStagePart {
   name: string;
@@ -941,22 +989,38 @@ function realStages(
   recordsSince = version,
 ): StageDef[] {
   const surface = season === 'winter' ? ('snow' as const) : ('gravel' as const);
-  return parts.map((part, i) => ({
-    name: part.name,
-    version,
-    recordsSince,
-    ...(season === 'winter' ? { winter: true } : season === 'autumn' ? { autumn: true } : {}),
-    ...(light[i] ? { light: light[i] } : {}),
-    credit: `${source}, del ${i + 1} av ${parts.length} · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${FOREST[part.name] ? FOREST_CREDIT : ''}`,
-    points: withRunout(part.road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
-    spurs: part.spurs.map((points) => ({ points, width: 5, surface })),
-    runout: FINISH_MARGIN + RUNOUT_EXTRA,
-    ...(LANDMARKS[part.name] ? { landmarks: LANDMARKS[part.name] } : {}),
-    ...(ROADSIDE[part.name]?.houses.length ? { houses: houses(ROADSIDE[part.name]!.houses) } : {}),
-    ...(ROADSIDE[part.name]?.roads.length ? { roads: roads(ROADSIDE[part.name]!.roads) } : {}),
-    ...(FOREST[part.name] ? { forest: FOREST[part.name] } : {}),
-    ...(hasGround(part.name) ? { ground: [{ part: part.name, x: 0, y: 0, z: 0 }] } : {}),
-  }));
+  return parts.map((part, i) => {
+    // Past the finish the road goes on as the next part's, with its ground, where there is a next part.
+    const a = part.road;
+    const [k, off] = parts[i + 1] ? joint(a, parts[i + 1]!.road) : [0, Infinity];
+    const after = off < JOINED ? parts[i + 1] : undefined;
+    const shift = ([x, z, y, w]: Road[number]): Road[number] => [x + a[k]![0] - after!.road[0]![0], z + a[k]![1] - after!.road[0]![1], y + a[k]![2] - after!.road[0]![2], w ?? 6];
+    const onward = after ? runOnto(a, [a[a.length - 1]!, ...after.road.slice(a.length - k).map(shift)]) : null;
+    const end = roadLength(a);
+    const ground: GroundPart[] = [
+      ...(hasGround(part.name) ? [{ part: part.name, x: 0, y: 0, z: 0, ...(onward ? { to: end } : {}) }] : []),
+      ...(onward && hasGround(after!.name) ? [{ part: after!.name, x: a[k]![0] - after!.road[0]![0], y: a[k]![2] - after!.road[0]![2], z: a[k]![1] - after!.road[0]![1], from: end }] : []),
+    ];
+    const def: StageDef = {
+      name: part.name,
+      version,
+      recordsSince,
+      ...(season === 'winter' ? { winter: true } : season === 'autumn' ? { autumn: true } : {}),
+      ...(light[i] ? { light: light[i] } : {}),
+      credit: `${source}, del ${i + 1} av ${parts.length} · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${FOREST[part.name] ? FOREST_CREDIT : ''}`,
+      points: (onward ?? withRunout(a)).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
+      spurs: part.spurs.map((points) => ({ points, width: 5, surface })),
+      runout: FINISH_MARGIN + RUNOUT_EXTRA,
+      ...(onward ? {} : { straightRunout: true }),
+      ...(LANDMARKS[part.name] ? { landmarks: LANDMARKS[part.name] } : {}),
+      ...(ROADSIDE[part.name]?.houses.length ? { houses: houses(ROADSIDE[part.name]!.houses) } : {}),
+      ...(ROADSIDE[part.name]?.roads.length ? { roads: roads(ROADSIDE[part.name]!.roads) } : {}),
+      ...(FOREST[part.name] ? { forest: FOREST[part.name] } : {}),
+      ...(ground.length ? { ground } : {}),
+    };
+    NEIGHBOURS.set(def, { part, before: parts[i - 1] });
+    return def;
+  });
 }
 
 /**
@@ -1114,10 +1178,28 @@ function reversed(def: StageDef): StageDef {
   const surface = def.points[0]!.surface;
   // The raw road's length along the spline, start to end.
   const r = STAGE_LENGTHS[def.name]! + START_S + FINISH_MARGIN;
+  // Past the old start the road goes on backwards along the previous part, which reaches the old start at b[k].
+  const { part, before: prev } = NEIGHBOURS.get(def)!;
+  const [k, off] = prev ? joint(prev.road, part.road) : [0, Infinity];
+  const before = off < JOINED ? prev : undefined;
+  const b = before?.road ?? [];
+  const a0 = part.road[0]!;
+  const back = before
+    ? runOnto(road, b.slice(0, k + 1).reverse().map(([x, z, y, w = 6]): Road[number] => [x - b[k]![0] + a0[0], z - b[k]![1] + a0[1], y - b[k]![2] + a0[2], w]))
+    : null;
+  const ground: GroundPart[] = [
+    ...(def.ground ?? []).map(({ from, to, ...g }) => {
+      const end = g.part === part.name && back ? r : from !== undefined ? r - from : undefined;
+      return { ...g, ...(to !== undefined ? { from: r - to } : {}), ...(end !== undefined ? { to: end } : {}) };
+    }),
+    ...(back && hasGround(before!.name) ? [{ part: before!.name, x: a0[0] - b[k]![0], y: a0[2] - b[k]![2], z: a0[1] - b[k]![1], from: r }] : []),
+  ];
   return {
     ...def,
     name: `${def.name} baklänges`,
-    points: withRunout(road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
+    points: (back ?? withRunout(road)).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
+    straightRunout: !back,
+    ...(ground.length ? { ground } : {}),
     ...(def.landmarks ? { landmarks: def.landmarks.map((lm) => ({ ...lm, side: (lm.side === 0 ? 0 : -lm.side) as Landmark['side'], from: r - lm.to, to: r - lm.from })) } : {}),
     // Mirrored along the road, and left and right swap.
     ...(def.forest ? { forest: forestRows(r, (s) => {
@@ -1164,16 +1246,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
   parts.forEach((part, i) => {
     const a = part.road;
     const next = parts[i + 1]?.road;
-    // Where the next part starts: the point among the last 20 whose following 5 points best match the next part's first 5.
-    let k = a.length;
-    if (next) {
-      let best = Infinity;
-      for (let c = a.length - 25; c < a.length - 5; c++) {
-        let e = 0;
-        for (let j = 1; j < 5; j++) e += Math.hypot(a[c + j]![0] - a[c]![0] - next[j]![0], a[c + j]![1] - a[c]![1] - next[j]![1]);
-        if (e < best) [best, k] = [e, c];
-      }
-    }
+    const k = next ? joint(a, next)[0] : a.length;
     // The distance along this part to the joint, measured like the landmarks: along the points in x/z.
     let along = 0;
     for (let j = 1; j <= Math.min(k, a.length - 1); j++) along += Math.hypot(a[j]![0] - a[j - 1]![0], a[j]![1] - a[j - 1]![1]);
@@ -1208,6 +1281,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     points: withRunout(road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
     spurs: spurs.map((points) => ({ points, width: 5, surface })),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
+    straightRunout: true,
     landmarks,
     ...(real.length ? { houses: real } : {}),
     ...(onward.length ? { roads: onward } : {}),
