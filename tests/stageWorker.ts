@@ -6,6 +6,7 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { Vector3 } from 'three';
 import { brakeAlongRoad } from '../src/physics/autopilot';
+import { groundOf, loadGround } from '../src/physics/ground';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 import { bestTyre, FULL_STAGES, STAGE_CORRIDOR, START_S, Stage, STAGES, type StageDef } from '../src/physics/stage';
 import { TYRE_GRIP, TYRE_NAMES, type SurfaceId } from '../src/physics/surfaces';
@@ -35,18 +36,38 @@ function checkStage(def: StageDef): StageCheck[] {
   check(`${def.name}: precomputed length`, STAGE_LENGTHS[def.name] === length, `'${def.name}': ${length} in real/lengths.ts, which has ${STAGE_LENGTHS[def.name]}`);
   check(`${def.name}: road doesn't cross itself`, minSep > STAGE_CORRIDOR, `${stage.length} m long, minimum separation ${minSep.toFixed(0)} m`);
   // The terrain is continuous: no ridges in the corridor, not even on the inside of tight corners and
-  // hairpins or at crossing roads. The banks on winter roads give up to about 0.8 m per 2 m.
+  // hairpins or at crossing roads. The banks on winter roads give up to about 0.8 m per 2 m. The real ground can be
+  // as steep as the hillside (a cut bank reaches about 50 degrees), so there it must instead bend no more than a slope
+  // does: over 2 m it rises about twice what it does over the first metre, unless there is a step in between.
+  const real = def.ground ? groundOf(def.ground) : () => null;
   let step = 0;
+  let realStep = 0;
+  let bend = 0;
   for (let i = 0; i < stage.xs.length; i += 100)
     for (let a = -40; a <= 40; a += 4)
       for (let b = -40; b <= 40; b += 4) {
         const x = stage.xs[i]! + a;
         const z = stage.zs[i]! + b;
-        if (stage.project(x, z, STAGE_CORRIDOR).d > STAGE_CORRIDOR - 2) continue;
+        const hit = stage.project(x, z, STAGE_CORRIDOR);
+        if (hit.d > STAGE_CORRIDOR - 2) continue;
         const h = stage.heightAt(x, z);
-        step = Math.max(step, Math.abs(stage.heightAt(x + 2, z) - h), Math.abs(stage.heightAt(x, z + 2) - h));
+        const s = Math.max(Math.abs(stage.heightAt(x + 2, z) - h), Math.abs(stage.heightAt(x, z + 2) - h));
+        if (real(x, z, hit.d, hit.s) === null) step = Math.max(step, s);
+        else {
+          realStep = Math.max(realStep, s);
+          if (hit.d > hit.width / 2 + 6)
+            bend = Math.max(
+              bend,
+              Math.abs(stage.heightAt(x + 2, z) - 2 * stage.heightAt(x + 1, z) + h),
+              Math.abs(stage.heightAt(x, z + 2) - 2 * stage.heightAt(x, z + 1) + h),
+            );
+        }
       }
-  check(`${def.name}: terrain has no ridges`, step < 1.5, `largest height step ${step.toFixed(2)} m over 2 m`);
+  check(
+    `${def.name}: terrain has no ridges`,
+    step < 1.5 && realStep < 3 && bend < 1,
+    `largest height step ${step.toFixed(2)} m over 2 m (on the real ground ${realStep.toFixed(2)} m, bending ${bend.toFixed(2)} m)`,
+  );
   const sideRoads = (def.spurs ?? []).every((sp) => {
     const [a, b] = sp.points as [{ x: number; z: number }, { x: number; z: number }];
     const mx = (a.x + b.x) / 2;
@@ -123,4 +144,6 @@ function checkStage(def: StageDef): StageCheck[] {
 }
 
 const names: string[] = workerData;
-parentPort!.postMessage(names.map((n) => checkStage([...STAGES, ...FULL_STAGES].find((d) => d.name === n)!)));
+// Each stage on its real ground, where it has some.
+const defs = names.map((n) => [...STAGES, ...FULL_STAGES].find((d) => d.name === n)!);
+void Promise.all(defs.map((d) => loadGround(d.ground))).then(() => parentPort!.postMessage(defs.map(checkStage)));

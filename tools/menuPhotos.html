@@ -8,6 +8,7 @@
 <script type="module">
   import * as THREE from 'three/webgpu';
   import { menuScene } from '/src/menuScene.ts';
+  import { loadGround } from '/src/physics/ground.ts';
   import { STAGE_GRINSBOL } from '/src/physics/stage.ts';
 
   const status = document.getElementById('status');
@@ -18,6 +19,7 @@
     await renderer.init();
     renderer.shadowMap.enabled = true;
     // The summer corner is the one behind the main menu.
+    await loadGround(STAGE_GRINSBOL.ground);
     const scene = menuScene(renderer, STAGE_GRINSBOL);
     const sizes = [];
     for (const light of ['day', 'dawn', 'dusk', 'night']) {

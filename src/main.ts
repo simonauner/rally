@@ -23,6 +23,7 @@ import { brakeAlongRoad } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
 import { BRAKE_AMBIENT, Car } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
+import { loadGround } from './physics/ground';
 import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
 import { pickStage, stagePreviewHtml, stageTitle } from './stageMenu';
 import { stageImage } from './images';
@@ -291,6 +292,7 @@ async function main() {
     return t(`${stages} etapper och ${cars === 1 ? '1 bil' : `${cars} bilar`} upplåsta`, `${stages} stages and ${cars === 1 ? '1 car' : `${cars} cars`} unlocked`);
   };
   /** The corner with the cars behind the menus, one for summer and one for winter; built the first time they are shown. */
+  await Promise.all([loadGround(STAGE_GRINSBOL.ground), loadGround(STAGE_ASJON.ground)]);
   const backdrops = new Map<boolean, MenuScene>();
   const backdropFor = (winter: boolean) => {
     if (!backdrops.has(winter)) backdrops.set(winter, menuScene(renderer, winter ? STAGE_ASJON : STAGE_GRINSBOL));
@@ -444,6 +446,7 @@ async function main() {
     : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather), '', stageImage(stageDef.name));
   let hideLoading: (() => void) | null = loading.hide;
   await loading.status(t('Bygger vägen…', 'Building the road…'));
+  await loadGround(stageDef.ground);
   const stage = new Stage(stageDef);
   stage.weather = weather;
   const steps = stageSteps(stage);

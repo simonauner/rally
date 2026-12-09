@@ -47,8 +47,10 @@ import { VASTERVIK } from './real/vastervik';
 import { VIBBERBO } from './real/vibberbo';
 import { FOREST, FOREST_MAX_HEIGHT, FOREST_OFFSETS, FOREST_STEP } from './real/forest';
 import { LANDMARKS } from './real/landmarks';
+import { GROUND_BAND, GROUND_FAR_BAND } from './real/ground';
 import { ROADSIDE } from './real/roadside';
 import { STAGE_LENGTHS } from './real/lengths';
+import { groundOf, hasGround, type GroundPart } from './ground';
 import { rng } from './rng';
 import { TREE_TOP, World, type Trunk } from './world';
 
@@ -159,6 +161,8 @@ export interface StageDef {
   legs?: string[];
   /** The real forest's crown cover along the road, in the format of real/forest.ts; patches of noise if absent. */
   forest?: string;
+  /** The parts whose real ground (real/ground.ts) lies beside the road, if loaded with loadGround(); else made-up banks and hills. */
+  ground?: GroundPart[];
   /** A closed loop driven lap after lap: the last point meets the first, and there is no start, finish or timing. */
   loop?: boolean;
   /** A player's own stage (src/custom/): its id on the server, under which its records are kept instead of the name. */
@@ -240,6 +244,8 @@ export class Stage extends World {
   readonly spurs: Spur[];
   /** Open ground around each real building (x, z, radius): no forest. In cells of CLEAR_CELL m. */
   private clearings = new Map<number, { x: number; z: number; r: number }[]>();
+  /** The real ground's height at (x, z), `d` m from the road, or null where the stage has none. */
+  private readonly realGround: (x: number, z: number, d: number, s: number) => number | null;
   /** Barriers across the crossing roads, one per road. Local x runs across the road. */
   readonly barriers: { x: number; z: number; y: number; yaw: number; halfWidth: number }[];
   /** Edge posts every 25 metres on both sides of the road, foot on the ground; s is the distance along the stage. */
@@ -319,6 +325,16 @@ export class Stage extends World {
       list.push(i);
     }
     this.spurs = def.spurs ?? [];
+    this.realGround = def.ground ? groundOf(def.ground) : () => null;
+    // The made-up straight past the finish (withRunout) leaves the map's road: on the real ground it follows the
+    // ground's rise and fall from where the real road ends, instead of cutting through hills at one height.
+    const end = Math.round((this.length - RUNOUT_EXTRA) / SAMPLE_STEP);
+    const base = def.ground && (def.runout ?? 0) >= RUNOUT_EXTRA ? this.realGround(this.xs[end]!, this.zs[end]!, 0, end * SAMPLE_STEP) : null;
+    if (base !== null)
+      for (let i = end + 1; i < this.ys.length; i++) {
+        const g = this.realGround(this.xs[i]!, this.zs[i]!, 0, i * SAMPLE_STEP);
+        if (g !== null) this.ys[i] = this.ys[end]! + g - base;
+      }
     for (const h of def.houses ?? []) this.addClearing(h.x, h.z, Math.hypot(h.hl, h.hd) + 6);
     this.landmarks = def.landmarks ?? [];
     this.area = [new Int16Array(xs.length).fill(-1), new Int16Array(xs.length).fill(-1)];
@@ -745,8 +761,11 @@ export class Stage extends World {
     // Winter roads have ploughed snowbanks where other roads have a ditch.
     const edge = this.def.winter ? snowbankHeight(d, hw) : -0.35 * smooth(hw + 0.3, hw + 1.5, d) * (1 - smooth(hw + 2.5, hw + 4.5, d));
     const bank = smooth(hw + 2.5, hw + 8, d) * 0.12 * (d - hw - 2.5);
-    const hills = smooth(hw + 4, hw + 30, d) * terrainHills(x, z);
-    let h = roadY + edge + bank + hills;
+    // The real ground where there is some, eased in from the stage's road edge (the road and the spurs keep their own
+    // height there, and the map is fitted to the road to within a few metres); else a made-up bank and hills.
+    const real = this.realGround(x, z, stageD, stageS);
+    const hills = real === null ? smooth(hw + 4, hw + 30, d) * terrainHills(x, z) : 0;
+    let h = real === null ? roadY + edge + bank + hills : roadY + (real - roadY) * smooth(stageHw + 1.5, stageHw + 22, stageD) + edge;
     if (area) {
       // Fields, farmyards and bogs are flatter than the forest (clear-cuts keep their hills); the lake bed lies below the water surface out to
       // the horizon, with a long shore so there is no steep edge.
@@ -779,7 +798,20 @@ export class Stage extends World {
     const lake = a?.lm.kind === 'lake' ? 1 - this.lakeT(a.lm, ex, ez) : 1;
     const hilly = a && a.lm.kind !== 'lake' && a.lm.kind !== 'clearcut' ? 1 - 0.75 * a.t : 1;
     const out = d - STAGE_CORRIDOR;
-    const y = out > 0 ? edgeY + lake * (40 * 0.12 * (1 - Math.exp(-out / 40)) + hilly * (terrainHills(x, z) - terrainHills(ex, ez))) : edgeY + 0.12 * out - RING_SINK;
+    const made = (x: number, z: number, out: number) => edgeY + lake * (40 * 0.12 * (1 - Math.exp(-out / 40)) + hilly * (terrainHills(x, z) - terrainHills(ex, ez)));
+    const real = out > 0 ? this.realGround(x, z, d, k * SAMPLE_STEP) : null;
+    let y = out <= 0 ? edgeY + 0.12 * out - RING_SINK : (real ?? made(x, z, out));
+    // Made-up ground beyond the real ground carries on from the real ground's edge along the same line.
+    for (const band of out > 0 && real === null ? [GROUND_FAR_BAND, GROUND_BAND] : []) {
+      if (d <= band) continue;
+      const t = band / d;
+      const [rx, rz] = [this.xs[k]! + (x - this.xs[k]!) * t, this.zs[k]! + (z - this.zs[k]!) * t];
+      const rim = this.realGround(rx, rz, band, k * SAMPLE_STEP);
+      if (rim !== null) {
+        y += rim - made(rx, rz, band - STAGE_CORRIDOR);
+        break;
+      }
+    }
     return { y, edge, area: a };
   }
 
@@ -913,6 +945,7 @@ function realStages(
     ...(ROADSIDE[part.name]?.houses.length ? { houses: houses(ROADSIDE[part.name]!.houses) } : {}),
     ...(ROADSIDE[part.name]?.roads.length ? { roads: roads(ROADSIDE[part.name]!.roads) } : {}),
     ...(FOREST[part.name] ? { forest: FOREST[part.name] } : {}),
+    ...(hasGround(part.name) ? { ground: [{ part: part.name, x: 0, y: 0, z: 0 }] } : {}),
   }));
 }
 
@@ -1115,6 +1148,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
   const landmarks: Landmark[] = [];
   const real: House[] = [];
   const onward: { x: number; z: number }[][] = [];
+  const ground: GroundPart[] = [];
   const starts: number[] = [];
   let [ox, oz, oy, os] = [0, 0, 0, 0];
   parts.forEach((part, i) => {
@@ -1140,6 +1174,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
       if (!spurs.some((s) => Math.hypot(s[0]!.x - moved[0]!.x, s[0]!.z - moved[0]!.z) < 10)) spurs.push(moved);
     }
     real.push(...houses(ROADSIDE[part.name]?.houses, ox, oz, real));
+    if (hasGround(part.name)) ground.push({ part: part.name, x: ox, y: oy, z: oz, ...(i ? { from: os } : {}), ...(next ? { to: os + along } : {}) });
     // The same road is in both parts where they overlap.
     for (const r of roads(ROADSIDE[part.name]?.roads, ox, oz)) if (!onward.some((o) => Math.hypot(o[0]!.x - r[0]!.x, o[0]!.z - r[0]!.z) < 2)) onward.push(r);
     starts.push(os);
@@ -1167,6 +1202,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     ...(real.length ? { houses: real } : {}),
     ...(onward.length ? { roads: onward } : {}),
     ...(forest ? { forest } : {}),
+    ...(ground.length ? { ground } : {}),
     legs: parts.map((p) => p.name),
   };
 }
