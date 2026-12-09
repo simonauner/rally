@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, diffuseColor, instanceColor, mix, vec3, vertexColor } from 'three/tsl';
-import { STAGE_CORRIDOR, START_S, terrainHills, type Stage } from '../physics/stage';
+import { STAGE_CORRIDOR, START_S, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
 import { COLORS } from './terrain';
 import { buildLandmarks } from './landmarks';
@@ -43,8 +43,6 @@ const TILE_BLOCKS = 8;
 /** The coarse scenery terrain beyond the corridor reaches this far from the road, about where the day fog is thick. */
 const RING = 400;
 const RING_STEP = 10;
-/** Ring vertices inside the corridor sink this far, so the ring passes under the corridor's edge without poking through. */
-const RING_SINK = 2.5;
 /** Graphics-only forest beyond the corridor reaches this far from the road, thinning out beyond 150 m. */
 const EDGE_FOREST = 240;
 /** Candidate trees per ring cell (10 × 10 m), thinned by the forest density. */
@@ -95,8 +93,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   const z0 = minZ - STAGE_CORRIDOR;
   const nx = Math.ceil((maxX + STAGE_CORRIDOR - x0) / STEP);
   const nz = Math.ceil((maxZ + STAGE_CORRIDOR - z0) / STEP);
-  // Only the cells in blocks near the road are visited: within reach of a road sample (every 5 m), or of a crossing
-  // road, which has its corridor too. A grid over the whole extent of a long stage would be hundreds of megabytes.
+  // Only the cells in blocks near the road are visited: within reach of a road sample (every 5 m). A grid over the
+  // whole extent of a long stage would be hundreds of megabytes. Crossing roads beyond it are drawn on the ring.
   const nbx = Math.floor(nx / BLOCK) + 1;
   const nbz = Math.floor(nz / BLOCK) + 1;
   const near = new Uint8Array(nbx * nbz);
@@ -110,12 +108,6 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   };
   for (const [a, b] of parts ?? [[0, stage.xs.length - 1]]) {
     for (let k = Math.max(0, Math.floor(a)); k <= Math.min(stage.xs.length - 1, b); k += 5) mark(stage.xs[k]!, stage.zs[k]!);
-  }
-  for (const { points: p } of parts ? [] : stage.spurs) {
-    for (let i = 0; i + 1 < p.length; i++) {
-      const n = Math.ceil(Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z) / 5);
-      for (let k = 0; k <= n; k++) mark(p[i]!.x + ((p[i + 1]!.x - p[i]!.x) * k) / n, p[i]!.z + ((p[i + 1]!.z - p[i]!.z) * k) / n);
-    }
   }
 
   const c = new THREE.Color();
@@ -148,8 +140,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         if (i < 0 || i > nx || !near[Math.floor(j / BLOCK) * nbx + Math.floor(i / BLOCK)]) continue;
         const x = x0 + i * STEP;
         const z = z0 + j * STEP;
-        const { d, width, surface, s, side: lr } = stage.roadAt(x, z, STAGE_CORRIDOR);
-        if (d > STAGE_CORRIDOR || !keep(s)) continue;
+        const hit = stage.project(x, z, STAGE_CORRIDOR);
+        if (hit.d > STAGE_CORRIDOR || !keep(hit.s)) continue;
+        const { d, width, surface, s, side: lr } = stage.withSpurs(hit, x, z);
         const hw = width / 2;
         const area = stage.def.winter ? null : stage.areaAt(s, lr);
         road.setHex(COLORS[surface]!);
@@ -500,22 +493,11 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
       }
     }
   }
-  /** Height beyond (or, sunk, inside) the corridor at (x, z), `d` m from road sample k; also the area there. */
+  /** Height beyond (or, sunk, inside) the corridor at (x, z), `d` m from road sample k; also the area there, and whether trees grow. */
+  const roadEdge = offRoadDistance(stage);
   const heightOut = (x: number, z: number, k: number, d: number) => {
-    // The point on the corridor's edge in the same direction from the road.
-    const t = STAGE_CORRIDOR / Math.max(d, 1);
-    const ex = stage.xs[k]! + (x - stage.xs[k]!) * t;
-    const ez = stage.zs[k]! + (z - stage.zs[k]!) * t;
-    const edgeY = stage.heightAt(ex, ez);
-    const hit = stage.project(ex, ez);
-    const a = stage.landmarks.length ? stage.areaAt(hit.s, hit.side) : null;
-    const lake = a?.lm.kind === 'lake' ? 1 - stage.lakeT(a.lm, ex, ez) : 1;
-    // Fields, farms and bogs are flatter, as in the corridor.
-    const hilly = a && a.lm.kind !== 'lake' && a.lm.kind !== 'clearcut' ? 1 - 0.75 * a.t : 1;
-    const out = d - STAGE_CORRIDOR;
-    // Outside: the corridor's bank slope (0.12) levels out about 5 m higher. Inside: below the corridor.
-    const y = out > 0 ? edgeY + lake * (40 * 0.12 * (1 - Math.exp(-out / 40)) + hilly * (terrainHills(x, z) - terrainHills(ex, ez))) : edgeY + 0.12 * out - RING_SINK;
-    return { y, a, wooded: !a && stage.wooded(hit.s, hit.side, out) };
+    const { y, edge, area: a } = stage.outerHeight(x, z, k, d);
+    return { y, a, wooded: !a && stage.wooded(edge.s, edge.side, d - STAGE_CORRIDOR) && !stage.clearAt(x, z) && roadEdge(x, z) > 3 };
   };
   const index = new Int32Array((nx + 1) * (nz + 1)).fill(-1);
   const positions: number[] = [];
@@ -598,7 +580,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
           if (dk < d) [d, k] = [dk, near[u]!];
         }
         const keep = stage.forestAt(x, z, k, d) * (1 - 0.6 * smooth(150, EDGE_FOREST, d));
-        if (d < STAGE_CORRIDOR + 0.5 || r() > keep) continue;
+        if (d < STAGE_CORRIDOR + 0.5 || r() > keep || stage.clearAt(x, z) || roadEdge(x, z) < 2.5) continue;
         const kind = treeKind(stage, x, z, k, r());
         const colors = kind === 'birch' ? leaves : kind === 'pine' && !stage.def.winter ? PINE_GREEN : palette;
         const color = colors[Math.floor(r() * colors.length)]!;
@@ -615,6 +597,21 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
   }
   const group = new THREE.Group();
   group.add(...meshes);
+  /** The ring's surface at (x, z), interpolated as its triangles are; null outside it. */
+  const ringY = (x: number, z: number) => {
+    const fx = (x - x0) / RING_STEP;
+    const fz = (z - z0) / RING_STEP;
+    const i = Math.floor(fx);
+    const j = Math.floor(fz);
+    if (i < 0 || j < 0 || i >= nx || j >= nz) return null;
+    const v = j * (nx + 1) + i;
+    const [a, b, d, e] = [v, v + 1, v + nx + 1, v + nx + 2].map((u) => (index[u]! < 0 ? NaN : positions[index[u]! * 3 + 1]!)) as [number, number, number, number];
+    const u = fx - i;
+    const w = fz - j;
+    const y = u + w <= 1 ? a + (b - a) * u + (d - a) * w : e + (d - e) * (1 - u) + (b - e) * (1 - w);
+    return Number.isNaN(y) ? null : y;
+  };
+  group.add(buildRoadRibbons(stage, ringY, keep));
   const cone = new THREE.ConeGeometry(1.9, 7, 6, 1, true).translate(0, 4.5, 0);
   // Pines far off: a bare stem and one flat crown at the top, as tall as the cones.
   const pine = treeGeometry([
@@ -644,6 +641,86 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
     }
   }
   return group;
+}
+
+/** The crossing roads and the roads that carry on from them, as lines of points with a width and a surface. */
+const ribbonRoads = (stage: Stage) => [
+  ...stage.spurs,
+  ...(stage.def.roads ?? []).map((points) => ({ points, width: 5, surface: stage.spurs[0]?.surface ?? ('gravel' as const) })),
+];
+
+/** Distance (m) from (x, z) to the edge of the nearest crossing road or road beyond it, by their bounding boxes first. */
+function offRoadDistance(stage: Stage): (x: number, z: number) => number {
+  const roads = ribbonRoads(stage).map((r) => ({
+    ...r,
+    box: [Math.min(...r.points.map((p) => p.x)), Math.min(...r.points.map((p) => p.z)), Math.max(...r.points.map((p) => p.x)), Math.max(...r.points.map((p) => p.z))],
+  }));
+  return (x, z) => {
+    let best = Infinity;
+    for (const { points: p, width, box } of roads) {
+      const m = Math.min(best, 50) + width;
+      if (x < box[0]! - m || z < box[1]! - m || x > box[2]! + m || z > box[3]! + m) continue;
+      for (let i = 0; i + 1 < p.length; i++) {
+        const ex = p[i + 1]!.x - p[i]!.x;
+        const ez = p[i + 1]!.z - p[i]!.z;
+        const t = Math.min(1, Math.max(0, ((x - p[i]!.x) * ex + (z - p[i]!.z) * ez) / (ex * ex + ez * ez || 1)));
+        best = Math.min(best, Math.hypot(p[i]!.x + ex * t - x, p[i]!.z + ez * t - z) - width / 2);
+      }
+    }
+    return best;
+  };
+}
+
+/**
+ * The crossing roads beyond the corridor, and the roads that carry on from them, where the coarse ring is the ground:
+ * a ribbon a little above the ring's surface (or the scenery's exact height where that is higher), so the roads go on
+ * into the distance.
+ */
+function buildRoadRibbons(stage: Stage, ringY: (x: number, z: number) => number | null, keep: (s: number) => boolean): THREE.Mesh {
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const idx: number[] = [];
+  const c = new THREE.Color();
+  const verge = new THREE.Color(stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE);
+  for (const sp of ribbonRoads(stage)) {
+    c.setHex(COLORS[sp.surface]!);
+    let prev = false;
+    const p = sp.points;
+    for (let i = 0; i + 1 < p.length; i++) {
+      const len = Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z);
+      const n = Math.max(1, Math.ceil(len / 2));
+      const dx = (p[i + 1]!.x - p[i]!.x) / len;
+      const dz = (p[i + 1]!.z - p[i]!.z) / len;
+      for (let k = i ? 1 : 0; k <= n; k++) {
+        const x = p[i]!.x + dx * len * (k / n);
+        const z = p[i]!.z + dz * len * (k / n);
+        const hit = stage.project(x, z);
+        // From a little inside the corridor, on its ground, so the ribbon covers the corridor's stepped edge.
+        const y = hit.d < STAGE_CORRIDOR - 4 || !keep(hit.s) ? null : hit.d < STAGE_CORRIDOR ? stage.heightAt(x, z) : ringY(x, z);
+        if (y === null) {
+          prev = false;
+          continue;
+        }
+        const top = (hit.d < STAGE_CORRIDOR ? y : Math.max(y, stage.outerHeight(x, z, Math.round(hit.s), hit.d).y)) + 0.08;
+        // Across the road from its left: the verge, the road, the verge, the verge's outer edge a little lower.
+        for (const [off, lift, col] of [[sp.width / 2 + 1.3, -0.05, verge], [sp.width / 2, 0, c], [-sp.width / 2, 0, c], [-sp.width / 2 - 1.3, -0.05, verge]] as const) {
+          positions.push(x + dz * off, top + lift, z - dx * off);
+          colors.push(col.r, col.g, col.b);
+        }
+        const v = positions.length / 3 - 4;
+        if (prev) for (let k = 0; k < 3; k++) idx.push(v - 4 + k, v - 3 + k, v + k, v + k, v - 3 + k, v + 1 + k);
+        prev = true;
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 /**

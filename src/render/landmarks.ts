@@ -119,24 +119,33 @@ export function buildLandmarks(stage: Stage): THREE.Group {
   const tilt = (a: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a);
   const lying = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
   for (const p of stage.props) {
-    if (p.kind === 'house' || p.kind === 'barn') {
-      const [hx, hz, wall] = HOUSE_SIZE[p.kind];
+    if (p.kind === 'house' || p.kind === 'barn' || p.kind === 'shed') {
+      const made = p.kind === 'shed' ? null : HOUSE_SIZE[p.kind];
+      const hx = p.hl ?? made![0];
+      const hz = p.hd ?? made![1];
+      // Real buildings: one storey, barns as tall as their size asks, sheds low.
+      const wall = p.kind === 'shed' ? 2.2 : p.kind === 'barn' ? (p.hl ? Math.min(6, 3.5 + hz * 0.25) : made![2]) : made![2];
       add('wall', part(p, 0, -1, 0, hx * 2, wall + 1, hz * 2));
       // The roof ridge along the house's long side (x), with the eaves slightly outside the walls.
-      add(p.kind === 'barn' ? 'barnRoof' : 'roof', part(p, 0, wall, 0, hz * 2 + 0.6, p.kind === 'barn' ? 3.2 : 2.4, hx * 2 + 0.6, new THREE.Quaternion().setFromAxisAngle(up, Math.PI / 2)));
+      const ridge = p.hl ? Math.min(5, Math.max(1, hz * 0.8)) : p.kind === 'barn' ? 3.2 : 2.4;
+      add(p.kind === 'barn' ? 'barnRoof' : 'roof', part(p, 0, wall, 0, hz * 2 + 0.6, ridge, hx * 2 + 0.6, new THREE.Quaternion().setFromAxisAngle(up, Math.PI / 2)));
       for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) add('trim', part(p, cx * (hx - 0.1), -1, cz * (hz - 0.1), 0.3, wall + 1.05, 0.3));
       if (p.kind === 'house') {
-        // White windows on the long sides and a door.
-        for (const side of [-1, 1]) for (const wx of [-2.6, 0, 2.6]) {
+        // White windows on the long sides, about every 2.6 m, and a door.
+        const n = Math.max(1, Math.round((hx * 2 - 1.6) / 2.6));
+        for (const side of [-1, 1]) for (let k = 0; k < n; k++) {
+          const wx = (k - (n - 1) / 2) * 2.6;
           add('trim', part(p, wx, 1.1, side * (hz + 0.01), 0.9, 1.0, 0.06));
           // In the dark a warm lamp shines inside: a glowing pane just in front of the frame.
           if (dark) add('pane', part(p, wx, 1.17, side * (hz + 0.05), 0.72, 0.86, 0.02));
         }
-        add('door', part(p, 1.3, 0, -(hz + 0.02), 0.9, 2.0, 0.06));
-      } else {
-        add('trim', part(p, 0, 0, -(hz + 0.02), 3.2, 3.4, 0.08));
-        add('wall', part(p, 0, 0.15, -(hz + 0.05), 2.8, 3.1, 0.08));
-      }
+        add('door', part(p, Math.min(1.3, hx - 0.8), 0, -(hz + 0.02), 0.9, 2.0, 0.06));
+      } else if (p.kind === 'barn') {
+        // The barn doors: a white frame around a red door, as wide as the barn allows.
+        const w = Math.min(3.2, hx * 2 - 1);
+        add('trim', part(p, 0, 0, -(hz + 0.02), w, Math.min(3.4, wall - 0.4), 0.08));
+        add('wall', part(p, 0, 0.15, -(hz + 0.05), w - 0.4, Math.min(3.1, wall - 0.7), 0.08));
+      } else add('door', part(p, 0, 0, -(hz + 0.02), Math.min(0.9, hx), 1.8, 0.06));
     } else if (p.kind === 'fence') {
       // Roundpole fence: slanted rails between pairs of stakes.
       add('fencePost', part(p, 0, 0, 0, 0.09, 1.3, 0.09));
