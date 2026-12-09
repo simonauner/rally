@@ -3,6 +3,8 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { attribute, diffuseColor, instanceColor, mix, vec3, vertexColor } from 'three/tsl';
 import { STAGE_CORRIDOR, START_S, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
+import { POLE_HEIGHT, POLE_RADIUS } from '../physics/barriers';
+import { poleColor } from './barriers';
 import { COLORS } from './terrain';
 import { buildLandmarks } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
@@ -196,31 +198,26 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   group.add(buildWater(stage));
   group.add(buildLandmarks(stage));
 
-  // Edge posts every 25 metres
   const sideOf = (s: number) => {
     const p = stage.poseAt(s);
     // Left of the direction of travel: heading 0 = +Z, left = +X.
     return { ...p, lx: Math.cos(p.heading), lz: -Math.sin(p.heading) };
   };
+  // Edge posts every 25 metres; each tile names its stage poles (`poleIds`), so buildBarriers can knock them over.
   const mat = new THREE.Matrix4();
-  const poleGeo = new THREE.CylinderGeometry(0.07, 0.07, 1.1, 6);
-  const nPoles = Math.floor(stage.length / 25) * 2;
-  const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshToonMaterial({ color: stage.def.winter ? 0xd8432f : 0xffffff }), nPoles);
-  let pi = 0;
-  for (let s = 0; s < stage.length && pi < nPoles - 1; s += 25) {
-    if (!keep(s)) continue;
-    const p = sideOf(s);
-    const hw = stage.project(p.x, p.z).width / 2 + 1.2;
-    for (const k of [-1, 1]) {
-      const x = p.x + p.lx * hw * k;
-      const z = p.z + p.lz * hw * k;
-      if (stage.roadAt(x, z).d < 4) continue; // not in the middle of a crossing road
-      poles.setMatrixAt(pi++, mat.makeTranslation(x, stage.heightAt(x, z) + 0.55, z));
-    }
-  }
-  poles.count = pi;
+  const poleGeo = new THREE.CylinderGeometry(POLE_RADIUS, POLE_RADIUS, POLE_HEIGHT, 6);
+  const poleIds = stage.poles.flatMap((p, i) => (keep(p.s) ? [i] : []));
+  const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshToonMaterial({ color: poleColor(stage) }), Math.max(1, poleIds.length));
+  poleIds.forEach((id, n) => {
+    const p = stage.poles[id]!;
+    poles.setMatrixAt(n, mat.makeTranslation(p.x, p.y + POLE_HEIGHT / 2, p.z));
+  });
+  poles.count = poleIds.length;
   poles.castShadow = true;
-  group.add(...tiled(poles));
+  for (const t of tiled(poles)) {
+    t.userData.poleIds = (t.userData.source as number[]).map((n) => poleIds[n]!);
+    group.add(t);
+  }
 
   // Start and finish gantry (graphics only, no collision)
   const postMat = new THREE.MeshToonMaterial({ color: 0x2b2b2b });
@@ -770,6 +767,7 @@ function tiled(inst: THREE.InstancedMesh): THREE.InstancedMesh[] {
     out.castShadow = inst.castShadow;
     out.receiveShadow = inst.receiveShadow;
     out.name = TILE_NAME;
+    out.userData.source = ids;
     out.computeBoundingSphere();
     return out;
   });

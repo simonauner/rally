@@ -302,6 +302,44 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('stage: barriers give way', ok, `${results.filter((x) => x.past).length}/${results.length} through, speed loss ${(r0.loss * 100).toFixed(1)} %, ${r0.flown} parts flown, furthest ${Math.max(...results.map((x) => x.spread)).toFixed(1)} m, front damage ${(r0.front * 100).toFixed(0)} %`);
 }
 
+// 8c. The edge posts give way: the car hardly notices one, it lands nearby, and a car on the centre line leaves them be.
+{
+  const stage = new Stage(STAGE_SKOGSBERG);
+  const barriers = new Barriers(stage);
+  const results = stage.poles.filter((_, i) => i % 40 === 7).map((pole) => {
+    barriers.reset();
+    const car = makeCar(stage, 'gravel');
+    const { heading } = stage.poseAt(pole.s);
+    car.reset(pole.x - Math.sin(heading) * 8, pole.z - Math.cos(heading) * 8, heading, 15);
+    // The speed in the step before and after the hit.
+    let before = 0;
+    let loss = 0;
+    run(car, 1, () => idle, () => {
+      const v = car.forwardSpeed;
+      const down = barriers.fallen.length;
+      barriers.update(car, DT);
+      if (barriers.fallen.length > down) before = v;
+      else if (before && !loss) loss = 1 - v / before;
+    });
+    const hit = barriers.fallen.length === 1;
+    for (let t = 0; t < 8; t += DT) barriers.update(car, DT);
+    const p = barriers.fallen[0];
+    const spread = p ? Math.hypot(p.pos.x - pole.x, p.pos.z - pole.z) : Infinity;
+    return { hit, loss, spread, settled: !!p?.resting, damage: car.damage.front };
+  });
+  barriers.reset();
+  const car = makeCar(stage, 'gravel');
+  for (let s = 0; s < stage.length; s += 2) {
+    const p = stage.poseAt(s);
+    car.reset(p.x, p.z, p.heading, 0);
+    barriers.update(car, DT);
+  }
+  const clean = barriers.fallen.length;
+  const ok = results.length >= 3 && results.every((x) => x.hit && x.loss < 0.05 && x.spread < 25 && x.settled && x.damage === 0) && clean === 0;
+  const r0 = results[0]!;
+  check('stage: edge posts give way', ok, `${results.filter((x) => x.hit).length}/${results.length} hit, speed loss ${(r0.loss * 100).toFixed(1)} %, furthest ${Math.max(...results.map((x) => x.spread)).toFixed(1)} m, ${clean} knocked from the centre line`);
+}
+
 // 7b. A fence along the road: a glancing hit slides along it, a steep one stops the car.
 {
   const fenceRun = (deg: number) => {

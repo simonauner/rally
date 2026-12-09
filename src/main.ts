@@ -477,7 +477,7 @@ async function main() {
     pipeline.needsUpdate = true;
   }
   const barriers = new Barriers(stage);
-  const barrierMeshes = buildBarriers(barriers);
+  const barrierMeshes = buildBarriers(barriers, stage, stageGroup);
   scene.add(barrierMeshes.group);
 
   await loading.status(t('Hämtar bilen…', 'Fetching the car…'));

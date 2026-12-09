@@ -16,6 +16,12 @@ const GRAVITY = 9.81;
 const DRAG = 0.04;
 /** Sliding friction of wood on gravel. */
 const FRICTION = 0.6;
+/** The edge posts along the road (stage.poles): a stake the car barely notices (kg). */
+export const POLE_RADIUS = 0.07;
+export const POLE_HEIGHT = 1.1;
+const POLE_MASS = 3;
+/** Grid cell (m) for finding the posts near the car. */
+const POLE_CELL = 10;
 
 export interface BarrierPart {
   size: Vector3;
@@ -28,22 +34,39 @@ export interface BarrierPart {
   resting: boolean;
 }
 
+/** A part in flight: a barrier part, or a knocked-over edge post. */
+type Flying = Pick<BarrierPart, 'size' | 'pos' | 'quat' | 'vel' | 'spin' | 'resting'>;
+
+const poleKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+
 const tmpP = new Vector3();
 const tmpR = new Vector3();
 const tmpJ = new Vector3();
+const tmpV = new Vector3();
 const tmpQ = new Quaternion();
 const tmpAxis = new Vector3();
 
 /**
- * The barriers at the junctions. They stay up until the car drives into them; then the car takes a
- * hit matching the barrier's mass and the parts fly off.
+ * The barriers at the junctions and the edge posts along the road. They stay up until the car drives into
+ * them; then the car takes a hit matching their mass and the parts fly off.
  */
 export class Barriers {
   readonly parts: BarrierPart[] = [];
   /** The parts in `parts` belonging to each barrier, and whether it has been knocked down. */
   private groups: { from: number; to: number; down: boolean }[] = [];
+  /** The knocked-over edge posts in the order they fell; `pole` is the index in stage.poles. */
+  readonly fallen: (Flying & { pole: number })[] = [];
+  private poleDown: Uint8Array;
+  private poleGrid = new Map<number, number[]>();
 
   constructor(private stage: Stage) {
+    this.poleDown = new Uint8Array(stage.poles.length);
+    stage.poles.forEach((p, i) => {
+      const key = poleKey(Math.floor(p.x / POLE_CELL), Math.floor(p.z / POLE_CELL));
+      let list = this.poleGrid.get(key);
+      if (!list) this.poleGrid.set(key, (list = []));
+      list.push(i);
+    });
     for (const r of stage.barriers) {
       const from = this.parts.length;
       const rot = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), r.yaw);
@@ -70,6 +93,8 @@ export class Barriers {
       p.resting = true;
     }
     for (const g of this.groups) g.down = false;
+    this.poleDown.fill(0);
+    this.fallen.length = 0;
   }
 
   /** One physics step: hits from the car and parts in the air. */
@@ -92,26 +117,61 @@ export class Barriers {
       }
     });
 
-    for (const p of this.parts) {
-      if (p.resting) continue;
-      p.vel.y -= GRAVITY * dt;
-      p.vel.multiplyScalar(1 / (1 + DRAG * p.vel.length() * dt));
-      p.pos.addScaledVector(p.vel, dt);
-      const w = p.spin.length();
-      if (w > 1e-4) p.quat.premultiply(tmpQ.setFromAxisAngle(tmpAxis.copy(p.spin).divideScalar(w), w * dt));
-      const ground = this.stage.heightAt(p.pos.x, p.pos.z) + Math.min(p.size.x, p.size.y, p.size.z) / 2;
-      if (p.pos.y < ground) {
-        p.pos.y = ground;
-        // Coulomb friction: the ground's normal impulse (a bounce, or carrying the weight while sliding) brakes the part.
-        const normal = p.vel.y < 0 ? -1.3 * p.vel.y : 0;
-        if (p.vel.y < 0) p.vel.y *= -0.3;
-        const h = Math.hypot(p.vel.x, p.vel.z);
-        const f = h > 0 ? Math.max(0, 1 - (FRICTION * normal) / h) : 0;
-        p.vel.x *= f;
-        p.vel.z *= f;
-        p.spin.multiplyScalar(Math.max(0, 1 - 6 * dt));
-        if (p.vel.lengthSq() < 0.05 && w < 0.3) p.resting = true;
-      }
+    const cx = Math.floor(car.pos.x / POLE_CELL);
+    const cz = Math.floor(car.pos.z / POLE_CELL);
+    for (let i = cx - 1; i <= cx + 1; i++)
+      for (let j = cz - 1; j <= cz + 1; j++) for (const k of this.poleGrid.get(poleKey(i, j)) ?? []) if (!this.poleDown[k]) this.hitPole(k, car);
+
+    for (const p of this.parts) this.fly(p, dt);
+    for (const p of this.fallen) this.fly(p, dt);
+  }
+
+  /** Knocks the post over if it is inside the car's body box. */
+  private hitPole(k: number, car: Car) {
+    const pole = this.stage.poles[k]!;
+    const b = car.params.body;
+    // The post's point at the car's height, in the car's frame.
+    tmpP.set(pole.x, Math.min(Math.max(car.pos.y, pole.y), pole.y + POLE_HEIGHT), pole.z);
+    tmpR.copy(tmpP).sub(car.pos);
+    tmpV.copy(tmpR).applyQuaternion(car.quatInv);
+    if (Math.abs(tmpV.x) > b.halfX + POLE_RADIUS || Math.abs(tmpV.z - (b.centerZ ?? 0)) > b.halfZ + POLE_RADIUS || tmpV.y < b.bottomY || tmpV.y > b.topY) return;
+    this.poleDown[k] = 1;
+    const v = car.pointVelocity(tmpR, new Vector3());
+    tmpJ.copy(v).multiplyScalar((-POLE_MASS * car.params.mass) / (POLE_MASS + car.params.mass));
+    tmpJ.y = 0;
+    car.applyImpulse(tmpJ, tmpR);
+    const s = 1 + Math.random() * 0.6;
+    this.fallen.push({
+      pole: k,
+      size: new Vector3(POLE_RADIUS * 2, POLE_HEIGHT, POLE_RADIUS * 2),
+      pos: new Vector3(pole.x, pole.y + POLE_HEIGHT / 2, pole.z),
+      quat: new Quaternion(),
+      vel: new Vector3(v.x * s + (Math.random() - 0.5) * 2, 1 + Math.random() * 2 + v.length() * 0.1, v.z * s + (Math.random() - 0.5) * 2),
+      spin: new Vector3((Math.random() - 0.5) * 20, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 20),
+      resting: false,
+    });
+  }
+
+  /** One step of a part in the air or sliding on the ground. */
+  private fly(p: Flying, dt: number) {
+    if (p.resting) return;
+    p.vel.y -= GRAVITY * dt;
+    p.vel.multiplyScalar(1 / (1 + DRAG * p.vel.length() * dt));
+    p.pos.addScaledVector(p.vel, dt);
+    const w = p.spin.length();
+    if (w > 1e-4) p.quat.premultiply(tmpQ.setFromAxisAngle(tmpAxis.copy(p.spin).divideScalar(w), w * dt));
+    const ground = this.stage.heightAt(p.pos.x, p.pos.z) + Math.min(p.size.x, p.size.y, p.size.z) / 2;
+    if (p.pos.y < ground) {
+      p.pos.y = ground;
+      // Coulomb friction: the ground's normal impulse (a bounce, or carrying the weight while sliding) brakes the part.
+      const normal = p.vel.y < 0 ? -1.3 * p.vel.y : 0;
+      if (p.vel.y < 0) p.vel.y *= -0.3;
+      const h = Math.hypot(p.vel.x, p.vel.z);
+      const f = h > 0 ? Math.max(0, 1 - (FRICTION * normal) / h) : 0;
+      p.vel.x *= f;
+      p.vel.z *= f;
+      p.spin.multiplyScalar(Math.max(0, 1 - 6 * dt));
+      if (p.vel.lengthSq() < 0.05 && w < 0.3) p.resting = true;
     }
   }
 

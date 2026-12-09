@@ -240,6 +240,8 @@ export class Stage extends World {
   private clearings = new Map<number, { x: number; z: number; r: number }[]>();
   /** Barriers across the crossing roads, one per road. Local x runs across the road. */
   readonly barriers: { x: number; z: number; y: number; yaw: number; halfWidth: number }[];
+  /** Edge posts every 25 metres on both sides of the road, foot on the ground; s is the distance along the stage. */
+  readonly poles: { x: number; z: number; y: number; s: number }[] = [];
   private grid = new Map<number, number[]>();
   private hit: StageHit = { s: 0, d: 0, roadY: 0, width: 0, surface: 'gravel', side: 1 };
   readonly landmarks: Landmark[];
@@ -344,6 +346,17 @@ export class Stage extends World {
       const z = a.z + dz * t;
       return { x, z, y: this.heightAt(x, z), yaw: Math.atan2(dx, dz), halfWidth: sp.width / 2 + 0.6 };
     });
+    for (let s = 0; s < this.length; s += 25) {
+      const p = this.poseAt(s);
+      const hw = this.project(p.x, p.z).width / 2 + 1.2;
+      for (const k of [-1, 1]) {
+        // Left of the direction of travel: heading 0 = +Z, left = +X.
+        const x = p.x + Math.cos(p.heading) * hw * k;
+        const z = p.z - Math.sin(p.heading) * hw * k;
+        if (this.roadAt(x, z).d < 4) continue; // not in the middle of a crossing road
+        this.poles.push({ x, z, y: this.heightAt(x, z), s });
+      }
+    }
   }
 
   /**
