@@ -81,6 +81,7 @@ def game_parts():
     """Every part's road [(x, z)] and spurs [[(x, z)...]] from src/physics/real/*.ts, by name."""
     out = {}
     for f in os.listdir(REAL):
+        if not f.endswith('.ts'): continue
         src = open(os.path.join(REAL, f)).read()
         for m in re.finditer(r"name: '([^']+)',\s*road: \[(.*?)\n    \],\s*spurs: \[(.*?)\n    \]", src, re.S):
             road = [(float(a), float(b)) for a, b in re.findall(r'\[(-?[\d.]+), (-?[\d.]+)', m.group(2))]
@@ -178,7 +179,10 @@ def rectangle(pts):
     return mu * c - mv * s, mu * s + mv * c, t, hu, hv
 
 
-def stage(name, parts_by_name):
+def fit_parts(name, parts_by_name):
+    """Each part of a stage with the map in its frame: a dict with the part's name, road and spurs, G (lat, lon) -> (x, z),
+    back (x, z) -> (lat, lon), the road and the whole route in the frame as Near sets, the route, the fit's error, and
+    `report`, which prints it."""
     D = os.path.join(HERE, name); cfg = json.load(open(D + '/config.json')); route = json.load(open(D + '/route.json'))
     # The pipeline's frame (pipeline.py): metres east and north of the anchors' or bounding box's mean.
     # (The fit below also scales, so the route's own middle does as well where the config has neither.)
@@ -195,8 +199,6 @@ def stage(name, parts_by_name):
         while i < len(S) - 2 and S[i + 1] < d: i += 1
         t = min(1, max(0, (d - S[i]) / ((S[i + 1] - S[i]) or 1))); return (P[i][0] + (P[i + 1][0] - P[i][0]) * t, P[i][1] + (P[i + 1][1] - P[i][1]) * t)
     whole = Near(densify(P, 2))
-    ways = osm(name, route)
-    out = {}
     for pn, a, b in cfg['parts']:
         if pn not in parts_by_name: print(name, pn, 'not in src/physics/real', file=sys.stderr); continue
         road, spurs = parts_by_name[pn]
@@ -219,14 +221,32 @@ def stage(name, parts_by_name):
             raw.append((roadN.pts[k][0] - x, roadN.pts[k][1] - z) if d < 40 else (0, 0))
         res = [(sum(r[0] for r in raw[max(0, i - 10):i + 11]) / len(raw[max(0, i - 10):i + 11]), sum(r[1] for r in raw[max(0, i - 10):i + 11]) / len(raw[max(0, i - 10):i + 11])) for i in range(len(raw))]
         fittedN = Near(fitted)
-        def G(ll, T=T):
+        def G(ll, T=T, res=res, fittedN=fittedN):
             p = apply(T, m(ll)); d, k = fittedN(*p, 300)
             return (p[0] + res[k][0], p[1] + res[k][1]) if d < 300 else p
+        # The whole route in this part's frame, so houses keep off the stage where it runs before or after the part.
+        stageN = Near([(x + r[0], z + r[1]) for (x, z), r in zip(fitted, res)])
+        def back(x, z, T=T, res=res, stageN=stageN):
+            d, k = stageN(x, z, 300)
+            if d < 300: x, z = x - res[k][0], z - res[k][1]
+            u, v, q = x - T[2], z - T[3], T[0] ** 2 + T[1] ** 2
+            e, n = -(T[0] * u + T[1] * v) / q, (-T[1] * u + T[0] * v) / q
+            return LAT0 + n / KY, LON0 + e / KX
+        def report(what, name=name, pn=pn, a=a, road=road, G=G, roadN=roadN, err=err, scale=scale):
+            after = max(roadN(*G((LAT0 + q[1] / KY, LON0 + q[0] / KX)), 40)[0] for q in [at(a + 20 * k) for k in range(len(road))])
+            print(name, pn, f'fit {err:.1f} m, {after:.1f} m locally, scale {scale:.4f}', what, file=sys.stderr)
+        yield dict(pn=pn, road=road, spurs=spurs, G=G, back=back, roadN=roadN, stageN=stageN, route=route, report=report)
+
+
+def stage(name, parts_by_name):
+    route = json.load(open(os.path.join(HERE, name, 'route.json')))
+    ways = osm(name, route)
+    out = {}
+    for f in fit_parts(name, parts_by_name):
+        pn, road, spurs, G, roadN, stageN = f['pn'], f['road'], f['spurs'], f['G'], f['roadN'], f['stageN']
         xs = [p[0] for p in road]; zs = [p[1] for p in road]
         box = (min(xs) - ROAD_FAR, min(zs) - ROAD_FAR, max(xs) + ROAD_FAR, max(zs) + ROAD_FAR)
         inbox = lambda g: any(box[0] <= x <= box[2] and box[1] <= z <= box[3] for x, z in g)
-        # The whole route in this part's frame, so houses keep off the stage where it runs before or after the part.
-        stageN = Near([(x + r[0], z + r[1]) for (x, z), r in zip(fitted, res)])
 
         houses = []
         for t, g in ways:
@@ -289,8 +309,7 @@ def stage(name, parts_by_name):
                 pieces.remove(piece); taken = True
                 tips.append((run[-1], heading(run[-2], run[-1])))
                 if sum(math.hypot(b2[0] - a2[0], b2[1] - a2[1]) for a2, b2 in zip(run, run[1:])) >= 8: roads.append(simplify(run, 0.6))
-        after = max(roadN(*G((LAT0 + q[1] / KY, LON0 + q[0] / KX)), 40)[0] for q in [at(a + 20 * k) for k in range(len(road))])
-        print(name, pn, f'fit {err:.1f} m, {after:.1f} m locally, scale {scale:.4f}', len(houses), 'houses', len(roads), 'roads', file=sys.stderr)
+        f['report'](f'{len(houses)} houses {len(roads)} roads')
         out[pn] = (houses, roads)
     return out
 
