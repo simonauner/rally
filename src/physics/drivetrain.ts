@@ -162,8 +162,9 @@ export class Drivetrain {
     }
     this.ratio = this.totalRatio(this.gear);
 
-    // Engine rpm: follows the shaft, or clutch slip at launch.
-    const launch = engine.idleRpm + (engine.launchRpm - engine.idleRpm) * throttle;
+    // Engine rpm: follows the shaft, or clutch slip when pulling away in first or reverse; rolling in a higher gear the
+    // clutch is in, so the engine bogs at low revs.
+    const launch = this.gear === 1 || this.gear < 0 ? engine.idleRpm + (engine.launchRpm - engine.idleRpm) * throttle : engine.idleRpm;
     const free = this.gear === 0 || declutch;
     const target = free ? engine.idleRpm + throttle * (engine.limiterRpm - engine.idleRpm) : Math.max(shaftRpmIn, launch, engine.idleRpm);
     // Dropping the clutch above the launch rpm (revved at the start), the flywheel lets the revs sink over half a second instead of at once.

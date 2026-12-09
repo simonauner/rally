@@ -247,7 +247,7 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
     harmonic: (k) => KAZE_MILD[k] ?? SMALL_FOUR.harmonic(k),
     filter: [1800, 20, 15],
     rasp: [0.15, 0.2, 0.25],
-    cam: { rpm: 6000, intake: 2, rasp: 1.3, drive: 0.25, harmonic: (k) => KAZE_WILD[k] ?? SMALL_FOUR.harmonic(k) },
+    cam: { rpm: 5400, intake: 2, rasp: 1.3, drive: 0.25, harmonic: (k) => KAZE_WILD[k] ?? SMALL_FOUR.harmonic(k) },
   },
   // The Henry 1800's rasp and intake howl, unblown and revving past 7,000, with a note of its own: three dyno pulls
   // of the original, 3,000 to 7,500 rpm, have half orders 2.5 and 3.5 at -10 and -9 dB of the firing frequency, a

@@ -324,7 +324,7 @@ export function corbeauGt(): CarParams {
  * Class 2: a fictional Japanese three-door coupé from the mid 90s with a 1.8 that has two cam profiles, with the
  * figures of its road-going original in its 1998 form: 1,080 kg, 147 kW at 8,000 rpm and 186 Nm at 6,200, five close
  * gears (3.230 to 0.787, final drive 4.785), a helical limited-slip diff at the front, wheelbase 2.57 m, track 1.48 m
- * front and 1.475 m rear. Below 6,000 rpm it runs on the mild cam and is tame; there it snaps onto the wild one and
+ * front and 1.475 m rear. Below 5,400 rpm it runs on the mild cam and is tame; there it snaps onto the wild one and
  * pulls hard to the limiter, so it wants to be kept high. Light, rev-happy and nervous, and the diff tugs at the wheel
  * under throttle.
  * The body's box is the car's model's (blender/kaze18r/).
@@ -373,8 +373,9 @@ export function kaze18r(): CarParams {
     engine: {
       idleRpm: 900,
       limiterRpm: 8600,
-      // The cam change: the mild profile runs out of breath towards 5,800 rpm and the wild one comes in 200 rpm later.
-      curveRpm: [900, 2000, 3000, 4000, 5000, 5800, 6000, 6200, 7000, 8000, 8600, 9100],
+      // The cam change: the mild profile runs out of breath towards 5,200 rpm and the wild one comes in 200 rpm later,
+      // so a shift at the red line lands on it.
+      curveRpm: [900, 2000, 3000, 4000, 5000, 5200, 5400, 5600, 7000, 8000, 8600, 9100],
       curveNm: [100, 125, 140, 150, 152, 146, 180, 186, 183, 176, 160, 135],
       engineBrakeNm: 45,
       inertia: 0.12,
@@ -1010,8 +1011,8 @@ export const CARS: CarModel[] = [
     body: 'kaze18r',
     paint: 0xf2f2ee,
     blurb: {
-      sv: 'Lätt japansk coupé med två kamprofiler. Tam under 6 000 rpm, sedan slår den vilda kammen in; håll varvet uppe.',
-      en: 'Light Japanese coupé with two cam profiles. Tame below 6,000 rpm, then the wild cam kicks in; keep the revs up.',
+      sv: 'Lätt japansk coupé med två kamprofiler. Tam under 5 400 rpm, sedan slår den vilda kammen in; håll varvet uppe.',
+      en: 'Light Japanese coupé with two cam profiles. Tame below 5,400 rpm, then the wild cam kicks in; keep the revs up.',
     },
   },
   {
