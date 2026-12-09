@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { POLE_HEIGHT, POLE_RADIUS, type Barriers } from '../physics/barriers';
+import type { Barriers } from '../physics/barriers';
 import type { Stage } from '../physics/stage';
 
 const COLORS = { post: 0x2b2b2b, red: 0xd32f2f, white: 0xf5f5f5 };
@@ -36,7 +36,6 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
       instances.set(`${o.userData.fallKind}:${id}`, { mesh, n, matrix });
     });
   });
-  const poleGeo = new THREE.CylinderGeometry(POLE_RADIUS, POLE_RADIUS, POLE_HEIGHT, 6);
   const box = new THREE.BoxGeometry(1, 1, 1);
   const fallen: THREE.Mesh[] = [];
   const setInstance = (key: string, matrix: THREE.Matrix4 | null) => {
@@ -65,10 +64,13 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
     for (let i = fallen.length; i < barriers.fallen.length; i++) {
       const f = barriers.fallen[i]!;
       const key = keyOf(i)!;
-      const material = instances.get(key)?.mesh.material ?? mats.post!;
+      const inst = instances.get(key);
       setInstance(key, HIDDEN);
-      const m = f.kind === 'pole' ? new THREE.Mesh(poleGeo, material) : new THREE.Mesh(box, material);
-      if (f.kind !== 'pole') m.scale.copy(f.size);
+      // The fence parts' boxes have their foot at the origin, the physics turns them about the middle; the poles' and
+      // bales' meshes are centred already.
+      const boxed = !inst || f.kind === 'fencePost' || f.kind === 'fenceSlat';
+      const m = new THREE.Mesh(boxed ? box : inst.mesh.geometry, inst?.mesh.material ?? mats.post);
+      if (boxed) m.scale.copy(f.size);
       m.userData.key = key;
       m.castShadow = true;
       group.add(m);

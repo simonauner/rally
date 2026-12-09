@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { HOUSE_SIZE, type Prop, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
-import { FENCE_POST, FENCE_SLAT } from '../physics/barriers';
+import { BALE_RADIUS, FENCE_POST, FENCE_SLAT } from '../physics/barriers';
 
 const FALU_RED = 0x8b2b1f;
 const WHITE = 0xf2efe6;
@@ -93,7 +93,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
   }
 
   const mats: Record<string, THREE.Matrix4[]> = {};
-  /** Per instance, the index in stage.props of the fence it belongs to, so buildBarriers can knock it down. */
+  /** Per instance, the index in stage.props of the fence or bale it belongs to, so buildBarriers can move it. */
   const propIds: Record<string, number[]> = {};
   const add = (key: string, m: THREE.Matrix4, prop = -1) => {
     (mats[key] ??= []).push(m);
@@ -157,7 +157,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
       add('fencePost', part(p, 0, 0, 0, FENCE_POST.w, FENCE_POST.h, FENCE_POST.w), propIndex);
       add('fenceSlat', part(p, 0, FENCE_SLAT.y, 0, FENCE_SLAT.w, FENCE_SLAT.w, FENCE_SLAT.len, tilt(FENCE_SLAT.tilt)), propIndex);
     } else if (p.kind === 'bale') {
-      add('bale', part(p, 0, 0.75, 0, 1, 1, 1, lying));
+      add('bale', part(p, 0, BALE_RADIUS, 0, 1, 1, 1, lying), propIndex);
     } else if (p.kind === 'pylon') {
       add('pylon', part(p, 0, 0, 0, 1, 1, 1));
       add('steel', part(p, 0, 15, 0, 0.4, 0.5, 12));
@@ -239,7 +239,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
   for (const [key, list] of Object.entries(mats)) {
     const mesh = instances(look[key]![0], look[key]![1], list, key !== 'fenceSlat' && key !== 'pane');
     if (key === 'pane') (mesh.material as THREE.MeshToonMaterial).emissive.set(0xffb45a).multiplyScalar(1.6);
-    if (key === 'fencePost' || key === 'fenceSlat') {
+    if (key === 'fencePost' || key === 'fenceSlat' || key === 'bale') {
       mesh.userData.fallKind = key;
       mesh.userData.fallIds = propIds[key];
     }

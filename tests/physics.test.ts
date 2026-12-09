@@ -368,6 +368,41 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('fence: breaks on a hard hit only', ok, `70° at 20 m/s: ${steep.broken} parts, through at ${steep.speed.toFixed(1)} m/s, furthest ${steep.spread.toFixed(1)} m · 12°: ${glance.broken} parts, ${glance.speed.toFixed(1)} m/s · 70° at 5 m/s: ${slow.broken} parts, ${slow.through ? 'through' : 'stopped'}`);
 }
 
+// 8e. A silage bale is shoved away: a fast hit dents the car and sends the bale sliding, a slow one just pushes it.
+{
+  const stage = new Stage({ ...STAGE_SKOGSBERG, landmarks: [{ kind: 'field', side: 1, from: 200, to: 600 }] });
+  const barriers = new Barriers(stage);
+  const bales = stage.props.filter((p) => p.kind === 'bale');
+  const bale = bales[0]!;
+  const road = stage.poseAt(stage.project(bale.x, bale.z).s);
+  const h = Math.atan2(bale.x - road.x, bale.z - road.z);
+  const shove = (speed: number, from: number) => {
+    barriers.reset();
+    const car = makeCar(stage, 'gravel');
+    car.reset(bale.x - Math.sin(h) * from, bale.z - Math.cos(h) * from, h, speed);
+    let before = 0;
+    let after = 0;
+    let n = 0;
+    // Only the hit: then the car stands still (past the bale lie more fields and the forest) while the bale settles.
+    run(car, 1.2, () => idle, () => {
+      const v = car.speed;
+      barriers.update(car, DT);
+      if (barriers.fallen.length && !before) before = v;
+      if (before && ++n === 24) after = car.speed;
+    });
+    const damage = car.damage.front + car.damage.left + car.damage.right;
+    for (let t = 0; t < 8; t += DT) barriers.update(car, DT);
+    const b = barriers.fallen.find((p) => p.kind === 'bale' && p.id === stage.props.indexOf(bale));
+    const moved = b ? Math.hypot(b.pos.x - bale.x, b.pos.z - bale.z) : 0;
+    const lying = b ? b.pos.y - stage.heightAt(b.pos.x, b.pos.z) : 0;
+    return { loss: before ? 1 - after / before : 0, moved, lying, settled: barriers.fallen.every((p) => p.resting), damage };
+  };
+  const fast = shove(15, 8);
+  const slow = shove(3, 3);
+  const ok = bales.length > 0 && fast.loss > 0.15 && fast.loss < 0.5 && fast.moved > 5 && fast.moved < 30 && fast.damage > 0.05 && fast.damage < 0.6 && Math.abs(fast.lying - 0.75) < 0.05 && fast.settled && slow.moved > 0.2 && slow.moved < 4 && slow.damage === 0;
+  check('bale: shoved away, dents the car', ok, `15 m/s: speed loss ${(fast.loss * 100).toFixed(0)} %, bale ${fast.moved.toFixed(1)} m away, damage ${(fast.damage * 100).toFixed(0)} % · 3 m/s: bale ${slow.moved.toFixed(1)} m, damage ${(slow.damage * 100).toFixed(0)} %`);
+}
+
 // 7b. A fence along the road: a glancing hit slides along it, a steep one stops the car.
 {
   const fenceRun = (deg: number) => {

@@ -580,8 +580,8 @@ export class Stage extends World {
           for (let k = 0; k < n; k++) {
             const p = this.beside(s + k * 1.7, off + (r() - 0.5) * 1.5);
             if (!free(p.x, p.z, 9)) continue;
+            // No collision post: Barriers pushes the bales around.
             this.props.push({ kind: 'bale', x: p.x, z: p.z, y: this.heightAt(p.x, p.z), yaw: r() * Math.PI });
-            hidden(p.x, p.z, 0.75);
           }
         }
       } else if (lm.kind === 'power') {

@@ -30,7 +30,7 @@ export interface Trunk {
   scale: number;
   /** Height for the graphics, if it differs from `scale`: 1 = a tree TREE_TOP m tall. */
   tall?: number;
-  /** Collision only: a post, rail or bale drawn separately, not a tree. */
+  /** Collision only: a post or rail drawn separately, not a tree. */
   hidden?: boolean;
   /** Heading of the fence or rail this post belongs to: it pushes straight out from the line so the car slides along it. */
   line?: number;

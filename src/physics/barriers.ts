@@ -33,6 +33,16 @@ const FENCE_MASS = 15;
 const FENCE_BREAK = 7;
 /** How far ahead of the body a fence post is checked, so it breaks before the collision bounces the car off it. */
 const FENCE_REACH = 0.4;
+/**
+ * A round silage bale (stage props of kind 'bale'), lying on its side as drawn in landmarks.ts: heavy enough to dent
+ * the car, light enough to be shoved away. Bales and the car bump each other with this restitution.
+ */
+export const BALE_RADIUS = 0.75;
+const BALE_LENGTH = 1.25;
+const BALE_MASS = 300;
+const BALE_BOUNCE = 0.3;
+/** The hay gives, so only a knock above this impulse (N s, about 5 m/s) dents the car. */
+const BALE_SOFT = 1500;
 
 export interface BarrierPart {
   size: Vector3;
@@ -46,10 +56,13 @@ export interface BarrierPart {
 }
 
 /** A part in flight: a barrier part, or a knocked-over edge post or fence part. */
-type Flying = Pick<BarrierPart, 'size' | 'pos' | 'quat' | 'vel' | 'spin' | 'resting'>;
+type Flying = Pick<BarrierPart, 'size' | 'pos' | 'quat' | 'vel' | 'spin' | 'resting'> & {
+  /** Height of its centre above the ground when lying there, if not half its thinnest side (a bale on its round side). */
+  rest?: number;
+};
 
 /** What a fallen part was: `id` is the index in stage.poles for a pole, in stage.props for the fence parts. */
-export type FallenKind = 'pole' | 'fencePost' | 'fenceSlat';
+export type FallenKind = 'pole' | 'fencePost' | 'fenceSlat' | 'bale';
 
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 const addToGrid = (grid: Map<number, number[]>, x: number, z: number, i: number) => {
@@ -60,6 +73,7 @@ const addToGrid = (grid: Map<number, number[]>, x: number, z: number, i: number)
 };
 const UP = new Vector3(0, 1, 0);
 const ACROSS = new Vector3(1, 0, 0);
+const ALONG = new Vector3(0, 0, 1);
 
 const tmpP = new Vector3();
 const tmpR = new Vector3();
@@ -67,6 +81,8 @@ const tmpJ = new Vector3();
 const tmpV = new Vector3();
 const tmpQ = new Quaternion();
 const tmpAxis = new Vector3();
+const tmpC = new Vector3();
+const tmpN = new Vector3();
 
 /** A thrown part's start: the car's velocity scaled by k, some lift and a random spread and spin. */
 function thrown(v: Vector3, k: number, lift: number, spread: number, spin: number): Pick<Flying, 'vel' | 'spin' | 'resting'> {
@@ -90,11 +106,15 @@ export class Barriers {
   private poleDown: Uint8Array;
   private poleGrid = new Map<number, number[]>();
   private fenceGrid = new Map<number, number[]>();
+  private baleGrid = new Map<number, number[]>();
+  /** The bales that have been touched, by index in stage.props; they are in `fallen` and move from there. */
+  private bales = new Map<number, Flying & { kind: FallenKind; id: number }>();
 
   constructor(private stage: Stage) {
     this.poleDown = new Uint8Array(stage.poles.length);
     stage.poles.forEach((p, i) => addToGrid(this.poleGrid, p.x, p.z, i));
     stage.props.forEach((p, i) => p.kind === 'fence' && p.trunk && addToGrid(this.fenceGrid, p.x, p.z, i));
+    stage.props.forEach((p, i) => p.kind === 'bale' && addToGrid(this.baleGrid, p.x, p.z, i));
     for (const r of stage.barriers) {
       const from = this.parts.length;
       const rot = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), r.yaw);
@@ -124,6 +144,7 @@ export class Barriers {
     this.poleDown.fill(0);
     for (const p of this.stage.props) if (p.trunk) p.trunk.broken = false;
     this.fallen.length = 0;
+    this.bales.clear();
   }
 
   /** One physics step: hits from the car and parts in the air. */
@@ -152,7 +173,16 @@ export class Barriers {
       for (let j = cz - 1; j <= cz + 1; j++) {
         for (const k of this.poleGrid.get(cellKey(i, j)) ?? []) if (!this.poleDown[k]) this.hitPole(k, car);
         for (const k of this.fenceGrid.get(cellKey(i, j)) ?? []) this.hitFence(k, car);
+        for (const k of this.baleGrid.get(cellKey(i, j)) ?? []) if (!this.bales.has(k)) this.bumpBale(k, car);
       }
+    // The moving bales: against the car wherever they have got to, and against each other.
+    for (const [k, bale] of this.bales) {
+      this.bumpBale(k, car);
+      if (bale.resting) continue;
+      const bx = Math.floor(bale.pos.x / CELL);
+      const bz = Math.floor(bale.pos.z / CELL);
+      for (let i = bx - 1; i <= bx + 1; i++) for (let j = bz - 1; j <= bz + 1; j++) for (const o of this.baleGrid.get(cellKey(i, j)) ?? []) if (o !== k) this.baleOnBale(bale, o);
+    }
 
     for (const p of this.parts) this.fly(p, dt);
     for (const p of this.fallen) this.fly(p, dt);
@@ -220,6 +250,84 @@ export class Barriers {
     );
   }
 
+  /** The bale's centre: where it lies, or where it has been shoved to. */
+  private baleAt(k: number, out: Vector3) {
+    const moved = this.bales.get(k);
+    if (moved) return out.copy(moved.pos);
+    const p = this.stage.props[k]!;
+    return out.set(p.x, p.y + BALE_RADIUS, p.z);
+  }
+
+  /** The bale as a moving part, put in `fallen` the first time it is touched. */
+  private bale(k: number) {
+    let b = this.bales.get(k);
+    if (!b) {
+      const p = this.stage.props[k]!;
+      // As drawn: a cylinder with its axis along y, laid on its side about z, then turned by the yaw.
+      const quat = new Quaternion().setFromAxisAngle(UP, p.yaw).multiply(new Quaternion().setFromAxisAngle(ALONG, Math.PI / 2));
+      b = { kind: 'bale', id: k, size: new Vector3(BALE_RADIUS * 2, BALE_LENGTH, BALE_RADIUS * 2), rest: BALE_RADIUS, pos: this.baleAt(k, new Vector3()), quat, vel: new Vector3(), spin: new Vector3(), resting: true };
+      this.bales.set(k, b);
+      this.fallen.push(b);
+    }
+    return b;
+  }
+
+  /** The car against a bale, seen from above as the body's rectangle against a circle: both bounce, the car takes the knock. */
+  private bumpBale(k: number, car: Car) {
+    const c = this.baleAt(k, tmpC);
+    const b = car.params.body;
+    if (car.pos.y + b.bottomY > c.y + BALE_RADIUS) return;
+    const cz = b.centerZ ?? 0;
+    tmpV.set(c.x - car.pos.x, 0, c.z - car.pos.z).applyQuaternion(car.quatInv);
+    const px = Math.min(b.halfX, Math.max(-b.halfX, tmpV.x));
+    const pz = Math.min(b.halfZ, Math.max(-b.halfZ, tmpV.z - cz)) + cz;
+    const d = Math.hypot(tmpV.x - px, tmpV.z - pz);
+    if (d >= BALE_RADIUS) return;
+    // The normal from the body towards the bale; straight ahead or back if its centre is inside the body.
+    if (d > 1e-6) tmpN.set((tmpV.x - px) / d, 0, (tmpV.z - pz) / d);
+    else tmpN.set(0, 0, Math.sign(tmpV.z - cz) || 1);
+    tmpR.set(px, (b.bottomY + b.topY) / 2, pz).applyQuaternion(car.quat);
+    tmpN.applyQuaternion(car.quat).setY(0).normalize();
+    const bale = this.bale(k);
+    bale.pos.addScaledVector(tmpN, BALE_RADIUS - d);
+    const vRel = car.pointVelocity(tmpR, tmpP).dot(tmpN) - bale.vel.dot(tmpN);
+    if (vRel <= 0) return;
+    const j = ((1 + BALE_BOUNCE) * vRel * BALE_MASS * car.params.mass) / (BALE_MASS + car.params.mass);
+    car.applyImpulse(tmpJ.copy(tmpN).multiplyScalar(-j), tmpR);
+    this.dent(car, tmpR, tmpJ, BALE_SOFT);
+    bale.vel.addScaledVector(tmpN, j / BALE_MASS);
+    bale.spin.y += (Math.random() - 0.5) * vRel * 0.3;
+    bale.resting = false;
+  }
+
+  /** A moving bale against another one, the same mass: they bounce off each other. */
+  private baleOnBale(a: Flying, k: number) {
+    const c = this.baleAt(k, tmpC);
+    tmpN.set(c.x - a.pos.x, 0, c.z - a.pos.z);
+    const d = tmpN.length();
+    if (d >= BALE_RADIUS * 2 || d < 1e-6 || Math.abs(c.y - a.pos.y) > BALE_RADIUS * 2) return;
+    tmpN.divideScalar(d);
+    const b = this.bale(k);
+    a.pos.addScaledVector(tmpN, -(BALE_RADIUS * 2 - d) / 2);
+    b.pos.addScaledVector(tmpN, (BALE_RADIUS * 2 - d) / 2);
+    const vRel = a.vel.dot(tmpN) - b.vel.dot(tmpN);
+    if (vRel <= 0) return;
+    const dv = ((1 + BALE_BOUNCE) * vRel) / 2;
+    a.vel.addScaledVector(tmpN, -dv);
+    b.vel.addScaledVector(tmpN, dv);
+    b.resting = false;
+  }
+
+  /** Damage from an impulse J on the car at r (world, relative to the car), if it is a hard knock. */
+  private dent(car: Car, r: Vector3, J: Vector3, min = 250) {
+    const impulse = J.length();
+    if (impulse < min) return;
+    const inv = car.quat.clone().invert();
+    const local = r.clone().applyQuaternion(inv);
+    car.damageEvents.push({ local, normal: J.clone().normalize().applyQuaternion(inv), impulse, kind: 'object' });
+    car.registerDamage(local, impulse, 'object', false);
+  }
+
   /**
    * A perfectly inelastic hit at `at` along the car's motion: the car gives a mass of `mass` its velocity,
    * and takes damage if that is a hard knock. Returns the car's velocity there.
@@ -231,13 +339,7 @@ export class Barriers {
     tmpJ.copy(v).multiplyScalar((-mass * m) / (mass + m));
     tmpJ.y = 0;
     car.applyImpulse(tmpJ, tmpR);
-    const impulse = tmpJ.length();
-    if (impulse >= 250) {
-      const inv = car.quat.clone().invert();
-      const local = tmpR.clone().applyQuaternion(inv);
-      car.damageEvents.push({ local, normal: tmpJ.clone().normalize().applyQuaternion(inv), impulse, kind: 'object' });
-      car.registerDamage(local, impulse, 'object', false);
-    }
+    this.dent(car, tmpR, tmpJ);
     return v;
   }
 
@@ -249,7 +351,7 @@ export class Barriers {
     p.pos.addScaledVector(p.vel, dt);
     const w = p.spin.length();
     if (w > 1e-4) p.quat.premultiply(tmpQ.setFromAxisAngle(tmpAxis.copy(p.spin).divideScalar(w), w * dt));
-    const ground = this.stage.heightAt(p.pos.x, p.pos.z) + Math.min(p.size.x, p.size.y, p.size.z) / 2;
+    const ground = this.stage.heightAt(p.pos.x, p.pos.z) + (p.rest ?? Math.min(p.size.x, p.size.y, p.size.z) / 2);
     if (p.pos.y < ground) {
       p.pos.y = ground;
       // Coulomb friction: the ground's normal impulse (a bounce, or carrying the weight while sliding) brakes the part.
