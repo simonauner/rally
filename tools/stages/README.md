@@ -140,6 +140,24 @@ folders: `<stage>/map.osm` where the `osm` step left one, else what it fetched t
 (`roadside.json`) or, when Overpass is down, the OSM API in tiles (`tile_*.osm`). Keep downloads in that folder, so a
 new worktree doesn't fetch them again.
 
+## The ground beside the road
+
+`ground.py` takes the real ground from Lantmäteriet's terrain model for each part, in the part's frame (fitted as for
+the houses): every 5 m out to 50 m from the road, where the cars drive, and every 20 m out to 260 m, as far as one
+sees, each value the mean of the 1 m pixels over the cell. The game eases from the road's own height into it over the
+first 20 m beside the road, so the road keeps its ditches and the map's few metres of misfit don't show; beyond 260 m,
+and on parts without the data, it makes up banks and hills as before.
+
+```sh
+LM_USER=… LM_PASS=… python3 -I tools/stages/ground.py [stages...]
+```
+
+It writes `src/physics/real/ground/<stage>.ts`, one per stage folder, which the game fetches when it builds a stage
+with those parts, and `src/physics/real/ground.ts`, which says which file holds each part.
+
+The model's blocks are kept in `$RALLY_GEO/dtm` (`~/Documents/rally/geo/dtm`), about 1 MB each; without the login it
+uses only the blocks already there, and leaves out a grid that lacks more than 5 % of its cells.
+
 ## Forest density
 
 `forest.py` samples the crown cover (the vegetation ratio in Skogsstyrelsen's and SLU's Skogliga grunddata, from
