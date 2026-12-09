@@ -696,19 +696,26 @@ function buildRoadRibbons(stage: Stage, ringY: (x: number, z: number) => number 
         const z = p[i]!.z + dz * len * (k / n);
         const hit = stage.project(x, z);
         // From a little inside the corridor, on its ground, so the ribbon covers the corridor's stepped edge.
-        const y = hit.d < STAGE_CORRIDOR - 4 || !keep(hit.s) ? null : hit.d < STAGE_CORRIDOR ? stage.heightAt(x, z) : ringY(x, z);
-        if (y === null) {
+        if (hit.d < STAGE_CORRIDOR - 4 || !keep(hit.s) || (hit.d >= STAGE_CORRIDOR && ringY(x, z) === null)) {
           prev = false;
           continue;
         }
-        const top = (hit.d < STAGE_CORRIDOR ? y : Math.max(y, stage.outerHeight(x, z, Math.round(hit.s), hit.d).y)) + 0.08;
-        // Across the road from its left: the verge, the road, the verge, the verge's outer edge a little lower.
-        for (const [off, lift, col] of [[sp.width / 2 + 1.3, -0.05, verge], [sp.width / 2, 0, c], [-sp.width / 2, 0, c], [-sp.width / 2 - 1.3, -0.05, verge]] as const) {
-          positions.push(x + dz * off, top + lift, z - dx * off);
+        // Across the road from its left: the verge, the road's edge, its middle, its edge, the verge, the verges' outer
+        // edges a little lower. Each vertex on whichever ground is higher there and halfway to its neighbours, so the
+        // ground never shows through where it slopes or folds across the road.
+        const row = [[sp.width / 2 + 1.3, -0.05, verge], [sp.width / 2, 0, c], [0, 0, c], [-sp.width / 2, 0, c], [-sp.width / 2 - 1.3, -0.05, verge]] as const;
+        const ground = (off: number) => {
+          const gx = x + dz * off;
+          const gz = z - dx * off;
+          return Math.max(ringY(gx, gz) ?? -Infinity, stage.sceneryHeightAt(gx, gz));
+        };
+        row.forEach(([off, lift, col], n) => {
+          const y = Math.max(ground(off), ...[row[n - 1], row[n + 1]].filter((o) => o).map((o) => ground((off + o![0]) / 2)));
+          positions.push(x + dz * off, y + 0.08 + lift, z - dx * off);
           colors.push(col.r, col.g, col.b);
-        }
-        const v = positions.length / 3 - 4;
-        if (prev) for (let k = 0; k < 3; k++) idx.push(v - 4 + k, v - 3 + k, v + k, v + k, v - 3 + k, v + 1 + k);
+        });
+        const v = positions.length / 3 - 5;
+        if (prev) for (let k = 0; k < 4; k++) idx.push(v - 5 + k, v - 4 + k, v + k, v + k, v - 4 + k, v + 1 + k);
         prev = true;
       }
     }
