@@ -849,7 +849,7 @@ export const REAL_RUNOUT = FINISH_MARGIN + RUNOUT_EXTRA;
 
 export const FOREST_CREDIT = ' · skogsdata Skogliga grunddata, Skogsstyrelsen/SLU, och SLU Skogskarta';
 /** Per row: the cover at each offset left and right, then the tree height, the broadleaved share and the pines' share, each left and right. */
-const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
+export const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
 
 /** The forest row nearest s m along the road, clamped to the data. */
 function forestRow(forest: string, s: number): string {

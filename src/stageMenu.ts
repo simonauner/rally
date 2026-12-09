@@ -6,7 +6,8 @@ import { decimal, t, tn } from './i18n';
 import { CHAMPIONSHIP_IMAGES, stageImage } from './images';
 import { showMenu } from './menu';
 import { STAGE_LENGTHS } from './physics/real/lengths';
-import { FULL_STAGES, STAGES, START_S, surfaceShares, type Light, type StageDef } from './physics/stage';
+import { FOREST_OFFSETS, FOREST_STEP } from './physics/real/forest';
+import { FOREST_ROW, FULL_STAGES, STAGES, START_S, surfaceShares, type Light, type StageDef } from './physics/stage';
 import { SURFACES, type SurfaceId } from './physics/surfaces';
 import { WEATHER_NAMES, type Weather } from './physics/weather';
 import { loadRecord } from './records';
@@ -111,6 +112,27 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
 
 const MAP_COLORS: Record<SurfaceId, string> = { asphalt: '#9aa4b0', gravel: '#d9a55b', mud: '#8a5a2b', snow: '#7fa8d6', snowbank: '#7fa8d6', water: '#2fb8d8' };
 
+/** The band beside the road on the map: what lies closest to it on each side. */
+const BAND_COLORS = { lake: '#3d8fd1', bog: '#9a8f5c', field: '#d6cc6e', clearcut: '#b3b86f', forest: '#2f6e3a', open: '#88a85a' };
+type Band = keyof typeof BAND_COLORS;
+
+/** What lies beside the road at s on `side` (1 left, -1 right): a lake, bog, field or clear-cut from the map data, else forest or open ground from the crown cover. */
+function bandAt(def: StageDef, s: number, side: 1 | -1): Band | null {
+  let hit: Band | null = null;
+  for (const lm of def.landmarks ?? []) {
+    if (lm.side !== side || s < lm.from || s > lm.to) continue;
+    const kind = lm.kind === 'farm' ? 'field' : lm.kind;
+    if (kind in BAND_COLORS && hit !== 'lake') hit = kind as Band;
+  }
+  if (hit) return hit;
+  const f = def.forest;
+  if (!f) return null;
+  const row = Math.min(f.length / FOREST_ROW - 1, Math.max(0, Math.round(s / FOREST_STEP))) * FOREST_ROW + (side > 0 ? 0 : FOREST_OFFSETS.length);
+  // The cover 10-50 m out: what a driver sees beside the road.
+  const cover = [0, 1, 2].reduce((sum, i) => sum + (f.charCodeAt(row + i) - 97) / 25, 0) / 3;
+  return cover > 0.35 ? 'forest' : 'open';
+}
+
 /** Distance along the stage's points (every 20 m) to each point, and the driven length. */
 function stageAlong(def: StageDef) {
   const pts = def.points;
@@ -147,9 +169,32 @@ export function stageMapHtml(def: StageDef): string {
     }
   }
   const sw = Math.max(maxX - minX, maxZ - minZ) / 60;
-  const pad = sw * 1.5; // fits the start/finish marker (r = 1.3 sw)
+  const bw = sw * 1.4;
+  const pad = sw * 0.5 + bw; // fits the band and the start/finish marker (r = 1.3 sw)
+  // The point `off` to the left of the road at s; mirrored, left of the direction (dx, dz) is (dz, -dx).
+  const beside = (s: number, off: number) => {
+    const [p, q, c] = [point(Math.max(START_S, s - 2)), point(Math.min(end, s + 2)), point(s)];
+    const d = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+    return xy({ x: c.x + (off * (q.z - p.z)) / d, z: c.z - (off * (q.x - p.x)) / d });
+  };
+  // The bands, one line per stretch of the same kind; each sample's kind applies up to the next sample.
+  const samples: number[] = [];
+  for (let s = START_S; s < end; s += 15) samples.push(s);
+  samples.push(end);
+  const bands: string[] = [];
+  for (const side of [1, -1] as const) {
+    const kinds = samples.slice(0, -1).map((s) => bandAt(def, s, side));
+    for (let i = 0, j = 0; i < kinds.length; i = j + 1) {
+      for (j = i; j + 1 < kinds.length && kinds[j + 1] === kinds[i]; ) j++;
+      const off = side * (sw * 0.5 + bw * 0.5);
+      if (kinds[i]) bands.push(`<polyline points="${samples.slice(i, j + 2).map((s) => beside(s, off)).join(' ')}" stroke="${BAND_COLORS[kinds[i]!]}"/>`);
+    }
+  }
+  const houses = (def.houses ?? []).map((h) => `<rect x="${(-h.x - sw * 0.35).toFixed(0)}" y="${(-h.z - sw * 0.35).toFixed(0)}" width="${(sw * 0.7).toFixed(0)}" height="${(sw * 0.7).toFixed(0)}"/>`);
   const dot = (p: { x: number; z: number }, c: string) => `<circle cx="${p.x.toFixed(0)}" cy="${p.z.toFixed(0)}" r="${(sw * 1.3).toFixed(1)}" fill="${c}"/>`;
   return `<svg viewBox="${minX - pad} ${minZ - pad} ${maxX - minX + 2 * pad} ${maxZ - minZ + 2 * pad}" class="map">
+    <g fill="none" stroke-width="${bw.toFixed(1)}" stroke-linejoin="round" opacity="0.8">${bands.join('')}</g>
+    <g fill="#c4553e">${houses.join('')}</g>
     <g fill="none" stroke-width="${sw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round">${lines.join('')}</g>
     ${dot(path[0]!, '#4caf50')}${dot(path[path.length - 1]!, '#e53935')}
   </svg>`;
