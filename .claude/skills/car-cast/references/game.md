@@ -116,7 +116,7 @@ When the car's .blend becomes the cast one:
 
 Only when the user asks. Then, as the repo's rules say:
 
-- Run `npm run typecheck`, `test:physics`, `test:account`, `test:career`, `test:free`, `test:party` first.
+- Run `npm run typecheck`, `test:physics`, `test:account`, `test:career`, `test:custom`, `test:party` first.
 - Self-contained commits in the order a reviewer reads them: shared tools if you changed any (each change its own
   commit), the recipe, the car's .blend and the game's model, physics or body shape if they moved, housekeeping.
   English, no real car names, the co-author line the session asks for.

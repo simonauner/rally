@@ -3,6 +3,8 @@
 The scripts that build `src/physics/real/*.ts` from the rally's stage maps or GPS tracking lines, OpenStreetMap and
 Lantmäteriet's laser-scanned terrain model.
 Python 3 without extra packages; `sips` (macOS) reads the map images.
+`src/custom/build.ts` ports the route, `widths.py`, `cap_grade.py`, `lidar.py`, `forest.py` and `landmarks.py` steps
+for players' own stages (see "Own stages" in the main README): change it with them.
 
 Each special stage has a folder with:
 

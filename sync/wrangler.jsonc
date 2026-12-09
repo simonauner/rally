@@ -8,21 +8,31 @@
       { "name": "ACCOUNTS", "class_name": "Account" },
       { "name": "WEEKLY", "class_name": "Weekly" },
       { "name": "ROOMS", "class_name": "Room" },
+      { "name": "STAGES", "class_name": "CustomStages" },
     ],
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Account"] },
     { "tag": "v2", "new_sqlite_classes": ["Weekly"] },
     { "tag": "v3", "new_sqlite_classes": ["Room"] },
+    { "tag": "v4", "new_sqlite_classes": ["CustomStages"] },
   ],
   // Requests per IP address, for the whole API. The game sends a few a minute, and players behind one address share
   // them. It slows down a script that makes up accounts or leaderboard rows, but does not stop one: Cloudflare counts
   // per location and not exactly.
-  "ratelimits": [{ "name": "REQUESTS", "namespace_id": "731001", "simple": { "limit": 120, "period": 60 } }],
+  "ratelimits": [
+    { "name": "REQUESTS", "namespace_id": "731001", "simple": { "limit": 120, "period": 60 } },
+    // Range requests for the map data while an own stage is built (/v1/data/), per build ticket instead of per
+    // address: a build reads a few hundred pieces of the forest maps and the terrain model.
+    { "name": "DATA", "namespace_id": "731002", "simple": { "limit": 1500, "period": 60 } },
+  ],
   "vars": {
     // Comma-separated origins allowed to call the API (without path). The game is on GitHub Pages,
     // which redirects simonauner.github.io to the custom domain www.auner.se.
     "ALLOWED_ORIGINS": "https://www.auner.se,https://simonauner.github.io",
   },
+  // Secrets, set with `wrangler secret put`: LM_USER and LM_PASS, a Geotorget login with Lantmäteriet's
+  // Markhöjdmodell ordered (free), for the laser heights of own stages. Without them own stages get their heights from
+  // the coarser terrain tiles.
   "observability": { "enabled": true },
 }

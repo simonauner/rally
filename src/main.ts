@@ -41,6 +41,7 @@ import { generateNotes, NoteCaller } from './physics/pacenotes';
 import { StageTimer } from './physics/timing';
 import type { StageRecord } from './account/protocol';
 import { loadGhosts, loadRecord, saveRecord } from './records';
+import { loadStage } from './custom/client';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
 import { formatMoney, tierOf } from './career/career';
@@ -207,6 +208,28 @@ async function main() {
   type MainChoice = 'stage' | 'test' | 'settings' | 'controls' | 'account' | 'career' | 'weekly' | 'party';
   /** ?etapp=<name>: free driving on that stage without the stage menu, even if its championship is locked (for testing). */
   let namedStage = [...STAGES, ...FULL_STAGES].find((s) => s.name === query.get('etapp'));
+  /**
+   * ?egen=<id>: a player's own stage (src/custom/) by its shared link, driven like ?etapp. ?bygg builds one on the map
+   * first (?bygg=lat,lon opens the map there); it is reached only by that address, not from the menus.
+   */
+  if (syncAvailable && (query.has('bygg') || query.has('egen'))) {
+    const [lat, lon] = (query.get('bygg') ?? '').split(',').map(Number);
+    const at: [number, number] | undefined = Number.isFinite(lat) && Number.isFinite(lon) && query.get('bygg') ? [lat!, lon!] : undefined;
+    const id = query.get('egen') || (await (await import('./custom/builder')).buildStagePage(at));
+    namedStage = await loadStage(id).catch((e: unknown) => {
+      console.warn('Own stage', e);
+      return undefined;
+    });
+    if (!namedStage) {
+      history.replaceState(null, '', location.pathname + (forceWebGL ? '?webgl' : ''));
+      await showMenu({
+        title: t('Sträckan finns inte', "The stage doesn't exist"),
+        body: t('Länken pekar inte på någon sträcka, eller så går servern inte att nå just nu.', "The link doesn't lead to a stage, or the server can't be reached right now."),
+        items: [{ label: t('Till huvudmenyn', 'To the main menu'), value: true }],
+        solid: true,
+      });
+    }
+  }
   /**
    * ?at=<metres> (dev server only): the car stands that far along the stage with no car or tyre menu, pan or countdown,
    * to take pictures. ?car=<part of its name> picks the car, and ?cam=x,y,z[,x,y,z] fixes the camera at that offset from

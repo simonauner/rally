@@ -1,0 +1,124 @@
+/**
+ * A player's own stage as the sync server stores it and the game drives it: built in the browser (builder.ts), saved
+ * with POST /v1/stages and fetched with GET /v1/stages/<id>. Shared by the game and the server (sync/), which checks
+ * every stage it is sent with parseCustomStage().
+ */
+import { FOREST_OFFSETS } from '../physics/real/forest';
+import { FOREST_CREDIT, REAL_RUNOUT, withRunout, type Landmark, type Light, type StageDef } from '../physics/stage';
+import type { SurfaceId } from '../physics/surfaces';
+import type { LatLon } from './geo';
+
+export type Season = 'summer' | 'autumn' | 'winter';
+
+export interface CustomStage {
+  /** The format's version. */
+  v: 1;
+  name: string;
+  season: Season;
+  light: Light;
+  /** Where the stage starts and finishes on Earth. */
+  start: LatLon;
+  finish: LatLon;
+  /** The centre line every 20 m: [x west, z north, y height above the start, width], in metres from the start. */
+  road: [number, number, number, number][];
+  /** One letter per road point: a tarmac, g gravel (snow in winter). */
+  surfaces: string;
+  /** Crossing roads, 80 m each, in the road's frame. */
+  spurs: { x: number; z: number }[][];
+  landmarks: Landmark[];
+  /** The forest along the road in real/forest.ts's format, or absent outside the forest data. */
+  forest?: string;
+  /** Heights from Lantmäteriet's laser scan; otherwise from the coarser terrain tiles. */
+  lidar: boolean;
+}
+
+/** A stage's id on the server. */
+export const STAGE_ID = /^[a-z2-9]{10}$/;
+export const isStageId = (v: unknown): v is string => typeof v === 'string' && STAGE_ID.test(v);
+const ID_LETTERS = 'abcdefghijkmnpqrstuvwxyz23456789';
+export const newStageId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => ID_LETTERS[b % ID_LETTERS.length]).join('');
+
+/** A stage name: letters, digits, spaces and a few marks, 1–40 characters. */
+export const STAGE_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .,'’()&–-]{0,39}$/u;
+
+/** The shortest and longest own stage (m along the road), checked when built and again by the server. */
+export const MIN_LENGTH = 1000;
+export const MAX_LENGTH = 10000;
+/** The points' spacing (m): 20 m, and a little less where the corners were eased. */
+const MAX_SPACING = 25;
+/** Limits that no stage from the builder reaches. */
+const MAX_POINTS = Math.ceil(MAX_LENGTH / 20) + 2;
+const MAX_SPURS = 400;
+const MAX_LANDMARKS = 800;
+const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
+const LANDMARK_KINDS = new Set<Landmark['kind']>(['field', 'farm', 'lake', 'bog', 'clearcut', 'power', 'bridge', 'crest']);
+const LIGHTS = new Set<Light>(['day', 'dawn', 'dusk', 'night']);
+const SEASONS = new Set<Season>(['summer', 'autumn', 'winter']);
+
+const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+const latLon = (v: unknown): v is LatLon => typeof v === 'object' && v !== null && num((v as LatLon).lat, -90, 90) && num((v as LatLon).lon, -180, 180);
+const xz = (v: unknown): v is { x: number; z: number } => typeof v === 'object' && v !== null && num((v as { x: number }).x, -40000, 40000) && num((v as { z: number }).z, -40000, 40000);
+
+/** The stage if `input` is a valid one, with only its known fields; otherwise null. */
+export function parseCustomStage(input: unknown): CustomStage | null {
+  if (typeof input !== 'object' || input === null) return null;
+  const s = input as Record<string, unknown>;
+  if (s.v !== 1 || typeof s.name !== 'string' || !STAGE_NAME.test(s.name)) return null;
+  if (!SEASONS.has(s.season as Season) || !LIGHTS.has(s.light as Light) || !latLon(s.start) || !latLon(s.finish) || typeof s.lidar !== 'boolean') return null;
+  const road = s.road;
+  if (!Array.isArray(road) || road.length < 2 || road.length > MAX_POINTS) return null;
+  if (!road.every((p) => Array.isArray(p) && p.length === 4 && num(p[0], -40000, 40000) && num(p[1], -40000, 40000) && num(p[2], -2000, 2000) && num(p[3], 3, 14))) return null;
+  let length = 0;
+  for (let i = 1; i < road.length; i++) {
+    const d = Math.hypot(road[i][0] - road[i - 1][0], road[i][1] - road[i - 1][1]);
+    if (d > MAX_SPACING) return null;
+    length += d;
+  }
+  // The centre line ends up to one step short of the route, and the easing shortens it a little.
+  if (length < MIN_LENGTH - 60 || length > MAX_LENGTH) return null;
+  if (typeof s.surfaces !== 'string' || s.surfaces.length !== road.length || !/^[ag]*$/.test(s.surfaces)) return null;
+  const spurs = s.spurs;
+  if (!Array.isArray(spurs) || spurs.length > MAX_SPURS || !spurs.every((sp) => Array.isArray(sp) && sp.length >= 2 && sp.length <= 40 && sp.every(xz))) return null;
+  const landmarks = s.landmarks;
+  if (
+    !Array.isArray(landmarks) ||
+    landmarks.length > MAX_LANDMARKS ||
+    !landmarks.every((l) => typeof l === 'object' && l !== null && LANDMARK_KINDS.has(l.kind) && [-1, 0, 1].includes(l.side) && num(l.from, 0, 30000) && num(l.to, l.from, 30000))
+  )
+    return null;
+  if (s.forest !== undefined && (typeof s.forest !== 'string' || s.forest.length % FOREST_ROW !== 0 || s.forest.length > FOREST_ROW * 800 || !/^[a-z]*$/.test(s.forest))) return null;
+  return {
+    v: 1,
+    name: s.name,
+    season: s.season as Season,
+    light: s.light as Light,
+    start: { lat: s.start.lat, lon: s.start.lon },
+    finish: { lat: s.finish.lat, lon: s.finish.lon },
+    road: road.map((p) => [p[0], p[1], p[2], p[3]] as [number, number, number, number]),
+    surfaces: s.surfaces,
+    spurs: spurs.map((sp: { x: number; z: number }[]) => sp.map((p) => ({ x: p.x, z: p.z }))),
+    landmarks: landmarks.map((l: Landmark) => ({ kind: l.kind, side: l.side, from: l.from, to: l.to })),
+    ...(s.forest ? { forest: s.forest } : {}),
+    lidar: s.lidar,
+  };
+}
+
+/** The stage the game drives from an own stage with the id it has on the server. */
+export function toStageDef(c: CustomStage, id: string): StageDef {
+  const surfaceAt = (i: number): SurfaceId => (c.season === 'winter' ? 'snow' : c.surfaces[Math.min(i, c.surfaces.length - 1)] === 'a' ? 'asphalt' : 'gravel');
+  const elevation = c.lidar ? 'höjd © Lantmäteriet (CC BY 4.0)' : 'höjd Terrain Tiles (Mapzen, AWS)';
+  return {
+    name: c.name,
+    id,
+    version: '1.0.0',
+    recordsSince: '1.0.0',
+    ...(c.season === 'winter' ? { winter: true } : c.season === 'autumn' ? { autumn: true } : {}),
+    ...(c.light !== 'day' ? { light: c.light } : {}),
+    credit: `egen sträcka · kartdata © OpenStreetMap contributors (ODbL) · ${elevation}${c.forest ? FOREST_CREDIT : ''}`,
+    points: withRunout(c.road).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: surfaceAt(i) })),
+    spurs: c.spurs.map((points) => ({ points, width: 5, surface: c.season === 'winter' ? 'snow' : 'gravel' })),
+    runout: REAL_RUNOUT,
+    landmarks: c.landmarks,
+    ...(c.forest ? { forest: c.forest } : {}),
+  };
+}

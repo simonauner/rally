@@ -84,9 +84,13 @@ export async function loadGhosts() {
 
 /**
  * A record's name in both stores. Class 1 has the name from before records were kept per class, so those records
- * count as class 1; no stage name has a colon (RECORD_KEY in account/protocol.ts).
+ * count as class 1; no stage name has a colon (RECORD_KEY in account/protocol.ts). An own stage's records are kept
+ * under its id, since players name them as they like; they stay on the device (account/sync.ts syncs the game's stages).
  */
-const slot = (stage: StageDef, tier: Tier) => (tier === 1 ? stage.name : `${stage.name}:${tier}`);
+const slot = (stage: StageDef, tier: Tier) => {
+  const name = stage.id ? `egen ${stage.id}` : stage.name;
+  return tier === 1 ? name : `${name}:${tier}`;
+};
 
 /** The best run on the stage in a car of this class: a faster class's time is not one to beat in a slower car. */
 export function loadRecord(stage: StageDef, tier: Tier): StageRecord | null {

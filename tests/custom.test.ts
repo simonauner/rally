@@ -1,0 +1,262 @@
+// Own stages (src/custom/) on a made-up map: the route prefers the forest track over the main road, and the stage
+// built from it keeps the game's rules (20 m points, grade cap, widths, surfaces, crossing roads, landmarks); the
+// server's check takes it and refuses broken or too short or long ones; a driver reaches its finish. Also the
+// readers for the national rasters, on a small TIFF made here, and the terrain tile maths (src/mapData.ts).
+import { Vector3 } from 'three';
+import { centreLine, encodeForestRow, findRoute, forestPlaces, forestString, landmarksOf, profile, roadHeights, sharpAt, spursOf, widthsAndSurfaces, frame, type OsmElement, type OsmWay } from '../src/custom/build';
+import { sweref, unpredictFloat32, type RangeGet } from '../src/custom/geo';
+import { MAX_LENGTH, MIN_LENGTH, parseCustomStage, toStageDef, type CustomStage } from '../src/custom/protocol';
+import { SluRaster } from '../src/custom/rasters';
+import { terrarium, tilePixel } from '../src/mapData';
+import { FOREST_OFFSETS } from '../src/physics/real/forest';
+import { Stage, START_S } from '../src/physics/stage';
+import { idle, makeCar, run } from './sim';
+
+let failures = 0;
+function check(name: string, ok: boolean, detail: string) {
+  console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}: ${detail}`);
+  if (!ok) failures++;
+}
+
+// --- the map: a winding forest track north for 3 km, the last stretch tarmac, and a straight main road beside it ---
+const origin = { lat: 60, lon: 15 };
+const f = frame(origin);
+const trackX = (z: number) => 150 * Math.sin(z / 400);
+const ll = (e: number, n: number) => f.ll(e, n);
+const trackPts = Array.from({ length: 61 }, (_, i) => ll(trackX(i * 50), i * 50));
+const ids = trackPts.map((_, i) => i + 1);
+const way = (id: number, nodes: number[], geometry: { lat: number; lon: number }[], tags: Record<string, string>): OsmWay => ({ type: 'way', id, nodes, geometry, tags });
+const ways: OsmWay[] = [
+  way(1, ids.slice(0, 50), trackPts.slice(0, 50), { highway: 'track' }),
+  way(2, ids.slice(49), trackPts.slice(49), { highway: 'tertiary', surface: 'asphalt' }),
+  // The main road: shorter, but a rally would rather not.
+  way(3, [1, ...Array.from({ length: 29 }, (_, i) => 100 + i), 61], [trackPts[0]!, ...Array.from({ length: 29 }, (_, i) => ll(-400, (i + 1) * 100)), trackPts[60]!], { highway: 'primary' }),
+  // A track across the stage at 1.5 km.
+  way(4, [200, 31, 201], [ll(trackX(1500) - 200, 1500), trackPts[30]!, ll(trackX(1500) + 200, 1500)], { highway: 'track' }),
+];
+
+const route = findRoute(ways, ll(5, -20), ll(trackX(3000) + 10, 3010));
+if (typeof route === 'string') throw new Error(route);
+check('the route takes the forest track, not the main road', route.nodes.length === 61 && !route.ways.includes(3), `${route.nodes.length} points over ways ${[...new Set(route.ways)].join(', ')}, ${route.length.toFixed(0)} m`);
+check('no road near a click', findRoute(ways, ll(5000, 0), ll(0, 3000)) === 'no-road-start' && findRoute(ways, ll(0, 0), ll(5000, 0)) === 'no-road-finish', 'start and finish 5 km from any road');
+check('unconnected roads give no route', findRoute([ways[0]!, way(9, [300, 301], [ll(2000, 0), ll(2000, 500)], { highway: 'track' })], ll(0, 0), ll(2000, 400)) === 'no-route', 'two separate tracks');
+
+const { sm, lls, total } = centreLine(route);
+const spacing = sm.slice(1).map((p, i) => Math.hypot(p[0] - sm[i]![0], p[1] - sm[i]![1]));
+check('the centre line has a point every 20 m', sm.length === Math.floor(total / 20) + 1 && Math.max(...spacing) < 20.5 && Math.min(...spacing) > 15, `${sm.length} points, spacing ${Math.min(...spacing).toFixed(1)}–${Math.max(...spacing).toFixed(1)} m`);
+
+// A hill with a 2 m step in it, as coarse elevation data gives, then a 25 % wall the cap must take down.
+const raw = sm.map(([, n], i) => (i === 5 ? null : 100 + n * 0.02 + (n > 800 ? 2 : 0) + (n > 2000 && n < 2100 ? (n - 2000) * 0.25 : n >= 2100 ? 25 : 0)));
+const ys = profile(raw, sm, true);
+const grades = ys.slice(1).map((y, i) => Math.abs(y - ys[i]!) / spacing[i]!);
+const startGrade = Math.max(...grades.slice(0, 3));
+check('the profile starts at 0 with the grade capped', ys[0] === 0 && Math.max(...grades) <= 0.121 && Number.isFinite(ys[5]!), `steepest ${(Math.max(...grades) * 100).toFixed(1)} %, the gap filled`);
+check('on snow the first 60 m are nearly flat', startGrade <= 0.051, `${(startGrade * 100).toFixed(1)} %`);
+
+const { widths, surfaces } = widthsAndSurfaces(sm, route.points[0]!, ways);
+const tarmacFrom = surfaces.indexOf('a') * 20;
+// The tertiary road starts at the track's 50th point, this far along the bends.
+const tertiaryAt = trackPts.slice(1, 50).reduce((a, p, i) => a + Math.hypot(...([0, 1] as const).map((k) => f.m(p)[k] - f.m(trackPts[i]!)[k])), 0);
+check('widths and surfaces from the road types', widths[10] === 6 && widths.at(-3) === 8 && Math.abs(tarmacFrom - tertiaryAt) < 60 && !surfaces.slice(0, tertiaryAt / 20 - 3).includes('a'), `track ${widths[10]} m, tertiary ${widths.at(-3)} m, tarmac from ${tarmacFrom} m, the road from ${tertiaryAt.toFixed(0)} m`);
+
+const spurs = spursOf(route, sm, ways);
+const spurLengths = spurs.map((sp) => sp.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - sp[i]![0], p[1] - sp[i]![1]), 0));
+check('the crossing track is two spurs of 80 m', spurs.length === 2 && spurLengths.every((l) => Math.abs(l - 80) < 1), `${spurs.length} spurs, ${spurLengths.map((l) => l.toFixed(0)).join(' and ')} m`);
+
+// A field on the left (west) from 200 to 500 m, a power line across at 2 km, two houses on the right at 2.7 km (one
+// alone is too short a stretch to count, as in landmarks.py).
+const ring = [...Array.from({ length: 7 }, (_, i) => ll(trackX(200 + i * 50) - 15, 200 + i * 50)), ll(-600, 500), ll(-600, 200), ll(trackX(200) - 15, 200)];
+const features: OsmElement[] = [
+  { type: 'way', id: 500, tags: { landuse: 'farmland' }, geometry: ring },
+  { type: 'way', id: 501, tags: { power: 'line' }, geometry: [ll(-500, 2000), ll(500, 2000)] },
+  ...[2700, 2730].map((z, i): OsmElement => ({ type: 'way', id: 502 + i, tags: { building: 'house' }, geometry: [ll(trackX(z) + 20, z), ll(trackX(z) + 28, z), ll(trackX(z) + 28, z + 8), ll(trackX(z) + 20, z + 8)] })),
+];
+const lm = landmarksOf(route, features);
+const field = lm.find((l) => l.kind === 'field'), power = lm.find((l) => l.kind === 'power'), farm = lm.find((l) => l.kind === 'farm');
+check(
+  'landmarks along the route',
+  !!field && field.side === 1 && field.from > 150 && field.to < 650 && !!power && Math.abs(power.from - 2050) < 150 && !!farm && farm.side === -1,
+  `field ${field?.from}–${field?.to} m side ${field?.side}, power line at ${power?.from} m, farm on side ${farm?.side}`,
+);
+
+// Laser heights: a road 0.5 m above a ditch on both sides, on ground sloping across; the road is found beside the line.
+const EN = lls.slice(0, 3).map((p) => sweref(p.lat, p.lon));
+const groundAt = (E: number, N: number) => {
+  const d = E - (EN[1]![0] + 4); // the road's centre 4 m east of the line
+  return 50 + 0.02 * N - (Math.abs(d) < 3 ? 0 : Math.abs(d) < 5 ? 0.8 : 0.3) + 0.1 * d;
+};
+const found = roadHeights(EN, groundAt)[1]!;
+check('the road surface is found beside the line', Math.abs(found - groundAt(EN[1]![0] + 4, EN[1]![1])) < 0.4, `${found.toFixed(2)} m, the road ${groundAt(EN[1]![0] + 4, EN[1]![1]).toFixed(2)} m`);
+
+// Forest rows: forest.py's own check, and the sampling places.
+const n = FOREST_OFFSETS.length;
+check('a forest row is encoded as forest.py does', encodeForestRow([...Array(n).fill([100, 200, 50, 40]), ...Array(n).fill([0, null, null, null])]) === 'z'.repeat(n) + 'a'.repeat(n) + 'ramaka', 'cover, height, broadleaved and pines per side');
+const places = forestPlaces(route);
+check('forest rows every 40 m with offsets on both sides', places.length === Math.floor(route.length / 40) + 1 && places[0]!.length === 2 * n, `${places.length} rows of ${places[0]!.length}`);
+check('mostly unknown forest is left out', forestString([Array(2 * n).fill([null, null, null, null])]) === undefined, 'the game draws its own forest');
+
+// The stage as stored, through the server's check and into the game.
+const stage: CustomStage = {
+  v: 1,
+  name: 'Testskogen',
+  season: 'summer',
+  light: 'dusk',
+  start: route.points[0]!,
+  finish: route.points.at(-1)!,
+  road: sm.map(([e, nn], i) => [Math.round(-e * 10) / 10, Math.round(nn * 10) / 10, Math.round(ys[i]! * 10) / 10, Math.max(widths[i]!, [i - 1, i, i + 1].some((j) => sharpAt(sm, j)) ? 8 : 6)]),
+  surfaces,
+  spurs: spurs.map((sp) => sp.map(([e, nn]) => ({ x: Math.round(-e), z: Math.round(nn) }))),
+  landmarks: lm,
+  lidar: false,
+};
+const parsed = parseCustomStage(JSON.parse(JSON.stringify({ ...stage, extra: 'dropped' })));
+check('the server takes a built stage', !!parsed && !('extra' in parsed) && parsed.road.length === stage.road.length, `${stage.road.length} points, ${stage.spurs.length} spurs, ${stage.landmarks.length} landmarks`);
+const straight = (km: number) => Array.from({ length: Math.round((km * 1000) / 20) + 1 }, (_, i) => [0, i * 20, 0, 6] as [number, number, number, number]);
+const withRoad = (road: CustomStage['road']) => ({ ...stage, road, surfaces: 'g'.repeat(road.length), spurs: [], landmarks: [] });
+check(
+  `the server refuses stages under ${MIN_LENGTH / 1000} or over ${MAX_LENGTH / 1000} km`,
+  !parseCustomStage(withRoad(straight(0.6))) && !parseCustomStage(withRoad(straight(10.5))) && !!parseCustomStage(withRoad(straight(1))) && !!parseCustomStage(withRoad(straight(9.9))),
+  '0.6 and 10.5 km refused, 1 and 9.9 km taken',
+);
+check(
+  'the server refuses broken stages',
+  !parseCustomStage({ ...stage, name: '<b>x</b>' }) &&
+    !parseCustomStage(withRoad(straight(3).filter((_, i) => i % 2 === 0))) &&
+    !parseCustomStage({ ...stage, surfaces: 'x' + stage.surfaces.slice(1) }) &&
+    !parseCustomStage({ ...stage, forest: 'abc' }) &&
+    !parseCustomStage({ ...stage, landmarks: [{ kind: 'volcano', side: 0, from: 1, to: 1 }] }),
+  'a name with markup, points 40 m apart, an unknown surface, a cut forest row, an unknown landmark',
+);
+
+const def = toStageDef(parsed!, 'abcdefgh23');
+const course = new Stage(def);
+check('the game builds it', def.id === 'abcdefgh23' && def.light === 'dusk' && course.surfaceAt(course.xs[100]!, course.zs[100]!) === 'gravel' && course.finish > 2800, `${(course.finish - START_S).toFixed(0)} m to the finish, ${def.points.at(-1)!.surface} at the end`);
+
+// A simple driver, as the stage tests', reaches the finish on the road.
+const car = makeCar(course, 'gravel');
+const p0 = course.poseAt(START_S - 8);
+car.reset(p0.x, p0.z, p0.heading, 0);
+let time = NaN, maxOver = 0;
+run(car, 400, (t, c) => {
+  const hit = course.project(c.pos.x, c.pos.z);
+  if (Number.isNaN(time) && hit.s >= course.finish) time = t;
+  if (!Number.isNaN(time)) return { ...idle, brake: 1 };
+  maxOver = Math.max(maxOver, hit.d - hit.width / 2);
+  const look = course.poseAt(hit.s + 6 + c.speed * 0.6);
+  const fw = new Vector3(0, 0, 1).applyQuaternion(c.quat);
+  const err = Math.atan2(look.x - c.pos.x, look.z - c.pos.z) - Math.atan2(fw.x, fw.z);
+  return { ...idle, steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(err), Math.cos(err)) * 4)), throttle: c.forwardSpeed < 16 ? 1 : 0, brake: c.forwardSpeed > 18 ? 0.6 : 0 };
+});
+check('a driver reaches the finish on the road', time > 100 && time < 400 && maxOver < 1.5, `${time.toFixed(1)} s, at most ${maxOver.toFixed(2)} m past the edge`);
+
+// --- the raster readers, on an 8 x 8 int16 TIFF in two strips, LZW-compressed, made here ---
+/** TIFF LZW for short data: 9-bit codes only, which holds while the table stays under 511 entries. */
+function lzwEncode(data: Uint8Array): Uint8Array {
+  const codes = [256];
+  const dict = new Map<string, number>();
+  let next = 258, w = '';
+  for (const byte of data) {
+    const wc = w + String.fromCharCode(byte);
+    if (wc.length === 1 || dict.has(wc)) w = wc;
+    else {
+      codes.push(w.length === 1 ? w.charCodeAt(0) : dict.get(w)!);
+      dict.set(wc, next++);
+      w = String.fromCharCode(byte);
+    }
+  }
+  codes.push(w.length === 1 ? w.charCodeAt(0) : dict.get(w)!, 257);
+  if (next >= 510) throw new Error('too long for 9-bit codes');
+  const out = new Uint8Array(Math.ceil((codes.length * 9) / 8));
+  codes.forEach((c, k) => {
+    for (let b = 0; b < 9; b++) if (c & (1 << (8 - b))) out[(k * 9 + b) >> 3]! |= 0x80 >> ((k * 9 + b) & 7);
+  });
+  return out;
+}
+const cellValue = (c: number, r: number) => (c === 3 && r === 5 ? -1 : r * 10 + c);
+const strips = [0, 1].map((s) => {
+  const cells = new Int16Array(32);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) cells[r * 8 + c] = cellValue(c, s * 4 + r);
+  return lzwEncode(new Uint8Array(cells.buffer));
+});
+const entries: [number, number, number, number[] | Uint8Array][] = [
+  [256, 3, 1, [8]],
+  [257, 3, 1, [8]],
+  [258, 3, 1, [16]],
+  [259, 3, 1, [5]],
+  [273, 4, 2, []],
+  [278, 3, 1, [4]],
+  [279, 4, 2, [strips[0]!.length, strips[1]!.length]],
+  [339, 3, 1, [2]],
+  [33550, 12, 3, [10, 10, 0]],
+  [33922, 12, 6, [0, 0, 0, 500000, 7000000, 0]],
+];
+const ifdAt = 8, ifdSize = 2 + entries.length * 12 + 4;
+let tail = ifdAt + ifdSize;
+const blobs: [number, Uint8Array][] = [];
+const tiff = new Uint8Array(4096);
+const dv = new DataView(tiff.buffer);
+dv.setUint16(0, 0x4949, true);
+dv.setUint16(2, 42, true);
+dv.setUint32(4, ifdAt, true);
+dv.setUint16(ifdAt, entries.length, true);
+const stripAt: number[] = [];
+const bytesOf = (type: number, vals: number[]) => {
+  const size = type === 12 ? 8 : type === 4 ? 4 : 2;
+  const b = new Uint8Array(vals.length * size), v = new DataView(b.buffer);
+  vals.forEach((x, i) => (type === 12 ? v.setFloat64(i * 8, x, true) : type === 4 ? v.setUint32(i * 4, x, true) : v.setUint16(i * 2, x, true)));
+  return b;
+};
+entries.forEach(([tag, type, count, vals], i) => {
+  const e = ifdAt + 2 + i * 12;
+  dv.setUint16(e, tag, true);
+  dv.setUint16(e + 2, type, true);
+  dv.setUint32(e + 4, count, true);
+  const bytes = tag === 273 ? new Uint8Array(8) : bytesOf(type, vals as number[]);
+  if (bytes.length <= 4) tiff.set(bytes, e + 8);
+  else {
+    dv.setUint32(e + 8, tail, true);
+    if (tag === 273) stripAt.push(tail);
+    blobs.push([tail, bytes]);
+    tail += bytes.length;
+  }
+});
+for (const [at, b] of blobs) tiff.set(b, at);
+strips.forEach((s, i) => {
+  dv.setUint32(stripAt[0]! + i * 4, tail, true);
+  tiff.set(s, tail);
+  tail += s.length;
+});
+let requests = 0;
+const memoryGet: RangeGet = async (_url, start, length) => {
+  requests++;
+  return tiff.slice(start, Math.min(start + length, tail));
+};
+const raster = await SluRaster.open('memory', memoryGet);
+const cellAt = (c: number, r: number) => raster.at(500000 + c * 10 + 5, 7000000 - r * 10 - 5);
+await raster.prefetch([[500000 + 2 * 10 + 5, 7000000 - 6 * 10 - 5]], 1);
+check(
+  'a strip of an int16 LZW TIFF is read where asked',
+  cellAt(1, 5) === 51 && cellAt(3, 7) === 73 && cellAt(3, 5) === null && cellAt(2, 1) === null && cellAt(9, 5) === null,
+  `cells 51, 73, nodata, the other strip not fetched, outside; ${requests} range requests`,
+);
+
+// The floating point predictor: one row of four floats, as the terrain model stores them.
+const floats = new Float32Array([1.5, -2, 3.25, 812.75]);
+const fb = new Uint8Array(floats.buffer);
+const planes = new Uint8Array(16);
+for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) planes[k * 4 + i] = fb[i * 4 + (3 - k)]!;
+const diffed = planes.map((b, i) => (i ? (b - planes[i - 1]!) & 255 : b));
+const back = unpredictFloat32(diffed, 4);
+check('the floating point predictor is undone', [...back].every((v, i) => v === floats[i]), [...back].join(', '));
+
+// SWEREF 99 TM: the central meridian lies at easting 500 000.
+check('SWEREF 99 TM', Math.abs(sweref(62, 15)[0] - 500000) < 1e-6, `${sweref(62, 15).map((v) => v.toFixed(1)).join(', ')}`);
+// Terrarium: (128, 0, 0) is sea level; the tile maths puts Karlstad in tile 4403/2406 at zoom 13.
+const tp = tilePixel({ lat: 59.38, lon: 13.5 });
+check('terrain tiles', terrarium(new Uint8ClampedArray([128, 10, 128, 255]), 0) === 10.5 && tp.tx === 4403 && tp.ty === 2406, `tile ${tp.tx}/${tp.ty}`);
+
+if (failures) {
+  console.log(`\n${failures} test(s) failed`);
+  process.exit(1);
+}
+console.log('\nall own stage tests passed');
