@@ -324,7 +324,17 @@ export class Stage extends World {
       if (!list) this.grid.set(key, (list = []));
       list.push(i);
     }
-    this.spurs = def.spurs ?? [];
+    // The map's junction can lie off the game's road, where the pipeline rounded the corner: such a crossing road
+    // starts from the nearest point of the road's centre line, so it always meets the road.
+    this.spurs = (def.spurs ?? []).map((sp) => {
+      const a = sp.points[0]!;
+      const hit = this.project(a.x, a.z);
+      if (hit.d <= hit.width / 2 - 0.5) return sp;
+      const i = Math.min(this.xs.length - 2, Math.floor(hit.s / SAMPLE_STEP));
+      const t = hit.s / SAMPLE_STEP - i;
+      const on = { x: this.xs[i]! + (this.xs[i + 1]! - this.xs[i]!) * t, z: this.zs[i]! + (this.zs[i + 1]! - this.zs[i]!) * t };
+      return { ...sp, points: [on, ...sp.points] };
+    });
     this.realGround = def.ground ? groundOf(def.ground) : () => null;
     // The made-up straight past the finish (withRunout) leaves the map's road: on the real ground it follows the
     // ground's rise and fall from where the real road ends, instead of cutting through hills at one height.
