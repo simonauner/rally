@@ -184,7 +184,8 @@ finish and distance between the notes. They are also shown at the top of the scr
 
 ## Own stages (`?bygg`, `?egen=<id>`)
 
-Not in the menus: open `?bygg` (or `?bygg=lat,lon` to start the map there), click a start and a finish on the map,
+Not in the menus: open `?bygg` (or `?bygg=lat,lon` to start the map there; "Börja där jag är" moves it to the
+browser's position, and it opens there by itself once the page may see it), click a start and a finish on the map,
 and the page routes along OSM roads between them (Dijkstra over the Overpass ways, preferring tracks and small roads).
 The flags can be dragged; the route snaps to roads within 300 m. Give it a name (suggested from the places along
 it), a season and a light, and "Bygg sträckan" builds it in the browser, from the same data as the real stages:

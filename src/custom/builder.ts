@@ -52,8 +52,8 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
     #own-panel { position: fixed; z-index: 1000; right: 16px; top: 16px; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; box-sizing: border-box; background: #fffe; border-radius: 12px; padding: 20px 24px; box-shadow: 0 8px 32px #0003; color: #1b1b1b; font-size: 16px; }
     #own-panel .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     #own-panel h1 { margin: 0; font-size: 24px; }
-    #own-panel .head button { width: auto; display: grid; place-items: center; padding: 6px; }
-    #own-panel .head svg { width: 22px; height: 22px; }
+    #own-panel button.locate { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
+    #own-panel .locate svg { width: 22px; height: 22px; flex: none; }
     #own-panel .quota { margin: 10px 0; font-weight: 600; }
     #own-panel .quota.out { color: #c62828; }
     #own-panel .status { min-height: 1.5em; margin: 10px 0; }
@@ -73,11 +73,12 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
   </style>
   <div id="own-map"></div>
   <div id="own-panel">
-    <div class="head"><h1>${t('Ny sträcka', 'New stage')}</h1><button class="locate" title="${t('Visa min position', 'Show my position')}" aria-label="${t('Visa min position', 'Show my position')}">${LOCATE_ICON}</button></div>
+    <div class="head"><h1>${t('Ny sträcka', 'New stage')}</h1></div>
     <div class="intro">${t(
       `Klicka där sträckan ska starta och sedan där den ska gå i mål. Vägen följer vägnätet i OpenStreetMap och tar helst små grusvägar. ${km(MIN_LENGTH)}–${km(MAX_LENGTH)}. Dra i flaggorna för att flytta dem.`,
       `Click where the stage should start and then where it should finish. The road follows the road network in OpenStreetMap and prefers small gravel roads. ${km(MIN_LENGTH)}–${km(MAX_LENGTH)}. Drag the flags to move them.`,
     )}</div>
+    <button class="locate" hidden>${LOCATE_ICON}<span>${t('Börja där jag är', 'Start where I am')}</span></button>
     <div class="quota" role="status"></div>
     <div class="status" role="status"></div>
     <div class="options">
@@ -106,13 +107,55 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
   };
   const map = L.map($('#own-map'), { zoomControl: true }).setView(at ?? [59.75, 13.2], at ? 13 : 10);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
-  $('.locate').addEventListener('click', () =>
-    navigator.geolocation?.getCurrentPosition(
-      (pos) => map.setView([pos.coords.latitude, pos.coords.longitude], 13),
-      () => status(t('Kunde inte hämta din position.', "Couldn't get your position."), true),
-      { timeout: 15_000 },
-    ),
-  );
+
+  // The browser's position (needs HTTPS or localhost): the map moves there, close enough to click a road, with a
+  // dot that clicks go through, so the start can be set right on it.
+  const locate = $<HTMLButtonElement>('.locate');
+  let here: L.CircleMarker | null = null;
+  let around: L.Circle | null = null;
+  const findMe = (asked: boolean) => {
+    locate.disabled = true;
+    const was = $('.status').textContent ?? '';
+    if (asked) status(t('Letar efter din position …', 'Finding your position …'));
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        locate.disabled = false;
+        const p = L.latLng(pos.coords.latitude, pos.coords.longitude);
+        here?.remove();
+        around?.remove();
+        // Up to a few hundred metres the circle shows how sure the browser is; wider than that it only hides the map.
+        if (pos.coords.accuracy < 500)
+          around = L.circle(p, { radius: pos.coords.accuracy, interactive: false, stroke: false, fillColor: '#1e88e5', fillOpacity: 0.12 }).addTo(map);
+        here = L.circleMarker(p, { radius: 8, interactive: false, color: '#fff', weight: 3, fillColor: '#1e88e5', fillOpacity: 1 }).addTo(map);
+        map.setView(p, Math.max(map.getZoom(), 15), { animate: false });
+        // Beside the panel on a wide screen, not under its edge.
+        if (innerWidth > 760) map.panBy([$('#own-panel').offsetWidth / 2, 0], { animate: false });
+        if (!start) status(t('Du är här. Klicka där sträckan ska starta.', 'You are here. Click where the stage should start.'));
+        else if (asked) status(was);
+      },
+      (err) => {
+        locate.disabled = false;
+        if (!asked) return;
+        status(
+          err.code === err.PERMISSION_DENIED
+            ? t('Webbläsaren får inte visa din position. Tillåt plats för sidan och försök igen.', "The browser isn't allowed to share your position. Allow location for the page and try again.")
+            : t('Kunde inte hämta din position.', "Couldn't get your position."),
+          true,
+        );
+      },
+      { timeout: 15_000, maximumAge: 60_000 },
+    );
+  };
+  if (navigator.geolocation && window.isSecureContext) {
+    locate.hidden = false;
+    locate.addEventListener('click', () => findMe(true));
+    // Someone who has already let the page see where they are starts there, unless the link names a place.
+    if (!at)
+      void navigator.permissions
+        ?.query({ name: 'geolocation' })
+        .then((p) => p.state === 'granted' && findMe(false))
+        .catch(() => {});
+  }
 
   let season: Season = 'summer';
   let light: Light = 'day';
