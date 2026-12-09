@@ -121,7 +121,7 @@ export class Barriers {
     if (impulse >= 250) {
       const normal = tmpJ.clone().normalize().applyQuaternion(car.quat.clone().invert());
       car.damageEvents.push({ local, normal, impulse, kind: 'object' });
-      car.registerDamage(local, impulse, 'object');
+      car.registerDamage(local, impulse, 'object', false);
     }
     for (let i = g.from; i < g.to; i++) {
       const p = this.parts[i]!;

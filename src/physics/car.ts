@@ -249,12 +249,14 @@ export class Car {
     this.torque.add(_tmp.crossVectors(_r, F));
   }
 
-  registerDamage(local: Vector3, impulse: number, kind: 'object' | 'ground') {
+  /** `engine` false: a light object (a barrier) dents the front but cannot reach the engine. */
+  registerDamage(local: Vector3, impulse: number, kind: 'object' | 'ground', engine = true) {
     const guard = this.params.protection;
     const scale = (kind === 'ground' ? 0.35 * (guard?.ground ?? 1) : 1) * impulse / (this.params.mass * 14);
     const d = this.damage;
     const b = this.params.body;
     const lz = local.z - (b.centerZ ?? 0);
+    const front0 = d.front;
     if (lz > b.halfZ * 0.6) d.front = Math.min(1, d.front + scale);
     else if (lz < -b.halfZ * 0.6) d.rear = Math.min(1, d.rear + scale);
     else if (local.y > b.topY * 0.8) d.roof = Math.min(1, d.roof + scale);
@@ -278,7 +280,7 @@ export class Car {
       this.lamps[side] = Math.min(1, this.lamps[side]! + scale * 3);
       this.lamps[1 - side] = Math.min(1, this.lamps[1 - side]! + scale * 0.8);
     }
-    this.drivetrain.powerFactor = 1 - 0.4 * d.front;
+    if (engine) this.drivetrain.powerFactor = Math.max(0.6, this.drivetrain.powerFactor - 0.4 * (d.front - front0));
   }
 
   private updateWheelGeometry() {
