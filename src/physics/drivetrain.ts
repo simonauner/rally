@@ -14,13 +14,15 @@ export interface EngineParams {
   clutchLockRpm: number;
   /** Rpm when applying throttle from a standstill. */
   launchRpm: number;
-  /** Turbo: the curve is the torque at full boost, which builds up with a delay. Absent for naturally aspirated engines. */
+  /** Turbo: the curve is the steady full-throttle torque, whose boost builds up with a delay. Absent for naturally aspirated engines. */
   turbo?: TurboParams;
 }
 
 export interface TurboParams {
-  /** Time constant (s) for boost to build after applying throttle. */
+  /** Time constant (s) for boost to build after applying throttle at `boostRpm`; shorter above it, longer below. */
   spool: number;
+  /** Rpm where full boost arrives at full throttle; boost starts at 60 % of it. */
+  boostRpm: number;
   /** Fraction of the curve's torque without boost (0..1). */
   offBoost: number;
   /** Boost that anti-lag keeps off throttle (0..1); 0 without anti-lag. */
@@ -183,10 +185,16 @@ export class Drivetrain {
     let full = interp(engine.curveRpm, engine.curveNm, this.rpm) * this.powerFactor;
     const turbo = engine.turbo;
     if (turbo) {
-      // Boost builds slowly and drops quickly when lifting off, unless anti-lag holds it.
-      const want = Math.max(thr, turbo.antilag);
-      this.boost += (want - this.boost) * Math.min(1, dt / (want > this.boost ? turbo.spool : 0.15));
-      full *= turbo.offBoost + (1 - turbo.offBoost) * this.boost;
+      // The exhaust drives the turbine: below the boost rpm it can hold only part of the boost and spools slowly, so
+      // the revs and the boost lift each other once it comes. Boost drops quickly when lifting off, unless anti-lag holds it.
+      const rpm = Math.max(this.rpm, engine.idleRpm);
+      const reach = clamp01((rpm / turbo.boostRpm - 0.6) / 0.4);
+      const want = Math.max(thr * reach, turbo.antilag);
+      const spool = (turbo.spool * turbo.boostRpm) / rpm;
+      this.boost += (want - this.boost) * Math.min(1, dt / (want > this.boost ? spool : 0.15));
+      // The curve already holds the boost reached at each rpm; scale it by the boost there is now.
+      const share = (b: number) => turbo.offBoost + (1 - turbo.offBoost) * b;
+      full *= share(this.boost) / share(reach);
     }
     const drive = full * thr;
     const engineBrake = -engine.engineBrakeNm * (this.rpm / engine.limiterRpm) * (1 - throttle);

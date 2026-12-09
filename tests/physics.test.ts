@@ -807,6 +807,18 @@ for (const { make } of CARS) {
   const plain = torqueAfter(0, 1);
   const al = torqueAfter(0.8, 1);
   check('turbo: turbo lag after lift', plain.first < plain.full * 0.7 && al.first > plain.first * 1.25 && Math.abs(al.full - plain.full) < plain.full * 0.01, `${Math.round(plain.first)} → ${Math.round(plain.full)} Nm, antilag ${Math.round(al.first)} Nm`);
+
+  // Boost follows the revs: none far below the boost rpm however long you wait, and it spools faster high up.
+  const boostAt = (rpm: number, secs: number) => {
+    const d = new Drivetrain(p.engine, p.gearbox);
+    d.autoShift = false;
+    d.gear = 3;
+    const omega = (rpm / d.totalRatio(3)) * (2 * Math.PI / 60);
+    for (let t = 0; t < secs; t += DT) d.update(DT, 1, omega, 1);
+    return d.boost;
+  };
+  const low = boostAt(2200, 3), mid = boostAt(4000, 0.3), high = boostAt(6500, 0.3);
+  check('turbo: boost follows the revs', low < 0.05 && high > mid * 1.3, `2,200 rpm after 3 s ${low.toFixed(2)}, after 0.3 s: 4,000 rpm ${mid.toFixed(2)}, 6,500 rpm ${high.toFixed(2)}`);
 }
 
 // 17. Main menu autopilot: every car drives through Myrkulla's gravel corner (s ≈ 1750) without leaving the road.

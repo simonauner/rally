@@ -173,7 +173,7 @@ export function kvarn240Turbo(): CarParams {
       curveNm: [100, 125, 160, 230, 275, 285, 255, 215, 160],
       launchRpm: 4200,
       // About 0.7 bar like the road version of the original with an intercooler.
-      turbo: { spool: 0.7, offBoost: 0.6, antilag: 0, bar: 0.7 },
+      turbo: { spool: 0.7, boostRpm: 3500, offBoost: 0.6, antilag: 0, bar: 0.7 },
     },
     gearbox: { ...p.gearbox, final: 4.1 },
     brake: { ...p.brake, total: 5000 },
@@ -524,7 +524,7 @@ export function henryGrpA(): CarParams {
       inertia: 0.2,
       clutchLockRpm: 2600,
       launchRpm: 4500,
-      turbo: { spool: 0.6, offBoost: 0.6, antilag: 0, bar: 1.6 },
+      turbo: { spool: 0.6, boostRpm: 4000, offBoost: 0.6, antilag: 0, bar: 1.6 },
     },
     gearbox: {
       ratios: [3.2, 2.2, 1.65, 1.3, 1.06, 0.88],
@@ -559,7 +559,7 @@ export function henryTurbo4x4(): CarParams {
       limiterRpm: 6500,
       curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 5000, 6000, 6500, 6900],
       curveNm: [100, 125, 200, 265, 290, 288, 278, 258, 235, 200],
-      turbo: { ...p.engine.turbo!, bar: 0.7 },
+      turbo: { ...p.engine.turbo!, boostRpm: 3500, bar: 0.7 },
     },
     gearbox: { ...p.gearbox, ratios: [3.61, 2.08, 1.36, 1.0, 0.83], final: 3.62, upshiftRpm: 6200, downshiftRpm: 3600 },
     gauges: { rpmMax: 8000, rpmRed: 6500, speedMin: 20, speedMax: 240 },
@@ -610,7 +610,7 @@ export function hoshiGrpA(): CarParams {
     engine: {
       ...p.engine,
       limiterRpm: 7000,
-      turbo: { ...p.engine.turbo!, bar: 1.5 },
+      turbo: { ...p.engine.turbo!, boostRpm: 3750, bar: 1.5 },
       // As the Group A car: 500 Nm at 3,750 rpm, 300 hp at 5,600.
       curveRpm: [950, 1500, 2500, 3000, 3500, 3750, 4500, 5000, 5600, 6500, 7000, 7400],
       curveNm: [120, 150, 270, 390, 480, 500, 455, 415, 376, 300, 240, 185],
@@ -641,7 +641,7 @@ export function hoshi4wd(): CarParams {
       ...p.engine,
       curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 5000, 6000, 6500, 7000, 7400],
       curveNm: [110, 140, 215, 275, 298, 305, 300, 283, 255, 225, 190],
-      turbo: { ...p.engine.turbo!, bar: 0.9 },
+      turbo: { ...p.engine.turbo!, boostRpm: 3500, bar: 0.9 },
     },
     gearbox: { ...p.gearbox, ratios: [3.38, 1.91, 1.26, 0.92, 0.73], final: 4.29, upshiftRpm: 6600 },
     gauges: { rpmMax: 8000, rpmRed: 7000, speedMin: 20, speedMax: 260 },
@@ -744,7 +744,7 @@ export function brenner5t(): CarParams {
       inertia: 0.22,
       launchRpm: 5000,
       // 1.6 bar like the rally version of the original with 230 kW.
-      turbo: { spool: 0.8, offBoost: 0.55, antilag: 0, bar: 1.6 },
+      turbo: { spool: 0.8, boostRpm: 3500, offBoost: 0.55, antilag: 0, bar: 1.6 },
     },
     gearbox: { ...p.gearbox, ratios: [3.0, 2.0, 1.5, 1.18, 0.95], final: 4.4, upshiftRpm: 6500, downshiftRpm: 3600, shiftTime: 0.2 },
     // The original's digital panel: a bar-graph rev counter to 7000 and the speed in seven-segment digits.
@@ -806,7 +806,7 @@ export function soraTurbo(): CarParams {
       curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 5000, 6000, 6500, 7000, 7800, 8200],
       curveNm: [115, 150, 225, 300, 332, 343, 338, 318, 303, 280, 235, 190],
       // The road version of the original: 1.07 bar from 3,000 rpm.
-      turbo: { ...p.engine.turbo!, bar: 1.07 },
+      turbo: { ...p.engine.turbo!, boostRpm: 3500, bar: 1.07 },
     },
     // The original's five close ratios.
     gearbox: { ...p.gearbox, ratios: [3.083, 2.062, 1.545, 1.151, 0.825], reverse: 3.416, final: 4.444, upshiftRpm: 7300, downshiftRpm: 3600 },
@@ -870,7 +870,7 @@ export function arashiTurbo(): CarParams {
       curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 5000, 6000, 6250, 7000, 7500, 7900],
       curveNm: [115, 150, 235, 309, 309, 308, 307, 305, 304, 265, 235, 190],
       // A small turbo that is on boost from 3,000 rpm.
-      turbo: { ...p.engine.turbo!, spool: 0.5, bar: 0.9 },
+      turbo: { ...p.engine.turbo!, spool: 0.5, boostRpm: 3000, bar: 0.9 },
     },
     // The original's five ratios: a short first and a long fifth.
     gearbox: { ...p.gearbox, ratios: [2.75, 1.684, 1.16, 0.862, 0.617], reverse: 3.166, final: 5.358, upshiftRpm: 6900, downshiftRpm: 3600 },
