@@ -205,7 +205,8 @@ the day's stages are gone the page says to come back tomorrow. A build first tak
 the day's stages for an hour and limits the area it may read. The stage is saved on the sync server and gets a
 link, `?egen=<id>`, which anyone can open to drive it freely as a single stage, with your own best time and ghost
 for it (records under `egen <id>`; there is no leaderboard). "Dina sträckor" under the panel lists the account's
-own stages, to drive again or copy their links (`POST /v1/stages/mine`). A stage is stored as built: heights, houses
+own stages, to drive again, copy their links or delete them (`POST /v1/stages/mine` and `/v1/stages/delete`; a
+deleted stage's link stops working within the 5 minutes it may be cached, and the day's build stays used). A stage is stored as built: heights, houses
 and forest don't change when the builder gets better. Needs the sync server (`VITE_SYNC_URL`).
 
 - Browser: `src/custom/` — `builder.ts` (map page, Leaflet), `make.ts` (fetching and building), `build.ts` and

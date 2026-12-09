@@ -34,6 +34,9 @@ export const quota = () => post<{ tickets: number; saves: number; left: number; 
 /** The stages this account has built, newest first. */
 export const myStages = async () => (await post<{ stages: OwnStageSummary[] }>('/v1/stages/mine', {})).stages;
 
+/** Deletes one of this account's stages: its link stops working for everyone. */
+export const deleteStage = (id: string) => post<{ deleted: string }>('/v1/stages/delete', { id });
+
 /**
  * A ticket to read the map data inside the box [S, W, N, E] for an hour, which reserves one of the day's stages;
  * lidar says whether the laser heights can be read. Refused with 'limit' (the account's are used) or 'busy' (the day's are taken).

@@ -333,13 +333,20 @@ async function handle(request: Request, env: Env): Promise<unknown> {
     if (board === 'too-often') throw new HttpError(429, 'too-often');
     return board;
   }
-  // Own stages: what is left of the day's quota, the account's stages, a build ticket for the map data, and saving the
-  // built stage.
+  // Own stages: what is left of the day's quota, the account's stages and deleting one, a build ticket for the map
+  // data, and saving the built stage.
   if (pathname === '/v1/stages/quota' && request.method === 'POST') {
     return stagesOf(env).quota(await accountIdFor(secretOf(request)));
   }
   if (pathname === '/v1/stages/mine' && request.method === 'POST') {
     return { stages: await stagesOf(env).mine(await accountIdFor(secretOf(request))) };
+  }
+  if (pathname === '/v1/stages/delete' && request.method === 'POST') {
+    const secret = secretOf(request);
+    const { id } = await readJson(request);
+    if (!isStageId(id)) throw new HttpError(400, 'Bad id');
+    if (!(await stagesOf(env).remove(await accountIdFor(secret), id))) throw new HttpError(404, 'Not found');
+    return { deleted: id };
   }
   if (pathname === '/v1/stages/ticket' && request.method === 'POST') {
     const secret = secretOf(request);
@@ -381,12 +388,12 @@ export default {
       return env.ROOMS.get(env.ROOMS.idFromName(party[1])).fetch(request);
     }
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    // A shared own stage: public, and never changed once saved.
+    // A shared own stage: public and never changed once saved, but its builder may delete it, so cached only a while.
     const shared = pathname.match(/^\/v1\/stages\/([^/]+)$/);
     if (shared && request.method === 'GET') {
       const body = isStageId(shared[1]) ? await stagesOf(env).load(shared[1]) : null;
       if (!body) return Response.json({ error: 'Not found' }, { status: 404, headers: cors });
-      return new Response(body, { headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=31536000, immutable' } });
+      return new Response(body, { headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' } });
     }
     try {
       return Response.json(await handle(request, env), { headers: { ...cors, 'Cache-Control': 'no-store' } });

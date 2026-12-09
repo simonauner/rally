@@ -133,6 +133,11 @@ export class CustomStages extends DurableObject<Env> {
       });
   }
 
+  /** Deletes one of the account's own stages; false if it has none by that id. The day's count stays as it was. */
+  remove(owner: string, id: string): boolean {
+    return this.sql.exec('DELETE FROM stages WHERE id = ? AND owner = ?', id, owner).rowsWritten > 0;
+  }
+
   load(id: string): string | null {
     const [row] = this.sql.exec<{ body: string }>('SELECT body FROM stages WHERE id = ?', id).toArray();
     return row?.body ?? null;

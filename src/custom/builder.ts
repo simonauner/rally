@@ -10,13 +10,17 @@ import { decimal, locale, t } from '../i18n';
 import { Busy, overpass } from '../mapData';
 import type { Light } from '../physics/stage';
 import { findRoute, frame, HIGHWAY_TYPES, MAX_LENGTH, MIN_LENGTH, placeName, type OsmElement, type OsmWay, type Route } from './build';
-import { myStages, quota, ServerError } from './client';
+import { deleteStage, myStages, quota, ServerError } from './client';
 import { makeStage } from './make';
 import { STAGE_NAME, type Season } from './protocol';
 
 /** Lucide's locate-fixed (lucide-static, ISC). */
 const LOCATE_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/></svg>';
+
+/** Lucide's trash-2 (lucide-static, ISC). */
+const TRASH_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>';
 
 const SEASONS: [Season, string][] = [
   ['summer', t('Sommar', 'Summer')],
@@ -78,6 +82,8 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
     #own-panel .mine .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #own-panel .mine .meta { font-size: 14px; color: #555; }
     #own-panel .mine li button { width: auto; font-size: 15px; padding: 5px 10px; }
+    #own-panel .mine li button.remove { display: grid; place-items: center; padding: 5px 6px; border-color: #c62828; color: #c62828; }
+    #own-panel .mine li button.remove svg { width: 18px; height: 18px; }
     #own-panel [hidden] { display: none !important; }
   </style>
   <div id="own-map"></div>
@@ -215,7 +221,7 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
     box.querySelector('summary')!.textContent = `${t('Dina sträckor', 'Your stages')} (${list.length})`;
     // The year only for stages from an earlier one.
     const day = (ms: number) =>
-      new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+      new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }).replace(/ /g, '\u00a0');
     const label = (pairs: [string, string][], v: string) => pairs.find(([k]) => k === v)?.[1].toLowerCase() ?? v;
     box.querySelector('ul')!.replaceChildren(
       ...list.map((s) => {
@@ -236,7 +242,27 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
         const drive = document.createElement('button');
         drive.textContent = t('Kör', 'Drive');
         drive.addEventListener('click', () => location.assign(link));
-        li.append(text, copy, drive);
+        const remove = document.createElement('button');
+        remove.className = 'remove';
+        remove.innerHTML = TRASH_ICON;
+        remove.title = remove.ariaLabel = t(`Radera ${s.name}`, `Delete ${s.name}`);
+        remove.addEventListener('click', async () => {
+          if (!confirm(t(`Radera ”${s.name}”? Länken slutar fungera, även för dem du har delat den med.`, `Delete “${s.name}”? The link stops working, also for those you have shared it with.`))) return;
+          remove.disabled = true;
+          try {
+            await deleteStage(s.id);
+          } catch (e) {
+            // Already gone (404) is what was asked; anything else is said.
+            if (!(e instanceof ServerError && e.status === 404)) {
+              remove.disabled = false;
+              status(t('Det gick inte att radera sträckan. Försök igen om en stund.', "The stage couldn't be deleted. Try again in a while."), true);
+              return;
+            }
+          }
+          if (new URLSearchParams(location.search).get('egen') === s.id) history.replaceState(null, '', `${location.pathname}?bygg`);
+          await showMine();
+        });
+        li.append(text, copy, drive, remove);
         return li;
       }),
     );
