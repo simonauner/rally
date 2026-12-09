@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { HOUSE_SIZE, type Prop, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
+import { FENCE_POST, FENCE_SLAT } from '../physics/barriers';
 
 const FALU_RED = 0x8b2b1f;
 const WHITE = 0xf2efe6;
@@ -92,7 +93,12 @@ export function buildLandmarks(stage: Stage): THREE.Group {
   }
 
   const mats: Record<string, THREE.Matrix4[]> = {};
-  const add = (key: string, m: THREE.Matrix4) => (mats[key] ??= []).push(m);
+  /** Per instance, the index in stage.props of the fence it belongs to, so buildBarriers can knock it down. */
+  const propIds: Record<string, number[]> = {};
+  const add = (key: string, m: THREE.Matrix4, prop = -1) => {
+    (mats[key] ??= []).push(m);
+    (propIds[key] ??= []).push(prop);
+  };
 
   // Bogs with sparse, low pines and clear-cuts with stumps (graphics only, no collision).
   const scatter = rng(83);
@@ -118,7 +124,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
   }
   const tilt = (a: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a);
   const lying = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
-  for (const p of stage.props) {
+  stage.props.forEach((p, propIndex) => {
     if (p.kind === 'house' || p.kind === 'barn' || p.kind === 'shed') {
       const made = p.kind === 'shed' ? null : HOUSE_SIZE[p.kind];
       const hx = p.hl ?? made![0];
@@ -148,8 +154,8 @@ export function buildLandmarks(stage: Stage): THREE.Group {
       } else add('door', part(p, 0, 0, -(hz + 0.02), Math.min(0.9, hx), 1.8, 0.06));
     } else if (p.kind === 'fence') {
       // Roundpole fence: slanted rails between pairs of stakes.
-      add('fencePost', part(p, 0, 0, 0, 0.09, 1.3, 0.09));
-      add('fenceSlat', part(p, 0, 0.55, 0, 0.07, 0.07, 2.9, tilt(-0.5)));
+      add('fencePost', part(p, 0, 0, 0, FENCE_POST.w, FENCE_POST.h, FENCE_POST.w), propIndex);
+      add('fenceSlat', part(p, 0, FENCE_SLAT.y, 0, FENCE_SLAT.w, FENCE_SLAT.w, FENCE_SLAT.len, tilt(FENCE_SLAT.tilt)), propIndex);
     } else if (p.kind === 'bale') {
       add('bale', part(p, 0, 0.75, 0, 1, 1, 1, lying));
     } else if (p.kind === 'pylon') {
@@ -159,7 +165,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
       add('railPost', part(p, 0, 0, 0, 0.14, 0.95, 0.14));
       add('rail', part(p, 0, 0.7, 0, 0.08, 0.28, 1.45));
     }
-  }
+  });
   // The power lines: a row of pylons across the road and out over the forest, with three sagging wires
   // between them, so they read as wires and not as a straight deck floating above the trees.
   const wireSpans: THREE.Matrix4[] = [];
@@ -233,6 +239,10 @@ export function buildLandmarks(stage: Stage): THREE.Group {
   for (const [key, list] of Object.entries(mats)) {
     const mesh = instances(look[key]![0], look[key]![1], list, key !== 'fenceSlat' && key !== 'pane');
     if (key === 'pane') (mesh.material as THREE.MeshToonMaterial).emissive.set(0xffb45a).multiplyScalar(1.6);
+    if (key === 'fencePost' || key === 'fenceSlat') {
+      mesh.userData.fallKind = key;
+      mesh.userData.fallIds = propIds[key];
+    }
     group.add(mesh);
   }
 

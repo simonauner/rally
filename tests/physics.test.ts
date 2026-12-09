@@ -340,6 +340,34 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('stage: edge posts give way', ok, `${results.filter((x) => x.hit).length}/${results.length} hit, speed loss ${(r0.loss * 100).toFixed(1)} %, furthest ${Math.max(...results.map((x) => x.spread)).toFixed(1)} m, ${clean} knocked from the centre line`);
 }
 
+// 8d. A fence on a field breaks on a hard, steep hit; a glancing or slow one still slides along or stops the car.
+{
+  const stage = new Stage({ ...STAGE_SKOGSBERG, landmarks: [{ kind: 'field', side: 1, from: 200, to: 400 }] });
+  const barriers = new Barriers(stage);
+  const fences = stage.props.filter((p) => p.kind === 'fence');
+  const post = fences[Math.floor(fences.length / 2)]!;
+  // The fence's normal, pointing away from the road (the field is on the left).
+  const nx = Math.cos(post.yaw);
+  const nz = -Math.sin(post.yaw);
+  const hitFence = (deg: number, speed: number) => {
+    barriers.reset();
+    const car = makeCar(stage, 'gravel');
+    const h = post.yaw + (deg * Math.PI) / 180;
+    car.reset(post.x - Math.sin(h) * 6, post.z - Math.cos(h) * 6, h, speed);
+    run(car, 1.5, () => idle, () => barriers.update(car, DT));
+    const through = (car.pos.x - post.x) * nx + (car.pos.z - post.z) * nz > 1;
+    const broken = barriers.fallen.length;
+    for (let t = 0; t < 8; t += DT) barriers.update(car, DT);
+    const spread = Math.max(0, ...barriers.fallen.map((p) => Math.hypot(p.pos.x - post.x, p.pos.z - post.z)));
+    return { through, broken, speed: car.speed, spread, settled: barriers.fallen.every((p) => p.resting) };
+  };
+  const steep = hitFence(70, 20);
+  const glance = hitFence(12, 20);
+  const slow = hitFence(70, 5);
+  const ok = fences.length > 20 && steep.through && steep.broken >= 2 && steep.speed > 12 && steep.spread < 25 && steep.settled && !glance.broken && glance.speed > 14 && !slow.broken && !slow.through;
+  check('fence: breaks on a hard hit only', ok, `70° at 20 m/s: ${steep.broken} parts, through at ${steep.speed.toFixed(1)} m/s, furthest ${steep.spread.toFixed(1)} m · 12°: ${glance.broken} parts, ${glance.speed.toFixed(1)} m/s · 70° at 5 m/s: ${slow.broken} parts, ${slow.through ? 'through' : 'stopped'}`);
+}
+
 // 7b. A fence along the road: a glancing hit slides along it, a steep one stops the car.
 {
   const fenceRun = (deg: number) => {

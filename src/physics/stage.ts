@@ -50,7 +50,7 @@ import { LANDMARKS } from './real/landmarks';
 import { ROADSIDE } from './real/roadside';
 import { STAGE_LENGTHS } from './real/lengths';
 import { rng } from './rng';
-import { TREE_TOP, World } from './world';
+import { TREE_TOP, World, type Trunk } from './world';
 
 /** A control point on the stage. The surface applies from this point up to the next. */
 export interface StagePoint {
@@ -81,6 +81,8 @@ export interface Prop {
   x: number;
   z: number;
   y: number;
+  /** A fence post's collision post, which Barriers knocks down on a hard hit. */
+  trunk?: Trunk;
   /** Rotation about y (rad). Made-up houses stand at 0 or 90° in an axis-aligned collision box; real ones at any angle. */
   yaw: number;
   /** A real building's half length (along its local x) and half depth; made-up ones have HOUSE_SIZE. */
@@ -537,7 +539,11 @@ export class Stage extends World {
   /** Houses on the farms, bales and fences on the fields, power line poles and bridge rails. */
   private placeProps() {
     const r = rng(61);
-    const hidden = (x: number, z: number, rad: number, line?: number) => this.trunks.push({ x, z, y: this.heightAt(x, z), r: rad, scale: 0, hidden: true, line });
+    const hidden = (x: number, z: number, rad: number, line?: number) => {
+      const t: Trunk = { x, z, y: this.heightAt(x, z), r: rad, scale: 0, hidden: true, line };
+      this.trunks.push(t);
+      return t;
+    };
     const free = (x: number, z: number, clear: number) => {
       const h = this.roadAt(x, z);
       return h.d > h.width / 2 + clear;
@@ -565,8 +571,7 @@ export class Stage extends World {
         for (let s = lm.from + 4; s < lm.to - 4; s += 2.5) {
           const p = this.beside(s, lm.side * (hw(s) + 6));
           if (!free(p.x, p.z, 5)) continue;
-          this.props.push({ kind: 'fence', x: p.x, z: p.z, y: this.heightAt(p.x, p.z), yaw: p.heading });
-          hidden(p.x, p.z, 0.12, p.heading);
+          this.props.push({ kind: 'fence', x: p.x, z: p.z, y: this.heightAt(p.x, p.z), yaw: p.heading, trunk: hidden(p.x, p.z, 0.12, p.heading) });
         }
         for (let s = lm.from + 15; s < lm.to - 15; s += 30) {
           if (r() < 0.45) continue;

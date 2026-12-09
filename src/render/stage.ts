@@ -203,7 +203,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
     // Left of the direction of travel: heading 0 = +Z, left = +X.
     return { ...p, lx: Math.cos(p.heading), lz: -Math.sin(p.heading) };
   };
-  // Edge posts every 25 metres; each tile names its stage poles (`poleIds`), so buildBarriers can knock them over.
+  // Edge posts every 25 metres; each tile names its stage poles (`fallIds`), so buildBarriers can knock them over.
   const mat = new THREE.Matrix4();
   const poleGeo = new THREE.CylinderGeometry(POLE_RADIUS, POLE_RADIUS, POLE_HEIGHT, 6);
   const poleIds = stage.poles.flatMap((p, i) => (keep(p.s) ? [i] : []));
@@ -215,7 +215,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   poles.count = poleIds.length;
   poles.castShadow = true;
   for (const t of tiled(poles)) {
-    t.userData.poleIds = (t.userData.source as number[]).map((n) => poleIds[n]!);
+    t.userData.fallKind = 'pole';
+    t.userData.fallIds = (t.userData.source as number[]).map((n) => poleIds[n]!);
     group.add(t);
   }
 

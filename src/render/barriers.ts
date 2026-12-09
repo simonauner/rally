@@ -10,10 +10,11 @@ export const poleColor = (stage: Stage) => (stage.def.winter ? 0xd8432f : 0xffff
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /**
- * The barrier parts and knocked-over edge posts, which follow the physics in physics/barriers.ts. A fallen post
- * is hidden in the stage's instanced posts (the tiles in `stageGroup` with `poleIds`) and drawn on its own.
+ * The barrier parts, knocked-over edge posts and broken fences, which follow the physics in physics/barriers.ts.
+ * A fallen part is hidden in the stage's instanced meshes (those in `stageGroup` with `fallKind` and `fallIds`)
+ * and drawn on its own with the same material.
  */
-export function buildBarriers(barriers: Barriers, stage: Stage, stageGroup: THREE.Object3D) {
+export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
   const group = new THREE.Group();
   const mats = Object.fromEntries(Object.entries(COLORS).map(([k, color]) => [k, new THREE.MeshToonMaterial({ color })]));
   const meshes = barriers.parts.map((p) => {
@@ -23,24 +24,25 @@ export function buildBarriers(barriers: Barriers, stage: Stage, stageGroup: THRE
     return m;
   });
 
-  const instances = new Map<number, { mesh: THREE.InstancedMesh; n: number; matrix: THREE.Matrix4 }>();
+  const instances = new Map<string, { mesh: THREE.InstancedMesh; n: number; matrix: THREE.Matrix4 }>();
   stageGroup.traverse((o) => {
-    const ids = o.userData.poleIds as number[] | undefined;
+    const ids = o.userData.fallIds as number[] | undefined;
     if (!ids) return;
     const mesh = o as THREE.InstancedMesh;
     ids.forEach((id, n) => {
+      if (id < 0) return;
       const matrix = new THREE.Matrix4();
       mesh.getMatrixAt(n, matrix);
-      instances.set(id, { mesh, n, matrix });
+      instances.set(`${o.userData.fallKind}:${id}`, { mesh, n, matrix });
     });
   });
   const poleGeo = new THREE.CylinderGeometry(POLE_RADIUS, POLE_RADIUS, POLE_HEIGHT, 6);
-  const poleMat = new THREE.MeshToonMaterial({ color: poleColor(stage) });
+  const box = new THREE.BoxGeometry(1, 1, 1);
   const fallen: THREE.Mesh[] = [];
-  const setInstance = (pole: number, matrix: THREE.Matrix4) => {
-    const inst = instances.get(pole);
+  const setInstance = (key: string, matrix: THREE.Matrix4 | null) => {
+    const inst = instances.get(key);
     if (!inst) return;
-    inst.mesh.setMatrixAt(inst.n, matrix);
+    inst.mesh.setMatrixAt(inst.n, matrix ?? inst.matrix);
     inst.mesh.instanceMatrix.needsUpdate = true;
   };
 
@@ -49,17 +51,25 @@ export function buildBarriers(barriers: Barriers, stage: Stage, stageGroup: THRE
       meshes[i]!.position.copy(p.pos);
       meshes[i]!.quaternion.copy(p.quat);
     });
-    // After a reset the posts stand again (also if a post fell again in the same frame).
-    if (fallen.some((m, i) => m.userData.pole !== barriers.fallen[i]?.pole)) {
+    const keyOf = (i: number) => {
+      const f = barriers.fallen[i];
+      return f && `${f.kind}:${f.id}`;
+    };
+    // After a reset the parts stand again (also if something fell again in the same frame).
+    if (fallen.some((m, i) => m.userData.key !== keyOf(i))) {
       for (const m of fallen.splice(0)) {
-        setInstance(m.userData.pole, instances.get(m.userData.pole)?.matrix ?? HIDDEN);
+        setInstance(m.userData.key, null);
         group.remove(m);
       }
     }
     for (let i = fallen.length; i < barriers.fallen.length; i++) {
-      setInstance(barriers.fallen[i]!.pole, HIDDEN);
-      const m = new THREE.Mesh(poleGeo, poleMat);
-      m.userData.pole = barriers.fallen[i]!.pole;
+      const f = barriers.fallen[i]!;
+      const key = keyOf(i)!;
+      const material = instances.get(key)?.mesh.material ?? mats.post!;
+      setInstance(key, HIDDEN);
+      const m = f.kind === 'pole' ? new THREE.Mesh(poleGeo, material) : new THREE.Mesh(box, material);
+      if (f.kind !== 'pole') m.scale.copy(f.size);
+      m.userData.key = key;
       m.castShadow = true;
       group.add(m);
       fallen.push(m);

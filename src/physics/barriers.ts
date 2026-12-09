@@ -20,8 +20,19 @@ const FRICTION = 0.6;
 export const POLE_RADIUS = 0.07;
 export const POLE_HEIGHT = 1.1;
 const POLE_MASS = 3;
-/** Grid cell (m) for finding the posts near the car. */
-const POLE_CELL = 10;
+/** Grid cell (m) for finding the posts and fence sections near the car. */
+const CELL = 10;
+/**
+ * A roundpole fence section (stage props of kind 'fence'), as drawn in landmarks.ts: a stake, and a rail slanting
+ * from its foot (bottom face `y` up, tilted about its local x). It gives way when the car comes at the fence line
+ * faster than FENCE_BREAK (m/s); slower, the car bounces off or slides along it (collision.ts).
+ */
+export const FENCE_POST = { w: 0.09, h: 1.3 };
+export const FENCE_SLAT = { y: 0.55, w: 0.07, len: 2.9, tilt: -0.5 };
+const FENCE_MASS = 15;
+const FENCE_BREAK = 7;
+/** How far ahead of the body a fence post is checked, so it breaks before the collision bounces the car off it. */
+const FENCE_REACH = 0.4;
 
 export interface BarrierPart {
   size: Vector3;
@@ -34,10 +45,21 @@ export interface BarrierPart {
   resting: boolean;
 }
 
-/** A part in flight: a barrier part, or a knocked-over edge post. */
+/** A part in flight: a barrier part, or a knocked-over edge post or fence part. */
 type Flying = Pick<BarrierPart, 'size' | 'pos' | 'quat' | 'vel' | 'spin' | 'resting'>;
 
-const poleKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+/** What a fallen part was: `id` is the index in stage.poles for a pole, in stage.props for the fence parts. */
+export type FallenKind = 'pole' | 'fencePost' | 'fenceSlat';
+
+const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+const addToGrid = (grid: Map<number, number[]>, x: number, z: number, i: number) => {
+  const key = cellKey(Math.floor(x / CELL), Math.floor(z / CELL));
+  let list = grid.get(key);
+  if (!list) grid.set(key, (list = []));
+  list.push(i);
+};
+const UP = new Vector3(0, 1, 0);
+const ACROSS = new Vector3(1, 0, 0);
 
 const tmpP = new Vector3();
 const tmpR = new Vector3();
@@ -46,27 +68,33 @@ const tmpV = new Vector3();
 const tmpQ = new Quaternion();
 const tmpAxis = new Vector3();
 
+/** A thrown part's start: the car's velocity scaled by k, some lift and a random spread and spin. */
+function thrown(v: Vector3, k: number, lift: number, spread: number, spin: number): Pick<Flying, 'vel' | 'spin' | 'resting'> {
+  return {
+    vel: new Vector3(v.x * k + (Math.random() - 0.5) * spread, lift * (1 + Math.random()) + v.length() * 0.1, v.z * k + (Math.random() - 0.5) * spread),
+    spin: new Vector3((Math.random() - 0.5) * spin, (Math.random() - 0.5) * spin * 0.4, (Math.random() - 0.5) * spin),
+    resting: false,
+  };
+}
+
 /**
- * The barriers at the junctions and the edge posts along the road. They stay up until the car drives into
- * them; then the car takes a hit matching their mass and the parts fly off.
+ * The barriers at the junctions, the edge posts along the road and the fences on the fields. They stay up until
+ * the car drives into them; then the car takes a hit matching their mass and the parts fly off.
  */
 export class Barriers {
   readonly parts: BarrierPart[] = [];
   /** The parts in `parts` belonging to each barrier, and whether it has been knocked down. */
   private groups: { from: number; to: number; down: boolean }[] = [];
-  /** The knocked-over edge posts in the order they fell; `pole` is the index in stage.poles. */
-  readonly fallen: (Flying & { pole: number })[] = [];
+  /** The knocked-over edge posts and fence parts in the order they fell. */
+  readonly fallen: (Flying & { kind: FallenKind; id: number })[] = [];
   private poleDown: Uint8Array;
   private poleGrid = new Map<number, number[]>();
+  private fenceGrid = new Map<number, number[]>();
 
   constructor(private stage: Stage) {
     this.poleDown = new Uint8Array(stage.poles.length);
-    stage.poles.forEach((p, i) => {
-      const key = poleKey(Math.floor(p.x / POLE_CELL), Math.floor(p.z / POLE_CELL));
-      let list = this.poleGrid.get(key);
-      if (!list) this.poleGrid.set(key, (list = []));
-      list.push(i);
-    });
+    stage.poles.forEach((p, i) => addToGrid(this.poleGrid, p.x, p.z, i));
+    stage.props.forEach((p, i) => p.kind === 'fence' && p.trunk && addToGrid(this.fenceGrid, p.x, p.z, i));
     for (const r of stage.barriers) {
       const from = this.parts.length;
       const rot = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), r.yaw);
@@ -94,6 +122,7 @@ export class Barriers {
     }
     for (const g of this.groups) g.down = false;
     this.poleDown.fill(0);
+    for (const p of this.stage.props) if (p.trunk) p.trunk.broken = false;
     this.fallen.length = 0;
   }
 
@@ -117,10 +146,13 @@ export class Barriers {
       }
     });
 
-    const cx = Math.floor(car.pos.x / POLE_CELL);
-    const cz = Math.floor(car.pos.z / POLE_CELL);
+    const cx = Math.floor(car.pos.x / CELL);
+    const cz = Math.floor(car.pos.z / CELL);
     for (let i = cx - 1; i <= cx + 1; i++)
-      for (let j = cz - 1; j <= cz + 1; j++) for (const k of this.poleGrid.get(poleKey(i, j)) ?? []) if (!this.poleDown[k]) this.hitPole(k, car);
+      for (let j = cz - 1; j <= cz + 1; j++) {
+        for (const k of this.poleGrid.get(cellKey(i, j)) ?? []) if (!this.poleDown[k]) this.hitPole(k, car);
+        for (const k of this.fenceGrid.get(cellKey(i, j)) ?? []) this.hitFence(k, car);
+      }
 
     for (const p of this.parts) this.fly(p, dt);
     for (const p of this.fallen) this.fly(p, dt);
@@ -136,20 +168,77 @@ export class Barriers {
     tmpV.copy(tmpR).applyQuaternion(car.quatInv);
     if (Math.abs(tmpV.x) > b.halfX + POLE_RADIUS || Math.abs(tmpV.z - (b.centerZ ?? 0)) > b.halfZ + POLE_RADIUS || tmpV.y < b.bottomY || tmpV.y > b.topY) return;
     this.poleDown[k] = 1;
-    const v = car.pointVelocity(tmpR, new Vector3());
-    tmpJ.copy(v).multiplyScalar((-POLE_MASS * car.params.mass) / (POLE_MASS + car.params.mass));
-    tmpJ.y = 0;
-    car.applyImpulse(tmpJ, tmpR);
-    const s = 1 + Math.random() * 0.6;
+    const v = this.hitCar(car, tmpP, POLE_MASS);
     this.fallen.push({
-      pole: k,
+      kind: 'pole',
+      id: k,
       size: new Vector3(POLE_RADIUS * 2, POLE_HEIGHT, POLE_RADIUS * 2),
       pos: new Vector3(pole.x, pole.y + POLE_HEIGHT / 2, pole.z),
       quat: new Quaternion(),
-      vel: new Vector3(v.x * s + (Math.random() - 0.5) * 2, 1 + Math.random() * 2 + v.length() * 0.1, v.z * s + (Math.random() - 0.5) * 2),
-      spin: new Vector3((Math.random() - 0.5) * 20, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 20),
-      resting: false,
+      ...thrown(v, 1 + Math.random() * 0.6, 1, 2, 20),
     });
+  }
+
+  /** Breaks the fence section if the car comes at the fence line hard, just before the collision would bounce it off. */
+  private hitFence(k: number, car: Car) {
+    const prop = this.stage.props[k]!;
+    const t = prop.trunk!;
+    if (t.broken) return;
+    const b = car.params.body;
+    if (car.pos.y + b.bottomY > t.y + FENCE_POST.h) return;
+    // The post in the car's frame, seen from above.
+    tmpV.set(t.x - car.pos.x, 0, t.z - car.pos.z).applyQuaternion(car.quatInv);
+    const reach = t.r + FENCE_REACH;
+    if (Math.abs(tmpV.x) > b.halfX + reach || Math.abs(tmpV.z - (b.centerZ ?? 0)) > b.halfZ + reach) return;
+    // The speed straight at the fence line, from the car's side of it.
+    const nx = Math.cos(prop.yaw);
+    const nz = -Math.sin(prop.yaw);
+    const side = Math.sign((car.pos.x - t.x) * nx + (car.pos.z - t.z) * nz) || 1;
+    if (-side * (car.vel.x * nx + car.vel.z * nz) < FENCE_BREAK) return;
+    t.broken = true;
+    const v = this.hitCar(car, tmpP.set(t.x, car.pos.y, t.z), FENCE_MASS);
+    const yaw = new Quaternion().setFromAxisAngle(UP, prop.yaw);
+    const slat = yaw.clone().multiply(new Quaternion().setFromAxisAngle(ACROSS, FENCE_SLAT.tilt));
+    const foot = new Vector3(prop.x, prop.y, prop.z);
+    this.fallen.push(
+      {
+        kind: 'fencePost',
+        id: k,
+        size: new Vector3(FENCE_POST.w, FENCE_POST.h, FENCE_POST.w),
+        pos: foot.clone().setY(prop.y + FENCE_POST.h / 2),
+        quat: yaw,
+        ...thrown(v, 0.6 + Math.random() * 0.4, 1, 2, 12),
+      },
+      {
+        kind: 'fenceSlat',
+        id: k,
+        size: new Vector3(FENCE_SLAT.w, FENCE_SLAT.w, FENCE_SLAT.len),
+        pos: new Vector3(0, FENCE_SLAT.w / 2, 0).applyQuaternion(slat).add(foot).setY(prop.y + FENCE_SLAT.y + FENCE_SLAT.w / 2),
+        quat: slat,
+        ...thrown(v, 0.8 + Math.random() * 0.5, 1.5, 3, 10),
+      },
+    );
+  }
+
+  /**
+   * A perfectly inelastic hit at `at` along the car's motion: the car gives a mass of `mass` its velocity,
+   * and takes damage if that is a hard knock. Returns the car's velocity there.
+   */
+  private hitCar(car: Car, at: Vector3, mass: number) {
+    const m = car.params.mass;
+    tmpR.copy(at).sub(car.pos);
+    const v = car.pointVelocity(tmpR, new Vector3());
+    tmpJ.copy(v).multiplyScalar((-mass * m) / (mass + m));
+    tmpJ.y = 0;
+    car.applyImpulse(tmpJ, tmpR);
+    const impulse = tmpJ.length();
+    if (impulse >= 250) {
+      const inv = car.quat.clone().invert();
+      const local = tmpR.clone().applyQuaternion(inv);
+      car.damageEvents.push({ local, normal: tmpJ.clone().normalize().applyQuaternion(inv), impulse, kind: 'object' });
+      car.registerDamage(local, impulse, 'object', false);
+    }
+    return v;
   }
 
   /** One step of a part in the air or sliding on the ground. */
@@ -177,20 +266,7 @@ export class Barriers {
 
   private knock(g: { from: number; to: number; down: boolean }, car: Car, at: Vector3) {
     g.down = true;
-    // Perfectly inelastic impact along the car's motion: the car gives the barrier its velocity.
-    const m = car.params.mass;
-    tmpR.copy(at).sub(car.pos);
-    const v = car.pointVelocity(tmpR, new Vector3());
-    tmpJ.copy(v).multiplyScalar((-MASS * m) / (MASS + m));
-    tmpJ.y = 0;
-    car.applyImpulse(tmpJ, tmpR);
-    const impulse = tmpJ.length();
-    const local = tmpR.clone().applyQuaternion(car.quat.clone().invert());
-    if (impulse >= 250) {
-      const normal = tmpJ.clone().normalize().applyQuaternion(car.quat.clone().invert());
-      car.damageEvents.push({ local, normal, impulse, kind: 'object' });
-      car.registerDamage(local, impulse, 'object', false);
-    }
+    const v = this.hitCar(car, at, MASS);
     for (let i = g.from; i < g.to; i++) {
       const p = this.parts[i]!;
       const k = 0.9 + Math.random() * 0.5;

@@ -148,7 +148,7 @@ function collideTrunks(car: Car, world: World, contacts: Contact[]) {
   const reach = Math.hypot(b.halfX, b.halfZ + Math.abs(cz)) + 1;
   const inv = tmpQ.copy(car.quat).invert();
   for (const t of world.trunks) {
-    if (Math.abs(t.x - car.pos.x) > reach || Math.abs(t.z - car.pos.z) > reach) continue;
+    if (t.broken || Math.abs(t.x - car.pos.x) > reach || Math.abs(t.z - car.pos.z) > reach) continue;
     // The trunk centre in the car's frame (tilt is ignored; the trunk is vertical and tall).
     // Relative to the box centre, which may sit offset along the car.
     const c = tmpL.set(t.x - car.pos.x, 0, t.z - car.pos.z).applyQuaternion(inv);
