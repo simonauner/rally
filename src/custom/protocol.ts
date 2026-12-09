@@ -4,7 +4,7 @@
  * every stage it is sent with parseCustomStage().
  */
 import { FOREST_OFFSETS } from '../physics/real/forest';
-import { FOREST_CREDIT, REAL_RUNOUT, withRunout, type Landmark, type Light, type StageDef } from '../physics/stage';
+import { FOREST_CREDIT, houses as decodeHouses, REAL_RUNOUT, roads as decodeRoads, withRunout, type Landmark, type Light, type StageDef } from '../physics/stage';
 import type { SurfaceId } from '../physics/surfaces';
 import type { LatLon } from './geo';
 
@@ -30,6 +30,10 @@ export interface CustomStage {
   forest?: string;
   /** Heights from Lantmäteriet's laser scan; otherwise from the coarser terrain tiles. */
   lidar: boolean;
+  /** The buildings beside the road, in real/roadside.ts's format: x, z, yaw, half length, half depth, kind (0–2). */
+  houses?: number[];
+  /** The roads on the map that carry on from the crossing roads' ends: x, z, x, z, … per road. */
+  roads?: number[][];
 }
 
 /** A stage's id on the server. */
@@ -50,6 +54,9 @@ const MAX_SPACING = 25;
 const MAX_POINTS = Math.ceil(MAX_LENGTH / 20) + 2;
 const MAX_SPURS = 400;
 const MAX_LANDMARKS = 800;
+const MAX_HOUSES = 2500;
+const MAX_ROADS = 600;
+const MAX_ROAD_NUMBERS = 60000;
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
 const LANDMARK_KINDS = new Set<Landmark['kind']>(['field', 'farm', 'lake', 'bog', 'clearcut', 'power', 'bridge', 'crest']);
 const LIGHTS = new Set<Light>(['day', 'dawn', 'dusk', 'night']);
@@ -57,6 +64,9 @@ const SEASONS = new Set<Season>(['summer', 'autumn', 'winter']);
 
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 const latLon = (v: unknown): v is LatLon => typeof v === 'object' && v !== null && num((v as LatLon).lat, -90, 90) && num((v as LatLon).lon, -180, 180);
+/** One of a house's six numbers: x and z, yaw, half length and depth, kind. */
+const houseValue = (v: unknown, at: number) =>
+  at < 2 ? num(v, -40000, 40000) : at === 2 ? num(v, -3.15, 3.15) : at < 5 ? num(v, 0.5, 200) : v === 0 || v === 1 || v === 2;
 const xz = (v: unknown): v is { x: number; z: number } => typeof v === 'object' && v !== null && num((v as { x: number }).x, -40000, 40000) && num((v as { z: number }).z, -40000, 40000);
 
 /** The stage if `input` is a valid one, with only its known fields; otherwise null. */
@@ -87,6 +97,19 @@ export function parseCustomStage(input: unknown): CustomStage | null {
   )
     return null;
   if (s.forest !== undefined && (typeof s.forest !== 'string' || s.forest.length % FOREST_ROW !== 0 || s.forest.length > FOREST_ROW * 800 || !/^[a-z]*$/.test(s.forest))) return null;
+  const houses = s.houses;
+  if (houses !== undefined && !(Array.isArray(houses) && houses.length % 6 === 0 && houses.length <= 6 * MAX_HOUSES && houses.every((v, i) => houseValue(v, i % 6)))) return null;
+  const roads = s.roads;
+  if (
+    roads !== undefined &&
+    !(
+      Array.isArray(roads) &&
+      roads.length <= MAX_ROADS &&
+      roads.every((r) => Array.isArray(r) && r.length >= 4 && r.length % 2 === 0 && r.every((v) => num(v, -40000, 40000))) &&
+      roads.reduce((n: number, r: unknown[]) => n + r.length, 0) <= MAX_ROAD_NUMBERS
+    )
+  )
+    return null;
   return {
     v: 1,
     name: s.name,
@@ -100,6 +123,8 @@ export function parseCustomStage(input: unknown): CustomStage | null {
     landmarks: landmarks.map((l: Landmark) => ({ kind: l.kind, side: l.side, from: l.from, to: l.to })),
     ...(s.forest ? { forest: s.forest } : {}),
     lidar: s.lidar,
+    ...(houses?.length ? { houses: [...(houses as number[])] } : {}),
+    ...(roads?.length ? { roads: (roads as number[][]).map((r) => [...r]) } : {}),
   };
 }
 
@@ -120,5 +145,7 @@ export function toStageDef(c: CustomStage, id: string): StageDef {
     runout: REAL_RUNOUT,
     landmarks: c.landmarks,
     ...(c.forest ? { forest: c.forest } : {}),
+    ...(c.houses?.length ? { houses: decodeHouses(c.houses) } : {}),
+    ...(c.roads?.length ? { roads: decodeRoads(c.roads) } : {}),
   };
 }

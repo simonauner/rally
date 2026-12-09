@@ -7,6 +7,7 @@ import { centreLine, encodeForestRow, findRoute, forestPlaces, forestString, lan
 import { sweref, unpredictFloat32, type RangeGet } from '../src/custom/geo';
 import { MAX_LENGTH, MIN_LENGTH, parseCustomStage, toStageDef, type CustomStage } from '../src/custom/protocol';
 import { SluRaster } from '../src/custom/rasters';
+import { rectangle, roadsideOf } from '../src/custom/roadside';
 import { terrarium, tilePixel } from '../src/mapData';
 import { FOREST_OFFSETS } from '../src/physics/real/forest';
 import { Stage, START_S } from '../src/physics/stage';
@@ -95,6 +96,33 @@ const places = forestPlaces(route);
 check('forest rows every 40 m with offsets on both sides', places.length === Math.floor(route.length / 40) + 1 && places[0]!.length === 2 * n, `${places.length} rows of ${places[0]!.length}`);
 check('mostly unknown forest is left out', forestString([Array(2 * n).fill([null, null, null, null])]) === undefined, 'the game draws its own forest');
 
+// The houses beside it (roadside.py's rules): the two at 2.7 km, a barn 60 m west at 1 km, a house in the road at 2 km
+// (left out), a tilted L-shaped one as its smallest rectangle; and the crossing track carried on past its spurs.
+const gameRoad = sm.map(([e, nn]) => [-e, nn] as [number, number]);
+const gameSpurs = spurs.map((sp) => sp.map(([e, nn]) => [Math.round(-e), Math.round(nn)] as [number, number]));
+const box = (id: number, e: number, nn: number, w: number, d: number, building: string): OsmElement => ({
+  type: 'way',
+  id,
+  tags: { building },
+  geometry: [ll(e, nn), ll(e + w, nn), ll(e + w, nn + d), ll(e, nn + d), ll(e, nn)],
+});
+const buildings = [...features, box(600, trackX(1000) - 75, 1000, 30, 12, 'barn'), box(601, trackX(2000) - 3, 2000, 8, 8, 'house')];
+const side = roadsideOf(route, gameRoad, gameSpurs, buildings, ways);
+const kinds = Array.from({ length: side.houses.length / 6 }, (_, i) => side.houses[i * 6 + 5]);
+const [lx, lz, , lhl, lhd] = rectangle([[0, 0], [20, 0], [20, 8], [8, 8], [8, 20], [0, 20]].map(([a, b]) => [a! * 0.8 - b! * 0.6, a! * 0.6 + b! * 0.8] as [number, number]));
+const roadEnds = side.roads.map((r) => [r[0]!, r[1]!]);
+check(
+  'the houses beside the road, not in it',
+  kinds.length === 3 && kinds.filter((k) => k === 0).length === 2 && kinds.includes(1) && side.houses.every((v, i) => i % 6 !== 0 || v > trackX(2000) + 6 || v < trackX(2000) - 6 || Math.abs(side.houses[i + 1]! - 2004) > 20),
+  `${kinds.length} buildings, kinds ${kinds.join(', ')}`,
+);
+check('a footprint as its smallest rectangle', Math.abs(lhl - 10) < 0.01 && Math.abs(lhd - 10) < 0.01 && Math.hypot(lx - 2, lz - 14) < 0.01, `half ${lhl.toFixed(2)} by ${lhd.toFixed(2)} m around (${lx.toFixed(1)}, ${lz.toFixed(1)})`);
+check(
+  'the crossing track carries on from both spur ends',
+  side.roads.length === 2 && roadEnds.every((p) => gameSpurs.some((sp) => Math.hypot(sp.at(-1)![0] - p[0]!, sp.at(-1)![1] - p[1]!) < 0.5)),
+  `${side.roads.length} roads, from ${roadEnds.map((p) => `(${p[0]}, ${p[1]})`).join(' and ')}`,
+);
+
 // The stage as stored, through the server's check and into the game.
 const stage: CustomStage = {
   v: 1,
@@ -108,6 +136,8 @@ const stage: CustomStage = {
   spurs: spurs.map((sp) => sp.map(([e, nn]) => ({ x: Math.round(-e), z: Math.round(nn) }))),
   landmarks: lm,
   lidar: false,
+  houses: side.houses,
+  roads: side.roads,
 };
 const parsed = parseCustomStage(JSON.parse(JSON.stringify({ ...stage, extra: 'dropped' })));
 check('the server takes a built stage', !!parsed && !('extra' in parsed) && parsed.road.length === stage.road.length, `${stage.road.length} points, ${stage.spurs.length} spurs, ${stage.landmarks.length} landmarks`);
@@ -124,13 +154,21 @@ check(
     !parseCustomStage(withRoad(straight(3).filter((_, i) => i % 2 === 0))) &&
     !parseCustomStage({ ...stage, surfaces: 'x' + stage.surfaces.slice(1) }) &&
     !parseCustomStage({ ...stage, forest: 'abc' }) &&
-    !parseCustomStage({ ...stage, landmarks: [{ kind: 'volcano', side: 0, from: 1, to: 1 }] }),
-  'a name with markup, points 40 m apart, an unknown surface, a cut forest row, an unknown landmark',
+    !parseCustomStage({ ...stage, landmarks: [{ kind: 'volcano', side: 0, from: 1, to: 1 }] }) &&
+    !parseCustomStage({ ...stage, houses: [0, 50, 0, 4, 3, 7] }) &&
+    !parseCustomStage({ ...stage, houses: [0, 50, 0, 4, 3] }) &&
+    !parseCustomStage({ ...stage, roads: [[0, 1, 2]] }),
+  'a name with markup, points 40 m apart, an unknown surface, a cut forest row, an unknown landmark, a house of unknown kind or with a number missing, a road with half a point',
 );
 
 const def = toStageDef(parsed!, 'abcdefgh23');
 const course = new Stage(def);
 check('the game builds it', def.id === 'abcdefgh23' && def.light === 'dusk' && course.surfaceAt(course.xs[100]!, course.zs[100]!) === 'gravel' && course.finish > 2800, `${(course.finish - START_S).toFixed(0)} m to the finish, ${def.points.at(-1)!.surface} at the end`);
+check(
+  'with the real houses and onward roads',
+  def.houses?.length === 3 && def.houses.some((h) => h.kind === 'barn') && def.roads?.length === 2 && !!parseCustomStage({ ...stage, houses: undefined, roads: undefined }) && !toStageDef(parseCustomStage({ ...stage, houses: [], roads: [] })!, 'abcdefgh23').houses,
+  `${def.houses?.length} houses, ${def.roads?.length} roads; a stage without them is still taken, and gets made-up farms`,
+);
 
 // A simple driver, as the stage tests', reaches the finish on the road.
 const car = makeCar(course, 'gravel');

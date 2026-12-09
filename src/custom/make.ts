@@ -1,7 +1,8 @@
 /**
  * Builds and saves an own stage in the browser: fetches the map data for a route through the sync server and turns it
  * into a stage with build.ts. Heights from Lantmäteriet's laser scan where the server can read it, otherwise from the
- * terrain tiles; forest from SLU's maps where they cover the road; landmarks from OpenStreetMap.
+ * terrain tiles; forest from SLU's maps where they cover the road; landmarks and the houses beside the road from
+ * OpenStreetMap.
  */
 import { t } from '../i18n';
 import { overpass, terrainHeights } from '../mapData';
@@ -12,6 +13,8 @@ import { dataUrls, rangeGet, saveStage, ticket } from './client';
 import { sweref } from './geo';
 import type { CustomStage, Season } from './protocol';
 import { LmTerrain, SluRaster } from './rasters';
+import { roadsideOf } from './roadside';
+import { withRunout } from '../physics/stage';
 
 const SGD = (layer: string) => `slu_skogliga_grunddata/SGD2/data/SGD2_${layer}.tif`;
 const SPECIES = (name: string) => `slu_forest_map/2018/data/${name}_andel.tif`;
@@ -98,9 +101,10 @@ export async function makeStage(o: MakeOptions, say: (what: string, pct?: number
   const [S, W, N, E] = [box[0] + 0.001, box[1] + 0.002, box[2] - 0.001, box[3] - 0.002].map((v) => v.toFixed(5));
   const bbox = `${S},${W},${N},${E}`;
   let landmarks: CustomStage['landmarks'] = [];
+  let features: OsmElement[] = [];
   try {
-    const features = await overpass(`[out:json][timeout:90];(${LANDMARK_KEYS.map((k) => `nwr["${k}"](${bbox});`).join('')});out tags geom;`);
-    landmarks = landmarksOf(route, features.elements as OsmElement[]);
+    features = (await overpass(`[out:json][timeout:90];(${LANDMARK_KEYS.map((k) => `nwr["${k}"](${bbox});`).join('')});out tags geom;`)).elements as OsmElement[];
+    landmarks = landmarksOf(route, features);
   } catch (e) {
     // Without them the stage is plain forest, still drivable.
     console.warn('Own stage: landmarks', e);
@@ -116,6 +120,17 @@ export async function makeStage(o: MakeOptions, say: (what: string, pct?: number
   }
 
   const r1 = (v: number) => Math.round(v * 10) / 10;
+  // x west, z north, from the start; at least 8 m wide in tight corners, as at a junction.
+  const road = sm.map(([e, n], i): [number, number, number, number] => [r1(-e), r1(n), r1(ys[i]!), Math.max(widths[i]!, [i - 1, i, i + 1].some((j) => sharpAt(sm, j)) ? 8 : 6)]);
+  const spursXZ = spurs.map((sp) => sp.map(([e, n]) => ({ x: Math.round(-e), z: Math.round(n) })));
+  // The real houses (the landmarks' buildings) and the roads on from the crossing roads; without them the farms get
+  // made-up houses as before.
+  let roadside: { houses: number[]; roads: number[][] } = { houses: [], roads: [] };
+  try {
+    roadside = roadsideOf(route, withRunout(road).map(([x, z]) => [x, z]), spursXZ.map((sp) => sp.map((p) => [p.x, p.z])), features, o.ways);
+  } catch (e) {
+    console.warn('Own stage: houses', e);
+  }
   const stage: CustomStage = {
     v: 1,
     name: o.name,
@@ -123,13 +138,14 @@ export async function makeStage(o: MakeOptions, say: (what: string, pct?: number
     light: o.light,
     start: route.points[0]!,
     finish: route.points.at(-1)!,
-    // x west, z north, from the start; at least 8 m wide in tight corners, as at a junction.
-    road: sm.map(([e, n], i) => [r1(-e), r1(n), r1(ys[i]!), Math.max(widths[i]!, [i - 1, i, i + 1].some((j) => sharpAt(sm, j)) ? 8 : 6)]),
+    road,
     surfaces,
-    spurs: spurs.map((sp) => sp.map(([e, n]) => ({ x: Math.round(-e), z: Math.round(n) }))),
+    spurs: spursXZ,
     landmarks,
     ...(trees ? { forest: trees } : {}),
     lidar,
+    ...(roadside.houses.length ? { houses: roadside.houses } : {}),
+    ...(roadside.roads.length ? { roads: roadside.roads } : {}),
   };
   say(t('Sparar…', 'Saving…'));
   return { id: await saveStage(stage, pass.ticket), stage };

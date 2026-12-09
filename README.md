@@ -191,8 +191,9 @@ The flags can be dragged; the route snaps to roads within 300 m. Give it a name 
 it), a season and a light, and "Bygg sträckan" builds it in the browser, from the same data as the real stages:
 
 - **Road**: the OSM ways, resampled every 20 m, smoothed, with corners eased to at least 30 m radius; width and
-  surface from the tags (`widths.py`), spurs at junctions, landmarks (houses, barns, bridges) from a second
-  Overpass query.
+  surface from the tags (`widths.py`), spurs at junctions, landmarks (fields, farms, bridges) from a second
+  Overpass query, and from it the real buildings within 220 m and the roads that carry on from the crossing roads
+  (`roadside.py`).
 - **Heights**: Lantmäteriet's laser model (Markhöjdmodell) read in range requests from its 10 km tiles, levelled
   across the road (`lidar.py`); if that is not configured or covers less than 90 % of the road, the elevation tiles.
   Grades are capped at 12 % (`cap_grade.py`).
@@ -205,8 +206,8 @@ the day's stages for an hour and limits the area it may read. The stage is saved
 link, `?egen=<id>`, which anyone can open to drive it freely as a single stage, with your own best time and ghost
 for it (records under `egen <id>`; there is no leaderboard). Needs the sync server (`VITE_SYNC_URL`).
 
-- Browser: `src/custom/` — `builder.ts` (map page, Leaflet), `make.ts` (fetching and building), `build.ts` (pure,
-  ports `tools/stages`' scripts; keep them in step), `rasters.ts` and `geo.ts` (TIFF tiles in range requests),
+- Browser: `src/custom/` — `builder.ts` (map page, Leaflet), `make.ts` (fetching and building), `build.ts` and
+  `roadside.ts` (pure, port `tools/stages`' scripts; keep them in step), `rasters.ts` and `geo.ts` (TIFF tiles in range requests),
   `protocol.ts` (the stage format and its checks, shared with `sync/`), `client.ts` (server calls).
 - Server: `sync/src/stages.ts` — the `CustomStages` Durable Object (stages, tickets, daily counts) and a proxy for
   the SLU and Lantmäteriet files (they send no CORS headers), which reads only ranges, only within the ticket's

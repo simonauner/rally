@@ -114,11 +114,11 @@ export interface House {
 const HOUSE_KINDS = ['house', 'barn', 'shed'] as const;
 
 /** A part's roads moved by (ox, oz). */
-const roads = (data: number[][] | undefined, ox = 0, oz = 0) =>
+export const roads = (data: number[][] | undefined, ox = 0, oz = 0) =>
   (data ?? []).map((r) => Array.from({ length: r.length / 2 }, (_, i) => ({ x: r[2 * i]! + ox, z: r[2 * i + 1]! + oz })));
 
 /** A part's houses moved by (ox, oz), leaving out those `have` already holds where two parts overlap. */
-function houses(data: number[] | undefined, ox = 0, oz = 0, have: House[] = []): House[] {
+export function houses(data: number[] | undefined, ox = 0, oz = 0, have: House[] = []): House[] {
   const out: House[] = [];
   for (let i = 0; data && i + 5 < data.length; i += 6) {
     const h = { x: data[i]! + ox, z: data[i + 1]! + oz, yaw: data[i + 2]!, hl: data[i + 3]!, hd: data[i + 4]!, kind: HOUSE_KINDS[data[i + 5]!]! };
