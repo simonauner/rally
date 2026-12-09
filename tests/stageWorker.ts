@@ -54,6 +54,17 @@ function checkStage(def: StageDef): StageCheck[] {
     return stage.surfaceAt(mx, mz) === sp.surface && stage.project(mx, mz).d > sp.width;
   });
   check(`${def.name}: crossing roads have their own surface`, sideRoads, `${def.spurs?.length ?? 0} roads`);
+  // The real buildings stand off the road with their corners, and no tree grows inside one.
+  const houses = stage.props.filter((p) => p.hl !== undefined);
+  const corners = houses.flatMap((p) =>
+    [-1, 1].flatMap((u) => [-1, 1].map((v) => ({ x: p.x + u * p.hl! * Math.cos(p.yaw) + v * p.hd! * Math.sin(p.yaw), z: p.z - u * p.hl! * Math.sin(p.yaw) + v * p.hd! * Math.cos(p.yaw) }))),
+  );
+  const onRoad = corners.filter((c) => {
+    const h = stage.project(c.x, c.z);
+    return h.d < h.width / 2 + 1;
+  }).length;
+  const treeInHouse = stage.trunks.filter((t) => !t.hidden && houses.some((p) => Math.hypot(t.x - p.x, t.z - p.z) < Math.min(p.hl!, p.hd!))).length;
+  check(`${def.name}: buildings off the road, no trees in them`, onRoad === 0 && treeInHouse === 0, `${houses.length} buildings, ${onRoad} corners on the road, ${treeInHouse} trees inside`);
 
   const fwdDef = STAGES.find((x) => def.name === `${x.name} baklänges`);
   if (fwdDef) {

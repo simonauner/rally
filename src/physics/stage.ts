@@ -47,6 +47,7 @@ import { VASTERVIK } from './real/vastervik';
 import { VIBBERBO } from './real/vibberbo';
 import { FOREST, FOREST_MAX_HEIGHT, FOREST_OFFSETS, FOREST_STEP } from './real/forest';
 import { LANDMARKS } from './real/landmarks';
+import { ROADSIDE } from './real/roadside';
 import { STAGE_LENGTHS } from './real/lengths';
 import { rng } from './rng';
 import { TREE_TOP, World } from './world';
@@ -74,14 +75,17 @@ export interface Landmark {
   to: number;
 }
 
-/** Houses, barns, posts, rails and bales along the stage. They collide; drawn by the renderer. */
+/** Houses, barns, sheds, posts, rails and bales along the stage. They collide; drawn by the renderer. */
 export interface Prop {
-  kind: 'house' | 'barn' | 'pylon' | 'rail' | 'bale' | 'fence';
+  kind: 'house' | 'barn' | 'shed' | 'pylon' | 'rail' | 'bale' | 'fence';
   x: number;
   z: number;
   y: number;
-  /** Rotation about y (rad). Houses stand at 0 or 90°, so the collision box is axis-aligned. */
+  /** Rotation about y (rad). Made-up houses stand at 0 or 90° in an axis-aligned collision box; real ones at any angle. */
   yaw: number;
+  /** A real building's half length (along its local x) and half depth; made-up ones have HOUSE_SIZE. */
+  hl?: number;
+  hd?: number;
 }
 
 /** House dimensions (half width in x, half depth in z, wall height), before rotation. */
@@ -97,6 +101,32 @@ export interface Spur {
   surface: SurfaceId;
 }
 
+/** A real building beside the stage, from the map data (real/houses.ts). */
+export interface House {
+  x: number;
+  z: number;
+  yaw: number;
+  hl: number;
+  hd: number;
+  kind: 'house' | 'barn' | 'shed';
+}
+
+const HOUSE_KINDS = ['house', 'barn', 'shed'] as const;
+
+/** A part's roads moved by (ox, oz). */
+const roads = (data: number[][] | undefined, ox = 0, oz = 0) =>
+  (data ?? []).map((r) => Array.from({ length: r.length / 2 }, (_, i) => ({ x: r[2 * i]! + ox, z: r[2 * i + 1]! + oz })));
+
+/** A part's houses moved by (ox, oz), leaving out those `have` already holds where two parts overlap. */
+function houses(data: number[] | undefined, ox = 0, oz = 0, have: House[] = []): House[] {
+  const out: House[] = [];
+  for (let i = 0; data && i + 5 < data.length; i += 6) {
+    const h = { x: data[i]! + ox, z: data[i + 1]! + oz, yaw: data[i + 2]!, hl: data[i + 3]!, hd: data[i + 4]!, kind: HOUSE_KINDS[data[i + 5]!]! };
+    if (!have.some((o) => Math.hypot(o.x - h.x, o.z - h.z) < 2)) out.push(h);
+  }
+  return out;
+}
+
 export interface StageDef {
   name: string;
   /**
@@ -108,6 +138,10 @@ export interface StageDef {
   recordsSince: string;
   points: StagePoint[];
   spurs?: Spur[];
+  /** Real buildings from the map data; without them the farms get made-up houses. */
+  houses?: House[];
+  /** The roads on the map that carry on from the crossing roads' ends: drawn only, beyond the corridor's wall. */
+  roads?: { x: number; z: number }[][];
   /** Winter stage: snow off the road and in the forest, even where the road is ploughed down to gravel. */
   winter?: boolean;
   /** Autumn stage: birches and aspens in autumn colours among the spruces, withered ground, more rain and fog. */
@@ -151,8 +185,12 @@ const CELL = 20;
 /** Trees per stage, and more on long stages so the forest is equally dense. */
 const TREES = 2500;
 const TREES_PER_M = 0.9;
+/** The size of the cells the clearings around buildings are kept in (m): larger than any clearing's radius. */
+const CLEAR_CELL = 64;
 /** Beyond this distance from the road the terrain is just filler. */
 export const STAGE_CORRIDOR = 45;
+/** The coarse scenery inside the corridor sinks this far, so it passes under the corridor's edge without poking through. */
+const RING_SINK = 2.5;
 /** Height of the snowbanks above the road on winter stages (m). */
 export const SNOWBANK_HEIGHT = 0.7;
 /** Where a ploughed bank starts to hold a car back (m from the road edge) and how thick it is. A harder hit goes through it. */
@@ -196,6 +234,8 @@ export class Stage extends World {
   /** The finish line along the stage (m). */
   readonly finish: number;
   readonly spurs: Spur[];
+  /** Open ground around each real building (x, z, radius): no forest. In cells of CLEAR_CELL m. */
+  private clearings = new Map<number, { x: number; z: number; r: number }[]>();
   /** Barriers across the crossing roads, one per road. Local x runs across the road. */
   readonly barriers: { x: number; z: number; y: number; yaw: number; halfWidth: number }[];
   private grid = new Map<number, number[]>();
@@ -273,6 +313,7 @@ export class Stage extends World {
       list.push(i);
     }
     this.spurs = def.spurs ?? [];
+    for (const h of def.houses ?? []) this.addClearing(h.x, h.z, Math.hypot(h.hl, h.hd) + 6);
     this.landmarks = def.landmarks ?? [];
     this.area = [new Int16Array(xs.length).fill(-1), new Int16Array(xs.length).fill(-1)];
     this.landmarks.forEach((lm, k) => {
@@ -348,7 +389,7 @@ export class Stage extends World {
       const x = minX - STAGE_CORRIDOR + r() * (maxX - minX + 2 * STAGE_CORRIDOR);
       const z = minZ - STAGE_CORRIDOR + r() * (maxZ - minZ + 2 * STAGE_CORRIDOR);
       const { d, width, s, side } = this.roadAt(x, z, STAGE_CORRIDOR);
-      if (d < width / 2 + 7 || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || r() > this.forestAt(x, z, s, d)) continue;
+      if (d < width / 2 + 7 || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || this.clearAt(x, z) > 0 || r() > this.forestAt(x, z, s, d)) continue;
       const thick = 0.7 + r() * 0.9;
       // Where the laser data gives the height of the tallest trees, most trees are a little lower; young
       // forest is slim too, but old forest grows taller, not wider.
@@ -436,6 +477,24 @@ export class Stage extends World {
     return { half, r0, r1: Math.min(rows - 1, r0 + 1), tr: r - r0 };
   }
 
+  private addClearing(x: number, z: number, r: number) {
+    const key = this.key(Math.floor(x / CLEAR_CELL), Math.floor(z / CLEAR_CELL));
+    const list = this.clearings.get(key);
+    if (list) list.push({ x, z, r });
+    else this.clearings.set(key, [{ x, z, r }]);
+  }
+
+  /** How far into the open ground around a building (x, z) lies: 0 outside, 1 well inside, soft over the last 4 m. */
+  clearAt(x: number, z: number): number {
+    const cx = Math.floor(x / CLEAR_CELL);
+    const cz = Math.floor(z / CLEAR_CELL);
+    let t = 0;
+    for (let i = cx - 1; i <= cx + 1; i++)
+      for (let j = cz - 1; j <= cz + 1; j++)
+        for (const c of this.clearings.get(this.key(i, j)) ?? []) t = Math.max(t, 1 - smooth(c.r - 4, c.r, Math.hypot(x - c.x, z - c.z)));
+    return t;
+  }
+
   /** Does forest grow here? `edge` is the distance from the road edge. */
   wooded(s: number, side: number, edge: number): boolean {
     if (this.areaAt(s, side)) return false;
@@ -470,7 +529,7 @@ export class Stage extends World {
     };
     for (const lm of this.landmarks) {
       const hw = (s: number) => this.widths[Math.min(this.xs.length - 1, Math.max(0, Math.round(s)))]! / 2;
-      if (lm.kind === 'farm') {
+      if (lm.kind === 'farm' && !this.def.houses) {
         const n = Math.max(1, Math.floor((lm.to - lm.from) / 45));
         for (let i = 0; i < n; i++) {
           const s = lm.from + ((i + 0.3 + r() * 0.4) * (lm.to - lm.from)) / n;
@@ -520,6 +579,23 @@ export class Stage extends World {
             hidden(p.x, p.z, 0.15, p.heading);
           }
         }
+      }
+    }
+    // The real buildings, on their lowest corner so they never float. Those a car can reach get walls of posts every
+    // metre along the footprint, as in free roaming: they stand at any angle, which a box can't.
+    for (const h of this.def.houses ?? []) {
+      const c = Math.cos(h.yaw);
+      const sn = Math.sin(h.yaw);
+      // The house's local x runs along (cos yaw, -sin yaw), its local z along (sin yaw, cos yaw).
+      const corners = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([u, v]) => ({ x: h.x + u * h.hl * c + v * h.hd * sn, z: h.z - u * h.hl * sn + v * h.hd * c }));
+      const y = Math.min(...corners.map((p) => this.sceneryHeightAt(p.x, p.z)));
+      this.props.push({ kind: h.kind, x: h.x, z: h.z, y, yaw: h.yaw, hl: h.hl, hd: h.hd });
+      if (Math.min(...corners.map((p) => this.project(p.x, p.z).d)) > CORRIDOR_WALL + 1) continue;
+      for (let k = 0; k < 4; k++) {
+        const a = corners[k]!;
+        const b = corners[(k + 1) % 4]!;
+        const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z)));
+        for (let i = 0; i < n; i++) hidden(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n, 0.6);
       }
     }
   }
@@ -610,8 +686,8 @@ export class Stage extends World {
     return this.withSpurs(this.project(x, z, maxD), x, z);
   }
 
-  /** Replaces the hit with a crossing road if one is closer than the stage. */
-  private withSpurs(h: StageHit, x: number, z: number): StageHit {
+  /** Replaces the hit from `project` with a crossing road if one is closer than the stage. */
+  withSpurs(h: StageHit, x: number, z: number): StageHit {
     for (const sp of this.spurs) {
       const p = sp.points;
       for (let i = 0; i + 1 < p.length; i++) {
@@ -665,6 +741,32 @@ export class Stage extends World {
       h -= Math.min(Math.max(h - (this.ys[Math.round(lm.from)]! - 2.4), 0), 2.2) * t;
     }
     return h;
+  }
+
+  /**
+   * The coarse scenery's height beyond the corridor (or, sunk RING_SINK, inside it) at (x, z), `d` m from road sample k
+   * (one per metre); also where on the corridor's edge it continues from. The height continues from the corridor's edge
+   * in the same direction from the road: the bank slope levels out about 5 m higher and the hills go on, flatter on
+   * fields, farms and bogs, and not at all over lakes.
+   */
+  outerHeight(x: number, z: number, k: number, d: number): { y: number; edge: StageHit; area: { lm: Landmark; t: number } | null } {
+    const t = STAGE_CORRIDOR / Math.max(d, 1);
+    const ex = this.xs[k]! + (x - this.xs[k]!) * t;
+    const ez = this.zs[k]! + (z - this.zs[k]!) * t;
+    const edgeY = this.heightAt(ex, ez);
+    const edge = { ...this.project(ex, ez) };
+    const a = this.landmarks.length ? this.areaAt(edge.s, edge.side) : null;
+    const lake = a?.lm.kind === 'lake' ? 1 - this.lakeT(a.lm, ex, ez) : 1;
+    const hilly = a && a.lm.kind !== 'lake' && a.lm.kind !== 'clearcut' ? 1 - 0.75 * a.t : 1;
+    const out = d - STAGE_CORRIDOR;
+    const y = out > 0 ? edgeY + lake * (40 * 0.12 * (1 - Math.exp(-out / 40)) + hilly * (terrainHills(x, z) - terrainHills(ex, ez))) : edgeY + 0.12 * out - RING_SINK;
+    return { y, edge, area: a };
+  }
+
+  /** The ground's height anywhere: the corridor's terrain within it, the coarse scenery's beyond. */
+  sceneryHeightAt(x: number, z: number): number {
+    const h = this.project(x, z);
+    return h.d <= STAGE_CORRIDOR ? this.heightAt(x, z) : this.outerHeight(x, z, Math.round(h.s / SAMPLE_STEP), h.d).y;
   }
 
   /** The water surface of a lake or stream at (x, z), or null. */
@@ -785,6 +887,8 @@ function realStages(
     spurs: part.spurs.map((points) => ({ points, width: 5, surface })),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
     ...(LANDMARKS[part.name] ? { landmarks: LANDMARKS[part.name] } : {}),
+    ...(ROADSIDE[part.name]?.houses.length ? { houses: houses(ROADSIDE[part.name]!.houses) } : {}),
+    ...(ROADSIDE[part.name]?.roads.length ? { roads: roads(ROADSIDE[part.name]!.roads) } : {}),
     ...(FOREST[part.name] ? { forest: FOREST[part.name] } : {}),
   }));
 }
@@ -986,6 +1090,8 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
   const road: RealStagePart['road'] = [];
   const spurs: { x: number; z: number }[][] = [];
   const landmarks: Landmark[] = [];
+  const real: House[] = [];
+  const onward: { x: number; z: number }[][] = [];
   const starts: number[] = [];
   let [ox, oz, oy, os] = [0, 0, 0, 0];
   parts.forEach((part, i) => {
@@ -1010,6 +1116,9 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
       // The same junction is in both parts where they overlap.
       if (!spurs.some((s) => Math.hypot(s[0]!.x - moved[0]!.x, s[0]!.z - moved[0]!.z) < 10)) spurs.push(moved);
     }
+    real.push(...houses(ROADSIDE[part.name]?.houses, ox, oz, real));
+    // The same road is in both parts where they overlap.
+    for (const r of roads(ROADSIDE[part.name]?.roads, ox, oz)) if (!onward.some((o) => Math.hypot(o[0]!.x - r[0]!.x, o[0]!.z - r[0]!.z) < 2)) onward.push(r);
     starts.push(os);
     for (const lm of LANDMARKS[part.name] ?? [])
       if (!next || lm.from < along) landmarks.push({ ...lm, from: lm.from + os, to: (next ? Math.min(lm.to, along) : lm.to) + os });
@@ -1032,6 +1141,8 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     spurs: spurs.map((points) => ({ points, width: 5, surface })),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
     landmarks,
+    ...(real.length ? { houses: real } : {}),
+    ...(onward.length ? { roads: onward } : {}),
     ...(forest ? { forest } : {}),
     legs: parts.map((p) => p.name),
   };
