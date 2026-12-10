@@ -456,13 +456,14 @@ export async function careerMenu(
           const best = loadRecord(s, k);
           const medal = best ? targets.findIndex((x) => best.time <= x) : -1;
           const got = !best ? -1 : medal < 0 ? 3 : medal;
-          const row = (icon: string, time: string, i: number) =>
-            `<tr${i === got ? ' class="got"' : ""}><th>${icon}</th><td>${time}</td><td>${formatMoney((i < 3 ? MEDALS[i]!.prize : FINISH_PRIZE) * TIER_PRIZE[k])}</td></tr>`;
-          const rows = [...MEDALS.map((m, i) => row(trophy(i + 1).replace(/aria-label="[^"]*"/, `aria-label="${tn(m.name)}"`), formatTime(targets[i]!), i)), row(FLAG, "", 3)];
+          const rows: [string, string, number][] = [
+            ...MEDALS.map((m, i): [string, string, number] => [trophy(i + 1).replace(/aria-label="[^"]*"/, `aria-label="${tn(m.name)}"`), formatTime(targets[i]!), m.prize * TIER_PRIZE[k]]),
+            [FLAG, "", FINISH_PRIZE * TIER_PRIZE[k]],
+          ];
           const yours = best
             ? `<b>${formatTime(best.time)}</b>${best.car ? `<span>${best.car}</span>` : ""}`
             : `<span>${t("inte kört än", "not driven yet")}</span>`;
-          return `<div class="prize-card">${tiers.length > 1 ? `<div class="chip">${t("Klass", "Class")} ${k}</div>` : ""}<table>${rows.join("")}</table><div class="best"><small>${t("Din bästa", "Your best")}</small>${yours}</div></div>`;
+          return prizeCard(rows, got, tiers.length > 1 ? `<div class="chip">${t("Klass", "Class")} ${k}</div>` : "", `<div class="best"><small>${t("Din bästa", "Your best")}</small>${yours}</div>`);
         };
         return `<div class="section"><h2>${t("Prispengar", "Prize money")}</h2><div class="prize-cards">${tiers.map(card).join("")}</div></div>`;
       };
@@ -1321,6 +1322,13 @@ export function trophy(place: number) {
 /** A chequered flag for having driven. */
 export const FLAG =
   `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t('kört', 'driven')}"><path d="M5 2.5v20" stroke="#ccc" stroke-width="1.6" stroke-linecap="round"/><rect x="5.8" y="3" width="15" height="10" fill="#fff" stroke="#222" stroke-width=".6"/><path d="M5.8 3h3.75v3.33H5.8zM13.3 3h3.75v3.33H13.3zM9.55 6.33h3.75v3.33H9.55zM17.05 6.33h3.75v3.33h-3.75zM5.8 9.67h3.75V13H5.8zM13.3 9.67h3.75V13H13.3z" fill="#222"/></svg>`;
+/**
+ * A prize card (the stage view's, the weekly challenge's and a championship's): a row per prize with its icon, a time
+ * or place and the money, the row at `got` lit, with `head` above (a class chip) and `foot` below (your best).
+ */
+export function prizeCard(rows: [icon: string, label: string, money: number][], got = -1, head = "", foot = "") {
+  return `<div class="prize-card">${head}<table>${rows.map(([icon, label, money], i) => `<tr${i === got ? ' class="got"' : ""}><th>${icon}</th><td>${label}</td><td>${formatMoney(money)}</td></tr>`).join("")}</table>${foot}</div>`;
+}
 /** Position on a stage as a round badge, in gold, silver and bronze for 1–3. */
 export const posBadge = (place: number) =>
   `<span class="pos p${place}">${place}</span>`;

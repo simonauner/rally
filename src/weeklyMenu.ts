@@ -3,7 +3,7 @@
 import { isDriverName, weekEnd, weekOf, type WeeklyResponse } from './account/protocol';
 import { caughtUp, syncAvailable, weeklyBoard, type WeeklyResult } from './account/sync';
 import { flushPending } from './board';
-import { commit, commitEarned, FLAG, trophy } from './career/menus';
+import { commit, commitEarned, FLAG, prizeCard, trophy } from './career/menus';
 import { seeded, withCount } from './career/achievements';
 import { loadCareer } from './career/store';
 import { formatMoney } from './career/career';
@@ -145,14 +145,12 @@ const RIBBON =
  */
 const prizesHtml = (place?: number) => {
   const got = !place ? -1 : place <= 3 ? place - 1 : place <= 10 ? 3 : 4;
-  const row = (icon: string, label: string, prize: number, i: number) =>
-    `<tr${i === got ? ' class="got"' : ''}><th>${icon}</th><td>${label}</td><td>${formatMoney(prize)}</td></tr>`;
-  const rows = [
-    ...[1, 2, 3].map((p) => row(trophy(p), ordinal(p), weeklyPrize(p), p - 1)),
-    row(RIBBON, t('4–10:a', '4th–10th'), weeklyPrize(10), 3),
-    row(FLAG, t('Alla som kört', 'Everyone who drove'), weeklyPrize(11), 4),
+  const rows: [string, string, number][] = [
+    ...[1, 2, 3].map((p): [string, string, number] => [trophy(p), ordinal(p), weeklyPrize(p)]),
+    [RIBBON, t('4–10:a', '4th–10th'), weeklyPrize(10)],
+    [FLAG, t('Alla som kört', 'Everyone who drove'), weeklyPrize(11)],
   ];
-  return `<div class="prize-cards"><div class="prize-card"><table>${rows.join('')}</table></div></div>`;
+  return `<div class="prize-cards">${prizeCard(rows, got)}</div>`;
 };
 
 /** The weekly challenge; returns the challenge to drive, or null for Tillbaka. */
