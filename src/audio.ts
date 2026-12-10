@@ -557,9 +557,10 @@ export class Sound {
     const lifted = this.lastThr > 0.7 && thr < 0.2;
     this.lastGear = gear;
     this.lastThr = thr;
-    if (antilag && thr < 0.2 && this.boost > 0.3) {
+    // Anti-lag burns fuel to hold the physics' boost, so the bangs follow that pressure.
+    if (antilag && thr < 0.2 && pressure > 0.3) {
       if (t >= this.nextBang) {
-        const size = this.boost * (0.4 + Math.random() * 0.6);
+        const size = pressure * (0.4 + Math.random() * 0.6);
         this.bang((es.crackle ?? 0.8) * size * 1.2, Math.max(t, this.nextBang));
         // Anti-lag burns its fuel in the manifold and turbo, so a third or so of the bangs spit a flame, the big ones most.
         if (Math.random() < 0.55 * size) this.flame = Math.max(this.flame, size);
