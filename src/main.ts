@@ -659,12 +659,14 @@ async function main() {
   let camMode = Math.max(0, CAMERAS.indexOf(readCamera() as (typeof CAMERAS)[number]));
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
-  /** The car's position last frame, for the tight camera mode. */
+  /** The car's position last frame, for the tight camera mode and the finish camera. */
   const camCar = new THREE.Vector3();
   const tmpDir = new THREE.Vector3();
   const tmpV = new THREE.Vector3();
   /** How far to the right of the car the finish camera looks; glides in from 0 so the image doesn't jump. */
   let lookShift = 0;
+  /** Seconds since the finish camera took over, capped at 1: its glide eases in over that time. */
+  let finishEase = 0;
 
   const updateCamera = (dt: number) => {
     const mode = CAMERAS[camMode]!;
@@ -687,18 +689,26 @@ async function main() {
         camLook.copy(camPos).addScaledVector(camera.getWorldDirection(tmpV), camPos.distanceTo(car.pos));
         orbit = Math.atan2(camPos.x - car.pos.x, camPos.z - car.pos.z);
         lookShift = 0;
+        finishEase = 0;
       }
-      orbit += dt * 0.25;
+      // Ride along with a car that is still rolling, as the close chase camera does, so the speed doesn't jump.
+      const moved = tmpDir.subVectors(car.pos, camCar);
+      camPos.add(moved);
+      camLook.add(moved);
+      // The glide starts from rest and reaches full pace after a second, instead of starting at full speed.
+      finishEase = Math.min(1, finishEase + dt);
+      const ease = finishEase * finishEase * (3 - 2 * finishEase);
+      orbit += dt * 0.25 * ease;
       const want = tmpV.set(car.pos.x + Math.sin(orbit) * 7.5, car.pos.y + 2.2, car.pos.z + Math.cos(orbit) * 7.5);
-      camPos.lerp(want, 1 - Math.exp(-dt * 2));
-      camLook.lerp(car.pos, 1 - Math.exp(-dt * 3));
+      camPos.lerp(want, 1 - Math.exp(-dt * 2 * ease));
+      camLook.lerp(car.pos, 1 - Math.exp(-dt * 3 * ease));
       camera.position.copy(camPos);
       camera.up.set(0, 1, 0);
       // Look a little to the right of the car so it ends up left of the result panel.
-      lookShift += (2.2 - lookShift) * (1 - Math.exp(-dt * 2));
+      lookShift += (2.2 - lookShift) * (1 - Math.exp(-dt * 2 * ease));
       const right = tmpDir.subVectors(camLook, camPos).cross(camera.up).normalize();
       camera.lookAt(tmpV.copy(camLook).addScaledVector(right, lookShift));
-      camera.fov += (50 - camera.fov) * (1 - Math.exp(-dt * 2));
+      camera.fov += (50 - camera.fov) * (1 - Math.exp(-dt * 2 * ease));
     } else if (chase) {
       // Blend the car's heading with the direction of travel so slides show clearly.
       if (car.speed > 6) {
@@ -728,7 +738,6 @@ async function main() {
         camPos.add(moved);
         camLook.add(moved);
       }
-      camCar.copy(car.pos);
       camPos.lerp(wantPos, 1 - Math.exp(-dt * 5));
       camLook.lerp(tmpV.set(lookX, lookY, lookZ), 1 - Math.exp(-dt * 9));
       camera.position.copy(camPos);
@@ -762,6 +771,7 @@ async function main() {
       camera.lookAt(car.pos);
       camera.fov = 50;
     }
+    camCar.copy(car.pos);
     camera.updateProjectionMatrix();
   };
 
