@@ -1068,7 +1068,7 @@ function legResultHtml(table: Standing[]) {
  * Beside the final result: the stage records in the car's class (and whether this run set them), then facts about
  * the run and the player's earlier runs of the championship. `before` is the history before this run was logged.
  */
-function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: number[], total: number, prize: number, before: HistoryEntry[], runs: { driven: number; won: number }) {
+function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: number[], total: number, prize: number, before: HistoryEntry[], prev: ReturnType<typeof finishedCount>, runs: ReturnType<typeof finishedCount>) {
   const tier = tierOf(p.car);
   const rivals = p.rivals!;
   const records = def.legs
@@ -1099,7 +1099,6 @@ function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: nu
   const km = championshipKm(def);
 
   const earlier = before.filter((e) => e.kind === "championship" && e.name === def.name);
-  const pb = earlier.filter((e) => e.time !== undefined).reduce<HistoryEntry | null>((b, e) => (!b || e.time! < b.time! ? e : b), null);
   const earned = earlier.reduce((sum, e) => sum + e.amount, 0);
 
   const row = (label: string, value: string) => `<tr><th>${label}</th><td>${value}</td></tr>`;
@@ -1114,7 +1113,7 @@ function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: nu
     row(t("Reparationer", "Repairs"), p.repairs ? `<span class="behind">−${formatMoney(p.repairs)}</span> (${t("netto", "net")} ${prize - p.repairs < 0 ? "−" : "+"}${formatMoney(Math.abs(prize - p.repairs))})` : t("inga, bilen höll hela vägen!", "none, the car held up all the way!")),
     row(t("Svårighet", "Difficulty"), DIFFICULTY_LABEL[difficultyOf(p)]),
     row(t("Kört", "Driven"), runs.driven === 1 ? t("första gången!", "the first time!") : t(`${runs.driven} gånger, vunnet ${runs.won}`, `${runs.driven} times, won ${runs.won}`)),
-    pb && row(t("Personbästa", "Personal best"), total < pb.time! ? `<b class="ahead">${t("nytt!", "new!")} −${(pb.time! - total).toFixed(2)} s</b>` : `${formatTime(pb.time!)}${pb.car ? ` (${currentCarName(pb.car)})` : ""}`),
+    prev.best !== undefined && row(t("Personbästa", "Personal best"), total < prev.best ? `<b class="ahead">${t("nytt!", "new!")} −${(prev.best - total).toFixed(2)} s</b>` : `${formatTime(prev.best)}${prev.car ? ` (${currentCarName(prev.car)})` : ""}`),
     earned > 0 && row(t("Intjänat här förut", "Earned here before"), formatMoney(earned)),
   ];
   return `<h1>${t("I siffror", "By the numbers")}</h1><div class="subtitle">${t(`Etapprekord, klass ${tier}`, `Stage records, class ${tier}`)}</div><div class="body"><table class="specs records">${records}</table><table class="specs">${facts.filter(Boolean).join("")}</table></div>`;
@@ -1143,7 +1142,7 @@ export async function championshipLegDone(
   if (times.length === def.legs.length) {
     const career = loadCareer().career;
     const { prize } = championshipPrize(def, place, difficultyOf(p), hasWon(career, def, difficultyOf(p)));
-    const won = withFinish(place === 1 ? withWin(career, def, difficultyOf(p)) : career, def, place);
+    const won = withFinish(place === 1 ? withWin(career, def, difficultyOf(p)) : career, def, place, total, p.car);
     // For the career menu's notices, on the other side of the page reload, and the Ny badges in the championship menu.
     const unlocked = newUnlocks(career, won);
     saveUnlocks(unlocked);
@@ -1182,7 +1181,7 @@ export async function championshipLegDone(
       title: tn(def.name),
       subtitle: t("Slutresultat", "Final result"),
       side: true,
-      aside: finalFactsHtml(def, p, times, total, prize, career.history ?? [], finishedCount(won, def)),
+      aside: finalFactsHtml(def, p, times, total, prize, career.history ?? [], finishedCount(career, def), finishedCount(won, def)),
       itemsBelow: true,
       body: `<div>${place === 1 ? `<b class="ahead">${t("Du vann mästerskapet!", "You won the championship!")}</b>` : `${t("Du kom", "You finished")} <b>${ordinal(place)}</b> ${t("av", "of")} ${table.length}.`}</div>${standingsHtml(table)}<table class="specs">${legRows}<tr><th>${t("Totalt", "Total")}</th><td><b>${formatTime(total)}</b></td></tr></table><div class="prize">${t("Prispengar", "Prize money")}: <span class="ahead">+${formatMoney(prize)}</span></div><div>${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
       items: [{ label: t("Avsluta mästerskapet", "Finish the championship"), value: 0 }],

@@ -279,12 +279,17 @@ const CAR = 'Kvarn 240 GL';
       isCareerState(hard) && !isCareerState({ ...fresh, wonOn: { [skog.id]: ['brutal'] } }) && !isCareerState({ ...fresh, wonOn: { [skog.id]: [skog.id] } as never }),
     wonDifficulties(hard, skog).join(),
   );
-  const fromHistory = logged(logged(fresh, { kind: 'championship', name: skog.name, place: 1, amount: 0 }), { kind: 'championship', name: skog.name, place: 3, amount: 0 });
-  const counted = withFinish(withFinish(fromHistory, skog, 2), skog, 1);
+  const fromHistory = logged(logged(fresh, { kind: 'championship', name: skog.name, place: 1, time: 600, car: 'Kvarn 240 GL', amount: 0 }), { kind: 'championship', name: skog.name, place: 3, time: 650, amount: 0 });
+  const counted = withFinish(withFinish(fromHistory, skog, 2, 590, 'Ljung 1600 S'), skog, 1, 610, 'Kvarn 240 GL');
   check(
-    'finished: counted in the career, older runs from the history',
+    'finished: counts and best time in the career, older runs from the history',
     finishedCount(fresh, skog).driven === 0 &&
       finishedCount(fromHistory, skog).driven === 2 &&
+      finishedCount(fromHistory, skog).best === 600 &&
+      finishedCount({ ...fromHistory, finished: { [skog.id]: { driven: 9, won: 1 } } }, skog).best === 600 &&
+      finishedCount(counted, skog).best === 590 &&
+      finishedCount(counted, skog).car === 'Ljung 1600 S' &&
+      !isCareerState({ ...fresh, finished: { [skog.id]: { driven: 1, won: 0, best: -5 } } }) &&
       finishedCount({ ...counted, history: [] }, skog).driven === 4 &&
       finishedCount(counted, skog).won === 2 &&
       isCareerState(counted) &&

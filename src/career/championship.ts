@@ -295,16 +295,19 @@ export const unlockHint = (career: CareerState, def: ChampionshipDef) => {
   return `${t('vinn', 'win')} ${tn(name)}`;
 };
 
-/** How many times the championship is finished and won; careers from before `finished` count from the history. */
-export const finishedCount = (career: CareerState, def: ChampionshipDef) => {
+/** How many times the championship is finished and won, and the best total time; what the career lacks is counted from the history. */
+export const finishedCount = (career: CareerState, def: ChampionshipDef): NonNullable<CareerState['finished']>[string] => {
   const runs = career.history?.filter((e) => e.kind === 'championship' && e.name === def.name) ?? [];
-  return career.finished?.[def.id] ?? { driven: runs.length, won: runs.filter((e) => e.place === 1).length };
+  const best = runs.filter((e) => e.time !== undefined).sort((a, b) => a.time! - b.time!)[0];
+  // Counts saved before the best time was kept take it from the history.
+  return { driven: runs.length, won: runs.filter((e) => e.place === 1).length, best: best?.time, car: best?.car, ...career.finished?.[def.id] };
 };
 
-/** The career with one more finish of the championship, in `place`. */
-export const withFinish = (career: CareerState, def: ChampionshipDef, place: number): CareerState => {
+/** The career with one more finish of the championship, in `place` with total time `time` in `car`. */
+export const withFinish = (career: CareerState, def: ChampionshipDef, place: number, time: number, car: string): CareerState => {
   const n = finishedCount(career, def);
-  return { ...career, finished: { ...career.finished, [def.id]: { driven: n.driven + 1, won: n.won + (place === 1 ? 1 : 0) } } };
+  const best = n.best !== undefined && n.best <= time ? { best: n.best, car: n.car } : { best: time, car };
+  return { ...career, finished: { ...career.finished, [def.id]: { driven: n.driven + 1, won: n.won + (place === 1 ? 1 : 0), ...best } } };
 };
 
 /** The career with the championship won on the difficulty; `won` keeps any-difficulty wins for unlocking. */
