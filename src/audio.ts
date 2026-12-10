@@ -559,8 +559,9 @@ export class Sound {
         this.bang((es.crackle ?? 0.8) * size * 1.2, Math.max(t, this.nextBang));
         // Anti-lag burns its fuel in the manifold and turbo, so a third or so of the bangs spit a flame, the big ones most.
         if (Math.random() < 0.55 * size) this.flame = Math.max(this.flame, size);
-        // ~150 ms apart, mostly 100–250 ms, as the strong bangs on a recording of a car with anti-lag.
-        this.nextBang = Math.max(t, this.nextBang) + 0.1 - Math.log(1 - Math.random()) * 0.05;
+        // A recording of a car with anti-lag has its strong bangs ~150 ms apart; the game plays 30% fewer (~215 ms), as
+        // that many sounded too often.
+        this.nextBang = Math.max(t, this.nextBang) + (0.1 - Math.log(1 - Math.random()) * 0.05) / 0.7;
       }
     } else this.nextBang = t + 0.02;
     // A full exhaust system (loud ≥ 0.5) pops from the moment the fuel is cut at high revs, on a lift, a shift or the
