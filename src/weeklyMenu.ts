@@ -22,11 +22,11 @@ const REFUSED: Record<Exclude<WeeklyResult, { board: WeeklyResponse }>['error'],
 };
 
 /**
- * A leaderboard as a table, with the player's own row below if outside the top ten. Rows that name their car show it
- * after the time. `empty` is shown when nobody has driven.
+ * A leaderboard as a table, with the player's own row below if outside the top ten. Rows that name their car and when
+ * the time was set show them after the time. `empty` is shown when nobody has driven.
  */
 export function boardHtml(
-  board: { top: { name: string; time: number; car?: string }[]; count: number; you: { place: number; time: number } | null } | null,
+  board: { top: { name: string; time: number; car?: string; at?: number }[]; count: number; you: { place: number; time: number } | null } | null,
   empty = t('Ingen har kört än den här veckan.', 'Nobody has driven yet this week.'),
 ): string {
   if (!board) return `<div class="behind">${t('Topplistan kunde inte hämtas.', 'The leaderboard could not be fetched.')}</div>`;
@@ -34,9 +34,15 @@ export function boardHtml(
   // The server only stores names that pass isDriverName, which never contain HTML; checked again here. Car names come
   // from the game's own list (checked by the server too), but are escaped all the same.
   const car = (name?: string) => (name === undefined ? '' : `<td class="car">${name.replace(/[<>&"]/g, '')}</td>`);
+  const year = new Date().getFullYear();
+  const day = (at?: number) => {
+    if (at === undefined) return '';
+    const d = new Date(at);
+    return `<td class="car">${d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: d.getFullYear() === year ? undefined : 'numeric' })}</td>`;
+  };
   const rows = board.top
     .slice(0, 10)
-    .map((e, i) => `<tr${board.you?.place === i + 1 ? ' class="ahead"' : ''}><th>${i + 1}. ${isDriverName(e.name) ? e.name : '?'}</th><td>${formatTime(e.time)}</td>${car(e.car)}</tr>`)
+    .map((e, i) => `<tr${board.you?.place === i + 1 ? ' class="ahead"' : ''}><th>${i + 1}. ${isDriverName(e.name) ? e.name : '?'}</th><td>${formatTime(e.time)}</td>${car(e.car)}${day(e.at)}</tr>`)
     .join('');
   const you = board.you && board.you.place > 10 ? `<tr class="ahead"><th>${board.you.place}. ${tn('Du')}</th><td>${formatTime(board.you.time)}</td></tr>` : '';
   return `<table class="specs">${rows}${you}</table><div>${t(`${board.count} förare har kört.`, `${board.count} ${board.count === 1 ? 'driver has' : 'drivers have'} driven.`)}</div>`;

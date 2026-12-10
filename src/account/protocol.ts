@@ -317,11 +317,12 @@ export type WeeklyResponse = { week: number; top: WeeklyEntry[]; count: number; 
 /** Is this a stage record's key (recordKey)? The leaderboards are kept under the same keys. */
 export const isRecordKey = (v: unknown): v is string => typeof v === 'string' && RECORD_KEY.test(v);
 
-/** A row on a stage's leaderboard: the driver's name, their best time and the car it was set in. */
+/** A row on a stage's leaderboard: the driver's name, their best time, the car it was set in and when (ms since 1970). */
 export interface BoardEntry {
   name: string;
   time: number;
   car: string;
+  at: number;
 }
 
 /**

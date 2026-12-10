@@ -1,6 +1,6 @@
 /**
- * A single stage's screen in the career: a championship's stages one at a time with arrows, as Se etapper, with the
- * stage's leaderboard in a car class beside the map, and the choices: drive, which ghost to race, the class whose
+ * A single stage's screen in the career: a championship's stages one at a time with arrows, as Se etapper, and in a
+ * panel beside it the stage's leaderboard in a car class with the choices under it: drive, which ghost to race, the class whose
  * leaderboard is shown and the driver name the leaderboards show.
  */
 
@@ -74,13 +74,20 @@ export async function stageBoardMenu(
     ].filter(Boolean);
     return lines.map((l) => `<div>${l}</div>`).join('');
   };
-  /** The stage's facts, then the leaderboard under them in the same column, and the map in a column of its own. */
+  /** The stage's facts with the map in a column of its own, as Se etapper. */
   const bodyHtml = () => {
     const s = stage();
+    return `${stagePreviewHtml(s, false)}<div>${factsHtml(s)}</div>${n > 1 ? `<div class="hint">${t('← → byter etapp.', '← → changes stage.')}</div>` : ''}${stageMapHtml(s)}`;
+  };
+  /**
+   * The panel to the card's right: the leaderboard of the stage in the class shown, then the menu's heading, under
+   * which showMenu puts the choices.
+   */
+  const asideHtml = () => {
     const board = syncAvailable
-      ? `<div class="board"><div><b>${t('Topplista', 'Leaderboard')}</b>${tiers.length > 1 ? `, ${classLabel(tier).toLowerCase()}` : ''}</div><div class="board-rows">${spinner}</div></div>`
+      ? `<h1>${t('Topplista', 'Leaderboard')}</h1><div class="body board">${tiers.length > 1 ? `<div><b>${classLabel(tier)}</b></div>` : ''}<div class="board-rows">${spinner}</div></div>`
       : '';
-    return `${stagePreviewHtml(s, false)}<div>${factsHtml(s)}</div>${board}${n > 1 ? `<div class="hint">${t('← → byter etapp.', '← → changes stage.')}</div>` : ''}${stageMapHtml(s)}`;
+    return `${board}<h1>${t('Meny', 'Menu')}</h1>`;
   };
   /** Fills in the shown stage's leaderboard once it has come, unless the stage or class has changed since. */
   const fillBoard = () => {
@@ -95,6 +102,8 @@ export async function stageBoardMenu(
     leg = (leg + d + n) % n;
     document.querySelector('#menu h1')!.innerHTML = titleHtml();
     document.querySelector('#menu .body')!.innerHTML = bodyHtml();
+    const rows = document.querySelector('#menu .board-rows');
+    if (rows) rows.innerHTML = spinner;
     scenery(stage());
     fillBoard();
   };
@@ -123,8 +132,8 @@ export async function stageBoardMenu(
         title: titleHtml(),
         side: true,
         body: bodyHtml(),
-        // The choices in a panel of their own to the card's right, as before each stage (the first h1 above stays the card's).
-        aside: `<h1>${t('Meny', 'Menu')}</h1>`,
+        // The leaderboard and the choices in a panel of their own to the card's right (the first h1 above stays the card's).
+        aside: asideHtml(),
         itemsInAside: true,
         items: [
           { label: t('Välj bil och kör', 'Choose a car and drive'), value: 'go' },

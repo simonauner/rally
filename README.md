@@ -415,9 +415,12 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
 
 - **Stage leaderboards** (`src/career/board.ts`, `src/board.ts`, `src/boardMenu.ts`): every game stage has a
   leaderboard per car class, under the same key as the stage record (`recordKey`), in the `Board` Durable Object in
-  `sync/` (one per key, a row per account with its best time, car, splits and ghost). Enstaka lopp picks a
-  championship and then shows its stages one at a time as Se etapper does, with arrows between them, the stage's own
-  bests and medal times, the leaderboard of a class (Topplista changes class once class 2 is unlocked) and the map.
+  `sync/` (one per key, a row per account with its best time, car, when it was set, splits and ghost). Enstaka lopp
+  picks a championship and then shows its stages one at a time as Se etapper does, with arrows between them, the
+  stage's own bests, medal times and map; in a panel beside the card the leaderboard of a class (each row with the
+  car and the day the time was set; Topplista changes class once class 2 is unlocked), and the menu under it. The
+  class is the car's, not the stage's: a class 2 car on a class 1 championship's stage goes on the stage's class 2
+  board, and races a ghost from it.
   There the player picks the driver name the leaderboards show (the same as the weekly challenge's and Party's) and
   which ghost to race (Ghost: their own best, the run just faster than theirs on the leaderboard, or the fastest),
   kept in this browser. A leaderboard ghost is fetched while the stage loads, drawn in the shape of its own car, and

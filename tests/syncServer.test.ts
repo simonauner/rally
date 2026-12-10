@@ -168,7 +168,12 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
   const unknown = await call<BoardResponse>('/v1/board', slow, { key: 'best:Grinsbol:99:1.0.0' });
   check('board: unknown stage', unknown.status === 404 && unknown.body.error === 'unknown-stage', `${unknown.status} ${unknown.body.error}`);
   const first = await call<BoardResponse>('/v1/board', slow, { key, run: run(gold * 1.2, 'Långsam') });
-  check('board: run stored', first.status === 200 && first.body.you?.place === 1 && first.body.count === 1 && first.body.top[0]?.car === 'Kvarn 240 GL', `${first.status}, ${JSON.stringify(first.body.you ?? first.body.error)}`);
+  const setAt = first.body.top?.[0]?.at ?? 0;
+  check(
+    'board: run stored, with when it was set',
+    first.status === 200 && first.body.you?.place === 1 && first.body.count === 1 && first.body.top[0]?.car === 'Kvarn 240 GL' && Math.abs(setAt - Date.now()) < 60_000,
+    `${first.status}, ${JSON.stringify(first.body.you ?? first.body.error)}, set ${new Date(setAt).toISOString()}`,
+  );
   const wrongClass = await call<BoardResponse>('/v1/board', fast, { key, run: run(gold * 1.1, 'Snabb', 'Kaze 1.8 R') });
   check('board: a car of another class is refused', wrongClass.status === 400 && wrongClass.body.error === 'bad-run', `${wrongClass.status} ${wrongClass.body.error}`);
   const second = await call<BoardResponse>('/v1/board', fast, { key, run: run(gold * 1.1, 'Snabb') });
@@ -181,7 +186,7 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
   const stranger = await call<{ ghost: BoardGhost | null }>('/v1/board/ghost', newSecret(), { key, ahead: true, time: gold * 1.15 });
   check(
     'board: ghosts',
-    top.body.ghost?.name === 'Snabb' && top.body.ghost.ghost.frames.length === run(gold * 1.1, '').ghost.frames.length && top.body.ghost.splits.length === 1 && ahead.body.ghost?.name === 'Snabb' && leader.body.ghost === null && stranger.body.ghost?.name === 'Snabb',
+    top.body.ghost?.name === 'Snabb' && top.body.ghost.at > 0 && top.body.ghost.ghost.frames.length === run(gold * 1.1, '').ghost.frames.length && top.body.ghost.splits.length === 1 && ahead.body.ghost?.name === 'Snabb' && leader.body.ghost === null && stranger.body.ghost?.name === 'Snabb',
     `top ${top.body.ghost?.name}, ahead of the slow ${ahead.body.ghost?.name}, ahead of the leader ${leader.body.ghost}, ahead of ${(gold * 1.15).toFixed(0)} s ${stranger.body.ghost?.name}`,
   );
 }
