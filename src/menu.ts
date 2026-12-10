@@ -263,7 +263,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     click(4500);
     const b = buttons[i]!;
     flipped = { i, on, back, html: b.innerHTML };
-    b.innerHTML = `<span>${question}</span><span class="choices">${answers.map((a, j) => `<b data-c="${j}">${a}</b>`).join('')}</span>`;
+    b.innerHTML = `<span>${question}</span><span class="choices">${answers.map((a, j) => `<b data-c="${j}"><span>${a}</span></b>`).join('')}</span>`;
     // Same animation as unflip: without a reflow in between it doesn't restart.
     b.classList.remove('unflip');
     void b.offsetWidth;

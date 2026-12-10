@@ -198,7 +198,9 @@
       #menu button.shake { animation: shake 0.45s ease-in-out; }
       @keyframes shake { 15% { transform: translateX(-7px) var(--skew); } 35% { transform: translateX(6px) var(--skew); } 55% { transform: translateX(-4px) var(--skew); } 75% { transform: translateX(2px) var(--skew); } }
       #menu button.flipped .choices { display: flex; gap: 6px; }
-      #menu button.flipped .choices b { padding: 2px 12px; border: 2px solid #fff6; border-radius: 6px; font-weight: 600; white-space: nowrap; }
+      /* Square and slanted like the buttons (the row's own text stands upright, see above). */
+      #menu button.flipped .choices b { padding: 2px 14px; border: 2px solid #fff6; font-weight: 700; white-space: nowrap; transform: var(--skew); }
+      #menu button.flipped .choices b > span { display: inline-block; transform: skewX(10deg); }
       #menu button.flipped .choices b.on { background: var(--pick); color: #111; border-color: var(--pick); }
       /* Tall picture buttons stick out further at the slanted corners (tan 10° of half the height); room so the panel's scrolling doesn't cut them. */
       #menu .panel:has(button.pic) { padding-inline: 24px; }
