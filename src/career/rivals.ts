@@ -17,8 +17,8 @@ export interface Rival {
 
 export const RIVAL_COUNT = 7;
 
-const FIRST = ['Agnes', 'Björn', 'Cecilia', 'David', 'Elin', 'Fredrik', 'Greta', 'Hampus', 'Ida', 'Jonas', 'Klara', 'Linus', 'Maja', 'Nils', 'Olivia', 'Pontus', 'Rut', 'Sixten', 'Tilda', 'Viktor'];
-const LAST = ['Stenbacka', 'Mossberg', 'Kärrlund', 'Tallroth', 'Hedvall', 'Björkfelt', 'Frostell', 'Älvgren', 'Myrén', 'Snårberg', 'Gransjö', 'Ljungqvist', 'Hällström', 'Rimfors', 'Kvistedt', 'Grusell'];
+/** Whole names, since the joke is often in how the first name goes with the last. At least RIVAL_COUNT of them. */
+const NAMES = ['Dan Dikesson', 'Bosse Bucklund', 'Kent Krönberg', 'Gunnar Grusvall', 'Tore Turbohm', 'Sune Sladdenius', 'Majken Mittdiph', 'Rolf Rullstad', 'Krister Krängberg', 'Britta Brohms', 'Folke Fälgkors', 'Harry Handbromsson', 'Allan Avåker', 'Kurt Kopplin', 'Tova Turbihn', 'Mats Motorén', 'Ronny Rattström', 'Göran Gegas', 'Heikki Hyppybakki', 'Kirsten Kurvesen'];
 
 const pick = <T>(list: readonly T[], r: () => number) => list[Math.floor(r() * list.length)]!;
 /** Roughly normally distributed noise with standard deviation 1. */
@@ -31,7 +31,7 @@ const gauss = (r: () => number) => (r() + r() + r() + r() - 2) * 1.73;
 export function newRivals(seed: number, base = 0.985): Rival[] {
   const r = rng(seed);
   const names = new Set<string>();
-  while (names.size < RIVAL_COUNT) names.add(`${pick(FIRST, r)} ${pick(LAST, r)}`);
+  while (names.size < RIVAL_COUNT) names.add(pick(NAMES, r));
   return [...names].map((name, i) => {
     return { name, pace: base + i * 0.022 + r() * 0.015, times: [] };
   });
