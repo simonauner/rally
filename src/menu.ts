@@ -1,4 +1,5 @@
 import applauseUrl from './assets/applause.mp3';
+import cheerUrl from './assets/cheer.mp3';
 import coinsUrl from './assets/coins.mp3';
 import { DAILY_BONUS, formatMoney } from './career/career';
 import { t } from './i18n';
@@ -136,16 +137,36 @@ function blip(freq: number, length: number, delay = 0) {
   osc.stop(t + length);
 }
 
-function playClip(url: string, volume: number) {
-  if (!settings.sound || !settings.menuSound) return;
-  const a = new Audio(url);
-  a.volume = volume;
-  // The browser may refuse to play; then it's silent instead of an error.
-  a.play().catch(() => {});
+/** Plays a clip through Web Audio, so volume can go above 1; `length` s cuts it there after a 2 s fade. */
+function playClip(url: string, volume: number, length?: number) {
+  const ctx = menuAudio();
+  if (!ctx) return;
+  // Silent instead of an error if the clip can't be fetched or decoded.
+  void fetch(url)
+    .then((r) => r.arrayBuffer())
+    .then((b) => ctx.decodeAudioData(b))
+    .then((buffer) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      const g = ctx.createGain();
+      g.gain.value = volume;
+      if (length) {
+        g.gain.setValueAtTime(volume, ctx.currentTime + length - 2);
+        g.gain.linearRampToValueAtTime(0, ctx.currentTime + length);
+        src.stop(ctx.currentTime + length);
+      }
+      src.connect(g).connect(ctx.destination);
+      src.start();
+    })
+    .catch(() => {});
 }
 
-/** Applause and cheering when a championship is finished. */
-export const applause = () => playClip(applauseUrl, 0.6);
+/** Applause when a championship is finished, with the stage crowd's cheering mixed in under it for as long. */
+export const applause = () => {
+  playClip(applauseUrl, 1.2);
+  // 0.3: the cheer clip is 10 dB louder than the applause (-22 vs -32 LUFS), so this sits just under it.
+  playClip(cheerUrl, 0.3, 8);
+};
 
 /** Coins dropping into a purse when you pay for something. */
 export const coins = () => playClip(coinsUrl, 0.6);
