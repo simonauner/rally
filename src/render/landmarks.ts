@@ -75,8 +75,14 @@ export function buildLandmarks(stage: Stage): THREE.Group {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    // On the inside of a bend the band's outer edge folds back over itself, and the folded triangles would show their
+    // back face, which lights black. Wound to face up, the folds are just more water at the same level.
+    for (let i = 0; i < idx.length; i += 3) {
+      const [a, b, c] = [idx[i]! * 3, idx[i + 1]! * 3, idx[i + 2]! * 3];
+      if ((v[b + 2]! - v[a + 2]!) * (v[c]! - v[a]!) - (v[b]! - v[a]!) * (v[c + 2]! - v[a + 2]!) < 0) [idx[i + 1], idx[i + 2]] = [idx[i + 2]!, idx[i + 1]!];
+    }
     geo.setIndex(idx);
-    geo.computeVertexNormals();
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     const mesh = new THREE.Mesh(geo, waterMat);
     mesh.receiveShadow = true;
     group.add(mesh);
