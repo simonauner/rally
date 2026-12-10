@@ -540,8 +540,8 @@ async function championshipMenu(
       title: t("Mästerskap", "Championships"),
       side: true,
       body: `<div>${t(
-        "Flera etapper i följd med samma bil mot ett fält av andra förare. Skador följer med mellan etapperna; du kan göra service mellan etapperna och laga bilen om du behöver.",
-        "Several stages in a row with the same car against a field of other drivers. Damage carries over between the stages; you can service between them and repair the car if you need to.",
+        `Flera etapper i följd med samma bil mot ett fält av andra förare. Skador följer med mellan etapperna; du kan göra service mellan etapperna och laga bilen om du behöver. Du kör mot ${RIVAL_COUNT} andra förare, och totaltiden avgör placeringen. Omstart finns inte.`,
+        `Several stages in a row with the same car against a field of other drivers. Damage carries over between the stages; you can service between them and repair the car if you need to. You race ${RIVAL_COUNT} other drivers, and the total time decides your place. There are no restarts.`,
       )}</div>`,
       items: [
         ...shown.map((ch) => ({
@@ -1226,8 +1226,8 @@ async function startChampionship(
     (c = await showMenu<"go" | "legs" | "difficulty" | "back">({
       title: tn(def.name),
       side: true,
-      // The championship's facts as the stage card's tiles, its stages as a numbered list, then the rules.
-      body: `<img class="banner" src="${CHAMPIONSHIP_IMAGES[def.id]}" alt=""><div class="facts">${factTile(t("Klass", "Class"), String(def.tier))}${factTile(t("Etapper", "Stages"), String(def.legs.length))}${factTile(t("Längd", "Length"), `${decimal(championshipKm(def))} km`)}</div><ol class="leg-list">${def.legs.map((l) => `<li>${tn(l)}</li>`).join("")}</ol><div class="note-line">${t(`Du kör mot ${RIVAL_COUNT} andra förare, och totaltiden avgör placeringen. Omstart finns inte.`, `You race ${RIVAL_COUNT} other drivers, and the total time decides your place. There are no restarts.`)}</div>`,
+      // The championship's facts as the stage card's tiles and its stages as a numbered list.
+      body: `<img class="banner" src="${CHAMPIONSHIP_IMAGES[def.id]}" alt=""><div class="facts">${factTile(t("Klass", "Class"), String(def.tier))}${factTile(t("Etapper", "Stages"), String(def.legs.length))}${factTile(t("Längd", "Length"), `${decimal(championshipKm(def))} km`)}</div><ol class="leg-list">${def.legs.map((l) => `<li>${tn(l)}</li>`).join("")}</ol>`,
       aside: resultsHtml(career, def),
       items: [
         { label: t("Välj bil och starta", "Choose a car and start"), value: "go" },
