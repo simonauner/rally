@@ -1152,8 +1152,16 @@ export function awardPrize(
   );
   const { career: next, awards } = afterRun(paid, { mode: "single", stage: stageName, car, time, before: null, after: damage });
   commitAwards(next, awards);
-  return `<div class="prize">${t("Prispengar", "Prize money")}: <span class="ahead">+${formatMoney(prize)}</span>${medal ? ` (${tn(medal)})` : ""}</div><div>${t("Bilen lagas gratis efter enstaka lopp.", "The car is repaired for free after a single stage.")}</div>`;
+  return `${prizeLine(prize, medal ? tn(medal) : undefined)}<div class="note-line">${t("Bilen lagas gratis efter enstaka lopp.", "The car is repaired for free after a single stage.")}</div>`;
 }
+
+/** The prize money on a finish screen: a label over the amount large in yellow, and the medal as a chip. */
+const prizeLine = (prize: number, medal?: string) =>
+  `<div class="prize"><small>${t("Prispengar", "Prize money")}</small><b>+${formatMoney(prize)}</b>${medal ? `<span class="chip">${medal}</span>` : ""}</div>`;
+
+/** "You're 3rd of 8" with the place large; `won` replaces it on a win. */
+export const placingHtml = (place: number, of: number, lead: string, won?: string) =>
+  `<div class="placing">${place === 1 && won ? `<b>${won}</b>` : `${lead} <b>${ordinal(place)}</b> ${t("av", "of")} ${of}`}</div>`;
 
 /** Championship in progress: preview and service before the next stage, as between stages. */
 async function ongoingMenu(showCar: ShowCar): Promise<Launch | null> {
@@ -1306,15 +1314,23 @@ const PART_NAMES: Record<RepairPart, string> = {
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 
+/** The car's damage at service as a tile per part, the ones that cost to repair marked red, the body's damaged sides under its worst. */
 function damageHtml(d: CarDamage) {
   const b = d.body;
+  const hurt = partCosts(d);
+  const sides = ([["front", t("fram", "front")], ["rear", t("bak", "rear")], ["left", t("vänster", "left")], ["right", t("höger", "right")], ["roof", t("tak", "roof")]] as const)
+    .filter(([k]) => b[k] > 0)
+    .map(([k, name]) => `${name} ${pct(b[k])}`);
+  const worstBody = Math.max(b.front, b.rear, b.left, b.right, b.roof);
   const worstWheel = Math.max(...d.wheels);
-  return `<table class="specs">
-    <tr><th>${tn("Kaross")}</th><td>${t("fram", "front")} ${pct(b.front)} · ${t("bak", "rear")} ${pct(b.rear)} · ${t("vänster", "left")} ${pct(b.left)} · ${t("höger", "right")} ${pct(b.right)} · ${t("tak", "roof")} ${pct(b.roof)}</td></tr>
-    <tr><th>${t("Hjul", "Wheels")}</th><td>${worstWheel > 0 ? t(`värsta hjulet ${pct(worstWheel)} skadat`, `worst wheel ${pct(worstWheel)} damaged`) : t("hela", "intact")}</td></tr>
-    <tr><th>${tn("Motor")}</th><td>${pct(d.powerFactor)} ${t("effekt", "power")}</td></tr>
-    <tr><th>${t("Strålkastare", "Headlights")}</th><td>${lampStatus(d.lamps ?? [0, 0])}</td></tr>
-  </table>`;
+  const tile = (part: RepairPart, label: string, value: string, detail = "") =>
+    `<div${hurt[part] > 0 ? ' class="hurt"' : ""}><small>${label}</small><b>${value}</b>${detail ? `<span>${detail}</span>` : ""}</div>`;
+  return `<div class="facts damage">${[
+    tile("body", tn("Kaross"), worstBody > 0 ? pct(worstBody) : t("hel", "intact"), sides.join(" · ")),
+    tile("wheels", t("Hjul", "Wheels"), worstWheel > 0 ? pct(worstWheel) : t("hela", "intact"), worstWheel > 0 ? t("värsta hjulet", "worst wheel") : ""),
+    tile("engine", tn("Motor"), pct(d.powerFactor), t("effekt", "power")),
+    tile("lamps", t("Strålkastare", "Headlights"), lampStatus(d.lamps ?? [0, 0])),
+  ].join("")}</div>`;
 }
 
 /**
@@ -1362,10 +1378,10 @@ function standingsHtml(table: Standing[]) {
       const name = s.player ? `<b>${tn(s.name)}</b>` : s.name;
       const gap =
         i === 0 ? formatTime(s.total) : `+${(s.total - lead).toFixed(2)}`;
-      return `<tr${s.player ? ' class="ahead"' : ""}><th>${trophy(i + 1)}${name}</th><td>${gap}</td></tr>`;
+      return `<tr${s.player ? ' class="you"' : ""}><th>${trophy(i + 1)}${name}</th><td>${gap}</td></tr>`;
     })
     .join("");
-  return `<table class="specs standings"><tr><th></th><td>${t("totalt", "total")}</td></tr>${rows}</table>`;
+  return `<table class="specs standings"><tr class="head"><th></th><td>${t("totalt", "total")}</td></tr>${rows}</table>`;
 }
 
 /** The result of the latest stage: position, name, time and gap to the stage winner. */
@@ -1375,7 +1391,7 @@ function legResultHtml(table: Standing[]) {
   const rows = byLeg
     .map((s, i) => {
       const name = s.player ? `<b>${tn(s.name)}</b>` : s.name;
-      return `<tr${s.player ? ' class="ahead"' : ""}><th>${posBadge(i + 1)}${name}</th><td>${formatTime(s.last)}</td><td>${i === 0 ? "" : `+${(s.last - best).toFixed(2)}`}</td></tr>`;
+      return `<tr${s.player ? ' class="you"' : ""}><th>${posBadge(i + 1)}${name}</th><td>${formatTime(s.last)}</td><td>${i === 0 ? "" : `+${(s.last - best).toFixed(2)}`}</td></tr>`;
     })
     .join("");
   return `<table class="specs standings">${rows}</table>`;
@@ -1504,7 +1520,7 @@ export async function championshipLegDone(
       side: true,
       aside: finalFactsHtml(def, p, times, total, prize, career.history ?? [], finishedCount(career, def), finishedCount(won, def)),
       itemsBelow: true,
-      body: `<div>${place === 1 ? `<b class="ahead">${t("Du vann mästerskapet!", "You won the championship!")}</b>` : `${t("Du kom", "You finished")} <b>${ordinal(place)}</b> ${t("av", "of")} ${table.length}.`}</div>${standingsHtml(table)}<table class="specs">${legRows}<tr><th>${t("Totalt", "Total")}</th><td><b>${formatTime(total)}</b></td></tr></table><div class="prize">${t("Prispengar", "Prize money")}: <span class="ahead">+${formatMoney(prize)}</span></div><div>${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
+      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}${standingsHtml(table)}<table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table>${prizeLine(prize)}<div class="note-line">${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
       items: [{ label: t("Avsluta mästerskapet", "Finish the championship"), value: 0 }],
     });
     document.body.classList.remove("final-results");
@@ -1527,7 +1543,7 @@ export async function championshipLegDone(
     title: t("Ställning", "Standings"),
     side: true,
     subtitle: t(`${tn(def.name)} efter etapp ${times.length} av ${def.legs.length}`, `${tn(def.name)} after stage ${times.length} of ${def.legs.length}`),
-    body: `<div>${t("Du ligger", "You're")} <b>${ordinal(place)}</b> ${t(`av ${table.length}.`, `of ${table.length}.`)}</div>${standingsHtml(table)}`,
+    body: `${placingHtml(place, table.length, t("Du ligger", "You're"))}${standingsHtml(table)}`,
     items: [{ label: t("Fortsätt", "Continue"), value: 0 }],
   });
 
@@ -1574,7 +1590,6 @@ async function beforeLeg(
   // The row last chosen at service, so the highlight stays after a repair.
   let chosen: RepairPart | "all" | "go" | "back" | undefined;
   let countFrom = loadCareer().career.money;
-  const serviceSubtitle = (money: string) => `${cash(money)} ${t("nästa", "next")}: ${tn(nextName)}`;
   const start = async () => {
     const tyre = await pickTyre(nextStage!, weather, ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!, true, leg, def.legs.length);
     if (!tyre) return null;
@@ -1634,11 +1649,11 @@ async function beforeLeg(
       (k) => parts[k] > 0,
     );
     const menu = showMenu<RepairPart | "all" | "go" | "back">({
-      title: "Service",
+      title: `<small class="rally">${t("Nästa", "Next")}: ${tn(nextName)}</small>Service`,
       initial: chosen,
-      subtitle: serviceSubtitle(formatMoney(countFrom)),
+      subtitle: cash(formatMoney(countFrom)),
       side: true,
-      body: `${message}${cost > 0 ? `${damageHtml(damage)}<div>${t("Att laga allt kostar", "Repairing everything costs")} ${formatMoney(cost)}.</div>` : `<div>${t("Bilen är hel.", "The car is intact.")}</div>`}`,
+      body: `${message}${damageHtml(damage)}${cost > 0 ? `<div class="prize cost"><small>${t("Att laga allt", "Repairing everything")}</small><b>${formatMoney(cost)}</b></div>` : `<div class="note-line">${t("Bilen är hel.", "The car is intact.")}</div>`}`,
       items: [
         ...(broken.length > 1
           ? [
@@ -1667,7 +1682,7 @@ async function beforeLeg(
       cancel: "back",
     });
     if (countFrom !== money)
-      countUp(countFrom, money, serviceSubtitle);
+      countUp(countFrom, money);
     countFrom = money;
     const c = await menu;
     chosen = c === "back" ? undefined : c;

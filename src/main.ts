@@ -3,7 +3,7 @@ import { emissive, mrt, output, toonOutlinePass, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import './fonts';
 import { Sound } from './audio';
-import { lang, locale, ordinal, t, tn } from './i18n';
+import { lang, locale, t, tn } from './i18n';
 import { createGui } from './gui';
 import { Hud, progressLine, resultHtml } from './hud';
 import { showControls } from './controlsMenu';
@@ -52,7 +52,7 @@ import { loadStage } from './custom/client';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
 import { formatMoney, tierOf } from './career/career';
-import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
+import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
 import { loadCareer } from './career/store';
 import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
@@ -928,7 +928,7 @@ async function main() {
         subtitle: final ? t('Slutresultat', 'Final result') : over ? tn(stageDef.name) : undefined,
         side: true,
         body: final
-          ? `<div>${place === 1 ? `<b class="ahead">${t('Du vann!', 'You won!')}</b>` : `${t('Du kom', 'You finished')} <b>${ordinal(place)}</b> ${t('av', 'of')} ${race.room.players.length}.`}</div>${stages > 1 ? race.standingsHtml() : race.resultsHtml()}`
+          ? `${placingHtml(place, race.room.players.length, t('Du kom', 'You finished'), t('Du vann!', 'You won!'))}${stages > 1 ? race.standingsHtml() : race.resultsHtml()}`
           : `${own}${over ? '' : `<div>${t('Väntar på de andra…', 'Waiting for the others…')}</div>`}<div id="party-results">${race.resultsHtml()}</div>${over && !host ? `<div>${t('Värden startar nästa etapp.', 'The host starts the next stage.')}</div>` : ''}`,
         aside: over && !final && stages > 1 ? `<h1>${t('Ställning', 'Standings')}</h1><div class="subtitle">${t(`efter ${race.leg + 1} av ${stages} etapper`, `after ${race.leg + 1} of ${stages} stages`)}</div><div class="body">${race.standingsHtml()}</div>` : undefined,
         items: [

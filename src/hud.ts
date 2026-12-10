@@ -568,14 +568,17 @@ function drawLcd(ctx: CanvasRenderingContext2D, s: GaugeStyle, rpmMax: number, r
   glow(false);
 }
 
-/** Result for the finish screen: time, splits and comparison with the record before the run. */
+/**
+ * Result for the finish screen: the time large with its gap to the record before the run, then a tile per split and
+ * one for that record.
+ */
 export function resultHtml(timer: StageTimer, previousBest: StageRecord | null) {
-  const splits = timer.splits.map((t, i) => `M${i + 1} ${formatTime(t)}${formatDelta(t, previousBest?.splits[i])}`).join(' · ');
+  const tile = (label: string, value: string) => `<div><small>${label}</small><b>${value}</b></div>`;
   const record = !previousBest || timer.time < previousBest.time;
-  const verdict = record
-    ? `<b>${t('Nytt rekord!', 'New record!')}</b>${previousBest ? ` ${t('Förra', 'Previous')} ${formatTime(previousBest.time)}${formatDelta(timer.time, previousBest.time)}` : ''}`
-    : `${t('Bästa', 'Best')} ${formatTime(previousBest.time)}${formatDelta(timer.time, previousBest.time)}`;
-  return `<div class="result">${formatTime(timer.time)}</div><div>${splits}</div><div>${verdict}</div>`;
+  const splits = timer.splits.map((s, i) => tile(`M${i + 1}`, `${formatTime(s)}${formatDelta(s, previousBest?.splits[i])}`));
+  const best = previousBest ? [tile(record ? t('Förra rekordet', 'Previous record') : t('Rekord', 'Record'), formatTime(previousBest.time))] : [];
+  const tiles = [...splits, ...best];
+  return `<div class="result"><small>${t('Tid', 'Time')}</small><b>${formatTime(timer.time)}</b>${formatDelta(timer.time, previousBest?.time)}${record ? `<span class="new-record">${t('Nytt rekord', 'New record')}</span>` : ''}</div>${tiles.length ? `<div class="facts">${tiles.join('')}</div>` : ''}`;
 }
 
 /** " −0.32" in green or " +0.84" in red; empty without a reference. */

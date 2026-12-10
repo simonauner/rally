@@ -261,10 +261,11 @@ export class PartyRace {
       .map((p) => ({ p, t: p.times[this.leg] }))
       .sort((a, b) => (a.t ?? (a.t === null ? Infinity : 1e9)) - (b.t ?? (b.t === null ? Infinity : 1e9)));
     const fastest = rows[0]?.t;
-    return `<table class="specs">${rows
+    return `<table class="specs standings">${rows
       .map(({ p, t: own }, i) => {
         const time = own === undefined ? t('kör…', 'driving…') : own === null ? t('bröt', 'retired') : `${formatTime(own)}${i > 0 && fastest ? ` <span class="behind">+${(own - fastest).toFixed(2)}</span>` : ''}`;
-        return `<tr><th>${own ? `${i + 1}. ` : ''}${p.name}${p.id === this.client.you ? t(' (du)', ' (you)') : ''}</th><td>${time}</td></tr>`;
+        const you = p.id === this.client.you;
+        return `<tr${you ? ' class="you"' : ''}><th><span class="place">${own ? i + 1 : ''}</span>${p.name}${you ? ` <span class="badge">${t('du', 'you')}</span>` : ''}</th><td>${time}</td></tr>`;
       })
       .join('')}</table>`;
   }
@@ -278,9 +279,9 @@ export class PartyRace {
         const name = s.id === this.client.you ? `<b>${s.name}</b>` : s.name;
         const gap = i === 0 ? formatTime(s.total) : `+${(s.total - lead).toFixed(2)}`;
         const dnfs = s.dnfs ? ` <span class="behind">${t(s.dnfs === 1 ? '1 bruten' : `${s.dnfs} brutna`, `${s.dnfs} retired`)}</span>` : '';
-        return `<tr${s.id === this.client.you ? ' class="ahead"' : ''}><th>${trophy(i + 1)}${name}${dnfs}</th><td>${gap}</td></tr>`;
+        return `<tr${s.id === this.client.you ? ' class="you"' : ''}><th>${trophy(i + 1)}${name}${dnfs}</th><td>${gap}</td></tr>`;
       })
       .join('');
-    return `<table class="specs standings"><tr><th></th><td>${t('totalt', 'total')}</td></tr>${rows}</table>`;
+    return `<table class="specs standings"><tr class="head"><th></th><td>${t('totalt', 'total')}</td></tr>${rows}</table>`;
   }
 }
