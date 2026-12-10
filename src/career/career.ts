@@ -1424,4 +1424,5 @@ export function prizeFor(stageName: string, time: number, tier: Tier = 1): { med
   return { medal: i >= 0 ? MEDALS[i]!.name : null, prize: prize * TIER_PRIZE[tier] };
 }
 
-export const formatMoney = (kr: number) => `${kr.toLocaleString(locale)} kr`;
+/** An amount with a no-break space before kr, so a narrow column never splits it from its unit. */
+export const formatMoney = (kr: number) => `${kr.toLocaleString(locale)}\u00a0kr`;
