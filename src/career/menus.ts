@@ -32,10 +32,12 @@ import {
   levelOf,
   localDay,
   logged,
+  FINISH_PRIZE,
   MEDALS,
   currentCarName,
   prizeFor,
   stageTargets,
+  TIER_PRIZE,
   tierOf,
   upgradesFor,
   settingOf,
@@ -440,11 +442,16 @@ export async function careerMenu(
           ? `${t("guld under", "gold under")} ${formatTime(one[0])}${two ? t(`, i klass 2 under ${formatTime(two[0])}`, `, in class 2 under ${formatTime(two[0])}`) : ""}`
           : "";
       };
-      // A championship's stages one at a time with their leaderboards; the medal times as a line of their own.
+      // A championship's stages one at a time with their leaderboards; the medal times and their prize money as a table.
       const tiers = ([1, 2] as const).filter((k) => tierUnlocked(career, k));
-      const stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages) =>
-        stageBoardMenu(champ, stages, tiers, scenery, (s) => gold(s).replace(/^./, (x) => x.toUpperCase())),
-      );
+      const prizes = (s: StageDef) => {
+        const targets = tiers.map((k) => stageTargets(s.name, k));
+        if (!targets[0]) return "";
+        const row = (label: string, i: number) =>
+          `<tr><th>${label}</th>${tiers.map((k, j) => `<td>${i < 3 ? `≤ ${formatTime(targets[j]![i]!)}` : ""}</td><td>${formatMoney((i < 3 ? MEDALS[i]!.prize : FINISH_PRIZE) * TIER_PRIZE[k])}</td>`).join("")}</tr>`;
+        return `<table class="specs prizes"><tr><th>${t("Prispengar", "Prize money")}</th>${tiers.map((k) => `<th colspan="2">${t("Klass", "Class")} ${k}</th>`).join("")}</tr>${[...MEDALS.map((m, i) => row(tn(m.name).replace(/^./, (x) => x.toUpperCase()), i)), row(t("I mål", "Finished"), 3)].join("")}</table>`;
+      };
+      const stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages) => stageBoardMenu(champ, stages, tiers, scenery, prizes));
       if (stage) {
         // Tyres after the car, with the car still at the start line behind them; Back from the tyres goes to the car picker.
         const weather = forcedWeather() ?? rollWeather(stage, Math.random());
