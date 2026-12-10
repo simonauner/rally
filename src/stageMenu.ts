@@ -115,9 +115,8 @@ const MAP_COLORS: Record<SurfaceId, string> = { asphalt: '#9aa4b0', gravel: '#d9
 /** The band beside the road on the map: what lies closest to it on each side. */
 const BAND_COLORS = { lake: '#3d8fd1', bog: '#9a8f5c', field: '#d6cc6e', clearcut: '#b3b86f', dense: '#24572d', forest: '#2f6e3a', open: '#88a85a' };
 type Band = keyof typeof BAND_COLORS;
-/** A winter stage's map: snow-white ground, frosted green forest that darkens with density, and ice on the lakes. */
+/** A winter stage's map: snow-white open ground, frosted green forest that darkens with density, and ice on the lakes. */
 const WINTER_BAND_COLORS: Record<Band, string> = { lake: '#9fc3df', bog: '#d8d4c4', field: '#f2f3ef', clearcut: '#dfe5d8', dense: '#7f9f85', forest: '#a9c2ac', open: '#e8edf0' };
-const WINTER_GROUND = '#f7f9fb';
 
 /** What lies beside the road at s on `side` (1 left, -1 right): a lake, bog, field or clear-cut from the map data, else dense forest, forest or open ground from the crown cover. */
 function bandAt(def: StageDef, s: number, side: 1 | -1): Band | null {
@@ -196,9 +195,7 @@ export function stageMapHtml(def: StageDef): string {
   }
   const houses = (def.houses ?? []).map((h) => `<rect x="${(-h.x - sw * 0.35).toFixed(0)}" y="${(-h.z - sw * 0.35).toFixed(0)}" width="${(sw * 0.7).toFixed(0)}" height="${(sw * 0.7).toFixed(0)}"/>`);
   const dot = (p: { x: number; z: number }, c: string) => `<circle cx="${p.x.toFixed(0)}" cy="${p.z.toFixed(0)}" r="${(sw * 1.3).toFixed(1)}" fill="${c}"/>`;
-  const box = [minX - pad, minZ - pad, maxX - minX + 2 * pad, maxZ - minZ + 2 * pad];
-  return `<svg viewBox="${box.join(' ')}" class="map">
-    ${def.winter ? `<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" rx="${sw}" fill="${WINTER_GROUND}"/>` : ''}
+  return `<svg viewBox="${minX - pad} ${minZ - pad} ${maxX - minX + 2 * pad} ${maxZ - minZ + 2 * pad}" class="map">
     <g fill="none" stroke-width="${bw.toFixed(1)}" stroke-linejoin="round" opacity="0.8">${bands.join('')}</g>
     <g fill="#c4553e">${houses.join('')}</g>
     <g fill="none" stroke-width="${sw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round">${lines.join('')}</g>
