@@ -61,7 +61,7 @@ export async function stageBoardMenu(
 
   const titleHtml = () => {
     const name = tn(stage().name);
-    return stageTitle(stage(), champ, -1, n > 1 ? `<span class="leg-nav"><span data-leg="-1">‹</span>${name}<span data-leg="1">›</span></span>` : name);
+    return stageTitle(stage(), champ, champ.legs.indexOf(stage().name), n > 1 ? `<span class="leg-nav"><span data-leg="-1">‹</span>${name}<span data-leg="1">›</span></span>` : name);
   };
   /** The stage's own best per unlocked class and the extra, one line each. */
   const factsHtml = (s: StageDef) => {
