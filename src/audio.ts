@@ -557,8 +557,9 @@ export class Sound {
     const lifted = this.lastThr > 0.7 && thr < 0.2;
     this.lastGear = gear;
     this.lastThr = thr;
-    // Anti-lag burns fuel to hold the physics' boost, so the bangs follow that pressure.
-    if (antilag && thr < 0.2 && pressure > 0.3) {
+    // Anti-lag burns fuel to hold the physics' boost, so the bangs follow that pressure. Not at idle: it needs the revs
+    // up, and a driver switches it off when the car stands, e.g. after the finish.
+    if (antilag && thr < 0.2 && pressure > 0.3 && rpm > 2500) {
       if (t >= this.nextBang) {
         const size = pressure * (0.4 + Math.random() * 0.6);
         this.bang((es.crackle ?? 0.8) * size * 1.2, Math.max(t, this.nextBang));
