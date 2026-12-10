@@ -17,7 +17,7 @@ import { rollWeather, type Weather } from '../physics/weather';
 import { pickStage } from '../stageMenu';
 import { askName } from '../weeklyMenu';
 import { PartyClient } from './client';
-import { isRoomCode, newRoomCode, type JoinError, type RoomConfig, type RoomView } from './protocol';
+import { isRoomCode, MAX_PLAYERS, newRoomCode, type JoinError, type RoomConfig, type RoomView } from './protocol';
 
 export interface PartyLaunch {
   client: PartyClient;
@@ -62,13 +62,16 @@ function configFor(def: ChampionshipDef | null, stage: StageDef | null, car: str
 function lobbyHtml(room: RoomView, you: number) {
   const c = room.config;
   const def = c?.championship ? championshipById(c.championship) : null;
-  const what = !c ? t('Värden väljer…', 'The host is choosing…') : def ? `${tn(def.name)} (${c.stages.length} ${t('etapper', 'stages')})` : tn(c.stages[0]!);
+  const what = !c ? t('Värden väljer…', 'The host is choosing…') : tn(def?.name ?? c.stages[0]!);
   const players = room.players
-    .map((p) => `<tr><th>${p.name}${p.id === you ? t(' (du)', ' (you)') : ''}</th><td>${[p.host && t('värd', 'host'), !p.connected && t('frånkopplad', 'disconnected')].filter(Boolean).join(', ')}</td></tr>`)
+    .map(
+      (p, i) =>
+        `<tr class="${[p.id === you && 'you', !p.connected && 'gone'].filter(Boolean).join(' ')}"><th><span class="place">${i + 1}</span>${p.name}${p.id === you ? ` <span class="badge">${t('du', 'you')}</span>` : ''}${p.host ? ` <span class="badge">${t('värd', 'host')}</span>` : ''}${p.connected ? '' : ` <small>${t('frånkopplad', 'disconnected')}</small>`}</th></tr>`,
+    )
     .join('');
-  return `${t('Dela koden eller länken med dem som ska köra.', 'Share the code or the link with those who are going to drive.')}<div class="recovery">${room.code}</div>
-    <table class="specs"><tr><th>${def ? t('Mästerskap', 'Championship') : t('Etapp', 'Stage')}</th><td>${what}</td></tr><tr><th>${t('Bil', 'Car')}</th><td>${c?.car ?? '–'}</td></tr></table>
-    <table class="specs">${players}</table>`;
+  return `<div class="facts"><div class="room-code"><small>${t('Rumskod', 'Room code')}</small><b>${room.code}</b></div><div><small>${def ? t('Mästerskap', 'Championship') : t('Etapp', 'Stage')}</small><b>${what}</b>${def ? `<span>${c!.stages.length} ${t('etapper', 'stages')}</span>` : ''}</div><div><small>${t('Bil', 'Car')}</small><b>${c?.car ?? '–'}</b></div></div>
+    <div class="note-line">${t('Dela koden eller länken med dem som ska köra.', 'Share the code or the link with those who are going to drive.')}</div>
+    <div class="section"><h2>${t('Förare', 'Drivers')}<span class="chip">${room.players.length}/${MAX_PLAYERS}</span></h2><table class="specs standings">${players}</table></div>`;
 }
 
 /** What to drive now that the room has left the lobby. */
