@@ -462,7 +462,8 @@ async function main() {
     ? showLoading(`${t('Laddar', 'Loading')}: ${tn(stageDef.name)}`)
     : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather), '', stageImage(stageDef.name));
   let hideLoading: (() => void) | null = loading.hide;
-  await loading.status(t('Bygger vägen…', 'Building the road…'));
+  // The bar: the road to 5 %, the landscape (the bulk) to 80 %, then the car, the ghost and the graphics.
+  await loading.status(t('Bygger vägen…', 'Building the road…'), 0.02);
   await loadGround(stageDef.ground);
   const stage = new Stage(stageDef);
   stage.weather = weather;
@@ -473,7 +474,7 @@ async function main() {
   while (!(built = steps.next()).done) {
     if (performance.now() - drawn < 250) continue;
     const pct = Math.round(built.value * 100);
-    await loading.status(t(`Bygger landskapet… ${pct} %`, `Building the landscape… ${pct}%`));
+    await loading.status(t(`Bygger landskapet… ${pct} %`, `Building the landscape… ${pct}%`), 0.05 + 0.75 * built.value);
     drawn = performance.now();
   }
   const stageGroup = built.value;
@@ -500,7 +501,7 @@ async function main() {
   const barrierMeshes = buildBarriers(barriers, stageGroup);
   scene.add(barrierMeshes.group);
 
-  await loading.status(t('Hämtar bilen…', 'Fetching the car…'));
+  await loading.status(t('Hämtar bilen…', 'Fetching the car…'), 0.82);
   await loadCarModel(model);
   const car = new Car(model.make(), stage);
   if (tyre) car.params.tyre = tyre;
@@ -1048,12 +1049,12 @@ async function main() {
 
   // The leaderboard's ghost before the start, so it is there from the countdown; the own one if it takes too long.
   if (rivalChoice !== 'own') {
-    await loading.status(t('Hämtar ghosten…', 'Fetching the ghost…'));
+    await loading.status(t('Hämtar ghosten…', 'Fetching the ghost…'), 0.88);
     const g = await Promise.race([fetchRival(), new Promise<null>((r) => setTimeout(() => r(null), 8000))]);
     if (g) setRival(g);
   }
   // The first frame compiles shaders, which can take a while.
-  await loading.status(t('Förbereder grafiken…', 'Preparing the graphics…'));
+  await loading.status(t('Förbereder grafiken…', 'Preparing the graphics…'), 0.94);
   let acc = 0;
   let last = performance.now();
   renderer.setAnimationLoop((now: number) => {

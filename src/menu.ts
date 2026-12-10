@@ -461,12 +461,12 @@ function randomTip(): string {
 
 /**
  * Loading screen covering the game, with `body` (e.g. the stage card) under the spinner, so it shows above the map. `status` changes the line
- * by the spinner and waits until it is visible; `hide` removes the screen. `image` (the stage's picture) fills the screen behind it, blurred.
+ * by the spinner and, given `progress` (0–1), the yellow bar along its bottom, and waits until it is visible; `hide` removes the screen. `image` (the stage's picture) fills the screen behind it, blurred.
  */
-export function showLoading(title: string, body = '', subtitle = '', image?: string): { status: (text: string) => Promise<void>; hide: () => void } {
+export function showLoading(title: string, body = '', subtitle = '', image?: string): { status: (text: string, progress?: number) => Promise<void>; hide: () => void } {
   const el = root();
   leaving = null;
-  const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${randomTip()}</div>`;
+  const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span><i class="progress"><i></i></i></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${randomTip()}</div>`;
   const head = `<h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}`;
   // With a stage card, laid out like the pause menu: the card in the main panel and the progress and tip in a panel of their own to its right.
   el.className = body ? 'solid pair' : 'solid';
@@ -475,10 +475,12 @@ export function showLoading(title: string, body = '', subtitle = '', image?: str
     : `<div class="panel">${head}${loading}</div>`;
   if (image) el.insertAdjacentHTML('afterbegin', `<i class="backdrop" style="--img: url('${image}')"></i>`);
   el.style.display = 'flex';
-  const text = el.querySelector('.loading > span:last-child')!;
+  const text = el.querySelector('.loading > span:last-of-type')!;
+  const bar = el.querySelector<HTMLElement>('.loading .progress > i')!;
   return {
-    async status(t) {
+    async status(t, progress) {
       text.textContent = t;
+      if (progress !== undefined) bar.style.width = `${Math.round(progress * 100)}%`;
       // Wait until the screen has actually been drawn, otherwise the text doesn't show until the heavy work is done.
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     },
