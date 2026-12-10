@@ -1,5 +1,5 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
-import { applyUpgrades, buyCar, CAR_PRICES, buyPaint, isWorks, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
+import { applyUpgrades, buyCar, CAR_PRICES, buyPaint, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
 import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, unlockSteps, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
@@ -237,13 +237,25 @@ const CAR = 'Kvarn 240 GL';
   check('paint: factory paint is free', !('paint' in factory.garage[CAR]!) && factory.money === painted.money, `${factory.money} kr`);
   const t2 = { ...c, garage: { ...c.garage, 'Sora 2.0 Turbo': { upgrades: {} } } };
   check('paint: class 2 costs double', (buyPaint(t2, 'Sora 2.0 Turbo', gold.color) as typeof c).money === c.money - 2 * gold.price, 'doubled');
-  // Works cars: sold in their livery as they are, with no paint and no parts.
+  // Works cars: sold in their livery, with no paint, and their competition parts fitted for free; no engine parts.
   const works = CARS.filter((m) => m.livery).map((m) => m.make().name);
   const V = 'Volpe 2.0 Turbo 16V Rally';
   const withV = { ...c, garage: { ...c.garage, [V]: { upgrades: {} } } };
   const vStock = CARS.find((m) => m.make().name === V)!.make();
   check('works: the rally-built cars wear their livery', works.join() === 'Henry 2.0 4x4 Rally,Hoshi 2.0 4WD Rally,Volpe 2.0 Turbo 16V Rally,Brenner 5T Coupé Rally' && works.every(isWorks) && !isWorks(CAR) && CARS.every((m) => !m.livery || m.paint === m.livery().paint), works.join(', '));
-  check('works: no paint and no parts', buyPaint(withV, V, gold.color) === 'unknown' && upgradesFor(V).length === 0 && buyUpgrade(withV, V, 'ecu') === 'unknown' && JSON.stringify(applyUpgrades(vStock, { ecu: 1, lightweight: 1 })) === JSON.stringify(vStock), 'refused');
+  const vBuilt = applyUpgrades(vStock, { ecu: 1, lightweight: 1 });
+  const vIds = upgradesFor(V).map((u) => u.id);
+  check(
+    'works: no paint, and the competition parts come fitted',
+    buyPaint(withV, V, gold.color) === 'unknown' && buyUpgrade(withV, V, 'ecu') === 'unknown' && buyUpgrade(withV, V, 'dogbox') === 'maxed' &&
+      vIds.join() === 'dogbox,coilovers,gravelslicks,launch,centerdiff,arb2,lightbar2,sumpguard2,strongrims2' &&
+      UPGRADES.filter((u) => vIds.includes(u.id)).every((u) => u.group !== 'Motor') && vIds.every((id) => levelOf(withV, V, id) > 0) &&
+      JSON.stringify(vBuilt.engine) === JSON.stringify({ ...vStock.engine, launchRpm: vStock.engine.launchRpm + 800, clutchLockRpm: vStock.engine.clutchLockRpm + 400 }) &&
+      vBuilt.mass === vStock.mass + 10 && vBuilt.gripScale > vStock.gripScale && vBuilt.gearbox.shiftTime < vStock.gearbox.shiftTime && !!vBuilt.lightBar && vBuilt.protection?.wheels === 0.5 &&
+      // The centre diff starts on the car's own split; the other settings are free to pick.
+      vBuilt.frontShare === vStock.frontShare && (adjustUpgrade(withV, V, 'centerdiff', 0) as typeof c).garage[V]!.upgrades.centerdiff === 1,
+    vIds.join(', '),
+  );
   // Liveries were once sold for any car, painted over or not; parts and paint once fitted a works car.
   const sold = migrateCareer({ ...c, garage: { [CAR]: { upgrades: {}, livery: true, paint: gold.color }, 'Sora 2.0 Turbo': { upgrades: {}, livery: false }, [V]: { upgrades: { ecu: 2, bigturbo: 1, lightrear: 1 }, paint: gold.color, livery: true } } });
   const back = c.money + 40_000 + 80_000 + (80_000 + 2 * gold.price + 6000 + 18_000 + 6000);
@@ -397,7 +409,7 @@ const CAR = 'Kvarn 240 GL';
   const fit =
     !has(B, 'platelsd') && has('Bayern 3 Sport', 'platelsd') && has(B, 'centerdiff') && !has('Bayern 3 Sport', 'centerdiff') &&
     has('Hoshi 2.0 4WD', 'antilag') && !has('Kaze 1.8 R', 'antilag') && has('Kaze 1.8 R', 'throttles') && !has(B, 'throttles') &&
-    upgradesFor('Brenner 5T Coupé Rally').length === 0;
+    !has('Brenner 5T Coupé Rally', 'antilag') && has('Brenner 5T Coupé Rally', 'centerdiff');
   const single = (id: string, car: string) => CARS.map((m) => m.make().name).filter((n) => has(n, id)).join() === car;
   const fitMore =
     has('Kvarn 240 Turbo', 'wastegate') && !has(CAR, 'wastegate') && !has('Henry 2.0 Turbo 4x4', 'wastegate') &&
@@ -427,7 +439,7 @@ const CAR = 'Kvarn 240 GL';
     'settings: switched for free after buying',
     calm.money === fitted.money && calm.garage[B]!.upgrades.centerdiff === 2 && calm.history === fitted.history &&
       tailCar.frontShare < bStock.frontShare && calmCar.frontShare > bStock.frontShare && calmCar.centerDiff!.lock > tailCar.centerDiff!.lock &&
-      adjustUpgrade(withB, B, 'centerdiff', 1) === 'unknown' && adjustUpgrade(fitted, B, 'centerdiff', 2) === 'unknown' && adjustUpgrade(fitted, B, 'lightweight', 0) === 'unknown' &&
+      adjustUpgrade(withB, B, 'centerdiff', 1) === 'unknown' && adjustUpgrade(fitted, B, 'centerdiff', 3) === 'unknown' && adjustUpgrade(fitted, B, 'lightweight', 0) === 'unknown' &&
       buyUpgrade(calm, B, 'centerdiff') === 'maxed' && applyUpgrades(bStock, { centerdiff: 9 }).frontShare === tailCar.frontShare,
     `front share ${tailCar.frontShare.toFixed(2)} / ${calmCar.frontShare.toFixed(2)}`,
   );

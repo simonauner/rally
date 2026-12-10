@@ -922,8 +922,8 @@ export interface CarModel {
   /** Decals from fitted parts, read when the car is built. Absent outside the career. */
   sponsors?: () => Sponsor[];
   /**
-   * The works livery of a rally-built car, which also sets `paint`. Such a car is sold as it is: the career neither
-   * repaints it nor fits parts to it.
+   * The works livery of a rally-built car, which also sets `paint`. The career does not repaint such a car, and it
+   * comes with its competition parts fitted (BUILT_IN in src/career/career.ts).
    */
   livery?: () => Livery;
 }

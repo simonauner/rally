@@ -96,10 +96,15 @@ const only = (name: string) => (p: CarParams) => p.name === name;
 const tuneTurbo = (p: CarParams, t: Partial<NonNullable<CarParams['engine']['turbo']>>) => {
   p.engine = { ...p.engine, turbo: { ...p.engine.turbo!, ...t } };
 };
-/** The rally-built cars, sold in their works livery as they are: no paint and no parts. */
+/** The rally-built cars, sold in their works livery: no paint, and only the parts they come with (BUILT_IN). */
 const WORKS = new Set(CARS.filter((m) => m.livery).map((m) => m.make().name));
 export const isWorks = (car: string) => WORKS.has(car);
-const fits = (u: Upgrade, p: CarParams) => !isWorks(p.name) && (u.fits?.(p) ?? true);
+/**
+ * The competition parts a works car comes with, and the level (setting + 1) each starts on: free, always fitted, and
+ * the adjustable ones set in the garage like bought parts. No engine parts, so the works cars keep their power.
+ */
+const BUILT_IN: Record<string, number> = { dogbox: 1, centerdiff: 3, launch: 1, coilovers: 1, arb2: 1, lightbar2: 1, sumpguard2: 1, gravelslicks: 1, strongrims2: 1 };
+const fits = (u: Upgrade, p: CarParams) => (!isWorks(p.name) || u.id in BUILT_IN) && (u.fits?.(p) ?? true);
 
 /** A freer exhaust: `loud` more for the sound, and a new tailpipe if the part is a whole system. */
 const louder = (p: CarParams, loud: number, tip?: 'sport' | 'race') => {
@@ -880,9 +885,11 @@ export const UPGRADES: Upgrade[] = [
     settings: [
       { name: t('Bakvriden', 'Rear-biased'), effect: t('Mer moment bak och hårdare låsning: vrider in på gas', 'More torque to the rear and more lock: turns in on the throttle') },
       { name: t('Stabil', 'Stable'), effect: t('Mer moment fram och nästan låst: drar rakt och lugnt ut ur kurvorna, men understyr', 'More torque to the front and nearly locked: pulls straight and calmly out of corners, but understeers') },
+      { name: t('Fabrik', 'Factory'), effect: t('Bilens egen momentfördelning och låsning', "The car's own torque split and lock") },
     ],
     apply: (p, s) => {
       const c = p.centerDiff!;
+      if (s === 2) return;
       if (s === 1) {
         p.frontShare = Math.min(0.6, p.frontShare + 0.08);
         p.centerDiff = { lock: Math.min(0.95, c.lock + 0.25), preload: c.preload + 50 };
@@ -1130,7 +1137,10 @@ export function newCareer(): CareerState {
   return { money: START_MONEY, garage: {} };
 }
 
-export const levelOf = (career: CareerState, car: string, upgrade: string) => career.garage[car]?.upgrades[upgrade] ?? 0;
+export const levelOf = (career: CareerState, car: string, upgrade: string) => {
+  const owned = career.garage[car];
+  return owned?.upgrades[upgrade] ?? (owned && isWorks(car) ? (BUILT_IN[upgrade] ?? 0) : 0);
+};
 
 /** The parts that fit the car. */
 export const upgradesFor = (car: string) => {
@@ -1144,7 +1154,8 @@ export const sponsorsOf = (upgrades: Record<string, number>) => UPGRADES.filter(
 /** The car's parameters with the career's upgrades. */
 export function applyUpgrades(params: CarParams, upgrades: Record<string, number>): CarParams {
   const p = { ...params };
-  for (const u of UPGRADES) if (upgrades[u.id] && fits(u, params)) u.apply(p, settingOf(u, upgrades[u.id]!));
+  const fitted = isWorks(params.name) ? { ...BUILT_IN, ...upgrades } : upgrades;
+  for (const u of UPGRADES) if (fitted[u.id] && fits(u, params)) u.apply(p, settingOf(u, fitted[u.id]!));
   return p;
 }
 

@@ -105,7 +105,8 @@ function ownedModels(career: CareerState): CarModel[] {
     ...m,
     make: () =>
       applyUpgrades(m.make(), loadCareer().career.garage[nameOf(m)]!.upgrades),
-    sponsors: () => sponsorsOf(loadCareer().career.garage[nameOf(m)]!.upgrades),
+    // A works car's livery carries its sponsor; its parts add no decals.
+    sponsors: () => (isWorks(nameOf(m)) ? [] : sponsorsOf(loadCareer().career.garage[nameOf(m)]!.upgrades)),
     // Read when the car is built, like the upgrades, so a new paint shows up immediately.
     get paint() {
       return loadCareer().career.garage[nameOf(m)]?.paint ?? m.paint;
@@ -616,7 +617,7 @@ async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
       title: car,
       subtitle: cash(formatMoney(career.money)),
       side: true,
-      body: works ? `<div class="ahead">${t("Fabriksbyggd tävlingsbil: den körs som den är, utan delar eller omlackering.", "Works-built rally car: it is driven as it is, with no parts or repaint.")}</div>` : "",
+      body: works ? `<div class="ahead">${t("Fabriksbyggd tävlingsbil: tävlingsdelarna är monterade från start, och de ställbara ställer du fritt. Ingen omlackering.", "Works-built rally car: its competition parts come fitted, and you set the adjustable ones freely. No repaint.")}</div>` : "",
       items: [
         ...groups.map((g) => {
           const parts = upgradesFor(car).filter((u) => u.group === g);
