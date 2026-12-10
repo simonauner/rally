@@ -1,7 +1,7 @@
 /**
- * A single stage's screen in the career: a championship's stages one at a time with arrows, as Se etapper, with the
- * stage's leaderboard in a car class beside the map, and the choices: drive, which ghost to race, the class whose
- * leaderboard is shown and the driver name the leaderboards show.
+ * A single stage's screen in the career: a championship's stages one at a time with arrows, as Se etapper, and in a
+ * panel beside it the stage's leaderboard in each unlocked car class with the choices under it: drive, which ghost to race
+ * and the driver name the leaderboards show.
  */
 
 import { syncAvailable, stageBoard, type BoardResult } from './account/sync';
@@ -29,7 +29,7 @@ const spinner = `<div class="loading"><span class="spinner"></span><span>${t('H�
 
 /**
  * Picks one of `stages` (a championship's, from pickStage) to drive as a single stage, starting on the first. `tiers`
- * are the classes the career has unlocked; the leaderboard starts in the championship's. `extra` adds a line under the
+ * are the classes the career has unlocked, each with a leaderboard. `extra` adds a line under the
  * stage's facts, e.g. the medal times. The ghost chosen is kept (ghostChoice) for the stage to read. Null = Tillbaka.
  */
 export async function stageBoardMenu(
@@ -41,7 +41,6 @@ export async function stageBoardMenu(
 ): Promise<StageDef | null> {
   const n = stages.length;
   let leg = 0;
-  let tier: Tier = tiers.includes(champ.tier) ? champ.tier : tiers[0]!;
   // Records waiting for a name or the server go first, so the boards include them.
   const flushed = flushPending();
   const boards = new Map<string, Promise<BoardResult>>();
@@ -74,27 +73,37 @@ export async function stageBoardMenu(
     ].filter(Boolean);
     return lines.map((l) => `<div>${l}</div>`).join('');
   };
-  /** The stage's facts, then the leaderboard under them in the same column, and the map in a column of its own. */
+  /** The stage's facts with the map in a column of its own, as Se etapper. */
   const bodyHtml = () => {
     const s = stage();
-    const board = syncAvailable
-      ? `<div class="board"><div><b>${t('Topplista', 'Leaderboard')}</b>${tiers.length > 1 ? `, ${classLabel(tier).toLowerCase()}` : ''}</div><div class="board-rows">${spinner}</div></div>`
-      : '';
-    return `${stagePreviewHtml(s, false)}<div>${factsHtml(s)}</div>${board}${n > 1 ? `<div class="hint">${t('← → byter etapp.', '← → changes stage.')}</div>` : ''}${stageMapHtml(s)}`;
+    return `${stagePreviewHtml(s, false)}<div>${factsHtml(s)}</div>${n > 1 ? `<div class="hint">${t('← → byter etapp.', '← → changes stage.')}</div>` : ''}${stageMapHtml(s)}`;
   };
-  /** Fills in the shown stage's leaderboard once it has come, unless the stage or class has changed since. */
+  /**
+   * The panel to the card's right: the stage's leaderboard in each unlocked class, then the menu's heading, under
+   * which showMenu puts the choices.
+   */
+  const asideHtml = () => {
+    const lists = tiers.map((k) => `${tiers.length > 1 ? `<b>${classLabel(k)}</b>` : ''}<div class="board-rows" data-tier="${k}">${spinner}</div>`).join('');
+    const board = syncAvailable ? `<h1>${t('Topplista', 'Leaderboard')}</h1><div class="body board">${lists}</div>` : '';
+    return `${board}<h1>${t('Meny', 'Menu')}</h1>`;
+  };
+  /** Fills in the shown stage's leaderboards, top five each, as they come, unless the stage has changed since. */
   const fillBoard = () => {
-    const key = boardKey(stage(), tier);
-    if (!syncAvailable || !key) return;
-    void boardOf(key).then((result) => {
-      const el = document.querySelector('#menu .board-rows');
-      if (el && boardKey(stage(), tier) === key) el.innerHTML = boardHtml('board' in result ? result.board : null, t('Ingen har kört etappen än. Bli först!', 'Nobody has driven the stage yet. Be the first!'));
-    });
+    if (!syncAvailable) return;
+    for (const k of tiers) {
+      const key = boardKey(stage(), k);
+      if (!key) continue;
+      void boardOf(key).then((result) => {
+        const el = document.querySelector(`#menu .board-rows[data-tier="${k}"]`);
+        if (el && boardKey(stage(), k) === key) el.innerHTML = boardHtml('board' in result ? result.board : null, t('Ingen har kört etappen än. Bli först!', 'Nobody has driven the stage yet. Be the first!'), 5);
+      });
+    }
   };
   const step = (d: number) => {
     leg = (leg + d + n) % n;
     document.querySelector('#menu h1')!.innerHTML = titleHtml();
     document.querySelector('#menu .body')!.innerHTML = bodyHtml();
+    for (const rows of document.querySelectorAll('#menu .board-rows')) rows.innerHTML = spinner;
     scenery(stage());
     fillBoard();
   };
@@ -114,7 +123,7 @@ export async function stageBoardMenu(
   menu.addEventListener('click', click);
   addEventListener('keydown', key, true);
   scenery(stage());
-  type Choice = 'go' | 'ghost' | 'tier' | 'name' | 'back';
+  type Choice = 'go' | 'ghost' | 'name' | 'back';
   let c: Choice | undefined;
   try {
     for (;;) {
@@ -123,15 +132,14 @@ export async function stageBoardMenu(
         title: titleHtml(),
         side: true,
         body: bodyHtml(),
-        // The choices in a panel of their own to the card's right, as before each stage (the first h1 above stays the card's).
-        aside: `<h1>${t('Meny', 'Menu')}</h1>`,
+        // The leaderboard and the choices in a panel of their own to the card's right (the first h1 above stays the card's).
+        aside: asideHtml(),
         itemsInAside: true,
         items: [
           { label: t('Välj bil och kör', 'Choose a car and drive'), value: 'go' },
           ...(syncAvailable
             ? [
                 { label: 'Ghost', detail: GHOST_LABELS[ghostChoice()], value: 'ghost' as const },
-                ...(tiers.length > 1 ? [{ label: t('Topplista', 'Leaderboard'), detail: classLabel(tier), value: 'tier' as const }] : []),
                 {
                   label: t('Förarnamn', 'Driver name'),
                   detail: driver ?? t('inget: välj ett för att synas på topplistan', 'none: pick one to be on the leaderboard'),
@@ -155,7 +163,6 @@ export async function stageBoardMenu(
       }
       if (c === 'go') return stage();
       if (c === 'ghost') setGhostChoice(GHOST_CHOICES[(GHOST_CHOICES.indexOf(ghostChoice()) + 1) % GHOST_CHOICES.length]!);
-      if (c === 'tier') tier = tiers[(tiers.indexOf(tier) + 1) % tiers.length]!;
       if (c === 'name' && (await askName())) {
         // The records sent with the new name show on the boards once read again.
         boards.clear();
