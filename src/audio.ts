@@ -3,7 +3,7 @@ import { settings } from './settings';
 import type { DamageEvent } from './physics/collision';
 import type { Car } from './physics/car';
 import type { SurfaceId } from './physics/surfaces';
-import type { TurboParams } from './physics/drivetrain';
+import { spoolBoost, type TurboParams } from './physics/drivetrain';
 
 /** Surface sound: filter frequency and Q for rolling noise and slip sound respectively. */
 const SURFACE_SOUND: Record<SurfaceId, { roll: number; slip: number; q: number; level: number }> = {
@@ -542,11 +542,10 @@ export class Sound {
   private turbo(es: EngineSound, params: TurboParams | undefined, rpm: number, thr: number, gear: number, t: number, loud: number) {
     const dt = Math.min(0.1, t - this.lastT);
     this.lastT = t;
-    // Boost comes above ~3,000 rpm at full throttle (or off it with anti-lag); builds in ~0.4 s and releases in ~0.15 s.
-    // thr is 0 while the gear changes, so boost is released on every shift.
+    // Boost builds as the physics' does, with the revs and the car's turbo. thr is 0 while the gear changes, so boost is
+    // released on every shift.
     const antilag = params?.antilag ?? 0;
-    const target = Math.max(thr, antilag) * Math.min(1, Math.max(0, (rpm - 3000) / 2500));
-    this.boost += (target - this.boost) * (1 - Math.exp(-dt / (target > this.boost ? 0.4 : 0.15)));
+    this.boost = params ? spoolBoost(this.boost, params, rpm, thr, dt) : 0;
     const tb = turboSound(es, params?.bar ?? 0);
     const hz = tb ? tb.hz[0] + (tb.hz[1] - tb.hz[0]) * this.boost : 1000;
     this.turboOsc.frequency.setTargetAtTime(hz, t, 0.05);

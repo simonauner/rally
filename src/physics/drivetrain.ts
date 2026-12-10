@@ -185,16 +185,11 @@ export class Drivetrain {
     let full = interp(engine.curveRpm, engine.curveNm, this.rpm) * this.powerFactor;
     const turbo = engine.turbo;
     if (turbo) {
-      // The exhaust drives the turbine: below the boost rpm it can hold only part of the boost and spools slowly, so
-      // the revs and the boost lift each other once it comes. Boost drops quickly when lifting off, unless anti-lag holds it.
       const rpm = Math.max(this.rpm, engine.idleRpm);
-      const reach = clamp01((rpm / turbo.boostRpm - 0.6) / 0.4);
-      const want = Math.max(thr * reach, turbo.antilag);
-      const spool = (turbo.spool * turbo.boostRpm) / rpm;
-      this.boost += (want - this.boost) * Math.min(1, dt / (want > this.boost ? spool : 0.15));
+      this.boost = spoolBoost(this.boost, turbo, rpm, thr, dt);
       // The curve already holds the boost reached at each rpm; scale it by the boost there is now.
       const share = (b: number) => turbo.offBoost + (1 - turbo.offBoost) * b;
-      full *= share(this.boost) / share(reach);
+      full *= share(this.boost) / share(boostReach(turbo, rpm));
     }
     const drive = full * thr;
     const engineBrake = -engine.engineBrakeNm * (this.rpm / engine.limiterRpm) * (1 - throttle);
@@ -207,6 +202,20 @@ export class Drivetrain {
 }
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+
+/** The boost (0..1) a turbo holds at full throttle at this rpm: none below 60 % of the boost rpm, all of it there. */
+const boostReach = (turbo: TurboParams, rpm: number) => clamp01((rpm / turbo.boostRpm - 0.6) / 0.4);
+
+/**
+ * Boost after `dt` s. The exhaust drives the turbine: below the boost rpm it can hold only part of the boost and spools
+ * slowly, so the revs and the boost lift each other once it comes. It drops quickly when lifting off, unless anti-lag
+ * holds it. Shared by the physics and the turbo sound.
+ */
+export function spoolBoost(boost: number, turbo: TurboParams, rpm: number, thr: number, dt: number): number {
+  const want = Math.max(thr * boostReach(turbo, rpm), turbo.antilag);
+  const spool = (turbo.spool * turbo.boostRpm) / rpm;
+  return boost + (want - boost) * Math.min(1, dt / (want > boost ? spool : 0.15));
+}
 
 export interface DiffParams {
   /** 0 = open, 1 = locked. */
