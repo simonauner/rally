@@ -197,7 +197,7 @@ export async function partyMenu(pick: (models: CarModel[], opts?: PickOptions) =
       const c = await showMenu<'create' | 'join' | 'back'>({
         title: 'Party',
         side: true,
-        body: `${t('Kör samma etapp eller mästerskap samtidigt som dina kompisar, och se dem som spökbilar.', 'Drive the same stage or championship at the same time as your friends, and see them as ghost cars.')}${problem ? `<div class="behind">${problem}</div>` : ''}`,
+        body: `<div class="facts party-start"><div><small>${t('Förare', 'Drivers')}</small><b>${t(`upp till ${MAX_PLAYERS}`, `up to ${MAX_PLAYERS}`)}</b><span>${t('i samma rum', 'in one room')}</span></div><div><small>${t('Etapp och bil', 'Stage and car')}</small><b>${t('samma', 'the same')}</b><span>${t('värden väljer', 'the host picks')}</span></div><div><small>${t('De andra', 'The others')}</small><b>${t('spökbilar', 'ghost cars')}</b><span>${t('på vägen bredvid dig', 'on the road beside you')}</span></div></div><div class="note-line">${t('Kör samma etapp eller mästerskap samtidigt som dina kompisar.', 'Drive the same stage or championship at the same time as your friends.')}</div>${problem ? `<div class="behind">${problem}</div>` : ''}`,
         input: { placeholder: t('Kod att gå med i', 'Code to join'), onDone: (v) => (typed = v.trim().toUpperCase()) },
         items: [
           { label: t('Gå med', 'Join'), note: t('skriv koden ovan', 'type the code above'), value: 'join' },

@@ -270,7 +270,12 @@
       /* The same before a championship stage, where the card is wider (900 + 16 + 460 px plus 4vw padding on each side). */
       @media (max-width: 1495px) { #menu.side .panel.aside:has(.items) { order: -1; } #menu.side .panels:has(> .heading) { grid-template-columns: auto; } #menu.side .panel.aside > h1::before { display: none; } }
       #menu .recovery { margin: 12px 0; font-size: 18px; font-weight: 700; letter-spacing: 0.04em; word-break: break-all; user-select: all; }
-      #menu input { display: block; width: 100%; box-sizing: border-box; margin-top: 14px; padding: 10px 12px; font: inherit; font-size: 15px; color: #fff; background: var(--card); border: 2px solid #fff4; border-radius: 4px; }
+      #menu input { display: block; width: 100%; box-sizing: border-box; margin-top: 14px; padding: 10px 14px; font: 600 19px/1.2 var(--display); letter-spacing: 0.04em; color: #fff; background: var(--card); border: 0; border-left: 3px solid var(--pick); border-radius: 0; outline: 0; }
+      #menu input:focus { box-shadow: inset 0 0 0 2px var(--pick); }
+      #menu input::placeholder { color: #fff7; }
+      /* Party's join code (party/menus.ts): five characters, large and spaced like the lobby's room code. */
+      #menu .panel:has(.party-start) input { font: italic 700 30px/1.1 var(--display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--pick); }
+      #menu .panel:has(.party-start) input::placeholder { font-size: 19px; letter-spacing: 0.04em; text-transform: none; font-style: normal; }
       #menu .loading { margin-top: 14px; display: flex; align-items: center; gap: 10px; font-size: 15px; }
       /* The loading screen's progress (showLoading): a yellow bar along the bottom of its line. */
       #menu .loading { position: relative; }
