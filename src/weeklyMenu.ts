@@ -157,13 +157,14 @@ export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
       heading: `<h1>${tn('Veckans utmaning')}</h1><div class="subtitle">${t('slutar', 'ends')} ${ends}</div>`,
       title: `${tn(c.stage.name)} · ${c.model.make().name}`,
       side: true,
-      // The rules, the prizes and the choices in a panel of their own to the card's right, like the other stage screens.
-      aside: `<h1>${t('Så funkar det', 'How it works')}</h1><div class="body">${paid}<div>${t(
+      // The leaderboard and the choices in a panel of their own to the card's right, like Enstaka lopp's stage screen.
+      aside: `${syncAvailable ? `<h1>${t('Topplista', 'Leaderboard')}</h1><div class="body board">${boardHtml('board' in board ? board.board : null)}</div>` : ''}<h1>${t('Meny', 'Menu')}</h1>`,
+      itemsInAside: true,
+      // The rules and the prizes under the stage's facts, beside its map.
+      body: `${stagePreviewHtml(c.stage, false, c.weather)}<div class="section"><h2>${t('Så funkar det', 'How it works')}</h2>${paid}<div>${t(
         'Alla kör samma etapp med samma standardbil och väder hela veckan. Kör hur många gånger du vill; bästa tiden räknas. När veckan är slut betalar placeringen ut till karriären:',
         'Everyone drives the same stage with the same standard car and weather all week. Drive as many times as you like; your best time counts. When the week is over, your place pays out to your career:',
-      )}</div>${prizesHtml()}${syncAvailable ? '' : `<div>${t('Topplistan kräver synkservern; utan den räknas bara dina egna tider.', 'The leaderboard needs the sync server; without it only your own times count.')}</div>`}</div>`,
-      itemsInAside: true,
-      body: `${stagePreviewHtml(c.stage, false, c.weather)}<div class="mapside">${stageMapHtml(c.stage)}${syncAvailable ? `<div class="board">${boardHtml('board' in board ? board.board : null)}</div>` : ''}</div>`,
+      )}</div>${prizesHtml()}${syncAvailable ? '' : `<div>${t('Topplistan kräver synkservern; utan den räknas bara dina egna tider.', 'The leaderboard needs the sync server; without it only your own times count.')}</div>`}</div>${stageMapHtml(c.stage)}`,
       items: [
         { label: t('Kör', 'Drive'), detail: driver ? `${t('som', 'as')} ${driver}` : t('välj förarnamn först', 'pick a driver name first'), value: 'go' },
         ...(driver ? [{ label: t('Byt förarnamn', 'Change driver name'), value: 'name' as const }] : []),

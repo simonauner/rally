@@ -362,7 +362,8 @@
       #menu .hint { margin-top: 8px; opacity: 0.6; font-size: 12px; }
       /* The main menu's news (news.ts), at the left edge below the mute button. */
       #menu .news { position: fixed; left: 12px; top: 68px; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 136px); overflow-y: auto; box-sizing: border-box; padding: 12px 16px; font-size: 13px; line-height: 1.5; color: #fff; background: var(--card); }
-      #menu .news h2 { margin: 0 0 4px; font-size: 18px; font-weight: 900; font-style: italic; }
+      #menu :is(.news, .section) h2 { margin: 0 0 4px; font-size: 18px; font-weight: 900; font-style: italic; }
+      #menu .section { margin-top: 18px; }
       #menu .news p { margin: 8px 0 0; }
       #menu .news small { display: block; font-weight: 800; color: var(--pick); }
       /* Too narrow for it beside the menu. */
