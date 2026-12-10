@@ -1,7 +1,7 @@
 // Dev-only page (sound.html): rev the engine, shift and lift as in the game, and tune the turbo and cam-change sound live.
 import { ENGINE_SOUND, Sound, type TurboSound } from './audio';
 import type { Car } from './physics/car';
-import { Drivetrain } from './physics/drivetrain';
+import { Drivetrain, spoolBoost } from './physics/drivetrain';
 import { CARS } from './physics/params';
 import { settings } from './settings';
 
@@ -133,6 +133,8 @@ function frame(now: number) {
   const climb = (6000 * ratios[Math.max(0, d.gear - 1)]!) / ratios[0]!;
   d.rpm += (thr && !d.limiterCut ? climb : -2500) * dt;
   d.rpm = Math.min(limiterRpm + 50, Math.max(idleRpm, d.rpm));
+  // The blow-off reads the physics' boost, which this page fakes like the revs.
+  if (d.engine.turbo) d.boost = spoolBoost(d.boost, d.engine.turbo, d.rpm, thr, dt);
   sound.update(car, thr);
   $('gauges').textContent = `${Math.round(d.rpm)} rpm   växel ${d.gear}   ${thr ? 'GAS' : ''}`;
   requestAnimationFrame(frame);

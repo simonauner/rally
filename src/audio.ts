@@ -506,7 +506,7 @@ export class Sound {
     this.raspDepth.gain.setTargetAtTime(rasp, t, tau);
     this.intakeFilter.frequency.setTargetAtTime(es.intakeHz[0] + es.intakeHz[1] * rev + es.intakeHz[2] * half, t, tau);
     this.intakeGain.gain.setTargetAtTime(thr * (es.intake[0] + es.intake[1] * rev + es.intake[2] * strain) * (cam?.intake ?? 1), t, tau);
-    this.turbo(es, car.params.engine.turbo, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, dtn.gear, t, loud);
+    this.turbo(es, car.params.engine.turbo, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, dtn.boost, dtn.gear, t, loud);
 
     // Tyres: rolling noise by speed, slip sound by how much the wheels slide.
     let slip = 0;
@@ -539,7 +539,7 @@ export class Sound {
    * Boost and the turbo tone. Off throttle, anti-lag holds the boost and bangs in the exhaust for as long as you
    * stay off; without it the boost is released through the blow-off valve.
    */
-  private turbo(es: EngineSound, params: TurboParams | undefined, rpm: number, thr: number, gear: number, t: number, loud: number) {
+  private turbo(es: EngineSound, params: TurboParams | undefined, rpm: number, thr: number, pressure: number, gear: number, t: number, loud: number) {
     const dt = Math.min(0.1, t - this.lastT);
     this.lastT = t;
     // Boost builds as the physics' does, with the revs and the car's turbo. thr is 0 while the gear changes, so boost is
@@ -582,10 +582,11 @@ export class Sound {
       // ~220 ms apart on the recording, 113–668 ms.
       this.nextPop = t + 0.1 - Math.log(1 - Math.random()) * 0.12;
     }
-    if (!antilag && (shifted || lifted) && this.boost > 0.3 && t > this.blowoffUntil) {
+    // The valve vents the pressure the physics has in the intake, so no boost, no blow-off.
+    if (!antilag && (shifted || lifted) && pressure > 0.3 && t > this.blowoffUntil) {
       this.blowoffUntil = t + 0.4;
       const vent = params?.vents ? 1 : RECIRCULATED;
-      if (tb?.blowoff) this.blowoff(tb.blowoff[0] * vent * this.boost, tb.blowoff[1], hz, t);
+      if (tb?.blowoff) this.blowoff(tb.blowoff[0] * vent * pressure, tb.blowoff[1], hz, t);
     }
   }
 
