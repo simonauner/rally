@@ -1421,7 +1421,7 @@ export const TEST_TRACK: StageDef = (() => {
   return { name: 'Testbana', version: '1.0.0', recordsSince: '1.0.0', points, loop: true };
 })();
 
-/** The whole special stages, unlocked under Fri körning and Enstaka lopp once their championship is won. */
+/** The whole special stages: the long championships' stages, also under Fri körning and Enstaka lopp. */
 export const FULL_STAGES: StageDef[] = [
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.2.0'),

@@ -1,7 +1,7 @@
 import type { CareerState } from './account/protocol';
 import { leads } from './board';
 import { boardKey } from './career/board';
-import { CHAMPIONSHIPS, championshipKm, championshipUnlocked, hasWon, unlockHint, type ChampionshipDef } from './career/championship';
+import { CHAMPIONSHIPS, championshipKm, championshipUnlocked, unlockHint, type ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { decimal, t, tn } from './i18n';
@@ -32,15 +32,12 @@ const km = (kilometres: number) => `${decimal(kilometres)} km`;
 
 /**
  * The stages per championship: each stage under the first championship it is run in (class 2 lists only its new
- * stages), and a won championship also its whole special stages.
+ * stages). A long championship is a rally of its own with its whole special stages.
  */
-function stageGroups(career: CareerState) {
+function stageGroups() {
   const listed = new Set<string>();
-  // A long championship lists, once won, the whole stages not already listed under a championship that drives their
-  // parts: those driven only whole.
   return CHAMPIONSHIPS.map((c) => {
-    const legs = c.long && !hasWon(career, c) ? [] : c.legs.filter((leg) => !listed.has(leg));
-    if (hasWon(career, c) && !c.long) legs.push(...FULL_STAGES.filter((f) => f.legs!.every((leg) => c.legs.includes(leg))).map((f) => f.name));
+    const legs = c.legs.filter((leg) => !listed.has(leg));
     legs.forEach((leg) => listed.add(leg));
     return { c, legs };
   }).filter((g) => g.legs.length > 0);
@@ -65,13 +62,12 @@ export const WREATH = `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-l
 
 /** How many stages the career can drive as single stages. */
 export const unlockedStageCount = (career: CareerState) =>
-  stageGroups(career).reduce((n, g) => n + (championshipUnlocked(career, g.c) ? g.legs.length : 0), 0);
+  stageGroups().reduce((n, g) => n + (championshipUnlocked(career, g.c) ? g.legs.length : 0), 0);
 
 /**
  * Picks a stage in two steps: first the championship it belongs to, then the stage, with the best time per
  * stage. `extra` adds text after the time. Null = Tillbaka from the first step.
- * Stages in championships not yet unlocked in the career are shown locked. A won championship also lists its
- * whole special stages, all its parts in one run. `browse`, if given, picks among the championship's stages instead of
+ * Stages in championships not yet unlocked in the career are shown locked. `browse`, if given, picks among the championship's stages instead of
  * the list (Enstaka lopp's screen with the leaderboards, stageBoardMenu); its null goes back to the championships.
  */
 export async function pickStage(
@@ -85,7 +81,7 @@ export async function pickStage(
     const url = stageImage(s.name);
     if (url) new Image().src = url;
   }
-  const groups = stageGroups(career);
+  const groups = stageGroups();
   for (;;) {
     // With the leaderboards (Enstaka lopp): a wreath on a championship with stages whose board the account leads, in any class.
     const led = leads();
