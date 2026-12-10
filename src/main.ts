@@ -46,7 +46,7 @@ import { loadStage } from './custom/client';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
 import { formatMoney, tierOf } from './career/career';
-import { awardPrize, careerMenu, championshipLegDone, confirmAbort, posBadge, resumeChampionship } from './career/menus';
+import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
 import { loadCareer } from './career/store';
 import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
@@ -842,6 +842,8 @@ async function main() {
   let weeklyResult: Promise<WeeklyResult> | null = null;
   /** On to the party's next stage; the reload rejoins the room (see partyMenu). */
   const goToParty = (code: string) => void (location.href = `${location.pathname}?party=${code}${forceWebGL ? '&webgl' : ''}`);
+  /** The party championship's end is counted in the career once, though its final standings may be shown again. */
+  let partyCounted = false;
   /**
    * The party stage's finish: the times so far, updated as the others come in; then the stage result with the
    * standings and, for the host, the next stage; after the last stage the final standings, and from them back
@@ -869,6 +871,11 @@ async function main() {
       const own = timer.state === 'finished' ? resultHtml(timer, previousBest) : retired ? `<div>${t('Du bröt etappen.', 'You retired from the stage.')}</div>` : `<div>${t('Du hann inte i mål i tid.', "You didn't make it to the finish in time.")}</div>`;
       const place = race.place;
       if (final) {
+        // A party championship driven to the end counts once in the career, whatever the place.
+        if (party!.championship && !partyCounted && timer.state === 'finished') {
+          partyCounted = true;
+          void recordOutside(null, 'parties');
+        }
         // A screen of its own, as at the end of a championship in the career.
         document.body.classList.add('final-results');
         applause();
@@ -902,6 +909,7 @@ async function main() {
     }
   };
   const showFinish = async () => {
+    releaseNotices();
     if (race) return showPartyFinish(race);
     if (champ) {
       const next = await championshipLegDone(champ, timer.time, resultHtml(timer, previousBest), damageAtFinish ?? readDamage(), (d) => {
@@ -1094,8 +1102,12 @@ async function main() {
       race?.finish(timer.time);
       damageAtFinish = readDamage();
       previousBest = best;
-      prizeHtml = careerMode ? awardPrize(stage.def.name, timer.time, car.params.name) : '';
+      // What the run earns (a car's level, achievements) is shown with the finish screen, not over the clock.
+      holdNotices();
+      prizeHtml = careerMode ? awardPrize(stage.def.name, timer.time, car.params.name, damageAtFinish) : '';
       if (weekly) weeklyResult = weeklyBoard({ week: weekly.week, time: timer.time, name: loadCareer().career.driver, trace: traceOf(recorder.data()) });
+      // The weekly challenge and Party add to the car's experience too; every stage starts with the car intact.
+      if (weekly || party) void recordOutside({ mode: weekly ? 'weekly' : 'party', stage: stage.def.name, car: car.params.name, time: timer.time, before: null, after: damageAtFinish });
       if (!best || timer.time < best.time) {
         best = { time: timer.time, splits: [...timer.splits], ghost: recorder.data(), car: car.params.name };
         saveRecord(stage.def, tier, best);

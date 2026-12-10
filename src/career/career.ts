@@ -9,6 +9,7 @@ import { locale, t } from '../i18n';
 import { CARS, type CarParams, type Sponsor } from '../physics/params';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { FULL_STAGES } from '../physics/stage';
+import { carLevel, LEVEL_PAINTS, NO_STATS } from './levels';
 
 /**
  * Starting money, without a car. Enough for one of the cheap cars at the dealer:
@@ -1124,13 +1125,25 @@ export function migrateCareer(career: CareerState): CareerState {
     if (isWorks(car)) delete rest.paint;
     garage[car] = { ...rest, upgrades: { ...garage[car]?.upgrades, ...kept } };
   }
-  if (!refund && !renamed) return career;
+  const renamedStats = Object.keys(career.cars ?? {}).some((car) => car in RENAMED_CARS);
+  if (!refund && !renamed && !renamedStats) return career;
   const history = career.history?.map((e) => ({
     ...e,
     ...(e.car && { car: currentCarName(e.car) }),
     ...(e.kind === 'car' && { name: currentCarName(e.name) }),
   }));
-  return { ...career, money: career.money + refund, garage, ...(history && { history }) };
+  // A car's stats follow it to its new name, added to any it has there.
+  let cars = career.cars;
+  if (renamedStats) {
+    cars = {};
+    for (const [old, s] of Object.entries(career.cars!)) {
+      const car = currentCarName(old);
+      const sum = { ...(cars[car] ?? NO_STATS) };
+      for (const k of Object.keys(NO_STATS) as (keyof typeof s)[]) sum[k] += s[k];
+      cars[car] = sum;
+    }
+  }
+  return { ...career, money: career.money + refund, garage, ...(history && { history }), ...(cars && { cars }) };
 }
 
 export function newCareer(): CareerState {
@@ -1210,14 +1223,19 @@ export const PAINTS: { name: string; color: number; price: number }[] = [
 
 export const paintPrice = (car: string, paint: (typeof PAINTS)[number]) => paint.price * TIER_PRIZE[tierOf(car)];
 
-/** Paints the car; `color` null goes back to the factory paint for free. Earlier colours are not kept. A works car keeps its livery. */
+/**
+ * Paints the car; `color` null goes back to the factory paint for free, and so does a level paint (LEVEL_PAINTS) once
+ * the car has reached its level. Earlier colours are not kept. A works car keeps its livery.
+ */
 export function buyPaint(career: CareerState, car: string, color: number | null): BuyResult {
   const owned = career.garage[car];
   const paint = PAINTS.find((p) => p.color === color);
-  if (!owned || isWorks(car) || (color !== null && !paint)) return 'unknown';
+  const earned = LEVEL_PAINTS.find((p) => p.color === color);
+  if (!owned || isWorks(car) || (color !== null && !paint && !earned)) return 'unknown';
+  if (earned && carLevel(career.cars?.[car]) < earned.level) return 'unknown';
   if ((owned.paint ?? null) === color) return 'maxed';
   const { paint: _, ...rest } = owned;
-  if (!paint) return { ...career, garage: { ...career.garage, [car]: rest } };
+  if (!paint) return { ...career, garage: { ...career.garage, [car]: earned ? { ...rest, paint: color! } : rest } };
   const price = paintPrice(car, paint);
   if (career.money < price) return 'poor';
   // Logged as an upgrade so older clients, which only know the existing kinds, still accept the history.

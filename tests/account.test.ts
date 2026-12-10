@@ -1,5 +1,5 @@
 import { createServer } from 'vite';
-import { accountIdFor, batches, isSecret, newSecret, recordKey, replaces, sanitize, type AccountData, type Stamped, type StageRecord, type SyncRequest } from '../src/account/protocol';
+import { accountIdFor, batches, CAREER_KEY, isCareerState, isSecret, newSecret, recordKey, replaces, sanitize, type AccountData, type Stamped, type StageRecord, type SyncRequest } from '../src/account/protocol';
 import { recoveryKey, secretFromKey } from '../src/account/recoveryKey';
 import { FULL_STAGES, STAGES, type StageDef } from '../src/physics/stage';
 import { loadGhosts, loadRecord, saveRecord } from '../src/records';
@@ -65,6 +65,36 @@ function check(name: string, ok: boolean, detail: string) {
   check('every stage syncs in both classes', dropped.length === 0, dropped.map((s) => s.name).join(', ') || `${all.length} stages`);
   const [one, two] = ([1, 2] as const).map((tier) => recordKey(all[0]!, tier));
   check('a key per car class', one !== two && two === `${one}:2`, `${one} and ${two}`);
+}
+
+// 2c. The career's experience and achievements: optional, bounded, and an old career without them still passes.
+{
+  const old = { money: 100, garage: { 'Kvarn 240 GL': { upgrades: {} } } };
+  const stats = { m: 52_300, stages: 11, gold: 3, silver: 2, bronze: 1, clean: 4, champs: 1, wins: 1 };
+  const full = { ...old, cars: { 'Kvarn 240 GL': stats }, achievements: { 'km-100': 1_765_000_000_000, 'gold-1': 1 }, counts: { weeks: 3, podiums: 1 } };
+  check('career: old without the new fields', isCareerState(old), 'accepted');
+  check('career: with stats, achievements and counts', isCareerState(full) && Object.keys(sanitize({ [CAREER_KEY]: [JSON.stringify(full), 1] })).length === 1, 'accepted and synced');
+  const broken = [
+    { ...full, cars: { 'Kvarn 240 GL': { ...stats, m: -1 } } },
+    { ...full, cars: { 'Kvarn 240 GL': { ...stats, gold: 1.5 } } },
+    { ...full, cars: { 'Kvarn 240 GL': { m: 1 } } },
+    { ...full, cars: { '<b>': stats } },
+    { ...full, cars: [stats] },
+    { ...full, cars: Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`Bil ${i}`, stats])) },
+    { ...full, achievements: { 'KM 100': 1 } },
+    { ...full, achievements: { 'km-100': 'yes' } },
+    { ...full, achievements: Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`a-${i}`, 1])) },
+    { ...full, counts: { weeks: -2 } },
+    { ...full, counts: { ['x'.repeat(31)]: 1 } },
+    { ...full, counts: null },
+  ];
+  const passed = broken.filter((c) => isCareerState(c));
+  check('career: broken or too large stats are rejected', passed.length === 0, `${broken.length - passed.length} of ${broken.length} rejected`);
+  // The game has 19 championships, more than the old limit of 20 left room for.
+  const ids = Array.from({ length: 60 }, (_, i) => `mastarskap-${i}`);
+  const many = { ...old, won: ids, wonOn: Object.fromEntries(ids.map((id) => [id, ['easy', 'hard']])) };
+  const tooMany = Array.from({ length: 101 }, (_, i) => `m-${i}`);
+  check('career: room for many championships won', isCareerState(many) && !isCareerState({ ...old, won: tooMany }) && !isCareerState({ ...old, wonOn: Object.fromEntries(tooMany.map((id) => [id, ['easy']])) }), '60 accepted, 101 rejected');
 }
 
 // 3. Syncing in parts, so every stage's ghost together stays under the server's body limit.

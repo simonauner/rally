@@ -332,6 +332,18 @@
       #menu .won .stars { font: 12px/1 system-ui, sans-serif; letter-spacing: -1px; margin-top: -1px; color: #d9a520; }
       #menu .trophies .won .stars { font-size: 15px; }
       #menu .missing .stars { opacity: .25; filter: grayscale(1); }
+      /* A car's level in the garage, and the achievements: a skewed plaque, and a bar towards the next goal. */
+      #menu .plaque { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; margin: 0 0 10px; font-size: 13px; }
+      #menu .level { display: inline-block; padding: 1px 10px; font-weight: 800; letter-spacing: 0.04em; color: #111; background: var(--pick); transform: var(--skew); white-space: nowrap; }
+      #menu .level.max { background: linear-gradient(135deg, #fff6b0, #f2c200 45%, #a87b00); box-shadow: 0 0 8px #f2c23088; }
+      #menu .meter { display: inline-block; width: 110px; height: 6px; margin-right: 6px; vertical-align: middle; background: #ffffff26; overflow: hidden; transform: var(--skew); }
+      #menu .meter i { display: block; height: 100%; background: var(--pick); }
+      #menu .achievements td { padding: 5px 0; }
+      #menu .achievements td:last-child { padding-left: 10px; white-space: nowrap; text-align: right; }
+      #menu .achievements tr.locked b { opacity: .7; }
+      #menu .achievements .goal { display: block; font-size: 13px; opacity: .75; }
+      #menu .achievements .got { color: var(--pick); font-weight: 800; }
+      #menu .achievements .badge { margin-left: 8px; display: inline-block; transform: var(--skew); }
       /* Stage position; gold, silver and bronze shine like the trophies. */
       #menu .pos { display: inline-block; width: 18px; height: 18px; margin-left: 8px; border-radius: 50%; text-align: center; font-size: 10px; font-weight: 700; line-height: 18px; vertical-align: 1px; color: #fffc; background: #ffffff1f; box-shadow: inset 0 0 0 1px #fff3; }
       #menu th .pos { margin: 0 8px 0 0; }

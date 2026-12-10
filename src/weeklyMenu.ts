@@ -2,7 +2,8 @@
 
 import { isDriverName, weekEnd, weekOf, type WeeklyResponse } from './account/protocol';
 import { caughtUp, syncAvailable, weeklyBoard, type WeeklyResult } from './account/sync';
-import { commit, trophy } from './career/menus';
+import { commit, commitEarned, trophy } from './career/menus';
+import { seeded, withCount } from './career/achievements';
 import { loadCareer } from './career/store';
 import { formatMoney } from './career/career';
 import { settleWeek, weeklyChallenge, weeklyPrize, type WeeklyChallenge } from './career/weekly';
@@ -71,7 +72,12 @@ async function settleLastWeek(): Promise<string> {
   // Checked again: the sync may have brought a career already paid on another device.
   if ('error' in result || !synced || paid()) return '';
   const board = result.board;
-  commit(settleWeek(loadCareer().career, last, board.you, board.count));
+  const career = loadCareer().career;
+  // Counters from the history first, so this week's row isn't counted from it as well.
+  const settled = settleWeek(seeded(career), last, board.you, board.count);
+  // Taking part and the podium count towards achievements.
+  const counted = board.you ? withCount(board.you.place <= 3 ? withCount(settled, 'podiums') : settled, 'weeks') : settled;
+  commitEarned(career, counted);
   if (!board.you) return '';
   coins();
   return `<div>${t('Förra veckan', 'Last week')}: ${ordinal(board.you.place)} ${t('av', 'of')} ${board.count}, <span class="ahead">+${formatMoney(weeklyPrize(board.you.place))}</span> ${t('till karriären', 'to your career')}.</div>`;

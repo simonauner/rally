@@ -1,0 +1,36 @@
+/**
+ * Car levels: each car climbs by the distance it has driven (CarStats in account/protocol.ts). The level is worked out
+ * from the stats and never saved. Rewards are cosmetic or small sums of money, never performance. Pure logic without
+ * DOM, and without imports from career.ts, which uses it for the level paints.
+ */
+
+import type { CareerState, CarStats } from '../account/protocol';
+
+/** The distance (km) each level starts at: level 1 from the start, the top level after about 60 stages of 5 km. */
+export const LEVEL_KM = [0, 20, 60, 120, 200, 300];
+export const MAX_LEVEL = LEVEL_KM.length;
+
+export const NO_STATS: CarStats = { m: 0, stages: 0, gold: 0, silver: 0, bronze: 0, clean: 0, champs: 0, wins: 0 };
+
+/** The car's stats in the career, zeros if it has none. */
+export const statsOf = (career: CareerState, car: string): CarStats => career.cars?.[car] ?? NO_STATS;
+
+/** The level (1 to MAX_LEVEL) a car with these stats has reached. */
+export const carLevel = (s: CarStats | undefined) => LEVEL_KM.filter((km) => (s?.m ?? 0) >= km * 1000).length;
+
+/** How far the car is towards its next level: the km driven and where the level starts and ends; null at the top. */
+export function levelProgress(s: CarStats | undefined): { km: number; from: number; to: number } | null {
+  const level = carLevel(s);
+  if (level >= MAX_LEVEL) return null;
+  return { km: (s?.m ?? 0) / 1000, from: LEVEL_KM[level - 1]!, to: LEVEL_KM[level]! };
+}
+
+/**
+ * Paints a car earns by its level instead of buying them: free once the level is reached. Works cars keep their
+ * livery and get only the plaque and the money. Their names are identifiers, with English in EN_NAMES.
+ */
+export const LEVEL_PAINTS: { name: string; color: number; level: number }[] = [
+  { name: 'Grafit', color: 0x3a3d42, level: 3 },
+  { name: 'Silverpil', color: 0xb9bec5, level: 4 },
+  { name: 'Mästarpurpur', color: 0x5a2172, level: 6 },
+];

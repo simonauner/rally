@@ -11,7 +11,10 @@ import { carSpecs } from '../src/physics/specs';
 import { checkRun, JOINED, settleWeek, traceOf, TRACE_HZ, weeklyChallenge, weeklyPrize } from '../src/career/weekly';
 import { Stage, START_S } from '../src/physics/stage';
 import { stageTargets } from '../src/career/career';
-import { isDriverName, weekEnd, weekOf } from '../src/account/protocol';
+import { isDriverName, weekEnd, weekOf, type CareerState, type HistoryEntry } from '../src/account/protocol';
+import { ACHIEVEMENTS, addedDamage, catchUp, championshipEvent, drivetrainOf, levelPrize, recordChampionship, recordRun, seeded, unlockAll, withCount } from '../src/career/achievements';
+import { carLevel, LEVEL_KM, LEVEL_PAINTS, levelProgress, MAX_LEVEL, NO_STATS } from '../src/career/levels';
+import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail: string) {
@@ -592,9 +595,110 @@ const CAR = 'Kvarn 240 GL';
   check('weekly: driver names never contain HTML', isDriverName('Simon') && isDriverName('Åsa 2') && !isDriverName('<b>x</b>') && !isDriverName(' x') && !isDriverName('a') && !isDriverName('a'.repeat(17)) && !isCareerState({ ...career, driver: '<i>' }), 'checked');
 }
 
+// Experience per car: a finished run adds the stage's length, the medal and whether it was clean.
+{
+  const WHOLE: CarDamage = { body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, wheels: [0, 0, 0, 0], powerFactor: 1, lamps: [0, 0] };
+  const dented: CarDamage = { ...WHOLE, body: { ...WHOLE.body, front: 0.3 } };
+  const scratched: CarDamage = { ...WHOLE, body: { ...WHOLE.body, left: 0.005 } };
+  const stage = 'Grinsbol';
+  const [gold] = stageTargets(stage)!;
+  const start = buyCar({ ...newCareer(), history: [] }, CAR) as CareerState;
+  let c = recordRun(start, { mode: 'single', stage, car: CAR, time: gold - 1, before: null, after: WHOLE });
+  c = recordRun(c, { mode: 'single', stage, car: CAR, time: gold + 1000, before: null, after: dented });
+  c = recordRun(c, { mode: 'championship', stage, car: CAR, time: gold + 1000, before: dented, after: dented });
+  c = recordRun(c, { mode: 'weekly', stage, car: CAR, time: gold + 1000, before: null, after: scratched });
+  const s = c.cars![CAR]!;
+  check('experience: distance, stages and medals', s.m === Math.round(STAGE_LENGTHS[stage]!) * 4 && s.stages === 4 && s.gold === 1 && s.silver + s.bronze === 0, `${s.m} m in ${s.stages} stages, ${s.gold} gold`);
+  check('experience: clean means no new damage, scratches aside', s.clean === 3 && addedDamage(null, dented) && !addedDamage(dented, dented) && !addedDamage(null, scratched) && addedDamage(null, { ...WHOLE, lost: ['mirrorL'] }), `${s.clean} of 4 clean`);
+  check('experience: the career with stats is valid', isCareerState(c), 'accepted');
+  // Unowned cars (the weekly challenge, Party) gain experience too, under the car's current name.
+  const weekly = recordRun(start, { mode: 'weekly', stage, car: 'Ljung 2000 16V', time: 500, before: null, after: WHOLE });
+  check('experience: an unowned or renamed car counts under its current name', !!weekly.cars!['Kaze 1.8 R'] && !weekly.cars!['Ljung 2000 16V'], Object.keys(weekly.cars!).join(', '));
+  const renamed = migrateCareer({ ...c, cars: { ...c.cars, 'Ljung 2000 16V': { ...NO_STATS, m: 1000, stages: 1 }, 'Kaze 1.8 R': { ...NO_STATS, m: 500, stages: 2 } } });
+  check('experience: migration moves a renamed car\'s stats', renamed.cars!['Kaze 1.8 R']!.m === 1500 && renamed.cars!['Kaze 1.8 R']!.stages === 3 && !renamed.cars!['Ljung 2000 16V'] && migrateCareer(renamed) === renamed, `${renamed.cars!['Kaze 1.8 R']!.m} m`);
+
+  // Levels by distance, paid once each, never saved.
+  check('levels: by distance', carLevel(undefined) === 1 && carLevel({ ...NO_STATS, m: LEVEL_KM[1]! * 1000 - 1 }) === 1 && carLevel({ ...NO_STATS, m: LEVEL_KM[1]! * 1000 }) === 2 && carLevel({ ...NO_STATS, m: 1e9 }) === MAX_LEVEL && levelProgress({ ...NO_STATS, m: 1e9 }) === null, LEVEL_KM.join(', ') + ' km');
+  const near = { ...start, cars: { [CAR]: { ...NO_STATS, m: LEVEL_KM[2]! * 1000 - 100 } }, counts: {} };
+  const up = unlockAll(near, recordRun(near, { mode: 'single', stage, car: CAR, time: gold + 1000, before: null, after: dented }), undefined, 5);
+  const row = up.career.history!.find((e) => e.name === 'Nivå 3');
+  check('levels: reaching one pays its prize and is logged', up.awards.some((a) => a.kind === 'level' && a.level === 3) && row?.car === CAR && row.amount === levelPrize(CAR, 3) && up.career.money >= near.money + levelPrize(CAR, 3), `${row?.amount} kr`);
+  check('levels: class 2 pays double', levelPrize('Kaze 1.8 R', 3) === 2 * levelPrize(CAR, 3), `${levelPrize('Kaze 1.8 R', 3)} kr`);
+
+  // Level paints: free once the level is reached, never on a works car.
+  const paint = LEVEL_PAINTS[0]!;
+  const low = { ...start, cars: { [CAR]: { ...NO_STATS } } };
+  const high = { ...start, cars: { [CAR]: { ...NO_STATS, m: LEVEL_KM[paint.level - 1]! * 1000 } } };
+  const painted = buyPaint(high, CAR, paint.color);
+  const works = { ...high, garage: { ...high.garage, 'Henry 2.0 4x4 Rally': { upgrades: {} } }, cars: { 'Henry 2.0 4x4 Rally': { ...NO_STATS, m: 1e9 } } };
+  check('levels: a level paint is free once reached', buyPaint(low, CAR, paint.color) === 'unknown' && typeof painted === 'object' && painted.money === high.money && painted.garage[CAR]!.paint === paint.color && buyPaint(works, 'Henry 2.0 4x4 Rally', paint.color) === 'unknown', paint.name);
+}
+
+// Achievements: from the career's state, from a championship as it ends, and retroactively from an old career.
+{
+  const ids = ACHIEVEMENTS.map((a) => a.id);
+  const tooLong = ACHIEVEMENTS.filter((a) => `Prestation: ${a.name}`.length > 40 || a.name.includes('<'));
+  check('achievements: unique ids that fit the career', new Set(ids).size === ids.length && ids.every((id) => /^[a-z0-9-]{1,30}$/.test(id)) && tooLong.length === 0, `${ids.length} achievements${tooLong.length ? `, too long: ${tooLong.map((a) => a.name).join(', ')}` : ''}`);
+  const smallestWin = Math.min(...CHAMPIONSHIPS.map((def) => championshipPrize(def, 1, 'easy').prize));
+  const biggest = Math.max(...ACHIEVEMENTS.map((a) => a.prize));
+  check('achievements: prizes well below a championship win', biggest * 2 <= smallestWin, `at most ${biggest} kr, the smallest first win pays ${smallestWin} kr`);
+
+  // An old career: no stats, but a history, wins and a garage that already meet some goals.
+  const def = CHAMPIONSHIPS[0]!;
+  const history: HistoryEntry[] = [
+    { kind: 'car', name: CAR, at: 1, amount: -6000 },
+    ...Array.from({ length: 30 }, (_, i): HistoryEntry => ({ kind: 'stage', name: 'Grinsbol', car: CAR, at: 2 + i, medal: 'guld', time: 100, amount: 1200 })),
+    { kind: 'championship', name: def.name, car: 'Ljung 1600 S', at: 40, place: 1, of: 8, time: 900, difficulty: 'easy', amount: 20000 },
+    { kind: 'championship', name: def.name, car: 'Henry 1800 RS', at: 41, place: 4, of: 8, time: 950, difficulty: 'easy', amount: 1000 },
+    ...Array.from({ length: 5 }, (_, i): HistoryEntry => ({ kind: 'stage', name: 'Veckans utmaning', car: CAR, at: 50 + i, medal: `${i + 1}:a av 40`, time: 120, amount: 1500 })),
+  ];
+  const garage = Object.fromEntries(['Kvarn 240 GL', 'Ljung 1600 S', 'Kvarn 240 Turbo', 'Corbeau 1.6 GT', 'Kaze 1.8 R'].map((car) => [car, { upgrades: {} }]));
+  const old: CareerState = { money: 1000, garage, history, won: [def.id], wonOn: { [def.id]: ['easy'] } };
+  const seededOld = seeded(old);
+  check('achievements: stats from an old history', seededOld.cars![CAR]!.stages === 30 && seededOld.cars![CAR]!.gold === 30 && seededOld.cars!['Ljung 1600 S']!.wins === 1 && seededOld.cars!['Bayern 3 Sport']!.champs === 1 && seededOld.counts!.weeks === 5 && seededOld.counts!.podiums === 3, `${seededOld.cars![CAR]!.stages} stages, ${seededOld.counts!.weeks} weeks`);
+  const caught = catchUp(old, 99);
+  const unlocked = Object.keys(caught.career.achievements ?? {});
+  const expected = ['gold-1', 'gold-25', 'win-1', 'own-5', 'weekly-5', 'weekly-podium'];
+  const rows = caught.career.history!.filter((e) => e.name.startsWith('Prestation'));
+  const paid = caught.awards.reduce((sum, a) => sum + a.prize, 0);
+  check('achievements: an old career unlocks what it already meets', expected.every((id) => unlocked.includes(id)) && !unlocked.includes('gold-100') && !unlocked.includes('clean-1'), unlocked.join(', '));
+  check('achievements: unlocked together in one history row, paid once', rows.length === 1 && rows[0]!.name === 'Prestationer' && caught.career.money === old.money + paid && Object.values(caught.career.achievements!).every((at) => at === 99), `${rows.length} row, +${paid} kr`);
+  check('achievements: loading again changes nothing', catchUp(caught.career).awards.length === 0 && catchUp(caught.career).career === caught.career && isCareerState(caught.career), 'idempotent');
+  check('achievements: a new career has none, and is not saved for it', catchUp(newCareer()).awards.length === 0, 'none');
+
+  // Championship events: clean, unrepaired, all gold, and a stock class 1 car on hard.
+  const legs = def.legs.map((leg) => stageTargets(leg)![0] - 1);
+  const stock = championshipEvent(caught.career, def, CAR, 1, 'hard', legs, true, 0);
+  const won = unlockAll(caught.career, recordChampionship(caught.career, stock), stock, 7);
+  const got = Object.keys(won.career.achievements!).filter((id) => !unlocked.includes(id));
+  check('achievements: a championship\'s own goals unlock as it ends', ['champ-clean', 'win-unrepaired', 'champ-gold', 'stock-hard'].every((id) => got.includes(id)) && won.career.history!.at(-1)!.name === 'Prestationer', got.join(', '));
+  const tuned = { ...caught.career, garage: { ...caught.career.garage, [CAR]: { upgrades: { exhaust: 1 } } } };
+  const scuffed = championshipEvent(tuned, def, CAR, 2, 'hard', legs.map((x) => x + 100), false, 3000);
+  const lost = unlockAll(caught.career, recordChampionship(caught.career, scuffed), scuffed);
+  check('achievements: a championship with damage, repairs, upgrades or no win earns none of them', lost.awards.every((a) => a.kind !== 'achievement' || !['champ-clean', 'win-unrepaired', 'champ-gold', 'stock-hard'].includes(a.id)) && scuffed.upgraded && !stock.upgraded, lost.awards.map((a) => (a.kind === 'achievement' ? a.id : `level ${a.level}`)).join(', ') || 'none');
+  check('achievements: event goals never unlock afterwards', catchUp({ ...caught.career, achievements: {} }).awards.every((a) => a.kind !== 'achievement' || !['champ-clean', 'stock-hard'].includes(a.id)), 'only from the event');
+
+  // A class 2 win with front-wheel drive, and championships with all three drivetrains.
+  const fwd = championshipEvent(caught.career, CHAMPIONSHIPS.find((d) => d.tier === 2)!, 'Kaze 1.8 R', 1, 'easy', [], false, 0);
+  const kaze = unlockAll(caught.career, recordChampionship(caught.career, fwd), fwd);
+  check('achievements: class 2 won with front-wheel drive', !!kaze.career.achievements!['fwd-tier2'] && drivetrainOf('Kaze 1.8 R') === 'fwd' && drivetrainOf(CAR) === 'rwd' && drivetrainOf('Henry 2.0 Turbo 4x4') === 'awd', 'Kaze 1.8 R');
+  const all3 = unlockAll(kaze.career, recordChampionship(kaze.career, { ...fwd, car: 'Henry 2.0 Turbo 4x4' }));
+  check('achievements: a championship with each drivetrain', !kaze.career.achievements!.drivetrains && !!all3.career.achievements!.drivetrains, 'after the four-wheel drive');
+
+  // Counters for the weekly challenge and Party.
+  const party = unlockAll(caught.career, withCount(caught.career, 'parties'));
+  check('achievements: counters', party.career.counts!.parties === 1 && party.career.counts!.weeks === 5 && !!party.career.achievements!['party-1'], 'party championship counted');
+  // As the weekly menu settles a week: counted once, though the settlement logs a history row the counters seed from.
+  const twoWeeks: CareerState = { money: 0, garage: {}, history: history.filter((e) => e.name === 'Veckans utmaning').slice(0, 2) };
+  const settledWeek = withCount(settleWeek(seeded(twoWeeks), 3000, { place: 9, time: 100 }, 20), 'weeks');
+  check('achievements: a settled week counts once', settledWeek.counts!.weeks === 3, `${settledWeek.counts!.weeks} weeks`);
+  const progress = ACHIEVEMENTS.find((a) => a.id === 'km-100')!.progress!(caught.career);
+  check('achievements: progress towards a goal', progress[1] === 100 && progress[2] === 'km' && progress[0] > 0 && progress[0] <= 100, `${progress[0].toFixed(1)} / ${progress[1]} km`);
+}
+
 {
   // Names that stay Swedish in the data (saved in the history) need English in EN_NAMES, or tn() shows them in Swedish.
-  const saved = [...UPGRADES.flatMap((u) => [u.name, u.group]), ...PAINTS.map((p) => p.name), ...CHAMPIONSHIPS.map((c) => c.name), ...MEDALS.map((m) => m.name), 'Veckans utmaning', 'Du'];
+  const saved = [...UPGRADES.flatMap((u) => [u.name, u.group]), ...PAINTS.map((p) => p.name), ...LEVEL_PAINTS.map((p) => p.name), ...ACHIEVEMENTS.map((a) => a.name), 'Prestationer', ...CHAMPIONSHIPS.map((c) => c.name), ...MEDALS.map((m) => m.name), 'Veckans utmaning', 'Du'];
   const missing = saved.filter((n) => !(n in EN_NAMES));
   check('language: every saved name has an English one', missing.length === 0, missing.join(', ') || `${saved.length} names`);
 }

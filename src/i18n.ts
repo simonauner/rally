@@ -164,6 +164,38 @@ export const EN_NAMES: Record<string, string> = {
   Lavaorange: 'Lava orange',
   Mattsvart: 'Matt black',
   Guld: 'Gold',
+  // Paints earned by a car's level.
+  Grafit: 'Graphite',
+  Silverpil: 'Silver arrow',
+  Mästarpurpur: 'Champion purple',
+  // Achievements, saved in the history as "Prestation: <name>", or "Prestationer" for several at once.
+  Prestationer: 'Achievements',
+  'Hundra kilometer': 'A hundred kilometres',
+  'Tusen kilometer': 'A thousand kilometres',
+  'Femtusen kilometer': 'Five thousand kilometres',
+  Trogen: 'Loyal',
+  'Första guldet': 'First gold',
+  Guldsamlare: 'Gold collector',
+  Guldgruva: 'Gold mine',
+  'Guld rakt igenom': 'Gold all the way',
+  'Felfri etapp': 'Flawless stage',
+  Varsam: 'Gentle touch',
+  'Felfritt mästerskap': 'Flawless championship',
+  'Ingen service': 'No service',
+  'Första segern': 'First win',
+  'Klass 1 avklarad': 'Class 1 completed',
+  'Klass 2 avklarad': 'Class 2 completed',
+  Långdistans: 'Long haul',
+  Guldpokaler: 'Gold trophies',
+  Samlare: 'Collector',
+  'Fullt garage': 'Full garage',
+  Allround: 'All-rounder',
+  Veteran: 'Veteran',
+  Stamgäst: 'Regular',
+  Pallen: 'Podium',
+  Partyprisse: 'Party animal',
+  Underdog: 'Underdog',
+  Original: 'Original',
   // Liveries.
   Fabriksteamet: 'Works team',
   'Svarta turbon': 'The black turbo',
@@ -204,14 +236,16 @@ export const EN_NAMES: Record<string, string> = {
 
 /**
  * An identifier as shown to the player: a name in EN_NAMES, or a text built from them the way the history saves
- * it (a reversed stage, a paint or livery, a weekly placing). Anything else, such as a place name, is returned as it is.
+ * it (a reversed stage, a paint, livery or achievement, a car's level, a weekly placing). Anything else, such as a place name, is returned as it is.
  */
 export function tn(name: string): string {
   if (lang === 'sv') return name;
   const known = Object.hasOwn(EN_NAMES, name) ? EN_NAMES[name] : undefined;
   if (known) return known;
-  const prefixed = /^(Lack|Tävlingsdekor): (.*)$/.exec(name);
-  if (prefixed) return `${prefixed[1] === 'Lack' ? 'Paint' : 'Livery'}: ${tn(prefixed[2]!)}`;
+  const prefixed = /^(Lack|Tävlingsdekor|Prestation): (.*)$/.exec(name);
+  if (prefixed) return `${{ Lack: 'Paint', Tävlingsdekor: 'Livery', Prestation: 'Achievement' }[prefixed[1]!]}: ${tn(prefixed[2]!)}`;
+  const level = /^Nivå (\d+)$/.exec(name);
+  if (level) return `Level ${level[1]}`;
   const placing = /^(\d+):a av (\d+)$/.exec(name);
   if (placing) return `${ordinal(Number(placing[1]))} of ${placing[2]}`;
   return name.replace(/ baklänges$/, ' reverse');

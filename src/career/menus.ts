@@ -2,6 +2,7 @@
 
 import type { CareerState, HistoryEntry } from "../account/protocol";
 import { caughtUp, syncNow } from "../account/sync";
+import { devUnlock } from "../dev";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
 import { applause, coins, LOCK_ICON, showMenu } from "../menu";
@@ -81,6 +82,22 @@ import { formatTime, lampStatus } from "../hud";
 import { loadRecord } from "../records";
 import { STAGE_LENGTHS } from "../physics/real/lengths";
 import {
+  ACHIEVEMENTS,
+  achievementById,
+  addedDamage,
+  catchUp,
+  championshipEvent,
+  recordChampionship,
+  recordRun,
+  unlockAll,
+  withCount,
+  type Award,
+  type ChampionshipEvent,
+  type Count,
+  type RunEvent,
+} from "./achievements";
+import { carLevel, LEVEL_PAINTS, levelProgress, MAX_LEVEL, statsOf } from "./levels";
+import {
   loadCareer,
   loadChampionship,
   loadNew,
@@ -97,6 +114,81 @@ const nameOf = (m: CarModel) => m.make().name;
 export function commit(career: CareerState) {
   saveCareer(career);
   void syncNow();
+}
+
+/** The notices for what a career earned: each car's new level, and the achievements, one by one or, when many come at once, together. */
+function awardNotices(awards: Award[]): Notice[] {
+  const notices: Notice[] = awards
+    .filter((a) => a.kind === "level")
+    .map((a) => ({
+      html: `${t(`${a.car} nådde nivå ${a.level}!`, `The ${a.car} reached level ${a.level}!`)} <span class="ahead">+${formatMoney(a.prize)}</span>${
+        LEVEL_PAINTS.some((p) => p.level === a.level) && !isWorks(a.car) ? ` ${t("Ny lack i garaget.", "A new paint in the garage.")}` : ""
+      }`,
+      garage: a.car,
+    }));
+  const met = awards.flatMap((a) => (a.kind === "achievement" ? (achievementById(a.id) ?? []) : []));
+  const prize = met.reduce((sum, a) => sum + a.prize, 0);
+  if (met.length > 2)
+    notices.push({ html: `${t(`Du har låst upp ${met.length} prestationer!`, `You have unlocked ${met.length} achievements!`)} <span class="ahead">+${formatMoney(prize)}</span>`, achievements: true });
+  else
+    for (const a of met)
+      notices.push({ html: `${t("Prestation upplåst", "Achievement unlocked")}: <b>${tn(a.name)}</b> <span class="ahead">+${formatMoney(a.prize)}</span>`, achievements: true });
+  return notices;
+}
+
+/** Marks the achievements just unlocked as new, for their Ny badge in the list. */
+function markNew(awards: Award[]) {
+  const ids = awards.flatMap((a) => (a.kind === "achievement" ? [a.id] : []));
+  if (ids.length) saveNew("achievements", [...new Set([...loadNew("achievements"), ...ids])]);
+}
+
+/** Notices waiting for the finish screen, so they don't cover the clock while the car rolls out; null = shown at once. */
+let held: string[] | null = null;
+
+/** Holds the notices of what a run earned until releaseNotices, e.g. from the finish line to the finish screen. */
+export function holdNotices() {
+  held ??= [];
+}
+
+/** Shows the notices held since holdNotices, and the ones after at once. */
+export function releaseNotices() {
+  const waiting = held ?? [];
+  held = null;
+  for (const html of waiting) showToast(html);
+}
+
+/** Saves a career that earned awards and shows them as notices, e.g. at the finish; without a Visa button, since the career menu isn't there. */
+function commitAwards(career: CareerState, awards: Award[]) {
+  commit(career);
+  markNew(awards);
+  for (const n of awardNotices(awards)) {
+    if (held) held.push(n.html);
+    else showToast(n.html);
+  }
+}
+
+/** Saves a career changed from `before`, with the levels and achievements the change earned, and shows them. */
+export function commitEarned(before: CareerState, after: CareerState) {
+  const { career, awards } = unlockAll(before, after);
+  commitAwards(career, awards);
+}
+
+/** The career after a finished run, and a finished championship with it, with the levels and achievements they earned. */
+function afterRun(career: CareerState, run: RunEvent, champ?: ChampionshipEvent) {
+  const driven = recordRun(career, run);
+  return unlockAll(career, champ ? recordChampionship(driven, champ) : driven, champ);
+}
+
+/**
+ * A run outside the career (the weekly challenge or Party), and optionally a counter to raise: adds experience to the
+ * car and shows what it earned. Only once synced, since saving on top of an old career would replace a newer one.
+ */
+export async function recordOutside(run: RunEvent | null, count?: Count) {
+  if (devUnlock || !(await caughtUp())) return;
+  const career = loadCareer().career;
+  const after = count ? withCount(career, count) : career;
+  const { career: next, awards } = run ? afterRun(after, run) : unlockAll(career, after);
+  commitAwards(next, awards);
 }
 
 /** Owned cars. The upgrades are read when the car is built, so garage purchases show up immediately. */
@@ -177,11 +269,16 @@ export async function confirmAbort(): Promise<boolean> {
   return c === "abort";
 }
 
-/** A notice in the career menu (HTML). Its Visa button leads to the championship in its class, or to the first of the cars at the dealer. */
+/**
+ * A notice in the career menu (HTML). Its Visa button leads to the championship in its class, to the first of the cars
+ * at the dealer, to a car in the garage or to the achievements.
+ */
 interface Notice {
   html: string;
   champ?: ChampionshipDef;
   cars?: string[];
+  garage?: string;
+  achievements?: true;
 }
 
 /** Two to ten as the first word of a sentence; digits beyond that. */
@@ -226,9 +323,20 @@ export async function careerMenu(
     commit(career);
     message = `${t("Dagens besök", "Today's visit")}: <span class="ahead">+${formatMoney(bonus.bonus)}</span>`;
   }
-  let countFrom = career.money - gained - bonus.bonus;
+  // Levels and achievements the career already meets, e.g. from before they existed. Saved only once synced, like the bonus.
+  let caught = catchUp(career);
+  if (caught.awards.length && (synced || (await caughtUp()))) {
+    caught = catchUp(loadCareer().career);
+    if (caught.awards.length) {
+      career = caught.career;
+      commit(career);
+      markNew(caught.awards);
+    }
+  } else caught = { career, awards: [] };
+  const earned = caught.awards.reduce((sum, a) => sum + a.prize, 0);
+  let countFrom = career.money - gained - bonus.bonus - earned;
   // Shown with this menu, where their Visa buttons leave from; those still up when the player moves on come back with it.
-  let notices = noticesOf(takeUnlocks(), gained);
+  let notices = [...noticesOf(takeUnlocks(), gained), ...awardNotices(caught.awards)];
   for (;;) {
     // Purchases have already counted down and jingled; here only income counts up.
     countFrom = Math.min(countFrom, career.money);
@@ -238,7 +346,7 @@ export async function careerMenu(
     // Visa on a notice closes the menu with the notice's place in the list.
     let leave!: (notice: string) => void;
     const left = new Promise<string>((r) => (leave = r));
-    const toasts = notices.map((n, i) => showToast(n.html, (n.champ || n.cars) && { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) }));
+    const toasts = notices.map((n, i) => showToast(n.html, n.champ || n.cars || n.garage !== undefined || n.achievements ? { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) } : undefined));
     const menu = showMenu<string>({
       title: t("Karriär", "Career"),
       subtitle: cash(formatMoney(countFrom)),
@@ -281,6 +389,11 @@ export async function careerMenu(
               value: "history",
             },
             {
+              label: t("Prestationer", "Achievements"),
+              detail: achievementsDetail(career),
+              value: "achievements",
+            },
+            {
               label: "Garage",
               detail:
                 Object.keys(career.garage).length === 1
@@ -312,6 +425,8 @@ export async function careerMenu(
       notices = [
         ...noticesOf({ championships: ["vinterrallyt"], cars: ["Kvarn 240 Turbo"] }, 0),
         ...noticesOf({ championships: ["tallmoklassikern", "ljunghedsrallyt", "israllyt"], cars: ["Kaze 1.8 R", "Bayern 3 Sport"] }, 75000),
+        ...awardNotices([{ kind: "level", car: Object.keys(career.garage)[0] ?? "Kvarn 240 GL", level: 3, prize: 1500 }, { kind: "achievement", id: "clean-1", prize: 1000 }]),
+        ...awardNotices(ACHIEVEMENTS.slice(0, 7).map((a) => ({ kind: "achievement", id: a.id, prize: a.prize }))),
       ];
     }
     message = "";
@@ -342,6 +457,8 @@ export async function careerMenu(
       if (launch) return launch;
     }
     if (c === "history") await history(career);
+    if (c === "achievements" || via?.achievements) await achievements();
+    if (via?.garage) await garage(pick, via.garage);
     if (c === "ladder") await ladder(pick);
     if (c === "garage") await garage(pick);
     if (c === "dealer" || via?.cars) await dealer(pick, via?.cars);
@@ -534,6 +651,51 @@ async function history(career: CareerState) {
   });
 }
 
+/** How many achievements are unlocked, and how many are new, for the career menu. */
+function achievementsDetail(career: CareerState) {
+  const got = ACHIEVEMENTS.filter((a) => career.achievements?.[a.id]).length;
+  const fresh = loadNew("achievements").filter((id) => career.achievements?.[id]).length;
+  return `${got}/${ACHIEVEMENTS.length}${fresh ? ` · <span class="ahead">${fresh} ${t(fresh === 1 ? "ny" : "nya", "new")}</span>` : ""}`;
+}
+
+/** The numbers behind the achievements: the distance, stages, gold times and flawless stages of all cars together. */
+function totalsHtml(career: CareerState) {
+  const all = Object.values(career.cars ?? {});
+  const sum = (k: keyof NonNullable<CareerState["cars"]>[string]) => all.reduce((n, s) => n + s[k], 0);
+  return `<table class="specs"><tr><th>${t("Kört", "Driven")}</th><td>${decimal(sum("m") / 1000)} km, ${sum("stages")} ${t("etapper", "stages")}</td></tr><tr><th>${t("Guldtider", "Gold times")}</th><td>${sum("gold")}</td></tr><tr><th>${t("Felfria etapper", "Flawless stages")}</th><td>${sum("clean")}</td></tr></table>`;
+}
+
+/**
+ * The achievements: unlocked ones with their date, locked ones with how far the career is. Those unlocked but not
+ * looked at yet have a Ny badge, which goes once the list is left.
+ */
+async function achievements() {
+  const career = catchUp(loadCareer().career).career;
+  const fresh = new Set(loadNew("achievements"));
+  const rows = ACHIEVEMENTS.map((a) => {
+    const at = career.achievements?.[a.id];
+    const progress = !at && a.progress?.(career);
+    const have = progress ? (progress[2] === "km" ? decimal(progress[0], 0) : String(progress[0])) : "";
+    const bar = progress ? `<span class="goal">${meter(progress[0] / progress[1])}${have} / ${progress[1].toLocaleString(locale)}${progress[2] ? ` ${progress[2]}` : ""}</span>` : "";
+    const badge = at && fresh.has(a.id) ? `<i class="badge">${t("Ny", "New")}</i>` : "";
+    const state = at ? `<span class="got">✓</span>` : LOCK_ICON;
+    return `<tr class="${at ? "unlocked" : "locked"}"><th>${state}</th><td><b>${tn(a.name)}</b>${badge}<span class="goal">${a.goal()}</span>${bar}</td><td>${at ? dateOf(at) : `+${formatMoney(a.prize)}`}</td></tr>`;
+  });
+  const got = ACHIEVEMENTS.filter((a) => career.achievements?.[a.id]).length;
+  await showMenu({
+    title: t("Prestationer", "Achievements"),
+    subtitle: `${got} ${t("av", "of")} ${ACHIEVEMENTS.length} ${t("upplåsta", "unlocked")}`,
+    side: true,
+    body: `<div>${t(
+      "Mål för hela karriären. Varje prestation ger en engångssumma när den låses upp; bilarna går dessutom upp i nivå ju längre de kör. Belöningarna är pengar och utseende, aldrig prestanda.",
+      "Goals for the whole career. Each achievement pays a one-off sum when it unlocks; the cars also climb in level the further they drive. The rewards are money and looks, never performance.",
+    )}</div>${totalsHtml(career)}<table class="specs achievements">${rows.join("")}</table>`,
+    items: [{ label: t("← Tillbaka", "← Back"), value: 0 }],
+    cancel: 0,
+  });
+  saveNew("achievements", [...fresh].filter((id) => !career.achievements?.[id]));
+}
+
 /**
  * The way to every car: what to win for it, with a lock on the steps not reached. An owned car opens in the garage,
  * any other at the dealer, and Back from there returns here.
@@ -604,7 +766,32 @@ async function garage(pick: Pick, show?: string) {
       if (isWorks(car)) return t("fabriksbyggd tävlingsbil", "works-built rally car");
       return `${parts.filter((u) => levelOf(career, car, u.id)).length}/${parts.length} ${t("delar monterade", "parts fitted")}`;
     },
+    plaque: (m) => levelPlaque(loadCareer().career, nameOf(m)),
   });
+}
+
+/** A bar filled to `share` (0..1). */
+const meter = (share: number) => `<span class="meter"><i style="width:${Math.round(Math.min(1, Math.max(0, share)) * 100)}%"></i></span>`;
+
+/** The car's level with a bar to the next one, the distance driven and the medals, for the garage. */
+function levelPlaque(career: CareerState, car: string) {
+  const s = statsOf(career, car);
+  const level = carLevel(s);
+  const next = levelProgress(s);
+  const medals = ([["guld", s.gold], ["silver", s.silver], ["brons", s.bronze]] as const)
+    .filter(([, n]) => n)
+    .map(([m, n]) => `${n} ${tn(m)}`);
+  const facts = [
+    `${decimal(s.m / 1000)} km`,
+    s.stages && `${s.stages} ${t("etapper", s.stages === 1 ? "stage" : "stages")}`,
+    medals.length && medals.join(", "),
+    s.clean && `${s.clean} ${t(s.clean === 1 ? "felfri" : "felfria", "flawless")}`,
+    s.wins && `${s.wins} ${t(s.wins === 1 ? "mästerskapsseger" : "mästerskapssegrar", s.wins === 1 ? "championship win" : "championship wins")}`,
+  ].filter(Boolean);
+  const bar = next
+    ? `<span title="${t(`Nivå ${level + 1} vid ${next.to} km`, `Level ${level + 1} at ${next.to} km`)}">${meter((next.km - next.from) / (next.to - next.from))}${t("nästa", "next")}: ${next.to} km</span>`
+    : `<span>${t("högsta nivån", "the top level")}</span>`;
+  return `<div class="plaque"><span class="level${level === MAX_LEVEL ? " max" : ""}">${t("Nivå", "Level")} ${level}</span>${bar}<span>${facts.join(" · ")}</span></div>`;
 }
 
 async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
@@ -726,7 +913,13 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
     const career = loadCareer().career;
     const owned = career.garage[car];
     const current = owned?.paint ?? null;
-    const choices = [{ name: t("Fabrikslack", "Factory paint"), color: null, price: 0 }, ...PAINTS.map((p) => ({ ...p, price: paintPrice(car, p) }))];
+    const level = carLevel(career.cars?.[car]);
+    // The level paints come last, free once the car has reached their level.
+    const choices: { name: string; color: number | null; price: number; level?: number }[] = [
+      { name: t("Fabrikslack", "Factory paint"), color: null, price: 0 },
+      ...PAINTS.map((p) => ({ ...p, price: paintPrice(car, p) })),
+      ...LEVEL_PAINTS.map((p) => ({ ...p, price: 0 })),
+    ];
     const pick = await showMenu<number>({
       title: t("Lack", "Paint"),
       initial: chosen ?? choices.findIndex((p) => p.color === current),
@@ -740,9 +933,21 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
       items: [
         ...choices.map((p, i) => ({
           label: swatch(p.color ?? factory) + tn(p.name),
-          detail: p.color === current ? t("lackerad", "painted") : p.price ? formatMoney(p.price) : t("gratis", "free"),
+          detail:
+            p.color === current
+              ? t("lackerad", "painted")
+              : p.level && level < p.level
+                ? `${LOCK_ICON} ${t("nivå", "level")} ${p.level}`
+                : p.price
+                  ? formatMoney(p.price)
+                  : p.level
+                    ? `${t("nivå", "level")} ${p.level} · ${t("gratis", "free")}`
+                    : t("gratis", "free"),
           value: i,
-          denied: () => buyPaint(career, car, p.color) === "poor" && poor(p.price),
+          denied: () =>
+            p.level && level < p.level
+              ? t(`Lacken låses upp när bilen når nivå ${p.level}.`, `The paint unlocks when the car reaches level ${p.level}.`)
+              : buyPaint(career, car, p.color) === "poor" && poor(p.price),
           confirm: p.color === current || !p.price ? undefined : () => t(`Lackera för ${formatMoney(p.price)}?`, `Paint for ${formatMoney(p.price)}?`),
         })),
         { label: t("← Tillbaka", "← Back"), value: -1 },
@@ -807,9 +1012,11 @@ async function dealer(pick: Pick, show: string[] = []) {
         run: async (m) => {
           const name = nameOf(m);
           const before = loadCareer().career.money;
-          const result = buyCar(loadCareer().career, name);
+          const owned = loadCareer().career;
+          const result = buyCar(owned, name);
           if (typeof result === "object") {
-            commit(result);
+            // Owning more cars counts towards achievements.
+            commitEarned(owned, result);
             coins();
           }
           const menu = showMenu({
@@ -824,7 +1031,8 @@ async function dealer(pick: Pick, show: string[] = []) {
             items: [{ label: "OK", value: 0 }],
             cancel: 0,
           });
-          if (typeof result === "object") countUp(before, result.money);
+          // The saved career, which may also hold the prize of an achievement the purchase unlocked.
+          if (typeof result === "object") countUp(before, loadCareer().career.money);
           await menu;
           return typeof result === "object";
         },
@@ -835,20 +1043,21 @@ async function dealer(pick: Pick, show: string[] = []) {
   }
 }
 
-/** Pays out prize money for a single run and returns a line for the finish screen. */
+/** Pays out prize money for a single run, adds it to the car's experience and returns a line for the finish screen. */
 export function awardPrize(
   stageName: string,
   time: number,
   car: string,
+  damage: CarDamage,
 ): string {
   const { medal, prize } = prizeFor(stageName, time, tierOf(car));
   const career = loadCareer().career;
-  commit(
-    logged(
-      { ...career, money: career.money + prize },
-      { kind: "stage", name: stageName, car, time, medal, amount: prize },
-    ),
+  const paid = logged(
+    { ...career, money: career.money + prize },
+    { kind: "stage", name: stageName, car, time, medal, amount: prize },
   );
+  const { career: next, awards } = afterRun(paid, { mode: "single", stage: stageName, car, time, before: null, after: damage });
+  commitAwards(next, awards);
   return `<div class="prize">${t("Prispengar", "Prize money")}: <span class="ahead">+${formatMoney(prize)}</span>${medal ? ` (${tn(medal)})` : ""}</div><div>${t("Bilen lagas gratis efter enstaka lopp.", "The car is repaired for free after a single stage.")}</div>`;
 }
 
@@ -1130,7 +1339,10 @@ export async function championshipLegDone(
   const def = championshipById(p.id)!;
   const times = [...p.times, time];
   const total = times.reduce((a, b) => a + b, 0);
-  p = raceRivals(p, time);
+  const run: RunEvent = { mode: "championship", stage: def.legs[p.leg]!, car: p.car, time, before: p.damage, after: damage };
+  // Kept in the progress, so the championship knows at its end whether any stage added damage.
+  const scuffed = !!p.scuffed || addedDamage(p.damage, damage);
+  p = { ...raceRivals(p, time), ...(scuffed && { scuffed }) };
   const legRows = times
     .map(
       (own, i) =>
@@ -1148,24 +1360,25 @@ export async function championshipLegDone(
     const unlocked = newUnlocks(career, won);
     saveUnlocks(unlocked);
     for (const kind of ["championships", "cars"] as const) saveNew(kind, [...new Set([...loadNew(kind), ...unlocked[kind]])]);
-    commit(
-      logged(
-        {
-          ...won,
-          money: career.money + prize,
-        },
-        {
-          kind: "championship",
-          name: def.name,
-          car: p.car,
-          place,
-          of: table.length,
-          time: total,
-          difficulty: difficultyOf(p),
-          amount: prize,
-        },
-      ),
+    const finished = logged(
+      {
+        ...won,
+        money: career.money + prize,
+      },
+      {
+        kind: "championship",
+        name: def.name,
+        car: p.car,
+        place,
+        of: table.length,
+        time: total,
+        difficulty: difficultyOf(p),
+        amount: prize,
+      },
     );
+    const event = championshipEvent(career, def, p.car, place, difficultyOf(p), times, !scuffed, p.repairs ?? 0);
+    const earned = afterRun(finished, run, event);
+    commitAwards(earned.career, earned.awards);
     saveChampionship(null);
     await showMenu({
       title: t(`Etapp ${times.length} av ${def.legs.length}`, `Stage ${times.length} of ${def.legs.length}`),
@@ -1193,6 +1406,8 @@ export async function championshipLegDone(
 
   // Saved right away, so the stage counts even if the tab is closed before service.
   saveChampionship(afterLeg(p, time, damage, false));
+  const earned = afterRun(loadCareer().career, run);
+  commitAwards(earned.career, earned.awards);
   await showMenu({
     title: t(`Etapp ${times.length} av ${def.legs.length}`, `Stage ${times.length} of ${def.legs.length}`),
     side: true,

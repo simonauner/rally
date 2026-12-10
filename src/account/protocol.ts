@@ -136,6 +136,31 @@ export interface CareerState {
   driver?: string;
   /** The last week whose weekly challenge result has been paid out (weekOf). */
   weeklyPaid?: number;
+  /**
+   * What each car has driven (the car's name → its stats), counted from runs finished in the career, the weekly
+   * challenge and Party. The car's level follows from it (carLevel in career/levels.ts). Missing in careers from
+   * before it was kept, which get it from the history (statsFromHistory in career/achievements.ts).
+   */
+  cars?: Record<string, CarStats>;
+  /** Unlocked achievements (Achievement.id in career/achievements.ts) → when (ms since 1970). */
+  achievements?: Record<string, number>;
+  /** Lifetime counters that are not per car (COUNTS in career/achievements.ts, e.g. weekly challenges taken part in). */
+  counts?: Record<string, number>;
+}
+
+/** A car's lifetime stats. Only finished runs count; `m` is the stage's length, not what the car actually drove. */
+export interface CarStats {
+  /** Metres driven. */
+  m: number;
+  /** Stages finished, with gold, silver and bronze times, and without new damage. */
+  stages: number;
+  gold: number;
+  silver: number;
+  bronze: number;
+  clean: number;
+  /** Championships finished and won. */
+  champs: number;
+  wins: number;
 }
 
 /** One row in the history. `amount` is prize money (positive) or what the purchase cost (negative). */
@@ -163,6 +188,14 @@ export const MAX_HISTORY = 200;
 /** A short name in the career. The menus put these in HTML, and a restored account's career may be someone else's, so no '<'. */
 const str = (v: unknown, optional = true) => (v === undefined ? optional : typeof v === 'string' && v.length > 0 && v.length <= 40 && !v.includes('<'));
 const num = (v: unknown) => v === undefined || (typeof v === 'number' && Number.isFinite(v));
+const count = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_COUNT;
+/** A record of at most `max` entries whose keys pass `key` and values pass `value`. */
+const isRecord = (v: unknown, max: number, key: (k: string) => boolean, value: (x: unknown) => boolean) =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length <= max && Object.entries(v).every(([k, x]) => key(k) && value(x));
+const CAR_STATS = ['m', 'stages', 'gold', 'silver', 'bronze', 'clean', 'champs', 'wins'] as const;
+const isCarStats = (v: unknown) => typeof v === 'object' && v !== null && CAR_STATS.every((k) => count((v as CarStats)[k]));
+/** An achievement's or a counter's id. */
+const ID = /^[a-z0-9-]{1,30}$/;
 
 function isHistoryEntry(value: unknown): value is HistoryEntry {
   const e = value as HistoryEntry;
@@ -184,6 +217,10 @@ function isHistoryEntry(value: unknown): value is HistoryEntry {
 
 export const CAREER_KEY = 'career';
 const MAX_MONEY = 1e9;
+/** The most any count may reach: 1e12 m is 2 500 times round the Earth. */
+const MAX_COUNT = 1e12;
+/** Championships the career can hold results for; the game has 19. */
+const MAX_CHAMPIONSHIPS = 100;
 
 export function isCareerState(value: unknown): value is CareerState {
   const c = value as CareerState;
@@ -191,13 +228,13 @@ export function isCareerState(value: unknown): value is CareerState {
   if (!(Number.isInteger(c.money) && c.money >= 0 && c.money <= MAX_MONEY)) return false;
   if (c.bonusDay !== undefined && !(typeof c.bonusDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.bonusDay))) return false;
   if (c.history !== undefined && !(Array.isArray(c.history) && c.history.length <= MAX_HISTORY && c.history.every(isHistoryEntry))) return false;
-  if (c.won !== undefined && !(Array.isArray(c.won) && c.won.length <= 20 && c.won.every((id) => str(id, false)))) return false;
+  if (c.won !== undefined && !(Array.isArray(c.won) && c.won.length <= MAX_CHAMPIONSHIPS && c.won.every((id) => str(id, false)))) return false;
   if (
     c.wonOn !== undefined &&
     !(
       typeof c.wonOn === 'object' &&
       c.wonOn !== null &&
-      Object.keys(c.wonOn).length <= 20 &&
+      Object.keys(c.wonOn).length <= MAX_CHAMPIONSHIPS &&
       Object.entries(c.wonOn).every(([id, on]) => str(id, false) && Array.isArray(on) && on.length <= 3 && on.every((d) => ['easy', 'medium', 'hard'].includes(d)))
     )
   )
@@ -207,13 +244,16 @@ export function isCareerState(value: unknown): value is CareerState {
     !(
       typeof c.finished === 'object' &&
       c.finished !== null &&
-      Object.keys(c.finished).length <= 50 &&
+      Object.keys(c.finished).length <= MAX_CHAMPIONSHIPS &&
       Object.entries(c.finished).every(([id, n]) => str(id, false) && typeof n === 'object' && n !== null && Number.isInteger(n.driven) && Number.isInteger(n.won) && n.won >= 0 && n.won <= n.driven && (n.best === undefined || (Number.isFinite(n.best) && n.best > 0)) && str(n.car))
     )
   )
     return false;
   if (c.driver !== undefined && !isDriverName(c.driver)) return false;
   if (c.weeklyPaid !== undefined && !(Number.isInteger(c.weeklyPaid) && c.weeklyPaid >= 0)) return false;
+  if (c.cars !== undefined && !isRecord(c.cars, 100, (car) => str(car, false), isCarStats)) return false;
+  if (c.achievements !== undefined && !isRecord(c.achievements, 200, (id) => ID.test(id), (at) => Number.isInteger(at) && (at as number) >= 0)) return false;
+  if (c.counts !== undefined && !isRecord(c.counts, 50, (id) => ID.test(id), count)) return false;
   if (typeof c.garage !== 'object' || c.garage === null) return false;
   const cars = Object.entries(c.garage);
   if (cars.length > 50) return false;

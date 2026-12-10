@@ -82,10 +82,12 @@ export function takeUnlocks(): Unlocks {
   }
 }
 
-const newKey = (kind: keyof Unlocks) => `rally.new.${kind}`;
+/** What can have a Ny badge: championships, cars and achievements. */
+type NewKind = keyof Unlocks | 'achievements';
+const newKey = (kind: NewKind) => `rally.new.${kind}`;
 
-/** The championships (ids) or cars unlocked but not looked at yet, which have a Ny badge in the menus. Only in this browser, not synced. */
-export function loadNew(kind: keyof Unlocks): string[] {
+/** The championships (ids), cars or achievements (ids) unlocked but not looked at yet, which have a Ny badge in the menus. Only in this browser, not synced. */
+export function loadNew(kind: NewKind): string[] {
   try {
     return names(JSON.parse(localStorage.getItem(newKey(kind)) ?? '[]'));
   } catch {
@@ -93,7 +95,7 @@ export function loadNew(kind: keyof Unlocks): string[] {
   }
 }
 
-export function saveNew(kind: keyof Unlocks, ids: string[]) {
+export function saveNew(kind: NewKind, ids: string[]) {
   try {
     localStorage.setItem(newKey(kind), JSON.stringify(ids));
   } catch {

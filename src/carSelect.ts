@@ -96,6 +96,8 @@ export interface PickOptions {
   action?: { label: string; denied?: (m: CarModel) => boolean | string; confirm?: (m: CarModel) => string; run: (m: CarModel, preview: (m: CarModel) => void) => Promise<boolean | void> };
   /** Small text next to the car name, e.g. the price. */
   detail?: (m: CarModel) => string;
+  /** HTML under the car's name that stays when the details fold away, e.g. its level in the garage. */
+  plaque?: (m: CarModel) => string;
   /** The text of the Kör button, e.g. Spara when the car is only chosen, not driven. */
   pickLabel?: string;
   /** Locked cars can be browsed to but not driven; Kör then becomes a pointer to the career. */
@@ -371,7 +373,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   const bodyHtml = (m: CarModel) => {
     const hints = [cars.length > 1 ? t('← → byter bil.', '← → changes car.') : '', t('Dra för att snurra bilen.', 'Drag to turn the car.')];
     // .more folds away on small screens so the car shows above the panel; .details toggles it (index.html).
-    return `${navHtml(cars, m, 'data-step', opts.detail?.(m))}<div class="more">${specsHtml(m)}<div class="hint">${hints.filter(Boolean).join(' ')}</div></div><span class="details" data-details role="button"></span>`;
+    return `${navHtml(cars, m, 'data-step', opts.detail?.(m))}${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}<div class="hint">${hints.filter(Boolean).join(' ')}</div></div><span class="details" data-details role="button"></span>`;
   };
   // The comparison: the car you're looking at on the left, the chosen comparison car on the right.
   const leftHtml = () => {

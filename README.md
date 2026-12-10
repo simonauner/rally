@@ -406,7 +406,8 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   goes in `JOINED` there with the week after its release, so that releasing it leaves the week under way as it was. Restarts are free and the
   best time counts on a shared leaderboard (the `Weekly` Durable Object in `sync/`, one per week, keyed by account
   with a public driver name). After the week the placing pays out once to the career: 10 000 / 7 000 / 5 000 kr for
-  the podium, 3 000 kr for the top ten and 1 500 kr for taking part. Needs the sync server.
+  the podium, 3 000 kr for the top ten and 1 500 kr for taking part; taking part and the podium also count towards
+  achievements (see below). Needs the sync server.
   Each run is sent with a trace (`traceOf`: x and z in decimetres at 4 Hz as differences, about 5 kB), which the
   server checks before it counts (`checkRun`): no faster than 50 % of the class's gold time (`MIN_SHARE`), a trace as long as the
   time that stays by the road from start to finish without advancing faster than 70 m/s, and at most one run per
@@ -433,7 +434,41 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   stage's slowest time plus 60 s, `standings` in `src/party/room.ts`); after 10 s the host can start the next stage,
   which reloads the page with `?party=<code>` for everyone. After the last stage come the final standings, with
   confetti for the winner; from there anyone can take the room back to its lobby (those who left are dropped and
-  the seed changes), where the host sets up the next round. Party gives no money and changes nothing in the career.
+  the seed changes), where the host sets up the next round. Party gives no money; its stages add to the car's
+  experience and a party championship driven to the end counts towards an achievement (see below).
+
+- **Experience and achievements** (`src/career/achievements.ts`, `src/career/levels.ts`): long-term goals for a
+  career that has most things unlocked. Rewards are money and looks only, never performance, and nothing here touches
+  records, gold times or leaderboards.
+  - *Experience per car:* every stage finished in a single race, a championship, the weekly challenge or Party adds
+    to its car's stats in `CareerState.cars` (`recordRun`): the stage's length (not the distance actually driven, which
+    is simpler and harder to cheat), the stage, its medal time in the car's class, and whether it was clean, which
+    means no new damage costing money to repair (`addedDamage`, compared with the damage at the start, since a
+    championship carries it between stages). Championships finished and won count per car too. Free driving never
+    counts (it has the tuning panel), and neither does `?unlock`. A renamed car's stats move to its new name
+    (`migrateCareer`), and a car need not be owned: the weekly challenge's and Party's cars gain experience as well.
+  - *Levels:* a car's level follows from its distance (`LEVEL_KM`: 0, 20, 60, 120, 200 and 300 km for levels 1–6) and
+    is never saved. Each level pays 500 kr × the level, doubled in class 2 (`levelPrize`). The garage shows a plaque
+    with the level, a bar to the next one, the distance, stages, medals and clean stages. Levels 3, 4 and 6 earn a
+    paint each (`LEVEL_PAINTS`), free in the garage's Lack menu; a works car can't be repainted, so it gets the plaque
+    and the money.
+  - *Achievements:* 26 goals in `ACHIEVEMENTS` (distance, gold times, clean stages and championships, championship
+    wins per class and on hard, cars owned, a championship with each drivetrain, a car at the top level, weekly
+    challenges and their podium, a party championship, class 2 won with front-wheel drive and hard won with a class 1
+    car without upgrades). Each pays 1 000–5 000 kr once, well below a championship's prize, and is kept in
+    `CareerState.achievements` with when it unlocked. Most are counted from the career's state, so a goal met before
+    they existed unlocks when the career is loaded (`catchUp`, saved only once synced, like the daily bonus); a career
+    from before the stats gets them from its history (`statsFromHistory`, a lower bound, since the history keeps 200
+    rows) and is paid for the levels it reached. A few can only be met as a championship ends (`ChampionshipEvent`:
+    all gold, no new damage on any stage, no repairs, a stock class 1 car on hard). Counters that aren't per car
+    (weekly challenges taken part in and on the podium, party championships) are in `CareerState.counts`. Prestationer
+    in the career menu lists them, with a bar towards those that can be counted and a Ny badge on those not seen yet
+    (`rally.new.achievements`, this browser only).
+  - *Notices:* a level reached or an achievement unlocked is a toast (`src/toast.ts`), shown with the finish screen
+    rather than over the clock, and in the career menu for what was earned on loading, where several achievements at
+    once share one notice ("You have unlocked 7 achievements") and Visa opens the list or the car in the garage. In the
+    history, levels are rows named `Nivå <n>` and achievements `Prestation: <name>` (or `Prestationer` for several),
+    logged as `upgrade` rows so older clients still accept the career.
 
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. The garage also sells paint, a money sink for late in the career (Lack): eight colours per car
