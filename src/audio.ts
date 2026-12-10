@@ -3,7 +3,7 @@ import { settings } from './settings';
 import type { DamageEvent } from './physics/collision';
 import type { Car } from './physics/car';
 import type { SurfaceId } from './physics/surfaces';
-import { spoolBoost, type TurboParams } from './physics/drivetrain';
+import type { TurboParams } from './physics/drivetrain';
 
 /** Surface sound: filter frequency and Q for rolling noise and slip sound respectively. */
 const SURFACE_SOUND: Record<SurfaceId, { roll: number; slip: number; q: number; level: number }> = {
@@ -316,8 +316,6 @@ export class Sound {
   private hissFilter!: BiquadFilterNode;
   private hissGain!: GainNode;
   /** Boost 0–1, which builds and drops with a delay. */
-  private boost = 0;
-  private lastT = 0;
   private lastGear = 0;
   private lastThr = 0;
   /** When the blow-off may sound again, so shifting and lifting don't give two. */
@@ -540,18 +538,14 @@ export class Sound {
    * stay off; without it the boost is released through the blow-off valve.
    */
   private turbo(es: EngineSound, params: TurboParams | undefined, rpm: number, thr: number, pressure: number, gear: number, t: number, loud: number) {
-    const dt = Math.min(0.1, t - this.lastT);
-    this.lastT = t;
-    // Boost builds as the physics' does, with the revs and the car's turbo. thr is 0 while the gear changes, so boost is
-    // released on every shift.
+    // Whistle, hiss, bangs and blow-off all follow the boost the physics has in the intake.
     const antilag = params?.antilag ?? 0;
-    this.boost = params ? spoolBoost(this.boost, params, rpm, thr, dt) : 0;
     const tb = turboSound(es, params?.bar ?? 0);
-    const hz = tb ? tb.hz[0] + (tb.hz[1] - tb.hz[0]) * this.boost : 1000;
+    const hz = tb ? tb.hz[0] + (tb.hz[1] - tb.hz[0]) * pressure : 1000;
     this.turboOsc.frequency.setTargetAtTime(hz, t, 0.05);
-    this.turboGain.gain.setTargetAtTime(tb ? tb.level * this.boost ** 2 : 0, t, 0.05);
+    this.turboGain.gain.setTargetAtTime(tb ? tb.level * pressure ** 2 : 0, t, 0.05);
     this.hissFilter.frequency.setTargetAtTime(hz, t, 0.05);
-    this.hissGain.gain.setTargetAtTime((tb?.hiss ?? 0) * this.boost ** 2, t, 0.05);
+    this.hissGain.gain.setTargetAtTime((tb?.hiss ?? 0) * pressure ** 2, t, 0.05);
 
     const shifted = gear !== this.lastGear && this.lastGear > 0;
     const lifted = this.lastThr > 0.7 && thr < 0.2;
