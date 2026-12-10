@@ -58,6 +58,8 @@ export interface MenuOptions<T> {
   aside?: string;
   /** The choices in the aside panel instead of the usual one, e.g. when they belong to it. */
   itemsInAside?: boolean;
+  /** The choices below both panels instead of in one of them (side menus only), e.g. one way out of two panels of results. */
+  itemsBelow?: boolean;
   /** A heading above both panels (HTML, side menus only), so the panels' own headings line up, e.g. the weekly challenge's name over its stage and rules. */
   heading?: string;
   /** Small text in the bottom right corner of the screen, e.g. version. */
@@ -200,9 +202,10 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       ${opts.body ? `<div class="body">${opts.body}</div>` : ''}
       ${opts.subheading ? `<h2 class="subheading">${opts.subheading}</h2>` : ''}
       ${opts.input ? `<input type="text" autocomplete="off" spellcheck="false" placeholder="${opts.input.placeholder}" />` : ''}
-      ${opts.itemsInAside ? '' : items}
+      ${opts.itemsInAside || opts.itemsBelow ? '' : items}
     </div>
-    ${opts.aside ? `<div class="panel aside">${opts.aside}${opts.itemsInAside ? items : ''}</div>` : ''}`;
+    ${opts.aside ? `<div class="panel aside">${opts.aside}${opts.itemsInAside ? items : ''}</div>` : ''}
+    ${opts.itemsBelow ? items : ''}`;
   // To the side, the panels sit in a row that can slide up (see #menu.side in index.html).
   el.innerHTML = `${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
     ${opts.footer ? `<div class="corner">${opts.footer}</div>` : ''}${opts.left ?? ''}`;
