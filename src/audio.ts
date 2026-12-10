@@ -553,6 +553,9 @@ export class Sound {
     this.lastThr = thr;
     // Anti-lag burns fuel to hold the physics' boost, so the bangs follow that pressure. Not at idle: it needs the revs
     // up, and a driver switches it off when the car stands, e.g. after the finish.
+    // The spacing holds across the limiter's cuts (wheelspin in first, where the auto box waits for speed), as the pops'
+    // does; a shift is short, so it bangs at once even if the limiter just did.
+    if (shifted) this.nextBang = t + 0.02;
     if (antilag && thr < 0.2 && pressure > 0.3 && rpm > 2500) {
       if (t >= this.nextBang) {
         const size = pressure * (0.4 + Math.random() * 0.6);
@@ -563,7 +566,7 @@ export class Sound {
         // that many sounded too often.
         this.nextBang = Math.max(t, this.nextBang) + (0.1 - Math.log(1 - Math.random()) * 0.05) / 0.7;
       }
-    } else this.nextBang = t + 0.02;
+    } else this.nextBang = Math.max(this.nextBang, t + 0.02);
     // A full exhaust system (loud ≥ 0.5) pops from the moment the fuel is cut at high revs, on a lift, a shift or the
     // limiter, for longer the freer it is. The spacing holds across cuts, so the limiter crackles rather than buzzes.
     // Anti-lag keeps the fuel on, so its bangs take the pops' place.
