@@ -223,8 +223,9 @@
       /* Fixed width so the panel doesn't jump when the content changes; the height is animated in carSelect.ts. */
       /* Scrolls when the content doesn't fit even from the timer's height. */
       #menu.side .panel { width: 460px; box-sizing: border-box; max-height: calc(100vh - 28px); overflow: hidden auto; }
-      /* itemsBelow: as wide as the two panels above, or the screen when they wrap. */
-      #menu.side .panels > .items { flex: 0 0 min(936px, 100%); margin-top: 0; }
+      /* itemsBelow: a row of its own (a full-width basis, so it never fits beside the panels on a wide screen),
+         padded on the left to be as wide as the two panels above, or the screen when they wrap. */
+      #menu.side .panels > .items { flex: 0 0 100%; box-sizing: border-box; padding-left: max(0px, calc(100% - 936px)); margin-top: 0; }
       /* Moving down the menu hierarchy slides the old panels out to the left and the new in from the right; back is the mirror (see showMenu). */
       #menu.side .panels.out-fwd, #menu.side .panels.out-back { pointer-events: none; }
       #menu.side .panels.out-fwd { animation: menu-slide 0.32s ease-in forwards; --to: -45vw; }
