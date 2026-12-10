@@ -1084,7 +1084,7 @@ async function main() {
       prizeHtml = careerMode ? awardPrize(stage.def.name, timer.time, car.params.name) : '';
       if (weekly) weeklyResult = weeklyBoard({ week: weekly.week, time: timer.time, name: loadCareer().career.driver, trace: traceOf(recorder.data()) });
       if (!best || timer.time < best.time) {
-        best = { time: timer.time, splits: [...timer.splits], ghost: recorder.data() };
+        best = { time: timer.time, splits: [...timer.splits], ghost: recorder.data(), car: car.params.name };
         saveRecord(stage.def, tier, best);
         void syncNow();
       }

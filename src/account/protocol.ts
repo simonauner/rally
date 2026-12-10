@@ -75,6 +75,8 @@ export interface StageRecord {
   ghost?: { hz: number; frames: number[] };
   /** The stage version the record was set on. Missing in records from before stages were versioned. */
   version?: string;
+  /** The car the record was set in. Missing in records from before it was kept. */
+  car?: string;
 }
 
 /** A 90 s run is about 90 kB; this is enough for roughly half an hour. */
@@ -87,6 +89,7 @@ export function isStageRecord(value: unknown): value is StageRecord {
   if (!(Number.isFinite(r.time) && r.time > 0 && r.time < 3600)) return false;
   if (!Array.isArray(r.splits) || r.splits.length > MAX_SPLITS || !r.splits.every(Number.isFinite)) return false;
   if (r.version !== undefined && !(typeof r.version === 'string' && /^\d+\.\d+\.\d+$/.test(r.version))) return false;
+  if (!str(r.car)) return false;
   if (r.ghost === undefined) return true;
   const g = r.ghost;
   return typeof g === 'object' && g !== null && Number.isFinite(g.hz) && g.hz > 0 && g.hz <= 240 && Array.isArray(g.frames) && g.frames.length % 7 === 0 && g.frames.every(Number.isFinite);
