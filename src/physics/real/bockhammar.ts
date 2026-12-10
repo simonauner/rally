@@ -266,6 +266,7 @@ export const BOCKHAMMAR: RealStagePart[] = [
       [{ x: 1362, z: 7 }, { x: 1380, z: -25 }, { x: 1381, z: -30 }, { x: 1381, z: -41 }, { x: 1378, z: -66 }, { x: 1378, z: -68 }],
       [{ x: 1554, z: 115 }, { x: 1546, z: 165 }, { x: 1543, z: 194 }],
     ],
+    surfaces: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg',
   },
   {
     name: 'Rönningen',

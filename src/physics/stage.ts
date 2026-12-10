@@ -971,6 +971,11 @@ export interface RealStagePart {
   road: ([number, number, number] | [number, number, number, number])[];
   /** Crossing forest roads, cut off 80 m from the stage. */
   spurs: { x: number; z: number }[][];
+  /**
+   * The surface per road point from OpenStreetMap, 'a' asphalt and 'g' gravel, as own stages have it; all gravel (or snow) if absent.
+   * shortcut: only whole stages (fullStage) read it, as only Bockhammar has asphalt; parts and reversed stages need it too when another one does.
+   */
+  surfaces?: string;
 }
 
 /**
@@ -1236,6 +1241,8 @@ export const STAGE_VINSATTER_BACK = reversed(STAGE_VINSATTER);
 function fullStage(source: string, parts: RealStagePart[], winter: boolean, version = '1.1.0'): StageDef {
   const surface = winter ? ('snow' as const) : ('gravel' as const);
   const road: RealStagePart['road'] = [];
+  // Asphalt under snow is snow too.
+  const paved: boolean[] = [];
   const spurs: { x: number; z: number }[][] = [];
   const landmarks: Landmark[] = [];
   const real: House[] = [];
@@ -1251,6 +1258,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     let along = 0;
     for (let j = 1; j <= Math.min(k, a.length - 1); j++) along += Math.hypot(a[j]![0] - a[j - 1]![0], a[j]![1] - a[j - 1]![1]);
     road.push(...a.slice(0, k).map(([x, z, y, w = 6]) => [x + ox, z + oz, y + oy, w] as [number, number, number, number]));
+    paved.push(...a.slice(0, k).map((_, j) => !winter && part.surfaces?.[j] === 'a'));
     for (const sp of part.spurs) {
       const moved = sp.map((p) => ({ x: p.x + ox, z: p.z + oz }));
       // The same junction is in both parts where they overlap.
@@ -1278,7 +1286,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     recordsSince: version,
     ...(winter ? { winter } : {}),
     credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${forest ? FOREST_CREDIT : ''}`,
-    points: withRunout(road).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
+    points: withRunout(road).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: paved[Math.min(i, paved.length - 1)] ? ('asphalt' as const) : surface })),
     spurs: spurs.map((points) => ({ points, width: 5, surface })),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
     straightRunout: true,
@@ -1362,7 +1370,8 @@ export const FULL_STAGES: StageDef[] = [
   fullStage('Hemlinge i Rally Bergslagen 2026', HEMLINGE, false, '1.0.0'),
   fullStage('Lisjö i Rally Bergslagen 2026', LISJO, false, '1.0.0'),
   fullStage('Staffas i Rally Bergslagen 2026', STAFFAS, false, '1.0.0'),
-  fullStage('Bockhammar i Rally Bergslagen 2026', BOCKHAMMAR, false, '1.0.0'),
+  // 1.1.0: the first 2 km on asphalt, as the road is in OpenStreetMap.
+  fullStage('Bockhammar i Rally Bergslagen 2026', BOCKHAMMAR, false, '1.1.0'),
   fullStage('Godkärra i Rally Bergslagen 2026', GODKARRA, false, '1.0.0'),
   fullStage('Ormkärret i Rally Bergslagen 2026', ORMKARRET, false, '1.0.0'),
   fullStage('Botvidstorp i Rally Bergslagen 2026', BOTVIDSTORP, false, '1.0.0'),
