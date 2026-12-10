@@ -186,7 +186,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
         const p = beside(lm.from, side * off);
         const hit = stage.roadAt(p.x, p.z);
         if (off > near && hit.d < hit.width / 2 + 8) break; // the line ends before another stretch of road
-        const t: Prop = { kind: 'pylon', x: p.x, z: p.z, y: stage.heightAt(p.x, p.z), yaw: p.heading };
+        const t: Prop = { kind: 'pylon', x: p.x, z: p.z, y: stage.sceneryHeightAt(p.x, p.z), yaw: p.heading };
         if (off > near) {
           add('pylon', part(t, 0, 0, 0, 1, 1, 1));
           add('steel', part(t, 0, 15, 0, 0.4, 0.5, 12));
