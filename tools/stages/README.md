@@ -129,7 +129,9 @@ python3 -I tools/stages/landmarks.py > src/physics/real/landmarks.ts
 which way they face and how big they are. A part without buildings on the map keeps the made-up farm houses. Where a
 crossing road ends, it also takes the road on the map that carries on from there, out to 300 m, straight on through
 junctions but not into driveways; the renderer draws these beyond the corridor's wall, so the crossing roads seem to
-go on. Each part's objects are placed by fitting `route.json` onto the part's road in `src/physics/real/`.
+go on. The turning places on the map (`highway=turning_circle` or `turning_loop`) that lie on the part's road become
+`turns`, where the game widens the road into a round pad. Each part's objects are placed by fitting `route.json` onto
+the part's road in `src/physics/real/`.
 
 ```sh
 python3 -I tools/stages/roadside.py > src/physics/real/roadside.ts

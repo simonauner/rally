@@ -10,6 +10,8 @@ with the road the game drives even where the pipeline's origin differs.
 - houses: each building's footprint as its smallest rectangle: centre, yaw, half length and depth, and a kind.
 - roads: where a crossing road (a spur) ends, the road on the map it is part of, on out to ROAD_FAR m from the stage,
   straight on through junctions but not into driveways. Only drawn: they lie beyond the corridor's wall.
+- turns: the turning places (highway=turning_circle or turning_loop) on the part's road, moved onto its centre line;
+  the game widens the road into a round gravel pad there.
 """
 import json, math, os, re, sys, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
@@ -23,6 +25,7 @@ REAL = os.path.join(HERE, '../../src/physics/real')
 # Buildings out to this far from the stage (m), a little short of where the fog closes in.
 FAR = 220
 ROAD_FAR = 300
+TURNS = ('turning_circle', 'turning_loop')
 HIGHWAYS = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'road', 'track'}
 
 
@@ -30,7 +33,7 @@ def fetch(route, out):
     """The buildings and roads around the route from Overpass, saved as JSON."""
     lats = [p['lat'] for p in route]; lons = [p['lon'] for p in route]
     bb = f'{min(lats)-0.004:.4f},{min(lons)-0.008:.4f},{max(lats)+0.004:.4f},{max(lons)+0.008:.4f}'
-    q = f'[out:json][timeout:180];(way["building"]({bb});way["highway"]({bb}););out tags geom;'
+    q = f'[out:json][timeout:180];(way["building"]({bb});way["highway"]({bb});node["highway"~"^turning_(circle|loop)$"]({bb}););out tags geom;'
     for url in ('https://lz4.overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'):
         try:
             req = urllib.request.Request(url, data=urllib.parse.urlencode({'data': q}).encode(), headers={'User-Agent': 'rally-sim-research/0.1'})
@@ -43,13 +46,16 @@ overpass_down = False
 
 
 def parse_osm(files):
-    """[(tags, [(lat, lon)...])] of the ways in OSM XML files."""
-    nodes, ways = {}, {}
+    """[(tags, [(lat, lon)...])] of the ways in OSM XML files, and of the turning places as single points."""
+    nodes, ways, turns = {}, {}, {}
     for f in files:
         root = ET.parse(f).getroot()
-        for n in root.iter('node'): nodes.setdefault(n.get('id'), (float(n.get('lat')), float(n.get('lon'))))
+        for n in root.iter('node'):
+            nodes.setdefault(n.get('id'), (float(n.get('lat')), float(n.get('lon'))))
+            t = {x.get('k'): x.get('v') for x in n.iter('tag')}
+            if t.get('highway') in TURNS: turns.setdefault(n.get('id'), (t, [nodes[n.get('id')]]))
         for w in root.iter('way'): ways.setdefault(w.get('id'), w)
-    return [({x.get('k'): x.get('v') for x in w.iter('tag')}, [nodes[r.get('ref')] for r in w.iter('nd') if r.get('ref') in nodes]) for w in ways.values()]
+    return [({x.get('k'): x.get('v') for x in w.iter('tag')}, [nodes[r.get('ref')] for r in w.iter('nd') if r.get('ref') in nodes]) for w in ways.values()] + list(turns.values())
 
 
 def osm(name, route):
@@ -62,7 +68,8 @@ def osm(name, route):
         except SystemExit: overpass_down = True
     if os.path.exists(D + '/roadside.json'):
         el = json.load(open(D + '/roadside.json'))['elements']
-        return [(e.get('tags', {}), [(g['lat'], g['lon']) for g in e['geometry']]) for e in el if e['type'] == 'way' and e.get('geometry')]
+        return [(e.get('tags', {}), [(g['lat'], g['lon']) for g in e['geometry']]) for e in el if e['type'] == 'way' and e.get('geometry')] + [
+            (e['tags'], [(e['lat'], e['lon'])]) for e in el if e['type'] == 'node' and e.get('tags', {}).get('highway') in TURNS]
     # Overpass is down: the API's map call in tiles of 0.02 x 0.04 degrees along the route, each kept as tile_<lat>_<lon>.osm.
     tiles = sorted({(math.floor((p['lat'] + dy) / 0.02), math.floor((p['lon'] + dx) / 0.04)) for p in route for dy in (-0.004, 0, 0.004) for dx in (-0.008, 0, 0.008)})
     files = []
@@ -309,8 +316,15 @@ def stage(name, parts_by_name):
                 pieces.remove(piece); taken = True
                 tips.append((run[-1], heading(run[-2], run[-1])))
                 if sum(math.hypot(b2[0] - a2[0], b2[1] - a2[1]) for a2, b2 in zip(run, run[1:])) >= 8: roads.append(simplify(run, 0.6))
-        f['report'](f'{len(houses)} houses {len(roads)} roads')
-        out[pn] = (houses, roads)
+        # Turning places: those on the part's road, moved onto its nearest point. A part's road ends at its joint
+        # with the next, so one in the overlap is in both parts (fullStage keeps one).
+        turns = []
+        for t, g in ways:
+            if t.get('highway') not in TURNS: continue
+            d, k = roadN(*G(g[0]), 20)
+            if d < 8: turns.append(roadN.pts[k])
+        f['report'](f'{len(houses)} houses {len(roads)} roads {len(turns)} turns')
+        out[pn] = (houses, roads, turns)
     return out
 
 
@@ -325,15 +339,17 @@ if __name__ == '__main__':
  * Generated by tools/stages/roadside.py.
  * houses: x, z, yaw, half length, half depth, kind (0 house, 1 barn, 2 shed): six numbers per building.
  * roads: x, z, x, z, ... from a crossing road's end outwards, per road.
+ * turns: x, z of each turning place on the road, where it widens into a round pad (stage.ts, TURN_R).
  *
  * Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
  */
 
-export const ROADSIDE: Record<string, { houses: number[]; roads: number[][] }> = {''')
-    for pn, (houses, roads) in all_.items():
+export const ROADSIDE: Record<string, { houses: number[]; roads: number[][]; turns?: number[] }> = {''')
+    for pn, (houses, roads, turns) in all_.items():
         print(f"  '{pn}': {{")
         # yaw as in Prop: the long side along local x, turned by yaw about +y, i.e. x -> (cos yaw, -sin yaw).
         print('    houses: [' + ', '.join(f'{num(x)}, {num(z)}, {math.atan2(-math.sin(d), math.cos(d)):.3f}, {num(hl)}, {num(hd)}, {k}' for x, z, d, hl, hd, k in houses) + '],')
         print('    roads: [' + ', '.join('[' + ', '.join(f'{num(x)}, {num(z)}' for x, z in r) + ']' for r in roads) + '],')
+        if turns: print('    turns: [' + ', '.join(f'{num(x)}, {num(z)}' for x, z in turns) + '],')
         print('  },')
     print('};')

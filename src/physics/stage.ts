@@ -146,6 +146,8 @@ export interface StageDef {
   houses?: House[];
   /** The roads on the map that carry on from the crossing roads' ends: drawn only, beyond the corridor's wall. */
   roads?: { x: number; z: number }[][];
+  /** Turning places on the road from the map data: the road widens into a round pad of radius TURN_R around each. */
+  turns?: { x: number; z: number }[];
   /** Winter stage: snow off the road and in the forest, even where the road is ploughed down to gravel. */
   winter?: boolean;
   /** Autumn stage: birches and aspens in autumn colours among the spruces, withered ground, more rain and fog. */
@@ -188,6 +190,8 @@ export interface StageHit {
 }
 
 const SAMPLE_STEP = 1;
+/** A turning place's radius (m): room for a timber lorry to turn, about what Swedish forest roads build. */
+const TURN_R = 8;
 /** The start and finish lines sit a little in from the spline's ends; after the finish there are at least 80 m to stop on. */
 export const START_S = 20;
 export const FINISH_MARGIN = 80;
@@ -335,6 +339,12 @@ export class Stage extends World {
       }
       acc += len;
     }
+    // A turning place: the road as wide as the circle's chord across it, so it is round where the road runs straight.
+    for (const t of def.turns ?? [])
+      for (let i = 0; i < xs.length; i++) {
+        const r2 = TURN_R * TURN_R - (xs[i]! - t.x) ** 2 - (zs[i]! - t.z) ** 2;
+        if (r2 > 0) widths[i] = Math.max(widths[i]!, 2 * Math.sqrt(r2));
+      }
     this.xs = Float64Array.from(xs);
     this.zs = Float64Array.from(zs);
     this.ys = Float64Array.from(ys);
@@ -1081,6 +1091,7 @@ function realStages(
       ...(LANDMARKS[part.name] ? { landmarks: LANDMARKS[part.name] } : {}),
       ...(ROADSIDE[part.name]?.houses.length ? { houses: houses(ROADSIDE[part.name]!.houses) } : {}),
       ...(ROADSIDE[part.name]?.roads.length ? { roads: roads(ROADSIDE[part.name]!.roads) } : {}),
+      ...(ROADSIDE[part.name]?.turns ? { turns: roads([ROADSIDE[part.name]!.turns!])[0] } : {}),
       ...(FOREST[part.name] ? { forest: FOREST[part.name] } : {}),
       ...(ground.length ? { ground } : {}),
     };
@@ -1296,10 +1307,10 @@ export const STAGE_VINSATTER_BACK = reversed(STAGE_VINSATTER);
 /**
  * A whole special stage in one run, stitched from its parts. The parts overlap by about 100 m in the same
  * frame (only the origin differs), so each part is joined where its first points fit the previous part's
- * road; spurs and landmarks move along. Named after its first and last part, or its only one. A new `version` drops older records;
- * 1.1.0 is the widths from the OSM road types.
+ * road; spurs and landmarks move along. Named after its first and last part, or its only one. A new `version` drops older records
+ * unless `recordsSince` stays behind; 1.1.0 is the widths from the OSM road types.
  */
-function fullStage(source: string, parts: RealStagePart[], winter: boolean, version = '1.1.0'): StageDef {
+function fullStage(source: string, parts: RealStagePart[], winter: boolean, version = '1.1.0', recordsSince = version): StageDef {
   const surface = winter ? ('snow' as const) : ('gravel' as const);
   const road: RealStagePart['road'] = [];
   // Asphalt under snow is snow too.
@@ -1308,6 +1319,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
   const landmarks: Landmark[] = [];
   const real: House[] = [];
   const onward: { x: number; z: number }[][] = [];
+  const turns: { x: number; z: number }[] = [];
   const ground: GroundPart[] = [];
   const starts: number[] = [];
   let [ox, oz, oy, os] = [0, 0, 0, 0];
@@ -1329,6 +1341,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     if (hasGround(part.name)) ground.push({ part: part.name, x: ox, y: oy, z: oz, ...(i ? { from: os } : {}), ...(next ? { to: os + along } : {}) });
     // The same road is in both parts where they overlap.
     for (const r of roads(ROADSIDE[part.name]?.roads, ox, oz)) if (!onward.some((o) => Math.hypot(o[0]!.x - r[0]!.x, o[0]!.z - r[0]!.z) < 2)) onward.push(r);
+    for (const t of roads([ROADSIDE[part.name]?.turns ?? []], ox, oz)[0]!) if (!turns.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 10)) turns.push(t);
     starts.push(os);
     for (const lm of LANDMARKS[part.name] ?? [])
       if (!next || lm.from < along) landmarks.push({ ...lm, from: lm.from + os, to: (next ? Math.min(lm.to, along) : lm.to) + os });
@@ -1344,7 +1357,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
   return {
     name: parts.length === 1 ? parts[0]!.name : `${parts[0]!.name}–${parts[parts.length - 1]!.name}`,
     version,
-    recordsSince: version,
+    recordsSince,
     ...(winter ? { winter } : {}),
     credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${forest ? FOREST_CREDIT : ''}`,
     points: withRunout(road).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: paved[Math.min(i, paved.length - 1)] ? ('asphalt' as const) : surface })),
@@ -1354,6 +1367,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     landmarks,
     ...(real.length ? { houses: real } : {}),
     ...(onward.length ? { roads: onward } : {}),
+    ...(turns.length ? { turns } : {}),
     ...(forest ? { forest } : {}),
     ...(ground.length ? { ground } : {}),
     legs: parts.map((p) => p.name),
@@ -1434,7 +1448,8 @@ export const FULL_STAGES: StageDef[] = [
   // 1.1.0: the first 2 km on asphalt, as the road is in OpenStreetMap.
   fullStage('Bockhammar i Rally Bergslagen 2026', BOCKHAMMAR, false, '1.1.0'),
   fullStage('Godkärra i Rally Bergslagen 2026', GODKARRA, false, '1.0.0'),
-  fullStage('Ormkärret i Rally Bergslagen 2026', ORMKARRET, false, '1.0.0'),
+  // 1.1.0: a turning place from the map widens the road; older records still apply.
+  fullStage('Ormkärret i Rally Bergslagen 2026', ORMKARRET, false, '1.1.0', '1.0.0'),
   fullStage('Botvidstorp i Rally Bergslagen 2026', BOTVIDSTORP, false, '1.0.0'),
   fullStage('Trugsbo i Rally Bergslagen 2026', TRUGSBO, false, '1.0.0'),
   fullStage(`Grönlund ${ROYAL}`, GRONLUND, false, '1.0.0'),
@@ -1447,7 +1462,8 @@ export const FULL_STAGES: StageDef[] = [
   fullStage('Vibberbo i Nattkröken 2024', VIBBERBO, false, '1.0.0'),
   fullStage('Tunkarlsbo i Nattkröken 2024', TUNKARLSBO, false, '1.0.0'),
   fullStage('Vännäs i Rally Sweden', VANNAS_WHOLE, true, '1.0.0'),
-  fullStage('Sarsjöliden i Rally Sweden', SARSJOLIDEN_WHOLE, true, '1.0.0'),
+  // 1.1.0: a turning place from the map widens the road; older records still apply.
+  fullStage('Sarsjöliden i Rally Sweden', SARSJOLIDEN_WHOLE, true, '1.1.0', '1.0.0'),
   fullStage('Kolksele i Rally Sweden', KOLKSELE_WHOLE, true, '1.0.0'),
   fullStage(`SS6 ${MIDNIGHT_SUN}`, OKNABY, false, '1.0.0'),
   fullStage(`SS7 ${MIDNIGHT_SUN}`, KLICKESTA, false, '1.0.0'),
