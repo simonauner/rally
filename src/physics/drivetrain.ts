@@ -186,7 +186,8 @@ export class Drivetrain {
     const turbo = engine.turbo;
     if (turbo) {
       const rpm = Math.max(this.rpm, engine.idleRpm);
-      this.boost = spoolBoost(this.boost, turbo, rpm, thr, dt);
+      // The throttle closes for a shift, so the boost goes unless anti-lag holds it; a quicker box loses less.
+      this.boost = spoolBoost(this.boost, turbo, rpm, this.shiftTimer > 0 ? 0 : thr, dt);
       // The curve already holds the boost reached at each rpm; scale it by the boost there is now.
       const share = (b: number) => turbo.offBoost + (1 - turbo.offBoost) * b;
       full *= share(this.boost) / share(boostReach(turbo, rpm));

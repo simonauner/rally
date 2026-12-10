@@ -850,7 +850,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Antilag',
     price: 12000,
-    effect: t('Håller laddtrycket när du lyfter av gasen, och +15 % vridmoment under 3 500 rpm', 'Holds the boost when you lift off, and +15% torque below 3,500 rpm'),
+    effect: t('Håller laddtrycket när du lyfter av gasen och när du växlar, och +15 % vridmoment under 3 500 rpm', 'Holds the boost when you lift off and when you shift, and +15% torque below 3,500 rpm'),
     fits: turbo,
     apply: (p) => {
       tuneTurbo(p, { antilag: 0.8 });

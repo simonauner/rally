@@ -819,6 +819,19 @@ for (const { make } of CARS) {
   };
   const low = boostAt(2200, 3), mid = boostAt(4000, 0.3), high = boostAt(6500, 0.3);
   check('turbo: boost follows the revs', low < 0.05 && high > mid * 1.3, `2,200 rpm after 3 s ${low.toFixed(2)}, after 0.3 s: 4,000 rpm ${mid.toFixed(2)}, 6,500 rpm ${high.toFixed(2)}`);
+  // A shift closes the throttle: the boost drops, less with a quicker box, and anti-lag holds it.
+  const afterShift = (shiftTime: number, antilag: number) => {
+    const d = new Drivetrain({ ...p.engine, turbo: { ...p.engine.turbo!, antilag } }, { ...p.gearbox, shiftTime });
+    d.autoShift = false;
+    d.gear = 2;
+    const omega = (6000 / d.totalRatio(2)) * (2 * Math.PI / 60);
+    for (let t = 0; t < 3; t += DT) d.update(DT, 1, omega, 1);
+    d.shiftUp();
+    while (d.shiftTimer > 0) d.update(DT, 1, omega, 1);
+    return d.boost;
+  };
+  const stock = afterShift(0.22, 0), quick = afterShift(0.11, 0), held = afterShift(0.22, 0.8);
+  check('turbo: shifts lose boost', stock < 0.35 && quick > stock * 1.5 && held > 0.75, `left after a shift: 0.22 s ${stock.toFixed(2)}, 0.11 s ${quick.toFixed(2)}, anti-lag ${held.toFixed(2)}`);
 }
 
 // 17. Main menu autopilot: every car drives through Myrkulla's gravel corner (s ≈ 1750) without leaving the road.

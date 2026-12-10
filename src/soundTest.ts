@@ -133,9 +133,8 @@ function frame(now: number) {
   const climb = (6000 * ratios[Math.max(0, d.gear - 1)]!) / ratios[0]!;
   d.rpm += (thr && !d.limiterCut ? climb : -2500) * dt;
   d.rpm = Math.min(limiterRpm + 50, Math.max(idleRpm, d.rpm));
-  // The turbo sound reads the physics' boost, which this page fakes like the revs. The game holds the throttle through
-  // a shift, so the boost does too.
-  if (d.engine.turbo) d.boost = spoolBoost(d.boost, d.engine.turbo, d.rpm, throttle && !d.limiterCut ? 1 : 0, dt);
+  // The turbo sound reads the physics' boost, which this page fakes like the revs.
+  if (d.engine.turbo) d.boost = spoolBoost(d.boost, d.engine.turbo, d.rpm, thr && !d.limiterCut ? 1 : 0, dt);
   sound.update(car, thr);
   $('gauges').textContent = `${Math.round(d.rpm)} rpm   växel ${d.gear}   ${thr ? 'GAS' : ''}`;
   requestAnimationFrame(frame);
