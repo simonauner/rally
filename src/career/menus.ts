@@ -1156,7 +1156,7 @@ export function awardPrize(
 }
 
 /** The prize money on a finish screen: a label over the amount large in yellow, and the medal as a chip. */
-const prizeLine = (prize: number, medal?: string) =>
+export const prizeLine = (prize: number, medal?: string) =>
   `<div class="prize"><small>${t("Prispengar", "Prize money")}</small><b>+${formatMoney(prize)}</b>${medal ? `<span class="chip">${medal}</span>` : ""}</div>`;
 
 /** "You're 3rd of 8" with the place large; `won` replaces it on a win. */

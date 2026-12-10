@@ -3,10 +3,9 @@
 import { isDriverName, weekEnd, weekOf, type WeeklyResponse } from './account/protocol';
 import { caughtUp, syncAvailable, weeklyBoard, type WeeklyResult } from './account/sync';
 import { flushPending } from './board';
-import { commit, commitEarned, FLAG, prizeCard, trophy } from './career/menus';
+import { commit, commitEarned, FLAG, placingHtml, prizeCard, prizeLine, trophy } from './career/menus';
 import { seeded, withCount } from './career/achievements';
 import { loadCareer } from './career/store';
-import { formatMoney } from './career/career';
 import { settleWeek, weeklyChallenge, weeklyPrize, type WeeklyChallenge } from './career/weekly';
 import { formatTime } from './hud';
 import { locale, ordinal, t, tn } from './i18n';
@@ -64,8 +63,8 @@ export function runResultHtml(result: WeeklyResult, time: number): string {
   if ('error' in result) return `<div class="behind">${REFUSED[result.error]}</div>`;
   const { you, count } = result.board;
   const kept = you && you.time < time - 0.005 ? t(` Din bästa tid ${formatTime(you.time)} gäller.`, ` Your best time ${formatTime(you.time)} counts.`) : '';
-  const standing = you ? `<div>${t(`Du ligger ${ordinal(you.place)} av ${count} den här veckan.`, `You're ${ordinal(you.place)} of ${count} this week.`)}${kept}</div>` : '';
-  return `<div class="ahead">✓ ${t('Godkänd av servern.', 'Approved by the server.')}</div>${standing}${boardHtml(result.board)}`;
+  const standing = you ? placingHtml(you.place, count, t('Du ligger', "You're"), t('Du leder veckan!', "You're leading the week!")) : '';
+  return `${standing}<div class="note-line">${t('Godkänd av servern.', 'Approved by the server.')}${kept}</div>${boardHtml(result.board)}`;
 }
 
 /**
@@ -86,7 +85,7 @@ export function showRunResult(body: Element | null, result: Promise<WeeklyResult
 }
 
 /** The placeholder the finish screen shows until showRunResult has the verdict. */
-export const RUN_RESULT_PENDING = `<div><b>${tn('Veckans utmaning')}</b></div><div class="weekly-result"><div class="loading"><span class="spinner"></span><span>${t('Laddar upp körningen…', 'Uploading the run…')}</span></div></div>`;
+export const RUN_RESULT_PENDING = `<div class="section"><h2>${tn('Veckans utmaning')}</h2><div class="weekly-result"><div class="loading"><span class="spinner"></span><span>${t('Laddar upp körningen…', 'Uploading the run…')}</span></div></div></div>`;
 
 /** Last week's result, paid out once to the career. Returns a line for the menu, or ''. */
 async function settleLastWeek(): Promise<string> {
@@ -105,7 +104,7 @@ async function settleLastWeek(): Promise<string> {
   commitEarned(career, counted);
   if (!board.you) return '';
   coins();
-  return `<div>${t('Förra veckan', 'Last week')}: ${ordinal(board.you.place)} ${t('av', 'of')} ${board.count}, <span class="ahead">+${formatMoney(weeklyPrize(board.you.place))}</span> ${t('till karriären', 'to your career')}.</div>`;
+  return prizeLine(weeklyPrize(board.you.place), `${t('Förra veckan', 'Last week')}: ${ordinal(board.you.place)} ${t('av', 'of')} ${board.count}`);
 }
 
 /** Asks for the driver name; saved in the career so it follows the account. Null = cancelled. */
