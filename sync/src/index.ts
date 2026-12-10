@@ -7,7 +7,7 @@
  */
 
 import { DurableObject } from 'cloudflare:workers';
-import { accountIdFor, isDriverName, isRecordKey, isRunTime, isSecret, MAX_BODY_BYTES, replaces, sanitize, weekOf, type AccountData, type BoardEntry, type BoardGhost, type BoardResponse, type BoardRun, type Stamped, type SyncResponse, type WeeklyResponse } from '../../src/account/protocol';
+import { accountIdFor, isDriverName, isRecordKey, isRunTime, isSecret, MAX_BODY_BYTES, replaces, sanitize, weekOf, type AccountData, type BoardEntry, type BoardGhost, type BoardResponse, type BoardRun, type LeadsResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../../src/account/protocol';
 import { boardStage, checkBoardRun } from '../../src/career/board';
 import { tierOf } from '../../src/career/career';
 import { checkRun, weeklyChallenge } from '../../src/career/weekly';
@@ -151,7 +151,8 @@ export class Board extends DurableObject<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS runs (
       account TEXT PRIMARY KEY, name TEXT NOT NULL, time REAL NOT NULL, car TEXT NOT NULL, splits TEXT NOT NULL, ghost TEXT NOT NULL,
       submitted_at INTEGER NOT NULL, set_at INTEGER NOT NULL
-    ); CREATE INDEX IF NOT EXISTS runs_time ON runs (time);`);
+    ); CREATE INDEX IF NOT EXISTS runs_time ON runs (time);
+    CREATE TABLE IF NOT EXISTS reported (account TEXT NOT NULL);`);
     // Boards from before set_at was kept: their times count as set when last sent.
     if (!sql.exec<{ name: string }>('PRAGMA table_info(runs)').toArray().some((c) => c.name === 'set_at'))
       sql.exec('ALTER TABLE runs ADD COLUMN set_at INTEGER NOT NULL DEFAULT 0; UPDATE runs SET set_at = submitted_at');
@@ -162,9 +163,9 @@ export class Board extends DurableObject<Env> {
    * The leaderboard, after storing `run` if given; 'too-often' if the account submitted a run just before. A slower run
    * than the account's best changes only the name shown, so a ghost always belongs to its time.
    */
-  board(account: string, run?: BoardRun): BoardResponse | 'too-often' {
+  async board(key: string, account: string, run?: BoardRun): Promise<BoardResponse | 'too-often'> {
     const sql = this.sql;
-    return this.ctx.storage.transactionSync(() => {
+    const answer = this.ctx.storage.transactionSync(() => {
       if (run) {
         const now = Date.now();
         const [last] = sql.exec<{ submitted_at: number; time: number }>('SELECT submitted_at, time FROM runs WHERE account = ?', account).toArray();
@@ -191,6 +192,30 @@ export class Board extends DurableObject<Env> {
       const you = mine ? { time: mine.time, place: sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM runs WHERE time < ?', mine.time).one().n + 1 } : null;
       return { top, count, you };
     });
+    // Before answering, so an account that sees itself first here is also first in Leaders.
+    if (answer !== 'too-often') await this.report(key);
+    return answer;
+  }
+
+  /** The reports in order, each with the leader as it is when it runs, so the last one sent is the current leader. */
+  private reporting: Promise<void> = Promise.resolve();
+
+  /**
+   * Tells Leaders who leads under `key` (this board's) if that changed since it was last told (`reported`). A board from
+   * before Leaders tells it on its next read. Rejects if Leaders can't be reached, and the next read tries again.
+   */
+  private report(key: string) {
+    const done = this.reporting.then(async () => {
+      const sql = this.sql;
+      // The earliest set of two equal times leads.
+      const [leader] = sql.exec<{ account: string }>('SELECT account FROM runs ORDER BY time, set_at LIMIT 1').toArray();
+      const [told] = sql.exec<{ account: string }>('SELECT account FROM reported').toArray();
+      if (!leader || leader.account === told?.account) return;
+      await leadersOf(this.env).set(key, leader.account);
+      sql.exec('DELETE FROM reported; INSERT INTO reported (account) VALUES (?)', leader.account);
+    });
+    this.reporting = done.catch(() => {});
+    return done;
   }
 
   /**
@@ -207,6 +232,29 @@ export class Board extends DurableObject<Env> {
       [row] = sql.exec<Row>('SELECT name, time, car, set_at AS at, splits, ghost FROM runs WHERE account != ? AND time < ? ORDER BY time DESC LIMIT 1', account, own).toArray();
     } else [row] = sql.exec<Row>('SELECT name, time, car, set_at AS at, splits, ghost FROM runs ORDER BY time LIMIT 1').toArray();
     return row ? { name: row.name, time: row.time, car: row.car, at: row.at, splits: JSON.parse(row.splits) as number[], ghost: JSON.parse(row.ghost) as BoardGhost['ghost'] } : null;
+  }
+}
+
+const leadersOf = (env: Env) => env.LEADERS.get(env.LEADERS.idFromName('all'));
+
+/**
+ * Who leads each stage leaderboard, so the boards an account leads take one call: one object for every board, told by
+ * each Board when its leader changes. A board's leader never goes away, since runs are never removed.
+ */
+export class Leaders extends DurableObject<Env> {
+  private get sql() {
+    const sql = this.ctx.storage.sql;
+    sql.exec('CREATE TABLE IF NOT EXISTS leads (key TEXT PRIMARY KEY, account TEXT NOT NULL); CREATE INDEX IF NOT EXISTS leads_account ON leads (account)');
+    return sql;
+  }
+
+  set(key: string, account: string) {
+    this.sql.exec('INSERT INTO leads (key, account) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET account = excluded.account', key, account);
+  }
+
+  /** The keys of the boards `account` leads. */
+  of(account: string): string[] {
+    return this.sql.exec<{ key: string }>('SELECT key FROM leads WHERE account = ?', account).toArray().map((r) => r.key);
   }
 }
 
@@ -421,9 +469,12 @@ async function handle(request: Request, env: Env): Promise<unknown> {
       const r = body.run as BoardRun;
       run = { name: r.name, time: r.time, car: r.car, splits: r.splits, ghost: { hz: r.ghost.hz, frames: r.ghost.frames } };
     }
-    const board = await env.BOARDS.get(env.BOARDS.idFromName(body.key as string)).board(await accountIdFor(secret), run);
+    const board = await env.BOARDS.get(env.BOARDS.idFromName(body.key as string)).board(body.key as string, await accountIdFor(secret), run);
     if (board === 'too-often') throw new HttpError(429, 'too-often');
     return board;
+  }
+  if (pathname === '/v1/board/leads' && request.method === 'POST') {
+    return { leads: await leadersOf(env).of(await accountIdFor(secretOf(request))) } satisfies LeadsResponse;
   }
   if (pathname === '/v1/board/ghost' && request.method === 'POST') {
     const secret = secretOf(request);

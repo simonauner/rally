@@ -385,3 +385,6 @@ export type BoardError = (typeof BOARD_ERRORS)[number];
  */
 export type GhostRequest = { key: string; ahead?: boolean; time?: number };
 export type BoardGhost = BoardEntry & { splits: number[]; ghost: { hz: number; frames: number[] } };
+
+/** POST /v1/board/leads with `Authorization: Bearer <secret>`: the keys of the leaderboards the account leads. */
+export type LeadsResponse = { leads: string[] };

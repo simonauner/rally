@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CustomStage } from '../src/custom/protocol';
-import { newSecret, recordKey, weekOf, type AccountData, type BoardGhost, type BoardResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../src/account/protocol';
+import { newSecret, recordKey, weekOf, type AccountData, type BoardGhost, type BoardResponse, type LeadsResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../src/account/protocol';
 import { stageTargets, tierOf } from '../src/career/career';
 import { traceOf, weeklyChallenge } from '../src/career/weekly';
 import { Stage, stageByName, START_S } from '../src/physics/stage';
@@ -174,10 +174,14 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
     first.status === 200 && first.body.you?.place === 1 && first.body.count === 1 && first.body.top[0]?.car === 'Kvarn 240 GL' && Math.abs(setAt - Date.now()) < 60_000,
     `${first.status}, ${JSON.stringify(first.body.you ?? first.body.error)}, set ${new Date(setAt).toISOString()}`,
   );
+  const leadsOf = async (secret: string) => (await call<LeadsResponse>('/v1/board/leads', secret, {})).body.leads?.join() ?? 'none';
+  const ledFirst = await leadsOf(slow);
   const wrongClass = await call<BoardResponse>('/v1/board', fast, { key, run: run(gold * 1.1, 'Snabb', 'Kaze 1.8 R') });
   check('board: a car of another class is refused', wrongClass.status === 400 && wrongClass.body.error === 'bad-run', `${wrongClass.status} ${wrongClass.body.error}`);
   const second = await call<BoardResponse>('/v1/board', fast, { key, run: run(gold * 1.1, 'Snabb') });
   check('board: a faster driver leads', second.status === 200 && second.body.you?.place === 1 && second.body.count === 2 && second.body.top.map((e) => e.name).join() === 'Snabb,Långsam', `${second.status}, ${second.body.top?.map((e) => e.name).join()}`);
+  const [slowLeads, fastLeads] = [await leadsOf(slow), await leadsOf(fast)];
+  check('board: leads follow the leader', ledFirst === key && slowLeads === '' && fastLeads === key, `slow ${ledFirst} then '${slowLeads}', fast '${fastLeads}'`);
   const again = await call<BoardResponse>('/v1/board', fast, { key, run: run(gold * 1.05, 'Snabb') });
   check('board: not too often', again.status === 429 && again.body.error === 'too-often', `${again.status} ${again.body.error}`);
   const top = await call<{ ghost: BoardGhost | null }>('/v1/board/ghost', slow, { key });
@@ -280,8 +284,8 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
 {
   const from = async (ip: string) => (await fetch(`${url}/v1/sync`, { method: 'POST', headers: { 'CF-Connecting-IP': ip } })).status;
   const statuses: number[] = [];
-  for (let i = 0; i < 250 && statuses.at(-1) !== 429; i++) statuses.push(await from('203.0.113.9'));
-  const other = await from('203.0.113.10');
+  for (let i = 0; i < 250 && statuses.at(-1) !== 429; i++) statuses.push(await from('192.0.2.9'));
+  const other = await from('192.0.2.10');
   check('rate limit per address', statuses.length > 120 && statuses.at(-1) === 429 && other === 401, `429 at request ${statuses.length}, another address ${other}`);
 }
 
