@@ -449,7 +449,7 @@ export async function careerMenu(
         if (!targets[0]) return "";
         const row = (label: string, i: number) =>
           `<tr><th>${label}</th>${tiers.map((k, j) => `<td>${i < 3 ? `≤ ${formatTime(targets[j]![i]!)}` : ""}</td><td>${formatMoney((i < 3 ? MEDALS[i]!.prize : FINISH_PRIZE) * TIER_PRIZE[k])}</td>`).join("")}</tr>`;
-        return `<div class="section"><h2>${t("Prispengar", "Prize money")}</h2><table class="specs prizes"><tr><th></th>${tiers.map((k) => `<th colspan="2">${t("Klass", "Class")} ${k}</th>`).join("")}</tr>${[...MEDALS.map((m, i) => row(tn(m.name).replace(/^./, (x) => x.toUpperCase()), i)), row(t("I mål", "Finished"), 3)].join("")}</table></div>`;
+        return `<div class="section"><h2>${t("Prispengar", "Prize money")}</h2><table class="specs prizes"><tr><th></th>${tiers.map((k) => `<th colspan="2">${t("Klass", "Class")} ${k}</th>`).join("")}</tr>${[...MEDALS.map((m, i) => row(`${trophy(i + 1)}${tn(m.name).replace(/^./, (x) => x.toUpperCase())}`, i)), row(`${FLAG}${t("I mål", "Finished")}`, 3)].join("")}</table></div>`;
       };
       const stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages) => stageBoardMenu(champ, stages, tiers, scenery, prizes));
       if (stage) {
@@ -1253,6 +1253,9 @@ export function trophy(place: number) {
   return `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${ordinal(place)}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset=".45" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[2]}"/></linearGradient></defs><path d="M6 5H3.5v1.5A3.5 3.5 0 0 0 7 10M18 5h2.5v1.5A3.5 3.5 0 0 1 17 10" fill="none" stroke="url(#${id})" stroke-width="1.6"/><path d="M6 3h12v4a6 6 0 0 1-4.5 5.8V16h2.5v2.5H8V16h2.5v-3.2A6 6 0 0 1 6 7zM6.5 19.5h11v2h-11z" fill="url(#${id})" stroke="${c[2]}" stroke-width=".6"/><path d="M8.3 4.5v2.5a4 4 0 0 0 1.6 3.2" fill="none" stroke="#fff" stroke-opacity=".8" stroke-linecap="round"/></svg>`;
 }
 
+/** A chequered flag for having driven. */
+export const FLAG =
+  `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t('kört', 'driven')}"><path d="M5 2.5v20" stroke="#ccc" stroke-width="1.6" stroke-linecap="round"/><rect x="5.8" y="3" width="15" height="10" fill="#fff" stroke="#222" stroke-width=".6"/><path d="M5.8 3h3.75v3.33H5.8zM13.3 3h3.75v3.33H13.3zM9.55 6.33h3.75v3.33H9.55zM17.05 6.33h3.75v3.33h-3.75zM5.8 9.67h3.75V13H5.8zM13.3 9.67h3.75V13H13.3z" fill="#222"/></svg>`;
 /** Position on a stage as a round badge, in gold, silver and bronze for 1–3. */
 export const posBadge = (place: number) =>
   `<span class="pos p${place}">${place}</span>`;

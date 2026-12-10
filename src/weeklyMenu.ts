@@ -3,7 +3,7 @@
 import { isDriverName, weekEnd, weekOf, type WeeklyResponse } from './account/protocol';
 import { caughtUp, syncAvailable, weeklyBoard, type WeeklyResult } from './account/sync';
 import { flushPending } from './board';
-import { commit, commitEarned, trophy } from './career/menus';
+import { commit, commitEarned, FLAG, trophy } from './career/menus';
 import { seeded, withCount } from './career/achievements';
 import { loadCareer } from './career/store';
 import { formatMoney } from './career/career';
@@ -139,9 +139,6 @@ export async function askName(): Promise<string | null> {
 /** A rosette for a top-ten place. */
 const RIBBON =
   `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t('topp tio', 'top ten')}"><path d="M8.5 13 6 22l3.5-1.8L12 23l1-9zM15.5 13 18 22l-3.5-1.8L12 23l-1-9z" fill="#2f6fd6" stroke="#1b437f" stroke-width=".6"/><circle cx="12" cy="9" r="7" fill="#3d82ea" stroke="#1b437f" stroke-width=".8"/><circle cx="12" cy="9" r="4.2" fill="#f2c230" stroke="#9a7413" stroke-width=".6"/></svg>`;
-/** A chequered flag for having driven. */
-const FLAG =
-  `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t('kört', 'driven')}"><path d="M5 2.5v20" stroke="#ccc" stroke-width="1.6" stroke-linecap="round"/><rect x="5.8" y="3" width="15" height="10" fill="#fff" stroke="#222" stroke-width=".6"/><path d="M5.8 3h3.75v3.33H5.8zM13.3 3h3.75v3.33H13.3zM9.55 6.33h3.75v3.33H9.55zM17.05 6.33h3.75v3.33h-3.75zM5.8 9.67h3.75V13H5.8zM13.3 9.67h3.75V13H13.3z" fill="#222"/></svg>`;
 /** What each place pays out: the podium's trophies, a rosette for the rest of the top ten and a flag for everyone who drove. */
 const prizesHtml = () => `<table class="specs">${[1, 2, 3].map((p) => `<tr><th>${trophy(p)}${ordinal(p)}</th><td>${formatMoney(weeklyPrize(p))}</td></tr>`).join('')}<tr><th>${RIBBON}${t('4–10:a', '4th–10th')}</th><td>${formatMoney(weeklyPrize(10))}</td></tr><tr><th>${FLAG}${t('Alla som kört', 'Everyone who drove')}</th><td>${formatMoney(weeklyPrize(11))}</td></tr></table>`;
 
