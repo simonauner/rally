@@ -12,7 +12,7 @@ import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES } from "../images";
 import { CARS, type CarModel } from "../physics/params";
 import { stageByName, type StageDef } from "../physics/stage";
-import { pickStage, stagePreviewHtml, stageTitle, unlockedStageCount } from "../stageMenu";
+import { factTile, pickStage, stagePreviewHtml, stageTitle, unlockedStageCount } from "../stageMenu";
 import { stageBoardMenu } from "../boardMenu";
 import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
@@ -637,19 +637,14 @@ function resultsHtml(career: CareerState, def: ChampionshipDef) {
   const best = (career.history ?? [])
     .filter((e) => e.kind === "championship" && e.name === def.name && e.place)
     .reduce<HistoryEntry | null>((b, e) => (!b || e.place! < b.place! || (e.place === b.place && (e.time ?? Infinity) < (b.time ?? Infinity)) ? e : b), null);
-  const rows = [
-    `<tr><th>${t("Vunnet", "Won")}</th><td>${difficultyTrophies(career, def, true)}</td></tr>`,
-    best &&
-      `<tr><th>${t("Bäst", "Best")}</th><td><b>${ordinal(best.place!)}</b>${best.of ? ` ${t("av", "of")} ${best.of}` : ""}${best.difficulty ? ` ${t("på", "on")} ${DIFFICULTY_LABEL[best.difficulty]}` : ""}</td></tr>` +
-        (best.time !== undefined ? `<tr><th>${t("Tid", "Time")}</th><td>${formatTime(best.time)}</td></tr>` : "") +
-        (best.car ? `<tr><th>${t("Bil", "Car")}</th><td>${best.car}</td></tr>` : ""),
-  ];
-  const empty = best || hasWon(career, def) ? "" : `<div>${t("Inte kört än.", "Not driven yet.")}</div>`;
+  // The best finish as the stage card's fact tiles, the difficulties won under them, then the prize card.
+  const tiles = best
+    ? `<div class="facts">${factTile(t("Bäst", "Best"), `${ordinal(best.place!)}${best.of ? ` ${t("av", "of")} ${best.of}` : ""}`)}${best.difficulty ? factTile(t("Motstånd", "Opponents"), DIFFICULTY_LABEL[best.difficulty]) : ""}${best.time !== undefined ? factTile(t("Tid", "Time"), formatTime(best.time)) : ""}${best.car ? factTile(t("Bil", "Car"), best.car) : ""}</div>`
+    : "";
+  const empty = best || hasWon(career, def) ? "" : `<div class="note-line">${t("Inte kört än.", "Not driven yet.")}</div>`;
   const won = hasWon(career, def, settings.difficulty);
-  const prizes = championshipMedals(def, settings.difficulty, won)
-    .map((m, i) => `<tr><th>${trophy(i + 1)}${ordinal(i + 1)}</th><td>${formatMoney(m.prize)}</td></tr>`)
-    .join("");
-  return `<h1>${t("Dina resultat", "Your results")}</h1><div class="body">${empty}<table class="specs">${rows.filter(Boolean).join("")}</table><div class="prize">${t("Prispengar på", "Prize money on")} ${DIFFICULTY_LABEL[settings.difficulty]}</div>${won ? `<div>${t(`Redan vunnet: prispengarna är ${REPEAT_PRIZE * 100} % av första gången.`, `Already won: the prize money is ${REPEAT_PRIZE * 100}% of the first time.`)}</div>` : ""}<table class="specs">${prizes}</table></div>`;
+  const prizes = championshipMedals(def, settings.difficulty, won).map((m, i): [string, string, number] => [trophy(i + 1), ordinal(i + 1), m.prize]);
+  return `<h1>${t("Dina resultat", "Your results")}</h1><div class="body">${tiles}${empty}<div class="won-row"><small>${t("Vunnet", "Won")}</small>${difficultyTrophies(career, def, true)}</div><div class="section"><h2>${t("Prispengar", "Prize money")} <span class="chip">${DIFFICULTY_LABEL[settings.difficulty]}</span></h2>${won ? `<div class="note-line">${t(`Redan vunnet: prispengarna är ${REPEAT_PRIZE * 100} % av första gången.`, `Already won: the prize money is ${REPEAT_PRIZE * 100}% of the first time.`)}</div>` : ""}<div class="prize-cards">${prizeCard(prizes)}</div></div></div>`;
 }
 
 /** The won championships' trophies per difficulty, for the career overview. */
@@ -1231,7 +1226,8 @@ async function startChampionship(
     (c = await showMenu<"go" | "legs" | "difficulty" | "back">({
       title: tn(def.name),
       side: true,
-      body: `<img class="banner" src="${CHAMPIONSHIP_IMAGES[def.id]}" alt=""><div>${classLabel(def.tier)}. ${t("Etapper", "Stages")}: ${def.legs.map(tn).join(", ")}.</div><div>${t(`Du kör mot ${RIVAL_COUNT} andra förare, och totaltiden avgör placeringen. Omstart finns inte.`, `You race ${RIVAL_COUNT} other drivers, and the total time decides your place. There are no restarts.`)}</div>`,
+      // The championship's facts as the stage card's tiles, its stages as a numbered list, then the rules.
+      body: `<img class="banner" src="${CHAMPIONSHIP_IMAGES[def.id]}" alt=""><div class="facts">${factTile(t("Klass", "Class"), String(def.tier))}${factTile(t("Etapper", "Stages"), String(def.legs.length))}${factTile(t("Längd", "Length"), `${decimal(championshipKm(def))} km`)}</div><ol class="leg-list">${def.legs.map((l) => `<li>${tn(l)}</li>`).join("")}</ol><div class="note-line">${t(`Du kör mot ${RIVAL_COUNT} andra förare, och totaltiden avgör placeringen. Omstart finns inte.`, `You race ${RIVAL_COUNT} other drivers, and the total time decides your place. There are no restarts.`)}</div>`,
       aside: resultsHtml(career, def),
       items: [
         { label: t("Välj bil och starta", "Choose a car and start"), value: "go" },

@@ -376,10 +376,16 @@
       #menu h1 small.rally .chip { margin-left: 14px; font-size: 17px; vertical-align: 3px; }
       #menu .body:has(> :is(.facts, .car-nav)) { border-top: 3px solid var(--pick); }
       #menu .note-line { margin-top: 8px; font-size: 14px; color: #fffc; }
+      /* A championship's stages (career/menus.ts), numbered in yellow, and the difficulties it is won on. */
+      #menu .leg-list { margin: 12px 0 0; padding: 0; list-style: none; counter-reset: leg; columns: 2; column-gap: 16px; }
+      #menu .leg-list li { counter-increment: leg; padding: 2px 0; font: 600 17px/1.3 var(--display); break-inside: avoid; }
+      #menu .leg-list li::before { content: counter(leg); display: inline-block; min-width: 1.3em; font-style: italic; font-weight: 700; color: var(--pick); }
+      #menu .won-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+      #menu .section h2 .chip { margin-left: 8px; font-size: 12px; vertical-align: 3px; }
       #menu .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 2px; }
       #menu .facts > div { padding: 6px 12px 8px; background: #ffffff12; border-left: 3px solid var(--pick); transform: var(--skew); }
       #menu .facts > div > * { transform: skewX(10deg); }
-      #menu :is(.facts, .best) small { display: block; font: 600 12px/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff9; }
+      #menu :is(.facts, .best, .won-row) small { display: block; font: 600 12px/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff9; }
       #menu .facts b { display: block; font: italic 700 22px/1.15 var(--display); }
       #menu .facts b::first-letter { text-transform: uppercase; }
       #menu .section h2 { margin: 0 0 10px; padding-bottom: 2px; font: italic 700 22px/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; border-bottom: 2px solid var(--pick); }
