@@ -430,7 +430,7 @@
       #menu :is(.result, .prize) small { flex-basis: 100%; }
       #menu .result b { font: italic 700 60px/1 var(--display); font-variant-numeric: tabular-nums; }
       #menu .result > :is(.ahead, .behind) { font: italic 700 24px/1 var(--display); }
-      #menu .result .new-record { align-self: center; font: 800 14px/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; border-radius: 0; transform: var(--skew); }
+      #menu .result .new-record { align-self: center; font-size: 14px; }
       #menu .facts b :is(.ahead, .behind) { font-size: 15px; }
       #menu .prize { margin: 16px 0 0; }
       #menu .prize b { font: italic 700 34px/1 var(--display); color: var(--pick); }
@@ -438,7 +438,7 @@
       #menu .prize.cost b { color: #fff; }
       /* Service (career/menus.ts damageHtml): a part that costs to repair has a red edge, its detail under the value. */
       #menu .facts.damage { grid-template-columns: repeat(2, 1fr); }
-      #menu .damage > div > span { display: block; font: 600 12px/1.3 var(--display); color: #fff9; }
+      #menu .facts > div > span { display: block; font: 600 12px/1.3 var(--display); color: #fff9; }
       #menu .damage > div.hurt { border-left-color: #ff7a70; }
       #menu .damage > div.hurt b { color: #ff7a70; }
       #menu .placing { margin-bottom: 4px; font: 600 18px/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
@@ -469,7 +469,7 @@
       #menu .board .board-rows + .chip { margin-top: 16px; }
       #menu .records td { white-space: nowrap; padding-right: 10px; }
       #menu .records .car { color: #fffa; font-size: 13px; padding-right: 0; }
-      #menu .new-record { font-size: 11px; padding: 1px 6px; border-radius: 4px; color: #3a2a00; background: linear-gradient(135deg, #fff6b0, #f2c200 60%, #a87b00); animation: new-record 1.2s ease-in-out infinite alternate; }
+      #menu .new-record { display: inline-block; font: 800 11px/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; padding: 1px 6px; transform: var(--skew); color: #3a2a00; background: linear-gradient(135deg, #fff6b0, #f2c200 60%, #a87b00); animation: new-record 1.2s ease-in-out infinite alternate; }
       @keyframes new-record { to { filter: brightness(1.35); } }
       @media (prefers-reduced-motion: reduce) { #menu .new-record { animation: none; } }
       /* A choice's value on its right (a price, a count, a setting) in the display face. */

@@ -1435,21 +1435,28 @@ function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: nu
   const earned = earlier.reduce((sum, e) => sum + e.amount, 0);
 
   const row = (label: string, value: string) => `<tr><th>${label}</th><td>${value}</td></tr>`;
+  const tile = (label: string, value: string, detail = "") => `<div><small>${label}</small><b>${value}</b>${detail ? `<span>${detail}</span>` : ""}</div>`;
+  const tiles = [
+    tile(t("Etappsegrar", "Stage wins"), `${wins.length}/${def.legs.length}`),
+    newRecords && tile(t("Nya rekord", "New records"), `${newRecords}/${def.legs.length}`),
+    tile(t("Snittfart", "Average"), `${Math.round(km / (total / 3600))} km/h`, `${decimal(km)} km`),
+    tile(
+      t("Reparationer", "Repairs"),
+      p.repairs ? `−${formatMoney(p.repairs)}` : t("inga", "none"),
+      p.repairs ? `${t("netto", "net")} ${prize - p.repairs < 0 ? "−" : "+"}${formatMoney(Math.abs(prize - p.repairs))}` : t("bilen höll hela vägen", "the car held up all the way"),
+    ),
+    tile(t("Svårighet", "Difficulty"), DIFFICULTY_LABEL[difficultyOf(p)]),
+    tile(t("Kört", "Driven"), runs.driven === 1 ? t("första gången", "the first time") : t(`${runs.driven} gånger`, `${runs.driven} times`), runs.driven === 1 ? "" : t(`vunnet ${runs.won}`, `won ${runs.won}`)),
+  ];
   const facts = [
-    newRecords && row(t("Nya rekord", "New records"), `<b class="ahead">${newRecords} ${t("av", "of")} ${def.legs.length}</b>`),
-    row(t("Etappsegrar", "Stage wins"), `${wins.length} ${t("av", "of")} ${def.legs.length}`),
     medals.length && row(t("Medaljtider", "Medal times"), medals.map(([m, n]) => `${n} ${tn(m)}`).join(", ")),
     widest && row(t("Störst ledning", "Biggest margin"), `${tn(widest.leg)}, ${(-widest.gap).toFixed(2)} s ${t("före", "ahead of")} ${widest.rival.name}`),
     worst.gap > 0 && row(t("Tuffast", "Toughest"), `${tn(worst.leg)}, ${worst.gap.toFixed(2)} s ${t("efter", "behind")} ${worst.rival.name}`),
     row(t("Snabbast", "Fastest"), `${tn(fastest.leg)}, ${Math.round(fastest.kmh)} km/h`),
-    row(t("Sträcka", "Distance"), `${decimal(km)} km ${t("i snitt", "at an average of")} ${Math.round(km / (total / 3600))} km/h`),
-    row(t("Reparationer", "Repairs"), p.repairs ? `<span class="behind">−${formatMoney(p.repairs)}</span> (${t("netto", "net")} ${prize - p.repairs < 0 ? "−" : "+"}${formatMoney(Math.abs(prize - p.repairs))})` : t("inga, bilen höll hela vägen!", "none, the car held up all the way!")),
-    row(t("Svårighet", "Difficulty"), DIFFICULTY_LABEL[difficultyOf(p)]),
-    row(t("Kört", "Driven"), runs.driven === 1 ? t("första gången!", "the first time!") : t(`${runs.driven} gånger, vunnet ${runs.won}`, `${runs.driven} times, won ${runs.won}`)),
     prev.best !== undefined && row(t("Personbästa", "Personal best"), total < prev.best ? `<b class="ahead">${t("nytt!", "new!")} −${(prev.best - total).toFixed(2)} s</b>` : `${formatTime(prev.best)}${prev.car ? ` (${currentCarName(prev.car)})` : ""}`),
     earned > 0 && row(t("Intjänat här förut", "Earned here before"), formatMoney(earned)),
   ];
-  return `<h1>${t("I siffror", "By the numbers")}</h1><div class="subtitle">${t(`Etapprekord, klass ${tier}`, `Stage records, class ${tier}`)}</div><div class="body"><table class="specs records">${records}</table><table class="specs">${facts.filter(Boolean).join("")}</table></div>`;
+  return `<h1>${t("I siffror", "By the numbers")}</h1><div class="body"><div class="facts">${tiles.filter(Boolean).join("")}</div><div class="section"><h2>${t("Höjdpunkter", "Highlights")}</h2><table class="specs">${facts.filter(Boolean).join("")}</table></div><div class="section"><h2>${t("Etapprekord", "Stage records")} <span class="chip">${classLabel(tier)}</span></h2><table class="specs standings records">${records}</table></div></div>`;
 }
 
 export async function championshipLegDone(
@@ -1520,7 +1527,7 @@ export async function championshipLegDone(
       side: true,
       aside: finalFactsHtml(def, p, times, total, prize, career.history ?? [], finishedCount(career, def), finishedCount(won, def)),
       itemsBelow: true,
-      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}${standingsHtml(table)}<table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table>${prizeLine(prize)}<div class="note-line">${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
+      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div>${prizeLine(prize)}<div class="note-line">${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
       items: [{ label: t("Avsluta mästerskapet", "Finish the championship"), value: 0 }],
     });
     document.body.classList.remove("final-results");
