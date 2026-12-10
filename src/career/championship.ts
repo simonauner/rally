@@ -295,6 +295,18 @@ export const unlockHint = (career: CareerState, def: ChampionshipDef) => {
   return `${t('vinn', 'win')} ${tn(name)}`;
 };
 
+/** How many times the championship is finished and won; careers from before `finished` count from the history. */
+export const finishedCount = (career: CareerState, def: ChampionshipDef) => {
+  const runs = career.history?.filter((e) => e.kind === 'championship' && e.name === def.name) ?? [];
+  return career.finished?.[def.id] ?? { driven: runs.length, won: runs.filter((e) => e.place === 1).length };
+};
+
+/** The career with one more finish of the championship, in `place`. */
+export const withFinish = (career: CareerState, def: ChampionshipDef, place: number): CareerState => {
+  const n = finishedCount(career, def);
+  return { ...career, finished: { ...career.finished, [def.id]: { driven: n.driven + 1, won: n.won + (place === 1 ? 1 : 0) } } };
+};
+
 /** The career with the championship won on the difficulty; `won` keeps any-difficulty wins for unlocking. */
 export const withWin = (career: CareerState, def: ChampionshipDef, difficulty: Difficulty = 'easy'): CareerState => {
   if (hasWon(career, def, difficulty) && career.won?.includes(def.id)) return career;

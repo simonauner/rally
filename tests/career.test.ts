@@ -1,7 +1,7 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
 import { applyUpgrades, buyCar, CAR_PRICES, buyPaint, isWorks, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
-import { afterLeg, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, unlockSteps, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
+import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, unlockSteps, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
 import { CARS, kvarn240, henryTurbo4x4, kaze18r } from '../src/physics/params';
@@ -278,6 +278,19 @@ const CAR = 'Kvarn 240 GL';
       open(hardOnly) === '1100000000000000000' &&
       isCareerState(hard) && !isCareerState({ ...fresh, wonOn: { [skog.id]: ['brutal'] } }) && !isCareerState({ ...fresh, wonOn: { [skog.id]: [skog.id] } as never }),
     wonDifficulties(hard, skog).join(),
+  );
+  const fromHistory = logged(logged(fresh, { kind: 'championship', name: skog.name, place: 1, amount: 0 }), { kind: 'championship', name: skog.name, place: 3, amount: 0 });
+  const counted = withFinish(withFinish(fromHistory, skog, 2), skog, 1);
+  check(
+    'finished: counted in the career, older runs from the history',
+    finishedCount(fresh, skog).driven === 0 &&
+      finishedCount(fromHistory, skog).driven === 2 &&
+      finishedCount({ ...counted, history: [] }, skog).driven === 4 &&
+      finishedCount(counted, skog).won === 2 &&
+      isCareerState(counted) &&
+      !isCareerState({ ...fresh, finished: { [skog.id]: { driven: 1, won: 2 } } }) &&
+      !isCareerState({ ...fresh, finished: { [skog.id]: { driven: -1, won: -1 } } }),
+    JSON.stringify(counted.finished),
   );
   // The repeat prize is per difficulty: an easy win does not cut the first hard win's prize.
   const repeat = (c: typeof fresh, d: 'easy' | 'hard') => championshipPrize(skog, 1, d, hasWon(c, skog, d)).prize;

@@ -130,6 +130,8 @@ export interface CareerState {
   won?: string[];
   /** The difficulties each championship is won on (id → easy/medium/hard); missing ids count as won on easy if in `won`. */
   wonOn?: Record<string, ('easy' | 'medium' | 'hard')[]>;
+  /** Per championship (ChampionshipDef.id): how many times it is finished and won. Missing ids are counted from the history. */
+  finished?: Record<string, { driven: number; won: number }>;
   /** The name on the weekly challenge's leaderboard. */
   driver?: string;
   /** The last week whose weekly challenge result has been paid out (weekOf). */
@@ -197,6 +199,16 @@ export function isCareerState(value: unknown): value is CareerState {
       c.wonOn !== null &&
       Object.keys(c.wonOn).length <= 20 &&
       Object.entries(c.wonOn).every(([id, on]) => str(id, false) && Array.isArray(on) && on.length <= 3 && on.every((d) => ['easy', 'medium', 'hard'].includes(d)))
+    )
+  )
+    return false;
+  if (
+    c.finished !== undefined &&
+    !(
+      typeof c.finished === 'object' &&
+      c.finished !== null &&
+      Object.keys(c.finished).length <= 50 &&
+      Object.entries(c.finished).every(([id, n]) => str(id, false) && typeof n === 'object' && n !== null && Number.isInteger(n.driven) && Number.isInteger(n.won) && n.won >= 0 && n.won <= n.driven)
     )
   )
     return false;
