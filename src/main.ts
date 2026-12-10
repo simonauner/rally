@@ -25,7 +25,8 @@ import { BRAKE_AMBIENT, Car } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
 import { loadGround } from './physics/ground';
 import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
-import { pickStage, stagePreviewHtml, stageTitle } from './stageMenu';
+import { pickStage, stagePreviewHtml, stageTitle, WREATH } from './stageMenu';
+import { showToast } from './toast';
 import { stageImage } from './images';
 import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
 import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly';
@@ -35,7 +36,7 @@ import { GO_MS, HOLD, PartyRace } from './party/race';
 import { COUNTDOWN_MS } from './party/protocol';
 import { boardGhost, weeklyBoard, type WeeklyResult } from './account/sync';
 import type { BoardGhost } from './account/protocol';
-import { ghostChoice, submitRun, takeLeads, type Submitted } from './board';
+import { ghostChoice, submitRun, takeLeads, weeklyLeadLost, type Submitted } from './board';
 import { boardKey } from './career/board';
 import { BOARD_RESULT_PENDING, showBoardResult, toastLostLeads } from './boardMenu';
 import { forcedLightning, forcedWeather, isTyre, mountLightBar, pickTyre } from './tyreMenu';
@@ -289,8 +290,13 @@ async function main() {
   const thisWeek = () => {
     const w = weeklyChallenge(weekOf());
     void weeklyBoard({ week: w.week }).then((r) => {
+      if (!('board' in r)) return;
+      const place = r.board.you?.place ?? null;
+      if (weeklyLeadLost(w.week, place))
+        showToast(t('Någon har slagit din tid och tagit ledningen i veckans utmaning.', "Someone has beaten your time and taken the lead in this week's challenge."));
       const el = document.getElementById('weekly-place');
-      if (el && 'board' in r && r.board.you) el.innerHTML = posBadge(r.board.you.place);
+      // The leader's wreath as on Enstaka lopp's championships, the other places as a badge.
+      if (el && place) el.innerHTML = place === 1 ? WREATH : posBadge(place);
     });
     return `${tn(w.stage.name)}<br>${w.model.make().name}`;
   };

@@ -290,7 +290,7 @@ function check(name: string, ok: boolean, detail: string) {
   perAnswer = Infinity;
 
   // The leads behind Enstaka lopp's laurel wreaths follow the boards as read.
-  const { leads, noteBoard, takeLeads } = (await vite.ssrLoadModule('/src/board.ts')) as typeof import('../src/board');
+  const { leads, noteBoard, takeLeads, weeklyLeadLost } = (await vite.ssrLoadModule('/src/board.ts')) as typeof import('../src/board');
   const read = (place: number | null) => noteBoard('k', { top: [], count: 3, you: place ? { place, time: 90 } : null });
   read(1);
   const led = leads().has('k');
@@ -300,6 +300,9 @@ function check(name: string, ok: boolean, detail: string) {
   const lost = takeLeads(['m']).join();
   const twice = takeLeads(['m']).join();
   check('a lost lead is told once', lost === 'k' && twice === '' && [...leads()].join() === 'm', `'${lost}' then '${twice}'`);
+  // The weekly challenge: led in week 5, then passed; a new week starts over.
+  const weekly = [weeklyLeadLost(5, 1), weeklyLeadLost(5, 2), weeklyLeadLost(5, 3), weeklyLeadLost(5, 1), weeklyLeadLost(6, null)];
+  check('a lost weekly lead is told once, not across weeks', weekly.join() === 'false,true,false,false,false', weekly.join());
   await vite.close();
 }
 

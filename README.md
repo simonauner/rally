@@ -408,6 +408,8 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   with a public driver name). After the week the placing pays out once to the career: 10 000 / 7 000 / 5 000 kr for
   the podium, 3 000 kr for the top ten and 1 500 kr for taking part; taking part and the podium also count towards
   achievements (see below). Needs the sync server.
+  The main menu shows the player's place beside it, as a green laurel wreath when they lead, and tells once when a
+  lead seen there is lost to someone the same week (`weeklyLeadLost`, the week led kept in `rally.board.weekly`).
   Each run is sent with a trace (`traceOf`: x and z in decimetres at 4 Hz as differences, about 5 kB, from the ghost
   frames nearest each sample's time, so a 10 Hz ghost gives the same rate), which the
   server checks before it counts (`checkRun`): no faster than 50 % of the class's gold time (`MIN_SHARE`), a trace as long as the

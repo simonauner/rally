@@ -22,6 +22,8 @@ const CHOICE_KEY = 'rally.ghostChoice';
 const SENT_KEY = 'rally.board.sent';
 /** The leaderboard keys the account was first on when last read. */
 const LEADS_KEY = 'rally.board.leads';
+/** The week whose weekly challenge the account led when its leaderboard was last read here, if it did. */
+const WEEKLY_LEAD_KEY = 'rally.board.weekly';
 /** Per leaderboard key, a record waiting to be sent: the stage, the class and the record's time. */
 const PENDING_KEY = 'rally.board.pending';
 
@@ -75,6 +77,16 @@ export function takeLeads(now: string[]): string[] {
 function setPending(key: string, entry: Pending[string] | null) {
   const { [key]: _, ...rest } = read<Pending>(PENDING_KEY, {});
   write(PENDING_KEY, entry ? { ...rest, [key]: entry } : rest);
+}
+
+/**
+ * Notes the account's place (null: not on it) on week `week`'s weekly challenge leaderboard just read, and says whether
+ * it led that week when last read here but no longer does: lost to someone since. So each loss is told once.
+ */
+export function weeklyLeadLost(week: number, place: number | null): boolean {
+  const led = read<number | null>(WEEKLY_LEAD_KEY, null) === week;
+  if (led !== (place === 1)) write(WEEKLY_LEAD_KEY, place === 1 ? week : null);
+  return led && place !== 1;
 }
 
 /** What became of a run for the leaderboard: the board after it, 'no-name' when it waits for a driver name, or null when not sent. */

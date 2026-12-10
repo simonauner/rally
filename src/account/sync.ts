@@ -205,6 +205,7 @@ export async function restore(secret: string): Promise<boolean> {
   writeState({ secret, cursor, sent: marksOf(incoming) });
   // The leads seen were the other account's, and would show as lost (board.ts).
   localStorage.removeItem('rally.board.leads');
+  localStorage.removeItem('rally.board.weekly');
   importData(incoming);
   // Sends the records the account lacks.
   await syncNow();

@@ -60,8 +60,8 @@ const LAUREL = [1, -1]
     return `<path d="M${onWreath(12, side)}A7.5 7.5 0 0 ${side > 0 ? 1 : 0} ${onWreath(150, side)}" fill="none" stroke="#2c5e1e" stroke-width=".8"/>${leaves.join('')}`;
   })
   .join('');
-/** A laurel wreath for leading a stage's leaderboard. */
-const WREATH = `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t('leder', 'leading')}"><g fill="#5fae3f" stroke="#234d18" stroke-width=".45">${LAUREL}</g></svg>`;
+/** A laurel wreath for leading a leaderboard: a stage's or the weekly challenge's. */
+export const WREATH = `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t('leder', 'leading')}"><g fill="#5fae3f" stroke="#234d18" stroke-width=".45">${LAUREL}</g></svg>`;
 
 /** How many stages the career can drive as single stages. */
 export const unlockedStageCount = (career: CareerState) =>
