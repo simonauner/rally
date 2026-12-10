@@ -449,7 +449,7 @@ export async function careerMenu(
         if (!targets[0]) return "";
         const row = (label: string, i: number) =>
           `<tr><th>${label}</th>${tiers.map((k, j) => `<td>${i < 3 ? `≤ ${formatTime(targets[j]![i]!)}` : ""}</td><td>${formatMoney((i < 3 ? MEDALS[i]!.prize : FINISH_PRIZE) * TIER_PRIZE[k])}</td>`).join("")}</tr>`;
-        return `<table class="specs prizes"><tr><th>${t("Prispengar", "Prize money")}</th>${tiers.map((k) => `<th colspan="2">${t("Klass", "Class")} ${k}</th>`).join("")}</tr>${[...MEDALS.map((m, i) => row(tn(m.name).replace(/^./, (x) => x.toUpperCase()), i)), row(t("I mål", "Finished"), 3)].join("")}</table>`;
+        return `<div class="section"><h2>${t("Prispengar", "Prize money")}</h2><table class="specs prizes"><tr><th></th>${tiers.map((k) => `<th colspan="2">${t("Klass", "Class")} ${k}</th>`).join("")}</tr>${[...MEDALS.map((m, i) => row(tn(m.name).replace(/^./, (x) => x.toUpperCase()), i)), row(t("I mål", "Finished"), 3)].join("")}</table></div>`;
       };
       const stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages) => stageBoardMenu(champ, stages, tiers, scenery, prizes));
       if (stage) {
