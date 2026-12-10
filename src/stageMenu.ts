@@ -177,7 +177,7 @@ function stageAlong(def: StageDef) {
   return { at, length: STAGE_LENGTHS[def.name] ?? at[at.length - 1]! - START_S };
 }
 
-/** Top-down map of the stage coloured by surface, drawn straight from its points without building the whole stage. */
+/** Top-down map of the stage coloured by surface, drawn straight from its points without building the whole stage, with the source under it. */
 export function stageMapHtml(def: StageDef): string {
   const pts = def.points;
   const { at, length } = stageAlong(def);
@@ -229,12 +229,12 @@ export function stageMapHtml(def: StageDef): string {
   }
   const houses = (def.houses ?? []).map((h) => `<rect x="${(-h.x - sw * 0.35).toFixed(0)}" y="${(-h.z - sw * 0.35).toFixed(0)}" width="${(sw * 0.7).toFixed(0)}" height="${(sw * 0.7).toFixed(0)}"/>`);
   const dot = (p: { x: number; z: number }, c: string) => `<circle cx="${p.x.toFixed(0)}" cy="${p.z.toFixed(0)}" r="${(sw * 1.3).toFixed(1)}" fill="${c}"/>`;
-  return `<svg viewBox="${minX - pad} ${minZ - pad} ${maxX - minX + 2 * pad} ${maxZ - minZ + 2 * pad}" class="map">
+  return `<div class="mapside stagemap"><svg viewBox="${minX - pad} ${minZ - pad} ${maxX - minX + 2 * pad} ${maxZ - minZ + 2 * pad}" class="map">
     <g fill="none" stroke-width="${bw.toFixed(1)}" stroke-linejoin="round" opacity="0.8">${bands.join('')}</g>
     <g fill="#c4553e">${houses.join('')}</g>
     <g fill="none" stroke-width="${sw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round">${lines.join('')}</g>
     ${dot(path[0]!, '#4caf50')}${dot(path[path.length - 1]!, '#e53935')}
-  </svg>`;
+  </svg>${def.credit ? `<div class="credit">${t('Källa', 'Source')}: ${creditText(def.credit)}</div>` : ''}</div>`;
 }
 
 /** The championship a stage is run in; for a whole special stage, the one all its parts are run in. */
@@ -252,7 +252,7 @@ export function stageTitle(def: StageDef, rally = rallyOf(def), leg = -1, name =
   return `${line ? `<small class="rally">${line}</small>` : ''}${name}`;
 }
 
-/** Stage preview: the weather if given, time of day, length, surface and, unless `map` is false (the caller shows it elsewhere), the map. */
+/** Stage preview: the weather if given, time of day, length, surface and, unless `map` is false (the caller shows it elsewhere), the map with the source. */
 export function stagePreviewHtml(def: StageDef, map = true, weather?: Weather): string {
   const shares = (Object.entries(surfaceShares(def)) as [SurfaceId, number][]).sort((a, b) => b[1] - a[1]);
   const { length } = stageAlong(def);
@@ -262,6 +262,5 @@ export function stagePreviewHtml(def: StageDef, map = true, weather?: Weather): 
     <tr><th>${t('Tid på dygnet', 'Time of day')}</th><td>${LIGHT_NAMES[def.light ?? 'day'] || t('dag', 'day')}</td></tr>
     <tr><th>${t('Längd', 'Length')}</th><td>${km(length / 1000)}</td></tr>
     <tr><th>${t('Underlag', 'Surface')}</th><td>${shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}${def.winter ? t(' · vinter', ' · winter') : def.autumn ? t(' · höst', ' · autumn') : ''}</td></tr>
-    ${def.credit ? `<tr><th>${t('Källa', 'Source')}</th><td>${creditText(def.credit)}</td></tr>` : ''}
   </table>${map ? stageMapHtml(def) : ''}`;
 }
