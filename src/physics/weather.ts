@@ -13,12 +13,12 @@ export const WEATHER_GRIP: Record<Weather, Partial<Record<SurfaceId, number>>> =
   // Wet asphalt loses the most; gravel and mud get stickier.
   rain: { asphalt: 0.75, gravel: 0.88, mud: 0.85 },
   fog: {},
-  // Fresh snow on top of the packed snow.
-  snowfall: { snow: 0.9, gravel: 0.92 },
+  // Only falls on winter stages, which are already driven on snow: shorter view only, as fog.
+  snowfall: {},
 };
 
 /** How much slower a driver goes in this weather, for the opponents' times. */
-export const WEATHER_SLOWDOWN: Record<Weather, number> = { clear: 1, rain: 1.05, fog: 1.03, snowfall: 1.04 };
+export const WEATHER_SLOWDOWN: Record<Weather, number> = { clear: 1, rain: 1.05, fog: 1.03, snowfall: 1.03 };
 
 /** Weather for a random number r in [0, 1): about three in four stages are dry (three in five in autumn). */
 export function rollWeather(def: StageDef, r: number): Weather {
