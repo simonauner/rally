@@ -1,7 +1,7 @@
 """Royal Rally: the rally's overview map (without GPS points) -> orange/green pixels and a global transform
 pixel -> metres from the place names on the map. Usage: python3 -I royal_overview.py (run before overview_local.py).
 The map should be in ../maps/royal/overview2025.jpg (see README.md)."""
-import json, math, os, struct, subprocess, sys, urllib.parse, urllib.request
+import json, math, os, struct, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); M = os.path.join(HERE, 'maps/royal'); G = os.path.join(HERE, 'royal')
 bmp = M + '/overview.bmp'; subprocess.run(['sips', '-s', 'format', 'bmp', M + '/overview2025.jpg', '--out', bmp], check=True, capture_output=True)
 b = open(bmp, 'rb').read(); off = struct.unpack_from('<I', b, 10)[0]; w, h = struct.unpack_from('<ii', b, 18); bpp = struct.unpack_from('<H', b, 28)[0]
@@ -15,9 +15,13 @@ for y in range(h):
 json.dump(orange, open(M + '/orange.json', 'w')); json.dump(green, open(M + '/green.json', 'w'))
 print('orange', len(orange), 'green', len(green), file=sys.stderr)
 if not os.path.exists(G + '/towns.json'):
-    q = '[out:json][timeout:60];node["place"~"town|village"]["name"~"^(Karlstad|Sunne|Kil|Forshaga|Kristinehamn|Munkfors|Storfors|Säffle|Deje|Hagfors|Filipstad|Väse|Grums|Vålberg|Skattkärr|Molkom|Torsby|Slottsbron)$"](59.0,12.3,60.3,14.8);out;'
-    req = urllib.request.Request('https://maps.mail.ru/osm/tools/overpass/api/interpreter', data=urllib.parse.urlencode({'data': q}).encode(), headers={'User-Agent': 'rally-sim-research/0.1'})
-    open(G + '/towns.json', 'wb').write(urllib.request.urlopen(req, timeout=120).read())
+    sys.path.insert(0, HERE)  # -I leaves the script's folder out
+    from osm import elements
+    names = {'Karlstad', 'Sunne', 'Kil', 'Forshaga', 'Kristinehamn', 'Munkfors', 'Storfors', 'Säffle', 'Deje', 'Hagfors', 'Filipstad',
+             'Väse', 'Grums', 'Vålberg', 'Skattkärr', 'Molkom', 'Torsby', 'Slottsbron'}
+    els = elements((59.0, 12.3, 60.3, 14.8), ['place'], 'n')['elements']
+    els = [e for e in els if e['tags'].get('place') in ('town', 'village') and e['tags'].get('name') in names]
+    json.dump({'elements': els}, open(G + '/towns.json', 'w'))
 # The place names' positions on the map, read off a downscaled image (1131 px wide) and scaled to the original.
 k = 3052 / 1131
 towns = {t['tags']['name']: (t['lat'], t['lon']) for t in json.load(open(G + '/towns.json'))['elements']}

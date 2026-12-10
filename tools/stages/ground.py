@@ -19,7 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lidar
 from landmarks import STAGES
-from roadside import GEO, Near, densify, fit_parts, game_parts
+from osm import GEO
+from roadside import Near, densify, fit_parts, game_parts
 
 lidar.CACHE = os.path.join(GEO, 'dtm')
 CELL = 5

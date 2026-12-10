@@ -1,6 +1,8 @@
 """Local georeferencing of a special stage on the overview map: coarse shift search and ICP against OSM."""
-import json, math, sys, urllib.request
+import json, math, sys
 import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's folder out
+from osm import osm_xml
 cfgp = sys.argv[1]; cfg = json.load(open(cfgp)); D = os.path.dirname(os.path.abspath(cfgp)); R = os.path.join(D, cfg['royal'])
 g = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'royal/global_affine.json')))
 x0, y0, x1, y1 = cfg['crop']
@@ -33,10 +35,7 @@ AX, AY = solve(pts3, [glob(p) for p in pts3])
 corners = [glob(p) for p in [(x0, y0), (x1, y1)]]
 lat_lo = LAT0 + min(c[1] for c in corners)/KY - 0.03; lat_hi = LAT0 + max(c[1] for c in corners)/KY + 0.03
 lon_lo = LON0 + min(c[0] for c in corners)/KX - 0.06; lon_hi = LON0 + max(c[0] for c in corners)/KX + 0.06
-q = f'[timeout:120];(way["highway"]({lat_lo:.4f},{lon_lo:.4f},{lat_hi:.4f},{lon_hi:.4f}););(._;>;);out meta;'
-import urllib.parse
-req = urllib.request.Request('https://maps.mail.ru/osm/tools/overpass/api/interpreter', data=urllib.parse.urlencode({'data': q}).encode(), headers={'User-Agent': 'rally-sim-research/0.1'})
-open(D + '/map.osm', 'wb').write(urllib.request.urlopen(req, timeout=200).read())
+osm_xml((lat_lo, lon_lo, lat_hi, lon_hi), D + '/map.osm', ['w/highway'])
 import xml.etree.ElementTree as ET
 root = ET.parse(D + '/map.osm').getroot()
 nodes = {n.get('id'): m(float(n.get('lat')), float(n.get('lon'))) for n in root.iter('node')}

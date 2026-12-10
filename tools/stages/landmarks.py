@@ -1,23 +1,15 @@
 """Landmarks along the stages from OpenStreetMap -> src/physics/real/landmarks.ts.
 Usage: python3 -I tools/stages/landmarks.py [stages...] > src/physics/real/landmarks.ts  (all stages if none given)
-Fetches OSM objects around each route via Overpass into <stage>/features.json (once) and gives
-the landmarks as spans along the road, so they land right even where the route deviates from the map."""
-import json, math, os, sys, time, urllib.parse, urllib.request
+Takes the OSM objects around each route from the extract of Sweden (osm.py) into <stage>/features.json in the
+geodata folder (once, so the landmarks keep coming from the same data) and gives the landmarks as spans along the road,
+so they land right even where the route deviates from the map."""
+import json, math, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)  # -I leaves the script's folder out
+from osm import GEO, elements, route_box
 STAGES = ['varmskog', 'gardsjo', 'colins', 'bygdsiljum', 'back', 'andersvattnet', 'royalforest', 'angebackstorp', 'olme', 'kolksele', 'sarsjoliden', 'vannas', 'stensjon', 'lovhojden', 'vastervik', 'trafors', 'dremo', 'algsjotorp', 'karetorp', 'stocktorp', 'dalvik', 'nyalarsbo', 'saxronningen', 'vibberbo', 'tunkarlsbo', 'hemlinge', 'lisjo', 'staffas', 'bockhammar', 'godkarra', 'ormkarret', 'botvidstorp', 'trugsbo', 'gronlund', 'bjurerud', 'backelid', 'angebackstorp26', 'vannas_whole', 'sarsjoliden_whole', 'kolksele_whole', 'oknaby', 'klickesta', 'tybble', 'stubbetorp', 'knutsberg']
 KEYS = ['natural', 'waterway', 'landuse', 'building', 'power', 'place', 'railway']
-
-def fetch(route, out):
-    lats = [p['lat'] for p in route]; lons = [p['lon'] for p in route]
-    bb = f'{min(lats)-0.004:.4f},{min(lons)-0.008:.4f},{max(lats)+0.004:.4f},{max(lons)+0.008:.4f}'
-    q = '[out:json][timeout:120];(' + ''.join(f'nwr["{k}"]({bb});' for k in KEYS) + ');out tags geom;'
-    for url in ('https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'):
-        try:
-            req = urllib.request.Request(url, data=urllib.parse.urlencode({'data': q}).encode(), headers={'User-Agent': 'rally-sim-research/0.1'})
-            data = urllib.request.urlopen(req, timeout=200).read(); open(out, 'wb').write(data); return
-        except Exception as e: print('overpass', url, e, file=sys.stderr); time.sleep(5)
-    raise SystemExit('Overpass is not responding')
 
 def inside(x, z, pts):
     c = False
@@ -47,8 +39,11 @@ ROADS = part_roads()
 def stage(name):
     D = os.path.join(HERE, name); route = json.load(open(D + '/route.json'))
     parts = json.load(open(D + '/config.json'))['parts']
-    if not os.path.exists(D + '/features.json'): fetch(route, D + '/features.json'); time.sleep(2)
-    feat = json.load(open(D + '/features.json'))['elements']
+    F = os.path.join(GEO, name, 'features.json')
+    if not os.path.exists(F):
+        os.makedirs(os.path.dirname(F), exist_ok=True)
+        json.dump(elements(route_box(route), KEYS), open(F, 'w'))
+    feat = json.load(open(F))['elements']
     LAT0, LON0 = route[0]['lat'], route[0]['lon']; KX = 111320 * math.cos(math.radians(LAT0)); KY = 110540
     m = lambda g: ((g['lon'] - LON0) * KX, (g['lat'] - LAT0) * KY)  # east, north
     P = [m(p) for p in route]; S = [0.0]

@@ -3,6 +3,12 @@
 The scripts that build `src/physics/real/*.ts` from the rally's stage maps or GPS tracking lines, OpenStreetMap and
 Lantmäteriet's laser-scanned terrain model.
 Python 3 without extra packages; `sips` (macOS) reads the map images.
+
+The OpenStreetMap data comes from a local extract of Sweden, not from Overpass (overpass-api.de has banned us) or the
+OSM API: download `sweden-latest.osm.pbf` (about 1.1 GB) from https://download.geofabrik.de/europe/sweden.html into the
+geodata folder (`$RALLY_GEO`, `~/Documents/rally/geo` by default; `$RALLY_OSM` names another file) and install
+osmium-tool (`brew install osmium-tool`). `osm.py` cuts each area out of the newest `sweden-*.osm.pbf` there, about
+half a minute a time; `python3 -I tools/stages/osm.py <stage>` checks it against the stage's saved `features.json`.
 `src/custom/build.ts` ports the route, `widths.py`, `cap_grade.py`, `lidar.py`, `forest.py` and `landmarks.py` steps, and
 `src/custom/roadside.ts` ports `roadside.py`, for players' own stages (see "Own stages" in the main README): change them
 with these scripts.
@@ -42,8 +48,7 @@ python3 -I tools/stages/cap_grade.py src/physics/real/bygdsiljum.ts 0.12   # sno
 
 Kolksele, Sarsjöliden, Vännäs and Västervik have no GPS points: their anchors are four corners of the red line,
 placed by searching the shift and turn (at the 1:50 000 maps' 8.68 m per pixel; Västervik's larger page gives 12.3) that puts the most red pixels on
-OSM roads, so `fit` starts close. Västervik's OSM extract is too large for the `osm` step (the API refuses it), so its
-`map.osm` comes from Overpass: `[timeout:180];(way["highway"](63.95,20.52,64.10,20.82););(._;>;);out meta;`. `via` forces the route through the loop where a shorter road runs beside it,
+OSM roads, so `fit` starts close. `via` forces the route through the loop where a shorter road runs beside it,
 and `pixel_gap` lets the traced gaps jump the markers drawn over the line. Stensjön, Lövhöjden and Träfors (Royal Rally
 2026) are fitted the same way on crops of the 2026 overview map (about 17 m per pixel), with `line: "orange"`
 for the overview map's orange stage lines.
@@ -64,7 +69,7 @@ Royal Rally (overview map without GPS points), e.g. Värmskog:
 
 ```sh
 python3 -I tools/stages/royal_overview.py          # once: the colours and place names → global transform
-python3 -I tools/stages/overview_local.py tools/stages/varmskog/config.json   # OSM via Overpass, affine.json, red.json
+python3 -I tools/stages/overview_local.py tools/stages/varmskog/config.json   # map.osm, affine.json, red.json
 python3 -I tools/stages/pipeline.py tools/stages/varmskog/config.json route parts
 python3 -I tools/stages/gen_ts.py tools/stages/varmskog/parts.json VARMSKOG '<description>' > src/physics/real/varmskog.ts
 ```
@@ -115,9 +120,10 @@ track beside it).
 
 ## Landmarks
 
-`landmarks.py` fetches OSM objects around each route (fields, farms and houses, lakes, power lines,
-streams and named crests) via Overpass into `<stage>/features.json` and writes them as spans along
-the road:
+`landmarks.py` takes the OSM objects around each route (fields, farms and houses, lakes, power lines,
+streams and named crests) into `<stage>/features.json` in the geodata folder, once, and writes them as spans along
+the road. The file has hand edits, such as the lake on Kärrsätter that ends before the corner beside it, so compare
+the output with it and keep them:
 
 ```sh
 python3 -I tools/stages/landmarks.py > src/physics/real/landmarks.ts
@@ -138,9 +144,9 @@ python3 -I tools/stages/roadside.py > src/physics/real/roadside.ts
 ```
 
 It reads the map data from the geodata folder (`$RALLY_GEO`, `~/Documents/rally/geo` by default), not from the stage
-folders: `<stage>/map.osm` where the `osm` step left one, else what it fetched there itself, from Overpass
-(`roadside.json`) or, when Overpass is down, the OSM API in tiles (`tile_*.osm`). Keep downloads in that folder, so a
-new worktree doesn't fetch them again.
+folders: `<stage>/map.osm` where the `osm` step left one, else what was saved there before (`roadside.json`, or
+`tile_*.osm` from the OSM API), else the buildings and roads around the route from the extract, saved as
+`roadside.json`. Keep the saved files, so the houses keep coming from the same data.
 
 ## The ground beside the road
 

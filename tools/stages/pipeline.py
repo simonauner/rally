@@ -54,9 +54,9 @@ if 'gps' in cfg and 'route' in steps:
 
 if 'osm' in steps:
     pad = 0.04; bb = tuple(cfg['bbox']) if 'bbox' in cfg else (min(lons) - pad * 2, min(lats) - pad, max(lons) + pad * 2, max(lats) + pad)
-    url = 'https://api.openstreetmap.org/api/0.6/map?bbox=%.4f,%.4f,%.4f,%.4f' % bb
-    req = urllib.request.Request(url, headers={'User-Agent': 'rally-sim-research/0.1'})
-    open(f'{D}/map.osm', 'wb').write(urllib.request.urlopen(req, timeout=180).read()); print('osm ok', bb, file=sys.stderr)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from osm import osm_xml
+    osm_xml((bb[1], bb[0], bb[3], bb[2]), f'{D}/map.osm'); print('osm ok', bb, file=sys.stderr)
 
 def roads():
     root = ET.parse(f'{D}/map.osm').getroot()

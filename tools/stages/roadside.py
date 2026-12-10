@@ -3,9 +3,10 @@
 Usage, from the repo root: python3 -I tools/stages/roadside.py [stages...] > src/physics/real/roadside.ts  (all if none given)
 
 The map data is read from the geodata folder ($RALLY_GEO, ~/Documents/rally/geo by default): <stage>/map.osm from the
-pipeline's 'osm' step, or else <stage>/roadside.json, fetched from Overpass once and kept there. Each part's objects are
-placed in the part's own frame by fitting route.json onto the part's road in src/physics/real/*.ts, so they line up
-with the road the game drives even where the pipeline's origin differs.
+pipeline's 'osm' step, or else <stage>/roadside.json (or tile_*.osm from the OSM API), taken from the extract of
+Sweden (osm.py) once and kept there. Each part's objects are placed in the part's own frame by fitting route.json onto
+the part's road in src/physics/real/*.ts, so they line up with the road the game drives even where the pipeline's
+origin differs.
 
 - houses: each building's footprint as its smallest rectangle: centre, yaw, half length and depth, and a kind.
 - roads: where a crossing road (a spur) ends, the road on the map it is part of, on out to ROAD_FAR m from the stage,
@@ -13,36 +14,20 @@ with the road the game drives even where the pipeline's origin differs.
 - turns: the turning places (highway=turning_circle or turning_loop) on the part's road, moved onto its centre line;
   the game widens the road into a round gravel pad there.
 """
-import json, math, os, re, sys, time, urllib.parse, urllib.request
+import json, math, os, re, sys
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from landmarks import STAGES
+from osm import GEO, elements, route_box
 
-GEO = os.environ.get('RALLY_GEO', os.path.expanduser('~/Documents/rally/geo'))
 REAL = os.path.join(HERE, '../../src/physics/real')
 # Buildings out to this far from the stage (m), a little short of where the fog closes in.
 FAR = 220
 ROAD_FAR = 300
 TURNS = ('turning_circle', 'turning_loop')
 HIGHWAYS = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'road', 'track'}
-
-
-def fetch(route, out):
-    """The buildings and roads around the route from Overpass, saved as JSON."""
-    lats = [p['lat'] for p in route]; lons = [p['lon'] for p in route]
-    bb = f'{min(lats)-0.004:.4f},{min(lons)-0.008:.4f},{max(lats)+0.004:.4f},{max(lons)+0.008:.4f}'
-    q = f'[out:json][timeout:180];(way["building"]({bb});way["highway"]({bb});node["highway"~"^turning_(circle|loop)$"]({bb}););out tags geom;'
-    for url in ('https://lz4.overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'):
-        try:
-            req = urllib.request.Request(url, data=urllib.parse.urlencode({'data': q}).encode(), headers={'User-Agent': 'rally-sim-research/0.1'})
-            data = urllib.request.urlopen(req, timeout=240).read(); json.loads(data); open(out, 'wb').write(data); return
-        except Exception as e: print('overpass', url, e, file=sys.stderr); time.sleep(10)
-    raise SystemExit('Overpass is not responding')
-
-
-overpass_down = False
 
 
 def parse_osm(files):
@@ -59,29 +44,19 @@ def parse_osm(files):
 
 
 def osm(name, route):
-    """The stage's map data: the pipeline's map.osm, else Overpass's answer, else tiles from the OSM API, fetched once."""
+    """The stage's map data: the pipeline's map.osm, else what was saved before (roadside.json from Overpass or the
+    extract, or tiles from the OSM API), else the buildings and roads around the route from the extract of Sweden."""
     D = os.path.join(GEO, name); os.makedirs(D, exist_ok=True)
     if os.path.exists(D + '/map.osm'): return parse_osm([D + '/map.osm'])
-    global overpass_down
-    if not overpass_down and not os.path.exists(D + '/roadside.json') and not any(f.startswith('tile_') for f in os.listdir(D)):
-        try: fetch(route, D + '/roadside.json'); time.sleep(5)
-        except SystemExit: overpass_down = True
-    if os.path.exists(D + '/roadside.json'):
-        el = json.load(open(D + '/roadside.json'))['elements']
-        return [(e.get('tags', {}), [(g['lat'], g['lon']) for g in e['geometry']]) for e in el if e['type'] == 'way' and e.get('geometry')] + [
-            (e['tags'], [(e['lat'], e['lon'])]) for e in el if e['type'] == 'node' and e.get('tags', {}).get('highway') in TURNS]
-    # Overpass is down: the API's map call in tiles of 0.02 x 0.04 degrees along the route, each kept as tile_<lat>_<lon>.osm.
-    tiles = sorted({(math.floor((p['lat'] + dy) / 0.02), math.floor((p['lon'] + dx) / 0.04)) for p in route for dy in (-0.004, 0, 0.004) for dx in (-0.008, 0, 0.008)})
-    files = []
-    for i, j in tiles:
-        f = f'{D}/tile_{i}_{j}.osm'
-        if not os.path.exists(f):
-            url = 'https://api.openstreetmap.org/api/0.6/map?bbox=%.2f,%.2f,%.2f,%.2f' % (j * 0.04, i * 0.02, (j + 1) * 0.04, (i + 1) * 0.02)
-            req = urllib.request.Request(url, headers={'User-Agent': 'rally-sim-research/0.1'})
-            data = urllib.request.urlopen(req, timeout=180).read(); open(f, 'wb').write(data); time.sleep(1)
-        files.append(f)
-    print(name, len(files), 'OSM API tiles', file=sys.stderr)
-    return parse_osm(files)
+    files = sorted(os.path.join(D, f) for f in os.listdir(D) if f.startswith('tile_'))
+    if files: return parse_osm(files)
+    if not os.path.exists(D + '/roadside.json'):
+        el = elements(route_box(route), ['building', 'highway'], 'nw')
+        el['elements'] = [e for e in el['elements'] if e['type'] == 'way' or e['tags'].get('highway') in TURNS]
+        json.dump(el, open(D + '/roadside.json', 'w'))
+    el = json.load(open(D + '/roadside.json'))['elements']
+    return [(e.get('tags', {}), [(g['lat'], g['lon']) for g in e['geometry']]) for e in el if e['type'] == 'way' and e.get('geometry')] + [
+        (e['tags'], [(e['lat'], e['lon'])]) for e in el if e['type'] == 'node' and e.get('tags', {}).get('highway') in TURNS]
 
 
 def game_parts():
