@@ -139,8 +139,21 @@ export async function askName(): Promise<string | null> {
 /** A rosette for a top-ten place. */
 const RIBBON =
   `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t('topp tio', 'top ten')}"><path d="M8.5 13 6 22l3.5-1.8L12 23l1-9zM15.5 13 18 22l-3.5-1.8L12 23l-1-9z" fill="#2f6fd6" stroke="#1b437f" stroke-width=".6"/><circle cx="12" cy="9" r="7" fill="#3d82ea" stroke="#1b437f" stroke-width=".8"/><circle cx="12" cy="9" r="4.2" fill="#f2c230" stroke="#9a7413" stroke-width=".6"/></svg>`;
-/** What each place pays out: the podium's trophies, a rosette for the rest of the top ten and a flag for everyone who drove. */
-const prizesHtml = () => `<table class="specs">${[1, 2, 3].map((p) => `<tr><th>${trophy(p)}${ordinal(p)}</th><td>${formatMoney(weeklyPrize(p))}</td></tr>`).join('')}<tr><th>${RIBBON}${t('4–10:a', '4th–10th')}</th><td>${formatMoney(weeklyPrize(10))}</td></tr><tr><th>${FLAG}${t('Alla som kört', 'Everyone who drove')}</th><td>${formatMoney(weeklyPrize(11))}</td></tr></table>`;
+/**
+ * What each place pays out, as the stage view's prize cards: the podium's trophies, a rosette for the rest of the top
+ * ten and a flag for everyone who drove. The row your current `place` pays is lit.
+ */
+const prizesHtml = (place?: number) => {
+  const got = !place ? -1 : place <= 3 ? place - 1 : place <= 10 ? 3 : 4;
+  const row = (icon: string, label: string, prize: number, i: number) =>
+    `<tr${i === got ? ' class="got"' : ''}><th>${icon}</th><td>${label}</td><td>${formatMoney(prize)}</td></tr>`;
+  const rows = [
+    ...[1, 2, 3].map((p) => row(trophy(p), ordinal(p), weeklyPrize(p), p - 1)),
+    row(RIBBON, t('4–10:a', '4th–10th'), weeklyPrize(10), 3),
+    row(FLAG, t('Alla som kört', 'Everyone who drove'), weeklyPrize(11), 4),
+  ];
+  return `<div class="prize-cards"><div class="prize-card"><table>${rows.join('')}</table></div></div>`;
+};
 
 /** The weekly challenge; returns the challenge to drive, or null for Tillbaka. */
 export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
@@ -161,7 +174,7 @@ export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
       body: `${stagePreviewHtml(c.stage, false, c.weather)}<div class="section"><h2>${t('Så funkar det', 'How it works')}</h2>${paid}<div>${t(
         'Alla kör samma etapp med samma standardbil och väder hela veckan. Kör hur många gånger du vill; bästa tiden räknas. När veckan är slut betalar placeringen ut till karriären:',
         'Everyone drives the same stage with the same standard car and weather all week. Drive as many times as you like; your best time counts. When the week is over, your place pays out to your career:',
-      )}</div>${prizesHtml()}${syncAvailable ? '' : `<div>${t('Topplistan kräver synkservern; utan den räknas bara dina egna tider.', 'The leaderboard needs the sync server; without it only your own times count.')}</div>`}</div>${stageMapHtml(c.stage)}`,
+      )}</div>${prizesHtml('board' in board ? board.board.you?.place : undefined)}${syncAvailable ? '' : `<div>${t('Topplistan kräver synkservern; utan den räknas bara dina egna tider.', 'The leaderboard needs the sync server; without it only your own times count.')}</div>`}</div>${stageMapHtml(c.stage)}`,
       items: [
         { label: t('Kör', 'Drive'), detail: driver ? `${t('som', 'as')} ${driver}` : t('välj förarnamn först', 'pick a driver name first'), value: 'go' },
         ...(driver ? [{ label: t('Byt förarnamn', 'Change driver name'), value: 'name' as const }] : []),
