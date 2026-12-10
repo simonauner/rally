@@ -275,12 +275,12 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // third harmonics at -21 and -27 dB and half orders at -28 to -40 dB. On the road the once-per-rev rumble (order 1)
   // is at -12 dB, on the dyno below -45; it keeps the road's. These values and a softer distortion come out at the
   // two recordings' mean at full throttle, within 5 dB.
-  // shortcut: the Hoshi's first turbo until this one's is tuned by ear on sound.html.
+  // shortcut: the Hoshi's first turbo, lowered from 9.75 to 5.5 kHz at full boost (it shrieked), until tuned by ear on sound.html.
   'Arashi III 2.0 Turbo': {
     ...RALLY_FOUR,
     harmonic: (k) => ARASHI_ORDERS[k] ?? BIG_FOUR.harmonic(k),
     drive: [0.25, 0.35],
-    turbo: { level: 0.09, hz: [1000, 9750], hiss: 0.165, blowoff: [0.22, 0.4] },
+    turbo: { level: 0.09, hz: [1000, 5500], hiss: 0.165, blowoff: [0.22, 0.4] },
     crackle: 5,
   },
   // Modern road car: a muffled turbo.
