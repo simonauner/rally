@@ -245,12 +245,14 @@ const PALETTE: Record<string, THREE.Color> = {
 
 /**
  * Material for a part of a Blender model: the colour from the vertex's material, the paint (with decals on the body)
- * and the seams in the paint colour. The headlights and tail lights glow with `lamp` and `tail`.
+ * and the seams in the paint colour. The headlights and tail lights glow with `lamp` and `tail`. `face` recolours one
+ * material, such as a rim's.
  */
-function modelMaterial(data: ModelData, paint: THREE.Color, lamp: THREE.Node<'float'>, tail: FloatUniform, painted: THREE.Node<'color'> = color(paint)) {
+function modelMaterial(data: ModelData, paint: THREE.Color, lamp: THREE.Node<'float'>, tail: FloatUniform, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color]) {
   const m = attribute('mat', 'float');
   const is = (name: string) => abs(m.sub(data.materials.indexOf(name))).lessThan(0.5);
   const colorOf = (name: string): THREE.Node<'color'> => {
+    if (name === face?.[0]) return color(face[1]);
     if (name === 'paint') return painted;
     if (name === 'shade') return color(paint.clone().multiplyScalar(0.72));
     const c = PALETTE[name];
@@ -272,7 +274,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, lamp: THREE.Node<'fl
  * off. The auxiliary light pod ('pod…') only if `pod`. A part named '<part>@<trim>' is only on the cars whose body
  * says that `trim`, where it takes the place of the plain '<part>' if the model has one.
  */
-function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, decals: THREE.Texture, pod: boolean) {
+function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, decals: THREE.Texture, pod: boolean, rims?: THREE.Color) {
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
   const side = abs(p.x).greaterThan(0.7).and(p.y.lessThan(b.belt));
@@ -303,7 +305,7 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
       // Flat faces: the rim's sharp edges shouldn't be rounded off by smooth normals.
       const flat = g.toNonIndexed();
       flat.computeVertexNormals();
-      rim = new THREE.Mesh(flat, modelMaterial(data, paint, lampGlow[0], tailGlow));
+      rim = new THREE.Mesh(flat, modelMaterial(data, paint, lampGlow[0], tailGlow, undefined, rims && [rimFace(data, g), rims]));
       rim.castShadow = true;
       continue;
     }
@@ -317,7 +319,7 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
     }
     const material = modelMaterial(data, paint, lampGlow[part.at[0] > 0 ? 0 : 1], tailGlow);
     if (name === 'wheel') {
-      wheel = new THREE.Mesh(g, material);
+      wheel = new THREE.Mesh(g, rims ? modelMaterial(data, paint, lampGlow[0], tailGlow, undefined, [rimFace(data, g), rims]) : material);
       wheel.castShadow = true;
       continue;
     }
@@ -331,6 +333,14 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   if (!panels.length) throw new Error('The car model has no body');
   if (!wheel && !rim) throw new Error('The car model has neither a wheel nor a rim');
   return { panels, details, bending, wheel, rim };
+}
+
+/** The rim's face: the wheel's commonest material besides the tyre's (white, chrome or gold in the models). */
+function rimFace(data: ModelData, g: THREE.BufferGeometry): string {
+  const count = new Map<number, number>();
+  for (const m of g.getAttribute('mat').array) count.set(m, (count.get(m) ?? 0) + 1);
+  count.delete(data.materials.indexOf('rubber'));
+  return data.materials[[...count].sort((a, b) => b[1] - a[1])[0]![0]]!;
 }
 
 /** A slotted white rally rim, drawn once: a ring of small holes at the lip, radial slots and a hub with four nuts. */
@@ -646,7 +656,7 @@ export class CarMesh {
     const decals = decalTexture(b, wheelZ, c, startNumber(car.params.name), model.sponsors?.() ?? [], model.livery?.());
     const data = MODELS[model.body];
     if (!data) throw new Error(`Car model ${model.body} is not fetched (loadCarModel)`);
-    const built = buildModel(data, b, c, this.lampGlow, this.tailGlow, decals, tierOf(car.params.name) === 2);
+    const built = buildModel(data, b, c, this.lampGlow, this.tailGlow, decals, tierOf(car.params.name) === 2, model.rims === undefined ? undefined : new THREE.Color(model.rims));
     this.parts = built.panels;
     this.parts.forEach((p) => this.group.add(p.mesh));
     this.detailGroup = built.details;

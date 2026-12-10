@@ -9,7 +9,7 @@ import { locale, t } from '../i18n';
 import { CARS, type CarParams, type Sponsor } from '../physics/params';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { FULL_STAGES } from '../physics/stage';
-import { carLevel, LEVEL_PAINTS, NO_STATS } from './levels';
+import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, NO_STATS } from './levels';
 
 /**
  * Starting money, without a car. Enough for one of the cheap cars at the dealer:
@@ -1240,6 +1240,16 @@ export function buyPaint(career: CareerState, car: string, color: number | null)
   if (career.money < price) return 'poor';
   // Logged as an upgrade so older clients, which only know the existing kinds, still accept the history.
   return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...rest, paint: color! } } }, { kind: 'upgrade', name: `Lack: ${paint.name}`, car, amount: -price });
+}
+
+/** Fits the car with level rims (LEVEL_RIMS) once it has reached their level, free; `color` null goes back to the factory rims. */
+export function fitRims(career: CareerState, car: string, color: number | null): BuyResult {
+  const owned = career.garage[car];
+  const rims = LEVEL_RIMS.find((r) => r.color === color);
+  if (!owned || (color !== null && (!rims || carLevel(career.cars?.[car]) < rims.level))) return 'unknown';
+  if ((owned.rims ?? null) === color) return 'maxed';
+  const { rims: _, ...rest } = owned;
+  return { ...career, garage: { ...career.garage, [car]: color === null ? rest : { ...rest, rims: color } } };
 }
 
 /** The daily bonus, once per day. `today` is YYYY-MM-DD in local time. */

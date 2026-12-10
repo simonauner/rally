@@ -27,10 +27,16 @@ export function levelProgress(s: CarStats | undefined): { km: number; from: numb
 
 /**
  * Paints a car earns by its level instead of buying them: free once the level is reached. Works cars keep their
- * livery and get only the plaque and the money. Their names are identifiers, with English in EN_NAMES.
+ * livery and get only the rims (LEVEL_RIMS) and the money. Their names are identifiers, with English in EN_NAMES.
  */
 export const LEVEL_PAINTS: { name: string; color: number; level: number }[] = [
   { name: 'Grafit', color: 0x3a3d42, level: 3 },
   { name: 'Silverpil', color: 0xb9bec5, level: 4 },
   { name: 'Mästarpurpur', color: 0x5a2172, level: 6 },
+];
+
+/** Rim colours a car earns by its level, on every car, works cars too. Names are identifiers, like the paints'. */
+export const LEVEL_RIMS: { name: string; color: number; level: number }[] = [
+  { name: 'Vita fälgar', color: 0xf2f2ee, level: 2 },
+  { name: 'Svarta fälgar', color: 0x0a0a0a, level: 5 }, // darker than the tyre (0x242424), or the rim disappears into it
 ];

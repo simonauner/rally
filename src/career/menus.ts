@@ -22,6 +22,7 @@ import {
   sponsorsOf,
   buyCar,
   buyPaint,
+  fitRims,
   isWorks,
   buyUpgrade,
   PAINTS,
@@ -99,7 +100,7 @@ import {
   type Count,
   type RunEvent,
 } from "./achievements";
-import { carLevel, LEVEL_PAINTS, levelProgress, MAX_LEVEL, statsOf } from "./levels";
+import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, statsOf } from "./levels";
 import {
   loadCareer,
   loadChampionship,
@@ -126,7 +127,7 @@ function awardNotices(awards: Award[]): Notice[] {
     .map((a) => ({
       html: `${t(`${a.car} nådde nivå ${a.level}!`, `The ${a.car} reached level ${a.level}!`)} <span class="ahead">+${formatMoney(a.prize)}</span>${
         LEVEL_PAINTS.some((p) => p.level === a.level) && !isWorks(a.car) ? ` ${t("Ny lack i garaget.", "A new paint in the garage.")}` : ""
-      }`,
+      }${LEVEL_RIMS.some((r) => r.level === a.level) ? ` ${t("Nya fälgar i garaget.", "New rims in the garage.")}` : ""}`,
       garage: a.car,
     }));
   const met = awards.flatMap((a) => (a.kind === "achievement" ? (achievementById(a.id) ?? []) : []));
@@ -205,6 +206,9 @@ function ownedModels(career: CareerState): CarModel[] {
     // Read when the car is built, like the upgrades, so a new paint shows up immediately.
     get paint() {
       return loadCareer().career.garage[nameOf(m)]?.paint ?? m.paint;
+    },
+    get rims() {
+      return loadCareer().career.garage[nameOf(m)]?.rims;
     },
   }));
 }
@@ -836,12 +840,18 @@ async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
                 value: "paint",
               },
             ]),
+        {
+          label: t("Fälgar", "Rims"),
+          detail: tn(LEVEL_RIMS.find((r) => r.color === career.garage[car]?.rims)?.name ?? t("fabriksfälgar", "factory rims")),
+          value: "rims",
+        },
         { label: t("← Tillbaka", "← Back"), value: "" },
       ],
       cancel: "",
     });
     if (!group) return;
     if (group === "paint") await paints(model, preview);
+    else if (group === "rims") await rims(model, preview);
     else await parts(model, group, preview);
   }
 }
@@ -980,6 +990,50 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
       p.price,
       `<div class="ahead">${car} ${t("har nu", "now has")} ${tn(p.name).toLowerCase()}.</div>`,
     );
+  }
+}
+
+/** The car's rims: earned by its level (LEVEL_RIMS), free. The highlighted choice is shown on the turntable. */
+async function rims(model: CarModel, preview: (m: CarModel) => void) {
+  const car = nameOf(model);
+  let message = "";
+  let chosen: number | undefined;
+  for (;;) {
+    const career = loadCareer().career;
+    const current = career.garage[car]?.rims ?? null;
+    const level = carLevel(career.cars?.[car]);
+    const choices: { name: string; color: number | null; level?: number }[] = [{ name: t("Fabriksfälgar", "Factory rims"), color: null }, ...LEVEL_RIMS];
+    const pick = await showMenu<number>({
+      title: t("Fälgar", "Rims"),
+      initial: chosen ?? choices.findIndex((r) => r.color === current),
+      onSelect: (v) => preview(v >= 0 ? { ...model, rims: choices[v]!.color ?? undefined } : model),
+      subtitle: car,
+      side: true,
+      body: message,
+      items: [
+        ...choices.map((r, i) => ({
+          label: (r.color === null ? "" : swatch(r.color)) + tn(r.name),
+          detail:
+            r.color === current
+              ? t("monterade", "fitted")
+              : r.level && level < r.level
+                ? `${LOCK_ICON} ${t("nivå", "level")} ${r.level}`
+                : r.level
+                  ? `${t("nivå", "level")} ${r.level} · ${t("gratis", "free")}`
+                  : t("gratis", "free"),
+          value: i,
+          denied: () => !!r.level && level < r.level && t(`Fälgarna låses upp när bilen når nivå ${r.level}.`, `The rims unlock when the car reaches level ${r.level}.`),
+        })),
+        { label: t("← Tillbaka", "← Back"), value: -1 },
+      ],
+      cancel: -1,
+    });
+    if (pick < 0) return preview(model);
+    chosen = pick;
+    const r = choices[pick]!;
+    const result = fitRims(career, car, r.color);
+    if (typeof result === "object") commit(result);
+    message = buyMessage(result, 0, `<div class="ahead">${car} ${t("har nu", "now has")} ${tn(r.name).toLowerCase()}.</div>`);
   }
 }
 

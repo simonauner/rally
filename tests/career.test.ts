@@ -1,5 +1,5 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
-import { applyUpgrades, buyCar, CAR_PRICES, buyPaint, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
+import { applyUpgrades, buyCar, CAR_PRICES, buyPaint, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
 import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, unlockSteps, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
@@ -16,7 +16,7 @@ import { Stage, START_S } from '../src/physics/stage';
 import { stageTargets } from '../src/career/career';
 import { isDriverName, weekEnd, weekOf, type CareerState, type HistoryEntry } from '../src/account/protocol';
 import { ACHIEVEMENTS, addedDamage, catchUp, championshipEvent, drivetrainOf, levelPrize, recordChampionship, recordRun, seeded, unlockAll, withCount } from '../src/career/achievements';
-import { carLevel, LEVEL_KM, LEVEL_PAINTS, levelProgress, MAX_LEVEL, NO_STATS } from '../src/career/levels';
+import { carLevel, LEVEL_KM, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, NO_STATS } from '../src/career/levels';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 
 let failures = 0;
@@ -636,6 +636,20 @@ const CAR = 'Kvarn 240 GL';
   const painted = buyPaint(high, CAR, paint.color);
   const works = { ...high, garage: { ...high.garage, 'Henry 2.0 4x4 Rally': { upgrades: {} } }, cars: { 'Henry 2.0 4x4 Rally': { ...NO_STATS, m: 1e9 } } };
   check('levels: a level paint is free once reached', buyPaint(low, CAR, paint.color) === 'unknown' && typeof painted === 'object' && painted.money === high.money && painted.garage[CAR]!.paint === paint.color && buyPaint(works, 'Henry 2.0 4x4 Rally', paint.color) === 'unknown', paint.name);
+
+  // Level rims: free once the level is reached, on works cars too; null goes back to the factory rims.
+  const black = LEVEL_RIMS.at(-1)!;
+  const veteran = { ...high, cars: { [CAR]: { ...NO_STATS, m: LEVEL_KM[black.level - 1]! * 1000 } } };
+  const fitted = fitRims(veteran, CAR, black.color) as typeof c;
+  const worksRims = fitRims(works, 'Henry 2.0 4x4 Rally', black.color);
+  const factoryRims = fitRims(fitted, CAR, null) as typeof c;
+  check(
+    'levels: level rims are free once reached, works cars too',
+    fitRims(high, CAR, black.color) === 'unknown' && fitRims(veteran, CAR, 0x123456) === 'unknown' && fitted.money === veteran.money && fitted.garage[CAR]!.rims === black.color && isCareerState(fitted) &&
+      fitRims(fitted, CAR, black.color) === 'maxed' && typeof worksRims === 'object' && worksRims.garage['Henry 2.0 4x4 Rally']!.rims === black.color && !('rims' in factoryRims.garage[CAR]!),
+    black.name,
+  );
+  check('levels: rims sanitized', [-1, 0x1000000, 1.5, '#000'].every((rims) => !isCareerState({ ...c, garage: { [CAR]: { upgrades: {}, rims } } })), 'rejected');
 }
 
 // Achievements: from the career's state, from a championship as it ends, and retroactively from an old career.

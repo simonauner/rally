@@ -168,6 +168,8 @@ export const EN_NAMES: Record<string, string> = {
   Grafit: 'Graphite',
   Silverpil: 'Silver arrow',
   Mästarpurpur: 'Champion purple',
+  'Vita fälgar': 'White rims',
+  'Svarta fälgar': 'Black rims',
   // Achievements, saved in the history as "Prestation: <name>", or "Prestationer" for several at once.
   Prestationer: 'Achievements',
   'Hundra kilometer': 'A hundred kilometres',

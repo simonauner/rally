@@ -479,8 +479,9 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   - *Levels:* a car's level follows from its distance (`LEVEL_KM`: 0, 20, 60, 120, 200 and 300 km for levels 1–6) and
     is never saved. Each level pays 500 kr × the level, doubled in class 2 (`levelPrize`). The garage shows a plaque
     with the level, a bar to the next one, the distance, stages, medals and clean stages. Levels 3, 4 and 6 earn a
-    paint each (`LEVEL_PAINTS`), free in the garage's Lack menu; a works car can't be repainted, so it gets the plaque
-    and the money.
+    paint each (`LEVEL_PAINTS`), free in the garage's Lack menu; a works car can't be repainted. Levels 2 and 5 earn
+    white and black rims on every car (`LEVEL_RIMS`, `fitRims`), free in the Fälgar menu: `CarModel.rims` recolours
+    the wheel's commonest material besides the tyre (`rimFace` in `src/render/carMesh.ts`).
   - *Achievements:* 26 goals in `ACHIEVEMENTS` (distance, gold times, clean stages and championships, championship
     wins per class and on hard, cars owned, a championship with each drivetrain, a car at the top level, weekly
     challenges and their podium, a party championship, class 2 won with front-wheel drive and hard won with a class 1
