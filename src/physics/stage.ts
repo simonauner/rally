@@ -392,8 +392,24 @@ export class Stage extends World {
       for (let i = Math.max(0, Math.round(lm.from)); i <= Math.min(xs.length - 1, Math.round(lm.to)); i++) if (a[i]! < 0 || this.landmarks[a[i]!]!.kind !== 'lake') a[i] = k;
       if (lm.kind === 'lake') {
         let y = Infinity;
-        for (let i = Math.max(0, Math.round(lm.from)); i <= Math.min(xs.length - 1, Math.round(lm.to)); i++) y = Math.min(y, ys[i]!);
-        this.lakeLevel.set(lm, y - 1.2);
+        // The laser heights are flat over water, so the most common height (to 0.1 m) out in the lake's band is its
+        // surface, often metres below the road. The water lies just above it, so it doesn't float over the real shore.
+        const seen = new Map<number, number>();
+        let n = 0;
+        for (let i = Math.max(0, Math.round(lm.from)); i <= Math.min(xs.length - 1, Math.round(lm.to)); i++) {
+          y = Math.min(y, ys[i]!);
+          if (i % 4) continue;
+          const p = this.poseAt(i * SAMPLE_STEP);
+          for (const off of [40, 80, 120, 160]) {
+            const g = this.realGround(p.x + Math.cos(p.heading) * off * lm.side, p.z - Math.sin(p.heading) * off * lm.side, off, i * SAMPLE_STEP);
+            if (g === null) continue;
+            const k = Math.round(g * 10);
+            seen.set(k, (seen.get(k) ?? 0) + 1);
+            n++;
+          }
+        }
+        const [k, c] = [...seen].reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0]);
+        this.lakeLevel.set(lm, Math.min(y - 1.2, c > 0 && c >= n / 4 ? k / 10 + 0.3 : Infinity));
       }
     });
     for (const lm of this.landmarks) {
