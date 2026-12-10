@@ -52,9 +52,14 @@ export const unlockedStageCount = (career: CareerState) =>
  * Picks a stage in two steps: first the championship it belongs to, then the stage, with the best time per
  * stage. `extra` adds text after the time. Null = Tillbaka from the first step.
  * Stages in championships not yet unlocked in the career are shown locked. A won championship also lists its
- * whole special stages, all its parts in one run.
+ * whole special stages, all its parts in one run. `browse`, if given, picks among the championship's stages instead of
+ * the list (Enstaka lopp's screen with the leaderboards, stageBoardMenu); its null goes back to the championships.
  */
-export async function pickStage(title: string, extra?: (s: StageDef) => string): Promise<StageDef | null> {
+export async function pickStage(
+  title: string,
+  extra?: (s: StageDef) => string,
+  browse?: (champ: ChampionshipDef, stages: StageDef[]) => Promise<StageDef | null>,
+): Promise<StageDef | null> {
   const career = loadCareer().career;
   // The stage images are fetched right away, so they show immediately when you enter a championship.
   for (const s of STAGES) {
@@ -80,6 +85,11 @@ export async function pickStage(title: string, extra?: (s: StageDef) => string):
     if (!group) return null;
     const champ = group.c;
     if (!championshipUnlocked(career, champ)) continue;
+    if (browse) {
+      const picked = await browse(champ, group.legs.flatMap((leg) => [...STAGES, ...FULL_STAGES].filter((x) => x.name === leg)));
+      if (picked) return picked;
+      continue;
+    }
     const name = await showMenu<string>({
       title: tn(champ.name),
       side: true,

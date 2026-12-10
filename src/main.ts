@@ -33,7 +33,11 @@ import { weekOf } from './account/protocol';
 import { partyMenu, type PartyLaunch } from './party/menus';
 import { GO_MS, HOLD, PartyRace } from './party/race';
 import { COUNTDOWN_MS } from './party/protocol';
-import { weeklyBoard, type WeeklyResult } from './account/sync';
+import { boardGhost, weeklyBoard, type WeeklyResult } from './account/sync';
+import type { BoardGhost } from './account/protocol';
+import { ghostChoice, submitRun, type Submitted } from './board';
+import { boardKey } from './career/board';
+import { BOARD_RESULT_PENDING, showBoardResult } from './boardMenu';
 import { forcedLightning, forcedWeather, isTyre, mountLightBar, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
 import { aheadOnRoad, CHAMPIONSHIPS, championshipById, championshipUnlocked, hasWon, legWeather, type CarDamage, type ChampionshipProgress } from './career/championship';
@@ -562,8 +566,30 @@ async function main() {
   const codriver = new CoDriver();
   // The whole special stages record at 10 Hz, so a slow 25 km run still fits the account's value limit.
   const recorder = new GhostRecorder(stageDef.legs ? 10 : 20);
-  const ghostMesh = buildGhostMesh(car.params);
+  let ghostMesh = buildGhostMesh(car.params);
   scene.add(ghostMesh);
+  /**
+   * A single stage in the career races the ghost chosen on its screen: the own best, or a run from the stage's
+   * leaderboard in the car's class (null until fetched, and when there is none: then the own best).
+   */
+  const rivalChoice = careerMode && !champ && !weekly ? ghostChoice() : 'own';
+  let rival: BoardGhost | null = null;
+  const fetchRival = () => {
+    const key = boardKey(stage.def, tier);
+    return rivalChoice === 'own' || !key ? Promise.resolve(null) : boardGhost({ key, ahead: rivalChoice === 'ahead', time: best?.time });
+  };
+  /** Races `g` from now on, in the shape of its own car. */
+  const setRival = (g: BoardGhost | null) => {
+    rival = g;
+    const params = (g && CARS.find((m) => m.make().name === g.car)?.make()) ?? car.params;
+    scene.remove(ghostMesh);
+    ghostMesh = buildGhostMesh(params);
+    scene.add(ghostMesh);
+  };
+  /** Whether this run counts for the stage's leaderboard: never in free drive, whose tuning panel changes the car. */
+  const counts = (careerMode || !!champ || !!weekly || !!party) && !stage.def.id;
+  /** What became of the latest run on the leaderboard, for the finish screen. */
+  let submitted: Promise<Submitted> | null = null;
   // In a party the friends are the ghosts; the own record's ghost is still a G away.
   let showGhost = !party;
   const leadersEl = document.getElementById('leaders')!;
@@ -827,6 +853,8 @@ async function main() {
   const restart = () => {
     // A better record may have come from another device since the last run.
     best = loadRecord(stage.def, tier);
+    // Beaten the one just ahead: the next one up, once it has come and if the run hasn't started.
+    if (rivalChoice === 'ahead' && rival && best && best.time < rival.time) void fetchRival().then((g) => g && timer.state === 'ready' && setRival(g));
     repair();
     place(spawns.start!, true);
   };
@@ -922,13 +950,14 @@ async function main() {
     const finishMenu = showMenu<'again' | 'menu'>({
       title: t('Mål', 'Finish'),
       side: true,
-      body: resultHtml(timer, previousBest) + prizeHtml + (weeklyResult ? RUN_RESULT_PENDING : ''),
+      body: resultHtml(timer, previousBest) + prizeHtml + (weeklyResult ? RUN_RESULT_PENDING : submitted ? BOARD_RESULT_PENDING : ''),
       items: [
         { label: t('Kör igen', 'Drive again'), value: 'again' },
         { label: t('Huvudmeny', 'Main menu'), value: 'menu' },
       ],
     });
     if (weeklyResult) showRunResult(document.querySelector('#menu .body'), weeklyResult, timer.time);
+    else if (submitted) showBoardResult(document.querySelector('#menu .body'), submitted);
     const c = await finishMenu;
     if (c === 'menu') return goToMainMenu();
     restart();
@@ -1004,6 +1033,12 @@ async function main() {
     paused = false;
   };
 
+  // The leaderboard's ghost before the start, so it is there from the countdown; the own one if it takes too long.
+  if (rivalChoice !== 'own') {
+    await loading.status(t('Hämtar ghosten…', 'Fetching the ghost…'));
+    const g = await Promise.race([fetchRival(), new Promise<null>((r) => setTimeout(() => r(null), 8000))]);
+    if (g) setRival(g);
+  }
   // The first frame compiles shaders, which can take a while.
   await loading.status(t('Förbereder grafiken…', 'Preparing the graphics…'));
   let acc = 0;
@@ -1108,7 +1143,9 @@ async function main() {
       if (weekly) weeklyResult = weeklyBoard({ week: weekly.week, time: timer.time, name: loadCareer().career.driver, trace: traceOf(recorder.data()) });
       // The weekly challenge and Party add to the car's experience too; every stage starts with the car intact.
       if (weekly || party) void recordOutside({ mode: weekly ? 'weekly' : 'party', stage: stage.def.name, car: car.params.name, time: timer.time, before: null, after: damageAtFinish });
-      if (!best || timer.time < best.time) {
+      const record = !best || timer.time < best.time;
+      if (counts) submitted = submitRun(stage.def, tier, { time: timer.time, splits: [...timer.splits], car: car.params.name, ghost: recorder.data() }, record);
+      if (record) {
         best = { time: timer.time, splits: [...timer.splits], ghost: recorder.data(), car: car.params.name };
         saveRecord(stage.def, tier, best);
         void syncNow();
@@ -1146,11 +1183,12 @@ async function main() {
     precipitation?.update(frameDt, camera.position, now / 1000);
     barrierMeshes.update();
     // The ghost waits at the start line before the start and disappears once you've finished.
+    const ghost = rival?.ghost ?? best?.ghost;
     ghostMesh.visible =
       showGhost &&
-      !!best?.ghost &&
+      !!ghost &&
       timer.state !== 'finished' &&
-      sampleGhost(best.ghost, timer.state === 'running' ? timer.time : 0, ghostMesh.position, ghostMesh.quaternion);
+      sampleGhost(ghost, timer.state === 'running' ? timer.time : 0, ghostMesh.position, ghostMesh.quaternion);
     debug.lines.visible = view.vectors;
     debug.update(car);
     updateCamera(frameDt);
@@ -1168,7 +1206,7 @@ async function main() {
     sun.target.position.copy(car.pos);
     hud.update(car, input, CAMERAS[camMode]!);
     hud.showDrivingHud(!finishShown);
-    if (!stage.def.loop) hud.updateTimer(timer, best, field, race?.leaderSplits);
+    if (!stage.def.loop) hud.updateTimer(timer, best, field, race?.leaderSplits ?? rival?.splits, rival);
     const along = stage.project(car.pos.x, car.pos.z).s;
     sound.crowd(stage.crowdAt(along));
     race?.update(car, along);

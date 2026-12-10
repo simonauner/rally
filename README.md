@@ -408,10 +408,28 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   with a public driver name). After the week the placing pays out once to the career: 10 000 / 7 000 / 5 000 kr for
   the podium, 3 000 kr for the top ten and 1 500 kr for taking part; taking part and the podium also count towards
   achievements (see below). Needs the sync server.
-  Each run is sent with a trace (`traceOf`: x and z in decimetres at 4 Hz as differences, about 5 kB), which the
+  Each run is sent with a trace (`traceOf`: x and z in decimetres at 4 Hz as differences, about 5 kB, from the ghost
+  frames nearest each sample's time, so a 10 Hz ghost gives the same rate), which the
   server checks before it counts (`checkRun`): no faster than 50 % of the class's gold time (`MIN_SHARE`), a trace as long as the
   time that stays by the road from start to finish without advancing faster than 70 m/s, and at most one run per
   account every 20 s. A made-up trace at a believable pace still passes; replaying the inputs would be next.
+
+- **Stage leaderboards** (`src/career/board.ts`, `src/board.ts`, `src/boardMenu.ts`): every game stage has a
+  leaderboard per car class, under the same key as the stage record (`recordKey`), in the `Board` Durable Object in
+  `sync/` (one per key, a row per account with its best time, car, splits and ghost). Enstaka lopp picks a
+  championship and then shows its stages one at a time as Se etapper does, with arrows between them, the stage's own
+  bests and medal times, the leaderboard of a class (Topplista changes class once class 2 is unlocked) and the map.
+  There the player picks the driver name the leaderboards show (the same as the weekly challenge's and Party's) and
+  which ghost to race (Ghost: their own best, the run just faster than theirs on the leaderboard, or the fastest),
+  kept in this browser. A leaderboard ghost is fetched while the stage loads, drawn in the shape of its own car, and
+  the splits are compared with its; after a run that beats it, Kör igen fetches the next one up.
+  Every finished run in the career counts (single stages, championship stages, the weekly challenge and Party), but
+  never free drive, whose tuning panel changes the car. A run is sent with its ghost (`checkBoardRun`: the name, a car
+  of the board's class, the splits, then `checkRun` on the ghost's own path, so the ghost others race is the run that
+  was checked), at most one per account and board every 20 s, and only if faster than the account's time there. A
+  record that cannot go yet (no driver name, the server unreachable, a reload in the middle) waits in this browser
+  (`rally.board.pending`) and goes once a name is picked or a stage screen opens, if it is still the stage's record;
+  records set before the leaderboards existed are not sent, since some may be from free drive. Needs the sync server.
 
 - **Party**: friends drive the same stage or championship at the same time and see each other as
   ghosts. A room is the `Room` Durable Object in `sync/`, one per five-letter code, reached as a WebSocket on

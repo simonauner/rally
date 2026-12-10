@@ -10,10 +10,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CustomStage } from '../src/custom/protocol';
-import { newSecret, recordKey, weekOf, type AccountData, type Stamped, type SyncResponse, type WeeklyResponse } from '../src/account/protocol';
+import { newSecret, recordKey, weekOf, type AccountData, type BoardGhost, type BoardResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../src/account/protocol';
 import { stageTargets, tierOf } from '../src/career/career';
 import { traceOf, weeklyChallenge } from '../src/career/weekly';
-import { Stage, START_S } from '../src/physics/stage';
+import { Stage, stageByName, START_S } from '../src/physics/stage';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail: string) {
@@ -142,6 +142,48 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
   await new Promise((r) => setTimeout(r, 20_500));
   const slower = await post<WeeklyResponse>('/v1/weekly', secret, run(gold * 1.2));
   check('weekly: the best time stays', slower.status === 200 && slower.body.you?.time === best.time && slower.body.top.length === 1, `${slower.status}, ${slower.body.you?.time?.toFixed(1)} s after a slower run`);
+}
+
+// 3b. The stage leaderboards, with their ghosts. From addresses of their own, so they don't count against the other tests' limit.
+{
+  let ip = 0;
+  const call = async <T>(path: string, secret: string, body: unknown) => {
+    const res = await fetch(`${url}${path}`, { method: 'POST', headers: { 'CF-Connecting-IP': `203.0.113.${ip++ % 250}`, Authorization: `Bearer ${secret}` }, body: JSON.stringify(body) });
+    return { status: res.status, body: (await res.json()) as T & { error?: string } };
+  };
+  const stage = stageByName('Grinsbol')!;
+  const road = new Stage(stage);
+  const gold = stageTargets(stage.name, 1)![0];
+  const key = recordKey(stage, 1);
+  const run = (time: number, name: string, car = 'Kvarn 240 GL') => {
+    const pace = (road.finish - START_S) / time;
+    const frames: number[] = [];
+    for (let t = 0; t <= time; t += 1 / 20) {
+      const i = Math.min(road.xs.length - 1, Math.round(START_S + pace * t));
+      frames.push(road.xs[i]!, 0, road.zs[i]!, 0, 0, 0, 1);
+    }
+    return { name, time, splits: [time / 2], car, ghost: { hz: 20, frames } };
+  };
+  const [slow, fast] = [newSecret(), newSecret()];
+  const unknown = await call<BoardResponse>('/v1/board', slow, { key: 'best:Grinsbol:99:1.0.0' });
+  check('board: unknown stage', unknown.status === 404 && unknown.body.error === 'unknown-stage', `${unknown.status} ${unknown.body.error}`);
+  const first = await call<BoardResponse>('/v1/board', slow, { key, run: run(gold * 1.2, 'Långsam') });
+  check('board: run stored', first.status === 200 && first.body.you?.place === 1 && first.body.count === 1 && first.body.top[0]?.car === 'Kvarn 240 GL', `${first.status}, ${JSON.stringify(first.body.you ?? first.body.error)}`);
+  const wrongClass = await call<BoardResponse>('/v1/board', fast, { key, run: run(gold * 1.1, 'Snabb', 'Kaze 1.8 R') });
+  check('board: a car of another class is refused', wrongClass.status === 400 && wrongClass.body.error === 'bad-run', `${wrongClass.status} ${wrongClass.body.error}`);
+  const second = await call<BoardResponse>('/v1/board', fast, { key, run: run(gold * 1.1, 'Snabb') });
+  check('board: a faster driver leads', second.status === 200 && second.body.you?.place === 1 && second.body.count === 2 && second.body.top.map((e) => e.name).join() === 'Snabb,Långsam', `${second.status}, ${second.body.top?.map((e) => e.name).join()}`);
+  const again = await call<BoardResponse>('/v1/board', fast, { key, run: run(gold * 1.05, 'Snabb') });
+  check('board: not too often', again.status === 429 && again.body.error === 'too-often', `${again.status} ${again.body.error}`);
+  const top = await call<{ ghost: BoardGhost | null }>('/v1/board/ghost', slow, { key });
+  const ahead = await call<{ ghost: BoardGhost | null }>('/v1/board/ghost', slow, { key, ahead: true });
+  const leader = await call<{ ghost: BoardGhost | null }>('/v1/board/ghost', fast, { key, ahead: true });
+  const stranger = await call<{ ghost: BoardGhost | null }>('/v1/board/ghost', newSecret(), { key, ahead: true, time: gold * 1.15 });
+  check(
+    'board: ghosts',
+    top.body.ghost?.name === 'Snabb' && top.body.ghost.ghost.frames.length === run(gold * 1.1, '').ghost.frames.length && top.body.ghost.splits.length === 1 && ahead.body.ghost?.name === 'Snabb' && leader.body.ghost === null && stranger.body.ghost?.name === 'Snabb',
+    `top ${top.body.ghost?.name}, ahead of the slow ${ahead.body.ghost?.name}, ahead of the leader ${leader.body.ghost}, ahead of ${(gold * 1.15).toFixed(0)} s ${stranger.body.ghost?.name}`,
+  );
 }
 
 // 4. Own stages: the day's quota, build tickets and the map data proxy's checks, saving, sharing, listing and

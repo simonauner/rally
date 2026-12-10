@@ -1,0 +1,112 @@
+/**
+ * The stage leaderboards in the browser: runs that count are sent to the board of their stage and car class, and a
+ * ghost from the board can be raced instead of the own one. Free drive never counts, since its tuning panel changes
+ * the car. A run without a driver name, or one the server could not take just then, waits here as long as it is still
+ * the stage's own record, and is sent once there is a name (askName) or the next time a stage screen opens.
+ */
+
+import { syncAvailable, stageBoard, type BoardResult } from './account/sync';
+import type { BoardResponse, BoardRun } from './account/protocol';
+import { boardKey } from './career/board';
+import type { Tier } from './career/career';
+import { loadCareer } from './career/store';
+import { stageByName, type StageDef } from './physics/stage';
+import { loadRecord } from './records';
+
+/** Which ghost to race on a single stage: the own best, the run just faster than it on the leaderboard, or the fastest. */
+export type GhostChoice = 'own' | 'ahead' | 'top';
+export const GHOST_CHOICES: GhostChoice[] = ['own', 'ahead', 'top'];
+
+const CHOICE_KEY = 'rally.ghostChoice';
+/** Per leaderboard key, the account's time there as last seen, so a slower run is not sent. */
+const SENT_KEY = 'rally.board.sent';
+/** Per leaderboard key, a record waiting to be sent: the stage, the class and the record's time. */
+const PENDING_KEY = 'rally.board.pending';
+
+type Pending = Record<string, { stage: string; tier: Tier; time: number }>;
+
+function read<T>(key: string, fallback: T): T {
+  try {
+    return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function write(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Private mode or full storage: it lasts this session only.
+  }
+}
+
+/** The ghost chosen for single stages; always the own one without a sync server. */
+export function ghostChoice(): GhostChoice {
+  const c = read<string>(CHOICE_KEY, 'own');
+  return syncAvailable && GHOST_CHOICES.includes(c as GhostChoice) ? (c as GhostChoice) : 'own';
+}
+
+export const setGhostChoice = (c: GhostChoice) => write(CHOICE_KEY, c);
+
+/** Remembers the account's time on a board just read, so slower runs need not be sent. */
+export function noteBoard(key: string, board: BoardResponse) {
+  const sent = read<Record<string, number>>(SENT_KEY, {});
+  if (board.you && sent[key] !== board.you.time) write(SENT_KEY, { ...sent, [key]: board.you.time });
+}
+
+function setPending(key: string, entry: Pending[string] | null) {
+  const { [key]: _, ...rest } = read<Pending>(PENDING_KEY, {});
+  write(PENDING_KEY, entry ? { ...rest, [key]: entry } : rest);
+}
+
+/** What became of a run for the leaderboard: the board after it, 'no-name' when it waits for a driver name, or null when not sent. */
+export type Submitted = BoardResult | 'no-name' | null;
+
+/**
+ * Sends a run that counts to its stage's leaderboard. `record` says it is also the stage's own record now, so it can
+ * wait and be sent later if it cannot go now. A run no faster than the account's time on the board is not sent, but
+ * the board is still read for the finish screen.
+ */
+export async function submitRun(stage: StageDef, tier: Tier, run: Omit<BoardRun, 'name'>, record: boolean): Promise<Submitted> {
+  const key = boardKey(stage, tier);
+  if (!key || !syncAvailable) return null;
+  const sent = read<Record<string, number>>(SENT_KEY, {})[key];
+  if (sent !== undefined && sent <= run.time) {
+    const result = await stageBoard({ key });
+    if ('board' in result) noteBoard(key, result.board);
+    return result;
+  }
+  // Marked as waiting before it is sent, so a run whose sending a reload cuts off (a championship's next stage) goes later.
+  if (record) setPending(key, { stage: stage.name, tier, time: run.time });
+  const name = loadCareer().career.driver;
+  if (!name) return 'no-name';
+  const result = await stageBoard({ key, run: { ...run, name } });
+  if ('board' in result) noteBoard(key, result.board);
+  // The record taken or refused for good; otherwise it waits. Another run leaves a waiting record as it is.
+  if (record && (!('error' in result) || (result.error !== 'failed' && result.error !== 'too-often'))) setPending(key, null);
+  return result;
+}
+
+let flushing: Promise<void> | null = null;
+
+/** Sends the records waiting for a name or the server, if they are still the stage's own records. Never rejects. */
+export function flushPending(): Promise<void> {
+  return (flushing ??= (async () => {
+    try {
+      if (!syncAvailable || !loadCareer().career.driver) return;
+      for (const [key, p] of Object.entries(read<Pending>(PENDING_KEY, {}))) {
+        const stage = stageByName(p.stage);
+        const r = stage && loadRecord(stage, p.tier);
+        // Beaten since by a run that does not count, e.g. in free drive, or from another stage version.
+        if (!stage || boardKey(stage, p.tier) !== key || !r?.ghost || !r.car || r.time !== p.time) {
+          setPending(key, null);
+          continue;
+        }
+        await submitRun(stage, p.tier, { time: r.time, splits: r.splits, car: r.car, ghost: r.ghost }, true);
+      }
+    } finally {
+      flushing = null;
+    }
+  })());
+}

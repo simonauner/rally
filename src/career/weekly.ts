@@ -9,7 +9,7 @@ import { hashText, mix, rng } from '../physics/rng';
 import { STAGE_CORRIDOR, STAGES, type StageDef } from '../physics/stage';
 import { rollWeather, type Weather } from '../physics/weather';
 import type { GhostData } from '../physics/ghost';
-import { currentCarName, logged, stageTargets, tierOf } from './career';
+import { currentCarName, logged, stageTargets, type Tier } from './career';
 
 export interface WeeklyChallenge {
   week: number;
@@ -118,13 +118,15 @@ export const MIN_SHARE = 0.5;
 /** The most the trace may advance along the road per second (m/s), well above any car's top speed. */
 const MAX_PACE = 70;
 
-/** The run's path for the server: x and z in decimetres at TRACE_HZ, each as the change from the sample before. */
+/**
+ * The run's path for the server: x and z in decimetres at TRACE_HZ, each as the change from the sample before. The
+ * frame nearest each sample's time is taken, so a ghost recorded at 10 Hz (a whole special stage) gives the same rate.
+ */
 export function traceOf(ghost: GhostData): number[] {
-  const step = Math.max(1, Math.round(ghost.hz / TRACE_HZ));
   const out: number[] = [];
   let px = 0;
   let pz = 0;
-  for (let i = 0; i * 7 < ghost.frames.length; i += step) {
+  for (let k = 0, i = 0; (i = Math.round((k * ghost.hz) / TRACE_HZ)) * 7 < ghost.frames.length; k++) {
     const x = Math.round(ghost.frames[i * 7]! * 10);
     const z = Math.round(ghost.frames[i * 7 + 2]! * 10);
     out.push(x - px, z - pz);
@@ -143,16 +145,16 @@ export type RunVerdict = 'ok' | 'too-fast' | 'bad-trace';
  * shortcut: a trace made up from the stage's own points at a believable pace passes; validate inputs by
  * replaying the physics if that happens.
  */
-export function checkRun(c: WeeklyChallenge, time: number, trace: unknown): RunVerdict {
-  const gold = stageTargets(c.stage.name, tierOf(c.model.make().name))?.[0];
+export function checkRun(stage: StageDef, tier: Tier, time: number, trace: unknown): RunVerdict {
+  const gold = stageTargets(stage.name, tier)?.[0];
   if (gold !== undefined && time < gold * MIN_SHARE) return 'too-fast';
   if (!Array.isArray(trace) || trace.length % 2 || !trace.every((v) => Number.isInteger(v))) return 'bad-trace';
   const n = trace.length / 2;
   if (Math.abs(n - (Math.floor(time * TRACE_HZ) + 1)) > 2) return 'bad-trace';
-  const pts = c.stage.points;
+  const pts = stage.points;
   const along = [0];
   for (let i = 1; i < pts.length; i++) along.push(along[i - 1]! + Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z));
-  const finish = along.at(-1)! - (c.stage.runout ?? 80);
+  const finish = along.at(-1)! - (stage.runout ?? 80);
   let x = 0;
   let z = 0;
   let seg = 0;

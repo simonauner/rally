@@ -13,6 +13,7 @@ import { CHAMPIONSHIP_IMAGES } from "../images";
 import { CARS, type CarModel } from "../physics/params";
 import { stageByName, type StageDef } from "../physics/stage";
 import { pickStage, stagePreviewHtml, stageTitle, unlockedStageCount } from "../stageMenu";
+import { stageBoardMenu } from "../boardMenu";
 import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
 import { forcedWeather, pickSetting, pickTyre } from "../tyreMenu";
@@ -432,13 +433,18 @@ export async function careerMenu(
     message = "";
     if (c === "back") return null;
     if (c === "stage") {
-      const stage = await pickStage(t("Enstaka lopp", "Single stage"), (s) => {
+      const gold = (s: StageDef) => {
         const one = stageTargets(s.name);
         const two = tierUnlocked(career, 2) && stageTargets(s.name, 2);
         return one
           ? `${t("guld under", "gold under")} ${one[0]} s${two ? t(`, i klass 2 under ${two[0]} s`, `, in class 2 under ${two[0]} s`) : ""}`
           : "";
-      });
+      };
+      // A championship's stages one at a time with their leaderboards; the medal times as a line of their own.
+      const tiers = ([1, 2] as const).filter((k) => tierUnlocked(career, k));
+      const stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages) =>
+        stageBoardMenu(champ, stages, tiers, scenery, (s) => gold(s).replace(/^./, (x) => x.toUpperCase())),
+      );
       if (stage) {
         // Tyres after the car, with the car still at the start line behind them; Back from the tyres goes to the car picker.
         const weather = forcedWeather() ?? rollWeather(stage, Math.random());

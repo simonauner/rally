@@ -224,11 +224,14 @@ export class Hud {
    * in the championship, with their times on the stage. splitRef is what the splits are compared with: the record,
    * or in a party the leader's splits.
    */
-  updateTimer(timer: StageTimer, best: StageRecord | null, field: RoadTime[] = [], splitRef = best?.splits ?? []) {
+  /** `rival` is a ghost from the leaderboard being raced; the splits are then compared with its. */
+  updateTimer(timer: StageTimer, best: StageRecord | null, field: RoadTime[] = [], splitRef = best?.splits ?? [], rival?: { name: string; time: number } | null) {
     const splits = timer.splits.map((t, i) => `M${i + 1} ${formatTime(t)}${formatDelta(t, splitRef[i])}`).join(' · ');
     let html: string;
     if (timer.state === 'ready') {
-      html = `${t('Kör över startlinjen', 'Cross the start line')}${best ? `<br/>${t('Bästa', 'Best')} ${formatTime(best.time)}` : ''}${fieldHtml(timer, best, field)}`;
+      // The name passed isDriverName on the server, so it holds no HTML.
+      const ghost = rival ? `<br/>Ghost: ${rival.name.replace(/[<>&"]/g, '')} ${formatTime(rival.time)}` : '';
+      html = `${t('Kör över startlinjen', 'Cross the start line')}${best ? `<br/>${t('Bästa', 'Best')} ${formatTime(best.time)}` : ''}${ghost}${fieldHtml(timer, best, field)}`;
     } else if (timer.state === 'running') {
       html = `<div class="clock">${formatTime(timer.time)}</div>${splits}${fieldHtml(timer, best, field)}`;
     } else {
