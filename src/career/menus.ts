@@ -863,7 +863,8 @@ async function ongoingMenu(showCar: ShowCar): Promise<Launch | null> {
     true,
   );
   if (!left) return null;
-  const championship = { ...p, damage: repairCost(left.damage) === 0 ? null : left.damage };
+  // p is from before service, which saved the repairs paid there.
+  const championship = { ...p, damage: repairCost(left.damage) === 0 ? null : left.damage, repairs: loadChampionship()?.repairs };
   saveChampionship(championship);
   return left.later ? null : { ...launch, championship, weather: left.weather, tyre: left.tyre };
 }
@@ -1153,7 +1154,8 @@ export async function championshipLegDone(
     legWeather(p, times.length),
   );
   if (!left) return { prize: 0 };
-  saveChampionship(afterLeg(p, time, left.damage, repairCost(left.damage) === 0));
+  // p is from before service, which saved the repairs paid there.
+  saveChampionship({ ...afterLeg(p, time, left.damage, repairCost(left.damage) === 0), repairs: loadChampionship()?.repairs });
   return left.later ? { prize: 0 } : { tyre: left.tyre };
 }
 
@@ -1300,7 +1302,7 @@ async function beforeLeg(
       damage = fix.reduce(repairPart, damage);
       // Saved along with the money, so closing the page at service can't lose a paid repair.
       const progress = loadChampionship();
-      if (progress) saveChampionship({ ...progress, damage: repairCost(damage) === 0 ? null : damage });
+      if (progress) saveChampionship({ ...progress, damage: repairCost(damage) === 0 ? null : damage, repairs: (progress.repairs ?? 0) + price });
       room?.repair(fix.includes("body"), fix.includes("wheels"), fix.includes("lamps"));
       message = `<div class="ahead">${c === "all" ? t("Lagad", "Repaired") : `${t("Lagade", "Repaired")} ${PART_NAMES[c]}`} ${t("för", "for")} ${formatMoney(price)}.</div>`;
       continue;

@@ -125,6 +125,7 @@ const CAR = 'Kvarn 240 GL';
   const next = afterLeg(start, 91.2, crashed, false);
   const fixed = afterLeg(start, 91.2, crashed, true);
   check('championship: progress', isProgress(start) && isProgress(next) && next.leg === 1 && next.damage === crashed && fixed.damage === null && !isProgress({ ...next, leg: 4, times: [1, 2, 3, 4] }) && isProgress(afterLeg(start, 91.2, noLamp, false)) && !isProgress(afterLeg(start, 91.2, { ...noLamp, lamps: [2, 0] }, false)) && isProgress(afterLeg(start, 91.2, lost, false)) && !isProgress(afterLeg(start, 91.2, { ...lost, lost: [1] as unknown as string[] }, false)) && !isProgress({ ...start, id: 'okänt' }), `stage ${next.leg + 1}, times ${next.times.join()}`);
+  check('championship: repairs spent', isProgress({ ...start, repairs: 4500 }) && afterLeg({ ...start, repairs: 4500 }, 91.2, crashed, true).repairs === 4500 && !isProgress({ ...start, repairs: -1 }) && !isProgress({ ...start, repairs: 1.5 }), 'kept over a stage, only whole kronor');
 }
 
 // 6. Rivals: driving at gold pace fights for the podium, driving much faster than gold

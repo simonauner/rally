@@ -329,6 +329,8 @@ export interface ChampionshipProgress {
   rivals?: Rival[];
   /** The difficulty's pace (DIFFICULTY_PACE); missing in progress saved before it, meaning easy. */
   difficulty?: number;
+  /** Money spent on repairs at service so far (kr); missing = none. */
+  repairs?: number;
 }
 
 /** The field's pace per difficulty, as a factor on the championship's base pace (lower = faster). */
@@ -494,6 +496,7 @@ export function isProgress(value: unknown): value is ChampionshipProgress {
   if (p.rivals !== undefined && !(Array.isArray(p.rivals) && p.rivals.every((v) => isRival(v) && v.times.length === p.leg))) return false;
   if (p.seed !== undefined && !Number.isFinite(p.seed)) return false;
   if (p.difficulty !== undefined && !Object.values(DIFFICULTY_PACE).includes(p.difficulty as never)) return false;
+  if (p.repairs !== undefined && !(Number.isInteger(p.repairs) && p.repairs >= 0)) return false;
   if (p.damage === null) return true;
   const d = p.damage;
   const parts = d && d.body ? [d.body.front, d.body.rear, d.body.left, d.body.right, d.body.roof] : [];
