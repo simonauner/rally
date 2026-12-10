@@ -36,6 +36,25 @@ def part_roads():
 
 ROADS = part_roads()
 
+def join_rings(ways):
+    """A multipolygon's outer ways joined end to end into closed rings; pieces that never close are dropped.
+    Many lakes and bogs (and since 2026 most areas in some places) have their edge split over several ways."""
+    key = lambda g: (g['lat'], g['lon'])
+    ways = [list(w) for w in ways]; rings = []
+    while ways:
+        ring = ways.pop()
+        while key(ring[0]) != key(ring[-1]):
+            for i, w in enumerate(ways):
+                if key(w[0]) == key(ring[-1]): ring += w[1:]; break
+                if key(w[-1]) == key(ring[-1]): ring += w[-2::-1]; break
+            else: break
+            ways.pop(i)
+        if key(ring[0]) == key(ring[-1]): rings.append(ring)
+    return rings
+
+_p = lambda *ll: [{'lat': a, 'lon': b} for a, b in ll]
+assert join_rings([_p((0, 0), (0, 1)), _p((1, 1), (0, 1)), _p((1, 1), (0, 0)), _p((5, 5), (6, 6))]) == [_p((1, 1), (0, 0), (0, 1), (1, 1))]
+
 def stage(name):
     D = os.path.join(HERE, name); route = json.load(open(D + '/route.json'))
     parts = json.load(open(D + '/config.json'))['parts']
@@ -64,7 +83,7 @@ def stage(name):
     for e in feat:
         k = kind(e.get('tags', {}))
         if not k: continue
-        rings = [e['geometry']] if e['type'] == 'way' and e.get('geometry') else [mm['geometry'] for mm in e.get('members', []) if mm.get('role') == 'outer' and mm.get('geometry')]
+        rings = [e['geometry']] if e['type'] == 'way' and e.get('geometry') else join_rings([mm['geometry'] for mm in e.get('members', []) if mm.get('role') == 'outer' and mm.get('geometry')])
         for r in rings:
             if r[0] != r[-1]: continue
             pts = [m(g) for g in r]; xs = [p[0] for p in pts]; zs = [p[1] for p in pts]
