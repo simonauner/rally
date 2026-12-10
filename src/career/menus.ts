@@ -437,7 +437,7 @@ export async function careerMenu(
         const one = stageTargets(s.name);
         const two = tierUnlocked(career, 2) && stageTargets(s.name, 2);
         return one
-          ? `${t("guld under", "gold under")} ${one[0]} s${two ? t(`, i klass 2 under ${two[0]} s`, `, in class 2 under ${two[0]} s`) : ""}`
+          ? `${t("guld under", "gold under")} ${formatTime(one[0])}${two ? t(`, i klass 2 under ${formatTime(two[0])}`, `, in class 2 under ${formatTime(two[0])}`) : ""}`
           : "";
       };
       // A championship's stages one at a time with their leaderboards; the medal times as a line of their own.
