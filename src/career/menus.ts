@@ -361,7 +361,7 @@ export async function careerMenu(
       title: t("Karriär", "Career"),
       subtitle: cash(formatMoney(countFrom)),
       side: true,
-      body: `${trophyShelf(career)}${message ? `<div>${message}</div>` : ""}${
+      body: `${message ? `<div>${message}</div>` : ""}${
         firstCar
           ? `<div>${t("Du har ingen bil än. Köp din första hos bilhandlaren; det som blir över räcker till delar.", "You don't have a car yet. Buy your first one at the dealer; what's left over is enough for parts.")}</div>`
           : `<div>${t(
@@ -417,6 +417,8 @@ export async function careerMenu(
             ...(import.meta.env.DEV ? [{ label: t("Visa toast", "Show toast"), detail: "dev", value: "toast" }] : []),
             { label: t("← Tillbaka", "← Back"), value: "back" },
           ],
+      // The trophy cabinet in a wide panel of its own, beside the career's choices.
+      aside: firstCar ? undefined : trophyCabinet(career),
       cancel: "back",
       until: left,
     });
@@ -655,10 +657,19 @@ function championshipPrizesHtml(career: CareerState, def: ChampionshipDef) {
   return `<div class="section"><h2>${t("Prispengar", "Prize money")} <span class="chip">${DIFFICULTY_LABEL[settings.difficulty]}</span></h2>${won ? `<div class="note-line">${t(`Redan vunnet: prispengarna är ${REPEAT_PRIZE * 100} % av första gången.`, `Already won: the prize money is ${REPEAT_PRIZE * 100}% of the first time.`)}</div>` : ""}<div class="prize-cards">${prizeCard(prizes)}</div></div>`;
 }
 
-/** The won championships' trophies per difficulty, for the career overview. */
-function trophyShelf(career: CareerState) {
-  const won = CHAMPIONSHIPS.map((ch) => difficultyTrophies(career, ch)).filter(Boolean);
-  return won.length ? `<div class="trophies">${won.map((t) => `<span class="trophy-group">${t}</span>`).join("")}</div>` : "";
+/**
+ * The career overview's trophy cabinet: a compartment per championship with its name and a trophy per difficulty, the
+ * ones not won yet dimmed, under a chip per class.
+ */
+function trophyCabinet(career: CareerState) {
+  const tiers = [...new Set(CHAMPIONSHIPS.map((ch) => ch.tier))];
+  const won = CHAMPIONSHIPS.reduce((n, ch) => n + wonDifficulties(career, ch).length, 0);
+  const shelves = tiers
+    .map((tier) => `<div class="chip">${classLabel(tier)}</div><div class="cabinet">${CHAMPIONSHIPS.filter((ch) => ch.tier === tier)
+      .map((ch) => `<div><small>${tn(ch.name)}</small><span>${difficultyTrophies(career, ch, true)}</span></div>`)
+      .join("")}</div>`)
+    .join("");
+  return `<h1>${t("Pokalskåp", "Trophy cabinet")}</h1><div class="subtitle">${won}/${CHAMPIONSHIPS.length * DIFFICULTIES.length} ${t("pokaler", "trophies")}</div><div class="body trophy-cabinet">${shelves}</div>`;
 }
 
 const dateOf = (at: number) =>
