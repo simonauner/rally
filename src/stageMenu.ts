@@ -119,7 +119,7 @@ export async function pickStage(
           if (!s) return [];
           // Under the name: light, the best time per car class, the extra and the source, one line each.
           const lines = [
-            s.legs ? `${t(`alla ${s.legs.length} etapper i ett svep`, `all ${s.legs.length} stages in one run`)}, ${km((STAGE_LENGTHS[s.name] ?? 0) / 1000)}` : '',
+            s.legs ? km((STAGE_LENGTHS[s.name] ?? 0) / 1000) : '',
             LIGHT_NAMES[s.light ?? 'day'],
             // The class is named when it is not the championship's own.
             ...([1, 2] as const).map((tier) => {
