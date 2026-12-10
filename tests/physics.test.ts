@@ -832,6 +832,10 @@ for (const { make } of CARS) {
   };
   const stock = afterShift(0.22, 0), quick = afterShift(0.11, 0), held = afterShift(0.22, 0.8);
   check('turbo: shifts lose boost', stock < 0.35 && quick > stock * 1.5 && held > 0.75, `left after a shift: 0.22 s ${stock.toFixed(2)}, 0.11 s ${quick.toFixed(2)}, anti-lag ${held.toFixed(2)}`);
+  // Anti-lag needs the revs: idling on the start line it builds no boost.
+  const idling = new Drivetrain({ ...p.engine, turbo: { ...p.engine.turbo!, antilag: 0.8 } }, p.gearbox);
+  for (let t = 0; t < 5; t += DT) idling.update(DT, 0, 0, 0);
+  check('turbo: no anti-lag boost at idle', idling.boost < 0.05, `boost after 5 s at ${Math.round(idling.rpm)} rpm: ${idling.boost.toFixed(2)}`);
 }
 
 // 17. Main menu autopilot: every car drives through Myrkulla's gravel corner (s ≈ 1750) without leaving the road.

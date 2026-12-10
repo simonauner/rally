@@ -25,7 +25,7 @@ export interface TurboParams {
   boostRpm: number;
   /** Fraction of the curve's torque without boost (0..1). */
   offBoost: number;
-  /** Boost that anti-lag keeps off throttle (0..1); 0 without anti-lag. */
+  /** Boost that anti-lag keeps off throttle from 3,000 rpm (0..1), less below it and none under 2,000; 0 without anti-lag. */
   antilag: number;
   /** Full boost in bar, for the gauge; does not affect torque. */
   bar: number;
@@ -210,10 +210,10 @@ const boostReach = (turbo: TurboParams, rpm: number) => clamp01((rpm / turbo.boo
 /**
  * Boost after `dt` s. The exhaust drives the turbine: below the boost rpm it can hold only part of the boost and spools
  * slowly, so the revs and the boost lift each other once it comes. It drops quickly when lifting off, unless anti-lag
- * holds it. Shared by the physics and the turbo sound.
+ * holds it; anti-lag needs the revs, so a car idling on the start line has no boost. Shared by the physics and the turbo sound.
  */
 export function spoolBoost(boost: number, turbo: TurboParams, rpm: number, thr: number, dt: number): number {
-  const want = Math.max(thr * boostReach(turbo, rpm), turbo.antilag);
+  const want = Math.max(thr * boostReach(turbo, rpm), turbo.antilag * clamp01((rpm - 2000) / 1000));
   const spool = (turbo.spool * turbo.boostRpm) / rpm;
   return boost + (want - boost) * Math.min(1, dt / (want > boost ? spool : 0.15));
 }
