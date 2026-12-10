@@ -434,6 +434,11 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   record that cannot go yet (no driver name, the server unreachable, a reload in the middle) waits in this browser
   (`rally.board.pending`) and goes once a name is picked or a stage screen opens, if it is still the stage's record;
   records set before the leaderboards existed are not sent, since some may be from free drive. Needs the sync server.
+  Who leads each board is kept in one `Leaders` Durable Object, which each `Board` tells when its leader changes (a
+  board from before it tells it on its next read), so `/v1/board/leads` gives the boards an account leads in one call.
+  The game fetches them while it loads and keeps them in this browser (`rally.board.leads`, also updated whenever a
+  board is read): Enstaka lopp's championship cards show a green laurel wreath with how many of their stages the player
+  leads, in any class, and the first main menu tells of the leads lost since they were last seen here, once.
 
 - **Party**: friends drive the same stage or championship at the same time and see each other as
   ghosts. A room is the `Room` Durable Object in `sync/`, one per five-letter code, reached as a WebSocket on

@@ -114,6 +114,7 @@ function check(name: string, ok: boolean, detail: string) {
     localStorage: {
       getItem: (k: string) => local.get(k) ?? null,
       setItem: (k: string, v: string) => void local.set(k, v),
+      removeItem: (k: string) => void local.delete(k),
       key: (i: number) => [...local.keys()][i] ?? null,
       get length() {
         return local.size;
@@ -287,6 +288,18 @@ function check(name: string, ok: boolean, detail: string) {
   const synced = (JSON.parse(localStorage.getItem('rally.career')!) as { career: { money: number } }).career.money;
   check('one sync fetches every part', synced === 556 && !!localStorage.getItem(`rally.best.${fourth.name}`), `${synced} kr`);
   perAnswer = Infinity;
+
+  // The leads behind Enstaka lopp's laurel wreaths follow the boards as read.
+  const { leads, noteBoard, takeLeads } = (await vite.ssrLoadModule('/src/board.ts')) as typeof import('../src/board');
+  const read = (place: number | null) => noteBoard('k', { top: [], count: 3, you: place ? { place, time: 90 } : null });
+  read(1);
+  const led = leads().has('k');
+  read(2);
+  check('leads follow the board', led && !leads().has('k'), `${led} then ${leads().has('k')}`);
+  read(1);
+  const lost = takeLeads(['m']).join();
+  const twice = takeLeads(['m']).join();
+  check('a lost lead is told once', lost === 'k' && twice === '' && [...leads()].join() === 'm', `'${lost}' then '${twice}'`);
   await vite.close();
 }
 

@@ -7,7 +7,7 @@
 import { FULL_STAGES, STAGES } from '../physics/stage';
 import { clearGhosts, loadRecord, saveRecord } from '../records';
 import { loadCareer, saveCareer } from '../career/store';
-import { batches, BOARD_ERRORS, CAREER_KEY, careerOf, isSecret, marksOf, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type BoardError, type BoardGhost, type BoardRequest, type BoardResponse, type GhostRequest, type Marks, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
+import { batches, BOARD_ERRORS, CAREER_KEY, careerOf, isSecret, marksOf, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type BoardError, type BoardGhost, type BoardRequest, type BoardResponse, type GhostRequest, type LeadsResponse, type Marks, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
 
 /** The sync server's address. Without it nothing is synced. */
 export const SYNC_URL: string = import.meta.env.VITE_SYNC_URL ?? '';
@@ -203,6 +203,8 @@ export async function restore(secret: string): Promise<boolean> {
   // No await until the account's data is in, so closing the tab can't leave the switch half done.
   saveCareer(loadCareer().career, 0);
   writeState({ secret, cursor, sent: marksOf(incoming) });
+  // The leads seen were the other account's, and would show as lost (board.ts).
+  localStorage.removeItem('rally.board.leads');
   importData(incoming);
   // Sends the records the account lacks.
   await syncNow();
@@ -266,6 +268,17 @@ export async function stageBoard(request: BoardRequest): Promise<BoardResult> {
     return { error: BOARD_ERRORS.find((e) => e === error) ?? 'failed' };
   } catch {
     return { error: 'failed' };
+  }
+}
+
+/** The keys of the leaderboards the account leads; null without a server or when it could not be reached. */
+export async function boardLeads(): Promise<string[] | null> {
+  if (!syncAvailable) return null;
+  try {
+    const { ok, body } = await call('/v1/board/leads', {});
+    return ok ? (body as LeadsResponse).leads : null;
+  } catch {
+    return null;
   }
 }
 

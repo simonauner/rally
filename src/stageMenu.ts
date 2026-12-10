@@ -1,4 +1,6 @@
 import type { CareerState } from './account/protocol';
+import { leads } from './board';
+import { boardKey } from './career/board';
 import { CHAMPIONSHIPS, championshipKm, championshipUnlocked, hasWon, unlockHint, type ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
@@ -7,7 +9,7 @@ import { CHAMPIONSHIP_IMAGES, stageImage } from './images';
 import { showMenu } from './menu';
 import { STAGE_LENGTHS } from './physics/real/lengths';
 import { FOREST_OFFSETS, FOREST_STEP } from './physics/real/forest';
-import { FOREST_ROW, FULL_STAGES, STAGES, START_S, surfaceShares, type Light, type StageDef } from './physics/stage';
+import { FOREST_ROW, FULL_STAGES, STAGES, stageByName, START_S, surfaceShares, type Light, type StageDef } from './physics/stage';
 import { SURFACES, type SurfaceId } from './physics/surfaces';
 import { WEATHER_NAMES, type Weather } from './physics/weather';
 import { loadRecord } from './records';
@@ -44,6 +46,23 @@ function stageGroups(career: CareerState) {
   }).filter((g) => g.legs.length > 0);
 }
 
+/** A point on the wreath's circle, `deg` from the bottom on `side` (1 left, -1 right). */
+const onWreath = (deg: number, side: number, r = 7.5) => {
+  const a = (deg * Math.PI) / 180;
+  return [12 - side * r * Math.sin(a), 12 + r * Math.cos(a)].map((v) => v.toFixed(2)).join(' ');
+};
+/** Each side's branch, open at the top, with green leaves in pairs along it, apart from the championships' gold trophies. */
+const LAUREL = [1, -1]
+  .map((side) => {
+    const leaves = [28, 52, 76, 100, 124, 146].flatMap((deg) =>
+      [-30, 30].map((tilt) => `<ellipse cx="0" cy="-1.5" rx="1.15" ry="2.4" transform="translate(${onWreath(deg, side)}) rotate(${side * (90 - deg + tilt)})"/>`),
+    );
+    return `<path d="M${onWreath(12, side)}A7.5 7.5 0 0 ${side > 0 ? 1 : 0} ${onWreath(150, side)}" fill="none" stroke="#2c5e1e" stroke-width=".8"/>${leaves.join('')}`;
+  })
+  .join('');
+/** A laurel wreath for leading a stage's leaderboard. */
+const WREATH = `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t('leder', 'leading')}"><g fill="#5fae3f" stroke="#234d18" stroke-width=".45">${LAUREL}</g></svg>`;
+
 /** How many stages the career can drive as single stages. */
 export const unlockedStageCount = (career: CareerState) =>
   stageGroups(career).reduce((n, g) => n + (championshipUnlocked(career, g.c) ? g.legs.length : 0), 0);
@@ -68,13 +87,18 @@ export async function pickStage(
   }
   const groups = stageGroups(career);
   for (;;) {
+    // With the leaderboards (Enstaka lopp): a wreath on a championship with stages whose board the account leads, in any class.
+    const led = leads();
+    const leads1 = (leg: string) => ([1, 2] as const).some((k) => led.has(boardKey(stageByName(leg)!, k) ?? ''));
+    const leading = (legs: string[]) => (browse ? legs.filter(leads1).length : 0);
+    const leadNote = (n: number) => (n ? `<span>${WREATH}${n === 1 ? t('Leder 1 etapp', 'Leading 1 stage') : t(`Leder ${n} etapper`, `Leading ${n} stages`)}</span>` : '');
     const id = await showMenu<string>({
       title,
       side: true,
       items: [
         ...groups.map(({ c, legs }) =>
           championshipUnlocked(career, c)
-            ? { label: tn(c.name), note: `<span>${t('Klass', 'Class')} ${c.tier}</span><span>${legs.length === 1 ? t('1 etapp', '1 stage') : `${legs.length} ${t('etapper', 'stages')}`}, ${km(championshipKm(c))}</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id }
+            ? { label: tn(c.name), note: `<span>${t('Klass', 'Class')} ${c.tier}</span><span>${legs.length === 1 ? t('1 etapp', '1 stage') : `${legs.length} ${t('etapper', 'stages')}`}, ${km(championshipKm(c))}</span>${leadNote(leading(legs))}`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id }
             : { label: tn(c.name), note: `<span>${t('Klass', 'Class')} ${c.tier}</span><span>${unlockHint(career, c).replace(/^./, (x) => x.toUpperCase())} ${t('i karriären för att låsa upp', 'in career mode to unlock')}</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id, locked: true },
         ),
         { label: t('← Tillbaka', '← Back'), value: '' },

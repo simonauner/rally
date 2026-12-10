@@ -20,6 +20,8 @@ export const GHOST_CHOICES: GhostChoice[] = ['own', 'ahead', 'top'];
 const CHOICE_KEY = 'rally.ghostChoice';
 /** Per leaderboard key, the account's time there as last seen, so a slower run is not sent. */
 const SENT_KEY = 'rally.board.sent';
+/** The leaderboard keys the account was first on when last read. */
+const LEADS_KEY = 'rally.board.leads';
 /** Per leaderboard key, a record waiting to be sent: the stage, the class and the record's time. */
 const PENDING_KEY = 'rally.board.pending';
 
@@ -49,10 +51,25 @@ export function ghostChoice(): GhostChoice {
 
 export const setGhostChoice = (c: GhostChoice) => write(CHOICE_KEY, c);
 
-/** Remembers the account's time on a board just read, so slower runs need not be sent. */
+/** Remembers the account's time on a board just read, so slower runs need not be sent, and whether it leads there. */
 export function noteBoard(key: string, board: BoardResponse) {
   const sent = read<Record<string, number>>(SENT_KEY, {});
   if (board.you && sent[key] !== board.you.time) write(SENT_KEY, { ...sent, [key]: board.you.time });
+  const led = leads();
+  if (led.has(key) !== (board.you?.place === 1)) write(LEADS_KEY, board.you?.place === 1 ? [...led, key] : [...led].filter((k) => k !== key));
+}
+
+/** The leaderboard keys the account leads, as last seen in this browser: from the server (takeLeads) or a board read since. */
+export const leads = () => new Set(read<string[]>(LEADS_KEY, []));
+
+/**
+ * Takes the server's leads (`now`, from boardLeads) as the ones seen, and returns the keys led when last seen here but
+ * not now: lost to someone since. So each loss is returned once in this browser.
+ */
+export function takeLeads(now: string[]): string[] {
+  const lost = [...leads()].filter((k) => !now.includes(k));
+  write(LEADS_KEY, now);
+  return lost;
 }
 
 function setPending(key: string, entry: Pending[string] | null) {

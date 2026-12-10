@@ -6,7 +6,7 @@
 
 import { syncAvailable, stageBoard, type BoardResult } from './account/sync';
 import { flushPending, GHOST_CHOICES, ghostChoice, noteBoard, setGhostChoice, type GhostChoice, type Submitted } from './board';
-import { boardKey } from './career/board';
+import { boardKey, boardStage } from './career/board';
 import type { Tier } from './career/career';
 import type { ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
@@ -16,6 +16,7 @@ import { showMenu } from './menu';
 import type { StageDef } from './physics/stage';
 import { loadRecord } from './records';
 import { stageMapHtml, stagePreviewHtml, stageTitle } from './stageMenu';
+import { showToast } from './toast';
 import { askName, boardHtml } from './weeklyMenu';
 
 const GHOST_LABELS: Record<GhostChoice, string> = {
@@ -204,4 +205,13 @@ export function showBoardResult(body: Element | null, submitted: Promise<Submitt
     const el = body?.querySelector('.board-result');
     if (el) el.innerHTML = submittedHtml(s);
   });
+}
+
+/** A notice for the leads lost since last seen (takeLeads): the stages with their classes. */
+export function toastLostLeads(keys: string[]) {
+  const names = keys.flatMap((k) => {
+    const b = boardStage(k);
+    return b ? [`${tn(b.stage.name)} (${t('klass', 'class')} ${b.tier})`] : [];
+  });
+  if (names.length) showToast(t(`Någon har slagit din tid och tagit ledningen på ${names.join(', ')}.`, `Someone has beaten your time and taken the lead on ${names.join(', ')}.`));
 }

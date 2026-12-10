@@ -17,7 +17,7 @@ import { watchResolution } from './resolution';
 import { slowGpuNotice } from './gpuNotice';
 import { confetti } from './confetti';
 import { menuScene, type MenuScene } from './menuScene';
-import { account, resetAccount, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
+import { account, boardLeads, resetAccount, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
 import { brakeAlongRoad } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
@@ -35,9 +35,9 @@ import { GO_MS, HOLD, PartyRace } from './party/race';
 import { COUNTDOWN_MS } from './party/protocol';
 import { boardGhost, weeklyBoard, type WeeklyResult } from './account/sync';
 import type { BoardGhost } from './account/protocol';
-import { ghostChoice, submitRun, type Submitted } from './board';
+import { ghostChoice, submitRun, takeLeads, type Submitted } from './board';
 import { boardKey } from './career/board';
-import { BOARD_RESULT_PENDING, showBoardResult } from './boardMenu';
+import { BOARD_RESULT_PENDING, showBoardResult, toastLostLeads } from './boardMenu';
 import { forcedLightning, forcedWeather, isTyre, mountLightBar, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
 import { aheadOnRoad, CHAMPIONSHIPS, championshipById, championshipUnlocked, hasWon, legWeather, type CarDamage, type ChampionshipProgress } from './career/championship';
@@ -139,6 +139,9 @@ async function main() {
   await loadGhosts();
   // The account is created on the first visit; records sync if a sync server is configured.
   startSync();
+  // The leaderboards the account leads, fetched while the game loads; a lead lost since is told on the first main menu,
+  // never in the middle of a stage.
+  let leadsNow: Promise<string[] | null> | null = boardLeads();
 
   const showAccount = async () => {
     for (;;) {
@@ -204,7 +207,11 @@ async function main() {
         problem = t('Nyckeln stämmer inte. Kontrollera att alla 28 tecken är rätt.', 'The key is wrong. Check that all 28 characters are right.');
         continue;
       }
-      if (await restore(secret)) return;
+      if (await restore(secret)) {
+        // The account's leads for the wreaths at once; restore forgot the old ones, so none shows as lost.
+        void boardLeads().then((now) => now && takeLeads(now));
+        return;
+      }
       problem = t('Det gick inte att nå servern, så inget har ändrats. Försök igen om en stund.', "The server couldn't be reached, so nothing has changed. Try again in a while.");
     }
   };
@@ -343,6 +350,8 @@ async function main() {
       if (settings.firstVisit) await showWelcome();
     }
     while (choice === 'settings' || choice === 'controls' || choice === 'account') {
+      void leadsNow?.then((now) => now && toastLostLeads(takeLeads(now)));
+      leadsNow = null;
       choice = await showMenu<MainChoice>({
         title: 'RALLY',
         side: true,
