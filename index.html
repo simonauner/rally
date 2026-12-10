@@ -326,7 +326,6 @@
       #menu .car-nav span { display: inline-block; padding: 2px 14px; background: #ffffff1f; transform: var(--skew); cursor: pointer; user-select: none; }
       #menu .car-nav span:hover { color: #111; background: var(--pick); }
       /* The car picker's card (carSelect.ts) in the stage view's style: a yellow top edge, small labels beside condensed values. */
-      #menu .body:has(> .car-nav) { border-top: 3px solid var(--pick); }
       #menu .blurb { font-size: 15px; line-height: 1.5; color: #fffd; }
       #menu .car-specs th { padding: 6px 14px 6px 0; font: 600 12px/1.2 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff9; vertical-align: baseline; }
       #menu .car-specs td { padding: 5px 0; font: 600 17px/1.2 var(--display); vertical-align: baseline; }
@@ -375,7 +374,8 @@
       #menu { --display: 'Barlow Condensed', system-ui, sans-serif; }
       #menu .chip { display: inline-block; padding: 1px 10px; font: 800 14px/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #111; background: var(--pick); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; white-space: nowrap; }
       #menu h1 small.rally .chip { margin-left: 14px; font-size: 17px; vertical-align: 3px; }
-      #menu .body:has(> .stagemap) { border-top: 3px solid var(--pick); }
+      #menu .body:has(> :is(.facts, .car-nav)) { border-top: 3px solid var(--pick); }
+      #menu .note-line { margin-top: 8px; font-size: 14px; color: #fffc; }
       #menu .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 2px; }
       #menu .facts > div { padding: 6px 12px 8px; background: #ffffff12; border-left: 3px solid var(--pick); transform: var(--skew); }
       #menu .facts > div > * { transform: skewX(10deg); }

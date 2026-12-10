@@ -248,17 +248,18 @@ export function stageTitle(def: StageDef, rally = rallyOf(def), leg = -1, name =
   return `${line ? `<small class="rally">${line}</small>` : ''}${name}`;
 }
 
+/** A fact as a tile of `.facts`: a small label over a large value. */
+export const factTile = (label: string, value: string) => `<div><small>${label}</small><b>${value}</b></div>`;
+
 /** Stage preview: the weather if given, time of day, length, surface and, unless `map` is false (the caller shows it elsewhere), the map with the source. */
 export function stagePreviewHtml(def: StageDef, map = true, weather?: Weather): string {
   const shares = (Object.entries(surfaceShares(def)) as [SurfaceId, number][]).sort((a, b) => b[1] - a[1]);
   const { length } = stageAlong(def);
   const image = stageImage(def.name);
-  // Small label over a large value, one tile each.
-  const tile = (label: string, value: string) => `<div><small>${label}</small><b>${value}</b></div>`;
   return `${image ? `<img class="banner" src="${image}" alt="">` : ''}<div class="facts">
-    ${tile(t('Längd', 'Length'), km(length / 1000))}
-    ${tile(t('Underlag', 'Surface'), `${shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join('<br>')}${def.winter ? `<br>${t('vinter', 'winter')}` : def.autumn ? `<br>${t('höst', 'autumn')}` : ''}`)}
-    ${tile(t('Tid på dygnet', 'Time of day'), LIGHT_NAMES[def.light ?? 'day'] || t('dag', 'day'))}
-    ${weather ? tile(t('Väder', 'Weather'), tn(WEATHER_NAMES[weather])) : ''}
+    ${factTile(t('Längd', 'Length'), km(length / 1000))}
+    ${factTile(t('Underlag', 'Surface'), `${shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join('<br>')}${def.winter ? `<br>${t('vinter', 'winter')}` : def.autumn ? `<br>${t('höst', 'autumn')}` : ''}`)}
+    ${factTile(t('Tid på dygnet', 'Time of day'), LIGHT_NAMES[def.light ?? 'day'] || t('dag', 'day'))}
+    ${weather ? factTile(t('Väder', 'Weather'), tn(WEATHER_NAMES[weather])) : ''}
   </div>${map ? stageMapHtml(def) : ''}`;
 }
