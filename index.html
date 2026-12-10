@@ -269,7 +269,12 @@
       #menu.side .panels > .heading { grid-column: 1 / -1; order: -2; padding: 0 8px; color: #fff; }
       /* The same before a championship stage, where the card is wider (900 + 16 + 460 px plus 4vw padding on each side). */
       @media (max-width: 1495px) { #menu.side .panel.aside:has(.items) { order: -1; } #menu.side .panels:has(> .heading) { grid-template-columns: auto; } #menu.side .panel.aside > h1::before { display: none; } }
-      #menu .recovery { margin: 12px 0; font-size: 18px; font-weight: 700; letter-spacing: 0.04em; word-break: break-all; user-select: all; }
+      /* The account's recovery key (main.ts) on a slanted plate; it breaks only at its dashes. */
+      #menu .recovery { padding: 8px 14px; background: #ffffff12; border-left: 3px solid var(--pick); transform: var(--skew); }
+      #menu .recovery b { display: block; font: italic 700 24px/1.25 var(--display); letter-spacing: 0.08em; color: var(--pick); transform: skewX(10deg); user-select: all; }
+      #menu .facts.sync { margin-top: 12px; }
+      #menu .panel:has(.key-entry) input { letter-spacing: 0.08em; text-transform: uppercase; color: var(--pick); }
+      #menu .panel:has(.key-entry) input::placeholder { color: #fff5; }
       #menu input { display: block; width: 100%; box-sizing: border-box; margin-top: 14px; padding: 10px 14px; font: 600 19px/1.2 var(--display); letter-spacing: 0.04em; color: #fff; background: var(--card); border: 0; border-left: 3px solid var(--pick); border-radius: 0; outline: 0; }
       #menu input:focus { box-shadow: inset 0 0 0 2px var(--pick); }
       #menu input::placeholder { color: #fff7; }
@@ -446,8 +451,8 @@
       #menu .specs tr.gone small { margin-left: 6px; font: 600 12px var(--display); letter-spacing: 0.1em; text-transform: uppercase; }
       #menu .facts.damage { grid-template-columns: repeat(2, 1fr); }
       #menu .facts > div > span { display: block; font: 600 12px/1.3 var(--display); color: #fff9; }
-      #menu .damage > div.hurt { border-left-color: #ff7a70; }
-      #menu .damage > div.hurt b { color: #ff7a70; }
+      #menu .facts > div.hurt { border-left-color: #ff7a70; }
+      #menu .facts > div.hurt b { color: #ff7a70; }
       #menu .placing { margin-bottom: 4px; font: 600 18px/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
       #menu .placing b { font: italic 700 34px/1 var(--display); text-transform: none; color: var(--pick); }
       #menu .standings tr.head td { font: 600 12px/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff9; }

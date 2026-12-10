@@ -149,20 +149,21 @@ async function main() {
     for (;;) {
       const key = recoveryKey(account().secret);
       const { phase, syncedAt } = syncStatus();
-      const status = !syncAvailable
-        ? t('Ingen synkserver är inställd, så kontot finns bara i den här webbläsaren.', 'No sync server is set up, so the account only exists in this browser.')
+      // The sync's state as a tile: what it is now, and what that means.
+      const [state, detail] = !syncAvailable
+        ? [t('av', 'off'), t('kontot finns bara här', 'the account only lives here')]
         : phase === 'failed'
-          ? t('Senaste synken misslyckades; den försöker igen om en stund.', 'The latest sync failed; it will try again in a while.')
+          ? [t('misslyckades', 'failed'), t('försöker igen om en stund', 'tries again in a while')]
           : syncedAt
-            ? `${t('Synkat', 'Synced')} ${new Date(syncedAt).toLocaleTimeString(locale)}.`
-            : t('Synkar…', 'Syncing…');
+            ? [new Date(syncedAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }), t('senast synkat', 'last synced')]
+            : [t('synkar…', 'syncing…'), ''];
       const c = await showMenu<'copy' | 'restore' | 'reset' | 'back'>({
         title: t('Konto', 'Account'),
         side: true,
-        body: `${t(
-          'Ditt konto skapades automatiskt i den här webbläsaren. Spara återställningsnyckeln: med den får du tillbaka dina rekord på en annan enhet, eller om webbläsarens data rensas.',
-          "Your account was created automatically in this browser. Save the recovery key: with it you get your records back on another device, or if the browser's data is cleared.",
-        )}<div class="recovery">${key}</div>${status}`,
+        body: `<div>${t('Ditt konto skapades automatiskt i den här webbläsaren.', 'Your account was created automatically in this browser.')}</div><div class="facts sync"><div${syncAvailable && phase === 'failed' ? ' class="hurt"' : ''}><small>${t('Synk', 'Sync')}</small><b>${state}</b><span>${detail}</span></div></div><div class="section"><h2>${t('Återställningsnyckel', 'Recovery key')}</h2><div class="recovery"><b>${key}</b></div><div class="note-line">${t(
+          'Spara nyckeln: med den får du tillbaka dina rekord på en annan enhet, eller om webbläsarens data rensas.',
+          "Save the key: with it you get your records back on another device, or if the browser's data is cleared.",
+        )}</div></div>`,
         items: [
           { label: t('Kopiera nyckeln', 'Copy the key'), value: 'copy' },
           { label: t('Återställ med nyckel', 'Restore with a key'), value: 'restore' },
@@ -193,7 +194,7 @@ async function main() {
       const c = await showMenu<'ok' | 'cancel'>({
         title: t('Återställ konto', 'Restore account'),
         side: true,
-        body: `${t('Skriv in återställningsnyckeln. Rekorden i den här webbläsaren följer med till det återställda kontot.', 'Enter the recovery key. The records in this browser move over to the restored account.')}${
+        body: `<div class="key-entry">${t('Skriv in återställningsnyckeln. Rekorden i den här webbläsaren följer med till det återställda kontot.', 'Enter the recovery key. The records in this browser move over to the restored account.')}</div>${
           problem ? `<div class="behind">${problem}</div>` : ''
         }`,
         input: { placeholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX', value: typed, onDone: (v) => (typed = v) },
