@@ -366,14 +366,14 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   /** The car's text and values, coloured against vs if given. */
   const specsHtml = (m: CarModel, vs?: CarModel) => {
     const stock = opts.stock?.(m);
-    return `<div>${m.blurb[lang]}</div><table class="specs">${rowsOf(m)
+    return `<div class="blurb">${m.blurb[lang]}</div><table class="specs car-specs">${rowsOf(m)
       .map((r, i) => `<tr><th>${r.k}</th><td class="${vs ? verdict(r, rowsOf(vs)[i]!) : ''}">${r.full}${stock ? delta(r, rowsOf(stock)[i]!) : ''}</td></tr>`)
       .join('')}</table>`;
   };
   const bodyHtml = (m: CarModel) => {
-    const hints = [cars.length > 1 ? t('← → byter bil.', '← → changes car.') : '', t('Dra för att snurra bilen.', 'Drag to turn the car.')];
+    const hints = [cars.length > 1 ? `<kbd class="kbd">←</kbd> <kbd class="kbd">→</kbd> ${t('byter bil', 'changes car')}` : '', t('dra för att snurra bilen', 'drag to turn the car')];
     // .more folds away on small screens so the car shows above the panel; .details toggles it (index.html).
-    return `${navHtml(cars, m, 'data-step', opts.detail?.(m))}${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}<div class="hint">${hints.filter(Boolean).join(' ')}</div></div><span class="details" data-details role="button"></span>`;
+    return `${navHtml(cars, m, 'data-step', opts.detail?.(m))}${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}<div class="hint">${hints.filter(Boolean).join(' · ').replace(/^./, (x) => x.toUpperCase())}</div></div><span class="details" data-details role="button"></span>`;
   };
   // The comparison: the car you're looking at on the left, the chosen comparison car on the right.
   const leftHtml = () => {
