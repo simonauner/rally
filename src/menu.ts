@@ -163,9 +163,9 @@ function playClip(url: string, volume: number, length?: number) {
 
 /** Applause when a championship is finished, with the stage crowd's cheering mixed in under it for as long. */
 export const applause = () => {
-  playClip(applauseUrl, 1.2);
-  // 0.3: the cheer clip is 10 dB louder than the applause (-22 vs -32 LUFS), so this sits just under it.
-  playClip(cheerUrl, 0.3, 8);
+  playClip(applauseUrl, 2.4);
+  // 0.6 (a quarter of the applause): the cheer clip is 10 dB louder than the applause (-22 vs -32 LUFS), so this sits just under it.
+  playClip(cheerUrl, 0.6, 8);
 };
 
 /** Coins dropping into a purse when you pay for something. */
