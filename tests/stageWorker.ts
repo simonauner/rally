@@ -52,6 +52,7 @@ function checkStage(def: StageDef): StageCheck[] {
         const z = stage.zs[i]! + b;
         const hit = stage.project(x, z, STAGE_CORRIDOR);
         if (hit.d > STAGE_CORRIDOR - 2) continue;
+        if (stage.railways.some((r) => Math.hypot(x - r.x, z - r.z) < 20)) continue; // a railway bridge's abutments are walls
         const h = stage.heightAt(x, z);
         const s = Math.max(Math.abs(stage.heightAt(x + 2, z) - h), Math.abs(stage.heightAt(x, z + 2) - h));
         if (real(x, z, hit.d, hit.s) === null) step = Math.max(step, s);

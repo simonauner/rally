@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { HOUSE_SIZE, type Prop, type Stage } from '../physics/stage';
+import { HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRIDOR, type Prop, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
 import { BALE_RADIUS, FENCE_POST, FENCE_SLAT } from '../physics/barriers';
+import { COLORS } from './terrain';
 
 const FALU_RED = 0x8b2b1f;
 const WHITE = 0xf2efe6;
@@ -42,8 +43,8 @@ function part(p: Prop, x: number, y: number, z: number, sx: number, sy: number, 
 
 /**
  * The landmarks from the map data: lakes and rivers, red farmhouses with white corners, roundpole fences and
- * silage bales in the fields, bogs with low pines, clear-cuts with stumps, power lines and
- * bridge railings, and spectators at the crest.
+ * silage bales in the fields, bogs with low pines, clear-cuts with stumps, power lines,
+ * bridge railings, railway bridges with the track under them, and spectators at the crest.
  */
 export function buildLandmarks(stage: Stage): THREE.Group {
   const group = new THREE.Group();
@@ -214,6 +215,67 @@ export function buildLandmarks(stage: Stage): THREE.Group {
       }
     }
   }
+
+  // Railways under the road: the bridge's deck over the cutting, and the track on its ballast under an overhead wire
+  // on masts, out of the cutting and on over the ground beyond the corridor until it nears another stretch of road.
+  const span = (key: string, a: THREE.Vector3, b: THREE.Vector3, w: number, h: number) =>
+    add(key, new THREE.Matrix4().lookAt(a, b, up).scale(scl.set(w, h, a.distanceTo(b))).setPosition(pos.copy(a).add(b).multiplyScalar(0.5)));
+  for (const r of stage.railways) {
+    const k = Math.round(r.s);
+    const [fx, fz] = [-r.nz, r.nx]; // along the road, across the track
+    const hw = hwAt(r.s);
+    const deckEnd = (sg: number, dy: number) => {
+      const t = RAIL_SPAN + 0.5;
+      return new THREE.Vector3(r.x + fx * sg * t, stage.ys[Math.round(r.s + sg * t)]! + dy, r.z + fz * sg * t);
+    };
+    // The box's bottom is at the line between the ends: concrete up to just under the road, its surface on top.
+    span('deck', deckEnd(-1, -0.96), deckEnd(1, -0.96), 2 * hw + 1, 0.9);
+    span('deckRoad', deckEnd(-1, -0.12), deckEnd(1, -0.12), 2 * hw, 0.14);
+    const at = (u: number) => {
+      const x = r.x + r.nx * u;
+      const z = r.z + r.nz * u;
+      const d = Math.abs(u);
+      const y = d <= RAIL_REACH ? stage.trackY(r, u) : d <= STAGE_CORRIDOR ? stage.heightAt(x, z) : stage.outerHeight(x, z, k, Math.hypot(x - stage.xs[k]!, z - stage.zs[k]!)).y;
+      return new THREE.Vector3(x, y, z);
+    };
+    const track: THREE.Vector3[] = [];
+    const us: number[] = [];
+    for (const sg of [-1, 1]) {
+      const side: number[] = [];
+      for (let u = sg * 2; Math.abs(u) <= 250; u += sg * 2) {
+        const q = at(u);
+        const hit = stage.roadAt(q.x, q.z);
+        if (Math.abs(u) > 20 && hit.d < hit.width / 2 + 8) break;
+        side.push(u);
+      }
+      us.push(...(sg < 0 ? [...side.reverse(), 0] : side));
+    }
+    for (const u of us) track.push(at(u));
+    const yaw = Math.atan2(r.nx, r.nz);
+    const across = new THREE.Vector3(fx, 0, fz);
+    const lift = (v: THREE.Vector3, dy: number, off = 0) => v.clone().addScaledVector(across, off).setY(v.y + dy);
+    for (let i = 1; i < track.length; i++) {
+      const a = track[i - 1]!;
+      const b = track[i]!;
+      span('ballast', lift(a, -0.15), lift(b, -0.15), 3.4, 0.55);
+      for (const side of [-0.75, 0.75]) span('track', lift(a, 0.48, side), lift(b, 0.48, side), 0.07, 0.15);
+      for (const t of [1 / 6, 1 / 2, 5 / 6]) add('sleeper', new THREE.Matrix4().compose(pos.lerpVectors(a, b, t).setY(a.y + (b.y - a.y) * t + 0.32), q.setFromAxisAngle(up, yaw), scl.set(2.6, 0.16, 0.25)));
+      // The contact wire 4.4 m over the rails, which leaves it under the bridge's deck.
+      if (i % 5 === 0 || i === track.length - 1) {
+        const w0 = track[Math.max(0, i - 5)]!;
+        const m = new THREE.Matrix4().lookAt(lift(w0, 5.03), lift(b, 5.03), up).scale(scl.set(1, 1, w0.distanceTo(b)));
+        wireSpans.push(m.setPosition(lift(w0, 5.03).add(lift(b, 5.03)).multiplyScalar(0.5)));
+      }
+    }
+    // Masts beside the track every 50 m, the first just outside the bridge, each with an arm out over the wire.
+    us.forEach((u, i) => {
+      if (Math.abs(u) < RAIL_SPAN + 8 || (Math.abs(u) - RAIL_SPAN - 8) % 50 > 1) return;
+      const base = track[i]!;
+      const m = lift(base, -0.3, 3.6);
+      add('steel', new THREE.Matrix4().compose(m, q.setFromAxisAngle(up, yaw), scl.set(0.3, 6.9, 0.3)));
+      add('steel', new THREE.Matrix4().compose(lift(base, 5.45, 1.6), q, scl.set(4.2, 0.12, 0.12)));
+    });
+  }
   const pylonGeo = new THREE.CylinderGeometry(0.25, 1.5, 15.5, 4).rotateY(Math.PI / 4).translate(0, 7.75, 0);
   const prism = gable();
   const bale = new THREE.CylinderGeometry(0.75, 0.75, 1.25, 14);
@@ -231,6 +293,12 @@ export function buildLandmarks(stage: Stage): THREE.Group {
     steel: [box, 0x8f969c],
     railPost: [box, 0x4a4a48],
     rail: [box, 0xa9adb0],
+    deck: [box, 0xa39f96],
+    // The gravel ends at the bridge: its deck is paved, under snow on a winter stage.
+    deckRoad: [box, winter ? COLORS[stage.def.points[0]!.surface]! : COLORS.asphalt!],
+    ballast: [box, 0x7a756d],
+    sleeper: [box, 0x8d877e],
+    track: [box, 0x5b524b],
     dwarfTrunk: [new THREE.CylinderGeometry(0.15, 0.2, 1, 6).translate(0, 0.5, 0), 0x6b4a32],
     dwarfCrown: [new THREE.ConeGeometry(0.8, 1.8, 7).translate(0, 0.6, 0), winter ? 0x5d7c58 : 0x4f6e48],
     stump: [new THREE.CylinderGeometry(0.28, 0.33, 0.45, 7).translate(0, 0.22, 0), winter ? 0xe9eef1 : 0x9a7c58],

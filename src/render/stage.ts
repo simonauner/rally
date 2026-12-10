@@ -18,6 +18,8 @@ const AUTUMN_AREA: Record<string, number> = { field: 0xb9a46a, farm: 0xa49a4e, b
 /** Withered grass and fallen leaves on the forest floor and the verge in autumn. */
 const AUTUMN_FOREST = 0x8c7c44;
 const AUTUMN_VERGE = 0x7a5d38;
+/** The bare ground under a railway bridge's deck. */
+const CUTTING = 0x5e5547;
 /** Birch, aspen and rowan crowns in autumn: mostly yellow, some orange and red, a few still green-yellow. */
 const AUTUMN_LEAVES = [0xe3b93a, 0xe3b93a, 0xd9a12c, 0xd9a12c, 0xcf7a2a, 0xb9482a, 0xa7a742];
 /** Birch and aspen crowns in summer, lighter than the spruces. */
@@ -153,8 +155,11 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         c.copy(road).lerp(side, smooth(hw - 0.2, hw + 0.4, d)).multiplyScalar(0.93 + cellNoise(i, j) * 0.14);
         // The inside of the snowbank facing the road lies in blue shadow, as in low winter sunlight.
         if (stage.def.winter) c.lerp(side.setHex(BANK_SHADE), 0.9 * smooth(hw + 0.1, hw + 0.7, d) * (1 - smooth(hw + 1.3, hw + 1.9, d)));
+        // Under a railway bridge the ground drops to the cutting the deck spans (render/landmarks.ts draws the deck).
+        const gap = stage.underBridge(x, z);
+        if (gap !== null && d < hw + 0.5) c.setHex(CUTTING);
         index[lj * W + li] = positions.length / 3;
-        positions.push(x, stage.heightAt(x, z), z);
+        positions.push(x, gap === null ? stage.heightAt(x, z) : Math.min(gap, stage.heightAt(x, z)), z);
         colors.push(c.r, c.g, c.b);
       }
     }

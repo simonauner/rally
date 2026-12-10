@@ -6,7 +6,7 @@ import json, math, os, sys, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STAGES = ['varmskog', 'gardsjo', 'colins', 'bygdsiljum', 'back', 'andersvattnet', 'royalforest', 'angebackstorp', 'olme', 'kolksele', 'sarsjoliden', 'vannas', 'stensjon', 'lovhojden', 'vastervik', 'trafors', 'dremo', 'algsjotorp', 'karetorp', 'stocktorp', 'dalvik', 'nyalarsbo', 'saxronningen', 'vibberbo', 'tunkarlsbo', 'hemlinge', 'lisjo', 'staffas', 'bockhammar', 'godkarra', 'ormkarret', 'botvidstorp', 'trugsbo', 'gronlund', 'bjurerud', 'backelid', 'angebackstorp26', 'vannas_whole', 'sarsjoliden_whole', 'kolksele_whole', 'oknaby', 'klickesta', 'tybble', 'stubbetorp', 'knutsberg']
-KEYS = ['natural', 'waterway', 'landuse', 'building', 'power', 'place']
+KEYS = ['natural', 'waterway', 'landuse', 'building', 'power', 'place', 'railway']
 
 def fetch(route, out):
     lats = [p['lat'] for p in route]; lons = [p['lon'] for p in route]
@@ -31,6 +31,18 @@ def cross(a, b, c, d):
     if abs(den) < 1e-9: return None
     t = ((c[0]-a[0])*s[1] - (c[1]-a[1])*s[0]) / den; u = ((c[0]-a[0])*r[1] - (c[1]-a[1])*r[0]) / den
     return t if 0 <= t <= 1 and 0 <= u <= 1 else None
+
+def part_roads():
+    """Each part's road as generated in src/physics/real/*.ts, by part name: [(x west, z north)...] from its start."""
+    import glob, re
+    out = {}
+    for f in glob.glob(os.path.join(HERE, '../../src/physics/real/*.ts')):
+        src = open(f).read()
+        for m_ in re.finditer(r"name: '([^']+)',\s*road: \[(.*?)\n    \],", src, re.S):
+            out[m_.group(1)] = [(float(x), float(z)) for x, z in re.findall(r'\[(-?[\d.]+), (-?[\d.]+), -?[\d.]+', m_.group(2))]
+    return out
+
+ROADS = part_roads()
 
 def stage(name):
     D = os.path.join(HERE, name); route = json.load(open(D + '/route.json'))
@@ -94,11 +106,13 @@ def stage(name):
                 cur = [d, d]
         if cur: spans.append((k, side, *cur))
     spans = [sp for sp in spans if sp[3] - sp[2] >= (40 if sp[0] == 'lake' else 50)]
-    # Points where the route crosses a power line or a stream, and named crests.
+    # Points where the route crosses a power line, a stream or a railway, and named crests.
+    # shortcut: every railway on the stages passes under the road on a bridge (checked 2026-12); tell a level crossing
+    # (a shared node tagged railway=level_crossing) apart if a stage gets one.
     points = []
     for e in feat:
         t = e.get('tags', {}); g = e.get('geometry')
-        k = 'power' if t.get('power') == 'line' else 'bridge' if t.get('waterway') == 'river' or (t.get('waterway') == 'stream' and t.get('name')) else None
+        k = 'power' if t.get('power') == 'line' else 'bridge' if t.get('waterway') == 'river' or (t.get('waterway') == 'stream' and t.get('name')) else 'railway' if t.get('railway') == 'rail' else None
         if k and g and e['type'] == 'way':
             L = [m(p) for p in g]
             for j in range(len(P) - 1):
@@ -113,10 +127,26 @@ def stage(name):
     for k, s in points:
         if not any(k == k2 and abs(s - s2) < 60 for k2, s2 in merged): merged.append((k, s))
     points = merged
+    def at(d):
+        i = max(0, min(len(S) - 2, next((j for j in range(len(S) - 1) if S[j+1] >= d), len(S) - 2))); t = (d - S[i]) / ((S[i+1] - S[i]) or 1)
+        return P[i][0] + (P[i+1][0] - P[i][0]) * t, P[i][1] + (P[i+1][1] - P[i][1]) * t
+    def along(pn, a, d):
+        """Route distance d as the distance along part pn's generated road, which is resampled, smoothed and at times
+        redrawn and so runs a few % shorter than the route: points like a bridge must land where the game has them."""
+        road = ROADS.get(pn)
+        if not road: return d - a
+        (ox, oz), (x, z) = at(a), at(d); x, z = -(x - ox), z - oz  # the part's frame: x west, z north from its start
+        best = (math.inf, 0.0); run = 0.0
+        for (x1, z1), (x2, z2) in zip(road, road[1:]):
+            L = math.hypot(x2 - x1, z2 - z1) or 1e-9; t = max(0, min(1, ((x - x1) * (x2 - x1) + (z - z1) * (z2 - z1)) / L / L))
+            dd = math.hypot(x1 + (x2 - x1) * t - x, z1 + (z2 - z1) * t - z)
+            if dd < best[0]: best = (dd, run + t * L)
+            run += L
+        return best[1]
     out = {}
     for pn, a, b in parts:
         lm = [(k, side, max(f, a) - a, min(t, b) - a) for k, side, f, t in spans if f < b and t > a and min(t, b) - max(f, a) >= 50]
-        lm += [(k, 0, s - a, s - a) for k, s in points if a + 30 < s < b - 30]
+        lm += [(k, 0, along(pn, a, s), along(pn, a, s)) for k, s in points if a + 30 < s < b - 30]
         out[pn] = sorted(lm, key=lambda x: x[2])
         print(name, pn, [(k, sd, round(f), round(t)) for k, sd, f, t in out[pn]], file=sys.stderr)
     return out
@@ -126,7 +156,7 @@ if __name__ == '__main__':
     for n in sys.argv[1:] or STAGES: all_.update(stage(n))
     print('''/**
  * Landmarks along the stages from OpenStreetMap: fields, farms, lakes, bogs, clear-cuts, power lines,
- * bridges and crests, as stretches along the road (m from the stage start). side 1 = left in the driving
+ * bridges, railways under the road and crests, as stretches along the road (m from the stage start). side 1 = left in the driving
  * direction, -1 = right, 0 = across. Generated by tools/stages/landmarks.py.
  *
  * Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).

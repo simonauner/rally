@@ -67,11 +67,11 @@ export interface StagePoint {
 
 /**
  * Something along the road from the map data, as a stretch along the stage (m from the start). Areas (field, farm, lake, bog, clear-cut)
- * lie on one side: 1 = left in the driving direction, -1 = right. Points (power line, bridge, crest)
- * have from = to and side 0.
+ * lie on one side: 1 = left in the driving direction, -1 = right. Points (power line, bridge over a stream, railway under
+ * the road on a bridge, crest) have from = to and side 0.
  */
 export interface Landmark {
-  kind: 'field' | 'farm' | 'lake' | 'bog' | 'clearcut' | 'power' | 'bridge' | 'crest';
+  kind: 'field' | 'farm' | 'lake' | 'bog' | 'clearcut' | 'power' | 'bridge' | 'railway' | 'crest';
   side: -1 | 0 | 1;
   from: number;
   to: number;
@@ -213,6 +213,27 @@ const BANK_WALL_THICKNESS = 2.9;
  */
 export const CORRIDOR_WALL = STAGE_CORRIDOR;
 
+/** A railway bridge's deck reaches this far each way along the road from the track (m); its abutments stand there. */
+export const RAIL_SPAN = 6;
+/** Half the flat bottom of a railway cutting: the ballast and a ditch each side (m). Its sides slope 1:1.5 up from there. */
+const RAIL_BED = 4;
+/** The track lies this far below the road on its bridge (m): the deck and room for a train under the overhead wire. */
+const RAIL_DROP = 5.8;
+/** How far from the road the track runs in its cutting (m); by then it has eased up or down to the ground. */
+export const RAIL_REACH = STAGE_CORRIDOR - 3;
+
+/** A railway under the road: where it crosses (s, x, z), the track's direction (left of the road), and its level under the bridge and at both ends. */
+export interface Railway {
+  s: number;
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+  y: number;
+  /** The ground's height where the track leaves the corridor, to the right and left of the road. */
+  ends: [number, number];
+}
+
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -259,6 +280,8 @@ export class Stage extends World {
   private area: [Int16Array, Int16Array];
   /** Lake water level, per landmark. */
   readonly lakeLevel = new Map<Landmark, number>();
+  /** The railways under the road, straight across it, one per 'railway' landmark. */
+  readonly railways: Railway[] = [];
   readonly props: Prop[] = [];
 
   constructor(def: StageDef) {
@@ -363,6 +386,14 @@ export class Stage extends World {
         this.lakeLevel.set(lm, y - 1.2);
       }
     });
+    for (const lm of this.landmarks) {
+      if (lm.kind !== 'railway') continue;
+      const p = this.poseAt(lm.from);
+      const [nx, nz] = [Math.cos(p.heading), -Math.sin(p.heading)];
+      // The ends from the ground before the cutting is dug: this.railways doesn't hold this one yet.
+      const end = (k: number) => this.heightAt(p.x + nx * k * RAIL_REACH, p.z + nz * k * RAIL_REACH);
+      this.railways.push({ s: lm.from, x: p.x, z: p.z, nx, nz, y: this.ys[Math.round(lm.from)]! - RAIL_DROP, ends: [end(-1), end(1)] });
+    }
     this.placeTrees();
     this.placeProps();
     this.barriers = this.spurs.map((sp) => {
@@ -386,6 +417,7 @@ export class Stage extends World {
         const x = p.x + Math.cos(p.heading) * hw * k;
         const z = p.z - Math.sin(p.heading) * hw * k;
         if (this.roadAt(x, z).d < 4) continue; // not in the middle of a crossing road
+        if (this.railways.some((r) => Math.abs(s - r.s) < RAIL_SPAN + 2)) continue; // not down in a railway cutting
         this.poles.push({ x, z, y: this.heightAt(x, z), s });
       }
     }
@@ -549,6 +581,7 @@ export class Stage extends World {
       const ds = Math.abs(s - lm.from);
       if (lm.kind === 'power' && ds < 16) return false; // the power line corridor
       if (lm.kind === 'bridge' && ds < 10) return false;
+      if (lm.kind === 'railway' && ds < 14) return false; // the cutting and the track's corridor
       if (lm.kind === 'crest' && ds < 50 && edge < 18) return false; // room for the spectators
     }
     return true;
@@ -621,9 +654,10 @@ export class Stage extends World {
           this.props.push({ kind: 'pylon', x: p.x, z: p.z, y: this.heightAt(p.x, p.z), yaw: p.heading });
           hidden(p.x, p.z, 1.3);
         }
-      } else if (lm.kind === 'bridge') {
+      } else if (lm.kind === 'bridge' || lm.kind === 'railway') {
+        const half = lm.kind === 'bridge' ? 7 : RAIL_SPAN + 1.4;
         for (const side of [-1, 1]) {
-          for (let s = lm.from - 7; s <= lm.from + 7; s += 1.4) {
+          for (let s = lm.from - half; s <= lm.from + half; s += 1.4) {
             const p = this.beside(s, side * (hw(s) + 0.45));
             this.props.push({ kind: 'rail', x: p.x, z: p.z, y: this.heightAt(p.x, p.z), yaw: p.heading });
             hidden(p.x, p.z, 0.15, p.heading);
@@ -793,7 +827,34 @@ export class Stage extends World {
       const t = (1 - smooth(4, 10, Math.abs(this.acrossAt(lm.from, x, z)))) * smooth(stageHw + (this.def.winter ? 3 : 1), stageHw + 8, stageD);
       h -= Math.min(Math.max(h - (this.ys[Math.round(lm.from)]! - 2.4), 0), 2.2) * t;
     }
+    const cut = this.railways.length && stageD > stageHw + 0.5 ? this.railCut(x, z) : null;
+    // Beside the bridge's deck the ground falls straight to the cutting; elsewhere the road's embankment slopes 1:1.5 down to it.
+    if (cut) h = Math.min(h, Math.abs(cut.along) < RAIL_SPAN ? cut.y : Math.max(cut.y, nearY - (stageD - stageHw - 0.5) / 1.5));
     return h;
+  }
+
+  /** The track's level `u` m along a railway from the road (positive to the left): level under the bridge, easing to the ground by the corridor's edge. */
+  trackY(r: Railway, u: number): number {
+    return r.y + (r.ends[u < 0 ? 0 : 1] - r.y) * smooth(RAIL_SPAN + 6, RAIL_REACH, Math.abs(u));
+  }
+
+  /** The railway cutting's height at (x, z), as if the road weren't over it, and how far along the road from the track; null away from one. */
+  private railCut(x: number, z: number): { y: number; along: number } | null {
+    let out: { y: number; along: number } | null = null;
+    for (const r of this.railways) {
+      const u = (x - r.x) * r.nx + (z - r.z) * r.nz;
+      const along = (z - r.z) * r.nx - (x - r.x) * r.nz;
+      if (Math.abs(u) > RAIL_REACH || Math.abs(along) > 40) continue;
+      const y = this.trackY(r, u) + Math.max(0, Math.abs(along) - RAIL_BED) / 1.5;
+      if (!out || y < out.y) out = { y, along };
+    }
+    return out;
+  }
+
+  /** Under a railway bridge's deck, the cutting's height (the ground the deck spans; the road on top is drawn as the deck); else null. */
+  underBridge(x: number, z: number): number | null {
+    const cut = this.railways.length ? this.railCut(x, z) : null;
+    return cut && Math.abs(cut.along) < RAIL_SPAN ? cut.y : null;
   }
 
   /**
