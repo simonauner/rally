@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { emissive, mrt, output, toonOutlinePass, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import './fonts';
 import { Sound } from './audio';
 import { lang, locale, ordinal, t, tn } from './i18n';
 import { createGui } from './gui';
