@@ -225,7 +225,8 @@ export type Scenery = (stage: StageDef | null, weather?: Weather) => void;
 /** The denied text shown in the row when the money doesn't reach. */
 const poor = (price: number) => t(`Du har inte råd: det kostar ${formatMoney(price)}.`, `You can't afford it: it costs ${formatMoney(price)}.`);
 
-const cash = (money: string) => `${t("Kassa", "Cash")}: ${money}`;
+/** The wallet under a heading: a slanted plate with a yellow label, a coin and the amount (countUp animates it). */
+const cash = (money: string) => `<span class="cash"><small>${t("Kassa", "Cash")}</small><b><i class="coin"></i>${money}</b></span>`;
 
 const buyFor = (price: number) => t(`Köpa för ${formatMoney(price)}?`, `Buy for ${formatMoney(price)}?`);
 const classLabel = (tier: number) => `${t("Klass", "Class")} ${tier}`;
@@ -771,9 +772,11 @@ function countUp(
   const tick = (now: number) => {
     if (!el?.isConnected) return;
     const u = Math.min(1, (now - start) / 1500);
-    el.textContent = text(
+    el.innerHTML = text(
       formatMoney(Math.round(from + (to - from) * (1 - (1 - u) ** 3))),
     );
+    // The amount shines while it counts.
+    el.classList.toggle("counting", u < 1);
     if (u < 1) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -879,7 +882,7 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
     const menu = showMenu<string>({
       title: tn(group),
       initial: chosen,
-      subtitle: `${car} · ${cash(formatMoney(countFrom))}`,
+      subtitle: `${car} ${cash(formatMoney(countFrom))}`,
       side: true,
       body: message,
       items: [
@@ -902,7 +905,7 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
       cancel: "",
     });
     if (countFrom !== career.money)
-      countUp(countFrom, career.money, (m) => `${car} · ${cash(m)}`);
+      countUp(countFrom, career.money, (m) => `${car} ${cash(m)}`);
     countFrom = career.money;
     const id = await menu;
     if (!id) return;
@@ -962,7 +965,7 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
         if (v >= 0) preview({ ...model, paint: choices[v]!.color ?? factory });
         else preview(model);
       },
-      subtitle: `${car} · ${cash(formatMoney(career.money))}`,
+      subtitle: `${car} ${cash(formatMoney(career.money))}`,
       side: true,
       body: message,
       items: [
@@ -1559,7 +1562,7 @@ async function beforeLeg(
   // The row last chosen at service, so the highlight stays after a repair.
   let chosen: RepairPart | "all" | "go" | "back" | undefined;
   let countFrom = loadCareer().career.money;
-  const serviceSubtitle = (money: string) => `${cash(money)} · ${t("nästa", "next")}: ${tn(nextName)}`;
+  const serviceSubtitle = (money: string) => `${cash(money)} ${t("nästa", "next")}: ${tn(nextName)}`;
   const start = async () => {
     const tyre = await pickTyre(nextStage!, weather, ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!, true, leg, def.legs.length);
     if (!tyre) return null;
