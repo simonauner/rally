@@ -225,6 +225,8 @@ export type Scenery = (stage: StageDef | null, weather?: Weather) => void;
 /** The denied text shown in the row when the money doesn't reach. */
 const poor = (price: number) => t(`Du har inte råd: det kostar ${formatMoney(price)}.`, `You can't afford it: it costs ${formatMoney(price)}.`);
 
+/** A garage screen's heading with the car on a line above it, as a stage's rally above its name. */
+const carTitle = (car: string, title: string) => `<small class="rally">${car}</small>${title}`;
 /** The wallet under a heading: a slanted plate with a yellow label, a coin and the amount (countUp animates it). */
 const cash = (money: string) => `<span class="cash"><small>${t("Kassa", "Cash")}</small><b><i class="coin"></i>${money}</b></span>`;
 
@@ -880,9 +882,9 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
   for (;;) {
     const career = loadCareer().career;
     const menu = showMenu<string>({
-      title: tn(group),
+      title: carTitle(car, tn(group)),
       initial: chosen,
-      subtitle: `${car} ${cash(formatMoney(countFrom))}`,
+      subtitle: cash(formatMoney(countFrom)),
       side: true,
       body: message,
       items: [
@@ -905,7 +907,7 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
       cancel: "",
     });
     if (countFrom !== career.money)
-      countUp(countFrom, career.money, (m) => `${car} ${cash(m)}`);
+      countUp(countFrom, career.money);
     countFrom = career.money;
     const id = await menu;
     if (!id) return;
@@ -959,13 +961,13 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
       ...LEVEL_PAINTS.map((p) => ({ ...p, price: 0 })),
     ];
     const pick = await showMenu<number>({
-      title: t("Lack", "Paint"),
+      title: carTitle(car, t("Lack", "Paint")),
       initial: chosen ?? choices.findIndex((p) => p.color === current),
       onSelect: (v) => {
         if (v >= 0) preview({ ...model, paint: choices[v]!.color ?? factory });
         else preview(model);
       },
-      subtitle: `${car} ${cash(formatMoney(career.money))}`,
+      subtitle: cash(formatMoney(career.money)),
       side: true,
       body: message,
       items: [
@@ -1019,10 +1021,9 @@ async function rims(model: CarModel, preview: (m: CarModel) => void) {
     const level = carLevel(career.cars?.[car]);
     const choices: { name: string; color: number | null; level?: number }[] = [{ name: t("Fabriksfälgar", "Factory rims"), color: null }, ...LEVEL_RIMS];
     const pick = await showMenu<number>({
-      title: t("Fälgar", "Rims"),
+      title: carTitle(car, t("Fälgar", "Rims")),
       initial: chosen ?? choices.findIndex((r) => r.color === current),
       onSelect: (v) => preview(v >= 0 ? { ...model, rims: choices[v]!.color ?? undefined } : model),
-      subtitle: car,
       side: true,
       body: message,
       items: [
