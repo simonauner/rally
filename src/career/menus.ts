@@ -448,12 +448,23 @@ export async function careerMenu(
       };
       // A championship's stages one at a time with their leaderboards; the medal times and their prize money as a table.
       const tiers = ([1, 2] as const).filter((k) => tierUnlocked(career, k));
+      // A card per class: the medal times with their money, the finish money, and your best, whose medal row is lit.
       const prizes = (s: StageDef) => {
-        const targets = tiers.map((k) => stageTargets(s.name, k));
-        if (!targets[0]) return "";
-        const row = (label: string, i: number) =>
-          `<tr><th>${label}</th>${tiers.map((k, j) => `<td>${i < 3 ? `≤ ${formatTime(targets[j]![i]!)}` : ""}</td><td>${formatMoney((i < 3 ? MEDALS[i]!.prize : FINISH_PRIZE) * TIER_PRIZE[k])}</td>`).join("")}</tr>`;
-        return `<div class="section"><h2>${t("Prispengar", "Prize money")}</h2><table class="specs prizes"><tr><th></th>${tiers.map((k) => `<th colspan="2">${t("Klass", "Class")} ${k}</th>`).join("")}</tr>${[...MEDALS.map((m, i) => row(`${trophy(i + 1)}${tn(m.name).replace(/^./, (x) => x.toUpperCase())}`, i)), row(`${FLAG}${t("I mål", "Finished")}`, 3)].join("")}</table></div>`;
+        if (!stageTargets(s.name)) return "";
+        const card = (k: (typeof tiers)[number]) => {
+          const targets = stageTargets(s.name, k)!;
+          const best = loadRecord(s, k);
+          const medal = best ? targets.findIndex((x) => best.time <= x) : -1;
+          const got = !best ? -1 : medal < 0 ? 3 : medal;
+          const row = (icon: string, time: string, i: number) =>
+            `<tr${i === got ? ' class="got"' : ""}><th>${icon}</th><td>${time}</td><td>${formatMoney((i < 3 ? MEDALS[i]!.prize : FINISH_PRIZE) * TIER_PRIZE[k])}</td></tr>`;
+          const rows = [...MEDALS.map((m, i) => row(trophy(i + 1).replace(/aria-label="[^"]*"/, `aria-label="${tn(m.name)}"`), formatTime(targets[i]!), i)), row(FLAG, "", 3)];
+          const yours = best
+            ? `<b>${formatTime(best.time)}</b>${best.car ? `<span>${best.car}</span>` : ""}`
+            : `<span>${t("inte kört än", "not driven yet")}</span>`;
+          return `<div class="prize-card">${tiers.length > 1 ? `<div class="chip">${t("Klass", "Class")} ${k}</div>` : ""}<table>${rows.join("")}</table><div class="best"><small>${t("Din bästa", "Your best")}</small>${yours}</div></div>`;
+        };
+        return `<div class="section"><h2>${t("Prispengar", "Prize money")}</h2><div class="prize-cards">${tiers.map(card).join("")}</div></div>`;
       };
       const stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages) => stageBoardMenu(champ, stages, tiers, scenery, prizes));
       if (stage) {

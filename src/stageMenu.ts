@@ -244,7 +244,7 @@ export function rallyOf(def: StageDef): ChampionshipDef | undefined {
  * `name` replaces the name's HTML, e.g. with arrows around it.
  */
 export function stageTitle(def: StageDef, rally = rallyOf(def), leg = -1, name = tn(def.name)): string {
-  const line = rally ? `${tn(rally.name)}${leg >= 0 ? t(` etapp ${leg + 1} av ${rally.legs.length}`, ` stage ${leg + 1} of ${rally.legs.length}`) : ''}` : '';
+  const line = rally ? `${tn(rally.name)}${leg >= 0 ? `<span class="chip">${t('Etapp', 'Stage')} ${leg + 1}/${rally.legs.length}</span>` : ''}` : '';
   return `${line ? `<small class="rally">${line}</small>` : ''}${name}`;
 }
 
@@ -253,10 +253,12 @@ export function stagePreviewHtml(def: StageDef, map = true, weather?: Weather): 
   const shares = (Object.entries(surfaceShares(def)) as [SurfaceId, number][]).sort((a, b) => b[1] - a[1]);
   const { length } = stageAlong(def);
   const image = stageImage(def.name);
-  return `${image ? `<img class="banner" src="${image}" alt="">` : ''}<table class="specs">
-    ${weather ? `<tr><th>${t('Väder', 'Weather')}</th><td>${tn(WEATHER_NAMES[weather])}</td></tr>` : ''}
-    <tr><th>${t('Tid på dygnet', 'Time of day')}</th><td>${LIGHT_NAMES[def.light ?? 'day'] || t('dag', 'day')}</td></tr>
-    <tr><th>${t('Längd', 'Length')}</th><td>${km(length / 1000)}</td></tr>
-    <tr><th>${t('Underlag', 'Surface')}</th><td>${shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join(', ')}${def.winter ? t(' · vinter', ' · winter') : def.autumn ? t(' · höst', ' · autumn') : ''}</td></tr>
-  </table>${map ? stageMapHtml(def) : ''}`;
+  // Small label over a large value, one tile each.
+  const tile = (label: string, value: string) => `<div><small>${label}</small><b>${value}</b></div>`;
+  return `${image ? `<img class="banner" src="${image}" alt="">` : ''}<div class="facts">
+    ${tile(t('Längd', 'Length'), km(length / 1000))}
+    ${tile(t('Underlag', 'Surface'), `${shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join('<br>')}${def.winter ? `<br>${t('vinter', 'winter')}` : def.autumn ? `<br>${t('höst', 'autumn')}` : ''}`)}
+    ${tile(t('Tid på dygnet', 'Time of day'), LIGHT_NAMES[def.light ?? 'day'] || t('dag', 'day'))}
+    ${weather ? tile(t('Väder', 'Weather'), tn(WEATHER_NAMES[weather])) : ''}
+  </div>${map ? stageMapHtml(def) : ''}`;
 }

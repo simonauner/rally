@@ -42,21 +42,21 @@ export function boardHtml(
     const d = new Date(at);
     return `<td class="car">${d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: d.getFullYear() === year ? undefined : 'numeric' })}</td>`;
   };
-  const mine = ` ${t('(du!)', '(you!)')}`;
+  const mine = ` <span class="badge">${t('du', 'you')}</span>`;
   const rows = board.top
     .slice(0, shown)
     .map((e, i) => {
       const you = board.you?.place === i + 1;
-      return `<tr${you ? ' class="ahead"' : ''}><th>${i + 1}. ${isDriverName(e.name) ? e.name : '?'}${you ? mine : ''}</th><td>${formatTime(e.time)}</td>${car(e.car)}${day(e.at)}</tr>`;
+      return `<tr${you ? ' class="you"' : ''}><th><span class="place">${i + 1}</span>${isDriverName(e.name) ? e.name : '?'}${you ? mine : ''}</th><td>${formatTime(e.time)}</td>${car(e.car)}${day(e.at)}</tr>`;
     })
     .join('');
   // Further down: a gap, then the own row; the server sends its place and time, the name is the career's.
   const driver = loadCareer().career.driver;
   const you =
     board.you && board.you.place > shown
-      ? `${board.you.place > shown + 1 ? '<tr class="gap"><th></th></tr>' : ''}<tr class="ahead"><th>${board.you.place}. ${driver && isDriverName(driver) ? driver : tn('Du')}${mine}</th><td>${formatTime(board.you.time)}</td></tr>`
+      ? `${board.you.place > shown + 1 ? '<tr class="gap"><th></th></tr>' : ''}<tr class="you"><th><span class="place">${board.you.place}</span>${driver && isDriverName(driver) ? driver : tn('Du')}${mine}</th><td>${formatTime(board.you.time)}</td></tr>`
       : '';
-  return `<table class="specs">${rows}${you}</table><div>${t(`${board.count} förare har kört.`, `${board.count} ${board.count === 1 ? 'driver has' : 'drivers have'} driven.`)}</div>`;
+  return `<table class="specs">${rows}${you}</table><div class="count">${t(`${board.count} förare har kört.`, `${board.count} ${board.count === 1 ? 'driver has' : 'drivers have'} driven.`)}</div>`;
 }
 
 /** The finish screen's verdict on a submitted run of `time` seconds, with the leaderboard if it counted. */

@@ -268,7 +268,6 @@
       #menu .specs { margin-top: 10px; border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
       #menu .specs th { text-align: left; font-weight: 600; padding: 3px 14px 3px 0; white-space: nowrap; vertical-align: top; }
       #menu .specs td { padding: 3px 0; }
-      #menu .prizes td { padding-right: 14px; white-space: nowrap; }
       /* Keycaps, after shadcn/ui's Kbd: a small rounded chip in a muted tone. */
       .kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 4px; background: #ffffff24; color: #fffd; font: 500 12px/1 system-ui, sans-serif; white-space: nowrap; user-select: none; pointer-events: none; }
       .kbd-none { color: #fff6; }
@@ -295,7 +294,7 @@
       #menu.side .panels:has(.keybinds) .panel { max-height: none; overflow: visible; }
       #menu .keybinds-foot { margin-top: 10px; text-align: right; }
       #menu .map { display: block; width: 100%; max-height: 40vh; margin-top: 10px; }
-      #menu .stagemap .credit { margin-top: 8px; font-size: 12px; color: #fff9; }
+      #menu .stagemap .credit { margin-top: 8px; font-size: 11px; line-height: 1.4; color: #fff8; }
       /* A stage card with its map on a wide, low screen: the map in a second column of the same card, as tall as the screen allows.
          The map spans every row the text can use; the last row (1fr) takes up the map's extra height so the text stays packed at the top. */
       @media (min-width: 900px) and (min-aspect-ratio: 4/3) {
@@ -362,8 +361,40 @@
       #menu .hint { margin-top: 8px; opacity: 0.6; font-size: 12px; }
       /* The main menu's news (news.ts), at the left edge below the mute button. */
       #menu .news { position: fixed; left: 12px; top: 68px; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 136px); overflow-y: auto; box-sizing: border-box; padding: 12px 16px; font-size: 13px; line-height: 1.5; color: #fff; background: var(--card); }
-      #menu :is(.news, .section) h2 { margin: 0 0 4px; font-size: 18px; font-weight: 900; font-style: italic; }
+      #menu .news h2 { margin: 0 0 4px; font-size: 18px; font-weight: 900; font-style: italic; }
       #menu .section { margin-top: 18px; }
+      /* The stage view (stageMenu.ts, boardMenu.ts): a condensed display face for labels, values and times; small
+         upper-case labels over large values; slanted yellow chips; yellow for what is yours. */
+      #menu { --display: 'Barlow Condensed', system-ui, sans-serif; }
+      #menu .chip { display: inline-block; padding: 1px 10px; font: 800 14px/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #111; background: var(--pick); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; white-space: nowrap; }
+      #menu h1 small.rally .chip { margin-left: 14px; font-size: 17px; vertical-align: 3px; }
+      #menu .body:has(> .stagemap) { border-top: 3px solid var(--pick); }
+      #menu .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 2px; }
+      #menu .facts > div { padding: 6px 12px 8px; background: #ffffff12; border-left: 3px solid var(--pick); transform: var(--skew); }
+      #menu .facts > div > * { transform: skewX(10deg); }
+      #menu :is(.facts, .best) small { display: block; font: 600 12px/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff9; }
+      #menu .facts b { display: block; font: italic 700 22px/1.15 var(--display); }
+      #menu .facts b::first-letter { text-transform: uppercase; }
+      #menu .section h2 { margin: 0 0 10px; padding-bottom: 2px; font: italic 700 22px/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; border-bottom: 2px solid var(--pick); }
+      #menu .prize-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 16px; }
+      #menu .prize-card table { width: 100%; margin-top: 6px; border-collapse: collapse; font: 600 17px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+      #menu .prize-card th { width: 26px; padding: 3px 0 3px 6px; text-align: left; }
+      #menu .prize-card td { padding: 3px 0 3px 4px; }
+      #menu .prize-card td:last-child { padding-right: 8px; text-align: right; color: #fffc; }
+      #menu .prize-card .trophy { margin: 0; vertical-align: -4px; }
+      #menu .prize-card tr.got { color: var(--pick); background: #f2c23026; }
+      #menu .prize-card tr.got > * { color: var(--pick); font-style: italic; font-weight: 700; }
+      #menu .prize-card tr.got > th { box-shadow: inset 3px 0 var(--pick); }
+      #menu .best { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 8px; padding-top: 6px; border-top: 1px solid #fff2; }
+      #menu .best small { flex-basis: 100%; }
+      #menu .best b { font: italic 700 24px/1.1 var(--display); font-variant-numeric: tabular-nums; color: var(--pick); }
+      #menu .best span { font: 600 14px/1.2 var(--display); color: #fffa; }
+      #menu .board .chip { margin: 2px 0 4px; font-size: 13px; }
+      #menu .specs .place { display: inline-block; min-width: 1.3em; margin-right: 6px; font: italic 700 18px/1 var(--display); color: #fff8; }
+      #menu .board .specs td:first-of-type { font: italic 700 19px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+      #menu .specs tr.you :is(th, td, .place) { color: var(--pick); }
+      #menu .specs .badge { display: inline-block; margin-left: 8px; padding: 0 6px; font-size: 10px; vertical-align: 2px; transform: var(--skew); }
+      #menu .count { margin-top: 2px; font: 600 12px/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #fff8; }
       #menu .news p { margin: 8px 0 0; }
       #menu .news small { display: block; font-weight: 800; color: var(--pick); }
       /* Too narrow for it beside the menu. */
@@ -378,7 +409,7 @@
       #menu .specs .car { padding-left: 12px; font-size: 12px; opacity: 0.75; }
       #menu .panel.aside > .board + h1 { margin-top: 18px; }
       #menu .specs .gap th { padding: 0 0 8px; }
-      #menu .board .board-rows + b { display: block; margin-top: 14px; }
+      #menu .board .board-rows + .chip { margin-top: 16px; }
       #menu .records td { white-space: nowrap; padding-right: 10px; }
       #menu .records .car { color: #fffa; font-size: 13px; padding-right: 0; }
       #menu .new-record { font-size: 11px; padding: 1px 6px; border-radius: 4px; color: #3a2a00; background: linear-gradient(135deg, #fff6b0, #f2c200 60%, #a87b00); animation: new-record 1.2s ease-in-out infinite alternate; }

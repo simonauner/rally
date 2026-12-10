@@ -63,28 +63,28 @@ export async function stageBoardMenu(
     const name = tn(stage().name);
     return stageTitle(stage(), champ, champ.legs.indexOf(stage().name), n > 1 ? `<span class="leg-nav"><span data-leg="-1">‹</span>${name}<span data-leg="1">›</span></span>` : name);
   };
-  /** The stage's own best per unlocked class and the extra, one line each. */
+  /** The extra, or without one the stage's own best per unlocked class, one line each (the career's prize cards show the best themselves). */
   const factsHtml = (s: StageDef) => {
-    const lines = [
-      ...tiers.map((k) => {
+    const more = extra?.(s);
+    if (more) return more;
+    return tiers
+      .map((k) => {
         const best = loadRecord(s, k);
-        return best ? `${t('Din bästa', 'Your best')}${tiers.length > 1 ? ` ${t('i klass', 'in class')} ${k}` : ''}: ${formatTime(best.time)}${best.car ? ` (${best.car})` : ''}` : '';
-      }),
-      extra?.(s) ?? '',
-    ].filter(Boolean);
-    return lines.map((l) => `<div>${l}</div>`).join('');
+        return best ? `<div>${t('Din bästa', 'Your best')}${tiers.length > 1 ? ` ${t('i klass', 'in class')} ${k}` : ''}: ${formatTime(best.time)}${best.car ? ` (${best.car})` : ''}</div>` : '';
+      })
+      .join('');
   };
   /** The stage's facts with the map in a column of its own, as Se etapper. */
   const bodyHtml = () => {
     const s = stage();
-    return `${stagePreviewHtml(s, false)}<div>${factsHtml(s)}</div>${n > 1 ? `<div class="hint">${t('← → byter etapp.', '← → changes stage.')}</div>` : ''}${stageMapHtml(s)}`;
+    return `${stagePreviewHtml(s, false)}<div>${factsHtml(s)}</div>${n > 1 ? `<div class="hint"><kbd class="kbd">←</kbd> <kbd class="kbd">→</kbd> ${t('byter etapp', 'changes stage')}</div>` : ''}${stageMapHtml(s)}`;
   };
   /**
    * The panel to the card's right: the stage's leaderboard in each unlocked class, then the menu's heading, under
    * which showMenu puts the choices.
    */
   const asideHtml = () => {
-    const lists = tiers.map((k) => `${tiers.length > 1 ? `<b>${classLabel(k)}</b>` : ''}<div class="board-rows" data-tier="${k}">${spinner}</div>`).join('');
+    const lists = tiers.map((k) => `${tiers.length > 1 ? `<div class="chip">${classLabel(k)}</div>` : ''}<div class="board-rows" data-tier="${k}">${spinner}</div>`).join('');
     const board = syncAvailable ? `<h1>${t('Topplista', 'Leaderboard')}</h1><div class="body board">${lists}</div>` : '';
     return `${board}<h1>${t('Meny', 'Menu')}</h1>`;
   };
