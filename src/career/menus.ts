@@ -1411,7 +1411,8 @@ function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: nu
       // The record is saved at the finish, so a stage time equal to it is this run's.
       const isNew = rec?.time === times[i];
       const delta = rec && !isNew ? `<span class="delta behind">+${(times[i]! - rec.time).toFixed(2)}</span>` : "";
-      return `<tr><th>${tn(leg)}</th><td>${rec ? formatTime(rec.time) : "–"}</td><td>${isNew ? `<b class="new-record">${t("NYTT REKORD", "NEW RECORD")}</b>` : delta}</td><td class="car">${rec?.car ? currentCarName(rec.car) : ""}</td></tr>`;
+      // The car under the stage's name, so the row fits beside the time and the badge.
+      return `<tr><th>${tn(leg)}${rec?.car ? `<small>${currentCarName(rec.car)}</small>` : ""}</th><td>${rec ? formatTime(rec.time) : "–"}</td><td>${isNew ? `<b class="new-record">${t("NYTT REKORD", "NEW RECORD")}</b>` : delta}</td></tr>`;
     })
     .join("");
   const newRecords = def.legs.filter((leg, i) => {
