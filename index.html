@@ -115,7 +115,8 @@
       body.touch #notes { left: 136px; top: auto; bottom: calc(max(50px, min(130px, 28vmin)) + 96px); transform: none; text-align: left; max-width: 36vw; font-size: 20px; }
       body.touch #notes .now { font-size: 34px; }
       #leaders .gone { opacity: 0.5; }
-      #menu { display: none; position: fixed; inset: 0; z-index: 2000; align-items: center; justify-content: center; background: #1b1b2499; }
+      /* The menu scrolls as a page; panels never scroll on their own. `safe` keeps a tall panel's top reachable. */
+      #menu { display: none; position: fixed; inset: 0; z-index: 2000; align-items: safe center; justify-content: center; overflow-y: auto; background: #1b1b2499; }
       #menu.solid, #menu.solid.side { background: linear-gradient(160deg, #cfe3ee, #a9c3a0); }
       /* The main menu shows the corner with the cars (menuScene.ts) behind it. */
       body.menu-scene #menu.solid, html[data-photo] #menu.solid { background: none; }
@@ -160,8 +161,8 @@
       ::-webkit-scrollbar-thumb:hover { background-color: #ffd84d; }
       ::-webkit-scrollbar-corner { background: transparent; }
       @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #f2c230 #00000059; } }
-      /* The padding leaves room for the slanted buttons' corners, which the panel's scrolling would otherwise clip. */
-      #menu .panel { max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; min-width: 320px; max-width: min(560px, calc(100vw - 32px)); padding: 4px 8px; color: #fff; }
+      /* The padding leaves room for the slanted buttons' corners. */
+      #menu .panel { box-sizing: border-box; min-width: 320px; max-width: min(560px, calc(100vw - 32px)); padding: 4px 8px; color: #fff; }
       #menu h1 { margin: 0; font-size: 40px; font-weight: 900; font-style: italic; letter-spacing: 0.04em; color: #fff; -webkit-text-stroke: 7px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       /* A stage's rally (and which stage of how many) on a line of its own above its name. */
       #menu h1 small.rally { display: block; font-size: 22px; -webkit-text-stroke-width: 5px; }
@@ -231,8 +232,7 @@
       #menu.side::before { content: ''; flex: 0 1 calc(12vh - 12px); }
       #menu.side .panels { flex: none; display: flex; justify-content: flex-end; align-items: flex-start; flex-wrap: wrap; gap: 16px; }
       /* Fixed width so the panel doesn't jump when the content changes; the height is animated in carSelect.ts. */
-      /* Scrolls when the content doesn't fit even from the timer's height. */
-      #menu.side .panel { width: 460px; box-sizing: border-box; max-height: calc(100vh - 28px); overflow: hidden auto; }
+      #menu.side .panel { width: 460px; box-sizing: border-box; }
       /* itemsBelow: a row of its own (a full-width basis, so it never fits beside the panels on a wide screen),
          padded on the left to be as wide as the two panels above, or the screen when they wrap. */
       #menu.side .panels > .items { flex: 0 0 100%; box-sizing: border-box; padding-left: max(0px, calc(100% - 936px)); margin-top: 0; }
@@ -256,7 +256,7 @@
       #menu.side .items:has(button.pic) > button:not(.pic) { grid-column: 1 / -1; }
       /* Two equally tall panels side by side, stacked on narrow screens. */
       #menu.pair { flex-wrap: wrap; align-content: safe center; padding: 16px 0; box-sizing: border-box; align-items: stretch; gap: 16px; overflow-y: auto; }
-      #menu.pair .panel { width: 460px; max-height: none; }
+      #menu.pair .panel { width: 460px; }
       /* The pause menu's stage card: narrower and lower than before the start, so the pair stays centred clear of the HUD. */
       #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(100vw - 32px)); }
       #menu.pair .body > .stagemap > .map { max-height: 55vh; }
@@ -304,8 +304,6 @@
       #menu .kbd-input .hint { font-size: 12px; color: #fff8; }
       /* The gamepad buttons beside the keys: only as wide as they need, so both fit on a laptop. */
       #menu .panel.aside:has(> .body > .keytable) { width: auto; }
-      /* The whole menu scrolls instead of the keys panel alone, so both panels and the back button move together. */
-      #menu.side .panels:has(.keybinds) .panel { max-height: none; overflow: visible; }
       #menu .keybinds-foot { margin-top: 10px; text-align: right; }
       #menu .map { display: block; width: 100%; max-height: 40vh; margin-top: 10px; }
       #menu .stagemap .credit { margin-top: 8px; font-size: 11px; line-height: 1.4; color: #fff8; }
