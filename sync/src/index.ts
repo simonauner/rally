@@ -7,7 +7,9 @@
  */
 
 import { DurableObject } from 'cloudflare:workers';
-import { accountIdFor, isDriverName, isRunTime, isSecret, MAX_BODY_BYTES, replaces, sanitize, weekOf, type AccountData, type Stamped, type SyncResponse, type WeeklyResponse } from '../../src/account/protocol';
+import { accountIdFor, isDriverName, isRecordKey, isRunTime, isSecret, MAX_BODY_BYTES, replaces, sanitize, weekOf, type AccountData, type BoardGhost, type BoardResponse, type BoardRun, type Stamped, type SyncResponse, type WeeklyResponse } from '../../src/account/protocol';
+import { boardStage, checkBoardRun } from '../../src/career/board';
+import { tierOf } from '../../src/career/career';
 import { checkRun, weeklyChallenge } from '../../src/career/weekly';
 import { isRoomCode, parseClientMessage, POSE_HZ, type ServerMessage } from '../../src/party/protocol';
 import { newRoomState, Room as RoomRules, type RoomState } from '../../src/party/room';
@@ -135,6 +137,71 @@ export class Weekly extends DurableObject<Env> {
       const you = mine ? { time: mine.time, place: sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM runs WHERE time < ?', mine.time).one().n + 1 } : null;
       return { week, top, count, you };
     });
+  }
+}
+
+/**
+ * One stage's leaderboard in one car class (the record's key, recordKey), one row per account with its best time, the
+ * car and the ghost, which others can race against. Runs are checked before they get here.
+ */
+export class Board extends DurableObject<Env> {
+  private get sql() {
+    const sql = this.ctx.storage.sql;
+    sql.exec(`CREATE TABLE IF NOT EXISTS runs (
+      account TEXT PRIMARY KEY, name TEXT NOT NULL, time REAL NOT NULL, car TEXT NOT NULL, splits TEXT NOT NULL, ghost TEXT NOT NULL,
+      submitted_at INTEGER NOT NULL
+    ); CREATE INDEX IF NOT EXISTS runs_time ON runs (time);`);
+    return sql;
+  }
+
+  /**
+   * The leaderboard, after storing `run` if given; 'too-often' if the account submitted a run just before. A slower run
+   * than the account's best changes only the name shown, so a ghost always belongs to its time.
+   */
+  board(account: string, run?: BoardRun): BoardResponse | 'too-often' {
+    const sql = this.sql;
+    return this.ctx.storage.transactionSync(() => {
+      if (run) {
+        const now = Date.now();
+        const [last] = sql.exec<{ submitted_at: number; time: number }>('SELECT submitted_at, time FROM runs WHERE account = ?', account).toArray();
+        if (last && now - last.submitted_at < MIN_SUBMIT_GAP_MS) return 'too-often';
+        if (last && last.time <= run.time) sql.exec('UPDATE runs SET name = ?, submitted_at = ? WHERE account = ?', run.name, now, account);
+        else
+          sql.exec(
+            `INSERT INTO runs (account, name, time, car, splits, ghost, submitted_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (account) DO UPDATE SET name = excluded.name, time = excluded.time, car = excluded.car,
+               splits = excluded.splits, ghost = excluded.ghost, submitted_at = excluded.submitted_at`,
+            account,
+            run.name,
+            run.time,
+            run.car,
+            JSON.stringify(run.splits),
+            JSON.stringify(run.ghost),
+            now,
+          );
+      }
+      const top = sql.exec<{ name: string; time: number; car: string }>('SELECT name, time, car FROM runs ORDER BY time LIMIT ?', TOP).toArray();
+      const [{ count }] = sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM runs').toArray();
+      const [mine] = sql.exec<{ time: number }>('SELECT time FROM runs WHERE account = ?', account).toArray();
+      const you = mine ? { time: mine.time, place: sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM runs WHERE time < ?', mine.time).one().n + 1 } : null;
+      return { top, count, you };
+    });
+  }
+
+  /**
+   * The fastest run, or with `ahead` the slowest one faster than the account's: its time on the board, or `time` if it
+   * has none there. Never the account's own run with `ahead`; null when there is none.
+   */
+  ghost(account: string, ahead: boolean, time?: number): BoardGhost | null {
+    const sql = this.sql;
+    type Row = { name: string; time: number; car: string; splits: string; ghost: string };
+    let row: Row | undefined;
+    if (ahead) {
+      const [mine] = sql.exec<{ time: number }>('SELECT time FROM runs WHERE account = ?', account).toArray();
+      const own = mine?.time ?? time ?? Infinity;
+      [row] = sql.exec<Row>('SELECT name, time, car, splits, ghost FROM runs WHERE account != ? AND time < ? ORDER BY time DESC LIMIT 1', account, own).toArray();
+    } else [row] = sql.exec<Row>('SELECT name, time, car, splits, ghost FROM runs ORDER BY time LIMIT 1').toArray();
+    return row ? { name: row.name, time: row.time, car: row.car, splits: JSON.parse(row.splits) as number[], ghost: JSON.parse(row.ghost) as BoardGhost['ghost'] } : null;
   }
 }
 
@@ -324,7 +391,8 @@ async function handle(request: Request, env: Env): Promise<unknown> {
     if (body.time !== undefined) {
       if (week !== current) throw new HttpError(409, 'week-over');
       if (!isRunTime(body.time) || !isDriverName(body.name)) throw new HttpError(400, 'Bad run');
-      const verdict = checkRun(weeklyChallenge(week), body.time, body.trace);
+      const challenge = weeklyChallenge(week);
+      const verdict = checkRun(challenge.stage, tierOf(challenge.model.make().name), body.time, body.trace);
       if (verdict !== 'ok') throw new HttpError(422, verdict);
       run = { time: body.time, name: body.name };
     }
@@ -332,6 +400,32 @@ async function handle(request: Request, env: Env): Promise<unknown> {
     const board = await env.WEEKLY.get(env.WEEKLY.idFromName(String(week))).board(week, id, run);
     if (board === 'too-often') throw new HttpError(429, 'too-often');
     return board;
+  }
+  // A stage's leaderboard in a car class, and a ghost from it.
+  if (pathname === '/v1/board' && request.method === 'POST') {
+    const secret = secretOf(request);
+    const body = await readJson(request);
+    const found = isRecordKey(body.key) ? boardStage(body.key) : null;
+    if (!found) throw new HttpError(404, 'unknown-stage');
+    let run: BoardRun | undefined;
+    if (body.run !== undefined) {
+      const verdict = checkBoardRun(found.stage, found.tier, body.run);
+      if (verdict === 'bad-run') throw new HttpError(400, verdict);
+      if (verdict !== 'ok') throw new HttpError(422, verdict);
+      // Only what was checked is stored.
+      const r = body.run as BoardRun;
+      run = { name: r.name, time: r.time, car: r.car, splits: r.splits, ghost: { hz: r.ghost.hz, frames: r.ghost.frames } };
+    }
+    const board = await env.BOARDS.get(env.BOARDS.idFromName(body.key as string)).board(await accountIdFor(secret), run);
+    if (board === 'too-often') throw new HttpError(429, 'too-often');
+    return board;
+  }
+  if (pathname === '/v1/board/ghost' && request.method === 'POST') {
+    const secret = secretOf(request);
+    const body = await readJson(request);
+    if (!(isRecordKey(body.key) && boardStage(body.key))) throw new HttpError(404, 'unknown-stage');
+    const time = isRunTime(body.time) ? body.time : undefined;
+    return { ghost: await env.BOARDS.get(env.BOARDS.idFromName(body.key)).ghost(await accountIdFor(secret), body.ahead === true, time) };
   }
   // Own stages: what is left of the day's quota, the account's stages and deleting one, a build ticket for the map
   // data, and saving the built stage.

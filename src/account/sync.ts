@@ -7,7 +7,7 @@
 import { FULL_STAGES, STAGES } from '../physics/stage';
 import { clearGhosts, loadRecord, saveRecord } from '../records';
 import { loadCareer, saveCareer } from '../career/store';
-import { batches, CAREER_KEY, careerOf, isSecret, marksOf, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type Marks, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
+import { batches, BOARD_ERRORS, CAREER_KEY, careerOf, isSecret, marksOf, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type BoardError, type BoardGhost, type BoardRequest, type BoardResponse, type GhostRequest, type Marks, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
 
 /** The sync server's address. Without it nothing is synced. */
 export const SYNC_URL: string = import.meta.env.VITE_SYNC_URL ?? '';
@@ -243,13 +243,50 @@ export async function weeklyBoard(request: WeeklyRequest): Promise<WeeklyResult>
   }
 }
 
+/** POSTs `body` to the sync server as this account; the answer's JSON and whether it was a success. Throws when unreachable. */
+async function call(path: string, body: unknown): Promise<{ ok: boolean; body: unknown }> {
+  const res = await fetch(`${SYNC_URL}${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${account().secret}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { ok: res.ok, body: await res.json() };
+}
+
+/** A stage leaderboard, or why the server refused; 'failed' without a server or when it could not be reached. */
+export type BoardResult = { board: BoardResponse } | { error: BoardError | 'failed' };
+
+/** A stage's leaderboard in a car class, after submitting a run if `run` is set. */
+export async function stageBoard(request: BoardRequest): Promise<BoardResult> {
+  if (!syncAvailable) return { error: 'failed' };
+  try {
+    const { ok, body } = await call('/v1/board', request);
+    if (ok) return { board: body as BoardResponse };
+    const error = (body as { error?: unknown }).error;
+    return { error: BOARD_ERRORS.find((e) => e === error) ?? 'failed' };
+  } catch {
+    return { error: 'failed' };
+  }
+}
+
+/** A ghost from a stage's leaderboard (see GhostRequest); null when there is none or the server could not be reached. */
+export async function boardGhost(request: GhostRequest): Promise<BoardGhost | null> {
+  if (!syncAvailable) return null;
+  try {
+    const { ok, body } = await call('/v1/board/ghost', request);
+    return ok ? ((body as { ghost: BoardGhost | null }).ghost ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Starts over as a new player in this browser: the account, career and records go, the settings stay. Reload the page
  * afterwards. The old account is left on the server, so its recovery key still restores it.
  */
 export async function resetAccount() {
   await running;
-  const progress = /^rally\.(account|career|championship|unlocks|new\.|best\.)/;
+  const progress = /^rally\.(account|career|championship|unlocks|new\.|best\.|board\.)/;
   Object.keys(localStorage)
     .filter((k) => progress.test(k))
     .forEach((k) => localStorage.removeItem(k));

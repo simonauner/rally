@@ -9,6 +9,7 @@
       { "name": "WEEKLY", "class_name": "Weekly" },
       { "name": "ROOMS", "class_name": "Room" },
       { "name": "STAGES", "class_name": "CustomStages" },
+      { "name": "BOARDS", "class_name": "Board" },
     ],
   },
   "migrations": [
@@ -16,6 +17,7 @@
     { "tag": "v2", "new_sqlite_classes": ["Weekly"] },
     { "tag": "v3", "new_sqlite_classes": ["Room"] },
     { "tag": "v4", "new_sqlite_classes": ["CustomStages"] },
+    { "tag": "v5", "new_sqlite_classes": ["Board"] },
   ],
   // Requests per IP address, for the whole API. The game sends a few a minute, and players behind one address share
   // them. It slows down a script that makes up accounts or leaderboard rows, but does not stop one: Cloudflare counts

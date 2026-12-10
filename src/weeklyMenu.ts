@@ -2,6 +2,7 @@
 
 import { isDriverName, weekEnd, weekOf, type WeeklyResponse } from './account/protocol';
 import { caughtUp, syncAvailable, weeklyBoard, type WeeklyResult } from './account/sync';
+import { flushPending } from './board';
 import { commit, trophy } from './career/menus';
 import { loadCareer } from './career/store';
 import { formatMoney } from './career/career';
@@ -20,14 +21,22 @@ const REFUSED: Record<Exclude<WeeklyResult, { board: WeeklyResponse }>['error'],
   failed: t('Tiden kunde inte skickas: servern svarade inte.', 'The time could not be sent: the server did not answer.'),
 };
 
-/** The leaderboard as a table, with the player's own row below if outside the top ten. */
-export function boardHtml(board: WeeklyResponse | null): string {
+/**
+ * A leaderboard as a table, with the player's own row below if outside the top ten. Rows that name their car show it
+ * after the time. `empty` is shown when nobody has driven.
+ */
+export function boardHtml(
+  board: { top: { name: string; time: number; car?: string }[]; count: number; you: { place: number; time: number } | null } | null,
+  empty = t('Ingen har kört än den här veckan.', 'Nobody has driven yet this week.'),
+): string {
   if (!board) return `<div class="behind">${t('Topplistan kunde inte hämtas.', 'The leaderboard could not be fetched.')}</div>`;
-  if (!board.count) return `<div>${t('Ingen har kört än den här veckan.', 'Nobody has driven yet this week.')}</div>`;
-  // The server only stores names that pass isDriverName, which never contain HTML; checked again here.
+  if (!board.count) return `<div>${empty}</div>`;
+  // The server only stores names that pass isDriverName, which never contain HTML; checked again here. Car names come
+  // from the game's own list (checked by the server too), but are escaped all the same.
+  const car = (name?: string) => (name === undefined ? '' : `<td class="car">${name.replace(/[<>&"]/g, '')}</td>`);
   const rows = board.top
     .slice(0, 10)
-    .map((e, i) => `<tr${board.you?.place === i + 1 ? ' class="ahead"' : ''}><th>${i + 1}. ${isDriverName(e.name) ? e.name : '?'}</th><td>${formatTime(e.time)}</td></tr>`)
+    .map((e, i) => `<tr${board.you?.place === i + 1 ? ' class="ahead"' : ''}><th>${i + 1}. ${isDriverName(e.name) ? e.name : '?'}</th><td>${formatTime(e.time)}</td>${car(e.car)}</tr>`)
     .join('');
   const you = board.you && board.you.place > 10 ? `<tr class="ahead"><th>${board.you.place}. ${tn('Du')}</th><td>${formatTime(board.you.time)}</td></tr>` : '';
   return `<table class="specs">${rows}${you}</table><div>${t(`${board.count} förare har kört.`, `${board.count} ${board.count === 1 ? 'driver has' : 'drivers have'} driven.`)}</div>`;
@@ -85,8 +94,8 @@ export async function askName(): Promise<string | null> {
     const c = await showMenu<'ok' | 'cancel'>({
       title: t('Förarnamn', 'Driver name'),
       side: true,
-      body: `${t('Namnet syns för andra förare: på topplistan och i Party.', 'Other drivers see the name: on the leaderboard and in Party.')}${wrong ? `<div class="behind">${t('2–16 tecken: bokstäver, siffror, mellanslag och . _ -', '2–16 characters: letters, digits, spaces and . _ -')}</div>` : ''}`,
-      input: { placeholder: t('Ditt namn', 'Your name'), onDone: (v) => (typed = v.trim()) },
+      body: `${t('Namnet syns för andra förare: på topplistorna och i Party.', 'Other drivers see the name: on the leaderboards and in Party.')}${wrong ? `<div class="behind">${t('2–16 tecken: bokstäver, siffror, mellanslag och . _ -', '2–16 characters: letters, digits, spaces and . _ -')}</div>` : ''}`,
+      input: { placeholder: t('Ditt namn', 'Your name'), value: loadCareer().career.driver, onDone: (v) => (typed = v.trim()) },
       items: [
         { label: t('Spara', 'Save'), value: 'ok' },
         { label: t('Avbryt', 'Cancel'), value: 'cancel' },
@@ -99,6 +108,8 @@ export async function askName(): Promise<string | null> {
       continue;
     }
     commit({ ...loadCareer().career, driver: typed });
+    // Records that waited for a name go to their leaderboards now.
+    void flushPending();
     return typed;
   }
 }

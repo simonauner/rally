@@ -11,6 +11,7 @@ export interface NewsItem {
 
 /** Newest first. */
 export const NEWS: NewsItem[] = [
+  { date: '2026-12-10', sv: 'Topplistor på varje etapp: under Enstaka lopp ser du hur du ligger till och kan köra mot ghosten från den som är snabbast eller närmast före dig. Dina rekord från mästerskap räknas också.', en: 'Leaderboards on every stage: under Single stage you see where you stand and can race the ghost of the fastest driver or the one just ahead of you. Your records from championships count too.' },
   { date: '2026-12-08', sv: 'Ny bil: Bayern 3 Sport, en bakhjulsdriven gatbil utan turbo, ersätter Henry 1800 RS i klass 2. Har du köpt Henryn står Bayern i garaget med dina delar.', en: 'New car: the Bayern 3 Sport, a rear-wheel-drive road car without a turbo, replaces the Henry 1800 RS in class 2. If you bought the Henry, the Bayern stands in your garage with your parts.' },
   { date: '2026-12-08', sv: 'Ny bil: Kaze 1.8 R, en varvglad japansk gatbil med två kamprofiler, ersätter Ljung 2000 16V i klass 2. Har du köpt Ljungen står Kazen i garaget med dina delar.', en: 'New car: the Kaze 1.8 R, a rev-happy Japanese road car with two cam profiles, replaces the Ljung 2000 16V in class 2. If you bought the Ljung, the Kaze stands in your garage with your parts.' },
   { date: '2026-12-07', sv: 'Ny bil: Arashi III 2.0 Turbo, på samma nivå som Sora 2.0 Turbo.', en: 'New car: the Arashi III 2.0 Turbo, at the same level as the Sora 2.0 Turbo.' },

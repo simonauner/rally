@@ -9,6 +9,9 @@ import { stageByName, STAGES } from '../src/physics/stage';
 import { rollWeather, WEATHER_SLOWDOWN } from '../src/physics/weather';
 import { carSpecs } from '../src/physics/specs';
 import { checkRun, JOINED, settleWeek, traceOf, TRACE_HZ, weeklyChallenge, weeklyPrize } from '../src/career/weekly';
+import { boardKey, boardStage, checkBoardRun } from '../src/career/board';
+import { recordKey } from '../src/account/protocol';
+import { FULL_STAGES } from '../src/physics/stage';
 import { Stage, START_S } from '../src/physics/stage';
 import { stageTargets } from '../src/career/career';
 import { isDriverName, weekEnd, weekOf } from '../src/account/protocol';
@@ -588,8 +591,55 @@ const CAR = 'Kvarn 240 GL';
   const offRoad = runAt((road.finish - START_S) / (gold * 1.05), 80);
   const cut = { ...fair, trace: fair.trace.map((v, i) => (i === 2 * 100 ? v + 3000 : i === 2 * 101 ? v - 3000 : v)) };
   const short = { ...fair, trace: fair.trace.slice(0, fair.trace.length / 2) };
-  check('weekly: run check', checkRun(a, fair.time, fair.trace) === 'ok' && checkRun(a, fast.time, fast.trace) === 'too-fast' && checkRun(a, offRoad.time, offRoad.trace) === 'bad-trace' && checkRun(a, short.time, short.trace) === 'bad-trace' && checkRun(a, fair.time + 30, fair.trace) === 'bad-trace' && checkRun(a, fair.time, [1.5, 2]) === 'bad-trace' && checkRun(a, cut.time, cut.trace) === 'bad-trace', `${(JSON.stringify(fair.trace).length / 1024).toFixed(1)} kB for ${fair.time.toFixed(0)} s at ${TRACE_HZ} Hz`);
+  const k = tierOf(a.model.make().name);
+  check('weekly: run check', checkRun(a.stage, k, fair.time, fair.trace) === 'ok' && checkRun(a.stage, k, fast.time, fast.trace) === 'too-fast' && checkRun(a.stage, k, offRoad.time, offRoad.trace) === 'bad-trace' && checkRun(a.stage, k, short.time, short.trace) === 'bad-trace' && checkRun(a.stage, k, fair.time + 30, fair.trace) === 'bad-trace' && checkRun(a.stage, k, fair.time, [1.5, 2]) === 'bad-trace' && checkRun(a.stage, k, cut.time, cut.trace) === 'bad-trace', `${(JSON.stringify(fair.trace).length / 1024).toFixed(1)} kB for ${fair.time.toFixed(0)} s at ${TRACE_HZ} Hz`);
   check('weekly: driver names never contain HTML', isDriverName('Simon') && isDriverName('Åsa 2') && !isDriverName('<b>x</b>') && !isDriverName(' x') && !isDriverName('a') && !isDriverName('a'.repeat(17)) && !isCareerState({ ...career, driver: '<i>' }), 'checked');
+}
+
+{
+  // The stage leaderboards: a run along the road at a steady pace, recorded at `hz` as the game records it.
+  const runOn = (def: (typeof STAGES)[number], time: number, hz = 20) => {
+    const road = new Stage(def);
+    const pace = (road.finish - START_S) / time;
+    const frames: number[] = [];
+    for (let t = 0; t <= time; t += 1 / hz) {
+      const i = Math.min(road.xs.length - 1, Math.round(START_S + pace * t));
+      frames.push(road.xs[i]!, 0, road.zs[i]!, 0, 0, 0, 1);
+    }
+    return { name: 'Testare', time, splits: [time / 3, (2 * time) / 3], car: 'Kvarn 240 GL', ghost: { hz, frames } };
+  };
+  const stage = stageByName('Grinsbol')!;
+  const gold = stageTargets(stage.name, 1)![0];
+  const fair = runOn(stage, gold * 1.1);
+  const found = boardStage(recordKey(stage, 2));
+  check(
+    'board: keys name a game stage and class',
+    found?.stage === stage && found.tier === 2 && boardStage(recordKey(stage, 1))?.tier === 1 && boardStage('best:Grinsbol:99:1.0.0') === null && boardKey({ ...stage, id: 'abc' }, 1) === null,
+    `${recordKey(stage, 2)} → ${found?.stage.name}, class ${found?.tier}`,
+  );
+  check(
+    'board: run check',
+    checkBoardRun(stage, 1, fair) === 'ok' &&
+      checkBoardRun(stage, 2, fair) === 'bad-run' &&
+      checkBoardRun(stage, 1, { ...fair, car: 'Kvarn 9000' }) === 'bad-run' &&
+      checkBoardRun(stage, 1, { ...fair, name: '<b>x</b>' }) === 'bad-run' &&
+      checkBoardRun(stage, 1, { ...fair, splits: [fair.time / 2, fair.time / 3] }) === 'bad-run' &&
+      checkBoardRun(stage, 1, { ...fair, ghost: { hz: 20, frames: [1, 2, 3] } }) === 'bad-run' &&
+      checkBoardRun(stage, 1, { ...fair, time: fair.time + 30 }) === 'bad-trace' &&
+      checkBoardRun(stage, 1, runOn(stage, gold * 0.4)) === 'too-fast' &&
+      checkBoardRun(stage, 2, { ...fair, car: 'Kaze 1.8 R' }) === 'ok' &&
+      checkBoardRun(stage, 1, null) === 'bad-run',
+    `${fair.time.toFixed(0)} s in a class 1 car`,
+  );
+  // A whole special stage is recorded at 10 Hz; the trace still has TRACE_HZ samples a second.
+  const whole = FULL_STAGES[0]!;
+  const wholeRun = runOn(whole, stageTargets(whole.name, 1)![0] * 1.1, 10);
+  const at20 = traceOf(fair.ghost).length / 2;
+  check(
+    'board: a whole special stage at 10 Hz passes',
+    checkBoardRun(whole, 1, wholeRun) === 'ok' && Math.abs(at20 - (Math.floor(fair.time * TRACE_HZ) + 1)) <= 1,
+    `${whole.name}, ${wholeRun.time.toFixed(0)} s, ${traceOf(wholeRun.ghost).length / 2} samples`,
+  );
 }
 
 {

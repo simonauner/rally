@@ -313,3 +313,34 @@ export type WeeklyRequest = { week: number; time?: number; name?: string; trace?
 export const WEEKLY_ERRORS = ['week-over', 'too-fast', 'bad-trace', 'too-often'] as const;
 export type WeeklyError = (typeof WEEKLY_ERRORS)[number];
 export type WeeklyResponse = { week: number; top: WeeklyEntry[]; count: number; you: { place: number; time: number } | null };
+
+/** Is this a stage record's key (recordKey)? The leaderboards are kept under the same keys. */
+export const isRecordKey = (v: unknown): v is string => typeof v === 'string' && RECORD_KEY.test(v);
+
+/** A row on a stage's leaderboard: the driver's name, their best time and the car it was set in. */
+export interface BoardEntry {
+  name: string;
+  time: number;
+  car: string;
+}
+
+/**
+ * POST /v1/board with `Authorization: Bearer <secret>`: reads the leaderboard of a stage in a car class (`key` is the
+ * record's key, recordKey), and with `run` first submits a run, which the server checks (checkBoardRun in
+ * career/board.ts). Only the account's best time counts, and its ghost is kept with it.
+ */
+export type BoardRequest = { key: string; run?: BoardRun };
+/** A run for the leaderboard: the record with its ghost and car, and the name to show. */
+export type BoardRun = { name: string; time: number; splits: number[]; car: string; ghost: { hz: number; frames: number[] } };
+export type BoardResponse = { top: BoardEntry[]; count: number; you: { place: number; time: number } | null };
+/** Why the server refused a run or a read; sent as `error` with status 400, 404, 422 or 429. */
+export const BOARD_ERRORS = ['unknown-stage', 'bad-run', 'too-fast', 'bad-trace', 'too-often'] as const;
+export type BoardError = (typeof BOARD_ERRORS)[number];
+
+/**
+ * POST /v1/board/ghost with `Authorization: Bearer <secret>`: a ghost from the leaderboard under `key`. With `ahead`,
+ * the run just faster than the account's own (its time on the board, or `time` if it has none there); without, the
+ * fastest. Null when there is none, e.g. `ahead` for the leader.
+ */
+export type GhostRequest = { key: string; ahead?: boolean; time?: number };
+export type BoardGhost = BoardEntry & { splits: number[]; ghost: { hz: number; frames: number[] } };

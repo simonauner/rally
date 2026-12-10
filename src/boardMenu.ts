@@ -1,0 +1,200 @@
+/**
+ * A single stage's screen in the career: a championship's stages one at a time with arrows, as Se etapper, with the
+ * stage's leaderboard in a car class beside the map, and the choices: drive, which ghost to race, the class whose
+ * leaderboard is shown and the driver name the leaderboards show.
+ */
+
+import { syncAvailable, stageBoard, type BoardResult } from './account/sync';
+import { flushPending, GHOST_CHOICES, ghostChoice, noteBoard, setGhostChoice, type GhostChoice, type Submitted } from './board';
+import { boardKey } from './career/board';
+import type { Tier } from './career/career';
+import type { ChampionshipDef } from './career/championship';
+import { loadCareer } from './career/store';
+import { formatTime } from './hud';
+import { ordinal, t, tn } from './i18n';
+import { showMenu } from './menu';
+import type { StageDef } from './physics/stage';
+import { loadRecord } from './records';
+import { stageMapHtml, stagePreviewHtml, stageTitle } from './stageMenu';
+import { askName, boardHtml } from './weeklyMenu';
+
+const GHOST_LABELS: Record<GhostChoice, string> = {
+  own: t('din egen bästa', 'your own best'),
+  ahead: t('närmast före dig på topplistan', 'the one just ahead of you on the leaderboard'),
+  top: t('snabbast på topplistan', 'the fastest on the leaderboard'),
+};
+
+const classLabel = (tier: Tier) => `${t('Klass', 'Class')} ${tier}`;
+const spinner = `<div class="loading"><span class="spinner"></span><span>${t('Hämtar topplistan…', 'Fetching the leaderboard…')}</span></div>`;
+
+/**
+ * Picks one of `stages` (a championship's, from pickStage) to drive as a single stage, starting on the first. `tiers`
+ * are the classes the career has unlocked; the leaderboard starts in the championship's. `extra` adds a line under the
+ * stage's facts, e.g. the medal times. The ghost chosen is kept (ghostChoice) for the stage to read. Null = Tillbaka.
+ */
+export async function stageBoardMenu(
+  champ: ChampionshipDef,
+  stages: StageDef[],
+  tiers: Tier[],
+  scenery: (stage: StageDef | null) => void,
+  extra?: (s: StageDef) => string,
+): Promise<StageDef | null> {
+  const n = stages.length;
+  let leg = 0;
+  let tier: Tier = tiers.includes(champ.tier) ? champ.tier : tiers[0]!;
+  // Records waiting for a name or the server go first, so the boards include them.
+  const flushed = flushPending();
+  const boards = new Map<string, Promise<BoardResult>>();
+  const boardOf = (key: string) => {
+    if (!boards.has(key))
+      boards.set(
+        key,
+        flushed.then(async () => {
+          const result = await stageBoard({ key });
+          if ('board' in result) noteBoard(key, result.board);
+          return result;
+        }),
+      );
+    return boards.get(key)!;
+  };
+  const stage = () => stages[leg]!;
+
+  const titleHtml = () => {
+    const name = tn(stage().name);
+    return stageTitle(stage(), champ, -1, n > 1 ? `<span class="leg-nav"><span data-leg="-1">‹</span>${name}<span data-leg="1">›</span></span>` : name);
+  };
+  /** The stage's own best per unlocked class and the extra, one line each. */
+  const factsHtml = (s: StageDef) => {
+    const lines = [
+      ...tiers.map((k) => {
+        const best = loadRecord(s, k);
+        return best ? `${t('Din bästa', 'Your best')}${tiers.length > 1 ? ` ${t('i klass', 'in class')} ${k}` : ''}: ${formatTime(best.time)}${best.car ? ` (${best.car})` : ''}` : '';
+      }),
+      extra?.(s) ?? '',
+    ].filter(Boolean);
+    return lines.map((l) => `<div>${l}</div>`).join('');
+  };
+  /** The stage's facts, then the leaderboard under them in the same column, and the map in a column of its own. */
+  const bodyHtml = () => {
+    const s = stage();
+    const board = syncAvailable
+      ? `<div class="board"><div><b>${t('Topplista', 'Leaderboard')}</b>${tiers.length > 1 ? `, ${classLabel(tier).toLowerCase()}` : ''}</div><div class="board-rows">${spinner}</div></div>`
+      : '';
+    return `${stagePreviewHtml(s, false)}<div>${factsHtml(s)}</div>${board}${n > 1 ? `<div class="hint">${t('← → byter etapp.', '← → changes stage.')}</div>` : ''}${stageMapHtml(s)}`;
+  };
+  /** Fills in the shown stage's leaderboard once it has come, unless the stage or class has changed since. */
+  const fillBoard = () => {
+    const key = boardKey(stage(), tier);
+    if (!syncAvailable || !key) return;
+    void boardOf(key).then((result) => {
+      const el = document.querySelector('#menu .board-rows');
+      if (el && boardKey(stage(), tier) === key) el.innerHTML = boardHtml('board' in result ? result.board : null, t('Ingen har kört etappen än. Bli först!', 'Nobody has driven the stage yet. Be the first!'));
+    });
+  };
+  const step = (d: number) => {
+    leg = (leg + d + n) % n;
+    document.querySelector('#menu h1')!.innerHTML = titleHtml();
+    document.querySelector('#menu .body')!.innerHTML = bodyHtml();
+    scenery(stage());
+    fillBoard();
+  };
+  /** The arrows work only while this screen is up, not in the driver name's dialog. */
+  let active = false;
+  const click = (e: MouseEvent) => {
+    if (!active) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-leg]');
+    if (el) step(Number(el.dataset.leg));
+  };
+  // Captured before the menu's own listener, which stops the key press.
+  const key = (e: KeyboardEvent) => {
+    const d = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : 0;
+    if (active && d && n > 1) step(d);
+  };
+  const menu = document.getElementById('menu')!;
+  menu.addEventListener('click', click);
+  addEventListener('keydown', key, true);
+  scenery(stage());
+  type Choice = 'go' | 'ghost' | 'tier' | 'name' | 'back';
+  let c: Choice | undefined;
+  try {
+    for (;;) {
+      const driver = loadCareer().career.driver;
+      const shown = showMenu<Choice>({
+        title: titleHtml(),
+        side: true,
+        body: bodyHtml(),
+        // The choices in a panel of their own to the card's right, as before each stage (the first h1 above stays the card's).
+        aside: `<h1>${t('Meny', 'Menu')}</h1>`,
+        itemsInAside: true,
+        items: [
+          { label: t('Välj bil och kör', 'Choose a car and drive'), value: 'go' },
+          ...(syncAvailable
+            ? [
+                { label: 'Ghost', detail: GHOST_LABELS[ghostChoice()], value: 'ghost' as const },
+                ...(tiers.length > 1 ? [{ label: t('Topplista', 'Leaderboard'), detail: classLabel(tier), value: 'tier' as const }] : []),
+                {
+                  label: t('Förarnamn', 'Driver name'),
+                  detail: driver ?? t('inget: välj ett för att synas på topplistan', 'none: pick one to be on the leaderboard'),
+                  value: 'name' as const,
+                },
+              ]
+            : []),
+          { label: t('← Tillbaka', '← Back'), value: 'back' },
+        ],
+        // The highlight stays on the row while cycling it.
+        initial: c,
+        cancel: 'back',
+      });
+      fillBoard();
+      active = true;
+      c = await shown;
+      active = false;
+      if (c === 'back') {
+        scenery(null);
+        return null;
+      }
+      if (c === 'go') return stage();
+      if (c === 'ghost') setGhostChoice(GHOST_CHOICES[(GHOST_CHOICES.indexOf(ghostChoice()) + 1) % GHOST_CHOICES.length]!);
+      if (c === 'tier') tier = tiers[(tiers.indexOf(tier) + 1) % tiers.length]!;
+      if (c === 'name' && (await askName())) {
+        // The records sent with the new name show on the boards once read again.
+        boards.clear();
+        await flushPending();
+      }
+    }
+  } finally {
+    menu.removeEventListener('click', click);
+    removeEventListener('keydown', key, true);
+  }
+}
+
+/** Why the leaderboard did not take a run, for the finish screen. */
+const REFUSED: Record<Exclude<Submitted, null | 'no-name' | { board: unknown }>['error'], string> = {
+  'too-fast': t('Topplistan tog inte emot tiden: den är snabbare än vad som går att köra på etappen.', 'The leaderboard did not take the time: it is faster than the stage can be driven.'),
+  'bad-trace': t('Topplistan tog inte emot tiden: körningen följde inte vägen från start till mål.', 'The leaderboard did not take the time: the run did not follow the road from start to finish.'),
+  'bad-run': t('Topplistan tog inte emot tiden.', 'The leaderboard did not take the time.'),
+  'unknown-stage': t('Etappen har ingen topplista i den här versionen av spelet.', 'The stage has no leaderboard in this version of the game.'),
+  'too-often': t('Tiden kunde inte skickas till topplistan just nu. Den skickas senare om den är ditt rekord.', 'The time could not be sent to the leaderboard just now. It is sent later if it is your record.'),
+  failed: t('Tiden kunde inte skickas till topplistan just nu. Den skickas senare om den är ditt rekord.', 'The time could not be sent to the leaderboard just now. It is sent later if it is your record.'),
+};
+
+/** The finish screen's line on the leaderboard: the place, or why the run is not on it. */
+export function submittedHtml(s: Submitted): string {
+  if (!s) return '';
+  if (s === 'no-name')
+    return `<div>${t('Välj ett förarnamn under Enstaka lopp så kommer rekordet med på topplistan.', 'Pick a driver name under Single stage and the record joins the leaderboard.')}</div>`;
+  if ('error' in s) return `<div class="behind">${REFUSED[s.error]}</div>`;
+  const { you, count } = s.board;
+  return you ? `<div>${t(`Topplistan: du ligger ${ordinal(you.place)} av ${count}, med ${formatTime(you.time)}.`, `Leaderboard: you're ${ordinal(you.place)} of ${count}, with ${formatTime(you.time)}.`)}</div>` : '';
+}
+
+/** The placeholder the finish screen shows until showBoardResult has the answer. */
+export const BOARD_RESULT_PENDING = `<div class="board-result"><div class="loading"><span class="spinner"></span><span>${t('Skickar till topplistan…', 'Sending to the leaderboard…')}</span></div></div>`;
+
+/** Fills in the finish screen's leaderboard line once the run is sent; `body` is the menu body it is in. */
+export function showBoardResult(body: Element | null, submitted: Promise<Submitted>) {
+  void submitted.then((s) => {
+    const el = body?.querySelector('.board-result');
+    if (el) el.innerHTML = submittedHtml(s);
+  });
+}
