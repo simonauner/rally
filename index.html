@@ -356,6 +356,11 @@
       /* The denied text sits on the highlighted (yellow) button, where the light red disappears. */
       #menu button.selected:not(.locked, .flipped) .behind { color: #900; }
       #menu .specs .delta { font-size: 12px; font-weight: 600; white-space: nowrap; }
+      #menu .records td { white-space: nowrap; padding-right: 10px; }
+      #menu .records .car { color: #fffa; font-size: 13px; padding-right: 0; }
+      #menu .new-record { font-size: 11px; padding: 1px 6px; border-radius: 4px; color: #3a2a00; background: linear-gradient(135deg, #fff6b0, #f2c200 60%, #a87b00); animation: new-record 1.2s ease-in-out infinite alternate; }
+      @keyframes new-record { to { filter: brightness(1.35); } }
+      @media (prefers-reduced-motion: reduce) { #menu .new-record { animation: none; } }
       #menu button small { font-size: 12px; font-weight: 600; opacity: 0.7; text-align: right; }
       #menu button.locked { color: #fff8; }
       /* A locked choice can't be picked, so it only lightens a little instead of turning yellow. */

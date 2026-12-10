@@ -30,6 +30,8 @@ import {
   levelOf,
   localDay,
   logged,
+  MEDALS,
+  currentCarName,
   prizeFor,
   stageTargets,
   tierOf,
@@ -74,6 +76,8 @@ import {
 import { RIVAL_COUNT, standings, type Standing } from "./rivals";
 import { DIFFICULTY_LABEL, settings } from "../settings";
 import { formatTime, lampStatus } from "../hud";
+import { loadRecord } from "../records";
+import { STAGE_LENGTHS } from "../physics/real/lengths";
 import {
   loadCareer,
   loadChampionship,
@@ -1058,6 +1062,66 @@ function legResultHtml(table: Standing[]) {
   return `<table class="specs standings">${rows}</table>`;
 }
 
+/**
+ * Beside the final result: the stage records in the car's class (and whether this run set them), then facts about
+ * the run and the player's earlier runs of the championship. `before` is the history before this run was logged.
+ */
+function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: number[], total: number, prize: number, before: HistoryEntry[]) {
+  const tier = tierOf(p.car);
+  const rivals = p.rivals!;
+  const records = def.legs
+    .map((leg, i) => {
+      const stage = stageByName(leg);
+      const rec = stage && loadRecord(stage, tier);
+      // The record is saved at the finish, so a stage time equal to it is this run's.
+      const isNew = rec?.time === times[i];
+      const delta = rec && !isNew ? `<span class="delta behind">+${(times[i]! - rec.time).toFixed(2)}</span>` : "";
+      return `<tr><th>${tn(leg)}</th><td>${rec ? formatTime(rec.time) : "–"}</td><td>${isNew ? `<b class="new-record">${t("NYTT REKORD", "NEW RECORD")}</b>` : delta}</td><td class="car">${rec?.car ? currentCarName(rec.car) : ""}</td></tr>`;
+    })
+    .join("");
+  const newRecords = def.legs.filter((leg, i) => {
+    const stage = stageByName(leg);
+    return stage && loadRecord(stage, tier)?.time === times[i];
+  }).length;
+
+  // Per stage: the player's position, the best rival and the gap to them (negative = ahead).
+  const legs = def.legs.map((leg, i) => {
+    const best = rivals.reduce((b, r) => (r.times[i]! < b.times[i]! ? r : b));
+    return { leg, time: times[i]!, rival: best, gap: times[i]! - best.times[i]!, kmh: (STAGE_LENGTHS[leg] ?? 0) / 1000 / (times[i]! / 3600) };
+  });
+  const wins = legs.filter((l) => l.gap < 0);
+  const widest = wins.reduce<(typeof legs)[number] | null>((b, l) => (!b || l.gap < b.gap ? l : b), null);
+  const worst = legs.reduce((b, l) => (l.gap > b.gap ? l : b));
+  const fastest = legs.reduce((b, l) => (l.kmh > b.kmh ? l : b));
+  const medals = MEDALS.map((m) => [m.name, legs.filter((l) => prizeFor(l.leg, l.time, tier).medal === m.name).length] as const).filter(([, n]) => n);
+  const km = championshipKm(def);
+
+  // shortcut: counted from the history, which keeps only the latest 200 rows; keep a per-championship tally in the career if old runs drop off.
+  const earlier = before.filter((e) => e.kind === "championship" && e.name === def.name);
+  const place = standings(rivals, times).findIndex((s) => s.player) + 1;
+  const runs = earlier.length + 1;
+  const won = earlier.filter((e) => e.place === 1).length + (place === 1 ? 1 : 0);
+  const pb = earlier.filter((e) => e.time !== undefined).reduce<HistoryEntry | null>((b, e) => (!b || e.time! < b.time! ? e : b), null);
+  const earned = earlier.reduce((sum, e) => sum + e.amount, 0);
+
+  const row = (label: string, value: string) => `<tr><th>${label}</th><td>${value}</td></tr>`;
+  const facts = [
+    newRecords && row(t("Nya rekord", "New records"), `<b class="ahead">${newRecords} ${t("av", "of")} ${def.legs.length}</b>`),
+    row(t("Etappsegrar", "Stage wins"), `${wins.length} ${t("av", "of")} ${def.legs.length}`),
+    medals.length && row(t("Medaljtider", "Medal times"), medals.map(([m, n]) => `${n} ${tn(m)}`).join(", ")),
+    widest && row(t("Störst ledning", "Biggest margin"), `${tn(widest.leg)}, ${(-widest.gap).toFixed(2)} s ${t("före", "ahead of")} ${widest.rival.name}`),
+    worst.gap > 0 && row(t("Tuffast", "Toughest"), `${tn(worst.leg)}, ${worst.gap.toFixed(2)} s ${t("efter", "behind")} ${worst.rival.name}`),
+    row(t("Snabbast", "Fastest"), `${tn(fastest.leg)}, ${Math.round(fastest.kmh)} km/h`),
+    row(t("Sträcka", "Distance"), `${decimal(km)} km ${t("i snitt", "at an average of")} ${Math.round(km / (total / 3600))} km/h`),
+    row(t("Reparationer", "Repairs"), p.repairs ? `<span class="behind">−${formatMoney(p.repairs)}</span> (${t("netto", "net")} ${prize - p.repairs < 0 ? "−" : "+"}${formatMoney(Math.abs(prize - p.repairs))})` : t("inga, bilen höll hela vägen!", "none, the car held up all the way!")),
+    row(t("Svårighet", "Difficulty"), DIFFICULTY_LABEL[difficultyOf(p)]),
+    row(t("Kört", "Driven"), runs === 1 ? t("första gången!", "the first time!") : t(`${runs} gånger, vunnet ${won}`, `${runs} times, won ${won}`)),
+    pb && row(t("Personbästa", "Personal best"), total < pb.time! ? `<b class="ahead">${t("nytt!", "new!")} −${(pb.time! - total).toFixed(2)} s</b>` : `${formatTime(pb.time!)}${pb.car ? ` (${currentCarName(pb.car)})` : ""}`),
+    earned > 0 && row(t("Intjänat här förut", "Earned here before"), formatMoney(earned)),
+  ];
+  return `<h1>${t("I siffror", "By the numbers")}</h1><div class="subtitle">${t(`Etapprekord, klass ${tier}`, `Stage records, class ${tier}`)}</div><div class="body"><table class="specs records">${records}</table><table class="specs">${facts.filter(Boolean).join("")}</table></div>`;
+}
+
 export async function championshipLegDone(
   p: ChampionshipProgress,
   time: number,
@@ -1120,6 +1184,8 @@ export async function championshipLegDone(
       title: tn(def.name),
       subtitle: t("Slutresultat", "Final result"),
       side: true,
+      aside: finalFactsHtml(def, p, times, total, prize, career.history ?? []),
+      itemsBelow: true,
       body: `<div>${place === 1 ? `<b class="ahead">${t("Du vann mästerskapet!", "You won the championship!")}</b>` : `${t("Du kom", "You finished")} <b>${ordinal(place)}</b> ${t("av", "of")} ${table.length}.`}</div>${standingsHtml(table)}<table class="specs">${legRows}<tr><th>${t("Totalt", "Total")}</th><td><b>${formatTime(total)}</b></td></tr></table><div class="prize">${t("Prispengar", "Prize money")}: <span class="ahead">+${formatMoney(prize)}</span></div><div>${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
       items: [{ label: t("Avsluta mästerskapet", "Finish the championship"), value: 0 }],
     });
