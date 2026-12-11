@@ -1295,24 +1295,24 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   Bäckelid: [231, 256, 293],
   Niklasdamm: [186, 206, 236],
   Broby: [176, 195, 223],
-  // Bygdsiljum in five parts of just over 5 km. The test driver on winter tyres: Åsjön 290 s, Altarliden
-  // 292 s, Bergtjärnen 293 s, Torpet 303 s (the T-junction at crawling speed) and Trollberget 293 s at night.
-  Åsjön: [248, 275, 315],
-  Altarliden: [249, 275, 316],
-  Bergtjärnen: [252, 278, 319],
-  Torpet: [259, 286, 329],
-  Trollberget: [258, 286, 327],
-  // Bäck in three parts of about 3.4 km. The test driver on winter tyres: Näs 190 s, Rickleån 195 s and
-  // Valsfäboda 195 s at dusk.
-  Näs: [162, 179, 206],
-  Rickleån: [167, 184, 212],
-  Valsfäboda: [169, 187, 214],
-  // Andersvattnet in four parts of just over 5 km. The test driver on winter tyres: Storberget 291 s,
-  // Hösjöälven 303 s (the hairpin at crawling speed), Röjmyrberget 323 s and Flarkån 314 s at dusk.
-  Storberget: [249, 275, 315],
-  Hösjöälven: [260, 287, 330],
-  Röjmyrberget: [275, 304, 349],
-  Flarkån: [270, 299, 343],
+  // Bygdsiljum in five parts of just over 5 km. The test driver on studded tyres: Åsjön 266 s, Altarliden
+  // 268 s, Bergtjärnen 266 s, Torpet 277 s (the T-junction at crawling speed) and Trollberget 302 s at night.
+  Åsjön: [227, 252, 288],
+  Altarliden: [228, 252, 290],
+  Bergtjärnen: [229, 252, 289],
+  Torpet: [237, 261, 301],
+  Trollberget: [266, 294, 337],
+  // Bäck in three parts of about 3.4 km. The test driver on studded tyres: Näs 185 s, Rickleån 179 s and
+  // Valsfäboda 190 s at dusk.
+  Näs: [158, 174, 201],
+  Rickleån: [153, 169, 195],
+  Valsfäboda: [164, 182, 208],
+  // Andersvattnet in four parts of just over 5 km. The test driver on studded tyres: Storberget 266 s,
+  // Hösjöälven 273 s (the hairpin at crawling speed), Röjmyrberget 296 s and Flarkån 286 s at dusk.
+  Storberget: [228, 251, 288],
+  Hösjöälven: [235, 259, 298],
+  Röjmyrberget: [252, 279, 320],
+  Flarkån: [246, 272, 312],
   // Vännäs, Sarsjöliden and Kolksele in autumn, two parts each. The test driver on gravel tyres: Håknäs 239 s,
   // Granlundsberget 257 s, Västerbäck 233 s, Önskanäs 236 s, Ytterkolksele 228 s and Holmbäck 240 s at dusk.
   Håknäs: [205, 227, 259],
@@ -1329,13 +1329,13 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   Svartåna: [198, 219, 250],
   Västana: [169, 187, 214],
   Göranstorp: [170, 188, 215],
-  // Västervik in five parts of just over 5 km. The test driver on winter tyres: Lustigkulla 291 s at dawn,
-  // Högforsen 295 s, Grubberget 285 s, Rönnäs 285 s and Ristråsk 286 s at dusk.
-  Lustigkulla: [250, 276, 316],
-  Högforsen: [253, 280, 320],
-  Grubberget: [244, 270, 309],
-  Rönnäs: [245, 271, 310],
-  Ristråsk: [245, 271, 310],
+  // Västervik in five parts of just over 5 km. The test driver on studded tyres: Lustigkulla 265 s at dawn,
+  // Högforsen 269 s, Grubberget 259 s, Rönnäs 260 s and Ristråsk 260 s at dusk.
+  Lustigkulla: [228, 252, 288],
+  Högforsen: [231, 255, 292],
+  Grubberget: [222, 246, 281],
+  Rönnäs: [224, 247, 283],
+  Ristråsk: [223, 247, 282],
   // Träfors in two parts of just over 3 km. The test driver on gravel tyres: Sanda 146 s and Ölmskog 150 s at dusk.
   Sanda: [125, 138, 158],
   Ölmskog: [128, 141, 162],
@@ -1353,19 +1353,19 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   'Stora-Åsa': [229, 252, 290],
   Vikmanstorp: [115, 127, 145],
   Vinsätter: [119, 131, 151],
-  // Each championship's closing stage driven backwards. The test driver: Åsterud 221 s, Stor-Jangen 214 s,
-  // Trollberget 293 s, Valsfäboda 192 s, Flarkån 317 s, Lindås 226 s, Broby 203 s, Holmbäck 236 s,
-  // Göranstorp 200 s, Ristråsk 287 s, Ölmskog 149 s, Sanda 145 s, Samuelstorp 272 s and Vinsätter 138 s.
+  // Each championship's closing stage driven backwards. The test driver (studded tyres on snow): Åsterud 221 s,
+  // Stor-Jangen 214 s, Trollberget 302 s, Valsfäboda 190 s, Flarkån 288 s, Lindås 226 s, Broby 203 s, Holmbäck 236 s,
+  // Göranstorp 200 s, Ristråsk 260 s, Ölmskog 149 s, Sanda 145 s, Samuelstorp 272 s and Vinsätter 138 s.
   'Åsterud baklänges': [190, 210, 241],
   'Stor-Jangen baklänges': [184, 203, 234],
-  'Trollberget baklänges': [252, 278, 320],
-  'Valsfäboda baklänges': [165, 182, 210],
-  'Flarkån baklänges': [272, 301, 345],
+  'Trollberget baklänges': [260, 286, 330],
+  'Valsfäboda baklänges': [163, 180, 208],
+  'Flarkån baklänges': [247, 273, 313],
   'Lindås baklänges': [194, 214, 246],
   'Broby baklänges': [175, 193, 222],
   'Holmbäck baklänges': [202, 223, 256],
   'Göranstorp baklänges': [171, 189, 216],
-  'Ristråsk baklänges': [246, 272, 311],
+  'Ristråsk baklänges': [223, 247, 282],
   'Ölmskog baklänges': [128, 141, 162],
   'Sanda baklänges': [124, 137, 157],
   'Samuelstorp baklänges': [233, 257, 295],
@@ -1375,8 +1375,8 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   // Ormkärret–Trummelsberg 427 s, Botvidstorp–Gullarsbo 827 s, Trugsbo–Djupebo 363 s, Grönlund–Backarna 419 s,
   // Berget–Bjurerud 322 s, Norenberg–Sten 878 s, Gräsås–Östra Hult 633 s, Dalvik–Nysveden 474 s, Nya Larsbo 167 s,
   // Tunkarlsbo–Lexsjöbo 843 s, Vibberbo–Larsbo 230 s, Saxrönningen–Matsbo 1082 s, Öknaby–Solberga 526 s, Klickesta 136 s,
-  // Tybblenäs–Ramsjöhult 304 s, Stubbetorp–Jutstugan 375 s and Knutsberg 113 s; on winter tyres Hössjö–Kallhöge 868 s,
-  // Sarsjön–Fällfors 909 s and Pengfors–Mjösjö 861 s.
+  // Tybblenäs–Ramsjöhult 304 s, Stubbetorp–Jutstugan 375 s and Knutsberg 113 s; on studded tyres Hössjö–Kallhöge 789 s,
+  // Sarsjön–Fällfors 828 s and Pengfors–Mjösjö 785 s.
   'Hemlinge': [171, 188, 216],
   'Lisjö–Färna': [604, 664, 764],
   'Staffas–Tarmansbo': [360, 396, 455],
@@ -1389,9 +1389,9 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   'Berget–Bjurerud': [276, 304, 349],
   'Norenberg–Sten': [753, 828, 953],
   'Gräsås–Östra Hult': [543, 597, 687],
-  'Hössjö–Kallhöge': [745, 820, 942],
-  'Sarsjön–Fällfors': [780, 858, 987],
-  'Pengfors–Mjösjö': [739, 813, 935],
+  'Hössjö–Kallhöge': [677, 746, 857],
+  'Sarsjön–Fällfors': [711, 782, 899],
+  'Pengfors–Mjösjö': [674, 741, 852],
   'Öknaby–Solberga': [451, 496, 571],
   'Klickesta': [117, 129, 148],
   'Tybblenäs–Ramsjöhult': [261, 287, 330],
