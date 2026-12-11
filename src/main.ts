@@ -54,6 +54,7 @@ import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect'
 import { formatMoney, tierOf } from './career/career';
 import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
 import { loadCareer } from './career/store';
+import { driveLog } from './driveLog';
 import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
 import { buildBarriers } from './render/barriers';
@@ -512,6 +513,7 @@ async function main() {
   car.assists.tc = false;
   const carMesh = new CarMesh(car, model);
   carMesh.addTo(scene);
+  const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: loadCareer().career.garage[car.params.name]?.upgrades ?? null, stage: stage.def.name, weather });
   const headlights = light.headlights ? new Headlights() : null;
   if (headlights) scene.add(headlights.group);
   const dust = new Dust();
@@ -1145,7 +1147,9 @@ async function main() {
     while (acc >= DT) {
       car.step(DT, input);
       barriers.update(car, DT);
-      if (!stage.def.loop) timer.update(stage.project(car.pos.x, car.pos.z).s, DT);
+      const s = stage.def.loop ? 0 : stage.project(car.pos.x, car.pos.z).s;
+      if (!stage.def.loop) timer.update(s, DT);
+      log?.record(DT, car, input, s);
       if (timer.state === 'running') recorder.record(timer.time, car.pos, car.quat);
       acc -= DT;
     }

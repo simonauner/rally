@@ -78,6 +78,12 @@ z forward, in metres) and hides the HUD; three more numbers say where it looks (
 for several pictures call `__photo(2200, [3, 1.5, 5])` in the console instead of reloading (`__photo(2200)` gives
 the driving camera and the HUD back). The car stays parked until you touch a pedal.
 
+To read back how a change drives (dev server only): `?log` writes the drive to `drive-logs/<start time>.ndjson`
+(`src/driveLog.ts`, git-ignored). The first line says which car, parts, tyres, stage, weather and commit, and names the
+columns; each line after it is a batch of rows, 40 a second: the inputs, slide angle, yaw rate, speed, gear, position
+and distance along the stage, the caster and spin limit in use, and per wheel the slip angle, slip ratio, load and
+surface. A new file starts with each page load; the tab keeps logging through the menus until it is closed.
+
 While the page loads it shows a photo of the corner behind the main menu, in the clock's light, framed like the
 3D scene that replaces it (`src/assets/menu-*.webp`, up to 2.39:1 windows). When that corner, its lighting or the
 look of the stage changes, retake the photos: run `npm run menu:photos` and open the address it prints in Chrome.

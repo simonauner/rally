@@ -2,5 +2,6 @@ node_modules
 dist
 dist-single
 *.log
+drive-logs
 # Each worktree picks its own dev server port for the preview
 .claude/launch.json

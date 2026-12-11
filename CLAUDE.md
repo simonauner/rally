@@ -44,6 +44,9 @@ them deliberately.
 - A WebGPU canvas does not show up in headless screenshots. Use `?webgl` to verify the scene visually.
 - For a picture of a place on a stage, don't drive there: `?webgl&etapp=Grinsbol&at=1500&car=Hoshi&cam=3,1.5,5` (dev server only) parks the car 1500 m along the stage with a fixed camera and no menus, pan, countdown or HUD; `__photo(at, [x, y, z])` in the page moves both without rebuilding the stage. See "Menus" in README.md.
 - To see how a car dents and what falls off, don't drive into something: `crash.html?webgl` (dev server only, `src/crashTest.ts`) shows a car you turn with the mouse, and a click on it hits it there from the camera's direction.
+- To see how something drives, have the user drive with `?log` (dev server only, `src/driveLog.ts`) and read the newest
+  `drive-logs/*.ndjson`: per row the inputs, slide angle, yaw rate and each tyre's slip, load and surface; the first line
+  names the car, parts and columns. Replay logged inputs in a test (`tests/physics.test.ts` has several) to try a fix.
 - `http://localhost:5173/?unlock` (dev server only, `src/dev.ts`) opens every car and championship and makes cars free, to test-drive a change in any class. Nothing is saved to the career.
 - On slow computers the frame time is capped at 50 ms, so the simulation then runs in slow motion.
 
