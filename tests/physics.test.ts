@@ -580,12 +580,20 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   const bridges = notesOn('Larssäter').filter((n) => n.kind === 'bridge');
   check('pacenotes: tightens and bridges', tightens.length > 0 && consistent && bridges.length === 1 && bridges[0]!.speech.en.startsWith('over bridge'), `${tightens.map((n) => n.label.sv).join(', ')} · ${bridges.map((n) => n.speech.sv).join(', ')}`);
   // A corner straight after a corner comes "into" it and is called in the same breath, also when it alone is not due yet.
-  const into = notesOn('Grinsbol').findIndex((n) => n.into);
+  const into = notesOn('Grinsbol').findIndex((n) => n.linked && n.speech.sv.startsWith('in i '));
   const linked = notesOn('Grinsbol');
   const pair = new NoteCaller(linked);
   pair.seek(linked[into - 1]!.s - 200);
   const called = pair.update(linked[into - 1]!.s - 39, 10);
   check('pacenotes: into', into > 0 && linked[into - 1]!.kind === 'corner' && linked[into]!.speech.sv.startsWith('in i ') && called.includes(linked[into]!) && called.includes(linked[into - 1]!), `${linked[into - 1]?.speech.sv}, ${linked[into]?.speech.sv} · called ${called.length} at once`);
+  // Over a crest: the short right bend just past Grinsbol's crest at 676 m (radius 130–200 m, 17°) is called, with the crest.
+  const crestNotes = notesOn('Grinsbol');
+  const crestAt = crestNotes.findIndex((n) => n.kind === 'crest' && Math.abs(n.s + 5 - 676) < 3);
+  const over = crestNotes[crestAt + 1];
+  const overCaller = new NoteCaller(crestNotes);
+  overCaller.seek(crestNotes[crestAt]!.s - 200);
+  const overCalled = overCaller.update(crestNotes[crestAt]!.s - 39, 10);
+  check('pacenotes: a bend just over a crest is called with it', crestAt >= 0 && over?.kind === 'corner' && over.dir === -1 && !!over.linked && overCalled.includes(over), `${crestNotes[crestAt]?.speech.sv}, ${over?.speech.sv} · called ${overCalled.length} at once`);
 }
 
 // Real forest: the same spot in the world gets the same density, tree height and species shares driven forwards, backwards and as part of the whole stage.
