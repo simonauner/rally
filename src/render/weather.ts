@@ -12,14 +12,17 @@ const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: n
   thaw: { fog: [40, 250], grey: 0.6, sun: 0.45, hemi: 0.85 },
 };
 
-/** 1 in rain: the road darkens and its wheel tracks and pools mirror `skyTone` (render/stage.ts). */
+/** 1 in rain and thaw: the road darkens and its wheel tracks and pools mirror `skyTone` (render/stage.ts). */
 export const wetness = uniform(0);
+/** 1 in thaw: the wet snow on the road turns to grey slush. */
+export const slush = uniform(0);
 /** The sky's colour after the weather, for what reflects it. */
 export const skyTone = uniform(new THREE.Color());
 
 /** Greys out the sky and pulls in the fog; called after applyLight. */
 export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, weather: Weather) {
-  wetness.value = weather === 'rain' ? 1 : 0;
+  wetness.value = weather === 'rain' || weather === 'thaw' ? 1 : 0;
+  slush.value = weather === 'thaw' ? 1 : 0;
   const look = LOOK[weather];
   if (!look.fog) return;
   const sky = (scene.background as THREE.Color).clone();

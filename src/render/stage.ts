@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, diffuseColor, instanceColor, max, mix, mx_noise_float, normalView, positionViewDirection, positionWorld, smoothstep, vec3, vec4, vertexColor } from 'three/tsl';
+import { attribute, color, diffuseColor, instanceColor, max, mix, mx_noise_float, normalView, positionViewDirection, positionWorld, smoothstep, vec3, vec4, vertexColor } from 'three/tsl';
 import { STAGE_CORRIDOR, START_S, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
 import { POLE_HEIGHT, POLE_RADIUS } from '../physics/barriers';
@@ -8,7 +8,7 @@ import { poleColor } from './barriers';
 import { COLORS } from './terrain';
 import { buildLandmarks } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
-import { skyTone, wetness } from './weather';
+import { skyTone, slush, wetness } from './weather';
 
 const VERGE = 0x6f5a3e;
 const FOREST = 0x6f7d4c;
@@ -163,7 +163,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         index[lj * W + li] = positions.length / 3;
         positions.push(x, gap === null ? stage.heightAt(x, z) : Math.min(gap, stage.heightAt(x, z)), z);
         colors.push(c.r, c.g, c.b);
-        wet.push(surface === 'snow' || gap !== null ? 0 : ROAD_WATER * (1 - smooth(hw - 0.2, hw + 0.4, d)));
+        // Snow lies only on winter stages, which get water only in thaw.
+        wet.push(gap !== null ? 0 : ROAD_WATER * (1 - smooth(hw - 0.2, hw + 0.4, d)));
       }
     }
     const own: number[] = [];
@@ -864,7 +865,7 @@ function buildTracks(stage: Stage): THREE.Mesh {
       for (const o of [mid - half, mid + half]) {
         positions.push(p.x + lx * o, y, p.z + lz * o);
         colors.push(c.r, c.g, c.b);
-        wet.push(stage.surfaces[i] === 'snow' ? 0 : TRACK_WATER);
+        wet.push(TRACK_WATER);
       }
     }
     if (rows > 0) {
@@ -890,6 +891,9 @@ const TRACK_WATER = 0.85;
 const ROAD_WATER = 0.55;
 /** A wet road's colour against a dry one's: gravel and asphalt darken when soaked. */
 const WET_DARK = 0.68;
+/** Slush on a thawing winter road: grey with a little brown from the gravel under it. */
+const SLUSH = new THREE.Color(0x8f8a80);
+const SLUSH_DARK = 0.88;
 
 /**
  * Vertex-coloured ground that gets wet in rain (`wetness`): darker, with a thin film that mirrors the sky at grazing
@@ -907,7 +911,9 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
   override setupDiffuseColor(builder: THREE.NodeBuilder): void {
     super.setupDiffuseColor(builder);
     // The whole road is soaked; only the standing water differs between the tracks and the rest.
-    diffuseColor.rgb.mulAssign(mix(1, WET_DARK, this.water().div(ROAD_WATER).min(1)));
+    // Wet snow stays lighter than wet gravel; the slush gathers in the wheel tracks.
+    diffuseColor.rgb.mulAssign(mix(1, mix(WET_DARK, SLUSH_DARK, slush), this.water().div(ROAD_WATER).min(1)));
+    diffuseColor.rgb.assign(mix(diffuseColor.rgb, color(SLUSH), this.water().div(TRACK_WATER).pow(2).mul(slush).mul(0.7)));
   }
 
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
