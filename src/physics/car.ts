@@ -33,6 +33,11 @@ const CASTER_SLIDE_FROM = 0.087;
  */
 const FWD_GAS_CUT = 0.65;
 
+/** The spin limit for a throttle key; tuned on logged keyboard slides, where it also costs no acceleration. */
+export const KEY_SPIN_LIMIT = 1.25;
+/** Below this share of its static load a wheel's spin doesn't count for the spin limit. */
+const LIGHT_WHEEL = 0.35;
+
 export interface Assists {
   abs: boolean;
   tc: boolean;
@@ -43,6 +48,11 @@ export interface Assists {
    * centred, as with a driver's loose hands. A steering wheel held in the centre means held straight, so 0 there.
    */
   caster: number;
+  /**
+   * Holds the driven wheels' spin to a multiple of their peak slip ratio (0 = off), as a driver eases a pedal that a
+   * throttle key can't: the tail may still slide, but the wheels don't spin away the side grip it needs to be caught.
+   */
+  spinLimit: number;
 }
 
 export class WheelState {
@@ -164,7 +174,7 @@ export class Car {
   angVel = new Vector3();
   wheels: WheelState[];
   drivetrain: Drivetrain;
-  assists: Assists = { abs: true, tc: true, steerAssist: 1, caster: LOOSE_CASTER };
+  assists: Assists = { abs: true, tc: true, steerAssist: 1, caster: LOOSE_CASTER, spinLimit: 0 };
   damage: DamageState = { front: 0, rear: 0, left: 0, right: 0, roof: 0 };
   /** Headlight damage [left, right], 0..1. From LAMP_BROKEN the lamp is fully out. */
   lamps = [0, 0];
@@ -485,6 +495,15 @@ export class Car {
         gas *= Math.max(0.1, 1 - worst * 2);
         this.tcActive = true;
       }
+    } else if (this.assists.spinLimit > 0) {
+      // Also standing still: stuck on soft ground, a key's full throttle spins the wheels and digs nothing. A wheel that
+      // carries little, hanging over a ditch, is left out: its spin would take the throttle the loaded wheels climb with.
+      let worst = 0;
+      for (const i of driven) {
+        if (wheels[i]!.fz < (LIGHT_WHEEL * p.mass * G) / 4) continue;
+        worst = Math.max(worst, wheels[i]!.kappa / SURFACES[wheels[i]!.surface].peakSlipRatio - this.assists.spinLimit);
+      }
+      if (worst > 0) gas *= Math.max(0.1, 1 - worst);
     }
 
     // The handbrake locks the rear wheels; with driven rear wheels the driver declutches, otherwise the engine drags the speed down and the gearbox shifts down to first.

@@ -14,6 +14,8 @@ export class Controls {
   private steer = 0;
   /** What the steering last came from; a centred input keeps the source it had. */
   steerSource: 'keys' | 'pad' | 'touch' = 'keys';
+  /** What the throttle last came from, the same way. */
+  throttleSource: 'keys' | 'pad' | 'touch' = 'keys';
 
   constructor() {
     addEventListener('keydown', (e) => {
@@ -52,6 +54,7 @@ export class Controls {
     const pad = navigator.getGamepads?.().find((g) => g && g.connected) ?? null;
 
     let throttleT = this.down('throttle') ? 1 : 0;
+    if (throttleT) this.throttleSource = 'keys';
     let brakeT = this.down('brake') ? 1 : 0;
     let steerT = (this.down('left') ? 1 : 0) - (this.down('right') ? 1 : 0);
     if (steerT) this.steerSource = 'keys';
@@ -61,7 +64,10 @@ export class Controls {
       const dead = (v: number) => (Math.abs(v) < 0.08 ? 0 : v);
       const rt = pad.buttons[7]?.value ?? 0;
       const lt = pad.buttons[6]?.value ?? 0;
-      if (rt > 0.02) throttleT = rt;
+      if (rt > 0.02) {
+        throttleT = rt;
+        this.throttleSource = 'pad';
+      }
       if (lt > 0.02) brakeT = lt;
       const ax = dead(pad.axes[0] ?? 0);
       if (ax !== 0) {
@@ -73,7 +79,10 @@ export class Controls {
 
     const touch = this.touch?.sample();
     if (touch) {
-      if (touch.throttle) throttleT = touch.throttle;
+      if (touch.throttle) {
+        throttleT = touch.throttle;
+        this.throttleSource = 'touch';
+      }
       if (touch.brake) brakeT = touch.brake;
       if (touch.steer) {
         steerT = touch.steer;

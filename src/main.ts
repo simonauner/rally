@@ -22,7 +22,7 @@ import { account, boardLeads, resetAccount, restore, startSync, syncAvailable, s
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
 import { brakeAlongRoad } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
-import { BRAKE_AMBIENT, Car, LOOSE_CASTER } from './physics/car';
+import { BRAKE_AMBIENT, Car, KEY_SPIN_LIMIT, LOOSE_CASTER } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
 import { loadGround } from './physics/ground';
 import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
@@ -1111,6 +1111,8 @@ async function main() {
     const driver = controls.sample(frameDt);
     // A wheel held in the centre is held straight; only then is the caster off. Otherwise the F1 panel may tune it.
     if (settings.wheel) car.assists.caster = controls.steerSource === 'pad' ? 0 : LOOSE_CASTER;
+    // A throttle key is all or nothing; a trigger, pedal or touch slider can be eased.
+    car.assists.spinLimit = controls.throttleSource === 'keys' ? KEY_SPIN_LIMIT : 0;
     // During the countdown the driver can rev with the clutch down; at GO it bites (an automatic goes into drive).
     const counting = left > 0 || !!race?.holding || holdLeft > 0;
     const input = finished
