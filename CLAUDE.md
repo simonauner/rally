@@ -5,6 +5,9 @@ a career with money/upgrades, fictional cars and brands. See README.md for archi
 
 ## Commands
 
+A new worktree has no `node_modules`. `npm run dev` installs them first (its `predev` script), so start the dev
+server through `npm run dev` (also in `.claude/launch.json`), never `npx vite` directly. Run `npm ci` before the tests.
+
 ```sh
 npm install
 npm run dev           # Vite on :5173
