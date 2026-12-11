@@ -56,7 +56,7 @@ const WORDS = {
     grades: ['', 'ett', 'två', 'tre', 'fyra', 'fem', 'sex'],
     slight: (dir: string) => `lätt ${dir}`,
     long: 'lång',
-    tightens: 'stramar till',
+    tightens: 'nyper till',
     into: 'in i',
     crest: 'krön',
     bridge: 'bro',
