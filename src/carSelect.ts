@@ -10,8 +10,8 @@ import { carSpecs, FlatWorld, HARD_STOPS_MAX, type CarSpecs } from './physics/sp
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { applyLight, graded, Headlights, LIGHTS } from './render/lighting';
-import type { Backdrop } from './menuScene';
-import { type Light, START_S, type StageDef } from './physics/stage';
+import { type Backdrop, PICKER_ORBIT, PICKER_S } from './menuScene';
+import { type Light, type StageDef } from './physics/stage';
 import type { Weather } from './physics/weather';
 import { SHADOW_SIZE } from './quality';
 
@@ -139,12 +139,8 @@ export interface Showroom {
 export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): Showroom {
   const scene = backdrop?.scene ?? new THREE.Scene();
   // On a stage the camera circles closer and wider, as the forest is only metres off the road.
-  const d = backdrop ? 10 : 14;
+  const d = backdrop ? PICKER_ORBIT : 14;
   const camera = backdrop ? new THREE.PerspectiveCamera(42, 1, 0.1, 600) : new THREE.PerspectiveCamera(32, 1, 0.1, 100);
-  /** The crowns near the car that the camera keeps out of: centre and radius with a margin. */
-  let crowns: { x: number; z: number; r: number }[] = [];
-  /** The camera's distance, which moves in front of the crowns. */
-  let dist = d;
   const outlinePass = toonOutlinePass(scene, camera, new THREE.Color(0x1c1c24), 0.003);
   const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
   // Bloom on the lamps' lenses as in the game's dark (main.ts); strength 0 while the lights are on.
@@ -204,7 +200,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
     if (wanted !== m) return;
     const next = new Car(m.make(), backdrop?.stage ?? new FlatWorld('asphalt'));
     // Facing the start gantry, further back than the race's start so the circling camera passes in front of its posts.
-    const start = backdrop?.stage.poseAt(START_S - 12);
+    const start = backdrop?.stage.poseAt(PICKER_S);
     if (start) next.reset(start.x, start.z, start.heading, 0);
     if (damage) {
       Object.assign(next.damage, damage.body);
@@ -225,10 +221,6 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
     mesh.addTo(holder);
     healing = 0;
     center = car.pos.clone();
-    // Spruce crowns are 1.6–1.7 m wide per unit of scale (render/stage.ts).
-    crowns = (backdrop?.stage.trunks ?? [])
-      .filter((t) => !t.hidden && Math.hypot(t.x - center.x, t.z - center.z) < d + 6)
-      .map((t) => ({ x: t.x, z: t.z, r: 1.7 * t.scale + 0.8 }));
     turntable.position.set(center.x, -0.05, center.z);
     sun.position.set(center.x + 5, center.y + 10, center.z + 6);
     sun.target.position.copy(center);
@@ -325,11 +317,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
     // Slow: a faster spin makes people motion-sick on large screens.
     if (!dragging && idle > 2) yaw += dt * 0.15;
     const at = (r: number) => camera.position.set(center.x + Math.sin(yaw) * Math.cos(pitch) * r, center.y + Math.sin(pitch) * r, center.z + Math.cos(yaw) * Math.cos(pitch) * r);
-    // In front of the first crown in the way, eased so it doesn't jump between trees.
-    let want = d;
-    while (want > 4 && crowns.some((c) => Math.hypot(at(want).x - c.x, camera.position.z - c.z) < c.r)) want -= 0.25;
-    dist += (want - dist) * Math.min(1, dt * 4);
-    at(dist);
+    // The lent stage has no trees within the circle (menuScene.ts).
+    at(d);
     // Above the bushes and stones along the road edge (up to about 1.2 m) and the banks they stand on.
     if (backdrop) camera.position.y = Math.max(camera.position.y, backdrop.stage.heightAt(camera.position.x, camera.position.z) + 1.8);
     camera.lookAt(center.x, center.y - 0.1, center.z);

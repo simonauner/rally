@@ -29,6 +29,10 @@ const CLEAR = 60;
 /** A tree hides what lies within this of its trunk, and reaches this high at scale 1: the birches' crowns, the tallest (m). */
 const CROWN = 3;
 const CROWN_TOP = 1.4 * TREE_TOP;
+/** Where the car selector parks the car on a lent stage (m along the road), facing the start gantry. */
+export const PICKER_S = START_S - 12;
+/** How far from that car its camera circles (m); no crown reaches into the circle, so the camera never has to dodge one. */
+export const PICKER_ORBIT = 10;
 
 // Lucide's volume-2 and volume-x (lucide-static 1.81.0, ISC).
 export const icon = (paths: string) =>
@@ -124,6 +128,9 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
       if (beside < CROWN && t.y + CROWN_TOP * (t.tall ?? t.scale) > eye.y + dy * k) t.hidden = true;
     }
   }
+  // The car selector's camera circles the parked car: a clearing a crown wider than its circle, so none is in its way.
+  const parked = stage.poseAt(PICKER_S);
+  for (const t of stage.trunks) if (Math.hypot(t.x - parked.x, t.z - parked.z) < PICKER_ORBIT + 1.7 * t.scale + 0.8) t.hidden = true;
   // Only the corner and the start, where the car selector parks: the whole stage takes seconds to build.
   scene.add(buildStage(stage, [[corner - RUN_IN - VIEW, corner + RUN_OUT + VIEW], [0, START_S + VIEW]]));
   // The light follows the player's clock unless given otherwise; re-read every time the menu is shown.
