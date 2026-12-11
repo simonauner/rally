@@ -3,17 +3,19 @@ import { uniform } from 'three/tsl';
 import type { Weather } from '../physics/weather';
 import { lite } from '../quality';
 import { gradeSaturation, gradeTint } from './lighting';
+import { sunStrength } from './sunRays';
 
 /**
  * Visibility and light per weather, on top of time of day. `grey` = how much the sky is greyed out; `grade` = the
- * colour cast and saturation the whole picture gets on top of the light's: rain is cold and green-grey, fog washed out.
+ * colour cast and saturation the whole picture gets on top of the light's: rain is cold and green-grey, fog washed out;
+ * `rays` = how much of the sun shines through (mist scatters it, cloud hides it).
  */
-const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: number; hemi: number; grade: [number, number, number, number] }> = {
-  clear: { fog: null, grey: 0, sun: 1, hemi: 1, grade: [1, 1, 1, 1] },
-  rain: { fog: [25, 200], grey: 0.7, sun: 0.35, hemi: 0.8, grade: [0.93, 1, 0.97, 0.7] },
-  fog: { fog: [6, 75], grey: 0.85, sun: 0.4, hemi: 0.9, grade: [0.98, 1, 1.02, 0.75] },
-  snowfall: { fog: [20, 150], grey: 0.7, sun: 0.4, hemi: 0.9, grade: [0.95, 0.98, 1.05, 0.8] },
-  thaw: { fog: [40, 250], grey: 0.6, sun: 0.45, hemi: 0.85, grade: [0.95, 0.98, 1.02, 0.75] },
+const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: number; hemi: number; grade: [number, number, number, number]; rays: number }> = {
+  clear: { fog: null, grey: 0, sun: 1, hemi: 1, grade: [1, 1, 1, 1], rays: 1 },
+  rain: { fog: [25, 200], grey: 0.7, sun: 0.35, hemi: 0.8, grade: [0.93, 1, 0.97, 0.7], rays: 0 },
+  fog: { fog: [6, 75], grey: 0.85, sun: 0.4, hemi: 0.9, grade: [0.98, 1, 1.02, 0.75], rays: 0.5 },
+  snowfall: { fog: [20, 150], grey: 0.7, sun: 0.4, hemi: 0.9, grade: [0.95, 0.98, 1.05, 0.8], rays: 0 },
+  thaw: { fog: [40, 250], grey: 0.6, sun: 0.45, hemi: 0.85, grade: [0.95, 0.98, 1.02, 0.75], rays: 0 },
 };
 
 /** 1 in rain and thaw: the road darkens and its wheel tracks and pools mirror `skyTone` (render/stage.ts). */
@@ -30,6 +32,7 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
   const look = LOOK[weather];
   gradeTint.value.multiply(new THREE.Color(look.grade[0], look.grade[1], look.grade[2]));
   gradeSaturation.value *= look.grade[3];
+  sunStrength.value *= look.rays;
   if (!look.fog) return;
   const sky = (scene.background as THREE.Color).clone();
   // Same lightness, less colour: an overcast day turns grey and an overcast night stays dark.

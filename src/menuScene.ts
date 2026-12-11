@@ -11,6 +11,7 @@ import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { Dust } from './render/dust';
 import { buildStage } from './render/stage';
 import { applyLight, graded, Headlights, LIGHTS } from './render/lighting';
+import { placeSun, withSun } from './render/sunRays';
 import { applyWeather, Precipitation } from './render/weather';
 import type { Weather } from './physics/weather';
 import { t } from './i18n';
@@ -84,7 +85,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   const outlineColor = uniform(new THREE.Color(0x1c1c24));
   outlinePass.colorNode = outlineColor;
   const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
-  pipeline.outputNode = graded(outlinePass.getTextureNode('output'));
+  pipeline.outputNode = graded(withSun(outlinePass.getTextureNode('output'), outlinePass.getTextureNode('depth').r));
   const hemi = new THREE.HemisphereLight();
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
@@ -204,6 +205,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   const frame = (now: number) => {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
+    placeSun(camera, sun);
     // The first car's model is still loading; show the empty track meanwhile.
     if (!car) nextCar();
     if (!car) return void pipeline.render();
@@ -270,6 +272,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
       renderer.setSize(width, height);
       camera.aspect = width / height;
       camera.setViewOffset(width, height, width / 2 - anchor * height, 0, width, height);
+      placeSun(camera, sun);
       pipeline.render();
     },
     stop() {
