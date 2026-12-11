@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { Car, LAMP_BROKEN } from '../src/physics/car';
-import { CARS, kvarn240, kvarn240Turbo, henryGrpA } from '../src/physics/params';
+import { CARS, kvarn240, kvarn240Turbo, henryGrpA, ljung1600 } from '../src/physics/params';
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { tierOf } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
@@ -216,6 +216,117 @@ for (const [surface, tyre, lo, hi] of [
     if (caughtAt >= 0) max = Math.max(max, slip);
   });
   check('countersteer catches a power slide', caughtAt >= 0 && max < 50, `tail out at most ${max.toFixed(0)}° (expected < 50)`);
+}
+
+// 5a1c. A slide logged from a real keyboard drive, no assists: at 67 km/h in third on full throttle a flick right, then the
+// keys let go and the throttle lifted for a moment, then full countersteer on full throttle. With the hands loose the
+// caster turns the front wheels into the countersteer, so the slide holds at about 30° instead of spinning.
+{
+  const keys = (parts: [number, number][]) => parts.flatMap(([v, n]) => Array<number>(n).fill(v));
+  const steer = [...keys([[0, 11]]), -0.18, -0.35, -0.53, -0.7, -0.88, ...keys([[-1, 15]]), -0.87, -0.75, -0.62, -0.5, -0.38, -0.25, -0.12, ...keys([[0, 13]]), 0.09, 0.21, 0.33, 0.46, 0.59, 0.71, 0.84, 0.96, ...keys([[1, 40]])];
+  const throttle = [...keys([[1, 38]]), 0.78, 0.55, 0.33, 0.1, 0, 0, 0.07, 0.17, 0.26, 0.37, 0.47, 0.57, 0.67, 0.77, 0.87, 0.96, ...keys([[1, 45]])];
+  const car = makeCar(new FlatWorld('gravel'), 'gravel');
+  car.reset(0, 0, 0, 18.7);
+  car.vel.x = 18.7 * Math.tan(-0.113);
+  car.angVel.y = 0.458;
+  car.drivetrain.gear = 3;
+  car.assists.steerAssist = 0;
+  car.assists.tc = false;
+  let max = 0;
+  // The log's keys come 25 ms apart.
+  run(car, 2.5, (t) => {
+    const k = Math.floor(t / 0.025);
+    return { ...idle, steer: steer[k] ?? 1, throttle: throttle[k] ?? 1 };
+  }, (t) => {
+    if (t > 1) max = Math.max(max, (Math.abs(Math.atan2(car.lateralSpeed, Math.abs(car.forwardSpeed))) * 180) / Math.PI);
+  });
+  check('logged keyboard slide is caught', max < 45, `tail out at most ${max.toFixed(0)}° (expected < 45)`);
+}
+
+// 5a1d. In a 30° slide at 55 km/h, holding the countersteer key must turn the front wheels to where the front axle is
+// going (here full lock), past the lock the speed otherwise allows, and at least as far as letting go does (the caster).
+{
+  const lockAfter = (steer: number) => {
+    const car = makeCar(new FlatWorld('gravel'), 'gravel');
+    car.reset(0, 0, 0, 15);
+    car.vel.x = -15 * Math.tan(0.52);
+    car.angVel.y = 0.8;
+    car.assists.steerAssist = 0;
+    run(car, 0.3, () => ({ ...idle, steer }));
+    return (car.steerAngle * 180) / Math.PI;
+  };
+  const loose = lockAfter(0);
+  const held = lockAfter(-1);
+  check('countersteer key reaches the direction of travel', held < -28 && held <= loose + 0.5 && loose < -15, `held ${held.toFixed(0)}°, hands loose ${loose.toFixed(0)}°`);
+}
+
+// 5a1f. A light tap on a steering key at 97 km/h on full throttle, then the keys let go: the car keeps the heading the tap
+// gave it. With the caster turning centred wheels towards the direction of travel it gave back over 40 %.
+{
+  const car = makeCar(new FlatWorld('gravel'), 'gravel');
+  car.reset(0, 0, 0, 27);
+  car.drivetrain.gear = 4;
+  car.assists.steerAssist = 0;
+  car.assists.tc = false;
+  let steer = 0;
+  let heading = 0;
+  let turned = 0;
+  run(car, 2.9, (t) => {
+    const target = t > 0.2 && t < 0.4 ? -1 : 0;
+    // The keyboard ramp in src/input.ts.
+    const rate = Math.abs(target) > Math.abs(steer) ? 5 : 7;
+    steer += Math.max(-rate * DT, Math.min(rate * DT, target - steer));
+    return { ...idle, steer, throttle: 1 };
+  }, () => {
+    heading += car.angVel.y * DT;
+    turned = Math.min(turned, heading);
+  });
+  const kept = heading / turned;
+  check('a key tap keeps its heading', turned < -0.05 && kept > 0.9, `turned ${((-turned * 180) / Math.PI).toFixed(1)}°, kept ${(kept * 100).toFixed(0)} % (expected > 90)`);
+}
+
+// 5a1g. A handbrake turn in the front-driven Ljung with keys: left and the handbrake at 83 km/h, then the keys let go on
+// full throttle. The car goes on in the direction it was turned to; with the full caster its pulling front wheels turned
+// it back until it kept less than 20°.
+{
+  const p = ljung1600();
+  p.tyre = 'gravel';
+  const car = new Car(p, new FlatWorld('gravel'));
+  car.reset(0, 0, 0, 23);
+  car.drivetrain.gear = 3;
+  car.assists.steerAssist = 0;
+  car.assists.tc = false;
+  run(car, 3.5, (t) => {
+    const steer = t < 0.7 ? Math.min(1, t * 2.4) : Math.max(0, 1 - (t - 0.7) * 8);
+    const throttle = t < 0.1 ? 1 : t < 0.5 ? 0 : Math.min(1, (t - 0.5) * 8);
+    return { ...idle, steer, throttle, handbrake: t > 0.5 && t < 0.65 ? 1 : 0 };
+  });
+  const course = (Math.atan2(car.vel.x, car.vel.z) * 180) / Math.PI;
+  const slide = (Math.abs(Math.atan2(car.lateralSpeed, Math.abs(car.forwardSpeed))) * 180) / Math.PI;
+  check('a front-driven handbrake turn keeps its direction', course > 35 && slide < 10, `going ${course.toFixed(0)}° left, sliding ${slide.toFixed(0)}° (expected > 35, < 10)`);
+}
+
+// 5a1h. Countersteering in the front-driven Ljung on full throttle, as logged: the full countersteer key in a 16° slide
+// at 56 km/h, the keys let go, then steering the other way. Its pulling front wheels throw the car the other way; with
+// the countersteer turned all the way to the direction of travel it went into a 40° slide and spun.
+{
+  const p = ljung1600();
+  p.tyre = 'gravel';
+  const car = new Car(p, new FlatWorld('gravel'));
+  car.reset(0, 0, 0, 15.6);
+  car.vel.x = 15.6 * Math.tan(-0.108);
+  car.angVel.y = 1.24;
+  car.drivetrain.gear = 2;
+  car.assists.steerAssist = 0;
+  car.assists.tc = false;
+  const keys = (parts: [number, number][]) => parts.flatMap(([v, n]) => Array<number>(n).fill(v));
+  const steer = [...keys([[0, 6]]), -0.02, -0.09, -0.16, -0.23, -0.3, -0.37, -0.44, -0.51, -0.58, -0.65, -0.72, -0.78, -0.85, -0.92, -0.99, ...keys([[-1, 13]]), -0.82, -0.65, -0.47, -0.3, -0.12, ...keys([[0, 20]]), 0.07, 0.14, 0.21, 0.29, 0.36, 0.43, 0.5, 0.58, 0.65, 0.72, 0.8, 0.87, 0.94, ...keys([[1, 12]])];
+  let max = 0;
+  // The log's keys come 25 ms apart.
+  run(car, 3.5, (t) => ({ ...idle, steer: steer[Math.floor(t / 0.025)] ?? 0, throttle: 1 }), () => {
+    max = Math.max(max, (Math.abs(Math.atan2(car.lateralSpeed, Math.abs(car.forwardSpeed))) * 180) / Math.PI);
+  });
+  check('a front-driven countersteer on full throttle does not throw the car', max < 25, `tail out at most ${max.toFixed(0)}° (expected < 25)`);
 }
 
 // 5a2. Revving on the start line in neutral: the engine revs, the car stays, and at GO an automatic is in drive and pulls away.

@@ -39,6 +39,7 @@ export function createGui(car: Car, places: [label: string, key: string][], acti
   assists.add(car.assists, 'abs').name('ABS');
   assists.add(car.assists, 'tc').name(t('Antispinn', 'Traction control'));
   assists.add(car.assists, 'steerAssist', 0, 1, 0.05).name(t('Motstyrning', 'Countersteering'));
+  assists.add(car.assists, 'caster', 0, 1, 0.05).name(t('Caster (släppt ratt)', 'Caster (hands off)'));
 
   const test = gui.addFolder(t('Testplatser', 'Test spots'));
   for (const [label, key] of places) test.add({ go: () => actions.teleport(key) }, 'go').name(label);

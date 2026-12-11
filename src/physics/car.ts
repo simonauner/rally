@@ -17,11 +17,32 @@ export interface Input {
   neutral?: boolean;
 }
 
+/**
+ * The caster for keys, a gamepad stick and touch, where a centred input is the driver's loose hands. 0.8 felt right in
+ * slides on a keyboard: at 1 the wheels line up with the direction of travel, the front has no side grip left and the car
+ * straightens; at 0.6 a slide with the keys let go grows into a spin.
+ */
+export const LOOSE_CASTER = 0.8;
+/** The slide angle (rad, 5°) where the caster starts to turn loose front wheels; it does so fully from twice that. */
+const CASTER_SLIDE_FROM = 0.087;
+/**
+ * The share of the caster, and of a countersteer's reach in a slide, that a front-driven car loses on full throttle. Its
+ * driven front wheels pull the nose where they point: turned all the way to the direction of travel they pulled a
+ * handbrake turn straight again, or threw the car into a slide the other way. A four-wheel-drive car spins without the
+ * full caster, so it keeps it. A steering wheel (no caster) turns the front wheels as far as the driver does.
+ */
+const FWD_GAS_CUT = 0.65;
+
 export interface Assists {
   abs: boolean;
   tc: boolean;
   /** 0..1 counter-steer assist. */
   steerAssist: number;
+  /**
+   * 0..1: how far the caster turns the front wheels towards where the front axle is going when the steering input is
+   * centred, as with a driver's loose hands. A steering wheel held in the centre means held straight, so 0 there.
+   */
+  caster: number;
 }
 
 export class WheelState {
@@ -143,7 +164,7 @@ export class Car {
   angVel = new Vector3();
   wheels: WheelState[];
   drivetrain: Drivetrain;
-  assists: Assists = { abs: true, tc: true, steerAssist: 1 };
+  assists: Assists = { abs: true, tc: true, steerAssist: 1, caster: LOOSE_CASTER };
   damage: DamageState = { front: 0, rear: 0, left: 0, right: 0, roof: 0 };
   /** Headlight damage [left, right], 0..1. From LAMP_BROKEN the lamp is fully out. */
   lamps = [0, 0];
@@ -329,14 +350,27 @@ export class Car {
     // --- Steering --------------------------------------------------------------
     const v = Math.abs(this.forwardSpeed);
     const maxAngle = p.steer.maxAngle / (1 + (v / p.steer.speedRef) ** 2);
-    const driverAngle = input.steer * maxAngle;
-    let target = driverAngle;
     const beta = v > 4 ? Math.atan2(this.lateralSpeed, Math.abs(this.forwardSpeed)) * (this.forwardSpeed >= 0 ? 1 : -1) : 0;
+    // With the hands loose the caster turns the front wheels towards where the front axle is going, which in a slide is
+    // the countersteer; a held steering input overrides it in proportion. Below a slide the wheels stay centred: the
+    // tyres' own self-aligning holds them there, and their grip keeps the heading a tap on the keys gave.
+    const frontTravel =
+      this.forwardSpeed > 4
+        ? clamp(Math.atan2(this.lateralSpeed + this.angVel.dot(_up) * p.wheels[0]!.mount[2], this.forwardSpeed), p.steer.maxAngle)
+        : 0;
+    // Steering towards the direction of travel reaches at least that far, past the speed's lock limit, whatever the caster.
+    const slideShare = Math.min(1, Math.max(0, (Math.abs(beta) - CASTER_SLIDE_FROM) / CASTER_SLIDE_FROM));
+    const fwdGasCut = p.frontShare === 1 && this.assists.caster > 0 ? FWD_GAS_CUT * input.throttle : 0;
+    const lock = input.steer * frontTravel > 0 ? Math.max(maxAngle, Math.abs(frontTravel)) * (1 - fwdGasCut * slideShare) : maxAngle;
+    const caster = this.assists.caster * (1 - fwdGasCut);
+    const driverAngle = input.steer * lock + frontTravel * caster * slideShare * (1 - Math.abs(input.steer));
+    let target = driverAngle;
     if (this.assists.steerAssist > 0 && v > 4) {
-      // Point the front wheels in the direction of travel: helps in a slide.
+      // Point the front wheels in the direction of travel while the driver steers: helps in a slide. With the hands
+      // loose the caster already does.
       // Only the slide beyond normal cornering slip (~5° at the grip limit), or it steers out of every corner.
       const slide = Math.sign(beta) * Math.max(0, Math.abs(beta) - BETA_GRIP);
-      target += clamp(slide, 0.3) * this.assists.steerAssist;
+      target += clamp(slide, 0.3) * Math.abs(input.steer) * this.assists.steerAssist;
       // Yaw damper: counter-steers when the car rotates faster than the driver steers (or grip allows), but fades out as
       // the tail swings past straight behind (±0.03 rad). Without that it kept counter-steering a slide that was already
       // over and threw the car into one the other way.
