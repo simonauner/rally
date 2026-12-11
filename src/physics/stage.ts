@@ -227,9 +227,13 @@ const TURN_R = 8;
 export const START_S = 20;
 export const FINISH_MARGIN = 80;
 const CELL = 20;
-/** Trees per stage, and more on long stages so the forest is equally dense. */
-const TREES = 2500;
-const TREES_PER_M = 0.9;
+/**
+ * Metres between candidate trees, each kept as often as the forest data's crown cover says: a spruce's crown covers
+ * about this square (1.6 m radius at an average scale), so the crowns cover about as much ground as in the data.
+ */
+const TREE_SPACING = 3;
+/** The nearest a trunk stands to the road's edge (m). */
+const TREE_EDGE = 3;
 /** The size of the cells the clearings around buildings are kept in (m): larger than any clearing's radius. */
 const CLEAR_CELL = 64;
 /** Beyond this distance from the road the terrain is just filler. */
@@ -519,25 +523,27 @@ export class Stage extends World {
     return weight > 0 ? sum / weight : this.hit.roadY;
   }
 
-  /** Forest in the corridor along the roads, at least 7 m from the road edge. */
+  /**
+   * Forest in the corridor along the roads, from TREE_EDGE m off the road edge: one candidate per TREE_SPACING square
+   * near the road, a little off its centre, kept as often as the crown cover there says.
+   */
   private placeTrees() {
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minZ = Infinity;
-    let maxZ = -Infinity;
-    for (let i = 0; i < this.xs.length; i++) {
-      minX = Math.min(minX, this.xs[i]!);
-      maxX = Math.max(maxX, this.xs[i]!);
-      minZ = Math.min(minZ, this.zs[i]!);
-      maxZ = Math.max(maxZ, this.zs[i]!);
+    // The squares the corridor touches, walked along the road on both sides, in a fixed order.
+    const cells = new Set<number>();
+    const W = 1 << 15;
+    for (let k = 0; k < this.xs.length; k++) {
+      const p = this.poseAt(k);
+      const [lx, lz] = [Math.cos(p.heading), -Math.sin(p.heading)];
+      for (let off = -STAGE_CORRIDOR; off <= STAGE_CORRIDOR; off += TREE_SPACING / 2) {
+        cells.add((Math.floor((p.x + lx * off) / TREE_SPACING) + W / 2) * W + Math.floor((p.z + lz * off) / TREE_SPACING) + W / 2);
+      }
     }
-    const r = rng(99);
-    const count = Math.max(TREES, Math.round(this.length * TREES_PER_M));
-    for (let tries = 0; tries < count * 20 && this.trunks.length < count; tries++) {
-      const x = minX - STAGE_CORRIDOR + r() * (maxX - minX + 2 * STAGE_CORRIDOR);
-      const z = minZ - STAGE_CORRIDOR + r() * (maxZ - minZ + 2 * STAGE_CORRIDOR);
+    for (const cell of cells) {
+      const r = rng(mix(cell));
+      const x = (Math.floor(cell / W) - W / 2 + 0.15 + r() * 0.7) * TREE_SPACING;
+      const z = ((cell % W) - W / 2 + 0.15 + r() * 0.7) * TREE_SPACING;
       const { d, width, s, side } = this.roadAt(x, z, STAGE_CORRIDOR);
-      if (d < width / 2 + 7 || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || this.clearAt(x, z) > 0 || r() > this.forestAt(x, z, s, d)) continue;
+      if (d < width / 2 + TREE_EDGE || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || this.clearAt(x, z) > 0 || r() > this.forestAt(x, z, s, d)) continue;
       const thick = 0.7 + r() * 0.9;
       // Where the laser data gives the height of the tallest trees, most trees are a little lower; young
       // forest is slim too, but old forest grows taller, not wider.

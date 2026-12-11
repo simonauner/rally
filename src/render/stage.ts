@@ -64,8 +64,11 @@ const OUTER_SINK = 4;
 const OUTER_GRADE = 0.1;
 /** Graphics-only forest beyond the corridor reaches this far from the road, thinning out beyond 150 m. */
 const EDGE_FOREST = 240;
-/** Candidate trees per ring cell (10 × 10 m), thinned by the forest density. */
-const EDGE_PER_CELL = 3;
+/**
+ * Candidate trees per ring cell (10 × 10 m), thinned by the forest density: a far cone's crown covers about 16 m², so
+ * at full density the crowns cover the cell, as the corridor's trees do (TREE_SPACING in physics/stage.ts).
+ */
+const EDGE_PER_CELL = 6;
 /** The trees, bushes and edge forest are instanced per tile of this size (m), so the ones out of sight are culled. */
 const TILE = 400;
 /** The top of an edge-forest cone at scale 1 (m). */
@@ -280,7 +283,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         { r: 0.8, h: 1.8, y: 5.6 },
       ]
     : [{ r: 1.6, h: 4.5, y: 4.2 }];
-  const spruce: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.25, 0.35, 2.2, 8).translate(0, 1.1, 0), color: 0x6b4a32 }];
+  // The trunks are open-ended: their ends are in the ground and inside the crown, and the forest is dense.
+  const spruce: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.25, 0.35, 2.2, 6, 1, true).translate(0, 1.1, 0), color: 0x6b4a32 }];
   for (const t of tiers) {
     spruce.push({ geo: new THREE.ConeGeometry(t.r, t.h, 9).translate(0, t.y, 0), color: 0x4f7a4a });
     // The snow cap has the same slope as the branches and its tip slightly above them.
@@ -438,7 +442,7 @@ function buildPines(trees: { x: number; y: number; z: number; scale: number; tal
     [1.0, 0.95, 4.95, 0.3],
     [0.9, -0.8, 5.15, -0.45],
   ] as const;
-  const parts: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.12, 0.22, 5.4, 7).translate(0, 2.7, 0), color: PINE_BARK }];
+  const parts: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.12, 0.22, 5.4, 6, 1, true).translate(0, 2.7, 0), color: PINE_BARK }];
   for (const [r, x, y, z] of lumps) {
     parts.push({ geo: new THREE.IcosahedronGeometry(r, 0).scale(1, 0.5, 1).translate(x, y, z), color: 0xffffff, tint: true });
     if (winter) parts.push({ geo: new THREE.IcosahedronGeometry(r * 0.9, 0).scale(1, 0.25, 1).translate(x, y + r * 0.22, z), color: 0xeef2f5 });
@@ -512,7 +516,7 @@ function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number;
   const group = new THREE.Group();
   // The crown is white and takes the tree's colour per instance; the trunk keeps its own.
   const crown = bare ? [bareCrown()] : [new THREE.IcosahedronGeometry(1.5, 1).scale(1, 1.35, 1).translate(0, 5.2, 0), new THREE.IcosahedronGeometry(1.0, 1).translate(0.75, 4.2, 0.2)];
-  const parts: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.13, 0.2, 5, 7).translate(0, 2.5, 0), color: 0xe6e1d6 }, ...crown.map((geo) => ({ geo, color: 0xffffff, tint: true }))];
+  const parts: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.13, 0.2, 5, 6, 1, true).translate(0, 2.5, 0), color: 0xe6e1d6 }, ...crown.map((geo) => ({ geo, color: 0xffffff, tint: true }))];
   const broadleaf = new THREE.InstancedMesh(treeGeometry(parts), new TintMaterial(), trees.length);
   const mat = new THREE.Matrix4();
   const scale = new THREE.Vector3();

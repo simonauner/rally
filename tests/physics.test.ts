@@ -18,6 +18,13 @@ import { SURFACES, TYRE_SURFACES, type SurfaceId, type TyreType } from '../src/p
 import { recordValid } from '../src/records';
 import { DT, idle, makeCar, run } from './sim';
 
+/** Takes the trees off a stage, for a test of something else at the road's edge; posts and rails stay. */
+function withoutForest(stage: Stage) {
+  const keep = stage.trunks.filter((t) => t.hidden);
+  stage.trunks.length = 0;
+  stage.trunks.push(...keep);
+}
+
 let failures = 0;
 
 function check(name: string, ok: boolean, detail: string) {
@@ -604,6 +611,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
 // 8b. The barriers give way: the car loses a little speed, takes a small hit and the parts fly off.
 {
   const stage = new Stage(STAGE_SKOGSBERG);
+  withoutForest(stage); // the barriers only: past one, the crossing road bends away into the forest
   const barriers = new Barriers(stage);
   const results = stage.barriers.map((r) => {
     barriers.reset();
@@ -1025,6 +1033,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
 // The bank only holds: a car standing with its nose deep in it is not pushed back out onto the road.
 {
   const stage = new Stage(STAGE_ASJON);
+  withoutForest(stage); // the banks only: the forest stands 3 m beyond the road edge, in the deep snow
   const hit = (v0: number, angle: number) => {
     const car = makeCar(stage, 'snow');
     const p = stage.poseAt(START_S + 30);
