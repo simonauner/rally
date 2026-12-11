@@ -771,6 +771,26 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('stage: trees do not give way', ok && stage.trunks.length > 1000, results.map((x) => `${x.past.toFixed(1)} m, front damage ${(x.damage * 100).toFixed(0)} %`).join(' · '));
 }
 
+// 8d. A rock beside the road: a wheel or the underbody that hits it stops the car hard and takes damage; the car
+// doesn't climb over it. One flying over it passes.
+{
+  const hit = (offset: number, airborne = false) => {
+    const world = new FlatWorld('gravel');
+    world.trunks.push({ x: offset, z: 20, y: 0, r: 0.55, scale: 0, hidden: true, top: 0.5 });
+    const car = makeCar(world, 'gravel');
+    car.reset(0, airborne ? 16 : 0, 0, 15);
+    if (airborne) car.pos.y += 1.5;
+    let high = 0;
+    run(car, 2, () => idle, () => (high = Math.max(high, car.pos.y)));
+    const damage = Object.values(car.damage).reduce((a, b) => a + b, 0);
+    return { past: car.pos.z - 20, speed: car.speed, damage, climb: high - car.params.cgHeight };
+  };
+  const results = [0, 0.75, -0.75].map((o) => hit(o));
+  const over = hit(0, true);
+  const ok = results.every((x) => x.past < 0 && x.speed < 5 && x.damage > 0.1 && x.climb < 0.3) && over.past > 0 && over.damage === 0;
+  check('rock: stops the car, no climbing over it', ok, [...results, over].map((x) => `${x.past.toFixed(1)} m, ${x.speed.toFixed(1)} m/s, damage ${(x.damage * 100).toFixed(0)} %, rose ${x.climb.toFixed(2)} m`).join(' · '));
+}
+
 // 9. Stage: a simple driver drives the whole way without ending up in the ditch.
 {
   const stage = new Stage(STAGE_SKOGSBERG);

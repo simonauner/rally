@@ -34,6 +34,8 @@ export interface Trunk {
   hidden?: boolean;
   /** Heading of the fence or rail this post belongs to: it pushes straight out from the line so the car slides along it. */
   line?: number;
+  /** A low obstacle (rock, stump): its top above the ground (m). A car whose underbody is higher passes over it. */
+  top?: number;
   /** Knocked down (a fence section, see Barriers): no longer collides. */
   broken?: boolean;
 }

@@ -149,6 +149,8 @@ function collideTrunks(car: Car, world: World, contacts: Contact[]) {
   const inv = tmpQ.copy(car.quat).invert();
   for (const t of world.trunks) {
     if (t.broken || Math.abs(t.x - car.pos.x) > reach || Math.abs(t.z - car.pos.z) > reach) continue;
+    // A low obstacle stops only a car whose underbody is below its top; one flying over it passes.
+    if (t.top !== undefined && car.pos.y + b.bottomY > t.y + t.top) continue;
     // The trunk centre in the car's frame (tilt is ignored; the trunk is vertical and tall).
     // Relative to the box centre, which may sit offset along the car.
     const c = tmpL.set(t.x - car.pos.x, 0, t.z - car.pos.z).applyQuaternion(inv);
@@ -160,7 +162,8 @@ function collideTrunks(car: Car, world: World, contacts: Contact[]) {
     const dist = Math.hypot(dx, dz);
     let depth: number;
     const n = new Vector3();
-    const lp = new Vector3(px, (b.bottomY + b.topY) / 2, pz);
+    // A low obstacle hits the underbody and the wheels, low down: the knock pitches and rolls the car too.
+    const lp = new Vector3(px, t.top !== undefined ? b.bottomY : (b.bottomY + b.topY) / 2, pz);
     if (dist > 1e-6) {
       if (dist >= t.r) continue;
       depth = t.r - dist;
