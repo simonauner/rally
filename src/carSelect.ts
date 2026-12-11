@@ -9,7 +9,7 @@ import type { CarModel, CarParams } from './physics/params';
 import { carSpecs, FlatWorld, HARD_STOPS_MAX, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
-import { applyLight, Headlights, LIGHTS } from './render/lighting';
+import { applyLight, graded, Headlights, LIGHTS } from './render/lighting';
 import type { Backdrop } from './menuScene';
 import { type Light, START_S, type StageDef } from './physics/stage';
 import type { Weather } from './physics/weather';
@@ -150,7 +150,9 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
   // Bloom on the lamps' lenses as in the game's dark (main.ts); strength 0 while the lights are on.
   outlinePass.setMRT(mrt({ output, emissive }));
   const glow = bloom(outlinePass.getTextureNode('emissive'), 0, 0.5, 0);
-  pipeline.outputNode = outlinePass.getTextureNode('output').add(glow);
+  const picture = outlinePass.getTextureNode('output').add(glow);
+  // On a stage the picture takes the stage's grade, as in the game; the garage stays as it is.
+  pipeline.outputNode = backdrop ? graded(picture) : picture;
   const hemi = new THREE.HemisphereLight();
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;

@@ -60,7 +60,7 @@ import { Dust } from './render/dust';
 import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
 import { stageSteps, tileCuller } from './render/stage';
-import { applyLight, BAR_REACH, cascadedShadows, Headlights, LIGHTS } from './render/lighting';
+import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS } from './render/lighting';
 import { applyWeather, Precipitation } from './render/weather';
 import { Lightning } from './render/lightning';
 import { rollWeather, type Weather } from './physics/weather';
@@ -128,6 +128,7 @@ async function main() {
   const outlineColor = uniform(new THREE.Color(0x1c1c24));
   outlinePass.colorNode = outlineColor;
   const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
+  pipeline.outputNode = graded(outlinePass.getTextureNode('output'));
 
   const hemi = new THREE.HemisphereLight(0xe8f3ff, 0x8a7a5a, 1.1);
   scene.add(hemi);
@@ -496,7 +497,7 @@ async function main() {
   if (light.bloom > 0 && !lite) {
     // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
     outlinePass.setMRT(mrt({ output, emissive }));
-    pipeline.outputNode = outlinePass.getTextureNode('output').add(bloom(outlinePass.getTextureNode('emissive'), light.bloom, 0.5, 0));
+    pipeline.outputNode = graded(outlinePass.getTextureNode('output').add(bloom(outlinePass.getTextureNode('emissive'), light.bloom, 0.5, 0)));
     pipeline.needsUpdate = true;
   }
   const barriers = new Barriers(stage);

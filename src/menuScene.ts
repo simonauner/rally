@@ -10,7 +10,7 @@ import { type Light, START_S, Stage, type StageDef } from './physics/stage';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { Dust } from './render/dust';
 import { buildStage } from './render/stage';
-import { applyLight, Headlights, LIGHTS } from './render/lighting';
+import { applyLight, graded, Headlights, LIGHTS } from './render/lighting';
 import { applyWeather, Precipitation } from './render/weather';
 import type { Weather } from './physics/weather';
 import { t } from './i18n';
@@ -84,6 +84,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   const outlineColor = uniform(new THREE.Color(0x1c1c24));
   outlinePass.colorNode = outlineColor;
   const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
+  pipeline.outputNode = graded(outlinePass.getTextureNode('output'));
   const hemi = new THREE.HemisphereLight();
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;

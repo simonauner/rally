@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { uniform } from 'three/tsl';
+import { dot, mix, uniform, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
@@ -17,20 +17,34 @@ interface LightPreset {
   outline: number;
   /** Bloom strength around the lamps' lenses; only the dark makes them glow out into the picture. */
   bloom: number;
+  /** The whole picture's colour cast and saturation (1 = unchanged), so each time of day has one mood. */
+  grade: [r: number, g: number, b: number, saturation: number];
 }
 
 /** Lighting per time of day. Day is what has always been there; the rest are darker with a lower sun. */
 export const LIGHTS: Record<Light, LightPreset> = {
-  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xe8f3ff, 0x8a7a5a, 1.1], sun: [0xfff1d6, 2.4], sunOffset: [40, 70, -30], headlights: false, outline: 0x1c1c24, bloom: 0 },
-  dawn: { sky: 0xe8c3a8, fog: [80, 380], hemi: [0xc4c8e4, 0x5a4c58, 0.7], sun: [0xffb47a, 1.7], sunOffset: [70, 16, 40], headlights: true, outline: 0x1c1c24, bloom: 0.4 },
-  dusk: { sky: 0x6a6a96, fog: [50, 260], hemi: [0x8088bc, 0x2e2838, 0.4], sun: [0xff8a5c, 0.6], sunOffset: [-70, 10, 30], headlights: true, outline: 0x101018, bloom: 0.7 },
-  night: { sky: 0x020306, fog: [20, 140], hemi: [0x34406c, 0x0c0c14, 0.008], sun: [0x9fb3ff, 0.01], sunOffset: [30, 60, 40], headlights: true, outline: 0x000000, bloom: 1 },
+  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xe8f3ff, 0x8a7a5a, 1.1], sun: [0xfff1d6, 2.4], sunOffset: [40, 70, -30], headlights: false, outline: 0x1c1c24, bloom: 0, grade: [1, 1, 1, 1] },
+  dawn: { sky: 0xe8c3a8, fog: [80, 380], hemi: [0xc4c8e4, 0x5a4c58, 0.7], sun: [0xffb47a, 1.7], sunOffset: [70, 16, 40], headlights: true, outline: 0x1c1c24, bloom: 0.4, grade: [1.15, 1, 0.78, 1.1] },
+  dusk: { sky: 0x6a6a96, fog: [50, 260], hemi: [0x8088bc, 0x2e2838, 0.4], sun: [0xff8a5c, 0.6], sunOffset: [-70, 10, 30], headlights: true, outline: 0x101018, bloom: 0.7, grade: [0.97, 0.94, 1.06, 0.85] },
+  night: { sky: 0x020306, fog: [20, 140], hemi: [0x34406c, 0x0c0c14, 0.008], sun: [0x9fb3ff, 0.01], sunOffset: [30, 60, 40], headlights: true, outline: 0x000000, bloom: 1, grade: [0.9, 0.96, 1.1, 0.75] },
 };
 
 /** Unlit lines on the car (shut lines) dim with the ambient light, or they glow at night. 1 = day. */
 export const ambientLevel = uniform(1);
 
+/** The colour grade's cast and saturation, from the light (applyLight) and then the weather (applyWeather). */
+export const gradeTint = uniform(new THREE.Color(1, 1, 1));
+export const gradeSaturation = uniform(1);
+
+/** A stage's picture in its grade: saturation around the luminance, then the colour cast. */
+export function graded(picture: THREE.Node<'vec4'>): THREE.Node<'vec4'> {
+  const luma = vec3(dot(picture.rgb, vec3(0.2126, 0.7152, 0.0722)));
+  return vec4(mix(luma, picture.rgb, gradeSaturation).mul(gradeTint), picture.a);
+}
+
 export function applyLight(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, preset: LightPreset) {
+  gradeTint.value.setRGB(preset.grade[0], preset.grade[1], preset.grade[2]);
+  gradeSaturation.value = preset.grade[3];
   scene.background = new THREE.Color(preset.sky);
   scene.fog = new THREE.Fog(preset.sky, ...preset.fog);
   hemi.color.setHex(preset.hemi[0]);
