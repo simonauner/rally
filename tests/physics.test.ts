@@ -177,6 +177,22 @@ for (const [surface, tyre, lo, hi] of [
   check('handbrake: no downshift to first', hb.gear >= 2, `lowest gear ${hb.gear}`);
 }
 
+// 5a1. A slide to the left, held on the throttle with the wheel nearly straight and full countersteer assist: as the
+// slide dies out the assist must not keep counter-steering and throw the car into a slide the other way.
+{
+  const car = makeCar(new FlatWorld('gravel'), 'gravel');
+  car.reset(0, 0, 0, 16);
+  car.assists.steerAssist = 1;
+  car.assists.tc = false;
+  let maxLeft = 0;
+  let maxRight = 0;
+  run(car, 5, (t) => (t < 0.8 ? { ...idle, steer: 1, throttle: 0.5, handbrake: t > 0.3 && t < 0.7 ? 1 : 0 } : { ...idle, steer: 0.1, throttle: 0.7 }), (t) => {
+    const slip = (-Math.atan2(car.lateralSpeed, Math.abs(car.forwardSpeed)) * 180) / Math.PI;
+    if (t > 0.8) [maxLeft, maxRight] = [Math.max(maxLeft, slip), Math.min(maxRight, slip)];
+  });
+  check('countersteer assist: no snap the other way', maxLeft > 30 && maxRight > -10, `tail out ${maxLeft.toFixed(0)}° left, then ${(-maxRight).toFixed(0)}° right (expected < 10)`);
+}
+
 // 5a2. Revving on the start line in neutral: the engine revs, the car stays, and at GO an automatic is in drive and pulls away.
 {
   const car = makeCar(new FlatWorld('gravel'), 'gravel');

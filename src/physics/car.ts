@@ -337,12 +337,16 @@ export class Car {
       // Only the slide beyond normal cornering slip (~5° at the grip limit), or it steers out of every corner.
       const slide = Math.sign(beta) * Math.max(0, Math.abs(beta) - BETA_GRIP);
       target += clamp(slide, 0.3) * this.assists.steerAssist;
-      // Yaw damper: counter-steers when the car rotates faster than the driver steers (or grip allows).
+      // Yaw damper: counter-steers when the car rotates faster than the driver steers (or grip allows), but fades out as
+      // the tail swings past straight behind (±0.03 rad). Without that it kept counter-steering a slide that was already
+      // over and threw the car into one the other way.
       const yaw = this.angVel.dot(_up);
       const mu = TYRE_GRIP[p.tyre][wheels[0]!.surface] * p.gripScale * (WEATHER_GRIP[this.world.weather][wheels[0]!.surface] ?? 1);
       const wanted = clamp((this.forwardSpeed * Math.tan(driverAngle)) / p.wheelbase, (mu * G) / v);
       const excess = yaw - wanted;
-      if (excess * yaw > 0) target -= clamp(excess * 0.3, 0.35) * this.assists.steerAssist;
+      const tailOut = -beta * Math.sign(yaw);
+      const fade = Math.max(0, Math.min(1, (tailOut + 0.03) / 0.06));
+      if (excess * yaw > 0) target -= clamp(excess * 0.3, 0.35) * fade * this.assists.steerAssist;
     }
     const rateBase = Math.abs(target) > Math.abs(this.steerAngle) ? p.steer.rate : p.steer.centerRate;
     const rate = rateBase / (1 + v / 30);
