@@ -189,24 +189,38 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
     for (let i = 0; i < 480; i++) c.step(1 / 240, { throttle: 0, brake: 0, steer: 0, handbrake: 1 });
   };
   let wanted: CarModel | null = null;
+  let browsing = 0;
   const show = (m: CarModel, damage?: CarDamage | null) => {
     wanted = m;
-    // If you browse on during loading, only the last car is shown.
-    if (!carModelReady(m)) return void loadCarModel(m).then(() => wanted === m && show(m, damage));
-    car = new Car(m.make(), backdrop?.stage ?? new FlatWorld('asphalt'));
+    // Building a car takes tens of milliseconds, so cars browsed past quickly are never built and the arrows stay quick.
+    clearTimeout(browsing);
+    browsing = window.setTimeout(() => void build(m, damage), car ? 150 : 0);
+  };
+  // If you browse on during loading or compiling, only the last car is shown.
+  const build = async (m: CarModel, damage?: CarDamage | null) => {
+    if (!carModelReady(m)) await loadCarModel(m);
+    if (wanted !== m) return;
+    const next = new Car(m.make(), backdrop?.stage ?? new FlatWorld('asphalt'));
     // Facing the start gantry, further back than the race's start so the circling camera passes in front of its posts.
     const start = backdrop?.stage.poseAt(START_S - 12);
-    if (start) car.reset(start.x, start.z, start.heading, 0);
+    if (start) next.reset(start.x, start.z, start.heading, 0);
     if (damage) {
-      Object.assign(car.damage, damage.body);
-      car.wheels.forEach((w, i) => (w.damage = damage.wheels[i] ?? 0));
+      Object.assign(next.damage, damage.body);
+      next.wheels.forEach((w, i) => (w.damage = damage.wheels[i] ?? 0));
     }
-    settle(car);
+    settle(next);
+    const nextMesh = new CarMesh(next, m);
+    const staged = new THREE.Group();
+    nextMesh.addTo(staged);
+    if (damage) nextMesh.dentFrom(damage.body, damage.lost);
+    nextMesh.update();
+    // Compiled off-screen while the old car keeps turning: compiled at its first frame, the shaders froze the page for up to a second.
+    await renderer.compileAsync(staged, camera, scene);
+    if (wanted !== m) return;
+    car = next;
+    mesh = nextMesh;
     holder.clear();
-    mesh = new CarMesh(car, m);
     mesh.addTo(holder);
-    if (damage) mesh.dentFrom(damage.body, damage.lost);
-    mesh.update();
     healing = 0;
     center = car.pos.clone();
     // Spruce crowns are 1.6–1.7 m wide per unit of scale (render/stage.ts).
@@ -325,6 +339,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
     show,
     repair,
     close() {
+      clearTimeout(browsing);
+      wanted = null;
       renderer.setAnimationLoop(null);
       lights.remove();
       scene.remove(holder, headlights.group);
@@ -363,6 +379,19 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     }
     return data.get(m)!;
   };
+  // About 60 ms a car, so worked out ahead in idle time; otherwise the first step to each car waits for it.
+  let open = true;
+  // The timeout keeps it going while the turntable leaves the frames little idle time.
+  const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 200 }) : setTimeout(f, 50));
+  const warm = (i: number) => {
+    const m = cars[i];
+    if (!open || !m) return;
+    rowsOf(m);
+    const stock = opts.stock?.(m);
+    if (stock) rowsOf(stock);
+    idle(() => warm(i + 1));
+  };
+  idle(() => warm(0));
   /** The car's text and values, coloured against vs if given. */
   const specsHtml = (m: CarModel, vs?: CarModel) => {
     const stock = opts.stock?.(m);
@@ -483,6 +512,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     show(m);
   }
 
+  open = false;
   if (!opts.room) room.close();
   menu.removeEventListener('click', click);
   removeEventListener('keydown', key, true);
