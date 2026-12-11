@@ -206,8 +206,8 @@ for (const [surface, tyre, lo, hi] of [
   let max = 0;
   run(car, 3, () => {
     const target = caughtAt < 0 ? 0.7 : -1;
-    // The keyboard ramp in src/input.ts: out at 5/s, back towards the centre at 7/s.
-    const rate = Math.abs(target) > Math.abs(steer) && Math.sign(target) === Math.sign(steer || target) ? 5 : 7;
+    // The keyboard ramp in src/input.ts: out at 5/s, slower with speed, back towards the centre at 7/s.
+    const rate = Math.abs(target) > Math.abs(steer) && Math.sign(target) === Math.sign(steer || target) ? 5 / (1 + car.speed / 20) : 7;
     steer += Math.max(-rate * DT, Math.min(rate * DT, target - steer));
     return { ...idle, steer, throttle: 1 };
   }, (t) => {
@@ -329,7 +329,7 @@ for (const [surface, tyre, lo, hi] of [
   run(car, 2.9, (t) => {
     const target = t > 0.2 && t < 0.4 ? -1 : 0;
     // The keyboard ramp in src/input.ts.
-    const rate = Math.abs(target) > Math.abs(steer) ? 5 : 7;
+    const rate = Math.abs(target) > Math.abs(steer) ? 5 / (1 + car.speed / 20) : 7;
     steer += Math.max(-rate * DT, Math.min(rate * DT, target - steer));
     return { ...idle, steer, throttle: 1 };
   }, () => {

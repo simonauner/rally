@@ -50,7 +50,8 @@ export class Controls {
     return keysFor(a).some((c) => this.keys.has(c));
   }
 
-  sample(dt: number): Input {
+  /** speed: the car's, in m/s; keys turn the wheel out more slowly the faster it goes. */
+  sample(dt: number, speed: number): Input {
     const pad = navigator.getGamepads?.().find((g) => g && g.connected) ?? null;
 
     let throttleT = this.down('throttle') ? 1 : 0;
@@ -95,7 +96,11 @@ export class Controls {
       cur + Math.max(-down * dt, Math.min(up * dt, target - cur));
     this.throttle = ramp(this.throttle, throttleT, 4, 9);
     this.brake = ramp(this.brake, brakeT, 6, 12);
-    this.steer = ramp(this.steer, steerT, 5, 7);
+    // Out from the centre at 5/s, back at 7/s, either side. A key tap at speed must not throw the car, so keys turn out
+    // more slowly the faster it goes: full lock in 0.2 s standing still, 0.5 s at 108 km/h.
+    const out = Math.abs(steerT) > Math.abs(this.steer) && steerT * this.steer >= 0;
+    const steerRate = !out ? 7 : this.steerSource === 'keys' ? 5 / (1 + speed / 20) : 5;
+    this.steer += Math.max(-steerRate * dt, Math.min(steerRate * dt, steerT - this.steer));
 
     return { throttle: this.throttle, brake: this.brake, steer: this.steer, handbrake };
   }

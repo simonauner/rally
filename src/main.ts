@@ -1108,7 +1108,7 @@ async function main() {
     // On a touch screen the countdown also waits for the touch question and, with the controls on, for landscape.
     if (goAt === null && intro === 1 && document.hasFocus() && touchAsked && !touch.waiting && !(touch.on && portrait())) goAt = now + COUNT_DELAY_MS + COUNTDOWN_MS;
     const left = goAt === null ? Infinity : goAt - now;
-    const driver = controls.sample(frameDt);
+    const driver = controls.sample(frameDt, car.speed);
     // A wheel held in the centre is held straight; only then is the caster off. Otherwise the F1 panel may tune it.
     if (settings.wheel) car.assists.caster = controls.steerSource === 'pad' ? 0 : LOOSE_CASTER;
     // A throttle key is all or nothing; a trigger, pedal or touch slider can be eased.
