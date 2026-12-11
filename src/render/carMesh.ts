@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, color, max, normalLocal, normalWorld, positionLocal, positionWorld, select, uniform, vec3 } from 'three/tsl';
+import { abs, attribute, color, max, mix, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, select, smoothstep, uniform, vec3 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
+import type { SurfaceId } from '../physics/surfaces';
 import type { CarModel, WheelDef } from '../physics/params';
 import { tierOf } from '../career/career';
 import { bodyDecals, decalTexture, roofDecals, startNumber } from './decals';
@@ -25,6 +26,17 @@ import { ambientLevel } from './lighting';
 const GLASS = new THREE.Color(0x2b3a42);
 const DARK = new THREE.Color(0x3a3a3a);
 const BLACK = new THREE.Color(0x1b1b1b);
+/**
+ * Dirt per surface, dry and in rain or thaw: how much of it each metre throws up (1 is about two thirds of its height,
+ * so a few km of gravel and under a km of mud) and its colour: pale dust off dry gravel, brown mud, grey slush.
+ */
+const DIRT: Record<'dry' | 'wet', Partial<Record<SurfaceId, [perMetre: number, color: number]>>> = {
+  dry: { gravel: [1 / 2500, 0xc4ae88], mud: [1 / 700, 0x5a4130], snow: [1 / 3000, 0xe2e6e7], snowbank: [1 / 1200, 0xeef2f4] },
+  wet: { gravel: [1 / 1000, 0x6e5a42], mud: [1 / 600, 0x4e3828], snow: [1 / 1200, 0x8d867a], snowbank: [1 / 800, 0x9a948a], asphalt: [1 / 6000, 0x5b5a55] },
+};
+/** A ford washes the dirt off over about this many metres. */
+const WASH = 15;
+const dirtColor = new THREE.Color();
 const CHROME = new THREE.Color(0xb9bec2);
 const LAMP = new THREE.Color(0xf3e7a1);
 const AMBER = new THREE.Color(0xe8902a);
@@ -274,13 +286,16 @@ function modelMaterial(data: ModelData, paint: THREE.Color, lamp: THREE.Node<'fl
  * off. The auxiliary light pod ('pod…') only if `pod`. A part named '<part>@<trim>' is only on the cars whose body
  * says that `trim`, where it takes the place of the plain '<part>' if the model has one.
  */
-function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, decals: THREE.Texture, pod: boolean, rims?: THREE.Color) {
+function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, decals: THREE.Texture, pod: boolean, dirt: Dirt, rims?: THREE.Color) {
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
   const side = abs(p.x).greaterThan(0.7).and(p.y.lessThan(b.belt));
   const roof = p.y.greaterThan(b.roof - 0.04);
   const painted = roofDecals(bodyDecals(color(paint), p, side, b, decals, paint), p.x, p.z, roof, b, decals, paint);
   const panelMaterial = modelMaterial(data, paint, select(p.x.greaterThan(0), lampGlow[0], lampGlow[1]), tailGlow, painted);
+  // The lowest panel's bottom, set once the panels are built.
+  const bottom = uniform(0);
+  panelMaterial.colorNode = dirty(panelMaterial.colorNode!, p, b, bottom, dirt);
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
   // shell (a model without a floor or panel insides).
   panelMaterial.shadowSide = THREE.DoubleSide;
@@ -331,8 +346,28 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
     bending.push(detail);
   }
   if (!panels.length) throw new Error('The car model has no body');
+  bottom.value = Math.min(...panels.map((panel) => (panel.mesh.geometry.computeBoundingBox(), panel.mesh.geometry.boundingBox!.min.y)));
   if (!wheel && !rim) throw new Error('The car model has neither a wheel nor a rim');
   return { panels, details, bending, wheel, rim };
+}
+
+/** Dirt thrown up from the road: how high it has reached (0–1 of the way from the sills to the belt line) and its colour. */
+interface Dirt {
+  level: FloatUniform;
+  color: THREE.UniformNode<'color', THREE.Color>;
+}
+
+/**
+ * `under` with the dirt on it, in two flat tones as the rest is shaded: a thick crust low down and a thinner film above,
+ * with ragged edges, higher towards the back where the wheels throw most.
+ */
+function dirty(under: THREE.Node, p: THREE.Node<'vec3'>, b: BodyShape, bottom: FloatUniform, dirt: Dirt): THREE.Node<'color'> {
+  const rear = p.z.div(-b.tail).clamp(0, 1).mul(0.15);
+  const y = p.y.sub(bottom).div(bottom.negate().add(b.belt).mul(1.1)).add(mx_noise_float(p.mul(5)).mul(0.08)).sub(rear);
+  const edge = (h: THREE.Node<'float'>) => smoothstep(h.add(0.01), h.sub(0.01), y);
+  const crust = edge(dirt.level.mul(0.45)).mul(0.5);
+  const film = edge(dirt.level.mul(0.9)).mul(0.35);
+  return color(mix(under as THREE.Node<'color'>, dirt.color, crust.add(film).mul(select(dirt.level.greaterThan(0.01), 1, 0))));
 }
 
 /** The rim's face: the wheel's commonest material besides the tyre's (white, chrome or gold in the models). */
@@ -643,6 +678,9 @@ export class CarMesh {
   private flameTime = 0;
   private flameSize = 0;
   private lastUpdate = 0;
+  private dirt: Dirt = { level: uniform(0), color: uniform(new THREE.Color()) };
+  /** The dirt gathered so far; `dirt.level` approaches 1 as it grows. */
+  private dirtDepth = 0;
 
   constructor(
     private car: Car,
@@ -656,7 +694,7 @@ export class CarMesh {
     const decals = decalTexture(b, wheelZ, c, startNumber(car.params.name), model.sponsors?.() ?? [], model.livery?.());
     const data = MODELS[model.body];
     if (!data) throw new Error(`Car model ${model.body} is not fetched (loadCarModel)`);
-    const built = buildModel(data, b, c, this.lampGlow, this.tailGlow, decals, tierOf(car.params.name) === 2, model.rims === undefined ? undefined : new THREE.Color(model.rims));
+    const built = buildModel(data, b, c, this.lampGlow, this.tailGlow, decals, tierOf(car.params.name) === 2, this.dirt, model.rims === undefined ? undefined : new THREE.Color(model.rims));
     this.parts = built.panels;
     this.parts.forEach((p) => this.group.add(p.mesh));
     this.detailGroup = built.details;
@@ -911,6 +949,23 @@ export class CarMesh {
     }
   }
 
+  /** The road's dirt climbs up the body as the car drives, faster in the wet; a ford washes it off. */
+  private gatherDirt(dt: number) {
+    const car = this.car;
+    const surface = car.wheels.find((w) => w.contact)?.surface;
+    if (!surface) return;
+    const metres = car.vel.length() * dt;
+    if (surface === 'water') this.dirtDepth *= Math.exp(-metres / WASH);
+    const kind = DIRT[car.world.weather === 'rain' || car.world.weather === 'thaw' ? 'wet' : 'dry'][surface];
+    if (kind) {
+      const add = metres * kind[0];
+      // The colour is what was thrown up most: each surface's share of the dirt.
+      if (add > 0) this.dirt.color.value.lerp(dirtColor.setHex(kind[1]), add / (this.dirtDepth + add));
+      this.dirtDepth += add;
+    }
+    this.dirt.level.value = 1 - Math.exp(-this.dirtDepth);
+  }
+
   update() {
     const car = this.car;
     const now = performance.now();
@@ -927,6 +982,7 @@ export class CarMesh {
         this.flameMesh.scale.set(w, w, 0.4 * this.flameSize * Math.sqrt(k) * (0.7 + 0.3 * Math.random()));
       }
     }
+    this.gatherDirt(dt);
     this.group.position.copy(car.pos);
     this.group.quaternion.copy(car.quat);
     car.wheels.forEach((w, i) => {
