@@ -13,8 +13,7 @@ const SOUND_KEY = 'rally.sound';
 const MENU_SOUND_KEY = 'rally.menusound';
 const MENU_CARS_KEY = 'rally.menucars';
 const DIFFICULTY_KEY = 'rally.difficulty';
-const STEER_ASSIST_KEY = 'rally.steerassist';
-const TC_KEY = 'rally.tc';
+const WHEEL_KEY = 'rally.wheel';
 const TOUCH_KEY = 'rally.touch';
 const TOUCH_STEER_KEY = 'rally.touchsteer';
 const LIGHT_BAR_KEY = 'rally.lightbar.';
@@ -42,17 +41,12 @@ let voice = read(VOICE_KEY) !== 'off';
 let sound = read(SOUND_KEY);
 let menuSound = read(MENU_SOUND_KEY) !== 'off';
 let menuCars = read(MENU_CARS_KEY) !== 'off';
-let tc = read(TC_KEY) === 'on';
+let wheel = read(WHEEL_KEY) === 'on';
 const savedTouch = read(TOUCH_KEY);
 let touch: boolean | null = savedTouch === 'on' ? true : savedTouch === 'off' ? false : null;
 let touchSteer: SteerMode = read(TOUCH_STEER_KEY) === 'tilt' ? 'tilt' : 'slider';
 const savedDifficulty = read(DIFFICULTY_KEY);
 let difficulty: Difficulty = savedDifficulty && savedDifficulty in DIFFICULTY_PACE ? (savedDifficulty as Difficulty) : 'easy';
-
-const STEER_ASSISTS = [0, 0.5, 1];
-const STEER_ASSIST_LABEL = t(['av', 'halv', 'full'], ['off', 'half', 'full']);
-const savedSteerAssist = Number(read(STEER_ASSIST_KEY) ?? 0.5);
-let steerAssist = STEER_ASSISTS.includes(savedSteerAssist) ? savedSteerAssist : 0.5;
 
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
 export const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: t('lätt', 'easy'), medium: t('medel', 'medium'), hard: t('svår', 'hard') };
@@ -99,21 +93,13 @@ export const settings = {
     difficulty = d;
     write(DIFFICULTY_KEY, d);
   },
-  /** How much the car countersteers by itself in a slide: 0 off, 1 full. */
-  get steerAssist() {
-    return steerAssist;
+  /** A steering wheel on the gamepad's stick axis: held in the centre it means held straight, so the caster is off for it. */
+  get wheel() {
+    return wheel;
   },
-  set steerAssist(v: number) {
-    steerAssist = v;
-    write(STEER_ASSIST_KEY, String(v));
-  },
-  /** Traction control: cuts the throttle when the driven wheels start spinning. */
-  get tc() {
-    return tc;
-  },
-  set tc(on: boolean) {
-    tc = on;
-    write(TC_KEY, on ? 'on' : 'off');
+  set wheel(on: boolean) {
+    wheel = on;
+    write(WHEEL_KEY, on ? 'on' : 'off');
   },
   /** The on-screen touch controls; null = not answered yet, asked when a stage has loaded on a touch screen. */
   get touch() {
@@ -210,25 +196,6 @@ export async function showWelcome() {
       ],
     });
   }
-  let c: 'steerAssist' | 'done' | undefined;
-  for (;;) {
-    c = await showMenu<'steerAssist' | 'done'>({
-      title: t('Hur mycket hjälpmedel vill du ha?', 'How much assistance do you want?'),
-      solid: true,
-      body: t(
-        'Förvalt är halv motstyrning, full är enklast. Välj raden för att ändra den. Det går att ändra under Inställningar senare.',
-        'Half countersteering is the default, full is the easiest. Choose the row to change it. You can change it later in Settings.',
-      ),
-      items: [
-        { label: t('Motstyrning', 'Countersteering'), detail: steerAssistLabel(), note: t('Bilen styr själv emot i sladd.', 'The car countersteers by itself in a slide.'), value: 'steerAssist' },
-        { label: t('Klart', 'Done'), value: 'done' },
-      ],
-      cancel: 'done',
-      initial: c,
-    });
-    if (c === 'done') return;
-    cycleSteerAssist();
-  }
 }
 
 const percent = (share: number) => t(`${Math.round(share * 100)}\u00a0%`, `${Math.round(share * 100)}%`);
@@ -238,23 +205,14 @@ function resolutionLabel() {
   return r !== 'auto' ? percent(r) : autoScale() < 1 ? `auto (${percent(autoScale())})` : 'auto';
 }
 
-function steerAssistLabel() {
-  const i = STEER_ASSISTS.indexOf(settings.steerAssist);
-  return STEER_ASSIST_LABEL[i] + (i === STEER_ASSISTS.length - 1 ? t(' (enklast)', ' (easiest)') : '');
-}
-
 function touchLabel() {
   if (!settings.touch) return t('av', 'off');
   return settings.touchSteer === 'tilt' ? t('lutning', 'tilt') : t('reglage', 'slider');
 }
 
-function cycleSteerAssist() {
-  settings.steerAssist = STEER_ASSISTS[(STEER_ASSISTS.indexOf(settings.steerAssist) + 1) % STEER_ASSISTS.length]!;
-}
-
 /** The settings menu, from both the main (to the side) and pause menus. */
 export async function showSettings(side: boolean) {
-  type Row = 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'steerAssist' | 'tc' | 'touch' | 'lightBar' | 'resolution' | 'language' | 'back';
+  type Row = 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'lightBar' | 'resolution' | 'language' | 'back';
   let c: Row | undefined;
   const onOff = (on: boolean) => (on ? t('på', 'on') : t('av', 'off'));
   for (;;) {
@@ -267,8 +225,7 @@ export async function showSettings(side: boolean) {
         { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound), value: 'menuSound' },
         { label: t('Kartläsarens röst', 'Co-driver voice'), detail: onOff(settings.voice), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice' },
         { label: t('Motståndare', 'Opponents'), detail: DIFFICULTY_LABEL[settings.difficulty], note: t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty' },
-        { label: t('Motstyrning', 'Countersteering'), detail: steerAssistLabel(), note: t('Bilen styr själv emot i sladd.', 'The car countersteers by itself in a slide.'), value: 'steerAssist' },
-        { label: t('Antispinn', 'Traction control'), detail: settings.tc ? t('på (enklast)', 'on (easiest)') : onOff(false), note: t('Drar ner gasen när drivhjulen spinner.', 'Cuts the throttle when the driven wheels spin.'), value: 'tc' },
+        { label: t('Ratt', 'Steering wheel'), detail: onOff(settings.wheel), note: t('Styr du med ratt håller du själv framhjulen när du släpper den. Med tangenter och handkontroll vrider de in i sladden.', 'With a steering wheel you hold the front wheels yourself when you let go. With keys and a gamepad they turn into the slide.'), value: 'wheel' },
         ...(touchCapable()
           ? [{ label: t('Touchkontroller', 'Touch controls'), detail: touchLabel(), note: t('Gasa och bromsa med höger tumme. Styr med vänster tumme eller genom att vrida telefonen som en ratt.', 'Throttle and brake with the right thumb. Steer with the left thumb or by turning the phone like a steering wheel.'), value: 'touch' as const }]
           : []),
@@ -302,8 +259,7 @@ export async function showSettings(side: boolean) {
     if (c === 'back') return;
     if (c === 'language') await switchLanguage(lang === 'sv' ? 'en' : 'sv');
     else if (c === 'difficulty') settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length]!;
-    else if (c === 'steerAssist') cycleSteerAssist();
-    else if (c === 'tc') settings.tc = !settings.tc;
+    else if (c === 'wheel') settings.wheel = !settings.wheel;
     else if (c === 'touch') {
       // Off → slider → tilt → off.
       if (!settings.touch) {

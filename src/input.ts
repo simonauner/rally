@@ -12,6 +12,8 @@ export class Controls {
   private throttle = 0;
   private brake = 0;
   private steer = 0;
+  /** What the steering last came from; a centred input keeps the source it had. */
+  steerSource: 'keys' | 'pad' | 'touch' = 'keys';
 
   constructor() {
     addEventListener('keydown', (e) => {
@@ -52,6 +54,7 @@ export class Controls {
     let throttleT = this.down('throttle') ? 1 : 0;
     let brakeT = this.down('brake') ? 1 : 0;
     let steerT = (this.down('left') ? 1 : 0) - (this.down('right') ? 1 : 0);
+    if (steerT) this.steerSource = 'keys';
     let handbrake = this.down('handbrake') ? 1 : 0;
 
     if (pad) {
@@ -61,7 +64,10 @@ export class Controls {
       if (rt > 0.02) throttleT = rt;
       if (lt > 0.02) brakeT = lt;
       const ax = dead(pad.axes[0] ?? 0);
-      if (ax !== 0) steerT = -ax;
+      if (ax !== 0) {
+        steerT = -ax;
+        this.steerSource = 'pad';
+      }
       if (pad.buttons[0]?.pressed) handbrake = 1;
     }
 
@@ -69,7 +75,10 @@ export class Controls {
     if (touch) {
       if (touch.throttle) throttleT = touch.throttle;
       if (touch.brake) brakeT = touch.brake;
-      if (touch.steer) steerT = touch.steer;
+      if (touch.steer) {
+        steerT = touch.steer;
+        this.steerSource = 'touch';
+      }
       if (touch.handbrake) handbrake = 1;
     }
 

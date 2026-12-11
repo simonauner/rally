@@ -22,7 +22,7 @@ import { account, boardLeads, resetAccount, restore, startSync, syncAvailable, s
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
 import { brakeAlongRoad } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
-import { BRAKE_AMBIENT, Car } from './physics/car';
+import { BRAKE_AMBIENT, Car, LOOSE_CASTER } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
 import { loadGround } from './physics/ground';
 import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
@@ -507,8 +507,9 @@ async function main() {
   const car = new Car(model.make(), stage);
   if (tyre) car.params.tyre = tyre;
   car.params.lightBar = lightBar;
-  car.assists.steerAssist = settings.steerAssist;
-  car.assists.tc = settings.tc;
+  // Neither assist is offered: the caster (set per frame from the steering source) is what makes keys drivable.
+  car.assists.steerAssist = 0;
+  car.assists.tc = false;
   const carMesh = new CarMesh(car, model);
   carMesh.addTo(scene);
   const headlights = light.headlights ? new Headlights() : null;
@@ -1017,8 +1018,6 @@ async function main() {
       });
       if (c === 'settings') {
         await showSettings(false);
-        car.assists.steerAssist = settings.steerAssist;
-        car.assists.tc = settings.tc;
         touch.enable(touchCapable() && settings.touch === true, settings.touchSteer);
         continue;
       }
@@ -1110,6 +1109,8 @@ async function main() {
     if (goAt === null && intro === 1 && document.hasFocus() && touchAsked && !touch.waiting && !(touch.on && portrait())) goAt = now + COUNT_DELAY_MS + COUNTDOWN_MS;
     const left = goAt === null ? Infinity : goAt - now;
     const driver = controls.sample(frameDt);
+    // A wheel held in the centre is held straight; only then is the caster off. Otherwise the F1 panel may tune it.
+    if (settings.wheel) car.assists.caster = controls.steerSource === 'pad' ? 0 : LOOSE_CASTER;
     // During the countdown the driver can rev with the clutch down; at GO it bites (an automatic goes into drive).
     const counting = left > 0 || !!race?.holding || holdLeft > 0;
     const input = finished
