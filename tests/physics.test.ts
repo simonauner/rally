@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { Car, KEY_SPIN_LIMIT, LAMP_BROKEN } from '../src/physics/car';
-import { CARS, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, henryTurbo4x4 } from '../src/physics/params';
+import { CARS, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, kaze18r, henryTurbo4x4 } from '../src/physics/params';
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { tierOf } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
@@ -384,6 +384,31 @@ for (const [surface, tyre, lo, hi] of [
     max = Math.max(max, (Math.abs(Math.atan2(car.lateralSpeed, Math.abs(car.forwardSpeed))) * 180) / Math.PI);
   });
   check('a front-driven countersteer on full throttle does not throw the car', max < 25, `tail out at most ${max.toFixed(0)}° (expected < 25)`);
+}
+
+// 5a1i. Braking into a handbrake turn, as logged in the front-driven Kaze: full brake and full steer at 83 km/h, the
+// handbrake pulled for 0.15 s. With the ABS off on every wheel while the handbrake was up, the front wheels locked, the
+// gearbox dropped to first and the car turned 10° where it should have swung round.
+{
+  const p = kaze18r();
+  p.tyre = 'gravel';
+  const car = new Car(p, new FlatWorld('gravel'));
+  car.reset(0, 0, 0, 23);
+  car.vel.x = 23 * Math.tan(-0.029);
+  car.angVel.y = 0.31;
+  car.drivetrain.gear = 2;
+  car.drivetrain.rpm = 5480;
+  car.steerAngle = 0.31;
+  car.assists.steerAssist = 0;
+  car.assists.tc = false;
+  car.assists.spinLimit = KEY_SPIN_LIMIT;
+  const brake = [1, 1, 1, 1, 1, 1, 1, 1, 0.8, 0.5, 0.2];
+  let turned = 0;
+  run(car, 0.8, (t) => { const i = Math.floor(t / 0.025); return { ...idle, steer: 1, brake: brake[i] ?? 0, handbrake: i >= 3 && i < 9 ? 1 : 0 }; }, () => {
+    turned += car.angVel.y / 240;
+  });
+  turned = (turned * 180) / Math.PI;
+  check('a handbrake pulled while braking swings the car round', turned > 20 && car.drivetrain.gear === 2, `turned ${turned.toFixed(0)}° in 0.8 s, gear ${car.drivetrain.gear} (expected > 20°, still second)`);
 }
 
 // 5a2. Revving on the start line in neutral: the engine revs, the car stays, and at GO an automatic is in drive and pulls away.

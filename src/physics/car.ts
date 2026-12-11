@@ -542,7 +542,10 @@ export class Car {
       const foot = brakePedal * p.brake.total * fade * (def.front ? p.brake.bias / 2 : (1 - p.brake.bias) / 2);
       let brake = foot;
       if (!def.front) brake += input.handbrake * p.brake.handbrake / 2;
-      if (this.assists.abs && brakePedal > 0 && v > 3 && input.handbrake < 0.1) {
+      // The handbrake is meant to lock the rear wheels, so it turns the ABS off there but not on the front: braking into a
+      // handbrake turn would otherwise lock the front wheels, which then steer nothing, and an automatic gearbox would
+      // read them as standing still and shift down to first, where the engine holds them sliding for a second more.
+      if (this.assists.abs && brakePedal > 0 && v > 3 && (input.handbrake < 0.1 || def.front)) {
         const peak = SURFACES[w.surface].peakSlipRatio;
         if (w.kappa < -peak * 1.25) {
           w.absFactor = Math.max(0.05, w.absFactor - dt * 25);
