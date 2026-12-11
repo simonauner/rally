@@ -579,6 +579,13 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   const consistent = tightens.every((n) => new RegExp(`^[VH](\\d)›${n.grade}`).test(n.label.sv) && Number(n.label.sv[1]) > n.grade! && / tightens into /.test(n.speech.en));
   const bridges = notesOn('Larssäter').filter((n) => n.kind === 'bridge');
   check('pacenotes: tightens and bridges', tightens.length > 0 && consistent && bridges.length === 1 && bridges[0]!.speech.en.startsWith('over bridge'), `${tightens.map((n) => n.label.sv).join(', ')} · ${bridges.map((n) => n.speech.sv).join(', ')}`);
+  // A corner straight after a corner comes "into" it and is called in the same breath, also when it alone is not due yet.
+  const into = notesOn('Grinsbol').findIndex((n) => n.into);
+  const linked = notesOn('Grinsbol');
+  const pair = new NoteCaller(linked);
+  pair.seek(linked[into - 1]!.s - 200);
+  const called = pair.update(linked[into - 1]!.s - 39, 10);
+  check('pacenotes: into', into > 0 && linked[into - 1]!.kind === 'corner' && linked[into]!.speech.sv.startsWith('in i ') && called.includes(linked[into]!) && called.includes(linked[into - 1]!), `${linked[into - 1]?.speech.sv}, ${linked[into]?.speech.sv} · called ${called.length} at once`);
 }
 
 // Real forest: the same spot in the world gets the same density, tree height and species shares driven forwards, backwards and as part of the whole stage.

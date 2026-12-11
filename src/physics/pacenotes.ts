@@ -19,6 +19,8 @@ export interface PaceNote {
   dir?: number;
   /** 1 = tightest, 6 = fastest, 7 = slight: flat out, but not at top speed on gravel (corners only). The tightest part, also when it tightens. */
   grade?: number;
+  /** The corner follows straight on from the corner before ("into"), and is called together with it. */
+  into?: boolean;
 }
 
 /** Half the window (m) for measuring curvature. */
@@ -34,6 +36,8 @@ const MIN_TURN = 0.3;
 const MIN_SLIGHT_TURN = 0.14;
 const MERGE_GAP = 12;
 const LONG = 70;
+/** A corner less than this (m) after the corner before follows straight on: "into" (about one corner in ten; 50 m chained a third of them). */
+const INTO_GAP = 20;
 /** A corner at least this long (m) whose tightest point is in its last third is called by its entry, "tightens into" the tightest grade. */
 const TIGHTENS_MIN = 30;
 const CREST_SPAN = 15;
@@ -51,6 +55,7 @@ const WORDS = {
     slight: (dir: string) => `lätt ${dir}`,
     long: 'lång',
     tightens: 'stramar till',
+    into: 'in i',
     crest: 'krön',
     bridge: 'bro',
     junction: 'korsning',
@@ -67,6 +72,7 @@ const WORDS = {
     slight: (dir: string) => `slight ${dir}`,
     long: 'long',
     tightens: 'tightens into',
+    into: 'into',
     crest: 'crest',
     bridge: 'over bridge',
     junction: 'junction',
@@ -176,11 +182,16 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
   if (Number.isFinite(finishS)) notes.push({ kind: 'finish', s: finishS, end: finishS, speech: speak((w) => w.finish), label: speak((w) => w.finish) });
   notes.sort((x, y) => x.s - y.s);
 
-  // Distance from where everything so far ends to the next note, rounded down to 50 m.
+  // Distance from where everything so far ends to the next note, rounded down to 50 m; a corner close after a corner comes "into" it.
   let end = -Infinity;
   for (let i = 0; i < notes.length - 1; i++) {
     end = Math.max(end, notes[i]!.end);
-    const gap = Math.min(300, Math.floor((notes[i + 1]!.s - end) / 50) * 50);
+    const next = notes[i + 1]!;
+    if (next.kind === 'corner' && notes[i]!.kind === 'corner' && next.s - end < INTO_GAP) {
+      next.into = true;
+      for (const lang of ['sv', 'en'] as const) (next.speech[lang] = `${WORDS[lang].into} ${next.speech[lang]}`), (next.label[lang] = `» ${next.label[lang]}`);
+    }
+    const gap = Math.min(300, Math.floor((next.s - end) / 50) * 50);
     if (gap < 50) continue;
     for (const lang of ['sv', 'en'] as const) {
       notes[i]!.speech[lang] += `, ${WORDS[lang].distances[gap]}`;
@@ -205,12 +216,13 @@ export class NoteCaller {
   /**
    * Notes to call now: about three seconds ahead (40–150 m), but five seconds ahead
    * (60–250 m) for tight corners (grade 1–2) that need long braking. Notes before a tight corner
-   * are called together with it, so the order is kept.
+   * are called together with it, so the order is kept, and a corner that comes "into" the next is called with it.
    */
   update(s: number, speed: number): PaceNote[] {
     const lead = (n: PaceNote) => (n.grade !== undefined && n.grade <= 2 ? Math.min(250, Math.max(60, speed * 5)) : Math.min(150, Math.max(40, speed * 3)));
     let last = this.next;
     for (let j = this.next; j < this.notes.length && this.notes[j]!.s - 250 <= s; j++) if (this.notes[j]!.s - lead(this.notes[j]!) <= s) last = j + 1;
+    while (last > this.next && this.notes[last]?.into) last++;
     const out = this.notes.slice(this.next, last);
     this.next = last;
     return out;
