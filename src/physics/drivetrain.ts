@@ -193,7 +193,8 @@ export class Drivetrain {
       full *= share(this.boost) / share(boostReach(turbo, rpm));
     }
     const drive = full * thr;
-    const engineBrake = -engine.engineBrakeNm * (this.rpm / engine.limiterRpm) * (1 - throttle);
+    // Against the way the shaft turns: wheels turning backwards in a forward gear (in the air, rolling back) are held too.
+    const engineBrake = -Math.sign(shaftOmega * this.ratio || 1) * engine.engineBrakeNm * (this.rpm / engine.limiterRpm) * (1 - throttle);
     const tEng = drive + engineBrake;
 
     const torque = tEng * this.engage * this.ratio * gearbox.efficiency;

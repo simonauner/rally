@@ -411,6 +411,26 @@ for (const [surface, tyre, lo, hi] of [
   check('a handbrake pulled while braking swings the car round', turned > 20 && car.drivetrain.gear === 2, `turned ${turned.toFixed(0)}° in 0.8 s, gear ${car.drivetrain.gear} (expected > 20°, still second)`);
 }
 
+// 5a1j. Wheels spinning backwards in a forward gear, in the air (upside down after a crash, or rolling back down a
+// hill): the engine brake holds them back. It pushed the shaft backwards whatever way it turned, so it barely slowed
+// them and the engine sat at the limiter with the throttle shut.
+{
+  const car = new Car(kvarn240(), new FlatWorld('gravel'));
+  car.reset(0, 0, 0, 0);
+  car.pos.y = 1000;
+  car.drivetrain.gear = 1;
+  car.drivetrain.rpm = 3500;
+  for (const w of car.wheels) w.omega = -80;
+  run(car, 2, () => idle);
+  const spin = -car.wheels[2]!.omega;
+  check('the engine brake slows wheels turning backwards', spin < 60, `driven wheels at ${spin.toFixed(0)} rad/s backwards after 2 s from 80 with the throttle shut (expected < 60)`);
+  // The brake key reverses an automatic once the car stands; with no wheel on the ground it is still a brake, or
+  // holding it on the roof revved the engine to the limiter.
+  for (const w of car.wheels) w.omega = 0;
+  run(car, 1, () => ({ ...idle, brake: 1 }));
+  check('no wheel on the ground: the brake key does not reverse', car.drivetrain.gear === 1 && car.drivetrain.rpm < 2000, `gear ${car.drivetrain.gear}, ${car.drivetrain.rpm.toFixed(0)} rpm (expected first, < 2000)`);
+}
+
 // 5a2. Revving on the start line in neutral: the engine revs, the car stays, and at GO an automatic is in drive and pulls away.
 {
   const car = makeCar(new FlatWorld('gravel'), 'gravel');

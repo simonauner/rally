@@ -349,7 +349,8 @@ export class Car {
     if (input.neutral) {
       if (dtn.autoShift) dtn.gear = 0;
     } else if (dtn.autoShift && dtn.gear === 0) dtn.gear = 1;
-    else if (dtn.autoShift && Math.abs(this.forwardSpeed) < 1.2) {
+    // The brake key reverses a standing car, but not one with no wheel on the ground (on its roof, mid-roll).
+    else if (dtn.autoShift && Math.abs(this.forwardSpeed) < 1.2 && this.wheels.some((w) => w.contact)) {
       if (input.brake > 0.2 && input.throttle < 0.05 && dtn.gear >= 0) dtn.gear = -1;
       else if (input.throttle > 0.2 && input.brake < 0.05 && dtn.gear <= 0) dtn.gear = 1;
     }
