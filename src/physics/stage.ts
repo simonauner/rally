@@ -53,7 +53,7 @@ import { ROADSIDE } from './real/roadside';
 import { HAZARDS } from './real/hazards';
 import { STAGE_LENGTHS } from './real/lengths';
 import { groundOf, hasGround, type GroundPart } from './ground';
-import { rng } from './rng';
+import { mix, rng } from './rng';
 import { TREE_TOP, World, type Trunk } from './world';
 
 /** A control point on the stage. The surface applies from this point up to the next. */
@@ -78,6 +78,17 @@ export interface Landmark {
   from: number;
   to: number;
 }
+
+/**
+ * Whether a field is an uncut meadow with tall grass rather than a harvested field with bales: about half of them,
+ * fixed per field. The map data calls both farmland and meadow 'field'.
+ */
+export function isMeadow(lm: Landmark): boolean {
+  return lm.kind === 'field' && mix(Math.round(lm.from) * 2 + (lm.side > 0 ? 1 : 0)) % 2 === 0;
+}
+
+/** How far beyond the road's edge the fence along a field runs (m). */
+export const FENCE_OFFSET = 6;
 
 /** Houses, barns, sheds, posts, rails, bales, rocks and stumps along the stage. They collide; drawn by the renderer. */
 export interface Prop {
@@ -690,12 +701,12 @@ export class Stage extends World {
         }
       } else if (lm.kind === 'field') {
         for (let s = lm.from + 4; s < lm.to - 4; s += 2.5) {
-          const p = this.beside(s, lm.side * (hw(s) + 6));
+          const p = this.beside(s, lm.side * (hw(s) + FENCE_OFFSET));
           if (!free(p.x, p.z, 5)) continue;
           this.props.push({ kind: 'fence', x: p.x, z: p.z, y: this.heightAt(p.x, p.z), yaw: p.heading, trunk: hidden(p.x, p.z, 0.12, p.heading) });
         }
         for (let s = lm.from + 15; s < lm.to - 15; s += 30) {
-          if (r() < 0.45) continue;
+          if (r() < 0.45 || isMeadow(lm)) continue;
           const n = 1 + Math.floor(r() * 3);
           const off = lm.side * (hw(s) + 11 + r() * 22);
           for (let k = 0; k < n; k++) {

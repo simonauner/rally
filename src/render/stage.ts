@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, color, diffuseColor, instanceColor, max, mix, mx_noise_float, normalView, positionViewDirection, positionWorld, smoothstep, vec3, vec4, vertexColor } from 'three/tsl';
-import { STAGE_CORRIDOR, START_S, type Stage } from '../physics/stage';
+import { FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, type Landmark, type Stage } from '../physics/stage';
+import { lite } from '../quality';
 import { rng } from '../physics/rng';
 import { POLE_HEIGHT, POLE_RADIUS } from '../physics/barriers';
 import { poleColor } from './barriers';
@@ -12,10 +13,16 @@ import { skyTone, slush, wetness } from './weather';
 
 const VERGE = 0x6f5a3e;
 const FOREST = 0x6f7d4c;
-/** Fields in late summer, mown grass on farm plots, bog sedge and clear-cut slash. */
-const AREA: Record<string, number> = { field: 0xaaa65c, farm: 0x86a04e, bog: 0xa09a64, clearcut: 0x8b7a52 };
-/** Autumn: stubble fields, yellowed grass on the farm plots, rust-brown bog and slash. */
-const AUTUMN_AREA: Record<string, number> = { field: 0xb9a46a, farm: 0xa49a4e, bog: 0xa9804c, clearcut: 0x8a6a46 };
+/** Fields in late summer, straw under the meadows' tall grass, mown grass on farm plots, bog sedge and clear-cut slash. */
+const AREA: Record<string, number> = { field: 0xaaa65c, meadow: 0xab9660, farm: 0x86a04e, bog: 0xa09a64, clearcut: 0x8b7a52 };
+/** Autumn: stubble fields, withered meadows, yellowed grass on the farm plots, rust-brown bog and slash. */
+const AUTUMN_AREA: Record<string, number> = { field: 0xb9a46a, meadow: 0xa48a62, farm: 0xa49a4e, bog: 0xa9804c, clearcut: 0x8a6a46 };
+/** The meadows' tall grass: straw in late summer with green patches, paler and browner in autumn. */
+const STRAW = [0xd6b97e, 0xcaa86c, 0xe0c894];
+const AUTUMN_STRAW = [0xc4a474, 0xb49268, 0xcdb48e];
+const MEADOW_GREEN = 0x80a04c;
+/** Metres between the meadows' grass tufts, along the road and out from it. */
+const TUFT_STEP = lite ? 1.4 : 0.85;
 /** Withered grass and fallen leaves on the forest floor and the verge in autumn. */
 const AUTUMN_FOREST = 0x8c7c44;
 const AUTUMN_VERGE = 0x7a5d38;
@@ -158,7 +165,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         const area = stage.def.winter ? null : stage.areaAt(s, lr);
         road.setHex(COLORS[surface]!);
         side.setHex(stage.def.winter ? COLORS.snowbank! : surface === 'snow' ? COLORS.snow! : stage.def.autumn ? AUTUMN_VERGE : VERGE).lerp(c.setHex(forest), smooth(hw + 2, hw + 6, d));
-        if (area && area.lm.kind !== 'lake') side.lerp(c.setHex(areaColors[area.lm.kind]!), area.t * smooth(hw + 3, hw + 7, d));
+        if (area && area.lm.kind !== 'lake') side.lerp(c.setHex(areaColors[areaKey(area.lm)]!), area.t * smooth(hw + 3, hw + 7, d));
         c.copy(road).lerp(side, smooth(hw - 0.2, hw + 0.4, d)).multiplyScalar(0.93 + cellNoise(i, j) * 0.14);
         // The inside of the snowbank facing the road lies in blue shadow, as in low winter sunlight.
         if (stage.def.winter) c.lerp(side.setHex(BANK_SHADE), 0.9 * smooth(hw + 0.1, hw + 0.7, d) * (1 - smooth(hw + 1.3, hw + 1.9, d)));
@@ -297,6 +304,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   if (broadleaf.length) group.add(buildBroadleaf(broadleaf, stage.def.winter ? BARE_BOUGHS : leafColors(stage), !!stage.def.winter));
   const pines = all.filter((_, i) => species[i] === 'pine');
   if (pines.length) group.add(buildPines(pines, !!stage.def.winter));
+  if (!stage.def.winter) group.add(...buildMeadows(stage, keep));
 
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const snowy = stage.surfaces.includes('snow');
@@ -332,6 +340,84 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
     group.add(...tiled(inst));
   }
   return group;
+}
+
+/** The key in AREA for an area landmark: meadows get their own colour. */
+function areaKey(lm: Landmark): string {
+  return isMeadow(lm) ? 'meadow' : lm.kind;
+}
+
+/**
+ * Tall uncut grass on the meadows, from the fence out to the corridor's edge (graphics only): tufts of blades leaning out from their
+ * foot, straw-coloured with green patches, darker at the foot. The ground under them is the meadow colour beyond.
+ */
+function buildMeadows(stage: Stage, keep: (s: number) => boolean): THREE.InstancedMesh[] {
+  const r = rng(71);
+  const pos: number[] = [];
+  const col: number[] = [];
+  const up: number[] = [];
+  const BLADES = 14;
+  for (let b = 0; b < BLADES; b++) {
+    const a = ((b + r() * 0.8) / BLADES) * Math.PI * 2;
+    const [ca, sa] = [Math.cos(a), Math.sin(a)];
+    const h = 0.5 + r() * 0.5;
+    const foot = 0.04 + r() * 0.12;
+    const out = foot + (0.2 + r() * 0.3) * h;
+    // A triangle per blade, its foot 10 cm wide across the direction it leans, and the same one facing the other way:
+    // a double-sided material would light the back dark.
+    const [l, rt, tip] = [[ca * foot - sa * 0.05, 0, sa * foot + ca * 0.05], [ca * foot + sa * 0.05, 0, sa * foot - ca * 0.05], [ca * out, h, sa * out]];
+    pos.push(...l, ...rt, ...tip, ...rt, ...l, ...tip);
+    col.push(...[0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1, 1, 1], ...[0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1, 1, 1]);
+    // Lit as the ground is, so the tufts don't flicker light and dark as they turn.
+    for (let v = 0; v < 6; v++) up.push(0, 1, 0);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(up, 3));
+
+  const straw = stage.def.autumn ? AUTUMN_STRAW : STRAW;
+  const green = new THREE.Color(MEADOW_GREEN);
+  const tufts: { m: THREE.Matrix4; c: THREE.Color }[] = [];
+  const q = new THREE.Quaternion();
+  const axis = new THREE.Vector3(0, 1, 0);
+  const at = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  for (const lm of stage.landmarks.filter(isMeadow)) {
+    for (let s = lm.from; s < lm.to; s += TUFT_STEP) {
+      if (!keep(s)) continue;
+      const p = stage.poseAt(s);
+      const [lx, lz] = [Math.cos(p.heading) * lm.side, -Math.sin(p.heading) * lm.side];
+      const hw = stage.widths[Math.min(stage.widths.length - 1, Math.round(s))]! / 2;
+      // Only beyond the fence, seen from the road: the verge inside it is mown.
+      for (let off = hw + FENCE_OFFSET + 1 + r() * TUFT_STEP; off < STAGE_CORRIDOR; off += TUFT_STEP) {
+        const x = p.x + lx * off + (r() - 0.5) * TUFT_STEP;
+        const z = p.z + lz * off + (r() - 0.5) * TUFT_STEP;
+        // Thinning out where the meadow begins and ends and towards the corridor's edge, where the ring's meadow colour
+        // takes over, and none on the stage's own road, crossing roads or water.
+        if (r() > (stage.areaAt(s, lm.side)?.t ?? 0) * (1 - 0.8 * smooth(25, STAGE_CORRIDOR, off))) continue;
+        const hit = stage.roadAt(x, z);
+        if (hit.d < hit.width / 2 + 2 || stage.project(x, z).surface === 'water') continue;
+        const k = 0.9 + r() * 0.5;
+        scale.set(k, 0.8 + r() * 0.5, k);
+        q.setFromAxisAngle(axis, r() * Math.PI * 2);
+        const c = new THREE.Color(straw[Math.floor(r() * straw.length)]!);
+        // Green patches a few tens of metres across, in late summer only.
+        const patch = Math.sin(x * 0.07 + Math.sin(z * 0.05) * 2) * Math.sin(z * 0.09 + Math.sin(x * 0.04) * 2);
+        if (!stage.def.autumn) c.lerp(green, smooth(0.35, 0.7, patch) * (0.6 + r() * 0.4));
+        tufts.push({ m: new THREE.Matrix4().compose(at.set(x, stage.heightAt(x, z) - 0.05, z), q, scale), c });
+      }
+    }
+  }
+  if (!tufts.length) return [];
+  // Not a toon material: the outline pass would ink every blade black. With the normals up it shades evenly anyway.
+  const inst = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), tufts.length);
+  tufts.forEach((t, i) => {
+    inst.setMatrixAt(i, t.m);
+    inst.setColorAt(i, t.c);
+  });
+  inst.receiveShadow = true;
+  return tiled(inst);
 }
 
 /** Which tree stands at (x, z), at s along the road, for a random number `u` in 0–1: as the forest data's shares. */
@@ -595,7 +681,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
       const { y, a, wooded: w } = heightOut(x, z, near[v]!, d);
       wooded[v] = w ? 1 : 0;
       c.setHex(forest);
-      if (!stage.def.winter && a && a.lm.kind !== 'lake') c.lerp(area.setHex((stage.def.autumn ? AUTUMN_AREA : AREA)[a.lm.kind]!), a.t);
+      if (!stage.def.winter && a && a.lm.kind !== 'lake') c.lerp(area.setHex((stage.def.autumn ? AUTUMN_AREA : AREA)[areaKey(a.lm)]!), a.t);
       positions.push(x, y, z);
       colors.push(c.r, c.g, c.b);
       index[v] = positions.length / 3 - 1;

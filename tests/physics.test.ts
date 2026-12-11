@@ -5,7 +5,7 @@ import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { tierOf } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
 import { rollWeather, type Weather } from '../src/physics/weather';
-import { bestTyre, CORRIDOR_WALL, FULL_STAGES, hazardSize, surfaceShares, START_S, Stage, STAGE_ASJON, STAGES, type Hazard } from '../src/physics/stage';
+import { bestTyre, CORRIDOR_WALL, FULL_STAGES, hazardSize, isMeadow, surfaceShares, START_S, Stage, STAGE_ASJON, STAGES, type Hazard } from '../src/physics/stage';
 import { lightAt } from '../src/physics/lightAt';
 import { STAGE_MYRKULLA, STAGE_SKOGSBERG } from './stages';
 import { brakeAlongRoad, driveAlongRoad } from '../src/physics/autopilot';
@@ -700,7 +700,10 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
 
 // 8e. A silage bale is shoved away: a fast hit dents the car and sends the bale sliding, a slow one just pushes it.
 {
-  const stage = new Stage({ ...STAGE_SKOGSBERG, landmarks: [{ kind: 'field', side: 1, from: 200, to: 600 }] });
+  // A harvested field (210 is not a meadow, see isMeadow); the one from 200 is a meadow and gets no bales.
+  const stage = new Stage({ ...STAGE_SKOGSBERG, landmarks: [{ kind: 'field', side: 1, from: 210, to: 600 }] });
+  const meadow = new Stage({ ...STAGE_SKOGSBERG, landmarks: [{ kind: 'field', side: 1, from: 200, to: 600 }] });
+  check('meadows: tall grass, no bales', isMeadow(meadow.landmarks[0]!) && !isMeadow(stage.landmarks[0]!) && !meadow.props.some((p) => p.kind === 'bale'), '');
   const barriers = new Barriers(stage);
   const bales = stage.props.filter((p) => p.kind === 'bale');
   const bale = bales[0]!;
