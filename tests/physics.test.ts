@@ -14,7 +14,7 @@ import { generateNotes, NoteCaller, type PaceNote } from '../src/physics/pacenot
 import { StageTimer } from '../src/physics/timing';
 import { World } from '../src/physics/world';
 import { carSpecs, FlatWorld } from '../src/physics/specs';
-import { SURFACES } from '../src/physics/surfaces';
+import { SURFACES, TYRE_SURFACES, type SurfaceId, type TyreType } from '../src/physics/surfaces';
 import { recordValid } from '../src/records';
 import { DT, idle, makeCar, run } from './sim';
 
@@ -144,6 +144,64 @@ for (const [surface, tyre, lo, hi] of [
     if (t > 3) peak = Math.max(peak, Math.abs(car.gLat));
   });
   check(`lateral grip ${surface}`, peak >= lo && peak <= hi, `${peak.toFixed(2)} g (expected ${lo}-${hi})`);
+}
+
+// 4b. Winter tyres on snow: studs bite, so the studded tyre corners harder and stops shorter than the friction tyre, which still
+// beats the gravel tyre; in thaw slush it is the other way round, and on asphalt the studs slide. The other tyres keep the
+// surfaces' own curves, so they drive exactly as before.
+{
+  const brake = (surface: SurfaceId, tyre: TyreType, weather: Weather = 'clear') => {
+    const world = new FlatWorld(surface);
+    world.weather = weather;
+    const car = makeCar(world, tyre);
+    car.reset(0, 0, 0, 100 / 3.6);
+    let dist = 0;
+    let stopped = false;
+    run(car, 15, () => ({ ...idle, brake: stopped ? 0 : 1 }), () => {
+      if (!stopped && car.forwardSpeed < 0.3) {
+        stopped = true;
+        dist = car.pos.z;
+      }
+    });
+    return dist;
+  };
+  const lateral = (tyre: TyreType, weather: Weather = 'clear') => {
+    const world = new FlatWorld('snow');
+    world.weather = weather;
+    const car = makeCar(world, tyre);
+    car.assists.steerAssist = 0;
+    car.reset(0, 0, 0, 14);
+    let peak = 0;
+    run(car, 8, (t, c) => ({ ...idle, steer: t > 0.5 ? 1 : 0, throttle: c.speed < 14 ? 0.5 : 0 }), (t) => {
+      if (t > 3) peak = Math.max(peak, Math.abs(car.gLat));
+    });
+    return peak;
+  };
+  const latStud = lateral('studded');
+  const latFric = lateral('snow');
+  const latGravel = lateral('gravel');
+  const brStud = brake('snow', 'studded');
+  const brFric = brake('snow', 'snow');
+  const brGravel = brake('snow', 'gravel');
+  check(
+    'winter tyres on snow: studded best, friction next',
+    latStud > latFric * 1.05 && latFric > latGravel && latStud < 0.9 && brStud < brFric * 0.95 && brFric < brGravel && brStud > 45,
+    `lateral studded ${latStud.toFixed(2)} g, friction ${latFric.toFixed(2)} g, gravel ${latGravel.toFixed(2)} g · 100-0 studded ${brStud.toFixed(1)} m, friction ${brFric.toFixed(1)} m, gravel ${brGravel.toFixed(1)} m`,
+  );
+  const thawStud = brake('snow', 'studded', 'thaw');
+  const thawFric = brake('snow', 'snow', 'thaw');
+  const latThawStud = lateral('studded', 'thaw');
+  const latThawFric = lateral('snow', 'thaw');
+  check(
+    'winter tyres in thaw: friction beats studded, both worse than clear',
+    thawFric < thawStud && latThawFric > latThawStud && thawFric > brFric && latThawFric < latFric,
+    `100-0 friction ${thawFric.toFixed(1)} m, studded ${thawStud.toFixed(1)} m · lateral friction ${latThawFric.toFixed(2)} g, studded ${latThawStud.toFixed(2)} g`,
+  );
+  const tarStud = brake('asphalt', 'studded');
+  const tarFric = brake('asphalt', 'snow');
+  check('studded tyres slide on asphalt', tarStud > tarFric, `100-0 asphalt studded ${tarStud.toFixed(1)} m, friction ${tarFric.toFixed(1)} m`);
+  const same = (['tarmac', 'gravel', 'snow'] as const).every((t) => (Object.keys(SURFACES) as SurfaceId[]).every((sf) => TYRE_SURFACES[t][sf] === SURFACES[sf]));
+  check('tarmac, gravel and friction tyres keep the surfaces\' curves', same && TYRE_SURFACES.studded.snow.curveC < SURFACES.snow.curveC && TYRE_SURFACES.studded.snow.bulldoze === SURFACES.snow.bulldoze, `studded on snow: C ${TYRE_SURFACES.studded.snow.curveC.toFixed(2)}, peak tan ${TYRE_SURFACES.studded.snow.peakTanSlipAngle.toFixed(3)}`);
 }
 
 // 5. Handbrake slide: the car must be able to rotate without becoming unstable.
@@ -910,11 +968,14 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   );
 }
 
-// 14. Tyre advice: gravel tyres on the gravel stages, winter tyres on snow and tarmac tyres where it's mostly asphalt.
+// 14. Tyre advice: gravel tyres on the gravel stages, studded tyres on snow and tarmac tyres where it's mostly asphalt. In
+// thaw the friction tyre beats the studs on snow, and gravel stages keep their gravel tyres.
 {
   const advice = STAGES.map((d) => `${d.name}: ${bestTyre(d)}`);
-  const ok = STAGES.every((d) => bestTyre(d) === (d.winter ? 'snow' : (surfaceShares(d).asphalt ?? 0) > 0.7 ? 'tarmac' : 'gravel'));
+  const ok = STAGES.every((d) => bestTyre(d) === (d.winter ? 'studded' : (surfaceShares(d).asphalt ?? 0) > 0.7 ? 'tarmac' : 'gravel'));
   check('tyre advice per stage', ok, advice.join(', '));
+  const thaw = STAGES.every((d) => bestTyre(d, 'thaw') === (d.winter ? 'snow' : bestTyre(d)));
+  check('tyre advice in thaw', thaw && bestTyre(STAGE_ASJON) === 'studded' && bestTyre(STAGE_ASJON, 'thaw') === 'snow', `${STAGE_ASJON.name}: ${bestTyre(STAGE_ASJON)} clear, ${bestTyre(STAGE_ASJON, 'thaw')} thaw`);
 }
 
 // 15. Snowbanks: a ploughed bank lets a car in easily, but the further in it gets the more it ploughs. A graze slides along it and
@@ -1185,8 +1246,8 @@ for (const { make } of CARS) {
   const summer = rolls(STAGE_SKOGSBERG);
   const winter = rolls(STAGE_ASJON);
   const share = (list: Weather[], w: Weather) => list.filter((x) => x === w).length / list.length;
-  const ok = share(summer, 'clear') > 0.7 && share(summer, 'clear') < 0.85 && share(summer, 'snowfall') === 0 && share(winter, 'rain') === 0 && share(winter, 'snowfall') > 0.05;
-  check('weather: usually dry', ok, `summer: dry ${(share(summer, 'clear') * 100).toFixed(0)} %, rain ${(share(summer, 'rain') * 100).toFixed(0)} %, fog ${(share(summer, 'fog') * 100).toFixed(0)} % · winter: snowfall ${(share(winter, 'snowfall') * 100).toFixed(0)} %`);
+  const ok = share(summer, 'clear') > 0.7 && share(summer, 'clear') < 0.85 && share(summer, 'snowfall') === 0 && share(winter, 'rain') === 0 && share(winter, 'snowfall') > 0.05 && share(summer, 'thaw') === 0 && Math.abs(share(winter, 'thaw') - 1 / 6) < 0.02;
+  check('weather: usually dry', ok, `summer: dry ${(share(summer, 'clear') * 100).toFixed(0)} %, rain ${(share(summer, 'rain') * 100).toFixed(0)} %, fog ${(share(summer, 'fog') * 100).toFixed(0)} % · winter: snowfall ${(share(winter, 'snowfall') * 100).toFixed(0)} %, thaw ${(share(winter, 'thaw') * 100).toFixed(0)} %`);
 }
 
 {

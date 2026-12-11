@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { TYRE_GRIP, type SurfaceId, type TyreType } from './surfaces';
+import { gripOf, type Weather } from './weather';
 import { ALGSJOTORP } from './real/algsjotorp';
 import { ANDERSVATTNET } from './real/andersvattnet';
 import { BACK } from './real/back';
@@ -1577,10 +1578,10 @@ export function surfaceShares(def: StageDef): Partial<Record<SurfaceId, number>>
   return len;
 }
 
-/** The tyre with the best average grip over the stage's surfaces. */
-export function bestTyre(def: StageDef): TyreType {
+/** The tyre with the best average grip over the stage's surfaces in this weather. */
+export function bestTyre(def: StageDef, weather: Weather = 'clear'): TyreType {
   const shares = Object.entries(surfaceShares(def)) as [SurfaceId, number][];
-  const grip = (t: TyreType) => shares.reduce((sum, [surf, share]) => sum + share * TYRE_GRIP[t][surf], 0);
+  const grip = (t: TyreType) => shares.reduce((sum, [surf, share]) => sum + share * gripOf(t, surf, weather), 0);
   return (Object.keys(TYRE_GRIP) as TyreType[]).reduce((best, t) => (grip(t) > grip(best) ? t : best));
 }
 

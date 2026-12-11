@@ -163,12 +163,25 @@ The `water` surface (fords where the road dips into a stream: the water slows th
 worse and sprays to the sides) is still there, but no stage has fords right now.
 
 The weather is randomized per stage (`src/physics/weather.ts`): mostly dry, but sometimes rain or fog,
-and on winter stages snowfall or fog. Rain makes tarmac, gravel and mud more slippery; fog and snowfall
-only shorten the view distance. The tyre menu shows the weather and the grip with the weather included, and
-the championship's opponents drive slower in bad weather. `?vader=regn|dimma|snöfall` forces
+and on winter stages snowfall, fog or thaw (about one winter stage in six: wet slush on the packed snow).
+Rain makes tarmac, gravel and mud more slippery; thaw makes snow more slippery, most of all for studded tyres;
+fog and snowfall only shorten the view distance. The tyre menu shows the weather and the grip with the weather included, and
+the championship's opponents drive slower in bad weather. `?vader=regn|dimma|snöfall|tö` forces
 a weather for debugging. One rainy stage in seven has a thunderstorm with 2–4 lightning flashes; `?vader=åska` forces it.
-Before each start you choose tyres (gravel, tarmac or winter); the menu shows the stage's surfaces and
-preselects the tyre with the best average grip (`bestTyre` in `src/physics/stage.ts`).
+Before each start you choose tyres; the menu shows the stage's surfaces and weather and preselects the tyre with the
+best average grip in that weather (`bestTyre` in `src/physics/stage.ts`, grip from `gripOf` in `src/physics/weather.ts`):
+
+| Tyre | id | Best on | Weak on |
+|---|---|---|---|
+| Tarmac (Asfaltsdäck) | `tarmac` | dry asphalt | anything loose |
+| Gravel (Grusdäck) | `gravel` | gravel, mud | snow |
+| Friction (Friktionsdäck) | `snow` | snow in thaw; copes everywhere | nothing badly, best nowhere dry |
+| Studded (Dubbdäck) | `studded` | packed snow | asphalt (studs slide), thaw slush |
+
+Besides its grip (`TYRE_GRIP`), a tyre can shape its own grip curve per surface (`TYRE_SHAPE` in
+`src/physics/surfaces.ts`, factors on the surface's peak slip angle and curve factor, 1 where unset). The studded
+tyre uses it on snow: the studs bite, so the peak comes at a larger slip angle and the grip falls off less past it,
+which makes it more forgiving in a slide. The other tyres keep the surfaces' own curves.
 The road is a spline through control points, and each point has elevation, width and surface
 (the surface applies until the next point). On the real stages the width follows the road's type in OpenStreetMap:
 forest tracks 6 m, small roads 7 m, larger ones 8 m, and at least 8 m in tight corners. Off the road there is a

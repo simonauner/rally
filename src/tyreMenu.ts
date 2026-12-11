@@ -2,7 +2,7 @@ import { t, tn } from './i18n';
 import { showMenu } from './menu';
 import { DARK_LIGHT_NAMES, settings } from './settings';
 import type { Light } from './physics/stage';
-import { WEATHER_GRIP, WEATHER_NAMES, type Weather } from './physics/weather';
+import { gripOf, WEATHER_NAMES, type Weather } from './physics/weather';
 import { bestTyre, surfaceShares, type StageDef } from './physics/stage';
 import { SURFACES, TYRE_GRIP, TYRE_NAMES, type SurfaceId, type TyreType } from './physics/surfaces';
 import type { CarModel } from './physics/params';
@@ -11,12 +11,21 @@ import { loadCareer, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
 import { factTile } from './stageMenu';
 
-/** ?vader=regn|dimma|snöfall (the Swedish names in either language) forces a weather for debugging. */
+/** ?vader=regn|dimma|snöfall|tö (the Swedish names in either language) forces a weather for debugging. */
 export const forcedWeather = () =>
   forcedLightning() ? 'rain' : (Object.keys(WEATHER_NAMES) as Weather[]).find((w) => WEATHER_NAMES[w] === new URLSearchParams(location.search).get('vader'));
 
 /** ?vader=åska forces rain with lightning, for debugging. */
 export const forcedLightning = () => new URLSearchParams(location.search).get('vader') === 'åska';
+
+/** What each tyre is for, in a line under it in the tyre menu. */
+const tyreInfo = (type: TyreType) =>
+  ({
+    tarmac: t('Mjukt gummi för hård, torr väg. Halkar på löst underlag.', 'Soft rubber for hard, dry roads. Slides on loose surfaces.'),
+    gravel: t('Grovt mönster som griper i grus och lera.', 'A coarse tread that grips in gravel and mud.'),
+    snow: t('Mjukt vintergummi med lameller: bra på snö, klarar också slask och barmark.', 'Soft winter rubber with sipes: good on snow, also copes with slush and bare road.'),
+    studded: t('Dubbar som biter i packad snö: bäst där och förlåter mer i sladd, men glider på asfalt och tappar i slask.', 'Studs that bite into packed snow: the best there and more forgiving in a slide, but slide on tarmac and lose grip in slush.'),
+  })[type];
 
 /** True for a tyre name, e.g. from ?mastarskap=<tyre>. */
 export const isTyre = (v: string | null): v is TyreType => v !== null && Object.hasOwn(TYRE_GRIP, v);
@@ -30,10 +39,10 @@ export const isTyre = (v: string | null): v is TyreType => v !== null && Object.
 export async function pickTyre(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, legs = 1): Promise<TyreType | null> {
   const params = model.make();
   const car = career ? params.name : undefined;
-  const grip = (t: TyreType, s: SurfaceId) => TYRE_GRIP[t][s] * params.gripScale * (WEATHER_GRIP[weather][s] ?? 1);
+  const grip = (t: TyreType, s: SurfaceId) => gripOf(t, s, weather) * params.gripScale;
   const shares = Object.entries(surfaceShares(stage)) as [SurfaceId, number][];
   shares.sort((a, b) => b[1] - a[1]);
-  const best = bestTyre(stage);
+  const best = bestTyre(stage, weather);
   const tyres = (Object.keys(TYRE_GRIP) as TyreType[]).sort((a, b) => (a === best ? -1 : b === best ? 1 : 0));
   const gripText = (type: TyreType) => shares.map(([s]) => `${tn(SURFACES[s].name).toLowerCase()} ${grip(type, s).toFixed(2)}`).join(' · ');
   const light: Light = stage.light ?? 'day';
@@ -50,7 +59,7 @@ export async function pickTyre(stage: StageDef, weather: Weather, model: CarMode
       side: true,
       initial,
       // The conditions as the stage card's tiles, with what the weather means under them.
-      body: `<div class="facts">${factTile(t('Underlag', 'Surface'), shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join('<br>'))}${weather === 'clear' ? '' : factTile(t('Väder', 'Weather'), tn(WEATHER_NAMES[weather]))}${light === 'day' ? '' : factTile(t('Ljus', 'Light'), DARK_LIGHT_NAMES[light])}</div>${weather === 'clear' ? '' : `<div class="note-line">${weather === 'fog' ? t('Sikten är kort.', 'Visibility is short.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}`,
+      body: `<div class="facts">${factTile(t('Underlag', 'Surface'), shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join('<br>'))}${weather === 'clear' ? '' : factTile(t('Väder', 'Weather'), tn(WEATHER_NAMES[weather]))}${light === 'day' ? '' : factTile(t('Ljus', 'Light'), DARK_LIGHT_NAMES[light])}</div>${weather === 'clear' ? '' : `<div class="note-line">${weather === 'fog' ? t('Sikten är kort.', 'Visibility is short.') : weather === 'thaw' ? t('Blött slask på snön: dubbarna når inte ner och biter sämre.', 'Wet slush on the snow: the studs cannot reach down and bite less.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}`,
       items: [
         { label: t('Starta etappen →', 'Start the stage →'), value: 'start' },
         { label: tn('Däck'), detail: tn(TYRE_NAMES[tyre]), note: [tyre === best ? t('rekommenderas', 'recommended') : '', gripText(tyre), ...tyreParts].filter(Boolean).join(' · '), value: 'tyre' },
@@ -72,7 +81,7 @@ export async function pickTyre(stage: StageDef, weather: Weather, model: CarMode
         side: true,
         initial: tyre,
         items: [
-          ...tyres.map((type) => ({ label: tn(TYRE_NAMES[type]), detail: [type === best ? t('rekommenderas', 'recommended') : '', gripText(type)].filter(Boolean).join(' · '), value: type })),
+          ...tyres.map((type) => ({ label: tn(TYRE_NAMES[type]), detail: [type === best ? t('rekommenderas', 'recommended') : '', gripText(type)].filter(Boolean).join(' · '), note: tyreInfo(type), value: type })),
           { label: t('← Tillbaka', '← Back'), value: null },
         ],
         cancel: null,

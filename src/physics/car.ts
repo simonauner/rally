@@ -2,8 +2,8 @@ import { Quaternion, Vector3 } from 'three';
 import { collide, type DamageEvent } from './collision';
 import { Drivetrain, splitDiff } from './drivetrain';
 import type { CarParams } from './params';
-import { SURFACES, TYRE_GRIP, type SurfaceId } from './surfaces';
-import { WEATHER_GRIP } from './weather';
+import { TYRE_SURFACES, type SurfaceId } from './surfaces';
+import { gripOf } from './weather';
 import { tyreForce, type TyreOut } from './tires';
 import type { World } from './world';
 
@@ -386,7 +386,7 @@ export class Car {
       // the tail swings past straight behind (±0.03 rad). Without that it kept counter-steering a slide that was already
       // over and threw the car into one the other way.
       const yaw = this.angVel.dot(_up);
-      const mu = TYRE_GRIP[p.tyre][wheels[0]!.surface] * p.gripScale * (WEATHER_GRIP[this.world.weather][wheels[0]!.surface] ?? 1);
+      const mu = gripOf(p.tyre, wheels[0]!.surface, this.world.weather) * p.gripScale;
       const wanted = clamp((this.forwardSpeed * Math.tan(driverAngle)) / p.wheelbase, (mu * G) / v);
       const excess = yaw - wanted;
       const tailOut = -beta * Math.sign(yaw);
@@ -488,7 +488,7 @@ export class Car {
       let worst = 0;
       for (const i of driven) {
         const w = wheels[i]!;
-        const sp = SURFACES[w.surface];
+        const sp = TYRE_SURFACES[p.tyre][w.surface];
         const sx = w.kappa / sp.peakSlipRatio;
         if (sx > 0.3) worst = Math.max(worst, Math.hypot(sx, w.tanAlpha / sp.peakTanSlipAngle) - 0.95);
       }
@@ -502,7 +502,7 @@ export class Car {
       let worst = 0;
       for (const i of driven) {
         if (wheels[i]!.fz < (LIGHT_WHEEL * p.mass * G) / 4) continue;
-        worst = Math.max(worst, wheels[i]!.kappa / SURFACES[wheels[i]!.surface].peakSlipRatio - this.assists.spinLimit);
+        worst = Math.max(worst, wheels[i]!.kappa / TYRE_SURFACES[p.tyre][wheels[i]!.surface].peakSlipRatio - this.assists.spinLimit);
       }
       if (worst > 0) gas *= Math.max(0.1, 1 - worst);
     }
@@ -547,7 +547,7 @@ export class Car {
       // handbrake turn would otherwise lock the front wheels, which then steer nothing, and an automatic gearbox would
       // read them as standing still and shift down to first, where the engine holds them sliding for a second more.
       if (this.assists.abs && brakePedal > 0 && v > 3 && (input.handbrake < 0.1 || def.front)) {
-        const peak = SURFACES[w.surface].peakSlipRatio;
+        const peak = TYRE_SURFACES[p.tyre][w.surface].peakSlipRatio;
         if (w.kappa < -peak * 1.25) {
           w.absFactor = Math.max(0.05, w.absFactor - dt * 25);
           this.absActive = true;
@@ -596,8 +596,8 @@ export class Car {
       const vx = _vP.dot(_fw);
       const vy = _vP.dot(_lw);
       const den = Math.max(Math.abs(vx), V_MIN);
-      const sp = SURFACES[surf];
-      const mu = TYRE_GRIP[p.tyre][surf] * p.gripScale * (WEATHER_GRIP[this.world.weather][surf] ?? 1) * (1 - 0.15 * w.damage);
+      const sp = TYRE_SURFACES[p.tyre][surf];
+      const mu = gripOf(p.tyre, surf, this.world.weather) * p.gripScale * (1 - 0.15 * w.damage);
       const tanA = vy / den;
 
       const fxAt = (om: number) => {

@@ -9,6 +9,7 @@ const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: n
   rain: { fog: [25, 200], grey: 0.7, sun: 0.35, hemi: 0.8 },
   fog: { fog: [6, 75], grey: 0.85, sun: 0.4, hemi: 0.9 },
   snowfall: { fog: [20, 150], grey: 0.7, sun: 0.4, hemi: 0.9 },
+  thaw: { fog: [40, 250], grey: 0.6, sun: 0.45, hemi: 0.85 },
 };
 
 /** 1 in rain: the road darkens and its wheel tracks and pools mirror `skyTone` (render/stage.ts). */

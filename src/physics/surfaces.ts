@@ -1,7 +1,8 @@
 /** Surfaces and tyre types. All grip is plain data so it is easy to tune. */
 
 export type SurfaceId = 'asphalt' | 'gravel' | 'mud' | 'snow' | 'snowbank' | 'water';
-export type TyreType = 'tarmac' | 'gravel' | 'snow';
+/** 'snow' is the friction (studless) winter tyre; the id stays for saved choices and logs. */
+export type TyreType = 'tarmac' | 'gravel' | 'snow' | 'studded';
 
 export interface SurfaceParams {
   id: SurfaceId;
@@ -39,10 +40,35 @@ export const TYRE_GRIP: Record<TyreType, Record<SurfaceId, number>> = {
   tarmac: { asphalt: 1.1, gravel: 0.58, mud: 0.38, snow: 0.18, snowbank: 0.15, water: 0.45 },
   gravel: { asphalt: 0.95, gravel: 0.85, mud: 0.6, snow: 0.32, snowbank: 0.25, water: 0.55 },
   snow: { asphalt: 0.8, gravel: 0.72, mud: 0.52, snow: 0.55, snowbank: 0.4, water: 0.5 },
+  // The studs bite into packed snow, but slide on anything hard.
+  studded: { asphalt: 0.7, gravel: 0.68, mud: 0.5, snow: 0.66, snowbank: 0.4, water: 0.45 },
 };
+
+type Shape = { peakTanSlipAngle?: number; curveC?: number };
+
+/** The tyre's own share of the curve's shape, as factors on the surface's; a missing entry is 1. */
+export const TYRE_SHAPE: Partial<Record<TyreType, Partial<Record<SurfaceId, Shape>>>> = {
+  // Studs dig into snow: the peak comes at a larger slip angle and the grip falls off less past it. They push no more snow
+  // (the surface's bulldoze stays), but since that starts past the peak, they slide further before they plough.
+  studded: { snow: { peakTanSlipAngle: 1.15, curveC: 0.86 } },
+};
+
+/** The surface as each tyre feels it: SURFACES with TYRE_SHAPE applied (the same object where nothing changes). */
+export const TYRE_SURFACES = Object.fromEntries(
+  (Object.keys(TYRE_GRIP) as TyreType[]).map((t) => [
+    t,
+    Object.fromEntries(
+      Object.values(SURFACES).map((s) => {
+        const k = TYRE_SHAPE[t]?.[s.id];
+        return [s.id, k ? { ...s, peakTanSlipAngle: s.peakTanSlipAngle * (k.peakTanSlipAngle ?? 1), curveC: s.curveC * (k.curveC ?? 1) } : s];
+      }),
+    ),
+  ]),
+) as Record<TyreType, Record<SurfaceId, SurfaceParams>>;
 
 export const TYRE_NAMES: Record<TyreType, string> = {
   tarmac: 'Asfaltsdäck',
   gravel: 'Grusdäck',
-  snow: 'Vinterdäck',
+  snow: 'Friktionsdäck',
+  studded: 'Dubbdäck',
 };

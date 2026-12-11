@@ -405,7 +405,7 @@ export function championshipPrize(def: ChampionshipDef, place: number, difficult
   return medal ? { medal: medal.name, prize: medal.prize } : { medal: null, prize: CHAMPIONSHIP_FINISH_PRIZE * TIER_PRIZE[def.tier] };
 }
 
-/** How often rain, snowfall or fog on one stage hangs on to the next, if that stage's season allows it. */
+/** How often rain, snowfall, thaw or fog on one stage hangs on to the next, if that stage's season allows it. */
 export const WEATHER_CARRY = 0.4;
 
 /**
@@ -421,7 +421,7 @@ export function legWeather(p: ChampionshipProgress, leg = p.leg): Weather {
   // The own roll is drier by as much as the carry-over adds, so about as many stages are wet as on a single stage.
   const own = rollWeather(stage, r() / (1 - WEATHER_CARRY));
   const before = leg > 0 ? legWeather(p, leg - 1) : 'clear';
-  const fits = stage.winter ? before !== 'rain' : before !== 'snowfall';
+  const fits = stage.winter ? before !== 'rain' : before !== 'snowfall' && before !== 'thaw';
   return before !== 'clear' && fits && r() < WEATHER_CARRY ? before : own;
 }
 

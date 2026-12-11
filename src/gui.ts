@@ -1,7 +1,7 @@
 import GUI from 'lil-gui';
 import { t, tn } from './i18n';
 import type { Car } from './physics/car';
-import type { TyreType } from './physics/surfaces';
+import { TYRE_NAMES, type TyreType } from './physics/surfaces';
 
 export interface GuiActions {
   teleport: (name: string) => void;
@@ -14,7 +14,7 @@ export function createGui(car: Car, places: [label: string, key: string][], acti
   const p = car.params;
 
   const tyre = gui.addFolder(tn('Däck'));
-  const tyreChoices: Record<string, TyreType> = { [tn('Grusdäck')]: 'gravel', [tn('Asfaltsdäck')]: 'tarmac', [tn('Vinterdäck')]: 'snow' };
+  const tyreChoices = Object.fromEntries((Object.keys(TYRE_NAMES) as TyreType[]).map((k) => [tn(TYRE_NAMES[k]), k]));
   tyre.add(p, 'tyre', tyreChoices).name(t('Typ', 'Type'));
   tyre.add(p, 'gripScale', 0.4, 1.6, 0.01).name(t('Gripmultiplikator', 'Grip multiplier'));
 

@@ -178,7 +178,7 @@ const CAR = 'Kvarn 240 GL';
         const w = c.legs.map((_, i) => legWeather(p, i));
         c.legs.forEach((name, i) => {
           const winter = stageByName(name)?.winter;
-          if (w[i] === (winter ? 'rain' : 'snowfall')) outOfSeason++;
+          if (winter ? w[i] === 'rain' : w[i] === 'snowfall' || w[i] === 'thaw') outOfSeason++;
           const stage = stageByName(name)!;
           legs++;
           if (w[i] !== 'clear') wetLegs++;
