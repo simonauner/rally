@@ -5,8 +5,9 @@ Usage, from the repo root: python3 -I tools/stages/ground.py [stages...]  (all i
 
 Each part gets the ground's height on two grids in its own frame (the map fitted onto the part's road as in
 roadside.py): every CELL m out to BAND m from its road and the run-up and runout past its ends, where the cars drive,
-and every FAR_CELL m out to FAR_BAND m, as far as the fog lets one see (the houses stand there too). Each value is the
-mean of the model's 1 m pixels over the cell. The heights are relative to the part's road: the game's road heights
+and every FAR_CELL m out to FAR_BAND m, as far as the fog lets one see (the houses stand there too). The parts in FINE
+also get every FINE_CELL m out to FINE_BAND m, in FINE_UNIT m steps: the road and its ditches as the model has them.
+Each value is the mean of the model's 1 m pixels over the cell. The heights are relative to the part's road: the game's road heights
 are the model's road surface smoothed, so the median difference along the road is taken off.
 
 The model is read from the blocks lidar.py keeps, in the geodata folder ($RALLY_GEO/dtm, ~/Documents/rally/geo/dtm by
@@ -27,6 +28,11 @@ CELL = 5
 BAND = 50
 FAR_CELL = 20
 FAR_BAND = 260
+# A trial: the road and 8 m beyond its edge at the model's own resolution, on these parts only.
+FINE = {'Grinsbol'}
+FINE_CELL = 1
+FINE_BAND = 13
+FINE_UNIT = 0.02
 # The run-up before a part's start and its runout (the game adds 160 m past the end, and as much before the start
 # when it is driven backwards).
 ENDS = 200
@@ -65,10 +71,10 @@ N = len(ALPHABET)
 two = lambda v: ALPHABET[v // N] + ALPHABET[v % N]
 
 
-def pack(cells):
+def pack(cells, unit=0.1):
     """The cells {(i, j): height m} as (i0, j0, string): per row from j0 up, the number of runs along i, and per run its
-    start (i - i0) and length in two characters each, its first height in two (decimetres + N * N // 2), then one
-    character per following cell: the difference in decimetres + ZERO, clamped, so a cliff comes out a little soft."""
+    start (i - i0) and length in two characters each, its first height in two (in `unit` m + N * N // 2), then one
+    character per following cell: the difference in `unit` m + ZERO, clamped, so a cliff comes out a little soft."""
     i0 = min(i for i, _ in cells); j0 = min(j for _, j in cells)
     out = ''
     for j in range(j0, max(j for _, j in cells) + 1):
@@ -81,10 +87,10 @@ def pack(cells):
             runs.append(row[k:e + 1]); k = e + 1
         out += ALPHABET[len(runs)]
         for run in runs:
-            q = round(cells[(run[0], j)] * 10)
+            q = round(cells[(run[0], j)] / unit)
             out += two(run[0] - i0) + two(len(run)) + two(q + N * N // 2)
             for i in run[1:]:
-                d = max(-ZERO, min(ZERO - 1, round(cells[(i, j)] * 10) - q))
+                d = max(-ZERO, min(ZERO - 1, round(cells[(i, j)] / unit) - q))
                 q += d; out += ALPHABET[d + ZERO]
     return i0, j0, out
 
@@ -105,7 +111,7 @@ def unpack(i0, j0, s):
 assert unpack(*pack({(3, 5): 1.0, (4, 5): 1.24, (5, 5): 0.5, (6, 5): 9.9, (9, 5): -2, (3, 7): 0})) == {(3, 5): 1.0, (4, 5): 1.2, (5, 5): 0.5, (6, 5): 4.9, (9, 5): -2.0, (3, 7): 0.0}, 'pack/unpack'
 
 
-def grid(f, near, xs, zs, cell, band, base):
+def grid(f, near, xs, zs, cell, band, base, unit=0.1):
     """The cells within `band` m of the line, packed, and the share of them the model has no height for; None for the
     cells when more than MISSING lack it."""
     cells = {}
@@ -124,11 +130,12 @@ def grid(f, near, xs, zs, cell, band, base):
                 around = [cells.get((i + a, j + b)) for a in (-1, 0, 1) for b in (-1, 0, 1)]
                 around = [u for u in around if u is not None]
                 if around: cells[(i, j)] = sum(around) / len(around)
-    return pack({k: v - base for k, v in cells.items() if v is not None}), missing / len(cells)
+    return pack({k: v - base for k, v in cells.items() if v is not None}, unit), missing / len(cells)
 
 
 def part_ground(f, ys):
-    """The part's near and far grids (each None where the model lacks too much) and their shares of missing cells."""
+    """The part's near, far and (for FINE parts) fine grids, each None where the model lacks too much, and the near and
+    far grids' shares of missing cells."""
     road = f['road']
     (x0, z0), (x1, z1) = road[0], road[1]
     (xa, za), (xb, zb) = road[-2], road[-1]
@@ -138,10 +145,11 @@ def part_ground(f, ys):
     xs = [p[0] for p in line]; zs = [p[1] for p in line]
     # The game's road heights are the model's road surface, smoothed, from the part's start: take off the difference.
     diffs = sorted(h - y for (x, z), y in zip(road, ys) if (h := cell_height(f['back'], x, z)) is not None)
-    if not diffs: return None, None, 1, 1
+    if not diffs: return None, None, None, 1, 1
     base = diffs[len(diffs) // 2]
     (a, ma), (b, mb) = grid(f, near, xs, zs, CELL, BAND, base), grid(f, near, xs, zs, FAR_CELL, FAR_BAND, base)
-    return a, b, ma, mb
+    c = grid(f, near, xs, zs, FINE_CELL, FINE_BAND, base, FINE_UNIT)[0] if f['pn'] in FINE else None
+    return a, b, c, ma, mb
 
 
 def heights_of(pn):
@@ -157,9 +165,9 @@ def heights_of(pn):
 def stage(name, parts_by_name):
     out = {}
     for f in fit_parts(name, parts_by_name):
-        a, b, ma, mb = part_ground(f, heights_of(f['pn']))
+        a, b, c, ma, mb = part_ground(f, heights_of(f['pn']))
         f['report'](f'missing {ma:.1%} near' + ('' if a else ' (left out)') + f', {mb:.1%} far' + ('' if b else ' (left out)'))
-        if a: out[f['pn']] = (a, b)
+        if a: out[f['pn']] = (a, b, c)
         lidar._blocks.clear()  # a block is 8 MB as Python floats: keep only one part's
     return out
 
@@ -180,7 +188,7 @@ import type {{ GroundData }} from '../ground';
 
 export const GROUND: Record<string, GroundData> = {{
 """)
-        for pn, (a, b) in parts.items(): f.write(f"  '{pn}': {{ near: {js(a)}" + (f', far: {js(b)}' if b else '') + ' },\n')
+        for pn, (a, b, c) in parts.items(): f.write(f"  '{pn}': {{ near: {js(a)}" + (f', far: {js(b)}' if b else '') + (f', fine: {js(c)}' if c else '') + ' },\n')
         f.write('};\n')
 
 
@@ -192,7 +200,8 @@ def write_index():
         f.write(f"""/**
  * The real ground beside the stages in each part's frame, relative to the part's road heights: `near` on a
  * GROUND_CELL m grid out to GROUND_BAND m from the road (and past its ends), `far` on a GROUND_FAR_CELL m grid out to
- * GROUND_FAR_BAND m. Each is [the first cell's i and j, the cells packed as in tools/stages/ground.py (pack)]; cell
+ * GROUND_FAR_BAND m, and on some parts `fine` on a GROUND_FINE_CELL m grid out to GROUND_FINE_BAND m in GROUND_FINE_UNIT m
+ * steps. Each is [the first cell's i and j, the cells packed as in tools/stages/ground.py (pack)]; cell
  * (i, j) lies at x = i * cell, z = j * cell. One file per stage in ground/, loaded when a stage with its parts is
  * built. Generated by tools/stages/ground.py.
  *
@@ -203,12 +212,16 @@ export const GROUND_CELL = {CELL};
 export const GROUND_BAND = {BAND};
 export const GROUND_FAR_CELL = {FAR_CELL};
 export const GROUND_FAR_BAND = {FAR_BAND};
+export const GROUND_FINE_CELL = {FINE_CELL};
+export const GROUND_FINE_BAND = {FINE_BAND};
+export const GROUND_FINE_UNIT = {FINE_UNIT};
 export const GROUND_ALPHABET = {ALPHABET!r};
 
 export type GroundPacked = [number, number, string];
 export interface GroundData {{
   near: GroundPacked;
   far?: GroundPacked;
+  fine?: GroundPacked;
 }}
 
 /** The file with each part's ground, by the part's name. */

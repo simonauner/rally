@@ -1,4 +1,15 @@
-import { GROUND_ALPHABET, GROUND_BAND, GROUND_CELL, GROUND_FAR_BAND, GROUND_FAR_CELL, GROUND_FILES, type GroundData, type GroundPacked } from './real/ground';
+import {
+  GROUND_ALPHABET,
+  GROUND_BAND,
+  GROUND_CELL,
+  GROUND_FAR_BAND,
+  GROUND_FAR_CELL,
+  GROUND_FILES,
+  GROUND_FINE_CELL,
+  GROUND_FINE_UNIT,
+  type GroundData,
+  type GroundPacked,
+} from './real/ground';
 
 /**
  * A part's real ground (real/ground.ts), moved by (x, y, z) into the stage's frame; it is the ground between `from` and
@@ -45,6 +56,8 @@ class Grid {
     private readonly part: GroundPart,
     packed: GroundPacked,
     private readonly size: number,
+    /** The packed heights' steps per metre. */
+    perMetre = 10,
   ) {
     const [i0, j0, s] = packed;
     this.j0 = j0;
@@ -58,10 +71,10 @@ class Grid {
         const h = new Float32Array(at(k + 2));
         let q = at(k + 4) - ((N * N) >> 1);
         k += 6;
-        h[0] = q / 10 + part.y;
+        h[0] = q / perMetre + part.y;
         for (let m = 1; m < h.length; m++) {
           q += CODE[s.charCodeAt(k++)]! - ZERO;
-          h[m] = q / 10 + part.y;
+          h[m] = q / perMetre + part.y;
         }
         runs.push({ i, h });
       }
@@ -92,6 +105,26 @@ class Grid {
 
 const ramp = (a: number, b: number, x: number) => Math.min(1, Math.max(0, (x - a) / (b - a)));
 
+/** How much a part's ground counts s m along the stage: fully on its own stretch, handing over at either end. */
+const weight = (p: GroundPart, s: number) =>
+  (p.from === undefined ? 1 : ramp(p.from - HANDOVER, p.from + HANDOVER, s)) * (p.to === undefined ? 1 : 1 - ramp(p.to - HANDOVER, p.to + HANDOVER, s));
+
+/** The grids' height at (x, z), s m along the stage: blended by the parts' weights, else the first grid holding it, else NaN. */
+function blendAt(grids: { p: GroundPart; grid: Grid }[], x: number, z: number, s: number): number {
+  let sum = 0;
+  let total = 0;
+  let any = NaN;
+  for (const { p, grid } of grids) {
+    const y = grid.at(x, z);
+    if (Number.isNaN(y)) continue;
+    if (Number.isNaN(any)) any = y;
+    const w = weight(p, s);
+    sum += y * w;
+    total += w;
+  }
+  return total > 0 ? sum / total : any;
+}
+
 /**
  * The real ground of a stage's parts, those loaded by loadGround(): the height at (x, z), `d` m from the road and `s` m
  * along it, from the parts whose stretch holds s (blended where one hands over to the next), else from the first part
@@ -102,24 +135,33 @@ export function groundOf(parts: GroundPart[]): (x: number, z: number, d: number,
   const data = parts.flatMap((p) => (loaded.has(p.part) ? [{ p, g: loaded.get(p.part)! }] : []));
   const near = data.map(({ p, g }) => ({ p, grid: new Grid(p, g.near, GROUND_CELL) }));
   const far = data.flatMap(({ p, g }) => (g.far ? [{ p, grid: new Grid(p, g.far, GROUND_FAR_CELL) }] : []));
-  const weight = (p: GroundPart, s: number) =>
-    (p.from === undefined ? 1 : ramp(p.from - HANDOVER, p.from + HANDOVER, s)) * (p.to === undefined ? 1 : 1 - ramp(p.to - HANDOVER, p.to + HANDOVER, s));
   return (x, z, d, s) => {
     for (const grids of d <= GROUND_BAND ? [near, far] : d <= GROUND_FAR_BAND ? [far] : []) {
-      let sum = 0;
-      let total = 0;
-      let any = NaN;
-      for (const { p, grid } of grids) {
-        const y = grid.at(x, z);
-        if (Number.isNaN(y)) continue;
-        if (Number.isNaN(any)) any = y;
-        const w = weight(p, s);
-        sum += y * w;
-        total += w;
-      }
-      if (total > 0) return sum / total;
-      if (!Number.isNaN(any)) return any;
+      const y = blendAt(grids, x, z, s);
+      if (!Number.isNaN(y)) return y;
     }
     return null;
+  };
+}
+
+/** A stage's fine ground: its height at (x, z), s m along the stage (NaN outside it), and how much it counts there (0..1). */
+export interface FineGround {
+  at(x: number, z: number, s: number): number;
+  weight(s: number): number;
+}
+
+/**
+ * The fine ground (the road and its ditches at the model's resolution) of the parts that have it, loaded by
+ * loadGround(); null when none has it.
+ */
+export function fineGroundOf(parts: GroundPart[]): FineGround | null {
+  const grids = parts.flatMap((p) => {
+    const fine = loaded.get(p.part)?.fine;
+    return fine ? [{ p, grid: new Grid(p, fine, GROUND_FINE_CELL, Math.round(1 / GROUND_FINE_UNIT)) }] : [];
+  });
+  if (!grids.length) return null;
+  return {
+    at: (x, z, s) => blendAt(grids, x, z, s),
+    weight: (s) => Math.min(1, grids.reduce((sum, { p }) => sum + weight(p, s), 0)),
   };
 }
