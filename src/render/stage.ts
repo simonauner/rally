@@ -75,6 +75,18 @@ const TILE = 400;
 const EDGE_TOP = 8;
 /** The name of every tiled mesh, which `tileCuller` hides beyond the fog. */
 const TILE_NAME = 'tile';
+/**
+ * On fine ground the road and its ditches are rows across the road (buildFineEdge) every FINE_ROW m along it, out to
+ * FINE_BAND m beyond the road's edge; the grid leaves them a hole out to FINE_HOLE m and covers their outer, sunken
+ * edge. The bare earth beside the road ends at the ditch's far lip, at most FINE_LIP m out.
+ */
+const FINE_ROW = 0.75;
+const FINE_BAND = 5;
+const FINE_HOLE = 4.5;
+const FINE_LIP = 2.4;
+const FINE_SINK = 0.08;
+/** The fine rows' columns beyond the road's edge (m): close together over the ditch, wider beyond it. */
+const FINE_BEYOND = [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.5, 4, 4.5, FINE_BAND];
 const EDGE_GREEN = [0x4f7a4a, 0x46703f, 0x58804c, 0x3f6638];
 /** Spruces far off on winter stages: snow-laden, with a little green showing. */
 const EDGE_WINTER = [0xc9d6d0, 0xb4c7bd, 0xdbe3e4, 0x9fb5a8];
@@ -153,6 +165,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
     const positions: number[] = [];
     const colors: number[] = [];
     const wet: number[] = [];
+    // Per vertex, whether it lies in the hole left for the fine rows.
+    const inHole: boolean[] = [];
     for (let lj = 0; lj < W; lj++) {
       const j = j0 + lj;
       if (j < 0 || j > nz) continue;
@@ -163,11 +177,15 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         const z = z0 + j * STEP;
         const hit = stage.project(x, z, STAGE_CORRIDOR);
         if (hit.d > STAGE_CORRIDOR || !keep(hit.s)) continue;
+        const fine = stage.onFineGround(hit.s);
+        // Not behind the start or past the end, where the nearest point is the end itself and no row reaches.
+        const hole = fine && hit.d < hit.width / 2 + FINE_HOLE && hit.s > FINE_ROW && hit.s < stage.xs.length - 1 - FINE_ROW;
         const { d, width, surface, s, side: lr } = stage.withSpurs(hit, x, z);
         const hw = width / 2;
         const area = stage.def.winter ? null : stage.areaAt(s, lr);
         road.setHex(COLORS[surface]!);
-        side.setHex(stage.def.winter ? COLORS.snowbank! : surface === 'snow' ? COLORS.snow! : stage.def.autumn ? AUTUMN_VERGE : VERGE).lerp(c.setHex(forest), smooth(hw + 2, hw + 6, d));
+        const bare = fine ? smooth(hw + FINE_LIP + 0.2, hw + FINE_LIP + 0.5, d) : smooth(hw + 2, hw + 6, d);
+        side.setHex(stage.def.winter ? COLORS.snowbank! : surface === 'snow' ? COLORS.snow! : stage.def.autumn ? AUTUMN_VERGE : VERGE).lerp(c.setHex(forest), bare);
         if (area && area.lm.kind !== 'lake') side.lerp(c.setHex(areaColors[areaKey(area.lm)]!), area.t * smooth(hw + 3, hw + 7, d));
         c.copy(road).lerp(side, smooth(hw - 0.2, hw + 0.4, d)).multiplyScalar(0.93 + cellNoise(i, j) * 0.14);
         // The inside of the snowbank facing the road lies in blue shadow, as in low winter sunlight.
@@ -176,6 +194,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         const gap = stage.underBridge(x, z);
         if (gap !== null && d < hw + 0.5) c.setHex(CUTTING);
         index[lj * W + li] = positions.length / 3;
+        inHole.push(hole);
         positions.push(x, gap === null ? stage.heightAt(x, z) : Math.min(gap, stage.heightAt(x, z)), z);
         colors.push(c.r, c.g, c.b);
         // Snow lies only on winter stages, which get water only in thaw.
@@ -190,7 +209,10 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         const b = index[lj * W + li + 1]!;
         const d = index[(lj + 1) * W + li]!;
         const e = index[(lj + 1) * W + li + 1]!;
-        if (a >= 0 && b >= 0 && d >= 0 && e >= 0) (li && lj && li <= T && lj <= T ? own : ring).push(a, d, b, b, d, e);
+        if (a < 0 || b < 0 || d < 0 || e < 0) continue;
+        // A quad in the fine rows' hole isn't drawn, but still evens out the normals around it, as the ring does.
+        const drawn = li && lj && li <= T && lj <= T && !(inHole[a] && inHole[b] && inHole[d] && inHole[e]);
+        (drawn ? own : ring).push(a, d, b, b, d, e);
       }
     }
     if (!own.length) continue;
@@ -209,6 +231,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   }
 
   yield GROUND;
+  for (const m of buildFineEdge(stage, keep, forest, areaColors, stage.def.autumn ? AUTUMN_VERGE : VERGE)) group.add(m);
   group.add(buildTracks(stage, keep));
   group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, forest, keep));
 
@@ -1003,6 +1026,123 @@ const TRACK: Record<string, (c: THREE.Color) => THREE.Color> = {
   water: (c) => c.setHex(COLORS.water!).multiplyScalar(0.85),
 };
 
+/**
+ * The road and its ditches where the stage has fine ground, sharper than the grid can draw them: rows across the road
+ * every FINE_ROW m, with close columns over the ditch. FineEdgeMaterial draws the borders between the gravel, the bare
+ * earth and the grass from each vertex's distance to them, frayed by a noise: the earth runs from the road's edge to the
+ * ditch's far lip, past its lowest point where the ground levels out (at least 0.5 m and at most FINE_LIP m from the
+ * edge, smoothed along the road).
+ * shortcut: on the inside of a corner tighter than FINE_BAND m beyond the edge the rows overlap; fine ground has none yet.
+ */
+function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: number, areaColors: Record<string, number>, verge: number): THREE.Mesh[] {
+  // Signed offsets across as [beyond the edge (m) or -1 on the road, fraction of the half width, side]: left ditch
+  // (outside in), the road (edge to edge), right ditch (inside out).
+  const beyond = FINE_BEYOND.slice(1);
+  const n = FINE_BEYOND.length;
+  const cols: [number, number, number][] = [
+    ...beyond.map((b) => [b, 1, 1] as [number, number, number]).reverse(),
+    ...[1, 0.5, 0, -0.5, -1].map((f) => [-1, f, f >= 0 ? 1 : -1] as [number, number, number]),
+    ...beyond.map((b) => [b, 1, -1] as [number, number, number]),
+  ];
+  type Row = { s: number; x: number[]; y: number[]; z: number[]; hw: number; lip: [number, number] };
+  const runs: Row[][] = [];
+  let run: Row[] = [];
+  for (let s = 0; s <= stage.xs.length - 1; s += FINE_ROW) {
+    if (!keep(s) || !stage.onFineGround(s)) {
+      if (run.length > 1) runs.push(run);
+      run = [];
+      continue;
+    }
+    const p = stage.poseAt(s);
+    const lx = Math.cos(p.heading);
+    const lz = -Math.sin(p.heading);
+    const hw = stage.project(p.x, p.z).width / 2;
+    const row: Row = { s, x: [], y: [], z: [], hw, lip: [0, 0] };
+    for (const [b, f, side] of cols) {
+      const o = b < 0 ? f * hw : side * (hw + b);
+      const x = p.x + lx * o;
+      const z = p.z + lz * o;
+      row.x.push(x);
+      row.z.push(z);
+      row.y.push(stage.heightAt(x, z) - FINE_SINK * smooth(FINE_HOLE - 1.1, FINE_BAND, Math.max(b, 0)));
+    }
+    // The far lip on each side: from the lowest point within FINE_LIP m, out to where the ground levels out. Column m
+    // beyond the edge (FINE_BEYOND[m]; 0 is the road's edge) on the left lies at n - 1 - m, on the right at n + 3 + m.
+    for (const [k, side] of [[0, 1], [1, -1]] as const) {
+      const y = (m: number) => row.y[side > 0 ? n - 1 - m : n + 3 + m]!;
+      let low = 0;
+      for (let m = 1; FINE_BEYOND[m]! <= FINE_LIP; m++) if (y(m) < y(low)) low = m;
+      let m = low;
+      while (FINE_BEYOND[m + 1]! <= FINE_LIP && Math.abs(y(m + 1) - y(m)) / (FINE_BEYOND[m + 1]! - FINE_BEYOND[m]!) > 0.15) m++;
+      row.lip[k] = Math.min(FINE_LIP, Math.max(0.5, FINE_BEYOND[m]!));
+    }
+    run.push(row);
+  }
+  if (run.length > 1) runs.push(run);
+
+  const meshes: THREE.Mesh[] = [];
+  const mat = new FineEdgeMaterial(verge);
+  const c = new THREE.Color();
+  // A mesh per 256 rows (192 m), each starting on the previous one's last row, so the ones out of sight are culled.
+  for (const rows of runs) {
+    for (let r0 = 0; r0 + 1 < rows.length; r0 += 256) {
+      const chunk = rows.slice(r0, r0 + 257);
+      const positions: number[] = [];
+      const colors: number[] = [];
+      const sides: number[] = [];
+      const edges: number[] = [];
+      const lips: number[] = [];
+      const wet: number[] = [];
+      const idx: number[] = [];
+      chunk.forEach((row, r) => {
+        const at = r0 + r;
+        // The lip smoothed over 7 rows, so the earth's edge doesn't zigzag.
+        const near = rows.slice(Math.max(0, at - 3), at + 4);
+        const lip = [0, 1].map((k) => near.reduce((sum, q) => sum + q.lip[k]!, 0) / near.length);
+        cols.forEach(([b, f, sd], k) => {
+          const x = row.x[k]!;
+          const z = row.z[k]!;
+          const hit = stage.withSpurs(stage.project(x, z), x, z);
+          const noise = 0.93 + cellNoise(Math.round(row.s / FINE_ROW), k) * 0.14;
+          // The nearest road's surface (this one or a crossing road), and the ground beside it past the earth.
+          c.setHex(COLORS[hit.surface]!).multiplyScalar(noise);
+          colors.push(c.r, c.g, c.b);
+          c.setHex(forest);
+          const area = stage.areaAt(hit.s, hit.side);
+          if (area && area.lm.kind !== 'lake') c.lerp(new THREE.Color(areaColors[areaKey(area.lm)]!), area.t * smooth(row.hw + 3, row.hw + 7, row.hw + Math.max(b, 0)));
+          c.multiplyScalar(noise);
+          sides.push(c.r, c.g, c.b);
+          // How far past the nearest road's edge, and past the lip on the stage's side.
+          edges.push(hit.d - hit.width / 2);
+          lips.push((b < 0 ? (Math.abs(f) - 1) * row.hw : b) - lip[sd > 0 ? 0 : 1]!);
+          positions.push(x, row.y[k]!, z);
+          wet.push(hit.d < hit.width / 2 ? ROAD_WATER : 0);
+        });
+        if (r === 0) return;
+        const a = (r - 1) * cols.length;
+        const e = r * cols.length;
+        // Left of the travel direction comes first, so this winding faces up.
+        for (let k = 0; k + 1 < cols.length; k++) idx.push(a + k, a + k + 1, e + k, e + k, a + k + 1, e + k + 1);
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geo.setAttribute('side', new THREE.Float32BufferAttribute(sides, 3));
+      geo.setAttribute('edge', new THREE.Float32BufferAttribute(edges, 1));
+      geo.setAttribute('lip', new THREE.Float32BufferAttribute(lips, 1));
+      geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.receiveShadow = true;
+      mesh.name = TILE_NAME;
+      meshes.push(mesh);
+    }
+  }
+  return meshes;
+}
+
 /** Two wheel tracks along the middle of the stage, wandering a little sideways and varying in width and tone. */
 function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh {
   const positions: number[] = [];
@@ -1019,14 +1159,13 @@ function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh {
     const p = stage.poseAt(s);
     const lx = Math.cos(p.heading);
     const lz = -Math.sin(p.heading);
-    const y = stage.ys[i]! + 0.02;
     const drift = 0.25 * Math.sin(s * 0.013 + 1.3) + 0.08 * Math.sin(s * 0.051);
     const half = 0.17 + 0.04 * Math.sin(s * 0.09);
     TRACK[stage.surfaces[i]!]!(c).multiplyScalar(0.95 + r() * 0.1);
     for (const side of [-1, 1]) {
       const mid = drift + side * (0.74 + 0.04 * Math.sin(s * 0.07 + side));
       for (const o of [mid - half, mid + half]) {
-        positions.push(p.x + lx * o, y, p.z + lz * o);
+        positions.push(p.x + lx * o, stage.heightAt(p.x + lx * o, p.z + lz * o) + 0.02, p.z + lz * o);
         colors.push(c.r, c.g, c.b);
         wet.push(TRACK_WATER);
       }
@@ -1067,12 +1206,19 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     super({ vertexColors: true });
   }
 
-  private water() {
+  protected water(): THREE.Node<'float'> {
     return attribute('wet', 'float').mul(wetness);
+  }
+
+  /** The dry ground's colour, or null for the vertex colour. */
+  protected ground(): THREE.Node<'vec3'> | null {
+    return null;
   }
 
   override setupDiffuseColor(builder: THREE.NodeBuilder): void {
     super.setupDiffuseColor(builder);
+    const ground = this.ground();
+    if (ground) diffuseColor.rgb.assign(ground);
     // The whole road is soaked; only the standing water differs between the tracks and the rest.
     // Wet snow stays lighter than wet gravel; the slush gathers in the wheel tracks.
     diffuseColor.rgb.mulAssign(mix(1, mix(WET_DARK, SLUSH_DARK, slush), this.water().div(ROAD_WATER).min(1)));
@@ -1087,6 +1233,43 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     const pool = smoothstep(0.8, 0.83, depth).add(smoothstep(0.95, 0.98, depth)).mul(0.5);
     const sheen = fresnel.mul(max(this.water().mul(0.3), pool.mul(wetness)));
     return super.setupOutput(builder, vec4(mix(outputNode.rgb, skyTone, sheen), outputNode.a));
+  }
+}
+
+/**
+ * The fine edge's ground (buildFineEdge): the vertex colour is the nearest road's surface, `side` the ground beyond
+ * the bare earth. The borders road–earth (`edge`, m past the road's edge) and earth–ground (`lip`, m past the ditch's lip)
+ * wander by a few decimetres in a noise and blend over a few more, with gravel spilt onto the earth and loose gravel
+ * lighter along the road's edge, as on a gravel road rather than an asphalt one. The water follows the frayed edge.
+ */
+class FineEdgeMaterial extends WetMaterial {
+  constructor(private readonly verge: number) {
+    super();
+  }
+
+  /** 0 on the road, 1 off it. */
+  private offRoad(): THREE.Node<'float'> {
+    const p = positionWorld.xz;
+    const fray = mx_noise_float(p.mul(0.7)).mul(0.3).add(mx_noise_float(p.mul(2.3)).mul(0.15)).add(mx_noise_float(p.mul(7)).mul(0.06));
+    return smoothstep(-0.12, 0.22, attribute('edge', 'float').add(fray));
+  }
+
+  protected override water(): THREE.Node<'float'> {
+    return this.offRoad().oneMinus().mul(ROAD_WATER).mul(wetness);
+  }
+
+  protected override ground(): THREE.Node<'vec3'> {
+    const p = positionWorld.xz;
+    const edge = attribute('edge', 'float');
+    const q = p.add(31.7);
+    const fray = mx_noise_float(q.mul(0.5)).mul(0.45).add(mx_noise_float(q.mul(1.9)).mul(0.2)).add(mx_noise_float(q.mul(6)).mul(0.08));
+    const earth = mix(color(this.verge), attribute('side', 'vec3'), smoothstep(-0.25, 0.3, attribute('lip', 'float').add(fray)));
+    // The gravel's tone in broad patches, lighter where it lies loose along the road's edge.
+    const loose = smoothstep(-1.2, -0.2, edge).mul(smoothstep(-0.1, 0.5, mx_noise_float(p.mul(0.9).add(7.3)))).mul(0.14);
+    const road = vertexColor().rgb.mul(loose.add(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.06)).add(1));
+    // A few stones spilt onto the earth, close to the road.
+    const spill = smoothstep(0.5, 0.6, mx_noise_float(p.mul(4))).mul(smoothstep(1, 0, edge));
+    return mix(road, mix(earth, road, spill.mul(0.6)), this.offRoad());
   }
 }
 
