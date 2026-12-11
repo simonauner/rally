@@ -119,8 +119,9 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
     // A corner mostly past the finish is never driven at speed.
     if (a < startS || (a + b) / 2 > finishS) continue;
     const r = 1 / maxK;
-    const grade = GRADE_R.findIndex((g) => r < g) + 1 || 7;
     const turn = Math.abs(wrap(heading(b) - heading(a)));
+    // A short bend too tight to be slight but turning too little to be a corner is called slight, not dropped.
+    const grade = turn < MIN_TURN ? 7 : GRADE_R.findIndex((g) => r < g) + 1 || 7;
     if (turn < (grade === 7 ? MIN_SLIGHT_TURN : MIN_TURN)) continue;
     const long = grade < 7 && b - a > LONG;
     // The grade to turn in at, when the corner tightens: the tightest point lies in the last third and the first third is faster.
