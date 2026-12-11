@@ -985,6 +985,16 @@ const BRENNER_WORKS: Livery = {
   sponsor: { name: 'Bergwerk', fg: '#ffffff', bg: '#d0141c' },
 };
 
+/**
+ * A works car's exhaust and turbo as if fully built: as loud as every class 2 exhaust part together (competition
+ * system, cat, headers and downpipe), the competition system's big tailpipe, and a blow-off valve venting to the air.
+ * Sound and looks only, so the power stays the car's own.
+ */
+const worksExhaust = (make: () => CarParams) => (): CarParams => {
+  const p = make();
+  return { ...p, exhaust: { loud: 1.2, tip: 'race' }, engine: { ...p.engine, turbo: { ...p.engine.turbo!, vents: true } } };
+};
+
 /** The cars you can pick before a stage. */
 export const CARS: CarModel[] = [
   // The two Kvarn 240s wear factory paints that were everyday sights on Swedish roads: red 211 and silver 130.
@@ -1048,28 +1058,28 @@ export const CARS: CarModel[] = [
     blurb: { sv: 'Kantig fyrdörrars turbosedan med stor vinge och tvärställd motor. Tidigt laddtryck och snabb styrning, men tung nos som trycker utåt på gas.', en: 'Boxy four-door turbo saloon with a big wing and a transverse engine. Early boost and quick steering, but a heavy nose that pushes wide on the throttle.' },
   },
   {
-    make: henryGrpA,
+    make: worksExhaust(henryGrpA),
     body: 'henryTurbo4x4',
     paint: HENRY_WORKS.paint,
     livery: () => HENRY_WORKS,
     blurb: { sv: 'Turbosedanen i Grupp A-utförande. Varvar till 7 600 och skickar två tredjedelar av momentet bak, men seg under 3 000 rpm.', en: 'The turbo saloon in Group A trim. Revs to 7,600 and sends two thirds of its torque to the rear, but sluggish below 3,000 rpm.' },
   },
   {
-    make: hoshiGrpA,
+    make: worksExhaust(hoshiGrpA),
     body: 'hoshi4wd',
     paint: HOSHI_WORKS.paint,
     livery: () => HOSHI_WORKS,
     blurb: { sv: 'Turbocoupén i Grupp A-utförande. Enormt mellanregister och tätstegad sexväxlad låda, stabil i fart men trög att vrida in.', en: 'The turbo coupé in Group A trim. Huge mid-range and a close-ratio six-speed, stable at speed but slow to turn in.' },
   },
   {
-    make: volpeTurbo,
+    make: worksExhaust(volpeTurbo),
     body: 'volpeTurbo',
     paint: VOLPE_WORKS.paint,
     livery: () => VOLPE_WORKS,
     blurb: { sv: 'Kantig italiensk halvkombi i Grupp A-utförande, med kort hjulbas och mer moment bak. Varvvillig och vrider sig villigt, men nervös på krön.', en: 'Boxy Italian hatchback in Group A trim, with a short wheelbase and more torque to the rear. Rev-happy and turns in willingly, but nervous over crests.' },
   },
   {
-    make: brenner5t,
+    make: worksExhaust(brenner5t),
     body: 'brenner5t',
     paint: BRENNER_WORKS.paint,
     livery: () => BRENNER_WORKS,
