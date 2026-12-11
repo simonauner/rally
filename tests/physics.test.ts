@@ -569,6 +569,18 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('crowd: cheers near the crest only', levels.join() === '1,0.5,0,0', levels.join(' · '));
 }
 
+// A corner that tightens is called by its entry grade, but keeps the tightest grade for when it is called; bridges are called.
+{
+  const notesOn = (n: string) => {
+    const stage = new Stage(STAGES.find((d) => d.name === n)!);
+    return generateNotes(stage, START_S, stage.finish);
+  };
+  const tightens = notesOn('Grinsbol').filter((n) => / stramar till /.test(n.speech.sv));
+  const consistent = tightens.every((n) => new RegExp(`^[VH](\\d)›${n.grade}`).test(n.label.sv) && Number(n.label.sv[1]) > n.grade! && / tightens into /.test(n.speech.en));
+  const bridges = notesOn('Larssäter').filter((n) => n.kind === 'bridge');
+  check('pacenotes: tightens and bridges', tightens.length > 0 && consistent && bridges.length === 1 && bridges[0]!.speech.en.startsWith('over bridge'), `${tightens.map((n) => n.label.sv).join(', ')} · ${bridges.map((n) => n.speech.sv).join(', ')}`);
+}
+
 // Real forest: the same spot in the world gets the same density, tree height and species shares driven forwards, backwards and as part of the whole stage.
 {
   const byName = (n: string) => new Stage([...STAGES, ...FULL_STAGES].find((d) => d.name === n)!);

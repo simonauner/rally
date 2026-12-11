@@ -243,7 +243,7 @@ export class Hud {
 
   /** Read-out notes ahead of the car, nearest first. */
   updateNotes(notes: PaceNote[], missingVoice: boolean) {
-    const icon = (n: PaceNote) => (n.kind === 'corner' ? (n.dir! > 0 ? TURN_LEFT : TURN_RIGHT) : n.kind === 'crest' ? '⌒' : n.kind === 'finish' ? FINISH : '▦');
+    const icon = (n: PaceNote) => (n.kind === 'corner' ? (n.dir! > 0 ? TURN_LEFT : TURN_RIGHT) : n.kind === 'crest' ? '⌒' : n.kind === 'bridge' ? '═' : n.kind === 'finish' ? FINISH : '▦');
     const html = notes
       .slice(0, 3)
       .map((n, i) => `<div class="${i === 0 ? 'now' : ''} ${n.grade ? `g${n.grade}` : ''}"><span class="icon">${icon(n)}</span> ${n.label[lang]}</div>`)

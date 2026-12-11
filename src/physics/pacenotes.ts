@@ -4,7 +4,7 @@ import type { SurfaceId } from './surfaces';
 /** The languages of the notes, and of the UI (i18n.ts). */
 export type Lang = 'sv' | 'en';
 
-export type NoteKind = 'corner' | 'crest' | 'surface' | 'finish';
+export type NoteKind = 'corner' | 'crest' | 'bridge' | 'surface' | 'finish';
 
 export interface PaceNote {
   kind: NoteKind;
@@ -17,7 +17,7 @@ export interface PaceNote {
   label: Record<Lang, string>;
   /** 1 = left, -1 = right (corners only). */
   dir?: number;
-  /** 1 = tightest, 6 = fastest, 7 = slight: flat out, but not at top speed on gravel (corners only). */
+  /** 1 = tightest, 6 = fastest, 7 = slight: flat out, but not at top speed on gravel (corners only). The tightest part, also when it tightens. */
   grade?: number;
 }
 
@@ -34,6 +34,8 @@ const MIN_TURN = 0.3;
 const MIN_SLIGHT_TURN = 0.14;
 const MERGE_GAP = 12;
 const LONG = 70;
+/** A corner at least this long (m) whose tightest point is in its last third is called by its entry, "tightens into" the tightest grade. */
+const TIGHTENS_MIN = 30;
 const CREST_SPAN = 15;
 const CREST_DROP = 0.5;
 /** How close (m) to a surface change a crossing road must join for it to count as a junction. */
@@ -48,7 +50,9 @@ const WORDS = {
     grades: ['', 'ett', 'två', 'tre', 'fyra', 'fem', 'sex'],
     slight: (dir: string) => `lätt ${dir}`,
     long: 'lång',
+    tightens: 'stramar till',
     crest: 'krön',
+    bridge: 'bro',
     junction: 'korsning',
     finish: 'mål',
     surfaces: { gravel: 'grus', asphalt: 'asfalt', mud: 'lera', snow: 'snö', water: 'vatten' } as Record<SurfaceId, string>,
@@ -62,7 +66,9 @@ const WORDS = {
     grades: ['', 'one', 'two', 'three', 'four', 'five', 'six'],
     slight: (dir: string) => `slight ${dir}`,
     long: 'long',
+    tightens: 'tightens into',
     crest: 'crest',
+    bridge: 'over bridge',
     junction: 'junction',
     finish: 'finish',
     surfaces: { gravel: 'gravel', asphalt: 'tarmac', mud: 'mud', snow: 'snow', water: 'water' } as Record<SurfaceId, string>,
@@ -74,7 +80,7 @@ const speak = (f: (w: (typeof WORDS)['sv']) => string): Record<Lang, string> => 
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** Derives notes from the stage geometry: corners, crests, surface changes, junctions and the finish. */
+/** Derives notes from the stage geometry and map data: corners (and where they tighten), crests, bridges, surface changes, junctions and the finish. */
 export function generateNotes(stage: Stage, startS: number, finishS: number): PaceNote[] {
   // The stage is sampled once per metre, so the sample index equals the distance.
   const n = stage.xs.length;
@@ -111,14 +117,27 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
     const turn = Math.abs(wrap(heading(b) - heading(a)));
     if (turn < (grade === 7 ? MIN_SLIGHT_TURN : MIN_TURN)) continue;
     const long = grade < 7 && b - a > LONG;
+    // The grade to turn in at, when the corner tightens: the tightest point lies in the last third and the first third is faster.
+    let entry = grade;
+    if (grade < 7 && b - a >= TIGHTENS_MIN) {
+      const third = Math.floor((b - a) / 3);
+      let tightest = a;
+      for (let i = a; i <= b; i++) if (Math.abs(k[i]!) > Math.abs(k[tightest]!)) tightest = i;
+      let entryK = 0;
+      for (let i = a; i <= a + third; i++) entryK = Math.max(entryK, Math.abs(k[i]!));
+      if (tightest > b - third) entry = GRADE_R.findIndex((g) => 1 / entryK < g) + 1 || 6;
+    }
+    const tightens = entry > grade;
     notes.push({
       kind: 'corner',
       s: a,
       end: b,
       dir,
       grade,
-      speech: speak((w) => (grade === 7 ? w.slight(dir > 0 ? w.left : w.right) : `${dir > 0 ? w.left : w.right} ${w.grades[grade]}${long ? ` ${w.long}` : ''}`)),
-      label: speak((w) => (grade === 7 ? w.slight(dir > 0 ? w.leftShort : w.rightShort) : `${dir > 0 ? w.leftShort : w.rightShort}${grade}${long ? ` ${w.long}` : ''}`)),
+      speech: speak((w) =>
+        grade === 7 ? w.slight(dir > 0 ? w.left : w.right) : `${dir > 0 ? w.left : w.right} ${w.grades[entry]}${long ? ` ${w.long}` : ''}${tightens ? `, ${w.tightens} ${w.grades[grade]}` : ''}`,
+      ),
+      label: speak((w) => (grade === 7 ? w.slight(dir > 0 ? w.leftShort : w.rightShort) : `${dir > 0 ? w.leftShort : w.rightShort}${entry}${tightens ? `›${grade}` : ''}${long ? ` ${w.long}` : ''}`)),
     });
   }
 
@@ -130,6 +149,12 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
       notes.push({ kind: 'crest', s: i - 5, end: i + 5, speech: speak((w) => w.crest), label: speak((w) => w.crest) });
       lastCrest = i;
     }
+  }
+
+  // Bridges over streams and railways: the road is narrow between the rails, and a crest often hides it.
+  for (const lm of stage.landmarks) {
+    if ((lm.kind !== 'bridge' && lm.kind !== 'railway') || lm.from < startS || lm.from > finishS) continue;
+    notes.push({ kind: 'bridge', s: lm.from - 7, end: lm.from + 7, speech: speak((w) => w.bridge), label: speak((w) => w.bridge) });
   }
 
   // Surface changes; where a crossing road joins, the stage turns onto a new road at a junction.
