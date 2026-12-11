@@ -138,6 +138,28 @@ export function collide(car: Car, world: World, dt: number) {
   }
 }
 
+/** Trunks per square of TRUNK_CELL m, so a step only looks at the trees around the car, not a stage's tens of thousands. */
+const TRUNK_CELL = 8;
+const trunkGrids = new WeakMap<World, { count: number; cells: Map<number, number[]> }>();
+const cellKey = (i: number, j: number) => (i + 32768) * 65536 + j + 32768;
+
+/** The indices in world.trunks by square, rebuilt when trunks are added or removed. */
+function trunkGrid(world: World): Map<number, number[]> {
+  let g = trunkGrids.get(world);
+  // shortcut: a list changed without changing its length (trunks moved or swapped) keeps the old grid; rebuild then.
+  if (g?.count !== world.trunks.length) {
+    g = { count: world.trunks.length, cells: new Map() };
+    for (const [k, t] of world.trunks.entries()) {
+      const key = cellKey(Math.floor(t.x / TRUNK_CELL), Math.floor(t.z / TRUNK_CELL));
+      let cell = g.cells.get(key);
+      if (!cell) g.cells.set(key, (cell = []));
+      cell.push(k);
+    }
+    trunkGrids.set(world, g);
+  }
+  return g.cells;
+}
+
 /**
  * Tree trunks against the body seen from above as a rectangle. The trunks are narrower than the spacing
  * between the collision points, so the points alone are not enough.
@@ -147,7 +169,12 @@ function collideTrunks(car: Car, world: World, contacts: Contact[]) {
   const cz = b.centerZ ?? 0;
   const reach = Math.hypot(b.halfX, b.halfZ + Math.abs(cz)) + 1;
   const inv = tmpQ.copy(car.quat).invert();
-  for (const t of world.trunks) {
+  const grid = trunkGrid(world);
+  const near: number[] = [];
+  for (let i = Math.floor((car.pos.x - reach) / TRUNK_CELL); i <= Math.floor((car.pos.x + reach) / TRUNK_CELL); i++)
+    for (let j = Math.floor((car.pos.z - reach) / TRUNK_CELL); j <= Math.floor((car.pos.z + reach) / TRUNK_CELL); j++) near.push(...(grid.get(cellKey(i, j)) ?? []));
+  // In the list's order, as when every trunk was looked at: the contacts come in the same order.
+  for (const t of near.sort((a, b) => a - b).map((k) => world.trunks[k]!)) {
     if (t.broken || Math.abs(t.x - car.pos.x) > reach || Math.abs(t.z - car.pos.z) > reach) continue;
     // A low obstacle stops only a car whose underbody is below its top; one flying over it passes.
     if (t.top !== undefined && car.pos.y + b.bottomY > t.y + t.top) continue;
