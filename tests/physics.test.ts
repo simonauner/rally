@@ -594,6 +594,9 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   overCaller.seek(crestNotes[crestAt]!.s - 200);
   const overCalled = overCaller.update(crestNotes[crestAt]!.s - 39, 10);
   check('pacenotes: a bend just over a crest is called with it', crestAt >= 0 && over?.kind === 'corner' && over.dir === -1 && !!over.linked && overCalled.includes(over), `${crestNotes[crestAt]?.speech.sv}, ${over?.speech.sv} · called ${overCalled.length} at once`);
+  // A slight bend with a short part tighter than a corner's radius is still called: Vikmanstorp's 21° right bend after its crest at 2688 m.
+  const hidden = notesOn('Vikmanstorp').find((n) => n.kind === 'corner' && n.s <= 2688 + 80 && n.end >= 2688);
+  check('pacenotes: a slight bend with a short tight part is called', hidden?.dir === -1, hidden ? `${hidden.speech.sv} at ${hidden.s}–${hidden.end} m` : 'missing');
 }
 
 // Real forest: the same spot in the world gets the same density, tree height and species shares driven forwards, backwards and as part of the whole stage.

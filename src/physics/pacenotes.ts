@@ -115,9 +115,11 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
     }
     return groups;
   };
-  // Slight bends are found separately, so they never change the extent of a real corner.
-  const slight = bends(SLIGHT_R).filter((g) => g.maxK < 1 / STRAIGHT_R);
-  for (const { a, b, dir, maxK } of [...bends(STRAIGHT_R), ...slight]) {
+  // Slight bends are found separately, so they never change the extent of a real corner, and only where no corner is called:
+  // one may hold a short part tighter than a corner's radius that turns too little to be called itself.
+  const corners = bends(STRAIGHT_R).map((g) => ({ ...g, slight: false }));
+  for (const { a, b, dir, maxK, slight } of [...corners, ...bends(SLIGHT_R).map((g) => ({ ...g, slight: true }))]) {
+    if (slight && notes.some((x) => x.s <= b && x.end >= a)) continue;
     // A corner mostly past the finish is never driven at speed.
     if (a < startS || (a + b) / 2 > finishS) continue;
     const r = 1 / maxK;
