@@ -342,6 +342,8 @@ mud flaps (`flap…`), one tail pipe and white ten-spoke rims. `kaze18r.blend` i
 - **Fixed step at 240 Hz**, fully separate from rendering.
 - **The wheel is solved semi-implicitly** (Rosenbrock). Otherwise the tyre force becomes unstable at low speed.
 - The tyre force depends on longitudinal and lateral slip, wheel load (load sensitivity) and surface × tyre type.
+- Bulldozing on gravel, mud and snow (`bulldoze` in `surfaces.ts`): past the grip peak a sliding tyre pushes the surface
+  ahead of it and gets force back against its slip, so a slide leans on the gravel and a locked car stops sooner.
 - Suspension: spring, separate bump/rebound damping, anti-roll bars, bump stops.
 - Drivetrain: the clutch slips at launch, the engine's inertia is reflected to the wheels, differential with lock and preload.
 - Damage: collisions give impulses per contact point. The panels dent (vertex displacement on the body),

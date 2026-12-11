@@ -14,6 +14,8 @@ export interface TyreOut {
 }
 
 const NOMINAL_LOAD = 3000;
+/** Slip speed (m/s) under which bulldozing fades out, so it holds a car still without flipping sign. */
+const BULLDOZE_V = 0.5;
 
 export function tyreForce(
   kappa: number,
@@ -21,6 +23,8 @@ export function tyreForce(
   fz: number,
   surface: SurfaceParams,
   mu: number,
+  /** The speed kappa and tanAlpha are divided by: slip velocity = vRef * (kappa, tanAlpha). */
+  vRef: number,
   out: TyreOut,
 ): TyreOut {
   if (fz <= 0) {
@@ -47,5 +51,13 @@ export function tyreForce(
   out.fx = (f * sx) / s;
   out.fy = (-f * sy) / s;
   out.usage = g;
+  if (surface.bulldoze && s > 1) {
+    // Squared so it is negligible just past the peak, where ABS and normal cornering keep the tyre.
+    const e = Math.min(1, (s - 1) / 2) ** 2;
+    const h = Math.hypot(kappa, tanAlpha);
+    const fb = (surface.bulldoze * fz * e * Math.min(1, (vRef * h) / BULLDOZE_V)) / h;
+    out.fx += fb * kappa;
+    out.fy -= fb * tanAlpha;
+  }
   return out;
 }

@@ -602,7 +602,7 @@ export class Car {
 
       const fxAt = (om: number) => {
         const kappa = (om * R - vx) / den;
-        return tyreForce(kappa, tanA, fz, sp, mu, out).fx;
+        return tyreForce(kappa, tanA, fz, sp, mu, den, out).fx;
       };
       const om0 = w.omega;
       const fx0 = fxAt(om0);
@@ -618,7 +618,7 @@ export class Car {
       w.spin += om * dt;
 
       const kappa = (om * R - vx) / den;
-      tyreForce(kappa, tanA, fz, sp, mu, out);
+      tyreForce(kappa, tanA, fz, sp, mu, den, out);
       let fy = out.fy;
       const maxFy = ((fz / G) * Math.abs(vy)) / dt * 0.5;
       if (Math.abs(fy) > maxFy) fy = Math.sign(fy) * maxFy;

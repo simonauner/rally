@@ -16,13 +16,18 @@ export interface SurfaceParams {
   rolling: number;
   /** Deep loose snow: resistance to ground-plane velocity, per N of wheel load and m/s. Also slows a locked car. */
   sink?: number;
+  /**
+   * Loose surface only: a sliding tyre pushes the surface ahead of it and is pushed back ("bulldozing"). Force per N of
+   * wheel load at full effect, against the wheel's slip velocity. Starts past the grip peak, full at three times its slip.
+   */
+  bulldoze?: number;
 }
 
 export const SURFACES: Record<SurfaceId, SurfaceParams> = {
   asphalt: { id: 'asphalt', name: 'Asfalt', peakSlipRatio: 0.11, peakTanSlipAngle: 0.15, curveC: 1.35, rolling: 0.012 },
-  gravel: { id: 'gravel', name: 'Grus', peakSlipRatio: 0.18, peakTanSlipAngle: 0.22, curveC: 1.45, rolling: 0.035 },
-  mud: { id: 'mud', name: 'Lera', peakSlipRatio: 0.22, peakTanSlipAngle: 0.28, curveC: 1.5, rolling: 0.07 },
-  snow: { id: 'snow', name: 'Snö', peakSlipRatio: 0.15, peakTanSlipAngle: 0.2, curveC: 1.4, rolling: 0.03 },
+  gravel: { id: 'gravel', name: 'Grus', peakSlipRatio: 0.18, peakTanSlipAngle: 0.22, curveC: 1.45, rolling: 0.035, bulldoze: 0.12 },
+  mud: { id: 'mud', name: 'Lera', peakSlipRatio: 0.22, peakTanSlipAngle: 0.28, curveC: 1.5, rolling: 0.07, bulldoze: 0.15 },
+  snow: { id: 'snow', name: 'Snö', peakSlipRatio: 0.15, peakTanSlipAngle: 0.2, curveC: 1.4, rolling: 0.03, bulldoze: 0.06 },
   // Loose snow in the banks along winter roads: the wheels dig in and slow the car.
   snowbank: { id: 'snowbank', name: 'Snövall', peakSlipRatio: 0.25, peakTanSlipAngle: 0.3, curveC: 1.6, rolling: 0.35, sink: 0.04 },
   // Water splash: shallow water over a stone bed. The water slows the car, but less than the snowbanks.

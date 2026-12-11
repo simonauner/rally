@@ -14,6 +14,7 @@ import { generateNotes, NoteCaller, type PaceNote } from '../src/physics/pacenot
 import { StageTimer } from '../src/physics/timing';
 import { World } from '../src/physics/world';
 import { carSpecs, FlatWorld } from '../src/physics/specs';
+import { SURFACES } from '../src/physics/surfaces';
 import { recordValid } from '../src/records';
 import { DT, idle, makeCar, run } from './sim';
 
@@ -221,26 +222,45 @@ for (const [surface, tyre, lo, hi] of [
 // 5a1c. A slide logged from a real keyboard drive, no assists: at 67 km/h in third on full throttle a flick right, then the
 // keys let go and the throttle lifted for a moment, then full countersteer on full throttle. With the hands loose the
 // caster turns the front wheels into the countersteer, so the slide holds at about 30° instead of spinning.
-{
-  const keys = (parts: [number, number][]) => parts.flatMap(([v, n]) => Array<number>(n).fill(v));
+const keys = (parts: [number, number][]) => parts.flatMap(([v, n]) => Array<number>(n).fill(v));
+const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   const steer = [...keys([[0, 11]]), -0.18, -0.35, -0.53, -0.7, -0.88, ...keys([[-1, 15]]), -0.87, -0.75, -0.62, -0.5, -0.38, -0.25, -0.12, ...keys([[0, 13]]), 0.09, 0.21, 0.33, 0.46, 0.59, 0.71, 0.84, 0.96, ...keys([[1, 40]])];
   const throttle = [...keys([[1, 38]]), 0.78, 0.55, 0.33, 0.1, 0, 0, 0.07, 0.17, 0.26, 0.37, 0.47, 0.57, 0.67, 0.77, 0.87, 0.96, ...keys([[1, 45]])];
-  const car = makeCar(new FlatWorld('gravel'), 'gravel');
+  const car = makeCar(new FlatWorld(surface), surface === 'gravel' ? 'gravel' : 'tarmac');
   car.reset(0, 0, 0, 18.7);
   car.vel.x = 18.7 * Math.tan(-0.113);
   car.angVel.y = 0.458;
   car.drivetrain.gear = 3;
   car.assists.steerAssist = 0;
   car.assists.tc = false;
-  let max = 0;
+  let maxSlip = 0;
+  let maxYaw = 0;
   // The log's keys come 25 ms apart.
   run(car, 2.5, (t) => {
     const k = Math.floor(t / 0.025);
     return { ...idle, steer: steer[k] ?? 1, throttle: throttle[k] ?? 1 };
   }, (t) => {
-    if (t > 1) max = Math.max(max, (Math.abs(Math.atan2(car.lateralSpeed, Math.abs(car.forwardSpeed))) * 180) / Math.PI);
+    if (t > 1) maxSlip = Math.max(maxSlip, (Math.abs(Math.atan2(car.lateralSpeed, Math.abs(car.forwardSpeed))) * 180) / Math.PI);
+    maxYaw = Math.max(maxYaw, Math.abs(car.angVel.y));
   });
-  check('logged keyboard slide is caught', max < 45, `tail out at most ${max.toFixed(0)}° (expected < 45)`);
+  return { maxSlip, maxYaw };
+};
+{
+  const { maxSlip } = loggedSlide('gravel');
+  check('logged keyboard slide is caught', maxSlip < 45, `tail out at most ${maxSlip.toFixed(0)}° (expected < 45)`);
+}
+
+// 5a1c2. Bulldozing: the same logged slide with the loose surfaces' bulldozing turned off. On gravel the sliding tyres
+// push the gravel and lean on it, so the slide is smaller; asphalt has none, so it drives the same.
+{
+  const saved = Object.values(SURFACES).map((sp) => [sp, sp.bulldoze] as const);
+  const on = { gravel: loggedSlide('gravel'), asphalt: loggedSlide('asphalt') };
+  for (const [sp] of saved) sp.bulldoze = undefined;
+  const off = { gravel: loggedSlide('gravel'), asphalt: loggedSlide('asphalt') };
+  for (const [sp, b] of saved) sp.bulldoze = b;
+  const f = (r: { maxSlip: number; maxYaw: number }) => `${r.maxSlip.toFixed(1)}°, ${r.maxYaw.toFixed(2)} rad/s`;
+  check('bulldozing: a gravel slide leans on the gravel', on.gravel.maxSlip < off.gravel.maxSlip - 1, `on ${f(on.gravel)}, off ${f(off.gravel)} (expected a smaller slide)`);
+  check('bulldozing: asphalt is unchanged', on.asphalt.maxSlip === off.asphalt.maxSlip && on.asphalt.maxYaw === off.asphalt.maxYaw, `on ${f(on.asphalt)}, off ${f(off.asphalt)}`);
 }
 
 // 5a1d. In a 30° slide at 55 km/h, holding the countersteer key must turn the front wheels to where the front axle is
@@ -264,7 +284,6 @@ for (const [surface, tyre, lo, hi] of [
 // throttle lifted and back to full, then the keys let go. The throttle key's spin limit keeps the rear wheels from
 // spinning away the side grip, so the caster can catch it.
 {
-  const keys = (parts: [number, number][]) => parts.flatMap(([v, n]) => Array<number>(n).fill(v));
   const steer = [...keys([[1, 53]]), 0.94, 0.77, 0.59, 0.42, 0.24, 0.36, 0.49, 0.61, 0.74, 0.87, 0.99, ...keys([[1, 13]]), 0.95, 0.77, 0.59, 0.42, 0.24, 0.07, ...keys([[0, 22]]), 0.12, 0.25, 0.37, 0.5, 0.62, 0.45, 0.27, 0.1, 0];
   const throttle = [0.37, 0.47, 0.57, 0.67, 0.77, 0.87, 0.97, ...keys([[1, 19]]), 0.93, 0.7, 0.48, 0.25, 0.03, ...keys([[0, 13]]), 0.07, 0.17, 0.27, 0.37, 0.47, 0.56, 0.67, 0.77, 0.87, 0.97];
   const replay = (spinLimit: number) => {
@@ -376,7 +395,6 @@ for (const [surface, tyre, lo, hi] of [
   car.assists.steerAssist = 0;
   car.assists.tc = false;
   car.assists.spinLimit = KEY_SPIN_LIMIT;
-  const keys = (parts: [number, number][]) => parts.flatMap(([v, n]) => Array<number>(n).fill(v));
   const steer = [...keys([[0, 6]]), -0.02, -0.09, -0.16, -0.23, -0.3, -0.37, -0.44, -0.51, -0.58, -0.65, -0.72, -0.78, -0.85, -0.92, -0.99, ...keys([[-1, 13]]), -0.82, -0.65, -0.47, -0.3, -0.12, ...keys([[0, 20]]), 0.07, 0.14, 0.21, 0.29, 0.36, 0.43, 0.5, 0.58, 0.65, 0.72, 0.8, 0.87, 0.94, ...keys([[1, 12]])];
   let max = 0;
   // The log's keys come 25 ms apart.
