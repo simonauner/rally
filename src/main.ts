@@ -496,10 +496,13 @@ async function main() {
   // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
   const lightning = weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
   outlineColor.value.setHex(light.outline);
-  if (light.bloom > 0 && !lite) {
+  // Daytime rain is grey enough that the lamps are lit and glow out into the picture as at dawn.
+  const rainLamps = weather === 'rain' && !light.headlights;
+  const lampBloom = rainLamps ? LIGHTS.dawn.bloom : light.bloom;
+  if (lampBloom > 0 && !lite) {
     // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
     outlinePass.setMRT(mrt({ output, emissive }));
-    pipeline.outputNode = finish(outlinePass.getTextureNode('output').add(bloom(outlinePass.getTextureNode('emissive'), light.bloom, 0.5, 0)));
+    pipeline.outputNode = finish(outlinePass.getTextureNode('output').add(bloom(outlinePass.getTextureNode('emissive'), lampBloom, 0.5, 0)));
     pipeline.needsUpdate = true;
   }
   const barriers = new Barriers(stage);
@@ -1227,7 +1230,7 @@ async function main() {
     perf?.lap(t('scen', 'scene'));
     sun.position.set(car.pos.x + light.sunOffset[0], car.pos.y + light.sunOffset[1], car.pos.z + light.sunOffset[2]);
     headlights?.update(car);
-    carMesh.setLamps(!!headlights, car.lamps, input.brake > 0.05);
+    carMesh.setLamps(!!headlights || rainLamps, car.lamps, input.brake > 0.05);
     sun.target.position.copy(car.pos);
     hud.update(car, input, CAMERAS[camMode]!);
     hud.showDrivingHud(!finishShown);
