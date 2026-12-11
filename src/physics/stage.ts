@@ -52,7 +52,7 @@ import { GROUND_BAND, GROUND_FAR_BAND } from './real/ground';
 import { ROADSIDE } from './real/roadside';
 import { HAZARDS } from './real/hazards';
 import { STAGE_LENGTHS } from './real/lengths';
-import { groundOf, hasGround, type GroundPart } from './ground';
+import { fineGroundOf, groundOf, hasGround, type FineGround, type GroundPart } from './ground';
 import { mix, rng } from './rng';
 import { TREE_TOP, World, type Trunk } from './world';
 
@@ -240,6 +240,9 @@ const CLEAR_CELL = 64;
 export const STAGE_CORRIDOR = 45;
 /** The coarse scenery inside the corridor sinks this far, so it passes under the corridor's edge without poking through. */
 const RING_SINK = 2.5;
+/** The steepest the road leans across on fine ground (m per m), and how far beyond its edge that ground eases in (m). */
+const FINE_TILT_MAX = 0.05;
+const FINE_EDGE = 1.5;
 /** Height of the snowbanks above the road on winter stages (m). */
 export const SNOWBANK_HEIGHT = 0.7;
 /** Where a ploughed bank starts to hold a car back (m from the road edge) and how thick it is. A harder hit goes through it. */
@@ -308,6 +311,12 @@ export class Stage extends World {
   private clearings = new Map<number, { x: number; z: number; r: number }[]>();
   /** The real ground's height at (x, z), `d` m from the road, or null where the stage has none. */
   private readonly realGround: (x: number, z: number, d: number, s: number) => number | null;
+  /** The road and its ditches at the model's resolution, where the stage has them (real/ground.ts, fine). */
+  private readonly fineGround: FineGround | null;
+  /** Per road sample, how far the stage's road lies above the fine ground's on the centre line. */
+  private readonly fineLift: Float32Array | null;
+  /** Per road sample, the road's slope across (m per m, up to the left) from the fine ground: smoothed along, capped. */
+  private readonly fineTilt: Float32Array | null;
   /** Barriers across the crossing roads, one per road. Local x runs across the road. */
   readonly barriers: { x: number; z: number; y: number; yaw: number; halfWidth: number }[];
   /** Edge posts every 25 metres on both sides of the road, foot on the ground; s is the distance along the stage. */
@@ -408,6 +417,7 @@ export class Stage extends World {
       return { ...sp, points: [on, ...sp.points] };
     });
     this.realGround = def.ground ? groundOf(def.ground) : () => null;
+    this.fineGround = def.ground ? fineGroundOf(def.ground) : null;
     // The made-up straight past the finish (withRunout) leaves the map's road: on the real ground it follows the
     // ground's rise and fall from where the real road ends, instead of cutting through hills at one height.
     const end = Math.round((this.length - RUNOUT_EXTRA) / SAMPLE_STEP);
@@ -417,6 +427,13 @@ export class Stage extends World {
         const g = this.realGround(this.xs[i]!, this.zs[i]!, 0, i * SAMPLE_STEP);
         if (g !== null) this.ys[i] = this.ys[end]! + g - base;
       }
+    this.fineLift =
+      this.fineGround &&
+      Float32Array.from(this.ys, (y, i) => {
+        const g = this.fineGround!.at(this.xs[i]!, this.zs[i]!, i * SAMPLE_STEP);
+        return Number.isNaN(g) ? 0 : y - g;
+      });
+    this.fineTilt = this.fineGround && this.tiltOf(this.fineGround);
     for (const h of def.houses ?? []) this.addClearing(h.x, h.z, Math.hypot(h.hl, h.hd) + 6);
     this.landmarks = def.landmarks ?? [];
     this.area = [new Int16Array(xs.length).fill(-1), new Int16Array(xs.length).fill(-1)];
@@ -866,10 +883,42 @@ export class Stage extends World {
     return h;
   }
 
+  /**
+   * The road's slope across at each sample from the fine ground's middle 4 m (least squares), averaged over 21 m along
+   * the road and capped at FINE_TILT_MAX, so the road is a smooth plane: the scan's bumps and the bank where the map's
+   * road runs off the real one don't reach it.
+   */
+  private tiltOf(fine: FineGround): Float32Array {
+    const n = this.xs.length;
+    const raw = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 1);
+      const b = Math.min(n - 1, i + 1);
+      const ex = this.xs[b]! - this.xs[a]!;
+      const ez = this.zs[b]! - this.zs[a]!;
+      const l = Math.hypot(ex, ez) || 1;
+      let sum = 0;
+      for (const o of [-2, -1, 1, 2]) sum += o * fine.at(this.xs[i]! + (ez / l) * o, this.zs[i]! - (ex / l) * o, i * SAMPLE_STEP);
+      raw[i] = Number.isNaN(sum) ? 0 : sum / 10;
+    }
+    return raw.map((_, i) => {
+      let sum = 0;
+      let count = 0;
+      for (let k = Math.max(0, i - 10); k <= Math.min(n - 1, i + 10); k++, count++) sum += raw[k]!;
+      return Math.min(FINE_TILT_MAX, Math.max(-FINE_TILT_MAX, sum / count));
+    });
+  }
+
+  /** Whether the road s m along the stage has fine ground beside it (render/stage.ts draws its edges sharp there). */
+  onFineGround(s: number): boolean {
+    return !!this.fineGround && this.fineGround.weight(s) > 0;
+  }
+
   override heightAt(x: number, z: number): number {
     const stage = this.project(x, z);
     const stageD = stage.d;
     const stageS = stage.s;
+    const stageSide = stage.side;
     const area = this.landmarks.length ? this.areaAt(stage.s, stage.side) : null;
     const stageHw = stage.width / 2;
     const nearY = stage.roadY;
@@ -889,6 +938,24 @@ export class Stage extends World {
     const real = this.realGround(x, z, stageD, stageS);
     const hills = real === null ? smooth(hw + 4, hw + 30, d) * terrainHills(x, z) : 0;
     let h = real === null ? roadY + edge + bank + hills : roadY + (real - roadY) * smooth(stageHw + 1.5, stageHw + 22, stageD) + edge;
+    // The fine ground replaces the made-up ditch and the easing: the ground 8 m beyond the road's edge as the model has it
+    // (it lies on the road to within decimetres), lifted onto the stage's road, which keeps its own rise and fall (the
+    // model's can step metres where the gradient is capped); then the real ground, unflattened. The road itself is a plane
+    // tilted across as the fine ground's (fineTilt), and the ground beside it starts at its edge, over FINE_EDGE m.
+    // shortcut: the model has no bridges, so a stage with one would get the stream across the road; mask bridges before
+    // giving such a stage fine ground.
+    const fineW = real === null || !this.fineGround ? 0 : this.fineGround.weight(stageS);
+    if (fineW > 0) {
+      const y = this.fineGround!.at(x, z, stageS);
+      const k = Math.min(this.xs.length - 1, Math.max(0, stageS / SAMPLE_STEP));
+      const k0 = Math.min(this.xs.length - 2, Math.floor(k));
+      const at = (a: Float32Array) => a[k0]! + (a[k0 + 1]! - a[k0]!) * (k - k0);
+      const lifted = y + at(this.fineLift!) * (1 - smooth(stageHw, stageHw + 8, stageD));
+      const ground = Number.isNaN(y) ? real! : lifted + (real! - lifted) * smooth(stageHw + 6, stageHw + 8, stageD);
+      // On the stage's road the tilted plane; a crossing road keeps its height from above.
+      const road = d < stageD ? h : nearY + at(this.fineTilt!) * stageSide * stageD;
+      h += (road + (ground - road) * smooth(hw, hw + FINE_EDGE, d) - h) * fineW;
+    }
     if (area) {
       // Fields, farmyards and bogs are flatter than the forest (clear-cuts keep their hills); the lake bed lies below the water surface out to
       // the horizon, with a long shore so there is no steep edge.
