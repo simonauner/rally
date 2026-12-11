@@ -50,6 +50,7 @@ import { FOREST, FOREST_MAX_HEIGHT, FOREST_OFFSETS, FOREST_STEP } from './real/f
 import { LANDMARKS } from './real/landmarks';
 import { GROUND_BAND, GROUND_FAR_BAND } from './real/ground';
 import { ROADSIDE } from './real/roadside';
+import { HAZARDS } from './real/hazards';
 import { STAGE_LENGTHS } from './real/lengths';
 import { groundOf, hasGround, type GroundPart } from './ground';
 import { rng } from './rng';
@@ -78,19 +79,35 @@ export interface Landmark {
   to: number;
 }
 
-/** Houses, barns, sheds, posts, rails and bales along the stage. They collide; drawn by the renderer. */
+/** Houses, barns, sheds, posts, rails, bales, rocks and stumps along the stage. They collide; drawn by the renderer. */
 export interface Prop {
-  kind: 'house' | 'barn' | 'shed' | 'pylon' | 'rail' | 'bale' | 'fence';
+  kind: 'house' | 'barn' | 'shed' | 'pylon' | 'rail' | 'bale' | 'fence' | 'rock' | 'stump';
   x: number;
   z: number;
   y: number;
-  /** A fence post's collision post, which Barriers knocks down on a hard hit. */
+  /** A fence post's collision post, which Barriers knocks down on a hard hit; a rock's or stump's, which also gives its size. */
   trunk?: Trunk;
+  /** Placed by hand (real/hazards.ts): a bale so placed is drawn apart from the field's, for the obstacle editor. */
+  drawn?: boolean;
   /** Rotation about y (rad). Made-up houses stand at 0 or 90° in an axis-aligned collision box; real ones at any angle. */
   yaw: number;
   /** A real building's half length (along its local x) and half depth; made-up ones have HOUSE_SIZE. */
   hl?: number;
   hd?: number;
+}
+
+/** A rock (kind 0), a stump (1) or a silage bale (2) drawn by hand where cutting a corner would pay (real/hazards.ts): [x, z, kind]. */
+export type Hazard = [number, number, number];
+
+/**
+ * A hand-drawn obstacle's radius and height above the ground (m) and its turn: a rock or stump big enough to read as
+ * "don't cut here", varied by where it stands; a bale is the size of the fields' bales (barriers.ts).
+ */
+export function hazardSize([x, z, kind]: Hazard): { r: number; top: number; yaw: number } {
+  const r = rng(Math.round(x * 10) * 7919 + Math.round(z * 10));
+  r();
+  if (kind === 2) return { r: 0.75, top: 1.5, yaw: r() * Math.PI };
+  return kind === 0 ? { r: 0.7 + r() * 0.3, top: 0.75 + r() * 0.3, yaw: r() * Math.PI * 2 } : { r: 0.38 + r() * 0.08, top: 0.75 + r() * 0.15, yaw: r() * Math.PI * 2 };
 }
 
 /** House dimensions (half width in x, half depth in z, wall height), before rotation. */
@@ -145,6 +162,8 @@ export interface StageDef {
   spurs?: Spur[];
   /** Real buildings from the map data; without them the farms get made-up houses. */
   houses?: House[];
+  /** Rocks and stumps drawn by hand (real/hazards.ts), in the stage's coordinates. */
+  hazards?: Hazard[];
   /** The roads on the map that carry on from the crossing roads' ends: drawn only, beyond the corridor's wall. */
   roads?: { x: number; z: number }[][];
   /** Turning places on the road from the map data: the road widens into a round pad of radius TURN_R around each. */
@@ -423,6 +442,18 @@ export class Stage extends World {
     }
     this.placeTrees();
     this.placeProps();
+    for (const h of def.hazards ?? []) {
+      const [x, z, kind] = h;
+      const { r, top, yaw } = hazardSize(h);
+      // A bale has no post: Barriers shoves it like the fields' bales.
+      if (kind === 2) {
+        this.props.push({ kind: 'bale', x, z, y: this.heightAt(x, z), yaw, drawn: true });
+        continue;
+      }
+      const trunk: Trunk = { x, z, y: this.heightAt(x, z), r, scale: 0, hidden: true, top };
+      this.trunks.push(trunk);
+      this.props.push({ kind: kind === 0 ? 'rock' : 'stump', x, z, y: trunk.y, yaw, trunk });
+    }
     this.barriers = this.spurs.map((sp) => {
       const [a, b] = sp.points as [{ x: number; z: number }, { x: number; z: number }];
       const len = Math.hypot(b.x - a.x, b.z - a.z);
@@ -1107,6 +1138,7 @@ function realStages(
       ...(onward ? {} : { straightRunout: true }),
       ...(LANDMARKS[part.name] ? { landmarks: LANDMARKS[part.name] } : {}),
       ...(ROADSIDE[part.name]?.houses.length ? { houses: houses(ROADSIDE[part.name]!.houses) } : {}),
+      ...(HAZARDS[part.name]?.length ? { hazards: HAZARDS[part.name] } : {}),
       ...(ROADSIDE[part.name]?.roads.length ? { roads: roads(ROADSIDE[part.name]!.roads) } : {}),
       ...(ROADSIDE[part.name]?.turns ? { turns: roads([ROADSIDE[part.name]!.turns!])[0] } : {}),
       ...(FOREST[part.name] ? { forest: FOREST[part.name] } : {}),
@@ -1161,8 +1193,8 @@ export const [STAGE_NAS, STAGE_RICKLEAN, STAGE_VALSFABODA] = realStages('Bäck i
 const ROYAL = 'i Royal Rally of Scandinavia';
 
 /** Värmskog in three parts (see real/varmskog.ts). The last part is run at dusk. */
-// 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.4.0') as [
+// 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply. 1.5.0: hand-drawn obstacles (real/hazards.ts) on Grinsbol.
+export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.5.0', '1.4.0') as [
   StageDef,
   StageDef,
   StageDef,
@@ -1335,6 +1367,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
   const spurs: { x: number; z: number }[][] = [];
   const landmarks: Landmark[] = [];
   const real: House[] = [];
+  const hazards: Hazard[] = [];
   const onward: { x: number; z: number }[][] = [];
   const turns: { x: number; z: number }[] = [];
   const ground: GroundPart[] = [];
@@ -1355,6 +1388,8 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
       if (!spurs.some((s) => Math.hypot(s[0]!.x - moved[0]!.x, s[0]!.z - moved[0]!.z) < 10)) spurs.push(moved);
     }
     real.push(...houses(ROADSIDE[part.name]?.houses, ox, oz, real));
+    // The same obstacle can be drawn in both parts where they overlap.
+    for (const [x, z, kind] of HAZARDS[part.name] ?? []) if (!hazards.some((h) => Math.hypot(h[0] - x - ox, h[1] - z - oz) < 1)) hazards.push([x + ox, z + oz, kind]);
     if (hasGround(part.name)) ground.push({ part: part.name, x: ox, y: oy, z: oz, ...(i ? { from: os } : {}), ...(next ? { to: os + along } : {}) });
     // The same road is in both parts where they overlap.
     for (const r of roads(ROADSIDE[part.name]?.roads, ox, oz)) if (!onward.some((o) => Math.hypot(o[0]!.x - r[0]!.x, o[0]!.z - r[0]!.z) < 2)) onward.push(r);
@@ -1383,6 +1418,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     straightRunout: true,
     landmarks,
     ...(real.length ? { houses: real } : {}),
+    ...(hazards.length ? { hazards } : {}),
     ...(onward.length ? { roads: onward } : {}),
     ...(turns.length ? { turns } : {}),
     ...(forest ? { forest } : {}),
@@ -1424,8 +1460,8 @@ export const TEST_TRACK: StageDef = (() => {
 
 /** The whole special stages: the long championships' stages, also under Fri körning and Enstaka lopp. */
 export const FULL_STAGES: StageDef[] = [
-  // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.2.0'),
+  // 1.2.0: heights from Lantmäteriet's laser scan, as its parts. 1.3.0: Grinsbol's hand-drawn obstacles.
+  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.3.0', '1.2.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false, '1.2.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.

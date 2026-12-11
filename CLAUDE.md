@@ -50,6 +50,7 @@ them deliberately.
 - To see how something drives, have the user drive with `?log` (dev server only, `src/driveLog.ts`) and read the newest
   `drive-logs/*.ndjson`: per row the inputs, slide angle, yaw rate and each tyre's slip, load and surface; the first line
   names the car, parts and columns. Replay logged inputs in a test (`tests/physics.test.ts` has several) to try a fix.
+- To put rocks and stumps where drivers would cut corners, have the user draw them: `?webgl&etapp=<part>&hinder` (dev server only, `src/hazardEditor.ts`) writes `src/physics/real/hazards.ts`. Bump the minor `version` of the stages that change, keeping `recordsSince`.
 - `http://localhost:5173/?unlock` (dev server only, `src/dev.ts`) opens every car and championship and makes cars free, to test-drive a change in any class. Nothing is saved to the career.
 - On slow computers the frame time is capped at 50 ms, so the simulation then runs in slow motion.
 

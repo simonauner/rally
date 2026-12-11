@@ -90,6 +90,14 @@ function checkStage(def: StageDef): StageCheck[] {
   const treeInHouse = stage.trunks.filter((t) => !t.hidden && houses.some((p) => Math.hypot(t.x - p.x, t.z - p.z) < Math.min(p.hl!, p.hd!))).length;
   check(`${def.name}: buildings off the road, no trees in them`, onRoad === 0 && treeInHouse === 0, `${houses.length} buildings, ${onRoad} corners on the road, ${treeInHouse} trees inside`);
 
+  // The hand-drawn rocks and stumps (real/hazards.ts) stand off the road and the crossing roads, as the editor places them.
+  const rocks = stage.props.filter((p) => p.kind === 'rock' || p.kind === 'stump');
+  const rocksOnRoad = rocks.filter((p) => {
+    const road = stage.roadAt(p.x, p.z);
+    return road.d - road.width / 2 - p.trunk!.r < 0.25;
+  }).length;
+  check(`${def.name}: rocks off the road`, rocksOnRoad === 0, `${rocks.length} rocks and stumps, ${rocksOnRoad} on a road`);
+
   const fwdDef = STAGES.find((x) => def.name === `${x.name} baklänges`);
   if (fwdDef) {
     const fwd = new Stage(fwdDef);

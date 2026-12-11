@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { lightAt } from './src/physics/lightAt.ts';
@@ -49,8 +49,52 @@ const driveLogWriter: Plugin = {
   },
 };
 
+/**
+ * The dev server's end of the obstacle editor (`?hinder`, src/hazardEditor.ts): the page posts every part's rocks and
+ * stumps, and they replace the table in src/physics/real/hazards.ts, one line per part. Vite then reloads the page.
+ */
+const hazardWriter: Plugin = {
+  name: 'hazard-writer',
+  apply: 'serve',
+  configureServer(server) {
+    const file = join(server.config.root, 'src/physics/real/hazards.ts');
+    server.middlewares.use('/__hazards', (req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        let table: unknown;
+        try {
+          table = JSON.parse(Buffer.concat(chunks).toString());
+        } catch {
+          table = null;
+        }
+        const ok =
+          req.method === 'POST' &&
+          !!table &&
+          typeof table === 'object' &&
+          Object.entries(table).every(
+            ([name, list]) =>
+              name.length < 80 && !/['\\\n]/.test(name) && Array.isArray(list) && list.every((h) => Array.isArray(h) && h.length === 3 && h.every(Number.isFinite) && [0, 1, 2].includes(h[2])),
+          );
+        if (!ok) {
+          res.statusCode = 400;
+          res.end();
+          return;
+        }
+        const head = readFileSync(file, 'utf8').split('export const HAZARDS')[0];
+        const rows = Object.entries(table as Record<string, number[][]>)
+          .filter(([, list]) => list.length)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([name, list]) => `  '${name}': ${JSON.stringify(list.map(([x, z, k]) => [Math.round(x! * 10) / 10, Math.round(z! * 10) / 10, k]))},\n`);
+        writeFileSync(file, `${head}export const HAZARDS: Record<string, [number, number, number][]> = {\n${rows.join('')}};\n`);
+        res.end();
+      });
+    });
+  },
+};
+
 export default defineConfig({
-  plugins: [inlineLightAt, driveLogWriter],
+  plugins: [inlineLightAt, driveLogWriter, hazardWriter],
   // The drive logs are written while the game runs; they are no source.
   server: { watch: { ignored: ['**/drive-logs/**'] } },
   // Relative paths, so the build works under /rally/ on GitHub Pages and anywhere else.

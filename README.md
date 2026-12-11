@@ -147,6 +147,13 @@ stages without forest data)
 (graphics only: the trunks are the same in the physics), with withered ground, stubble fields and more rain
 and fog.
 
+Rocks, big stumps and silage bales stand where cutting a corner would pay, drawn by hand per stage part in
+`src/physics/real/hazards.ts`. Rocks and stumps hit like a tree trunk, but a car flying over passes; a bale is shoved
+aside like the fields' bales. The co-driver doesn't warn of them. The obstacle editor draws them: `?webgl&etapp=<part>&hinder` on the dev server flies a camera over the stage
+(drag to look, WASD, E/Q up and down, Shift fast), a click places a rock, a stump or a bale (T switches), a right click removes
+one, a click on the map beside it jumps there, and Enter saves the file and reloads the page where the camera was. A stage whose obstacles change goes up a minor
+version; its records still apply.
+
 The winter stages are lined with snowbanks instead of a ditch: drive into them and the wheels dig in, the car
 is braked hard and takes mild damage. Stages at dusk, dawn and night (`light` on
 the stage) are driven with the car's headlights. A hard frontal hit breaks the lamp on that side,

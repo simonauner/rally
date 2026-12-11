@@ -29,6 +29,28 @@ function instances(geo: THREE.BufferGeometry, color: number, mats: THREE.Matrix4
   return mesh;
 }
 
+/**
+ * The hand-drawn obstacles (real/hazards.ts): a boulder about 1 m wide and tall at scale 1 and a sawn stump, standing on
+ * y = 0, and the silage bale (also the fields'), centred. The stump keeps its wood colour in winter, so it shows against the snow.
+ */
+export const HAZARD_LOOK = {
+  rock: [new THREE.DodecahedronGeometry(0.5, 0).translate(0, 0.5, 0), 0x8c8880],
+  stump: [new THREE.CylinderGeometry(0.28, 0.33, 0.45, 7).translate(0, 0.22, 0), 0x9a7c58],
+  bale: [new THREE.CylinderGeometry(BALE_RADIUS, BALE_RADIUS, 1.25, 14), 0xeeeee8],
+} as const satisfies Record<string, [THREE.BufferGeometry, number]>;
+
+/**
+ * Where a hand-drawn obstacle of radius r and height top above the ground stands: a rock or stump as wide and tall as
+ * its collision post, a little sunk so it sits in a slope; a bale lying on its side as in the fields.
+ */
+export function hazardMatrix(kind: 'rock' | 'stump' | 'bale', x: number, y: number, z: number, r: number, top: number, yaw: number): THREE.Matrix4 {
+  const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+  if (kind === 'bale') return new THREE.Matrix4().compose(new THREE.Vector3(x, y + BALE_RADIUS, z), turn.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2)), new THREE.Vector3(1, 1, 1));
+  return kind === 'rock'
+    ? new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.1, z), turn, new THREE.Vector3(r * 2.2, top + 0.1, r * 1.8))
+    : new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.05, z), turn, new THREE.Vector3(r / 0.3, (top + 0.05) / 0.45, r / 0.3));
+}
+
 const up = new THREE.Vector3(0, 1, 0);
 const q = new THREE.Quaternion();
 const pos = new THREE.Vector3();
@@ -164,13 +186,15 @@ export function buildLandmarks(stage: Stage): THREE.Group {
       add('fencePost', part(p, 0, 0, 0, FENCE_POST.w, FENCE_POST.h, FENCE_POST.w), propIndex);
       add('fenceSlat', part(p, 0, FENCE_SLAT.y, 0, FENCE_SLAT.w, FENCE_SLAT.w, FENCE_SLAT.len, tilt(FENCE_SLAT.tilt)), propIndex);
     } else if (p.kind === 'bale') {
-      add('bale', part(p, 0, BALE_RADIUS, 0, 1, 1, 1, lying), propIndex);
+      add(p.drawn ? 'hazardBale' : 'bale', part(p, 0, BALE_RADIUS, 0, 1, 1, 1, lying), propIndex);
     } else if (p.kind === 'pylon') {
       add('pylon', part(p, 0, 0, 0, 1, 1, 1));
       add('steel', part(p, 0, 15, 0, 0.4, 0.5, 12));
     } else if (p.kind === 'rail') {
       add('railPost', part(p, 0, 0, 0, 0.14, 0.95, 0.14));
       add('rail', part(p, 0, 0.7, 0, 0.08, 0.28, 1.45));
+    } else if (p.kind === 'rock' || p.kind === 'stump') {
+      add(p.kind === 'rock' ? 'rock' : 'hazardStump', hazardMatrix(p.kind, p.x, p.y, p.z, p.trunk!.r, p.trunk!.top!, p.yaw));
     }
   });
   // The power lines: a row of pylons across the road and out over the forest, with three sagging wires
@@ -284,7 +308,6 @@ export function buildLandmarks(stage: Stage): THREE.Group {
   }
   const pylonGeo = new THREE.CylinderGeometry(0.25, 1.5, 15.5, 4).rotateY(Math.PI / 4).translate(0, 7.75, 0);
   const prism = gable();
-  const bale = new THREE.CylinderGeometry(0.75, 0.75, 1.25, 14);
   const look: Record<string, [THREE.BufferGeometry, number]> = {
     wall: [box, FALU_RED],
     roof: [prism, winter ? 0xf1f4f6 : 0x3b3936],
@@ -294,7 +317,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
     door: [box, 0x5a4636],
     fencePost: [box, 0x857a68],
     fenceSlat: [box, 0x9a8f7a],
-    bale: [bale, 0xeeeee8],
+    bale: HAZARD_LOOK.bale,
     pylon: [pylonGeo, 0x8f969c],
     steel: [box, 0x8f969c],
     railPost: [box, 0x4a4a48],
@@ -309,12 +332,17 @@ export function buildLandmarks(stage: Stage): THREE.Group {
     dwarfCrown: [new THREE.ConeGeometry(0.8, 1.8, 7).translate(0, 0.6, 0), winter ? 0x5d7c58 : 0x4f6e48],
     stump: [new THREE.CylinderGeometry(0.28, 0.33, 0.45, 7).translate(0, 0.22, 0), winter ? 0xe9eef1 : 0x9a7c58],
     slash: [new THREE.DodecahedronGeometry(0.6, 0).translate(0, 0.3, 0), winter ? 0xe4eaee : 0x7a6a4a],
+    rock: HAZARD_LOOK.rock,
+    hazardStump: HAZARD_LOOK.stump,
+    hazardBale: HAZARD_LOOK.bale,
   };
   for (const [key, list] of Object.entries(mats)) {
     const mesh = instances(look[key]![0], look[key]![1], list, key !== 'fenceSlat' && key !== 'pane');
     if (key === 'pane') (mesh.material as THREE.MeshToonMaterial).emissive.set(0xffb45a).multiplyScalar(1.6);
-    if (key === 'fencePost' || key === 'fenceSlat' || key === 'bale') {
-      mesh.userData.fallKind = key;
+    // The obstacle editor (src/hazardEditor.ts) hides these and draws the ones it is editing.
+    if (key === 'rock' || key === 'hazardStump' || key === 'hazardBale') mesh.userData.hazard = true;
+    if (key === 'fencePost' || key === 'fenceSlat' || key === 'bale' || key === 'hazardBale') {
+      mesh.userData.fallKind = key === 'hazardBale' ? 'bale' : key;
       mesh.userData.fallIds = propIds[key];
     }
     group.add(mesh);

@@ -5,7 +5,7 @@ import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { tierOf } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
 import { rollWeather, type Weather } from '../src/physics/weather';
-import { bestTyre, CORRIDOR_WALL, FULL_STAGES, surfaceShares, START_S, Stage, STAGE_ASJON, STAGES } from '../src/physics/stage';
+import { bestTyre, CORRIDOR_WALL, FULL_STAGES, hazardSize, surfaceShares, START_S, Stage, STAGE_ASJON, STAGES, type Hazard } from '../src/physics/stage';
 import { lightAt } from '../src/physics/lightAt';
 import { STAGE_MYRKULLA, STAGE_SKOGSBERG } from './stages';
 import { brakeAlongRoad, driveAlongRoad } from '../src/physics/autopilot';
@@ -789,6 +789,24 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   const over = hit(0, true);
   const ok = results.every((x) => x.past < 0 && x.speed < 5 && x.damage > 0.1 && x.climb < 0.3) && over.past > 0 && over.damage === 0;
   check('rock: stops the car, no climbing over it', ok, [...results, over].map((x) => `${x.past.toFixed(1)} m, ${x.speed.toFixed(1)} m/s, damage ${(x.damage * 100).toFixed(0)} %, rose ${x.climb.toFixed(2)} m`).join(' · '));
+}
+
+// 8e. Hand-drawn rocks and stumps (real/hazards.ts) stand where they are drawn, as big as hazardSize says, and collide.
+{
+  const p = new Stage(STAGE_SKOGSBERG).poseAt(300);
+  const drawn: Hazard[] = [
+    [p.x + 6, p.z, 0],
+    [p.x - 6, p.z, 1],
+    [p.x - 9, p.z, 2],
+  ];
+  const stage = new Stage({ ...STAGE_SKOGSBERG, hazards: drawn });
+  const props = stage.props.filter((x) => x.kind === 'rock' || x.kind === 'stump' || x.drawn);
+  const ok =
+    props.length === 3 &&
+    props.every((x, i) => x.kind === ['rock', 'stump', 'bale'][drawn[i]![2]] && x.x === drawn[i]![0]) &&
+    props.slice(0, 2).every((x, i) => x.trunk?.top === hazardSize(drawn[i]!).top && stage.trunks.includes(x.trunk)) &&
+    !props[2]!.trunk;
+  check('rocks: drawn ones stand where drawn', ok, props.map((x) => (x.trunk ? `${x.kind} r ${x.trunk.r.toFixed(2)} m, ${x.trunk.top!.toFixed(2)} m tall` : `${x.kind}, pushed aside`)).join(' · '));
 }
 
 // 9. Stage: a simple driver drives the whole way without ending up in the ditch.

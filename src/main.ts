@@ -252,9 +252,10 @@ async function main() {
   /**
    * ?at=<metres> (dev server only): the car stands that far along the stage with no car or tyre menu, pan or countdown,
    * to take pictures. ?car=<part of its name> picks the car, and ?cam=x,y,z[,x,y,z] fixes the camera at that offset from
-   * the car (x left, y up, z forward) looking at the second offset, with the HUD hidden.
+   * the car (x left, y up, z forward) looking at the second offset, with the HUD hidden. ?hinder opens the obstacle
+   * editor there (src/hazardEditor.ts).
    */
-  const photoAt = import.meta.env.DEV && query.has('at') ? Number(query.get('at')) || 0 : null;
+  const photoAt = import.meta.env.DEV && (query.has('at') || query.has('hinder')) ? Number(query.get('at')) || 0 : null;
   /** ?party=<code>: a shared link to a party room, or back in one after a reload. */
   let choice: MainChoice = query.has('testbana') ? 'test' : query.has('karriar') ? 'career' : query.has('party') && syncAvailable ? 'party' : namedStage ? 'stage' : 'controls';
   /** ?karriar=<kr>: back from a championship; the cash counts up with the prize money. */
@@ -508,6 +509,8 @@ async function main() {
   const barriers = new Barriers(stage);
   const barrierMeshes = buildBarriers(barriers, stageGroup);
   scene.add(barrierMeshes.group);
+  /** ?hinder (dev server only): the obstacle editor flies the camera, and the car stays parked. */
+  const editor = import.meta.env.DEV && query.has('hinder') ? (await import('./hazardEditor')).hazardEditor(stage, scene, camera, renderer.domElement, photoAt ?? 0) : null;
 
   await loading.status(t('Hämtar bilen…', 'Fetching the car…'), 0.82);
   await loadCarModel(model);
@@ -722,6 +725,10 @@ async function main() {
   let finishEase = 0;
 
   const updateCamera = (dt: number) => {
+    if (editor) {
+      editor.update(dt);
+      return;
+    }
     const mode = CAMERAS[camMode]!;
     const chase = CHASE[mode];
     const fwd = tmpDir.set(0, 0, 1).applyQuaternion(car.quat);
@@ -832,7 +839,7 @@ async function main() {
   let intro = photo ? 1 : 0;
   /** Set by the first throttle press: the pan then finishes at full speed even if the pedal is released. */
   let introHurry = false;
-  document.body.classList.toggle('intro', !photo || !!photoCam);
+  document.body.classList.toggle('intro', !photo || !!photoCam || !!editor);
   if (import.meta.env.DEV)
     Object.assign(window, {
       /** `__photo(at, [x, y, z])` from the console: ?at and ?cam without a reload. */
@@ -1129,7 +1136,7 @@ async function main() {
         ? { ...HOLD, throttle: driver.throttle, neutral: true }
         : race && (paused || retired || race.over)
           ? HOLD
-          : photo && !rolling && !driver.throttle && !driver.brake
+          : photo && !rolling && (!!editor || (!driver.throttle && !driver.brake))
             ? // Parked for the picture until the driver wants to move; the handbrake alone, so the brake lights stay off.
               { ...HOLD, brake: 0 }
             : driver;
