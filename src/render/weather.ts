@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import type { Weather } from '../physics/weather';
 import { lite } from '../quality';
 
@@ -10,8 +11,14 @@ const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: n
   snowfall: { fog: [20, 150], grey: 0.7, sun: 0.4, hemi: 0.9 },
 };
 
+/** 1 in rain: the road darkens and its wheel tracks and pools mirror `skyTone` (render/stage.ts). */
+export const wetness = uniform(0);
+/** The sky's colour after the weather, for what reflects it. */
+export const skyTone = uniform(new THREE.Color());
+
 /** Greys out the sky and pulls in the fog; called after applyLight. */
 export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, weather: Weather) {
+  wetness.value = weather === 'rain' ? 1 : 0;
   const look = LOOK[weather];
   if (!look.fog) return;
   const sky = (scene.background as THREE.Color).clone();
@@ -19,6 +26,7 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
   const l = sky.r * 0.3 + sky.g * 0.59 + sky.b * 0.11;
   sky.lerp(new THREE.Color(l, l, l), look.grey);
   scene.background = sky;
+  skyTone.value.copy(sky);
   const fog = scene.fog as THREE.Fog;
   scene.fog = new THREE.Fog(sky, Math.min(fog.near, look.fog[0]), Math.min(fog.far, look.fog[1]));
   sun.intensity *= look.sun;

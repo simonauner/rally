@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, diffuseColor, instanceColor, mix, vec3, vertexColor } from 'three/tsl';
+import { attribute, diffuseColor, instanceColor, max, mix, mx_noise_float, normalView, positionViewDirection, positionWorld, smoothstep, vec3, vec4, vertexColor } from 'three/tsl';
 import { STAGE_CORRIDOR, START_S, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
 import { POLE_HEIGHT, POLE_RADIUS } from '../physics/barriers';
@@ -8,6 +8,7 @@ import { poleColor } from './barriers';
 import { COLORS } from './terrain';
 import { buildLandmarks } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
+import { skyTone, wetness } from './weather';
 
 const VERGE = 0x6f5a3e;
 const FOREST = 0x6f7d4c;
@@ -119,7 +120,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   const side = new THREE.Color();
   const forest = stage.def.winter ? WINTER_FOREST : stage.def.autumn ? AUTUMN_FOREST : FOREST;
   const areaColors = stage.def.autumn ? AUTUMN_AREA : AREA;
-  const groundMat = new THREE.MeshToonMaterial({ vertexColors: true });
+  const groundMat = new WetMaterial();
   // One mesh per tile, from its own T × T quads plus a ring of one quad around them, so the normals along its edges
   // are the same as in the neighbouring tile's.
   const T = BLOCK * TILE_BLOCKS;
@@ -136,6 +137,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
     index.fill(-1);
     const positions: number[] = [];
     const colors: number[] = [];
+    const wet: number[] = [];
     for (let lj = 0; lj < W; lj++) {
       const j = j0 + lj;
       if (j < 0 || j > nz) continue;
@@ -161,6 +163,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         index[lj * W + li] = positions.length / 3;
         positions.push(x, gap === null ? stage.heightAt(x, z) : Math.min(gap, stage.heightAt(x, z)), z);
         colors.push(c.r, c.g, c.b);
+        wet.push(surface === 'snow' || gap !== null ? 0 : ROAD_WATER * (1 - smooth(hw - 0.2, hw + 0.4, d)));
       }
     }
     const own: number[] = [];
@@ -178,6 +181,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
     geo.setIndex(own.concat(ring));
     geo.computeVertexNormals();
     geo.setIndex(own);
@@ -840,6 +844,7 @@ const TRACK: Record<string, (c: THREE.Color) => THREE.Color> = {
 function buildTracks(stage: Stage): THREE.Mesh {
   const positions: number[] = [];
   const colors: number[] = [];
+  const wet: number[] = [];
   const idx: number[] = [];
   const c = new THREE.Color();
   const r = rng(31);
@@ -859,6 +864,7 @@ function buildTracks(stage: Stage): THREE.Mesh {
       for (const o of [mid - half, mid + half]) {
         positions.push(p.x + lx * o, y, p.z + lz * o);
         colors.push(c.r, c.g, c.b);
+        wet.push(stage.surfaces[i] === 'snow' ? 0 : TRACK_WATER);
       }
     }
     if (rows > 0) {
@@ -871,11 +877,48 @@ function buildTracks(stage: Stage): THREE.Mesh {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const mesh = new THREE.Mesh(geo, Object.assign(new WetMaterial(), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   mesh.receiveShadow = true;
   return mesh;
+}
+
+/** How much water stands in the wheel tracks and on the road between them (the `wet` attribute). */
+const TRACK_WATER = 0.85;
+const ROAD_WATER = 0.55;
+/** A wet road's colour against a dry one's: gravel and asphalt darken when soaked. */
+const WET_DARK = 0.68;
+
+/**
+ * Vertex-coloured ground that gets wet in rain (`wetness`): darker, with a thin film that mirrors the sky at grazing
+ * angles and pools with hard edges where the `wet` attribute plus a noise passes a threshold.
+ */
+class WetMaterial extends THREE.MeshToonNodeMaterial {
+  constructor() {
+    super({ vertexColors: true });
+  }
+
+  private water() {
+    return attribute('wet', 'float').mul(wetness);
+  }
+
+  override setupDiffuseColor(builder: THREE.NodeBuilder): void {
+    super.setupDiffuseColor(builder);
+    // The whole road is soaked; only the standing water differs between the tracks and the rest.
+    diffuseColor.rgb.mulAssign(mix(1, WET_DARK, this.water().div(ROAD_WATER).min(1)));
+  }
+
+  override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
+    // Water reflects little looking down and nearly all along the surface (Schlick, F0 = 0.02).
+    const fresnel = positionViewDirection.dot(normalView).clamp(0, 1).oneMinus().pow(5).mul(0.98).add(0.02);
+    // Pools in two flat tones, as the rest is shaded: a shallow edge that half mirrors and a deep middle that fully does.
+    const depth = attribute('wet', 'float').add(mx_noise_float(positionWorld.xz.mul(0.2)).mul(0.6));
+    const pool = smoothstep(0.8, 0.83, depth).add(smoothstep(0.95, 0.98, depth)).mul(0.5);
+    const sheen = fresnel.mul(max(this.water().mul(0.3), pool.mul(wetness)));
+    return super.setupOutput(builder, vec4(mix(outputNode.rgb, skyTone, sheen), outputNode.a));
+  }
 }
 
 function smooth(a: number, b: number, x: number) {
