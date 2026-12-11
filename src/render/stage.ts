@@ -48,6 +48,13 @@ const TILE_BLOCKS = 8;
 /** The coarse scenery terrain beyond the corridor reaches this far from the road, about where the day fog is thick. */
 const RING = 400;
 const RING_STEP = 10;
+/** The ground beyond the ring reaches this far past the stage's extent, beyond the camera's far plane (1500 m). */
+const OUTER = 1600;
+const OUTER_STEP = 50;
+/** How far the ground beyond the ring lies under the ring's height, so the ring covers it where they meet. */
+const OUTER_SINK = 4;
+/** The steepest rise between its vertices that the ground beyond the ring keeps near the ring; steeper is cut down. */
+const OUTER_GRADE = 0.1;
 /** Graphics-only forest beyond the corridor reaches this far from the road, thinning out beyond 150 m. */
 const EDGE_FOREST = 240;
 /** Candidate trees per ring cell (10 × 10 m), thinned by the forest density. */
@@ -86,13 +93,11 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   let maxX = -Infinity;
   let minZ = Infinity;
   let maxZ = -Infinity;
-  let minY = Infinity;
   for (let i = 0; i < stage.xs.length; i++) {
     minX = Math.min(minX, stage.xs[i]!);
     maxX = Math.max(maxX, stage.xs[i]!);
     minZ = Math.min(minZ, stage.zs[i]!);
     maxZ = Math.max(maxZ, stage.zs[i]!);
-    minY = Math.min(minY, stage.ys[i]!);
   }
   const x0 = minX - STAGE_CORRIDOR;
   const z0 = minZ - STAGE_CORRIDOR;
@@ -197,13 +202,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   group.add(buildTracks(stage));
   group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, forest, keep));
 
-  const outer = new THREE.Mesh(
-    new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2),
-    new THREE.MeshToonMaterial({ color: forest }),
-  );
-  outer.position.set((minX + maxX) / 2, minY - 3, (minZ + maxZ) / 2);
-  outer.receiveShadow = true;
-  group.add(outer);
+  group.add(buildOuter(stage, minX, maxX, minZ, maxZ, forest, keep));
 
   group.add(buildWater(stage));
   group.add(buildLandmarks(stage));
@@ -474,8 +473,81 @@ function buildWater(stage: Stage): THREE.Group {
 }
 
 /**
- * Coarse terrain from the corridor's edge out to RING, so hills further ahead don't float over the flat
- * outer plane. Beyond the corridor the height continues from the corridor's edge: the bank slope levels
+ * The ground beyond the ring, out past the camera's reach: the ring's heights carried on, a little lower so the
+ * ring covers it. A flat plane there left the ring of a higher stretch hanging over it as a cut-off plateau.
+ */
+function buildOuter(stage: Stage, minX: number, maxX: number, minZ: number, maxZ: number, forest: number, keep: (s: number) => boolean): THREE.Mesh {
+  const x0 = minX - OUTER;
+  const z0 = minZ - OUTER;
+  const nx = Math.ceil((maxX - minX + 2 * OUTER) / OUTER_STEP);
+  const nz = Math.ceil((maxZ - minZ + 2 * OUTER) / OUTER_STEP);
+  const count = (nx + 1) * (nz + 1);
+  const near = new Int32Array(count).fill(-1);
+  const dist = new Float32Array(count).fill(Infinity);
+  const offer = (v: number, k: number) => {
+    const d = Math.hypot(x0 + (v % (nx + 1)) * OUTER_STEP - stage.xs[k]!, z0 + Math.floor(v / (nx + 1)) * OUTER_STEP - stage.zs[k]!);
+    if (d < dist[v]!) [dist[v], near[v]] = [d, k];
+  };
+  // Out to past the ring, the nearest road sample as the ring finds it, so their heights agree where they meet.
+  const reach = Math.ceil(RING / OUTER_STEP) + 2;
+  for (let k = 0; k < stage.xs.length; k += 4) {
+    const ci = Math.round((stage.xs[k]! - x0) / OUTER_STEP);
+    const cj = Math.round((stage.zs[k]! - z0) / OUTER_STEP);
+    for (let j = Math.max(0, cj - reach); j <= Math.min(nz, cj + reach); j++) {
+      for (let i = Math.max(0, ci - reach); i <= Math.min(nx, ci + reach); i++) offer(j * (nx + 1) + i, k);
+    }
+  }
+  // Beyond, two sweeps hand each vertex's nearest road sample on to its neighbours (a chamfer distance transform).
+  for (const dir of [1, -1]) {
+    for (let n = 0; n < count; n++) {
+      const v = dir > 0 ? n : count - 1 - n;
+      const i = v % (nx + 1);
+      for (const [di, dj] of [[-1, 0], [-1, -1], [0, -1], [1, -1]] as const) {
+        const [ui, uj] = [i + di * dir, Math.floor(v / (nx + 1)) + dj * dir];
+        if (ui < 0 || ui > nx || uj < 0 || uj > nz) continue;
+        const k = near[uj * (nx + 1) + ui]!;
+        if (k >= 0) offer(v, k);
+      }
+    }
+  }
+  const ys = new Float32Array(count);
+  for (let v = 0; v < count; v++) ys[v] = stage.outerHeight(x0 + (v % (nx + 1)) * OUTER_STEP, z0 + Math.floor(v / (nx + 1)) * OUTER_STEP, near[v]!, dist[v]!).y;
+  const positions = new Float32Array(count * 3);
+  for (let v = 0; v < count; v++) {
+    const [i, j] = [v % (nx + 1), Math.floor(v / (nx + 1))];
+    let y = ys[v]!;
+    // Under and along the ring, no steeper than OUTER_GRADE up from the neighbours: where two stretches of road meet
+    // the scenery steps by tens of metres, and a cell across the step would rise through the ring's steeper slope.
+    if (dist[v]! < RING + 1.5 * OUTER_STEP) {
+      for (let dj = -2; dj <= 2; dj++) {
+        for (let di = -2; di <= 2; di++) {
+          if (i + di >= 0 && i + di <= nx && j + dj >= 0 && j + dj <= nz) y = Math.min(y, ys[v + dj * (nx + 1) + di]! + OUTER_GRADE * OUTER_STEP * Math.hypot(di, dj));
+        }
+      }
+    }
+    // Deep where every cell around lies under the ring, so it never shows through a crest; just under it elsewhere.
+    const sink = dist[v]! < RING - 1.5 * OUTER_STEP && keep(near[v]!) ? 30 : OUTER_SINK;
+    positions.set([x0 + i * OUTER_STEP, y - sink, z0 + j * OUTER_STEP], v * 3);
+  }
+  const idx: number[] = [];
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const v = j * (nx + 1) + i;
+      idx.push(v, v + nx + 1, v + 1, v + 1, v + nx + 1, v + nx + 2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const outer = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ color: forest }));
+  outer.receiveShadow = true;
+  return outer;
+}
+
+/**
+ * Coarse terrain from the corridor's edge out to RING, finer than the ground beyond it (buildOuter), which it
+ * covers. Beyond the corridor the height continues from the corridor's edge: the bank slope levels
  * out and the hills go on, but lakes stay flat. Only quads reaching outside the corridor are kept.
  */
 function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number, forest: number, keep: (s: number) => boolean): THREE.Group {
