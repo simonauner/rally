@@ -331,9 +331,9 @@ export class Car {
     const maxAngle = p.steer.maxAngle / (1 + (v / p.steer.speedRef) ** 2);
     const driverAngle = input.steer * maxAngle;
     let target = driverAngle;
+    const beta = v > 4 ? Math.atan2(this.lateralSpeed, Math.abs(this.forwardSpeed)) * (this.forwardSpeed >= 0 ? 1 : -1) : 0;
     if (this.assists.steerAssist > 0 && v > 4) {
       // Point the front wheels in the direction of travel: helps in a slide.
-      const beta = Math.atan2(this.lateralSpeed, Math.abs(this.forwardSpeed)) * (this.forwardSpeed >= 0 ? 1 : -1);
       // Only the slide beyond normal cornering slip (~5° at the grip limit), or it steers out of every corner.
       const slide = Math.sign(beta) * Math.max(0, Math.abs(beta) - BETA_GRIP);
       target += clamp(slide, 0.3) * this.assists.steerAssist;
@@ -348,7 +348,9 @@ export class Car {
       const fade = Math.max(0, Math.min(1, (tailOut + 0.03) / 0.06));
       if (excess * yaw > 0) target -= clamp(excess * 0.3, 0.35) * fade * this.assists.steerAssist;
     }
-    const rateBase = Math.abs(target) > Math.abs(this.steerAngle) ? p.steer.rate : p.steer.centerRate;
+    // Towards the direction of travel the caster pulls the wheels along, so they turn at the centring rate: back to
+    // straight on a straight, and all the way into a countersteer in a slide.
+    const rateBase = (target - this.steerAngle) * (beta - this.steerAngle) > 0 ? p.steer.centerRate : p.steer.rate;
     const rate = rateBase / (1 + v / 30);
     const dS = target - this.steerAngle;
     this.steerAngle += Math.max(-rate * dt, Math.min(rate * dt, dS));

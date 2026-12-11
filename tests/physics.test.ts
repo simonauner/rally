@@ -193,6 +193,31 @@ for (const [surface, tyre, lo, hi] of [
   check('countersteer assist: no snap the other way', maxLeft > 30 && maxRight > -10, `tail out ${maxLeft.toFixed(0)}° left, then ${(-maxRight).toFixed(0)}° right (expected < 10)`);
 }
 
+// 5a1b. No assists, keyboard steering at 65 km/h: the tail steps out on full throttle, and at 10° the driver holds full
+// countersteer with the throttle still down. The front wheels follow towards the direction of travel at the centring
+// rate, so the slide is caught before the car spins.
+{
+  const car = makeCar(new FlatWorld('gravel'), 'gravel');
+  car.reset(0, 0, 0, 18);
+  car.assists.steerAssist = 0;
+  car.assists.tc = false;
+  let steer = 0;
+  let caughtAt = -1;
+  let max = 0;
+  run(car, 3, () => {
+    const target = caughtAt < 0 ? 0.7 : -1;
+    // The keyboard ramp in src/input.ts: out at 5/s, back towards the centre at 7/s.
+    const rate = Math.abs(target) > Math.abs(steer) && Math.sign(target) === Math.sign(steer || target) ? 5 : 7;
+    steer += Math.max(-rate * DT, Math.min(rate * DT, target - steer));
+    return { ...idle, steer, throttle: 1 };
+  }, (t) => {
+    const slip = (-Math.atan2(car.lateralSpeed, Math.abs(car.forwardSpeed)) * 180) / Math.PI;
+    if (caughtAt < 0 && t > 0.2 && slip >= 10) caughtAt = t;
+    if (caughtAt >= 0) max = Math.max(max, slip);
+  });
+  check('countersteer catches a power slide', caughtAt >= 0 && max < 50, `tail out at most ${max.toFixed(0)}° (expected < 50)`);
+}
+
 // 5a2. Revving on the start line in neutral: the engine revs, the car stays, and at GO an automatic is in drive and pulls away.
 {
   const car = makeCar(new FlatWorld('gravel'), 'gravel');
