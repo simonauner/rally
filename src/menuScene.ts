@@ -48,7 +48,7 @@ const VOLUME_OFF = icon(
  * The size and framing of the photos shown while the page loads, with the corner `anchor` heights in from the left.
  * index.html places them by the same numbers. They cover windows up to 2.39:1.
  */
-export const PHOTO = { width: 2970, height: 1080, anchor: 1.1 };
+export const PHOTO = { width: 3960, height: 1440, anchor: 1.1 };
 
 /** The menu's stage lent to the car selector, which parks its car at the start line instead of the passing cars. */
 export interface Backdrop {
