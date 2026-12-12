@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { Car, KEY_SPIN_LIMIT, LAMP_BROKEN } from '../src/physics/car';
-import { CARS, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, kaze18r, henryTurbo4x4 } from '../src/physics/params';
+import { arashiTurbo, CARS, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, kaze18r, henryTurbo4x4 } from '../src/physics/params';
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { tierOf } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
@@ -444,6 +444,37 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   const course = (Math.atan2(car.vel.x, car.vel.z) * 180) / Math.PI;
   const slide = (Math.abs(Math.atan2(car.lateralSpeed, Math.abs(car.forwardSpeed))) * 180) / Math.PI;
   check('a front-driven handbrake turn keeps its direction', course > 35 && slide < 10, `going ${course.toFixed(0)}° left, sliding ${slide.toFixed(0)}° (expected > 35, < 10)`);
+}
+
+// 5a1g2. A slide caught with the keys let go, as logged in the Arashi: left into a corner at 114 km/h, a dab on the brake,
+// then the keys let go and the throttle opened. The caster catches the tail and must let go as the nose swings back; held
+// until the slide was over it threw the nose out of the corner.
+{
+  const steer = [0.98, ...keys([[1, 6]]), 0.88, 0.65, 0.53, 0.3, 0.18];
+  const throttle = [1, 0.84, 0.54, 0.39, 0.1, ...keys([[0, 9]]), 0.06, 0.13, 0.27, 0.33, 0.47, 0.53, 0.67, 0.73, 0.87, 0.93];
+  const brake = [0, 0.1, 0.3, 0.4, 0.6, 0.7, 0.9, 0.7, 0.29, 0.09];
+  const p = arashiTurbo();
+  p.tyre = 'gravel';
+  const car = new Car(p, new FlatWorld('gravel'));
+  car.reset(0, 0, 0, 31.8);
+  car.vel.x = 31.8 * Math.tan(-0.055);
+  car.angVel.y = 0.669;
+  car.steerAngle = 0.201;
+  car.drivetrain.gear = 3;
+  car.assists.steerAssist = 0;
+  car.assists.tc = false;
+  car.assists.spinLimit = KEY_SPIN_LIMIT;
+  let tail = 0;
+  let back = 0;
+  run(car, 2, (t) => {
+    const k = Math.floor(t / 0.025);
+    return { ...idle, steer: steer[k] ?? 0, throttle: throttle[k] ?? 1, brake: brake[k] ?? 0 };
+  }, () => {
+    const deg = (Math.atan2(car.lateralSpeed, car.forwardSpeed) * 180) / Math.PI;
+    tail = Math.max(tail, -deg);
+    back = Math.min(back, (car.angVel.y * 180) / Math.PI);
+  });
+  check('a caught slide does not throw the nose back', tail > 8 && tail < 25 && back > -20, `tail out at most ${tail.toFixed(1)}°, nose back at ${(-back).toFixed(1)}°/s (expected 8-25, < 20)`);
 }
 
 // 5a1h. Countersteering in the front-driven Ljung on full throttle, as logged: the full countersteer key in a 16° slide

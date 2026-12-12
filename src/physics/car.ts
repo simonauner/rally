@@ -26,6 +26,11 @@ export const LOOSE_CASTER = 0.8;
 /** The slide angle (rad, 5°) where the caster starts to turn loose front wheels; it does so fully from twice that. */
 const CASTER_SLIDE_FROM = 0.087;
 /**
+ * The yaw rate (rad/s) at which the caster has let go of a slide that is closing. Held until the slide was over, the
+ * countersteer left the car rotating, and the nose swung past the direction of travel and out of the corner.
+ */
+const CASTER_RELEASE_YAW = 0.6;
+/**
  * The share of the caster, and of a countersteer's reach in a slide, that a front-driven car loses on full throttle. Its
  * driven front wheels pull the nose where they point: turned all the way to the direction of travel they pulled a
  * handbrake turn straight again, or threw the car into a slide the other way. A four-wheel-drive car spins without the
@@ -373,7 +378,10 @@ export class Car {
     const slideShare = Math.min(1, Math.max(0, (Math.abs(beta) - CASTER_SLIDE_FROM) / CASTER_SLIDE_FROM));
     const fwdGasCut = p.frontShare === 1 && this.assists.caster > 0 ? FWD_GAS_CUT * input.throttle : 0;
     const lock = input.steer * frontTravel > 0 ? Math.max(maxAngle, Math.abs(frontTravel)) * (1 - fwdGasCut * slideShare) : maxAngle;
-    const caster = this.assists.caster * (1 - fwdGasCut);
+    // Full caster while the slide grows or holds; it eases off as the nose swings back, as a driver unwinds the wheel early.
+    const yaw = this.angVel.dot(_up);
+    const closing = beta * yaw > 0 ? Math.min(1, Math.abs(yaw) / CASTER_RELEASE_YAW) : 0;
+    const caster = this.assists.caster * (1 - fwdGasCut) * (1 - closing);
     const driverAngle = input.steer * lock + frontTravel * caster * slideShare * (1 - Math.abs(input.steer));
     let target = driverAngle;
     if (this.assists.steerAssist > 0 && v > 4) {
@@ -385,7 +393,6 @@ export class Car {
       // Yaw damper: counter-steers when the car rotates faster than the driver steers (or grip allows), but fades out as
       // the tail swings past straight behind (±0.03 rad). Without that it kept counter-steering a slide that was already
       // over and threw the car into one the other way.
-      const yaw = this.angVel.dot(_up);
       const mu = gripOf(p.tyre, wheels[0]!.surface, this.world.weather) * p.gripScale;
       const wanted = clamp((this.forwardSpeed * Math.tan(driverAngle)) / p.wheelbase, (mu * G) / v);
       const excess = yaw - wanted;
