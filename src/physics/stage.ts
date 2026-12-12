@@ -243,6 +243,10 @@ const RING_SINK = 2.5;
 /** The steepest the road leans across on fine ground (m per m), and how far beyond its edge that ground eases in (m). */
 const FINE_TILT_MAX = 0.05;
 const FINE_EDGE = 1.5;
+/** The farthest the fine ground is moved across to put the scanned road under the stage's (m). */
+const FINE_SHIFT_MAX = 5;
+/** How far beyond the road's edge that move fades out (m). */
+const FINE_SHIFT_FADE = 12;
 /** Height of the snowbanks above the road on winter stages (m). */
 export const SNOWBANK_HEIGHT = 0.7;
 /** Where a ploughed bank starts to hold a car back (m from the road edge) and how thick it is. A harder hit goes through it. */
@@ -274,6 +278,16 @@ export interface Railway {
   y: number;
   /** The ground's height where the track leaves the corridor, to the right and left of the road. */
   ends: [number, number];
+}
+
+/** Each value averaged with up to r on either side. */
+function mean(a: Float32Array, r: number): Float32Array {
+  return Float32Array.from(a, (_, i) => {
+    let sum = 0;
+    let count = 0;
+    for (let k = Math.max(0, i - r); k <= Math.min(a.length - 1, i + r); k++, count++) sum += a[k]!;
+    return sum / count;
+  });
 }
 
 const smooth = (a: number, b: number, x: number) => {
@@ -317,6 +331,8 @@ export class Stage extends World {
   private readonly fineLift: Float32Array | null;
   /** Per road sample, the road's slope across (m per m, up to the left) from the fine ground: smoothed along, capped. */
   private readonly fineTilt: Float32Array | null;
+  /** Per road sample, how far left of the stage's road the scanned road lies (m): the fine ground is moved by it. */
+  private readonly fineShift: Float32Array | null;
   /** Barriers across the crossing roads, one per road. Local x runs across the road. */
   readonly barriers: { x: number; z: number; y: number; yaw: number; halfWidth: number }[];
   /** Edge posts every 25 metres on both sides of the road, foot on the ground; s is the distance along the stage. */
@@ -427,13 +443,14 @@ export class Stage extends World {
         const g = this.realGround(this.xs[i]!, this.zs[i]!, 0, i * SAMPLE_STEP);
         if (g !== null) this.ys[i] = this.ys[end]! + g - base;
       }
+    this.fineShift = this.fineGround && this.shiftOf();
     this.fineLift =
       this.fineGround &&
       Float32Array.from(this.ys, (y, i) => {
-        const g = this.fineGround!.at(this.xs[i]!, this.zs[i]!, i * SAMPLE_STEP);
+        const g = this.fineAcross(i, 0);
         return Number.isNaN(g) ? 0 : y - g;
       });
-    this.fineTilt = this.fineGround && this.tiltOf(this.fineGround);
+    this.fineTilt = this.fineGround && this.tiltOf();
     for (const h of def.houses ?? []) this.addClearing(h.x, h.z, Math.hypot(h.hl, h.hd) + 6);
     this.landmarks = def.landmarks ?? [];
     this.area = [new Int16Array(xs.length).fill(-1), new Int16Array(xs.length).fill(-1)];
@@ -888,25 +905,63 @@ export class Stage extends World {
    * the road and capped at FINE_TILT_MAX, so the road is a smooth plane: the scan's bumps and the bank where the map's
    * road runs off the real one don't reach it.
    */
-  private tiltOf(fine: FineGround): Float32Array {
-    const n = this.xs.length;
-    const raw = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      const a = Math.max(0, i - 1);
-      const b = Math.min(n - 1, i + 1);
-      const ex = this.xs[b]! - this.xs[a]!;
-      const ez = this.zs[b]! - this.zs[a]!;
-      const l = Math.hypot(ex, ez) || 1;
+  private tiltOf(): Float32Array {
+    const raw = Float32Array.from(this.xs, (_, i) => {
       let sum = 0;
-      for (const o of [-2, -1, 1, 2]) sum += o * fine.at(this.xs[i]! + (ez / l) * o, this.zs[i]! - (ex / l) * o, i * SAMPLE_STEP);
-      raw[i] = Number.isNaN(sum) ? 0 : sum / 10;
-    }
-    return raw.map((_, i) => {
-      let sum = 0;
-      let count = 0;
-      for (let k = Math.max(0, i - 10); k <= Math.min(n - 1, i + 10); k++, count++) sum += raw[k]!;
-      return Math.min(FINE_TILT_MAX, Math.max(-FINE_TILT_MAX, sum / count));
+      for (const o of [-2, -1, 1, 2]) sum += o * this.fineAcross(i, o);
+      return Number.isNaN(sum) ? 0 : sum / 10;
     });
+    return Float32Array.from(mean(raw, 10), (t) => Math.min(FINE_TILT_MAX, Math.max(-FINE_TILT_MAX, t)));
+  }
+
+  /** The fine ground `o` m left of road sample i, moved by fineShift (once known). */
+  private fineAcross(i: number, o: number, shift = this.fineShift?.[i] ?? 0): number {
+    const a = Math.max(0, i - 1);
+    const b = Math.min(this.xs.length - 1, i + 1);
+    const ex = this.xs[b]! - this.xs[a]!;
+    const ez = this.zs[b]! - this.zs[a]!;
+    const l = Math.hypot(ex, ez) || 1;
+    return this.fineGround!.at(this.xs[i]! + (ez / l) * (o + shift), this.zs[i]! - (ex / l) * (o + shift), i * SAMPLE_STEP);
+  }
+
+  /**
+   * Where the map's road runs off the scanned one (by metres, on the drawn stages), the scanned road with its ditches
+   * would lie beside the stage's and its bank on it. Per sample, if the middle 4 m of the fine ground aren't flat, the
+   * middle of the nearest flat stretch across within 8 m (the scanned road) gives the shift: a median over 15 m against
+   * stray flat patches, averaged over 41 m (so the ground turns gently along the road) and capped at FINE_SHIFT_MAX.
+   */
+  private shiftOf(): Float32Array {
+    const offs = Array.from({ length: 33 }, (_, k) => -8 + k * 0.5);
+    const mid = 16;
+    const raw = Float32Array.from(this.xs, (_, i) => {
+      if (i % 2) return NaN;
+      const p = offs.map((o) => this.fineAcross(i, o, 0));
+      // Flat: a 4 m line fits within 6 cm, leaning at most 10 % (the middle, with its ruts, within 10 cm and 12 %).
+      const flat = offs.map((_, c) => {
+        if (c < 4 || c + 4 >= p.length) return false;
+        const w = p.slice(c - 4, c + 5);
+        if (w.some(Number.isNaN)) return false;
+        const m = w.reduce((a, v) => a + v, 0) / 9;
+        const sl = (w[8]! - w[0]!) / 4;
+        const rms = Math.sqrt(w.reduce((a, v, j) => a + (v - m - (sl * (j - 4)) / 2) ** 2, 0) / 9);
+        return c === mid ? rms < 0.1 && Math.abs(sl) < 0.12 : rms < 0.06 && Math.abs(sl) < 0.1;
+      });
+      if (flat[mid]) return 0;
+      // The nearest flat stretch at least 5 m across (4 m windows over 1 m of middles).
+      for (let r = 1; r <= mid; r++)
+        for (const c of [mid - r, mid + r]) {
+          if (!flat[c]) continue;
+          let e = c;
+          while (flat[e + Math.sign(c - mid)]) e += Math.sign(c - mid);
+          if (Math.abs(e - c) >= 2) return (offs[c]! + offs[e]!) / 2;
+        }
+      return 0;
+    });
+    const med = Float32Array.from(raw, (_, i) => {
+      const w = Array.from(raw.subarray(Math.max(0, i - 7), i + 8)).filter((v) => !Number.isNaN(v)).sort((a, b) => a - b);
+      return w[w.length >> 1] ?? 0;
+    });
+    return Float32Array.from(mean(med, 20), (t) => Math.min(FINE_SHIFT_MAX, Math.max(-FINE_SHIFT_MAX, t)));
   }
 
   /** Whether the road s m along the stage has fine ground beside it (render/stage.ts draws its edges sharp there). */
@@ -942,16 +997,23 @@ export class Stage extends World {
     // (it lies on the road to within decimetres), lifted onto the stage's road, which keeps its own rise and fall (the
     // model's can step metres where the gradient is capped); then the real ground, unflattened. The road itself is a plane
     // tilted across as the fine ground's (fineTilt), and the ground beside it starts at its edge, over FINE_EDGE m.
-    // shortcut: the model has no bridges, so a stage with one would get the stream across the road; mask bridges before
-    // giving such a stage fine ground.
+    // The model has no bridges: the road keeps the stage's height across, and the lift fills the stream bed beside it
+    // to a bank that eases down to the water, as the made-up ditch and easing did.
     const fineW = real === null || !this.fineGround ? 0 : this.fineGround.weight(stageS);
     if (fineW > 0) {
-      const y = this.fineGround!.at(x, z, stageS);
       const k = Math.min(this.xs.length - 1, Math.max(0, stageS / SAMPLE_STEP));
       const k0 = Math.min(this.xs.length - 2, Math.floor(k));
       const at = (a: Float32Array) => a[k0]! + (a[k0 + 1]! - a[k0]!) * (k - k0);
-      const lifted = y + at(this.fineLift!) * (1 - smooth(stageHw, stageHw + 8, stageD));
-      const ground = Number.isNaN(y) ? real! : lifted + (real! - lifted) * smooth(stageHw + 6, stageHw + 8, stageD);
+      // Moved across by fineShift on the road, less beyond it, linearly to nothing FINE_SHIFT_FADE m out: the ground is
+      // stretched on one side and squeezed on the other, at most 1 / (1 - FINE_SHIFT_MAX / FINE_SHIFT_FADE) = 1.7 times.
+      const near = 1 - smooth(stageHw, stageHw + 8, stageD);
+      const ex = this.xs[k0 + 1]! - this.xs[k0]!;
+      const ez = this.zs[k0 + 1]! - this.zs[k0]!;
+      const fade = Math.max(0, 1 - Math.max(0, stageD - stageHw) / FINE_SHIFT_FADE);
+      const move = (at(this.fineShift!) * fade) / (Math.hypot(ex, ez) || 1);
+      const y = this.fineGround!.at(x + ez * move, z - ex * move, stageS);
+      const lifted = y + at(this.fineLift!) * near;
+      const ground = Number.isNaN(y) ? real! : lifted + (real! - lifted) * smooth(stageHw + 5.5, stageHw + 8.5, stageD);
       // On the stage's road the tilted plane; a crossing road keeps its height from above.
       const road = d < stageD ? h : nearY + at(this.fineTilt!) * stageSide * stageD;
       h += (road + (ground - road) * smooth(hw, hw + FINE_EDGE, d) - h) * fineW;
