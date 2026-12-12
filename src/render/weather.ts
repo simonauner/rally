@@ -24,7 +24,7 @@ const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: n
 /** The light thrown back up by snow under an overcast sky. */
 const SNOWLIGHT = 0xb9bcc0;
 
-/** 1 in rain and thaw: the road darkens and its wheel tracks and pools mirror `skyTone` (render/stage.ts). */
+/** 1 in rain and thaw: the road darkens and its wheel tracks and pools mirror `skyTone` (render/stage.ts), and in rain the cars' paint is wet (render/carMesh.ts). */
 export const wetness = uniform(0);
 /** 1 in thaw: the wet snow on the road turns to grey slush. */
 export const slush = uniform(0);

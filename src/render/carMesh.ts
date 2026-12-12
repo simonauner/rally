@@ -21,6 +21,7 @@ import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
 import { partGeometry, type ModelData } from './models/model';
 import { ambientLevel, schlick, skyTone } from './lighting';
+import { slush, wetness } from './weather';
 
 
 /** The dark cabin behind the windows; their light comes from what they mirror (GlazedMaterial). */
@@ -272,7 +273,13 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     const pane = sky(0.01).mul(schlick(0.08));
     // Lacquer is blurrier and never a full mirror, but its bright colour needs more looking straight at it to show at all.
     const lacquer = sky(0.08).mul(schlick(0.25)).mul(0.8).mul(this.coat);
-    return super.setupOutput(builder, vec4(mix(outputNode.rgb, skyTone, select(this.glass, pane, select(this.paint, lacquer, 0))), outputNode.a));
+    // Rain (not thaw, when nothing falls) lays a film of water on it: the colour deeper, the sky as sharp as in a pane, and
+    // half the gloss back where dirt had taken it.
+    const rain = wetness.sub(slush);
+    const film = sky(0.01).mul(schlick(0.2)).mul(this.coat.add(1).div(2));
+    const under = outputNode.rgb.mul(select(this.paint, mix(1, 0.75, rain), 1));
+    const mirrored = select(this.glass, pane, select(this.paint, mix(lacquer, film, rain), 0));
+    return super.setupOutput(builder, vec4(mix(under, skyTone, mirrored), outputNode.a));
   }
 }
 
