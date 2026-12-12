@@ -522,6 +522,8 @@ async function main() {
   car.assists.steerAssist = 0;
   car.assists.tc = false;
   const carMesh = new CarMesh(car, model);
+  // Bloom makes a lit brake light glow out into the picture; without it (by day, or on lite) the lamps draw their own glare.
+  carMesh.glare = !(lampBloom > 0 && !lite);
   carMesh.addTo(scene);
   const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: loadCareer().career.garage[car.params.name]?.upgrades ?? null, stage: stage.def.name, weather });
   const headlights = light.headlights ? new Headlights() : null;

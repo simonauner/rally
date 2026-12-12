@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, color, max, mix, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, reflectVector, select, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, color, max, mix, mx_noise_float, normalLocal, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, smoothstep, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
@@ -577,6 +577,74 @@ function flameMesh(): THREE.Group {
   return g;
 }
 
+/**
+ * The glare of a lit brake light where no bloom draws it (by day): a hot orange core over the middle of each red field
+ * of the lamp, fading out to a red rim just past it, as a lamp looks against daylight on camera. One flat glow per field
+ * (a lamp may have more than one), facing back just behind it and fading as it is seen from the side. Children of the
+ * lamp, so they dent and fall off with it.
+ */
+function brakeGlare(lamp: THREE.Mesh, tail: number): THREE.Mesh[] {
+  const g = lamp.geometry;
+  const { position, mat } = g.attributes as Record<string, THREE.BufferAttribute>;
+  // The lit fields: triangles of the tail material joined where they share a corner (by position: a colour edge splits vertices).
+  const parent = Array.from({ length: position!.count }, (_, i) => i);
+  const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i]!)));
+  const join = (a: number, b: number) => void (parent[root(a)] = root(b));
+  const lit = (i: number) => mat!.getX(i) === tail;
+  const index = g.getIndex()!;
+  for (let t = 0; t < index.count; t += 3) {
+    const [a, b, c] = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+    if (lit(a) && lit(b) && lit(c)) (join(a, b), join(b, c));
+  }
+  const at = new Map<string, number>();
+  for (let i = 0; i < position!.count; i++) {
+    if (!lit(i)) continue;
+    const key = `${position!.getX(i).toFixed(3)},${position!.getY(i).toFixed(3)},${position!.getZ(i).toFixed(3)}`;
+    const other = at.get(key);
+    if (other === undefined) at.set(key, i);
+    else join(i, other);
+  }
+  // Each field's extent seen from behind: only its triangles that face back, so a part of it that wraps round the
+  // corner or lies under another lens doesn't pull the glare off the red that shows.
+  const fields = new Map<number, THREE.Box3>();
+  const normal = g.getAttribute('normal');
+  const v = new THREE.Vector3();
+  for (let t = 0; t < index.count; t += 3) {
+    const corners = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+    if (!corners.every(lit) || corners.reduce((z, i) => z + normal.getZ(i), 0) > -1.5) continue;
+    const r = root(corners[0]!);
+    if (!fields.has(r)) fields.set(r, new THREE.Box3());
+    for (const i of corners) fields.get(r)!.expandByPoint(v.fromBufferAttribute(position!, i));
+  }
+  return [...fields.values()].map((box) => {
+    const size = box.getSize(new THREE.Vector3());
+    const glare = new THREE.Mesh(GLARE_PLANE, GLARE);
+    // Just past the field's rim all round, and 1 cm behind its rearmost point.
+    glare.scale.set(size.x + 2 * GLARE_RIM, size.y + 2 * GLARE_RIM, 1);
+    glare.position.set((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.min.z - 0.01);
+    glare.visible = false;
+    glare.renderOrder = 1;
+    lamp.add(glare);
+    return glare;
+  });
+}
+
+/** How far the glare reaches past a red field's edge (m). */
+const GLARE_RIM = 0.07;
+/** A unit square facing back (-z). */
+const GLARE_PLANE = new THREE.PlaneGeometry(1, 1).rotateY(Math.PI);
+const GLARE = (() => {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  // 0 in the middle, 1 at the plane's edge (an ellipse over the field).
+  const d = uv().sub(0.5).mul(2).length();
+  const rim = d.oneMinus().clamp(0, 1).pow(1.5);
+  const core = smoothstep(0.7, 0.05, d);
+  // Seen from the side the lamp's face narrows, and so does its glare.
+  const facing = positionViewDirection.dot(normalView).clamp(0, 1);
+  m.colorNode = vec3(1, 0.16, 0.04).mul(rim.mul(0.8)).add(vec3(1, 0.55, 0.25).mul(core)).mul(facing);
+  return m;
+})();
+
 const SOCKET = new THREE.MeshToonMaterial({ color: 0x2c2c2c, side: THREE.DoubleSide });
 
 /** Dent depth (m) at a detail before it comes loose. */
@@ -701,6 +769,10 @@ export class CarMesh {
   private tailLights = [0, 1].map(() => new THREE.SpotLight(0xb00800, 0, 8, 1.3, 1, 2));
   /** Narrow cone from behind towards the bumper under each lamp, so the area between the lamps stays dark. */
   private bumperLights = [0, 1].map(() => new THREE.SpotLight(0xb00800, 0, 1.2, 0.3, 0.5, 2));
+  /** The brake lights' glare (brakeGlare) per lamp [left, right]. */
+  private glares: THREE.Mesh[][] = [[], []];
+  /** Whether a lit brake light shows its glare: off where bloom already makes the lamps glow (main.ts). */
+  glare = true;
   readonly wheels: THREE.Group[] = [];
   private parts: DeformablePart[];
   private hits: Record<keyof DamageState, Hit[]>;
@@ -836,6 +908,10 @@ export class CarMesh {
       bumper.target.position.set(s * tailLightX, b.bumperY[1], b.tail);
       this.group.add(spot, spot.target, bumper, bumper.target);
     });
+    ['taillight_L', 'taillight_R'].forEach((name, i) => {
+      const lamp = this.details.find((d) => d.mesh.name === name);
+      if (lamp) this.glares[i] = brakeGlare(lamp.mesh, data.materials.indexOf('tail'));
+    });
     if (car.params.lightBar) this.group.add((this.lightBar = buildLightBar(b, this.barGlow)));
     for (let i = 0; i < 4; i++) {
       const w = built.wheel
@@ -943,9 +1019,11 @@ export class CarMesh {
     // The glow on the bumper, ground, smoke and dust shows in the dark (headlights on), much stronger under braking.
     // A lamp that has fallen off lights nothing.
     ['taillight_L', 'taillight_R'].forEach((name, i) => {
-      const tail = !on || this.details.some((d) => d.loose && d.mesh.name === name) ? 0 : braking ? 1.4 : 0.5;
+      const loose = this.details.some((d) => d.loose && d.mesh.name === name);
+      const tail = !on || loose ? 0 : braking ? 1.4 : 0.5;
       this.tailLights[i]!.intensity = tail;
       this.bumperLights[i]!.intensity = tail * 0.8;
+      for (const glare of this.glares[i]!) glare.visible = this.glare && braking && !loose;
     });
   }
 
