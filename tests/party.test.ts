@@ -17,7 +17,7 @@ const config = { championship: 'c1', stages: ['Etapp A', 'Etapp B'], car: 'Ljung
 function setup(guests: number) {
   const room = new Room(newRoomState('ABCDE', 7));
   const tokens = Array.from({ length: guests + 1 }, () => newSecret());
-  tokens.forEach((t, i) => room.join(t, `Förare ${i}`, i === 0));
+  tokens.forEach((t, i) => room.join(t, `Förare ${i}`, i === 0, 0));
   room.receive(tokens[0]!, { t: 'config', config }, 0);
   return { room, tokens, send: (i: number, m: ClientMessage, now: number) => room.receive(tokens[i]!, m, now) };
 }
@@ -59,16 +59,16 @@ function setup(guests: number) {
 {
   const room = new Room(newRoomState('ABCDE', 1));
   const a = newSecret();
-  check('join empty room', room.join(newSecret(), 'Ana', false) === 'not-found', 'not-found');
-  const id = room.join(a, 'Ana', true);
-  check('create taken', room.join(newSecret(), 'Bo', true) === 'taken', 'taken');
+  check('join empty room', room.join(newSecret(), 'Ana', false, 0) === 'not-found', 'not-found');
+  const id = room.join(a, 'Ana', true, 0);
+  check('create taken', room.join(newSecret(), 'Bo', true, 0) === 'taken', 'taken');
   const guests = Array.from({ length: MAX_PLAYERS - 1 }, () => newSecret());
-  guests.forEach((t, i) => room.join(t, `G${i}`, false));
-  check('full', room.join(newSecret(), 'Sen', false) === 'full', `${room.view(0).players.length} players`);
-  check('rejoin keeps id', room.join(a, 'Ana', false) === id, `id ${id}`);
-  room.disconnect(a);
+  guests.forEach((t, i) => room.join(t, `G${i}`, false, 0));
+  check('full', room.join(newSecret(), 'Sen', false, 0) === 'full', `${room.view(0).players.length} players`);
+  check('rejoin keeps id', room.join(a, 'Ana', false, 0) === id, `id ${id}`);
+  room.disconnect(a, 0);
   const r = room.view(0);
-  check('reload keeps the place', r.players.length === MAX_PLAYERS && !r.players[0]!.connected && r.players[1]!.host && room.join(a, 'Ana', false) === id && room.view(0).players[0]!.host, 'host again on return');
+  check('reload keeps the place', r.players.length === MAX_PLAYERS && !r.players[0]!.connected && r.players[1]!.host && room.join(a, 'Ana', false, 0) === id && room.view(0).players[0]!.host, 'host again on return');
   room.receive(a, { t: 'leave' }, 0);
   const v = room.view(0);
   check('host leaves lobby', v.players.length === MAX_PLAYERS - 1 && v.players[0]!.host && v.players.filter((p) => p.host).length === 1, v.players.map((p) => `${p.name}${p.host ? '*' : ''}`).join(' '));
@@ -78,10 +78,10 @@ function setup(guests: number) {
 // 2b. A closed tab gives its place to a new player, and is dropped at the start.
 {
   const { room, tokens } = setup(MAX_PLAYERS - 1);
-  room.disconnect(tokens[3]!);
-  check('closed tab gives way', typeof room.join(newSecret(), 'Ny', false) === 'number' && room.view(0).players.length === MAX_PLAYERS, `${room.view(0).players.length} players`);
+  room.disconnect(tokens[3]!, 0);
+  check('closed tab gives way', typeof room.join(newSecret(), 'Ny', false, 0) === 'number' && room.view(0).players.length === MAX_PLAYERS, `${room.view(0).players.length} players`);
   const { room: r2, tokens: t2 } = setup(2);
-  r2.disconnect(t2[1]!);
+  r2.disconnect(t2[1]!, 0);
   r2.receive(t2[0]!, { t: 'start' }, 0);
   check('disconnected dropped at start', r2.view(0).players.length === 2, `${r2.view(0).players.length} players`);
 }
@@ -91,10 +91,10 @@ function setup(guests: number) {
   const { room, tokens, send } = setup(2);
   send(0, { t: 'start' }, 1000);
   check('start → loading', room.view(1000).phase === 'loading', room.view(1000).phase);
-  check('late join refused', room.join(newSecret(), 'Sen', false) === 'started', 'started');
+  check('late join refused', room.join(newSecret(), 'Sen', false, 0) === 'started', 'started');
   // A reload: the socket drops and comes back with the same token, keeping the place.
-  room.disconnect(tokens[2]!);
-  check('reconnect after start', room.join(tokens[2]!, 'Förare 2', false) === room.view(0).players[2]!.id, 'same id');
+  room.disconnect(tokens[2]!, 0);
+  check('reconnect after start', room.join(tokens[2]!, 'Förare 2', false, 0) === room.view(0).players[2]!.id, 'same id');
   send(0, { t: 'ready', leg: 0 }, 2000);
   send(1, { t: 'ready', leg: 0 }, 2000);
   check('waits for everyone', room.view(2000).phase === 'loading', room.view(2000).phase);
@@ -141,7 +141,7 @@ function setup(guests: number) {
   send(1, { t: 'lobby' }, 0);
   const l = room.view(0);
   check('back to the lobby', l.phase === 'lobby' && l.leg === 0 && l.players.length === 2 && l.players.every((p) => !p.times.length) && l.seed !== f.seed, `${l.phase}, ${l.players.length} players, seed ${f.seed} → ${l.seed}`);
-  check('a new player can join again', typeof room.join(newSecret(), 'Ny', false) === 'number', 'joined');
+  check('a new player can join again', typeof room.join(newSecret(), 'Ny', false, 0) === 'number', 'joined');
   send(0, { t: 'start' }, 0);
   check('another round', room.view(0).phase === 'loading', room.view(0).phase);
 }
@@ -160,6 +160,35 @@ function setup(guests: number) {
   s2(1, { t: 'ready', leg: 0 }, LOAD_TIMEOUT_MS + 1);
   check('first ready after the timeout starts', r2.view(0).phase === 'racing', r2.view(0).phase);
   check('unknown token ignored', !setup(0).room.receive(newSecret(), { t: 'start' }, 0).changed, 'ignored');
+}
+
+// 4b. Everyone still here gave up, and the rest closed the tab: they get the finish window to come back, then a DNF.
+{
+  const { room, tokens, send } = setup(1);
+  send(0, { t: 'start' }, 0);
+  send(0, { t: 'ready', leg: 0 }, 0);
+  send(1, { t: 'ready', leg: 0 }, 0);
+  const at = COUNTDOWN_MS + 10_000;
+  room.disconnect(tokens[1]!, at);
+  check('a dropped connection closes nothing for the others', room.alarmAt(at) === null, 'one still driving');
+  send(0, { t: 'retire', leg: 0 }, at + 5000);
+  check('only the dropped are left', room.alarmAt(at + 5000) === at + 5000 + FINISH_WINDOW_MS, 'the window opens');
+  room.join(tokens[1]!, 'Förare 1', false, at + 10_000);
+  check('back in time', room.alarmAt(at + 10_000) === null && room.view(0).phase === 'racing', 'drives on without a limit');
+  room.disconnect(tokens[1]!, at + 20_000);
+  check('gone for good', room.tick(at + 20_000 + FINISH_WINDOW_MS) && room.view(0).phase === 'results', room.view(0).phase);
+  // Everyone's connection drops at once, as when the server is updated: nobody is waiting, so nobody is hurried.
+  const { room: r2, tokens: t2, send: s2 } = setup(1);
+  s2(0, { t: 'start' }, 0);
+  s2(0, { t: 'ready', leg: 0 }, 0);
+  s2(1, { t: 'ready', leg: 0 }, 0);
+  t2.forEach((t) => r2.disconnect(t, at));
+  check('all dropped at once', r2.alarmAt(at) === null, 'no window');
+  // The finish window stays as the first finish set it, whoever drops and returns.
+  r2.join(t2[0]!, 'Förare 0', false, at);
+  s2(0, { t: 'finish', leg: 0, time: 90 }, at + 90_000);
+  r2.join(t2[1]!, 'Förare 1', false, at + 95_000);
+  check('a return keeps the finish window', r2.alarmAt(at + 95_000) === at + 90_000 + FINISH_WINDOW_MS, 'as the first finish set it');
 }
 
 // 5. A single stage goes straight to the final standings.

@@ -491,7 +491,8 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   drawn and is held there until the room's countdown is over; the others show as ghosts, drawn 200 ms behind their
   latest position (sent ten times a second) so they move smoothly. Esc opens a menu without pausing, since the
   clock is shared: there is no restart, only giving up the stage or leaving the room. The finish screen fills in
-  the others' times as they come in, with a countdown once the first car is in.
+  the others' times as they come in, with a countdown once the first car is in, or once the only ones still driving
+  have lost their connection.
   A line up the right edge is the stage, start at the bottom and finish at the top, with every driver's name
   where they are (from the distance sent with each position), so it shows who leads.
   When the stage is over the result shows with the championship standings beside it (a DNF counts as the

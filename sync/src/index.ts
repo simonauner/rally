@@ -320,7 +320,7 @@ export class Room extends DurableObject<Env> {
     const me = ws.deserializeAttachment() as Attachment | null;
     if (m.t === 'hello') {
       if (me) return;
-      const id = room.join(m.token, m.name, m.create);
+      const id = room.join(m.token, m.name, m.create, now);
       if (typeof id !== 'number') {
         send(ws, { t: 'error', error: id });
         return ws.close(4000, id);
@@ -360,7 +360,7 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     const room = this.load();
     // Replaced by a newer socket for the same player: they are still here.
-    const gone = !!me && !others.some((s) => s.token === me.token) && room.disconnect(me.token);
+    const gone = !!me && !others.some((s) => s.token === me.token) && room.disconnect(me.token, now);
     // Saved either way, so an empty room gets its cleanup alarm.
     this.save(room, now);
     if (gone) this.broadcast(room, now);

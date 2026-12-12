@@ -74,11 +74,12 @@ export class Room {
   }
 
   /** The player's id, or why they may not join. */
-  join(token: string, name: string, create: boolean): number | JoinError {
+  join(token: string, name: string, create: boolean, now: number): number | JoinError {
     const s = this.state;
     const known = this.byToken(token);
     if (known) {
       Object.assign(known, { connected: true, left: false, name });
+      this.maybeEnd(now);
       return known.id;
     }
     if (create && s.players.length) return 'taken';
@@ -93,10 +94,11 @@ export class Room {
   }
 
   /** The socket closed. True if the room changed. */
-  disconnect(token: string): boolean {
+  disconnect(token: string, now: number): boolean {
     const p = this.byToken(token);
     if (!p) return false;
     p.connected = false;
+    this.maybeEnd(now);
     return true;
   }
 
@@ -155,7 +157,7 @@ export class Room {
         Object.assign(p, { connected: false, left: true });
         if (s.phase === 'racing' && p.times.length <= leg) p.times[leg] = null;
         if (s.phase === 'loading') this.maybeGo(now);
-        else if (s.phase === 'racing') this.maybeEnd(now);
+        else this.maybeEnd(now);
         return { changed: true };
     }
   }
@@ -214,9 +216,18 @@ export class Room {
     return true;
   }
 
+  /**
+   * Ends the stage once everyone is done. If nobody has finished and the only ones still driving have dropped their
+   * connection, they get the finish window to come back, so those who gave up aren't left waiting for ever.
+   */
   private maybeEnd(now: number) {
     const s = this.state;
-    if (s.players.every((p) => p.left || p.times.length > s.leg)) this.endLeg(now);
+    if (s.phase !== 'racing') return;
+    const done = (p: Player) => p.left || p.times.length > s.leg;
+    if (s.players.every(done)) return this.endLeg(now);
+    if (s.players.some((p) => typeof p.times[s.leg] === 'number')) return; // the first finish opened the window
+    const here = s.players.filter((p) => p.connected);
+    s.finishBy = here.length && here.every(done) ? (s.finishBy ?? now + FINISH_WINDOW_MS) : null;
   }
 
   /** Whoever has no time is a DNF. */
