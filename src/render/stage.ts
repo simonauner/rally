@@ -82,7 +82,7 @@ const EDGE_WINTER = [0xc9d6d0, 0xb4c7bd, 0xdbe3e4, 0x9fb5a8];
 /**
  * Terrain for a stage: a grid over the stage's extent where only vertices near the road are kept, in tiles that
  * `tileCuller` and frustum culling skip when out of sight, as are the trees and bushes along the road.
- * `parts` limits the corridor, its trees and roadside to those stretches ([from, to] in metres along the road),
+ * `parts` limits the corridor, its trees, landmarks and roadside to those stretches ([from, to] in metres along the road),
  * for a backdrop that only shows a few places; building the whole corridor takes seconds on a long stage.
  * shortcut: roads that come closer to themselves than 2 × STAGE_CORRIDOR give overlapping meshes;
  * switch to a band along the spline if stages start getting hairpins.
@@ -209,13 +209,13 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   }
 
   yield GROUND;
-  group.add(buildTracks(stage));
+  group.add(buildTracks(stage, keep));
   group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, forest, keep));
 
   group.add(buildOuter(stage, minX, maxX, minZ, maxZ, forest, keep));
 
-  group.add(buildWater(stage));
-  group.add(buildLandmarks(stage));
+  group.add(buildWater(stage, keep));
+  group.add(buildLandmarks(stage, keep));
 
   const sideOf = (s: number) => {
     const p = stage.poseAt(s);
@@ -543,11 +543,11 @@ function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number;
  * The water surface in each ford: a rectangle across the road, a little above the stone bed, so the wheels
  * sink into the water. The stream bed outside the road is the same dip in the terrain.
  */
-function buildWater(stage: Stage): THREE.Group {
+function buildWater(stage: Stage, keep: (s: number) => boolean): THREE.Group {
   const group = new THREE.Group();
   const mat = new THREE.MeshToonMaterial({ color: 0x4f8fa8, transparent: true, opacity: 0.78 });
   for (let i = 0; i < stage.surfaces.length; i++) {
-    if (stage.surfaces[i] !== 'water' || stage.surfaces[i - 1] === 'water') continue;
+    if (stage.surfaces[i] !== 'water' || stage.surfaces[i - 1] === 'water' || !keep(i)) continue;
     let j = i;
     let y = Infinity;
     while (stage.surfaces[j + 1] === 'water') y = Math.min(y, stage.ys[j++]!);
@@ -1004,7 +1004,7 @@ const TRACK: Record<string, (c: THREE.Color) => THREE.Color> = {
 };
 
 /** Two wheel tracks along the middle of the stage, wandering a little sideways and varying in width and tone. */
-function buildTracks(stage: Stage): THREE.Mesh {
+function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh {
   const positions: number[] = [];
   const colors: number[] = [];
   const wet: number[] = [];
@@ -1014,6 +1014,7 @@ function buildTracks(stage: Stage): THREE.Mesh {
   const STEP_S = 1.5;
   let rows = 0;
   for (let s = 0; s <= stage.length; s += STEP_S) {
+    if (!keep(s)) continue;
     const i = Math.min(stage.xs.length - 1, Math.round(s));
     const p = stage.poseAt(s);
     const lx = Math.cos(p.heading);
@@ -1030,7 +1031,7 @@ function buildTracks(stage: Stage): THREE.Mesh {
         wet.push(TRACK_WATER);
       }
     }
-    if (rows > 0) {
+    if (rows > 0 && keep(s - STEP_S)) {
       const a = (rows - 1) * 4;
       const b = rows * 4;
       for (const k of [0, 2]) idx.push(a + k, b + k, a + k + 1, a + k + 1, b + k, b + k + 1);

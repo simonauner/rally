@@ -66,9 +66,10 @@ function part(p: Prop, x: number, y: number, z: number, sx: number, sy: number, 
 /**
  * The landmarks from the map data: lakes and rivers, red farmhouses with white corners, roundpole fences and
  * silage bales in the fields, bogs with low pines, clear-cuts with stumps, power lines,
- * bridge railings, railway bridges with the track under them, and spectators at the crest.
+ * bridge railings, railway bridges with the track under them, and spectators at the crest. Only where `keep` says
+ * the ground along the road is built: elsewhere they would hang in the air.
  */
-export function buildLandmarks(stage: Stage): THREE.Group {
+export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THREE.Group {
   const group = new THREE.Group();
   const winter = !!stage.def.winter;
   const dark = (stage.def.light ?? 'day') !== 'day';
@@ -88,13 +89,15 @@ export function buildLandmarks(stage: Stage): THREE.Group {
     const v: number[] = [];
     const idx: number[] = [];
     for (let s = lm.from; s <= lm.to + 0.1; s += 4) {
+      if (!keep(s)) continue;
       for (const off of [hwAt(s) + 5, 160]) {
         const p = beside(s, lm.side * off);
         v.push(p.x, y, p.z);
       }
       const n = v.length / 3;
-      if (n >= 4) idx.push(n - 4, n - 2, n - 3, n - 3, n - 2, n - 1);
+      if (n >= 4 && keep(s - 4)) idx.push(n - 4, n - 2, n - 3, n - 3, n - 2, n - 1);
     }
+    if (!idx.length) continue;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
     // On the inside of a bend the band's outer edge folds back over itself, and the folded triangles would show their
@@ -112,7 +115,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
 
   // Rivers under the bridges: the water lies in the channel across the road.
   for (const lm of stage.landmarks) {
-    if (lm.kind !== 'bridge') continue;
+    if (lm.kind !== 'bridge' || !keep(lm.from)) continue;
     const p = stage.poseAt(lm.from);
     const river = new THREE.Mesh(new THREE.PlaneGeometry(120, 11).rotateX(-Math.PI / 2), waterMat);
     river.position.set(p.x, stage.ys[Math.round(lm.from)]! - 1.8, p.z);
@@ -135,6 +138,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
     if (lm.kind !== 'bog' && lm.kind !== 'clearcut') continue;
     const every = lm.kind === 'bog' ? 9 : 2.2;
     for (let s = lm.from; s < lm.to; s += every) {
+      if (!keep(s)) continue;
       const p = beside(s, lm.side * (hwAt(s) + 7 + scatter() * 36));
       const h = stage.roadAt(p.x, p.z);
       if (h.d < h.width / 2 + 6) continue;
@@ -154,6 +158,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
   const tilt = (a: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a);
   const lying = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
   stage.props.forEach((p, propIndex) => {
+    if (!keep(stage.project(p.x, p.z).s)) return;
     if (p.kind === 'house' || p.kind === 'barn' || p.kind === 'shed') {
       const made = p.kind === 'shed' ? null : HOUSE_SIZE[p.kind];
       const hx = p.hl ?? made![0];
@@ -201,7 +206,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
   // between them, so they read as wires and not as a straight deck floating above the trees.
   const wireSpans: THREE.Matrix4[] = [];
   for (const lm of stage.landmarks) {
-    if (lm.kind !== 'power') continue;
+    if (lm.kind !== 'power' || !keep(lm.from)) continue;
     const near = hwAt(lm.from) + 17; // where Stage puts the two pylons beside the road
     const towers: Prop[] = [];
     for (const side of [-1, 1]) {
@@ -209,7 +214,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
       for (let off = near; off < 300; off += 60) {
         const p = beside(lm.from, side * off);
         const hit = stage.roadAt(p.x, p.z);
-        if (off > near && hit.d < hit.width / 2 + 8) break; // the line ends before another stretch of road
+        if (off > near && (hit.d < hit.width / 2 + 8 || !keep(hit.s))) break; // the line ends before another stretch of road
         const t: Prop = { kind: 'pylon', x: p.x, z: p.z, y: stage.sceneryHeightAt(p.x, p.z), yaw: p.heading };
         if (off > near) {
           add('pylon', part(t, 0, 0, 0, 1, 1, 1));
@@ -251,6 +256,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
   const span = (key: string, a: THREE.Vector3, b: THREE.Vector3, w: number, h: number) =>
     add(key, new THREE.Matrix4().lookAt(a, b, up).scale(scl.set(w, h, a.distanceTo(b))).setPosition(pos.copy(a).add(b).multiplyScalar(0.5)));
   for (const r of stage.railways) {
+    if (!keep(r.s)) continue;
     const k = Math.round(r.s);
     const [fx, fz] = [-r.nz, r.nx]; // along the road, across the track
     const hw = hwAt(r.s);
@@ -275,7 +281,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
       for (let u = sg * 2; Math.abs(u) <= 250; u += sg * 2) {
         const q = at(u);
         const hit = stage.roadAt(q.x, q.z);
-        if (Math.abs(u) > 20 && hit.d < hit.width / 2 + 8) break;
+        if (Math.abs(u) > 20 && (hit.d < hit.width / 2 + 8 || !keep(hit.s))) break;
         side.push(u);
       }
       us.push(...(sg < 0 ? [...side.reverse(), 0] : side));
@@ -354,7 +360,7 @@ export function buildLandmarks(stage: Stage): THREE.Group {
   const r = rng(73);
   const jackets = [0xc62828, 0x1565c0, 0xf9a825, 0x2e7d32, 0x37474f, 0xef6c00, 0xffffff, 0x6a1b9a];
   for (const lm of stage.landmarks) {
-    if (lm.kind !== 'crest') continue;
+    if (lm.kind !== 'crest' || !keep(lm.from - 50) || !keep(lm.from + 20)) continue;
     const people: THREE.Matrix4[][] = jackets.map(() => []);
     const heads: THREE.Matrix4[] = [];
     const tape: THREE.Matrix4[] = [];
