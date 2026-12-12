@@ -147,6 +147,8 @@
       .toast .act { justify-self: start; padding: 4px 16px; font-weight: 800; color: #111; background: var(--pick); transform: var(--skew); }
       @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } }
       #garage-lights { position: fixed; left: 12px; top: 12px; z-index: 2001; display: flex; gap: 2px; padding: 4px; border-radius: 22px; background: #000000d9; }
+      /* The comparison's panels cover the car and reach under the buttons. */
+      body:has(#menu.pair) #garage-lights { display: none; }
       #garage-lights button { padding: 8px 14px; color: #fff; font: inherit; font-weight: 700; border: none; border-radius: 18px; background: none; cursor: pointer; }
       #garage-lights button[aria-checked='true'] { color: #000; background: var(--pick); }
       /* The HUD boxes are empty until the game starts; otherwise empty white boxes show over the menu scene. */
