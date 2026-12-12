@@ -1247,6 +1247,11 @@ class FineEdgeMaterial extends WetMaterial {
     super();
   }
 
+  /** The verge's colour is baked into the shader, and three.js would otherwise reuse another season's. */
+  override customProgramCacheKey(): string {
+    return `${super.customProgramCacheKey()}${this.verge}`;
+  }
+
   /** 0 on the road, 1 off it. */
   private offRoad(): THREE.Node<'float'> {
     const p = positionWorld.xz;
