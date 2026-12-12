@@ -341,12 +341,13 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
     spruces.setMatrixAt(i, mat.compose(pos.set(t.x, t.y, t.z), q, scale));
   });
   spruces.castShadow = true;
-  group.add(...tiled(spruces));
+  // One at a time: any of these lists can be empty, and three.js logs an error for an add() of nothing.
+  for (const m of tiled(spruces)) group.add(m);
   const broadleaf = all.filter((_, i) => species[i] === 'birch');
   if (broadleaf.length) group.add(buildBroadleaf(broadleaf, stage.def.winter ? BARE_BOUGHS : leafColors(stage), !!stage.def.winter));
   const pines = all.filter((_, i) => species[i] === 'pine');
   if (pines.length) group.add(buildPines(pines, !!stage.def.winter));
-  if (!stage.def.winter) group.add(...buildMeadows(stage, keep));
+  if (!stage.def.winter) for (const m of buildMeadows(stage, keep)) group.add(m);
 
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const snowy = stage.surfaces.includes('snow');
@@ -379,7 +380,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
     }
     inst.count = ki;
     inst.castShadow = k.every > 2;
-    group.add(...tiled(inst));
+    for (const m of tiled(inst)) group.add(m);
   }
   return group;
 }
