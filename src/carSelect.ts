@@ -203,6 +203,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
   const resize = () => {
     const w = innerWidth;
     const h = innerHeight;
+    renderer.setSize(w, h);
     camera.aspect = w / h;
     camera.setViewOffset(w, h, bottom.matches ? 0 : w * 0.19, bottom.matches ? h * 0.17 : 0, w, h);
   };
