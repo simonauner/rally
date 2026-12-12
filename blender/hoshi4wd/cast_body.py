@@ -46,7 +46,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
+from cast import (Source, banded, box, built, collection, crossing, joined, knit, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
@@ -618,11 +618,15 @@ made += panel(deck, seams, 'body_bootlid', 'paint', 'rear', ['plate_recess', [(0
               mirror=True, rolled=False, order=1, lowest=True, limit=40)
 # The tail lamps, unrolled round the rear corner: one part in three fields, as the source has them, each cast as
 # it is. The two inner fields are red and the outer one, round the corner, is the amber indicator (after
-# photographs of the car: the source has no colour).
-FIELDS = [(0.4625, 0.39), (0.4625, 0.20)], [(0.603, 0.39), (0.603, 0.20)]
+# photographs of the car: the source has no colour). Each red field is half lit: the halves that light up are the
+# ones away from the bar between the two fields, and the reversing lens stands in the inner one's unlit half
+# (measured on a photograph of a lit lamp, 2026-12-13).
+FIELDS = [[(u, 0.39), (u, 0.20)] for u in (0.404, 0.4625, 0.525, 0.603)]
 for colour, round_it in (('tail', ['lamp_top_hatch', FIELDS[0], '-lamp_low', '-lamp_inner']),
-                         ('tail', ['lamp_top_hatch', FIELDS[1], '-lamp_low', FIELDS[0][::-1]]),
-                         ('amber', ['lamp_quarter', '-lamp_low', FIELDS[1][::-1]])):
+                         ('reflector', ['lamp_top_hatch', FIELDS[1], '-lamp_low', FIELDS[0][::-1]]),
+                         ('reflector', ['lamp_top_hatch', FIELDS[2], '-lamp_low', FIELDS[1][::-1]]),
+                         ('tail', ['lamp_top_hatch', FIELDS[3], '-lamp_low', FIELDS[2][::-1]]),
+                         ('amber', ['lamp_quarter', '-lamp_low', FIELDS[3][::-1]])):
     made += panel(deck, seams, 'taillight', colour, REAR_VIEW, round_it, pair=True, rolled=False, joins=False,
                   limit=160)
 # The rear bumper, unrolled round its corner: its left half, from the middle of its lower edge round to the quarter
@@ -679,6 +683,9 @@ made += panel(source, seams, 'body_fairing', 'paint', POST_VIEW,
 # seam under the door's rear corner forwards to the front arch.
 made += panel(source, seams, 'body_sill', 'paint', SILL_VIEW, ['sill', 'sill_front', '-sill_low', 'sill_seam'],
               pair=True, limit=260)
+# The tail lamps' lit and unlit halves meet bare, and are brought together.
+for _side in 'LR':
+    knit(f'taillight_{_side}')
 joined(made)
 # Where three panels meet, their rolled edges' ends are put in one place: the door's lower corners on the sill, the
 # lower end of the seam at the sill's end, the
@@ -830,8 +837,8 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     put('body_door' + tag, 'black', *laid(tree, 'side', [(-0.585, 0.272), (-0.415, 0.272)], (-0.014, 0.014), 0.008, side))
 
 
-# The tail lamps' details, after a photograph of the car: a clear reversing lens upright in the middle of the inner
-# red field, a black bar between the fields, and a black frame round the whole lamp: over the lens's edge, 6 mm
+# The tail lamps' details, after a photograph of the car: a clear reversing lens upright in the unlit half of the
+# inner red field, a black bar between the fields, and a black frame round the whole lamp: over the lens's edge, 6 mm
 # of it, against the panels round the lamp and level with them, as a window's moulding (the user, 2026-12-04;
 # it lay on the panels, 9 mm wide and 3 mm proud of them).
 lamps = rested(dict.fromkeys(o for o in made if o.name.startswith('taillight')))
@@ -843,7 +850,7 @@ RIM_OF_LAMP = [(0.330, 0.377), (0.40, 0.379), (0.4625, 0.379), (0.53, 0.378), (0
 for side, tag in ((1, '_L'), (-1, '_R')):
     def mirrored(points, faces, edges):
         return (points, faces, edges) if side > 0 else (points * [-1, 1, 1], [f[::-1] for f in faces], edges)
-    put('taillight' + tag, 'reverse', *mirrored(*laid(lamps, REAR_VIEW, [(0.395, 0.255), (0.395, 0.335)], (-0.013, 0.013), 0.002)))
+    put('taillight' + tag, 'reverse', *mirrored(*laid(lamps, REAR_VIEW, [(0.431, 0.247), (0.431, 0.337)], (-0.014, 0.014), 0.002)))
     for u in (0.4625, 0.603):
         put('taillight' + tag, 'black', *mirrored(*laid(lamps, REAR_VIEW, [(u, 0.218), (u, 0.372)], (-0.004, 0.004), 0.003)))
     put('taillight' + tag, 'black', *mirrored(*laid(round_lamps, REAR_VIEW, RIM_OF_LAMP, (-0.006, 0.004), 0.0, closed=True,
