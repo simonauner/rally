@@ -76,6 +76,17 @@ function checkStage(def: StageDef): StageCheck[] {
     step < 1.5 && realStep < 3 && fineStep < 4 && bend < 1,
     `largest height step ${step.toFixed(2)} m over 2 m (on the real ground ${realStep.toFixed(2)} m, on the fine ${fineStep.toFixed(2)} m, bending ${bend.toFixed(2)} m${bendAt})`,
   );
+  // Past the real ground the made-up hills carry on from its edge, without a drop. Only where s is the nearest road.
+  let edgeStep = 0;
+  for (let s = 20; def.ground && s < stage.length - 20; s += 10) {
+    const p = stage.poseAt(s);
+    for (const side of [-1, 1]) {
+      const at = (d: number) => [p.x + Math.cos(p.heading) * d * side, p.z - Math.sin(p.heading) * d * side] as const;
+      if (Math.abs(stage.project(...at(300)).s - s) > 10) continue;
+      for (let d = 220; d < 300; d += 10) edgeStep = Math.max(edgeStep, Math.abs(stage.outerHeight(...at(d + 10), s, d + 10).y - stage.outerHeight(...at(d), s, d).y));
+    }
+  }
+  check(`${def.name}: far hills carry on from the real ground`, edgeStep < 12, `largest step ${edgeStep.toFixed(1)} m over 10 m`);
   // A stream's water lies open from its bridge's deck to the corridor's edge, with the road whole above it.
   for (const r of stage.streams) {
     let dry = 0;

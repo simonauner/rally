@@ -1166,8 +1166,9 @@ export class Stage extends World {
     const made = (x: number, z: number, out: number) => edgeY + lake * (40 * 0.12 * (1 - Math.exp(-out / 40)) + hilly * (terrainHills(x, z) - terrainHills(ex, ez)));
     const real = out > 0 ? this.realGround(x, z, d, k * SAMPLE_STEP) : null;
     let y = out <= 0 ? edgeY + 0.12 * out - RING_SINK : (real ?? made(x, z, out));
-    // Made-up ground beyond the real ground carries on from the real ground's edge along the same line.
-    for (const band of out > 0 && real === null ? [GROUND_FAR_BAND, GROUND_BAND] : []) {
+    // Made-up ground beyond the real ground carries on from the real ground's edge along the same line. The far grid can end a
+    // cell or two short of its band; starting from the near band there would drop a hill by tens of metres.
+    for (const band of out > 0 && real === null ? [GROUND_FAR_BAND, GROUND_FAR_BAND - 20, GROUND_FAR_BAND - 40, GROUND_BAND] : []) {
       if (d <= band) continue;
       const t = band / d;
       const [rx, rz] = [this.xs[k]! + (x - this.xs[k]!) * t, this.zs[k]! + (z - this.zs[k]!) * t];
