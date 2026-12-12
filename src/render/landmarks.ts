@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { float, max, mix, mx_noise_float, positionWorld, reflectVector, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
+import { color, diffuseColor, float, fwidth, max, mix, mx_noise_float, positionWorld, reflectVector, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BRIDGE_SPAN, DECK_EDGE, HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRIDOR, STREAM_STRAIGHT, type Crossing, type Prop, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
 import { BALE_RADIUS, FENCE_POST, FENCE_SLAT } from '../physics/barriers';
@@ -66,8 +66,8 @@ function part(p: Prop, x: number, y: number, z: number, sx: number, sy: number, 
   return new THREE.Matrix4().compose(pos, q, scl.set(sx, sy, sz));
 }
 
-/** Lakes and streams; the ice is blue-grey, so the frozen ones stand out against the snow. */
-export const waterColor = (stage: Stage) => (stage.def.winter ? 0xa9c2d2 : 0x47809b);
+/** Lakes and streams; in winter clear black ice, the dark water showing through. */
+export const waterColor = (stage: Stage) => (stage.def.winter ? 0x2c5468 : 0x47809b);
 
 /** How much water mirrors looking straight down into it. */
 export const WATER_F0 = 0.02;
@@ -79,31 +79,63 @@ const treeHaze = uniform(0).onRenderUpdate(({ scene }) => {
   return fog ? THREE.MathUtils.smoothstep(100, fog.near, fog.far) : 0;
 });
 
+/** A thin line where the noise `n` passes 0, `w` wide in the noise's own measure, fading out where it is thinner than a pixel. */
+function crack(n: THREE.Node<'float'>, w: number): THREE.Node<'float'> {
+  const pixel = fwidth(n);
+  return smoothstep(0, pixel.add(w), n.abs()).oneMinus().mul(float(w).div(pixel.add(1e-5)).min(1));
+}
+
+/** How white the ice is (0–1) from what lies on and in it: drifts of snow, long cracks with finer ones between, and air bubbles. */
+function frost(): THREE.Node<'float'> {
+  const p = positionWorld.xz;
+  // Squeezed across and stretched along one direction, the noise's lines run nearly straight.
+  const along = (turn: number, scale: number) => mx_noise_float(vec2(p.x.mul(Math.cos(turn)).add(p.y.mul(Math.sin(turn))).mul(scale), p.y.mul(Math.cos(turn)).sub(p.x.mul(Math.sin(turn))).mul(scale * 0.12)).add(turn * 20));
+  const drifts = smoothstep(0.24, 0.26, mx_noise_float(p.mul(vec2(0.035, 0.06))).add(mx_noise_float(p.mul(0.4)).mul(0.12)));
+  const cracks = max(crack(along(0.5, 0.06), 0.005), max(crack(along(2, 0.05), 0.004), crack(along(2.7, 0.15), 0.006).mul(0.5)));
+  const bubbles = smoothstep(0.62, 0.7, mx_noise_float(p.mul(5))).mul(smoothstep(0.1, 0.4, fwidth(p.x.mul(5))).oneMinus()).mul(0.5);
+  return max(drifts, max(cracks, bubbles));
+}
+
 /**
- * Open water that mirrors the sky over a treeline, its edge broken by ripples; `water` is 0 where the mesh is something
- * else. Its normals point straight up, also where a stream falls, or the mirrored treeline jumps where the slope changes.
+ * Water that mirrors the sky over a treeline: open, its edge broken by ripples, or black ice with snow and cracks on it.
+ * `water` is 0 where the mesh is something else. Its normals point straight up, also where a stream falls, or the
+ * mirrored treeline jumps where the slope changes.
  */
 class WaterMaterial extends THREE.MeshToonNodeMaterial {
+  private readonly frost: THREE.Node<'float'> | null;
+
   constructor(
     params: THREE.MeshToonMaterialParameters,
     private readonly water: THREE.Node<'float'>,
+    ice: boolean,
   ) {
     super(params);
+    this.frost = ice ? frost().mul(water) : null;
+  }
+
+  /** Ice and open water are different shaders, which three.js would otherwise share. */
+  override customProgramCacheKey(): string {
+    return `${super.customProgramCacheKey()}${this.frost ? 'ice' : ''}`;
+  }
+
+  override setupDiffuseColor(builder: THREE.NodeBuilder): void {
+    super.setupDiffuseColor(builder);
+    if (this.frost) diffuseColor.rgb.assign(mix(diffuseColor.rgb, color(0xf1f4f6), this.frost));
   }
 
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
     // shortcut: the treeline is made up and the same all round; a planar mirror shows the real trees but draws the scene twice.
-    const ripple = mx_noise_float(vec3(positionWorld.xz.mul(0.9), time.mul(0.5))).mul(0.02);
+    const ripple = this.frost ? float(0) : mx_noise_float(vec3(positionWorld.xz.mul(0.9), time.mul(0.5))).mul(0.02);
     const height = reflectVector.y.add(mx_noise_float(reflectVector.mul(vec3(14, 0, 14))).mul(0.03)).add(ripple);
     const mirrored = mix(outputNode.rgb.mul(MIRRORED_TREES), skyTone, max(smoothstep(0.075, 0.085, height), treeHaze));
-    const sheen = schlick(WATER_F0).mul(this.water);
+    const sheen = schlick(WATER_F0).mul(this.frost ? this.water.mul(this.frost.oneMinus()) : this.water);
     return super.setupOutput(builder, vec4(mix(outputNode.rgb, mirrored, sheen), mix(outputNode.a, 1, sheen)));
   }
 }
 
-/** The material of a mesh with open water; in winter the water is ice, which mirrors nothing. */
+/** The material of a mesh with water, frozen in winter. */
 export const waterMaterial = (stage: Stage, params: THREE.MeshToonMaterialParameters, water: THREE.Node<'float'> = float(1)) =>
-  stage.def.winter ? new THREE.MeshToonMaterial(params) : new WaterMaterial(params, water);
+  new WaterMaterial(params, water, !!stage.def.winter);
 
 /**
  * A bridge's deck, `half` m each way along the road from what it crosses (past its span, onto the abutments): concrete
