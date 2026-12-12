@@ -268,9 +268,11 @@ function check(name: string, ok: boolean, detail: string) {
   server.clear();
   server.set('career', { stamped: [JSON.stringify({ money: 999, garage: {} }), 3], seq: ++seq });
   storeCareer(50);
+  localStorage.setItem('rally.board.sent', JSON.stringify({ k: 200 }));
   const sentOnRestore = await sync(() => restore(newSecret()));
   const money = (JSON.parse(localStorage.getItem('rally.career')!) as { career: { money: number } }).career.money;
   check("restore takes the account's career", money === 999 && !sentOnRestore.split(',').includes('career'), `${money} kr, sent ${sentOnRestore || 'nothing'}`);
+  check("restore forgets the other account's sent times", localStorage.getItem('rally.board.sent') === null, "its runs go to the leaderboards");
 
   // A large account comes in parts; the career, often the latest change, comes last.
   const third = STAGES[2]!;
