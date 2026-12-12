@@ -18,16 +18,24 @@ self.addEventListener('fetch', (event) => {
   if (request.headers.has('range')) return;
   if (!url.pathname.startsWith(new URL('assets/', self.registration.scope).pathname)) return;
   event.respondWith(
-    caches.open(CACHE).then(async (cache) => {
-      const hit = await cache.match(request);
-      if (hit) return hit;
-      const response = await fetch(request);
-      if (response.ok) {
-        await cache.put(request, response.clone());
-        const keys = await cache.keys();
-        await Promise.all(keys.slice(0, keys.length - MAX_ENTRIES).map((key) => cache.delete(key)));
-      }
-      return response;
-    }),
+    caches
+      .open(CACHE)
+      .then(async (cache) => {
+        const hit = await cache.match(request);
+        if (hit) return hit;
+        const response = await fetch(request);
+        if (response.ok) {
+          try {
+            await cache.put(request, response.clone());
+            const keys = await cache.keys();
+            await Promise.all(keys.slice(0, keys.length - MAX_ENTRIES).map((key) => cache.delete(key)));
+          } catch {
+            // Full storage: the file is served all the same, and fetched again next time.
+          }
+        }
+        return response;
+      })
+      // Storage that can't even be opened must not stop the game either.
+      .catch(() => fetch(request)),
   );
 });

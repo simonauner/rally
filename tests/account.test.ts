@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { createServer } from 'vite';
 import { accountIdFor, batches, CAREER_KEY, isCareerState, isSecret, newSecret, recordKey, replaces, sanitize, type AccountData, type Stamped, type StageRecord, type SyncRequest } from '../src/account/protocol';
 import { recoveryKey, secretFromKey } from '../src/account/recoveryKey';
@@ -315,6 +317,26 @@ function check(name: string, ok: boolean, detail: string) {
   const weekly = [weeklyLeadLost(5, 1), weeklyLeadLost(5, 2), weeklyLeadLost(5, 3), weeklyLeadLost(5, 1), weeklyLeadLost(6, null)];
   check('a lost weekly lead is told once, not across weeks', weekly.join() === 'false,true,false,false,false', weekly.join());
   await vite.close();
+}
+
+// 6. The service worker serves the game's files even when the browser's storage is full or can't be opened.
+{
+  const full = () => Promise.reject(new DOMException('full', 'QuotaExceededError'));
+  const served = async (open: () => Promise<unknown>) => {
+    let onFetch = (_: unknown) => {};
+    const self = {
+      addEventListener: (type: string, f: typeof onFetch) => void (type === 'fetch' && (onFetch = f)),
+      location: new URL('https://rally.test/sw.js'),
+      registration: { scope: 'https://rally.test/' },
+    };
+    runInNewContext(readFileSync('public/sw.js', 'utf8'), { self, caches: { open }, fetch: async () => new Response('file'), URL });
+    let answer: Promise<Response> | undefined;
+    onFetch({ request: new Request('https://rally.test/assets/main.js'), respondWith: (r: Promise<Response>) => void (answer = r) });
+    return answer!.then((r) => r.text(), (e: Error) => e.name);
+  };
+  const noRoom = await served(async () => ({ match: async () => undefined, put: full }));
+  const noCache = await served(full);
+  check('files with full storage', noRoom === 'file' && noCache === 'file', `${noRoom}, ${noCache}`);
 }
 
 if (failures) {
