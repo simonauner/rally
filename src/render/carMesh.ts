@@ -319,6 +319,12 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, lamp: TH
   };
   mat.emissiveNode = select(is('lamp'), color(LAMP).mul(lamp), select(is('tail'), color(TAIL).mul(tail).add(tailCore).add(brake ? hot(brake) : vec3(0)), vec3(0)));
   if (brake) mat.pure = select(is('tail'), brake, 0);
+  // The dense, irregular Meshy meshes self-shadow in blotches (worse with both sides in the shadow map). Offset only
+  // the receiving sample, on top of the light's normalBias, so the car's silhouette and the scenery's shadows stay.
+  // Up to 0.15 m where the light grazes the panel (a backlit side in the menu backdrop, shadow texels ~4 cm, still
+  // striped at 0.05 and streaked at 0.1), down to none facing the sun, which keeps the contact shadows there.
+  const grazing = normalWorld.dot(sunDirection).saturate().oneMinus();
+  mat.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(grazing.mul(0.15)));
   return mat;
 }
 
@@ -347,12 +353,6 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
   // shell (a model without a floor or panel insides).
   panelMaterial.shadowSide = THREE.DoubleSide;
-  // The dense, irregular Meshy meshes self-shadow in blotches (worse with both sides in the shadow map). Offset only
-  // the receiving sample, on top of the light's normalBias, so the car's silhouette and the scenery's shadows stay.
-  // Up to 0.15 m where the light grazes the panel (a backlit side in the menu backdrop, shadow texels ~4 cm, still
-  // striped at 0.05 and streaked at 0.1), down to none facing the sun, which keeps the contact shadows there.
-  const grazing = normalWorld.dot(sunDirection).saturate().oneMinus();
-  panelMaterial.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(grazing.mul(0.15)));
   const panels: DeformablePart[] = [];
   let rim: THREE.Mesh | undefined;
   const details = new THREE.Group();
@@ -397,7 +397,6 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
       continue;
     }
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
-    detail.mesh.receiveShadow = false; // no shadow bias like the panels' (above)
     detail.mesh.name = name;
     detail.mesh.position.set(...part.at);
     details.add(detail.mesh);
@@ -921,6 +920,8 @@ export class CarMesh {
       const w = built.wheel
         ? modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, b.discRim)
         : buildModelWheel(car.params.wheelRadius, built.rim!);
+      // In the same light as the body, or they look sunlit on a car that stands in the trees' shade.
+      w.traverse((o) => (o.receiveShadow = true));
       this.wheels.push(w);
     }
   }
