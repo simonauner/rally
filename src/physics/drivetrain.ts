@@ -58,6 +58,9 @@ export function interp(xs: number[], ys: number[], x: number): number {
   return ys[ys.length - 1]!;
 }
 
+/** How far the revs fall in neutral before the limiter lets the fuel back (rpm): some 8 cuts a second, each over 33 ms so the sound, updated once a frame, hears them all. */
+const LIMITER_BOUNCE = 300;
+
 export class Drivetrain {
   gear = 1; // -1 reverse, 0 neutral, 1..n
   rpm = 1000;
@@ -168,9 +171,11 @@ export class Drivetrain {
     // clutch is in, so the engine bogs at low revs.
     const launch = this.gear === 1 || this.gear < 0 ? engine.idleRpm + (engine.launchRpm - engine.idleRpm) * throttle : engine.idleRpm;
     const free = this.gear === 0 || declutch;
-    const target = free ? engine.idleRpm + throttle * (engine.limiterRpm - engine.idleRpm) : Math.max(shaftRpmIn, launch, engine.idleRpm);
+    // With nothing to drive, full throttle runs the engine into the limiter and it bounces there.
+    const bouncing = free && this.limiterCut;
+    const target = bouncing ? engine.idleRpm : free ? engine.idleRpm + throttle * (engine.limiterRpm * 1.02 - engine.idleRpm) : Math.max(shaftRpmIn, launch, engine.idleRpm);
     // Dropping the clutch above the launch rpm (revved at the start), the flywheel lets the revs sink over half a second instead of at once.
-    const follow = !free && shaftRpmIn >= launch ? 1 : Math.min(1, dt * (!free && this.rpm > target ? 3 : 18));
+    const follow = !free && shaftRpmIn >= launch ? 1 : Math.min(1, dt * (bouncing ? 1 : !free && this.rpm > target ? 3 : 18));
     this.rpm += (target - this.rpm) * follow;
     this.rpm = Math.min(this.rpm, engine.limiterRpm * 1.02);
 
@@ -180,14 +185,15 @@ export class Drivetrain {
     this.engage = free ? 0 : speedEngage + (1 - speedEngage) * slipEngage;
     if (this.shiftTimer > 0) this.engage *= 0.1;
 
-    this.limiterCut = this.rpm >= engine.limiterRpm;
+    this.limiterCut = this.rpm >= engine.limiterRpm - (bouncing ? LIMITER_BOUNCE : 0);
     const thr = this.limiterCut ? 0 : throttle;
     let full = interp(engine.curveRpm, engine.curveNm, this.rpm) * this.powerFactor;
     const turbo = engine.turbo;
     if (turbo) {
       const rpm = Math.max(this.rpm, engine.idleRpm);
       // The throttle closes for a shift, so the boost goes unless anti-lag holds it; a quicker box loses less.
-      this.boost = spoolBoost(this.boost, turbo, rpm, this.shiftTimer > 0 ? 0 : thr, dt);
+      // The limiter's short cuts in neutral leave the throttle open, so the boost stays for the launch.
+      this.boost = spoolBoost(this.boost, turbo, rpm, this.shiftTimer > 0 ? 0 : free ? throttle : thr, dt);
       // The curve already holds the boost reached at each rpm; scale it by the boost there is now.
       const share = (b: number) => turbo.offBoost + (1 - turbo.offBoost) * b;
       full *= share(this.boost) / share(boostReach(turbo, rpm));

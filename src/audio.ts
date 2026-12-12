@@ -317,7 +317,7 @@ export class Sound {
   private hissGain!: GainNode;
   /** Boost 0–1, which builds and drops with a delay. */
   private lastGear = 0;
-  private lastThr = 0;
+  private lastPedal = 0;
   /** When the blow-off may sound again, so shifting and lifting don't give two. */
   private blowoffUntil = 0;
   /** When the next anti-lag bang is due. */
@@ -504,7 +504,7 @@ export class Sound {
     this.raspDepth.gain.setTargetAtTime(rasp, t, tau);
     this.intakeFilter.frequency.setTargetAtTime(es.intakeHz[0] + es.intakeHz[1] * rev + es.intakeHz[2] * half, t, tau);
     this.intakeGain.gain.setTargetAtTime(thr * (es.intake[0] + es.intake[1] * rev + es.intake[2] * strain) * (cam?.intake ?? 1), t, tau);
-    this.turbo(es, car.params.engine.turbo, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, dtn.boost, dtn.gear, t, loud);
+    this.turbo(es, car.params.engine.turbo, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, throttle, dtn.boost, dtn.gear, t, loud);
 
     // Tyres: rolling noise by speed, slip sound by how much the wheels slide.
     let slip = 0;
@@ -537,7 +537,7 @@ export class Sound {
    * Boost and the turbo tone. Off throttle, anti-lag holds the boost and bangs in the exhaust for as long as you
    * stay off; without it the boost is released through the blow-off valve.
    */
-  private turbo(es: EngineSound, params: TurboParams | undefined, rpm: number, thr: number, pressure: number, gear: number, t: number, loud: number) {
+  private turbo(es: EngineSound, params: TurboParams | undefined, rpm: number, thr: number, pedal: number, pressure: number, gear: number, t: number, loud: number) {
     // Whistle, hiss, bangs and blow-off all follow the boost the physics has in the intake.
     const antilag = params?.antilag ?? 0;
     const tb = turboSound(es, params?.bar ?? 0);
@@ -548,9 +548,10 @@ export class Sound {
     this.hissGain.gain.setTargetAtTime((tb?.hiss ?? 0) * pressure ** 2, t, 0.05);
 
     const shifted = gear !== this.lastGear && this.lastGear > 0;
-    const lifted = this.lastThr > 0.7 && thr < 0.2;
+    // The pedal, not the fuel: the limiter leaves the throttle open, so the valve stays shut.
+    const lifted = this.lastPedal > 0.7 && pedal < 0.2;
     this.lastGear = gear;
-    this.lastThr = thr;
+    this.lastPedal = pedal;
     // Anti-lag burns fuel to hold the physics' boost, so the bangs follow that pressure. Not at idle: it needs the revs
     // up, and a driver switches it off when the car stands, e.g. after the finish.
     // The spacing holds across the limiter's cuts (wheelspin in first, where the auto box waits for speed), as the pops'
