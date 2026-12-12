@@ -6,7 +6,7 @@ import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
 import { CARS, kvarn240, henryTurbo4x4, kaze18r } from '../src/physics/params';
 import { stageByName, STAGES } from '../src/physics/stage';
-import { rollWeather, WEATHER_SLOWDOWN } from '../src/physics/weather';
+import { rollWeather, type Weather, WEATHER_SLOWDOWN } from '../src/physics/weather';
 import { carSpecs } from '../src/physics/specs';
 import { checkRun, JOINED, settleWeek, traceOf, TRACE_HZ, weeklyChallenge, weeklyPrize } from '../src/career/weekly';
 import { boardKey, boardStage, checkBoardRun } from '../src/career/board';
@@ -170,6 +170,7 @@ const CAR = 'Kvarn 240 GL';
   check('rivals: weather', same && wetLeg > dryLeg * 1.03, `dry ${dryLeg.toFixed(1)} s, rain ${wetLeg.toFixed(1)} s`);
   // Weather between stages: wet weather sometimes stays on to the next stage and sometimes clears, never out of season.
   {
+    const dry = (w: Weather) => w === 'clear' || w === 'overcast';
     let wet = 0, stays = 0, clears = 0, outOfSeason = 0, legs = 0, wetLegs = 0, expected = 0;
     for (const c of CHAMPIONSHIPS)
       for (let seed = 0; seed < 400; seed++) {
@@ -180,12 +181,12 @@ const CAR = 'Kvarn 240 GL';
           if (winter ? w[i] === 'rain' : w[i] === 'snowfall' || w[i] === 'thaw') outOfSeason++;
           const stage = stageByName(name)!;
           legs++;
-          if (w[i] !== 'clear') wetLegs++;
-          expected += Array.from({ length: 100 }, (_, k) => rollWeather(stage, k / 100)).filter((x) => x !== 'clear').length / 100;
-          if (i === 0 || w[i - 1] === 'clear') return;
+          if (!dry(w[i]!)) wetLegs++;
+          expected += Array.from({ length: 100 }, (_, k) => rollWeather(stage, k / 100)).filter((x) => !dry(x)).length / 100;
+          if (i === 0 || dry(w[i - 1]!)) return;
           wet++;
           if (w[i] === w[i - 1]) stays++;
-          if (w[i] === 'clear') clears++;
+          if (dry(w[i]!)) clears++;
         });
       }
     check('weather: carries over between stages, but not always', outOfSeason === 0 && Math.abs(wetLegs - expected) / legs < 0.04 && stays / wet > 0.4 && stays / wet < 0.7 && clears / wet > 0.25, `wet ${((wetLegs / legs) * 100).toFixed(0)} % of stages (single stages ${((expected / legs) * 100).toFixed(0)} %); after a wet stage: same ${((stays / wet) * 100).toFixed(0)} %, dry ${((clears / wet) * 100).toFixed(0)} %`);

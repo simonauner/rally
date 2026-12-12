@@ -13,16 +13,24 @@ import { sunStrength } from './sunRays';
  */
 const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: number; hemi: number; grade: [number, number, number, number]; rays: number }> = {
   clear: { fog: null, grey: 0, sun: 1, hemi: 1, grade: [1, 1, 1, 1], rays: 1 },
+  // Seen across the snow, the sky is white and all the light comes from it.
+  overcast: { fog: [35, 320], grey: 0.85, sun: 0.18, hemi: 2.4, grade: [1.02, 1, 0.97, 0.8], rays: 0 },
   rain: { fog: [25, 200], grey: 0.7, sun: 0.15, hemi: 1.25, grade: [0.93, 1, 0.97, 0.7], rays: 0 },
   fog: { fog: [6, 75], grey: 0.85, sun: 0.15, hemi: 1.35, grade: [0.98, 1, 1.02, 0.75], rays: 0.5 },
   snowfall: { fog: [20, 150], grey: 0.7, sun: 0.15, hemi: 1.35, grade: [0.95, 0.98, 1.05, 0.8], rays: 0 },
   thaw: { fog: [40, 250], grey: 0.6, sun: 0.2, hemi: 1.4, grade: [0.95, 0.98, 1.02, 0.75], rays: 0 },
 };
 
+/** The light thrown back up by snow under an overcast sky. */
+const SNOWLIGHT = 0xb9bcc0;
+
 /** 1 in rain and thaw: the road darkens and its wheel tracks and pools mirror `skyTone` (render/stage.ts). */
 export const wetness = uniform(0);
 /** 1 in thaw: the wet snow on the road turns to grey slush. */
 export const slush = uniform(0);
+
+/** How much of the sun comes through the weather, 0–1: without it the snowbanks have no blue side in shadow. */
+export const sunlit = uniform(1);
 
 /** Greys out the sky and pulls in the fog; called after applyLight. */
 export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, weather: Weather) {
@@ -32,6 +40,7 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
   gradeTint.value.multiply(new THREE.Color(look.grade[0], look.grade[1], look.grade[2]));
   gradeSaturation.value *= look.grade[3];
   sunStrength.value *= look.rays;
+  sunlit.value = look.sun;
   if (!look.fog) return;
   const sky = (scene.background as THREE.Color).clone();
   // Same lightness, less colour: an overcast day turns grey and an overcast night stays dark.
@@ -41,6 +50,8 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
   skyTone.value.copy(sky);
   const fog = scene.fog as THREE.Fog;
   scene.fog = new THREE.Fog(sky, Math.min(fog.near, look.fog[0]), Math.min(fog.far, look.fog[1]));
+  // The snow on the ground lights what faces down nearly as white as the sky does from above.
+  if (weather === 'overcast') hemi.groundColor.setHex(SNOWLIGHT);
   sun.intensity *= look.sun;
   hemi.intensity *= look.hemi;
 }

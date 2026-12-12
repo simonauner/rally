@@ -415,7 +415,8 @@ export function legWeather(p: ChampionshipProgress, leg = p.leg): Weather {
   const own = rollWeather(stage, r() / (1 - WEATHER_CARRY));
   const before = leg > 0 ? legWeather(p, leg - 1) : 'clear';
   const fits = stage.winter ? before !== 'rain' : before !== 'snowfall' && before !== 'thaw';
-  return before !== 'clear' && fits && r() < WEATHER_CARRY ? before : own;
+  // Overcast is as dry as clear, so it must not hold back the next stage's own weather.
+  return before !== 'clear' && before !== 'overcast' && fits && r() < WEATHER_CARRY ? before : own;
 }
 
 /** A new championship with a random field of rivals. */

@@ -227,6 +227,7 @@ export const EN_NAMES: Record<string, string> = {
   uppehåll: 'dry',
   regn: 'rain',
   dimma: 'fog',
+  mulet: 'overcast',
   snöfall: 'snowfall',
   tö: 'thaw',
   // Cameras.
