@@ -25,8 +25,11 @@ export function loadCareer(): Stored {
   return { career: newCareer(), updatedAt: 0 };
 }
 
-/** Saves a career changed on this device, or (with updatedAt) one that came from the account. */
-export function saveCareer(career: CareerState, updatedAt = Date.now()) {
+/**
+ * Saves a career changed on this device, or (with updatedAt) one that came from the account. A change is always newer
+ * than what it changes: a career from a device whose clock is ahead would otherwise win over every change made here.
+ */
+export function saveCareer(career: CareerState, updatedAt = Math.max(Date.now(), loadCareer().updatedAt + 1)) {
   try {
     localStorage.setItem(KEY, JSON.stringify({ career, updatedAt }));
   } catch {
