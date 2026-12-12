@@ -295,7 +295,9 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   const panelMaterial = modelMaterial(data, paint, select(p.x.greaterThan(0), lampGlow[0], lampGlow[1]), tailGlow, painted);
   // The lowest panel's bottom, set once the panels are built.
   const bottom = uniform(0);
-  panelMaterial.colorNode = dirty(panelMaterial.colorNode!, p, b, bottom, dirt);
+  // Up from the sills to the belt line, higher towards the back where the wheels throw most.
+  const rear = p.z.div(-b.tail).clamp(0, 1).mul(0.15);
+  panelMaterial.colorNode = dirty(panelMaterial.colorNode!, p, p.y.sub(bottom).div(bottom.negate().add(b.belt).mul(1.1)).sub(rear), dirt);
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
   // shell (a model without a floor or panel insides).
   panelMaterial.shadowSide = THREE.DoubleSide;
@@ -334,7 +336,13 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
     }
     const material = modelMaterial(data, paint, lampGlow[part.at[0] > 0 ? 0 : 1], tailGlow);
     if (name === 'wheel') {
-      wheel = new THREE.Mesh(g, rims ? modelMaterial(data, paint, lampGlow[0], tailGlow, undefined, [rimFace(data, g), rims]) : material);
+      const rimMaterial = modelMaterial(data, paint, lampGlow[0], tailGlow, undefined, rims && [rimFace(data, g), rims]);
+      // In from the rim's lip to the hub, with a finer edge than on the body; the tyre stays clean.
+      const tyre = abs(attribute('mat', 'float').sub(data.materials.indexOf('rubber'))).lessThan(0.5);
+      const inward = p.yz.length().div(rimRadius(data, g)).oneMinus();
+      const clean = rimMaterial.colorNode as THREE.Node<'color'>;
+      rimMaterial.colorNode = select(tyre, clean, dirty(clean, p.mul(4), inward, dirt));
+      wheel = new THREE.Mesh(g, rimMaterial);
       wheel.castShadow = true;
       continue;
     }
@@ -351,23 +359,31 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   return { panels, details, bending, wheel, rim };
 }
 
-/** Dirt thrown up from the road: how high it has reached (0–1 of the way from the sills to the belt line) and its colour. */
+/** Dirt thrown up from the road: how far it has reached (0–1 of the way from the sills to the belt line, or from a rim's lip to its hub) and its colour. */
 interface Dirt {
   level: FloatUniform;
   color: THREE.UniformNode<'color', THREE.Color>;
 }
 
 /**
- * `under` with the dirt on it, in two flat tones as the rest is shaded: a thick crust low down and a thinner film above,
- * with ragged edges, higher towards the back where the wheels throw most.
+ * `under` with the dirt on it, in two flat tones as the rest is shaded: a thick crust where `way` (0–1 along the dirt's
+ * way) is low and a thinner film further on, with ragged edges.
  */
-function dirty(under: THREE.Node, p: THREE.Node<'vec3'>, b: BodyShape, bottom: FloatUniform, dirt: Dirt): THREE.Node<'color'> {
-  const rear = p.z.div(-b.tail).clamp(0, 1).mul(0.15);
-  const y = p.y.sub(bottom).div(bottom.negate().add(b.belt).mul(1.1)).add(mx_noise_float(p.mul(5)).mul(0.08)).sub(rear);
+function dirty(under: THREE.Node, p: THREE.Node<'vec3'>, way: THREE.Node<'float'>, dirt: Dirt): THREE.Node<'color'> {
+  const y = way.add(mx_noise_float(p.mul(5)).mul(0.08));
   const edge = (h: THREE.Node<'float'>) => smoothstep(h.add(0.01), h.sub(0.01), y);
   const crust = edge(dirt.level.mul(0.45)).mul(0.5);
   const film = edge(dirt.level.mul(0.9)).mul(0.35);
   return color(mix(under as THREE.Node<'color'>, dirt.color, crust.add(film).mul(select(dirt.level.greaterThan(0.01), 1, 0))));
+}
+
+/** How far out from the hub the rim reaches: the wheel's outermost vertex that is not the tyre's. */
+function rimRadius(data: ModelData, g: THREE.BufferGeometry): number {
+  const { position, mat } = g.attributes as Record<string, THREE.BufferAttribute>;
+  const rubber = data.materials.indexOf('rubber');
+  let r = 0;
+  for (let i = 0; i < position!.count; i++) if (mat!.getX(i) !== rubber) r = Math.max(r, Math.hypot(position!.getY(i), position!.getZ(i)));
+  return r;
 }
 
 /** The rim's face: the wheel's commonest material besides the tyre's (white, chrome or gold in the models). */
