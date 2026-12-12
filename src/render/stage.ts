@@ -1,13 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, color, diffuseColor, instanceColor, max, mix, mx_noise_float, normalView, positionViewDirection, positionWorld, smoothstep, vec3, vec4, vertexColor } from 'three/tsl';
-import { FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, type Landmark, type Stage } from '../physics/stage';
+import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite } from '../quality';
 import { rng } from '../physics/rng';
 import { POLE_HEIGHT, POLE_RADIUS } from '../physics/barriers';
 import { poleColor } from './barriers';
 import { COLORS } from './terrain';
-import { buildLandmarks } from './landmarks';
+import { buildLandmarks, waterColor } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
 import { skyTone, slush, wetness } from './weather';
 
@@ -26,7 +26,7 @@ const TUFT_STEP = lite ? 1.4 : 0.85;
 /** Withered grass and fallen leaves on the forest floor and the verge in autumn. */
 const AUTUMN_FOREST = 0x8c7c44;
 const AUTUMN_VERGE = 0x7a5d38;
-/** The bare ground under a railway bridge's deck. */
+/** The bare ground under a bridge's deck. */
 const CUTTING = 0x5e5547;
 /** Birch, aspen and rowan crowns in autumn: mostly yellow, some orange and red, a few still green-yellow. */
 const AUTUMN_LEAVES = [0xe3b93a, 0xe3b93a, 0xd9a12c, 0xd9a12c, 0xcf7a2a, 0xb9482a, 0xa7a742];
@@ -186,8 +186,11 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         const hit = stage.project(x, z, STAGE_CORRIDOR);
         if (hit.d > STAGE_CORRIDOR || !keep(hit.s)) continue;
         const fine = stage.onFineGround(hit.s);
+        // Beside a bridge's deck the rows leave the ground to the grid, and near its ends the two overlap.
+        const span = stage.underBridge(x, z, 2 * FINE_ROW);
         // Not behind the start or past the end, where the nearest point is the end itself and no row reaches.
-        const hole = fine && hit.d < hit.width / 2 + FINE_HOLE && hit.s > FINE_ROW && hit.s < stage.xs.length - 1 - FINE_ROW;
+        const hole = fine && !(span && stage.underBridge(x, z)) && hit.d < hit.width / 2 + FINE_HOLE && hit.s > FINE_ROW && hit.s < stage.xs.length - 1 - FINE_ROW;
+        const onDeck = hit.d <= hit.width / 2 + DECK_EDGE;
         const { d, width, surface, s, side: lr } = stage.withSpurs(hit, x, z);
         const hw = width / 2;
         const area = stage.def.winter ? null : stage.areaAt(s, lr);
@@ -198,16 +201,16 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         c.copy(road).lerp(side, smooth(hw - 0.2, hw + 0.4, d)).multiplyScalar(0.93 + cellNoise(i, j) * 0.14);
         // The inside of the snowbank facing the road lies in blue shadow, as in low winter sunlight.
         if (stage.def.winter) c.lerp(side.setHex(BANK_SHADE), 0.9 * smooth(hw + 0.1, hw + 0.7, d) * (1 - smooth(hw + 1.3, hw + 1.9, d)));
-        // Under a railway bridge the ground drops to the cutting the deck spans (render/landmarks.ts draws the deck).
-        const gap = stage.underBridge(x, z);
-        if (gap !== null && d < hw + 0.5) c.setHex(CUTTING);
+        // Under a bridge the ground drops to the cutting or stream the deck spans (render/landmarks.ts draws the deck).
+        const gap = onDeck ? stage.underBridge(x, z) : null;
+        if (gap) c.setHex(CUTTING);
         index[lj * W + li] = positions.length / 3;
-        const under = hole && pinched[Math.round(hit.s)] === Math.sign(hit.side);
+        const under = hole && (span !== null || pinched[Math.round(hit.s)] === Math.sign(hit.side));
         inHole.push(hole && !under);
-        positions.push(x, (gap === null ? stage.heightAt(x, z) : Math.min(gap, stage.heightAt(x, z))) - (under ? FINE_UNDER : 0), z);
+        positions.push(x, (gap ? gap.y : stage.heightAt(x, z)) - (under ? FINE_UNDER : 0), z);
         colors.push(c.r, c.g, c.b);
         // Snow lies only on winter stages, which get water only in thaw.
-        wet.push(gap !== null ? 0 : ROAD_WATER * (1 - smooth(hw - 0.2, hw + 0.4, d)));
+        wet.push(gap ? 0 : ROAD_WATER * (1 - smooth(hw - 0.2, hw + 0.4, d)));
       }
     }
     const own: number[] = [];
@@ -358,13 +361,13 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
     for (let s = 0; s < stage.length && ki < n - 1; s += k.every) {
       if (!keep(s)) continue;
       const p = sideOf(s + r() * k.every);
-      if (stage.project(p.x, p.z).surface === 'water') continue; // no bushes in the stream
+      if (stage.project(p.x, p.z).surface === 'water') continue; // no bushes in the ford
       const hw = stage.project(p.x, p.z).width / 2;
       for (const side of [-1, 1]) {
         const off = (hw + k.near + r() * (k.far - k.near)) * side;
         const x = p.x + p.lx * off;
         const z = p.z + p.lz * off;
-        if (stage.roadAt(x, z).d < hw + k.near - 0.1) continue; // not on a crossing road
+        if (stage.roadAt(x, z).d < hw + k.near - 0.1 || stage.inStream(x, z)) continue; // not on a crossing road or in a stream
         scale.set(1, 0.6 + r() * 0.5, 1).multiplyScalar(k.size[0]! + r() * (k.size[1]! - k.size[0]!));
         q.setFromAxisAngle(pos.set(0, 1, 0), r() * Math.PI * 2);
         pos.set(x, stage.heightAt(x, z) + 0.1 * scale.y, z);
@@ -813,7 +816,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
     const y = u + w <= 1 ? a + (b - a) * u + (d - a) * w : e + (d - e) * (1 - u) + (b - e) * (1 - w);
     return Number.isNaN(y) ? null : y;
   };
-  group.add(buildRoadRibbons(stage, ringY, keep));
+  group.add(buildRibbons(stage, ringY, keep));
   const cone = new THREE.ConeGeometry(1.9, 7, 6, 1, true).translate(0, 4.5, 0);
   // Pines far off: a bare stem and one flat crown at the top, as tall as the cones.
   const pine = treeGeometry([
@@ -845,15 +848,48 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
   return group;
 }
 
-/** The crossing roads and the roads that carry on from them, as lines of points with a width and a surface. */
-const ribbonRoads = (stage: Stage) => [
-  ...stage.spurs,
-  ...(stage.def.roads ?? []).map((points) => ({ points, width: 5, surface: stage.spurs[0]?.surface ?? ('gravel' as const) })),
+/** The crossing roads, the roads that carry on from them and the streams, as lines of points with a width and a colour. */
+const ribbons = (stage: Stage) => [
+  ...stage.streams.flatMap((r) => [-1, 1].map((side) => ({ points: streamCourse(stage, r, side), width: 9, color: waterColor(stage) }))),
+  ...stage.spurs.map(({ points, width, surface }) => ({ points, width, color: COLORS[surface]! })),
+  ...(stage.def.roads ?? []).map((points) => ({ points, width: 5, color: COLORS[stage.spurs[0]?.surface ?? 'gravel']! })),
 ];
 
-/** Distance (m) from (x, z) to the edge of the nearest crossing road or road beyond it, by their bounding boxes first. */
+/**
+ * Where a stream runs beyond the corridor on one side of the road (1 left, -1 right), as far as the ring reaches: on
+ * from its channel, turning a little at a time towards the lowest ground ahead, so it follows its valley.
+ */
+function streamCourse(stage: Stage, r: Stream, side: number): { x: number; z: number }[] {
+  const bend = r.bend[side < 0 ? 0 : 1];
+  // Along the channel, `d` m out from the road: n is across the road, (-nz, nx) along it.
+  const out = (d: number) => {
+    const along = bend * (d - STREAM_STRAIGHT);
+    return { x: r.x + r.nx * side * d - r.nz * along, z: r.z + r.nz * side * d + r.nx * along };
+  };
+  const points = [out(STAGE_CORRIDOR - 5), out(STAGE_CORRIDOR + 3)];
+  const ahead = Math.atan2(points[1]!.x - points[0]!.x, points[1]!.z - points[0]!.z);
+  let a = ahead;
+  for (let n = 0; n < RING / 8; n++) {
+    const { x, z } = points[points.length - 1]!;
+    let best = Infinity;
+    let turn = 0;
+    for (const t of [0, -0.1, 0.1, -0.2, 0.2, -0.3, 0.3]) {
+      if (Math.abs(a + t - ahead) > 1.2) continue;
+      const y = stage.sceneryHeightAt(x + Math.sin(a + t) * 25, z + Math.cos(a + t) * 25) + Math.abs(t);
+      if (y < best) [best, turn] = [y, t];
+    }
+    a += turn;
+    const next = { x: x + Math.sin(a) * 8, z: z + Math.cos(a) * 8 };
+    if (stage.project(next.x, next.z).d < STAGE_CORRIDOR) break; // another stretch of the road
+    if (stage.sceneryHeightAt(next.x, next.z) - stage.sceneryHeightAt(x, z) > 0.8) break; // its valley ends at a hillside
+    points.push(next);
+  }
+  return points;
+}
+
+/** Distance (m) from (x, z) to the edge of the nearest crossing road, road beyond it or stream, by their bounding boxes first. */
 function offRoadDistance(stage: Stage): (x: number, z: number) => number {
-  const roads = ribbonRoads(stage).map((r) => ({
+  const roads = ribbons(stage).map((r) => ({
     ...r,
     box: [Math.min(...r.points.map((p) => p.x)), Math.min(...r.points.map((p) => p.z)), Math.max(...r.points.map((p) => p.x)), Math.max(...r.points.map((p) => p.z))],
   }));
@@ -874,18 +910,18 @@ function offRoadDistance(stage: Stage): (x: number, z: number) => number {
 }
 
 /**
- * The crossing roads beyond the corridor, and the roads that carry on from them, where the coarse ring is the ground:
- * a ribbon a little above the ring's surface (or the scenery's exact height where that is higher), so the roads go on
- * into the distance.
+ * The crossing roads and streams beyond the corridor, and the roads that carry on from them, where the coarse ring is
+ * the ground: a ribbon a little above the ring's surface (or the scenery's exact height where that is higher), so they
+ * go on into the distance.
  */
-function buildRoadRibbons(stage: Stage, ringY: (x: number, z: number) => number | null, keep: (s: number) => boolean): THREE.Mesh {
+function buildRibbons(stage: Stage, ringY: (x: number, z: number) => number | null, keep: (s: number) => boolean): THREE.Mesh {
   const positions: number[] = [];
   const colors: number[] = [];
   const idx: number[] = [];
   const c = new THREE.Color();
   const verge = new THREE.Color(stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE);
-  for (const sp of ribbonRoads(stage)) {
-    c.setHex(COLORS[sp.surface]!);
+  for (const sp of ribbons(stage)) {
+    c.setHex(sp.color);
     let prev = false;
     const p = sp.points;
     for (let i = 0; i + 1 < p.length; i++) {
@@ -1060,7 +1096,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
     ...[1, 0.5, 0, -0.5, -1].map((f) => [-1, f, f >= 0 ? 1 : -1] as [number, number, number]),
     ...beyond.map((b) => [b, 1, -1] as [number, number, number]),
   ];
-  type Row = { s: number; x: number[]; y: number[]; z: number[]; hw: number; lip: [number, number] };
+  type Row = { s: number; x: number[]; y: number[]; z: number[]; hw: number; lip: [number, number]; bridge: { paved: boolean } | null };
   const winter = !!stage.def.winter;
   const runs: Row[][] = [];
   let run: Row[] = [];
@@ -1074,7 +1110,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
     const lx = Math.cos(p.heading);
     const lz = -Math.sin(p.heading);
     const hw = stage.project(p.x, p.z).width / 2;
-    const row: Row = { s, x: [], y: [], z: [], hw, lip: [0, 0] };
+    const row: Row = { s, x: [], y: [], z: [], hw, lip: [0, 0], bridge: stage.underBridge(p.x, p.z) };
     const curve = curveAt(stage, s);
     for (const [col, f, side] of cols) {
       const wide = col < 0 ? f * hw : side * (hw + col);
@@ -1144,7 +1180,10 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
         const a = (r - 1) * cols.length;
         const e = r * cols.length;
         // Left of the travel direction comes first, so this winding faces up.
+        const bridges = [row.bridge, chunk[r - 1]!.bridge].filter((b) => b);
         for (let k = 0; k + 1 < cols.length; k++) {
+          // On a bridge the rows end at the deck's edge; a paved deck is drawn without them.
+          if (bridges.some((b) => b!.paved || Math.max(cols[k]![0], cols[k + 1]![0]) > DECK_EDGE)) continue;
           for (const [p, q, t] of [[a + k, a + k + 1, e + k], [e + k, a + k + 1, e + k + 1]] as const) {
             const at = (v: number, d: number) => positions[v * 3 + d]! - positions[p * 3 + d]!;
             // Where a hairpin's rows cross, the triangles turn face down.

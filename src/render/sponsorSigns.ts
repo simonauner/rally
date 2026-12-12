@@ -61,7 +61,7 @@ export function buildSponsorSigns(stage: Stage, line: number, boards: number[], 
     const x = p.x + Math.cos(p.heading) * off;
     const z = p.z - Math.sin(p.heading) * off;
     const near = stage.roadAt(x, z);
-    if (near.d < near.width / 2 + CLEAR || stage.waterAt(x, z) !== null || stage.project(p.x, p.z).surface === 'water') return null;
+    if (near.d < near.width / 2 + CLEAR || stage.waterAt(x, z) !== null || stage.inStream(x, z) || stage.project(p.x, p.z).surface === 'water') return null;
     const g = new THREE.Group();
     g.position.set(x, stage.heightAt(x, z), z);
     g.rotation.y = p.heading + Math.PI + Math.sign(off) * TURN;

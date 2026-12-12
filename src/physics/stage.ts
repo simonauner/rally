@@ -275,16 +275,36 @@ const RAIL_DROP = 5.8;
 /** How far from the road the track runs in its cutting (m); by then it has eased up or down to the ground. */
 export const RAIL_REACH = STAGE_CORRIDOR - 3;
 
-/** A railway under the road: where it crosses (s, x, z), the track's direction (left of the road), and its level under the bridge and at both ends. */
-export interface Railway {
+/** A bridge over a stream reaches this far each way along the road from the stream (m). */
+export const BRIDGE_SPAN = 7;
+/** Every bridge's deck ends this far beyond the road's edge (m), just outside the rails; there the ground falls away. */
+export const DECK_EDGE = 0.6;
+/** The stream's water lies this far below the road on the bridge, and its bed this far below the water (m). */
+const STREAM_DROP = 1.8;
+const STREAM_DEPTH = 0.6;
+/** Half the stream's flat bed (m); its banks slope 1:1.2 up from there. */
+const STREAM_BED = 4;
+/** The stream runs straight across the road this far out (m), under the widest deck, before it bends off along its valley. */
+export const STREAM_STRAIGHT = 5;
+
+/**
+ * A railway or stream under the road: where it crosses (s, x, z), its direction (left of the road), and the track's or
+ * water's level under the bridge and at both ends.
+ */
+export interface Crossing {
   s: number;
   x: number;
   z: number;
   nx: number;
   nz: number;
   y: number;
-  /** The ground's height where the track leaves the corridor, to the right and left of the road. */
+  /** Its level where it leaves the corridor, at the ground's height, to the right and left of the road. */
   ends: [number, number];
+}
+
+/** A stream, which bends off beyond the bridge: metres along the road (positive forwards) per metre out, to the right and left. */
+export interface Stream extends Crossing {
+  bend: [number, number];
 }
 
 /** Each value averaged with up to r on either side. */
@@ -352,7 +372,9 @@ export class Stage extends World {
   /** Lake water level, per landmark. */
   readonly lakeLevel = new Map<Landmark, number>();
   /** The railways under the road, straight across it, one per 'railway' landmark. */
-  readonly railways: Railway[] = [];
+  readonly railways: Crossing[] = [];
+  /** The streams under the road's bridges, straight across it, one per 'bridge' landmark. */
+  readonly streams: Stream[] = [];
   readonly props: Prop[] = [];
 
   constructor(def: StageDef) {
@@ -489,12 +511,30 @@ export class Stage extends World {
       }
     });
     for (const lm of this.landmarks) {
-      if (lm.kind !== 'railway') continue;
+      if (lm.kind !== 'railway' && lm.kind !== 'bridge') continue;
       const p = this.poseAt(lm.from);
       const [nx, nz] = [Math.cos(p.heading), -Math.sin(p.heading)];
-      // The ends from the ground before the cutting is dug: this.railways doesn't hold this one yet.
+      // The ends from the ground before the cutting or channel is dug: the stage doesn't hold this one yet.
       const end = (k: number) => this.heightAt(p.x + nx * k * RAIL_REACH, p.z + nz * k * RAIL_REACH);
-      this.railways.push({ s: lm.from, x: p.x, z: p.z, nx, nz, y: this.ys[Math.round(lm.from)]! - RAIL_DROP, ends: [end(-1), end(1)] });
+      const y = this.ys[Math.round(lm.from)]!;
+      const at = { s: lm.from, x: p.x, z: p.z, nx, nz };
+      if (lm.kind === 'railway') this.railways.push({ ...at, y: y - RAIL_DROP, ends: [end(-1), end(1)] });
+      else {
+        // Towards the lowest ground on each side, straight on unless that is worth the bend; the water a little below its banks.
+        const course = (side: number) => {
+          let best = { cost: Infinity, bend: 0, y: 0 };
+          for (const bend of [0, -0.25, 0.25, -0.5, 0.5, -0.75, 0.75, -1, 1]) {
+            const along = bend * (RAIL_REACH - STREAM_STRAIGHT);
+            const [x, z] = [p.x + nx * side * RAIL_REACH - nz * along, p.z + nz * side * RAIL_REACH + nx * along];
+            const g = this.heightAt(x, z);
+            const cost = g + Math.abs(bend) + (this.project(x, z).d < RAIL_REACH - 5 ? 100 : 0);
+            if (cost < best.cost) best = { cost, bend, y: g - 0.2 };
+          }
+          return best;
+        };
+        const [right, left] = [course(-1), course(1)];
+        this.streams.push({ ...at, y: y - STREAM_DROP, ends: [right.y, left.y], bend: [right.bend, left.bend] });
+      }
     }
     this.placeTrees();
     this.placeProps();
@@ -532,6 +572,7 @@ export class Stage extends World {
         const z = p.z - Math.sin(p.heading) * hw * k;
         if (this.roadAt(x, z).d < 4) continue; // not in the middle of a crossing road
         if (this.railways.some((r) => Math.abs(s - r.s) < RAIL_SPAN + 2)) continue; // not down in a railway cutting
+        if (this.streams.some((r) => Math.abs(s - r.s) < BRIDGE_SPAN + 2)) continue;
         this.poles.push({ x, z, y: this.heightAt(x, z), s });
       }
     }
@@ -591,6 +632,7 @@ export class Stage extends World {
       const h = this.treeHeightAt(x, z, s);
       const tall = h === null ? thick : Math.max(0.4, (h / TREE_TOP) * (0.7 + r() * 0.35));
       const scale = Math.min(thick, tall);
+      if (this.inStream(x, z)) continue;
       this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale, tall });
     }
   }
@@ -749,7 +791,7 @@ export class Stage extends World {
       } else if (lm.kind === 'field') {
         for (let s = lm.from + 4; s < lm.to - 4; s += 2.5) {
           const p = this.beside(s, lm.side * (hw(s) + FENCE_OFFSET));
-          if (!free(p.x, p.z, 5)) continue;
+          if (!free(p.x, p.z, 5) || this.inStream(p.x, p.z)) continue;
           this.props.push({ kind: 'fence', x: p.x, z: p.z, y: this.heightAt(p.x, p.z), yaw: p.heading, trunk: hidden(p.x, p.z, 0.12, p.heading) });
         }
         for (let s = lm.from + 15; s < lm.to - 15; s += 30) {
@@ -771,7 +813,7 @@ export class Stage extends World {
           hidden(p.x, p.z, 1.3);
         }
       } else if (lm.kind === 'bridge' || lm.kind === 'railway') {
-        const half = lm.kind === 'bridge' ? 7 : RAIL_SPAN + 1.4;
+        const half = lm.kind === 'bridge' ? BRIDGE_SPAN : RAIL_SPAN + 1.4;
         for (const side of [-1, 1]) {
           for (let s = lm.from - half; s <= lm.from + half; s += 1.4) {
             const p = this.beside(s, side * (hw(s) + 0.45));
@@ -1035,21 +1077,41 @@ export class Stage extends World {
       if (area.lm.kind === 'lake') h -= Math.max(h - (this.lakeLevel.get(area.lm)! - 1.6), 0) * this.lakeT(area.lm, x, z) * smooth(stageHw + 3, stageHw + 16, stageD);
       else if (area.lm.kind !== 'clearcut') h -= hills * 0.75 * area.t * smooth(stageHw + 3, stageHw + 12, stageD);
     }
-    for (const lm of this.landmarks) {
+    for (const r of this.streams) {
       // The window in s is wide since s runs up to a few times faster than the ground on the inside of corners.
-      if (lm.kind !== 'bridge' || Math.abs(stageS - lm.from) > 60) continue;
-      // The stream under the bridge: a channel across, at most 2.2 m deep, with the road as the bridge deck (beyond the snowbank in winter).
-      const t = (1 - smooth(4, 10, Math.abs(this.acrossAt(lm.from, x, z)))) * smooth(stageHw + (this.def.winter ? 3 : 1), stageHw + 8, stageD);
-      h -= Math.min(Math.max(h - (this.ys[Math.round(lm.from)]! - 2.4), 0), 2.2) * t;
+      if (stageD <= stageHw + DECK_EDGE || Math.abs(stageS - r.s) > 90) continue;
+      const { u, off } = this.byStream(r, x, z);
+      h = Math.min(h, this.channelY(r, u, off));
     }
-    const cut = this.railways.length && stageD > stageHw + 0.5 ? this.railCut(x, z) : null;
+    const cut = this.railways.length && stageD > stageHw + DECK_EDGE ? this.railCut(x, z) : null;
     // Beside the bridge's deck the ground falls straight to the cutting; elsewhere the road's embankment slopes 1:1.5 down to it.
     if (cut) h = Math.min(h, Math.abs(cut.along) < RAIL_SPAN ? cut.y : Math.max(cut.y, nearY - (stageD - stageHw - 0.5) / 1.5));
     return h;
   }
 
-  /** The track's level `u` m along a railway from the road (positive to the left): level under the bridge, easing to the ground by the corridor's edge. */
-  trackY(r: Railway, u: number): number {
+  /** Where (x, z) lies by a stream: how far along it from the road (positive to the left), and from its middle. */
+  private byStream(r: Stream, x: number, z: number): { u: number; off: number } {
+    const u = (x - r.x) * r.nx + (z - r.z) * r.nz;
+    const along = (z - r.z) * r.nx - (x - r.x) * r.nz;
+    const bend = r.bend[u < 0 ? 0 : 1];
+    return { u, off: Math.abs(along - bend * Math.max(0, Math.abs(u) - STREAM_STRAIGHT)) / Math.hypot(1, bend) };
+  }
+
+  /** Whether (x, z) lies in a stream's channel beside the road, or on its banks. */
+  inStream(x: number, z: number): boolean {
+    return this.streams.some((r) => {
+      const { u, off } = this.byStream(r, x, z);
+      return Math.abs(u) < STAGE_CORRIDOR + 5 && off < STREAM_BED + 2.5;
+    });
+  }
+
+  /** A stream's channel `off` m from its middle, `u` m along it: the flat bed, and the banks sloping up from it. */
+  private channelY(r: Stream, u: number, off: number): number {
+    return this.crossingY(r, u) - STREAM_DEPTH + Math.max(0, off - STREAM_BED) / 1.2;
+  }
+
+  /** The track's or water's level `u` m along a crossing from the road (positive to the left): level under the bridge, easing to the ground by the corridor's edge. */
+  crossingY(r: Crossing, u: number): number {
     return r.y + (r.ends[u < 0 ? 0 : 1] - r.y) * smooth(RAIL_SPAN + 6, RAIL_REACH, Math.abs(u));
   }
 
@@ -1060,16 +1122,29 @@ export class Stage extends World {
       const u = (x - r.x) * r.nx + (z - r.z) * r.nz;
       const along = (z - r.z) * r.nx - (x - r.x) * r.nz;
       if (Math.abs(u) > RAIL_REACH || Math.abs(along) > 40) continue;
-      const y = this.trackY(r, u) + Math.max(0, Math.abs(along) - RAIL_BED) / 1.5;
+      const y = this.crossingY(r, u) + Math.max(0, Math.abs(along) - RAIL_BED) / 1.5;
       if (!out || y < out.y) out = { y, along };
     }
     return out;
   }
 
-  /** Under a railway bridge's deck, the cutting's height (the ground the deck spans; the road on top is drawn as the deck); else null. */
-  underBridge(x: number, z: number): number | null {
+  /**
+   * Under a bridge's deck (or up to `margin` m past its ends), the height of the ground it spans, and whether the deck is
+   * paved, as a railway bridge's is; else null.
+   */
+  underBridge(x: number, z: number, margin = 0): { y: number; paved: boolean } | null {
     const cut = this.railways.length ? this.railCut(x, z) : null;
-    return cut && Math.abs(cut.along) < RAIL_SPAN ? cut.y : null;
+    if (cut && Math.abs(cut.along) < RAIL_SPAN + margin) return { y: cut.y, paved: true };
+    for (const r of this.streams) {
+      const along = (z - r.z) * r.nx - (x - r.x) * r.nz;
+      const { u, off } = this.byStream(r, x, z);
+      // Only beside this bridge: another stretch of the road may pass further along the stream.
+      if (Math.abs(along) >= BRIDGE_SPAN + margin || Math.abs(u) > 15) continue;
+      // The banks reach up to just under the deck, which may climb from one end to the other.
+      const top = this.ys[Math.min(this.ys.length - 1, Math.max(0, Math.round(r.s + along)))]! - 0.3;
+      return { y: Math.min(top, this.channelY(r, u, off)), paved: false };
+    }
+    return null;
   }
 
   /**

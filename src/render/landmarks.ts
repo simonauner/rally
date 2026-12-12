@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRIDOR, type Prop, type Stage } from '../physics/stage';
+import { BRIDGE_SPAN, DECK_EDGE, HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRIDOR, STREAM_STRAIGHT, type Crossing, type Prop, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
 import { BALE_RADIUS, FENCE_POST, FENCE_SLAT } from '../physics/barriers';
 import { COLORS } from './terrain';
@@ -63,6 +63,55 @@ function part(p: Prop, x: number, y: number, z: number, sx: number, sy: number, 
   return new THREE.Matrix4().compose(pos, q, scl.set(sx, sy, sz));
 }
 
+/** Lakes and streams; the ice is blue-grey, so the frozen ones stand out against the snow. */
+export const waterColor = (stage: Stage) => (stage.def.winter ? 0xa9c2d2 : 0x47809b);
+
+/**
+ * A bridge's deck, `half` m each way along the road from what it crosses (past its span, onto the abutments): concrete sides and underside following the
+ * road's line and lean, and the road's surface on top, `lift` m over the road (under it where the road is drawn on top).
+ */
+function buildDeck(stage: Stage, r: Crossing, half: number, top: number, lift: number): THREE.Mesh {
+  const v: number[] = [];
+  const colors: number[] = [];
+  const c = new THREE.Color();
+  // Around the deck at s: the top's left and right edges, then the underside's right and left.
+  const ring = (s: number) => {
+    const p = stage.poseAt(s);
+    const at = stage.project(p.x, p.z).width / 2;
+    const edge = (off: number) => {
+      const [x, z] = [p.x + Math.cos(p.heading) * off, p.z - Math.sin(p.heading) * off];
+      // The lean from the road itself, inside its edge.
+      const y = stage.heightAt(p.x + Math.cos(p.heading) * Math.sign(off) * at, p.z - Math.sin(p.heading) * Math.sign(off) * at);
+      return [x, y + lift, z] as const;
+    };
+    const [a, b] = [edge(at + DECK_EDGE), edge(-at - DECK_EDGE)];
+    return [a, b, [b[0], b[1] - 0.9, b[2]], [a[0], a[1] - 0.9, a[2]]] as const;
+  };
+  const n = Math.ceil(half);
+  let prev = ring(r.s - half);
+  for (let i = 1; i <= n * 2; i++) {
+    const next = ring(r.s - half + (i * half) / n);
+    for (let k = 0; k < 4; k++) {
+      const m = (k + 1) % 4;
+      for (const q of [prev[k]!, prev[m]!, next[k]!, next[k]!, prev[m]!, next[m]!]) {
+        v.push(...q);
+        c.setHex(k === 0 ? top : 0xa39f96);
+        colors.push(c.r, c.g, c.b);
+      }
+    }
+    prev = next;
+  }
+  // No shared vertices, so the edges stay sharp.
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true }));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 /**
  * The landmarks from the map data: lakes and rivers, red farmhouses with white corners, roundpole fences and
  * silage bales in the fields, bogs with low pines, clear-cuts with stumps, power lines,
@@ -74,8 +123,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
   const winter = !!stage.def.winter;
   const dark = (stage.def.light ?? 'day') !== 'day';
   const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  // The ice is blue-grey, so the frozen lakes stand out against the snow.
-  const waterMat = new THREE.MeshToonMaterial({ color: winter ? 0xa9c2d2 : 0x47809b, side: THREE.DoubleSide });
+  const waterMat = new THREE.MeshToonMaterial({ color: waterColor(stage), side: THREE.DoubleSide });
   const hwAt = (s: number) => stage.widths[Math.min(stage.xs.length - 1, Math.max(0, Math.round(s)))]! / 2;
   const beside = (s: number, off: number) => {
     const p = stage.poseAt(s);
@@ -113,15 +161,25 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     group.add(mesh);
   }
 
-  // Rivers under the bridges: the water lies in the channel across the road.
-  for (const lm of stage.landmarks) {
-    if (lm.kind !== 'bridge' || !keep(lm.from)) continue;
-    const p = stage.poseAt(lm.from);
-    const river = new THREE.Mesh(new THREE.PlaneGeometry(120, 11).rotateX(-Math.PI / 2), waterMat);
-    river.position.set(p.x, stage.ys[Math.round(lm.from)]! - 1.8, p.z);
-    river.rotation.y = p.heading;
+  // Streams under the bridges: the water lies in the channel across the road, wide enough to end inside its banks, and
+  // goes on beyond the corridor as a ribbon (render/stage.ts).
+  for (const r of stage.streams) {
+    if (!keep(r.s)) continue;
+    const geo = new THREE.PlaneGeometry(2 * STAGE_CORRIDOR, 1, STAGE_CORRIDOR * 2, 1);
+    const at = geo.getAttribute('position');
+    for (let i = 0; i < at.count; i++) {
+      // The plane's x runs out from the road and its y across the water, sheared along the road where the stream bends off.
+      const u = at.getX(i);
+      const bend = r.bend[u < 0 ? 0 : 1];
+      const along = bend * Math.max(0, Math.abs(u) - STREAM_STRAIGHT) - at.getY(i) * 12 * Math.hypot(1, bend);
+      at.setXYZ(i, r.x + r.nx * u - r.nz * along, stage.crossingY(r, u), r.z + r.nz * u + r.nx * along);
+    }
+    geo.computeVertexNormals();
+    const river = new THREE.Mesh(geo, waterMat);
     river.receiveShadow = true;
     group.add(river);
+    // On the fine ground the road's rows run across on top; elsewhere the deck carries the road's colour.
+    group.add(buildDeck(stage, r, BRIDGE_SPAN + 1, COLORS[stage.surfaces[Math.round(r.s)]!]!, stage.onFineGround(r.s) ? -0.03 : 0.02));
   }
 
   const mats: Record<string, THREE.Matrix4[]> = {};
@@ -141,7 +199,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
       if (!keep(s)) continue;
       const p = beside(s, lm.side * (hwAt(s) + 7 + scatter() * 36));
       const h = stage.roadAt(p.x, p.z);
-      if (h.d < h.width / 2 + 6) continue;
+      if (h.d < h.width / 2 + 6 || stage.inStream(p.x, p.z)) continue;
       const y = stage.heightAt(p.x, p.z);
       const yaw = scatter() * Math.PI * 2;
       if (lm.kind === 'bog') {
@@ -259,19 +317,13 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     if (!keep(r.s)) continue;
     const k = Math.round(r.s);
     const [fx, fz] = [-r.nz, r.nx]; // along the road, across the track
-    const hw = hwAt(r.s);
-    const deckEnd = (sg: number, dy: number) => {
-      const t = RAIL_SPAN + 0.5;
-      return new THREE.Vector3(r.x + fx * sg * t, stage.ys[Math.round(r.s + sg * t)]! + dy, r.z + fz * sg * t);
-    };
-    // The box's bottom is at the line between the ends: concrete up to just under the road, its surface on top.
-    span('deck', deckEnd(-1, -0.96), deckEnd(1, -0.96), 2 * hw + 1, 0.9);
-    span('deckRoad', deckEnd(-1, -0.12), deckEnd(1, -0.12), 2 * hw, 0.14);
+    // The gravel ends at the bridge: its deck is paved, under snow on a winter stage.
+    group.add(buildDeck(stage, r, RAIL_SPAN + 1, winter ? COLORS[stage.def.points[0]!.surface]! : COLORS.asphalt!, 0.02));
     const at = (u: number) => {
       const x = r.x + r.nx * u;
       const z = r.z + r.nz * u;
       const d = Math.abs(u);
-      const y = d <= RAIL_REACH ? stage.trackY(r, u) : d <= STAGE_CORRIDOR ? stage.heightAt(x, z) : stage.outerHeight(x, z, k, Math.hypot(x - stage.xs[k]!, z - stage.zs[k]!)).y;
+      const y = d <= RAIL_REACH ? stage.crossingY(r, u) : d <= STAGE_CORRIDOR ? stage.heightAt(x, z) : stage.outerHeight(x, z, k, Math.hypot(x - stage.xs[k]!, z - stage.zs[k]!)).y;
       return new THREE.Vector3(x, y, z);
     };
     const track: THREE.Vector3[] = [];
@@ -328,9 +380,6 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     steel: [box, 0x8f969c],
     railPost: [box, 0x4a4a48],
     rail: [box, 0xa9adb0],
-    deck: [box, 0xa39f96],
-    // The gravel ends at the bridge: its deck is paved, under snow on a winter stage.
-    deckRoad: [box, winter ? COLORS[stage.def.points[0]!.surface]! : COLORS.asphalt!],
     ballast: [box, 0x7a756d],
     sleeper: [box, 0x8d877e],
     track: [box, 0x5b524b],

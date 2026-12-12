@@ -8,7 +8,7 @@ import { Vector3 } from 'three';
 import { brakeAlongRoad } from '../src/physics/autopilot';
 import { groundOf, loadGround } from '../src/physics/ground';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
-import { bestTyre, FINISH_MARGIN, FULL_STAGES, STAGE_CORRIDOR, START_S, Stage, STAGES, type StageDef } from '../src/physics/stage';
+import { bestTyre, DECK_EDGE, FINISH_MARGIN, FULL_STAGES, STAGE_CORRIDOR, START_S, Stage, STAGES, STREAM_STRAIGHT, type StageDef } from '../src/physics/stage';
 import { TYRE_GRIP, TYRE_NAMES, type SurfaceId } from '../src/physics/surfaces';
 import { idle, makeCar, run } from './sim';
 
@@ -76,6 +76,17 @@ function checkStage(def: StageDef): StageCheck[] {
     step < 1.5 && realStep < 3 && fineStep < 4 && bend < 1,
     `largest height step ${step.toFixed(2)} m over 2 m (on the real ground ${realStep.toFixed(2)} m, on the fine ${fineStep.toFixed(2)} m, bending ${bend.toFixed(2)} m${bendAt})`,
   );
+  // A stream's water lies open from its bridge's deck to the corridor's edge, with the road whole above it.
+  for (const r of stage.streams) {
+    let dry = 0;
+    for (const side of [-1, 1])
+      for (let d = stage.project(r.x, r.z).width / 2 + DECK_EDGE + 0.5; d < STAGE_CORRIDOR - 2; d++) {
+        const along = r.bend[side < 0 ? 0 : 1] * Math.max(0, d - STREAM_STRAIGHT);
+        if (stage.heightAt(r.x + r.nx * side * d - r.nz * along, r.z + r.nz * side * d + r.nx * along) > stage.crossingY(r, side * d) - 0.3) dry++;
+      }
+    const drop = Math.abs(stage.heightAt(r.x, r.z) - stage.ys[Math.round(r.s)]!);
+    check(`${def.name}: water runs under the bridge at ${r.s} m`, dry === 0 && drop < 0.3, `${dry} m dry, road ${drop.toFixed(2)} m off its profile`);
+  }
   const sideRoads = (def.spurs ?? []).every((sp) => {
     const [a, b] = sp.points as [{ x: number; z: number }, { x: number; z: number }];
     const mx = (a.x + b.x) / 2;
