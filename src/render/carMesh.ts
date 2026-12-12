@@ -20,7 +20,7 @@ import { hoshi4wd } from './bodies/hoshi4wd';
 import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
 import { partGeometry, type ModelData } from './models/model';
-import { ambientLevel, schlick, skyTone } from './lighting';
+import { ambientLevel, schlick, skyTone, ungraded } from './lighting';
 import { slush, wetness } from './weather';
 
 
@@ -259,6 +259,9 @@ const PALETTE: Record<string, THREE.Color> = {
 
 /** A car's toon material whose windows (`glass`) mirror the sky, and its `paint` more faintly; `coat` is how much of the gloss the dirt has left (0–1). */
 class GlazedMaterial extends THREE.MeshToonNodeMaterial {
+  /** How much (0–1) the colour is kept from the picture's grade, so a lit brake light is as orange in rain or at night as on a clear day. */
+  pure?: THREE.Node<'float'>;
+
   constructor(private readonly glass: THREE.Node<'bool'>, private readonly paint: THREE.Node<'bool'>, public coat: THREE.Node<'float'>) {
     super();
   }
@@ -279,16 +282,18 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     const film = sky(0.01).mul(schlick(0.2)).mul(this.coat.add(1).div(2));
     const under = outputNode.rgb.mul(select(this.paint, mix(1, 0.75, rain), 1));
     const mirrored = select(this.glass, pane, select(this.paint, mix(lacquer, film, rain), 0));
-    return super.setupOutput(builder, vec4(mix(under, skyTone, mirrored), outputNode.a));
+    const shaded = super.setupOutput(builder, vec4(mix(under, skyTone, mirrored), outputNode.a)) as THREE.Node<'vec4'>;
+    return this.pure ? vec4(mix(shaded.rgb, ungraded(shaded.rgb), this.pure), shaded.a) : shaded;
   }
 }
 
 /**
  * Material for a part of a Blender model: the colour from the vertex's material, the paint (with decals on the body)
  * and the seams in the paint colour. The headlights and tail lights glow with `lamp` and `tail`. `face` recolours one
- * material, such as a rim's. The whole car's paint goes matt with dust as the dirt grows.
+ * material, such as a rim's. The whole car's paint goes matt with dust as the dirt grows. `brake` (0–1) heats the
+ * middle of a lit brake light's glass, on a part with the attribute 'lens' (addLens).
  */
-function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, lamp: THREE.Node<'float'>, tail: FloatUniform, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color]) {
+function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, lamp: THREE.Node<'float'>, tail: FloatUniform, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color], brake?: FloatUniform) {
   const m = attribute('mat', 'float');
   const is = (name: string) => abs(m.sub(data.materials.indexOf(name))).lessThan(0.5);
   const colorOf = (name: string): THREE.Node<'color'> => {
@@ -303,7 +308,17 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, lamp: TH
   mat.colorNode = data.materials.reduce<THREE.Node<'color'>>((acc, name) => select(is(name), colorOf(name), acc), color(BLACK));
   // A bright tail light burns out towards a hot orange-red in the middle, like an overexposed lamp at night.
   const tailCore = vec3(1, 0.3, 0.2).mul(max(tail.sub(2), 0).mul(0.2));
-  mat.emissiveNode = select(is('lamp'), color(LAMP).mul(lamp), select(is('tail'), color(TAIL).mul(tail).add(tailCore), vec3(0)));
+  // Orange over most of the glass and a deeper red along its edges, as a lit lamp looks on camera.
+  const hot = (heat: FloatUniform) => {
+    // 0 in the middle of the field and 1 at its edges, between an ellipse and the box round it.
+    const lens = attribute('lens', 'vec2');
+    const squared = lens.mul(lens);
+    const middle = smoothstep(1, 0.1, squared.dot(squared).pow(0.25));
+    // Without the dimmer edge the red is at its brightest over the whole glass, which flattens it to pink.
+    return mix(color(TAIL).mul(-0.8), vec3(0.5, 0.2, 0), middle).mul(heat);
+  };
+  mat.emissiveNode = select(is('lamp'), color(LAMP).mul(lamp), select(is('tail'), color(TAIL).mul(tail).add(tailCore).add(brake ? hot(brake) : vec3(0)), vec3(0)));
+  if (brake) mat.pure = select(is('tail'), brake, 0);
   return mat;
 }
 
@@ -314,7 +329,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, lamp: TH
  * off. The auxiliary light pod ('pod…') only if `pod`. A part named '<part>@<trim>' is only on the cars whose body
  * says that `trim`, where it takes the place of the plain '<part>' if the model has one.
  */
-function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, decals: THREE.Texture, pod: boolean, dirt: Dirt, rims?: THREE.Color) {
+function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, decals: THREE.Texture, pod: boolean, dirt: Dirt, rims?: THREE.Color) {
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
   const side = abs(p.x).greaterThan(0.7).and(p.y.lessThan(b.belt));
@@ -365,7 +380,10 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
       panels.push(panel);
       continue;
     }
-    const material = modelMaterial(data, paint, dirt, lampGlow[part.at[0] > 0 ? 0 : 1], tailGlow);
+    const side = part.at[0] > 0 ? 0 : 1;
+    const tailLight = name.startsWith('taillight');
+    if (tailLight) addLens(g, data.materials.indexOf('tail'));
+    const material = modelMaterial(data, paint, dirt, lampGlow[side], tailGlow, undefined, undefined, tailLight ? brakeGlow[side] : undefined);
     if (name === 'wheel') {
       const rimMaterial = modelMaterial(data, paint, dirt, lampGlow[0], tailGlow, undefined, rims && [rimFace(data, g), rims]);
       // In from the rim's lip to the hub, with a finer edge than on the body; the tyre stays clean.
@@ -584,6 +602,53 @@ function flameMesh(): THREE.Group {
   return g;
 }
 
+/**
+ * The attribute 'lens' on a tail lamp: where in its lit red field a vertex sits seen from behind, (0, 0) in the middle and
+ * ±1 at the edges, so a lit brake light can burn hotter in the middle of the glass (modelMaterial). A lamp may have more
+ * than one field.
+ */
+function addLens(g: THREE.BufferGeometry, tail: number) {
+  const { position, mat } = g.attributes as Record<string, THREE.BufferAttribute>;
+  // The lit fields: triangles of the tail material joined where they share a corner (by position: a colour edge splits vertices).
+  const parent = Array.from({ length: position!.count }, (_, i) => i);
+  const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i]!)));
+  const join = (a: number, b: number) => void (parent[root(a)] = root(b));
+  const lit = (i: number) => mat!.getX(i) === tail;
+  const index = g.getIndex()!;
+  for (let t = 0; t < index.count; t += 3) {
+    const [a, b, c] = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+    if (lit(a) && lit(b) && lit(c)) (join(a, b), join(b, c));
+  }
+  const at = new Map<string, number>();
+  for (let i = 0; i < position!.count; i++) {
+    if (!lit(i)) continue;
+    const key = `${position!.getX(i).toFixed(3)},${position!.getY(i).toFixed(3)},${position!.getZ(i).toFixed(3)}`;
+    const other = at.get(key);
+    if (other === undefined) at.set(key, i);
+    else join(i, other);
+  }
+  // Each field's extent seen from behind: only its triangles that face back, so a part of it that wraps round the
+  // corner or lies under another lens doesn't pull the middle off the red that shows.
+  const fields = new Map<number, THREE.Box3>();
+  const normal = g.getAttribute('normal');
+  const v = new THREE.Vector3();
+  for (let t = 0; t < index.count; t += 3) {
+    const corners = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+    if (!corners.every(lit) || corners.reduce((z, i) => z + normal.getZ(i), 0) > -1.5) continue;
+    const r = root(corners[0]!);
+    if (!fields.has(r)) fields.set(r, new THREE.Box3());
+    for (const i of corners) fields.get(r)!.expandByPoint(v.fromBufferAttribute(position!, i));
+  }
+  const lens = new Float32Array(position!.count * 2).fill(1);
+  for (let i = 0; i < position!.count; i++) {
+    const box = lit(i) && fields.get(root(i));
+    if (!box) continue;
+    lens[i * 2] = (2 * position!.getX(i) - box.min.x - box.max.x) / (box.max.x - box.min.x);
+    lens[i * 2 + 1] = (2 * position!.getY(i) - box.min.y - box.max.y) / (box.max.y - box.min.y);
+  }
+  g.setAttribute('lens', new THREE.BufferAttribute(lens, 2));
+}
+
 const SOCKET = new THREE.MeshToonMaterial({ color: 0x2c2c2c, side: THREE.DoubleSide });
 
 /** Dent depth (m) at a detail before it comes loose. */
@@ -708,6 +773,8 @@ export class CarMesh {
   private tailLights = [0, 1].map(() => new THREE.SpotLight(0xb00800, 0, 8, 1.3, 1, 2));
   /** Narrow cone from behind towards the bumper under each lamp, so the area between the lamps stays dark. */
   private bumperLights = [0, 1].map(() => new THREE.SpotLight(0xb00800, 0, 1.2, 0.3, 0.5, 2));
+  /** The heat in the middle of a lit brake light's glass (0–1) per lamp [left, right]. */
+  private brakeGlow: LampGlow = [uniform(0), uniform(0)];
   readonly wheels: THREE.Group[] = [];
   private parts: DeformablePart[];
   private hits: Record<keyof DamageState, Hit[]>;
@@ -743,7 +810,7 @@ export class CarMesh {
     const decals = decalTexture(b, wheelZ, c, startNumber(car.params.name), model.sponsors?.() ?? [], model.livery?.());
     const data = MODELS[model.body];
     if (!data) throw new Error(`Car model ${model.body} is not fetched (loadCarModel)`);
-    const built = buildModel(data, b, c, this.lampGlow, this.tailGlow, decals, tierOf(car.params.name) === 2, this.dirt, model.rims === undefined ? undefined : new THREE.Color(model.rims));
+    const built = buildModel(data, b, c, this.lampGlow, this.tailGlow, this.brakeGlow, decals, tierOf(car.params.name) === 2, this.dirt, model.rims === undefined ? undefined : new THREE.Color(model.rims));
     this.parts = built.panels;
     this.parts.forEach((p) => this.group.add(p.mesh));
     this.detailGroup = built.details;
@@ -950,9 +1017,11 @@ export class CarMesh {
     // The glow on the bumper, ground, smoke and dust shows in the dark (headlights on), much stronger under braking.
     // A lamp that has fallen off lights nothing.
     ['taillight_L', 'taillight_R'].forEach((name, i) => {
-      const tail = !on || this.details.some((d) => d.loose && d.mesh.name === name) ? 0 : braking ? 1.4 : 0.5;
+      const loose = this.details.some((d) => d.loose && d.mesh.name === name);
+      const tail = !on || loose ? 0 : braking ? 1.4 : 0.5;
       this.tailLights[i]!.intensity = tail;
       this.bumperLights[i]!.intensity = tail * 0.8;
+      this.brakeGlow[i]!.value = braking && !loose ? 1 : 0;
     });
   }
 

@@ -44,9 +44,18 @@ export const schlick = (f0: number): THREE.Node<'float'> => positionViewDirectio
 export const gradeTint = uniform(new THREE.Color(1, 1, 1));
 export const gradeSaturation = uniform(1);
 
+const LUMA = vec3(0.2126, 0.7152, 0.0722);
+
+/** The colour that comes out of `graded` as `c`, for what should look the same in every light and weather. */
+export function ungraded(c: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
+  const uncast = c.div(vec3(gradeTint.r, gradeTint.g, gradeTint.b));
+  const luma = vec3(dot(uncast, LUMA));
+  return uncast.sub(luma).div(gradeSaturation).add(luma);
+}
+
 /** A stage's picture in its grade: saturation around the luminance, then the colour cast. */
 export function graded(picture: THREE.Node<'vec4'>): THREE.Node<'vec4'> {
-  const luma = vec3(dot(picture.rgb, vec3(0.2126, 0.7152, 0.0722)));
+  const luma = vec3(dot(picture.rgb, LUMA));
   return vec4(mix(luma, picture.rgb, gradeSaturation).mul(gradeTint), picture.a);
 }
 
