@@ -575,14 +575,17 @@ made += panel(source, seams, 'headlight', 'lamp', NOSE_VIEW, ['face_top', 'lamp_
               pair=True, rolled=False, order=2, joins=False, limit=60)
 made += panel(source, seams, 'blinker', 'amber', NOSE_VIEW, [CORNER, 'lamp_rear', '-lamp_low', '-lamp_split'],
               pair=True, rolled=False, order=2, joins=False, limit=60)
-# The tail lamp, unrolled round the rear corner: one part in three colours, as the source's, in two rows (the
-# line between them at y = 0.092) of three cells (lines at x = 0.466 and 0.556): red, the reversing lamp and the
-# indicator above, red all along below.
-SPLIT, V1, V2 = [(0.30, 0.092), (0.74, 0.092)], [(0.466, 0.19), (0.466, -0.01)], [(0.556, 0.19), (0.556, -0.01)]
+# The tail lamp, unrolled round the rear corner: one part in two rows (the line between them at y = 0.092) of three
+# cells (lines at x = 0.466 and 0.582, the second off a photograph from straight behind: the source has it 26 mm
+# further in). Above, from the middle of the car: the rear fog lamp, the reversing lamp and the indicator. Below: a
+# tail light, a plain reflector and the tail light that is also the brake light.
+SPLIT, V1, V2 = [(0.30, 0.092), (0.74, 0.092)], [(0.466, 0.19), (0.466, -0.01)], [(0.582, 0.19), (0.582, -0.01)]
 # The lamp stands 3 to 4 cm proud of the panel between the lamps and of the wing's end: its edges all round it
 # are rolled 45 mm deep, or one sees in behind it from the car's other side.
-for colour, round_it in (('tail', ['tail_lamp_inner', 'tail_lamp_low', '-tail_lamp_outer', SPLIT[::-1]]),
-                         ('tail', [SPLIT, V1[::-1], '-tail_lamp_top', 'tail_lamp_inner']),
+for colour, round_it in (('parking', ['tail_lamp_inner', 'tail_lamp_low', V1[::-1], SPLIT[::-1]]),
+                         ('reflector', [V1, 'tail_lamp_low', V2[::-1], SPLIT[::-1]]),
+                         ('tail', [V2, 'tail_lamp_low', '-tail_lamp_outer', SPLIT[::-1]]),
+                         ('reflector', [SPLIT, V1[::-1], '-tail_lamp_top', 'tail_lamp_inner']),
                          ('reverse', [SPLIT, V2[::-1], '-tail_lamp_top', V1]),
                          ('amber', [SPLIT, '-tail_lamp_outer', '-tail_lamp_top', V2])):
     made += panel(source, seams, 'taillight', colour, TAIL_VIEW,

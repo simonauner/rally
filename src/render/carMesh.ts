@@ -245,6 +245,7 @@ const PALETTE: Record<string, THREE.Color> = {
   lamp: LAMP,
   amber: AMBER,
   tail: TAIL,
+  parking: TAIL, // a tail light that is not a brake light too
   reverse: REVERSE,
   fog: new THREE.Color(0x8a1414), // a rear fog lamp's red lens, which is not lit
   reflector: TAIL, // the part of a tail lamp's red lens that is not lit: the red of the part that is
@@ -317,7 +318,9 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, lamp: TH
     // Without the dimmer edge the red is at its brightest over the whole glass, which flattens it to pink.
     return mix(color(TAIL).mul(-0.8), vec3(0.5, 0.2, 0), middle).mul(heat);
   };
-  mat.emissiveNode = select(is('lamp'), color(LAMP).mul(lamp), select(is('tail'), color(TAIL).mul(tail).add(tailCore).add(brake ? hot(brake) : vec3(0)), vec3(0)));
+  const tailLight = select(is('tail'), color(TAIL).mul(tail).add(tailCore).add(brake ? hot(brake) : vec3(0)), vec3(0));
+  // Only braking takes `tail` over 1.
+  mat.emissiveNode = select(is('lamp'), color(LAMP).mul(lamp), select(is('parking'), color(TAIL).mul(tail.min(1)), tailLight));
   if (brake) mat.pure = select(is('tail'), brake, 0);
   // The dense, irregular Meshy meshes self-shadow in blotches (worse with both sides in the shadow map). Offset only
   // the receiving sample, on top of the light's normalBias, so the car's silhouette and the scenery's shadows stay.
