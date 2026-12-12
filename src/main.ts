@@ -1239,7 +1239,7 @@ async function main() {
     perf?.lap(t('scen', 'scene'));
     sun.position.set(car.pos.x + light.sunOffset[0], car.pos.y + light.sunOffset[1], car.pos.z + light.sunOffset[2]);
     headlights?.update(car);
-    carMesh.setLamps(!!headlights || rainLamps, car.lamps, input.brake > 0.05);
+    carMesh.setLamps(!!headlights || rainLamps, car.lamps, input.brake > 0.05, !!headlights);
     sun.target.position.copy(car.pos);
     hud.update(car, input, CAMERAS[camMode]!);
     hud.showDrivingHud(!finishShown);

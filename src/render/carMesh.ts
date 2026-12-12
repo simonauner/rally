@@ -1010,8 +1010,8 @@ export class CarMesh {
     this.detailGroup.add(d.mesh);
   }
 
-  /** The lamp lens: faint glow by day, bright with the headlights on, off when the lamp is broken. The tail lights are always lit. */
-  setLamps(on: boolean, lamps: number[], braking: boolean) {
+  /** The lamp lens: faint glow by day, bright with the headlights on, off when the lamp is broken. The tail lights are always lit. `dark`: not lamps lit by day, in rain. */
+  setLamps(on: boolean, lamps: number[], braking: boolean, dark = on) {
     lamps.forEach((l, i) => (this.lampGlow[i]!.value = l >= LAMP_BROKEN ? 0 : on ? 2.4 * (1 - 0.6 * l) : 0.5));
     // Fitted only with the lights on, so the garage puts it on the roof when its lights go out.
     if (this.lightBar) this.lightBar.visible = on;
@@ -1021,11 +1021,12 @@ export class CarMesh {
     // (modelMaterial), so it stays a deep red in the dark and sunlight on top doesn't wash it out to pink.
     this.tailGlow.value = braking ? BRAKE_GLOW : on ? 1.0 : 0.9;
     this.stopGlow.value = braking ? 1 : 0;
-    // The glow on the bumper, ground, smoke and dust shows in the dark (headlights on), much stronger under braking.
+    // The glow on the bumper, ground, smoke and dust shows with the headlights on, much stronger under braking. By day
+    // only then: on pale dust close to the lamp the tail lights' own would pass for a brake light.
     // A lamp that has fallen off lights nothing.
     ['taillight_L', 'taillight_R'].forEach((name, i) => {
       const loose = this.details.some((d) => d.loose && d.mesh.name === name);
-      const tail = !on || loose ? 0 : braking ? 1.4 : 0.5;
+      const tail = !on || loose ? 0 : braking ? 1.4 : dark ? 0.5 : 0;
       this.tailLights[i]!.intensity = tail;
       this.bumperLights[i]!.intensity = tail * 0.8;
       this.brakeGlow[i]!.value = braking && !loose ? 1 : 0;
