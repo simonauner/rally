@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, color, diffuseColor, max, mix, mx_noise_float, positionWorld, smoothstep, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite } from '../quality';
@@ -6,11 +7,11 @@ import { rng } from '../physics/rng';
 import { POLE_HEIGHT, POLE_RADIUS } from '../physics/barriers';
 import { poleColor } from './barriers';
 import { COLORS } from './terrain';
-import { BARE_BOUGHS, bareCrown, EDGE_SHADES, edgeLooks, pine, spruce, SPRUCE_REACH, TintMaterial, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
+import { BARE_BOUGHS, bareCrown, EDGE_SHADES, edgeLooks, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
 import { buildLandmarks, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
 import { schlick, skyTone } from './lighting';
-import { slush, wetness } from './weather';
+import { slush, sunlit, wetness } from './weather';
 
 const VERGE = 0x6f5a3e;
 const FOREST = 0x6f7d4c;
@@ -38,11 +39,15 @@ const SUMMER_LEAVES = [0x7fa64a, 0x6f9a42, 0x88ad50, 0x76a046];
  * and mostly hidden, with a quarter as many. Nobody drives there, so it needn't follow the camera.
  */
 const FINE_TREES = 12;
+/** Humps of snow and the plough's clods, as the snow they lie on. */
+const SNOW_LUMP = 0xf4f6f8;
 /** Share of the trees that are deciduous on autumn stages without forest data; the rest stay spruces. */
 const DECIDUOUS = 0.45;
 /** Snow-covered forest floor on winter stages. */
 const WINTER_FOREST = 0xf2f5f7;
 const BANK_SHADE = 0xaab9cd;
+/** How much the snowbank's lumps rise and fall (m). */
+const BANK_LUMPS = 0.16;
 const STEP = 0.75;
 /** The share of `stageSteps`' time spent on the corridor's ground (measured on Grinsbol), for its progress. */
 const GROUND = 0.9;
@@ -143,7 +148,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   const side = new THREE.Color();
   const forest = stage.def.winter ? WINTER_FOREST : stage.def.autumn ? AUTUMN_FOREST : FOREST;
   const areaColors = stage.def.autumn ? AUTUMN_AREA : AREA;
-  const groundMat = new WetMaterial();
+  const groundMat = new WetMaterial(!stage.def.winter);
   // One mesh per tile, from its own T × T quads plus a ring of one quad around them, so the normals along its edges
   // are the same as in the neighbouring tile's.
   const T = BLOCK * TILE_BLOCKS;
@@ -338,17 +343,23 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   if (!winter) for (const m of buildMeadows(stage, keep)) group.add(m);
 
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
-  const snowy = stage.surfaces.includes('snow');
   const autumn = !!stage.def.autumn;
-  const kinds = [
-    { geo: new THREE.IcosahedronGeometry(0.7, 0), color: snowy ? 0x8a9a86 : autumn ? 0x86703c : 0x5c7a3e, every: 3, near: 1.0, far: 6.5, size: [0.6, 1.4] },
-    { geo: new THREE.ConeGeometry(0.25, 0.6, 5), color: snowy ? 0xb8b6a0 : autumn ? 0xb09a52 : 0x8f9a4c, every: 1.6, near: 0.5, far: 3.5, size: [0.6, 1.3] },
-    { geo: new THREE.DodecahedronGeometry(0.35, 0), color: 0x8a857c, every: 7, near: 0.6, far: 4, size: [0.4, 1.2] },
-  ];
+  // In winter what lies there is under the snow: humps of it, bare twigs sticking up, and clods off the plough on the bank.
+  const kinds = winter
+    ? [
+        { geo: snowLump(0.7, 0.5), color: SNOW_LUMP, every: 3, near: 2.8, far: 7, size: [0.6, 1.4] },
+        { geo: twigs(), color: BARE_BOUGHS, every: 2.5, near: 2.6, far: 7, size: [0.6, 1.5] },
+        { geo: snowLump(0.14, 0.75), color: SNOW_LUMP, every: 0.8, near: 0.3, far: 2.6, size: [0.4, 1.6] },
+      ]
+    : [
+        { geo: new THREE.IcosahedronGeometry(0.7, 0), color: autumn ? 0x86703c : 0x5c7a3e, every: 3, near: 1.0, far: 6.5, size: [0.6, 1.4] },
+        { geo: new THREE.ConeGeometry(0.25, 0.6, 5), color: autumn ? 0xb09a52 : 0x8f9a4c, every: 1.6, near: 0.5, far: 3.5, size: [0.6, 1.3] },
+        { geo: new THREE.DodecahedronGeometry(0.35, 0), color: 0x8a857c, every: 7, near: 0.6, far: 4, size: [0.4, 1.2] },
+      ];
   const r = rng(23);
   for (const k of kinds) {
     const n = Math.floor(stage.length / k.every) * 2;
-    const inst = new THREE.InstancedMesh(k.geo, new THREE.MeshToonMaterial({ color: k.color }), n);
+    const inst = new THREE.InstancedMesh(k.geo, sceneryGround(stage, { color: k.color }), n);
     let ki = 0;
     for (let s = 0; s < stage.length && ki < n - 1; s += k.every) {
       if (!keep(s)) continue;
@@ -367,10 +378,27 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
       }
     }
     inst.count = ki;
-    inst.castShadow = k.every > 2;
+    // The humps of snow take the trees' shadows, but in a low sun they would lie wholly in their own.
+    inst.castShadow = !winter && k.every > 2;
+    inst.receiveShadow = winter;
     for (const m of tiled(inst)) group.add(m);
   }
   return group;
+}
+
+/** A hump of snow of this radius and flatness, lit nearly as the ground it lies on, or it looks like a stone in low sunlight. */
+function snowLump(radius: number, flat: number): THREE.BufferGeometry {
+  const geo = new THREE.IcosahedronGeometry(radius, 1).scale(1, flat, 1);
+  const normal = geo.getAttribute('normal');
+  const n = new THREE.Vector3();
+  for (let i = 0; i < normal.count; i++) normal.setXYZ(i, ...n.fromBufferAttribute(normal, i).multiplyScalar(0.8).setY(1).normalize().toArray());
+  return geo;
+}
+
+/** A low bush without leaves: a few twigs out of the snow, from one foot. */
+function twigs(): THREE.BufferGeometry {
+  const r = rng(29);
+  return mergeGeometries(Array.from({ length: 7 }, (_, i) => stick(new THREE.Vector3(0, -0.1, 0), towards(i * 2.4, 0.2 + r() * 0.6), 0.5 + r() * 0.5, 0.012, 3)))!;
 }
 
 /** The key in AREA for an area landmark: meadows get their own colour. */
@@ -608,7 +636,7 @@ function buildOuter(stage: Stage, minX: number, maxX: number, minZ: number, maxZ
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const outer = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ color: forest }));
+  const outer = new THREE.Mesh(geo, sceneryGround(stage, { color: forest }));
   outer.receiveShadow = true;
   return outer;
 }
@@ -693,7 +721,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
     if (!tile) quads.set(key, (tile = []));
     tile.push(...idx.slice(q, q + 6));
   }
-  const ringMat = new THREE.MeshToonMaterial({ vertexColors: true });
+  const ringMat = sceneryGround(stage, { vertexColors: true });
   const meshes = [...quads.values()].map((tile) => {
     const g = new THREE.BufferGeometry();
     for (const name of ['position', 'color', 'normal']) g.setAttribute(name, geo.getAttribute(name));
@@ -957,9 +985,9 @@ function cellNoise(i: number, j: number): number {
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 }
 
-/** Wheel-track colour per surface: packed snow turns beige-grey, gravel and mud darker where the stones are swept away. */
+/** Wheel-track colour per surface: packed snow a shade darker than the rest of the road, gravel and mud darker where the stones are swept away. */
 const TRACK: Record<string, (c: THREE.Color) => THREE.Color> = {
-  snow: (c) => c.setHex(0xd3cbbb),
+  snow: (c) => c.setHex(0xdad9d6),
   gravel: (c) => c.setHex(COLORS.gravel!).multiplyScalar(0.82),
   mud: (c) => c.setHex(COLORS.mud!).multiplyScalar(0.78),
   asphalt: (c) => c.setHex(COLORS.asphalt!).multiplyScalar(0.88),
@@ -1015,7 +1043,9 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
       const z = p.z + lz * o;
       row.x.push(x);
       row.z.push(z);
-      row.y.push(stage.heightAt(x, z) - FINE_SINK * smooth(FINE_HOLE - 1.1, FINE_BAND, Math.max(b, 0)) - (row.bridge && b > DECK_EDGE ? 0.5 : 0));
+      // The plough leaves the bank in lumps (drawn only; the physics has it smooth).
+      const lumps = winter && b > 0 && !row.bridge ? BANK_LUMPS * cellNoise(Math.round(s / FINE_ROW), Math.round(b * 2) * side) * smooth(0.3, 0.9, b) * (1 - smooth(2, 3, b)) : 0;
+      row.y.push(stage.heightAt(x, z) + lumps - FINE_SINK * smooth(FINE_HOLE - 1.1, FINE_BAND, Math.max(b, 0)) - (row.bridge && b > DECK_EDGE ? 0.5 : 0));
     }
     // The far lip on each side: from the lowest point within FINE_LIP m, out to where the ground levels out. Column m
     // beyond the edge (FINE_BEYOND[m]; 0 is the road's edge) on the left lies at n - 1 - m, on the right at n + 3 + m.
@@ -1106,13 +1136,19 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
   return meshes;
 }
 
-/** Two wheel tracks along the middle of the stage, wandering a little sideways and varying in width and tone. */
+/**
+ * Two wheel tracks along the middle of the stage, wandering a little sideways and varying in width and tone. Their edges
+ * are sharp, but in snow they fade out into the road.
+ */
 function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh {
   const positions: number[] = [];
   const colors: number[] = [];
   const wet: number[] = [];
   const idx: number[] = [];
   const c = new THREE.Color();
+  const road = new THREE.Color(COLORS.snow);
+  // Across each track, in its half widths, and how much of the track's colour and water is there.
+  const across = stage.def.winter ? [[-1.5, 0], [-0.5, 1], [0.5, 1], [1.5, 0]] : [[-1, 1], [1, 1]];
   const r = rng(31);
   const STEP_S = 1.5;
   let rows = 0;
@@ -1127,16 +1163,18 @@ function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh {
     TRACK[stage.surfaces[i]!]!(c).multiplyScalar(0.95 + r() * 0.1);
     for (const side of [-1, 1]) {
       const mid = drift + side * (0.74 + 0.04 * Math.sin(s * 0.07 + side));
-      for (const o of [mid - half, mid + half]) {
+      for (const [at, full] of across as [number, number][]) {
+        const o = mid + at * half;
         positions.push(p.x + lx * o, stage.heightAt(p.x + lx * o, p.z + lz * o) + 0.02, p.z + lz * o);
-        colors.push(c.r, c.g, c.b);
-        wet.push(TRACK_WATER);
+        colors.push(road.r + (c.r - road.r) * full, road.g + (c.g - road.g) * full, road.b + (c.b - road.b) * full);
+        wet.push(ROAD_WATER + (TRACK_WATER - ROAD_WATER) * full);
       }
     }
     if (rows > 0 && keep(s - STEP_S)) {
-      const a = (rows - 1) * 4;
-      const b = rows * 4;
-      for (const k of [0, 2]) idx.push(a + k, b + k, a + k + 1, a + k + 1, b + k, b + k + 1);
+      const w = across.length;
+      const a = (rows - 1) * 2 * w;
+      const b = rows * 2 * w;
+      for (let k = 0; k < 2 * w; k++) if (k % w < w - 1) idx.push(a + k, b + k, a + k + 1, a + k + 1, b + k, b + k + 1);
     }
     rows++;
   }
@@ -1160,13 +1198,20 @@ const WET_DARK = 0.68;
 const SLUSH = new THREE.Color(0x8f8a80);
 const SLUSH_DARK = 0.88;
 
+/** Hides a toon material from the outline pass, which goes by these flags: it would ink every lump and fold in the snow. */
+const withoutOutline = <T extends THREE.MeshToonNodeMaterial>(m: T): T => Object.assign(m, { isMeshToonNodeMaterial: false, isMeshToonMaterial: false });
+
+/** The ground beyond the corridor and what lies beside the road: shaded like the corridor's ground, and like it not outlined in winter. */
+const sceneryGround = (stage: Stage, params: THREE.MeshToonMaterialParameters) => (stage.def.winter ? withoutOutline(new THREE.MeshToonNodeMaterial(params)) : new THREE.MeshToonMaterial(params));
+
 /**
  * Vertex-coloured ground that gets wet in rain (`wetness`): darker, with a thin film that mirrors the sky at grazing
  * angles and pools with hard edges where the `wet` attribute plus a noise passes a threshold.
  */
 class WetMaterial extends THREE.MeshToonNodeMaterial {
-  constructor() {
+  constructor(outlined = true) {
     super({ vertexColors: true });
+    if (!outlined) withoutOutline(this);
   }
 
   protected water(): THREE.Node<'float'> {
@@ -1209,7 +1254,7 @@ class FineEdgeMaterial extends WetMaterial {
     private readonly verge: number,
     private readonly winter: boolean,
   ) {
-    super();
+    super(!winter);
   }
 
   /** The verge's colour (and with it the season) is baked into the shader, and three.js would otherwise reuse another season's. */
@@ -1233,9 +1278,10 @@ class FineEdgeMaterial extends WetMaterial {
     const edge = attribute('edge', 'float');
     if (this.winter) {
       const ragged = edge.add(mx_noise_float(p.mul(0.8)).mul(0.25)).add(mx_noise_float(p.mul(2.7)).mul(0.12));
-      // Low winter sunlight leaves the bank's face towards the road in blue shadow.
-      const face = smoothstep(0.1, 0.7, ragged).mul(smoothstep(1.3, 1.9, ragged).oneMinus()).mul(0.9);
-      const bank = mix(attribute('side', 'vec3'), color(BANK_SHADE), face);
+      // Low winter sunlight leaves the bank's face towards the road in blue shadow, and the hollows between its lumps are darker.
+      const face = smoothstep(0.1, 0.7, ragged).mul(smoothstep(1.3, 1.9, ragged).oneMinus()).mul(0.9).mul(sunlit);
+      const hollows = smoothstep(0.05, 0.4, mx_noise_float(p.mul(2.6).add(5.1))).mul(smoothstep(0.1, 0.5, edge)).mul(smoothstep(2, 3, edge).oneMinus()).mul(0.1);
+      const bank = mix(attribute('side', 'vec3'), color(BANK_SHADE), face).mul(hollows.oneMinus());
       // Loose snow along the road's edge in patches, and lumps fallen off the bank.
       const loose = smoothstep(-1.3, -0.1, edge).mul(smoothstep(-0.1, 0.5, mx_noise_float(p.mul(0.9).add(7.3)))).mul(0.7);
       const lumps = smoothstep(0.5, 0.58, mx_noise_float(p.mul(3.5))).mul(smoothstep(-1.2, -0.3, edge));
