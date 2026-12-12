@@ -528,7 +528,7 @@ function flameMesh(): THREE.Group {
   const drop = new THREE.LatheGeometry(profile, 12).rotateX(-Math.PI / 2);
   const g = new THREE.Group();
   for (const [width, length, colour] of [[1, 1, 0xff6a10], [0.5, 0.7, 0xffe0a0]] as const) {
-    const material = new THREE.MeshBasicMaterial({ color: colour, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(2), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(drop, material);
     mesh.scale.set(width, width, length);
     g.add(mesh);
@@ -674,6 +674,8 @@ export class CarMesh {
   private exhaust?: { detail: Detail; tip: THREE.Vector3 };
   /** The flame at the outlet, and how long it has left of how long it burns (s) and its size (0–1). */
   private flameMesh?: THREE.Group;
+  /** What the bang lights up: from the flame, or from the rear axle where the pipe ends once the silencer is off. */
+  private flameLight = new THREE.PointLight(0xff8a30, 0, 8, 2);
   private flameLeft = 0;
   private flameTime = 0;
   private flameSize = 0;
@@ -777,6 +779,8 @@ export class CarMesh {
       pipe.mesh.add(this.flameMesh);
       tip.add(pipe.home);
       this.exhaust = { detail: pipe, tip };
+      // Always in the scene, dark between the bangs: adding a light rebuilds every shader.
+      this.group.add(this.flameLight);
     }
     if (!b.modelUnderbody) this.group.add(buildUnderbody(b, wheels, car.params.frontShare, !pipe && !b.hiddenExhaust));
     // Just behind the tail, so the body lies behind the light cone.
@@ -808,9 +812,9 @@ export class CarMesh {
     return true;
   }
 
-  /** A flame of `size` 0–1 out of the tailpipe, for an exhaust bang (Sound.flame). */
+  /** A flame of `size` 0–1 out of the tailpipe, for an exhaust bang (Sound.flame); only its light once the pipe has come off. */
   flame(size: number) {
-    if (!this.flameMesh || this.exhaust!.detail.loose) return;
+    if (!this.exhaust) return;
     this.flameTime = this.flameLeft = 0.04 + Math.random() * 0.05;
     this.flameSize = size;
   }
@@ -972,14 +976,21 @@ export class CarMesh {
     const dt = Math.min(0.05, (now - this.lastUpdate) / 1000);
     this.lastUpdate = now;
     for (const d of this.details) if (d.loose && d.mesh.visible) this.fallStep(d, dt);
-    if (this.flameMesh) {
+    if (this.flameMesh && this.exhaust) {
+      const { detail, tip } = this.exhaust;
       this.flameLeft -= dt;
-      this.flameMesh.visible = this.flameLeft > 0;
-      if (this.flameMesh.visible) {
-        // Flickers as it shrinks back into the pipe: up to ~40 cm long and 18 cm wide at full size.
+      const burning = this.flameLeft > 0;
+      this.flameMesh.visible = burning && !detail.loose;
+      this.flameLight.intensity = 0;
+      if (burning) {
+        // Flickers as it shrinks back into the pipe: up to ~80 cm long and 36 cm wide at full size.
         const k = this.flameLeft / this.flameTime;
-        const w = 0.18 * this.flameSize * (0.5 + 0.5 * k);
-        this.flameMesh.scale.set(w, w, 0.4 * this.flameSize * Math.sqrt(k) * (0.7 + 0.3 * Math.random()));
+        const w = 0.36 * this.flameSize * (0.5 + 0.5 * k);
+        const length = 0.8 * this.flameSize * Math.sqrt(k) * (0.7 + 0.3 * Math.random());
+        this.flameMesh.scale.set(w, w, length);
+        this.flameLight.intensity = 3 * length;
+        const rearAxle = car.params.wheels.find((wheel) => !wheel.front)!.mount[2];
+        this.flameLight.position.set(tip.x, tip.y, detail.loose ? rearAxle : tip.z - length / 2);
       }
     }
     this.gatherDirt(dt);

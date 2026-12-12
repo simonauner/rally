@@ -561,7 +561,8 @@ export class Sound {
         const size = pressure * (0.4 + Math.random() * 0.6);
         this.bang((es.crackle ?? 0.8) * size * 1.2, Math.max(t, this.nextBang));
         // Anti-lag burns its fuel in the manifold and turbo, so a third or so of the bangs spit a flame, the big ones most.
-        if (Math.random() < 0.55 * size) this.flame = Math.max(this.flame, size);
+        // At full boost the flame is 0.4–0.7, where the bang is 0.4–1.
+        if (Math.random() < 0.55 * size) this.flame = Math.max(this.flame, 0.2 + 0.5 * size);
         // A recording of a car with anti-lag has its strong bangs ~150 ms apart; the game plays 30% fewer (~215 ms), as
         // that many sounded too often.
         this.nextBang = Math.max(t, this.nextBang) + (0.1 - Math.log(1 - Math.random()) * 0.05) / 0.7;
@@ -577,8 +578,8 @@ export class Sound {
       // Square root: twice the exhaust is not twice the bang, and the output would clip.
       const size = 0.8 + Math.random() * 0.3;
       this.pop(POP_LEVEL * Math.sqrt(loud) * size, t);
-      // A pop seldom lights up outside the pipe: one in five or so on a full system, and small.
-      if (Math.random() < 0.2 * Math.min(1, loud)) this.flame = Math.max(this.flame, 0.5 * size);
+      // Some pops light up outside the pipe: two in five on a full system, and small.
+      if (Math.random() < 0.4 * Math.min(1, loud)) this.flame = Math.max(this.flame, 0.5 * size);
       // ~220 ms apart on the recording, 113–668 ms.
       this.nextPop = t + 0.1 - Math.log(1 - Math.random()) * 0.12;
     }
