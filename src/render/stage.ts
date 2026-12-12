@@ -7,7 +7,7 @@ import { rng } from '../physics/rng';
 import { POLE_HEIGHT, POLE_RADIUS } from '../physics/barriers';
 import { poleColor } from './barriers';
 import { COLORS } from './terrain';
-import { buildLandmarks, waterColor } from './landmarks';
+import { buildLandmarks, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
 import { schlick, skyTone } from './lighting';
 import { slush, wetness } from './weather';
@@ -583,7 +583,7 @@ function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number;
  */
 function buildWater(stage: Stage, keep: (s: number) => boolean): THREE.Group {
   const group = new THREE.Group();
-  const mat = new THREE.MeshToonMaterial({ color: 0x4f8fa8, transparent: true, opacity: 0.78 });
+  const mat = waterMaterial(stage, { color: 0x4f8fa8, transparent: true, opacity: 0.78 });
   for (let i = 0; i < stage.surfaces.length; i++) {
     if (stage.surfaces[i] !== 'water' || stage.surfaces[i - 1] === 'water' || !keep(i)) continue;
     let j = i;
@@ -853,9 +853,9 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
 
 /** The crossing roads, the roads that carry on from them and the streams, as lines of points with a width and a colour. */
 const ribbons = (stage: Stage) => [
-  ...stage.streams.flatMap((r) => [-1, 1].map((side) => ({ points: streamCourse(stage, r, side), width: 9, color: waterColor(stage) }))),
-  ...stage.spurs.map(({ points, width, surface }) => ({ points, width, color: COLORS[surface]! })),
-  ...(stage.def.roads ?? []).map((points) => ({ points, width: 5, color: COLORS[stage.spurs[0]?.surface ?? 'gravel']! })),
+  ...stage.streams.flatMap((r) => [-1, 1].map((side) => ({ points: streamCourse(stage, r, side), width: 9, color: waterColor(stage), water: 1 }))),
+  ...stage.spurs.map(({ points, width, surface }) => ({ points, width, color: COLORS[surface]!, water: 0 })),
+  ...(stage.def.roads ?? []).map((points) => ({ points, width: 5, color: COLORS[stage.spurs[0]?.surface ?? 'gravel']!, water: 0 })),
 ];
 
 /**
@@ -920,6 +920,7 @@ function offRoadDistance(stage: Stage): (x: number, z: number) => number {
 function buildRibbons(stage: Stage, ringY: (x: number, z: number) => number | null, keep: (s: number) => boolean): THREE.Mesh {
   const positions: number[] = [];
   const colors: number[] = [];
+  const water: number[] = [];
   const idx: number[] = [];
   const c = new THREE.Color();
   const verge = new THREE.Color(stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE);
@@ -954,6 +955,7 @@ function buildRibbons(stage: Stage, ringY: (x: number, z: number) => number | nu
           const y = Math.max(ground(off), ...[row[n - 1], row[n + 1]].filter((o) => o).map((o) => ground((off + o![0]) / 2)));
           positions.push(x + dz * off, y + 0.08 + lift, z - dx * off);
           colors.push(col.r, col.g, col.b);
+          water.push(col === c ? sp.water : 0);
         });
         const v = positions.length / 3 - 5;
         if (prev) for (let k = 0; k < 4; k++) idx.push(v - 5 + k, v - 4 + k, v + k, v + k, v - 4 + k, v + 1 + k);
@@ -964,9 +966,11 @@ function buildRibbons(stage: Stage, ringY: (x: number, z: number) => number | nu
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute('water', new THREE.Float32BufferAttribute(water, 1));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  water.forEach((w, v) => w && geo.getAttribute('normal').setXYZ(v, 0, 1, 0)); // flat, as WaterMaterial needs
+  const mesh = new THREE.Mesh(geo, waterMaterial(stage, { vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, attribute('water', 'float')));
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -1300,7 +1304,7 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     // Pools in two flat tones, as the rest is shaded: a shallow edge that half mirrors and a deep middle that fully does.
     const depth = attribute('wet', 'float').add(mx_noise_float(positionWorld.xz.mul(0.2)).mul(0.6));
     const pool = smoothstep(0.8, 0.83, depth).add(smoothstep(0.95, 0.98, depth)).mul(0.5);
-    const sheen = schlick(0.02).mul(max(this.water().mul(0.3), pool.mul(wetness)));
+    const sheen = schlick(WATER_F0).mul(max(this.water().mul(0.3), pool.mul(wetness)));
     return super.setupOutput(builder, vec4(mix(outputNode.rgb, skyTone, sheen), outputNode.a));
   }
 }

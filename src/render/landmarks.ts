@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu';
+import { float, max, mix, mx_noise_float, positionWorld, reflectVector, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
 import { BRIDGE_SPAN, DECK_EDGE, HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRIDOR, STREAM_STRAIGHT, type Crossing, type Prop, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
 import { BALE_RADIUS, FENCE_POST, FENCE_SLAT } from '../physics/barriers';
+import { schlick, skyTone } from './lighting';
 import { COLORS } from './terrain';
 
 const FALU_RED = 0x8b2b1f;
@@ -65,6 +67,42 @@ function part(p: Prop, x: number, y: number, z: number, sx: number, sy: number, 
 
 /** Lakes and streams; the ice is blue-grey, so the frozen ones stand out against the snow. */
 export const waterColor = (stage: Stage) => (stage.def.winter ? 0xa9c2d2 : 0x47809b);
+
+/** How much water mirrors looking straight down into it. */
+export const WATER_F0 = 0.02;
+/** Open water's lit colour times this is the dark green of the forest it mirrors, so the trees follow the light. */
+const MIRRORED_TREES = vec3(0.8, 0.42, 0.18);
+/** How much the fog hides the mirrored trees, as if they stood 100 m away. */
+const treeHaze = uniform(0).onRenderUpdate(({ scene }) => {
+  const fog = scene?.fog as THREE.Fog | null | undefined;
+  return fog ? THREE.MathUtils.smoothstep(100, fog.near, fog.far) : 0;
+});
+
+/**
+ * Open water that mirrors the sky over a treeline, its edge broken by ripples; `water` is 0 where the mesh is something
+ * else. Its normals point straight up, also where a stream falls, or the mirrored treeline jumps where the slope changes.
+ */
+class WaterMaterial extends THREE.MeshToonNodeMaterial {
+  constructor(
+    params: THREE.MeshToonMaterialParameters,
+    private readonly water: THREE.Node<'float'>,
+  ) {
+    super(params);
+  }
+
+  override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
+    // shortcut: the treeline is made up and the same all round; a planar mirror shows the real trees but draws the scene twice.
+    const ripple = mx_noise_float(vec3(positionWorld.xz.mul(0.9), time.mul(0.5))).mul(0.02);
+    const height = reflectVector.y.add(mx_noise_float(reflectVector.mul(vec3(14, 0, 14))).mul(0.03)).add(ripple);
+    const mirrored = mix(outputNode.rgb.mul(MIRRORED_TREES), skyTone, max(smoothstep(0.075, 0.085, height), treeHaze));
+    const sheen = schlick(WATER_F0).mul(this.water);
+    return super.setupOutput(builder, vec4(mix(outputNode.rgb, mirrored, sheen), mix(outputNode.a, 1, sheen)));
+  }
+}
+
+/** The material of a mesh with open water; in winter the water is ice, which mirrors nothing. */
+export const waterMaterial = (stage: Stage, params: THREE.MeshToonMaterialParameters, water: THREE.Node<'float'> = float(1)) =>
+  stage.def.winter ? new THREE.MeshToonMaterial(params) : new WaterMaterial(params, water);
 
 /**
  * A bridge's deck, `half` m each way along the road from what it crosses (past its span, onto the abutments): concrete
@@ -130,7 +168,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
   const winter = !!stage.def.winter;
   const dark = (stage.def.light ?? 'day') !== 'day';
   const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  const waterMat = new THREE.MeshToonMaterial({ color: waterColor(stage), side: THREE.DoubleSide });
+  const waterMat = waterMaterial(stage, { color: waterColor(stage), side: THREE.DoubleSide });
   const hwAt = (s: number) => stage.widths[Math.min(stage.xs.length - 1, Math.max(0, Math.round(s)))]! / 2;
   const beside = (s: number, off: number) => {
     const p = stage.poseAt(s);
@@ -180,8 +218,8 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
       const bend = r.bend[u < 0 ? 0 : 1];
       const along = bend * Math.max(0, Math.abs(u) - STREAM_STRAIGHT) - at.getY(i) * 12 * Math.hypot(1, bend);
       at.setXYZ(i, r.x + r.nx * u - r.nz * along, stage.crossingY(r, u), r.z + r.nz * u + r.nx * along);
+      geo.getAttribute('normal').setXYZ(i, 0, 1, 0);
     }
-    geo.computeVertexNormals();
     const river = new THREE.Mesh(geo, waterMat);
     river.receiveShadow = true;
     group.add(river);

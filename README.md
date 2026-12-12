@@ -179,6 +179,7 @@ and on winter stages snowfall, fog or thaw (about one winter stage in six: wet s
 Rain makes tarmac, gravel and mud more slippery; thaw makes snow more slippery, most of all for studded tyres.
 In rain the road darkens and its wheel tracks and pools mirror the sky; in thaw the same water turns the snow road
 to grey slush, most in the wheel tracks (`WetMaterial` in `src/render/stage.ts`);
+lakes and streams always mirror the sky over a made-up treeline, except as ice in winter (`WaterMaterial` in `src/render/landmarks.ts`);
 fog and snowfall only shorten the view distance. The tyre menu shows the weather and the grip with the weather included, and
 the championship's opponents drive slower in bad weather. `?vader=regn|dimma|snöfall|tö` forces
 a weather for debugging. One rainy stage in seven has a thunderstorm with 2–4 lightning flashes; `?vader=åska` forces it.
