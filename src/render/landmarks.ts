@@ -5,6 +5,7 @@ import { rng } from '../physics/rng';
 import { BALE_RADIUS, FENCE_POST, FENCE_SLAT } from '../physics/barriers';
 import { schlick, skyTone } from './lighting';
 import { COLORS } from './terrain';
+import { pine, treeMaterial } from './trees';
 
 const FALU_RED = 0x8b2b1f;
 const WHITE = 0xf2efe6;
@@ -249,8 +250,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
       const yaw = scatter() * Math.PI * 2;
       if (lm.kind === 'bog') {
         const k = 0.35 + scatter() * 0.3;
-        add('dwarfTrunk', new THREE.Matrix4().compose(pos.set(p.x, y, p.z), q.setFromAxisAngle(up, yaw), scl.set(k, k * 2.5, k)));
-        add('dwarfCrown', new THREE.Matrix4().compose(pos.set(p.x, y + k * 2.2, p.z), q, scl.setScalar(k * 1.6)));
+        add('dwarfPine', new THREE.Matrix4().compose(pos.set(p.x, y, p.z), q.setFromAxisAngle(up, yaw), scl.set(k * 0.9, k * 0.7, k * 0.9)));
       } else {
         const k = 0.8 + scatter() * 0.5;
         add('stump', new THREE.Matrix4().compose(pos.set(p.x, y - 0.05, p.z), q.setFromAxisAngle(up, yaw), scl.set(k, k, k)));
@@ -428,8 +428,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     ballast: [box, 0x7a756d],
     sleeper: [box, 0x8d877e],
     track: [box, 0x5b524b],
-    dwarfTrunk: [new THREE.CylinderGeometry(0.15, 0.2, 1, 6).translate(0, 0.5, 0), 0x6b4a32],
-    dwarfCrown: [new THREE.ConeGeometry(0.8, 1.8, 7).translate(0, 0.6, 0), winter ? 0x5d7c58 : 0x4f6e48],
+    dwarfPine: [pine(false, winter), WHITE],
     stump: [new THREE.CylinderGeometry(0.28, 0.33, 0.45, 7).translate(0, 0.22, 0), winter ? 0xe9eef1 : 0x9a7c58],
     slash: [new THREE.DodecahedronGeometry(0.6, 0).translate(0, 0.3, 0), winter ? 0xe4eaee : 0x7a6a4a],
     rock: HAZARD_LOOK.rock,
@@ -439,6 +438,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
   for (const [key, list] of Object.entries(mats)) {
     const mesh = instances(look[key]![0], look[key]![1], list, key !== 'fenceSlat' && key !== 'pane');
     if (key === 'pane') (mesh.material as THREE.MeshToonMaterial).emissive.set(0xffb45a).multiplyScalar(1.6);
+    if (key === 'dwarfPine') mesh.material = treeMaterial();
     // The obstacle editor (src/hazardEditor.ts) hides these and draws the ones it is editing.
     if (key === 'rock' || key === 'hazardStump' || key === 'hazardBale') mesh.userData.hazard = true;
     if (key === 'fencePost' || key === 'fenceSlat' || key === 'bale' || key === 'hazardBale') {

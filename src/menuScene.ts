@@ -11,6 +11,7 @@ import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { Dust } from './render/dust';
 import { buildStage } from './render/stage';
 import { applyLight, graded, Headlights, LIGHTS } from './render/lighting';
+import { SPRUCE_REACH } from './render/trees';
 import { placeSun, withSun } from './render/sunRays';
 import { applyWeather, Precipitation } from './render/weather';
 import type { Weather } from './physics/weather';
@@ -130,7 +131,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   }
   // The car selector's camera circles the parked car: a clearing a crown wider than its circle, so none is in its way.
   const parked = stage.poseAt(PICKER_S);
-  for (const t of stage.trunks) if (Math.hypot(t.x - parked.x, t.z - parked.z) < PICKER_ORBIT + 1.7 * t.scale + 0.8) t.hidden = true;
+  for (const t of stage.trunks) if (Math.hypot(t.x - parked.x, t.z - parked.z) < PICKER_ORBIT + SPRUCE_REACH * t.scale + 0.5) t.hidden = true;
   // Only the corner and the start, where the car selector parks: the whole stage takes seconds to build.
   scene.add(buildStage(stage, [[corner - RUN_IN - VIEW, corner + RUN_OUT + VIEW], [0, START_S + VIEW]]));
   // The light follows the player's clock unless given otherwise; re-read every time the menu is shown.

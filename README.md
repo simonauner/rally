@@ -141,8 +141,9 @@ Along the road stands what the map shows: fields with fences and bales, red farm
 ponds, power lines, bridges over streams and the crowd at Colin's Crest, which cheers as you pass (`src/physics/real/landmarks.ts`).
 The forest is as dense and as tall as the laser-scanned crown cover and tree height in Skogliga grunddata
 (Skogsstyrelsen/SLU, `src/physics/real/forest.ts`), clear-cuts and all, with as many birches, aspens and pines among the
-spruces as SLU Skogskarta gives: birches green in summer and bare in winter, pines with a tall bare stem and a flat
-crown.
+spruces as SLU Skogskarta gives: birches green in summer and bare in winter, pines with a tall stem, dead boughs up it and a ragged
+crown, spruces with boughs drooping to the ground and out over the roadside, with snow along their backs in winter
+(`src/render/trees.ts`). The trees more than 12 m from the road have fewer boughs (`FINE_TREES` in `src/render/stage.ts`).
 The scripts that generate the stages, including where on the map each special stage lies, are in
 `tools/stages/` (see the README there).
 The tests also run two fictional stages with known junctions and surfaces (`tests/stages.ts`).
