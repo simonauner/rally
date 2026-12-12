@@ -567,11 +567,11 @@ made += panel(source, seams, 'body_grille@turbo', 'black', NOSE_VIEW,  # the sam
               [[(0.0, 0.0), (0.0, 0.23)], '~face_top', '~grille_side', '~-lamp_low'], mirror=True, order=1,
               sunk=0.04, joins=False, limit=40)
 # The head lamp: one even lens (order 2) between the grille and the corner lamp. The corner lamp: a clear
-# parking lamp over an amber indicator, its line across at y = 0.105.
+# parking lamp, which is not lit with the head lamp, over an amber indicator, its line across at y = 0.105.
 CORNER = [(0.64, 0.105), (0.90, 0.105)]
 made += panel(source, seams, 'headlight', 'lamp', NOSE_VIEW, ['face_top', 'lamp_split', '-lamp_low', '-grille_side'],
               pair=True, rolled=False, order=2, joins=False, limit=60)
-made += panel(source, seams, 'headlight', 'lamp', NOSE_VIEW, ['face_top', 'lamp_rear', CORNER[::-1], '-lamp_split'],
+made += panel(source, seams, 'headlight', 'reverse', NOSE_VIEW, ['face_top', 'lamp_rear', CORNER[::-1], '-lamp_split'],
               pair=True, rolled=False, order=2, joins=False, limit=60)
 made += panel(source, seams, 'blinker', 'amber', NOSE_VIEW, [CORNER, 'lamp_rear', '-lamp_low', '-lamp_split'],
               pair=True, rolled=False, order=2, joins=False, limit=60)
