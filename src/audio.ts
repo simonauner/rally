@@ -44,6 +44,8 @@ interface EngineSound {
 
 interface CamSound {
   rpm: number;
+  /** Exhaust and intake volume times this, which leaves the timbre alone. */
+  level: number;
   intake: number;
   rasp: number;
   drive: number;
@@ -81,10 +83,11 @@ const SMALL_FOUR: EngineSound = {
   harmonic: (k) => (k === 4 ? 1 : k % 4 === 0 ? 0.12 : k % 2 === 0 ? 0.08 : 0.03),
   drive: [0.35, 0.6],
   filter: [3000, 20, 20],
-  gain: [0.07, 0.08, 0.8],
+  // Level with the turbo cars; at twice this (and twice the intake) it drowned the co-driver.
+  gain: [0.035, 0.04, 0.4],
   // The intake amplifies the firing frequency's second harmonic when the engine pulls.
   intakeHz: [0, 0, 8],
-  intake: [0.5, 1, 0],
+  intake: [0.25, 0.5, 0],
   raspHz: 1400,
   rasp: [0.3, 0.4, 0.4],
 };
@@ -247,7 +250,7 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
     harmonic: (k) => KAZE_MILD[k] ?? SMALL_FOUR.harmonic(k),
     filter: [1800, 20, 15],
     rasp: [0.15, 0.2, 0.25],
-    cam: { rpm: 5400, intake: 2, rasp: 1.3, drive: 0.25, harmonic: (k) => KAZE_WILD[k] ?? SMALL_FOUR.harmonic(k) },
+    cam: { rpm: 5400, level: 0.7, intake: 2, rasp: 1.3, drive: 0.25, harmonic: (k) => KAZE_WILD[k] ?? SMALL_FOUR.harmonic(k) },
   },
   // The Henry 1800's rasp and intake howl, unblown and revving past 7,000, with a note of its own: three dyno pulls
   // of the original, 3,000 to 7,500 rpm, have half orders 2.5 and 3.5 at -10 and -9 dB of the firing frequency, a
@@ -498,12 +501,12 @@ export class Sound {
     this.engOsc.frequency.setTargetAtTime(half * (1 + (Math.random() - 0.5) * 0.012), t, tau);
     this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr + (cam?.drive ?? 0) + 0.1 * loud, t, tau);
     this.engFilter.frequency.setTargetAtTime((es.filter[0] + half * (es.filter[1] + es.filter[2] * thr)) * (1 + 0.3 * loud), t, tau);
-    this.engGain.gain.setTargetAtTime((es.gain[0] + es.gain[1] * thr + es.gain[2] * rev * rev) * (1 + 0.3 * loud), t, tau);
+    this.engGain.gain.setTargetAtTime((es.gain[0] + es.gain[1] * thr + es.gain[2] * rev * rev) * (cam?.level ?? 1) * (1 + 0.3 * loud), t, tau);
     const rasp = (es.rasp[0] + es.rasp[1] * thr + es.rasp[2] * strain) * (cam?.rasp ?? 1) * (1 + 0.6 * loud);
     this.raspGain.gain.setTargetAtTime(rasp, t, tau);
     this.raspDepth.gain.setTargetAtTime(rasp, t, tau);
     this.intakeFilter.frequency.setTargetAtTime(es.intakeHz[0] + es.intakeHz[1] * rev + es.intakeHz[2] * half, t, tau);
-    this.intakeGain.gain.setTargetAtTime(thr * (es.intake[0] + es.intake[1] * rev + es.intake[2] * strain) * (cam?.intake ?? 1), t, tau);
+    this.intakeGain.gain.setTargetAtTime(thr * (es.intake[0] + es.intake[1] * rev + es.intake[2] * strain) * (cam ? cam.level * cam.intake : 1), t, tau);
     this.turbo(es, car.params.engine.turbo, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, throttle, dtn.boost, dtn.gear, t, loud);
 
     // Tyres: rolling noise by speed, slip sound by how much the wheels slide.

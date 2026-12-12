@@ -66,6 +66,7 @@ function sliders() {
     const f = document.createElement('fieldset');
     f.innerHTML = '<legend>Kamskifte</legend>';
     slider(f, 'Varvtal', 3000, 9000, 50, () => cam.rpm, (v) => (cam.rpm = v));
+    slider(f, 'Volym ×', 0.2, 2, 0.05, () => cam.level, (v) => (cam.level = v));
     slider(f, 'Insug ×', 1, 4, 0.05, () => cam.intake, (v) => (cam.intake = v));
     slider(f, 'Rasp ×', 1, 4, 0.05, () => cam.rasp, (v) => (cam.rasp = v));
     slider(f, 'Distorsion +', 0, 1, 0.01, () => cam.drive, (v) => (cam.drive = v));
