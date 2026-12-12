@@ -1195,10 +1195,11 @@ export function buyUpgrade(career: CareerState, car: string, upgradeId: string):
   const owned = career.garage[car];
   if (!u || !owned) return 'unknown';
   if (levelOf(career, car, upgradeId)) return 'maxed';
-  if (career.money < u.price) return 'poor';
+  const price = devUnlock ? 0 : u.price;
+  if (career.money < price) return 'poor';
   return logged(
-    { ...career, money: career.money - u.price, garage: { ...career.garage, [car]: { ...owned, upgrades: { ...owned.upgrades, [upgradeId]: 1 } } } },
-    { kind: 'upgrade', name: u.name, car, amount: -u.price },
+    { ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...owned, upgrades: { ...owned.upgrades, [upgradeId]: 1 } } } },
+    { kind: 'upgrade', name: u.name, car, amount: -price },
   );
 }
 

@@ -1,5 +1,5 @@
 /**
- * `?unlock` on the dev server (npm run dev): every car and championship is open and cars are free, so a change can be
+ * `?unlock` on the dev server (npm run dev): every car and championship is open and cars and parts are free, so a change can be
  * driven in any class without playing through the career. Nothing is saved to the career. False in builds and in Node tests.
  * Typed without Vite's `import.meta.env` or the DOM's `location`, since the sync server (a Worker) compiles this file too.
  */
