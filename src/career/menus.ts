@@ -928,7 +928,8 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
       message = await adjust(model, u, preview);
       continue;
     }
-    const result = buyUpgrade(career, car, id);
+    // Read again: a sync may have brought a newer career while the menu was open.
+    const result = buyUpgrade(loadCareer().career, car, id);
     if (typeof result === "object") {
       commit(result);
       coins();
@@ -1008,7 +1009,8 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
     if (pick < 0) return preview(model);
     chosen = pick;
     const p = choices[pick]!;
-    const result = buyPaint(career, car, p.color);
+    // Read again: a sync may have brought a newer career while the menu was open.
+    const result = buyPaint(loadCareer().career, car, p.color);
     if (typeof result === "object") {
       commit(result);
       if (p.price) coins();
@@ -1058,7 +1060,8 @@ async function rims(model: CarModel, preview: (m: CarModel) => void) {
     if (pick < 0) return preview(model);
     chosen = pick;
     const r = choices[pick]!;
-    const result = fitRims(career, car, r.color);
+    // Read again: a sync may have brought a newer career while the menu was open.
+    const result = fitRims(loadCareer().career, car, r.color);
     if (typeof result === "object") commit(result);
     message = buyMessage(result, 0, `<div class="ahead">${car} ${t("har nu", "now has")} ${tn(r.name).toLowerCase()}.</div>`);
   }
@@ -1702,11 +1705,13 @@ async function beforeLeg(
     if (c !== "go") {
       const fix = c === "all" ? broken : [c];
       const price = c === "all" ? cost : parts[c];
-      if (money < price) {
+      // Read again: a sync may have brought a newer career while the menu was open.
+      const career = loadCareer().career;
+      if (career.money < price) {
         message = `<div class="behind">${poor(price)}</div>`;
         continue;
       }
-      commit({ ...loadCareer().career, money: money - price });
+      commit({ ...career, money: career.money - price });
       coins();
       damage = fix.reduce(repairPart, damage);
       // Saved along with the money, so closing the page at service can't lose a paid repair.
