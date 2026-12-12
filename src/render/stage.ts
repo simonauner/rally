@@ -370,7 +370,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         const off = (hw + k.near + r() * (k.far - k.near)) * side;
         const x = p.x + p.lx * off;
         const z = p.z + p.lz * off;
-        if (stage.roadAt(x, z).d < hw + k.near - 0.1 || stage.inStream(x, z)) continue; // not on a crossing road or in a stream
+        const road = stage.roadAt(x, z);
+        if (road.d < road.width / 2 + k.near - 0.1 || stage.inStream(x, z)) continue; // not on a crossing road, however wide, or in a stream
         scale.set(1, 0.6 + r() * 0.5, 1).multiplyScalar(k.size[0]! + r() * (k.size[1]! - k.size[0]!));
         q.setFromAxisAngle(pos.set(0, 1, 0), r() * Math.PI * 2);
         pos.set(x, stage.heightAt(x, z) + 0.1 * scale.y, z);
