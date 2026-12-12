@@ -152,12 +152,12 @@ folders: `<stage>/map.osm` where the `osm` step left one, else what was saved th
 
 `ground.py` takes the real ground from Lantmäteriet's terrain model for each part, in the part's frame (fitted as for
 the houses): every 5 m out to 50 m from the road, where the cars drive, and every 20 m out to 260 m, as far as one
-sees, each value the mean of the 1 m pixels over the cell. On the gravel stages it also takes every 1 m out to 13 m, in
-2 cm steps, so the real ditches and banks show: the game lays the road on it as a smooth plane, moves it across where
-the map's road runs a few metres off the scanned one (up to 5 m; more needs the stage redrawn), and draws its edges sharp
-(`buildFineEdge` in `src/render/stage.ts`). On the winter stages (`COARSE_ONLY`), whose snowbanks lie where the ditch
-is, it eases from the road's own height into the coarse ground over the first 20 m beside the road, with a made-up
-ditch; beyond 260 m, and on parts without the data, it makes up banks and hills as before.
+sees, each value the mean of the 1 m pixels over the cell. It also takes every 1 m out to 13 m, in 2 cm steps, so the
+real ditches and banks show: the game lays the road on it as a smooth plane, moves it across where the map's road runs a
+few metres off the scanned one (up to 5 m; more needs the stage redrawn), and draws its edges sharp (`buildFineEdge` in
+`src/render/stage.ts`). On the winter stages the snowbanks lie on top, and the ground under them is filled up to the
+road's height, as a plough fills the ditch. Beyond 260 m, and on parts without the data, the game makes up banks and
+hills, and a ditch.
 
 ```sh
 LM_USER=… LM_PASS=… python3 -I tools/stages/ground.py [stages...]

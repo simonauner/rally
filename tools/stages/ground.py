@@ -3,11 +3,10 @@ CC BY 4.0).
 Usage, from the repo root: python3 -I tools/stages/ground.py [stages...]  (all if none given)
 -> src/physics/real/ground/<stage>.ts, one per stage folder, and src/physics/real/ground.ts, which says where each part is.
 
-Each part gets the ground's height on two grids in its own frame (the map fitted onto the part's road as in
+Each part gets the ground's height on three grids in its own frame (the map fitted onto the part's road as in
 roadside.py): every CELL m out to BAND m from its road and the run-up and runout past its ends, where the cars drive,
-and every FAR_CELL m out to FAR_BAND m, as far as the fog lets one see (the houses stand there too). The parts of every
-stage but those in COARSE_ONLY also get every FINE_CELL m out to FINE_BAND m, in FINE_UNIT m steps: the road and its
-ditches as the model has them.
+every FAR_CELL m out to FAR_BAND m, as far as the fog lets one see (the houses stand there too), and every FINE_CELL m
+out to FINE_BAND m, in FINE_UNIT m steps: the road and its ditches as the model has them.
 Each value is the mean of the model's 1 m pixels over the cell. The heights are relative to the part's road: the game's road heights
 are the model's road surface smoothed, so the median difference along the road is taken off.
 
@@ -29,8 +28,6 @@ CELL = 5
 BAND = 50
 FAR_CELL = 20
 FAR_BAND = 260
-# The winter stages: snowbanks where the others have a ditch, and the game doesn't put them on fine ground yet.
-COARSE_ONLY = {'andersvattnet', 'back', 'bygdsiljum', 'kolksele_whole', 'sarsjoliden_whole', 'vannas_whole', 'vastervik'}
 FINE_CELL = 1
 FINE_BAND = 13
 FINE_UNIT = 0.02
@@ -139,8 +136,8 @@ def grid(f, near, xs, zs, cell, band, base, unit=0.1):
     return pack({k: v - shift for k, v in cells.items()}, unit) + ((shift,) if shift else ()), missing / len(cells)
 
 
-def part_ground(f, ys, fine):
-    """The part's near, far and (if `fine`) fine grids, each None where the model lacks too much, and the near and
+def part_ground(f, ys):
+    """The part's near, far and fine grids, each None where the model lacks too much, and the near and
     far grids' shares of missing cells."""
     road = f['road']
     (x0, z0), (x1, z1) = road[0], road[1]
@@ -154,7 +151,7 @@ def part_ground(f, ys, fine):
     if not diffs: return None, None, None, 1, 1
     base = diffs[len(diffs) // 2]
     (a, ma), (b, mb) = grid(f, near, xs, zs, CELL, BAND, base), grid(f, near, xs, zs, FAR_CELL, FAR_BAND, base)
-    c = grid(f, near, xs, zs, FINE_CELL, FINE_BAND, base, FINE_UNIT)[0] if fine else None
+    c = grid(f, near, xs, zs, FINE_CELL, FINE_BAND, base, FINE_UNIT)[0]
     return a, b, c, ma, mb
 
 
@@ -171,7 +168,7 @@ def heights_of(pn):
 def stage(name, parts_by_name):
     out = {}
     for f in fit_parts(name, parts_by_name):
-        a, b, c, ma, mb = part_ground(f, heights_of(f['pn']), name not in COARSE_ONLY)
+        a, b, c, ma, mb = part_ground(f, heights_of(f['pn']))
         f['report'](f'missing {ma:.1%} near' + ('' if a else ' (left out)') + f', {mb:.1%} far' + ('' if b else ' (left out)'))
         if a: out[f['pn']] = (a, b, c)
         lidar._blocks.clear()  # a block is 8 MB as Python floats: keep only one part's
@@ -206,7 +203,7 @@ def write_index():
         f.write(f"""/**
  * The real ground beside the stages in each part's frame, relative to the part's road heights: `near` on a
  * GROUND_CELL m grid out to GROUND_BAND m from the road (and past its ends), `far` on a GROUND_FAR_CELL m grid out to
- * GROUND_FAR_BAND m, and on some parts `fine` on a GROUND_FINE_CELL m grid out to GROUND_FINE_BAND m in GROUND_FINE_UNIT m
+ * GROUND_FAR_BAND m, and `fine` (if the model covers it) on a GROUND_FINE_CELL m grid out to GROUND_FINE_BAND m in GROUND_FINE_UNIT m
  * steps. Each is [the first cell's i and j, the cells packed as in tools/stages/ground.py (pack), and a height added to
  * them where they lie far from the road's start]; cell
  * (i, j) lies at x = i * cell, z = j * cell. One file per stage in ground/, loaded when a stage with its parts is

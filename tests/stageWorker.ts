@@ -39,8 +39,8 @@ function checkStage(def: StageDef): StageCheck[] {
   check(`${def.name}: road doesn't cross itself`, minSep > STAGE_CORRIDOR, `${stage.length} m long, minimum separation ${minSep.toFixed(0)} m`);
   // The terrain is continuous: no ridges in the corridor, not even on the inside of tight corners and
   // hairpins or at crossing roads. The banks on winter roads give up to about 0.8 m per 2 m. The real ground can be
-  // as steep as the hillside (a cut bank reaches about 50 degrees, a rock cut in the 1 m fine ground beside the gravel
-  // roads over 60), so there it must instead bend no more than a slope does: over 2 m it rises about twice what it does
+  // as steep as the hillside (a cut bank reaches about 50 degrees, a rock cut in the 1 m fine ground beside the
+  // road over 60), so there it must instead bend no more than a slope does: over 2 m it rises about twice what it does
   // over the first metre, unless there is a step in between.
   const real = def.ground ? groundOf(def.ground) : () => null;
   let step = 0;

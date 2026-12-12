@@ -85,6 +85,8 @@ const FINE_BAND = 5;
 const FINE_HOLE = 4.5;
 const FINE_LIP = 2.4;
 const FINE_SINK = 0.08;
+/** On the inside of a hairpin the grid has no hole but lies this far (m) under the fine rows, and shows where they leave a gap. */
+const FINE_UNDER = 0.1;
 /** The fine rows' columns beyond the road's edge (m): close together over the ditch, wider beyond it. */
 const FINE_BEYOND = [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.5, 4, 4.5, FINE_BAND];
 const EDGE_GREEN = [0x4f7a4a, 0x46703f, 0x58804c, 0x3f6638];
@@ -156,6 +158,12 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   const tiles = new Set<number>();
   near.forEach((n, v) => n && tiles.add(Math.floor(Math.floor(v / nbx) / TILE_BLOCKS) * ntx + Math.floor((v % nbx) / TILE_BLOCKS)));
   const index = new Int32Array(W * W);
+  // The inner side (1 left, -1 right) around a hairpin tighter than the fine rows' band, where they can't cover it all.
+  const pinched = new Int8Array(stage.xs.length);
+  for (let k = 0; k < pinched.length; k++) {
+    const curve = curveAt(stage, k);
+    if (Math.abs(curve) * (stage.widths[k]! / 2 + FINE_BAND) > 1) pinched.fill(Math.sign(curve), Math.max(0, k - 10), k + 11);
+  }
   let done = 0;
   for (const tile of tiles) {
     yield GROUND * (done++ / tiles.size);
@@ -184,7 +192,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         const hw = width / 2;
         const area = stage.def.winter ? null : stage.areaAt(s, lr);
         road.setHex(COLORS[surface]!);
-        const bare = fine ? smooth(hw + FINE_LIP + 0.2, hw + FINE_LIP + 0.5, d) : smooth(hw + 2, hw + 6, d);
+        const bare = fine && !stage.def.winter ? smooth(hw + FINE_LIP + 0.2, hw + FINE_LIP + 0.5, d) : smooth(hw + 2, hw + 6, d);
         side.setHex(stage.def.winter ? COLORS.snowbank! : surface === 'snow' ? COLORS.snow! : stage.def.autumn ? AUTUMN_VERGE : VERGE).lerp(c.setHex(forest), bare);
         if (area && area.lm.kind !== 'lake') side.lerp(c.setHex(areaColors[areaKey(area.lm)]!), area.t * smooth(hw + 3, hw + 7, d));
         c.copy(road).lerp(side, smooth(hw - 0.2, hw + 0.4, d)).multiplyScalar(0.93 + cellNoise(i, j) * 0.14);
@@ -194,8 +202,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         const gap = stage.underBridge(x, z);
         if (gap !== null && d < hw + 0.5) c.setHex(CUTTING);
         index[lj * W + li] = positions.length / 3;
-        inHole.push(hole);
-        positions.push(x, gap === null ? stage.heightAt(x, z) : Math.min(gap, stage.heightAt(x, z)), z);
+        const under = hole && pinched[Math.round(hit.s)] === Math.sign(hit.side);
+        inHole.push(hole && !under);
+        positions.push(x, (gap === null ? stage.heightAt(x, z) : Math.min(gap, stage.heightAt(x, z))) - (under ? FINE_UNDER : 0), z);
         colors.push(c.r, c.g, c.b);
         // Snow lies only on winter stages, which get water only in thaw.
         wet.push(gap !== null ? 0 : ROAD_WATER * (1 - smooth(hw - 0.2, hw + 0.4, d)));
@@ -231,7 +240,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   }
 
   yield GROUND;
-  for (const m of buildFineEdge(stage, keep, forest, areaColors, stage.def.autumn ? AUTUMN_VERGE : VERGE)) group.add(m);
+  for (const m of buildFineEdge(stage, keep, forest, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE)) group.add(m);
   group.add(buildTracks(stage, keep));
   group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, forest, keep));
 
@@ -1026,13 +1035,20 @@ const TRACK: Record<string, (c: THREE.Color) => THREE.Color> = {
   water: (c) => c.setHex(COLORS.water!).multiplyScalar(0.85),
 };
 
+/** The road's curvature over 6 m (1/m), positive to the left: the corner's centre lies 1 / curvature m to that side. */
+function curveAt(stage: Stage, s: number): number {
+  const turn = stage.poseAt(Math.min(stage.xs.length - 1, s + 3)).heading - stage.poseAt(Math.max(0, s - 3)).heading;
+  return Math.atan2(Math.sin(turn), Math.cos(turn)) / 6;
+}
+
 /**
  * The road and its ditches where the stage has fine ground, sharper than the grid can draw them: rows across the road
  * every FINE_ROW m, with close columns over the ditch. FineEdgeMaterial draws the borders between the gravel, the bare
  * earth and the grass from each vertex's distance to them, frayed by a noise: the earth runs from the road's edge to the
  * ditch's far lip, past its lowest point where the ground levels out (at least 0.5 m and at most FINE_LIP m from the
- * edge, smoothed along the road).
- * shortcut: on the inside of a corner tighter than FINE_BAND m beyond the edge the rows overlap; fine ground has none yet.
+ * edge, smoothed along the road). On winter stages there is no earth: the snowbank runs out into the snow.
+ * On the inside of a hairpin tighter than the band the rows end at the corner's centre, like a fan, instead of crossing,
+ * and the grid under them fills what they miss.
  */
 function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: number, areaColors: Record<string, number>, verge: number): THREE.Mesh[] {
   // Signed offsets across as [beyond the edge (m) or -1 on the road, fraction of the half width, side]: left ditch
@@ -1045,6 +1061,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
     ...beyond.map((b) => [b, 1, -1] as [number, number, number]),
   ];
   type Row = { s: number; x: number[]; y: number[]; z: number[]; hw: number; lip: [number, number] };
+  const winter = !!stage.def.winter;
   const runs: Row[][] = [];
   let run: Row[] = [];
   for (let s = 0; s <= stage.xs.length - 1; s += FINE_ROW) {
@@ -1058,8 +1075,11 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
     const lz = -Math.sin(p.heading);
     const hw = stage.project(p.x, p.z).width / 2;
     const row: Row = { s, x: [], y: [], z: [], hw, lip: [0, 0] };
-    for (const [b, f, side] of cols) {
-      const o = b < 0 ? f * hw : side * (hw + b);
+    const curve = curveAt(stage, s);
+    for (const [col, f, side] of cols) {
+      const wide = col < 0 ? f * hw : side * (hw + col);
+      const o = wide * curve > 1 ? 1 / curve : wide;
+      const b = col < 0 ? col : Math.abs(o) - hw;
       const x = p.x + lx * o;
       const z = p.z + lz * o;
       row.x.push(x);
@@ -1081,8 +1101,9 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
   if (run.length > 1) runs.push(run);
 
   const meshes: THREE.Mesh[] = [];
-  const mat = new FineEdgeMaterial(verge);
+  const mat = new FineEdgeMaterial(verge, winter);
   const c = new THREE.Color();
+  const snow = new THREE.Color(verge);
   // A mesh per 256 rows (192 m), each starting on the previous one's last row, so the ones out of sight are culled.
   for (const rows of runs) {
     for (let r0 = 0; r0 + 1 < rows.length; r0 += 256) {
@@ -1108,7 +1129,8 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
           c.setHex(COLORS[hit.surface]!).multiplyScalar(noise);
           colors.push(c.r, c.g, c.b);
           c.setHex(forest);
-          const area = stage.areaAt(hit.s, hit.side);
+          if (winter) c.lerpColors(snow, c, smooth(hit.width / 2 + 2, hit.width / 2 + 6, hit.d));
+          const area = winter ? null : stage.areaAt(hit.s, hit.side);
           if (area && area.lm.kind !== 'lake') c.lerp(new THREE.Color(areaColors[areaKey(area.lm)]!), area.t * smooth(row.hw + 3, row.hw + 7, row.hw + Math.max(b, 0)));
           c.multiplyScalar(noise);
           sides.push(c.r, c.g, c.b);
@@ -1122,7 +1144,13 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
         const a = (r - 1) * cols.length;
         const e = r * cols.length;
         // Left of the travel direction comes first, so this winding faces up.
-        for (let k = 0; k + 1 < cols.length; k++) idx.push(a + k, a + k + 1, e + k, e + k, a + k + 1, e + k + 1);
+        for (let k = 0; k + 1 < cols.length; k++) {
+          for (const [p, q, t] of [[a + k, a + k + 1, e + k], [e + k, a + k + 1, e + k + 1]] as const) {
+            const at = (v: number, d: number) => positions[v * 3 + d]! - positions[p * 3 + d]!;
+            // Where a hairpin's rows cross, the triangles turn face down.
+            if (at(q, 2) * at(t, 0) - at(q, 0) * at(t, 2) > 0) idx.push(p, q, t);
+          }
+        }
       });
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -1241,13 +1269,17 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
  * the bare earth. The borders road–earth (`edge`, m past the road's edge) and earth–ground (`lip`, m past the ditch's lip)
  * wander by a few decimetres in a noise and blend over a few more, with gravel spilt onto the earth and loose gravel
  * lighter along the road's edge, as on a gravel road rather than an asphalt one. The water follows the frayed edge.
+ * On a winter road the snowbank starts there instead, its face in blue shadow, with loose snow and lumps on the road.
  */
 class FineEdgeMaterial extends WetMaterial {
-  constructor(private readonly verge: number) {
+  constructor(
+    private readonly verge: number,
+    private readonly winter: boolean,
+  ) {
     super();
   }
 
-  /** The verge's colour is baked into the shader, and three.js would otherwise reuse another season's. */
+  /** The verge's colour (and with it the season) is baked into the shader, and three.js would otherwise reuse another season's. */
   override customProgramCacheKey(): string {
     return `${super.customProgramCacheKey()}${this.verge}`;
   }
@@ -1266,6 +1298,17 @@ class FineEdgeMaterial extends WetMaterial {
   protected override ground(): THREE.Node<'vec3'> {
     const p = positionWorld.xz;
     const edge = attribute('edge', 'float');
+    if (this.winter) {
+      const ragged = edge.add(mx_noise_float(p.mul(0.8)).mul(0.25)).add(mx_noise_float(p.mul(2.7)).mul(0.12));
+      // Low winter sunlight leaves the bank's face towards the road in blue shadow.
+      const face = smoothstep(0.1, 0.7, ragged).mul(smoothstep(1.3, 1.9, ragged).oneMinus()).mul(0.9);
+      const bank = mix(attribute('side', 'vec3'), color(BANK_SHADE), face);
+      // Loose snow along the road's edge in patches, and lumps fallen off the bank.
+      const loose = smoothstep(-1.3, -0.1, edge).mul(smoothstep(-0.1, 0.5, mx_noise_float(p.mul(0.9).add(7.3)))).mul(0.7);
+      const lumps = smoothstep(0.5, 0.58, mx_noise_float(p.mul(3.5))).mul(smoothstep(-1.2, -0.3, edge));
+      const road = vertexColor().rgb.mul(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.04).add(1));
+      return mix(mix(road, color(this.verge), max(loose, lumps)), bank, this.offRoad());
+    }
     const q = p.add(31.7);
     const fray = mx_noise_float(q.mul(0.5)).mul(0.45).add(mx_noise_float(q.mul(1.9)).mul(0.2)).add(mx_noise_float(q.mul(6)).mul(0.08));
     const earth = mix(color(this.verge), attribute('side', 'vec3'), smoothstep(-0.25, 0.3, attribute('lip', 'float').add(fray)));

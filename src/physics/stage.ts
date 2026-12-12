@@ -245,6 +245,11 @@ const FINE_SPUR_TO = 9;
 /** The steepest the road leans across on fine ground (m per m), and how far beyond its edge that ground eases in (m). */
 const FINE_TILT_MAX = 0.05;
 const FINE_EDGE = 1.5;
+/** Where that ground eases in beside a winter road (m beyond its edge): the plough has filled the ditch under the snowbank. */
+const FINE_SNOW_FROM = 1.2;
+const FINE_SNOW_TO = 5;
+/** The steepest that ground rises from there (m per m): a high cut bank eased in over those few metres would stand as a wall. */
+const FINE_SNOW_RISE = 1.2;
 /** The farthest the fine ground is moved across to put the scanned road under the stage's (m). */
 const FINE_SHIFT_MAX = 5;
 /** How far beyond the road's edge that move fades out (m). */
@@ -998,7 +1003,8 @@ export class Stage extends World {
     // The fine ground replaces the made-up ditch and the easing: the ground 8 m beyond the road's edge as the model has it
     // (it lies on the road to within decimetres), lifted onto the stage's road, which keeps its own rise and fall (the
     // model's can step metres where the gradient is capped); then the real ground, unflattened. The road itself is a plane
-    // tilted across as the fine ground's (fineTilt), and the ground beside it starts at its edge, over FINE_EDGE m.
+    // tilted across as the fine ground's (fineTilt), and the ground beside it starts at its edge, over FINE_EDGE m. In
+    // winter it starts under the snowbank, which lies on top, so a car meets the bank on ground level with the road.
     // The model has no bridges: the road keeps the stage's height across, and the lift fills the stream bed beside it
     // to a bank that eases down to the water, as the made-up ditch and easing did.
     const fineW = real === null || !this.fineGround ? 0 : this.fineGround.weight(stageS);
@@ -1015,10 +1021,13 @@ export class Stage extends World {
       const move = (at(this.fineShift!) * fade) / (Math.hypot(ex, ez) || 1);
       const y = this.fineGround!.at(x + ez * move, z - ex * move, stageS);
       const lifted = y + at(this.fineLift!) * near;
-      const ground = Number.isNaN(y) ? real! : lifted + (real! - lifted) * smooth(stageHw + 5.5, stageHw + 8.5, stageD);
+      let ground = Number.isNaN(y) ? real! : lifted + (real! - lifted) * smooth(stageHw + 5.5, stageHw + 8.5, stageD);
       // On the stage's road the tilted plane; a crossing road leaves it for the real ground, which its sides then meet.
+      const snow = this.def.winter ? edge : 0;
       const road = d < stageD ? roadY + (real! - roadY) * smooth(stageHw + 1.5, stageHw + FINE_SPUR_TO, stageD) : nearY + at(this.fineTilt!) * stageSide * stageD;
-      h += (road + (ground - road) * smooth(hw, hw + FINE_EDGE, d) - h) * fineW;
+      if (this.def.winter) ground = Math.min(ground, road + FINE_SNOW_RISE * Math.max(0, d - hw - FINE_SNOW_FROM));
+      const ease = this.def.winter ? smooth(hw + FINE_SNOW_FROM, hw + FINE_SNOW_TO, d) : smooth(hw, hw + FINE_EDGE, d);
+      h += (road + (ground - road) * ease + snow - h) * fineW;
     }
     if (area) {
       // Fields, farmyards and bogs are flatter than the forest (clear-cuts keep their hills); the lake bed lies below the water surface out to
