@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import type { Weather } from '../physics/weather';
 import { lite } from '../quality';
-import { gradeSaturation, gradeTint } from './lighting';
+import { gradeSaturation, gradeTint, skyTone } from './lighting';
 import { sunStrength } from './sunRays';
 
 /**
@@ -23,8 +23,6 @@ const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: n
 export const wetness = uniform(0);
 /** 1 in thaw: the wet snow on the road turns to grey slush. */
 export const slush = uniform(0);
-/** The sky's colour after the weather, for what reflects it. */
-export const skyTone = uniform(new THREE.Color());
 
 /** Greys out the sky and pulls in the fog; called after applyLight. */
 export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, weather: Weather) {

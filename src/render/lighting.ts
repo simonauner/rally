@@ -34,6 +34,8 @@ export const LIGHTS: Record<Light, LightPreset> = {
 
 /** Unlit lines on the car (shut lines) dim with the ambient light, or they glow at night. 1 = day. */
 export const ambientLevel = uniform(1);
+/** The sky's colour from the light (applyLight) and then the weather (applyWeather), for what reflects it. */
+export const skyTone = uniform(new THREE.Color());
 
 /** The colour grade's cast and saturation, from the light (applyLight) and then the weather (applyWeather). */
 export const gradeTint = uniform(new THREE.Color(1, 1, 1));
@@ -51,6 +53,7 @@ export function applyLight(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun:
   sunColor.value.setHex(preset.sun[0]);
   sunStrength.value = preset.rays;
   scene.background = new THREE.Color(preset.sky);
+  skyTone.value.setHex(preset.sky);
   scene.fog = new THREE.Fog(preset.sky, ...preset.fog);
   hemi.color.setHex(preset.hemi[0]);
   hemi.groundColor.setHex(preset.hemi[1]);

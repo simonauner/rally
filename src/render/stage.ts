@@ -9,7 +9,8 @@ import { poleColor } from './barriers';
 import { COLORS } from './terrain';
 import { buildLandmarks, waterColor } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
-import { skyTone, slush, wetness } from './weather';
+import { skyTone } from './lighting';
+import { slush, wetness } from './weather';
 
 const VERGE = 0x6f5a3e;
 const FOREST = 0x6f7d4c;
