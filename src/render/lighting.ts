@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { dot, mix, uniform, vec3, vec4 } from 'three/tsl';
+import { dot, mix, normalView, positionViewDirection, uniform, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
@@ -36,6 +36,9 @@ export const LIGHTS: Record<Light, LightPreset> = {
 export const ambientLevel = uniform(1);
 /** The sky's colour from the light (applyLight) and then the weather (applyWeather), for what reflects it. */
 export const skyTone = uniform(new THREE.Color());
+
+/** How much a surface mirrors (Schlick): `f0` looking straight at it, nearly everything along it. */
+export const schlick = (f0: number): THREE.Node<'float'> => positionViewDirection.dot(normalView).clamp(0, 1).oneMinus().pow(5).mul(1 - f0).add(f0);
 
 /** The colour grade's cast and saturation, from the light (applyLight) and then the weather (applyWeather). */
 export const gradeTint = uniform(new THREE.Color(1, 1, 1));

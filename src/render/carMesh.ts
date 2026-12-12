@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, color, max, mix, mx_noise_float, normalLocal, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, color, max, mix, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, reflectVector, select, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
@@ -20,7 +20,7 @@ import { hoshi4wd } from './bodies/hoshi4wd';
 import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
 import { partGeometry, type ModelData } from './models/model';
-import { ambientLevel, skyTone } from './lighting';
+import { ambientLevel, schlick, skyTone } from './lighting';
 
 
 /** The dark cabin behind the windows; their light comes from what they mirror (GlazedMaterial). */
@@ -264,8 +264,8 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
 
   // Not emissive, which would make the windows bloom like the lamps.
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
-    // Schlick for a pane with two surfaces (F0 = 0.04 each): dark looking straight at it, nearly a mirror along it.
-    const fresnel = positionViewDirection.dot(normalView).clamp(0, 1).oneMinus().pow(5).mul(0.92).add(0.08);
+    // A pane with two surfaces (F0 = 0.04 each): dark looking straight at it, nearly a mirror along it.
+    const fresnel = schlick(0.08);
     // Two flat tones with hard edges, as in the pools on a wet road (stage.ts): the sky over a ragged treeline, under
     // which the glass stays dark, half mirrored nearest the trees.
     const height = reflectVector.y.add(mx_noise_float(reflectVector.mul(vec3(5, 1, 5))).mul(0.25));

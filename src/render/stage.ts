@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, color, diffuseColor, instanceColor, max, mix, mx_noise_float, normalView, positionViewDirection, positionWorld, smoothstep, vec3, vec4, vertexColor } from 'three/tsl';
+import { attribute, color, diffuseColor, instanceColor, max, mix, mx_noise_float, positionWorld, smoothstep, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite } from '../quality';
 import { rng } from '../physics/rng';
@@ -9,7 +9,7 @@ import { poleColor } from './barriers';
 import { COLORS } from './terrain';
 import { buildLandmarks, waterColor } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
-import { skyTone } from './lighting';
+import { schlick, skyTone } from './lighting';
 import { slush, wetness } from './weather';
 
 const VERGE = 0x6f5a3e;
@@ -1297,12 +1297,10 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
   }
 
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
-    // Water reflects little looking down and nearly all along the surface (Schlick, F0 = 0.02).
-    const fresnel = positionViewDirection.dot(normalView).clamp(0, 1).oneMinus().pow(5).mul(0.98).add(0.02);
     // Pools in two flat tones, as the rest is shaded: a shallow edge that half mirrors and a deep middle that fully does.
     const depth = attribute('wet', 'float').add(mx_noise_float(positionWorld.xz.mul(0.2)).mul(0.6));
     const pool = smoothstep(0.8, 0.83, depth).add(smoothstep(0.95, 0.98, depth)).mul(0.5);
-    const sheen = fresnel.mul(max(this.water().mul(0.3), pool.mul(wetness)));
+    const sheen = schlick(0.02).mul(max(this.water().mul(0.3), pool.mul(wetness)));
     return super.setupOutput(builder, vec4(mix(outputNode.rgb, skyTone, sheen), outputNode.a));
   }
 }
