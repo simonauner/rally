@@ -67,8 +67,9 @@ function part(p: Prop, x: number, y: number, z: number, sx: number, sy: number, 
 export const waterColor = (stage: Stage) => (stage.def.winter ? 0xa9c2d2 : 0x47809b);
 
 /**
- * A bridge's deck, `half` m each way along the road from what it crosses (past its span, onto the abutments): concrete sides and underside following the
- * road's line and lean, and the road's surface on top, `lift` m over the road (under it where the road is drawn on top).
+ * A bridge's deck, `half` m each way along the road from what it crosses (past its span, onto the abutments): concrete
+ * sides, ends and underside following the road's line and lean, and the road's surface on top, `lift` m over the road
+ * (under it where the road is drawn on top).
  */
 function buildDeck(stage: Stage, r: Crossing, half: number, top: number, lift: number): THREE.Mesh {
   const v: number[] = [];
@@ -87,20 +88,26 @@ function buildDeck(stage: Stage, r: Crossing, half: number, top: number, lift: n
     const [a, b] = [edge(at + DECK_EDGE), edge(-at - DECK_EDGE)];
     return [a, b, [b[0], b[1] - 0.9, b[2]], [a[0], a[1] - 0.9, a[2]]] as const;
   };
+  const face = (points: (readonly [number, number, number])[], hex: number) => {
+    c.setHex(hex);
+    for (const q of points) {
+      v.push(...q);
+      colors.push(c.r, c.g, c.b);
+    }
+  };
+  const concrete = 0xa39f96;
   const n = Math.ceil(half);
   let prev = ring(r.s - half);
+  face([prev[0], prev[2], prev[1], prev[0], prev[3], prev[2]], concrete);
   for (let i = 1; i <= n * 2; i++) {
     const next = ring(r.s - half + (i * half) / n);
     for (let k = 0; k < 4; k++) {
       const m = (k + 1) % 4;
-      for (const q of [prev[k]!, prev[m]!, next[k]!, next[k]!, prev[m]!, next[m]!]) {
-        v.push(...q);
-        c.setHex(k === 0 ? top : 0xa39f96);
-        colors.push(c.r, c.g, c.b);
-      }
+      face([prev[k]!, prev[m]!, next[k]!, next[k]!, prev[m]!, next[m]!], k === 0 ? top : concrete);
     }
     prev = next;
   }
+  face([prev[0], prev[1], prev[2], prev[0], prev[2], prev[3]], concrete);
   // No shared vertices, so the edges stay sharp.
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));

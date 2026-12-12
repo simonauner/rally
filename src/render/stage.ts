@@ -207,7 +207,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         index[lj * W + li] = positions.length / 3;
         const under = hole && (span !== null || pinched[Math.round(hit.s)] === Math.sign(hit.side));
         inHole.push(hole && !under);
-        positions.push(x, (gap ? gap.y : stage.heightAt(x, z)) - (under ? FINE_UNDER : 0), z);
+        // Past a bridge's end, where the rows have taken over, the grid's last cells dive under them, or they show through.
+        const dive = hole && !stage.underBridge(x, z, FINE_ROW) && stage.underBridge(x, z, 4 * FINE_ROW);
+        positions.push(x, (gap ? gap.y : stage.heightAt(x, z)) - (dive ? 0.5 : under ? FINE_UNDER : 0), z);
         colors.push(c.r, c.g, c.b);
         // Snow lies only on winter stages, which get water only in thaw.
         wet.push(gap ? 0 : ROAD_WATER * (1 - smooth(hw - 0.2, hw + 0.4, d)));
@@ -1120,7 +1122,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
       const z = p.z + lz * o;
       row.x.push(x);
       row.z.push(z);
-      row.y.push(stage.heightAt(x, z) - FINE_SINK * smooth(FINE_HOLE - 1.1, FINE_BAND, Math.max(b, 0)));
+      row.y.push(stage.heightAt(x, z) - FINE_SINK * smooth(FINE_HOLE - 1.1, FINE_BAND, Math.max(b, 0)) - (row.bridge && b > DECK_EDGE ? 0.5 : 0));
     }
     // The far lip on each side: from the lowest point within FINE_LIP m, out to where the ground levels out. Column m
     // beyond the edge (FINE_BEYOND[m]; 0 is the road's edge) on the left lies at n - 1 - m, on the right at n + 3 + m.
@@ -1182,8 +1184,9 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
         // Left of the travel direction comes first, so this winding faces up.
         const bridges = [row.bridge, chunk[r - 1]!.bridge].filter((b) => b);
         for (let k = 0; k + 1 < cols.length; k++) {
-          // On a bridge the rows end at the deck's edge; a paved deck is drawn without them.
-          if (bridges.some((b) => b!.paved || Math.max(cols[k]![0], cols[k + 1]![0]) > DECK_EDGE)) continue;
+          // On a bridge the rows end at the deck's edge, past one last row that dives into the ground; a paved deck is
+          // drawn without them.
+          if (bridges.some((b) => b!.paved) || (bridges.length === 2 && Math.max(cols[k]![0], cols[k + 1]![0]) > DECK_EDGE)) continue;
           for (const [p, q, t] of [[a + k, a + k + 1, e + k], [e + k, a + k + 1, e + k + 1]] as const) {
             const at = (v: number, d: number) => positions[v * 3 + d]! - positions[p * 3 + d]!;
             // Where a hairpin's rows cross, the triangles turn face down.
