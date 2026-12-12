@@ -63,6 +63,7 @@ import { stageSteps, tileCuller } from './render/stage';
 import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS } from './render/lighting';
 import { placeSun, withSun } from './render/sunRays';
 import { applyWeather, Precipitation } from './render/weather';
+import { serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
 import { rollWeather, type Weather } from './physics/weather';
 import { lite } from './quality';
@@ -283,9 +284,9 @@ async function main() {
     tyre = resumedTyre;
     choice = 'stage';
   } else if (query.has('mastarskap')) choice = 'career';
-  /** The car on the turntable, e.g. at the championship's service. */
-  const showCar = (m: CarModel, d: CarDamage) => {
-    const room = showroom(renderer);
+  /** The car in the tent at the championship's service. */
+  const showCar = (m: CarModel, d: CarDamage, stage: StageDef) => {
+    const room = showroom(renderer, undefined, serviceTent(!!stage.winter));
     room.show(m, d);
     return room;
   };
@@ -341,9 +342,9 @@ async function main() {
     scenery(null);
     return picked;
   };
-  const careerShowCar = (m: CarModel, d: CarDamage) => {
+  const careerShowCar = (m: CarModel, d: CarDamage, stage: StageDef) => {
     hideScenery();
-    const room = showCar(m, d);
+    const room = showCar(m, d, stage);
     return {
       ...room,
       close() {
@@ -975,7 +976,7 @@ async function main() {
       const next = await championshipLegDone(champ, timer.time, resultHtml(timer, previousBest), damageAtFinish ?? readDamage(), (d) => {
         // The turntable takes over the renderer, so the stage's sound would hang on its last frame. Every way out reloads the page.
         sound.close();
-        return showCar(model, d);
+        return showCar(model, d, stageDef);
       });
       return 'tyre' in next ? goToNextLeg(next.tyre) : goToCareer(next.prize);
     }

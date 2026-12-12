@@ -11,6 +11,7 @@ import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { applyLight, graded, Headlights, LIGHTS } from './render/lighting';
 import { applyWeather } from './render/weather';
+import { garageRoom, type Room } from './render/workshop';
 import { type Backdrop, PICKER_ORBIT, PICKER_S } from './menuScene';
 import { type Light, type StageDef } from './physics/stage';
 import type { Weather } from './physics/weather';
@@ -24,6 +25,9 @@ const LIGHT_CHOICES: [Light, string][] = [
   ['dusk', t('Skymning', 'Dusk')],
   ['night', t('Natt', 'Night')],
 ];
+
+/** How strong a room's lamps are in the dark. */
+const ROOM_LAMP = 3;
 
 const num = (x: number, digits = 0) => x.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
@@ -147,8 +151,8 @@ export interface PickOptions {
   room?: Showroom;
   /** The stage and weather the car is picked for; the career turns it into a backdrop in its season, light and weather. */
   scenery?: { stage: StageDef; weather: Weather };
-  /** On the turntable indoors instead of at a start line, e.g. at the car dealer. */
-  indoor?: boolean;
+  /** On the turntable indoors instead of at a start line: in the player's workshop, or at the car dealer. */
+  indoor?: 'garage' | 'dealer';
   /** The car shown first; otherwise the first one that isn't locked. */
   initial?: CarModel;
   /** A small label after the car's name, e.g. Ny on a car just unlocked at the dealer. */
@@ -167,13 +171,16 @@ export interface Showroom {
 
 /**
  * The turntable behind the menu: the car spins slowly and can be turned with the mouse. With a backdrop the car
- * stands at the stage's start line in its light and weather instead, and the camera circles it.
+ * stands at the stage's start line in its light and weather instead, and the camera circles it. A `room` (render/workshop.ts)
+ * stands around the turntable and turns with the camera, so the car is what spins in it; in one seen from `inside` the
+ * car stands still and only the player moves the camera.
  */
-export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): Showroom {
+export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, room?: Room): Showroom {
   const scene = backdrop?.scene ?? new THREE.Scene();
   // On a stage the camera circles closer and wider, as the forest is only metres off the road.
   const d = backdrop ? PICKER_ORBIT : 14;
-  const camera = backdrop ? new THREE.PerspectiveCamera(42, 1, 0.1, 600) : new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+  const inside = room?.inside;
+  const camera = backdrop ? new THREE.PerspectiveCamera(42, 1, 0.1, 600) : new THREE.PerspectiveCamera(32, 1, 0.1, inside ? 600 : 100);
   const outlinePass = toonOutlinePass(scene, camera, new THREE.Color(0x1c1c24), 0.003);
   const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
   // Bloom on the lamps' lenses as in the game's dark (main.ts); strength 0 while the lights are on.
@@ -192,7 +199,16 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
   const turntable = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.1, 64), new THREE.MeshToonMaterial({ color: 0x8f9396 }));
   turntable.receiveShadow = true;
   // The backdrop brings its own lights.
-  if (!backdrop) scene.add(hemi, sun, sun.target, turntable);
+  if (!backdrop) scene.add(hemi, sun, sun.target);
+  if (!backdrop && !inside) scene.add(turntable);
+  /** The room's own lamps, lit in the dark. */
+  const roomLamp = new THREE.PointLight(0xffe9c4, 0, 0, 0.8);
+  roomLamp.position.set(1, 3.4, 2);
+  if (room) {
+    // The sun turns with the room, so its light comes from the same side of it.
+    scene.add(room.group.add(sun, sun.target, roomLamp));
+    Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, far: 40 });
+  }
   const holder = new THREE.Group();
   const headlights = new Headlights();
   scene.add(holder, headlights.group);
@@ -205,6 +221,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
     const h = innerHeight;
     renderer.setSize(w, h);
     camera.aspect = w / h;
+    // Close to the car inside a room, so a wide angle, wider still on a screen too narrow for the car.
+    if (inside) camera.fov = w < h ? 80 : 58;
     camera.setViewOffset(w, h, bottom.matches ? 0 : w * 0.19, bottom.matches ? h * 0.17 : 0, w, h);
   };
   resize();
@@ -256,8 +274,13 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
     healing = 0;
     center = car.pos.clone();
     turntable.position.set(center.x, -0.05, center.z);
-    sun.position.set(center.x + 5, center.y + 10, center.z + 6);
-    sun.target.position.copy(center);
+    if (room) {
+      room.group.position.set(center.x, 0, center.z);
+      sun.position.set(5, 10, 6);
+    } else {
+      sun.position.set(center.x + 5, center.y + 10, center.z + 6);
+      sun.target.position.copy(center);
+    }
     backdrop?.focus(center);
     lamps();
   };
@@ -293,6 +316,9 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
         hemi.intensity = 0.08;
         sun.intensity = 0.12;
       }
+      // White cloth all round throws the light back up, and lets it through from above.
+      if (inside) hemi.groundColor.copy(hemi.color).multiplyScalar(1.6);
+      roomLamp.intensity = LIGHTS[l].headlights ? ROOM_LAMP : 0;
     }
     lamps();
     lights.querySelectorAll<HTMLElement>('[data-light]').forEach((b) => (b.ariaChecked = String(b.dataset.light === l)));
@@ -317,7 +343,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
   // The turntable: spins on its own and follows the mouse while dragging.
   let yaw = 0.7;
   // Higher on a stage, so the camera looks down past the roadside stones.
-  let pitch = backdrop ? 0.32 : 0.18;
+  let pitch = backdrop ? 0.32 : inside ? 0.25 : 0.18;
   let dragging = false;
   let idle = 0;
   const menu = document.getElementById('menu')!;
@@ -330,7 +356,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
   const move = (e: PointerEvent) => {
     if (!dragging) return;
     yaw -= e.movementX * 0.008;
-    pitch = Math.min(0.9, Math.max(0.02, pitch + e.movementY * 0.004));
+    pitch = Math.min(inside ? 0.42 : 0.9, Math.max(inside ? 0.1 : 0.02, pitch + e.movementY * 0.004));
     idle = 0;
   };
   const up = () => (dragging = false);
@@ -350,13 +376,16 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
     }
     // Start spinning again a while after release.
     // Slow: a faster spin makes people motion-sick on large screens.
-    if (!dragging && idle > 2) yaw += dt * 0.15;
+    if (!dragging && !inside && idle > 2) yaw += dt * 0.15;
     const at = (r: number) => camera.position.set(center.x + Math.sin(yaw) * Math.cos(pitch) * r, center.y + Math.sin(pitch) * r, center.z + Math.cos(yaw) * Math.cos(pitch) * r);
     // The lent stage has no trees within the circle (menuScene.ts).
-    at(d);
+    // Inside, a step in from the nearest wall.
+    at(inside ? Math.min(inside.x, inside.z) - 0.8 : d);
     // Above the bushes and stones along the road edge (up to about 1.2 m) and the banks they stand on.
     if (backdrop) camera.position.y = Math.max(camera.position.y, backdrop.stage.heightAt(camera.position.x, camera.position.z) + 1.8);
     camera.lookAt(center.x, center.y - 0.1, center.z);
+    if (room && !inside) room.group.rotation.y = yaw;
+    if (room?.roof) room.roof.group.visible = camera.position.y < room.roof.top;
     backdrop?.update(dt, camera.position, now / 1000);
     pipeline.render();
   });
@@ -384,7 +413,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop): S
  * the player backs out.
  */
 export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], opts: PickOptions = {}): Promise<CarModel | null> {
-  const room = opts.room ?? showroom(renderer, opts.backdrop);
+  const room = opts.room ?? showroom(renderer, opts.backdrop, opts.indoor === 'garage' ? garageRoom() : undefined);
   const cmp = opts.compare ?? [];
   const locked = (m: CarModel) => opts.locked?.(m) ?? false;
   let current = Math.max(0, cars.findIndex((m) => (opts.initial ? m === opts.initial : !locked(m))));

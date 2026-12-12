@@ -8,7 +8,7 @@ import type { Sponsor } from '../physics/params';
 import type { Stage } from '../physics/stage';
 
 /** The fictional sponsors on the boards; four of them are also the works liveries' title sponsors. */
-const SPONSORS: Sponsor[] = [
+export const SPONSORS: Sponsor[] = [
   { name: 'Kvarn Motorsport', fg: '#ffffff', bg: '#1d3f7a' },
   { name: 'TURBOLAGET', fg: '#ffffff', bg: '#d0141c' },
   { name: 'Ljungby Bil', fg: '#b8141a', bg: '#f2f2ee' },
@@ -105,7 +105,7 @@ export function buildSponsorSigns(stage: Stage, line: number, boards: number[], 
 }
 
 /** The sponsor's name centred on its colour, shrunk to fit the panel. */
-function nameTexture(sp: Sponsor, w: number, h: number): THREE.CanvasTexture {
+export function nameTexture(sp: Sponsor, w: number, h: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * PX_PER_M);
   canvas.height = Math.round(h * PX_PER_M);

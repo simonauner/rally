@@ -544,6 +544,10 @@ The car picker, the garage and the dealer show the car as a star plot: accelerat
 and traction, each 0–100 and test-driven in the physics (`carSpecs` and `score` in `src/physics/specs.ts`). Both classes share
 one scale; the dashed outline is the car before its upgrades, or the other car in a comparison.
 
+In the garage the car turns on a turntable in the player's workshop. At service it stands still in the team's tent, and the
+player drags to look around from inside it. The road outside is a small stage of its own (`Park`), built and drawn like
+the real ones, in snow in a winter rally (`src/render/workshop.ts`).
+
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. The garage also sells paint, a money sink for late in the career (Lack): eight colours per car
 from 2 000 to 6 000 kr (`PAINTS`); class 2 pays double. It is purely cosmetic and shown in the game and on the

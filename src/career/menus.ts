@@ -217,8 +217,8 @@ type Pick = (
   models: CarModel[],
   opts?: PickOptions,
 ) => Promise<CarModel | null>;
-/** Opens the turntable with the car and its damage. */
-type ShowCar = (model: CarModel, damage: CarDamage) => Showroom;
+/** Opens the service tent of a stage, with the car and its damage. */
+type ShowCar = (model: CarModel, damage: CarDamage, stage: StageDef) => Showroom;
 /** Shows a backdrop in the stage's theme behind the menu; null goes back to the main menu's bend. */
 type Scenery = (stage: StageDef | null, weather?: Weather) => void;
 
@@ -795,11 +795,12 @@ function countUp(
   requestAnimationFrame(tick);
 }
 
-/** The garage: the same turntable as the car picker, with the upgrades as a submenu. Opens on the car `show`. */
+/** The garage: the turntable in the player's workshop, with the upgrades as a submenu. Opens on the car `show`. */
 async function garage(pick: Pick, show?: string) {
   const cars = ownedModels(loadCareer().career);
   await pick(cars, {
     title: "Garage",
+    indoor: "garage",
     initial: cars.find((m) => nameOf(m) === show),
     subtitle: () => cash(formatMoney(loadCareer().career.money)),
     action: { label: t("Uppgradera", "Upgrade"), run: (m, preview) => upgrades(m, preview) },
@@ -1091,7 +1092,7 @@ async function dealer(pick: Pick, show: string[] = []) {
     const bought = await pick(forSale, {
       title: t("Bilhandlare", "Car dealer"),
       // Cars are bought in a showroom, not out in the forest.
-      indoor: true,
+      indoor: "dealer",
       initial: forSale.find((m) => show.includes(nameOf(m))),
       badge: (m) => (fresh.includes(nameOf(m)) && carUnlocked(career, nameOf(m)) ? t("Ny", "New") : undefined),
       onShow: (m) => seen.add(nameOf(m)),
@@ -1179,7 +1180,7 @@ async function ongoingMenu(showCar: ShowCar): Promise<Launch | null> {
     p.car,
     p.leg,
     p.damage ?? WHOLE,
-    (d) => showCar(launch.model, d),
+    (d) => showCar(launch.model, d, launch.stage),
     legWeather(p),
     true,
   );
@@ -1292,7 +1293,7 @@ async function startChampionship(
   // The same preview and service as between stages, with an intact car.
   // The car picker leaves the main menu's bend behind it; the preview shows the stage's light and weather.
   scenery(stage, weather);
-  const left = await beforeLeg(def, nameOf(model), 0, WHOLE, (d) => showCar(model, d), weather);
+  const left = await beforeLeg(def, nameOf(model), 0, WHOLE, (d) => showCar(model, d, stage), weather);
   if (!left || left.later) {
     scenery(null);
     return null;
@@ -1594,7 +1595,7 @@ async function beforeLeg(
   const nextName = def.legs[leg]!;
   const nextStage = stageByName(nextName);
   weather = forcedWeather() ?? weather;
-  // The turntable opens on the first visit to service and stays behind the preview.
+  // The tent opens on the first visit to service and stays behind the preview.
   let room: Showroom | null = null;
   let message = "";
   let atService = false;
