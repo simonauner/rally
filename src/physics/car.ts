@@ -513,12 +513,13 @@ export class Car {
     } else if (this.assists.spinLimit > 0) {
       // Also standing still: stuck on soft ground, a key's full throttle spins the wheels and digs nothing. A wheel that
       // carries little, hanging over a ditch, is left out: its spin would take the throttle the loaded wheels climb with.
-      let worst = 0;
-      for (const i of driven) {
-        if (wheels[i]!.fz < (LIGHT_WHEEL * p.mass * G) / 4) continue;
-        worst = Math.max(worst, wheels[i]!.kappa / TYRE_SURFACES[p.tyre][wheels[i]!.surface].peakSlipRatio - this.assists.spinLimit);
-      }
-      if (worst > 0) gas *= Math.max(0.1, 1 - worst);
+      const spins = driven
+        .filter((i) => wheels[i]!.fz >= (LIGHT_WHEEL * p.mass * G) / 4)
+        .map((i) => wheels[i]!.kappa / TYRE_SURFACES[p.tyre][wheels[i]!.surface].peakSlipRatio);
+      // In a hairpin a front-driven car's inner wheel slips past the limit while the outer one, which carries the weight,
+      // barely does. Going by the inner wheel left a tenth of the throttle, so there the wheel that spins least decides.
+      const spin = !spins.length ? 0 : p.frontShare === 1 ? Math.min(...spins) : Math.max(...spins);
+      if (spin > this.assists.spinLimit) gas *= Math.max(0.1, 1 - (spin - this.assists.spinLimit));
     }
 
     // The handbrake locks the rear wheels; with driven rear wheels the driver declutches, otherwise the engine drags the speed down and the gearbox shifts down to first.

@@ -500,6 +500,27 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   check('a front-driven slide closes without swinging past straight', past < 0.9 && back < 19, `nose back at ${back.toFixed(1)}°/s, ${past.toFixed(1)}° past straight (expected < 19, < 0.9)`);
 }
 
+// 5a1g4. A hairpin on full throttle, as logged in the Corbeau on snow: full lock at 44 km/h and a pull on the handbrake. The
+// spin limit for a throttle key went by the inner front wheel and cut the engine to a tenth, so the car rolled through.
+{
+  const p = corbeauGt();
+  p.tyre = 'studded';
+  const car = new Car(p, new FlatWorld('snow'));
+  car.reset(0, 0, 0, 12.2);
+  car.angVel.y = -0.38;
+  car.steerAngle = -0.37;
+  car.drivetrain.gear = 1;
+  car.drivetrain.rpm = 5700;
+  car.assists.steerAssist = 0;
+  car.assists.tc = false;
+  car.assists.spinLimit = KEY_SPIN_LIMIT;
+  let turned = 0;
+  run(car, 1.2, (t) => ({ ...idle, steer: -1, throttle: 1, handbrake: t > 0.12 && t < 0.25 ? 1 : 0 }), () => {
+    turned -= (car.angVel.y / 240) * (180 / Math.PI);
+  });
+  check('a front-driven car pulls through a hairpin on full throttle', car.speed * 3.6 > 36 && turned > 45, `${(car.speed * 3.6).toFixed(1)} km/h after 1.2 s from 44, turned ${turned.toFixed(0)}° (expected > 36, > 45)`);
+}
+
 // 5a1h. Countersteering in the front-driven Ljung on full throttle, as logged: the full countersteer key in a 16° slide
 // at 56 km/h, the keys let go, then steering the other way. Its pulling front wheels throw the car the other way; with
 // the countersteer turned all the way to the direction of travel it went into a 40° slide and spun.
