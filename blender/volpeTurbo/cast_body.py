@@ -1145,18 +1145,21 @@ def ring(point, normal, low, high, count):
 # and lower edges of its upright rear face (seen from behind; the lower edge is where one starts to see in under
 # the lip, read off sections), and from there forwards under it to the rear screen, which runs up under the lip,
 # where nothing is seen: the source's lip is hollow behind, and this one is closed there, in black. Its rear face
-# is painted.
+# is painted. Its foot runs on 15 cm forwards, 18 mm under the roof, and its ends out to the rear wings' upper edges
+# over the C-pillars, where the lip slopes down into them, and 12 mm on under those: one saw into the car past both.
 def section(x):
-    low = float(np.interp(x, (0.0, 0.30, 0.48), (0.748, 0.743, 0.733)))
+    low = float(np.interp(x, (0.0, 0.30, 0.48, 0.52, 0.55), (0.748, 0.743, 0.733, 0.733, 0.700)))
     end = -float(source.height('rear', np.array([(x, low + 0.01)]))[0])  # the rear face, which curves forwards outwards
     ramp = np.linspace(-1.352, end + 0.008, 5)
     up = source.height('top', np.column_stack([np.full(5, x), ramp]))
+    foot = float(source.height('top', np.array([(x, -1.20)]))[0]) - 0.018
     back = -source.height('rear', np.array([(x, up[-1] - 0.012), (x, low + 0.006)]))
-    return [(x, up[0] - 0.012, ramp[0] + 0.01)] + [(x, y, z) for y, z in zip(up, ramp)] + \
+    return [(x, foot, -1.20)] + [(x, y, z) for y, z in zip(up, ramp)] + \
         [(x, up[-1] - 0.006, back[0]), (x, low, back[1]), (x, low + 0.004, -1.43)]
 
 
-blade = [section(x) for x in (0.52, 0.50, 0.48, 0.40, 0.28, 0.14, 0.0)]
+blade = [section(x) for x in (0.55, 0.535, 0.52, 0.50, 0.48, 0.40, 0.28, 0.14, 0.0)]
+blade.insert(0, [(x + 0.012, y - 0.025, z) for x, y, z in blade[0]])
 blade += [[(-x, y, z) for x, y, z in r] for r in blade[-2::-1]]
 points, bands, ends = skinned(blender(np.concatenate(blade)).reshape(len(blade), -1, 3))
 put('wing', None, points, {'paint': [f for band in bands[:7] for f in band] + ends,
