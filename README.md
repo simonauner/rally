@@ -536,6 +536,10 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
     history, levels are rows named `Nivå <n>` and achievements `Prestation: <name>` (or `Prestationer` for several),
     logged as `upgrade` rows so older clients still accept the career.
 
+The car picker, the garage and the dealer show the car as a star plot: acceleration, top speed, brakes, stability, steering
+and traction, each 0–100 and test-driven in the physics (`carSpecs` and `score` in `src/physics/specs.ts`). Both classes share
+one scale; the dashed outline is the car before its upgrades, or the other car in a comparison.
+
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. The garage also sells paint, a money sink for late in the career (Lack): eight colours per car
 from 2 000 to 6 000 kr (`PAINTS`); class 2 pays double. It is purely cosmetic and shown in the game and on the

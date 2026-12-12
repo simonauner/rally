@@ -6,7 +6,7 @@ import { lang, locale, t, tn } from './i18n';
 import { LOCK_ICON, showMenu } from './menu';
 import { Car } from './physics/car';
 import type { CarModel, CarParams } from './physics/params';
-import { carSpecs, FlatWorld, HARD_STOPS_MAX, type CarSpecs } from './physics/specs';
+import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { applyLight, graded, Headlights, LIGHTS } from './render/lighting';
@@ -82,6 +82,38 @@ function delta(a: Row, b: Row): string {
   if (!cls) return '';
   const d = a.v! - b.v!;
   return ` <span class="delta ${cls}">${d > 0 ? '+' : '−'}${num(Math.abs(d), a.digits)} ${a.unit}</span>`;
+}
+
+/** The star plot's axes, clockwise from the top: what the car has in the engine on the right, how it handles on the left. */
+const STAR_AXES: { axis: Parameters<typeof score>[1]; name: string; how: string }[] = [
+  { axis: 'zeroTo100', name: t('Acceleration', 'Acceleration'), how: t('0–100 km/h på grus', '0–100 km/h on gravel') },
+  { axis: 'topSpeedKmh', name: t('Toppfart', 'Top speed'), how: t('på plan asfalt', 'on flat asphalt') },
+  { axis: 'hardStops', name: tn('Bromsar'), how: t('hårda inbromsningar i rad utan att tappa', 'hard stops in a row without fade') },
+  { axis: 'flickSlide', name: t('Stabilitet', 'Stability'), how: t('hur lite bilen sladdar i en snabb vänster-höger i 80 km/h', 'how little the car slides in a quick left-right at 80 km/h') },
+  { axis: 'turnIn', name: t('Styrning', 'Steering'), how: t('hur fort bilen svänger 45° på grus i 70 km/h', 'how fast the car turns 45° on gravel at 70 km/h') },
+  { axis: 'snowTo60', name: t('Fäste', 'Traction'), how: t('0–60 km/h på snö', '0–60 km/h on snow') },
+];
+
+/** The car as a star plot; `vs` is drawn as a dashed outline over it, e.g. the car before its upgrades. */
+function starHtml(s: CarSpecs, vs?: CarSpecs): string {
+  const R = 78;
+  const at = (i: number, r: number) => {
+    const a = (i / STAR_AXES.length) * 2 * Math.PI;
+    return [Math.sin(a) * r, -Math.cos(a) * r] as const;
+  };
+  const shape = (c: CarSpecs) => STAR_AXES.map(({ axis }, i) => at(i, (R * score(c, axis)) / 100).map((x) => x.toFixed(1)).join()).join(' ');
+  const labels = STAR_AXES.map(({ axis, name, how }, i) => {
+    const [x, y] = at(i, R + 12);
+    const anchor = Math.abs(x) < 1 ? 'middle' : x > 0 ? 'start' : 'end';
+    // Two lines: above the rim at the top, below it at the bottom, centred on the axis at the sides.
+    const top = Math.abs(x) < 1 ? (y < 0 ? y - 14 : y + 12) : y - 2;
+    return `<g text-anchor="${anchor}"><title>${name}: ${how}</title><text class="score" x="${x}" y="${top}">${num(score(s, axis))}</text><text x="${x}" y="${top + 14}">${name}</text></g>`;
+  }).join('');
+  const label = STAR_AXES.map(({ axis, name }) => `${name} ${num(score(s, axis))}`).join(', ');
+  return `<svg class="star" viewBox="-180 -118 360 236" role="img" aria-label="${label}">${[25, 50, 75, 100].map((r) => `<circle r="${(R * r) / 100}"/>`).join('')}${STAR_AXES.map((_, i) => {
+    const [x, y] = at(i, R + 6);
+    return `<line x2="${x}" y2="${y}"/>`;
+  }).join('')}<polygon points="${shape(s)}"/>${vs ? `<polygon class="vs" points="${shape(vs)}"/>` : ''}${labels}</svg>`;
 }
 
 export interface PickOptions {
@@ -362,32 +394,34 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     return `<div class="car-nav">${list.length > 1 ? `<span ${attr}="-1">‹</span>${name}<span ${attr}="1">›</span>` : name}</div>${extra ? `<div class="car-extra">${extra}</div>` : ''}`;
   };
   // carSpecs runs an acceleration simulation, so the values are cached per car.
-  const data = new Map<CarModel, Row[]>();
-  const rowsOf = (m: CarModel) => {
+  const data = new Map<CarModel, { specs: CarSpecs; rows: Row[] }>();
+  const dataOf = (m: CarModel) => {
     if (!data.has(m)) {
       const p = m.make();
-      data.set(m, specRows(p, carSpecs(p)));
+      const specs = carSpecs(p);
+      data.set(m, { specs, rows: specRows(p, specs) });
     }
     return data.get(m)!;
   };
-  // About 60 ms a car, so worked out ahead in idle time; otherwise the first step to each car waits for it.
+  // About 100 ms a car, so worked out ahead in idle time; otherwise the first step to each car waits for it.
   let open = true;
   // The timeout keeps it going while the turntable leaves the frames little idle time.
   const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 200 }) : setTimeout(f, 50));
   const warm = (i: number) => {
     const m = cars[i];
     if (!open || !m) return;
-    rowsOf(m);
+    dataOf(m);
     const stock = opts.stock?.(m);
-    if (stock) rowsOf(stock);
+    if (stock) dataOf(stock);
     idle(() => warm(i + 1));
   };
   idle(() => warm(0));
   /** The car's text and values, coloured against vs if given. */
   const specsHtml = (m: CarModel, vs?: CarModel) => {
     const stock = opts.stock?.(m);
-    return `<div class="blurb">${m.blurb[lang]}</div><table class="specs car-specs">${rowsOf(m)
-      .map((r, i) => `<tr><th>${r.k}</th><td class="${vs ? verdict(r, rowsOf(vs)[i]!) : ''}">${r.full}${stock ? delta(r, rowsOf(stock)[i]!) : ''}</td></tr>`)
+    const other = vs ?? stock;
+    return `<div class="blurb">${m.blurb[lang]}</div>${starHtml(dataOf(m).specs, other && dataOf(other).specs)}<table class="specs car-specs">${dataOf(m)
+      .rows.map((r, i) => `<tr><th>${r.k}</th><td class="${vs ? verdict(r, dataOf(vs).rows[i]!) : ''}">${r.full}${stock ? delta(r, dataOf(stock).rows[i]!) : ''}</td></tr>`)
       .join('')}</table>`;
   };
   const bodyHtml = (m: CarModel) => {

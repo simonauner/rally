@@ -33,6 +33,12 @@ export interface CarSpecs {
   topSpeedKmh: number;
   /** Full stops from 100 km/h in a row on gravel before the brakes fade and a stop gets 5 % longer; HARD_STOPS_MAX if they never do. */
   hardStops: number;
+  /** Seconds to turn 45° on gravel from 70 km/h with full steering, off the throttle. */
+  turnIn: number;
+  /** Seconds from 0 to 60 km/h on snow, which the driven wheels decide. NaN if the car never reaches 60. */
+  snowTo60: number;
+  /** Largest slide angle (degrees) in a quick left-right flick at 80 km/h on gravel. */
+  flickSlide: number;
 }
 
 export const HARD_STOPS_MAX = 20;
@@ -58,7 +64,29 @@ export function carSpecs(p: CarParams): CarSpecs {
     zeroTo100: fullThrottle(p, 'gravel', 30, (car) => car.forwardSpeed >= 100 / 3.6),
     topSpeedKmh: topSpeed(p),
     hardStops: hardStops(p),
+    turnIn: turnIn(p),
+    snowTo60: fullThrottle(p, 'snow', 30, (car) => car.forwardSpeed >= 60 / 3.6),
+    flickSlide: flickSlide(p),
   };
+}
+
+/**
+ * The star plot's axes: the values that give 0 and 100. One scale for both classes, with the slowest factory car a bit
+ * out from the centre and a fully built one near the rim, so the star grows with upgrades.
+ */
+const SCALES = {
+  zeroTo100: [13, 3.4],
+  topSpeedKmh: [150, 270],
+  hardStops: [0, HARD_STOPS_MAX],
+  turnIn: [2.1, 1.66],
+  snowTo60: [18, 5],
+  flickSlide: [22, 8],
+} as const;
+
+/** 0–100 on one of the star plot's axes, higher is better; 0 if the car never got there (NaN). */
+export function score(s: CarSpecs, axis: keyof typeof SCALES): number {
+  const [worst, best] = SCALES[axis];
+  return Math.min(100, Math.max(0, ((s[axis] - worst) / (best - worst)) * 100 || 0));
 }
 
 const full: Input = { throttle: 1, brake: 0, steer: 0, handbrake: 0 };
@@ -94,4 +122,26 @@ function hardStops(p: CarParams): number {
     if (car.pos.z > first * 1.05) return n;
   }
   return HARD_STOPS_MAX;
+}
+
+function turnIn(p: CarParams): number {
+  const car = new Car(p, new FlatWorld('gravel'));
+  car.reset(0, 0, 0, 70 / 3.6);
+  for (let t = 0; t < 5; t += DT) {
+    car.step(DT, { throttle: 0, brake: 0, steer: 1, handbrake: 0 });
+    // The way the car goes, not where the nose points: a slide is not a turn.
+    if (Math.abs(Math.atan2(car.vel.x, car.vel.z)) > Math.PI / 4) return t;
+  }
+  return NaN;
+}
+
+function flickSlide(p: CarParams): number {
+  const car = new Car(p, new FlatWorld('gravel'));
+  car.reset(0, 0, 0, 80 / 3.6);
+  let max = 0;
+  for (let t = 0; t < 4; t += DT) {
+    car.step(DT, { throttle: 0.6, brake: 0, steer: t < 0.6 ? 1 : t < 1.2 ? -1 : 0, handbrake: 0 });
+    max = Math.max(max, Math.abs(Math.atan2(car.lateralSpeed, car.forwardSpeed)));
+  }
+  return (max * 180) / Math.PI;
 }

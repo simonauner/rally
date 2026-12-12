@@ -1,8 +1,8 @@
 import { Quaternion, Vector3 } from 'three';
 import { Car, KEY_SPIN_LIMIT, LAMP_BROKEN } from '../src/physics/car';
-import { arashiTurbo, CARS, corbeauGt, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, kaze18r, henryTurbo4x4 } from '../src/physics/params';
+import { arashiTurbo, CARS, corbeauGt, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, kaze18r, henryTurbo4x4, type CarParams } from '../src/physics/params';
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
-import { tierOf } from '../src/career/career';
+import { applyUpgrades, tierOf, UPGRADES } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
 import { rollWeather, type Weather } from '../src/physics/weather';
 import { bestTyre, CORRIDOR_WALL, FULL_STAGES, hazardSize, isMeadow, surfaceShares, START_S, Stage, STAGE_ASJON, STAGES, type Hazard } from '../src/physics/stage';
@@ -13,7 +13,7 @@ import { GhostRecorder, sampleGhost } from '../src/physics/ghost';
 import { generateNotes, NoteCaller, type PaceNote } from '../src/physics/pacenotes';
 import { StageTimer } from '../src/physics/timing';
 import { World } from '../src/physics/world';
-import { carSpecs, FlatWorld } from '../src/physics/specs';
+import { carSpecs, FlatWorld, score } from '../src/physics/specs';
 import { SURFACES, TYRE_SURFACES, type SurfaceId, type TyreType } from '../src/physics/surfaces';
 import { recordValid } from '../src/records';
 import { DT, idle, makeCar, run } from './sim';
@@ -89,6 +89,20 @@ for (const m of CARS) {
   const p = m.make();
   const s = carSpecs(p);
   check(`specs: ${p.name}`, s.zeroTo100 < 15 && s.topSpeedKmh > 150 && s.topSpeedKmh < 250, `${(s.powerKw * 1.36).toFixed(0)} hp, 0-100 ${s.zeroTo100.toFixed(1)} s, ${s.topSpeedKmh.toFixed(0)} km/h`);
+}
+
+// The star plot in the car picker: every car, from the factory and fully built, stays on the scales, and they tell the cars
+// apart the way they drive.
+{
+  const axes = ['zeroTo100', 'topSpeedKmh', 'hardStops', 'flickSlide', 'turnIn', 'snowTo60'] as const;
+  const full = Object.fromEntries(UPGRADES.map((u) => [u.id, 1]));
+  const stars = CARS.flatMap((m) => [m.make(), applyUpgrades(m.make(), full)]).map((p) => ({ name: p.name, v: axes.map((a) => score(carSpecs(p), a)) }));
+  // Only the brakes may reach 100: they stop at HARD_STOPS_MAX.
+  check('star plot: every car on the scales', stars.every(({ v }) => v.every((x, i) => x > 5 && (x < 100 || axes[i] === 'hardStops'))), stars.map(({ name, v }) => `${name} ${v.map((x) => x.toFixed(0)).join('/')}`).join(' · '));
+  const of = (p: CarParams, a: (typeof axes)[number]) => score(carSpecs(p), a);
+  const [rwd, fwd, awd] = [kvarn240(), ljung1600(), henryTurbo4x4()];
+  check('star plot: traction follows the driven wheels', of(awd, 'snowTo60') > of(fwd, 'snowTo60') + 20 && of(fwd, 'snowTo60') > of(rwd, 'snowTo60') + 20, `4WD ${of(awd, 'snowTo60').toFixed(0)}, FWD ${of(fwd, 'snowTo60').toFixed(0)}, RWD ${of(rwd, 'snowTo60').toFixed(0)}`);
+  check('star plot: a car that never gets there scores 0', score({ ...carSpecs(rwd), zeroTo100: NaN }, 'zeroTo100') === 0, 'NaN → 0');
 }
 
 // Class 2 is a clear step up: from 3.7 kg/hp for the works cars at their real weights, up to 6 for the four-wheel-drive
