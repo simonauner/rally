@@ -37,6 +37,12 @@ const CASTER_RELEASE_YAW = 0.6;
  * full caster, so it keeps it. A steering wheel (no caster) turns the front wheels as far as the driver does.
  */
 const FWD_GAS_CUT = 0.65;
+/**
+ * How far (rad per rad/s of yaw) loose hands turn a front-driven car's wheels against the nose as it swings back out of a
+ * slide. Its rear tyres pull it straight faster than a four-wheel-drive car's, and with the wheels straight ahead the
+ * nose swung on past the direction of travel, which the next taps on the keys built into new slides.
+ */
+const FWD_RETURN_DAMPING = 0.2;
 
 /** The spin limit for a throttle key; tuned on logged keyboard slides, where it also costs no acceleration. */
 export const KEY_SPIN_LIMIT = 1.25;
@@ -381,8 +387,9 @@ export class Car {
     // Full caster while the slide grows or holds; it eases off as the nose swings back, as a driver unwinds the wheel early.
     const yaw = this.angVel.dot(_up);
     const closing = beta * yaw > 0 ? Math.min(1, Math.abs(yaw) / CASTER_RELEASE_YAW) : 0;
+    const returnDamping = p.frontShare === 1 && this.assists.caster > 0 && closing > 0 ? FWD_RETURN_DAMPING * yaw : 0;
     const caster = this.assists.caster * (1 - fwdGasCut) * (1 - closing);
-    const driverAngle = input.steer * lock + frontTravel * caster * slideShare * (1 - Math.abs(input.steer));
+    const driverAngle = input.steer * lock + (frontTravel * caster * slideShare - returnDamping) * (1 - Math.abs(input.steer));
     let target = driverAngle;
     if (this.assists.steerAssist > 0 && v > 4) {
       // Point the front wheels in the direction of travel while the driver steers: helps in a slide. With the hands

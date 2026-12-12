@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { Car, KEY_SPIN_LIMIT, LAMP_BROKEN } from '../src/physics/car';
-import { arashiTurbo, CARS, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, kaze18r, henryTurbo4x4 } from '../src/physics/params';
+import { arashiTurbo, CARS, corbeauGt, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, kaze18r, henryTurbo4x4 } from '../src/physics/params';
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { tierOf } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
@@ -475,6 +475,29 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
     back = Math.min(back, (car.angVel.y * 180) / Math.PI);
   });
   check('a caught slide does not throw the nose back', tail > 8 && tail < 25 && back > -20, `tail out at most ${tail.toFixed(1)}°, nose back at ${(-back).toFixed(1)}°/s (expected 8-25, < 20)`);
+}
+
+// 5a1g3. The same in a front-driven car, as logged in the Corbeau on snow: the keys let go in a 10° slide at 110 km/h on
+// full throttle. Its rear tyres pull it straight faster, so the wheels must also hold the nose back as it swings.
+{
+  const p = corbeauGt();
+  p.tyre = 'studded';
+  const car = new Car(p, new FlatWorld('snow'));
+  car.reset(0, 0, 0, 30.5);
+  car.vel.x = 30.5 * Math.tan(0.168);
+  car.angVel.y = -0.29;
+  car.steerAngle = -0.129;
+  car.drivetrain.gear = 3;
+  car.assists.steerAssist = 0;
+  car.assists.tc = false;
+  car.assists.spinLimit = KEY_SPIN_LIMIT;
+  let past = 0;
+  let back = 0;
+  run(car, 2, () => ({ ...idle, throttle: 1 }), () => {
+    past = Math.max(past, (-Math.atan2(car.lateralSpeed, car.forwardSpeed) * 180) / Math.PI);
+    back = Math.max(back, (car.angVel.y * 180) / Math.PI);
+  });
+  check('a front-driven slide closes without swinging past straight', past < 0.9 && back < 19, `nose back at ${back.toFixed(1)}°/s, ${past.toFixed(1)}° past straight (expected < 19, < 0.9)`);
 }
 
 // 5a1h. Countersteering in the front-driven Ljung on full throttle, as logged: the full countersteer key in a 16° slide
