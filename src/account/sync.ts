@@ -136,13 +136,9 @@ export async function caughtUp(timeoutMs = 3_000): Promise<boolean> {
 
 /** One call to /v1/sync for the account with this secret; throws if the server doesn't answer with success. */
 async function post(secret: string, request: SyncRequest) {
-  const res = await fetch(`${SYNC_URL}/v1/sync`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(request),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as SyncResponse;
+  const { ok, status, body } = await call('/v1/sync', request, secret);
+  if (!ok) throw new Error(`HTTP ${status}`);
+  return body as SyncResponse;
 }
 
 async function run() {
@@ -234,13 +230,8 @@ export type WeeklyResult = { board: WeeklyResponse } | { error: WeeklyError | 'f
 export async function weeklyBoard(request: WeeklyRequest): Promise<WeeklyResult> {
   if (!syncAvailable) return { error: 'failed' };
   try {
-    const res = await fetch(`${SYNC_URL}/v1/weekly`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${account().secret}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-    });
-    const body = (await res.json()) as WeeklyResponse | { error?: unknown };
-    if (res.ok) return { board: body as WeeklyResponse };
+    const { ok, body } = await call('/v1/weekly', request);
+    if (ok) return { board: body as WeeklyResponse };
     const error = (body as { error?: unknown }).error;
     return { error: WEEKLY_ERRORS.find((e) => e === error) ?? 'failed' };
   } catch {
@@ -249,13 +240,13 @@ export async function weeklyBoard(request: WeeklyRequest): Promise<WeeklyResult>
 }
 
 /** POSTs `body` to the sync server as this account; the answer's JSON and whether it was a success. Throws when unreachable. */
-async function call(path: string, body: unknown): Promise<{ ok: boolean; body: unknown }> {
+export async function call(path: string, body: unknown, secret = account().secret): Promise<{ ok: boolean; status: number; body: unknown }> {
   const res = await fetch(`${SYNC_URL}${path}`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${account().secret}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  return { ok: res.ok, body: await res.json() };
+  return { ok: res.ok, status: res.status, body: await res.json() };
 }
 
 /** A stage leaderboard, or why the server refused; 'failed' without a server or when it could not be reached. */

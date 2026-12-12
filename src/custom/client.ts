@@ -2,7 +2,7 @@
  * The sync server's side of own stages, in the browser: the day's quota, a build ticket, the map data through the
  * server's proxy, and saving and fetching stages.
  */
-import { account, SYNC_URL } from '../account/sync';
+import { call, SYNC_URL } from '../account/sync';
 import type { RangeGet } from './geo';
 import { isStageId, parseCustomStage, toStageDef, type CustomStage, type OwnStageSummary } from './protocol';
 import type { StageDef } from '../physics/stage';
@@ -18,14 +18,9 @@ export class ServerError extends Error {
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${SYNC_URL}${path}`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${account().secret}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new ServerError(res.status, json.error ?? String(res.status));
-  return json;
+  const res = await call(path, body);
+  if (!res.ok) throw new ServerError(res.status, (res.body as { error?: string }).error ?? String(res.status));
+  return res.body as T;
 }
 
 /** What is left today: the account's builds and stage, and the stages left for all players together of `total`. */

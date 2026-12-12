@@ -12,7 +12,7 @@ import { CHAMPIONSHIP_IMAGES } from '../images';
 import { showMenu } from '../menu';
 import { CARS, type CarModel } from '../physics/params';
 import { rng } from '../physics/rng';
-import { FULL_STAGES, STAGES, type StageDef } from '../physics/stage';
+import { stageByName, STAGES, type StageDef } from '../physics/stage';
 import { rollWeather, type Weather } from '../physics/weather';
 import { pickStage } from '../stageMenu';
 import { askName } from '../weeklyMenu';
@@ -38,7 +38,6 @@ const ERRORS: Record<JoinError | 'replaced', string> = {
 };
 
 const carName = (m: CarModel) => m.make().name;
-const stageByName = (name: string) => [...STAGES, ...FULL_STAGES].find((s) => s.name === name);
 export const partyLink = (code: string) => `${location.origin}${location.pathname}?party=${code}`;
 const setAddress = (code: string | null) => {
   // ?webgl stays, as on every other page change.
