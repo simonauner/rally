@@ -59,7 +59,7 @@ class Grid {
     /** The packed heights' steps per metre. */
     perMetre = 10,
   ) {
-    const [i0, j0, s] = packed;
+    const [i0, j0, s, shift = 0] = packed;
     this.j0 = j0;
     const at = (k: number) => CODE[s.charCodeAt(k)]! * N + CODE[s.charCodeAt(k + 1)]!;
     let k = 0;
@@ -71,10 +71,10 @@ class Grid {
         const h = new Float32Array(at(k + 2));
         let q = at(k + 4) - ((N * N) >> 1);
         k += 6;
-        h[0] = q / perMetre + part.y;
+        h[0] = q / perMetre + part.y + shift;
         for (let m = 1; m < h.length; m++) {
           q += CODE[s.charCodeAt(k++)]! - ZERO;
-          h[m] = q / perMetre + part.y;
+          h[m] = q / perMetre + part.y + shift;
         }
         runs.push({ i, h });
       }
