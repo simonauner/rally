@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Takes the photos shown while the page loads (index.html). Run `npm run menu:photos` and open the address it prints.
+<!-- Takes the photos shown while the page loads (index.html). Run `npm run photos` and open the address it prints.
      Retake them when the menu's corner, its lighting or the look of the stage changes. -->
 <meta charset="UTF-8" />
 <title>Menu photos</title>
@@ -28,9 +28,9 @@
       await new Promise((r) => setTimeout(r, 1000));
       scene.photo(light);
       // In the same task as the render, or a WebGPU canvas is already blank.
-      const blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', 0.8));
+      const blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', 0.7));
       if (blob?.type !== 'image/webp') throw new Error('This browser cannot encode WebP; use Chrome.');
-      const res = await fetch(`/menu-photo?light=${light}`, { method: 'POST', body: blob });
+      const res = await fetch(`/save-photo?file=menu-${light}`, { method: 'POST', body: blob });
       if (!res.ok) throw new Error(await res.text());
       sizes.push(`${light} ${Math.round(blob.size / 1024)} kB`);
     }

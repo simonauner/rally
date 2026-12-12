@@ -86,7 +86,12 @@ surface. A new file starts with each page load; the tab keeps logging through th
 
 While the page loads it shows a photo of the corner behind the main menu, in the clock's light, framed like the
 3D scene that replaces it (`src/assets/menu-*.webp`, up to 2.39:1 windows). When that corner, its lighting or the
-look of the stage changes, retake the photos: run `npm run menu:photos` and open the address it prints in Chrome.
+look of the stage changes, retake the photos: run `npm run photos` and open the first address it prints in Chrome.
+
+The stages' and championships' pictures (`src/assets/stage-*.webp` and `champ-*.webp`, 1600 × 900, cropped by the menus)
+show what sets each stage apart: a bridge, a farm, a lake, a view. `tools/stagePhotos.html`, the second address, drives
+the real game to each place in its list and saves the view, so they are all retaken in one go when the look of the
+stages changes; `?only=Grinsbol,Sanda` takes just those stages'. A new stage gets a line in that list.
 
 ## The stages
 

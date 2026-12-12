@@ -16,12 +16,12 @@ import dalarnarallytImg from './assets/champ-dalarnarallyt.webp';
 // The long championships show one of their stages' pictures.
 import larssaterImg from './assets/stage-larssater.webp';
 import svartanaImg from './assets/stage-svartana.webp';
-import stocksjoImg from './assets/stage-stocksjo.webp';
+import olofslundImg from './assets/stage-olofslund.webp';
 import bergtjarnenImg from './assets/stage-bergtjarnen.webp';
 
 /**
- * The championships' images, the same in career and free driving: the view from the bonnet at the start of a
- * stage in each championship, captured in game in dry weather.
+ * The championships' images, the same in career and free driving: a view from one of its stages that tells it
+ * from the others, captured in game in dry weather (tools/stagePhotos.html).
  */
 export const CHAMPIONSHIP_IMAGES: Record<string, string> = {
   skogsrallyt: skogsrallytImg,
@@ -39,7 +39,7 @@ export const CHAMPIONSHIP_IMAGES: Record<string, string> = {
   sommarrallyt: sommarrallytImg,
   varmlandsrallyt: larssaterImg,
   vanerrallyt: svartanaImg,
-  midsommarrallyt: stocksjoImg,
+  midsommarrallyt: olofslundImg,
   vasterbottensrallyt: bergtjarnenImg,
   malardalsrallyt: malardalsrallytImg,
   dalarnarallyt: dalarnarallytImg,
@@ -47,11 +47,8 @@ export const CHAMPIONSHIP_IMAGES: Record<string, string> = {
 
 const stageFiles = import.meta.glob<string>('./assets/stage-*.webp', { eager: true, import: 'default' });
 
-/**
- * The stage's image: the bonnet view in dry weather just before what makes it distinctive (farm, lake,
- * power line, crest …), in src/assets/stage-<name without å, ä, ö>.webp.
- */
-export function stageImage(name: string): string | undefined {
-  const slug = name.toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/ /g, '-');
-  return stageFiles[`./assets/stage-${slug}.webp`];
-}
+/** The stage's image: what makes it distinctive (bridge, farm, lake, view …), in dry weather. */
+export const stageImage = (name: string): string | undefined => stageFiles[`./assets/${stageFile(name)}.webp`];
+
+/** Its file in src/assets, without .webp: stage-<name without å, ä, ö>. */
+export const stageFile = (name: string) => `stage-${name.toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/ /g, '-')}`;

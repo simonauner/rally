@@ -1,0 +1,140 @@
+<!doctype html>
+<!-- Takes the stages' and the championships' pictures (src/images.ts). Run `npm run photos` and open the address it prints.
+     ?only=Grinsbol,Sanda takes those stages' again. Keep the window in front: a hidden page renders nothing. -->
+<meta charset="UTF-8" />
+<title>Stage photos</title>
+<p id="status">Rendering…</p>
+<script type="module">
+  import { stageFile } from '/src/images.ts';
+
+  const SIZE = { width: 1600, height: 900 };
+  /**
+   * Per stage, the places to take pictures: [m along it, how far to look to the left of the road's direction (rad)].
+   * `at` is the stage's own picture; another name is the championship whose picture is taken on the stage.
+   */
+  const PHOTOS = {
+    Grinsbol: { at: [395, 0.15], skogsrallyt: [40, 0] },
+    Tollesrud: { at: [4420, 0] },
+    Åsterud: { at: [1560, 0] },
+    'Åsterud baklänges': { at: [1240, -0.35] },
+    Botten: { at: [5400, 0.6] },
+    Rannsjön: { at: [5400, 0.6] },
+    Larssäter: { at: [130, -0.2], myrkullarallyt: [1140, -0.6] },
+    'Stor-Jangen': { at: [1840, 0.6] },
+    'Stor-Jangen baklänges': { at: [1060, 0] },
+    Åsjön: { at: [1500, 0.6], vinterrallyt: [220, 0.6] },
+    Altarliden: { at: [4340, 0] },
+    Bergtjärnen: { at: [4220, 0.6] },
+    Torpet: { at: [4360, -0.6] },
+    Trollberget: { at: [4200, 0] },
+    'Trollberget baklänges': { at: [1850, 0] },
+    Näs: { at: [1980, -0.15] },
+    Rickleån: { at: [3660, 0], forsrallyt: [3360, 0.35] },
+    Valsfäboda: { at: [3040, 0] },
+    'Valsfäboda baklänges': { at: [3200, 0] },
+    'Södra Hulteby': { at: [3580, 0.6], tallmoklassikern: [3300, -0.6] },
+    Ämten: { at: [320, 0.6] },
+    Lindås: { at: [4860, 0.6] },
+    Lungsund: { at: [200, -0.6] },
+    'Lindås baklänges': { at: [120, 0.6] },
+    Sundstorp: { at: [220, -0.6] },
+    Bäckelid: { at: [4660, 0.6] },
+    Niklasdamm: { at: [680, -0.15], ljunghedsrallyt: [540, -0.6] },
+    Broby: { at: [4280, 0.6] },
+    'Broby baklänges': { at: [1600, 0.6] },
+    Storberget: { at: [4160, 0] },
+    Hösjöälven: { at: [3495, -0.15], israllyt: [3660, -0.35] },
+    Röjmyrberget: { at: [2900, 0] },
+    Flarkån: { at: [1340, 0] },
+    'Flarkån baklänges': { at: [1800, -0.6] },
+    Håknäs: { at: [20, 0.6] },
+    Granlundsberget: { at: [1760, 0.15], hostrallyt: [3630, -0.1] },
+    Västerbäck: { at: [1660, -0.6] },
+    Önskanäs: { at: [4940, -0.6] },
+    Ytterkolksele: { at: [3880, -0.6] },
+    Holmbäck: { at: [20, 0] },
+    'Holmbäck baklänges': { at: [5140, 0] },
+    Sälsjön: { at: [4580, 0.6] },
+    Baksjön: { at: [3200, 0] },
+    Gräsjön: { at: [2940, -0.6], sjorallyt: [3060, -0.6] },
+    Svartåna: { at: [760, -0.6] },
+    Västana: { at: [3060, -0.6] },
+    Göranstorp: { at: [3600, -0.6] },
+    'Göranstorp baklänges': { at: [700, 0.6] },
+    Lustigkulla: { at: [280, -0.6] },
+    Högforsen: { at: [900, 0] },
+    Grubberget: { at: [2675, 0.15] },
+    Rönnäs: { at: [4060, -0.6], kustrallyt: [4400, -0.6] },
+    Ristråsk: { at: [2380, 0] },
+    'Ristråsk baklänges': { at: [1680, -0.15] },
+    Sanda: { at: [1280, -0.6], traforsrallyt: [1140, 0] },
+    'Sanda baklänges': { at: [1940, 0.35] },
+    Ölmskog: { at: [900, -0.6] },
+    'Ölmskog baklänges': { at: [2260, 0.15] },
+    Kråksten: { at: [860, 0] },
+    Fålludden: { at: [3760, 0.6] },
+    Stocksjö: { at: [1140, 0] },
+    Olofslund: { at: [2980, 0], sormlandsrallyt: [2760, 0.35] },
+    Svenstorp: { at: [4060, 0.15] },
+    Samuelstorp: { at: [560, -0.6] },
+    'Samuelstorp baklänges': { at: [5150, 0.5] },
+    Kärrsätter: { at: [1440, -0.6] },
+    'Stora-Åsa': { at: [1300, 0.15], sommarrallyt: [100, -0.15] },
+    Vikmanstorp: { at: [60, 0.15] },
+    Vinsätter: { at: [1480, 0.15] },
+    'Vinsätter baklänges': { at: [1240, 0] },
+    'Botvidstorp–Gullarsbo': { malardalsrallyt: [5480, 0.15] },
+    'Saxrönningen–Matsbo': { dalarnarallyt: [22600, 0.6] },
+  };
+
+  const status = document.getElementById('status');
+  const query = new URLSearchParams(location.search);
+  const only = query.get('only')?.split(',');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const frame = document.createElement('iframe');
+  Object.assign(frame, SIZE);
+  document.body.append(frame);
+  const out = new OffscreenCanvas(SIZE.width, SIZE.height);
+
+  /** `?cam`'s numbers for a view from 3.5 m above the road just ahead of the car, a little down. */
+  const cam = (left) => [0, 3.5, 3, 60 * Math.sin(left), 1, 3 + 60 * Math.cos(left)];
+
+  /** Parks the car `at` m along the stage in the frame and saves the view at half the size it is drawn in. */
+  const take = async ([at, left], file) => {
+    const game = frame.contentWindow;
+    game.__photo(at, cam(left));
+    // The shadows and the terrain's detail follow the camera over some frames.
+    await wait(1500);
+    // After the game's own callback in the same frame, or a WebGPU canvas is already blank.
+    await new Promise((r) =>
+      game.requestAnimationFrame(() => {
+        const g = out.getContext('2d');
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(game.document.getElementById('view'), 0, 0, SIZE.width, SIZE.height);
+        r();
+      }),
+    );
+    const blob = await out.convertToBlob({ type: 'image/webp', quality: 0.8 });
+    if (blob.type !== 'image/webp') throw new Error('This browser cannot encode WebP; use Chrome.');
+    const res = await fetch(`/save-photo?file=${file}`, { method: 'POST', body: blob });
+    if (!res.ok) throw new Error(`${file}: ${res.status}`);
+    return `${file} ${Math.round(blob.size / 1024)} kB`;
+  };
+
+  try {
+    const names = Object.keys(PHOTOS).filter((n) => !only || only.includes(n));
+    for (const [i, name] of names.entries()) {
+      status.textContent = `${i + 1} of ${names.length}: ${name}`;
+      const params = new URLSearchParams({ etapp: name, at: 0, cam: cam(0), vader: 'uppehåll', dpr: 2 });
+      if (query.has('webgl')) params.set('webgl', '');
+      await new Promise((r) => ((frame.onload = r), (frame.src = `/?${params}`)));
+      // The loading screen goes once the first frame has been drawn.
+      while (!frame.contentWindow.__photo || frame.contentDocument.querySelector('#menu .loading')) await wait(200);
+      for (const [of, place] of Object.entries(PHOTOS[name])) console.log(await take(place, of === 'at' ? stageFile(name) : `champ-${of}`));
+    }
+    status.textContent = `Saved ${names.length} stages' to src/assets`;
+  } catch (e) {
+    status.textContent = `Failed: ${e}`;
+    throw e;
+  }
+</script>

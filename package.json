@@ -13,7 +13,7 @@
     "test:stages": "tsx tests/stageDrive.test.ts",
     "preview": "vite preview",
     "build:single": "vite build --config vite.single.config.ts",
-    "menu:photos": "tsx tools/menuPhotos.ts",
+    "photos": "tsx tools/photos.ts",
     "test:account": "tsx tests/account.test.ts",
     "test:career": "tsx tests/career.test.ts",
     "test:custom": "tsx tests/custom.test.ts",
