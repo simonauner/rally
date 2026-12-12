@@ -348,6 +348,8 @@ export class Stage extends World {
   /** The finish line along the stage (m). */
   readonly finish: number;
   readonly spurs: Spur[];
+  /** Each spur's bounding box [min x, max x, min z, max z], so withSpurs only looks along the ones nearby. */
+  private readonly spurBoxes: [number, number, number, number][];
   /** Open ground around each real building (x, z, radius): no forest. In cells of CLEAR_CELL m. */
   private clearings = new Map<number, { x: number; z: number; r: number }[]>();
   /** The real ground's height at (x, z), `d` m from the road, or null where the stage has none. */
@@ -460,6 +462,11 @@ export class Stage extends World {
       const t = hit.s / SAMPLE_STEP - i;
       const on = { x: this.xs[i]! + (this.xs[i + 1]! - this.xs[i]!) * t, z: this.zs[i]! + (this.zs[i + 1]! - this.zs[i]!) * t };
       return { ...sp, points: [on, ...sp.points] };
+    });
+    this.spurBoxes = this.spurs.map(({ points }) => {
+      const xs = points.map((p) => p.x);
+      const zs = points.map((p) => p.z);
+      return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
     });
     this.realGround = def.ground ? groundOf(def.ground) : () => null;
     this.fineGround = def.ground ? fineGroundOf(def.ground) : null;
@@ -930,7 +937,11 @@ export class Stage extends World {
 
   /** Replaces the hit from `project` with a crossing road if one is closer than the stage. */
   withSpurs(h: StageHit, x: number, z: number): StageHit {
-    for (const sp of this.spurs) {
+    // An index loop, since this runs some 75 times per physics step: entries() costs as much as the boxes save.
+    for (let k = 0; k < this.spurs.length; k++) {
+      const box = this.spurBoxes[k]!;
+      if (x < box[0] - h.d || x > box[1] + h.d || z < box[2] - h.d || z > box[3] + h.d) continue;
+      const sp = this.spurs[k]!;
       const p = sp.points;
       for (let i = 0; i + 1 < p.length; i++) {
         const ax = p[i]!.x;
