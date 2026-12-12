@@ -37,7 +37,7 @@ export function newRivals(seed: number, base = 0.985): Rival[] {
   });
 }
 
-export const goldTime = (stage: string) => STAGE_TARGETS[stage]?.[0] ?? 100;
+const goldTime = (stage: string) => STAGE_TARGETS[stage]?.[0] ?? 100;
 
 /** A rival's time on a stage: the pace plus noise, and sometimes a mistake. */
 function legTime(stage: string, pace: number, r: () => number): number {

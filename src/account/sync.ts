@@ -31,7 +31,7 @@ interface AccountState {
   syncedAt?: number;
 }
 
-export type SyncPhase = 'idle' | 'syncing' | 'failed';
+type SyncPhase = 'idle' | 'syncing' | 'failed';
 let phase: SyncPhase = 'idle';
 /** Syncs that went through since the page loaded. */
 let successes = 0;

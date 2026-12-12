@@ -13,8 +13,8 @@ import { frame, type OsmElement, type OsmWay, type Route } from './build';
 type P = [number, number];
 
 /** Buildings out to this far from the stage (m), a little short of where the fog closes in. */
-export const FAR = 220;
-export const ROAD_FAR = 300;
+const FAR = 220;
+const ROAD_FAR = 300;
 const HIGHWAYS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'road', 'track']);
 const NOT_HOUSES = new Set(['roof', 'construction', 'ruins']);
 const BARNS = new Set(['barn', 'farm_auxiliary', 'cowshed', 'stable', 'industrial', 'warehouse', 'shed', 'garage', 'garages']);

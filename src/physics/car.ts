@@ -49,7 +49,7 @@ export const KEY_SPIN_LIMIT = 1.25;
 /** Below this share of its static load a wheel's spin doesn't count for the spin limit. */
 const LIGHT_WHEEL = 0.35;
 
-export interface Assists {
+interface Assists {
   abs: boolean;
   tc: boolean;
   /** 0..1 counter-steer assist. */
@@ -66,7 +66,7 @@ export interface Assists {
   spinLimit: number;
 }
 
-export class WheelState {
+class WheelState {
   omega = 0;
   spin = 0;
   steer = 0;
@@ -109,7 +109,7 @@ const G = 9.81;
  * shove it forward like a slight downhill. Moves the rear mounts so both axles' wheel centres sit at the same height
  * in the body at rest: the car stands level, also after upgrades that change its springs or weight.
  */
-export function levelled(p: CarParams): CarParams {
+function levelled(p: CarParams): CarParams {
   const f = p.wheels.find((w) => w.front)!;
   const r = p.wheels.find((w) => !w.front)!;
   const wheelbase = f.mount[2] - r.mount[2];
@@ -124,7 +124,7 @@ export const BRAKE_AMBIENT = 20;
 /** J/K per Nm of brake torque: a stop from 100 km/h warms the factory brakes about 85 °C. */
 const BRAKE_HEAT_CAPACITY = 0.9;
 /** Share of the brake torque left at a temperature; down to 30 % at 140 °C past fadeTemp. */
-export const brakeFade = (temp: number, fadeTemp: number) => Math.min(1, Math.max(0.3, 1 - (temp - fadeTemp) / 200));
+const brakeFade = (temp: number, fadeTemp: number) => Math.min(1, Math.max(0.3, 1 - (temp - fadeTemp) / 200));
 const V_MIN = 1.5;
 /** Torque (Nm) a wheel loses to its bearings: all that is left of rolling resistance in the wheel itself. */
 const BEARING_FRICTION = 2;

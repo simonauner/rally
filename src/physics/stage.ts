@@ -57,7 +57,7 @@ import { mix, rng } from './rng';
 import { TREE_TOP, World, type Trunk } from './world';
 
 /** A control point on the stage. The surface applies from this point up to the next. */
-export interface StagePoint {
+interface StagePoint {
   x: number;
   z: number;
   /** Road height. */
@@ -128,14 +128,14 @@ export const HOUSE_SIZE = { house: [4.5, 3, 3.2], barn: [7, 4, 4.5] } as const;
  * A crossing road the stage doesn't use, closed off at the stage. Follows the height of the stage's
  * nearest point, so the terrain around it joins up with the stage's, and ends in the forest.
  */
-export interface Spur {
+interface Spur {
   points: { x: number; z: number }[];
   width: number;
   surface: SurfaceId;
 }
 
 /** A real building beside the stage, from the map data (real/houses.ts). */
-export interface House {
+interface House {
   x: number;
   z: number;
   yaw: number;
@@ -207,7 +207,7 @@ export interface StageDef {
 export type Light = 'day' | 'dawn' | 'dusk' | 'night';
 
 /** Result of projecting a point onto the road's centre line. */
-export interface StageHit {
+interface StageHit {
   /** Distance along the stage from the start (m). */
   s: number;
   /** Distance from the centre line (m), always >= 0. */
@@ -255,7 +255,7 @@ const FINE_SHIFT_MAX = 5;
 /** How far beyond the road's edge that move fades out (m). */
 const FINE_SHIFT_FADE = 12;
 /** Height of the snowbanks above the road on winter stages (m). */
-export const SNOWBANK_HEIGHT = 0.7;
+const SNOWBANK_HEIGHT = 0.7;
 /** Where a ploughed bank starts to hold a car back (m from the road edge) and how thick it is. A harder hit goes through it. */
 const BANK_WALL_AT = -0.2;
 const BANK_WALL_THICKNESS = 2.9;
@@ -326,7 +326,7 @@ const smooth = (a: number, b: number, x: number) => {
 const snowbankHeight = (d: number, hw: number) => SNOWBANK_HEIGHT * smooth(hw + 0.3, hw + 1.4, d) * (1 - smooth(hw + 2.4, hw + 4.5, d));
 
 /** The rolling hills of the terrain away from the road (m), also used by the scenery beyond the corridor. */
-export const terrainHills = (x: number, z: number) => 1.8 * Math.sin(x * 0.021 + 1) * Math.cos(z * 0.017) + 0.9 * Math.sin(z * 0.043 + x * 0.029);
+const terrainHills = (x: number, z: number) => 1.8 * Math.sin(x * 0.021 + 1) * Math.cos(z * 0.017) + 0.9 * Math.sin(z * 0.043 + x * 0.029);
 
 /** Forest density 0.1–1 for stages without real forest data: patches of thin and thick forest a few hundred metres across. */
 const forestNoise = (x: number, z: number) =>
@@ -1582,20 +1582,20 @@ function reversed(def: StageDef): StageDef {
   };
 }
 
-export const STAGE_ASTERUD_BACK = reversed(STAGE_ASTERUD);
-export const STAGE_STOR_JANGEN_BACK = reversed(STAGE_STOR_JANGEN);
-export const STAGE_TROLLBERGET_BACK = reversed(STAGE_TROLLBERGET);
-export const STAGE_VALSFABODA_BACK = reversed(STAGE_VALSFABODA);
-export const STAGE_FLARKAN_BACK = reversed(STAGE_FLARKAN);
-export const STAGE_LINDAS_BACK = reversed(STAGE_LINDAS);
-export const STAGE_BROBY_BACK = reversed(STAGE_BROBY);
-export const STAGE_HOLMBACK_BACK = reversed(STAGE_HOLMBACK);
-export const STAGE_GORANSTORP_BACK = reversed(STAGE_GORANSTORP);
-export const STAGE_RISTRASK_BACK = reversed(STAGE_RISTRASK);
-export const STAGE_OLMSKOG_BACK = reversed(STAGE_OLMSKOG);
-export const STAGE_SANDA_BACK = reversed(STAGE_SANDA);
-export const STAGE_SAMUELSTORP_BACK = reversed(STAGE_SAMUELSTORP);
-export const STAGE_VINSATTER_BACK = reversed(STAGE_VINSATTER);
+const STAGE_ASTERUD_BACK = reversed(STAGE_ASTERUD);
+const STAGE_STOR_JANGEN_BACK = reversed(STAGE_STOR_JANGEN);
+const STAGE_TROLLBERGET_BACK = reversed(STAGE_TROLLBERGET);
+const STAGE_VALSFABODA_BACK = reversed(STAGE_VALSFABODA);
+const STAGE_FLARKAN_BACK = reversed(STAGE_FLARKAN);
+const STAGE_LINDAS_BACK = reversed(STAGE_LINDAS);
+const STAGE_BROBY_BACK = reversed(STAGE_BROBY);
+const STAGE_HOLMBACK_BACK = reversed(STAGE_HOLMBACK);
+const STAGE_GORANSTORP_BACK = reversed(STAGE_GORANSTORP);
+const STAGE_RISTRASK_BACK = reversed(STAGE_RISTRASK);
+const STAGE_OLMSKOG_BACK = reversed(STAGE_OLMSKOG);
+const STAGE_SANDA_BACK = reversed(STAGE_SANDA);
+const STAGE_SAMUELSTORP_BACK = reversed(STAGE_SAMUELSTORP);
+const STAGE_VINSATTER_BACK = reversed(STAGE_VINSATTER);
 
 /**
  * A whole special stage in one run, stitched from its parts. The parts overlap by about 100 m in the same

@@ -3,7 +3,7 @@ import { lite } from './quality';
 
 /** The render resolution as a share of the screen's; 'auto' starts at full and lowers it while the GPU can't keep up. */
 export const RESOLUTIONS = ['auto', 1, 0.75, 0.5, 0.25] as const;
-export type Resolution = (typeof RESOLUTIONS)[number];
+type Resolution = (typeof RESOLUTIONS)[number];
 
 const KEY = 'rally.resolution';
 /**

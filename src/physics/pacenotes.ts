@@ -4,7 +4,7 @@ import type { SurfaceId } from './surfaces';
 /** The languages of the notes, and of the UI (i18n.ts). */
 export type Lang = 'sv' | 'en';
 
-export type NoteKind = 'corner' | 'crest' | 'bridge' | 'surface' | 'finish';
+type NoteKind = 'corner' | 'crest' | 'bridge' | 'surface' | 'finish';
 
 export interface PaceNote {
   kind: NoteKind;

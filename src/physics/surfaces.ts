@@ -47,7 +47,7 @@ export const TYRE_GRIP: Record<TyreType, Record<SurfaceId, number>> = {
 type Shape = { peakTanSlipAngle?: number; curveC?: number };
 
 /** The tyre's own share of the curve's shape, as factors on the surface's; a missing entry is 1. */
-export const TYRE_SHAPE: Partial<Record<TyreType, Partial<Record<SurfaceId, Shape>>>> = {
+const TYRE_SHAPE: Partial<Record<TyreType, Partial<Record<SurfaceId, Shape>>>> = {
   // Studs dig into snow: the peak comes at a larger slip angle and the grip falls off less past it. They push no more snow
   // (the surface's bulldoze stays), but since that starts past the peak, they slide further before they plough.
   studded: { snow: { peakTanSlipAngle: 1.15, curveC: 0.86 } },

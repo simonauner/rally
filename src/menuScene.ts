@@ -35,7 +35,7 @@ export const PICKER_S = START_S - 12;
 export const PICKER_ORBIT = 10;
 
 // Lucide's volume-2 and volume-x (lucide-static 1.81.0, ISC).
-export const icon = (paths: string) =>
+const icon = (paths: string) =>
   `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const VOLUME_ON = icon(
   '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>',
@@ -48,7 +48,7 @@ const VOLUME_OFF = icon(
  * The size and framing of the photos shown while the page loads, with the corner `anchor` heights in from the left.
  * index.html places them by the same numbers. They cover windows up to 2.39:1.
  */
-export const PHOTO = { width: 3960, height: 1440, anchor: 1.1 };
+const PHOTO = { width: 3960, height: 1440, anchor: 1.1 };
 
 /** The menu's stage lent to the car selector, which parks its car at the start line instead of the passing cars. */
 export interface Backdrop {

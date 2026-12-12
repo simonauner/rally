@@ -9,10 +9,10 @@ import 'leaflet/dist/leaflet.css';
 import { decimal, locale, t } from '../i18n';
 import { Busy, overpass } from '../mapData';
 import type { Light } from '../physics/stage';
-import { findRoute, frame, HIGHWAY_TYPES, MAX_LENGTH, MIN_LENGTH, placeName, type OsmElement, type OsmWay, type Route } from './build';
+import { findRoute, frame, HIGHWAY_TYPES, placeName, type OsmElement, type OsmWay, type Route } from './build';
 import { deleteStage, myStages, quota, ServerError } from './client';
 import { makeStage } from './make';
-import { STAGE_NAME, type Season } from './protocol';
+import { MAX_LENGTH, MIN_LENGTH, STAGE_NAME, type Season } from './protocol';
 
 /** Lucide's locate-fixed (lucide-static, ISC). */
 const LOCATE_ICON =

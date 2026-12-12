@@ -6,7 +6,7 @@ import { t } from './i18n';
 import { settings } from './settings';
 import { kbdHtml, keysFor, type Action } from './keybinds';
 
-export interface MenuItem<T> {
+interface MenuItem<T> {
   /** A row above this choice that looks like one but can't be picked (HTML), e.g. a step in the car ladder. */
   heading?: string;
   label: string;
@@ -42,7 +42,7 @@ export interface MenuItem<T> {
 export const LOCK_ICON =
   '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
 
-export interface MenuOptions<T> {
+interface MenuOptions<T> {
   title: string;
   subtitle?: string;
   /** Free text below the heading (HTML), e.g. the controls list. */

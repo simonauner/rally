@@ -18,7 +18,7 @@ const TOUCH_KEY = 'rally.touch';
 const TOUCH_STEER_KEY = 'rally.touchsteer';
 const LIGHT_BAR_KEY = 'rally.lightbar.';
 /** The times of day the roof light bar is asked about. */
-export const DARK_LIGHTS = ['dawn', 'dusk', 'night'] as const;
+const DARK_LIGHTS = ['dawn', 'dusk', 'night'] as const;
 export const DARK_LIGHT_NAMES: Record<(typeof DARK_LIGHTS)[number], string> = { dawn: t('gryning', 'dawn'), dusk: t('skymning', 'dusk'), night: t('natt', 'night') };
 
 function read(key: string) {

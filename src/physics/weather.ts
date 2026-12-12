@@ -8,7 +8,7 @@ export type Weather = 'clear' | 'rain' | 'fog' | 'snowfall' | 'thaw';
 export const WEATHER_NAMES: Record<Weather, string> = { clear: 'uppehåll', rain: 'regn', fog: 'dimma', snowfall: 'snöfall', thaw: 'tö' };
 
 /** Grip is multiplied by this per surface; a missing surface is unchanged. */
-export const WEATHER_GRIP: Record<Weather, Partial<Record<SurfaceId, number>>> = {
+const WEATHER_GRIP: Record<Weather, Partial<Record<SurfaceId, number>>> = {
   clear: {},
   // Wet asphalt loses the most; gravel and mud get stickier.
   rain: { asphalt: 0.75, gravel: 0.88, mud: 0.85 },

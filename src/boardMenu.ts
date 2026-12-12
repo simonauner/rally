@@ -187,7 +187,7 @@ const REFUSED: Record<Exclude<Submitted, null | 'no-name' | { board: unknown }>[
 };
 
 /** The finish screen's line on the leaderboard: the place, or why the run is not on it. */
-export function submittedHtml(s: Submitted): string {
+function submittedHtml(s: Submitted): string {
   if (!s) return '';
   if (s === 'no-name')
     return `<div>${t('Välj ett förarnamn under Enstaka lopp så kommer rekordet med på topplistan.', 'Pick a driver name under Single stage and the record joins the leaderboard.')}</div>`;

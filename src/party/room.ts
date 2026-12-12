@@ -239,7 +239,7 @@ export class Room {
   }
 }
 
-export interface Standing {
+interface Standing {
   id: number;
   name: string;
   total: number;

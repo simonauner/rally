@@ -7,7 +7,7 @@
 import { inflate, lzw, parseTiffHeader, readNumbers, unpredictFloat32, type RangeGet } from './geo';
 
 /** Runs `jobs` with at most `limit` at a time. */
-export async function pool<T>(jobs: (() => Promise<T>)[], limit = 6): Promise<T[]> {
+async function pool<T>(jobs: (() => Promise<T>)[], limit = 6): Promise<T[]> {
   const out: T[] = new Array(jobs.length);
   let next = 0;
   await Promise.all(

@@ -62,7 +62,7 @@ export const tierOf = (car: string): Tier => CAR_TIERS[car] ?? 1;
 export const TIER_PACE: Record<Tier, number> = { 1: 1, 2: 0.92 };
 export const TIER_PRIZE: Record<Tier, number> = { 1: 1, 2: 2 };
 
-export type UpgradeGroup = 'Motor' | 'Drivlina' | 'Bromsar' | 'Fjädring' | 'Kaross' | 'Däck';
+type UpgradeGroup = 'Motor' | 'Drivlina' | 'Bromsar' | 'Fjädring' | 'Kaross' | 'Däck';
 
 /** A part you can buy and fit, once per car. Saved as level 1 in the garage. */
 export interface Upgrade {
@@ -1078,7 +1078,7 @@ const OLD_UPGRADES: Record<string, number[]> = {
  * Cars that changed name, or left the game for one that took their place: old name → new. Careers and championships
  * saved before are moved over on load.
  */
-export const RENAMED_CARS: Record<string, string> = {
+const RENAMED_CARS: Record<string, string> = {
   'Ljung 2000 16V': 'Kaze 1.8 R',
   'Henry 1800 RS': 'Bayern 3 Sport',
   'Strand 2.0 GT': 'Bayern 3 Sport',

@@ -3,7 +3,7 @@ import { t, tn } from './i18n';
 import type { Car } from './physics/car';
 import { TYRE_NAMES, type TyreType } from './physics/surfaces';
 
-export interface GuiActions {
+interface GuiActions {
   teleport: (name: string) => void;
   repair: () => void;
 }

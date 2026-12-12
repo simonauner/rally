@@ -44,7 +44,7 @@ const BALE_BOUNCE = 0.3;
 /** The hay gives, so only a knock above this impulse (N s, about 5 m/s) dents the car. */
 const BALE_SOFT = 1500;
 
-export interface BarrierPart {
+interface BarrierPart {
   size: Vector3;
   color: 'post' | 'red' | 'white';
   pos: Vector3;
@@ -62,7 +62,7 @@ type Flying = Pick<BarrierPart, 'size' | 'pos' | 'quat' | 'vel' | 'spin' | 'rest
 };
 
 /** What a fallen part was: `id` is the index in stage.poles for a pole, in stage.props for the fence parts. */
-export type FallenKind = 'pole' | 'fencePost' | 'fenceSlat' | 'bale';
+type FallenKind = 'pole' | 'fencePost' | 'fenceSlat' | 'bale';
 
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 const addToGrid = (grid: Map<number, number[]>, x: number, z: number, i: number) => {

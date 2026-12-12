@@ -52,7 +52,7 @@ export interface OwnStageSummary {
 export const roadLength = (road: unknown[][]) => road.slice(1).reduce<number>((a, p, i) => a + Math.hypot((p[0] as number) - (road[i]![0] as number), (p[1] as number) - (road[i]![1] as number)), 0);
 
 /** A stage's id on the server. */
-export const STAGE_ID = /^[a-z2-9]{10}$/;
+const STAGE_ID = /^[a-z2-9]{10}$/;
 export const isStageId = (v: unknown): v is string => typeof v === 'string' && STAGE_ID.test(v);
 const ID_LETTERS = 'abcdefghijkmnpqrstuvwxyz23456789';
 export const newStageId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => ID_LETTERS[b % ID_LETTERS.length]).join('');

@@ -25,7 +25,7 @@ export const POSE_HZ = 10;
 
 /** No 0/O or 1/I, so a code read aloud is not mistyped. */
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const ROOM_CODE_LENGTH = 5;
+const ROOM_CODE_LENGTH = 5;
 
 export const newRoomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(ROOM_CODE_LENGTH)), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
 export const isRoomCode = (v: unknown): v is string => typeof v === 'string' && v.length === ROOM_CODE_LENGTH && [...v].every((c) => CODE_CHARS.includes(c));
@@ -40,7 +40,7 @@ export interface RoomConfig {
 
 export type RoomPhase = 'lobby' | 'loading' | 'racing' | 'results' | 'final';
 
-export interface PlayerView {
+interface PlayerView {
   id: number;
   name: string;
   host: boolean;

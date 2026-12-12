@@ -5,7 +5,7 @@ import type { Car, Input } from './physics/car';
  * written by the dev server to drive-logs/<start time>.ndjson. The first line says which car, parts, tyres, stage and
  * weather and names the columns; every line after it is a batch of rows. For reading back how a change drives.
  */
-export const COLUMNS = [
+const COLUMNS = [
   't', // s since the log started
   'steer', // -1..1, positive = left
   'throttle',
@@ -33,7 +33,7 @@ const PER_WHEEL = new Set(['tanAlpha', 'kappa', 'fz', 'surface']);
 const STEPS_PER_ROW = 6;
 const ROWS_PER_POST = 40;
 
-export interface DriveLogHeader {
+interface DriveLogHeader {
   car: string;
   tyre: string;
   frontShare: number;
@@ -43,7 +43,7 @@ export interface DriveLogHeader {
   weather: string;
 }
 
-export class DriveLog {
+class DriveLog {
   private step = 0;
   private rows: (number | string)[][] = [];
   private readonly file = `${new Date().toISOString().replace(/[:.]/g, '-')}.ndjson`;

@@ -20,7 +20,7 @@ const SGD = (layer: string) => `slu_skogliga_grunddata/SGD2/data/SGD2_${layer}.t
 const SPECIES = (name: string) => `slu_forest_map/2018/data/${name}_andel.tif`;
 const SPRUCES = ['Gran'], PINES = ['Tall', 'Contorta'], BROADLEAVES = ['Bjork', 'OvrLov', 'Ek', 'Bok'];
 
-export interface MakeOptions {
+interface MakeOptions {
   route: Route;
   /** The roads around the route, from the routing (widths, surfaces and crossing roads). */
   ways: OsmWay[];
@@ -30,7 +30,7 @@ export interface MakeOptions {
 }
 
 /** The box [S, W, N, E] around the route with a margin of about 500 m. */
-export function routeBox(route: Route, margin = 0.005): [number, number, number, number] {
+function routeBox(route: Route, margin = 0.005): [number, number, number, number] {
   const lats = route.points.map((p) => p.lat), lons = route.points.map((p) => p.lon);
   return [Math.min(...lats) - margin, Math.min(...lons) - margin * 2, Math.max(...lats) + margin, Math.max(...lons) + margin * 2];
 }

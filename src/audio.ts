@@ -16,7 +16,7 @@ const SURFACE_SOUND: Record<SurfaceId, { roll: number; slip: number; q: number; 
 };
 
 /** The engine sound's timbre. Harmonic k sits at k × half the crankshaft speed, i.e. engine order k/2. */
-export interface EngineSound {
+interface EngineSound {
   /** Amplitude of harmonic k. */
   harmonic: (k: number) => number;
   /** How hard the tone saturates in the distortion, off and at full throttle. */
@@ -42,7 +42,7 @@ export interface EngineSound {
   cam?: CamSound;
 }
 
-export interface CamSound {
+interface CamSound {
   rpm: number;
   intake: number;
   rasp: number;

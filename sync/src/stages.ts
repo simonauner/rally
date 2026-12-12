@@ -11,13 +11,13 @@ import { sweref } from '../../src/custom/geo';
 import { isStageId, newStageId, parseCustomStage, roadLength, type CustomStage, type OwnStageSummary } from '../../src/custom/protocol';
 
 /** Builds a day per account: one stage, with room for a build that failed half-way. */
-export const TICKETS_PER_DAY = 3;
-export const SAVES_PER_DAY = 1;
+const TICKETS_PER_DAY = 3;
+const SAVES_PER_DAY = 1;
 /**
  * Stages a day for all players together (UTC days). Kept low on purpose: when the day's are gone, come back tomorrow.
  * A build ticket reserves one of them until it is used or runs out, so a build that has started can always be saved.
  */
-export const STAGES_PER_DAY_ALL = 10;
+const STAGES_PER_DAY_ALL = 10;
 const TICKET_MS = 60 * 60_000;
 /** The largest box a build may read (degrees), with room for a 10 km stage that winds. */
 const MAX_BOX = 0.2;
@@ -26,10 +26,10 @@ const MAX_RANGE = 8 * 1024 * 1024;
 /** The most of an account's stages listed: more than a year of one a day. */
 const MINE = 500;
 
-export type Box = [number, number, number, number];
-export type TicketAnswer = { ticket: string; lidar: boolean } | 'limit' | 'busy';
+type Box = [number, number, number, number];
+type TicketAnswer = { ticket: string; lidar: boolean } | 'limit' | 'busy';
 /** What is left today: the account's builds and stage, and the stages left for everyone. */
-export type Quota = { tickets: number; saves: number; left: number; total: number };
+type Quota = { tickets: number; saves: number; left: number; total: number };
 
 const today = () => Math.floor(Date.now() / 86_400_000);
 
@@ -217,5 +217,3 @@ export function stageBody(v: unknown): string | null {
   const stage = parseCustomStage(v);
   return stage ? JSON.stringify(stage) : null;
 }
-
-export { isStageId };

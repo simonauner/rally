@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
  * A car model from Blender (blender/export.py): the 'body' shell and loose details, with one material
  * per vertex. Material names are looked up in the car's palette in carMesh.ts.
  */
-export interface ModelPart {
+interface ModelPart {
   name: string;
   /** The part's origin in car coordinates. */
   at: [number, number, number];

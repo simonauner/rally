@@ -203,7 +203,7 @@ def write_index():
         f.write(f"""/**
  * The real ground beside the stages in each part's frame, relative to the part's road heights: `near` on a
  * GROUND_CELL m grid out to GROUND_BAND m from the road (and past its ends), `far` on a GROUND_FAR_CELL m grid out to
- * GROUND_FAR_BAND m, and `fine` (if the model covers it) on a GROUND_FINE_CELL m grid out to GROUND_FINE_BAND m in GROUND_FINE_UNIT m
+ * GROUND_FAR_BAND m, and `fine` (if the model covers it) on a GROUND_FINE_CELL m grid out to {FINE_BAND} m in GROUND_FINE_UNIT m
  * steps. Each is [the first cell's i and j, the cells packed as in tools/stages/ground.py (pack), and a height added to
  * them where they lie far from the road's start]; cell
  * (i, j) lies at x = i * cell, z = j * cell. One file per stage in ground/, loaded when a stage with its parts is
@@ -217,7 +217,6 @@ export const GROUND_BAND = {BAND};
 export const GROUND_FAR_CELL = {FAR_CELL};
 export const GROUND_FAR_BAND = {FAR_BAND};
 export const GROUND_FINE_CELL = {FINE_CELL};
-export const GROUND_FINE_BAND = {FINE_BAND};
 export const GROUND_FINE_UNIT = {FINE_UNIT};
 export const GROUND_ALPHABET = {ALPHABET!r};
 

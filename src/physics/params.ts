@@ -411,7 +411,7 @@ export function kaze18r(): CarParams {
  * its two published points, the rev limiter and the centre of gravity's height are estimates; the weight
  * distribution (52 % front) is the model's axles'. Replace them when measured figures turn up.
  */
-export function bayern3(): CarParams {
+function bayern3(): CarParams {
   const mass = 1165;
   const R = 0.303;
   // Where the model's tyres stand on the ground.
@@ -581,7 +581,7 @@ const wheelsAt = (y: number, xF: number, xR: number, zF: number, zR: number): Wh
  * but reluctant to turn in; even torque split with a viscous centre diff. The dimensions follow the car's model
  * (blender/hoshi4wd/): 4.35 × 1.78 × 1.30 m, wheelbase 2.535 m, track 1.53 m.
  */
-export function hoshiGrpA(): CarParams {
+function hoshiGrpA(): CarParams {
   const p = henryGrpA();
   const mass = 1200;
   const R = 0.305;
@@ -629,7 +629,7 @@ export function hoshiGrpA(): CarParams {
  * shortcut: suspension, brakes and tyres are the Group A car's, and the torque curve between its two published
  * points is estimated.
  */
-export function hoshi4wd(): CarParams {
+function hoshi4wd(): CarParams {
   const p = hoshiGrpA();
   const mass = 1390;
   return {
@@ -657,7 +657,7 @@ export function hoshi4wd(): CarParams {
  * model (blender/volpeTurbo/): 3.91 × 1.77 × 1.35 m over the flares and the roof, wheelbase 2.48 m, track 1.38 m
  * front and 1.40 m rear, so the tyres sit under the flares.
  */
-export function volpeTurbo(): CarParams {
+function volpeTurbo(): CarParams {
   const p = henryGrpA();
   const mass = 1100;
   const R = 0.3;
@@ -709,7 +709,7 @@ export function volpeTurbo(): CarParams {
  * trim. The dimensions follow the car's model
  * (blender/brenner5t/cast_body.py): 4.40 × 1.80 × 1.41 m with the flares, wheelbase 2.465 m, track 1.538 m, wheels 0.636 m across.
  */
-export function brenner5t(): CarParams {
+function brenner5t(): CarParams {
   const p = henryGrpA();
   const mass = 1190;
   const R = 0.318;
@@ -766,7 +766,7 @@ export function brenner5t(): CarParams {
  * and height (4.34 × 1.69 × 1.405 m) are within 4 cm of the car's model (blender/soraTurbo/), which gives the
  * wheelbase (2.525 m, the original's 2.52), the axles' places and the body's box.
  */
-export function soraTurbo(): CarParams {
+function soraTurbo(): CarParams {
   const p = henryGrpA();
   const mass = 1240;
   const R = 0.3057;

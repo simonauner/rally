@@ -234,7 +234,7 @@ export function stageMapHtml(def: StageDef): string {
 }
 
 /** The championship a stage is run in; for a whole special stage, the one all its parts are run in. */
-export function rallyOf(def: StageDef): ChampionshipDef | undefined {
+function rallyOf(def: StageDef): ChampionshipDef | undefined {
   if (def.id) return undefined;
   return CHAMPIONSHIPS.find((c) => c.legs.includes(def.name) || def.legs?.every((l) => c.legs.includes(l)));
 }

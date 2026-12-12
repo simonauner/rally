@@ -15,7 +15,7 @@ import { CHAMPIONSHIPS, hasWon, partCosts, type CarDamage, type ChampionshipDef,
 import { carLevel, MAX_LEVEL, NO_STATS, statsOf } from './levels';
 
 /** How a run was driven. Free driving has the tuning panel (repairs, teleport) and never counts. */
-export type RunMode = 'single' | 'championship' | 'weekly' | 'party';
+type RunMode = 'single' | 'championship' | 'weekly' | 'party';
 
 /** A stage driven to the finish. */
 export interface RunEvent {
@@ -103,7 +103,7 @@ export function recordChampionship(career: CareerState, e: ChampionshipEvent): C
  * championships finished, by car, and the weekly challenges taken part in. Medals on championship stages, clean
  * stages and Party are not in the history. The history only keeps its latest rows, so this is a lower bound.
  */
-export function statsFromHistory(history: HistoryEntry[]): { cars: Record<string, CarStats>; counts: Record<string, number> } {
+function statsFromHistory(history: HistoryEntry[]): { cars: Record<string, CarStats>; counts: Record<string, number> } {
   const cars: Record<string, CarStats> = {};
   const counts: Record<string, number> = {};
   const more = (car: string, m: Partial<CarStats>) => (cars[currentCarName(car)] = add(cars[currentCarName(car)] ?? NO_STATS, m));
@@ -133,7 +133,7 @@ export function seeded(career: CareerState): CareerState {
 
 /** The car's factory parameters, for its drivetrain. */
 const PARAMS = new Map(CARS.map((m) => [m.make().name, m.make()]));
-export type Drivetrain = 'fwd' | 'rwd' | 'awd';
+type Drivetrain = 'fwd' | 'rwd' | 'awd';
 const drivetrain = (p: CarParams): Drivetrain => (p.centerDiff ? 'awd' : p.frontShare >= 1 ? 'fwd' : p.frontShare <= 0 ? 'rwd' : 'awd');
 export const drivetrainOf = (car: string): Drivetrain | null => {
   const p = PARAMS.get(currentCarName(car));
@@ -151,7 +151,7 @@ const wonAll = (c: CareerState, defs: ChampionshipDef[], d?: Difficulty) => defs
 const ofTier = (tier: number) => CHAMPIONSHIPS.filter((def) => def.tier === tier);
 const drivetrainsDriven = (c: CareerState) => new Set(carsWith(c, 'champs').map(drivetrainOf).filter(Boolean)).size;
 
-export interface Achievement {
+interface Achievement {
   id: string;
   /** Swedish; an identifier saved in the history (Prestation: <name>), with English in EN_NAMES. At most 28 characters. */
   name: string;
@@ -280,7 +280,7 @@ export function unlockAll(before: CareerState, after: CareerState, e?: Champions
 export const catchUp = (career: CareerState, at = Date.now()) => unlockAll(career, career, undefined, at);
 
 /** Whether the car has parts fitted beyond the factory's. */
-export const upgraded = (career: CareerState, car: string) => Object.values(career.garage[car]?.upgrades ?? {}).some((level) => level > 0);
+const upgraded = (career: CareerState, car: string) => Object.values(career.garage[car]?.upgrades ?? {}).some((level) => level > 0);
 
 /** The championship event for a career that just finished `def`. */
 export const championshipEvent = (career: CareerState, def: ChampionshipDef, car: string, place: number, difficulty: Difficulty, times: number[], clean: boolean, repairs: number): ChampionshipEvent => ({

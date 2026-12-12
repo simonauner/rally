@@ -59,7 +59,7 @@ export function boardHtml(
 }
 
 /** The finish screen's verdict on a submitted run of `time` seconds, with the leaderboard if it counted. */
-export function runResultHtml(result: WeeklyResult, time: number): string {
+function runResultHtml(result: WeeklyResult, time: number): string {
   if ('error' in result) return `<div class="behind">${REFUSED[result.error]}</div>`;
   const { you, count } = result.board;
   const kept = you && you.time < time - 0.005 ? t(` Din bästa tid ${formatTime(you.time)} gäller.`, ` Your best time ${formatTime(you.time)} counts.`) : '';

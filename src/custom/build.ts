@@ -8,8 +8,6 @@ import type { Landmark } from '../physics/stage';
 import { FOREST_MAX_HEIGHT, FOREST_OFFSETS, FOREST_STEP } from '../physics/real/forest';
 import { KY, kx, type LatLon } from './geo';
 
-export { MAX_LENGTH, MIN_LENGTH } from './protocol';
-
 /** A way from Overpass with `out geom`: its node ids and their positions. */
 export interface OsmWay {
   type: 'way';
@@ -32,7 +30,7 @@ export interface OsmElement {
 }
 
 /** The road types a stage may follow, and how much less a route likes each per metre than a forest track. */
-export const ROAD_COST: Record<string, number> = {
+const ROAD_COST: Record<string, number> = {
   track: 1,
   unclassified: 1,
   road: 1.1,
@@ -48,7 +46,7 @@ export const HIGHWAY_TYPES = Object.keys(ROAD_COST).flatMap((k) => (['tertiary',
 const typeOf = (w: { tags?: Record<string, string> }) => (w.tags?.highway ?? '').replace('_link', '');
 
 /** How far from a clicked point the nearest road may be (m). */
-export const SNAP = 300;
+const SNAP = 300;
 
 /** A flat frame in metres (east, north) around a point, like the stage generator's. */
 export function frame(o: LatLon) {
@@ -171,7 +169,7 @@ function segDist(q: [number, number], A: [number, number], B: [number, number]) 
 }
 
 /** The point every STEP m. */
-export const STEP = 20;
+const STEP = 20;
 /** The tightest radius (m) a corner at a junction is smoothed to, about 15 m in the end. */
 const MIN_R = 30;
 
@@ -223,7 +221,7 @@ export function centreLine(route: Route): { sm: [number, number][]; lls: LatLon[
 }
 
 /** The steepest grade an own stage keeps, as the game's real stages. */
-export const MAX_GRADE = 0.12;
+const MAX_GRADE = 0.12;
 
 /**
  * The height profile from the heights at each centre line point (null where none was found): gaps filled, lightly
@@ -265,7 +263,7 @@ const WIDTH: Record<string, number> = { track: 6, service: 6, road: 6, unclassif
 const PAVED = /^(asphalt|paved|concrete|chipseal|paving_stones|sett)/;
 
 /** The surface from a road's tags: paved roads tarmac, the rest gravel; main and residential roads without a tag tarmac. */
-export function surfaceLetter(tags: Record<string, string> | undefined): 'a' | 'g' {
+function surfaceLetter(tags: Record<string, string> | undefined): 'a' | 'g' {
   const s = tags?.surface;
   if (s) return PAVED.test(s) ? 'a' : 'g';
   return ['trunk', 'primary', 'secondary', 'residential'].includes(typeOf({ tags })) ? 'a' : 'g';
@@ -580,7 +578,7 @@ export function placeName(places: OsmElement[], p: LatLon): string | undefined {
 }
 
 /** Half a cross-section for finding the road surface in the laser scan (m). */
-export const ROAD_HALF = 15;
+const ROAD_HALF = 15;
 
 /**
  * The road surface's height at each point (E, N) of a line in SWEREF 99 TM, from the 1 m ground heights `ground`, as

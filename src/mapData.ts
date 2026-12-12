@@ -9,7 +9,7 @@ import type { LatLon } from './custom/geo';
 export type { LatLon };
 
 /** The parts of an Overpass JSON answer that are used. */
-export interface OsmData {
+interface OsmData {
   elements: {
     type: string;
     id: number;
@@ -24,7 +24,7 @@ export interface OsmData {
 }
 
 /** Terrain tile zoom: about 10 m per pixel in Sweden. */
-export const TILE_ZOOM = 13;
+const TILE_ZOOM = 13;
 
 /** The tile and pixel position of a point in Web Mercator at TILE_ZOOM. */
 export function tilePixel({ lat, lon }: LatLon) {
@@ -52,7 +52,7 @@ export async function overpass(q: string): Promise<OsmData> {
 }
 
 /** A fetcher for Terrarium tiles at TILE_ZOOM as RGBA pixels, each tile fetched once. */
-export function terrainTiles(): (tx: number, ty: number) => Promise<Uint8ClampedArray> {
+function terrainTiles(): (tx: number, ty: number) => Promise<Uint8ClampedArray> {
   const tiles = new Map<string, Promise<Uint8ClampedArray>>();
   return (tx, ty) => {
     const key = `${tx}/${ty}`;

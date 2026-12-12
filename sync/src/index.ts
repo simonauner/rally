@@ -11,9 +11,10 @@ import { accountIdFor, isDriverName, isRecordKey, isRunTime, isSecret, MAX_BODY_
 import { boardStage, checkBoardRun } from '../../src/career/board';
 import { tierOf } from '../../src/career/career';
 import { checkRun, weeklyChallenge } from '../../src/career/weekly';
+import { isStageId } from '../../src/custom/protocol';
 import { isRoomCode, parseClientMessage, POSE_HZ, type ServerMessage } from '../../src/party/protocol';
 import { newRoomState, Room as RoomRules, type RoomState } from '../../src/party/room';
-import { hasLidar, isStageId, parseBox, proxyData, stageBody, stagesOf, type StageEnv } from './stages';
+import { hasLidar, parseBox, proxyData, stageBody, stagesOf, type StageEnv } from './stages';
 
 export { CustomStages } from './stages';
 

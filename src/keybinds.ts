@@ -31,7 +31,7 @@ interface ActionDef {
 }
 
 /** In the order of the controls list. Keys are KeyboardEvent.code values. */
-export const ACTIONS: readonly ActionDef[] = [
+const ACTIONS: readonly ActionDef[] = [
   { id: 'throttle', label: t('gas', 'throttle'), keys: ['KeyW', 'ArrowUp'] },
   { id: 'brake', label: t('broms, bakåt vid stopp', 'brake, reverse when stopped'), keys: ['KeyS', 'ArrowDown'] },
   { id: 'left', label: t('styr vänster', 'steer left'), keys: ['KeyA', 'ArrowLeft'] },
@@ -151,7 +151,7 @@ void (navigator as { keyboard?: { getLayoutMap(): Promise<Map<string, string>> }
   })
   .catch(() => {});
 
-export function keyName(code: string): string {
+function keyName(code: string): string {
   if (NAMES[code]) return NAMES[code];
   const printed = layout?.get(code);
   if (printed && printed.trim()) return printed.toUpperCase();

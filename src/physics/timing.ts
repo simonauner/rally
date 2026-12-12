@@ -1,4 +1,4 @@
-export type TimerState = 'ready' | 'running' | 'finished';
+type TimerState = 'ready' | 'running' | 'finished';
 
 /** Longest jump in distance per step that counts as driving; larger jumps are teleports. */
 const MAX_STEP_S = 5;

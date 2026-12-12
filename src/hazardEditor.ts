@@ -7,7 +7,7 @@ import { HAZARDS } from './physics/real/hazards';
 import { CORRIDOR_WALL, hazardSize, STAGES, type Hazard, type Stage } from './physics/stage';
 import { HAZARD_LOOK, hazardMatrix } from './render/landmarks';
 
-export interface HazardEditor {
+interface HazardEditor {
   /** Moves the camera by the held keys; called instead of the driving camera. */
   update(dt: number): void;
 }

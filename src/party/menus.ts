@@ -38,7 +38,7 @@ const ERRORS: Record<JoinError | 'replaced', string> = {
 };
 
 const carName = (m: CarModel) => m.make().name;
-export const partyLink = (code: string) => `${location.origin}${location.pathname}?party=${code}`;
+const partyLink = (code: string) => `${location.origin}${location.pathname}?party=${code}`;
 const setAddress = (code: string | null) => {
   // ?webgl stays, as on every other page change.
   const q = new URLSearchParams(code ? { party: code } : {});

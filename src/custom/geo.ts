@@ -40,7 +40,7 @@ export type RangeGet = (url: string, start: number, length: number) => Promise<U
 const TYPE_SIZE: Record<number, number> = { 1: 1, 3: 2, 4: 4, 12: 8, 16: 8, 17: 8 };
 
 /** The tags of a TIFF's first directory: each tag's type, count and where its values are, absolute in the file. */
-export interface TiffTags {
+interface TiffTags {
   big: boolean;
   tags: Map<number, { type: number; count: number; at: number; inline?: Uint8Array }>;
 }

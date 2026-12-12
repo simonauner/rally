@@ -582,7 +582,7 @@ export function resultHtml(timer: StageTimer, previousBest: StageRecord | null) 
 }
 
 /** " −0.32" in green or " +0.84" in red; empty without a reference. */
-export interface RoadTime {
+interface RoadTime {
   name: string;
   time: number;
 }

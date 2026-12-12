@@ -355,7 +355,7 @@ export const DIFFICULTY_PACE = { easy: 1, medium: 0.97, hard: 0.94 } as const;
 export type Difficulty = keyof typeof DIFFICULTY_PACE;
 export const DIFFICULTIES = Object.keys(DIFFICULTY_PACE) as Difficulty[];
 /** Medal money per difficulty: harder fields pay more, easier less (Skogsrallyt: 20 500 / 27 000 / 34 000). */
-export const DIFFICULTY_PRIZE: Record<Difficulty, number> = { easy: 0.75, medium: 1, hard: 1.25 };
+const DIFFICULTY_PRIZE: Record<Difficulty, number> = { easy: 0.75, medium: 1, hard: 1.25 };
 /** The difficulty the championship was started with; progress saved before it counts as easy. */
 export const difficultyOf = (p: ChampionshipProgress) =>
   DIFFICULTIES.find((k) => DIFFICULTY_PACE[k] === (p.difficulty ?? 1))!;
@@ -366,7 +366,7 @@ const CHAMPIONSHIP_MEDALS = [
   { name: 'silver', prize: 1000 },
   { name: 'brons', prize: 625 },
 ] as const;
-export const CHAMPIONSHIP_FINISH_PRIZE = 1000;
+const CHAMPIONSHIP_FINISH_PRIZE = 1000;
 /** Medal money for a championship already won on the difficulty: the first win on each difficulty pays in full, so repeating it is no shortcut to money. */
 export const REPEAT_PRIZE = 0.4;
 
@@ -399,7 +399,7 @@ export function championshipPrize(def: ChampionshipDef, place: number, difficult
 }
 
 /** How often rain, snowfall, thaw or fog on one stage hangs on to the next, if that stage's season allows it. */
-export const WEATHER_CARRY = 0.4;
+const WEATHER_CARRY = 0.4;
 
 /**
  * The weather on the stage to drive next; the same seed gives the same weather after a reload.

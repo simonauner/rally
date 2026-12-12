@@ -340,7 +340,7 @@ export const isDriverName = (v: unknown): v is string => typeof v === 'string' &
 /** A plausible stage time in seconds. */
 export const isRunTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 30 && v < 3600;
 
-export interface WeeklyEntry {
+interface WeeklyEntry {
   name: string;
   time: number;
 }

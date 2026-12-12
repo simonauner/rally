@@ -218,9 +218,9 @@ type Pick = (
   opts?: PickOptions,
 ) => Promise<CarModel | null>;
 /** Opens the turntable with the car and its damage. */
-export type ShowCar = (model: CarModel, damage: CarDamage) => Showroom;
+type ShowCar = (model: CarModel, damage: CarDamage) => Showroom;
 /** Shows a backdrop in the stage's theme behind the menu; null goes back to the main menu's bend. */
-export type Scenery = (stage: StageDef | null, weather?: Weather) => void;
+type Scenery = (stage: StageDef | null, weather?: Weather) => void;
 
 /** The denied text shown in the row when the money doesn't reach. */
 const poor = (price: number) => t(`Du har inte råd: det kostar ${formatMoney(price)}.`, `You can't afford it: it costs ${formatMoney(price)}.`);
@@ -246,7 +246,7 @@ const buyMessage = (
       : "";
 
 /** What to drive: car, stage, (for championships) the progress, and the weather and tyres. */
-export interface Launch {
+interface Launch {
   model: CarModel;
   stage: StageDef;
   championship: ChampionshipProgress | null;

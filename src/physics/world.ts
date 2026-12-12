@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import type { SurfaceId } from './surfaces';
 import type { Weather } from './weather';
 
-export interface Box {
+interface Box {
   minX: number;
   minY: number;
   minZ: number;
