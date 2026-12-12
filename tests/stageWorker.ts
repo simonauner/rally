@@ -53,7 +53,7 @@ function checkStage(def: StageDef): StageCheck[] {
       for (let b = -40; b <= 40; b += 4) {
         const x = stage.xs[i]! + a;
         const z = stage.zs[i]! + b;
-        const hit = stage.project(x, z, STAGE_CORRIDOR);
+        const hit = { ...stage.project(x, z, STAGE_CORRIDOR) }; // a copy: heightAt reuses the object
         if (hit.d > STAGE_CORRIDOR - 2) continue;
         if (stage.railways.some((r) => Math.hypot(x - r.x, z - r.z) < 40)) continue; // a railway bridge's abutments and cutting are walls
         const h = stage.heightAt(x, z);

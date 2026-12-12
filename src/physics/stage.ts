@@ -240,6 +240,8 @@ const CLEAR_CELL = 64;
 export const STAGE_CORRIDOR = 45;
 /** The coarse scenery inside the corridor sinks this far, so it passes under the corridor's edge without poking through. */
 const RING_SINK = 2.5;
+/** Where a crossing road has come down (or up) from the stage's height to the real ground (m beyond the stage's road edge). */
+const FINE_SPUR_TO = 9;
 /** The steepest the road leans across on fine ground (m per m), and how far beyond its edge that ground eases in (m). */
 const FINE_TILT_MAX = 0.05;
 const FINE_EDGE = 1.5;
@@ -1014,8 +1016,8 @@ export class Stage extends World {
       const y = this.fineGround!.at(x + ez * move, z - ex * move, stageS);
       const lifted = y + at(this.fineLift!) * near;
       const ground = Number.isNaN(y) ? real! : lifted + (real! - lifted) * smooth(stageHw + 5.5, stageHw + 8.5, stageD);
-      // On the stage's road the tilted plane; a crossing road keeps its height from above.
-      const road = d < stageD ? h : nearY + at(this.fineTilt!) * stageSide * stageD;
+      // On the stage's road the tilted plane; a crossing road leaves it for the real ground, which its sides then meet.
+      const road = d < stageD ? roadY + (real! - roadY) * smooth(stageHw + 1.5, stageHw + FINE_SPUR_TO, stageD) : nearY + at(this.fineTilt!) * stageSide * stageD;
       h += (road + (ground - road) * smooth(hw, hw + FINE_EDGE, d) - h) * fineW;
     }
     if (area) {
