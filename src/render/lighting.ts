@@ -123,14 +123,16 @@ export class Headlights {
   /** Faint light thrown back onto the car by the lit snow around it, so the body isn't a black silhouette. */
   private bounce = new THREE.PointLight(0xd8e0ff, 0, 7, 2);
   /** The roof light bar's wide beam, out over the road edges and twice as far as the headlights; off without a bar. */
-  private bar = new THREE.SpotLight(0xf4f6ff, 0, BAR_REACH, 0.75, 0.5, 1);
+  private bar = new THREE.SpotLight(0xf4f6ff, 0, BAR_REACH, 0.75, 0.5, 0.6);
 
   constructor() {
     this.spots = LAMP_POS.map(([x, y, z]) => {
-      const s = new THREE.SpotLight(0xfff2d0, 0, 120, 0.4, 0.6, 1);
+      // Soft all the way out, so the beam has no edge: full along the road, fading over the verges and up in the trees.
+      // Fades slowly with distance, or the snow at the bonnet burns out before the road ahead is lit.
+      const s = new THREE.SpotLight(0xfff2d0, 0, 120, 0.8, 1, 0.6);
       s.position.set(x, y, z);
-      // Slightly down and a touch outward, so the road edges show in corners.
-      s.target.position.set(x * 3, y - 0.8, z + 30);
+      // A little up and outward: the snow next to the car gets less of it, the trees and the road's edges in corners more.
+      s.target.position.set(x * 5, y + 2, z + 30);
       this.group.add(s, s.target);
       return s;
     });
@@ -146,11 +148,11 @@ export class Headlights {
     this.group.quaternion.copy(car.quat);
     this.spots.forEach((s, i) => {
       const dmg = car.lamps[i]!;
-      s.intensity = dmg >= LAMP_BROKEN ? 0 : 12 * (1 - 0.6 * dmg);
+      s.intensity = dmg >= LAMP_BROKEN ? 0 : 5.5 * (1 - 0.6 * dmg);
     });
-    this.bounce.intensity = (0.5 * (this.spots[0]!.intensity + this.spots[1]!.intensity)) / 50;
+    this.bounce.intensity = (0.5 * (this.spots[0]!.intensity + this.spots[1]!.intensity)) / 23;
     const roof = car.damage.roof;
     this.bar.position.set(0, car.params.body.topY + 0.1, 0.3);
-    this.bar.intensity = !car.params.lightBar || roof >= LAMP_BROKEN ? 0 : 32 * (1 - 0.6 * roof);
+    this.bar.intensity = !car.params.lightBar || roof >= LAMP_BROKEN ? 0 : 6.5 * (1 - 0.6 * roof);
   }
 }
