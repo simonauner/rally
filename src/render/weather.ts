@@ -29,7 +29,7 @@ export const wetness = uniform(0);
 /** 1 in thaw: the wet snow on the road turns to grey slush. */
 export const slush = uniform(0);
 
-/** How much of the sun comes through the weather, 0–1: without it the snowbanks have no blue side in shadow. */
+/** How much of the sun there is, 0–1, by the weather and the time of day: without it the snowbanks have no blue side in shadow. */
 export const sunlit = uniform(1);
 
 /** Greys out the sky and pulls in the fog; called after applyLight. */
@@ -40,7 +40,8 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
   gradeTint.value.multiply(new THREE.Color(look.grade[0], look.grade[1], look.grade[2]));
   gradeSaturation.value *= look.grade[3];
   sunStrength.value *= look.rays;
-  sunlit.value = look.sun;
+  // At night the sun is off but for a trace of moonlight.
+  sunlit.value = sun.intensity < 0.1 ? 0 : look.sun;
   if (!look.fog) return;
   const sky = (scene.background as THREE.Color).clone();
   // Same lightness, less colour: an overcast day turns grey and an overcast night stays dark.
