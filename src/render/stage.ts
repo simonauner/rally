@@ -1043,8 +1043,9 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
       const z = p.z + lz * o;
       row.x.push(x);
       row.z.push(z);
-      // The plough leaves the bank in lumps (drawn only; the physics has it smooth).
-      const lumps = winter && b > 0 && !row.bridge ? BANK_LUMPS * cellNoise(Math.round(s / FINE_ROW), Math.round(b * 2) * side) * smooth(0.3, 0.9, b) * (1 - smooth(2, 3, b)) : 0;
+      // The plough leaves the bank in lumps (drawn only; the physics has it smooth). One noise per whole metre, as poseAt:
+      // every fourth row lies on the one before it, and with a height of its own it would leave a gap between them.
+      const lumps = winter && b > 0 && !row.bridge ? BANK_LUMPS * cellNoise(Math.round(s), Math.round(b * 2) * side) * smooth(0.3, 0.9, b) * (1 - smooth(2, 3, b)) : 0;
       row.y.push(stage.heightAt(x, z) + lumps - FINE_SINK * smooth(FINE_HOLE - 1.1, FINE_BAND, Math.max(b, 0)) - (row.bridge && b > DECK_EDGE ? 0.5 : 0));
     }
     // The far lip on each side: from the lowest point within FINE_LIP m, out to where the ground levels out. Column m
