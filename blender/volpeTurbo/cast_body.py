@@ -933,11 +933,11 @@ made += panel(whole, seams, 'body_tailgate', 'glass', GATE_VIEW,
               ['gate_glass_low', 'gate_glass_side', 'gate_glass_top', [(0.0, -0.42), (0.0, -1.10)]], mirror=True,
               rolled=False, order=3, limit=200)
 # The tail lamps, unrolled round the rear corner: one part in two colours, an amber band across a red lens, as
-# the source's colours have it.
+# the source's colours have it. Only the red below the band lights up, as on the photographs.
 lower, upper = [(0.50, 0.17), (0.74, 0.17)], [(0.50, 0.26), (0.74, 0.26)]
 for colour, round_it in (('tail', ['lamp_low', '-lamp_outer', lower[::-1], '-lamp_in']),
                          ('amber', [lower, '-lamp_outer', upper[::-1], '-lamp_in']),
-                         ('tail', [upper, '-lamp_outer', '-lamp_top', '-lamp_in'])):
+                         ('reflector', [upper, '-lamp_outer', '-lamp_top', '-lamp_in'])):
     made += panel(shell, seams, 'taillight', colour, REAR_VIEW, round_it, pair=True, rolled=False, joins=False,
                   limit=60)
 # A side skirt, seen from the side: from the gap under the doors down to 7 mm above the body's lower edge, between
