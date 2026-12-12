@@ -492,7 +492,8 @@ async function main() {
   const fog = scene.fog as THREE.Fog;
   if (lightBar && light.headlights) fog.far = Math.max(fog.far, BAR_REACH + 20);
   applyWeather(scene, hemi, sun, weather);
-  const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather) : null;
+  const glitter = stage.def.winter && light.headlights && weather === 'clear';
+  const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather) : glitter ? new Precipitation('glitter') : null;
   if (precipitation) scene.add(precipitation.mesh);
   // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
   const lightning = weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;

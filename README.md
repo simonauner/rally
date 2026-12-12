@@ -165,7 +165,8 @@ is braked hard and takes mild damage. Stages at dusk, dawn and night (`light` on
 the stage) are driven with the car's headlights. A hard frontal hit breaks the lamp on that side,
 and a broken lamp gives no light (`Car.lamps`). The tail lights are always on and brighter when
 braking; with the headlights on they also cast a red glow on the ground behind the car (much stronger
-under braking), and the lit snow throws a faint light back onto the body. In the dark the lamps' lenses
+under braking), and the lit snow throws a faint light back onto the body. On a dry winter night grains of snow
+glitter in the beams and become streaks with speed (`glitter` in `src/render/weather.ts`). In the dark the lamps' lenses
 bloom (only emissive surfaces, through an MRT pass; `bloom` in `LIGHTS`, none by day). In Fri körning you first choose a championship and then a stage.
 The long championships' stages are whole special stages with all the parts in one run (`FULL_STAGES` in
 `src/physics/stage.ts`, named after the first and last part, e.g. Åsjön–Trollberget, 25.6 km); Fri körning and

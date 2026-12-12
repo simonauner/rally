@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { uniform } from 'three/tsl';
+import { uniform, vec3 } from 'three/tsl';
 import type { Weather } from '../physics/weather';
 import { lite } from '../quality';
 import { gradeSaturation, gradeTint, skyTone } from './lighting';
@@ -61,7 +61,25 @@ const BOX = 36;
 const HALF_H = 12;
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** Rain or snowfall in a box around the camera; drops that fall out of the box start over at the top. */
+/** Lit as if facing the camera, and added to the picture, so a grain the lamps miss is unseen instead of a black speck. */
+function glitter() {
+  const mat = new THREE.MeshLambertNodeMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  mat.normalNode = vec3(0, 0, 1);
+  return mat;
+}
+
+/**
+ * What falls: how many, the drop's speed down (m/s), how much it stretches per m/s the camera moves (0: it is already
+ * a streak), and its look. Glitter is the snow grains in the air of a dry winter night, too small to show outside the
+ * headlights: the only ones lit by the lamps.
+ */
+const FALLING = {
+  rain: { count: 2600, fall: 11, stretch: 0, geo: () => new THREE.BoxGeometry(0.015, 0.55, 0.015), mat: () => new THREE.MeshBasicMaterial({ color: 0xaab6c4, transparent: true, opacity: 0.55 }) },
+  snowfall: { count: 3200, fall: 1.3, stretch: 0.05, geo: () => new THREE.IcosahedronGeometry(0.05, 0), mat: () => new THREE.MeshBasicMaterial({ color: 0xffffff }) },
+  glitter: { count: 3200, fall: 0.3, stretch: 1, geo: () => new THREE.OctahedronGeometry(0.01, 0), mat: glitter },
+};
+
+/** Rain, snowfall or glitter in a box around the camera; drops that fall out of the box start over at the top. */
 export class Precipitation {
   readonly mesh: THREE.InstancedMesh;
   private pos: Float32Array;
@@ -73,13 +91,11 @@ export class Precipitation {
   private dir = new THREE.Vector3();
   private last: THREE.Vector3 | null = null;
 
-  constructor(private kind: 'rain' | 'snowfall') {
-    const rain = kind === 'rain';
-    const count = (rain ? 2600 : 3200) / (lite ? 2 : 1);
-    const geo = rain ? new THREE.BoxGeometry(0.015, 0.55, 0.015) : new THREE.IcosahedronGeometry(0.05, 0);
+  constructor(private kind: keyof typeof FALLING) {
+    const { geo, mat } = FALLING[kind];
+    const count = FALLING[kind].count / (lite ? 2 : 1);
     // Without a toon material the particles avoid the cel-shading outlines.
-    const mat = new THREE.MeshBasicMaterial({ color: rain ? 0xaab6c4 : 0xffffff, transparent: rain, opacity: rain ? 0.55 : 1 });
-    this.mesh = new THREE.InstancedMesh(geo, mat, count);
+    this.mesh = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(geo(), mat(), count);
     this.mesh.frustumCulled = false;
     this.pos = new Float32Array(count * 3);
     this.phase = new Float32Array(count);
@@ -93,14 +109,14 @@ export class Precipitation {
 
   update(dt: number, camera: THREE.Vector3, time: number) {
     const rain = this.kind === 'rain';
-    const fall = rain ? 11 : 1.3;
+    const { fall, stretch } = FALLING[this.kind];
     // Streaks lie along the particle's velocity as the moving camera sees it.
     if (dt > 0) {
       this.dir.subVectors(camera, this.last ?? camera).divideScalar(dt);
       // Faster than any car means the camera cut or was moved, not that it drove there.
       if (this.dir.length() > 100) this.dir.set(0, 0, 0);
       // Flakes are round when the camera stands still and stretch with its speed, to about half a raindrop's length.
-      if (!rain) this.s.y = 1 + this.dir.length() * 0.05;
+      this.s.y = 1 + this.dir.length() * stretch;
       this.dir.y += fall;
       this.q.setFromUnitVectors(UP, this.dir.normalize());
       (this.last ??= new THREE.Vector3()).copy(camera);
