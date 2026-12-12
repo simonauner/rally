@@ -1,7 +1,7 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
 import { applyUpgrades, buyCar, CAR_PRICES, buyPaint, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
-import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, unlockSteps, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, championshipTargets, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
+import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, carUnlockHint, unlockSteps, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, tierUnlocked, unlockHint, withWin, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
 import { CARS, kvarn240, henryTurbo4x4, kaze18r } from '../src/physics/params';
@@ -109,9 +109,8 @@ const CAR = 'Kvarn 240 GL';
 // 5. Championships: thresholds, prizes, repairs and progress.
 {
   const def = CHAMPIONSHIPS[0]!;
-  const legsExist = CHAMPIONSHIPS.every((c) => c.legs.every((name) => !!stageByName(name)) && !!championshipTargets(c));
-  const targets = championshipTargets(def);
-  check('championship: stages and thresholds', legsExist && !!targets && targets[0] === def.legs.reduce((sum, leg) => sum + STAGE_TARGETS[leg]![0], 0) && def.legs.length === 4 && STAGES.every((s) => CHAMPIONSHIPS.some((c) => c.legs.includes(s.name))), `${CHAMPIONSHIPS.length} championships, ${def.legs.join(' + ')}: gold under ${targets?.[0]} s`);
+  const legsExist = CHAMPIONSHIPS.every((c) => c.legs.every((name) => !!stageByName(name) && !!STAGE_TARGETS[name]));
+  check('championship: stages and thresholds', legsExist && def.legs.length === 4 && STAGES.every((s) => CHAMPIONSHIPS.some((c) => c.legs.includes(s.name))), `${CHAMPIONSHIPS.length} championships, ${def.legs.join(' + ')}`);
   const prizes = [1, 2, 3, 4].map((place) => championshipPrize(def, place, 'medium'));
   check('championship: prize money', prizes.map((p) => p.medal).join() === 'guld,silver,brons,' && prizes[0]!.prize > prizes[1]!.prize && prizes[2]!.prize > prizes[3]!.prize && prizes[0]!.prize % 500 === 0, prizes.map((p) => `${p.medal ?? 'finish'} ${p.prize}`).join(', '));
   const byDifficulty = (['easy', 'medium', 'hard'] as const).map((d) => championshipPrize(def, 1, d).prize);
@@ -513,10 +512,8 @@ const CAR = 'Kvarn 240 GL';
   const slow2 = prizeFor('Grinsbol', g1 - 2, 2);
   const gold2 = prizeFor('Grinsbol', Math.round(g1 * 0.92) - 1, 2);
   check('class 2: thresholds and prizes', gold1.medal === 'guld' && slow2.medal === 'silver' && gold2.medal === 'guld' && gold2.prize === MEDALS[0].prize * 2 && championshipPrize(tier2[0]!, 1, 'medium').prize === championshipPrize({ ...tier2[0]!, tier: 1 }, 1, 'medium').prize * 2, `${g1 - 2} s: class 1 ${gold1.medal}, class 2 ${slow2.medal}; ${Math.round(g1 * 0.92) - 1} s class 2 ${gold2.medal} ${gold2.prize} kr`);
-  // The same stages in class 1 thresholds: the sum of the gold times.
-  const t1 = tier2[0]!.legs.reduce((sum, leg) => sum + STAGE_TARGETS[leg]![0], 0);
-  const t2 = championshipTargets(tier2[0]!)![0];
-  check('class 2: faster field', tier2.every((c) => !!championshipTargets(c)) && t2 < t1 && Math.min(...newProgress(tier2[0]!, T2, 1).rivals!.map((v) => v.pace)) < 0.95, `gold ${t1} s vs ${t2} s`);
+  const fastest = Math.min(...newProgress(tier2[0]!, T2, 1).rivals!.map((v) => v.pace));
+  check('class 2: faster field', fastest < 0.95, `fastest rival's pace ${fastest.toFixed(3)}`);
 }
 
 {

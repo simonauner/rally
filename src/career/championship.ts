@@ -8,7 +8,7 @@ import { devUnlock } from '../dev';
 import type { CareerState } from '../account/protocol';
 import { t, tn } from '../i18n';
 import type { DamageState } from '../physics/car';
-import { CAR_PRICES, STAGE_TARGETS, TIER_PACE, TIER_PRIZE, tierOf, type Tier } from './career';
+import { CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, type Tier } from './career';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
@@ -391,13 +391,6 @@ export const championshipMedals = (def: ChampionshipDef, difficulty: Difficulty,
   }));
 
 export const championshipById = (id: string) => CHAMPIONSHIPS.find((c) => c.id === id) ?? null;
-
-/** Medal thresholds for the total time: the sum of the stages' thresholds. */
-export function championshipTargets(def: ChampionshipDef): [number, number, number] | null {
-  const all = def.legs.map((name) => STAGE_TARGETS[name]);
-  if (all.some((t) => !t)) return null;
-  return [0, 1, 2].map((i) => Math.round(all.reduce((sum, t) => sum + t![i]!, 0) * TIER_PACE[def.tier])) as [number, number, number];
-}
 
 /** The prize money by championship position (1 = win); `won` if already won on this difficulty. */
 export function championshipPrize(def: ChampionshipDef, place: number, difficulty: Difficulty, won = false): { medal: string | null; prize: number } {
