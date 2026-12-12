@@ -256,30 +256,32 @@ const PALETTE: Record<string, THREE.Color> = {
   red: new THREE.Color(0xc8141c), // a red trim line that is not a lamp, such as the stripe in a bumper
 };
 
-/** A car's toon material whose windows (`glass`) mirror the sky. */
+/** A car's toon material whose windows (`glass`) mirror the sky, and its `paint` more faintly; `coat` is how much of the gloss the dirt has left (0–1). */
 class GlazedMaterial extends THREE.MeshToonNodeMaterial {
-  constructor(private readonly glass: THREE.Node<'bool'>) {
+  constructor(private readonly glass: THREE.Node<'bool'>, private readonly paint: THREE.Node<'bool'>, public coat: THREE.Node<'float'>) {
     super();
   }
 
   // Not emissive, which would make the windows bloom like the lamps.
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
-    // A pane with two surfaces (F0 = 0.04 each): dark looking straight at it, nearly a mirror along it.
-    const fresnel = schlick(0.08);
-    // Two flat tones with hard edges, as in the pools on a wet road (stage.ts): the sky over a ragged treeline, under
-    // which the glass stays dark, half mirrored nearest the trees.
+    // Two flat tones, as in the pools on a wet road (stage.ts): the sky over a ragged treeline, under which the surface
+    // keeps its own colour, half mirrored nearest the trees. `blur` softens their edges.
     const height = reflectVector.y.add(mx_noise_float(reflectVector.mul(vec3(5, 1, 5))).mul(0.25));
-    const sky = smoothstep(0.4, 0.42, height).add(smoothstep(0.75, 0.77, height)).mul(0.5).mul(fresnel);
-    return super.setupOutput(builder, vec4(mix(outputNode.rgb, skyTone, select(this.glass, sky, 0)), outputNode.a));
+    const sky = (blur: number) => smoothstep(0.41 - blur, 0.41 + blur, height).add(smoothstep(0.76 - blur, 0.76 + blur, height)).mul(0.5);
+    // A pane with two surfaces (F0 = 0.04 each): dark looking straight at it, nearly a mirror along it.
+    const pane = sky(0.01).mul(schlick(0.08));
+    // Lacquer is blurrier and never a full mirror, but its bright colour needs more looking straight at it to show at all.
+    const lacquer = sky(0.08).mul(schlick(0.25)).mul(0.8).mul(this.coat);
+    return super.setupOutput(builder, vec4(mix(outputNode.rgb, skyTone, select(this.glass, pane, select(this.paint, lacquer, 0))), outputNode.a));
   }
 }
 
 /**
  * Material for a part of a Blender model: the colour from the vertex's material, the paint (with decals on the body)
  * and the seams in the paint colour. The headlights and tail lights glow with `lamp` and `tail`. `face` recolours one
- * material, such as a rim's.
+ * material, such as a rim's. The whole car's paint goes matt with dust as the dirt grows.
  */
-function modelMaterial(data: ModelData, paint: THREE.Color, lamp: THREE.Node<'float'>, tail: FloatUniform, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color]) {
+function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, lamp: THREE.Node<'float'>, tail: FloatUniform, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color]) {
   const m = attribute('mat', 'float');
   const is = (name: string) => abs(m.sub(data.materials.indexOf(name))).lessThan(0.5);
   const colorOf = (name: string): THREE.Node<'color'> => {
@@ -290,7 +292,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, lamp: THREE.Node<'fl
     if (!c) throw new Error(`Unknown material in the car model: ${name}`);
     return color(c);
   };
-  const mat = new GlazedMaterial(is('glass'));
+  const mat = new GlazedMaterial(is('glass'), is('paint'), dirt.level.mul(0.7).oneMinus());
   mat.colorNode = data.materials.reduce<THREE.Node<'color'>>((acc, name) => select(is(name), colorOf(name), acc), color(BLACK));
   // A bright tail light burns out towards a hot orange-red in the middle, like an overexposed lamp at night.
   const tailCore = vec3(1, 0.3, 0.2).mul(max(tail.sub(2), 0).mul(0.2));
@@ -311,12 +313,15 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   const side = abs(p.x).greaterThan(0.7).and(p.y.lessThan(b.belt));
   const roof = p.y.greaterThan(b.roof - 0.04);
   const painted = roofDecals(bodyDecals(color(paint), p, side, b, decals, paint), p.x, p.z, roof, b, decals, paint);
-  const panelMaterial = modelMaterial(data, paint, select(p.x.greaterThan(0), lampGlow[0], lampGlow[1]), tailGlow, painted);
+  const panelMaterial = modelMaterial(data, paint, dirt, select(p.x.greaterThan(0), lampGlow[0], lampGlow[1]), tailGlow, painted);
   // The lowest panel's bottom, set once the panels are built.
   const bottom = uniform(0);
   // Up from the sills to the belt line, higher towards the back where the wheels throw most.
   const rear = p.z.div(-b.tail).clamp(0, 1).mul(0.15);
-  panelMaterial.colorNode = dirty(panelMaterial.colorNode!, p, p.y.sub(bottom).div(bottom.negate().add(b.belt).mul(1.1)).sub(rear), dirt);
+  const soiled = soil(p, p.y.sub(bottom).div(bottom.negate().add(b.belt).mul(1.1)).sub(rear), dirt);
+  panelMaterial.colorNode = color(mix(panelMaterial.colorNode as THREE.Node<'color'>, dirt.color, soiled));
+  // Even the thin film takes most of the gloss.
+  panelMaterial.coat = panelMaterial.coat.mul(soiled.mul(2).oneMinus().max(0));
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
   // shell (a model without a floor or panel insides).
   panelMaterial.shadowSide = THREE.DoubleSide;
@@ -341,7 +346,7 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
       // Flat faces: the rim's sharp edges shouldn't be rounded off by smooth normals.
       const flat = g.toNonIndexed();
       flat.computeVertexNormals();
-      rim = new THREE.Mesh(flat, modelMaterial(data, paint, lampGlow[0], tailGlow, undefined, rims && [rimFace(data, g), rims]));
+      rim = new THREE.Mesh(flat, modelMaterial(data, paint, dirt, lampGlow[0], tailGlow, undefined, rims && [rimFace(data, g), rims]));
       rim.castShadow = true;
       continue;
     }
@@ -353,14 +358,14 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
       panels.push(panel);
       continue;
     }
-    const material = modelMaterial(data, paint, lampGlow[part.at[0] > 0 ? 0 : 1], tailGlow);
+    const material = modelMaterial(data, paint, dirt, lampGlow[part.at[0] > 0 ? 0 : 1], tailGlow);
     if (name === 'wheel') {
-      const rimMaterial = modelMaterial(data, paint, lampGlow[0], tailGlow, undefined, rims && [rimFace(data, g), rims]);
+      const rimMaterial = modelMaterial(data, paint, dirt, lampGlow[0], tailGlow, undefined, rims && [rimFace(data, g), rims]);
       // In from the rim's lip to the hub, with a finer edge than on the body; the tyre stays clean.
       const tyre = abs(attribute('mat', 'float').sub(data.materials.indexOf('rubber'))).lessThan(0.5);
       const inward = p.yz.length().div(rimRadius(data, g)).oneMinus();
       const clean = rimMaterial.colorNode as THREE.Node<'color'>;
-      rimMaterial.colorNode = select(tyre, clean, dirty(clean, p.mul(4), inward, dirt));
+      rimMaterial.colorNode = select(tyre, clean, color(mix(clean, dirt.color, soil(p.mul(4), inward, dirt))));
       wheel = new THREE.Mesh(g, rimMaterial);
       wheel.castShadow = true;
       continue;
@@ -385,15 +390,15 @@ interface Dirt {
 }
 
 /**
- * `under` with the dirt on it, in two flat tones as the rest is shaded: a thick crust where `way` (0–1 along the dirt's
+ * How much the dirt covers (0–1), in two flat tones as the rest is shaded: a thick crust where `way` (0–1 along the dirt's
  * way) is low and a thinner film further on, with ragged edges.
  */
-function dirty(under: THREE.Node, p: THREE.Node<'vec3'>, way: THREE.Node<'float'>, dirt: Dirt): THREE.Node<'color'> {
+function soil(p: THREE.Node<'vec3'>, way: THREE.Node<'float'>, dirt: Dirt): THREE.Node<'float'> {
   const y = way.add(mx_noise_float(p.mul(5)).mul(0.08));
   const edge = (h: THREE.Node<'float'>) => smoothstep(h.add(0.01), h.sub(0.01), y);
   const crust = edge(dirt.level.mul(0.45)).mul(0.5);
   const film = edge(dirt.level.mul(0.9)).mul(0.35);
-  return color(mix(under as THREE.Node<'color'>, dirt.color, crust.add(film).mul(select(dirt.level.greaterThan(0.01), 1, 0))));
+  return crust.add(film).mul(select(dirt.level.greaterThan(0.01), 1, 0));
 }
 
 /** How far out from the hub the rim reaches: the wheel's outermost vertex that is not the tyre's. */
