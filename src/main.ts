@@ -40,7 +40,7 @@ import type { BoardGhost } from './account/protocol';
 import { ghostChoice, submitRun, takeLeads, weeklyLeadLost, type Submitted } from './board';
 import { boardKey } from './career/board';
 import { BOARD_RESULT_PENDING, showBoardResult, toastLostLeads } from './boardMenu';
-import { forcedLightning, forcedWeather, isTyre, mountLightBar, pickTyre } from './tyreMenu';
+import { forcedFogKind, forcedLightning, forcedWeather, isTyre, mountLightBar, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
 import { aheadOnRoad, championshipById, legWeather, type CarDamage, type ChampionshipProgress } from './career/championship';
 import { GhostRecorder, sampleGhost } from './physics/ghost';
@@ -63,10 +63,10 @@ import { stageSteps, tileCuller } from './render/stage';
 import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS, sunwardSky } from './render/lighting';
 import { toonOutlines } from './render/outline';
 import { placeSun, withSun } from './render/sunRays';
-import { applyWeather, Precipitation } from './render/weather';
+import { applyWeather, followFog, Precipitation } from './render/weather';
 import { serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
-import { rollWeather, type Weather } from './physics/weather';
+import { fogLayer, rollWeather, type Weather } from './physics/weather';
 import { lite } from './quality';
 
 // Caches the hashed build assets across deploys (public/sw.js). Not in dev, where files have no hashes.
@@ -493,7 +493,11 @@ async function main() {
   // The dark hides what the light bar reaches, so the fog must not; before applyWeather, so rain and fog still close in.
   const fog = scene.fog as THREE.Fog;
   if (lightBar && light.headlights) fog.far = Math.max(fog.far, BAR_REACH + 20);
-  applyWeather(scene, hemi, sun, weather);
+  // Half of foggy stages have the fog thicker in the dips (40–60 % of the road), and three dawns in ten have mist in
+  // the dips (20–40 %) whatever the weather.
+  const dips = forcedFogKind() ?? (weather === 'fog' ? Math.random() < 0.5 : stage.def.light === 'dawn' && Math.random() < 0.3);
+  const layer = dips ? fogLayer(stage.ys, weather === 'fog' ? 0.4 + 0.2 * Math.random() : 0.2 + 0.2 * Math.random()) : undefined;
+  applyWeather(scene, hemi, sun, weather, layer);
   const glitter = stage.def.winter && light.headlights && weather === 'clear';
   const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather) : glitter ? new Precipitation('glitter') : null;
   if (precipitation) scene.add(precipitation.mesh);
@@ -1269,6 +1273,7 @@ async function main() {
     if (along < lastAlong - stage.length / 2) caller.seek(along);
     lastAlong = along;
     lightning?.update(frameDt, along);
+    if (layer) followFog(layer, along);
     if (input.throttle > 0 && !counting) rolling = true;
     const called = rolling ? caller.update(along, car.speed) : [];
     if (called.length && !sound.muted) codriver.say(called);

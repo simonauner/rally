@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, dot, fog, mix, normalView, positionLocal, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, uniform, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, dot, fog, max, mix, normalView, positionLocal, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, select, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
@@ -52,6 +52,26 @@ export const sunDirection = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderG
 const sunwardColor = uniform(new THREE.Color()).setGroup(renderGroup);
 export const sunwardAmount = uniform(0).setGroup(renderGroup);
 
+/** Under this, a fog that lies in the dips, thick as `fogLayerNear`/`fogLayerFar` inside it. Set by applyWeather. */
+export const NO_FOG_LAYER = -1e6;
+export const fogLevel = uniform(NO_FOG_LAYER).setGroup(renderGroup);
+export const fogLayerNear = uniform(1).setGroup(renderGroup);
+export const fogLayerFar = uniform(2).setGroup(renderGroup);
+/** How soft the layer's edge is, in metres. */
+const FOG_EDGE = 4;
+
+/** How thick the layered fog is between the camera and here: from the share of that line which lies in the layer. */
+function layeredFog(): THREE.Node<'float'> {
+  // How far into the layer a height is, 0–1 across its soft edge; along the line it changes linearly, so its mean is exact.
+  const into = (y: THREE.Node<'float'>) => fogLevel.sub(y).div(FOG_EDGE).add(0.5);
+  const integral = (u: THREE.Node<'float'>) => u.clamp(0, 1).pow(2).mul(0.5).add(u.sub(1).max(0));
+  const a = into(cameraPosition.y);
+  const b = into(positionWorld.y);
+  const d = b.sub(a);
+  const share = select(d.abs().lessThan(1e-3), b.clamp(0, 1), integral(b).sub(integral(a)).div(d));
+  return smoothstep(fogLayerNear, fogLayerFar, positionWorld.distance(cameraPosition).mul(share));
+}
+
 /** Draws `scene`'s sky, and the fog in the same colours, warmer towards a low sun. Call once; the light and weather set the rest. */
 export function sunwardSky(scene: THREE.Scene) {
   // A wide lobe round the sun, lower than it is broad, as the warm light lies along the horizon.
@@ -62,7 +82,7 @@ export function sunwardSky(scene: THREE.Scene) {
   // The sky is drawn on a sphere round the origin, whatever the camera's place.
   scene.backgroundNode = sky(positionLocal.normalize());
   const reach = (end: 'near' | 'far') => uniform(1).setGroup(renderGroup).onRenderUpdate(({ scene: s }) => (s?.fog as THREE.Fog | null | undefined)?.[end]);
-  scene.fogNode = fog(sky(positionWorld.sub(cameraPosition).normalize()), rangeFogFactor(reach('near'), reach('far')));
+  scene.fogNode = fog(sky(positionWorld.sub(cameraPosition).normalize()), max(rangeFogFactor(reach('near'), reach('far')), layeredFog()));
 }
 
 /** How much a surface mirrors (Schlick): `f0` looking straight at it, nearly everything along it. */

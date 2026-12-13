@@ -187,7 +187,8 @@ to grey slush, most in the wheel tracks (`WetMaterial` in `src/render/stage.ts`)
 lakes and streams always mirror the sky over a made-up treeline, in winter as black ice with snow drifts and cracks (`WaterMaterial` in `src/render/landmarks.ts`);
 fog and snowfall only shorten the view distance. The tyre menu shows the weather and the grip with the weather included, and
 the championship's opponents drive slower in bad weather. `?vader=mulet|regn|dimma|snöfall|tö` forces
-a weather for debugging. One rainy stage in seven has a thunderstorm with 2–4 lightning flashes; `?vader=åska` forces it.
+a weather for debugging; half of foggy stages have the fog thicker in the dips (below the road's mean height within 300 m) and
+a little thinner above, and three dawns in ten have mist in the dips whatever the weather; `&dimma=sänkor|jämn` forces it, in any weather, or not. One rainy stage in seven has a thunderstorm with 2–4 lightning flashes; `?vader=åska` forces it.
 Before each start you choose tyres; the menu shows the stage's surfaces and weather and preselects the tyre with the
 best average grip in that weather (`bestTyre` in `src/physics/stage.ts`, grip from `gripOf` in `src/physics/weather.ts`):
 

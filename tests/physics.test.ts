@@ -4,7 +4,7 @@ import { arashiTurbo, CARS, corbeauGt, kvarn240, kvarn240Turbo, henryGrpA, ljung
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { applyUpgrades, tierOf, UPGRADES } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
-import { rollWeather, type Weather } from '../src/physics/weather';
+import { fogLayer, rollWeather, type Weather } from '../src/physics/weather';
 import { bestTyre, CORRIDOR_WALL, FULL_STAGES, hazardSize, isMeadow, surfaceShares, START_S, Stage, STAGE_ASJON, STAGES, type Hazard } from '../src/physics/stage';
 import { lightAt } from '../src/physics/lightAt';
 import { STAGE_MYRKULLA, STAGE_SKOGSBERG } from './stages';
@@ -1397,6 +1397,17 @@ for (const { make } of CARS) {
   const dusk = rolls({ ...STAGE_ASJON, light: 'dusk' });
   check('weather: overcast on winter days only', share(winter, 'overcast') > 0.2 && share(winter, 'clear') > 0.2 && share(dusk, 'overcast') === 0 && share(summer, 'overcast') === 0 && brakeDist('overcast') === dry, `${(share(winter, 'overcast') * 100).toFixed(0)} % overcast, ${(share(winter, 'clear') * 100).toFixed(0)} % clear`);
   check('weather: usually dry', ok, `summer: dry ${(share(summer, 'clear') * 100).toFixed(0)} %, rain ${(share(summer, 'rain') * 100).toFixed(0)} %, fog ${(share(summer, 'fog') * 100).toFixed(0)} % · winter: snowfall ${(share(winter, 'snowfall') * 100).toFixed(0)} %, thaw ${(share(winter, 'thaw') * 100).toFixed(0)} %`);
+}
+
+{
+  // A road that climbs 100 m over 4 km with a 10 m dip every 400 m: the fog follows the dips, not the low end.
+  const heights = Array.from({ length: 4001 }, (_, s) => s / 40 + 5 * Math.cos((s / 400) * 2 * Math.PI));
+  const dips = fogLayer(heights, 0.375);
+  const fogged = (s: number) => dips.level(s) > heights[s]!;
+  const share = heights.filter((_, s) => fogged(s)).length / heights.length;
+  // A dip at 1000 and 3000 m, a crest 200 m on.
+  const ok = [1000, 3000].every((at) => fogged(at) && !fogged(at + 200));
+  check('weather: fog lies in every dip', ok && Math.abs(share - 0.375) < 0.03, `${(share * 100).toFixed(0)} % of the road in the dips' fog`);
 }
 
 {

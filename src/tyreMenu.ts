@@ -18,6 +18,10 @@ export const forcedWeather = () =>
 /** ?vader=åska forces rain with lightning, for debugging. */
 export const forcedLightning = () => new URLSearchParams(location.search).get('vader') === 'åska';
 
+const FOG_KINDS: Record<string, boolean> = { jämn: false, sänkor: true };
+/** &dimma=sänkor forces fog or mist in the dips, in any weather, and jämn none, for debugging. */
+export const forcedFogKind = () => FOG_KINDS[new URLSearchParams(location.search).get('dimma') ?? ''];
+
 /** What each tyre is for, in a line under it in the tyre menu. */
 const tyreInfo = (type: TyreType) =>
   ({

@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { uniform, vec3 } from 'three/tsl';
-import type { Weather } from '../physics/weather';
+import type { FogLayer, Weather } from '../physics/weather';
 import { lite } from '../quality';
-import { gradeSaturation, gradeTint, skyTone, sunwardAmount } from './lighting';
+import { fogLayerFar, fogLayerNear, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, sunwardAmount } from './lighting';
 import { sunDisc, sunStrength } from './sunRays';
 
 /**
@@ -21,6 +21,14 @@ const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: n
   thaw: { fog: [40, 250], grey: 0.6, sun: 0.2, hemi: 1.4, grade: [0.95, 0.98, 1.02, 0.75], rays: 0 },
 };
 
+/** Fog with thicker fog in the dips is a little thinner above them. */
+const LIFTED: [number, number] = [10, 120];
+
+/** Moves a layered fog's edge to where the road is `s` m along the stage, each frame. */
+export function followFog(layer: FogLayer, s: number) {
+  fogLevel.value = layer.level(s);
+}
+
 /** The light thrown back up by snow under an overcast sky. */
 const SNOWLIGHT = 0xb9bcc0;
 
@@ -32,8 +40,10 @@ export const slush = uniform(0);
 /** How much of the sun there is, 0–1, by the weather and the time of day: without it the snowbanks have no blue side in shadow. */
 export const sunlit = uniform(1);
 
-/** Greys out the sky and pulls in the fog; called after applyLight. */
-export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, weather: Weather) {
+/** Greys out the sky and pulls in the fog, everywhere and thicker in the dips with `layer`, which also lies in other weathers; called after applyLight. */
+export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, weather: Weather, layer?: FogLayer) {
+  fogLevel.value = layer ? layer.level(0) : NO_FOG_LAYER;
+  [fogLayerNear.value, fogLayerFar.value] = LOOK.fog.fog!;
   wetness.value = weather === 'rain' || weather === 'thaw' ? 1 : 0;
   slush.value = weather === 'thaw' ? 1 : 0;
   const look = LOOK[weather];
@@ -52,7 +62,8 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
   scene.background = sky;
   skyTone.value.copy(sky);
   const fog = scene.fog as THREE.Fog;
-  scene.fog = new THREE.Fog(sky, Math.min(fog.near, look.fog[0]), Math.min(fog.far, look.fog[1]));
+  const [near, far] = weather === 'fog' && layer ? LIFTED : look.fog;
+  scene.fog = new THREE.Fog(sky, Math.min(fog.near, near), Math.min(fog.far, far));
   // The snow on the ground lights what faces down nearly as white as the sky does from above.
   if (weather === 'overcast') hemi.groundColor.setHex(SNOWLIGHT);
   sun.intensity *= look.sun;

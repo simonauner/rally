@@ -39,3 +39,30 @@ export function rollWeather(def: StageDef, r: number): Weather {
   if (def.autumn) return r < 0.25 ? 'rain' : r < 0.4 ? 'fog' : 'clear';
   return r < 0.13 ? 'rain' : r < 0.23 ? 'fog' : 'clear';
 }
+
+/** Fog in the dips, below its edge `level(s)` m high where the road is `s` m along the stage. */
+export interface FogLayer {
+  level: (s: number) => number;
+}
+
+/** How far each way (m) the road's mean height is what a dip lies below. */
+const SURROUNDINGS = 300;
+
+/**
+ * A fog in the dips of a road with a height per metre (Stage.ys): its edge follows the road's mean height around, so it
+ * fills every dip wherever on the stage, with `inFog` (0–1) of the road in it.
+ */
+export function fogLayer(heights: ArrayLike<number>, inFog: number): FogLayer {
+  const n = heights.length;
+  const sum = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) sum[i + 1] = sum[i]! + heights[i]!;
+  const around = (s: number) => {
+    const i = Math.min(n - 1, Math.max(0, Math.round(s)));
+    const a = Math.max(0, i - SURROUNDINGS);
+    const b = Math.min(n - 1, i + SURROUNDINGS);
+    return (sum[b + 1]! - sum[a]!) / (b + 1 - a);
+  };
+  const rise = Float64Array.from(heights, (y, i) => y - around(i)).sort();
+  const edge = rise[Math.floor(inFog * (n - 1))]!;
+  return { level: (s) => around(s) + edge };
+}
