@@ -26,7 +26,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
+from cast import (Source, banded, box, built, collection, crossing, joined, knit, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
@@ -562,13 +562,19 @@ made += panel(deck, seams, 'body_rear', 'paint', REAR_VIEW,
               mirror=True, limit=200)
 # The tail lamps, unrolled round the rear corner: one part in three colours, as the source's texture and the
 # photographs have it: the white reversing lamp at the inner end, red in the middle and the amber indicator
-# round the corner. The lines between them are read off the texture.
+# round the corner. The lines between them are read off the texture. The red is three fields, of which only the
+# middle one is lit; the lines between those are read off two photographs from behind.
 inner, outer = [(0.39, 0.16), (0.39, 0.335)], [(0.695, 0.16), (0.695, 0.335)]
+lit_in, lit_out = [(0.50, 0.16), (0.50, 0.335)], [(0.608, 0.16), (0.608, 0.335)]
 for colour, round_it in (('reverse', ['lamp_low', inner, '-lamp_top', 'lamp_in']),
-                         ('tail', ['lamp_low', outer, '-lamp_top', inner[::-1]]),
+                         ('reflector', ['lamp_low', lit_in, '-lamp_top', inner[::-1]]),
+                         ('tail', ['lamp_low', lit_out, '-lamp_top', lit_in[::-1]]),
+                         ('reflector', ['lamp_low', outer, '-lamp_top', lit_out[::-1]]),
                          ('amber', ['lamp_low', '-lamp_out', '-lamp_top', outer[::-1]])):
     made += panel(deck, seams, 'taillight', colour, REAR_VIEW, round_it, pair=True, rolled=False, joins=False,
                   limit=80)
+for side in 'LR':  # or the lines between the fields show as dark gaps
+    knit(f'taillight_{side}')
 # The grille's band between the bonnet's lip, the wings' front ends and the painted strip under the lamps, seen
 # from the front: its left half, one even black surface (order 2) through the bars, the gaps between them and the
 # lamps' rims, with an opening for each headlamp, whose edge goes 35 mm in to the lens.
