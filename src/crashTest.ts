@@ -10,13 +10,18 @@ import { applyLight, LIGHTS } from './render/lighting';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view');
-const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: new URLSearchParams(location.search).has('webgl') });
+// `?car=Sora&cam=-4,1.6,-5,28` picks the car by part of its name and places the camera (x, y, z and its angle of view), and
+// hides the panel: for before/after pictures of a model, which headless Chrome takes with `?webgl` (--screenshot).
+const params = new URLSearchParams(location.search);
+const [camX = -4, camY = 1.6, camZ = -5, fov = 40] = params.get('cam')?.split(',').map(Number) ?? [];
+if (params.has('cam')) $('panel').style.display = 'none';
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: params.has('webgl') });
 await renderer.init();
 renderer.shadowMap.enabled = true;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-camera.position.set(-4, 1.6, -5);
+const camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 100);
+camera.position.set(camX, camY, camZ);
 const controls = new OrbitControls(camera, canvas);
 controls.target.set(0, 0.4, 0);
 const hemi = new THREE.HemisphereLight();
@@ -44,6 +49,7 @@ addEventListener('resize', resize);
 
 const carSelect = $<HTMLSelectElement>('car');
 carSelect.innerHTML = CARS.map((m, i) => `<option value="${i}">${m.make().name}</option>`).join('');
+carSelect.value = String(Math.max(0, CARS.findIndex((m) => m.make().name.toLowerCase().includes(params.get('car')?.toLowerCase() ?? '\0'))));
 let car: Car;
 let mesh: CarMesh | null = null;
 const show = async () => {
