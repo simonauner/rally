@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Car } from './physics/car';
 import { CARS } from './physics/params';
 import { FlatWorld } from './physics/specs';
+import type { SurfaceId } from './physics/surfaces';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { applyLight, LIGHTS } from './render/lighting';
 
@@ -20,6 +21,9 @@ if (params.has('cam')) $('panel').style.display = 'none';
 // hole in the model, and what closed is seen through the back of a panel. `&hit=x,y,z,dx,dy,dz,Ns;…` hits the car first
 // (car coordinates: where, which way and how hard), for pictures of a crashed car; what comes off is gone in a leak picture.
 const leak = params.get('leak');
+// `&dirt=1.5` covers the car in dry gravel dust as after that much driving (1 is about 2.5 km), `&dirt=1.5,mud,wet` in
+// another surface's dirt.
+const [dirtDepth, dirtSurface = 'gravel', dirtWet] = params.get('dirt')?.split(',') ?? [];
 const hits = (params.get('hit') ?? '').split(';').filter(Boolean).map((hit) => hit.split(',').map(Number));
 const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: params.has('webgl') });
 await renderer.init();
@@ -73,6 +77,7 @@ const show = async () => {
   mesh = new CarMesh(car, model);
   mesh.addTo(holder);
   mesh.setLamps(false, car.lamps, false);
+  if (dirtDepth) mesh.soil(+dirtDepth, dirtSurface as SurfaceId, dirtWet === 'wet');
   mesh.applyDamage(hits.map(([x, y, z, dx, dy, dz, impulse]) => ({ local: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(dx, dy, dz).normalize(), impulse: impulse!, kind: 'object' as const })), leak === null);
   if (leak === 'lined') holder.traverse((part) => [(part as THREE.Mesh).material ?? []].flat().forEach((material) => (material.side = THREE.DoubleSide)));
 };

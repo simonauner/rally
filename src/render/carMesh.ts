@@ -388,7 +388,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
  * off. The auxiliary light pod ('pod…') only if `pod`. A part named '<part>@<trim>' is only on the cars whose body
  * says that `trim`, where it takes the place of the plain '<part>' if the model has one.
  */
-function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, pod: boolean, dirt: Dirt, rims?: THREE.Color) {
+function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, pod: boolean, dirt: Dirt, rims?: THREE.Color) {
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
   const side = abs(p.x).greaterThan(0.7).and(p.y.lessThan(b.belt));
@@ -400,9 +400,11 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
   // Up from the sills to the belt line, higher towards the back where the wheels throw most.
   const rear = p.z.div(-b.tail).clamp(0, 1).mul(0.15);
   const soiled = soil(p, p.y.sub(bottom).div(bottom.negate().add(b.belt).mul(1.1)).sub(rear), dirt);
-  panelMaterial.colorNode = color(mix(panelMaterial.colorNode as THREE.Node<'color'>, dirt.color, soiled));
+  const [blotches, specks] = spatter(p, b, wheelZ, dirt);
+  const filmed = mix(panelMaterial.colorNode as THREE.Node<'color'>, dirt.color, soiled);
+  panelMaterial.colorNode = color(mix(mix(filmed, dirt.color.mul(0.45), specks), dirt.color.mul(0.6), blotches));
   // Even the thin film takes most of the gloss.
-  panelMaterial.coat = panelMaterial.coat.mul(soiled.mul(2).oneMinus().max(0));
+  panelMaterial.coat = panelMaterial.coat.mul(soiled.mul(2).add(blotches).add(specks).oneMinus().max(0));
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
   // shell (a model without a floor or panel insides).
   panelMaterial.shadowSide = THREE.DoubleSide;
@@ -479,6 +481,33 @@ function soil(p: THREE.Node<'vec3'>, way: THREE.Node<'float'>, dirt: Dirt): THRE
   const crust = edge(dirt.level.mul(0.45)).mul(0.5);
   const film = edge(dirt.level.mul(0.9)).mul(0.35);
   return crust.add(film).mul(select(dirt.level.greaterThan(0.01), 1, 0));
+}
+
+/**
+ * Spots of dirt over the film, thicker than it: flung back in a fan from the lower rear corner of each wheel arch and
+ * up the rear bumper. Large blotches and fine specks (each 0–1 opaque) that spread and close up as the dirt grows,
+ * sharp-edged like the loose gravel at the road's edge.
+ */
+function spatter(p: THREE.Node<'vec3'>, b: BodyShape, wheelZ: Range, dirt: Dirt): [THREE.Node<'float'>, THREE.Node<'float'>] {
+  const ragged = mx_noise_float(p.mul(3)).mul(0.06);
+  // A triangle back from (z0, y0), rising slightly and widening, fading out over `length` m.
+  const fan = (z0: number, y0: number, length: number) => {
+    const back = float(z0).sub(p.z);
+    const off = abs(p.y.sub(y0).sub(back.mul(0.1)).add(ragged));
+    return smoothstep(0, 0.05, back).mul(smoothstep(back.mul(0.22).add(0.05), back.mul(0.1), off)).mul(back.div(length).oneMinus().clamp(0, 1));
+  };
+  const front = wheelZ[0] - b.archR[0];
+  const rear = wheelZ[1] - b.archR[1];
+  const bumper = smoothstep(b.tail + 0.3, b.tail + 0.1, p.z).mul(smoothstep(b.bumperY[1] + 0.1, b.bottom, p.y.add(ragged)));
+  const reach = max(max(fan(front, b.archY, front - wheelZ[1] - b.archR[1] + 0.3), fan(rear, b.archY, rear - b.tail + 0.2)), bumper).mul(smoothstep(b.belt, b.belt - 0.1, p.y)).mul(dirt.level);
+  // A layer starts once the reach passes `from`, then spreads and closes up over the rest of the way.
+  const spots = (scale: number, shift: number, from: number, sparse: number, dense: number) => {
+    const grown = reach.sub(from).div(1 - from).clamp(0, 1);
+    const t = grown.mul(dense - sparse).add(sparse);
+    return smoothstep(t, t.add(0.04), mx_noise_float(p.mul(scale).add(shift))).mul(smoothstep(0, 0.08, grown));
+  };
+  // Fine specks first, large blotches over them later.
+  return [spots(6, 11, 0.2, 0.4, -0.3).mul(0.85), spots(17, 23, 0.02, 0.45, -0.4)];
 }
 
 /** How far out from the hub the rim reaches: the wheel's outermost vertex that is not the tyre's. */
@@ -878,7 +907,7 @@ export class CarMesh {
     const decals = decalTexture(b, wheelZ, c, startNumber(car.params.name), model.sponsors?.() ?? [], model.livery?.());
     const data = MODELS[model.body];
     if (!data) throw new Error(`Car model ${model.body} is not fetched (loadCarModel)`);
-    const built = buildModel(data, b, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tierOf(car.params.name) === 2, this.dirt, model.rims === undefined ? undefined : new THREE.Color(model.rims));
+    const built = buildModel(data, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tierOf(car.params.name) === 2, this.dirt, model.rims === undefined ? undefined : new THREE.Color(model.rims));
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
@@ -1147,6 +1176,12 @@ export class CarMesh {
       d.vel.set(d.vel.x * 0.6, Math.abs(d.vel.y) * 0.25, d.vel.z * 0.6);
       d.spin.multiplyScalar(0.6);
     }
+  }
+
+  /** Covers the car in `depth` of one surface's dirt (1 is about two thirds of its height), as if it had driven it (dev pages). */
+  soil(depth: number, surface: SurfaceId, wet: boolean) {
+    this.dirtDepth = depth;
+    this.dirt.color.value.setHex(DIRT[wet ? 'wet' : 'dry'][surface]?.[1] ?? 0);
   }
 
   /** The road's dirt climbs up the body as the car drives, faster in the wet; a ford washes it off. */
