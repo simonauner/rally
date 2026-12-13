@@ -38,7 +38,7 @@
       #gauges { position: fixed; left: 12px; top: 200px; width: 240px; height: 435px; pointer-events: none; }
       #wheels { margin-top: 6px; border-collapse: collapse; }
       #wheels td, #wheels th { padding: 1px 6px 1px 0; text-align: right; font-weight: 400; }
-      #help { position: fixed; left: 12px; top: 12px; max-width: 640px; font-size: 12px; font-weight: 500; color: #fff; background: var(--card); padding: 8px 12px; line-height: 1.6; pointer-events: none; }
+      #help { position: fixed; left: 12px; top: 12px; max-width: 360px; font-size: 12px; font-weight: 500; color: #fff; background: var(--card); padding: 8px 12px; line-height: 1.6; pointer-events: none; }
       #help b { color: var(--pick); }
       /* One action with its keycaps; never split over two lines. */
       #help .bind { white-space: nowrap; }
@@ -59,7 +59,8 @@
       #timer .behind { color: #ff3b30; }
       .ahead { color: #2e7d32; }
       .behind { color: #c62828; }
-      #notes { position: fixed; left: 50%; top: 20vh; transform: translateX(-50%); text-align: center; color: #fff; font-size: 30px; font-weight: 700; line-height: 1.3; pointer-events: none; -webkit-text-stroke: 6px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      /* The notes start at 20vh, but a tall stack (short screens, several notes) moves up so it ends by 40vh, clear of the road. */
+      #notes { position: fixed; left: 50%; top: 20vh; transform: translate(-50%, max(calc(12px - 20vh), min(0px, calc(20vh - 100%)))); text-align: center; color: #fff; font-size: 30px; font-weight: 700; line-height: 1.3; pointer-events: none; -webkit-text-stroke: 6px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       #notes .now { font-size: 54px; font-weight: 900; font-style: italic; }
       #notes .hint { font-size: 12px; font-weight: 400; opacity: 0.8; -webkit-text-stroke-width: 2px; }
       /* Corner grade: 1 = sharpest (red), 6 = almost straight (green). */
