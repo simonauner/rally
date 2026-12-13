@@ -19,7 +19,7 @@ import { volpeTurbo } from './bodies/volpeTurbo';
 import { hoshi4wd } from './bodies/hoshi4wd';
 import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
-import { partGeometry, type ModelData } from './models/model';
+import { partGeometry, shade, type ModelData } from './models/model';
 import { ambientLevel, schlick, skyTone, ungraded } from './lighting';
 import { slush, wetness } from './weather';
 
@@ -133,7 +133,7 @@ class DeformablePart {
     const a = this.pos.array as Float32Array;
     for (let i = 0; i < a.length; i++) a[i] = this.orig[i]! + this.disp[i]!;
     this.pos.needsUpdate = true;
-    this.mesh.geometry.computeVertexNormals();
+    shade(this.mesh.geometry);
   }
 
   reset() {

@@ -4,8 +4,8 @@ Read `blender/cast.py`'s docstring first; this page is what it does not say: how
 build prints, and what went wrong on the first car.
 
 Contents: Frame and views · Writing a panel · Surface options · Edge kinds · Corners where panels meet ·
-Pieces of one part · Choosing a treatment · Reading the build's output · Checking · Review pictures · A lighter car · Mistakes that
-cost time
+Pieces of one part · Choosing a treatment · Reading the build's output · Checking · Review pictures · Gloss ·
+A lighter car · Mistakes that cost time
 
 ## Frame and views
 
@@ -115,6 +115,7 @@ triangles.
 | `swept='straight'` | one section, dead straight | (the user turned this down for the rear panel: it lost the car's curvature) |
 | `swept='path'` | one section, following any even path | a bumper unrolled round its corners |
 | `even=` (with `swept='path'`) | the path smoothed over that length, 2 cm unless given | 6 cm for a bumper that is lumpy along its length |
+| `calm=(short, long)` | the source's as it is; only its normals are evened out, over 5 cm across a shape and 10 cm along it unless given | `(0.05, 0.05)` for a panel whose shapes run askew in its view ("Gloss") |
 | `without=[...]` | carried on under the named outlines | a handle, a strip, a badge, a mirror's foot |
 | `detail=` | what counts as a detail's width | rarely changed, and never coarser on a panel that rounds over |
 
@@ -310,6 +311,47 @@ close up, from above and from below (`front:50:15:1.6:0.2:-0.1:1.8`, `front:30:-
 under an overhanging edge (a bonnet's lip seen from below) is the panel's own back, and no hole. In the ordinary
 pictures a hole under the car shows the inside of the roof, dark on dark, and is not seen.
 
+## Gloss
+
+The game's paint mirrors the sky in two flat tones, and the edge between them shows every degree a normal is
+off: an uneven panel looks blotchy ("flammig"), most where the sheet metal folds or bows. Three things cause it,
+and they have different cures.
+
+- **The triangles.** A panel has few of them, laid as the mesh grew, and the normals the game would compute from
+  them turn by degrees from point to point across a fold, and along every rim, where a point has triangles on
+  one side only. So a cast panel carries its surface's own normals instead: `panel()` takes them from the surface
+  evened out (`calm`: over 10 cm along whatever runs along either of the view's two coordinates, a crease, a
+  shoulder, a rolled edge, and over 5 cm across it, so a lump goes and a fold stays; the panel's points stay
+  where they are), `built()` keeps them as the point attribute 'shade', `blender/export.py` writes them as the
+  part's `nor`, and the game shades the panel's faces with them, dented or not (`src/render/models/model.ts`).
+  The 5 cm is about what lies between a panel's points: between two points the game turns the normal evenly, so
+  normals that follow a fold more closely than the points do (2.5 cm was tried) put the tones' edge where the
+  triangles happen to lie, a scalloped line along every shoulder. Nothing to do in a recipe, unless a panel's
+  shapes run askew in its view (a pillar slanting across a roof seen from above is evened out across its width):
+  give that panel a shorter long length, `calm=(0.05, 0.05)`. A part put together by hand (`built()` without
+  `shade`, a skinned mirror, a wheel) is shaded from its triangles as before.
+- **The source's own lumps.** An AI source's bumper wanders by a millimetre or two over 5 to 20 cm. The normals'
+  evening takes that out of the shading, and the points stay on the source. Evening the surface itself out as
+  well (over 4 to 16 cm along a bumper) was tried and thrown away: the pictures were the same, and the bumper,
+  which bows along its length, stood 2 to 10 mm (rms) off the source for it. A part that is one section all
+  along is `swept`, and a flat or evenly domed one `order`.
+- **The mirrored treeline itself.** What the paint mirrors is the sky over a ragged line of trees
+  (`GlazedMaterial` in `src/render/carMesh.ts`): on an upright face that line is drawn across the panel as
+  jagged as it is, and on a corner that bows two ways it is squeezed into patches. No panel is to blame for
+  those, and no option takes them away. To tell them from the two above, set the noise in `height` there to
+  nothing for one picture: what is still uneven without it is the panel's.
+
+Judge by the game's own picture, before and after from one camera (the dev server's `crash.html`, headless):
+
+```bash
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --window-size=1600,900 \
+  --virtual-time-budget=15000 --screenshot=front.png "http://localhost:5173/crash.html?webgl&car=Sora&cam=1.6,0.8,5.6,24"
+```
+
+`cam` is the camera's place in car coordinates (x left, y up, z forward) and its angle of view; it looks at the
+car's middle. A set that has served: `3.2,1.5,5.2,28`, `3.2,1.5,-5.6,28`, `6.8,1.1,-0.2,28`, `1.6,0.8,5.6,24`,
+`-1.6,0.9,-6.0,24`, `2.2,5.0,2.6,30`.
+
 ## A lighter car
 
 A third of a cast car's triangles are rolled edges, two for every point of every seam on either side of it. On
@@ -332,6 +374,11 @@ coarser. Leave what is round because it should be (a wheel, a mirror). After the
 the same cameras before and after, and with the check's `fit` lines.
 
 ## Mistakes that cost time
+
+- **Blotchy paint taken for a lumpy panel.** With gloss on the paint every cast car looked crumpled, and most of
+  it was not the surface: the game computed each point's normal from the few triangles round it. Panels now
+  carry their surface's normals, evened out ("Gloss"); what is still ragged after that is the treeline the paint
+  mirrors, which is drawn so.
 
 - **A placed edge taken further than the part goes.** The Corbeau's flares had no groove, so their edges were
   placed round the whole arch and the bumpers were ended along them. Every check passed (the panels lay on the

@@ -11,6 +11,8 @@ interface ModelPart {
   /** Base64: positions in mm (int16, relative to `at`), material index (uint8) and triangles (uint16). */
   pos: string;
   mat: string;
+  /** Base64, on cast panels: each point's normal (int8 × 3) where the surface's own is known, 0 0 0 where the triangles' is used. */
+  nor?: string;
   index: string;
 }
 
@@ -26,6 +28,23 @@ function bytes(b64: string): ArrayBuffer {
   return a.buffer;
 }
 
+/**
+ * Computes the normals from the triangles and turns each by its 'lean': what the surface's own normal differed from
+ * the triangles' when the part was whole. A cast panel is so shaded as its even surface and not as its few
+ * triangles, which glossy paint shows as blotches, and a dent still turns the normals where it is.
+ */
+export function shade(g: THREE.BufferGeometry) {
+  g.computeVertexNormals();
+  const lean = g.getAttribute('lean');
+  if (!lean) return;
+  const normal = g.getAttribute('normal');
+  const v = new THREE.Vector3();
+  for (let i = 0; i < normal.count; i++) {
+    v.fromBufferAttribute(normal, i).add({ x: lean.getX(i), y: lean.getY(i), z: lean.getZ(i) }).normalize();
+    normal.setXYZ(i, v.x, v.y, v.z);
+  }
+}
+
 /** The part's geometry with the attribute 'mat' (material index) and 'rest' (rest position, for colour fields that should follow dents). */
 export function partGeometry(p: ModelPart): THREE.BufferGeometry {
   const mm = new Int16Array(bytes(p.pos));
@@ -37,5 +56,17 @@ export function partGeometry(p: ModelPart): THREE.BufferGeometry {
   g.setAttribute('mat', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(bytes(p.mat))), 1));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(p.index)), 1));
   g.computeVertexNormals();
+  if (p.nor) {
+    const own = new Int8Array(bytes(p.nor));
+    const normal = g.getAttribute('normal');
+    const lean = new Float32Array(own.length);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < normal.count; i++) {
+      v.set(own[i * 3]!, own[i * 3 + 1]!, own[i * 3 + 2]!);
+      if (v.lengthSq() > 0) v.normalize().sub({ x: normal.getX(i), y: normal.getY(i), z: normal.getZ(i) }).toArray(lean, i * 3);
+    }
+    g.setAttribute('lean', new THREE.BufferAttribute(lean, 3));
+    shade(g);
+  }
   return g;
 }

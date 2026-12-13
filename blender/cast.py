@@ -59,6 +59,7 @@ DEPTH = 0.004  # how far under the surface a rolled edge ends
 OVER = 0.0005  # and how far past the seam's line, so two neighbours' edges cross
 FINE = 0.005  # between the points the source is measured at for a panel's surface
 STEP = 0.01  # between the points a mesh is measured at, and along a seam
+CALM = (0.05, 0.10)  # the lengths a panel's surface is evened out over for its normals: across a shape, and along it
 COLOURS = {'paint': (0.75, 0.2, 0.15, 1), 'glass': (0.1, 0.12, 0.15, 1), 'black': (0.03, 0.03, 0.03, 1),
            'chrome': (0.73, 0.75, 0.76, 1), 'lamp': (0.95, 0.91, 0.63, 1), 'amber': (0.91, 0.56, 0.16, 1),
            'tail': (0.63, 0.09, 0.09, 1), 'reverse': (0.85, 0.83, 0.8, 1), 'rubber': (0.14, 0.14, 0.14, 1),
@@ -377,7 +378,7 @@ def levelled(values, keep, sigma):
 
 
 def fitted(source, name, view, side, outline, openings=(), without=(), detail=0.005, picture=None, order=None,
-           lowest=False, swept=False, even=0.02):
+           lowest=False, swept=False, even=0.02, calm=CALM):
     """A panel's surface, as a function from 2D points to heights: see the module's docstring. With `picture`, a map
     of what the surface leaves of the source is saved there: grey where they agree, lighter where the source stands
     above it and darker where it lies under, +-5 mm from black to white, red where the source was left out as a
@@ -392,7 +393,11 @@ def fitted(source, name, view, side, outline, openings=(), without=(), detail=0.
     swept='straight' keeps it dead straight; swept='path' lets it follow any even path (each place's median along
     it, smoothed over `even`, 2 cm), for a bumper unrolled round its corners, which no guide line follows exactly.
     A source whose bumper is lumpy along its length takes a longer `even`, with a guide that follows the bumper
-    within a centimetre or two: the path is smoothed over that length round the corners too."""
+    within a centimetre or two: the path is smoothed over that length round the corners too.
+    The function has another as its attribute `calm`: the same surface evened out for the normals the panel is
+    shaded with (normals()), over `calm`: a short length and a long one (ridged()). The source ripples by tenths of
+    a millimetre from one centimetre to the next and wanders by a millimetre or two over ten, which a panel's few
+    points do not follow but its gloss would show. The panel's points stay on the surface itself."""
     lo = outline.min(axis=0) - 2 * FINE
     shape = np.ceil((outline.max(axis=0) + 2 * FINE - lo) / FINE).astype(int) + 1
     dense = lo + FINE * np.array(list(itertools.product(range(shape[0]), range(shape[1]))))
@@ -435,7 +440,11 @@ def fitted(source, name, view, side, outline, openings=(), without=(), detail=0.
         off = (height - field.ravel())[got]
         print(f'{name}: the surface, one section swept along it, is within {np.sqrt(np.mean(off**2)) * 1000:.2f} mm (rms) '
               f'of the source, at most {np.abs(off).max() * 1000:.0f} mm')
-        return lambda p: sample(field, lo, FINE, p)
+        reach = int(round(3 * calm[0] / FINE))
+        k = np.exp(-0.5 * (np.arange(-reach, reach + 1) / (calm[0] / FINE))**2)
+        even_out = [np.convolve(np.pad(line, reach, mode='reflect', reflect_type='odd'), k / k.sum(), mode='valid')
+                    for line in (bend, section)]
+        return calmed(lambda p: sample(field, lo, FINE, p), even_out[0][:, None] + even_out[1][None], lo)
     if order:
         centre, size = dense[got].mean(axis=0), np.ptp(dense[got], axis=0).max()
 
@@ -452,7 +461,9 @@ def fitted(source, name, view, side, outline, openings=(), without=(), detail=0.
               f'the source, without the {100 * (1 - keep[got].mean()):.0f} % that stands off it by up to '
               f'{np.abs(off[got]).max() * 1000:.0f} mm')
         coef[0] += np.percentile(off[got], 10) if lowest else 0  # the first power is the constant
-        return lambda p: powers(p) @ coef
+        surface = lambda p: powers(p) @ coef  # noqa: E731
+        surface.calm = surface  # a polynomial is even as it is
+        return surface
     # What stands off the smoothed surface is a detail; smoothed again without it, until none is left in it.
     keep = got.copy()
     for _ in range(4):
@@ -512,7 +523,34 @@ def fitted(source, name, view, side, outline, openings=(), without=(), detail=0.
         img[got & ~keep] = img[got & ~keep] * 0.5 + (0.5, 0, 0)
         img[~got] = (0.15, 0.15, 0.3)
         saved(img.reshape(*shape, 3).transpose(1, 0, 2), picture)
-    return lambda p: sample(field, lo, FINE, p)
+    # Evened out from the panel's own cells alone: what lies past its outline is only carried on.
+    return calmed(lambda p: sample(field, lo, FINE, p), ridged(field, room > 0, *calm), lo)
+
+
+def ridged(field, keep, short, long):
+    """A grid's values evened out from the cells in `keep` so that what runs along either of the grid's two
+    directions stays and what does neither goes: first over `long` along the first direction and `short` across
+    it (levelled()), then what that took away over `long` along the second direction and `short` across that,
+    put back. A crease, a shoulder or a rolled edge runs along a panel one way or the other and is only softened
+    over `short`; a lump is as short one way as the other and is evened out over `long`."""
+    one = levelled(field, keep, np.array([long, short]) / FINE)[0]
+    return one + levelled(field - one, keep, np.array([short, long]) / FINE)[0]
+
+
+def calmed(surface, field, lo):
+    """A panel's surface with its evened-out field as its attribute `calm` (fitted())."""
+    surface.calm = lambda p: sample(field, lo, FINE, p)
+    return surface
+
+
+def normals(surface, lift, facing, pts):
+    """The normals of a panel's surface at 2D points of its view, out of the car, in space: of the surface evened
+    out (fitted()'s `calm`). A panel is shaded with these and not with what its triangles
+    give: few and askew, they turn a point's normal by degrees where the panel folds and along its rim, where
+    a point has triangles on one side only, and glossy paint shows that as blotches."""
+    slope = [lift(pts + d, surface.calm(pts + d)) - lift(pts - d, surface.calm(pts - d)) for d in FINE * np.eye(2)]
+    normal = np.cross(*slope)
+    return normal * (np.sign((normal * facing(pts)).sum(axis=1)) / np.linalg.norm(normal, axis=1))[:, None]
 
 
 def meshed(name, rims, surface, lift, tolerance, limit):
@@ -572,7 +610,7 @@ def meshed(name, rims, surface, lift, tolerance, limit):
 
 def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pair=False, without=(), openings=(),
           rolled=True, sunk=0.01, trim='black', detail=0.005, tolerance=0.0015, limit=500, picture=None, order=None,
-          lowest=False, swept=False, joins=True, even=0.02, two_sides=False):
+          lowest=False, swept=False, joins=True, even=0.02, two_sides=False, calm=CALM):
     """
     Casts the panel `name` in `colour`, seen in `view`, and links it to the collection 'Export'; a panel cast
     under a name that is there already becomes part of that object (a door's glass in its door). `round_it` is
@@ -591,7 +629,7 @@ def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pai
     given as `round_it` is: the panel ends GAP / 2 outside each, and its edge is rolled `sunk` deep into it, in
     the colour `trim` (the seal round a window's glass). rolled=False gives the panel no rolled edge at all (the
     glass in such an opening, cast to the opening's own seams). `limit` counts the whole panel's triangles.
-    `picture`, `order`, `lowest`, `swept` and `even` are fitted()'s; a panel cast with `lowest` is not the source's
+    `picture`, `order`, `lowest`, `swept`, `even` and `calm` are fitted()'s; a panel cast with `lowest` is not the source's
     surface anywhere, and all its points are marked 'bridged'. joins=False is for a part that stands proud of its
     neighbours or back from them (a bumper, a grille): joined() leaves it where it is, and the object gets the
     property 'joins' as 0 for blender/cast_check.py, which then looks for no flush seam round it.
@@ -627,15 +665,16 @@ def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pai
     loops = [(*sparse(outline, kinds, 1.5 * gap.max()), way) for outline, kinds, way in loops]
     rings = [flat(seams[ring])[0] for ring in without]
     surface = fitted(source, name, view, side, loops[0][0], [loop[0] for loop in loops[1:]], rings, detail, picture,
-                     order, lowest, swept, even)
+                     order, lowest, swept, even, calm)
     rims = [inset(outline, way * gap[kinds], surface) for outline, kinds, way in loops]
     if len(styles) > 4:  # a rim on a brink: what lies between it and the seam is the drop, not the panel
         surface = fitted(source, name, view, side, rims[0], rims[1:], rings, detail, picture, order, lowest, swept,
-                         even)
+                         even, calm)
     for rim in rims:
         assert knot(rim) is None, f'{name}: a rim crosses itself at {knot(rim).round(3)} in its view'
     pts, tri = meshed(name, rims, surface, lift, tolerance, limit // 2 if mirror else limit)
     verts = lift(pts, surface(pts))
+    shade = normals(surface, lift, facing, pts)
     faces = [tuple(t) for t in tri.tolist()]
     # The rolled edges: from each rim point down to its seam, one quad an edge. Each goes out from its rim point
     # in the surface's plane there and down along its normal there. The plane is the rim point's and not the
@@ -675,9 +714,12 @@ def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pai
     n = np.cross(verts[tri[0, 1]] - verts[tri[0, 0]], verts[tri[0, 2]] - verts[tri[0, 0]])
     if n @ facing(pts[tri[0]].mean(axis=0)[None])[0] < 0:  # the view's 2D is left-handed here: turn the faces out
         faces, lips, trims = ([f[::-1] for f in group] for group in (faces, lips, trims))
+    shade = np.vstack([shade, np.zeros((len(verts) - len(shade), 3))])  # none for the rolled edges' ends
     if mirror:
         verts[plain, 0] = 0  # the middle's points lie on it within what the view's surface is off: put them on it
         middle = np.abs(verts[:, 0]) < 1e-6
+        shade[middle, 0] = 0  # and their normals in its plane
+        shade = np.vstack([shade, (shade * [-1, 1, 1])[~middle]])
         # A triangle with all three points on the middle is a sliver along it that has been folded flat into the
         # middle's plane: its mirror image lies in it, face to face. The triangle beside it ends on the middle.
         faces = [f for f in faces if not middle[list(f)].all()]
@@ -687,15 +729,15 @@ def panel(source, seams, name, colour, view, round_it, side=1, mirror=False, pai
         faces, lips, trims = (group + [tuple(twin[list(f)])[::-1] for f in group] for group in (faces, lips, trims))
         sharp += [(twin[a], twin[b]) for a, b in sharp]
     groups = [(faces, colour, False), (lips, colour, True), (trims, trim, True)]
-    made = [built(name + ('_L' if pair else ''), verts, groups, sharp, bridged, not rolled)]
+    made = [built(name + ('_L' if pair else ''), verts, groups, sharp, bridged, not rolled, shade)]
     made[0]['joins'] = int(joins)
     if pair:
         made.append(built(name + '_R', verts * [-1, 1, 1], [([f[::-1] for f in group], c, lip) for group, c, lip in groups],
-                          sharp, bridged, not rolled))
+                          sharp, bridged, not rolled, shade * [-1, 1, 1]))
         made[1]['joins'] = int(joins)
     if two_sides:  # the mirror image in the same part
         built(name, verts * [-1, 1, 1], [([f[::-1] for f in group], c, lip) for group, c, lip in groups], sharp, bridged,
-              not rolled)
+              not rolled, shade * [-1, 1, 1])
     print(f'{name}: {len(faces)} triangles and {len(lips) + len(trims)} in its rolled edges'
           + (', each side' if pair or two_sides else ''))
     return made
@@ -705,13 +747,15 @@ KNITTED = set()  # the objects knit() has put points of different pieces in one 
 CHUNKS = {}  # what each object has been built of so far: a panel cast under a name already there is added to it
 
 
-def built(name, verts, groups, sharp, bridged, loose):
+def built(name, verts, groups, sharp, bridged, loose, shade=None):
     """A panel as an object in the collection 'Export', or added to the object of that name: smooth, its rims
     sharp. `groups` are (triangles, their colour, whether they are a rolled edge). `loose` says the panel has no
-    rolled edge (a glass, a recess's floor): its faces get the face attribute 'loose', and its rim is open."""
-    CHUNKS.setdefault(name, []).append((verts, groups, sharp, bridged, loose))
+    rolled edge (a glass, a recess's floor): its faces get the face attribute 'loose', and its rim is open.
+    `shade` is each point's normal where the surface's own is known (normals()), none (0 0 0) elsewhere: kept as the
+    point attribute 'shade', which blender/export.py gives the game for the faces that are no rolled edge."""
+    CHUNKS.setdefault(name, []).append((verts, groups, sharp, bridged, loose, np.zeros((len(verts), 3)) if shade is None else shade))
     co, faces, slot, lip, free, edges, colours, start = [], [], [], [], [], set(), [], 0
-    for chunk, parts, hard, _, apart in CHUNKS[name]:
+    for chunk, parts, hard, _, apart, _ in CHUNKS[name]:
         co.append(chunk)
         for group, colour, is_lip in parts:
             if colour not in colours:
@@ -730,6 +774,7 @@ def built(name, verts, groups, sharp, bridged, loose):
     mesh.attributes.new('lip', 'BOOLEAN', 'FACE').data.foreach_set('value', lip)
     mesh.attributes.new('loose', 'BOOLEAN', 'FACE').data.foreach_set('value', free)
     mesh.attributes.new('bridged', 'BOOLEAN', 'POINT').data.foreach_set('value', np.concatenate([c[3] for c in CHUNKS[name]]))
+    mesh.attributes.new('shade', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.vstack([c[5] for c in CHUNKS[name]]).ravel())
     mesh.attributes.new('sharp_edge', 'BOOLEAN', 'EDGE').data.foreach_set(
         'value', [frozenset(e.vertices) in edges for e in mesh.edges])
     for colour in colours:

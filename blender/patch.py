@@ -121,9 +121,9 @@ def terms(uv):
 
 
 def blur(a, sigma):
-    """A grid blurred with a Gaussian of `sigma` cells."""
-    k = np.exp(-0.5 * (np.arange(-int(4 * sigma), int(4 * sigma) + 1) / sigma)**2)
-    for axis in (0, 1):  # 'full' and cut, not 'same', which gives the kernel's length on a grid narrower than it
+    """A grid blurred with a Gaussian of `sigma` cells; a pair gives each axis its own."""
+    for axis, s in enumerate(np.broadcast_to(sigma, 2)):  # 'full' and cut, not 'same', which gives the kernel's length on a grid narrower than it
+        k = np.exp(-0.5 * (np.arange(-int(4 * s), int(4 * s) + 1) / s)**2)
         a = np.apply_along_axis(lambda x: np.convolve(x, k / k.sum())[len(k) // 2:len(k) // 2 + len(x)], axis, a)
     return a
 

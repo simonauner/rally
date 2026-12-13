@@ -32,7 +32,8 @@ name decides what it is:
   field), `tinted` (a clear lens tinted faintly red, such as an indicator's in a red tail lamp), `plate`, `rubber`, `gold`, `white`, `red` (a red trim line that does not glow, such as a bumper's stripe). An unknown name throws when the car loads. `blender/cast.py`'s `COLOURS` must
   have every name a recipe uses.
 - The game computes normals per vertex; edges marked sharp in the mesh become creases. Panels' rims are sharp
-  already.
+  already. A cast panel's faces are shaded with its surface's own normals instead (the part's `nor`, from the
+  point attribute 'shade' that `blender/cast.py` gives every panel: references/method.md, "Gloss").
 - No real brand, badge, plate text or logo may be in the model. Leave a badge's place bridged.
 
 ## Building the car's .blend and exporting

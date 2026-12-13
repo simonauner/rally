@@ -9,7 +9,8 @@ Names starting with 'flap' are mud flaps and 'pod' is the auxiliary light pod (c
 names are the colours in src/render/models/model.ts.
 
 Blender's axes become the car's: x = X, y = Z, z = -Y (the car points towards -Y). Positions are stored in
-millimetres.
+millimetres. A cast panel's points also get the normal of its surface (blender/cast.py), which the game shades
+it with.
 """
 
 import base64
@@ -36,20 +37,26 @@ def export_object(obj, depsgraph, materials):
     # One vertex per (vertex, material), so colour edges become sharp. On smooth-shaded faces also per normal:
     # edges marked sharp in Blender become creases in the game, which computes normals per vertex.
     normals = mesh.corner_normals
-    keys, pos, mat, index = {}, [], [], []
+    # A cast panel's points carry the normal of its surface (blender/cast.py's 'shade'), which the game shades its
+    # faces with, but not its rolled edges, which hang from the same points.
+    shade, lip = mesh.attributes.get('shade'), mesh.attributes.get('lip')
+    keys, pos, mat, nor, index = {}, [], [], [], []
     for tri in mesh.loop_triangles:
         name = slots[min(tri.material_index, len(slots) - 1)]
         if name not in materials:
             materials.append(name)
         m = materials.index(name)
         smooth = mesh.polygons[tri.polygon_index].use_smooth
+        own = shade and not (lip and lip.data[tri.polygon_index].value)
         for v, loop in zip(tri.vertices, tri.loops):
-            key = (v, m, tuple(round(c, 3) for c in normals[loop].vector) if smooth else None)
+            given = to_car(shade.data[v].vector) if own else (0, 0, 0)
+            key = (v, m, given if any(given) else tuple(round(c, 3) for c in normals[loop].vector) if smooth else None)
             if key not in keys:
                 keys[key] = len(keys)
                 p = to_car(mw @ mesh.vertices[v].co)
                 pos.extend(round((p[i] - at[i]) * 1000) for i in range(3))
                 mat.append(m)
+                nor.extend(round(c * 127) for c in given)
             index.append(keys[key])
     obj.evaluated_get(depsgraph).to_mesh_clear()
     assert len(keys) < 65536, f'{obj.name}: too many vertices ({len(keys)})'
@@ -59,6 +66,7 @@ def export_object(obj, depsgraph, materials):
         'at': [round(c, 4) for c in at],
         'pos': b64('h', pos),
         'mat': b64('B', mat),
+        **({'nor': b64('b', nor)} if any(nor) else {}),
         'index': b64('H', index),
     }, len(keys), len(index) // 3
 
@@ -86,7 +94,8 @@ def main():
         '  parts: [',
     ]
     for p in parts:
-        lines.append(f"    {{ name: '{p['name']}', at: {p['at']}, pos: '{p['pos']}', mat: '{p['mat']}', index: '{p['index']}' }},")
+        nor = f", nor: '{p['nor']}'" if 'nor' in p else ''
+        lines.append(f"    {{ name: '{p['name']}', at: {p['at']}, pos: '{p['pos']}', mat: '{p['mat']}'{nor}, index: '{p['index']}' }},")
     lines += ['  ],', '};', '']
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, 'w') as f:
