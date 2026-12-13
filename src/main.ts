@@ -534,6 +534,8 @@ async function main() {
   const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: loadCareer().career.garage[car.params.name]?.upgrades ?? null, stage: stage.def.name, weather });
   const headlights = light.headlights ? new Headlights() : null;
   if (headlights) scene.add(headlights.group);
+  // By day without rain the lamps are never on (setLamps below), so their glow on the ground never lights.
+  if (!headlights && !rainLamps) carMesh.dropTailGlow();
   const dust = new Dust();
   scene.add(dust.mesh);
   const debug = new DebugVectors();

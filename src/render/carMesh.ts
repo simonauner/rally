@@ -1126,6 +1126,14 @@ export class CarMesh {
     this.detailGroup.add(d.mesh);
   }
 
+  /**
+   * Takes out the tail lights' glow on the ground and bumper, for a run whose lamps are never `on` (setLamps): three.js
+   * shades every pixel of the scene for each light in it, lit or not.
+   */
+  dropTailGlow() {
+    for (const l of [...this.tailLights, ...this.bumperLights]) this.group.remove(l, l.target);
+  }
+
   /** The lamps' glass: the headlamps lit with the headlights `on` unless broken, the tail lights always. `dark`: not lamps lit by day, in rain. */
   setLamps(on: boolean, lamps: number[], braking: boolean, reversing = false, dark = on) {
     lamps.forEach((l, i) => (this.lampGlow[i]!.value = !on || l >= LAMP_BROKEN ? 0 : 1 - 0.6 * l));
