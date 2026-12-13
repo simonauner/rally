@@ -793,7 +793,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Närstegad låda',
     price: 7500,
-    effect: t('Tätare växlar: varvet faller mindre i varje växling, men lägre fart i ettan', 'Closer gears: the revs drop less at each shift, but a lower speed in first'),
+    effect: t('Tätare växlar: varvet faller mindre i varje växling. Ettan blir längre: den når högre fart men drar svagare', 'Closer gears: the revs drop less at each shift. First is taller: it reaches a higher speed but pulls less'),
     // The top gear stays, the lower ones move closer to it.
     apply: (p) => {
       const top = p.gearbox.ratios.at(-1)!;
