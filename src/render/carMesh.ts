@@ -498,8 +498,10 @@ function spatter(p: THREE.Node<'vec3'>, b: BodyShape, wheelZ: Range, dirt: Dirt)
   };
   const front = wheelZ[0] - b.archR[0];
   const rear = wheelZ[1] - b.archR[1];
-  const bumper = smoothstep(b.tail + 0.3, b.tail + 0.1, p.z).mul(smoothstep(b.bumperY[1] + 0.1, b.bottom, p.y.add(ragged)));
-  const reach = max(max(fan(front, b.archY, front - wheelZ[1] - b.archR[1] + 0.3), fan(rear, b.archY, rear - b.tail + 0.2)), bumper).mul(smoothstep(b.belt, b.belt - 0.1, p.y)).mul(dirt.level);
+  // The tail takes them from the bumper up to the rear window's base, a little above the belt line.
+  const tail = smoothstep(b.tail + 0.35, b.tail + 0.15, p.z).mul(smoothstep(b.belt + 0.1, b.bottom, p.y.add(ragged)));
+  const sides = max(fan(front, b.archY, front - wheelZ[1] - b.archR[1] + 0.3), fan(rear, b.archY, rear - b.tail + 0.2)).mul(smoothstep(b.belt, b.belt - 0.1, p.y));
+  const reach = max(sides, tail).mul(dirt.level);
   // A layer starts once the reach passes `from`, then spreads and closes up over the rest of the way.
   const spots = (scale: number, shift: number, from: number, sparse: number, dense: number) => {
     const grown = reach.sub(from).div(1 - from).clamp(0, 1);
