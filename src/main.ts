@@ -127,10 +127,9 @@ async function main() {
   sunwardSky(scene);
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1500);
   // Cel shading: toon materials plus dark outlines around everything with a toon material.
-  const outlinePass = toonOutlines(scene, camera);
   // A uniform, so the outline colour can follow the stage's light (black at night).
   const outlineColor = uniform(new THREE.Color(0x1c1c24));
-  outlinePass.colorNode = outlineColor;
+  const outlinePass = toonOutlines(scene, camera, outlineColor);
   const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
   const finish = (picture: THREE.Node<'vec4'>) => graded(withSun(picture, outlinePass.getTextureNode('depth').r));
   pipeline.outputNode = finish(outlinePass.getTextureNode('output'));

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { emissive, mrt, output } from 'three/tsl';
+import { color, emissive, mrt, output } from 'three/tsl';
 import type { CarDamage } from './career/championship';
 import { lang, locale, t, tn } from './i18n';
 import { LOCK_ICON, showMenu } from './menu';
@@ -182,7 +182,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   const d = backdrop ? PICKER_ORBIT : 14;
   const inside = room?.inside;
   const camera = backdrop ? new THREE.PerspectiveCamera(42, 1, 0.1, 600) : new THREE.PerspectiveCamera(32, 1, 0.1, inside ? 600 : 100);
-  const outlinePass = toonOutlines(scene, camera, new THREE.Color(0x1c1c24));
+  const outlinePass = toonOutlines(scene, camera, color(0x1c1c24));
   const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
   // Bloom on the lamps' lenses as in the game's dark (main.ts); strength 0 while the lights are on.
   outlinePass.setMRT(mrt({ output, emissive }));

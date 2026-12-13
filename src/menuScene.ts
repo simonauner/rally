@@ -88,9 +88,8 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   const scene = new THREE.Scene();
   sunwardSky(scene);
   const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.5, 1500);
-  const outlinePass = toonOutlines(scene, camera);
   const outlineColor = uniform(new THREE.Color(0x1c1c24));
-  outlinePass.colorNode = outlineColor;
+  const outlinePass = toonOutlines(scene, camera, outlineColor);
   const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
   pipeline.outputNode = graded(withSun(outlinePass.getTextureNode('output'), outlinePass.getTextureNode('depth').r));
   const hemi = new THREE.HemisphereLight();

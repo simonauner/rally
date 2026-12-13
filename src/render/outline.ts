@@ -17,11 +17,14 @@ class ViewSpaceOutlinePass extends THREE.ToonOutlinePassNode {
     // A back face's normal points away from the viewer, so pos minus the point 1 m against it points outwards.
     const norm = normalize(pos.sub(project(positionLocal.sub(normalLocal))));
     material.vertexNode = pos.add(norm.mul(this.thicknessNode as THREE.Node<'float'>).mul(pos.w));
-    material.colorNode = vec4(this.colorNode as THREE.Node<'vec3'>, this.alphaNode as THREE.Node<'float'>);
+    material.colorNode = vec4(this.colorNode as THREE.Node<'color'>, this.alphaNode as THREE.Node<'float'>);
     return material;
   }
 }
 
-/** Dark outlines around everything with a toon material, 0.003 of the screen wide. */
-export const toonOutlines = (scene: THREE.Scene, camera: THREE.Camera, outline = new THREE.Color(0, 0, 0)) =>
-  new ViewSpaceOutlinePass(scene, camera, color(outline), float(0.003), float(1));
+/**
+ * Dark outlines around everything with a toon material, 0.003 of the screen wide. The colour is given here, as the
+ * pass builds its material at once and never reads a colourNode set later.
+ */
+export const toonOutlines = (scene: THREE.Scene, camera: THREE.Camera, outline: THREE.Node<'color'> = color(0, 0, 0)) =>
+  new ViewSpaceOutlinePass(scene, camera, outline, float(0.003), float(1));
