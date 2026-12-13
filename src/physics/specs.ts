@@ -76,7 +76,7 @@ export function carSpecs(p: CarParams): CarSpecs {
  */
 const SCALES = {
   zeroTo100: [13, 3.4],
-  topSpeedKmh: [150, 270],
+  topSpeedKmh: [150, 290],
   hardStops: [0, HARD_STOPS_MAX],
   turnIn: [2.1, 1.66],
   snowTo60: [18, 5],

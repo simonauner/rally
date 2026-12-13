@@ -433,7 +433,7 @@ const CAR = 'Kvarn 240 GL';
     has('Bayern 3 Sport', 'biasvalve') && !has(B, 'biasvalve') && !has('Kaze 1.8 R', 'biasvalve') &&
     single('bigblock', CAR) && single('intercooler1', 'Kvarn 240 Turbo') && single('twincarbs', 'Ljung 1600 S') &&
     single('stroker', 'Corbeau 1.6 GT') && single('portedhead', 'Corbeau 1.6 GT') &&
-    single('drysump', 'Bayern 3 Sport') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && has('Hoshi 2.0 4WD', 'bov');
+    single('racecams', 'Bayern 3 Sport') && !has('Bayern 3 Sport', 'throttles') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && has('Hoshi 2.0 4WD', 'bov');
   // Adjustable parts: bought once, then switched between their settings for free.
   const withB = buyCar({ ...newCareer(), money: 200_000 }, B) as ReturnType<typeof newCareer>;
   const fitted = buyUpgrade(withB, B, 'centerdiff') as typeof withB;
@@ -485,14 +485,25 @@ const CAR = 'Kvarn 240 GL';
   const k = kvarn240();
   const k1 = applyUpgrades(k, { welded: 1, quickrack: 1, stripped: 1, lightrims: 1, flywheel1: 1, handbrake1: 1 });
   const h = CARS.find((m) => m.make().name === 'Bayern 3 Sport')!.make();
-  const h2 = applyUpgrades(h, { drysump: 1, closeratio: 1, launch: 1, biasvalve: 1 });
+  const h2 = applyUpgrades(h, { closeratio: 1, launch: 1, biasvalve: 1 });
   const spread = (p: typeof h) => p.gearbox.ratios[0]! / p.gearbox.ratios.at(-1)!;
   check(
     'new parts take effect',
     k1.diff.lock === 1 && k1.steer.rate > k.steer.rate && k1.mass === k.mass - 25 && k1.wheelInertia < k.wheelInertia && k1.engine.inertia < k.engine.inertia && k1.brake.handbrake > k.brake.handbrake &&
-      h2.cgHeight < h.cgHeight && h2.wheels[0]!.mount[1] > h.wheels[0]!.mount[1] && h2.gearbox.ratios.at(-1) === h.gearbox.ratios.at(-1) && spread(h2) < spread(h) && h2.engine.launchRpm > h.engine.launchRpm && h2.brake.bias < h.brake.bias,
+      h2.gearbox.ratios.at(-1) === h.gearbox.ratios.at(-1) && spread(h2) < spread(h) && h2.engine.launchRpm > h.engine.launchRpm && h2.brake.bias < h.brake.bias,
     `gear spread ${spread(h).toFixed(2)} → ${spread(h2).toFixed(2)}`,
   );
+  // Fully built, the Bayern's engine is its original's Group A engine: 270 Nm at 7,000 rpm, 300 hp at 8,000, limiter at 8,500.
+  const hFull = applyUpgrades(h, Object.fromEntries(upgradesFor(h.name).map((u) => [u.id, 1])));
+  const hs = carSpecs(hFull);
+  check(
+    'Bayern: fully built engine like the Group A original',
+    Math.abs(hs.torqueNm - 270) < 10 && Math.abs(hs.torqueRpm - 7000) < 200 && Math.abs(hs.powerKw - 220) < 8 && Math.abs(hs.powerRpm - 8000) < 200 &&
+      hFull.engine.limiterRpm === 8500 && hFull.engine.curveRpm.at(-1)! > 8500 && hFull.gauges.rpmMax > 8500,
+    `${hs.torqueNm.toFixed(0)} Nm at ${hs.torqueRpm.toFixed(0)}, ${hs.powerKw.toFixed(0)} kW at ${hs.powerRpm}`,
+  );
+  const sump = migrateCareer({ ...newCareer(), garage: { [h.name]: { upgrades: { drysump: 1, throttles: 1, intake: 1 } } } });
+  check('Bayern: the dry sump and the throttle bodies are refunded', sump.money === START_MONEY + 12500 && JSON.stringify(sump.garage[h.name]!.upgrades) === '{"intake":1}', `${sump.money} kr`);
   // The class 1 parts that add no power.
   const c0 = CARS.find((m) => m.make().name === 'Corbeau 1.6 GT')!.make();
   const c1 = applyUpgrades(c0, { biasvalve1: 2, hydrohandbrake1: 1, lightpanels: 1, sumpguard: 1, strongrims: 1 });

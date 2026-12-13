@@ -145,7 +145,9 @@ export const EN_NAMES: Record<string, string> = {
   Antilag: 'Anti-lag',
   'Justerbar mittdiff': 'Adjustable centre diff',
   Bromsbalansventil: 'Brake bias valve',
+  // A removed part, still named in saved history.
   Torrsumpssmörjning: 'Dry-sump lubrication',
+  Tävlingskammar: 'Racing camshafts',
   'Lätt turbohjul': 'Light turbo wheel',
   'Lika långa grenrör': 'Equal-length headers',
   'Kort slutväxelpaket': 'Short final drive',

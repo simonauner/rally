@@ -821,7 +821,8 @@ export const UPGRADES: Upgrade[] = [
     name: 'Separata gasspjäll',
     price: 6500,
     effect: t('+7 % vridmoment över 5 000 rpm', '+7% torque above 5,000 rpm'),
-    fits: (p) => !turbo(p),
+    // The Bayern's original has them from the factory.
+    fits: (p) => !turbo(p) && p.name !== 'Bayern 3 Sport',
     apply: (p) => torque(p, (rpm) => (rpm >= 5000 ? 1.07 : 1.01)),
   },
   {
@@ -938,14 +939,21 @@ export const UPGRADES: Upgrade[] = [
   // Parts for a single car.
   {
     tier: 2,
-    id: 'drysump',
-    sponsor: { name: 'Torrsumpen', fg: '#1d5fa8', bg: '#ffffff' },
+    id: 'racecams',
+    sponsor: { name: 'Nockgruppen', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Motor',
-    name: 'Torrsumpssmörjning',
-    price: 6000,
-    effect: t('Motorn sitter 3 cm lägre: tyngdpunkten sänks och bilen kränger mindre', 'The engine sits 3 cm lower: a lower centre of gravity and less body roll'),
+    name: 'Tävlingskammar',
+    price: 9000,
+    effect: t('Varvtaket höjs till 8 500 och effekten kommer högre upp: svagare under 6 500 rpm, starkare över', 'Raises the rev limit to 8,500 and moves the power up: weaker below 6,500 rpm, stronger above'),
     fits: only('Bayern 3 Sport'),
-    apply: (p) => lowerCg(p, 0.03),
+    // Stretches the curve up the revs and takes some of the middle out. With every engine part the car then makes about
+    // what its original's Group A engine does: 270 Nm at 7,000 rpm and 300 hp at 8,000, limiter at 8,500.
+    apply: (p) => {
+      p.engine = { ...p.engine, limiterRpm: 8500, curveRpm: p.engine.curveRpm.map((rpm) => rpm * 1.17) };
+      torque(p, (rpm) => (rpm < 6000 ? 0.9 : rpm < 7000 ? 0.92 : rpm < 7500 ? 0.97 : 1.02));
+      p.gearbox = { ...p.gearbox, upshiftRpm: 8200, downshiftRpm: 4600 };
+      p.gauges = { ...p.gauges, rpmMax: 9000, rpmRed: 8500 };
+    },
   },
   {
     tier: 2,
@@ -1067,6 +1075,8 @@ const OLD_UPGRADES: Record<string, number[]> = {
   // The rear anti-roll bars overlapped the adjustable bars' rear setting.
   reararb: [1500],
   reararb2: [3000],
+  // The Bayern's original has a wet sump even in Group A trim; racing camshafts took its place.
+  drysump: [6000],
   // Parts for the Volpe and the Brenner alone, from before the rally-built cars were sold as they are.
   lightrear: [6000],
   head20v: [14000],
