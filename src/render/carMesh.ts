@@ -740,6 +740,8 @@ function addLens(g: THREE.BufferGeometry, data: ModelData, materials: string[], 
 }
 
 const SOCKET = new THREE.MeshToonMaterial({ color: 0x2c2c2c, side: THREE.DoubleSide });
+/** The materials every car shares, which CarMesh.dispose leaves alone. */
+const SHARED = new Set<THREE.Material>([SOCKET, TIP_INSIDE, TIP_METAL.sport, TIP_METAL.race]);
 
 /** Dent depth (m) at a detail before it comes loose. */
 const DETACH_DENT = 0.12;
@@ -1039,6 +1041,23 @@ export class CarMesh {
   addTo(scene: THREE.Object3D) {
     scene.add(this.group);
     this.wheels.forEach((w) => scene.add(w));
+  }
+
+  /**
+   * Frees the geometry and materials this car built, which three.js otherwise keeps (and their compiled shader state)
+   * for as long as the page lives. The shared materials and the cached decal and rim textures stay.
+   */
+  dispose() {
+    const free = (o: THREE.Object3D) =>
+      o.traverse((x) => {
+        if (!(x instanceof THREE.Mesh || x instanceof THREE.Line)) return;
+        x.geometry.dispose();
+        for (const m of [x.material].flat()) if (!SHARED.has(m)) m.dispose();
+      });
+    free(this.group);
+    this.wheels.forEach(free);
+    // A detail that has fallen off lies in the scene, outside the group.
+    this.details.forEach((d) => free(d.mesh));
   }
 
   /**

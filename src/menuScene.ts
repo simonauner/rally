@@ -196,6 +196,8 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
     const p = stage.poseAt(corner - RUN_IN);
     car.reset(p.x, p.z, p.heading, 20);
     holder.clear();
+    // Released, or every lap would keep its car's geometry and shaders for as long as the menu runs.
+    mesh?.dispose();
     mesh = new CarMesh(car, model);
     mesh.addTo(holder);
     lapTime = 0;

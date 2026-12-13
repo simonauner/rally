@@ -16,7 +16,7 @@ import { garageRoom, type Room } from './render/workshop';
 import { type Backdrop, PICKER_ORBIT, PICKER_S } from './menuScene';
 import { type Light, type StageDef } from './physics/stage';
 import type { Weather } from './physics/weather';
-import { SHADOW_SIZE } from './quality';
+import { lite, SHADOW_SIZE } from './quality';
 
 /** The light picked where no stage decides, kept for the rest of the session. */
 let garageLight: Light = 'day';
@@ -29,6 +29,8 @@ const LIGHT_CHOICES: [Light, string][] = [
 
 /** How strong a room's lamps are in the dark. */
 const ROOM_LAMP = 3;
+/** How many built cars a showroom keeps (about 5 MB each): the whole car shop, fewer on a phone. */
+const KEEP_BUILT = lite ? 6 : 14;
 
 const num = (x: number, digits = 0) => x.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
@@ -241,35 +243,64 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   };
   let wanted: CarModel | null = null;
   let browsing = 0;
+  /**
+   * Undamaged cars already built, by what they are built from, most recently shown last: building and compiling a car
+   * freezes the page for up to a second, putting a built one back takes a frame. A garage model reads its paint, rims
+   * and upgrades anew each time, so a change is a new key. Damaged cars (the service tent) are built every time.
+   */
+  const built = new Map<string, { car: Car; mesh: CarMesh }>();
+  const keyOf = (m: CarModel) => JSON.stringify([m.make(), m.body, m.paint, m.rims, m.sponsors?.(), m.livery?.()]);
   const show = (m: CarModel, damage?: CarDamage | null) => {
     wanted = m;
     // Building a car takes tens of milliseconds, so cars browsed past quickly are never built and the arrows stay quick.
+    // One built already is shown at once.
     clearTimeout(browsing);
-    browsing = window.setTimeout(() => void build(m, damage), car ? 150 : 0);
+    browsing = window.setTimeout(() => void build(m, damage), car && (damage || !built.has(keyOf(m))) ? 150 : 0);
   };
   // If you browse on during loading or compiling, only the last car is shown.
   const build = async (m: CarModel, damage?: CarDamage | null) => {
     if (!carModelReady(m)) await loadCarModel(m);
     if (wanted !== m) return;
-    const next = new Car(m.make(), backdrop?.stage ?? new FlatWorld('asphalt'));
-    // Facing the start gantry, further back than the race's start so the circling camera passes in front of its posts.
-    const start = backdrop?.stage.poseAt(PICKER_S);
-    if (start) next.reset(start.x, start.z, start.heading, 0);
-    if (damage) {
-      Object.assign(next.damage, damage.body);
-      next.wheels.forEach((w, i) => (w.damage = damage.wheels[i] ?? 0));
+    const key = damage ? null : keyOf(m);
+    let next = key === null ? undefined : built.get(key);
+    if (!next) {
+      const c = new Car(m.make(), backdrop?.stage ?? new FlatWorld('asphalt'));
+      // Facing the start gantry, further back than the race's start so the circling camera passes in front of its posts.
+      const start = backdrop?.stage.poseAt(PICKER_S);
+      if (start) c.reset(start.x, start.z, start.heading, 0);
+      if (damage) {
+        Object.assign(c.damage, damage.body);
+        c.wheels.forEach((w, i) => (w.damage = damage.wheels[i] ?? 0));
+      }
+      settle(c);
+      const nextMesh = new CarMesh(c, m);
+      const staged = new THREE.Group();
+      nextMesh.addTo(staged);
+      if (damage) nextMesh.dentFrom(damage.body, damage.lost);
+      nextMesh.update();
+      // Compiled off-screen while the old car keeps turning: compiled at its first frame, the shaders froze the page for up to a second.
+      await renderer.compileAsync(staged, camera, scene);
+      next = { car: c, mesh: nextMesh };
+      // Kept even if browsed past meanwhile: it is compiled, and the player may come back to it.
+      if (key !== null) built.set(key, next);
+      else if (wanted !== m) return nextMesh.dispose();
     }
-    settle(next);
-    const nextMesh = new CarMesh(next, m);
-    const staged = new THREE.Group();
-    nextMesh.addTo(staged);
-    if (damage) nextMesh.dentFrom(damage.body, damage.lost);
-    nextMesh.update();
-    // Compiled off-screen while the old car keeps turning: compiled at its first frame, the shaders froze the page for up to a second.
-    await renderer.compileAsync(staged, camera, scene);
+    if (key !== null) {
+      // Last in the map is the most recently shown; the oldest one goes beyond the limit.
+      built.delete(key);
+      built.set(key, next);
+      for (const [k, old] of built) {
+        if (built.size <= KEEP_BUILT) break;
+        if (old.mesh === mesh) continue;
+        built.delete(k);
+        old.mesh.dispose();
+      }
+    }
     if (wanted !== m) return;
-    car = next;
-    mesh = nextMesh;
+    // A damaged car is never shown again.
+    if (mesh && ![...built.values()].some((b) => b.mesh === mesh)) mesh.dispose();
+    car = next.car;
+    mesh = next.mesh;
     holder.clear();
     mesh.addTo(holder);
     healing = 0;
@@ -408,6 +439,9 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       menu.removeEventListener('pointermove', move);
       menu.removeEventListener('pointerup', up);
       pipeline.dispose();
+      for (const b of built.values()) b.mesh.dispose();
+      if (mesh && ![...built.values()].some((b) => b.mesh === mesh)) mesh.dispose();
+      built.clear();
     },
   };
 }
