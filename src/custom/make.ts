@@ -1,17 +1,18 @@
 /**
  * Builds and saves an own stage in the browser: fetches the map data for a route through the sync server and turns it
- * into a stage with build.ts. Heights from Lantmäteriet's laser scan where the server can read it, otherwise from the
- * terrain tiles; forest from SLU's maps where they cover the road; landmarks and the houses beside the road from
+ * into a stage with build.ts. Heights, and the ground beside the road, from Lantmäteriet's laser scan where the server
+ * can read it, otherwise heights from the terrain tiles and made-up ground; forest from SLU's maps where they cover the road; landmarks and the houses beside the road from
  * OpenStreetMap.
  */
 import { t } from '../i18n';
 import { overpass, terrainHeights } from '../mapData';
 import { FOREST_OFFSETS } from '../physics/real/forest';
 import type { Light } from '../physics/stage';
-import { centreLine, forestPlaces, forestString, landmarksOf, LANDMARK_KEYS, profile, roadHeights, sharpAt, spursOf, widthsAndSurfaces, type ForestSample, type OsmElement, type OsmWay, type Route } from './build';
+import { centreLine, frame, forestPlaces, forestString, landmarksOf, LANDMARK_KEYS, profile, roadHeights, sharpAt, spursOf, widthsAndSurfaces, type ForestSample, type OsmElement, type OsmWay, type Route } from './build';
 import { dataUrls, rangeGet, saveStage, ticket } from './client';
 import { sweref } from './geo';
-import type { CustomStage, Season } from './protocol';
+import { groundReads, stageGround } from './ground';
+import { MAX_GROUND, type CustomStage, type Season } from './protocol';
 import { LmTerrain, SluRaster } from './rasters';
 import { roadsideOf } from './roadside';
 import { withRunout } from '../physics/stage';
@@ -75,10 +76,10 @@ export async function makeStage(o: MakeOptions, say: (what: string, pct?: number
 
   let lidar = false;
   let raw: (number | null)[] = [];
+  const terrain = new LmTerrain(urls.lm, rangeGet);
   if (pass.lidar) {
     say(t('Hämtar höjder från laserskanningen…', 'Fetching heights from the laser scan…'), 0);
     try {
-      const terrain = new LmTerrain(urls.lm, rangeGet);
       const EN = lls.map((p) => sweref(p.lat, p.lon));
       await terrain.prefetch(EN, 16, (d, of) => say(t('Hämtar höjder från laserskanningen…', 'Fetching heights from the laser scan…'), d / of));
       raw = roadHeights(EN, (E, N) => terrain.ground(E, N));
@@ -131,6 +132,26 @@ export async function makeStage(o: MakeOptions, say: (what: string, pct?: number
   } catch (e) {
     console.warn('Own stage: houses', e);
   }
+  // The ground beside the road as the laser scan has it; without it (no scan, or it failed) made-up banks and hills.
+  let ground: CustomStage['ground'];
+  if (lidar) {
+    const what = t('Hämtar marken runt vägen…', 'Fetching the ground around the road…');
+    say(what, 0);
+    try {
+      const f = frame(route.points[0]!);
+      const en = (x: number, z: number): [number, number] => {
+        const p = f.ll(-x, z);
+        return sweref(p.lat, p.lon);
+      };
+      const xyz = road.map(([x, z, y]): [number, number, number] => [x, z, y]);
+      await terrain.prefetch(groundReads(xyz.map(([x, z]) => [x, z])).map(([x, z]) => en(x, z)), 12, (d, of) => say(what, d / of));
+      ground = stageGround(xyz, en, (E, N) => terrain.ground(E, N));
+      // Never in practice: without the fine grid the stage still fits the server's limit.
+      if (ground && [ground.near, ground.far, ground.fine].reduce((n, g) => n + (g?.[2].length ?? 0), 0) > MAX_GROUND) delete ground.fine;
+    } catch (e) {
+      console.warn('Own stage: ground', e);
+    }
+  }
   const stage: CustomStage = {
     v: 1,
     name: o.name,
@@ -146,6 +167,7 @@ export async function makeStage(o: MakeOptions, say: (what: string, pct?: number
     lidar,
     ...(roadside.houses.length ? { houses: roadside.houses } : {}),
     ...(roadside.roads.length ? { roads: roadside.roads } : {}),
+    ...(ground ? { ground } : {}),
   };
   say(t('Sparar…', 'Saving…'));
   return { id: await saveStage(stage, pass.ticket), stage };

@@ -262,16 +262,24 @@ export class LmTerrain {
       const t = await p;
       if (t) this.known.set(key, t);
     }
+    this.last.key = NaN;
   }
+
+  /** The block ground() read last, kept since the ground grids read millions of neighbouring pixels. */
+  private last: { key: number; t: LmTile | undefined; block: Float32Array | null | undefined; at: number } = { key: NaN, t: undefined, block: undefined, at: NaN };
 
   /** The ground height (m) at (E, N) in SWEREF 99 TM, or null where the model has nothing or it was not fetched. */
   ground(E: number, N: number): number | null {
     const te = Math.floor(E / 10000), tn = Math.floor(N / 10000);
-    const t = this.known.get(`${te}_${tn}`);
+    const last = this.last;
+    if (last.key !== te * 100000 + tn) Object.assign(last, { key: te * 100000 + tn, t: this.known.get(`${te}_${tn}`), at: NaN });
+    const t = last.t;
     if (!t) return null;
     const col = Math.floor(E - t.x0), row = Math.floor(t.y0 - N);
     if (col < 0 || row < 0 || col >= t.w || row >= t.h) return null;
-    const v = this.blocks.get(`${te}_${tn}_${Math.floor(col / BLOCK)}_${Math.floor(row / BLOCK)}`)?.[(row % BLOCK) * BLOCK + (col % BLOCK)];
+    const bx = Math.floor(col / BLOCK), by = Math.floor(row / BLOCK);
+    if (last.at !== by * t.across + bx) Object.assign(last, { at: by * t.across + bx, block: this.blocks.get(`${te}_${tn}_${bx}_${by}`) });
+    const v = last.block?.[(row % BLOCK) * BLOCK + (col % BLOCK)];
     return v === undefined || v === NODATA ? null : v;
   }
 }

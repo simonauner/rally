@@ -3,7 +3,9 @@
  * with POST /v1/stages and fetched with GET /v1/stages/<id>. Shared by the game and the server (sync/), which checks
  * every stage it is sent with parseCustomStage().
  */
+import { wellPacked } from '../physics/ground';
 import { FOREST_OFFSETS } from '../physics/real/forest';
+import type { GroundData, GroundPacked } from '../physics/real/ground';
 import { FOREST_CREDIT, houses as decodeHouses, REAL_RUNOUT, roads as decodeRoads, withRunout, type Landmark, type Light, type StageDef } from '../physics/stage';
 import type { SurfaceId } from '../physics/surfaces';
 import type { LatLon } from './geo';
@@ -34,6 +36,8 @@ export interface CustomStage {
   houses?: number[];
   /** The roads on the map that carry on from the crossing roads' ends: x, z, x, z, … per road. */
   roads?: number[][];
+  /** The real ground beside the road from the laser scan, in real/ground.ts's format in the road's frame; only with lidar. */
+  ground?: GroundData;
 }
 
 /** One of an account's own stages as POST /v1/stages/mine lists them, newest first. */
@@ -72,6 +76,8 @@ const MAX_LANDMARKS = 800;
 const MAX_HOUSES = 2500;
 const MAX_ROADS = 600;
 const MAX_ROAD_NUMBERS = 60000;
+/** The most characters of a stage's ground grids together: twice what a 10 km stage packs to, and a stage still fits the server's 2 MB a row. */
+export const MAX_GROUND = 1_200_000;
 const FOREST_ROW = 2 * FOREST_OFFSETS.length + 6;
 const LANDMARK_KINDS = new Set<Landmark['kind']>(['field', 'farm', 'lake', 'bog', 'clearcut', 'power', 'bridge', 'crest']);
 const LIGHTS = new Set<Light>(['day', 'dawn', 'dusk', 'night']);
@@ -83,6 +89,18 @@ const latLon = (v: unknown): v is LatLon => typeof v === 'object' && v !== null 
 const houseValue = (v: unknown, at: number) =>
   at < 2 ? num(v, -40000, 40000) : at === 2 ? num(v, -3.15, 3.15) : at < 5 ? num(v, 0.5, 200) : v === 0 || v === 1 || v === 2;
 const xz = (v: unknown): v is { x: number; z: number } => typeof v === 'object' && v !== null && num((v as { x: number }).x, -40000, 40000) && num((v as { z: number }).z, -40000, 40000);
+
+const whole = (v: unknown): v is number => num(v, -40000, 40000) && Number.isInteger(v);
+const packed = (v: unknown): v is GroundPacked =>
+  Array.isArray(v) && (v.length === 3 || v.length === 4) && whole(v[0]) && whole(v[1]) && typeof v[2] === 'string' && v[2].length <= MAX_GROUND && wellPacked(v[2]) && (v.length === 3 || num(v[3], -2000, 2000));
+/** The ground's size in characters, or -1 unless it is a near grid and perhaps a far and a fine one. */
+function groundSize(v: unknown): number {
+  if (typeof v !== 'object' || v === null) return -1;
+  const grids = (['near', 'far', 'fine'] as const).map((k) => (v as Record<string, unknown>)[k]);
+  if (!packed(grids[0]) || !grids.every((g) => g === undefined || packed(g))) return -1;
+  return grids.reduce<number>((n, g) => n + ((g as GroundPacked | undefined)?.[2].length ?? 0), 0);
+}
+const grid = (g: GroundPacked): GroundPacked => (g.length === 4 ? [g[0], g[1], g[2], g[3]] : [g[0], g[1], g[2]]);
 
 /** The stage if `input` is a valid one, with only its known fields; otherwise null. */
 export function parseCustomStage(input: unknown): CustomStage | null {
@@ -125,6 +143,8 @@ export function parseCustomStage(input: unknown): CustomStage | null {
     )
   )
     return null;
+  const ground = s.ground as GroundData | undefined;
+  if (ground !== undefined && !(s.lidar && groundSize(ground) >= 0 && groundSize(ground) <= MAX_GROUND)) return null;
   return {
     v: 1,
     name: s.name,
@@ -140,6 +160,7 @@ export function parseCustomStage(input: unknown): CustomStage | null {
     lidar: s.lidar,
     ...(houses?.length ? { houses: [...(houses as number[])] } : {}),
     ...(roads?.length ? { roads: (roads as number[][]).map((r) => [...r]) } : {}),
+    ...(ground ? { ground: { near: grid(ground.near), ...(ground.far ? { far: grid(ground.far) } : {}), ...(ground.fine ? { fine: grid(ground.fine) } : {}) } } : {}),
   };
 }
 
@@ -162,5 +183,7 @@ export function toStageDef(c: CustomStage, id: string): StageDef {
     ...(c.forest ? { forest: c.forest } : {}),
     ...(c.houses?.length ? { houses: decodeHouses(c.houses) } : {}),
     ...(c.roads?.length ? { roads: decodeRoads(c.roads) } : {}),
+    // Past the finish the made-up straight follows the ground's rise and fall, as the real stages' last parts.
+    ...(c.ground ? { ground: [{ part: `egen ${id}`, x: 0, y: 0, z: 0, data: c.ground }], straightRunout: true } : {}),
   };
 }

@@ -10,8 +10,8 @@ geodata folder (`$RALLY_GEO`, `~/Documents/rally/geo` by default; `$RALLY_OSM` n
 osmium-tool (`brew install osmium-tool`). `osm.py` cuts each area out of the newest `sweden-*.osm.pbf` there, about
 half a minute a time; `python3 -I tools/stages/osm.py <stage>` checks it against the stage's saved `features.json`.
 `src/custom/build.ts` ports the route, `widths.py`, `cap_grade.py`, `lidar.py`, `forest.py` and `landmarks.py` steps, and
-`src/custom/roadside.ts` ports `roadside.py`, for players' own stages (see "Own stages" in the main README): change them
-with these scripts.
+`src/custom/roadside.ts` ports `roadside.py` and `src/custom/ground.ts` ports `ground.py`, for players' own stages (see
+"Own stages" in the main README): change them with these scripts.
 
 Each special stage has a folder with:
 

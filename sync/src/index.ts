@@ -510,9 +510,9 @@ async function handle(request: Request, env: Env): Promise<unknown> {
   if (pathname === '/v1/stages' && request.method === 'POST') {
     const secret = secretOf(request);
     const json = await readJson(request);
-    const body = stageBody(json.stage);
-    if (!body || typeof json.ticket !== 'string') throw new HttpError(400, 'Bad stage');
-    const saved = await stagesOf(env).save(await accountIdFor(secret), json.ticket, body);
+    const stage = stageBody(json.stage);
+    if (!stage || typeof json.ticket !== 'string') throw new HttpError(400, 'Bad stage');
+    const saved = await stagesOf(env).save(await accountIdFor(secret), json.ticket, stage.body, stage.ground);
     if (saved === 'limit') throw new HttpError(429, 'limit');
     return saved;
   }

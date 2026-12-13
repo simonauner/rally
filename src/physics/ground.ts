@@ -22,6 +22,8 @@ export interface GroundPart {
   z: number;
   from?: number;
   to?: number;
+  /** The ground itself, for a stage that brings its own (an own stage) instead of one loadGround() fetches. */
+  data?: GroundData;
 }
 
 /** Half the stretch along the road over which one part's ground hands over to the next's (m). */
@@ -36,8 +38,8 @@ const loaded = new Map<string, GroundData>();
 /** Loads the ground of these parts (each stage's file once), so a Stage built afterwards stands on it. */
 export async function loadGround(parts: GroundPart[] | undefined): Promise<void> {
   await Promise.all(
-    (parts ?? []).map(async ({ part }) => {
-      if (!loaded.has(part)) loaded.set(part, (await GROUND_FILES[part]!()).GROUND[part]!);
+    (parts ?? []).map(async ({ part, data }) => {
+      if (!data && !loaded.has(part)) loaded.set(part, (await GROUND_FILES[part]!()).GROUND[part]!);
     }),
   );
 }
@@ -46,6 +48,24 @@ const N = GROUND_ALPHABET.length;
 const ZERO = 45;
 const CODE = new Int8Array(128).fill(-1);
 for (let k = 0; k < N; k++) CODE[GROUND_ALPHABET.charCodeAt(k)] = k;
+
+/**
+ * Whether a string is a well-formed packed grid: rows of runs that fill it exactly, so decoding one that came from
+ * elsewhere (an own stage) allocates no more than its length.
+ */
+export function wellPacked(s: string): boolean {
+  for (let k = 0; k < s.length; k++) if (!(CODE[s.charCodeAt(k)]! >= 0)) return false;
+  let k = 0;
+  while (k < s.length) {
+    for (let runs = CODE[s.charCodeAt(k++)]!; runs > 0; runs--) {
+      if (k + 6 > s.length) return false;
+      const length = CODE[s.charCodeAt(k + 2)]! * N + CODE[s.charCodeAt(k + 3)]!;
+      if (length < 1) return false;
+      k += 5 + length;
+    }
+  }
+  return k === s.length;
+}
 
 /** One grid of a part's real ground: its packed rows decoded into runs of heights along x, one list of runs per row. */
 class Grid {
@@ -132,7 +152,10 @@ function blendAt(grids: { p: GroundPart; grid: Grid }[], x: number, z: number, s
  * where none does. Each part's map is fitted to its own road, so where parts overlap the same spot can differ by metres.
  */
 export function groundOf(parts: GroundPart[]): (x: number, z: number, d: number, s: number) => number | null {
-  const data = parts.flatMap((p) => (loaded.has(p.part) ? [{ p, g: loaded.get(p.part)! }] : []));
+  const data = parts.flatMap((p) => {
+    const g = p.data ?? loaded.get(p.part);
+    return g ? [{ p, g }] : [];
+  });
   const near = data.map(({ p, g }) => ({ p, grid: new Grid(p, g.near, GROUND_CELL) }));
   const far = data.flatMap(({ p, g }) => (g.far ? [{ p, grid: new Grid(p, g.far, GROUND_FAR_CELL) }] : []));
   return (x, z, d, s) => {
@@ -156,7 +179,7 @@ export interface FineGround {
  */
 export function fineGroundOf(parts: GroundPart[]): FineGround | null {
   const grids = parts.flatMap((p) => {
-    const fine = loaded.get(p.part)?.fine;
+    const fine = (p.data ?? loaded.get(p.part))?.fine;
     return fine ? [{ p, grid: new Grid(p, fine, GROUND_FINE_CELL, Math.round(1 / GROUND_FINE_UNIT)) }] : [];
   });
   if (!grids.length) return null;

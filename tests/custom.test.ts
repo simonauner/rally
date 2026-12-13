@@ -1,10 +1,12 @@
 // Own stages (src/custom/) on a made-up map: the route prefers the forest track over the main road, and the stage
 // built from it keeps the game's rules (20 m points, grade cap, widths, surfaces, crossing roads, landmarks); the
-// server's check takes it and refuses broken or too short or long ones; a driver reaches its finish. Also the
+// server's check takes it and refuses broken or too short or long ones; a driver reaches its finish; the ground
+// beside it is read from a terrain model, packed as ground.py packs it, and stood on by the game. Also the
 // readers for the national rasters, on a small TIFF made here, and the terrain tile maths (src/mapData.ts).
 import { Vector3 } from 'three';
 import { centreLine, encodeForestRow, findRoute, forestPlaces, forestString, landmarksOf, profile, roadHeights, sharpAt, spursOf, widthsAndSurfaces, frame, type OsmElement, type OsmWay } from '../src/custom/build';
 import { sweref, unpredictFloat32, type RangeGet } from '../src/custom/geo';
+import { cellsAlong, groundLine, groundReads, pack, stageGround } from '../src/custom/ground';
 import { MAX_LENGTH, MIN_LENGTH, parseCustomStage, toStageDef, type CustomStage } from '../src/custom/protocol';
 import { SluRaster } from '../src/custom/rasters';
 import { rectangle, roadsideOf } from '../src/custom/roadside';
@@ -186,6 +188,59 @@ run(car, 400, (t, c) => {
   return { ...idle, steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(err), Math.cos(err)) * 4)), throttle: c.forwardSpeed < 16 ? 1 : 0, brake: c.forwardSpeed > 18 ? 0.6 : 0 };
 });
 check('a driver reaches the finish on the road', time > 100 && time < 400 && maxOver < 1.5, `${time.toFixed(1)} s, at most ${maxOver.toFixed(2)} m past the edge`);
+
+// --- the ground beside the road, from a terrain model: a hillside falling to the east with waves along it ---
+const [E0, N0] = sweref(origin.lat, origin.lon);
+const hill = (E: number, N: number): number | null => 80 - 0.05 * (E - E0) + 3 * Math.sin((N - N0) / 150);
+const toEN = (x: number, z: number): [number, number] => {
+  const p = f.ll(-x, z);
+  return sweref(p.lat, p.lon);
+};
+const hillYs = profile(lls.map((p) => hill(...sweref(p.lat, p.lon))), sm, false);
+const hillRoad = sm.map(([e, nn], i): [number, number, number] => [Math.round(-e * 10) / 10, Math.round(nn * 10) / 10, Math.round(hillYs[i]! * 10) / 10]);
+check(
+  'ground cells are packed as ground.py packs them',
+  pack([[3, 5], [4, 5], [5, 5], [6, 5], [9, 5], [3, 7]], [1.0, 1.24, 0.5, 9.9, -2, 0], 0.1).join(' ') === '3 5 %###(Q.SJ~#*#$Pk#$###$Q#',
+  'runs of differences, a cliff clamped, an empty row',
+);
+const line = groundLine(hillRoad.slice(0, 20).map(([x, z]) => [x, z]));
+const lineCells = cellsAlong(line, 5, 50);
+const dense = line.flatMap((p, i) => (i ? Array.from({ length: 200 }, (_, k) => [line[i - 1]![0] + ((p[0] - line[i - 1]![0]) * (k + 1)) / 200, line[i - 1]![1] + ((p[1] - line[i - 1]![1]) * (k + 1)) / 200]) : [p]));
+const off = lineCells.map(([i, j]) => Math.min(...dense.map(([x, z]) => Math.hypot(i * 5 - x!, j * 5 - z!))));
+check('the cells lie within the band of the line and its ends', Math.max(...off) <= 55 && lineCells.length > 0.95 * ((380 + 400 + 110) * 110) / 25, `${lineCells.length} cells, at most ${Math.max(...off).toFixed(1)} m from it`);
+const started = performance.now();
+const ground = stageGround(hillRoad, toEN, hill);
+const took = performance.now() - started;
+const reads = groundReads(hillRoad.map(([x, z]) => [x, z]));
+const size = ground ? [ground.near, ground.far, ground.fine].reduce((n, g) => n + (g?.[2].length ?? 0), 0) : 0;
+check('a 3 km stage gets a near, a far and a fine grid', !!ground?.near && !!ground.far && !!ground.fine && size < 300_000, `${size} characters in ${took.toFixed(0)} ms, the model read around ${reads.length} places`);
+check('no ground where the model has too little', !stageGround(hillRoad, toEN, (E, N) => (N - N0 > 1500 ? null : hill(E, N))), 'the northern half missing');
+const onHill: CustomStage = { ...stage, season: 'summer', lidar: true, road: hillRoad.map(([x, z, y], i) => [x, z, y, stage.road[i]![3]]), landmarks: [], houses: undefined, roads: undefined, ground };
+const hillStage = parseCustomStage(JSON.parse(JSON.stringify(onHill)));
+const hillDef = hillStage && toStageDef(hillStage, 'abcdefgh23');
+const hillCourse = hillDef && new Stage(hillDef);
+// Beside road point 60, on the near grid (30 m out) and on the far one (150 m out), on both sides.
+const [hx, hz] = hillRoad[60]!;
+const base = hill(...toEN(hillRoad[0]![0], hillRoad[0]![1]))!;
+const errors = [-150, -30, 30, 150].map((dx) => hillCourse!.heightAt(hx + dx, hz) - (hill(...toEN(hx + dx, hz))! - base));
+check(
+  'the game stands on the built ground',
+  !!hillCourse && hillDef!.straightRunout === true && errors.every((e) => Math.abs(e) < 0.4) && Math.abs(hillCourse.heightAt(hx - 150, hz) - hillCourse.heightAt(hx + 150, hz)) > 10,
+  `off the model by ${errors.map((e) => e.toFixed(2)).join(', ')} m at 150 and 30 m on each side; ${(hillCourse!.heightAt(hx - 150, hz) - hillCourse!.heightAt(hx + 150, hz)).toFixed(1)} m across the hillside`,
+);
+const cut = (s: string) => s.slice(0, -1);
+check(
+  'the server refuses broken ground',
+  !!ground &&
+    !parseCustomStage({ ...onHill, lidar: false }) &&
+    !parseCustomStage({ ...onHill, ground: { far: ground.far } }) &&
+    !parseCustomStage({ ...onHill, ground: { near: [ground.near[0], ground.near[1], cut(ground.near[2])] } }) &&
+    !parseCustomStage({ ...onHill, ground: { near: [0, 0, '$#####'] } }) &&
+    !parseCustomStage({ ...onHill, ground: { near: [0, 0, '"'] } }) &&
+    !parseCustomStage({ ...onHill, ground: { near: [0.5, 0, ''] } }) &&
+    !!parseCustomStage({ ...onHill, ground: { near: ground.near } }),
+  'ground without laser heights, no near grid, a cut row, a run of no cells, an unknown character, a cell off the grid; a near grid alone is taken',
+);
 
 // --- the raster readers, on an 8 x 8 int16 TIFF in two strips, LZW-compressed, made here ---
 /** TIFF LZW for short data: 9-bit codes only, which holds while the table stays under 511 entries. */

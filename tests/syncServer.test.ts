@@ -9,6 +9,7 @@ import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pack } from '../src/custom/ground';
 import type { CustomStage } from '../src/custom/protocol';
 import { newSecret, recordKey, weekOf, type AccountData, type BoardGhost, type BoardResponse, type LeadsResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../src/account/protocol';
 import { stageTargets, tierOf } from '../src/career/career';
@@ -220,7 +221,8 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
     surfaces: 'g'.repeat(101),
     spurs: [],
     landmarks: [],
-    lidar: false,
+    lidar: true,
+    ground: { near: pack([[0, 0], [1, 0], [0, 2]], [0, 0.5, -1], 0.1) },
   };
   const me = newSecret();
   const q0 = await call<{ tickets: number; saves: number; left: number; total: number }>('/v1/stages/quota', me, {});
@@ -243,7 +245,11 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
   check('a stage under 1 km is refused', broken.status === 400, `${broken.status} ${broken.body?.error}`);
   const saved = await call<{ id: string }>('/v1/stages', me, { stage, ticket: pass.body.ticket });
   const shared = await call<CustomStage>(`/v1/stages/${saved.body.id}`, null);
-  check('a stage is saved and shared by its id', saved.status === 200 && shared.status === 200 && shared.body.name === stage.name && shared.body.road.length === 101, `${saved.body.id}: ${shared.body?.name}`);
+  check(
+    'a stage is saved and shared by its id, with its ground',
+    saved.status === 200 && shared.status === 200 && shared.body.name === stage.name && shared.body.road.length === 101 && JSON.stringify(shared.body.ground) === JSON.stringify(stage.ground),
+    `${saved.body.id}: ${shared.body?.name}, ground ${JSON.stringify(shared.body?.ground)}`,
+  );
   type Mine = { stages: { id: string; name: string; season: string; light: string; length: number; created: number }[] };
   const mine = await call<Mine>('/v1/stages/mine', me, {});
   const notMine = await call<Mine>('/v1/stages/mine', newSecret(), {});

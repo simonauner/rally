@@ -39,6 +39,7 @@ export class CustomStages extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     sql.exec(`
       CREATE TABLE IF NOT EXISTS stages (id TEXT PRIMARY KEY, owner TEXT NOT NULL, created_at INTEGER NOT NULL, body TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS grounds (id TEXT PRIMARY KEY, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, owner TEXT NOT NULL, day INTEGER NOT NULL, expires INTEGER NOT NULL, used INTEGER NOT NULL, box TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS daily (day INTEGER NOT NULL, owner TEXT NOT NULL, tickets INTEGER NOT NULL, saves INTEGER NOT NULL, PRIMARY KEY (day, owner));
       CREATE INDEX IF NOT EXISTS stages_owner ON stages (owner, created_at);
@@ -108,8 +109,11 @@ export class CustomStages extends DurableObject<Env> {
     return row && row.expires > Date.now() ? { box: JSON.parse(row.box) as Box, expires: row.expires } : null;
   }
 
-  /** Stores a checked stage under a new id with the account's running, unused ticket; 'limit' without one. */
-  save(owner: string, ticket: string, body: string): { id: string } | 'limit' {
+  /**
+   * Stores a checked stage under a new id with the account's running, unused ticket; 'limit' without one. Its ground
+   * (half a megabyte for a long stage) is kept apart, so listing an account's stages never reads it.
+   */
+  save(owner: string, ticket: string, body: string, ground?: string): { id: string } | 'limit' {
     return this.ctx.storage.transactionSync(() => {
       const [t] = this.sql.exec<{ id: string }>('SELECT id FROM tickets WHERE id = ? AND owner = ? AND used = 0 AND expires > ?', ticket, owner, Date.now()).toArray();
       if (!t || this.counts(owner).saves >= SAVES_PER_DAY) return 'limit';
@@ -118,6 +122,7 @@ export class CustomStages extends DurableObject<Env> {
       let id = newStageId();
       while (this.sql.exec('SELECT 1 FROM stages WHERE id = ?', id).toArray().length) id = newStageId();
       this.sql.exec('INSERT INTO stages (id, owner, created_at, body) VALUES (?, ?, ?, ?)', id, owner, Date.now(), body);
+      if (ground) this.sql.exec('INSERT INTO grounds (id, body) VALUES (?, ?)', id, ground);
       return { id };
     });
   }
@@ -135,12 +140,15 @@ export class CustomStages extends DurableObject<Env> {
 
   /** Deletes one of the account's own stages; false if it has none by that id. The day's count stays as it was. */
   remove(owner: string, id: string): boolean {
-    return this.sql.exec('DELETE FROM stages WHERE id = ? AND owner = ?', id, owner).rowsWritten > 0;
+    if (!this.sql.exec('DELETE FROM stages WHERE id = ? AND owner = ?', id, owner).rowsWritten) return false;
+    this.sql.exec('DELETE FROM grounds WHERE id = ?', id);
+    return true;
   }
 
+  /** The stage as it was sent, with its ground. */
   load(id: string): string | null {
-    const [row] = this.sql.exec<{ body: string }>('SELECT body FROM stages WHERE id = ?', id).toArray();
-    return row?.body ?? null;
+    const [row] = this.sql.exec<{ body: string; ground: string | null }>('SELECT s.body, g.body AS ground FROM stages s LEFT JOIN grounds g ON g.id = s.id WHERE s.id = ?', id).toArray();
+    return row ? (row.ground ? `${row.body.slice(0, -1)},"ground":${row.ground}}` : row.body) : null;
   }
 }
 
@@ -212,8 +220,10 @@ export async function proxyData(request: Request, env: StageEnv, ticket: string,
   });
 }
 
-/** Checks a stage sent to POST /v1/stages; the body to store, or null. */
-export function stageBody(v: unknown): string | null {
+/** Checks a stage sent to POST /v1/stages; the body to store and its ground apart from it, or null. */
+export function stageBody(v: unknown): { body: string; ground?: string } | null {
   const stage = parseCustomStage(v);
-  return stage ? JSON.stringify(stage) : null;
+  if (!stage) return null;
+  const { ground, ...rest } = stage;
+  return { body: JSON.stringify(rest), ...(ground ? { ground: JSON.stringify(ground) } : {}) };
 }
