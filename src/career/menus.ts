@@ -217,7 +217,7 @@ type Pick = (
   models: CarModel[],
   opts?: PickOptions,
 ) => Promise<CarModel | null>;
-/** Opens the service tent of a stage, with the car and its damage. */
+/** Opens the service tent after a stage, with the car and its damage. */
 type ShowCar = (model: CarModel, damage: CarDamage, stage: StageDef) => Showroom;
 /** Shows a backdrop in the stage's theme behind the menu; null goes back to the main menu's bend. */
 type Scenery = (stage: StageDef | null, weather?: Weather) => void;
@@ -1175,12 +1175,14 @@ async function ongoingMenu(showCar: ShowCar): Promise<Launch | null> {
     return null;
   }
   const p = launch.championship!;
+  const def = championshipById(p.id)!;
   const left = await beforeLeg(
-    championshipById(p.id)!,
+    def,
     p.car,
     p.leg,
     p.damage ?? WHOLE,
-    (d) => showCar(launch.model, d, launch.stage),
+    // Service only opens after a stage, and the tent stands in that one's light as it did before the player left.
+    (d) => showCar(launch.model, d, stageByName(def.legs[p.leg - 1]!) ?? launch.stage),
     legWeather(p),
     true,
   );

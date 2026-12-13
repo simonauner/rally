@@ -173,9 +173,9 @@ export interface Showroom {
  * The turntable behind the menu: the car spins slowly and can be turned with the mouse. With a backdrop the car
  * stands at the stage's start line in its light and weather instead, and the camera circles it. A `room` (render/workshop.ts)
  * stands around the turntable and turns with the camera, so the car is what spins in it; in one seen from `inside` the
- * car stands still and only the player moves the camera.
+ * car stands still and only the player moves the camera. `stageLight` is the time of day of the stage it is shown for.
  */
-export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, room?: Room): Showroom {
+export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, room?: Room, stageLight = backdrop?.stageLight): Showroom {
   const scene = backdrop?.scene ?? new THREE.Scene();
   // On a stage the camera circles closer and wider, as the forest is only metres off the road.
   const d = backdrop ? PICKER_ORBIT : 14;
@@ -284,8 +284,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     backdrop?.focus(center);
     lamps();
   };
-  /** The time of day: the coming stage's if known, else the player's last pick; the player can always pick another. */
-  let light: Light = backdrop?.stageLight ?? garageLight;
+  /** The time of day: the stage's if known, else the player's last pick; the player can always pick another. */
+  let light: Light = stageLight ?? garageLight;
   /** The car's lamps are on in the dark. */
   const lamps = () => {
     const dark = LIGHTS[light].headlights;
@@ -304,7 +304,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   const setLight = (l: Light) => {
     light = l;
     // A pick for a stage only previews it; the garage remembers its own.
-    if (!backdrop?.stageLight) garageLight = l;
+    if (!stageLight) garageLight = l;
     if (backdrop) backdrop.relight(l);
     else {
       // Also resets ambientLevel and the wetness, so the turntable is lit as picked and the car dry whatever stage was driven last.

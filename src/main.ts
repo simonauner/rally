@@ -284,9 +284,9 @@ async function main() {
     tyre = resumedTyre;
     choice = 'stage';
   } else if (query.has('mastarskap')) choice = 'career';
-  /** The car in the tent at the championship's service. */
+  /** The car in the tent at the championship's service, in the season and light of the stage just driven. */
   const showCar = (m: CarModel, d: CarDamage, stage: StageDef) => {
-    const room = showroom(renderer, undefined, serviceTent(!!stage.winter));
+    const room = showroom(renderer, undefined, serviceTent(!!stage.winter), stage.light ?? 'day');
     room.show(m, d);
     return room;
   };
