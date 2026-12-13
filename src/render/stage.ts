@@ -1264,11 +1264,17 @@ class FineEdgeMaterial extends WetMaterial {
     return `${super.customProgramCacheKey()}${this.verge}`;
   }
 
-  /** 0 on the road, 1 off it. */
+  private offRoadNode?: THREE.Node<'float'>;
+
+  /**
+   * 0 on the road, 1 off it. Built once: the ground and the water each ask for it, and three.js would put three more
+   * noises in the shader for every graph built anew.
+   */
   private offRoad(): THREE.Node<'float'> {
+    if (this.offRoadNode) return this.offRoadNode;
     const p = positionWorld.xz;
     const fray = mx_noise_float(p.mul(0.7)).mul(0.3).add(mx_noise_float(p.mul(2.3)).mul(0.15)).add(mx_noise_float(p.mul(7)).mul(0.06));
-    return smoothstep(-0.12, 0.22, attribute('edge', 'float').add(fray));
+    return (this.offRoadNode = smoothstep(-0.12, 0.22, attribute('edge', 'float').add(fray)));
   }
 
   protected override water(): THREE.Node<'float'> {
