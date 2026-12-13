@@ -245,7 +245,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
 
   yield GROUND;
   for (const m of buildFineEdge(stage, keep, forest, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE)) group.add(m);
-  group.add(buildTracks(stage, keep));
+  for (const m of buildTracks(stage, keep)) group.add(m);
   group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, forest, keep));
 
   group.add(buildOuter(stage, minX, maxX, minZ, maxZ, forest, keep));
@@ -1142,11 +1142,12 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
  * Two wheel tracks along the middle of the stage, wandering a little sideways and varying in width and tone. Their edges
  * are sharp, but in snow they fade out into the road.
  */
-function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh {
+function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh[] {
   const positions: number[] = [];
   const colors: number[] = [];
   const wet: number[] = [];
-  const idx: number[] = [];
+  /** The triangles per TILE metres of the stage, one mesh each, so the stretches out of sight are culled. */
+  const pieces = new Map<number, number[]>();
   const c = new THREE.Color();
   const road = new THREE.Color(COLORS.snow);
   // Across each track, in its half widths, and how much of the track's colour and water is there.
@@ -1176,7 +1177,9 @@ function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh {
       const w = across.length;
       const a = (rows - 1) * 2 * w;
       const b = rows * 2 * w;
-      for (let k = 0; k < 2 * w; k++) if (k % w < w - 1) idx.push(a + k, b + k, a + k + 1, a + k + 1, b + k, b + k + 1);
+      const piece = pieces.get(Math.floor(s / TILE)) ?? [];
+      pieces.set(Math.floor(s / TILE), piece);
+      for (let k = 0; k < 2 * w; k++) if (k % w < w - 1) piece.push(a + k, b + k, a + k + 1, a + k + 1, b + k, b + k + 1);
     }
     rows++;
   }
@@ -1184,11 +1187,21 @@ function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
-  geo.setIndex(idx);
+  // The normals from every piece at once, so they match where two pieces meet.
+  geo.setIndex([...pieces.values()].flat());
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, Object.assign(new WetMaterial(), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  mesh.receiveShadow = true;
-  return mesh;
+  const material = Object.assign(new WetMaterial(), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  return [...pieces.values()].map((piece) => {
+    const g = new THREE.BufferGeometry();
+    for (const name of ['position', 'color', 'wet', 'normal']) g.setAttribute(name, geo.getAttribute(name));
+    g.setIndex(piece);
+    // Its own vertices only: computeBoundingSphere would take every vertex of the shared buffer.
+    g.boundingSphere = new THREE.Sphere().setFromPoints(piece.map((v) => new THREE.Vector3().fromArray(positions, v * 3)));
+    const mesh = new THREE.Mesh(g, material);
+    mesh.receiveShadow = true;
+    mesh.name = TILE_NAME;
+    return mesh;
+  });
 }
 
 /** How much water stands in the wheel tracks and on the road between them (the `wet` attribute). */
