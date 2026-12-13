@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { toonOutlinePass, uniform } from 'three/tsl';
+import { uniform } from 'three/tsl';
 import { Sound } from './audio';
 import { driveAlongRoad, turnAt } from './physics/autopilot';
 import { Car } from './physics/car';
@@ -11,6 +11,7 @@ import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { Dust } from './render/dust';
 import { buildStage } from './render/stage';
 import { applyLight, graded, Headlights, LIGHTS, sunwardSky } from './render/lighting';
+import { toonOutlines } from './render/outline';
 import { SPRUCE_REACH } from './render/trees';
 import { placeSun, withSun } from './render/sunRays';
 import { applyWeather, Precipitation } from './render/weather';
@@ -87,7 +88,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   const scene = new THREE.Scene();
   sunwardSky(scene);
   const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.5, 1500);
-  const outlinePass = toonOutlinePass(scene, camera, undefined, 0.003);
+  const outlinePass = toonOutlines(scene, camera);
   const outlineColor = uniform(new THREE.Color(0x1c1c24));
   outlinePass.colorNode = outlineColor;
   const pipeline = new THREE.RenderPipeline(renderer, outlinePass);

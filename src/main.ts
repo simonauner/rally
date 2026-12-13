@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { emissive, mrt, output, toonOutlinePass, uniform } from 'three/tsl';
+import { emissive, mrt, output, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import './fonts';
 import { Sound } from './audio';
@@ -61,6 +61,7 @@ import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
 import { stageSteps, tileCuller } from './render/stage';
 import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS, sunwardSky } from './render/lighting';
+import { toonOutlines } from './render/outline';
 import { placeSun, withSun } from './render/sunRays';
 import { applyWeather, Precipitation } from './render/weather';
 import { serviceTent } from './render/workshop';
@@ -126,7 +127,7 @@ async function main() {
   sunwardSky(scene);
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1500);
   // Cel shading: toon materials plus dark outlines around everything with a toon material.
-  const outlinePass = toonOutlinePass(scene, camera, undefined, 0.003);
+  const outlinePass = toonOutlines(scene, camera);
   // A uniform, so the outline colour can follow the stage's light (black at night).
   const outlineColor = uniform(new THREE.Color(0x1c1c24));
   outlinePass.colorNode = outlineColor;
