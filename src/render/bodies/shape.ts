@@ -26,6 +26,11 @@ export interface BodyShape {
   doorSeams: number[];
   /** Where the side start numbers' middle is (z), for a car whose door does not start at the windscreen's base; without it they sit half way between the two. */
   doorNumberZ?: number;
+  /**
+   * The upper edge (y) of a strip along the side. Sponsors stay above it: between the front wheel arch and the door
+   * number and on the rear fender between the door and the rear arch, in place of the field behind the door number.
+   */
+  stripTop?: number;
   /** The side start numbers' lower and upper edge (y), for a car with a strip that would cover their foot; without it they reach from 0.38 to 0.04 under the belt. */
   doorNumberY?: Range;
   /** Height of the tail lights' red brake lens, where the brake light sources sit. */

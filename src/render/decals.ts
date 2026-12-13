@@ -162,18 +162,23 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   // Sponsors are stacked in rows in the fields around the number plates; fields ordered by how visible they are.
   const GAP = 0.022;
   const rearArch = wheelZ[1] + archR[1] + 0.04;
+  const strip = b.stripTop;
   const hoodBack = behind ? hoodArea(0, 0) : scoop ? hoodArea((screen[0] + scoop[0]) / 2 - 0.18, (screen[0] + scoop[0]) / 2 + 0.18) : hoodArea(screen[0] + 0.08, hoodPlate - 0.21);
   const hoodFront = hoodArea(behind ? scoop[1] + 0.02 : hoodPlate + 0.21, nose - 0.14);
   const areas = [
     sideArea(screen[0] + 0.06, nose - 0.16, archY + archR[0] + 0.04, belt - 0.03), // front fender
     scoop ? hoodFront : hoodBack, // hood behind the plate (with an intake: the strip in front of the plate)
-    sideArea(rearArch, door.z - door.w / 2 - 0.05, bottom + 0.2, belt - 0.03), // between the rear wheel arch and the door number
+    // Between the rear wheel arch and the door number; with a strip along the side, above it between the front wheel
+    // arch and the number and on the rear fender between the door and the rear arch.
+    ...(strip !== undefined
+      ? [sideArea(door.z + door.w / 2 + 0.05, wheelZ[0] - archR[0] - 0.04, strip, belt - 0.03), sideArea(rearArch, b.doorSeams.at(-1)! - 0.03, strip, belt - 0.03)]
+      : [sideArea(rearArch, door.z - door.w / 2 - 0.05, bottom + 0.2, belt - 0.03)]),
     trunkArea(tail + 0.12, backlight[0] - 0.06), // boot lid
     ...(b.tailPanel ? [tailArea(b.tailPanel.y, b.tailPanel.halfX)] : []), // tail, under the number plate
     roofArea(roofZ[0] + 0.48, roofZ[1]), // roof in front of the number
     scoop ? hoodBack : hoodFront, // hood in front of the plate (with an intake: behind the intake)
     sideArea(tail + 0.22, rearArch, archY + archR[1] + 0.04, belt - 0.03), // rear fender
-    sideArea(door.z - door.w / 2, door.z + door.w / 2, bottom + 0.2, door.y0 - 0.02), // below the door number
+    sideArea(door.z - door.w / 2, door.z + door.w / 2, strip ?? bottom + 0.2, door.y0 - 0.02), // below the door number
   ];
   type Slot = { at: [number, number][]; w: number; h: number };
   const rows = areas.map((a): Slot[] => {
