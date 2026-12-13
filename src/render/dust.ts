@@ -64,6 +64,9 @@ export class Dust {
   private vel = new Float32Array(MAX * 3);
   private age = new Float32Array(MAX).fill(Infinity);
   private style: DustStyle[] = new Array(MAX).fill(STYLES.gravel);
+  /** The ground under each particle; NaN until first looked up. */
+  private ground = new Float32Array(MAX);
+  private frame = 0;
   private next = 0;
   private debt = [0, 0, 0, 0];
   private ploughDebt = [0, 0, 0, 0];
@@ -174,11 +177,13 @@ export class Dust {
     this.vel.set([vel.x, vel.y, vel.z], k * 3);
     this.age[k] = 0;
     this.style[k] = st;
+    this.ground[k] = NaN;
     this.mesh.setColorAt(k, this.c.setHex(st.color).multiplyScalar(0.9 + Math.random() * 0.2));
     this.mesh.instanceColor!.needsUpdate = true;
   }
 
   private simulate(world: World, dt: number) {
+    this.frame++;
     for (let k = 0; k < MAX; k++) {
       const st = this.style[k]!;
       if (this.age[k]! >= st.life) continue;
@@ -195,7 +200,10 @@ export class Dust {
         this.vel[i + j]! *= damp;
         this.pos[i + j]! += this.vel[i + j]! * dt;
       }
-      const ground = world.heightAt(this.pos[i]!, this.pos[i + 2]!);
+      // A quarter of the particles look up the ground each frame: heightAt is the stage's full height query (1.2–1.7 ms
+      // for a full 1200 on a fast computer), and a particle moves centimetres between lookups.
+      if (Number.isNaN(this.ground[k]) || (k + this.frame) % 4 === 0) this.ground[k] = world.heightAt(this.pos[i]!, this.pos[i + 2]!);
+      const ground = this.ground[k]!;
       if (this.pos[i + 1]! < ground) {
         this.pos[i + 1] = ground;
         this.vel[i + 1] = 0;
