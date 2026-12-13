@@ -15,6 +15,12 @@ const canvas = $<HTMLCanvasElement>('view');
 const params = new URLSearchParams(location.search);
 const [camX = -4, camY = 1.6, camZ = -5, fov = 40] = params.get('cam')?.split(',').map(Number) ?? [];
 if (params.has('cam')) $('panel').style.display = 'none';
+// `&leak` shows where the world shows through the car: no floor and a magenta sky, so magenta inside the car's outline is a
+// line of sight straight through it. `&leak=lined` draws every face from both sides too: what is still magenta then is a
+// hole in the model, and what closed is seen through the back of a panel. `&hit=x,y,z,dx,dy,dz,Ns;…` hits the car first
+// (car coordinates: where, which way and how hard), for pictures of a crashed car; what comes off is gone in a leak picture.
+const leak = params.get('leak');
+const hits = (params.get('hit') ?? '').split(';').filter(Boolean).map((hit) => hit.split(',').map(Number));
 const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: params.has('webgl') });
 await renderer.init();
 renderer.shadowMap.enabled = true;
@@ -37,6 +43,10 @@ const holder = new THREE.Group();
 scene.add(hemi, sun, floor, holder);
 applyLight(scene, hemi, sun, LIGHTS.day);
 scene.fog = null;
+if (leak !== null) {
+  scene.background = new THREE.Color(0xff00ff);
+  floor.visible = false;
+}
 
 const resize = () => {
   renderer.setPixelRatio(devicePixelRatio);
@@ -63,6 +73,8 @@ const show = async () => {
   mesh = new CarMesh(car, model);
   mesh.addTo(holder);
   mesh.setLamps(false, car.lamps, false);
+  mesh.applyDamage(hits.map(([x, y, z, dx, dy, dz, impulse]) => ({ local: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(dx, dy, dz).normalize(), impulse: impulse!, kind: 'object' as const })), leak === null);
+  if (leak === 'lined') holder.traverse((part) => [(part as THREE.Mesh).material ?? []].flat().forEach((material) => (material.side = THREE.DoubleSide)));
 };
 carSelect.onchange = show;
 await show();
