@@ -62,7 +62,7 @@ import { buildGhostMesh } from './render/ghostMesh';
 import { stageSteps, tileCuller } from './render/stage';
 import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS, sunwardSky } from './render/lighting';
 import { toonOutlines } from './render/outline';
-import { placeSun, withSun } from './render/sunRays';
+import { placeSun, sunStrength, withSun } from './render/sunRays';
 import { applyWeather, followFog, Precipitation } from './render/weather';
 import { serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
@@ -131,8 +131,9 @@ async function main() {
   const outlineColor = uniform(new THREE.Color(0x1c1c24));
   const outlinePass = toonOutlines(scene, camera, outlineColor);
   const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
-  const finish = (picture: THREE.Node<'vec4'>) => graded(withSun(picture, outlinePass.getTextureNode('depth').r));
-  pipeline.outputNode = finish(outlinePass.getTextureNode('output'));
+  // The sun's glow and rays cost a full-screen pass and 32 samples a pixel, so only where there is a sun to shine:
+  // sunStrength is 0 at night and under cloud, rain and snowfall (applyLight, applyWeather).
+  const finish = (picture: THREE.Node<'vec4'>) => graded(sunStrength.value > 0 ? withSun(picture, outlinePass.getTextureNode('depth').r) : picture);
 
   const hemi = new THREE.HemisphereLight(0xe8f3ff, 0x8a7a5a, 1.1);
   scene.add(hemi);
@@ -498,6 +499,7 @@ async function main() {
   const dips = forcedFogKind() ?? (weather === 'fog' ? Math.random() < 0.5 : stage.def.light === 'dawn' && Math.random() < 0.3);
   const layer = dips ? fogLayer(stage.ys, weather === 'fog' ? 0.4 + 0.2 * Math.random() : 0.2 + 0.2 * Math.random()) : undefined;
   applyWeather(scene, hemi, sun, weather, layer);
+  pipeline.outputNode = finish(outlinePass.getTextureNode('output'));
   const glitter = stage.def.winter && light.headlights && weather === 'clear';
   const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather) : glitter ? new Precipitation('glitter') : null;
   if (precipitation) scene.add(precipitation.mesh);
