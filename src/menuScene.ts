@@ -217,6 +217,9 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   const frame = (now: number) => {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
+    // A showroom car may still be compiling, which leaves its target set between steps (showroom's compile, carSelect.ts).
+    renderer.setRenderTarget(null);
+    renderer.setMRT(null);
     placeSun(camera, sun);
     // The first car's model is still loading; show the empty track meanwhile.
     if (!car) nextCar();

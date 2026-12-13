@@ -1092,6 +1092,9 @@ async function main() {
     const frameDt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
     perf?.begin();
+    // A car from the service tent may still be compiling, which leaves its target set between steps (showroom's compile, carSelect.ts).
+    renderer.setRenderTarget(null);
+    renderer.setMRT(null);
     // The sliders hide behind the menus and the finish screen.
     touch.setVisible(!paused && !finishShown && !retired);
     // A party keeps running behind its menu: the others are driving and the clock is shared.

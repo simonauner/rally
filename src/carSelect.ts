@@ -212,6 +212,41 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     scene.add(room.group.add(sun, sun.target, roomLamp));
     Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, far: 40 });
   }
+  /**
+   * Compiles the scene with a new car for the outline pass, which draws it with its glow layer. A plain compileAsync
+   * compiles for the screen, which only the finished picture is drawn into, so the first frame still compiled the
+   * car's shaders and froze the page. It is the whole scene as the next frame draws it, as the car's lamps are lights:
+   * a new car changes every lit material's shaders, the turntable's and the stage's too. compileAsync takes the target
+   * and MRT as they are when it is called, and sets them again each time it pauses for a frame, so every render loop
+   * on this renderer (here, the main menu's and the game's) sets the screen as its target before drawing. Two compiles
+   * at once mix up three's compile state and leave broken shaders, so they run one after the other. It looks through
+   * a camera of its own: three keeps one list of lights per scene and camera, which the frames drawn meanwhile (with
+   * the old car's lamps, or none) would overwrite before the shaders are built.
+   * shortcut: the shadow maps' shaders (small) are still compiled at the first frame, as compileAsync cannot match
+   * three's shared shadow material; compile them too if a first view still stutters.
+   */
+  let compiling = Promise.resolve();
+  const compileCamera = camera.clone();
+  const compile = (staged: THREE.Group) => {
+    const run = () => {
+      compileCamera.copy(camera);
+      const target = renderer.getRenderTarget();
+      const was = renderer.getMRT();
+      renderer.setRenderTarget(outlinePass.renderTarget);
+      renderer.setMRT(outlinePass.getMRT());
+      holder.visible = false;
+      scene.add(staged);
+      const done = renderer.compileAsync(scene, compileCamera);
+      scene.remove(staged);
+      holder.visible = true;
+      renderer.setRenderTarget(target);
+      renderer.setMRT(was);
+      return done;
+    };
+    const next = compiling.then(run);
+    compiling = next.catch(() => undefined);
+    return next;
+  };
   const holder = new THREE.Group();
   const headlights = new Headlights();
   scene.add(holder, headlights.group);
@@ -278,8 +313,10 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       nextMesh.addTo(staged);
       if (damage) nextMesh.dentFrom(damage.body, damage.lost);
       nextMesh.update();
+      // Lit as it will be shown: a lamp that shows or hides is a light, which changes the shaders.
+      nextMesh.setLamps(LIGHTS[light].headlights, c.lamps, false);
       // Compiled off-screen while the old car keeps turning: compiled at its first frame, the shaders froze the page for up to a second.
-      await renderer.compileAsync(staged, camera, scene);
+      await compile(staged);
       next = { car: c, mesh: nextMesh };
       // Kept even if browsed past meanwhile: it is compiled, and the player may come back to it.
       if (key !== null) built.set(key, next);
@@ -422,6 +459,9 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     if (room && !inside) room.group.rotation.y = yaw;
     if (room?.roof) room.roof.group.visible = camera.position.y < room.roof.top;
     backdrop?.update(dt, camera.position, now / 1000);
+    // A car compiling in the background leaves its target set between its steps (compile above).
+    renderer.setRenderTarget(null);
+    renderer.setMRT(null);
     pipeline.render();
   });
 
