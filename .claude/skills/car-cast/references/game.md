@@ -26,7 +26,7 @@ name decides what it is:
   The recipe moves the loose parts' origins at its end; add every loose part you make to that loop.
 - Material names are the game's palette: `paint` (the car's colour, with decals), `glass`, `black`, `dark`,
   `chrome`, `lamp` (glows with the headlights), `amber`, `tail` (glows, brighter under braking), `parking` (a tail light that is
-  not a brake light too: glows the same under braking), `reverse`,
+  not a brake light too: glows the same under braking), `reverse` (clear glass: in a front lamp never lit, in a `taillight` or `reverse_L/R` the reversing lamp),
   `fog` (a rear fog lamp's red lens, which does not glow), `reflector` (the part of a tail lamp's red lens that
   does not glow, in `tail`'s red), `smoked` (a smoked tail lamp's lens round its `tail`
   field), `tinted` (a clear lens tinted faintly red, such as an indicator's in a red tail lamp), `plate`, `rubber`, `gold`, `white`, `red` (a red trim line that does not glow, such as a bumper's stripe). An unknown name throws when the car loads. `blender/cast.py`'s `COLOURS` must

@@ -163,7 +163,7 @@ version; its records still apply.
 The winter stages are lined with snowbanks instead of a ditch: drive into them and the wheels dig in, the car
 is braked hard and takes mild damage. Stages at dusk, dawn and night (`light` on
 the stage) are driven with the car's headlights. A hard frontal hit breaks the lamp on that side,
-and a broken lamp gives no light (`Car.lamps`). The tail lights are always on and brighter when
+and a broken lamp gives no light (`Car.lamps`). The reversing lamps light up in reverse gear. The tail lights are always on and brighter when
 braking; with the headlights on they also cast a red glow on the ground behind the car (much stronger
 under braking), and the lit snow throws a faint light back onto the body. On a dry winter night grains of snow
 glitter in the beams and become streaks with speed (`glitter` in `src/render/weather.ts`). In the dark the lamps' lenses
@@ -345,8 +345,8 @@ intercooler behind the number plate, set back behind the opening), the side inta
 and given black backs; a bonnet cast whole, with the air duct sunk in its right half and two fields of louvres laid
 level with it; the wing's blade, end plates and strut as skins over sections cut through the source, the strut
 flaring into the blade and into its foot, with the gap under the blade open and the high-level brake lamp in the
-lip it stands on; head and tail lamps in black gaskets, the tail lamps with an amber end round the corner, a smoked
-lamp low in the red lens and a black panel for the plate between them; an oval pocket with its flap on each door;
+lip it stands on; head and tail lamps in black gaskets, the tail lamps with an amber end round the corner, the
+reversing lamp low in the red lens and a black panel for the plate between them; an oval pocket with its flap on each door;
 twin tail pipes out of a dark oval silencer, and white five-spoke rims. `arashiTurbo.blend` is built, not edited.
 The Bayern 3 Sport is cast the same way (`blender/bayern3/cast_body.py`), from a textured source: both bumpers
 unrolled round their corners, the front one's face as one section swept round it and the rear one in an upper face,

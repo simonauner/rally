@@ -337,7 +337,7 @@ MEASURED = {
     'recess_low': (REAR_VIEW, [(0.2735, 0.181), (0.26, 0.178), (0.22, 0.168), (0.18, 0.162), (0.14, 0.1535),
                                (0.0, 0.1535), (-0.02, 0.1535)], True),
     # What the texture has in the tail lamps, each all round, read off the colours seen from behind: a darker
-    # square in the inner unit, and low in the outer unit a small smoked lamp with rounded corners, 5.8 by 5.2 cm.
+    # square in the inner unit, and low in the outer unit the small reversing lamp with rounded corners, 5.8 by 5.2 cm.
     # (The lenses' own outlines and the amber end's follow the literal, drawn from the units' seams.)
     'tl_square': (REAR_VIEW, [(0.32, 0.20), (0.385, 0.20), (0.385, 0.30), (0.32, 0.30), (0.32, 0.20)], True),
     'tl_clear': (REAR_VIEW, filleted([(0.467, 0.214), (0.525, 0.214), (0.525, 0.266), (0.467, 0.266)], 0.018), True),
@@ -934,8 +934,8 @@ made += panel(deck, seams, 'body_rear', 'paint', REAR_VIEW, ['tlamp_low', 'under
               pair=True, detail=0.02, limit=100)
 # The tail lamps, unrolled round the rear corner: one part a side, in the colours the texture has. The black strip
 # between the recess and the inner unit; the inner unit, a black gasket round a red lens with a darker square; and
-# the outer unit, a black gasket round a lens that is red, with a small smoked lamp low in it, and amber on the
-# corner. Only the outer unit's red lens is lit, as on the car this one is modelled on: the inner unit's is a
+# the outer unit, a black gasket round a lens that is red, with the small reversing lamp low in it (clear on
+# photographs, dark in the texture), and amber on the corner. Of the red only the outer unit's lens is lit, as on the car this one is modelled on: the inner unit's is a
 # reflector. The pieces have no rolled edges and meet on their outlines.
 for colour, round_it, holes, limit in (
         ('black', ['recess_side', 'tlamp_low', '-tlamp_inner', '-tlamp_top'], [], 16),
@@ -944,7 +944,7 @@ for colour, round_it, holes, limit in (
         ('fog', ['tl_square'], [], 8),
         ('black', ['tlamp_low', '-tlamp_outer', '-tlamp_top', 'lid_edge'], [['tl_red_edge', '-tl_amber_edge']], 140),
         ('tail', ['tl_red_edge', '-tl_divide'], [['tl_clear']], 120),
-        ('dark', ['tl_clear'], [], 16),
+        ('reverse', ['tl_clear'], [], 16),
         ('amber', ['-tl_amber_edge', 'tl_divide'], [], 60)):
     made += panel(deck, seams, 'taillight', colour, REAR_VIEW, round_it, pair=True, rolled=False, joins=False,
                   openings=holes, limit=limit)
