@@ -42,7 +42,7 @@ ranges read off maps (blender/cast_map.py). Some are PLACED and say so: lines th
 The source has no colours: they follow photographs of the car. The bonnet's nose and the spoiler, which is the boot
 lid's own top, are painted, the headlamp's lens is clear all the way round the corner and the indicator sits in the
 bumper beside a clear lamp, the panel between the tail lamps is black with the number plate in its recess and the
-lamps at its ends are smoked, with one red field that is lit, the window frames, the door handles and the mirrors
+lamps at its ends are smoked, with one red field that is lit and the reversing lamp over it, the window frames, the door handles and the mirrors
 are black, and a thin black line runs along the flank.
 """
 
@@ -331,12 +331,14 @@ MEASURED = {
                               (0.61, 0.048), (0.70, 0.049), (0.73, 0.051), (0.754, 0.052)]),
     'face_top': (FRONT_VIEW, [(-0.02, 0.227), (0.0, 0.227), (0.30, 0.227), (0.45, 0.227), (0.55, 0.225),
                               (0.65, 0.226), (0.72, 0.228), (0.76, 0.231)]),
-    # The grille's end beside the headlamp (a groove 2-6 mm deep) and the line across the headlamp's lens between
-    # its two halves (0.1 mm deep), followed seen from the front.
+    # The grille's end beside the headlamp (a groove 2-6 mm deep), followed seen from the front, and the lines across
+    # the headlamp's lens, either side of the bar between the small inner headlamp and the large one and between that
+    # and the clear corner. PLACED off a photograph from straight ahead: the source has one line, halfway across.
     'grille_end': (FRONT_VIEW, [(0.3575, 0.03), (0.3575, 0.09), (0.3545, 0.13), (0.3585, 0.17), (0.3585, 0.21),
                                 (0.3585, 0.245)]),
-    'lamp_div': (FRONT_VIEW, [(0.587, 0.03), (0.587, 0.09), (0.581, 0.13), (0.5805, 0.17), (0.5815, 0.21),
-                              (0.5815, 0.245)]),
+    'lamp_inner': (FRONT_VIEW, [(0.4845, 0.03), (0.4845, 0.14), (0.4845, 0.245)]),
+    'lamp_main': (FRONT_VIEW, [(0.4885, 0.03), (0.4885, 0.14), (0.4885, 0.245)]),
+    'lamp_corner': (FRONT_VIEW, [(0.690, 0.03), (0.690, 0.14), (0.690, 0.245)]),
     # The front bumper's lower edge, a centimetre above the chin's own (lower, a point lies off it), to the
     # arch's lip; and its upper edge, the brink of its face under the lamps and the grille, round the corner to
     # where the wing's seam starts (both read off sections of the bumper, 2 to 4 cm apart).
@@ -370,6 +372,8 @@ MEASURED = {
     # The tail lamp's lit field: the lower half of its rear face, 2 cm in from the lens's edges, where photographs
     # of a car with its lamps on have the red glow. PLACED: the source's lens is plain.
     'tail_field': (REAR_VIEW, [(0.662, 0.157), (0.738, 0.157), (0.738, 0.245), (0.662, 0.245), (0.662, 0.157)], True),
+    # The reversing lamp over it, clear behind the same smoked glass, across the rear face (PLACED, off a photograph).
+    'reverse_field': (REAR_VIEW, [(0.662, 0.254), (0.738, 0.254), (0.738, 0.298), (0.662, 0.298), (0.662, 0.254)], True),
 }
 # What a panel's surface is carried on under: parts of their own later, or left off.
 WITHOUT = {
@@ -547,12 +551,14 @@ made += panel(source, seams, 'body_bootlid', 'black', 'rear', ['plate_recess', [
 made += panel(source, seams, 'body_rear', 'paint', REAR_VIEW,
               ['lamp_low', 'lamp_end', '-rear_bumper_top', '-lid_rear_side'], pair=True, limit=80)
 # The tail lamps, unrolled round the rear corner: each one lens from the lid's side seam round the corner to its
-# end on the flank, smoked nearly black as on photographs (the facelifted car's lamps), with the one field that
-# glows, flush in it.
+# end on the flank, smoked nearly black as on photographs (the facelifted car's lamps), with the one red
+# field that glows and the reversing lamp over it, flush in it.
 made += panel(source, seams, 'taillight', 'smoked', REAR_VIEW, ['lamp_low', '-lamp_end', '-lamp_top', 'lid_rear_side'],
-              pair=True, rolled=False, joins=False, openings=[['tail_field']], limit=200)
+              pair=True, rolled=False, joins=False, openings=[['tail_field'], ['reverse_field']], limit=200)
 made += panel(source, seams, 'taillight', 'tail', REAR_VIEW, ['tail_field'], pair=True, rolled=False, joins=False,
               limit=24)
+made += panel(source, seams, 'taillight', 'smoked_reverse', REAR_VIEW, ['reverse_field'], pair=True, rolled=False,
+              joins=False, limit=16)
 # The rear bumper, unrolled round its corner: its left half, from the car's middle round to the arch, whose lip
 # it ends on with an edge rolled 5 cm in. Painted, in three surfaces along the two lines its face turns along
 # (cast as one it was lumpy and had neither line): the upright band, from the crease up to the brink of its face,
@@ -594,12 +600,12 @@ made += panel(source, seams, 'blinker', 'amber', BUMPER_VIEW, ['~fog_amber'], pa
 made += panel(source, seams, 'body_grille', 'black', FRONT_VIEW,
               ['face_low', 'grille_end', '-face_top', [(0.0, 0.25), (0.0, 0.03)]], mirror=True, order=1, lowest=True,
               rolled=False, joins=False, limit=40)
-# The headlamps: one part in two colours, the headlamp, which is lit, and the clear half of the lens outside it
-# and round the corner to the wing, which is not.
-made += panel(source, seams, 'headlight', 'lamp', FRONT_VIEW, ['face_low', 'lamp_div', '-face_top', '-grille_end'],
-              pair=True, rolled=False, joins=False, limit=80)
-made += panel(source, seams, 'headlight', 'reverse', FRONT_VIEW, ['face_low', 'wing_front', '-face_top', '-lamp_div'],
-              pair=True, rolled=False, joins=False, limit=120)
+# The headlamps: one part, with the two headlamps, which are lit, a black bar 4 mm wide between them, and the clear
+# end of the lens outside them and round the corner to the wing, which is not.
+for colour, inner, outer, limit in (('lamp', 'grille_end', 'lamp_inner', 60), ('black', 'lamp_inner', 'lamp_main', 12),
+                                    ('lamp', 'lamp_main', 'lamp_corner', 80), ('reverse', 'lamp_corner', 'wing_front', 120)):
+    made += panel(source, seams, 'headlight', colour, FRONT_VIEW, ['face_low', outer, '-face_top', '-' + inner],
+                  pair=True, rolled=False, joins=False, limit=limit)
 # A skirt under the door, seen from the side: from the gap under the door down to the body's lower edge, between
 # the doors' shut lines run on.
 made += panel(source, seams, 'body_sill', 'paint', 'side', ['sill', '-door_front', '-body_low', 'door_rear'],

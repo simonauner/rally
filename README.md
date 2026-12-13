@@ -319,8 +319,8 @@ recipe. `volpeTurbo.blend` is that recipe's
 output and is not edited.
 The Brenner is cast the same way as the Ljung 1600 S below (`blender/brenner5t/cast_body.py`), from a source without
 colours, so its colours follow photographs: doors, wings, bonnet, roof and a boot lid whose top is the spoiler, all
-denting separately, painted bumpers, a ribbed grille, the headlamps with their clear outer halves, the indicators and
-the clear lamps in the bumper, the black panel between the smoked tail lamps and white multi-spoke rims. The source
+denting separately, painted bumpers, a ribbed grille, the small and the large headlamp in one lens with its clear end, the
+indicators and the clear lamps in the bumper, the black panel between the smoked tail lamps and white multi-spoke rims. The source
 is scaled to the car's real length, and the physics follows its wheelbase, its track and its wheels' size. `brenner5t.blend` is that recipe's output
 and is not edited.
 The Henry 2.0 Turbo 4x4 is cast the same way as the Ljung 1600 S below (`blender/henryTurbo4x4/cast_body.py`): four doors,

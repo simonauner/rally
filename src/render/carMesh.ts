@@ -249,6 +249,7 @@ const PALETTE: Record<string, THREE.Color> = {
   fog: new THREE.Color(0x8a1414), // a rear fog lamp's red lens, which is not lit
   reflector: TAIL, // the part of a tail lamp's red lens that is not lit: the red of the part that is
   smoked: new THREE.Color(0x331717), // a smoked tail lamp's lens round its lit field
+  smoked_reverse: new THREE.Color(0x3a302e), // the reversing lamp behind a smoked lens
   tinted: new THREE.Color(0xe0bcb8), // a clear lens tinted faintly red, such as an indicator's in a red tail lamp
   plate: PLATE,
   gold: new THREE.Color(0xc9a243),
@@ -314,7 +315,7 @@ function unlitLamp(bulb: boolean): THREE.Node<'color'> {
 }
 
 /** The glass of a tail lamp's reversing lamp. */
-const CLEAR = ['reverse'];
+const CLEAR = ['reverse', 'smoked_reverse'];
 
 /** The light of a lit lamp's glass: round the bulb, from the reflector about it, and at the edge. */
 const HEADLIGHT = [vec3(1.35, 1.22, 0.9), vec3(0.92, 0.66, 0.27), vec3(0.55, 0.33, 0.1)] as const;
@@ -359,7 +360,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
   mat.emissiveNode = select(is('parking'), color(TAIL).mul(tail.min(1)), tailLight);
   if (lit.brake) mat.pure = select(is('tail'), lit.brake, 0);
   // The clear glass in a front lamp is never lit; in a tail lamp it is the reversing lamp.
-  for (const [name, lamp] of [['lamp', lit.head], ['reverse', lit.reverse]] as const) {
+  for (const [name, lamp] of [['lamp', lit.head], ['reverse', lit.reverse], ['smoked_reverse', lit.reverse]] as const) {
     if (!lamp) continue;
     const on = select(is(name), lamp, 0);
     const burning = on.greaterThan(0).select(1, 0);
