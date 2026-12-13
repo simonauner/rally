@@ -35,6 +35,8 @@ export interface BodyShape {
   /** Outer edge of the tail lights, when they stop short of the body's side (defaults to `halfX`). */
   tailOuterX?: number;
   bumperY: Range;
+  /** A flat panel across the tail under the number plate recess: y from, to and half its width, where a sponsor goes. */
+  tailPanel?: { y: Range; halfX: number };
   /** A raised air intake on the hood covers z from, to; the start number and sponsors are drawn outside it. */
   hoodScoopZ?: Range;
   /** The car's trim, for a model shared by several cars: it gets the model's parts named '<part>@<trim>', the others don't. */

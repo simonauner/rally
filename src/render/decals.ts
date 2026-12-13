@@ -4,7 +4,7 @@
  * rest position, so the decals follow along when the panels dent.
  */
 import * as THREE from 'three/webgpu';
-import { color, float, mix, select, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { abs, color, float, mix, select, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import type { Livery, Sponsor } from '../physics/params';
 import type { BodyShape } from './bodies/shape';
 
@@ -24,6 +24,8 @@ const TOPS = 672;
 const TRUNK_X = 344;
 const HOOD_X = W / 2;
 const ROOF_X = 1704;
+/** Canvas row of y = 0 on the tail panel, below the boot lid in its column, read from behind. */
+const TAIL_Y0 = 1300;
 const FONT = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
 
 /** The start number follows the car model, so the same car always carries the same number. */
@@ -139,6 +141,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   // The top surfaces in z: the hood has its far edge towards the windscreen, the boot lid and roof towards the front.
   const hoodArea = (z0: number, z1: number): Area => ({ at: [[HOOD_X, TOPS + (z0 - screen[0]) * S]], w: 2 * (b.halfX - 0.14), h: z1 - z0, rowH: 0.1 });
   const trunkArea = (z0: number, z1: number): Area => ({ at: [[TRUNK_X, TOPS + (backlight[0] - z1) * S]], w: 2 * (b.halfX - 0.14), h: z1 - z0, rowH: 0.1 });
+  const tailArea = ([y0, y1]: Range, half: number): Area => ({ at: [[TRUNK_X, TAIL_Y0 - y1 * S]], w: 2 * half, h: y1 - y0, rowH: 0.1 });
   const roofHalf = b.cabinHalfX * 0.83 - 0.09;
   const roofArea = (z0: number, z1: number): Area => ({ at: [[ROOF_X, TOPS + (screen[1] - z1) * S]], w: 2 * roofHalf, h: z1 - z0, rowH: 0.12 });
   const center = (a: Area, draw: (cx: number, cy: number) => void) => a.at.forEach(([cx, top]) => draw(cx, top + (a.h * S) / 2));
@@ -166,6 +169,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     scoop ? hoodFront : hoodBack, // hood behind the plate (with an intake: the strip in front of the plate)
     sideArea(rearArch, door.z - door.w / 2 - 0.05, bottom + 0.2, belt - 0.03), // between the rear wheel arch and the door number
     trunkArea(tail + 0.12, backlight[0] - 0.06), // boot lid
+    ...(b.tailPanel ? [tailArea(b.tailPanel.y, b.tailPanel.halfX)] : []), // tail, under the number plate
     roofArea(roofZ[0] + 0.48, roofZ[1]), // roof in front of the number
     scoop ? hoodBack : hoodFront, // hood in front of the plate (with an intake: behind the intake)
     sideArea(tail + 0.22, rearArch, archY + archR[1] + 0.04, belt - 0.03), // rear fender
@@ -222,7 +226,12 @@ export function bodyDecals(under: THREE.Node<'color'>, p: THREE.Node<'vec3'>, si
   const trunkUv = vec2(p.x.mul(-S).add(TRUNK_X).div(W), p.z.negate().add(b.backlight[0]).mul(S).add(TOPS).div(H));
   // The front and rear end land at the edge of the hood and boot lid fields, where the canvas is paint.
   const lid = p.y.greaterThan(b.belt - 0.2).and(front.or(p.z.lessThan(b.backlight[0])));
-  return over(under, tex, select(side, sideUv, select(front, hoodUv, trunkUv)), side.or(lid), paint);
+  const panel = b.tailPanel;
+  if (!panel) return over(under, tex, select(side, sideUv, select(front, hoodUv, trunkUv)), side.or(lid), paint);
+  // Only the panel itself: the boot lid's stripes run on down its column of the canvas.
+  const tail = p.z.lessThan(b.tail + 0.15).and(abs(p.x).lessThan(panel.halfX)).and(p.y.greaterThan(panel.y[0])).and(p.y.lessThan(panel.y[1]));
+  const tailUv = vec2(p.x.mul(-S).add(TRUNK_X).div(W), p.y.mul(-S).add(TAIL_Y0).div(H));
+  return over(under, tex, select(tail, tailUv, select(side, sideUv, select(front, hoodUv, trunkUv))), side.or(lid).or(tail), paint);
 }
 
 /** Roof decals, from the roof's x and z in car coordinates. */
