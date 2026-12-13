@@ -117,7 +117,9 @@ export class Hud {
     const dtn = car.drivetrain;
     const kmh = Math.abs(car.forwardSpeed) * 3.6;
 
-    if (this.frame % 3 === 0) {
+    // The numbers and the G-G diagram are only shown in debug mode (F1); the damage panel always.
+    const debug = document.body.classList.contains('debug');
+    if (this.frame % 3 === 0 && debug) {
       const rows = car.wheels
         .map((w, i) => {
           const surf = tn(SURFACES[w.surface].name);
@@ -136,10 +138,9 @@ export class Hud {
         <div>${t('gas', 'throttle')} ${(input.throttle * 100).toFixed(0)} % · ${t('broms', 'brake')} ${(input.brake * 100).toFixed(0)} % · ${t('ratt', 'wheel')} ${(car.steerAngle * 57.3).toFixed(0)}° · ${flags}</div>
         <div>${t('kamera', 'camera')}: ${tn(cameraName)}</div>
         <table id="wheels"><tr><th></th><td>${t('last', 'load')}</td><td>slip</td><td>${t('vinkel', 'angle')}</td><td>${t('grepp', 'grip')}</td><td>${t('underlag', 'surface')}</td></tr>${rows}</table>`;
-      this.drawDamage(car);
     }
-
-    this.drawGG(car);
+    if (this.frame % 3 === 0) this.drawDamage(car);
+    if (debug) this.drawGG(car);
     this.drawGauges(car.params, dtn.rpm, kmh, dtn.gear, dtn.boost);
   }
 
