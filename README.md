@@ -163,7 +163,9 @@ version; its records still apply.
 The winter stages are lined with snowbanks instead of a ditch: drive into them and the wheels dig in, the car
 is braked hard and takes mild damage. Stages at dusk, dawn and night (`light` on
 the stage) are driven with the car's headlights. A hard frontal hit breaks the lamp on that side,
-and a broken lamp gives no light (`Car.lamps`). The reversing lamps light up in reverse gear. The tail lights are always on and brighter when
+and a broken lamp gives no light (`Car.lamps`). A lamp's glass is drawn from where in its field each point sits
+(`addLens` in `src/render/carMesh.ts`): ribbed glass over a reflector when it is off, hot round the bulb when it is lit,
+the same in every light. The reversing lamps light up in reverse gear. The tail lights are always on and brighter when
 braking; with the headlights on they also cast a red glow on the ground behind the car (much stronger
 under braking), and the lit snow throws a faint light back onto the body. On a dry winter night grains of snow
 glitter in the beams and become streaks with speed (`glitter` in `src/render/weather.ts`). In the dark the lamps' lenses

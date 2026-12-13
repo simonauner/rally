@@ -171,6 +171,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   let lap = 0;
   let lapTime = 0;
   let throttle = 0;
+  let braking = false;
   let sound: Sound | null = null;
   // The speaker mutes only the cars; hidden when all sound is already off.
   const mute = document.createElement('button');
@@ -220,6 +221,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
     for (acc += dt; acc >= DT; acc -= DT) {
       const input = driveAlongRoad(stage, car);
       throttle = input.throttle;
+      braking = input.brake > 0.05;
       car.step(DT, input);
     }
     lapTime += dt;
@@ -228,6 +230,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
     car.damageEvents.length = 0;
     mesh.update();
     headlights.update(car);
+    mesh.setLamps(headlights.group.visible, car.lamps, braking);
     dust.update(car, stage, dt);
     precipitation?.update(dt, camera.position, now / 1000);
     // The engine sound fades in as the car approaches the camera and follows it from side to side.

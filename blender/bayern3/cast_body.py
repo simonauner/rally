@@ -616,7 +616,8 @@ made += panel(Even(source), seams, 'body_valance', 'paint', FRONT_VIEW,
                [(0.0, -0.16), (0.0, -0.11)]], mirror=True,
               openings=[['~foglamp_hole'], ['~slot_high'], ['~slot_low']], without=['front_plate'], sunk=0.05,
               limit=700, picture=picture('valance'))
-made += panel(source, seams, 'foglight', 'lamp', FRONT_VIEW, ['foglamp_hole'], pair=True, rolled=False, order=1,
+# The fog lamp is not lit: a photograph with the headlamps on has it dark (the user, 2026-12-13).
+made += panel(source, seams, 'foglight', 'reverse', FRONT_VIEW, ['foglamp_hole'], pair=True, rolled=False, order=1,
               joins=False, limit=10)
 # What shows through the slots: one flat black face 5 cm behind the valance's.
 made += panel(source, seams, 'body_intake', 'black', FRONT_VIEW,

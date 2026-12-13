@@ -9,7 +9,7 @@ import type { CarModel, CarParams } from './physics/params';
 import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
-import { applyLight, graded, Headlights, LIGHTS } from './render/lighting';
+import { applyLight, graded, gradeSaturation, gradeTint, Headlights, LIGHTS } from './render/lighting';
 import { applyWeather } from './render/weather';
 import { garageRoom, type Room } from './render/workshop';
 import { type Backdrop, PICKER_ORBIT, PICKER_S } from './menuScene';
@@ -310,6 +310,9 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       // Also resets ambientLevel and the wetness, so the turntable is lit as picked and the car dry whatever stage was driven last.
       applyLight(scene, hemi, sun, LIGHTS[l]);
       applyWeather(scene, hemi, sun, 'clear');
+      // The picture is not graded here (pipeline above), and a lit lamp's glass must not make up for a grade that isn't there.
+      gradeTint.value.setRGB(1, 1, 1);
+      gradeSaturation.value = 1;
       scene.fog = null;
       // Faint moonlight as behind the main menu, or only the lamps would show.
       if (l === 'night') {

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, color, float, max, mix, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, reflectVector, select, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, color, float, fwidth, max, mix, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, reflectVector, select, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
@@ -40,7 +40,6 @@ const DIRT: Record<'dry' | 'wet', Partial<Record<SurfaceId, [perMetre: number, c
 const WASH = 15;
 const dirtColor = new THREE.Color();
 const CHROME = new THREE.Color(0xb9bec2);
-const LAMP = new THREE.Color(0xf3e7a1);
 const AMBER = new THREE.Color(0xe8902a);
 const TAIL = new THREE.Color(0xa01818);
 const REVERSE = new THREE.Color(0xd9d4cc);
@@ -242,7 +241,7 @@ const PALETTE: Record<string, THREE.Color> = {
   black: BLACK,
   dark: DARK,
   chrome: CHROME,
-  lamp: LAMP,
+  lamp: new THREE.Color(0xc9ced1),
   amber: AMBER,
   tail: TAIL,
   parking: TAIL, // a tail light that is not a brake light too
@@ -295,12 +294,32 @@ const offMiddle = () => {
   return squared.dot(squared).pow(0.25);
 };
 
+/** A front lamp that is not lit: ribbed glass over a reflector, with the dark trees in its upper edge and the sky in its lower one, as a bowl shows them, and in a headlamp the gleam of the bulb. */
+function unlitLamp(bulb: boolean): THREE.Node<'color'> {
+  const lens = attribute('lens', 'vec4');
+  const at = lens.xy.mul(lens.zw); // metres from the middle
+  const out = offMiddle();
+  const rim = smoothstep(0.58, 0.66, out);
+  const dark = rim.mul(smoothstep(0.05, 0.2, lens.y));
+  const bright = rim.mul(smoothstep(-0.2, -0.35, lens.y));
+  let glass = mix(mix(color(0x9ea7ac), color(0x626b70), dark), color(0xe6ebee), bright) as unknown as THREE.Node<'vec3'>;
+  if (bulb) {
+    const gleam = at.div(lens.z.min(lens.w)).div(vec2(0.2, 0.3)).length();
+    glass = mix(color(0xe6ebee), glass, smoothstep(0.5, 1.25, gleam)) as unknown as THREE.Node<'vec3'>;
+  }
+  // One rib a centimetre, gone where they would be finer than the pixels.
+  const rib = at.x.div(0.01);
+  const ribs = smoothstep(0.5, 0.75, abs(rib.fract().sub(0.5)).mul(2)).mul(smoothstep(0.5, 0.2, fwidth(rib))).mul(0.2);
+  return glass.mul(ribs.oneMinus()).mul(smoothstep(0.93, 0.97, out).mul(0.5).oneMinus()) as unknown as THREE.Node<'color'>;
+}
+
 /** The glass of a tail lamp's reversing lamp. */
 const CLEAR = ['reverse'];
 
 /** The light of a lit lamp's glass: round the bulb, from the reflector about it, and at the edge. */
+const HEADLIGHT = [vec3(1.35, 1.22, 0.9), vec3(0.92, 0.66, 0.27), vec3(0.55, 0.33, 0.1)] as const;
 const REVERSING = [vec3(1.5, 1.45, 1.3), vec3(0.95, 0.88, 0.74), vec3(0.6, 0.54, 0.44)] as const;
-function litLamp([core, glow, edge]: typeof REVERSING) {
+function litLamp([core, glow, edge]: typeof HEADLIGHT) {
   const out = offMiddle();
   // The reflector's lower half throws back more of the light than its upper one.
   const bowl = mix(glow, edge, smoothstep(-0.5, 1.1, attribute('lens', 'vec4').y).mul(0.55));
@@ -309,9 +328,9 @@ function litLamp([core, glow, edge]: typeof REVERSING) {
 
 /**
  * Material for a part of a Blender model: the colour from the vertex's material, the paint (with decals on the body)
- * and the seams in the paint colour. The headlights and tail lights glow with `lit.head` and `tail`. `face` recolours one material, such as a rim's.
- * The whole car's paint goes matt with dust as the dirt grows. `lit` (0–1 each) are the other lamps of a part with the attribute
- * 'lens' (addLens): the reversing lamps and the heat in the middle of a brake light's glass.
+ * and the seams in the paint colour. The tail lights glow with `tail`. `face` recolours one material, such as a rim's.
+ * The whole car's paint goes matt with dust as the dirt grows. `lit` (0–1 each) are the lamps of a part with the attribute
+ * 'lens' (addLens): the headlamps, the reversing lamps and the heat in the middle of a brake light's glass.
  */
 function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: THREE.Node<'float'>, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color], lit: { head?: FloatUniform; reverse?: FloatUniform; brake?: FloatUniform } = {}) {
   const m = attribute('mat', 'float');
@@ -337,14 +356,17 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
   };
   const tailLight = select(is('tail'), color(TAIL).mul(tail).add(tailCore).add(lit.brake ? hot(lit.brake) : vec3(0)), vec3(0));
   // Only braking takes `tail` over 1.
-  mat.emissiveNode = select(is('lamp'), color(LAMP).mul(lit.head ?? 0), select(is('parking'), color(TAIL).mul(tail.min(1)), tailLight));
+  mat.emissiveNode = select(is('parking'), color(TAIL).mul(tail.min(1)), tailLight);
   if (lit.brake) mat.pure = select(is('tail'), lit.brake, 0);
-  if (lit.reverse) {
-    const on = select(is('reverse'), lit.reverse, 0);
+  // The clear glass in a front lamp is never lit; in a tail lamp it is the reversing lamp.
+  for (const [name, lamp] of [['lamp', lit.head], ['reverse', lit.reverse]] as const) {
+    if (!lamp) continue;
+    const on = select(is(name), lamp, 0);
     const burning = on.greaterThan(0).select(1, 0);
+    if (name === 'lamp') mat.colorNode = select(is('lamp'), unlitLamp(true), select(is('reverse'), unlitLamp(false), mat.colorNode as THREE.Node<'color'>));
     // Lit, all of its colour is its own light, so it looks the same in every light and weather.
     mat.colorNode = mix(mat.colorNode as THREE.Node<'color'>, vec3(0), burning) as unknown as THREE.Node<'color'>;
-    mat.emissiveNode = (mat.emissiveNode as THREE.Node<'vec3'>).add(litLamp(REVERSING).mul(on));
+    mat.emissiveNode = (mat.emissiveNode as THREE.Node<'vec3'>).add(litLamp(name === 'lamp' ? HEADLIGHT : REVERSING).mul(on));
     mat.pure = (mat.pure ?? float(0)).max(burning);
   }
   // The dense, irregular Meshy meshes self-shadow in blotches (worse with both sides in the shadow map). Offset only
@@ -412,6 +434,7 @@ function buildModel(data: ModelData, b: BodyShape, paint: THREE.Color, lampGlow:
     const side = part.at[0] > 0 ? 0 : 1;
     const front = /^(head|fog)light/.test(name);
     const rear = /^(taillight|reverse)/.test(name);
+    if (front) addLens(g, data, ['lamp', 'reverse'], 1);
     if (rear) addLens(g, data, ['tail', ...CLEAR], -1);
     const material = modelMaterial(data, paint, dirt, tailGlow, undefined, undefined, front ? { head: lampGlow[side] } : rear ? { brake: brakeGlow[side], reverse: reverseGlow[side] } : {});
     if (name === 'wheel') {
@@ -766,8 +789,9 @@ function buildLightBar(b: BodyShape, glow: FloatUniform) {
   // Just behind the windscreen's top edge, where the roof is flat.
   const z = b.screen[1] - 0.12;
   const housing = new THREE.MeshToonNodeMaterial({ color: BLACK });
-  const lens = new THREE.MeshToonNodeMaterial({ color: LAMP });
-  lens.emissiveNode = color(LAMP).mul(glow);
+  const lens = new THREE.MeshToonNodeMaterial();
+  lens.colorNode = select(glow.greaterThan(0), color(BLACK), unlitLamp(true));
+  lens.emissiveNode = litLamp(HEADLIGHT).mul(glow);
   const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, 0.06), housing);
   bar.position.set(0, y - 0.03, z);
   g.add(bar);
@@ -779,6 +803,8 @@ function buildLightBar(b: BodyShape, glow: FloatUniform) {
   }
   const can = new THREE.CylinderGeometry(0.085, 0.075, 0.1, 20).rotateX(Math.PI / 2);
   const face = new THREE.CircleGeometry(0.075, 20);
+  const at = face.getAttribute('position');
+  face.setAttribute('lens', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => [at.getX(i) / 0.075, at.getY(i) / 0.075, 0.075, 0.075]).flat(), 4));
   for (const x of [-0.375, -0.125, 0.125, 0.375]) {
     const pot = new THREE.Mesh(can, housing);
     pot.position.set(x * w, y + 0.04, z + 0.02);
@@ -796,7 +822,7 @@ type LampGlow = [FloatUniform, FloatUniform];
 
 export class CarMesh {
   readonly group = new THREE.Group();
-  private lampGlow: LampGlow = [uniform(0.5), uniform(0.5)];
+  private lampGlow: LampGlow = [uniform(0), uniform(0)];
   /** The roof light bar's lenses; only on cars with the bar. */
   private barGlow: FloatUniform = uniform(0.5);
   private lightBar?: THREE.Group;
@@ -1047,13 +1073,13 @@ export class CarMesh {
     this.detailGroup.add(d.mesh);
   }
 
-  /** The lamp lens: faint glow by day, bright with the headlights on, off when the lamp is broken. The tail lights are always lit. `dark`: not lamps lit by day, in rain. */
+  /** The lamps' glass: the headlamps lit with the headlights `on` unless broken, the tail lights always. `dark`: not lamps lit by day, in rain. */
   setLamps(on: boolean, lamps: number[], braking: boolean, reversing = false, dark = on) {
-    lamps.forEach((l, i) => (this.lampGlow[i]!.value = l >= LAMP_BROKEN ? 0 : on ? 2.4 * (1 - 0.6 * l) : 0.5));
+    lamps.forEach((l, i) => (this.lampGlow[i]!.value = !on || l >= LAMP_BROKEN ? 0 : 1 - 0.6 * l));
     // Fitted only with the lights on, so the garage puts it on the roof when its lights go out.
     if (this.lightBar) this.lightBar.visible = on;
     const roof = this.car.damage.roof;
-    this.barGlow.value = roof >= LAMP_BROKEN ? 0 : 2.4 * (1 - 0.6 * roof);
+    this.barGlow.value = roof >= LAMP_BROKEN ? 0 : 1 - 0.6 * roof;
     // The lens glows with the headlights on and brighter under braking, always below 2 where the hot core starts
     // (modelMaterial), so it stays a deep red in the dark and sunlight on top doesn't wash it out to pink.
     this.tailGlow.value = braking ? BRAKE_GLOW : on ? 1.0 : 0.9;
