@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, color, float, fwidth, max, mix, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, reflectVector, select, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, color, float, frontFacing, fwidth, max, mix, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, reflectVector, select, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
@@ -28,6 +28,8 @@ import { slush, wetness } from './weather';
 const GLASS = new THREE.Color(0x141a1e);
 const DARK = new THREE.Color(0x3a3a3a);
 const BLACK = new THREE.Color(0x1b1b1b);
+/** The inside of the body's shell, seen through a gap between two panels. */
+const INSIDE = new THREE.Color(0x0c0c0c);
 /**
  * Dirt per surface, dry and in rain or thaw: how much of it each metre throws up (1 is about two thirds of its height,
  * so a few km of gravel and under a km of mud) and its colour: pale dust off dry gravel, brown mud, grey slush.
@@ -259,6 +261,10 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
 
   constructor(private readonly glass: THREE.Node<'bool'>, private readonly paint: THREE.Node<'bool'>, public coat: THREE.Node<'float'>) {
     super();
+    // A panel is a skin with no thickness: without its inside, a gap between two panels shows the road through the far
+    // side of the car. Its shadow is cast as before.
+    this.side = THREE.DoubleSide;
+    this.shadowSide = THREE.BackSide;
   }
 
   // Not emissive, which would make the windows bloom like the lamps.
@@ -277,7 +283,7 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     const film = sky(0.01).mul(schlick(0.2)).mul(this.coat.add(1).div(2));
     const under = outputNode.rgb.mul(select(this.paint, mix(1, 0.75, rain), 1));
     const mirrored = select(this.glass, pane, select(this.paint, mix(lacquer, film, rain), 0));
-    const shaded = super.setupOutput(builder, vec4(mix(under, skyTone, mirrored), outputNode.a)) as THREE.Node<'vec4'>;
+    const shaded = super.setupOutput(builder, vec4(mix(color(INSIDE), mix(under, skyTone, mirrored), float(frontFacing)), outputNode.a)) as THREE.Node<'vec4'>;
     return this.pure ? vec4(mix(shaded.rgb, ungraded(shaded.rgb), this.pure), shaded.a) : shaded;
   }
 }
@@ -364,6 +370,8 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
     mat.emissiveNode = (mat.emissiveNode as THREE.Node<'vec3'>).add(litLamp(name === 'lamp' ? HEADLIGHT : REVERSING).mul(on));
     mat.pure = (mat.pure ?? float(0)).max(burning);
   }
+  // No lamp glows through its back into the car.
+  mat.emissiveNode = (mat.emissiveNode as THREE.Node<'vec3'>).mul(float(frontFacing));
   // The dense, irregular Meshy meshes self-shadow in blotches (worse with both sides in the shadow map). Offset only
   // the receiving sample, on top of the light's normalBias, so the car's silhouette and the scenery's shadows stay.
   // Up to 0.15 m where the light grazes the panel (a backlit side in the menu backdrop, shadow texels ~4 cm, still
