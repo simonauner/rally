@@ -1008,8 +1008,12 @@ async function main() {
   const stageCard = choice === 'test' ? undefined : stagePreviewHtml(stageDef, true, weather);
 
   let paused = false;
+  /** Whether the paused picture is drawn. Setting the canvas's size clears it, even to the same size (a resize, or the resolution in Settings). */
+  let pausedDrawn = false;
+  renderer.getCanvasTarget().addEventListener('resize', () => (pausedDrawn = false));
   const pause = async () => {
     paused = true;
+    pausedDrawn = false;
     cancelCountdown();
     codriver.stop();
     sound.setPaused(true);
@@ -1091,8 +1095,10 @@ async function main() {
     // The sliders hide behind the menus and the finish screen.
     touch.setVisible(!paused && !finishShown && !retired);
     // A party keeps running behind its menu: the others are driving and the clock is shared.
+    // A still picture behind the menu, drawn once.
     if (paused && !race) {
-      pipeline.render();
+      if (!pausedDrawn) pipeline.render();
+      pausedDrawn = true;
       return;
     }
     // After the finish the autopilot steers; the finish screen takes over the keys when shown.
