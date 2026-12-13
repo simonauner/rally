@@ -1499,6 +1499,17 @@ for side in (1, -1):
     height = np.max([on_bumper(edge + step) for step in ((0, 0.006), (0.006, 0.006), (-0.006, 0.006))], axis=0)
     assert np.isfinite(height).all(), 'the rear bumper has no face over its lower edge'
     apron(_bumper[0](edge, height), BEHIND)
+    # The bumper's face ends on the spat's upper edge, and the spat's own edge starts 13 mm further out and goes
+    # down and in under it: from above and behind one looked between the two, behind the spat and out under the
+    # car. The bumper's face goes on 3 cm down behind the spat, as on a car whose spat is a piece laid on the
+    # bumper: from 4 mm over the seam, 1 mm under the built face there (the seam itself, lifted on the source,
+    # stands 5 mm proud of that face), and leaning in as the face over it does, through the spat's edge.
+    behind = _bumper[1](seams['spat_top'] * [side, 1, 1])[0]
+    deep = np.max([on_bumper(behind + step) for step in ((0, 0.006), (0.006, 0.006), (-0.006, 0.006))], axis=0)
+    assert np.isfinite(deep).all(), 'the rear bumper has no face over the spat'
+    face = np.vstack([_bumper[0](behind + [0, 0.004], deep - 0.001), _bumper[0](behind - [0, 0.03], deep - 0.006)])
+    put('body_bumper_rear', 'paint', face, solid(face, [(k, k + 1, len(behind) + k + 1, len(behind) + k)
+                                                        for k in range(len(behind) - 1)], blender((0, 0.15, -1.5))[0]))
     plate([(side * WALL, FLOOR, BETWEEN[0]), (side * 0.74, FLOOR, BETWEEN[0]), (side * 0.74, FLOOR, BETWEEN[1]),
            (side * WALL, FLOOR, BETWEEN[1])])
     # Down to the skirt's lower edge, 4 mm up and in from its seam, with a cap at each end, facing the wheel.

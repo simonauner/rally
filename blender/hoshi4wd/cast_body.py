@@ -1014,11 +1014,20 @@ def plate(corners):
     put('body_floor', 'black', points, solid(points, [tuple(range(len(points)))], points.mean(axis=0) + (0, 0, 1)))
 
 
-def apron(name, z, side):
+def apron(name, z, side, on=None):
     """The floor's end under a bumper: a fan from the middle of the floor's edge at `z` out to the bumper's lower
-    seam, 4 mm up it (where its rolled edge ends), and back along the end of the wheel house."""
+    seam, 4 mm up it (where its rolled edge ends), and back along the end of the wheel house. `on`: the seam the
+    body's lower edge goes on along from the bumper's end to the wheel house, where the bumper ends short of it."""
     edge = seams[name][seams[name][:, 0] > 0]
     edge = np.vstack([edge[:1] * [0, 1, 1], edge]) * [side, 1, 1] + [0, 0, 0.004]
+    if on:
+        # Forwards from the bumper's end (Blender's Y is -z), every 1-2 cm, each point on the built panel's own
+        # rolled edge, the nearest of it: the seam is lifted on the source, which turns under the car there, and
+        # lies up to 17 mm inside the edge of the panel cast over it.
+        more = seams[on][seams[on][:, 1] < seams[name][-1, 1]] * [side, 1, 1]
+        steps = np.linspace(0, len(more) - 1, 4 * len(more) - 3)
+        more = np.column_stack([np.interp(steps, np.arange(len(more)), more[:, k]) for k in range(3)])
+        edge = np.vstack([edge, [tuple(tree.find_nearest(Vector(p))[0]) for p in more]])
     points = np.vstack([blender((0, FLOOR, z)), edge, blender((edge[-1, 0], FLOOR, z))])
     fan = [(0, k, k + 1) for k in range(1, len(points) - 1)]
     put('body_floor', 'black', points, solid(points, fan, points.mean(axis=0) + (0, 0, 1)))
@@ -1027,7 +1036,9 @@ def apron(name, z, side):
 plate([(-WALL, FLOOR, AHEAD), (WALL, FLOOR, AHEAD), (WALL, FLOOR, BEHIND), (-WALL, FLOOR, BEHIND)])
 for side in (1, -1):
     apron('bumper_low', AHEAD, side)
-    apron('rear_bumper_low', BEHIND, side)
+    # The rear bumper ends 15 cm behind the arch, and the quarter panel's lower edge runs on from it further out:
+    # without it the floor's end left a wedge open behind each rear wheel, between that edge and the wheel house.
+    apron('rear_bumper_low', BEHIND, side, 'quarter_low')
     plate([(side * WALL, FLOOR, BETWEEN[0]), (side * 0.78, FLOOR, BETWEEN[0]), (side * 0.78, FLOOR, BETWEEN[1]),
            (side * WALL, FLOOR, BETWEEN[1])])
     # Down to the sill's lower edge, 4 mm up and in from its seam, with a cap at each end, facing the wheel.
