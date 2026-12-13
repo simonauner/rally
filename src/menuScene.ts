@@ -10,7 +10,7 @@ import { type Light, START_S, Stage, type StageDef } from './physics/stage';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { Dust } from './render/dust';
 import { buildStage } from './render/stage';
-import { applyLight, graded, Headlights, LIGHTS } from './render/lighting';
+import { applyLight, graded, Headlights, LIGHTS, sunwardSky } from './render/lighting';
 import { SPRUCE_REACH } from './render/trees';
 import { placeSun, withSun } from './render/sunRays';
 import { applyWeather, Precipitation } from './render/weather';
@@ -85,6 +85,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   const stage = new Stage(def);
   const surface = def.winter ? 'snow' : 'gravel';
   const scene = new THREE.Scene();
+  sunwardSky(scene);
   const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.5, 1500);
   const outlinePass = toonOutlinePass(scene, camera, undefined, 0.003);
   const outlineColor = uniform(new THREE.Color(0x1c1c24));

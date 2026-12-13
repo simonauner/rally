@@ -1,10 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { dot, mix, normalView, positionViewDirection, uniform, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, dot, fog, mix, normalView, positionLocal, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, uniform, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
 import { lite, SHADOW_SIZE } from '../quality';
-import { sunColor, sunStrength } from './sunRays';
+import { sunColor, sunDisc, sunStrength } from './sunRays';
 
 interface LightPreset {
   sky: number;
@@ -20,22 +20,50 @@ interface LightPreset {
   bloom: number;
   /** The whole picture's colour cast and saturation (1 = unchanged), so each time of day has one mood. */
   grade: [r: number, g: number, b: number, saturation: number];
+  /** What the sky and the haze turn to towards a low sun, and how much (0–1); away from it they keep `sky`. */
+  sunward: [color: number, amount: number];
   /** How strongly the sun shines into the picture when the camera faces it (render/sunRays.ts); a low sun most. */
   rays: number;
 }
 
 /** Lighting per time of day. Day is what has always been there; the rest are darker with a lower sun. */
 export const LIGHTS: Record<Light, LightPreset> = {
-  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xe8f3ff, 0x8a7a5a, 1.1], sun: [0xfff1d6, 2.4], sunOffset: [40, 70, -30], headlights: false, outline: 0x1c1c24, bloom: 0, grade: [1, 1, 1, 1], rays: 0.5 },
-  dawn: { sky: 0xe8c3a8, fog: [80, 380], hemi: [0xd8ced2, 0x625050, 0.9], sun: [0xffb47a, 1.7], sunOffset: [70, 16, 40], headlights: true, outline: 0x1c1c24, bloom: 0.4, grade: [1.15, 1, 0.78, 1.1], rays: 0.2 },
-  dusk: { sky: 0x6a6a96, fog: [50, 260], hemi: [0x8088bc, 0x2e2838, 0.4], sun: [0xff8a5c, 0.6], sunOffset: [-70, 10, 30], headlights: true, outline: 0x101018, bloom: 0.7, grade: [0.97, 0.94, 1.06, 0.85], rays: 0.1 },
-  night: { sky: 0x020306, fog: [20, 140], hemi: [0x34406c, 0x0c0c14, 0.008], sun: [0x9fb3ff, 0.01], sunOffset: [30, 60, 40], headlights: true, outline: 0x000000, bloom: 1, grade: [0.9, 0.96, 1.1, 0.75], rays: 0 },
+  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xe8f3ff, 0x8a7a5a, 1.1], sun: [0xfff1d6, 2.4], sunOffset: [40, 70, -30], headlights: false, outline: 0x1c1c24, bloom: 0, grade: [1, 1, 1, 1], sunward: [0xcfe3ee, 0], rays: 0.5 },
+  dawn: { sky: 0xe8c3a8, fog: [80, 380], hemi: [0xd8ced2, 0x625050, 0.9], sun: [0xffb47a, 1.7], sunOffset: [70, 16, 40], headlights: true, outline: 0x1c1c24, bloom: 0.4, grade: [1.15, 1, 0.78, 1.1], sunward: [0xffc890, 0.5], rays: 0.2 },
+  // The sun a few degrees up: its own light is orange, never pink, and what it doesn't reach is lit by a blue-grey sky.
+  dusk: { sky: 0x66708c, fog: [50, 260], hemi: [0x8490b4, 0x3a322e, 0.4], sun: [0xffa654, 1], sunOffset: [-70, 10, 30], headlights: true, outline: 0x101018, bloom: 0.7, grade: [1.02, 0.97, 0.98, 0.95], sunward: [0xf09a58, 0.85], rays: 0.3 },
+  night: { sky: 0x020306, fog: [20, 140], hemi: [0x34406c, 0x0c0c14, 0.008], sun: [0x9fb3ff, 0.01], sunOffset: [30, 60, 40], headlights: true, outline: 0x000000, bloom: 1, grade: [0.9, 0.96, 1.1, 0.75], sunward: [0x020306, 0], rays: 0 },
 };
 
 /** Unlit lines on the car (shut lines) dim with the ambient light, or they glow at night. 1 = day. */
 export const ambientLevel = uniform(1);
-/** The sky's colour from the light (applyLight) and then the weather (applyWeather), for what reflects it. */
-export const skyTone = uniform(new THREE.Color());
+/**
+ * The sky's colour from the light (applyLight) and then the weather (applyWeather), also for what reflects it. This and
+ * the rest of the fog's uniforms are in the render group: three.js doesn't send others to objects that stand still.
+ */
+export const skyTone = uniform(new THREE.Color()).setGroup(renderGroup);
+
+/** Towards the scene's shadow-casting sun (every scene adds it directly). */
+export const sunDirection = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup).onRenderUpdate(({ scene }, self) => {
+  const sun = scene?.children.find((o): o is THREE.DirectionalLight => o instanceof THREE.DirectionalLight && o.castShadow);
+  return sun ? self.value.subVectors(sun.position, sun.target.position).normalize() : undefined;
+});
+/** The preset's `sunward`, from the light (applyLight) and then the weather (applyWeather). */
+const sunwardColor = uniform(new THREE.Color()).setGroup(renderGroup);
+export const sunwardAmount = uniform(0).setGroup(renderGroup);
+
+/** Draws `scene`'s sky, and the fog in the same colours, warmer towards a low sun. Call once; the light and weather set the rest. */
+export function sunwardSky(scene: THREE.Scene) {
+  // A wide lobe round the sun, lower than it is broad, as the warm light lies along the horizon.
+  const sky = (way: THREE.Node<'vec3'>) => {
+    const near = way.dot(sunDirection).max(0).pow(4).mul(way.y.max(0).mul(-2.5).exp());
+    return mix(skyTone, sunwardColor, near.mul(sunwardAmount));
+  };
+  // The sky is drawn on a sphere round the origin, whatever the camera's place.
+  scene.backgroundNode = sky(positionLocal.normalize());
+  const reach = (end: 'near' | 'far') => uniform(1).setGroup(renderGroup).onRenderUpdate(({ scene: s }) => (s?.fog as THREE.Fog | null | undefined)?.[end]);
+  scene.fogNode = fog(sky(positionWorld.sub(cameraPosition).normalize()), rangeFogFactor(reach('near'), reach('far')));
+}
 
 /** How much a surface mirrors (Schlick): `f0` looking straight at it, nearly everything along it. */
 export const schlick = (f0: number): THREE.Node<'float'> => positionViewDirection.dot(normalView).clamp(0, 1).oneMinus().pow(5).mul(1 - f0).add(f0);
@@ -64,6 +92,9 @@ export function applyLight(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun:
   gradeSaturation.value = preset.grade[3];
   sunColor.value.setHex(preset.sun[0]);
   sunStrength.value = preset.rays;
+  sunDisc.value = preset.rays > 0 ? 1 : 0;
+  sunwardColor.value.setHex(preset.sunward[0]);
+  sunwardAmount.value = preset.sunward[1];
   scene.background = new THREE.Color(preset.sky);
   skyTone.value.setHex(preset.sky);
   scene.fog = new THREE.Fog(preset.sky, ...preset.fog);

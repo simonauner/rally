@@ -60,7 +60,7 @@ import { Dust } from './render/dust';
 import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
 import { stageSteps, tileCuller } from './render/stage';
-import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS } from './render/lighting';
+import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS, sunwardSky } from './render/lighting';
 import { placeSun, withSun } from './render/sunRays';
 import { applyWeather, Precipitation } from './render/weather';
 import { serviceTent } from './render/workshop';
@@ -123,6 +123,7 @@ async function main() {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcfe3ee);
   scene.fog = new THREE.Fog(0xcfe3ee, 120, 520);
+  sunwardSky(scene);
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1500);
   // Cel shading: toon materials plus dark outlines around everything with a toon material.
   const outlinePass = toonOutlinePass(scene, camera, undefined, 0.003);

@@ -2,8 +2,8 @@ import * as THREE from 'three/webgpu';
 import { uniform, vec3 } from 'three/tsl';
 import type { Weather } from '../physics/weather';
 import { lite } from '../quality';
-import { gradeSaturation, gradeTint, skyTone } from './lighting';
-import { sunStrength } from './sunRays';
+import { gradeSaturation, gradeTint, skyTone, sunwardAmount } from './lighting';
+import { sunDisc, sunStrength } from './sunRays';
 
 /**
  * Visibility and light per weather, on top of time of day. `grey` = how much the sky is greyed out; `sun` and `hemi` =
@@ -40,6 +40,8 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
   gradeTint.value.multiply(new THREE.Color(look.grade[0], look.grade[1], look.grade[2]));
   gradeSaturation.value *= look.grade[3];
   sunStrength.value *= look.rays;
+  sunDisc.value *= look.rays;
+  sunwardAmount.value *= look.rays;
   // At night the sun is off but for a trace of moonlight.
   sunlit.value = sun.intensity < 0.1 ? 0 : look.sun;
   if (!look.fog) return;

@@ -2,9 +2,12 @@ import * as THREE from 'three/webgpu';
 import { float, int, mix, screenSize, smoothstep, step, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { radialBlur } from 'three/addons/tsl/display/radialBlur.js';
 import { lite } from '../quality';
+import { ungraded } from './lighting';
 
 /** How strongly the sun shines into the picture, from the light (applyLight) and then the weather (applyWeather). */
 export const sunStrength = uniform(0);
+/** How much of the sun's disc shows (0–1), from the light (applyLight) and then the weather (applyWeather). */
+export const sunDisc = uniform(0);
 /** The sun's colour, from the light. */
 export const sunColor = uniform(new THREE.Color());
 /** The sun's place in the picture (0–1 from the top left) and how much it shows: 0 behind the camera or far outside. */
@@ -15,20 +18,23 @@ const p = new THREE.Vector3();
 const fwd = new THREE.Vector3();
 
 /**
- * The sun against the sky in `picture`: a flat disc with a glow, only where the sky shows (`depth` at the far plane),
- * blurred out from the sun so its light falls in shafts between the crowns and around the car.
+ * The sun against the sky in `picture`, only where the sky shows (`depth` at the far plane): a disc, the brightest thing
+ * in the picture and nearly white against its warm glow, or a low sun reads as the moon. Its light is blurred out from it,
+ * so it falls in shafts between the crowns and around the car.
  * shortcut: screen-space only, so a sun outside the picture throws no shafts; switch to the shadow map's godrays if that shows.
  */
 export function withSun(picture: THREE.Node<'vec4'>, depth: THREE.Node<'float'>): THREE.Node<'vec4'> {
   if (lite) return picture;
   const d = uv().sub(sunUv).mul(vec2(screenSize.x.div(screenSize.y), 1)).length();
   const sky = step(0.99999, depth);
-  // A flat, nearly white disc with a hard edge, as the rest is drawn, in a glow of the sun's colour.
-  const disc = mix(sunColor, vec3(1), 0.7).mul(smoothstep(DISC, DISC * 0.85, d));
+  const disc = mix(sunColor, vec3(1), 0.3).mul(smoothstep(DISC, DISC * 0.85, d));
   const glow = sunColor.mul(smoothstep(0.3, 0, d).pow(3).mul(0.7));
   const light = disc.add(glow).mul(sky.mul(sunStrength).mul(sunShown));
   const rays = radialBlur(vec4(light, 1), { center: sunUv, weight: float(0.9), decay: float(0.96), count: int(32), exposure: float(5) }) as THREE.Node<'vec4'>;
-  return vec4(picture.rgb.add(rays.rgb), picture.a);
+  // Ungraded, so a cold grade doesn't turn it grey; no rim, which would be a dark ring against the glow.
+  const face = ungraded(vec3(1, 0.9, 0.62));
+  const shown = smoothstep(DISC * 1.15, DISC * 0.75, d).mul(sky).mul(sunShown).mul(sunDisc);
+  return vec4(mix(picture.rgb.add(rays.rgb), face, shown), picture.a);
 }
 
 /** Puts the sun where `camera` sees `sun` shine from; call every frame before rendering. */

@@ -20,7 +20,7 @@ import { hoshi4wd } from './bodies/hoshi4wd';
 import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
 import { partGeometry, shade, type ModelData } from './models/model';
-import { ambientLevel, schlick, skyTone, ungraded } from './lighting';
+import { ambientLevel, schlick, skyTone, sunDirection, ungraded } from './lighting';
 import { slush, wetness } from './weather';
 
 
@@ -44,12 +44,6 @@ const AMBER = new THREE.Color(0xe8902a);
 const TAIL = new THREE.Color(0xa01818);
 const REVERSE = new THREE.Color(0xd9d4cc);
 const PLATE = new THREE.Color(0xeeeeea);
-
-/** Towards the scene's shadow-casting sun (every scene adds it directly), for the panels' shadow offset. */
-const sunDirection = uniform(new THREE.Vector3(0, 1, 0)).onRenderUpdate(({ scene }, self) => {
-  const sun = scene?.children.find((o): o is THREE.DirectionalLight => o instanceof THREE.DirectionalLight && o.castShadow);
-  return sun ? self.value.subVectors(sun.position, sun.target.position).normalize() : undefined;
-});
 
 
 function hash(i: number): number {
