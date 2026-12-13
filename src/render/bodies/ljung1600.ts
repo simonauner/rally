@@ -18,6 +18,7 @@ export const ljung1600: BodyShape = {
   archY: -0.2,
   archR: [0.35, 0.35],
   doorSeams: [0.475, -0.7],
+  fenderSponsorZ: 1.25,
   doorNumberZ: -0.08, // on the door, ahead of its handle
   stripTop: 0,
   tailY: [0.2, 0.325],

@@ -22,6 +22,8 @@ export interface BodyShape {
   /** Wheel arch centre (y) and radius, front and rear. */
   archY: number;
   archR: Range;
+  /** Where the front fender's sponsors end at the front (z), for a hood whose edge drops away well before the nose; without it 0.16 behind the nose. */
+  fenderSponsorZ?: number;
   /** Door seams behind the windscreen base (z). */
   doorSeams: number[];
   /** Where the side start numbers' middle is (z), for a car whose door does not start at the windscreen's base; without it they sit half way between the two. */

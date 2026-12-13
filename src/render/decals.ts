@@ -166,7 +166,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   const hoodBack = behind ? hoodArea(0, 0) : scoop ? hoodArea((screen[0] + scoop[0]) / 2 - 0.18, (screen[0] + scoop[0]) / 2 + 0.18) : hoodArea(screen[0] + 0.08, hoodPlate - 0.21);
   const hoodFront = hoodArea(behind ? scoop[1] + 0.02 : hoodPlate + 0.21, nose - 0.14);
   const areas = [
-    sideArea(screen[0] + 0.06, nose - 0.16, archY + archR[0] + 0.04, belt - 0.03), // front fender
+    sideArea(screen[0] + 0.06, b.fenderSponsorZ ?? nose - 0.16, archY + archR[0] + 0.04, belt - 0.03), // front fender
     scoop ? hoodFront : hoodBack, // hood behind the plate (with an intake: the strip in front of the plate)
     // Between the rear wheel arch and the door number; with a strip along the side, above it between the front wheel
     // arch and the number and on the rear fender between the door and the rear arch.
