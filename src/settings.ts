@@ -214,20 +214,28 @@ function touchLabel() {
 export async function showSettings(mainMenu: boolean) {
   type Row = 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'lightBar' | 'resolution' | 'language' | 'back';
   let c: Row | undefined;
-  const onOff = (on: boolean) => (on ? t('på', 'on') : t('av', 'off'));
+  // Which way the chosen row steps: ← and its ‹ give -1, → and › 1, Enter and a click on the row 0 (on/off flips, the rest go forward).
+  let dir: -1 | 0 | 1 = 0;
+  const step = (d: -1 | 1) => (dir = d);
+  // On and off as two segments, off on the left as ← sets it; a value with more steps between ‹ and ›.
+  const onOff = (on: boolean) => `<span class="seg"><b data-step="-1"${on ? '' : ' class="on"'}>${t('av', 'off')}</b><b data-step="1"${on ? ' class="on"' : ''}>${t('på', 'on')}</b></span>`;
+  const cycle = (label: string) => `<span class="cyc"><i data-step="-1">‹</i>${label}<i data-step="1">›</i></span>`;
+  const flip = (on: boolean) => (dir === 0 ? !on : dir > 0);
+  const next = <V>(list: readonly V[], cur: V) => list[(list.indexOf(cur) + (dir || 1) + list.length) % list.length]!;
   for (;;) {
     const saved = DARK_LIGHTS.filter((l) => settings.lightBar(l) !== null);
+    dir = 0;
     c = await showMenu<Row>({
       title: t('Inställningar', 'Settings'),
       side: true,
       items: [
-        { label: t('Ljud', 'Sound'), detail: onOff(settings.sound), value: 'sound' },
-        { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound), value: 'menuSound' },
-        { label: t('Kartläsarens röst', 'Co-driver voice'), detail: onOff(settings.voice), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice' },
-        { label: t('Motståndare', 'Opponents'), detail: DIFFICULTY_LABEL[settings.difficulty], note: t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty' },
-        { label: t('Ratt', 'Steering wheel'), detail: onOff(settings.wheel), note: t('Styr du med ratt håller du själv framhjulen när du släpper den. Med tangenter och handkontroll vrider de in i sladden.', 'With a steering wheel you hold the front wheels yourself when you let go. With keys and a gamepad they turn into the slide.'), value: 'wheel' },
+        { label: t('Ljud', 'Sound'), detail: onOff(settings.sound), value: 'sound', step },
+        { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound), value: 'menuSound', step },
+        { label: t('Kartläsarens röst', 'Co-driver voice'), detail: onOff(settings.voice), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice', step },
+        { label: t('Motståndare', 'Opponents'), detail: cycle(DIFFICULTY_LABEL[settings.difficulty]), note: t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty', step },
+        { label: t('Ratt', 'Steering wheel'), detail: onOff(settings.wheel), step, note: t('Styr du med ratt håller du själv framhjulen när du släpper den. Med tangenter och handkontroll vrider de in i sladden.', 'With a steering wheel you hold the front wheels yourself when you let go. With keys and a gamepad they turn into the slide.'), value: 'wheel' },
         ...(touchCapable()
-          ? [{ label: t('Touchkontroller', 'Touch controls'), detail: touchLabel(), note: t('Gasa och bromsa med höger tumme. Styr med vänster tumme eller genom att vrida telefonen som en ratt.', 'Throttle and brake with the right thumb. Steer with the left thumb or by turning the phone like a steering wheel.'), value: 'touch' as const }]
+          ? [{ label: t('Touchkontroller', 'Touch controls'), detail: cycle(touchLabel()), step, note: t('Gasa och bromsa med höger tumme. Styr med vänster tumme eller genom att vrida telefonen som en ratt.', 'Throttle and brake with the right thumb. Steer with the left thumb or by turning the phone like a steering wheel.'), value: 'touch' as const }]
           : []),
         // Only while an "always" or "never" is saved; choosing it asks before each stage again.
         ...(saved.length
@@ -235,7 +243,8 @@ export async function showSettings(mainMenu: boolean) {
           : []),
         {
           label: t('Upplösning', 'Resolution'),
-          detail: resolutionLabel(),
+          detail: cycle(resolutionLabel()),
+          step,
           note: t('Lägre ger fler bilder per sekund på ett svagt grafikkort. Auto sänker den när kortet inte hinner med.', "Lower gives more frames per second on a weak graphics card. Auto lowers it when the card can't keep up."),
           value: 'resolution',
         },
@@ -258,23 +267,20 @@ export async function showSettings(mainMenu: boolean) {
     });
     if (c === 'back') return;
     if (c === 'language') await switchLanguage(lang === 'sv' ? 'en' : 'sv');
-    else if (c === 'difficulty') settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length]!;
-    else if (c === 'wheel') settings.wheel = !settings.wheel;
+    else if (c === 'difficulty') settings.difficulty = next(DIFFICULTIES, settings.difficulty);
+    else if (c === 'wheel') settings.wheel = flip(settings.wheel);
     else if (c === 'touch') {
       // Off → slider → tilt → off.
-      if (!settings.touch) {
-        settings.touch = true;
-        settings.touchSteer = 'slider';
-      } else if (settings.touchSteer === 'slider') {
-        settings.touchSteer = 'tilt';
-        // The menu tap is the gesture iOS wants before the sensors may be read.
-        void requestTilt();
-      } else settings.touch = false;
+      const mode = next(['off', 'slider', 'tilt'] as const, !settings.touch ? 'off' : settings.touchSteer);
+      settings.touch = mode !== 'off';
+      if (mode !== 'off') settings.touchSteer = mode;
+      // The menu tap is the gesture iOS wants before the sensors may be read.
+      if (mode === 'tilt') void requestTilt();
     }
-    else if (c === 'resolution') setResolution(RESOLUTIONS[(RESOLUTIONS.indexOf(resolution()) + 1) % RESOLUTIONS.length]!);
+    else if (c === 'resolution') setResolution(next(RESOLUTIONS, resolution()));
     else if (c === 'lightBar') DARK_LIGHTS.forEach((l) => settings.setLightBar(l, null));
-    else if (c === 'sound') settings.sound = !settings.sound;
-    else if (c === 'menuSound') settings.menuSound = !settings.menuSound;
-    else settings.voice = !settings.voice;
+    else if (c === 'sound') settings.sound = flip(settings.sound);
+    else if (c === 'menuSound') settings.menuSound = flip(settings.menuSound);
+    else settings.voice = flip(settings.voice);
   }
 }

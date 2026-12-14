@@ -38,6 +38,11 @@ interface MenuItem<T> {
    * and flips back; the other gives the value.
    */
   alternatives?: { labels: [string, string]; current: 0 | 1 };
+  /**
+   * A row that steps through values (a setting): ← and →, or a click on an element with `data-step` (-1 or 1) in its
+   * detail, call this with the direction and then choose the row as usual.
+   */
+  step?: (d: -1 | 1) => void;
 }
 
 /** Lucide's lock (lucide-static 1.81.0, ISC). */
@@ -212,7 +217,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   }
   el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair'].filter(Boolean).join(' ');
   // The keys that work here, under the choices; Esc only where it goes back.
-  const keyHint = `<div class="keyhint">${kbdHtml(['ArrowUp', 'ArrowDown'])} ${t('välj', 'choose')} · ${kbdHtml(['Enter'])} ${t('ta', 'pick')}${opts.cancel !== undefined ? ` · ${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}` : ''}</div>`;
+  const keyHint = `<div class="keyhint">${kbdHtml(['ArrowUp', 'ArrowDown'])} ${t('välj', 'choose')} · ${kbdHtml(['Enter'])} ${t('ta', 'pick')}${opts.items.some((it) => it.step) ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}` : ''}${opts.cancel !== undefined ? ` · ${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}` : ''}</div>`;
   // In a list of pictures, long enough to scroll, the way back sits beside the heading instead of at the end (see .title-row in index.html).
   const last = opts.items.length - 1;
   const backUp = opts.items.some((it) => it.image) && !opts.itemsInAside && !opts.itemsBelow && opts.cancel !== undefined && opts.items[last]?.value === opts.cancel;
@@ -435,6 +440,10 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       } else if (e.code === 'ArrowUp' || e.code === 'KeyW') vertical(-1);
       else if (e.code === 'ArrowDown' || e.code === 'KeyS') vertical(1);
       else if (e.code === 'Tab') select(sel + (e.shiftKey ? -1 : 1));
+      else if (opts.items[sel]!.step && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD')) {
+        opts.items[sel]!.step!(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
+        done(opts.items[sel]!.value, opts.items[sel]);
+      }
       else if (sideways() && (e.code === 'ArrowLeft' || e.code === 'KeyA')) select(sel - 1);
       else if (sideways() && (e.code === 'ArrowRight' || e.code === 'KeyD')) select(sel + 1);
       else if (e.code === 'Enter' || e.code === 'Space') done(opts.items[sel]!.value, opts.items[sel]);
@@ -447,6 +456,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       b.addEventListener('click', (e) => {
         const c = (e.target as HTMLElement).closest<HTMLElement>('.choices b');
         if (c && flipped?.i === i) choose(Number(c.dataset.c));
+        const s = (e.target as HTMLElement).closest<HTMLElement>('[data-step]');
+        if (s) opts.items[i]!.step?.(Number(s.dataset.step) as -1 | 1);
         done(opts.items[i]!.value, opts.items[i]);
       });
       // Only a mouse that moves takes the highlight: a menu opening under a resting pointer keeps it on its default
