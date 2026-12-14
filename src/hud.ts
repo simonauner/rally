@@ -72,6 +72,9 @@ export class Hud {
   private damage = document.getElementById('damage')!;
   private timer = document.getElementById('readout')!;
   private notes = document.getElementById('notes')!;
+  // The HTML last written: innerHTML reads back reserialized (`<br/>` as `<br>`, SVG paths closed), so never equal.
+  private timerHtml = '';
+  private notesHtml = '';
   private gg = document.getElementById('gg') as HTMLCanvasElement;
   private ctx = this.gg.getContext('2d')!;
   private gauges = document.getElementById('gauges') as HTMLCanvasElement;
@@ -239,7 +242,7 @@ export class Hud {
       // The result with comparisons is shown on the finish screen.
       html = `<div class="clock">${t('Mål', 'Finish')} ${formatTime(timer.time)}</div>${fieldHtml(timer, best, field)}`;
     }
-    if (this.timer.innerHTML !== html) this.timer.innerHTML = html;
+    if (html !== this.timerHtml) this.timer.innerHTML = this.timerHtml = html;
   }
 
   /** Read-out notes ahead of the car, nearest first. */
@@ -249,7 +252,7 @@ export class Hud {
       .slice(0, 3)
       .map((n, i) => `<div class="${i === 0 ? 'now' : ''} ${n.grade ? `g${n.grade}` : ''}"><span class="icon">${icon(n)}</span> ${n.label[lang]}</div>`)
       .join('') + (missingVoice ? `<div class="hint">${t('Ingen svensk eller engelsk röst i webbläsaren, noterna visas bara här', 'No English voice in the browser, the notes are only shown here')}</div>` : '');
-    if (this.notes.innerHTML !== html) this.notes.innerHTML = html;
+    if (html !== this.notesHtml) this.notes.innerHTML = this.notesHtml = html;
   }
 
   private drawGG(car: Car) {
