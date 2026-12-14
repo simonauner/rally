@@ -210,8 +210,8 @@ function touchLabel() {
   return settings.touchSteer === 'tilt' ? t('lutning', 'tilt') : t('reglage', 'slider');
 }
 
-/** The settings menu, from both the main (to the side) and pause menus. */
-export async function showSettings(side: boolean) {
+/** The settings menu, from both the main and pause menus; `mainMenu` adds what would throw away a run in progress. */
+export async function showSettings(mainMenu: boolean) {
   type Row = 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'lightBar' | 'resolution' | 'language' | 'back';
   let c: Row | undefined;
   const onOff = (on: boolean) => (on ? t('på', 'on') : t('av', 'off'));
@@ -219,7 +219,7 @@ export async function showSettings(side: boolean) {
     const saved = DARK_LIGHTS.filter((l) => settings.lightBar(l) !== null);
     c = await showMenu<Row>({
       title: t('Inställningar', 'Settings'),
-      side,
+      side: true,
       items: [
         { label: t('Ljud', 'Sound'), detail: onOff(settings.sound), value: 'sound' },
         { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound), value: 'menuSound' },
@@ -239,8 +239,8 @@ export async function showSettings(side: boolean) {
           note: t('Lägre ger fler bilder per sekund på ett svagt grafikkort. Auto sänker den när kortet inte hinner med.', "Lower gives more frames per second on a weak graphics card. Auto lowers it when the card can't keep up."),
           value: 'resolution',
         },
-        // Only in the main menu (to the side): the reload would throw away a run in progress. In both languages, to be found in either.
-        ...(side
+        // Only in the main menu: the reload would throw away a run in progress. In both languages, to be found in either.
+        ...(mainMenu
           ? [
               {
                 label: 'Språk · Language',

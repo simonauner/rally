@@ -1018,12 +1018,16 @@ async function main() {
     cancelCountdown();
     codriver.stop();
     sound.setPaused(true);
+    // The pace note, the key help and the dials give way to the menu (index.html).
+    document.body.classList.add('paused');
     for (;;) {
       // There's no restart in the championship; leaving it means retiring.
       // In a party the clock keeps going (the others are driving), so there is no restart either.
       const pauseTitle = race ? t('Meny', 'Menu') : t('Paus', 'Paused');
       const pauseSubtitle = race ? t('Klockan går medan du är här.', 'The clock keeps running while you are here.') : undefined;
       const c = await showMenu<'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort' | 'retire' | 'leave'>({
+        // To the right like the other menus, clear of the car.
+        side: true,
         // With a stage card the card takes the main panel and the choices sit in a panel of their own to its right.
         ...(stageCard
           ? {
@@ -1035,7 +1039,7 @@ async function main() {
           : { title: pauseTitle, subtitle: pauseSubtitle }),
         items: [
           { label: t('Fortsätt', 'Resume'), value: 'resume' },
-          ...(!champ && !race ? [{ label: t('Starta om etappen', 'Restart the stage'), value: 'restart' as const }] : []),
+          ...(!champ && !race ? [{ label: t('Starta om etappen', 'Restart the stage'), value: 'restart' as const, confirm: () => t('Starta om etappen?', 'Restart the stage?') }] : []),
           { label: t('Inställningar', 'Settings'), value: 'settings' },
           { label: t('Kontroller', 'Controls'), value: 'controls' },
           ...(race
@@ -1043,7 +1047,7 @@ async function main() {
                 { label: t('Bryt etappen', 'Retire from the stage'), value: 'retire' as const, confirm: () => t('Bryta etappen?', 'Retire from the stage?') },
                 { label: t('Lämna rummet', 'Leave the room'), value: 'leave' as const, confirm: () => t('Lämna rummet?', 'Leave the room?') },
               ]
-            : [champ ? { label: t('Avbryt mästerskapet', 'Retire from the championship'), value: 'abort' as const } : { label: t('Huvudmeny', 'Main menu'), value: 'menu' as const }]),
+            : [champ ? { label: t('Avbryt mästerskapet', 'Retire from the championship'), value: 'abort' as const } : { label: t('Huvudmeny', 'Main menu'), value: 'menu' as const, confirm: () => t('Lämna etappen för huvudmenyn?', 'Leave the stage for the main menu?') }]),
         ],
         cancel: 'resume',
       });
@@ -1075,6 +1079,7 @@ async function main() {
       break;
     }
     sound.setPaused(false);
+    document.body.classList.remove('paused');
     paused = false;
   };
 

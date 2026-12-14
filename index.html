@@ -289,8 +289,8 @@
       #menu.pair:has(> .aside + .aside) .panel { width: var(--panel); }
       /* Names scaled to the panel, so the longest (Volpe 2.0 Turbo 16V Rally) fits on one line between the arrows at the narrowest. */
       #menu.pair:has(> .aside + .aside) .car-nav b { font-size: min(var(--fs-xl), calc(var(--panel) * 0.064)); }
-      /* The pause menu's stage card: narrower and lower than before the start, so the pair stays centred clear of the HUD,
-         and narrower still to leave room for the choices' 460 px panel to its right. */
+      /* The loading screen's stage card: narrower and lower than before the start, so the pair stays centred,
+         and narrower still to leave room for the 460 px panel to its right. */
       #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(100vw - 508px)); }
       #menu.pair .body > .stagemap > .map { max-height: 55vh; }
       /* Beside a stage card headed by its rally, an empty line of the same size above the choices' heading lines it up with the stage's name. */
@@ -558,6 +558,8 @@
       /* The HUD fades in when the pan before the start is done. The party countdown (#party) stays. */
       :is(#help, #gauges, #damage, #timer, #notes, #leaders) { transition: opacity 0.4s; }
       body.intro :is(#hud, #gg, #help, #gauges, #damage, #timer, #notes, #leaders) { opacity: 0; transition: none; }
+      /* Paused (main.ts): the pace note, the key help and the dials fade, so the menu (and the stage card over the dials) is what is read. */
+      body.paused :is(#help, #notes, #gauges, #damage) { opacity: 0; }
       /* The final championship result: only the car and the results panel. */
       body.final-results :is(#hud, #help, #gg, #gauges, #damage, #timer, #notes, #party, #leaders) { display: none; }
       /* Bottom right, above the debug g-g circle when that is shown. */

@@ -509,7 +509,7 @@ export function showLoading(title: string, body = '', subtitle = '', image?: str
   leaving = null;
   const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span><i class="progress"><i></i></i></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${randomTip()}</div>`;
   const head = `<h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}`;
-  // With a stage card, laid out like the pause menu: the card in the main panel and the progress and tip in a panel of their own to its right.
+  // With a stage card: the card in the main panel and the progress and tip in a panel of their own to its right.
   el.className = body ? 'solid pair' : 'solid';
   el.innerHTML = body
     ? `<div class="panel">${head}<div class="body">${body}</div></div><div class="panel aside"><h1>${t('Laddar', 'Loading')}</h1>${loading}</div>`
