@@ -802,6 +802,7 @@ async function garage(pick: Pick, show?: string) {
     title: "Garage",
     indoor: "garage",
     initial: cars.find((m) => nameOf(m) === show),
+    compare: cars,
     subtitle: () => cash(formatMoney(loadCareer().career.money)),
     action: { label: t("Uppgradera", "Upgrade"), run: (m, preview) => upgrades(m, preview) },
     stock: (m) => CARS.find((c) => nameOf(c) === nameOf(m))!,

@@ -144,7 +144,7 @@ export interface PickOptions {
   locked?: (m: CarModel) => boolean;
   /** The button text for a locked car. */
   lockedLabel?: string | ((m: CarModel) => string);
-  /** Cars to compare with (e.g. the ones you own); adds a Jämför button that shows them side by side. */
+  /** Cars to compare with (e.g. the ones you own, or in the garage the others there); adds a Jämför button that shows them side by side. */
   compare?: CarModel[];
   /** The car as it left the factory; the specs then show what the upgrades changed. */
   stock?: (m: CarModel) => CarModel;
@@ -492,7 +492,10 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
  */
 export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], opts: PickOptions = {}): Promise<CarModel | null> {
   const room = opts.room ?? showroom(renderer, opts.backdrop, opts.indoor === 'garage' ? garageRoom() : undefined);
-  const cmp = opts.compare ?? [];
+  /** A compared car kept in its own panel by Jämför en till, while ← → step a third one. */
+  let pinned: CarModel | undefined;
+  // Never the car itself: in the garage the cars compared with are the ones browsed.
+  const others = () => (opts.compare ?? []).filter((o) => o !== cars[current] && o !== pinned);
   const locked = (m: CarModel) => opts.locked?.(m) ?? false;
   let current = Math.max(0, cars.findIndex((m) => (opts.initial ? m === opts.initial : !locked(m))));
   let compared = 0;
@@ -542,10 +545,12 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   // The comparison: the car you're looking at on the left, the chosen comparison car on the right.
   const leftHtml = () => {
     const m = cars[current]!;
-    return `${navHtml([m], m, '', opts.detail?.(m))}${specsHtml(m, cmp[compared])}`;
+    return `${navHtml([m], m, '', opts.detail?.(m))}${specsHtml(m, others()[compared])}`;
   };
-  const asideHtml = () => {
-    const o = cmp[compared]!;
+  /** The car compared with, or the pinned one, which has no arrows. */
+  const asideHtml = (pin?: CarModel) => {
+    const cmp = pin ? [pin] : others();
+    const o = pin ?? cmp[compared]!;
     return `<h1>${t('I garaget', 'In the garage')}</h1><div class="subtitle">${cmp.length > 1 ? t('← → byter bil.', '← → changes car.') : '&nbsp;'}</div><div class="body">${navHtml(cmp, o, 'data-cmp')}${specsHtml(o, cars[current])}</div>`;
   };
   /** Changes the panel (its text, or folding the details) with a smooth transition to the new height. */
@@ -587,9 +592,10 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     show(cars[current]!);
   };
   const stepCompare = (d: number) => {
-    compared = (compared + d + cmp.length) % cmp.length;
+    const n = others().length;
+    compared = (compared + d + n) % n;
     document.querySelector('#menu .panel .body')!.innerHTML = leftHtml();
-    document.querySelector('#menu .aside')!.innerHTML = asideHtml();
+    [...document.querySelectorAll('#menu .aside')].at(-1)!.innerHTML = asideHtml();
   };
   const click = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-step], [data-cmp], [data-details]');
@@ -602,7 +608,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     const d = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : 0;
     if (!d) return;
     if (view === 'browse') step(d);
-    else if (view === 'compare' && cmp.length > 1) stepCompare(d);
+    else if (view === 'compare' && others().length > 1) stepCompare(d);
   };
   menu.addEventListener('click', click);
   addEventListener('keydown', key, true);
@@ -616,21 +622,29 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       body: bodyHtml(cars[current]!),
       items: [
         { label: pickLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => locked(cars[current]!) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
-        ...(cmp.length ? [{ label: t('Jämför', 'Compare'), value: 'compare' as const }] : []),
+        ...(others().length ? [{ label: t('Jämför', 'Compare'), value: 'compare' as const }] : []),
         { label: t('← Tillbaka', '← Back'), value: 'back' },
       ],
       cancel: 'back',
     });
     if (pick === 'compare') {
       view = 'compare';
-      await showMenu({
-        title: t('Till salu', 'For sale'),
-        subtitle: opts.subtitle?.(),
-        body: leftHtml(),
-        aside: asideHtml(),
-        items: [{ label: t('← Tillbaka', '← Back'), value: 0 }],
-        cancel: 0,
-      });
+      for (;;) {
+        // The list changes with the car browsed to and the one pinned, so the last place in it may be past its end.
+        compared %= others().length;
+        const more = await showMenu({
+          title: opts.indoor === 'dealer' ? t('Till salu', 'For sale') : (opts.title ?? t('Välj bil', 'Choose car')),
+          subtitle: opts.subtitle?.(),
+          body: leftHtml(),
+          aside: pinned ? [asideHtml(pinned), asideHtml()] : asideHtml(),
+          // Three panels at most: four don't fit side by side.
+          items: [...(!pinned && others().length > 1 ? [{ label: t('Jämför en till', 'Compare one more'), value: true }] : []), { label: t('← Tillbaka', '← Back'), value: false }],
+          cancel: false,
+        });
+        if (!more) break;
+        pinned = others()[compared];
+      }
+      pinned = undefined;
       view = 'browse';
       continue;
     }

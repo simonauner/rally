@@ -260,6 +260,8 @@
       /* Two equally tall panels side by side, stacked on narrow screens. */
       #menu.pair { flex-wrap: wrap; align-content: safe center; padding: 16px 0; box-sizing: border-box; align-items: stretch; gap: 16px; overflow-y: auto; }
       #menu.pair .panel { width: 460px; }
+      /* Three cars compared: narrower, so they fit side by side down to three minimum widths. */
+      #menu.pair:has(> .aside + .aside) .panel { width: min(460px, calc((100vw - 64px) / 3)); }
       /* The pause menu's stage card: narrower and lower than before the start, so the pair stays centred clear of the HUD. */
       #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(100vw - 32px)); }
       #menu.pair .body > .stagemap > .map { max-height: 55vh; }

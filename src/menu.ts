@@ -54,8 +54,8 @@ interface MenuOptions<T> {
   solid?: boolean;
   /** The panel at the right edge without dimming the game, e.g. the finish screen where the car is visible. */
   side?: boolean;
-  /** One more panel, to the right of the usual one (HTML), e.g. the car you compare with. */
-  aside?: string;
+  /** One more panel, to the right of the usual one (HTML), e.g. the car you compare with; several in a row if a list. */
+  aside?: string | string[];
   /** The choices in the aside panel instead of the usual one, e.g. when they belong to it. */
   itemsInAside?: boolean;
   /** The choices below both panels instead of in one of them (side menus only), e.g. one way out of two panels of results. */
@@ -204,7 +204,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       ${opts.input ? `<input type="text" autocomplete="off" spellcheck="false" placeholder="${opts.input.placeholder}" />` : ''}
       ${opts.itemsInAside || opts.itemsBelow ? '' : items}
     </div>
-    ${opts.aside ? `<div class="panel aside">${opts.aside}${opts.itemsInAside ? items : ''}</div>` : ''}
+    ${[opts.aside ?? []].flat().map((a, i, all) => `<div class="panel aside">${a}${opts.itemsInAside && i === all.length - 1 ? items : ''}</div>`).join('')}
     ${opts.itemsBelow ? items : ''}`;
   // To the side, the panels sit in a row that can slide up (see #menu.side in index.html).
   el.innerHTML = `${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
