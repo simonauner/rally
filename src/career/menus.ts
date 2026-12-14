@@ -495,7 +495,13 @@ export async function careerMenu(
     if (via?.garage) await garage(pick, via.garage);
     if (c === "ladder") await ladder(pick);
     if (c === "garage") await garage(pick);
-    if (c === "dealer" || via?.cars) await dealer(pick, via?.cars);
+    if (c === "dealer" || via?.cars) {
+      const next = await dealer(pick, via?.cars);
+      if (next && "champ" in next) {
+        const launch = await startChampionship(next.champ, loadCareer().career, pick, showCar, scenery);
+        if (launch) return launch;
+      } else if (next) await garage(pick, next.garage);
+    }
     career = loadCareer().career;
   }
 }
@@ -1073,9 +1079,16 @@ async function rims(model: CarModel, preview: (m: CarModel) => void) {
  * The dealer: the same turntable as the car picker, with owned cars to compare against. Opens on the first of the cars in `show`.
  * A car unlocked but not looked at yet has a Ny badge after its name; the ones seen here lose it when the dealer is left.
  */
-async function dealer(pick: Pick, show: string[] = []) {
+/**
+ * Where the dealer sends the player after a purchase: before any championship, straight to the first one the new car can
+ * start; otherwise to the garage with the new car. Undefined if they went back instead.
+ */
+type AfterPurchase = { champ: ChampionshipDef } | { garage: string };
+
+async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | undefined> {
   const fresh = loadNew("cars");
   const seen = new Set<string>();
+  let next: AfterPurchase | undefined;
   for (;;) {
     const career = loadCareer().career;
     const first = Object.keys(career.garage).length === 0;
@@ -1118,7 +1131,11 @@ async function dealer(pick: Pick, show: string[] = []) {
             commitEarned(owned, result);
             coins();
           }
-          const menu = showMenu({
+          const now = loadCareer().career;
+          const raced = !!loadChampionship() || (now.history ?? []).some((e) => e.kind === "championship");
+          const champ = raced ? undefined : CHAMPIONSHIPS.find((ch) => ch.tier === tierOf(name) && championshipUnlocked(now, ch));
+          const onward: AfterPurchase = champ ? { champ } : { garage: name };
+          const menu = showMenu<"on" | "back">({
             title: typeof result === "object" ? t("Köpt", "Bought") : t("Inget köp", "No purchase"),
             subtitle: cash(formatMoney(before)),
             side: true,
@@ -1127,18 +1144,31 @@ async function dealer(pick: Pick, show: string[] = []) {
               CAR_PRICES[name],
               `<div class="ahead">${name} ${t("står nu i garaget", "is now in the garage")}.</div>`,
             ),
-            items: [{ label: "OK", value: 0 }],
-            cancel: 0,
+            items:
+              typeof result === "object"
+                ? [
+                    {
+                      label: champ ? t("Starta första mästerskapet", "Start your first championship") : t("Till garaget", "To the garage"),
+                      detail: champ ? tn(champ.name) : undefined,
+                      value: "on",
+                    },
+                    { label: first ? t("← Tillbaka", "← Back") : t("← Tillbaka till bilhandlaren", "← Back to the dealer"), value: "back" },
+                  ]
+                : [{ label: "OK", value: "back" }],
+            cancel: "back",
           });
           // The saved career, which may also hold the prize of an achievement the purchase unlocked.
           if (typeof result === "object") countUp(before, loadCareer().career.money);
-          await menu;
+          if ((await menu) === "on") next = onward;
           return typeof result === "object";
         },
       },
     });
-    // After a purchase the dealer is shown again without the bought car; after the first one, back to the career.
-    if (!bought || first) return saveNew("cars", fresh.filter((car) => !seen.has(car)));
+    // After a purchase the dealer is shown again without the bought car; after the first one, or on the way onward, back to the career.
+    if (!bought || first || next) {
+      saveNew("cars", fresh.filter((car) => !seen.has(car)));
+      return next;
+    }
   }
 }
 
@@ -1257,6 +1287,8 @@ async function startChampionship(
   scenery: Scenery,
 ): Promise<Launch | null> {
   let c: "go" | "legs" | "difficulty" | "back" | undefined;
+  // With a single car that can start, there is nothing to choose: it starts straight away.
+  const eligible = ownedModels(career).filter((m) => tierOf(nameOf(m)) === def.tier);
   while (
     (c = await showMenu<"go" | "legs" | "difficulty" | "back">({
       title: tn(def.name),
@@ -1267,7 +1299,9 @@ async function startChampionship(
       aside: `${resultsHtml(career, def)}<h1>${t("Meny", "Menu")}</h1>`,
       itemsInAside: true,
       items: [
-        { label: t("Välj bil och starta", "Choose a car and start"), value: "go" },
+        eligible.length === 1
+          ? { label: t("Starta", "Start"), detail: nameOf(eligible[0]!), value: "go" }
+          : { label: t("Välj bil och starta", "Choose a car and start"), value: "go" },
         { label: t("Motståndare", "Opponents"), detail: DIFFICULTY_LABEL[settings.difficulty], value: "difficulty" },
         { label: t("Se etapper", "See the stages"), value: "legs" },
         { label: t("← Tillbaka", "← Back"), value: "back" },
@@ -1286,11 +1320,14 @@ async function startChampionship(
   // its car once picked and is only saved at start.
   const seeded = newProgress(def, "", Math.floor(Math.random() * 2 ** 31), settings.difficulty);
   const weather = legWeather(seeded, 0);
-  const model = await pick(ownedModels(career), {
-    locked: (m) => tierOf(nameOf(m)) !== def.tier,
-    lockedLabel: t(`Bara bilar i klass ${def.tier}`, `Only class ${def.tier} cars`),
-    scenery: { stage, weather },
-  });
+  const model =
+    eligible.length === 1
+      ? eligible[0]!
+      : await pick(ownedModels(career), {
+          locked: (m) => tierOf(nameOf(m)) !== def.tier,
+          lockedLabel: t(`Bara bilar i klass ${def.tier}`, `Only class ${def.tier} cars`),
+          scenery: { stage, weather },
+        });
   if (!model) return null;
   const progress = { ...seeded, car: nameOf(model) };
   // The same preview and service as between stages, with an intact car.
