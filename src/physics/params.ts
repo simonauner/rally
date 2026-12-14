@@ -45,7 +45,15 @@ export interface CarParams {
     fadeTemp: number;
   };
   steer: { maxAngle: number; speedRef: number; rate: number; centerRate: number };
-  /** `rearClA` is a wing's downforce area (lift coefficient × area, m²), pressing down over the rear axle; none if missing. */
+  /**
+   * `rearClA` is what a wing takes off the rear axle's lift (lift coefficient × area, m²), pressing down over the rear
+   * axle; none if missing. A body's own lift is not modelled, so this is the wing's share alone: on most of the
+   * originals the rear still lifts a little with the wing on.
+   * shortcut: only one original has a published figure (the Kaze's); the others are estimated from the wing on the
+   * car's model after the few measured road cars in the literature, within about a half either way: the span times a
+   * 0.2 m chord for a tall wing on struts, half of that for a low wing on the boot lid, 0.1 for a lip or a spoiler on
+   * the roof's edge. Replace them when a measured figure turns up.
+   */
   aero: { cdA: number; rho: number; rearClA?: number };
   diff: DiffParams;
   /** Fraction of the drive torque sent to the front axle (0 = rear-wheel drive). */
@@ -441,7 +449,7 @@ export function kaze18r(): CarParams {
     },
     brake: { total: 4300, bias: 0.68, handbrake: 3200, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.55, speedRef: 26, rate: 2.2, centerRate: 3.6 },
-    aero: { cdA: 0.66, rho: 1.2 },
+    aero: { cdA: 0.66, rho: 1.2, rearClA: 0.05 }, // the original's wing and chin spoiler: 30 % less lift than without, as published
     // A helical diff: locks with the torque, so it pulls harder on the wild cam.
     diff: { lock: 0.4, preload: 30 },
     frontShare: 1,
@@ -520,7 +528,7 @@ function bayern3(): CarParams {
     },
     brake: { total: 5200, bias: 0.62, handbrake: 3600, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.55, speedRef: 26, rate: 2.1, centerRate: 3.5 },
-    aero: { cdA: 0.63, rho: 1.2 },
+    aero: { cdA: 0.63, rho: 1.2, rearClA: 0.15 }, // a low wing on the boot lid
     // A 25 % limited-slip diff, as the original's.
     diff: { lock: 0.25, preload: 40 },
     frontShare: 0,
@@ -569,6 +577,7 @@ export function henryGrpA(): CarParams {
   return {
     ...p,
     name: 'Henry 2.0 4x4 Rally',
+    aero: { ...p.aero, rearClA: 0.1 }, // a low spoiler on the boot lid; the road car has the same
     mass,
     inertia: boxInertia(mass, 4.468, 1.697, 1.359, 0.8),
     cgHeight: 0.52,
@@ -665,6 +674,7 @@ function hoshiGrpA(): CarParams {
   return {
     ...p,
     name: 'Hoshi 2.0 4WD Rally',
+    aero: { ...p.aero, rearClA: 0.15 }, // a low wing on the hatch; the road car has the same
     mass,
     // Long body with heavy parts far forward and back: high yaw inertia.
     inertia: boxInertia(mass, 4.35, 1.78, 1.3, 0.86),
@@ -741,6 +751,7 @@ function volpeTurbo(): CarParams {
   return {
     ...p,
     name: 'Volpe 2.0 Turbo 16V Rally',
+    aero: { ...p.aero, rearClA: 0.1 }, // a spoiler on the roof's rear edge
     mass,
     inertia: boxInertia(mass, 3.91, 1.77, 1.35, 0.75),
     cgHeight: cg,
@@ -793,6 +804,7 @@ function brenner5t(): CarParams {
   return {
     ...p,
     name: 'Brenner 5T Coupé Rally',
+    aero: { ...p.aero, rearClA: 0 }, // no wing
     mass,
     inertia: boxInertia(mass, 4.4, 1.8, 1.41, 0.85),
     cgHeight: cg,
@@ -850,6 +862,7 @@ function soraTurbo(): CarParams {
   return {
     ...p,
     name: 'Sora 2.0 Turbo',
+    aero: { ...p.aero, rearClA: 0.3 }, // a tall wing on struts, 1.43 m wide
     mass,
     // The boxer sits low and between the axles: lower yaw inertia than the other 4WD saloons.
     inertia: boxInertia(mass, 4.34, 1.69, 1.405, 0.75),
@@ -916,6 +929,7 @@ export function arashiTurbo(): CarParams {
   return {
     ...p,
     name: 'Arashi III 2.0 Turbo',
+    aero: { ...p.aero, rearClA: 0.25 }, // a tall wing on struts, 1.35 m wide
     mass,
     // The engine sits across the car ahead of the front axle: high yaw inertia for its length.
     inertia: boxInertia(mass, 4.29, 1.755, 1.395, 0.85),

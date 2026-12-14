@@ -161,6 +161,15 @@ const axleLoads = (p: CarParams, wingLost = false) => {
   const down = carSpecs(ljung1600()).topSpeedKmh - carSpecs(winged).topSpeedKmh;
   check('wing: top speed', down > 1 && down < 6, `-${down.toFixed(1)} km/h`);
 }
+// Every car sold with a wing: what its downforce area gives, within a fifth.
+{
+  const cars = CARS.map((m) => m.make()).filter((p) => p.aero.rearClA);
+  const rows = cars.map((p) => {
+    const gain = axleLoads(p)[1] - axleLoads({ ...p, aero: { ...p.aero, rearClA: 0 } })[1];
+    return { name: p.name, gain, want: 0.5 * p.aero.rho * p.aero.rearClA! * (100 / 3.6) ** 2 };
+  });
+  check('wing: every winged car\'s rear load at 100 km/h', rows.length === 9 && rows.every((r) => Math.abs(r.gain / r.want - 1) < 0.2), rows.map((r) => `${r.name} +${r.gain.toFixed(0)} N of ${r.want.toFixed(0)}`).join(' · '));
+}
 
 // 3. Braking distance 100 -> 0
 for (const [surface, tyre, lo, hi] of [
