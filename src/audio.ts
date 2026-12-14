@@ -91,7 +91,15 @@ interface EngineSound {
   /** A second cam profile that takes over at `rpm` under throttle: intake and rasp times these, and this much more drive. */
   cam?: CamSound;
   /** The sound through a free exhaust, blended in as the car's exhaust `loud` goes from 0 to `loud`. */
-  free?: { loud: number; harmonic: (k: number) => number; filter: [number, number, number]; rasp: [number, number, number] };
+  free?: {
+    loud: number;
+    harmonic: (k: number) => number;
+    filter: [number, number, number];
+    rasp: [number, number, number];
+    /** Its own volume and intake volume, where the exhaust drowns the intake. */
+    gain?: [number, number, number];
+    intake?: [number, number, number];
+  };
 }
 
 interface CamSound {
@@ -273,6 +281,20 @@ const NAMI_ORDERS = [
   0.122, 0.21, 0.124, 0.2, 0.103, 0.144, 0.093, 0.133, 0.078, 0.097, 0.068, 0.082, 0.066, 0.072, 0.049, 0.049, 0.048, 0.04, 0.026, 0.025,
 ];
 
+/**
+ * The Nami's harmonics (order k/2) with a full exhaust, from a second dyno pull, 2,500 to 7,000 rpm, recorded close
+ * and clean: hardly anything but the firing frequency and its harmonics, orders 4, 6, 8, 10 and 12 at -1 to -7, -5 to
+ * -8, -8 to -13, -11 to -14 and -12 to -19 dB of it and every other order at -20 or less, the intake's resonance
+ * drowned by the exhaust, and 16 to 23 dB less at 2 to 8 kHz than at 125 to 500 Hz. That the car in it has such an
+ * exhaust is a guess, and how close the microphone stood explains some of the difference. These values come out so
+ * with all three exhaust parts, the even orders within 4 dB at 3,300, 4,700 and 6,300 rpm, but for orders 0.5 to 1.5,
+ * at -20 to -47 dB in the recording, which keep the stock car's rumble and the 3 dB the parts add to it.
+ */
+const NAMI_FREE = [
+  0, 0.176, 0.25, 0.195, 1, 0.154, 0.164, 0.166, 0.739, 0.168, 0.154, 0.171, 0.593, 0.118, 0.168, 0.147, 0.412, 0.118, 0.098, 0.119, 0.287,
+  0.002, 0.087, 0.096, 0.202, 0.063, 0.069, 0.075, 0.128, 0.051, 0.049, 0.049, 0.078, 0.033, 0.031, 0.031, 0.04, 0.024, 0.014, 0.011, 0.007,
+];
+
 /** The turbo's sound at this boost: the factory one, blended towards the big one as the boost is raised. */
 function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
   const a = es.turbo;
@@ -332,6 +354,10 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
     intakeHz: [520, 0, 0],
     intake: [0.52, 1.05, 0],
     rasp: [0.08, 0.1, 0.1],
+    // With the sports system, race catalyst and headers: under half the stock car's rasp, as the recording has it,
+    // a tenth of the intake, and twice the exhaust, 2 to 5 dB louder (A-weighted) than the stock car, where the
+    // parts make a car with no such voice 4 dB louder.
+    free: { loud: 0.9, harmonic: (k) => NAMI_FREE[k] ?? 0, filter: [2000, 20, 20], rasp: [0.024, 0.03, 0.03], gain: [0.1, 0.11, 1.1], intake: [0.052, 0.105, 0] },
   },
   'Corbeau 1.6 GT': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_ORDERS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20] },
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
@@ -609,6 +635,8 @@ export class Sound {
     const mix = <T extends number[]>(a: T, b?: T) => (b && free ? (a.map((v, i) => v + (b[i]! - v) * free) as T) : a);
     const filter = mix(es.filter, es.free?.filter);
     const raspBy = mix(es.rasp, es.free?.rasp);
+    const gain = mix(es.gain, es.free?.gain);
+    const intake = mix(es.intake, es.free?.intake);
     if (harmonic !== this.engHarmonic || loud !== this.engLoud) {
       this.engHarmonic = harmonic;
       this.engLoud = loud;
@@ -626,12 +654,12 @@ export class Sound {
     this.engOsc.frequency.setTargetAtTime(half * (1 + (Math.random() - 0.5) * 0.012), t, tau);
     this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr + (cam?.drive ?? 0) + 0.1 * loud, t, tau);
     this.engFilter.frequency.setTargetAtTime((filter[0] + half * (filter[1] + filter[2] * thr)) * (1 + 0.3 * loud), t, tau);
-    this.engGain.gain.setTargetAtTime((es.gain[0] + es.gain[1] * thr + es.gain[2] * rev * rev) * (cam?.level ?? 1) * (1 + 0.3 * loud), t, tau);
+    this.engGain.gain.setTargetAtTime((gain[0] + gain[1] * thr + gain[2] * rev * rev) * (cam?.level ?? 1) * (1 + 0.3 * loud), t, tau);
     const rasp = (raspBy[0] + raspBy[1] * thr + raspBy[2] * strain) * (cam?.rasp ?? 1) * (1 + 0.6 * loud);
     this.raspGain.gain.setTargetAtTime(rasp, t, tau);
     this.raspDepth.gain.setTargetAtTime(rasp, t, tau);
     this.intakeFilter.frequency.setTargetAtTime(es.intakeHz[0] + es.intakeHz[1] * rev + es.intakeHz[2] * half, t, tau);
-    this.intakeGain.gain.setTargetAtTime(thr * (es.intake[0] + es.intake[1] * rev + es.intake[2] * strain) * (cam ? cam.level * cam.intake : 1), t, tau);
+    this.intakeGain.gain.setTargetAtTime(thr * (intake[0] + intake[1] * rev + intake[2] * strain) * (cam ? cam.level * cam.intake : 1), t, tau);
     this.turbo(es, car.params.engine.turbo, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, throttle, dtn.boost, dtn.gear, t, loud);
 
     // Tyres: rolling noise by speed, slip sound by how much the wheels slide.
