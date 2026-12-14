@@ -305,6 +305,9 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     }
     sel = (i + buttons.length) % buttons.length;
     buttons.forEach((b, j) => b.classList.toggle('selected', j === sel));
+    // Focus follows the highlight, so a screen reader reads the row; not out of the text field or a field recording keys.
+    const at = document.activeElement;
+    if (!(at instanceof HTMLInputElement) && !at?.closest('[data-keys="all"]')) buttons[sel]?.focus({ preventScroll: true });
     if (scroll) {
       buttons[sel]?.scrollIntoView({ block: 'nearest' });
       // A panel still sliding in sticks out to the side; the vertical scroll alone is wanted.
@@ -424,6 +427,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         unflip();
       } else if (e.code === 'ArrowUp' || e.code === 'KeyW') vertical(-1);
       else if (e.code === 'ArrowDown' || e.code === 'KeyS') vertical(1);
+      else if (e.code === 'Tab') select(sel + (e.shiftKey ? -1 : 1));
       else if (sideways() && (e.code === 'ArrowLeft' || e.code === 'KeyA')) select(sel - 1);
       else if (sideways() && (e.code === 'ArrowRight' || e.code === 'KeyD')) select(sel + 1);
       else if (e.code === 'Enter' || e.code === 'Space') done(opts.items[sel]!.value, opts.items[sel]);

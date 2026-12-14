@@ -204,6 +204,8 @@
       /* The text stands upright in the slanted button. */
       #menu button > * { transform: skewX(10deg); }
       #menu button.selected { background: var(--pick); color: #111; }
+      /* Focus follows the highlight (showMenu), which already shows where it is. */
+      #menu .items > button:focus-visible { outline: none; }
       /* A heading among the choices (MenuItem.heading): the shape of a button, with its choices in a row under it. */
       #menu .step { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin: 12px 0 0; padding: 10px 14px; font-size: var(--fs-m); font-weight: 800; background: var(--card); border-bottom: 3px solid var(--pick); transform: var(--skew); }
       #menu .step:first-child { margin-top: 0; }
@@ -540,6 +542,8 @@
       #menu .check { width: 0.9em; height: 0.9em; margin-right: 8px; vertical-align: -0.1em; color: var(--pick); }
       #menu button.selected .check { color: #111; }
       #menu button .note { display: block; margin-top: 2px; font-size: var(--fs-xs); opacity: 0.7; }
+      /* A locked row's text is already secondary: its note and value fade no further, or they drop below 4.5:1. */
+      #menu button.locked :is(.note, small) { opacity: 1; }
       /* The debug tools are only shown with F1. */
       body:not(.debug) :is(#hud, #gg, .lil-gui.lil-root) { display: none; }
       /* The HUD fades in when the pan before the start is done. The party countdown (#party) stays. */
