@@ -321,6 +321,78 @@ export function corbeauGt(): CarParams {
 }
 
 /**
+ * A fictional small Japanese two-seat roadster from around 1990, here with its hardtop on: a twin-cam 1.6 (85 kW at
+ * 6,500 rpm, 136 Nm at 5,500) behind the front axle, rear-wheel drive through an open differential, the weight half
+ * on each axle. Light and willing to turn, with little torque to push the tail out and nothing but the driver to
+ * catch it when it goes. Its engine figures, gear ratios and final drive follow the real car it is modelled on; its
+ * dimensions follow its model (blender/nami16/): 3.95 x 1.63 x 1.23 m, wheelbase 2.355 m, wheels 0.69 m (front) and
+ * 0.70 m (rear) from the middle, tyres 185/60 R14.
+ * shortcut: the centre of gravity's height, the limiter and the torque curve's shape between its published points
+ * are estimated, not published; adjust after test drives.
+ */
+export function nami16(): CarParams {
+  const mass = 975;
+  const R = 0.289;
+  const cg = 0.47;
+  const wheelbase = 2.355;
+  return {
+    name: 'Nami 1.6 Roadster',
+    mass,
+    inertia: boxInertia(mass, 3.95, 1.63, 1.23, 0.8),
+    cgHeight: cg,
+    wheelRadius: R,
+    wheelInertia: 1.0,
+    wheelbase,
+    trackFront: 1.38,
+    // The wheel centres as in the model: 1.178 m ahead of and 1.177 m behind the centre of gravity (the engine sits
+    // behind the front axle).
+    wheels: wheelsAt(R - cg + 0.125, 0.69, 0.7, 1.178, -1.177),
+    // As the model, bumpers included: 1.918 m forward, 2.031 m back, the hardtop 0.763 m above the centre of gravity.
+    body: { halfX: 0.81, halfZ: 1.975, centerZ: -0.057, bottomY: -0.27, topY: 0.763 },
+    susp: {
+      kFront: 22000,
+      kRear: 20000,
+      bump: 1700,
+      rebound: 2800,
+      // A thicker bar in front than behind, as the original's: the nose gives way first.
+      arbFront: 9500,
+      arbRear: 6000,
+      freeLen: 0.24,
+      minLen: 0,
+      maxLen: 0.24,
+      bumpStopK: 250000,
+    },
+    brake: { total: 3800, bias: 0.66, handbrake: 2800, capacity: 1, cooling: 1.1, fadeTemp: 420 },
+    steer: { maxAngle: 0.57, speedRef: 26, rate: 2.2, centerRate: 3.6 },
+    aero: { cdA: 0.7, rho: 1.2 },
+    diff: { lock: 0.1, preload: 20 },
+    frontShare: 0,
+    engine: {
+      idleRpm: 900,
+      limiterRpm: 7200,
+      curveRpm: [900, 1500, 2500, 3500, 4500, 5500, 6500, 7200],
+      curveNm: [90, 104, 120, 125, 128, 136, 125, 108],
+      engineBrakeNm: 45,
+      inertia: 0.13,
+      clutchLockRpm: 2500,
+      launchRpm: 4200,
+    },
+    gearbox: {
+      ratios: [3.136, 1.888, 1.33, 1.0, 0.814],
+      reverse: 3.758,
+      final: 4.3,
+      efficiency: 0.9,
+      upshiftRpm: 6800,
+      downshiftRpm: 3400,
+      shiftTime: 0.18,
+    },
+    tyre: 'gravel',
+    gripScale: 1,
+    gauges: { rpmMax: 8000, rpmRed: 7000, speedMin: 20, speedMax: 220 },
+  };
+}
+
+/**
  * Class 2: a fictional Japanese three-door coupé from the mid 90s with a 1.8 that has two cam profiles, with the
  * figures of its road-going original in its 1998 form: 1,080 kg, 147 kW at 8,000 rpm and 186 Nm at 6,200, five close
  * gears (3.230 to 0.787, final drive 4.785), a helical limited-slip diff at the front, wheelbase 2.57 m, track 1.48 m
@@ -914,7 +986,7 @@ export interface Livery {
 export interface CarModel {
   make: () => CarParams;
   /** The car's own body in src/render/bodies/ (same name as the file). */
-  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'kaze18r' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'arashiTurbo' | 'bayern3';
+  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'nami16' | 'kaze18r' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'arashiTurbo' | 'bayern3';
   /** A one-line description of the car in the car picker. */
   blurb: Record<Lang, string>;
   /** Paint colour. */
@@ -1016,6 +1088,12 @@ export const CARS: CarModel[] = [
     body: 'corbeauGt',
     paint: 0xb9bcc0,
     blurb: { sv: 'Fransk framhjulsdriven halvkombi med insprutad 1,6. Varvglad och lätt, och bakvagnen kliver ut när du släpper gasen i kurvan.', en: 'French front-wheel-drive hatchback with a fuel-injected 1.6. Rev-happy and light, and the tail steps out when you lift off in a corner.' },
+  },
+  {
+    make: nami16,
+    body: 'nami16',
+    paint: 0xc4161c,
+    blurb: { sv: 'Liten japansk bakhjulsdriven roadster med hardtop. Lätt och svängvillig med jämn viktfördelning, men öppen diff och lite vrid.', en: 'Small Japanese rear-wheel-drive roadster with a hardtop. Light and eager to turn with even weight distribution, but an open diff and little torque.' },
   },
   // Class 2: unlocked when the first class 1 championships are won (tierUnlocked).
   {

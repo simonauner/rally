@@ -1,0 +1,27 @@
+import type { BodyShape } from './shape';
+
+/**
+ * Nami 1.6 Roadster: small Japanese two-seat roadster with pop-up headlamps (raised), a hardtop, smoked oval tail
+ * lamps and painted bumpers. The body is drawn by the model (blender/nami16/), so the shape here is only used for
+ * the damage zones, the decals and the lamp glow, and follows the model's dimensions.
+ */
+export const nami16: BodyShape = {
+  halfX: 0.81,
+  bottom: -0.27,
+  nose: 1.918,
+  tail: -2.031,
+  belt: 0.37,
+  roof: 0.763,
+  screen: [0.59, 0.03],
+  backlight: [-1.275, -0.732],
+  cabinHalfX: 0.62,
+  archY: -0.142,
+  archR: [0.34, 0.34],
+  doorSeams: [0.507, -0.488],
+  doorNumberZ: 0.02, // the middle of the door: the windscreen's base lies over the wing, ahead of it
+  tailY: [0.155, 0.269],
+  tailX: 0.37,
+  tailOuterX: 0.49, // the red ring; the amber lens lies outside it
+  bumperY: [-0.19, 0.085],
+  modelUnderbody: true, // blender/nami16/cast_body.py
+};

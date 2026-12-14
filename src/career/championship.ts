@@ -196,7 +196,7 @@ const opening = (tier: Tier) => CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.findIndex((
 export const tierUnlocked = (career: CareerState, tier: Tier) => devUnlock || opening(tier).every((c) => hasWon(career, c));
 
 /** Class 1 cars that are only sold once the first championship is won; at the start the player picks between the others. */
-const FIRST_WIN_CARS = ['Kvarn 240 Turbo', 'Corbeau 1.6 GT'];
+const FIRST_WIN_CARS = ['Kvarn 240 Turbo', 'Corbeau 1.6 GT', 'Nami 1.6 Roadster'];
 
 /**
  * Class 2 cars that are only sold once enough class 2 championships are won on medium or hard, and how many:
@@ -223,7 +223,7 @@ const tier2WonOn = (career: CareerState, difficulties: Difficulty[], long: boole
   CHAMPIONSHIPS.filter((c) => c.tier === 2 && !!c.long === long && difficulties.some((d) => hasWon(career, c, d))).length;
 
 /**
- * Whether the dealer sells the car: the class must be unlocked, the 240 Turbo and the Corbeau require a championship won, the late cars require three or six class 2
+ * Whether the dealer sells the car: the class must be unlocked, the 240 Turbo, the Corbeau and the Nami require a championship won, the late cars require three or six class 2
  * championships won on medium or hard, the rally-built ones six on hard and the Volpe and Brenner three long ones on hard.
  */
 export const carUnlocked = (career: CareerState, car: string) =>

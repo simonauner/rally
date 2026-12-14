@@ -257,6 +257,22 @@ const VOLPE_ORDERS = [0, 0.208, 0.311, 0.267, 1, 0.21, 0.264, 0.172, 0.197, 0.00
 /** The Bayern's harmonics (order k/2), see its entry in ENGINE_SOUND. */
 const BAYERN_ORDERS = [0, 0.211, 0.295, 0.266, 1, 0.414, 0.195, 0.433, 0.375, 0.006, 0.187, 0.006, 0.137];
 
+/**
+ * The Nami's harmonics (order k/2). A dyno pull of the original, 2,000 to 6,800 rpm, has the firing frequency's
+ * second, third and fourth harmonics (orders 4, 6 and 8) as strong as it, up to +5 dB, wherever they pass 450 to
+ * 650 Hz, and 10 dB or more under it above 800 Hz: a resonance that stays put as the engine revs, so the intake is
+ * a band at 520 Hz and not one that follows the revs. Orders 1 and 3 are at -13 dB, order 5 at -12 to -4 and the
+ * half orders at -14 to -21. These values come out so at full throttle, the whole orders within 5 dB at 3,400,
+ * 4,800 and 6,200 rpm, but for order 0.5, at -21 dB or less in the recording, raised by ear to -15 dB for rumble
+ * (orders 1 and 1.5 are there already). The recording has 7 to 10 dB less at 1 to 8 kHz than this note has with
+ * SMALL_FOUR's exhaust filter and rasp, hence the lower filter and a quarter of the rasp. Gain and intake are 1.4
+ * times SMALL_FOUR's, which makes it as loud (A-weighted).
+ */
+const NAMI_ORDERS = [
+  0, 0.187, 0.275, 0.211, 1, 0.197, 0.284, 0.2, 0.7, 0.176, 0.294, 0.173, 0.631, 0.161, 0.29, 0.177, 0.554, 0.147, 0.23, 0.141, 0.264,
+  0.122, 0.21, 0.124, 0.2, 0.103, 0.144, 0.093, 0.133, 0.078, 0.097, 0.068, 0.082, 0.066, 0.072, 0.049, 0.049, 0.048, 0.04, 0.026, 0.025,
+];
+
 /** The turbo's sound at this boost: the factory one, blended towards the big one as the boost is raised. */
 function turboSound(es: EngineSound, bar: number): TurboSound | undefined {
   const a = es.turbo;
@@ -307,6 +323,15 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Ljung 1600 S': {
     ...SMALL_FOUR,
     free: { loud: 0.5, harmonic: (k) => LJUNG_FREE[k] ?? SMALL_FOUR.harmonic(k), filter: [500, 5, 5], rasp: [0.15, 0.2, 0.25] },
+  },
+  'Nami 1.6 Roadster': {
+    ...SMALL_FOUR,
+    harmonic: (k) => NAMI_ORDERS[k] ?? 0,
+    filter: [2000, 20, 20],
+    gain: [0.05, 0.055, 0.55],
+    intakeHz: [520, 0, 0],
+    intake: [0.52, 1.05, 0],
+    rasp: [0.08, 0.1, 0.1],
   },
   'Corbeau 1.6 GT': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_ORDERS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20] },
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that

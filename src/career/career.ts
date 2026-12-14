@@ -23,6 +23,7 @@ export const CAR_PRICES: Record<string, number> = {
   'Kvarn 240 Turbo': 25000,
   'Ljung 1600 S': 9000,
   'Corbeau 1.6 GT': 16000,
+  'Nami 1.6 Roadster': 14000,
   'Kaze 1.8 R': 50000,
   'Bayern 3 Sport': 65000,
   'Henry 2.0 Turbo 4x4': 60000,

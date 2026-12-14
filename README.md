@@ -345,6 +345,13 @@ from the real wheelbase, as the car had no model before: the door and rear side 
 drawn by hand, the roof cast smooth over the source's sunroof, a black bumper bar with a red stripe over a painted
 valance with fog lamps, the tail lamps divided as on photographs, black arch flares and a black rubbing strip with a
 red stripe (the palette's `red`). `corbeauGt.blend` is built, not edited.
+The Nami 1.6 Roadster is cast the same way (`blender/nami16/cast_body.py`), from a textured source with its frame
+set by hand from the real wheelbase: a hardtop cast as one panel with the rear window's black ring in it, painted
+bumpers (the front one in an upper and a lower half that meet on its crease, with the air intake cut through), the
+pop-up headlamps raised as plain wedges with a round lamp in a black face, smoked oval tail lamps divided as on
+photographs and cast from the source's right lamp for both sides, the side windows as flat glass with a black
+quarter-light frame, mirrors as skins over sections, an underside for rear-wheel drive and seven-spoke rims in the
+original's size. `nami16.blend` is built, not edited.
 The Sora 2.0 Turbo is cast the same way as the 1600 (`blender/soraTurbo/cast_body.py`), from a textured source whose
 colours show where glass, lamps and black plastic end: painted bumpers, a bonnet scoop with a black mouth, the wing
 and the mirrors as skins over sections cut through the source, and gold rims; `soraTurbo.blend` is built, not edited.
@@ -564,7 +571,7 @@ from 2 000 to 6 000 kr (`PAINTS`); class 2 pays double. It is purely cosmetic an
 turntable, and the factory paint is free. Liveries are not sold: only the works cars have one (bands and crescents
 along the sides, stripes over the top and a title sponsor, in the spirit of the car's era but with fictional
 sponsors), and one bought while they were sold is refunded when the career is loaded (`migrateCareer`). You start with the Kvarn 240 GL or the Ljung 1600 S; the Kvarn 240
-Turbo and the Corbeau 1.6 GT are sold once the first championship is won (`FIRST_WIN_CARS`). Rules and prices are in
+Turbo, the Corbeau 1.6 GT and the Nami 1.6 Roadster are sold once the first championship is won (`FIRST_WIN_CARS`). Rules and prices are in
 `src/career/career.ts`. Fri körning is still there with all cars and without money.
 
 ## Deployment
