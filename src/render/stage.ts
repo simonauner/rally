@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, color, diffuseColor, max, mix, mx_noise_float, positionWorld, smoothstep, vec4, vertexColor } from 'three/tsl';
+import { abs, attribute, color, diffuseColor, float, max, mix, mx_noise_float, positionWorld, sin, smoothstep, texture, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite } from '../quality';
 import { rng } from '../physics/rng';
@@ -13,7 +13,8 @@ import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
 import { schlick, skyTone } from './lighting';
 import { slush, sunlit, wetness } from './weather';
 
-const VERGE = 0x6f5a3e;
+/** Beside a summer road: dry grass on gravelly earth, out to the ditch's far lip. */
+const VERGE = 0x8a8562;
 const FOREST = 0x6f7d4c;
 /** Fields in late summer, straw under the meadows' tall grass, mown grass on farm plots, bog sedge and clear-cut slash. */
 const AREA: Record<string, number> = { field: 0xaaa65c, meadow: 0xab9660, farm: 0x86a04e, bog: 0xa09a64, clearcut: 0x8b7a52 };
@@ -1076,6 +1077,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
       const sides: number[] = [];
       const edges: number[] = [];
       const lips: number[] = [];
+      const lanes: number[] = [];
       const wet: number[] = [];
       const idx: number[] = [];
       chunk.forEach((row, r) => {
@@ -1100,6 +1102,9 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
           // How far past the nearest road's edge, and past the lip on the stage's side.
           edges.push(hit.d - hit.width / 2);
           lips.push((b < 0 ? (Math.abs(f) - 1) * row.hw : b) - lip[sd > 0 ? 0 : 1]!);
+          // Where on the stage's own road: m left of its middle and m along it, for the wheel tracks and the grader's streaks,
+          // and 1 where FineEdgeMaterial draws the gravel. In one attribute: with it the mesh has WebGPU's limit of 8 vertex buffers.
+          lanes.push(b < 0 ? f * row.hw : sd * (row.hw + b), row.s, hit.surface === 'gravel' && !winter ? 1 : 0);
           positions.push(x, row.y[k]!, z);
           wet.push(hit.d < hit.width / 2 ? ROAD_WATER : 0);
         });
@@ -1125,6 +1130,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
       geo.setAttribute('side', new THREE.Float32BufferAttribute(sides, 3));
       geo.setAttribute('edge', new THREE.Float32BufferAttribute(edges, 1));
       geo.setAttribute('lip', new THREE.Float32BufferAttribute(lips, 1));
+      geo.setAttribute('lane', new THREE.Float32BufferAttribute(lanes, 3));
       geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
       geo.setIndex(idx);
       geo.computeVertexNormals();
@@ -1138,9 +1144,16 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
   return meshes;
 }
 
+/** The wheel tracks' wander to the left of the road's middle (m), s m along the stage: `a * sin(s * f + p)` per [a, f, p]. */
+const TRACK_DRIFT = [[0.25, 0.013, 1.3], [0.08, 0.051, 0]] as const;
+/** From the pair's middle to each wheel track's (m). */
+const TRACK_MID = 0.74;
+/** Half the width of the rut in the middle of a wheel track (m), where the water stands. */
+const RUT_HALF = 0.17;
+
 /**
  * Two wheel tracks along the middle of the stage, wandering a little sideways and varying in width and tone. Their edges
- * are sharp, but in snow they fade out into the road.
+ * are sharp, but in snow they fade out into the road. Off winter stages, gravel on fine ground has none: FineEdgeMaterial draws its tracks.
  */
 function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh[] {
   const positions: number[] = [];
@@ -1155,17 +1168,18 @@ function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh[] {
   const r = rng(31);
   const STEP_S = 1.5;
   let rows = 0;
+  const surfaceAt = (s: number) => stage.surfaces[Math.min(stage.xs.length - 1, Math.max(0, Math.round(s)))]!;
+  const drawn = (s: number) => keep(s) && !(surfaceAt(s) === 'gravel' && !stage.def.winter && stage.onFineGround(s));
   for (let s = 0; s <= stage.length; s += STEP_S) {
-    if (!keep(s)) continue;
-    const i = Math.min(stage.xs.length - 1, Math.round(s));
+    if (!drawn(s)) continue;
     const p = stage.poseAt(s);
     const lx = Math.cos(p.heading);
     const lz = -Math.sin(p.heading);
-    const drift = 0.25 * Math.sin(s * 0.013 + 1.3) + 0.08 * Math.sin(s * 0.051);
-    const half = 0.17 + 0.04 * Math.sin(s * 0.09);
-    TRACK[stage.surfaces[i]!]!(c).multiplyScalar(0.95 + r() * 0.1);
+    const drift = TRACK_DRIFT.reduce((sum, [a, f, ph]) => sum + a * Math.sin(s * f + ph), 0);
+    const half = RUT_HALF + 0.04 * Math.sin(s * 0.09);
+    TRACK[surfaceAt(s)]!(c).multiplyScalar(0.95 + r() * 0.1);
     for (const side of [-1, 1]) {
-      const mid = drift + side * (0.74 + 0.04 * Math.sin(s * 0.07 + side));
+      const mid = drift + side * (TRACK_MID + 0.04 * Math.sin(s * 0.07 + side));
       for (const [at, full] of across as [number, number][]) {
         const o = mid + at * half;
         positions.push(p.x + lx * o, stage.heightAt(p.x + lx * o, p.z + lz * o) + 0.02, p.z + lz * o);
@@ -1173,7 +1187,7 @@ function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh[] {
         wet.push(ROAD_WATER + (TRACK_WATER - ROAD_WATER) * full);
       }
     }
-    if (rows > 0 && keep(s - STEP_S)) {
+    if (rows > 0 && drawn(s - STEP_S)) {
       const w = across.length;
       const a = (rows - 1) * 2 * w;
       const b = rows * 2 * w;
@@ -1233,6 +1247,11 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     return attribute('wet', 'float').mul(wetness);
   }
 
+  /** How deep the hollows are where pools gather (the `wet` attribute's scale). */
+  protected standing(): THREE.Node<'float'> {
+    return attribute('wet', 'float');
+  }
+
   /** The dry ground's colour, or null for the vertex colour. */
   protected ground(): THREE.Node<'vec3'> | null {
     return null;
@@ -1250,12 +1269,50 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
 
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
     // Pools in two flat tones, as the rest is shaded: a shallow edge that half mirrors and a deep middle that fully does.
-    const depth = attribute('wet', 'float').add(mx_noise_float(positionWorld.xz.mul(0.2)).mul(0.6));
+    const depth = this.standing().add(mx_noise_float(positionWorld.xz.mul(0.2)).mul(0.6));
     const pool = smoothstep(0.8, 0.83, depth).add(smoothstep(0.95, 0.98, depth)).mul(0.5);
     const sheen = schlick(WATER_F0).mul(max(this.water().mul(0.3), pool.mul(wetness)));
     return super.setupOutput(builder, vec4(mix(outputNode.rgb, skyTone, sheen), outputNode.a));
   }
 }
+
+/** Loose gravel against packed: the stones' shadows darken it, and it is less bleached. */
+const LOOSE_TONE = 0xc4b9ab;
+/** How loose the gravel is on the road beside the wheel tracks, 0–1 (1 along the edges). */
+const LOOSE_BODY = 0.22;
+const STONES_MEAN = 0.5;
+const STONES_SD = 0.2;
+/**
+ * Stones seen from above, tiling: pale stones of 2–7 texels on dark gaps, STONES_SD around STONES_MEAN so that the
+ * mipmaps leave the gravel's own tone at a distance.
+ */
+const STONES = (() => {
+  const N = 256;
+  const data = new Float32Array(N * N).fill(-1);
+  const r = rng(71);
+  for (let k = 0; k < 2600; k++) {
+    const cx = r() * N;
+    const cy = r() * N;
+    const rad = 1 + r() * r() * 2.6;
+    const tone = r() * 1.2 - 0.2;
+    for (let dy = -4; dy <= 4; dy++)
+      for (let dx = -4; dx <= 4; dx++) {
+        const d = Math.hypot(dx, dy) / rad;
+        // The stone's lower right is in its own shade.
+        if (d < 1) data[((Math.floor(cy + dy) + N) % N) * N + ((Math.floor(cx + dx) + N) % N)] = tone - 0.35 * Math.max(0, (dx + dy) / (2 * rad));
+      }
+  }
+  const mean = data.reduce((sum, v) => sum + v, 0) / data.length;
+  const sd = Math.sqrt(data.reduce((sum, v) => sum + (v - mean) ** 2, 0) / data.length);
+  const tex = new THREE.DataTexture(Uint8Array.from(data, (v) => Math.min(255, Math.max(0, Math.round((((v - mean) / sd) * STONES_SD + STONES_MEAN) * 255)))), N, N, THREE.RedFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+})();
 
 /**
  * The fine edge's ground (buildFineEdge): the vertex colour is the nearest road's surface, `side` the ground beyond
@@ -1290,8 +1347,32 @@ class FineEdgeMaterial extends WetMaterial {
     return (this.offRoadNode = smoothstep(-0.12, 0.22, attribute('edge', 'float').add(fray)));
   }
 
+  private fromPairNode?: THREE.Node<'float'>;
+
+  /** Metres from the middle of the pair of wheel tracks, which wanders as buildTracks' ribbons do. */
+  private fromPair(): THREE.Node<'float'> {
+    if (this.fromPairNode) return this.fromPairNode;
+    const lane = attribute('lane', 'vec3');
+    const drift = TRACK_DRIFT.reduce<THREE.Node<'float'>>((sum, [a, f, ph]) => sum.add(sin(lane.y.mul(f).add(ph)).mul(a)), float(0));
+    return (this.fromPairNode = abs(lane.x.sub(drift)));
+  }
+
+  /** Metres from the middle of the nearer wheel track on gravel; far off on other surfaces, whose tracks are buildTracks' ribbons. */
+  private fromTrack(): THREE.Node<'float'> {
+    return abs(this.fromPair().sub(TRACK_MID)).add(attribute('lane', 'vec3').z.oneMinus().mul(9));
+  }
+
+  /** 1 in the rut in the middle of a gravel wheel track, where the water stands as in buildTracks' ribbons. */
+  private rut(): THREE.Node<'float'> {
+    return smoothstep(RUT_HALF - 0.03, RUT_HALF + 0.03, this.fromTrack()).oneMinus();
+  }
+
   protected override water(): THREE.Node<'float'> {
-    return this.offRoad().oneMinus().mul(ROAD_WATER).mul(wetness);
+    return this.offRoad().oneMinus().mul(mix(ROAD_WATER, TRACK_WATER, this.rut())).mul(wetness);
+  }
+
+  protected override standing(): THREE.Node<'float'> {
+    return super.standing().add(this.rut().mul(TRACK_WATER - ROAD_WATER));
   }
 
   protected override ground(): THREE.Node<'vec3'> {
@@ -1312,9 +1393,23 @@ class FineEdgeMaterial extends WetMaterial {
     const q = p.add(31.7);
     const fray = mx_noise_float(q.mul(0.5)).mul(0.45).add(mx_noise_float(q.mul(1.9)).mul(0.2)).add(mx_noise_float(q.mul(6)).mul(0.08));
     const earth = mix(color(this.verge), attribute('side', 'vec3'), smoothstep(-0.25, 0.3, attribute('lip', 'float').add(fray)));
-    // The gravel's tone in broad patches, lighter where it lies loose along the road's edge.
-    const loose = smoothstep(-1.2, -0.2, edge).mul(smoothstep(-0.1, 0.5, mx_noise_float(p.mul(0.9).add(7.3)))).mul(0.14);
-    const road = vertexColor().rgb.mul(loose.add(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.06)).add(1));
+    // Gravel as on a forest road in summer: the wheels pack two pale, smooth tracks and throw the stones out of them, so
+    // the gravel lies loose, coarser and darker, in a ridge between the tracks and along the road's edges.
+    const lane = attribute('lane', 'vec3');
+    const gravel = lane.z;
+    const packed = smoothstep(0.3, 0.62, this.fromTrack().add(mx_noise_float(p.mul(1.1).add(2.7)).mul(0.1))).oneMinus();
+    const shoulder = smoothstep(-1.5, -0.5, edge.add(mx_noise_float(p.mul(0.9).add(7.3)).mul(0.4)));
+    const ridge = smoothstep(0.12, 0.4, this.fromPair()).oneMinus();
+    const loose = mix(max(shoulder, max(ridge.mul(0.55), LOOSE_BODY)), 0, packed).mul(gravel);
+    // The grader and the traffic leave streaks along the road, clearest where it is packed.
+    const along = vec2(lane.x.mul(5), lane.y.mul(0.06));
+    const streaks = mx_noise_float(along).mul(0.07).add(mx_noise_float(along.mul(vec2(3.1, 1.7)).add(11.3)).mul(0.045)).mul(loose.oneMinus()).mul(gravel);
+    // The stones themselves, small in the packed gravel and larger in the loose; the texture's mipmaps fade them out with distance.
+    const fine = texture(STONES, p.mul(1 / 0.7)).r.sub(STONES_MEAN);
+    const coarse = texture(STONES, vec2(p.y, p.x.negate()).mul(1 / 2).add(0.37)).r.sub(STONES_MEAN);
+    const stones = mix(fine.mul(0.5), coarse.mul(1.4), loose).mul(gravel);
+    const tone = mix(vec3(1, 1, 1), color(LOOSE_TONE), loose);
+    const road = vertexColor().rgb.mul(tone).mul(streaks.add(stones).add(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.05)).add(1));
     // A few stones spilt onto the earth, close to the road.
     const spill = smoothstep(0.5, 0.6, mx_noise_float(p.mul(4))).mul(smoothstep(1, 0, edge));
     return mix(road, mix(earth, road, spill.mul(0.6)), this.offRoad());

@@ -1,5 +1,6 @@
 export const COLORS: Record<string, number> = {
-  gravel: 0xb89f78,
+  // Packed, sun-bleached gravel: a pale grey with a little warmth, as on a Swedish forest road in summer.
+  gravel: 0xb4afa5,
   asphalt: 0x44464c,
   mud: 0x5f4532,
   // Packed road snow is greyer than the loose snow in the banks.
