@@ -222,18 +222,60 @@ if 'parts' in steps:
         for i in range(len(s)-1):
             if s[i+1] >= d:
                 t = (d - s[i]) / ((s[i+1]-s[i]) or 1); return (P[i][0]+(P[i+1][0]-P[i][0])*t, P[i][1]+(P[i+1][1]-P[i][1])*t)
-    STEP = 20; full = [at(d) for d in range(0, int(TOTAL) + 1, STEP)]
-    sm = [full[0]] + [((full[i-1][0]+2*full[i][0]+full[i+1][0])/4, (full[i-1][1]+2*full[i][1]+full[i+1][1])/4) for i in range(1, len(full)-1)] + [full[-1]]
-    # Corners at junctions (OSM nodes at right angles) are smoothed to at least about 15 m radius, so a car gets round.
+    STEP = 20
+    # Where the route turns at a junction (a node with more than two roads), the stage keeps the map's corner, as a
+    # junction looks: an arc of JUNCTION_R centre line radius through the junction's mouth, a point every ARC_STEP m, in
+    # place of the STEP m points around it; elsewhere tight corners are eased below. As build.ts's centreLine.
+    JUNCTION_R, JUNCTION_REACH, JUNCTION_TURN, ARC_STEP, ARC_CLEAR = 10.0, 30.0, 0.5, 5.0, 5.0
+    near = {}
+    for _, _, refs in ways:
+        for k, ref in enumerate(refs):
+            near.setdefault(ref, set()).update(refs[j] for j in (k - 1, k + 1) if 0 <= j < len(refs))
+    at_ref = {(round(lat, 7), round(lon, 7)): ref for ref, (lat, lon) in nodes.items()}
+    # (point, distance along the route, kept as it is)
+    pts = [(at(d), d, False) for d in range(0, int(TOTAL) + 1, STEP)]; end = 0; corners = 0
+    # A part never starts or ends on a corner, so the parts' frames stay where they were.
+    bounds = [v for _, x, y in cfg['parts'] for v in (x, y)]
+    for i, p in enumerate(route):
+        if not 0 < i < len(route) - 1 or len(near.get(at_ref.get((round(p['lat'], 7), round(p['lon'], 7))), ())) < 3: continue
+        node, pin, pout = P[i], at(s[i] - 15), at(s[i] + 15)
+        u, v = (node[0] - pin[0], node[1] - pin[1]), (pout[0] - node[0], pout[1] - node[1])
+        lu, lv = math.hypot(*u), math.hypot(*v)
+        if lu < 1 or lv < 1: continue
+        ux, uz, vx, vz = u[0] / lu, u[1] / lu, v[0] / lv, v[1] / lv
+        cross = ux * vz - uz * vx; ang = math.atan2(abs(cross), ux * vx + uz * vz)
+        if ang < JUNCTION_TURN: continue
+        T = JUNCTION_R * math.tan(ang / 2)
+        if T > JUNCTION_REACH or s[i] - T < end + STEP or s[i] + T > pts[-1][1] - STEP: continue
+        if any(s[i] - T - ARC_CLEAR - STEP <= x <= s[i] + T + ARC_CLEAR + STEP for x in bounds):
+            print('junction corner left out at a part boundary, m', round(s[i]), file=sys.stderr); continue
+        R = JUNCTION_R; side = 1 if cross > 0 else -1
+        A = (node[0] - ux * T, node[1] - uz * T); C = (A[0] - uz * R * side, A[1] + ux * R * side); dx, dz = A[0] - C[0], A[1] - C[1]
+        n = max(2, math.ceil(R * ang / ARC_STEP))
+        arc = [((C[0] + dx * math.cos(side * ang * k / n) - dz * math.sin(side * ang * k / n), C[1] + dx * math.sin(side * ang * k / n) + dz * math.cos(side * ang * k / n)), s[i] - T + 2 * T * k / n, True) for k in range(n + 1)]
+        pts = sorted([q for q in pts if q[1] < s[i] - T - ARC_CLEAR or q[1] > s[i] + T + ARC_CLEAR] + arc, key=lambda q: q[1]); end = s[i] + T; corners += 1
+    full = [q[0] for q in pts]; fixed = [q[2] for q in pts]; dist = [q[1] for q in pts]
+    print('junction corners', corners, file=sys.stderr)
+    sm = [full[0]] + [full[i] if fixed[i] else ((full[i-1][0]+2*full[i][0]+full[i+1][0])/4, (full[i-1][1]+2*full[i][1]+full[i+1][1])/4) for i in range(1, len(full)-1)] + [full[-1]]
+    # The radius the line turns with at point i: its two segments' mean length over the turn.
+    def turn(i):
+        a, b, c = sm[i-1], sm[i], sm[i+1]
+        h1, h2 = math.atan2(b[1]-a[1], b[0]-a[0]), math.atan2(c[1]-b[1], c[0]-b[0])
+        return abs(math.atan2(math.sin(h2-h1), math.cos(h2-h1)))
+    def radius(i):
+        ang = turn(i)
+        return (math.hypot(sm[i][0]-sm[i-1][0], sm[i][1]-sm[i-1][1]) + math.hypot(sm[i+1][0]-sm[i][0], sm[i+1][1]-sm[i][1])) / 2 / ang if ang > 1e-6 else 1e9
+    # Other corners are smoothed to at least about 15 m radius, so a car gets round.
     MIN_R = 30.0; moved = 0
     for it in range(200):
         changed = False
         for i in range(1, len(sm)-1):
+            # A point beside a junction corner keeps its place: its bend is the corner's, which stays as it is.
+            # Points STEP m apart here, so the radius is measured on STEP: on the points' own spacing a hairpin's points
+            # would draw closer as they are eased and never settle.
+            if fixed[i-1] or fixed[i] or fixed[i+1] or STEP / max(turn(i), 1e-9) >= MIN_R: continue
             a, b, c = sm[i-1], sm[i], sm[i+1]
-            h1, h2 = math.atan2(b[1]-a[1], b[0]-a[0]), math.atan2(c[1]-b[1], c[0]-b[0])
-            ang = abs(math.atan2(math.sin(h2-h1), math.cos(h2-h1)))
-            if ang > 1e-6 and STEP / ang < MIN_R:
-                nb = (0.5*b[0] + 0.25*(a[0]+c[0]), 0.5*b[1] + 0.25*(a[1]+c[1])); moved = max(moved, math.hypot(nb[0]-full[i][0], nb[1]-full[i][1])); sm[i] = nb; changed = True
+            nb = (0.5*b[0] + 0.25*(a[0]+c[0]), 0.5*b[1] + 0.25*(a[1]+c[1])); moved = max(moved, math.hypot(nb[0]-full[i][0], nb[1]-full[i][1])); sm[i] = nb; changed = True
         if not changed: break
     print('corner smoothing: max shift m', round(moved, 1), file=sys.stderr)
     if os.path.exists(f'{D}/elev.json') and len(load('elev.json')) == len(sm): ys = load('elev.json')
@@ -267,16 +309,12 @@ if 'parts' in steps:
         t = max(0, min(1, ((q[0]-A[0])*vx + (q[1]-A[1])*vy) / L2)); return math.hypot(A[0]+vx*t-q[0], A[1]+vy*t-q[1])
     out = []
     for name, a, b in cfg['parts']:
-        b = min(b, int(TOTAL)); i0, i1 = a // STEP, min(len(sm)-1, b // STEP); ox, oz = sm[i0]
+        b = min(b, int(TOTAL)); i0, i1 = (max(i for i in range(len(sm)) if dist[i] <= v + 1e-6) for v in (a, b)); ox, oz = sm[i0]
         loc = lambda e, n: (-(e - ox), n - oz)
         # Wider road in tight corners (under about 30 m radius), as at a junction where the car can use the mouth.
-        def sharp(i):
-            if i <= 0 or i >= len(sm) - 1: return False
-            a, b, c = sm[i-1], sm[i], sm[i+1]
-            h1, h2 = math.atan2(b[1]-a[1], b[0]-a[0]), math.atan2(c[1]-b[1], c[0]-b[0])
-            ang = abs(math.atan2(math.sin(h2-h1), math.cos(h2-h1)))
-            return ang > 1e-6 and STEP / ang < 30
-        wide = lambda i: any(sharp(j) for j in (i-1, i, i+1))
+        def sharp(i): return 0 < i < len(sm) - 1 and radius(i) < 30
+        # STEP m either side: past a junction corner's close points too, where the car comes out of it.
+        wide = lambda i: any(sharp(j) for j in range(max(0, i - 5), min(len(sm), i + 6)) if abs(dist[j] - dist[i]) <= STEP + 1e-6)
         pts = [(*loc(*sm[i]), ys[i] - ys[i0], max(byType[i], 8 if wide(i) else 6)) for i in range(i0, i1 + 1)]
         road = sm[max(0, i0-2):i1+3]; droad = lambda q: min(segd(q, A, B) for A, B in zip(road, road[1:]))
         spurs = []

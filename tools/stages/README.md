@@ -19,8 +19,9 @@ Each special stage has a folder with:
   optional `via` points, `bbox` and `pixel_gap`, the parts `[name, from_m, to_m]` and `max_grade`.
 - `route.json`: the finished route in lat/lon, where on Earth the stage lies.
 - `affine.json`: the transform map pixel → metres.
-- `elev.json`: the height every 20 m along the route, saved so it is not fetched again: the road surface in
-  Lantmäteriet's terrain model. Until December 2026 the stages had EU-DEM (25 m, via OpenTopoData) here.
+- `elev.json`: the height at each of the road's points (every 20 m along the route, every 5 m round a corner at a
+  junction), saved so it is not fetched again: the road surface in Lantmäteriet's terrain model. Until December 2026
+  the stages had EU-DEM (25 m, via OpenTopoData) here.
 
 `maps/` (the rally's maps), `map.osm` and intermediate files are not checked in; see `.gitignore`.
 
@@ -88,8 +89,8 @@ road: update `src/physics/real/lengths.ts` (the physics test prints the right va
 
 The `parts` step (and `andersvattnet/parts.py`) gives each point the width of the nearest OSM road within 8 m
 (`widths.py`): tracks 6 m, unclassified and residential roads 7 m, tertiary and larger 8 m, the most common within
-40 m so a crossing road doesn't widen one point, and at least 8 m in tight corners. The laser scan measures the real
-roads narrower (tracks about 5 m, the others about 6 m), so the types only set the order.
+40 m so a crossing road doesn't widen one point, and at least 8 m in tight corners and 20 m either side of them. The
+laser scan measures the real roads narrower (tracks about 5 m, the others about 6 m), so the types only set the order.
 
 ## Laser heights and redrawing a route
 
