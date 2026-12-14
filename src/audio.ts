@@ -90,6 +90,8 @@ interface EngineSound {
   crackle?: number;
   /** A second cam profile that takes over at `rpm` under throttle: intake and rasp times these, and this much more drive. */
   cam?: CamSound;
+  /** The sound through a free exhaust, blended in as the car's exhaust `loud` goes from 0 to `loud`. */
+  free?: { loud: number; harmonic: (k: number) => number; filter: [number, number, number]; rasp: [number, number, number] };
 }
 
 interface CamSound {
@@ -140,6 +142,17 @@ const SMALL_FOUR: EngineSound = {
   intake: [0.25, 0.5, 0],
   raspHz: 1400,
   rasp: [0.3, 0.4, 0.4],
+};
+
+/**
+ * The Ljung's harmonics (order k/2) through a sport exhaust. A recording of one with a free system blipped from idle to
+ * 3,400 rpm has the half orders 1.5 to 3.5 at -30 to -22 dB of the firing frequency, its second harmonic (order 4) at
+ * -12, order 6 at -18 and orders 8 to 10 at -18 to -9, a tearing rasp that grows with the revs. These values come out
+ * so under throttle at 2,200 to 3,000 rpm, but for orders 0.5 and 1, the rumble, kept as SMALL_FOUR has them.
+ */
+const LJUNG_FREE: Record<number, number> = {
+  3: 0.059, 5: 0.075, 6: 0.064, 7: 0.047, 8: 0.084, 9: 0.035, 10: 0.022, 11: 0.047, 12: 0.087, 13: 0.061, 14: 0.052,
+  15: 0.102, 16: 0.17, 17: 0.135, 18: 0.082, 19: 0.137, 20: 0.154, 21: 0.14, 22: 0.09, 23: 0.11, 24: 0.103,
 };
 
 /**
@@ -289,7 +302,12 @@ const HOSHI_FOUR: EngineSound = { ...RALLY_FOUR, harmonic: (k) => HOSHI_ORDERS[k
 
 /** Exported for the sound test page (sound.html), which tunes it live. */
 export const ENGINE_SOUND: Record<string, EngineSound> = {
-  'Ljung 1600 S': SMALL_FOUR,
+  // With the sport exhaust the recording has 9 dB less at 1 kHz and 5–15 dB less above, relative to the firing
+  // frequency, than SMALL_FOUR: a darker exhaust filter and less rasp.
+  'Ljung 1600 S': {
+    ...SMALL_FOUR,
+    free: { loud: 0.5, harmonic: (k) => LJUNG_FREE[k] ?? SMALL_FOUR.harmonic(k), filter: [500, 5, 5], rasp: [0.15, 0.2, 0.25] },
+  },
   'Corbeau 1.6 GT': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_ORDERS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20] },
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
   // follows the boost, and a whistle almost too faint to hear.
@@ -551,6 +569,7 @@ export class Sound {
     const es = ENGINE_SOUND[car.params.name] ?? BIG_FOUR;
     if (es !== this.engSound) {
       this.engSound = es;
+      this.engHarmonic = null;
       this.raspBand.frequency.value = es.raspHz;
     }
 
@@ -561,13 +580,17 @@ export class Sound {
     const harmonic = cam?.harmonic ?? es.harmonic;
     // A freer exhaust (career parts): more rumble, louder, brighter and raspier.
     const loud = car.params.exhaust?.loud ?? 0;
+    const free = es.free ? Math.min(1, loud / es.free.loud) : 0;
+    const mix = <T extends number[]>(a: T, b?: T) => (b && free ? (a.map((v, i) => v + (b[i]! - v) * free) as T) : a);
+    const filter = mix(es.filter, es.free?.filter);
+    const raspBy = mix(es.rasp, es.free?.rasp);
     if (harmonic !== this.engHarmonic || loud !== this.engLoud) {
       this.engHarmonic = harmonic;
       this.engLoud = loud;
       const real = new Float32Array(41);
       const imag = new Float32Array(41);
       // Orders 0.5 to 1.5, the rumble, up to ~4 dB with a full system.
-      for (let k = 1; k <= 40; k++) imag[k] = harmonic(k) * (k <= 3 ? 1 + 0.5 * loud : 1);
+      for (let k = 1; k <= 40; k++) imag[k] = (harmonic(k) + (free && (es.free!.harmonic(k) - harmonic(k)) * free)) * (k <= 3 ? 1 + 0.5 * loud : 1);
       this.engOsc.setPeriodicWave(ctx.createPeriodicWave(real, imag));
     }
     // 0 at idle, 1 at the limiter. The engine doesn't like it above ~4500 rpm, so it sounds strained there.
@@ -577,9 +600,9 @@ export class Sound {
     // Small random rpm variation so the tone isn't perfectly steady.
     this.engOsc.frequency.setTargetAtTime(half * (1 + (Math.random() - 0.5) * 0.012), t, tau);
     this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr + (cam?.drive ?? 0) + 0.1 * loud, t, tau);
-    this.engFilter.frequency.setTargetAtTime((es.filter[0] + half * (es.filter[1] + es.filter[2] * thr)) * (1 + 0.3 * loud), t, tau);
+    this.engFilter.frequency.setTargetAtTime((filter[0] + half * (filter[1] + filter[2] * thr)) * (1 + 0.3 * loud), t, tau);
     this.engGain.gain.setTargetAtTime((es.gain[0] + es.gain[1] * thr + es.gain[2] * rev * rev) * (cam?.level ?? 1) * (1 + 0.3 * loud), t, tau);
-    const rasp = (es.rasp[0] + es.rasp[1] * thr + es.rasp[2] * strain) * (cam?.rasp ?? 1) * (1 + 0.6 * loud);
+    const rasp = (raspBy[0] + raspBy[1] * thr + raspBy[2] * strain) * (cam?.rasp ?? 1) * (1 + 0.6 * loud);
     this.raspGain.gain.setTargetAtTime(rasp, t, tau);
     this.raspDepth.gain.setTargetAtTime(rasp, t, tau);
     this.intakeFilter.frequency.setTargetAtTime(es.intakeHz[0] + es.intakeHz[1] * rev + es.intakeHz[2] * half, t, tau);
