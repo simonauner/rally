@@ -710,84 +710,53 @@ for name, edge, top_corner, low, front, rear, way in (('lid_inner', under[1:-1, 
     print(f'pop-up lamp: {name} from {np.round(rear, 3)} to {np.round(front, 3)}, the face there at z = {on_face(low[0], front[1])[2]:.3f}')
 both('body_lamp', 'black', *filled([np.array([low_in, low_out, front_out, front_in])], (0, 1, 0)))
 
-CAR = np.column_stack([source.co[:, 0], source.co[:, 2], -source.co[:, 1]])  # the source's points as car (x, y, z)
+# The door mirrors, loose parts. The source's housing is hollow and grown together with its foot and the door, so
+# no cut through it is a loop of its own: it is measured from inside, with rays from its axis (along the car's x)
+# out to its wall, a ring at every station from its inner end to its tip, the mean of the car's two sides. Where a
+# ray leaves through the foot's opening underneath, the ring takes its neighbours' radius there. The glass is the
+# skin that looks backwards inside a frame 1 cm wide: the same places in every ring, read off a ring in the
+# housing's middle. The foot is a plinth on the door's top, under the housing's inner half: its outline seen from
+# above, read off rays from outside, in front and behind, with its inner side in the door, from 4 cm down in the
+# door up to the housing, its shoulder rounded over 1 cm.
+AXIS, TURNS, FRAME = (0.41, 0.02), 24, 0.010  # the housing's axis (y, z); points in a ring; the frame round the glass
+STATIONS = (0.668, 0.672, 0.68, 0.70, 0.73, 0.76, 0.79, 0.815, 0.825, 0.830, 0.8315)
+PLINTH = [(0.693, 0.014), (0.71, 0.008), (0.72, 0.010), (0.73, 0.016), (0.74, 0.029), (0.744, 0.04), (0.746, 0.055), (0.746, 0.07),
+          (0.744, 0.08), (0.74, 0.089), (0.73, 0.098), (0.72, 0.102), (0.708, 0.102), (0.697, 0.094), (0.693, 0.08)]  # (x, z)
+PLINTH_Y = ((0.30, 0), (0.332, 0), (0.341, 0.004), (0.346, 0.012))  # its rings' heights, and how far in they are drawn
 
 
-def loops(point, normal):
-    """The source cut by the plane through the car point `point` with the normal `normal`: its closed loops, each
-    as car points in order round it. A part that stands free of the body (a mirror's housing, a wing) is a loop
-    of its own in such a cut."""
-    d = ((CAR - np.asarray(point, float)) @ np.asarray(normal, float))[source.tris]
-    cut = (d.min(axis=1) < 0) & (d.max(axis=1) >= 0)
-    place, ends = {}, {}
-    for t, dd in zip(source.tris[cut], d[cut]):
-        nodes = []
-        for i, j in ((0, 1), (1, 2), (2, 0)):
-            if (dd[i] < 0) != (dd[j] < 0):
-                key = (min(t[i], t[j]), max(t[i], t[j]))
-                place[key] = CAR[t[i]] + dd[i] / (dd[i] - dd[j]) * (CAR[t[j]] - CAR[t[i]])
-                nodes.append(key)
-        if len(nodes) == 2:
-            ends.setdefault(nodes[0], []).append(nodes[1])
-            ends.setdefault(nodes[1], []).append(nodes[0])
-    found, seen = [], set()
-    for first in ends:
-        if first in seen or len(ends[first]) != 2:
-            continue
-        ring, last, here = [first], None, first
-        while True:
-            seen.add(here)
-            ahead = [n for n in ends[here] if n != last]
-            if len(ends[here]) != 2 or not ahead:
-                ring = None
-                break
-            last, here = here, ahead[0]
-            if here == first:
-                break
-            if here in seen:
-                ring = None
-                break
-            ring.append(here)
-        if ring and len(ring) > 8:
-            found.append(np.array([place[n] for n in ring]))
-    return found
+def star(x):
+    """The housing's wall at the station `x`: a ring of car points round its axis, the mean of the two sides."""
+    turn = 2 * np.pi * np.arange(TURNS) / TURNS
+    out = np.column_stack([np.zeros(TURNS), np.cos(turn), np.sin(turn)])  # car directions: up first, then forwards
+    reach = []
+    for side in (1, -1):
+        hits = [source.tree.ray_cast(Vector(blender((side * x, *AXIS))[0]), Vector(blender(d)[0])) for d in out]
+        reach.append([h[3] if h[0] is not None and h[3] < 0.11 else np.nan for h in hits])
+    reach = np.nanmean(reach, axis=0)
+    known = ~np.isnan(reach)
+    reach = np.interp(np.arange(TURNS), np.flatnonzero(known), reach[known], period=TURNS)
+    return np.array([x, *AXIS]) + reach[:, None] * out
 
 
-def ring(point, normal, low, high, count):
-    """The loop of such a cut whose middle lies between the car points `low` and `high`, as `count` points evenly
-    along it: turning the same way round the normal every time and starting from its foremost point, so that the
-    rings of a row of cuts match point for point."""
-    normal = np.asarray(normal, float)
-    inside = [r for r in loops(point, normal) if np.all(r.mean(axis=0) >= low) and np.all(r.mean(axis=0) <= high)]
-    assert inside, f'the source has no loop of its own in the cut at {point} there'
-    r = max(inside, key=len)
-    if np.cross(r, np.roll(r, -1, axis=0)).sum(axis=0) @ normal < 0:
-        r = r[::-1]
-    r = np.roll(r, -int(r[:, 2].argmax()), axis=0)
-    r = np.vstack([r, r[:1]])
-    d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(r, axis=0), axis=1))])
-    return np.stack([np.interp(np.linspace(0, d[-1], count, endpoint=False), d, r[:, i]) for i in range(3)], axis=1)
-
-
-# The door mirrors, loose parts: each a skin over sections of the source, every one a loop of its own in an upright
-# cut along the car: from the stalk's foot on the door (once more 2 cm further in, into the door) out to the
-# housing and on to its tip. The glass is the part of the skin that looks backwards inside the frame round the
-# housing's rear face (8 mm wide): the same places in every ring, read off a ring in the housing's middle.
-STATIONS, FRAME = (0.66, 0.76, 0.77, 0.79, 0.81, 0.823, 0.83), 0.008
-housing = np.array([ring((x, 0, 0), (1, 0, 0), (x - 0.01, 0.30, -0.06), (x + 0.01, 0.47, 0.13), 24) for x in STATIONS])
-central = housing[STATIONS.index(0.79)]
+housing = np.array([star(x) for x in STATIONS])
+plinth = np.array([[(x, y, z) for x, z in PLINTH] for y, _ in PLINTH_Y])
+for level, (_, inset) in zip(plinth, PLINTH_Y):
+    to_middle = level.mean(axis=0) - level
+    level += inset * to_middle / np.linalg.norm(to_middle, axis=1)[:, None]
+central = housing[STATIONS.index(0.76)]
 edge = np.roll(central, -1, axis=0) - central  # from each place in the ring to the next
-rear = (np.abs(edge[:, 2]) < 0.5 * np.linalg.norm(edge, axis=1)) & (central[:, 2] < central[:, 2].mean())
-PLACES = [j for j in range(len(central)) if rear[j] and min(central[j, 1], central[(j + 1) % len(central), 1]) > central[:, 1].min() + FRAME
-          and max(central[j, 1], central[(j + 1) % len(central), 1]) < central[:, 1].max() - FRAME]
-SPANS = [k + 1 for k in range(len(STATIONS) - 1) if STATIONS[k] >= 0.77 and STATIONS[k + 1] <= 0.823]
-housing = np.concatenate([housing[:1] - [0.02, 0, 0], housing])
+rear = (np.abs(edge[:, 2]) < 0.8 * np.linalg.norm(edge, axis=1)) & (central[:, 2] < AXIS[1])
+PLACES = [j for j in range(TURNS) if rear[j] and min(central[j, 1], central[(j + 1) % TURNS, 1]) > central[:, 1].min() + FRAME
+          and max(central[j, 1], central[(j + 1) % TURNS, 1]) < central[:, 1].max() - FRAME]
+SPANS = [k for k in range(len(STATIONS) - 1) if STATIONS[k] >= STATIONS[0] + FRAME and STATIONS[k + 1] <= STATIONS[-1] - FRAME]
 for side, tag in ((1, '_L'), (-1, '_R')):
     points, bands, ends = skinned(blender(housing.reshape(-1, 3) * [side, 1, 1]).reshape(len(housing), -1, 3))
-    glass = [f for j in PLACES for k in SPANS for f in bands[j][2 * k:2 * k + 2]]
-    paint = [f for j, band in enumerate(bands) for k in range(len(housing) - 1) for f in band[2 * k:2 * k + 2]
-             if j not in PLACES or k not in SPANS]
+    glass = [f for j in PLACES for f in bands[j][2 * SPANS[0]:2 * SPANS[-1] + 2]]
+    paint = [f for band in bands for f in band if f not in glass]
     put('mirror' + tag, None, points, {'paint': paint + ends, 'glass': glass}, measured=True)
+    points, bands, ends = skinned(blender(plinth.reshape(-1, 3) * [side, 1, 1]).reshape(len(plinth), -1, 3))
+    put('mirror' + tag, 'paint', points, [f for band in bands for f in band] + ends, measured=True)
     # The door handle: a bright bar where the source has its ridge, 95 mm long and 28 high.
     put('body_door' + tag, 'chrome', *laid(tree, 'side', [(-0.525, 0.2475), (-0.43, 0.2475)], (-0.014, 0.014), 0.006, side))
 
