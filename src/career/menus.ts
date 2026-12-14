@@ -417,7 +417,7 @@ export async function careerMenu(
             ...(import.meta.env.DEV ? [{ label: t("Visa toast", "Show toast"), detail: "dev", value: "toast" }] : []),
             { label: t("← Tillbaka", "← Back"), value: "back" },
           ],
-      // The trophy cabinet in a wide panel of its own, beside the career's choices.
+      // The trophy cabinet in a wide panel of its own, beside the career's choices, once there is a trophy to show.
       aside: firstCar ? undefined : trophyCabinet(career),
       cancel: "back",
       until: left,
@@ -665,17 +665,19 @@ function championshipPrizesHtml(career: CareerState, def: ChampionshipDef) {
 
 /**
  * The career overview's trophy cabinet: a compartment per championship with its name and a trophy per difficulty, the
- * ones not won yet dimmed, under a chip per class.
+ * ones not won yet dimmed, under a chip per class. Only the classes the player can race in; none before the first win.
  */
-function trophyCabinet(career: CareerState) {
-  const tiers = [...new Set(CHAMPIONSHIPS.map((ch) => ch.tier))];
-  const won = CHAMPIONSHIPS.reduce((n, ch) => n + wonDifficulties(career, ch).length, 0);
+function trophyCabinet(career: CareerState): string | undefined {
+  if (!CHAMPIONSHIPS.some((ch) => hasWon(career, ch))) return undefined;
+  const tiers = [...new Set(CHAMPIONSHIPS.map((ch) => ch.tier))].filter((tier) => tierUnlocked(career, tier));
+  const shown = CHAMPIONSHIPS.filter((ch) => tiers.includes(ch.tier));
+  const won = shown.reduce((n, ch) => n + wonDifficulties(career, ch).length, 0);
   const shelves = tiers
-    .map((tier) => `<div class="chip">${classLabel(tier)}</div><div class="cabinet">${CHAMPIONSHIPS.filter((ch) => ch.tier === tier)
+    .map((tier) => `<div class="chip">${classLabel(tier)}</div><div class="cabinet">${shown.filter((ch) => ch.tier === tier)
       .map((ch) => `<div><small>${tn(ch.name)}</small><span>${difficultyTrophies(career, ch, true)}</span></div>`)
       .join("")}</div>`)
     .join("");
-  return `<h1>${t("Pokalskåp", "Trophy cabinet")}</h1><div class="subtitle">${won}/${CHAMPIONSHIPS.length * DIFFICULTIES.length} ${t("pokaler", "trophies")}</div><div class="body trophy-cabinet">${shelves}</div>`;
+  return `<h1>${t("Pokalskåp", "Trophy cabinet")}</h1><div class="subtitle">${won}/${shown.length * DIFFICULTIES.length} ${t("pokaler", "trophies")}</div><div class="body trophy-cabinet">${shelves}</div>`;
 }
 
 const dateOf = (at: number) =>
