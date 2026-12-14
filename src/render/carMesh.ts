@@ -32,10 +32,11 @@ const BLACK = new THREE.Color(0x1b1b1b);
 const INSIDE = new THREE.Color(0x0c0c0c);
 /**
  * Dirt per surface, dry and in rain or thaw: how much of it each metre throws up (1 is about two thirds of its height,
- * so a few km of gravel and under a km of mud) and its colour: pale dust off dry gravel, brown mud, grey slush.
+ * so a few km of gravel and under a km of mud), its colour: pale dust off dry gravel, brown mud, grey slush, and how
+ * much darker its spots are than the film (1 unless given; dry dust spots stay as pale as the film).
  */
-const DIRT: Record<'dry' | 'wet', Partial<Record<SurfaceId, [perMetre: number, color: number]>>> = {
-  dry: { gravel: [1 / 2500, 0xc4ae88], mud: [1 / 700, 0x5a4130], snow: [1 / 3000, 0xe2e6e7], snowbank: [1 / 1200, 0xeef2f4] },
+const DIRT: Record<'dry' | 'wet', Partial<Record<SurfaceId, [perMetre: number, color: number, dark?: number]>>> = {
+  dry: { gravel: [1 / 2500, 0xc4ae88, 0], mud: [1 / 700, 0x5a4130], snow: [1 / 3000, 0xe2e6e7], snowbank: [1 / 1200, 0xeef2f4] },
   wet: { gravel: [1 / 1000, 0x6e5a42], mud: [1 / 600, 0x4e3828], snow: [1 / 1200, 0x8d867a], snowbank: [1 / 800, 0x9a948a], asphalt: [1 / 6000, 0x5b5a55] },
 };
 /** A ford washes the dirt off over about this many metres. */
@@ -402,7 +403,7 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
   const soiled = soil(p, p.y.sub(bottom).div(bottom.negate().add(b.belt).mul(1.1)).sub(rear), dirt);
   const [blotches, specks] = spatter(p, b, wheelZ, dirt);
   const filmed = mix(panelMaterial.colorNode as THREE.Node<'color'>, dirt.color, soiled);
-  panelMaterial.colorNode = color(mix(mix(filmed, dirt.color.mul(0.45), specks), dirt.color.mul(0.6), blotches));
+  panelMaterial.colorNode = color(mix(mix(filmed, dirt.color.mul(dirt.dark.mul(-0.55).add(1)), specks), dirt.color.mul(dirt.dark.mul(-0.4).add(1)), blotches));
   // Even the thin film takes most of the gloss.
   panelMaterial.coat = panelMaterial.coat.mul(soiled.mul(2).add(blotches).add(specks).oneMinus().max(0));
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
@@ -465,10 +466,11 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
   return { panels, details, bending, wheel, rim };
 }
 
-/** Dirt thrown up from the road: how far it has reached (0–1 of the way from the sills to the belt line, or from a rim's lip to its hub) and its colour. */
+/** Dirt thrown up from the road: how far it has reached (0–1 of the way from the sills to the belt line, or from a rim's lip to its hub), its colour and how dark its spots are (0–1, DIRT). */
 interface Dirt {
   level: FloatUniform;
   color: THREE.UniformNode<'color', THREE.Color>;
+  dark: FloatUniform;
 }
 
 /**
@@ -895,7 +897,7 @@ export class CarMesh {
   private flameTime = 0;
   private flameSize = 0;
   private lastUpdate = 0;
-  private dirt: Dirt = { level: uniform(0), color: uniform(new THREE.Color()) };
+  private dirt: Dirt = { level: uniform(0), color: uniform(new THREE.Color()), dark: uniform(1) };
   /** The dirt gathered so far; `dirt.level` approaches 1 as it grows. */
   private dirtDepth = 0;
 
@@ -1210,7 +1212,9 @@ export class CarMesh {
   /** Covers the car in `depth` of one surface's dirt (1 is about two thirds of its height), as if it had driven it (dev pages). */
   soil(depth: number, surface: SurfaceId, wet: boolean) {
     this.dirtDepth = depth;
-    this.dirt.color.value.setHex(DIRT[wet ? 'wet' : 'dry'][surface]?.[1] ?? 0);
+    const kind = DIRT[wet ? 'wet' : 'dry'][surface];
+    this.dirt.color.value.setHex(kind?.[1] ?? 0);
+    this.dirt.dark.value = kind?.[2] ?? 1;
   }
 
   /** The road's dirt climbs up the body as the car drives, faster in the wet; a ford washes it off. */
@@ -1224,7 +1228,11 @@ export class CarMesh {
     if (kind) {
       const add = metres * kind[0];
       // The colour is what was thrown up most: each surface's share of the dirt.
-      if (add > 0) this.dirt.color.value.lerp(dirtColor.setHex(kind[1]), add / (this.dirtDepth + add));
+      if (add > 0) {
+        const share = add / (this.dirtDepth + add);
+        this.dirt.color.value.lerp(dirtColor.setHex(kind[1]), share);
+        this.dirt.dark.value += ((kind[2] ?? 1) - this.dirt.dark.value) * share;
+      }
       this.dirtDepth += add;
     }
     this.dirt.level.value = 1 - Math.exp(-this.dirtDepth);
