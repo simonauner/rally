@@ -22,6 +22,9 @@
     <style>
       /* The menus' look (dark cards, yellow pick colour, white text with a black outline) is shared with the HUD while driving. */
       :root { --card: #000000d9; --pick: #f2c230; --skew: skewX(-10deg); }
+      /* The type scale: labels, small text, body and buttons, values and subheadings, headings, large headings; display
+         is for what is read at a glance while driving (the pace note being called, the finish time). */
+      :root { --fs-xs: 12px; --fs-s: 14px; --fs-m: 17px; --fs-l: 22px; --fs-xl: 30px; --fs-xxl: 40px; --fs-display: 56px; }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #cfd8dc; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
       canvas#view { display: block; width: 100vw; height: 100vh; }
       /* While the page loads, a photo of the corner behind the main menu shows through the still empty canvas; the
@@ -33,36 +36,36 @@
       html[data-photo='dawn'] canvas#view { background-image: url('/src/assets/menu-dawn.webp'); background-color: #4a4216; }
       html[data-photo='dusk'] canvas#view { background-image: url('/src/assets/menu-dusk.webp'); background-color: #29211a; }
       html[data-photo='night'] canvas#view { background-image: url('/src/assets/menu-night.webp'); background-color: #060909; }
-      #hud { position: fixed; left: 12px; bottom: 12px; color: #1b1b1b; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.35; pointer-events: none; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
-      #hud .big { font-size: 34px; font-weight: 700; }
+      #hud { position: fixed; left: 12px; bottom: 12px; color: #1b1b1b; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: var(--fs-s); line-height: 1.35; pointer-events: none; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+      #hud .big { font-size: var(--fs-xl); font-weight: 700; }
       #gauges { position: fixed; left: 12px; top: 200px; width: 240px; height: 435px; pointer-events: none; }
       #wheels { margin-top: 6px; border-collapse: collapse; }
       #wheels td, #wheels th { padding: 1px 6px 1px 0; text-align: right; font-weight: 400; }
-      #help { position: fixed; left: 12px; top: 12px; max-width: 360px; font-size: 12px; font-weight: 500; color: #fff; background: var(--card); padding: 8px 12px; line-height: 1.6; pointer-events: none; }
+      #help { position: fixed; left: 12px; top: 12px; max-width: 360px; font-size: var(--fs-xs); font-weight: 500; color: #fff; background: var(--card); padding: 8px 12px; line-height: 1.6; pointer-events: none; }
       #help b { color: var(--pick); }
       /* One action with its keycaps; never split over two lines. */
       #help .bind { white-space: nowrap; }
-      #help .kbd { height: 18px; min-width: 18px; font-size: 11px; vertical-align: 1px; }
+      #help .kbd { height: 18px; min-width: 18px; font-size: var(--fs-xs); vertical-align: 1px; }
       #help .kbd + .kbd { margin-left: 3px; }
       #gg { position: fixed; right: 12px; bottom: 12px; width: 140px; height: 140px; background: #fff8; border-radius: 8px; pointer-events: none; }
-      #unsupported { display: none; position: fixed; inset: 0; z-index: 2002; align-items: center; justify-content: center; text-align: center; padding: 24px; font-size: 18px; background: #eceff1; }
+      #unsupported { display: none; position: fixed; inset: 0; z-index: 2002; align-items: center; justify-content: center; text-align: center; padding: 24px; font-size: var(--fs-m); background: #eceff1; }
       /* The clock at the top right, in the same style as the notes: white text with a black outline. */
-      #timer { position: fixed; right: 16px; top: 12px; text-align: right; color: #fff; font-size: 16px; font-weight: 700; line-height: 1.35; font-variant-numeric: tabular-nums; pointer-events: none; -webkit-text-stroke: 4px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #timer { position: fixed; right: 16px; top: 12px; text-align: right; color: #fff; font-size: var(--fs-m); font-weight: 700; line-height: 1.35; font-variant-numeric: tabular-nums; pointer-events: none; -webkit-text-stroke: 4px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       #readout:empty { display: none; }
-      #closing { position: absolute; right: 100%; top: 18px; margin-right: 20px; white-space: nowrap; font-size: 22px; color: #ffd60a; }
-      #place { font-size: 18px; transform-origin: right center; }
-      #place b { font-size: 44px; font-weight: 900; font-style: italic; -webkit-text-stroke-width: 6px; }
-      #timer .clock { font-size: 44px; font-weight: 900; font-style: italic; -webkit-text-stroke-width: 6px; }
-      #timer .field { margin-top: 8px; font-size: 14px; -webkit-text-stroke-width: 3px; }
+      #closing { position: absolute; right: 100%; top: 18px; margin-right: 20px; white-space: nowrap; font-size: var(--fs-l); color: #ffd60a; }
+      #place { font-size: var(--fs-m); transform-origin: right center; }
+      #place b { font-size: var(--fs-xxl); font-weight: 900; font-style: italic; -webkit-text-stroke-width: 6px; }
+      #timer .clock { font-size: var(--fs-xxl); font-weight: 900; font-style: italic; -webkit-text-stroke-width: 6px; }
+      #timer .field { margin-top: 8px; font-size: var(--fs-s); -webkit-text-stroke-width: 3px; }
       #timer .field .me { color: var(--pick); }
       #timer .ahead { color: #4caf50; }
       #timer .behind { color: #ff3b30; }
       .ahead { color: #2e7d32; }
       .behind { color: #c62828; }
       /* The notes start at 20vh, but a tall stack (short screens, several notes) moves up so it ends by 40vh, clear of the road. */
-      #notes { position: fixed; left: 50%; top: 20vh; transform: translate(-50%, max(calc(12px - 20vh), min(0px, calc(20vh - 100%)))); text-align: center; color: #fff; font-size: 30px; font-weight: 700; line-height: 1.3; pointer-events: none; -webkit-text-stroke: 6px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
-      #notes .now { font-size: 54px; font-weight: 900; font-style: italic; }
-      #notes .hint { font-size: 12px; font-weight: 400; opacity: 0.8; -webkit-text-stroke-width: 2px; }
+      #notes { position: fixed; left: 50%; top: 20vh; transform: translate(-50%, max(calc(12px - 20vh), min(0px, calc(20vh - 100%)))); text-align: center; color: #fff; font-size: var(--fs-xl); font-weight: 700; line-height: 1.3; pointer-events: none; -webkit-text-stroke: 6px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #notes .now { font-size: var(--fs-display); font-weight: 900; font-style: italic; }
+      #notes .hint { font-size: var(--fs-xs); font-weight: 400; opacity: 0.8; -webkit-text-stroke-width: 2px; }
       /* Corner grade: 1 = sharpest (red), 6 = almost straight (green). */
       #notes .g1 { color: #ff3b30; } #notes .g2 { color: #ff8a00; } #notes .g3 { color: #ffd000; }
       #notes .g4 { color: #d4e157; } #notes .g5 { color: #8bc34a; } #notes .g6 { color: #4caf50; }
@@ -73,12 +76,12 @@
       #party .go { color: var(--pick); animation: count-go 1s both; }
       @keyframes count-land { 0% { transform: scale(5); opacity: 0; } 30% { transform: scale(1); opacity: 1; } 70% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.85); opacity: 0; } }
       @keyframes count-go { 0% { transform: scale(5); opacity: 0; animation-timing-function: ease-out; } 24% { transform: scale(1); opacity: 1; } 72% { transform: scale(1); opacity: 1; animation-timing-function: ease-in; } 100% { transform: scale(6); opacity: 0; } }
-      #party .small { font-size: 24px; -webkit-text-stroke-width: 4px; }
+      #party .small { font-size: var(--fs-l); -webkit-text-stroke-width: 4px; }
       /* Ends above the damage panel (about 162 px tall from the bottom, 314 px in debug). */
       #leaders { position: fixed; right: 28px; top: 200px; bottom: 184px; width: 6px; pointer-events: none; }
       body.debug #leaders { bottom: 336px; }
       #leaders .line { position: absolute; inset: 0; background: #fff; border: 2px solid #000; border-radius: 3px; }
-      #leaders > div:not(.line) { position: absolute; right: -6px; transform: translateY(50%); padding-right: 22px; white-space: nowrap; color: #fff; font-size: 14px; font-weight: 700; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+      #leaders > div:not(.line) { position: absolute; right: -6px; transform: translateY(50%); padding-right: 22px; white-space: nowrap; color: #fff; font-size: var(--fs-s); font-weight: 700; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       #leaders > div:not(.line)::after { content: ''; position: absolute; right: 0; top: 50%; width: 14px; height: 14px; margin-top: -8px; border-radius: 50%; background: currentColor; border: 2px solid #000; }
       #leaders > div.me { color: var(--pick); }
       /* Touch controls (src/touch.ts): below the menus (z-index 2000), above the HUD. */
@@ -90,19 +93,19 @@
       #touch .knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; border-radius: 50%; background: #fffd; box-shadow: 0 2px 6px #0008; }
       #touch .knob.throttle { background: var(--pick); }
       #touch .knob.brake { background: #ff3b30; }
-      #touch .pedal span { position: absolute; left: 50%; transform: translateX(-50%); color: #fff; font-size: 11px; font-weight: 700; text-transform: uppercase; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+      #touch .pedal span { position: absolute; left: 50%; transform: translateX(-50%); color: #fff; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       #touch .pedal .up { top: -20px; }
       #touch .pedal .down { bottom: -20px; }
-      #touch .handbrake { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 700; text-transform: uppercase; background: #0004; border: 2px solid #fff6; opacity: 0.55; pointer-events: none; }
+      #touch .handbrake { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; color: #fff; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; background: #0004; border: 2px solid #fff6; opacity: 0.55; pointer-events: none; }
       #touch.handbraking .handbrake { opacity: 1; background: #ff3b30; }
       /* Tilt steering: the steering track is only a gauge, the handbrake takes the whole left, and its label moves there. */
       #touch.tilting .track.steer { opacity: 0.4; transform: translate(-50%, -50%) scale(0.7); }
       #touch.tilting .handbrake { left: 31%; }
-      #touch .tilt-permission { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); max-width: 80%; padding: 14px 20px; border: none; border-radius: 12px; color: #000; font: inherit; font-size: 16px; font-weight: 700; background: var(--pick); }
+      #touch .tilt-permission { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); max-width: 80%; padding: 14px 20px; border: none; border-radius: 12px; color: #000; font: inherit; font-size: var(--fs-m); font-weight: 700; background: var(--pick); }
       #touch .buttons { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; gap: 10px; }
       #touch .buttons button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #fff; border: none; border-radius: 50%; background: #000000a0; touch-action: none; }
       /* Held upright with the touch controls on: above everything, the menus included. */
-      #rotate { display: none; position: fixed; inset: 0; z-index: 2003; align-items: center; justify-content: center; text-align: center; padding: 24px; color: #fff; font-size: 20px; font-weight: 700; background: #1b1b24f2; }
+      #rotate { display: none; position: fixed; inset: 0; z-index: 2003; align-items: center; justify-content: center; text-align: center; padding: 24px; color: #fff; font-size: var(--fs-l); font-weight: 700; background: #1b1b24f2; }
       #rotate svg { width: 64px; height: 64px; animation: rotate-hint 2s ease-in-out infinite; }
       @keyframes rotate-hint { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
       @media (orientation: portrait) { body.touch #rotate { display: flex; } }
@@ -113,8 +116,8 @@
       body.touch #gg { transform: scale(0.6); transform-origin: bottom right; }
       /* The notes sit just above the steering slider's resting place (src/touch.ts: SIDE, range()), clear of the road ahead,
          and start right of the shrunk gauges. */
-      body.touch #notes { left: 136px; top: auto; bottom: calc(max(50px, min(130px, 28vmin)) + 96px); transform: none; text-align: left; max-width: 36vw; font-size: 20px; }
-      body.touch #notes .now { font-size: 34px; }
+      body.touch #notes { left: 136px; top: auto; bottom: calc(max(50px, min(130px, 28vmin)) + 96px); transform: none; text-align: left; max-width: 36vw; font-size: var(--fs-l); }
+      body.touch #notes .now { font-size: var(--fs-xl); }
       #leaders .gone { opacity: 0.5; }
       /* The menu scrolls as a page; panels never scroll on their own. `safe` keeps a tall panel's top reachable. */
       #menu { display: none; position: fixed; inset: 0; z-index: 2000; align-items: safe center; justify-content: center; overflow-y: auto; background: #1b1b2499; }
@@ -129,7 +132,7 @@
       #menu-cars-mute { position: fixed; left: 12px; top: 12px; z-index: 2001; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #fff; border: none; border-radius: 50%; background: #000000d9; cursor: pointer; }
       #menu-cars-mute[hidden] { display: none; }
       /* The slow-GPU tip on the start screen (gpuNotice.ts), at the bottom left beside the main menu. */
-      #gpu-notice { position: fixed; left: 12px; bottom: 12px; z-index: 2001; max-width: min(440px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 16px; font-size: 13px; line-height: 1.6; color: #fff; background: var(--card); }
+      #gpu-notice { position: fixed; left: 12px; bottom: 12px; z-index: 2001; max-width: min(440px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 16px; font-size: var(--fs-s); line-height: 1.6; color: #fff; background: var(--card); }
       #gpu-notice :is(p, ol) { margin: 6px 0; }
       #gpu-notice ol { padding-left: 20px; }
       #gpu-notice > div { display: flex; gap: 8px; margin-top: 10px; }
@@ -137,7 +140,7 @@
       #gpu-notice button:first-child { color: #111; background: var(--pick); }
       /* Notices (toast.ts) in a row from the top right corner, in the strip above the side menu's heading and clear of the mute button on the left; above #menu. The oldest is in the corner and new ones come in on the left. */
       #toasts { position: fixed; top: 12px; right: 12px; left: 68px; z-index: 2001; display: flex; flex-flow: row-reverse wrap; align-items: flex-start; gap: 8px; pointer-events: none; }
-      .toast { pointer-events: auto; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 10px 12px; max-width: min(380px, calc(100vw - 80px)); box-sizing: border-box; padding: 12px 12px 12px 16px; font-size: 14px; font-weight: 700; line-height: 1.5; color: #fff; background: var(--card); border-left: 4px solid var(--pick); animation: toast-in 0.3s ease-out backwards; transition: translate 0.2s ease-in, opacity 0.2s ease-in; }
+      .toast { pointer-events: auto; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 10px 12px; max-width: min(380px, calc(100vw - 80px)); box-sizing: border-box; padding: 12px 12px 12px 16px; font-size: var(--fs-s); font-weight: 700; line-height: 1.5; color: #fff; background: var(--card); border-left: 4px solid var(--pick); animation: toast-in 0.3s ease-out backwards; transition: translate 0.2s ease-in, opacity 0.2s ease-in; }
       /* On its way out a toast still holds its place; toast.ts then removes it and glides the others into the gap. */
       .toast.out { translate: 48px 0; opacity: 0; pointer-events: none; }
       @keyframes toast-in { from { translate: -48px 0; opacity: 0; } }
@@ -166,39 +169,39 @@
       @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #f2c230 #00000059; } }
       /* The padding leaves room for the slanted buttons' corners. */
       #menu .panel { box-sizing: border-box; min-width: 320px; max-width: min(560px, calc(100vw - 32px)); padding: 4px 8px; color: #fff; }
-      #menu h1 { margin: 0; font-size: 40px; font-weight: 900; font-style: italic; letter-spacing: 0.04em; color: #fff; -webkit-text-stroke: 7px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #menu h1 { margin: 0; font-size: var(--fs-xxl); font-weight: 900; font-style: italic; letter-spacing: 0.04em; color: #fff; -webkit-text-stroke: 7px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       /* A stage's rally (and which stage of how many) on a line of its own above its name. */
-      #menu h1 small.rally { display: block; font-size: 22px; -webkit-text-stroke-width: 5px; }
+      #menu h1 small.rally { display: block; font-size: var(--fs-l); -webkit-text-stroke-width: 5px; }
       /* The stage browser's arrows on either side of the stage's name (career/menus.ts). */
-      #menu h2.subheading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; margin: 18px 0 0; font-size: 28px; font-weight: 900; font-style: italic; color: #fff; -webkit-text-stroke: 5px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
-      #menu h2.subheading .hint { margin: 0; font-size: 12px; font-style: normal; -webkit-text-stroke: 0; opacity: 0.8; }
+      #menu h2.subheading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; margin: 18px 0 0; font-size: var(--fs-xl); font-weight: 900; font-style: italic; color: #fff; -webkit-text-stroke: 5px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #menu h2.subheading .hint { margin: 0; font-size: var(--fs-xs); font-style: normal; -webkit-text-stroke: 0; opacity: 0.8; }
       #menu :is(h1, h2) .leg-nav { display: inline-flex; align-items: center; gap: 14px; }
-      #menu :is(h1, h2) .leg-nav > span { padding: 0 14px; font-size: 30px; line-height: 1.3; font-style: normal; -webkit-text-stroke: 0; text-shadow: none; background: #000000b3; transform: var(--skew); cursor: pointer; user-select: none; }
-      #menu .subtitle { margin-top: 2px; font-size: 14px; font-weight: 700; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+      #menu :is(h1, h2) .leg-nav > span { padding: 0 14px; font-size: var(--fs-xl); line-height: 1.3; font-style: normal; -webkit-text-stroke: 0; text-shadow: none; background: #000000b3; transform: var(--skew); cursor: pointer; user-select: none; }
+      #menu .subtitle { margin-top: 2px; font-size: var(--fs-s); font-weight: 700; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       /* The wallet (career/menus.ts cash): a slanted plate with a yellow label, a gold coin and the amount. */
       #menu .cash { display: inline-flex; align-items: stretch; margin: 4px 6px 2px 2px; vertical-align: middle; background: var(--card); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; box-shadow: 0 2px 6px #0006; }
-      #menu .cash small { display: flex; align-items: center; padding: 0 8px; font: 800 12px/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: #111; background: var(--pick); }
-      #menu .cash b { display: flex; align-items: center; gap: 7px; padding: 3px 12px 3px 9px; font: italic 700 22px/1.1 var(--display); font-variant-numeric: tabular-nums; color: #fff; transition: color 0.3s; }
+      #menu .cash small { display: flex; align-items: center; padding: 0 8px; font: 800 var(--fs-xs)/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: #111; background: var(--pick); }
+      #menu .cash b { display: flex; align-items: center; gap: 7px; padding: 3px 12px 3px 9px; font: italic 700 var(--fs-l)/1.1 var(--display); font-variant-numeric: tabular-nums; color: #fff; transition: color 0.3s; }
       #menu .subtitle.counting .cash b { color: var(--pick); }
       #menu .cash .coin { width: 15px; height: 15px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff6b0, #f2c200 55%, #a87b00); box-shadow: inset 0 0 0 1.5px #a87b00, inset 0 0 0 3px #f2c20088; transform: skewX(10deg); }
       #menu .subtitle.counting .coin { animation: coin-spin 0.5s linear infinite; }
       @keyframes coin-spin { 50% { transform: skewX(10deg) scaleX(0.15); } }
       @media (prefers-reduced-motion: reduce) { #menu .subtitle.counting .coin { animation: none; } }
       #menu :is(.body, .loading) { background: var(--card); padding: 12px 16px; box-sizing: border-box; }
-      #menu .body { margin-top: 14px; font-size: 14px; font-weight: 500; line-height: 1.7; }
+      #menu .body { margin-top: 14px; font-size: var(--fs-s); font-weight: 500; line-height: 1.7; }
       #menu .items { margin-top: 18px; display: flex; flex-direction: column; gap: 6px; }
-      #menu button { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font: inherit; font-size: 17px; font-weight: 800; text-align: left; padding: 10px 14px; border: none; border-radius: 0; background: var(--card); color: #fff; cursor: pointer; transform: var(--skew); }
+      #menu button { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font: inherit; font-size: var(--fs-m); font-weight: 800; text-align: left; padding: 10px 14px; border: none; border-radius: 0; background: var(--card); color: #fff; cursor: pointer; transform: var(--skew); }
       /* The text stands upright in the slanted button. */
       #menu button > * { transform: skewX(10deg); }
       #menu button.selected { background: var(--pick); color: #111; }
       /* A heading among the choices (MenuItem.heading): the shape of a button, with its choices in a row under it. */
-      #menu .step { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin: 12px 0 0; padding: 10px 14px; font-size: 17px; font-weight: 800; background: var(--card); border-bottom: 3px solid var(--pick); transform: var(--skew); }
+      #menu .step { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin: 12px 0 0; padding: 10px 14px; font-size: var(--fs-m); font-weight: 800; background: var(--card); border-bottom: 3px solid var(--pick); transform: var(--skew); }
       #menu .step:first-child { margin-top: 0; }
       #menu .step > * { transform: skewX(10deg); }
-      #menu .step small { font-size: 12px; opacity: 0.7; white-space: nowrap; }
+      #menu .step small { font-size: var(--fs-xs); opacity: 0.7; white-space: nowrap; }
       #menu .items:has(.step) { flex-direction: row; flex-wrap: wrap; }
       #menu .items:has(.step) > :is(.step, button:last-child) { flex: 1 0 100%; box-sizing: border-box; }
-      #menu .items:has(.step) > button:not(:last-child) { flex: 0 0 calc((100% - 18px) / 4); box-sizing: border-box; min-width: 190px; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 15px; }
+      #menu .items:has(.step) > button:not(:last-child) { flex: 0 0 calc((100% - 18px) / 4); box-sizing: border-box; min-width: 190px; flex-direction: column; align-items: flex-start; gap: 2px; font-size: var(--fs-s); }
       /* Moving up to a step's first choice brings its heading into view too. */
       #menu .step + button { scroll-margin-top: 64px; }
       #menu.side .panel:has(.step) { width: min(940px, 100%); max-width: none; padding-inline: 12px; }
@@ -223,10 +226,10 @@
       #menu button.pic .thumb { flex: none; width: 48%; align-self: stretch; min-height: 120px; position: relative; overflow: hidden; transform: none; }
       #menu button.pic .thumb::before { content: ''; position: absolute; inset: 0 -30px; background: var(--img) center / cover; transform: skewX(10deg); }
       /* Ny on what was just unlocked: on a championship's picture, where it leans with the row as the thumb does, and after a car's name at the dealer. */
-      #menu .badge { padding: 1px 10px; font-size: 12px; font-style: normal; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #111; background: var(--pick); border: 2px solid #000; }
+      #menu .badge { padding: 1px 10px; font-size: var(--fs-xs); font-style: normal; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #111; background: var(--pick); border: 2px solid #000; }
       #menu button.pic .thumb .badge { position: absolute; left: 10px; top: 8px; }
       #menu .car-nav .badge { display: inline-block; margin-left: 10px; vertical-align: middle; transform: var(--skew); }
-      #menu button.pic .note { margin-top: 6px; font-size: 13px; line-height: 1.6; }
+      #menu button.pic .note { margin-top: 6px; font-size: var(--fs-s); line-height: 1.6; }
       #menu button.pic .note > span { display: block; }
       #menu button.pic .note b { display: block; margin-top: 4px; }
       #menu .banner { display: block; width: 100%; aspect-ratio: 3.2; object-fit: cover; margin-bottom: 12px; }
@@ -264,13 +267,13 @@
       #menu.pair:has(> .aside + .aside) { --panel: min(460px, calc((100vw - 64px) / 3)); }
       #menu.pair:has(> .aside + .aside) .panel { width: var(--panel); }
       /* Names scaled to the panel, so the longest (Volpe 2.0 Turbo 16V Rally) fits on one line between the arrows at the narrowest. */
-      #menu.pair:has(> .aside + .aside) .car-nav b { font-size: min(32px, calc(var(--panel) * 0.064)); }
+      #menu.pair:has(> .aside + .aside) .car-nav b { font-size: min(var(--fs-xl), calc(var(--panel) * 0.064)); }
       /* The pause menu's stage card: narrower and lower than before the start, so the pair stays centred clear of the HUD,
          and narrower still to leave room for the choices' 460 px panel to its right. */
       #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(100vw - 508px)); }
       #menu.pair .body > .stagemap > .map { max-height: 55vh; }
       /* Beside a stage card headed by its rally, an empty line of the same size above the choices' heading lines it up with the stage's name. */
-      #menu .panel:has(> h1 > small.rally) ~ .panel.aside > h1::before { content: '\a0'; display: block; font-size: 22px; -webkit-text-stroke-width: 5px; }
+      #menu .panel:has(> h1 > small.rally) ~ .panel.aside > h1::before { content: '\a0'; display: block; font-size: var(--fs-l); -webkit-text-stroke-width: 5px; }
       /* Too narrow for a readable card beside the choices: the pause choices (or the loading screen's progress) above the card, not below the fold. */
       @media (max-width: 1099px) { #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(100vw - 32px)); } #menu.pair .panel.aside:has(.items, .loading) { order: -1; } #menu.pair .panel.aside > h1::before { display: none; } }
       /* With a heading above both panels (showMenu's heading): a grid, so the heading starts where the first panel does and the panels' headings line up. */
@@ -282,38 +285,38 @@
       @media (max-width: 1099px) { #menu.side .panel.aside:has(.items) { order: -1; } #menu.side .panels:has(> .heading) { grid-template-columns: auto; } #menu.side .panel.aside > h1::before { display: none; } }
       /* The account's recovery key (main.ts) on a slanted plate; it breaks only at its dashes. */
       #menu .recovery { padding: 8px 14px; background: #ffffff12; border-left: 3px solid var(--pick); transform: var(--skew); }
-      #menu .recovery b { display: block; font: italic 700 24px/1.25 var(--display); letter-spacing: 0.08em; color: var(--pick); transform: skewX(10deg); user-select: all; }
+      #menu .recovery b { display: block; font: italic 700 var(--fs-l)/1.25 var(--display); letter-spacing: 0.08em; color: var(--pick); transform: skewX(10deg); user-select: all; }
       #menu .facts.sync { margin-top: 12px; }
       #menu .panel:has(.key-entry) input { letter-spacing: 0.08em; text-transform: uppercase; color: var(--pick); }
       #menu .panel:has(.key-entry) input::placeholder { color: #fff5; }
-      #menu input { display: block; width: 100%; box-sizing: border-box; margin-top: 14px; padding: 10px 14px; font: 600 19px/1.2 var(--display); letter-spacing: 0.04em; color: #fff; background: var(--card); border: 0; border-left: 3px solid var(--pick); border-radius: 0; outline: 0; }
+      #menu input { display: block; width: 100%; box-sizing: border-box; margin-top: 14px; padding: 10px 14px; font: 600 var(--fs-m)/1.2 var(--display); letter-spacing: 0.04em; color: #fff; background: var(--card); border: 0; border-left: 3px solid var(--pick); border-radius: 0; outline: 0; }
       #menu input:focus { box-shadow: inset 0 0 0 2px var(--pick); }
       #menu input::placeholder { color: #fff7; }
       /* Party's join code (party/menus.ts): five characters, large and spaced like the lobby's room code. */
-      #menu .panel:has(.party-start) input { font: italic 700 30px/1.1 var(--display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--pick); }
-      #menu .panel:has(.party-start) input::placeholder { font-size: 19px; letter-spacing: 0.04em; text-transform: none; font-style: normal; }
-      #menu .loading { margin-top: 14px; display: flex; align-items: center; gap: 10px; font-size: 15px; }
+      #menu .panel:has(.party-start) input { font: italic 700 var(--fs-xl)/1.1 var(--display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--pick); }
+      #menu .panel:has(.party-start) input::placeholder { font-size: var(--fs-m); letter-spacing: 0.04em; text-transform: none; font-style: normal; }
+      #menu .loading { margin-top: 14px; display: flex; align-items: center; gap: 10px; font-size: var(--fs-s); }
       /* The loading screen's progress (showLoading): a yellow bar along the bottom of its line. */
       #menu .loading { position: relative; }
       #menu .loading .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #ffffff14; }
       #menu .loading .progress > i { display: block; width: 0; height: 100%; background: var(--pick); box-shadow: 0 0 8px #f2c23088; transition: width 0.25s ease-out; }
-      #menu .files { background: var(--card); padding: 0 16px 10px 48px; font: 12px ui-monospace, monospace; color: #fffb; }
+      #menu .files { background: var(--card); padding: 0 16px 10px 48px; font: var(--fs-xs) ui-monospace, monospace; color: #fffb; }
       #menu .spinner { width: 18px; height: 18px; border: 3px solid #fff4; border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; }
       @keyframes spin { to { transform: rotate(360deg); } }
       #menu .specs { margin-top: 10px; border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
       #menu .specs th { text-align: left; font-weight: 600; padding: 3px 14px 3px 0; white-space: nowrap; vertical-align: top; }
       #menu .specs td { padding: 3px 0; }
       /* Keycaps, after shadcn/ui's Kbd: a small rounded chip in a muted tone. */
-      .kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 4px; background: #ffffff24; color: #fffd; font: 500 12px/1 system-ui, sans-serif; white-space: nowrap; user-select: none; pointer-events: none; }
+      .kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 4px; background: #ffffff24; color: #fffd; font: 500 var(--fs-xs)/1 system-ui, sans-serif; white-space: nowrap; user-select: none; pointer-events: none; }
       .kbd-none { color: #fff6; }
       /* The controls list (controlsMenu.ts): action, its keys and an Edit button per row. */
-      #menu .keytable thead th { font-size: 12px; font-weight: 600; color: #fff9; padding-bottom: 6px; }
+      #menu .keytable thead th { font-size: var(--fs-xs); font-weight: 600; color: #fff9; padding-bottom: 6px; }
       #menu .keytable td { padding: 4px 10px 4px 0; vertical-align: middle; }
       #menu .keytable td:first-child { white-space: nowrap; }
       #menu .keytable td.keys { width: 100%; }
       #menu .keytable td.keys > .kbd + .kbd { margin-left: 4px; }
       #menu .keytable td.act { padding-right: 0; white-space: nowrap; text-align: right; }
-      #menu .keybinds button.small { display: inline-flex; transform: none; font-size: 12px; font-weight: 600; padding: 4px 10px; border: 1px solid #fff4; border-radius: 4px; background: #ffffff10; color: #fff; }
+      #menu .keybinds button.small { display: inline-flex; transform: none; font-size: var(--fs-xs); font-weight: 600; padding: 4px 10px; border: 1px solid #fff4; border-radius: 4px; background: #ffffff10; color: #fff; }
       #menu .keybinds button.small + button.small { margin-left: 6px; }
       #menu .keybinds button.small:hover:not(:disabled), #menu .keybinds button.small:focus-visible { background: #ffffff26; outline: none; border-color: #fff9; }
       #menu .keybinds button.small.primary { background: var(--pick); border-color: var(--pick); color: #111; }
@@ -322,12 +325,12 @@
       #menu .keybinds button.small > * { transform: none; }
       #menu .kbd-input { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 30px; box-sizing: border-box; padding: 4px 8px; border: 1px solid #fff4; border-radius: 4px; background: #ffffff0d; cursor: text; outline: none; }
       #menu .kbd-input.recording { border-color: var(--pick); box-shadow: 0 0 0 2px #f2c23040; }
-      #menu .kbd-input .hint { font-size: 12px; color: #fff8; }
+      #menu .kbd-input .hint { font-size: var(--fs-xs); color: #fff8; }
       /* The gamepad buttons beside the keys: only as wide as they need, so both fit on a laptop. */
       #menu .panel.aside:has(> .body > .keytable) { width: auto; }
       #menu .keybinds-foot { margin-top: 10px; text-align: right; }
       #menu .map { display: block; width: 100%; max-height: 40vh; margin-top: 10px; }
-      #menu .stagemap .credit { margin-top: 8px; font-size: 11px; line-height: 1.4; color: #fff8; }
+      #menu .stagemap .credit { margin-top: 8px; font-size: var(--fs-xs); line-height: 1.4; color: #fff8; }
       /* A stage card with its map on a wide, low screen: the map in a second column of the same card, as tall as the screen allows.
          The map spans every row the text can use; the last row (1fr) takes up the map's extra height so the text stays packed at the top. */
       @media (min-width: 900px) and (min-aspect-ratio: 4/3) {
@@ -348,16 +351,16 @@
         #menu.side:has(.more)::before { flex: 1 0 0; }
         #menu.side .panels:has(.more) { justify-content: center; }
         #menu .panel:not(.open) .more { display: none; }
-        #menu .details { display: block; margin-top: 10px; padding: 8px 14px; background: var(--card); font-weight: 700; text-align: center; font-size: 15px; cursor: pointer; user-select: none; }
+        #menu .details { display: block; margin-top: 10px; padding: 8px 14px; background: var(--card); font-weight: 700; text-align: center; font-size: var(--fs-s); cursor: pointer; user-select: none; }
         #menu .details::after { content: 'Visa detaljer'; }
         #menu .panel.open .details::after { content: 'Dölj detaljer'; }
         html[lang='en'] #menu .details::after { content: 'Show details'; }
         html[lang='en'] #menu .panel.open .details::after { content: 'Hide details'; }
       }
-      #menu .car-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 20px; }
-      #menu .car-nav b { flex: 1; text-align: center; font: italic 700 32px/1.1 var(--display); letter-spacing: 0.01em; }
-      #menu .car-nav small { font-size: 12px; opacity: 0.6; }
-      #menu .car-extra { margin: -2px 0 10px; font: 600 13px/1.3 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: #fff9; text-align: center; }
+      #menu .car-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: var(--fs-l); }
+      #menu .car-nav b { flex: 1; text-align: center; font: italic 700 var(--fs-xl)/1.1 var(--display); letter-spacing: 0.01em; }
+      #menu .car-nav small { font-size: var(--fs-xs); opacity: 0.6; }
+      #menu .car-extra { margin: -2px 0 10px; font: 600 var(--fs-s)/1.3 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: #fff9; text-align: center; }
       #menu .car-nav span { display: inline-block; padding: 2px 14px; background: #ffffff1f; transform: var(--skew); cursor: pointer; user-select: none; }
       #menu .car-nav span:hover { color: #111; background: var(--pick); }
       /* An arrow kept only for its room, and a name on one line, so compared panels' rows line up. */
@@ -368,12 +371,12 @@
       #menu .subtitle.twin > * { grid-area: 1 / 1; }
       #menu .subtitle.twin > [aria-hidden] { visibility: hidden; }
       /* The car picker's card (carSelect.ts) in the stage view's style: a yellow top edge, small labels beside condensed values. */
-      #menu .blurb { font-size: 15px; line-height: 1.5; color: #fffd; }
-      #menu .star { display: block; width: 100%; max-width: 360px; margin: 10px auto 0; font: 600 12px/1 var(--display); letter-spacing: 0.06em; fill: #fffc; }
+      #menu .blurb { font-size: var(--fs-s); line-height: 1.5; color: #fffd; }
+      #menu .star { display: block; width: 100%; max-width: 360px; margin: 10px auto 0; font: 600 var(--fs-xs)/1 var(--display); letter-spacing: 0.06em; fill: #fffc; }
       #menu .star :is(circle, line) { fill: none; stroke: #ffffff26; }
       #menu .star polygon { fill: var(--pick); fill-opacity: 0.75; stroke: var(--pick); stroke-linejoin: round; }
       #menu .star .vs { fill: none; stroke: #fff; stroke-dasharray: 4 3; }
-      #menu .star .score { font: italic 700 18px/1 var(--display); letter-spacing: 0; fill: #fff; }
+      #menu .star .score { font: italic 700 var(--fs-m)/1 var(--display); letter-spacing: 0; fill: #fff; }
       /* Beside the car picker's panel the star stands on its own under the car, so the panel's buttons stay on the screen. Hidden while the panels slide: their transform would carry it along. */
       @media not ((max-width: 899px) or (max-aspect-ratio: 4/3)) {
         #menu.side .star { position: fixed; left: 24px; bottom: 24px; width: 340px; margin: 0; padding: 6px 0; background: var(--card); }
@@ -381,27 +384,27 @@
         #menu.side .panels:is(.in-fwd, .in-back, .in-boot) .star { animation: star-wait 0.32s; }
       }
       @keyframes star-wait { from, to { visibility: hidden; } }
-      #menu .car-specs th { padding: 6px 14px 6px 0; font: 600 12px/1.2 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff9; vertical-align: baseline; }
-      #menu .car-specs td { padding: 5px 0; font: 600 17px/1.2 var(--display); vertical-align: baseline; }
+      #menu .car-specs th { padding: 6px 14px 6px 0; font: 600 var(--fs-xs)/1.2 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff9; vertical-align: baseline; }
+      #menu .car-specs td { padding: 5px 0; font: 600 var(--fs-m)/1.2 var(--display); vertical-align: baseline; }
       #menu .car-specs tr + tr > * { border-top: 1px solid #ffffff14; }
-      #menu .trophy { display: inline-block; width: 20px; height: 20px; margin-right: 6px; vertical-align: middle; text-align: right; font-size: 13px; line-height: 20px; }
+      #menu .trophy { display: inline-block; width: 20px; height: 20px; margin-right: 6px; vertical-align: middle; text-align: right; font-size: var(--fs-s); line-height: 20px; }
       /* The career's trophy cabinet (career/menus.ts): a wide panel left of the choices, a compartment per championship. */
       #menu.side .panel.aside:has(.trophy-cabinet) { width: min(680px, 100%); }
-      #menu .trophy-cabinet .chip { margin: 2px 0 8px; font-size: 13px; }
+      #menu .trophy-cabinet .chip { margin: 2px 0 8px; font-size: var(--fs-s); }
       #menu .trophy-cabinet .cabinet + .chip { margin-top: 16px; }
       #menu .cabinet { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
       #menu .cabinet > div { padding: 6px 8px 4px; background: #ffffff0d; border-bottom: 2px solid #ffffff1a; }
-      #menu .cabinet small { display: block; margin-bottom: 2px; font: 600 12px/1.3 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #fffb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #menu .cabinet small { display: block; margin-bottom: 2px; font: 600 var(--fs-xs)/1.3 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #fffb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       #menu .cabinet > div:has(.won:not(.missing)) { border-bottom-color: var(--pick); }
       #menu .cabinet .trophy { width: 26px; height: 26px; margin-right: 0; }
       #menu .trophy[role] { filter: drop-shadow(0 1px 1px #0004); }
       #menu .missing .trophy { opacity: .25; filter: grayscale(1); }
       #menu .won { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin-right: 4px; }
       #menu .won .trophy { margin-right: 0; }
-      #menu .won .stars { font: 12px/1 system-ui, sans-serif; letter-spacing: -1px; margin-top: -1px; color: #d9a520; }
+      #menu .won .stars { font: var(--fs-xs)/1 system-ui, sans-serif; letter-spacing: -1px; margin-top: -1px; color: #d9a520; }
       #menu .missing .stars { opacity: .25; filter: grayscale(1); }
       /* A car's level in the garage, and the achievements: a skewed plaque, and a bar towards the next goal. */
-      #menu .plaque { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; margin: 0 0 10px; font: 600 15px/1.3 var(--display); letter-spacing: 0.02em; }
+      #menu .plaque { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; margin: 0 0 10px; font: 600 var(--fs-s)/1.3 var(--display); letter-spacing: 0.02em; }
       #menu .level { display: inline-block; padding: 1px 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #111; background: var(--pick); transform: var(--skew); white-space: nowrap; }
       #menu .level.max { background: linear-gradient(135deg, #fff6b0, #f2c200 45%, #a87b00); box-shadow: 0 0 8px #f2c23088; }
       #menu .meter { display: inline-block; width: 110px; height: 6px; margin-right: 6px; vertical-align: middle; background: #ffffff26; overflow: hidden; transform: var(--skew); }
@@ -409,11 +412,11 @@
       #menu .achievements td { padding: 5px 0; }
       #menu .achievements td:last-child { padding-left: 10px; white-space: nowrap; text-align: right; }
       #menu .achievements tr.locked b { opacity: .7; }
-      #menu .achievements .goal { display: block; font-size: 13px; opacity: .75; }
+      #menu .achievements .goal { display: block; font-size: var(--fs-s); opacity: .75; }
       #menu .achievements .got { color: var(--pick); font-weight: 800; }
       #menu .achievements .badge { margin-left: 8px; display: inline-block; transform: var(--skew); }
       /* Stage position; gold, silver and bronze shine like the trophies. */
-      #menu .pos { display: inline-block; width: 18px; height: 18px; margin-left: 8px; border-radius: 50%; text-align: center; font-size: 10px; font-weight: 700; line-height: 18px; vertical-align: 1px; color: #fffc; background: #ffffff1f; box-shadow: inset 0 0 0 1px #fff3; }
+      #menu .pos { display: inline-block; width: 18px; height: 18px; margin-left: 8px; border-radius: 50%; text-align: center; font-size: var(--fs-xs); font-weight: 700; line-height: 18px; vertical-align: 1px; color: #fffc; background: #ffffff1f; box-shadow: inset 0 0 0 1px #fff3; }
       #menu th .pos { margin: 0 8px 0 0; }
       #weekly-place .trophy { margin: 0 0 0 8px; vertical-align: -3px; }
       #menu .pos.p1 { color: #5a4100; background: radial-gradient(circle at 35% 30%, #fff6b0, #f2c200 55%, #a87b00); }
@@ -422,32 +425,32 @@
       /* On the highlighted (yellow) button the badge needs a dark ground, and the medals a dark rim. */
       #menu button.selected .pos { box-shadow: 0 0 0 1.5px #111a; }
       #menu button.selected .pos:not(.p1, .p2, .p3) { color: #fff; background: #111; }
-      #menu .hint { margin-top: 8px; opacity: 0.6; font-size: 12px; }
+      #menu .hint { margin-top: 8px; opacity: 0.6; font-size: var(--fs-xs); }
       /* The main menu's news (news.ts), at the left edge below the mute button. */
-      #menu .news { position: fixed; left: 12px; top: 68px; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 136px); overflow-y: auto; box-sizing: border-box; padding: 12px 16px 14px; font-size: 13px; line-height: 1.5; color: #fff; background: var(--card); }
+      #menu .news { position: fixed; left: 12px; top: 68px; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 136px); overflow-y: auto; box-sizing: border-box; padding: 12px 16px 14px; font-size: var(--fs-s); line-height: 1.5; color: #fff; background: var(--card); }
       #menu .section { margin-top: 18px; }
       /* The stage view (stageMenu.ts, boardMenu.ts): a condensed display face for labels, values and times; small
          upper-case labels over large values; slanted yellow chips; yellow for what is yours. */
       #menu { --display: 'Barlow Condensed', system-ui, sans-serif; }
-      #menu .chip { display: inline-block; padding: 1px 10px; font: 800 14px/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #111; background: var(--pick); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; white-space: nowrap; }
-      #menu h1 small.rally .chip { margin-left: 14px; font-size: 17px; vertical-align: 3px; }
+      #menu .chip { display: inline-block; padding: 1px 10px; font: 800 var(--fs-s)/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #111; background: var(--pick); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; white-space: nowrap; }
+      #menu h1 small.rally .chip { margin-left: 14px; font-size: var(--fs-m); vertical-align: 3px; }
       #menu .body:has(> :is(.facts, .car-nav, .placing, .result, #party-lobby)) { border-top: 3px solid var(--pick); }
-      #menu .note-line { margin-top: 8px; font-size: 14px; color: #fffc; }
+      #menu .note-line { margin-top: 8px; font-size: var(--fs-s); color: #fffc; }
       /* A championship's stages (career/menus.ts), numbered in yellow, and the difficulties it is won on. */
       #menu .leg-list { margin: 12px 0 0; padding: 0; list-style: none; counter-reset: leg; columns: 2; column-gap: 16px; }
-      #menu .leg-list li { counter-increment: leg; padding: 2px 0; font: 600 17px/1.3 var(--display); break-inside: avoid; }
+      #menu .leg-list li { counter-increment: leg; padding: 2px 0; font: 600 var(--fs-m)/1.3 var(--display); break-inside: avoid; }
       #menu .leg-list li::before { content: counter(leg); display: inline-block; min-width: 1.3em; font-style: italic; font-weight: 700; color: var(--pick); }
       #menu .won-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
-      #menu .section h2 .chip { margin-left: 8px; font-size: 12px; vertical-align: 3px; }
+      #menu .section h2 .chip { margin-left: 8px; font-size: var(--fs-xs); vertical-align: 3px; }
       #menu .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 2px; }
       #menu .facts > div { padding: 6px 12px 8px; background: #ffffff12; border-left: 3px solid var(--pick); transform: var(--skew); }
       #menu .facts > div > * { transform: skewX(10deg); }
-      #menu :is(.facts, .best, .won-row, .result, .prize) small { display: block; font: 600 12px/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff9; }
-      #menu .facts b { display: block; font: italic 700 22px/1.15 var(--display); }
+      #menu :is(.facts, .best, .won-row, .result, .prize) small { display: block; font: 600 var(--fs-xs)/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff9; }
+      #menu .facts b { display: block; font: italic 700 var(--fs-l)/1.15 var(--display); }
       #menu .facts b::first-letter { text-transform: uppercase; }
-      #menu :is(.section, .news) h2 { margin: 0 0 10px; padding-bottom: 2px; font: italic 700 22px/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; border-bottom: 2px solid var(--pick); }
+      #menu :is(.section, .news) h2 { margin: 0 0 10px; padding-bottom: 2px; font: italic 700 var(--fs-l)/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; border-bottom: 2px solid var(--pick); }
       #menu .prize-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 16px; }
-      #menu .prize-card table { width: 100%; margin-top: 6px; border-collapse: collapse; font: 600 17px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+      #menu .prize-card table { width: 100%; margin-top: 6px; border-collapse: collapse; font: 600 var(--fs-m)/1.2 var(--display); font-variant-numeric: tabular-nums; }
       #menu .prize-card th { width: 26px; padding: 3px 0 3px 6px; text-align: left; }
       #menu .prize-card td { padding: 3px 0 3px 4px; }
       #menu .prize-card td:last-child { padding-right: 8px; text-align: right; color: #fffc; }
@@ -457,67 +460,67 @@
       #menu .prize-card tr.got > th { box-shadow: inset 3px 0 var(--pick); }
       #menu .best { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 8px; padding-top: 6px; border-top: 1px solid #fff2; }
       #menu .best small { flex-basis: 100%; }
-      #menu .best b { font: italic 700 24px/1.1 var(--display); font-variant-numeric: tabular-nums; color: var(--pick); }
-      #menu .best span { font: 600 14px/1.2 var(--display); color: #fffa; }
-      #menu .board .chip { margin: 2px 0 4px; font-size: 13px; }
-      #menu .specs .place { display: inline-block; min-width: 1.3em; margin-right: 6px; font: italic 700 18px/1 var(--display); color: #fff8; }
-      #menu :is(.board .specs, .specs.standings) td:first-of-type { font: italic 700 19px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+      #menu .best b { font: italic 700 var(--fs-l)/1.1 var(--display); font-variant-numeric: tabular-nums; color: var(--pick); }
+      #menu .best span { font: 600 var(--fs-s)/1.2 var(--display); color: #fffa; }
+      #menu .board .chip { margin: 2px 0 4px; font-size: var(--fs-s); }
+      #menu .specs .place { display: inline-block; min-width: 1.3em; margin-right: 6px; font: italic 700 var(--fs-m)/1 var(--display); color: #fff8; }
+      #menu :is(.board .specs, .specs.standings) td:first-of-type { font: italic 700 var(--fs-m)/1.2 var(--display); font-variant-numeric: tabular-nums; }
       #menu .specs tr.you :is(th, td, .place) { color: var(--pick); }
-      #menu .specs .badge { display: inline-block; margin-left: 8px; padding: 0 6px; font-size: 10px; vertical-align: 2px; transform: var(--skew); }
+      #menu .specs .badge { display: inline-block; margin-left: 8px; padding: 0 6px; font-size: var(--fs-xs); vertical-align: 2px; transform: var(--skew); }
       /* Finish screens (hud.ts resultHtml, career/menus.ts): the time and the prize large under a label, the place in a
          standings line large in yellow, the standings' header and total rows as labels. */
       #menu :is(.result, .prize) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; margin-bottom: 10px; }
       #menu :is(.result, .prize) small { flex-basis: 100%; }
-      #menu .result b { font: italic 700 60px/1 var(--display); font-variant-numeric: tabular-nums; }
-      #menu .result > :is(.ahead, .behind) { font: italic 700 24px/1 var(--display); }
-      #menu .result .new-record { align-self: center; font-size: 14px; }
-      #menu .facts b :is(.ahead, .behind) { font-size: 15px; }
+      #menu .result b { font: italic 700 var(--fs-display)/1 var(--display); font-variant-numeric: tabular-nums; }
+      #menu .result > :is(.ahead, .behind) { font: italic 700 var(--fs-l)/1 var(--display); }
+      #menu .result .new-record { align-self: center; font-size: var(--fs-s); }
+      #menu .facts b :is(.ahead, .behind) { font-size: var(--fs-s); }
       #menu .prize { margin: 16px 0 0; }
-      #menu .prize b { font: italic 700 34px/1 var(--display); color: var(--pick); }
-      #menu .prize .chip { font-size: 13px; }
+      #menu .prize b { font: italic 700 var(--fs-xl)/1 var(--display); color: var(--pick); }
+      #menu .prize .chip { font-size: var(--fs-s); }
       #menu .prize.cost b { color: #fff; }
       /* Service (career/menus.ts damageHtml): a part that costs to repair has a red edge, its detail under the value. */
       /* The Party lobby (party/menus.ts): the room code large, players who dropped out dimmed. */
-      #menu .facts .room-code b { font-size: 30px; letter-spacing: 0.12em; color: var(--pick); user-select: all; }
+      #menu .facts .room-code b { font-size: var(--fs-xl); letter-spacing: 0.12em; color: var(--pick); user-select: all; }
       #menu .specs tr.gone > * { opacity: 0.5; }
-      #menu .specs tr.gone small { margin-left: 6px; font: 600 12px var(--display); letter-spacing: 0.1em; text-transform: uppercase; }
+      #menu .specs tr.gone small { margin-left: 6px; font: 600 var(--fs-xs) var(--display); letter-spacing: 0.1em; text-transform: uppercase; }
       #menu .facts.damage { grid-template-columns: repeat(2, 1fr); }
-      #menu .facts > div > span { display: block; font: 600 12px/1.3 var(--display); color: #fff9; }
+      #menu .facts > div > span { display: block; font: 600 var(--fs-xs)/1.3 var(--display); color: #fff9; }
       #menu .facts > div.hurt { border-left-color: #ff7a70; }
       #menu .facts > div.hurt b { color: #ff7a70; }
-      #menu .placing { margin-bottom: 4px; font: 600 18px/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
-      #menu .placing b { font: italic 700 34px/1 var(--display); text-transform: none; color: var(--pick); }
-      #menu .standings tr.head td { font: 600 12px/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff9; }
+      #menu .placing { margin-bottom: 4px; font: 600 var(--fs-m)/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
+      #menu .placing b { font: italic 700 var(--fs-xl)/1 var(--display); text-transform: none; color: var(--pick); }
+      #menu .standings tr.head td { font: 600 var(--fs-xs)/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff9; }
       #menu .standings tr:not(.head, :last-child) > * { border-bottom: 1px solid #ffffff12; }
       #menu .standings tr.total > * { padding-top: 8px; border-top: 2px solid var(--pick); }
-      #menu .standings tr.total th { font: 800 13px/1.6 var(--display); letter-spacing: 0.1em; text-transform: uppercase; }
-      #menu .standings span.trophy { font: italic 700 16px/20px var(--display); color: #fff8; }
-      #menu .standings td + td { padding-left: 10px; font-size: 13px; color: #fff9; }
-      #menu .count { margin-top: 2px; font: 600 12px/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #fff8; }
+      #menu .standings tr.total th { font: 800 var(--fs-s)/1.6 var(--display); letter-spacing: 0.1em; text-transform: uppercase; }
+      #menu .standings span.trophy { font: italic 700 var(--fs-m)/20px var(--display); color: #fff8; }
+      #menu .standings td + td { padding-left: 10px; font-size: var(--fs-s); color: #fff9; }
+      #menu .count { margin-top: 2px; font: 600 var(--fs-xs)/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #fff8; }
       /* Each item under a thin line, its date as a slanted yellow chip. */
       #menu .news p { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid #ffffff14; }
       #menu .news h2 + p { margin-top: 0; padding-top: 0; border-top: 0; }
-      #menu .news small { display: table; margin-bottom: 5px; padding: 1px 8px; font: 800 12px/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #111; background: var(--pick); transform: var(--skew); }
+      #menu .news small { display: table; margin-bottom: 5px; padding: 1px 8px; font: 800 var(--fs-xs)/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #111; background: var(--pick); transform: var(--skew); }
       /* Too narrow for it beside the menu. */
       @media (max-width: 1099px) { #menu .news { display: none; } }
-      #menu .corner { position: fixed; right: 12px; bottom: 8px; font-size: 11px; color: #fff; opacity: 0.6; text-shadow: 0 0 3px #000; }
+      #menu .corner { position: fixed; right: 12px; bottom: 8px; font-size: var(--fs-xs); color: #fff; opacity: 0.6; text-shadow: 0 0 3px #000; }
       /* Lighter than the HUD's colours so they read on the dark cards. */
       #menu .ahead { color: #6fcf73; }
       #menu .behind { color: #ff7a70; }
       /* The denied text sits on the highlighted (yellow) button, where the light red disappears. */
       #menu button.selected:not(.locked, .flipped) .behind { color: #900; }
-      #menu .specs .delta { font-size: 12px; font-weight: 600; white-space: nowrap; }
-      #menu .specs .car { padding-left: 12px; font-size: 12px; opacity: 0.75; }
+      #menu .specs .delta { font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
+      #menu .specs .car { padding-left: 12px; font-size: var(--fs-xs); opacity: 0.75; }
       #menu .panel.aside > .body + h1 { margin-top: 18px; }
       #menu .specs .gap th { padding: 0 0 8px; }
       #menu .board .board-rows + .chip { margin-top: 16px; }
       #menu .records td { white-space: nowrap; padding-right: 10px; vertical-align: middle; }
-      #menu .records th small { display: block; font-size: 12px; font-weight: 500; color: #fff9; }
-      #menu .new-record { display: inline-block; font: 800 11px/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; padding: 1px 6px; transform: var(--skew); color: #3a2a00; background: linear-gradient(135deg, #fff6b0, #f2c200 60%, #a87b00); animation: new-record 1.2s ease-in-out infinite alternate; }
+      #menu .records th small { display: block; font-size: var(--fs-xs); font-weight: 500; color: #fff9; }
+      #menu .new-record { display: inline-block; font: 800 var(--fs-xs)/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; padding: 1px 6px; transform: var(--skew); color: #3a2a00; background: linear-gradient(135deg, #fff6b0, #f2c200 60%, #a87b00); animation: new-record 1.2s ease-in-out infinite alternate; }
       @keyframes new-record { to { filter: brightness(1.35); } }
       @media (prefers-reduced-motion: reduce) { #menu .new-record { animation: none; } }
       /* A choice's value on its right (a price, a count, a setting) in the display face. */
-      #menu button small { font: 600 15px/1.2 var(--display); letter-spacing: 0.02em; opacity: 0.8; text-align: right; }
+      #menu button small { font: 600 var(--fs-s)/1.2 var(--display); letter-spacing: 0.02em; opacity: 0.8; text-align: right; }
       #menu button.locked { color: #fff8; }
       /* A locked choice can't be picked, so it only lightens a little instead of turning yellow. */
       #menu button.locked.selected { background: #383838eb; color: #fff9; }
@@ -526,7 +529,7 @@
       /* The option in use (MenuItem.chosen): a yellow check before its label, dark on the highlighted row. */
       #menu .check { width: 0.9em; height: 0.9em; margin-right: 8px; vertical-align: -0.1em; color: var(--pick); }
       #menu button.selected .check { color: #111; }
-      #menu button .note { display: block; margin-top: 2px; font-size: 12px; opacity: 0.7; }
+      #menu button .note { display: block; margin-top: 2px; font-size: var(--fs-xs); opacity: 0.7; }
       /* The debug tools are only shown with F1. */
       body:not(.debug) :is(#hud, #gg, .lil-gui.lil-root) { display: none; }
       /* The HUD fades in when the pan before the start is done. The party countdown (#party) stays. */

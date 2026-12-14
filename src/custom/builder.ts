@@ -54,34 +54,34 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
   const root = document.createElement('div');
   root.innerHTML = `<style>
     #own-map { position: fixed; inset: 0; z-index: 10; }
-    #own-panel { position: fixed; z-index: 1000; right: 16px; top: 16px; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; box-sizing: border-box; background: #fffe; border-radius: 12px; padding: 20px 24px; box-shadow: 0 8px 32px #0003; color: #1b1b1b; font-size: 16px; }
+    #own-panel { position: fixed; z-index: 1000; right: 16px; top: 16px; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; box-sizing: border-box; background: #fffe; border-radius: 12px; padding: 20px 24px; box-shadow: 0 8px 32px #0003; color: #1b1b1b; font-size: var(--fs-m); }
     #own-panel .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-    #own-panel h1 { margin: 0; font-size: 24px; }
+    #own-panel h1 { margin: 0; font-size: var(--fs-l); }
     #own-panel button.locate { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
     #own-panel .locate svg { width: 22px; height: 22px; flex: none; }
     #own-panel .quota { margin: 10px 0; font-weight: 600; }
     #own-panel .quota.out { color: #c62828; }
     #own-panel .status { min-height: 1.5em; margin: 10px 0; }
     #own-panel .status.bad { color: #c62828; }
-    #own-panel label { display: block; margin: 10px 0 4px; font-size: 14px; color: #555; }
+    #own-panel label { display: block; margin: 10px 0 4px; font-size: var(--fs-s); color: #555; }
     #own-panel input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 2px solid #1b1b1b; border-radius: 8px; }
     #own-panel .seg { display: flex; gap: 6px; }
-    #own-panel .seg button { flex: 1; padding: 6px 4px; font-size: 15px; }
+    #own-panel .seg button { flex: 1; padding: 6px 4px; font-size: var(--fs-s); }
     #own-panel .seg button[aria-pressed="true"] { background: #1b1b1b; color: #fff; }
-    #own-panel button { width: 100%; font: inherit; font-size: 17px; padding: 10px 14px; border: 2px solid #1b1b1b; border-radius: 8px; background: #fff; color: #1b1b1b; cursor: pointer; }
+    #own-panel button { width: 100%; font: inherit; font-size: var(--fs-m); padding: 10px 14px; border: 2px solid #1b1b1b; border-radius: 8px; background: #fff; color: #1b1b1b; cursor: pointer; }
     #own-panel button:disabled { opacity: 0.4; cursor: default; }
     #own-panel .row { display: flex; gap: 8px; margin-top: 14px; }
     #own-panel .bar { height: 6px; background: #ddd; border-radius: 3px; overflow: hidden; margin-top: 6px; }
     #own-panel .bar div { height: 100%; width: 0; background: #1b1b1b; transition: width 0.2s; }
-    #own-panel .link { word-break: break-all; font-family: monospace; font-size: 14px; background: #eee; padding: 8px; border-radius: 6px; margin: 8px 0; }
+    #own-panel .link { word-break: break-all; font-family: monospace; font-size: var(--fs-s); background: #eee; padding: 8px; border-radius: 6px; margin: 8px 0; }
     #own-panel .mine { margin-top: 18px; border-top: 1px solid #ddd; padding-top: 12px; }
     #own-panel .mine summary { font-weight: 600; cursor: pointer; }
     #own-panel .mine ul { list-style: none; margin: 8px 0 0; padding: 0; }
     #own-panel .mine li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
     #own-panel .mine li > div { flex: 1; min-width: 0; }
     #own-panel .mine .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #own-panel .mine .meta { font-size: 14px; color: #555; }
-    #own-panel .mine li button { width: auto; font-size: 15px; padding: 5px 10px; }
+    #own-panel .mine .meta { font-size: var(--fs-s); color: #555; }
+    #own-panel .mine li button { width: auto; font-size: var(--fs-s); padding: 5px 10px; }
     #own-panel .mine li button.remove { display: grid; place-items: center; padding: 5px 6px; border-color: #c62828; color: #c62828; }
     #own-panel .mine li button.remove svg { width: 18px; height: 18px; }
     #own-panel [hidden] { display: none !important; }
