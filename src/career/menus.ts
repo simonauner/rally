@@ -1094,7 +1094,10 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
   for (;;) {
     const career = loadCareer().career;
     const first = Object.keys(career.garage).length === 0;
-    const forSale = CARS.filter((m) => !career.garage[nameOf(m)]);
+    // The cars that can be bought first, so the arrows don't pass locked ones between them; each group in the ladder's order.
+    const forSale = CARS.filter((m) => !career.garage[nameOf(m)]).sort(
+      (a, b) => Number(!carUnlocked(career, nameOf(a))) - Number(!carUnlocked(career, nameOf(b))),
+    );
     if (!forSale.length) {
       await showMenu({
         title: t("Bilhandlare", "Car dealer"),
