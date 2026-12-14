@@ -48,6 +48,8 @@ const FWD_RETURN_DAMPING = 0.2;
 export const KEY_SPIN_LIMIT = 1.25;
 /** Below this share of its static load a wheel's spin doesn't count for the spin limit. */
 const LIGHT_WHEEL = 0.35;
+/** How fast the traction control gives the throttle back (per second), close to the ABS's. */
+const TC_RELEASE = 10;
 
 interface Assists {
   abs: boolean;
@@ -202,6 +204,8 @@ export class Car {
   gLat = 0;
   steerAngle = 0;
   tcActive = false;
+  /** The share of the throttle the traction control lets through. */
+  tcFactor = 1;
   absActive = false;
   /** Brake disc temperature (°C), shared by all four; hard braking heats them, speed cools them. */
   brakeTemp = BRAKE_AMBIENT;
@@ -248,6 +252,7 @@ export class Car {
       w.bankHit = 0;
     }
     this.steerAngle = 0;
+    this.tcFactor = 1;
     this.drivetrain.reset();
     // Pick a gear that suits the speed, so a teleport at speed doesn't start in first.
     const gb = p.gearbox;
@@ -498,8 +503,9 @@ export class Car {
     shaftOmega /= Math.max(1, driven.length);
 
     // Traction control: limit the throttle when the driven wheels' combined slip (longitudinal + lateral) reaches peak grip,
-    // otherwise wheelspin eats up the lateral grip and the rear steps out.
-    this.tcActive = false;
+    // otherwise wheelspin eats up the lateral grip and the rear steps out. The cut comes at once and lets go over a tenth of
+    // a second, as the ABS's does: let go at once, a strong rear-driven car's full torque spins the wheels within one step
+    // at walking pace, the next step cuts it, and the car stands still with its first gear pulsing.
     if (this.assists.tc && v > 1) {
       let worst = 0;
       for (const i of driven) {
@@ -508,21 +514,23 @@ export class Car {
         const sx = w.kappa / sp.peakSlipRatio;
         if (sx > 0.3) worst = Math.max(worst, Math.hypot(sx, w.tanAlpha / sp.peakTanSlipAngle) - 0.95);
       }
-      if (worst > 0) {
-        gas *= Math.max(0.1, 1 - worst * 2);
-        this.tcActive = true;
+      this.tcFactor = Math.min(Math.max(0.1, 1 - worst * 2), this.tcFactor + dt * TC_RELEASE);
+      gas *= this.tcFactor;
+    } else {
+      this.tcFactor = 1;
+      if (this.assists.spinLimit > 0) {
+        // Also standing still: stuck on soft ground, a key's full throttle spins the wheels and digs nothing. A wheel that
+        // carries little, hanging over a ditch, is left out: its spin would take the throttle the loaded wheels climb with.
+        const spins = driven
+          .filter((i) => wheels[i]!.fz >= (LIGHT_WHEEL * p.mass * G) / 4)
+          .map((i) => wheels[i]!.kappa / TYRE_SURFACES[p.tyre][wheels[i]!.surface].peakSlipRatio);
+        // In a hairpin a front-driven car's inner wheel slips past the limit while the outer one, which carries the weight,
+        // barely does. Going by the inner wheel left a tenth of the throttle, so there the wheel that spins least decides.
+        const spin = !spins.length ? 0 : p.frontShare === 1 ? Math.min(...spins) : Math.max(...spins);
+        if (spin > this.assists.spinLimit) gas *= Math.max(0.1, 1 - (spin - this.assists.spinLimit));
       }
-    } else if (this.assists.spinLimit > 0) {
-      // Also standing still: stuck on soft ground, a key's full throttle spins the wheels and digs nothing. A wheel that
-      // carries little, hanging over a ditch, is left out: its spin would take the throttle the loaded wheels climb with.
-      const spins = driven
-        .filter((i) => wheels[i]!.fz >= (LIGHT_WHEEL * p.mass * G) / 4)
-        .map((i) => wheels[i]!.kappa / TYRE_SURFACES[p.tyre][wheels[i]!.surface].peakSlipRatio);
-      // In a hairpin a front-driven car's inner wheel slips past the limit while the outer one, which carries the weight,
-      // barely does. Going by the inner wheel left a tenth of the throttle, so there the wheel that spins least decides.
-      const spin = !spins.length ? 0 : p.frontShare === 1 ? Math.min(...spins) : Math.max(...spins);
-      if (spin > this.assists.spinLimit) gas *= Math.max(0.1, 1 - (spin - this.assists.spinLimit));
     }
+    this.tcActive = this.tcFactor < 1;
 
     // The handbrake locks the rear wheels; with driven rear wheels the driver declutches, otherwise the engine drags the speed down and the gearbox shifts down to first.
     const declutch = !!input.neutral || (p.frontShare < 1 && input.handbrake > 0.1);

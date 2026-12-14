@@ -112,6 +112,20 @@ for (const m of CARS) {
   check('star plot: a car that never gets there scores 0', score({ ...carSpecs(rwd), zeroTo100: NaN }, 'zeroTo100') === 0, 'NaN → 0');
 }
 
+// Traction control at a standing start: a strong rear-driven car (every part there is, more than the game sells for it)
+// pulls away. Letting the throttle go at once, it stood still in first for some drag areas, which only shift the steps.
+{
+  const full = Object.fromEntries(UPGRADES.map((u) => [u.id, 1]));
+  const after4s = [0.716, 0.832, 0.88, 0.924, 0.996].map((cdA) => {
+    const p = applyUpgrades(kvarn240Turbo(), full);
+    p.aero = { ...p.aero, cdA };
+    const car = new Car(p, new FlatWorld('asphalt'));
+    for (let i = 0; i < 4 * 240; i++) car.step(1 / 240, { throttle: 1, brake: 0, steer: 0, handbrake: 0 });
+    return car.forwardSpeed * 3.6;
+  });
+  check('traction control: a strong rear-driven car pulls away', after4s.every((v) => v > 60), after4s.map((v) => `${v.toFixed(0)} km/h`).join(', ') + ' after 4 s');
+}
+
 // Class 2 is a clear step up: from 3.7 kg/hp for the works cars at their real weights, up to 6 for the four-wheel-drive
 // road cars, and quicker to 100 than every class 1 car.
 {
