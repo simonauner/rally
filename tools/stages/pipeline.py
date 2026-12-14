@@ -58,6 +58,24 @@ if 'osm' in steps:
     from osm import osm_xml
     osm_xml((bb[1], bb[0], bb[3], bb[2]), f'{D}/map.osm'); print('osm ok', bb, file=sys.stderr)
 
+# The longest detour cut_detours removes (m).
+DETOUR = 400
+
+def cut_detours(pts):
+    """The route with its detours cut: where it runs up a side road and back to the junction it left (a point of the
+    GPS line beside the road pulls it there), it carries on from the junction. Returns the points and, per detour,
+    where along the route it started and how long it was (m)."""
+    out, cuts, s = [], [], [0.0]
+    for p in pts:
+        k = next((j for j in range(len(out) - 2, -1, -1) if s[-1] - s[j] <= DETOUR and math.hypot(out[j][0] - p[0], out[j][1] - p[1]) < 0.5), None)
+        if k is not None and s[-1] - s[k] > 1:
+            cuts.append((s[k], s[-1] + math.hypot(p[0] - out[-1][0], p[1] - out[-1][1]) - s[k]))
+            del out[k + 1:]; del s[k + 1:]
+            continue
+        if out: s.append(s[-1] + math.hypot(p[0] - out[-1][0], p[1] - out[-1][1]))
+        out.append(p)
+    return out, cuts
+
 def roads():
     root = ET.parse(f'{D}/map.osm').getroot()
     nodes = {n.get('id'): (float(n.get('lat')), float(n.get('lon'))) for n in root.iter('node')}
@@ -208,6 +226,8 @@ if 'route' in steps:
             g = virtual[(a, b)]; traced += sum(math.hypot(q[0]-p[0], q[1]-p[1]) for p, q in zip(g, g[1:])); pts += g
         pts.append(m(*nodes[b]))
     print('traced from map km', round(traced / 1000, 2), file=sys.stderr)
+    pts, cuts = cut_detours(pts)
+    for at, length in cuts: print('detour cut at m', round(at), 'length m', round(length), file=sys.stderr)
     L = sum(math.hypot(b[0]-a[0], b[1]-a[1]) for a, b in zip(pts, pts[1:])); off = sorted(rd(p) for p in pts)
     print('route km', round(L/1000, 2), 'max off red', round(off[-1]), 'p90', round(off[int(len(off)*.9)]), file=sys.stderr)
     save('route.json', [{'lat': LAT0 + n / KY, 'lon': LON0 + e / KX} for e, n in pts])

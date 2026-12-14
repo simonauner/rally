@@ -17,7 +17,8 @@ Each special stage has a folder with:
 
 - `config.json`: map image (relative to the folder), anchor points `[px, py, lat, lon]`, start, finish,
   optional `via` points, `bbox` and `pixel_gap`, the parts `[name, from_m, to_m]` and `max_grade`.
-- `route.json`: the finished route in lat/lon, where on Earth the stage lies.
+- `route.json`: the finished route in lat/lon, where on Earth the stage lies. The `route` step cuts out any detour up a
+  side road and back to the junction it left (a GPS point beside the road can pull the route there).
 - `affine.json`: the transform map pixel → metres.
 - `elev.json`: the height at each of the road's points (every 20 m along the route, every 5 m round a corner at a
   junction), saved so it is not fetched again: the road surface in Lantmäteriet's terrain model. Until December 2026
