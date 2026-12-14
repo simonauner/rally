@@ -46,6 +46,9 @@ export interface CarParams {
   };
   steer: { maxAngle: number; speedRef: number; rate: number; centerRate: number };
   /**
+   * `cdA` is the drag area (drag coefficient × frontal area, m²): the original's published coefficient times its
+   * frontal area. No maker gives the area, so it is 0.83 of the original's width × height where no test has measured
+   * it. Every car states its own.
    * `rearClA` is what a wing takes off the rear axle's lift (lift coefficient × area, m²), pressing down over the rear
    * axle; none if missing. A body's own lift is not modelled, so this is the wing's share alone: on most of the
    * originals the rear still lifts a little with the wing on.
@@ -141,6 +144,8 @@ export function kvarn240(): CarParams {
     },
     brake: { total: 4600, bias: 0.65, handbrake: 3500, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.52, speedRef: 26, rate: 1.8, centerRate: 3.2 },
+    // shortcut: no figure is published for the original, which is quoted at 0.40-0.47 × some 2.05 m², so this is the
+    // low end; 0.88 would be the middle. Set it when a measured figure turns up.
     aero: { cdA: 0.8, rho: 1.2 },
     diff: { lock: 0.35, preload: 40 },
     frontShare: 0,
@@ -231,7 +236,7 @@ export function ljung1600(): CarParams {
     },
     brake: { total: 3400, bias: 0.7, handbrake: 2800, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.55, speedRef: 26, rate: 2.0, centerRate: 3.4 },
-    aero: { cdA: 0.7, rho: 1.2 },
+    aero: { cdA: 0.65, rho: 1.2 }, // the original's 0.34 × 1.89 m²
     diff: { lock: 0.1, preload: 20 },
     frontShare: 1,
     engine: {
@@ -303,7 +308,7 @@ export function corbeauGt(): CarParams {
     },
     brake: { total: 3500, bias: 0.7, handbrake: 2800, capacity: 1, cooling: 1.1, fadeTemp: 420 },
     steer: { maxAngle: 0.55, speedRef: 26, rate: 2.1, centerRate: 3.5 },
-    aero: { cdA: 0.62, rho: 1.2 },
+    aero: { cdA: 0.6, rho: 1.2 }, // the original's 0.34 × 1.78 m²
     diff: { lock: 0.1, preload: 20 },
     frontShare: 1,
     engine: {
@@ -375,7 +380,7 @@ export function nami16(): CarParams {
     },
     brake: { total: 3800, bias: 0.66, handbrake: 2800, capacity: 1, cooling: 1.1, fadeTemp: 420 },
     steer: { maxAngle: 0.57, speedRef: 26, rate: 2.2, centerRate: 3.6 },
-    aero: { cdA: 0.7, rho: 1.2 },
+    aero: { cdA: 0.62, rho: 1.2 }, // the original's 0.38 × 1.64 m², with the soft top up: none is published with the hardtop
     diff: { lock: 0.1, preload: 20 },
     frontShare: 0,
     engine: {
@@ -449,7 +454,8 @@ export function kaze18r(): CarParams {
     },
     brake: { total: 4300, bias: 0.68, handbrake: 3200, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.55, speedRef: 26, rate: 2.2, centerRate: 3.6 },
-    aero: { cdA: 0.66, rho: 1.2, rearClA: 0.05 }, // the original's wing and chin spoiler: 30 % less lift than without, as published
+    // The original's 0.33 × 1.85 m².
+    aero: { cdA: 0.6, rho: 1.2, rearClA: 0.05 }, // the original's wing and chin spoiler: 30 % less lift than without, as published
     // A helical diff: locks with the torque, so it pulls harder on the wild cam.
     diff: { lock: 0.4, preload: 30 },
     frontShare: 1,
@@ -528,7 +534,8 @@ function bayern3(): CarParams {
     },
     brake: { total: 5200, bias: 0.62, handbrake: 3600, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.55, speedRef: 26, rate: 2.1, centerRate: 3.5 },
-    aero: { cdA: 0.63, rho: 1.2, rearClA: 0.15 }, // a low wing on the boot lid
+    // The original's 0.33 × 1.89 m².
+    aero: { cdA: 0.62, rho: 1.2, rearClA: 0.15 }, // a low wing on the boot lid
     // A 25 % limited-slip diff, as the original's.
     diff: { lock: 0.25, preload: 40 },
     frontShare: 0,
@@ -577,7 +584,9 @@ export function henryGrpA(): CarParams {
   return {
     ...p,
     name: 'Henry 2.0 4x4 Rally',
-    aero: { ...p.aero, rearClA: 0.1 }, // a low spoiler on the boot lid; the road car has the same
+    // The road-going original's 0.33 × 1.95 m², and a low spoiler on the boot lid.
+    // shortcut: nothing is published on what rally trim does to any of the class's cars: each has its road car's air.
+    aero: { cdA: 0.65, rho: 1.2, rearClA: 0.1 },
     mass,
     inertia: boxInertia(mass, 4.468, 1.697, 1.359, 0.8),
     cgHeight: 0.52,
@@ -674,7 +683,8 @@ function hoshiGrpA(): CarParams {
   return {
     ...p,
     name: 'Hoshi 2.0 4WD Rally',
-    aero: { ...p.aero, rearClA: 0.15 }, // a low wing on the hatch; the road car has the same
+    // The original's 0.33 × 1.9 m² (quoted as 0.32-0.34, none from its maker), and a low wing on the hatch.
+    aero: { cdA: 0.62, rho: 1.2, rearClA: 0.15 },
     mass,
     // Long body with heavy parts far forward and back: high yaw inertia.
     inertia: boxInertia(mass, 4.35, 1.78, 1.3, 0.86),
@@ -751,7 +761,8 @@ function volpeTurbo(): CarParams {
   return {
     ...p,
     name: 'Volpe 2.0 Turbo 16V Rally',
-    aero: { ...p.aero, rearClA: 0.1 }, // a spoiler on the roof's rear edge
+    // The original's 0.41 × 1.92 m², the bluntest of the class, and a spoiler on the roof's rear edge.
+    aero: { cdA: 0.79, rho: 1.2, rearClA: 0.1 },
     mass,
     inertia: boxInertia(mass, 3.91, 1.77, 1.35, 0.75),
     cgHeight: cg,
@@ -804,7 +815,7 @@ function brenner5t(): CarParams {
   return {
     ...p,
     name: 'Brenner 5T Coupé Rally',
-    aero: { ...p.aero, rearClA: 0 }, // no wing
+    aero: { cdA: 0.83, rho: 1.2 }, // the original's 0.43 × 1.93 m²; no wing
     mass,
     inertia: boxInertia(mass, 4.4, 1.8, 1.41, 0.85),
     cgHeight: cg,
@@ -862,7 +873,9 @@ function soraTurbo(): CarParams {
   return {
     ...p,
     name: 'Sora 2.0 Turbo',
-    aero: { ...p.aero, rearClA: 0.3 }, // a tall wing on struts, 1.43 m wide
+    // The original's two-door with a low spoiler is 0.35 × 1.97 m²; the tall wing on struts, 1.43 m wide, costs about
+    // a quarter of what it presses down.
+    aero: { cdA: 0.74, rho: 1.2, rearClA: 0.3 },
     mass,
     // The boxer sits low and between the axles: lower yaw inertia than the other 4WD saloons.
     inertia: boxInertia(mass, 4.34, 1.69, 1.405, 0.75),
@@ -929,7 +942,9 @@ export function arashiTurbo(): CarParams {
   return {
     ...p,
     name: 'Arashi III 2.0 Turbo',
-    aero: { ...p.aero, rearClA: 0.25 }, // a tall wing on struts, 1.35 m wide
+    // shortcut: no figure is published for the original; 0.36 × 2.0 m² is what later cars of its line are quoted at.
+    // A tall wing on struts, 1.35 m wide.
+    aero: { cdA: 0.72, rho: 1.2, rearClA: 0.25 },
     mass,
     // The engine sits across the car ahead of the front axle: high yaw inertia for its length.
     inertia: boxInertia(mass, 4.29, 1.755, 1.395, 0.85),

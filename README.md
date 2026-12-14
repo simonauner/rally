@@ -401,7 +401,8 @@ mud flaps (`flap…`), one tail pipe and white ten-spoke rims. `kaze18r.blend` i
   ahead of it and gets force back against its slip, so a slide leans on the gravel and a locked car stops sooner.
 - Suspension: spring, separate bump/rebound damping, anti-roll bars, bump stops.
 - Drivetrain: the clutch slips at launch, the engine's inertia is reflected to the wheels, differential with lock and preload.
-- Air: drag with the square of the speed, and on a car with a wing a downforce over the rear axle with the square of
+- Air: drag with the square of the speed, from each car's own drag area (`aero.cdA`: the original's published drag
+  coefficient times its frontal area), and on a car with a wing a downforce over the rear axle with the square of
   its forward speed (`aero.rearClA`, estimated from the wing's size on the model), gone once the wing has fallen off.
 - Damage: collisions give impulses per contact point. The panels dent (vertex displacement on the body),
   and the damage affects power, wheel alignment and grip.

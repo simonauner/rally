@@ -91,11 +91,11 @@ for (const [surface, tyre, lo, hi] of [
   check('specs: fast enough for the menu', ms < 1000, `${ms.toFixed(0)} ms`);
 }
 // Every selectable car must be drivable: reaches 100 and has a reasonable top speed. The upper limit leaves room for
-// the Sora, whose original does some 245 km/h on its gearing.
+// the fastest road cars with their originals' drag: the Hoshi's and the Arashi's originals do some 250 km/h unrestricted.
 for (const m of CARS) {
   const p = m.make();
   const s = carSpecs(p);
-  check(`specs: ${p.name}`, s.zeroTo100 < 15 && s.topSpeedKmh > 150 && s.topSpeedKmh < 250, `${(s.powerKw * 1.36).toFixed(0)} hp, 0-100 ${s.zeroTo100.toFixed(1)} s, ${s.topSpeedKmh.toFixed(0)} km/h`);
+  check(`specs: ${p.name}`, s.zeroTo100 < 15 && s.topSpeedKmh > 150 && s.topSpeedKmh < 260, `${(s.powerKw * 1.36).toFixed(0)} hp, 0-100 ${s.zeroTo100.toFixed(1)} s, ${s.topSpeedKmh.toFixed(0)} km/h`);
 }
 
 // The star plot in the car picker: every car, from the factory and fully built, stays on the scales, and they tell the cars
