@@ -787,6 +787,79 @@ put('exhaust', 'dark', *box((0.38, 0.56), (1.68, 1.99), (LOWEST, FLOOR), top=Tru
 for colour, radius, sides, start, end in (('chrome', 0.02, 8, -1.97, -2.15), ('black', 0.014, 8, -2.11, -2.152)):
     put('exhaust', colour, *rod(blender((*EXHAUST, start))[0], blender((*EXHAUST, end))[0], radius, sides))
 
+# The roof wing (asked for 2026-12-14), the loose part 'roofwing', which the game puts only on a car that has bought
+# it: a thin blade behind the roof's rear edge, curved up towards its trailing edge, between two small endplates
+# that lean out towards their tops. Each endplate stands on the tailgate's frame beside the glass, with a tab bent
+# out from its foot and bolted to the frame. Plain sheets, laid out after photographs of such a wing, the
+# endplate's outline from one of the car's side: the source has none.
+SHEET = 0.008
+
+
+def lean(y):
+    """An endplate's x at a height: it leans out towards its top."""
+    return 0.550 + 0.08 * (y - 0.78)
+
+
+def slab(outline, thick):
+    """A flat sheet: its outline's corners (car coordinates, in order round it, convex) and its thickness, half to
+    each side. Its points, its triangles and its edges, all of them sharp."""
+    outline = np.asarray(outline, float)
+    n = len(outline)
+    normal = np.cross(outline[1] - outline[0], outline[2] - outline[0])
+    normal *= thick / 2 / np.linalg.norm(normal)
+    points = blender(np.vstack([outline + normal, outline - normal]))
+    # Turned by the way round the outline, not by solid(): a bracket's four corners are not in one plane.
+    faces = [t for i in range(1, n - 1) for t in ((0, i, i + 1), (n, n + i + 1, n + i))]
+    faces += [t for k in range(n) for t in ((k, n + k, n + (k + 1) % n), (k, n + (k + 1) % n, (k + 1) % n))]
+    edges = [e for k in range(n) for e in ((k, (k + 1) % n), (n + k, n + (k + 1) % n), (k, n + k))]
+    return points, faces, edges
+
+
+def on_body(x, z):
+    """The body's height at a place seen from above."""
+    return tree.ray_cast(Vector((x, -z, 3)), Vector((0, 0, -1)))[0].z
+
+
+# The blade: its rear face's (y, z) from the leading edge, behind the roof's rear edge and 3 cm over the tailgate, up
+# to the trailing edge, level with the endplates' tops: steeper the higher it gets, and hidden by the endplates
+# from the side.
+UNDER = np.array(((0.805, -1.70), (0.835, -1.755), (0.875, -1.795), (0.917, -1.82)))
+along = np.gradient(UNDER, axis=0)
+over = np.column_stack([-along[:, 1], along[:, 0]])
+ring = np.vstack([UNDER, (UNDER + SHEET * over / np.linalg.norm(over, axis=1)[:, None])[::-1]])
+points = blender([(side * lean(y), y, z) for side in (1, -1) for y, z in ring])
+faces = []
+for k in range(3):  # a box between two stations, its faces turned away from its own middle: the section is hollow
+    box_faces = [(k, k + 1, 9 + k, 8 + k), (6 - k, 7 - k, 15 - k, 14 - k), (k, k + 1, 6 - k, 7 - k),
+                 (8 + k, 9 + k, 14 - k, 15 - k)] + [(7, 0, 8, 15)] * (k == 0) + [(3, 4, 12, 11)] * (k == 2)
+    faces += solid(points, box_faces, points[[k, k + 1, 6 - k, 7 - k, 8 + k, 9 + k, 14 - k, 15 - k]].mean(axis=0))
+put('roofwing', 'black', points, faces,
+    [(j, 8 + j) for j in (0, 3, 4, 7)] + [(e + j, e + (j + 1) % 8) for e in (0, 8) for j in range(8)])
+for side in (1, -1):
+    def on_frame(x, z, lift):
+        """A place on the body, a little under or over its surface."""
+        return np.array((side * x, on_body(side * x, z) + lift, z))
+
+    # The endplate: its foot and its lowest corner on the tailgate's frame, the rest (z, y) of its outline, with
+    # its other corners cut.
+    foot, tip = on_frame(0.548, -1.612, -0.004), on_frame(0.546, -1.715, -0.004)
+    foot[0], tip[0] = side * lean(foot[1]), side * lean(tip[1])
+    endplate = [(side * lean(y), y, z) for z, y in ((-1.79, 0.772), (-1.808, 0.795), (-1.822, 0.905), (-1.807, 0.923),
+                                                     (-1.646, 0.917), (-1.628, 0.900))] + [foot, tip]
+    put('roofwing', 'black', *slab(endplate, SHEET))
+    for y, z in ((0.826, -1.732), (0.882, -1.795)):  # the two bolts that hold the blade
+        put('roofwing', 'chrome', *rod(blender((side * lean(y), y, z))[0], blender((side * (lean(y) + 0.011), y, z))[0],
+                                       0.008, 6))
+    # The tab: bent out from the endplate's foot, on the frame.
+    tab = [on_frame(0.548, -1.612, 0.003), on_frame(0.546, -1.715, 0.003), on_frame(0.612, -1.715, 0.003),
+           on_frame(0.612, -1.585, 0.003)]
+    put('roofwing', 'black', *slab(tab, SHEET))
+    normal = np.cross(tab[1] - tab[0], tab[2] - tab[0])
+    normal /= np.linalg.norm(normal) * np.sign(normal[1])
+    for s in (0.15, 0.5, 0.85):  # three bolts along it
+        at = (1 - s) * (tab[0] + tab[3]) / 2 + s * (tab[1] + tab[2]) / 2 + (0.012, 0, 0) * np.array(side)
+        put('roofwing', 'chrome', *rod(blender(at)[0], blender(at + 0.011 * normal)[0], 0.008, 6))
+
 
 def shelf(name, low, middle, share):
     """A bumper's underside: a black shelf from its lower edge, the seam `low`, in under the car, each point a
@@ -814,7 +887,8 @@ for name in ('body_floor', 'wipers', 'exhaust', 'wheel'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them; the wheel's is its own middle.
 for name, middle in (('wheel', WHEEL), ('exhaust', (EXHAUST[0], -0.26, -1.9)), ('mirror_L', (0.86, 0.43, 0.27)),
-                     ('mirror_R', (-0.86, 0.43, 0.27))):  # the mirrors are cast, and loose too
+                     ('mirror_R', (-0.86, 0.43, 0.27)),  # the mirrors are cast, and loose too
+                     ('roofwing', (0, 0.83, -1.72))):
     part, at = bpy.data.objects[name], Vector(blender(middle)[0])
     part.data.transform(Matrix.Translation(-at))
     part.location = at
