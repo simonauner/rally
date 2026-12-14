@@ -127,6 +127,7 @@ export const EN_NAMES: Record<string, string> = {
   'Förstärkta fälgar': 'Reinforced rims',
   'Lätta fälgar': 'Light wheels',
   Ljusramp: 'Light bar',
+  Takvinge: 'Roof wing',
   'Programmerbar motorstyrning': 'Programmable ECU',
   Tävlingsinsug: 'Competition intake',
   'Lätt svänghjul': 'Light flywheel',

@@ -518,6 +518,21 @@ export const UPGRADES: Upgrade[] = [
       p.lightBar = true;
     },
   },
+  {
+    tier: 1,
+    id: 'roofwing',
+    sponsor: { name: 'Medvind', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Kaross',
+    name: 'Takvinge',
+    price: 2000,
+    effect: t('Trycker ner bakvagnen i fart, 10 kg vid 100 km/h: lugnare bak i snabba kurvor. Kostar 5 km/h i toppfart', 'Presses the rear down at speed, 10 kg at 100 km/h: a calmer tail in fast corners. Costs 5 km/h of top speed'),
+    fits: only('Ljung 1600 S'),
+    // shortcut: estimated for a 1.1 × 0.2 m blade in the roof's wake (lift coefficient about 1), not measured.
+    apply: (p) => {
+      p.roofWing = true;
+      p.aero = { ...p.aero, cdA: p.aero.cdA + 0.04, rearClA: 0.2 };
+    },
+  },
   // Class 1 parts that add no power, so a fully built class 1 car stays slower than a class 2 car.
   {
     tier: 1,

@@ -344,6 +344,10 @@ The Ljung 1600 S is built from scratch as panels cast from its high-resolution A
 and the lamps are meshes of their own, measured on the source inside its seams, and the strip, the mouldings, the
 wipers and the underside are plain shapes laid on them. `ljung1600.blend` is that script's output and is built, not
 edited.
+The model also has a roof wing ('roofwing': a curved blade between two small endplates, each with a tab bolted to the
+tailgate's frame, plain sheets laid out after photographs), which the game puts on only when the garage part Takvinge
+is fitted (`roofWing` in the car's parameters).
+It presses the rear axle down with the square of the speed (`aero.rearClA`, about 10 kg at 100 km/h) and adds a little drag.
 The Corbeau 1.6 GT is cast the same way as the 1600 (`blender/corbeauGt/cast_body.py`), with its frame set by hand
 from the real wheelbase, as the car had no model before: the door and rear side windows' glass and their black frames
 drawn by hand, the roof cast smooth over the source's sunroof, a black bumper bar with a red stripe over a painted
