@@ -746,12 +746,12 @@ async function main() {
     fwd.y = 0;
     fwd.normalize();
     if (photoCam) {
-      const [x = 0, y = 2, z = -6, lx = 0, ly = 0.5, lz = 0] = photoCam;
+      const [x = 0, y = 2, z = -6, lx = 0, ly = 0.5, lz = 0, fov = 55] = photoCam;
       camera.position.copy(tmpV.set(x, y, z).applyQuaternion(car.quat).add(car.pos));
       // Straight down has no "up" of its own: the top of the picture is then the way the car points.
       camera.up.copy(x === lx && z === lz ? fwd : tmpV.set(0, 1, 0));
       camera.lookAt(tmpV.set(lx, ly, lz).applyQuaternion(car.quat).add(car.pos));
-      camera.fov = 55;
+      camera.fov = fov;
     } else if (finishShown) {
       // Start where the camera is (whatever the camera mode), glide out onto the circle and spin slowly.
       if (orbit === null) {

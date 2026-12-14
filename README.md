@@ -74,7 +74,8 @@ To take pictures anywhere on a stage without driving there (dev server only): `?
 car 1500 m along the stage, with no car or tyre menu, opening pan or countdown. `&car=Hoshi` picks the car by part
 of its name, `&vader=regn` the weather. `&cam=3,1.5,5` fixes the camera at that offset from the car (x left, y up,
 z forward, in metres) and hides the HUD; three more numbers say where it looks (default `0,0.5,0`, the car), so
-`&cam=0,40,0` is straight down and `&cam=0,3,0,0,2,50` looks down the road. The stage takes a while to build, so
+`&cam=0,40,0` is straight down and `&cam=0,3,0,0,2,50` looks down the road; a seventh is the angle of view in degrees
+(default 55). The stage takes a while to build, so
 for several pictures call `__photo(2200, [3, 1.5, 5])` in the console instead of reloading (`__photo(2200)` gives
 the driving camera and the HUD back). The car stays parked until you touch a pedal.
 
