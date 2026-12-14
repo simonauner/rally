@@ -438,7 +438,8 @@ if '--selftest' in sys.argv:
         return {**panels, name: (*change(co.copy(), tris.copy(), lip.copy(), glass.copy()), bridged)}
 
     def without_one(co, tris, lip, glass):
-        i = int(np.nonzero(~lip & ~glass)[0][len(tris) // 4])
+        cast_faces = np.nonzero(~lip & ~glass)[0]  # fewer than a quarter of them all in a panel that is mostly glass
+        i = int(cast_faces[min(len(tris) // 4, len(cast_faces) - 1)])
         return co, np.delete(tris, i, axis=0), np.delete(lip, i), np.delete(glass, i)
 
     def turned_one(co, tris, lip, glass):
