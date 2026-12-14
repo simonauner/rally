@@ -144,9 +144,9 @@ export function kvarn240(): CarParams {
     },
     brake: { total: 4600, bias: 0.65, handbrake: 3500, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { maxAngle: 0.52, speedRef: 26, rate: 1.8, centerRate: 3.2 },
-    // shortcut: no figure is published for the original, which is quoted at 0.40-0.47 × some 2.05 m², so this is the
-    // low end; 0.88 would be the middle. Set it when a measured figure turns up.
-    aero: { cdA: 0.8, rho: 1.2 },
+    // shortcut: no figure is published for the original, which is quoted at 0.40-0.47 × some 2.05 m²; this is the
+    // middle. Set it when a measured figure turns up.
+    aero: { cdA: 0.88, rho: 1.2 },
     diff: { lock: 0.35, preload: 40 },
     frontShare: 0,
     engine: {
