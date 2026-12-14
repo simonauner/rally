@@ -31,6 +31,8 @@ interface MenuItem<T> {
   locked?: boolean;
   /** The question when the row flips for confirmation, e.g. on purchase. Read on click; yes gives the value, no flips back. */
   confirm?: () => string;
+  /** The option in use (the fitted tyre, the paint on the car): a check mark of its own, apart from the highlight that follows the keys and the mouse. */
+  chosen?: boolean;
   /**
    * The row flips like a confirmation, but to two alternatives (HTML) under its own label. `current` is highlighted
    * and flips back; the other gives the value.
@@ -77,6 +79,10 @@ interface MenuOptions<T> {
   /** Closes the menu with this value when it resolves, e.g. when a party room starts without the player choosing. */
   until?: Promise<T>;
 }
+
+/** Lucide's check (lucide-static 1.81.0, ISC), before the label of the option in use. */
+const CHECK_ICON =
+  '<svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 
 const root = () => document.getElementById('menu')!;
 
@@ -207,8 +213,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair'].filter(Boolean).join(' ');
   const items = `<div class="items">${opts.items
     .map((it, i) => {
-      const cls = [it.image && 'pic', it.locked && 'locked'].filter(Boolean).join(' ');
-      return `${it.heading ? `<h3 class="step">${it.heading}</h3>` : ''}<button data-i="${i}"${cls ? ` class="${cls}"` : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
+      const cls = [it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen'].filter(Boolean).join(' ');
+      return `${it.heading ? `<h3 class="step">${it.heading}</h3>` : ''}<button data-i="${i}"${cls ? ` class="${cls}"` : ''}${it.chosen ? ' aria-current="true"' : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.chosen ? CHECK_ICON : ''}${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
     })
     .join('')}</div>`;
   const panels = `${opts.heading ? `<div class="heading">${opts.heading}</div>` : ''}
@@ -427,13 +433,15 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     addEventListener('keydown', onKey, true);
     void opts.until?.then((v) => done(v));
     buttons.forEach((b, i) => {
-      b.addEventListener('mouseenter', () => select(i));
       b.addEventListener('click', (e) => {
         const c = (e.target as HTMLElement).closest<HTMLElement>('.choices b');
         if (c && flipped?.i === i) choose(Number(c.dataset.c));
         done(opts.items[i]!.value, opts.items[i]);
       });
+      // Only a mouse that moves takes the highlight: a menu opening under a resting pointer keeps it on its default
+      // choice (the browser's own move events after a layout change have no movement).
       b.addEventListener('mousemove', (e) => {
+        if ((e.movementX || e.movementY) && sel !== i) select(i, false);
         const c = (e.target as HTMLElement).closest<HTMLElement>('.choices b');
         if (c && flipped?.i === i) choose(Number(c.dataset.c));
       });

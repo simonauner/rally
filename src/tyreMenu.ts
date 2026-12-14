@@ -85,7 +85,7 @@ export async function pickTyre(stage: StageDef, weather: Weather, model: CarMode
         side: true,
         initial: tyre,
         items: [
-          ...tyres.map((type) => ({ label: tn(TYRE_NAMES[type]), detail: [type === best ? t('rekommenderas', 'recommended') : '', gripText(type)].filter(Boolean).join(' · '), note: tyreInfo(type), value: type })),
+          ...tyres.map((type) => ({ label: tn(TYRE_NAMES[type]), detail: [type === best ? t('rekommenderas', 'recommended') : '', gripText(type)].filter(Boolean).join(' · '), note: tyreInfo(type), value: type, chosen: type === tyre })),
           { label: t('← Tillbaka', '← Back'), value: null },
         ],
         cancel: null,
@@ -105,7 +105,7 @@ export async function pickSetting(car: string, u: Upgrade): Promise<string | nul
     subtitle: car,
     side: true,
     items: [
-      ...u.settings!.map((s, i) => ({ label: s.name, note: s.effect, detail: i === current ? t('vald', 'chosen') : '', value: i })),
+      ...u.settings!.map((s, i) => ({ label: s.name, note: s.effect, detail: i === current ? t('vald', 'chosen') : '', value: i, chosen: i === current })),
       { label: t('← Tillbaka', '← Back'), value: -1 },
     ],
     cancel: -1,

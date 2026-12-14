@@ -1004,6 +1004,7 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
                     ? `${t("nivå", "level")} ${p.level} · ${t("gratis", "free")}`
                     : t("gratis", "free"),
           value: i,
+          chosen: p.color === current,
           denied: () =>
             p.level && level < p.level
               ? t(`Lacken låses upp när bilen når nivå ${p.level}.`, `The paint unlocks when the car reaches level ${p.level}.`)
@@ -1059,6 +1060,7 @@ async function rims(model: CarModel, preview: (m: CarModel) => void) {
                   ? `${t("nivå", "level")} ${r.level} · ${t("gratis", "free")}`
                   : t("gratis", "free"),
           value: i,
+          chosen: r.color === current,
           denied: () => !!r.level && level < r.level && t(`Fälgarna låses upp när bilen når nivå ${r.level}.`, `The rims unlock when the car reaches level ${r.level}.`),
         })),
         { label: t("← Tillbaka", "← Back"), value: -1 },
