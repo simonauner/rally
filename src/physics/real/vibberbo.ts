@@ -4,7 +4,7 @@
  * tracking map (tulospalvelu.fi), routed over the road network in OpenStreetMap; it stays within 16 m of the line.
  * Corners at junctions are smoothed. It is driven only whole, in a long championship.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -218,11 +218,13 @@ export const VIBBERBO: RealStagePart[] = [
       [-950.6, -348.9, -1.3, 7],
       [-970.5, -350.6, -0.8, 7],
       [-990.4, -351.5, 0.2, 7],
-      [-1009.9, -349.6, 0.5, 7],
-      [-1026.9, -342.4, 0.3, 7],
-      [-1037.7, -328.8, 0.8, 7],
-      [-1043.5, -310.8, 2.1, 7],
-      [-1048.8, -291.5, 3.5, 7],
+      [-1010.9, -349.2, 0.5, 7],
+      [-1032.9, -342.4, 0.1, 8],
+      [-1035.8, -340.5, -0.1, 8],
+      [-1037.9, -337.8, -0.1, 8],
+      [-1038.9, -334.6, 0.3, 8],
+      [-1043.3, -311.8, 1.8, 7],
+      [-1048.8, -291.5, 3.4, 7],
       [-1055.2, -272.6, 5.0, 7],
       [-1061.9, -253.8, 6.8, 7],
       [-1068.7, -235.0, 8.6, 7],
@@ -249,9 +251,12 @@ export const VIBBERBO: RealStagePart[] = [
       [-1188.7, 157.5, 23.9, 7],
       [-1199.0, 174.7, 24.1, 7],
       [-1210.0, 191.3, 24.3, 7],
-      [-1222.9, 206.4, 24.5, 7],
-      [-1237.7, 210.4, 24.5, 7],
-      [-1252.8, 207.8, 24.0, 7],
+      [-1221.4, 205.2, 24.6, 8],
+      [-1231.7, 215.4, 24.9, 8],
+      [-1235.8, 217.3, 25.0, 8],
+      [-1240.4, 217.2, 24.9, 8],
+      [-1244.4, 215.1, 24.7, 8],
+      [-1254.5, 206.6, 24.1, 8],
       [-1268.5, 195.9, 23.0, 7],
       [-1285.4, 185.6, 21.7, 7],
       [-1303.2, 176.7, 21.1, 7],

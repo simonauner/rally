@@ -5,7 +5,7 @@
  * it can be off by ±50 m and take the wrong road where two roads run close together. Corners at junctions are
  * smoothed, and the gradient is capped at 12 %. It is driven only whole, in a long championship.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -261,9 +261,11 @@ export const BJURERUD: RealStagePart[] = [
       [-610.8, -531.5, 3.5, 8],
       [-626.7, -543.6, 3.4, 8],
       [-643.6, -554.1, 3.3, 8],
-      [-661.7, -561.1, 3.4, 8],
-      [-680.2, -566.3, 3.5, 8],
-      [-698.2, -573.9, 3.3, 8],
+      [-659.4, -560.3, 3.4, 8],
+      [-671.4, -561.2, 3.5, 8],
+      [-674.1, -561.4, 3.6, 8],
+      [-676.6, -562.3, 3.5, 8],
+      [-697.2, -573.4, 3.3, 8],
       [-715.8, -583.4, 2.8, 8],
       [-733.4, -592.9, 2.2, 8],
       [-750.9, -602.6, 1.5, 8],

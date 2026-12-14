@@ -5,7 +5,7 @@
  * (tulospalvelu.fi), routed over the road network in OpenStreetMap; it stays within 5 m of the line.
  * Corners at junctions are smoothed, and the gradient is capped at 12 %.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -187,8 +187,10 @@ export const STOCKTORP: RealStagePart[] = [
       [195.4, 11.0, -11.4, 8],
       [214.5, 16.5, -11.4, 8],
       [234.0, 19.6, -11.5, 8],
-      [253.1, 18.1, -11.7, 8],
-      [268.9, 9.1, -12.1, 8],
+      [253.9, 20.7, -11.4, 8],
+      [257.2, 20.2, -11.3, 8],
+      [260.2, 18.7, -11.7, 8],
+      [270.5, 8.6, -12.1, 8],
       [280.0, -6.4, -11.8, 8],
       [288.0, -24.5, -11.3, 8],
       [294.4, -43.3, -10.8, 8],

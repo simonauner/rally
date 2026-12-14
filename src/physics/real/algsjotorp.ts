@@ -5,7 +5,7 @@
  * over the road network in OpenStreetMap; it stays within 10 m of the line. Corners at junctions are
  * smoothed, and the gradient is capped at 12 %.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -185,9 +185,11 @@ export const ALGSJOTORP: RealStagePart[] = [
       [847.5, -2632.5, 2.8, 7],
       [844.4, -2652.2, 2.6, 7],
       [842.4, -2672.1, 2.6, 7],
-      [840.1, -2691.9, 3.0, 7],
-      [838.5, -2711.2, 3.4, 7],
-      [842.3, -2729.1, 3.8, 7],
+      [839.7, -2692.8, 3.0, 7],
+      [835.5, -2715.1, 3.4, 8],
+      [835.2, -2718.9, 3.7, 8],
+      [836.3, -2722.5, 3.8, 8],
+      [842.2, -2731.9, 3.9, 8],
       [853.7, -2743.6, 4.3, 7],
       [870.5, -2752.8, 5.1, 7],
       [888.9, -2759.2, 5.3, 7],
@@ -275,10 +277,13 @@ export const ALGSJOTORP: RealStagePart[] = [
       [2009.3, -3833.7, -1.3, 7],
       [2025.8, -3844.9, -0.4, 7],
       [2042.7, -3855.6, 0.6, 7],
-      [2059.6, -3866.4, 1.6, 7],
-      [2068.6, -3878.4, 2.5, 7],
-      [2068.5, -3891.6, 2.8, 8],
-      [2062.0, -3906.0, 2.8, 8],
+      [2058.8, -3865.7, 1.6, 7],
+      [2073.0, -3875.1, 2.4, 8],
+      [2076.0, -3878.2, 2.9, 8],
+      [2077.4, -3882.3, 3.0, 8],
+      [2077.0, -3886.6, 3.0, 8],
+      [2074.7, -3890.3, 2.9, 8],
+      [2062.0, -3905.9, 2.8, 8],
       [2050.0, -3922.0, 2.6, 8],
       [2038.5, -3938.3, 2.5, 8],
       [2026.9, -3954.6, 2.3, 8],

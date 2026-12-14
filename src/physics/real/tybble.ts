@@ -6,7 +6,7 @@
  * Corners at junctions are smoothed, and the gradient is capped at 12 %. It is driven only whole, in a long
  * championship.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -121,9 +121,9 @@ export const TYBBLE: RealStagePart[] = [
       [1035.3, 1616.0, 4.9, 7],
       [1049.3, 1630.3, 5.5, 7],
       [1063.2, 1644.7, 6.2, 7],
-      [1077.5, 1658.5, 6.9, 7],
-      [1093.4, 1664.0, 7.3, 7],
-      [1108.9, 1660.5, 7.3, 7],
+      [1077.5, 1658.5, 6.9, 8],
+      [1093.4, 1664.0, 7.3, 8],
+      [1108.9, 1660.5, 7.3, 8],
       [1123.2, 1650.6, 6.9, 7],
       [1134.6, 1634.2, 6.3, 7],
       [1145.5, 1617.4, 5.5, 7],
@@ -158,10 +158,12 @@ export const TYBBLE: RealStagePart[] = [
       [1683.7, 1433.8, 10.1, 7],
       [1703.0, 1428.3, 10.4, 7],
       [1722.2, 1422.7, 10.8, 7],
-      [1741.2, 1416.7, 11.4, 7],
-      [1758.2, 1415.3, 12.0, 7],
-      [1772.6, 1419.2, 12.4, 7],
-      [1783.2, 1431.0, 12.5, 7],
+      [1742.1, 1416.4, 11.5, 7],
+      [1763.8, 1409.1, 12.1, 8],
+      [1768.4, 1408.4, 12.5, 8],
+      [1772.8, 1409.9, 12.6, 8],
+      [1776.0, 1413.2, 12.6, 8],
+      [1783.2, 1431.1, 12.6, 7],
       [1788.3, 1450.1, 13.2, 7],
       [1790.9, 1469.9, 14.0, 7],
       [1792.0, 1489.8, 13.9, 7],
@@ -195,7 +197,7 @@ export const TYBBLE: RealStagePart[] = [
     spurs: [
       [{ x: 1455, z: 1498 }, { x: 1444, z: 1433 }, { x: 1445, z: 1425 }, { x: 1446, z: 1419 }],
       [{ x: 1891, z: 1755 }, { x: 1927, z: 1734 }, { x: 1957, z: 1718 }, { x: 1961, z: 1716 }],
-      [{ x: 1779, z: 1417 }, { x: 1762, z: 1390 }, { x: 1740, z: 1361 }, { x: 1734, z: 1352 }],
+      [{ x: 1772, z: 1406 }, { x: 1740, z: 1361 }, { x: 1727, z: 1341 }, { x: 1727, z: 1340 }],
       [{ x: 408, z: 591 }, { x: 393, z: 614 }, { x: 376, z: 637 }, { x: 369, z: 644 }, { x: 365, z: 653 }, { x: 363, z: 657 }],
     ],
   },

@@ -4,7 +4,7 @@
  * tracking map (tulospalvelu.fi), routed over the road network in OpenStreetMap; it stays within 13 m of the line.
  * Corners at junctions are smoothed. It is driven only whole, in a long championship.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -408,9 +408,12 @@ export const DALVIK: RealStagePart[] = [
       [2019.3, -209.6, 14.5, 8],
       [2034.4, -222.1, 16.0, 8],
       [2047.0, -237.3, 17.3, 8],
-      [2058.1, -253.7, 18.7, 8],
-      [2071.5, -261.7, 19.7, 8],
-      [2087.0, -263.8, 20.0, 8],
+      [2056.9, -251.9, 18.5, 8],
+      [2063.6, -263.3, 19.3, 8],
+      [2066.6, -266.7, 19.6, 8],
+      [2070.9, -268.5, 19.8, 8],
+      [2075.5, -268.1, 19.9, 8],
+      [2088.8, -263.2, 20.0, 8],
       [2105.3, -255.9, 20.3, 8],
       [2123.1, -246.8, 20.8, 8],
       [2140.2, -236.5, 21.4, 8],

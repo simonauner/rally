@@ -133,7 +133,9 @@ red line against the road network in OpenStreetMap instead); Royal Rally's stage
 overview map (about 26 m per pixel) and can be off by ±50 m. Midnattssolsrallyt's stages follow the organiser's GPS
 line from the rally's tracking map (tulospalvelu.fi), routed over OpenStreetMap to within 10 m of it. Where a forest road is missing from OpenStreetMap it is
 traced from the map, or drawn by hand on Lantmäteriet's laser scan where the scan shows the map's line runs where
-there is no road. Corners at junctions are smoothed and widened so the car gets round, the gradient is capped at 12 %,
+there is no road. Where the stage turns at a junction, the corner is the map's, on a 10 m arc through the junction's mouth,
+and the road straight on is closed with bales in front of its barrier; other tight corners are eased so the car gets
+round and widened. The gradient is capped at 12 %,
 and after the finish there are 240 m to stop in. Beyond the road edge the terrain follows an average of
 the surrounding road, so there are no ledges on the inside of tight corners. Road data © OpenStreetMap
 contributors, ODbL 1.0; the derived data in `src/physics/real/` is shared under the same licence.
@@ -230,7 +232,8 @@ and the page routes along OSM roads between them (Dijkstra over the Overpass way
 The flags can be dragged; the route snaps to roads within 300 m. Give it a name (suggested from the places along
 it), a season and a light, and "Bygg sträckan" builds it in the browser, from the same data as the real stages:
 
-- **Road**: the OSM ways, resampled every 20 m, smoothed, with corners eased to at least 30 m radius; width and
+- **Road**: the OSM ways, resampled every 20 m, smoothed, with corners eased to at least 30 m radius except where the
+  route turns at a junction, which keeps the map's corner on a 10 m arc; width and
   surface from the tags (`widths.py`), spurs at junctions, landmarks (fields, farms, bridges) from a second
   Overpass query, and from it the real buildings within 220 m and the roads that carry on from the crossing roads
   (`roadside.py`).

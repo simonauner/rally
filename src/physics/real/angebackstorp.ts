@@ -4,7 +4,7 @@
  * the road network in OpenStreetMap; it can be off by ±50 m and take the wrong road where two roads run
  * close together. Corners at junctions are smoothed, and the gradient is capped at 12 %.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -23,10 +23,12 @@ export const ANGEBACKSTORP: RealStagePart[] = [
       [36.2, 16.0, -0.6],
       [51.5, 28.4, -0.4],
       [63.1, 44.0, 0.4],
-      [70.7, 62.1, 1.8],
-      [75.0, 79.8, 3.3],
-      [74.7, 96.0, 4.2, 7],
-      [70.4, 113.5, 4.5, 7],
+      [71.3, 62.6, 2.0],
+      [78.5, 83.3, 3.7, 8],
+      [80.4, 87.4, 4.3, 8],
+      [80.3, 92.0, 4.3, 8],
+      [78.1, 96.0, 4.4, 8],
+      [70.8, 113.8, 4.5, 7],
       [66.6, 133.0, 4.6, 7],
       [63.8, 152.8, 4.9, 7],
       [61.0, 172.6, 5.3, 7],
@@ -311,7 +313,7 @@ export const ANGEBACKSTORP: RealStagePart[] = [
       [2563.8, 3034.1, 21.8, 8],
     ],
     spurs: [
-      [{ x: 76, z: 95 }, { x: 96, z: 88 }, { x: 155, z: 90 }],
+      [{ x: 84, z: 90 }, { x: 163, z: 90 }],
       [{ x: -51, z: 551 }, { x: -84, z: 561 }, { x: -124, z: 539 }],
       [{ x: 2110, z: 3447 }, { x: 2091, z: 3523 }],
     ],
@@ -449,10 +451,13 @@ export const ANGEBACKSTORP: RealStagePart[] = [
       [2238.4, 300.8, -24.1, 8],
       [2254.3, 288.7, -24.4, 8],
       [2270.1, 276.6, -24.3, 8],
-      [2286.0, 269.9, -24.2, 8],
-      [2298.7, 271.8, -23.8, 8],
-      [2307.8, 279.9, -22.8, 8],
-      [2313.9, 292.9, -22.2, 8],
+      [2285.9, 267.0, -23.9, 8],
+      [2300.4, 260.8, -23.3, 8],
+      [2304.5, 260.8, -23.0, 8],
+      [2308.3, 262.6, -22.7, 8],
+      [2311.0, 265.6, -22.4, 8],
+      [2312.3, 269.6, -22.3, 8],
+      [2313.8, 292.1, -22.2, 8],
       [2314.9, 312.9, -22.2, 8],
       [2317.0, 332.6, -21.7, 8],
       [2322.2, 351.6, -20.6, 8],
@@ -474,9 +479,11 @@ export const ANGEBACKSTORP: RealStagePart[] = [
       [2324.5, 613.2, -15.5, 8],
       [2310.1, 624.8, -15.3, 8],
       [2291.7, 630.8, -14.8, 8],
-      [2272.3, 634.4, -14.1, 8],
-      [2254.9, 641.4, -13.6, 8],
-      [2244.6, 655.3, -13.3, 8],
+      [2271.8, 634.7, -14.1, 8],
+      [2251.1, 640.3, -13.6, 8],
+      [2248.2, 642.3, -13.4, 8],
+      [2246.1, 645.2, -13.3, 8],
+      [2242.9, 656.9, -13.2, 8],
       [2243.0, 673.9, -13.0, 8],
       [2246.0, 693.6, -12.7, 8],
       [2250.0, 713.2, -12.3, 8],

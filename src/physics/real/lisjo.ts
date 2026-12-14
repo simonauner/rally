@@ -5,7 +5,7 @@
  * OpenStreetMap; it stays within 17 m of the line. Corners at junctions are smoothed. It is driven only whole, in a
  * long championship.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -189,8 +189,10 @@ export const LISJO: RealStagePart[] = [
       [2051.7, 2225.1, 31.8, 7],
       [2058.4, 2243.9, 31.1, 7],
       [2066.0, 2262.4, 30.8, 7],
-      [2076.7, 2278.4, 30.4, 7],
-      [2091.8, 2290.2, 29.9, 7],
+      [2075.1, 2280.4, 30.6, 8],
+      [2077.0, 2282.9, 30.4, 8],
+      [2079.5, 2284.7, 30.2, 8],
+      [2092.9, 2291.3, 29.8, 8],
       [2109.2, 2299.7, 29.5, 7],
       [2126.9, 2309.0, 29.3, 7],
       [2144.6, 2318.4, 29.2, 7],

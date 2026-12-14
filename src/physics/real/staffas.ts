@@ -4,7 +4,7 @@
  * (tulospalvelu.fi), routed over the road network in OpenStreetMap; it stays within 14 m of the line. Corners at
  * junctions are smoothed. It is driven only whole, in a long championship.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -353,9 +353,11 @@ export const STAFFAS: RealStagePart[] = [
       [1190.5, 831.6, -4.7, 7],
       [1209.4, 837.2, -5.0, 7],
       [1226.6, 846.6, -5.4, 7],
-      [1242.0, 859.1, -5.8, 7],
-      [1257.5, 867.9, -5.7, 7],
-      [1274.6, 866.2, -5.2, 7],
+      [1241.5, 858.5, -5.9, 7],
+      [1254.7, 870.1, -5.9, 8],
+      [1259.2, 872.0, -5.6, 8],
+      [1264.1, 871.5, -5.4, 8],
+      [1276.5, 865.9, -5.1, 8],
       [1292.9, 859.3, -5.1, 7],
       [1312.1, 854.7, -5.4, 7],
       [1331.6, 850.8, -5.8, 7],

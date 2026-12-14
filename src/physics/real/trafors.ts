@@ -5,7 +5,7 @@
  * network in OpenStreetMap; it can be off by ±50 m and take the wrong road where two roads run close
  * together. Corners at junctions are smoothed, and the gradient is capped at 12 %.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -238,9 +238,12 @@ export const TRAFORS: RealStagePart[] = [
       [-101.5, 770.7, 15.3, 8],
       [-99.2, 790.5, 15.3, 8],
       [-96.7, 810.4, 15.1, 8],
-      [-94.0, 829.2, 14.5, 8],
-      [-88.2, 845.4, 13.3, 7],
-      [-75.7, 858.4, 12.1, 7],
+      [-95.2, 826.4, 14.7, 8],
+      [-96.2, 834.9, 14.4, 8],
+      [-96.4, 838.6, 14.1, 8],
+      [-95.3, 842.0, 13.7, 8],
+      [-93.0, 844.8, 13.3, 8],
+      [-76.2, 858.1, 12.1, 7],
       [-58.5, 867.7, 11.6, 7],
       [-39.6, 873.7, 11.1, 7],
       [-20.2, 878.2, 10.5, 7],
@@ -360,7 +363,7 @@ export const TRAFORS: RealStagePart[] = [
       [1100.5, 2201.1, 13.4, 7],
     ],
     spurs: [
-      [{ x: -94, z: 829 }, { x: -112, z: 845 }, { x: -134, z: 845 }, { x: -152, z: 845 }, { x: -163, z: 846 }],
+      [{ x: -98, z: 841 }, { x: -134, z: 845 }, { x: -152, z: 845 }, { x: -167, z: 847 }, { x: -176, z: 849 }],
     ],
   },
 ];

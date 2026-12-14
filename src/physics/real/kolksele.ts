@@ -7,7 +7,7 @@
  * junctions are smoothed, the road is at least 8 m wide in tight corners, and the gradient is capped at
  * 12 %. Rally Sweden drives it on snow; here it is autumn gravel.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -417,9 +417,11 @@ export const KOLKSELE: RealStagePart[] = [
       [1585.8, -1510.3, 25.3, 7],
       [1605.4, -1514.3, 24.6, 7],
       [1624.5, -1519.8, 24.2, 7],
-      [1642.7, -1525.6, 23.8, 7],
-      [1660.4, -1526.2, 23.4, 7],
-      [1678.5, -1520.4, 22.7, 7],
+      [1639.5, -1526.1, 23.9, 8],
+      [1647.9, -1530.4, 23.7, 8],
+      [1652.6, -1531.5, 23.5, 8],
+      [1657.3, -1530.3, 23.3, 8],
+      [1677.8, -1520.8, 22.7, 7],
       [1697.1, -1513.1, 21.8, 7],
       [1715.9, -1506.3, 21.0, 7],
       [1734.8, -1499.7, 20.3, 7],
@@ -470,11 +472,13 @@ export const KOLKSELE: RealStagePart[] = [
       [2614.7, -1426.9, 23.0, 7],
       [2634.5, -1429.3, 23.1, 7],
       [2654.4, -1431.7, 23.1, 7],
-      [2674.2, -1434.2, 23.1, 7],
-      [2694.1, -1436.6, 23.4, 7],
-      [2711.5, -1441.3, 23.7, 7],
-      [2721.8, -1452.5, 24.1],
-      [2725.0, -1470.3, 24.5],
+      [2674.2, -1434.2, 23.2, 7],
+      [2694.4, -1436.7, 23.4, 7],
+      [2715.3, -1439.2, 23.7, 8],
+      [2719.7, -1440.9, 24.0, 8],
+      [2722.8, -1444.3, 24.1, 8],
+      [2724.1, -1448.9, 24.2, 8],
+      [2725.0, -1470.0, 24.5],
       [2726.5, -1490.3, 24.9],
       [2728.9, -1510.1, 25.5],
       [2733.1, -1529.5, 26.0],

@@ -4,7 +4,7 @@
  * towns and the road network in OpenStreetMap; it can be off by ±50 m and take the wrong road where two
  * roads run close together. Corners at junctions are smoothed, and the gradient is capped at 12 %.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -47,10 +47,12 @@ export const COLINS: RealStagePart[] = [
       [-493.9, 111.0, 33.0, 8],
       [-513.2, 116.3, 34.4, 8],
       [-532.4, 121.7, 36.1, 8],
-      [-551.7, 127.0, 37.5, 8],
-      [-570.1, 129.9, 38.6, 8],
-      [-585.8, 125.0, 39.6, 7],
-      [-598.5, 111.7, 40.7, 7],
+      [-552.7, 127.3, 37.6, 8],
+      [-574.8, 133.4, 38.6, 8],
+      [-578.8, 133.7, 39.1, 8],
+      [-582.6, 132.3, 39.3, 8],
+      [-585.6, 129.6, 39.7, 8],
+      [-598.2, 112.1, 40.7, 7],
       [-610.1, 95.4, 42.0, 7],
       [-621.8, 79.2, 43.2, 7],
       [-633.7, 63.1, 44.1, 7],
@@ -182,9 +184,12 @@ export const COLINS: RealStagePart[] = [
       [-1023.4, -2243.1, 4.3, 7],
       [-1026.0, -2262.8, 3.0, 7],
       [-1028.0, -2282.7, 1.6, 7],
-      [-1029.7, -2302.4, 0.3, 7],
-      [-1023.3, -2316.7, -0.5, 7],
-      [-1011.7, -2327.4, -0.3, 7],
+      [-1029.8, -2300.3, 0.4, 8],
+      [-1031.1, -2313.2, -0.4, 8],
+      [-1030.5, -2317.8, -0.7, 8],
+      [-1028.0, -2321.5, -0.9, 8],
+      [-1024.0, -2323.8, -0.8, 8],
+      [-1010.0, -2327.9, -0.3, 8],
       [-992.3, -2332.2, 0.7, 7],
       [-972.8, -2336.2, 2.0, 7],
       [-953.6, -2341.4, 3.4, 7],
@@ -454,9 +459,9 @@ export const COLINS: RealStagePart[] = [
       [1328.2, -3216.2, 0.5, 7],
       [1346.0, -3225.1, 0.5, 7],
       [1362.3, -3236.1, 0.5, 7],
-      [1371.0, -3251.0, 0.3, 7],
-      [1373.1, -3266.7, 0.4, 7],
-      [1366.2, -3282.2, 0.7, 7],
+      [1371.0, -3251.0, 0.3, 8],
+      [1373.1, -3266.7, 0.4, 8],
+      [1366.2, -3282.2, 0.7, 8],
       [1351.8, -3296.0, 1.3, 7],
       [1337.2, -3309.6, 1.8, 7],
       [1322.5, -3323.2, 1.7, 7],

@@ -5,7 +5,7 @@
  * stays within 8 m of the line. The tracking map gives the stage no name, so it is named after places on it. Corners
  * at junctions are smoothed, and the gradient is capped at 12 %. It is driven only whole, in a long championship.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -78,11 +78,14 @@ export const KNUTSBERG: RealStagePart[] = [
       [-509.4, 785.0, -1.7, 7],
       [-512.1, 804.5, -1.1, 7],
       [-517.8, 823.5, -0.6, 7],
-      [-524.8, 842.3, -0.1, 7],
-      [-532.2, 860.8, 0.0, 7],
-      [-541.5, 877.0, 0.1, 7],
-      [-555.5, 886.7, -0.1, 7],
-      [-574.0, 890.7, -0.8, 7],
+      [-524.8, 842.3, -0.2, 7],
+      [-532.4, 861.2, 0.0, 7],
+      [-540.1, 880.8, 0.2, 8],
+      [-541.9, 884.1, 0.4, 8],
+      [-544.8, 886.5, 0.4, 8],
+      [-548.4, 887.6, 0.3, 8],
+      [-557.7, 888.8, -0.1, 8],
+      [-574.0, 890.7, -0.9, 7],
       [-593.9, 892.7, -1.9, 7],
       [-613.8, 894.5, -3.0, 7],
       [-633.7, 896.3, -3.9, 7],
@@ -128,9 +131,13 @@ export const KNUTSBERG: RealStagePart[] = [
       [-1279.5, 1249.5, -8.7, 7],
       [-1288.9, 1267.2, -8.9, 7],
       [-1298.2, 1284.9, -9.0, 7],
-      [-1306.9, 1302.5, -9.0, 7],
-      [-1305.1, 1316.5, -8.8, 7],
-      [-1296.6, 1328.2, -8.6, 7],
+      [-1306.0, 1300.1, -9.0, 8],
+      [-1311.2, 1310.0, -8.9, 8],
+      [-1312.2, 1313.8, -8.8, 8],
+      [-1311.7, 1317.8, -8.8, 8],
+      [-1309.7, 1321.3, -8.7, 8],
+      [-1306.5, 1323.7, -8.7, 8],
+      [-1294.6, 1329.1, -8.6, 8],
       [-1278.5, 1336.6, -8.1, 7],
       [-1260.5, 1345.4, -7.3, 7],
       [-1242.7, 1354.5, -6.5, 7],

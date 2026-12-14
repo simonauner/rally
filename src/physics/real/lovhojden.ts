@@ -5,7 +5,7 @@
  * and take the wrong road where two roads run close together. Corners at junctions are smoothed, and the
  * gradient is capped at 12 %.
  * The road follows OpenStreetMap and the height the road surface in Lantmäteriet's laser scan, sampled
- * every 20 m with light smoothing.
+ * every 20 m with light smoothing; where the stage turns at a junction, every 5 m round the map's corner.
  * Each part has its origin at its start point: x west, z north, y height above the start, in metres.
  *
  * Road data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -159,12 +159,15 @@ export const LOVHOJDEN: RealStagePart[] = [
       [-2641.2, -209.6, 16.8, 7],
       [-2661.2, -208.0, 15.9, 7],
       [-2681.1, -206.5, 15.0, 7],
-      [-2701.1, -204.9, 14.2, 7],
-      [-2721.0, -203.4, 13.4, 7],
-      [-2740.7, -201.7, 13.0, 7],
-      [-2749.4, -193.8, 12.7, 8],
-      [-2751.5, -181.8, 12.7, 8],
-      [-2747.6, -162.9, 12.9, 8],
+      [-2701.1, -204.9, 14.1, 7],
+      [-2721.8, -203.3, 13.4, 7],
+      [-2744.1, -201.6, 12.9, 8],
+      [-2748.0, -200.5, 12.7, 8],
+      [-2751.1, -197.9, 12.6, 8],
+      [-2753.0, -194.3, 12.6, 8],
+      [-2753.3, -190.3, 12.6, 8],
+      [-2751.9, -186.5, 12.7, 8],
+      [-2748.1, -163.9, 12.8, 8],
       [-2748.4, -143.2, 12.9, 8],
       [-2751.4, -123.5, 12.8, 8],
       [-2754.8, -103.8, 12.3, 8],
