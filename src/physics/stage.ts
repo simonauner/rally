@@ -375,6 +375,8 @@ export class Stage extends World {
   /** Edge posts every 25 metres on both sides of the road, foot on the ground; s is the distance along the stage. */
   readonly poles: { x: number; z: number; y: number; s: number }[] = [];
   private grid = new Map<number, number[]>();
+  /** The grid with only every fourth road sample, which is all nearbyRoadY reads. */
+  private sparseGrid = new Map<number, number[]>();
   private hit: StageHit = { s: 0, d: 0, roadY: 0, width: 0, surface: 'gravel', side: 1 };
   readonly landmarks: Landmark[];
   /** The area per metre and side (index into landmarks, -1 = forest): [left, right]. */
@@ -459,6 +461,10 @@ export class Stage extends World {
       let list = this.grid.get(key);
       if (!list) this.grid.set(key, (list = []));
       list.push(i);
+      if (i % 4) continue;
+      let sparse = this.sparseGrid.get(key);
+      if (!sparse) this.sparseGrid.set(key, (sparse = []));
+      sparse.push(i);
     }
     // The map's junction can lie off the game's road, where the pipeline rounded the corner: such a crossing road
     // starts from the nearest point of the road's centre line, so it always meets the road.
@@ -625,10 +631,14 @@ export class Stage extends World {
     let weight = 0;
     for (let i = cx - r; i <= cx + r; i++) {
       for (let j = cz - r; j <= cz + r; j++) {
-        for (const k of this.grid.get(this.key(i, j)) ?? []) {
-          if (k % 4) continue;
-          const dk = Math.hypot(this.xs[k]! - x, this.zs[k]! - z);
-          if (dk > reach) continue;
+        const list = this.sparseGrid.get(this.key(i, j));
+        if (!list) continue;
+        for (const k of list) {
+          const dx = this.xs[k]! - x;
+          const dz = this.zs[k]! - z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 > reach * reach) continue;
+          const dk = Math.sqrt(d2);
           const w = Math.exp(-(((dk - d) / sigma) ** 2) / 2);
           sum += w * this.ys[k]!;
           weight += w;
