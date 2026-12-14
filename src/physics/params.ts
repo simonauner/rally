@@ -66,6 +66,8 @@ export interface CarParams {
   protection?: { ground?: number; wheels?: number };
   /** A light bar on the roof (a career part); it shines while the roof is whole, so a front hit doesn't put it out. */
   lightBar?: boolean;
+  /** A wing over the rear window (a career part): the car's 'roofwing' part is put on. Its downforce is `aero.rearClA`. */
+  roofWing?: boolean;
   /**
    * A freer exhaust (career parts), for the sound and the model only: `loud` adds up over the parts (0 is the
    * factory exhaust, ~1 a full system), and `tip` is the tailpipe a new exhaust system ends in.
