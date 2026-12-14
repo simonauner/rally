@@ -72,7 +72,7 @@ export async function makeStage(o: MakeOptions, say: (what: string, pct?: number
   say(t('Bokar dagens sträcka…', "Booking the day's stage…"));
   const pass = await ticket(box);
   const urls = dataUrls(pass.ticket);
-  const { sm, lls } = centreLine(route);
+  const { sm, lls } = centreLine(route, o.ways);
 
   let lidar = false;
   let raw: (number | null)[] = [];
@@ -121,8 +121,13 @@ export async function makeStage(o: MakeOptions, say: (what: string, pct?: number
   }
 
   const r1 = (v: number) => Math.round(v * 10) / 10;
-  // x west, z north, from the start; at least 8 m wide in tight corners, as at a junction.
-  const road = sm.map(([e, n], i): [number, number, number, number] => [r1(-e), r1(n), r1(ys[i]!), Math.max(widths[i]!, [i - 1, i, i + 1].some((j) => sharpAt(sm, j)) ? 8 : 6)]);
+  // x west, z north, from the start; at least 8 m wide in tight corners, as at a junction, and 20 m either side of one
+  // (past a junction corner's close points too, where the car comes out of it).
+  const d = [0];
+  for (let i = 1; i < sm.length; i++) d.push(d[i - 1]! + Math.hypot(sm[i]![0] - sm[i - 1]![0], sm[i]![1] - sm[i - 1]![1]));
+  const sharp = sm.map((_, i) => sharpAt(sm, i));
+  const wide = (i: number) => sharp.some((v, j) => v && Math.abs(d[j]! - d[i]!) <= 20.001);
+  const road = sm.map(([e, n], i): [number, number, number, number] => [r1(-e), r1(n), r1(ys[i]!), Math.max(widths[i]!, wide(i) ? 8 : 6)]);
   const spursXZ = spurs.map((sp) => sp.map(([e, n]) => ({ x: Math.round(-e), z: Math.round(n) })));
   // The real houses (the landmarks' buildings) and the roads on from the crossing roads; without them the farms get
   // made-up houses as before.

@@ -168,16 +168,38 @@ function segDist(q: [number, number], A: [number, number], B: [number, number]) 
   return Math.hypot(A[0] + vx * t - q[0], A[1] + vy * t - q[1]);
 }
 
-/** The point every STEP m. */
+/** The most a point lies from the next (m). */
 const STEP = 20;
-/** The tightest radius (m) a corner at a junction is smoothed to, about 15 m in the end. */
+/** The tightest radius (m) a corner away from a junction's own corner is smoothed to, about 15 m in the end. */
 const MIN_R = 30;
+/**
+ * Where the stage turns at a junction it keeps the map's corner, as a junction looks: an arc of this centre line radius
+ * (m) at the junction, instead of the bend MIN_R would spread over some 60 m beside it.
+ */
+const JUNCTION_R = 10;
+/**
+ * How far either side of the junction its corner may reach (m). A sharper turn (over about 143°) is a hairpin rather
+ * than a corner at a junction, and is eased like any other.
+ */
+const JUNCTION_REACH = 30;
+/** The least turn (rad) at a junction, measured 15 m either side, that gets a corner of its own. */
+const JUNCTION_TURN = 0.5;
+/** The spacing of the points along a junction corner (m), and the least gap to the next of the STEP m points. */
+const ARC_STEP = 5;
+const ARC_CLEAR = 5;
 
 /** The direction change at point i of a polyline (rad). */
 function turn(p: [number, number][], i: number) {
   const a = p[i - 1]!, b = p[i]!, c = p[i + 1]!;
   const h1 = Math.atan2(b[1] - a[1], b[0] - a[0]), h2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
   return Math.abs(Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1)));
+}
+
+/** The radius (m) the polyline turns with at point i: its two segments' mean length over the turn. */
+function radiusAt(p: [number, number][], i: number) {
+  const ang = turn(p, i);
+  const len = (Math.hypot(p[i]![0] - p[i - 1]![0], p[i]![1] - p[i - 1]![1]) + Math.hypot(p[i + 1]![0] - p[i]![0], p[i + 1]![1] - p[i]![1])) / 2;
+  return ang > 1e-6 ? len / ang : Infinity;
 }
 
 /** Distances along a polyline. */
@@ -187,8 +209,12 @@ function along(P: [number, number][]) {
   return s;
 }
 
-/** The centre line every STEP m in metres east and north of the start, smoothed, and with corners at junctions eased. */
-export function centreLine(route: Route): { sm: [number, number][]; lls: LatLon[]; total: number } {
+/**
+ * The centre line in metres east and north of the start, a point every STEP m, smoothed. Where the route turns
+ * at a junction (a node with more than two roads, in `ways`), the corner is an arc of JUNCTION_R through the junction's
+ * mouth with a point every ARC_STEP m, kept as it is; elsewhere tight corners are eased to MIN_R.
+ */
+export function centreLine(route: Route, ways: OsmWay[]): { sm: [number, number][]; lls: LatLon[]; total: number } {
   const f = frame(route.points[0]!);
   const P = route.points.map(f.m);
   const s = along(P);
@@ -200,20 +226,58 @@ export function centreLine(route: Route): { sm: [number, number][]; lls: LatLon[
     const t = (d - s[i]!) / (s[i + 1]! - s[i]! || 1);
     return [P[i]![0] + (P[i + 1]![0] - P[i]![0]) * t, P[i]![1] + (P[i + 1]![1] - P[i]![1]) * t];
   };
-  const full: [number, number][] = [];
-  for (let d = 0; d <= Math.floor(total); d += STEP) full.push(at(d));
+  // The roads at each node: a junction has more than two neighbours.
+  const near = new Map<number, Set<number>>();
+  for (const w of ways) {
+    if (!ROAD_COST[typeOf(w)]) continue;
+    w.nodes.forEach((id, k) => {
+      if (!near.has(id)) near.set(id, new Set());
+      for (const j of [k - 1, k + 1]) if (j >= 0 && j < w.nodes.length) near.get(id)!.add(w.nodes[j]!);
+    });
+  }
+  // The points every STEP m from the start, as on a stage without junction corners; each corner replaces those around it.
+  let pts = Array.from({ length: Math.floor(total / STEP) + 1 }, (_, k) => ({ p: at(k * STEP), d: k * STEP, fixed: false }));
+  let end = 0;
+  route.nodes.forEach((id, i) => {
+    if ((near.get(id)?.size ?? 0) < 3) return;
+    const node = P[i]!, pin = at(s[i]! - 15), pout = at(s[i]! + 15);
+    const u = [node[0] - pin[0], node[1] - pin[1]], v = [pout[0] - node[0], pout[1] - node[1]];
+    const [lu, lv] = [Math.hypot(u[0]!, u[1]!), Math.hypot(v[0]!, v[1]!)];
+    if (lu < 1 || lv < 1) return;
+    const [ux, uz, vx, vz] = [u[0]! / lu, u[1]! / lu, v[0]! / lv, v[1]! / lv];
+    const cross = ux * vz - uz * vx;
+    const ang = Math.atan2(Math.abs(cross), ux * vx + uz * vz);
+    if (ang < JUNCTION_TURN) return;
+    const T = JUNCTION_R * Math.tan(ang / 2);
+    if (T > JUNCTION_REACH || s[i]! - T < end + STEP || s[i]! + T > pts.at(-1)!.d - STEP) return;
+    // The arc from T before the junction to T after it, turning towards the side the road goes.
+    const R = JUNCTION_R, side = Math.sign(cross);
+    const A: [number, number] = [node[0] - ux * T, node[1] - uz * T];
+    const C = [A[0] - uz * R * side, A[1] + ux * R * side];
+    const [dx, dz] = [A[0] - C[0]!, A[1] - C[1]!];
+    const m = Math.max(2, Math.ceil((R * ang) / ARC_STEP));
+    const arc = Array.from({ length: m + 1 }, (_, k) => {
+      const phi = (side * ang * k) / m;
+      const p: [number, number] = [C[0]! + dx * Math.cos(phi) - dz * Math.sin(phi), C[1]! + dx * Math.sin(phi) + dz * Math.cos(phi)];
+      return { p, d: s[i]! - T + (2 * T * k) / m, fixed: true };
+    });
+    pts = [...pts.filter((q) => q.d < s[i]! - T - ARC_CLEAR || q.d > s[i]! + T + ARC_CLEAR), ...arc].sort((a, b) => a.d - b.d);
+    end = s[i]! + T;
+  });
+  const full = pts.map((q) => q.p), fixed = pts.map((q) => q.fixed);
   const sm = full.map((p, i): [number, number] =>
-    i === 0 || i === full.length - 1 ? p : [(full[i - 1]![0] + 2 * p[0] + full[i + 1]![0]) / 4, (full[i - 1]![1] + 2 * p[1] + full[i + 1]![1]) / 4],
+    i === 0 || i === full.length - 1 || fixed[i] ? p : [(full[i - 1]![0] + 2 * p[0] + full[i + 1]![0]) / 4, (full[i - 1]![1] + 2 * p[1] + full[i + 1]![1]) / 4],
   );
   for (let it = 0; it < 200; it++) {
     let changed = false;
     for (let i = 1; i < sm.length - 1; i++) {
-      const ang = turn(sm, i);
-      if (ang > 1e-6 && STEP / ang < MIN_R) {
-        const a = sm[i - 1]!, b = sm[i]!, c = sm[i + 1]!;
-        sm[i] = [0.5 * b[0] + 0.25 * (a[0] + c[0]), 0.5 * b[1] + 0.25 * (a[1] + c[1])];
-        changed = true;
-      }
+      // A point beside a junction corner keeps its place: its bend is the corner's, which stays as it is.
+      // Points STEP m apart here, so the radius is measured on STEP: on the points' own spacing a hairpin's points
+      // would draw closer as they are eased and never settle.
+      if (fixed[i - 1] || fixed[i] || fixed[i + 1] || STEP / turn(sm, i) >= MIN_R) continue;
+      const a = sm[i - 1]!, b = sm[i]!, c = sm[i + 1]!;
+      sm[i] = [0.5 * b[0] + 0.25 * (a[0] + c[0]), 0.5 * b[1] + 0.25 * (a[1] + c[1])];
+      changed = true;
     }
     if (!changed) break;
   }
@@ -612,7 +676,5 @@ export function roadHeights(EN: [number, number][], ground: (E: number, N: numbe
 
 /** Whether the centre line turns tighter than about a 30 m radius at point i, where the road is widened. */
 export function sharpAt(sm: [number, number][], i: number): boolean {
-  if (i <= 0 || i >= sm.length - 1) return false;
-  const ang = turn(sm, i);
-  return ang > 1e-6 && STEP / ang < 30;
+  return i > 0 && i < sm.length - 1 && radiusAt(sm, i) < 30;
 }

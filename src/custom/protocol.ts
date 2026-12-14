@@ -21,7 +21,7 @@ export interface CustomStage {
   /** Where the stage starts and finishes on Earth. */
   start: LatLon;
   finish: LatLon;
-  /** The centre line every 20 m: [x west, z north, y height above the start, width], in metres from the start. */
+  /** The centre line, a point at most every 20 m (5 m round a junction's corner): [x west, z north, y height above the start, width], in metres from the start. */
   road: [number, number, number, number][];
   /** One letter per road point: a tarmac, g gravel (snow in winter). */
   surfaces: string;
@@ -67,10 +67,10 @@ export const STAGE_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .,'’()&–-]{0,39}$/u;
 /** The shortest and longest own stage (m along the road), checked when built and again by the server. */
 export const MIN_LENGTH = 1000;
 export const MAX_LENGTH = 10000;
-/** The points' spacing (m): 20 m, and a little less where the corners were eased. */
+/** The points' spacing (m): at most 20 m, 5 m round a junction's corner, and a little less where the corners were eased. */
 const MAX_SPACING = 25;
-/** Limits that no stage from the builder reaches. */
-const MAX_POINTS = Math.ceil(MAX_LENGTH / 20) + 2;
+/** Limits that no stage from the builder reaches: a point every 20 m, and a few more round each junction it turns at. */
+const MAX_POINTS = Math.ceil(MAX_LENGTH / 20) + 302;
 const MAX_SPURS = 400;
 const MAX_LANDMARKS = 800;
 const MAX_HOUSES = 2500;

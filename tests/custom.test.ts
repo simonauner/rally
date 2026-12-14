@@ -44,7 +44,7 @@ check('the route takes the forest track, not the main road', route.nodes.length 
 check('no road near a click', findRoute(ways, ll(5000, 0), ll(0, 3000)) === 'no-road-start' && findRoute(ways, ll(0, 0), ll(5000, 0)) === 'no-road-finish', 'start and finish 5 km from any road');
 check('unconnected roads give no route', findRoute([ways[0]!, way(9, [300, 301], [ll(2000, 0), ll(2000, 500)], { highway: 'track' })], ll(0, 0), ll(2000, 400)) === 'no-route', 'two separate tracks');
 
-const { sm, lls, total } = centreLine(route);
+const { sm, lls, total } = centreLine(route, ways);
 const spacing = sm.slice(1).map((p, i) => Math.hypot(p[0] - sm[i]![0], p[1] - sm[i]![1]));
 check('the centre line has a point every 20 m', sm.length === Math.floor(total / 20) + 1 && Math.max(...spacing) < 20.5 && Math.min(...spacing) > 15, `${sm.length} points, spacing ${Math.min(...spacing).toFixed(1)}–${Math.max(...spacing).toFixed(1)} m`);
 
@@ -188,6 +188,71 @@ run(car, 400, (t, c) => {
   return { ...idle, steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(err), Math.cos(err)) * 4)), throttle: c.forwardSpeed < 16 ? 1 : 0, brake: c.forwardSpeed > 18 ? 0.6 : 0 };
 });
 check('a driver reaches the finish on the road', time > 100 && time < 400 && maxOver < 1.5, `${time.toFixed(1)} s, at most ${maxOver.toFixed(2)} m past the edge`);
+
+// A junction the route turns at: north 600 m on a track to a crossroads, then east 600 m, with the track going on north
+// and another going off west. The stage keeps the map's corner, the road straight on is closed with bales, and a
+// driver gets round.
+const jll = (e: number, n: number) => ll(5000 + e, n);
+const jIds = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
+const jWays: OsmWay[] = [
+  way(20, [...jIds(1000, 30), 2000], [...Array.from({ length: 30 }, (_, i) => jll(0, i * 20)), jll(0, 600)], { highway: 'track' }),
+  way(21, [2000, ...jIds(1100, 30)], [jll(0, 600), ...Array.from({ length: 30 }, (_, i) => jll((i + 1) * 20, 600))], { highway: 'track' }),
+  way(22, [2000, ...jIds(1200, 10)], [jll(0, 600), ...Array.from({ length: 10 }, (_, i) => jll(0, 600 + (i + 1) * 20))], { highway: 'track' }),
+  way(23, [2000, ...jIds(1300, 10)], [jll(0, 600), ...Array.from({ length: 10 }, (_, i) => jll(-(i + 1) * 20, 600))], { highway: 'track' }),
+];
+const jRoute = findRoute(jWays, jll(0, -5), jll(605, 600));
+if (typeof jRoute === 'string') throw new Error(jRoute);
+const jLine = centreLine(jRoute, jWays);
+const jf = frame(jRoute.points[0]!);
+const jNode = jf.m(jll(0, 600));
+const jSeg = (q: [number, number], a: [number, number], b: [number, number]) => {
+  const [vx, vz] = [b[0] - a[0], b[1] - a[1]];
+  const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vz) / (vx * vx + vz * vz || 1)));
+  return Math.hypot(a[0] + vx * t - q[0], a[1] + vz * t - q[1]);
+};
+const jMiss = Math.min(...jLine.sm.slice(1).map((p, i) => jSeg(jNode, jLine.sm[i]!, p)));
+check('the stage turns at the junction itself', jMiss > 3 && jMiss < 5, `the centre line passes ${jMiss.toFixed(1)} m inside the junction (a 10 m arc: 4.1 m)`);
+const jSpurs = spursOf(jRoute, jLine.sm, jWays);
+const jRaw = jLine.sm.map(() => 0);
+const jStage: CustomStage = {
+  ...stage,
+  start: jRoute.points[0]!,
+  finish: jRoute.points.at(-1)!,
+  road: jLine.sm.map(([e, nn], i) => [Math.round(-e * 10) / 10, Math.round(nn * 10) / 10, profile(jRaw, jLine.sm, false)[i]!, [i - 1, i, i + 1].some((j) => sharpAt(jLine.sm, j)) ? 8 : 6]),
+  surfaces: 'g'.repeat(jLine.sm.length),
+  spurs: jSpurs.map((sp) => sp.map(([e, nn]) => ({ x: Math.round(-e), z: Math.round(nn) }))),
+  landmarks: [],
+  houses: undefined,
+  roads: undefined,
+};
+const jParsed = parseCustomStage(JSON.parse(JSON.stringify(jStage)));
+const jCourse = new Stage(toStageDef(jParsed!, 'abcdefgh24'));
+const jGame = { x: -jNode[0], z: jNode[1] };
+const jBarriers = jCourse.barriers.map((b) => Math.hypot(b.x - jGame.x, b.z - jGame.z));
+const jBales = jCourse.props.filter((p) => p.kind === 'bale' && Math.hypot(p.x - jGame.x, p.z - jGame.z) < 15);
+const jAhead = jBales.every((p) => p.z > jGame.z);
+check(
+  'the roads off it are closed at the junction, straight on with bales too',
+  !!jParsed && jSpurs.length === 2 && jBarriers.every((d) => d < 10) && jBales.length >= 4 && jAhead,
+  `${jSpurs.length} spurs, barriers ${jBarriers.map((d) => d.toFixed(1)).join(' and ')} m from the junction, ${jBales.length} bales${jAhead ? ' on the road north' : ''}`,
+);
+const jCar = makeCar(jCourse, 'gravel');
+const jp0 = jCourse.poseAt(START_S - 8);
+jCar.reset(jp0.x, jp0.z, jp0.heading, 0);
+let jTime = NaN, jOver = 0;
+run(jCar, 300, (t, c) => {
+  const hit = jCourse.project(c.pos.x, c.pos.z);
+  if (Number.isNaN(jTime) && hit.s >= jCourse.finish) jTime = t;
+  if (!Number.isNaN(jTime)) return { ...idle, brake: 1 };
+  jOver = Math.max(jOver, hit.d - hit.width / 2);
+  const look = jCourse.poseAt(hit.s + 4 + c.speed * 0.4);
+  const fw = new Vector3(0, 0, 1).applyQuaternion(c.quat);
+  const err = Math.atan2(look.x - c.pos.x, look.z - c.pos.z) - Math.atan2(fw.x, fw.z);
+  // A junction is taken at about 30 km/h.
+  const slow = Math.abs(hit.s - jCourse.project(jGame.x, jGame.z).s) < 60 ? 8 : 16;
+  return { ...idle, steer: Math.max(-1, Math.min(1, Math.atan2(Math.sin(err), Math.cos(err)) * 4)), throttle: c.forwardSpeed < slow ? 1 : 0, brake: c.forwardSpeed > slow + 1.5 ? 0.6 : 0 };
+});
+check('a driver gets round the junction', jTime > 40 && jTime < 300 && jOver < 1.5, `${jTime.toFixed(1)} s, at most ${jOver.toFixed(2)} m past the edge`);
 
 // --- the ground beside the road, from a terrain model: a hillside falling to the east with waves along it ---
 const [E0, N0] = sweref(origin.lat, origin.lon);
