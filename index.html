@@ -210,6 +210,11 @@
       #menu .title-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
       #menu .title-row > button { flex: none; }
       #menu .title-row > button:focus-visible { outline: none; }
+      /* The keys that work in the menu, under its choices; touch screens have none. */
+      #menu .keyhint { margin-top: 10px; padding: 0 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--text); -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+      #menu .keyhint .kbd { -webkit-text-stroke: 0; background: #000000b3; }
+      #menu.side .panels > .keyhint { flex: 0 0 100%; box-sizing: border-box; padding-left: max(6px, calc(100% - 930px)); }
+      @media (pointer: coarse) { #menu .keyhint { display: none; } }
       /* A heading among the choices (MenuItem.heading): the shape of a button, with its choices in a row under it. */
       #menu .step { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin: 12px 0 0; padding: 10px 14px; font-size: var(--fs-m); font-weight: 800; background: var(--card); border-bottom: 3px solid var(--pick); transform: var(--skew); }
       #menu .step:first-child { margin-top: 0; }

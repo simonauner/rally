@@ -211,6 +211,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     leaving = { panels: boot, back: false, at: performance.now(), title: '' };
   }
   el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair'].filter(Boolean).join(' ');
+  // The keys that work here, under the choices; Esc only where it goes back.
+  const keyHint = `<div class="keyhint">${kbdHtml(['ArrowUp', 'ArrowDown'])} ${t('välj', 'choose')} · ${kbdHtml(['Enter'])} ${t('ta', 'pick')}${opts.cancel !== undefined ? ` · ${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}` : ''}</div>`;
   // In a list of pictures, long enough to scroll, the way back sits beside the heading instead of at the end (see .title-row in index.html).
   const last = opts.items.length - 1;
   const backUp = opts.items.some((it) => it.image) && !opts.itemsInAside && !opts.itemsBelow && opts.cancel !== undefined && opts.items[last]?.value === opts.cancel;
@@ -220,7 +222,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   };
   const items = `<div class="items">${opts.items
     .map((it, i) => (backUp && i === last ? '' : row(it, i)))
-    .join('')}</div>`;
+    .join('')}</div>${keyHint}`;
   const panels = `${opts.heading ? `<div class="heading">${opts.heading}</div>` : ''}
     <div class="panel">
       ${backUp ? `<div class="title-row"><h1>${opts.title}</h1>${row(opts.items[last]!, last)}</div>` : `<h1>${opts.title}</h1>`}
