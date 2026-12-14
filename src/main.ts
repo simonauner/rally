@@ -383,7 +383,7 @@ async function main() {
         left: newsHtml(),
       });
       if (choice === 'settings') await showSettings(true);
-      if (choice === 'controls') await showControls(true);
+      if (choice === 'controls') await showControls();
       if (choice === 'account') await showAccount();
     }
     if (choice === 'weekly') {
@@ -1057,7 +1057,7 @@ async function main() {
         continue;
       }
       if (c === 'controls') {
-        await showControls(false);
+        await showControls();
         continue;
       }
       if (c === 'menu') return goToMainMenu();

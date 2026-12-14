@@ -337,18 +337,19 @@
       #menu .keytable td.keys { width: 100%; }
       #menu .keytable td.keys > .kbd + .kbd { margin-left: 4px; }
       #menu .keytable td.act { padding-right: 0; white-space: nowrap; text-align: right; }
-      #menu .keybinds button.small { display: inline-flex; transform: none; font-size: var(--fs-xs); font-weight: 600; padding: 4px 10px; border: 1px solid #fff4; border-radius: 4px; background: #ffffff10; color: var(--text); }
+      /* Slanted like the menu's rows, with the pick colour as a thin edge when pointed at. */
+      #menu .keybinds button.small { display: inline-flex; font-size: var(--fs-xs); font-weight: 600; padding: 4px 12px; border: 1px solid #fff4; background: #ffffff10; color: var(--text); }
       #menu .keybinds button.small + button.small { margin-left: 6px; }
-      #menu .keybinds button.small:hover:not(:disabled), #menu .keybinds button.small:focus-visible { background: #ffffff26; outline: none; border-color: #fff9; }
+      #menu .keybinds button.small:hover:not(:disabled), #menu .keybinds button.small:focus-visible { background: #ffffff26; outline: none; border-color: var(--pick); }
       #menu .keybinds button.small.primary { background: var(--pick); border-color: var(--pick); color: #111; }
       #menu .keybinds button.small.primary:hover:not(:disabled) { background: #ffd34d; }
       #menu .keybinds button.small:disabled { opacity: 0.4; cursor: default; }
-      #menu .keybinds button.small > * { transform: none; }
       #menu .kbd-input { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 30px; box-sizing: border-box; padding: 4px 8px; border: 1px solid #fff4; border-radius: 4px; background: #ffffff0d; cursor: text; outline: none; }
       #menu .kbd-input.recording { border-color: var(--pick); box-shadow: 0 0 0 2px #f2c23040; }
       #menu .kbd-input .hint { font-size: var(--fs-xs); color: var(--text-secondary); }
-      /* The gamepad buttons beside the keys: only as wide as they need, so both fit on a laptop. */
-      #menu .panel.aside:has(> .body > .keytable) { width: auto; }
+      /* The gamepad's buttons beside the keys: only as wide as they need; the panel as wide as the table. */
+      #menu .keytable td.keys.pad { width: auto; white-space: nowrap; }
+      #menu.side .panel:has(> .body > .keybinds) { width: auto; }
       #menu .keybinds-foot { margin-top: 10px; text-align: right; }
       #menu .map { display: block; width: 100%; max-height: 40vh; margin-top: 10px; }
       #menu .stagemap .credit { margin-top: 8px; font-size: var(--fs-xs); line-height: 1.4; color: var(--text-secondary); }
