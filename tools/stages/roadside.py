@@ -184,9 +184,15 @@ def fit_parts(name, parts_by_name):
     for pn, a, b in cfg['parts']:
         if pn not in parts_by_name: print(name, pn, 'not in src/physics/real', file=sys.stderr); continue
         road, spurs = parts_by_name[pn]
-        # Fit the route onto the part's road: first by distance along it (a point every 20 m from `a`), then twice
-        # more by nearest points. The game's x is west, so the route's east is flipped first.
-        src = [at(a + 20 * k) for k in range(len(road))]
+        # Fit the route onto the part's road: first by distance along it from `a`, then twice more by nearest points.
+        # The points are 20 m apart along the route (a little less on the smoothed road), but closer round a corner at a
+        # junction (an arc of points under 8 m apart): there, and on the step to and from it, their own spacing counts.
+        # The game's x is west, so the route's east is flipped first.
+        seg = [math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(road, road[1:])]
+        arc = [any(0 <= j < len(seg) and seg[j] < 8 for j in (k - 1, k)) for k in range(len(road))]
+        along = [0.0]
+        for k, d in enumerate(seg): along.append(along[-1] + (d if arc[k] or arc[k + 1] else 20))
+        src = [at(a + d) for d in along]
         flip = [(-e, n) for e, n in src]
         apply = lambda T, p: (T[0] * -p[0] - T[1] * p[1] + T[2], T[1] * -p[0] + T[0] * p[1] + T[3])
         T = similarity(flip, road)
@@ -214,8 +220,8 @@ def fit_parts(name, parts_by_name):
             u, v, q = x - T[2], z - T[3], T[0] ** 2 + T[1] ** 2
             e, n = -(T[0] * u + T[1] * v) / q, (-T[1] * u + T[0] * v) / q
             return LAT0 + n / KY, LON0 + e / KX
-        def report(what, name=name, pn=pn, a=a, road=road, G=G, roadN=roadN, err=err, scale=scale):
-            after = max(roadN(*G((LAT0 + q[1] / KY, LON0 + q[0] / KX)), 40)[0] for q in [at(a + 20 * k) for k in range(len(road))])
+        def report(what, name=name, pn=pn, G=G, roadN=roadN, err=err, scale=scale, src=src):
+            after = max(roadN(*G((LAT0 + q[1] / KY, LON0 + q[0] / KX)), 40)[0] for q in src)
             print(name, pn, f'fit {err:.1f} m, {after:.1f} m locally, scale {scale:.4f}', what, file=sys.stderr)
         yield dict(pn=pn, road=road, spurs=spurs, G=G, back=back, roadN=roadN, stageN=stageN, route=route, report=report)
 
