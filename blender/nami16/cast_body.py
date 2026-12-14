@@ -934,6 +934,55 @@ EXHAUST = (-0.43, -0.228)
 put('exhaust', 'dark', *box((-0.60, -0.26), (1.54, 1.76), (-0.262, -0.195), top=True))
 for colour, radius, start, end in (('chrome', 0.028, -1.74, -1.965), ('black', 0.02, -1.94, -1.967)):
     put('exhaust', colour, *rod(blender((EXHAUST[0], EXHAUST[1], start))[0], blender((EXHAUST[0], EXHAUST[1], end))[0], radius, 8))
+# The boot lid wing (asked for 2026-12-14), the loose part 'roofwing', which the game puts only on a car that has
+# bought it: a blade in the paint after the Hoshi's, low over the boot lid's rear half and swept forwards towards its
+# tips as the lid's rear edge is, on two legs that flare out onto the lid a third of the way in from each side. Its
+# tips stand free. Plain shapes laid out after the Hoshi's model: the source has none.
+# The blade's section, the Hoshi's own in the middle of its blade, simplified (back from the leading edge, up from
+# its lowest point, round from the leading edge under the blade and back over it): a plank 3 cm thick with a round
+# nose, its trailing edge turned up and cut off blunt.
+SECTION = np.array(((0.0, 0.0127), (0.009, 0.0083), (0.03, 0.0061), (0.063, 0.0034), (0.105, 0.0004), (0.126, 0.0),
+                    (0.146, 0.006), (0.1555, 0.0115), (0.1623, 0.0195), (0.1582, 0.0284), (0.137, 0.0308),
+                    (0.105, 0.0286), (0.063, 0.0241), (0.03, 0.020), (0.0096, 0.0164)))
+LEADING, UNDERSIDE, HALF = -1.70, 0.455, 0.54  # the full section out past the tail lamps' middles (x = 0.51)
+
+
+def on_lid(x, z):
+    """The body's height at a place seen from above."""
+    return tree.ray_cast(Vector((x, -z, 3)), Vector((0, 0, -1)))[0].z
+
+
+def blade(x):
+    """The blade's leading edge and its lowest point at x: forwards and a little down towards its tips."""
+    return LEADING + 0.04 * (x / HALF) ** 2, UNDERSIDE - 0.012 * (x / HALF) ** 4
+
+
+def ring(x, scale=1.0):
+    """The blade's section at x, drawn in by `scale` round its middle (to round off a tip)."""
+    lead, low = blade(x)
+    s = SECTION * scale + (1 - scale) * SECTION.mean(axis=0)
+    return [(x, low + y, lead - z) for z, y in s]
+
+
+rings = [ring(x, scale) for x, scale in ((HALF, 0.7), (HALF - 0.005, 0.9), (HALF - 0.02, 1), (0.42, 1), (0.30, 1), (0.15, 1), (0, 1))]
+rings += [[(-x, y, z) for x, y, z in r] for r in rings[-2::-1]]
+points, bands, ends = skinned(blender(np.vstack(rings)).reshape(len(rings), -1, 3))
+n, last = len(SECTION), len(rings) - 1
+put('roofwing', 'paint', points, [f for band in bands for f in band] + ends,
+    [(j, (j + 1) % n) for j in range(n)] + [(last * n + j, last * n + (j + 1) % n) for j in range(n)]
+    + [(k * n + j, (k + 1) * n + j) for k in range(last) for j in (7, 9)])  # sharp: its tips' outlines, its blunt trailing edge
+for side in (1, -1):
+    # A leg: a fin 14 by 3 cm on the lid, 5 mm into it, narrowing to 11 by 2 cm 4 mm into the blade's underside.
+    x = side * 0.30
+    lead, low = blade(x)
+    under = SECTION[:7]  # the underside, from the leading edge back to its lowest point and on up
+    foot = [(x + dx, on_lid(x + dx, lead - s) - 0.005, lead - s) for dx, s in
+            ((-0.015, 0.005), (0.015, 0.005), (0.015, 0.145), (-0.015, 0.145))]
+    top = [(x + dx, low + np.interp(s, under[:, 0], under[:, 1]) + 0.004, lead - s) for dx, s in
+           ((-0.01, 0.02), (0.01, 0.02), (0.01, 0.13), (-0.01, 0.13))]
+    points, bands, ends = skinned(blender(np.vstack([foot, top])).reshape(2, 4, 3))
+    put('roofwing', 'paint', points, [f for band in bands for f in band] + ends,
+        [(j, (j + 1) % 4) for j in range(4)] + [(j, 4 + j) for j in range(4)])
 
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([q for q, _ in kept]),
@@ -950,7 +999,7 @@ for name, middle in (('wheel', WHEEL), ('exhaust', (EXHAUST[0], -0.23, -1.75))):
     part.data.transform(Matrix.Translation(-at))
     part.location = at
 for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinker_L', 'blinker_R', 'wipers',
-             'mirror_L', 'mirror_R', 'plate_rear'):
+             'mirror_L', 'mirror_R', 'plate_rear', 'roofwing'):
     part = bpy.data.objects[name]
     co = np.array([v.co for v in part.data.vertices])
     at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
