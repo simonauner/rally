@@ -136,26 +136,30 @@ for (const m of CARS) {
   check('four-wheel drive: quickest off the line', s.zeroTo100 < carSpecs(kvarn240Turbo()).zeroTo100 - 2 && Math.abs(s.zeroTo100 - fixed.zeroTo100) < 1, `0–100 ${s.zeroTo100.toFixed(1)} s (fixed split ${fixed.zeroTo100.toFixed(1)} s)`);
 }
 
-// 2c. The Ljung's roof wing presses the rear axle down at speed (0.5 × 1.2 × 0.2 × v², 93 N at 100 km/h), leaves the
-// front axle alone and costs a little top speed.
+// 2c. A wing presses the rear axle down at speed and leaves the front axle alone: the mean load per axle [front,
+// rear] over five seconds at 100 km/h.
+const axleLoads = (p: CarParams, wingLost = false) => {
+  const car = new Car(p, new FlatWorld('asphalt'));
+  car.wingLost = wingLost;
+  const fz = [0, 0];
+  let n = 0;
+  run(car, 30, () => ({ ...idle, throttle: Math.min(1, Math.max(0, (100 / 3.6 - car.forwardSpeed) * 2)) }), (t) => {
+    if (t < 25) return;
+    car.wheels.forEach((w, i) => (fz[p.wheels[i]!.front ? 0 : 1]! += w.fz));
+    n++;
+  });
+  return fz.map((f) => f / n) as [number, number];
+};
+// The Ljung's roof wing (0.5 × 1.2 × 0.2 × v², 93 N at 100 km/h) also costs a little top speed.
 {
   const winged = applyUpgrades(ljung1600(), { roofwing: 1 });
-  const axles = [ljung1600(), winged].map((p) => {
-    const car = new Car(p, new FlatWorld('asphalt'));
-    const fz = [0, 0];
-    let n = 0;
-    run(car, 30, () => ({ ...idle, throttle: Math.min(1, Math.max(0, (100 / 3.6 - car.forwardSpeed) * 2)) }), (t) => {
-      if (t < 25) return;
-      car.wheels.forEach((w, i) => (fz[p.wheels[i]!.front ? 0 : 1]! += w.fz));
-      n++;
-    });
-    return fz.map((f) => f / n);
-  });
-  const [front, rear] = [0, 1].map((i) => axles[1]![i]! - axles[0]![i]!);
-  check('wing: rear load at 100 km/h', rear! > 75 && rear! < 110, `+${rear!.toFixed(0)} N (expected 75-110)`);
-  check('wing: front load at 100 km/h', Math.abs(front!) < 15, `${front!.toFixed(0)} N`);
-  const lost = carSpecs(ljung1600()).topSpeedKmh - carSpecs(winged).topSpeedKmh;
-  check('wing: top speed', lost > 1 && lost < 6, `-${lost.toFixed(1)} km/h`);
+  const [bare, fitted, lost] = [axleLoads(ljung1600()), axleLoads(winged), axleLoads(winged, true)];
+  const [front, rear] = [fitted[0] - bare[0], fitted[1] - bare[1]];
+  check('wing: rear load at 100 km/h', rear > 75 && rear < 110, `+${rear.toFixed(0)} N (expected 75-110)`);
+  check('wing: front load at 100 km/h', Math.abs(front) < 15, `${front.toFixed(0)} N`);
+  check('wing: none once it has come off', Math.abs(lost[1] - bare[1]) < 15, `${(lost[1] - bare[1]).toFixed(0)} N`);
+  const down = carSpecs(ljung1600()).topSpeedKmh - carSpecs(winged).topSpeedKmh;
+  check('wing: top speed', down > 1 && down < 6, `-${down.toFixed(1)} km/h`);
 }
 
 // 3. Braking distance 100 -> 0

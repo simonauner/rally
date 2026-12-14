@@ -705,6 +705,7 @@ async function main() {
     car.drivetrain.powerFactor = 1;
     car.lamps = [0, 0];
     carMesh.repair();
+    car.wingLost = false;
   };
   place(spawn, false);
   // The championship's damage carries over from the previous stage; the dents are drawn from the numbers.
@@ -715,6 +716,7 @@ async function main() {
     car.drivetrain.powerFactor = champ.damage.powerFactor;
     if (champ.damage.lamps) car.lamps = [...champ.damage.lamps];
     carMesh.dentFrom(champ.damage.body, champ.damage.lost);
+    car.wingLost = carMesh.wingLost();
   }
   // The tuning panel changes grip and brakes and repairs the car, so it is left out when something is competed for.
   if (!careerMode && !champ && !weekly && !party) {
@@ -1230,6 +1232,7 @@ async function main() {
 
     if (car.damageEvents.length) {
       carMesh.applyDamage(car.damageEvents);
+      car.wingLost = carMesh.wingLost();
       sound.impact(car.damageEvents);
       car.damageEvents.length = 0;
     }

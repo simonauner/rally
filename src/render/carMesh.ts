@@ -1117,6 +1117,11 @@ export class CarMesh {
     }
   }
 
+  /** Whether the car's wing has come off. */
+  wingLost(): boolean {
+    return this.details.some((d) => d.loose && /^(roof)?wing$/.test(d.mesh.name));
+  }
+
   /** New headlights in a body that may still be dented. */
   refitHeadlights() {
     for (const d of this.details) if (d.mesh.name.startsWith('headlight')) this.reattach(d);
