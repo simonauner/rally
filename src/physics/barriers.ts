@@ -149,9 +149,14 @@ export class Barriers {
 
   /** One physics step: hits from the car and parts in the air. */
   update(car: Car, dt: number) {
+    let reach = 0;
+    for (const lp of car.collisionPoints) reach = Math.max(reach, lp.length());
     this.stage.barriers.forEach((r, i) => {
       const g = this.groups[i]!;
       if (g.down) return;
+      // No collision point can be inside a barrier whose box lies farther away than the car's farthest point.
+      const far = reach + r.halfWidth + HIT_DEPTH;
+      if ((car.pos.x - r.x) ** 2 + (car.pos.z - r.z) ** 2 > far * far) return;
       const cos = Math.cos(r.yaw);
       const sin = Math.sin(r.yaw);
       for (const lp of car.collisionPoints) {
