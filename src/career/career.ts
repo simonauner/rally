@@ -533,6 +533,21 @@ export const UPGRADES: Upgrade[] = [
       p.aero = { ...p.aero, cdA: p.aero.cdA + 0.04, rearClA: 0.2 };
     },
   },
+  {
+    tier: 1,
+    id: 'bootwing',
+    sponsor: { name: 'Medvind', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Kaross',
+    name: 'Bakluckevinge',
+    price: 1500,
+    effect: t('Trycker ner bakvagnen i fart, 6 kg vid 100 km/h: lugnare bak i snabba kurvor. Kostar 4 km/h i toppfart', 'Presses the rear down at speed, 6 kg at 100 km/h: a calmer tail in fast corners. Costs 4 km/h of top speed'),
+    fits: only('Nami 1.6 Roadster'),
+    // shortcut: estimated for a 1.1 × 0.16 m blade on the boot lid (lift coefficient about 0.7), not measured.
+    apply: (p) => {
+      p.roofWing = true;
+      p.aero = { ...p.aero, cdA: p.aero.cdA + 0.02, rearClA: 0.12 };
+    },
+  },
   // Class 1 parts that add no power, so a fully built class 1 car stays slower than a class 2 car.
   {
     tier: 1,

@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { Car, KEY_SPIN_LIMIT, LAMP_BROKEN } from '../src/physics/car';
-import { arashiTurbo, CARS, corbeauGt, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, kaze18r, henryTurbo4x4, type CarParams } from '../src/physics/params';
+import { arashiTurbo, CARS, corbeauGt, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, kaze18r, henryTurbo4x4, nami16, type CarParams } from '../src/physics/params';
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { applyUpgrades, tierOf, UPGRADES } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
@@ -174,6 +174,14 @@ const axleLoads = (p: CarParams, wingLost = false) => {
   check('wing: none once it has come off', Math.abs(lost[1] - bare[1]) < 15, `${(lost[1] - bare[1]).toFixed(0)} N`);
   const down = carSpecs(ljung1600()).topSpeedKmh - carSpecs(winged).topSpeedKmh;
   check('wing: top speed', down > 1 && down < 6, `-${down.toFixed(1)} km/h`);
+}
+// The Nami's boot lid wing (0.5 × 1.2 × 0.12 × v², 56 N at 100 km/h) costs less top speed than the Ljung's.
+{
+  const winged = applyUpgrades(nami16(), { bootwing: 1 });
+  const rear = axleLoads(winged)[1] - axleLoads(nami16())[1];
+  check('boot lid wing: rear load at 100 km/h', rear > 45 && rear < 67, `+${rear.toFixed(0)} N (expected 45-67)`);
+  const down = carSpecs(nami16()).topSpeedKmh - carSpecs(winged).topSpeedKmh;
+  check('boot lid wing: top speed', down > 0.5 && down < 4, `-${down.toFixed(1)} km/h`);
 }
 // Every car sold with a wing: what its downforce area gives, within a fifth.
 {

@@ -360,6 +360,9 @@ pop-up headlamps raised as plain wedges with a round lamp in a black face, smoke
 photographs and cast from the source's right lamp for both sides, the side windows as flat glass with a black
 quarter-light frame, mirrors as skins over sections, an underside for rear-wheel drive and seven-spoke rims in the
 original's size. `nami16.blend` is built, not edited.
+Its model also has a boot lid wing ('roofwing': a painted blade with the Hoshi's section and free tips, on two
+flared legs a third of the way in), which the game puts on only when the garage part Bakluckevinge is fitted: about 6 kg of
+downforce over the rear axle at 100 km/h, for 4 km/h of top speed.
 The Sora 2.0 Turbo is cast the same way as the 1600 (`blender/soraTurbo/cast_body.py`), from a textured source whose
 colours show where glass, lamps and black plastic end: painted bumpers, a bonnet scoop with a black mouth, the wing
 and the mirrors as skins over sections cut through the source, and gold rims; `soraTurbo.blend` is built, not edited.
