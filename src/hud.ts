@@ -28,6 +28,9 @@ export function lampStatus(lamps: number[]): string {
   return lamps.some((l) => l > 0.05) ? t('skadade', 'damaged') : t('hela', 'intact');
 }
 
+/** How much larger than laid out the HUD is drawn: 1 up to a window of 1440 × 900, then in step with the window. */
+export const hudScale = () => Math.max(1, Math.min(innerHeight / 900, innerWidth / 1440));
+
 /** Green, yellow, orange, red: from whole to broken (or from cold to fading brakes). The orange is the pace notes' grade 2. */
 const WEAR = ['var(--good)', 'var(--warn)', '#ff8a00', 'var(--bad)'];
 const wear = (v: number) => WEAR[v < 0.05 ? 0 : v < 0.3 ? 1 : v < 0.6 ? 2 : 3]!;
@@ -89,6 +92,9 @@ export class Hud {
   private frame = 0;
 
   constructor() {
+    const scale = () => document.documentElement.style.setProperty('--hud-scale', String(hudScale()));
+    scale();
+    addEventListener('resize', scale);
     this.help.innerHTML = controlsHtml();
     onKeysChanged(() => (this.help.innerHTML = controlsHtml()));
     try {
@@ -188,11 +194,20 @@ export class Hud {
     // The scale in tenths of a bar, so the steps are integers.
     const gauge = { x: w + 90, y: w / 2, r: w * 0.28, min: 0, max: 25, a0: 135, a1: 405 };
     const shift = shiftPattern(params.gearbox.ratios.length, w / 2, w * 2.45, w * 0.36);
+    // Drawn in a 480 × 870 frame (the canvas at twice its laid-out size), in as many pixels as it covers on the screen.
+    const k = (devicePixelRatio * hudScale()) / 2;
+    const width = Math.round(480 * k);
+    if (this.gauges.width !== width) {
+      this.gauges.width = width;
+      this.gauges.height = Math.round(870 * k);
+      this.faces = null;
+    }
     if (this.faces?.params !== params) {
       const canvas = document.createElement('canvas');
       canvas.width = this.gauges.width;
       canvas.height = this.gauges.height;
       const c = canvas.getContext('2d')!;
+      c.scale(k, k);
       if (!s.lcd) {
         drawFace(c, s, tacho, 500, 1000, (v) => String(v / s.rpmUnit), g.rpmRed, `1/min x${s.rpmUnit}`);
         // Long scales get a number every 40 km/h, otherwise the numbers are too small to read.
@@ -203,8 +218,10 @@ export class Hud {
       this.faces = { params, canvas };
     }
     const ctx = this.gctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.gauges.width, this.gauges.height);
     ctx.drawImage(this.faces.canvas, 0, 0);
+    ctx.setTransform(k, 0, 0, k, 0, 0);
     if (s.lcd) drawLcd(ctx, s, g.rpmMax, g.rpmRed, rpm, kmh, turbo ? boost * turbo.bar : null);
     else {
       drawNeedle(ctx, s, tacho, rpm);

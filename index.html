@@ -42,6 +42,10 @@
       html[data-photo='dawn'] canvas#view { background-image: url('/src/assets/menu-dawn.webp'); background-color: #4a4216; }
       html[data-photo='dusk'] canvas#view { background-image: url('/src/assets/menu-dusk.webp'); background-color: #29211a; }
       html[data-photo='night'] canvas#view { background-image: url('/src/assets/menu-night.webp'); background-color: #060909; }
+      /* The HUD is laid out for a window 900 px tall and grows with larger ones (--hud-scale, hud.ts). */
+      :is(#help, #gauges, #damage, #timer, #notes, #party, #leaders) { zoom: var(--hud-scale, 1); }
+      /* zoom scales a vh too: inside the HUD --vh is one hundredth of the window's height. */
+      :root { --vh: calc(1vh / var(--hud-scale, 1)); }
       #hud { position: fixed; left: 12px; bottom: 12px; color: #1b1b1b; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: var(--fs-s); line-height: 1.35; pointer-events: none; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
       #hud .big { font-size: var(--fs-xl); font-weight: 700; }
       #gauges { position: fixed; left: 12px; top: 200px; width: 240px; height: 435px; pointer-events: none; }
@@ -69,14 +73,14 @@
       #timer .ahead { color: var(--good); }
       #timer .behind { color: var(--bad); }
       /* The notes start at 20vh, but a tall stack (short screens, several notes) moves up so it ends by 40vh, clear of the road. */
-      #notes { position: fixed; left: 50%; top: 20vh; transform: translate(-50%, max(calc(12px - 20vh), min(0px, calc(20vh - 100%)))); text-align: center; color: var(--text); font-size: var(--fs-xl); font-weight: 700; line-height: 1.3; pointer-events: none; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #notes { position: fixed; left: 50%; top: calc(20 * var(--vh)); transform: translate(-50%, max(calc(12px - 20 * var(--vh)), min(0px, calc(20 * var(--vh) - 100%)))); text-align: center; color: var(--text); font-size: var(--fs-xl); font-weight: 700; line-height: 1.3; pointer-events: none; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       #notes .now { font-size: var(--fs-display); font-weight: 900; font-style: italic; }
       #notes .hint { font-size: var(--fs-xs); font-weight: 400; opacity: 0.8; }
       /* Corner grade: 1 = sharpest (red), 6 = almost straight (green). */
       #notes .g1 { color: var(--bad); } #notes .g2 { color: #ff8a00; } #notes .g3 { color: var(--warn); }
       #notes .g4 { color: #d4e157; } #notes .g5 { color: #8bc34a; } #notes .g6 { color: var(--good); }
       #notes .icon { display: inline-block; min-width: 1.2em; } #notes .icon svg { vertical-align: -0.1em; overflow: visible; }
-      #party { position: fixed; left: 50%; top: 32vh; transform: translateX(-50%); text-align: center; color: var(--text); font-weight: 700; pointer-events: none; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #party { position: fixed; left: 50%; top: calc(32 * var(--vh)); transform: translateX(-50%); text-align: center; color: var(--text); font-weight: 700; pointer-events: none; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       /* Each number flies in from the camera, lands above the car and fades before the next (each lives 1 s); GO flies back into the camera (it lives GO_MS, src/party/race.ts). */
       #party .count { font-size: 240px; line-height: 1; font-weight: 900; font-style: italic; animation: count-land 1s ease-out both; }
       #party .go { color: var(--pick); animation: count-go 1s both; }

@@ -5,7 +5,7 @@ import './fonts';
 import { Sound } from './audio';
 import { lang, locale, t, tn } from './i18n';
 import { createGui } from './gui';
-import { Hud, progressLine, resultHtml } from './hud';
+import { Hud, hudScale, progressLine, resultHtml } from './hud';
 import { showControls } from './controlsMenu';
 import { CoDriver } from './codriver';
 import { settings, showSettings, showWelcome } from './settings';
@@ -631,9 +631,10 @@ async function main() {
   // In a party the friends are the ghosts; the own record's ghost is still a G away.
   let showGhost = !party;
   const leadersEl = document.getElementById('leaders')!;
-  // The stage line starts below the clock, which grows with a championship's or party's times at each split.
+  // The stage line starts below the clock, which grows with a championship's or party's times at each split. Its top is in
+  // the HUD's zoomed pixels, the clock's bottom in the window's.
   const timerEl = document.getElementById('timer')!;
-  new ResizeObserver(() => (leadersEl.style.top = `${Math.max(200, timerEl.getBoundingClientRect().bottom + 16)}px`)).observe(timerEl);
+  new ResizeObserver(() => (leadersEl.style.top = `${Math.max(200, timerEl.getBoundingClientRect().bottom / hudScale() + 16)}px`)).observe(timerEl);
   const race = party ? new PartyRace(party.client, party.leg, scene, car.params, stage.finish, timer.splitAt) : null;
   if (race) race.onClosing = () => sound.startBeep(3);
   /** Gave up the party stage from the pause menu; the car stays where it is. */
