@@ -28,8 +28,8 @@ export function lampStatus(lamps: number[]): string {
   return lamps.some((l) => l > 0.05) ? t('skadade', 'damaged') : t('hela', 'intact');
 }
 
-/** Green, yellow, orange, red: from whole to broken (or from cold to fading brakes). */
-const WEAR = ['#43a047', '#fdd835', '#fb8c00', '#e53935'];
+/** Green, yellow, orange, red: from whole to broken (or from cold to fading brakes). The orange is the pace notes' grade 2. */
+const WEAR = ['var(--good)', 'var(--warn)', '#ff8a00', 'var(--bad)'];
 const wear = (v: number) => WEAR[v < 0.05 ? 0 : v < 0.3 ? 1 : v < 0.6 ? 2 : 3]!;
 /** Warm is fine; yellow from 150 °C below the fade point, orange as they start to fade, red once a stop gets longer. */
 const brakeWear = (temp: number, fade: number) => WEAR[temp < fade - 150 ? 0 : temp < fade ? 1 : temp < fade + 100 ? 2 : 3]!;
@@ -171,7 +171,8 @@ export class Hud {
       fill[`wheel${i}`] = wear(w.damage);
       fill[`brake${i}`] = brakeWear(car.brakeTemp, p.brake.fadeTemp);
     });
-    for (const [part, color] of Object.entries(fill)) this.parts.el[part]?.setAttribute('fill', color);
+    // A style rather than the fill attribute, which takes no var().
+    for (const [part, color] of Object.entries(fill)) this.parts.el[part]?.style.setProperty('fill', color);
   }
 
   private drawGauges(params: CarParams, rpm: number, kmh: number, gearNo: number, boost: number) {
