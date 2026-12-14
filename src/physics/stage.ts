@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
+import { BALE_RADIUS } from './barriers';
 import { TYRE_GRIP, type SurfaceId, type TyreType } from './surfaces';
 import { gripOf, type Weather } from './weather';
 import { ALGSJOTORP } from './real/algsjotorp';
@@ -240,6 +241,13 @@ const CLEAR_CELL = 64;
 export const STAGE_CORRIDOR = 45;
 /** The coarse scenery inside the corridor sinks this far, so it passes under the corridor's edge without poking through. */
 const RING_SINK = 2.5;
+/** How far either side of a junction the stage's turn there is measured (m), and the least turn (rad) that closes the road straight on with bales. */
+const JUNCTION_LOOK = 15;
+const JUNCTION_TURN = 0.5;
+/** The most a crossing road leaves the stage's way in (rad) to count as straight on. */
+const JUNCTION_AHEAD = 0.7;
+/** The spacing of the bales across a closed road straight on, end to end (m). */
+const BALE_SPACING = 1.35;
 /** Where a crossing road has come down (or up) from the stage's height to the real ground (m beyond the stage's road edge). */
 const FINE_SPUR_TO = 9;
 /** The steepest the road leans across on fine ground (m per m), and how far beyond its edge that ground eases in (m). */
@@ -558,17 +566,35 @@ export class Stage extends World {
       this.props.push({ kind: kind === 0 ? 'rock' : 'stump', x, z, y: trunk.y, yaw, trunk });
     }
     this.barriers = this.spurs.map((sp) => {
-      const [a, b] = sp.points as [{ x: number; z: number }, { x: number; z: number }];
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      const dx = (b.x - a.x) / len;
-      const dz = (b.z - a.z) / len;
-      // As close to the stage as possible without standing on it.
-      const clear = this.project(a.x, a.z).width / 2 + 2;
-      let t = 0;
-      while (t < len && this.project(a.x + dx * t, a.z + dz * t).d < clear) t += 0.5;
+      // As close to the stage as possible without standing on it, along the crossing road.
+      const p = sp.points;
+      const at = this.project(p[0]!.x, p[0]!.z);
+      const clear = at.width / 2 + 2;
+      let i = 0, a = p[0]!, len = 0, dx = 0, dz = 0, t = 0;
+      for (; i + 1 < p.length; i++) {
+        a = p[i]!;
+        len = Math.hypot(p[i + 1]!.x - a.x, p[i + 1]!.z - a.z);
+        [dx, dz, t] = [(p[i + 1]!.x - a.x) / len, (p[i + 1]!.z - a.z) / len, 0];
+        while (t < len && this.project(a.x + dx * t, a.z + dz * t).d < clear) t += 0.5;
+        if (t < len || i + 2 === p.length) break;
+      }
+      // Where the stage turns at the junction, the road straight on is closed with a row of bales in front of the
+      // barrier, so it reads as no way through from afar.
+      const before = this.poseAt(at.s - JUNCTION_LOOK).heading, after = this.poseAt(at.s + JUNCTION_LOOK).heading;
+      const angle = (h: number) => Math.abs(Math.atan2(Math.sin(h - before), Math.cos(h - before)));
+      const yaw = Math.atan2(dx, dz);
+      if (angle(after) > JUNCTION_TURN && angle(Math.atan2(p.at(-1)!.x - p[0]!.x, p.at(-1)!.z - p[0]!.z)) < JUNCTION_AHEAD) {
+        const n = Math.ceil((sp.width + 1.2) / BALE_SPACING);
+        for (let k = 0; k < n; k++) {
+          const off = (k - (n - 1) / 2) * BALE_SPACING;
+          const [x, z] = [a.x + dx * (t + BALE_RADIUS) + dz * off, a.z + dz * (t + BALE_RADIUS) - dx * off];
+          this.props.push({ kind: 'bale', x, z, y: this.heightAt(x, z), yaw });
+        }
+        t += 2 * BALE_RADIUS + 0.5;
+      }
       const x = a.x + dx * t;
       const z = a.z + dz * t;
-      return { x, z, y: this.heightAt(x, z), yaw: Math.atan2(dx, dz), halfWidth: sp.width / 2 + 0.6 };
+      return { x, z, y: this.heightAt(x, z), yaw, halfWidth: sp.width / 2 + 0.6 };
     });
     for (let s = 0; s < this.length; s += 25) {
       const p = this.poseAt(s);

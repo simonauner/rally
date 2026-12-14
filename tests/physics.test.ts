@@ -25,6 +25,13 @@ function withoutForest(stage: Stage) {
   stage.trunks.push(...keep);
 }
 
+/** Leaves out the bales closing the roads straight on at the junctions the stage turns at. */
+function withoutBales(stage: Stage) {
+  const keep = stage.props.filter((p) => p.kind !== 'bale');
+  stage.props.length = 0;
+  stage.props.push(...keep);
+}
+
 let failures = 0;
 
 function check(name: string, ok: boolean, detail: string) {
@@ -709,6 +716,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
 {
   const stage = new Stage(STAGE_SKOGSBERG);
   withoutForest(stage); // the barriers only: past one, the crossing road bends away into the forest
+  withoutBales(stage);
   const barriers = new Barriers(stage);
   const results = stage.barriers.map((r) => {
     barriers.reset();
@@ -740,6 +748,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
 // 8c. The edge posts give way: the car hardly notices one, it lands nearby, and a car on the centre line leaves them be.
 {
   const stage = new Stage(STAGE_SKOGSBERG);
+  withoutBales(stage); // a pole beside a junction's bales knocks one too
   const barriers = new Barriers(stage);
   const results = stage.poles.filter((_, i) => i % 40 === 7).map((pole) => {
     barriers.reset();
@@ -808,7 +817,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   // A harvested field (210 is not a meadow, see isMeadow); the one from 200 is a meadow and gets no bales.
   const stage = new Stage({ ...STAGE_SKOGSBERG, landmarks: [{ kind: 'field', side: 1, from: 210, to: 600 }] });
   const meadow = new Stage({ ...STAGE_SKOGSBERG, landmarks: [{ kind: 'field', side: 1, from: 200, to: 600 }] });
-  check('meadows: tall grass, no bales', isMeadow(meadow.landmarks[0]!) && !isMeadow(stage.landmarks[0]!) && !meadow.props.some((p) => p.kind === 'bale'), '');
+  check('meadows: tall grass, no bales', isMeadow(meadow.landmarks[0]!) && !isMeadow(stage.landmarks[0]!) && meadow.props.filter((p) => p.kind === 'bale').length === new Stage(STAGE_SKOGSBERG).props.filter((p) => p.kind === 'bale').length, '');
   const barriers = new Barriers(stage);
   const bales = stage.props.filter((p) => p.kind === 'bale');
   const bale = bales[0]!;
