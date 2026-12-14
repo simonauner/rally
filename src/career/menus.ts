@@ -1665,8 +1665,10 @@ async function beforeLeg(
           ...(leg > 0
             ? [{ label: t("Till service", "To service"), value: "service" as const }]
             : []),
+          // The stage starts from the tyres' screen after this one, so this row leads there rather than saying Starta etappen twice.
+          // After the first stage Till service is the repair tent's, so this one goes to the start.
           {
-            label: t("Starta etappen", "Start the stage"),
+            label: leg > 0 ? t("Till start", "To the start") : t("Till service", "To service"),
             detail: cost > 0 ? t("utan att laga", "without repairing") : undefined,
             value: "go",
           },
