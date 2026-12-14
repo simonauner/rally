@@ -1,4 +1,5 @@
-// Dev-only page (sound.html): rev the engine, shift and lift as in the game, and tune the turbo and cam-change sound live.
+// Dev-only page (sound.html): rev the engine, shift and lift as in the game, tune the turbo and cam-change sound live,
+// and hear the car roll and spin its wheels on gravel.
 import { ENGINE_SOUND, Sound, type TurboSound } from './audio';
 import type { Car } from './physics/car';
 import { Drivetrain, spoolBoost } from './physics/drivetrain';
@@ -19,8 +20,9 @@ function pick() {
   const p = structuredClone(params[+carSelect.value]!);
   const dtn = new Drivetrain(p.engine, p.gearbox);
   dtn.reset();
-  // Only what Sound.update reads; no wheels in contact, so no tyre noise.
-  car = { params: p, drivetrain: dtn, wheels: [], speed: 0 } as unknown as Car;
+  // Only what Sound.update reads; the wheels stand on gravel, silent until the sliders give them speed and slip.
+  const wheels = [0, 1, 2, 3].map(() => ({ contact: true, surface: 'gravel', kappa: 0, tanAlpha: 0 }));
+  car = { params: p, drivetrain: dtn, wheels, speed: 0 } as unknown as Car;
   sliders();
 }
 
@@ -62,6 +64,9 @@ function sliders() {
   // 0.5 is a sports exhaust system, ~1 a full system with race cat and headers (career parts).
   const ex = (car.params.exhaust ??= { loud: 0 });
   slider(root, 'Avgassystem', 0, 1.5, 0.05, () => ex.loud, (v) => (ex.loud = v));
+  slider(root, 'Fart på grus (m/s)', 0, 40, 1, () => car.speed, (v) => (car.speed = v));
+  // Longitudinal slip: 0.5 is the loudest the slip sound gets.
+  slider(root, 'Hjulspinn', 0, 0.5, 0.01, () => car.wheels[0]!.kappa, (v) => car.wheels.forEach((w) => (w.kappa = v)));
   if (cam) {
     const f = document.createElement('fieldset');
     f.innerHTML = '<legend>Kamskifte</legend>';
