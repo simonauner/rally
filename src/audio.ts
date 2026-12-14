@@ -45,6 +45,20 @@ const GRAVEL = {
   level: [1.75, 5.25],
 };
 
+/**
+ * A crash, from a recording of a car driving into a tree. The crash is a dense crunch, not separate clicks: flat in
+ * every third octave from 63 Hz to 1.6 kHz and 4 dB down at 4 kHz, 6 dB at 8 kHz and 12 dB at 12.5 kHz, which pink noise
+ * through `lowpass` (Hz, dB) matches within 3 dB. It rises in `envelope[0]` s and stays 12 dB over the car driving
+ * until `[1]`, falls to `scrape` of that (10 dB down) within `[2]` s, crunches on there until `[3]`, and dies 20 dB in
+ * `[4]` s. A full crash in the game, over the Sora driving at 20 m/s, follows the recording within 1.5 dB every 50 ms.
+ *
+ * The physics gives a tree hit as one impulse: 9,700 Ns at 8 m/s, 19,000 at 15 and 35,000 at 25. From `full` on it
+ * is the recording's crash, a car stopped dead; less is softer (`level` times the square root of the share) and
+ * shorter (the times from a fifth to all of `envelope`), down to `least` Ns. The white noise it was before stopped
+ * growing at 5,000 Ns, so every tree sounded alike, and fell away at once, with little below 500 Hz.
+ */
+const CRASH = { full: 20000, least: 150, level: 9, lowpass: [10000, -9] as [number, number], envelope: [0.05, 0.27, 0.1, 0.6, 0.15], scrape: 0.3 };
+
 /** A pinking filter (-3 dB an octave) for white noise: feedforward and feedback coefficients. */
 const PINK = [
   [0.049922035, -0.095993537, 0.050612699, -0.004408786],
@@ -784,24 +798,28 @@ export class Sound {
     this.cheerGain.gain.setTargetAtTime(3 * level, ctx.currentTime, 0.1);
   }
 
-  /** Bang on a crash, stronger the bigger the impulse. */
+  /** A crash, louder and longer the bigger the impulse, see CRASH. */
   impact(events: DamageEvent[]) {
     const ctx = this.ctx;
     if (!ctx) return;
     const impulse = events.reduce((m, e) => Math.max(m, e.impulse), 0);
-    const amp = Math.min(1, impulse / 5000);
-    if (amp < 0.03) return;
+    if (impulse < CRASH.least) return;
+    const k = Math.min(1, impulse / CRASH.full);
+    const amp = CRASH.level * Math.sqrt(k);
+    const [rise, hold, settle, end, fade] = CRASH.envelope.map((s) => s * (0.2 + 0.8 * k)) as [number, number, number, number, number];
     const t = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
-    f.frequency.value = 600 + 2500 * amp;
+    [f.frequency.value, f.Q.value] = CRASH.lowpass;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(amp, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.15 + 0.4 * amp);
-    src.connect(f).connect(g).connect(this.master);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(amp, t + rise);
+    g.gain.setTargetAtTime(amp * CRASH.scrape, t + hold, settle / Math.LN10);
+    g.gain.setTargetAtTime(0, t + end, fade / Math.LN10);
+    src.connect(ctx.createIIRFilter(PINK[0], PINK[1])).connect(f).connect(g).connect(this.master);
     src.start(t, Math.random());
-    src.stop(t + 0.6);
+    src.stop(t + end + fade * 2);
   }
 }
