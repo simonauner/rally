@@ -206,6 +206,10 @@
       #menu button.selected { background: var(--pick); color: #111; }
       /* Focus follows the highlight (showMenu), which already shows where it is. */
       #menu .items > button:focus-visible { outline: none; }
+      /* In a list of pictures the way back sits at the right end of the heading's line (showMenu's .title-row), so it is there without scrolling. */
+      #menu .title-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+      #menu .title-row > button { flex: none; }
+      #menu .title-row > button:focus-visible { outline: none; }
       /* A heading among the choices (MenuItem.heading): the shape of a button, with its choices in a row under it. */
       #menu .step { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin: 12px 0 0; padding: 10px 14px; font-size: var(--fs-m); font-weight: 800; background: var(--card); border-bottom: 3px solid var(--pick); transform: var(--skew); }
       #menu .step:first-child { margin-top: 0; }
