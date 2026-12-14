@@ -127,7 +127,7 @@ export class Hud {
         .map((w, i) => {
           const surf = tn(SURFACES[w.surface].name);
           const air = w.contact ? '' : t(' (luft)', ' (air)');
-          return `<tr><th>${WHEEL_NAMES[i]}</th><td>${w.fz.toFixed(0)} N</td><td>${(w.kappa * 100).toFixed(0)} %</td><td>${((Math.atan(w.tanAlpha) * 180) / Math.PI).toFixed(1)}°</td><td>${(w.usage * 100).toFixed(0)} %</td><td>${surf}${air}</td></tr>`;
+          return `<tr><th>${WHEEL_NAMES[i]}</th><td>${w.fz.toFixed(0)} N</td><td>${(w.kappa * 100).toFixed(0)} %</td><td>${decimal((Math.atan(w.tanAlpha) * 180) / Math.PI)}°</td><td>${(w.usage * 100).toFixed(0)} %</td><td>${surf}${air}</td></tr>`;
         })
         .join('');
       const flags = [
@@ -610,7 +610,7 @@ function fieldHtml(timer: StageTimer, best: StageRecord | null, field: RoadTime[
 
 function formatDelta(t: number, ref: number | undefined) {
   if (ref === undefined) return '';
-  return ` <span class="${t <= ref ? 'ahead' : 'behind'}">${t <= ref ? '−' : '+'}${Math.abs(t - ref).toFixed(2)}</span>`;
+  return ` <span class="${t <= ref ? 'ahead' : 'behind'}">${t <= ref ? '−' : '+'}${decimal(Math.abs(t - ref), 2)}</span>`;
 }
 
 /**
@@ -622,9 +622,9 @@ export function progressLine(markers: { s: number; name: string; cls: string }[]
   return `<div class="line"></div>${markers.map((m) => `<div class="${m.cls}" style="bottom: ${(share(m.s) * 100).toFixed(1)}%">${m.name}</div>`).join('')}`;
 }
 
-/** m:ss.cc */
+/** m:ss.cc, with the language's decimal mark (1:23,45 in Swedish). */
 export function formatTime(t: number) {
   const cs = Math.round(t * 100);
   const m = Math.floor(cs / 6000);
-  return `${m}:${((cs % 6000) / 100).toFixed(2).padStart(5, '0')}`;
+  return `${m}:${decimal((cs % 6000) / 100, 2).padStart(5, '0')}`;
 }

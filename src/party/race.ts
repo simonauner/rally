@@ -9,7 +9,7 @@ import type { Car, Input } from '../physics/car';
 import type { CarParams } from '../physics/params';
 import { trophy } from '../career/menus';
 import { formatTime, progressLine } from '../hud';
-import { t } from '../i18n';
+import { decimal, t } from '../i18n';
 import { START_S } from '../physics/stage';
 import { buildGhostMesh } from '../render/ghostMesh';
 import type { PartyClient } from './client';
@@ -263,7 +263,7 @@ export class PartyRace {
     const fastest = rows[0]?.t;
     return `<table class="specs standings">${rows
       .map(({ p, t: own }, i) => {
-        const time = own === undefined ? t('kör…', 'driving…') : own === null ? t('bröt', 'retired') : `${formatTime(own)}${i > 0 && fastest ? ` <span class="behind">+${(own - fastest).toFixed(2)}</span>` : ''}`;
+        const time = own === undefined ? t('kör…', 'driving…') : own === null ? t('bröt', 'retired') : `${formatTime(own)}${i > 0 && fastest ? ` <span class="behind">+${decimal(own - fastest, 2)}</span>` : ''}`;
         const you = p.id === this.client.you;
         return `<tr${you ? ' class="you"' : ''}><th><span class="place">${own ? i + 1 : ''}</span>${p.name}${you ? ` <span class="badge">${t('du', 'you')}</span>` : ''}</th><td>${time}</td></tr>`;
       })
@@ -277,7 +277,7 @@ export class PartyRace {
     const rows = table
       .map((s, i) => {
         const name = s.id === this.client.you ? `<b>${s.name}</b>` : s.name;
-        const gap = i === 0 ? formatTime(s.total) : `+${(s.total - lead).toFixed(2)}`;
+        const gap = i === 0 ? formatTime(s.total) : `+${decimal(s.total - lead, 2)}`;
         const dnfs = s.dnfs ? ` <span class="behind">${t(s.dnfs === 1 ? '1 bruten' : `${s.dnfs} brutna`, `${s.dnfs} retired`)}</span>` : '';
         return `<tr${s.id === this.client.you ? ' class="you"' : ''}><th>${trophy(i + 1)}${name}${dnfs}</th><td>${gap}</td></tr>`;
       })

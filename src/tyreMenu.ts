@@ -1,4 +1,4 @@
-import { t, tn } from './i18n';
+import { decimal, t, tn } from './i18n';
 import { showMenu } from './menu';
 import { DARK_LIGHT_NAMES, settings } from './settings';
 import type { Light } from './physics/stage';
@@ -48,7 +48,7 @@ export async function pickTyre(stage: StageDef, weather: Weather, model: CarMode
   shares.sort((a, b) => b[1] - a[1]);
   const best = bestTyre(stage, weather);
   const tyres = (Object.keys(TYRE_GRIP) as TyreType[]).sort((a, b) => (a === best ? -1 : b === best ? 1 : 0));
-  const gripText = (type: TyreType) => shares.map(([s]) => `${tn(SURFACES[s].name).toLowerCase()} ${grip(type, s).toFixed(2)}`).join(' · ');
+  const gripText = (type: TyreType) => shares.map(([s]) => `${tn(SURFACES[s].name).toLowerCase()} ${decimal(grip(type, s), 2)}`).join(' · ');
   const light: Light = stage.light ?? 'day';
   let tyre = best;
   let initial: 'start' | 'tyre' | Upgrade = 'start';

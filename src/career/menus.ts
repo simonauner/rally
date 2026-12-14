@@ -1426,7 +1426,7 @@ function standingsHtml(table: Standing[]) {
     .map((s, i) => {
       const name = s.player ? `<b>${tn(s.name)}</b>` : s.name;
       const gap =
-        i === 0 ? formatTime(s.total) : `+${(s.total - lead).toFixed(2)}`;
+        i === 0 ? formatTime(s.total) : `+${decimal(s.total - lead, 2)}`;
       return `<tr${s.player ? ' class="you"' : ""}><th>${trophy(i + 1)}${name}</th><td>${gap}</td></tr>`;
     })
     .join("");
@@ -1440,7 +1440,7 @@ function legResultHtml(table: Standing[]) {
   const rows = byLeg
     .map((s, i) => {
       const name = s.player ? `<b>${tn(s.name)}</b>` : s.name;
-      return `<tr${s.player ? ' class="you"' : ""}><th>${posBadge(i + 1)}${name}</th><td>${formatTime(s.last)}</td><td>${i === 0 ? "" : `+${(s.last - best).toFixed(2)}`}</td></tr>`;
+      return `<tr${s.player ? ' class="you"' : ""}><th>${posBadge(i + 1)}${name}</th><td>${formatTime(s.last)}</td><td>${i === 0 ? "" : `+${decimal(s.last - best, 2)}`}</td></tr>`;
     })
     .join("");
   return `<table class="specs standings">${rows}</table>`;
@@ -1459,7 +1459,7 @@ function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: nu
       const rec = stage && loadRecord(stage, tier);
       // The record is saved at the finish, so a stage time equal to it is this run's.
       const isNew = rec?.time === times[i];
-      const delta = rec && !isNew ? `<span class="delta behind">+${(times[i]! - rec.time).toFixed(2)}</span>` : "";
+      const delta = rec && !isNew ? `<span class="delta behind">+${decimal(times[i]! - rec.time, 2)}</span>` : "";
       // The car under the stage's name, so the row fits beside the time and the badge.
       return `<tr><th>${tn(leg)}${rec?.car ? `<small>${currentCarName(rec.car)}</small>` : ""}</th><td>${rec ? formatTime(rec.time) : "–"}</td><td>${isNew ? `<b class="new-record">${t("NYTT REKORD", "NEW RECORD")}</b>` : delta}</td></tr>`;
     })
@@ -1500,10 +1500,10 @@ function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: nu
   ];
   const facts = [
     medals.length && row(t("Medaljtider", "Medal times"), medals.map(([m, n]) => `${n} ${tn(m)}`).join(", ")),
-    widest && row(t("Störst ledning", "Biggest margin"), `${tn(widest.leg)}, ${(-widest.gap).toFixed(2)} s ${t("före", "ahead of")} ${widest.rival.name}`),
-    worst.gap > 0 && row(t("Tuffast", "Toughest"), `${tn(worst.leg)}, ${worst.gap.toFixed(2)} s ${t("efter", "behind")} ${worst.rival.name}`),
+    widest && row(t("Störst ledning", "Biggest margin"), `${tn(widest.leg)}, ${decimal(-widest.gap, 2)} s ${t("före", "ahead of")} ${widest.rival.name}`),
+    worst.gap > 0 && row(t("Tuffast", "Toughest"), `${tn(worst.leg)}, ${decimal(worst.gap, 2)} s ${t("efter", "behind")} ${worst.rival.name}`),
     row(t("Snabbast", "Fastest"), `${tn(fastest.leg)}, ${Math.round(fastest.kmh)} km/h`),
-    prev.best !== undefined && row(t("Personbästa", "Personal best"), total < prev.best ? `<b class="ahead">${t("nytt!", "new!")} −${(prev.best - total).toFixed(2)} s</b>` : `${formatTime(prev.best)}${prev.car ? ` (${currentCarName(prev.car)})` : ""}`),
+    prev.best !== undefined && row(t("Personbästa", "Personal best"), total < prev.best ? `<b class="ahead">${t("nytt!", "new!")} −${decimal(prev.best - total, 2)} s</b>` : `${formatTime(prev.best)}${prev.car ? ` (${currentCarName(prev.car)})` : ""}`),
     earned > 0 && row(t("Intjänat här förut", "Earned here before"), formatMoney(earned)),
   ];
   return `<h1>${t("I siffror", "By the numbers")}</h1><div class="body"><div class="facts">${tiles.filter(Boolean).join("")}</div><div class="section"><h2>${t("Höjdpunkter", "Highlights")}</h2><table class="specs">${facts.filter(Boolean).join("")}</table></div><div class="section"><h2>${t("Etapprekord", "Stage records")} <span class="chip">${classLabel(tier)}</span></h2><table class="specs standings records">${records}</table></div></div>`;
