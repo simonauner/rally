@@ -23,7 +23,16 @@ interface Contact {
   denomN: number;
   mu: number;
   kind: 'object' | 'ground';
+  /** How far the soil gives way under a body hitting a steep bank or road cut: 0 not at all, 1 fully. */
+  give: number;
 }
+
+/** Soil starts to give way under a body hitting a bank steeper than this (30°: no road is that steep)... */
+const BANK_SOFT = Math.cos(Math.PI / 6);
+/** ...and gives way fully at 40°. Gradually, so that a bank just past 30° does not stop a car dead in one step. */
+const BANK_FULL = Math.cos((40 * Math.PI) / 180);
+/** How fast a body has to hit such a bank for the soil to give way (m/s). */
+const BANK_DIG = 1;
 
 const tmpV = new Vector3();
 const tmpW = new Vector3();
@@ -84,10 +93,16 @@ export function collide(car: Car, world: World, dt: number) {
   if (contacts.length === 0) return;
 
   for (const c of contacts) {
+    const closing = -car.pointVelocity(c.r, tmpV).dot(c.n);
+    // A body that hits a steep bank digs into the soil, which gives way: it holds the car back, not up, so it is no
+    // ramp. A body pressing on it slowly, as climbing out of a ditch, it bears.
+    if (c.kind === 'ground' && c.n.y < BANK_SOFT && closing > BANK_DIG) {
+      c.give = Math.min(1, (BANK_SOFT - c.n.y) / (BANK_SOFT - BANK_FULL));
+      c.n.y *= 1 - c.give;
+      c.n.normalize();
+    }
     c.denomN = invMassTerm(car, c.r, c.n);
-    const vn = car.pointVelocity(c.r, tmpV).dot(c.n);
-    const closing = -vn;
-    const bounce = closing > 1.5 ? 0.15 * (closing - 1.5) : 0;
+    const bounce = closing > 1.5 ? 0.15 * (1 - c.give) * (closing - 1.5) : 0;
     const bias = Math.min(2, Math.max(0, (0.12 * (c.depth - 0.005)) / dt));
     c.vTarget = bounce + bias;
   }
@@ -124,6 +139,14 @@ export function collide(car: Car, world: World, dt: number) {
       }
     }
   }
+
+  // The soil a body digs out of a bank holds the car back as hard as the bank pushes it away: at the centre of mass,
+  // so it scrubs speed without tripping the car over.
+  let dig = 0;
+  for (const c of contacts) dig += c.give * c.lambda;
+  tmpV.copy(car.vel).setY(0);
+  const vh = tmpV.length();
+  if (dig > 0 && vh > 1e-3) car.vel.addScaledVector(tmpV, -Math.min(dig / car.params.mass, vh) / vh);
 
   // Push the body out of deep penetrations.
   let deepest: Contact | null = null;
@@ -242,5 +265,6 @@ function pushContact(car: Car, out: Contact[], lp: Vector3, pw: Vector3, n: Vect
     denomN: 1,
     mu,
     kind,
+    give: 0,
   });
 }

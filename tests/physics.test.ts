@@ -476,6 +476,55 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   check('a throttle key drives a four-wheel-drive car out of a ditch', out.every((x) => x > 2.5), `${out.map((x) => x.toFixed(1)).join(' and ')} m from the ditch's middle (expected > 2.5)`);
 }
 
+// 5a1e3. A corner cut into a road cut, as on Grinsbol from the laser heights: at 80 km/h the nose runs at an angle into a
+// steep earth bank beside the road. The soil gives way and scrubs speed; it used to throw the car up as off a ramp, to
+// 3 m and for most of a second in the air.
+{
+  class Cut extends FlatWorld {
+    slope = 1;
+    override heightAt(x = 0) {
+      return Math.min(1.5, Math.max(0, x - 4) * this.slope);
+    }
+  }
+  const hits = ([[30, 40], [20, 50]] as const).map(([angle, slope]) => {
+    const p = arashiTurbo();
+    p.tyre = 'gravel';
+    const world = new Cut('gravel');
+    world.slope = Math.tan((slope * Math.PI) / 180);
+    const car = new Car(p, world);
+    const heading = (angle * Math.PI) / 180;
+    car.reset(3 - 15 * Math.sin(heading), 0, heading, 22);
+    let air = 0;
+    let longest = 0;
+    let rise = 0;
+    run(car, 1, () => idle, () => {
+      air = car.wheels.every((w) => !w.contact) ? air + DT : 0;
+      longest = Math.max(longest, air);
+      rise = Math.max(rise, car.pos.y - world.heightAt(car.pos.x) - p.cgHeight);
+    });
+    return { label: `${angle}° into ${slope}°`, longest, rise, kmh: Math.hypot(car.vel.x, car.vel.z) * 3.6 };
+  });
+  check(
+    'a steep earth bank stops a car instead of launching it',
+    hits.every((h) => h.longest < 0.2 && h.rise < 0.5 && h.kmh < 60),
+    hits.map((h) => `${h.label}: ${h.longest.toFixed(2)} s in the air, ${h.rise.toFixed(2)} m up, ${h.kmh.toFixed(0)} km/h after 1 s`).join(' · ') + ' (expected < 0.2 s, < 0.5 m, < 60 km/h from 79)',
+  );
+  // A bank only just steeper than 30° gives way only a little: it scrubs speed, not stops the car dead in a step.
+  {
+    const p = arashiTurbo();
+    p.tyre = 'gravel';
+    const world = new Cut('gravel');
+    world.slope = Math.tan((31 * Math.PI) / 180);
+    const car = new Car(p, world);
+    const heading = Math.PI / 6;
+    car.reset(3 - 15 * Math.sin(heading), 0, heading, 22);
+    const speeds: number[] = [];
+    run(car, 1, () => idle, () => speeds.push(Math.hypot(car.vel.x, car.vel.z)));
+    const drop = Math.max(...speeds.slice(6).map((v, i) => speeds[i]! - v)) * 3.6;
+    check('a bank just past 30° does not stop a car dead', drop < 20, `${drop.toFixed(0)} km/h lost in 25 ms at 30° into 31° (expected < 20)`);
+  }
+}
+
 // 5a1f. A light tap on a steering key at 97 km/h on full throttle, then the keys let go: the car keeps the heading the tap
 // gave it. With the caster turning centred wheels towards the direction of travel it gave back over 40 %.
 {
