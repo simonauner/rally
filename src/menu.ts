@@ -80,6 +80,22 @@ interface MenuOptions<T> {
 
 const root = () => document.getElementById('menu')!;
 
+/**
+ * A stage card's map beside its text (index.html, wide screens) ends above the screen's bottom edge with its source under it,
+ * wherever the card starts: lower when the choices stack above it. On a narrow screen the map is under the text and the menu scrolls.
+ */
+function fitMaps(el: HTMLElement) {
+  if (!matchMedia('(min-width: 900px) and (min-aspect-ratio: 4/3)').matches) return;
+  for (const map of el.querySelectorAll<SVGElement>('.body > .stagemap > .map')) {
+    map.style.maxHeight = '';
+    const credit = map.nextElementSibling as HTMLElement | null;
+    // Below the map: the source with its 8 px margin, the card's 12 px padding and the menu's 16 px.
+    const room = innerHeight - map.getBoundingClientRect().top - el.scrollTop - (credit ? credit.offsetHeight + 8 : 0) - 28;
+    const cap = parseFloat(getComputedStyle(map).maxHeight) || Infinity;
+    map.style.maxHeight = `${Math.max(200, Math.min(cap, room))}px`;
+  }
+}
+
 /** Takes panels out of the menu's layout, fixed where they are on screen, so they can slide out over the next menu. */
 function pin(el: HTMLElement, r: DOMRect) {
   Object.assign(el.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, margin: '0' });
@@ -210,6 +226,11 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   el.innerHTML = `${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
     ${opts.footer ? `<div class="corner">${opts.footer}</div>` : ''}${opts.left ?? ''}`;
   el.style.display = 'flex';
+  const fit = () => fitMaps(el);
+  fit();
+  // The headings above the card grow when the display face has loaded.
+  void document.fonts.ready.then(fit);
+  addEventListener('resize', fit);
   // Before the leaving menu's panels are put back below: their buttons are not items of this menu.
   // Only the rows of the menu: a body may have buttons of its own (the controls list's Edit).
   const buttons = [...el.querySelectorAll<HTMLButtonElement>('.items > button')];
@@ -340,6 +361,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       } else click(4500);
       opts.input?.onDone(input?.value ?? '');
       removeEventListener('keydown', onKey, true);
+      removeEventListener('resize', fit);
       const close = () => {
         const panels = el.querySelector<HTMLElement>('.panels:not(.out-fwd, .out-back)');
         if (panels) {
