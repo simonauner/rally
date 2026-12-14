@@ -29,6 +29,8 @@ const LIGHT_CHOICES: [Light, string][] = [
 
 /** How strong a room's lamps are in the dark. */
 const ROOM_LAMP = 3;
+/** Where three compared panels fit side by side: three of #menu .panel's min-width (320px) and the gaps (index.html). */
+const THREE_FIT = '(min-width: 1024px)';
 /** How many built cars a showroom keeps (about 5 MB each): the whole car shop, fewer on a phone. */
 const KEEP_BUILT = lite ? 6 : 14;
 
@@ -84,6 +86,12 @@ function verdict(a: Row, b: Row): string {
   return a.v > b.v === a.more ? 'ahead' : 'behind';
 }
 
+/** Green if the car is the best of those compared, red if the worst; ties count, a car in between stays white. */
+function rank(a: Row, others: Row[]): string {
+  const v = others.map((b) => verdict(a, b));
+  return v.includes('ahead') && !v.includes('behind') ? 'ahead' : v.includes('behind') && !v.includes('ahead') ? 'behind' : '';
+}
+
 /** The change from b to a, e.g. "+23 hk", coloured like verdict; empty if it is too small to count. */
 function delta(a: Row, b: Row): string {
   const cls = verdict(a, b);
@@ -102,8 +110,8 @@ const STAR_AXES: { axis: Parameters<typeof score>[1]; name: string; how: string 
   { axis: 'snowTo60', name: t('Fäste', 'Traction'), how: t('0–60 km/h på snö', '0–60 km/h on snow') },
 ];
 
-/** The car as a star plot; `vs` is drawn as a dashed outline over it, e.g. the car before its upgrades. */
-function starHtml(s: CarSpecs, vs?: CarSpecs): string {
+/** The car as a star plot; each of `vs` is drawn as a dashed outline over it, e.g. the car before its upgrades. */
+function starHtml(s: CarSpecs, vs: CarSpecs[]): string {
   const R = 78;
   const at = (i: number, r: number) => {
     const a = (i / STAR_AXES.length) * 2 * Math.PI;
@@ -121,7 +129,7 @@ function starHtml(s: CarSpecs, vs?: CarSpecs): string {
   return `<svg class="star" viewBox="-180 -118 360 236" role="img" aria-label="${label}">${[25, 50, 75, 100].map((r) => `<circle r="${(R * r) / 100}"/>`).join('')}${STAR_AXES.map((_, i) => {
     const [x, y] = at(i, R + 6);
     return `<line x2="${x}" y2="${y}"/>`;
-  }).join('')}<polygon points="${shape(s)}"/>${vs ? `<polygon class="vs" points="${shape(vs)}"/>` : ''}${labels}</svg>`;
+  }).join('')}<polygon points="${shape(s)}"/>${vs.map((v) => `<polygon class="vs" points="${shape(v)}"/>`).join('')}${labels}</svg>`;
 }
 
 export interface PickOptions {
@@ -499,12 +507,16 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   const locked = (m: CarModel) => opts.locked?.(m) ?? false;
   let current = Math.max(0, cars.findIndex((m) => (opts.initial ? m === opts.initial : !locked(m))));
   let compared = 0;
-  // The car name with arrows; no <button> since showMenu turns every button in the menu into a menu item.
-  const navHtml = (list: CarModel[], m: CarModel, attr: string, detail = '') => {
+  /**
+   * The car name with arrows; no <button> since showMenu turns every button in the menu into a menu item.
+   * `aligned` keeps the arrows' room and the extra line even when empty, so compared panels' rows line up.
+   */
+  const navHtml = (list: CarModel[], m: CarModel, attr: string, detail = '', aligned = false) => {
     const extra = [list.length > 1 ? `${list.indexOf(m) + 1}/${list.length}` : '', detail].filter(Boolean).join(' · ');
     const badge = opts.badge?.(m);
-    const name = `<b>${m.make().name}${locked(m) ? LOCK_ICON : ''}${badge ? `<i class="badge">${badge}</i>` : ''}</b>`;
-    return `<div class="car-nav">${list.length > 1 ? `<span ${attr}="-1">‹</span>${name}<span ${attr}="1">›</span>` : name}</div>${extra ? `<div class="car-extra">${extra}</div>` : ''}`;
+    const name = `<b title="${m.make().name}">${m.make().name}${locked(m) ? LOCK_ICON : ''}${badge ? `<i class="badge">${badge}</i>` : ''}</b>`;
+    const arrow = (d: number) => (list.length > 1 ? `<span ${attr}="${d}">${d < 0 ? '‹' : '›'}</span>` : aligned ? `<span class="off" aria-hidden="true">${d < 0 ? '‹' : '›'}</span>` : '');
+    return `<div class="car-nav">${arrow(-1)}${name}${arrow(1)}</div>${extra || aligned ? `<div class="car-extra">${extra || '&nbsp;'}</div>` : ''}`;
   };
   // carSpecs runs an acceleration simulation, so the values are cached per car.
   const data = new Map<CarModel, { specs: CarSpecs; rows: Row[] }>();
@@ -529,29 +541,38 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     idle(() => warm(i + 1));
   };
   idle(() => warm(0));
-  /** The car's text and values, coloured against vs if given. */
-  const specsHtml = (m: CarModel, vs?: CarModel) => {
+  /**
+   * The car's text and values, ranked among the cars compared if given (all of them, m included). Compared, the text
+   * goes under the values: blurbs differ in length, and above they would push the rows out of line between panels.
+   */
+  const specsHtml = (m: CarModel, compared: CarModel[] = []) => {
     const stock = opts.stock?.(m);
-    const other = vs ?? stock;
-    return `<div class="blurb">${m.blurb[lang]}</div>${starHtml(dataOf(m).specs, other && dataOf(other).specs)}<table class="specs car-specs">${dataOf(m)
-      .rows.map((r, i) => `<tr><th>${r.k}</th><td class="${vs ? verdict(r, dataOf(vs).rows[i]!) : ''}">${r.full}${stock ? delta(r, dataOf(stock).rows[i]!) : ''}</td></tr>`)
+    const vs = compared.filter((o) => o !== m);
+    const outlines = vs.length ? vs : stock ? [stock] : [];
+    const blurb = `<div class="blurb">${m.blurb[lang]}</div>`;
+    const values = `${starHtml(dataOf(m).specs, outlines.map((o) => dataOf(o).specs))}<table class="specs car-specs">${dataOf(m)
+      .rows.map((r, i) => `<tr><th>${r.k}</th><td class="${rank(r, vs.map((o) => dataOf(o).rows[i]!))}">${r.full}${stock ? delta(r, dataOf(stock).rows[i]!) : ''}</td></tr>`)
       .join('')}</table>`;
+    return vs.length ? values + blurb : blurb + values;
   };
   const bodyHtml = (m: CarModel) => {
     const hints = [cars.length > 1 ? `<kbd class="kbd">←</kbd> <kbd class="kbd">→</kbd> ${t('byter bil', 'changes car')}` : '', t('dra för att snurra bilen', 'drag to turn the car')];
     // .more folds away on small screens so the car shows above the panel; .details toggles it (index.html).
     return `${navHtml(cars, m, 'data-step', opts.detail?.(m))}${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}<div class="hint">${hints.filter(Boolean).join(' · ').replace(/^./, (x) => x.toUpperCase())}</div></div><span class="details" data-details role="button"></span>`;
   };
-  // The comparison: the car you're looking at on the left, the chosen comparison car on the right.
+  // The comparison: the car you're looking at on the left, then the pinned one, then the one ← → step through.
+  const comparedCars = () => [cars[current]!, ...(pinned ? [pinned] : []), others()[compared]!];
   const leftHtml = () => {
     const m = cars[current]!;
-    return `${navHtml([m], m, '', opts.detail?.(m))}${specsHtml(m, others()[compared])}`;
+    return `${navHtml([m], m, '', opts.detail?.(m), true)}${specsHtml(m, comparedCars())}`;
   };
   /** The car compared with, or the pinned one, which has no arrows. */
   const asideHtml = (pin?: CarModel) => {
     const cmp = pin ? [pin] : others();
     const o = pin ?? cmp[compared]!;
-    return `<h1>${t('I garaget', 'In the garage')}</h1><div class="subtitle">${cmp.length > 1 ? t('← → byter bil.', '← → changes car.') : '&nbsp;'}</div><div class="body">${navHtml(cmp, o, 'data-cmp')}${specsHtml(o, cars[current])}</div>`;
+    // At the dealer the first aside is what you own; in the garage everything is, so its title already says it. Kept empty, the heading still holds the panels' tops in line, as the subtitle's hidden copy of the main one does (.twin).
+    const heading = opts.indoor === 'dealer' && (pin || !pinned) ? t('I garaget', 'In the garage') : '';
+    return `<h1${heading ? '' : ' aria-hidden="true"'}>${heading || '&nbsp;'}</h1><div class="subtitle twin"><span>${cmp.length > 1 ? t('← → byter bil.', '← → changes car.') : '&nbsp;'}</span><span aria-hidden="true">${opts.subtitle?.() ?? ''}</span></div><div class="body">${navHtml(cmp, o, 'data-cmp', '', true)}${specsHtml(o, comparedCars())}</div>`;
   };
   /** Changes the panel (its text, or folding the details) with a smooth transition to the new height. */
   const reflow = (change: (body: Element, panel: HTMLElement) => void) => {
@@ -595,7 +616,10 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     const n = others().length;
     compared = (compared + d + n) % n;
     document.querySelector('#menu .panel .body')!.innerHTML = leftHtml();
-    [...document.querySelectorAll('#menu .aside')].at(-1)!.innerHTML = asideHtml();
+    // Every panel is ranked against the others, so the pinned one changes too.
+    const asides = [...document.querySelectorAll('#menu .aside')];
+    if (pinned) asides[0]!.innerHTML = asideHtml(pinned);
+    asides.at(-1)!.innerHTML = asideHtml();
   };
   const click = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-step], [data-cmp], [data-details]');
@@ -637,8 +661,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
           subtitle: opts.subtitle?.(),
           body: leftHtml(),
           aside: pinned ? [asideHtml(pinned), asideHtml()] : asideHtml(),
-          // Three panels at most: four don't fit side by side.
-          items: [...(!pinned && others().length > 1 ? [{ label: t('Jämför en till', 'Compare one more'), value: true }] : []), { label: t('← Tillbaka', '← Back'), value: false }],
+          // Three panels at most: four don't fit side by side, nor do three on a narrow screen.
+          items: [...(!pinned && others().length > 1 && matchMedia(THREE_FIT).matches ? [{ label: t('Jämför en till', 'Compare one more'), value: true }] : []), { label: t('← Tillbaka', '← Back'), value: false }],
           cancel: false,
         });
         if (!more) break;

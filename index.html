@@ -260,8 +260,11 @@
       /* Two equally tall panels side by side, stacked on narrow screens. */
       #menu.pair { flex-wrap: wrap; align-content: safe center; padding: 16px 0; box-sizing: border-box; align-items: stretch; gap: 16px; overflow-y: auto; }
       #menu.pair .panel { width: 460px; }
-      /* Three cars compared: narrower, so they fit side by side down to three minimum widths. */
-      #menu.pair:has(> .aside + .aside) .panel { width: min(460px, calc((100vw - 64px) / 3)); }
+      /* Three cars compared: narrower, so they fit side by side down to three minimum widths (THREE_FIT in carSelect.ts). */
+      #menu.pair:has(> .aside + .aside) { --panel: min(460px, calc((100vw - 64px) / 3)); }
+      #menu.pair:has(> .aside + .aside) .panel { width: var(--panel); }
+      /* Names scaled to the panel, so the longest (Volpe 2.0 Turbo 16V Rally) fits on one line between the arrows at the narrowest. */
+      #menu.pair:has(> .aside + .aside) .car-nav b { font-size: min(32px, calc(var(--panel) * 0.064)); }
       /* The pause menu's stage card: narrower and lower than before the start, so the pair stays centred clear of the HUD. */
       #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(100vw - 32px)); }
       #menu.pair .body > .stagemap > .map { max-height: 55vh; }
@@ -352,6 +355,13 @@
       #menu .car-extra { margin: -2px 0 10px; font: 600 13px/1.3 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: #fff9; text-align: center; }
       #menu .car-nav span { display: inline-block; padding: 2px 14px; background: #ffffff1f; transform: var(--skew); cursor: pointer; user-select: none; }
       #menu .car-nav span:hover { color: #111; background: var(--pick); }
+      /* An arrow kept only for its room, and a name on one line, so compared panels' rows line up. */
+      #menu .car-nav span.off { visibility: hidden; }
+      #menu.pair .car-nav b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      /* A subtitle as tall as the main panel's, e.g. its cash, which it holds as a hidden copy under its own text. */
+      #menu .subtitle.twin { display: grid; align-items: center; }
+      #menu .subtitle.twin > * { grid-area: 1 / 1; }
+      #menu .subtitle.twin > [aria-hidden] { visibility: hidden; }
       /* The car picker's card (carSelect.ts) in the stage view's style: a yellow top edge, small labels beside condensed values. */
       #menu .blurb { font-size: 15px; line-height: 1.5; color: #fffd; }
       #menu .star { display: block; width: 100%; max-width: 360px; margin: 10px auto 0; font: 600 12px/1 var(--display); letter-spacing: 0.06em; fill: #fffc; }
