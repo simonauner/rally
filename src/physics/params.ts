@@ -45,7 +45,8 @@ export interface CarParams {
     fadeTemp: number;
   };
   steer: { maxAngle: number; speedRef: number; rate: number; centerRate: number };
-  aero: { cdA: number; rho: number };
+  /** `rearClA` is a wing's downforce area (lift coefficient × area, m²), pressing down over the rear axle; none if missing. */
+  aero: { cdA: number; rho: number; rearClA?: number };
   diff: DiffParams;
   /** Fraction of the drive torque sent to the front axle (0 = rear-wheel drive). */
   frontShare: number;

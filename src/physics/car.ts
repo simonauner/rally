@@ -696,6 +696,17 @@ export class Car {
     // --- Aerodynamic drag, gravity, integration --------------------------------
     const vl = this.speed;
     if (vl > 0.01) this.force.addScaledVector(this.vel, -0.5 * p.aero.rho * p.aero.cdA * vl);
+    // A wing's downforce: from the air along the car, down in the car's own frame, over the rear axle.
+    if (p.aero.rearClA && this.forwardSpeed > 0) {
+      _local.set(0, 0, 0);
+      let rear = 0;
+      p.wheels.forEach((def, i) => {
+        if (def.front) return;
+        _local.add(wheels[i]!.mountW);
+        rear++;
+      });
+      this.addForceAt(_force.copy(_up).multiplyScalar(-0.5 * p.aero.rho * p.aero.rearClA * this.forwardSpeed ** 2), _local.divideScalar(rear));
+    }
     this.force.y -= p.mass * G;
 
     // Gyroscopic contribution
