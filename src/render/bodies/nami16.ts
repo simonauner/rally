@@ -19,6 +19,7 @@ export const nami16: BodyShape = {
   archR: [0.34, 0.34],
   doorSeams: [0.507, -0.488],
   doorNumberZ: 0.02, // the middle of the door: the windscreen's base lies over the wing, ahead of it
+  doorNumberY: [-0.05, 0.29], // under the mirror's foot, which stands on the door from 0.30 up
   tailY: [0.155, 0.269],
   tailX: 0.37,
   tailOuterX: 0.49, // the red ring; the amber lens lies outside it
