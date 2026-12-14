@@ -265,18 +265,21 @@
       #menu.pair:has(> .aside + .aside) .panel { width: var(--panel); }
       /* Names scaled to the panel, so the longest (Volpe 2.0 Turbo 16V Rally) fits on one line between the arrows at the narrowest. */
       #menu.pair:has(> .aside + .aside) .car-nav b { font-size: min(32px, calc(var(--panel) * 0.064)); }
-      /* The pause menu's stage card: narrower and lower than before the start, so the pair stays centred clear of the HUD. */
-      #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(100vw - 32px)); }
+      /* The pause menu's stage card: narrower and lower than before the start, so the pair stays centred clear of the HUD,
+         and narrower still to leave room for the choices' 460 px panel to its right. */
+      #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(100vw - 508px)); }
       #menu.pair .body > .stagemap > .map { max-height: 55vh; }
       /* Beside a stage card headed by its rally, an empty line of the same size above the choices' heading lines it up with the stage's name. */
       #menu .panel:has(> h1 > small.rally) ~ .panel.aside > h1::before { content: '\a0'; display: block; font-size: 22px; -webkit-text-stroke-width: 5px; }
-      /* Too narrow for both side by side (760 + 16 + 460 px): the pause choices (or the loading screen's progress) above the card, not below the fold. */
-      @media (max-width: 1259px) { #menu.pair .panel.aside:has(.items, .loading) { order: -1; } #menu.pair .panel.aside > h1::before { display: none; } }
+      /* Too narrow for a readable card beside the choices: the pause choices (or the loading screen's progress) above the card, not below the fold. */
+      @media (max-width: 1099px) { #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(100vw - 32px)); } #menu.pair .panel.aside:has(.items, .loading) { order: -1; } #menu.pair .panel.aside > h1::before { display: none; } }
       /* With a heading above both panels (showMenu's heading): a grid, so the heading starts where the first panel does and the panels' headings line up. */
       #menu.side .panels:has(> .heading) { display: grid; grid-template-columns: auto auto; justify-content: end; align-items: start; column-gap: 16px; row-gap: 12px; }
       #menu.side .panels > .heading { grid-column: 1 / -1; order: -2; padding: 0 8px; color: #fff; }
-      /* The same before a championship stage, where the card is wider (900 + 16 + 460 px plus 4vw padding on each side). */
-      @media (max-width: 1495px) { #menu.side .panel.aside:has(.items) { order: -1; } #menu.side .panels:has(> .heading) { grid-template-columns: auto; } #menu.side .panel.aside > h1::before { display: none; } }
+      /* The choices stay in the right-hand column: a panel beside them without choices (the trophy cabinet, a party's standings) goes first. */
+      #menu.side .panels:not(:has(> .items)) > .panel.aside:not(:has(.items)) { order: -1; }
+      /* The same before a championship stage (a card of up to 900 px beside the choices' 460 px, inside 4vw padding on each side). */
+      @media (max-width: 1099px) { #menu.side .panel.aside:has(.items) { order: -1; } #menu.side .panels:has(> .heading) { grid-template-columns: auto; } #menu.side .panel.aside > h1::before { display: none; } }
       /* The account's recovery key (main.ts) on a slanted plate; it breaks only at its dashes. */
       #menu .recovery { padding: 8px 14px; background: #ffffff12; border-left: 3px solid var(--pick); transform: var(--skew); }
       #menu .recovery b { display: block; font: italic 700 24px/1.25 var(--display); letter-spacing: 0.08em; color: var(--pick); transform: skewX(10deg); user-select: all; }
@@ -329,6 +332,8 @@
          The map spans every row the text can use; the last row (1fr) takes up the map's extra height so the text stays packed at the top. */
       @media (min-width: 900px) and (min-aspect-ratio: 4/3) {
         #menu .panel:has(> .body > :is(.map, .mapside)) { width: min(900px, calc(100vw - 32px)); max-width: none; }
+        /* Beside the choices' panel (460 px, a 16 px gap, room for a scrollbar) inside the side menu's padding. */
+        @media (min-width: 1100px) { #menu.side .panel:has(> .body > :is(.map, .mapside)) { width: min(900px, calc(100vw - 2 * max(16px, 4vw) - 492px)); } }
         #menu .body:has(> :is(.map, .mapside)) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(7, auto) 1fr; column-gap: 28px; }
         #menu .body:has(> :is(.map, .mapside)) > :not(.map, .mapside) { grid-column: 1; }
         #menu .body > :is(.map, .mapside) { grid-column: 2; grid-row: 1 / span 8; }
@@ -381,7 +386,7 @@
       #menu .car-specs tr + tr > * { border-top: 1px solid #ffffff14; }
       #menu .trophy { display: inline-block; width: 20px; height: 20px; margin-right: 6px; vertical-align: middle; text-align: right; font-size: 13px; line-height: 20px; }
       /* The career's trophy cabinet (career/menus.ts): a wide panel left of the choices, a compartment per championship. */
-      #menu.side .panel.aside:has(.trophy-cabinet) { order: -1; width: min(680px, 100%); }
+      #menu.side .panel.aside:has(.trophy-cabinet) { width: min(680px, 100%); }
       #menu .trophy-cabinet .chip { margin: 2px 0 8px; font-size: 13px; }
       #menu .trophy-cabinet .cabinet + .chip { margin-top: 16px; }
       #menu .cabinet { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
