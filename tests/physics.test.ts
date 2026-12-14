@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Car, KEY_SPIN_LIMIT, LAMP_BROKEN } from '../src/physics/car';
 import { arashiTurbo, CARS, corbeauGt, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, kaze18r, henryTurbo4x4, nami16, type CarParams } from '../src/physics/params';
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
@@ -523,6 +523,27 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
     const drop = Math.max(...speeds.slice(6).map((v, i) => speeds[i]! - v)) * 3.6;
     check('a bank just past 30° does not stop a car dead', drop < 20, `${drop.toFixed(0)} km/h lost in 25 ms at 30° into 31° (expected < 20)`);
   }
+}
+
+// 5a1e4. A car rolled far onto its side, as it went over a bank on Grinsbol, slides past a tree. The trunks met the upright
+// body's outline from above, which the tree was inside, and pushed the car out along a side that faced up: metres sideways
+// within a fifth of a second.
+{
+  const world = new FlatWorld('gravel');
+  world.trunks.push({ x: 2.5, z: 0.5, y: 0, r: 0.25, scale: 1 });
+  const car = new Car(arashiTurbo(), world);
+  const up = new Vector3(0.52, 0.4, 0.76).normalize();
+  const fwd = new Vector3(0.82, 0.04, -0.58).normalize();
+  car.quat.setFromRotationMatrix(new Matrix4().makeBasis(new Vector3().crossVectors(up, fwd).normalize(), up, fwd));
+  car.pos.set(0, 0.75, 0);
+  car.vel.set(12.54, 0, -5.9);
+  let jump = 0;
+  const last = car.pos.clone();
+  run(car, 0.3, () => idle, () => {
+    jump = Math.max(jump, Math.hypot(car.pos.x - last.x - car.vel.x * DT, car.pos.z - last.z - car.vel.z * DT));
+    last.copy(car.pos);
+  });
+  check('a tree beside a car on its side does not push it away', jump < 0.02, `pushed ${jump.toFixed(2)} m in one step (expected < 0.02)`);
 }
 
 // 5a1f. A light tap on a steering key at 97 km/h on full throttle, then the keys let go: the car keeps the heading the tap

@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Car } from './car';
 import type { World } from './world';
 
@@ -190,8 +190,23 @@ function trunkGrid(world: World): Map<number, number[]> {
 function collideTrunks(car: Car, world: World, contacts: Contact[]) {
   const b = car.params.body;
   const cz = b.centerZ ?? 0;
-  const reach = Math.hypot(b.halfX, b.halfZ + Math.abs(cz)) + 1;
-  const inv = tmpQ.copy(car.quat).invert();
+  const hy = (b.topY - b.bottomY) / 2;
+  const reach = Math.hypot(b.halfX, b.halfZ + Math.abs(cz), hy) + 1;
+  // The rectangle is the tilted body's outline from above, in a frame turned only to the car's heading: the trunk is
+  // vertical, so on a car rolled onto its side it meets the roof or the floor, not the side the upright car shows.
+  const fwd = tmpA.set(0, 0, 1).applyQuaternion(car.quat);
+  const heading = Math.atan2(fwd.x, fwd.z);
+  const yaw = new Quaternion().setFromAxisAngle(tmpA.set(0, 1, 0), heading);
+  const unyaw = yaw.clone().invert();
+  const tilt = tmpQ.copy(unyaw).multiply(car.quat);
+  const center = new Vector3(0, (b.bottomY + b.topY) / 2, cz).applyQuaternion(tilt);
+  const e = new Matrix4().makeRotationFromQuaternion(tilt).elements;
+  // Half the extent of the tilted box along each axis of the heading frame (e is column-major).
+  const ext = (row: number) => Math.abs(e[row]!) * b.halfX + Math.abs(e[4 + row]!) * hy + Math.abs(e[8 + row]!) * b.halfZ;
+  const ex = ext(0);
+  const ey = ext(1);
+  const ez = ext(2);
+  const inv = car.quat.clone().invert();
   const grid = trunkGrid(world);
   const near: number[] = [];
   for (let i = Math.floor((car.pos.x - reach) / TRUNK_CELL); i <= Math.floor((car.pos.x + reach) / TRUNK_CELL); i++)
@@ -200,55 +215,52 @@ function collideTrunks(car: Car, world: World, contacts: Contact[]) {
   for (const t of near.sort((a, b) => a - b).map((k) => world.trunks[k]!)) {
     if (t.broken || Math.abs(t.x - car.pos.x) > reach || Math.abs(t.z - car.pos.z) > reach) continue;
     // A low obstacle stops only a car whose underbody is below its top; one flying over it passes.
-    if (t.top !== undefined && car.pos.y + b.bottomY > t.y + t.top) continue;
-    // The trunk centre in the car's frame (tilt is ignored; the trunk is vertical and tall).
-    // Relative to the box centre, which may sit offset along the car.
-    const c = tmpL.set(t.x - car.pos.x, 0, t.z - car.pos.z).applyQuaternion(inv);
-    c.z -= cz;
-    const px = Math.min(b.halfX, Math.max(-b.halfX, c.x));
-    const pz = Math.min(b.halfZ, Math.max(-b.halfZ, c.z));
+    if (t.top !== undefined && car.pos.y + center.y - ey > t.y + t.top) continue;
+    // A tree up on a bank stands above a car in the cut below it.
+    if (car.pos.y + center.y + ey < t.y) continue;
+    // The trunk centre in the heading frame, relative to the box centre, which may sit offset along the car.
+    const c = tmpL.set(t.x - car.pos.x, 0, t.z - car.pos.z).applyQuaternion(unyaw).sub(center);
+    const px = Math.min(ex, Math.max(-ex, c.x));
+    const pz = Math.min(ez, Math.max(-ez, c.z));
     const dx = px - c.x;
     const dz = pz - c.z;
     const dist = Math.hypot(dx, dz);
     let depth: number;
     const n = new Vector3();
     // A low obstacle hits the underbody and the wheels, low down: the knock pitches and rolls the car too.
-    const lp = new Vector3(px, t.top !== undefined ? b.bottomY : (b.bottomY + b.topY) / 2, pz);
+    const hit = new Vector3(px, t.top !== undefined ? -ey : 0, pz);
     if (dist > 1e-6) {
       if (dist >= t.r) continue;
       depth = t.r - dist;
       n.set(dx / dist, 0, dz / dist);
-    } else if (b.halfX - Math.abs(c.x) < b.halfZ - Math.abs(c.z)) {
+    } else if (ex - Math.abs(c.x) < ez - Math.abs(c.z)) {
       // The trunk centre is inside the body: out through the nearest side.
       const sx = Math.sign(c.x) || 1;
-      depth = b.halfX - Math.abs(c.x) + t.r;
+      depth = ex - Math.abs(c.x) + t.r;
       n.set(-sx, 0, 0);
-      lp.x = sx * b.halfX;
+      hit.x = sx * ex;
     } else {
       const sz = Math.sign(c.z) || 1;
-      depth = b.halfZ - Math.abs(c.z) + t.r;
+      depth = ez - Math.abs(c.z) + t.r;
       n.set(0, 0, -sz);
-      lp.z = sz * b.halfZ;
+      hit.z = sz * ez;
     }
-    lp.z += cz;
-    n.applyQuaternion(car.quat);
-    n.y = 0;
-    n.normalize();
+    n.applyQuaternion(yaw);
     let mu = 0.4;
     if (t.line !== undefined) {
       // A fence post: push straight out from the fence line, from the corner furthest past it, so a glancing
       // hit slides along the fence instead of snagging on each post.
       const s = Math.sign((car.pos.x - t.x) * Math.cos(t.line) - (car.pos.z - t.z) * Math.sin(t.line)) || 1;
       n.set(s * Math.cos(t.line), 0, -s * Math.sin(t.line));
-      const nl = tmpA.copy(n).applyQuaternion(inv);
-      lp.x = -Math.sign(nl.x) * b.halfX;
-      lp.z = -Math.sign(nl.z) * b.halfZ;
-      depth = t.r - ((lp.x - c.x) * nl.x + (lp.z - c.z) * nl.z);
+      const nl = tmpA.copy(n).applyQuaternion(unyaw);
+      hit.x = -Math.sign(nl.x) * ex;
+      hit.z = -Math.sign(nl.z) * ez;
+      depth = t.r - ((hit.x - c.x) * nl.x + (hit.z - c.z) * nl.z);
       if (depth <= 0) continue;
-      lp.z += cz;
       mu = 0.15;
     }
-    const pw = lp.clone().applyQuaternion(car.quat).add(car.pos);
+    const pw = hit.add(center).applyQuaternion(yaw).add(car.pos);
+    const lp = pw.clone().sub(car.pos).applyQuaternion(inv);
     pushContact(car, contacts, lp, pw, n, depth, mu, 'object');
   }
 }
