@@ -2,7 +2,8 @@
 road surface's height along a route, and pictures to check the route against the road the scan shows and to redraw it.
 
 Needs a Geotorget login with the product ordered (free): LM_USER and LM_PASS in the environment. The model is read
-in 512 x 512 m blocks from its 10 x 10 km Cloud Optimized GeoTIFFs and kept in tools/stages/dtm/ (not checked in).
+in 512 x 512 m blocks from its 10 x 10 km Cloud Optimized GeoTIFFs and kept in the geodata folder ($RALLY_GEO/dtm,
+~/Documents/rally/geo/dtm by default); without the login only the blocks kept there are read.
 
 Usage, from the repo root:
   python3 -I tools/stages/lidar.py <config.json> sheet out.png
@@ -17,7 +18,9 @@ pipeline.py's 'parts' step calls heights() for elev.json.
 import collections, json, math, os, struct, sys, urllib.error, urllib.request, zlib, base64
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CACHE = os.path.join(HERE, 'dtm')
+sys.path.insert(0, HERE)
+from osm import GEO
+CACHE = os.path.join(GEO, 'dtm')
 NODATA = -9999.0
 
 
@@ -135,8 +138,18 @@ def _block(te, tn, bx, by):
 
 
 def ground(E, N):
-    """The ground height (m, RH 2000) of the 1 m pixel at (E, N) in SWEREF 99 TM, or None."""
+    """The ground height (m, RH 2000) of the 1 m pixel at (E, N) in SWEREF 99 TM, or None; without the login, None also
+    outside the kept blocks."""
     te, tn = int(E // 10000), int(N // 10000)
+    if not os.environ.get('LM_USER'):
+        # A full 10 x 10 km tile: its corner is at the tile's own corner, as for all the stages' tiles.
+        col, row = int(E - te * 10000), int((tn + 1) * 10000 - N)
+        key = (te, tn, col // 512, row // 512)
+        if key not in _blocks and not os.path.exists(os.path.join(CACHE, f'{tn}_{te}_{row // 512}_{col // 512}.f32')):
+            _blocks[key] = None
+        B = _block(te, tn, col // 512, row // 512)
+        v = B and B[(row % 512) * 512 + col % 512]
+        return None if v is None or v == NODATA else v
     H = _header(te, tn)
     if H is None: return None
     col, row = int(E - H['x0']), int(H['y0'] - N)

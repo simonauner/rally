@@ -20,10 +20,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lidar
 from landmarks import STAGES
-from osm import GEO
 from roadside import Near, densify, fit_parts, game_parts
 
-lidar.CACHE = os.path.join(GEO, 'dtm')
 CELL = 5
 BAND = 50
 FAR_CELL = 20
@@ -41,26 +39,12 @@ ZERO = 45
 assert len(ALPHABET) == 90
 
 
-def ground(E, N):
-    """The model's height at (E, N), or None: lidar.ground() when the login is set, else from cached blocks only."""
-    if os.environ.get('LM_USER'): return lidar.ground(E, N)
-    te, tn = int(E // 10000), int(N // 10000)
-    col, row = int(E - te * 10000), int((tn + 1) * 10000 - N)
-    key = (te, tn, col // 512, row // 512)
-    if key not in lidar._blocks and not os.path.exists(os.path.join(lidar.CACHE, f'{tn}_{te}_{row // 512}_{col // 512}.f32')):
-        lidar._blocks[key] = None
-    # A full 10 x 10 km tile: its corner is at the tile's own corner, as for all the stages' tiles.
-    B = lidar._block(te, tn, col // 512, row // 512)
-    v = B and B[(row % 512) * 512 + col % 512]
-    return None if v is None or v == lidar.NODATA else v
-
-
 def cell_height(back, x, z, cell=CELL):
     """The mean of the model's pixels (5 x 5 of them, evenly spread) over the cell centred on (x, z) in the part's frame,
     or None."""
     E, N = lidar.sweref(*back(x, z))
     k = cell / 5
-    vs = [ground(E + dx * k, N + dz * k) for dx in (-2, -1, 0, 1, 2) for dz in (-2, -1, 0, 1, 2)]
+    vs = [lidar.ground(E + dx * k, N + dz * k) for dx in (-2, -1, 0, 1, 2) for dz in (-2, -1, 0, 1, 2)]
     vs = [v for v in vs if v is not None]
     return sum(vs) / len(vs) if len(vs) > 12 else None
 
