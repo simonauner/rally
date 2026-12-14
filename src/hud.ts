@@ -252,8 +252,9 @@ export class Hud {
     let html: string;
     if (timer.state === 'ready') {
       // The name passed isDriverName on the server, so it holds no HTML.
-      const ghost = rival ? `<br/>Ghost: ${rival.name.replace(/[<>&"]/g, '')} ${formatTime(rival.time)}` : '';
-      html = `${t('Kör över startlinjen', 'Cross the start line')}${best ? `<br/>${t('Bästa', 'Best')} ${formatTime(best.time)}` : ''}${ghost}${fieldHtml(timer, best, field)}`;
+      // The prompt to cross the start line is in the notes' place (updateNotes).
+      const lines = [best ? `${t('Bästa', 'Best')} ${formatTime(best.time)}` : '', rival ? `Ghost: ${rival.name.replace(/[<>&"]/g, '')} ${formatTime(rival.time)}` : ''];
+      html = `${lines.filter(Boolean).join('<br/>')}${fieldHtml(timer, best, field)}`;
     } else if (timer.state === 'running') {
       html = `<div class="clock">${formatTime(timer.time)}</div>${splits}${fieldHtml(timer, best, field)}`;
     } else {
@@ -263,10 +264,10 @@ export class Hud {
     if (html !== this.timerHtml) this.timer.innerHTML = this.timerHtml = html;
   }
 
-  /** Read-out notes ahead of the car, nearest first. */
-  updateNotes(notes: PaceNote[], missingVoice: boolean) {
+  /** Read-out notes ahead of the car, nearest first; `atStart` puts the prompt to cross the start line above them. */
+  updateNotes(notes: PaceNote[], missingVoice: boolean, atStart = false) {
     const icon = (n: PaceNote) => (n.kind === 'corner' ? (n.dir! > 0 ? TURN_LEFT : TURN_RIGHT) : n.kind === 'crest' ? '⌒' : n.kind === 'bridge' ? '═' : n.kind === 'finish' ? FINISH : '▦');
-    const html = notes
+    const html = (atStart ? `<div>${t('Kör över startlinjen', 'Cross the start line')}</div>` : '') + notes
       .slice(0, 3)
       .map((n, i) => `<div class="${i === 0 ? 'now' : ''} ${n.grade ? `g${n.grade}` : ''}"><span class="icon">${icon(n)}</span> ${n.label[lang]}</div>`)
       .join('') + (missingVoice ? `<div class="hint">${t('Ingen svensk eller engelsk röst i webbläsaren, noterna visas bara här', 'No English voice in the browser, the notes are only shown here')}</div>` : '');

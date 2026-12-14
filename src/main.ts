@@ -1291,7 +1291,9 @@ async function main() {
     if (input.throttle > 0 && !counting) rolling = true;
     const called = rolling ? caller.update(along, car.speed) : [];
     if (called.length && !sound.muted) codriver.say(called);
-    hud.updateNotes(finished || retired ? [] : caller.active(along), settings.voice && codriver.missingVoice);
+    // From GO until the start line, where the clock used to say it.
+    const atStart = !stage.def.loop && !counting && timer.state === 'ready';
+    hud.updateNotes(finished || retired ? [] : caller.active(along), settings.voice && codriver.missingVoice, atStart);
     perf?.lap('hud');
     cullTiles(camera.position, (scene.fog as THREE.Fog).far);
     fitShadows();
