@@ -1,5 +1,5 @@
 import type { Input } from './physics/car';
-import { actionOf, keysFor, type Action } from './keybinds';
+import { SHOWN_ACTIONS, actionOf, keysFor, type Action } from './keybinds';
 import './gamepad';
 import type { TouchControls } from './touch';
 
@@ -40,6 +40,11 @@ export class Controls {
     let hit = false;
     for (const k of keysFor(a)) if (this.wasPressed(k)) hit = true;
     return hit;
+  }
+
+  /** The shown actions whose keys are held or were pressed this frame. */
+  usedActions(): Action[] {
+    return SHOWN_ACTIONS.filter((a) => keysFor(a.id).some((c) => this.keys.has(c) || this.pressed.has(c))).map((a) => a.id);
   }
 
   endFrame() {

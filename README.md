@@ -44,7 +44,7 @@ stage, so add them again. Example: `?perf&testbana&noshadows`.
 | M, E / Q | Manual gearbox |
 | F1 | Debug on/off: telemetry, damage, g-force and, in Fri körning and on the test track, the tuning panel (hidden at start) |
 | F3 | Force vectors on/off (red = tyre force, blue = wheel load, green = direction of travel) |
-| H | Hide/show help text |
+| H | Hide the key help; again shows every key (the help leaves out keys used in earlier races) |
 
 These are the defaults. Every key but Esc and F1 (left out of the list, like the debug tools) can be rebound under Controls in the menus (`src/controlsMenu.ts`,
 `src/keybinds.ts`): Edit, click the field and press the keys (up to four), then Save. The bindings are saved in the

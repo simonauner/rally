@@ -1107,6 +1107,8 @@ async function main() {
     }
     // After the finish the autopilot steers; the finish screen takes over the keys when shown.
     const finished = timer.state === 'finished';
+    // Before the actions below take their presses; not behind a party's menu or the finish screen.
+    if (!paused && !finishShown) hud.markUsed(controls.usedActions());
     if (controls.wasAction('menu') && !finishShown) void pause();
     // Turned upright mid-run: the sliders are gone under the rotate prompt, so stop rather than drive blind.
     else if (touch.on && portrait() && goAt !== null && !paused && !finishShown && !retired) void pause();
