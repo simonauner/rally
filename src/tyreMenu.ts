@@ -40,7 +40,17 @@ export const isTyre = (v: string | null): v is TyreType => v !== null && Object.
  * garage). The grip shown includes the car's own grip scale, e.g. from Rallydäck. `leg` of `legs` goes in the title when the
  * stage is one of several. Returns the chosen tyre at start; null = Tillbaka.
  */
-export async function pickTyre(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, legs = 1): Promise<TyreType | null> {
+export async function pickTyre(...args: Parameters<typeof tyreMenu>): Promise<TyreType | null> {
+  // Hides the light picker of a room standing behind (index.html): these screens are about the stage, not the room.
+  document.body.classList.add('tyres');
+  try {
+    return await tyreMenu(...args);
+  } finally {
+    document.body.classList.remove('tyres');
+  }
+}
+
+async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, legs = 1): Promise<TyreType | null> {
   const params = model.make();
   const car = career ? params.name : undefined;
   const grip = (t: TyreType, s: SurfaceId) => gripOf(t, s, weather) * params.gripScale;
