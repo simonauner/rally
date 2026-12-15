@@ -161,8 +161,14 @@ few metres off the scanned one (up to 5 m; more needs the stage redrawn), and dr
 road's height, as a plough fills the ditch. Beyond 260 m, and on parts without the data, the game makes up banks and
 hills, and a ditch.
 
+It also follows each river and named stream that crosses the road (the bridges of `landmarks.py`, from the same
+`features.json`) along the map's line, on through the ways it is split into, out to 260 m from the road, and takes the
+water's level from the model: the lowest pixel within 3 m of the line, never rising downstream. The game digs the
+channel along it and lays the water in it (`Stage.courses`), and moves the bridge to where the line crosses its road.
+
 ```sh
 LM_USER=… LM_PASS=… python3 -I tools/stages/ground.py [stages...]
+python3 -I tools/stages/ground.py --streams [stages...]   # only the streams, into the files as they are (seconds, not minutes)
 ```
 
 It writes `src/physics/real/ground/<stage>.ts`, one per stage folder, which the game fetches when it builds a stage
