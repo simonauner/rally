@@ -512,10 +512,17 @@ function randomTip(): string {
 }
 
 /**
- * Loading screen covering the game, with `body` (e.g. the stage card) under the spinner, so it shows above the map. `status` changes the line
- * by the spinner and, given `progress` (0–1), the yellow bar along its bottom, and waits until it is visible; `hide` removes the screen. `image` (the stage's picture) fills the screen behind it, blurred.
+ * sessionStorage: the service tent, or before a championship's first stage the garage, as it stood when the stage was
+ * started from it (career/menus.ts), a JPEG data URL. It stays behind the loading screen, and behind the page's start
+ * screen (index.html) as a start between stages reloads the page.
  */
-export function showLoading(title: string, body = '', subtitle = '', image?: string): { status: (text: string, progress?: number) => Promise<void>; hide: () => void } {
+export const ROOM_PICTURE = 'rally.room';
+
+/**
+ * Loading screen covering the game, with `body` (e.g. the stage card) under the spinner, so it shows above the map. `status` changes the line
+ * by the spinner and, given `progress` (0–1), the yellow bar along its bottom, and waits until it is visible; `hide` removes the screen. `image` (the stage's picture) fills the screen behind it, blurred unless `sharp`.
+ */
+export function showLoading(title: string, body = '', subtitle = '', image?: string, sharp = false): { status: (text: string, progress?: number) => Promise<void>; hide: () => void } {
   const el = root();
   leaving = null;
   const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span><i class="progress"><i></i></i></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${randomTip()}</div>`;
@@ -525,7 +532,7 @@ export function showLoading(title: string, body = '', subtitle = '', image?: str
   el.innerHTML = body
     ? `<div class="panel">${head}<div class="body">${body}</div></div><div class="panel aside"><h1>${t('Laddar', 'Loading')}</h1>${loading}</div>`
     : `<div class="panel">${head}${loading}</div>`;
-  if (image) el.insertAdjacentHTML('afterbegin', `<i class="backdrop" style="--img: url('${image}')"></i>`);
+  if (image) el.insertAdjacentHTML('afterbegin', `<i class="backdrop${sharp ? ' sharp' : ''}" style="--img: url('${image}')"></i>`);
   el.style.display = 'flex';
   const text = el.querySelector('.loading > span:last-of-type')!;
   const bar = el.querySelector<HTMLElement>('.loading .progress > i')!;

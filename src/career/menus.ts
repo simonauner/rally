@@ -5,7 +5,7 @@ import { caughtUp, syncNow } from "../account/sync";
 import { devUnlock } from "../dev";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
-import { applause, coins, LOCK_ICON, showMenu } from "../menu";
+import { applause, coins, LOCK_ICON, ROOM_PICTURE, showMenu } from "../menu";
 import { showToast } from "../toast";
 import { kbdHtml, keysFor } from "../keybinds";
 import { confetti } from "../confetti";
@@ -218,7 +218,8 @@ type Pick = (
   opts?: PickOptions,
 ) => Promise<CarModel | null>;
 /** Opens the service tent after a stage, with the car and its damage. */
-type ShowCar = (model: CarModel, damage: CarDamage, stage: StageDef) => Showroom;
+/** The car in a room behind the menus: the service tent after `stage`, or without one the garage. */
+type ShowCar = (model: CarModel, damage: CarDamage | null, stage?: StageDef) => Showroom;
 /** Shows a backdrop in the stage's theme behind the menu; null goes back to the main menu's bend. */
 type Scenery = (stage: StageDef | null, weather?: Weather) => void;
 
@@ -1220,7 +1221,7 @@ async function ongoingMenu(showCar: ShowCar): Promise<Launch | null> {
     p.leg,
     p.damage ?? WHOLE,
     // Service only opens after a stage, and the tent stands in that one's light as it did before the player left.
-    (d) => showCar(launch.model, d, stageByName(def.legs[p.leg - 1]!) ?? launch.stage),
+    (d) => showCar(launch.model, d, p.leg > 0 ? (stageByName(def.legs[p.leg - 1]!) ?? launch.stage) : undefined),
     legWeather(p),
     true,
   );
@@ -1323,28 +1324,28 @@ async function startChampionship(
   if (c !== "go") return null;
   const stage = stageByName(def.legs[0]!);
   if (!stage) return null;
-  // The progress is created before the car picker, so the car waits in the first stage's light and weather; it gets
-  // its car once picked and is only saved at start.
-  const seeded = newProgress(def, "", Math.floor(Math.random() * 2 ** 31), settings.difficulty);
-  const weather = legWeather(seeded, 0);
+  // The car is picked in the garage and stands there behind the preview and the tyres, until the stage loads.
+  const first = eligible[0] ?? ownedModels(career)[0];
+  if (!first) return null;
+  const garage = showCar(first, null);
   const model =
     eligible.length === 1
-      ? eligible[0]!
+      ? first
       : await pick(ownedModels(career), {
           locked: (m) => tierOf(nameOf(m)) !== def.tier,
           lockedLabel: t(`Bara bilar i klass ${def.tier}`, `Only class ${def.tier} cars`),
-          scenery: { stage, weather },
+          room: garage,
         });
-  if (!model) return null;
-  const progress = { ...seeded, car: nameOf(model) };
-  // The same preview and service as between stages, with an intact car.
-  // The car picker leaves the main menu's bend behind it; the preview shows the stage's light and weather.
-  scenery(stage, weather);
-  const left = await beforeLeg(def, nameOf(model), 0, WHOLE, (d) => showCar(model, d, stage), weather);
-  if (!left || left.later) {
-    scenery(null);
+  if (!model) {
+    garage.close();
     return null;
   }
+  // Only saved at start.
+  const progress = newProgress(def, nameOf(model), Math.floor(Math.random() * 2 ** 31), settings.difficulty);
+  const weather = legWeather(progress, 0);
+  // The same preview as between stages, with an intact car; it closes the garage on every way out.
+  const left = await beforeLeg(def, nameOf(model), 0, WHOLE, () => garage, weather);
+  if (!left || left.later) return null;
   saveChampionship(progress);
   return { model, stage, championship: progress, weather: left.weather, tyre: left.tyre };
 }
@@ -1642,8 +1643,9 @@ async function beforeLeg(
   const nextName = def.legs[leg]!;
   const nextStage = stageByName(nextName);
   weather = forcedWeather() ?? weather;
-  // The tent opens on the first visit to service and stays behind the preview.
-  let room: Showroom | null = null;
+  // The tent opens on the first visit to service and stays behind the preview. Before the first stage the car stands
+  // in the garage from the start.
+  let room: Showroom | null = leg === 0 ? showCar(damage) : null;
   let message = "";
   let atService = false;
   // The row last chosen at service, so the highlight stays after a repair.
@@ -1652,6 +1654,10 @@ async function beforeLeg(
   const start = async () => {
     const tyre = await pickTyre(nextStage!, weather, ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!, true, leg, def.legs.length);
     if (!tyre) return null;
+    // The room stays as a still behind the loading screen; if it doesn't fit in the storage, the stage's picture shows as usual.
+    try {
+      if (room) sessionStorage.setItem(ROOM_PICTURE, room.snapshot());
+    } catch {}
     room?.close();
     return { damage, later: false as const, weather, tyre };
   };
@@ -1671,9 +1677,8 @@ async function beforeLeg(
             ? [{ label: t("Till service", "To service"), value: "service" as const }]
             : []),
           // The stage starts from the tyres' screen after this one, so this row leads there rather than saying Starta etappen twice.
-          // After the first stage Till service is the repair tent's, so this one goes to the start.
           {
-            label: leg > 0 ? t("Till start", "To the start") : t("Till service", "To service"),
+            label: t("Till start", "To the start"),
             detail: cost > 0 ? t("utan att laga", "without repairing") : undefined,
             value: "go",
           },

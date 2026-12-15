@@ -177,6 +177,8 @@ export interface Showroom {
   show(m: CarModel, damage?: CarDamage | null): void;
   /** Repairs the car on the turntable: the wheels are straightened, the dents smoothed out and/or the headlights refitted. */
   repair(body: boolean, wheels: boolean, headlights: boolean): void;
+  /** The picture on screen right now, as a JPEG data URL. */
+  snapshot(): string;
   close(): void;
 }
 
@@ -476,6 +478,13 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   return {
     show,
     repair,
+    snapshot() {
+      // Drawn and read in the same task: a WebGPU canvas is empty once its frame has been presented.
+      renderer.setRenderTarget(null);
+      renderer.setMRT(null);
+      pipeline.render();
+      return renderer.domElement.toDataURL('image/jpeg', 0.85);
+    },
     close() {
       clearTimeout(browsing);
       wanted = null;

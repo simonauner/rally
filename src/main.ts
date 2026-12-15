@@ -12,7 +12,7 @@ import { settings, showSettings, showWelcome } from './settings';
 import { newsHtml } from './news';
 import { Controls } from './input';
 import { portrait, requestTilt, touchCapable, TouchControls, type SteerMode } from './touch';
-import { applause, showLoading, showMenu } from './menu';
+import { applause, showLoading, showMenu, ROOM_PICTURE } from './menu';
 import { perfPanel } from './perf';
 import { watchResolution } from './resolution';
 import { slowGpuNotice } from './gpuNotice';
@@ -64,7 +64,7 @@ import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS, sun
 import { toonOutlines } from './render/outline';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
 import { applyWeather, followFog, Precipitation } from './render/weather';
-import { serviceTent } from './render/workshop';
+import { garageRoom, serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
 import { fogLayer, rollWeather, type Weather } from './physics/weather';
 import { lite } from './quality';
@@ -286,9 +286,9 @@ async function main() {
     tyre = resumedTyre;
     choice = 'stage';
   } else if (query.has('mastarskap')) choice = 'career';
-  /** The car in the tent at the championship's service, in the season and light of the stage just driven. */
-  const showCar = (m: CarModel, d: CarDamage, stage: StageDef) => {
-    const room = showroom(renderer, undefined, serviceTent(!!stage.winter), stage.light ?? 'day');
+  /** The car in the tent at the championship's service, in the season and light of the stage just driven; before the first stage (none driven) in the garage. */
+  const showCar = (m: CarModel, d: CarDamage | null, stage?: StageDef) => {
+    const room = stage ? showroom(renderer, undefined, serviceTent(!!stage.winter), stage.light ?? 'day') : showroom(renderer, undefined, garageRoom());
     room.show(m, d);
     return room;
   };
@@ -340,11 +340,12 @@ async function main() {
   // theme of the stage it is picked for (the main menu's without one), and the turntable takes over the renderer while shown.
   const careerPick = async (models: CarModel[], opts?: PickOptions) => {
     hideScenery();
-    const picked = await pickCar(renderer, models, { ...opts, backdrop: opts?.indoor ? undefined : backdropOf(opts?.scenery?.stage ?? null, opts?.scenery?.weather) });
-    scenery(null);
+    const picked = await pickCar(renderer, models, { ...opts, backdrop: opts?.indoor || opts?.room ? undefined : backdropOf(opts?.scenery?.stage ?? null, opts?.scenery?.weather) });
+    // A room of the caller's keeps the renderer until the caller closes it.
+    if (!opts?.room) scenery(null);
     return picked;
   };
-  const careerShowCar = (m: CarModel, d: CarDamage, stage: StageDef) => {
+  const careerShowCar = (m: CarModel, d: CarDamage | null, stage?: StageDef) => {
     hideScenery();
     const room = showCar(m, d, stage);
     return {
@@ -467,9 +468,12 @@ async function main() {
   // The stage card stays during loading, with what is being done right now by the spinner.
   // The heading of the loading screen and pause menu: the rally, and in a championship or party which stage of how many, above the stage.
   const stageHeading = stageTitle(stageDef, champ ? championshipById(champ.id)! : party?.championship ?? undefined, champ ? champ.leg : party?.championship ? party.leg : -1);
+  // Started from a championship's service or garage, that room stays behind the loading screen instead of the stage's picture.
+  const room = sessionStorage.getItem(ROOM_PICTURE);
+  sessionStorage.removeItem(ROOM_PICTURE);
   const loading = choice === 'test'
     ? showLoading(`${t('Laddar', 'Loading')}: ${tn(stageDef.name)}`)
-    : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather), '', stageImage(stageDef.name));
+    : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather), '', (champ && room) || stageImage(stageDef.name), !!(champ && room));
   let hideLoading: (() => void) | null = loading.hide;
   // The bar: the road to 5 %, the landscape (the bulk) to 80 %, then the car, the ghost and the graphics.
   await loading.status(t('Bygger vägen…', 'Building the road…'), 0.02);

@@ -138,6 +138,8 @@
          frame so the blur's faded edge is outside the screen. Fixed, so a scrolling #menu neither scrolls it nor grows by it. */
       #menu .backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
       #menu .backdrop::before { content: ''; position: absolute; inset: -80px; background: var(--img) center / cover; filter: blur(32px); }
+      /* The service tent or the garage, as it stood on screen. */
+      #menu .backdrop.sharp::before { inset: 0; filter: none; }
       /* Above #menu (z-index 2000). */
       #menu-cars-mute { position: fixed; left: 12px; top: 12px; z-index: 2001; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--text); border: none; border-radius: 50%; background: #000000d9; cursor: pointer; }
       #menu-cars-mute[hidden] { display: none; }
@@ -600,6 +602,12 @@
       // The loading photo in the clock's light, as the menu scene will be. Not for the links that skip the main menu's corner.
       if (!['testbana', 'etapp', 'mastarskap'].some((key) => new URLSearchParams(location.search).has(key)))
         document.documentElement.dataset.photo = (%LIGHT_AT%)(new Date());
+
+      // Between a championship's stages the service tent stays behind this screen and the loading screen (ROOM_PICTURE, menu.ts).
+      try {
+        const tent = new URLSearchParams(location.search).has('mastarskap') && sessionStorage.getItem('rally.room');
+        if (tent) document.getElementById('menu').insertAdjacentHTML('afterbegin', `<i class="backdrop sharp" style="--img: url('${tent}')"></i>`);
+      } catch {}
 
       // The start screen in English for those who have picked it (i18n.ts), before any module has loaded.
       let english = false;
