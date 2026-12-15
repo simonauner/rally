@@ -53,7 +53,7 @@ import { GROUND_BAND, GROUND_FAR_BAND } from './real/ground';
 import { ROADSIDE } from './real/roadside';
 import { HAZARDS } from './real/hazards';
 import { STAGE_LENGTHS } from './real/lengths';
-import { fineGroundOf, groundOf, hasGround, type FineGround, type GroundPart } from './ground';
+import { fineGroundOf, groundOf, hasGround, streamsOf, type FineGround, type GroundPart, type StreamPoint } from './ground';
 import { mix, rng } from './rng';
 import { TREE_TOP, World, type Trunk } from './world';
 
@@ -294,6 +294,10 @@ const STREAM_DEPTH = 0.6;
 const STREAM_BED = 4;
 /** The stream runs straight across the road this far out (m), under the widest deck, before it bends off along its valley. */
 export const STREAM_STRAIGHT = 5;
+/** A real course's banks are dug this far from its middle (m), and its channel where it runs this close to the corridor. */
+const COURSE_REACH = 20;
+/** A real course's water lies at least this far below the road on its bridge (m). */
+const BRIDGE_CLEAR = 1;
 
 /**
  * A railway or stream under the road: where it crosses (s, x, z), its direction (left of the road), and the track's or
@@ -313,7 +317,24 @@ export interface Crossing {
 /** A stream, which bends off beyond the bridge: metres along the road (positive forwards) per metre out, to the right and left. */
 export interface Stream extends Crossing {
   bend: [number, number];
+  /** Its real course, which the water follows instead of bending off straight to both sides. */
+  course?: Course;
 }
+
+/**
+ * A stretch of a stream's real course, downstream: the map's line with the water's level from the laser scan
+ * (real/ground.ts), and the box round its points near the corridor, where its channel is dug (null if none is).
+ */
+export interface Course {
+  points: StreamPoint[];
+  box: [number, number, number, number] | null;
+}
+
+/** Whether (x, z) lies within `m` m of the box round the stretch of a course whose channel is dug. */
+const byBox = ({ box }: Course, x: number, z: number, m: number) => !!box && x > box[0] - m && z > box[1] - m && x < box[2] + m && z < box[3] + m;
+
+/** A stream's channel `off` m from its middle, where its water lies at `y`: the flat bed, and the banks sloping up from it. */
+const channelY = (y: number, off: number) => y - STREAM_DEPTH + Math.max(0, off - STREAM_BED) / 1.2;
 
 /** Each value averaged with up to r on either side. */
 function mean(a: Float32Array, r: number): Float32Array {
@@ -387,6 +408,11 @@ export class Stage extends World {
   readonly railways: Crossing[] = [];
   /** The streams under the road's bridges, straight across it, one per 'bridge' landmark. */
   readonly streams: Stream[] = [];
+  /**
+   * The streams' real courses where the parts' ground has them, each beside its own part's stretch of the road (where
+   * two parts overlap, each has the stream fitted to its own road). A bridge over none gets a made-up channel.
+   */
+  readonly courses: Course[] = [];
   readonly props: Prop[] = [];
 
   constructor(def: StageDef) {
@@ -502,7 +528,36 @@ export class Stage extends World {
       });
     this.fineTilt = this.fineGround && this.tiltOf();
     for (const h of def.houses ?? []) this.addClearing(h.x, h.z, Math.hypot(h.hl, h.hd) + 6);
-    this.landmarks = def.landmarks ?? [];
+    for (const { part, points } of def.ground ? streamsOf(def.ground) : []) {
+      let course: Course = { points: [], box: null };
+      const end = () => {
+        if (course.points.length > 1) this.courses.push(course);
+        course = { points: [], box: null };
+      };
+      for (const q of points) {
+        const { s, d } = this.project(q.x, q.z);
+        if (s < (part.from ?? -Infinity) || s >= (part.to ?? Infinity)) {
+          end();
+          continue;
+        }
+        course.points.push(q);
+        const b = course.box ?? [q.x, q.z, q.x, q.z];
+        if (d < STAGE_CORRIDOR + COURSE_REACH) course.box = [Math.min(b[0], q.x), Math.min(b[1], q.z), Math.max(b[2], q.x), Math.max(b[3], q.z)];
+      }
+      end();
+    }
+    // A bridge stands where its stream's real course crosses the road, which the map's point can miss by some metres.
+    // From there on down the water lies no nearer the game's road than a deck has room for, whatever the scan has.
+    const crossings = new Map<Landmark, Course>();
+    this.landmarks = (def.landmarks ?? []).map((lm) => {
+      const c = lm.kind === 'bridge' ? this.crossing(lm.from) : null;
+      if (!c) return lm;
+      const at = { ...lm, from: c.s, to: c.s };
+      crossings.set(at, c.course);
+      const top = this.ys[Math.round(c.s)]! - BRIDGE_CLEAR;
+      for (const q of c.course.points.slice(c.i)) q.y = Math.min(q.y, top);
+      return at;
+    });
     this.area = [new Int16Array(xs.length).fill(-1), new Int16Array(xs.length).fill(-1)];
     this.landmarks.forEach((lm, k) => {
       if (lm.side === 0) return;
@@ -539,8 +594,12 @@ export class Stage extends World {
       const end = (k: number) => this.heightAt(p.x + nx * k * RAIL_REACH, p.z + nz * k * RAIL_REACH);
       const y = this.ys[Math.round(lm.from)]!;
       const at = { s: lm.from, x: p.x, z: p.z, nx, nz };
+      const real = crossings.get(lm);
       if (lm.kind === 'railway') this.railways.push({ ...at, y: y - RAIL_DROP, ends: [end(-1), end(1)] });
-      else {
+      else if (real) {
+        const level = this.byCourse(real, p.x, p.z).y;
+        this.streams.push({ ...at, y: level, ends: [level, level], bend: [0, 0], course: real });
+      } else {
         // Towards the lowest ground on each side, straight on unless that is worth the bend; the water a little below its banks.
         const course = (side: number) => {
           let best = { cost: Infinity, bend: 0, y: 0 };
@@ -1126,9 +1185,18 @@ export class Stage extends World {
     }
     for (const r of this.streams) {
       // The window in s is wide since s runs up to a few times faster than the ground on the inside of corners.
-      if (stageD <= stageHw + DECK_EDGE || Math.abs(stageS - r.s) > 90) continue;
-      const { u, off } = this.byStream(r, x, z);
-      h = Math.min(h, this.channelY(r, u, off));
+      if (r.course || stageD <= stageHw + DECK_EDGE || Math.abs(stageS - r.s) > 90) continue;
+      const { off, y } = this.byStream(r, x, z);
+      h = Math.min(h, channelY(y, off));
+    }
+    for (const c of this.courses) {
+      if (stageD <= stageHw + DECK_EDGE || !byBox(c, x, z, COURSE_REACH)) continue;
+      const { off, y } = this.byCourse(c, x, z);
+      if (off >= COURSE_REACH) continue;
+      // Beside its bridge's deck the ground falls straight to the water; elsewhere the road's embankment slopes 1:1.5
+      // down to it, also where the stream passes under the road with no bridge, as in a culvert.
+      const deck = this.streams.some((r) => r.course === c && Math.abs(stageS - r.s) < BRIDGE_SPAN);
+      h = Math.min(h, deck ? channelY(y, off) : Math.max(channelY(y, off), nearY - (stageD - stageHw - 0.5) / 1.5));
     }
     const cut = this.railways.length && stageD > stageHw + DECK_EDGE ? this.railCut(x, z) : null;
     // Beside the bridge's deck the ground falls straight to the cutting; elsewhere the road's embankment slopes 1:1.5 down to it.
@@ -1136,25 +1204,65 @@ export class Stage extends World {
     return h;
   }
 
-  /** Where (x, z) lies by a stream: how far along it from the road (positive to the left), and from its middle. */
-  private byStream(r: Stream, x: number, z: number): { u: number; off: number } {
+  /**
+   * Where (x, z) lies by a stream: how far out from the road at its bridge (positive to the left) and from the
+   * stream's middle, and the water's level there.
+   */
+  private byStream(r: Stream, x: number, z: number): { u: number; off: number; y: number } {
     const u = (x - r.x) * r.nx + (z - r.z) * r.nz;
+    if (r.course) return { u, ...this.byCourse(r.course, x, z) };
     const along = (z - r.z) * r.nx - (x - r.x) * r.nz;
     const bend = r.bend[u < 0 ? 0 : 1];
-    return { u, off: Math.abs(along - bend * Math.max(0, Math.abs(u) - STREAM_STRAIGHT)) / Math.hypot(1, bend) };
+    return { u, off: Math.abs(along - bend * Math.max(0, Math.abs(u) - STREAM_STRAIGHT)) / Math.hypot(1, bend), y: this.crossingY(r, u) };
+  }
+
+  /** How far (x, z) lies from the middle of a stream's real course, and the water's level at the nearest point of it. */
+  private byCourse({ points: p }: Course, x: number, z: number): { off: number; y: number } {
+    let [off, y] = [Infinity, 0];
+    // shortcut: every piece of the course is tried, about 2 µs a call beside a stream of 100 points; index them if a course gets much longer.
+    for (let i = 0; i + 1 < p.length; i++) {
+      const [a, b] = [p[i]!, p[i + 1]!];
+      const [ex, ez] = [b.x - a.x, b.z - a.z];
+      const t = Math.min(1, Math.max(0, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1)));
+      const d = Math.hypot(a.x + ex * t - x, a.z + ez * t - z);
+      if (d < off) [off, y] = [d, a.y + (b.y - a.y) * t];
+    }
+    return { off, y };
+  }
+
+  /**
+   * Where a stream's real course crosses the road, nearest to `s0` m along the stage and within 40 m of it (the map
+   * is fitted to the road to within metres): how far along the stage, the course, and its last point before the road.
+   */
+  private crossing(s0: number): { s: number; course: Course; i: number } | null {
+    let best: { s: number; course: Course; i: number } | null = null;
+    for (const course of this.courses) {
+      const p = course.points;
+      const side = p.map((q) => this.project(q.x, q.z).side);
+      for (let i = 0; i + 1 < p.length; i++) {
+        if (side[i] === side[i + 1]) continue;
+        // The sides also differ where the two points lie by different stretches of the road: only a point on the road counts.
+        const [a, b] = [p[i]!, p[i + 1]!];
+        let [lo, hi] = [0, 1];
+        for (let n = 0; n < 12; n++) {
+          const t = (lo + hi) / 2;
+          if (this.project(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t).side === side[i]) lo = t;
+          else hi = t;
+        }
+        const { s, d } = this.project(a.x + (b.x - a.x) * lo, a.z + (b.z - a.z) * lo);
+        if (d < 1 && Math.abs(s - s0) < Math.min(40, Math.abs((best?.s ?? Infinity) - s0))) best = { s, course, i };
+      }
+    }
+    return best;
   }
 
   /** Whether (x, z) lies in a stream's channel beside the road, or on its banks. */
   inStream(x: number, z: number): boolean {
-    return this.streams.some((r) => {
-      const { u, off } = this.byStream(r, x, z);
-      return Math.abs(u) < STAGE_CORRIDOR + 5 && off < STREAM_BED + 2.5;
-    });
-  }
-
-  /** A stream's channel `off` m from its middle, `u` m along it: the flat bed, and the banks sloping up from it. */
-  private channelY(r: Stream, u: number, off: number): number {
-    return this.crossingY(r, u) - STREAM_DEPTH + Math.max(0, off - STREAM_BED) / 1.2;
+    const reach = STREAM_BED + 2.5;
+    return (
+      this.streams.some((r) => !r.course && Math.abs((x - r.x) * r.nx + (z - r.z) * r.nz) < STAGE_CORRIDOR + 5 && this.byStream(r, x, z).off < reach) ||
+      this.courses.some((c) => byBox(c, x, z, reach) && this.byCourse(c, x, z).off < reach)
+    );
   }
 
   /** The track's or water's level `u` m along a crossing from the road (positive to the left): level under the bridge, easing to the ground by the corridor's edge. */
@@ -1184,12 +1292,12 @@ export class Stage extends World {
     if (cut && Math.abs(cut.along) < RAIL_SPAN + margin) return { y: cut.y, paved: true };
     for (const r of this.streams) {
       const along = (z - r.z) * r.nx - (x - r.x) * r.nz;
-      const { u, off } = this.byStream(r, x, z);
+      const { u, off, y } = this.byStream(r, x, z);
       // Only beside this bridge: another stretch of the road may pass further along the stream.
       if (Math.abs(along) >= BRIDGE_SPAN + margin || Math.abs(u) > 15) continue;
       // The banks reach up to just under the deck, which may climb from one end to the other.
       const top = this.ys[Math.min(this.ys.length - 1, Math.max(0, Math.round(r.s + along)))]! - 0.3;
-      return { y: Math.min(top, this.channelY(r, u, off)), paved: false };
+      return { y: Math.min(top, channelY(y, off)), paved: false };
     }
     return null;
   }
@@ -1384,6 +1492,7 @@ export interface RealStagePart {
  * 1.2.0: bogs and clear-cuts. 1.3.0, or 1.1.0 for the stages that started at 1.0.0: the road's width from its
  * type in OpenStreetMap (tools/stages/widths.py), so older records don't apply. The next minor version on the stages
  * that turn at a junction: the corner there as the map has it, not eased into a long bend, so older records don't apply.
+ * The minor version after that on the stages with a bridge: its stream on its real course (Stage.courses); records still apply.
  */
 function realStages(
   source: string,
@@ -1441,7 +1550,7 @@ export const [STAGE_STORBERGET, STAGE_HOSJOALVEN, STAGE_ROJMYRBERGET, STAGE_FLAR
   ANDERSVATTNET,
   'winter',
   [undefined, undefined, undefined, 'dusk'],
-  '1.4.0',
+  '1.5.0',
   '1.4.0',
 ) as [StageDef, StageDef, StageDef, StageDef];
 
@@ -1484,7 +1593,7 @@ export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Vär
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
 export const [STAGE_BOTTEN, STAGE_RANNSJON] = realStages(`Gårdsjö ${ROYAL}`, GARDSJO, 'summer', ['dawn'], '1.5.0', '1.5.0') as [StageDef, StageDef];
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_LARSSATER, STAGE_STOR_JANGEN] = realStages(`Colins ${ROYAL}`, COLINS, 'summer', [], '1.5.0', '1.5.0') as [StageDef, StageDef];
+export const [STAGE_LARSSATER, STAGE_STOR_JANGEN] = realStages(`Colins ${ROYAL}`, COLINS, 'summer', [], '1.6.0', '1.5.0') as [StageDef, StageDef];
 /** Royal Forest in four parts (see real/royalForest.ts). */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
 export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = realStages(`Royal Forest ${ROYAL}`, ROYAL_FOREST, 'summer', [], '1.5.0', '1.5.0') as [
@@ -1497,7 +1606,7 @@ export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = 
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
 export const [STAGE_SUNDSTORP, STAGE_BACKELID] = realStages(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, 'summer', [], '1.5.0', '1.5.0') as [StageDef, StageDef];
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME, 'summer', [undefined, 'dusk'], '1.5.0', '1.5.0') as [StageDef, StageDef];
+export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME, 'summer', [undefined, 'dusk'], '1.6.0', '1.5.0') as [StageDef, StageDef];
 
 /**
  * Vännäs, Sarsjöliden and Kolksele from Rally Sweden in two parts each (see real/vannas.ts, real/sarsjoliden.ts,
@@ -1505,8 +1614,8 @@ export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME
  * laser scan and the stretch through the forest at the start moved onto the track beside it. Sarsjöliden and Kolksele 1.2.0:
  * heights from the laser scan.
  */
-export const [STAGE_HAKNAS, STAGE_GRANLUNDSBERGET] = realStages('Vännäs i Rally Sweden', VANNAS, 'autumn', [], '1.3.0', '1.3.0') as [StageDef, StageDef];
-export const [STAGE_VASTERBACK, STAGE_ONSKANAS] = realStages('Sarsjöliden i Rally Sweden', SARSJOLIDEN, 'autumn', [], '1.3.0', '1.3.0') as [StageDef, StageDef];
+export const [STAGE_HAKNAS, STAGE_GRANLUNDSBERGET] = realStages('Vännäs i Rally Sweden', VANNAS, 'autumn', [], '1.4.0', '1.3.0') as [StageDef, StageDef];
+export const [STAGE_VASTERBACK, STAGE_ONSKANAS] = realStages('Sarsjöliden i Rally Sweden', SARSJOLIDEN, 'autumn', [], '1.4.0', '1.3.0') as [StageDef, StageDef];
 export const [STAGE_YTTERKOLKSELE, STAGE_HOLMBACK] = realStages('Kolksele i Rally Sweden', KOLKSELE, 'autumn', [undefined, 'dusk'], '1.3.0', '1.3.0') as [
   StageDef,
   StageDef,
@@ -1539,7 +1648,7 @@ export const [STAGE_LUSTIGKULLA, STAGE_HOGFORSEN, STAGE_GRUBBERGET, STAGE_RONNAS
   VASTERVIK,
   'winter',
   ['dawn', undefined, undefined, undefined, 'dusk'],
-  '1.3.0',
+  '1.4.0',
   '1.3.0',
 ) as [StageDef, StageDef, StageDef, StageDef, StageDef];
 
@@ -1567,9 +1676,9 @@ export const [STAGE_SVENSTORP, STAGE_SAMUELSTORP] = realStages(`Älgsjötorp ${M
  * Midnattssolsrallyt 2025 in Södermanland. Kärrsätter is run at dawn and Vinsätter at dusk.
  */
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_KARRSATTER, STAGE_STORA_ASA] = realStages(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, 'summer', ['dawn'], '1.3.0', '1.3.0') as [StageDef, StageDef];
+export const [STAGE_KARRSATTER, STAGE_STORA_ASA] = realStages(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, 'summer', ['dawn'], '1.4.0', '1.3.0') as [StageDef, StageDef];
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_VIKMANSTORP, STAGE_VINSATTER] = realStages(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, 'summer', [undefined, 'dusk'], '1.3.0', '1.3.0') as [
+export const [STAGE_VIKMANSTORP, STAGE_VINSATTER] = realStages(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, 'summer', [undefined, 'dusk'], '1.4.0', '1.3.0') as [
   StageDef,
   StageDef,
 ];
@@ -1639,8 +1748,9 @@ const STAGE_VINSATTER_BACK = reversed(STAGE_VINSATTER);
  * A whole special stage in one run, stitched from its parts. The parts overlap by about 100 m in the same
  * frame (only the origin differs), so each part is joined where its first points fit the previous part's
  * road; spurs and landmarks move along. Named after its first and last part, or its only one. A new `version` drops older records
- * unless `recordsSince` stays behind; 1.1.0 is the widths from the OSM road types, and the next minor version on the
- * stages that turn at a junction the corner there as the map has it.
+ * unless `recordsSince` stays behind; 1.1.0 is the widths from the OSM road types, the next minor version on the
+ * stages that turn at a junction the corner there as the map has it, and the one after that on the stages with a bridge
+ * its stream on its real course, with the records kept.
  */
 function fullStage(source: string, parts: RealStagePart[], winter: boolean, version = '1.1.0', recordsSince = version): StageDef {
   const surface = winter ? ('snow' as const) : ('gravel' as const);
@@ -1748,25 +1858,25 @@ export const FULL_STAGES: StageDef[] = [
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false, '1.3.0', '1.3.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Colins ${ROYAL}`, COLINS, false, '1.3.0', '1.3.0'),
+  fullStage(`Colins ${ROYAL}`, COLINS, false, '1.4.0', '1.3.0'),
   // 1.1.0: laser heights and a redrawn end, as its parts. 1.2.0: widths.
   fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true, '1.3.0', '1.3.0'),
   // 1.1.0: laser heights and redrawn stretches, as its parts. 1.2.0: widths.
   fullStage('Bäck i Rally Sweden', BACK, true, '1.3.0', '1.3.0'),
   // 1.1.0: laser heights, as its parts.
-  fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true, '1.1.0'),
+  fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true, '1.2.0', '1.1.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false, '1.3.0', '1.3.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, false, '1.3.0', '1.3.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Ölme ${ROYAL}`, OLME, false, '1.3.0', '1.3.0'),
+  fullStage(`Ölme ${ROYAL}`, OLME, false, '1.4.0', '1.3.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Stensjön ${ROYAL}`, STENSJON, false, '1.3.0', '1.3.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Lövhöjden ${ROYAL}`, LOVHOJDEN, false, '1.3.0', '1.3.0'),
   // 1.2.0: laser heights, as its parts.
-  fullStage('Västervik i Rally Sweden', VASTERVIK, true, '1.3.0', '1.3.0'),
+  fullStage('Västervik i Rally Sweden', VASTERVIK, true, '1.4.0', '1.3.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Träfors ${ROYAL}`, TRAFORS, false, '1.3.0', '1.3.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
@@ -1774,32 +1884,32 @@ export const FULL_STAGES: StageDef[] = [
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, false, '1.3.0', '1.3.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, false, '1.3.0', '1.3.0'),
+  fullStage(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, false, '1.4.0', '1.3.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, false, '1.3.0', '1.3.0'),
+  fullStage(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, false, '1.4.0', '1.3.0'),
   // Driven only whole, in the long championships: their parts are not stages of their own.
   fullStage('Hemlinge i Rally Bergslagen 2026', HEMLINGE, false, '1.0.0'),
   fullStage('Lisjö i Rally Bergslagen 2026', LISJO, false, '1.1.0', '1.1.0'),
-  fullStage('Staffas i Rally Bergslagen 2026', STAFFAS, false, '1.1.0', '1.1.0'),
+  fullStage('Staffas i Rally Bergslagen 2026', STAFFAS, false, '1.2.0', '1.1.0'),
   // 1.1.0: the first 2 km on asphalt, as the road is in OpenStreetMap.
   fullStage('Bockhammar i Rally Bergslagen 2026', BOCKHAMMAR, false, '1.1.0'),
   fullStage('Godkärra i Rally Bergslagen 2026', GODKARRA, false, '1.0.0'),
   // 1.1.0: a turning place from the map widens the road; older records still apply.
   fullStage('Ormkärret i Rally Bergslagen 2026', ORMKARRET, false, '1.1.0', '1.0.0'),
-  fullStage('Botvidstorp i Rally Bergslagen 2026', BOTVIDSTORP, false, '1.1.0', '1.1.0'),
+  fullStage('Botvidstorp i Rally Bergslagen 2026', BOTVIDSTORP, false, '1.2.0', '1.1.0'),
   fullStage('Trugsbo i Rally Bergslagen 2026', TRUGSBO, false, '1.1.0', '1.1.0'),
-  fullStage(`Grönlund ${ROYAL}`, GRONLUND, false, '1.1.0', '1.1.0'),
+  fullStage(`Grönlund ${ROYAL}`, GRONLUND, false, '1.2.0', '1.1.0'),
   fullStage(`Bjurerud ${ROYAL}`, BJURERUD, false, '1.1.0', '1.1.0'),
-  fullStage(`Bäckelid ${ROYAL}`, BACKELID, false, '1.1.0', '1.1.0'),
+  fullStage(`Bäckelid ${ROYAL}`, BACKELID, false, '1.2.0', '1.1.0'),
   fullStage(`Ängebäckstorp ${ROYAL} 2026`, ANGEBACKSTORP_2026, false, '1.1.0', '1.1.0'),
   fullStage('Dalvik i Nattkröken 2024', DALVIK, false, '1.1.0', '1.1.0'),
-  fullStage('Nya Larsbo i Nattkröken 2024', NYA_LARSBO, false, '1.0.0'),
-  fullStage('Saxrönningen i Nattkröken 2024', SAXRONNINGEN, false, '1.1.0', '1.1.0'),
+  fullStage('Nya Larsbo i Nattkröken 2024', NYA_LARSBO, false, '1.1.0', '1.0.0'),
+  fullStage('Saxrönningen i Nattkröken 2024', SAXRONNINGEN, false, '1.2.0', '1.1.0'),
   fullStage('Vibberbo i Nattkröken 2024', VIBBERBO, false, '1.1.0', '1.1.0'),
   fullStage('Tunkarlsbo i Nattkröken 2024', TUNKARLSBO, false, '1.1.0', '1.1.0'),
-  fullStage('Vännäs i Rally Sweden', VANNAS_WHOLE, true, '1.1.0', '1.1.0'),
+  fullStage('Vännäs i Rally Sweden', VANNAS_WHOLE, true, '1.2.0', '1.1.0'),
   // 1.1.0: a turning place from the map widens the road; older records still apply.
-  fullStage('Sarsjöliden i Rally Sweden', SARSJOLIDEN_WHOLE, true, '1.2.0', '1.2.0'),
+  fullStage('Sarsjöliden i Rally Sweden', SARSJOLIDEN_WHOLE, true, '1.3.0', '1.2.0'),
   fullStage('Kolksele i Rally Sweden', KOLKSELE_WHOLE, true, '1.1.0', '1.1.0'),
   fullStage(`SS6 ${MIDNIGHT_SUN}`, OKNABY, false, '1.1.0', '1.1.0'),
   fullStage(`SS7 ${MIDNIGHT_SUN}`, KLICKESTA, false, '1.0.0'),

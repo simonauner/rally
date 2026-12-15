@@ -133,6 +133,13 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
   }
 }
 
+/**
+ * A triangle of the points in `v` (x, y, z each) wound to face up: where a strip of water folds over itself inside a
+ * tight bend, a back face would light black.
+ */
+export const facingUp = (v: number[], [a, b, c]: [number, number, number]): [number, number, number] =>
+  (v[3 * b + 2]! - v[3 * a + 2]!) * (v[3 * c]! - v[3 * a]!) > (v[3 * b]! - v[3 * a]!) * (v[3 * c + 2]! - v[3 * a + 2]!) ? [a, b, c] : [a, c, b];
+
 /** The material of a mesh with water, frozen in winter. */
 export const waterMaterial = (stage: Stage, params: THREE.MeshToonMaterialParameters, water: THREE.Node<'float'> = float(1)) =>
   new WaterMaterial(params, water, !!stage.def.winter);
@@ -243,21 +250,57 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
   // goes on beyond the corridor as a ribbon (render/stage.ts).
   for (const r of stage.streams) {
     if (!keep(r.s)) continue;
-    const geo = new THREE.PlaneGeometry(2 * STAGE_CORRIDOR, 1, STAGE_CORRIDOR * 2, 1);
-    const at = geo.getAttribute('position');
-    for (let i = 0; i < at.count; i++) {
-      // The plane's x runs out from the road and its y across the water, sheared along the road where the stream bends off.
-      const u = at.getX(i);
-      const bend = r.bend[u < 0 ? 0 : 1];
-      const along = bend * Math.max(0, Math.abs(u) - STREAM_STRAIGHT) - at.getY(i) * 12 * Math.hypot(1, bend);
-      at.setXYZ(i, r.x + r.nx * u - r.nz * along, stage.crossingY(r, u), r.z + r.nz * u + r.nx * along);
-      geo.getAttribute('normal').setXYZ(i, 0, 1, 0);
+    if (!r.course) {
+      const geo = new THREE.PlaneGeometry(2 * STAGE_CORRIDOR, 1, STAGE_CORRIDOR * 2, 1);
+      const at = geo.getAttribute('position');
+      for (let i = 0; i < at.count; i++) {
+        // The plane's x runs out from the road and its y across the water, sheared along the road where the stream bends off.
+        const u = at.getX(i);
+        const bend = r.bend[u < 0 ? 0 : 1];
+        const along = bend * Math.max(0, Math.abs(u) - STREAM_STRAIGHT) - at.getY(i) * 12 * Math.hypot(1, bend);
+        at.setXYZ(i, r.x + r.nx * u - r.nz * along, stage.crossingY(r, u), r.z + r.nz * u + r.nx * along);
+        geo.getAttribute('normal').setXYZ(i, 0, 1, 0);
+      }
+      const river = new THREE.Mesh(geo, waterMat);
+      river.receiveShadow = true;
+      group.add(river);
     }
+    // On the fine ground the road's rows run across on top; elsewhere the deck carries the road's colour.
+    group.add(buildDeck(stage, r, BRIDGE_SPAN + 1, COLORS[stage.surfaces[Math.round(r.s)]!]!, stage.onFineGround(r.s) ? -0.03 : 0.02));
+  }
+  // A stream's real course: a strip of water along it at the water's own level, in the channel dug for it wherever it
+  // runs in the corridor, also along the road; under the road's embankment where it has no bridge.
+  for (const { points: p } of stage.courses) {
+    // A point every 4 m or less, the strip across each square to the course's direction past it.
+    const line = p.flatMap((a, i) => {
+      const b = p[i + 1];
+      if (!b) return [a];
+      const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 4));
+      return Array.from({ length: n }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n, z: a.z + ((b.z - a.z) * k) / n }));
+    });
+    const v: number[] = [];
+    const idx: number[] = [];
+    let prev = false;
+    line.forEach((q, i) => {
+      const hit = stage.project(q.x, q.z);
+      if (hit.d > STAGE_CORRIDOR + 4 || !keep(hit.s)) {
+        prev = false;
+        return;
+      }
+      const [a, b] = [line[Math.max(0, i - 1)]!, line[Math.min(line.length - 1, i + 1)]!];
+      const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      for (const side of [6, -6]) v.push(q.x + ((b.z - a.z) / len) * side, q.y, q.z - ((b.x - a.x) / len) * side);
+      const at = v.length / 3 - 2;
+      if (prev) idx.push(...facingUp(v, [at - 2, at - 1, at]), ...facingUp(v, [at, at - 1, at + 1]));
+      prev = true;
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, k) => (k % 3 === 1 ? 1 : 0)), 3)); // flat, as WaterMaterial needs
+    geo.setIndex(idx);
     const river = new THREE.Mesh(geo, waterMat);
     river.receiveShadow = true;
     group.add(river);
-    // On the fine ground the road's rows run across on top; elsewhere the deck carries the road's colour.
-    group.add(buildDeck(stage, r, BRIDGE_SPAN + 1, COLORS[stage.surfaces[Math.round(r.s)]!]!, stage.onFineGround(r.s) ? -0.03 : 0.02));
   }
 
   const mats: Record<string, THREE.Matrix4[]> = {};

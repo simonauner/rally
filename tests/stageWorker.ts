@@ -55,7 +55,8 @@ function checkStage(def: StageDef): StageCheck[] {
         const z = stage.zs[i]! + b;
         const hit = { ...stage.project(x, z, STAGE_CORRIDOR) }; // a copy: heightAt reuses the object
         if (hit.d > STAGE_CORRIDOR - 2) continue;
-        if (stage.railways.some((r) => Math.hypot(x - r.x, z - r.z) < 40)) continue; // a railway bridge's abutments and cutting are walls
+        // A railway bridge's abutments and cutting are walls, and so are a bridge's over a stream as deep as the scan has it.
+        if ([...stage.railways, ...stage.streams.filter((r) => r.course)].some((r) => Math.hypot(x - r.x, z - r.z) < 40)) continue;
         const h = stage.heightAt(x, z);
         const s = Math.max(Math.abs(stage.heightAt(x + 2, z) - h), Math.abs(stage.heightAt(x, z + 2) - h));
         if (real(x, z, hit.d, hit.s) === null) step = Math.max(step, s);
@@ -87,16 +88,21 @@ function checkStage(def: StageDef): StageCheck[] {
     }
   }
   check(`${def.name}: far hills carry on from the real ground`, edgeStep < 12, `largest step ${edgeStep.toFixed(1)} m over 10 m`);
-  // A stream's water lies open from its bridge's deck to the corridor's edge, with the road whole above it.
+  // A stream's water lies open from its bridge's deck to the corridor's edge, with the road whole above it; along its
+  // real course wherever that runs in the corridor clear of the road's embankment.
   for (const r of stage.streams) {
     let dry = 0;
-    for (const side of [-1, 1])
+    for (const q of r.course?.points ?? []) {
+      const hit = stage.project(q.x, q.z);
+      if (hit.d > hit.width / 2 + 1.5 * (hit.roadY - q.y) + 2 && hit.d < STAGE_CORRIDOR - 2 && stage.heightAt(q.x, q.z) > q.y - 0.3) dry++;
+    }
+    for (const side of r.course ? [] : [-1, 1])
       for (let d = stage.project(r.x, r.z).width / 2 + DECK_EDGE + 0.5; d < STAGE_CORRIDOR - 2; d++) {
         const along = r.bend[side < 0 ? 0 : 1] * Math.max(0, d - STREAM_STRAIGHT);
         if (stage.heightAt(r.x + r.nx * side * d - r.nz * along, r.z + r.nz * side * d + r.nx * along) > stage.crossingY(r, side * d) - 0.3) dry++;
       }
     const drop = Math.abs(stage.heightAt(r.x, r.z) - stage.ys[Math.round(r.s)]!);
-    check(`${def.name}: water runs under the bridge at ${r.s} m`, dry === 0 && drop < 0.3, `${dry} m dry, road ${drop.toFixed(2)} m off its profile`);
+    check(`${def.name}: water runs under the bridge at ${r.s} m`, dry === 0 && drop < 0.3, `${dry} ${r.course ? 'points of its course' : 'm'} dry, road ${drop.toFixed(2)} m off its profile`);
   }
   const sideRoads = (def.spurs ?? []).every((sp) => {
     const [a, b] = sp.points as [{ x: number; z: number }, { x: number; z: number }];

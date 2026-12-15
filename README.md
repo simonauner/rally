@@ -142,6 +142,8 @@ the surrounding road, so there are no ledges on the inside of tight corners. Roa
 contributors, ODbL 1.0; the derived data in `src/physics/real/` is shared under the same licence.
 Along the road stands what the map shows: fields with fences and bales, red farmhouses, lakes and
 ponds, power lines, bridges over streams and the crowd at Colin's Crest, which cheers as you pass (`src/physics/real/landmarks.ts`).
+A stream under a bridge runs where the map has it, also along the road, at the water's level in the laser scan
+(`Stage.courses`); without that data (own stages, made-up ground) it runs straight off to both sides.
 The forest is as dense and as tall as the laser-scanned crown cover and tree height in Skogliga grunddata
 (Skogsstyrelsen/SLU, `src/physics/real/forest.ts`), clear-cuts and all, with as many birches, aspens and pines among the
 spruces as SLU Skogskarta gives: birches green in summer and bare in winter, pines with a tall stem, dead boughs up it and a ragged

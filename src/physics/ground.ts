@@ -44,6 +44,25 @@ export async function loadGround(parts: GroundPart[] | undefined): Promise<void>
   );
 }
 
+/** A point on a stream's course, and the water's level there. */
+export interface StreamPoint {
+  x: number;
+  z: number;
+  y: number;
+}
+
+/**
+ * The courses of the streams under the bridges of a stage's parts, those loaded by loadGround(): each downstream in
+ * the stage's frame, with the part whose ground it lies in.
+ */
+export const streamsOf = (parts: GroundPart[]): { part: GroundPart; points: StreamPoint[] }[] =>
+  parts.flatMap((part) =>
+    ((part.data ?? loaded.get(part.part))?.streams ?? []).map((c) => ({
+      part,
+      points: Array.from({ length: c.length / 3 }, (_, i) => ({ x: c[3 * i]! + part.x, z: c[3 * i + 1]! + part.z, y: c[3 * i + 2]! + part.y })),
+    })),
+  );
+
 const N = GROUND_ALPHABET.length;
 const ZERO = 45;
 const CODE = new Int8Array(128).fill(-1);

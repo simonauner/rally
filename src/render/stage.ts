@@ -8,7 +8,7 @@ import { POLE_HEIGHT, POLE_RADIUS } from '../physics/barriers';
 import { poleColor } from './barriers';
 import { COLORS } from './terrain';
 import { BARE_BOUGHS, bareCrown, EDGE_SHADES, edgeLooks, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
-import { buildLandmarks, WATER_F0, waterColor, waterMaterial } from './landmarks';
+import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
 import { schlick, skyTone } from './lighting';
 import { slush, sunlit, wetness } from './weather';
@@ -812,14 +812,15 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
 
 /** The crossing roads, the roads that carry on from them and the streams, as lines of points with a width and a colour. */
 const ribbons = (stage: Stage) => [
-  ...stage.streams.flatMap((r) => [-1, 1].map((side) => ({ points: streamCourse(stage, r, side), width: 9, color: waterColor(stage), water: 1 }))),
+  ...stage.streams.flatMap((r) => (r.course ? [] : [-1, 1].map((side) => ({ points: streamCourse(stage, r, side), width: 9, color: waterColor(stage), water: 1 })))),
+  ...stage.courses.map(({ points }) => ({ points, width: 9, color: waterColor(stage), water: 1 })),
   ...stage.spurs.map(({ points, width, surface }) => ({ points, width, color: COLORS[surface]!, water: 0 })),
   ...(stage.def.roads ?? []).map((points) => ({ points, width: 5, color: COLORS[stage.spurs[0]?.surface ?? 'gravel']!, water: 0 })),
 ];
 
 /**
- * Where a stream runs beyond the corridor on one side of the road (1 left, -1 right), as far as the ring reaches: on
- * from its channel, turning a little at a time towards the lowest ground ahead, so it follows its valley.
+ * Where a stream without a real course runs beyond the corridor on one side of the road (1 left, -1 right), as far as
+ * the ring reaches: on from its channel, turning a little at a time towards the lowest ground ahead, so it follows its valley.
  */
 function streamCourse(stage: Stage, r: Stream, side: number): { x: number; z: number }[] {
   const bend = r.bend[side < 0 ? 0 : 1];
@@ -917,7 +918,8 @@ function buildRibbons(stage: Stage, ringY: (x: number, z: number) => number | nu
           water.push(col === c ? sp.water : 0);
         });
         const v = positions.length / 3 - 5;
-        if (prev) for (let k = 0; k < 4; k++) idx.push(v - 5 + k, v - 4 + k, v + k, v + k, v - 4 + k, v + 1 + k);
+        // A stream's real course bends tighter than the ribbon is wide.
+        if (prev) for (let k = 0; k < 4; k++) idx.push(...facingUp(positions, [v - 5 + k, v - 4 + k, v + k]), ...facingUp(positions, [v + k, v - 4 + k, v + 1 + k]));
         prev = true;
       }
     }
