@@ -16,6 +16,7 @@ import { World } from '../src/physics/world';
 import { carSpecs, FlatWorld, score } from '../src/physics/specs';
 import { SURFACES, TYRE_SURFACES, type SurfaceId, type TyreType } from '../src/physics/surfaces';
 import { recordValid } from '../src/records';
+import { loadGround } from '../src/physics/ground';
 import { DT, idle, makeCar, run } from './sim';
 
 /** Takes the trees off a stage, for a test of something else at the road's edge; posts and rails stay. */
@@ -523,6 +524,32 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
     const drop = Math.max(...speeds.slice(6).map((v, i) => speeds[i]! - v)) * 3.6;
     check('a bank just past 30° does not stop a car dead', drop < 20, `${drop.toFixed(0)} km/h lost in 25 ms at 30° into 31° (expected < 20)`);
   }
+}
+
+// 5a1e3b. The same corner on Grinsbol at 46 km/h on full throttle, as logged: the left wheels climb the cut and the car
+// leans over it. The suspension looked for the ground along the tilted car's axis as if it were level, read a wheel
+// hanging over the bank as compressed half a metre into it, and its bump stop threw the car end over end, nearly 3 m up.
+{
+  const def = [...STAGES, ...FULL_STAGES].find((d) => d.name === 'Grinsbol')!;
+  await loadGround(def.ground);
+  const stage = new Stage(def);
+  const p = CARS.find((m) => m.make().name === 'Sora 2.0 Turbo')!.make();
+  p.tyre = 'gravel';
+  const car = new Car(p, stage);
+  car.reset(145.58, -150.73, 0, 0);
+  car.pos.set(145.58, -1.15, -150.73);
+  car.quat.set(0.1215, 0.8227, 0.1251, 0.5411).normalize();
+  car.quatInv.copy(car.quat).invert();
+  car.vel.set(12.8, 0.64, -4.48);
+  car.angVel.set(0.52, -0.1, -0.36);
+  car.drivetrain.gear = 2;
+  car.wheels.forEach((w, i) => (w.omega = [45.3, 60.2, 65.6, 44][i]!));
+  car.assists.tc = false;
+  let rise = 0;
+  run(car, 1.2, () => ({ ...idle, throttle: 1 }), () => {
+    rise = Math.max(rise, car.pos.y - stage.groundAt(car.pos.x, car.pos.z) - p.cgHeight);
+  });
+  check('a car leaning over a bank does not throw itself', rise < 0.6, `${rise.toFixed(2)} m up (expected < 0.6)`);
 }
 
 // 5a1e4. A car rolled far onto its side, as it went over a bank on Grinsbol, slides past a tree. The trunks met the upright

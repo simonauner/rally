@@ -452,10 +452,21 @@ export class Car {
 
       let t = w.mountW.y - this.world.groundAt(w.mountW.x, w.mountW.z);
       if (_up.y > 0.15) {
-        for (let k = 0; k < 3; k++) {
+        // Along the car's down axis to the ground, by secant steps from the vertical gap at t = 0: they follow the
+        // ground's slope. Steps that took the ground as level fell short where a tilted car leans over a bank, so a
+        // wheel hanging half a metre above it read as compressed half a metre into it and threw the car.
+        let t0 = 0;
+        let f0 = t;
+        t = f0 / Math.max(0.5, _up.y);
+        for (let k = 0; k < 4; k++) {
           _tmp.copy(w.mountW).addScaledVector(_up, -t);
-          const err = _tmp.y - this.world.groundAt(_tmp.x, _tmp.z);
-          t += err / Math.max(0.5, _up.y);
+          const f = _tmp.y - this.world.groundAt(_tmp.x, _tmp.z);
+          if (Math.abs(f) < 1e-4) break;
+          const df = f - f0;
+          const next = Math.abs(df) > 1e-6 ? t - (f * (t - t0)) / df : t + f / Math.max(0.5, _up.y);
+          t0 = t;
+          f0 = f;
+          t = Math.min(t + 1, Math.max(t - 1, next));
         }
       } else {
         t = 99;
