@@ -5,7 +5,7 @@ import { caughtUp, syncNow } from "../account/sync";
 import { devUnlock } from "../dev";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
-import { applause, coins, LOCK_ICON, ROOM_PICTURE, showMenu } from "../menu";
+import { applause, coins, LOCK_ICON, moveClick, ROOM_PICTURE, showMenu } from "../menu";
 import { showToast } from "../toast";
 import { kbdHtml, keysFor } from "../keybinds";
 import { confetti } from "../confetti";
@@ -1249,6 +1249,7 @@ async function browseLegs(def: ChampionshipDef, scenery: Scenery) {
     return `${stage ? stagePreviewHtml(stage) : ""}${n > 1 ? `<div class="hint">${t("← → byter etapp.", "← → changes stage.")}</div>` : ""}`;
   };
   const step = (d: number) => {
+    moveClick();
     leg = (leg + d + n) % n;
     document.querySelector("#menu h1")!.innerHTML = titleHtml();
     document.querySelector("#menu .body")!.innerHTML = bodyHtml();

@@ -12,7 +12,7 @@ import type { ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { ordinal, t, tn } from './i18n';
-import { showMenu } from './menu';
+import { moveClick, showMenu } from './menu';
 import type { StageDef } from './physics/stage';
 import { loadRecord } from './records';
 import { stageMapHtml, stagePreviewHtml, stageTitle } from './stageMenu';
@@ -101,6 +101,7 @@ export async function stageBoardMenu(
     }
   };
   const step = (d: number) => {
+    moveClick();
     leg = (leg + d + n) % n;
     document.querySelector('#menu h1')!.innerHTML = titleHtml();
     document.querySelector('#menu .body')!.innerHTML = bodyHtml();

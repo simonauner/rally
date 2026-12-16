@@ -149,6 +149,9 @@ function click(freq: number, delay = 0) {
   src.start(t);
 }
 
+/** The click of moving between choices, also for browsing sideways outside the menu's own rows (cars, stages). */
+export const moveClick = () => click(3000);
+
 /** Falling tone, for when a choice isn't allowed. */
 function blip(freq: number, length: number, delay = 0) {
   const ctx = menuAudio();

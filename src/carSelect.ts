@@ -3,7 +3,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { color, emissive, mrt, output } from 'three/tsl';
 import type { CarDamage } from './career/championship';
 import { lang, locale, t, tn } from './i18n';
-import { LOCK_ICON, showMenu } from './menu';
+import { LOCK_ICON, moveClick, showMenu } from './menu';
 import { Car } from './physics/car';
 import type { CarModel, CarParams } from './physics/params';
 import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
@@ -618,11 +618,13 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   const step = (d: number) => {
     // While the buy row is flipped for confirmation the car stays still: ← → chooses Ja/Nej.
     if (menu.querySelector('button.flipped')) return;
+    moveClick();
     current = (current + d + cars.length) % cars.length;
     show(cars[current]!);
   };
   const stepCompare = (d: number) => {
     const n = others().length;
+    moveClick();
     compared = (compared + d + n) % n;
     document.querySelector('#menu .panel .body')!.innerHTML = leftHtml();
     // Every panel is ranked against the others, so the pinned one changes too.
