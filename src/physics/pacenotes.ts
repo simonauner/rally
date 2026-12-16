@@ -1,4 +1,4 @@
-import type { Stage } from './stage';
+import { JUNCTION_LOOK, JUNCTION_TURN, type Stage } from './stage';
 import type { SurfaceId } from './surfaces';
 
 /** The languages of the notes, and of the UI (i18n.ts). */
@@ -117,8 +117,41 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
   };
   // Slight bends are found separately, so they never change the extent of a real corner, and only where no corner is called:
   // one may hold a short part tighter than a corner's radius that turns too little to be called itself.
-  const corners = bends(STRAIGHT_R).map((g) => ({ ...g, slight: false }));
-  for (const { a, b, dir, maxK, slight } of [...corners, ...bends(SLIGHT_R).map((g) => ({ ...g, slight: true }))]) {
+  const junctions = stage.spurs.map((sp) => Math.round(stage.project(sp.points[0]!.x, sp.points[0]!.z).s));
+  // Where the stage turns at a junction, the turn there is called on its own, "junction, right one": merged with the bend
+  // before it, it was called by that bend's grade ("right six, tightens into one"), and with the one after, as long.
+  const junctionTurns = junctions.filter((s) => Math.abs(wrap(heading(s + JUNCTION_LOOK) - heading(s - JUNCTION_LOOK))) > JUNCTION_TURN);
+  const maxKOf = (a: number, b: number) => {
+    let m = 0;
+    for (let i = a; i <= b; i++) m = Math.max(m, Math.abs(k[i]!));
+    return m;
+  };
+  // shortcut: splits at the first junction turn in a corner only; a corner holding two never occurs on the stages yet.
+  const splitAtJunction = (g: { a: number; b: number; dir: number; maxK: number }) => {
+    const js = junctionTurns.find((s) => s >= g.a - JUNCTION_LOOK && s <= g.b + JUNCTION_LOOK && Math.sign(wrap(heading(s + JUNCTION_LOOK) - heading(s - JUNCTION_LOOK))) === g.dir);
+    if (js === undefined) return [{ ...g, junction: false }];
+    // The junction's turn: out from its tightest point while the corner is at least half as tight or tighter than grade four,
+    // so the bends either side keep their own grade, and whole when less than MERGE_GAP is left on a side.
+    let t = Math.max(g.a, js - JUNCTION_LOOK);
+    for (let i = t; i <= Math.min(g.b, js + JUNCTION_LOOK); i++) if (k[i]! * g.dir > k[t]! * g.dir) t = i;
+    const edge = Math.min((k[t]! * g.dir) / 2, 1 / GRADE_R[3]!);
+    let [ca, cb] = [t, t];
+    while (ca > g.a && k[ca - 1]! * g.dir >= edge) ca--;
+    while (cb < g.b && k[cb + 1]! * g.dir >= edge) cb++;
+    if (ca - g.a < MERGE_GAP) ca = g.a;
+    if (g.b - cb < MERGE_GAP) cb = g.b;
+    return [
+      [g.a, ca - 1],
+      [ca, cb],
+      [cb + 1, g.b],
+    ]
+      .filter(([a, b]) => b! >= a!)
+      .map(([a, b]) => ({ a: a!, b: b!, dir: g.dir, maxK: maxKOf(a!, b!), junction: a === ca }));
+  };
+  /** Where a junction's turn is called, from and to (m). */
+  const calledJunctions: [number, number][] = [];
+  const corners = bends(STRAIGHT_R).flatMap(splitAtJunction).map((g) => ({ ...g, slight: false }));
+  for (const { a, b, dir, maxK, slight, junction } of [...corners, ...bends(SLIGHT_R).map((g) => ({ ...g, slight: true, junction: false }))]) {
     if (slight && notes.some((x) => x.s <= b && x.end >= a)) continue;
     // A corner mostly past the finish is never driven at speed.
     if (a < startS || (a + b) / 2 > finishS) continue;
@@ -139,6 +172,8 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
       if (tightest > b - third) entry = GRADE_R.findIndex((g) => 1 / entryK < g) + 1 || 6;
     }
     const tightens = entry > grade;
+    const called = junction && grade < 7;
+    if (called) calledJunctions.push([a, b]);
     notes.push({
       kind: 'corner',
       s: a,
@@ -146,9 +181,9 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
       dir,
       grade,
       speech: speak((w) =>
-        grade === 7 ? w.slight(dir > 0 ? w.left : w.right) : `${dir > 0 ? w.left : w.right} ${w.grades[entry]}${long ? ` ${w.long}` : ''}${tightens ? `, ${w.tightens} ${w.grades[grade]}` : ''}`,
+        grade === 7 ? w.slight(dir > 0 ? w.left : w.right) : `${called ? `${w.junction}, ` : ''}${dir > 0 ? w.left : w.right} ${w.grades[entry]}${long ? ` ${w.long}` : ''}${tightens ? `, ${w.tightens} ${w.grades[grade]}` : ''}`,
       ),
-      label: speak((w) => (grade === 7 ? w.slight(dir > 0 ? w.leftShort : w.rightShort) : `${dir > 0 ? w.leftShort : w.rightShort}${entry}${tightens ? `›${grade}` : ''}${long ? ` ${w.long}` : ''}`)),
+      label: speak((w) => (grade === 7 ? w.slight(dir > 0 ? w.leftShort : w.rightShort) : `${called ? `${w.junction} ` : ''}${dir > 0 ? w.leftShort : w.rightShort}${entry}${tightens ? `›${grade}` : ''}${long ? ` ${w.long}` : ''}`)),
     });
   }
 
@@ -168,12 +203,11 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
     notes.push({ kind: 'bridge', s: lm.from - 7, end: lm.from + 7, speech: speak((w) => w.bridge), label: speak((w) => w.bridge) });
   }
 
-  // Surface changes; where a crossing road joins, the stage turns onto a new road at a junction.
-  const junctions = stage.spurs.map((sp) => stage.project(sp.points[0]!.x, sp.points[0]!.z).s);
+  // Surface changes; where a crossing road joins, the stage turns onto a new road at a junction, unless its turn said so already.
   for (let i = 1; i < n; i++) {
     if (stage.surfaces[i] === stage.surfaces[i - 1] || i < startS || i > finishS) continue;
     const surface = stage.surfaces[i]!;
-    const atJunction = junctions.some((js) => Math.abs(js - i) < JUNCTION_GAP);
+    const atJunction = junctions.some((js) => Math.abs(js - i) < JUNCTION_GAP) && !calledJunctions.some(([a, b]) => i >= a - JUNCTION_GAP && i <= b + JUNCTION_GAP);
     notes.push({
       kind: 'surface',
       s: i,

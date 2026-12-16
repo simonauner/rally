@@ -1206,9 +1206,12 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   const tight = corners.find((n) => n.grade! <= 2 && n.dir === -1 && n.s < 700);
   check('pacenotes: corners and order', sorted && corners.length >= 8 && !!tight, `${corners.length} corners, tight: ${tight?.label.sv ?? 'missing'}`);
   const surfaces = notes.filter((n) => n.kind === 'surface').map((n) => n.label.sv.split(' · ')[0]);
-  check('pacenotes: surface changes at junctions and the finish', surfaces.join(', ') === 'korsning asfalt, korsning grus, korsning lera, korsning grus' && notes[notes.length - 1]!.kind === 'finish', surfaces.join(', '));
+  // Where the stage turns at a junction, the turn says so, not the surface change after it.
+  const turns = corners.filter((n) => n.speech.sv.includes('korsning, ')).map((n) => n.label.sv);
+  check('pacenotes: surface changes at junctions and the finish', surfaces.join(', ') === 'asfalt, grus, lera, korsning grus' && notes[notes.length - 1]!.kind === 'finish', surfaces.join(', '));
+  check('pacenotes: turns at junctions are called on their own', turns.join(', ') === '» korsning H1, korsning V2, » korsning V3', turns.join(', '));
   const english = notes.map((n) => n.speech.en).join(' | ');
-  check('pacenotes: English when no Swedish voice is available', notes.every((n) => n.speech.sv && n.speech.en && !/undefined/.test(n.speech.sv + n.speech.en)) && /junction, tarmac/.test(english), notes[0]!.speech.en);
+  check('pacenotes: English when no Swedish voice is available', notes.every((n) => n.speech.sv && n.speech.en && !/undefined/.test(n.speech.sv + n.speech.en)) && /junction, right one/.test(english), notes[0]!.speech.en);
   const caller = new NoteCaller(notes);
   caller.seek(1000);
   const firstAfter = caller.update(1000, 50)[0];
@@ -1242,7 +1245,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
     return generateNotes(stage, START_S, stage.finish);
   };
   const tightens = notesOn('Grinsbol').filter((n) => / nyper till /.test(n.speech.sv));
-  const consistent = tightens.every((n) => Number(new RegExp(`^(?:» )?[VH](\\d)›${n.grade}`).exec(n.label.sv)?.[1]) > n.grade! && / tightens into /.test(n.speech.en));
+  const consistent = tightens.every((n) => Number(new RegExp(`^(?:» )?(?:korsning )?[VH](\\d)›${n.grade}`).exec(n.label.sv)?.[1]) > n.grade! && / tightens into /.test(n.speech.en));
   const bridges = notesOn('Larssäter').filter((n) => n.kind === 'bridge');
   check('pacenotes: tightens and bridges', tightens.length > 0 && consistent && bridges.length === 1 && bridges[0]!.speech.en.startsWith('over bridge'), `${tightens.map((n) => n.label.sv).join(', ')} · ${bridges.map((n) => n.speech.sv).join(', ')}`);
   // A corner straight after a corner comes "into" it and is called in the same breath, also when it alone is not due yet.
