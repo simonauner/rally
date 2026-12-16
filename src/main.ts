@@ -1170,8 +1170,9 @@ async function main() {
         ? { ...HOLD, throttle: driver.throttle, neutral: true }
         : race && (paused || retired || race.over)
           ? HOLD
-          : photo && !rolling && (!!editor || (!driver.throttle && !driver.brake))
-            ? // Parked for the picture until the driver wants to move; the handbrake alone, so the brake lights stay off.
+          : (photo || timer.state === 'ready') && !rolling && (!!editor || (!driver.throttle && !driver.brake))
+            ? // Parked for the picture, or on the line after GO (a start uphill would roll back off the road), until the
+              // driver wants to move; the handbrake alone, so the brake lights stay off.
               { ...HOLD, brake: 0 }
             : driver;
     if (!race && !holdLeft) {
