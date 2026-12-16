@@ -47,15 +47,15 @@ function legTime(stage: string, pace: number, r: () => number): number {
 
 /**
  * The rivals' times on stage `leg`, and their pace for the next one. If the player is faster than the whole
- * field so far (best pace over stages driven), one or two of the fastest close in, usually to
- * just behind, so the lead does not come for free. They never get faster than the floor `floor`, so
- * a player whose car is good enough to go below the floor wins by driving consistently.
+ * field so far (pace over the stages driven, by total time: one fast stage among slower ones is not enough), one or
+ * two of the fastest close in, usually to just behind, so the lead does not come for free. They never get faster than
+ * the floor `floor`, so a player whose car is good enough to go below the floor wins by driving consistently.
  */
 export function raceLeg(rivals: Rival[], legs: string[], leg: number, playerTimes: number[], seed: number, slowdown: number[] = [], floor = 0.97): Rival[] {
   const r = rng(mix(seed + 7919 * (leg + 1)));
   // Weather slows everyone down; the player's pace is computed without the weather, so a rainy run doesn't look slow.
   const raced = rivals.map((v) => ({ ...v, times: [...v.times.slice(0, leg), legTime(legs[leg]!, v.pace * (slowdown[leg] ?? 1), r)] }));
-  const playerPace = Math.min(...playerTimes.map((t, i) => t / goldTime(legs[i]!) / (slowdown[i] ?? 1)));
+  const playerPace = playerTimes.reduce((sum, t, i) => sum + t / (slowdown[i] ?? 1), 0) / playerTimes.reduce((sum, _, i) => sum + goldTime(legs[i]!), 0);
   const best = Math.min(...raced.map((v) => v.pace));
   if (playerPace >= best) return raced;
   const top = [...raced].sort((a, b) => a.pace - b.pace).slice(0, 3);

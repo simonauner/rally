@@ -168,6 +168,13 @@ const CAR = 'Kvarn 240 GL';
   const dryLeg = raceLeg(fresh.rivals!, def.legs, 0, [90], 7)[0]!.times[0]!;
   const wetLeg = raceLeg(fresh.rivals!, def.legs, 0, [90], 7, [1.05])[0]!.times[0]!;
   check('rivals: weather', same && wetLeg > dryLeg * 1.03, `dry ${dryLeg.toFixed(1)} s, rain ${wetLeg.toFixed(1)} s`);
+  // The field closes in on the player's pace over all stages driven, not on one fast stage among slow ones.
+  const [g0, g1] = def.legs.map((leg) => STAGE_TARGETS[leg]![0]);
+  const paces = (times: number[]) => raceLeg(fresh.rivals!, def.legs, 1, times, 7).map((v) => v.pace);
+  const fieldPaces = fresh.rivals!.map((v) => v.pace);
+  const oneFast = paces([g0! * 0.5, g1! * 1.6]);
+  const allFast = paces([g0! * 0.9, g1! * 0.9]);
+  check('rivals: chase the average pace', oneFast.every((p, i) => p === fieldPaces[i]) && allFast.some((p, i) => p < fieldPaces[i]!), `one fast stage: ${oneFast.map((p) => p.toFixed(3)).join(' ')}; both fast: ${allFast.map((p) => p.toFixed(3)).join(' ')}`);
   // Weather between stages: wet weather sometimes stays on to the next stage and sometimes clears, never out of season.
   {
     const dry = (w: Weather) => w === 'clear' || w === 'overcast';
