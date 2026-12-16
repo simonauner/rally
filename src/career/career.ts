@@ -1315,135 +1315,135 @@ export const FINISH_PRIZE = 250;
  */
 export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze: number]> = {
   // Värmskog in three parts. The test driver on gravel tyres: Grinsbol 233 s, Tollesrud 218 s and
-  // Åsterud 222 s at dusk.
+  // Åsterud 223 s at dusk.
   Grinsbol: [200, 221, 253],
   Tollesrud: [186, 206, 236],
-  Åsterud: [192, 213, 244],
-  // Gårdsjö and Colins. The test driver: Botten 280 s at dawn, Rannsjön 268 s, Larssäter 208 s and
+  Åsterud: [193, 214, 245],
+  // Gårdsjö and Colins. The test driver: Botten 279 s at dawn, Rannsjön 270 s, Larssäter 208 s and
   // Stor-Jangen 214 s.
-  Botten: [243, 269, 309],
-  Rannsjön: [230, 254, 291],
+  Botten: [242, 268, 308],
+  Rannsjön: [232, 256, 293],
   Larssäter: [179, 197, 226],
   'Stor-Jangen': [184, 203, 233],
-  // Royal Forest in four parts. The test driver: Södra Hulteby 236 s, Ämten 223 s, Lindås 226 s and
-  // Lungsund 240 s.
-  'Södra Hulteby': [202, 224, 257],
+  // Royal Forest in four parts. The test driver: Södra Hulteby 235 s, Ämten 223 s, Lindås 227 s and
+  // Lungsund 242 s.
+  'Södra Hulteby': [201, 223, 256],
   Ämten: [191, 212, 242],
-  Lindås: [194, 214, 246],
-  Lungsund: [206, 228, 261],
-  // Ängebäckstorp and Ölme. The test driver: Sundstorp 262 s, Bäckelid 270 s, Niklasdamm 217 s and
+  Lindås: [195, 215, 248],
+  Lungsund: [207, 230, 263],
+  // Ängebäckstorp and Ölme. The test driver: Sundstorp 262 s, Bäckelid 274 s, Niklasdamm 218 s and
   // Broby 202 s at dusk.
   Sundstorp: [224, 248, 285],
-  Bäckelid: [231, 256, 293],
-  Niklasdamm: [186, 206, 236],
+  Bäckelid: [234, 260, 297],
+  Niklasdamm: [186, 206, 237],
   Broby: [176, 195, 223],
-  // Bygdsiljum in five parts of just over 5 km. The test driver on studded tyres: Åsjön 266 s, Altarliden
-  // 268 s, Bergtjärnen 266 s, Torpet 277 s (the T-junction at crawling speed) and Trollberget 302 s at night.
-  Åsjön: [227, 252, 288],
-  Altarliden: [228, 252, 290],
-  Bergtjärnen: [229, 252, 289],
-  Torpet: [237, 261, 301],
+  // Bygdsiljum in five parts of just over 5 km. The test driver on studded tyres: Åsjön 268 s, Altarliden
+  // 269 s, Bergtjärnen 269 s, Torpet 280 s (the T-junction at crawling speed) and Trollberget 302 s at night.
+  Åsjön: [228, 253, 290],
+  Altarliden: [229, 253, 291],
+  Bergtjärnen: [231, 255, 292],
+  Torpet: [239, 263, 304],
   Trollberget: [266, 294, 337],
-  // Bäck in three parts of about 3.4 km. The test driver on studded tyres: Näs 185 s, Rickleån 179 s and
-  // Valsfäboda 190 s at dusk.
-  Näs: [158, 174, 201],
+  // Bäck in three parts of about 3.4 km. The test driver on studded tyres: Näs 187 s, Rickleån 179 s and
+  // Valsfäboda 195 s at dusk.
+  Näs: [159, 176, 203],
   Rickleån: [153, 169, 195],
-  Valsfäboda: [164, 182, 208],
+  Valsfäboda: [168, 187, 214],
   // Andersvattnet in four parts of just over 5 km. The test driver on studded tyres: Storberget 266 s,
   // Hösjöälven 273 s (the hairpin at crawling speed), Röjmyrberget 296 s and Flarkån 286 s at dusk.
   Storberget: [228, 251, 288],
   Hösjöälven: [235, 259, 298],
   Röjmyrberget: [252, 279, 320],
   Flarkån: [246, 272, 312],
-  // Vännäs, Sarsjöliden and Kolksele in autumn, two parts each. The test driver on gravel tyres: Håknäs 239 s,
-  // Granlundsberget 257 s, Västerbäck 233 s, Önskanäs 236 s, Ytterkolksele 228 s and Holmbäck 240 s at dusk.
-  Håknäs: [205, 227, 259],
-  Granlundsberget: [221, 244, 280],
-  Västerbäck: [200, 221, 253],
-  Önskanäs: [203, 224, 257],
+  // Vännäs, Sarsjöliden and Kolksele in autumn, two parts each. The test driver on gravel tyres: Håknäs 247 s,
+  // Granlundsberget 258 s, Västerbäck 233 s, Önskanäs 239 s, Ytterkolksele 228 s and Holmbäck 239 s at dusk.
+  Håknäs: [212, 235, 268],
+  Granlundsberget: [221, 244, 281],
+  Västerbäck: [200, 221, 252],
+  Önskanäs: [205, 227, 260],
   Ytterkolksele: [196, 217, 248],
-  Holmbäck: [206, 228, 261],
+  Holmbäck: [205, 227, 259],
   // Stensjön and Lövhöjden. The test driver on gravel tyres: Sälsjön 220 s at dawn, Baksjön 218 s, Gräsjön 217 s,
-  // Svartåna 230 s, Västana 197 s and Göranstorp 198 s at dusk.
+  // Svartåna 233 s, Västana 199 s and Göranstorp 198 s at dusk.
   Sälsjön: [189, 209, 239],
   Baksjön: [187, 207, 237],
   Gräsjön: [186, 206, 235],
-  Svartåna: [198, 219, 250],
-  Västana: [169, 187, 214],
+  Svartåna: [201, 222, 253],
+  Västana: [171, 189, 216],
   Göranstorp: [170, 188, 215],
-  // Västervik in five parts of just over 5 km. The test driver on studded tyres: Lustigkulla 265 s at dawn,
-  // Högforsen 269 s, Grubberget 259 s, Rönnäs 260 s and Ristråsk 260 s at dusk.
-  Lustigkulla: [228, 252, 288],
-  Högforsen: [231, 255, 292],
-  Grubberget: [222, 246, 281],
-  Rönnäs: [224, 247, 283],
-  Ristråsk: [223, 247, 282],
+  // Västervik in five parts of just over 5 km. The test driver on studded tyres: Lustigkulla 267 s at dawn,
+  // Högforsen 274 s, Grubberget 261 s, Rönnäs 261 s and Ristråsk 263 s at dusk.
+  Lustigkulla: [230, 254, 290],
+  Högforsen: [235, 260, 298],
+  Grubberget: [223, 248, 283],
+  Rönnäs: [224, 247, 284],
+  Ristråsk: [226, 250, 286],
   // Träfors in two parts of just over 3 km. The test driver on gravel tyres: Sanda 146 s and Ölmskog 150 s at dusk.
   Sanda: [125, 138, 158],
   Ölmskog: [128, 141, 162],
   // Dremo in four parts of about 4.6 km and Älgsjötorp in two of 5.7 km. The test driver on gravel tyres: Kråksten
-  // 239 s at dawn, Fålludden 233 s, Stocksjö 239 s, Olofslund 227 s, Svenstorp 275 s and Samuelstorp 272 s at dusk.
-  Kråksten: [205, 226, 259],
-  Fålludden: [200, 221, 253],
-  Stocksjö: [205, 226, 259],
-  Olofslund: [195, 215, 246],
-  Svenstorp: [236, 261, 298],
+  // 241 s at dawn, Fålludden 234 s, Stocksjö 242 s, Olofslund 228 s, Svenstorp 280 s and Samuelstorp 272 s at dusk.
+  Kråksten: [207, 228, 261],
+  Fålludden: [201, 222, 254],
+  Stocksjö: [207, 228, 262],
+  Olofslund: [195, 215, 247],
+  Svenstorp: [240, 266, 304],
   Samuelstorp: [234, 258, 296],
   // Kåretorp in two parts of about 5 km and Stocktorp in two of 2.7 km. The test driver on gravel tyres: Kärrsätter
-  // 246 s at dawn, Stora-Åsa 267 s, Vikmanstorp 134 s and Vinsätter 139 s at dusk.
-  Kärrsätter: [211, 232, 267],
-  'Stora-Åsa': [229, 252, 290],
+  // 251 s at dawn, Stora-Åsa 273 s, Vikmanstorp 134 s and Vinsätter 139 s at dusk.
+  Kärrsätter: [215, 237, 272],
+  'Stora-Åsa': [234, 258, 297],
   Vikmanstorp: [115, 127, 145],
   Vinsätter: [119, 131, 151],
   // Each championship's closing stage driven backwards. The test driver (studded tyres on snow): Åsterud 221 s,
-  // Stor-Jangen 214 s, Trollberget 302 s, Valsfäboda 190 s, Flarkån 288 s, Lindås 226 s, Broby 203 s, Holmbäck 236 s,
-  // Göranstorp 200 s, Ristråsk 260 s, Ölmskog 149 s, Sanda 145 s, Samuelstorp 272 s and Vinsätter 138 s.
+  // Stor-Jangen 214 s, Trollberget 302 s, Valsfäboda 195 s, Flarkån 288 s, Lindås 229 s, Broby 203 s, Holmbäck 237 s,
+  // Göranstorp 200 s, Ristråsk 264 s, Ölmskog 150 s, Sanda 145 s, Samuelstorp 272 s and Vinsätter 138 s.
   'Åsterud baklänges': [190, 210, 241],
   'Stor-Jangen baklänges': [184, 203, 234],
   'Trollberget baklänges': [260, 286, 330],
-  'Valsfäboda baklänges': [163, 180, 208],
+  'Valsfäboda baklänges': [168, 185, 214],
   'Flarkån baklänges': [247, 273, 313],
-  'Lindås baklänges': [194, 214, 246],
+  'Lindås baklänges': [196, 216, 249],
   'Broby baklänges': [175, 193, 222],
-  'Holmbäck baklänges': [202, 223, 256],
+  'Holmbäck baklänges': [203, 224, 257],
   'Göranstorp baklänges': [171, 189, 216],
-  'Ristråsk baklänges': [223, 247, 282],
-  'Ölmskog baklänges': [128, 141, 162],
+  'Ristråsk baklänges': [226, 251, 286],
+  'Ölmskog baklänges': [129, 142, 163],
   'Sanda baklänges': [124, 137, 157],
   'Samuelstorp baklänges': [233, 257, 295],
   'Vinsätter baklänges': [118, 130, 149],
   // Driven only whole, in the long championships. The test driver on gravel tyres: Hemlinge 199 s,
-  // Lisjö–Färna 704 s, Staffas–Tarmansbo 420 s, Bockhammar–Rönningen 437 s, Godkärra 248 s,
-  // Ormkärret–Trummelsberg 427 s, Botvidstorp–Gullarsbo 827 s, Trugsbo–Djupebo 363 s, Grönlund–Backarna 419 s,
-  // Berget–Bjurerud 322 s, Norenberg–Sten 878 s, Gräsås–Östra Hult 633 s, Dalvik–Nysveden 474 s, Nya Larsbo 167 s,
-  // Tunkarlsbo–Lexsjöbo 843 s, Vibberbo–Larsbo 230 s, Saxrönningen–Matsbo 1082 s, Öknaby–Solberga 526 s, Klickesta 136 s,
-  // Tybblenäs–Ramsjöhult 304 s, Stubbetorp–Jutstugan 375 s and Knutsberg 113 s; on studded tyres Hössjö–Kallhöge 789 s,
-  // Sarsjön–Fällfors 828 s and Pengfors–Mjösjö 785 s.
+  // Lisjö–Färna 704 s, Staffas–Tarmansbo 421 s, Bockhammar–Rönningen 437 s, Godkärra 248 s,
+  // Ormkärret–Trummelsberg 427 s, Botvidstorp–Gullarsbo 838 s, Trugsbo–Djupebo 367 s, Grönlund–Backarna 417 s,
+  // Berget–Bjurerud 322 s, Norenberg–Sten 883 s, Gräsås–Östra Hult 643 s, Dalvik–Nysveden 476 s, Nya Larsbo 167 s,
+  // Tunkarlsbo–Lexsjöbo 854 s, Vibberbo–Larsbo 234 s, Saxrönningen–Matsbo 1096 s, Öknaby–Solberga 533 s, Klickesta 136 s,
+  // Tybblenäs–Ramsjöhult 306 s, Stubbetorp–Jutstugan 379 s and Knutsberg 116 s; on studded tyres Hössjö–Kallhöge 794 s,
+  // Sarsjön–Fällfors 838 s and Pengfors–Mjösjö 788 s.
   'Hemlinge': [171, 188, 216],
   'Lisjö–Färna': [604, 664, 764],
-  'Staffas–Tarmansbo': [360, 396, 455],
+  'Staffas–Tarmansbo': [361, 397, 456],
   'Bockhammar–Rönningen': [374, 412, 473],
   'Godkärra': [213, 234, 269],
   'Ormkärret–Trummelsberg': [367, 404, 464],
-  'Botvidstorp–Gullarsbo': [709, 780, 897],
-  'Trugsbo–Djupebo': [312, 343, 395],
-  'Grönlund–Backarna': [359, 395, 454],
+  'Botvidstorp–Gullarsbo': [719, 791, 909],
+  'Trugsbo–Djupebo': [316, 347, 400],
+  'Grönlund–Backarna': [357, 393, 452],
   'Berget–Bjurerud': [276, 304, 349],
-  'Norenberg–Sten': [753, 828, 953],
-  'Gräsås–Östra Hult': [543, 597, 687],
-  'Hössjö–Kallhöge': [677, 746, 857],
-  'Sarsjön–Fällfors': [711, 782, 899],
-  'Pengfors–Mjösjö': [674, 741, 852],
-  'Öknaby–Solberga': [451, 496, 571],
+  'Norenberg–Sten': [757, 833, 959],
+  'Gräsås–Östra Hult': [552, 607, 698],
+  'Hössjö–Kallhöge': [681, 751, 862],
+  'Sarsjön–Fällfors': [719, 791, 910],
+  'Pengfors–Mjösjö': [677, 744, 855],
+  'Öknaby–Solberga': [457, 503, 579],
   'Klickesta': [117, 129, 148],
-  'Tybblenäs–Ramsjöhult': [261, 287, 330],
-  'Stubbetorp–Jutstugan': [322, 354, 407],
-  'Knutsberg': [97, 107, 123],
-  'Dalvik–Nysveden': [407, 448, 515],
+  'Tybblenäs–Ramsjöhult': [263, 289, 332],
+  'Stubbetorp–Jutstugan': [326, 358, 412],
+  'Knutsberg': [100, 110, 126],
+  'Dalvik–Nysveden': [409, 450, 517],
   'Nya Larsbo': [143, 157, 181],
-  'Tunkarlsbo–Lexsjöbo': [723, 795, 915],
-  'Vibberbo–Larsbo': [197, 217, 249],
-  'Saxrönningen–Matsbo': [928, 1021, 1174],
+  'Tunkarlsbo–Lexsjöbo': [732, 805, 926],
+  'Vibberbo–Larsbo': [200, 221, 253],
+  'Saxrönningen–Matsbo': [940, 1034, 1189],
 };
 // The whole special stages: the sum of their parts' thresholds, scaled by length since the parts overlap.
 // shortcut: one flying run saves the parts' standing starts, so gold is a few seconds easier; time it with the test driver if that matters.
