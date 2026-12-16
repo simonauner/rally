@@ -5,15 +5,57 @@ import { TYRE_GRIP } from './surfaces';
 
 const _fwd = new Vector3();
 
+/** The share of the tyre's grip the runout plans to turn and brake with: the rest is for the slide the car may be in. */
+const RUNOUT_GRIP = 0.7;
+/** Where the runout's plan has the car stopped, before the end of the road (m). */
+const RUNOUT_STOP_MARGIN = 25;
+/** The plan brakes with this share of the grip it may use, from the line on, so the car has grip to spare. */
+const RUNOUT_PLAN_BRAKE = 0.5;
+
 /**
- * Brings the car to a stop along the road after the finish: steers towards a point ahead of the car on the centre line,
- * brakes fully (ABS keeps it on the road) and pulls the handbrake once stopped. In neutral, because an automatic near
- * standstill takes the brake pedal as "select reverse" and then as throttle: the car would back away from the finish.
+ * Brings the car to a stop along the road after the finish. A speed plan over the runout, made at the finish for the
+ * stage and the tyres, slows the car evenly from the line and before every bend, and has it stopped before the road
+ * ends. Braking takes the grip the steering needs, so in a bend the car brakes only with what the bend leaves over: a
+ * car that crossed the line fast mid-bend and braked fully ran off the outside. Steers towards a point ahead on the
+ * centre line and pulls the handbrake once stopped. In neutral, because an automatic near standstill takes the brake
+ * pedal as "select reverse" and then as throttle: the car would back away from the finish.
  */
-export function brakeAlongRoad(stage: Stage, car: Car): Input {
-  const s = stage.project(car.pos.x, car.pos.z).s;
-  const rolling = car.speed > 1;
-  return { throttle: 0, brake: rolling ? 1 : 0, handbrake: rolling ? 0 : 1, steer: steerAlongRoad(stage, car, s), neutral: true };
+export class RunoutDriver {
+  private readonly profile: Float64Array;
+  /** Where and how fast the car crossed the line, for the plan's even braking from there. */
+  private from: { s: number; v: number; a: number } | null = null;
+
+  constructor(private readonly stage: Stage, car: Car) {
+    const n = stage.xs.length;
+    const v = new Float64Array(n);
+    // Backwards from a standstill: each bend's own speed, and braking up to it with what the bend leaves of the grip.
+    for (let i = n - 2 - RUNOUT_STOP_MARGIN; i >= Math.max(0, stage.finish - 50); i--) {
+      const a = RUNOUT_GRIP * 9.81 * TYRE_GRIP[car.params.tyre][stage.surfaces[i]!];
+      const k = Math.abs(turnAt(stage, i)) / 20;
+      const lat = v[i + 1]! ** 2 * k;
+      v[i] = Math.min(Math.sqrt(a / Math.max(k, 1e-5)), Math.sqrt(v[i + 1]! ** 2 + 2 * RUNOUT_PLAN_BRAKE * Math.sqrt(Math.max(0, a * a - lat * lat))));
+    }
+    this.profile = v;
+  }
+
+  input(car: Car): Input {
+    const hit = this.stage.project(car.pos.x, car.pos.z);
+    const rolling = car.speed > 1;
+    const p = car.params;
+    const grip = 9.81 * TYRE_GRIP[p.tyre][hit.surface];
+    const ahead = hit.s + car.speed * 0.3;
+    this.from ??= { s: hit.s, v: car.speed, a: RUNOUT_PLAN_BRAKE * RUNOUT_GRIP * grip };
+    const even = Math.sqrt(Math.max(0, this.from.v ** 2 - 2 * this.from.a * (ahead - this.from.s)));
+    const target = Math.min(even, this.profile[Math.min(this.profile.length - 1, Math.round(ahead))]!);
+    // The deceleration the bend leaves of the tyres' grip, as the pedal that asks for it. Nearly straight, or in a bend
+    // far past the grip (only speed off matters then), the ABS brakes fully.
+    const lat = (car.speed ** 2 * Math.abs(turnAt(this.stage, hit.s))) / 20;
+    const full = lat < 0.3 * grip || lat > 1.3 * grip;
+    const spare = full ? 1 : (RUNOUT_GRIP * Math.sqrt(Math.max(0, grip * grip - lat * lat)) * p.mass * p.wheelRadius) / p.brake.total;
+    // Slow or rolling back, a full stop: nothing to plan and no grip to share.
+    const brake = car.forwardSpeed < 5 ? 1 : Math.max(0, Math.min(1, (car.speed - target) / 0.5, spare));
+    return { throttle: 0, brake: rolling ? brake : 0, handbrake: rolling ? 0 : 1, steer: steerAlongRoad(this.stage, car, hit.s), neutral: true };
+  }
 }
 
 /** Steers towards a point ahead of the car on the centre line. */

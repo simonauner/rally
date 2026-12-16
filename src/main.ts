@@ -20,7 +20,7 @@ import { confetti } from './confetti';
 import { menuScene, type MenuScene } from './menuScene';
 import { account, boardLeads, resetAccount, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
-import { brakeAlongRoad, ProfileDriver } from './physics/autopilot';
+import { ProfileDriver, RunoutDriver } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
 import { BRAKE_AMBIENT, Car, KEY_SPIN_LIMIT, LOOSE_CASTER } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
@@ -658,6 +658,8 @@ async function main() {
   /** Time since the finish and whether the finish screen is shown; the autopilot drives the car meanwhile. */
   let finishedFor = 0;
   let finishShown = false;
+  /** Brings the car to a stop after the finish; made there, with the tyres the car finished on. */
+  let runout: RunoutDriver | null = null;
   /** The angle around the car when the camera circles after the finish; null = normal camera. */
   let orbit: number | null = null;
   /** Solo stages count down from 3 with the car held on the start line, so a slope can't roll it through the start. */
@@ -682,6 +684,7 @@ async function main() {
     camInit = false;
     finishedFor = 0;
     finishShown = false;
+    runout = null;
     orbit = null;
     spawn = s;
     car.reset(s.x, s.z, s.heading, s.speed, keepDamage);
@@ -1171,7 +1174,7 @@ async function main() {
     // During the countdown the driver can rev with the clutch down; at GO it bites (an automatic goes into drive).
     const counting = left > 0 || !!race?.holding || holdLeft > 0;
     const input = finished
-      ? brakeAlongRoad(stage, car)
+      ? (runout ??= new RunoutDriver(stage, car)).input(car)
       : counting
         ? { ...HOLD, throttle: driver.throttle, neutral: true }
         : race && (paused || retired || race.over)
