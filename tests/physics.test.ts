@@ -652,6 +652,33 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   check('a caught slide does not throw the nose back', tail > 8 && tail < 25 && back > -20, `tail out at most ${tail.toFixed(1)}°, nose back at ${(-back).toFixed(1)}°/s (expected 8-25, < 20)`);
 }
 
+// 5a1g2b. A slide caught on full countersteer with a gamepad, as logged in the Sora on wet gravel: 25° of slide at 115 km/h
+// on full throttle, the stick to full countersteer and back. The countersteer's reach past the speed's lock followed the
+// slide while it closed, so the nose swung back at 74°/s and 7° past straight, out of the corner.
+{
+  const steer = [...keys([[0, 7]]), -0.08, -0.21, -0.33, -0.46, -0.58, -0.71, -0.83, -0.96, -1, -1, -0.88, -0.7, -0.53, -0.35, -0.18, ...keys([[0, 5]]), 0.13, 0.25, 0.38, 0.5, 0.63, 0.75, 0.88];
+  const p = applyUpgrades(CARS.find((m) => m.make().name === 'Sora 2.0 Turbo')!.make(), { gravelslicks: 1, lightweight: 1 });
+  p.tyre = 'gravel';
+  const world = new FlatWorld('gravel');
+  world.weather = 'rain';
+  const car = new Car(p, world);
+  car.reset(0, 0, 0, 32);
+  car.vel.x = 32 * Math.tan(-0.434);
+  car.angVel.y = 0.466;
+  car.steerAngle = -0.046;
+  car.drivetrain.gear = 4;
+  car.assists.steerAssist = 0;
+  car.assists.tc = false;
+  car.assists.spinLimit = 0;
+  let back = 0;
+  let past = 0;
+  run(car, 1.2, (t) => ({ ...idle, steer: steer[Math.floor(t / 0.025)] ?? 1, throttle: t < 0.9 ? 1 : 0 }), () => {
+    back = Math.min(back, (car.angVel.y * 180) / Math.PI);
+    past = Math.max(past, (Math.atan2(car.lateralSpeed, car.forwardSpeed) * 180) / Math.PI);
+  });
+  check('a slide held on full countersteer does not throw the nose back', back > -35 && past < 2, `nose back at ${(-back).toFixed(0)}°/s, ${past.toFixed(1)}° past straight (expected < 35, < 2)`);
+}
+
 // 5a1g3. The same in a front-driven car, as logged in the Corbeau on snow: the keys let go in a 10° slide at 110 km/h on
 // full throttle. Its rear tyres pull it straight faster, so the wheels must also hold the nose back as it swings.
 {

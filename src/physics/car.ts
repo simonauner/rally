@@ -387,13 +387,15 @@ export class Car {
       this.forwardSpeed > 4
         ? clamp(Math.atan2(this.lateralSpeed + this.angVel.dot(_up) * p.wheels[0]!.mount[2], this.forwardSpeed), p.steer.maxAngle)
         : 0;
-    // Steering towards the direction of travel reaches at least that far, past the speed's lock limit, whatever the caster.
-    const slideShare = Math.min(1, Math.max(0, (Math.abs(beta) - CASTER_SLIDE_FROM) / CASTER_SLIDE_FROM));
-    const fwdGasCut = p.frontShare === 1 && this.assists.caster > 0 ? FWD_GAS_CUT * input.throttle : 0;
-    const lock = input.steer * frontTravel > 0 ? Math.max(maxAngle, Math.abs(frontTravel)) * (1 - fwdGasCut * slideShare) : maxAngle;
     // Full caster while the slide grows or holds; it eases off as the nose swings back, as a driver unwinds the wheel early.
     const yaw = this.angVel.dot(_up);
     const closing = beta * yaw > 0 ? Math.min(1, Math.abs(yaw) / CASTER_RELEASE_YAW) : 0;
+    // Steering towards the direction of travel reaches at least that far, past the speed's lock limit, whatever the caster.
+    // That reach lets go as the slide closes, like the caster: a stick held on full countersteer threw the nose out.
+    const slideShare = Math.min(1, Math.max(0, (Math.abs(beta) - CASTER_SLIDE_FROM) / CASTER_SLIDE_FROM));
+    const fwdGasCut = p.frontShare === 1 && this.assists.caster > 0 ? FWD_GAS_CUT * input.throttle : 0;
+    const lock =
+      input.steer * frontTravel > 0 ? Math.max(maxAngle, Math.abs(frontTravel) * (1 - closing)) * (1 - fwdGasCut * slideShare) : maxAngle;
     const returnDamping = p.frontShare === 1 && this.assists.caster > 0 && closing > 0 ? FWD_RETURN_DAMPING * yaw : 0;
     const caster = this.assists.caster * (1 - fwdGasCut) * (1 - closing);
     const driverAngle = input.steer * lock + (frontTravel * caster * slideShare - returnDamping) * (1 - Math.abs(input.steer));
