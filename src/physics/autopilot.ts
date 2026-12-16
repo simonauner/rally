@@ -46,8 +46,16 @@ export function driveAlongRoad(stage: Stage, car: Car, grip = 7): Input {
 /** The speed-profile driver's knobs, searched per car: lateral grip (g), braking (m/s²), look-ahead, steering gain. */
 export interface ProfileParams { mu: number; brake: number; L0: number; Lk: number; gain: number; W: number; lead: number }
 
-/** Searched for a stock Sora on gravel tyres on Grinsbol in clear weather (160 s); right at the limit, so it crashes on some stages. */
-export const SORA_PROFILE: ProfileParams = { mu: 0.838, brake: 5.163, L0: 7.948, Lk: 0.781, gain: 4.231, W: 14, lead: 0.192 };
+/**
+ * Searched per stage for a stock Sora on gravel tyres in clear weather, with the time it drives. Right at the limit, so
+ * on a stage it was not searched for it may go off: Grinsbol's go off on Dalvik–Nysveden.
+ */
+export const SORA_PROFILES: Record<string, ProfileParams> = {
+  // 160 s; the test driver 226 s.
+  Grinsbol: { mu: 0.838, brake: 5.163, L0: 7.948, Lk: 0.781, gain: 4.231, W: 14, lead: 0.192 },
+  // 314 s; the test driver 469 s.
+  'Dalvik–Nysveden': { mu: 0.807, brake: 4.992, L0: 6.971, Lk: 0.997, gain: 4.339, W: 14, lead: 0.174 },
+};
 
 /**
  * Drives a stage flat out for `?autopilot` (dev server only): the fastest speed each metre allows from the road's
@@ -56,7 +64,7 @@ export const SORA_PROFILE: ProfileParams = { mu: 0.838, brake: 5.163, L0: 7.948,
 export class ProfileDriver {
   private readonly profile: Float64Array;
 
-  constructor(private readonly stage: Stage, car: Car, private readonly p: ProfileParams = SORA_PROFILE) {
+  constructor(private readonly stage: Stage, car: Car, private readonly p: ProfileParams = SORA_PROFILES[stage.def.name] ?? SORA_PROFILES.Grinsbol!) {
     const { xs, zs, surfaces } = stage;
     const n = xs.length;
     const tyre = car.params.tyre;
