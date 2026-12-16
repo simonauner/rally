@@ -20,7 +20,7 @@ import { confetti } from './confetti';
 import { menuScene, type MenuScene } from './menuScene';
 import { account, boardLeads, resetAccount, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
-import { brakeAlongRoad } from './physics/autopilot';
+import { brakeAlongRoad, ProfileDriver } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
 import { BRAKE_AMBIENT, Car, KEY_SPIN_LIMIT, LOOSE_CASTER } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
@@ -259,6 +259,8 @@ async function main() {
    * editor there (src/hazardEditor.ts).
    */
   const photoAt = import.meta.env.DEV && (query.has('at') || query.has('hinder')) ? Number(query.get('at')) || 0 : null;
+  /** ?autopilot (dev server only): the speed-profile driver drives from GO to the finish; ?car=<part of its name> picks the car. */
+  const autopilotOn = import.meta.env.DEV && query.has('autopilot');
   /** ?party=<code>: a shared link to a party room, or back in one after a reload. */
   let choice: MainChoice = query.has('testbana') ? 'test' : query.has('karriar') ? 'career' : query.has('party') && syncAvailable ? 'party' : namedStage ? 'stage' : 'controls';
   /** ?karriar=<kr>: back from a championship; the cash counts up with the prize money. */
@@ -449,8 +451,8 @@ async function main() {
     // The car selector before every start and the tyres after it; Tillbaka goes to the main menu and the car selector respectively.
     let picked: CarModel | null;
     // The car waits at the start line in the chosen stage's season, light and weather, and stays there behind the tyres and the light bar.
-    if (photoAt !== null) model = CARS.find((m) => m.make().name.includes(query.get('car') ?? model.make().name)) ?? model;
-    carRoom = query.has('testbana') || photoAt !== null ? null : showroom(renderer, backdropOf(stageDef, weather));
+    if (photoAt !== null || autopilotOn) model = CARS.find((m) => m.make().name.includes(query.get('car') ?? model.make().name)) ?? model;
+    carRoom = query.has('testbana') || photoAt !== null || autopilotOn ? null : showroom(renderer, backdropOf(stageDef, weather));
     while ((picked = carRoom ? await pickCar(renderer, CARS, { locked: (m) => !freeCars().includes(m.make().name), room: carRoom }) : model)) {
       model = picked;
       if (choice === 'test' || photoAt !== null || (tyre = await pickTyre(stageDef, weather, model))) break;
@@ -606,6 +608,10 @@ async function main() {
   let damageAtFinish: CarDamage | null = null;
   const caller = new NoteCaller(generateNotes(stage, stage.def.loop ? 0 : START_S, stage.finish));
   const codriver = new CoDriver();
+  /** Nothing it drives is saved, synced or paid. */
+  const autopilot = autopilotOn ? new ProfileDriver(stage, car) : null;
+  // With the assists it was tuned with (the physics tests' car), which the player's car drives without.
+  if (autopilot) Object.assign(car.assists, { steerAssist: 1, tc: true });
   // The whole special stages record at 10 Hz, so a slow 25 km run still fits the account's value limit.
   const recorder = new GhostRecorder(stageDef.legs ? 10 : 20);
   let ghostMesh = buildGhostMesh(car.params);
@@ -629,7 +635,7 @@ async function main() {
     scene.add(ghostMesh);
   };
   /** Whether this run counts for the stage's leaderboard: never in free drive, whose tuning panel changes the car. */
-  const counts = (careerMode || !!champ || !!weekly || !!party) && !stage.def.id;
+  const counts = (careerMode || !!champ || !!weekly || !!party) && !stage.def.id && !autopilot;
   /** What became of the latest run on the leaderboard, for the finish screen. */
   let submitted: Promise<Submitted> | null = null;
   // In a party the friends are the ghosts; the own record's ghost is still a G away.
@@ -1161,7 +1167,7 @@ async function main() {
     // A wheel held in the centre is held straight; only then is the caster off. Otherwise the F1 panel may tune it.
     if (settings.wheel) car.assists.caster = controls.steerSource === 'pad' ? 0 : LOOSE_CASTER;
     // A throttle key is all or nothing; a trigger, pedal or touch slider can be eased.
-    car.assists.spinLimit = controls.throttleSource === 'keys' ? KEY_SPIN_LIMIT : 0;
+    car.assists.spinLimit = controls.throttleSource === 'keys' && !autopilot ? KEY_SPIN_LIMIT : 0;
     // During the countdown the driver can rev with the clutch down; at GO it bites (an automatic goes into drive).
     const counting = left > 0 || !!race?.holding || holdLeft > 0;
     const input = finished
@@ -1170,7 +1176,7 @@ async function main() {
         ? { ...HOLD, throttle: driver.throttle, neutral: true }
         : race && (paused || retired || race.over)
           ? HOLD
-          : (photo || timer.state === 'ready') && !rolling && (!!editor || (!driver.throttle && !driver.brake))
+          : (photo || (timer.state === 'ready' && !autopilot)) && !rolling && (!!editor || (!driver.throttle && !driver.brake))
             ? // Parked for the picture, or on the line after GO (a start uphill would roll back off the road), until the
               // driver wants to move; the handbrake alone, so the brake lights stay off.
               { ...HOLD, brake: 0 }
@@ -1193,7 +1199,7 @@ async function main() {
     perf?.lap(t('inmatning', 'input'));
     acc += frameDt;
     while (acc >= DT) {
-      car.step(DT, input);
+      car.step(DT, autopilot && input === driver ? autopilot.input(car) : input);
       barriers.update(car, DT);
       const s = stage.def.loop ? 0 : stage.project(car.pos.x, car.pos.z).s;
       if (!stage.def.loop) timer.update(s, DT);
@@ -1209,11 +1215,12 @@ async function main() {
       previousBest = best;
       // What the run earns (a car's level, achievements) is shown with the finish screen, not over the clock.
       holdNotices();
-      prizeHtml = careerMode ? awardPrize(stage.def.name, timer.time, car.params.name, damageAtFinish) : '';
+      prizeHtml = careerMode && !autopilot ? awardPrize(stage.def.name, timer.time, car.params.name, damageAtFinish) : '';
       if (weekly) weeklyResult = weeklyBoard({ week: weekly.week, time: timer.time, name: loadCareer().career.driver, trace: traceOf(recorder.data()) });
       // The weekly challenge and Party add to the car's experience too; every stage starts with the car intact.
       if (weekly || party) void recordOutside({ mode: weekly ? 'weekly' : 'party', stage: stage.def.name, car: car.params.name, time: timer.time, before: null, after: damageAtFinish });
-      const record = !best || timer.time < best.time;
+      // The autopilot's time is not the driver's: never saved or synced.
+      const record = !autopilot && (!best || timer.time < best.time);
       if (counts) submitted = submitRun(stage.def, tier, { time: timer.time, splits: [...timer.splits], car: car.params.name, ghost: recorder.data() }, record);
       if (record) {
         best = { time: timer.time, splits: [...timer.splits], ghost: recorder.data(), car: car.params.name };
