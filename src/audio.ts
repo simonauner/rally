@@ -187,12 +187,13 @@ const CORBEAU_ORDERS: Record<number, number> = {
 /**
  * Boxer four with unequal-length headers: the firing frequency leads but half orders 1.5, 2.5 and 3.5 are strong
  * and give the uneven rumble. Three dyno recordings of turbo boxers pulling under load have, through a lot of roller
- * and turbo noise, half orders 1.5 to 5.5 at -6 to -18 dB of the firing frequency. They disagree on its second and
- * third harmonics (orders 4 and 6): two have them at -3 and -6 dB, the third at -14 and -17. These values come out
- * at their mean, -7 and -10 dB, at full throttle, and orders 0.5 to 2.5 at -15 to -6 dB, raised by ear for more
- * rumble, which the third recording's strong 1.5 and 2.5 bear out.
+ * and turbo noise, half orders 1.5 to 5.5 at -6 to -18 dB of the firing frequency, and disagree on orders 4 and 6
+ * (-3 to -17 dB). A rally game's Group A boxer heard from behind, 70 s of a stage flat out, sorts them: order 1.5 at
+ * -7 to -11 dB, 2.5 at -13, 4 at -16 and the rest from 3 to 6 at -18 to -23. These values come out so, within 3 dB,
+ * pulling at full throttle on gravel, and 0.7–2 and 2–8 kHz then lie 7.5 and 9.5 dB under the band below 700 Hz, as
+ * in the game (2 dB brighter before). Orders 0.5 and 1 stay at -12 dB, raised by ear for rumble (-26 to -36 there).
  */
-const BOXER_ORDERS = [0, 0.204, 0.304, 0.507, 1, 0.605, 0.274, 0.426, 0.553, 0.341, 0.183, 0.362, 0.33];
+const BOXER_ORDERS = [0, 0.204, 0.304, 0.507, 1, 0.34, 0.155, 0.19, 0.22, 0.128, 0.13, 0.144, 0.117];
 const BOXER: EngineSound = {
   ...BIG_FOUR,
   harmonic: (k) => BOXER_ORDERS[k] ?? (k % 2 === 0 ? 0.02 : 0.01),
