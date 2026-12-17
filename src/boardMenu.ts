@@ -75,16 +75,16 @@ export async function stageBoardMenu(
     const name = tn(stage().name);
     return stageTitle(stage(), champ, champ.legs.indexOf(stage().name), n > 1 ? `<span class="leg-nav"><span data-leg="-1">‹</span>${name}<span data-leg="1">›</span></span>` : name);
   };
-  /** The extra, or without one the stage's own best per unlocked class, one line each (the career's prize cards show the best themselves). */
+  /** The extra, or without one the stage's own best per unlocked class as fact tiles (the career's prize cards show the best themselves). */
   const factsHtml = (s: StageDef) => {
     const more = extra?.(s);
     if (more) return more;
-    return tiers
-      .map((k) => {
-        const best = loadRecord(s, k);
-        return best ? `<div>${t('Din bästa', 'Your best')}${tiers.length > 1 ? ` ${t('i klass', 'in class')} ${k}` : ''}: ${formatTime(best.time)}${best.car ? ` (${best.car})` : ''}</div>` : '';
-      })
-      .join('');
+    const tiles = tiers.map((k) => {
+      const best = loadRecord(s, k);
+      const label = `${t('Din bästa', 'Your best')}${tiers.length > 1 ? ` ${t('i klass', 'in class')} ${k}` : ''}`;
+      return best ? `<div><small>${label}</small><b>${formatTime(best.time)}</b>${best.car ? `<span>${best.car}</span>` : ''}</div>` : '';
+    });
+    return tiles.some(Boolean) ? `<div class="facts bests">${tiles.join('')}</div>` : '';
   };
   /** The stage's facts with the map in a column of its own, as Se etapper. */
   const bodyHtml = () => {
