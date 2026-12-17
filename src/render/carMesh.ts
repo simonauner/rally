@@ -401,15 +401,20 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
   const panelMaterial = modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), painted, undefined, { brake: stopGlow });
   // The lowest panel's bottom, set once the panels are built.
   const bottom = uniform(0);
-  // Up from the sills to the belt line, higher towards the back where the wheels throw most, and most behind the rear wheels.
-  const rear = p.z.div(-b.tail).clamp(0, 1).mul(0.15).add(smoothstep(wheelZ[1], b.tail, p.z).mul(0.25));
-  const soiled = soil(p, p.y.sub(bottom).div(bottom.negate().add(b.belt).mul(1.1)).sub(rear), dirt);
-  const [blotches, specks] = spatter(p, b, wheelZ, dirt);
-  const filmed = mix(panelMaterial.colorNode as THREE.Node<'color'>, dirt.color, soiled);
-  // The spots a shade darker than the film, not black: thicker mud of the same colour.
-  panelMaterial.colorNode = color(mix(mix(filmed, dirt.color.mul(dirt.dark.mul(-0.25).add(1)), specks), dirt.color.mul(dirt.dark.mul(-0.15).add(1)), blotches));
+  // The dirt over a colour at `q` in car coordinates, and how thick it is there (0 clean, 1 and up covered).
+  const muddy = (clean: THREE.Node<'color'>, q: THREE.Node<'vec3'>): [THREE.Node<'color'>, THREE.Node<'float'>] => {
+    // Up from the sills to the belt line, higher towards the back where the wheels throw most, and most behind the rear wheels.
+    const rear = q.z.div(-b.tail).clamp(0, 1).mul(0.15).add(smoothstep(wheelZ[1], b.tail, q.z).mul(0.25));
+    const soiled = soil(q, q.y.sub(bottom).div(bottom.negate().add(b.belt).mul(1.1)).sub(rear), dirt);
+    const [blotches, specks] = spatter(q, b, wheelZ, dirt);
+    const filmed = mix(clean, dirt.color, soiled);
+    // The spots a shade darker than the film, not black: thicker mud of the same colour.
+    return [color(mix(mix(filmed, dirt.color.mul(dirt.dark.mul(-0.25).add(1)), specks), dirt.color.mul(dirt.dark.mul(-0.15).add(1)), blotches)), soiled.mul(2).add(blotches).add(specks)];
+  };
+  const [panelDirt, thick] = muddy(panelMaterial.colorNode as THREE.Node<'color'>, p);
+  panelMaterial.colorNode = panelDirt;
   // Even the thin film takes most of the gloss.
-  panelMaterial.coat = panelMaterial.coat.mul(soiled.mul(2).add(blotches).add(specks).oneMinus().max(0));
+  panelMaterial.coat = panelMaterial.coat.mul(thick.oneMinus().max(0));
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
   // shell (a model without a floor or panel insides).
   panelMaterial.shadowSide = THREE.DoubleSide;
@@ -448,6 +453,12 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
     if (front) addLens(g, data, ['lamp', 'reverse'], 1);
     if (rear) addLens(g, data, ['tail', ...CLEAR], -1);
     const material = modelMaterial(data, paint, dirt, tailGlow, undefined, undefined, front ? { head: lampGlow[side] } : rear ? { brake: brakeGlow[side], reverse: reverseGlow[side] } : {});
+    if (front || rear) {
+      // The lamps get the body's dirt where they sit, and shine dimmer through it.
+      const [lampDirt, thick] = muddy(material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
+      material.colorNode = lampDirt;
+      material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(thick.mul(0.6).oneMinus().max(0.2));
+    }
     if (name === 'wheel') {
       const rimMaterial = modelMaterial(data, paint, dirt, tailGlow, undefined, rims && [rimFace(data, g), rims]);
       // In from the rim's lip to the hub, with a finer edge than on the body; the tyre stays clean.
