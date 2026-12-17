@@ -1400,7 +1400,7 @@ class FineEdgeMaterial extends WetMaterial {
 
   private offRoadNode?: THREE.Node<'float'>;
 
-  /** The ground's relief in metres, built by ground(), which runs before the normal is set up. */
+  /** The ground's relief in metres, built by ground(), which runs before the normal and the ambient occlusion are set up. */
   private heightNode?: THREE.Node<'float'>;
 
   override setupNormal(): THREE.Node {
@@ -1496,6 +1496,9 @@ class FineEdgeMaterial extends WetMaterial {
     const ruts = packed.mul(-0.12).add(ridge.mul(0.06));
     const pebbles = mix(fine.g.mul(0.003), coarse.g.mul(0.03), loose);
     this.heightNode = lumps.add(ruts).add(pebbles).mul(gravel).mul(this.offRoad().oneMinus()).mul(smoothstep(70, 25, positionView.length()));
+    // Less of the sky reaches down into the tracks and hollows: their light from the sky (the only light in rain, and
+    // in the trees' shade) is darker, under the water's mirror, which setupOutput lays on top.
+    this.aoNode = this.heightNode.mul(2).add(1).clamp(0.65, 1);
     const tone = mix(vec3(1, 1, 1), color(LOOSE_TONE), loose);
     const road = vertexColor().rgb.mul(tone).mul(streaks.add(stones).add(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.05)).add(1));
     // A few stones spilt onto the earth, close to the road.
