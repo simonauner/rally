@@ -1,3 +1,4 @@
+import { normalView } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { Car } from '../physics/car';
 import type { SurfaceId } from '../physics/surfaces';
@@ -20,6 +21,10 @@ interface DustStyle {
   gravity: number;
   drag: number;
   lift: number;
+  /** Drawn see-through (water, wet grit) instead of solid. */
+  clear?: boolean;
+  /** Half the particles are this style instead, for two kinds thrown up together. */
+  mix?: DustStyle;
 }
 
 /** Look per surface: gravel gives clouds, mud splashes, snow powder and asphalt only smoke on wheelspin. */
@@ -32,6 +37,17 @@ const STYLES: Record<SurfaceId, DustStyle> = {
   // Fords spray water to the sides, more the faster the car goes.
   water: { color: 0xdfeef5, perSpeed: 2.5, perSlip: 5, slipMin: 0.3, life: 0.7, size: 0.1, grow: 0.25, gravity: 9, drag: 0.6, lift: 4 },
   asphalt: { color: 0xd9d9d9, perSpeed: 0, perSlip: 3, slipMin: 4, life: 1.4, size: 0.15, grow: 0.6, gravity: -0.2, drag: 1.6, lift: 0.3 },
+};
+
+/** Water thrown off a wet road: a light mist that spreads and settles quickly. */
+const WATER_SPRAY: DustStyle = { color: 0xd3d9dc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 0.5, size: 0.05, grow: 0.25, gravity: 3, drag: 2.2, lift: 1.4, clear: true };
+
+/** A wet road gives no dust: rain and thaw turn the gravel's cloud into a fine spray of wet grit and water that falls straight back. */
+const WET_STYLES: Record<SurfaceId, DustStyle> = {
+  ...STYLES,
+  // Small specks, not lumps: anything bigger than a few cm reads as round balls. Little of it: in footage of wet gravel
+  // stages the car throws up next to nothing, and the wet shows on the road.
+  gravel: { color: 0x7a6650, perSpeed: 0.3, perSlip: 4, slipMin: 1, life: 0.45, size: 0.025, grow: 0.01, gravity: 9, drag: 0.6, lift: 2.2, clear: true, mix: WATER_SPRAY },
 };
 
 /** Snow thrown aside by a wheel ploughing into a bank: wet clumps that fall back, and fine powder that hangs in the air. */
@@ -59,7 +75,10 @@ const smooth = (a: number, b: number, x: number) => {
 
 /** Dust, splashes and smoke from the wheels. Pure graphics, doesn't affect the physics. */
 export class Dust {
-  readonly mesh: THREE.InstancedMesh;
+  /** Both layers, solid and see-through; each particle shows in the one its style picks. */
+  readonly mesh = new THREE.Group();
+  private solid: THREE.InstancedMesh;
+  private clear: THREE.InstancedMesh;
   private pos = new Float32Array(MAX * 3);
   private vel = new Float32Array(MAX * 3);
   private age = new Float32Array(MAX).fill(Infinity);
@@ -80,13 +99,23 @@ export class Dust {
   private fwd = new THREE.Vector3();
 
   constructor() {
-    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 0 : 1), new THREE.MeshToonMaterial({ color: 0xffffff }), MAX);
-    // The particles move across the whole stage; the mesh's own bounding sphere says nothing about where they are.
-    this.mesh.frustumCulled = false;
+    const geo = new THREE.IcosahedronGeometry(1, lite ? 0 : 1);
+    this.solid = new THREE.InstancedMesh(geo, new THREE.MeshToonMaterial({ color: 0xffffff }), MAX);
+    // No depth writes: the instances aren't sorted, so a near one drawn first would hide those behind it. Not toon: the toon
+    // outline (render/outline.ts) is an opaque hull behind each mesh and would show through.
+    const haze = new THREE.MeshLambertNodeMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
+    // Thickest where the ball faces the camera and gone at its rim, so the puffs blend into a haze instead of bubbles.
+    haze.opacityNode = normalView.z.max(0).mul(0.7);
+    this.clear = new THREE.InstancedMesh(geo, haze, MAX);
     this.m.makeScale(0, 0, 0);
-    for (let i = 0; i < MAX; i++) {
-      this.mesh.setMatrixAt(i, this.m);
-      this.mesh.setColorAt(i, this.c.setHex(0xffffff));
+    for (const mesh of [this.solid, this.clear]) {
+      // The particles move across the whole stage; the mesh's own bounding sphere says nothing about where they are.
+      mesh.frustumCulled = false;
+      for (let i = 0; i < MAX; i++) {
+        mesh.setMatrixAt(i, this.m);
+        mesh.setColorAt(i, this.c.setHex(0xffffff));
+      }
+      this.mesh.add(mesh);
     }
   }
 
@@ -107,7 +136,7 @@ export class Dust {
         return;
       }
       this.plough(car, w, i, dt);
-      const st = STYLES[w.surface];
+      const st = (car.world.weather === 'rain' || car.world.weather === 'thaw' ? WET_STYLES : STYLES)[w.surface];
       const vx = Math.max(Math.abs(car.forwardSpeed), 1.5);
       const slipLong = w.omega * R - car.forwardSpeed;
       const slip = Math.hypot(slipLong, w.tanAlpha * vx);
@@ -115,7 +144,7 @@ export class Dust {
       this.debt[i]! += rate * dt;
       while (this.debt[i]! >= 1) {
         this.debt[i]! -= 1;
-        this.spawn(st, w.contactW, car, slipLong);
+        this.spawn(st.mix && Math.random() < 0.5 ? st.mix : st, w.contactW, car, slipLong);
       }
     });
   }
@@ -178,8 +207,11 @@ export class Dust {
     this.age[k] = 0;
     this.style[k] = st;
     this.ground[k] = NaN;
-    this.mesh.setColorAt(k, this.c.setHex(st.color).multiplyScalar(0.9 + Math.random() * 0.2));
-    this.mesh.instanceColor!.needsUpdate = true;
+    const [mesh, other] = st.clear ? [this.clear, this.solid] : [this.solid, this.clear];
+    // The slot may have shown in the other layer last time.
+    other.setMatrixAt(k, this.m.makeScale(0, 0, 0));
+    mesh.setColorAt(k, this.c.setHex(st.color).multiplyScalar(0.9 + Math.random() * 0.2));
+    mesh.instanceColor!.needsUpdate = true;
   }
 
   private simulate(world: World, dt: number) {
@@ -187,11 +219,11 @@ export class Dust {
     for (let k = 0; k < MAX; k++) {
       const st = this.style[k]!;
       if (this.age[k]! >= st.life) continue;
+      const mesh = st.clear ? this.clear : this.solid;
       const a = (this.age[k]! += dt);
       const i = k * 3;
       if (a >= st.life) {
-        this.m.makeScale(0, 0, 0);
-        this.mesh.setMatrixAt(k, this.m);
+        mesh.setMatrixAt(k, this.m.makeScale(0, 0, 0));
         continue;
       }
       const damp = Math.exp(-st.drag * dt);
@@ -211,8 +243,8 @@ export class Dust {
       const t = a / st.life;
       const size = (st.size + st.grow * Math.sqrt(t)) * (1 - smooth(0.6, 1, t));
       this.m.compose(this.v.set(this.pos[i]!, this.pos[i + 1]!, this.pos[i + 2]!), this.q, this.s.setScalar(size));
-      this.mesh.setMatrixAt(k, this.m);
+      mesh.setMatrixAt(k, this.m);
     }
-    this.mesh.instanceMatrix.needsUpdate = true;
+    this.solid.instanceMatrix.needsUpdate = this.clear.instanceMatrix.needsUpdate = true;
   }
 }
