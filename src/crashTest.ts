@@ -13,9 +13,10 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const canvas = $<HTMLCanvasElement>('view');
 // `?car=Sora&cam=-4,1.6,-5,28` picks the car by part of its name and places the camera (x, y, z and its angle of view), and
 // hides the panel: for before/after pictures of a model, which headless Chrome takes with `?webgl` (--screenshot).
+// `&panel` keeps it, to switch cars at the fixed camera; the car picked goes into the address, so a reload keeps it.
 const params = new URLSearchParams(location.search);
 const [camX = -4, camY = 1.6, camZ = -5, fov = 40] = params.get('cam')?.split(',').map(Number) ?? [];
-if (params.has('cam')) $('panel').style.display = 'none';
+if (params.has('cam') && !params.has('panel')) $('panel').style.display = 'none';
 // `&leak` shows where the world shows through the car: no floor and a magenta sky, so magenta inside the car's outline is a
 // line of sight straight through it. `&leak=lined` draws every face from both sides too: what is still magenta then is a
 // hole in the model, and what closed is seen through the back of a panel. `&hit=x,y,z,dx,dy,dz,Ns;…` hits the car first
@@ -63,7 +64,10 @@ addEventListener('resize', resize);
 
 const carSelect = $<HTMLSelectElement>('car');
 carSelect.innerHTML = CARS.map((m, i) => `<option value="${i}">${m.make().name}</option>`).join('');
-carSelect.value = String(Math.max(0, CARS.findIndex((m) => m.make().name.toLowerCase().includes(params.get('car')?.toLowerCase() ?? '\0'))));
+const wanted = params.get('car')?.toLowerCase() ?? '\0';
+// The whole name first: one car's name can be part of another's.
+const exact = CARS.findIndex((m) => m.make().name.toLowerCase() === wanted);
+carSelect.value = String(Math.max(0, exact >= 0 ? exact : CARS.findIndex((m) => m.make().name.toLowerCase().includes(wanted))));
 let car: Car;
 let mesh: CarMesh | null = null;
 const show = async () => {
@@ -81,7 +85,12 @@ const show = async () => {
   mesh.applyDamage(hits.map(([x, y, z, dx, dy, dz, impulse]) => ({ local: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(dx, dy, dz).normalize(), impulse: impulse!, kind: 'object' as const })), leak === null);
   if (leak === 'lined') holder.traverse((part) => [(part as THREE.Mesh).material ?? []].flat().forEach((material) => (material.side = THREE.DoubleSide)));
 };
-carSelect.onchange = show;
+carSelect.onchange = () => {
+  params.set('car', CARS[+carSelect.value]!.make().name);
+  // Readable: bare flags and plain commas, as typed.
+  history.replaceState(null, '', `?${params}`.replace(/=(?=&|$)/g, '').replaceAll('%2C', ','));
+  void show();
+};
 await show();
 $('repair').onclick = () => mesh?.repair();
 
