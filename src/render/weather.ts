@@ -9,13 +9,14 @@ import { sunDisc, sunStrength } from './sunRays';
  * Visibility and light per weather, on top of time of day. `grey` = how much the sky is greyed out; `sun` and `hemi` =
  * the light's strength: cloud and mist spread the sun's light over the sky, so the shadows are faint; `grade` = the
  * colour cast and saturation the whole picture gets on top of the light's: rain is cold and green-grey, fog washed out;
- * `rays` = how much of the sun shines through (mist scatters it, cloud hides it).
+ * `rays` = how much of the sun shines through (mist scatters it, cloud hides it); `dim` = how much darker the grey sky and fog are.
  */
-const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: number; hemi: number; grade: [number, number, number, number]; rays: number }> = {
+const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: number; hemi: number; grade: [number, number, number, number]; rays: number; dim?: number }> = {
   clear: { fog: null, grey: 0, sun: 1, hemi: 1, grade: [1, 1, 1, 1], rays: 1 },
   // Seen across the snow, the sky is white and all the light comes from it.
   overcast: { fog: [35, 320], grey: 0.85, sun: 0.18, hemi: 2.4, grade: [1.02, 1, 0.97, 0.8], rays: 0 },
-  rain: { fog: [25, 200], grey: 0.7, sun: 0.15, hemi: 1.25, grade: [0.93, 1, 0.97, 0.7], rays: 0 },
+  // Dark under the clouds against a pale sky, the colours drained, as on a wet forest stage.
+  rain: { fog: [25, 200], grey: 0.7, sun: 0.15, hemi: 0.8, grade: [0.93, 1, 0.98, 0.6], rays: 0, dim: 0.85 },
   fog: { fog: [6, 75], grey: 0.85, sun: 0.15, hemi: 1.35, grade: [0.98, 1, 1.02, 0.75], rays: 0.5 },
   snowfall: { fog: [20, 150], grey: 0.7, sun: 0.15, hemi: 1.35, grade: [0.95, 0.98, 1.05, 0.8], rays: 0 },
   thaw: { fog: [40, 250], grey: 0.6, sun: 0.2, hemi: 1.4, grade: [0.95, 0.98, 1.02, 0.75], rays: 0 },
@@ -58,7 +59,7 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
   const sky = (scene.background as THREE.Color).clone();
   // Same lightness, less colour: an overcast day turns grey and an overcast night stays dark.
   const l = sky.r * 0.3 + sky.g * 0.59 + sky.b * 0.11;
-  sky.lerp(new THREE.Color(l, l, l), look.grey);
+  sky.lerp(new THREE.Color(l, l, l), look.grey).multiplyScalar(look.dim ?? 1);
   scene.background = sky;
   skyTone.value.copy(sky);
   const fog = scene.fog as THREE.Fog;
