@@ -1259,6 +1259,12 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     return null;
   }
 
+  /** Where the hollows dip deeper (about -0.7 to 0.7): large patches, ragged at the edges. */
+  protected hollows(): THREE.Node<'float'> {
+    const xz = positionWorld.xz;
+    return mx_noise_float(xz.mul(0.2)).mul(0.6).add(mx_noise_float(xz.mul(1.3)).mul(0.1));
+  }
+
   override setupDiffuseColor(builder: THREE.NodeBuilder): void {
     super.setupDiffuseColor(builder);
     const ground = this.ground();
@@ -1271,10 +1277,14 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
 
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
     // Pools in two flat tones, as the rest is shaded: a shallow edge that half mirrors and a deep middle that fully does.
-    const depth = this.standing().add(mx_noise_float(positionWorld.xz.mul(0.2)).mul(0.6));
+    const depth = this.standing().add(this.hollows());
     const pool = smoothstep(0.8, 0.83, depth).add(smoothstep(0.95, 0.98, depth)).mul(0.5);
-    const sheen = schlick(WATER_F0).mul(max(this.water().mul(0.3), pool.mul(wetness)));
-    return super.setupOutput(builder, vec4(mix(outputNode.rgb, skyTone, sheen), outputNode.a));
+    // A pool mirrors the pale sky against the dark wet gravel even when looked down into, as the eye sees it; the film only
+    // at a slant. Round it the mud is soaked darker.
+    const fresnel = schlick(WATER_F0);
+    const sheen = max(fresnel.mul(this.water().mul(0.3)), pool.mul(wetness).mul(mix(0.5, 1, fresnel)));
+    const rim = smoothstep(0.72, 0.77, depth).mul(wetness).mul(0.25);
+    return super.setupOutput(builder, vec4(mix(outputNode.rgb.mul(rim.oneMinus()), skyTone, sheen), outputNode.a));
   }
 }
 
@@ -1375,6 +1385,12 @@ class FineEdgeMaterial extends WetMaterial {
 
   protected override standing(): THREE.Node<'float'> {
     return super.standing().add(this.rut().mul(TRACK_WATER - ROAD_WATER));
+  }
+
+  /** Drawn out along the road, so the water lies in long puddles down the wheel tracks. */
+  protected override hollows(): THREE.Node<'float'> {
+    const lane = attribute('lane', 'vec3');
+    return mx_noise_float(vec2(lane.x.mul(0.5), lane.y.mul(0.07))).mul(0.6).add(mx_noise_float(positionWorld.xz.mul(1.3)).mul(0.1));
   }
 
   protected override ground(): THREE.Node<'vec3'> {
