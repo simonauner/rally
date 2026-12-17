@@ -401,12 +401,13 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
   const panelMaterial = modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), painted, undefined, { brake: stopGlow });
   // The lowest panel's bottom, set once the panels are built.
   const bottom = uniform(0);
-  // Up from the sills to the belt line, higher towards the back where the wheels throw most.
-  const rear = p.z.div(-b.tail).clamp(0, 1).mul(0.15);
+  // Up from the sills to the belt line, higher towards the back where the wheels throw most, and most behind the rear wheels.
+  const rear = p.z.div(-b.tail).clamp(0, 1).mul(0.15).add(smoothstep(wheelZ[1], b.tail, p.z).mul(0.25));
   const soiled = soil(p, p.y.sub(bottom).div(bottom.negate().add(b.belt).mul(1.1)).sub(rear), dirt);
   const [blotches, specks] = spatter(p, b, wheelZ, dirt);
   const filmed = mix(panelMaterial.colorNode as THREE.Node<'color'>, dirt.color, soiled);
-  panelMaterial.colorNode = color(mix(mix(filmed, dirt.color.mul(dirt.dark.mul(-0.55).add(1)), specks), dirt.color.mul(dirt.dark.mul(-0.4).add(1)), blotches));
+  // The spots a shade darker than the film, not black: thicker mud of the same colour.
+  panelMaterial.colorNode = color(mix(mix(filmed, dirt.color.mul(dirt.dark.mul(-0.25).add(1)), specks), dirt.color.mul(dirt.dark.mul(-0.15).add(1)), blotches));
   // Even the thin film takes most of the gloss.
   panelMaterial.coat = panelMaterial.coat.mul(soiled.mul(2).add(blotches).add(specks).oneMinus().max(0));
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
@@ -491,8 +492,8 @@ function soil(p: THREE.Node<'vec3'>, way: THREE.Node<'float'>, dirt: Dirt): THRE
 
 /**
  * Spots of dirt over the film, thicker than it: flung back in a fan from the lower rear corner of each wheel arch and
- * up the rear bumper. Large blotches and fine specks (each 0–1 opaque) that spread and close up as the dirt grows,
- * sharp-edged like the loose gravel at the road's edge.
+ * up the tail, low on the sides. Blotches and fine specks (each 0–1 opaque) that spread and close up
+ * as the dirt grows, with soft edges.
  */
 function spatter(p: THREE.Node<'vec3'>, b: BodyShape, wheelZ: Range, dirt: Dirt): [THREE.Node<'float'>, THREE.Node<'float'>] {
   const ragged = mx_noise_float(p.mul(3)).mul(0.06);
@@ -504,18 +505,19 @@ function spatter(p: THREE.Node<'vec3'>, b: BodyShape, wheelZ: Range, dirt: Dirt)
   };
   const front = wheelZ[0] - b.archR[0];
   const rear = wheelZ[1] - b.archR[1];
-  // The tail takes them from the bumper up to the rear window's base, a little above the belt line.
-  const tail = smoothstep(b.tail + 0.35, b.tail + 0.15, p.z).mul(smoothstep(b.belt + 0.1, b.bottom, p.y.add(ragged)));
-  const sides = max(fan(front, b.archY, front - wheelZ[1] - b.archR[1] + 0.3), fan(rear, b.archY, rear - b.tail + 0.2)).mul(smoothstep(b.belt, b.belt - 0.1, p.y));
+  // The tail takes them well over the tail lights, up the boot lid; the sides a little over halfway up from the sills.
+  const top = b.bottom + (b.belt - b.bottom) * 0.6;
+  const tail = smoothstep(b.tail + 0.35, b.tail + 0.15, p.z).mul(smoothstep(b.belt + 0.25, b.bottom, p.y.add(ragged)));
+  const sides = max(fan(front, b.archY, front - wheelZ[1] - b.archR[1] + 0.3), fan(rear, b.archY, rear - b.tail + 0.2)).mul(smoothstep(top, top - 0.1, p.y));
   const reach = max(sides, tail).mul(dirt.level);
   // A layer starts once the reach passes `from`, then spreads and closes up over the rest of the way.
   const spots = (scale: number, shift: number, from: number, sparse: number, dense: number) => {
     const grown = reach.sub(from).div(1 - from).clamp(0, 1);
     const t = grown.mul(dense - sparse).add(sparse);
-    return smoothstep(t, t.add(0.04), mx_noise_float(p.mul(scale).add(shift))).mul(smoothstep(0, 0.08, grown));
+    return smoothstep(t, t.add(0.12), mx_noise_float(p.mul(scale).add(shift))).mul(smoothstep(0, 0.08, grown));
   };
   // Fine specks first, large blotches over them later.
-  return [spots(6, 11, 0.2, 0.4, -0.3).mul(0.85), spots(17, 23, 0.02, 0.45, -0.4)];
+  return [spots(10, 11, 0.2, 0.4, -0.3).mul(0.85), spots(26, 23, 0.02, 0.45, -0.4)];
 }
 
 /** How far out from the hub the rim reaches: the wheel's outermost vertex that is not the tyre's. */
