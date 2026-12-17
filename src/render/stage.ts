@@ -1147,9 +1147,9 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
 }
 
 /** The wheel tracks' wander to the left of the road's middle (m), s m along the stage: `a * sin(s * f + p)` per [a, f, p]. */
-const TRACK_DRIFT = [[0.25, 0.013, 1.3], [0.08, 0.051, 0]] as const;
+export const TRACK_DRIFT = [[0.25, 0.013, 1.3], [0.08, 0.051, 0]] as const;
 /** From the pair's middle to each wheel track's (m). */
-const TRACK_MID = 0.74;
+export const TRACK_MID = 0.74;
 /** Half the width of the rut in the middle of a wheel track (m), where the water stands. */
 const RUT_HALF = 0.17;
 
@@ -1224,13 +1224,13 @@ function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh[] {
 const TRACK_WATER = 0.85;
 const ROAD_WATER = 0.55;
 /** A wet road's colour against a dry one's: gravel and asphalt darken when soaked. */
-const WET_DARK = 0.68;
+export const WET_DARK = 0.68;
 /** Slush on a thawing winter road: grey with a little brown from the gravel under it. */
 const SLUSH = new THREE.Color(0x8f8a80);
 const SLUSH_DARK = 0.88;
 
 /** Hides a toon material from the outline pass, which goes by these flags: it would ink every lump and fold in the snow. */
-const withoutOutline = <T extends THREE.MeshToonNodeMaterial>(m: T): T => Object.assign(m, { isMeshToonNodeMaterial: false, isMeshToonMaterial: false });
+export const withoutOutline = <T extends THREE.MeshToonNodeMaterial>(m: T): T => Object.assign(m, { isMeshToonNodeMaterial: false, isMeshToonMaterial: false });
 
 /** The ground beyond the corridor and what lies beside the road: shaded like the corridor's ground, and like it not outlined in winter. */
 const sceneryGround = (stage: Stage, params: THREE.MeshToonMaterialParameters) => (stage.def.winter ? withoutOutline(new THREE.MeshToonNodeMaterial(params)) : new THREE.MeshToonMaterial(params));

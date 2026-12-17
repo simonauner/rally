@@ -1,0 +1,98 @@
+import * as THREE from 'three/webgpu';
+import { color, mix } from 'three/tsl';
+import { rng } from '../physics/rng';
+import type { Stage } from '../physics/stage';
+import { lite } from '../quality';
+import { TRACK_DRIFT, TRACK_MID, WET_DARK, withoutOutline } from './stage';
+import { COLORS } from './terrain';
+import { wetness } from './weather';
+
+/** Stones per metre of gravel road. */
+const PER_METRE = lite ? 3 : 6;
+/** Drawn from this far behind the car to this far ahead (m): far enough that they are under a pixel when they appear. */
+const BEHIND = 10;
+const AHEAD = 100;
+
+/**
+ * Loose stones lying on a gravel road, which whizz past under the camera and give the near road its speed. Only those
+ * near the car are drawn: further off they would be specks, and the road's stone texture does the rest.
+ * Most lie where the wheels throw them, on the ridge between the wheel tracks and along the edges; few in the tracks.
+ * Graphics only: the car drives through them.
+ */
+export class RoadStones {
+  readonly mesh: THREE.InstancedMesh;
+  private matrices: Float32Array;
+  private colors: Float32Array;
+  /** Index of the first stone at or past each whole metre along the stage. */
+  private firstAt: Int32Array;
+
+  constructor(stage: Stage) {
+    const r = rng(53);
+    const matrices: number[] = [];
+    const colors: number[] = [];
+    const firstAt = new Int32Array(Math.ceil(stage.length) + 1);
+    const m = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const scale = new THREE.Vector3();
+    for (let metre = 0; metre < firstAt.length; metre++) {
+      firstAt[metre] = matrices.length / 16;
+      if (stage.def.winter || metre >= stage.length) continue;
+      const pose = stage.poseAt(metre);
+      const hit = stage.project(pose.x, pose.z);
+      if (hit.surface !== 'gravel') continue;
+      const hw = hit.width / 2;
+      // Left of the direction of travel and along it, as in buildScenery's sideOf.
+      const lx = Math.cos(pose.heading);
+      const lz = -Math.sin(pose.heading);
+      for (let k = 0; k < PER_METRE; k++) {
+        const ds = r();
+        const s = metre + ds;
+        const drift = TRACK_DRIFT.reduce((sum, [a, f, ph]) => sum + a * Math.sin(s * f + ph), 0);
+        const zone = r();
+        const gauss = (r() + r() + r() - 1.5) / 1.5;
+        let off = zone < 0.35 ? drift + gauss * 0.3 : zone < 0.85 ? (r() < 0.5 ? -1 : 1) * (hw - r() * r() * 1.2) : (r() * 2 - 1) * hw;
+        // Out of the packed wheel tracks, where the tyres sweep them away.
+        if (Math.abs(Math.abs(off - drift) - TRACK_MID) < 0.25 && r() < 0.8) continue;
+        off = Math.max(-hw + 0.05, Math.min(hw - 0.05, off));
+        const x = pose.x + lz * -ds + lx * off;
+        const z = pose.z + lx * ds + lz * off;
+        const size = 0.05 + r() * r() * 0.12;
+        scale.set(size * (0.8 + r() * 0.5), size * (0.4 + r() * 0.3), size * (0.8 + r() * 0.5));
+        q.setFromEuler(e.set((r() - 0.5) * 0.6, r() * Math.PI * 2, (r() - 0.5) * 0.6));
+        // A little sunk into the gravel.
+        pos.set(x, stage.heightAt(x, z) + scale.y * 0.3, z);
+        matrices.push(...m.compose(pos, q, scale).elements);
+        const tone = 0.6 + r() * 0.75;
+        colors.push(tone, tone * (0.97 + r() * 0.03), tone * (0.94 + r() * 0.06));
+      }
+    }
+    this.matrices = Float32Array.from(matrices);
+    this.colors = Float32Array.from(colors);
+    this.firstAt = firstAt;
+    const material = withoutOutline(new THREE.MeshToonNodeMaterial());
+    // As the road under them: darker when soaked (WetMaterial).
+    material.colorNode = color(COLORS.gravel!).mul(mix(1, WET_DARK, wetness));
+    const capacity = (BEHIND + AHEAD + 2) * PER_METRE;
+    this.mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), material, capacity);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+    this.mesh.count = 0;
+    this.mesh.receiveShadow = true;
+    // They move with the car; the mesh's own bounding sphere says nothing about where they are.
+    this.mesh.frustumCulled = false;
+  }
+
+  /** Shows the stones from BEHIND m behind `along` (m along the stage) to AHEAD m ahead. */
+  update(along: number) {
+    // shortcut: on a loop stage the stones just past the start line are missing while the car is just before it; fine for now.
+    const clamp = (s: number) => Math.max(0, Math.min(this.firstAt.length - 1, Math.floor(s)));
+    const first = this.firstAt[clamp(along - BEHIND)]!;
+    const n = Math.min(this.firstAt[clamp(along + AHEAD)]! - first, this.mesh.instanceMatrix.count);
+    (this.mesh.instanceMatrix.array as Float32Array).set(this.matrices.subarray(first * 16, (first + n) * 16));
+    (this.mesh.instanceColor!.array as Float32Array).set(this.colors.subarray(first * 3, (first + n) * 3));
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor!.needsUpdate = true;
+  }
+}

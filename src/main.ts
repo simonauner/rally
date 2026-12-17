@@ -59,6 +59,7 @@ import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
 import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
+import { RoadStones } from './render/roadStones';
 import { stageSteps, tileCuller } from './render/stage';
 import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS, sunwardSky } from './render/lighting';
 import { toonOutlines } from './render/outline';
@@ -498,6 +499,8 @@ async function main() {
   const stageGroup = built.value;
   scene.add(stageGroup);
   const cullTiles = tileCuller(stageGroup);
+  const stones = new RoadStones(stage);
+  scene.add(stones.mesh);
   const light = LIGHTS[stage.def.light ?? 'day'];
   applyLight(scene, hemi, sun, light);
   // The dark hides what the light bar reaches, so the fog must not; before applyWeather, so rain and fog still close in.
@@ -1295,6 +1298,7 @@ async function main() {
     hud.showDrivingHud(!finishShown);
     if (!stage.def.loop) hud.updateTimer(timer, best, field, race?.leaderSplits ?? rival?.splits, rival);
     const along = stage.project(car.pos.x, car.pos.z).s;
+    stones.update(along);
     sound.crowd(stage.crowdAt(along));
     race?.update(car, along);
     if (holdLeft && !finished) {
