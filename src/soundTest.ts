@@ -1,6 +1,6 @@
 // Dev-only page (sound.html): rev the engine, shift and lift as in the game, tune the turbo and cam-change sound live,
-// and hear the car roll and spin its wheels on gravel.
-import { ENGINE_SOUND, Sound, type TurboSound } from './audio';
+// and hear the car roll and spin its wheels on gravel, with the gravel's levels to tune.
+import { ENGINE_SOUND, GRAVEL, Sound, type TurboSound } from './audio';
 import type { Car } from './physics/car';
 import { Drivetrain, spoolBoost } from './physics/drivetrain';
 import { CARS } from './physics/params';
@@ -65,6 +65,9 @@ function sliders() {
   const ex = (car.params.exhaust ??= { loud: 0 });
   slider(root, 'Avgassystem', 0, 1.5, 0.05, () => ex.loud, (v) => (ex.loud = v));
   slider(root, 'Fart på grus (m/s)', 0, 40, 1, () => car.speed, (v) => (car.speed = v));
+  // GRAVEL.level: the tyres' roar and the stones against the car, at 40 m/s.
+  slider(root, 'Grus: däckbrus', 0, 6, 0.05, () => GRAVEL.level[0]!, (v) => (GRAVEL.level[0] = v));
+  slider(root, 'Grus: stenar', 0, 15, 0.1, () => GRAVEL.level[1]!, (v) => (GRAVEL.level[1] = v));
   // Longitudinal slip: 0.5 is the loudest the slip sound gets.
   slider(root, 'Hjulspinn', 0, 0.5, 0.01, () => car.wheels[0]!.kappa, (v) => car.wheels.forEach((w) => (w.kappa = v)));
   if (cam) {
@@ -100,7 +103,7 @@ function sliders() {
 
 function dump() {
   const es = ENGINE_SOUND[car.params.name];
-  $('out').textContent = es ? JSON.stringify({ turbo: es.turbo, bigTurbo: es.bigTurbo, crackle: es.crackle, cam: es.cam }, null, 1) : '';
+  $('out').textContent = JSON.stringify({ gravel: GRAVEL.level, ...(es && { turbo: es.turbo, bigTurbo: es.bigTurbo, crackle: es.crackle, cam: es.cam }) }, null, 1);
 }
 
 const gas = $('gas');
