@@ -1,4 +1,4 @@
-import { normalView } from 'three/tsl';
+import { attribute, float, instancedDynamicBufferAttribute, mx_noise_float, normalLocal, normalView, positionLocal, vec3 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { Car } from '../physics/car';
 import type { SurfaceId } from '../physics/surfaces';
@@ -23,14 +23,16 @@ interface DustStyle {
   lift: number;
   /** Drawn see-through (water, wet grit) instead of solid. */
   clear?: boolean;
+  /** Drawn as a lumpy toon-lit puff that noise eats away over its life, instead of shrinking. */
+  puff?: boolean;
   /** Half the particles are this style instead, for two kinds thrown up together. */
   mix?: DustStyle;
 }
 
 /** Look per surface: gravel gives a haze, mud splashes, snow powder and asphalt only smoke on wheelspin. */
 const STYLES: Record<SurfaceId, DustStyle> = {
-  // A faint low haze that spreads, not a solid cloud: footage of dry gravel stages shows little more, thickest in a slide.
-  gravel: { color: 0xcdb892, perSpeed: 0.7, perSlip: 4, slipMin: 0.5, life: 1.5, size: 0.15, grow: 0.9, gravity: -0.02, drag: 2, lift: 0.25, clear: true },
+  // Fewer, bigger puffs that clump behind the wheel and break up into flakes, like stylised smoke.
+  gravel: { color: 0xd8c8a4, perSpeed: 0.25, perSlip: 2, slipMin: 0.5, life: 1.4, size: 0.2, grow: 0.8, gravity: -0.3, drag: 2, lift: 0.6, puff: true },
   mud: { color: 0x5a4130, perSpeed: 0.5, perSlip: 9, slipMin: 0.5, life: 0.8, size: 0.12, grow: 0.15, gravity: 9, drag: 0.8, lift: 2.5 },
   snow: { color: 0xf3f6f9, perSpeed: 0.8, perSlip: 4, slipMin: 0.5, life: 1.2, size: 0.1, grow: 0.45, gravity: 0.3, drag: 2, lift: 0.7 },
   // The banks throw up a big powder cloud, like a car ploughing into the snow edge.
@@ -74,12 +76,45 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/**
+ * Opaque, toon-lit puffs in hard bands, eaten away by noise from the rim in as they age (alpha erosion), the noise
+ * twirling faster and faster: stylised smoke that needs no sorting. `data` gives per instance the share of life gone,
+ * a seed and the radius.
+ */
+function puffMaterial(data: THREE.InstancedBufferAttribute) {
+  const steps = new THREE.DataTexture(new Uint8Array([120, 190, 255, 255]), 4, 1, THREE.RedFormat);
+  steps.magFilter = steps.minFilter = THREE.NearestFilter;
+  steps.needsUpdate = true;
+  const material = new THREE.MeshToonNodeMaterial({ color: 0xffffff, gradientMap: steps });
+  // The outline pass draws a hull round every toon material, which would show the whole ball round an eroded puff.
+  Object.assign(material, { isMeshToonMaterial: false, isMeshToonNodeMaterial: false });
+  const puff = instancedDynamicBufferAttribute(data, 'vec3') as THREE.Node<'vec3'>;
+  const t = puff.x;
+  const seed = puff.y.mul(97);
+  // The unit ball's own point: three places the instance before positionNode runs, so positionLocal is already moved.
+  const p = attribute('position', 'vec3');
+  // A lumpy ball, not a round one.
+  material.positionNode = positionLocal.add(normalLocal.normalize().mul(mx_noise_float(p.mul(1.4).add(seed)).mul(puff.z).mul(0.15)));
+  // Twirl the noise round the puff's axis, faster with age and with height.
+  const angle = t.mul(t).mul(5).add(p.y.mul(0.4)).add(seed);
+  const c = angle.cos();
+  const s = angle.sin();
+  const q = vec3(p.x.mul(c).sub(p.z.mul(s)), p.y, p.x.mul(s).add(p.z.mul(c)));
+  // Thinnest at the rim, so it frays from the outside in, from the start: the chase camera sees each puff's first half second.
+  material.opacityNode = mx_noise_float(q.mul(1.8).add(seed)).mul(0.5).add(0.5).add(normalView.z.mul(0.4));
+  material.alphaTestNode = float(t.pow(0.8).mul(1.4).add(0.1));
+  return material;
+}
+
 /** Dust, splashes and smoke from the wheels. Pure graphics, doesn't affect the physics. */
 export class Dust {
   /** Both layers, solid and see-through; each particle shows in the one its style picks. */
   readonly mesh = new THREE.Group();
   private solid: THREE.InstancedMesh;
   private clear: THREE.InstancedMesh;
+  private puffs: THREE.InstancedMesh;
+  /** Per puff: the share of its life gone, a random seed for its shape, and its radius. */
+  private puffData = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
   private pos = new Float32Array(MAX * 3);
   private vel = new Float32Array(MAX * 3);
   private age = new Float32Array(MAX).fill(Infinity);
@@ -98,6 +133,8 @@ export class Dust {
   private s = new THREE.Vector3();
   private c = new THREE.Color();
   private fwd = new THREE.Vector3();
+  private right = new THREE.Vector3();
+  private up = new THREE.Vector3();
 
   constructor() {
     const geo = new THREE.IcosahedronGeometry(1, lite ? 0 : 1);
@@ -108,8 +145,9 @@ export class Dust {
     // Thickest where the ball faces the camera and gone at its rim, so the puffs blend into a haze instead of bubbles.
     haze.opacityNode = normalView.z.max(0).mul(0.7);
     this.clear = new THREE.InstancedMesh(geo, haze, MAX);
+    this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 1 : 2), puffMaterial(this.puffData), MAX);
     this.m.makeScale(0, 0, 0);
-    for (const mesh of [this.solid, this.clear]) {
+    for (const mesh of [this.solid, this.clear, this.puffs]) {
       // The particles move across the whole stage; the mesh's own bounding sphere says nothing about where they are.
       mesh.frustumCulled = false;
       for (let i = 0; i < MAX; i++) {
@@ -124,7 +162,7 @@ export class Dust {
   update(car: Car, world: World, dt: number, exhaust?: { exhaustTip(out: THREE.Vector3): boolean }) {
     this.emit(car, dt);
     if (exhaust) this.puff(car, exhaust, dt);
-    this.simulate(world, dt);
+    this.simulate(car, world, dt);
   }
 
   private emit(car: Car, dt: number) {
@@ -208,19 +246,24 @@ export class Dust {
     this.age[k] = 0;
     this.style[k] = st;
     this.ground[k] = NaN;
-    const [mesh, other] = st.clear ? [this.clear, this.solid] : [this.solid, this.clear];
-    // The slot may have shown in the other layer last time.
-    other.setMatrixAt(k, this.m.makeScale(0, 0, 0));
+    const mesh = this.layer(st);
+    // The slot may have shown in another layer last time.
+    for (const other of [this.solid, this.clear, this.puffs]) if (other !== mesh) other.setMatrixAt(k, this.m.makeScale(0, 0, 0));
+    this.puffData.setY(k, Math.random());
     mesh.setColorAt(k, this.c.setHex(st.color).multiplyScalar(0.9 + Math.random() * 0.2));
     mesh.instanceColor!.needsUpdate = true;
   }
 
-  private simulate(world: World, dt: number) {
+  private simulate(car: Car, world: World, dt: number) {
     this.frame++;
+    const body = car.params.body;
+    this.fwd.set(0, 0, 1).applyQuaternion(car.quat);
+    this.right.set(1, 0, 0).applyQuaternion(car.quat);
+    this.up.set(0, 1, 0).applyQuaternion(car.quat);
     for (let k = 0; k < MAX; k++) {
       const st = this.style[k]!;
       if (this.age[k]! >= st.life) continue;
-      const mesh = st.clear ? this.clear : this.solid;
+      const mesh = this.layer(st);
       const a = (this.age[k]! += dt);
       const i = k * 3;
       if (a >= st.life) {
@@ -242,10 +285,29 @@ export class Dust {
         this.vel[i + 1] = 0;
       }
       const t = a / st.life;
-      const size = (st.size + st.grow * Math.sqrt(t)) * (1 - smooth(0.6, 1, t));
+      let size = (st.size + st.grow * Math.sqrt(t)) * (st.puff ? 1 : 1 - smooth(0.6, 1, t));
+      if (st.puff) this.puffData.setX(k, t).setZ(k, (size = this.underBody(car, body, i, size)));
       this.m.compose(this.v.set(this.pos[i]!, this.pos[i + 1]!, this.pos[i + 2]!), this.q, this.s.setScalar(size));
       mesh.setMatrixAt(k, this.m);
     }
-    this.solid.instanceMatrix.needsUpdate = this.clear.instanceMatrix.needsUpdate = true;
+    this.solid.instanceMatrix.needsUpdate = this.clear.instanceMatrix.needsUpdate = this.puffs.instanceMatrix.needsUpdate = true;
+    this.puffData.needsUpdate = true;
+  }
+
+  /**
+   * A solid puff under the car may not reach up through the floor: it keeps below the body's underside, and grows out
+   * as it leaves from behind the bumper, so the cloud rolls out from under the car instead of rising through the boot.
+   */
+  private underBody(car: Car, body: Car['params']['body'], i: number, size: number) {
+    const d = this.v.set(this.pos[i]! - car.pos.x, this.pos[i + 1]! - car.pos.y, this.pos[i + 2]! - car.pos.z);
+    const z = d.dot(this.fwd) - (body.centerZ ?? 0);
+    if (Math.abs(d.dot(this.right)) > body.halfX || z > body.halfZ) return size;
+    // 0.85: the lumps reach 15 % past the radius.
+    const room = (body.bottomY - d.dot(this.up) + Math.max(0, -body.halfZ - z) * 1.2) * 0.85;
+    return Math.min(size, Math.max(0.04, room));
+  }
+
+  private layer(st: DustStyle) {
+    return st.puff ? this.puffs : st.clear ? this.clear : this.solid;
   }
 }
