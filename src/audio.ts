@@ -59,6 +59,15 @@ const GRAVEL = {
  */
 const CRASH = { full: 20000, least: 150, level: 9, lowpass: [10000, -9] as [number, number], envelope: [0.05, 0.27, 0.1, 0.6, 0.15], scrape: 0.3 };
 
+/**
+ * Roar: turbulence in each exhaust pulse, noise below `lowpass` Hz pulsing with the firings into the distortion, `level`
+ * off throttle and at full throttle. Without it the firing frequency stood 37 dB over the noise between it and its
+ * neighbours (third octaves 100–340 Hz, 0.17 s windows), where two recordings of a Delta Integrale's exhaust have
+ * 32 dB and a rally game's Delta on gravel 24–28 dB. With it the Volpe pulling in sixth has 32 dB alone and 28 dB on
+ * gravel at 30 m/s (33 before), with every octave band's level unchanged within 0.5 dB.
+ */
+const ROAR = { lowpass: 700, level: [0.1, 0.3] };
+
 /** A pinking filter (-3 dB an octave) for white noise: feedforward and feedback coefficients. */
 const PINK = [
   [0.049922035, -0.095993537, 0.050612699, -0.004408786],
@@ -425,6 +434,8 @@ export class Sound {
   private engLoud = 0;
   private raspGain!: GainNode;
   private raspDepth!: GainNode;
+  private roarGain!: GainNode;
+  private roarDepth!: GainNode;
   private intakeFilter!: BiquadFilterNode;
   private intakeGain!: GainNode;
   private engGain!: GainNode;
@@ -530,6 +541,16 @@ export class Sound {
     this.raspDepth.gain.value = 0;
     this.engOsc.connect(this.raspDepth).connect(this.raspGain.gain);
     src.connect(raspBand).connect(this.raspGain).connect(shaper);
+    // Roar: the same, low.
+    const roarBand = ctx.createBiquadFilter();
+    roarBand.type = 'lowpass';
+    roarBand.frequency.value = ROAR.lowpass;
+    this.roarGain = ctx.createGain();
+    this.roarGain.gain.value = 0;
+    this.roarDepth = ctx.createGain();
+    this.roarDepth.gain.value = 0;
+    this.engOsc.connect(this.roarDepth).connect(this.roarGain.gain);
+    src.connect(roarBand).connect(this.roarGain).connect(shaper);
 
     // Exhaust: deep low-pass. Intake: resonant tone that takes over at high rpm.
     this.engFilter = ctx.createBiquadFilter();
@@ -658,6 +679,9 @@ export class Sound {
     const rasp = (raspBy[0] + raspBy[1] * thr + raspBy[2] * strain) * (cam?.rasp ?? 1) * (1 + 0.6 * loud);
     this.raspGain.gain.setTargetAtTime(rasp, t, tau);
     this.raspDepth.gain.setTargetAtTime(rasp, t, tau);
+    const roar = ROAR.level[0] + (ROAR.level[1] - ROAR.level[0]) * thr;
+    this.roarGain.gain.setTargetAtTime(roar, t, tau);
+    this.roarDepth.gain.setTargetAtTime(roar, t, tau);
     this.intakeFilter.frequency.setTargetAtTime(es.intakeHz[0] + es.intakeHz[1] * rev + es.intakeHz[2] * half, t, tau);
     this.intakeGain.gain.setTargetAtTime(thr * (intake[0] + intake[1] * rev + intake[2] * strain) * (cam ? cam.level * cam.intake : 1), t, tau);
     this.turbo(es, car.params.engine.turbo, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, throttle, dtn.boost, dtn.gear, t, loud);
