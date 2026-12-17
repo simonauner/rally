@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, color, diffuseColor, float, max, mix, mx_noise_float, positionWorld, sin, smoothstep, texture, vec2, vec3, vec4, vertexColor } from 'three/tsl';
+import { abs, attribute, BRDF_Lambert, color, diffuseColor, faceDirection, float, max, mix, mx_noise_float, normalView, normalViewGeometry, positionView, positionWorld, sin, smoothstep, texture, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite } from '../quality';
 import { rng } from '../physics/rng';
@@ -1295,12 +1295,13 @@ const LOOSE_BODY = 0.22;
 const STONES_MEAN = 0.5;
 const STONES_SD = 0.2;
 /**
- * Stones seen from above, tiling: pale stones of 2–7 texels on dark gaps, STONES_SD around STONES_MEAN so that the
- * mipmaps leave the gravel's own tone at a distance.
+ * Stones seen from above, tiling: in red, pale stones of 2–7 texels on dark gaps, STONES_SD around STONES_MEAN so that
+ * the mipmaps leave the gravel's own tone at a distance; in green, each stone's height, a dome from 0 at its rim to 1.
  */
 const STONES = (() => {
   const N = 256;
   const data = new Float32Array(N * N).fill(-1);
+  const height = new Float32Array(N * N);
   const r = rng(71);
   for (let k = 0; k < 2600; k++) {
     const cx = r() * N;
@@ -1310,13 +1311,21 @@ const STONES = (() => {
     for (let dy = -4; dy <= 4; dy++)
       for (let dx = -4; dx <= 4; dx++) {
         const d = Math.hypot(dx, dy) / rad;
-        // The stone's lower right is in its own shade.
-        if (d < 1) data[((Math.floor(cy + dy) + N) % N) * N + ((Math.floor(cx + dx) + N) % N)] = tone - 0.35 * Math.max(0, (dx + dy) / (2 * rad));
+        if (d >= 1) continue;
+        const i = ((Math.floor(cy + dy) + N) % N) * N + ((Math.floor(cx + dx) + N) % N);
+        data[i] = tone;
+        height[i] = Math.sqrt(1 - d * d);
       }
   }
   const mean = data.reduce((sum, v) => sum + v, 0) / data.length;
   const sd = Math.sqrt(data.reduce((sum, v) => sum + (v - mean) ** 2, 0) / data.length);
-  const tex = new THREE.DataTexture(Uint8Array.from(data, (v) => Math.min(255, Math.max(0, Math.round((((v - mean) / sd) * STONES_SD + STONES_MEAN) * 255)))), N, N, THREE.RedFormat);
+  const byte = (v: number) => Math.min(255, Math.max(0, Math.round(v * 255)));
+  const rg = new Uint8Array(N * N * 2);
+  data.forEach((v, i) => {
+    rg[i * 2] = byte(((v - mean) / sd) * STONES_SD + STONES_MEAN);
+    rg[i * 2 + 1] = byte(height[i]!);
+  });
+  const tex = new THREE.DataTexture(rg, N, N, THREE.RGFormat);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
@@ -1325,6 +1334,49 @@ const STONES = (() => {
   tex.needsUpdate = true;
   return tex;
 })();
+
+/**
+ * The normal of a surface raised `height` m along `normal` (view space), from the height's change between neighbouring
+ * pixels: Mikkelsen's bump mapping of unparametrized surfaces, unnormalized so that the slopes are true to the metres.
+ */
+const bumped = (normal: THREE.Node<'vec3'>, height: THREE.Node<'float'>): THREE.Node<'vec3'> => {
+  const sx = positionView.dFdx();
+  const sy = positionView.dFdy();
+  const r1 = sy.cross(normal);
+  const r2 = normal.cross(sx);
+  const det = sx.dot(r1).mul(faceDirection);
+  const grad = det.sign().mul(height.dFdx().mul(r1).add(height.dFdy().mul(r2)));
+  return det.abs().mul(normal).sub(grad).normalize();
+};
+
+const lambert = () => BRDF_Lambert({ diffuseColor: diffuseColor.rgb }) as unknown as THREE.Node<'vec3'>;
+
+/**
+ * Toon lighting by the surface's own normal, as on everything else, times how much more or less sun the bumped normal
+ * catches than the flat one: flat ground keeps its tone, and the relief is lit as it lies, softly, and only where the
+ * sun reaches (lightColor carries the shadow). The ratio is held back when the sun is low and the ground flat to it.
+ */
+class GroundLighting extends THREE.LightingModel {
+  override direct(data: THREE.LightingModelDirectInput) {
+    const toLight = data.lightDirection as THREE.Node<'vec3'>;
+    const flat = normalViewGeometry.dot(toLight);
+    const band = mix(0.7, 1, smoothstep(0.38, 0.42, flat));
+    const relief = normalView.dot(toLight).sub(flat).div(flat.max(0.3)).add(1).clamp(0.2, 1.8);
+    const light = (data.lightColor as THREE.Node<'vec3'>).mul(band.mul(relief));
+    (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(light.mul(lambert()));
+  }
+
+  // As three's toon lighting.
+  override indirect(builder: THREE.NodeBuilder) {
+    const { ambientOcclusion, irradiance, reflectedLight } = builder.context as {
+      ambientOcclusion: THREE.Node<'float'>;
+      irradiance: THREE.Node<'vec3'>;
+      reflectedLight: { indirectDiffuse: THREE.Node<'vec3'> };
+    };
+    reflectedLight.indirectDiffuse.addAssign(irradiance.mul(lambert()));
+    reflectedLight.indirectDiffuse.mulAssign(ambientOcclusion);
+  }
+}
 
 /**
  * The fine edge's ground (buildFineEdge): the vertex colour is the nearest road's surface, `side` the ground beyond
@@ -1347,6 +1399,17 @@ class FineEdgeMaterial extends WetMaterial {
   }
 
   private offRoadNode?: THREE.Node<'float'>;
+
+  /** The ground's relief in metres, built by ground(), which runs before the normal is set up. */
+  private heightNode?: THREE.Node<'float'>;
+
+  override setupNormal(): THREE.Node {
+    return this.heightNode ? bumped(normalView, this.heightNode) : super.setupNormal();
+  }
+
+  override setupLightingModel(): THREE.LightingModel {
+    return new GroundLighting();
+  }
 
   /**
    * 0 on the road, 1 off it. Built once: the ground and the water each ask for it, and three.js would put three more
@@ -1423,9 +1486,16 @@ class FineEdgeMaterial extends WetMaterial {
     const along = vec2(lane.x.mul(5), lane.y.mul(0.06));
     const streaks = mx_noise_float(along).mul(0.07).add(mx_noise_float(along.mul(vec2(3.1, 1.7)).add(11.3)).mul(0.045)).mul(loose.oneMinus()).mul(gravel);
     // The stones themselves, small in the packed gravel and larger in the loose; the texture's mipmaps fade them out with distance.
-    const fine = texture(STONES, p.mul(1 / 0.7)).r.sub(STONES_MEAN);
-    const coarse = texture(STONES, vec2(p.y, p.x.negate()).mul(1 / 2).add(0.37)).r.sub(STONES_MEAN);
-    const stones = mix(fine.mul(0.5), coarse.mul(1.4), loose).mul(gravel);
+    const fine = texture(STONES, p.mul(1 / 0.7));
+    const coarse = texture(STONES, vec2(p.y, p.x.negate()).mul(1 / 2).add(0.37));
+    const stones = mix(fine.r.sub(STONES_MEAN).mul(0.5), coarse.r.sub(STONES_MEAN).mul(1.4), loose).mul(gravel);
+    // The gravel's relief in metres, which GroundLighting lights as the sun falls on it: the wheel tracks worn into the
+    // road with the loose ridge between, lumps and hollows, and the stones standing out of the gravel. On the road only,
+    // and faded out with distance, where the lumps would glitter from pixel to pixel. Graphics only: the tyres don't feel it.
+    const lumps = mx_noise_float(p.mul(1.1).add(5.3)).mul(0.09).add(mx_noise_float(p.mul(3.7).add(1.9)).mul(0.03));
+    const ruts = packed.mul(-0.12).add(ridge.mul(0.06));
+    const pebbles = mix(fine.g.mul(0.003), coarse.g.mul(0.03), loose);
+    this.heightNode = lumps.add(ruts).add(pebbles).mul(gravel).mul(this.offRoad().oneMinus()).mul(smoothstep(70, 25, positionView.length()));
     const tone = mix(vec3(1, 1, 1), color(LOOSE_TONE), loose);
     const road = vertexColor().rgb.mul(tone).mul(streaks.add(stones).add(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.05)).add(1));
     // A few stones spilt onto the earth, close to the road.
