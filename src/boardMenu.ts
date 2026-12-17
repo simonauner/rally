@@ -14,6 +14,7 @@ import { formatTime } from './hud';
 import { ordinal, t, tn } from './i18n';
 import { moveClick, showMenu } from './menu';
 import type { StageDef } from './physics/stage';
+import { rollWeather, WEATHER_NAMES, type Weather } from './physics/weather';
 import { loadRecord } from './records';
 import { stageMapHtml, stagePreviewHtml, stageTitle } from './stageMenu';
 import { showToast } from './toast';
@@ -25,23 +26,30 @@ const GHOST_LABELS: Record<GhostChoice, string> = {
   top: t('snabbast på topplistan', 'the fastest on the leaderboard'),
 };
 
+/** The weathers rollWeather can give the stage, in the order it gives them. */
+const weathersOf = (s: StageDef) => [...new Set(Array.from({ length: 100 }, (_, i) => rollWeather(s, i / 100)))];
+const weatherLabel = (w: Weather | null) => (w ? tn(WEATHER_NAMES[w]) : t('slumpat', 'random'));
+
 const classLabel = (tier: Tier) => `${t('Klass', 'Class')} ${tier}`;
 const spinner = `<div class="loading"><span class="spinner"></span><span>${t('Hämtar topplistan…', 'Fetching the leaderboard…')}</span></div>`;
 
 /**
  * Picks one of `stages` (a championship's, from pickStage) to drive as a single stage, starting on the first. `tiers`
  * are the classes the career has unlocked, each with a leaderboard. `extra` adds a line under the
- * stage's facts, e.g. the medal times. The ghost chosen is kept (ghostChoice) for the stage to read. Null = Tillbaka.
+ * stage's facts, e.g. the medal times. The ghost chosen is kept (ghostChoice) for the stage to read, the weather chosen
+ * in `choice.weather` (none: the caller rolls one). Null = Tillbaka.
  */
 export async function stageBoardMenu(
   champ: ChampionshipDef,
   stages: StageDef[],
   tiers: Tier[],
-  scenery: (stage: StageDef | null) => void,
+  scenery: (stage: StageDef | null, weather?: Weather) => void,
+  choice: { weather?: Weather },
   extra?: (s: StageDef) => string,
 ): Promise<StageDef | null> {
   const n = stages.length;
   let leg = 0;
+  let weather: Weather | undefined;
   // Records waiting for a name or the server go first, so the boards include them.
   const flushed = flushPending();
   const boards = new Map<string, Promise<BoardResult>>();
@@ -103,10 +111,15 @@ export async function stageBoardMenu(
   const step = (d: number) => {
     moveClick();
     leg = (leg + d + n) % n;
+    // A weather the new stage never has (snowfall in summer) goes back to random.
+    if (weather && !weathersOf(stage()).includes(weather)) {
+      weather = undefined;
+      document.querySelector('#menu button[data-i="1"] small')!.innerHTML = weatherLabel(null);
+    }
     document.querySelector('#menu h1')!.innerHTML = titleHtml();
     document.querySelector('#menu .body')!.innerHTML = bodyHtml();
     for (const rows of document.querySelectorAll('#menu .board-rows')) rows.innerHTML = spinner;
-    scenery(stage());
+    scenery(stage(), weather);
     fillBoard();
   };
   /** The arrows work only while this screen is up, not in the driver name's dialog. */
@@ -125,7 +138,7 @@ export async function stageBoardMenu(
   menu.addEventListener('click', click);
   addEventListener('keydown', key, true);
   scenery(stage());
-  type Choice = 'go' | 'ghost' | 'name' | 'back';
+  type Choice = 'go' | 'weather' | 'ghost' | 'name' | 'back';
   let c: Choice | undefined;
   try {
     for (;;) {
@@ -139,6 +152,8 @@ export async function stageBoardMenu(
         itemsInAside: true,
         items: [
           { label: t('Välj bil och kör', 'Choose a car and drive'), value: 'go' },
+          // Second, at data-i 1, where step updates its detail.
+          { label: t('Väder', 'Weather'), detail: weatherLabel(weather ?? null), value: 'weather' },
           ...(syncAvailable
             ? [
                 { label: 'Ghost', detail: GHOST_LABELS[ghostChoice()], value: 'ghost' as const },
@@ -163,7 +178,15 @@ export async function stageBoardMenu(
         scenery(null);
         return null;
       }
-      if (c === 'go') return stage();
+      if (c === 'go') {
+        choice.weather = weather;
+        return stage();
+      }
+      if (c === 'weather') {
+        const all = [undefined, ...weathersOf(stage())];
+        weather = all[(all.indexOf(weather) + 1) % all.length];
+        scenery(stage(), weather);
+      }
       if (c === 'ghost') setGhostChoice(GHOST_CHOICES[(GHOST_CHOICES.indexOf(ghostChoice()) + 1) % GHOST_CHOICES.length]!);
       if (c === 'name' && (await askName())) {
         // The records sent with the new name show on the boards once read again.

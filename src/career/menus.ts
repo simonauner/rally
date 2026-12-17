@@ -473,10 +473,11 @@ export async function careerMenu(
         };
         return `<div class="section"><h2>${t("Prispengar", "Prize money")}</h2><div class="prize-cards">${tiers.map(card).join("")}</div></div>`;
       };
-      const stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages) => stageBoardMenu(champ, stages, tiers, scenery, prizes));
+      const chosen: { weather?: Weather } = {};
+      const stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages) => stageBoardMenu(champ, stages, tiers, scenery, chosen, prizes));
       if (stage) {
         // Tyres after the car, with the car still at the start line behind them; Back from the tyres goes to the car picker.
-        const weather = forcedWeather() ?? rollWeather(stage, Math.random());
+        const weather = forcedWeather() ?? chosen.weather ?? rollWeather(stage, Math.random());
         let tyre: TyreType | null = null;
         const model = await pick(ownedModels(career), {
           scenery: { stage, weather },
