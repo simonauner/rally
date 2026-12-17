@@ -51,9 +51,10 @@ const STYLES: Record<SurfaceId, DustStyle> = {
   // Off the road: clods of soil stretched as they fly, splatting where they land, in a little brown dust. A few while the
   // wheels roll, a spray when they spin.
   mud: { color: 0x3e2b1e, perSpeed: 0.2, perSlip: 16, slipMin: 1, life: 2.5, size: 0.04, grow: 0.02, gravity: 9, drag: 0.8, lift: 2.5, puff: true, stretch: 0.12, splat: 1.2, mix: SOIL_DUST },
-  snow: { color: 0xf3f6f9, perSpeed: 0.8, perSlip: 4, slipMin: 0.5, life: 1.2, size: 0.1, grow: 0.45, gravity: 0.3, drag: 2, lift: 0.7 },
+  // Powder in puffs like the gravel's dust, white.
+  snow: { color: 0xf3f6f9, perSpeed: 0.4, perSlip: 3, slipMin: 0.5, life: 1.3, size: 0.15, grow: 0.6, gravity: 0.3, drag: 2, lift: 0.7, puff: true },
   // The banks throw up a big powder cloud, like a car ploughing into the snow edge.
-  snowbank: { color: 0xf3f6f9, perSpeed: 2.5, perSlip: 6, slipMin: 0.3, life: 1.8, size: 0.16, grow: 0.9, gravity: 0.2, drag: 2.2, lift: 1.6 },
+  snowbank: { color: 0xf3f6f9, perSpeed: 1.5, perSlip: 5, slipMin: 0.3, life: 1.8, size: 0.2, grow: 0.9, gravity: 0.2, drag: 2.2, lift: 1.6, puff: true },
   // Fords spray water to the sides, more the faster the car goes.
   water: { color: 0xdfeef5, perSpeed: 2.5, perSlip: 5, slipMin: 0.3, life: 0.7, size: 0.1, grow: 0.25, gravity: 9, drag: 0.6, lift: 4 },
   // Tyre smoke only once a wheel has spun or slid for half a second: a few blue-grey puffs, near the road's own colour.
@@ -78,8 +79,8 @@ const WET_STYLES: Record<SurfaceId, DustStyle> = {
 };
 
 /** Snow thrown aside by a wheel ploughing into a bank: wet clumps that fall back, and fine powder that hangs in the air. */
-const PLOUGH_CLUMPS: DustStyle = { color: 0xeef3f8, perSpeed: 0, perSlip: 0, slipMin: 0, life: 0.9, size: 0.09, grow: 0.05, gravity: 9, drag: 0.4, lift: 0 };
-const PLOUGH_POWDER: DustStyle = { color: 0xf8fafc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.8, size: 0.14, grow: 0.8, gravity: 0.3, drag: 2, lift: 0 };
+const PLOUGH_CLUMPS: DustStyle = { color: 0xeef3f8, perSpeed: 0, perSlip: 0, slipMin: 0, life: 2, size: 0.07, grow: 0.02, gravity: 9, drag: 0.4, lift: 0, puff: true, stretch: 0.12, splat: 1 };
+const PLOUGH_POWDER: DustStyle = { color: 0xf8fafc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.8, size: 0.16, grow: 0.8, gravity: 0.3, drag: 2, lift: 0, puff: true };
 /** Joules of ploughing work per particle: the spray follows the power the plough drag takes, in proportion to the snow moved. */
 const PLOUGH_JOULES_PER_PARTICLE = 400;
 /** The share of a ploughed car's speed the snow leaves it with, to the side. */
