@@ -14,6 +14,8 @@ interface DustStyle {
   perSlip: number;
   /** Slip below this (m/s) gives no slip dust. */
   slipMin: number;
+  /** Seconds a wheel must have slipped over `slipMin` before its slip dust starts. */
+  slipDelay?: number;
   life: number;
   size: number;
   /** How much the puff grows over its lifetime (m). */
@@ -54,7 +56,8 @@ const STYLES: Record<SurfaceId, DustStyle> = {
   snowbank: { color: 0xf3f6f9, perSpeed: 2.5, perSlip: 6, slipMin: 0.3, life: 1.8, size: 0.16, grow: 0.9, gravity: 0.2, drag: 2.2, lift: 1.6 },
   // Fords spray water to the sides, more the faster the car goes.
   water: { color: 0xdfeef5, perSpeed: 2.5, perSlip: 5, slipMin: 0.3, life: 0.7, size: 0.1, grow: 0.25, gravity: 9, drag: 0.6, lift: 4 },
-  asphalt: { color: 0xd9d9d9, perSpeed: 0, perSlip: 3, slipMin: 4, life: 1.4, size: 0.15, grow: 0.6, gravity: -0.2, drag: 1.6, lift: 0.3 },
+  // Tyre smoke only once a wheel has spun or slid for half a second: a few blue-grey puffs, near the road's own colour.
+  asphalt: { color: 0x6c7078, perSpeed: 0, perSlip: 1, slipMin: 4, slipDelay: 0.5, life: 1.6, size: 0.15, grow: 0.6, gravity: -0.3, drag: 1.6, lift: 0.4, puff: true },
 };
 
 /** Water thrown off a wet gravel road: see-through sheets that tear apart in the air. */
@@ -179,6 +182,8 @@ export class Dust {
   private frame = 0;
   private next = 0;
   private debt = [0, 0, 0, 0];
+  /** How long each wheel has slipped over its surface's `slipMin`. */
+  private slipTime = [0, 0, 0, 0];
   private ploughDebt = [0, 0, 0, 0];
   private puffDebt = 0;
   private tip = new THREE.Vector3();
@@ -239,7 +244,9 @@ export class Dust {
       const vx = Math.max(Math.abs(car.forwardSpeed), 1.5);
       const slipLong = w.omega * R - car.forwardSpeed;
       const slip = Math.hypot(slipLong, w.tanAlpha * vx);
-      const rate = Math.min(MAX_RATE, st.perSpeed * car.speed + (slip > st.slipMin ? st.perSlip * slip : 0));
+      this.slipTime[i] = slip > st.slipMin ? this.slipTime[i]! + dt : 0;
+      const slipping = this.slipTime[i]! > (st.slipDelay ?? 0);
+      const rate = Math.min(MAX_RATE, st.perSpeed * car.speed + (slipping ? st.perSlip * slip : 0));
       this.debt[i]! += rate * dt;
       while (this.debt[i]! >= 1) {
         this.debt[i]! -= 1;
