@@ -39,10 +39,10 @@ import { boardGhost, weeklyBoard, type WeeklyResult } from './account/sync';
 import type { BoardGhost } from './account/protocol';
 import { ghostChoice, submitRun, takeLeads, weeklyLeadLost, type Submitted } from './board';
 import { boardKey } from './career/board';
-import { BOARD_RESULT_PENDING, showBoardResult, toastLostLeads } from './boardMenu';
+import { BOARD_RESULT_PENDING, showBoardResult, stageBoardMenu, toastLostLeads } from './boardMenu';
 import { forcedFogKind, forcedLightning, forcedWeather, isTyre, mountLightBar, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
-import { aheadOnRoad, championshipById, legWeather, type CarDamage, type ChampionshipProgress } from './career/championship';
+import { aheadOnRoad, championshipById, legWeather, tierUnlocked, type CarDamage, type ChampionshipProgress } from './career/championship';
 import { GhostRecorder, sampleGhost } from './physics/ghost';
 import { generateNotes, NoteCaller } from './physics/pacenotes';
 import { StageTimer } from './physics/timing';
@@ -438,7 +438,10 @@ async function main() {
       continue;
     }
     if (choice === 'stage') {
-      const picked = namedStage ?? (await pickStage(t('Fri körning', 'Free drive')));
+      // The same screen as Enstaka lopp's, with the leaderboards, ghost and weather.
+      const chosen: { weather?: Weather } = {};
+      const tiers = ([1, 2] as const).filter((k) => tierUnlocked(loadCareer().career, k));
+      const picked = namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, (c, stages) => stageBoardMenu(c, stages, tiers, scenery, chosen)));
       namedStage = undefined;
       hideScenery();
       if (!picked) {
@@ -446,7 +449,7 @@ async function main() {
         continue;
       }
       stageDef = picked;
-      weather = forcedWeather() ?? rollWeather(stageDef, Math.random());
+      weather = forcedWeather() ?? chosen.weather ?? rollWeather(stageDef, Math.random());
     }
     // The car selector before every start and the tyres after it; Tillbaka goes to the main menu and the car selector respectively.
     let picked: CarModel | null;
@@ -617,10 +620,10 @@ async function main() {
   let ghostMesh = buildGhostMesh(car.params);
   scene.add(ghostMesh);
   /**
-   * A single stage in the career races the ghost chosen on its screen: the own best, or a run from the stage's
+   * A single stage in the career or free drive races the ghost chosen on its screen: the own best, or a run from the stage's
    * leaderboard in the car's class (null until fetched, and when there is none: then the own best).
    */
-  const rivalChoice = careerMode && !champ && !weekly ? ghostChoice() : 'own';
+  const rivalChoice = !champ && !weekly && !party ? ghostChoice() : 'own';
   let rival: BoardGhost | null = null;
   const fetchRival = () => {
     const key = boardKey(stage.def, tier);
