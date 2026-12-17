@@ -24,6 +24,7 @@ const GHOST_LABELS: Record<GhostChoice, string> = {
   own: t('din egen bästa', 'your own best'),
   ahead: t('närmast före dig på topplistan', 'the one just ahead of you on the leaderboard'),
   top: t('snabbast på topplistan', 'the fastest on the leaderboard'),
+  off: t('av', 'off'),
 };
 
 /** The weathers rollWeather can give the stage, in the order it gives them. */
@@ -37,7 +38,8 @@ const spinner = `<div class="loading"><span class="spinner"></span><span>${t('H�
  * Picks one of `stages` (a championship's, from pickStage) to drive as a single stage, starting on the first. `tiers`
  * are the classes the career has unlocked, each with a leaderboard. `extra` adds a line under the
  * stage's facts, e.g. the medal times. The ghost chosen is kept (ghostChoice) for the stage to read, the weather chosen
- * in `choice.weather` (none: the caller rolls one). Null = Tillbaka.
+ * in `choice.weather` (none: the caller rolls one). Without `board` (free drive, whose runs never count) neither the
+ * leaderboards nor the driver name show. Null = Tillbaka.
  */
 export async function stageBoardMenu(
   champ: ChampionshipDef,
@@ -46,7 +48,9 @@ export async function stageBoardMenu(
   scenery: (stage: StageDef | null, weather?: Weather) => void,
   choice: { weather?: Weather },
   extra?: (s: StageDef) => string,
+  board = true,
 ): Promise<StageDef | null> {
+  const showBoards = board && syncAvailable;
   const n = stages.length;
   let leg = 0;
   let weather: Weather | undefined;
@@ -93,12 +97,11 @@ export async function stageBoardMenu(
    */
   const asideHtml = () => {
     const lists = tiers.map((k) => `${tiers.length > 1 ? `<div class="chip">${classLabel(k)}</div>` : ''}<div class="board-rows" data-tier="${k}">${spinner}</div>`).join('');
-    const board = syncAvailable ? `<h1>${t('Topplista', 'Leaderboard')}</h1><div class="body board">${lists}</div>` : '';
-    return `${board}<h1>${t('Meny', 'Menu')}</h1>`;
+    return `${showBoards ? `<h1>${t('Topplista', 'Leaderboard')}</h1><div class="body board">${lists}</div>` : ''}<h1>${t('Meny', 'Menu')}</h1>`;
   };
   /** Fills in the shown stage's leaderboards, top five each, as they come, unless the stage has changed since. */
   const fillBoard = () => {
-    if (!syncAvailable) return;
+    if (!showBoards) return;
     for (const k of tiers) {
       const key = boardKey(stage(), k);
       if (!key) continue;
@@ -154,9 +157,9 @@ export async function stageBoardMenu(
           { label: t('Välj bil och kör', 'Choose a car and drive'), value: 'go' },
           // Second, at data-i 1, where step updates its detail.
           { label: t('Väder', 'Weather'), detail: weatherLabel(weather ?? null), value: 'weather' },
-          ...(syncAvailable
+          { label: 'Ghost', detail: GHOST_LABELS[ghostChoice()], value: 'ghost' },
+          ...(showBoards
             ? [
-                { label: 'Ghost', detail: GHOST_LABELS[ghostChoice()], value: 'ghost' as const },
                 {
                   label: t('Förarnamn', 'Driver name'),
                   detail: driver ?? t('inget: välj ett för att synas på topplistan', 'none: pick one to be on the leaderboard'),

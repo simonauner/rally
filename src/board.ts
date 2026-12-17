@@ -13,9 +13,10 @@ import { loadCareer } from './career/store';
 import { stageByName, type StageDef } from './physics/stage';
 import { loadRecord } from './records';
 
-/** Which ghost to race on a single stage: the own best, the run just faster than it on the leaderboard, or the fastest. */
-export type GhostChoice = 'own' | 'ahead' | 'top';
-export const GHOST_CHOICES: GhostChoice[] = ['own', 'ahead', 'top'];
+/** Which ghost to race on a single stage: the own best, the run just faster than it on the leaderboard, the fastest, or none. */
+export type GhostChoice = 'own' | 'ahead' | 'top' | 'off';
+/** The leaderboard's ghosts only with a sync server. */
+export const GHOST_CHOICES: GhostChoice[] = syncAvailable ? ['own', 'ahead', 'top', 'off'] : ['own', 'off'];
 
 const CHOICE_KEY = 'rally.ghostChoice';
 /** Per leaderboard key, the account's time there as last seen, so a slower run is not sent. */
@@ -45,10 +46,10 @@ function write(key: string, value: unknown) {
   }
 }
 
-/** The ghost chosen for single stages; always the own one without a sync server. */
+/** The ghost chosen for single stages; the own one when the choice is not offered (a leaderboard's without a sync server). */
 export function ghostChoice(): GhostChoice {
   const c = read<string>(CHOICE_KEY, 'own');
-  return syncAvailable && GHOST_CHOICES.includes(c as GhostChoice) ? (c as GhostChoice) : 'own';
+  return GHOST_CHOICES.includes(c as GhostChoice) ? (c as GhostChoice) : 'own';
 }
 
 export const setGhostChoice = (c: GhostChoice) => write(CHOICE_KEY, c);

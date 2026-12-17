@@ -441,7 +441,7 @@ async function main() {
       // The same screen as Enstaka lopp's, with the leaderboards, ghost and weather.
       const chosen: { weather?: Weather } = {};
       const tiers = ([1, 2] as const).filter((k) => tierUnlocked(loadCareer().career, k));
-      const picked = namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, (c, stages) => stageBoardMenu(c, stages, tiers, scenery, chosen)));
+      const picked = namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, (c, stages) => stageBoardMenu(c, stages, tiers, scenery, chosen, undefined, false)));
       namedStage = undefined;
       hideScenery();
       if (!picked) {
@@ -624,10 +624,11 @@ async function main() {
    * leaderboard in the car's class (null until fetched, and when there is none: then the own best).
    */
   const rivalChoice = !champ && !weekly && !party ? ghostChoice() : 'own';
+  const fromBoard = rivalChoice === 'ahead' || rivalChoice === 'top';
   let rival: BoardGhost | null = null;
   const fetchRival = () => {
     const key = boardKey(stage.def, tier);
-    return rivalChoice === 'own' || !key ? Promise.resolve(null) : boardGhost({ key, ahead: rivalChoice === 'ahead', time: best?.time });
+    return !fromBoard || !key ? Promise.resolve(null) : boardGhost({ key, ahead: rivalChoice === 'ahead', time: best?.time });
   };
   /** Races `g` from now on, in the shape of its own car. */
   const setRival = (g: BoardGhost | null) => {
@@ -641,8 +642,8 @@ async function main() {
   const counts = (careerMode || !!champ || !!weekly || !!party) && !stage.def.id && !autopilot;
   /** What became of the latest run on the leaderboard, for the finish screen. */
   let submitted: Promise<Submitted> | null = null;
-  // In a party the friends are the ghosts; the own record's ghost is still a G away.
-  let showGhost = !party;
+  // In a party the friends are the ghosts, and Ghost av hides it; the own record's ghost is still a G away.
+  let showGhost = !party && rivalChoice !== 'off';
   const leadersEl = document.getElementById('leaders')!;
   // The stage line starts below the clock, which grows with a championship's or party's times at each split. Its top is in
   // the HUD's zoomed pixels, the clock's bottom in the window's.
@@ -1102,7 +1103,7 @@ async function main() {
   };
 
   // The leaderboard's ghost before the start, so it is there from the countdown; the own one if it takes too long.
-  if (rivalChoice !== 'own') {
+  if (fromBoard) {
     await loading.status(t('Hämtar ghosten…', 'Fetching the ghost…'), 0.88);
     const g = await Promise.race([fetchRival(), new Promise<null>((r) => setTimeout(() => r(null), 8000))]);
     if (g) setRival(g);
