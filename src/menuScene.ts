@@ -153,7 +153,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
       precipitation.mesh.geometry.dispose();
       (precipitation.mesh.material as THREE.Material).dispose();
     }
-    precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather) : null;
+    precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather, light.headlights) : null;
     if (precipitation) scene.add(precipitation.mesh);
     outlineColor.value.setHex(light.outline);
     sun.position.set(apex.x + light.sunOffset[0], apexY + light.sunOffset[1], apex.z + light.sunOffset[2]);

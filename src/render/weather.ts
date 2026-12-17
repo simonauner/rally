@@ -87,7 +87,7 @@ function glitter() {
 /**
  * What falls: how many, the drop's speed down (m/s), how much it stretches per m/s the camera moves (0: it is already
  * a streak), whether it drifts sideways, and its look. Glitter is the snow grains in the air of a dry winter night, too
- * small to show outside the headlights: the only ones lit by the lamps.
+ * small to show outside the headlights. Snowfall in the dark is lit the same way, so only the lamps show it.
  */
 const FALLING = {
   rain: { count: 2600, fall: 11, stretch: 0, drift: false, geo: () => new THREE.BoxGeometry(0.015, 0.55, 0.015), mat: () => new THREE.MeshBasicNodeMaterial({ color: 0xaab6c4, transparent: true, opacity: 0.55 }) },
@@ -117,7 +117,8 @@ export class Precipitation {
   private dir = new THREE.Vector3();
   private last: THREE.Vector3 | null = null;
 
-  constructor(private kind: keyof typeof FALLING) {
+  /** `dark`: night with the headlights on, where snowfall shows only where a lamp lights it. */
+  constructor(private kind: keyof typeof FALLING, dark = false) {
     const { geo, mat, drift } = FALLING[kind];
     const count = FALLING[kind].count / (lite ? 2 : 1);
     // Where each drop starts (anywhere in a box) and the phase of its drift.
@@ -142,7 +143,7 @@ export class Precipitation {
     const local = positionGeometry.mul(vec3(1, this.stretch, 1));
     const axis = this.turn.xyz;
     const turned = local.add(cross(axis, cross(axis, local).add(local.mul(this.turn.w))).mul(2));
-    const material = mat();
+    const material = kind === 'snowfall' && dark ? glitter() : mat();
     material.positionNode = this.camera.add(wrapped).add(turned);
     // Without a toon material the particles avoid the cel-shading outlines. The instance matrices stay identity.
     this.mesh = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(geo(), material, count);

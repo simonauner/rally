@@ -513,7 +513,7 @@ async function main() {
   applyWeather(scene, hemi, sun, weather, layer);
   pipeline.outputNode = finish(outlinePass.getTextureNode('output'));
   const glitter = stage.def.winter && light.headlights && weather === 'clear';
-  const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather) : glitter ? new Precipitation('glitter') : null;
+  const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather, light.headlights) : glitter ? new Precipitation('glitter') : null;
   if (precipitation) scene.add(precipitation.mesh);
   // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
   const lightning = weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
