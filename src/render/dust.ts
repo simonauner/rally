@@ -27,9 +27,10 @@ interface DustStyle {
   mix?: DustStyle;
 }
 
-/** Look per surface: gravel gives clouds, mud splashes, snow powder and asphalt only smoke on wheelspin. */
+/** Look per surface: gravel gives a haze, mud splashes, snow powder and asphalt only smoke on wheelspin. */
 const STYLES: Record<SurfaceId, DustStyle> = {
-  gravel: { color: 0xcdb892, perSpeed: 0.7, perSlip: 4, slipMin: 0.5, life: 1.5, size: 0.12, grow: 0.55, gravity: -0.05, drag: 2, lift: 0.5 },
+  // A faint low haze that spreads, not a solid cloud: footage of dry gravel stages shows little more, thickest in a slide.
+  gravel: { color: 0xcdb892, perSpeed: 0.7, perSlip: 4, slipMin: 0.5, life: 1.5, size: 0.15, grow: 0.9, gravity: -0.02, drag: 2, lift: 0.25, clear: true },
   mud: { color: 0x5a4130, perSpeed: 0.5, perSlip: 9, slipMin: 0.5, life: 0.8, size: 0.12, grow: 0.15, gravity: 9, drag: 0.8, lift: 2.5 },
   snow: { color: 0xf3f6f9, perSpeed: 0.8, perSlip: 4, slipMin: 0.5, life: 1.2, size: 0.1, grow: 0.45, gravity: 0.3, drag: 2, lift: 0.7 },
   // The banks throw up a big powder cloud, like a car ploughing into the snow edge.
