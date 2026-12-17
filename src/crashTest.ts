@@ -70,6 +70,7 @@ const exact = CARS.findIndex((m) => m.make().name.toLowerCase() === wanted);
 carSelect.value = String(Math.max(0, exact >= 0 ? exact : CARS.findIndex((m) => m.make().name.toLowerCase().includes(wanted))));
 let car: Car;
 let mesh: CarMesh | null = null;
+let braking = false;
 const show = async () => {
   const model = CARS[+carSelect.value]!;
   await loadCarModel(model);
@@ -80,7 +81,7 @@ const show = async () => {
   holder.clear();
   mesh = new CarMesh(car, model);
   mesh.addTo(holder);
-  mesh.setLamps(false, car.lamps, false);
+  mesh.setLamps(false, car.lamps, braking);
   if (dirtDepth) mesh.soil(+dirtDepth, dirtSurface as SurfaceId, dirtWet === 'wet');
   mesh.applyDamage(hits.map(([x, y, z, dx, dy, dz, impulse]) => ({ local: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(dx, dy, dz).normalize(), impulse: impulse!, kind: 'object' as const })), leak === null);
   if (leak === 'lined') holder.traverse((part) => [(part as THREE.Mesh).material ?? []].flat().forEach((material) => (material.side = THREE.DoubleSide)));
@@ -93,6 +94,13 @@ carSelect.onchange = () => {
 };
 await show();
 $('repair').onclick = () => mesh?.repair();
+// Lights the brake lights until clicked again.
+$('brake').onclick = () => {
+  braking = !braking;
+  $('brake').setAttribute('aria-pressed', String(braking));
+  $('brake').textContent = braking ? 'Släpp bromsen' : 'Bromsa';
+  mesh?.setLamps(false, car.lamps, braking);
+};
 
 const force = $<HTMLInputElement>('force');
 const showForce = () => ($('forceOut').textContent = `${force.value} Ns`);
