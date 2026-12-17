@@ -28,14 +28,20 @@ const SURFACE_SOUND: Record<Exclude<SurfaceId, 'gravel'>, { roll: number; slip: 
  * of single small clicks, with the showers 37, 27, 21, 13 and 5 peaks a second 6, 9, 12, 15 and 20 dB over the
  * median of a 1 ms envelope.
  *
+ * A stone rings the sheet metal it hits: 3 ms after a hit, a third of a second's spectrum from 1 to 6 kHz has its
+ * peak 17 dB over its median, where noise has 9 dB, and some 12 tones within 12 dB of the strongest, which rings
+ * down 20 dB in 10–60 ms (half of them over 40). Which tones varies from hit to hit, from 500 Hz to 6 kHz.
+ *
  * Here `showers` a second, each `length` s long (median, and the spread of its logarithm), of hits every `hits` s on
- * average that ring `ring` s (from, to), the smallest hit 1/`hit` of the biggest and the smallest shower 1/`size` of
- * the biggest. Under them `grit[0]` single clicks a second that ring `grit[3]` s, `grit[1]` the size of a shower and
- * the smallest 1/`grit[2]` of the biggest. Both are pink, through a high-pass and a low-pass at `band` (Hz). The
- * game's output at 11 m/s has 34, 24, 15, 10 and 7 peaks a second, 4.5 showers a second 27 ms long (median) with
- * their peaks 9, 14, 21 and 25 dB up, and the recording's roar and showers within 3.5 dB from 100 Hz to 5 kHz. The
- * outside recordings had a hiss as loud from 100 Hz to 4 kHz and clicks round 1 kHz, which inside would be the
- * wrong way round.
+ * average, the smallest hit 1/`hit` of the biggest and the smallest shower 1/`size` of the biggest. A hit is a click
+ * (white noise falling 20 dB in `click[1]` s, `click[0]` times as loud as a tone) and on average `tones` tones
+ * between `pitch` Hz, each ringing down with a time constant between `ring` s. Under them `grit[0]` single small
+ * stones a second, `grit[1]` the size of a shower and the smallest 1/`grit[2]` of the biggest, with `grit[3]` tones
+ * on average that ring for up to `grit[4]` s. Both are pink, through a high-pass and a low-pass at `band` (Hz). The
+ * game's output at 11 m/s has 34, 26, 17, 12 and 8 peaks a second, its hits' tones 18 dB over the median, and the
+ * recording's roar and showers within 4 dB from 100 Hz to 5 kHz. The outside recordings had a hiss as loud from
+ * 100 Hz to 4 kHz and clicks round 1 kHz, which inside would be the wrong way round, and hits of white noise rather
+ * than tones sounded like a hiss, not stones.
  *
  * Stones are thrown as the wheels turn, so as many a second as the car goes metres, and each the harder by the square
  * root of the speed, which keeps the showers as much over the roar as they are at 40 km/h.
@@ -51,16 +57,19 @@ const SURFACE_SOUND: Record<Exclude<SurfaceId, 'gravel'>, { roll: number; slip: 
  */
 export const GRAVEL = {
   roar: [1000, -3, 130],
-  showers: 18,
-  length: [0.03, 0.75],
-  hits: 0.0015,
-  ring: [0.0012, 0.005],
-  hit: 2,
+  showers: 23,
+  length: [0.027, 0.66],
+  hits: 0.0044,
+  hit: 3.3,
   size: 25,
-  grit: [110, 0.35, 3.5, 0.001],
+  click: [2.6, 0.00046],
+  tones: 13,
+  pitch: [300, 7000],
+  ring: [0.0032, 0.024],
+  grit: [98, 0.64, 1.75, 1.35, 0.0033],
   band: [200, 7000],
   spin: [750, 1.2],
-  level: [2.24, 5.3, 5.25],
+  level: [2.24, 1.1, 5.25],
 };
 
 /**
@@ -586,7 +595,6 @@ export class Sound {
     [this.slipFilter, this.slipGain] = this.noiseBranch(src, 'bandpass');
 
     // Gravel: the roar of the tyres, stones thrown up against the car (see stones()) and wheelspin.
-    const sr = ctx.sampleRate;
     const pink = src.connect(ctx.createIIRFilter(PINK[0], PINK[1]));
     this.gravelGain = new GainNode(ctx, { gain: 0 });
     pink
@@ -600,33 +608,60 @@ export class Sound {
       .connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: GRAVEL.band[0], Q: 0 }))
       .connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: GRAVEL.band[1], Q: 0 }))
       .connect(this.master);
-    // White noise ringing down from `amp` at `at` s for `ring` s (time constant).
-    const hit = (d: Float32Array, at: number, ring: number, amp: number) => {
-      const i0 = Math.floor(at * sr);
-      const n = Math.min(d.length - i0, Math.ceil(ring * 5 * sr));
-      for (let i = 0; i < n; i++) d[i0 + i]! += (Math.random() * 2 - 1) * amp * Math.exp(-i / (ring * sr));
-    };
-    const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
-    const [ring0, ring1] = GRAVEL.ring as [number, number];
-    this.showers = Array.from({ length: 32 }, () => {
-      const len = Math.min(0.15, GRAVEL.length[0]! * Math.exp(GRAVEL.length[1]! * gauss()));
-      const b = ctx.createBuffer(1, Math.ceil((len + 5 * ring1) * sr), sr);
-      const d = b.getChannelData(0);
-      const one = () => hit(d, Math.random() * len, ring0 + Math.random() * (ring1 - ring0), GRAVEL.hit ** -Math.random());
-      // At least one hit, and then on average one every `hits` s.
-      one();
-      for (let at = -Math.log(1 - Math.random()) * GRAVEL.hits; at < len; at -= Math.log(1 - Math.random()) * GRAVEL.hits) one();
-      return b;
-    });
-    const gritRing = GRAVEL.grit[3]!;
-    this.grit = Array.from({ length: 16 }, () => {
-      const b = ctx.createBuffer(1, Math.ceil(5 * gritRing * sr), sr);
-      hit(b.getChannelData(0), 0, gritRing, 1);
-      return b;
-    });
+    this.showers = Array.from({ length: 32 }, () => this.shower(false));
+    this.grit = Array.from({ length: 16 }, () => this.shower(true));
     const [spin, spinGain] = this.noiseBranch(pink, 'bandpass');
     [spin.frequency.value, spin.Q.value] = GRAVEL.spin as [number, number];
     this.spinGain = spinGain;
+  }
+
+  /** A shower of stones against the sheet metal, or one small stone (grit), see GRAVEL. */
+  private shower(small: boolean): AudioBuffer {
+    const ctx = this.ctx!;
+    const sr = ctx.sampleRate;
+    const [, , , gritTones, gritRing] = GRAVEL.grit as number[] as [number, number, number, number, number];
+    const ring = small ? [gritRing / 3, gritRing] : GRAVEL.ring;
+    const tones = small ? gritTones : GRAVEL.tones;
+    const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+    const poisson = (mean: number) => {
+      let n = 0;
+      for (let p = Math.random(); p > Math.exp(-mean); p *= Math.random()) n++;
+      return n;
+    };
+    const len = small ? 0 : Math.min(0.15, GRAVEL.length[0]! * Math.exp(GRAVEL.length[1]! * gauss()));
+    const b = ctx.createBuffer(1, Math.ceil((len + 5 * ring[1]!) * sr), sr);
+    const d = b.getChannelData(0);
+    const hit = (at: number, amp: number) => {
+      const i0 = Math.floor(at * sr);
+      // Tones: decaying sines by recurrence, y[n] = 2r·cos(w)·y[n-1] - r²·y[n-2].
+      for (let k = Math.max(1, poisson(tones)); k > 0; k--) {
+        const tau = ring[0]! * (ring[1]! / ring[0]!) ** Math.random();
+        const w = (2 * Math.PI * (GRAVEL.pitch[0]! + Math.random() * (GRAVEL.pitch[1]! - GRAVEL.pitch[0]!))) / sr;
+        const r = Math.exp(-1 / (tau * sr));
+        const c1 = 2 * r * Math.cos(w);
+        const c2 = r * r;
+        let y1 = amp * (0.2 + 0.8 * Math.random()) * Math.sin(w);
+        let y2 = 0;
+        const n = Math.min(d.length - i0, Math.ceil(5 * tau * sr));
+        for (let i = 1; i < n; i++) {
+          d[i0 + i]! += y1;
+          const y = c1 * y1 - c2 * y2;
+          y2 = y1;
+          y1 = y;
+        }
+      }
+      // The click.
+      const [loud, fall] = GRAVEL.click as [number, number];
+      const n = Math.min(d.length - i0, Math.ceil(2 * fall * sr));
+      for (let i = 0; i < n; i++) d[i0 + i]! += (Math.random() * 2 - 1) * amp * loud * 10 ** (-i / sr / fall);
+    };
+    if (small) hit(0, 1);
+    else {
+      // At least one hit, and then on average one every `hits` s.
+      hit(Math.random() * len, GRAVEL.hit ** -Math.random());
+      for (let k = poisson(len / GRAVEL.hits); k > 0; k--) hit(Math.random() * len, GRAVEL.hit ** -Math.random());
+    }
+    return b;
   }
 
   private noiseBranch(src: AudioNode, type: BiquadFilterType): [BiquadFilterNode, GainNode] {
