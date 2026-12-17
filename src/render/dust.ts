@@ -44,10 +44,14 @@ interface DustStyle {
 /** Dry soil kicked up with the clods off the road: gravel's puffs, browner and fewer. */
 const SOIL_DUST: DustStyle = { color: 0x8a7258, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.1, size: 0.15, grow: 0.5, gravity: -0.3, drag: 2, lift: 0.5, puff: true };
 
+/** Grit thrown off a dry gravel road: small chips stretched as they fly, gone soon after they land. */
+const GRAVEL_CHIPS: DustStyle = { color: 0x6e604c, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.5, size: 0.045, grow: 0, gravity: 9, drag: 0.5, lift: 2, puff: true, stretch: 0.12, splat: 0.3 };
+
 /** Look per surface: gravel gives a haze, mud splashes, snow powder and asphalt only smoke on wheelspin. */
 const STYLES: Record<SurfaceId, DustStyle> = {
-  // Fewer, bigger puffs that clump behind the wheel and break up into flakes, like stylised smoke.
-  gravel: { color: 0xd8c8a4, perSpeed: 0.25, perSlip: 2, slipMin: 0.5, life: 1.4, size: 0.2, grow: 0.8, gravity: -0.3, drag: 2, lift: 0.6, puff: true },
+  // Fewer, bigger puffs that clump behind the wheel and break up into flakes, like stylised smoke, with chips of grit:
+  // a few while the wheels roll, a spray when they spin.
+  gravel: { color: 0xd8c8a4, perSpeed: 0.4, perSlip: 4, slipMin: 0.5, life: 1.4, size: 0.2, grow: 0.8, gravity: -0.3, drag: 2, lift: 0.6, puff: true, mix: GRAVEL_CHIPS, mixShare: 0.4 },
   // Off the road: clods of soil stretched as they fly, splatting where they land, in a little brown dust. A few while the
   // wheels roll, a spray when they spin.
   mud: { color: 0x3e2b1e, perSpeed: 0.2, perSlip: 16, slipMin: 1, life: 2.5, size: 0.04, grow: 0.02, gravity: 9, drag: 0.8, lift: 2.5, puff: true, stretch: 0.12, splat: 1.2, mix: SOIL_DUST },
