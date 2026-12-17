@@ -153,7 +153,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
       precipitation.mesh.geometry.dispose();
       (precipitation.mesh.material as THREE.Material).dispose();
     }
-    precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather) : null;
+    precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather, light.headlights) : null;
     if (precipitation) scene.add(precipitation.mesh);
     outlineColor.value.setHex(light.outline);
     sun.position.set(apex.x + light.sunOffset[0], apexY + light.sunOffset[1], apex.z + light.sunOffset[2]);
@@ -238,7 +238,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
     headlights.update(car);
     mesh.setLamps(headlights.group.visible, car.lamps, braking);
     dust.update(car, stage, dt);
-    precipitation?.update(dt, camera.position, now / 1000);
+    precipitation?.update(dt, camera.position);
     // The engine sound fades in as the car approaches the camera and follows it from side to side.
     toCar.subVectors(car.pos, camera.position);
     const dist = toCar.length();
@@ -276,7 +276,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
           holder.visible = dust.mesh.visible = headlights.group.visible = false;
           lent.focus(center);
         },
-        update: (dt, at, time) => precipitation?.update(dt, at, time),
+        update: (dt, at) => precipitation?.update(dt, at),
       };
       lent.relight(light ?? shownLight);
       return lent;
