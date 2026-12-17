@@ -57,8 +57,8 @@ const STYLES: Record<SurfaceId, DustStyle> = {
   asphalt: { color: 0xd9d9d9, perSpeed: 0, perSlip: 3, slipMin: 4, life: 1.4, size: 0.15, grow: 0.6, gravity: -0.2, drag: 1.6, lift: 0.3 },
 };
 
-/** Water thrown off a wet road: a light mist that spreads and settles quickly. */
-const WATER_SPRAY: DustStyle = { color: 0xd3d9dc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 0.5, size: 0.05, grow: 0.25, gravity: 3, drag: 2.2, lift: 1.4, clear: true };
+/** Water thrown off a wet gravel road: see-through sheets that tear apart in the air. */
+const WATER_SHEET: DustStyle = { color: 0xeef3f6, perSpeed: 0, perSlip: 0, slipMin: 0, life: 0.6, size: 0.18, grow: 0.3, gravity: 6, drag: 1.2, lift: 2.2, puff: true, sheet: true, clear: true, stretch: 0.15 };
 
 /** A sheet of wet mud thrown off a wheel: torn into tendrils and islands in the air, gone before it lands. */
 const MUD_SHEET: DustStyle = { color: 0x30211a, perSpeed: 0, perSlip: 0, slipMin: 0, life: 0.8, size: 0.25, grow: 0.35, gravity: 6, drag: 1.2, lift: 2.5, puff: true, sheet: true, stretch: 0.15, wet: 1 };
@@ -66,9 +66,9 @@ const MUD_SHEET: DustStyle = { color: 0x30211a, perSpeed: 0, perSlip: 0, slipMin
 /** A wet road gives no dust: rain and thaw turn the gravel's cloud into a fine spray of wet grit and water that falls straight back. */
 const WET_STYLES: Record<SurfaceId, DustStyle> = {
   ...STYLES,
-  // Many tiny, faintly shiny specks of wet grit, stretched as they fly and splatting on the road. Little in all: in footage
-  // of wet gravel stages the car throws up next to nothing, and the wet shows on the road.
-  gravel: { color: 0x6a5642, perSpeed: 0.6, perSlip: 8, slipMin: 1, life: 2, size: 0.022, grow: 0.01, gravity: 9, drag: 0.6, lift: 2.2, puff: true, sheet: true, stretch: 0.15, splat: 1, wet: 0.3, mix: WATER_SPRAY },
+  // Sheets of water torn apart in the air, with small chips of light gravel. Little in all: in footage of wet gravel
+  // stages the car throws up next to nothing, and the wet shows on the road.
+  gravel: { color: 0xa8a497, perSpeed: 0.6, perSlip: 8, slipMin: 1, life: 0.8, size: 0.022, grow: 0.01, gravity: 9, drag: 0.6, lift: 2.2, puff: true, sheet: true, stretch: 0.15, mix: WATER_SHEET },
   // Wet soil off the road: small flat flecks that splat where they land, and now and then a sheet of mud. A few while
   // the wheels roll, a spray when they spin.
   mud: { color: 0x2a1c13, perSpeed: 0.25, perSlip: 20, slipMin: 1, life: 2.5, size: 0.03, grow: 0, gravity: 9, drag: 0.6, lift: 3.2, puff: true, sheet: true, stretch: 0.2, splat: 1.5, wet: 1, mix: MUD_SHEET, mixShare: 0.3 },
@@ -101,9 +101,10 @@ const smooth = (a: number, b: number, x: number) => {
  * Opaque, toon-lit puffs in hard bands, eaten away by noise from the rim in as they age (alpha erosion), the noise
  * twirling faster and faster: stylised smoke that needs no sorting. `data` gives per instance how far it is eaten
  * (0–1), a seed, the radius and how wet it is (0–1). A `sheet` is the ball flattened along its z into a splatter: no
- * lumps, mottled, and eaten from its edge in through warped noise, which leaves tendrils, holes and islands.
+ * lumps, mottled, and eaten from its edge in through warped noise, which leaves tendrils, holes and islands. A `clear`
+ * sheet is see-through, for water: it then can't be sorted, so it writes no depth.
  */
-function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false) {
+function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false, clear = false) {
   const steps = new THREE.DataTexture(new Uint8Array([120, 190, 255, 255]), 4, 1, THREE.RedFormat);
   steps.magFilter = steps.minFilter = THREE.NearestFilter;
   steps.needsUpdate = true;
@@ -115,7 +116,8 @@ function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false) {
   const seed = puff.y.mul(97);
   // The unit ball's own point: three places the instance before positionNode runs, so positionLocal is already moved.
   const p = attribute('position', 'vec3');
-  material.alphaTestNode = float(t.pow(0.8).mul(1.4).add(0.1));
+  const edge = float(t.pow(0.8).mul(1.4).add(0.1));
+  material.alphaTestNode = edge;
   if (sheet) {
     // Twirl the splatter in its own plane, warp it, and keep it thickest in the middle.
     const angle = t.mul(1.5).add(seed);
@@ -123,7 +125,14 @@ function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false) {
     const s = angle.sin();
     const q = vec2(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c)));
     const warp = vec2(mx_noise_float(q.mul(1.3).add(seed)), mx_noise_float(q.mul(1.3).add(seed).add(17)));
-    material.opacityNode = mx_noise_float(q.mul(3).add(warp.mul(1.3)).add(seed)).mul(0.5).add(0.5).add(p.xy.length().oneMinus().mul(0.6)).sub(0.3);
+    const mask = mx_noise_float(q.mul(3).add(warp.mul(1.3)).add(seed)).mul(0.5).add(0.5).add(p.xy.length().oneMinus().mul(0.6)).sub(0.3);
+    material.opacityNode = mask;
+    if (clear) {
+      // The same shape, all of it equally see-through.
+      Object.assign(material, { transparent: true, depthWrite: false });
+      material.opacityNode = step(edge, mask).mul(0.6);
+      material.alphaTestNode = float(0.01);
+    }
     // Patches of darker and lighter mud, and where it's wet the lightest of them shine a little.
     const mottle = mx_noise_float(p.mul(2.5).add(seed));
     material.colorNode = vec3(mottle.mul(0.45).add(1));
@@ -147,12 +156,14 @@ function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false) {
 
 /** Dust, splashes and smoke from the wheels. Pure graphics, doesn't affect the physics. */
 export class Dust {
-  /** Both layers, solid and see-through; each particle shows in the one its style picks. */
+  /** Every layer: balls solid and see-through, puffs, and sheets solid and see-through; each particle shows in the one its style picks. */
   readonly mesh = new THREE.Group();
   private solid: THREE.InstancedMesh;
   private clear: THREE.InstancedMesh;
   private puffs: THREE.InstancedMesh;
   private sheets: THREE.InstancedMesh;
+  private clearSheets: THREE.InstancedMesh;
+  private layers: THREE.InstancedMesh[];
   /** Where the camera was at the last frame, to turn the sheets to it. */
   private eye = new THREE.Vector3();
   /** Per puff: how far it is eaten (0–1), a random seed for its shape, its radius and wetness. */
@@ -193,8 +204,10 @@ export class Dust {
     this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 1 : 2), puffMaterial(this.puffData), MAX);
     this.sheets = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 1 : 2), puffMaterial(this.puffData, true), MAX);
     this.sheets.onBeforeRender = (_renderer, _scene, camera) => void this.eye.setFromMatrixPosition(camera.matrixWorld);
+    this.clearSheets = new THREE.InstancedMesh(this.sheets.geometry, puffMaterial(this.puffData, true, true), MAX);
+    this.layers = [this.solid, this.clear, this.puffs, this.sheets, this.clearSheets];
     this.m.makeScale(0, 0, 0);
-    for (const mesh of [this.solid, this.clear, this.puffs, this.sheets]) {
+    for (const mesh of this.layers) {
       // The particles move across the whole stage; the mesh's own bounding sphere says nothing about where they are.
       mesh.frustumCulled = false;
       for (let i = 0; i < MAX; i++) {
@@ -295,7 +308,7 @@ export class Dust {
     this.ground[k] = NaN;
     const mesh = this.layer(st);
     // The slot may have shown in another layer last time.
-    for (const other of [this.solid, this.clear, this.puffs, this.sheets]) if (other !== mesh) other.setMatrixAt(k, this.m.makeScale(0, 0, 0));
+    for (const other of this.layers) if (other !== mesh) other.setMatrixAt(k, this.m.makeScale(0, 0, 0));
     this.puffData.setY(k, Math.random()).setW(k, st.wet ?? 0);
     this.landed[k] = NaN;
     mesh.setColorAt(k, this.c.setHex(st.color).multiplyScalar(0.9 + Math.random() * 0.2));
@@ -368,7 +381,7 @@ export class Dust {
       this.m.compose(this.v.set(this.pos[i]!, this.pos[i + 1]!, this.pos[i + 2]!), this.turn, this.s);
       mesh.setMatrixAt(k, this.m);
     }
-    for (const mesh of [this.solid, this.clear, this.puffs, this.sheets]) mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of this.layers) mesh.instanceMatrix.needsUpdate = true;
     this.puffData.needsUpdate = true;
   }
 
@@ -399,6 +412,6 @@ export class Dust {
   }
 
   private layer(st: DustStyle) {
-    return st.sheet ? this.sheets : st.puff ? this.puffs : st.clear ? this.clear : this.solid;
+    return st.sheet ? (st.clear ? this.clearSheets : this.sheets) : st.puff ? this.puffs : st.clear ? this.clear : this.solid;
   }
 }
