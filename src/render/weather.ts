@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { uniform, vec3 } from 'three/tsl';
+import { cos, cross, floor, instancedBufferAttribute, positionGeometry, sin, uniform, vec3 } from 'three/tsl';
 import type { FogLayer, Weather } from '../physics/weather';
 import { lite } from '../quality';
 import { fogLayerFar, fogLayerNear, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, sunwardAmount } from './lighting';
@@ -74,6 +74,8 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
 const BOX = 36;
 const HALF_H = 12;
 const UP = new THREE.Vector3(0, 1, 0);
+/** The snowflakes' sideways drift repeats after this many seconds (both its periods, 20π/9 and 20π/7, divide it). */
+const DRIFT_PERIOD = 20 * Math.PI;
 
 /** Lit as if facing the camera, and added to the picture, so a grain the lamps miss is unseen instead of a black speck. */
 function glitter() {
@@ -84,45 +86,70 @@ function glitter() {
 
 /**
  * What falls: how many, the drop's speed down (m/s), how much it stretches per m/s the camera moves (0: it is already
- * a streak), and its look. Glitter is the snow grains in the air of a dry winter night, too small to show outside the
- * headlights: the only ones lit by the lamps.
+ * a streak), whether it drifts sideways, and its look. Glitter is the snow grains in the air of a dry winter night, too
+ * small to show outside the headlights: the only ones lit by the lamps.
  */
 const FALLING = {
-  rain: { count: 2600, fall: 11, stretch: 0, geo: () => new THREE.BoxGeometry(0.015, 0.55, 0.015), mat: () => new THREE.MeshBasicMaterial({ color: 0xaab6c4, transparent: true, opacity: 0.55 }) },
-  snowfall: { count: 3200, fall: 1.3, stretch: 0.05, geo: () => new THREE.IcosahedronGeometry(0.05, 0), mat: () => new THREE.MeshBasicMaterial({ color: 0xffffff }) },
-  glitter: { count: 3200, fall: 0.3, stretch: 1, geo: () => new THREE.OctahedronGeometry(0.01, 0), mat: glitter },
+  rain: { count: 2600, fall: 11, stretch: 0, drift: false, geo: () => new THREE.BoxGeometry(0.015, 0.55, 0.015), mat: () => new THREE.MeshBasicNodeMaterial({ color: 0xaab6c4, transparent: true, opacity: 0.55 }) },
+  snowfall: { count: 3200, fall: 1.3, stretch: 0.05, drift: true, geo: () => new THREE.IcosahedronGeometry(0.05, 0), mat: () => new THREE.MeshBasicNodeMaterial({ color: 0xffffff }) },
+  glitter: { count: 3200, fall: 0.3, stretch: 1, drift: true, geo: () => new THREE.OctahedronGeometry(0.01, 0), mat: glitter },
 };
 
-/** Rain, snowfall or glitter in a box around the camera; drops that fall out of the box start over at the top. */
+/**
+ * Rain, snowfall or glitter in a box around the camera; drops that fall out of the box start over at the top. Where each
+ * drop is follows from its start and the time alone, so the vertex shader places it and the CPU only sets a few uniforms
+ * per frame: no per-drop loop or matrix upload.
+ */
 export class Precipitation {
   readonly mesh: THREE.InstancedMesh;
-  private pos: Float32Array;
-  private phase: Float32Array;
-  private m = new THREE.Matrix4();
+  /** The camera's position: the box is centred on it. */
+  private camera = uniform(new THREE.Vector3());
+  /** Seconds of falling, wrapped to DRIFT_PERIOD so the drift's sines keep their precision on a long stage. */
+  private clock = uniform(0);
+  /** How far the drops have fallen, wrapped to the box's height for the same reason. */
+  private fallen = uniform(0);
+  /** Turns every drop's up to its velocity as the moving camera sees it (a quaternion). */
+  private turn = uniform(new THREE.Vector4(0, 0, 0, 1));
+  /** How much longer than round a drop is drawn. */
+  private stretch = uniform(1);
+  private time = 0;
   private q = new THREE.Quaternion();
-  private s = new THREE.Vector3(1, 1, 1);
-  private p = new THREE.Vector3();
   private dir = new THREE.Vector3();
   private last: THREE.Vector3 | null = null;
 
   constructor(private kind: keyof typeof FALLING) {
-    const { geo, mat } = FALLING[kind];
+    const { geo, mat, drift } = FALLING[kind];
     const count = FALLING[kind].count / (lite ? 2 : 1);
-    // Without a toon material the particles avoid the cel-shading outlines.
-    this.mesh = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(geo(), mat(), count);
-    this.mesh.frustumCulled = false;
-    this.pos = new Float32Array(count * 3);
-    this.phase = new Float32Array(count);
+    // Where each drop starts (anywhere in a box) and the phase of its drift.
+    const seeds = new Float32Array(count * 4);
     for (let i = 0; i < count; i++) {
-      this.pos[i * 3] = (Math.random() - 0.5) * BOX;
-      this.pos[i * 3 + 1] = (Math.random() - 0.5) * 2 * HALF_H;
-      this.pos[i * 3 + 2] = (Math.random() - 0.5) * BOX;
-      this.phase[i] = Math.random() * Math.PI * 2;
+      seeds[i * 4] = (Math.random() - 0.5) * BOX;
+      seeds[i * 4 + 1] = (Math.random() - 0.5) * 2 * HALF_H;
+      seeds[i * 4 + 2] = (Math.random() - 0.5) * BOX;
+      seeds[i * 4 + 3] = Math.random() * Math.PI * 2;
     }
+    const seed = instancedBufferAttribute<'vec4'>(new THREE.InstancedBufferAttribute(seeds, 4), 'vec4');
+    const phase = seed.w;
+    // The flakes drift sideways: the integral of a sideways speed of sin(0.9 t + phase) · 0.4 m/s, and cos(0.7 t + phase) · 0.4 m/s.
+    const sideways = drift
+      ? vec3(cos(this.clock.mul(0.9).add(phase)).mul(-0.4 / 0.9), 0, sin(this.clock.mul(0.7).add(phase)).mul(0.4 / 0.7))
+      : vec3(0, 0, 0);
+    // Relative to the camera, wrapped around the box that follows it.
+    const size = vec3(BOX, 2 * HALF_H, BOX);
+    const rel = seed.xyz.add(sideways).sub(vec3(0, this.fallen, 0)).sub(this.camera);
+    const wrapped = rel.sub(size.mul(floor(rel.div(size).add(0.5))));
+    // The drop's own shape, stretched and turned (v + 2 q × (q × v + w v)).
+    const local = positionGeometry.mul(vec3(1, this.stretch, 1));
+    const axis = this.turn.xyz;
+    const turned = local.add(cross(axis, cross(axis, local).add(local.mul(this.turn.w))).mul(2));
+    const material = mat();
+    material.positionNode = this.camera.add(wrapped).add(turned);
+    // Without a toon material the particles avoid the cel-shading outlines. The instance matrices stay identity.
+    this.mesh = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(geo(), material, count);
+    this.mesh.frustumCulled = false;
   }
 
-  update(dt: number, camera: THREE.Vector3, time: number) {
-    const rain = this.kind === 'rain';
+  update(dt: number, camera: THREE.Vector3) {
     const { fall, stretch } = FALLING[this.kind];
     // Streaks lie along the particle's velocity as the moving camera sees it.
     if (dt > 0) {
@@ -130,29 +157,15 @@ export class Precipitation {
       // Faster than any car means the camera cut or was moved, not that it drove there.
       if (this.dir.length() > 100) this.dir.set(0, 0, 0);
       // Flakes are round when the camera stands still and stretch with its speed, to about half a raindrop's length.
-      this.s.y = 1 + this.dir.length() * stretch;
+      this.stretch.value = 1 + this.dir.length() * stretch;
       this.dir.y += fall;
       this.q.setFromUnitVectors(UP, this.dir.normalize());
+      this.turn.value.set(this.q.x, this.q.y, this.q.z, this.q.w);
       (this.last ??= new THREE.Vector3()).copy(camera);
     }
-    const wrap = (v: number, size: number) => v - size * Math.floor(v / size + 0.5);
-    for (let i = 0; i < this.phase.length; i++) {
-      const k = i * 3;
-      this.pos[k + 1]! -= fall * dt;
-      if (!rain) {
-        // The flakes drift sideways.
-        this.pos[k]! += Math.sin(time * 0.9 + this.phase[i]!) * 0.4 * dt;
-        this.pos[k + 2]! += Math.cos(time * 0.7 + this.phase[i]!) * 0.4 * dt;
-      }
-      // The box follows the camera: position is computed relative to the camera and wrapped around.
-      const x = camera.x + wrap(this.pos[k]! - camera.x, BOX);
-      const y = camera.y + wrap(this.pos[k + 1]! - camera.y, 2 * HALF_H);
-      const z = camera.z + wrap(this.pos[k + 2]! - camera.z, BOX);
-      this.pos[k] = x;
-      this.pos[k + 1] = y;
-      this.pos[k + 2] = z;
-      this.mesh.setMatrixAt(i, this.m.compose(this.p.set(x, y, z), this.q, this.s));
-    }
-    this.mesh.instanceMatrix.needsUpdate = true;
+    this.time = (this.time + dt) % DRIFT_PERIOD;
+    this.clock.value = this.time;
+    this.fallen.value = (this.fallen.value + fall * dt) % (2 * HALF_H);
+    this.camera.value.copy(camera);
   }
 }

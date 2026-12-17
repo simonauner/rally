@@ -1268,7 +1268,7 @@ async function main() {
     }
     carMesh.update();
     dust.update(car, stage, frameDt, carMesh);
-    precipitation?.update(frameDt, camera.position, now / 1000);
+    precipitation?.update(frameDt, camera.position);
     barrierMeshes.update();
     // The ghost waits at the start line before the start and disappears once you've finished.
     const ghost = rival?.ghost ?? best?.ghost;
