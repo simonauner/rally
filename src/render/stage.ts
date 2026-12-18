@@ -358,7 +358,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const autumn = !!stage.def.autumn;
   // In winter what lies there is under the snow: humps of it, bare twigs sticking up, and clods off the plough on the bank.
-  const kinds = winter
+  const kinds: { geo: THREE.BufferGeometry; color: number; every: number; near: number; far: number; size: number[]; tufts?: boolean }[] = winter
     ? [
         { geo: snowLump(0.7, 0.5), color: SNOW_LUMP, every: 3, near: 2.8, far: 7, size: [0.6, 1.4] },
         { geo: twigs(), color: BARE_BOUGHS, every: 2.5, near: 2.6, far: 7, size: [0.6, 1.5] },
@@ -366,13 +366,15 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
       ]
     : [
         { geo: new THREE.IcosahedronGeometry(0.7, 0), color: autumn ? 0x86703c : 0x5c7a3e, every: 3, near: 1.0, far: 6.5, size: [0.6, 1.4] },
-        { geo: new THREE.ConeGeometry(0.25, 0.6, 5), color: autumn ? 0xb09a52 : 0x8f9a4c, every: 1.6, near: 0.5, far: 3.5, size: [0.6, 1.3] },
+        // Tussocks of grass, straw-coloured at the tips.
+        { geo: tuft(rng(31), 18, 0.3, 0.3, 0.04, 0.15, 0.3), color: autumn ? 0xc8b066 : 0xa8b05a, every: 1.6, near: 0.5, far: 3.5, size: [0.6, 1.3], tufts: true },
         { geo: new THREE.DodecahedronGeometry(0.35, 0), color: 0x8a857c, every: 7, near: 0.6, far: 4, size: [0.4, 1.2] },
       ];
   const r = rng(23);
   for (const k of kinds) {
     const n = Math.floor(stage.length / k.every) * 2;
-    const inst = new THREE.InstancedMesh(k.geo, sceneryGround(stage, { color: k.color }), n);
+    // Tufts as the meadows' and the forest floor's: not a toon material, or the outline pass would ink every blade black.
+    const inst = new THREE.InstancedMesh(k.geo, k.tufts ? new THREE.MeshLambertMaterial({ color: k.color, vertexColors: true }) : sceneryGround(stage, { color: k.color }), n);
     let ki = 0;
     for (let s = 0; s < stage.length && ki < n - 1; s += k.every) {
       if (!keep(s)) continue;
@@ -387,14 +389,14 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         if (road.d < road.width / 2 + k.near - 0.1 || stage.inStream(x, z)) continue; // not on a crossing road, however wide, or in a stream
         scale.set(1, 0.6 + r() * 0.5, 1).multiplyScalar(k.size[0]! + r() * (k.size[1]! - k.size[0]!));
         q.setFromAxisAngle(pos.set(0, 1, 0), r() * Math.PI * 2);
-        pos.set(x, stage.heightAt(x, z) + 0.1 * scale.y, z);
+        pos.set(x, stage.heightAt(x, z) + (k.tufts ? -0.03 : 0.1 * scale.y), z);
         inst.setMatrixAt(ki++, mat.compose(pos, q, scale));
       }
     }
     inst.count = ki;
     // The humps of snow take the trees' shadows, but in a low sun they would lie wholly in their own.
     inst.castShadow = !winter && k.every > 2;
-    inst.receiveShadow = winter;
+    inst.receiveShadow = winter || !!k.tufts;
     for (const m of tiled(inst)) group.add(m);
   }
   return group;
