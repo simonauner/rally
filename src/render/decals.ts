@@ -31,14 +31,21 @@ const FONT = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
 /** The start number follows the car model, so the same car always carries the same number. */
 export const startNumber = (name: string) => ([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 98) + 2;
 
-const cache = new Map<string, THREE.CanvasTexture>();
+/** The textures in use, and how many cars use each. */
+const cache = new Map<string, { tex: THREE.CanvasTexture; users: number }>();
 
-/** The canvas for one car. Cached, so the menu's cars driving lap after lap don't build new textures. */
+/**
+ * The canvas for one car, shared by the cars built alike while they exist. Each call is one more user, until
+ * `releaseDecals`: a canvas and its copy on the GPU take about 25 MB, and the garage builds one per paint previewed.
+ */
 export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, number: number, sponsors: Sponsor[], livery?: Livery): THREE.CanvasTexture {
   if (livery) sponsors = [livery.sponsor, ...sponsors];
   const key = JSON.stringify([b, wheelZ, paint.getHex(), number, sponsors, livery]);
   const hit = cache.get(key);
-  if (hit) return hit;
+  if (hit) {
+    hit.users++;
+    return hit.tex;
+  }
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -208,8 +215,17 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.flipY = false;
   tex.anisotropy = 8;
-  cache.set(key, tex);
+  tex.userData.key = key;
+  cache.set(key, { tex, users: 1 });
   return tex;
+}
+
+/** One user fewer of a texture from `decalTexture`; the last one frees it. */
+export function releaseDecals(tex: THREE.Texture) {
+  const entry = cache.get(tex.userData.key as string);
+  if (!entry || --entry.users > 0) return;
+  cache.delete(tex.userData.key as string);
+  tex.dispose();
 }
 
 /** Where the canvas has the paint colour, what lies underneath shows through (mouldings, seams). */

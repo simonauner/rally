@@ -5,7 +5,7 @@ import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
 import type { CarModel, WheelDef } from '../physics/params';
 import { tierOf } from '../career/career';
-import { bodyDecals, decalTexture, roofDecals, startNumber } from './decals';
+import { bodyDecals, decalTexture, releaseDecals, roofDecals, startNumber } from './decals';
 import type { BodyShape, Range } from './bodies/shape';
 import { kvarn240 } from './bodies/kvarn240';
 import { kvarn240Turbo } from './bodies/kvarn240Turbo';
@@ -917,6 +917,8 @@ export class CarMesh {
   private dirt: Dirt = { level: uniform(0), color: uniform(new THREE.Color()), dark: uniform(1) };
   /** The dirt gathered so far; `dirt.level` approaches 1 as it grows. */
   private dirtDepth = 0;
+  /** The decal texture this car holds a use of (decalTexture), until dispose. */
+  private decals: THREE.Texture | null;
 
   constructor(
     private car: Car,
@@ -927,9 +929,9 @@ export class CarMesh {
     this.hits = zoneHits(b);
     const wheels = car.params.wheels;
     const wheelZ: Range = [wheels.find((w) => w.front)!.mount[2], wheels.find((w) => !w.front)!.mount[2]];
-    const decals = decalTexture(b, wheelZ, c, startNumber(car.params.name), model.sponsors?.() ?? [], model.livery?.());
     const data = MODELS[model.body];
     if (!data) throw new Error(`Car model ${model.body} is not fetched (loadCarModel)`);
+    const decals = (this.decals = decalTexture(b, wheelZ, c, startNumber(car.params.name), model.sponsors?.() ?? [], model.livery?.()));
     const built = buildModel(data, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tierOf(car.params.name) === 2, !!car.params.roofWing, this.dirt, model.rims === undefined ? undefined : new THREE.Color(model.rims));
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
@@ -1064,7 +1066,7 @@ export class CarMesh {
 
   /**
    * Frees the geometry and materials this car built, which three.js otherwise keeps (and their compiled shader state)
-   * for as long as the page lives. The shared materials and the cached decal and rim textures stay.
+   * for as long as the page lives, and gives back its decal texture. The shared materials and the rim texture stay.
    */
   dispose() {
     const free = (o: THREE.Object3D) =>
@@ -1077,6 +1079,8 @@ export class CarMesh {
     this.wheels.forEach(free);
     // A detail that has fallen off lies in the scene, outside the group.
     this.details.forEach((d) => free(d.mesh));
+    if (this.decals) releaseDecals(this.decals);
+    this.decals = null;
   }
 
   /**
