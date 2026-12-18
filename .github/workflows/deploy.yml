@@ -36,7 +36,8 @@ jobs:
       - run: npm run typecheck --prefix sync
       - run: npm run test:sync
 
-      - run: npm run build
+      # vite build, not npm run build: the typecheck above already ran its tsc.
+      - run: npx vite build
         env:
           # The sync server's address. Without it the account exists only locally in the browser.
           VITE_SYNC_URL: ${{ vars.SYNC_URL }}
