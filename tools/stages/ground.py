@@ -1,7 +1,8 @@
 """The real ground beside the stages, from Lantmäteriet's terrain model (Markhöjdmodell: laser-scanned ground, 1 m grid,
 CC BY 4.0).
-Usage, from the repo root: python3 -I tools/stages/ground.py [--streams] [stages...]  (all if none given)
---streams leaves the grids in the stages' files as they are (a stage's take minutes) and writes only the streams.
+Usage, from the repo root: python3 -I tools/stages/ground.py [--streams | --lakes] [stages...]  (all if none given)
+--streams leaves the grids in the stages' files as they are (a stage's take minutes) and writes only the streams;
+--lakes likewise only the lakes.
 -> src/physics/real/ground/<stage>.ts, one per stage folder, and src/physics/real/ground.ts, which says where each part is.
 
 Each part gets the ground's height on three grids in its own frame (the map fitted onto the part's road as in
@@ -9,7 +10,9 @@ roadside.py): every CELL m out to BAND m from its road and the run-up and runout
 every FAR_CELL m out to FAR_BAND m, as far as the fog lets one see (the houses stand there too), and every FINE_CELL m
 out to FINE_BAND m, in FINE_UNIT m steps: the road and its ditches as the model has them.
 It also gets the courses of the streams under its bridges (part_streams): the map's lines with the water's level from
-the model, which the game digs into the ground instead of making up a channel.
+the model, which the game digs into the ground instead of making up a channel, and the lakes within LAKE_NEAR m of its
+road (part_lakes): the map's shoreline with its islands, cut off LAKE_CLIP m round the whole stage, and the water's level
+from the model. The game draws their water and digs their bed from these instead of along the road.
 Each value is the mean of the model's 1 m pixels over the cell. The heights are relative to the part's road: the game's road heights
 are the model's road surface smoothed, so the median difference along the road is taken off.
 
@@ -22,7 +25,7 @@ import json, math, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lidar
-from landmarks import STAGES, cross
+from landmarks import STAGES, cross, inside, join_rings
 from roadside import Near, densify, fit_parts, game_parts, simplify
 
 CELL = 5
@@ -40,6 +43,12 @@ MISSING = 0.05
 # before the straight stretches are thinned out.
 STREAM_FAR = FAR_BAND
 STREAM_STEP = 4
+# A lake comes with the part when its shore is this near its road (m): within the far grid, whose ground the game digs
+# for it. Its shoreline is cut off this far round the whole stage's route (m), where the outer ground ends, in the same
+# place for every part so the game can keep one part's copy of a lake two parts share; and simplified to LAKE_TOL m.
+LAKE_NEAR = FAR_BAND
+LAKE_CLIP = 1600
+LAKE_TOL = 1.0
 # One character per value: the difference to the previous value along the run, in decimetres, -45..44.
 ALPHABET = ''.join(chr(c) for c in range(35, 127) if c not in (39, 92))
 ZERO = 45
@@ -213,6 +222,76 @@ def part_streams(f, feat, base):
     return out
 
 
+def clip(ring, x0, z0, x1, z1):
+    """A closed ring cut off by the box (Sutherland-Hodgman): closed again, or [] where nothing of it is inside."""
+    pts = ring[:-1]
+    for k, lim, keep in ((0, x0, 1), (0, x1, -1), (1, z0, 1), (1, z1, -1)):
+        if not pts: break
+        cut = lambda a, b: (lambda t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))((lim - a[k]) / (b[k] - a[k]))
+        out = []
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            ia, ib = (a[k] - lim) * keep >= 0, (b[k] - lim) * keep >= 0
+            if ia: out.append(a)
+            if ia != ib: out.append(cut(a, b))
+        pts = out
+    return pts + pts[:1] if len(pts) >= 3 else []
+
+
+assert clip([(0, 0), (4, 0), (4, 4), (0, 4), (0, 0)], 1, -1, 9, 2) == [(1, 0), (4, 0), (4, 2), (1, 2), (1, 0)]
+
+
+def simplify_ring(ring, tol):
+    """A closed ring simplified as two halves, split at the point farthest from its first (Douglas-Peucker's recursion
+    goes as deep as a half's points in the worst case, so a long shore is taken in pieces)."""
+    k = max(range(len(ring)), key=lambda i: math.hypot(ring[i][0] - ring[0][0], ring[i][1] - ring[0][1]))
+    halves = [ring[:k + 1], ring[k:]]
+    out = []
+    for h in halves:
+        for a in range(0, len(h) - 1, 400): out += simplify(h[a:a + 401], tol)[:-1]
+    return out + [ring[-1]]
+
+
+def part_lakes(f, feat, base):
+    """The lakes whose shore comes within LAKE_NEAR m of the part's road: (id, level, outer ring, holes...) each, the rings
+    [(x, z)...] closed in the part's frame and cut off LAKE_CLIP m round the whole stage's route, the level the model's
+    most common height inside (to 0.1 m, where the laser data is flat over the water) relative to the part's road. A
+    lake the model has nothing of is left out."""
+    key = lambda g: (g['lat'], g['lon'])
+    road = f['road']; G = f['G']; roadN = f['roadN']
+    xs = [p[0] for p in f['stageN'].pts]; zs = [p[1] for p in f['stageN'].pts]
+    box = (min(xs) - LAKE_CLIP, min(zs) - LAKE_CLIP, max(xs) + LAKE_CLIP, max(zs) + LAKE_CLIP)
+    out = []
+    for e in feat:
+        if e.get('tags', {}).get('natural') != 'water': continue
+        if e['type'] == 'way':
+            outers, inners = ([e['geometry']] if e.get('geometry') and key(e['geometry'][0]) == key(e['geometry'][-1]) else []), []
+        else:
+            outers = join_rings([m['geometry'] for m in e.get('members', []) if m.get('role') == 'outer' and m.get('geometry')])
+            inners = join_rings([m['geometry'] for m in e.get('members', []) if m.get('role') == 'inner' and m.get('geometry')])
+        inners = [[G(key(g)) for g in r] for r in inners]
+        for n, r in enumerate(outers):
+            ring = [G(key(g)) for g in r]
+            if not any(roadN(x, z, LAKE_NEAR)[0] <= LAKE_NEAR for x, z in densify(ring, 10)): continue
+            holes = [h for h in inners if inside(h[0][0], h[0][1], ring)]
+            # The level from points out beside the road that lie on the water.
+            vs = {}
+            for i in range(0, len(road), 2):
+                (x, z), (x2, z2) = road[i], road[i + 1 if i + 1 < len(road) else i - 1]
+                L = math.hypot(x2 - x, z2 - z) or 1; nx, nz = -(z2 - z) / L, (x2 - x) / L
+                for off in range(15, LAKE_NEAR + 1, 15):
+                    for sd in (1, -1):
+                        px, pz = x + nx * off * sd, z + nz * off * sd
+                        if not inside(px, pz, ring) or any(inside(px, pz, h) for h in holes): continue
+                        E, N_ = lidar.sweref(*f['back'](px, pz))
+                        v = lidar.ground(E, N_)
+                        if v is not None: vs[round(v * 10)] = vs.get(round(v * 10), 0) + 1
+            if sum(vs.values()) < 5: continue
+            level = max(vs, key=vs.get) / 10 - base
+            rings = [simplify_ring(c, LAKE_TOL) for c in (clip(q, *box) for q in [ring] + holes) if c]
+            if rings and len(rings[0]) >= 4: out.append((e['id'] * 100 + n, level, rings))
+    return out
+
+
 def heights_of(pn):
     """The road's heights (y) of a part in src/physics/real/*.ts."""
     import re
@@ -223,22 +302,29 @@ def heights_of(pn):
         if m: return [float(y) for y in re.findall(r'\[-?[\d.]+, -?[\d.]+, (-?[\d.]+)', m.group(1))]
 
 
-def stage(name, parts_by_name, only_streams=False):
-    """Each part's (near, far, fine, streams), for the parts the model covers; with only_streams just its streams."""
+def stage(name, parts_by_name, only_streams=False, only_lakes=False):
+    """Each part's (near, far, fine, streams, lakes), for the parts the model covers; with only_streams just its
+    streams, with only_lakes just its lakes."""
     out = {}
     # The map data landmarks.py took the bridges from, so each bridge finds its stream here.
     F = os.path.join(lidar.GEO, name, 'features.json')
     feat = json.load(open(F))['elements'] if os.path.exists(F) else []
     for f in fit_parts(name, parts_by_name):
         base = road_base(f, heights_of(f['pn']))
+        if only_lakes:
+            out[f['pn']] = [] if base is None else part_lakes(f, feat, base)
+            f['report'](f"{len(out[f['pn']])} lakes")
+            lidar._blocks.clear()
+            continue
         if only_streams:
             out[f['pn']] = [] if base is None else part_streams(f, feat, base)
             f['report'](f"{len(out[f['pn']])} streams")
             continue
         a, b, c, ma, mb = part_ground(f, base)
         streams = part_streams(f, feat, base) if a else []
-        f['report'](f'missing {ma:.1%} near' + ('' if a else ' (left out)') + f', {mb:.1%} far' + ('' if b else ' (left out)') + f', {len(streams)} streams')
-        if a: out[f['pn']] = (a, b, c, streams)
+        lakes = part_lakes(f, feat, base) if a else []
+        f['report'](f'missing {ma:.1%} near' + ('' if a else ' (left out)') + f', {mb:.1%} far' + ('' if b else ' (left out)') + f', {len(streams)} streams, {len(lakes)} lakes')
+        if a: out[f['pn']] = (a, b, c, streams, lakes)
         lidar._blocks.clear()  # a block is 8 MB as Python floats: keep only one part's
     return out
 
@@ -256,11 +342,26 @@ def write_streams(name, parts):
         m = re.match(r"  '([^']+)': \{", line)
         if not m: continue
         streams = parts.get(m.group(1))
-        lines[k] = re.sub(r'(, streams: \[\[.*\]\])? \},$', lambda _: (f", streams: [{', '.join(map(course, streams))}]" if streams else '') + ' },', line)
+        lines[k] = re.sub(r'(, streams: \[\[.*?\]\])?((?:, lakes: .*)?) \},$', lambda m: (f", streams: [{', '.join(map(course, streams))}]" if streams else '') + m.group(2) + ' },', line)
     open(path, 'w').write('\n'.join(lines))
 
 
 course = lambda pts: '[' + ', '.join('%g' % round(v, 1) for p in pts for v in p) + ']'
+lakes_js = lambda lakes: ', '.join(f"{{ id: {i}, y: {'%g' % round(y, 1)}, rings: [{', '.join(map(course, rings))}] }}" for i, y, rings in lakes)
+
+
+def write_lakes(name, parts):
+    """The parts' lakes into src/physics/real/ground/<stage>.ts as it is, in place of those it has."""
+    import re
+    path = os.path.join(OUT, f'{name}.ts')
+    if not os.path.exists(path): return
+    lines = open(path).read().split('\n')
+    for k, line in enumerate(lines):
+        m = re.match(r"  '([^']+)': \{", line)
+        if not m: continue
+        lakes = parts.get(m.group(1))
+        lines[k] = re.sub(r'(, lakes: \[\{.*\}\])? \},$', lambda _: (f", lakes: [{lakes_js(lakes)}]" if lakes else '') + ' },', line)
+    open(path, 'w').write('\n'.join(lines))
 
 
 def write_stage(name, parts):
@@ -276,8 +377,8 @@ import type {{ GroundData }} from '../ground';
 
 export const GROUND: Record<string, GroundData> = {{
 """)
-        for pn, (a, b, c, streams) in parts.items():
-            f.write(f"  '{pn}': {{ near: {js(a)}" + (f', far: {js(b)}' if b else '') + (f', fine: {js(c)}' if c else '') + (f", streams: [{', '.join(map(course, streams))}]" if streams else '') + ' },\n')
+        for pn, (a, b, c, streams, lakes) in parts.items():
+            f.write(f"  '{pn}': {{ near: {js(a)}" + (f', far: {js(b)}' if b else '') + (f', fine: {js(c)}' if c else '') + (f", streams: [{', '.join(map(course, streams))}]" if streams else '') + (f", lakes: [{lakes_js(lakes)}]" if lakes else '') + ' },\n')
         f.write('};\n')
 
 
@@ -293,8 +394,9 @@ def write_index():
  * steps. Each is [the first cell's i and j, the cells packed as in tools/stages/ground.py (pack), and a height added to
  * them where they lie far from the road's start]; cell
  * (i, j) lies at x = i * cell, z = j * cell. `streams` are the courses of the streams under the part's bridges, from
- * OpenStreetMap, with the water's level from the model. One file per stage in ground/, loaded when a stage with its
- * parts is built. Generated by tools/stages/ground.py.
+ * OpenStreetMap, with the water's level from the model, and `lakes` the lakes near its road, their shorelines from
+ * OpenStreetMap and their levels from the model. One file per stage in ground/, loaded when a stage with its parts is
+ * built. Generated by tools/stages/ground.py.
  *
  * Source: Lantmäteriet, Markhöjdmodell (laser-scanned ground), CC BY 4.0.
  * Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
@@ -315,6 +417,11 @@ export interface GroundData {{
   fine?: GroundPacked;
   /** Each stream's course downstream: x, z and the water's level, three numbers per point. */
   streams?: number[][];
+  /**
+   * The lakes near the part's road: an id two parts' copies of a lake share, the water's level, and the map's shoreline
+   * and then its islands, each ring x, z two numbers per point.
+   */
+  lakes?: {{ id: number; y: number; rings: number[][] }}[];
 }}
 
 /** The file with each part's ground, by the part's name. */
@@ -328,6 +435,10 @@ export const GROUND_FILES: Record<string, () => Promise<{{ GROUND: Record<string
 if __name__ == '__main__':
     parts = game_parts()
     os.makedirs(OUT, exist_ok=True)
-    only_streams = '--streams' in sys.argv; names = [a for a in sys.argv[1:] if a != '--streams'] or STAGES
-    for n in names: write_streams(n, stage(n, parts, True)) if only_streams else write_stage(n, stage(n, parts))
+    only_streams = '--streams' in sys.argv; only_lakes = '--lakes' in sys.argv
+    names = [a for a in sys.argv[1:] if a not in ('--streams', '--lakes')] or STAGES
+    for n in names:
+        if only_lakes: write_lakes(n, stage(n, parts, only_lakes=True))
+        elif only_streams: write_streams(n, stage(n, parts, True))
+        else: write_stage(n, stage(n, parts))
     write_index()
