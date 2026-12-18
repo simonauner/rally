@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, BRDF_Lambert, color, diffuseColor, faceDirection, float, max, mix, mx_noise_float, normalView, normalViewGeometry, positionView, positionWorld, sin, smoothstep, texture, vec2, vec3, vec4, vertexColor } from 'three/tsl';
+import { abs, attribute, BRDF_Lambert, color, diffuseColor, faceDirection, float, max, mix, mx_noise_float, normalView, normalViewGeometry, positionView, positionWorld, sin, smoothstep, step, texture, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite } from '../quality';
 import { rng } from '../physics/rng';
@@ -205,7 +205,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         // Not behind the start or past the end, where the nearest point is the end itself and no row reaches.
         const hole = fine && !(span && stage.underBridge(x, z)) && hit.d < hit.width / 2 + FINE_HOLE && hit.s > FINE_ROW && hit.s < stage.xs.length - 1 - FINE_ROW;
         const onDeck = hit.d <= hit.width / 2 + DECK_EDGE;
-        const { d, width, surface, s, side: lr } = stage.withSpurs(hit, x, z);
+        // Not the paved crossing roads, drawn on top (buildPavedSpurs): the ground and the stage's edge run on under them.
+        const { d, width, surface, s, side: lr } = stage.withSpurs(hit, x, z, false);
         const hw = width / 2;
         const area = stage.def.winter ? null : stage.areaAt(s, lr);
         road.setHex(COLORS[surface]!);
@@ -261,6 +262,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   yield GROUND;
   for (const m of buildFineEdge(stage, keep, floor, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE)) group.add(m);
   for (const m of buildTracks(stage, keep)) group.add(m);
+  const paved = buildPavedSpurs(stage, keep);
+  if (paved) group.add(paved);
   group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, floor, keep));
 
   group.add(buildOuter(stage, minX, maxX, minZ, maxZ, forest, keep));
@@ -964,7 +967,8 @@ const ribbons = (stage: Stage) => [
   ...stage.streams.flatMap((r) => (r.course ? [] : [-1, 1].map((side) => ({ points: streamCourse(stage, r, side), width: 9, color: waterColor(stage), water: 1 })))),
   ...stage.courses.map(({ points }) => ({ points, width: 9, color: waterColor(stage), water: 1 })),
   ...stage.spurs.map(({ points, width, surface }) => ({ points, width, color: COLORS[surface]!, water: 0 })),
-  ...(stage.def.roads ?? []).map((points) => ({ points, width: 5, color: COLORS[stage.spurs[0]?.surface ?? 'gravel']!, water: 0 })),
+  // The roads beyond in the small roads' colour: an own stage's tarmac main road at a junction doesn't set it.
+  ...(stage.def.roads ?? []).map((points) => ({ points, width: 5, color: COLORS[(stage.spurs.find((sp) => sp.surface !== 'asphalt') ?? stage.spurs[0])?.surface ?? 'gravel']!, water: 0 })),
 ];
 
 /**
@@ -1239,9 +1243,9 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
         cols.forEach(([b, f, sd], k) => {
           const x = row.x[k]!;
           const z = row.z[k]!;
-          const hit = stage.withSpurs(stage.project(x, z), x, z);
+          const hit = stage.withSpurs(stage.project(x, z), x, z, false);
           const noise = 0.93 + cellNoise(Math.round(row.s / FINE_ROW), k) * 0.14;
-          // The nearest road's surface (this one or a crossing road), and the ground beside it past the earth.
+          // The nearest road's surface (this one or an unpaved crossing road), and the ground beside it past the earth.
           c.setHex(COLORS[hit.surface]!).multiplyScalar(noise);
           colors.push(c.r, c.g, c.b);
           floor(x, z, hit.s, c);
@@ -1374,6 +1378,142 @@ function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh[] {
     mesh.name = TILE_NAME;
     return mesh;
   });
+}
+
+/** Road markings on a paved crossing road (m): dash and gap of the centre line and of the edge lines, as on a Swedish 80 road. */
+const CENTRE_DASH = [3, 9] as const;
+const EDGE_DASH = [1, 2] as const;
+/** The edge lines' distance from the middle (m), a lane's width: on a wider road the shoulder outside them is wider. */
+const LANE = 3.5;
+const LINE_WIDTH = [0.15, 0.1] as const;
+const LINE_COLOR = 0xe8e6dc;
+/** The gravel edge outside a paved crossing road's asphalt, out to its frayed rim in the ground beside it (m). */
+const PAVED_EDGE = 1.4;
+/** How far either side of its edge a paved crossing road's asphalt crumbles into the gravel (m). */
+const ASPHALT_FRAY = 0.4;
+/** The gravel between a side road's asphalt and the gravel stage it meets (m). */
+const JUNCTION_GRAVEL = 1;
+/** How far a side road's gravel edge reaches over the gravel stage's own loose edge, so the two run together (m). */
+const JUNCTION_OVERLAP = 0.8;
+
+/**
+ * The paved crossing roads inside the corridor, on top of the ground with straight edges, and where the road is wide
+ * enough for a shoulder its lines: a dashed centre line through the junction, and dashed edge lines a lane out from it,
+ * broken at the stage's mouth. Beyond the corridor buildRibbons carries them on.
+ */
+function buildPavedSpurs(stage: Stage, keep: (s: number) => boolean): THREE.Mesh | null {
+  if (stage.def.winter) return null;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const wet: number[] = [];
+  /** Per vertex, 1 in the gravel edge, and how far out across it toward its frayed rim (0 to 1). */
+  const loose: number[] = [];
+  const fray: number[] = [];
+  const idx: number[] = [];
+  const asphalt = new THREE.Color(COLORS.asphalt!);
+  const edgeGravel = new THREE.Color(COLORS.gravel!);
+  const paint = new THREE.Color(LINE_COLOR);
+  // On whichever ground is highest within a metre, as the ribbons beyond, so the grid's triangles don't poke through.
+  const y = (x: number, z: number) => Math.max(...[[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].map(([a, b]) => stage.heightAt(x + a!, z + b!))) + 0.04;
+  const quad = (pts: [number, number][], col: THREE.Color, lift: number, water: number) => {
+    const v = positions.length / 3;
+    for (const [x, z] of pts) {
+      positions.push(x, y(x, z) + lift, z);
+      colors.push(col.r, col.g, col.b);
+      wet.push(water);
+      loose.push(0);
+      fray.push(0);
+    }
+    idx.push(...facingUp(positions, [v, v + 1, v + 2]), ...facingUp(positions, [v, v + 2, v + 3]));
+  };
+  stage.spurs.forEach((sp, n) => {
+    if (sp.surface !== 'asphalt') return;
+    const hw = sp.width / 2;
+    const across = Math.max(2, Math.ceil(sp.width / 1.5));
+    const edges = hw >= LANE + 0.3;
+    let walked = 0, prev = -1, prevA = -1;
+    const p = sp.points;
+    // A road running on across the stage: both halves reach half a width past the junction, so no wedge shows between.
+    // A side road stops at the stage's edge, each vertex pushed out along the road till it leaves the stage's road: its
+    // gravel edge over the stage's loose edge, its asphalt JUNCTION_GRAVEL m out, so it starts from the gravel road
+    // with a gravel strip.
+    const through = stage.spurThrough[n]!;
+    let pushed = false;
+    const out = (x: number, z: number, dx: number, dz: number, margin = 0): [number, number] => {
+      pushed = false;
+      for (let k = 0; !through && k < 80; k++) {
+        const h = stage.project(x, z);
+        if (h.d >= h.width / 2 + margin) break;
+        [x, z] = [x + dx * 0.25, z + dz * 0.25];
+        pushed = true;
+      }
+      return [x, z];
+    };
+    for (let i = 0; i + 1 < p.length; i++) {
+      const len = Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z);
+      if (len < 0.01) continue;
+      const [dx, dz] = [(p[i + 1]!.x - p[i]!.x) / len, (p[i + 1]!.z - p[i]!.z) / len];
+      for (let t = i === 0 && through ? -hw : 0; t < len; t += 1) {
+        const [x, z] = [p[i]!.x + dx * t, p[i]!.z + dz * t];
+        const hit = stage.project(x, z);
+        const s = walked + t;
+        if (hit.d > STAGE_CORRIDOR - 2 || !keep(hit.s)) {
+          prev = prevA = -1;
+          continue;
+        }
+        // The road across, left to right: the gravel edge, a little wider, under the asphalt.
+        const offs = Array.from({ length: across + 1 }, (_, k) => hw - (2 * hw * k) / across);
+        const strip = (at: number[], col: THREE.Color, lift: number, edge: boolean, last: number) => {
+          const row = positions.length / 3;
+          for (const off of at) {
+            const [vx, vz] = out(x + dz * off, z - dx * off, dx, dz, edge ? -JUNCTION_OVERLAP : JUNCTION_GRAVEL);
+            positions.push(vx, y(vx, vz) + lift, vz);
+            colors.push(col.r, col.g, col.b);
+            wet.push(ROAD_WATER);
+            loose.push(edge ? 1 : 0);
+            // The gravel thins out over its width; the asphalt crumbles into it over the last ASPHALT_FRAY m either side of its edge.
+            // Where the junction pushed it out, the asphalt crumbles toward the gravel road too. Where it meets the stage's
+            // own asphalt, asphalt runs into asphalt with no gravel between.
+            const own = stage.project(vx, vz);
+            const tarmac = own.surface === 'asphalt' && own.d < own.width / 2 + PAVED_EDGE;
+            fray.push(edge ? (tarmac ? 1 : Math.max(0, Math.abs(off) - hw) / PAVED_EDGE) : tarmac ? 0 : pushed ? 1 : Math.max(0, Math.abs(off) - hw + ASPHALT_FRAY) / (2 * ASPHALT_FRAY));
+          }
+          if (last >= 0) for (let k = 0; k + 1 < at.length; k++) idx.push(...facingUp(positions, [last + k, row + k, last + k + 1]), ...facingUp(positions, [last + k + 1, row + k, row + k + 1]));
+          return row;
+        };
+        prev = strip([hw + PAVED_EDGE, ...offs, -hw - PAVED_EDGE], edgeGravel, 0, true, prev);
+        const a = hw - ASPHALT_FRAY;
+        prevA = strip([hw + ASPHALT_FRAY, a, ...offs.filter((o) => Math.abs(o) < a), -a, -hw - ASPHALT_FRAY], asphalt, 0.03, false, prevA);
+        // The lines: a dash starts where the distance along the road enters one.
+        const line = (off: number, [dash, gap]: readonly [number, number], w: number) => {
+          if ((((s % (dash + gap)) + dash + gap) % (dash + gap)) >= 1) return;
+          const pts = [[off - w / 2, 0], [off + w / 2, 0], [off + w / 2, dash], [off - w / 2, dash]].map(([o, a]): [number, number] => out(x + dz * o! + dx * a!, z - dx * o! + dz * a!, dx, dz));
+          quad(pts, paint, 0.05, 0);
+        };
+        // A road too narrow for a shoulder outside its lanes is unmarked, as a minor road is.
+        if (edges) line(0, CENTRE_DASH, LINE_WIDTH[0]);
+        if (edges)
+          for (const side of [-1, 1]) {
+            const [ex, ez] = [x + dz * side * LANE, z - dx * side * LANE];
+            const at = stage.project(ex, ez);
+            if (at.d > at.width / 2 + 1.5) line(side * LANE, EDGE_DASH, LINE_WIDTH[1]);
+          }
+      }
+      walked += len;
+    }
+  });
+  if (!idx.length) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
+  geo.setAttribute('loose', new THREE.Float32BufferAttribute(loose, 1));
+  geo.setAttribute('fray', new THREE.Float32BufferAttribute(fray, 1));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, Object.assign(new PavedMaterial(), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 /** How much water stands in the wheel tracks and on the road between them (the `wet` attribute). */
@@ -1554,6 +1694,32 @@ class GroundLighting extends THREE.LightingModel {
     };
     reflectedLight.indirectDiffuse.addAssign(irradiance.mul(lambert()));
     reflectedLight.indirectDiffuse.mulAssign(ambientOcclusion);
+  }
+}
+
+/**
+ * A paved crossing road: its asphalt not smooth, with the grains of its stone and patches worn and mended a shade apart;
+ * outside it a gravel edge as along the forest roads, loose coarse stones, frayed out into the ground beside it.
+ */
+class PavedMaterial extends WetMaterial {
+  constructor() {
+    super(false);
+    const xz = positionWorld.xz;
+    // Ragged where the gravel thins out into the ground.
+    const q = xz.add(attribute('loose', 'float').mul(13.1));
+    const ragged = mx_noise_float(q.mul(0.9).add(7.3)).mul(0.25).add(mx_noise_float(q.mul(4)).mul(0.12));
+    this.alphaTestNode = float(0.5);
+    this.opacityNode = step(attribute('fray', 'float'), ragged.add(0.6));
+  }
+
+  protected override ground(): THREE.Node<'vec3'> {
+    const xz = positionWorld.xz;
+    const loose = attribute('loose', 'float');
+    const grains = texture(STONES, xz.mul(1 / 0.35)).r.sub(STONES_MEAN).mul(0.6);
+    const coarse = texture(STONES, vec2(xz.y, xz.x.negate()).mul(1 / 2).add(0.37)).r.sub(STONES_MEAN).mul(1.4);
+    const patches = mx_noise_float(xz.mul(0.3).add(3.1)).mul(0.1).add(mx_noise_float(xz.mul(1.7).add(8.2)).mul(0.05));
+    const tone = mix(vec3(1, 1, 1), color(LOOSE_TONE), loose);
+    return vertexColor().rgb.mul(tone).mul(mix(grains, coarse, loose).add(patches).add(1));
   }
 }
 
