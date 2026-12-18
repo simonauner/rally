@@ -899,12 +899,16 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   withoutForest(stage); // the barriers only: past one, the crossing road bends away into the forest
   withoutBales(stage);
   const barriers = new Barriers(stage);
-  const results = stage.barriers.map((r) => {
+  const results = stage.barriers.map((r, k) => {
     barriers.reset();
     const car = makeCar(stage, 'gravel');
-    const fx = Math.sin(r.yaw);
-    const fz = Math.cos(r.yaw);
-    car.reset(r.x - fx * 6, r.z - fz * 6, r.yaw, 15);
+    // Out along the crossing road, as a car overshooting into it: the barrier stands square to the stage, at an angle to it.
+    const p = stage.spurs[k]!.points;
+    const i = p.findIndex((q, j) => j > 0 && Math.hypot(q.x - p[0]!.x, q.z - p[0]!.z) > Math.hypot(r.x - p[0]!.x, r.z - p[0]!.z));
+    const yaw = Math.atan2(p[i]!.x - p[i - 1]!.x, p[i]!.z - p[i - 1]!.z);
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    car.reset(r.x - fx * 6, r.z - fz * 6, yaw, 15);
     let before = 0;
     let after = 0;
     run(car, 2, () => idle, (t) => {

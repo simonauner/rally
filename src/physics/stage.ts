@@ -656,23 +656,34 @@ export class Stage extends World {
         while (t < len && this.project(a.x + dx * t, a.z + dz * t).d < clear) t += 0.5;
         if (t < len || i + 2 === p.length) break;
       }
+      let x = a.x + dx * t;
+      let z = a.z + dz * t;
+      // Square to the stage, as tape is strung: along its edge, following a bend the stage turns in at the junction;
+      // across its line only past the stage's end, where a road carries on from it. Long enough to close the crossing
+      // road at its angle.
+      const yaw = Math.atan2(dx, dz);
+      const on = this.project(x, z);
+      const heading = this.poseAt(on.s).heading;
+      const past = on.s < 1 || on.s > this.length - 1;
+      const square = (past ? [0, 1, 2, 3] : [1, 3]).map((k) => heading + (k * Math.PI) / 2);
+      const across = square.reduce((b, h) => (Math.cos(yaw - h) > Math.cos(yaw - b) ? h : b));
+      const slant = Math.max(0.5, Math.abs(Math.cos(yaw - across)));
+      const halfWidth = (sp.width / 2 + 0.6) / slant;
       // Where the stage turns at the junction, the road straight on is closed with a row of bales in front of the
-      // barrier, so it reads as no way through from afar.
+      // barrier, along it, so it reads as no way through from afar.
       const before = this.poseAt(at.s - JUNCTION_LOOK).heading, after = this.poseAt(at.s + JUNCTION_LOOK).heading;
       const angle = (h: number) => Math.abs(Math.atan2(Math.sin(h - before), Math.cos(h - before)));
-      const yaw = Math.atan2(dx, dz);
       if (angle(after) > JUNCTION_TURN && angle(Math.atan2(p.at(-1)!.x - p[0]!.x, p.at(-1)!.z - p[0]!.z)) < JUNCTION_AHEAD) {
-        const n = Math.ceil((sp.width + 1.2) / BALE_SPACING);
+        const [fx, fz] = [Math.sin(across), Math.cos(across)];
+        const n = Math.ceil((2 * halfWidth) / BALE_SPACING);
         for (let k = 0; k < n; k++) {
           const off = (k - (n - 1) / 2) * BALE_SPACING;
-          const [x, z] = [a.x + dx * (t + BALE_RADIUS) + dz * off, a.z + dz * (t + BALE_RADIUS) - dx * off];
-          this.props.push({ kind: 'bale', x, z, y: this.heightAt(x, z), yaw });
+          const [bx, bz] = [x + fx * BALE_RADIUS + fz * off, z + fz * BALE_RADIUS - fx * off];
+          this.props.push({ kind: 'bale', x: bx, z: bz, y: this.heightAt(bx, bz), yaw: across });
         }
-        t += 2 * BALE_RADIUS + 0.5;
+        [x, z] = [x + fx * (2 * BALE_RADIUS + 0.5), z + fz * (2 * BALE_RADIUS + 0.5)];
       }
-      const x = a.x + dx * t;
-      const z = a.z + dz * t;
-      return { x, z, y: this.heightAt(x, z), yaw, halfWidth: sp.width / 2 + 0.6 };
+      return { x, z, y: this.heightAt(x, z), yaw: across, halfWidth };
     });
     for (let s = 0; s < this.length; s += 25) {
       const p = this.poseAt(s);
