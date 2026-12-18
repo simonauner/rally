@@ -96,6 +96,7 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
     <button class="locate" hidden>${LOCATE_ICON}<span>${t('Börja där jag är', 'Start where I am')}</span></button>
     <div class="quota" role="status"></div>
     <div class="status" role="status"></div>
+    <button class="retry" hidden>${t('Försök igen', 'Try again')}</button>
     <div class="options">
       <label for="own-name">${t('Namn', 'Name')}</label>
       <input id="own-name" maxlength="40" autocomplete="off">
@@ -120,6 +121,7 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
   const status = (text: string, bad = false) => {
     $('.status').textContent = text;
     $('.status').classList.toggle('bad', bad);
+    $('.retry').hidden = true;
   };
   const map = L.map($('#own-map'), { zoomControl: true }).setView(at ?? [59.75, 13.2], at ? 13 : 10);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
@@ -310,7 +312,9 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
         area = { box, ways: osm.elements.filter((e): e is OsmWay => e.type === 'way' && !!e.nodes && !!e.geometry) as OsmWay[], places: osm.elements.filter((e) => e.type === 'node') as OsmElement[] };
       } catch (e) {
         if (me !== routing) return;
-        return status(e instanceof Busy ? t('OpenStreetMaps server är upptagen. Vänta en stund och flytta en flagga.', "OpenStreetMap's server is busy. Wait a while and move a flag.") : t('Kunde inte hämta vägarna.', "Couldn't fetch the roads."), true);
+        status(e instanceof Busy ? t('OpenStreetMaps server är upptagen. Vänta en stund och försök igen.', "OpenStreetMap's server is busy. Wait a while and try again.") : t('Kunde inte hämta vägarna.', "Couldn't fetch the roads."), true);
+        $('.retry').hidden = false;
+        return;
       }
     }
     const found = findRoute(area.ways, a, b);
@@ -348,6 +352,7 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
     m.on('dragend', () => void reroute());
     return m;
   };
+  $('.retry').addEventListener('click', () => void reroute());
   map.on('click', (e) => {
     if (busy) return;
     if (!start) start = place(e.latlng);
