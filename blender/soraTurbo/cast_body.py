@@ -674,10 +674,13 @@ made += panel(deck, seams, 'body_bootlid', 'paint', 'top',
 made += panel(deck, seams, 'body_bootlid', 'paint', 'rear',
               ['lid_fold', 'boot_rear_side', '-lamp_top', 'lamp_inner', '-rear_bumper_top', [(0.0, 0.10), (0.0, 0.50)]],
               mirror=True, without=['badge'], limit=400)
-# The tail lamps, unrolled round the rear corner: one part in two colours, as the source's lens has them: red
-# above and round the corner, clear below.
+# The tail lamps, unrolled round the rear corner: one part in three colours: red above and round the corner, as
+# the source's lens has it, and clear below, where the photographs show the reversing lamp in the inner third and
+# the indicator, behind a clear lens, in the rest. The line between those is PLACED off a photograph from behind.
+split = [(0.50, 0.155), (0.50, 0.235)]
 for colour, round_it in (('tail', ['lamp_across', 'lamp_low', '-lamp_top', 'lamp_inner']),
-                         ('reverse', ['lamp_low', '-lamp_across', 'lamp_inner'])):
+                         ('reverse', ['lamp_low', split, '-lamp_across', 'lamp_inner']),
+                         ('tinted', ['lamp_low', '-lamp_across', split[::-1]])):
     made += panel(deck, seams, 'taillight', colour, REAR_VIEW, round_it, pair=True, rolled=False, joins=False,
                   limit=120)
 # The front bumper, unrolled round its corner: its left half, from the middle of its lower edge round to the arch,
