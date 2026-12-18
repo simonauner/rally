@@ -883,6 +883,13 @@ seams['wing_inner'] = blender(inner)  # a seam and not loose points, which a mir
 panel(bare, seams, 'wing', 'paint', 'top',
       [('wing_inner', 0.0, 0.0), ('slab_rear', 0.002, 0.06), [(0.0, -2.26), (0.0, -1.94)],
        ('-slab_front', 0.002, 0.03)], mirror=True, joins=False, limit=450, picture=picture('spoiler'))
+# The high brake lamp in the lip's rear face, as on the car (the user's photo, 2026-12-19; the source has none): a red
+# strip across the middle 31 cm of the face, which is flat and upright there from y = 0.490 to 0.548, a third of the
+# way down it. The game lights a loose part's 'tail' only under braking. One half laid and mirrored, so the wing stays
+# its own mirror image.
+points, faces, edges = laid(rested([bpy.data.objects['wing']]), 'rear', [(0.0, 0.518), (0.155, 0.518)], (-0.008, 0.008), 0.002)
+put('wing', 'tail', points, faces, edges)
+put('wing', 'tail', points * [-1, 1, 1], [f[::-1] for f in faces], edges)
 # The boot lid's top under the spoiler, which shows when the wing has come off: straight from where the lid ends
 # under the spoiler's nose back to where its rear face starts under the lip.
 front, back = (seams[n][np.argsort(seams[n][:, 0])] for n in ('slab_under', 'lid_fold'))

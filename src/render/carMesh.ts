@@ -452,7 +452,10 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
     const rear = /^(taillight|reverse)/.test(name);
     if (front) addLens(g, data, ['lamp', 'reverse'], 1);
     if (rear) addLens(g, data, ['tail', ...CLEAR], -1);
-    const material = modelMaterial(data, paint, dirt, tailGlow, undefined, undefined, front ? { head: lampGlow[side] } : rear ? { brake: brakeGlow[side], reverse: reverseGlow[side] } : {});
+    else if (!front) addLens(g, data, ['tail'], -1); // a brake light in a loose part, such as one in the wing
+    const material = front || rear
+      ? modelMaterial(data, paint, dirt, tailGlow, undefined, undefined, front ? { head: lampGlow[side] } : { brake: brakeGlow[side], reverse: reverseGlow[side] })
+      : modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), undefined, undefined, { brake: stopGlow });
     if (front || rear) {
       // The lamps get the body's dirt where they sit, and shine dimmer through it.
       const [lampDirt, thick] = muddy(material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
@@ -895,7 +898,7 @@ export class CarMesh {
   private bumperLights = [0, 1].map(() => new THREE.SpotLight(0xb00800, 0, 1.2, 0.3, 0.5, 2));
   /** The heat in the middle of a lit brake light's glass (0–1) per lamp [left, right]. */
   private brakeGlow: LampGlow = [uniform(0), uniform(0)];
-  /** The same for a brake light in the body, which is dark until the car brakes: it is no tail light. */
+  /** The same for a brake light in the body or a loose part (a wing), which is dark until the car brakes: it is no tail light. */
   private stopGlow: FloatUniform = uniform(0);
   /** How brightly the reversing lamps are lit (0–1) [left, right]. */
   private reverseGlow: LampGlow = [uniform(0), uniform(0)];
