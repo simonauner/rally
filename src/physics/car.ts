@@ -444,7 +444,6 @@ export class Car {
     // --- Suspension: geometry and forces ---------------------------------------
     const s = p.susp;
     const comp: number[] = [];
-    const tDist: number[] = [];
     const vComp: number[] = [];
     for (let i = 0; i < wheels.length; i++) {
       const def = p.wheels[i]!;
@@ -473,7 +472,6 @@ export class Car {
       } else {
         t = 99;
       }
-      tDist.push(t);
       const len = t - R;
       w.contact = len <= s.maxLen;
       w.length = Math.min(s.maxLen, Math.max(s.minLen, len));
