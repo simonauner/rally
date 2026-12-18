@@ -905,7 +905,7 @@ export class CarMesh {
   private detailGroup: THREE.Group;
   private details: Detail[];
   /** The exhaust pipe (model part 'exhaust') and its outlet in car coordinates; absent when the model has no pipe. */
-  private exhaust?: { detail: Detail; tip: THREE.Vector3 };
+  private exhaust?: { detail: Detail; tip: THREE.Vector3; outlet: number[]; follow: { obj: THREE.Object3D; at: THREE.Vector3 }[] };
   /** The flame at the outlet, and how long it has left of how long it burns (s) and its size (0–1). */
   private flameMesh?: THREE.Group;
   /** What the bang lights up: from the flame, or from the rear axle where the pipe ends once the silencer is off. */
@@ -974,15 +974,16 @@ export class CarMesh {
       let rearmost = 0;
       for (let i = 1; i < pos.count; i++) if (pos.getZ(i) < pos.getZ(rearmost)) rearmost = i;
       const tip = new THREE.Vector3();
-      let n = 0;
+      const outlet: number[] = [];
       for (let i = 0; i < pos.count; i++) {
         if (pos.getZ(i) > pos.getZ(rearmost) + 0.02 || Math.abs(pos.getX(i) - pos.getX(rearmost)) > 0.15) continue;
         tip.x += pos.getX(i);
         tip.y += pos.getY(i);
         tip.z += pos.getZ(i);
-        n++;
+        outlet.push(i);
       }
-      tip.divideScalar(n);
+      tip.divideScalar(outlet.length);
+      const follow: { obj: THREE.Object3D; at: THREE.Vector3 }[] = [];
       const kind = car.params.exhaust?.tip;
       if (kind) {
         // The outlet's radius, so the tailpipe fits over the factory pipe.
@@ -1005,6 +1006,7 @@ export class CarMesh {
         t.position.copy(tip);
         // A child of the pipe, so it falls off with it.
         pipe.mesh.add(t);
+        follow.push({ obj: t, at: t.position.clone() });
         // The whole pipe moves in by as much as the tailpipe sticks out, so it ends where the factory pipe did.
         const out = TIP_OUT[kind];
         tip.z -= out;
@@ -1015,8 +1017,9 @@ export class CarMesh {
       this.flameMesh = flameMesh();
       this.flameMesh.position.copy(tip);
       pipe.mesh.add(this.flameMesh);
+      follow.push({ obj: this.flameMesh, at: this.flameMesh.position.clone() });
       tip.add(pipe.home);
-      this.exhaust = { detail: pipe, tip };
+      this.exhaust = { detail: pipe, tip, outlet, follow };
       // Always in the scene, dark between the bangs: adding a light rebuilds every shader.
       this.group.add(this.flameLight);
     }
@@ -1104,6 +1107,20 @@ export class CarMesh {
     }
     for (const part of this.parts) part.commit();
     for (const d of this.details) d.part.commit();
+    this.followOutlet();
+  }
+
+  /** Moves the tailpipe and flame with the dented outlet of the pipe they hang on, so they stay on its end. */
+  private followOutlet() {
+    if (!this.exhaust) return;
+    const { detail, outlet, follow } = this.exhaust;
+    const g = detail.mesh.geometry;
+    const pos = g.getAttribute('position');
+    const rest = g.getAttribute('rest');
+    const off = new THREE.Vector3();
+    for (const i of outlet) off.add({ x: pos.getX(i) - rest.getX(i), y: pos.getY(i) - rest.getY(i), z: pos.getZ(i) - rest.getZ(i) });
+    off.divideScalar(outlet.length);
+    for (const f of follow) f.obj.position.copy(f.at).add(off);
   }
 
   /** The names of the details that have come off. */
@@ -1132,6 +1149,7 @@ export class CarMesh {
       d.part.reset();
       this.reattach(d);
     }
+    this.followOutlet();
   }
 
   /** Whether the car's wing has come off. */
@@ -1219,6 +1237,7 @@ export class CarMesh {
   heal(k: number) {
     for (const p of this.parts) p.scale(k);
     for (const d of this.details) d.part.scale(k);
+    this.followOutlet();
   }
 
   /** Loose detail: falls, bounces a little on the ground and slides to a standstill. */
