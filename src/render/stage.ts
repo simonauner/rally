@@ -4,6 +4,7 @@ import { abs, attribute, BRDF_Lambert, color, diffuseColor, faceDirection, float
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite } from '../quality';
 import { rng } from '../physics/rng';
+import { smooth } from '../physics/world';
 import { POLE_HEIGHT, POLE_RADIUS, snapSpeed } from '../physics/barriers';
 import { poleColor } from './barriers';
 import { COLORS } from './terrain';
@@ -2071,9 +2072,4 @@ class FineEdgeMaterial extends WetMaterial {
     const spill = smoothstep(0.5, 0.6, mx_noise_float(p.mul(4))).mul(smoothstep(1, 0, edge));
     return mix(road, mix(earth, road, spill.mul(0.6)), this.offRoad());
   }
-}
-
-function smooth(a: number, b: number, x: number) {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
 }

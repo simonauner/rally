@@ -2,7 +2,7 @@ import { attribute, cameraPosition, float, instancedDynamicBufferAttribute, mx_n
 import * as THREE from 'three/webgpu';
 import type { Car } from '../physics/car';
 import type { SurfaceId } from '../physics/surfaces';
-import type { World } from '../physics/world';
+import { smooth, type World } from '../physics/world';
 import { lite } from '../quality';
 import { ambientLevel, sunDirection } from './lighting';
 
@@ -99,11 +99,6 @@ const PUFFS_PER_RPM = 1 / 600;
 /** Particles alive at once; the oldest give way to new ones. */
 const MAX = lite ? 600 : 1200;
 const MAX_RATE = 60;
-
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /**
  * Opaque, toon-lit puffs in hard bands, eaten away by noise from the rim in as they age (alpha erosion), the noise

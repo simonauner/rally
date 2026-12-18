@@ -8,6 +8,7 @@
  * from the route in the same frame, so only the local correction where the corners were eased is left.
  */
 import type { LatLon } from './geo';
+import { lineLength } from '../physics/stage';
 import { frame, type OsmElement, type OsmWay, type Route } from './build';
 
 type P = [number, number];
@@ -134,7 +135,6 @@ export function rectangle(pts: P[]): [number, number, number, number, number] {
 }
 
 const r1 = (v: number) => (Math.abs(v) >= 0.05 ? Math.round(v * 10) / 10 : 0);
-const lineLength = (run: P[]) => run.slice(1).reduce((s, b, i) => s + Math.hypot(b[0] - run[i]![0], b[1] - run[i]![1]), 0);
 
 /**
  * The houses and onward roads of an own stage. `road` is the game's centre line and `spurs` its crossing roads, both in

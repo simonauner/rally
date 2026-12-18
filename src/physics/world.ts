@@ -11,7 +11,8 @@ interface Box {
   maxZ: number;
 }
 
-const smooth = (a: number, b: number, x: number) => {
+/** Smoothstep: 0 at a, 1 at b, eased in between; a may be above b for a falling edge. */
+export const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };

@@ -6,7 +6,7 @@
 import { wellPacked } from '../physics/ground';
 import { FOREST_OFFSETS } from '../physics/real/forest';
 import type { GroundData, GroundPacked } from '../physics/real/ground';
-import { FOREST_CREDIT, houses as decodeHouses, REAL_RUNOUT, roads as decodeRoads, RUNOUT_EXTRA, spursToWays, withRunout, type Landmark, type Light, type StageDef } from '../physics/stage';
+import { FOREST_CREDIT, houses as decodeHouses, lineLength, REAL_RUNOUT, roads as decodeRoads, RUNOUT_EXTRA, spursToWays, withRunout, type Landmark, type Light, type StageDef } from '../physics/stage';
 import type { SurfaceId } from '../physics/surfaces';
 import type { LatLon } from './geo';
 
@@ -58,8 +58,7 @@ export interface OwnStageSummary {
 }
 
 /** The stage's length (m) along its road, without the map's road on past the finish. */
-export const stageLength = ({ road, runsOn }: { road: unknown[][]; runsOn?: unknown }) =>
-  road.slice(1).reduce<number>((a, p, i) => a + Math.hypot((p[0] as number) - (road[i]![0] as number), (p[1] as number) - (road[i]![1] as number)), 0) - (runsOn === true ? RUNOUT_EXTRA : 0);
+export const stageLength = ({ road, runsOn }: { road: unknown[][]; runsOn?: unknown }) => lineLength(road as number[][]) - (runsOn === true ? RUNOUT_EXTRA : 0);
 
 /** A stage's id on the server. */
 const STAGE_ID = /^[a-z2-9]{10}$/;

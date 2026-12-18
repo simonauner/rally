@@ -55,7 +55,7 @@ import { HAZARDS } from './real/hazards';
 import { STAGE_LENGTHS } from './real/lengths';
 import { fineGroundOf, groundOf, hasGround, lakesOf, streamsOf, type FineGround, type GroundPart, type Lake, type StreamPoint } from './ground';
 import { mix, rng } from './rng';
-import { TREE_TOP, World, type Trunk } from './world';
+import { smooth, TREE_TOP, World, type Trunk } from './world';
 
 /** A control point on the stage. The surface applies from this point up to the next. */
 interface StagePoint {
@@ -471,11 +471,6 @@ function mean(a: Float32Array, r: number): Float32Array {
     return sum / count;
   });
 }
-
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /** Height of the ploughed bank above the road (m) at distance d from the centre line, on a road of half-width hw. */
 const snowbankHeight = (d: number, hw: number) => SNOWBANK_HEIGHT * smooth(hw + 0.3, hw + 1.4, d) * (1 - smooth(hw + 2.4, hw + 4.5, d));
@@ -1880,7 +1875,8 @@ function joint(a: Road, next: Road): [number, number] {
 const JOINED = 2;
 
 /** A road's length along its points in x/z, as the landmarks measure it. */
-const roadLength = (a: Road) => a.reduce((sum, p, i) => sum + (i ? Math.hypot(p[0] - a[i - 1]![0], p[1] - a[i - 1]![1]) : 0), 0);
+/** The length (m) of a line through these points, each x and z first. */
+export const lineLength = (a: readonly (readonly number[])[]) => a.reduce((sum, p, i) => sum + (i ? Math.hypot(p[0]! - a[i - 1]![0]!, p[1]! - a[i - 1]![1]!) : 0), 0);
 
 /** `road` with RUNOUT_EXTRA m more along `path` (which starts at road's last point), a point every 20 m; null if `path` is shorter. */
 function runOnto(road: Road, path: Road): Road | null {
@@ -1970,7 +1966,7 @@ function realStages(
     const after = off < JOINED ? parts[i + 1] : undefined;
     const shift = ([x, z, y, w]: Road[number]): Road[number] => [x + a[k]![0] - after!.road[0]![0], z + a[k]![1] - after!.road[0]![1], y + a[k]![2] - after!.road[0]![2], w ?? 6];
     const onward = after ? runOnto(a, [a[a.length - 1]!, ...after.road.slice(a.length - k).map(shift)]) : null;
-    const end = roadLength(a);
+    const end = lineLength(a);
     const ground: GroundPart[] = [
       ...(hasGround(part.name) ? [{ part: part.name, x: 0, y: 0, z: 0, ...(onward ? { to: end } : {}) }] : []),
       ...(onward && hasGround(after!.name) ? [{ part: after!.name, x: a[k]![0] - after!.road[0]![0], y: a[k]![2] - after!.road[0]![2], z: a[k]![1] - after!.road[0]![1], from: end }] : []),
