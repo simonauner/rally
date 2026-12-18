@@ -180,7 +180,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     ...(strip !== undefined
       ? [sideArea(door.z + door.w / 2 + 0.05, wheelZ[0] - archR[0] - 0.04, strip, belt - 0.03), sideArea(rearArch, b.doorSeams.at(-1)! - 0.03, strip, belt - 0.03)]
       : [sideArea(rearArch, door.z - door.w / 2 - 0.05, bottom + 0.2, belt - 0.03)]),
-    trunkArea(tail + 0.12, backlight[0] - 0.06), // boot lid
+    ...(b.lidUnderWing ? [] : [trunkArea(tail + 0.12, backlight[0] - 0.06)]), // boot lid
     ...(b.tailPanel ? [tailArea(b.tailPanel.y, b.tailPanel.halfX)] : []), // tail, under the number plate
     roofArea(roofZ[0] + 0.48, roofZ[1]), // roof in front of the number
     scoop ? hoodBack : hoodFront, // hood in front of the plate (with an intake: behind the intake)
