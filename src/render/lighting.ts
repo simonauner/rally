@@ -72,13 +72,16 @@ function layeredFog(): THREE.Node<'float'> {
   return smoothstep(fogLayerNear, fogLayerFar, positionWorld.distance(cameraPosition).mul(share));
 }
 
+/** The sky's colour looking `way` (world, normalised), warmer towards a low sun: also for what mirrors it. */
+export const skyAt = (way: THREE.Node<'vec3'>) => {
+  // A wide lobe round the sun, lower than it is broad, as the warm light lies along the horizon.
+  const near = way.dot(sunDirection).max(0).pow(4).mul(way.y.max(0).mul(-2.5).exp());
+  return mix(skyTone, sunwardColor, near.mul(sunwardAmount));
+};
+
 /** Draws `scene`'s sky, and the fog in the same colours, warmer towards a low sun. Call once; the light and weather set the rest. */
 export function sunwardSky(scene: THREE.Scene) {
-  // A wide lobe round the sun, lower than it is broad, as the warm light lies along the horizon.
-  const sky = (way: THREE.Node<'vec3'>) => {
-    const near = way.dot(sunDirection).max(0).pow(4).mul(way.y.max(0).mul(-2.5).exp());
-    return mix(skyTone, sunwardColor, near.mul(sunwardAmount));
-  };
+  const sky = skyAt;
   // The sky is drawn on a sphere round the origin, whatever the camera's place.
   scene.backgroundNode = sky(positionLocal.normalize());
   const reach = (end: 'near' | 'far') => uniform(1).setGroup(renderGroup).onRenderUpdate(({ scene: s }) => (s?.fog as THREE.Fog | null | undefined)?.[end]);

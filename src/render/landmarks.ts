@@ -3,7 +3,8 @@ import { color, diffuseColor, float, fwidth, max, mix, mx_noise_float, positionW
 import { BRIDGE_SPAN, DECK_EDGE, HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRIDOR, STREAM_STRAIGHT, type Crossing, type Prop, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
 import { BALE_RADIUS, FENCE_POST, FENCE_SLAT } from '../physics/barriers';
-import { schlick, skyTone } from './lighting';
+import { schlick, skyAt, sunDirection } from './lighting';
+import { sunColor, sunDisc } from './sunRays';
 import { COLORS } from './terrain';
 import { pine, treeMaterial } from './trees';
 
@@ -148,9 +149,20 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
     const crowns = mx_noise_float(reflectVector.mul(vec3(9, 0, 9))).mul(0.06).add(mx_noise_float(reflectVector.mul(vec3(2.5, 0, 2.5))).mul(0.08)).mul(this.treeline / TREELINE);
     const height = reflectVector.y.add(crowns).add(ripple);
     const light = outputNode.rgb.div(diffuseColor.rgb.max(1e-3));
-    const mirrored = mix(light.mul(this.frost ? MIRRORED_WINTER_TREES : MIRRORED_TREES), skyTone, max(smoothstep(this.treeline - 0.01, this.treeline + 0.01, height), treeHaze));
-    const sheen = mix(float(MIRROR), 1, schlick(WATER_F0)).mul(this.frost ? this.water.mul(this.frost.oneMinus()) : this.water);
-    return super.setupOutput(builder, vec4(mix(outputNode.rgb, mirrored, sheen), mix(outputNode.a, 1, sheen)));
+    const sky = max(smoothstep(this.treeline - 0.01, this.treeline + 0.01, height), treeHaze);
+    const mirrored = mix(light.mul(this.frost ? MIRRORED_WINTER_TREES : MIRRORED_TREES), skyAt(reflectVector), sky);
+    const wet = this.frost ? this.water.mul(this.frost.oneMinus()) : this.water;
+    const sheen = mix(float(MIRROR), 1, schlick(WATER_F0)).mul(wet);
+    // The sun in the water: each ripple tilts the mirror a little, so it breaks into a path of glints towards the sun,
+    // longer the lower the sun; a calm sheet of ice shows it whole.
+    // A ripple's slope towards and away from the sun tilts the mirror up and down, more than its slope across it tilts it
+    // to the sides, so the glints stretch into a path rather than a round patch.
+    const wave = (shift: number) => mx_noise_float(vec3(positionWorld.xz.mul(1.3).add(shift), time.mul(0.8)));
+    const wobble = this.frost ? vec3(0) : vec3(wave(0).mul(0.03), wave(20).mul(0.1), wave(40).mul(0.03));
+    const toSun = reflectVector.add(wobble).normalize().dot(sunDirection).max(0);
+    const glint = toSun.pow(600).mul(4).add(toSun.pow(40).mul(0.25)).mul(sky).mul(sunDisc).mul(wet);
+    const shown = mix(outputNode.rgb, mirrored, sheen).add(sunColor.mul(glint));
+    return super.setupOutput(builder, vec4(shown, mix(outputNode.a, 1, sheen)));
   }
 }
 
