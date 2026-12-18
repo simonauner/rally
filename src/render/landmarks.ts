@@ -88,7 +88,9 @@ const MIRRORED_WINTER_TREES = vec3(0.025, 0.04, 0.035);
  * across a lake, which reaches to the horizon, the far shore is a thin dark line.
  */
 const TREELINE = 0.2;
-const LAKE_TREELINE = 0.05;
+/** A lake's treeline: the forest on its far shore, about this tall (m), as high as it stands seen from across the water. */
+const SHORE_TREES = 18;
+const lakeTreeline = (shore: number) => Math.min(0.3, Math.max(0.03, SHORE_TREES / shore));
 /** How far out from the road a lake's water reaches (m): to the edge of the outer terrain (render/stage.ts). */
 const LAKE_REACH = 1600;
 /** How much the fog hides the mirrored trees, as if they stood 100 m away. */
@@ -121,20 +123,23 @@ function frost(): THREE.Node<'float'> {
  */
 class WaterMaterial extends THREE.MeshToonNodeMaterial {
   private readonly frost: THREE.Node<'float'> | null;
+  /** The mirrored treeline's height, per material, so lakes of every size share one shader. */
+  private readonly treeline: THREE.UniformNode<'float', number>;
 
   constructor(
     params: THREE.MeshToonMaterialParameters,
     private readonly water: THREE.Node<'float'>,
     ice: boolean,
-    private readonly treeline: number,
+    treeline: number,
   ) {
     super(params);
+    this.treeline = uniform(treeline);
     this.frost = ice ? frost().mul(water) : null;
   }
 
   /** Ice and open water are different shaders, which three.js would otherwise share. */
   override customProgramCacheKey(): string {
-    return `${super.customProgramCacheKey()}${this.frost ? 'ice' : ''}${this.treeline}`;
+    return `${super.customProgramCacheKey()}${this.frost ? 'ice' : ''}`;
   }
 
   override setupDiffuseColor(builder: THREE.NodeBuilder): void {
@@ -144,22 +149,28 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
 
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
     // shortcut: the treeline is made up and the same all round; a planar mirror shows the real trees but draws the scene twice.
-    const ripple = this.frost ? float(0) : mx_noise_float(vec3(positionWorld.xz.mul(0.9), time.mul(0.5))).mul(0.02);
-    // Lumpy crowns along the top of the treeline, a few to each side, and the odd one standing higher; lower far away.
-    const crowns = mx_noise_float(reflectVector.mul(vec3(9, 0, 9))).mul(0.06).add(mx_noise_float(reflectVector.mul(vec3(2.5, 0, 2.5))).mul(0.08)).mul(this.treeline / TREELINE);
-    const height = reflectVector.y.add(crowns).add(ripple);
-    const light = outputNode.rgb.div(diffuseColor.rgb.max(1e-3));
-    const sky = max(smoothstep(this.treeline - 0.01, this.treeline + 0.01, height), treeHaze);
-    const mirrored = mix(light.mul(this.frost ? MIRRORED_WINTER_TREES : MIRRORED_TREES), skyAt(reflectVector), sky);
-    const wet = this.frost ? this.water.mul(this.frost.oneMinus()) : this.water;
-    const sheen = mix(float(MIRROR), 1, schlick(WATER_F0)).mul(wet);
-    // The sun in the water: each ripple tilts the mirror a little, so it breaks into a path of glints towards the sun,
-    // longer the lower the sun; a calm sheet of ice shows it whole.
-    // A ripple's slope towards and away from the sun tilts the mirror up and down, more than its slope across it tilts it
-    // to the sides, so the glints stretch into a path rather than a round patch.
+    // Each ripple tilts the mirror a little: up and down more than to the sides, so what it shows breaks into streaks
+    // across the view, the treeline's edge frays, and the sun's glints stretch into a path. A calm sheet of ice shows
+    // everything whole.
     const wave = (shift: number) => mx_noise_float(vec3(positionWorld.xz.mul(1.3).add(shift), time.mul(0.8)));
-    const wobble = this.frost ? vec3(0) : vec3(wave(0).mul(0.03), wave(20).mul(0.1), wave(40).mul(0.03));
-    const toSun = reflectVector.add(wobble).normalize().dot(sunDirection).max(0);
+    const wobble = this.frost ? vec3(0) : vec3(wave(0).mul(0.03), wave(20).mul(0.08), wave(40).mul(0.03));
+    const tilted = reflectVector.add(wobble).normalize();
+    // Lumpy crowns along the top of the treeline, a few to each side, and the odd one standing higher; lower far away.
+    const crowns = mx_noise_float(reflectVector.mul(vec3(9, 0, 9))).mul(0.06).add(mx_noise_float(reflectVector.mul(vec3(2.5, 0, 2.5))).mul(0.08)).mul(this.treeline.div(TREELINE));
+    const height = tilted.y.add(crowns);
+    const light = outputNode.rgb.div(diffuseColor.rgb.max(1e-3));
+    const sky = max(smoothstep(this.treeline.sub(0.01), this.treeline.add(0.01), height), treeHaze);
+    // The sky deepens overhead, so a ripple tilting the mirror up shows a darker streak, one tilting it down a lighter one.
+    const skyMirrored = skyAt(tilted).mul(tilted.y.clamp(0, 1).mul(-0.45).add(1));
+    const mirrored = mix(light.mul(this.frost ? MIRRORED_WINTER_TREES : MIRRORED_TREES), skyMirrored, sky);
+    const wet = this.frost ? this.water.mul(this.frost.oneMinus()) : this.water;
+    // A ripple's face turned towards the camera mirrors less, as water seen more steeply does, and shows the dark depth:
+    // soft crests, a little longer across the wind (along x), drifting with it; fewer where the water is seen steeply, near
+    // the camera, where they would be blotches rather than streaks.
+    const crest = mx_noise_float(vec3(positionWorld.x.mul(0.6), positionWorld.z.mul(1.5).add(time.mul(0.6)), time.mul(0.3)));
+    const facing = this.frost ? float(0) : crest.mul(0.5).add(0.5).mul(smoothstep(0.7, 0.25, reflectVector.y)).mul(0.35);
+    const sheen = mix(float(MIRROR), 1, schlick(WATER_F0)).mul(facing.oneMinus()).clamp(0, 1).mul(wet);
+    const toSun = tilted.dot(sunDirection).max(0);
     const glint = toSun.pow(600).mul(4).add(toSun.pow(40).mul(0.25)).mul(sky).mul(sunDisc).mul(wet);
     const shown = mix(outputNode.rgb, mirrored, sheen).add(sunColor.mul(glint));
     return super.setupOutput(builder, vec4(shown, mix(outputNode.a, 1, sheen)));
@@ -242,7 +253,6 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
   const dark = (stage.def.light ?? 'day') !== 'day';
   const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const waterMat = waterMaterial(stage, { color: waterColor(stage), side: THREE.DoubleSide });
-  const lakeMat = waterMaterial(stage, { color: waterColor(stage), side: THREE.DoubleSide }, float(1), LAKE_TREELINE);
   const hwAt = (s: number) => stage.widths[Math.min(stage.xs.length - 1, Math.max(0, Math.round(s)))]! / 2;
   const beside = (s: number, off: number) => {
     const p = stage.poseAt(s);
@@ -256,6 +266,19 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     // At the lake's level by the road, rising to its real surface beyond the corridor.
     const y = stage.lakeLevel.get(lm)!;
     const out = Math.max(y, stage.lakeSurface.get(lm)! + 0.05);
+    // How far out its far shore lies, where the ground rises above the water across from the road: the median along it.
+    const shores: number[] = [];
+    for (let s = lm.from; s <= lm.to; s += 20) {
+      let off = STAGE_CORRIDOR + 10;
+      while (off < LAKE_REACH) {
+        const p = beside(s, lm.side * off);
+        if (stage.sceneryHeightAt(p.x, p.z) > out + 0.3) break;
+        off += 15;
+      }
+      shores.push(off);
+    }
+    shores.sort((a, b) => a - b);
+    const lakeMat = waterMaterial(stage, { color: waterColor(stage), side: THREE.DoubleSide }, float(1), lakeTreeline(shores[shores.length >> 1] ?? LAKE_REACH));
     const v: number[] = [];
     const idx: number[] = [];
     for (let s = lm.from; s <= lm.to + 0.1; s += 4) {
