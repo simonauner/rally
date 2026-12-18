@@ -262,8 +262,6 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   yield GROUND;
   for (const m of buildFineEdge(stage, keep, floor, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE)) group.add(m);
   for (const m of buildTracks(stage, keep)) group.add(m);
-  const paved = buildPavedWays(stage, keep);
-  if (paved) group.add(paved);
   group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, floor, keep));
 
   group.add(buildOuter(stage, minX, maxX, minZ, maxZ, forest, keep));
@@ -946,6 +944,8 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
   group.add(buildRibbons(stage, ringY, keep));
   const gravel = buildGravelWays(stage, ringY, keep);
   if (gravel) group.add(gravel);
+  const paved = buildPavedWays(stage, ringY, keep);
+  if (paved) group.add(paved);
   const looks = edgeLooks(winter);
   const m = new THREE.Matrix4();
   const tc = new THREE.Color();
@@ -968,9 +968,9 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
 
 /** The roads on the map and the streams, as lines of points with a width and a colour. */
 const ribbons = (stage: Stage) => [
-  ...stage.streams.flatMap((r) => (r.course ? [] : [-1, 1].map((side) => ({ points: streamCourse(stage, r, side), width: 9, color: waterColor(stage), water: 1, lines: false, way: -1 })))),
-  ...stage.courses.map(({ points }) => ({ points, width: 9, color: waterColor(stage), water: 1, lines: false, way: -1 })),
-  ...stage.ways.map(({ points, width, surface }, n) => ({ points, width, color: COLORS[surface]!, water: 0, lines: surface === 'asphalt' && width / 2 >= LANE + 0.3, way: n })),
+  ...stage.streams.flatMap((r) => (r.course ? [] : [-1, 1].map((side) => ({ points: streamCourse(stage, r, side), width: 9, color: waterColor(stage), water: 1, way: -1 })))),
+  ...stage.courses.map(({ points }) => ({ points, width: 9, color: waterColor(stage), water: 1, way: -1 })),
+  ...stage.ways.map(({ points, width, surface }, n) => ({ points, width, color: COLORS[surface]!, water: 0, way: n })),
 ];
 
 /**
@@ -1073,14 +1073,12 @@ function buildRibbons(stage: Stage, ringY: (x: number, z: number) => number | nu
   const idx: number[] = [];
   const c = new THREE.Color();
   const verge = new THREE.Color(stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE);
-  const paint = new THREE.Color(LINE_COLOR);
   for (const sp of ribbons(stage)) {
     c.setHex(sp.color);
     /** The previous row's first vertex, or -1 where the ribbon breaks. */
     let prev = -1;
-    let walked = 0;
     const p = sp.points;
-    for (let i = 0; i + 1 < p.length; walked += Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z), i++) {
+    for (let i = 0; i + 1 < p.length; i++) {
       const len = Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z);
       const n = Math.max(1, Math.ceil(len / 2));
       const dx = (p[i + 1]!.x - p[i]!.x) / len;
@@ -1119,28 +1117,6 @@ function buildRibbons(stage: Stage, ringY: (x: number, z: number) => number | nu
         // A stream's real course bends tighter than the ribbon is wide.
         if (prev >= 0) for (let k = 0; k < 4; k++) idx.push(...facingUp(positions, [prev + k, prev + 1 + k, v + k]), ...facingUp(positions, [v + k, prev + 1 + k, v + 1 + k]));
         prev = v;
-        // A marked road keeps its lines beyond the corridor (buildPavedWays draws them inside), dashed as there: each dash
-        // starts where the distance along the road enters one, since the last sample.
-        if (sp.lines && hit.d > STAGE_CORRIDOR - 2 && k > 0) {
-          const at = walked + (len * (k - 1)) / n;
-          const dash = (off: number, [on, gap]: readonly [number, number], w: number) => {
-            for (let a = Math.ceil(at / (on + gap)) * (on + gap); a < at + len / n; a += on + gap) {
-              const [bx, bz] = [p[i]!.x + dx * (a - walked), p[i]!.z + dz * (a - walked)];
-              const v0 = positions.length / 3;
-              for (const [o, l] of [[off - w / 2, 0], [off + w / 2, 0], [off + w / 2, on], [off - w / 2, on]] as const) {
-                const [qx, qz] = [bx + dz * o + dx * l, bz - dx * o + dz * l];
-                const ys = stage.wayProfile(sp.way);
-                const f = (a - walked) / len;
-                positions.push(qx, profile(ys, i, f) + 0.1, qz);
-                colors.push(paint.r, paint.g, paint.b);
-                water.push(0);
-              }
-              idx.push(...facingUp(positions, [v0, v0 + 1, v0 + 2]), ...facingUp(positions, [v0, v0 + 2, v0 + 3]));
-            }
-          };
-          dash(0, CENTRE_DASH, LINE_WIDTH[0]);
-          for (const side of [-1, 1]) dash(side * LANE, EDGE_DASH, LINE_WIDTH[1]);
-        }
       }
     }
   }
@@ -1464,11 +1440,11 @@ const JUNCTION_GRAVEL = 1;
 const JUNCTION_OVERLAP = 0.8;
 
 /**
- * The paved crossing roads inside the corridor, on top of the ground with straight edges, and where the road is wide
+ * The paved crossing roads, on top of the ground with straight edges and a frayed gravel edge, and where the road is wide
  * enough for a shoulder its lines: a dashed centre line through the junction, and dashed edge lines a lane out from it,
- * broken at the stage's mouth. Beyond the corridor buildRibbons carries them on.
+ * broken at the stage's mouth. Beyond the corridor on over buildRibbons' ribbons, as far as the ring reaches.
  */
-function buildPavedWays(stage: Stage, keep: (s: number) => boolean): THREE.Mesh | null {
+function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | null, keep: (s: number) => boolean): THREE.Mesh | null {
   if (stage.def.winter) return null;
   const positions: number[] = [];
   const colors: number[] = [];
@@ -1480,8 +1456,11 @@ function buildPavedWays(stage: Stage, keep: (s: number) => boolean): THREE.Mesh 
   const asphalt = new THREE.Color(COLORS.asphalt!);
   const edgeGravel = new THREE.Color(COLORS.gravel!);
   const paint = new THREE.Color(LINE_COLOR);
-  // On whichever ground is highest within a metre, as the ribbons beyond, so the grid's triangles don't poke through.
-  const y = (x: number, z: number) => Math.max(...[[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].map(([a, b]) => stage.heightAt(x + a!, z + b!))) + 0.04;
+  // Inside the corridor on whichever ground is highest within a metre, so the grid's triangles don't poke through; from
+  // a little inside it at least the ribbon's height (buildRibbons), which lies level across. Set per sample along the road.
+  let road = -Infinity;
+  let inside = true;
+  const y = (x: number, z: number) => Math.max(road, inside ? Math.max(...[[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].map(([a, b]) => stage.heightAt(x + a!, z + b!))) + 0.04 : -Infinity);
   const quad = (pts: [number, number][], col: THREE.Color, lift: number, water: number) => {
     const v = positions.length / 3;
     for (const [x, z] of pts) {
@@ -1500,6 +1479,7 @@ function buildPavedWays(stage: Stage, keep: (s: number) => boolean): THREE.Mesh 
     const hw = sp.width / 2;
     const across = Math.max(2, Math.ceil(sp.width / 1.5));
     const edges = hw >= LANE + 0.3;
+    const ys = stage.wayProfile(n);
     let walked = 0, prev = -1, prevA = -1;
     const p = sp.points;
     // A road running on through the junction runs across the stage. A side road stops at the stage's edge, each vertex
@@ -1526,10 +1506,12 @@ function buildPavedWays(stage: Stage, keep: (s: number) => boolean): THREE.Mesh 
         const [x, z] = [p[i]!.x + dx * t, p[i]!.z + dz * t];
         const hit = stage.project(x, z);
         const s = walked + t;
-        if (hit.d > STAGE_CORRIDOR - 2 || !keep(hit.s)) {
+        if (!keep(hit.s) || (hit.d >= STAGE_CORRIDOR && ringY(x, z) === null)) {
           prev = prevA = -1;
           continue;
         }
+        road = hit.d > STAGE_CORRIDOR - 4 ? profile(ys, i, t / len) + 0.08 : -Infinity;
+        inside = hit.d < STAGE_CORRIDOR;
         // The road across, left to right: the gravel edge, a little wider, under the asphalt.
         const offs = Array.from({ length: across + 1 }, (_, k) => hw - (2 * hw * k) / across);
         const strip = (at: number[], col: THREE.Color, lift: number, edge: boolean, last: number) => {
