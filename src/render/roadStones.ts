@@ -25,6 +25,8 @@ export class RoadStones {
   private colors: Float32Array;
   /** Index of the first stone at or past each whole metre along the stage. */
   private firstAt: Int32Array;
+  /** The first stone shown now, so the buffers go up only when the stretch changes. */
+  private shownFrom = -1;
 
   constructor(stage: Stage) {
     const r = rng(53);
@@ -89,6 +91,8 @@ export class RoadStones {
     const clamp = (s: number) => Math.max(0, Math.min(this.firstAt.length - 1, Math.floor(s)));
     const first = this.firstAt[clamp(along - BEHIND)]!;
     const n = Math.min(this.firstAt[clamp(along + AHEAD)]! - first, this.mesh.instanceMatrix.count);
+    if (first === this.shownFrom && n === this.mesh.count) return;
+    this.shownFrom = first;
     (this.mesh.instanceMatrix.array as Float32Array).set(this.matrices.subarray(first * 16, (first + n) * 16));
     (this.mesh.instanceColor!.array as Float32Array).set(this.colors.subarray(first * 3, (first + n) * 3));
     this.mesh.count = n;
