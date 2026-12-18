@@ -237,7 +237,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
     mesh.update();
     headlights.update(car);
     mesh.setLamps(headlights.group.visible, car.lamps, braking);
-    dust.update(car, stage, dt);
+    dust.update(car, stage, dt, camera.position);
     precipitation?.update(dt, camera.position);
     // The engine sound fades in as the car approaches the camera and follows it from side to side.
     toCar.subVectors(car.pos, camera.position);

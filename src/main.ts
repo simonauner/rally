@@ -1280,7 +1280,7 @@ async function main() {
     carMesh.update();
     if (!blurBoxed) speedBlurBox(carMesh.group, carMesh.wheels);
     blurBoxed = true;
-    dust.update(car, stage, frameDt, carMesh);
+    dust.update(car, stage, frameDt, camera.position, carMesh);
     precipitation?.update(frameDt, camera.position);
     barrierMeshes.update();
     // The ghost waits at the start line before the start and disappears once you've finished.

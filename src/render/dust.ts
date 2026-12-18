@@ -171,8 +171,10 @@ export class Dust {
   private sheets: THREE.InstancedMesh;
   private clearSheets: THREE.InstancedMesh;
   private layers: THREE.InstancedMesh[];
-  /** Where the camera was at the last frame, to turn the sheets to it. */
+  /** Where the camera is, to turn the sheets to it. */
   private eye = new THREE.Vector3();
+  /** The layers with a particle alive in them; the others aren't drawn. */
+  private shown = new Set<THREE.InstancedMesh>();
   /** Per puff: how far it is eaten (0–1), a random seed for its shape, its radius and wetness. */
   private puffData = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
   /** The age at which each splatting clod landed; NaN while it flies. */
@@ -205,13 +207,14 @@ export class Dust {
     this.solid = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 0 : 1), new THREE.MeshToonMaterial({ color: 0xffffff }), MAX);
     this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 1 : 2), puffMaterial(this.puffData), MAX);
     this.sheets = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 1 : 2), puffMaterial(this.puffData, true), MAX);
-    this.sheets.onBeforeRender = (_renderer, _scene, camera) => void this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.clearSheets = new THREE.InstancedMesh(this.sheets.geometry, puffMaterial(this.puffData, true, true), MAX);
     this.layers = [this.solid, this.puffs, this.sheets, this.clearSheets];
     this.m.makeScale(0, 0, 0);
     for (const mesh of this.layers) {
       // The particles move across the whole stage; the mesh's own bounding sphere says nothing about where they are.
       mesh.frustumCulled = false;
+      // Every slot is drawn, alive or not, so an empty layer is hidden (simulate).
+      mesh.visible = false;
       for (let i = 0; i < MAX; i++) {
         mesh.setMatrixAt(i, this.m);
         mesh.setColorAt(i, this.c.setHex(0xffffff));
@@ -220,8 +223,9 @@ export class Dust {
     }
   }
 
-  /** `exhaust` gives the tailpipe outlet for the idle puffs (the car may have no visible pipe). */
-  update(car: Car, world: World, dt: number, exhaust?: { exhaustTip(out: THREE.Vector3): boolean }) {
+  /** `eye` is the camera's position; `exhaust` gives the tailpipe outlet for the idle puffs (the car may have no visible pipe). */
+  update(car: Car, world: World, dt: number, eye: THREE.Vector3, exhaust?: { exhaustTip(out: THREE.Vector3): boolean }) {
+    this.eye.copy(eye);
     this.emit(car, dt);
     if (exhaust) this.puff(car, exhaust, dt);
     this.simulate(car, world, dt);
@@ -325,6 +329,7 @@ export class Dust {
     this.fwd.set(0, 0, 1).applyQuaternion(car.quat);
     this.right.set(1, 0, 0).applyQuaternion(car.quat);
     this.up.set(0, 1, 0).applyQuaternion(car.quat);
+    this.shown.clear();
     for (let k = 0; k < MAX; k++) {
       const st = this.style[k]!;
       if (this.age[k]! >= st.life) continue;
@@ -384,8 +389,10 @@ export class Dust {
       }
       this.m.compose(this.v.set(this.pos[i]!, this.pos[i + 1]!, this.pos[i + 2]!), this.turn, this.s);
       mesh.setMatrixAt(k, this.m);
+      this.shown.add(mesh);
     }
-    for (const mesh of this.layers) mesh.instanceMatrix.needsUpdate = true;
+    // A hidden layer's matrices go up whole once it shows again.
+    for (const mesh of this.layers) mesh.instanceMatrix.needsUpdate = mesh.visible = this.shown.has(mesh);
     this.puffData.needsUpdate = true;
   }
 
