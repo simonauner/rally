@@ -1520,8 +1520,8 @@ export interface RealStagePart {
   /** Crossing forest roads, cut off 80 m from the stage. */
   spurs: { x: number; z: number }[][];
   /**
-   * The surface per road point from OpenStreetMap, 'a' asphalt and 'g' gravel, as own stages have it; all gravel (or snow) if absent.
-   * shortcut: only whole stages (fullStage) read it, as only Bockhammar has asphalt; parts and reversed stages need it too when another one does.
+   * The surface per road point from OpenStreetMap, 'a' asphalt and 'g' gravel, as own stages have it, from that point to the next;
+   * gravel (or snow) past its end or if absent.
    */
   surfaces?: string;
 }
@@ -1563,7 +1563,8 @@ function realStages(
       ...(season === 'winter' ? { winter: true } : season === 'autumn' ? { autumn: true } : {}),
       ...(light[i] ? { light: light[i] } : {}),
       credit: `${source}, del ${i + 1} av ${parts.length} · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${FOREST[part.name] ? FOREST_CREDIT : ''}`,
-      points: (onward ?? withRunout(a)).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
+      // Past the part's own points (the runout) the surface of its last one.
+      points: (onward ?? withRunout(a)).map(([x, z, y, width = 6], j) => ({ x, z, y, width, surface: surface === 'gravel' && part.surfaces?.[Math.min(j, a.length - 1)] === 'a' ? ('asphalt' as const) : surface })),
       spurs: partSpurs(part, surface),
       runout: FINISH_MARGIN + RUNOUT_EXTRA,
       ...(onward ? {} : { straightRunout: true }),
@@ -1625,7 +1626,10 @@ const ROYAL = 'i Royal Rally of Scandinavia';
 
 /** Värmskog in three parts (see real/varmskog.ts). The last part is run at dusk. */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply. 1.5.0: hand-drawn obstacles (real/hazards.ts) on Grinsbol.
-export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.6.0', '1.6.0') as [
+// Grinsbol 1.7.0: its start on S 668 is asphalt, so older records don't apply.
+export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.6.0', '1.6.0').map((def) =>
+  def.name === 'Grinsbol' ? { ...def, version: '1.7.0', recordsSince: '1.7.0' } : def,
+) as [
   StageDef,
   StageDef,
   StageDef,
@@ -1733,7 +1737,9 @@ function reversed(def: StageDef): StageDef {
     .slice(0, -RUNOUT_EXTRA / 20)
     .reverse()
     .map((p): [number, number, number, number] => [p.x, p.z, p.y, p.width]);
-  const surface = def.points[0]!.surface;
+  // Each point's surface reaches to the next, so backwards a point takes the one before it's.
+  const kept = def.points.slice(0, -RUNOUT_EXTRA / 20);
+  const surfaces = kept.map((_, m) => kept[Math.max(0, kept.length - 2 - m)]!.surface);
   // The raw road's length along the spline, start to end.
   const r = STAGE_LENGTHS[def.name]! + START_S + FINISH_MARGIN;
   // Past the old start the road goes on backwards along the previous part, which reaches the old start at b[k].
@@ -1755,7 +1761,7 @@ function reversed(def: StageDef): StageDef {
   return {
     ...def,
     name: `${def.name} baklänges`,
-    points: (back ?? withRunout(road)).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
+    points: (back ?? withRunout(road)).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: surfaces[Math.min(i, surfaces.length - 1)]! })),
     straightRunout: !back,
     ...(ground.length ? { ground } : {}),
     ...(def.landmarks ? { landmarks: def.landmarks.map((lm) => ({ ...lm, side: (lm.side === 0 ? 0 : -lm.side) as Landmark['side'], from: r - lm.to, to: r - lm.from })) } : {}),
@@ -1894,8 +1900,9 @@ export const TEST_TRACK: StageDef = (() => {
 
 /** The whole special stages: the long championships' stages, also under Fri körning and Enstaka lopp. */
 export const FULL_STAGES: StageDef[] = [
-  // 1.2.0: heights from Lantmäteriet's laser scan, as its parts. 1.3.0: Grinsbol's hand-drawn obstacles.
-  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.4.0', '1.4.0'),
+  // 1.2.0: heights from Lantmäteriet's laser scan, as its parts. 1.3.0: Grinsbol's hand-drawn obstacles. 1.5.0: Grinsbol's
+  // start on S 668 is asphalt.
+  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.5.0', '1.5.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false, '1.3.0', '1.3.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.

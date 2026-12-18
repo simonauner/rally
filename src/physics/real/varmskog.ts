@@ -273,6 +273,7 @@ export const VARMSKOG: RealStagePart[] = [
       [{ x: 289, z: -2094 }, { x: 309, z: -2106 }, { x: 316, z: -2113 }, { x: 329, z: -2128 }],
       [{ x: 171, z: -312 }, { x: 150, z: -313 }, { x: 128, z: -319 }, { x: 110, z: -324 }, { x: 93, z: -328 }],
     ],
+    surfaces: 'aaaaaaaa',
   },
   {
     name: 'Tollesrud',
