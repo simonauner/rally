@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { color, diffuseColor, float, fwidth, max, mix, mx_noise_float, positionWorld, reflectVector, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, color, diffuseColor, float, fwidth, max, mix, mx_noise_float, positionWorld, reflectVector, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BRIDGE_SPAN, DECK_EDGE, HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRIDOR, STREAM_STRAIGHT, type Crossing, type Prop, type Stage } from '../physics/stage';
 import { rng } from '../physics/rng';
+import { TREE_TOP } from '../physics/world';
 import { BALE_RADIUS, FENCE_POST, FENCE_SLAT } from '../physics/barriers';
 import { schlick, skyAt, sunDirection } from './lighting';
 import { sunColor, sunDisc } from './sunRays';
@@ -88,9 +89,26 @@ const MIRRORED_WINTER_TREES = vec3(0.025, 0.04, 0.035);
  * across a lake, which reaches to the horizon, the far shore is a thin dark line.
  */
 const TREELINE = 0.2;
-/** A lake's treeline: the forest on its far shore, about this tall (m), as high as it stands seen from across the water. */
-const SHORE_TREES = 18;
-const lakeTreeline = (shore: number) => Math.min(0.3, Math.max(0.03, SHORE_TREES / shore));
+/**
+ * A lake's treeline, per point of its water: as high as the trees behind it stand seen from there, looking away from
+ * the road, averaged over the view; low across open water or an open shore. Those are the corridor's trees and the
+ * forest beyond the corridor of other parts of the road (render/stage.ts), which grows none on a lake's own side: as
+ * tall as the laser data's tallest trees, most a little lower, or this tall (m) without data, out to EDGE_FOREST m from
+ * the road.
+ */
+const SHORE_TREES = 10;
+const EDGE_FOREST = 240;
+const LOW_TREELINE = 0.03;
+/**
+ * How far a lake's water sees trees (m), in how many directions across its view it looks for them, how far to either
+ * side (rad), and from how far back along the road (m) it is seen: by a driver looking ahead and out over it.
+ */
+const SHORE_SIGHT = 300;
+const SHORE_VIEWS = 6;
+const SHORE_SPREAD = 0.6;
+const SHORE_SEEN_FROM = 30;
+/** How far out from the road the lake band's columns lie (m) beyond its near edge: denser near, where trees are. */
+const LAKE_COLUMNS = [STAGE_CORRIDOR + 10, 80, 110, 150, 200, 270, 400];
 /** How far out from the road a lake's water reaches (m): to the edge of the outer terrain (render/stage.ts). */
 const LAKE_REACH = 1600;
 /** How much the fog hides the mirrored trees, as if they stood 100 m away. */
@@ -123,17 +141,14 @@ function frost(): THREE.Node<'float'> {
  */
 class WaterMaterial extends THREE.MeshToonNodeMaterial {
   private readonly frost: THREE.Node<'float'> | null;
-  /** The mirrored treeline's height, per material, so lakes of every size share one shader. */
-  private readonly treeline: THREE.UniformNode<'float', number>;
 
   constructor(
     params: THREE.MeshToonMaterialParameters,
     private readonly water: THREE.Node<'float'>,
     ice: boolean,
-    treeline: number,
+    private readonly treeline: THREE.Node<'float'>,
   ) {
     super(params);
-    this.treeline = uniform(treeline);
     this.frost = ice ? frost().mul(water) : null;
   }
 
@@ -148,7 +163,7 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
   }
 
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
-    // shortcut: the treeline is made up and the same all round; a planar mirror shows the real trees but draws the scene twice.
+    // shortcut: the treeline is made up and the same all round each point; a planar mirror shows the real trees but draws the scene twice.
     // Each ripple tilts the mirror a little: up and down more than to the sides, so what it shows breaks into streaks
     // across the view, the treeline's edge frays, and the sun's glints stretch into a path. A calm sheet of ice shows
     // everything whole.
@@ -185,7 +200,7 @@ export const facingUp = (v: number[], [a, b, c]: [number, number, number]): [num
   (v[3 * b + 2]! - v[3 * a + 2]!) * (v[3 * c]! - v[3 * a]!) > (v[3 * b]! - v[3 * a]!) * (v[3 * c + 2]! - v[3 * a + 2]!) ? [a, b, c] : [a, c, b];
 
 /** The material of a mesh with water, frozen in winter. */
-export const waterMaterial = (stage: Stage, params: THREE.MeshToonMaterialParameters, water: THREE.Node<'float'> = float(1), treeline = TREELINE) =>
+export const waterMaterial = (stage: Stage, params: THREE.MeshToonMaterialParameters, water: THREE.Node<'float'> = float(1), treeline: THREE.Node<'float'> = float(TREELINE)) =>
   new WaterMaterial(params, water, !!stage.def.winter, treeline);
 
 /**
@@ -266,38 +281,68 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     // At the lake's level by the road, rising to its real surface beyond the corridor.
     const y = stage.lakeLevel.get(lm)!;
     const out = Math.max(y, stage.lakeSurface.get(lm)! + 0.05);
-    // How far out its far shore lies, where the ground rises above the water across from the road: the median along it.
-    const shores: number[] = [];
-    for (let s = lm.from; s <= lm.to; s += 20) {
-      let off = STAGE_CORRIDOR + 10;
-      while (off < LAKE_REACH) {
-        const p = beside(s, lm.side * off);
-        if (stage.sceneryHeightAt(p.x, p.z) > out + 0.3) break;
-        off += 15;
+    const lakeMat = waterMaterial(stage, { color: waterColor(stage), side: THREE.DoubleSide }, float(1), attribute('treeline', 'float'));
+    // The trees round the lake, as tops (x, z, height of the top above the water): the corridor's trunks, and the
+    // forest beyond the corridor on a 10 m grid where it grows thick.
+    const ends = [lm.from, lm.to].map((s) => beside(s, lm.side * 150));
+    const [minX, maxX] = [Math.min(...ends.map((p) => p.x)) - 2 * SHORE_SIGHT, Math.max(...ends.map((p) => p.x)) + 2 * SHORE_SIGHT];
+    const [minZ, maxZ] = [Math.min(...ends.map((p) => p.z)) - 2 * SHORE_SIGHT, Math.max(...ends.map((p) => p.z)) + 2 * SHORE_SIGHT];
+    const tops: [number, number, number][] = [];
+    for (const t of stage.trunks)
+      if (!t.hidden && t.top === undefined && t.x > minX && t.x < maxX && t.z > minZ && t.z < maxZ) tops.push([t.x, t.z, t.y + TREE_TOP * (t.tall ?? t.scale) - out]);
+    for (let x = minX; x < maxX; x += 10)
+      for (let z = minZ; z < maxZ; z += 10) {
+        const hit = stage.roadAt(x, z, EDGE_FOREST);
+        if (hit.d < STAGE_CORRIDOR || hit.d > EDGE_FOREST) continue;
+        const k = Math.min(stage.xs.length - 1, Math.max(0, Math.round(hit.s)));
+        const { edge, area } = stage.outerHeight(x, z, k, hit.d);
+        if (area || !stage.wooded(edge.s, edge.side, hit.d - STAGE_CORRIDOR) || stage.clearAt(x, z) || stage.forestAt(x, z, k, hit.d) < 0.35) continue;
+        tops.push([x, z, stage.sceneryHeightAt(x, z) - out + 0.85 * (stage.treeHeightAt(x, z, k) ?? SHORE_TREES)]);
       }
-      shores.push(off);
-    }
-    shores.sort((a, b) => a - b);
-    const lakeMat = waterMaterial(stage, { color: waterColor(stage), side: THREE.DoubleSide }, float(1), lakeTreeline(shores[shores.length >> 1] ?? LAKE_REACH));
+    // From (x, z), the way a driver sees it from (vx, vz) and SHORE_SPREAD to either side: the highest tree in each
+    // direction, averaged over the view. Only trees across the water count, further out from the road (along (nx, nz)
+    // from (rx, rz)) than the point itself: not those on the near shore or across the road.
+    const treelineAt = (x: number, z: number, vx: number, vz: number, rx: number, rz: number, nx: number, nz: number) => {
+      const out = (x - rx) * nx + (z - rz) * nz;
+      const len = Math.hypot(x - vx, z - vz);
+      const [ax, az] = [(x - vx) / len, (z - vz) / len];
+      const views = new Array<number>(SHORE_VIEWS).fill(0);
+      for (const [tx, tz, top] of tops) {
+        const [dx, dz] = [tx - x, tz - z];
+        const d = Math.hypot(dx, dz);
+        const ahead = dx * ax + dz * az;
+        if (d < 1 || d > SHORE_SIGHT || ahead < d * Math.cos(SHORE_SPREAD) || (tx - rx) * nx + (tz - rz) * nz < out + 5) continue;
+        const view = Math.min(SHORE_VIEWS - 1, Math.floor(((Math.atan2(dx * az - dz * ax, ahead) / SHORE_SPREAD + 1) / 2) * SHORE_VIEWS));
+        views[view] = Math.max(views[view]!, top / d);
+      }
+      return Math.min(0.3, Math.max(LOW_TREELINE, views.reduce((a, b) => a + b, 0) / SHORE_VIEWS));
+    };
     const v: number[] = [];
+    const lines: number[] = [];
     const idx: number[] = [];
+    const row = LAKE_COLUMNS.length + 2;
     for (let s = lm.from; s <= lm.to + 0.1; s += 4) {
       if (!keep(s)) continue;
-      for (const [off, h] of [[hwAt(s) + 5, y], [STAGE_CORRIDOR + 10, out], [LAKE_REACH, out]] as const) {
+      const seen = stage.poseAt(Math.max(0, s - SHORE_SEEN_FROM));
+      const road = stage.poseAt(s);
+      const [nx, nz] = [Math.cos(road.heading) * lm.side, -Math.sin(road.heading) * lm.side];
+      for (const [off, h] of [[hwAt(s) + 5, y], ...LAKE_COLUMNS.map((c) => [c, out]), [LAKE_REACH, out]] as const) {
         const p = beside(s, lm.side * off);
         v.push(p.x, h, p.z);
+        lines.push(treelineAt(p.x, p.z, seen.x, seen.z, road.x, road.z, nx, nz));
       }
       const n = v.length / 3;
-      // Between this row of three and the last, a quad per column: last row's a, b and this row's c, d.
-      if (n >= 6 && keep(s - 4))
-        for (const col of [0, 1]) {
-          const [a, b, c, d] = [n - 6 + col, n - 5 + col, n - 3 + col, n - 2 + col];
+      // Between this row and the last, a quad per column: last row's a, b and this row's c, d.
+      if (n >= 2 * row && keep(s - 4))
+        for (let col = 0; col < row - 1; col++) {
+          const [a, b, c, d] = [n - 2 * row + col, n - 2 * row + col + 1, n - row + col, n - row + col + 1];
           idx.push(a, c, b, b, c, d);
         }
     }
     if (!idx.length) continue;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    geo.setAttribute('treeline', new THREE.Float32BufferAttribute(lines, 1));
     // On the inside of a bend the band's outer edge folds back over itself, and the folded triangles would show their
     // back face, which lights black. Wound to face up, the folds are just more water at the same level.
     for (let i = 0; i < idx.length; i += 3) {
