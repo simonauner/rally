@@ -442,13 +442,13 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   };
   /** The time of day: the stage's if known, else the player's last pick; the player can always pick another. */
   let light: Light = stageLight ?? garageLight;
-  /** The car's lamps are on in the dark. */
+  /** The car's lamps are on in the dark; in daylight only dark (Headlights.off), so picking a light compiles nothing. */
   const lamps = () => {
     const dark = LIGHTS[light].headlights;
-    headlights.group.visible = dark;
+    if (!dark) headlights.off();
     glow.strength.value = LIGHTS[light].bloom;
     if (car && mesh) {
-      headlights.update(car);
+      if (dark) headlights.update(car);
       mesh.setLamps(dark, car.lamps, false);
     }
   };
@@ -537,7 +537,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       live -= dt;
       for (let i = Math.round(dt * 240); i > 0; i--) step(car, stands);
       mesh.update();
-      headlights.update(car);
+      if (LIGHTS[light].headlights) headlights.update(car);
     }
     if (healing > 0 && mesh) {
       healing -= dt;
