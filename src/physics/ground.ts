@@ -32,17 +32,8 @@ const HANDOVER = 25;
 /** Whether real/ground.ts has the part's ground. */
 export const hasGround = (part: string) => part in GROUND_FILES;
 
-/** The parts' ground loaded so far, by part. */
-const loaded = new Map<string, GroundData>();
-
-/** Loads the ground of these parts (each stage's file once), so a Stage built afterwards stands on it. */
-export async function loadGround(parts: GroundPart[] | undefined): Promise<void> {
-  await Promise.all(
-    (parts ?? []).map(async ({ part, data }) => {
-      if (!data && !loaded.has(part)) loaded.set(part, (await GROUND_FILES[part]!()).GROUND[part]!);
-    }),
-  );
-}
+/** The parts' ground loaded so far, by part; loadGround.ts fills it. */
+export const loadedGround = new Map<string, GroundData>();
 
 /** A point on a stream's course, and the water's level there. */
 export interface StreamPoint {
@@ -57,7 +48,7 @@ export interface StreamPoint {
  */
 export const streamsOf = (parts: GroundPart[]): { part: GroundPart; points: StreamPoint[] }[] =>
   parts.flatMap((part) =>
-    ((part.data ?? loaded.get(part.part))?.streams ?? []).map((c) => ({
+    ((part.data ?? loadedGround.get(part.part))?.streams ?? []).map((c) => ({
       part,
       points: Array.from({ length: c.length / 3 }, (_, i) => ({ x: c[3 * i]! + part.x, z: c[3 * i + 1]! + part.z, y: c[3 * i + 2]! + part.y })),
     })),
@@ -164,7 +155,7 @@ export function lakesOf(parts: GroundPart[]): Lake[] | null {
   if (!parts.length || parts.some((p) => p.data && !p.data.lakes)) return null;
   const out: Lake[] = [];
   for (const part of parts)
-    for (const l of (part.data ?? loaded.get(part.part))?.lakes ?? [])
+    for (const l of (part.data ?? loadedGround.get(part.part))?.lakes ?? [])
       if (!out.some((o) => o.id === l.id))
         out.push(new Lake(l.id, l.y + part.y, l.rings.map((r) => Array.from({ length: r.length / 2 }, (_, i) => ({ x: r[2 * i]! + part.x, z: r[2 * i + 1]! + part.z })))));
   return out;
@@ -279,7 +270,7 @@ function blendAt(grids: { p: GroundPart; grid: Grid }[], x: number, z: number, s
  */
 export function groundOf(parts: GroundPart[]): (x: number, z: number, d: number, s: number) => number | null {
   const data = parts.flatMap((p) => {
-    const g = p.data ?? loaded.get(p.part);
+    const g = p.data ?? loadedGround.get(p.part);
     return g ? [{ p, g }] : [];
   });
   const near = data.map(({ p, g }) => ({ p, grid: new Grid(p, g.near, GROUND_CELL) }));
@@ -305,7 +296,7 @@ export interface FineGround {
  */
 export function fineGroundOf(parts: GroundPart[]): FineGround | null {
   const grids = parts.flatMap((p) => {
-    const fine = (p.data ?? loaded.get(p.part))?.fine;
+    const fine = (p.data ?? loadedGround.get(p.part))?.fine;
     return fine ? [{ p, grid: new Grid(p, fine, GROUND_FINE_CELL, Math.round(1 / GROUND_FINE_UNIT)) }] : [];
   });
   if (!grids.length) return null;

@@ -24,7 +24,7 @@ import { ProfileDriver, RunoutDriver } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
 import { BRAKE_AMBIENT, Car, KEY_SPIN_LIMIT, LOOSE_CASTER } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
-import { loadGround } from './physics/ground';
+import { loadGround } from './physics/loadGround';
 import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
 import { pickStage, stagePreviewHtml, stageTitle, unlockedStageCount, WREATH } from './stageMenu';
 import { showToast } from './toast';

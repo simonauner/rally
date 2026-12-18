@@ -6,7 +6,8 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { Vector3 } from 'three';
 import { RunoutDriver } from '../src/physics/autopilot';
-import { groundOf, loadGround } from '../src/physics/ground';
+import { groundOf } from '../src/physics/ground';
+import { loadGround } from '../src/physics/loadGround';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 import { bestTyre, DECK_EDGE, FINISH_MARGIN, FULL_STAGES, STAGE_CORRIDOR, START_S, Stage, STAGES, STREAM_STRAIGHT, type StageDef } from '../src/physics/stage';
 import { TYRE_GRIP, TYRE_NAMES, type SurfaceId } from '../src/physics/surfaces';

@@ -16,7 +16,8 @@ import { World } from '../src/physics/world';
 import { carSpecs, FlatWorld, score } from '../src/physics/specs';
 import { SURFACES, TYRE_SURFACES, type SurfaceId, type TyreType } from '../src/physics/surfaces';
 import { recordValid } from '../src/records';
-import { Lake, loadGround } from '../src/physics/ground';
+import { Lake } from '../src/physics/ground';
+import { loadGround } from '../src/physics/loadGround';
 import { DT, idle, makeCar, run } from './sim';
 
 /** Takes the trees off a stage, for a test of something else at the road's edge; posts and rails stay. */
