@@ -822,8 +822,10 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
   }
   /** Height beyond (or, sunk, inside) the corridor at (x, z), `d` m from road sample k; also the area there, and whether trees grow. */
   const roadEdge = offRoadDistance(stage);
+  const bed = roadBed(stage);
   const heightOut = (x: number, z: number, k: number, d: number) => {
-    const { y, edge, area: a } = stage.outerHeight(x, z, k, d);
+    const { y: raw, edge, area: a } = stage.outerHeight(x, z, k, d);
+    const y = Math.min(raw, bed(x, z));
     return { y, a, wooded: !a && stage.wooded(edge.s, edge.side, d - STAGE_CORRIDOR) && !stage.clearAt(x, z) && roadEdge(x, z) > 3 };
   };
   const index = new Int32Array((nx + 1) * (nz + 1)).fill(-1);
@@ -964,10 +966,44 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
 
 /** The roads on the map and the streams, as lines of points with a width and a colour. */
 const ribbons = (stage: Stage) => [
-  ...stage.streams.flatMap((r) => (r.course ? [] : [-1, 1].map((side) => ({ points: streamCourse(stage, r, side), width: 9, color: waterColor(stage), water: 1 })))),
-  ...stage.courses.map(({ points }) => ({ points, width: 9, color: waterColor(stage), water: 1 })),
-  ...stage.ways.map(({ points, width, surface }) => ({ points, width, color: COLORS[surface]!, water: 0, lines: surface === 'asphalt' && width / 2 >= LANE + 0.3 })),
+  ...stage.streams.flatMap((r) => (r.course ? [] : [-1, 1].map((side) => ({ points: streamCourse(stage, r, side), width: 9, color: waterColor(stage), water: 1, lines: false, way: -1 })))),
+  ...stage.courses.map(({ points }) => ({ points, width: 9, color: waterColor(stage), water: 1, lines: false, way: -1 })),
+  ...stage.ways.map(({ points, width, surface }, n) => ({ points, width, color: COLORS[surface]!, water: 0, lines: surface === 'asphalt' && width / 2 >= LANE + 0.3, way: n })),
 ];
+
+/**
+ * How high the coarse ground may lie at (x, z) beside the map's roads: under each road's height (Stage.wayProfile) over its
+ * ribbon and a ring cell beyond, so no triangle of the ring pokes through the road, then rising 1:1 as the side of a
+ * cutting. Infinity away from them.
+ */
+function roadBed(stage: Stage): (x: number, z: number) => number {
+  const CELL = 40;
+  const cells = new Map<string, { x: number; z: number; y: number; flat: number }[]>();
+  stage.ways.forEach((w, n) => {
+    const ys = stage.wayProfile(n);
+    const flat = w.width / 2 + 1.3 + RING_STEP;
+    w.points.forEach((p, i) => {
+      const key = `${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)}`;
+      let list = cells.get(key);
+      if (!list) cells.set(key, (list = []));
+      list.push({ x: p.x, z: p.z, y: ys[i]! - BED_SINK, flat });
+    });
+  });
+  return (x, z) => {
+    let cap = Infinity;
+    const [ci, cj] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    for (let i = ci - 1; i <= ci + 1; i++) {
+      for (let j = cj - 1; j <= cj + 1; j++) {
+        for (const p of cells.get(`${i},${j}`) ?? []) cap = Math.min(cap, p.y + Math.max(0, Math.hypot(x - p.x, z - p.z) - p.flat));
+      }
+    }
+    return cap;
+  };
+}
+/** A way's road height `f` of the way from its point i to the next. */
+const profile = (ys: Float32Array, i: number, f: number) => ys[Math.min(i, ys.length - 1)]! + ((ys[Math.min(i + 1, ys.length - 1)]! - ys[Math.min(i, ys.length - 1)]!) * f);
+/** How far (m) the ground beside a map road beyond the corridor lies under the road at most. */
+const BED_SINK = 0.2;
 
 /**
  * Where a stream without a real course runs beyond the corridor on one side of the road (1 left, -1 right), as far as
@@ -1065,8 +1101,14 @@ function buildRibbons(stage: Stage, ringY: (x: number, z: number) => number | nu
           const gz = z - dx * off;
           return Math.max(ringY(gx, gz) ?? -Infinity, stage.sceneryHeightAt(gx, gz));
         };
+        // A map road lies level across at its own height along (the ring is sunk under it, roadBed), its verges sloping
+        // down to the ground where that lies lower.
+        const roadY = sp.way >= 0 ? profile(stage.wayProfile(sp.way), i, k / n) : null;
         row.forEach(([off, lift, col], n) => {
-          const y = Math.max(ground(off), ...[row[n - 1], row[n + 1]].filter((o) => o).map((o) => ground((off + o![0]) / 2)));
+          const y =
+            roadY !== null
+              ? col === verge ? Math.min(roadY, ringY(x + dz * off, z - dx * off) ?? stage.sceneryHeightAt(x + dz * off, z - dx * off)) : roadY
+              : Math.max(ground(off), ...[row[n - 1], row[n + 1]].filter((o) => o).map((o) => ground((off + o![0]) / 2)));
           positions.push(x + dz * off, y + 0.08 + lift, z - dx * off);
           colors.push(col.r, col.g, col.b);
           water.push(col === c ? sp.water : 0);
@@ -1077,7 +1119,7 @@ function buildRibbons(stage: Stage, ringY: (x: number, z: number) => number | nu
         prev = v;
         // A marked road keeps its lines beyond the corridor (buildPavedWays draws them inside), dashed as there: each dash
         // starts where the distance along the road enters one, since the last sample.
-        if ('lines' in sp && sp.lines && hit.d > STAGE_CORRIDOR - 2 && k > 0) {
+        if (sp.lines && hit.d > STAGE_CORRIDOR - 2 && k > 0) {
           const at = walked + (len * (k - 1)) / n;
           const dash = (off: number, [on, gap]: readonly [number, number], w: number) => {
             for (let a = Math.ceil(at / (on + gap)) * (on + gap); a < at + len / n; a += on + gap) {
@@ -1085,9 +1127,9 @@ function buildRibbons(stage: Stage, ringY: (x: number, z: number) => number | nu
               const v0 = positions.length / 3;
               for (const [o, l] of [[off - w / 2, 0], [off + w / 2, 0], [off + w / 2, on], [off - w / 2, on]] as const) {
                 const [qx, qz] = [bx + dz * o + dx * l, bz - dx * o + dz * l];
-                // Over the ribbon, which lies on the highest ground across it within a few metres.
-                const gy = [-2, 0, 2].map((e) => Math.max(ringY(qx + dz * e, qz - dx * e) ?? -Infinity, stage.sceneryHeightAt(qx + dz * e, qz - dx * e)));
-                positions.push(qx, Math.max(...gy) + 0.1, qz);
+                const ys = stage.wayProfile(sp.way);
+                const f = (a - walked) / len;
+                positions.push(qx, profile(ys, i, f) + 0.1, qz);
                 colors.push(paint.r, paint.g, paint.b);
                 water.push(0);
               }

@@ -495,7 +495,7 @@ export class Stage extends World {
   readonly wayThrough: boolean[];
   /** The ways' segments that withWays looks at (those not along the stage, near it): start, direction, way; and by cell. */
   private readonly segs: { ax: Float64Array; az: Float64Array; ex: Float64Array; ez: Float64Array; way: Int32Array; at: Int32Array };
-  /** Each way's road height at its points (wayHeight), worked out when first needed. */
+  /** Each way's road height at its points (wayProfile), worked out when first needed. */
   private readonly wayYs: Float32Array[] = [];
   private profiling = false;
   private readonly segGrid = new Map<number, number[]>();
@@ -1556,16 +1556,25 @@ export class Stage extends World {
     return h;
   }
 
-  /** A way's road height at wayAt: the ground under its middle, averaged over WAY_BED_SMOOTH m either way along it. */
-  private wayHeight(w: number, wayAt: number): number {
+  /**
+   * A way's road height at each of its points: the ground under its middle (the coarse scenery's beyond the corridor),
+   * averaged over WAY_BED_SMOOTH m either way along it, as a built road is level across and smooth along.
+   */
+  wayProfile(w: number): Float32Array {
     let ys = this.wayYs[w];
     if (!ys) {
       const P = this.ways[w]!.points;
       this.profiling = true;
-      const raw = Float32Array.from(P, (p) => this.heightAt(p.x, p.z));
+      const raw = Float32Array.from(P, (p) => this.sceneryHeightAt(p.x, p.z));
       this.profiling = false;
       ys = this.wayYs[w] = mean(raw, Math.round(WAY_BED_SMOOTH / WAY_STEP));
     }
+    return ys;
+  }
+
+  /** A way's road height at wayAt (wayProfile between its points). */
+  private wayHeight(w: number, wayAt: number): number {
+    const ys = this.wayProfile(w);
     const i = Math.min(ys.length - 2, Math.max(0, Math.floor(wayAt)));
     return ys[i]! + (ys[i + 1]! - ys[i]!) * Math.min(1, wayAt - i);
   }
