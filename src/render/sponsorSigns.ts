@@ -1,6 +1,6 @@
 /**
- * Sponsor boards beside the road at a start or finish line: low boards on legs, angled towards the arriving car,
- * and a tall L-shaped sign on each side. Graphics only, no collision, like the gantry.
+ * Sponsor boards beside the road at a start or finish line and along the runout: boards of a few formats on legs,
+ * angled towards the arriving car, and a tall L-shaped sign on each side. Graphics only, no collision, like the gantry.
  */
 
 import * as THREE from 'three/webgpu';
@@ -22,11 +22,22 @@ export const SPONSORS: Sponsor[] = [
   { name: 'STJÄRNAN', fg: '#1a3e9a', bg: '#f0c419' },
 ];
 
-/** Where the low boards stand along the road, in metres from the finish line. */
-export const FINISH_BOARDS = [-22, -16, -10, -4, 5, 11];
+/** Board formats: width, height and lower edge above the ground (m), and the legs' thickness. */
+const FORMATS = {
+  low: { w: 3.2, h: 1, y: 0.3, leg: 0.08 },
+  long: { w: 6, h: 0.8, y: 0.25, leg: 0.08 },
+  poster: { w: 2.2, h: 1.5, y: 1.1, leg: 0.1 },
+};
+type Board = [at: number, format: keyof typeof FORMATS];
+
+/** Where the boards stand along the road, in metres from the finish line: low ones at the line, then the runout. */
+export const FINISH_BOARDS: Board[] = [
+  ...[-22, -16, -10, -4, 5, 11].map((at): Board => [at, 'low']),
+  [24, 'long'], [36, 'poster'], [50, 'low'], [66, 'poster'], [80, 'long'], [95, 'poster'],
+  [112, 'low'], [130, 'poster'], [148, 'long'], [168, 'poster'], [190, 'low'],
+];
 /** At the start they stand before the line, from the road's beginning (20 m back) past the waiting car (8 m back). */
-export const START_BOARDS = [-18, -12, -6];
-const BOARD = { w: 3.2, h: 1, y: 0.3 };
+export const START_BOARDS: Board[] = [[-18, 'low'], [-12, 'low'], [-6, 'low']];
 const TALL_AT = 2.5;
 /** Clear space from the road edge to a sign's nearest end (m). The trees start 7 m out. */
 const CLEAR = 2;
@@ -35,12 +46,12 @@ const TURN = 0.6;
 const PX_PER_M = 160;
 
 /** The signs around the line at `line` m along the road, low boards at `boards` m from it; the tall ones if `tall`. */
-export function buildSponsorSigns(stage: Stage, line: number, boards: number[], tall: boolean): THREE.Group {
+export function buildSponsorSigns(stage: Stage, line: number, boards: Board[], tall: boolean): THREE.Group {
   const group = new THREE.Group();
   const sponsors = SPONSORS;
   const faces = new Map<string, THREE.Material[]>();
   const legMat = new THREE.MeshToonMaterial({ color: 0x2b2b2b });
-  const legGeo = new THREE.BoxGeometry(0.08, 1, 0.08);
+  const legGeo = new THREE.BoxGeometry(1, 1, 1);
 
   /** A thin box with the sponsor's name on its front (+z); the other sides are in its background colour. */
   const panel = (sp: Sponsor, w: number, h: number) => {
@@ -71,18 +82,21 @@ export function buildSponsorSigns(stage: Stage, line: number, boards: number[], 
 
   let n = 0;
   for (const side of [1, -1]) {
-    for (const at of boards) {
+    for (const [at, format] of boards) {
+      const f = FORMATS[format];
       const s = line + at;
+      if (s > stage.length - 5) continue; // a stage with a shorter runout
       const hw = stage.project(stage.poseAt(s).x, stage.poseAt(s).z).width / 2;
-      const g = stand(s, side * (hw + CLEAR + (BOARD.w / 2) * Math.cos(TURN)));
+      const g = stand(s, side * (hw + CLEAR + (f.w / 2) * Math.cos(TURN)));
       if (!g) continue;
-      const board = panel(sponsors[n++ % sponsors.length]!, BOARD.w, BOARD.h);
-      board.position.y = BOARD.y + BOARD.h / 2;
+      const board = panel(sponsors[n++ % sponsors.length]!, f.w, f.h);
+      board.position.y = f.y + f.h / 2;
       g.add(board);
-      for (const k of [-1, 1]) {
-        // The legs reach below the ground, so a board on a slope never floats.
+      for (const k of f.w > 4 ? [-1, 0, 1] : [-1, 1]) {
+        // The legs reach 0.6 m below the ground, so a board on a slope never floats, and 0.1 m up its back.
         const leg = new THREE.Mesh(legGeo, legMat);
-        leg.position.set(k * (BOARD.w / 2 - 0.2), BOARD.y - 0.4, -0.04);
+        leg.scale.set(f.leg, f.y + 0.7, f.leg);
+        leg.position.set(k * (f.w / 2 - 0.2), (f.y - 0.5) / 2, -0.03 - f.leg / 2);
         g.add(leg);
       }
     }
