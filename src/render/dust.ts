@@ -24,7 +24,7 @@ interface DustStyle {
   gravity: number;
   drag: number;
   lift: number;
-  /** Drawn see-through (water, wet grit) instead of solid. */
+  /** A `sheet` drawn see-through (water) instead of solid. */
   clear?: boolean;
   /** Drawn as a lumpy toon-lit puff that noise eats away over its life, instead of shrinking. */
   puff?: boolean;
@@ -164,10 +164,9 @@ function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false, clear
 
 /** Dust, splashes and smoke from the wheels. Pure graphics, doesn't affect the physics. */
 export class Dust {
-  /** Every layer: balls solid and see-through, puffs, and sheets solid and see-through; each particle shows in the one its style picks. */
+  /** Every layer: solid balls, puffs, and sheets solid and see-through; each particle shows in the one its style picks. */
   readonly mesh = new THREE.Group();
   private solid: THREE.InstancedMesh;
-  private clear: THREE.InstancedMesh;
   private puffs: THREE.InstancedMesh;
   private sheets: THREE.InstancedMesh;
   private clearSheets: THREE.InstancedMesh;
@@ -203,19 +202,12 @@ export class Dust {
   private up = new THREE.Vector3();
 
   constructor() {
-    const geo = new THREE.IcosahedronGeometry(1, lite ? 0 : 1);
-    this.solid = new THREE.InstancedMesh(geo, new THREE.MeshToonMaterial({ color: 0xffffff }), MAX);
-    // No depth writes: the instances aren't sorted, so a near one drawn first would hide those behind it. Not toon: the toon
-    // outline (render/outline.ts) is an opaque hull behind each mesh and would show through.
-    const haze = new THREE.MeshLambertNodeMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
-    // Thickest where the ball faces the camera and gone at its rim, so the puffs blend into a haze instead of bubbles.
-    haze.opacityNode = normalView.z.max(0).mul(0.7);
-    this.clear = new THREE.InstancedMesh(geo, haze, MAX);
+    this.solid = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 0 : 1), new THREE.MeshToonMaterial({ color: 0xffffff }), MAX);
     this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 1 : 2), puffMaterial(this.puffData), MAX);
     this.sheets = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 1 : 2), puffMaterial(this.puffData, true), MAX);
     this.sheets.onBeforeRender = (_renderer, _scene, camera) => void this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.clearSheets = new THREE.InstancedMesh(this.sheets.geometry, puffMaterial(this.puffData, true, true), MAX);
-    this.layers = [this.solid, this.clear, this.puffs, this.sheets, this.clearSheets];
+    this.layers = [this.solid, this.puffs, this.sheets, this.clearSheets];
     this.m.makeScale(0, 0, 0);
     for (const mesh of this.layers) {
       // The particles move across the whole stage; the mesh's own bounding sphere says nothing about where they are.
@@ -424,6 +416,6 @@ export class Dust {
   }
 
   private layer(st: DustStyle) {
-    return st.sheet ? (st.clear ? this.clearSheets : this.sheets) : st.puff ? this.puffs : st.clear ? this.clear : this.solid;
+    return st.sheet ? (st.clear ? this.clearSheets : this.sheets) : st.puff ? this.puffs : this.solid;
   }
 }
