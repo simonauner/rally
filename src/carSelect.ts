@@ -502,6 +502,16 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       glow.dispose();
       turntable.geometry.dispose();
       turntable.material.dispose();
+      sun.shadow.dispose();
+      // The room is made for this showroom alone; its sponsor boards have textures of their own.
+      room?.group.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.geometry.dispose();
+        for (const m of [o.material].flat() as THREE.MeshLambertMaterial[]) {
+          m.map?.dispose();
+          m.dispose();
+        }
+      });
       for (const b of built.values()) b.mesh.dispose();
       if (mesh && ![...built.values()].some((b) => b.mesh === mesh)) mesh.dispose();
       built.clear();
