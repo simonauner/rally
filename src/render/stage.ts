@@ -1485,13 +1485,21 @@ const lambert = () => BRDF_Lambert({ diffuseColor: diffuseColor.rgb }) as unknow
  * Toon lighting by the surface's own normal, as on everything else, times how much more or less sun the bumped normal
  * catches than the flat one: flat ground keeps its tone, and the relief is lit as it lies, softly, and only where the
  * sun reaches (lightColor carries the shadow). The ratio is held back when the sun is low and the ground flat to it.
+ * The headlights, glancing along the road, light only the larger relief (`lampNormal`): the stones and small lumps,
+ * tilted far against so low a light, would break the beam into blocks of light and dark.
  */
 class GroundLighting extends THREE.LightingModel {
+  constructor(private readonly lampNormal: THREE.Node<'vec3'> | null) {
+    super();
+  }
+
   override direct(data: THREE.LightingModelDirectInput) {
     const toLight = data.lightDirection as THREE.Node<'vec3'>;
+    const sun = (data.lightNode as unknown as { light?: THREE.Light }).light instanceof THREE.DirectionalLight;
+    const normal = sun || !this.lampNormal ? normalView : this.lampNormal;
     const flat = normalViewGeometry.dot(toLight);
     const band = mix(0.7, 1, smoothstep(0.38, 0.42, flat));
-    const relief = normalView.dot(toLight).sub(flat).div(flat.max(0.3)).add(1).clamp(0.2, 1.8);
+    const relief = normal.dot(toLight).sub(flat).div(flat.max(0.3)).add(1).clamp(0.2, 1.8);
     const light = (data.lightColor as THREE.Node<'vec3'>).mul(band.mul(relief));
     (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(light.mul(lambert()));
   }
@@ -1539,13 +1547,15 @@ class FineEdgeMaterial extends WetMaterial {
    */
   private belowNode?: THREE.Node<'float'>;
   private glossNode?: THREE.Node<'float'>;
+  /** The relief without the stones, grains and small lumps, which the headlights light (GroundLighting). */
+  private lampHeightNode?: THREE.Node<'float'>;
 
   override setupNormal(): THREE.Node {
     return this.heightNode ? bumped(normalView, this.heightNode) : super.setupNormal();
   }
 
   override setupLightingModel(): THREE.LightingModel {
-    return new GroundLighting();
+    return new GroundLighting(this.lampHeightNode ? bumped(normalViewGeometry, this.lampHeightNode) : null);
   }
 
   /**
@@ -1605,12 +1615,15 @@ class FineEdgeMaterial extends WetMaterial {
 
   /**
    * How deep water stands over a road whose surface is `surface` m high: 0.8 at `level`, the deep middle `deep` m below.
-   * In rain and thaw the water lies flat over the hollows, so the relief is cut off at that level.
+   * In rain and thaw the water lies flat over the hollows, so the relief is cut off at that level. `lit` is the
+   * surface without its stones and small lumps, for the headlights.
    */
-  private pond(surface: THREE.Node<'float'>, level: THREE.Node<'float'>, deep: THREE.Node<'float'>, tracked: THREE.Node<'float'>) {
+  private pond(surface: THREE.Node<'float'>, lit: THREE.Node<'float'>, level: THREE.Node<'float'>, deep: THREE.Node<'float'>, tracked: THREE.Node<'float'>) {
     this.belowNode = level.sub(surface).mul(float(0.15).div(deep)).add(0.8);
-    const wet = surface.max(mix(-1, level, wetness));
-    this.heightNode = wet.mul(tracked).mul(this.offRoad().oneMinus()).mul(smoothstep(70, 25, positionView.length()));
+    const water = mix(-1, level, wetness);
+    const onRoad = tracked.mul(this.offRoad().oneMinus()).mul(smoothstep(70, 25, positionView.length()));
+    this.heightNode = surface.max(water).mul(onRoad);
+    this.lampHeightNode = lit.max(water).mul(onRoad);
     // Less of the sky reaches down into the tracks and hollows: their light from the sky (the only light in rain, and
     // in the trees' shade) is darker, under the water's mirror, which setupOutput lays on top.
     this.aoNode = this.heightNode.mul(2).add(1).clamp(0.65, 1);
@@ -1632,7 +1645,10 @@ class FineEdgeMaterial extends WetMaterial {
     // The wheels pack two smooth tracks and push the loose stuff out of them, into a ridge between and along the edges.
     const packed = smoothstep(0.3, 0.62, this.fromTrack().add(mx_noise_float(p.mul(1.1).add(2.7)).mul(0.1))).oneMinus();
     const ridge = smoothstep(0.12, 0.4, this.fromPair()).oneMinus();
-    const lumps = mx_noise_float(p.mul(1.1).add(5.3)).mul(0.09).add(mx_noise_float(p.mul(3.7).add(1.9)).mul(0.03));
+    // Swells about a metre long, and smaller lumps on them. So low a light as the headlights shows only the swells, and
+    // those lower, or it would break the beam up into stripes.
+    const swells = mx_noise_float(p.mul(1.1).add(5.3)).mul(0.09);
+    const lumps = swells.add(mx_noise_float(p.mul(3.7).add(1.9)).mul(0.03));
     const sheen = mx_noise_float(vec2(lane.x.mul(6), lane.y.mul(0.12)).add(4.1)).mul(0.5).add(0.9);
     if (this.winter) {
       const ragged = edge.add(mx_noise_float(p.mul(0.8)).mul(0.25)).add(mx_noise_float(p.mul(2.7)).mul(0.12));
@@ -1651,7 +1667,8 @@ class FineEdgeMaterial extends WetMaterial {
       // and the clods off the bank standing up. In thaw the slush and water stand in the lowest stretches of the ruts.
       const snowy = lane.z.sub(1).clamp(0, 1);
       const surface = packed.mul(-0.05).add(ridge.mul(0.04)).add(lumps.mul(0.4)).add(clodTops.mul(0.04)).add(loose.mul(0.02)).mul(snowy);
-      this.pond(surface, float(SNOW_POND_LEVEL), float(0.03), snowy);
+      const lit = packed.mul(-0.05).add(ridge.mul(0.04)).add(swells.mul(0.15)).add(clodTops.mul(0.04)).add(loose.mul(0.02)).mul(snowy);
+      this.pond(surface, lit, float(SNOW_POND_LEVEL), float(0.03), snowy);
       this.glossNode = packed.mul(mix(0.25, 0.8, wetness)).mul(sheen).mul(snowy).mul(this.offRoad().oneMinus());
       const tracked = mix(1, 0.95, packed.mul(snowy));
       const road = vertexColor().rgb.mul(tracked).mul(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.04).add(1));
@@ -1684,7 +1701,8 @@ class FineEdgeMaterial extends WetMaterial {
     const paving = packed.mul(-0.015).add(lumps.mul(0.08)).add(fine.g.mul(0.0003));
     // In rain only the tallest stones stand above the ponds. The shallow asphalt ruts' water is deep at a few millimetres.
     const surface = lumps.add(ruts).add(pebbles).mul(gravel).add(paving.mul(asphalt));
-    this.pond(surface, mix(POND_LEVEL, ASPHALT_POND_LEVEL, asphalt), mix(0.019, 0.004, asphalt), gravel.add(asphalt));
+    const lit = swells.mul(0.35).add(ruts).mul(gravel).add(packed.mul(-0.015).add(swells.mul(0.03)).mul(asphalt));
+    this.pond(surface, lit, mix(POND_LEVEL, ASPHALT_POND_LEVEL, asphalt), mix(0.019, 0.004, asphalt), gravel.add(asphalt));
     // The packed tracks are smooth and shine wet, broken by their grit; the loose gravel only a little, between its stones.
     // Wet asphalt shines all over, most in the tracks the tyres have polished.
     const gravelGloss = mix(0.12, 0.9, packed).mul(coarse.g.mul(loose).add(fine.g.mul(0.6)).oneMinus().max(0)).mul(gravel);
