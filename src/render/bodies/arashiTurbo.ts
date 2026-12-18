@@ -18,6 +18,8 @@ export const arashiTurbo: BodyShape = {
   archY: -0.207,
   archR: [0.365, 0.355],
   doorSeams: [-0.555, -1.48],
+  fenderSponsorZ: 1.4, // in front of it the flank turns round the nose
+  fenderTop: [[0.7, 0.348], [1.5, 0.236]], // the bonnet's shut line, measured on the model
   tailY: [0.19, 0.34], // the red lens of each lamp
   tailX: 0.305,
   tailOuterX: 0.8,
