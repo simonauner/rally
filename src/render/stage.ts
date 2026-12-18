@@ -915,7 +915,10 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
         const thick = 0.8 + r() * 0.8;
         const h = stage.treeHeightAt(x, z, k);
         const tall = h === null ? thick : Math.max(0.4, (h / EDGE_TOP) * (0.7 + r() * 0.35));
-        tile.push({ x, y: heightOut(x, z, k, d).y - 0.4, z, scale: Math.min(thick, tall), tall, color, kind });
+        const ground = heightOut(x, z, k, d);
+        // Not out on a lake, whose water reaches its real surface beyond the corridor (render/landmarks.ts).
+        if (ground.a?.lm.kind === 'lake' && ground.y < stage.lakeSurface.get(ground.a.lm)! + 0.3) continue;
+        tile.push({ x, y: ground.y - 0.4, z, scale: Math.min(thick, tall), tall, color, kind });
       }
     }
   }
