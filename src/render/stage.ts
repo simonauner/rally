@@ -944,6 +944,8 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
     return Number.isNaN(y) ? null : y;
   };
   group.add(buildRibbons(stage, ringY, keep));
+  const gravel = buildGravelWays(stage, ringY, keep);
+  if (gravel) group.add(gravel);
   const looks = edgeLooks(winter);
   const m = new THREE.Matrix4();
   const tc = new THREE.Color();
@@ -1584,6 +1586,93 @@ function buildPavedWays(stage: Stage, keep: (s: number) => boolean): THREE.Mesh 
   return mesh;
 }
 
+/**
+ * The gravel roads on the map off the route, inside the corridor and on over buildRibbons' ribbons beyond it, as the
+ * stage's own gravel (FineEdgeMaterial): wheel tracks, stones and a loose edge, frayed out into the ground beside them.
+ * Broken where they meet the stage's road.
+ */
+function buildGravelWays(stage: Stage, ringY: (x: number, z: number) => number | null, keep: (s: number) => boolean): THREE.Mesh | null {
+  if (stage.def.winter) return null;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const sides: number[] = [];
+  const edges: number[] = [];
+  const frays: number[] = [];
+  const lanes: number[] = [];
+  const wet: number[] = [];
+  const idx: number[] = [];
+  const verge = stage.def.autumn ? AUTUMN_VERGE : VERGE;
+  const side = new THREE.Color(verge);
+  const c = new THREE.Color();
+  // On whichever ground is highest within a metre, as buildPavedWays, so the grid's triangles don't poke through.
+  const y = (x: number, z: number) => Math.max(...[[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].map(([a, b]) => stage.heightAt(x + a!, z + b!))) + 0.04;
+  /** How far (m) (x, z) lies outside the stage's road; behind the start and past the finish there is none. */
+  const outside = (x: number, z: number) => {
+    const h = stage.project(x, z);
+    return h.s <= 0 || h.s >= stage.xs.length - 1 ? Infinity : h.d - h.width / 2;
+  };
+  stage.ways.forEach((sp, n) => {
+    if (sp.surface !== 'gravel') return;
+    const hw = sp.width / 2;
+    const ys = stage.wayProfile(n);
+    // Across, left to right: from the frayed rim over the verge to the road's edge, then the road every 1.5 m at most.
+    const m = Math.max(2, Math.ceil(sp.width / 1.5));
+    const offs = [hw + PAVED_EDGE, hw + PAVED_EDGE / 2, ...Array.from({ length: m + 1 }, (_, k) => hw - (2 * hw * k) / m), -hw - PAVED_EDGE / 2, -hw - PAVED_EDGE];
+    let prev = -1;
+    let walked = 0;
+    const p = sp.points;
+    for (let i = 0; i + 1 < p.length; walked += Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z), i++) {
+      const len = Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z);
+      if (len < 0.01) continue;
+      const [dx, dz] = [(p[i + 1]!.x - p[i]!.x) / len, (p[i + 1]!.z - p[i]!.z) / len];
+      for (let t = 0; t < len; t += 1) {
+        const [x, z] = [p[i]!.x + dx * t, p[i]!.z + dz * t];
+        const hit = stage.project(x, z);
+        // Not on the stage's own road, where the route runs along this one or crosses it, nor past the ring.
+        if (!keep(hit.s) || outside(x, z) < 0 || (hit.d >= STAGE_CORRIDOR && ringY(x, z) === null)) {
+          prev = -1;
+          continue;
+        }
+        // Each vertex on the stage's road is pushed out along this one, away from the stage, to over its loose edge.
+        const dir = outside(x + dx, z + dz) > outside(x, z) ? 1 : -1;
+        // From a little inside the corridor at least the ribbon's height (buildRibbons), which lies level across.
+        const road = hit.d > STAGE_CORRIDOR - 4 ? profile(ys, i, t / len) + 0.08 : -Infinity;
+        const row = positions.length / 3;
+        for (const off of offs) {
+          let [vx, vz] = [x + dz * off, z - dx * off];
+          for (let k = 0; k < 80 && outside(vx, vz) < -JUNCTION_OVERLAP; k++) [vx, vz] = [vx + dx * dir * 0.25, vz + dz * dir * 0.25];
+          positions.push(vx, Math.max(road, hit.d < STAGE_CORRIDOR ? y(vx, vz) : -Infinity) + 0.03, vz);
+          c.setHex(COLORS.gravel!).multiplyScalar(0.93 + cellNoise(Math.round(walked + t), Math.round(off)) * 0.14);
+          colors.push(c.r, c.g, c.b);
+          sides.push(side.r, side.g, side.b);
+          edges.push(Math.abs(off) - hw);
+          frays.push(Math.max(0, Math.abs(off) - hw) / PAVED_EDGE);
+          // Across from the middle and along, for the wheel tracks and the grader's streaks, on gravel (FineEdgeMaterial).
+          lanes.push(off, walked + t, 1);
+          wet.push(Math.abs(off) < hw ? ROAD_WATER : 0);
+        }
+        if (prev >= 0) for (let k = 0; k + 1 < offs.length; k++) idx.push(...facingUp(positions, [prev + k, row + k, prev + k + 1]), ...facingUp(positions, [prev + k + 1, row + k, row + k + 1]));
+        prev = row;
+      }
+    }
+  });
+  if (!idx.length) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute('side', new THREE.Float32BufferAttribute(sides, 3));
+  geo.setAttribute('edge', new THREE.Float32BufferAttribute(edges, 1));
+  // The verge is the same colour either side of the lip, which here is how far out across it toward its frayed rim.
+  geo.setAttribute('lip', new THREE.Float32BufferAttribute(frays, 1));
+  geo.setAttribute('lane', new THREE.Float32BufferAttribute(lanes, 3));
+  geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, Object.assign(new FineEdgeMaterial(verge, false, true), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 /** How much water stands in the wheel tracks and on the road between them (the `wet` attribute). */
 const TRACK_WATER = 0.85;
 const ROAD_WATER = 0.55;
@@ -1799,16 +1888,22 @@ class PavedMaterial extends WetMaterial {
  * On a winter road the snowbank starts there instead, its face in blue shadow, with loose snow and lumps on the road.
  */
 class FineEdgeMaterial extends WetMaterial {
+  /** `frayed`: a road off the stage (buildGravelWays), whose verge ends ragged where `lip` (0 to 1 across it) reaches its rim. */
   constructor(
     private readonly verge: number,
     private readonly winter: boolean,
+    private readonly frayed = false,
   ) {
     super(!winter);
+    if (!frayed) return;
+    const q = positionWorld.xz;
+    this.alphaTestNode = float(0.5);
+    this.opacityNode = step(attribute('lip', 'float'), mx_noise_float(q.mul(0.9).add(7.3)).mul(0.25).add(mx_noise_float(q.mul(4)).mul(0.12)).add(0.6));
   }
 
   /** The verge's colour (and with it the season) is baked into the shader, and three.js would otherwise reuse another season's. */
   override customProgramCacheKey(): string {
-    return `${super.customProgramCacheKey()}${this.verge}`;
+    return `${super.customProgramCacheKey()}${this.verge}${this.frayed}`;
   }
 
   private offRoadNode?: THREE.Node<'float'>;
