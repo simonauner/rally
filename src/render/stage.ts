@@ -1649,6 +1649,91 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
         prev = row;
       }
     }
+    // Where it runs onto the stage's road, the cars turning off it either way have worn its tracks round into the stage's.
+    let last: [number, number, number] | null = null;
+    let joins = 0;
+    walked = 0;
+    for (let i = 0; i + 1 < p.length; walked += Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z), i++) {
+      const len = Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z);
+      if (len < 0.01) continue;
+      const [dx, dz] = [(p[i + 1]!.x - p[i]!.x) / len, (p[i + 1]!.z - p[i]!.z) / len];
+      for (let t = 0; t < len; t += 1) {
+        const [x, z] = [p[i]!.x + dx * t, p[i]!.z + dz * t];
+        const out = outside(x, z);
+        if (last && last[2] > 0 !== out > 0) {
+          const [from, into] = out > 0 ? [[x, z], last] : [last, [x, z]];
+          turnTracks(from[0]!, from[1]!, into[0]!, into[1]!, rng(n * 7919 + joins++ * 131 + 5));
+        }
+        last = [x, z, out];
+      }
+    }
+    /**
+     * From the road's tracks 2.5 m out from (ox, oz), heading in to (ix, iz) on the stage's road, a pair of tracks
+     * curving into the stage's each way: drawn only near each track and with ragged edges and ends (`lip`), over both roads.
+     */
+    function turnTracks(ox: number, oz: number, ix: number, iz: number, r: () => number) {
+      r();
+      r();
+      const ul = Math.hypot(ix - ox, iz - oz);
+      const [ux, uz] = [(ix - ox) / ul, (iz - oz) / ul];
+      const { s: s0, width } = stage.project(ix, iz);
+      const h0 = stage.poseAt(s0).heading;
+      // Not where the stage runs along it, nor where it forks off at a slant.
+      if (along(s0) || Math.abs(ux * Math.sin(h0) + uz * Math.cos(h0)) > 0.8 || !keep(s0)) return;
+      // Its one pair of tracks lies in its middle (unpavedLaneMiddle is 0 on a road this narrow); 2.5 m back, fading in.
+      const [x0, z0] = [ox - ux * 2.5, oz - uz * 2.5];
+      for (const dir of [-1, 1]) {
+        const s1 = s0 + dir * (width / 2 + 4 + r() * 6);
+        if (s1 <= 0 || s1 >= stage.xs.length - 1 || !keep(s1) || stage.surfaces[Math.round(s1)] !== sp.surface) continue;
+        const q = stage.poseAt(s1);
+        const [gx, gz] = [Math.sin(q.heading) * dir, Math.cos(q.heading) * dir];
+        // Into the pair the stage's traffic that way drives in, as FineEdgeMaterial draws it.
+        const pair = TRACK_DRIFT.reduce((sum, [a, f, ph]) => sum + a * Math.sin(s1 * f + ph), 0) - dir * unpavedLaneMiddle(stage.project(q.x, q.z).width / 2);
+        const [x3, z3] = [q.x + Math.cos(q.heading) * pair, q.z - Math.sin(q.heading) * pair];
+        const k = Math.hypot(x3 - x0, z3 - z0) * (0.35 + r() * 0.25);
+        const bez = (u: number, a: number, b: number, c: number, d: number) => (1 - u) ** 3 * a + 3 * (1 - u) ** 2 * u * b + 3 * (1 - u) * u * u * c + u ** 3 * d;
+        // On past the join, along the stage's pair, to fade out there.
+        const pts: [number, number][] = [];
+        for (let u = 0; u <= 1.0001; u += 0.02) pts.push([bez(u, x0, x0 + ux * k, x3 - gx * k, x3), bez(u, z0, z0 + uz * k, z3 - gz * k, z3)]);
+        for (let e = 0.7; e <= 3.5; e += 0.7) pts.push([x3 + gx * e, z3 + gz * e]);
+        const dist = [0];
+        for (let j = 1; j < pts.length; j++) dist.push(dist[j - 1]! + Math.hypot(pts[j]![0] - pts[j - 1]![0], pts[j]![1] - pts[j - 1]![1]));
+        const total = dist[dist.length - 1]!;
+        const [wob, wf, wp] = [0.1 + r() * 0.15, 0.3 + r() * 0.3, r() * 6];
+        const lift = dir > 0 ? 0.04 : 0.05;
+        let prevRow = -1;
+        let next = 0;
+        for (let j = 0; j < pts.length; j++) {
+          if (dist[j]! < next && j < pts.length - 1) continue;
+          next = dist[j]! + 0.7;
+          const a = dist[j]!;
+          const [px, pz] = pts[j]!;
+          const [nx, nz] = pts[Math.min(j + 1, pts.length - 1)]!;
+          const [bx, bz] = pts[Math.max(j - 1, 0)]!;
+          const tl = Math.hypot(nx - bx, nz - bz) || 1;
+          const [lx, lz] = [(nz - bz) / tl, -(nx - bx) / tl];
+          // A little uneven: the pair wanders off the curve in its middle.
+          const w = wob * Math.sin(a * wf + wp) * Math.sin((Math.PI * a) / total);
+          const fade = Math.max(0, 1 - a / 2.5, 1 - (total - a) / 3.5) * 2;
+          const row = positions.length / 3;
+          for (const off of [-1.5, -TRACK_MID, 0, TRACK_MID, 1.5]) {
+            const [vx, vz] = [px + lx * (off + w), pz + lz * (off + w)];
+            const near = stage.withWays(stage.project(vx, vz), vx, vz, false);
+            positions.push(vx, y(vx, vz) + lift, vz);
+            c.setHex(COLORS[sp.surface]!).multiplyScalar(0.93 + cellNoise(Math.round(a), Math.round(off)) * 0.14);
+            colors.push(c.r, c.g, c.b);
+            sides.push(side.r, side.g, side.b);
+            edges.push(-3);
+            // Within about half a metre of each track's middle, and only a little over the roads' edges at the corner.
+            frays.push((Math.abs(Math.abs(off) - TRACK_MID) - 0.3) / 0.4 + fade + Math.max(0, near.d - near.width / 2 - 0.3) * 2);
+            lanes.push(off + TRACK_DRIFT.reduce((sum, [am, f, ph]) => sum + am * Math.sin(a * f + ph), 0), a, winter ? 2 : 1);
+            wet.push(ROAD_WATER);
+          }
+          if (prevRow >= 0) for (let m = 0; m < 4; m++) idx.push(...facingUp(positions, [prevRow + m, row + m, prevRow + m + 1]), ...facingUp(positions, [prevRow + m + 1, row + m, row + m + 1]));
+          prevRow = row;
+        }
+      }
+    }
   });
   if (!idx.length) return null;
   const geo = new THREE.BufferGeometry();
