@@ -304,7 +304,9 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
     },
     dispose() {
       this.stop();
+      // The outline pass's render targets and its listeners on the materials go with its own dispose, not the pipeline's.
       pipeline.dispose();
+      outlinePass.dispose();
       scene.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         o.geometry.dispose();

@@ -495,7 +495,13 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       menu.removeEventListener('pointerdown', down);
       menu.removeEventListener('pointermove', move);
       menu.removeEventListener('pointerup', up);
+      // The pipeline frees only its own material: the passes' render targets, and the listeners the outline pass hangs on
+      // every material it outlines (which would keep it alive with them), go with their own dispose.
       pipeline.dispose();
+      outlinePass.dispose();
+      glow.dispose();
+      turntable.geometry.dispose();
+      turntable.material.dispose();
       for (const b of built.values()) b.mesh.dispose();
       if (mesh && ![...built.values()].some((b) => b.mesh === mesh)) mesh.dispose();
       built.clear();
