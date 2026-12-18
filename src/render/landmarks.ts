@@ -111,6 +111,9 @@ const SHORE_SEEN_FROM = 30;
 const LAKE_COLUMNS = [STAGE_CORRIDOR + 10, 80, 110, 150, 200, 270, 400];
 /** How far out from the road a lake's water reaches (m): to the edge of the outer terrain (render/stage.ts). */
 const LAKE_REACH = 1600;
+/** How long a map lake's triangles are at most (m) where they lie within LAKE_FINE_NEAR m of the road. */
+const LAKE_FINE = 40;
+const LAKE_FINE_NEAR = 600;
 /** How much the fog hides the mirrored trees, as if they stood 100 m away. */
 const treeHaze = uniform(0).onRenderUpdate(({ scene }) => {
   const fog = scene?.fog as THREE.Fog | null | undefined;
@@ -274,35 +277,27 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     return { x: p.x + Math.cos(p.heading) * off, z: p.z - Math.sin(p.heading) * off, heading: p.heading };
   };
 
-  // Lakes: a band of water along the road out to the horizon, as far as the lake bed is dug (the outer terrain); the
-  // terrain above the water hides the edge.
-  for (const lm of stage.landmarks) {
-    if (lm.kind !== 'lake') continue;
-    // At the lake's level by the road, rising to its real surface beyond the corridor.
-    const y = stage.lakeLevel.get(lm)!;
-    const out = Math.max(y, stage.lakeSurface.get(lm)! + 0.05);
-    const lakeMat = waterMaterial(stage, { color: waterColor(stage), side: THREE.DoubleSide }, float(1), attribute('treeline', 'float'));
-    // The trees round the lake, as tops (x, z, height of the top above the water): the corridor's trunks, and the
-    // forest beyond the corridor on a 10 m grid where it grows thick.
-    const ends = [lm.from, lm.to].map((s) => beside(s, lm.side * 150));
-    const [minX, maxX] = [Math.min(...ends.map((p) => p.x)) - 2 * SHORE_SIGHT, Math.max(...ends.map((p) => p.x)) + 2 * SHORE_SIGHT];
-    const [minZ, maxZ] = [Math.min(...ends.map((p) => p.z)) - 2 * SHORE_SIGHT, Math.max(...ends.map((p) => p.z)) + 2 * SHORE_SIGHT];
+  /**
+   * The trees round water at `level` within the box, as tops (x, z, height of the top above the water): the corridor's
+   * trunks, and the forest beyond the corridor on a 10 m grid where it grows thick. Gives the tree line seen across the
+   * water from a point on it: from (x, z), the way a driver sees it from (vx, vz) and SHORE_SPREAD to either side, the
+   * highest tree in each direction, averaged over the view. Only trees across the water count, further out from the
+   * road (along (nx, nz) from (rx, rz)) than the point itself: not those on the near shore or across the road.
+   */
+  const shoreView = (minX: number, maxX: number, minZ: number, maxZ: number, level: number) => {
     const tops: [number, number, number][] = [];
     for (const t of stage.trunks)
-      if (!t.hidden && t.top === undefined && t.x > minX && t.x < maxX && t.z > minZ && t.z < maxZ) tops.push([t.x, t.z, t.y + TREE_TOP * (t.tall ?? t.scale) - out]);
+      if (!t.hidden && t.top === undefined && t.x > minX && t.x < maxX && t.z > minZ && t.z < maxZ) tops.push([t.x, t.z, t.y + TREE_TOP * (t.tall ?? t.scale) - level]);
     for (let x = minX; x < maxX; x += 10)
       for (let z = minZ; z < maxZ; z += 10) {
         const hit = stage.roadAt(x, z, EDGE_FOREST);
         if (hit.d < STAGE_CORRIDOR || hit.d > EDGE_FOREST) continue;
         const k = Math.min(stage.xs.length - 1, Math.max(0, Math.round(hit.s)));
         const { edge, area } = stage.outerHeight(x, z, k, hit.d);
-        if (area || !stage.wooded(edge.s, edge.side, hit.d - STAGE_CORRIDOR) || stage.clearAt(x, z) || stage.forestAt(x, z, k, hit.d) < 0.35) continue;
-        tops.push([x, z, stage.sceneryHeightAt(x, z) - out + 0.85 * (stage.treeHeightAt(x, z, k) ?? SHORE_TREES)]);
+        if (area || !stage.wooded(edge.s, edge.side, hit.d - STAGE_CORRIDOR) || stage.clearAt(x, z) || (stage.lakeAt(x, z) && stage.waterAt(x, z) !== null) || stage.forestAt(x, z, k, hit.d) < 0.35) continue;
+        tops.push([x, z, stage.sceneryHeightAt(x, z) - level + 0.85 * (stage.treeHeightAt(x, z, k) ?? SHORE_TREES)]);
       }
-    // From (x, z), the way a driver sees it from (vx, vz) and SHORE_SPREAD to either side: the highest tree in each
-    // direction, averaged over the view. Only trees across the water count, further out from the road (along (nx, nz)
-    // from (rx, rz)) than the point itself: not those on the near shore or across the road.
-    const treelineAt = (x: number, z: number, vx: number, vz: number, rx: number, rz: number, nx: number, nz: number) => {
+    return (x: number, z: number, vx: number, vz: number, rx: number, rz: number, nx: number, nz: number) => {
       const out = (x - rx) * nx + (z - rz) * nz;
       const len = Math.hypot(x - vx, z - vz);
       const [ax, az] = [(x - vx) / len, (z - vz) / len];
@@ -317,6 +312,90 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
       }
       return Math.min(0.3, Math.max(LOW_TREELINE, views.reduce((a, b) => a + b, 0) / SHORE_VIEWS));
     };
+  };
+  const lakeMat = () => waterMaterial(stage, { color: waterColor(stage), side: THREE.DoubleSide }, float(1), attribute('treeline', 'float'));
+
+  // Map lakes: the water inside the shoreline at the lake's level, the bed dug below it (physics/stage.ts). Near the
+  // road the triangles are split to LAKE_FINE m so the tree line mirrored in the water follows the shore.
+  for (const lake of stage.lakes ?? []) {
+    const ring = lake.rings[0]!;
+    const reach = (x: number, z: number) => {
+      const { s, d, side } = stage.project(x, z, LAKE_FINE_NEAR);
+      return { s, d, side };
+    };
+    if (!ring.some((p, i) => i % 2 === 0 && (({ s, d }) => d < LAKE_FINE_NEAR && keep(s))(reach(p.x, p.z)))) continue;
+    const flat = (r: { x: number; z: number }[]) => r.slice(0, -1).map((p) => new THREE.Vector2(p.x, p.z));
+    const contour = flat(ring);
+    const holes = lake.rings.slice(1).map(flat);
+    const pts = [contour, ...holes].flat().map((p) => [p.x, p.y] as [number, number]);
+    const halves = new Map<number, number>();
+    const half = (a: number, b: number) => {
+      const key = Math.min(a, b) * 1e7 + Math.max(a, b);
+      let m = halves.get(key);
+      if (m === undefined) halves.set(key, (m = pts.push([(pts[a]![0] + pts[b]![0]) / 2, (pts[a]![1] + pts[b]![1]) / 2]) - 1));
+      return m;
+    };
+    const tris: number[] = [];
+    const split = (a: number, b: number, c: number) => {
+      const len = (i: number, j: number) => Math.hypot(pts[i]![0] - pts[j]![0], pts[i]![1] - pts[j]![1]);
+      const [ab, bc, ca] = [len(a, b), len(b, c), len(c, a)];
+      const top = Math.max(ab, bc, ca);
+      if (top <= LAKE_FINE || reach((pts[a]![0] + pts[b]![0] + pts[c]![0]) / 3, (pts[a]![1] + pts[b]![1] + pts[c]![1]) / 3).d >= LAKE_FINE_NEAR) return void tris.push(a, b, c);
+      if (top === ab) [split(a, half(a, b), c), split(half(a, b), b, c)];
+      else if (top === bc) [split(a, b, half(b, c)), split(a, half(b, c), c)];
+      else [split(a, b, half(c, a)), split(half(c, a), b, c)];
+    };
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(contour, holes)) split(a!, b!, c!);
+    // The tree line where the water is near the road; out beyond, the lowest.
+    const near = pts.map(([x, z]) => reach(x, z));
+    const seenPts = pts.filter((_, i) => near[i]!.d < LAKE_FINE_NEAR);
+    const view = seenPts.length
+      ? shoreView(
+          Math.min(...seenPts.map((p) => p[0])) - SHORE_SIGHT,
+          Math.max(...seenPts.map((p) => p[0])) + SHORE_SIGHT,
+          Math.min(...seenPts.map((p) => p[1])) - SHORE_SIGHT,
+          Math.max(...seenPts.map((p) => p[1])) + SHORE_SIGHT,
+          lake.y,
+        )
+      : null;
+    const v: number[] = [];
+    const lines: number[] = [];
+    pts.forEach(([x, z], i) => {
+      v.push(x, lake.y, z);
+      const hit = near[i]!;
+      if (!view || hit.d >= LAKE_FINE_NEAR) return void lines.push(LOW_TREELINE);
+      const road = stage.poseAt(hit.s);
+      const seen = stage.poseAt(Math.max(0, hit.s - SHORE_SEEN_FROM));
+      const [rx, rz] = [Math.cos(road.heading) * hit.side, -Math.sin(road.heading) * hit.side];
+      lines.push(view(x, z, seen.x, seen.z, road.x, road.z, rx, rz));
+    });
+    const idx: number[] = [];
+    for (let i = 0; i < tris.length; i += 3) idx.push(...facingUp(v, [tris[i]!, tris[i + 1]!, tris[i + 2]!]));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    geo.setAttribute('treeline', new THREE.Float32BufferAttribute(lines, 1));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, lakeMat());
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  // Lakes along the road where there are no map lakes (an own stage): a band of water along the road out to the
+  // horizon, as far as the lake bed is dug (the outer terrain); the terrain above the water hides the edge.
+  for (const lm of stage.lakes ? [] : stage.landmarks) {
+    if (lm.kind !== 'lake') continue;
+    // At the lake's level by the road, rising to its real surface beyond the corridor.
+    const y = stage.lakeLevel.get(lm)!;
+    const out = Math.max(y, stage.lakeSurface.get(lm)! + 0.05);
+    const ends = [lm.from, lm.to].map((s) => beside(s, lm.side * 150));
+    const treelineAt = shoreView(
+      Math.min(...ends.map((p) => p.x)) - 2 * SHORE_SIGHT,
+      Math.max(...ends.map((p) => p.x)) + 2 * SHORE_SIGHT,
+      Math.min(...ends.map((p) => p.z)) - 2 * SHORE_SIGHT,
+      Math.max(...ends.map((p) => p.z)) + 2 * SHORE_SIGHT,
+      out,
+    );
     const v: number[] = [];
     const lines: number[] = [];
     const idx: number[] = [];
@@ -352,7 +431,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     }
     geo.setIndex(idx);
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-    const mesh = new THREE.Mesh(geo, lakeMat);
+    const mesh = new THREE.Mesh(geo, lakeMat());
     mesh.receiveShadow = true;
     group.add(mesh);
   }

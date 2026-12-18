@@ -16,7 +16,7 @@ import { World } from '../src/physics/world';
 import { carSpecs, FlatWorld, score } from '../src/physics/specs';
 import { SURFACES, TYRE_SURFACES, type SurfaceId, type TyreType } from '../src/physics/surfaces';
 import { recordValid } from '../src/records';
-import { loadGround } from '../src/physics/ground';
+import { Lake, loadGround } from '../src/physics/ground';
 import { DT, idle, makeCar, run } from './sim';
 
 /** Takes the trees off a stage, for a test of something else at the road's edge; posts and rails stay. */
@@ -38,6 +38,16 @@ let failures = 0;
 function check(name: string, ok: boolean, detail: string) {
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}: ${detail}`);
   if (!ok) failures++;
+}
+
+// A map lake: on its water inside the shoreline but not on its island, and how far out from the shore.
+{
+  const ring = (pts: [number, number][]) => [...pts, pts[0]!].map(([x, z]) => ({ x, z }));
+  const lake = new Lake(1, 0, [ring([[0, 0], [100, 0], [100, 60], [0, 60]]), ring([[40, 20], [60, 20], [60, 40], [40, 40]])]);
+  const on = [[10, 10], [70, 30], [99.5, 59.5]].every(([x, z]) => lake.contains(x!, z!));
+  const off = [[-1, 10], [50, 30], [101, 30], [50, 61]].every(([x, z]) => !lake.contains(x!, z!));
+  const out = [lake.inside(5, 30, 50), lake.inside(30, 30, 50), lake.inside(50, 30, 50), lake.inside(50, 10, 50), lake.inside(-5, 30, 50), lake.inside(30, 30, 4)];
+  check('map lake: water and island', on && off && out.join() === '5,10,0,10,0,4', `on ${on}, off ${off}, out from the shore ${out.join(', ')}`);
 }
 
 // 1. Standstill: correct load and weight distribution (the axles as in the model: 1.499 of 2.645 m on the front), no drift.

@@ -63,6 +63,113 @@ export const streamsOf = (parts: GroundPart[]): { part: GroundPart; points: Stre
     })),
   );
 
+/** How far apart the rows are that a lake's shoreline is cut into to tell what lies on its water (m). */
+const LAKE_ROW = 1;
+/** The size of the cells a lake's shoreline is sorted into to find its nearest stretch (m). */
+const SHORE_CELL = 16;
+
+/**
+ * A lake from the map (real/ground.ts) in the stage's frame: its water's level, its shoreline and its islands. What lies
+ * on its water is told by where each row LAKE_ROW m apart crosses the rings; how far from the shore by the stretches of
+ * shore in the cells round it.
+ */
+export class Lake {
+  readonly x0: number;
+  readonly z0: number;
+  readonly x1: number;
+  readonly z1: number;
+  /** Per row, the x where the rings cross its middle, in order. */
+  private readonly rows: Float64Array[];
+  /** The shore's stretches, four numbers each (x, z at either end), and those in each cell. */
+  private readonly shore: Float64Array;
+  private readonly cells = new Map<number, number[]>();
+
+  constructor(
+    readonly id: number,
+    /** The water's level: the model's, or lower where the road runs too low beside it (stage.ts). */
+    public y: number,
+    readonly rings: { x: number; z: number }[][],
+  ) {
+    const all = rings[0]!;
+    this.x0 = Math.min(...all.map((p) => p.x));
+    this.x1 = Math.max(...all.map((p) => p.x));
+    this.z0 = Math.min(...all.map((p) => p.z));
+    this.z1 = Math.max(...all.map((p) => p.z));
+    const rows: number[][] = Array.from({ length: Math.ceil((this.z1 - this.z0) / LAKE_ROW) + 1 }, () => []);
+    const shore: number[] = [];
+    for (const ring of rings)
+      for (let i = 0; i + 1 < ring.length; i++) {
+        const [a, b] = [ring[i]!, ring[i + 1]!];
+        const [lo, hi] = a.z < b.z ? [a.z, b.z] : [b.z, a.z];
+        // Each row's middle in [lo, hi), so a row through a vertex counts it once: both ends by the same sum.
+        for (let j = Math.max(0, Math.floor((lo - this.z0) / LAKE_ROW - 0.5)); j < rows.length; j++) {
+          const z = this.z0 + (j + 0.5) * LAKE_ROW;
+          if (z < lo) continue;
+          if (z >= hi) break;
+          rows[j]!.push(a.x + ((z - a.z) * (b.x - a.x)) / (b.z - a.z));
+        }
+        const k = shore.push(a.x, a.z, b.x, b.z) / 4 - 1;
+        for (let ci = Math.floor(Math.min(a.x, b.x) / SHORE_CELL); ci <= Math.floor(Math.max(a.x, b.x) / SHORE_CELL); ci++)
+          for (let cj = Math.floor(lo / SHORE_CELL); cj <= Math.floor(hi / SHORE_CELL); cj++) {
+            const key = cellKey(ci, cj);
+            const list = this.cells.get(key);
+            if (list) list.push(k);
+            else this.cells.set(key, [k]);
+          }
+      }
+    this.rows = rows.map((r) => Float64Array.from(r).sort());
+    this.shore = Float64Array.from(shore);
+  }
+
+  /** Whether (x, z) lies on the water: inside the shoreline and on none of its islands. */
+  contains(x: number, z: number): boolean {
+    if (x < this.x0 || x > this.x1 || z < this.z0 || z > this.z1) return false;
+    const row = this.rows[Math.floor((z - this.z0) / LAKE_ROW)];
+    if (!row) return false;
+    let [lo, hi] = [0, row.length];
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (row[m]! < x) lo = m + 1;
+      else hi = m;
+    }
+    return lo % 2 === 1;
+  }
+
+  /** How far (x, z) lies out from the shore (m), up to `cap`; 0 off the water. */
+  inside(x: number, z: number, cap: number): number {
+    if (!this.contains(x, z)) return 0;
+    let best = cap * cap;
+    const r = Math.ceil(cap / SHORE_CELL);
+    const [ci, cj] = [Math.floor(x / SHORE_CELL), Math.floor(z / SHORE_CELL)];
+    for (let i = ci - r; i <= ci + r; i++)
+      for (let j = cj - r; j <= cj + r; j++)
+        for (const k of this.cells.get(cellKey(i, j)) ?? []) {
+          const [ax, az, bx, bz] = [this.shore[4 * k]!, this.shore[4 * k + 1]!, this.shore[4 * k + 2]!, this.shore[4 * k + 3]!];
+          const [vx, vz] = [bx - ax, bz - az];
+          const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1)));
+          best = Math.min(best, (ax + vx * t - x) ** 2 + (az + vz * t - z) ** 2);
+        }
+    return Math.sqrt(best);
+  }
+}
+
+const cellKey = (i: number, j: number) => i * 1_000_003 + j;
+
+/**
+ * The lakes near the roads of a stage's parts, those loaded by loadGround(), in the stage's frame: one copy of a lake
+ * two parts share (the first's). Null for a stage whose ground has no lakes to give (an own stage's), which keeps the
+ * lakes along its road (stage.ts).
+ */
+export function lakesOf(parts: GroundPart[]): Lake[] | null {
+  if (!parts.length || parts.some((p) => p.data && !p.data.lakes)) return null;
+  const out: Lake[] = [];
+  for (const part of parts)
+    for (const l of (part.data ?? loaded.get(part.part))?.lakes ?? [])
+      if (!out.some((o) => o.id === l.id))
+        out.push(new Lake(l.id, l.y + part.y, l.rings.map((r) => Array.from({ length: r.length / 2 }, (_, i) => ({ x: r[2 * i]! + part.x, z: r[2 * i + 1]! + part.z })))));
+  return out;
+}
+
 const N = GROUND_ALPHABET.length;
 const ZERO = 45;
 const CODE = new Int8Array(128).fill(-1);

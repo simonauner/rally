@@ -53,7 +53,7 @@ import { GROUND_BAND, GROUND_FAR_BAND } from './real/ground';
 import { ROADSIDE } from './real/roadside';
 import { HAZARDS } from './real/hazards';
 import { STAGE_LENGTHS } from './real/lengths';
-import { fineGroundOf, groundOf, hasGround, streamsOf, type FineGround, type GroundPart, type StreamPoint } from './ground';
+import { fineGroundOf, groundOf, hasGround, lakesOf, streamsOf, type FineGround, type GroundPart, type Lake, type StreamPoint } from './ground';
 import { mix, rng } from './rng';
 import { TREE_TOP, World, type Trunk } from './world';
 
@@ -404,6 +404,26 @@ export const STREAM_STRAIGHT = 5;
 const COURSE_REACH = 20;
 /** A real course's water lies at least this far below the road on its bridge (m). */
 const BRIDGE_CLEAR = 1;
+/** How deep a lake's bed lies below its water (m), as deep as the shore's ramp lets it. */
+const LAKE_BED = 1.6;
+/**
+ * How far out from a map lake's shore its bed reaches that depth (m), over the laser heights; beyond them, where made-up
+ * hills can stand tens of metres above the water, how far they take to come down to it.
+ */
+const LAKE_SHELF = 10;
+const LAKE_SHELF_FAR = 80;
+/**
+ * How far above a map lake's water the ground inside its shoreline starts to stay land (m), over the laser heights and
+ * beyond them: the map draws some shores tens of metres off (Bredsjön at Tunkarlsbo), and there the laser is right.
+ */
+const LAKE_LAND = 1;
+const LAKE_LAND_FAR = 4;
+/** The dig of a map lake's bed at ground y, `shore` 0..1 from the shore out to its full depth. */
+const lakeDig = (y: number, lake: Lake, shore: number, land: number) =>
+  Math.max(y - (lake.y - LAKE_BED), 0) * shore * (1 - smooth(land, land * 4, y - lake.y));
+/** A map lake's water lies at least LAKE_BELOW_ROAD m below the road where it comes within LAKE_ROAD_GAP m of its edge. */
+const LAKE_ROAD_GAP = 6;
+const LAKE_BELOW_ROAD = 0.8;
 
 /**
  * A railway or stream under the road: where it crosses (s, x, z), its direction (left of the road), and the track's or
@@ -543,6 +563,11 @@ export class Stage extends World {
    * two parts overlap, each has the stream fitted to its own road). A bridge over none gets a made-up channel.
    */
   readonly courses: Course[] = [];
+  /**
+   * The lakes from the map, where the parts' ground has them: their water is drawn, and their bed dug, inside their
+   * shoreline. Null on a stage without (an own stage), whose lakes lie along the road as its 'lake' landmarks say.
+   */
+  readonly lakes: Lake[] | null;
   readonly props: Prop[] = [];
 
   constructor(def: StageDef) {
@@ -818,6 +843,16 @@ export class Stage extends World {
       });
     this.fineTilt = this.fineGround && this.tiltOf();
     for (const h of def.houses ?? []) this.addClearing(h.x, h.z, Math.hypot(h.hl, h.hd) + 6);
+    this.lakes = def.ground ? lakesOf(def.ground) : null;
+    // A lake's water lies LAKE_BELOW_ROAD under the road where it runs beside it (the map's shore and the laser
+    // heights' road need not agree to the metre).
+    for (const lake of this.lakes ?? [])
+      for (let i = 0; i < xs.length; i += 2) {
+        const p = this.poseAt(i * SAMPLE_STEP);
+        const off = this.widths[i]! / 2 + LAKE_ROAD_GAP;
+        for (const side of [1, -1])
+          if (lake.contains(p.x + Math.cos(p.heading) * off * side, p.z - Math.sin(p.heading) * off * side)) lake.y = Math.min(lake.y, ys[i]! - LAKE_BELOW_ROAD);
+      }
     for (const { part, points } of def.ground ? streamsOf(def.ground) : []) {
       let course: Course = { points: [], box: null };
       const end = () => {
@@ -855,7 +890,7 @@ export class Stage extends World {
       // A lake keeps its stretch where a later area overlaps it, so its shore ramp ends before the next area starts. One
       // beyond the corridor takes none.
       if (!lm.shore) for (let i = Math.max(0, Math.round(lm.from)); i <= Math.min(xs.length - 1, Math.round(lm.to)); i++) if (a[i]! < 0 || this.landmarks[a[i]!]!.kind !== 'lake') a[i] = k;
-      if (lm.kind === 'lake') {
+      if (lm.kind === 'lake' && !this.lakes) {
         let y = Infinity;
         // The laser heights are flat over water, so the most common height (to 0.1 m) out in the lake's band is its
         // surface, often metres below the road. The water lies just above it, so it doesn't float over the real shore.
@@ -1062,7 +1097,7 @@ export class Stage extends World {
       const h = this.treeHeightAt(x, z, s);
       const tall = h === null ? thick : Math.max(0.4, (h / TREE_TOP) * (0.7 + r() * 0.35));
       const scale = Math.min(thick, tall);
-      if (this.inStream(x, z)) continue;
+      if (this.inStream(x, z) || (this.lakeAt(x, z) && this.waterAt(x, z) !== null)) continue;
       this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale, tall });
     }
   }
@@ -1526,7 +1561,9 @@ export class Stage extends World {
     if (area) {
       // Fields, farmyards and bogs are flatter than the forest (clear-cuts keep their hills); the lake bed lies below the water surface out to
       // the horizon, with a long shore so there is no steep edge.
-      if (area.lm.kind === 'lake') h -= Math.max(h - (this.lakeLevel.get(area.lm)! - 1.6), 0) * this.lakeT(area.lm, x, z) * smooth(stageHw + 3, stageHw + 16, stageD);
+      if (area.lm.kind === 'lake') {
+        if (!this.lakes) h -= Math.max(h - (this.lakeLevel.get(area.lm)! - LAKE_BED), 0) * this.lakeT(area.lm, x, z) * smooth(stageHw + 3, stageHw + 16, stageD);
+      }
       else if (area.lm.kind !== 'clearcut') h -= hills * 0.75 * area.t * smooth(stageHw + 3, stageHw + 12, stageD);
     }
     // A map road off the stage is level across and smooth along, as built, not the scan's ground under it: eased into the
@@ -1535,6 +1572,9 @@ export class Stage extends World {
       const y = this.wayHeight(way, wayAt);
       h += (y - h) * (1 - smooth(hw, hw + WAY_BED_EDGE, d)) * smooth(stageHw, stageHw + WAY_BED_EDGE, stageD);
     }
+    // A map lake's bed inside its shoreline, the verges of the road and its crossing roads left as they are.
+    const lake = d > hw + 2 ? this.lakeAt(x, z) : null;
+    if (lake) h -= lakeDig(h, lake, smooth(hw + 2, hw + 6, d) * smooth(0, LAKE_SHELF, lake.inside(x, z, LAKE_SHELF)), LAKE_LAND);
     for (const r of this.streams) {
       // The window in s is wide since s runs up to a few times faster than the ground on the inside of corners.
       if (r.course || stageD <= stageHw + DECK_EDGE || Math.abs(stageS - r.s) > 90) continue;
@@ -1690,7 +1730,7 @@ export class Stage extends World {
     const edgeY = this.heightAt(ex, ez);
     const edge = { ...this.project(ex, ez) };
     const a = this.landmarks.length ? this.areaAt(edge.s, edge.side) : null;
-    const lake = a?.lm.kind === 'lake' ? 1 - this.lakeT(a.lm, ex, ez) : 1;
+    const lake = a?.lm.kind === 'lake' && !this.lakes ? 1 - this.lakeT(a.lm, ex, ez) : 1;
     const hilly = a && a.lm.kind !== 'lake' && a.lm.kind !== 'clearcut' ? 1 - 0.75 * a.t : 1;
     const out = d - STAGE_CORRIDOR;
     const made = (x: number, z: number, out: number) => edgeY + lake * (40 * 0.12 * (1 - Math.exp(-out / 40)) + hilly * (terrainHills(x, z) - terrainHills(ex, ez)));
@@ -1708,6 +1748,10 @@ export class Stage extends World {
         break;
       }
     }
+    // A map lake's bed, from a shelf at the shore; beyond the real ground the made-up hills come down to it slowly.
+    const bed = out > 0 ? this.lakeAt(x, z) : null;
+    const shelf = real === null ? LAKE_SHELF_FAR : LAKE_SHELF;
+    if (bed) y -= lakeDig(y, bed, smooth(0, shelf, bed.inside(x, z, shelf)), real === null ? LAKE_LAND_FAR : LAKE_LAND);
     return { y, edge, area: a };
   }
 
@@ -1717,8 +1761,20 @@ export class Stage extends World {
     return h.d <= STAGE_CORRIDOR ? this.heightAt(x, z) : this.outerHeight(x, z, Math.round(h.s / SAMPLE_STEP), h.d).y;
   }
 
+  /** The map lake (lakes) whose shoreline (x, z) lies inside, or null; its ground may stand above the water (waterAt). */
+  lakeAt(x: number, z: number): Lake | null {
+    for (const lake of this.lakes ?? []) if (lake.contains(x, z)) return lake;
+    return null;
+  }
+
   /** The water surface of a lake or stream at (x, z), or null. */
   waterAt(x: number, z: number): number | null {
+    if (this.lakes) {
+      const lake = this.lakeAt(x, z);
+      if (!lake) return null;
+      const h = this.project(x, z);
+      return h.d > h.width / 2 + 1 && this.sceneryHeightAt(x, z) < lake.y ? lake.y : null;
+    }
     const h = this.project(x, z);
     const area = this.areaAt(h.s, h.side);
     if (area?.lm.kind === 'lake' && h.d > h.width / 2 + 8) return this.lakeLevel.get(area.lm)!;
