@@ -885,6 +885,8 @@ export class CarMesh {
   /** The roof light bar's lenses; only on cars with the bar. */
   private barGlow: FloatUniform = uniform(0.5);
   private lightBar?: THREE.Group;
+  /** The light bar as chosen for the next stage (fitLightBar), on the roof or off whatever the light. */
+  private barChoice?: boolean;
   /** The tail lights' red glow: always on, brighter with the headlights and much brighter under braking. */
   private tailGlow: FloatUniform = uniform(0.9);
   /** The tail lights' red glow on the ground behind the car, one per lamp; aimed steeply down behind the bumper, so it is brightest closest to the car. */
@@ -1208,11 +1210,18 @@ export class CarMesh {
     for (const l of [...this.tailLights, ...this.bumperLights]) this.group.remove(l, l.target);
   }
 
+  /** Puts the car's light bar on the roof or takes it off, its lamp with it: the setup's choice for the next stage, seen in the service tent. */
+  fitLightBar(on: boolean) {
+    if (!this.lightBar) return;
+    this.barChoice = on;
+    this.car.params.lightBar = on;
+  }
+
   /** The lamps' glass: the headlamps lit with the headlights `on` unless broken, the tail lights always. `dark`: not lamps lit by day, in rain. */
   setLamps(on: boolean, lamps: number[], braking: boolean, reversing = false, dark = on) {
     lamps.forEach((l, i) => (this.lampGlow[i]!.value = !on || l >= LAMP_BROKEN ? 0 : 1 - 0.6 * l));
-    // Fitted only with the lights on, so the garage puts it on the roof when its lights go out.
-    if (this.lightBar) this.lightBar.visible = on;
+    // Unchosen, fitted only with the lights on, so the garage puts it on the roof when its lights go out.
+    if (this.lightBar) this.lightBar.visible = this.barChoice ?? on;
     const roof = this.car.damage.roof;
     this.barGlow.value = roof >= LAMP_BROKEN ? 0 : 1 - 0.6 * roof;
     // The lens glows with the headlights on and brighter under braking, always below 2 where the hot core starts

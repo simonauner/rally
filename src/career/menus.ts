@@ -1654,7 +1654,7 @@ async function beforeLeg(
   let chosen: RepairPart | "all" | "go" | "back" | undefined;
   let countFrom = loadCareer().career.money;
   const start = async () => {
-    const tyre = await pickTyre(nextStage!, weather, ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!, true, leg, def.legs.length);
+    const tyre = await pickTyre(nextStage!, weather, ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!, true, leg, def.legs.length, room);
     if (!tyre) return null;
     // The room stays as a still behind the loading screen; if it doesn't fit in the storage, the stage's picture shows as usual.
     try {

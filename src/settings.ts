@@ -117,20 +117,12 @@ export const settings = {
     touchSteer = m;
     write(TOUCH_STEER_KEY, m);
   },
-  /** A saved answer to whether the roof light bar goes on at this time of day; null = ask before each stage. */
-  lightBar(light: Light): boolean | null {
-    const v = read(LIGHT_BAR_KEY + light);
-    return v === 'on' ? true : v === 'off' ? false : null;
+  /** Whether the roof light bar goes on at this time of day, as last chosen before a stage; on until taken off. */
+  lightBar(light: Light): boolean {
+    return read(LIGHT_BAR_KEY + light) !== 'off';
   },
-  setLightBar(light: Light, on: boolean | null) {
-    if (on !== null) write(LIGHT_BAR_KEY + light, on ? 'on' : 'off');
-    else {
-      try {
-        localStorage.removeItem(LIGHT_BAR_KEY + light);
-      } catch {
-        // Private mode: nothing saved.
-      }
-    }
+  setLightBar(light: Light, on: boolean) {
+    write(LIGHT_BAR_KEY + light, on ? 'on' : 'off');
   },
   /** Nobody has answered the welcome questions yet. */
   get firstVisit() {
@@ -212,7 +204,7 @@ function touchLabel() {
 
 /** The settings menu, from both the main and pause menus; `mainMenu` adds what would throw away a run in progress. */
 export async function showSettings(mainMenu: boolean) {
-  type Row = 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'lightBar' | 'resolution' | 'language' | 'back';
+  type Row = 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'resolution' | 'language' | 'back';
   let c: Row | undefined;
   // Which way the chosen row steps: ← and its ‹ give -1, → and › 1, Enter and a click on the row 0 (on/off flips, the rest go forward).
   let dir: -1 | 0 | 1 = 0;
@@ -223,7 +215,6 @@ export async function showSettings(mainMenu: boolean) {
   const flip = (on: boolean) => (dir === 0 ? !on : dir > 0);
   const next = <V>(list: readonly V[], cur: V) => list[(list.indexOf(cur) + (dir || 1) + list.length) % list.length]!;
   for (;;) {
-    const saved = DARK_LIGHTS.filter((l) => settings.lightBar(l) !== null);
     dir = 0;
     c = await showMenu<Row>({
       title: t('Inställningar', 'Settings'),
@@ -236,10 +227,6 @@ export async function showSettings(mainMenu: boolean) {
         { label: t('Ratt', 'Steering wheel'), detail: onOff(settings.wheel), step, note: t('Styr du med ratt håller du själv framhjulen när du släpper den. Med tangenter och handkontroll vrider de in i sladden.', 'With a steering wheel you hold the front wheels yourself when you let go. With keys and a gamepad they turn into the slide.'), value: 'wheel' },
         ...(touchCapable()
           ? [{ label: t('Touchkontroller', 'Touch controls'), detail: cycle(touchLabel()), step, note: t('Gasa och bromsa med höger tumme. Styr med vänster tumme eller genom att vrida telefonen som en ratt.', 'Throttle and brake with the right thumb. Steer with the left thumb or by turning the phone like a steering wheel.'), value: 'touch' as const }]
-          : []),
-        // Only while an "always" or "never" is saved; choosing it asks before each stage again.
-        ...(saved.length
-          ? [{ label: t('Ljusramp på taket', 'Roof light bar'), detail: saved.map((l) => `${DARK_LIGHT_NAMES[l]}: ${settings.lightBar(l) ? t('alltid', 'always') : t('aldrig', 'never')}`).join(' · '), note: t('Välj för att få frågan före varje etapp igen.', 'Choose to be asked before each stage again.'), value: 'lightBar' as const }]
           : []),
         {
           label: t('Upplösning', 'Resolution'),
@@ -278,7 +265,6 @@ export async function showSettings(mainMenu: boolean) {
       if (mode === 'tilt') void requestTilt();
     }
     else if (c === 'resolution') setResolution(next(RESOLUTIONS, resolution()));
-    else if (c === 'lightBar') DARK_LIGHTS.forEach((l) => settings.setLightBar(l, null));
     else if (c === 'sound') settings.sound = flip(settings.sound);
     else if (c === 'menuSound') settings.menuSound = flip(settings.menuSound);
     else settings.voice = flip(settings.voice);

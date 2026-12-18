@@ -40,7 +40,7 @@ import type { BoardGhost } from './account/protocol';
 import { ghostChoice, submitRun, takeLeads, weeklyLeadLost, type Submitted } from './board';
 import { boardKey } from './career/board';
 import { BOARD_RESULT_PENDING, showBoardResult, stageBoardMenu, toastLostLeads } from './boardMenu';
-import { forcedFogKind, forcedLightning, forcedWeather, isTyre, mountLightBar, pickTyre } from './tyreMenu';
+import { forcedFogKind, forcedLightning, forcedWeather, isTyre, lightBarOn, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
 import { aheadOnRoad, championshipById, legWeather, tierUnlocked, type CarDamage, type ChampionshipProgress } from './career/championship';
 import { GhostRecorder, sampleGhost } from './physics/ghost';
@@ -462,12 +462,12 @@ async function main() {
     }
     // The car selector before every start and the tyres after it; Tillbaka goes to the main menu and the car selector respectively.
     let picked: CarModel | null;
-    // The car waits at the start line in the chosen stage's season, light and weather, and stays there behind the tyres and the light bar.
+    // The car waits at the start line in the chosen stage's season, light and weather, and stays there behind the tyres.
     if (photoAt !== null || autopilotOn) model = CARS.find((m) => m.make().name.includes(query.get('car') ?? model.make().name)) ?? model;
     carRoom = query.has('testbana') || photoAt !== null || autopilotOn ? null : showroom(renderer, backdropOf(stageDef, weather));
     while ((picked = carRoom ? await pickCar(renderer, CARS, { locked: (m) => !freeCars().includes(m.make().name), room: carRoom }) : model)) {
       model = picked;
-      if (choice === 'test' || photoAt !== null || (tyre = await pickTyre(stageDef, weather, model))) break;
+      if (choice === 'test' || photoAt !== null || (tyre = await pickTyre(stageDef, weather, model, false, 0, 1, carRoom))) break;
     }
     if (picked) break;
     carRoom?.close();
@@ -475,7 +475,7 @@ async function main() {
     choice = 'controls';
   }
   if (choice === 'test') stageDef = TEST_TRACK;
-  const lightBar = !!model.make().lightBar && (await mountLightBar(stageDef));
+  const lightBar = !!model.make().lightBar && lightBarOn(stageDef);
   carRoom?.close();
   backdrops.forEach((b) => b.dispose());
   // Removed after the first rendered frame, once the terrain is built and shaders compiled.

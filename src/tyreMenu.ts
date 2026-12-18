@@ -10,6 +10,7 @@ import { adjustUpgrade, levelOf, settingOf, upgradesFor, type Upgrade } from './
 import { loadCareer, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
 import { factTile } from './stageMenu';
+import type { Showroom } from './carSelect';
 
 /** ?vader=mulet|regn|dimma|snöfall|tö (the Swedish names in either language) forces a weather for debugging. */
 export const forcedWeather = () =>
@@ -37,8 +38,9 @@ export const isTyre = (v: string | null): v is TyreType => v !== null && Object.
 /**
  * The setup before the start: Starta etappen on top, then the tyres (the one with the best average grip on the stage's
  * surface preselected) and the settings of the career car's adjustable parts (`career` only for a car from the career
- * garage). The grip shown includes the car's own grip scale, e.g. from Rallydäck. `leg` of `legs` goes in the title when the
- * stage is one of several. Returns the chosen tyre at start; null = Tillbaka.
+ * garage), and on a dark stage the light bar if the car has one (the choice kept per time of day, see lightBarOn). The grip
+ * shown includes the car's own grip scale, e.g. from Rallydäck. `leg` of `legs` goes in the title when the stage is one of
+ * several. A `room` behind the menu shows the light bar going on and off. Returns the chosen tyre at start; null = Tillbaka.
  */
 export async function pickTyre(...args: Parameters<typeof tyreMenu>): Promise<TyreType | null> {
   // Hides the light picker of a room standing behind (index.html): these screens are about the stage, not the room.
@@ -50,7 +52,7 @@ export async function pickTyre(...args: Parameters<typeof tyreMenu>): Promise<Ty
   }
 }
 
-async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, legs = 1): Promise<TyreType | null> {
+async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, legs = 1, room?: Showroom | null): Promise<TyreType | null> {
   const params = model.make();
   const car = career ? params.name : undefined;
   const grip = (t: TyreType, s: SurfaceId) => gripOf(t, s, weather) * params.gripScale;
@@ -61,13 +63,16 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
   const gripText = (type: TyreType) => shares.map(([s]) => `${tn(SURFACES[s].name).toLowerCase()} ${decimal(grip(type, s), 2)}`).join(' · ');
   const light: Light = stage.light ?? 'day';
   let tyre = best;
-  let initial: 'start' | 'tyre' | Upgrade = 'start';
+  let bar = lightBarOn(stage);
+  // Off by day too: the car shown goes to the stage as it will drive it.
+  if (params.lightBar) room?.lightBar(bar);
+  let initial: 'start' | 'tyre' | 'lightBar' | Upgrade = 'start';
   for (;;) {
     const career = loadCareer().career;
     const fitted = car ? upgradesFor(car).filter((u) => levelOf(career, car, u.id)) : [];
     const parts = fitted.filter((u) => u.settings);
     const tyreParts = fitted.filter((u) => u.id === 'rallytyres' || u.id === 'gravelslicks').map((u) => `+${tn(u.name)}`);
-    const pick: 'start' | 'tyre' | Upgrade | null = await showMenu<'start' | 'tyre' | Upgrade | null>({
+    const pick: 'start' | 'tyre' | 'lightBar' | Upgrade | null = await showMenu<'start' | 'tyre' | 'lightBar' | Upgrade | null>({
       title: legs > 1 ? t(`Inför etapp ${leg + 1} av ${legs}`, `Before stage ${leg + 1} of ${legs}`) : t('Inför etappen', 'Before the stage'),
       subtitle: tn(stage.name),
       side: true,
@@ -81,6 +86,9 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
           const s = u.settings![settingOf(u, levelOf(career, car!, u.id))]!;
           return { label: tn(u.name), detail: s.name, note: s.effect, value: u };
         }),
+        ...(params.lightBar && light !== 'day'
+          ? [{ label: tn('Ljusramp'), detail: bar ? t('på taket', 'on the roof') : t('av', 'off'), note: t('Lyser upp vägen långt fram.', 'Lights the road far ahead.'), value: 'lightBar' as const }]
+          : []),
         { label: t('← Tillbaka', '← Back'), value: null },
       ],
       cancel: null,
@@ -88,7 +96,11 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     if (pick === null) return null;
     if (pick === 'start') return tyre;
     initial = pick;
-    if (pick === 'tyre') {
+    if (pick === 'lightBar') {
+      bar = !bar;
+      settings.setLightBar(light, bar);
+      room?.lightBar(bar);
+    } else if (pick === 'tyre') {
       const chosen = await showMenu<TyreType | null>({
         title: tn('Däck'),
         subtitle: tn(stage.name),
@@ -129,26 +141,5 @@ export async function pickSetting(car: string, u: Upgrade): Promise<string | nul
   return u.settings![pick]!.name;
 }
 
-/** Whether to fit the roof light bar for this stage, like the tyres; a saved "always"/"never" answers without asking. No bar by day. */
-export async function mountLightBar(stage: StageDef): Promise<boolean> {
-  const light: Light = stage.light ?? 'day';
-  if (light === 'day') return false;
-  const saved = settings.lightBar(light);
-  if (saved !== null) return saved;
-  const name = DARK_LIGHT_NAMES[light];
-  const c = await showMenu<'yes' | 'no' | 'always' | 'never'>({
-    title: tn('Ljusramp'),
-    subtitle: tn(stage.name),
-    side: true,
-    body: `<div>${t(`Etappen körs i ${name}. Vill du ha ljusrampen monterad på taket?`, `The stage is run at ${name}. Do you want the light bar fitted on the roof?`)}</div>`,
-    items: [
-      { label: t('Ja', 'Yes'), value: 'yes' },
-      { label: t('Nej', 'No'), value: 'no' },
-      { label: t(`Ja, alltid för ${name}`, `Yes, always at ${name}`), value: 'always' },
-      { label: t(`Nej, aldrig för ${name}`, `No, never at ${name}`), value: 'never' },
-    ],
-    cancel: 'yes',
-  });
-  if (c === 'always' || c === 'never') settings.setLightBar(light, c === 'always');
-  return c === 'yes' || c === 'always';
-}
+/** Whether the roof light bar goes on for this stage, if the car has one: never by day, else as last chosen at this time of day. */
+export const lightBarOn = (stage: StageDef) => !!stage.light && stage.light !== 'day' && settings.lightBar(stage.light);
