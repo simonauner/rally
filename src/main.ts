@@ -641,6 +641,11 @@ async function main() {
     rival = g;
     const params = (g && CARS.find((m) => m.make().name === g.car)?.make()) ?? car.params;
     scene.remove(ghostMesh);
+    ghostMesh.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.geometry.dispose();
+      (o.material as THREE.Material).dispose();
+    });
     ghostMesh = buildGhostMesh(params);
     scene.add(ghostMesh);
   };
