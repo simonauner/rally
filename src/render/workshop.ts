@@ -346,8 +346,8 @@ export function serviceTent(winter: boolean): Room {
     }),
   );
   const outside = buildStage(new Park(winter));
-  // Just under the tent's floor.
-  outside.position.y = FLOOR - 0.06;
+  // Just under the tent's floor, the gravel or snow road it stands on included, which lies 7 cm up (buildUnpavedWays).
+  outside.position.y = FLOOR - 0.12;
   group.add(outside);
   return { group, inside: { x: HX, z: HZ } };
 }
