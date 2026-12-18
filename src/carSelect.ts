@@ -394,7 +394,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       const nextMesh = new CarMesh(c, m);
       const staged = new THREE.Group();
       nextMesh.addTo(staged);
-      if (damage) nextMesh.dentFrom(damage.body, damage.lost);
+      if (damage) nextMesh.dentFrom(damage.body, damage.lost, damage.hits);
       nextMesh.update();
       // Lit as it will be shown: a lamp that shows or hides is a light, which changes the shaders.
       nextMesh.setLamps(LIGHTS[light].headlights, c.lamps, false);

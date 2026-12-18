@@ -328,6 +328,8 @@ export interface CarDamage {
   lamps?: number[];
   /** Names of the model parts that have come off. Missing in progress saved before they were kept. */
   lost?: string[];
+  /** The hits that dented the body (CarMesh.hitLog), to draw the same dents again. Missing in progress saved before they were kept. */
+  hits?: number[][];
 }
 
 export interface ChampionshipProgress {
@@ -487,7 +489,7 @@ export function repairCost(d: CarDamage): number {
 
 /** The damage after one part is repaired; the rest is as before. */
 export function repairPart(d: CarDamage, part: RepairPart): CarDamage {
-  if (part === 'body') return { ...d, body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, lost: [] };
+  if (part === 'body') return { ...d, body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, lost: [], hits: [] };
   if (part === 'wheels') return { ...d, wheels: d.wheels.map(() => 0) };
   if (part === 'engine') return { ...d, powerFactor: 1 };
   return { ...d, lamps: [0, 0], lost: d.lost?.filter((name) => !name.startsWith('headlight')) };
@@ -514,5 +516,6 @@ export function isProgress(value: unknown): value is ChampionshipProgress {
   const parts = d && d.body ? [d.body.front, d.body.rear, d.body.left, d.body.right, d.body.roof] : [];
   const lamps = d.lamps === undefined ? [] : Array.isArray(d.lamps) && d.lamps.length === 2 ? d.lamps : [NaN];
   if (d.lost !== undefined && !(Array.isArray(d.lost) && d.lost.every((name) => typeof name === 'string'))) return false;
+  if (d.hits !== undefined && !(Array.isArray(d.hits) && d.hits.every((h) => Array.isArray(h) && h.length === 8 && h.every(Number.isFinite)))) return false;
   return parts.length === 5 && [...parts, ...(Array.isArray(d.wheels) ? d.wheels : [NaN]), d.powerFactor, ...lamps].every((x) => Number.isFinite(x) && x >= 0 && x <= 1);
 }

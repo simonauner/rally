@@ -762,6 +762,10 @@ const SOCKET = new THREE.MeshToonMaterial({ color: 0x2c2c2c, side: THREE.DoubleS
 /** The materials every car shares, which CarMesh.dispose leaves alone. */
 const SHARED = new Set<THREE.Material>([SOCKET, TIP_INSIDE, TIP_METAL.sport, TIP_METAL.race]);
 
+/** How deep a hit dents per Ns of impulse, and at most (m). */
+const DENT_PER_NS = 0.00009;
+const MAX_HIT = 0.32;
+
 /** Dent depth (m) at a detail before it comes loose. */
 const DETACH_DENT = 0.12;
 const detachAt = (d: Detail) => (d.flap ? DETACH_DENT * 0.6 : DETACH_DENT);
@@ -904,6 +908,8 @@ export class CarMesh {
   private xAxis = new THREE.Vector3(1, 0, 0);
   private detailGroup: THREE.Group;
   private details: Detail[];
+  /** Every hit so far, merged (record). */
+  private recorded = new Map<string, number[]>();
   /** The exhaust pipe (model part 'exhaust') and its outlet in car coordinates; absent when the model has no pipe. */
   private exhaust?: { detail: Detail; tip: THREE.Vector3; outlet: number[]; follow: { obj: THREE.Object3D; at: THREE.Vector3 }[] };
   /** The flame at the outlet, and how long it has left of how long it burns (s) and its size (0–1). */
@@ -1093,7 +1099,8 @@ export class CarMesh {
   applyDamage(events: DamageEvent[], fall = true, detach = true) {
     if (events.length === 0) return;
     for (const e of events) {
-      const amount = Math.min(0.32, e.impulse * 0.00009);
+      this.record(e);
+      const amount = Math.min(MAX_HIT, e.impulse * DENT_PER_NS);
       const radius = e.kind === 'ground' ? 0.5 : 0.75;
       for (const part of this.parts) part.dent(e.local, e.normal, amount, radius);
       for (const d of this.details) {
@@ -1123,6 +1130,26 @@ export class CarMesh {
     for (const f of follow) f.obj.position.copy(f.at).add(off);
   }
 
+  /**
+   * Keeps a hit for hitLog(), merged with earlier ones at the same place in the same direction. Dents add up and
+   * stop at MAX_DENT however they are split, so a merged hit dents the same as its parts as long as each part's
+   * own cap is kept: each counts at most MAX_HIT's impulse.
+   */
+  private record(e: DamageEvent) {
+    const r = (v: number, step: number) => Math.round(v / step) * step;
+    const at = [r(e.local.x, 0.1), r(e.local.y, 0.1), r(e.local.z, 0.1), r(e.normal.x, 0.2), r(e.normal.y, 0.2), r(e.normal.z, 0.2)];
+    const ground = e.kind === 'ground' ? 1 : 0;
+    const key = `${at.join()},${ground}`;
+    const hit = this.recorded.get(key) ?? [...at.map((v) => Math.round(v * 10) / 10), 0, ground];
+    hit[6]! += Math.min(e.impulse, MAX_HIT / DENT_PER_NS);
+    this.recorded.set(key, hit);
+  }
+
+  /** The hits the dents were made by, merged (record), to draw the same dents again with dentFrom. */
+  hitLog(): number[][] {
+    return [...this.recorded.values()].map((h) => [...h.slice(0, 6), Math.round(h[6]!), h[7]!]);
+  }
+
   /** The names of the details that have come off. */
   lost(): string[] {
     return this.details.filter((d) => d.loose).map((d) => d.mesh.name);
@@ -1144,6 +1171,7 @@ export class CarMesh {
   }
 
   repair() {
+    this.recorded.clear();
     for (const p of this.parts) p.reset();
     for (const d of this.details) {
       d.part.reset();
@@ -1210,18 +1238,29 @@ export class CarMesh {
   }
 
   /**
-   * Dents matching the damage numbers, when the real hits are no longer available
-   * (e.g. after the reload between stages). The same impulse that gave the number in Car.registerDamage.
+   * The dents again on a new mesh (the service tent, the next stage): from the hits that made them (hitLog()), or in
+   * older saves without them from the damage numbers, with the same impulse that gave the number in Car.registerDamage.
    * `lost` are the details that had come off; without it (older saves) the redrawn dents decide.
    */
-  dentFrom(d: DamageState, lost?: string[]) {
+  dentFrom(d: DamageState, lost?: string[], hits?: number[][]) {
     const events: DamageEvent[] = [];
-    for (const zone of Object.keys(this.hits) as (keyof DamageState)[]) {
-      if (d[zone] <= 0) continue;
-      const hits = this.hits[zone];
-      const impulse = (d[zone] * this.car.params.mass * 14) / hits.length;
-      for (const [x, y, z, nx, ny, nz] of hits) {
-        events.push({ local: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(nx, ny, nz), impulse, kind: 'object' });
+    if (hits) {
+      for (const [x, y, z, nx, ny, nz, impulse, ground] of hits) {
+        const local = new THREE.Vector3(x, y, z);
+        const normal = new THREE.Vector3(nx, ny, nz).normalize();
+        // A merged hit in parts of at most MAX_HIT, as it was made (record).
+        for (let left = impulse!; left > 0; left -= MAX_HIT / DENT_PER_NS) {
+          events.push({ local, normal, impulse: Math.min(left, MAX_HIT / DENT_PER_NS), kind: ground ? 'ground' : 'object' });
+        }
+      }
+    } else {
+      for (const zone of Object.keys(this.hits) as (keyof DamageState)[]) {
+        if (d[zone] <= 0) continue;
+        const hits = this.hits[zone];
+        const impulse = (d[zone] * this.car.params.mass * 14) / hits.length;
+        for (const [x, y, z, nx, ny, nz] of hits) {
+          events.push({ local: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(nx, ny, nz), impulse, kind: 'object' });
+        }
       }
     }
     this.applyDamage(events, false, !lost);
