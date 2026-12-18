@@ -64,6 +64,7 @@ import { stageSteps, tileCuller } from './render/stage';
 import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS, sunwardSky } from './render/lighting';
 import { toonOutlines } from './render/outline';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
+import { aimSpeedBlur, speedBlurBox, speedBlurred } from './render/speedBlur';
 import { applyWeather, followFog, Precipitation } from './render/weather';
 import { garageRoom, serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
@@ -511,7 +512,9 @@ async function main() {
   const dips = forcedFogKind() ?? (weather === 'fog' ? Math.random() < 0.5 : stage.def.light === 'dawn' && Math.random() < 0.3);
   const layer = dips ? fogLayer(stage.ys, weather === 'fog' ? 0.4 + 0.2 * Math.random() : 0.2 + 0.2 * Math.random()) : undefined;
   applyWeather(scene, hemi, sun, weather, layer);
-  pipeline.outputNode = finish(outlinePass.getTextureNode('output'));
+  // In speed the road and verges near the camera streak past, the car left sharp; none in the lite mode.
+  const picture = () => (lite ? outlinePass.getTextureNode('output') : speedBlurred(outlinePass.getTextureNode('output'), outlinePass.getTextureNode('depth'), camera));
+  pipeline.outputNode = finish(picture());
   const glitter = stage.def.winter && light.headlights && weather === 'clear';
   const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather, light.headlights) : glitter ? new Precipitation('glitter') : null;
   if (precipitation) scene.add(precipitation.mesh);
@@ -524,7 +527,7 @@ async function main() {
   if (lampBloom > 0 && !lite) {
     // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
     outlinePass.setMRT(mrt({ output, emissive }));
-    pipeline.outputNode = finish(outlinePass.getTextureNode('output').add(bloom(outlinePass.getTextureNode('emissive'), lampBloom, 0.5, 0)));
+    pipeline.outputNode = finish(picture().add(bloom(outlinePass.getTextureNode('emissive'), lampBloom, 0.5, 0)));
     pipeline.needsUpdate = true;
   }
   const barriers = new Barriers(stage);
@@ -1115,6 +1118,8 @@ async function main() {
   await loading.status(t('Förbereder grafiken…', 'Preparing the graphics…'), 0.94);
   let acc = 0;
   let last = performance.now();
+  /** The car's box for the speed blur is measured once its wheels stand where they belong, after its first update. */
+  let blurBoxed = false;
   renderer.setAnimationLoop((now: number) => {
     // rAF's timestamp can be earlier than performance.now() from when the loop was created.
     const frameDt = Math.max(0, Math.min(0.05, (now - last) / 1000));
@@ -1273,6 +1278,8 @@ async function main() {
       sound.flame = 0;
     }
     carMesh.update();
+    if (!blurBoxed) speedBlurBox(carMesh.group, carMesh.wheels);
+    blurBoxed = true;
     dust.update(car, stage, frameDt, carMesh);
     precipitation?.update(frameDt, camera.position);
     barrierMeshes.update();
@@ -1337,6 +1344,7 @@ async function main() {
     cullTiles(camera.position, (scene.fog as THREE.Fog).far);
     fitShadows();
     placeSun(camera, sun);
+    aimSpeedBlur(camera, car.pos, car.quat, car.vel);
     pipeline.render();
     perf?.lap(t('rendering', 'render'));
     perf?.end();
