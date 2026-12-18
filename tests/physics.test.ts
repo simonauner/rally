@@ -893,13 +893,15 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('stage: road edge is mud', verge === 'mud', verge);
 }
 
-// 8b. The barriers give way: the car loses a little speed, takes a small hit and the parts fly off.
+// 8b. The barriers give way to a hard hit: the car loses a little speed, takes a small hit and the pieces fly off. A
+// slow one shoves the barrier along whole.
 {
   const stage = new Stage(STAGE_SKOGSBERG);
   withoutForest(stage); // the barriers only: past one, the crossing road bends away into the forest
   withoutBales(stage);
   const barriers = new Barriers(stage);
-  const results = stage.barriers.map((r, k) => {
+  const hit = (k: number, speed: number) => {
+    const r = stage.barriers[k]!;
     barriers.reset();
     const car = makeCar(stage, 'gravel');
     // Out along the crossing road, as a car overshooting into it: the barrier stands square to the stage, at an angle to it.
@@ -908,7 +910,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
     const yaw = Math.atan2(p[i]!.x - p[i - 1]!.x, p[i]!.z - p[i - 1]!.z);
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);
-    car.reset(r.x - fx * 6, r.z - fz * 6, yaw, 15);
+    car.reset(r.x - fx * 6, r.z - fz * 6, yaw, speed);
     let before = 0;
     let after = 0;
     run(car, 2, () => idle, (t) => {
@@ -919,15 +921,24 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
     });
     const past = (car.pos.x - r.x) * fx + (car.pos.z - r.z) * fz > 2;
     const flown = barriers.parts.filter((p) => p.pos.distanceTo(p.home.pos) > 3).length;
+    const own = barriers.parts.filter((p) => Math.hypot(p.home.pos.x - r.x, p.home.pos.z - r.z) < r.halfWidth + 0.1);
+    const moved = Math.min(...own.map((p) => p.pos.distanceTo(p.home.pos)));
+    // The two posts' distance stays as built while the barrier is whole.
+    const [a, b] = own.filter((p) => p.color === 'post');
+    const apart = Math.abs(a!.pos.distanceTo(b!.pos) - a!.home.pos.distanceTo(b!.home.pos));
     // Let the parts land: air drag and ground friction stop them within a few car lengths.
     for (let t = 0; t < 8; t += DT) barriers.update(car, DT);
     const spread = Math.max(...barriers.parts.map((p) => Math.hypot(p.pos.x - p.home.pos.x, p.pos.z - p.home.pos.z)));
     const settled = barriers.parts.every((p) => p.resting);
-    return { past, loss: 1 - after / before, flown, front: car.damage.front, spread, settled };
-  });
-  const ok = results.every((x) => x.past && x.loss > 0.01 && x.loss < 0.15 && x.flown >= 4 && x.front < 0.1 && x.spread < 25 && x.settled);
+    return { past, loss: 1 - after / before, flown, moved, apart, front: car.damage.front, spread, settled };
+  };
+  const results = stage.barriers.map((_, k) => hit(k, 15));
+  const slow = stage.barriers.map((_, k) => hit(k, 3));
+  const ok =
+    results.every((x) => x.past && x.loss > 0.01 && x.loss < 0.15 && x.flown >= 4 && x.apart > 0.3 && x.front < 0.1 && x.spread < 25 && x.settled) &&
+    slow.every((x) => x.moved > 0.3 && x.apart < 0.01 && x.front === 0 && x.settled);
   const r0 = results[0]!;
-  check('stage: barriers give way', ok, `${results.filter((x) => x.past).length}/${results.length} through, speed loss ${(r0.loss * 100).toFixed(1)} %, ${r0.flown} parts flown, furthest ${Math.max(...results.map((x) => x.spread)).toFixed(1)} m, front damage ${(r0.front * 100).toFixed(0)} %`);
+  check('stage: barriers give way to a hard hit only', ok, `${results.filter((x) => x.past).length}/${results.length} through, speed loss ${(r0.loss * 100).toFixed(1)} %, ${r0.flown} parts flown, furthest ${Math.max(...results.map((x) => x.spread)).toFixed(1)} m, front damage ${(r0.front * 100).toFixed(0)} % · at 3 m/s shoved ${Math.min(...slow.map((x) => x.moved)).toFixed(1)}–${Math.max(...slow.map((x) => x.moved)).toFixed(1)} m, posts ${Math.max(...slow.map((x) => x.apart)).toFixed(3)} m off`);
 }
 
 // 8c. The edge posts give way: the car hardly notices one, it lands nearby, and a car on the centre line leaves them be.
