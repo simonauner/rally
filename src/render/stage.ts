@@ -1105,9 +1105,11 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
           edges.push(hit.d - hit.width / 2);
           lips.push((b < 0 ? (Math.abs(f) - 1) * row.hw : b) - lip[sd > 0 ? 0 : 1]!);
           // Where on the stage's own road: m left of its middle and m along it, for the wheel tracks and the grader's streaks,
-          // and where FineEdgeMaterial draws the wheel tracks: 1 on gravel, -1 on asphalt. In one attribute: with it the mesh
-          // has WebGPU's limit of 8 vertex buffers.
-          lanes.push(b < 0 ? f * row.hw : sd * (row.hw + b), row.s, winter ? 0 : hit.surface === 'gravel' ? 1 : hit.surface === 'asphalt' ? -1 : 0);
+          // and where FineEdgeMaterial draws the wheel tracks: 1 on gravel, and on asphalt -1 less how far each lane's pair of
+          // tracks lies from the middle (on a road wide enough for two lanes). In one attribute: with it the mesh has WebGPU's
+          // limit of 8 vertex buffers.
+          const paved = -1 - (row.hw >= TWO_LANES / 2 ? row.hw / 2 : 0);
+          lanes.push(b < 0 ? f * row.hw : sd * (row.hw + b), row.s, winter ? 0 : hit.surface === 'gravel' ? 1 : hit.surface === 'asphalt' ? paved : 0);
           positions.push(x, row.y[k]!, z);
           wet.push(hit.d < hit.width / 2 ? ROAD_WATER : 0);
         });
@@ -1151,6 +1153,8 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
 export const TRACK_DRIFT = [[0.25, 0.013, 1.3], [0.08, 0.051, 0]] as const;
 /** From the pair's middle to each wheel track's (m). */
 export const TRACK_MID = 0.74;
+/** A paved road at least this wide (m) has two lanes, each with its own pair of wheel tracks (FineEdgeMaterial). */
+const TWO_LANES = 5.5;
 /** Half the width of the rut in the middle of a wheel track (m), where the water stands. */
 const RUT_HALF = 0.17;
 
@@ -1443,17 +1447,21 @@ class FineEdgeMaterial extends WetMaterial {
 
   private fromPairNode?: THREE.Node<'float'>;
 
-  /** Metres from the middle of the pair of wheel tracks, which wanders as buildTracks' ribbons do. */
+  /**
+   * Metres from the middle of the nearer pair of wheel tracks, which wanders as buildTracks' ribbons do: one pair down the
+   * middle, or on a two-lane asphalt road one in each lane, for the traffic both ways.
+   */
   private fromPair(): THREE.Node<'float'> {
     if (this.fromPairNode) return this.fromPairNode;
     const lane = attribute('lane', 'vec3');
     const drift = TRACK_DRIFT.reduce<THREE.Node<'float'>>((sum, [a, f, ph]) => sum.add(sin(lane.y.mul(f).add(ph)).mul(a)), float(0));
-    return (this.fromPairNode = abs(lane.x.sub(drift)));
+    const laneMiddle = lane.z.negate().sub(1).max(0);
+    return (this.fromPairNode = abs(abs(lane.x.sub(drift)).sub(laneMiddle)));
   }
 
   /** Metres from the middle of the nearer wheel track on gravel and asphalt; far off on other surfaces, whose tracks are buildTracks' ribbons. */
   private fromTrack(): THREE.Node<'float'> {
-    return abs(this.fromPair().sub(TRACK_MID)).add(abs(attribute('lane', 'vec3').z).oneMinus().mul(9));
+    return abs(this.fromPair().sub(TRACK_MID)).add(abs(attribute('lane', 'vec3').z).min(1).oneMinus().mul(9));
   }
 
   /** 1 in the rut in the middle of a wheel track on gravel or asphalt, where the water stands as in buildTracks' ribbons. */
@@ -1482,9 +1490,9 @@ class FineEdgeMaterial extends WetMaterial {
   protected override depth(): THREE.Node<'float'> {
     if (!this.surfaceNode) return super.depth();
     const z = attribute('lane', 'vec3').z;
-    const paved = z.negate().max(0);
+    const paved = z.negate().clamp(0, 1);
     const below = mix(POND_LEVEL, ASPHALT_POND_LEVEL, paved).sub(this.surfaceNode).mul(mix(8, 40, paved)).add(0.8);
-    return mix(super.depth(), below, abs(z).mul(this.offRoad().oneMinus()));
+    return mix(super.depth(), below, abs(z).min(1).mul(this.offRoad().oneMinus()));
   }
 
   /**
@@ -1518,7 +1526,7 @@ class FineEdgeMaterial extends WetMaterial {
     // the gravel lies loose, coarser and darker, in a ridge between the tracks and along the road's edges.
     const lane = attribute('lane', 'vec3');
     const gravel = lane.z.max(0);
-    const asphalt = lane.z.negate().max(0);
+    const asphalt = lane.z.negate().clamp(0, 1);
     const packed = smoothstep(0.3, 0.62, this.fromTrack().add(mx_noise_float(p.mul(1.1).add(2.7)).mul(0.1))).oneMinus();
     const shoulder = smoothstep(-1.5, -0.5, edge.add(mx_noise_float(p.mul(0.9).add(7.3)).mul(0.4)));
     const ridge = smoothstep(0.12, 0.4, this.fromPair()).oneMinus();
