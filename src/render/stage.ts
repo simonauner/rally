@@ -35,6 +35,8 @@ const AUTUMN_FOREST = 0x8c7c44;
 const FLOOR = { moss: 0x5a7438, litter: 0x7d6a45, heather: 0x6e5c45, lichen: 0xa9ab84, grass: 0x80a04a, blueberry: 0x4a6a2c, fern: 0x5f8a3a };
 /** In autumn the blueberry reddens, the grass and ferns wither. */
 const AUTUMN_FLOOR: typeof FLOOR = { moss: 0x66733e, litter: 0x86703f, heather: 0x7a6247, lichen: 0xa6a27e, grass: 0x9a8648, blueberry: 0x8e5a36, fern: 0xa0783a };
+/** How much lighter than the floor beneath them the clumps' tips are; their foot is half as light. */
+const TIPS = 1.35;
 /** Metres between the forest floor's clumps, along the road and out from it, from UNDER_NEAR to UNDER_FAR past the road's edge. */
 const UNDER_STEP = lite ? 1.1 : 0.6;
 const UNDER_NEAR = 3;
@@ -365,7 +367,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         { geo: snowLump(0.14, 0.75), color: SNOW_LUMP, every: 0.8, near: 0.3, far: 2.6, size: [0.4, 1.6] },
       ]
     : [
-        { geo: new THREE.IcosahedronGeometry(0.7, 0), color: autumn ? 0x86703c : 0x5c7a3e, every: 3, near: 1.0, far: 6.5, size: [0.6, 1.4] },
+        // Mats of blueberry, as in the forest beyond (buildUnderbrush).
+        { geo: tuft(rng(37), 20, 0.15, 0.12, 0.09, 0.5, 0.5), color: new THREE.Color((autumn ? AUTUMN_FLOOR : FLOOR).blueberry).multiplyScalar(TIPS).getHex(), every: 3, near: 1.0, far: 6.5, size: [1.4, 2.2], tufts: true },
         // Tussocks of grass, straw-coloured at the tips.
         { geo: tuft(rng(31), 18, 0.3, 0.3, 0.04, 0.15, 0.3), color: autumn ? 0xc8b066 : 0xa8b05a, every: 1.6, near: 0.5, far: 3.5, size: [0.6, 1.3], tufts: true },
         { geo: new THREE.DodecahedronGeometry(0.35, 0), color: 0x8a857c, every: 7, near: 0.6, far: 4, size: [0.4, 1.2] },
@@ -395,7 +398,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
     }
     inst.count = ki;
     // The humps of snow take the trees' shadows, but in a low sun they would lie wholly in their own.
-    inst.castShadow = !winter && k.every > 2;
+    inst.castShadow = !winter && k.every > 2 && !k.tufts;
     inst.receiveShadow = winter || !!k.tufts;
     for (const m of tiled(inst)) group.add(m);
   }
@@ -519,7 +522,7 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean): THREE.Inst
         const k = (kind ? 0.8 : 1.2) + r() * 0.8;
         scale.set(k, 0.8 + r() * 0.5, k);
         q.setFromAxisAngle(axis, r() * Math.PI * 2);
-        lists[kind]!.push({ m: new THREE.Matrix4().compose(at.set(x, stage.heightAt(x, z) - 0.03, z), q, scale), c: floorColor(stage, f, new THREE.Color()).multiplyScalar(1.35) });
+        lists[kind]!.push({ m: new THREE.Matrix4().compose(at.set(x, stage.heightAt(x, z) - 0.03, z), q, scale), c: floorColor(stage, f, new THREE.Color()).multiplyScalar(TIPS) });
       }
     }
   }
