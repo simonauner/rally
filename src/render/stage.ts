@@ -30,11 +30,15 @@ const TUFT_STEP = lite ? 1.4 : 0.85;
 const AUTUMN_FOREST = 0x8c7c44;
 /**
  * The forest floor in summer (floorColor): moss and needle litter under spruces, heather and pale lichen under pines,
- * grass under birches, and the patches of blueberry and fern that grow in clumps.
+ * grass under birches, and the patches of blueberry and fern that grow in clumps (buildUnderbrush).
  */
 const FLOOR = { moss: 0x5a7438, litter: 0x7d6a45, heather: 0x6e5c45, lichen: 0xa9ab84, grass: 0x80a04a, blueberry: 0x4a6a2c, fern: 0x5f8a3a };
 /** In autumn the blueberry reddens, the grass and ferns wither. */
 const AUTUMN_FLOOR: typeof FLOOR = { moss: 0x66733e, litter: 0x86703f, heather: 0x7a6247, lichen: 0xa6a27e, grass: 0x9a8648, blueberry: 0x8e5a36, fern: 0xa0783a };
+/** Metres between the forest floor's clumps, along the road and out from it, from UNDER_NEAR to UNDER_FAR past the road's edge. */
+const UNDER_STEP = lite ? 1.1 : 0.6;
+const UNDER_NEAR = 3;
+const UNDER_FAR = 14;
 const AUTUMN_VERGE = 0x7a5d38;
 /** The bare ground under a bridge's deck. */
 const CUTTING = 0x5e5547;
@@ -349,7 +353,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   split(pines).forEach((some, behind) => {
     if (some.length) group.add(buildPines(some, pine(!behind, winter)));
   });
-  if (!winter) for (const m of buildMeadows(stage, keep)) group.add(m);
+  if (!winter) for (const m of [...buildMeadows(stage, keep), ...buildUnderbrush(stage, keep)]) group.add(m);
 
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const autumn = !!stage.def.autumn;
@@ -416,6 +420,35 @@ function areaKey(lm: Landmark): string {
   return isMeadow(lm) ? 'meadow' : lm.kind;
 }
 
+/**
+ * A tuft of `blades` blades leaning out from their foot, `h0` to `h0 + dh` tall, `half` wide either side at the foot,
+ * reaching out `lean0` to `lean0 + dlean` of their height: dark at the foot (vertex colour 0.5), full at the tip.
+ */
+function tuft(r: () => number, blades: number, h0: number, dh: number, half: number, lean0: number, dlean: number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const up: number[] = [];
+  for (let b = 0; b < blades; b++) {
+    const a = ((b + r() * 0.8) / blades) * Math.PI * 2;
+    const [ca, sa] = [Math.cos(a), Math.sin(a)];
+    const h = h0 + r() * dh;
+    const foot = 0.04 + r() * 0.12;
+    const out = foot + (lean0 + r() * dlean) * h;
+    // A triangle per blade across the direction it leans, and the same one facing the other way:
+    // a double-sided material would light the back dark.
+    const [l, rt, tip] = [[ca * foot - sa * half, 0, sa * foot + ca * half], [ca * foot + sa * half, 0, sa * foot - ca * half], [ca * out, h, sa * out]];
+    pos.push(...l, ...rt, ...tip, ...rt, ...l, ...tip);
+    col.push(...[0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1, 1, 1], ...[0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1, 1, 1]);
+    // Lit as the ground is, so the tufts don't flicker light and dark as they turn.
+    for (let v = 0; v < 6; v++) up.push(0, 1, 0);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(up, 3));
+  return geo;
+}
+
 /** The forest floor's colour at (x, z), s m along the road (the corridor's, the fine edge's and the ring's ground). */
 type FloorColor = (x: number, z: number, s: number, out: THREE.Color) => THREE.Color;
 
@@ -451,34 +484,64 @@ function floorColor(stage: Stage, f: ReturnType<typeof floorAt>, out: THREE.Colo
 }
 
 /**
+ * The forest floor's clumps in the first rows of the forest, from UNDER_NEAR to UNDER_FAR past the road's edge (graphics
+ * only): blueberry under spruces and pines, ferns and grass under birches, where floorAt's patches put them. Each is the
+ * floor's colour beneath it, darker at the foot and lighter at the tips, so the patches end without a seam.
+ */
+function buildUnderbrush(stage: Stage, keep: (s: number) => boolean): THREE.InstancedMesh[] {
+  const r = rng(83);
+  // Blueberry: low and leafy. Grass: thin blades. Fern: a few broad fronds arching far out.
+  const geos = [tuft(r, 16, 0.15, 0.12, 0.09, 0.5, 0.5), tuft(r, 10, 0.25, 0.2, 0.03, 0.15, 0.25), tuft(r, 7, 0.3, 0.2, 0.1, 0.9, 0.4)];
+  const lists: { m: THREE.Matrix4; c: THREE.Color }[][] = geos.map(() => []);
+  const q = new THREE.Quaternion();
+  const axis = new THREE.Vector3(0, 1, 0);
+  const at = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  for (let s = 0; s < stage.length; s += UNDER_STEP) {
+    if (!keep(s)) continue;
+    const p = stage.poseAt(s);
+    const hw = stage.widths[Math.min(stage.widths.length - 1, Math.round(s))]! / 2;
+    for (const side of [-1, 1]) {
+      const [lx, lz] = [Math.cos(p.heading) * side, -Math.sin(p.heading) * side];
+      for (let off = hw + UNDER_NEAR + r() * UNDER_STEP; off < hw + UNDER_FAR; off += UNDER_STEP) {
+        const x = p.x + lx * off + (r() - 0.5) * UNDER_STEP;
+        const z = p.z + lz * off + (r() - 0.5) * UNDER_STEP;
+        const hit = stage.roadAt(x, z);
+        const edge = hit.d - hit.width / 2;
+        if (edge < UNDER_NEAR || !stage.wooded(hit.s, hit.side, edge) || stage.clearAt(x, z) > 0 || stage.inStream(x, z) || stage.project(x, z).surface === 'water') continue;
+        const f = floorAt(stage, x, z, hit.s);
+        let u = r();
+        const kind = [(f.spruce + f.pine) * f.clump, f.birch * (1 - f.clump) * 0.5, f.birch * f.clump].findIndex((odds) => (u -= odds) < 0);
+        if (kind < 0) continue;
+        // Blueberry spreads in mats, wider than it is tall.
+        const k = (kind ? 0.8 : 1.2) + r() * 0.8;
+        scale.set(k, 0.8 + r() * 0.5, k);
+        q.setFromAxisAngle(axis, r() * Math.PI * 2);
+        lists[kind]!.push({ m: new THREE.Matrix4().compose(at.set(x, stage.heightAt(x, z) - 0.03, z), q, scale), c: floorColor(stage, f, new THREE.Color()).multiplyScalar(1.35) });
+      }
+    }
+  }
+  // As the meadows' tufts: not a toon material, or the outline pass would ink every leaf black.
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  return lists.flatMap((list, kind) => {
+    if (!list.length) return [];
+    const inst = new THREE.InstancedMesh(geos[kind], mat, list.length);
+    list.forEach((t, i) => {
+      inst.setMatrixAt(i, t.m);
+      inst.setColorAt(i, t.c);
+    });
+    inst.receiveShadow = true;
+    return tiled(inst);
+  });
+}
+
+/**
  * Tall uncut grass on the meadows, from the fence out to the corridor's edge (graphics only): tufts of blades leaning out from their
  * foot, straw-coloured with green patches, darker at the foot. The ground under them is the meadow colour beyond.
  */
 function buildMeadows(stage: Stage, keep: (s: number) => boolean): THREE.InstancedMesh[] {
   const r = rng(71);
-  const pos: number[] = [];
-  const col: number[] = [];
-  const up: number[] = [];
-  const BLADES = 14;
-  for (let b = 0; b < BLADES; b++) {
-    const a = ((b + r() * 0.8) / BLADES) * Math.PI * 2;
-    const [ca, sa] = [Math.cos(a), Math.sin(a)];
-    const h = 0.5 + r() * 0.5;
-    const foot = 0.04 + r() * 0.12;
-    const out = foot + (0.2 + r() * 0.3) * h;
-    // A triangle per blade, its foot 10 cm wide across the direction it leans, and the same one facing the other way:
-    // a double-sided material would light the back dark.
-    const [l, rt, tip] = [[ca * foot - sa * 0.05, 0, sa * foot + ca * 0.05], [ca * foot + sa * 0.05, 0, sa * foot - ca * 0.05], [ca * out, h, sa * out]];
-    pos.push(...l, ...rt, ...tip, ...rt, ...l, ...tip);
-    col.push(...[0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1, 1, 1], ...[0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1, 1, 1]);
-    // Lit as the ground is, so the tufts don't flicker light and dark as they turn.
-    for (let v = 0; v < 6; v++) up.push(0, 1, 0);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(up, 3));
-
+  const geo = tuft(r, 14, 0.5, 0.5, 0.05, 0.2, 0.3);
 
   const straw = stage.def.autumn ? AUTUMN_STRAW : STRAW;
   const green = new THREE.Color(MEADOW_GREEN);
