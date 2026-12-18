@@ -7,6 +7,7 @@ import type { Light } from './physics/stage';
 import type { Lang } from './physics/pacenotes';
 import { autoScale, resolution, RESOLUTIONS, setResolution } from './resolution';
 import { requestTilt, touchCapable, type SteerMode } from './touch';
+import { codriverVoices, previewVoice } from './codriver';
 
 const VOICE_KEY = 'rally.codriver';
 const SOUND_KEY = 'rally.sound';
@@ -37,7 +38,7 @@ function write(key: string, value: string) {
   }
 }
 
-let voice = read(VOICE_KEY) !== 'off';
+let codriver = read(VOICE_KEY) ?? 'on';
 let sound = read(SOUND_KEY);
 let menuSound = read(MENU_SOUND_KEY) !== 'off';
 let menuCars = read(MENU_CARS_KEY) !== 'off';
@@ -54,11 +55,15 @@ export const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: t('lätt', '
 export const settings = {
   /** Whether the co-driver reads the notes aloud; they are shown on screen anyway. */
   get voice() {
-    return voice;
+    return codriver !== 'off';
   },
-  set voice(on: boolean) {
-    voice = on;
-    write(VOICE_KEY, on ? 'on' : 'off');
+  /** 'off', 'on' (the first voice that fits) or the voiceURI of the voice chosen in the menu. */
+  get codriver() {
+    return codriver;
+  },
+  set codriver(v: string) {
+    codriver = v;
+    write(VOICE_KEY, v);
   },
   /** All sound; N toggles it while driving. */
   get sound() {
@@ -216,13 +221,21 @@ export async function showSettings(mainMenu: boolean) {
   const next = <V>(list: readonly V[], cur: V) => list[(list.indexOf(cur) + (dir || 1) + list.length) % list.length]!;
   for (;;) {
     dir = 0;
+    // Off, then each voice; before the browser has loaded its voices just off and on.
+    const voices = codriverVoices();
+    const voiceIds = ['off', ...(voices.length ? voices.map((v) => v.voiceURI) : ['on'])];
+    const voiceId = voiceIds.includes(settings.codriver) ? settings.codriver : settings.voice ? voiceIds[1]! : 'off';
+    const voice = voices.find((v) => v.voiceURI === voiceId);
+    // The mouse highlights its row again as it moves over it; speak only when the highlight comes to the row, or the menu opens on it after a change.
+    let highlighted: Row | undefined;
+    const voiceLabel = voiceId === 'off' ? t('av', 'off') : (voice?.name ?? t('på', 'on'));
     c = await showMenu<Row>({
       title: t('Inställningar', 'Settings'),
       side: true,
       items: [
         { label: t('Ljud', 'Sound'), detail: onOff(settings.sound), value: 'sound', step },
         { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound), value: 'menuSound', step },
-        { label: t('Kartläsarens röst', 'Co-driver voice'), detail: onOff(settings.voice), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice', step },
+        { label: t('Kartläsarens röst', 'Co-driver voice'), detail: cycle(voiceLabel), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice', step },
         { label: t('Motståndare', 'Opponents'), detail: cycle(DIFFICULTY_LABEL[settings.difficulty]), note: t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty', step },
         { label: t('Ratt', 'Steering wheel'), detail: onOff(settings.wheel), step, note: t('Styr du med ratt håller du själv framhjulen när du släpper den. Med tangenter och handkontroll vrider de in i sladden.', 'With a steering wheel you hold the front wheels yourself when you let go. With keys and a gamepad they turn into the slide.'), value: 'wheel' },
         ...(touchCapable()
@@ -251,6 +264,10 @@ export async function showSettings(mainMenu: boolean) {
       cancel: 'back',
       // The highlight stays on the row you just changed.
       initial: c,
+      onSelect: (v) => {
+        if (v === 'voice' && highlighted !== 'voice' && voice && settings.sound) previewVoice(voice);
+        highlighted = v;
+      },
     });
     if (c === 'back') return;
     if (c === 'language') await switchLanguage(lang === 'sv' ? 'en' : 'sv');
@@ -267,6 +284,6 @@ export async function showSettings(mainMenu: boolean) {
     else if (c === 'resolution') setResolution(next(RESOLUTIONS, resolution()));
     else if (c === 'sound') settings.sound = flip(settings.sound);
     else if (c === 'menuSound') settings.menuSound = flip(settings.menuSound);
-    else settings.voice = flip(settings.voice);
+    else settings.codriver = next(voiceIds, voiceId);
   }
 }

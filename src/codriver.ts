@@ -1,10 +1,40 @@
-import type { Lang, PaceNote } from './physics/pacenotes';
+import { SAMPLE_CALL, type Lang, type PaceNote } from './physics/pacenotes';
 import { lang } from './i18n';
 import { settings } from './settings';
 
+/** The voices the co-driver can read with: those speaking the UI language, else English ones; voices on this computer first. */
+export function codriverVoices(): SpeechSynthesisVoice[] {
+  if (!('speechSynthesis' in window)) return [];
+  const voices = speechSynthesis.getVoices();
+  const find = (l: Lang) =>
+    voices.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith(l)).sort((a, b) => Number(b.localService) - Number(a.localService));
+  // Without a voice in the UI language the notes are read in English, with an English voice.
+  const own = find(lang);
+  return own.length ? own : find('en');
+}
+
+/** The voice chosen in the settings, or the first one when it is gone or none was chosen. */
+function chosenVoice() {
+  const all = codriverVoices();
+  return all.find((v) => v.voiceURI === settings.codriver) ?? all[0] ?? null;
+}
+
+function speak(voice: SpeechSynthesisVoice, text: Record<Lang, string>) {
+  const u = new SpeechSynthesisUtterance(text[voice.lang.toLowerCase().startsWith('sv') ? 'sv' : 'en']);
+  u.voice = voice;
+  u.lang = voice.lang;
+  u.rate = 1.25;
+  speechSynthesis.speak(u);
+}
+
+/** A call as on a stage, when the voice row is highlighted in the settings. */
+export function previewVoice(voice: SpeechSynthesisVoice) {
+  speechSynthesis.cancel();
+  speak(voice, SAMPLE_CALL);
+}
+
 /** The co-driver's voice via the browser's built-in speech synthesis; no audio files. */
 export class CoDriver {
-  private voice: SpeechSynthesisVoice | null = null;
   /** true when the browser has loaded its voices but none of them speaks the UI language or English. */
   missingVoice = false;
 
@@ -14,33 +44,19 @@ export class CoDriver {
       return;
     }
     // Voices load asynchronously; the list can be empty until voiceschanged has fired.
-    this.pickVoice();
-    speechSynthesis.addEventListener('voiceschanged', () => this.pickVoice());
-  }
-
-  private pickVoice() {
-    const voices = speechSynthesis.getVoices();
-    if (voices.length === 0) return;
-    const find = (lang: Lang) => {
-      const all = voices.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith(lang));
-      return all.find((v) => v.localService) ?? all[0];
+    const check = () => {
+      if (speechSynthesis.getVoices().length) this.missingVoice = !chosenVoice();
     };
-    // Without a voice in the UI language the notes are read in English, with an English voice.
-    this.voice = find(lang) ?? find('en') ?? null;
-    this.missingVoice = !this.voice;
+    check();
+    speechSynthesis.addEventListener('voiceschanged', check);
   }
 
   say(notes: PaceNote[]) {
     if (!settings.voice) return;
-    if (!this.voice) this.pickVoice();
+    const voice = chosenVoice();
     // Without a voice the browser reads with its default voice in the wrong language. Better silent.
-    if (!this.voice) return;
-    const spoken: Lang = this.voice.lang.toLowerCase().startsWith('sv') ? 'sv' : 'en';
-    const u = new SpeechSynthesisUtterance(notes.map((n) => n.speech[spoken]).join(', '));
-    u.voice = this.voice;
-    u.lang = this.voice.lang;
-    u.rate = 1.25;
-    speechSynthesis.speak(u);
+    if (!voice) return;
+    speak(voice, { sv: notes.map((n) => n.speech.sv).join(', '), en: notes.map((n) => n.speech.en).join(', ') });
   }
 
   /** Silences anything queued, e.g. on restart. */

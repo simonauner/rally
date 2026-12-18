@@ -86,6 +86,9 @@ const WORDS = {
 /** The same note in both languages. */
 const speak = (f: (w: (typeof WORDS)['sv']) => string): Record<Lang, string> => ({ sv: f(WORDS.sv), en: f(WORDS.en) });
 
+/** A call as the co-driver could make it on a stage, to hear a voice with in the settings. */
+export const SAMPLE_CALL = speak((w) => `${w.left} ${w.grades[5]}, ${w.into} ${w.right} ${w.grades[2]}, ${w.crest}, ${w.distances[100]}`);
+
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Derives notes from the stage geometry and map data: corners (and where they tighten), crests, bridges, surface changes, junctions and the finish. */
