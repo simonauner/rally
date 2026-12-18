@@ -1501,13 +1501,22 @@ function runOnto(road: Road, path: Road): Road | null {
   return extra.length === RUNOUT_EXTRA / 20 ? [...road, ...extra] : null;
 }
 
-/** A part's crossing roads, as wide and paved as the map roads they follow (roadside.ts); under snow snow. */
-const partSpurs = (part: RealStagePart, surface: 'snow' | 'gravel'): Spur[] =>
-  part.spurs.map((points, i) => ({
+/**
+ * A part's crossing roads, as wide and paved as the map roads they follow (roadside.ts); under snow snow. With `behind`,
+ * also the map road behind its start, closed like a crossing road, so the stage doesn't start at a dead end; left out
+ * where the stage's road itself runs on behind the start (a whole stage's later parts, a reversed stage's finish).
+ */
+const partSpurs = (part: RealStagePart, surface: 'snow' | 'gravel', behind = true): Spur[] => {
+  const side = ROADSIDE[part.name];
+  const spurs: Spur[] = part.spurs.map((points, i) => ({
     points,
-    width: ROADSIDE[part.name]?.spurWidths?.[i] ?? 5,
-    surface: surface === 'gravel' && ROADSIDE[part.name]?.spurSurfaces?.[i] === 'a' ? 'asphalt' : surface,
+    width: side?.spurWidths?.[i] ?? 5,
+    surface: surface === 'gravel' && side?.spurSurfaces?.[i] === 'a' ? 'asphalt' : surface,
   }));
+  if (behind && side?.behind)
+    spurs.push({ points: roads([side.behind])[0]!, width: side.behindWidth ?? 5, surface: surface === 'gravel' && side.behindSurface === 'a' ? 'asphalt' : surface });
+  return spurs;
+};
 
 /** Each real stage part (realStages) and the part before it, for its reversed stage's runout. */
 const NEIGHBOURS = new WeakMap<StageDef, { part: RealStagePart; before?: RealStagePart }>();
@@ -1762,6 +1771,8 @@ function reversed(def: StageDef): StageDef {
     ...def,
     name: `${def.name} baklänges`,
     points: (back ?? withRunout(road)).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: surfaces[Math.min(i, surfaces.length - 1)]! })),
+    // The road behind the old start would run along the new runout.
+    spurs: partSpurs(part, def.winter ? 'snow' : 'gravel', false),
     straightRunout: !back,
     ...(ground.length ? { ground } : {}),
     ...(def.landmarks ? { landmarks: def.landmarks.map((lm) => ({ ...lm, side: (lm.side === 0 ? 0 : -lm.side) as Landmark['side'], from: r - lm.to, to: r - lm.from })) } : {}),
@@ -1822,7 +1833,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     for (let j = 1; j <= Math.min(k, a.length - 1); j++) along += Math.hypot(a[j]![0] - a[j - 1]![0], a[j]![1] - a[j - 1]![1]);
     road.push(...a.slice(0, k).map(([x, z, y, w = 6]) => [x + ox, z + oz, y + oy, w] as [number, number, number, number]));
     paved.push(...a.slice(0, k).map((_, j) => !winter && part.surfaces?.[j] === 'a'));
-    for (const sp of partSpurs(part, surface)) {
+    for (const sp of partSpurs(part, surface, i === 0)) {
       const moved = sp.points.map((p) => ({ x: p.x + ox, z: p.z + oz }));
       // The same junction is in both parts where they overlap.
       if (!spurs.some((s) => Math.hypot(s.points[0]!.x - moved[0]!.x, s.points[0]!.z - moved[0]!.z) < 10)) spurs.push({ ...sp, points: moved });

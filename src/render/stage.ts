@@ -967,8 +967,13 @@ const ribbons = (stage: Stage) => [
   ...stage.streams.flatMap((r) => (r.course ? [] : [-1, 1].map((side) => ({ points: streamCourse(stage, r, side), width: 9, color: waterColor(stage), water: 1 })))),
   ...stage.courses.map(({ points }) => ({ points, width: 9, color: waterColor(stage), water: 1 })),
   ...stage.spurs.map(({ points, width, surface }) => ({ points, width, color: COLORS[surface]!, water: 0 })),
-  // The roads beyond in the small roads' colour: an own stage's tarmac main road at a junction doesn't set it.
-  ...(stage.def.roads ?? []).map((points) => ({ points, width: 5, color: COLORS[(stage.spurs.find((sp) => sp.surface !== 'asphalt') ?? stage.spurs[0])?.surface ?? 'gravel']!, water: 0 })),
+  // A road beyond carries its crossing road on, as wide and paved; the others in the small roads' colour, which a tarmac
+  // main road at a junction doesn't set.
+  ...(stage.def.roads ?? []).map((points) => {
+    const from = stage.spurs.find((sp) => Math.hypot(sp.points.at(-1)!.x - points[0]!.x, sp.points.at(-1)!.z - points[0]!.z) < 1);
+    const small = (stage.spurs.find((sp) => sp.surface !== 'asphalt') ?? stage.spurs[0])?.surface ?? 'gravel';
+    return { points, width: from?.width ?? 5, color: COLORS[from?.surface ?? small]!, water: 0 };
+  }),
 ];
 
 /**
@@ -1437,7 +1442,8 @@ function buildPavedSpurs(stage: Stage, keep: (s: number) => boolean): THREE.Mesh
     // A side road stops at the stage's edge, each vertex pushed out along the road till it leaves the stage's road: its
     // gravel edge over the stage's loose edge, its asphalt JUNCTION_GRAVEL m out, so it starts from the gravel road
     // with a gravel strip.
-    const through = stage.spurThrough[n]!;
+    // Where the stage is asphalt too, the road runs straight onto it.
+    const through = stage.spurThrough[n]! || stage.project(p[0]!.x, p[0]!.z).surface === 'asphalt';
     let pushed = false;
     const out = (x: number, z: number, dx: number, dz: number, margin = 0): [number, number] => {
       pushed = false;

@@ -13,6 +13,9 @@ origin differs.
   straight on through junctions but not into driveways. Only drawn: they lie beyond the corridor's wall.
 - turns: the turning places (highway=turning_circle or turning_loop) on the part's road, moved onto its centre line;
   the game widens the road into a round gravel pad there.
+- behind, behindWidth, behindSurface: the map road the part starts on, from its start back BEHIND m, straight on through
+  junctions, with its width and surface as a spur's; none where the map's road ends at the start. The game draws it as a
+  crossing road closed behind the start, so a stage doesn't start at a dead end where the road goes on.
 - spurWidths, spurSurfaces: each crossing road's width and surface ('a' asphalt, 'g' gravel) from the map road it
   follows: the surface by widths.py's rules, the width its type's there, or for a paved road wider as the laser
   scan measures it (a 13 m main road with its wide shoulders is drawn as one). Reads the scan as lidar.py does (its login for blocks
@@ -56,6 +59,9 @@ REAL = os.path.join(HERE, '../../src/physics/real')
 FAR = 220
 ROAD_FAR = 300
 TURNS = ('turning_circle', 'turning_loop')
+# The road behind the start reaches this far back (m); a stub shorter than BEHIND_MIN is left out.
+BEHIND = 200
+BEHIND_MIN = 30
 HIGHWAYS = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'road', 'track'}
 
 
@@ -174,6 +180,57 @@ def fade(run, dx, dz, over):
         if i: L += math.hypot(p[0] - run[i - 1][0], p[1] - run[i - 1][1])
         f = max(0, 1 - L / over); out.append((p[0] + dx * f, p[1] + dz * f))
     return out
+
+
+def behind_road(road, ways):
+    """The map road behind road[0], going on from road's first step backwards: [(x, z)...] from road[0] back BEHIND m,
+    straight on where its way ends at a junction, with the first way's tags and kind; or None. ways: [(tags, kind, pts)]
+    in the part's frame."""
+    s0 = road[0]; hx, hz = road[1][0] - s0[0], road[1][1] - s0[1]; L = math.hypot(hx, hz) or 1
+    back = (-hx / L, -hz / L)
+    unit = lambda a, b: ((b[0] - a[0]) / (math.hypot(b[0] - a[0], b[1] - a[1]) or 1), (b[1] - a[1]) / (math.hypot(b[0] - a[0], b[1] - a[1]) or 1))
+    lines = [(t, kind, densify(pts, 2)) for t, kind, pts in ways]
+    best = None
+    for n, (t, kind, d) in enumerate(lines):
+        for i in range(len(d) - 1):
+            dist = math.hypot(d[i][0] - s0[0], d[i][1] - s0[1])
+            if dist > 10 or (best and dist >= best[0]): continue
+            u = unit(d[i], d[i + 1]); c = u[0] * back[0] + u[1] * back[1]
+            if abs(c) >= 0.7: best = (dist, n, i, c > 0)
+    if not best: return None
+    _, n, i, ahead = best
+    t, kind, d = lines[n]
+    run = d[i:] if ahead else d[i::-1]
+    used = {n}
+    def length(r): return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(r, r[1:]))
+    while length(run) < BEHIND and len(run) >= 2:
+        # Straight on: the way from the end that leaves it most nearly the way the road arrives, if near enough.
+        u = unit(run[-2], run[-1]); nxt = None
+        for m, (_, _, e) in enumerate(lines):
+            if m in used: continue
+            for line in (e, e[::-1]):
+                if math.hypot(line[0][0] - run[-1][0], line[0][1] - run[-1][1]) > 1 or len(line) < 2: continue
+                v = unit(line[0], line[min(3, len(line) - 1)]); c = u[0] * v[0] + u[1] * v[1]
+                if c > 0.7 and (nxt is None or c > nxt[0]): nxt = (c, m, line)
+        if not nxt: break
+        used.add(nxt[1]); run += nxt[2][1:]
+    out, walked = [run[0]], 0.0
+    for a, b in zip(run, run[1:]):
+        step = math.hypot(b[0] - a[0], b[1] - a[1])
+        if walked + step >= BEHIND:
+            f = (BEHIND - walked) / (step or 1); out.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)); walked = BEHIND; break
+        out.append(b); walked += step
+    if walked < BEHIND_MIN: return None
+    # From the game's start exactly, onto the map over 40 m, as a road carrying on from a spur's end.
+    return simplify(fade(out, s0[0] - out[0][0], s0[1] - out[0][1], 40), 0.6), t, kind
+
+
+# Self-check: a stage starting partway along a road goes back along it and straight on at the junction, not round the
+# corner; one starting where its road begins has nothing behind.
+_ways = [({}, 'track', [(0, -50), (0, 10)]), ({}, 'track', [(0, -50), (1, -300)]), ({}, 'track', [(0, -50), (-100, -50)])]
+_b = behind_road([(0, 0), (0, 20)], _ways)
+assert _b and abs(_b[0][-1][1] + 200) < 1 and abs(_b[0][-1][0]) < 2, _b
+assert behind_road([(0, 0), (0, 20)], [({}, 'track', [(0, 0), (0, 30)])]) is None
 
 
 def rectangle(pts):
@@ -357,8 +414,18 @@ def stage(name, parts_by_name):
                 w = spur_width(sp, f['back'])
                 if w is not None: best = (best[0], (max(best[1][0], w + WIDER), best[1][1]))
             kinds.append(best[1])
-        f['report'](f'{len(houses)} houses {len(roads)} roads {len(turns)} turns, spurs {" ".join(f"{w}{a}" for w, a in kinds)}')
-        out[pn] = (houses, roads, turns, kinds)
+        near = [(t, t.get('highway', '').replace('_link', ''), [G(ll) for ll in g]) for t, g in ways if t.get('highway', '').replace('_link', '') in WIDTH and t.get('area') != 'yes' and len(g) >= 2]
+        found = behind_road(road, [w for w in near if any(math.hypot(x - road[0][0], z - road[0][1]) < BEHIND + 100 for x, z in w[2])])
+        behind = None
+        if found:
+            pts, t, kind = found
+            w, a = WIDTH[kind], surface_letter(t, kind)
+            if a == 'a':
+                lw = spur_width(pts, f['back'])
+                if lw is not None: w = max(w, lw + WIDER)
+            behind = (pts, w, a)
+        f['report'](f'{len(houses)} houses {len(roads)} roads {len(turns)} turns, spurs {" ".join(f"{w}{a}" for w, a in kinds)}, behind {f"{behind[1]}{behind[2]}" if behind else "-"}')
+        out[pn] = (houses, roads, turns, kinds, behind)
     return out
 
 
@@ -375,12 +442,13 @@ if __name__ == '__main__':
  * roads: x, z, x, z, ... from a crossing road's end outwards, per road.
  * turns: x, z of each turning place on the road, where it widens into a round pad (stage.ts, TURN_R).
  * spurWidths, spurSurfaces: each crossing road's width (m) and surface (a asphalt, g gravel), in the part's spurs' order.
+ * behind, behindWidth, behindSurface: x, z, ... of the map road behind the start, from the start back, and its width and surface.
  *
  * Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
  */
 
-export const ROADSIDE: Record<string, { houses: number[]; roads: number[][]; turns?: number[]; spurWidths?: number[]; spurSurfaces?: string }> = {''')
-    for pn, (houses, roads, turns, kinds) in all_.items():
+export const ROADSIDE: Record<string, { houses: number[]; roads: number[][]; turns?: number[]; spurWidths?: number[]; spurSurfaces?: string; behind?: number[]; behindWidth?: number; behindSurface?: string }> = {''')
+    for pn, (houses, roads, turns, kinds, behind) in all_.items():
         print(f"  '{pn}': {{")
         # yaw as in Prop: the long side along local x, turned by yaw about +y, i.e. x -> (cos yaw, -sin yaw).
         print('    houses: [' + ', '.join(f'{num(x)}, {num(z)}, {math.atan2(-math.sin(d), math.cos(d)):.3f}, {num(hl)}, {num(hd)}, {k}' for x, z, d, hl, hd, k in houses) + '],')
@@ -389,5 +457,9 @@ export const ROADSIDE: Record<string, { houses: number[]; roads: number[][]; tur
         if kinds:
             print('    spurWidths: [' + ', '.join(str(w) for w, _ in kinds) + '],')
             print(f"    spurSurfaces: '{''.join(a for _, a in kinds)}',")
+        if behind:
+            print('    behind: [' + ', '.join(f'{num(x)}, {num(z)}' for x, z in behind[0]) + '],')
+            print(f"    behindWidth: {behind[1]},")
+            print(f"    behindSurface: '{behind[2]}',")
         print('  },')
     print('};')

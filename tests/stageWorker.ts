@@ -105,9 +105,11 @@ function checkStage(def: StageDef): StageCheck[] {
     check(`${def.name}: water runs under the bridge at ${r.s} m`, dry === 0 && drop < 0.3, `${dry} ${r.course ? 'points of its course' : 'm'} dry, road ${drop.toFixed(2)} m off its profile`);
   }
   const sideRoads = (def.spurs ?? []).every((sp) => {
+    // The middle of its first segment, but at least 12 m along it: the road behind the start can begin with a short one.
     const [a, b] = sp.points as [{ x: number; z: number }, { x: number; z: number }];
-    const mx = (a.x + b.x) / 2;
-    const mz = (a.z + b.z) / 2;
+    const t = Math.max(0.5, Math.min(1, 12 / Math.hypot(b.x - a.x, b.z - a.z)));
+    const mx = a.x + (b.x - a.x) * t;
+    const mz = a.z + (b.z - a.z) * t;
     // Off the stage's road: a crossing road as wide as its map road can meet the stage at a sharp angle. (The hit is
     // reused by surfaceAt, so it is read first.)
     const hit = stage.project(mx, mz);
