@@ -942,8 +942,8 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
     return Number.isNaN(y) ? null : y;
   };
   group.add(buildRibbons(stage, ringY, keep));
-  const gravel = buildGravelWays(stage, ringY, keep);
-  if (gravel) group.add(gravel);
+  const unpaved = buildUnpavedWays(stage, ringY, keep);
+  if (unpaved) group.add(unpaved);
   const paved = buildPavedWays(stage, ringY, keep);
   if (paved) group.add(paved);
   const looks = edgeLooks(winter);
@@ -1569,12 +1569,14 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
 }
 
 /**
- * The gravel roads on the map off the route, inside the corridor and on over buildRibbons' ribbons beyond it, as the
- * stage's own gravel (FineEdgeMaterial): wheel tracks, stones and a loose edge, frayed out into the ground beside them.
- * Broken where they meet the stage's road.
+ * The gravel roads on the map off the route, and a winter stage's snow roads, inside the corridor and on over
+ * buildRibbons' ribbons beyond it, as the stage's own road (FineEdgeMaterial): wheel tracks, stones and a loose edge, or
+ * packed snow with the snowbank's shaded face, frayed out into the ground beside them. Broken where they meet the stage's road.
  */
-function buildGravelWays(stage: Stage, ringY: (x: number, z: number) => number | null, keep: (s: number) => boolean): THREE.Mesh | null {
-  if (stage.def.winter) return null;
+function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number | null, keep: (s: number) => boolean): THREE.Mesh | null {
+  const winter = !!stage.def.winter;
+  // Out past a snowbank's face (FineEdgeMaterial), which the grid shades as far.
+  const rim = winter ? 2.4 : PAVED_EDGE;
   const positions: number[] = [];
   const colors: number[] = [];
   const sides: number[] = [];
@@ -1583,7 +1585,7 @@ function buildGravelWays(stage: Stage, ringY: (x: number, z: number) => number |
   const lanes: number[] = [];
   const wet: number[] = [];
   const idx: number[] = [];
-  const verge = stage.def.autumn ? AUTUMN_VERGE : VERGE;
+  const verge = winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE;
   const side = new THREE.Color(verge);
   const c = new THREE.Color();
   // On whichever ground is highest within a metre, as buildPavedWays, so the grid's triangles don't poke through.
@@ -1594,12 +1596,12 @@ function buildGravelWays(stage: Stage, ringY: (x: number, z: number) => number |
     return h.s <= 0 || h.s >= stage.xs.length - 1 ? Infinity : h.d - h.width / 2;
   };
   stage.ways.forEach((sp, n) => {
-    if (sp.surface !== 'gravel') return;
+    if (sp.surface !== (winter ? 'snow' : 'gravel')) return;
     const hw = sp.width / 2;
     const ys = stage.wayProfile(n);
     // Across, left to right: from the frayed rim over the verge to the road's edge, then the road every 1.5 m at most.
     const m = Math.max(2, Math.ceil(sp.width / 1.5));
-    const offs = [hw + PAVED_EDGE, hw + PAVED_EDGE / 2, ...Array.from({ length: m + 1 }, (_, k) => hw - (2 * hw * k) / m), -hw - PAVED_EDGE / 2, -hw - PAVED_EDGE];
+    const offs = [hw + rim, hw + rim / 2, ...Array.from({ length: m + 1 }, (_, k) => hw - (2 * hw * k) / m), -hw - rim / 2, -hw - rim];
     let prev = -1;
     let walked = 0;
     const p = sp.points;
@@ -1624,13 +1626,13 @@ function buildGravelWays(stage: Stage, ringY: (x: number, z: number) => number |
           let [vx, vz] = [x + dz * off, z - dx * off];
           for (let k = 0; k < 80 && outside(vx, vz) < -JUNCTION_OVERLAP; k++) [vx, vz] = [vx + dx * dir * 0.25, vz + dz * dir * 0.25];
           positions.push(vx, Math.max(road, hit.d < STAGE_CORRIDOR ? y(vx, vz) : -Infinity) + 0.03, vz);
-          c.setHex(COLORS.gravel!).multiplyScalar(0.93 + cellNoise(Math.round(walked + t), Math.round(off)) * 0.14);
+          c.setHex(COLORS[sp.surface]!).multiplyScalar(0.93 + cellNoise(Math.round(walked + t), Math.round(off)) * 0.14);
           colors.push(c.r, c.g, c.b);
           sides.push(side.r, side.g, side.b);
           edges.push(Math.abs(off) - hw);
-          frays.push(Math.max(0, Math.abs(off) - hw) / PAVED_EDGE);
-          // Across from the middle and along, for the wheel tracks and the grader's streaks, on gravel (FineEdgeMaterial).
-          lanes.push(off, walked + t, 1);
+          frays.push(Math.max(0, Math.abs(off) - hw) / rim);
+          // Across from the middle and along, for the wheel tracks and the grader's streaks, on gravel or snow (FineEdgeMaterial).
+          lanes.push(off, walked + t, winter ? 2 : 1);
           wet.push(Math.abs(off) < hw ? ROAD_WATER : 0);
         }
         if (prev >= 0) for (let k = 0; k + 1 < offs.length; k++) idx.push(...facingUp(positions, [prev + k, row + k, prev + k + 1]), ...facingUp(positions, [prev + k + 1, row + k, row + k + 1]));
@@ -1650,7 +1652,7 @@ function buildGravelWays(stage: Stage, ringY: (x: number, z: number) => number |
   geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, Object.assign(new FineEdgeMaterial(verge, false, true), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const mesh = new THREE.Mesh(geo, Object.assign(new FineEdgeMaterial(verge, winter, true), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -1870,7 +1872,7 @@ class PavedMaterial extends WetMaterial {
  * On a winter road the snowbank starts there instead, its face in blue shadow, with loose snow and lumps on the road.
  */
 class FineEdgeMaterial extends WetMaterial {
-  /** `frayed`: a road off the stage (buildGravelWays), whose verge ends ragged where `lip` (0 to 1 across it) reaches its rim. */
+  /** `frayed`: a road off the stage (buildUnpavedWays), whose verge ends ragged where `lip` (0 to 1 across it) reaches its rim. */
   constructor(
     private readonly verge: number,
     private readonly winter: boolean,
