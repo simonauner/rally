@@ -326,7 +326,8 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
       const seen = stage.poseAt(Math.max(0, s - SHORE_SEEN_FROM));
       const road = stage.poseAt(s);
       const [nx, nz] = [Math.cos(road.heading) * lm.side, -Math.sin(road.heading) * lm.side];
-      for (const [off, h] of [[hwAt(s) + 5, y], ...LAKE_COLUMNS.map((c) => [c, out]), [LAKE_REACH, out]] as const) {
+      // A lake beyond the corridor from its shore, at its real surface.
+      for (const [off, h] of [lm.shore ? [lm.shore, out] : [hwAt(s) + 5, y], ...LAKE_COLUMNS.map((c) => [c, out]), [LAKE_REACH, out]] as const) {
         const p = beside(s, lm.side * off);
         v.push(p.x, h, p.z);
         lines.push(treelineAt(p.x, p.z, seen.x, seen.z, road.x, road.z, nx, nz));

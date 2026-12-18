@@ -88,15 +88,19 @@ def stage(name):
             if r[0] != r[-1]: continue
             pts = [m(g) for g in r]; xs = [p[0] for p in pts]; zs = [p[1] for p in pts]
             polys.append((k, pts, (min(xs), min(zs), max(xs), max(zs))))
-    OFFSETS = {'field': (20, 35), 'farm': (20, 35), 'lake': (25, 40), 'bog': (20, 35), 'clearcut': (20, 35)}
+    # A lake found 60 to 120 m out but not 40 m lies beyond the corridor (45 m), its water from SHORE out ('far'), past the land
+    # by the road.
+    OFFSETS = {'field': (20, 35), 'farm': (20, 35), 'lake': (25, 40), 'far': (60, 90, 120), 'bog': (20, 35), 'clearcut': (20, 35)}
+    SHORE = 45
     hits = {}  # (kind, side) -> [s]
     for d, x, z, nx, nz in R:
         for side in (1, -1):
-            for k, pts, (x0, z0, x1, z1) in polys:
-                if d in hits.get((k, side), [])[-1:]: continue
-                for off in OFFSETS[k]:
-                    px, pz = x + nx * off * side, z + nz * off * side
-                    if x0 <= px <= x1 and z0 <= pz <= z1 and inside(px, pz, pts): hits.setdefault((k, side), []).append(d); break
+            for k0, pts, (x0, z0, x1, z1) in polys:
+                for k in (k0, 'far') if k0 == 'lake' else (k0,):
+                    if d in hits.get((k, side), [])[-1:]: continue
+                    for off in OFFSETS[k]:
+                        px, pz = x + nx * off * side, z + nz * off * side
+                        if x0 <= px <= x1 and z0 <= pz <= z1 and inside(px, pz, pts): hits.setdefault((k, side), []).append(d); break
     # Houses near the road become farms even where OSM has no residential area (like the village in Valsfäboda).
     grid = {}
     for d, x, z, nx, nz in R: grid.setdefault((int(x // 50), int(z // 50)), []).append((d, x, z, nx, nz))
@@ -119,7 +123,11 @@ def stage(name):
                 if cur: spans.append((k, side, *cur))
                 cur = [d, d]
         if cur: spans.append((k, side, *cur))
-    spans = [sp for sp in spans if sp[3] - sp[2] >= (40 if sp[0] == 'lake' else 50)]
+    # A far lake only beside no lake by the road, with 30 m between them.
+    lakes = [sp for sp in spans if sp[0] == 'lake']
+    spans = [sp for sp in spans if sp[0] != 'far' or not any(l[1] == sp[1] and l[2] - 30 < sp[3] and sp[2] < l[3] + 30 for l in lakes)]
+    spans = [sp for sp in spans if sp[3] - sp[2] >= (40 if sp[0] in ('lake', 'far') else 50)]
+    spans = [('lake', side, f, t, SHORE) if k == 'far' else (k, side, f, t, None) for k, side, f, t in spans]
     # Points where the route crosses a power line, a stream or a railway, and named crests.
     # shortcut: every railway on the stages passes under the road on a bridge (checked 2026-12); tell a level crossing
     # (a shared node tagged railway=level_crossing) apart if a stage gets one.
@@ -159,10 +167,10 @@ def stage(name):
         return best[1]
     out = {}
     for pn, a, b in parts:
-        lm = [(k, side, max(f, a) - a, min(t, b) - a) for k, side, f, t in spans if f < b and t > a and min(t, b) - max(f, a) >= 50]
-        lm += [(k, 0, along(pn, a, s), along(pn, a, s)) for k, s in points if a + 30 < s < b - 30]
+        lm = [(k, side, max(f, a) - a, min(t, b) - a, shore) for k, side, f, t, shore in spans if f < b and t > a and min(t, b) - max(f, a) >= 50]
+        lm += [(k, 0, along(pn, a, s), along(pn, a, s), None) for k, s in points if a + 30 < s < b - 30]
         out[pn] = sorted(lm, key=lambda x: x[2])
-        print(name, pn, [(k, sd, round(f), round(t)) for k, sd, f, t in out[pn]], file=sys.stderr)
+        print(name, pn, [(k, sd, round(f), round(t)) for k, sd, f, t, _ in out[pn]], file=sys.stderr)
     return out
 
 if __name__ == '__main__':
@@ -182,6 +190,6 @@ export const LANDMARKS: Record<string, Landmark[]> = {''')
     for pn, lm in all_.items():
         if not lm: continue
         print(f"  '{pn}': [")
-        for k, side, f, t in lm: print(f"    {{ kind: '{k}', side: {side}, from: {round(f)}, to: {round(t)} }},")
+        for k, side, f, t, shore in lm: print(f"    {{ kind: '{k}', side: {side}, from: {round(f)}, to: {round(t)}{f', shore: {shore}' if shore else ''} }},")
         print('  ],')
     print('};')

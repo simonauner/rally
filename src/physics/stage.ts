@@ -78,6 +78,11 @@ export interface Landmark {
   side: -1 | 0 | 1;
   from: number;
   to: number;
+  /**
+   * A lake beyond the corridor: its water starts this far (m) from the centre line, past the land by the road, which
+   * keeps its own area and trees. Without it the lake lies by the road.
+   */
+  shore?: number;
 }
 
 /**
@@ -573,8 +578,9 @@ export class Stage extends World {
     this.landmarks.forEach((lm, k) => {
       if (lm.side === 0) return;
       const a = this.area[lm.side > 0 ? 0 : 1];
-      // A lake keeps its stretch where a later area overlaps it, so its shore ramp ends before the next area starts.
-      for (let i = Math.max(0, Math.round(lm.from)); i <= Math.min(xs.length - 1, Math.round(lm.to)); i++) if (a[i]! < 0 || this.landmarks[a[i]!]!.kind !== 'lake') a[i] = k;
+      // A lake keeps its stretch where a later area overlaps it, so its shore ramp ends before the next area starts. One
+      // beyond the corridor takes none.
+      if (!lm.shore) for (let i = Math.max(0, Math.round(lm.from)); i <= Math.min(xs.length - 1, Math.round(lm.to)); i++) if (a[i]! < 0 || this.landmarks[a[i]!]!.kind !== 'lake') a[i] = k;
       if (lm.kind === 'lake') {
         let y = Infinity;
         // The laser heights are flat over water, so the most common height (to 0.1 m) out in the lake's band is its

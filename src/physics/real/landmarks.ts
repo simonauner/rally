@@ -10,6 +10,7 @@ import type { Landmark } from '../stage';
 
 export const LANDMARKS: Record<string, Landmark[]> = {
   'Grinsbol': [
+    { kind: 'lake', side: -1, from: 0, to: 360, shore: 45 },
     { kind: 'farm', side: -1, from: 80, to: 240 },
     { kind: 'clearcut', side: 1, from: 250, to: 350 },
     { kind: 'power', side: 0, from: 320, to: 320 },
@@ -30,6 +31,7 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'farm', side: 1, from: 1230, to: 1330 },
     { kind: 'field', side: 1, from: 1300, to: 1910 },
     { kind: 'field', side: -1, from: 1300, to: 1420 },
+    { kind: 'lake', side: -1, from: 1440, to: 1540, shore: 45 },
     { kind: 'field', side: -1, from: 1530, to: 1900 },
     { kind: 'field', side: 1, from: 2130, to: 2340 },
     { kind: 'field', side: -1, from: 2130, to: 2400 },
@@ -76,10 +78,12 @@ export const LANDMARKS: Record<string, Landmark[]> = {
   'Botten': [
     { kind: 'field', side: -1, from: 662, to: 722 },
     { kind: 'field', side: 1, from: 752, to: 902 },
+    { kind: 'lake', side: -1, from: 3940, to: 4150, shore: 45 },
     { kind: 'lake', side: 1, from: 5402, to: 5462 },
     { kind: 'bog', side: 1, from: 5662, to: 5832 },
   ],
   'Rannsjön': [
+    { kind: 'lake', side: -1, from: 1780, to: 2400, shore: 45 },
     { kind: 'lake', side: 1, from: 5385, to: 5485 },
   ],
   'Larssäter': [
@@ -88,9 +92,11 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'bog', side: -1, from: 1144, to: 1324 },
     { kind: 'bog', side: 1, from: 3830, to: 3880 },
     { kind: 'bog', side: -1, from: 4050, to: 4180 },
+    { kind: 'lake', side: 1, from: 4050, to: 4390, shore: 45 },
     { kind: 'field', side: -1, from: 4370, to: 4430 },
   ],
   'Stor-Jangen': [
+    { kind: 'lake', side: -1, from: 260, to: 560, shore: 45 },
     { kind: 'bog', side: 1, from: 1610, to: 1700 },
     { kind: 'lake', side: 1, from: 1710, to: 1910 },
     { kind: 'bog', side: 1, from: 1910, to: 2090 },
@@ -116,11 +122,13 @@ export const LANDMARKS: Record<string, Landmark[]> = {
   'Altarliden': [
     { kind: 'bog', side: 1, from: 810, to: 860 },
     { kind: 'bog', side: -1, from: 1283, to: 1353 },
+    { kind: 'lake', side: -1, from: 1360, to: 1570, shore: 45 },
     { kind: 'bog', side: -1, from: 1593, to: 1693 },
     { kind: 'bog', side: -1, from: 1883, to: 1953 },
     { kind: 'bog', side: -1, from: 3833, to: 3913 },
     { kind: 'bog', side: -1, from: 4333, to: 4463 },
     { kind: 'bog', side: 1, from: 4363, to: 4483 },
+    { kind: 'lake', side: 1, from: 4430, to: 4480, shore: 45 },
   ],
   'Bergtjärnen': [
     { kind: 'bog', side: 1, from: 1630, to: 1820 },
@@ -138,6 +146,7 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'field', side: -1, from: 732, to: 922 },
     { kind: 'bog', side: 1, from: 1302, to: 1372 },
     { kind: 'field', side: -1, from: 1372, to: 1472 },
+    { kind: 'lake', side: 1, from: 1500, to: 1750, shore: 45 },
     { kind: 'field', side: -1, from: 1572, to: 1652 },
     { kind: 'field', side: 1, from: 1802, to: 1871 },
     { kind: 'field', side: -1, from: 1832, to: 1887 },
@@ -162,6 +171,8 @@ export const LANDMARKS: Record<string, Landmark[]> = {
   ],
   'Rickleån': [
     { kind: 'bog', side: -1, from: 310, to: 380 },
+    { kind: 'lake', side: -1, from: 1480, to: 1750, shore: 45 },
+    { kind: 'lake', side: -1, from: 2480, to: 3160, shore: 45 },
     { kind: 'field', side: 1, from: 2640, to: 2710 },
     { kind: 'field', side: -1, from: 2860, to: 3630 },
     { kind: 'field', side: 1, from: 2910, to: 3370 },
@@ -185,6 +196,7 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'field', side: -1, from: 1366, to: 1736 },
     { kind: 'farm', side: 1, from: 1526, to: 1596 },
     { kind: 'field', side: 1, from: 1606, to: 1876 },
+    { kind: 'lake', side: 1, from: 1850, to: 1930, shore: 45 },
     { kind: 'field', side: 1, from: 1936, to: 2026 },
     { kind: 'farm', side: -1, from: 2856, to: 2956 },
     { kind: 'farm', side: 1, from: 2946, to: 3006 },
@@ -197,6 +209,7 @@ export const LANDMARKS: Record<string, Landmark[]> = {
   'Storberget': [
     { kind: 'clearcut', side: -1, from: 0, to: 120 },
     { kind: 'bog', side: -1, from: 600, to: 670 },
+    { kind: 'lake', side: 1, from: 3210, to: 3340, shore: 45 },
     { kind: 'bog', side: -1, from: 4850, to: 4900 },
   ],
   'Hösjöälven': [
@@ -239,6 +252,7 @@ export const LANDMARKS: Record<string, Landmark[]> = {
   ],
   'Ämten': [
     { kind: 'field', side: -1, from: 70, to: 140 },
+    { kind: 'lake', side: -1, from: 230, to: 280, shore: 45 },
     { kind: 'lake', side: 1, from: 320, to: 420 },
     { kind: 'farm', side: -1, from: 450, to: 510 },
     { kind: 'farm', side: 1, from: 530, to: 590 },
@@ -268,6 +282,7 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'farm', side: -1, from: 2885, to: 2955 },
     { kind: 'field', side: 1, from: 2905, to: 3025 },
     { kind: 'bog', side: 1, from: 3415, to: 3795 },
+    { kind: 'lake', side: -1, from: 4040, to: 4180, shore: 45 },
     { kind: 'bog', side: 1, from: 4045, to: 4385 },
     { kind: 'bog', side: -1, from: 4065, to: 4195 },
     { kind: 'bog', side: -1, from: 4375, to: 4535 },
@@ -436,6 +451,7 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'bog', side: -1, from: 950, to: 1030 },
     { kind: 'bog', side: -1, from: 1200, to: 1320 },
     { kind: 'bog', side: -1, from: 1650, to: 1760 },
+    { kind: 'lake', side: 1, from: 1960, to: 2010, shore: 45 },
     { kind: 'bog', side: 1, from: 1970, to: 2020 },
     { kind: 'bog', side: -1, from: 3690, to: 3740 },
     { kind: 'power', side: 0, from: 4151, to: 4151 },
@@ -527,6 +543,7 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'bog', side: 1, from: 1150, to: 1270 },
     { kind: 'bog', side: 1, from: 1510, to: 1860 },
     { kind: 'bog', side: -1, from: 2510, to: 2600 },
+    { kind: 'lake', side: -1, from: 3560, to: 3610, shore: 45 },
     { kind: 'bog', side: 1, from: 3605, to: 3725 },
     { kind: 'lake', side: -1, from: 4055, to: 4165 },
     { kind: 'lake', side: -1, from: 4405, to: 4465 },
@@ -606,6 +623,7 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'clearcut', side: 1, from: 1877, to: 1977 },
     { kind: 'field', side: 1, from: 1977, to: 2027 },
     { kind: 'field', side: 1, from: 2207, to: 2387 },
+    { kind: 'lake', side: 1, from: 3330, to: 3550, shore: 45 },
     { kind: 'bog', side: 1, from: 3337, to: 3547 },
     { kind: 'bridge', side: 0, from: 5035, to: 5035 },
   ],
@@ -622,6 +640,7 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'bog', side: 1, from: 2666, to: 2796 },
   ],
   'Nya Larsbo': [
+    { kind: 'lake', side: 1, from: 310, to: 420, shore: 45 },
     { kind: 'bridge', side: 0, from: 3425, to: 3425 },
   ],
   'Saxrönningen': [
@@ -638,20 +657,25 @@ export const LANDMARKS: Record<string, Landmark[]> = {
   ],
   'Spjutsbo': [
     { kind: 'lake', side: 1, from: 2793, to: 2973 },
+    { kind: 'lake', side: -1, from: 2850, to: 3230, shore: 45 },
+    { kind: 'lake', side: 1, from: 4460, to: 4690, shore: 45 },
   ],
   'Matsbo': [
     { kind: 'lake', side: 1, from: 240, to: 600 },
+    { kind: 'lake', side: 1, from: 1820, to: 1940, shore: 45 },
     { kind: 'lake', side: 1, from: 3869, to: 4259 },
   ],
   'Sjöfallet': [
     { kind: 'lake', side: -1, from: 2108, to: 2428 },
     { kind: 'lake', side: -1, from: 4138, to: 4238 },
+    { kind: 'lake', side: -1, from: 4300, to: 4370, shore: 45 },
   ],
   'Trehörningen': [
     { kind: 'lake', side: 1, from: 110, to: 480 },
     { kind: 'lake', side: 1, from: 700, to: 750 },
     { kind: 'lake', side: -1, from: 1804, to: 2084 },
     { kind: 'lake', side: -1, from: 2354, to: 2474 },
+    { kind: 'lake', side: -1, from: 2540, to: 2730, shore: 45 },
   ],
   'Hemlinge': [
     { kind: 'farm', side: 1, from: 4240, to: 4300 },
@@ -726,6 +750,7 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'bridge', side: 0, from: 3344, to: 3344 },
   ],
   'Gullarsbo': [
+    { kind: 'lake', side: -1, from: 200, to: 330, shore: 45 },
     { kind: 'field', side: -1, from: 1943, to: 2113 },
     { kind: 'farm', side: 1, from: 1943, to: 2013 },
     { kind: 'farm', side: -1, from: 3080, to: 3200 },
@@ -744,6 +769,8 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'bog', side: -1, from: 2050, to: 2270 },
   ],
   'Norenberg': [
+    { kind: 'lake', side: -1, from: 930, to: 1060, shore: 45 },
+    { kind: 'lake', side: -1, from: 1170, to: 1310, shore: 45 },
     { kind: 'farm', side: 1, from: 2890, to: 2980 },
     { kind: 'field', side: -1, from: 4450, to: 4520 },
     { kind: 'field', side: -1, from: 4590, to: 4830 },
@@ -850,6 +877,7 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'field', side: -1, from: 1840, to: 1960 },
     { kind: 'farm', side: 1, from: 1940, to: 2000 },
     { kind: 'field', side: -1, from: 2000, to: 2140 },
+    { kind: 'lake', side: -1, from: 3080, to: 3620, shore: 45 },
   ],
   'Hällnäs': [
     { kind: 'field', side: -1, from: 360, to: 420 },
@@ -880,6 +908,8 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'field', side: 1, from: 3533, to: 3845 },
   ],
   'Klickesta': [
+    { kind: 'lake', side: -1, from: 1350, to: 1650, shore: 45 },
+    { kind: 'lake', side: -1, from: 1860, to: 1950, shore: 45 },
     { kind: 'farm', side: 1, from: 3030, to: 3098 },
   ],
   'Tybblenäs': [
@@ -918,5 +948,8 @@ export const LANDMARKS: Record<string, Landmark[]> = {
   'Knutsberg': [
     { kind: 'farm', side: 1, from: 2064, to: 2144 },
     { kind: 'farm', side: -1, from: 2240, to: 2340 },
+  ],
+  'Vinsätter': [
+    { kind: 'lake', side: 1, from: 2640, to: 2780, shore: 45 },
   ],
 };
