@@ -205,8 +205,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         // Not behind the start or past the end, where the nearest point is the end itself and no row reaches.
         const hole = fine && !(span && stage.underBridge(x, z)) && hit.d < hit.width / 2 + FINE_HOLE && hit.s > FINE_ROW && hit.s < stage.xs.length - 1 - FINE_ROW;
         const onDeck = hit.d <= hit.width / 2 + DECK_EDGE;
-        // Not the paved crossing roads, drawn on top (buildPavedSpurs): the ground and the stage's edge run on under them.
-        const { d, width, surface, s, side: lr } = stage.withSpurs(hit, x, z, false);
+        // Not the paved roads, drawn on top (buildPavedWays): the ground and the stage's edge run on under them.
+        const { d, width, surface, s, side: lr } = stage.withWays(hit, x, z, false);
         const hw = width / 2;
         const area = stage.def.winter ? null : stage.areaAt(s, lr);
         road.setHex(COLORS[surface]!);
@@ -262,7 +262,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   yield GROUND;
   for (const m of buildFineEdge(stage, keep, floor, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE)) group.add(m);
   for (const m of buildTracks(stage, keep)) group.add(m);
-  const paved = buildPavedSpurs(stage, keep);
+  const paved = buildPavedWays(stage, keep);
   if (paved) group.add(paved);
   group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, floor, keep));
 
@@ -962,18 +962,11 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
   return group;
 }
 
-/** The crossing roads, the roads that carry on from them and the streams, as lines of points with a width and a colour. */
+/** The roads on the map and the streams, as lines of points with a width and a colour. */
 const ribbons = (stage: Stage) => [
   ...stage.streams.flatMap((r) => (r.course ? [] : [-1, 1].map((side) => ({ points: streamCourse(stage, r, side), width: 9, color: waterColor(stage), water: 1 })))),
   ...stage.courses.map(({ points }) => ({ points, width: 9, color: waterColor(stage), water: 1 })),
-  ...stage.spurs.map(({ points, width, surface }) => ({ points, width, color: COLORS[surface]!, water: 0 })),
-  // A road beyond carries its crossing road on, as wide and paved; the others in the small roads' colour, which a tarmac
-  // main road at a junction doesn't set.
-  ...(stage.def.roads ?? []).map((points) => {
-    const from = stage.spurs.find((sp) => Math.hypot(sp.points.at(-1)!.x - points[0]!.x, sp.points.at(-1)!.z - points[0]!.z) < 1);
-    const small = (stage.spurs.find((sp) => sp.surface !== 'asphalt') ?? stage.spurs[0])?.surface ?? 'gravel';
-    return { points, width: from?.width ?? 5, color: COLORS[from?.surface ?? small]!, water: 0 };
-  }),
+  ...stage.ways.map(({ points, width, surface }) => ({ points, width, color: COLORS[surface]!, water: 0, lines: surface === 'asphalt' && width / 2 >= LANE + 0.3 })),
 ];
 
 /**
@@ -1008,7 +1001,7 @@ function streamCourse(stage: Stage, r: Stream, side: number): { x: number; z: nu
   return points;
 }
 
-/** Distance (m) from (x, z) to the edge of the nearest crossing road, road beyond it or stream, by their bounding boxes first. */
+/** Distance (m) from (x, z) to the edge of the nearest road on the map or stream, by their bounding boxes first. */
 function offRoadDistance(stage: Stage): (x: number, z: number) => number {
   const roads = ribbons(stage).map((r) => ({
     ...r,
@@ -1042,11 +1035,14 @@ function buildRibbons(stage: Stage, ringY: (x: number, z: number) => number | nu
   const idx: number[] = [];
   const c = new THREE.Color();
   const verge = new THREE.Color(stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE);
+  const paint = new THREE.Color(LINE_COLOR);
   for (const sp of ribbons(stage)) {
     c.setHex(sp.color);
-    let prev = false;
+    /** The previous row's first vertex, or -1 where the ribbon breaks. */
+    let prev = -1;
+    let walked = 0;
     const p = sp.points;
-    for (let i = 0; i + 1 < p.length; i++) {
+    for (let i = 0; i + 1 < p.length; walked += Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z), i++) {
       const len = Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z);
       const n = Math.max(1, Math.ceil(len / 2));
       const dx = (p[i + 1]!.x - p[i]!.x) / len;
@@ -1057,7 +1053,7 @@ function buildRibbons(stage: Stage, ringY: (x: number, z: number) => number | nu
         const hit = stage.project(x, z);
         // From a little inside the corridor, on its ground, so the ribbon covers the corridor's stepped edge.
         if (hit.d < STAGE_CORRIDOR - 4 || !keep(hit.s) || (hit.d >= STAGE_CORRIDOR && ringY(x, z) === null)) {
-          prev = false;
+          prev = -1;
           continue;
         }
         // Across the road from its left: the verge, the road's edge, its middle, its edge, the verge, the verges' outer
@@ -1077,8 +1073,30 @@ function buildRibbons(stage: Stage, ringY: (x: number, z: number) => number | nu
         });
         const v = positions.length / 3 - 5;
         // A stream's real course bends tighter than the ribbon is wide.
-        if (prev) for (let k = 0; k < 4; k++) idx.push(...facingUp(positions, [v - 5 + k, v - 4 + k, v + k]), ...facingUp(positions, [v + k, v - 4 + k, v + 1 + k]));
-        prev = true;
+        if (prev >= 0) for (let k = 0; k < 4; k++) idx.push(...facingUp(positions, [prev + k, prev + 1 + k, v + k]), ...facingUp(positions, [v + k, prev + 1 + k, v + 1 + k]));
+        prev = v;
+        // A marked road keeps its lines beyond the corridor (buildPavedWays draws them inside), dashed as there: each dash
+        // starts where the distance along the road enters one, since the last sample.
+        if ('lines' in sp && sp.lines && hit.d > STAGE_CORRIDOR - 2 && k > 0) {
+          const at = walked + (len * (k - 1)) / n;
+          const dash = (off: number, [on, gap]: readonly [number, number], w: number) => {
+            for (let a = Math.ceil(at / (on + gap)) * (on + gap); a < at + len / n; a += on + gap) {
+              const [bx, bz] = [p[i]!.x + dx * (a - walked), p[i]!.z + dz * (a - walked)];
+              const v0 = positions.length / 3;
+              for (const [o, l] of [[off - w / 2, 0], [off + w / 2, 0], [off + w / 2, on], [off - w / 2, on]] as const) {
+                const [qx, qz] = [bx + dz * o + dx * l, bz - dx * o + dz * l];
+                // Over the ribbon, which lies on the highest ground across it within a few metres.
+                const gy = [-2, 0, 2].map((e) => Math.max(ringY(qx + dz * e, qz - dx * e) ?? -Infinity, stage.sceneryHeightAt(qx + dz * e, qz - dx * e)));
+                positions.push(qx, Math.max(...gy) + 0.1, qz);
+                colors.push(paint.r, paint.g, paint.b);
+                water.push(0);
+              }
+              idx.push(...facingUp(positions, [v0, v0 + 1, v0 + 2]), ...facingUp(positions, [v0, v0 + 2, v0 + 3]));
+            }
+          };
+          dash(0, CENTRE_DASH, LINE_WIDTH[0]);
+          for (const side of [-1, 1]) dash(side * LANE, EDGE_DASH, LINE_WIDTH[1]);
+        }
       }
     }
   }
@@ -1248,7 +1266,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
         cols.forEach(([b, f, sd], k) => {
           const x = row.x[k]!;
           const z = row.z[k]!;
-          const hit = stage.withSpurs(stage.project(x, z), x, z, false);
+          const hit = stage.withWays(stage.project(x, z), x, z, false);
           const noise = 0.93 + cellNoise(Math.round(row.s / FINE_ROW), k) * 0.14;
           // The nearest road's surface (this one or an unpaved crossing road), and the ground beside it past the earth.
           c.setHex(COLORS[hit.surface]!).multiplyScalar(noise);
@@ -1406,7 +1424,7 @@ const JUNCTION_OVERLAP = 0.8;
  * enough for a shoulder its lines: a dashed centre line through the junction, and dashed edge lines a lane out from it,
  * broken at the stage's mouth. Beyond the corridor buildRibbons carries them on.
  */
-function buildPavedSpurs(stage: Stage, keep: (s: number) => boolean): THREE.Mesh | null {
+function buildPavedWays(stage: Stage, keep: (s: number) => boolean): THREE.Mesh | null {
   if (stage.def.winter) return null;
   const positions: number[] = [];
   const colors: number[] = [];
@@ -1431,19 +1449,20 @@ function buildPavedSpurs(stage: Stage, keep: (s: number) => boolean): THREE.Mesh
     }
     idx.push(...facingUp(positions, [v, v + 1, v + 2]), ...facingUp(positions, [v, v + 2, v + 3]));
   };
-  stage.spurs.forEach((sp, n) => {
+  stage.ways.forEach((sp, n) => {
     if (sp.surface !== 'asphalt') return;
+    // Where the stage runs along this road it is the same road: its edge doesn't meet the stage's there.
+    const along = (s: number) => stage.wayAlong[n]!.some(([a, b]) => s >= a - 2 && s <= b + 2);
     const hw = sp.width / 2;
     const across = Math.max(2, Math.ceil(sp.width / 1.5));
     const edges = hw >= LANE + 0.3;
     let walked = 0, prev = -1, prevA = -1;
     const p = sp.points;
-    // A road running on across the stage: both halves reach half a width past the junction, so no wedge shows between.
-    // A side road stops at the stage's edge, each vertex pushed out along the road till it leaves the stage's road: its
-    // gravel edge over the stage's loose edge, its asphalt JUNCTION_GRAVEL m out, so it starts from the gravel road
-    // with a gravel strip.
+    // A road running on through the junction runs across the stage. A side road stops at the stage's edge, each vertex
+    // pushed out along the road till it leaves the stage's road: its gravel edge over the stage's loose edge, its asphalt
+    // JUNCTION_GRAVEL m out, so it starts from the gravel road with a gravel strip.
     // Where the stage is asphalt too, the road runs straight onto it.
-    const through = stage.spurThrough[n]! || stage.project(p[0]!.x, p[0]!.z).surface === 'asphalt';
+    const through = stage.wayThrough[n]! || stage.project(p[0]!.x, p[0]!.z).surface === 'asphalt';
     let pushed = false;
     const out = (x: number, z: number, dx: number, dz: number, margin = 0): [number, number] => {
       pushed = false;
@@ -1459,7 +1478,7 @@ function buildPavedSpurs(stage: Stage, keep: (s: number) => boolean): THREE.Mesh
       const len = Math.hypot(p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z);
       if (len < 0.01) continue;
       const [dx, dz] = [(p[i + 1]!.x - p[i]!.x) / len, (p[i + 1]!.z - p[i]!.z) / len];
-      for (let t = i === 0 && through ? -hw : 0; t < len; t += 1) {
+      for (let t = 0; t < len; t += 1) {
         const [x, z] = [p[i]!.x + dx * t, p[i]!.z + dz * t];
         const hit = stage.project(x, z);
         const s = walked + t;
@@ -1481,7 +1500,7 @@ function buildPavedSpurs(stage: Stage, keep: (s: number) => boolean): THREE.Mesh
             // Where the junction pushed it out, the asphalt crumbles toward the gravel road too. Where it meets the stage's
             // own asphalt, asphalt runs into asphalt with no gravel between.
             const own = stage.project(vx, vz);
-            const tarmac = own.surface === 'asphalt' && own.d < own.width / 2 + PAVED_EDGE;
+            const tarmac = own.surface === 'asphalt' && own.d < own.width / 2 + PAVED_EDGE && !along(own.s);
             fray.push(edge ? (tarmac ? 1 : Math.max(0, Math.abs(off) - hw) / PAVED_EDGE) : tarmac ? 0 : pushed ? 1 : Math.max(0, Math.abs(off) - hw + ASPHALT_FRAY) / (2 * ASPHALT_FRAY));
           }
           if (last >= 0) for (let k = 0; k + 1 < at.length; k++) idx.push(...facingUp(positions, [last + k, row + k, last + k + 1]), ...facingUp(positions, [last + k + 1, row + k, row + k + 1]));
@@ -1501,8 +1520,9 @@ function buildPavedSpurs(stage: Stage, keep: (s: number) => boolean): THREE.Mesh
         if (edges)
           for (const side of [-1, 1]) {
             const [ex, ez] = [x + dz * side * LANE, z - dx * side * LANE];
-            const at = stage.project(ex, ez);
-            if (at.d > at.width / 2 + 1.5) line(side * LANE, EDGE_DASH, LINE_WIDTH[1]);
+            // Broken where another road meets it: the stage's, where it isn't this one, or another way's.
+            const at = stage.withWays(stage.project(ex, ez), ex, ez, true, n);
+            if (at.d > at.width / 2 + 1.5 || (at.way < 0 && along(at.s))) line(side * LANE, EDGE_DASH, LINE_WIDTH[1]);
           }
       }
       walked += len;

@@ -161,10 +161,10 @@ class Park extends Stage {
       recordsSince: '1.0.0',
       winter,
       points: road.map(([x, z]) => ({ x: x!, z: z!, y: 0, width: 5.5, surface })),
-      spurs: [
-        { points: [{ x: 0, z: -5 }, { x: 0, z: 3 }], width: 17, surface },
+      ways: [
+        { points: [{ x: 0, z: -5 }, { x: 0, z: 3 }], width: 17, surface, rank: 1 },
         // From beyond the tent, or the lane's snowbanks would rise through its floor.
-        { points: [{ x: 0, z: 11 }, { x: 0, z: 23 }], width: 5.5, surface },
+        { points: [{ x: 0, z: 11 }, { x: 0, z: 23 }], width: 5.5, surface, rank: 1 },
       ],
     });
     // Room for the tent and the van, boughs included.

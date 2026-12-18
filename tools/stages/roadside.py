@@ -1,5 +1,4 @@
-"""The houses beside the stages and the roads that carry on from their crossing roads, from OpenStreetMap
--> src/physics/real/roadside.ts.
+"""The houses beside the stages and the roads on the map around them, from OpenStreetMap -> src/physics/real/roadside.ts.
 Usage, from the repo root: python3 -I tools/stages/roadside.py [stages...] > src/physics/real/roadside.ts  (all if none given)
 
 The map data is read from the geodata folder ($RALLY_GEO, ~/Documents/rally/geo by default): <stage>/map.osm from the
@@ -9,17 +8,13 @@ the part's road in src/physics/real/*.ts, so they line up with the road the game
 origin differs.
 
 - houses: each building's footprint as its smallest rectangle: centre, yaw, half length and depth, and a kind.
-- roads: where a crossing road (a spur) ends, the road on the map it is part of, on out to ROAD_FAR m from the stage,
-  straight on through junctions but not into driveways. Only drawn: they lie beyond the corridor's wall.
 - turns: the turning places (highway=turning_circle or turning_loop) on the part's road, moved onto its centre line;
   the game widens the road into a round gravel pad there.
-- behind, behindWidth, behindSurface: the map road the part starts on, from its start back BEHIND m, straight on through
-  junctions, with its width and surface as a spur's; none where the map's road ends at the start. The game draws it as a
-  crossing road closed behind the start, so a stage doesn't start at a dead end where the road goes on.
-- spurWidths, spurSurfaces: each crossing road's width and surface ('a' asphalt, 'g' gravel) from the map road it
-  follows: the surface by widths.py's rules, the width its type's there, or for a paved road wider as the laser
-  scan measures it (a 13 m main road with its wide shoulders is drawn as one). Reads the scan as lidar.py does (its login for blocks
-  not kept yet).
+- ways: the map's roads around the part out to ROAD_FAR m, whole: chained on through junctions where the same road
+  carries on, including those the stage runs on. Each with its width (its type's, or for a paved road wider as the laser
+  scan measures it: a 13 m main road with its wide shoulders is drawn as one), surface by widths.py's rules and class
+  (rank). The game makes the stage's crossing roads, closures and junctions from them (stage.ts). Reads the scan as
+  lidar.py does (its login for blocks not kept yet).
 """
 import json, math, os, re, sys
 import xml.etree.ElementTree as ET
@@ -36,9 +31,9 @@ from lidar import FLAT_MAX, road_width, sweref
 WIDER = 1
 
 
-def spur_width(sp, back):
-    """The flat top's width (m) of the road a spur follows, the median over cross-sections every 5 m from 20 m out to its
-    end, or None where fewer than 5 find a road or it lies level with the ground beside it."""
+def paved_width(sp, back):
+    """The flat top's width (m) of a road along the line sp, the median over cross-sections every 5 m from 20 m along it to
+    its end, or None where fewer than 5 find a road or it lies level with the ground beside it."""
     ws = []
     for a, b in zip(sp, sp[1:]):
         L = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -59,10 +54,6 @@ REAL = os.path.join(HERE, '../../src/physics/real')
 FAR = 220
 ROAD_FAR = 300
 TURNS = ('turning_circle', 'turning_loop')
-# The road behind the start reaches this far back (m); a stub shorter than BEHIND_MIN is left out.
-BEHIND = 200
-BEHIND_MIN = 30
-HIGHWAYS = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'road', 'track'}
 
 
 def parse_osm(files):
@@ -95,15 +86,13 @@ def osm(name, route):
 
 
 def game_parts():
-    """Every part's road [(x, z)] and spurs [[(x, z)...]] from src/physics/real/*.ts, by name."""
+    """Every part's road [(x, z)] from src/physics/real/*.ts, by name."""
     out = {}
     for f in os.listdir(REAL):
         if not f.endswith('.ts'): continue
         src = open(os.path.join(REAL, f)).read()
-        for m in re.finditer(r"name: '([^']+)',\s*road: \[(.*?)\n    \],\s*spurs: \[(.*?)\n    \]", src, re.S):
-            road = [(float(a), float(b)) for a, b in re.findall(r'\[(-?[\d.]+), (-?[\d.]+)', m.group(2))]
-            spurs = [[(float(a), float(b)) for a, b in re.findall(r'x: (-?[\d.]+), z: (-?[\d.]+)', line)] for line in m.group(3).split('\n') if 'x:' in line]
-            out[m.group(1)] = (road, spurs)
+        for m in re.finditer(r"name: '([^']+)',\s*road: \[(.*?)\n    \],", src, re.S):
+            out[m.group(1)] = [(float(a), float(b)) for a, b in re.findall(r'\[(-?[\d.]+), (-?[\d.]+)', m.group(2))]
     return out
 
 
@@ -173,64 +162,60 @@ def simplify(pts, tol):
     return simplify(pts[:k + 1], tol)[:-1] + simplify(pts[k:], tol) if d > tol else [pts[0], pts[-1]]
 
 
-def fade(run, dx, dz, over):
-    """The line moved by (dx, dz) at its first point, less and less along it, not at all from `over` m on."""
-    out, L = [], 0
-    for i, p in enumerate(run):
-        if i: L += math.hypot(p[0] - run[i - 1][0], p[1] - run[i - 1][1])
-        f = max(0, 1 - L / over); out.append((p[0] + dx * f, p[1] + dz * f))
+# A road's class: at a junction the higher one runs through (stage.ts).
+RANK = {'trunk': 6, 'primary': 5, 'secondary': 4, 'tertiary': 3, 'unclassified': 2, 'residential': 2, 'road': 2, 'service': 1, 'track': 0}
+
+
+def chain_ways(lines):
+    """The map's ways joined end to end where one carries straight on from another at a shared node: the same ref (or,
+    without one, the same type) and surface, turning less than about 45°; the straightest pair first. A main road split
+    into several ways in the map is one road. lines: [(tags, kind, pts)] in the part's frame -> the same, chained."""
+    lines = [[t, kind, list(pts)] for t, kind, pts in lines]
+    key = lambda n: (lines[n][0].get('ref') or lines[n][1], surface_letter(lines[n][0], lines[n][1]))
+    def unit(a, b): L = math.hypot(b[0] - a[0], b[1] - a[1]) or 1; return ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    while True:
+        ends = {}
+        for n, (_, _, pts) in enumerate(lines):
+            if pts and len(pts) >= 2 and pts[0] != pts[-1]:
+                for e in (0, -1): ends.setdefault((round(pts[e][0], 2), round(pts[e][1], 2)), []).append((n, e))
+        best = None
+        for here in ends.values():
+            for i, (a, ea) in enumerate(here):
+                for b, eb in here[i + 1:]:
+                    if a == b or key(a) != key(b): continue
+                    pa, pb = lines[a][2], lines[b][2]
+                    ua = unit(pa[1], pa[0]) if ea == 0 else unit(pa[-2], pa[-1])  # arriving along a
+                    ub = unit(pb[0], pb[1]) if eb == 0 else unit(pb[-1], pb[-2])  # leaving along b
+                    c = ua[0] * ub[0] + ua[1] * ub[1]
+                    if c > 0.7 and (best is None or c > best[0]): best = (c, a, ea, b, eb)
+        if not best: return [tuple(l) for l in lines if l[2]]
+        _, a, ea, b, eb = best
+        pa = lines[a][2] if ea == -1 else lines[a][2][::-1]
+        pb = lines[b][2] if eb == 0 else lines[b][2][::-1]
+        lines[a][2] = pa + pb[1:]; lines[b][2] = []
+
+
+def clip_ways(lines, dist, far):
+    """Each line's pieces within `far` m of the stage (dist(x, z) -> m), at least 8 m long, simplified to 0.3 m."""
+    out = []
+    for t, kind, pts in lines:
+        d = densify(pts, 4); keep = [dist(x, z) <= far for x, z in d]; k = 0
+        while k < len(d):
+            if not keep[k]: k += 1; continue
+            j = k
+            while j + 1 < len(d) and keep[j + 1]: j += 1
+            piece = d[k:j + 1]
+            if sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(piece, piece[1:])) >= 8: out.append((t, kind, simplify(piece, 0.3)))
+            k = j + 1
     return out
 
 
-def behind_road(road, ways):
-    """The map road behind road[0], going on from road's first step backwards: [(x, z)...] from road[0] back BEHIND m,
-    straight on where its way ends at a junction, with the first way's tags and kind; or None. ways: [(tags, kind, pts)]
-    in the part's frame."""
-    s0 = road[0]; hx, hz = road[1][0] - s0[0], road[1][1] - s0[1]; L = math.hypot(hx, hz) or 1
-    back = (-hx / L, -hz / L)
-    unit = lambda a, b: ((b[0] - a[0]) / (math.hypot(b[0] - a[0], b[1] - a[1]) or 1), (b[1] - a[1]) / (math.hypot(b[0] - a[0], b[1] - a[1]) or 1))
-    lines = [(t, kind, densify(pts, 2)) for t, kind, pts in ways]
-    best = None
-    for n, (t, kind, d) in enumerate(lines):
-        for i in range(len(d) - 1):
-            dist = math.hypot(d[i][0] - s0[0], d[i][1] - s0[1])
-            if dist > 10 or (best and dist >= best[0]): continue
-            u = unit(d[i], d[i + 1]); c = u[0] * back[0] + u[1] * back[1]
-            if abs(c) >= 0.7: best = (dist, n, i, c > 0)
-    if not best: return None
-    _, n, i, ahead = best
-    t, kind, d = lines[n]
-    run = d[i:] if ahead else d[i::-1]
-    used = {n}
-    def length(r): return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(r, r[1:]))
-    while length(run) < BEHIND and len(run) >= 2:
-        # Straight on: the way from the end that leaves it most nearly the way the road arrives, if near enough.
-        u = unit(run[-2], run[-1]); nxt = None
-        for m, (_, _, e) in enumerate(lines):
-            if m in used: continue
-            for line in (e, e[::-1]):
-                if math.hypot(line[0][0] - run[-1][0], line[0][1] - run[-1][1]) > 1 or len(line) < 2: continue
-                v = unit(line[0], line[min(3, len(line) - 1)]); c = u[0] * v[0] + u[1] * v[1]
-                if c > 0.7 and (nxt is None or c > nxt[0]): nxt = (c, m, line)
-        if not nxt: break
-        used.add(nxt[1]); run += nxt[2][1:]
-    out, walked = [run[0]], 0.0
-    for a, b in zip(run, run[1:]):
-        step = math.hypot(b[0] - a[0], b[1] - a[1])
-        if walked + step >= BEHIND:
-            f = (BEHIND - walked) / (step or 1); out.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)); walked = BEHIND; break
-        out.append(b); walked += step
-    if walked < BEHIND_MIN: return None
-    # From the game's start exactly, onto the map over 40 m, as a road carrying on from a spur's end.
-    return simplify(fade(out, s0[0] - out[0][0], s0[1] - out[0][1], 40), 0.6), t, kind
-
-
-# Self-check: a stage starting partway along a road goes back along it and straight on at the junction, not round the
-# corner; one starting where its road begins has nothing behind.
-_ways = [({}, 'track', [(0, -50), (0, 10)]), ({}, 'track', [(0, -50), (1, -300)]), ({}, 'track', [(0, -50), (-100, -50)])]
-_b = behind_road([(0, 0), (0, 20)], _ways)
-assert _b and abs(_b[0][-1][1] + 200) < 1 and abs(_b[0][-1][0]) < 2, _b
-assert behind_road([(0, 0), (0, 20)], [({}, 'track', [(0, 0), (0, 30)])]) is None
+# Self-check: a main road split in two ways is one road through the junction, the track joining it stays its own; the
+# part beyond reach is cut off.
+_c = chain_ways([({'ref': 'S 1'}, 'tertiary', [(0, 0), (0, 100)]), ({'ref': 'S 1'}, 'tertiary', [(0, 200), (0, 100)]), ({}, 'track', [(0, 100), (100, 100)])])
+assert len(_c) == 2 and _c[0][2] == [(0, 0), (0, 100), (0, 200)] and _c[1][1] == 'track', _c
+_k = clip_ways(_c, lambda x, z: abs(z - 100) + abs(x), 60)
+assert len(_k) == 2 and abs(_k[0][2][0][1] - 40) < 4 and abs(_k[0][2][-1][1] - 160) < 4 and abs(_k[1][2][-1][0] - 60) < 4, _k
 
 
 def rectangle(pts):
@@ -248,7 +233,7 @@ def rectangle(pts):
 
 
 def fit_parts(name, parts_by_name):
-    """Each part of a stage with the map in its frame: a dict with the part's name, road and spurs, G (lat, lon) -> (x, z),
+    """Each part of a stage with the map in its frame: a dict with the part's name and road, G (lat, lon) -> (x, z),
     back (x, z) -> (lat, lon), the road and the whole route in the frame as Near sets, the route, the fit's error, and
     `report`, which prints it."""
     D = os.path.join(HERE, name); cfg = json.load(open(D + '/config.json')); route = json.load(open(D + '/route.json'))
@@ -269,7 +254,7 @@ def fit_parts(name, parts_by_name):
     whole = Near(densify(P, 2))
     for pn, a, b in cfg['parts']:
         if pn not in parts_by_name: print(name, pn, 'not in src/physics/real', file=sys.stderr); continue
-        road, spurs = parts_by_name[pn]
+        road = parts_by_name[pn]
         # Fit the route onto the part's road: first by distance along it from `a`, then twice more by nearest points.
         # The points are 20 m apart along the route (a little less on the smoothed road), but closer round a corner at a
         # junction (an arc of points under 8 m apart): there, and on the step to and from it, their own spacing counts.
@@ -309,7 +294,7 @@ def fit_parts(name, parts_by_name):
         def report(what, name=name, pn=pn, G=G, roadN=roadN, err=err, scale=scale, src=src):
             after = max(roadN(*G((LAT0 + q[1] / KY, LON0 + q[0] / KX)), 40)[0] for q in src)
             print(name, pn, f'fit {err:.1f} m, {after:.1f} m locally, scale {scale:.4f}', what, file=sys.stderr)
-        yield dict(pn=pn, road=road, spurs=spurs, G=G, back=back, roadN=roadN, stageN=stageN, route=route, report=report)
+        yield dict(pn=pn, road=road, G=G, back=back, roadN=roadN, stageN=stageN, route=route, report=report)
 
 
 def stage(name, parts_by_name):
@@ -317,7 +302,7 @@ def stage(name, parts_by_name):
     ways = osm(name, route)
     out = {}
     for f in fit_parts(name, parts_by_name):
-        pn, road, spurs, G, roadN, stageN = f['pn'], f['road'], f['spurs'], f['G'], f['roadN'], f['stageN']
+        pn, road, G, roadN, stageN = f['pn'], f['road'], f['G'], f['roadN'], f['stageN']
         xs = [p[0] for p in road]; zs = [p[1] for p in road]
         box = (min(xs) - ROAD_FAR, min(zs) - ROAD_FAR, max(xs) + ROAD_FAR, max(zs) + ROAD_FAR)
         inbox = lambda g: any(box[0] <= x <= box[2] and box[1] <= z <= box[3] for x, z in g)
@@ -340,49 +325,6 @@ def stage(name, parts_by_name):
             if kind == 1 and area < 40: kind = 2
             houses.append((cx, cz, d, hl, hd, kind))
 
-        # Roads: the map's roads in pieces at least 10 m from the stage and 3 m from its spurs, out to ROAD_FAR. A piece
-        # whose next point is at a spur's end carries that spur on: it starts there, fading back onto the map over 40 m.
-        # A piece carries on one already taken where it goes straight on from its end, unless it is a driveway.
-        spurN = Near([q for sp in spurs for q in densify(sp, 2)]) if spurs else None
-        ends = [sp[-1] for sp in spurs]
-        pieces = []
-        for t, g in ways:
-            if t.get('highway') not in HIGHWAYS and t.get('highway') != 'service' or t.get('area') == 'yes' or len(g) < 2: continue
-            pts = [G(ll) for ll in g]
-            if not inbox(pts): continue
-            pts = densify(pts, 4)
-            free = [roadN(x, z, ROAD_FAR)[0] <= ROAD_FAR and stageN(x, z, 20)[0] >= 10 and (spurN is None or spurN(x, z, 10)[0] >= 3) for x, z in pts]
-            k = 0
-            while k < len(pts):
-                if not free[k]: k += 1; continue
-                j = k
-                while j + 1 < len(pts) and free[j + 1]: j += 1
-                pieces.append((pts[k:j + 1], pts[k - 1] if k else None, pts[j + 1] if j + 1 < len(pts) else None, t.get('highway') in HIGHWAYS))
-                k = j + 1
-        roads, tips = [], []  # tips: (point, outward direction) at the free ends of the roads taken
-        def at_spur_end(q):
-            if q is None or spurN is None or spurN(*q, 10)[0] >= 3: return None
-            e = min(ends, key=lambda e: math.hypot(e[0] - q[0], e[1] - q[1]))
-            return e if math.hypot(e[0] - q[0], e[1] - q[1]) < 12 else None
-        def heading(a, b): L = math.hypot(b[0] - a[0], b[1] - a[1]) or 1; return ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
-        def straight_on(p, inward):
-            return any(math.hypot(tp[0] - p[0], tp[1] - p[1]) < 1 and inward[0] * td[0] + inward[1] * td[1] > 0.7 for tp, td in tips)
-        taken = True
-        while taken:
-            taken = False
-            for piece in list(pieces):
-                run, pre, post, through = piece
-                start = next(((end, q, e) for end, q in ((0, pre), (1, post)) if (e := at_spur_end(q))), None)
-                if start:
-                    end, q, e = start
-                    run = fade(([q] + run) if end == 0 else (run + [q])[::-1], e[0] - q[0], e[1] - q[1], 40)
-                elif not through or len(run) < 2: continue
-                elif straight_on(run[0], heading(run[0], run[1])): pass
-                elif straight_on(run[-1], heading(run[-1], run[-2])): run = run[::-1]
-                else: continue
-                pieces.remove(piece); taken = True
-                tips.append((run[-1], heading(run[-2], run[-1])))
-                if sum(math.hypot(b2[0] - a2[0], b2[1] - a2[1]) for a2, b2 in zip(run, run[1:])) >= 8: roads.append(simplify(run, 0.6))
         # Turning places: those on the part's road, moved onto its nearest point. A part's road ends at its joint
         # with the next, so one in the overlap is in both parts (fullStage keeps one).
         turns = []
@@ -390,42 +332,19 @@ def stage(name, parts_by_name):
             if t.get('highway') not in TURNS: continue
             d, k = roadN(*G(g[0]), 20)
             if d < 8: turns.append(roadN.pts[k])
-        # Each spur's road on the map: the one that runs nearest along it, past the stage's own road at its start.
-        kinds, mapped = [], []
-        if spurs:
-            for t, g in ways:
-                kind = t.get('highway', '').replace('_link', '')
-                if kind not in WIDTH or len(g) < 2: continue
-                pts = [G(ll) for ll in g]
-                if inbox(pts): mapped.append((t, kind, pts, (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)), []))
-        for sp in spurs:
-            probe = [q for q in densify(sp, 5) if math.hypot(q[0] - sp[0][0], q[1] - sp[0][1]) >= 20]
-            best = (10.0, (5, 'g'))  # within the fit's error, which can reach some metres out where it is worst
-            x0, z0 = sp[0]
-            for t, kind, pts, (bx0, bz0, bx1, bz1), cache in mapped:
-                if not (bx0 - 100 <= x0 <= bx1 + 100 and bz0 - 100 <= z0 <= bz1 + 100): continue
-                if not cache: cache.append(Near(densify(pts, 2)))
-                line = cache[0]
-                # The median, so a stretch where the map has moved the road since the spur was cut doesn't count.
-                d = sorted(min(line(x, z, 20)[0], 99) for x, z in probe)[len(probe) // 2]
-                if d < best[0]: best = (d, (WIDTH[kind], surface_letter(t, kind)))
-            # Only a paved road: a forest track often lies level with the forest floor, where no edge shows in the scan.
-            if best[0] < 10 and best[1][1] == 'a':
-                w = spur_width(sp, f['back'])
-                if w is not None: best = (best[0], (max(best[1][0], w + WIDER), best[1][1]))
-            kinds.append(best[1])
         near = [(t, t.get('highway', '').replace('_link', ''), [G(ll) for ll in g]) for t, g in ways if t.get('highway', '').replace('_link', '') in WIDTH and t.get('area') != 'yes' and len(g) >= 2]
-        found = behind_road(road, [w for w in near if any(math.hypot(x - road[0][0], z - road[0][1]) < BEHIND + 100 for x, z in w[2])])
-        behind = None
-        if found:
-            pts, t, kind = found
+        # The map's roads around the part, whole: chained on through junctions, cut ROAD_FAR m from its road. A paved
+        # one as wide as the laser scan measures it where it is nearest the stage, as a crossing road's.
+        ways_out = []
+        for t, kind, pts in clip_ways(chain_ways([w for w in near if inbox(w[2])]), lambda x, z: roadN(x, z, ROAD_FAR)[0], ROAD_FAR):
             w, a = WIDTH[kind], surface_letter(t, kind)
-            if a == 'a':
-                lw = spur_width(pts, f['back'])
+            close = clip_ways([(t, kind, pts)], lambda x, z: roadN(x, z, 100)[0], 100)
+            if a == 'a' and close:
+                lw = paved_width(max(close, key=lambda c: len(c[2]))[2], f['back'])
                 if lw is not None: w = max(w, lw + WIDER)
-            behind = (pts, w, a)
-        f['report'](f'{len(houses)} houses {len(roads)} roads {len(turns)} turns, spurs {" ".join(f"{w}{a}" for w, a in kinds)}, behind {f"{behind[1]}{behind[2]}" if behind else "-"}')
-        out[pn] = (houses, roads, turns, kinds, behind)
+            ways_out.append((pts, w, a, RANK[kind]))
+        f['report'](f'{len(houses)} houses {len(turns)} turns {len(ways_out)} ways, paved {" ".join(f"{w}" for _, w, a, _ in ways_out if a == "a") or "-"}')
+        out[pn] = (houses, turns, ways_out)
     return out
 
 
@@ -436,30 +355,24 @@ if __name__ == '__main__':
     parts = game_parts(); all_ = {}
     for n in sys.argv[1:] or STAGES: all_.update(stage(n, parts))
     print('''/**
- * The houses beside the stages and the roads that carry on from their crossing roads, in each part's frame.
+ * The houses beside the stages and the roads on the map around them, in each part's frame.
  * Generated by tools/stages/roadside.py.
  * houses: x, z, yaw, half length, half depth, kind (0 house, 1 barn, 2 shed): six numbers per building.
- * roads: x, z, x, z, ... from a crossing road's end outwards, per road.
  * turns: x, z of each turning place on the road, where it widens into a round pad (stage.ts, TURN_R).
- * spurWidths, spurSurfaces: each crossing road's width (m) and surface (a asphalt, g gravel), in the part's spurs' order.
- * behind, behindWidth, behindSurface: x, z, ... of the map road behind the start, from the start back, and its width and surface.
+ * ways: the map's roads around the part, whole, out to 300 m from it, including those it runs on: width (m), surface
+ * (a asphalt, g gravel), rank (the road's class: the higher runs through a junction) and x, z, ... along it.
  *
  * Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
  */
 
-export const ROADSIDE: Record<string, { houses: number[]; roads: number[][]; turns?: number[]; spurWidths?: number[]; spurSurfaces?: string; behind?: number[]; behindWidth?: number; behindSurface?: string }> = {''')
-    for pn, (houses, roads, turns, kinds, behind) in all_.items():
+export const ROADSIDE: Record<string, { houses: number[]; turns?: number[]; ways: { width: number; surface: string; rank: number; points: number[] }[] }> = {''')
+    for pn, (houses, turns, ways) in all_.items():
         print(f"  '{pn}': {{")
         # yaw as in Prop: the long side along local x, turned by yaw about +y, i.e. x -> (cos yaw, -sin yaw).
         print('    houses: [' + ', '.join(f'{num(x)}, {num(z)}, {math.atan2(-math.sin(d), math.cos(d)):.3f}, {num(hl)}, {num(hd)}, {k}' for x, z, d, hl, hd, k in houses) + '],')
-        print('    roads: [' + ', '.join('[' + ', '.join(f'{num(x)}, {num(z)}' for x, z in r) + ']' for r in roads) + '],')
         if turns: print('    turns: [' + ', '.join(f'{num(x)}, {num(z)}' for x, z in turns) + '],')
-        if kinds:
-            print('    spurWidths: [' + ', '.join(str(w) for w, _ in kinds) + '],')
-            print(f"    spurSurfaces: '{''.join(a for _, a in kinds)}',")
-        if behind:
-            print('    behind: [' + ', '.join(f'{num(x)}, {num(z)}' for x, z in behind[0]) + '],')
-            print(f"    behindWidth: {behind[1]},")
-            print(f"    behindSurface: '{behind[2]}',")
+        print('    ways: [')
+        for pts, w, a, r in ways: print(f"      {{ width: {num(w)}, surface: '{a}', rank: {r}, points: [" + ', '.join(f'{num(x)}, {num(z)}' for x, z in pts) + '] },')
+        print('    ],')
         print('  },')
     print('};')

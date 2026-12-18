@@ -183,12 +183,12 @@ const course = new Stage(def);
 check('the game builds it', def.id === 'abcdefgh23' && def.light === 'dusk' && course.surfaceAt(course.xs[100]!, course.zs[100]!) === 'gravel' && course.finish > 2800, `${(course.finish - START_S).toFixed(0)} m to the finish, ${def.points.at(-1)!.surface} at the end`);
 check(
   'with the real houses and onward roads',
-  def.houses?.length === 3 && def.houses.some((h) => h.kind === 'barn') && def.roads?.length === 3 && !!parseCustomStage({ ...stage, houses: undefined, roads: undefined }) && !toStageDef(parseCustomStage({ ...stage, houses: [], roads: [] })!, 'abcdefgh23').houses,
-  `${def.houses?.length} houses, ${def.roads?.length} roads; a stage without them is still taken, and gets made-up farms`,
+  def.houses?.length === 3 && def.houses.some((h) => h.kind === 'barn') && def.ways?.length === 6 && !!parseCustomStage({ ...stage, houses: undefined, roads: undefined }) && !toStageDef(parseCustomStage({ ...stage, houses: [], roads: [] })!, 'abcdefgh23').houses,
+  `${def.houses?.length} houses, ${def.ways?.length} roads with the crossing roads; a stage without them is still taken, and gets made-up farms`,
 );
 
-const mainRoad = course.spurs.find((sp) => Math.hypot(sp.points[0]!.x, sp.points[0]!.z) < 1);
-const oldSpurs = toStageDef(parseCustomStage({ ...stage, spurWidths: undefined, spurSurfaces: undefined })!, 'abcdefgh23').spurs!;
+const mainRoad = def.ways!.find((sp) => Math.hypot(sp.points[0]!.x, sp.points[0]!.z) < 1);
+const oldSpurs = toStageDef(parseCustomStage({ ...stage, spurWidths: undefined, spurSurfaces: undefined, roads: undefined })!, 'abcdefgh23').ways!;
 check(
   'the main road at the start is 8 m of tarmac in the game; a stage saved without widths keeps 5 m of gravel',
   mainRoad?.surface === 'asphalt' && mainRoad.width === 8 && oldSpurs.every((sp) => sp.surface === 'gravel' && sp.width === 5),

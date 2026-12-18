@@ -19,6 +19,9 @@ export interface StageCheck {
 }
 
 // Every stage: the road doesn't cross itself and a simple driver reaches the finish on the road.
+/** How far (m) the game may move a map road's point in smoothing its line, farther than WAY_NEAR m from the stage's road. */
+const WAY_MOVED = 5;
+const WAY_NEAR = 40;
 // Reversed, the surface changes must mirror (within a few metres) the forward direction.
 const surfaceChanges = (st: Stage) => st.surfaces.flatMap((x, i) => (i > 0 && x !== st.surfaces[i - 1] ? [[i, st.surfaces[i - 1]!, x] as const] : []));
 
@@ -63,7 +66,9 @@ function checkStage(def: StageDef): StageCheck[] {
         else {
           if (stage.onFineGround(hit.s) && hit.d < hit.width / 2 + 9) fineStep = Math.max(fineStep, s);
           else realStep = Math.max(realStep, s);
-          if (hit.d > hit.width / 2 + 6) {
+          // Beside every road, not only the stage's: a road's ditch or snowbank is meant to bend.
+          const road = { ...stage.roadAt(x, z) };
+          if (hit.d > hit.width / 2 + 6 && road.d > road.width / 2 + 6) {
             const v = Math.max(
               Math.abs(stage.heightAt(x + 2, z) - 2 * stage.heightAt(x + 1, z) + h),
               Math.abs(stage.heightAt(x, z + 2) - 2 * stage.heightAt(x, z + 1) + h),
@@ -104,19 +109,62 @@ function checkStage(def: StageDef): StageCheck[] {
     const drop = Math.abs(stage.heightAt(r.x, r.z) - stage.ys[Math.round(r.s)]!);
     check(`${def.name}: water runs under the bridge at ${r.s} m`, dry === 0 && drop < 0.3, `${dry} ${r.course ? 'points of its course' : 'm'} dry, road ${drop.toFixed(2)} m off its profile`);
   }
-  const sideRoads = (def.spurs ?? []).every((sp) => {
-    // The middle of its first segment, but at least 12 m along it: the road behind the start can begin with a short one.
-    const [a, b] = sp.points as [{ x: number; z: number }, { x: number; z: number }];
-    const t = Math.max(0.5, Math.min(1, 12 / Math.hypot(b.x - a.x, b.z - a.z)));
-    const mx = a.x + (b.x - a.x) * t;
-    const mz = a.z + (b.z - a.z) * t;
-    // Off the stage's road: a crossing road as wide as its map road can meet the stage at a sharp angle. (The hit is
-    // reused by surfaceAt, so it is read first.)
+  // Just beyond each closure, on the road it closes: off the stage's road, on that road's surface, or another map road's
+  // where two leave the stage together. (The hit is reused by surfaceAt, so it is read first.)
+  const sideRoads = stage.barriers.filter((r) => {
+    const [mx, mz] = [r.x + Math.sin(r.heading) * 3, r.z + Math.cos(r.heading) * 3];
     const hit = stage.project(mx, mz);
     const off = hit.d > hit.width / 2;
-    return stage.surfaceAt(mx, mz) === sp.surface && off;
+    const surface = stage.surfaceAt(mx, mz);
+    const roads = stage.ways.filter((w, k) => k === r.way || w.points.some((p) => Math.hypot(p.x - mx, p.z - mz) < w.width / 2 + 1.5));
+    return !(off && roads.some((w) => w.surface === surface));
   });
-  check(`${def.name}: crossing roads have their own surface`, sideRoads, `${def.spurs?.length ?? 0} roads`);
+  check(`${def.name}: closed roads have their own surface`, !sideRoads.length, `${stage.barriers.length} closures${sideRoads.length ? `, not at ${sideRoads.map((r) => Math.round(r.s)).join(', ')} m` : ''}`);
+  // The roads come from the map and the stage runs over them: most of its length along one (the rest is where it turns
+  // between roads, its made-up runout, and where a road was traced from the laser scan that the map lacks); the ways off
+  // the stage lie where the map has them; and each closure stands off the stage's road, both its ends.
+  if (def.ways?.length) {
+    const along = new Uint8Array(stage.xs.length);
+    for (const runs of stage.wayAlong) for (const [a, b] of runs) along.fill(1, Math.ceil(a), Math.floor(b) + 1);
+    const road = Math.round(stage.length - (def.runout ?? FINISH_MARGIN));
+    const share = along.subarray(0, road).reduce((n, v) => n + v, 0) / road;
+    const off: string[] = [];
+    for (let i = 0, a = -1; i <= road; i++) {
+      if (i < road && !along[i]) a = a < 0 ? i : a;
+      else if (a >= 0) (i - a >= 100 && off.push(`${a}–${i}`), (a = -1));
+    }
+    // Stretches redrawn from the laser scan where the map has no road, or another one (tools/stages/README.md: Bäck,
+    // Bygdsiljum and Vännäs) are listed; a stage far off the map's roads has lost them (its fit or its data).
+    check(`${def.name}: the stage runs over the map's roads`, share > 0.6, `${(share * 100).toFixed(1)} % along a road on the map${off.length ? `; off them for 100 m or more at ${off.join(', ')} m` : ''}`);
+    // Away from the stage, each of the map's points lies on its way in the game, which smooths out the map's zig-zags of
+    // a few metres but follows its roads. Near the stage a way may run along its road, and eases back to its own line.
+    const segDist = (q: { x: number; z: number }, line: { x: number; z: number }[]) =>
+      line.slice(1).reduce((m, b, i) => {
+        const a = line[i]!, vx = b.x - a.x, vz = b.z - a.z, t = Math.max(0, Math.min(1, ((q.x - a.x) * vx + (q.z - a.z) * vz) / (vx * vx + vz * vz || 1)));
+        return Math.min(m, Math.hypot(a.x + vx * t - q.x, a.z + vz * t - q.z));
+      }, Infinity);
+    let worst = 0;
+    const moved = def.ways.reduce((n, w, k) => {
+      const line = stage.ways[k]!.points;
+      return n + w.points.filter((q) => {
+        const h = stage.project(q.x, q.z);
+        if (h.d <= h.width / 2 + WAY_NEAR) return false;
+        const d = segDist(q, line);
+        worst = Math.max(worst, d);
+        return d > WAY_MOVED;
+      }).length;
+    }, 0);
+    check(`${def.name}: the map's roads lie where the map has them`, moved === 0, `${moved} points more than ${WAY_MOVED} m off their road, of ${def.ways.reduce((n, w) => n + w.points.length, 0)}; the farthest ${worst.toFixed(1)} m`);
+    // Past the stage's ends every road is closed, across its line.
+    const onRoad = stage.barriers.filter((r) => {
+      const s = stage.project(r.x, r.z).s;
+      return s > 1 && s < stage.length - 1 && [-1, 1].some((k) => {
+        const h = stage.project(r.x + Math.cos(r.yaw) * r.halfWidth * k, r.z - Math.sin(r.yaw) * r.halfWidth * k);
+        return h.d < h.width / 2;
+      });
+    });
+    check(`${def.name}: closures off the stage's road`, !onRoad.length, `${stage.barriers.length} closures${onRoad.length ? `, on the road at ${onRoad.map((r) => Math.round(r.s)).join(', ')} m` : ''}`);
+  }
   // The real buildings stand off the road with their corners, and no tree grows inside one.
   const houses = stage.props.filter((p) => p.hl !== undefined);
   const corners = houses.flatMap((p) =>

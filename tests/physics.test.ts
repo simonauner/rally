@@ -5,7 +5,7 @@ import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { applyUpgrades, tierOf, UPGRADES } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
 import { fogLayer, rollWeather, type Weather } from '../src/physics/weather';
-import { bestTyre, CORRIDOR_WALL, FULL_STAGES, hazardSize, isMeadow, surfaceShares, START_S, Stage, STAGE_ASJON, STAGES, type Hazard } from '../src/physics/stage';
+import { bestTyre, CORRIDOR_WALL, FULL_STAGES, hazardSize, isMeadow, surfaceShares, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, smoothLine, STAGES, type Hazard } from '../src/physics/stage';
 import { lightAt } from '../src/physics/lightAt';
 import { STAGE_MYRKULLA, STAGE_SKOGSBERG } from './stages';
 import { driveAlongRoad, RunoutDriver } from '../src/physics/autopilot';
@@ -905,9 +905,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
     barriers.reset();
     const car = makeCar(stage, 'gravel');
     // Out along the crossing road, as a car overshooting into it: the barrier stands square to the stage, at an angle to it.
-    const p = stage.spurs[k]!.points;
-    const i = p.findIndex((q, j) => j > 0 && Math.hypot(q.x - p[0]!.x, q.z - p[0]!.z) > Math.hypot(r.x - p[0]!.x, r.z - p[0]!.z));
-    const yaw = Math.atan2(p[i]!.x - p[i - 1]!.x, p[i]!.z - p[i - 1]!.z);
+    const yaw = r.heading;
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);
     car.reset(r.x - fx * 6, r.z - fz * 6, yaw, speed);
@@ -1688,6 +1686,56 @@ for (const { make } of CARS) {
   const at = (iso: string) => lightAt(new Date(iso));
   const got = [at('2026-11-27T01:27Z'), at('2026-06-21T11:00Z'), at('2026-11-27T14:30Z'), at('2026-11-27T07:50Z')];
   check('light: follows the clock and the season', got.join() === 'night,day,dusk,dawn', got.join());
+}
+
+// 17b. A map road's line is smoothed: straight stays straight, a 4 m kink in a straight road irons out, the ends stay put.
+{
+  const flat = smoothLine([{ x: 0, z: 0 }, { x: 0, z: 100 }], 2, 25);
+  const kinked = smoothLine([{ x: 0, z: 0 }, { x: 0, z: 50 }, { x: 4, z: 60 }, { x: 0, z: 70 }, { x: 0, z: 150 }], 2, 25);
+  const bump = Math.max(...kinked.map((p) => p.x));
+  check(
+    "map roads: a map road's zig-zag is smoothed out",
+    flat.every((p) => Math.abs(p.x) < 1e-9) && bump < 1 && kinked[0]!.z === 0 && kinked.at(-1)!.z === 150,
+    `${bump.toFixed(2)} m left of a 4 m kink`,
+  );
+}
+
+// 18. The map's roads come first and the stage runs over them. Grinsbol starts on S 668 and turns off it after about
+// 150 m onto a gravel road: the main road runs on whole through the junction, tarmac all the way across and without a
+// step; the gravel road starts at its edge; and the road straight on is closed across, with bales, off the stage's road.
+{
+  const stage = new Stage(STAGE_GRINSBOL);
+  const n = stage.ways.findIndex((w, k) => w.surface === 'asphalt' && w.rank === 3 && stage.wayAlong[k]!.some(([a, b]) => a <= 100 && b >= 100));
+  const way = stage.ways[n]!;
+  const closure = stage.barriers.find((r) => r.way === n && r.s > 120 && r.s < 200);
+  // Along the main road from 50 m before the junction to 50 m past the closure: its middle and near both edges.
+  const p = way.points;
+  const from = p.findIndex((q) => Math.hypot(q.x - stage.xs[100]!, q.z - stage.zs[100]!) < 3);
+  const to = closure ? p.findIndex((q, i) => i > from && Math.hypot(q.x - closure.x, q.z - closure.z) > 50 && Math.hypot(q.x - stage.xs[100]!, q.z - stage.zs[100]!) > 100) : -1;
+  let paved = 0, all = 0, step = 0;
+  for (let i = from; from >= 0 && i < to; i++) {
+    const [dx, dz] = [p[i + 1]!.x - p[i]!.x, p[i + 1]!.z - p[i]!.z];
+    const l = Math.hypot(dx, dz);
+    for (const o of [0, way.width / 2 - 0.7, -(way.width / 2 - 0.7)]) {
+      all++;
+      if (stage.surfaceAt(p[i]!.x + (dz / l) * o, p[i]!.z - (dx / l) * o) === 'asphalt') paved++;
+    }
+    step = Math.max(step, Math.abs(stage.heightAt(p[i + 1]!.x, p[i + 1]!.z) - stage.heightAt(p[i]!.x, p[i]!.z)) / l);
+  }
+  // Where the stage's surface turns to gravel past the junction: about the main road's half width from its middle.
+  let edge = Infinity;
+  for (let s = 120; s < 220; s++)
+    if (stage.surfaceAt(stage.xs[s]!, stage.zs[s]!) === 'gravel') {
+      edge = Math.min(...p.map((q) => Math.hypot(q.x - stage.xs[s]!, q.z - stage.zs[s]!)));
+      break;
+    }
+  const bales = closure ? stage.props.filter((q) => q.kind === 'bale' && Math.hypot(q.x - closure.x, q.z - closure.z) < 6).length : 0;
+  const ends = closure ? [-1, 1].map((k) => stage.project(closure.x + Math.cos(closure.yaw) * closure.halfWidth * k, closure.z - Math.sin(closure.yaw) * closure.halfWidth * k)).map((h) => h.d - h.width / 2) : [];
+  check(
+    "map roads: S 668 runs on through Grinsbol's junction",
+    n >= 0 && to > from && paved === all && step < 0.12 && Math.abs(edge - way.width / 2) < 1.5 && bales >= 4 && ends.every((d) => d > 0),
+    `${paved} of ${all} points tarmac, steepest ${(step * 100).toFixed(1)} % between points, gravel from ${edge.toFixed(1)} m off its middle (${way.width / 2} m half width), closed ${closure ? Math.round(closure.s) : '-'} m in with ${bales} bales, its ends ${ends.map((d) => d.toFixed(1)).join(' and ')} m off the stage's road`,
+  );
 }
 
 if (failures) {

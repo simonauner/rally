@@ -6,7 +6,7 @@
 import { wellPacked } from '../physics/ground';
 import { FOREST_OFFSETS } from '../physics/real/forest';
 import type { GroundData, GroundPacked } from '../physics/real/ground';
-import { FOREST_CREDIT, houses as decodeHouses, REAL_RUNOUT, roads as decodeRoads, RUNOUT_EXTRA, withRunout, type Landmark, type Light, type StageDef } from '../physics/stage';
+import { FOREST_CREDIT, houses as decodeHouses, REAL_RUNOUT, roads as decodeRoads, RUNOUT_EXTRA, spursToWays, withRunout, type Landmark, type Light, type StageDef } from '../physics/stage';
 import type { SurfaceId } from '../physics/surfaces';
 import type { LatLon } from './geo';
 
@@ -186,12 +186,19 @@ export function toStageDef(c: CustomStage, id: string): StageDef {
     ...(c.light !== 'day' ? { light: c.light } : {}),
     credit: `egen sträcka · kartdata © OpenStreetMap contributors (ODbL) · ${elevation}${c.forest ? FOREST_CREDIT : ''}`,
     points: (c.runsOn ? c.road : withRunout(c.road)).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: surfaceAt(i) })),
-    spurs: c.spurs.map((points, i) => ({ points, width: c.spurWidths?.[i] ?? 5, surface: c.season === 'winter' ? 'snow' : c.spurSurfaces?.[i] === 'a' ? 'asphalt' : 'gravel' })),
+    // The crossing roads, and the roads on the map that carry them on, as ways: each as wide and paved as its crossing road.
+    ways: (() => {
+      const spurs = c.spurs.map((points, i) => ({ points, width: c.spurWidths?.[i] ?? 5, surface: c.season === 'winter' ? ('snow' as const) : c.spurSurfaces?.[i] === 'a' ? ('asphalt' as const) : ('gravel' as const) }));
+      const onward = decodeRoads(c.roads).map((points) => {
+        const from = spurs.find((sp) => Math.hypot(sp.points.at(-1)!.x - points[0]!.x, sp.points.at(-1)!.z - points[0]!.z) < 1);
+        return { points, width: from?.width ?? 5, surface: from?.surface ?? (c.season === 'winter' ? ('snow' as const) : ('gravel' as const)) };
+      });
+      return spursToWays([...spurs, ...onward]);
+    })(),
     runout: REAL_RUNOUT,
     landmarks: c.landmarks,
     ...(c.forest ? { forest: c.forest } : {}),
     ...(c.houses?.length ? { houses: decodeHouses(c.houses) } : {}),
-    ...(c.roads?.length ? { roads: decodeRoads(c.roads) } : {}),
     // Past the finish the made-up straight follows the ground's rise and fall, as the real stages' last parts.
     ...(c.ground ? { ground: [{ part: `egen ${id}`, x: 0, y: 0, z: 0, data: c.ground }], ...(c.runsOn ? {} : { straightRunout: true }) } : {}),
   };

@@ -131,13 +131,32 @@ export function hazardSize([x, z, kind]: Hazard): { r: number; top: number; yaw:
 export const HOUSE_SIZE = { house: [4.5, 3, 3.2], barn: [7, 4, 4.5] } as const;
 
 /**
- * A crossing road the stage doesn't use, closed off at the stage. Follows the height of the stage's
- * nearest point, so the terrain around it joins up with the stage's, and ends in the forest.
+ * A road on the map around the stage, whole: where the stage runs along it, it is the stage's own road; where it leaves
+ * or crosses the stage, it is closed off there. Off the stage's road it lies on the ground, and ends in the forest.
  */
-interface Spur {
+export interface Way {
   points: { x: number; z: number }[];
   width: number;
   surface: SurfaceId;
+  /** The road's class (roadside.ts): at a junction the higher one runs through. */
+  rank: number;
+}
+
+/**
+ * Crossing roads in the old shape, as stubs from the stage outwards (own stages saved before ways), as ways: two paved
+ * halves from one junction are one road running on through it.
+ */
+export function spursToWays(spurs: { points: { x: number; z: number }[]; width: number; surface: SurfaceId }[]): Way[] {
+  const used = new Set<number>();
+  const out: Way[] = [];
+  spurs.forEach((sp, i) => {
+    if (used.has(i)) return;
+    const j = sp.surface !== 'asphalt' ? -1 : spurs.findIndex((o, k) => k > i && !used.has(k) && o.surface === 'asphalt' && Math.hypot(o.points[0]!.x - sp.points[0]!.x, o.points[0]!.z - sp.points[0]!.z) < 1);
+    if (j >= 0) used.add(j);
+    const points = j >= 0 ? [...spurs[j]!.points.slice().reverse(), ...sp.points.slice(1)] : sp.points;
+    out.push({ points, width: sp.width, surface: sp.surface, rank: sp.surface === 'asphalt' ? 3 : 1 });
+  });
+  return out;
 }
 
 /** A real building beside the stage, from the map data (real/houses.ts). */
@@ -152,6 +171,52 @@ interface House {
 
 const HOUSE_KINDS = ['house', 'barn', 'shed'] as const;
 
+/** The line with a point at least every `step` m. */
+const densify = (pts: { x: number; z: number }[], step: number) => {
+  const out = pts.slice(0, 1);
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [a, b] = [pts[i]!, pts[i + 1]!];
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / step));
+    for (let k = 1; k <= n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n });
+  }
+  return out;
+};
+
+/** How far (m) smoothLine moves a point off the map's line at most. */
+const SMOOTH_MAX = 4;
+/**
+ * The road along the map's points, smoothed: each point the mean of the line within `half` m of it either way along it,
+ * a point every `step` m. The map's nodes zig-zag by a few metres (where a junction was drawn off the road, say), which no
+ * road does; a window shrinking towards the ends keeps them where they are.
+ */
+export const smoothLine = (pts: { x: number; z: number }[], step: number, half: number) => {
+  const d = densify(pts, 1);
+  if (d.length < 3) return densify(pts, step);
+  // Running sums over the 1 m line, by arc length.
+  const at = [0];
+  for (let i = 1; i < d.length; i++) at.push(at[i - 1]! + Math.hypot(d[i]!.x - d[i - 1]!.x, d[i]!.z - d[i - 1]!.z));
+  const sx = [0], sz = [0];
+  for (const p of d) (sx.push(sx.at(-1)! + p.x), sz.push(sz.at(-1)! + p.z));
+  const L = at.at(-1)!;
+  const n = Math.max(1, Math.round(L / step));
+  const out: { x: number; z: number }[] = [];
+  let lo = 0, hi = 0, i = 0;
+  for (let k = 0; k <= n; k++) {
+    const s = (L * k) / n;
+    while (i + 1 < d.length && at[i + 1]! <= s) i++;
+    const w = Math.min(half, s, L - s);
+    while (lo < d.length - 1 && at[lo]! < s - w - 1e-9) lo++;
+    while (hi < d.length - 1 && at[hi + 1]! <= s + w + 1e-9) hi++;
+    const m = hi - lo + 1;
+    const [mx, mz] = w < 0.5 ? [d[i]!.x, d[i]!.z] : [(sx[hi + 1]! - sx[lo]!) / m - d[i]!.x, (sz[hi + 1]! - sz[lo]!) / m - d[i]!.z];
+    // The mean cuts inside a tight bend: no point moves more than SMOOTH_MAX m off the line, enough to take out the map's zig-zag.
+    const f = w < 0.5 ? 0 : Math.min(1, SMOOTH_MAX / (Math.hypot(mx, mz) || 1));
+    out.push(w < 0.5 ? { x: mx, z: mz } : { x: d[i]!.x + mx * f, z: d[i]!.z + mz * f });
+  }
+  out[0] = { ...pts[0]! };
+  out[out.length - 1] = { ...pts.at(-1)! };
+  return out;
+};
 /** A part's roads moved by (ox, oz). */
 export const roads = (data: number[][] | undefined, ox = 0, oz = 0) =>
   (data ?? []).map((r) => Array.from({ length: r.length / 2 }, (_, i) => ({ x: r[2 * i]! + ox, z: r[2 * i + 1]! + oz })));
@@ -176,13 +241,12 @@ export interface StageDef {
   /** Oldest version (within the same major) whose records and ghost still apply. */
   recordsSince: string;
   points: StagePoint[];
-  spurs?: Spur[];
+  /** The roads on the map around the stage, including those it runs on. */
+  ways?: Way[];
   /** Real buildings from the map data; without them the farms get made-up houses. */
   houses?: House[];
   /** Rocks and stumps drawn by hand (real/hazards.ts), in the stage's coordinates. */
   hazards?: Hazard[];
-  /** The roads on the map that carry on from the crossing roads' ends: drawn only, beyond the corridor's wall. */
-  roads?: { x: number; z: number }[][];
   /** Turning places on the road from the map data: the road widens into a round pad of radius TURN_R around each. */
   turns?: { x: number; z: number }[];
   /** Winter stage: snow off the road and in the forest, even where the road is ploughed down to gravel. */
@@ -224,6 +288,10 @@ interface StageHit {
   surface: SurfaceId;
   /** Side of the stage's centre line: 1 = left in the driving direction, -1 = right. */
   side: number;
+  /** The way (Stage.ways) whose d, width and surface these are, or -1 for the stage's own road. */
+  way: number;
+  /** Where along that way: its point index, with the fraction to the next. */
+  wayAt: number;
 }
 
 const SAMPLE_STEP = 1;
@@ -251,8 +319,41 @@ export const JUNCTION_LOOK = 15;
 export const JUNCTION_TURN = 0.5;
 /** The most a crossing road leaves the stage's way in (rad) to count as straight on. */
 const JUNCTION_AHEAD = 0.7;
+const JUNCTION_AHEAD_AT = 80;
 /** The spacing of the bales across a closed road straight on, end to end (m). */
 const BALE_SPACING = 1.35;
+/** The spacing of a way's points (m), and the turn from the stage's direction under which a way runs along it (cos). */
+const WAY_STEP = 2;
+const WAY_ALONG = 0.85;
+/**
+ * How far beyond the stage's road edge a way can end and still meet it (m): the map's junction lies off the stage's
+ * centre line where the stage rounds the corner there. The farthest a way's stretch along the stage, from the stage's
+ * road on, ends at it rather than running on through it (m). And the shortest stretch off the stage that is closed both
+ * where it leaves the stage and where it comes back (m).
+ */
+const WAY_REACH = 12;
+const WAY_ENDS = 25;
+const WAY_LOOP = 30;
+/** The longest stretch of the stage between two roads it runs along that counts as turning from one onto the other (m). */
+const WAY_TURN = 40;
+/** How near the stage's centre line a way along it lies where it is the same road (m): the map's fit to the road. */
+const WAY_SAME = 1.5;
+/**
+ * A map road parallel to the stage within this far (m) of its road's edge, for at least WAY_BESIDE_RUN m, is the stage's
+ * road: the map and the laser scan the stage was drawn on disagree by that much.
+ */
+const WAY_BESIDE = 8;
+const WAY_BESIDE_RUN = 40;
+const WAY_PARALLEL = 0.97;
+/** A gap this short (m) between two stretches of a way along the stage, within WAY_GAP_OFF m of its road, is along it too. */
+const WAY_GAP = 60;
+const WAY_GAP_OFF = 16;
+/** Half the window (m) a map road's line is smoothed over: a paved road's wide, a forest road's short, keeping its bends. */
+const WAY_SMOOTH_PAVED = 25;
+const WAY_SMOOTH = 8;
+/** A map road's height is the ground's averaged over this far (m) either way along it, eased into the ground over WAY_BED_EDGE m. */
+const WAY_BED_SMOOTH = 12;
+const WAY_BED_EDGE = 3;
 /** Where a crossing road has come down (or up) from the stage's height to the real ground (m beyond the stage's road edge). */
 const FINE_SPUR_TO = 9;
 /** The steepest the road leans across on fine ground (m per m), and how far beyond its edge that ground eases in (m). */
@@ -381,14 +482,25 @@ export class Stage extends World {
   readonly length: number;
   /** The finish line along the stage (m). */
   readonly finish: number;
-  readonly spurs: Spur[];
-  /** Each spur's bounding box [min x, max x, min z, max z], so withSpurs only looks along the ones nearby. */
-  private readonly spurBoxes: [number, number, number, number][];
+  /** The roads on the map (StageDef.ways), curved through their points every WAY_STEP m, their stretches along the stage on its centre line. */
+  readonly ways: Way[];
+  /** Per way and point: 0 off the stage's road, 1 along it (the same road), 2 across it. */
+  readonly wayState: Uint8Array[];
+  /** Per way, the stretches of the stage that run along it: [from, to] in metres along the stage. */
+  readonly wayAlong: [number, number][][];
   /**
-   * Per spur, whether it is a tarmac road running on across the stage (its other half starts at the same junction): it
-   * takes the junction over from the stage's road, where a side road ending at the stage stops at its edge.
+   * Per way, whether it runs on through where it meets the stage (a road the stage leaves or crosses): a paved one takes
+   * the junction over from the stage's road on its width, where a road ending at the stage stops at its edge.
    */
-  readonly spurThrough: boolean[];
+  readonly wayThrough: boolean[];
+  /** The ways' segments that withWays looks at (those not along the stage, near it): start, direction, way; and by cell. */
+  private readonly segs: { ax: Float64Array; az: Float64Array; ex: Float64Array; ez: Float64Array; way: Int32Array; at: Int32Array };
+  /** Each way's road height at its points (wayHeight), worked out when first needed. */
+  private readonly wayYs: Float32Array[] = [];
+  private profiling = false;
+  private readonly segGrid = new Map<number, number[]>();
+  /** The widest half width of a way that takes junctions over, so withWays knows how far to look. */
+  private readonly overReach: number;
   /** Open ground around each real building (x, z, radius): no forest. In cells of CLEAR_CELL m. */
   private clearings = new Map<number, { x: number; z: number; r: number }[]>();
   /** The real ground's height at (x, z), `d` m from the road, or null where the stage has none. */
@@ -401,14 +513,17 @@ export class Stage extends World {
   private readonly fineTilt: Float32Array | null;
   /** Per road sample, how far left of the stage's road the scanned road lies (m): the fine ground is moved by it. */
   private readonly fineShift: Float32Array | null;
-  /** Barriers across the crossing roads, one per road. Local x runs across the road. */
-  readonly barriers: { x: number; z: number; y: number; yaw: number; halfWidth: number }[];
+  /**
+   * Barriers across the roads that leave the stage, one where each meets it. Local x runs across the road. `s` is where
+   * the road meets the stage (m along it), `heading` the road's direction out at the barrier, `way` its index in ways.
+   */
+  readonly barriers: { x: number; z: number; y: number; yaw: number; halfWidth: number; s: number; heading: number; way: number }[];
   /** Edge posts every 25 metres on both sides of the road, foot on the ground; s is the distance along the stage. */
   readonly poles: { x: number; z: number; y: number; s: number }[] = [];
   private grid = new Map<number, number[]>();
   /** The grid with only every fourth road sample, which is all nearbyRoadY reads. */
   private sparseGrid = new Map<number, number[]>();
-  private hit: StageHit = { s: 0, d: 0, roadY: 0, width: 0, surface: 'gravel', side: 1 };
+  private hit: StageHit = { s: 0, d: 0, roadY: 0, width: 0, surface: 'gravel', side: 1, way: -1, wayAt: 0 };
   readonly landmarks: Landmark[];
   /** The area per metre and side (index into landmarks, -1 = forest): [left, right]. */
   private area: [Int16Array, Int16Array];
@@ -507,23 +622,182 @@ export class Stage extends World {
       if (!sparse) this.sparseGrid.set(key, (sparse = []));
       sparse.push(i);
     }
-    // The map's junction can lie off the game's road, where the pipeline rounded the corner: such a crossing road
-    // starts from the nearest point of the road's centre line, so it always meets the road.
-    this.spurs = (def.spurs ?? []).map((sp) => {
-      const a = sp.points[0]!;
-      const hit = this.project(a.x, a.z);
-      if (hit.d <= hit.width / 2 - 0.5) return sp;
-      const i = Math.min(this.xs.length - 2, Math.floor(hit.s / SAMPLE_STEP));
-      const t = hit.s / SAMPLE_STEP - i;
-      const on = { x: this.xs[i]! + (this.xs[i + 1]! - this.xs[i]!) * t, z: this.zs[i]! + (this.zs[i + 1]! - this.zs[i]!) * t };
-      return { ...sp, points: [on, ...sp.points] };
+    // The map's roads, a point every WAY_STEP m, each point off the stage's road, along it or across it. Along it, the
+    // way is the stage's own road (one road on the map), so its points move onto the stage's centre line: the spline
+    // and the map's line between the same nodes never show as two roads.
+    this.ways = [];
+    this.wayState = [];
+    this.wayAlong = [];
+    this.wayThrough = [];
+    /** Per road that leaves the stage: its line from where it meets the stage's road outwards, and its way. */
+    const leaving: { way: number; line: { x: number; z: number }[] }[] = [];
+    const segList: number[][] = [[], [], [], [], [], []];
+    let overReach = 0;
+    const centre = (s: number) => {
+      const i = Math.min(this.xs.length - 2, Math.max(0, Math.floor(s / SAMPLE_STEP)));
+      const t = s / SAMPLE_STEP - i;
+      return { x: this.xs[i]! + (this.xs[i + 1]! - this.xs[i]!) * t, z: this.zs[i]! + (this.zs[i + 1]! - this.zs[i]!) * t };
+    };
+    const length = (pts: { x: number; z: number }[]) => pts.slice(1).reduce((a, p, i) => a + Math.hypot(p.x - pts[i]!.x, p.z - pts[i]!.z), 0);
+    for (const way of def.ways ?? []) {
+      const n = this.ways.length;
+      // A road the map ends within WAY_REACH m of the stage's road meets it: it is carried on to the stage's centre line.
+      const reach = [way.points[0]!, way.points[way.points.length - 1]!].map((p) => {
+        const h = this.project(p.x, p.z);
+        return h.d > h.width / 2 && h.d <= h.width / 2 + WAY_REACH ? centre(h.s) : null;
+      });
+      const mapped = [...(reach[0] ? [reach[0]] : []), ...way.points, ...(reach[1] ? [reach[1]] : [])];
+      const pts = smoothLine(mapped, WAY_STEP, way.surface === 'asphalt' ? WAY_SMOOTH_PAVED : WAY_SMOOTH);
+      const state = new Uint8Array(pts.length);
+      const near = new Float64Array(pts.length);
+      const halfWidth = new Float64Array(pts.length);
+      const at = new Float64Array(pts.length);
+      const along: [number, number][] = [];
+      pts.forEach((p, i) => {
+        const h = this.project(p.x, p.z);
+        [near[i], halfWidth[i]] = [h.d, h.width / 2];
+        if (h.d > h.width / 2 + WAY_BESIDE) return;
+        const a = pts[Math.max(0, i - 1)]!;
+        const b = pts[Math.min(pts.length - 1, i + 1)]!;
+        const s = h.s;
+        const heading = this.poseAt(s).heading;
+        const cos = Math.abs(((b.x - a.x) * Math.sin(heading) + (b.z - a.z) * Math.cos(heading)) / (Math.hypot(b.x - a.x, b.z - a.z) || 1));
+        // 3: beside the stage's road and parallel to it, the stage's road if it carries on so for WAY_BESIDE_RUN m.
+        if (h.d <= h.width / 2 + 1) state[i] = cos >= WAY_ALONG ? 1 : 2;
+        else if (cos >= WAY_PARALLEL) state[i] = 3;
+        at[i] = s;
+      });
+      for (let i = 0; i < pts.length; i++) {
+        if (state[i] !== 1 && state[i] !== 3) continue;
+        let j = i;
+        while (j + 1 < pts.length && (state[j + 1] === 1 || state[j + 1] === 3)) j++;
+        const beside = (j - i) * WAY_STEP >= WAY_BESIDE_RUN;
+        for (let k = i; k <= j; k++) if (state[k] === 3) state[k] = beside ? 1 : 0;
+        i = j;
+      }
+      // Where the map's line wanders off the stage's for a few metres, the stretches either side are one.
+      for (let i = 0, last = -1; i < pts.length; i++) {
+        if (state[i] !== 1) continue;
+        if (last >= 0 && i - last > 1 && (i - last - 1) * WAY_STEP <= WAY_GAP) {
+          const gap = Array.from({ length: i - last - 1 }, (_, k) => last + 1 + k);
+          const hits = gap.map((k) => this.project(pts[k]!.x, pts[k]!.z));
+          const ahead = Math.abs(at[i]! - at[last]!) <= (i - last) * WAY_STEP + 20;
+          if (ahead && hits.every((h) => h.d <= h.width / 2 + WAY_GAP_OFF))
+            gap.forEach((k, n) => ((state[k] = 1), (at[k] = hits[n]!.s)));
+        }
+        last = i;
+      }
+      // Where the way leaves the stage, it is already turning away from the stage's centre line before it leaves its
+      // road: from the last point within WAY_SAME m of where the map has it along the stage (its median distance from
+      // the centre line) on, it is its own road, across the stage's.
+      // The innermost point still along the stage at each end of a stretch, and the way out from it.
+      const ends: [number, number][] = [];
+      for (let i = 0; i < pts.length; i++) {
+        if (state[i] !== 1) continue;
+        let j = i;
+        while (j + 1 < pts.length && state[j + 1] === 1) j++;
+        const offset = Array.from(near.subarray(i, j + 1)).sort((a, b) => a - b)[(j - i) >> 1]!;
+        for (const [end, dir] of [[i, 1], [j, -1]] as const) {
+          if (end === (dir > 0 ? 0 : pts.length - 1)) continue;
+          let k = end;
+          for (let walked = 0; k >= i && k <= j && near[k]! > offset + WAY_SAME && walked < WAY_TURN; k += dir, walked += WAY_STEP) state[k] = 2;
+          if (k >= i && k <= j) ends.push([k, -dir]);
+        }
+        i = j;
+      }
+      // Off the stage, the way eases from the stage's centre line back to its own line over WAY_TURN m.
+      const eased = pts.map((p) => ({ ...p }));
+      for (const [k, out] of ends) {
+        const c = centre(at[k]!);
+        const [dx, dz] = [c.x - pts[k]!.x, c.z - pts[k]!.z];
+        for (let m = k + out, walked = WAY_STEP; m >= 0 && m < pts.length && state[m] !== 1 && walked < WAY_TURN; m += out, walked += WAY_STEP) {
+          const f = 1 - walked / WAY_TURN;
+          eased[m] = { x: eased[m]!.x + dx * f, z: eased[m]!.z + dz * f };
+        }
+      }
+      for (let i = 0; i < pts.length; i++) {
+        if (state[i] === 1 || (eased[i]!.x === pts[i]!.x && eased[i]!.z === pts[i]!.z)) continue;
+        pts[i] = eased[i]!;
+        near[i] = this.project(pts[i]!.x, pts[i]!.z).d;
+      }
+      for (let i = 0; i < pts.length; i++) {
+        if (state[i] !== 1) continue;
+        pts[i] = centre(at[i]!);
+        const last = along[along.length - 1];
+        if (last && i && state[i - 1] === 1) [last[0], last[1]] = [Math.min(last[0], at[i]!), Math.max(last[1], at[i]!)];
+        else along.push([at[i]!, at[i]!]);
+      }
+      // Each stretch off the stage's road that gets clear of it: closed where it meets the stage at either end. A way
+      // that ends near the stage, where the stage rounds the map's junction, meets it at the stage's centre line.
+      // It runs on through the stage there unless the stage's road holds no more of it than a road ending there would.
+      let through = false;
+      for (let i = 0; i < pts.length; i++) {
+        if (state[i]) continue;
+        let j = i;
+        while (j + 1 < pts.length && !state[j + 1]) j++;
+        const run = pts.slice(i, j + 1);
+        const from = i > 0 ? pts[i - 1]! : near[i]! <= halfWidth[i]! + WAY_REACH ? centre(this.project(run[0]!.x, run[0]!.z).s) : null;
+        const to = j < pts.length - 1 ? pts[j + 1]! : near[j]! <= halfWidth[j]! + WAY_REACH ? centre(this.project(run[j - i]!.x, run[j - i]!.z).s) : null;
+        // A stretch back onto the stage within WAY_LOOP m leads nowhere (the end of a road the stage turns onto, past the
+        // stage's rounded corner): no closure.
+        const clear = run.some((_, k) => near[i + k]! > halfWidth[i + k]! + 2) && !(from && to && length(run) < WAY_LOOP);
+        const ends = (stretch: Uint8Array) => !stretch.includes(0) && length(pts.slice(0, stretch.length + 1)) <= WAY_ENDS;
+        if (clear && from) {
+          leaving.push({ way: n, line: [from, ...run] });
+          if (i > 0 && !ends(state.subarray(0, i))) through = true;
+        }
+        if (clear && to) {
+          leaving.push({ way: n, line: [to, ...run.slice().reverse()] });
+          if (j < pts.length - 1 && !(state.subarray(j + 1).every((v) => v) && length(pts.slice(j + 1)) <= WAY_ENDS)) through = true;
+        }
+        i = j;
+      }
+      if (through && way.surface === 'asphalt') overReach = Math.max(overReach, way.width / 2);
+      // The segments not along the stage, near it: beyond the corridor's wall a car can't reach them.
+      for (let i = 0; i + 1 < pts.length; i++) {
+        if ((state[i] === 1 && state[i + 1] === 1) || Math.min(near[i]!, near[i + 1]!) > STAGE_CORRIDOR + 10) continue;
+        const k = segList[0]!.length;
+        segList[0]!.push(pts[i]!.x);
+        segList[1]!.push(pts[i]!.z);
+        segList[2]!.push(pts[i + 1]!.x - pts[i]!.x);
+        segList[3]!.push(pts[i + 1]!.z - pts[i]!.z);
+        segList[4]!.push(n);
+        segList[5]!.push(i);
+        const r = way.width / 2;
+        for (let cx = Math.floor((Math.min(pts[i]!.x, pts[i + 1]!.x) - r) / CELL); cx <= Math.floor((Math.max(pts[i]!.x, pts[i + 1]!.x) + r) / CELL); cx++)
+          for (let cz = Math.floor((Math.min(pts[i]!.z, pts[i + 1]!.z) - r) / CELL); cz <= Math.floor((Math.max(pts[i]!.z, pts[i + 1]!.z) + r) / CELL); cz++) {
+            const key = this.key(cx, cz);
+            const list = this.segGrid.get(key);
+            if (list) list.push(k);
+            else this.segGrid.set(key, [k]);
+          }
+      }
+      this.ways.push({ ...way, points: pts });
+      this.wayState.push(state);
+      this.wayAlong.push(along);
+      this.wayThrough.push(through);
+    }
+    // Along a way the stage's road is that road: its surface, and at least its width (the stage widens in tight corners).
+    // Where the stage turns from one road onto another, the stretch between takes the surface of the road it turns onto:
+    // the road it leaves keeps its own on its width, as it runs on through (withWays).
+    const own = new Int32Array(this.xs.length).fill(-1);
+    this.wayAlong.forEach((along, n) => {
+      for (const [a, b] of along) for (let i = Math.ceil(a / SAMPLE_STEP); i <= Math.floor(b / SAMPLE_STEP); i++) own[i] = n;
     });
-    this.spurThrough = this.spurs.map((sp) => sp.surface === 'asphalt' && this.spurs.some((o) => o !== sp && o.surface === 'asphalt' && Math.hypot(o.points[0]!.x - sp.points[0]!.x, o.points[0]!.z - sp.points[0]!.z) < 1));
-    this.spurBoxes = this.spurs.map(({ points }) => {
-      const xs = points.map((p) => p.x);
-      const zs = points.map((p) => p.z);
-      return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    for (let i = own.length - 2; i >= 0; i--) {
+      if (own[i]! >= 0 || own[i + 1]! < 0) continue;
+      let j = i;
+      while (j > 0 && own[j - 1]! < 0) j--;
+      if (j > 0 && (i - j + 1) * SAMPLE_STEP <= WAY_TURN) own.fill(own[i + 1]!, j, i + 1);
+      i = j;
+    }
+    own.forEach((n, i) => {
+      if (n < 0) return;
+      this.surfaces[i] = this.ways[n]!.surface;
+      if (this.wayAlong[n]!.some(([a, b]) => i * SAMPLE_STEP >= a && i * SAMPLE_STEP <= b)) this.widths[i] = Math.max(this.widths[i]!, this.ways[n]!.width);
     });
+    this.segs = { ax: Float64Array.from(segList[0]!), az: Float64Array.from(segList[1]!), ex: Float64Array.from(segList[2]!), ez: Float64Array.from(segList[3]!), way: Int32Array.from(segList[4]!), at: Int32Array.from(segList[5]!) };
+    this.overReach = overReach;
     this.realGround = def.ground ? groundOf(def.ground) : () => null;
     this.fineGround = def.ground ? fineGroundOf(def.ground) : null;
     // The made-up straight past the finish (withRunout) leaves the map's road: on the real ground it follows the
@@ -649,37 +923,59 @@ export class Stage extends World {
       this.trunks.push(trunk);
       this.props.push({ kind: kind === 0 ? 'rock' : 'stump', x, z, y: trunk.y, yaw, trunk });
     }
-    this.barriers = this.spurs.map((sp) => {
-      // As close to the stage as possible without standing on it, along the crossing road.
-      const p = sp.points;
+    this.barriers = leaving.flatMap(({ way, line: p }) => {
+      // As close to the stage as possible without standing on it, along the road that leaves it.
+      const sp = this.ways[way]!;
       const at = this.project(p[0]!.x, p[0]!.z);
-      const clear = at.width / 2 + 2;
+      const [junction, clear] = [at.s, at.width / 2 + 2];
+      // Where the stage turns at the junction and the road leads straight on (toward its point JUNCTION_AHEAD_AT m out:
+      // it can bend away farther on), it is closed square across with a row of bales in front of the barrier, so it reads
+      // as no way through from afar; the whole row off the stage's road.
+      const before = this.poseAt(junction - JUNCTION_LOOK).heading, after = this.poseAt(junction + JUNCTION_LOOK).heading;
+      const angle = (h: number) => Math.abs(Math.atan2(Math.sin(h - before), Math.cos(h - before)));
+      const lead = p.find((q) => Math.hypot(q.x - p[0]!.x, q.z - p[0]!.z) >= JUNCTION_AHEAD_AT) ?? p[p.length - 1]!;
+      // The road the stage ran along and leaves here is the road straight on, however it bends farther on.
+      const leaves = this.wayAlong[way]!.some(([, b]) => Math.abs(b - junction) < WAY_TURN && b < this.length - 1);
+      const straight = leaves || (angle(after) > JUNCTION_TURN && angle(Math.atan2(lead.x - p[0]!.x, lead.z - p[0]!.z)) < JUNCTION_AHEAD);
+      const off = (x: number, z: number) => {
+        const h = this.project(x, z);
+        return h.d >= h.width / 2 + 0.5;
+      };
+      // Square to the stage, as tape is strung: along its edge, following a bend the stage turns in at the junction;
+      // across its line only past the stage's end, where a road carries on from it. Long enough to close the crossing
+      // road at its angle. Straight on, square across the road.
+      const shape = (x: number, z: number, dx: number, dz: number) => {
+        const yaw = Math.atan2(dx, dz);
+        if (straight) return { across: yaw, halfWidth: sp.width / 2 + 0.6 };
+        const on = this.project(x, z);
+        const heading = this.poseAt(on.s).heading;
+        const past = on.s < 1 || on.s > this.length - 1;
+        const square = (past ? [0, 1, 2, 3] : [1, 3]).map((k) => heading + (k * Math.PI) / 2);
+        const across = square.reduce((b, h) => (Math.cos(yaw - h) > Math.cos(yaw - b) ? h : b));
+        return { across, halfWidth: (sp.width / 2 + 0.6) / Math.max(0.5, Math.abs(Math.cos(yaw - across))) };
+      };
+      // Both its ends off the stage's road, where the stage bends away beside it too.
+      const clearAt = (x: number, z: number, dx: number, dz: number) => {
+        if (this.project(x, z).d < clear) return false;
+        const { across, halfWidth } = shape(x, z, dx, dz);
+        const [ex, ez] = [Math.cos(across) * halfWidth, -Math.sin(across) * halfWidth];
+        return off(x + ex, z + ez) && off(x - ex, z - ez);
+      };
       let i = 0, a = p[0]!, len = 0, dx = 0, dz = 0, t = 0;
       for (; i + 1 < p.length; i++) {
         a = p[i]!;
         len = Math.hypot(p[i + 1]!.x - a.x, p[i + 1]!.z - a.z);
         [dx, dz, t] = [(p[i + 1]!.x - a.x) / len, (p[i + 1]!.z - a.z) / len, 0];
-        while (t < len && this.project(a.x + dx * t, a.z + dz * t).d < clear) t += 0.5;
+        while (t < len && !clearAt(a.x + dx * t, a.z + dz * t, dx, dz)) t += 0.5;
         if (t < len || i + 2 === p.length) break;
       }
+      // A road that never gets clear of the stage's road (a stub beside it) is not closed.
+      if (t >= len) return [];
       let x = a.x + dx * t;
       let z = a.z + dz * t;
-      // Square to the stage, as tape is strung: along its edge, following a bend the stage turns in at the junction;
-      // across its line only past the stage's end, where a road carries on from it. Long enough to close the crossing
-      // road at its angle.
       const yaw = Math.atan2(dx, dz);
-      const on = this.project(x, z);
-      const heading = this.poseAt(on.s).heading;
-      const past = on.s < 1 || on.s > this.length - 1;
-      const square = (past ? [0, 1, 2, 3] : [1, 3]).map((k) => heading + (k * Math.PI) / 2);
-      const across = square.reduce((b, h) => (Math.cos(yaw - h) > Math.cos(yaw - b) ? h : b));
-      const slant = Math.max(0.5, Math.abs(Math.cos(yaw - across)));
-      const halfWidth = (sp.width / 2 + 0.6) / slant;
-      // Where the stage turns at the junction, the road straight on is closed with a row of bales in front of the
-      // barrier, along it, so it reads as no way through from afar.
-      const before = this.poseAt(at.s - JUNCTION_LOOK).heading, after = this.poseAt(at.s + JUNCTION_LOOK).heading;
-      const angle = (h: number) => Math.abs(Math.atan2(Math.sin(h - before), Math.cos(h - before)));
-      if (angle(after) > JUNCTION_TURN && angle(Math.atan2(p.at(-1)!.x - p[0]!.x, p.at(-1)!.z - p[0]!.z)) < JUNCTION_AHEAD) {
+      const { across, halfWidth } = shape(x, z, dx, dz);
+      if (straight) {
         const [fx, fz] = [Math.sin(across), Math.cos(across)];
         const n = Math.ceil((2 * halfWidth) / BALE_SPACING);
         for (let k = 0; k < n; k++) {
@@ -689,7 +985,7 @@ export class Stage extends World {
         }
         [x, z] = [x + fx * (2 * BALE_RADIUS + 0.5), z + fz * (2 * BALE_RADIUS + 0.5)];
       }
-      return { x, z, y: this.heightAt(x, z), yaw: across, halfWidth };
+      return [{ x, z, y: this.heightAt(x, z), yaw: across, halfWidth, s: junction, heading: yaw, way }];
     });
     for (let s = 0; s < this.length; s += 25) {
       const p = this.poseAt(s);
@@ -704,6 +1000,8 @@ export class Stage extends World {
         this.poles.push({ x, z, y: this.heightAt(x, z), s });
       }
     }
+    // Worked out again when next needed, with all of the ground known (the lakes are set partway through).
+    this.wayYs.length = 0;
   }
 
   /**
@@ -1016,6 +1314,7 @@ export class Stage extends World {
       if (best >= 0 && Math.sqrt(bestD2) <= r * CELL) break;
       if (r * CELL >= maxD) {
         this.hit.d = Infinity;
+        this.hit.way = -1;
         return this.hit;
       }
     }
@@ -1023,6 +1322,8 @@ export class Stage extends World {
 
     // Refine against the segments on both sides of the nearest sample.
     const h = this.hit;
+    h.way = -1;
+    h.wayAt = 0;
     h.d = Math.sqrt(bestD2);
     h.s = best * SAMPLE_STEP;
     h.roadY = this.ys[best]!;
@@ -1057,37 +1358,43 @@ export class Stage extends World {
    * d, width and surface apply; s and roadY are still the stage's.
    */
   roadAt(x: number, z: number, maxD = Infinity): StageHit {
-    return this.withSpurs(this.project(x, z, maxD), x, z);
+    return this.withWays(this.project(x, z, maxD), x, z);
   }
 
   /**
-   * Replaces the hit from `project` with a crossing road if one is closer than the stage. Within a tarmac road's width
-   * the tarmac wins, however near the other road's middle: a gravel road ends at a paved one's edge, not across it.
+   * Replaces the hit from `project` with a way if one is closer than the stage. Within the width of a paved road that
+   * runs on through the junction the tarmac wins, however near the other road's middle: a gravel road ends at a paved
+   * one's edge, not across it. `skip` leaves one way out.
    */
-  withSpurs(h: StageHit, x: number, z: number, withPaved = true): StageHit {
+  withWays(h: StageHit, x: number, z: number, withPaved = true, skip = -1): StageHit {
     let paved = h.surface === 'asphalt' && h.d <= h.width / 2;
-    // An index loop, since this runs some 75 times per physics step: entries() costs as much as the boxes save.
-    for (let k = 0; k < this.spurs.length; k++) {
-      const box = this.spurBoxes[k]!;
-      const sp = this.spurs[k]!;
-      if (!withPaved && sp.surface === 'asphalt') continue;
-      const over = this.spurThrough[k]!;
-      const m = over && !paved ? Math.max(h.d, sp.width / 2) : h.d;
-      if (x < box[0] - m || x > box[1] + m || z < box[2] - m || z > box[3] + m) continue;
-      const p = sp.points;
-      for (let i = 0; i + 1 < p.length; i++) {
-        const ax = p[i]!.x;
-        const az = p[i]!.z;
-        const ex = p[i + 1]!.x - ax;
-        const ez = p[i + 1]!.z - az;
-        const t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)));
-        const d = Math.hypot(ax + ex * t - x, az + ez * t - z);
-        const onPaved = over && d <= sp.width / 2;
-        if (onPaved ? !paved || d < h.d : !paved && d < h.d) {
-          h.d = d;
-          h.width = sp.width;
-          h.surface = sp.surface;
-          paved = onPaved;
+    const { ax, az, ex, ez, way, at } = this.segs;
+    const cx = Math.floor(x / CELL);
+    const cz = Math.floor(z / CELL);
+    // Ring by ring of cells: a segment r rings out lies at least (r - 1) cells away. An index loop, since this runs
+    // some 75 times per physics step.
+    for (let r = 0; (r - 1) * CELL <= Math.min(STAGE_CORRIDOR + 20, paved ? h.d : Math.max(h.d, this.overReach)); r++) {
+      for (let i = cx - r; i <= cx + r; i++) {
+        for (let j = cz - r; j <= cz + r; j += i === cx - r || i === cx + r ? 1 : 2 * r) {
+          const list = this.segGrid.get(this.key(i, j));
+          if (!list) continue;
+          for (let n = 0; n < list.length; n++) {
+            const k = list[n]!;
+            const w = way[k]!;
+            const sp = this.ways[w]!;
+            if (w === skip || (!withPaved && sp.surface === 'asphalt')) continue;
+            const t = Math.min(1, Math.max(0, ((x - ax[k]!) * ex[k]! + (z - az[k]!) * ez[k]!) / (ex[k]! * ex[k]! + ez[k]! * ez[k]! || 1)));
+            const d = Math.hypot(ax[k]! + ex[k]! * t - x, az[k]! + ez[k]! * t - z);
+            const onPaved = this.wayThrough[w]! && sp.surface === 'asphalt' && d <= sp.width / 2;
+            if (onPaved ? !paved || d < h.d : !paved && d < h.d) {
+              h.d = d;
+              h.width = sp.width;
+              h.surface = sp.surface;
+              h.way = w;
+              h.wayAt = at[k]! + t;
+              paved = onPaved;
+            }
+          }
         }
       }
     }
@@ -1171,7 +1478,7 @@ export class Stage extends World {
     const area = this.landmarks.length ? this.areaAt(stage.s, stage.side) : null;
     const stageHw = stage.width / 2;
     const nearY = stage.roadY;
-    const { d, width } = this.withSpurs(stage, x, z);
+    const { d, width, way, wayAt } = this.withWays(stage, x, z);
     const hw = width / 2;
     // Beyond the stage's road edge the terrain follows an average of the surrounding road, not just the nearest
     // point: otherwise there is a ridge on the inside of tight corners and hairpins, where the nearest
@@ -1182,7 +1489,7 @@ export class Stage extends World {
     // Winter roads have ploughed snowbanks where other roads have a ditch.
     const edge = this.def.winter ? snowbankHeight(d, hw) : -0.35 * smooth(hw + 0.3, hw + 1.5, d) * (1 - smooth(hw + 2.5, hw + 4.5, d));
     const bank = smooth(hw + 2.5, hw + 8, d) * 0.12 * (d - hw - 2.5);
-    // The real ground where there is some, eased in from the stage's road edge (the road and the spurs keep their own
+    // The real ground where there is some, eased in from the stage's road edge (the road and the ways keep their own
     // height there, and the map is fitted to the road to within a few metres); else a made-up bank and hills.
     const real = this.realGround(x, z, stageD, stageS);
     const hills = real === null ? smooth(hw + 4, hw + 30, d) * terrainHills(x, z) : 0;
@@ -1222,6 +1529,12 @@ export class Stage extends World {
       if (area.lm.kind === 'lake') h -= Math.max(h - (this.lakeLevel.get(area.lm)! - 1.6), 0) * this.lakeT(area.lm, x, z) * smooth(stageHw + 3, stageHw + 16, stageD);
       else if (area.lm.kind !== 'clearcut') h -= hills * 0.75 * area.t * smooth(stageHw + 3, stageHw + 12, stageD);
     }
+    // A map road off the stage is level across and smooth along, as built, not the scan's ground under it: eased into the
+    // ground beside it over WAY_BED_EDGE m, and from the stage's road edge, which keeps its own height, over as much.
+    if (way >= 0 && d < hw + WAY_BED_EDGE && stageD > stageHw && !this.profiling) {
+      const y = this.wayHeight(way, wayAt);
+      h += (y - h) * (1 - smooth(hw, hw + WAY_BED_EDGE, d)) * smooth(stageHw, stageHw + WAY_BED_EDGE, stageD);
+    }
     for (const r of this.streams) {
       // The window in s is wide since s runs up to a few times faster than the ground on the inside of corners.
       if (r.course || stageD <= stageHw + DECK_EDGE || Math.abs(stageS - r.s) > 90) continue;
@@ -1241,6 +1554,20 @@ export class Stage extends World {
     // Beside the bridge's deck the ground falls straight to the cutting; elsewhere the road's embankment slopes 1:1.5 down to it.
     if (cut) h = Math.min(h, Math.abs(cut.along) < RAIL_SPAN ? cut.y : Math.max(cut.y, nearY - (stageD - stageHw - 0.5) / 1.5));
     return h;
+  }
+
+  /** A way's road height at wayAt: the ground under its middle, averaged over WAY_BED_SMOOTH m either way along it. */
+  private wayHeight(w: number, wayAt: number): number {
+    let ys = this.wayYs[w];
+    if (!ys) {
+      const P = this.ways[w]!.points;
+      this.profiling = true;
+      const raw = Float32Array.from(P, (p) => this.heightAt(p.x, p.z));
+      this.profiling = false;
+      ys = this.wayYs[w] = mean(raw, Math.round(WAY_BED_SMOOTH / WAY_STEP));
+    }
+    const i = Math.min(ys.length - 2, Math.max(0, Math.floor(wayAt)));
+    return ys[i]! + (ys[i + 1]! - ys[i]!) * Math.min(1, wayAt - i);
   }
 
   /**
@@ -1507,22 +1834,36 @@ function runOnto(road: Road, path: Road): Road | null {
   return extra.length === RUNOUT_EXTRA / 20 ? [...road, ...extra] : null;
 }
 
+/** A part's roads from the map (roadside.ts), moved by (ox, oz); under snow snow. */
+const partWays = (part: RealStagePart, surface: 'snow' | 'gravel', ox = 0, oz = 0): Way[] =>
+  (ROADSIDE[part.name]?.ways ?? []).map((w) => ({ points: roads([w.points], ox, oz)[0]!, width: w.width, surface: surface === 'gravel' && w.surface === 'a' ? 'asphalt' : surface, rank: w.rank }));
+
 /**
- * A part's crossing roads, as wide and paved as the map roads they follow (roadside.ts); under snow snow. With `behind`,
- * also the map road behind its start, closed like a crossing road, so the stage doesn't start at a dead end; left out
- * where the stage's road itself runs on behind the start (a whole stage's later parts, a reversed stage's finish).
+ * Ways from several parts in one frame, where the parts overlap and so do their roads: each way's points within 3 m of a
+ * way already taken are left out, and the pieces left at least 8 m long are kept.
  */
-const partSpurs = (part: RealStagePart, surface: 'snow' | 'gravel', behind = true): Spur[] => {
-  const side = ROADSIDE[part.name];
-  const spurs: Spur[] = part.spurs.map((points, i) => ({
-    points,
-    width: side?.spurWidths?.[i] ?? 5,
-    surface: surface === 'gravel' && side?.spurSurfaces?.[i] === 'a' ? 'asphalt' : surface,
-  }));
-  if (behind && side?.behind)
-    spurs.push({ points: roads([side.behind])[0]!, width: side.behindWidth ?? 5, surface: surface === 'gravel' && side.behindSurface === 'a' ? 'asphalt' : surface });
-  return spurs;
-};
+function mergeWays(parts: Way[][]): Way[] {
+  const taken = new Set<number>();
+  const cell = (x: number, z: number) => (Math.floor(x / 3) + 32768) * 65536 + Math.floor(z / 3) + 32768;
+  const near = (p: { x: number; z: number }) => [-3, 0, 3].some((a) => [-3, 0, 3].some((b) => taken.has(cell(p.x + a, p.z + b))));
+  const out: Way[] = [];
+  for (const ways of parts) {
+    const kept: Way[] = [];
+    for (const way of ways) {
+      const pts = densify(way.points, 3);
+      for (let i = 0; i < pts.length; i++) {
+        if (near(pts[i]!)) continue;
+        let j = i;
+        while (j + 1 < pts.length && !near(pts[j + 1]!)) j++;
+        if ((j - i) * 3 >= 8) kept.push({ ...way, points: pts.slice(i, j + 1) });
+        i = j;
+      }
+    }
+    for (const way of kept) for (const p of way.points) taken.add(cell(p.x, p.z));
+    out.push(...kept);
+  }
+  return out;
+}
 
 /** Each real stage part (realStages) and the part before it, for its reversed stage's runout. */
 const NEIGHBOURS = new WeakMap<StageDef, { part: RealStagePart; before?: RealStagePart }>();
@@ -1532,8 +1873,6 @@ export interface RealStagePart {
   name: string;
   /** The centre line: [x west, z north, y height above the start, width (6 m if absent)], in metres from the start point. */
   road: ([number, number, number] | [number, number, number, number])[];
-  /** Crossing forest roads, cut off 80 m from the stage. */
-  spurs: { x: number; z: number }[][];
   /**
    * The surface per road point from OpenStreetMap, 'a' asphalt and 'g' gravel, as own stages have it, from that point to the next;
    * gravel (or snow) past its end or if absent.
@@ -1580,13 +1919,12 @@ function realStages(
       credit: `${source}, del ${i + 1} av ${parts.length} · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${FOREST[part.name] ? FOREST_CREDIT : ''}`,
       // Past the part's own points (the runout) the surface of its last one.
       points: (onward ?? withRunout(a)).map(([x, z, y, width = 6], j) => ({ x, z, y, width, surface: surface === 'gravel' && part.surfaces?.[Math.min(j, a.length - 1)] === 'a' ? ('asphalt' as const) : surface })),
-      spurs: partSpurs(part, surface),
+      ways: partWays(part, surface),
       runout: FINISH_MARGIN + RUNOUT_EXTRA,
       ...(onward ? {} : { straightRunout: true }),
       ...(LANDMARKS[part.name] ? { landmarks: LANDMARKS[part.name] } : {}),
       ...(ROADSIDE[part.name]?.houses.length ? { houses: houses(ROADSIDE[part.name]!.houses) } : {}),
       ...(HAZARDS[part.name]?.length ? { hazards: HAZARDS[part.name] } : {}),
-      ...(ROADSIDE[part.name]?.roads.length ? { roads: roads(ROADSIDE[part.name]!.roads) } : {}),
       ...(ROADSIDE[part.name]?.turns ? { turns: roads([ROADSIDE[part.name]!.turns!])[0] } : {}),
       ...(FOREST[part.name] ? { forest: FOREST[part.name] } : {}),
       ...(ground.length ? { ground } : {}),
@@ -1607,8 +1945,8 @@ export const [STAGE_STORBERGET, STAGE_HOSJOALVEN, STAGE_ROJMYRBERGET, STAGE_FLAR
   ANDERSVATTNET,
   'winter',
   [undefined, undefined, undefined, 'dusk'],
-  '1.5.0',
-  '1.4.0',
+  '1.6.0',
+  '1.6.0',
 ) as [StageDef, StageDef, StageDef, StageDef];
 
 /**
@@ -1622,8 +1960,8 @@ export const [STAGE_ASJON, STAGE_ALTARLIDEN, STAGE_BERGTJARNEN, STAGE_TORPET, ST
   BYGDSILJUM,
   'winter',
   [undefined, undefined, undefined, undefined, 'night'],
-  '1.6.0',
-  '1.6.0',
+  '1.7.0',
+  '1.7.0',
 ) as [StageDef, StageDef, StageDef, StageDef, StageDef];
 
 /**
@@ -1631,7 +1969,7 @@ export const [STAGE_ASJON, STAGE_ALTARLIDEN, STAGE_BERGTJARNEN, STAGE_TORPET, ST
  * 1.3.0: heights from Lantmäteriet's laser scan and the stretches over a lake and fields redrawn on its roads, so
  * older records don't apply. 1.4.0: widths from the OSM road types.
  */
-export const [STAGE_NAS, STAGE_RICKLEAN, STAGE_VALSFABODA] = realStages('Bäck i Rally Sweden', BACK, 'winter', [undefined, undefined, 'dusk'], '1.5.0', '1.5.0') as [
+export const [STAGE_NAS, STAGE_RICKLEAN, STAGE_VALSFABODA] = realStages('Bäck i Rally Sweden', BACK, 'winter', [undefined, undefined, 'dusk'], '1.6.0', '1.6.0') as [
   StageDef,
   StageDef,
   StageDef,
@@ -1642,8 +1980,8 @@ const ROYAL = 'i Royal Rally of Scandinavia';
 /** Värmskog in three parts (see real/varmskog.ts). The last part is run at dusk. */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply. 1.5.0: hand-drawn obstacles (real/hazards.ts) on Grinsbol.
 // Grinsbol 1.7.0: its start on S 668 is asphalt, so older records don't apply.
-export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.6.0', '1.6.0').map((def) =>
-  def.name === 'Grinsbol' ? { ...def, version: '1.7.0', recordsSince: '1.7.0' } : def,
+export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.7.0', '1.7.0').map((def) =>
+  def.name === 'Grinsbol' ? { ...def, version: '1.8.0', recordsSince: '1.8.0' } : def,
 ) as [
   StageDef,
   StageDef,
@@ -1651,12 +1989,12 @@ export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Vär
 ];
 /** Gårdsjö and Colins in two parts each (see real/gardsjo.ts, real/colins.ts). The first part is run at dawn. */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_BOTTEN, STAGE_RANNSJON] = realStages(`Gårdsjö ${ROYAL}`, GARDSJO, 'summer', ['dawn'], '1.5.0', '1.5.0') as [StageDef, StageDef];
+export const [STAGE_BOTTEN, STAGE_RANNSJON] = realStages(`Gårdsjö ${ROYAL}`, GARDSJO, 'summer', ['dawn'], '1.6.0', '1.6.0') as [StageDef, StageDef];
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_LARSSATER, STAGE_STOR_JANGEN] = realStages(`Colins ${ROYAL}`, COLINS, 'summer', [], '1.6.0', '1.5.0') as [StageDef, StageDef];
+export const [STAGE_LARSSATER, STAGE_STOR_JANGEN] = realStages(`Colins ${ROYAL}`, COLINS, 'summer', [], '1.7.0', '1.7.0') as [StageDef, StageDef];
 /** Royal Forest in four parts (see real/royalForest.ts). */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = realStages(`Royal Forest ${ROYAL}`, ROYAL_FOREST, 'summer', [], '1.5.0', '1.5.0') as [
+export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = realStages(`Royal Forest ${ROYAL}`, ROYAL_FOREST, 'summer', [], '1.6.0', '1.6.0') as [
   StageDef,
   StageDef,
   StageDef,
@@ -1664,9 +2002,9 @@ export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = 
 ];
 /** Ängebäckstorp and Ölme in two parts each (see real/angebackstorp.ts, real/olme.ts). The last part is run at dusk. */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_SUNDSTORP, STAGE_BACKELID] = realStages(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, 'summer', [], '1.5.0', '1.5.0') as [StageDef, StageDef];
+export const [STAGE_SUNDSTORP, STAGE_BACKELID] = realStages(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, 'summer', [], '1.6.0', '1.6.0') as [StageDef, StageDef];
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME, 'summer', [undefined, 'dusk'], '1.6.0', '1.5.0') as [StageDef, StageDef];
+export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME, 'summer', [undefined, 'dusk'], '1.7.0', '1.7.0') as [StageDef, StageDef];
 
 /**
  * Vännäs, Sarsjöliden and Kolksele from Rally Sweden in two parts each (see real/vannas.ts, real/sarsjoliden.ts,
@@ -1674,9 +2012,9 @@ export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME
  * laser scan and the stretch through the forest at the start moved onto the track beside it. Sarsjöliden and Kolksele 1.2.0:
  * heights from the laser scan.
  */
-export const [STAGE_HAKNAS, STAGE_GRANLUNDSBERGET] = realStages('Vännäs i Rally Sweden', VANNAS, 'autumn', [], '1.4.0', '1.3.0') as [StageDef, StageDef];
-export const [STAGE_VASTERBACK, STAGE_ONSKANAS] = realStages('Sarsjöliden i Rally Sweden', SARSJOLIDEN, 'autumn', [], '1.4.0', '1.3.0') as [StageDef, StageDef];
-export const [STAGE_YTTERKOLKSELE, STAGE_HOLMBACK] = realStages('Kolksele i Rally Sweden', KOLKSELE, 'autumn', [undefined, 'dusk'], '1.3.0', '1.3.0') as [
+export const [STAGE_HAKNAS, STAGE_GRANLUNDSBERGET] = realStages('Vännäs i Rally Sweden', VANNAS, 'autumn', [], '1.5.0', '1.5.0') as [StageDef, StageDef];
+export const [STAGE_VASTERBACK, STAGE_ONSKANAS] = realStages('Sarsjöliden i Rally Sweden', SARSJOLIDEN, 'autumn', [], '1.5.0', '1.5.0') as [StageDef, StageDef];
+export const [STAGE_YTTERKOLKSELE, STAGE_HOLMBACK] = realStages('Kolksele i Rally Sweden', KOLKSELE, 'autumn', [undefined, 'dusk'], '1.4.0', '1.4.0') as [
   StageDef,
   StageDef,
 ];
@@ -1686,18 +2024,18 @@ export const [STAGE_YTTERKOLKSELE, STAGE_HOLMBACK] = realStages('Kolksele i Rall
  * Sälsjön is run at dawn and Göranstorp at dusk.
  */
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_SALSJON, STAGE_BAKSJON, STAGE_GRASJON, STAGE_SVARTANA] = realStages(`Stensjön ${ROYAL}`, STENSJON, 'summer', ['dawn'], '1.3.0', '1.3.0') as [
+export const [STAGE_SALSJON, STAGE_BAKSJON, STAGE_GRASJON, STAGE_SVARTANA] = realStages(`Stensjön ${ROYAL}`, STENSJON, 'summer', ['dawn'], '1.4.0', '1.4.0') as [
   StageDef,
   StageDef,
   StageDef,
   StageDef,
 ];
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_VASTANA, STAGE_GORANSTORP] = realStages(`Lövhöjden ${ROYAL}`, LOVHOJDEN, 'summer', [undefined, 'dusk'], '1.3.0', '1.3.0') as [StageDef, StageDef];
+export const [STAGE_VASTANA, STAGE_GORANSTORP] = realStages(`Lövhöjden ${ROYAL}`, LOVHOJDEN, 'summer', [undefined, 'dusk'], '1.4.0', '1.4.0') as [StageDef, StageDef];
 
 /** Träfors, the shakedown stage of Royal Rally 2026, in two parts (see real/trafors.ts). Ölmskog is run at dusk. */
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_SANDA, STAGE_OLMSKOG] = realStages(`Träfors ${ROYAL}`, TRAFORS, 'summer', [undefined, 'dusk'], '1.3.0', '1.3.0') as [StageDef, StageDef];
+export const [STAGE_SANDA, STAGE_OLMSKOG] = realStages(`Träfors ${ROYAL}`, TRAFORS, 'summer', [undefined, 'dusk'], '1.4.0', '1.4.0') as [StageDef, StageDef];
 
 /**
  * Västervik from Rally Sweden in five parts (see real/vastervik.ts). Lustigkulla is run at dawn and Ristråsk at dusk.
@@ -1708,8 +2046,8 @@ export const [STAGE_LUSTIGKULLA, STAGE_HOGFORSEN, STAGE_GRUBBERGET, STAGE_RONNAS
   VASTERVIK,
   'winter',
   ['dawn', undefined, undefined, undefined, 'dusk'],
-  '1.4.0',
-  '1.3.0',
+  '1.5.0',
+  '1.5.0',
 ) as [StageDef, StageDef, StageDef, StageDef, StageDef];
 
 const MIDNIGHT_SUN = 'i Midnattssolsrallyt 2025';
@@ -1719,14 +2057,14 @@ const MIDNIGHT_SUN = 'i Midnattssolsrallyt 2025';
  * Midnattssolsrallyt 2025 in Södermanland. Kråksten is run at dawn and Samuelstorp at dusk.
  */
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_KRAKSTEN, STAGE_FALLUDDEN, STAGE_STOCKSJO, STAGE_OLOFSLUND] = realStages(`Dremo ${MIDNIGHT_SUN}`, DREMO, 'summer', ['dawn'], '1.3.0', '1.3.0') as [
+export const [STAGE_KRAKSTEN, STAGE_FALLUDDEN, STAGE_STOCKSJO, STAGE_OLOFSLUND] = realStages(`Dremo ${MIDNIGHT_SUN}`, DREMO, 'summer', ['dawn'], '1.4.0', '1.4.0') as [
   StageDef,
   StageDef,
   StageDef,
   StageDef,
 ];
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_SVENSTORP, STAGE_SAMUELSTORP] = realStages(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, 'summer', [undefined, 'dusk'], '1.3.0', '1.3.0') as [
+export const [STAGE_SVENSTORP, STAGE_SAMUELSTORP] = realStages(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, 'summer', [undefined, 'dusk'], '1.4.0', '1.4.0') as [
   StageDef,
   StageDef,
 ];
@@ -1736,9 +2074,9 @@ export const [STAGE_SVENSTORP, STAGE_SAMUELSTORP] = realStages(`Älgsjötorp ${M
  * Midnattssolsrallyt 2025 in Södermanland. Kärrsätter is run at dawn and Vinsätter at dusk.
  */
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_KARRSATTER, STAGE_STORA_ASA] = realStages(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, 'summer', ['dawn'], '1.4.0', '1.3.0') as [StageDef, StageDef];
+export const [STAGE_KARRSATTER, STAGE_STORA_ASA] = realStages(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, 'summer', ['dawn'], '1.5.0', '1.5.0') as [StageDef, StageDef];
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_VIKMANSTORP, STAGE_VINSATTER] = realStages(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, 'summer', [undefined, 'dusk'], '1.4.0', '1.3.0') as [
+export const [STAGE_VIKMANSTORP, STAGE_VINSATTER] = realStages(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, 'summer', [undefined, 'dusk'], '1.5.0', '1.5.0') as [
   StageDef,
   StageDef,
 ];
@@ -1777,8 +2115,6 @@ function reversed(def: StageDef): StageDef {
     ...def,
     name: `${def.name} baklänges`,
     points: (back ?? withRunout(road)).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: surfaces[Math.min(i, surfaces.length - 1)]! })),
-    // The road behind the old start would run along the new runout.
-    spurs: partSpurs(part, def.winter ? 'snow' : 'gravel', false),
     straightRunout: !back,
     ...(ground.length ? { ground } : {}),
     ...(def.landmarks ? { landmarks: def.landmarks.map((lm) => ({ ...lm, side: (lm.side === 0 ? 0 : -lm.side) as Landmark['side'], from: r - lm.to, to: r - lm.from })) } : {}),
@@ -1811,7 +2147,7 @@ const STAGE_VINSATTER_BACK = reversed(STAGE_VINSATTER);
 /**
  * A whole special stage in one run, stitched from its parts. The parts overlap by about 100 m in the same
  * frame (only the origin differs), so each part is joined where its first points fit the previous part's
- * road; spurs and landmarks move along. Named after its first and last part, or its only one. A new `version` drops older records
+ * road; ways and landmarks move along. Named after its first and last part, or its only one. A new `version` drops older records
  * unless `recordsSince` stays behind; 1.1.0 is the widths from the OSM road types, the next minor version on the
  * stages that turn at a junction the corner there as the map has it, and the one after that on the stages with a bridge
  * its stream on its real course, with the records kept.
@@ -1821,11 +2157,10 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
   const road: RealStagePart['road'] = [];
   // Asphalt under snow is snow too.
   const paved: boolean[] = [];
-  const spurs: Spur[] = [];
+  const ways: Way[][] = [];
   const landmarks: Landmark[] = [];
   const real: House[] = [];
   const hazards: Hazard[] = [];
-  const onward: { x: number; z: number }[][] = [];
   const turns: { x: number; z: number }[] = [];
   const ground: GroundPart[] = [];
   const starts: number[] = [];
@@ -1839,17 +2174,11 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     for (let j = 1; j <= Math.min(k, a.length - 1); j++) along += Math.hypot(a[j]![0] - a[j - 1]![0], a[j]![1] - a[j - 1]![1]);
     road.push(...a.slice(0, k).map(([x, z, y, w = 6]) => [x + ox, z + oz, y + oy, w] as [number, number, number, number]));
     paved.push(...a.slice(0, k).map((_, j) => !winter && part.surfaces?.[j] === 'a'));
-    for (const sp of partSpurs(part, surface, i === 0)) {
-      const moved = sp.points.map((p) => ({ x: p.x + ox, z: p.z + oz }));
-      // The same junction is in both parts where they overlap.
-      if (!spurs.some((s) => Math.hypot(s.points[0]!.x - moved[0]!.x, s.points[0]!.z - moved[0]!.z) < 10)) spurs.push({ ...sp, points: moved });
-    }
+    ways.push(partWays(part, surface, ox, oz));
     real.push(...houses(ROADSIDE[part.name]?.houses, ox, oz, real));
     // The same obstacle can be drawn in both parts where they overlap.
     for (const [x, z, kind] of HAZARDS[part.name] ?? []) if (!hazards.some((h) => Math.hypot(h[0] - x - ox, h[1] - z - oz) < 1)) hazards.push([x + ox, z + oz, kind]);
     if (hasGround(part.name)) ground.push({ part: part.name, x: ox, y: oy, z: oz, ...(i ? { from: os } : {}), ...(next ? { to: os + along } : {}) });
-    // The same road is in both parts where they overlap.
-    for (const r of roads(ROADSIDE[part.name]?.roads, ox, oz)) if (!onward.some((o) => Math.hypot(o[0]!.x - r[0]!.x, o[0]!.z - r[0]!.z) < 2)) onward.push(r);
     for (const t of roads([ROADSIDE[part.name]?.turns ?? []], ox, oz)[0]!) if (!turns.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 10)) turns.push(t);
     starts.push(os);
     for (const lm of LANDMARKS[part.name] ?? [])
@@ -1870,13 +2199,12 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     ...(winter ? { winter } : {}),
     credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${forest ? FOREST_CREDIT : ''}`,
     points: withRunout(road).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: paved[Math.min(i, paved.length - 1)] ? ('asphalt' as const) : surface })),
-    spurs,
+    ways: mergeWays(ways),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
     straightRunout: true,
     landmarks,
     ...(real.length ? { houses: real } : {}),
     ...(hazards.length ? { hazards } : {}),
-    ...(onward.length ? { roads: onward } : {}),
     ...(turns.length ? { turns } : {}),
     ...(forest ? { forest } : {}),
     ...(ground.length ? { ground } : {}),
@@ -1919,68 +2247,68 @@ export const TEST_TRACK: StageDef = (() => {
 export const FULL_STAGES: StageDef[] = [
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts. 1.3.0: Grinsbol's hand-drawn obstacles. 1.5.0: Grinsbol's
   // start on S 668 is asphalt.
-  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.5.0', '1.5.0'),
+  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.6.0', '1.6.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false, '1.3.0', '1.3.0'),
+  fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false, '1.4.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Colins ${ROYAL}`, COLINS, false, '1.4.0', '1.3.0'),
+  fullStage(`Colins ${ROYAL}`, COLINS, false, '1.5.0', '1.5.0'),
   // 1.1.0: laser heights and a redrawn end, as its parts. 1.2.0: widths.
-  fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true, '1.3.0', '1.3.0'),
+  fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true, '1.4.0', '1.4.0'),
   // 1.1.0: laser heights and redrawn stretches, as its parts. 1.2.0: widths.
-  fullStage('Bäck i Rally Sweden', BACK, true, '1.3.0', '1.3.0'),
+  fullStage('Bäck i Rally Sweden', BACK, true, '1.4.0', '1.4.0'),
   // 1.1.0: laser heights, as its parts.
-  fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true, '1.2.0', '1.1.0'),
+  fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true, '1.3.0', '1.3.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false, '1.3.0', '1.3.0'),
+  fullStage(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false, '1.4.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, false, '1.3.0', '1.3.0'),
+  fullStage(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, false, '1.4.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Ölme ${ROYAL}`, OLME, false, '1.4.0', '1.3.0'),
+  fullStage(`Ölme ${ROYAL}`, OLME, false, '1.5.0', '1.5.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Stensjön ${ROYAL}`, STENSJON, false, '1.3.0', '1.3.0'),
+  fullStage(`Stensjön ${ROYAL}`, STENSJON, false, '1.4.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Lövhöjden ${ROYAL}`, LOVHOJDEN, false, '1.3.0', '1.3.0'),
+  fullStage(`Lövhöjden ${ROYAL}`, LOVHOJDEN, false, '1.4.0', '1.4.0'),
   // 1.2.0: laser heights, as its parts.
-  fullStage('Västervik i Rally Sweden', VASTERVIK, true, '1.4.0', '1.3.0'),
+  fullStage('Västervik i Rally Sweden', VASTERVIK, true, '1.5.0', '1.5.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Träfors ${ROYAL}`, TRAFORS, false, '1.3.0', '1.3.0'),
+  fullStage(`Träfors ${ROYAL}`, TRAFORS, false, '1.4.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Dremo ${MIDNIGHT_SUN}`, DREMO, false, '1.3.0', '1.3.0'),
+  fullStage(`Dremo ${MIDNIGHT_SUN}`, DREMO, false, '1.4.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, false, '1.3.0', '1.3.0'),
+  fullStage(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, false, '1.4.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, false, '1.4.0', '1.3.0'),
+  fullStage(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, false, '1.5.0', '1.5.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, false, '1.4.0', '1.3.0'),
+  fullStage(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, false, '1.5.0', '1.5.0'),
   // Driven only whole, in the long championships: their parts are not stages of their own.
-  fullStage('Hemlinge i Rally Bergslagen 2026', HEMLINGE, false, '1.0.0'),
-  fullStage('Lisjö i Rally Bergslagen 2026', LISJO, false, '1.1.0', '1.1.0'),
-  fullStage('Staffas i Rally Bergslagen 2026', STAFFAS, false, '1.2.0', '1.1.0'),
+  fullStage('Hemlinge i Rally Bergslagen 2026', HEMLINGE, false, '1.1.0', '1.1.0'),
+  fullStage('Lisjö i Rally Bergslagen 2026', LISJO, false, '1.2.0', '1.2.0'),
+  fullStage('Staffas i Rally Bergslagen 2026', STAFFAS, false, '1.3.0', '1.3.0'),
   // 1.1.0: the first 2 km on asphalt, as the road is in OpenStreetMap.
-  fullStage('Bockhammar i Rally Bergslagen 2026', BOCKHAMMAR, false, '1.1.0'),
-  fullStage('Godkärra i Rally Bergslagen 2026', GODKARRA, false, '1.0.0'),
+  fullStage('Bockhammar i Rally Bergslagen 2026', BOCKHAMMAR, false, '1.2.0', '1.2.0'),
+  fullStage('Godkärra i Rally Bergslagen 2026', GODKARRA, false, '1.1.0', '1.1.0'),
   // 1.1.0: a turning place from the map widens the road; older records still apply.
-  fullStage('Ormkärret i Rally Bergslagen 2026', ORMKARRET, false, '1.1.0', '1.0.0'),
-  fullStage('Botvidstorp i Rally Bergslagen 2026', BOTVIDSTORP, false, '1.2.0', '1.1.0'),
-  fullStage('Trugsbo i Rally Bergslagen 2026', TRUGSBO, false, '1.1.0', '1.1.0'),
-  fullStage(`Grönlund ${ROYAL}`, GRONLUND, false, '1.2.0', '1.1.0'),
-  fullStage(`Bjurerud ${ROYAL}`, BJURERUD, false, '1.1.0', '1.1.0'),
-  fullStage(`Bäckelid ${ROYAL}`, BACKELID, false, '1.2.0', '1.1.0'),
-  fullStage(`Ängebäckstorp ${ROYAL} 2026`, ANGEBACKSTORP_2026, false, '1.1.0', '1.1.0'),
-  fullStage('Dalvik i Nattkröken 2024', DALVIK, false, '1.1.0', '1.1.0'),
-  fullStage('Nya Larsbo i Nattkröken 2024', NYA_LARSBO, false, '1.1.0', '1.0.0'),
-  fullStage('Saxrönningen i Nattkröken 2024', SAXRONNINGEN, false, '1.2.0', '1.1.0'),
-  fullStage('Vibberbo i Nattkröken 2024', VIBBERBO, false, '1.1.0', '1.1.0'),
-  fullStage('Tunkarlsbo i Nattkröken 2024', TUNKARLSBO, false, '1.1.0', '1.1.0'),
-  fullStage('Vännäs i Rally Sweden', VANNAS_WHOLE, true, '1.2.0', '1.1.0'),
+  fullStage('Ormkärret i Rally Bergslagen 2026', ORMKARRET, false, '1.2.0', '1.2.0'),
+  fullStage('Botvidstorp i Rally Bergslagen 2026', BOTVIDSTORP, false, '1.3.0', '1.3.0'),
+  fullStage('Trugsbo i Rally Bergslagen 2026', TRUGSBO, false, '1.2.0', '1.2.0'),
+  fullStage(`Grönlund ${ROYAL}`, GRONLUND, false, '1.3.0', '1.3.0'),
+  fullStage(`Bjurerud ${ROYAL}`, BJURERUD, false, '1.2.0', '1.2.0'),
+  fullStage(`Bäckelid ${ROYAL}`, BACKELID, false, '1.3.0', '1.3.0'),
+  fullStage(`Ängebäckstorp ${ROYAL} 2026`, ANGEBACKSTORP_2026, false, '1.2.0', '1.2.0'),
+  fullStage('Dalvik i Nattkröken 2024', DALVIK, false, '1.2.0', '1.2.0'),
+  fullStage('Nya Larsbo i Nattkröken 2024', NYA_LARSBO, false, '1.2.0', '1.2.0'),
+  fullStage('Saxrönningen i Nattkröken 2024', SAXRONNINGEN, false, '1.3.0', '1.3.0'),
+  fullStage('Vibberbo i Nattkröken 2024', VIBBERBO, false, '1.2.0', '1.2.0'),
+  fullStage('Tunkarlsbo i Nattkröken 2024', TUNKARLSBO, false, '1.2.0', '1.2.0'),
+  fullStage('Vännäs i Rally Sweden', VANNAS_WHOLE, true, '1.3.0', '1.3.0'),
   // 1.1.0: a turning place from the map widens the road; older records still apply.
-  fullStage('Sarsjöliden i Rally Sweden', SARSJOLIDEN_WHOLE, true, '1.3.0', '1.2.0'),
-  fullStage('Kolksele i Rally Sweden', KOLKSELE_WHOLE, true, '1.1.0', '1.1.0'),
-  fullStage(`SS6 ${MIDNIGHT_SUN}`, OKNABY, false, '1.1.0', '1.1.0'),
-  fullStage(`SS7 ${MIDNIGHT_SUN}`, KLICKESTA, false, '1.0.0'),
-  fullStage(`SS8 ${MIDNIGHT_SUN}`, TYBBLE, false, '1.1.0', '1.1.0'),
-  fullStage(`SS9 ${MIDNIGHT_SUN}`, STUBBETORP, false, '1.1.0', '1.1.0'),
-  fullStage(`SS11 ${MIDNIGHT_SUN}`, KNUTSBERG, false, '1.1.0', '1.1.0'),
+  fullStage('Sarsjöliden i Rally Sweden', SARSJOLIDEN_WHOLE, true, '1.4.0', '1.4.0'),
+  fullStage('Kolksele i Rally Sweden', KOLKSELE_WHOLE, true, '1.2.0', '1.2.0'),
+  fullStage(`SS6 ${MIDNIGHT_SUN}`, OKNABY, false, '1.2.0', '1.2.0'),
+  fullStage(`SS7 ${MIDNIGHT_SUN}`, KLICKESTA, false, '1.1.0', '1.1.0'),
+  fullStage(`SS8 ${MIDNIGHT_SUN}`, TYBBLE, false, '1.2.0', '1.2.0'),
+  fullStage(`SS9 ${MIDNIGHT_SUN}`, STUBBETORP, false, '1.2.0', '1.2.0'),
+  fullStage(`SS11 ${MIDNIGHT_SUN}`, KNUTSBERG, false, '1.2.0', '1.2.0'),
 ];
 
 /** All stages, in the order the menus show them. */

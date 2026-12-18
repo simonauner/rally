@@ -18,8 +18,6 @@ export const {const}: RealStagePart[] = [''')
 for p in parts:
     print(f"  {{\n    name: '{p['name']}',\n    road: [")
     for r in p['road']: print('      [' + ', '.join(str(v) for v in r) + '],')
-    print('    ],\n    spurs: [')
-    for sp in p['spurs']: print('      [' + ', '.join(f"{{ x: {q['x']}, z: {q['z']} }}" for q in sp) + '],')
     print('    ],')
     if 'surfaces' in p: print(f"    surfaces: '{p['surfaces']}',")
     print('  },')

@@ -117,7 +117,7 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
   };
   // Slight bends are found separately, so they never change the extent of a real corner, and only where no corner is called:
   // one may hold a short part tighter than a corner's radius that turns too little to be called itself.
-  const junctions = stage.spurs.map((sp) => Math.round(stage.project(sp.points[0]!.x, sp.points[0]!.z).s));
+  const junctions = stage.barriers.map((b) => Math.round(b.s));
   // Where the stage turns at a junction, the turn there is called on its own, "junction, right one": merged with the bend
   // before it, it was called by that bend's grade ("right six, tightens into one"), and with the one after, as long.
   const junctionTurns = junctions.filter((s) => Math.abs(wrap(heading(s + JUNCTION_LOOK) - heading(s - JUNCTION_LOOK))) > JUNCTION_TURN);
