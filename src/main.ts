@@ -1294,7 +1294,8 @@ async function main() {
     // If the car ends up in an impossible state (down through the world) we restart. Towards the ground, since real stages lie below y = 0.
     if (!Number.isFinite(car.pos.y) || car.pos.y < stage.heightAt(car.pos.x, car.pos.z) - 20) place(spawn, true);
 
-    sound.update(car, input.throttle);
+    // After the finish the car's time stands still, so its frozen revs and boost must not keep the anti-lag banging.
+    if (slow) sound.update(car, input.throttle);
     if (sound.flame) {
       carMesh.flame(sound.flame);
       sound.flame = 0;
