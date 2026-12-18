@@ -1223,6 +1223,8 @@ function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh[] {
 /** How much water stands in the wheel tracks and on the road between them (the `wet` attribute). */
 const TRACK_WATER = 0.85;
 const ROAD_WATER = 0.55;
+/** Metres below the gravel road's middle that rain fills with water (FineEdgeMaterial): the lowest stretches of the wheel tracks. */
+const POND_LEVEL = -0.15;
 /** A wet road's colour against a dry one's: gravel and asphalt darken when soaked. */
 export const WET_DARK = 0.68;
 /** Slush on a thawing winter road: grey with a little brown from the gravel under it. */
@@ -1275,14 +1277,24 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     diffuseColor.rgb.assign(mix(diffuseColor.rgb, color(SLUSH), this.water().div(TRACK_WATER).pow(2).mul(slush).mul(0.7)));
   }
 
+  /** How deep the water stands: pools from 0.8, their deep middle from 0.95, and soaked mud round them from 0.72. */
+  protected depth(): THREE.Node<'float'> {
+    return this.standing().add(this.hollows());
+  }
+
+  /** How much of the sky the wet film mirrors, by the Fresnel term. */
+  protected film(fresnel: THREE.Node<'float'>): THREE.Node<'float'> {
+    return fresnel.mul(this.water().mul(0.3));
+  }
+
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
     // Pools in two flat tones, as the rest is shaded: a shallow edge that half mirrors and a deep middle that fully does.
-    const depth = this.standing().add(this.hollows());
+    const depth = this.depth();
     const pool = smoothstep(0.8, 0.83, depth).add(smoothstep(0.95, 0.98, depth)).mul(0.5);
     // A pool mirrors the pale sky against the dark wet gravel even when looked down into, as the eye sees it; the film only
-    // at a slant. Round it the mud is soaked darker.
-    const fresnel = schlick(WATER_F0);
-    const sheen = max(fresnel.mul(this.water().mul(0.3)), pool.mul(wetness).mul(mix(0.5, 1, fresnel)));
+    // at a slant. Round it the mud is soaked darker. Water lies smooth over the ground's bumps, so it mirrors as the flat ground.
+    const fresnel = schlick(WATER_F0, normalViewGeometry);
+    const sheen = max(this.film(fresnel), pool.mul(wetness).mul(mix(0.5, 1, fresnel)));
     const rim = smoothstep(0.72, 0.77, depth).mul(wetness).mul(0.25);
     return super.setupOutput(builder, vec4(mix(outputNode.rgb.mul(rim.oneMinus()), skyTone, sheen), outputNode.a));
   }
@@ -1403,6 +1415,10 @@ class FineEdgeMaterial extends WetMaterial {
   /** The ground's relief in metres, built by ground(), which runs before the normal and the ambient occlusion are set up. */
   private heightNode?: THREE.Node<'float'>;
 
+  /** On gravel: the road's surface in metres, not faded with distance (ground()), and how glossy it is when wet, 0–1. */
+  private surfaceNode?: THREE.Node<'float'>;
+  private glossNode?: THREE.Node<'float'>;
+
   override setupNormal(): THREE.Node {
     return this.heightNode ? bumped(normalView, this.heightNode) : super.setupNormal();
   }
@@ -1456,6 +1472,19 @@ class FineEdgeMaterial extends WetMaterial {
     return mx_noise_float(vec2(lane.x.mul(0.5), lane.y.mul(0.07))).mul(0.6).add(mx_noise_float(positionWorld.xz.mul(1.3)).mul(0.1));
   }
 
+  /** On a gravel road the water stands where its relief dips below POND_LEVEL: in the lowest stretches of the wheel tracks. */
+  protected override depth(): THREE.Node<'float'> {
+    if (!this.surfaceNode) return super.depth();
+    const below = float(POND_LEVEL).sub(this.surfaceNode).mul(8).add(0.8);
+    return mix(super.depth(), below, attribute('lane', 'vec3').z.mul(this.offRoad().oneMinus()));
+  }
+
+  /** On gravel the wet road shines: most at a slant and on the smooth, packed tracks, in streaks along the road. */
+  protected override film(fresnel: THREE.Node<'float'>): THREE.Node<'float'> {
+    if (!this.glossNode) return super.film(fresnel);
+    return max(super.film(fresnel), this.glossNode.mul(mix(0.12, 1, fresnel)));
+  }
+
   protected override ground(): THREE.Node<'vec3'> {
     const p = positionWorld.xz;
     const edge = attribute('edge', 'float');
@@ -1488,14 +1517,21 @@ class FineEdgeMaterial extends WetMaterial {
     // The stones themselves, small in the packed gravel and larger in the loose; the texture's mipmaps fade them out with distance.
     const fine = texture(STONES, p.mul(1 / 0.7));
     const coarse = texture(STONES, vec2(p.y, p.x.negate()).mul(1 / 2).add(0.37));
-    const stones = mix(fine.r.sub(STONES_MEAN).mul(0.5), coarse.r.sub(STONES_MEAN).mul(1.4), loose).mul(gravel);
+    // Soaked, the stones darken less than the gaps between them, which fill with water and mud.
+    const stones = mix(fine.r.sub(STONES_MEAN).mul(0.5), coarse.r.sub(STONES_MEAN).mul(1.4), loose).mul(gravel).mul(wetness.mul(0.8).add(1));
     // The gravel's relief in metres, which GroundLighting lights as the sun falls on it: the wheel tracks worn into the
     // road with the loose ridge between, lumps and hollows, and the stones standing out of the gravel. On the road only,
     // and faded out with distance, where the lumps would glitter from pixel to pixel. Graphics only: the tyres don't feel it.
     const lumps = mx_noise_float(p.mul(1.1).add(5.3)).mul(0.09).add(mx_noise_float(p.mul(3.7).add(1.9)).mul(0.03));
     const ruts = packed.mul(-0.12).add(ridge.mul(0.06));
     const pebbles = mix(fine.g.mul(0.003), coarse.g.mul(0.03), loose);
-    this.heightNode = lumps.add(ruts).add(pebbles).mul(gravel).mul(this.offRoad().oneMinus()).mul(smoothstep(70, 25, positionView.length()));
+    this.surfaceNode = lumps.add(ruts).add(pebbles);
+    // In rain the ponds' water lies flat over the hollows, with only the tallest stones above it.
+    const wet = this.surfaceNode.max(mix(-1, POND_LEVEL, wetness));
+    this.heightNode = wet.mul(gravel).mul(this.offRoad().oneMinus()).mul(smoothstep(70, 25, positionView.length()));
+    // The packed tracks are smooth and shine wet, broken by their grit; the loose gravel only a little, between its stones.
+    const sheen = mx_noise_float(vec2(lane.x.mul(6), lane.y.mul(0.12)).add(4.1)).mul(0.5).add(0.9);
+    this.glossNode = mix(0.12, 0.9, packed).mul(sheen).mul(coarse.g.mul(loose).add(fine.g.mul(0.6)).oneMinus().max(0)).mul(wetness).mul(gravel).mul(this.offRoad().oneMinus());
     // Less of the sky reaches down into the tracks and hollows: their light from the sky (the only light in rain, and
     // in the trees' shade) is darker, under the water's mirror, which setupOutput lays on top.
     this.aoNode = this.heightNode.mul(2).add(1).clamp(0.65, 1);

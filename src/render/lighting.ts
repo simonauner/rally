@@ -86,7 +86,7 @@ export function sunwardSky(scene: THREE.Scene) {
 }
 
 /** How much a surface mirrors (Schlick): `f0` looking straight at it, nearly everything along it. */
-export const schlick = (f0: number): THREE.Node<'float'> => positionViewDirection.dot(normalView).clamp(0, 1).oneMinus().pow(5).mul(1 - f0).add(f0);
+export const schlick = (f0: number, normal: THREE.Node<'vec3'> = normalView): THREE.Node<'float'> => positionViewDirection.dot(normal).clamp(0, 1).oneMinus().pow(5).mul(1 - f0).add(f0);
 
 /** The colour grade's cast and saturation, from the light (applyLight) and then the weather (applyWeather). */
 export const gradeTint = uniform(new THREE.Color(1, 1, 1));
