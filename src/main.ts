@@ -1143,7 +1143,13 @@ async function main() {
     // Sim time, so a pause doesn't wait the hold out.
     holdLeft = Math.max(0, holdLeft - frameDt);
     if (controls.wasAction('recover') && !finished && !holdLeft) recover();
-    if (controls.wasAction('camera')) {
+    // The first press leaves a fixed camera from ?cam for the one chosen last; the next ones go round the cameras.
+    const cameraKey = controls.wasAction('camera');
+    if (cameraKey && photoCam) {
+      photoCam = null;
+      camInit = false;
+      document.body.classList.toggle('intro', !photo || !!editor);
+    } else if (cameraKey) {
       camMode = (camMode + 1) % CAMERAS.length;
       camInit = false;
       try {
