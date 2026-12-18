@@ -39,6 +39,8 @@ interface DustStyle {
   /** Half the particles (or `mixShare` of them) are this style instead, for two kinds thrown up together. */
   mix?: DustStyle;
   mixShare?: number;
+  /** Flies up over the body, so it isn't kept under the floor (underBody). */
+  over?: boolean;
 }
 
 /** Dry soil kicked up with the clods off the road: gravel's puffs, browner and fewer. */
@@ -90,6 +92,13 @@ const PLOUGH_JOULES_PER_PARTICLE = 400;
 /** The share of a ploughed car's speed the snow leaves it with, to the side. */
 const PLOUGH_THROW = 0.45;
 const PLOUGH_MAX_RATE = 70;
+/** Powder the front bumper throws up over the bonnet and roof when the nose ploughs into a bank. */
+const HOOD_POWDER: DustStyle = { color: 0xf8fafc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.6, size: 0.18, grow: 0.7, gravity: 0.4, drag: 1.6, lift: 0, puff: true, over: true };
+/** Particles per second per m/s into the snow and m of snow above the bumper's underside, at each front corner. */
+const HOOD_RATE = 8;
+const HOOD_MAX_RATE = 40;
+/** Snow (m) above the bumper's underside in the deep powder past the bank. */
+const DEEP_POWDER = 0.3;
 
 /** Exhaust puffs at idle: small, light grey, rise slowly and thin out. */
 const EXHAUST: DustStyle = { color: 0xd4d8dc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.2, size: 0.025, grow: 0.09, gravity: -0.5, drag: 1.8, lift: 0.1 };
@@ -186,6 +195,7 @@ export class Dust {
   /** How long each wheel has slipped over its surface's `slipMin`. */
   private slipTime = [0, 0, 0, 0];
   private ploughDebt = [0, 0, 0, 0];
+  private hoodDebt = [0, 0];
   private puffDebt = 0;
   private tip = new THREE.Vector3();
   private m = new THREE.Matrix4();
@@ -222,6 +232,7 @@ export class Dust {
   update(car: Car, world: World, dt: number, eye: THREE.Vector3, exhaust?: { exhaustTip(out: THREE.Vector3): boolean }) {
     this.eye.copy(eye);
     this.emit(car, dt);
+    this.hood(car, world, dt);
     if (exhaust) this.puff(car, exhaust, dt);
     this.simulate(car, world, dt);
   }
@@ -273,6 +284,38 @@ export class Dust {
       const r = (Math.random() * 2 - 1) * 0.2;
       this.v.set(this.v.x + r * throwSpeed * 0.3, this.v.y, this.v.z + r * throwSpeed * 0.3);
       this.put(st, this.tip.set(w.contactW.x + side.x * 0.3, w.contactW.y + 0.1, w.contactW.z + side.z * 0.3), this.v);
+    }
+  }
+
+  /**
+   * Snow over the bonnet: where a front corner of the bumper meets snow piled higher than its underside, the bumper
+   * scoops it up. It leaves with only part of the car's speed and climbs steeply, so the car drives in under the cloud
+   * and it rolls back over the bonnet and roof.
+   */
+  private hood(car: Car, world: World, dt: number) {
+    const b = car.params.body;
+    const vf = car.forwardSpeed;
+    for (let c = 0; c < 2; c++) {
+      const x = (c ? -1 : 1) * b.halfX * 0.8;
+      this.tip.set(x, b.bottomY, (b.centerZ ?? 0) + b.halfZ).applyQuaternion(car.quat).add(car.pos);
+      // Only snow: a nose dug into a gravel stage's ditch throws no white cloud. Past the bank the powder is deep
+      // without lying higher than the ground the car drives on.
+      const surface = world.surfaceAt(this.tip.x, this.tip.z);
+      const deep = surface === 'snowbank' ? DEEP_POWDER : surface === 'snow' ? Math.min(0.8, world.heightAt(this.tip.x, this.tip.z) - this.tip.y) : 0;
+      if (vf < 2 || deep <= 0) {
+        this.hoodDebt[c] = 0;
+        continue;
+      }
+      this.hoodDebt[c]! += Math.min(HOOD_MAX_RATE, HOOD_RATE * vf * deep) * dt;
+      while (this.hoodDebt[c]! >= 1) {
+        this.hoodDebt[c]! -= 1;
+        const r = () => Math.random() * 2 - 1;
+        // Up from the bumper's top edge, anywhere along its half, a little ahead of it.
+        this.s.set(x * (0.3 + Math.random() * 0.7), b.bottomY + 0.3, (b.centerZ ?? 0) + b.halfZ + 0.15).applyQuaternion(car.quat).add(car.pos);
+        const up = vf * (0.25 + Math.random() * 0.25) * Math.min(1, deep * 2) + 1.5;
+        this.v.copy(car.vel).multiplyScalar(0.3 + Math.random() * 0.4);
+        this.put(HOOD_POWDER, this.s, this.v.set(this.v.x + r() * 1.5, this.v.y + up, this.v.z + r() * 1.5));
+      }
     }
   }
 
@@ -365,7 +408,7 @@ export class Dust {
       // A sheet turned to the camera would fill the screen as it flies past it.
       if (st.sheet) size *= smooth(0.5, 2.5, Math.hypot(this.pos[i]! - this.eye.x, this.pos[i + 1]! - this.eye.y, this.pos[i + 2]! - this.eye.z));
       const splat = st.splat === undefined ? -1 : since >= 0 ? since / st.splat : 0;
-      if (st.puff) this.puffData.setX(k, splat < 0 ? t : splat).setZ(k, (size = this.underBody(car, body, i, size)));
+      if (st.puff) this.puffData.setX(k, splat < 0 ? t : splat).setZ(k, (size = st.over ? size : this.underBody(car, body, i, size)));
       this.s.setScalar(size);
       this.turn.identity();
       const speed = Math.hypot(this.vel[i]!, this.vel[i + 1]!, this.vel[i + 2]!);
