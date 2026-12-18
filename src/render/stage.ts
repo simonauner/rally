@@ -1292,8 +1292,8 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     const depth = this.depth();
     const pool = smoothstep(0.8, 0.83, depth).add(smoothstep(0.95, 0.98, depth)).mul(0.5);
     // A pool mirrors the pale sky against the dark wet gravel even when looked down into, as the eye sees it; the film only
-    // at a slant. Round it the mud is soaked darker. Water lies smooth over the ground's bumps, so it mirrors as the flat ground.
-    const fresnel = schlick(WATER_F0, normalViewGeometry);
+    // at a slant. Round it the mud is soaked darker. The film follows the ground's bumps: each wet stone glints.
+    const fresnel = schlick(WATER_F0);
     const sheen = max(this.film(fresnel), pool.mul(wetness).mul(mix(0.5, 1, fresnel)));
     const rim = smoothstep(0.72, 0.77, depth).mul(wetness).mul(0.25);
     return super.setupOutput(builder, vec4(mix(outputNode.rgb.mul(rim.oneMinus()), skyTone, sheen), outputNode.a));
@@ -1479,10 +1479,13 @@ class FineEdgeMaterial extends WetMaterial {
     return mix(super.depth(), below, attribute('lane', 'vec3').z.mul(this.offRoad().oneMinus()));
   }
 
-  /** On gravel the wet road shines: most at a slant and on the smooth, packed tracks, in streaks along the road. */
+  /**
+   * On gravel the wet road shines: most at a slant and on the smooth, packed tracks, in streaks along the road. That
+   * water lies smooth over the grit, so it mirrors as the flat ground; the wet stones still glint (super.film).
+   */
   protected override film(fresnel: THREE.Node<'float'>): THREE.Node<'float'> {
     if (!this.glossNode) return super.film(fresnel);
-    return max(super.film(fresnel), this.glossNode.mul(mix(0.12, 1, fresnel)));
+    return max(super.film(fresnel), this.glossNode.mul(mix(0.12, 1, schlick(WATER_F0, normalViewGeometry))));
   }
 
   protected override ground(): THREE.Node<'vec3'> {
