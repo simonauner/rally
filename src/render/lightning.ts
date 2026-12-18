@@ -10,17 +10,26 @@ function flashAt(t: number) {
 
 /** Lightning without a bolt: the screen and the light flash 2–4 times at random points along the stage. */
 export class Lightning {
-  private at: number[];
+  /** Where along the stage it flashes, and those still to come on this run. */
+  private all: number[];
+  private at: number[] = [];
   private t = Infinity;
   private base: number;
   private overlay = document.createElement('div');
 
   constructor(stageLength: number, private hemi: THREE.HemisphereLight) {
     const n = 2 + Math.floor(Math.random() * 3);
-    this.at = Array.from({ length: n }, () => (0.1 + Math.random() * 0.8) * stageLength).sort((a, b) => a - b);
+    this.all = Array.from({ length: n }, () => (0.1 + Math.random() * 0.8) * stageLength).sort((a, b) => a - b);
+    this.reset();
     this.base = hemi.intensity;
     this.overlay.style.cssText = 'position:fixed;inset:0;background:#e8eeff;opacity:0;pointer-events:none;z-index:1';
     document.body.append(this.overlay);
+  }
+
+  /** For a new run from the start: every flash again, none showing. */
+  reset() {
+    this.at = [...this.all];
+    this.t = Infinity;
   }
 
   /** `s` = the car's distance along the stage. */

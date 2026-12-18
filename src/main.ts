@@ -708,6 +708,7 @@ async function main() {
     barriers.reset();
     timer.reset();
     recorder.reset();
+    lightning?.reset();
     codriver.stop();
     caller.seek(stage.project(s.x, s.z).s);
     rolling = s.speed > 0;
