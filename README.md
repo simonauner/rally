@@ -583,7 +583,9 @@ one scale; the dashed outline is the car before its upgrades, or the other car i
 In the garage the car turns on a turntable in the player's workshop. At service it stands still in the team's tent, and the
 player drags to look around from inside it. The road outside is a small stage of its own (`Park`), built and drawn like
 the real ones, in snow in a winter rally (`src/render/workshop.ts`), and the tent opens in the light of the stage just
-driven, so it is night after a night stage.
+driven, so it is night after a night stage. A broken engine or front wheels put the front on jack stands, broken rear
+wheels the rear; once the parts holding an end up are repaired its stands are pulled out and the car's own physics drops
+it onto its springs (`showroom` in `src/carSelect.ts`).
 
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. The garage also sells paint, a money sink for late in the career (Lack): eight colours per car

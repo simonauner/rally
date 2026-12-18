@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { color, emissive, mrt, output } from 'three/tsl';
-import type { CarDamage } from './career/championship';
+import { partCosts, repairPart, type CarDamage, type RepairPart } from './career/championship';
 import { lang, locale, t, tn } from './i18n';
 import { LOCK_ICON, moveClick, showMenu } from './menu';
 import { Car } from './physics/car';
@@ -12,7 +12,7 @@ import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { applyLight, graded, gradeSaturation, gradeTint, Headlights, LIGHTS } from './render/lighting';
 import { toonOutlines } from './render/outline';
 import { applyWeather } from './render/weather';
-import { garageRoom, type Room } from './render/workshop';
+import { garageRoom, jackStands, type Room } from './render/workshop';
 import { type Backdrop, PICKER_ORBIT, PICKER_S } from './menuScene';
 import { type Light, type StageDef } from './physics/stage';
 import type { Weather } from './physics/weather';
@@ -33,6 +33,10 @@ const ROOM_LAMP = 3;
 const THREE_FIT = '(min-width: 1024px)';
 /** How many built cars a showroom keeps (about 5 MB each): the whole car shop, fewer on a phone. */
 const KEEP_BUILT = lite ? 6 : 14;
+const UP = new THREE.Vector3(0, 1, 0);
+const _r = new THREE.Vector3();
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
 
 const num = (x: number, digits = 0) => x.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
@@ -175,8 +179,8 @@ export interface PickOptions {
 export interface Showroom {
   /** Puts the car on the turntable, with dents and bent wheels if it is damaged. */
   show(m: CarModel, damage?: CarDamage | null): void;
-  /** Repairs the car on the turntable: the wheels are straightened, the dents smoothed out and/or the headlights refitted. */
-  repair(body: boolean, wheels: boolean, headlights: boolean): void;
+  /** Repairs these parts of the car shown: the wheels are straightened, the dents smoothed out, the headlights refitted, and an end on jack stands with nothing left to mend there is dropped. */
+  repair(parts: RepairPart[]): void;
   /** The picture on screen right now, as a JPEG data URL. */
   snapshot(): string;
   close(): void;
@@ -281,10 +285,77 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   let mesh: CarMesh | null = null;
   /** Seconds left of an ongoing repair. */
   let healing = 0;
+  /** The damaged car's jack stands: where under the body each holds it (car coordinates), its saddle (world), and which end it holds up. */
+  let stands: { at: THREE.Vector3; top: THREE.Vector3; front: boolean }[] = [];
+  let standMesh: THREE.Mesh | null = null;
+  /** The damage of the car shown, as repaired so far. */
+  let mending: CarDamage | null = null;
+  /** Seconds left of the car moving on its own, after stands are pulled out or wheels straightened. */
+  let live = 0;
+  /** The stands push the body up where it would sink below their saddles: a contact that only pushes, and holds no sideways. */
+  const hold = (c: Car, on: typeof stands) => {
+    for (let pass = 0; pass < 4; pass++)
+      for (const s of on) {
+        _r.copy(s.at).applyQuaternion(c.quat);
+        const gap = c.pos.y + _r.y - s.top.y;
+        if (gap > 0) continue;
+        // The impulse that stops the point sinking and lifts it back out, over the inertia the body has there.
+        const k = 1 / c.params.mass + c.invInertiaWorld(_a.crossVectors(_r, UP), _b).cross(_r).y;
+        const J = (-gap * 40 - c.pointVelocity(_r, _a).y) / k;
+        if (J > 0) c.applyImpulse(_a.set(0, J, 0), _r);
+      }
+  };
   // Let the car settle on its suspension so the wheels end up right. Handbrake only: braking at standstill engages reverse,
   // and a front-wheel-drive car then reverses off the turntable.
-  const settle = (c: Car) => {
-    for (let i = 0; i < 480; i++) c.step(1 / 240, { throttle: 0, brake: 0, steer: 0, handbrake: 1 });
+  const step = (c: Car, on: typeof stands) => {
+    c.step(1 / 240, { throttle: 0, brake: 0, steer: 0, handbrake: 1 });
+    hold(c, on);
+  };
+  const settle = (c: Car, on: typeof stands = []) => {
+    for (let i = 0; i < 480; i++) step(c, on);
+  };
+  /** Which ends stand on jack stands: the front for the engine or the front wheels, the rear for the rear wheels, while there is a repair to pay for. */
+  const raised = (p: CarParams, d: CarDamage) => {
+    const parts = partCosts(d);
+    const total = d.wheels.reduce((a, b) => a + b, 0);
+    // An axle with a tenth of the wheels' damage or more, so a scratch on the other one lifts only one end.
+    const axle = (front: boolean) => parts.wheels > 0 && d.wheels.reduce((a, w, i) => a + (p.wheels[i]!.front === front ? w : 0), 0) >= total * 0.1;
+    return { front: parts.engine > 0 || axle(true), rear: axle(false) };
+  };
+  /** Lifts the settled car onto jack stands, high enough for the wheels to hang free. */
+  const jack = (c: Car, d: CarDamage): typeof stands => {
+    const p = c.params;
+    const up = raised(p, d);
+    if (!up.front && !up.rear) return [];
+    const zF = p.wheels.find((w) => w.front)!.mount[2];
+    const zR = p.wheels.find((w) => !w.front)!.mount[2];
+    const lift = Math.max(...c.wheels.map((w) => p.susp.maxLen - w.length)) + 0.1;
+    const [hF, hR] = [up.front ? lift : 0, up.rear ? lift : 0];
+    // Raised and pitched about the car's own x axis, an end left down keeping its height at its axle.
+    const slope = (hF - hR) / (zF - zR);
+    c.pos.y += hF - zF * slope;
+    c.quat.multiply(new THREE.Quaternion().setFromAxisAngle(_a.set(1, 0, 0), -Math.asin(slope)));
+    c.vel.set(0, 0, 0);
+    c.angVel.set(0, 0, 0);
+    // Under the sills, a little inside the wheels.
+    const x = p.trackFront / 2 - 0.2;
+    return [true, false]
+      .filter((front) => up[front ? 'front' : 'rear'])
+      .flatMap((front) =>
+        [x, -x].map((sx) => {
+          const at = new THREE.Vector3(sx, p.body.bottomY, front ? zF - 0.45 : zR + 0.45);
+          return { at, top: at.clone().applyQuaternion(c.quat).add(c.pos), front };
+        }),
+      );
+  };
+  const placeStands = () => {
+    if (standMesh) {
+      standMesh.removeFromParent();
+      standMesh.geometry.dispose();
+      (standMesh.material as THREE.Material).dispose();
+    }
+    standMesh = stands.length ? jackStands(stands.map((s) => s.top)) : null;
+    if (standMesh) holder.add(standMesh);
   };
   let wanted: CarModel | null = null;
   let browsing = 0;
@@ -293,7 +364,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
    * freezes the page for up to a second, putting a built one back takes a frame. A garage model reads its paint, rims
    * and upgrades anew each time, so a change is a new key. Damaged cars (the service tent) are built every time.
    */
-  const built = new Map<string, { car: Car; mesh: CarMesh }>();
+  const built = new Map<string, { car: Car; mesh: CarMesh; stands: typeof stands }>();
   const keyOf = (m: CarModel) => JSON.stringify([m.make(), m.body, m.paint, m.rims, m.sponsors?.(), m.livery?.()]);
   const show = (m: CarModel, damage?: CarDamage | null) => {
     wanted = m;
@@ -318,6 +389,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
         c.wheels.forEach((w, i) => (w.damage = damage.wheels[i] ?? 0));
       }
       settle(c);
+      const on = damage ? jack(c, damage) : [];
+      settle(c, on);
       const nextMesh = new CarMesh(c, m);
       const staged = new THREE.Group();
       nextMesh.addTo(staged);
@@ -327,7 +400,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       nextMesh.setLamps(LIGHTS[light].headlights, c.lamps, false);
       // Compiled off-screen while the old car keeps turning: compiled at its first frame, the shaders froze the page for up to a second.
       await compile(staged);
-      next = { car: c, mesh: nextMesh };
+      next = { car: c, mesh: nextMesh, stands: on };
       // Kept even if browsed past meanwhile: it is compiled, and the player may come back to it.
       if (key !== null) built.set(key, next);
       else if (wanted !== m) return nextMesh.dispose();
@@ -351,6 +424,10 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     holder.clear();
     mesh.addTo(holder);
     healing = 0;
+    live = 0;
+    stands = next.stands;
+    placeStands();
+    mending = damage ?? null;
     center = car.pos.clone();
     turntable.position.set(center.x, -0.05, center.z);
     if (room) {
@@ -411,15 +488,20 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   };
   setLight(light);
   document.body.append(lights);
-  const repair = (body: boolean, wheels: boolean, headlights: boolean) => {
-    if (!car || !mesh) return;
-    if (headlights) mesh.refitHeadlights();
-    if (wheels) {
-      car.wheels.forEach((w) => (w.damage = 0));
-      settle(car);
-      mesh.update();
+  const repair = (parts: RepairPart[]) => {
+    if (!car || !mesh || !mending) return;
+    if (parts.includes('lamps')) mesh.refitHeadlights();
+    if (parts.includes('wheels')) car.wheels.forEach((w) => (w.damage = 0));
+    if (parts.includes('body')) healing = 0.9;
+    mending = parts.reduce(repairPart, mending);
+    // The stands of an end with nothing left to mend are pulled out at once, and it drops onto its springs.
+    const up = raised(car.params, mending);
+    const kept = stands.filter((s) => up[s.front ? 'front' : 'rear']);
+    if (kept.length < stands.length) {
+      stands = kept;
+      placeStands();
     }
-    if (body) healing = 0.9;
+    live = 4;
   };
 
   // The turntable: spins on its own and follows the mouse while dragging.
@@ -451,6 +533,12 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     idle += dt;
+    if (live > 0 && car && mesh) {
+      live -= dt;
+      for (let i = Math.round(dt * 240); i > 0; i--) step(car, stands);
+      mesh.update();
+      headlights.update(car);
+    }
     if (healing > 0 && mesh) {
       healing -= dt;
       if (healing > 0) mesh.heal(Math.exp(-dt * 5));
@@ -512,6 +600,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
           m.dispose();
         }
       });
+      stands = [];
+      placeStands();
       for (const b of built.values()) b.mesh.dispose();
       if (mesh && ![...built.values()].some((b) => b.mesh === mesh)) mesh.dispose();
       built.clear();

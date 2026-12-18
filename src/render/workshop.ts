@@ -188,6 +188,20 @@ class Park extends Stage {
   }
 }
 
+/** Jack stands with their saddles at these points, on four splayed legs from the floor (a room stands on y = 0). */
+export function jackStands(tops: THREE.Vector3[]): THREE.Mesh {
+  return props(
+    tops.flatMap(({ x, y, z }) => {
+      const h = y - FLOOR;
+      return [
+        ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([dx, dz]) => pole([x + dx! * 0.15, 0, z + dz! * 0.15], [x, h * 0.6, z], 0.015, 0xc23b2e)),
+        pole([x, h * 0.45, z], [x, h - 0.03, z], 0.022, 0x9aa0a5),
+        box(0.08, 0.03, 0.12, x, h - 0.03, z, 0x2b2e31),
+      ];
+    }),
+  );
+}
+
 /** The service tent's inside, half its width and length, and the heights of the walls and the ridge. */
 const TENT = { x: 6.6, z: 6.6, eaves: 3, ridge: 4.9 };
 
