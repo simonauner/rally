@@ -1600,6 +1600,8 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
     if (sp.surface !== (winter ? 'snow' : 'gravel')) return;
     const hw = sp.width / 2;
     const ys = stage.wayProfile(n);
+    // Where the stage runs along this road it is the same road, drawn as the stage.
+    const along = (s: number) => stage.wayAlong[n]!.some(([a, b]) => s >= a - 2 && s <= b + 2);
     // Across, left to right: from the frayed rim over the verge to the road's edge, then the road every 1.5 m at most.
     const m = Math.max(2, Math.ceil(sp.width / 1.5));
     const offs = [hw + rim, hw + rim / 2, ...Array.from({ length: m + 1 }, (_, k) => hw - (2 * hw * k) / m), -hw - rim / 2, -hw - rim];
@@ -1613,25 +1615,26 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
       for (let t = 0; t < len; t += 1) {
         const [x, z] = [p[i]!.x + dx * t, p[i]!.z + dz * t];
         const hit = stage.project(x, z);
-        // Not on the stage's own road, where the route runs along this one or crosses it, nor past the ring.
-        if (!keep(hit.s) || outside(x, z) < 0 || (hit.d >= STAGE_CORRIDOR && ringY(x, z) === null)) {
+        // Where it meets the stage's road it runs on, straight and whole, to a ragged cut JUNCTION_OVERLAP m over the
+        // stage's edge (FineEdgeMaterial's fray, from `lip`), so its loose edge reaches the stage. Not where the stage
+        // runs along it, nor where the whole row is cut, nor past the ring.
+        const cut = offs.map((off) => -JUNCTION_OVERLAP - outside(x + dz * off, z - dx * off));
+        if (!keep(hit.s) || (along(hit.s) && outside(x, z) < 0) || cut.every((c) => c > 0) || (hit.d >= STAGE_CORRIDOR && ringY(x, z) === null)) {
           prev = -1;
           continue;
         }
-        // Each vertex on the stage's road is pushed out along this one, away from the stage, to over its loose edge.
-        const dir = outside(x + dx, z + dz) > outside(x, z) ? 1 : -1;
         // From a little inside the corridor at least the ribbon's height (buildRibbons), which lies level across.
         const road = hit.d > STAGE_CORRIDOR - 4 ? profile(ys, i, t / len) + 0.08 : -Infinity;
         const row = positions.length / 3;
-        for (const off of offs) {
-          let [vx, vz] = [x + dz * off, z - dx * off];
-          for (let k = 0; k < 80 && outside(vx, vz) < -JUNCTION_OVERLAP; k++) [vx, vz] = [vx + dx * dir * 0.25, vz + dz * dir * 0.25];
+        for (const [o, off] of offs.entries()) {
+          const [vx, vz] = [x + dz * off, z - dx * off];
           positions.push(vx, Math.max(road, hit.d < STAGE_CORRIDOR ? y(vx, vz) : -Infinity) + 0.03, vz);
           c.setHex(COLORS[sp.surface]!).multiplyScalar(0.93 + cellNoise(Math.round(walked + t), Math.round(off)) * 0.14);
           colors.push(c.r, c.g, c.b);
           sides.push(side.r, side.g, side.b);
           edges.push(Math.abs(off) - hw);
-          frays.push(Math.max(0, Math.abs(off) - hw) / rim);
+          // 0.6, the fray's middle, at the cut, rising 1 per m over the stage's road: linear, so it interpolates true.
+          frays.push(Math.max(Math.max(0, Math.abs(off) - hw) / rim, 0.6 + cut[o]!));
           // Across from the middle and along, for the wheel tracks and the grader's streaks, on gravel or snow (FineEdgeMaterial).
           lanes.push(off, walked + t, winter ? 2 : 1);
           wet.push(Math.abs(off) < hw ? ROAD_WATER : 0);
