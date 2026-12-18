@@ -82,8 +82,14 @@ const MIRROR = 0.4;
 /** The green of the forest the water mirrors, lit as the water is, so the trees follow the light; in winter dark spruces in snow. */
 const MIRRORED_TREES = vec3(0.07, 0.16, 0.05);
 const MIRRORED_WINTER_TREES = vec3(0.025, 0.04, 0.035);
-/** The mirrored treeline's height (sine of its angle above the horizon): the forest round a pond or stream reaches high. */
+/**
+ * The mirrored treeline's height (sine of its angle above the horizon): the forest round a pond or stream reaches high;
+ * across a lake, which reaches to the horizon, the far shore is a thin dark line.
+ */
 const TREELINE = 0.2;
+const LAKE_TREELINE = 0.05;
+/** How far out from the road a lake's water reaches (m): to the edge of the outer terrain (render/stage.ts). */
+const LAKE_REACH = 1600;
 /** How much the fog hides the mirrored trees, as if they stood 100 m away. */
 const treeHaze = uniform(0).onRenderUpdate(({ scene }) => {
   const fog = scene?.fog as THREE.Fog | null | undefined;
@@ -119,6 +125,7 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
     params: THREE.MeshToonMaterialParameters,
     private readonly water: THREE.Node<'float'>,
     ice: boolean,
+    private readonly treeline: number,
   ) {
     super(params);
     this.frost = ice ? frost().mul(water) : null;
@@ -126,7 +133,7 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
 
   /** Ice and open water are different shaders, which three.js would otherwise share. */
   override customProgramCacheKey(): string {
-    return `${super.customProgramCacheKey()}${this.frost ? 'ice' : ''}`;
+    return `${super.customProgramCacheKey()}${this.frost ? 'ice' : ''}${this.treeline}`;
   }
 
   override setupDiffuseColor(builder: THREE.NodeBuilder): void {
@@ -137,11 +144,11 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
     // shortcut: the treeline is made up and the same all round; a planar mirror shows the real trees but draws the scene twice.
     const ripple = this.frost ? float(0) : mx_noise_float(vec3(positionWorld.xz.mul(0.9), time.mul(0.5))).mul(0.02);
-    // Lumpy crowns along the top of the treeline, a few to each side, and the odd one standing higher.
-    const crowns = mx_noise_float(reflectVector.mul(vec3(9, 0, 9))).mul(0.06).add(mx_noise_float(reflectVector.mul(vec3(2.5, 0, 2.5))).mul(0.08));
+    // Lumpy crowns along the top of the treeline, a few to each side, and the odd one standing higher; lower far away.
+    const crowns = mx_noise_float(reflectVector.mul(vec3(9, 0, 9))).mul(0.06).add(mx_noise_float(reflectVector.mul(vec3(2.5, 0, 2.5))).mul(0.08)).mul(this.treeline / TREELINE);
     const height = reflectVector.y.add(crowns).add(ripple);
     const light = outputNode.rgb.div(diffuseColor.rgb.max(1e-3));
-    const mirrored = mix(light.mul(this.frost ? MIRRORED_WINTER_TREES : MIRRORED_TREES), skyTone, max(smoothstep(TREELINE - 0.01, TREELINE + 0.01, height), treeHaze));
+    const mirrored = mix(light.mul(this.frost ? MIRRORED_WINTER_TREES : MIRRORED_TREES), skyTone, max(smoothstep(this.treeline - 0.01, this.treeline + 0.01, height), treeHaze));
     const sheen = mix(float(MIRROR), 1, schlick(WATER_F0)).mul(this.frost ? this.water.mul(this.frost.oneMinus()) : this.water);
     return super.setupOutput(builder, vec4(mix(outputNode.rgb, mirrored, sheen), mix(outputNode.a, 1, sheen)));
   }
@@ -155,8 +162,8 @@ export const facingUp = (v: number[], [a, b, c]: [number, number, number]): [num
   (v[3 * b + 2]! - v[3 * a + 2]!) * (v[3 * c]! - v[3 * a]!) > (v[3 * b]! - v[3 * a]!) * (v[3 * c + 2]! - v[3 * a + 2]!) ? [a, b, c] : [a, c, b];
 
 /** The material of a mesh with water, frozen in winter. */
-export const waterMaterial = (stage: Stage, params: THREE.MeshToonMaterialParameters, water: THREE.Node<'float'> = float(1)) =>
-  new WaterMaterial(params, water, !!stage.def.winter);
+export const waterMaterial = (stage: Stage, params: THREE.MeshToonMaterialParameters, water: THREE.Node<'float'> = float(1), treeline = TREELINE) =>
+  new WaterMaterial(params, water, !!stage.def.winter, treeline);
 
 /**
  * A bridge's deck, `half` m each way along the road from what it crosses (past its span, onto the abutments): concrete
@@ -223,26 +230,35 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
   const dark = (stage.def.light ?? 'day') !== 'day';
   const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const waterMat = waterMaterial(stage, { color: waterColor(stage), side: THREE.DoubleSide });
+  const lakeMat = waterMaterial(stage, { color: waterColor(stage), side: THREE.DoubleSide }, float(1), LAKE_TREELINE);
   const hwAt = (s: number) => stage.widths[Math.min(stage.xs.length - 1, Math.max(0, Math.round(s)))]! / 2;
   const beside = (s: number, off: number) => {
     const p = stage.poseAt(s);
     return { x: p.x + Math.cos(p.heading) * off, z: p.z - Math.sin(p.heading) * off, heading: p.heading };
   };
 
-  // Lakes: a band of water along the road out to the horizon; the terrain above the water hides the edge.
+  // Lakes: a band of water along the road out to the horizon, as far as the lake bed is dug (the outer terrain); the
+  // terrain above the water hides the edge.
   for (const lm of stage.landmarks) {
     if (lm.kind !== 'lake') continue;
+    // At the lake's level by the road, rising to its real surface beyond the corridor.
     const y = stage.lakeLevel.get(lm)!;
+    const out = Math.max(y, stage.lakeSurface.get(lm)! + 0.05);
     const v: number[] = [];
     const idx: number[] = [];
     for (let s = lm.from; s <= lm.to + 0.1; s += 4) {
       if (!keep(s)) continue;
-      for (const off of [hwAt(s) + 5, 160]) {
+      for (const [off, h] of [[hwAt(s) + 5, y], [STAGE_CORRIDOR + 10, out], [LAKE_REACH, out]] as const) {
         const p = beside(s, lm.side * off);
-        v.push(p.x, y, p.z);
+        v.push(p.x, h, p.z);
       }
       const n = v.length / 3;
-      if (n >= 4 && keep(s - 4)) idx.push(n - 4, n - 2, n - 3, n - 3, n - 2, n - 1);
+      // Between this row of three and the last, a quad per column: last row's a, b and this row's c, d.
+      if (n >= 6 && keep(s - 4))
+        for (const col of [0, 1]) {
+          const [a, b, c, d] = [n - 6 + col, n - 5 + col, n - 3 + col, n - 2 + col];
+          idx.push(a, c, b, b, c, d);
+        }
     }
     if (!idx.length) continue;
     const geo = new THREE.BufferGeometry();
@@ -255,7 +271,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     }
     geo.setIndex(idx);
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-    const mesh = new THREE.Mesh(geo, waterMat);
+    const mesh = new THREE.Mesh(geo, lakeMat);
     mesh.receiveShadow = true;
     group.add(mesh);
   }

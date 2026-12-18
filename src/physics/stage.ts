@@ -404,6 +404,11 @@ export class Stage extends World {
   private area: [Int16Array, Int16Array];
   /** Lake water level, per landmark. */
   readonly lakeLevel = new Map<Landmark, number>();
+  /**
+   * The lake's real water surface out beyond the corridor, from the laser heights; above lakeLevel where the road runs
+   * too low beside it for the water to lie there, so the real lake, flat in the laser heights, doesn't cover the water.
+   */
+  readonly lakeSurface = new Map<Landmark, number>();
   /** The railways under the road, straight across it, one per 'railway' landmark. */
   readonly railways: Crossing[] = [];
   /** The streams under the road's bridges, straight across it, one per 'bridge' landmark. */
@@ -583,7 +588,9 @@ export class Stage extends World {
           }
         }
         const [k, c] = [...seen].reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0]);
-        this.lakeLevel.set(lm, Math.min(y - 1.2, c > 0 && c >= n / 4 ? k / 10 + 0.3 : Infinity));
+        const real = c > 0 && c >= n / 4 ? k / 10 + 0.3 : Infinity;
+        this.lakeLevel.set(lm, Math.min(y - 1.2, real));
+        this.lakeSurface.set(lm, real < Infinity ? real : y - 1.2);
       }
     });
     for (const lm of this.landmarks) {
