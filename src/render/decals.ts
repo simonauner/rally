@@ -139,7 +139,8 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   }
 
   /** A field: the canvas centre (x) and top edge (y) for each place it is drawn, and its size in metres. */
-  type Area = { at: [number, number][]; w: number; h: number; rowH: number };
+  /** `slope` (dy/dz) tilts a side field's rows along the car: its `at` is then the left side's place, then the right's. */
+  type Area = { at: [number, number][]; w: number; h: number; rowH: number; slope?: number };
   const sideArea = (z0: number, z1: number, y0: number, y1: number): Area => {
     const z = (z0 + z1) / 2;
     const top = M + (belt - y1) * S;
@@ -172,8 +173,18 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   const strip = b.stripTop;
   const hoodBack = behind ? hoodArea(0, 0) : scoop ? hoodArea((screen[0] + scoop[0]) / 2 - 0.18, (screen[0] + scoop[0]) / 2 + 0.18) : hoodArea(screen[0] + 0.08, hoodPlate - 0.21);
   const hoodFront = hoodArea(behind ? scoop[1] + 0.02 : hoodPlate + 0.21, nose - 0.14);
+  // The front fender's field, level, or with its rows parallel under a sloping top edge: as far under the edge as the
+  // arch allows, which a row tilted away from it clears higher up the car than at its own middle.
+  const frontFender = (z0: number, z1: number): Area => {
+    const low = archY + archR[0] + 0.04;
+    if (!b.fenderTop) return sideArea(z0, z1, low, belt - 0.03);
+    const [[za, ya], [zb, yb]] = b.fenderTop;
+    const slope = (yb - ya) / (zb - za);
+    const mid = (z0 + z1) / 2;
+    return { ...sideArea(z0, z1, low + slope * (mid - wheelZ[0]), Math.min(belt - 0.03, ya + slope * (mid - za) - 0.012)), slope };
+  };
   const areas = [
-    sideArea(screen[0] + 0.06, b.fenderSponsorZ ?? nose - 0.16, archY + archR[0] + 0.04, belt - 0.03), // front fender
+    frontFender(screen[0] + 0.06, b.fenderSponsorZ ?? nose - 0.16), // front fender
     scoop ? hoodFront : hoodBack, // hood behind the plate (with an intake: the strip in front of the plate)
     // Between the rear wheel arch and the door number; with a strip along the side, above it between the front wheel
     // arch and the number and on the rear fender between the door and the rear arch.
@@ -187,11 +198,11 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     sideArea(tail + 0.22, rearArch, archY + archR[1] + 0.04, belt - 0.03), // rear fender
     sideArea(door.z - door.w / 2, door.z + door.w / 2, strip ?? bottom + 0.2, door.y0 - 0.02), // below the door number
   ];
-  type Slot = { at: [number, number][]; w: number; h: number };
+  type Slot = { at: [number, number][]; w: number; h: number; slope?: number };
   const rows = areas.map((a): Slot[] => {
     const n = a.w < 0.25 ? 0 : Math.floor((a.h + GAP) / (a.rowH + GAP));
     const first = (a.h - n * a.rowH - (n - 1) * GAP) / 2 + a.rowH / 2;
-    return Array.from({ length: n }, (_, i) => ({ at: a.at.map(([cx, top]) => [cx, top + (first + i * (a.rowH + GAP)) * S]), w: a.w, h: a.rowH }));
+    return Array.from({ length: n }, (_, i) => ({ at: a.at.map(([cx, top]) => [cx, top + (first + i * (a.rowH + GAP)) * S]), w: a.w, h: a.rowH, slope: a.slope }));
   });
   // One row at a time from each field, so a few sponsors are spread over the whole car.
   const slots: Slot[] = [];
@@ -199,16 +210,20 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   // shortcut: sponsors beyond the available slots aren't drawn; shrink the rows if that happens.
   sponsors.slice(0, slots.length).forEach((sp, i) => {
     const s = slots[i]!;
-    for (const [cx, cy] of s.at) {
-      if (!sp.bg) {
-        text(cx, cy, sp.name, s.w, s.h, sp.fg);
-        continue;
+    s.at.forEach(([cx, cy], k) => {
+      // A tilted row turns about its middle: on the left side's row the nose is to the left, on the right's to the right.
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(s.slope ? (k ? -1 : 1) * Math.atan(s.slope) : 0);
+      if (!sp.bg) text(0, 0, sp.name, s.w, s.h, sp.fg);
+      else {
+        // Measure first with transparent text, so the background is as wide as the name.
+        const w = Math.min(s.w, text(0, 0, sp.name, s.w - 0.04, s.h * 0.78, 'rgba(0,0,0,0)') + 0.05);
+        box(0, 0, w, s.h, sp.bg, 0.01);
+        text(0, 0, sp.name, s.w - 0.04, s.h * 0.78, sp.fg);
       }
-      // Measure first with transparent text, so the background is as wide as the name.
-      const w = Math.min(s.w, text(cx, cy, sp.name, s.w - 0.04, s.h * 0.78, 'rgba(0,0,0,0)') + 0.05);
-      box(cx, cy, w, s.h, sp.bg, 0.01);
-      text(cx, cy, sp.name, s.w - 0.04, s.h * 0.78, sp.fg);
-    }
+      ctx.restore();
+    });
   });
 
   const tex = new THREE.CanvasTexture(canvas);

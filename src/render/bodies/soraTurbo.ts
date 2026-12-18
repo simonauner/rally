@@ -18,6 +18,8 @@ export const soraTurbo: BodyShape = {
   archY: -0.157,
   archR: [0.35, 0.34],
   doorSeams: [-0.7],
+  fenderSponsorZ: 1.6, // in front of it the flank turns round the nose
+  fenderTop: [[0.8, 0.376], [1.7, 0.236]], // the bonnet's shut line, measured on the model
   tailY: [0.223, 0.329], // the red of each lamp, over its white strip
   tailX: 0.4,
   tailOuterX: 0.82,
