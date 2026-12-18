@@ -2,6 +2,7 @@
 // what falls off without driving into something. Only the drawn damage: the car's damage numbers are untouched.
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { upgradesFor } from './career/career';
 import { Car } from './physics/car';
 import { CARS } from './physics/params';
 import { FlatWorld } from './physics/specs';
@@ -25,6 +26,10 @@ const leak = params.get('leak');
 // `&dirt=1.5` covers the car in dry gravel dust as after that much driving (1 is about 2.5 km), `&dirt=1.5,mud,wet` in
 // another surface's dirt.
 const [dirtDepth, dirtSurface = 'gravel', dirtWet] = params.get('dirt')?.split(',') ?? [];
+// `&decals` puts the sponsors of every part the car can be fitted with on it, as a career car with all of them;
+// `&decals=pads,turbo` only those parts' (their ids in src/career/career.ts), as a career car fitted with just those.
+let decals = params.has('decals');
+let fitted = params.get('decals')?.split(',').filter(Boolean) ?? [];
 const hits = (params.get('hit') ?? '').split(';').filter(Boolean).map((hit) => hit.split(',').map(Number));
 const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: params.has('webgl') });
 await renderer.init();
@@ -79,7 +84,7 @@ const show = async () => {
   // Settle on the suspension so the wheels end up right; handbrake only, as in the showroom (carSelect.ts).
   for (let i = 0; i < 480; i++) car.step(1 / 240, { throttle: 0, brake: 0, steer: 0, handbrake: 1 });
   holder.clear();
-  mesh = new CarMesh(car, model);
+  mesh = new CarMesh(car, decals ? { ...model, sponsors: () => upgradesFor(car.params.name).filter((u) => !fitted.length || fitted.includes(u.id)).map((u) => u.sponsor) } : model);
   mesh.addTo(holder);
   mesh.setLamps(false, car.lamps, braking);
   if (dirtDepth) mesh.soil(+dirtDepth, dirtSurface as SurfaceId, dirtWet === 'wet');
@@ -93,6 +98,17 @@ carSelect.onchange = () => {
   void show();
 };
 await show();
+const decalsButton = $('decals');
+decalsButton.setAttribute('aria-pressed', String(decals));
+decalsButton.onclick = () => {
+  decals = !decals;
+  fitted = [];
+  decalsButton.setAttribute('aria-pressed', String(decals));
+  if (decals) params.set('decals', '');
+  else params.delete('decals');
+  history.replaceState(null, '', `?${params}`.replace(/=(?=&|$)/g, '').replaceAll('%2C', ','));
+  void show();
+};
 $('repair').onclick = () => mesh?.repair();
 // Lights the brake lights until clicked again.
 $('brake').onclick = () => {
