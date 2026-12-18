@@ -7,7 +7,7 @@ import { rng } from '../physics/rng';
 import { POLE_HEIGHT, POLE_RADIUS } from '../physics/barriers';
 import { poleColor } from './barriers';
 import { COLORS } from './terrain';
-import { BARE_BOUGHS, bareCrown, EDGE_SHADES, edgeLooks, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
+import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, EDGE_SHADES, edgeLooks, leafyCrown, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
 import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
 import { schlick, skyTone } from './lighting';
@@ -350,7 +350,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
     for (const m of tiled(spruces)) group.add(m);
   });
   const broadleaf = all.filter((_, i) => species[i] === 'birch');
-  if (broadleaf.length) group.add(buildBroadleaf(broadleaf, leafColors(stage), winter));
+  split(broadleaf).forEach((some, behind) => {
+    if (some.length) group.add(buildBroadleaf(some, leafColors(stage), winter, !behind));
+  });
   const pines = all.filter((_, i) => species[i] === 'pine');
   split(pines).forEach((some, behind) => {
     if (some.length) group.add(buildPines(some, pine(!behind, winter)));
@@ -625,18 +627,20 @@ function leafColors(stage: Stage): number[] {
 }
 
 /**
- * Birches and aspens: a slim white trunk and a rounded crown of two lumps, or the `bare` boughs of winter; one
- * colour per tree from `colors`.
+ * Birches and aspens: a slim white trunk and, by the road (`fine`), a forked crown of leafy clumps; behind them a rounded
+ * crown of two lumps; or the `bare` boughs of winter. One colour per tree from `colors`.
  */
-function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number; tall?: number }[], colors: number[], bare: boolean): THREE.Group {
+function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number; tall?: number }[], colors: number[], bare: boolean, fine: boolean): THREE.Group {
   const group = new THREE.Group();
-  // The crown is white and takes the tree's colour per instance; the trunk keeps its own.
-  const crown = bare ? [bareCrown()] : [new THREE.IcosahedronGeometry(1.5, 1).scale(1, 1.35, 1).translate(0, 5.2, 0), new THREE.IcosahedronGeometry(1.0, 1).translate(0.75, 4.2, 0.2)];
-  const parts: TreePart[] = [
-    { geo: new THREE.CylinderGeometry(0.13, 0.2, 5, 6, 1, true).translate(0, 2.5, 0), color: 0xe6e1d6 },
-    ...crown.map((geo) => (bare ? { geo, color: BARE_BOUGHS, snowy: true } : { geo, color: 0xffffff, tint: true })),
-  ];
+  // The leaves are white and take the tree's colour per instance; the trunk and boughs keep their own.
+  const lumps = [new THREE.IcosahedronGeometry(1.5, 1).scale(1, 1.35, 1).translate(0, 5.2, 0), new THREE.IcosahedronGeometry(1.0, 1).translate(0.75, 4.2, 0.2)];
+  const leafy = !bare && fine && !lite;
+  const crown: TreePart[] = bare ? [{ geo: bareCrown(), color: BARE_BOUGHS, snowy: true }] : leafy ? [] : lumps.map((geo) => ({ geo, color: 0xffffff, tint: true }));
+  const parts: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.13, 0.2, 5, 6, 1, true).translate(0, 2.5, 0), color: 0xe6e1d6 }, ...crown];
   const broadleaf = new THREE.InstancedMesh(treeGeometry(parts), bare ? treeMaterial() : new TintMaterial(), trees.length);
+  // The leafy crowns are their own meshes, one per stretch, not stretched upwards with the trunk, or their round
+  // clumps would turn into tall ovals.
+  const crowns = leafy ? CROWN_STRETCHES.map(() => [] as { m: THREE.Matrix4; c: THREE.Color }[]) : null;
   const mat = new THREE.Matrix4();
   const scale = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -651,10 +655,27 @@ function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number;
     pos.set(t.x, t.y - 0.2, t.z);
     mat.compose(pos, q, scale);
     broadleaf.setMatrixAt(i, mat);
-    if (!bare) broadleaf.setColorAt(i, color.setHex(colors[Math.floor(r() * colors.length)]!).multiplyScalar(0.9 + r() * 0.15));
+    if (bare) return;
+    color.setHex(colors[Math.floor(r() * colors.length)]!).multiplyScalar(0.9 + r() * 0.15);
+    broadleaf.setColorAt(i, color);
+    if (!crowns) return;
+    // The nearest stretch, and what is left of the tree's own stretched upwards: a little at most.
+    const stretch = scale.y / scale.x;
+    const v = CROWN_STRETCHES.reduce((best, s, k) => (Math.abs(s - stretch) < Math.abs(CROWN_STRETCHES[best]! - stretch) ? k : best), 0);
+    crowns[v]!.push({ m: new THREE.Matrix4().compose(pos, q, scale.setY((scale.x * stretch) / CROWN_STRETCHES[v]!)), c: color.clone() });
   });
   broadleaf.castShadow = true;
   group.add(...tiled(broadleaf));
+  crowns?.forEach((list, v) => {
+    if (!list.length) return;
+    const inst = new THREE.InstancedMesh(treeGeometry(leafyCrown(CROWN_STRETCHES[v]!)), new TintMaterial(), list.length);
+    list.forEach((c, i) => {
+      inst.setMatrixAt(i, c.m);
+      inst.setColorAt(i, c.c);
+    });
+    inst.castShadow = true;
+    group.add(...tiled(inst));
+  });
   return group;
 }
 

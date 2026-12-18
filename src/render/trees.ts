@@ -1,8 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, diffuseColor, instanceColor, mix, vec3, vertexColor } from 'three/tsl';
+import { attribute, cameraPosition, diffuseColor, instanceColor, mix, normalWorld, positionWorld, smoothstep, vec3, vec4, vertexColor } from 'three/tsl';
 import { rng } from '../physics/rng';
 import { lite } from '../quality';
+import { sunDirection } from './lighting';
+import { sunlit } from './weather';
 
 export type TreeKind = 'spruce' | 'pine' | 'birch';
 
@@ -30,9 +32,13 @@ export interface TreePart {
   snowy?: boolean;
 }
 
-/** A tree's parts as one geometry with their colours per vertex, so each kind of tree is one draw call, not one per part. */
+/**
+ * A tree's parts as one geometry with their colours per vertex, so each kind of tree is one draw call, not one per part.
+ * The leaves (`tint` parts) are lighter where they face up and darker beneath, so each clump of them reads on its own.
+ */
 export function treeGeometry(parts: TreePart[]): THREE.BufferGeometry {
   const c = new THREE.Color();
+  const shaded = new THREE.Color();
   const snow = new THREE.Color(TREE_SNOW);
   return mergeGeometries(
     parts.map(({ geo, color, tint, snowy }) => {
@@ -41,7 +47,10 @@ export function treeGeometry(parts: TreePart[]): THREE.BufferGeometry {
       const n = g.getAttribute('position').count;
       c.setHex(color);
       const colors = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) (snowy && g.getAttribute('normal').getY(i) > 0.3 ? snow : c).toArray(colors, i * 3);
+      for (let i = 0; i < n; i++) {
+        const up = g.getAttribute('normal').getY(i);
+        (snowy && up > 0.3 ? snow : tint ? shaded.copy(c).multiplyScalar(0.95 + 0.17 * up) : c).toArray(colors, i * 3);
+      }
       g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       g.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(n).fill(tint ? 1 : 0), 1));
       return g;
@@ -62,6 +71,15 @@ export class TintMaterial extends THREE.MeshToonNodeMaterial {
   override setupDiffuseColor(builder: THREE.NodeBuilder): void {
     super.setupDiffuseColor(builder);
     diffuseColor.rgb.assign(vertexColor().mul(mix(vec3(1), instanceColor, attribute('tint', 'float'))));
+  }
+
+  // The sun shines through the leaves' edges when it stands behind the crown, as the camera looks towards it.
+  override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
+    const toCamera = cameraPosition.sub(positionWorld).normalize();
+    const behind = smoothstep(0.1, 0.8, toCamera.negate().dot(sunDirection));
+    const rim = normalWorld.dot(toCamera).abs().oneMinus().pow(2);
+    const glow = behind.mul(rim).mul(sunlit).mul(attribute('tint', 'float')).mul(0.7);
+    return super.setupOutput(builder, vec4(outputNode.rgb.add(diffuseColor.rgb.mul(glow)), outputNode.a));
   }
 }
 
@@ -170,6 +188,52 @@ export function bareCrown(): THREE.BufferGeometry {
     }
   }
   return mergeGeometries(sticks)!;
+}
+
+/** How much taller than wide the birches by the road are drawn with `leafyCrown`; each tree takes the nearest. */
+export const CROWN_STRETCHES = [1.3, 2, 2.8];
+
+/**
+ * A birch's or aspen's leafy crown in the tree's scale, over a trunk `stretch` times 5 m tall: a tall oval from 40 % of
+ * the way up to above the top, widest low down, of separate lumpy clumps on boughs that rise from the trunk, with the
+ * trunk and the sky showing between them. Not stretched itself, so the clumps stay round however tall the tree.
+ */
+export function leafyCrown(stretch: number): TreePart[] {
+  const r = rng(103);
+  const bark = 0xc9c2b4;
+  const up = new THREE.Vector3(0, 1, 0);
+  // Lumpy, each corner pushed in or out, so the clumps aren't smooth balls; one vertex per corner, or they would crack open.
+  const clump = (at: THREE.Vector3, radius: number): TreePart => {
+    const geo = mergeVertices(new THREE.IcosahedronGeometry(radius, 1).deleteAttribute('normal').deleteAttribute('uv'));
+    const p = geo.getAttribute('position');
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, ...new THREE.Vector3().fromBufferAttribute(p, i).multiplyScalar(0.8 + r() * 0.35).toArray());
+    geo.scale(1, 0.85, 1).translate(at.x, at.y, at.z).computeVertexNormals();
+    // Unused, but the sticks it is merged with have it.
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.count * 2), 2));
+    return { geo, color: 0xffffff, tint: true };
+  };
+  const top = 5 * stretch;
+  const foot = 0.4 * top;
+  const parts: TreePart[] = [{ geo: stick(new THREE.Vector3(0, top - 0.3, 0), up, 1.3, 0.1), color: bark }, clump(new THREE.Vector3(0, top + 0.9, 0), 0.85)];
+  const tiers = Math.max(3, Math.round((top - foot) / 0.9));
+  for (let t = 0; t < tiers; t++) {
+    const k = t / (tiers - 1);
+    const y = foot + (top - foot) * k;
+    const width = 1.3 * Math.sin(Math.PI * (0.15 + 0.8 * k)) ** 0.7 + 0.3;
+    for (let b = 0; b < 2; b++) {
+      // Opposite each other, the golden angle on from the tier below, so no two clumps hang above each other.
+      const yaw = (b + r() * 0.3) * Math.PI + t * 2.4;
+      // Some near the trunk, some far out: they overlap into one crown with holes, not a string of balls.
+      const out = width * (0.5 + r() * 0.45);
+      const at = new THREE.Vector3(Math.cos(yaw) * out, y + 0.3, Math.sin(yaw) * out);
+      // The bough rises from the trunk a little below its clump, which hangs from its end.
+      const from = new THREE.Vector3(0, y - 0.6, 0);
+      const to = at.clone().addScaledVector(up, 0.2).sub(from);
+      parts.push({ geo: stick(from, to.clone().normalize(), to.length(), 0.06), color: bark });
+      parts.push(clump(at, (1 + r() * 0.35) * (1 - 0.3 * k)));
+    }
+  }
+  return parts;
 }
 
 /** How light each tree beyond the corridor is; its colours are in its shape. */
