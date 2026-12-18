@@ -66,13 +66,24 @@ function part(p: Prop, x: number, y: number, z: number, sx: number, sy: number, 
   return new THREE.Matrix4().compose(pos, q, scl.set(sx, sy, sz));
 }
 
-/** Lakes and streams; in winter clear black ice, the dark water showing through. */
-export const waterColor = (stage: Stage) => (stage.def.winter ? 0x2c5468 : 0x47809b);
+/**
+ * Lakes and streams: dark, as the light goes down into the depth and little comes back, so what the water mirrors
+ * shows even looking down into it; in winter clear black ice, the dark water showing through.
+ */
+export const waterColor = (stage: Stage) => (stage.def.winter ? 0x2c5468 : 0x1f3c44);
 
 /** How much water mirrors looking straight down into it. */
 export const WATER_F0 = 0.02;
-/** Open water's lit colour times this is the dark green of the forest it mirrors, so the trees follow the light. */
-const MIRRORED_TREES = vec3(0.8, 0.42, 0.18);
+/**
+ * How much of the sky and trees open water shows looking straight down into it. Real water mirrors only WATER_F0
+ * there, but next to its dark depth that is as bright as the water itself; a toon shade needs more to show it.
+ */
+const MIRROR = 0.4;
+/** The green of the forest the water mirrors, lit as the water is, so the trees follow the light; in winter dark spruces in snow. */
+const MIRRORED_TREES = vec3(0.07, 0.16, 0.05);
+const MIRRORED_WINTER_TREES = vec3(0.025, 0.04, 0.035);
+/** The mirrored treeline's height (sine of its angle above the horizon): the forest round a pond or stream reaches high. */
+const TREELINE = 0.2;
 /** How much the fog hides the mirrored trees, as if they stood 100 m away. */
 const treeHaze = uniform(0).onRenderUpdate(({ scene }) => {
   const fog = scene?.fog as THREE.Fog | null | undefined;
@@ -126,9 +137,12 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
     // shortcut: the treeline is made up and the same all round; a planar mirror shows the real trees but draws the scene twice.
     const ripple = this.frost ? float(0) : mx_noise_float(vec3(positionWorld.xz.mul(0.9), time.mul(0.5))).mul(0.02);
-    const height = reflectVector.y.add(mx_noise_float(reflectVector.mul(vec3(14, 0, 14))).mul(0.03)).add(ripple);
-    const mirrored = mix(outputNode.rgb.mul(MIRRORED_TREES), skyTone, max(smoothstep(0.075, 0.085, height), treeHaze));
-    const sheen = schlick(WATER_F0).mul(this.frost ? this.water.mul(this.frost.oneMinus()) : this.water);
+    // Lumpy crowns along the top of the treeline, a few to each side, and the odd one standing higher.
+    const crowns = mx_noise_float(reflectVector.mul(vec3(9, 0, 9))).mul(0.06).add(mx_noise_float(reflectVector.mul(vec3(2.5, 0, 2.5))).mul(0.08));
+    const height = reflectVector.y.add(crowns).add(ripple);
+    const light = outputNode.rgb.div(diffuseColor.rgb.max(1e-3));
+    const mirrored = mix(light.mul(this.frost ? MIRRORED_WINTER_TREES : MIRRORED_TREES), skyTone, max(smoothstep(TREELINE - 0.01, TREELINE + 0.01, height), treeHaze));
+    const sheen = mix(float(MIRROR), 1, schlick(WATER_F0)).mul(this.frost ? this.water.mul(this.frost.oneMinus()) : this.water);
     return super.setupOutput(builder, vec4(mix(outputNode.rgb, mirrored, sheen), mix(outputNode.a, 1, sheen)));
   }
 }
