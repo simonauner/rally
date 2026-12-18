@@ -26,6 +26,8 @@ const RUN_IN = 150;
 const RUN_OUT = 220;
 /** Road built beyond what the cars drive, so its ends lie out of view. */
 const VIEW = 200;
+/** How far the wheel tracks' relief shows (m): the still camera sees the side roads' worn joins far past the game's 70 m. */
+const TRACK_REACH = 150;
 /** The camera sees the road this far before and after the corner with no tree in front of it (m). */
 const CLEAR = 60;
 /** A tree hides what lies within this of its trunk, and reaches this high at scale 1: the birches' crowns, the tallest (m). */
@@ -134,7 +136,7 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   const parked = stage.poseAt(PICKER_S);
   for (const t of stage.trunks) if (Math.hypot(t.x - parked.x, t.z - parked.z) < PICKER_ORBIT + SPRUCE_REACH * t.scale + 0.5) t.hidden = true;
   // Only the corner and the start, where the car selector parks: the whole stage takes seconds to build.
-  scene.add(buildStage(stage, [[corner - RUN_IN - VIEW, corner + RUN_OUT + VIEW], [0, START_S + VIEW]]));
+  scene.add(buildStage(stage, [[corner - RUN_IN - VIEW, corner + RUN_OUT + VIEW], [0, START_S + VIEW]], TRACK_REACH));
   // The light follows the player's clock unless given otherwise; re-read every time the menu is shown.
   let precipitation: Precipitation | null = null;
   let shownLight: Light = 'day';

@@ -103,6 +103,8 @@ const FINE_BAND = 5;
 const FINE_HOLE = 4.5;
 const FINE_LIP = 2.4;
 const FINE_SINK = 0.08;
+/** How far from the camera the wheel tracks' relief shows (m), fading over the last 45 m: farther, the lumps would glitter from pixel to pixel as it moves. */
+const TRACK_REACH = 70;
 /** On the inside of a hairpin the grid has no hole but lies this far (m) under the fine rows, and shows where they leave a gap. */
 const FINE_UNDER = 0.1;
 /** The fine rows' columns beyond the road's edge (m): close together over the ditch, wider beyond it. */
@@ -112,11 +114,12 @@ const FINE_BEYOND = [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75,
  * `tileCuller` and frustum culling skip when out of sight, as are the trees and bushes along the road.
  * `parts` limits the corridor, its trees, landmarks and roadside to those stretches ([from, to] in metres along the road),
  * for a backdrop that only shows a few places; building the whole corridor takes seconds on a long stage.
+ * `trackReach`: how far from the camera the wheel tracks' relief shows (m); a backdrop's still camera can see farther.
  * shortcut: roads that come closer to themselves than 2 × STAGE_CORRIDOR give overlapping meshes;
  * switch to a band along the spline if stages start getting hairpins.
  */
-export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Group {
-  const steps = stageSteps(stage, parts);
+export function buildStage(stage: Stage, parts?: [number, number][], trackReach = TRACK_REACH): THREE.Group {
+  const steps = stageSteps(stage, parts, trackReach);
   for (;;) {
     const r = steps.next();
     if (r.done) return r.value;
@@ -124,7 +127,7 @@ export function buildStage(stage: Stage, parts?: [number, number][]): THREE.Grou
 }
 
 /** `buildStage` in steps, yielding how far it has come (0–1) between them so a loading screen can show it. */
-export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator<number, THREE.Group> {
+export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach = TRACK_REACH): Generator<number, THREE.Group> {
   const keep = (s: number) => !parts || parts.some(([a, b]) => s >= a && s <= b);
   const group = new THREE.Group();
   let minX = Infinity;
@@ -261,9 +264,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   }
 
   yield GROUND;
-  for (const m of buildFineEdge(stage, keep, floor, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE)) group.add(m);
+  for (const m of buildFineEdge(stage, keep, floor, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE, trackReach)) group.add(m);
   for (const m of buildTracks(stage, keep)) group.add(m);
-  group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, floor, keep));
+  group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, floor, keep, trackReach));
 
   group.add(buildOuter(stage, minX, maxX, minZ, maxZ, forest, keep));
 
@@ -796,7 +799,7 @@ function buildOuter(stage: Stage, minX: number, maxX: number, minZ: number, maxZ
  * covers. Beyond the corridor the height continues from the corridor's edge: the bank slope levels
  * out and the hills go on, but lakes stay flat. Only quads reaching outside the corridor are kept.
  */
-function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number, floor: FloorColor, keep: (s: number) => boolean): THREE.Group {
+function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number, floor: FloorColor, keep: (s: number) => boolean, trackReach: number): THREE.Group {
   const x0 = cx0 - RING;
   const z0 = cz0 - RING;
   const nx = Math.ceil((w + 2 * RING) / RING_STEP);
@@ -943,7 +946,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
     return Number.isNaN(y) ? null : y;
   };
   group.add(buildRibbons(stage, ringY, keep));
-  const unpaved = buildUnpavedWays(stage, ringY, keep);
+  const unpaved = buildUnpavedWays(stage, ringY, keep, trackReach);
   if (unpaved) group.add(unpaved);
   const paved = buildPavedWays(stage, ringY, keep);
   if (paved) group.add(paved);
@@ -1210,7 +1213,7 @@ function curveAt(stage: Stage, s: number): number {
  * On the inside of a hairpin tighter than the band the rows end at the corner's centre, like a fan, instead of crossing,
  * and the grid under them fills what they miss.
  */
-function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorColor, areaColors: Record<string, number>, verge: number): THREE.Mesh[] {
+function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorColor, areaColors: Record<string, number>, verge: number, trackReach: number): THREE.Mesh[] {
   // Signed offsets across as [beyond the edge (m) or -1 on the road, fraction of the half width, side]: left ditch
   // (outside in), the road (edge to edge), right ditch (inside out).
   const beyond = FINE_BEYOND.slice(1);
@@ -1264,7 +1267,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
   if (run.length > 1) runs.push(run);
 
   const meshes: THREE.Mesh[] = [];
-  const mat = new FineEdgeMaterial(verge, winter);
+  const mat = new FineEdgeMaterial(verge, winter, trackReach);
   const c = new THREE.Color();
   const snow = new THREE.Color(verge);
   // A mesh per 256 rows (192 m), each starting on the previous one's last row, so the ones out of sight are culled.
@@ -1580,7 +1583,7 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
  * buildRibbons' ribbons beyond it, as the stage's own road (FineEdgeMaterial): wheel tracks, stones and a loose edge, or
  * packed snow with the snowbank's shaded face, frayed out into the ground beside them. Broken where they meet the stage's road.
  */
-function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number | null, keep: (s: number) => boolean): THREE.Mesh | null {
+function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number | null, keep: (s: number) => boolean, trackReach: number): THREE.Mesh | null {
   const winter = !!stage.def.winter;
   // Out past a snowbank's face (FineEdgeMaterial), which the grid shades as far.
   const rim = winter ? 2.4 : PAVED_EDGE;
@@ -1747,7 +1750,7 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
   geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, Object.assign(new FineEdgeMaterial(verge, winter, true), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const mesh = new THREE.Mesh(geo, Object.assign(new FineEdgeMaterial(verge, winter, trackReach, true), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -1971,6 +1974,7 @@ class FineEdgeMaterial extends WetMaterial {
   constructor(
     private readonly verge: number,
     private readonly winter: boolean,
+    private readonly reach: number,
     private readonly frayed = false,
   ) {
     super(!winter);
@@ -1980,9 +1984,9 @@ class FineEdgeMaterial extends WetMaterial {
     this.opacityNode = step(attribute('lip', 'float'), mx_noise_float(q.mul(0.9).add(7.3)).mul(0.25).add(mx_noise_float(q.mul(4)).mul(0.12)).add(0.6));
   }
 
-  /** The verge's colour (and with it the season) is baked into the shader, and three.js would otherwise reuse another season's. */
+  /** The verge's colour (and with it the season) and the reach are baked into the shader, and three.js would otherwise reuse another's. */
   override customProgramCacheKey(): string {
-    return `${super.customProgramCacheKey()}${this.verge}${this.frayed}`;
+    return `${super.customProgramCacheKey()}${this.verge}${this.frayed}${this.reach}`;
   }
 
   private offRoadNode?: THREE.Node<'float'>;
@@ -2070,7 +2074,7 @@ class FineEdgeMaterial extends WetMaterial {
   private pond(surface: THREE.Node<'float'>, lit: THREE.Node<'float'>, level: THREE.Node<'float'>, deep: THREE.Node<'float'>, tracked: THREE.Node<'float'>) {
     this.belowNode = level.sub(surface).mul(float(0.15).div(deep)).add(0.8);
     const water = mix(-1, level, wetness);
-    const onRoad = tracked.mul(this.offRoad().oneMinus()).mul(smoothstep(70, 25, positionView.length()));
+    const onRoad = tracked.mul(this.offRoad().oneMinus()).mul(smoothstep(this.reach, this.reach - 45, positionView.length()));
     this.heightNode = surface.max(water).mul(onRoad);
     this.lampHeightNode = lit.max(water).mul(onRoad);
     // Less of the sky reaches down into the tracks and hollows: their light from the sky (the only light in rain, and
