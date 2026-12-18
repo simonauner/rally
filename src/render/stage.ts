@@ -2025,7 +2025,8 @@ class FineEdgeMaterial extends WetMaterial {
       // and the clods off the bank standing up. In thaw the slush and water stand in the lowest stretches of the ruts.
       const snowy = lane.z.sub(1).clamp(0, 1);
       const surface = packed.mul(-0.05).add(ridge.mul(0.04)).add(lumps.mul(0.4)).add(clodTops.mul(0.04)).add(loose.mul(0.02)).mul(snowy);
-      const lit = packed.mul(-0.05).add(ridge.mul(0.04)).add(swells.mul(0.15)).add(clodTops.mul(0.04)).add(loose.mul(0.02)).mul(snowy);
+      // Without the clods: lit from the lamps' low and moving angle, their dark sides would turn and crawl as the car drives.
+      const lit = packed.mul(-0.05).add(ridge.mul(0.04)).add(swells.mul(0.15)).add(loose.mul(0.02)).mul(snowy);
       this.pond(surface, lit, float(SNOW_POND_LEVEL), float(0.03), snowy);
       this.glossNode = packed.mul(mix(0.25, 0.8, wetness)).mul(sheen).mul(snowy).mul(this.offRoad().oneMinus());
       const tracked = mix(1, 0.95, packed.mul(snowy));
