@@ -28,6 +28,13 @@ const MEADOW_GREEN = 0x80a04c;
 const TUFT_STEP = lite ? 1.4 : 0.85;
 /** Withered grass and fallen leaves on the forest floor and the verge in autumn. */
 const AUTUMN_FOREST = 0x8c7c44;
+/**
+ * The forest floor in summer (floorColor): moss and needle litter under spruces, heather and pale lichen under pines,
+ * grass under birches, and the patches of blueberry and fern that grow in clumps.
+ */
+const FLOOR = { moss: 0x5a7438, litter: 0x7d6a45, heather: 0x6e5c45, lichen: 0xa9ab84, grass: 0x80a04a, blueberry: 0x4a6a2c, fern: 0x5f8a3a };
+/** In autumn the blueberry reddens, the grass and ferns wither. */
+const AUTUMN_FLOOR: typeof FLOOR = { moss: 0x66733e, litter: 0x86703f, heather: 0x7a6247, lichen: 0xa6a27e, grass: 0x9a8648, blueberry: 0x8e5a36, fern: 0xa0783a };
 const AUTUMN_VERGE = 0x7a5d38;
 /** The bare ground under a bridge's deck. */
 const CUTTING = 0x5e5547;
@@ -148,6 +155,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   const road = new THREE.Color();
   const side = new THREE.Color();
   const forest = stage.def.winter ? WINTER_FOREST : stage.def.autumn ? AUTUMN_FOREST : FOREST;
+  const floor = (x: number, z: number, s: number, out: THREE.Color) => (stage.def.winter ? out.setHex(forest) : floorColor(stage, floorAt(stage, x, z, s), out));
   const areaColors = stage.def.autumn ? AUTUMN_AREA : AREA;
   const groundMat = new WetMaterial(!stage.def.winter);
   // One mesh per tile, from its own T × T quads plus a ring of one quad around them, so the normals along its edges
@@ -196,7 +204,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
         const area = stage.def.winter ? null : stage.areaAt(s, lr);
         road.setHex(COLORS[surface]!);
         const bare = fine && !stage.def.winter ? smooth(hw + FINE_LIP + 0.2, hw + FINE_LIP + 0.5, d) : smooth(hw + 2, hw + 6, d);
-        side.setHex(stage.def.winter ? COLORS.snowbank! : surface === 'snow' ? COLORS.snow! : stage.def.autumn ? AUTUMN_VERGE : VERGE).lerp(c.setHex(forest), bare);
+        side.setHex(stage.def.winter ? COLORS.snowbank! : surface === 'snow' ? COLORS.snow! : stage.def.autumn ? AUTUMN_VERGE : VERGE).lerp(floor(x, z, s, c), bare);
         if (area && area.lm.kind !== 'lake') side.lerp(c.setHex(areaColors[areaKey(area.lm)]!), area.t * smooth(hw + 3, hw + 7, d));
         c.copy(road).lerp(side, smooth(hw - 0.2, hw + 0.4, d)).multiplyScalar(0.93 + cellNoise(i, j) * 0.14);
         // The inside of the snowbank facing the road lies in blue shadow, as in low winter sunlight.
@@ -245,9 +253,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
   }
 
   yield GROUND;
-  for (const m of buildFineEdge(stage, keep, forest, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE)) group.add(m);
+  for (const m of buildFineEdge(stage, keep, floor, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE)) group.add(m);
   for (const m of buildTracks(stage, keep)) group.add(m);
-  group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, forest, keep));
+  group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, floor, keep));
 
   group.add(buildOuter(stage, minX, maxX, minZ, maxZ, forest, keep));
 
@@ -408,6 +416,40 @@ function areaKey(lm: Landmark): string {
   return isMeadow(lm) ? 'meadow' : lm.kind;
 }
 
+/** The forest floor's colour at (x, z), s m along the road (the corridor's, the fine edge's and the ring's ground). */
+type FloorColor = (x: number, z: number, s: number, out: THREE.Color) => THREE.Color;
+
+/**
+ * What the forest floor is made of at (x, z), s m along the road: the trees' shares above it from the forest data,
+ * and how far (0–1) it lies in a patch of clumps or of open ground, in patches of a few to fifteen metres.
+ */
+function floorAt(stage: Stage, x: number, z: number, s: number) {
+  const birch = stage.broadleafAt(x, z, s) ?? (stage.def.autumn ? DECIDUOUS : 0);
+  const pine = Math.min(1 - birch, stage.pineAt(x, z, s) ?? 0);
+  const g =
+    0.65 * Math.sin(x * 0.15 + Math.sin(z * 0.11) * 2) * Math.sin(z * 0.17 + Math.sin(x * 0.13) * 2) +
+    0.35 * Math.sin(x * 0.53 + Math.sin(z * 0.41) * 1.5) * Math.sin(z * 0.47 + Math.sin(x * 0.37) * 1.5);
+  return { birch, pine, spruce: 1 - birch - pine, clump: smooth(0, 0.3, g), open: smooth(-0.1, -0.4, g) };
+}
+
+const floorTones = [new THREE.Color(), new THREE.Color()];
+/** The floor's colour for `floorAt`: moss or litter under spruces, heather or lichen under pines, grass under birches, and the clumps over them. */
+function floorColor(stage: Stage, f: ReturnType<typeof floorAt>, out: THREE.Color): THREE.Color {
+  const P = stage.def.autumn ? AUTUMN_FLOOR : FLOOR;
+  const [a, b] = floorTones as [THREE.Color, THREE.Color];
+  out.setRGB(0, 0, 0);
+  const add = (from: number, to: number, t: number, clump: number, share: number) => {
+    a.setHex(from).lerp(b.setHex(to), t).lerp(b.setHex(clump), f.clump);
+    out.r += a.r * share;
+    out.g += a.g * share;
+    out.b += a.b * share;
+  };
+  add(P.moss, P.litter, f.open, P.blueberry, f.spruce);
+  add(P.heather, P.lichen, f.open, P.blueberry, f.pine);
+  add(P.grass, P.grass, 0, P.fern, f.birch);
+  return out;
+}
+
 /**
  * Tall uncut grass on the meadows, from the fence out to the corridor's edge (graphics only): tufts of blades leaning out from their
  * foot, straw-coloured with green patches, darker at the foot. The ground under them is the meadow colour beyond.
@@ -436,6 +478,7 @@ function buildMeadows(stage: Stage, keep: (s: number) => boolean): THREE.Instanc
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(up, 3));
+
 
   const straw = stage.def.autumn ? AUTUMN_STRAW : STRAW;
   const green = new THREE.Color(MEADOW_GREEN);
@@ -648,7 +691,7 @@ function buildOuter(stage: Stage, minX: number, maxX: number, minZ: number, maxZ
  * covers. Beyond the corridor the height continues from the corridor's edge: the bank slope levels
  * out and the hills go on, but lakes stay flat. Only quads reaching outside the corridor are kept.
  */
-function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number, forest: number, keep: (s: number) => boolean): THREE.Group {
+function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number, floor: FloorColor, keep: (s: number) => boolean): THREE.Group {
   const x0 = cx0 - RING;
   const z0 = cz0 - RING;
   const nx = Math.ceil((w + 2 * RING) / RING_STEP);
@@ -692,7 +735,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
       const z = z0 + j * RING_STEP;
       const { y, a, wooded: w } = heightOut(x, z, near[v]!, d);
       wooded[v] = w ? 1 : 0;
-      c.setHex(forest);
+      floor(x, z, near[v]!, c);
       if (!stage.def.winter && a && a.lm.kind !== 'lake') c.lerp(area.setHex((stage.def.autumn ? AUTUMN_AREA : AREA)[areaKey(a.lm)]!), a.t);
       positions.push(x, y, z);
       colors.push(c.r, c.g, c.b);
@@ -1013,7 +1056,7 @@ function curveAt(stage: Stage, s: number): number {
  * On the inside of a hairpin tighter than the band the rows end at the corner's centre, like a fan, instead of crossing,
  * and the grid under them fills what they miss.
  */
-function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: number, areaColors: Record<string, number>, verge: number): THREE.Mesh[] {
+function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorColor, areaColors: Record<string, number>, verge: number): THREE.Mesh[] {
   // Signed offsets across as [beyond the edge (m) or -1 on the road, fraction of the half width, side]: left ditch
   // (outside in), the road (edge to edge), right ditch (inside out).
   const beyond = FINE_BEYOND.slice(1);
@@ -1095,7 +1138,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, forest: numbe
           // The nearest road's surface (this one or a crossing road), and the ground beside it past the earth.
           c.setHex(COLORS[hit.surface]!).multiplyScalar(noise);
           colors.push(c.r, c.g, c.b);
-          c.setHex(forest);
+          floor(x, z, hit.s, c);
           if (winter) c.lerpColors(snow, c, smooth(hit.width / 2 + 2, hit.width / 2 + 6, hit.d));
           const area = winter ? null : stage.areaAt(hit.s, hit.side);
           if (area && area.lm.kind !== 'lake') c.lerp(new THREE.Color(areaColors[areaKey(area.lm)]!), area.t * smooth(row.hw + 3, row.hw + 7, row.hw + Math.max(b, 0)));
