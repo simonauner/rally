@@ -73,6 +73,13 @@ import { lite } from './quality';
 
 // Caches the hashed build assets across deploys (public/sw.js). Not in dev, where files have no hashes.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+// A deploy replaces the site, so a tab opened before it can't fetch a car model or stage ground that changed since: the
+// loading screen would hang. The new build has it. A minute between reloads, so a network that is down doesn't loop.
+addEventListener('vite:preloadError', () => {
+  if (Date.now() - Number(sessionStorage.getItem('chunkReloadAt')) < 60_000) return;
+  sessionStorage.setItem('chunkReloadAt', String(Date.now()));
+  location.reload();
+});
 
 const DT = 1 / 240;
 const CAMERAS = ['bakifrån nära', 'bakifrån långt', 'motorhuv', 'förarvy', 'uppifrån', 'sidovy (skador)'] as const;
