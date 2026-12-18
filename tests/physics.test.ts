@@ -934,17 +934,19 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
     // The two posts' distance stays as built while the barrier is whole.
     const [a, b] = own.filter((p) => p.color === 'post');
     const apart = Math.abs(a!.pos.distanceTo(b!.pos) - a!.home.pos.distanceTo(b!.home.pos));
+    // Broken in two or three pieces (which way they fly is random, so the posts can land as far apart as built).
+    const broken = barriers.groups[k]!.pieces.length >= 2;
     // Let the parts land: air drag and ground friction stop them within a few car lengths.
     for (let t = 0; t < 8; t += DT) barriers.update(car, DT);
     const spread = Math.max(...barriers.parts.map((p) => Math.hypot(p.pos.x - p.home.pos.x, p.pos.z - p.home.pos.z)));
     const settled = barriers.parts.every((p) => p.resting);
-    return { past, loss: 1 - after / before, flown, moved, apart, front: car.damage.front, spread, settled };
+    return { past, loss: 1 - after / before, flown, moved, apart, broken, front: car.damage.front, spread, settled };
   };
   const results = stage.barriers.map((_, k) => hit(k, 15));
   const slow = stage.barriers.map((_, k) => hit(k, 3));
   const ok =
-    results.every((x) => x.past && x.loss > 0.01 && x.loss < 0.15 && x.flown >= 4 && x.apart > 0.3 && x.front < 0.1 && x.spread < 25 && x.settled) &&
-    slow.every((x) => x.moved > 0.3 && x.apart < 0.01 && x.front === 0 && x.settled);
+    results.every((x) => x.past && x.loss > 0.01 && x.loss < 0.15 && x.flown >= 4 && x.broken && x.front < 0.1 && x.spread < 25 && x.settled) &&
+    slow.every((x) => x.moved > 0.3 && !x.broken && x.apart < 0.01 && x.front === 0 && x.settled);
   const r0 = results[0]!;
   check('stage: barriers give way to a hard hit only', ok, `${results.filter((x) => x.past).length}/${results.length} through, speed loss ${(r0.loss * 100).toFixed(1)} %, ${r0.flown} parts flown, furthest ${Math.max(...results.map((x) => x.spread)).toFixed(1)} m, front damage ${(r0.front * 100).toFixed(0)} % · at 3 m/s shoved ${Math.min(...slow.map((x) => x.moved)).toFixed(1)}–${Math.max(...slow.map((x) => x.moved)).toFixed(1)} m, posts ${Math.max(...slow.map((x) => x.apart)).toFixed(3)} m off`);
 }

@@ -1,7 +1,11 @@
 import { Quaternion, Vector3 } from 'three';
 import type { Car } from './car';
 import type { Stage } from './stage';
+import { rng } from './rng';
 import { TREE_TOP, type Trunk } from './world';
+
+/** How a hit throws the pieces: seeded, so a run (and a test) goes the same way every time. */
+const random = rng(7);
 
 /** A whole barrier: two wooden posts and boards (kg). Light compared with the car, but noticeable. */
 const MASS = 40;
@@ -126,8 +130,8 @@ const tmpN = new Vector3();
 /** A thrown part's start: the car's velocity scaled by k, some lift and a random spread and spin. */
 function thrown(v: Vector3, k: number, lift: number, spread: number, spin: number): Pick<Flying, 'vel' | 'spin' | 'resting'> {
   return {
-    vel: new Vector3(v.x * k + (Math.random() - 0.5) * spread, lift * (1 + Math.random()) + v.length() * 0.1, v.z * k + (Math.random() - 0.5) * spread),
-    spin: new Vector3((Math.random() - 0.5) * spin, (Math.random() - 0.5) * spin * 0.4, (Math.random() - 0.5) * spin),
+    vel: new Vector3(v.x * k + (random() - 0.5) * spread, lift * (1 + random()) + v.length() * 0.1, v.z * k + (random() - 0.5) * spread),
+    spin: new Vector3((random() - 0.5) * spin, (random() - 0.5) * spin * 0.4, (random() - 0.5) * spin),
     resting: false,
   };
 }
@@ -140,7 +144,7 @@ function thrown(v: Vector3, k: number, lift: number, spread: number, spin: numbe
 export class Barriers {
   readonly parts: BarrierPart[] = [];
   /** The parts in `parts` belonging to each barrier, and how it lies. */
-  private groups: BarrierGroup[] = [];
+  readonly groups: BarrierGroup[] = [];
   /** The knocked-over edge posts and fence parts in the order they fell. */
   readonly fallen: (Flying & { kind: FallenKind; id: number })[] = [];
   private poleDown: Uint8Array;
@@ -249,7 +253,7 @@ export class Barriers {
       size: new Vector3(POLE_RADIUS * 2, POLE_HEIGHT, POLE_RADIUS * 2),
       pos: new Vector3(pole.x, pole.y + POLE_HEIGHT / 2, pole.z),
       quat: new Quaternion(),
-      ...thrown(v, 1 + Math.random() * 0.6, 1, 2, 20),
+      ...thrown(v, 1 + random() * 0.6, 1, 2, 20),
     });
   }
 
@@ -281,7 +285,7 @@ export class Barriers {
         size: new Vector3(FENCE_POST.w, FENCE_POST.h, FENCE_POST.w),
         pos: foot.clone().setY(prop.y + FENCE_POST.h / 2),
         quat: yaw,
-        ...thrown(v, 0.6 + Math.random() * 0.4, 1, 2, 12),
+        ...thrown(v, 0.6 + random() * 0.4, 1, 2, 12),
       },
       {
         kind: 'fenceSlat',
@@ -289,7 +293,7 @@ export class Barriers {
         size: new Vector3(FENCE_SLAT.w, FENCE_SLAT.w, FENCE_SLAT.len),
         pos: new Vector3(0, FENCE_SLAT.w / 2, 0).applyQuaternion(slat).add(foot).setY(prop.y + FENCE_SLAT.y + FENCE_SLAT.w / 2),
         quat: slat,
-        ...thrown(v, 0.8 + Math.random() * 0.5, 1.5, 3, 10),
+        ...thrown(v, 0.8 + random() * 0.5, 1.5, 3, 10),
       },
     );
   }
@@ -384,7 +388,7 @@ export class Barriers {
     car.applyImpulse(tmpJ.copy(tmpN).multiplyScalar(-j), tmpR);
     this.dent(car, tmpR, tmpJ, BALE_SOFT);
     bale.vel.addScaledVector(tmpN, j / BALE_MASS);
-    bale.spin.y += (Math.random() - 0.5) * vRel * 0.3;
+    bale.spin.y += (random() - 0.5) * vRel * 0.3;
     bale.resting = false;
   }
 
@@ -513,7 +517,7 @@ export class Barriers {
     g.down = true;
     const whole = g.pieces[0]!;
     const v = this.hitCar(car, at, MASS);
-    const count = Math.random() < 0.5 ? 2 : 3;
+    const count = random() < 0.5 ? 2 : 3;
     const halfWidth = whole.size.x / 2;
     g.pieces = [];
     for (let k = 0; k < count; k++) {
@@ -526,7 +530,7 @@ export class Barriers {
         pos: mid.clone().applyQuaternion(whole.quat).add(whole.pos),
         quat: whole.quat.clone(),
         parts: parts.map(({ i, off }) => ({ i, off: off.clone().sub(mid) })),
-        ...thrown(v, 0.9 + Math.random() * 0.5, 1.5, 3, 10),
+        ...thrown(v, 0.9 + random() * 0.5, 1.5, 3, 10),
       };
       g.pieces.push(piece);
     }
