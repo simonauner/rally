@@ -4,7 +4,7 @@ import { abs, attribute, BRDF_Lambert, color, diffuseColor, faceDirection, float
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite } from '../quality';
 import { rng } from '../physics/rng';
-import { POLE_HEIGHT, POLE_RADIUS } from '../physics/barriers';
+import { POLE_HEIGHT, POLE_RADIUS, snapSpeed } from '../physics/barriers';
 import { poleColor } from './barriers';
 import { COLORS } from './terrain';
 import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, EDGE_SHADES, edgeLooks, leafyCrown, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
@@ -321,9 +321,11 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
 
   // Forest along the road (placed in the physics, where the trunks collide). Some of the trees are birches,
   // aspens and pines, as many as the forest data says: the same trunks in the physics, only drawn differently.
-  const all = stage.trunks.filter((t) => !t.hidden).map((t) => {
+  // `fall`: the index in stage.trunks of a young tree that can snap, else -1.
+  const all = stage.trunks.flatMap((t, i) => {
+    if (t.hidden) return [];
     const hit = stage.roadAt(t.x, t.z);
-    return { ...t, s: hit.s, room: hit.d - hit.width / 2 };
+    return [{ ...t, s: hit.s, room: hit.d - hit.width / 2, fall: snapSpeed(t) < Infinity ? i : -1 }];
   }).filter((t) => !parts || keep(t.s));
   const winter = !!stage.def.winter;
   const pick = rng(53);
@@ -347,7 +349,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][]): Generator
     });
     spruces.castShadow = true;
     // One at a time: any of these lists can be empty, and three.js logs an error for an add() of nothing.
-    for (const m of tiled(spruces)) group.add(m);
+    for (const m of fellable(tiled(spruces), some)) group.add(m);
   });
   const broadleaf = all.filter((_, i) => species[i] === 'birch');
   split(broadleaf).forEach((some, behind) => {
@@ -600,8 +602,20 @@ function treeKind(stage: Stage, x: number, z: number, s: number, u: number): Tre
   return u < birch ? 'birch' : u < birch + (stage.pineAt(x, z, s) ?? 0) ? 'pine' : 'spruce';
 }
 
+/** A tree along the road as drawn, and `fall`: its index in stage.trunks if it is a young one that can snap, else -1. */
+type Tree = { x: number; y: number; z: number; scale: number; tall?: number; fall: number };
+
+/** Names on each tile the young trees in it that can snap (`fallIds`, -1 for the rest), so buildBarriers can fell them. */
+function fellable(meshes: THREE.InstancedMesh[], trees: { fall: number }[]): THREE.InstancedMesh[] {
+  for (const m of meshes) {
+    m.userData.fallKind = 'tree';
+    m.userData.fallIds = (m.userData.source as number[]).map((n) => trees[n]!.fall);
+  }
+  return meshes;
+}
+
 /** Pines in the shape `geo`, as tall as the spruces around them. */
-function buildPines(trees: { x: number; y: number; z: number; scale: number; tall?: number }[], geo: THREE.BufferGeometry): THREE.Group {
+function buildPines(trees: Tree[], geo: THREE.BufferGeometry): THREE.Group {
   const group = new THREE.Group();
   const pines = new THREE.InstancedMesh(geo, treeMaterial(), trees.length);
   const mat = new THREE.Matrix4();
@@ -617,7 +631,7 @@ function buildPines(trees: { x: number; y: number; z: number; scale: number; tal
     pines.setMatrixAt(i, mat.compose(pos.set(t.x, t.y - 0.2, t.z), q, scale));
   });
   pines.castShadow = true;
-  group.add(...tiled(pines));
+  group.add(...fellable(tiled(pines), trees));
   return group;
 }
 
@@ -630,7 +644,7 @@ function leafColors(stage: Stage): number[] {
  * Birches and aspens: a slim white trunk and, by the road (`fine`), a forked crown of leafy clumps; behind them a rounded
  * crown of two lumps; or the `bare` boughs of winter. One colour per tree from `colors`.
  */
-function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number; tall?: number }[], colors: number[], bare: boolean, fine: boolean): THREE.Group {
+function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: boolean): THREE.Group {
   const group = new THREE.Group();
   // The leaves are white and take the tree's colour per instance; the trunk and boughs keep their own.
   const lumps = [new THREE.IcosahedronGeometry(1.5, 1).scale(1, 1.35, 1).translate(0, 5.2, 0), new THREE.IcosahedronGeometry(1.0, 1).translate(0.75, 4.2, 0.2)];
@@ -640,7 +654,7 @@ function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number;
   const broadleaf = new THREE.InstancedMesh(treeGeometry(parts), bare ? treeMaterial() : new TintMaterial(), trees.length);
   // The leafy crowns are their own meshes, one per stretch, not stretched upwards with the trunk, or their round
   // clumps would turn into tall ovals.
-  const crowns = leafy ? CROWN_STRETCHES.map(() => [] as { m: THREE.Matrix4; c: THREE.Color }[]) : null;
+  const crowns = leafy ? CROWN_STRETCHES.map(() => [] as { m: THREE.Matrix4; c: THREE.Color; fall: number }[]) : null;
   const mat = new THREE.Matrix4();
   const scale = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -662,10 +676,10 @@ function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number;
     // The nearest stretch, and what is left of the tree's own stretched upwards: a little at most.
     const stretch = scale.y / scale.x;
     const v = CROWN_STRETCHES.reduce((best, s, k) => (Math.abs(s - stretch) < Math.abs(CROWN_STRETCHES[best]! - stretch) ? k : best), 0);
-    crowns[v]!.push({ m: new THREE.Matrix4().compose(pos, q, scale.setY((scale.x * stretch) / CROWN_STRETCHES[v]!)), c: color.clone() });
+    crowns[v]!.push({ m: new THREE.Matrix4().compose(pos, q, scale.setY((scale.x * stretch) / CROWN_STRETCHES[v]!)), c: color.clone(), fall: t.fall });
   });
   broadleaf.castShadow = true;
-  group.add(...tiled(broadleaf));
+  group.add(...fellable(tiled(broadleaf), trees));
   crowns?.forEach((list, v) => {
     if (!list.length) return;
     const inst = new THREE.InstancedMesh(treeGeometry(leafyCrown(CROWN_STRETCHES[v]!)), new TintMaterial(), list.length);
@@ -674,7 +688,7 @@ function buildBroadleaf(trees: { x: number; y: number; z: number; scale: number;
       inst.setColorAt(i, c.c);
     });
     inst.castShadow = true;
-    group.add(...tiled(inst));
+    group.add(...fellable(tiled(inst), list));
   });
   return group;
 }

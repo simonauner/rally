@@ -24,7 +24,8 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
     return m;
   });
 
-  const instances = new Map<string, { mesh: THREE.InstancedMesh; n: number; matrix: THREE.Matrix4 }>();
+  // A tree may be in more than one mesh: a birch's trunk and its crown.
+  const instances = new Map<string, { mesh: THREE.InstancedMesh; n: number; matrix: THREE.Matrix4 }[]>();
   stageGroup.traverse((o) => {
     const ids = o.userData.fallIds as number[] | undefined;
     if (!ids) return;
@@ -33,17 +34,22 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
       if (id < 0) return;
       const matrix = new THREE.Matrix4();
       mesh.getMatrixAt(n, matrix);
-      instances.set(`${o.userData.fallKind}:${id}`, { mesh, n, matrix });
+      const key = `${o.userData.fallKind}:${id}`;
+      instances.set(key, [...(instances.get(key) ?? []), { mesh, n, matrix }]);
     });
   });
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const fallen: THREE.Mesh[] = [];
+  const fallen: THREE.Object3D[] = [];
   const setInstance = (key: string, matrix: THREE.Matrix4 | null) => {
-    const inst = instances.get(key);
-    if (!inst) return;
-    inst.mesh.setMatrixAt(inst.n, matrix ?? inst.matrix);
-    inst.mesh.instanceMatrix.needsUpdate = true;
+    for (const inst of instances.get(key) ?? []) {
+      inst.mesh.setMatrixAt(inst.n, matrix ?? inst.matrix);
+      inst.mesh.instanceMatrix.needsUpdate = true;
+    }
   };
+  const turn = new THREE.Matrix4();
+  const shift = new THREE.Matrix4();
+  const matrix = new THREE.Matrix4();
+  const color = new THREE.Color();
 
   const update = () => {
     barriers.parts.forEach((p, i) => {
@@ -64,8 +70,24 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
     for (let i = fallen.length; i < barriers.fallen.length; i++) {
       const f = barriers.fallen[i]!;
       const key = keyOf(i)!;
-      const inst = instances.get(key);
+      const all = instances.get(key);
+      const inst = all?.[0];
       setInstance(key, HIDDEN);
+      if (f.kind === 'tree') {
+        // A copy of each of its instances, in a mesh of one so it keeps its instance colour; turned about its foot below.
+        const tree = new THREE.Group();
+        for (const { mesh, n } of all ?? []) {
+          const one = new THREE.InstancedMesh(mesh.geometry, mesh.material, 1);
+          if (mesh.instanceColor) one.setColorAt(0, color.fromArray(mesh.instanceColor.array, n * 3));
+          one.castShadow = true;
+          one.frustumCulled = false;
+          tree.add(one);
+        }
+        tree.userData.key = key;
+        group.add(tree);
+        fallen.push(tree);
+        continue;
+      }
       // The fence parts' boxes have their foot at the origin, the physics turns them about the middle; the poles' and
       // bales' meshes are centred already.
       const boxed = !inst || f.kind === 'fencePost' || f.kind === 'fenceSlat';
@@ -77,6 +99,16 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
       fallen.push(m);
     }
     barriers.fallen.forEach((p, i) => {
+      if (p.kind === 'tree') {
+        // Its instance as it stood, turned about its foot.
+        turn.makeRotationFromQuaternion(p.quat).premultiply(shift.makeTranslation(p.pos.x, p.pos.y, p.pos.z)).multiply(shift.makeTranslation(-p.pos.x, -p.pos.y, -p.pos.z));
+        (instances.get(fallen[i]!.userData.key) ?? []).forEach((inst, k) => {
+          const one = fallen[i]!.children[k] as THREE.InstancedMesh;
+          one.setMatrixAt(0, matrix.multiplyMatrices(turn, inst.matrix));
+          one.instanceMatrix.needsUpdate = true;
+        });
+        return;
+      }
       fallen[i]!.position.copy(p.pos);
       fallen[i]!.quaternion.copy(p.quat);
     });

@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import type { Car } from './car';
 import type { Stage } from './stage';
+import { TREE_TOP, type Trunk } from './world';
 
 /** A whole barrier: two wooden posts and boards (kg). Light compared with the car, but noticeable. */
 const MASS = 40;
@@ -34,6 +35,21 @@ const FENCE_BREAK = 7;
 /** How far ahead of the body a fence post is checked, so it breaks before the collision bounces the car off it. */
 const FENCE_REACH = 0.4;
 /**
+ * Young trees, drawn with a stem thinner than SNAP_STEM (m across at the foot): it snaps when the car comes at it faster
+ * than `snapSpeed`, and the tree falls; slower, it holds like any trunk (collision.ts). Wood's bending strength grows
+ * with the cube of the stem, so the speed needed rises steeply: about 30 km/h at 15 cm, 65 km/h at 25 cm.
+ */
+const SNAP_STEM = 0.25;
+const SNAP_SPEED = 18;
+/** The drawn stem's width at the foot (m) per unit of the tree's scale (render/trees.ts). */
+const STEM = 0.36;
+/** What the car loses its speed to at SNAP_STEM (kg): breaking the stem and shoving the tree. As the strength, by the cube. */
+const SNAP_MASS = 400;
+/** How far a felled tree leans (rad) when it lies: its crown holds it up a little. */
+const FELLED = 1.45;
+/** The speed (m/s) at which the car snaps this trunk; Infinity for a tree too thick to give, a rock, a stump or a post. */
+export const snapSpeed = (t: Trunk) => (t.hidden || t.scale * STEM >= SNAP_STEM ? Infinity : SNAP_SPEED * ((t.scale * STEM) / SNAP_STEM) ** 1.5);
+/**
  * A round silage bale (stage props of kind 'bale'), lying on its side as drawn in landmarks.ts: heavy enough to dent
  * the car, light enough to be shoved away. Bales and the car bump each other with this restitution.
  */
@@ -59,10 +75,12 @@ interface BarrierPart {
 type Flying = Pick<BarrierPart, 'size' | 'pos' | 'quat' | 'vel' | 'spin' | 'resting'> & {
   /** Height of its centre above the ground when lying there, if not half its thinnest side (a bale on its round side). */
   rest?: number;
+  /** A felled tree, which turns about its foot (`pos`) instead of flying: about `axis`, `angle` so far at `rate` (rad/s). */
+  topple?: { axis: Vector3; angle: number; rate: number };
 };
 
-/** What a fallen part was: `id` is the index in stage.poles for a pole, in stage.props for the fence parts. */
-type FallenKind = 'pole' | 'fencePost' | 'fenceSlat' | 'bale';
+/** What a fallen part was: `id` is the index in stage.poles for a pole, in stage.trunks for a tree, in stage.props for the rest. */
+type FallenKind = 'pole' | 'fencePost' | 'fenceSlat' | 'bale' | 'tree';
 
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 const addToGrid = (grid: Map<number, number[]>, x: number, z: number, i: number) => {
@@ -107,6 +125,8 @@ export class Barriers {
   private poleGrid = new Map<number, number[]>();
   private fenceGrid = new Map<number, number[]>();
   private baleGrid = new Map<number, number[]>();
+  /** The trunks that can snap, by index in stage.trunks. */
+  private treeGrid = new Map<number, number[]>();
   /** The bales that have been touched, by index in stage.props; they are in `fallen` and move from there. */
   private bales = new Map<number, Flying & { kind: FallenKind; id: number }>();
 
@@ -115,6 +135,7 @@ export class Barriers {
     stage.poles.forEach((p, i) => addToGrid(this.poleGrid, p.x, p.z, i));
     stage.props.forEach((p, i) => p.kind === 'fence' && p.trunk && addToGrid(this.fenceGrid, p.x, p.z, i));
     stage.props.forEach((p, i) => p.kind === 'bale' && addToGrid(this.baleGrid, p.x, p.z, i));
+    stage.trunks.forEach((t, i) => snapSpeed(t) < Infinity && addToGrid(this.treeGrid, t.x, t.z, i));
     for (const r of stage.barriers) {
       const from = this.parts.length;
       const rot = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), r.yaw);
@@ -143,6 +164,7 @@ export class Barriers {
     for (const g of this.groups) g.down = false;
     this.poleDown.fill(0);
     for (const p of this.stage.props) if (p.trunk) p.trunk.broken = false;
+    for (const list of this.treeGrid.values()) for (const k of list) this.stage.trunks[k]!.broken = false;
     this.fallen.length = 0;
     this.bales.clear();
   }
@@ -179,6 +201,7 @@ export class Barriers {
         for (const k of this.poleGrid.get(cellKey(i, j)) ?? []) if (!this.poleDown[k]) this.hitPole(k, car);
         for (const k of this.fenceGrid.get(cellKey(i, j)) ?? []) this.hitFence(k, car);
         for (const k of this.baleGrid.get(cellKey(i, j)) ?? []) if (!this.bales.has(k)) this.bumpBale(k, car);
+        for (const k of this.treeGrid.get(cellKey(i, j)) ?? []) this.hitTree(k, car);
       }
     // The moving bales: against the car wherever they have got to, and against each other.
     for (const [k, bale] of this.bales) {
@@ -190,7 +213,7 @@ export class Barriers {
     }
 
     for (const p of this.parts) this.fly(p, dt);
-    for (const p of this.fallen) this.fly(p, dt);
+    for (const p of this.fallen) (p.topple ? this.fell(p, dt) : this.fly(p, dt));
   }
 
   /** Knocks the post over if it is inside the car's body box. */
@@ -253,6 +276,50 @@ export class Barriers {
         ...thrown(v, 0.8 + Math.random() * 0.5, 1.5, 3, 10),
       },
     );
+  }
+
+  /** Snaps a young tree if the car comes at it fast enough, just before the collision would bounce the car off it. */
+  private hitTree(k: number, car: Car) {
+    const t = this.stage.trunks[k]!;
+    if (t.broken) return;
+    const b = car.params.body;
+    // A tree up on a bank stands above a car in the cut below it.
+    if (car.pos.y + b.topY < t.y) return;
+    tmpV.set(t.x - car.pos.x, 0, t.z - car.pos.z).applyQuaternion(car.quatInv);
+    const reach = t.r + FENCE_REACH;
+    if (Math.abs(tmpV.x) > b.halfX + reach || Math.abs(tmpV.z - (b.centerZ ?? 0)) > b.halfZ + reach) return;
+    // The speed straight at the stem, from the car's middle: a car brushing past it with its side doesn't snap it.
+    tmpN.set(t.x - car.pos.x, 0, t.z - car.pos.z).normalize();
+    const at = car.vel.x * tmpN.x + car.vel.z * tmpN.z;
+    const need = snapSpeed(t);
+    if (at < need) return;
+    t.broken = true;
+    const stem = t.scale * STEM;
+    const v = this.hitCar(car, tmpP.set(t.x, car.pos.y, t.z), SNAP_MASS * (stem / SNAP_STEM) ** 3);
+    const height = (t.tall ?? t.scale) * TREE_TOP;
+    // It falls the way the car drives, pushed at bumper height and pulled down by its own weight.
+    const way = tmpC.set(v.x, 0, v.z).normalize();
+    this.fallen.push({
+      kind: 'tree',
+      id: k,
+      size: new Vector3(stem, height, stem),
+      pos: new Vector3(t.x, t.y, t.z),
+      quat: new Quaternion(),
+      vel: new Vector3(),
+      spin: new Vector3(),
+      resting: false,
+      topple: { axis: new Vector3().crossVectors(UP, way).normalize(), angle: 0, rate: (at * 0.5) / height },
+    });
+  }
+
+  /** One step of a felled tree falling over about its foot, as a rod: faster the further it leans. */
+  private fell(p: Flying, dt: number) {
+    const f = p.topple!;
+    if (p.resting) return;
+    f.rate += ((1.5 * GRAVITY) / p.size.y) * Math.sin(f.angle) * dt;
+    f.angle = Math.min(FELLED, f.angle + f.rate * dt);
+    if (f.angle === FELLED) p.resting = true;
+    p.quat.setFromAxisAngle(f.axis, f.angle);
   }
 
   /** The bale's centre: where it lies, or where it has been shoved to. */

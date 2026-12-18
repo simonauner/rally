@@ -1047,6 +1047,52 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('fence: glancing hit slides along', glance.speed > 14 && steep.speed < glance.speed * 0.6, `12°: ${glance.speed.toFixed(1)} m/s, damage ${(glance.damage * 100).toFixed(0)} % · 70°: ${steep.speed.toFixed(1)} m/s, damage ${(steep.damage * 100).toFixed(0)} %`);
 }
 
+// 8f. A young tree snaps when the car comes at it fast, and holds when it comes slowly; a grown one always holds.
+{
+  const hitTree = (scale: number, speed: number) => {
+    // A lone tree on the road, the car coming at it along the road.
+    const stage = new Stage(STAGE_SKOGSBERG);
+    withoutForest(stage);
+    const p = stage.poseAt(START_S + 30);
+    const t = { x: p.x, z: p.z, y: stage.heightAt(p.x, p.z), r: 0.33 * scale, scale };
+    stage.trunks.push(t);
+    const barriers = new Barriers(stage);
+    const fx = Math.sin(p.heading);
+    const fz = Math.cos(p.heading);
+    const car = makeCar(stage, 'gravel');
+    car.reset(t.x - fx * 10, t.z - fz * 10, p.heading, speed);
+    // The speed just before the snap, and a tenth of a second after it.
+    let before = 0;
+    let after = 0;
+    let snapped = -1;
+    run(car, 1.5, () => idle, (time) => {
+      barriers.update(car, DT);
+      if (!barriers.fallen.length) before = car.forwardSpeed;
+      else if (snapped < 0) snapped = time;
+      else if (!after && time > snapped + 0.1) after = car.forwardSpeed;
+    });
+    for (let s = 0; s < 4; s += DT) barriers.update(car, DT);
+    const past = (car.pos.x - t.x) * fx + (car.pos.z - t.z) * fz > 1;
+    const felled = barriers.fallen.length === 1 && barriers.fallen[0]!.resting;
+    return { past, felled, loss: after ? 1 - after / before : 1, damage: car.damage.front };
+  };
+  const young = hitTree(0.4, 15);
+  const slow = hitTree(0.4, 5);
+  const sapling = hitTree(0.6, 20);
+  const saplingSlow = hitTree(0.6, 12);
+  const grown = hitTree(1.2, 20);
+  const ok =
+    young.past && young.felled && young.loss < 0.1 && !slow.past && !slow.felled &&
+    sapling.past && sapling.felled && sapling.loss > young.loss && sapling.loss < 0.3 && !saplingSlow.past && !grown.past && !grown.felled;
+  const held = (x: { felled: boolean }) => (x.felled ? 'snapped' : 'held');
+  check(
+    'stage: young trees snap in a fast hit',
+    ok,
+    `14 cm at 54 km/h: ${held(young)}, speed loss ${(young.loss * 100).toFixed(0)} %, front damage ${(young.damage * 100).toFixed(0)} % · at 18 km/h: ${held(slow)} · ` +
+      `22 cm at 72 km/h: ${held(sapling)}, speed loss ${(sapling.loss * 100).toFixed(0)} %, front damage ${(sapling.damage * 100).toFixed(0)} % · at 43 km/h: ${held(saplingSlow)} · grown at 72 km/h: ${held(grown)}`,
+  );
+}
+
 // 8c. The trees stay put: the car stops against the trunk and takes damage, even when the trunk hits
 // between the collision points.
 {
