@@ -138,8 +138,11 @@ which way they face and how big they are. A part without buildings on the map ke
 crossing road ends, it also takes the road on the map that carries on from there, out to 300 m, straight on through
 junctions but not into driveways; the renderer draws these beyond the corridor's wall, so the crossing roads seem to
 go on. The turning places on the map (`highway=turning_circle` or `turning_loop`) that lie on the part's road become
-`turns`, where the game widens the road into a round pad. Each part's objects are placed by fitting `route.json` onto
-the part's road in `src/physics/real/`.
+`turns`, where the game widens the road into a round pad. Each crossing road (spur) gets the width and surface of
+the map road it runs along (`widths.py`), a paved one as wide as the laser scan's flat top plus 1 m where that is
+wider (`lidar.py`'s `road_width`, with the Lantmäteriet login as `lidar.py`), so a tarmac main road across a stage is
+drawn as one. Each part's objects
+are placed by fitting `route.json` onto the part's road in `src/physics/real/`.
 
 ```sh
 python3 -I tools/stages/roadside.py > src/physics/real/roadside.ts

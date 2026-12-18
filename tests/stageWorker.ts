@@ -108,7 +108,11 @@ function checkStage(def: StageDef): StageCheck[] {
     const [a, b] = sp.points as [{ x: number; z: number }, { x: number; z: number }];
     const mx = (a.x + b.x) / 2;
     const mz = (a.z + b.z) / 2;
-    return stage.surfaceAt(mx, mz) === sp.surface && stage.project(mx, mz).d > sp.width;
+    // Off the stage's road: a crossing road as wide as its map road can meet the stage at a sharp angle. (The hit is
+    // reused by surfaceAt, so it is read first.)
+    const hit = stage.project(mx, mz);
+    const off = hit.d > hit.width / 2;
+    return stage.surfaceAt(mx, mz) === sp.surface && off;
   });
   check(`${def.name}: crossing roads have their own surface`, sideRoads, `${def.spurs?.length ?? 0} roads`);
   // The real buildings stand off the road with their corners, and no tree grows inside one.

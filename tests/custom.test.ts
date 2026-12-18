@@ -4,7 +4,7 @@
 // beside it is read from a terrain model, packed as ground.py packs it, and stood on by the game. Also the
 // readers for the national rasters, on a small TIFF made here, and the terrain tile maths (src/mapData.ts).
 import { Vector3 } from 'three';
-import { centreLine, encodeForestRow, findRoute, forestPlaces, forestString, landmarksOf, profile, roadHeights, sharpAt, spursOf, widthsAndSurfaces, frame, type OsmElement, type OsmWay } from '../src/custom/build';
+import { centreLine, encodeForestRow, extendRoute, findRoute, pavedSpurWidth, forestPlaces, forestString, landmarksOf, profile, roadHeights, sharpAt, spursOf, widthsAndSurfaces, frame, type OsmElement, type OsmWay } from '../src/custom/build';
 import { sweref, unpredictFloat32, type RangeGet } from '../src/custom/geo';
 import { cellsAlong, groundLine, groundReads, pack, stageGround } from '../src/custom/ground';
 import { MAX_LENGTH, MIN_LENGTH, parseCustomStage, toStageDef, type CustomStage } from '../src/custom/protocol';
@@ -56,15 +56,25 @@ const startGrade = Math.max(...grades.slice(0, 3));
 check('the profile starts at 0 with the grade capped', ys[0] === 0 && Math.max(...grades) <= 0.121 && Number.isFinite(ys[5]!), `steepest ${(Math.max(...grades) * 100).toFixed(1)} %, the gap filled`);
 check('on snow the first 60 m are nearly flat', startGrade <= 0.051, `${(startGrade * 100).toFixed(1)} %`);
 
-const { widths, surfaces } = widthsAndSurfaces(sm, route.points[0]!, ways);
+const { widths, surfaces } = widthsAndSurfaces(sm, route, ways);
 const tarmacFrom = surfaces.indexOf('a') * 20;
 // The tertiary road starts at the track's 50th point, this far along the bends.
 const tertiaryAt = trackPts.slice(1, 50).reduce((a, p, i) => a + Math.hypot(...([0, 1] as const).map((k) => f.m(p)[k] - f.m(trackPts[i]!)[k])), 0);
 check('widths and surfaces from the road types', widths[10] === 6 && widths.at(-3) === 8 && Math.abs(tarmacFrom - tertiaryAt) < 60 && !surfaces.slice(0, tertiaryAt / 20 - 3).includes('a'), `track ${widths[10]} m, tertiary ${widths.at(-3)} m, tarmac from ${tarmacFrom} m, the road from ${tertiaryAt.toFixed(0)} m`);
 
 const spurs = spursOf(route, sm, ways);
-const spurLengths = spurs.map((sp) => sp.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - sp[i]![0], p[1] - sp[i]![1]), 0));
-check('the crossing track is two spurs of 80 m', spurs.length === 2 && spurLengths.every((l) => Math.abs(l - 80) < 1), `${spurs.length} spurs, ${spurLengths.map((l) => l.toFixed(0)).join(' and ')} m`);
+const spurLengths = spurs.map(({ points: sp }) => sp.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - sp[i]![0], p[1] - sp[i]![1]), 0));
+const atStart = spurs.filter((sp) => Math.hypot(...sp.points[0]!) < 1);
+check(
+  'the crossing track is two spurs of 80 m, and the main road at the start one of tarmac',
+  spurs.length === 3 &&
+    spurLengths.every((l) => Math.abs(l - 80) < 1) &&
+    atStart.length === 1 &&
+    atStart[0]!.surface === 'a' &&
+    atStart[0]!.width === 8 &&
+    spurs.every((sp) => sp === atStart[0] || (sp.surface === 'g' && sp.width === 6)),
+  `${spurs.length} spurs, ${spurLengths.map((l) => l.toFixed(0)).join(' and ')} m, ${spurs.map((sp) => `${sp.width} m ${sp.surface}`).join(', ')}`,
+);
 
 // A field on the left (west) from 200 to 500 m, a power line across at 2 km, two houses on the right at 2.7 km (one
 // alone is too short a stretch to count, as in landmarks.py).
@@ -101,7 +111,7 @@ check('mostly unknown forest is left out', forestString([Array(2 * n).fill([null
 // The houses beside it (roadside.py's rules): the two at 2.7 km, a barn 60 m west at 1 km, a house in the road at 2 km
 // (left out), a tilted L-shaped one as its smallest rectangle; and the crossing track carried on past its spurs.
 const gameRoad = sm.map(([e, nn]) => [-e, nn] as [number, number]);
-const gameSpurs = spurs.map((sp) => sp.map(([e, nn]) => [Math.round(-e), Math.round(nn)] as [number, number]));
+const gameSpurs = spurs.map((sp) => sp.points.map(([e, nn]) => [Math.round(-e), Math.round(nn)] as [number, number]));
 const box = (id: number, e: number, nn: number, w: number, d: number, building: string): OsmElement => ({
   type: 'way',
   id,
@@ -120,8 +130,8 @@ check(
 );
 check('a footprint as its smallest rectangle', Math.abs(lhl - 10) < 0.01 && Math.abs(lhd - 10) < 0.01 && Math.hypot(lx - 2, lz - 14) < 0.01, `half ${lhl.toFixed(2)} by ${lhd.toFixed(2)} m around (${lx.toFixed(1)}, ${lz.toFixed(1)})`);
 check(
-  'the crossing track carries on from both spur ends',
-  side.roads.length === 2 && roadEnds.every((p) => gameSpurs.some((sp) => Math.hypot(sp.at(-1)![0] - p[0]!, sp.at(-1)![1] - p[1]!) < 0.5)),
+  'the crossing track and the main road carry on from the spur ends',
+  side.roads.length === 3 && roadEnds.every((p) => gameSpurs.some((sp) => Math.hypot(sp.at(-1)![0] - p[0]!, sp.at(-1)![1] - p[1]!) < 0.5)),
   `${side.roads.length} roads, from ${roadEnds.map((p) => `(${p[0]}, ${p[1]})`).join(' and ')}`,
 );
 
@@ -135,7 +145,9 @@ const stage: CustomStage = {
   finish: route.points.at(-1)!,
   road: sm.map(([e, nn], i) => [Math.round(-e * 10) / 10, Math.round(nn * 10) / 10, Math.round(ys[i]! * 10) / 10, Math.max(widths[i]!, [i - 1, i, i + 1].some((j) => sharpAt(sm, j)) ? 8 : 6)]),
   surfaces,
-  spurs: spurs.map((sp) => sp.map(([e, nn]) => ({ x: Math.round(-e), z: Math.round(nn) }))),
+  spurs: spurs.map((sp) => sp.points.map(([e, nn]) => ({ x: Math.round(-e), z: Math.round(nn) }))),
+  spurWidths: spurs.map((sp) => sp.width),
+  spurSurfaces: spurs.map((sp) => sp.surface).join(''),
   landmarks: lm,
   lidar: false,
   houses: side.houses,
@@ -144,7 +156,7 @@ const stage: CustomStage = {
 const parsed = parseCustomStage(JSON.parse(JSON.stringify({ ...stage, extra: 'dropped' })));
 check('the server takes a built stage', !!parsed && !('extra' in parsed) && parsed.road.length === stage.road.length, `${stage.road.length} points, ${stage.spurs.length} spurs, ${stage.landmarks.length} landmarks`);
 const straight = (km: number) => Array.from({ length: Math.round((km * 1000) / 20) + 1 }, (_, i) => [0, i * 20, 0, 6] as [number, number, number, number]);
-const withRoad = (road: CustomStage['road']) => ({ ...stage, road, surfaces: 'g'.repeat(road.length), spurs: [], landmarks: [] });
+const withRoad = (road: CustomStage['road']) => ({ ...stage, road, surfaces: 'g'.repeat(road.length), spurs: [], spurWidths: [], spurSurfaces: '', landmarks: [] });
 check(
   `the server refuses stages under ${MIN_LENGTH / 1000} or over ${MAX_LENGTH / 1000} km`,
   !parseCustomStage(withRoad(straight(0.6))) && !parseCustomStage(withRoad(straight(10.5))) && !!parseCustomStage(withRoad(straight(1))) && !!parseCustomStage(withRoad(straight(9.9))),
@@ -159,8 +171,11 @@ check(
     !parseCustomStage({ ...stage, landmarks: [{ kind: 'volcano', side: 0, from: 1, to: 1 }] }) &&
     !parseCustomStage({ ...stage, houses: [0, 50, 0, 4, 3, 7] }) &&
     !parseCustomStage({ ...stage, houses: [0, 50, 0, 4, 3] }) &&
-    !parseCustomStage({ ...stage, roads: [[0, 1, 2]] }),
-  'a name with markup, points 40 m apart, an unknown surface, a cut forest row, an unknown landmark, a house of unknown kind or with a number missing, a road with half a point',
+    !parseCustomStage({ ...stage, roads: [[0, 1, 2]] }) &&
+    !parseCustomStage({ ...stage, spurWidths: [6] }) &&
+    !parseCustomStage({ ...stage, spurSurfaces: 'gax' }) &&
+    !parseCustomStage({ ...stage, runsOn: 'yes' }),
+  'a name with markup, points 40 m apart, an unknown surface, a cut forest row, an unknown landmark, a house of unknown kind or with a number missing, a road with half a point, a spur width or surface missing or unknown, a runout flag not true',
 );
 
 const def = toStageDef(parsed!, 'abcdefgh23');
@@ -168,8 +183,34 @@ const course = new Stage(def);
 check('the game builds it', def.id === 'abcdefgh23' && def.light === 'dusk' && course.surfaceAt(course.xs[100]!, course.zs[100]!) === 'gravel' && course.finish > 2800, `${(course.finish - START_S).toFixed(0)} m to the finish, ${def.points.at(-1)!.surface} at the end`);
 check(
   'with the real houses and onward roads',
-  def.houses?.length === 3 && def.houses.some((h) => h.kind === 'barn') && def.roads?.length === 2 && !!parseCustomStage({ ...stage, houses: undefined, roads: undefined }) && !toStageDef(parseCustomStage({ ...stage, houses: [], roads: [] })!, 'abcdefgh23').houses,
+  def.houses?.length === 3 && def.houses.some((h) => h.kind === 'barn') && def.roads?.length === 3 && !!parseCustomStage({ ...stage, houses: undefined, roads: undefined }) && !toStageDef(parseCustomStage({ ...stage, houses: [], roads: [] })!, 'abcdefgh23').houses,
   `${def.houses?.length} houses, ${def.roads?.length} roads; a stage without them is still taken, and gets made-up farms`,
+);
+
+const mainRoad = course.spurs.find((sp) => Math.hypot(sp.points[0]!.x, sp.points[0]!.z) < 1);
+const oldSpurs = toStageDef(parseCustomStage({ ...stage, spurWidths: undefined, spurSurfaces: undefined })!, 'abcdefgh23').spurs!;
+check(
+  'the main road at the start is 8 m of tarmac in the game; a stage saved without widths keeps 5 m of gravel',
+  mainRoad?.surface === 'asphalt' && mainRoad.width === 8 && oldSpurs.every((sp) => sp.surface === 'gravel' && sp.width === 5),
+  `${mainRoad?.width} m ${mainRoad?.surface}`,
+);
+// On the stage's own gravel 3 m from the start, nearer its middle than the main road's but within the main road: tarmac
+// where the main road runs on across the stage (its other half from the same junction), the stage's gravel where the
+// main road ends there. (roadAt's hit is reused by the next call, so each surface is read at once.)
+const k = stage.spurs.findIndex((sp) => Math.hypot(sp[0]!.x, sp[0]!.z) < 1);
+const through = new Stage(toStageDef(parseCustomStage({ ...stage, spurs: [...stage.spurs, stage.spurs[k]!.map(({ x, z }) => ({ x: -x, z: -z }))], spurWidths: [...stage.spurWidths!, 8], spurSurfaces: stage.spurSurfaces + 'a' })!, 'abcdefgh23'));
+const at = (c: Stage, i: number) => c.surfaceAt(c.xs[i]!, c.zs[i]!);
+const [in3, in12, side3] = [at(through, 3), at(through, 12), at(course, 3)];
+check('a tarmac main road runs on through the junction, the gravel stops at its edge; a side road stops at the gravel', in3 === 'asphalt' && in12 === 'gravel' && side3 === 'gravel', `across: ${in3} 3 m in, ${in12} 12 m in · ending there: ${side3} 3 m in`);
+// The road on past the finish: stored with the stage, it is the runout, with no straight added and the finish where it was.
+const runOn = straight(3.16);
+const onDef = toStageDef(parseCustomStage({ ...withRoad(runOn), runsOn: true })!, 'abcdefgh23');
+const offDef = toStageDef(parseCustomStage(withRoad(straight(3)))!, 'abcdefgh23');
+const [onCourse, offCourse] = [new Stage(onDef), new Stage(offDef)];
+check(
+  'a stage stored with its road on past the finish gets no made-up straight',
+  onDef.points.length === runOn.length && !onDef.straightRunout && Math.abs(onCourse.finish - offCourse.finish) < 1 && !!parseCustomStage({ ...withRoad(straight(10.1)), runsOn: true }),
+  `finish at ${onCourse.finish.toFixed(0)} m, as ${offCourse.finish.toFixed(0)} m without; ${onDef.points.length} points; 10.1 km of road with its runout taken`,
 );
 
 // A simple driver, as the stage tests', reaches the finish on the road.
@@ -213,6 +254,24 @@ const jSeg = (q: [number, number], a: [number, number], b: [number, number]) => 
 const jMiss = Math.min(...jLine.sm.slice(1).map((p, i) => jSeg(jNode, jLine.sm[i]!, p)));
 check('the stage turns at the junction itself', jMiss > 3 && jMiss < 5, `the centre line passes ${jMiss.toFixed(1)} m inside the junction (a 10 m arc: 4.1 m)`);
 const jSpurs = spursOf(jRoute, jLine.sm, jWays);
+// A paved crossing road's width from the scan: an 11 m flat top with a 2 % crossfall between ditches, on a hillside.
+const mainRoadGround = (E: number, N: number) => {
+  const d = Math.abs(N - 0.4);
+  return 50 + 0.03 * E + (d <= 5.5 ? 0.02 * (N - 0.4) : d <= 7.5 ? -0.8 : -0.3);
+};
+const scanned = pavedSpurWidth([[0, 0], [30, 2], [80, 2]], (e, n) => [1000 + e, 0 + n - 2 * (e > 30 ? 1 : e / 30)], mainRoadGround);
+const level = pavedSpurWidth([[0, 0], [80, 0]], (e, n) => [e, n], () => 50);
+check('a paved crossing road as wide as the scan has it, a road level with the fields not measured', scanned === 12 && level === null, `${scanned} m from an 11 m flat top, ${level} on level ground`);
+
+// A route ending at the junction carries on straight north; past that road's end there is no way on.
+const toJunction = findRoute(jWays, jll(0, -5), jll(0, 600));
+if (typeof toJunction === 'string') throw new Error(toJunction);
+const on = extendRoute(toJunction, jWays, 180);
+check(
+  'past the finish the route carries on the straightest way',
+  !!on && on.ways.slice(toJunction.ways.length).every((w) => w === 22) && on.length - toJunction.length >= 180 && !extendRoute(toJunction, jWays, 220),
+  `${on ? (on.length - toJunction.length).toFixed(0) : '-'} m on along way ${[...new Set(on?.ways.slice(toJunction.ways.length))].join(', ')}`,
+);
 const jRaw = jLine.sm.map(() => 0);
 const jStage: CustomStage = {
   ...stage,
@@ -220,7 +279,9 @@ const jStage: CustomStage = {
   finish: jRoute.points.at(-1)!,
   road: jLine.sm.map(([e, nn], i) => [Math.round(-e * 10) / 10, Math.round(nn * 10) / 10, profile(jRaw, jLine.sm, false)[i]!, [i - 1, i, i + 1].some((j) => sharpAt(jLine.sm, j)) ? 8 : 6]),
   surfaces: 'g'.repeat(jLine.sm.length),
-  spurs: jSpurs.map((sp) => sp.map(([e, nn]) => ({ x: Math.round(-e), z: Math.round(nn) }))),
+  spurs: jSpurs.map((sp) => sp.points.map(([e, nn]) => ({ x: Math.round(-e), z: Math.round(nn) }))),
+  spurWidths: undefined,
+  spurSurfaces: undefined,
   landmarks: [],
   houses: undefined,
   roads: undefined,

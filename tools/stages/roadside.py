@@ -13,6 +13,10 @@ origin differs.
   straight on through junctions but not into driveways. Only drawn: they lie beyond the corridor's wall.
 - turns: the turning places (highway=turning_circle or turning_loop) on the part's road, moved onto its centre line;
   the game widens the road into a round gravel pad there.
+- spurWidths, spurSurfaces: each crossing road's width and surface ('a' asphalt, 'g' gravel) from the map road it
+  follows: the surface by widths.py's rules, the width its type's there, or for a paved road wider as the laser
+  scan measures it (a 13 m main road with its wide shoulders is drawn as one). Reads the scan as lidar.py does (its login for blocks
+  not kept yet).
 """
 import json, math, os, re, sys
 import xml.etree.ElementTree as ET
@@ -21,6 +25,31 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from landmarks import STAGES
 from osm import GEO, elements, route_box
+from widths import WIDTH, surface_letter
+from lidar import FLAT_MAX, road_width, sweref
+
+# The game's roads are about this much wider than the flat top the laser scan measures (widths.py: forest tracks
+# measure about 5 m and are 6 m in the game).
+WIDER = 1
+
+
+def spur_width(sp, back):
+    """The flat top's width (m) of the road a spur follows, the median over cross-sections every 5 m from 20 m out to its
+    end, or None where fewer than 5 find a road or it lies level with the ground beside it."""
+    ws = []
+    for a, b in zip(sp, sp[1:]):
+        L = math.hypot(b[0] - a[0], b[1] - a[1])
+        if L < 1: continue
+        for k in range(int(L // 5) + 1):
+            x, z = a[0] + (b[0] - a[0]) * k * 5 / L, a[1] + (b[1] - a[1]) * k * 5 / L
+            if math.hypot(x - sp[0][0], z - sp[0][1]) < 20: continue
+            (E0, N0), (E1, N1) = sweref(*back(x, z)), sweref(*back(x + (b[0] - a[0]) / L, z + (b[1] - a[1]) / L))
+            ux, uy = E1 - E0, N1 - N0; n = math.hypot(ux, uy) or 1
+            w = road_width(E0, N0, -uy / n, ux / n)
+            if w is not None: ws.append(w)
+    if len(ws) < 5: return None
+    w = sorted(ws)[len(ws) // 2]
+    return w if w <= FLAT_MAX else None
 
 REAL = os.path.join(HERE, '../../src/physics/real')
 # Buildings out to this far from the stage (m), a little short of where the fog closes in.
@@ -304,8 +333,32 @@ def stage(name, parts_by_name):
             if t.get('highway') not in TURNS: continue
             d, k = roadN(*G(g[0]), 20)
             if d < 8: turns.append(roadN.pts[k])
-        f['report'](f'{len(houses)} houses {len(roads)} roads {len(turns)} turns')
-        out[pn] = (houses, roads, turns)
+        # Each spur's road on the map: the one that runs nearest along it, past the stage's own road at its start.
+        kinds, mapped = [], []
+        if spurs:
+            for t, g in ways:
+                kind = t.get('highway', '').replace('_link', '')
+                if kind not in WIDTH or len(g) < 2: continue
+                pts = [G(ll) for ll in g]
+                if inbox(pts): mapped.append((t, kind, pts, (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)), []))
+        for sp in spurs:
+            probe = [q for q in densify(sp, 5) if math.hypot(q[0] - sp[0][0], q[1] - sp[0][1]) >= 20]
+            best = (10.0, (5, 'g'))  # within the fit's error, which can reach some metres out where it is worst
+            x0, z0 = sp[0]
+            for t, kind, pts, (bx0, bz0, bx1, bz1), cache in mapped:
+                if not (bx0 - 100 <= x0 <= bx1 + 100 and bz0 - 100 <= z0 <= bz1 + 100): continue
+                if not cache: cache.append(Near(densify(pts, 2)))
+                line = cache[0]
+                # The median, so a stretch where the map has moved the road since the spur was cut doesn't count.
+                d = sorted(min(line(x, z, 20)[0], 99) for x, z in probe)[len(probe) // 2]
+                if d < best[0]: best = (d, (WIDTH[kind], surface_letter(t, kind)))
+            # Only a paved road: a forest track often lies level with the forest floor, where no edge shows in the scan.
+            if best[0] < 10 and best[1][1] == 'a':
+                w = spur_width(sp, f['back'])
+                if w is not None: best = (best[0], (max(best[1][0], w + WIDER), best[1][1]))
+            kinds.append(best[1])
+        f['report'](f'{len(houses)} houses {len(roads)} roads {len(turns)} turns, spurs {" ".join(f"{w}{a}" for w, a in kinds)}')
+        out[pn] = (houses, roads, turns, kinds)
     return out
 
 
@@ -321,16 +374,20 @@ if __name__ == '__main__':
  * houses: x, z, yaw, half length, half depth, kind (0 house, 1 barn, 2 shed): six numbers per building.
  * roads: x, z, x, z, ... from a crossing road's end outwards, per road.
  * turns: x, z of each turning place on the road, where it widens into a round pad (stage.ts, TURN_R).
+ * spurWidths, spurSurfaces: each crossing road's width (m) and surface (a asphalt, g gravel), in the part's spurs' order.
  *
  * Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
  */
 
-export const ROADSIDE: Record<string, { houses: number[]; roads: number[][]; turns?: number[] }> = {''')
-    for pn, (houses, roads, turns) in all_.items():
+export const ROADSIDE: Record<string, { houses: number[]; roads: number[][]; turns?: number[]; spurWidths?: number[]; spurSurfaces?: string }> = {''')
+    for pn, (houses, roads, turns, kinds) in all_.items():
         print(f"  '{pn}': {{")
         # yaw as in Prop: the long side along local x, turned by yaw about +y, i.e. x -> (cos yaw, -sin yaw).
         print('    houses: [' + ', '.join(f'{num(x)}, {num(z)}, {math.atan2(-math.sin(d), math.cos(d)):.3f}, {num(hl)}, {num(hd)}, {k}' for x, z, d, hl, hd, k in houses) + '],')
         print('    roads: [' + ', '.join('[' + ', '.join(f'{num(x)}, {num(z)}' for x, z in r) + ']' for r in roads) + '],')
         if turns: print('    turns: [' + ', '.join(f'{num(x)}, {num(z)}' for x, z in turns) + '],')
+        if kinds:
+            print('    spurWidths: [' + ', '.join(str(w) for w, _ in kinds) + '],')
+            print(f"    spurSurfaces: '{''.join(a for _, a in kinds)}',")
         print('  },')
     print('};')

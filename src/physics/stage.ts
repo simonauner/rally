@@ -379,6 +379,11 @@ export class Stage extends World {
   readonly spurs: Spur[];
   /** Each spur's bounding box [min x, max x, min z, max z], so withSpurs only looks along the ones nearby. */
   private readonly spurBoxes: [number, number, number, number][];
+  /**
+   * Per spur, whether it is a tarmac road running on across the stage (its other half starts at the same junction): it
+   * takes the junction over from the stage's road, where a side road ending at the stage stops at its edge.
+   */
+  readonly spurThrough: boolean[];
   /** Open ground around each real building (x, z, radius): no forest. In cells of CLEAR_CELL m. */
   private clearings = new Map<number, { x: number; z: number; r: number }[]>();
   /** The real ground's height at (x, z), `d` m from the road, or null where the stage has none. */
@@ -508,6 +513,7 @@ export class Stage extends World {
       const on = { x: this.xs[i]! + (this.xs[i + 1]! - this.xs[i]!) * t, z: this.zs[i]! + (this.zs[i + 1]! - this.zs[i]!) * t };
       return { ...sp, points: [on, ...sp.points] };
     });
+    this.spurThrough = this.spurs.map((sp) => sp.surface === 'asphalt' && this.spurs.some((o) => o !== sp && o.surface === 'asphalt' && Math.hypot(o.points[0]!.x - sp.points[0]!.x, o.points[0]!.z - sp.points[0]!.z) < 1));
     this.spurBoxes = this.spurs.map(({ points }) => {
       const xs = points.map((p) => p.x);
       const zs = points.map((p) => p.z);
@@ -1037,13 +1043,20 @@ export class Stage extends World {
     return this.withSpurs(this.project(x, z, maxD), x, z);
   }
 
-  /** Replaces the hit from `project` with a crossing road if one is closer than the stage. */
-  withSpurs(h: StageHit, x: number, z: number): StageHit {
+  /**
+   * Replaces the hit from `project` with a crossing road if one is closer than the stage. Within a tarmac road's width
+   * the tarmac wins, however near the other road's middle: a gravel road ends at a paved one's edge, not across it.
+   */
+  withSpurs(h: StageHit, x: number, z: number, withPaved = true): StageHit {
+    let paved = h.surface === 'asphalt' && h.d <= h.width / 2;
     // An index loop, since this runs some 75 times per physics step: entries() costs as much as the boxes save.
     for (let k = 0; k < this.spurs.length; k++) {
       const box = this.spurBoxes[k]!;
-      if (x < box[0] - h.d || x > box[1] + h.d || z < box[2] - h.d || z > box[3] + h.d) continue;
       const sp = this.spurs[k]!;
+      if (!withPaved && sp.surface === 'asphalt') continue;
+      const over = this.spurThrough[k]!;
+      const m = over && !paved ? Math.max(h.d, sp.width / 2) : h.d;
+      if (x < box[0] - m || x > box[1] + m || z < box[2] - m || z > box[3] + m) continue;
       const p = sp.points;
       for (let i = 0; i + 1 < p.length; i++) {
         const ax = p[i]!.x;
@@ -1052,10 +1065,12 @@ export class Stage extends World {
         const ez = p[i + 1]!.z - az;
         const t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)));
         const d = Math.hypot(ax + ex * t - x, az + ez * t - z);
-        if (d < h.d) {
+        const onPaved = over && d <= sp.width / 2;
+        if (onPaved ? !paved || d < h.d : !paved && d < h.d) {
           h.d = d;
           h.width = sp.width;
           h.surface = sp.surface;
+          paved = onPaved;
         }
       }
     }
@@ -1402,7 +1417,7 @@ export class Stage extends World {
 }
 
 /** Extra straight after the real road ends (m): on snow and gravel more than 80 m is needed to stop. */
-const RUNOUT_EXTRA = 160;
+export const RUNOUT_EXTRA = 160;
 
 /** The run-off after the finish of a real stage (m), StageDef.runout. */
 export const REAL_RUNOUT = FINISH_MARGIN + RUNOUT_EXTRA;
@@ -1475,6 +1490,14 @@ function runOnto(road: Road, path: Road): Road | null {
   return extra.length === RUNOUT_EXTRA / 20 ? [...road, ...extra] : null;
 }
 
+/** A part's crossing roads, as wide and paved as the map roads they follow (roadside.ts); under snow snow. */
+const partSpurs = (part: RealStagePart, surface: 'snow' | 'gravel'): Spur[] =>
+  part.spurs.map((points, i) => ({
+    points,
+    width: ROADSIDE[part.name]?.spurWidths?.[i] ?? 5,
+    surface: surface === 'gravel' && ROADSIDE[part.name]?.spurSurfaces?.[i] === 'a' ? 'asphalt' : surface,
+  }));
+
 /** Each real stage part (realStages) and the part before it, for its reversed stage's runout. */
 const NEIGHBOURS = new WeakMap<StageDef, { part: RealStagePart; before?: RealStagePart }>();
 
@@ -1530,7 +1553,7 @@ function realStages(
       ...(light[i] ? { light: light[i] } : {}),
       credit: `${source}, del ${i + 1} av ${parts.length} · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${FOREST[part.name] ? FOREST_CREDIT : ''}`,
       points: (onward ?? withRunout(a)).map(([x, z, y, width = 6]) => ({ x, z, y, width, surface })),
-      spurs: part.spurs.map((points) => ({ points, width: 5, surface })),
+      spurs: partSpurs(part, surface),
       runout: FINISH_MARGIN + RUNOUT_EXTRA,
       ...(onward ? {} : { straightRunout: true }),
       ...(LANDMARKS[part.name] ? { landmarks: LANDMARKS[part.name] } : {}),
@@ -1764,7 +1787,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
   const road: RealStagePart['road'] = [];
   // Asphalt under snow is snow too.
   const paved: boolean[] = [];
-  const spurs: { x: number; z: number }[][] = [];
+  const spurs: Spur[] = [];
   const landmarks: Landmark[] = [];
   const real: House[] = [];
   const hazards: Hazard[] = [];
@@ -1782,10 +1805,10 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     for (let j = 1; j <= Math.min(k, a.length - 1); j++) along += Math.hypot(a[j]![0] - a[j - 1]![0], a[j]![1] - a[j - 1]![1]);
     road.push(...a.slice(0, k).map(([x, z, y, w = 6]) => [x + ox, z + oz, y + oy, w] as [number, number, number, number]));
     paved.push(...a.slice(0, k).map((_, j) => !winter && part.surfaces?.[j] === 'a'));
-    for (const sp of part.spurs) {
-      const moved = sp.map((p) => ({ x: p.x + ox, z: p.z + oz }));
+    for (const sp of partSpurs(part, surface)) {
+      const moved = sp.points.map((p) => ({ x: p.x + ox, z: p.z + oz }));
       // The same junction is in both parts where they overlap.
-      if (!spurs.some((s) => Math.hypot(s[0]!.x - moved[0]!.x, s[0]!.z - moved[0]!.z) < 10)) spurs.push(moved);
+      if (!spurs.some((s) => Math.hypot(s.points[0]!.x - moved[0]!.x, s.points[0]!.z - moved[0]!.z) < 10)) spurs.push({ ...sp, points: moved });
     }
     real.push(...houses(ROADSIDE[part.name]?.houses, ox, oz, real));
     // The same obstacle can be drawn in both parts where they overlap.
@@ -1813,7 +1836,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     ...(winter ? { winter } : {}),
     credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${forest ? FOREST_CREDIT : ''}`,
     points: withRunout(road).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: paved[Math.min(i, paved.length - 1)] ? ('asphalt' as const) : surface })),
-    spurs: spurs.map((points) => ({ points, width: 5, surface })),
+    spurs,
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
     straightRunout: true,
     landmarks,

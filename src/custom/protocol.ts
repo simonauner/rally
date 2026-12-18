@@ -6,7 +6,7 @@
 import { wellPacked } from '../physics/ground';
 import { FOREST_OFFSETS } from '../physics/real/forest';
 import type { GroundData, GroundPacked } from '../physics/real/ground';
-import { FOREST_CREDIT, houses as decodeHouses, REAL_RUNOUT, roads as decodeRoads, withRunout, type Landmark, type Light, type StageDef } from '../physics/stage';
+import { FOREST_CREDIT, houses as decodeHouses, REAL_RUNOUT, roads as decodeRoads, RUNOUT_EXTRA, withRunout, type Landmark, type Light, type StageDef } from '../physics/stage';
 import type { SurfaceId } from '../physics/surfaces';
 import type { LatLon } from './geo';
 
@@ -25,8 +25,13 @@ export interface CustomStage {
   road: [number, number, number, number][];
   /** One letter per road point: a tarmac, g gravel (snow in winter). */
   surfaces: string;
+  /** The road's last RUNOUT_EXTRA m are the map's road on past the finish; without it the game adds a made-up straight. */
+  runsOn?: true;
   /** Crossing roads, 80 m each, in the road's frame. */
   spurs: { x: number; z: number }[][];
+  /** Each crossing road's width (m) and surface letter, as the road's; without them 5 m of gravel. */
+  spurWidths?: number[];
+  spurSurfaces?: string;
   landmarks: Landmark[];
   /** The forest along the road in real/forest.ts's format, or absent outside the forest data. */
   forest?: string;
@@ -52,8 +57,9 @@ export interface OwnStageSummary {
   created: number;
 }
 
-/** The road's length along its points (m). */
-export const roadLength = (road: unknown[][]) => road.slice(1).reduce<number>((a, p, i) => a + Math.hypot((p[0] as number) - (road[i]![0] as number), (p[1] as number) - (road[i]![1] as number)), 0);
+/** The stage's length (m) along its road, without the map's road on past the finish. */
+export const stageLength = ({ road, runsOn }: { road: unknown[][]; runsOn?: unknown }) =>
+  road.slice(1).reduce<number>((a, p, i) => a + Math.hypot((p[0] as number) - (road[i]![0] as number), (p[1] as number) - (road[i]![1] as number)), 0) - (runsOn === true ? RUNOUT_EXTRA : 0);
 
 /** A stage's id on the server. */
 const STAGE_ID = /^[a-z2-9]{10}$/;
@@ -111,17 +117,17 @@ export function parseCustomStage(input: unknown): CustomStage | null {
   const road = s.road;
   if (!Array.isArray(road) || road.length < 2 || road.length > MAX_POINTS) return null;
   if (!road.every((p) => Array.isArray(p) && p.length === 4 && num(p[0], -40000, 40000) && num(p[1], -40000, 40000) && num(p[2], -2000, 2000) && num(p[3], 3, 14))) return null;
-  let length = 0;
-  for (let i = 1; i < road.length; i++) {
-    const d = Math.hypot(road[i][0] - road[i - 1][0], road[i][1] - road[i - 1][1]);
-    if (d > MAX_SPACING) return null;
-    length += d;
-  }
+  if (s.runsOn !== undefined && s.runsOn !== true) return null;
+  for (let i = 1; i < road.length; i++) if (Math.hypot(road[i][0] - road[i - 1][0], road[i][1] - road[i - 1][1]) > MAX_SPACING) return null;
+  const length = stageLength({ road, runsOn: s.runsOn });
   // The centre line ends up to one step short of the route, and the easing shortens it a little.
   if (length < MIN_LENGTH - 60 || length > MAX_LENGTH) return null;
   if (typeof s.surfaces !== 'string' || s.surfaces.length !== road.length || !/^[ag]*$/.test(s.surfaces)) return null;
   const spurs = s.spurs;
   if (!Array.isArray(spurs) || spurs.length > MAX_SPURS || !spurs.every((sp) => Array.isArray(sp) && sp.length >= 2 && sp.length <= 40 && sp.every(xz))) return null;
+  const { spurWidths, spurSurfaces } = s;
+  if (spurWidths !== undefined && !(Array.isArray(spurWidths) && spurWidths.length === spurs.length && spurWidths.every((w) => num(w, 3, 20)))) return null;
+  if (spurSurfaces !== undefined && !(typeof spurSurfaces === 'string' && spurSurfaces.length === spurs.length && /^[ag]*$/.test(spurSurfaces))) return null;
   const landmarks = s.landmarks;
   if (
     !Array.isArray(landmarks) ||
@@ -154,7 +160,10 @@ export function parseCustomStage(input: unknown): CustomStage | null {
     finish: { lat: s.finish.lat, lon: s.finish.lon },
     road: road.map((p) => [p[0], p[1], p[2], p[3]] as [number, number, number, number]),
     surfaces: s.surfaces,
+    ...(s.runsOn ? { runsOn: true as const } : {}),
     spurs: spurs.map((sp: { x: number; z: number }[]) => sp.map((p) => ({ x: p.x, z: p.z }))),
+    ...(spurWidths ? { spurWidths: [...(spurWidths as number[])] } : {}),
+    ...(spurSurfaces ? { spurSurfaces } : {}),
     landmarks: landmarks.map((l: Landmark) => ({ kind: l.kind, side: l.side, from: l.from, to: l.to })),
     ...(s.forest ? { forest: s.forest } : {}),
     lidar: s.lidar,
@@ -176,14 +185,14 @@ export function toStageDef(c: CustomStage, id: string): StageDef {
     ...(c.season === 'winter' ? { winter: true } : c.season === 'autumn' ? { autumn: true } : {}),
     ...(c.light !== 'day' ? { light: c.light } : {}),
     credit: `egen sträcka · kartdata © OpenStreetMap contributors (ODbL) · ${elevation}${c.forest ? FOREST_CREDIT : ''}`,
-    points: withRunout(c.road).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: surfaceAt(i) })),
-    spurs: c.spurs.map((points) => ({ points, width: 5, surface: c.season === 'winter' ? 'snow' : 'gravel' })),
+    points: (c.runsOn ? c.road : withRunout(c.road)).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: surfaceAt(i) })),
+    spurs: c.spurs.map((points, i) => ({ points, width: c.spurWidths?.[i] ?? 5, surface: c.season === 'winter' ? 'snow' : c.spurSurfaces?.[i] === 'a' ? 'asphalt' : 'gravel' })),
     runout: REAL_RUNOUT,
     landmarks: c.landmarks,
     ...(c.forest ? { forest: c.forest } : {}),
     ...(c.houses?.length ? { houses: decodeHouses(c.houses) } : {}),
     ...(c.roads?.length ? { roads: decodeRoads(c.roads) } : {}),
     // Past the finish the made-up straight follows the ground's rise and fall, as the real stages' last parts.
-    ...(c.ground ? { ground: [{ part: `egen ${id}`, x: 0, y: 0, z: 0, data: c.ground }], straightRunout: true } : {}),
+    ...(c.ground ? { ground: [{ part: `egen ${id}`, x: 0, y: 0, z: 0, data: c.ground }], ...(c.runsOn ? {} : { straightRunout: true }) } : {}),
   };
 }

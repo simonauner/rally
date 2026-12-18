@@ -68,12 +68,8 @@ export interface Route {
   length: number;
 }
 
-/**
- * The route from `start` to `finish` over the roads, preferring the small gravel roads a rally would drive.
- * A string says why there is none: 'no-road-start', 'no-road-finish' or 'no-route'.
- */
-export function findRoute(ways: OsmWay[], start: LatLon, finish: LatLon): Route | 'no-road-start' | 'no-road-finish' | 'no-route' {
-  const f = frame(start);
+/** The roads a route may follow as a graph: each node's position, and the stretches from it to its neighbours. */
+function graph(ways: OsmWay[], f: ReturnType<typeof frame>) {
   const pos = new Map<number, LatLon>();
   const adj = new Map<number, { to: number; cost: number; way: number; length: number }[]>();
   for (const w of ways) {
@@ -90,6 +86,16 @@ export function findRoute(ways: OsmWay[], start: LatLon, finish: LatLon): Route 
       }
     }
   }
+  return { pos, adj };
+}
+
+/**
+ * The route from `start` to `finish` over the roads, preferring the small gravel roads a rally would drive.
+ * A string says why there is none: 'no-road-start', 'no-road-finish' or 'no-route'.
+ */
+export function findRoute(ways: OsmWay[], start: LatLon, finish: LatLon): Route | 'no-road-start' | 'no-road-finish' | 'no-route' {
+  const f = frame(start);
+  const { pos, adj } = graph(ways, f);
   const nearest = (p: LatLon) => {
     const [px, pz] = f.m(p);
     let best: [number, number] | null = null;
@@ -158,6 +164,44 @@ export function findRoute(ways: OsmWay[], start: LatLon, finish: LatLon): Route 
   nodes.reverse();
   wayIds.reverse();
   return { points: nodes.map((id) => pos.get(id)!), nodes, ways: wayIds, length };
+}
+
+/** The sharpest turn (rad) a road past the finish may take off the stage's way in: any more and it is no way on. */
+const ONWARD_TURN = 2.2;
+
+/**
+ * `route` carried on `metres` past its finish along the roads, the straightest way on at each node, as the road a car
+ * stops on; null where the roads end first or only turn back.
+ */
+export function extendRoute(route: Route, ways: OsmWay[], metres: number): Route | null {
+  const f = frame(route.points[0]!);
+  const { pos, adj } = graph(ways, f);
+  const nodes = [...route.nodes], wayIds = [...route.ways], points = [...route.points];
+  const seen = new Set(nodes);
+  let added = 0;
+  while (added < metres) {
+    const here = f.m(points.at(-1)!);
+    // The way in, from at least 10 m back, so a short stretch between close nodes doesn't set it.
+    let k = points.length - 2;
+    while (k > 0 && Math.hypot(...f.m(points[k]!).map((v, i) => v - here[i]!)) < 10) k--;
+    const back = f.m(points[k]!);
+    const heading = Math.atan2(here[1] - back[1], here[0] - back[0]);
+    let best: { to: number; way: number; length: number } | null = null, bestTurn = ONWARD_TURN;
+    for (const e of adj.get(nodes.at(-1)!) ?? []) {
+      if (seen.has(e.to)) continue;
+      const [x, z] = f.m(pos.get(e.to)!);
+      const h = Math.atan2(z - here[1], x - here[0]);
+      const turn = Math.abs(Math.atan2(Math.sin(h - heading), Math.cos(h - heading)));
+      if (turn < bestTurn) [best, bestTurn] = [e, turn];
+    }
+    if (!best) return null;
+    nodes.push(best.to);
+    seen.add(best.to);
+    wayIds.push(best.way);
+    points.push(pos.get(best.to)!);
+    added += best.length;
+  }
+  return { points, nodes, ways: wayIds, length: route.length + added };
 }
 
 /** Distance from q to segment AB. */
@@ -334,48 +378,34 @@ function surfaceLetter(tags: Record<string, string> | undefined): 'a' | 'g' {
 }
 
 /**
- * The width and surface at each centre line point from the nearest OSM road within 8 m: the most common within two
- * points either side, so a crossing road doesn't change one point; ties go to the narrower and to gravel.
+ * The width and surface at each centre line point from the way the route follows there: of the stretch from that
+ * point to the next, which the point's surface covers in the game, measured at its middle. Not from the nearest road,
+ * so a crossing road changes nothing and the surface changes where the route leaves one road for the next.
  */
-export function widthsAndSurfaces(sm: [number, number][], origin: LatLon, ways: OsmWay[]): { widths: number[]; surfaces: string } {
-  const f = frame(origin);
-  const cells = new Map<string, [[number, number], [number, number], number, 'a' | 'g'][]>();
-  for (const w of ways) {
-    const width = WIDTH[typeOf(w)];
-    if (!width) continue;
-    const pts = w.geometry.map(f.m);
-    for (let i = 1; i < pts.length; i++) {
-      const [a, b] = [pts[i - 1]!, pts[i]!];
-      for (let cx = Math.floor(Math.min(a[0], b[0]) / 50) - 1; cx <= Math.floor(Math.max(a[0], b[0]) / 50) + 1; cx++)
-        for (let cy = Math.floor(Math.min(a[1], b[1]) / 50) - 1; cy <= Math.floor(Math.max(a[1], b[1]) / 50) + 1; cy++) {
-          const k = `${cx},${cy}`;
-          if (!cells.has(k)) cells.set(k, []);
-          cells.get(k)!.push([a, b, width, surfaceLetter(w.tags)]);
-        }
+export function widthsAndSurfaces(sm: [number, number][], route: Route, ways: OsmWay[]): { widths: number[]; surfaces: string } {
+  const f = frame(route.points[0]!);
+  const P = route.points.map(f.m);
+  const byId = new Map(ways.map((w) => [w.id, w]));
+  const out = sm.map((p, i) => {
+    const q = sm[i + 1] ?? p;
+    const mid: [number, number] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    let best = 0;
+    for (let k = 1, bd = Infinity; k < P.length; k++) {
+      const d = segDist(mid, P[k - 1]!, P[k]!);
+      if (d < bd) [best, bd] = [k - 1, d];
     }
-  }
-  const raw = sm.map((p) => {
-    let best: [number, number, 'a' | 'g'] = [8, 6, 'g'];
-    for (const [a, b, width, surface] of cells.get(`${Math.floor(p[0] / 50)},${Math.floor(p[1] / 50)}`) ?? []) {
-      const d = segDist(p, a, b);
-      if (d < best[0]) best = [d, width, surface];
-    }
-    return best;
+    const w = byId.get(route.ways[best]!);
+    return [WIDTH[typeOf(w ?? {})] ?? 6, surfaceLetter(w?.tags)] as const;
   });
-  const mode = <T>(near: T[], order: T[]) => order.reduce((m, v) => (near.filter((x) => x === v).length > near.filter((x) => x === m).length ? v : m), order[0]!);
-  const widths = raw.map((_, i) => {
-    const near = raw.slice(Math.max(0, i - 2), i + 3).map((r) => r[1]);
-    return mode(near, [...new Set(near)].sort((a, b) => a - b));
-  });
-  const surfaces = raw.map((_, i) => mode(raw.slice(Math.max(0, i - 2), i + 3).map((r) => r[2]), ['g', 'a'] as const)).join('');
-  return { widths, surfaces };
+  return { widths: out.map((o) => o[0]), surfaces: out.map((o) => o[1]).join('') };
 }
 
 /**
- * The crossing roads the stage passes, 80 m of each from the junction, in metres east and north of the start: not in
- * the first 40 m or the last 60 m, not ones that run back along the stage, and one per place they end.
+ * The crossing roads the stage passes, 80 m of each from the junction, in metres east and north of the start, with
+ * their width and surface: from the start's own junction on, not in the last 60 m, not ones that run back along the
+ * stage, and one per place they end.
  */
-export function spursOf(route: Route, sm: [number, number][], ways: OsmWay[]): [number, number][][] {
+export function spursOf(route: Route, sm: [number, number][], ways: OsmWay[]): { points: [number, number][]; width: number; surface: 'a' | 'g' }[] {
   const f = frame(route.points[0]!);
   const s = along(route.points.map(f.m));
   const total = s.at(-1)!;
@@ -385,12 +415,12 @@ export function spursOf(route: Route, sm: [number, number][], ways: OsmWay[]): [
     for (let i = 1; i < sm.length; i++) d = Math.min(d, segDist(q, sm[i - 1]!, sm[i]!));
     return d;
   };
-  const spurs: [number, number][][] = [];
+  const spurs: { points: [number, number][]; width: number; surface: 'a' | 'g' }[] = [];
   for (const w of ways) {
     if (!ROAD_COST[typeOf(w)] && typeOf(w) !== 'track') continue;
     w.nodes.forEach((id, k) => {
       const ri = index.get(id);
-      if (ri === undefined || !(40 < s[ri]! && s[ri]! < total - 60)) return;
+      if (ri === undefined || !(s[ri]! < total - 60)) return;
       for (const dir of [1, -1]) {
         const seq: [number, number][] = [];
         for (let j = k; j >= 0 && j < w.nodes.length; j += dir) seq.push(f.m(w.geometry[j]!));
@@ -426,8 +456,8 @@ export function spursOf(route: Route, sm: [number, number][], ways: OsmWay[]): [
           }
         }
         if (back) continue;
-        if (spurs.some((o) => Math.hypot(ps.at(-1)![0] - o.at(-1)![0], ps.at(-1)![1] - o.at(-1)![1]) < 40)) continue;
-        spurs.push(ps);
+        if (spurs.some((o) => Math.hypot(ps.at(-1)![0] - o.points.at(-1)![0], ps.at(-1)![1] - o.points.at(-1)![1]) < 40)) continue;
+        spurs.push({ points: ps, width: WIDTH[typeOf(w)] ?? 6, surface: surfaceLetter(w.tags) });
       }
     });
   }
@@ -644,34 +674,103 @@ export function placeName(places: OsmElement[], p: LatLon): string | undefined {
 /** Half a cross-section for finding the road surface in the laser scan (m). */
 const ROAD_HALF = 15;
 
+type Ground = (E: number, N: number) => number | null;
+
+/**
+ * The road in the cross-section through (E, N) along the unit normal (nx, ny), from the 1 m ground heights `ground`, as
+ * lidar.py's road(): the flattest, most level 5 m within 10 m of the line, best raised over ditches on both sides; its
+ * offset (m) and height, or null.
+ */
+function roadIn(ground: Ground, E: number, N: number, nx: number, ny: number): [number, number] | null {
+  const h: (number | null)[] = [];
+  for (let t = -ROAD_HALF; t <= ROAD_HALF; t++) h.push(ground(E + nx * t, N + ny * t));
+  let best: [number, number, number] | null = null;
+  for (let c = -10; c <= 10; c++) {
+    const k = c + ROAD_HALF;
+    const win = h.slice(k - 2, k + 3);
+    if (win.some((v) => v === null)) continue;
+    const w = win as number[];
+    const m = w.reduce((s, v) => s + v, 0) / 5, slope = (w[4]! - w[0]!) / 4;
+    const rms = Math.sqrt(w.reduce((s, v, j) => s + (v - (m + slope * (j - 2))) ** 2, 0) / 5);
+    const left = h.slice(Math.max(0, k - 7), k - 2).filter((v): v is number => v !== null);
+    const right = h.slice(k + 3, k + 8).filter((v): v is number => v !== null);
+    const raised = left.length && right.length ? Math.min(...[left, right].map((s) => Math.max(0, Math.min(1, m - Math.min(...s))))) : 0;
+    const score = rms + 0.3 * Math.abs(slope) - 0.08 * raised + 0.006 * Math.abs(c);
+    if (!best || score < best[0]) best = [score, c, m];
+  }
+  return best && [best[1], best[2]];
+}
+
 /**
  * The road surface's height at each point (E, N) of a line in SWEREF 99 TM, from the 1 m ground heights `ground`, as
- * lidar.py: in the cross-section through each point, the flattest, most level 5 m within 10 m of the line, best raised
- * over ditches on both sides. The point's own pixel where no road is found; null where the model has nothing.
+ * lidar.py: the road found in the cross-section through each point (roadIn). The point's own pixel where no road is
+ * found; null where the model has nothing.
  */
-export function roadHeights(EN: [number, number][], ground: (E: number, N: number) => number | null): (number | null)[] {
+export function roadHeights(EN: [number, number][], ground: Ground): (number | null)[] {
   return EN.map(([E, N], i) => {
     const a = EN[Math.max(0, i - 1)]!, b = EN[Math.min(EN.length - 1, i + 1)]!;
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
-    const h: (number | null)[] = [];
-    for (let t = -ROAD_HALF; t <= ROAD_HALF; t++) h.push(ground(E + nx * t, N + ny * t));
-    let best: [number, number] | null = null;
-    for (let c = -10; c <= 10; c++) {
-      const k = c + ROAD_HALF;
-      const win = h.slice(k - 2, k + 3);
-      if (win.some((v) => v === null)) continue;
-      const w = win as number[];
-      const m = w.reduce((s, v) => s + v, 0) / 5, slope = (w[4]! - w[0]!) / 4;
-      const rms = Math.sqrt(w.reduce((s, v, j) => s + (v - (m + slope * (j - 2))) ** 2, 0) / 5);
-      const left = h.slice(Math.max(0, k - 7), k - 2).filter((v): v is number => v !== null);
-      const right = h.slice(k + 3, k + 8).filter((v): v is number => v !== null);
-      const raised = left.length && right.length ? Math.min(...[left, right].map((s) => Math.max(0, Math.min(1, m - Math.min(...s))))) : 0;
-      const score = rms + 0.3 * Math.abs(slope) - 0.08 * raised + 0.006 * Math.abs(c);
-      if (!best || score < best[0]) best = [score, m];
-    }
-    return best ? best[1] : ground(E, N);
+    return roadIn(ground, E, N, -(b[1] - a[1]) / L, (b[0] - a[0]) / L)?.[1] ?? ground(E, N);
   });
+}
+
+/**
+ * A road's flat top: no further than this from the plane through its middle 5 m (m), and out to at most FLAT_REACH m;
+ * wider than FLAT_MAX m it lies level with the ground beside it, where no edge shows.
+ */
+const FLAT = 0.12;
+const FLAT_REACH = 20;
+const FLAT_MAX = 13;
+/** The game's roads are about this much wider than the flat top the scan measures (forest tracks: about 5 m, 6 m in the game). */
+const WIDER = 1;
+
+/**
+ * The flat top's width (m) in the cross-section through (E, N), as lidar.py's road_width(): out from the road found there
+ * while the ground keeps to the plane of its middle 5 m, the shoulders with it; null where no road is found.
+ */
+function roadWidth(ground: Ground, E: number, N: number, nx: number, ny: number): number | null {
+  const r = roadIn(ground, E, N, nx, ny);
+  if (!r) return null;
+  const [c, m] = r;
+  const h = (t: number) => ground(E + nx * t, N + ny * t);
+  let num = 0, den = 0;
+  for (let t = c - 2; t <= c + 2; t++) {
+    const v = h(t);
+    if (v !== null) [num, den] = [num + (t - c) * (v - m), den + (t - c) ** 2];
+  }
+  const slope = den ? num / den : 0;
+  const edge = [1, -1].map((d) => {
+    let t = c;
+    for (let v = h(t + d); Math.abs(t + d - c) <= FLAT_REACH && v !== null && Math.abs(v - (m + slope * (t + d - c))) < FLAT; v = h(t + d)) t += d;
+    return t;
+  });
+  return edge[0]! - edge[1]! + 1;
+}
+
+/**
+ * The game's width (m) of a paved crossing road from the laser scan, as roadside.py's spur_width(): the flat top's median
+ * over cross-sections every 5 m from 20 m out to the spur's end, WIDER m wider; null where fewer than 5 find a road or it
+ * lies level with the ground beside it. `points` in metres east and north; `en` takes them to SWEREF 99 TM.
+ */
+export function pavedSpurWidth(points: [number, number][], en: (e: number, n: number) => [number, number], ground: Ground): number | null {
+  const ws: number[] = [];
+  const [x0, z0] = points[0]!;
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1]!, points[i]!];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 1) continue;
+    for (let k = 0; k * 5 <= L; k++) {
+      const [x, z] = [a[0] + ((b[0] - a[0]) * k * 5) / L, a[1] + ((b[1] - a[1]) * k * 5) / L];
+      if (Math.hypot(x - x0, z - z0) < 20) continue;
+      const [E0, N0] = en(x, z), [E1, N1] = en(x + (b[0] - a[0]) / L, z + (b[1] - a[1]) / L);
+      const n = Math.hypot(E1 - E0, N1 - N0) || 1;
+      const w = roadWidth(ground, E0, N0, -(N1 - N0) / n, (E1 - E0) / n);
+      if (w !== null) ws.push(w);
+    }
+  }
+  if (ws.length < 5) return null;
+  const w = ws.sort((p, q) => p - q)[ws.length >> 1]!;
+  return w <= FLAT_MAX ? w + WIDER : null;
 }
 
 /** Whether the centre line turns tighter than about a 30 m radius at point i, where the road is widened. */

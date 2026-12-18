@@ -8,7 +8,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { sweref } from '../../src/custom/geo';
-import { isStageId, newStageId, parseCustomStage, roadLength, type CustomStage, type OwnStageSummary } from '../../src/custom/protocol';
+import { isStageId, newStageId, parseCustomStage, stageLength, type CustomStage, type OwnStageSummary } from '../../src/custom/protocol';
 
 /** Builds a day per account: one stage, with room for a build that failed half-way. */
 const TICKETS_PER_DAY = 3;
@@ -134,7 +134,7 @@ export class CustomStages extends DurableObject<Env> {
       .toArray()
       .map(({ id, created_at, body }) => {
         const s = JSON.parse(body) as CustomStage;
-        return { id, name: s.name, season: s.season, light: s.light, length: Math.round(roadLength(s.road)), created: created_at };
+        return { id, name: s.name, season: s.season, light: s.light, length: Math.round(stageLength(s)), created: created_at };
       });
   }
 

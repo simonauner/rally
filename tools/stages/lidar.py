@@ -181,6 +181,31 @@ def road(E, N, nx, ny):
     return best and best[1:]
 
 
+# A road's flat top: no further than this from the plane through its middle 5 m (m), and out to at most REACH m;
+# wider than FLAT_MAX m it lies level with the ground beside it, where no edge shows.
+FLAT = 0.12
+REACH = 20
+FLAT_MAX = 13
+
+
+def road_width(E, N, nx, ny):
+    """The width (m) of the road's flat top in the cross-section through (E, N) along the unit normal (nx, ny): out from
+    the road() found there while the ground keeps to the plane of its middle 5 m (its crossfall), the shoulders with it;
+    None where no road is found. Where the road lies level with the ground beside it, it runs on to 2 REACH + 1."""
+    r = road(E, N, nx, ny)
+    if not r: return None
+    c, m = r
+    h = {t: ground(E + nx * t, N + ny * t) for t in range(c - REACH, c + REACH + 1)}
+    mid = [(t, h[t]) for t in range(c - 2, c + 3) if h[t] is not None]
+    slope = sum((t - c) * (v - m) for t, v in mid) / (sum((t - c) ** 2 for t, _ in mid) or 1)
+    edge = []
+    for d in (1, -1):
+        t = c
+        while abs(t + d - c) <= REACH and h[t + d] is not None and abs(h[t + d] - (m + slope * (t + d - c))) < FLAT: t += d
+        edge.append(t)
+    return edge[0] - edge[1] + 1
+
+
 def heights(lls):
     """The road surface's height at each point of a line [(lat, lon)...]: the line's own pixel where no road is found,
     None where the model has nothing."""

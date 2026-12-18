@@ -237,9 +237,12 @@ it), a season and a light, and "Bygg sträckan" builds it in the browser, from t
 
 - **Road**: the OSM ways, resampled every 20 m, smoothed, with corners eased to at least 30 m radius except where the
   route turns at a junction, which keeps the map's corner on a 10 m arc; width and
-  surface from the tags (`widths.py`), spurs at junctions, landmarks (fields, farms, bridges) from a second
-  Overpass query, and from it the real buildings within 220 m and the roads that carry on from the crossing roads
-  (`roadside.py`).
+  surface from the tags (`widths.py`), spurs at junctions (from the start's own junction on, each as wide and paved
+  as its road on the map, a paved one as wide as the laser scan measures it, so a tarmac main road at the start or
+  the finish is drawn as one), landmarks (fields,
+  farms, bridges) from a second Overpass query, and from it the real buildings within 220 m and the roads that carry
+  on from the crossing roads (`roadside.py`). Past the finish the route carries on 160 m along the straightest road
+  on the map, through the finish's junction, as the road to stop on; where the roads end first, a made-up straight.
 - **Heights**: Lantmäteriet's laser model (Markhöjdmodell) read in range requests from its 10 km tiles, levelled
   across the road (`lidar.py`); if that is not configured or covers less than 90 % of the road, the elevation tiles.
   Grades are capped at 12 % (`cap_grade.py`).

@@ -8,14 +8,14 @@ import { t } from '../i18n';
 import { overpass, terrainHeights } from '../mapData';
 import { FOREST_OFFSETS } from '../physics/real/forest';
 import type { Light } from '../physics/stage';
-import { centreLine, frame, forestPlaces, forestString, landmarksOf, LANDMARK_KEYS, profile, roadHeights, sharpAt, spursOf, widthsAndSurfaces, type ForestSample, type OsmElement, type OsmWay, type Route } from './build';
+import { centreLine, extendRoute, frame, pavedSpurWidth, forestPlaces, forestString, landmarksOf, LANDMARK_KEYS, profile, roadHeights, sharpAt, spursOf, widthsAndSurfaces, type ForestSample, type OsmElement, type OsmWay, type Route } from './build';
 import { dataUrls, rangeGet, saveStage, ticket } from './client';
 import { sweref } from './geo';
 import { groundReads, stageGround } from './ground';
 import { MAX_GROUND, type CustomStage, type Season } from './protocol';
 import { LmTerrain, SluRaster } from './rasters';
 import { roadsideOf } from './roadside';
-import { withRunout } from '../physics/stage';
+import { RUNOUT_EXTRA, withRunout } from '../physics/stage';
 
 const SGD = (layer: string) => `slu_skogliga_grunddata/SGD2/data/SGD2_${layer}.tif`;
 const SPECIES = (name: string) => `slu_forest_map/2018/data/${name}_andel.tif`;
@@ -67,12 +67,26 @@ async function forest(route: Route, slu: (path: string) => string, say: (pct: nu
 
 /** Builds the stage and saves it; its id. `say` tells what is being done and, where known, how far it has come (0–1). */
 export async function makeStage(o: MakeOptions, say: (what: string, pct?: number) => void): Promise<{ id: string; stage: CustomStage }> {
-  const { route } = o;
+  // The road a car stops on past the finish is the map's, the straightest way on, where there is one.
+  const onward = extendRoute(o.route, o.ways, RUNOUT_EXTRA + 40);
+  const route = onward ?? o.route;
   const box = routeBox(route);
   say(t('Bokar dagens sträcka…', "Booking the day's stage…"));
   const pass = await ticket(box);
   const urls = dataUrls(pass.ticket);
-  const { sm, lls } = centreLine(route, o.ways);
+  let { sm, lls } = centreLine(route, o.ways);
+  if (onward) {
+    // Cut RUNOUT_EXTRA m past the centre line's point nearest the finish, looked for where the route's last stretch lies.
+    const d = [0];
+    for (let i = 1; i < sm.length; i++) d.push(d[i - 1]! + Math.hypot(sm[i]![0] - sm[i - 1]![0], sm[i]![1] - sm[i - 1]![1]));
+    const fin = frame(route.points[0]!).m(o.route.points.at(-1)!);
+    const from = d.findIndex((v) => v >= d.at(-1)! - (onward.length - o.route.length) - 60);
+    let k = from;
+    for (let i = from; i < sm.length; i++) if (Math.hypot(sm[i]![0] - fin[0], sm[i]![1] - fin[1]) < Math.hypot(sm[k]![0] - fin[0], sm[k]![1] - fin[1])) k = i;
+    let n = k;
+    while (n + 1 < sm.length && d[n + 1]! <= d[k]! + RUNOUT_EXTRA) n++;
+    [sm, lls] = [sm.slice(0, n + 1), lls.slice(0, n + 1)];
+  }
 
   let lidar = false;
   let raw: (number | null)[] = [];
@@ -95,7 +109,7 @@ export async function makeStage(o: MakeOptions, say: (what: string, pct?: number
   }
   const winter = o.season === 'winter';
   const ys = profile(raw, sm, winter);
-  const { widths, surfaces } = widthsAndSurfaces(sm, route.points[0]!, o.ways);
+  const { widths, surfaces } = widthsAndSurfaces(sm, route, o.ways);
   const spurs = spursOf(route, sm, o.ways);
 
   say(t('Hämtar åkrar, gårdar och sjöar…', 'Fetching fields, farms and lakes…'));
@@ -128,12 +142,12 @@ export async function makeStage(o: MakeOptions, say: (what: string, pct?: number
   const sharp = sm.map((_, i) => sharpAt(sm, i));
   const wide = (i: number) => sharp.some((v, j) => v && Math.abs(d[j]! - d[i]!) <= 20.001);
   const road = sm.map(([e, n], i): [number, number, number, number] => [r1(-e), r1(n), r1(ys[i]!), Math.max(widths[i]!, wide(i) ? 8 : 6)]);
-  const spursXZ = spurs.map((sp) => sp.map(([e, n]) => ({ x: Math.round(-e), z: Math.round(n) })));
+  const spursXZ = spurs.map((sp) => sp.points.map(([e, n]) => ({ x: Math.round(-e), z: Math.round(n) })));
   // The real houses (the landmarks' buildings) and the roads on from the crossing roads; without them the farms get
   // made-up houses as before.
   let roadside: { houses: number[]; roads: number[][] } = { houses: [], roads: [] };
   try {
-    roadside = roadsideOf(route, withRunout(road).map(([x, z]) => [x, z]), spursXZ.map((sp) => sp.map((p) => [p.x, p.z])), features, o.ways);
+    roadside = roadsideOf(route, (onward ? road : withRunout(road)).map(([x, z]) => [x, z]), spursXZ.map((sp) => sp.map((p) => [p.x, p.z])), features, o.ways);
   } catch (e) {
     console.warn('Own stage: houses', e);
   }
@@ -157,16 +171,35 @@ export async function makeStage(o: MakeOptions, say: (what: string, pct?: number
       console.warn('Own stage: ground', e);
     }
   }
+  // A paved crossing road as wide as the laser scan has it: an old main road's lanes and shoulders are far wider than
+  // its type gives. Out to 30 m either side of its middle, which may lie 10 m off the map's line.
+  if (lidar) {
+    const f = frame(route.points[0]!);
+    const en = (e: number, n: number) => {
+      const p = f.ll(e, n);
+      return sweref(p.lat, p.lon);
+    };
+    try {
+      const paved = spurs.filter((sp) => sp.surface === 'a');
+      await terrain.prefetch(paved.flatMap((sp) => sp.points.map(([e, n]) => en(e, n))), 35);
+      for (const sp of paved) sp.width = Math.max(sp.width, pavedSpurWidth(sp.points, en, (E, N) => terrain.ground(E, N)) ?? 0);
+    } catch (e) {
+      console.warn('Own stage: crossing road widths', e);
+    }
+  }
   const stage: CustomStage = {
     v: 1,
     name: o.name,
     season: o.season,
     light: o.light,
     start: route.points[0]!,
-    finish: route.points.at(-1)!,
+    finish: o.route.points.at(-1)!,
     road,
     surfaces,
+    ...(onward ? { runsOn: true as const } : {}),
     spurs: spursXZ,
+    spurWidths: spurs.map((sp) => sp.width),
+    spurSurfaces: spurs.map((sp) => sp.surface).join(''),
     landmarks,
     ...(trees ? { forest: trees } : {}),
     lidar,
