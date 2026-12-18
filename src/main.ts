@@ -20,7 +20,7 @@ import { confetti } from './confetti';
 import { menuScene, type MenuScene } from './menuScene';
 import { account, boardLeads, resetAccount, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
-import { ProfileDriver, RunoutDriver } from './physics/autopilot';
+import { ProfileDriver } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
 import { BRAKE_AMBIENT, Car, KEY_SPIN_LIMIT, LOOSE_CASTER } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
@@ -677,11 +677,14 @@ async function main() {
   let rolling = false;
   /** false = the camera jumps straight to the car next frame instead of gliding there. */
   let camInit = false;
-  /** Time since the finish and whether the finish screen is shown; the autopilot drives the car meanwhile. */
+  /** Time since the finish and whether the finish screen is shown. */
   let finishedFor = 0;
   let finishShown = false;
-  /** Brings the car to a stop after the finish; made there, with the tyres the car finished on. */
-  let runout: RunoutDriver | null = null;
+  /**
+   * How fast the simulation runs: 1, then eased to 0 right after the finish, so the car slows to a standstill in slow
+   * motion a few metres past the line (wherever it is, in the air too) instead of needing road to brake on.
+   */
+  let slow = 1;
   /** The angle around the car when the camera circles after the finish; null = normal camera. */
   let orbit: number | null = null;
   /** Solo stages count down from 3 with the car held on the start line, so a slope can't roll it through the start. */
@@ -706,7 +709,8 @@ async function main() {
     camInit = false;
     finishedFor = 0;
     finishShown = false;
-    runout = null;
+    slow = 1;
+    sound.setVolume(1);
     orbit = null;
     spawn = s;
     car.reset(s.x, s.z, s.heading, s.speed, keepDamage);
@@ -854,7 +858,7 @@ async function main() {
       camera.up.set(0, 1, 0);
       const t = performance.now() / 1000;
       // The shake stops growing at 120 km/h; any stronger is unpleasant to watch.
-      const rumble = Math.min(car.speed, 120 / 3.6) / 40;
+      const rumble = (Math.min(car.speed, 120 / 3.6) / 40) * slow;
       const shake = rumble * rumble * (car.wheels[0]!.surface === 'asphalt' ? 0.012 : 0.018);
       camera.position.y += (Math.sin(t * 37) + Math.sin(t * 23.3)) * shake;
       camera.position.x += Math.sin(t * 29.1) * shake;
@@ -1205,7 +1209,7 @@ async function main() {
     // During the countdown the driver can rev with the clutch down; at GO it bites (an automatic goes into drive).
     const counting = left > 0 || !!race?.holding || holdLeft > 0;
     const input = finished
-      ? (runout ??= new RunoutDriver(stage, car)).input(car)
+      ? { ...driver, throttle: 0 }
       : counting
         ? { ...HOLD, throttle: driver.throttle, neutral: true }
         : race && (paused || retired || race.over)
@@ -1232,14 +1236,16 @@ async function main() {
     }
     perf?.lap(t('inmatning', 'input'));
     acc += frameDt;
-    while (acc >= DT) {
-      car.step(DT, autopilot && input === driver ? autopilot.input(car) : input);
-      barriers.update(car, DT);
+    // In slow motion the steps keep their pace but each covers less time; nothing after the finish counts.
+    const dt = DT * slow;
+    for (; acc >= DT; acc -= DT) {
+      if (!dt) continue;
+      car.step(dt, autopilot && input === driver ? autopilot.input(car) : input);
+      barriers.update(car, dt);
       const s = stage.def.loop ? 0 : stage.project(car.pos.x, car.pos.z).s;
-      if (!stage.def.loop) timer.update(s, DT);
-      log?.record(DT, car, input, s);
+      if (!stage.def.loop) timer.update(s, dt);
+      log?.record(dt, car, input, s);
       if (timer.state === 'running') recorder.record(timer.time, car.pos, car.quat);
-      acc -= DT;
     }
     perf?.lap(t('fysik', 'physics'));
     if (timer.state === 'finished' && !resultSaved) {
@@ -1269,7 +1275,10 @@ async function main() {
     }
     if (finished && !finishShown) {
       finishedFor += frameDt;
-      if (car.speed < 1 || finishedFor > 2.5) {
+      // About 0.35 s of the car's own time passes in all: 14 m at 140 km/h. The sound fades with it.
+      slow = finishedFor > 1.2 ? 0 : Math.exp(-finishedFor / 0.35);
+      sound.setVolume(slow);
+      if (!slow) {
         finishShown = true;
         void showFinish();
       }
@@ -1293,8 +1302,8 @@ async function main() {
     carMesh.update();
     if (!blurBoxed) speedBlurBox(carMesh.group, carMesh.wheels);
     blurBoxed = true;
-    dust.update(car, stage, frameDt, camera.position, carMesh);
-    precipitation?.update(frameDt, camera.position);
+    dust.update(car, stage, frameDt * slow, camera.position, carMesh);
+    precipitation?.update(frameDt * slow, camera.position);
     barrierMeshes.update();
     // The ghost waits at the start line before the start and disappears once you've finished.
     const ghost = rival?.ghost ?? best?.ghost;
@@ -1357,7 +1366,7 @@ async function main() {
     cullTiles(camera.position, (scene.fog as THREE.Fog).far);
     fitShadows();
     placeSun(camera, sun);
-    aimSpeedBlur(camera, car.pos, car.quat, car.vel);
+    aimSpeedBlur(camera, car.pos, car.quat, tmpV.copy(car.vel).multiplyScalar(slow));
     pipeline.render();
     perf?.lap(t('rendering', 'render'));
     perf?.end();

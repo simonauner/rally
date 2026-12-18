@@ -214,8 +214,8 @@ forest tracks 6 m, small roads 7 m, larger ones 8 m, and at least 8 m in tight c
 ditch and then mud.
 
 The clock starts when the car passes the start gate and stops at the finish gate, with two splits.
-After the finish an autopilot takes over and brakes the car along the road (there is an 80 m run-out), and
-a finish screen shows the time, splits and comparison with the record, with the choices Kör igen and Huvudmeny.
+After the finish time slows down to a standstill within about a second, freezing the car a few metres past the
+line while the camera circles it, and a finish screen shows the time, splits and comparison with the record, with the choices Kör igen and Huvudmeny.
 The finish screen has a top-down map of the stage where each 25 m piece is coloured green or red by how
 much time the run gained or lost against the previous record's ghost, plus where you lost and gained the most.
 The best time is kept per stage and car class, so a class 2 time is never the one to beat in a class 1 car

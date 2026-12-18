@@ -8,7 +8,7 @@ import { fogLayer, rollWeather, type Weather } from '../src/physics/weather';
 import { bestTyre, CORRIDOR_WALL, FULL_STAGES, hazardSize, isMeadow, surfaceShares, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, smoothLine, STAGES, type Hazard } from '../src/physics/stage';
 import { lightAt } from '../src/physics/lightAt';
 import { STAGE_MYRKULLA, STAGE_SKOGSBERG } from './stages';
-import { driveAlongRoad, RunoutDriver } from '../src/physics/autopilot';
+import { driveAlongRoad } from '../src/physics/autopilot';
 import { GhostRecorder, sampleGhost } from '../src/physics/ghost';
 import { generateNotes, NoteCaller, type PaceNote } from '../src/physics/pacenotes';
 import { StageTimer } from '../src/physics/timing';
@@ -1196,10 +1196,9 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   let s = START_S - 8;
   let maxOver = 0;
   let time = NaN;
-  let runout: RunoutDriver | null = null;
   run(car, 200, (_t, c) => {
     const hit = stage.project(c.pos.x, c.pos.z);
-    if (!Number.isNaN(time)) return (runout ??= new RunoutDriver(stage, c)).input(c);
+    if (!Number.isNaN(time)) return { ...idle, brake: 1 };
     s = hit.s;
     maxOver = Math.max(maxOver, hit.d - hit.width / 2);
     const look = stage.poseAt(s + 6 + c.speed * 0.6);
@@ -1227,31 +1226,6 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   });
   check('stage: driver reaches the finish', time > 60 && time < 150, `${Number.isNaN(time) ? 'not reached' : time.toFixed(1) + ' s'}, got ${s.toFixed(0)} of ${finish.toFixed(0)} m`);
   check('stage: stays on the road', maxOver < 1, `at most ${maxOver.toFixed(2)} m past the edge`);
-  const after = stage.project(car.pos.x, car.pos.z);
-  check('after finish: car stops on the road', car.speed < 0.5 && after.d < after.width / 2 && after.s < stage.length - 5, `speed ${car.speed.toFixed(2)} m/s, ${(after.s - finish).toFixed(0)} m after the finish, ${after.d.toFixed(2)} m from the centre`);
-  // A finish on a slope lets the car roll back: the brake must stay a brake, not turn into the automatic's reverse throttle.
-  const back = stage.poseAt(finish);
-  car.reset(back.x, back.z, back.heading, -3);
-  const backwards = new RunoutDriver(stage, car);
-  run(car, 5, (_t, c) => backwards.input(c));
-  check('after finish: a car rolling backwards stops', car.speed < 0.5, `speed ${car.speed.toFixed(2)} m/s, gear ${car.drivetrain.gear}`);
-  // Crossing the line flat out where the road bends right after it: braking fully took the grip the bend needed, 2.5 m off.
-  {
-    const bend = new Stage(STAGES.find((d) => d.name === 'Göranstorp')!);
-    const fast = makeCar(bend, bestTyre(bend.def));
-    Object.assign(fast.assists, { steerAssist: 0, tc: false });
-    const line = bend.poseAt(bend.finish - 1);
-    fast.reset(line.x, line.z, line.heading, 120 / 3.6);
-    const runout = new RunoutDriver(bend, fast);
-    let over = 0;
-    run(fast, 15, (_t, c) => {
-      const hit = bend.project(c.pos.x, c.pos.z);
-      over = Math.max(over, hit.d - hit.width / 2);
-      return runout.input(c);
-    });
-    const at = bend.project(fast.pos.x, fast.pos.z);
-    check('after finish: a fast finish into a bend stays on the road', over < 1 && fast.speed < 0.5 && at.s < bend.length - 5, `at most ${over.toFixed(2)} m past the edge, stopped ${(at.s - bend.finish).toFixed(0)} m after the finish`);
-  }
   const expected = time - startT;
   check('timing: start to finish', timer.state === 'finished' && Math.abs(timer.time - expected) < 0.05, `${timer.time.toFixed(2)} s (driver ${expected.toFixed(2)} s), state ${timer.state}`);
   const ghost = recorder.data();

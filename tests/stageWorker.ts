@@ -5,7 +5,6 @@
 
 import { parentPort, workerData } from 'node:worker_threads';
 import { Vector3 } from 'three';
-import { RunoutDriver } from '../src/physics/autopilot';
 import { groundOf } from '../src/physics/ground';
 import { loadGround } from '../src/physics/loadGround';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
@@ -208,13 +207,12 @@ function checkStage(def: StageDef): StageCheck[] {
   const finish = stage.finish;
   let maxOver = 0;
   let time = NaN;
-  let runout: RunoutDriver | null = null;
   // The test driver averages at least 10 m/s, so the stage length gives an upper bound on the time.
   const maxTime = Math.max(200, finish / 10);
   run(car, maxTime + 50, (t, c) => {
     const hit = stage.project(c.pos.x, c.pos.z);
     if (Number.isNaN(time) && hit.s >= finish) time = t;
-    if (!Number.isNaN(time)) return (runout ??= new RunoutDriver(stage, c)).input(c);
+    if (!Number.isNaN(time)) return { ...idle, brake: 1 };
     maxOver = Math.max(maxOver, hit.d - hit.width / 2);
     const look = stage.poseAt(hit.s + 6 + c.speed * 0.6);
     const f = new Vector3(0, 0, 1).applyQuaternion(c.quat);
