@@ -3,7 +3,7 @@
  * The physics test compares them with the built stage and prints the correct value if a road changed.
  */
 export const STAGE_LENGTHS: Record<string, number> = {
-  'Grinsbol': 4492,
+  'Grinsbol': 4590,
   'Tollesrud': 4552,
   'Åsterud': 4551,
   'Åsterud baklänges': 4551,
@@ -74,7 +74,7 @@ export const STAGE_LENGTHS: Record<string, number> = {
   'Vinsätter': 2682,
   'Vinsätter baklänges': 2682,
   // The whole special stages (FULL_STAGES in stage.ts).
-  'Grinsbol–Åsterud': 13596,
+  'Grinsbol–Åsterud': 13694,
   'Botten–Rannsjön': 11767,
   'Larssäter–Stor-Jangen': 8663,
   'Åsjön–Trollberget': 26109,

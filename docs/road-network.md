@@ -159,7 +159,7 @@ inside the corridor without meeting it gets no closure (see open question 2).
 
 ## Versions and records
 
-The route lines and lengths stay the same, so `lengths.ts` does not change. The physics changes at junction mouths, at closures and
+The route lines and lengths stay the same, except Grinsbol's (below). The physics changes at junction mouths, at closures and
 in the widths and surfaces of paved roads, so every stage gets a minor version bump with `recordsSince` set to it: records start
 again.
 
@@ -179,6 +179,13 @@ one starts.
 3. **Own stages.** The port, and conversion of stages saved in the old shape.
 
 Spurs, `spurThrough`, `behind` and the 80 m cut are removed in phase 2, once no data uses them. No compatibility layer is kept.
+
+## Grinsbol redrawn along the map
+
+Grinsbol's 3.36–4.06 km had been traced from the laser scan, 5–9 m off the map's roads, which would draw each road twice. The
+stretch was redrawn on the scan, and `route.json` there replaced with the shortest path over the map's nodes along that drawing
+(at most 13.5 m from it). The part is now 4590 m long. The stage file splices the new stretch between the committed points, so
+the rest of Grinsbol, Tollesrud and Åsterud stay unchanged; Grinsbol's forest and ground were regenerated.
 
 ## Alternative: the route as a path of way ids
 
