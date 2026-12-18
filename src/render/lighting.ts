@@ -218,4 +218,9 @@ export class Headlights {
     this.bar.position.set(0, car.params.body.topY + 0.1, 0.3);
     this.bar.intensity = !car.params.lightBar || roof >= LAMP_BROKEN ? 0 : 6.5 * (1 - 0.6 * roof);
   }
+
+  /** Dark but still in the scene: hiding the lights changes every lit material's shaders, which recompile in one long frame. */
+  off() {
+    for (const l of [...this.spots, this.bounce, this.bar]) l.intensity = 0;
+  }
 }

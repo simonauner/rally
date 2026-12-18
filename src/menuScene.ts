@@ -138,6 +138,8 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
   // The light follows the player's clock unless given otherwise; re-read every time the menu is shown.
   let precipitation: Precipitation | null = null;
   let shownLight: Light = 'day';
+  // The lamps stay in the scene in daylight too, only dark (Headlights.off), so a change of light compiles nothing.
+  let lampsOn = false;
   const setLight = (time = lightAt(new Date()), weather: Weather = 'clear') => {
     shownLight = time;
     const light = LIGHTS[time];
@@ -158,7 +160,8 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
     outlineColor.value.setHex(light.outline);
     sun.position.set(apex.x + light.sunOffset[0], apexY + light.sunOffset[1], apex.z + light.sunOffset[2]);
     sun.target.position.copy(look);
-    headlights.group.visible = light.headlights;
+    lampsOn = light.headlights;
+    if (!lampsOn) headlights.off();
   };
   camera.lookAt(look);
   const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -235,8 +238,8 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
     if (stage.project(car.pos.x, car.pos.z).s > corner + RUN_OUT || lapTime > 40) nextCar();
     car.damageEvents.length = 0;
     mesh.update();
-    headlights.update(car);
-    mesh.setLamps(headlights.group.visible, car.lamps, braking);
+    if (lampsOn) headlights.update(car);
+    mesh.setLamps(lampsOn, car.lamps, braking);
     dust.update(car, stage, dt, camera.position);
     precipitation?.update(dt, camera.position);
     // The engine sound fades in as the car approaches the camera and follows it from side to side.
@@ -273,7 +276,8 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
         },
         relight(time) {
           setLight(time, weather);
-          holder.visible = dust.mesh.visible = headlights.group.visible = false;
+          holder.visible = dust.mesh.visible = lampsOn = false;
+          headlights.off();
           lent.focus(center);
         },
         update: (dt, at) => precipitation?.update(dt, at),
@@ -283,7 +287,8 @@ export function menuScene(renderer: THREE.WebGPURenderer, def: StageDef): MenuSc
     },
     photo(light) {
       setLight(light);
-      holder.visible = dust.mesh.visible = headlights.group.visible = false;
+      holder.visible = dust.mesh.visible = lampsOn = false;
+      headlights.off();
       const { width, height, anchor } = PHOTO;
       renderer.setPixelRatio(1);
       renderer.setSize(width, height);
