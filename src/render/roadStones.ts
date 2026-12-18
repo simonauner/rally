@@ -3,7 +3,7 @@ import { color, mix } from 'three/tsl';
 import { rng } from '../physics/rng';
 import type { Stage } from '../physics/stage';
 import { lite } from '../quality';
-import { TRACK_DRIFT, TRACK_MID, WET_DARK, withoutOutline } from './stage';
+import { TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle, WET_DARK, withoutOutline } from './stage';
 import { COLORS } from './terrain';
 import { wetness } from './weather';
 
@@ -45,6 +45,7 @@ export class RoadStones {
       const hit = stage.project(pose.x, pose.z);
       if (hit.surface !== 'gravel') continue;
       const hw = hit.width / 2;
+      const lane = unpavedLaneMiddle(hw);
       // Left of the direction of travel and along it, as in buildScenery's sideOf.
       const lx = Math.cos(pose.heading);
       const lz = -Math.sin(pose.heading);
@@ -54,9 +55,10 @@ export class RoadStones {
         const drift = TRACK_DRIFT.reduce((sum, [a, f, ph]) => sum + a * Math.sin(s * f + ph), 0);
         const zone = r();
         const gauss = (r() + r() + r() - 1.5) / 1.5;
-        let off = zone < 0.35 ? drift + gauss * 0.3 : zone < 0.85 ? (r() < 0.5 ? -1 : 1) * (hw - r() * r() * 1.2) : (r() * 2 - 1) * hw;
+        const ridge = drift + (r() < 0.5 ? -1 : 1) * lane;
+        let off = zone < 0.35 ? ridge + gauss * 0.3 : zone < 0.85 ? (r() < 0.5 ? -1 : 1) * (hw - r() * r() * 1.2) : (r() * 2 - 1) * hw;
         // Out of the packed wheel tracks, where the tyres sweep them away.
-        if (Math.abs(Math.abs(off - drift) - TRACK_MID) < 0.25 && r() < 0.8) continue;
+        if (Math.abs(Math.abs(Math.abs(off - drift) - lane) - TRACK_MID) < 0.25 && r() < 0.8) continue;
         off = Math.max(-hw + 0.05, Math.min(hw - 0.05, off));
         const x = pose.x + lz * -ds + lx * off;
         const z = pose.z + lx * ds + lz * off;

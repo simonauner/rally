@@ -1302,12 +1302,11 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
           edges.push(hit.d - hit.width / 2);
           lips.push((b < 0 ? (Math.abs(f) - 1) * row.hw : b) - lip[sd > 0 ? 0 : 1]!);
           // Where on the stage's own road: m left of its middle and m along it, for the wheel tracks and the grader's streaks,
-          // and where FineEdgeMaterial draws the wheel tracks: 1 on gravel, on a winter road's snow 2 more and on asphalt -1
-          // less how far each lane's pair of tracks lies from the middle (on a road wide enough for two lanes; on a winter
-          // road the pair splits in two as the road widens, so it doesn't jump where the width changes). In one
-          // attribute: with it the mesh has WebGPU's limit of 8 vertex buffers.
-          const laneMiddle = winter ? smooth(WINTER_TWO_LANES[0], WINTER_TWO_LANES[1], row.hw * 2) * (row.hw / 2) : row.hw >= TWO_LANES / 2 ? row.hw / 2 : 0;
-          const tracks = winter ? (hit.surface === 'snow' ? 2 + laneMiddle : 0) : hit.surface === 'gravel' ? 1 : hit.surface === 'asphalt' ? -1 - laneMiddle : 0;
+          // and where FineEdgeMaterial draws the wheel tracks: on gravel 1 more, on a winter road's snow 2 more and on
+          // asphalt -1 less how far each lane's pair of tracks lies from the middle (on a road wide enough for two lanes).
+          // In one attribute: with it the mesh has WebGPU's limit of 8 vertex buffers.
+          const unpaved = unpavedLaneMiddle(row.hw);
+          const tracks = winter ? (hit.surface === 'snow' ? 2 + unpaved : 0) : hit.surface === 'gravel' ? 1 + unpaved : hit.surface === 'asphalt' ? -1 - (row.hw >= TWO_LANES / 2 ? row.hw / 2 : 0) : 0;
           lanes.push(b < 0 ? f * row.hw : sd * (row.hw + b), row.s, tracks);
           positions.push(x, row.y[k]!, z);
           wet.push(hit.d < hit.width / 2 ? ROAD_WATER : 0);
@@ -1354,8 +1353,12 @@ export const TRACK_DRIFT = [[0.25, 0.013, 1.3], [0.08, 0.051, 0]] as const;
 export const TRACK_MID = 0.74;
 /** A paved road at least this wide (m) has two lanes, each with its own pair of wheel tracks (FineEdgeMaterial). */
 const TWO_LANES = 5.5;
-/** A winter road has one pair of wheel tracks down the middle up to the first width (m) and one per lane from the second. */
-const WINTER_TWO_LANES = [6, 7] as const;
+/**
+ * How far each lane's pair of wheel tracks lies from the middle of a gravel or winter road hw m wide on each side (m):
+ * one pair down the middle up to 6 m wide, splitting in two as the road widens to one per lane at 7 m, so the tracks
+ * don't jump where the width changes.
+ */
+export const unpavedLaneMiddle = (hw: number) => smooth(6, 7, hw * 2) * (hw / 2);
 /** Half the width of the rut in the middle of a wheel track (m), where the water stands. */
 const RUT_HALF = 0.17;
 
@@ -1934,13 +1937,13 @@ class FineEdgeMaterial extends WetMaterial {
 
   /**
    * Metres from the middle of the nearer pair of wheel tracks, which wanders as buildTracks' ribbons do: one pair down the
-   * middle, or on a two-lane asphalt or winter road one in each lane, for the traffic both ways.
+   * middle, or on a road wide enough for two lanes one in each lane, for the traffic both ways.
    */
   private fromPair(): THREE.Node<'float'> {
     if (this.fromPairNode) return this.fromPairNode;
     const lane = attribute('lane', 'vec3');
     const drift = TRACK_DRIFT.reduce<THREE.Node<'float'>>((sum, [a, f, ph]) => sum.add(sin(lane.y.mul(f).add(ph)).mul(a)), float(0));
-    const laneMiddle = max(lane.z.negate().sub(1), lane.z.sub(2)).max(0);
+    const laneMiddle = max(lane.z.negate().sub(1), lane.z.sub(this.winter ? 2 : 1)).max(0);
     return (this.fromPairNode = abs(abs(lane.x.sub(drift)).sub(laneMiddle)));
   }
 
