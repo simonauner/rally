@@ -80,9 +80,11 @@ jobs:
         uses: actions/deploy-pages@v5
 
   # The sync server (sync/). Deployed on every push, so that its settings, such as which
-  # origins it accepts, never lag behind the game.
+  # origins it accepts, never lag behind the game. Only from main, like the game (the github-pages environment
+  # allows only main): a manual run on another branch would put that branch's server, and its storage migrations,
+  # in production. A pull request's ref is refs/pull/…, so pull requests never deploy either.
   deploy-sync:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main'
     needs: [build, stages]
     runs-on: ubuntu-latest
     timeout-minutes: 10
