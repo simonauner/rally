@@ -389,6 +389,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       if (damage) {
         Object.assign(c.damage, damage.body);
         c.wheels.forEach((w, i) => (w.damage = damage.wheels[i] ?? 0));
+        if (damage.lamps) c.lamps = [...damage.lamps];
       }
       settle(c);
       const on = damage ? jack(c, damage) : [];
@@ -495,7 +496,11 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   document.body.append(lights);
   const repair = (parts: RepairPart[]) => {
     if (!car || !mesh || !mending) return;
-    if (parts.includes('lamps')) mesh.refitHeadlights();
+    if (parts.includes('lamps')) {
+      mesh.refitHeadlights();
+      car.lamps = [0, 0];
+      lamps();
+    }
     if (parts.includes('wheels')) car.wheels.forEach((w) => (w.damage = 0));
     if (parts.includes('body')) healing = 0.9;
     mending = parts.reduce(repairPart, mending);
@@ -547,7 +552,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     if (healing > 0 && mesh) {
       healing -= dt;
       if (healing > 0) mesh.heal(Math.exp(-dt * 5));
-      else mesh.repair();
+      else mesh.repair(mending?.lost);
     }
     // Start spinning again a while after release.
     // Slow: a faster spin makes people motion-sick on large screens.

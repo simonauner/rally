@@ -125,7 +125,7 @@ const CAR = 'Kvarn 240 GL';
   check('championship: repair one part', repairCost(lampsFixed) === 2400 && lampsFixed.powerFactor === 0.76 && repairCost(repairPart(repairPart(repairPart(lampsFixed, 'body'), 'wheels'), 'engine')) === 0, `lamps for ${repairCost(noLamp) - repairCost(lampsFixed)} kr`);
   const lost: CarDamage = { ...noLamp, lost: ['headlight_L', 'taillight_R'] };
   const kept = (d: CarDamage) => d.lost?.join();
-  check('championship: lost parts stay off until repaired', kept(repairPart(lost, 'wheels')) === 'headlight_L,taillight_R' && kept(repairPart(lost, 'lamps')) === 'taillight_R' && kept(repairPart(lost, 'body')) === '' && repairPart(noLamp, 'lamps').lost === undefined, kept(lost)!);
+  check('championship: lost parts stay off until repaired', kept(repairPart(lost, 'wheels')) === 'headlight_L,taillight_R' && kept(repairPart(lost, 'lamps')) === 'taillight_R' && kept(repairPart(lost, 'body')) === 'headlight_L' && kept(repairPart(repairPart(lost, 'body'), 'lamps')) === '' && repairPart(noLamp, 'lamps').lost === undefined, kept(lost)!);
   const start = { id: def.id, car: 'Kvarn 240 GL', leg: 0, times: [], damage: null };
   const next = afterLeg(start, 91.2, crashed, false);
   const fixed = afterLeg(start, 91.2, crashed, true);

@@ -489,7 +489,8 @@ export function repairCost(d: CarDamage): number {
 
 /** The damage after one part is repaired; the rest is as before. */
 export function repairPart(d: CarDamage, part: RepairPart): CarDamage {
-  if (part === 'body') return { ...d, body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, lost: [], hits: [] };
+  // The headlights are a repair of their own: a lost one stays lost.
+  if (part === 'body') return { ...d, body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, lost: d.lost?.filter((name) => name.startsWith('headlight')), hits: [] };
   if (part === 'wheels') return { ...d, wheels: d.wheels.map(() => 0) };
   if (part === 'engine') return { ...d, powerFactor: 1 };
   return { ...d, lamps: [0, 0], lost: d.lost?.filter((name) => !name.startsWith('headlight')) };

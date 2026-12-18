@@ -1172,12 +1172,13 @@ export class CarMesh {
     d.spin.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(12);
   }
 
-  repair() {
+  /** Every dent smoothed out and every detail back on, but for those still `lost` (a repair not paid for). */
+  repair(lost: string[] = []) {
     this.recorded.clear();
     for (const p of this.parts) p.reset();
     for (const d of this.details) {
       d.part.reset();
-      this.reattach(d);
+      if (!d.loose || !lost.includes(d.mesh.name)) this.reattach(d);
     }
     this.followOutlet();
   }
