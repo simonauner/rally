@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, mix, normalViewGeometry, positionGeometry, positionView, select, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, mix, mx_noise_float, normalViewGeometry, positionGeometry, positionView, select, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { rng } from '../physics/rng';
 
 /**
@@ -213,6 +213,8 @@ export const CARD = 1;
 export const BIRCH_WOOD = 2;
 /** Neither: its own colour as it is, such as the snow on a bough. */
 export const PLAIN = 3;
+/** A far tree's crown, a plain cone or lump: mottled, and cut into teeth along its lower edge, as boughs hang. */
+export const FAR = 4;
 
 /**
  * Makes `material` draw a tree of cards and wood (trees.ts) and returns what to multiply its colour by: the cards are
@@ -226,9 +228,13 @@ export function carded(material: THREE.NodeMaterial): THREE.Node<'vec3'> {
   const wood = texture(barkTexture(), vec2(uv().x.mul(2), positionGeometry.y.mul(0.6)));
   const cut = mix(0.45, 0.2, smoothstep(25, 90, positionView.z.negate()));
   material.side = THREE.DoubleSide;
-  material.maskNode = isCard.not().or(leaf.a.greaterThan(cut));
+  const isFar = kind.greaterThan(3.5);
+  const teeth = uv().x.mul(11).fract().sub(0.5).abs().mul(0.56);
+  material.maskNode = select(isCard, leaf.a.greaterThan(cut), isFar.not().or(uv().y.greaterThan(teeth)));
   material.normalNode = normalViewGeometry;
-  return select(isCard, leaf.rgb.mul(1.9), select(kind.greaterThan(2.5), vec3(1), vec3(mix(wood.r, wood.g, step(1.5, kind)).mul(1.35))));
+  const mottled = vec3(mx_noise_float(positionGeometry.mul(vec3(5, 2.5, 5))).mul(0.4).add(1));
+  const plain = select(isFar, mottled, vec3(1));
+  return select(isCard, leaf.rgb.mul(1.9), select(kind.greaterThan(2.5), plain, vec3(mix(wood.r, wood.g, step(1.5, kind)).mul(1.35))));
 }
 
 /** The tree material of the `?real` trial for trees in their own colours: lit smoothly, cards and bark as `carded`. */

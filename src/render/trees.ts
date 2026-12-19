@@ -3,7 +3,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { attribute, cameraPosition, diffuseColor, instanceColor, mix, normalWorld, positionWorld, smoothstep, vec3, vec4, vertexColor } from 'three/tsl';
 import { rng } from '../physics/rng';
 import { lite, real } from '../quality';
-import { BIRCH_WOOD, BOUGH, CARD, carded, cardMaterial, cellUv, PLAIN, SPRAY, WOOD } from './foliage';
+import { BIRCH_WOOD, BOUGH, CARD, carded, cardMaterial, cellUv, FAR, PLAIN, SPRAY, WOOD } from './foliage';
 import { sunDirection } from './lighting';
 import { sunlit } from './weather';
 
@@ -310,12 +310,12 @@ export function edgeLooks(winter: boolean): { kind: TreeKind; geo: THREE.BufferG
   const r = rng(101);
   const tiers: TreePart[] = [];
   for (const [radius, y, h] of [[1.9, 2.1, 3.6], [1.45, 4.1, 3.2], [0.9, 6.2, 3.4]] as const) {
-    tiers.push({ geo: new THREE.ConeGeometry(radius, h, 6, 1, true).translate(0, y, 0), color: c.spruce });
+    tiers.push({ geo: new THREE.ConeGeometry(radius, h, 6, 1, true).translate(0, y, 0), color: c.spruce, card: FAR });
     // Snow or lighter needles on two of the sides of each tier, a little outside the others.
-    for (const turn of [r() * 2, 3 + r() * 2]) tiers.push({ geo: new THREE.ConeGeometry(radius * 0.95, h * 0.8, 1, 1, true, turn, 1).translate(0, y + h * 0.1 + 0.08, 0), color: c.spruceTop });
+    for (const turn of [r() * 2, 3 + r() * 2]) tiers.push({ geo: new THREE.ConeGeometry(radius * 0.95, h * 0.8, 1, 1, true, turn, 1).translate(0, y + h * 0.1 + 0.08, 0), color: c.spruceTop, card: PLAIN });
   }
   const stem = (color: number): TreePart => ({ geo: new THREE.CylinderGeometry(0.06, 0.2, 7.6, 4, 1, true).translate(0, 3.8, 0), color });
-  const crown = [[1.4, 6.9], [1.1, 5.7]].map(([radius, y]): TreePart => ({ geo: new THREE.IcosahedronGeometry(radius, 0).scale(1, 0.8, 1).translate(0, y!, 0), color: c.pine, snowy: winter }));
+  const crown = [[1.4, 6.9], [1.1, 5.7]].map(([radius, y]): TreePart => ({ geo: new THREE.IcosahedronGeometry(radius, 0).scale(1, 0.8, 1).translate(0, y!, 0), color: c.pine, snowy: winter, card: FAR }));
   const twigs = Array.from({ length: 7 }, (_, i): TreePart => ({ geo: stick(new THREE.Vector3(0, 3.2 + 0.6 * i, 0), towards(i * 2.4, 0.9), 1.8, 0.06, 3), color: BARE_BOUGHS, snowy: true }));
   const mat = treeMaterial();
   return [
@@ -323,6 +323,6 @@ export function edgeLooks(winter: boolean): { kind: TreeKind; geo: THREE.BufferG
     { kind: 'pine', geo: treeGeometry([stem(c.pineBark), ...crown]), mat },
     winter
       ? { kind: 'birch', geo: treeGeometry([stem(0xe6e1d6), ...twigs]), mat }
-      : { kind: 'birch', geo: treeGeometry([stem(0xe6e1d6), { geo: new THREE.IcosahedronGeometry(1.6, 1).scale(1, 1.7, 1).translate(0, 5.3, 0), color: 0xffffff, tint: true }]), mat: new TintMaterial() },
+      : { kind: 'birch', geo: treeGeometry([stem(0xe6e1d6), { geo: new THREE.IcosahedronGeometry(1.6, 1).scale(1, 1.7, 1).translate(0, 5.3, 0), color: 0xffffff, tint: true, card: FAR }]), mat: new TintMaterial() },
   ];
 }
