@@ -16,7 +16,7 @@ const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: n
   // Seen across the snow, the sky is white and all the light comes from it.
   overcast: { fog: [35, 320], grey: 0.85, sun: 0.18, hemi: 2.4, grade: [1.02, 1, 0.97, 0.8], rays: 0 },
   // Dark under the clouds against a pale sky, the colours drained, as on a wet forest stage.
-  rain: { fog: [25, 200], grey: 0.7, sun: 0.15, hemi: 0.8, grade: [0.93, 1, 0.98, 0.6], rays: 0, dim: 0.85 },
+  rain: { fog: [40, 320], grey: 0.7, sun: 0.15, hemi: 0.8, grade: [0.93, 1, 0.98, 0.6], rays: 0, dim: 0.85 },
   fog: { fog: [6, 75], grey: 0.85, sun: 0.15, hemi: 1.35, grade: [0.98, 1, 1.02, 0.75], rays: 0.5 },
   snowfall: { fog: [20, 150], grey: 0.7, sun: 0.15, hemi: 1.35, grade: [0.95, 0.98, 1.05, 0.8], rays: 0 },
   thaw: { fog: [40, 250], grey: 0.6, sun: 0.2, hemi: 1.4, grade: [0.95, 0.98, 1.02, 0.75], rays: 0 },
