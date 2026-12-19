@@ -373,7 +373,7 @@ async function main() {
       void leadsNow?.then((now) => now && toastLostLeads(takeLeads(now)));
       leadsNow = null;
       choice = await showMenu<MainChoice>({
-        title: 'RALLY',
+        title: 'SIMRALLY',
         side: true,
         items: [
           { label: t('Karriär', 'Career'), detail: formatMoney(loadCareer().career.money), value: 'career' },
