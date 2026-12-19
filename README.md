@@ -31,8 +31,13 @@ split into CPU steps and GPU time, and the draw calls; a click copies it. Each o
 stage, so add them again. Example: `?perf&testbana&noshadows`.
 
 `?real` is a trial of a photographic look in place of the cel shading, on the stages only (`src/render/realLook.ts`):
-smooth light with no outlines, tone mapping, a sky that deepens upwards, ambient occlusion, light shafts through the
-shadow map and temporal anti-aliasing. The menus drop it too.
+smooth light with no outlines, tone mapping, ambient occlusion, light shafts through the shadow map, glare round what
+is bright, and temporal anti-aliasing. The sky deepens upwards under drifting clouds and the air hazes towards the sun
+(`src/render/lighting.ts`). The trees are cards of needles and leaves cut out along a drawing, with bark on the wood,
+and stand in each other's shade; bushes, saplings and young spruces grow under them; the ground beside the road has
+moss, needles and twigs (`src/render/foliage.ts`, `trees.ts`, `stage.ts`). Paint, glass and the wet road mirror the
+clouded sky over a treeline, with the sun's glare. Every picture in it is drawn at startup, none is a file. The menus
+drop it too.
 
 ## Controls
 
@@ -76,7 +81,7 @@ own stage (see "Own stages").
 
 To take pictures anywhere on a stage without driving there (dev server only): `?etapp=Grinsbol&at=1500` parks the
 car 1500 m along the stage, with no car or tyre menu, opening pan or countdown. `&car=Hoshi` picks the car by part
-of its name, `&vader=regn` the weather. `&cam=3,1.5,5` fixes the camera at that offset from the car (x left, y up,
+of its name, `&vader=regn` the weather, `&ljus=day|dawn|dusk|night` the time of day. `&cam=3,1.5,5` fixes the camera at that offset from the car (x left, y up,
 z forward, in metres) and hides the HUD; three more numbers say where it looks (default `0,0.5,0`, the car), so
 `&cam=0,40,0` is straight down and `&cam=0,3,0,0,2,50` looks down the road; a seventh is the angle of view in degrees
 (default 55). The stage takes a while to build, so
