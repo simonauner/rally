@@ -1,4 +1,4 @@
-import { attribute, cameraPosition, float, instancedDynamicBufferAttribute, mx_noise_float, normalLocal, normalView, normalWorld, positionLocal, positionWorld, screenCoordinate, step, time, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, cameraViewMatrix, float, instancedDynamicBufferAttribute, mx_noise_float, normalLocal, normalView, normalViewGeometry, normalWorld, positionLocal, positionWorld, step, vec2, vec3, vec4 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { Car } from '../physics/car';
 import type { SurfaceId } from '../physics/surfaces';
@@ -122,6 +122,8 @@ const PUFFS_PER_RPM = 1 / 600;
 /** Particles alive at once; the oldest give way to new ones. */
 const MAX = lite ? 600 : 1200;
 const MAX_RATE = 60;
+/** How many of the `?real` trial's wisps one of the cel look's puffs of haze is (clods and sheets stay as many). */
+const WISPS = lite ? 1 : 2.5;
 
 /**
  * Opaque, toon-lit puffs in hard bands, eaten away by noise from the rim in as they age (alpha erosion), the noise
@@ -177,15 +179,20 @@ function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false, clear
   // Thinnest at the rim, so it frays from the outside in, from the start: the chase camera sees each puff's first half second.
   material.opacityNode = mx_noise_float(q.mul(1.8).add(seed)).mul(0.5).add(0.5).add(normalView.z.mul(0.4));
   if (real) {
-    // The trial's puff is a soft ball of haze, thinnest at its rim and thinner with age (a wet one is a solid clod). It is drawn as dots, a new
-    // scatter of them every frame, which the gathering over frames (realLook.ts) blends into something see-through
-    // that needs no sorting either.
-    const lump = mx_noise_float(q.mul(1.8).add(seed)).mul(0.3).add(0.85);
-    material.opacityNode = normalView.z.max(0).mul(t.oneMinus().pow(0.5)).mul(lump).min(0.75).add(puff.w);
-    const at = screenCoordinate.xy.add(time.mul(60).floor().mul(5.588));
-    material.alphaTestNode = at.dot(vec2(0.06711056, 0.00583715)).fract().mul(52.9829189).fract();
-    // Lit as one soft thing from above, not as a ball with a dark side.
-    material.normalNode = normalView.add(vec3(0, 1.5, 0.6)).normalize();
+    // The trial's puff is a flat wisp facing the camera, many of them thin over each other: seen from the camera the
+    // ball is a disc, and its normal says where in the disc a point is. Thickest in the middle, torn by noise that
+    // turns slowly and differently in each, thinner with age (a wet one is a solid clod). See-through, so it can't
+    // be sorted and writes no depth, as the water's sheets: puffs of one colour look the same in any order.
+    // The ball's own normal: the one the light sees is set below.
+    const facing = normalViewGeometry;
+    const turn = seed.add(t.mul(seed.sin()).mul(1.7));
+    const disc = vec2(facing.x.mul(turn.cos()).sub(facing.y.mul(turn.sin())), facing.x.mul(turn.sin()).add(facing.y.mul(turn.cos())));
+    const wisp = mx_noise_float(vec3(disc.mul(1.3), seed)).mul(0.9).add(mx_noise_float(vec3(disc.mul(3.1), seed.add(7))).mul(0.5)).add(0.55).max(0);
+    Object.assign(material, { transparent: true, depthWrite: false });
+    material.opacityNode = facing.z.max(0).pow(3).mul(wisp).mul(t.oneMinus()).mul(t.mul(-0.6).add(1)).mul(1.1).min(0.7).add(puff.w).min(1);
+    material.alphaTestNode = float(0.004);
+    // Lit evenly, as the ground under it is: a wisp has no dark side.
+    material.normalNode = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.normalize();
   }
   // Wet mud: one hard glint where it mirrors the sun, dimmed with the light at dusk and night.
   const half = sunDirection.add(cameraPosition.sub(positionWorld).normalize()).normalize();
@@ -301,7 +308,9 @@ export class Dust {
 
   /** Particles per second a wheel throws of `st`, at `speed` with `slip` (0 when not slipping enough). */
   private rate(st: DustStyle, speed: number, slip: number) {
-    return Math.min(MAX_RATE, st.perSpeed * Math.max(0, speed - (st.speedMin ?? 0)) + st.perSlip * slip);
+    // The trial's dust and smoke are many thin wisps where the cel look has a few solid puffs.
+    const thin = real && st.puff && !st.sheet && st.stretch === undefined ? WISPS : 1;
+    return Math.min(MAX_RATE, st.perSpeed * Math.max(0, speed - (st.speedMin ?? 0)) + st.perSlip * slip) * thin;
   }
 
   /**
@@ -397,7 +406,8 @@ export class Dust {
     const mesh = this.layer(st);
     // The slot may have shown in another layer last time.
     for (const other of this.layers) if (other !== mesh) other.setMatrixAt(k, this.m.makeScale(0, 0, 0));
-    this.puffData.setY(k, Math.random()).setW(k, st.wet ?? 0);
+    // A clod is no haze: in the trial it stays solid, as a wet puff does.
+    this.puffData.setY(k, Math.random()).setW(k, st.wet ?? (real && st.stretch !== undefined && !st.sheet ? 1 : 0));
     this.landed[k] = NaN;
     mesh.setColorAt(k, this.c.setHex(st.color).multiplyScalar(0.9 + Math.random() * 0.2));
     mesh.instanceColor!.needsUpdate = true;
