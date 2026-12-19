@@ -359,11 +359,12 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     }
     if (opts.hero) {
       const it = opts.items[sel]!;
-      // The back button keeps the picture before it.
+      // A choice with a picture shows it; without one the picture stays, with the choice's note under the text (its
+      // detail is in its tab) or nothing. The way back keeps the words before it too.
       if (it.image) el.querySelectorAll<HTMLElement>('.hero-pics > i').forEach((pic) => pic.classList.toggle('on', pic.dataset.i === String(sel)));
-      if (it.image) {
-        el.querySelector('.hero-info')!.innerHTML = `<h2>${it.label}</h2>${it.note ? `<div class="note">${it.note}</div>` : ''}`;
-        el.querySelector('.hero-detail')!.innerHTML = `${it.detail ?? ''}${it.progress !== undefined ? `<i class="bar"><b style="width: ${Math.round(it.progress * 100)}%"></b></i>` : ''}`;
+      if (it.image || it.note || it.value !== opts.cancel) {
+        el.querySelector('.hero-info')!.innerHTML = it.image || it.note ? `<h2>${it.label}</h2>${it.note ? `<div class="note">${it.note}</div>` : ''}` : '';
+        el.querySelector('.hero-detail')!.innerHTML = it.image ? `${it.detail ?? ''}${it.progress !== undefined ? `<i class="bar"><b style="width: ${Math.round(it.progress * 100)}%"></b></i>` : ''}` : '';
       }
     }
     opts.onSelect?.(opts.items[sel]!.value);

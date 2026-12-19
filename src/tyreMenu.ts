@@ -9,6 +9,7 @@ import type { CarModel } from './physics/params';
 import { adjustUpgrade, levelOf, settingOf, upgradesFor, type Upgrade } from './career/career';
 import { loadCareer, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
+import { stageImage } from './images';
 import { factTile, stagePreviewHtml, stageTitle } from './stageMenu';
 import type { ChampionshipDef } from './career/championship';
 import type { Showroom } from './carSelect';
@@ -79,15 +80,10 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     const tiles = `<div class="facts">${factTile(t('Underlag', 'Surface'), shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join('<br>'))}${weather === 'clear' ? '' : factTile(t('Väder', 'Weather'), tn(WEATHER_NAMES[weather]))}${light === 'day' ? '' : factTile(t('Ljus', 'Light'), DARK_LIGHT_NAMES[light])}</div>`;
     const note = `${weather === 'clear' || weather === 'overcast' ? '' : `<div class="note-line">${weather === 'fog' || weather === 'snowfall' ? t('Sikten är kort.', 'Visibility is short.') : weather === 'thaw' ? t('Blött slask på snön: dubbarna når inte ner och biter sämre.', 'Wet slush on the snow: the studs cannot reach down and bite less.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}`;
     const pick: 'start' | 'tyre' | 'lightBar' | Upgrade | null = await showMenu<'start' | 'tyre' | 'lightBar' | Upgrade | null>({
-      ...(rally
-        ? {
-            title: stageTitle(stage, rally, leg),
-            body: stagePreviewHtml(stage, true, weather),
-            aside: `<h1>${title}</h1>${note ? `<div class="body">${note}</div>` : ''}`,
-            itemsInAside: true,
-          }
-        : { title, subtitle: tn(stage.name), body: tiles + note }),
+      // In a championship the stage's card, whose chip says which leg it is.
+      ...(rally ? { title: stageTitle(stage, rally, leg), body: stagePreviewHtml(stage, true, weather) + note } : { title, subtitle: tn(stage.name), body: tiles + note }),
       side: true,
+      ...heroOf(stage, room),
       initial,
       items: [
         { label: t('Starta etappen →', 'Start the stage →'), value: 'start' },
@@ -115,20 +111,33 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
         title: tn('Däck'),
         subtitle: tn(stage.name),
         side: true,
+        ...heroOf(stage, room),
         initial: tyre,
         items: [
-          ...tyres.map((type) => ({ label: tn(TYRE_NAMES[type]), detail: [type === best ? t('rekommenderas', 'recommended') : '', gripText(type)].filter(Boolean).join(' · '), note: tyreInfo(type), value: type, chosen: type === tyre })),
+          ...tyres.map((type) => ({
+            label: tn(TYRE_NAMES[type]),
+            detail: type === tyre ? t('vald', 'chosen') : type === best ? t('rekommenderas', 'recommended') : undefined,
+            note: `<span>${[type === best ? t('rekommenderas', 'recommended') : '', gripText(type)].filter(Boolean).join(' · ')}</span><span>${tyreInfo(type)}</span>`,
+            value: type,
+            chosen: type === tyre,
+          })),
           { label: t('← Tillbaka', '← Back'), value: null },
         ],
         cancel: null,
       });
       if (chosen) tyre = chosen;
-    } else await pickSetting(car!, pick);
+    } else await pickSetting(car!, pick, heroOf(stage, room));
   }
 }
 
-/** The settings of a fitted adjustable part, free to switch. Returns the new setting's name, or null if unchanged. */
-export async function pickSetting(car: string, u: Upgrade): Promise<string | null> {
+/** The tyre screens' full-screen layout: over the room behind if there is one (the car at the start), else over the stage's picture. */
+const heroOf = (stage: StageDef, room?: Showroom | null) => ({ hero: true, heroImage: room ? undefined : stageImage(stage.name) });
+
+/**
+ * The settings of a fitted adjustable part, free to switch; `look` lays the page out as the screen it is opened from
+ * (the tyres' full-screen one). Returns the new setting's name, or null if unchanged.
+ */
+export async function pickSetting(car: string, u: Upgrade, look?: { hero: boolean; heroImage?: string }): Promise<string | null> {
   const career = loadCareer().career;
   const current = settingOf(u, levelOf(career, car, u.id));
   const pick = await showMenu<number>({
@@ -136,6 +145,7 @@ export async function pickSetting(car: string, u: Upgrade): Promise<string | nul
     initial: current,
     subtitle: car,
     side: true,
+    ...look,
     items: [
       ...u.settings!.map((s, i) => ({ label: s.name, note: s.effect, detail: i === current ? t('vald', 'chosen') : '', value: i, chosen: i === current })),
       { label: t('← Tillbaka', '← Back'), value: -1 },
