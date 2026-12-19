@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, dot, fog, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, select, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cubeTexture, dot, fog, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, select, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
@@ -129,6 +129,53 @@ export function mirroredAt(way: THREE.Node<'vec3'>, lift = 0): THREE.Node<'vec3'
   const ground = vec3(0.3, 0.28, 0.24).mul(skyTone);
   const below = mix(ground, forest, smoothstep(-0.06, 0.03, way.y));
   return mix(below, cloudySky(vec3(way.x, way.y.max(0.02), way.z).normalize()), smoothstep(treeline.sub(0.04), treeline.add(0.04), ragged));
+}
+
+/** What stands round the car, drawn by mirrorSurroundings from the car's middle: sharp at level 0, blurred in its mipmaps. */
+const surroundings = new THREE.CubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+const surroundingsCamera = new THREE.CubeCamera(0.3, 150, surroundings);
+/** Where a side is drawn before it is copied in: the wheels and what has fallen off the car mirror the cube too, and nothing may be drawn into what it reads. */
+const sideDrawn = new THREE.RenderTarget(256, 256, { type: THREE.HalfFloatType });
+const sidePlace = new THREE.Vector3();
+/** 1 once all six sides of `surroundings` are drawn; until then, and where nothing draws them, the car mirrors `mirroredAt`. */
+const surrounded = uniform(0).setGroup(renderGroup);
+let side = 0;
+
+/** What the car's paint and glass mirror looking `way` in the `?real` trial, `blur` mipmap levels out of focus (0: sharp). */
+export const mirroredByCar = (way: THREE.Node<'vec3'>, blur: THREE.Node<'float'>): THREE.Node<'vec3'> =>
+  mix(mirroredAt(way), cubeTexture(surroundings.texture, way).level(blur).rgb, surrounded);
+
+/**
+ * Draws one more side of what stands round `at` (the car's middle) for its paint and glass to mirror, with `hidden`
+ * (the car) out of the picture. Six calls make it whole.
+ * shortcut: mirrored as if it all stood far off, and the six sides are drawn six frames apart, so what is near sits a little out of place at speed; correct for the distance (a box round the car) if it shows.
+ * shortcut: the shadows are the ones fitted to the driver's view, so some of what the driver cannot see is sunlit in the mirror; nothing to upgrade to short of a shadow map of its own.
+ */
+export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, at: THREE.Vector3, hidden: THREE.Object3D) {
+  if (surroundingsCamera.coordinateSystem !== renderer.coordinateSystem) {
+    surroundingsCamera.coordinateSystem = renderer.coordinateSystem;
+    surroundingsCamera.updateCoordinateSystem();
+  }
+  surroundingsCamera.position.copy(at);
+  surroundingsCamera.updateMatrixWorld();
+  // The cascades' shadow maps are drawn anew for every camera that looks, which would be the whole forest once more.
+  const cascades = (sun.shadow as unknown as { shadowNode: CSMShadowNode }).shadowNode.lights;
+  for (const light of cascades) light.shadow!.autoUpdate = false;
+  hidden.visible = false;
+  const target = renderer.getRenderTarget();
+  // The cube has no texture to copy into until something is drawn to it.
+  if (!surrounded.value && side === 0) {
+    renderer.setRenderTarget(surroundings, 0);
+    renderer.clear();
+  }
+  renderer.setRenderTarget(sideDrawn);
+  renderer.render(scene, surroundingsCamera.children[side] as THREE.Camera);
+  renderer.setRenderTarget(target);
+  renderer.copyTextureToTexture(sideDrawn.texture, surroundings.texture, null, sidePlace.set(0, 0, side));
+  hidden.visible = true;
+  for (const light of cascades) light.shadow!.autoUpdate = true;
+  side = (side + 1) % 6;
+  if (side === 0) surrounded.value = 1;
 }
 
 /** Draws `scene`'s sky, and the fog in the same colours, warmer towards a low sun. Call once; the light and weather set the rest. */

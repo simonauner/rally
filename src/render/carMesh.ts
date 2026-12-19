@@ -22,7 +22,7 @@ import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
 import { partGeometry, shade, type ModelData } from './models/model';
 import { real } from '../quality';
-import { ambientLevel, mirroredAt, schlick, skyTone, sunDirection, ungraded } from './lighting';
+import { ambientLevel, mirroredByCar, schlick, skyTone, sunDirection, ungraded } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
 import { slush, wetness } from './weather';
 
@@ -293,7 +293,7 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     return this.pure ? vec4(mix(shaded.rgb, ungraded(shaded.rgb), this.pure), shaded.a) : shaded;
   }
   /**
-   * The `?real` trial's gloss on the colour `under`: what the surface mirrors (lighting.ts' mirroredAt) by how steeply
+   * The `?real` trial's gloss on the colour `under`: what the surface mirrors (lighting.ts' mirroredByCar) by how steeply
    * it is seen, glass more than lacquer and a film of rain in between, and the sun's own glare in it.
    */
   private gloss(under: THREE.Node<'vec3'>, rain: THREE.Node<'float'>): THREE.Node<'vec3'> {
@@ -303,7 +303,8 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     const toSun = reflectVector.dot(sunDirection).max(0);
     // A small hard glint and a wider soft one, as a clear coat over a rougher paint gives.
     const glare = sunColor.mul(sunStrength).mul(toSun.pow(900).mul(6).add(toSun.pow(60).mul(0.35)));
-    return mix(under, mirroredAt(reflectVector).add(glare), amount);
+    // Glass mirrors sharply; a rally car's lacquer, scratched and dusty, a little out of focus.
+    return mix(under, mirroredByCar(reflectVector, select(this.glass, 0, 2.5)).add(glare), amount);
   }
 }
 

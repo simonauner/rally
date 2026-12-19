@@ -61,7 +61,7 @@ import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
 import { RoadStones } from './render/roadStones';
 import { stageSteps, tileCuller } from './render/stage';
-import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, shaftLight, sunwardSky } from './render/lighting';
+import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, mirrorSurroundings, shaftLight, sunwardSky } from './render/lighting';
 import { toonOutlines } from './render/outline';
 import { mirrorOutput, realLighting, realPicture } from './render/realLook';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
@@ -1380,6 +1380,7 @@ async function main() {
     fitShadows();
     placeSun(camera, sun);
     aimSpeedBlur(camera, car.pos, car.quat, tmpV.copy(car.vel).multiplyScalar(slow));
+    if (real) mirrorSurroundings(renderer, scene, sun, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group);
     pipeline.render();
     perf?.lap(t('rendering', 'render'));
     perf?.end();
