@@ -82,6 +82,8 @@ interface MenuOptions<T> {
    * (MenuItem.heading) as small labels among them. With `side`.
    */
   hero?: boolean;
+  /** A hero menu's picture for a page whose choices have none, e.g. the achievements with only Tillbaka. */
+  heroImage?: string;
   /** A heading of its own between the text and the choices (HTML), e.g. the championships' class picker. */
   subheading?: string;
   /** A text field below the text, with `value` filled in; onDone gets what was typed when the menu closes. */
@@ -257,7 +259,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     ${opts.itemsBelow ? items : ''}`;
   // To the side, the panels sit in a row that can slide up (see #menu.side in index.html).
   const hero = opts.hero
-    ? `<div class="hero-pics">${opts.items.map((it, i) => (it.image ? `<i data-i="${i}" style="--img: url('${it.image}')"></i>` : '')).join('')}</div><div class="hero-detail"></div>`
+    ? `<div class="hero-pics">${opts.heroImage ? `<i class="on" style="--img: url('${opts.heroImage}')"></i>` : ''}${opts.items.map((it, i) => (it.image ? `<i data-i="${i}" style="--img: url('${it.image}')"></i>` : '')).join('')}</div><div class="hero-detail"></div>`
     : '';
   el.innerHTML = `${hero}${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
     ${opts.footer ? `<div class="corner">${opts.footer}</div>` : ''}${opts.left ?? ''}`;

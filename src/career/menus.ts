@@ -353,6 +353,8 @@ export async function careerMenu(
   let countFrom = career.money - gained - bonus.bonus - earned;
   // Shown with this menu, where their Visa buttons leave from; those still up when the player moves on come back with it.
   let notices = [...noticesOf(takeUnlocks(), gained), ...awardNotices(caught.awards)];
+  // Back from a page, the tab it was opened from.
+  let last: string | undefined;
   for (;;) {
     // Purchases have already counted down and jingled; here only income counts up.
     countFrom = Math.min(countFrom, career.money);
@@ -426,20 +428,21 @@ export async function careerMenu(
               note: t("Mål att jaga, med pengar för varje.", "Goals to chase, with money for each."),
               detail: achievementsDetail(career),
               progress: gotAchievements / ACHIEVEMENTS.length,
-              image: CHAMPIONSHIP_IMAGES.israllyt,
+              image: ACHIEVEMENTS_IMAGE,
               value: "achievements",
             },
             {
               label: t("Historik", "History"),
               note: t("Allt du har kört och köpt, senast först.", "Everything you have driven and bought, newest first."),
               detail: career.history?.length ? `${career.history.length} ${t("händelser", career.history.length === 1 ? "event" : "events")}` : undefined,
-              image: CHAMPIONSHIP_IMAGES.hostrallyt,
+              image: HISTORY_IMAGE,
               value: "history",
             },
             // Dev server only: every kind of notice at once, to try them without winning a championship.
             ...(import.meta.env.DEV ? [{ label: t("Visa toast", "Show toast"), detail: "dev", value: "toast" }] : []),
             { label: t("← Tillbaka", "← Back"), value: "back" },
           ],
+      initial: last,
       cancel: "back",
       until: left,
     });
@@ -449,6 +452,7 @@ export async function careerMenu(
     }
     countFrom = career.money;
     const c = await menu;
+    last = c;
     // The notice whose Visa closed the menu, if one did.
     const via = c.startsWith("notice ") ? notices[Number(c.slice(7))] : undefined;
     notices = notices.filter((_, i) => toasts[i]!());
@@ -526,6 +530,10 @@ export async function careerMenu(
     career = loadCareer().career;
   }
 }
+
+/** The career tabs' pictures that their pages keep behind them. */
+const ACHIEVEMENTS_IMAGE = CHAMPIONSHIP_IMAGES.israllyt;
+const HISTORY_IMAGE = CHAMPIONSHIP_IMAGES.hostrallyt;
 
 /** The class last picked for a championship, highlighted first in the class picker. */
 let lastTier: Tier = 1;
@@ -688,6 +696,8 @@ async function history(career: CareerState) {
     title: t("Historik", "History"),
     subtitle: cash(formatMoney(career.money)),
     side: true,
+    hero: true,
+    heroImage: HISTORY_IMAGE,
     body: rows.length
       ? `<table class="specs">${rows.join("")}</table>`
       : `<div>${t("Inget än. Kör en etapp eller köp något så hamnar det här.", "Nothing yet. Drive a stage or buy something and it ends up here.")}</div>`,
@@ -731,6 +741,8 @@ async function achievements() {
     title: t("Prestationer", "Achievements"),
     subtitle: `${got} ${t("av", "of")} ${ACHIEVEMENTS.length} ${t("upplåsta", "unlocked")}`,
     side: true,
+    hero: true,
+    heroImage: ACHIEVEMENTS_IMAGE,
     body: `<div>${t(
       "Mål för hela karriären. Varje prestation ger en engångssumma när den låses upp; bilarna går dessutom upp i nivå ju längre de kör. Belöningarna är pengar och utseende, aldrig prestanda.",
       "Goals for the whole career. Each achievement pays a one-off sum when it unlocks; the cars also climb in level the further they drive. The rewards are money and looks, never performance.",
@@ -757,6 +769,7 @@ async function ladder(pick: Pick) {
       title: t("Klasser", "Classes"),
       subtitle: cash(formatMoney(career.money)),
       side: true,
+      hero: true,
       body: `<div>${t(
         `Bilarna delas in i klasser efter drivning och effekt. Varje klass har egna tider och rekord. Vinn ${TIER_WINS} mästerskap i en klass för att låsa upp nästa.`,
         `The cars are grouped in classes by drive and power. Each class has its own times and records. Win ${TIER_WINS} championships in a class to unlock the next.`,
@@ -764,11 +777,11 @@ async function ladder(pick: Pick) {
       items: [
         ...TIERS.flatMap((k) =>
           carsOf(k).map((name, i) => ({
-            heading: i
-              ? undefined
-              : `<span>${tierLabel(k)}${tierUnlocked(career, k) ? "" : LOCK_ICON}</span><small>${tierInfo(k)} ${tierUnlocked(career, k) ? "" : tierHint(career, k)}</small>`,
+            heading: i ? undefined : `${tierLabel(k)}${tierUnlocked(career, k) ? "" : LOCK_ICON}`,
             label: name,
+            note: `<span>${tierLabel(k)}</span><span>${tierInfo(k)}</span>${tierUnlocked(career, k) ? "" : `<span>${tierHint(career, k)}</span>`}`,
             detail: career.garage[name] ? `<span class="ahead">✓ ${t("i garaget", "in the garage")}</span>` : formatMoney(CAR_PRICES[name]!),
+            image: classImage(k),
             value: name,
           })),
         ),

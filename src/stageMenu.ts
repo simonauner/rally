@@ -94,6 +94,7 @@ export async function pickStage(
     const id = await showMenu<string>({
       title,
       side: true,
+      hero: true,
       items: [
         ...groups.map(({ c, legs }) =>
           stagesOpen(career, c)
@@ -116,6 +117,7 @@ export async function pickStage(
     const name = await showMenu<string>({
       title: tn(champ.name),
       side: true,
+      hero: true,
       items: [
         ...group.legs.flatMap((leg) => {
           const s = [...STAGES, ...FULL_STAGES].find((x) => x.name === leg);
