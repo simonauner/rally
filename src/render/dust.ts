@@ -1,9 +1,9 @@
-import { attribute, cameraPosition, float, instancedDynamicBufferAttribute, mx_noise_float, normalLocal, normalView, normalWorld, positionLocal, positionWorld, step, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, float, instancedDynamicBufferAttribute, mx_noise_float, normalLocal, normalView, normalWorld, positionLocal, positionWorld, screenCoordinate, step, time, vec2, vec3 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { Car } from '../physics/car';
 import type { SurfaceId } from '../physics/surfaces';
 import { smooth, type World } from '../physics/world';
-import { lite } from '../quality';
+import { lite, real } from '../quality';
 import { ambientLevel, sunDirection } from './lighting';
 
 export interface DustStyle {
@@ -115,7 +115,7 @@ const HOOD_MAX_RATE = 40;
 const DEEP_POWDER = 0.3;
 
 /** Exhaust puffs at idle: small, light grey, rise slowly and thin out. */
-const EXHAUST: DustStyle = { color: 0xd4d8dc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.2, size: 0.025, grow: 0.09, gravity: -0.5, drag: 1.8, lift: 0.1 };
+const EXHAUST: DustStyle = { color: 0xd4d8dc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.2, size: 0.025, grow: 0.09, gravity: -0.5, drag: 1.8, lift: 0.1, puff: real };
 /** Puffs per second and rpm: ~1.5 per second at idle, sparse but in time with the engine. */
 const PUFFS_PER_RPM = 1 / 600;
 
@@ -176,6 +176,17 @@ function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false, clear
   const q = vec3(p.x.mul(c).sub(p.z.mul(s)), p.y, p.x.mul(s).add(p.z.mul(c)));
   // Thinnest at the rim, so it frays from the outside in, from the start: the chase camera sees each puff's first half second.
   material.opacityNode = mx_noise_float(q.mul(1.8).add(seed)).mul(0.5).add(0.5).add(normalView.z.mul(0.4));
+  if (real) {
+    // The trial's puff is a soft ball of haze, thinnest at its rim and thinner with age (a wet one is a solid clod). It is drawn as dots, a new
+    // scatter of them every frame, which the gathering over frames (realLook.ts) blends into something see-through
+    // that needs no sorting either.
+    const lump = mx_noise_float(q.mul(1.8).add(seed)).mul(0.3).add(0.85);
+    material.opacityNode = normalView.z.max(0).mul(t.oneMinus().pow(0.5)).mul(lump).min(0.75).add(puff.w);
+    const at = screenCoordinate.xy.add(time.mul(60).floor().mul(5.588));
+    material.alphaTestNode = at.dot(vec2(0.06711056, 0.00583715)).fract().mul(52.9829189).fract();
+    // Lit as one soft thing from above, not as a ball with a dark side.
+    material.normalNode = normalView.add(vec3(0, 1.5, 0.6)).normalize();
+  }
   // Wet mud: one hard glint where it mirrors the sun, dimmed with the light at dusk and night.
   const half = sunDirection.add(cameraPosition.sub(positionWorld).normalize()).normalize();
   material.emissiveNode = vec3(step(0.95, normalWorld.dot(half)).mul(puff.w).mul(ambientLevel).mul(0.5));
