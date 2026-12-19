@@ -22,7 +22,7 @@ export function realLighting(renderer: THREE.WebGPURenderer) {
 }
 
 /** How bright the lit air is, and how much steeper than straight the picture's curve is round middle grey. */
-const SHAFTS = 3;
+const SHAFTS = 2.2;
 const CONTRAST = 1.12;
 
 /**
@@ -72,9 +72,10 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
     const shafts = godrays(depth, camera, shaftLight);
     shafts.density.value = 1.1;
     shafts.maxDensity.value = 0.75;
-    // Lit air scatters most of its light onwards, so the shafts show looking towards the sun and are a faint haze away from it.
+    // Lit air scatters most of its light onwards, so the shafts show looking towards the sun and are a faint haze away
+    // from it. The sky's own colour already is all the air in front of it, so away from the sun it keeps that colour.
     const way = uniform(camera.matrixWorld).mul(vec4(getViewPosition(uv(), depth.r, uniform(camera.projectionMatrixInverse)).normalize(), 0)).xyz;
-    const towards = way.dot(sunDirection).max(0).pow(4).mul(0.55).add(0.45);
+    const towards = way.dot(sunDirection).max(0).pow(4).mul(0.55).add(step(depth.r, 0.9999999).mul(0.25));
     // Among trees the air is full of what they shed and breathe out; in the open there is far less in it to light up.
     lit = lit.add(sunColor.mul(sunStrength).mul(towards).mul(shafts.getTextureNode().r).mul(mix(0.4, 1, canopy)).mul(SHAFTS));
   }

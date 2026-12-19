@@ -30,7 +30,7 @@ interface LightPreset {
  * The `?real` trial's day: a warm sun a third of the way up, so the forest shades most of the road and the light comes
  * in between the trunks, a cooler and weaker sky to light the shade, and a little less colour.
  */
-const REAL_DAY: Partial<LightPreset> = { hemi: [0xc8d8f2, 0x6c6a54, 0.95], sun: [0xffdcaa, 3.1], sunOffset: [58, 30, -35], grade: [1.03, 1, 0.95, 0.9], sunward: [0xfff0d8, 0.5] };
+const REAL_DAY: Partial<LightPreset> = { hemi: [0xc8d8f2, 0x6c6a54, 0.95], sun: [0xffdcaa, 2.5], sunOffset: [58, 30, -35], grade: [1.03, 1, 0.95, 0.9], sunward: [0xfff0d8, 0.5] };
 
 /** Lighting per time of day. Day is what has always been there; the rest are darker with a lower sun. */
 export const LIGHTS: Record<Light, LightPreset> = {
