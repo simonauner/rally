@@ -1468,9 +1468,11 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
   const paint = new THREE.Color(LINE_COLOR);
   // Inside the corridor on whichever ground is highest within a metre, so the grid's triangles don't poke through; from
   // a little inside it at least the ribbon's height (buildRibbons), which lies level across. Set per sample along the road.
+  // Where the stage runs along the road, so lower that the asphalt lies about on the road the wheels stand on.
   let road = -Infinity;
   let inside = true;
-  const y = (x: number, z: number) => Math.max(road, inside ? Math.max(...[[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].map(([a, b]) => stage.heightAt(x + a!, z + b!))) + 0.04 : -Infinity);
+  let sink = 0;
+  const y = (x: number, z: number) => Math.max(road, inside ? Math.max(...[[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].map(([a, b]) => stage.heightAt(x + a!, z + b!))) + 0.04 - sink : -Infinity);
   const quad = (pts: [number, number][], col: THREE.Color, lift: number, water: number) => {
     const v = positions.length / 3;
     for (const [x, z] of pts) {
@@ -1522,6 +1524,7 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
         }
         road = hit.d > STAGE_CORRIDOR - 4 ? profile(ys, i, t / len) + 0.08 : -Infinity;
         inside = hit.d < STAGE_CORRIDOR;
+        sink = along(hit.s) && hit.d < hit.width / 2 ? 0.06 : 0;
         // The road across, left to right: the gravel edge, a little wider, under the asphalt.
         const offs = Array.from({ length: across + 1 }, (_, k) => hw - (2 * hw * k) / across);
         const strip = (at: number[], col: THREE.Color, lift: number, edge: boolean, last: number) => {
