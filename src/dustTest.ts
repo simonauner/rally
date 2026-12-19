@@ -93,6 +93,7 @@ for (const id of inputs) {
 type Field = Exclude<{ [K in keyof DustStyle]-?: DustStyle[K] extends number | undefined ? K : never }[keyof DustStyle], undefined>;
 const FIELDS: [Field, number, number, number][] = [
   ['perSpeed', 0, 2, 0.05],
+  ['speedMin', 0, 30, 0.5],
   ['perSlip', 0, 25, 0.5],
   ['slipMin', 0, 5, 0.1],
   ['mixShare', 0, 1, 0.01],
@@ -102,9 +103,10 @@ const FIELDS: [Field, number, number, number][] = [
   ['gravity', -2, 12, 0.5],
   ['drag', 0, 5, 0.1],
   ['lift', 0, 6, 0.1],
+  ['carry', 0, 1, 0.05],
   ['stretch', 0, 0.3, 0.01],
 ];
-const DEFAULTS: Partial<Record<Field, number>> = { mixShare: 0.5, stretch: 0, slipDelay: 0 };
+const DEFAULTS: Partial<Record<Field, number>> = { carry: 0.3, mixShare: 0.5, stretch: 0, slipDelay: 0, speedMin: 0 };
 const hex = (n: number) => `0x${n.toString(16).padStart(6, '0')}`;
 /** Each edited style's values as they were, and the name it is listed under. */
 const original = new Map<DustStyle, { name: string; values: DustStyle }>();

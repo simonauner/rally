@@ -8,8 +8,10 @@ import { ambientLevel, sunDirection } from './lighting';
 
 export interface DustStyle {
   color: number;
-  /** Particles per second and wheel per m/s of speed. */
+  /** Particles per second and wheel per m/s of speed (over `speedMin`). */
   perSpeed: number;
+  /** Speed (m/s) below which rolling throws nothing: only the speed over it counts for `perSpeed`. */
+  speedMin?: number;
   /** Particles per second and wheel per m/s of slip (wheelspin or slide). */
   perSlip: number;
   /** Slip below this (m/s) gives no slip dust. */
@@ -24,6 +26,8 @@ export interface DustStyle {
   gravity: number;
   drag: number;
   lift: number;
+  /** The share of the car's velocity a particle leaves with (default 0.3): more keeps it close behind the wheel. */
+  carry?: number;
   /** A `sheet` drawn see-through (water) instead of solid. */
   clear?: boolean;
   /** Drawn as a lumpy toon-lit puff that noise eats away over its life, instead of shrinking. */
@@ -34,26 +38,36 @@ export interface DustStyle {
   splat?: number;
   /** A puff drawn as a flat, ragged splatter turned to the camera, as mud splashes in sheets with tendrils and holes. */
   sheet?: boolean;
+  /** A solid `sheet` broken up into grains and speckled, as gravel rather than mud. */
+  grain?: boolean;
   /** How bright a highlight the puff has where it mirrors the sun (0–1), for wet grit and mud. */
   wet?: number;
-  /** Half the particles (or `mixShare` of them) are this style instead, for two kinds thrown up together. */
+  /**
+   * A second kind thrown up together with this one. With a rate of its own (`perSpeed` or `perSlip`) it is thrown on its
+   * own; otherwise half of this style's particles (or `mixShare` of them) are it instead.
+   */
   mix?: DustStyle;
   mixShare?: number;
-  /** Flies up over the body, so it isn't kept under the floor (underBody). */
+  /** Not kept under the floor (underBody): flies up over the body, or is small and low enough not to reach it. */
   over?: boolean;
 }
 
 /** Dry soil kicked up with the clods off the road: gravel's puffs, browner and fewer. */
 const SOIL_DUST: DustStyle = { color: 0x8a7258, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.1, size: 0.15, grow: 0.5, gravity: -0.3, drag: 2, lift: 0.5, puff: true };
 
-/** Grit thrown off a dry gravel road: small chips stretched as they fly, gone soon after they land. */
-const GRAVEL_CHIPS: DustStyle = { color: 0x6e604c, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.5, size: 0.045, grow: 0, gravity: 9, drag: 0.5, lift: 2, puff: true, stretch: 0.12, splat: 0.3 };
+/**
+ * Grit thrown off a dry gravel road: small grey splatters like the mud's, that skim the road, rise a little behind the
+ * wheel like a wave's crest and are gone before they land. Kept close to the car, they would stay shrunk under its floor
+ * until they had risen and then show in mid-air. A little while the wheels roll, much more when they spin or slide; the
+ * dust grows with speed, so the grit stands out most at low speed.
+ */
+const GRAVEL_SPRAY: DustStyle = { color: 0x7d7a74, perSpeed: 0.4, perSlip: 2.5, slipMin: 0.5, life: 0.5, size: 0.14, grow: 0.2, gravity: 9, drag: 1.5, lift: 2.5, carry: 0.6, puff: true, sheet: true, stretch: 0.03, over: true, grain: true };
 
 /** Look per surface: gravel gives a haze, mud splashes, snow powder and asphalt only smoke on wheelspin. */
 export const STYLES: Record<SurfaceId, DustStyle> = {
-  // Fewer, bigger puffs that clump behind the wheel and break up into flakes, like stylised smoke, with chips of grit:
-  // a few while the wheels roll, a spray when they spin.
-  gravel: { color: 0xd8c8a4, perSpeed: 0.4, perSlip: 4, slipMin: 0.5, life: 1.4, size: 0.2, grow: 0.8, gravity: -0.3, drag: 2, lift: 0.6, puff: true, mix: GRAVEL_CHIPS, mixShare: 0.4 },
+  // Fewer, bigger puffs that clump behind the wheel and break up into flakes, like stylised smoke: from a wheel that spins
+  // or slides, and from every wheel once the car goes fast, none from one that just rolls slowly. With a low spray of grit.
+  gravel: { color: 0xd8c8a4, perSpeed: 1.2, speedMin: 8, perSlip: 1.5, slipMin: 0.5, life: 1.4, size: 0.2, grow: 0.8, gravity: -0.3, drag: 2, lift: 0.6, puff: true, mix: GRAVEL_SPRAY },
   // Off the road: clods of soil stretched as they fly, splatting where they land, in a little brown dust. A few while the
   // wheels roll, a spray when they spin.
   mud: { color: 0x3e2b1e, perSpeed: 0.2, perSlip: 16, slipMin: 1, life: 2.5, size: 0.04, grow: 0.02, gravity: 9, drag: 0.8, lift: 2.5, puff: true, stretch: 0.12, splat: 1.2, mix: SOIL_DUST },
@@ -116,7 +130,7 @@ const MAX_RATE = 60;
  * lumps, mottled, and eaten from its edge in through warped noise, which leaves tendrils, holes and islands. A `clear`
  * sheet is see-through, for water: it then can't be sorted, so it writes no depth.
  */
-function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false, clear = false) {
+function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false, clear = false, grain = false) {
   const steps = new THREE.DataTexture(new Uint8Array([120, 190, 255, 255]), 4, 1, THREE.RedFormat);
   steps.magFilter = steps.minFilter = THREE.NearestFilter;
   steps.needsUpdate = true;
@@ -137,7 +151,9 @@ function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false, clear
     const s = angle.sin();
     const q = vec2(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c)));
     const warp = vec2(mx_noise_float(q.mul(1.3).add(seed)), mx_noise_float(q.mul(1.3).add(seed).add(17)));
-    const mask = mx_noise_float(q.mul(3).add(warp.mul(1.3)).add(seed)).mul(0.5).add(0.5).add(p.xy.length().oneMinus().mul(0.6)).sub(0.3);
+    let mask = mx_noise_float(q.mul(3).add(warp.mul(1.3)).add(seed)).mul(0.5).add(0.5).add(p.xy.length().oneMinus().mul(0.6)).sub(0.3);
+    // Fine noise breaks a grainy splatter into grains as it is eaten away.
+    if (grain) mask = mask.add(mx_noise_float(q.mul(14).add(seed)).mul(0.5));
     material.opacityNode = mask;
     if (clear) {
       // The same shape, all of it equally see-through.
@@ -146,7 +162,7 @@ function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false, clear
       material.alphaTestNode = float(0.01);
     }
     // Patches of darker and lighter mud, and where it's wet the lightest of them shine a little.
-    const mottle = mx_noise_float(p.mul(2.5).add(seed));
+    const mottle = mx_noise_float(p.mul(grain ? 12 : 2.5).add(seed));
     material.colorNode = vec3(mottle.mul(0.45).add(1));
     material.emissiveNode = vec3(0.12, 0.08, 0.05).mul(step(0.4, mottle).mul(puff.w).mul(ambientLevel));
     return material;
@@ -168,12 +184,13 @@ function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false, clear
 
 /** Dust, splashes and smoke from the wheels. Pure graphics, doesn't affect the physics. */
 export class Dust {
-  /** Every layer: solid balls, puffs, and sheets solid and see-through; each particle shows in the one its style picks. */
+  /** Every layer: solid balls, puffs, and sheets solid, see-through and grainy; each particle shows in the one its style picks. */
   readonly mesh = new THREE.Group();
   private solid: THREE.InstancedMesh;
   private puffs: THREE.InstancedMesh;
   private sheets: THREE.InstancedMesh;
   private clearSheets: THREE.InstancedMesh;
+  private grainSheets: THREE.InstancedMesh;
   private layers: THREE.InstancedMesh[];
   /** Where the camera is, to turn the sheets to it. */
   private eye = new THREE.Vector3();
@@ -192,6 +209,8 @@ export class Dust {
   private frame = 0;
   private next = 0;
   private debt = [0, 0, 0, 0];
+  /** The same for a `mix` thrown on its own. */
+  private mixDebt = [0, 0, 0, 0];
   /** How long each wheel has slipped over its surface's `slipMin`. */
   private slipTime = [0, 0, 0, 0];
   private ploughDebt = [0, 0, 0, 0];
@@ -213,7 +232,8 @@ export class Dust {
     this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 1 : 2), puffMaterial(this.puffData), MAX);
     this.sheets = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, lite ? 1 : 2), puffMaterial(this.puffData, true), MAX);
     this.clearSheets = new THREE.InstancedMesh(this.sheets.geometry, puffMaterial(this.puffData, true, true), MAX);
-    this.layers = [this.solid, this.puffs, this.sheets, this.clearSheets];
+    this.grainSheets = new THREE.InstancedMesh(this.sheets.geometry, puffMaterial(this.puffData, true, false, true), MAX);
+    this.layers = [this.solid, this.puffs, this.sheets, this.clearSheets, this.grainSheets];
     this.m.makeScale(0, 0, 0);
     for (const mesh of this.layers) {
       // The particles move across the whole stage; the mesh's own bounding sphere says nothing about where they are.
@@ -242,7 +262,7 @@ export class Dust {
     const R = car.params.wheelRadius;
     car.wheels.forEach((w, i) => {
       if (!w.contact) {
-        this.debt[i] = 0;
+        this.debt[i] = this.mixDebt[i] = 0;
         this.ploughDebt[i] = 0;
         return;
       }
@@ -253,13 +273,24 @@ export class Dust {
       const slip = Math.hypot(slipLong, w.tanAlpha * vx);
       this.slipTime[i] = slip > st.slipMin ? this.slipTime[i]! + dt : 0;
       const slipping = this.slipTime[i]! > (st.slipDelay ?? 0);
-      const rate = Math.min(MAX_RATE, st.perSpeed * car.speed + (slipping ? st.perSlip * slip : 0));
-      this.debt[i]! += rate * dt;
+      const own = st.mix && (st.mix.perSpeed || st.mix.perSlip) ? st.mix : undefined;
+      this.debt[i]! += this.rate(st, car.speed, slipping ? slip : 0) * dt;
       while (this.debt[i]! >= 1) {
         this.debt[i]! -= 1;
-        this.spawn(st.mix && Math.random() < (st.mixShare ?? 0.5) ? st.mix : st, w.contactW, car, slipLong);
+        this.spawn(!own && st.mix && Math.random() < (st.mixShare ?? 0.5) ? st.mix : st, w.contactW, car, slipLong);
+      }
+      if (!own) return;
+      this.mixDebt[i]! += this.rate(own, car.speed, slip > own.slipMin ? slip : 0) * dt;
+      while (this.mixDebt[i]! >= 1) {
+        this.mixDebt[i]! -= 1;
+        this.spawn(own, w.contactW, car, slipLong);
       }
     });
+  }
+
+  /** Particles per second a wheel throws of `st`, at `speed` with `slip` (0 when not slipping enough). */
+  private rate(st: DustStyle, speed: number, slip: number) {
+    return Math.min(MAX_RATE, st.perSpeed * Math.max(0, speed - (st.speedMin ?? 0)) + st.perSlip * slip);
   }
 
   /**
@@ -339,7 +370,7 @@ export class Dust {
     const r = () => Math.random() * 2 - 1;
     const spread = 0.5 + Math.abs(slipLong) * 0.1;
     // Keep part of the car's velocity, throw backwards on wheelspin, spread randomly and lift.
-    this.v.copy(car.vel).multiplyScalar(0.3).addScaledVector(this.fwd, -slipLong * 0.35);
+    this.v.copy(car.vel).multiplyScalar(st.carry ?? 0.3).addScaledVector(this.fwd, -slipLong * 0.35);
     this.v.set(this.v.x + r() * spread, this.v.y + st.lift * (0.6 + Math.random() * 0.8), this.v.z + r() * spread);
     this.put(st, this.s.set(at.x + r() * 0.15, at.y + 0.05, at.z + r() * 0.15), this.v);
   }
@@ -461,6 +492,6 @@ export class Dust {
   }
 
   private layer(st: DustStyle) {
-    return st.sheet ? (st.clear ? this.clearSheets : this.sheets) : st.puff ? this.puffs : this.solid;
+    return st.sheet ? (st.clear ? this.clearSheets : st.grain ? this.grainSheets : this.sheets) : st.puff ? this.puffs : this.solid;
   }
 }
