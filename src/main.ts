@@ -299,7 +299,7 @@ async function main() {
   } else if (query.has('mastarskap')) choice = 'career';
   /** The car in the tent at the championship's service, in the season and light of the stage just driven; before the first stage (none driven) in the garage. */
   const showCar = (m: CarModel, d: CarDamage | null, stage?: StageDef) => {
-    const room = stage ? showroom(renderer, undefined, serviceTent(!!stage.winter), stage.light ?? 'day') : showroom(renderer, undefined, garageRoom());
+    const room = stage ? showroom(renderer, undefined, serviceTent(!!stage.winter, m.body), stage.light ?? 'day') : showroom(renderer, undefined, garageRoom());
     room.show(m, d);
     return room;
   };

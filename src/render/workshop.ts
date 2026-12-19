@@ -6,6 +6,7 @@
 
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { CarModel, Sponsor } from '../physics/params';
 import { Stage } from '../physics/stage';
 import { skyTone } from './lighting';
 import { logoTexture, SPONSORS } from './sponsorSigns';
@@ -238,11 +239,19 @@ const flightCase = (x: number, z: number, yaw: number) =>
     z,
   );
 
+/** The team whose tent it is, by the maker its body is named after; a maker without a team of its own has its name in plain letters. */
+function team(body: CarModel['body']): Sponsor {
+  const maker = body.match(/^[a-z]+/)![0];
+  const own: Record<string, Sponsor | undefined> = { kvarn: SPONSORS[0], ljung: SPONSORS[2], corbeau: SPONSORS[3] };
+  return own[maker] ?? { name: `${maker[0]!.toUpperCase()}${maker.slice(1)} Motorsport`, fg: '#ffffff', bg: '#1d3f7a' };
+}
+
 /**
  * Inside the service park's tent, where the car stands on the floor and the player looks around: white cloth on aluminium
  * frames, open to the road at the front (+z) and over a barrier on the car's right (-x), with a door to the van at the back.
+ * The team's name is the maker's of the car with `body`.
  */
-export function serviceTent(winter: boolean): Room {
+export function serviceTent(winter: boolean, body: CarModel['body']): Room {
   const { x: HX, z: HZ, eaves: EAVES, ridge: RIDGE } = TENT;
   const [steel, white, shade, blue] = [0x9aa0a5, 0xf4f2ec, 0xe2dfd6, 0x1d4f91];
   const group = new THREE.Group();
@@ -348,10 +357,10 @@ export function serviceTent(winter: boolean): Room {
     // Names on the barrier and the long wall, and the team's in grey on the gables.
     ...(
       [
-        [SPONSORS[0]!, RIGHT, 0, 0.37, 8, 0.7],
+        [team(body), RIGHT, 0, 0.37, 8, 0.7],
         [SPONSORS[5]!, LEFT, 0.2, 2.2, 5, 0.8],
-        [{ name: SPONSORS[0]!.name, fg: '#b9b6ae', bg: '#f4f2ec' }, BACK, 0, 3.7, 4.6, 0.8],
-        [{ name: SPONSORS[0]!.name, fg: '#b9b6ae', bg: '#f4f2ec' }, FRONT_WALL, 0, 3.7, 4.6, 0.8],
+        [{ name: team(body).name, fg: '#b9b6ae', bg: '#f4f2ec' }, BACK, 0, 3.7, 4.6, 0.8],
+        [{ name: team(body).name, fg: '#b9b6ae', bg: '#f4f2ec' }, FRONT_WALL, 0, 3.7, 4.6, 0.8],
       ] as const
     ).map(([sponsor, yaw, u, v, w, h]) => {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(u, FLOOR + v, -HX + 0.02).rotateY(yaw), new THREE.MeshLambertMaterial({ map: logoTexture(sponsor, w, h) }));
