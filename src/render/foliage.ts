@@ -8,7 +8,7 @@ import { rng } from '../physics/rng';
  */
 const CELL_W = 512;
 const CELL_H = 1024;
-/** The cells: a conifer's bough from above, and a spray of leaves (in the lower half of its cell). */
+/** The cells: a conifer's bough from above, and a spray of leaves (in the lower half of its cell) under a tussock of grass (grassUv). */
 export const BOUGH = 0;
 export const SPRAY = 1;
 const CELLS = 2;
@@ -63,9 +63,11 @@ function drawBough(ctx: CanvasRenderingContext2D, x0: number) {
     // As wide as the card it lies on (trees.ts): from nothing at the foot to the full width 55 % out, and in to the tip.
     const half = (CELL_W / 2) * (t < 0.55 ? 0.06 + (0.94 * t) / 0.55 : (1 - t) / 0.45) * 0.94;
     for (const side of [-1, 1]) {
-      const a = 0.85 + r() * 0.3;
+      // No two twigs alike, and here and there one is missing, so the bough's edge is ragged and the sky shows through it.
+      if (r() < 0.14) continue;
+      const a = 0.7 + r() * 0.55;
       const [dx, dy] = [side * Math.sin(a), Math.cos(a)];
-      const len = Math.min((half * (0.75 + r() * 0.25)) / Math.sin(a), (CELL_H * (0.985 - t)) / Math.cos(a));
+      const len = Math.min((half * (0.5 + r() * 0.5)) / Math.sin(a), (CELL_H * (0.985 - t)) / Math.cos(a));
       const y = t * CELL_H;
       ctx.strokeStyle = 'rgb(110,95,75)';
       ctx.lineWidth = 2.5;
@@ -73,7 +75,7 @@ function drawBough(ctx: CanvasRenderingContext2D, x0: number) {
       ctx.moveTo(cx, y);
       ctx.lineTo(cx + dx * len, y + dy * len);
       ctx.stroke();
-      needles(cx, y, dx, dy, len, 0.8 + 0.5 * t);
+      needles(cx, y, dx, dy, len, (0.8 + 0.5 * t) * (0.7 + r() * 0.5));
     }
   }
   needles(cx, 0, 0, 1, CELL_H * 0.97, 1.1);
@@ -115,6 +117,32 @@ function drawSpray(ctx: CanvasRenderingContext2D, x0: number) {
   }
 }
 
+/** Where (u, v) of the tussock of grass lies in the whole picture: it has the upper half of the spray's cell, its foot at v = 0. */
+export const grassUv = (u: number, v: number): [number, number] => cellUv(SPRAY, u, 0.515 + v * 0.47);
+
+/** A tussock of grass from the side, in the upper half of the cell at `x0`: blades from a foot in the middle, fanning out and bending over, darker at the foot and behind, lighter at the tips. */
+function drawGrass(ctx: CanvasRenderingContext2D, x0: number) {
+  const r = rng(229);
+  const [cx, foot, top] = [x0 + CELL_W / 2, CELL_H * 0.515, CELL_H * 0.985];
+  const blades = Array.from({ length: 150 }, () => ({ x: (r() - 0.5) * CELL_W * 0.5, lean: (r() - 0.5) * 1.5, tall: 0.35 + r() * 0.65, light: 0.4 + r() * 0.6, wide: 5 + r() * 5 }));
+  blades.sort((a, b) => a.light - b.light);
+  for (const b of blades) {
+    const h = (top - foot) * b.tall;
+    // Bending further over the higher it gets, away from the middle.
+    const sway = (b.lean + b.x / CELL_W) * h * 0.55;
+    const [bx, tx, ty] = [cx + b.x, cx + b.x + sway, foot + h];
+    for (const [from, to, tone] of [[0, 0.55, 0.55], [0.5, 1, 1]] as const) {
+      const at = (k: number): [number, number] => [bx + sway * k * k, foot + (ty - foot) * k];
+      ctx.strokeStyle = grey(b.light * tone);
+      ctx.lineWidth = b.wide * (1 - from * 0.6);
+      ctx.beginPath();
+      ctx.moveTo(...at(from));
+      ctx.quadraticCurveTo(...at((from + to) / 2), to === 1 ? tx : at(to)[0], to === 1 ? ty : at(to)[1]);
+      ctx.stroke();
+    }
+  }
+}
+
 /** A canvas `w` by `h` filled with `fill` and drawn on by `draw` nine times over, so what crosses an edge comes back in at the other: it repeats both ways. */
 export const drawnTile = (w: number, h: number, fill: string, draw: (ctx: CanvasRenderingContext2D) => void): Uint8Array =>
   drawn(w, h, 128, (ctx) => {
@@ -137,6 +165,7 @@ function foliageTexture(): THREE.DataTexture {
   const data = drawn(CELL_W * CELLS, CELL_H, 150, (ctx) => {
     drawBough(ctx, CELL_W * BOUGH);
     drawSpray(ctx, CELL_W * SPRAY);
+    drawGrass(ctx, CELL_W * SPRAY);
   });
   foliage = new THREE.DataTexture(data, CELL_W * CELLS, CELL_H, THREE.RGBAFormat);
   foliage.colorSpace = THREE.SRGBColorSpace;
@@ -234,7 +263,7 @@ export function carded(material: THREE.NodeMaterial): THREE.Node<'vec3'> {
   material.normalNode = normalViewGeometry;
   const mottled = vec3(mx_noise_float(positionGeometry.mul(vec3(5, 2.5, 5))).mul(0.4).add(1));
   const plain = select(isFar, mottled, vec3(1));
-  return select(isCard, leaf.rgb.mul(1.9), select(kind.greaterThan(2.5), plain, vec3(mix(wood.r, wood.g, step(1.5, kind)).mul(1.35))));
+  return select(isCard, leaf.rgb.mul(1.9), select(kind.greaterThan(2.5), plain, vec3(mix(wood.r.mul(1.2), wood.g.mul(0.85), step(1.5, kind)))));
 }
 
 /** The tree material of the `?real` trial for trees in their own colours: lit smoothly, cards and bark as `carded`. */

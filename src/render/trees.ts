@@ -3,7 +3,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { attribute, cameraPosition, diffuseColor, instanceColor, mix, normalWorld, positionWorld, smoothstep, vec3, vec4, vertexColor } from 'three/tsl';
 import { rng } from '../physics/rng';
 import { lite, real } from '../quality';
-import { BIRCH_WOOD, BOUGH, CARD, carded, cardMaterial, cellUv, FAR, PLAIN, SPRAY, WOOD } from './foliage';
+import { BIRCH_WOOD, BOUGH, CARD, carded, cardMaterial, cellUv, FAR, grassUv, PLAIN, SPRAY, WOOD } from './foliage';
 import { sunDirection } from './lighting';
 import { sunlit } from './weather';
 
@@ -22,7 +22,7 @@ export const SPRUCE_REACH = 2.6;
 const conifers = (winter: boolean) =>
   winter
     ? { spruce: 0x35483a, spruceTop: TREE_SNOW, core: 0x1f2a24, pine: 0x3f5340, pineTop: TREE_SNOW, bark: 0x4a382e, pineBark: 0x70503f }
-    : { spruce: 0x3f6638, spruceTop: 0x5b8550, core: 0x24391f, pine: 0x3d5f3a, pineTop: 0x64875a, bark: 0x6b4a32, pineBark: 0x9a5f3c };
+    : { spruce: 0x3f6638, spruceTop: 0x5b8550, core: 0x24391f, pine: 0x3d5f3a, pineTop: 0x64875a, bark: 0x6b4a32, pineBark: real ? 0x83634e : 0x9a5f3c };
 
 /** A part of a tree in its own colour; `tint` parts also take the tree's colour (setColorAt), through `TintMaterial`. */
 export interface TreePart {
@@ -33,6 +33,8 @@ export interface TreePart {
   snowy?: boolean;
   /** The `?real` trial: what the part is (foliage.ts): a card of the foliage picture, or wood in a birch's bark; else a conifer's wood. */
   card?: number;
+  /** The `?real` trial: how light the part is at a point of it (1: as coloured), for a crown that is dark inside and underneath. */
+  shade?: (x: number, y: number, z: number) => number;
 }
 
 /**
@@ -44,7 +46,7 @@ export function treeGeometry(parts: TreePart[]): THREE.BufferGeometry {
   const shaded = new THREE.Color();
   const snow = new THREE.Color(TREE_SNOW);
   return mergeGeometries(
-    parts.map(({ geo, color, tint, snowy, card }) => {
+    parts.map(({ geo, color, tint, snowy, card, shade }) => {
       // The icosahedra come without an index; the others have one, and they can only be merged all alike.
       const g = geo.index ? geo : mergeVertices(geo);
       const n = g.getAttribute('position').count;
@@ -53,6 +55,11 @@ export function treeGeometry(parts: TreePart[]): THREE.BufferGeometry {
       for (let i = 0; i < n; i++) {
         const up = g.getAttribute('normal').getY(i);
         (snowy && up > 0.3 ? snow : tint ? shaded.copy(c).multiplyScalar(0.95 + 0.17 * up) : c).toArray(colors, i * 3);
+        if (shade) {
+          const p = g.getAttribute('position');
+          const k = shade(p.getX(i), p.getY(i), p.getZ(i));
+          for (let j = 0; j < 3; j++) colors[i * 3 + j]! *= k;
+        }
       }
       g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       // The kind of part and whether it takes the tree's colour, as one attribute: a tile of more than 1024 trees has
@@ -138,7 +145,30 @@ export function leafClump(at: THREE.Vector3, radius: number, r: () => number, co
       normals.push(n.x, n.y, n.z);
     }
   }
-  return { geo: cards(v, uvs, normals), color: 0xffffff, tint: true, card: CARD };
+  // Dark underneath and towards the trunk, where the clump's own leaves and the rest of the crown shade it.
+  const shade = (x: number, y: number, z: number) => 0.74 + 0.3 * Math.min(1, Math.max(-1, (y - at.y) / radius)) + 0.16 * Math.min(1, Math.hypot(x, z) / (Math.hypot(at.x, at.z) + radius));
+  return { geo: cards(v, uvs, normals), color: 0xffffff, tint: true, card: CARD, shade };
+}
+
+/**
+ * The `?real` trial's tussock of grass in `color`, half a metre tall and as wide: three cards of the grass's drawing
+ * crossed through its middle and leaning out, dark at the foot and lit as the ground they stand on.
+ */
+export function grassTuft(color: number): THREE.BufferGeometry {
+  const v: number[] = [];
+  const uvs: number[] = [];
+  const normals: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    const [c, s] = [Math.cos((i * Math.PI) / 3 + 0.3), Math.sin((i * Math.PI) / 3 + 0.3)];
+    // Leaning 12 cm out at the top, to the side the card faces.
+    const at = (across: number, up: number): [number, number, number] => [c * across - s * up * 0.24, up - 0.03, s * across + c * up * 0.24];
+    for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]] as const) {
+      v.push(...at(x * 0.42, y * 0.5));
+      uvs.push(...grassUv((x + 1) / 2, y));
+      normals.push(-s * 0.25, 0.95, c * 0.25);
+    }
+  }
+  return treeGeometry([{ geo: cards(v, uvs, normals), color, card: CARD, shade: (_x, y) => 0.5 + 1.2 * y }]);
 }
 
 /**
@@ -162,8 +192,10 @@ function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => num
       const half = real ? len * 0.36 : len * wide + 0.05;
       /** `out` m from the stem along the bough, `across` m to its side, `up` m above its middle. */
       const at = (out: number, across: number, up: number) => [c * out - s * across, y + up, s * out + c * across];
-      const [root, back, tip] = [at(0.05, 0, 0.3), at(len * 0.6, 0, 0.08), at(len, 0, -0.16)];
-      const [left, right] = [at(len * 0.55, half, -0.14), at(len * 0.55, -half, -0.14)];
+      // The trial's boughs hang by their own weight, the long low ones most.
+      const droop = real ? len * 0.28 * (1 - 0.6 * k) : 0;
+      const [root, back, tip] = [at(0.05, 0, 0.3), at(len * 0.6, 0, 0.08 - droop * 0.45), at(len, 0, -0.16 - droop)];
+      const [left, right] = [at(len * 0.55, half, -0.14 - droop * 0.6), at(len * 0.55, -half, -0.14 - droop * 0.6)];
       green.push(...root, ...left, ...back, ...root, ...back, ...right, ...left, ...tip, ...back, ...back, ...tip, ...right);
       if (real) {
         // The same folded blade as a card of the bough's drawing, and a second card hanging from its back with the
@@ -171,7 +203,7 @@ function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => num
         const u = { root: cellUv(BOUGH, 0.5, 0), left: cellUv(BOUGH, 0, 0.55), right: cellUv(BOUGH, 1, 0.55), back: cellUv(BOUGH, 0.5, 0.6), tip: cellUv(BOUGH, 0.5, 1), rootEdge: cellUv(BOUGH, 0.04, 0), tipEdge: cellUv(BOUGH, 0.04, 1) };
         uvs.push(...u.root, ...u.left, ...u.back, ...u.root, ...u.back, ...u.right, ...u.left, ...u.tip, ...u.back, ...u.back, ...u.tip, ...u.right);
         const hang = len * 0.34;
-        const [rootDown, tipDown] = [at(0.05, 0, 0.3 - hang * 0.5), at(len, 0, -0.16 - hang)];
+        const [rootDown, tipDown] = [at(0.05, 0, 0.3 - hang * 0.5), at(len, 0, -0.16 - droop - hang)];
         green.push(...root, ...rootDown, ...tipDown, ...root, ...tipDown, ...tip);
         uvs.push(...u.root, ...u.rootEdge, ...u.tipEdge, ...u.root, ...u.tipEdge, ...u.tip);
         for (let i = 0; i < 18; i++) normals.push(c * 0.5, 0.85, s * 0.5);
@@ -191,7 +223,10 @@ function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => num
     return g;
   };
   // The trial's boughs carry their own light needles in the drawing; snow still lies on their backs.
-  if (real) return [{ geo: cards(green, uvs, normals), color, card: CARD }, ...(top === TREE_SNOW ? [{ geo: geo(ridges), color: top, card: PLAIN }] : [])];
+  // Each bough is dark at the stem, where the ones above shade it, and light at its tip; the low ones are darker throughout.
+  const widest = reach(0);
+  const shade = (x: number, y: number, z: number) => (0.42 + 0.75 * Math.min(1, Math.hypot(x, z) / (widest * Math.max(0.25, 1 - (y - y0) / (y1 - y0 + 1))))) * (0.82 + 0.26 * Math.min(1, (y - y0) / (y1 - y0)));
+  if (real) return [{ geo: cards(green, uvs, normals), color, card: CARD, shade }, ...(top === TREE_SNOW ? [{ geo: geo(ridges), color: top, card: PLAIN }] : [])];
   return [
     { geo: geo(green), color },
     { geo: geo(ridges), color: top },
