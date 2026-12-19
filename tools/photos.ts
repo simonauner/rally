@@ -9,7 +9,7 @@ const server = await createServer({
       configureServer({ middlewares }) {
         middlewares.use('/save-photo', (req, res) => {
           const file = new URL(req.url!, 'http://localhost').searchParams.get('file') ?? '';
-          if (req.method !== 'POST' || !/^(menu|stage|champ)-[a-z-]+$/.test(file)) return void res.writeHead(400).end();
+          if (req.method !== 'POST' || !/^(menu|stage|champ|class)-[a-z0-9-]+$/.test(file)) return void res.writeHead(400).end();
           const chunks: Buffer[] = [];
           req.on('data', (c: Buffer) => chunks.push(c));
           req.on('end', () => {
@@ -25,4 +25,4 @@ const server = await createServer({
 });
 await server.listen();
 const url = server.resolvedUrls!.local[0];
-console.log(`The menu's corner: ${url}tools/menuPhotos.html\nThe stages and championships: ${url}tools/stagePhotos.html`);
+console.log(`The menu's corner: ${url}tools/menuPhotos.html\nThe stages, championships and classes: ${url}tools/stagePhotos.html`);
