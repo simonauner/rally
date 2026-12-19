@@ -1,0 +1,103 @@
+# How the graphics have changed
+
+Eleven pictures of the same place, one per significant change in how the game looks. Each is the Sora 2.0 Turbo seen from
+behind and to the left, 1500 m into Grinsbol, by day with no rain. Only the game changes between them; the stage, the car,
+the weather, the camera and the window are the same. Dates are December 2026 unless stated.
+
+## 1. Cel shading, 27 Nov (`03ef89c`)
+
+![Cel shading](iterations/01-toon-sedan.jpg)
+
+The first look of the real roads: toon materials with black outlines, flat colours and one cone per tree. Grinsbol has just
+been drawn from a real road. The Sora is still the 240's sedan body in another paint; it gets a body of its own the same day.
+
+## 2. A modelled Sora, 28 Nov (`cb06487`)
+
+![A modelled Sora](iterations/02-blender-sora.jpg)
+
+Same world, new car: the Sora is modelled in Blender from photographs, with its own front, rear, wing and wheels. The
+forest and the ground have not moved.
+
+## 3. The forest as tall as the real one, 30 Nov (`fd15a5b`)
+
+![Tall forest](iterations/03-tall-forest.jpg)
+
+The stand's density comes from Skogliga grunddata and the trees grow as tall as the real ones, so the forest turns from a few
+cones into a wall that closes in on the road.
+
+## 4. Cascaded shadows, 1 Dec (`c1bf158`)
+
+![Cascaded shadows](iterations/04-cascaded-shadows.jpg)
+
+Shadows in the race are cut into cascades, sharp near the car and coarser further away. The picture looks much like the
+previous one, since the change is in how far and how sharply the shadows reach, not in what is drawn.
+
+## 5. Laser heights, tree species and light, 5–11 Dec (`d00bd7f`)
+
+![Laser heights and tree species](iterations/05-light-and-species.jpg)
+
+Stage heights come from Lantmäteriet's laser-scanned terrain model (5 Dec), pines, birches and aspens stand where the
+species map has them, each time of day and weather grades the whole picture, and a low sun shines in shafts between the
+crowns (11 Dec). The first change that makes the forest look unlike the cones of the first pictures.
+
+## 6. A dense forest on the real ground, 12 Dec (`7d2dc98`)
+
+![Dense forest on real ground](iterations/06-dense-forest-real-ground.jpg)
+
+The forest is as dense as the laser data's crown cover and starts 3 m from the road. Grinsbol gets its scanned ground at 1 m
+out to 13 m from the road, with the real ditches and banks, which is the cut bank on the right. The spruces now have
+layered boughs and a darker foot.
+
+## 7. Gravel fitted to a photograph, 14 Dec (`65d69cd`)
+
+![Photo-fitted gravel](iterations/07-photo-fitted-gravel.jpg)
+
+The road stops being brown: it is pale and stony with packed wheel tracks, fitted to a photograph of a forest road.
+
+## 8. Relief lit by the sun, 18 Dec (`2c34cf6`)
+
+![Road relief](iterations/08-road-relief.jpg)
+
+Wheel tracks, the middle ridge, lumps and loose stones are lit by the sun, so the road has a surface with depth, and the
+verge has stones lying in it.
+
+## 9. A forest floor, 18 Dec (`f68735b`)
+
+![Forest floor](iterations/09-forest-floor.jpg)
+
+The floor under the trees is moss, needle litter, heather, lichen or grass by the trees above it, with blueberry and fern in
+the first rows; birches and aspens get tall crowns of leafy clumps that glow with the sun behind them.
+
+## 10. Today, 19 Dec (`4cea2a0`)
+
+![Today](iterations/10-head.jpg)
+
+The state of `main` when this page was written: the same road, the verge with mats of blueberry and tussocks, and the cars'
+glass and paint mirroring the sky.
+
+## 11. `?real`, 19 Dec (`4cea2a0`)
+
+![The real look](iterations/11-real-look.jpg)
+
+An opt-in trial of a photographic look in place of the cel shading (`?real`, see README): smooth light without outlines,
+tone mapping, ambient occlusion, light shafts, temporal anti-aliasing, and trees as cards of needles with bark. It is
+not the default yet.
+
+## How the pictures were taken
+
+Each picture is a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
+`?webgl` (WebGPU canvases do not show in headless screenshots) on a software renderer, at 1600 × 900 and with the HUD hidden:
+
+```
+?webgl&etapp=Grinsbol&at=1500&car=Sora&vader=uppehåll&cam=-3.5,1.6,-6.5,0,0.8,0
+```
+
+The camera sits 3.5 m to the left, 1.6 m up and 6.5 m behind the car and looks at a point 0.8 m above it. The older commits have no
+light picker (`?ljus` came on 19 Dec), so every picture shows the light the stage gets by default.
+
+The parked-car mode (`?at`, `?cam`) was added on 5 Dec, so pictures 1–4 had it backported by hand, and nothing else was
+changed in those commits. Pictures 1–3 are from before `?etapp`, so the patch also skips their stage, car and tyre menus.
+Pictures 5–11 use the mode as it is.
+
+To add a picture, check out the commit, run `npm run dev`, take the same address and add it here with its date, commit and
+what changed.
