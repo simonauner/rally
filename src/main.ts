@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { emissive, mrt, output, uniform } from 'three/tsl';
+import { emissive, mrt, output, pass, uniform, velocity } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import './fonts';
 import { Sound } from './audio';
@@ -61,15 +61,16 @@ import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
 import { RoadStones } from './render/roadStones';
 import { stageSteps, tileCuller } from './render/stage';
-import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS, sunwardSky } from './render/lighting';
+import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS, shaftLight, sunwardSky } from './render/lighting';
 import { toonOutlines } from './render/outline';
+import { realLighting, realPicture } from './render/realLook';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
 import { aimSpeedBlur, speedBlurBox, speedBlurred } from './render/speedBlur';
 import { applyWeather, followFog, Precipitation } from './render/weather';
 import { garageRoom, serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
 import { fogLayer, rollWeather, type Weather } from './physics/weather';
-import { lite } from './quality';
+import { lite, real } from './quality';
 
 // Caches the hashed build assets across deploys (public/sw.js). Not in dev, where files have no hashes.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -138,11 +139,13 @@ async function main() {
   // Cel shading: toon materials plus dark outlines around everything with a toon material.
   // A uniform, so the outline colour can follow the stage's light (black at night).
   const outlineColor = uniform(new THREE.Color(0x1c1c24));
-  const outlinePass = toonOutlines(scene, camera, outlineColor);
-  const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
+  // The ?real trial draws the scene plainly instead, unsampled: its own anti-aliasing works across frames.
+  const scenePass = real ? pass(scene, camera, { samples: 0 }) : toonOutlines(scene, camera, outlineColor);
+  if (real) realLighting(renderer);
+  const pipeline = new THREE.RenderPipeline(renderer, scenePass);
   // The sun's glow and rays cost a full-screen pass and 32 samples a pixel, so only where there is a sun to shine:
   // sunStrength is 0 at night and under cloud, rain and snowfall (applyLight, applyWeather).
-  const finish = (picture: THREE.Node<'vec4'>) => graded(sunStrength.value > 0 ? withSun(picture, outlinePass.getTextureNode('depth').r) : picture);
+  const finish = (picture: THREE.Node<'vec4'>) => graded(sunStrength.value > 0 ? withSun(picture, scenePass.getTextureNode('depth').r) : picture);
 
   const hemi = new THREE.HemisphereLight(0xe8f3ff, 0x8a7a5a, 1.1);
   scene.add(hemi);
@@ -519,9 +522,6 @@ async function main() {
   const dips = forcedFogKind() ?? (weather === 'fog' ? Math.random() < 0.5 : stage.def.light === 'dawn' && Math.random() < 0.3);
   const layer = dips ? fogLayer(stage.ys, weather === 'fog' ? 0.4 + 0.2 * Math.random() : 0.2 + 0.2 * Math.random()) : undefined;
   applyWeather(scene, hemi, sun, weather, layer);
-  // In speed the road and verges near the camera streak past, the car left sharp; none in the lite mode.
-  const picture = () => (lite ? outlinePass.getTextureNode('output') : speedBlurred(outlinePass.getTextureNode('output'), outlinePass.getTextureNode('depth'), camera));
-  pipeline.outputNode = finish(picture());
   const glitter = stage.def.winter && light.headlights && weather === 'clear';
   const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather, light.headlights) : glitter ? new Precipitation('glitter') : null;
   if (precipitation) scene.add(precipitation.mesh);
@@ -531,12 +531,17 @@ async function main() {
   // Daytime rain is grey enough that the lamps are lit and glow out into the picture as at dawn.
   const rainLamps = weather === 'rain' && !light.headlights;
   const lampBloom = rainLamps ? LIGHTS.dawn.bloom : light.bloom;
-  if (lampBloom > 0 && !lite) {
-    // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
-    outlinePass.setMRT(mrt({ output, emissive }));
-    pipeline.outputNode = finish(picture().add(bloom(outlinePass.getTextureNode('emissive'), lampBloom, 0.5, 0)));
-    pipeline.needsUpdate = true;
-  }
+  // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
+  const glow = lampBloom > 0 && !lite;
+  if (glow || real) scenePass.setMRT(mrt({ output, ...(glow && { emissive }), ...(real && { velocity }) }));
+  // In speed the road and verges near the camera streak past, the car left sharp; none in the lite mode.
+  const picture = real
+    ? realPicture(scenePass, camera, sunStrength.value > 0 ? shaftLight(sun, camera, renderer) : null)
+    : lite
+      ? scenePass.getTextureNode('output')
+      : speedBlurred(scenePass.getTextureNode('output'), scenePass.getTextureNode('depth'), camera);
+  pipeline.outputNode = finish(glow ? picture.add(bloom(scenePass.getTextureNode('emissive'), lampBloom, 0.5, 0)) : picture);
+  pipeline.needsUpdate = true;
   const barriers = new Barriers(stage);
   const barrierMeshes = buildBarriers(barriers, stageGroup);
   scene.add(barrierMeshes.group);

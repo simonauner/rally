@@ -30,6 +30,10 @@ split into CPU steps and GPU time, and the draw calls; a click copies it. Each o
 (render at half resolution) switches off one cost, to see how much it was. The menus drop these on the way back from a
 stage, so add them again. Example: `?perf&testbana&noshadows`.
 
+`?real` is a trial of a photographic look in place of the cel shading, on the stages only (`src/render/realLook.ts`):
+smooth light with no outlines, tone mapping, a sky that deepens upwards, ambient occlusion, light shafts through the
+shadow map and temporal anti-aliasing. The menus drop it too.
+
 ## Controls
 
 | Key | Function |

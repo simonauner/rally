@@ -3,7 +3,7 @@ import { cameraPosition, dot, fog, max, mix, normalView, positionLocal, position
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
-import { lite, SHADOW_SIZE } from '../quality';
+import { lite, real, SHADOW_SIZE } from '../quality';
 import { sunColor, sunDisc, sunStrength } from './sunRays';
 
 interface LightPreset {
@@ -76,7 +76,9 @@ function layeredFog(): THREE.Node<'float'> {
 export const skyAt = (way: THREE.Node<'vec3'>) => {
   // A wide lobe round the sun, lower than it is broad, as the warm light lies along the horizon.
   const near = way.dot(sunDirection).max(0).pow(4).mul(way.y.max(0).mul(-2.5).exp());
-  return mix(skyTone, sunwardColor, near.mul(sunwardAmount));
+  const sky = mix(skyTone, sunwardColor, near.mul(sunwardAmount));
+  // The trial's sky deepens upwards from the haze's colour at the horizon; the fog looks along the ground and keeps that.
+  return real ? mix(sky, sky.mul(vec3(0.4, 0.58, 0.9)), way.y.max(0).pow(0.6)) : sky;
 };
 
 /** Draws `scene`'s sky, and the fog in the same colours, warmer towards a low sun. Call once; the light and weather set the rest. */
@@ -168,6 +170,18 @@ export function cascadedShadows(sun: THREE.DirectionalLight, camera: THREE.Persp
     camera.fov = fov;
     camera.updateProjectionMatrix();
   };
+}
+
+/**
+ * The sun's light for the second cascade (20 m out to its end), which has a shadow map of its own: what the `?real`
+ * trial's light shafts are marched through.
+ * shortcut: three makes the cascades' lights at the first render, in its private _init, so this calls it early; give the shafts a shadow map of their own if that breaks.
+ */
+export function shaftLight(sun: THREE.DirectionalLight, camera: THREE.PerspectiveCamera, renderer: THREE.WebGPURenderer): THREE.DirectionalLight {
+  const csm = (sun.shadow as unknown as { shadowNode: CSMShadowNode & { _init(at: { camera: THREE.Camera; renderer: THREE.Renderer }): void } }).shadowNode;
+  if (!csm.lights.length) csm._init({ camera, renderer });
+  // The cascade's own light doesn't say what kind it is, which the shafts ask.
+  return Object.create(csm.lights[1]!, { isDirectionalLight: { value: true } }) as THREE.DirectionalLight;
 }
 
 /** Lamp positions in the car's local coordinates (x = left). */
