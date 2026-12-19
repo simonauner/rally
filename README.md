@@ -205,7 +205,7 @@ and on winter stages snowfall, fog or thaw (about one winter stage in six: wet s
 Half the dry winter days are overcast, with a white sky and faint shadows; that changes only the light.
 Rain makes tarmac, gravel and mud more slippery; thaw makes snow more slippery, most of all for studded tyres.
 In rain the road darkens and its wheel tracks and pools mirror the sky, as does the cars' wet paint; in thaw the same water turns the snow road
-to grey slush, most in the wheel tracks (`WetMaterial` in `src/render/stage.ts`);
+to grey slush, most in the wheel tracks (`WetMaterial` in `src/render/stage.ts`); while rain falls, rings spread in the pools;
 lakes and streams always mirror the sky over a made-up treeline, in winter as black ice with snow drifts and cracks (`WaterMaterial` in `src/render/landmarks.ts`);
 fog and snowfall only shorten the view distance. The wheels leave marks that fade (`src/render/tyreMarks.ts`): rubber where
 they slide on tarmac, prints that close in seconds on a wet road, scraped gravel and snow, and tracks of soil in the grass.

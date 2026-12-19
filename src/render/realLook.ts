@@ -35,8 +35,11 @@ const CONTRAST = 1.12;
  */
 export const mirrorAmount = property('float', 'MirrorAmount');
 
+/** Which way a mirror leans from the surface it was drawn on, in the camera's space: the rings rain raises in a pool (stage.ts). */
+export const mirrorLean = property('vec3', 'MirrorLean');
+
 /** What the scene pass draws to its `mirror` output for realPicture's mirror images: the normal, and how much of a mirror it is. */
-export const mirrorOutput = () => vec4(packNormalToRGB(normalView), mirrorAmount);
+export const mirrorOutput = () => vec4(packNormalToRGB(normalView.add(mirrorLean).normalize()), mirrorAmount);
 
 /**
  * The share of a pixel's light, 0–1, that is a mirror image, which the car says (carMesh.ts) and nothing else does.

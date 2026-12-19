@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, BRDF_Lambert, cameraPosition, color, diffuseColor, faceDirection, float, materialColor, max, mix, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionView, positionWorld, reflect, sin, smoothstep, step, texture, vec2, vec3, vec4, vertexColor } from 'three/tsl';
+import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, diffuseColor, faceDirection, float, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionView, positionWorld, reflect, sin, smoothstep, step, texture, time, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite, real } from '../quality';
 import { rng } from '../physics/rng';
@@ -13,7 +13,7 @@ import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from '.
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
 import { BIRCH_WOOD, cardMaterial, drawnTile } from './foliage';
 import { mirroredAt, schlick, skyTone } from './lighting';
-import { mirrorAmount } from './realLook';
+import { mirrorAmount, mirrorLean } from './realLook';
 import { slush, sunlit, wetness } from './weather';
 
 /** Beside a summer road: dry grass on gravelly earth, out to the ditch's far lip. */
@@ -1887,6 +1887,24 @@ const sceneryGround = (stage: Stage, params: THREE.MeshToonMaterialParameters) =
 const forestFloor = (stage: Stage, params: THREE.MeshToonMaterialParameters) => (real && !stage.def.winter ? floored(new THREE.MeshToonNodeMaterial(params)) : sceneryGround(stage, params));
 
 /**
+ * Which way the rings that drops raise in standing water lean its surface at `p`, along x and z: in every cell of the
+ * grid a ring grows from a new place each time round and dies away, each cell in its own time.
+ */
+const rainRings = (p: THREE.Node<'vec2'>): THREE.Node<'vec2'> => {
+  const cell = p.floor();
+  const turn = mx_cell_noise_float(cell).mul(7).add(time.mul(1.4));
+  const life = turn.fract();
+  const nth = vec3(cell, turn.floor());
+  const centre = vec2(mx_cell_noise_float(nth), mx_cell_noise_float(nth.add(31.7))).mul(0.3).add(0.35);
+  const out = p.fract().sub(centre);
+  const far = out.length();
+  // Three crests wide, and a third of the cell from its middle when it dies: it never reaches the cell's edge.
+  const crest = far.sub(life.mul(0.34)).mul(27);
+  const wave = crest.mul(2.4).sin().mul(crest.abs().mul(0.32).oneMinus().max(0));
+  return out.div(far.add(0.02)).mul(wave).mul(smoothstep(1, 0.4, life)).mul(smoothstep(0, 0.1, life));
+};
+
+/**
  * Vertex-coloured ground that gets wet in rain (`wetness`): darker, with a thin film that mirrors the sky at grazing
  * angles and pools with hard edges where the `wet` attribute plus a noise passes a threshold.
  */
@@ -1945,10 +1963,22 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     const fresnel = schlick(WATER_F0);
     const sheen = max(this.film(fresnel), pool.mul(wetness).mul(mix(0.5, 1, fresnel)));
     const rim = smoothstep(0.72, 0.77, depth).mul(wetness).mul(0.25);
-    if (real) mirrorAmount.assign(sheen);
-    // The trial's water lies flat whatever the grit under it, and mirrors the trees along the road under the sky.
-    const mirror = real ? mirroredAt(reflect(positionWorld.sub(cameraPosition).normalize(), normalWorldGeometry), 0.08) : skyTone;
-    return super.setupOutput(builder, vec4(mix(outputNode.rgb.mul(rim.oneMinus()), mirror, sheen), outputNode.a));
+    // Rain (not thaw, when nothing falls) rings the pools, two sizes of ring over each other: near the camera only,
+    // further off a ring is smaller than a pixel and would glitter.
+    const near = smoothstep(70, 30, positionView.z.negate());
+    const at = positionWorld.xz;
+    const rings = lite ? vec2(0) : rainRings(at.mul(1.7)).add(rainRings(at.mul(1.1).add(7.3))).mul(pool).mul(wetness.sub(slush)).mul(near);
+    const lean = vec3(rings.x, 0, rings.y).mul(0.6);
+    if (real) {
+      mirrorAmount.assign(sheen);
+      mirrorLean.assign(cameraViewMatrix.mul(vec4(lean, 0)).xyz);
+    }
+    // The trial's water lies flat whatever the grit under it, but for the rings, whose crests also glint with the
+    // sky, and mirrors the trees along the road under the sky. The cel look's flat tone can't lean: there a ring is a
+    // darker line.
+    const mirror = real ? mirroredAt(reflect(positionWorld.sub(cameraPosition).normalize(), normalWorldGeometry.add(lean).normalize()), 0.08).add(skyTone.mul(rings.length()).mul(0.3)) : skyTone;
+    const shown = real ? sheen : sheen.mul(rings.length().mul(0.5).oneMinus());
+    return super.setupOutput(builder, vec4(mix(outputNode.rgb.mul(rim.oneMinus()), mirror, shown), outputNode.a));
   }
 }
 
