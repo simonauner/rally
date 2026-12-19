@@ -1722,7 +1722,10 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
           for (const off of [-1.5, -TRACK_MID, 0, TRACK_MID, 1.5]) {
             const [vx, vz] = [px + lx * (off + w), pz + lz * (off + w)];
             const near = stage.withWays(stage.project(vx, vz), vx, vz, false);
-            positions.push(vx, y(vx, vz) + lift, vz);
+            // On the road's own height (y()) where it is drawn, but on the stage's road past its ragged cut: y() is the
+            // highest ground within 0.7 m, which there lies above the road, by up to a metre near its edge.
+            const flat = stage.heightAt(vx, vz) + lift / 4;
+            positions.push(vx, flat + (y(vx, vz) + lift - flat) * smooth(-JUNCTION_OVERLAP - 0.5, -JUNCTION_OVERLAP + 0.3, outside(vx, vz)), vz);
             c.setHex(COLORS[sp.surface]!).multiplyScalar(0.93 + cellNoise(Math.round(a), Math.round(off)) * 0.14);
             colors.push(c.r, c.g, c.b);
             sides.push(side.r, side.g, side.b);
