@@ -67,6 +67,8 @@ interface MenuOptions<T> {
   aside?: string | string[];
   /** The choices in the aside panel instead of the usual one, e.g. when they belong to it. */
   itemsInAside?: boolean;
+  /** Keep the way back among the choices at the bottom instead of beside the heading, e.g. next to a buy button. */
+  backWithItems?: boolean;
   /** The choices below both panels instead of in one of them (side menus only), e.g. one way out of two panels of results. */
   itemsBelow?: boolean;
   /** A heading above both panels (HTML, side menus only), so the panels' own headings line up, e.g. the weekly challenge's name over its stage and rules. */
@@ -241,7 +243,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const keyHint = `<div class="keyhint">${kbdHtml(opts.hero && !opts.stepper ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'])} ${t('bläddra', 'browse')}${opts.stepper ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${opts.stepper.label}` : ''} · ${kbdHtml(['Enter'])} ${t('välj', 'select')}${opts.items.some((it) => it.step) ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}` : ''}${opts.cancel !== undefined ? ` · ${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}` : ''}</div>`;
   // In a list of pictures, long enough to scroll, the way back sits beside the heading instead of at the end (see .title-row in index.html).
   const last = opts.items.length - 1;
-  const backUp = (opts.hero || opts.items.some((it) => it.image)) && !opts.itemsInAside && !opts.itemsBelow && opts.cancel !== undefined && opts.items[last]?.value === opts.cancel;
+  const backUp = (opts.hero || opts.items.some((it) => it.image)) && !opts.itemsInAside && !opts.itemsBelow && !opts.backWithItems && opts.cancel !== undefined && opts.items[last]?.value === opts.cancel;
   const row = (it: MenuItem<T>, i: number) => {
     // A hero menu's tabs show the label (and badge) only: the rest is beside the picture.
     const tab = opts.hero && !(backUp && i === last);

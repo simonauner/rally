@@ -1137,8 +1137,8 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
       badge: (m) => (fresh.includes(nameOf(m)) && carUnlocked(career, nameOf(m)) ? t("Ny", "New") : undefined),
       onShow: (m) => seen.add(nameOf(m)),
       subtitle: () => cash(formatMoney(loadCareer().career.money)),
-      detail: (m) =>
-        `${tierLabel(tierOf(nameOf(m)))} · ${formatMoney(CAR_PRICES[nameOf(m)] ?? 0)}`,
+      detail: (m) => tierLabel(tierOf(nameOf(m))),
+      price: (m) => formatMoney(CAR_PRICES[nameOf(m)] ?? 0),
       compare: ownedModels(career),
       locked: (m) => !carUnlocked(career, nameOf(m)),
       lockedLabel: (m) => tierHint(career, tierOf(nameOf(m))),

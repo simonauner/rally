@@ -149,6 +149,8 @@ export interface PickOptions {
   action?: { label: string; denied?: (m: CarModel) => boolean | string; confirm?: (m: CarModel) => string; run: (m: CarModel, preview: (m: CarModel) => void) => Promise<boolean | void> };
   /** Small text next to the car name, e.g. the price. */
   detail?: (m: CarModel) => string;
+  /** The car's price, as a chip beside its name in the heading. */
+  price?: (m: CarModel) => string;
   /** HTML under the car's name that stays when the details fold away, e.g. its level in the garage. */
   plaque?: (m: CarModel) => string;
   /** The text of the Kör button, e.g. Spara when the car is only chosen, not driven. */
@@ -193,6 +195,12 @@ export interface Showroom {
  * The car's camera under a full-screen page, as in the class pictures (tools/stagePhotos.html's CLASS_CAM): low from
  * its front right, looking at a point beside its right front wheel, car coordinates (x left, y up, z forward).
  */
+/** The car picker's camera: the point it circles (car coordinates) and where it starts, from the front, turned to the car's left. */
+const PICKER_AIM = new THREE.Vector3(0, 0.7, 0);
+const PICKER_YAW = 0.45;
+/** The camera's distance, as a share of the class pictures' (the car is closer to fill the screen's left). */
+const PICKER_NEAR = 1.05;
+const PICKER_PITCH = 0.12;
 const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(-1.0, 0.9, 0.4), fov: 36 };
 
 /**
@@ -285,6 +293,10 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   const baseFov = camera.fov;
   /** Under a full-screen page (showMenu's hero): the car as in the class pictures, see POSE. */
   let posed = false;
+  /** On the car picker's page the posed car stands left of the card and the mouse orbits the camera around it. */
+  let picker = false;
+  let poseYaw = 0;
+  let posePitch = 0;
   const resize = () => {
     const w = innerWidth;
     const h = innerHeight;
@@ -293,7 +305,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     // Close to the car inside a room, so a wide angle, wider still on a screen too narrow for the car.
     camera.fov = posed ? poseFov : inside ? (w < h ? 80 : 58) : baseFov;
     if (posed) {
-      camera.clearViewOffset();
+      if (picker) camera.setViewOffset(w, h, w * 0.2, 0, w, h);
+      else camera.clearViewOffset();
       camera.updateProjectionMatrix();
     } else camera.setViewOffset(w, h, bottom.matches ? 0 : w * 0.19, bottom.matches ? h * 0.17 : 0, w, h);
   };
@@ -544,13 +557,16 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   const menu = document.getElementById('menu')!;
   const down = (e: PointerEvent) => {
     // Anywhere but the panels: the side menu wraps them in a full-width .panels row.
-    if ((e.target as Element).closest('.panel, .corner')) return;
+    // On the car picker's page the panel covers the screen (hero), so only what is on it blocks the drag.
+    if ((e.target as Element).closest(picker ? '.body, .items, h1, .subtitle, .keyhint, .aside, .corner, button' : '.panel, .corner')) return;
     dragging = true;
     menu.setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent) => {
     if (!dragging) return;
     yaw -= e.movementX * 0.008;
+    poseYaw -= e.movementX * 0.008;
+    posePitch = Math.min(0.6, Math.max(-0.1, posePitch + e.movementY * 0.004));
     pitch = Math.min(inside ? 0.42 : 0.9, Math.max(inside ? 0.1 : 0.02, pitch + e.movementY * 0.004));
     idle = 0;
   };
@@ -579,14 +595,24 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     // Slow: a faster spin makes people motion-sick on large screens.
     if (!dragging && !inside && idle > 2) yaw += dt * 0.15;
     const nowPosed = menu.classList.contains('hero') && menu.firstChild !== null && car !== null;
-    if (nowPosed !== posed) {
+    const nowPicker = !!menu.querySelector('h1 .car-title');
+    if (nowPosed !== posed || nowPicker !== picker) {
       posed = nowPosed;
+      picker = nowPicker;
       resize();
     }
     if (posed && car) {
-      poseLook.copy(POSE.look).applyQuaternion(car.quat).add(car.pos);
-      poseDir.copy(POSE.from).sub(POSE.look).applyQuaternion(car.quat).normalize();
-      camera.position.copy(poseLook).addScaledVector(poseDir, poseDistance);
+      if (picker) {
+        // Orbits the car's middle at a fixed distance, from its front left to begin with (car coordinates).
+        const a = PICKER_YAW + poseYaw;
+        const p = PICKER_PITCH + posePitch;
+        poseLook.copy(PICKER_AIM).applyQuaternion(car.quat).add(car.pos);
+        poseDir.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p)).applyQuaternion(car.quat);
+      } else {
+        poseLook.copy(POSE.look).applyQuaternion(car.quat).add(car.pos);
+        poseDir.copy(POSE.from).sub(POSE.look).applyQuaternion(car.quat).normalize();
+      }
+      camera.position.copy(poseLook).addScaledVector(poseDir, picker ? poseDistance * PICKER_NEAR : poseDistance);
       camera.lookAt(poseLook);
       // The turntable carries on from here once the page closes.
       yaw = Math.atan2(camera.position.x - center.x, camera.position.z - center.z);
@@ -682,8 +708,9 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
    * The car name with arrows; no <button> since showMenu turns every button in the menu into a menu item.
    * `aligned` keeps the arrows' room and the extra line even when empty, so compared panels' rows line up.
    */
+  const extraOf = (list: CarModel[], m: CarModel, detail = '') => [list.length > 1 ? `${list.indexOf(m) + 1}/${list.length}` : '', detail].filter(Boolean).join(' · ');
   const navHtml = (list: CarModel[], m: CarModel, attr: string, detail = '', aligned = false) => {
-    const extra = [list.length > 1 ? `${list.indexOf(m) + 1}/${list.length}` : '', detail].filter(Boolean).join(' · ');
+    const extra = extraOf(list, m, detail);
     const badge = opts.badge?.(m);
     const name = `<b title="${m.make().name}">${m.make().name}${locked(m) ? LOCK_ICON : ''}${badge ? `<i class="badge">${badge}</i>` : ''}</b>`;
     const arrow = (d: number) => (list.length > 1 ? `<span ${attr}="${d}">${d < 0 ? '‹' : '›'}</span>` : aligned ? `<span class="off" aria-hidden="true">${d < 0 ? '‹' : '›'}</span>` : '');
@@ -727,7 +754,17 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     return vs.length ? values + blurb : blurb + values;
   };
   // .more folds away on small screens so the car shows above the panel; .details toggles it (index.html).
-  const bodyHtml = (m: CarModel) => `${navHtml(cars, m, 'data-step', opts.detail?.(m))}${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}</div><span class="details" data-details role="button"></span>`;
+  const bodyHtml = (m: CarModel) => `${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}</div><span class="details" data-details role="button"></span>`;
+  /** The page's heading as in a stage's: the picker's title (and its subtitle, e.g. the wallet) small, over the car's name with arrows. */
+  const headingHtml = (m: CarModel) => {
+    const badge = opts.badge?.(m);
+    const arrow = (d: number) => `<span data-step="${d}">${d < 0 ? '‹' : '›'}</span>`;
+    const name = `${m.make().name}${locked(m) ? LOCK_ICON : ''}${badge ? `<i class="badge">${badge}</i>` : ''}`;
+    const sub = opts.subtitle?.();
+    const price = opts.price?.(m);
+    return `<small class="rally">${opts.title ?? t('Välj bil', 'Choose car')}</small>${sub ? `<span class="car-cash">${sub}</span>` : ''}<span class="car-title leg-nav">${cars.length > 1 ? arrow(-1) : ''}${name}${price ? `<span class="chip">${price}</span>` : ''}${cars.length > 1 ? arrow(1) : ''}</span>`;
+  };
+  const headingNodes = (m: CarModel) => [...new DOMParser().parseFromString(headingHtml(m), 'text/html').body.childNodes];
   // The comparison: the car you're looking at on the left, then the pinned one, then the one ← → step through.
   const comparedCars = () => [cars[current]!, ...(pinned ? [pinned] : []), others()[compared]!];
   const leftHtml = () => {
@@ -755,7 +792,13 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     // Hide overflow while it runs: the new content overflows the shorter height and would flash a scrollbar.
     if (from !== to) panel.animate({ height: [`${from}px`, `${to}px`], overflow: ['hidden', 'hidden'] }, { duration: 200, easing: 'ease-out' });
   };
-  const render = () => reflow((body) => (body.innerHTML = bodyHtml(cars[current]!)));
+  const render = () => {
+    reflow((body) => (body.innerHTML = bodyHtml(cars[current]!)));
+    const m = cars[current]!;
+    document.querySelector('#menu h1')?.replaceChildren(...headingNodes(m));
+    const sub = document.querySelector('#menu .subtitle');
+    if (sub) sub.innerHTML = extraOf(cars, m, opts.detail?.(m));
+  };
   const pickLabel = (m: CarModel) => (locked(m) ? ((typeof opts.lockedLabel === 'function' ? opts.lockedLabel(m) : opts.lockedLabel) ?? t('Lås upp i Karriär-läget', 'Unlock in career mode')) : (opts.action?.label ?? opts.pickLabel ?? t('Kör', 'Drive')));
   let shown: CarModel | null = null;
   const show = (m: CarModel) => {
@@ -765,7 +808,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     room.show(m);
     render();
     // The Kör button follows the car you browsed to.
-    const btn = document.querySelector('#menu .items button[data-i="0"]');
+    // The last choice, under Tillbaka (and Jämför).
+    const btn = [...document.querySelectorAll('#menu .items button')].at(-1);
     btn?.classList.toggle('locked', locked(m));
     if (btn?.firstElementChild) btn.firstElementChild.innerHTML = pickLabel(m) + (locked(m) ? LOCK_ICON : '');
   };
@@ -800,18 +844,21 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   let pick: 'pick' | 'compare' | 'back';
   for (;;) {
     pick = await showMenu<typeof pick>({
-      title: opts.title ?? t('Välj bil', 'Choose car'),
-      subtitle: opts.subtitle?.(),
+      title: headingHtml(cars[current]!),
+      subtitle: extraOf(cars, cars[current]!, opts.detail?.(cars[current]!)),
       side: true,
+      backWithItems: true,
       // Over the car, seen as in the class pictures (showroom's POSE).
       hero: true,
       stepper: cars.length > 1 ? { label: t('byter bil', 'changes car'), step } : undefined,
       body: bodyHtml(cars[current]!),
+      // Stacked, Tillbaka on top: ← → are for browsing the cars. Köp, last, is where it opens.
       items: [
-        { label: pickLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => locked(cars[current]!) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
-        ...(others().length ? [{ label: t('Jämför', 'Compare'), value: 'compare' as const }] : []),
         { label: t('← Tillbaka', '← Back'), value: 'back' },
+        ...(others().length ? [{ label: t('Jämför', 'Compare'), value: 'compare' as const }] : []),
+        { label: pickLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => locked(cars[current]!) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
       ],
+      initial: 'pick',
       cancel: 'back',
     });
     if (pick === 'compare') {

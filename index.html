@@ -302,7 +302,11 @@
       /* Service's damage beside the car rather than over it. */
       #menu.side.hero .body:has(.damage) { max-width: min(480px, 40vw); }
       /* The car picker's card beside the car, its star in it rather than on its own in the corner the tabs take. */
-      #menu.side.hero .body:has(.car-nav) { max-width: min(460px, 36vw); }
+      /* The car picker's heading: title, wallet, then the name with its price between the arrows. */
+      #menu.side.hero .panel:has(.car-cash) .items { flex-direction: column; align-items: flex-start; overflow: visible; mask-image: none; }
+      #menu h1 .car-cash { display: block; margin: 4px 0 6px; }
+      #menu h1 .car-title > .chip { margin: 0 6px; padding: 1px 10px; font-size: var(--fs-m); line-height: 1.4; color: #111; background: var(--pick); }
+      #menu.side.hero .panel > .body:has(.car-specs) { max-width: min(460px, 36vw); align-self: flex-end; }
       #menu.side.hero .body .star { position: static; width: 100%; max-width: 260px; margin: 10px auto 0; padding: 0; background: none; animation: none; }
       #menu.side.hero .hero-info .note { margin-top: 6px; font-size: var(--fs-s); font-weight: 700; line-height: 1.6; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       #menu.side.hero .hero-detail { bottom: max(28px, 6vh); font-size: var(--fs-s); font-weight: 600; line-height: 1.7; }
@@ -510,7 +514,7 @@
       #menu { --display: 'Barlow Condensed', system-ui, sans-serif; }
       #menu .chip { display: inline-block; padding: 1px 10px; font: 800 var(--fs-s)/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #111; background: var(--pick); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; white-space: nowrap; }
       #menu h1 small.rally .chip { margin-left: 14px; font-size: var(--fs-m); vertical-align: 3px; }
-      #menu .body:has(> :is(.facts, .car-nav, .placing, .result, #party-lobby)) { border-top: 3px solid var(--pick); }
+      #menu .body:has(> :is(.facts, .car-nav, .more, .placing, .result, #party-lobby)) { border-top: 3px solid var(--pick); }
       #menu .note-line { margin-top: 8px; font-size: var(--fs-s); color: var(--text); }
       /* A championship's stages (career/menus.ts), numbered in yellow, and the difficulties it is won on. */
       #menu .leg-list { margin: 12px 0 0; padding: 0; list-style: none; counter-reset: leg; columns: 2; column-gap: 16px; }
