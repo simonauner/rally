@@ -41,7 +41,8 @@ and rounded stones (`src/render/foliage.ts`, `trees.ts`, `stage.ts`). Paint, gla
 sky over a treeline that rises where forest stands round the car, with the sun's glare; on a stage the car mirrors
 what really stands round it instead, drawn from its middle into a cube one side a frame (`mirrorSurroundings`). In
 rain and thaw the wet road also mirrors what is on the screen: the trees and the car. Lakes and rivers mirror the
-far shore that is on the screen, read once a pixel from the picture as if the shore stood far off (`realPicture`). Dust and exhaust are soft and see-through
+far shore that is on the screen, read once a pixel from the picture as if the shore stood far off (`realPicture`). In speed the road and verges
+near the camera streak past while the car and the rain stay sharp (`speedBlurred`), not in the lite mode. Dust and exhaust are soft and see-through
 (`src/render/dust.ts`). Every picture in it is drawn at startup, none is a file. The menus drop `?real=0` too.
 
 ## Controls

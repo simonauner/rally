@@ -21,9 +21,10 @@ const MARGIN = 0.08;
  * each pixel's place in the world comes from `depth`, and only the camera's travel moves it, not its turning, so the
  * road and verges near the camera streak past while far trees stay sharp even in corners. The car is found from `depth`
  * inside its box, so it stays sharp and never smears onto the road: its pixels are left as they are, and samples that
- * land on it are left out. Samples are offset per pixel, so the streaks show as fine noise rather than steps.
+ * land on it are left out. Samples are offset per pixel, so the streaks show as fine noise rather than steps. Where
+ * `sharp` gives 1 the picture is kept the same way (the rain, a streak already).
  */
-export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNode, camera: THREE.PerspectiveCamera): THREE.Node<'vec4'> {
+export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNode, camera: THREE.PerspectiveCamera, sharp?: (at: THREE.Node<'vec2'>) => THREE.Node<'float'>): THREE.Node<'vec4'> {
   const projection = uniform(camera.projectionMatrix);
   const projectionInverse = uniform(camera.projectionMatrixInverse);
   const viewAt = (at: THREE.Node<'vec2'>) => getViewPosition(at, depth.sample(at).r, projectionInverse);
@@ -31,6 +32,7 @@ export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNod
     const out = viewToCar.mul(vec4(view, 1)).xyz.sub(boxCentre).abs().sub(boxHalf);
     return step(max(max(out.x, out.y), out.z), 0);
   };
+  const kept = (p: THREE.Node<'vec2'>, view: THREE.Node<'vec3'>) => (sharp ? max(onCar(view), sharp(p)) : onCar(view));
   const at = uv();
   const here = viewAt(at);
   // Where this point was a shutter ago: the camera then stood `travel` further back, so the point lay that much further on.
@@ -42,11 +44,11 @@ export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNod
   let weight: THREE.Node<'float'> = float(1);
   for (let i = 0; i < SAMPLES; i++) {
     const p = at.add(span.mul(jitter.add(i).div(SAMPLES).sub(0.5)));
-    const w = onCar(viewAt(p)).oneMinus();
+    const w = kept(p, viewAt(p)).oneMinus();
     sum = sum.add(picture.sample(p).mul(w));
     weight = weight.add(w);
   }
-  return mix(sum.div(weight), own, onCar(here));
+  return mix(sum.div(weight), own, kept(at, here));
 }
 
 /** `o`'s box around its own origin, unturned: measured with it moved there for a moment. */

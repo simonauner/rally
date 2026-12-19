@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { cos, cross, floor, instancedBufferAttribute, positionGeometry, sin, uniform, vec3 } from 'three/tsl';
+import { cos, cross, floor, Fn, instancedBufferAttribute, materialColor, positionGeometry, sin, uniform, vec3 } from 'three/tsl';
 import type { FogLayer, Weather } from '../physics/weather';
 import { lite } from '../quality';
 import { cloudiness, fogLayerFar, fogLayerNear, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, sunwardAmount } from './lighting';
+import { ownStreak } from './realLook';
 import { sunDisc, sunStrength } from './sunRays';
 
 /**
@@ -146,6 +147,11 @@ export class Precipitation {
     const turned = local.add(cross(axis, cross(axis, local).add(local.mul(this.turn.w))).mul(2));
     const material = kind === 'snowfall' && dark ? glitter() : mat();
     material.positionNode = this.camera.add(wrapped).add(turned);
+    // A streak of its own motion already: the speed blur leaves it as it is.
+    material.colorNode = Fn(() => {
+      ownStreak.assign(1);
+      return materialColor;
+    })();
     // Without a toon material the particles avoid the cel-shading outlines. The instance matrices stay identity.
     this.mesh = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(geo(), material, count);
     this.mesh.frustumCulled = false;

@@ -5,7 +5,9 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import { lite } from '../quality';
 import { canopy, sunDirection } from './lighting';
+import { speedBlurred } from './speedBlur';
 import { sunColor, sunStrength } from './sunRays';
 
 /**
@@ -69,8 +71,16 @@ export const mirrorOutput = () => {
  */
 export const mirroredShare = property('float', 'MirroredShare');
 
-/** What the scene pass draws to its `velocity` output for realPicture: the motion, and beside it the mirrored share. */
-export const motionOutput = () => vec4(velocity as unknown as THREE.Node<'vec2'>, mirroredShare, 1); // three's types don't say it is a node
+/** 1 on what is drawn as a streak of its own motion (the rain): the speed blur leaves it as it is and keeps it off the ground. */
+export const ownStreak = property('float', 'OwnStreak');
+/** At and above this in the motion's blue, the pixel is such a streak (motionOutput). */
+const STREAK_OVER = 1.5;
+
+/**
+ * What the scene pass draws to its `velocity` output for realPicture: the motion, and beside it the mirrored share,
+ * with 2 more on a streak of its own (also when its material adds itself to what is there).
+ */
+export const motionOutput = () => vec4(velocity as unknown as THREE.Node<'vec2'>, mirroredShare.add(ownStreak.mul(2)), 1); // three's types don't say it is a node
 
 /**
  * `mirrors`: what is a mirror shows what is on the screen where it looks. `water`: open water shows the far shore that
@@ -129,7 +139,7 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
   occlusion.radius.value = 1.2;
   // What the surface mirrors is not dimmed with it: on a bright mirror image the occlusion's noise crawls, which the
   // gathering over frames only takes a third of.
-  let lit: THREE.Node<'vec3'> = colour.rgb.mul(mix(occlusion.getTextureNode().r, 1, scenePass.getTextureNode('velocity').b));
+  let lit: THREE.Node<'vec3'> = colour.rgb.mul(mix(occlusion.getTextureNode().r, 1, scenePass.getTextureNode('velocity').b.min(1)));
   if (shaftLight) {
     const shafts = godrays(depth, camera, shaftLight);
     shafts.density.value = 1.1;
@@ -141,7 +151,11 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
     // Among trees the air is full of what they shed and breathe out; in the open there is far less in it to light up.
     lit = lit.add(sunColor.mul(sunStrength).mul(towards).mul(shafts.getTextureNode().r).mul(mix(0.4, 1, canopy)).mul(SHAFTS));
   }
-  const smooth = traa(vec4(lit, colour.a), depth, scenePass.getTextureNode('velocity'), camera);
+  const gathered = traa(vec4(lit, colour.a), depth, scenePass.getTextureNode('velocity'), camera);
+  // In speed the road and verges near the camera streak past, the car left sharp; none in the lite mode. After the
+  // gathering, which would take the streaks' noise for detail, and before the glare, so a streaked light glows as one.
+  const sharp = (at: THREE.Node<'vec2'>) => step(STREAK_OVER, scenePass.getTextureNode('velocity').sample(at).b);
+  const smooth = lite ? gathered : speedBlurred((gathered as unknown as { getTextureNode(): THREE.TextureNode }).getTextureNode(), depth, camera, sharp); // three has it, its types don't
   // What is brighter than white paper in the sun (the sky round the sun, glints, lamps) spills a little light around it.
   const glare = bloom(smooth, 0.3, 0.7, 1);
   const corner = uv().sub(0.5).lengthSq();
