@@ -354,6 +354,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
       spruces.setMatrixAt(i, mat.compose(pos.set(t.x, t.y, t.z), q, scale));
     });
     spruces.castShadow = true;
+    spruces.receiveShadow = real;
     // One at a time: any of these lists can be empty, and three.js logs an error for an add() of nothing.
     for (const m of fellable(tiled(spruces), some)) group.add(m);
   });
@@ -365,7 +366,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   split(pines).forEach((some, behind) => {
     if (some.length) group.add(buildPines(some, pine(!behind, winter)));
   });
-  if (!winter) for (const m of [...buildMeadows(stage, keep), ...buildUnderbrush(stage, keep)]) group.add(m);
+  if (!winter) for (const m of [...buildMeadows(stage, keep), ...buildUnderbrush(stage, keep), ...(real ? buildBushes(stage, keep) : [])]) group.add(m);
 
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const autumn = !!stage.def.autumn;
@@ -550,6 +551,73 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean): THREE.Inst
   });
 }
 
+/** How far apart along the road, and how far from its edge, the `?real` trial's bushes stand. */
+const BUSH_STEP = lite ? 4 : 2;
+const BUSH_NEAR = 2.6;
+const BUSH_FAR = 18;
+
+/**
+ * The `?real` trial's bushes under the trees (graphics only): low leafy bushes, saplings a couple of metres tall and
+ * young spruces, thickest where the forest floor's own clumps are.
+ */
+function buildBushes(stage: Stage, keep: (s: number) => boolean): THREE.InstancedMesh[] {
+  const r = rng(89);
+  const up = new THREE.Vector3(0, 1, 0);
+  const wood = 0x7d7468;
+  const bush: TreePart[] = [[0, 0.45, 0, 0.6], [0.45, 0.35, 0.2, 0.5], [-0.3, 0.4, -0.4, 0.5], [-0.1, 0.75, 0.3, 0.45]].flatMap(([x, y, z, radius]) => [
+    { geo: stick(new THREE.Vector3(), new THREE.Vector3(x, y, z).normalize(), Math.hypot(x!, y!, z!), 0.02, 3), color: wood },
+    leafClump(new THREE.Vector3(x, y, z), radius!, r, 5),
+  ]);
+  const sapling: TreePart[] = [
+    { geo: stick(new THREE.Vector3(), up, 2.1, 0.03, 4), color: wood },
+    ...[[0.25, 1.0, 0.1, 0.5], [-0.2, 1.45, -0.2, 0.5], [0.05, 1.95, 0.15, 0.45], [0, 2.4, 0, 0.35]].map(([x, y, z, radius]) => leafClump(new THREE.Vector3(x, y, z), radius!, r, 5)),
+  ];
+  const kinds = [
+    { geo: treeGeometry(bush), mat: new TintMaterial() as THREE.Material, size: [0.8, 1.7] },
+    { geo: treeGeometry(sapling), mat: new TintMaterial() as THREE.Material, size: [0.7, 1.5] },
+    { geo: spruce(false, false), mat: treeMaterial(), size: [0.12, 0.3] },
+  ];
+  const lists: { m: THREE.Matrix4; c: THREE.Color }[][] = kinds.map(() => []);
+  const colors = leafColors(stage);
+  const q = new THREE.Quaternion();
+  const at = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  for (let s = 0; s < stage.length; s += BUSH_STEP) {
+    if (!keep(s)) continue;
+    const p = stage.poseAt(s);
+    const hw = stage.widths[Math.min(stage.widths.length - 1, Math.round(s))]! / 2;
+    for (const side of [-1, 1]) {
+      // More of them near the road than far in, where the trees hide them.
+      const off = hw + BUSH_NEAR + (BUSH_FAR - BUSH_NEAR) * r() ** 1.6;
+      const x = p.x + Math.cos(p.heading) * side * off + (r() - 0.5) * BUSH_STEP;
+      const z = p.z - Math.sin(p.heading) * side * off + (r() - 0.5) * BUSH_STEP;
+      const hit = stage.roadAt(x, z);
+      const edge = hit.d - hit.width / 2;
+      const u = r();
+      if (edge < BUSH_NEAR || !stage.wooded(hit.s, hit.side, edge) || stage.clearAt(x, z) > 0 || stage.inStream(x, z) || stage.project(x, z).surface === 'water') continue;
+      const f = floorAt(stage, x, z, hit.s);
+      if (u > 0.35 + 0.6 * f.clump) continue;
+      // Leafy where the birches are, young spruces under the conifers.
+      const kind = r() < 0.25 + 0.6 * f.birch ? (r() < 0.6 ? 0 : 1) : r() < 0.7 ? 2 : 0;
+      const k = kinds[kind]!.size[0]! + r() * (kinds[kind]!.size[1]! - kinds[kind]!.size[0]!);
+      scale.set(k, k * (0.85 + r() * 0.4), k);
+      q.setFromAxisAngle(up, r() * Math.PI * 2);
+      const c = new THREE.Color(colors[Math.floor(r() * colors.length)]!).multiplyScalar(0.7 + r() * 0.25);
+      lists[kind]!.push({ m: new THREE.Matrix4().compose(at.set(x, stage.heightAt(x, z) - 0.05, z), q, scale), c });
+    }
+  }
+  return lists.flatMap((list, kind) => {
+    if (!list.length) return [];
+    const inst = new THREE.InstancedMesh(kinds[kind]!.geo, kinds[kind]!.mat, list.length);
+    list.forEach((t, i) => {
+      inst.setMatrixAt(i, t.m);
+      if (kind < 2) inst.setColorAt(i, t.c);
+    });
+    inst.castShadow = inst.receiveShadow = true;
+    return tiled(inst);
+  });
+}
+
 /**
  * Tall uncut grass on the meadows, from the fence out to the corridor's edge (graphics only): tufts of blades leaning out from their
  * foot, straw-coloured with green patches, darker at the foot. The ground under them is the meadow colour beyond.
@@ -637,6 +705,7 @@ function buildPines(trees: Tree[], geo: THREE.BufferGeometry): THREE.Group {
     pines.setMatrixAt(i, mat.compose(pos.set(t.x, t.y - 0.2, t.z), q, scale));
   });
   pines.castShadow = true;
+  pines.receiveShadow = real;
   group.add(...fellable(tiled(pines), trees));
   return group;
 }
@@ -688,6 +757,7 @@ function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: bo
     crowns[v]!.push({ m: new THREE.Matrix4().compose(pos, q, scale.setY((scale.x * stretch) / CROWN_STRETCHES[v]!)), c: color.clone(), fall: t.fall });
   });
   broadleaf.castShadow = true;
+  broadleaf.receiveShadow = real;
   group.add(...fellable(tiled(broadleaf), trees));
   crowns?.forEach((list, v) => {
     if (!list.length) return;
@@ -697,6 +767,7 @@ function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: bo
       inst.setColorAt(i, c.c);
     });
     inst.castShadow = true;
+    inst.receiveShadow = real;
     group.add(...fellable(tiled(inst), list));
   });
   return group;
@@ -1921,7 +1992,7 @@ function floorTexture(): THREE.DataTexture {
       const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.rad);
       g.addColorStop(0, ink(c.tone + 0.08, c.height + 0.3, 0));
       g.addColorStop(0.7, ink(c.tone, c.height, 0));
-      g.addColorStop(1, ink(c.tone - 0.12, 0.1, 0));
+      g.addColorStop(1, ink(c.tone - 0.03, 0.1, 0));
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(c.x, c.y, c.rad, 0, Math.PI * 2);
