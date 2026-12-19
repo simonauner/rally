@@ -145,12 +145,12 @@
       #gpu-notice > div { display: flex; gap: 8px; margin-top: 10px; }
       #gpu-notice button { padding: 6px 14px; font: inherit; font-weight: 800; color: var(--text); border: none; background: #ffffff26; transform: var(--skew); cursor: pointer; }
       #gpu-notice button:first-child { color: #111; background: var(--pick); }
-      /* Notices (toast.ts) in a row from the top right corner, in the strip above the side menu's heading and clear of the mute button on the left; above #menu. The oldest is in the corner and new ones come in on the left. */
-      #toasts { position: fixed; top: 12px; right: 12px; left: 68px; z-index: 2001; display: flex; flex-flow: row-reverse wrap; align-items: flex-start; gap: 8px; pointer-events: none; }
-      .toast { pointer-events: auto; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 10px 12px; max-width: min(380px, calc(100vw - 80px)); box-sizing: border-box; padding: 12px 12px 12px 16px; font-size: var(--fs-s); font-weight: 700; line-height: 1.5; color: var(--text); background: var(--card); border-left: 4px solid var(--pick); animation: toast-in 0.3s ease-out backwards; transition: translate 0.2s ease-in, opacity 0.2s ease-in; }
+      /* Notices (toast.ts) in a column from the top right corner, above #menu. The oldest is in the corner and new ones come in below it. */
+      #toasts { position: fixed; top: 12px; right: 12px; z-index: 2001; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+      .toast { pointer-events: auto; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 10px 12px; width: min(380px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 12px 12px 16px; font-size: var(--fs-s); font-weight: 700; line-height: 1.5; color: var(--text); background: var(--card); border-left: 4px solid var(--pick); animation: toast-in 0.3s ease-out backwards; transition: translate 0.2s ease-in, opacity 0.2s ease-in; }
       /* On its way out a toast still holds its place; toast.ts then removes it and glides the others into the gap. */
       .toast.out { translate: 48px 0; opacity: 0; pointer-events: none; }
-      @keyframes toast-in { from { translate: -48px 0; opacity: 0; } }
+      @keyframes toast-in { from { translate: 48px 0; opacity: 0; } }
       .toast button { font: inherit; border: none; cursor: pointer; }
       .toast .close { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--text); background: none; opacity: 0.7; }
       .toast .close:hover { opacity: 1; }

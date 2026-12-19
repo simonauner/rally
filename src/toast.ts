@@ -39,8 +39,8 @@ addEventListener(
 );
 
 /**
- * Shows a notice (HTML) in the row from the top right corner, with a cross to close it and an optional button that also
- * closes it; with the row full it waits for a place. It comes in from the left, a moment after the one before it, and goes
+ * Shows a notice (HTML) in the column from the top right corner, with a cross to close it and an optional button that also
+ * closes it; with the column full it waits for a place. It comes in from the right, a moment after the one before it, and goes
  * away to the right by itself after a while, unless the pointer is over it; the others then move up and a waiting one comes in.
  * Returns what takes it away, on screen or waiting; that gives false if it was already gone.
  */
@@ -72,10 +72,10 @@ export function showToast(html: string, action?: { label: string; run: () => voi
     setTimeout(() => {
       // The ones staying glide from where they were into the gap it leaves; only then do waiting toasts come in.
       const rest = [...root().querySelectorAll<HTMLElement>('.toast:not(.out)')];
-      const from = rest.map((r) => r.getBoundingClientRect().left);
+      const from = rest.map((r) => r.getBoundingClientRect().top);
       el.remove();
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-        rest.forEach((r, k) => r.animate({ translate: [`${from[k]! - r.getBoundingClientRect().left}px 0`, '0 0'] }, { duration: OUT_MS, easing: 'ease-out' }));
+        rest.forEach((r, k) => r.animate({ translate: [`0 ${from[k]! - r.getBoundingClientRect().top}px`, '0 0'] }, { duration: OUT_MS, easing: 'ease-out' }));
       setTimeout(fill, OUT_MS);
     }, OUT_MS);
     return true;
