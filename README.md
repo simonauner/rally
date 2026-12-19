@@ -107,7 +107,7 @@ the page loads and shown from the first moment, in a vignette (`#menu-picture` i
 the car selector parks its car at the start of a summer or winter stage (`src/menuScene.ts`), the garage and the car
 dealer turn it on a turntable indoors.
 
-The stages' and championships' pictures (`src/assets/stage-*.webp` and `champ-*.webp`, 1600 × 900, cropped by the menus)
+The stages' and championships' pictures (`src/assets/stage-*.webp` and `champ-*.webp`, 2560 × 1440, cropped by the menus)
 show what sets each stage apart: a bridge, a farm, a lake, a view. `tools/stagePhotos.html` (run `npm run photos` and
 open the address it prints in Chrome) drives
 the real game to each place in its list and saves the view, so they are all retaken in one go when the look of the

@@ -1,14 +1,17 @@
 <!doctype html>
 <!-- Takes the stages', the championships' and the classes' pictures (src/images.ts). Run `npm run photos` and open the address it
-     prints. ?only=Grinsbol,Botten takes those stages' again, ?champs the championships' only, ?classes the classes' only, and
-     ?real draws them in the ?real trial's look. Keep the window in front: a hidden page renders nothing. -->
+     prints. ?only=Grinsbol,Botten takes those stages' again, ?champs the championships' only and ?classes the classes' only.
+     Keep the window in front: a hidden page renders nothing. -->
 <meta charset="UTF-8" />
 <title>Stage photos</title>
 <p id="status">Rendering…</p>
 <script type="module">
   import { stageFile } from '/src/images.ts';
 
+  /** The game's window, drawn at twice this many pixels (`dpr`). */
   const SIZE = { width: 1600, height: 900 };
+  /** The saved picture: large enough to fill a screen behind the menus. */
+  const SAVED = { width: 2560, height: 1440 };
   /**
    * Per stage, the places to take pictures: [m along it, how far to look to the left of the road's direction (rad)].
    * `at` is the stage's own picture; another name is the championship whose picture is taken on the stage.
@@ -96,12 +99,12 @@
   const frame = document.createElement('iframe');
   Object.assign(frame, SIZE);
   document.body.append(frame);
-  const out = new OffscreenCanvas(SIZE.width, SIZE.height);
+  const out = new OffscreenCanvas(SAVED.width, SAVED.height);
 
   /** `?cam`'s numbers for a view from 3.5 m above the road just ahead of the car, a little down. */
   const cam = (left) => [0, 3.5, 3, 60 * Math.sin(left), 1, 3 + 60 * Math.cos(left)];
 
-  /** Parks the car `at` m along the stage in the frame, with the camera at `view` (`?cam`'s numbers), and saves the view at half the size it is drawn in. */
+  /** Parks the car `at` m along the stage in the frame, with the camera at `view` (`?cam`'s numbers), and saves the view scaled down to `SAVED`. */
   const take = async (at, view, file) => {
     const game = frame.contentWindow;
     game.__photo(at, view);
@@ -112,7 +115,7 @@
       game.requestAnimationFrame(() => {
         const g = out.getContext('2d');
         g.imageSmoothingQuality = 'high';
-        g.drawImage(game.document.getElementById('view'), 0, 0, SIZE.width, SIZE.height);
+        g.drawImage(game.document.getElementById('view'), 0, 0, SAVED.width, SAVED.height);
         r();
       }),
     );
@@ -126,7 +129,7 @@
   /** Loads the game in the frame with these of `?etapp`'s parameters and waits for its first frame. */
   const load = async (more) => {
     const params = new URLSearchParams({ at: 0, vader: 'uppehåll', dpr: 2, ...more });
-    for (const flag of ['webgl', 'real']) if (query.has(flag)) params.set(flag, '');
+    if (query.has('webgl')) params.set('webgl', '');
     await new Promise((r) => ((frame.onload = r), (frame.src = `/?${params}`)));
     // The loading screen goes once the first frame has been drawn.
     while (!frame.contentWindow.__photo || frame.contentDocument.querySelector('#menu .loading')) await wait(200);
