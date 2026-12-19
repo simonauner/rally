@@ -250,9 +250,11 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     if (tab) return `${it.heading ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${!it.image && it.detail ? `<small>${it.detail}</small>` : ''}${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</button>`;
     return `${it.heading ? `<h3 class="step">${it.heading}</h3>` : ''}<button data-i="${i}"${cls ? ` class="${cls}"` : ''}${it.chosen ? ' aria-current="true"' : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.chosen ? CHECK_ICON : ''}${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
   };
-  const items = `<div class="items">${opts.items
-    .map((it, i) => (backUp && i === last ? '' : row(it, i)))
-    .join('')}</div>${keyHint}`;
+  // A hero menu with headings puts each heading's tabs on a row of its own.
+  const shelves = opts.hero && opts.items.some((it) => it.heading);
+  const items = `<div class="items">${shelves ? '<div class="shelf-row">' : ''}${opts.items
+    .map((it, i) => (backUp && i === last ? '' : (shelves && i ? (it.heading ? '</div><div class="shelf-row">' : '') : '') + row(it, i)))
+    .join('')}${shelves ? '</div>' : ''}</div>${keyHint}`;
   const asides = [opts.aside ?? []].flat().map((a, i, all) => `<div class="panel aside">${a}${opts.itemsInAside && i === all.length - 1 ? items : ''}</div>`).join('');
   const body = opts.body ? `<div class="body">${opts.body}</div>` : '';
   const panels = `${opts.heading ? `<div class="heading">${opts.heading}</div>` : ''}
