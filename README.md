@@ -209,6 +209,7 @@ to grey slush, most in the wheel tracks (`WetMaterial` in `src/render/stage.ts`)
 lakes and streams always mirror the sky over a made-up treeline, in winter as black ice with snow drifts and cracks (`WaterMaterial` in `src/render/landmarks.ts`);
 fog and snowfall only shorten the view distance. The wheels leave marks that fade (`src/render/tyreMarks.ts`): rubber where
 they slide on tarmac, prints that close in seconds on a wet road, scraped gravel and snow, and tracks of soil in the grass.
+The body throws sparks (`src/render/sparks.ts`) where the underbody strikes a gravel or tarmac road, as after a jump, and where it hits a bridge's rail. Nothing else it hits does.
 The tyre menu shows the weather and the grip with the weather included, and
 the championship's opponents drive slower in bad weather. `?vader=mulet|regn|dimma|snöfall|tö` forces
 a weather for debugging; half of foggy stages have the fog thicker in the dips (below the road's mean height within 300 m) and
@@ -308,7 +309,7 @@ src/physics/   pure TypeScript, no browser code (also runs in Node)
 src/account/   account: protocol (shared with sync/), recovery key, sync in the browser
 src/custom/    own stages: map page, building from OSM, laser and forest data (see "Own stages")
 sync/          the sync server (Cloudflare Worker, Durable Objects)
-src/render/    Three.js (WebGPU), clay look, deformable body, terrain, dust and tyre marks per surface, debug
+src/render/    Three.js (WebGPU), clay look, deformable body, terrain, dust and tyre marks per surface, sparks, debug
   bodies/        each car's dimensions for decals, dents and tail lights
   models/        cars modelled in Blender (generated files, see below)
 blender/       Blender sources: a build script and a .blend per modelled car

@@ -59,6 +59,7 @@ import { driveLog } from './driveLog';
 import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
 import { TyreMarks } from './render/tyreMarks';
+import { Sparks } from './render/sparks';
 import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
 import { RoadStones } from './render/roadStones';
@@ -569,6 +570,8 @@ async function main() {
   scene.add(dust.mesh);
   const marks = new TyreMarks();
   scene.add(marks.mesh);
+  const sparks = new Sparks(stage.props);
+  scene.add(sparks.mesh);
   const debug = new DebugVectors();
   scene.add(debug.lines);
   const view = { vectors: false }; // the F3/GUI toggle, independent of F1 debug mode
@@ -1319,6 +1322,7 @@ async function main() {
         jolt = hit;
         joltFor = 0;
       }
+      sparks.emit(car, car.damageEvents);
       car.damageEvents.length = 0;
     }
     // If the car ends up in an impossible state (down through the world) we restart. Towards the ground, since real stages lie below y = 0.
@@ -1335,6 +1339,7 @@ async function main() {
     blurBoxed = true;
     dust.update(car, stage, frameDt * slow, camera.position, carMesh);
     marks.update(car, frameDt * slow);
+    sparks.update(frameDt * slow);
     precipitation?.update(frameDt * slow, camera.position);
     barrierMeshes.update();
     // The ghost waits at the start line before the start and disappears once you've finished.

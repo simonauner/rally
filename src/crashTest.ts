@@ -4,11 +4,13 @@ import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { upgradesFor } from './career/career';
 import { Car } from './physics/car';
+import type { DamageEvent } from './physics/collision';
 import { CARS } from './physics/params';
 import { FlatWorld } from './physics/specs';
 import type { SurfaceId } from './physics/surfaces';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { applyLight, LIGHTS } from './render/lighting';
+import { Sparks } from './render/sparks';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view');
@@ -22,6 +24,7 @@ if (params.has('cam') && !params.has('panel')) $('panel').style.display = 'none'
 // line of sight straight through it. `&leak=lined` draws every face from both sides too: what is still magenta then is a
 // hole in the model, and what closed is seen through the back of a panel. `&hit=x,y,z,dx,dy,dz,Ns;…` hits the car first
 // (car coordinates: where, which way and how hard), for pictures of a crashed car; what comes off is gone in a leak picture.
+// `&t=0.1` stops the sparks of those hits that many seconds after them, for a picture of them.
 const leak = params.get('leak');
 // `&dirt=1.5` covers the car in dry gravel dust as after that much driving (1 is about 2.5 km), `&dirt=1.5,mud,wet` in
 // another surface's dirt.
@@ -50,7 +53,8 @@ const floor = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 0.1, 64), new THRE
 floor.position.y = -0.05;
 floor.receiveShadow = true;
 const holder = new THREE.Group();
-scene.add(hemi, sun, floor, holder);
+const sparks = new Sparks();
+scene.add(hemi, sun, floor, holder, sparks.mesh);
 applyLight(scene, hemi, sun, LIGHTS.day);
 scene.fog = null;
 if (leak !== null) {
@@ -74,6 +78,8 @@ const wanted = params.get('car')?.toLowerCase() ?? '\0';
 const exact = CARS.findIndex((m) => m.make().name.toLowerCase() === wanted);
 carSelect.value = String(Math.max(0, exact >= 0 ? exact : CARS.findIndex((m) => m.make().name.toLowerCase().includes(wanted))));
 let car: Car;
+// In the game only the road and a bridge's rail strike sparks: here every hit does, as one against the tarmac floor.
+const onTarmac = (e: DamageEvent): DamageEvent => ({ ...e, kind: 'ground' });
 let mesh: CarMesh | null = null;
 let braking = false;
 const show = async () => {
@@ -88,7 +94,10 @@ const show = async () => {
   mesh.addTo(holder);
   mesh.setLamps(false, car.lamps, braking);
   if (dirtDepth) mesh.soil(+dirtDepth, dirtSurface as SurfaceId, dirtWet === 'wet');
-  mesh.applyDamage(hits.map(([x, y, z, dx, dy, dz, impulse]) => ({ local: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(dx, dy, dz).normalize(), impulse: impulse!, kind: 'object' as const })), leak === null);
+  const events = hits.map(([x, y, z, dx, dy, dz, impulse]) => ({ local: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(dx, dy, dz).normalize(), impulse: impulse!, kind: 'object' as const }));
+  mesh.applyDamage(events, leak === null);
+  sparks.emit(car, events.map(onTarmac));
+  sparks.update(+(params.get('t') ?? 0));
   if (leak === 'lined') holder.traverse((part) => [(part as THREE.Mesh).material ?? []].flat().forEach((material) => (material.side = THREE.DoubleSide)));
 };
 carSelect.onchange = () => {
@@ -133,12 +142,15 @@ canvas.addEventListener('pointerup', (e) => {
   const hit = ray.intersectObject(holder)[0];
   if (!hit) return;
   const toLocal = car.quat.clone().invert();
-  mesh.applyDamage([
-    { local: hit.point.sub(car.pos).applyQuaternion(toLocal), normal: ray.ray.direction.clone().applyQuaternion(toLocal), impulse: +force.value, kind: 'object' },
-  ]);
+  const events = [{ local: hit.point.sub(car.pos).applyQuaternion(toLocal), normal: ray.ray.direction.clone().applyQuaternion(toLocal), impulse: +force.value, kind: 'object' as const }];
+  mesh.applyDamage(events);
+  sparks.emit(car, events.map(onTarmac));
 });
 
-renderer.setAnimationLoop(() => {
+let then = performance.now();
+renderer.setAnimationLoop((now) => {
+  if (!params.has('t')) sparks.update((now - then) / 1000);
+  then = now;
   controls.update();
   mesh?.update();
   renderer.render(scene, camera);
