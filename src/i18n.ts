@@ -69,7 +69,6 @@ export const EN_NAMES: Record<string, string> = {
   Kustrallyt: 'Coast Rally',
   Forsrallyt: 'Rapids Rally',
   Sjörallyt: 'Lake Rally',
-  Träforsrallyt: 'Träfors Rally',
   Sörmlandsrallyt: 'Sörmland Rally',
   Sommarrallyt: 'Summer Rally',
   Värmlandsrallyt: 'Värmland Rally',

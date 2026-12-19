@@ -66,8 +66,6 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
     pace: 0.94,
     tier: 1,
   },
-  // Träfors, Royal Rally 2026's shakedown stage, in two short parts and back; four stages like Forsrallyt.
-  { id: 'traforsrallyt', name: 'Träforsrallyt', legs: ['Sanda', 'Sanda baklänges', 'Ölmskog', 'Ölmskog baklänges'], pace: 0.945, tier: 1 },
   // Dremo and Älgsjötorp from Midnattssolsrallyt 2025 in Södermanland; seven stages like Höstrallyt.
   {
     id: 'sormlandsrallyt',
@@ -95,9 +93,9 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
     tier: 1,
     long: true,
   },
-  // Royal Rally of Scandinavia 2026: Stensjön, Bäckelid, Ängebäckstorp and Lövhöjden in their running order. Träfors was
-  // only the shakedown.
-  { id: 'vanerrallyt', name: 'Vänerrallyt', legs: ['Sälsjön–Svartåna', 'Norenberg–Sten', 'Gräsås–Östra Hult', 'Västana–Göranstorp'], pace: 0.955, tier: 1, long: true },
+  // Royal Rally of Scandinavia 2026: the Träfors shakedown, then Stensjön, Bäckelid, Ängebäckstorp and Lövhöjden in their
+  // running order.
+  { id: 'vanerrallyt', name: 'Vänerrallyt', legs: ['Sanda–Ölmskog', 'Sälsjön–Svartåna', 'Norenberg–Sten', 'Gräsås–Östra Hult', 'Västana–Göranstorp'], pace: 0.955, tier: 1, long: true },
   // Midnattssolsrallyt 2025 in its running order, each road once, 76 km: Dremo (SS1), Kåretorp (SS2/4), Stocktorp (SS3/5),
   // SS6–SS9, Älgsjötorp (SS10) and SS11. SS6–SS9 and SS11 are unnamed on the tracking map and named after places on them.
   {

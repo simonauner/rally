@@ -1378,9 +1378,6 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   Grubberget: [223, 248, 283],
   Rönnäs: [224, 247, 284],
   Ristråsk: [226, 250, 286],
-  // Träfors in two parts of just over 3 km. The test driver on gravel tyres: Sanda 146 s and Ölmskog 150 s at dusk.
-  Sanda: [125, 138, 158],
-  Ölmskog: [128, 141, 162],
   // Dremo in four parts of about 4.6 km and Älgsjötorp in two of 5.7 km. The test driver on gravel tyres: Kråksten
   // 241 s at dawn, Fålludden 234 s, Stocksjö 242 s, Olofslund 228 s, Svenstorp 280 s and Samuelstorp 272 s at dusk.
   Kråksten: [207, 228, 261],
@@ -1397,7 +1394,7 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   Vinsätter: [119, 131, 151],
   // Each championship's closing stage driven backwards. The test driver (studded tyres on snow): Åsterud 221 s,
   // Stor-Jangen 214 s, Trollberget 302 s, Valsfäboda 195 s, Flarkån 288 s, Lindås 229 s, Broby 203 s, Holmbäck 237 s,
-  // Göranstorp 200 s, Ristråsk 264 s, Ölmskog 150 s, Sanda 145 s, Samuelstorp 272 s and Vinsätter 138 s.
+  // Göranstorp 200 s, Ristråsk 264 s, Samuelstorp 272 s and Vinsätter 138 s.
   'Åsterud baklänges': [190, 210, 241],
   'Stor-Jangen baklänges': [184, 203, 234],
   'Trollberget baklänges': [260, 286, 330],
@@ -1408,8 +1405,6 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   'Holmbäck baklänges': [203, 224, 257],
   'Göranstorp baklänges': [171, 189, 216],
   'Ristråsk baklänges': [226, 251, 286],
-  'Ölmskog baklänges': [129, 142, 163],
-  'Sanda baklänges': [124, 137, 157],
   'Samuelstorp baklänges': [233, 257, 295],
   'Vinsätter baklänges': [118, 130, 149],
   // Driven only whole, in the long championships. The test driver on gravel tyres: Hemlinge 199 s,
@@ -1444,6 +1439,8 @@ export const STAGE_TARGETS: Record<string, [gold: number, silver: number, bronze
   'Tunkarlsbo–Lexsjöbo': [732, 805, 926],
   'Vibberbo–Larsbo': [200, 221, 253],
   'Saxrönningen–Matsbo': [940, 1034, 1189],
+  // Träfors, from when it was driven in two parts: the test driver on gravel tyres, Sanda 146 s and Ölmskog 150 s.
+  'Sanda–Ölmskog': [253, 279, 320],
 };
 // The whole special stages: the sum of their parts' thresholds, scaled by length since the parts overlap.
 // shortcut: one flying run saves the parts' standing starts, so gold is a few seconds easier; time it with the test driver if that matters.

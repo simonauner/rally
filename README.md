@@ -92,7 +92,7 @@ look of the stage changes, retake the photos: run `npm run photos` and open the 
 The stages' and championships' pictures (`src/assets/stage-*.webp` and `champ-*.webp`, 1600 × 900, cropped by the menus)
 show what sets each stage apart: a bridge, a farm, a lake, a view. `tools/stagePhotos.html`, the second address, drives
 the real game to each place in its list and saves the view, so they are all retaken in one go when the look of the
-stages changes; `?only=Grinsbol,Sanda` takes just those stages'. A new stage gets a line in that list.
+stages changes; `?only=Grinsbol,Botten` takes just those stages'. A new stage gets a line in that list.
 
 ## The stages
 
@@ -108,7 +108,6 @@ Lantmäteriet's laser-scanned terrain model (see `tools/stages/README.md`).
 | Vinterrallyt | 1 | Bygdsiljum (snow) | Åsjön, Altarliden, Bergtjärnen, Torpet, Trollberget at night, Trollberget baklänges at night |
 | Forsrallyt | 1 | Bäck (snow) | Näs, Rickleån, Valsfäboda at dusk, Valsfäboda baklänges at dusk |
 | Sjörallyt | 1 | Stensjön and Lövhöjden (gravel) | Sälsjön at dawn, Baksjön, Gräsjön, Svartåna, Västana, Göranstorp at dusk, Göranstorp baklänges at dusk |
-| Träforsrallyt | 1 | Träfors, the 2026 shakedown (gravel) | Sanda, Sanda baklänges, Ölmskog at dusk, Ölmskog baklänges at dusk |
 | Sommarrallyt | 1 | Kåretorp and Stocktorp, Midnattssolsrallyt 2025 (gravel) | Kärrsätter at dawn, Stora-Åsa, Vikmanstorp, Vinsätter at dusk, Vinsätter baklänges at dusk |
 | Tallmoklassikern | 2 | Royal Forest (gravel) | Södra Hulteby, Ämten, Lindås, Lungsund, Lindås baklänges |
 | Ljunghedsrallyt | 2 | Ängebäckstorp and Ölme (gravel) | Sundstorp, Bäckelid, Niklasdamm, Broby at dusk, Broby baklänges at dusk |
@@ -117,7 +116,7 @@ Lantmäteriet's laser-scanned terrain model (see `tools/stages/README.md`).
 | Kustrallyt | 2 | Västervik (snow) | Lustigkulla at dawn, Högforsen, Grubberget, Rönnäs, Ristråsk at dusk, Ristråsk baklänges at dusk |
 | Sörmlandsrallyt | 2 | Dremo and Älgsjötorp, Midnattssolsrallyt 2025 (gravel) | Kråksten at dawn, Fålludden, Stocksjö, Olofslund, Svenstorp, Samuelstorp at dusk, Samuelstorp baklänges at dusk |
 | Värmlandsrallyt | 1 long | Grönlund, Värmskog, Gårdsjö, Colins and Bjurerud, Royal Rally of Scandinavia 2025 (gravel) | Grönlund–Backarna, Grinsbol–Åsterud, Botten–Rannsjön, Larssäter–Stor-Jangen, Berget–Bjurerud |
-| Vänerrallyt | 1 long | Stensjön, Bäckelid, Ängebäckstorp and Lövhöjden, Royal Rally of Scandinavia 2026 (gravel) | Sälsjön–Svartåna, Norenberg–Sten, Gräsås–Östra Hult, Västana–Göranstorp |
+| Vänerrallyt | 1 long | The Träfors shakedown, Stensjön, Bäckelid, Ängebäckstorp and Lövhöjden, Royal Rally of Scandinavia 2026 (gravel) | Sanda–Ölmskog, Sälsjön–Svartåna, Norenberg–Sten, Gräsås–Östra Hult, Västana–Göranstorp |
 | Midsommarrallyt | 2 long | Midnattssolsrallyt 2025 in its running order, all eleven specials with each road once (gravel) | Kråksten–Olofslund, Kärrsätter–Stora-Åsa, Vikmanstorp–Vinsätter, Öknaby–Solberga, Klickesta, Tybblenäs–Ramsjöhult, Stubbetorp–Jutstugan, Svenstorp–Samuelstorp, Knutsberg |
 | Västerbottensrallyt | 2 long | Bygdsiljum, Andersvattnet, Bäck, Vännäs, Sarsjöliden, Kolksele and Västervik, Rally Sweden 2026 without the Umeå stages (snow) | Åsjön–Trollberget, Storberget–Flarkån, Näs–Valsfäboda, Hössjö–Kallhöge, Sarsjön–Fällfors, Pengfors–Mjösjö, Lustigkulla–Ristråsk |
 | Mälardalsrallyt | 1 long | Rally Bergslagen 2026 in Västmanland, all eight special stages (gravel), only here | Hemlinge, Lisjö–Färna, Staffas–Tarmansbo, Bockhammar–Rönningen, Godkärra, Ormkärret–Trummelsberg, Botvidstorp–Gullarsbo, Trugsbo–Djupebo |
@@ -440,7 +439,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   successful sync (so is the weekly challenge's payout), so an old career is never saved over a newer one.
 - **Single races:** prize money by time (gold, silver, bronze, otherwise a finishing fee). The car is repaired
   for free afterwards, so the cars in the garage never take damage.
-- **Championships** (Skogsrallyt, Myrkullarallyt, Vinterrallyt, Forsrallyt, Sjörallyt, Träforsrallyt and Sommarrallyt, four to seven stages each, and the long Värmlandsrallyt, Vänerrallyt, Midsommarrallyt, Västerbottensrallyt, Mälardalsrallyt and Dalarnarallyt on whole special stages, some at dusk, dawn or night; the prize money grows with the number of stages): you race against seven
+- **Championships** (Skogsrallyt, Myrkullarallyt, Vinterrallyt, Forsrallyt, Sjörallyt and Sommarrallyt, four to seven stages each, and the long Värmlandsrallyt, Vänerrallyt, Midsommarrallyt, Västerbottensrallyt, Mälardalsrallyt and Dalarnarallyt on whole special stages, some at dusk, dawn or night; the prize money grows with the number of stages): you race against seven
   randomized fictional drivers, and the standings are shown after each stage. The placing decides
   the prize money, which is larger than for single races and scales with difficulty (easy ×0.75, hard ×1.25, `DIFFICULTY_PRIZE`); a championship already won on the same difficulty pays 40 % (`REPEAT_PRIZE`). Wins are kept per difficulty (`wonOn`) and shown as trophies: bronze = easy, silver = medium, gold = hard; any difficulty unlocks the next championship. The field's best drives at gold time; if you have
   your own records on the stages, the two fastest are placed close to your pace, and if you are faster than the whole

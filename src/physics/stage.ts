@@ -2094,9 +2094,6 @@ export const [STAGE_SALSJON, STAGE_BAKSJON, STAGE_GRASJON, STAGE_SVARTANA] = rea
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
 export const [STAGE_VASTANA, STAGE_GORANSTORP] = realStages(`Lövhöjden ${ROYAL}`, LOVHOJDEN, 'summer', [undefined, 'dusk'], '1.4.0', '1.4.0') as [StageDef, StageDef];
 
-/** Träfors, the shakedown stage of Royal Rally 2026, in two parts (see real/trafors.ts). Ölmskog is run at dusk. */
-// 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_SANDA, STAGE_OLMSKOG] = realStages(`Träfors ${ROYAL}`, TRAFORS, 'summer', [undefined, 'dusk'], '1.4.0', '1.4.0') as [StageDef, StageDef];
 
 /**
  * Västervik from Rally Sweden in five parts (see real/vastervik.ts). Lustigkulla is run at dawn and Ristråsk at dusk.
@@ -2200,8 +2197,6 @@ const STAGE_BROBY_BACK = reversed(STAGE_BROBY);
 const STAGE_HOLMBACK_BACK = reversed(STAGE_HOLMBACK);
 const STAGE_GORANSTORP_BACK = reversed(STAGE_GORANSTORP);
 const STAGE_RISTRASK_BACK = reversed(STAGE_RISTRASK);
-const STAGE_OLMSKOG_BACK = reversed(STAGE_OLMSKOG);
-const STAGE_SANDA_BACK = reversed(STAGE_SANDA);
 const STAGE_SAMUELSTORP_BACK = reversed(STAGE_SAMUELSTORP);
 const STAGE_VINSATTER_BACK = reversed(STAGE_VINSATTER);
 
@@ -2331,7 +2326,7 @@ export const FULL_STAGES: StageDef[] = [
   fullStage(`Lövhöjden ${ROYAL}`, LOVHOJDEN, false, '1.4.0', '1.4.0'),
   // 1.2.0: laser heights, as its parts.
   fullStage('Västervik i Rally Sweden', VASTERVIK, true, '1.5.0', '1.5.0'),
-  // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
+  // Royal Rally 2026's shakedown, driven only whole (Vänerrallyt). 1.2.0: heights from Lantmäteriet's laser scan.
   fullStage(`Träfors ${ROYAL}`, TRAFORS, false, '1.4.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Dremo ${MIDNIGHT_SUN}`, DREMO, false, '1.4.0', '1.4.0'),
@@ -2428,10 +2423,6 @@ export const STAGES: StageDef[] = [
   STAGE_RONNAS,
   STAGE_RISTRASK,
   STAGE_RISTRASK_BACK,
-  STAGE_SANDA,
-  STAGE_OLMSKOG,
-  STAGE_OLMSKOG_BACK,
-  STAGE_SANDA_BACK,
   STAGE_KRAKSTEN,
   STAGE_FALLUDDEN,
   STAGE_STOCKSJO,

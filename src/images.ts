@@ -8,7 +8,6 @@ import israllytImg from './assets/champ-israllyt.webp';
 import hostrallytImg from './assets/champ-hostrallyt.webp';
 import sjorallytImg from './assets/champ-sjorallyt.webp';
 import kustrallytImg from './assets/champ-kustrallyt.webp';
-import traforsrallytImg from './assets/champ-traforsrallyt.webp';
 import sormlandsrallytImg from './assets/champ-sormlandsrallyt.webp';
 import sommarrallytImg from './assets/champ-sommarrallyt.webp';
 import malardalsrallytImg from './assets/champ-malardalsrallyt.webp';
@@ -34,7 +33,6 @@ export const CHAMPIONSHIP_IMAGES: Record<string, string> = {
   hostrallyt: hostrallytImg,
   sjorallyt: sjorallytImg,
   kustrallyt: kustrallytImg,
-  traforsrallyt: traforsrallytImg,
   sormlandsrallyt: sormlandsrallytImg,
   sommarrallyt: sommarrallytImg,
   varmlandsrallyt: larssaterImg,
