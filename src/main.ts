@@ -62,6 +62,7 @@ import { TyreMarks } from './render/tyreMarks';
 import { Sparks } from './render/sparks';
 import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
+import { RoadLeaves } from './render/roadLeaves';
 import { RoadStones } from './render/roadStones';
 import { stageSteps, tileCuller } from './render/stage';
 import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, mirrorSurroundings, shaftLight, sunwardSky } from './render/lighting';
@@ -509,6 +510,8 @@ async function main() {
   const cullTiles = tileCuller(stageGroup);
   const stones = new RoadStones(stage);
   scene.add(stones.mesh);
+  const leaves = new RoadLeaves(stage);
+  scene.add(leaves.mesh);
   const light = LIGHTS[stage.def.light ?? 'day'];
   applyLight(scene, hemi, sun, light);
   // The dark hides what the light bar reaches, so the fog must not; before applyWeather, so rain and fog still close in.
@@ -1365,6 +1368,7 @@ async function main() {
     // What the paint and glass mirror follows the forest the car drives into and out of, over half a second.
     canopy.value += ((+stage.wooded(along, 1, 6) + +stage.wooded(along, -1, 6)) / 2 - canopy.value) * Math.min(1, frameDt * 2);
     stones.update(along);
+    leaves.update(along, car);
     sound.crowd(stage.crowdAt(along));
     race?.update(car, along);
     if (holdLeft && !finished) {

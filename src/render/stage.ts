@@ -49,7 +49,7 @@ const AUTUMN_VERGE = 0x7a5d38;
 /** The bare ground under a bridge's deck. */
 const CUTTING = 0x5e5547;
 /** Birch, aspen and rowan crowns in autumn: mostly yellow, some orange and red, a few still green-yellow. */
-const AUTUMN_LEAVES = [0xe3b93a, 0xe3b93a, 0xd9a12c, 0xd9a12c, 0xcf7a2a, 0xb9482a, 0xa7a742];
+export const AUTUMN_LEAVES = [0xe3b93a, 0xe3b93a, 0xd9a12c, 0xd9a12c, 0xcf7a2a, 0xb9482a, 0xa7a742];
 /** Birch and aspen crowns in summer, lighter than the spruces. */
 const SUMMER_LEAVES = [0x7fa64a, 0x6f9a42, 0x88ad50, 0x76a046];
 /**
@@ -60,7 +60,7 @@ const FINE_TREES = 12;
 /** Humps of snow and the plough's clods, as the snow they lie on. */
 const SNOW_LUMP = 0xf4f6f8;
 /** Share of the trees that are deciduous on autumn stages without forest data; the rest stay spruces. */
-const DECIDUOUS = 0.45;
+export const DECIDUOUS = 0.45;
 /** Snow-covered forest floor on winter stages. */
 const WINTER_FOREST = 0xf2f5f7;
 const BANK_SHADE = 0xaab9cd;

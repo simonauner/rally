@@ -43,7 +43,8 @@ sky over a treeline that rises where forest stands round the car, with the sun's
 what really stands round it instead, drawn from its middle into a cube one side a frame (`mirrorSurroundings`). In
 rain and thaw the wet road also mirrors what is on the screen: the trees and the car. Lakes and rivers mirror the
 far shore that is on the screen, read once a pixel from the picture as if the shore stood far off (`realPicture`). In speed the road and verges
-near the camera streak past while the car and the rain stay sharp (`speedBlurred`), not in the lite mode. Dust and exhaust are soft and see-through
+near the camera streak past while the car and the rain stay sharp (`speedBlurred`), not in the lite mode. Where broadleaved
+trees stand by the road, fallen leaves lie in drifts along its edges and whirl up behind the car (`src/render/roadLeaves.ts`). Dust and exhaust are soft and see-through
 (`src/render/dust.ts`). Every picture in it is drawn at startup, none is a file.
 
 ## Controls
