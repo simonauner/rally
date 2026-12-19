@@ -119,7 +119,7 @@ export function buildSponsorSigns(stage: Stage, line: number, boards: Board[], t
   return group;
 }
 
-/** The sponsor's logo centred on its colour, shrunk to fit the panel. */
+/** The sponsor's logo centred on its colour, shrunk to fit the panel; stacked on a panel too tall for it in a row. */
 export function logoTexture(sp: Sponsor, w: number, h: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * PX_PER_M);
@@ -128,7 +128,7 @@ export function logoTexture(sp: Sponsor, w: number, h: number): THREE.CanvasText
   ctx.fillStyle = sp.bg ?? '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.translate(canvas.width / 2, canvas.height / 2);
-  if (sp.name) drawLogo(ctx, sp, canvas.width * 0.9, canvas.height * 0.8);
+  if (sp.name) drawLogo(ctx, sp, canvas.width * 0.9, canvas.height * 0.8, true);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;

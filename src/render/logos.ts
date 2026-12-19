@@ -97,8 +97,31 @@ const rounded = (r: number): Plate => (c, w, color) => box(c, 0, 0, w, 100, r, c
 const slanted: Plate = (c, w, color) => poly(c, color, [22, 0, w, 0, w - 22, 100, 0, 100]);
 const octagon: Plate = (c, w, color) => poly(c, color, [24, 0, w - 24, 0, w, 24, w, 76, w - 24, 100, 24, 100, 0, 76, 0, 24]);
 
-/** The common sticker: a plate round an icon (drawn in a 100 × 100 box) and the name after it. */
+/**
+ * Whether the logo being drawn is stacked, its emblem over its name, for a panel too tall for the logo in a row. A
+ * logo without a stacked form draws its row whatever this says.
+ */
+let stacked = false;
+
+/** Draws `f`, made for a 100 × 100 box, `k` as large with its top left at (x, y). */
+function inset(c: C, x: number, y: number, k: number, f: () => void) {
+  c.save();
+  c.translate(x, y);
+  c.scale(k, k);
+  f();
+  c.restore();
+}
+
+/** The common sticker: a plate round an icon (drawn in a 100 × 100 box) and the name after it, or under it when stacked. */
 function badge(c: C, plate: Plate, bg: string, icon: ((c: C) => void) | null, s: string, cap: number, fg: string, o: Word = {}) {
+  if (stacked && icon) {
+    const t = wordW(c, s, 18, o);
+    const w = Math.max(70, t) + 36;
+    plate(c, w, bg);
+    inset(c, w / 2 - 35, 4, 0.7, () => icon(c));
+    word(c, s, (w - t) / 2, 18, fg, { ...o, y: 86 });
+    return w;
+  }
   const at = icon ? 120 : 24;
   const w = at + wordW(c, s, cap, o) + 26;
   plate(c, w, bg);
@@ -566,65 +589,111 @@ const BOARD_LOGOS: Record<string, Logo> = {
   // so the workshop's gables can paint it grey on white.
   'Kvarn Motorsport': (c, { fg, bg = '#1d3f7a' }) => {
     const o = { face: SERIF, weight: 700, sx: 1.35 };
-    const t = wordW(c, 'KVARN', 48, o);
-    const w = 130 + t + 30;
-    box(c, 0, 0, w, 100, 6, bg);
-    ring(c, 60, 50, 36, 9, fg);
-    disc(c, 60, 50, 8, fg);
-    for (let i = 0; i < 6; i++) {
-      const a = (i * TAU) / 6;
-      stroke(c, fg, 5, () => (c.moveTo(60 + 12 * Math.cos(a), 50 + 12 * Math.sin(a)), c.quadraticCurveTo(60 + 26 * Math.cos(a + 0.3), 50 + 26 * Math.sin(a + 0.3), 60 + 30 * Math.cos(a + 0.7), 50 + 30 * Math.sin(a + 0.7))));
+    const millstone = () => {
+      ring(c, 50, 50, 36, 9, fg);
+      disc(c, 50, 50, 8, fg);
+      for (let i = 0; i < 6; i++) {
+        const a = (i * TAU) / 6;
+        stroke(c, fg, 5, () => (c.moveTo(50 + 12 * Math.cos(a), 50 + 12 * Math.sin(a)), c.quadraticCurveTo(50 + 26 * Math.cos(a + 0.3), 50 + 26 * Math.sin(a + 0.3), 50 + 30 * Math.cos(a + 0.7), 50 + 30 * Math.sin(a + 0.7))));
+      }
+    };
+    /** KVARN `cap` high from (x, y), a rule under it and MOTORSPORT as wide under that. */
+    const name = (x: number, y: number, cap: number) => {
+      const t = wordW(c, 'KVARN', cap, o);
+      word(c, 'KVARN', x, cap, fg, { ...o, y });
+      box(c, x, y + cap * 0.67, t, cap / 16, 0, fg);
+      word(c, 'MOTORSPORT', x, cap * 0.27, fg, { sx: t / wordW(c, 'MOTORSPORT', cap * 0.27), y: y + cap * 0.96 });
+    };
+    if (stacked) {
+      const w = wordW(c, 'KVARN', 22, o) + 40;
+      box(c, 0, 0, w, 100, 6, bg);
+      inset(c, w / 2 - 33, 2, 0.66, millstone);
+      name(20, 72, 22);
+      return w;
     }
-    word(c, 'KVARN', 130, 48, fg, { ...o, y: 40 });
-    box(c, 130, 72, t, 3, 0, fg);
-    const m = wordW(c, 'MOTORSPORT', 13, { face: BLACK });
-    word(c, 'MOTORSPORT', 130, 13, fg, { sx: t / m, y: 86 });
+    const w = 130 + wordW(c, 'KVARN', 48, o) + 30;
+    box(c, 0, 0, w, 100, 6, bg);
+    inset(c, 10, 0, 1, millstone);
+    name(130, 40, 48);
     return w;
   },
   // A turbo maker — the eighties' "turbo" lettering, cut through by speed stripes.
   TURBOLAGET: (c, { fg, bg = '#d0141c' }) => {
     const o = { slant: 0.3, sx: 1.1 };
-    const t = wordW(c, 'TURBOLAGET', 60, o);
+    // Stacked: TURBO over LAGET, each cut by its own stripes.
+    const lines = stacked ? (['TURBO', 'LAGET'] as const) : (['TURBOLAGET'] as const);
+    const cap = stacked ? 34 : 60;
+    const t = Math.max(...lines.map((l) => wordW(c, l, cap, o)));
     const w = 30 + t + 30;
     box(c, 0, 0, w, 100, 4, bg);
-    word(c, 'TURBOLAGET', 30, 60, fg, o);
-    for (const y of [56, 67]) box(c, 0, y, w, 5, 0, bg);
-    for (const y of [88, 94]) box(c, 30, y, t, 3, 0, '#f2d22e');
+    lines.forEach((l, i) => {
+      const y = stacked ? 22 + i * 44 : 50;
+      word(c, l, 30, cap, fg, { ...o, y });
+      for (const f of [0.1, 0.28]) box(c, 0, y + f * cap, w, cap / 12, 0, bg);
+    });
+    for (const y of [91, 96]) box(c, 30, y, t, 2.5, 0, '#f2d22e');
     return w;
   },
   // A car dealer — the dealers' red serif names on cream; a sprig of heather.
   'Ljungby Bil': (c, { fg, bg = '#f2f2ee' }) => {
     const o = { face: SERIF, weight: 700 };
-    const t = wordW(c, 'Ljungby', 56, o);
-    const b = wordW(c, 'BIL', 34);
-    const w = 120 + t + 18 + b + 28 + 26;
-    box(c, 0, 0, w, 100, 6, bg);
-    box(c, 14, 10, 90, 80, 14, fg);
-    line(c, bg, 5, [36, 84, 58, 50, 78, 18]);
-    for (let i = 0; i < 6; i++) {
-      const [x, y] = [56 + i * 3.6, 54 - i * 6.4];
-      for (const d of [-1, 1]) disc(c, x + d * (13 - i), y + 4, 5 - i * 0.4, bg);
+    const sprig = () => {
+      box(c, 4, 10, 90, 80, 14, fg);
+      line(c, bg, 5, [26, 84, 48, 50, 68, 18]);
+      for (let i = 0; i < 6; i++) {
+        const [x, y] = [46 + i * 3.6, 54 - i * 6.4];
+        for (const d of [-1, 1]) disc(c, x + d * (13 - i), y + 4, 5 - i * 0.4, bg);
+      }
+    };
+    /** "BIL" reversed out of a box `h` high from (x, y). */
+    const bil = (x: number, y: number, h: number) => {
+      box(c, x, y, wordW(c, 'BIL', h * 0.65) + h * 0.54, h, h * 0.12, fg);
+      word(c, 'BIL', x + h * 0.27, h * 0.65, bg, { y: y + h / 2 });
+    };
+    if (stacked) {
+      const t = wordW(c, 'Ljungby', 22, o);
+      const w = t + 40;
+      box(c, 0, 0, w, 100, 6, bg);
+      inset(c, w / 2 - 28, -2, 0.6, sprig);
+      word(c, 'Ljungby', 20, 22, fg, { ...o, y: 62 });
+      bil(w / 2 - (wordW(c, 'BIL', 12) + 10) / 2, 78, 18);
+      return w;
     }
-    const x = word(c, 'Ljungby', 120, 56, fg, o) + 18;
-    box(c, x, 24, b + 28, 52, 6, fg);
-    word(c, 'BIL', x + 14, 34, bg);
+    const t = wordW(c, 'Ljungby', 56, o);
+    const w = 120 + t + 18 + wordW(c, 'BIL', 34) + 28 + 26;
+    box(c, 0, 0, w, 100, 6, bg);
+    inset(c, 10, 0, 1, sprig);
+    bil(word(c, 'Ljungby', 120, 56, fg, o) + 18, 24, 52);
     return w;
   },
   // A car maker's sport arm — the French maker's beast in a shield and its tricolour; a raven.
   'Corbeau Sport': (c, { fg, bg = '#1d3f7a' }) => {
-    const t = wordW(c, 'CORBEAU', 44, { sx: 1.2 });
-    const w = 120 + t + 30;
+    const shield = () => {
+      fill(c, fg, () => (pts(c, [12, 8, 88, 8, 88, 50]), c.quadraticCurveTo(88, 82, 50, 96), c.quadraticCurveTo(12, 82, 12, 50), c.closePath()));
+      // The raven's head in profile, its beak to the left, on a ruff of feathers.
+      disc(c, 56, 40, 18, bg);
+      poly(c, bg, [42, 32, 14, 44, 42, 50]);
+      poly(c, bg, [40, 52, 74, 50, 80, 86, 66, 78, 58, 88, 50, 78, 36, 86]);
+      disc(c, 58, 36, 4, fg);
+    };
+    /** CORBEAU `cap` high from (x, y), with the tricolour and SPORT under it. */
+    const name = (x: number, y: number, cap: number) => {
+      word(c, 'CORBEAU', x, cap, fg, { sx: 1.2, y });
+      const k = cap / 44;
+      for (const [i, col] of ['#1d5fa8', '#ffffff', '#d0141c'].entries()) box(c, x + i * 22 * k, y + 32 * k, 20 * k, 14 * k, 0, col);
+      word(c, 'SPORT', x + 76 * k, 18 * k, fg, { slant: SL, y: y + 39 * k });
+    };
+    if (stacked) {
+      const w = wordW(c, 'CORBEAU', 18, { sx: 1.2 }) + 40;
+      box(c, 0, 0, w, 100, 6, bg);
+      inset(c, w / 2 - 30, 2, 0.6, shield);
+      name(20, 72, 18);
+      return w;
+    }
+    const w = 120 + wordW(c, 'CORBEAU', 44, { sx: 1.2 }) + 30;
     box(c, 0, 0, w, 100, 6, bg);
-    fill(c, fg, () => (pts(c, [16, 8, 92, 8, 92, 50]), c.quadraticCurveTo(92, 82, 54, 96), c.quadraticCurveTo(16, 82, 16, 50), c.closePath()));
-    // The raven's head in profile, its beak to the left, on a ruff of feathers.
-    disc(c, 60, 40, 18, bg);
-    poly(c, bg, [46, 32, 18, 44, 46, 50]);
-    poly(c, bg, [44, 52, 78, 50, 84, 86, 70, 78, 62, 88, 54, 78, 40, 86]);
-    disc(c, 62, 36, 4, fg);
-    word(c, 'CORBEAU', 120, 44, fg, { sx: 1.2, y: 38 });
-    const x = 120;
-    for (const [i, col] of ['#1d5fa8', '#ffffff', '#d0141c'].entries()) box(c, x + i * 22, 70, 20, 14, 0, col);
-    word(c, 'SPORT', x + 76, 18, fg, { slant: SL, y: 77 });
+    inset(c, 4, 0, 1, shield);
+    name(120, 38, 44);
     return w;
   },
   // A battery maker — the clean geometric capitals of new energy; a bolt in a ring.
@@ -639,7 +708,7 @@ const BOARD_LOGOS: Record<string, Logo> = {
       fill(c, '#d0141c', () => (c.moveTo(50, 22), c.quadraticCurveTo(26, 56, 26, 66), c.arc(50, 66, 24, Math.PI, 0, true), c.quadraticCurveTo(74, 56, 50, 22)));
       poly(c, fg, [50, 2, 54, 12, 64, 14, 54, 17, 50, 28, 46, 17, 36, 14, 46, 12]);
     }, 'Nordolja', 52, fg, { slant: SL });
-    box(c, 120, 82, w - 146, 6, 3, '#d0141c');
+    if (!stacked) box(c, 120, 82, w - 146, 6, 3, '#d0141c');
     return w;
   },
   // A gas supplier — the Swedish industrial-gas maker's blue; a fir tree with a flame for its top.
@@ -656,12 +725,23 @@ const BOARD_LOGOS: Record<string, Logo> = {
     const w = badge(c, rounded(10), bg, (c) => {
       poly(c, fg, star);
       stroke(c, '#e0202a', 8, () => (c.moveTo(6, 90), c.quadraticCurveTo(50, 70, 96, 84)));
-    }, 'HOSHI', 50, fg, { slant: SL, y: 38 });
-    word(c, 'OIL', w - 26 - wordW(c, 'OIL', 20, { slant: SL }), 20, '#e0202a', { slant: SL, y: 82 });
+    }, stacked ? 'HOSHI OIL' : 'HOSHI', 50, fg, { slant: SL, y: 38 });
+    if (!stacked) word(c, 'OIL', w - 26 - wordW(c, 'OIL', 20, { slant: SL }), 20, '#e0202a', { slant: SL, y: 82 });
     return w;
   },
   // An Italian aperitivo — the vermouth maker's red ball and the navy bar that carries its name.
   ROSSETTO: (c, { fg, bg = '#ffffff' }) => {
+    if (stacked) {
+      // The ball in the middle, the bar right across it.
+      const t = wordW(c, 'ROSSETTO', 18, { sx: 1.25 });
+      const w = t + 44;
+      box(c, 0, 0, w, 100, 6, bg);
+      disc(c, w / 2, 50, 46, '#d8262f');
+      box(c, 8, 38, w - 16, 24, 12, fg);
+      word(c, 'ROSSETTO', 22, 18, bg, { sx: 1.25 });
+      box(c, 8, 66, w - 16, 3, 1.5, '#3fa6dc');
+      return w;
+    }
     const t = wordW(c, 'ROSSETTO', 34, { sx: 1.25 });
     const w = 50 + t + 60;
     box(c, 0, 0, w, 100, 6, bg);
@@ -700,20 +780,31 @@ export const hasLogo = (name: string) => name in LOGOS || name in BOARD_LOGOS;
 
 let probe: C | undefined;
 
-/** The sponsor's logo centred on (0, 0) of `c`, as large as fits in w × h pixels without stretching. */
-export function drawLogo(c: C, sp: Sponsor, w: number, h: number) {
+/**
+ * The sponsor's logo centred on (0, 0) of `c`, as large as fits in w × h pixels without stretching. With `stack`, its
+ * stacked form where that comes out clearly larger, as on a poster.
+ */
+export function drawLogo(c: C, sp: Sponsor, w: number, h: number, stack = false) {
   const logo = LOGOS[sp.name] ?? BOARD_LOGOS[sp.name] ?? plain;
   if (!probe) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1;
     probe = canvas.getContext('2d')!;
   }
-  // A first pass on a canvas of one pixel gives the width.
-  const lw = logo(probe, sp);
-  const k = Math.min(h / 100, w / lw);
+  // A first pass on a canvas of one pixel gives the width, in a row and stacked.
+  const fit = (s: boolean) => {
+    stacked = s;
+    const lw = logo(probe!, sp);
+    return { lw, k: Math.min(h / 100, w / lw) };
+  };
+  const row = fit(false);
+  const tall = stack ? fit(true) : row;
+  stacked = stack && tall.lw * tall.k ** 2 > 1.3 * row.lw * row.k ** 2;
+  const { lw, k } = stacked ? tall : row;
   c.save();
   c.translate((-lw * k) / 2, -50 * k);
   c.scale(k, k);
   logo(c, sp);
   c.restore();
+  stacked = false;
 }
