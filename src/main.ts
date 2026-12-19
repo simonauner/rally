@@ -57,6 +57,7 @@ import { loadCareer } from './career/store';
 import { driveLog } from './driveLog';
 import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
+import { TyreMarks } from './render/tyreMarks';
 import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
 import { RoadStones } from './render/roadStones';
@@ -563,6 +564,8 @@ async function main() {
   if (!headlights && !rainLamps) carMesh.dropTailGlow();
   const dust = new Dust();
   scene.add(dust.mesh);
+  const marks = new TyreMarks();
+  scene.add(marks.mesh);
   const debug = new DebugVectors();
   scene.add(debug.lines);
   const view = { vectors: false }; // the F3/GUI toggle, independent of F1 debug mode
@@ -1307,6 +1310,7 @@ async function main() {
     if (!blurBoxed) speedBlurBox(carMesh.group, carMesh.wheels);
     blurBoxed = true;
     dust.update(car, stage, frameDt * slow, camera.position, carMesh);
+    marks.update(car, frameDt * slow);
     precipitation?.update(frameDt * slow, camera.position);
     barrierMeshes.update();
     // The ghost waits at the start line before the start and disappears once you've finished.

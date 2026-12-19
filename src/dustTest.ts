@@ -10,6 +10,7 @@ import { SURFACES, type SurfaceId } from './physics/surfaces';
 import type { Weather } from './physics/weather';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { Dust, STYLES, WET_STYLES, type DustStyle } from './render/dust';
+import { TyreMarks } from './render/tyreMarks';
 import { applyLight, LIGHTS } from './render/lighting';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -169,6 +170,8 @@ $('reset').onclick = () => {
 
 const dust = new Dust();
 scene.add(dust.mesh);
+const marks = new TyreMarks();
+scene.add(marks.mesh);
 let car: Car | null = null;
 let mesh: CarMesh | null = null;
 // FlatWorld keeps the surface it was made with: one per surface.
@@ -232,6 +235,7 @@ const tick = (dt: number) => {
   last.copy(car.pos);
   drive(car, dt);
   dust.update(car, car.world, dt, camera.position, mesh);
+  marks.update(car, dt);
   last.subVectors(car.pos, last);
   camera.position.add(last);
   controls.target.add(last);
