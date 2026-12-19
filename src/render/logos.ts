@@ -802,9 +802,6 @@ export function drawLogo(c: C, sp: Sponsor, w: number, h: number, stack = false)
   stacked = stack && tall.lw * tall.k ** 2 > 1.3 * row.lw * row.k ** 2;
   const { lw, k } = stacked ? tall : row;
   c.save();
-  // As on the probe: a font's size is set from the height of its capitals, which the baseline changes.
-  c.textAlign = 'left';
-  c.textBaseline = 'alphabetic';
   c.translate((-lw * k) / 2, -50 * k);
   c.scale(k, k);
   logo(c, sp);
