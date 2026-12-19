@@ -214,6 +214,17 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   // One row at a time from each field, so a few sponsors are spread over the whole car.
   const slots: Slot[] = [];
   for (let i = 0; slots.length < sponsors.length && rows.some((r) => r.length > i); i++) rows.forEach((r) => r[i] && slots.push(r[i]));
+  // With more sponsors than rows, the widest level row takes two side by side, as on a rally car's bumper, and again
+  // while a row is 60 cm wide. On the right side a side field runs the other way on the canvas, so its halves move
+  // apart the other way.
+  for (let s = widest(); slots.length < sponsors.length && s; s = widest()) {
+    const w = (s.w - GAP) / 2;
+    const half = (d: number): Slot => ({ at: s.at.map(([cx, cy], k) => [cx + (k ? -d : d) * S, cy]), w, h: s.h });
+    slots.splice(slots.indexOf(s), 1, half(-(w + GAP) / 2), half((w + GAP) / 2));
+  }
+  function widest() {
+    return slots.filter((s) => !s.slope && s.w >= 0.6).sort((a, b) => b.w - a.w)[0];
+  }
   // shortcut: sponsors beyond the available slots aren't drawn; shrink the rows if that happens.
   sponsors.slice(0, slots.length).forEach((sp, i) => {
     const s = slots[i]!;
