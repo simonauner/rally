@@ -1,8 +1,7 @@
 import { execSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
-import { lightAt } from './src/physics/lightAt.ts';
 
 const commit = (() => {
   if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7);
@@ -19,10 +18,20 @@ export const buildInfo = {
   'import.meta.env.VITE_BUILT_AT': JSON.stringify(new Date().toISOString()),
 };
 
-/** index.html picks the loading photo before any module has loaded, so lightAt is copied into it. */
-export const inlineLightAt: Plugin = {
-  name: 'inline-light-at',
-  transformIndexHtml: (html) => html.replace('%LIGHT_AT%', () => lightAt.toString()),
+/**
+ * index.html picks the menus' picture before any module has loaded, so the championships' and classes' pictures are
+ * written into its style as one rule each (before Vite resolves the style's urls), and their count into its script.
+ */
+export const menuPictures: Plugin = {
+  name: 'menu-pictures',
+  transformIndexHtml: {
+    order: 'pre',
+    handler(html) {
+      const files = readdirSync(new URL('./src/assets', import.meta.url)).filter((f) => /^(champ|class)-.+\.webp$/.test(f)).sort();
+      const rules = files.map((f, i) => `html[data-picture='${i}'] { --menu-picture: url('/src/assets/${f}'); }`).join('\n      ');
+      return html.replace('%MENU_PICTURES%', rules).replace('%MENU_PICTURE_COUNT%', String(files.length));
+    },
+  },
 };
 
 /** The dev server's end of `?log` (src/driveLog.ts): appends what the page posts to drive-logs/<file>.ndjson. */
@@ -94,7 +103,7 @@ const hazardWriter: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [inlineLightAt, driveLogWriter, hazardWriter],
+  plugins: [menuPictures, driveLogWriter, hazardWriter],
   // The drive logs are written while the game runs; they are no source.
   server: { watch: { ignored: ['**/drive-logs/**'] } },
   // Relative paths, so the build works under /rally/ on GitHub Pages and anywhere else.

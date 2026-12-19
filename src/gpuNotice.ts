@@ -4,12 +4,12 @@ const KEY = 'rally.gpunotice';
 let shown = false;
 
 /**
- * Called when the GPU is found too slow. On the start screen in Windows, once per page until "Don't show again": a laptop
+ * Called when the GPU is found too slow. In the menus' car screens in Windows (the menus themselves draw nothing), once per page until "Don't show again": a laptop
  * with two GPUs often gives the browser the integrated one, and only Windows' own setting changes that.
  * The page can't tell whether there is a second GPU (the browser only shows the one it uses), so the text says "if".
  */
 export function slowGpuNotice() {
-  if (shown || !navigator.userAgent.includes('Windows') || !document.body.classList.contains('menu-scene')) return;
+  if (shown || !navigator.userAgent.includes('Windows') || document.body.classList.contains('racing')) return;
   try {
     if (localStorage.getItem(KEY)) return;
   } catch {
@@ -55,8 +55,8 @@ export function slowGpuNotice() {
   const buttons = document.createElement('div');
   buttons.append(button('OK', false), button(t('Visa inte igen', "Don't show again"), true));
   el.append(buttons);
-  // Leaves with the start screen, so it never covers a stage.
-  const watch = new MutationObserver(() => document.body.classList.contains('menu-scene') || close());
+  // Leaves when the stage starts, so it never covers one.
+  const watch = new MutationObserver(() => document.body.classList.contains('racing') && close());
   const close = () => {
     watch.disconnect();
     el.remove();

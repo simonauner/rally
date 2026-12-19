@@ -12,7 +12,6 @@ import { codriverVoices, previewVoice } from './codriver';
 const VOICE_KEY = 'rally.codriver';
 const SOUND_KEY = 'rally.sound';
 const MENU_SOUND_KEY = 'rally.menusound';
-const MENU_CARS_KEY = 'rally.menucars';
 const DIFFICULTY_KEY = 'rally.difficulty';
 const WHEEL_KEY = 'rally.wheel';
 const TOUCH_KEY = 'rally.touch';
@@ -41,7 +40,6 @@ function write(key: string, value: string) {
 let codriver = read(VOICE_KEY) ?? 'on';
 let sound = read(SOUND_KEY);
 let menuSound = read(MENU_SOUND_KEY) !== 'off';
-let menuCars = read(MENU_CARS_KEY) !== 'off';
 let wheel = read(WHEEL_KEY) === 'on';
 const savedTouch = read(TOUCH_KEY);
 let touch: boolean | null = savedTouch === 'on' ? true : savedTouch === 'off' ? false : null;
@@ -81,14 +79,6 @@ export const settings = {
   set menuSound(on: boolean) {
     menuSound = on;
     write(MENU_SOUND_KEY, on ? 'on' : 'off');
-  },
-  /** Engine sound from the cars behind the main menu; the speaker at the top left toggles it. */
-  get menuCars() {
-    return menuCars;
-  },
-  set menuCars(on: boolean) {
-    menuCars = on;
-    write(MENU_CARS_KEY, on ? 'on' : 'off');
   },
   /** Opponents' pace in new championships. */
   get difficulty() {

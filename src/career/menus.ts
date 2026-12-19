@@ -227,8 +227,6 @@ type Pick = (
 /** Opens the service tent after a stage, with the car and its damage. */
 /** The car in a room behind the menus: the service tent after `stage`, or without one the garage. */
 type ShowCar = (model: CarModel, damage: CarDamage | null, stage?: StageDef) => Showroom;
-/** Shows a backdrop in the stage's theme behind the menu; null goes back to the main menu's bend. */
-type Scenery = (stage: StageDef | null, weather?: Weather) => void;
 
 /** The denied text shown in the row when the money doesn't reach. */
 const poor = (price: number) => t(`Du har inte råd: det kostar ${formatMoney(price)}.`, `You can't afford it: it costs ${formatMoney(price)}.`);
@@ -327,7 +325,6 @@ function noticesOf(u: Unlocks, prize: number): Notice[] {
 export async function careerMenu(
   pick: Pick,
   showCar: ShowCar,
-  scenery: Scenery,
   gained = 0,
 ): Promise<Launch | null> {
   const due = claimDailyBonus(loadCareer().career, localDay()).bonus > 0;
@@ -481,7 +478,7 @@ export async function careerMenu(
         return `<div class="section"><h2>${t("Prispengar", "Prize money")}</h2><div class="prize-cards">${tiers.map(card).join("")}</div></div>`;
       };
       const chosen: { weather?: Weather } = {};
-      const stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages) => stageBoardMenu(champ, stages, tiers, scenery, chosen, prizes));
+      const stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages) => stageBoardMenu(champ, stages, tiers, chosen, prizes));
       if (stage) {
         // Tyres after the car, with the car still at the start line behind them; Back from the tyres goes to the car picker.
         const weather = forcedWeather() ?? chosen.weather ?? rollWeather(stage, Math.random());
@@ -496,7 +493,7 @@ export async function careerMenu(
     if (c === "champ" || via?.champ) {
       const launch = ongoing
         ? await ongoingMenu(showCar)
-        : await championshipMenu(career, pick, showCar, scenery, via?.champ);
+        : await championshipMenu(career, pick, showCar, via?.champ);
       if (launch) return launch;
     }
     if (c === "history") await history(career);
@@ -507,7 +504,7 @@ export async function careerMenu(
     if (c === "dealer" || via?.cars) {
       const next = await dealer(pick, via?.cars);
       if (next && "champ" in next) {
-        const launch = await startChampionship(next.champ, next.tier, pick, showCar, scenery);
+        const launch = await startChampionship(next.champ, next.tier, pick, showCar);
         if (launch) return launch;
       } else if (next) await garage(pick, next.garage);
     }
@@ -534,7 +531,6 @@ async function championshipMenu(
   career: CareerState,
   pick: Pick,
   showCar: ShowCar,
-  scenery: Scenery,
   show?: ChampionshipDef,
 ): Promise<Launch | null> {
   const unseen = new Set(loadNew("championships"));
@@ -567,7 +563,7 @@ async function championshipMenu(
     if (unseen.delete(id)) saveNew("championships", [...unseen]);
     // Back from the championship's page goes to the classes, and back from them to this list.
     for (let tier; (tier = await pickTier(def, pick)); ) {
-      const launch = await startChampionship(def, tier, pick, showCar, scenery);
+      const launch = await startChampionship(def, tier, pick, showCar);
       if (launch) return launch;
     }
   }
@@ -1223,7 +1219,7 @@ async function ongoingMenu(showCar: ShowCar): Promise<Launch | null> {
 }
 
 /** Browses the championship's stages with the same preview as before each stage, but without weather (it is rolled at start). */
-async function browseLegs(def: ChampionshipDef, scenery: Scenery) {
+async function browseLegs(def: ChampionshipDef) {
   const n = def.legs.length;
   let leg = 0;
   // Arrows as in the car picker; no <button> since showMenu turns every button in the menu into a menu item.
@@ -1243,7 +1239,6 @@ async function browseLegs(def: ChampionshipDef, scenery: Scenery) {
     leg = (leg + d + n) % n;
     document.querySelector("#menu h1")!.innerHTML = titleHtml();
     document.querySelector("#menu .body")!.innerHTML = bodyHtml();
-    scenery(stageByName(def.legs[leg]!) ?? null);
   };
   const click = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-leg]");
@@ -1262,7 +1257,6 @@ async function browseLegs(def: ChampionshipDef, scenery: Scenery) {
   const menu = document.getElementById("menu")!;
   menu.addEventListener("click", click);
   addEventListener("keydown", key, true);
-  scenery(stageByName(def.legs[0]!) ?? null);
   await showMenu({
     title: titleHtml(),
     side: true,
@@ -1275,7 +1269,6 @@ async function browseLegs(def: ChampionshipDef, scenery: Scenery) {
   });
   menu.removeEventListener("click", click);
   removeEventListener("keydown", key, true);
-  scenery(null);
 }
 
 /**
@@ -1321,7 +1314,7 @@ async function pickTier(def: ChampionshipDef, pick: Pick): Promise<Tier | null> 
 }
 
 /** The championship's page in the class picked: its stages, prize money and results; onward to the car. */
-async function startChampionship(def: ChampionshipDef, tier: Tier, pick: Pick, showCar: ShowCar, scenery: Scenery): Promise<Launch | null> {
+async function startChampionship(def: ChampionshipDef, tier: Tier, pick: Pick, showCar: ShowCar): Promise<Launch | null> {
   let career = loadCareer().career;
   // With a single car in the class, there is nothing to choose: it starts straight away.
   const eligible = ownedModels(career).filter((m) => tierOf(nameOf(m)) === tier);
@@ -1350,7 +1343,7 @@ async function startChampionship(def: ChampionshipDef, tier: Tier, pick: Pick, s
     })) === "legs" || c === "difficulty"
   )
     if (c === "difficulty") settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length]!;
-    else await browseLegs(def, scenery);
+    else await browseLegs(def);
   if (c !== "go") return null;
   career = loadCareer().career;
   const stage = stageByName(def.legs[0]!);

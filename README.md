@@ -98,12 +98,15 @@ columns; each line after it is a batch of rows, 40 a second: the inputs, slide a
 and distance along the stage, the caster and spin limit in use, and per wheel the slip angle, slip ratio, load and
 surface. A new file starts with each page load; the tab keeps logging through the menus until it is closed.
 
-While the page loads it shows a photo of the corner behind the main menu, in the clock's light, framed like the
-3D scene that replaces it (`src/assets/menu-*.webp`, up to 2.39:1 windows). When that corner, its lighting or the
-look of the stage changes, retake the photos: run `npm run photos` and open the first address it prints in Chrome.
+The menus draw nothing in 3D: behind them is one of the championships' and classes' pictures, picked at random when
+the page loads and shown from the first moment, in a vignette (`#menu-picture` in `index.html`; the
+`menuPictures` plugin in `vite.config.ts` writes the list in). Only the car screens and the stage draw the 3D scene:
+the car selector parks its car at the start of a summer or winter stage (`src/menuScene.ts`), the garage and the car
+dealer turn it on a turntable indoors.
 
 The stages' and championships' pictures (`src/assets/stage-*.webp` and `champ-*.webp`, 1600 × 900, cropped by the menus)
-show what sets each stage apart: a bridge, a farm, a lake, a view. `tools/stagePhotos.html`, the second address, drives
+show what sets each stage apart: a bridge, a farm, a lake, a view. `tools/stagePhotos.html` (run `npm run photos` and
+open the address it prints in Chrome) drives
 the real game to each place in its list and saves the view, so they are all retaken in one go when the look of the
 stages changes; `?only=Grinsbol,Botten` takes just those stages', `?champs` the championships' only. A new stage gets
 a line in that list. The class picker's pictures (`src/assets/class-*.webp`), one car of each class at dusk with its

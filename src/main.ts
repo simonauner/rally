@@ -329,34 +329,25 @@ async function main() {
     const cars = freeCars().length;
     return t(`${stages} etapper och ${cars === 1 ? '1 bil' : `${cars} bilar`} upplåsta`, `${stages} stages and ${cars === 1 ? '1 car' : `${cars} cars`} unlocked`);
   };
-  /** The corner with the cars behind the menus, one for summer and one for winter; built the first time they are shown. */
+  /** The stage behind the car screens, one for summer and one for winter; built the first time a car is shown. */
   await Promise.all([loadGround(STAGE_GRINSBOL.ground), loadGround(STAGE_ASJON.ground)]);
   const backdrops = new Map<boolean, MenuScene>();
   const backdropFor = (winter: boolean) => {
-    if (!backdrops.has(winter)) backdrops.set(winter, menuScene(renderer, winter ? STAGE_ASJON : STAGE_GRINSBOL));
+    if (!backdrops.has(winter)) backdrops.set(winter, menuScene(winter ? STAGE_ASJON : STAGE_GRINSBOL));
     return backdrops.get(winter)!;
   };
-  /** The stage lent to the car selector, in the same theme as scenery(). */
+  /** The stage lent to the car selector in the coming stage's season, light and weather, or the clock's light without one. */
   const backdropOf = (s: StageDef | null, weather?: Weather) => backdropFor(!!s?.winter).lend(s ? (s.light ?? 'day') : undefined, weather);
-  /** The scene playing behind the menu right now. */
-  let shown: MenuScene | null = null;
-  const hideScenery = () => {
-    shown?.stop();
-    shown = null;
-  };
-  /** Background in the stage's theme (season, light and weather), or the main menu's corner in the clock's light with null. */
-  const scenery = (s: StageDef | null, weather?: Weather) => {
-    shown?.stop();
-    shown = backdropFor(!!s?.winter);
-    shown.play(s ? (s.light ?? 'day') : undefined, weather);
-  };
-  // In the career menus the corner runs in the background; the car selector parks its car at a start line in the
-  // theme of the stage it is picked for (the main menu's without one), and the turntable takes over the renderer while shown.
+  // The menus show a still picture (#menu-picture, index.html) and draw nothing; the 3D scene only behind a car and on the stage.
+  const hideScenery = () => document.body.classList.add('scene');
+  const scenery = () => document.body.classList.remove('scene');
+  // The car selector parks its car at a start line in the theme of the stage it is picked for (the main menu's corner
+  // without one), and the turntable takes over the renderer while shown.
   const careerPick = async (models: CarModel[], opts?: PickOptions) => {
     hideScenery();
     const picked = await pickCar(renderer, models, { ...opts, backdrop: opts?.indoor || opts?.room ? undefined : backdropOf(opts?.scenery?.stage ?? null, opts?.scenery?.weather) });
     // A room of the caller's keeps the renderer until the caller closes it.
-    if (!opts?.room) scenery(null);
+    if (!opts?.room) scenery();
     return picked;
   };
   const careerShowCar = (m: CarModel, d: CarDamage | null, stage?: StageDef) => {
@@ -366,7 +357,7 @@ async function main() {
       ...room,
       close() {
         room.close();
-        scenery(null);
+        scenery();
       },
     };
   };
@@ -374,7 +365,7 @@ async function main() {
   let carRoom: Showroom | null = null;
   while (!resumed) {
     if (choice === 'controls') {
-      scenery(null);
+      scenery();
       if (settings.firstVisit) await showWelcome();
     }
     while (choice === 'settings' || choice === 'controls' || choice === 'account') {
@@ -418,8 +409,8 @@ async function main() {
       continue;
     }
     if (choice === 'party') {
-      // Straight here from a link, the main menu's corner has not started yet.
-      scenery(null);
+      // Straight here from a link, the picture is not shown yet.
+      scenery();
       // A new player on a party link comes here without the main menu, so gets the welcome questions here.
       if (settings.firstVisit) await showWelcome();
       party = await partyMenu(careerPick, query.get('party'));
@@ -434,10 +425,10 @@ async function main() {
       choice = 'controls';
       continue;
     }
-    // Free driving picks a stage with the main menu's corner behind it.
+    // Free driving picks a stage with the picture behind it.
     if (choice !== 'career' && choice !== 'stage') hideScenery();
     if (choice === 'career') {
-      const launch = await careerMenu(careerPick, careerShowCar, scenery, gained);
+      const launch = await careerMenu(careerPick, careerShowCar, gained);
       hideScenery();
       gained = 0;
       if (launch) {
@@ -453,7 +444,7 @@ async function main() {
       // The same screen as Enstaka lopp's, with the leaderboards, ghost and weather.
       const chosen: { weather?: Weather } = {};
       const tiers = TIERS.filter((k) => tierUnlocked(loadCareer().career, k));
-      const picked = namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, (c, stages) => stageBoardMenu(c, stages, tiers, scenery, chosen, undefined, false)));
+      const picked = namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, (c, stages) => stageBoardMenu(c, stages, tiers, chosen, undefined, false)));
       namedStage = undefined;
       hideScenery();
       if (!picked) {
@@ -484,6 +475,8 @@ async function main() {
   const lightBar = !!model.make().lightBar && lightBarOn(stageDef);
   carRoom?.close();
   backdrops.forEach((b) => b.dispose());
+  // The slow-GPU tip (gpuNotice.ts) is for the menus only.
+  document.body.classList.add('racing');
   // Removed after the first rendered frame, once the terrain is built and shaders compiled.
   // The stage card stays during loading, with what is being done right now by the spinner.
   // The heading of the loading screen and pause menu: the rally, and in a championship or party which stage of how many, above the stage.

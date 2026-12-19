@@ -45,7 +45,6 @@ export async function stageBoardMenu(
   champ: ChampionshipDef,
   stages: StageDef[],
   tiers: Tier[],
-  scenery: (stage: StageDef | null, weather?: Weather) => void,
   choice: { weather?: Weather },
   extra?: (s: StageDef) => string,
   board = true,
@@ -122,7 +121,6 @@ export async function stageBoardMenu(
     document.querySelector('#menu h1')!.innerHTML = titleHtml();
     document.querySelector('#menu .body')!.innerHTML = bodyHtml();
     for (const rows of document.querySelectorAll('#menu .board-rows')) rows.innerHTML = spinner;
-    scenery(stage(), weather);
     fillBoard();
   };
   /** The arrows work only while this screen is up, not in the driver name's dialog. */
@@ -140,7 +138,6 @@ export async function stageBoardMenu(
   const menu = document.getElementById('menu')!;
   menu.addEventListener('click', click);
   addEventListener('keydown', key, true);
-  scenery(stage());
   type Choice = 'go' | 'weather' | 'ghost' | 'name' | 'back';
   let c: Choice | undefined;
   try {
@@ -178,7 +175,6 @@ export async function stageBoardMenu(
       c = await shown;
       active = false;
       if (c === 'back') {
-        scenery(null);
         return null;
       }
       if (c === 'go') {
@@ -188,7 +184,6 @@ export async function stageBoardMenu(
       if (c === 'weather') {
         const all = [undefined, ...weathersOf(stage())];
         weather = all[(all.indexOf(weather) + 1) % all.length];
-        scenery(stage(), weather);
       }
       if (c === 'ghost') setGhostChoice(GHOST_CHOICES[(GHOST_CHOICES.indexOf(ghostChoice()) + 1) % GHOST_CHOICES.length]!);
       if (c === 'name' && (await askName())) {

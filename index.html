@@ -33,15 +33,12 @@
       :root { --fs-xs: 12px; --fs-s: 14px; --fs-m: 17px; --fs-l: 22px; --fs-xl: 30px; --fs-xxl: 40px; --fs-display: 56px; }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #cfd8dc; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
       canvas#view { display: block; width: 100vw; height: 100vh; }
-      /* While the page loads, a photo of the corner behind the main menu shows through the still empty canvas; the
-         menu scene removes it (menuScene.ts, which also says how it is framed; taken by tools/menuPhotos.html). */
-      html[data-photo] canvas#view { background-repeat: no-repeat; background-size: auto 100%; background-position: calc(31vw - 110vh) 0; }
-      @media (max-width: 900px) { html[data-photo] canvas#view { background-position-x: calc(50vw - 110vh); } }
-      /* The colour is the photo's average: seen while it loads, and beside it in very wide windows. */
-      html[data-photo='day'] canvas#view { background-image: url('/src/assets/menu-day.webp'); background-color: #66753e; }
-      html[data-photo='dawn'] canvas#view { background-image: url('/src/assets/menu-dawn.webp'); background-color: #4a4216; }
-      html[data-photo='dusk'] canvas#view { background-image: url('/src/assets/menu-dusk.webp'); background-color: #29211a; }
-      html[data-photo='night'] canvas#view { background-image: url('/src/assets/menu-night.webp'); background-color: #060909; }
+      /* Behind the menus, a championship's or class's picture picked at random per page (the script at the end of body),
+         in a vignette; hidden while the 3D scene shows (body.scene, main.ts). */
+      %MENU_PICTURES%
+      #menu-picture { display: none; position: fixed; inset: 0; z-index: 1999; background: #000 var(--menu-picture) center / cover; }
+      #menu-picture::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 72% 68% at 50% 50%, #0000 35%, #0006 70%, #000b 100%); }
+      body:not(.scene) #menu-picture { display: block; }
       /* The HUD is laid out for a window 900 px tall and grows with larger ones (--hud-scale, hud.ts). */
       :is(#help, #gauges, #damage, #timer, #notes, #party, #leaders) { zoom: var(--hud-scale, 1); }
       /* zoom scales a vh too: inside the HUD --vh is one hundredth of the window's height. */
@@ -134,17 +131,13 @@
       /* The menu scrolls as a page; panels never scroll on their own. `safe` keeps a tall panel's top reachable. */
       #menu { display: none; position: fixed; inset: 0; z-index: 2000; align-items: safe center; justify-content: center; overflow-y: auto; background: #1b1b2499; }
       #menu.solid, #menu.solid.side { background: linear-gradient(160deg, #cfe3ee, #a9c3a0); }
-      /* The main menu shows the corner with the cars (menuScene.ts) behind it. */
-      body.menu-scene #menu.solid, html[data-photo] #menu.solid { background: none; }
+      body:not(.scene) #menu.solid { background: none; }
       /* The stage's picture behind its loading screen. Blurred until no pixel of the small menu picture shows, and larger than its clipping
          frame so the blur's faded edge is outside the screen. Fixed, so a scrolling #menu neither scrolls it nor grows by it. */
       #menu .backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
       #menu .backdrop::before { content: ''; position: absolute; inset: -80px; background: var(--img) center / cover; filter: blur(32px); }
       /* The service tent or the garage, as it stood on screen. */
       #menu .backdrop.sharp::before { inset: 0; filter: none; }
-      /* Above #menu (z-index 2000). */
-      #menu-cars-mute { position: fixed; left: 12px; top: 12px; z-index: 2001; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--text); border: none; border-radius: 50%; background: #000000d9; cursor: pointer; }
-      #menu-cars-mute[hidden] { display: none; }
       /* The slow-GPU tip on the start screen (gpuNotice.ts), at the bottom left beside the main menu. */
       #gpu-notice { position: fixed; left: 12px; bottom: 12px; z-index: 2001; max-width: min(440px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 16px; font-size: var(--fs-s); line-height: 1.6; color: var(--text); background: var(--card); }
       #gpu-notice :is(p, ol) { margin: 6px 0; }
@@ -632,11 +625,12 @@
     <div id="leaders"></div>
     <!-- Shown immediately while the scripts load, where the main menu will be; replaced by the first menu (menu.ts). -->
     <div id="toasts" role="status"></div>
+    <i id="menu-picture"></i>
     <div id="menu" class="solid side" style="display: flex"><div class="panels"><div id="boot" class="panel"><h1>RALLY</h1><div class="subtitle">Gasen i botten, kartläsaren i örat.</div><div class="loading"><span class="spinner"></span>Laddar…</div><div class="body">🌲 Riktiga vägar baserat på verkliga kartor<br />🏁 Karriär: tävla, tjäna pengar, köp bilar och delar<br />👻 Slå ditt eget spöke och veckans utmaning<br />🎮 Tangentbord eller handkontroll</div></div></div></div>
     <script>
-      // The loading photo in the clock's light, as the menu scene will be. Not for the links that skip the main menu's corner.
-      if (!['testbana', 'etapp', 'mastarskap'].some((key) => new URLSearchParams(location.search).has(key)))
-        document.documentElement.dataset.photo = (%LIGHT_AT%)(new Date());
+      // The menus' picture, shown at once; not for the links that skip the main menu, which go straight to a stage or its loading screen.
+      document.documentElement.dataset.picture = Math.floor(Math.random() * %MENU_PICTURE_COUNT%);
+      if (['testbana', 'etapp', 'mastarskap'].some((key) => new URLSearchParams(location.search).has(key))) document.body.classList.add('scene');
 
       // Between a championship's stages the service tent stays behind this screen and the loading screen (ROOM_PICTURE, menu.ts).
       try {
