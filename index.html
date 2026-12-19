@@ -274,6 +274,9 @@
       #menu.side.hero .hero-info h2 { margin: 0; font-size: var(--fs-xl); font-weight: 900; font-style: italic; -webkit-text-stroke: 5px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       #menu button.tab .badge { position: absolute; right: -4px; top: -10px; }
       #menu.side.hero .hero-info .note > span { display: block; }
+      /* The trophy cabinet under the career's Mästerskap: its heading a step below the tab's name. */
+      #menu.side.hero .hero-info h1 { margin-top: 18px; font-size: var(--fs-l); -webkit-text-stroke-width: 5px; }
+      #menu.side.hero .hero-info .trophy-cabinet { -webkit-text-stroke: 0; }
       #menu.side.hero .body { max-width: min(460px, 40vw); margin-top: 14px; padding: 0; background: none; font-size: var(--fs-xs); line-height: 1.6; color: var(--text); text-shadow: 0 1px 6px #000c; }
       #menu.side.hero .hero-info .note { margin-top: 6px; font-size: var(--fs-s); font-weight: 700; line-height: 1.6; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       #menu.side.hero .hero-detail { bottom: max(28px, 6vh); font-size: var(--fs-s); font-weight: 600; line-height: 1.7; }
@@ -441,7 +444,6 @@
       #menu .car-specs tr + tr > * { border-top: 1px solid #ffffff14; }
       #menu .trophy { display: inline-block; width: 20px; height: 20px; margin-right: 6px; vertical-align: middle; text-align: right; font-size: var(--fs-s); line-height: 20px; }
       /* The career's trophy cabinet (career/menus.ts): a wide panel left of the choices, a compartment per championship. */
-      #menu.side .panel.aside:has(.trophy-cabinet) { width: min(680px, 100%); }
       #menu .trophy-cabinet .chip { margin: 2px 0 8px; font-size: var(--fs-s); }
       #menu .trophy-cabinet .cabinet + .chip { margin-top: 16px; }
       #menu .cabinet { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }

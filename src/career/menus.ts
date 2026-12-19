@@ -363,68 +363,83 @@ export async function careerMenu(
     let leave!: (notice: string) => void;
     const left = new Promise<string>((r) => (leave = r));
     const toasts = notices.map((n, i) => showToast(n.html, n.champ || n.cars || n.garage !== undefined || n.achievements ? { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) } : undefined));
+    const owned = Object.keys(career.garage).map(tierOf);
+    const carTier = owned.length ? (Math.max(...owned) as Tier) : 1;
+    const champsWon = CHAMPIONSHIPS.filter((ch) => wonTiers(career, ch).length).length;
+    const gotAchievements = ACHIEVEMENTS.filter((a) => career.achievements?.[a.id]).length;
+    const dealerItem = {
+      label: t("Bilhandlare", "Car dealer"),
+      note: t("Fler bilar, i varje klass du har låst upp.", "More cars, in every class you have unlocked."),
+      // A class up from your best car: what there is to buy next.
+      image: classImage(firstCar ? 1 : Math.min(TIERS.length, carTier + 1)),
+      value: "dealer",
+    };
+    // As the championship list: the tab's picture over the whole screen, what it is under the heading, its count at the bottom right.
     const menu = showMenu<string>({
       title: t("Karriär", "Career"),
       subtitle: cash(formatMoney(countFrom)),
       side: true,
-      body: `${message ? `<div>${message}</div>` : ""}${
-        firstCar
-          ? `<div>${t("Du har ingen bil än. Köp din första hos bilhandlaren; det som blir över räcker till delar.", "You don't have a car yet. Buy your first one at the dealer; what's left over is enough for parts.")}</div>`
-          : `<div>${t(
-              "Mästerskap: flera etapper i följd där skadorna följer med och lagas för pengar, men prispengarna är större. Enstaka lopp: prispengar efter tid, och bilen lagas gratis efteråt.",
-              "Championships: several stages in a row where the damage carries over and costs money to repair, but the prize money is bigger. Single stages: prize money by time, and the car is repaired for free afterwards.",
-            )}</div>`
-      }`,
+      hero: true,
+      body: message || (firstCar ? t("Du har ingen bil än. Köp din första hos bilhandlaren; det som blir över räcker till delar.", "You don't have a car yet. Buy your first one at the dealer; what's left over is enough for parts.") : undefined),
       items: firstCar
-        ? [
-            { label: t("Bilhandlare: köp din första bil", "Car dealer: buy your first car"), value: "dealer" },
-            { label: t("← Tillbaka", "← Back"), value: "back" },
-          ]
+        ? [dealerItem, { label: t("← Tillbaka", "← Back"), value: "back" }]
         : [
-            ongoing
-              ? {
-                  label: t("Mästerskap", "Championships"),
-                  detail: `${t("pågår", "in progress")}: ${tn(championshipById(ongoing.id)!.name)}, ${legOf(ongoing.leg, championshipById(ongoing.id)!.legs.length)}`,
-                  value: "champ",
-                }
-              : {
-                  label: t("Mästerskap", "Championships"),
-                  detail: `${CHAMPIONSHIPS.filter((ch) => wonTiers(career, ch).length).length}/${CHAMPIONSHIPS.length} ${t("vunna", "won")}`,
-                  value: "champ",
-                },
+            {
+              label: t("Mästerskap", "Championships"),
+              note: `${t(
+                "Flera etapper i följd där skadorna följer med och lagas för pengar, men prispengarna är större.",
+                "Several stages in a row where the damage carries over and costs money to repair, but the prize money is bigger.",
+              )}${trophyCabinet(career) ?? ""}`,
+              detail: ongoing
+                ? `${t("Pågår", "In progress")}: ${tn(championshipById(ongoing.id)!.name)}, ${legOf(ongoing.leg, championshipById(ongoing.id)!.legs.length)}`
+                : `${champsWon}/${CHAMPIONSHIPS.length} ${t("vunna", "won")}`,
+              progress: ongoing ? undefined : champsWon / CHAMPIONSHIPS.length,
+              image: CHAMPIONSHIP_IMAGES[ongoing?.id ?? CHAMPIONSHIPS[0]!.id],
+              value: "champ",
+            },
             {
               label: t("Enstaka lopp", "Single stage"),
-              detail: `${unlockedStageCount(career)} ${t("upplåsta", "unlocked")}`,
+              note: t("Prispengar efter tid, och bilen lagas gratis efteråt.", "Prize money by time, and the car is repaired for free afterwards."),
+              detail: `${unlockedStageCount(career)} ${t("etapper upplåsta", "stages unlocked")}`,
+              image: CHAMPIONSHIP_IMAGES.myrkullarallyt,
               value: "stage",
             },
             {
-              label: t("Historik", "History"),
-              detail: career.history?.length
-                ? `${career.history.length} ${t("händelser", career.history.length === 1 ? "event" : "events")}`
-                : undefined,
-              value: "history",
+              label: t("Garage", "Garage"),
+              note: t("Dina bilar: delar, lack och fälgar.", "Your cars: parts, paint and rims."),
+              detail: Object.keys(career.garage).length === 1 ? t("1 bil", "1 car") : `${Object.keys(career.garage).length} ${t("bilar", "cars")}`,
+              image: classImage(carTier),
+              value: "garage",
+            },
+            dealerItem,
+            {
+              label: t("Klasser", "Classes"),
+              note: t(`Vinn ${TIER_WINS} mästerskap i en klass för att låsa upp nästa.`, `Win ${TIER_WINS} championships in a class to unlock the next.`),
+              detail: `${TIERS.filter((k) => tierUnlocked(career, k)).length}/${TIERS.length} ${t("upplåsta", "unlocked")}`,
+              progress: TIERS.filter((k) => tierUnlocked(career, k)).length / TIERS.length,
+              // The top class, the goal.
+              image: classImage(TIERS.length),
+              value: "ladder",
             },
             {
               label: t("Prestationer", "Achievements"),
+              note: t("Mål att jaga, med pengar för varje.", "Goals to chase, with money for each."),
               detail: achievementsDetail(career),
+              progress: gotAchievements / ACHIEVEMENTS.length,
+              image: CHAMPIONSHIP_IMAGES.israllyt,
               value: "achievements",
             },
             {
-              label: "Garage",
-              detail:
-                Object.keys(career.garage).length === 1
-                  ? t("1 bil", "1 car")
-                  : `${Object.keys(career.garage).length} ${t("bilar", "cars")}`,
-              value: "garage",
+              label: t("Historik", "History"),
+              note: t("Allt du har kört och köpt, senast först.", "Everything you have driven and bought, newest first."),
+              detail: career.history?.length ? `${career.history.length} ${t("händelser", career.history.length === 1 ? "event" : "events")}` : undefined,
+              image: CHAMPIONSHIP_IMAGES.hostrallyt,
+              value: "history",
             },
-            { label: t("Bilhandlare", "Car dealer"), value: "dealer" },
-            { label: t("Klasser", "Classes"), detail: `${TIERS.filter((k) => tierUnlocked(career, k)).length}/${TIERS.length} ${t("upplåsta", "unlocked")}`, value: "ladder" },
             // Dev server only: every kind of notice at once, to try them without winning a championship.
             ...(import.meta.env.DEV ? [{ label: t("Visa toast", "Show toast"), detail: "dev", value: "toast" }] : []),
             { label: t("← Tillbaka", "← Back"), value: "back" },
           ],
-      // The trophy cabinet in a wide panel of its own, beside the career's choices, once there is a trophy to show.
-      aside: firstCar ? undefined : trophyCabinet(career),
       cancel: "back",
       until: left,
     });
