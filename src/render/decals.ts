@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { abs, color, float, mix, select, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import type { Livery, Sponsor } from '../physics/params';
 import type { BodyShape } from './bodies/shape';
+import { drawLogo } from './logos';
 
 type Range = readonly [number, number];
 
@@ -63,7 +64,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     ctx.roundRect(cx - (w * S) / 2, cy - (h * S) / 2, w * S, h * S, r * S);
     ctx.fill();
   };
-  /** Text centred at (cx, cy), as large as fits in w × h metres. Returns the width. */
+  /** Text centred at (cx, cy), as large as fits in w × h metres. */
   const text = (cx: number, cy: number, s: string, w: number, h: number, fill: string, italic = true) => {
     let size = h * S;
     ctx.font = `${italic ? 'italic ' : ''}900 ${size}px ${FONT}`;
@@ -74,7 +75,6 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(s, cx, cy + size * 0.05);
-    return Math.min(width, w * S) / S;
   };
   /** Number plate: white with a blue band at the top and a black number. */
   const plate = (cx: number, cy: number, w: number, h: number) => {
@@ -234,13 +234,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(s.slope ? (k ? -1 : 1) * Math.atan(s.slope) : 0);
-      if (!sp.bg) text(0, 0, sp.name, s.w, s.h, sp.fg);
-      else {
-        // Measure first with transparent text, so the background is as wide as the name.
-        const w = Math.min(s.w, text(0, 0, sp.name, s.w - 0.04, s.h * 0.78, 'rgba(0,0,0,0)') + 0.05);
-        box(0, 0, w, s.h, sp.bg, 0.01);
-        text(0, 0, sp.name, s.w - 0.04, s.h * 0.78, sp.fg);
-      }
+      drawLogo(ctx, sp, s.w * S, s.h * S);
       ctx.restore();
     });
   });

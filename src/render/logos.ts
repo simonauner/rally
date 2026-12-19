@@ -1,0 +1,583 @@
+/**
+ * The part sponsors' logos. Each is a fictional maker's mark in the manner of the real makers of that kind of part
+ * (an air filter maker's red lozenge, a brake maker's drilled disc, a Swedish damper maker's gold and blue), but its
+ * own name and its own emblem. A logo is drawn from x = 0 rightwards in a box 100 high and returns its width;
+ * `drawLogo` scales it into a decal's row.
+ */
+import type { Sponsor } from '../physics/params';
+
+type C = CanvasRenderingContext2D;
+type Logo = (c: C, sp: Sponsor) => number;
+
+const BLACK = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
+const IMPACT = 'Impact, Haettenschweiler, "Arial Narrow", "Arial Black", sans-serif';
+const SERIF = 'Georgia, "Times New Roman", serif';
+const GEO = 'Futura, "Century Gothic", "Trebuchet MS", Arial, sans-serif';
+const MONO = '"Courier New", Courier, monospace';
+/** The usual forward lean of a racing wordmark. */
+const SL = 0.22;
+const TAU = 2 * Math.PI;
+
+type Word = { face?: string; weight?: number; slant?: number; sx?: number; y?: number; stroke?: string; lw?: number };
+
+/** Sets a font whose capitals are `cap` high, whatever the font that the face list falls back to. */
+function setFont(c: C, cap: number, face: string, weight: number) {
+  c.font = `${weight} 100px ${face}`;
+  const k = c.measureText('H').actualBoundingBoxAscent || 72;
+  c.font = `${weight} ${(100 * cap) / k}px ${face}`;
+}
+
+function wordW(c: C, s: string, cap: number, o: Word = {}) {
+  setFont(c, cap, o.face ?? BLACK, o.weight ?? 900);
+  return c.measureText(s).width * (o.sx ?? 1) + (o.slant ?? 0) * cap;
+}
+
+/** `s` from x, its capitals `cap` high and centred on `y` (default 50), leaning by `slant`, widened by `sx`. Returns its right end. */
+function word(c: C, s: string, x: number, cap: number, fill: string, o: Word = {}) {
+  const w = wordW(c, s, cap, o);
+  c.save();
+  c.translate(x, (o.y ?? 50) + cap / 2);
+  c.transform(1, 0, -(o.slant ?? 0), 1, 0, 0);
+  c.scale(o.sx ?? 1, 1);
+  c.textAlign = 'left';
+  c.textBaseline = 'alphabetic';
+  if (o.stroke) {
+    c.lineJoin = 'round';
+    c.lineWidth = o.lw ?? cap * 0.25;
+    c.strokeStyle = o.stroke;
+    c.strokeText(s, 0, 0);
+  }
+  c.fillStyle = fill;
+  c.fillText(s, 0, 0);
+  c.restore();
+  return x + w;
+}
+
+function fill(c: C, color: string, path: () => void) {
+  c.fillStyle = color;
+  c.beginPath();
+  path();
+  c.fill();
+}
+function stroke(c: C, color: string, lw: number, path: () => void) {
+  c.strokeStyle = color;
+  c.lineWidth = lw;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.beginPath();
+  path();
+  c.stroke();
+}
+const pts = (c: C, p: number[]) => {
+  for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]);
+};
+const box = (c: C, x: number, y: number, w: number, h: number, r: number | number[], color: string) => fill(c, color, () => c.roundRect(x, y, w, h, r));
+const poly = (c: C, color: string, p: number[]) => fill(c, color, () => (pts(c, p), c.closePath()));
+const line = (c: C, color: string, lw: number, p: number[]) => stroke(c, color, lw, () => pts(c, p));
+const disc = (c: C, x: number, y: number, r: number, color: string) => fill(c, color, () => c.arc(x, y, r, 0, TAU));
+const ring = (c: C, x: number, y: number, r: number, lw: number, color: string) => stroke(c, color, lw, () => c.arc(x, y, r, 0, TAU));
+const oval = (c: C, x: number, y: number, rx: number, ry: number, rot: number, color: string) => fill(c, color, () => c.ellipse(x, y, rx, ry, rot, 0, TAU));
+
+/** A cog of `n` teeth with a hole `hole` of its radius across, in the background colour `bg`. */
+function gear(c: C, x: number, y: number, r: number, n: number, color: string, bg: string, hole = 0.32) {
+  fill(c, color, () => {
+    for (let i = 0; i < n * 4; i++) {
+      const a = (i / (n * 4)) * TAU;
+      const rr = i % 4 < 2 ? r : r * 0.8;
+      c.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
+    }
+  });
+  disc(c, x, y, r * hole, bg);
+}
+
+/** The plate behind a logo, `w` wide and 100 high. */
+type Plate = (c: C, w: number, color: string) => void;
+const rounded = (r: number): Plate => (c, w, color) => box(c, 0, 0, w, 100, r, color);
+const slanted: Plate = (c, w, color) => poly(c, color, [22, 0, w, 0, w - 22, 100, 0, 100]);
+const octagon: Plate = (c, w, color) => poly(c, color, [24, 0, w - 24, 0, w, 24, w, 76, w - 24, 100, 24, 100, 0, 76, 0, 24]);
+
+/** The common sticker: a plate round an icon (drawn in a 100 × 100 box) and the name after it. */
+function badge(c: C, plate: Plate, bg: string, icon: ((c: C) => void) | null, s: string, cap: number, fg: string, o: Word = {}) {
+  const at = icon ? 120 : 24;
+  const w = at + wordW(c, s, cap, o) + 26;
+  plate(c, w, bg);
+  if (icon) {
+    c.save();
+    c.translate(12, 0);
+    icon(c);
+    c.restore();
+  }
+  word(c, s, at, cap, fg, o);
+  return w;
+}
+
+/** The name alone, as the decals were before the logos: on its colour if it has one. */
+const plain: Logo = (c, { name, fg, bg }) => (bg ? badge(c, rounded(10), bg, null, name, 56, fg, { slant: SL }) : word(c, name, 0, 72, fg, { slant: SL }));
+
+const LOGOS: Record<string, Logo> = {
+  // Air filter — the American cotton-filter maker's red lozenge with outlined white capitals.
+  'Andas Filter': (c, { fg, bg = '#d0141c' }) => {
+    const w = 34 + wordW(c, 'ANDAS', 54, { slant: SL }) + 10 + wordW(c, 'FILTER', 20, { slant: SL }) + 36;
+    box(c, 0, 2, w, 96, 48, bg);
+    stroke(c, fg, 4, () => c.roundRect(9, 11, w - 18, 78, 39));
+    const x = word(c, 'ANDAS', 34, 54, fg, { slant: SL, stroke: '#1b1b1b', lw: 10 });
+    word(c, 'FILTER', x + 10, 20, fg, { slant: SL, y: 67 });
+    return w;
+  },
+  // Exhaust — the Slovenian maker's animal in a shield, wide capitals; here a bumblebee in a hexagon.
+  BRUMM: (c, { fg, bg = '#1b1b1b' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      stroke(c, fg, 5, () => pts(c, [50, 8, 87, 29, 87, 71, 50, 92, 13, 71, 13, 29, 50, 8]));
+      oval(c, 40, 36, 14, 8, -0.5, fg);
+      oval(c, 60, 36, 14, 8, 0.5, fg);
+      c.save();
+      fill(c, '#f2c21b', () => c.ellipse(50, 58, 20, 15, 0, 0, TAU));
+      c.clip();
+      for (const x of [44, 54]) box(c, x, 40, 5, 36, 0, bg);
+      c.restore();
+    }, 'BRUMM', 46, fg, { sx: 1.3 }),
+  // Race catalyst — a German emission-parts maker's plain yellow sticker; a cat's head for the catalyst.
+  Kattvik: (c, { fg, bg = '#f2d22e' }) =>
+    badge(c, rounded(12), bg, (c) => {
+      poly(c, fg, [24, 46, 28, 10, 48, 34, 52, 34, 72, 10, 76, 46]);
+      disc(c, 50, 58, 28, fg);
+      oval(c, 39, 55, 4, 8, 0, bg);
+      oval(c, 61, 55, 4, 8, 0, bg);
+    }, 'Kattvik', 52, fg),
+  // Headers — the British exhaust maker's italic name with speed lines; four header pipes merging into one.
+  Rörkröken: (c, { fg, bg = '#e8902a' }) =>
+    badge(c, slanted, bg, (c) => {
+      for (const y of [18, 38, 58, 78]) stroke(c, fg, 7, () => (c.moveTo(14, y), c.quadraticCurveTo(52, y, 64, 50), c.lineTo(92, 50)));
+    }, 'Rörkröken', 50, fg, { slant: SL }),
+  // Cams — the British cam grinders' bold black stickers; a crown whose points are cam lobes.
+  KAMKUNGEN: (c, { fg, bg = '#1b1b1b' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      const gold = '#f2c21b';
+      for (const [x, y, rx, ry] of [[22, 50, 10, 18], [50, 40, 12, 26], [78, 50, 10, 18]]) {
+        oval(c, x, y, rx, ry, 0, gold);
+        disc(c, x, y + ry * 0.35, 3.5, bg);
+      }
+      box(c, 10, 66, 80, 16, 3, gold);
+    }, 'KAMKUNGEN', 48, fg),
+  // Pistons — the German piston maker's upright blue capitals; a piston in place of the O.
+  Kolvex: (c, { fg, bg = '#ffffff' }) => {
+    const o = { face: GEO, weight: 700 };
+    const k = wordW(c, 'K', 58, o);
+    const w = 22 + k + 6 + 42 + 6 + wordW(c, 'LVEX', 58, o) + 22;
+    box(c, 0, 0, w, 100, 6, bg);
+    const x = word(c, 'K', 22, 58, fg, o) + 6;
+    box(c, x, 21, 42, 58, [12, 12, 3, 3], fg);
+    for (const y of [29, 38]) box(c, x, y, 42, 4, 0, bg);
+    disc(c, x + 21, 60, 7, bg);
+    word(c, 'LVEX', x + 48, 58, fg, o);
+    return w;
+  },
+  // Gearbox — the British racing-gearbox makers' plain dark plates; two gears in mesh.
+  VäxelVerket: (c, { fg, bg = '#2f7d4f' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      gear(c, 38, 42, 32, 10, fg, bg);
+      gear(c, 74, 70, 22, 8, fg, bg);
+    }, 'VäxelVerket', 50, fg, { slant: SL }),
+  // Limited-slip differential — the British diff maker's black name over a red bar.
+  Spärrbolaget: (c, { fg }) => {
+    const w = wordW(c, 'Spärrbolaget', 52, { slant: SL });
+    word(c, 'Spärrbolaget', 0, 52, fg, { slant: SL, y: 40 });
+    poly(c, '#d0141c', [10, 76, w + 4, 76, w - 2, 92, 4, 92]);
+    return w + 4;
+  },
+  // Brake pads — the British pad makers' red plates; a stop sign's octagon.
+  STOPPA: (c, { fg, bg = '#d0141c' }) => {
+    const w = 48 + wordW(c, 'STOPPA', 54) + 48;
+    octagon(c, w, bg);
+    stroke(c, fg, 4, () => pts(c, [28, 8, w - 28, 8, w - 8, 28, w - 8, 72, w - 28, 92, 28, 92, 8, 72, 8, 28, 28, 8]));
+    word(c, 'STOPPA', 48, 54, fg);
+    return w;
+  },
+  // Drilled discs — the Italian brake maker's red lower-case name; a drilled disc.
+  'Hålsta Broms': (c, { fg, bg = '#ffffff' }) => {
+    const red = '#c8102e';
+    const a = wordW(c, 'hålsta', 54, { slant: SL });
+    const w = 120 + a + 12 + wordW(c, 'BROMS', 22) + 26;
+    box(c, 0, 0, w, 100, 6, bg);
+    disc(c, 54, 50, 40, red);
+    disc(c, 54, 50, 15, bg);
+    for (let i = 0; i < 12; i++) disc(c, 54 + 28 * Math.cos((i * TAU) / 12), 50 + 28 * Math.sin((i * TAU) / 12), 4, bg);
+    const x = word(c, 'hålsta', 120, 54, red, { slant: SL });
+    word(c, 'BROMS', x + 12, 22, fg, { y: 66 });
+    return w;
+  },
+  // Big discs — the British caliper maker's black and red racing sticker; a slotted disc.
+  Skivgården: (c, { fg, bg = '#1b1b1b' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      disc(c, 50, 50, 40, fg);
+      disc(c, 50, 50, 15, bg);
+      for (let i = 0; i < 6; i++) {
+        const a = (i * TAU) / 6;
+        stroke(c, bg, 4, () => c.arc(50 + 27 * Math.cos(a), 50 + 27 * Math.sin(a), 12, a + 1.2, a + 2.4));
+      }
+      disc(c, 50, 50, 6, '#d0141c');
+    }, 'Skivgården', 50, fg, { slant: SL }),
+  // Dampers — the Swedish damper maker's gold and blue, its umlaut made much of.
+  DÄMPA: (c, { fg, bg = '#f2c21b' }) => {
+    const o = { sx: 1.35 };
+    const w = 30 + wordW(c, 'DÄMPA', 48, o) + 30;
+    box(c, 0, 0, w, 100, 4, bg);
+    box(c, 0, 88, w, 12, [0, 0, 4, 4], fg);
+    word(c, 'DÄMPA', 30, 48, fg, { ...o, y: 52 });
+    return w;
+  },
+  // Springs — the German spring maker's red coils; a coil spring.
+  Fjädra: (c, { fg, bg = '#e8902a' }) =>
+    badge(c, slanted, bg, (c) => {
+      for (let i = 0; i < 6; i++) stroke(c, fg, 6, () => c.ellipse(52, 16 + i * 13.5, 26, 6, -0.18, 0, TAU));
+    }, 'Fjädra', 54, fg, { slant: SL }),
+  // Anti-roll bars — the Australian bar maker's slanted blue plate; the bar seen from above.
+  Stagab: (c, { fg, bg = '#1d3f7a' }) =>
+    badge(c, slanted, bg, (c) => {
+      line(c, fg, 10, [16, 76, 28, 32, 76, 32, 88, 76]);
+      for (const x of [36, 68]) box(c, x - 6, 24, 12, 16, 2, fg);
+    }, 'Stagab', 54, fg, { slant: SL }),
+  // Rally tyres — the Italian tyre maker's stretched first letter, its top running over the whole name.
+  NORDGREPP: (c, { fg, bg = '#1b1b1b' }) => {
+    const t = wordW(c, 'NORDGREPP', 48, { sx: 1.05 });
+    const w = 30 + t + 30;
+    box(c, 0, 0, w, 100, 4, bg);
+    word(c, 'NORDGREPP', 30, 48, fg, { sx: 1.05, y: 60 });
+    box(c, 30, 14, t - 6, 10, [5, 5, 5, 0], fg);
+    return w;
+  },
+  // Wastegate — the American turbo-valve makers' purple anodising; a poppet valve.
+  Ventilen: (c, { fg, bg = '#6a2fa0' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      line(c, fg, 9, [50, 12, 50, 70]);
+      poly(c, fg, [32, 70, 68, 70, 84, 86, 16, 86]);
+      box(c, 40, 22, 20, 6, 2, fg);
+    }, 'Ventilen', 54, fg),
+  // Turbo hoses — the British silicone-hose maker's blue italic name; a hose with its clips.
+  Slangbolaget: (c, { fg, bg = '#ffffff' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      stroke(c, fg, 16, () => (c.moveTo(14, 26), c.bezierCurveTo(80, 10, 20, 90, 86, 74)));
+      for (const [x, y] of [[22, 24], [78, 76]]) box(c, x - 4, y - 14, 8, 28, 2, '#1b1b1b');
+    }, 'Slangbolaget', 50, fg, { slant: SL }),
+  // Blow-off valve — the Japanese tuners' bold capitals on a bright sticker; the valve's hiss.
+  Pysventilen: (c, { fg, bg = '#7fd0e8' }) =>
+    badge(c, rounded(10), bg, (c) => {
+      disc(c, 26, 50, 14, fg);
+      for (const r of [26, 40, 54]) stroke(c, fg, 6, () => c.arc(26, 50, r, -0.7, 0.7));
+    }, 'Pysventilen', 50, fg, { slant: SL }),
+  // Flywheel — the German clutch maker's plain capitals; a toothed flywheel with its bolts.
+  Svänga: (c, { fg, bg = '#f2d22e' }) =>
+    badge(c, rounded(10), bg, (c) => {
+      gear(c, 50, 50, 40, 22, fg, bg, 0.62);
+      disc(c, 50, 50, 14, fg);
+      for (let i = 0; i < 6; i++) disc(c, 50 + 20 * Math.cos((i * TAU) / 6), 50 + 20 * Math.sin((i * TAU) / 6), 3.5, fg);
+    }, 'Svänga', 54, fg),
+  // Big-block engine — the engine builders' plain stickers; a house whose windows are cylinders.
+  Blockhuset: (c, { fg, bg = '#2f7d4f' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      poly(c, fg, [50, 8, 90, 40, 90, 90, 10, 90, 10, 40]);
+      for (const [x, y] of [[34, 52], [66, 52], [34, 76], [66, 76]]) disc(c, x, y, 9, bg);
+    }, 'Blockhuset', 50, fg),
+  // Intercooler — the cooling makers' blue on white; a core with its fins and end tanks.
+  Kylarn: (c, { fg, bg = '#ffffff' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      box(c, 8, 18, 84, 64, 6, fg);
+      for (let x = 22; x <= 78; x += 8) box(c, x, 26, 3, 48, 0, bg);
+    }, 'Kylarn', 54, fg, { slant: SL }),
+  // Carburettors — the Italian carburettor maker's red name in its oval ring.
+  Förgasarn: (c, { fg, bg = '#ffffff' }) => {
+    const o = { face: SERIF, weight: 700, slant: SL };
+    const t = wordW(c, 'Förgasarn', 44, o);
+    const rx = t / 2 + 40;
+    oval(c, rx + 4, 50, rx + 4, 48, 0, bg);
+    stroke(c, fg, 6, () => c.ellipse(rx + 4, 50, rx - 6, 40, 0, 0, TAU));
+    word(c, 'Förgasarn', rx + 4 - t / 2, 44, fg, o);
+    return 2 * rx + 8;
+  },
+  // Stroker crank — the crank makers' engineering stickers; a stroke measured between two stops.
+  Slaglängden: (c, { fg, bg = '#1d5fa8' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      for (const y of [12, 88]) line(c, fg, 6, [26, y, 74, y]);
+      line(c, fg, 7, [50, 22, 50, 78]);
+      poly(c, fg, [36, 34, 50, 18, 64, 34]);
+      poly(c, fg, [36, 66, 50, 82, 64, 66]);
+    }, 'Slaglängden', 50, fg, { slant: SL }),
+  // Ported heads — the British engine builder's wide geometric capitals; three ports curving through the head.
+  Kanalverket: (c, { fg, bg = '#e8902a' }) =>
+    badge(c, rounded(4), bg, (c) => {
+      for (const r of [30, 48, 66]) stroke(c, fg, 9, () => c.arc(12, 92, r, -Math.PI / 2, 0));
+    }, 'KANALVERKET', 44, fg, { face: GEO, weight: 700, sx: 1.15 }),
+  // Welded diff — the Swedish welding maker's yellow and black; a weld's spark.
+  Svetsarn: (c, { fg, bg = '#f2d22e' }) =>
+    badge(c, rounded(4), bg, (c) => {
+      poly(c, fg, [50, 6, 58, 42, 94, 50, 58, 58, 50, 94, 42, 58, 6, 50, 42, 42]);
+      for (const [x, y] of [[78, 20], [84, 32], [22, 80]]) disc(c, x, y, 4, fg);
+    }, 'SVETSARN', 50, fg),
+  // Hydraulic handbrake — the British and American hydraulics makers' plates; a drop of brake fluid.
+  Hydrex: (c, { fg, bg = '#1d5fa8' }) =>
+    badge(c, rounded(8), bg, (c) =>
+      fill(c, fg, () => (c.moveTo(50, 8), c.quadraticCurveTo(24, 46, 24, 62), c.arc(50, 62, 26, Math.PI, 0, true), c.quadraticCurveTo(76, 46, 50, 8))),
+    'HYDREX', 52, fg, { slant: SL }),
+  // Quick steering rack — the Italian steering-wheel maker's black, white and red; a wheel with its top mark.
+  Styrbolaget: (c, { fg, bg = '#1b1b1b' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      ring(c, 50, 50, 36, 10, fg);
+      line(c, fg, 8, [14, 52, 86, 52]);
+      line(c, fg, 8, [50, 52, 50, 86]);
+      disc(c, 50, 52, 12, fg);
+      box(c, 45, 9, 10, 10, 1, '#d0141c');
+    }, 'Styrbolaget', 50, fg, { slant: SL }),
+  // Lightweight body — the composite makers' red italic; a feather.
+  Lättkaross: (c, { fg }) => {
+    line(c, fg, 5, [10, 94, 30, 70]);
+    oval(c, 56, 40, 42, 17, -0.88, fg);
+    return word(c, 'Lättkaross', 100, 58, fg, { slant: SL });
+  },
+  // Light rims — the Italian wheel makers' black on white; a five-spoke rim.
+  Fälgverket: (c, { fg, bg = '#ffffff' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      ring(c, 50, 50, 37, 8, fg);
+      for (let i = 0; i < 5; i++) {
+        const a = (i * TAU) / 5 - Math.PI / 2;
+        line(c, fg, 10, [50, 50, 50 + 34 * Math.cos(a), 50 + 34 * Math.sin(a)]);
+      }
+      disc(c, 50, 50, 12, fg);
+      disc(c, 50, 50, 5, bg);
+    }, 'Fälgverket', 50, fg),
+  // Light bar — the French lamp maker's yellow on black; a rally lamp with its cover's cross.
+  Nattljus: (c, { fg, bg = '#1b1b1b' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      disc(c, 50, 50, 40, fg);
+      ring(c, 50, 50, 33, 4, bg);
+      line(c, bg, 7, [30, 30, 70, 70]);
+      line(c, bg, 7, [70, 30, 30, 70]);
+    }, 'NATTLJUS', 50, fg, { slant: SL }),
+  // Wings — the aero makers' plain stickers; wind curling off a wing.
+  Medvind: (c, { fg, bg = '#1b1b1b' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      stroke(c, fg, 7, () => (c.moveTo(8, 30), c.lineTo(62, 30), c.arc(62, 18, 12, Math.PI / 2, -Math.PI, true)));
+      line(c, fg, 7, [20, 52, 88, 52]);
+      stroke(c, fg, 7, () => (c.moveTo(8, 74), c.lineTo(56, 74), c.arc(56, 84, 10, -Math.PI / 2, Math.PI, false)));
+    }, 'Medvind', 54, fg, { slant: SL }),
+  // Brake bias valve — the hydraulics makers' adjusters; a balance.
+  Balansen: (c, { fg, bg = '#e8902a' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      poly(c, fg, [50, 24, 66, 90, 34, 90]);
+      line(c, fg, 6, [10, 24, 90, 24]);
+      for (const x of [18, 82]) {
+        line(c, fg, 3, [x, 24, x - 12, 56]);
+        line(c, fg, 3, [x, 24, x + 12, 56]);
+        fill(c, fg, () => c.arc(x, 56, 14, 0, Math.PI));
+      }
+    }, 'Balansen', 54, fg),
+  // Polycarbonate windows — the plastics makers' pale blue; a window with its glint.
+  Plastlaget: (c, { fg, bg = '#7fd0e8' }) =>
+    badge(c, rounded(10), bg, (c) => {
+      stroke(c, fg, 7, () => c.roundRect(12, 14, 76, 72, 10));
+      line(c, '#ffffff', 7, [30, 64, 54, 34]);
+      line(c, '#ffffff', 7, [46, 70, 64, 48]);
+    }, 'Plastlaget', 50, fg),
+  // Sump guard — the guard makers' tough black stickers; a shield with a panel beater's hammer.
+  Plåtslagarn: (c, { fg, bg = '#1b1b1b' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      fill(c, fg, () => (pts(c, [14, 8, 86, 8, 86, 46]), c.quadraticCurveTo(86, 80, 50, 94), c.quadraticCurveTo(14, 80, 14, 46), c.closePath()));
+      box(c, 46, 36, 8, 46, 2, bg);
+      box(c, 28, 22, 44, 16, 3, bg);
+    }, 'Plåtslagarn', 50, fg, { slant: SL }),
+  // Strong rims — the gravel-wheel makers' green and white; a steel wheel with its round holes.
+  Stålhjulet: (c, { fg, bg = '#2f7d4f' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      disc(c, 50, 50, 40, fg);
+      ring(c, 50, 50, 33, 3, bg);
+      for (let i = 0; i < 6; i++) disc(c, 50 + 21 * Math.cos((i * TAU) / 6), 50 + 21 * Math.sin((i * TAU) / 6), 6, bg);
+      disc(c, 50, 50, 8, bg);
+    }, 'Stålhjulet', 50, fg),
+  // Engine computer — the Australian ECU makers' technical lettering; a chip with its pins.
+  Chipkungen: (c, { fg, bg = '#6a2fa0' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      for (let i = 0; i < 4; i++) {
+        const p = 30 + i * 13;
+        line(c, fg, 5, [p, 8, p, 92]);
+        line(c, fg, 5, [8, p, 92, p]);
+      }
+      box(c, 22, 22, 56, 56, 6, fg);
+      box(c, 34, 34, 32, 32, 3, bg);
+    }, 'CHIPKUNGEN', 46, fg, { face: MONO, weight: 700 }),
+  // Intake — the Italian filter maker's red on white; a velocity stack.
+  INSUGEN: (c, { fg, bg = '#ffffff' }) =>
+    badge(c, rounded(8), bg, (c) =>
+      fill(c, fg, () => (c.moveTo(8, 10), c.quadraticCurveTo(40, 12, 40, 56), pts(c, [40, 90, 60, 90, 60, 56]), c.quadraticCurveTo(60, 12, 92, 10), c.closePath())),
+    'INSUGEN', 52, fg, { slant: SL }),
+  // Exhaust (class 2) — the Austrian exhaust maker's condensed capitals; twin tailpipes.
+  DÅNA: (c, { fg, bg = '#1b1b1b' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      for (const x of [30, 70]) {
+        ring(c, x, 52, 18, 8, fg);
+        disc(c, x, 52, 6, fg);
+      }
+    }, 'DÅNA', 56, fg, { face: IMPACT, weight: 400, sx: 1.4, y: 54 }),
+  // Downpipe — the British exhaust makers' stickers; a pipe turning down.
+  Nedåt: (c, { fg, bg = '#2f7d4f' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      stroke(c, fg, 12, () => (c.moveTo(10, 22), c.lineTo(42, 22), c.arc(42, 46, 24, -Math.PI / 2, 0), c.lineTo(66, 62)));
+      poly(c, fg, [48, 62, 84, 62, 66, 90]);
+    }, 'Nedåt', 54, fg, { slant: SL }),
+  // Dog box — the Dutch and French gearbox makers' black plates; the dogs' square teeth.
+  KLOTEK: (c, { fg, bg = '#1b1b1b' }) => {
+    const t = wordW(c, 'KLOTEK', 46, { sx: 1.2 });
+    const w = 28 + t + 28;
+    box(c, 0, 0, w, 100, 6, bg);
+    word(c, 'KLOTEK', 28, 46, fg, { sx: 1.2, y: 40 });
+    const teeth: number[] = [];
+    for (let x = 28, i = 0; x < 28 + t; x += 16, i++) teeth.push(x, i % 2 ? 76 : 86, x + 16, i % 2 ? 76 : 86);
+    line(c, fg, 6, teeth);
+    return w;
+  },
+  // Plate diff — the Japanese clutch-diff makers' blue; a stack of clutch plates.
+  Lamellab: (c, { fg }) => {
+    for (let i = 0; i < 7; i++) box(c, 8 + i * 12, i % 2 ? 22 : 12, 7, i % 2 ? 56 : 76, 2, fg);
+    return word(c, 'Lamellab', 104, 56, fg, { slant: SL });
+  },
+  // Calipers — the racing-brake makers' red; a four-piston caliper over its disc.
+  FYROK: (c, { fg, bg = '#d0141c' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      ring(c, 40, 50, 33, 6, fg);
+      disc(c, 40, 50, 10, fg);
+      box(c, 60, 14, 30, 72, 12, fg);
+      for (const [x, y] of [[69, 30], [81, 30], [69, 70], [81, 70]]) disc(c, x, y, 4.5, bg);
+    }, 'FYROK', 54, fg, { slant: SL }),
+  // Coilovers — the Dutch rally-damper makers' black on white; a spiral.
+  SPIRALEN: (c, { fg, bg = '#ffffff' }) =>
+    badge(c, rounded(8), bg, (c) => stroke(c, fg, 7, () => {
+      for (let a = 0; a < 3 * TAU; a += 0.1) c.lineTo(50 + 2 * a * Math.cos(a), 50 + 2 * a * Math.sin(a));
+    }), 'SPIRALEN', 50, fg),
+  // Gravel slicks — the French and American tyre makers' racing stickers; a tyre with its tread blocks.
+  STENGREPP: (c, { fg, bg = '#2f7d4f' }) =>
+    badge(c, slanted, bg, (c) => {
+      disc(c, 52, 50, 40, fg);
+      for (let i = 0; i < 14; i++) {
+        c.save();
+        c.translate(52, 50);
+        c.rotate((i * TAU) / 14);
+        box(c, -3, -41, 6, 9, 0, bg);
+        c.restore();
+      }
+      disc(c, 52, 50, 18, bg);
+      disc(c, 52, 50, 9, fg);
+    }, 'STENGREPP', 48, fg, { slant: SL }),
+  // Launch control — the motorsport-electronics makers' stickers; the chequered flag.
+  Startlinjen: (c, { fg, bg = '#1b1b1b' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) if ((i + j) % 2 === 0) box(c, 10 + i * 20, 20 + j * 20, 20, 20, 0, fg);
+      stroke(c, fg, 3, () => c.rect(10, 20, 80, 60));
+    }, 'Startlinjen', 50, fg, { slant: SL }),
+  // Individual throttles — the British throttle-body maker's stickers; a butterfly in its bore.
+  Spjällgruppen: (c, { fg, bg = '#2f7d4f' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      ring(c, 50, 50, 36, 8, fg);
+      oval(c, 50, 50, 32, 7, -Math.PI / 4, fg);
+      disc(c, 50, 50, 7, fg);
+    }, 'Spjällgruppen', 48, fg),
+  // Boost — the Japanese tuners' boost gauges; a gauge with its needle in the red.
+  TRYCKET: (c, { fg, bg = '#1b1b1b' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      stroke(c, fg, 8, () => c.arc(50, 66, 38, Math.PI, 1.75 * Math.PI));
+      stroke(c, '#d0141c', 8, () => c.arc(50, 66, 38, 1.75 * Math.PI, 2 * Math.PI));
+      line(c, fg, 6, [50, 66, 78, 40]);
+      disc(c, 50, 66, 8, fg);
+    }, 'TRYCKET', 50, fg, { slant: SL }),
+  // Anti-lag — the bang it makes.
+  Smällen: (c, { fg, bg = '#d0141c' }) =>
+    badge(c, octagon, bg, (c) => {
+      const star: number[] = [];
+      for (let i = 0; i < 24; i++) star.push(52 + (i % 2 ? 22 : 44) * Math.cos((i * TAU) / 24), 50 + (i % 2 ? 22 : 44) * Math.sin((i * TAU) / 24));
+      poly(c, '#f2d22e', star);
+      disc(c, 52, 50, 14, fg);
+    }, 'SMÄLLEN', 50, fg, { face: IMPACT, weight: 400, sx: 1.2, slant: SL }),
+  // Centre diff — the transmission makers' stickers; a target on its middle.
+  Mittpunkt: (c, { fg, bg = '#e8902a' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      ring(c, 50, 50, 34, 7, fg);
+      ring(c, 50, 50, 18, 7, fg);
+      disc(c, 50, 50, 5, fg);
+      line(c, fg, 4, [50, 6, 50, 94]);
+      line(c, fg, 4, [6, 50, 94, 50]);
+    }, 'Mittpunkt', 52, fg),
+  // Race cams — the cam grinders' blue on white; a cam lobe.
+  Nockgruppen: (c, { fg, bg = '#ffffff' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      // Leaning, so it reads as a lobe turning on its shaft rather than a drop.
+      c.translate(50, 50);
+      c.rotate(0.7);
+      disc(c, 0, 12, 32, fg);
+      disc(c, 0, -26, 13, fg);
+      poly(c, fg, [-31, 6, 31, 6, 13, -28, -13, -28]);
+      disc(c, 0, 12, 11, bg);
+      box(c, -3, -4, 6, 8, 0, bg);
+    }, 'Nockgruppen', 50, fg, { slant: SL }),
+  // Light turbo — the American turbo maker's stickers; a compressor wheel.
+  Snurran: (c, { fg, bg = '#6a2fa0' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      disc(c, 50, 50, 40, fg);
+      for (let i = 0; i < 8; i++) {
+        const a = (i * TAU) / 8;
+        stroke(c, bg, 5, () => (c.moveTo(50 + 12 * Math.cos(a), 50 + 12 * Math.sin(a)), c.quadraticCurveTo(50 + 30 * Math.cos(a + 0.2), 50 + 30 * Math.sin(a + 0.2), 50 + 38 * Math.cos(a + 0.9), 50 + 38 * Math.sin(a + 0.9))));
+      }
+      disc(c, 50, 50, 9, bg);
+    }, 'Snurran', 54, fg, { slant: SL }),
+  // Boxer headers — the British works team's blue and yellow; two pistons boxing each other.
+  Boxerverket: (c, { fg, bg = '#1d5fa8' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      const y = '#f2d22e';
+      box(c, 16, 32, 26, 36, [3, 10, 10, 3], y);
+      box(c, 58, 32, 26, 36, [10, 3, 3, 10], y);
+      line(c, fg, 7, [4, 50, 16, 50]);
+      line(c, fg, 7, [84, 50, 96, 50]);
+    }, 'Boxerverket', 50, fg, { slant: SL }),
+  // Short final drive — the gear cutters' stickers; one cog.
+  Kuggen: (c, { fg, bg = '#f2d22e' }) => badge(c, rounded(10), bg, (c) => gear(c, 50, 50, 42, 12, fg, bg, 0.4), 'Kuggen', 56, fg),
+  // Sequential gearbox — the French gearbox maker's stickers; the shift slot with its plus and minus.
+  SEKVENS: (c, { fg, bg = '#1b1b1b' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      box(c, 44, 10, 12, 80, 6, fg);
+      disc(c, 50, 50, 14, '#d0141c');
+      line(c, fg, 5, [16, 20, 32, 20]);
+      line(c, fg, 5, [24, 12, 24, 28]);
+      line(c, fg, 5, [16, 80, 32, 80]);
+    }, 'SEKVENS', 50, fg, { sx: 1.15 }),
+  // Valve springs — the valve-train makers' red script on white; a spring under the name.
+  Fjäderhuset: (c, { fg, bg = '#ffffff' }) => {
+    const o = { face: SERIF, weight: 700, slant: SL };
+    const t = wordW(c, 'Fjäderhuset', 46, o);
+    const w = 26 + t + 26;
+    box(c, 0, 0, w, 100, 8, bg);
+    word(c, 'Fjäderhuset', 26, 46, fg, { ...o, y: 40 });
+    const zig: number[] = [];
+    for (let x = 26, i = 0; x <= 26 + t; x += 12, i++) zig.push(x, i % 2 ? 76 : 88);
+    line(c, fg, 4, zig);
+    return w;
+  },
+};
+
+/** Whether the sponsor has a logo of its own rather than its name in plain lettering. */
+export const hasLogo = (name: string) => name in LOGOS;
+
+let probe: C | undefined;
+
+/** The sponsor's logo centred on (0, 0) of `c`, as large as fits in w × h pixels without stretching. */
+export function drawLogo(c: C, sp: Sponsor, w: number, h: number) {
+  const logo = LOGOS[sp.name] ?? plain;
+  if (!probe) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    probe = canvas.getContext('2d')!;
+  }
+  // A first pass on a canvas of one pixel gives the width.
+  const lw = logo(probe, sp);
+  const k = Math.min(h / 100, w / lw);
+  c.save();
+  c.translate((-lw * k) / 2, -50 * k);
+  c.scale(k, k);
+  logo(c, sp);
+  c.restore();
+}

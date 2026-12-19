@@ -18,6 +18,7 @@ import { isDriverName, weekEnd, weekOf, type CareerState, type HistoryEntry } fr
 import { ACHIEVEMENTS, addedDamage, catchUp, championshipEvent, drivetrainOf, levelPrize, recordChampionship, recordRun, seeded, unlockAll, withCount } from '../src/career/achievements';
 import { carLevel, LEVEL_KM, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, NO_STATS } from '../src/career/levels';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
+import { hasLogo } from '../src/render/logos';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail: string) {
@@ -783,6 +784,12 @@ const CAR = 'Kvarn 240 GL';
   const saved = [...UPGRADES.flatMap((u) => [u.name, u.group]), ...PAINTS.map((p) => p.name), ...LEVEL_PAINTS.map((p) => p.name), ...ACHIEVEMENTS.map((a) => a.name), 'Prestationer', ...CHAMPIONSHIPS.map((c) => c.name), ...MEDALS.map((m) => m.name), 'Veckans utmaning', 'Du'];
   const missing = saved.filter((n) => !(n in EN_NAMES));
   check('language: every saved name has an English one', missing.length === 0, missing.join(', ') || `${saved.length} names`);
+}
+
+// Every part's sponsor has a logo of its own, not just its name in plain lettering.
+{
+  const missing = [...new Set(UPGRADES.map((u) => u.sponsor.name))].filter((n) => !hasLogo(n));
+  check('sponsor logos', !missing.length, missing.length ? `no logo: ${missing.join(', ')}` : 'every part sponsor has one');
 }
 
 if (failures) {

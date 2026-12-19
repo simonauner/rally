@@ -141,7 +141,7 @@ export const UPGRADES: Upgrade[] = [
   {
     tier: 1,
     id: 'airfilter',
-    sponsor: { name: 'Andas Filter', fg: '#ffffff', bg: '#1d5fa8' },
+    sponsor: { name: 'Andas Filter', fg: '#ffffff', bg: '#d0141c' },
     group: 'Motor',
     name: 'Sportluftfilter',
     price: 800,
@@ -151,7 +151,7 @@ export const UPGRADES: Upgrade[] = [
   {
     tier: 1,
     id: 'exhaust',
-    sponsor: { name: 'BRUMM', fg: '#e8202a' },
+    sponsor: { name: 'BRUMM', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Motor',
     name: 'Sportavgassystem',
     price: 2000,
@@ -206,7 +206,7 @@ export const UPGRADES: Upgrade[] = [
   {
     tier: 1,
     id: 'pistons',
-    sponsor: { name: 'Kolvex', fg: '#1d5fa8' },
+    sponsor: { name: 'Kolvex', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Motor',
     name: 'Smidda kolvar',
     price: 4500,
@@ -279,7 +279,7 @@ export const UPGRADES: Upgrade[] = [
   {
     tier: 1,
     id: 'dampers',
-    sponsor: { name: 'DÄMPA', fg: '#1d5fa8', bg: '#ffffff' },
+    sponsor: { name: 'DÄMPA', fg: '#1d3f7a', bg: '#f2c21b' },
     group: 'Fjädring',
     name: 'Ställbara gasstötdämpare',
     price: 2500,
@@ -309,7 +309,7 @@ export const UPGRADES: Upgrade[] = [
   {
     tier: 1,
     id: 'arb',
-    sponsor: { name: 'Stagab', fg: '#1b1b1b' },
+    sponsor: { name: 'Stagab', fg: '#ffffff', bg: '#1d3f7a' },
     group: 'Fjädring',
     name: 'Ställbara krängningshämmare',
     price: 1500,
@@ -359,7 +359,7 @@ export const UPGRADES: Upgrade[] = [
   {
     tier: 1,
     id: 'turbohose',
-    sponsor: { name: 'Slangbolaget', fg: '#1b1b1b', bg: '#ffffff' },
+    sponsor: { name: 'Slangbolaget', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Motor',
     name: 'Kortare turboslangar',
     price: 2000,
@@ -450,7 +450,7 @@ export const UPGRADES: Upgrade[] = [
   {
     tier: 1,
     id: 'welded',
-    sponsor: { name: 'Svetsarn', fg: '#f2d22e', bg: '#1b1b1b' },
+    sponsor: { name: 'Svetsarn', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Drivlina',
     name: 'Svetsad diff',
     price: 1000,
@@ -952,7 +952,7 @@ export const UPGRADES: Upgrade[] = [
   {
     tier: 2,
     id: 'arb2',
-    sponsor: { name: 'Stagab', fg: '#1b1b1b' },
+    sponsor: { name: 'Stagab', fg: '#ffffff', bg: '#1d3f7a' },
     group: 'Fjädring',
     name: 'Ställbara krängningshämmare',
     price: 3000,
