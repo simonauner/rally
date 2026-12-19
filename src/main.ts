@@ -61,7 +61,7 @@ import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
 import { RoadStones } from './render/roadStones';
 import { stageSteps, tileCuller } from './render/stage';
-import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS, shaftLight, sunwardSky } from './render/lighting';
+import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, shaftLight, sunwardSky } from './render/lighting';
 import { toonOutlines } from './render/outline';
 import { mirrorOutput, realLighting, realPicture } from './render/realLook';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
@@ -1344,6 +1344,8 @@ async function main() {
     hud.showDrivingHud(!finishShown);
     if (!stage.def.loop) hud.updateTimer(timer, best, field, race?.leaderSplits ?? rival?.splits, rival);
     const along = stage.project(car.pos.x, car.pos.z).s;
+    // What the trial's paint and glass mirror follows the forest the car drives into and out of, over half a second.
+    if (real) canopy.value += ((+stage.wooded(along, 1, 6) + +stage.wooded(along, -1, 6)) / 2 - canopy.value) * Math.min(1, frameDt * 2);
     stones.update(along);
     sound.crowd(stage.crowdAt(along));
     race?.update(car, along);

@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { unpackRGBToNormal, packNormalToRGB, float, getViewPosition, normalView, property, sample, step, uniform, uv, vec4 } from 'three/tsl';
+import { unpackRGBToNormal, packNormalToRGB, float, getViewPosition, mix, normalView, property, sample, step, uniform, uv, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
-import { sunDirection } from './lighting';
+import { canopy, sunDirection } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
 
 /**
@@ -15,9 +15,15 @@ import { sunColor, sunStrength } from './sunRays';
 export function realLighting(renderer: THREE.WebGPURenderer) {
   // Leaves the colours as they were tuned, up to the highlights.
   renderer.toneMapping = THREE.NeutralToneMapping;
+  // Exposed for the sunlit patches, so the shade is dark and the light between the trunks is what shines.
+  renderer.toneMappingExposure = 1;
   // Materials made as MeshToonMaterial become this one in the renderer, so this reaches them too.
   THREE.MeshToonNodeMaterial.prototype.setupLightingModel = () => new THREE.PhongLightingModel(false);
 }
+
+/** How bright the lit air is, and how much steeper than straight the picture's curve is round middle grey. */
+const SHAFTS = 3;
+const CONTRAST = 1.12;
 
 /**
  * The trial's picture from `scenePass`, which must also draw `velocity`: darkened where surfaces meet, lit by the shafts
@@ -64,14 +70,19 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
   let lit: THREE.Node<'vec3'> = colour.rgb.mul(occlusion.getTextureNode().r);
   if (shaftLight) {
     const shafts = godrays(depth, camera, shaftLight);
+    shafts.density.value = 1.1;
+    shafts.maxDensity.value = 0.75;
     // Lit air scatters most of its light onwards, so the shafts show looking towards the sun and are a faint haze away from it.
     const way = uniform(camera.matrixWorld).mul(vec4(getViewPosition(uv(), depth.r, uniform(camera.projectionMatrixInverse)).normalize(), 0)).xyz;
-    const towards = way.dot(sunDirection).max(0).pow(4).mul(0.8).add(0.2);
-    lit = lit.add(sunColor.mul(sunStrength).mul(towards).mul(shafts.getTextureNode().r));
+    const towards = way.dot(sunDirection).max(0).pow(4).mul(0.55).add(0.45);
+    // Among trees the air is full of what they shed and breathe out; in the open there is far less in it to light up.
+    lit = lit.add(sunColor.mul(sunStrength).mul(towards).mul(shafts.getTextureNode().r).mul(mix(0.4, 1, canopy)).mul(SHAFTS));
   }
   const smooth = traa(vec4(lit, colour.a), depth, scenePass.getTextureNode('velocity'), camera);
   // What is brighter than white paper in the sun (the sky round the sun, glints, lamps) spills a little light around it.
   const glare = bloom(smooth, 0.3, 0.7, 1);
   const corner = uv().sub(0.5).lengthSq();
-  return vec4(smooth.rgb.add(glare.rgb).mul(corner.mul(-0.45).add(1.03)), smooth.a);
+  // A film's curve round middle grey: the shade a little deeper and the light a little brighter, each colour by itself.
+  const developed = smooth.rgb.add(glare.rgb).max(0).div(0.18).pow(CONTRAST).mul(0.18);
+  return vec4(developed.mul(corner.mul(-0.45).add(1.03)), smooth.a);
 }

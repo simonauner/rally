@@ -1921,7 +1921,7 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     const rim = smoothstep(0.72, 0.77, depth).mul(wetness).mul(0.25);
     if (real) mirrorAmount.assign(sheen);
     // The trial's water lies flat whatever the grit under it, and mirrors the trees along the road under the sky.
-    const mirror = real ? mirroredAt(reflect(positionWorld.sub(cameraPosition).normalize(), normalWorldGeometry), 0.38) : skyTone;
+    const mirror = real ? mirroredAt(reflect(positionWorld.sub(cameraPosition).normalize(), normalWorldGeometry), 0.08) : skyTone;
     return super.setupOutput(builder, vec4(mix(outputNode.rgb.mul(rim.oneMinus()), mirror, sheen), outputNode.a));
   }
 }

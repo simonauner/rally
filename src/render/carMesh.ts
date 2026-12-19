@@ -297,8 +297,9 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
    * it is seen, glass more than lacquer and a film of rain in between, and the sun's own glare in it.
    */
   private gloss(under: THREE.Node<'vec3'>, rain: THREE.Node<'float'>): THREE.Node<'vec3'> {
-    const lacquer = mix(schlick(0.06), schlick(0.1), rain).mul(mix(0.85, 1, rain)).mul(this.coat.add(rain).div(rain.add(1)));
-    const amount = select(this.glass, schlick(0.08), select(this.paint, lacquer, 0));
+    // A clear coat shows far more of what is round the car than bare lacquer would, also looking straight at it.
+    const lacquer = mix(schlick(0.2), schlick(0.26), rain).mul(mix(0.85, 1, rain)).mul(this.coat.add(rain).div(rain.add(1)));
+    const amount = select(this.glass, schlick(0.3), select(this.paint, lacquer, 0));
     const toSun = reflectVector.dot(sunDirection).max(0);
     // A small hard glint and a wider soft one, as a clear coat over a rougher paint gives.
     const glare = sunColor.mul(sunStrength).mul(toSun.pow(900).mul(6).add(toSun.pow(60).mul(0.35)));

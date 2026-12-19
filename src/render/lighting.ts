@@ -26,10 +26,15 @@ interface LightPreset {
   rays: number;
 }
 
+/**
+ * The `?real` trial's day: a warm sun a third of the way up, so the forest shades most of the road and the light comes
+ * in between the trunks, a cooler and weaker sky to light the shade, and a little less colour.
+ */
+const REAL_DAY: Partial<LightPreset> = { hemi: [0xc8d8f2, 0x6c6a54, 0.95], sun: [0xffdcaa, 3.1], sunOffset: [58, 30, -35], grade: [1.03, 1, 0.95, 0.9], sunward: [0xfff0d8, 0.5] };
+
 /** Lighting per time of day. Day is what has always been there; the rest are darker with a lower sun. */
 export const LIGHTS: Record<Light, LightPreset> = {
-  // The `?real` trial's day has a somewhat lower sun, for longer shadows across the road; lower still, a forest road lies all in shade.
-  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xe8f3ff, 0x8a7a5a, 1.1], sun: [0xfff1d6, 2.4], sunOffset: real ? [50, 58, -30] : [40, 70, -30], headlights: false, outline: 0x1c1c24, bloom: 0, grade: [1, 1, 1, 1], sunward: [0xcfe3ee, 0], rays: 0.5 },
+  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xe8f3ff, 0x8a7a5a, 1.1], sun: [0xfff1d6, 2.4], sunOffset: [40, 70, -30], headlights: false, outline: 0x1c1c24, bloom: 0, grade: [1, 1, 1, 1], sunward: [0xcfe3ee, 0], rays: 0.5, ...(real && REAL_DAY) },
   dawn: { sky: 0xe8c3a8, fog: [80, 380], hemi: [0xd8ced2, 0x625050, 0.9], sun: [0xffb47a, 1.7], sunOffset: [70, 16, 40], headlights: true, outline: 0x1c1c24, bloom: 0.4, grade: [1.15, 1, 0.78, 1.1], sunward: [0xffc890, 0.5], rays: 0.2 },
   // The sun a few degrees up: its own light is orange, never pink, and what it doesn't reach is lit by a blue-grey sky.
   dusk: { sky: 0x66708c, fog: [50, 260], hemi: [0x8490b4, 0x3a322e, 0.4], sun: [0xffa654, 1], sunOffset: [-70, 10, 30], headlights: true, outline: 0x101018, bloom: 0.7, grade: [1.02, 0.97, 0.98, 0.95], sunward: [0xf09a58, 0.85], rays: 0.3 },
@@ -103,14 +108,27 @@ function cloudySky(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
   return mix(open, lit.add(glow), cover);
 }
 
+/** How much forest stands round the car, 0 (open ground) to 1 (trees on both sides); main.ts follows the stage with it. */
+export const canopy = uniform(0.5).setGroup(renderGroup);
+
 /**
  * What a mirror shows looking `way` (world, normalised) in the `?real` trial: the sky with its clouds above a ragged
- * treeline `treeline` high (the way's y), and the forest's dark below it.
- * shortcut: the same treeline everywhere, also on open ground; mirror the drawn scene (three's SSRNode) to show what is really there.
+ * treeline as high as the forest round the car stands close (`canopy`; `lift` raises it), the forest below it as trunks and crowns, lit on the side the sun shines at
+ * and dark against it, and under the horizon the ground.
+ * shortcut: the same forest everywhere, also on open ground; render a cube map at the car (three's CubeCamera) to show what is really there.
  */
-export function mirroredAt(way: THREE.Node<'vec3'>, treeline = 0.3): THREE.Node<'vec3'> {
+export function mirroredAt(way: THREE.Node<'vec3'>, lift = 0): THREE.Node<'vec3'> {
+  const treeline = mix(0.14, 0.62, canopy).add(lift);
   const ragged = way.y.add(mx_fractal_noise_float(way.mul(vec3(6, 1, 6)), 3).mul(0.12));
-  return mix(vec3(0.2, 0.27, 0.17).mul(skyTone), cloudySky(vec3(way.x, way.y.max(0.02), way.z).normalize()), smoothstep(treeline - 0.04, treeline + 0.04, ragged));
+  // Round the horizon the forest is columns, light crowns between dark gaps, more so lower down where the trunks stand.
+  const round = way.xz.normalize();
+  const columns = mx_fractal_noise_float(vec3(round.mul(9), way.y.mul(1.5)), 2).mul(0.5).add(1);
+  const facingSun = round.dot(sunDirection.xz.normalize()).negate().mul(0.5).add(0.5);
+  const lit = sunColor.mul(sunStrength).mul(facingSun.pow(2)).mul(way.y.div(treeline).clamp(0, 1)).mul(1.6);
+  const forest = vec3(0.15, 0.2, 0.12).mul(lit.add(skyTone)).mul(columns);
+  const ground = vec3(0.3, 0.28, 0.24).mul(skyTone);
+  const below = mix(ground, forest, smoothstep(-0.06, 0.03, way.y));
+  return mix(below, cloudySky(vec3(way.x, way.y.max(0.02), way.z).normalize()), smoothstep(treeline.sub(0.04), treeline.add(0.04), ragged));
 }
 
 /** Draws `scene`'s sky, and the fog in the same colours, warmer towards a low sun. Call once; the light and weather set the rest. */
