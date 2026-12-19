@@ -32,6 +32,13 @@ export const padButtonsFor = (a: Action): string[] => [
     .map(([i]) => NAMES[Number(i)]!),
 ];
 
+/** A kick in the connected gamepad, `strength` 0–1: a hit to the car. Nothing where the browser or the pad can't. */
+export function rumble(strength: number) {
+  const pad = navigator.getGamepads?.().find((g) => g && g.connected);
+  // The browser refuses the effect in a page that is not in front; that is no error to report.
+  pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: 80 + 170 * strength, strongMagnitude: strength, weakMagnitude: strength * 0.6 })?.catch(() => {});
+}
+
 /** The key each button pressed down, so its release lets go of the same key even if the bindings changed. */
 const held = new Map<number, string>();
 

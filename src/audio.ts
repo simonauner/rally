@@ -57,7 +57,7 @@ const GRAVEL = {
  * shorter (the times from a fifth to all of `envelope`), down to `least` Ns. The white noise it was before stopped
  * growing at 5,000 Ns, so every tree sounded alike, and fell away at once, with little below 500 Hz.
  */
-const CRASH = { full: 20000, least: 150, level: 9, lowpass: [10000, -9] as [number, number], envelope: [0.05, 0.27, 0.1, 0.6, 0.15], scrape: 0.3 };
+export const CRASH = { full: 20000, least: 150, level: 9, lowpass: [10000, -9] as [number, number], envelope: [0.05, 0.27, 0.1, 0.6, 0.15], scrape: 0.3 };
 
 /**
  * Roar: turbulence in each exhaust pulse, noise below `lowpass` Hz pulsing with the firings into the distortion, `level`

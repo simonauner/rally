@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { emissive, mrt, output, pass, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import './fonts';
-import { Sound } from './audio';
+import { CRASH, Sound } from './audio';
 import { lang, locale, t, tn } from './i18n';
 import { createGui } from './gui';
 import { Hud, hudScale, progressLine, resultHtml } from './hud';
@@ -11,6 +11,7 @@ import { CoDriver } from './codriver';
 import { settings, showSettings, showWelcome } from './settings';
 import { newsHtml } from './news';
 import { Controls } from './input';
+import { rumble } from './gamepad';
 import { portrait, requestTilt, touchCapable, TouchControls, type SteerMode } from './touch';
 import { applause, showLoading, showMenu, ROOM_PICTURE } from './menu';
 import { perfPanel } from './perf';
@@ -92,6 +93,8 @@ const CHASE: Record<string, { back: number; up: number; tight?: boolean }> = {
   'bakifrån långt': { back: 7.0, up: 2.5 },
 };
 const CAMERA_KEY = 'rally.camera';
+/** What a hit as hard as the crash sound's loudest does to the view: how far it moves (m), how far it rolls (rad) and how fast both die away (1/s). */
+const JOLT = { shift: 0.15, roll: 0.02, fade: 6 };
 /** The pan before the start: its length (s) and where it begins: the angle from straight behind the car (rad), the distance and the height (m). */
 const INTRO = { time: 3.5, angle: 2.6, radius: 9, height: 3.1 };
 /** Set at build time in vite.config.ts. */
@@ -683,6 +686,9 @@ async function main() {
   let rolling = false;
   /** false = the camera jumps straight to the car next frame instead of gliding there. */
   let camInit = false;
+  /** How hard the last hit still shakes the view, 0–1, and for how long it has. */
+  let jolt = 0;
+  let joltFor = 0;
   /** Time since the finish and whether the finish screen is shown. */
   let finishedFor = 0;
   let finishShown = false;
@@ -890,6 +896,15 @@ async function main() {
       camera.up.copy(fwd);
       camera.lookAt(car.pos);
       camera.fov = 50;
+    }
+    // A hit shakes the view for half a second, in every camera: without it the picture shows the car bounce off but not
+    // the blow. Up and down, half as much sideways, and a little about the line of sight.
+    if (jolt > 0.002) {
+      joltFor += dt;
+      camera.translateY(Math.sin(joltFor * 82) * jolt * JOLT.shift);
+      camera.translateX(Math.sin(joltFor * 61) * jolt * JOLT.shift * 0.5);
+      camera.rotateZ(Math.sin(joltFor * 71) * jolt * JOLT.roll);
+      jolt *= Math.exp(-dt * JOLT.fade);
     }
     camCar.copy(car.pos);
     camera.updateProjectionMatrix();
@@ -1297,6 +1312,13 @@ async function main() {
       carMesh.applyDamage(car.damageEvents);
       car.wingLost = carMesh.wingLost();
       sound.impact(car.damageEvents);
+      // The hardest hit's share of the crash sound's loudest, a car stopped dead: a light touch barely stirs the view.
+      const hit = Math.min(1, Math.max(...car.damageEvents.map((e) => e.impulse)) / CRASH.full);
+      rumble(hit);
+      if (hit > jolt && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        jolt = hit;
+        joltFor = 0;
+      }
       car.damageEvents.length = 0;
     }
     // If the car ends up in an impossible state (down through the world) we restart. Towards the ground, since real stages lie below y = 0.
