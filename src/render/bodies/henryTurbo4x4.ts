@@ -24,5 +24,6 @@ export const henryTurbo4x4: BodyShape = {
   tailX: 0.437, // the brake lamps' fields: the reversing and fog lamps are inside them, the indicators outside
   tailOuterX: 0.655,
   bumperY: [-0.139, -0.094],
+  rearBumper: { y: [-0.195, -0.1], halfX: 0.58 }, // under the tail lights, measured on the model
   modelUnderbody: true, // blender/henryTurbo4x4/cast_body.py hangs it under the car
 };

@@ -24,6 +24,7 @@ export const arashiTurbo: BodyShape = {
   tailX: 0.305,
   tailOuterX: 0.8,
   bumperY: [-0.19, 0.13],
+  rearBumper: { y: [-0.14, 0.12], halfX: 0.55 }, // under the number plate, measured on the model
   // The louvres on the bonnet. The start number has no room in front of them, so it goes behind (decals.ts).
   hoodScoopZ: [1.24, 1.46],
   modelUnderbody: true, // blender/arashiTurbo/cast_body.py hangs it under the car

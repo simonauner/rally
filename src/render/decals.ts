@@ -149,7 +149,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   // The top surfaces in z: the hood has its far edge towards the windscreen, the boot lid and roof towards the front.
   const hoodArea = (z0: number, z1: number): Area => ({ at: [[HOOD_X, TOPS + (z0 - screen[0]) * S]], w: 2 * (b.halfX - 0.14), h: z1 - z0, rowH: 0.1 });
   const trunkArea = (z0: number, z1: number): Area => ({ at: [[TRUNK_X, TOPS + (backlight[0] - z1) * S]], w: 2 * (b.halfX - 0.14), h: z1 - z0, rowH: 0.1 });
-  const tailArea = ([y0, y1]: Range, half: number): Area => ({ at: [[TRUNK_X, TAIL_Y0 - y1 * S]], w: 2 * half, h: y1 - y0, rowH: 0.1 });
+  const tailArea = ([y0, y1]: Range, half: number): Area => ({ at: [[TRUNK_X, TAIL_Y0 - y1 * S]], w: 2 * half, h: y1 - y0, rowH: Math.min(0.1, y1 - y0) });
   const roofHalf = b.cabinHalfX * 0.83 - 0.09;
   const roofArea = (z0: number, z1: number): Area => ({ at: [[ROOF_X, TOPS + (screen[1] - z1) * S]], w: 2 * roofHalf, h: z1 - z0, rowH: 0.12 });
   const center = (a: Area, draw: (cx: number, cy: number) => void) => a.at.forEach(([cx, top]) => draw(cx, top + (a.h * S) / 2));
@@ -195,10 +195,15 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
       : [sideArea(rearArch, door.z - door.w / 2 - 0.05, bottom + 0.2, belt - 0.03)]),
     ...(b.lidUnderWing ? [] : [trunkArea(b.lidSponsorZ ?? tail + 0.12, backlight[0] - 0.06)]), // boot lid
     ...(b.tailPanel ? [tailArea(b.tailPanel.y, b.tailPanel.halfX)] : []), // tail, under the number plate
+    ...(b.rearBumper ? [tailArea(b.rearBumper.y, b.rearBumper.halfX)] : []), // rear bumper, beside or under the number plate
     roofArea(roofZ[0] + 0.48, roofZ[1]), // roof in front of the number
     scoop ? hoodBack : hoodFront, // hood in front of the plate (with an intake: behind the intake)
     sideArea(tail + 0.22, rearArch, archY + archR[1] + 0.04, belt - 0.03), // rear fender
     sideArea(door.z - door.w / 2, door.z + door.w / 2, strip ?? bottom + 0.2, door.y0 - 0.02), // below the door number
+    // Low on the bumpers' sides, where a rally car has its tyre and lamp makers: in front of the front wheel arch and
+    // behind the rear one, up to half the arch's radius over its middle, where the arch has curved away from them.
+    sideArea(wheelZ[0] + archR[0] + 0.04, nose - 0.26, bottom + 0.1, archY + archR[0] / 2),
+    sideArea(tail + 0.26, wheelZ[1] - archR[1] - 0.04, bottom + 0.1, archY + archR[1] / 2),
   ];
   type Slot = { at: [number, number][]; w: number; h: number; slope?: number };
   const rows = areas.map((a): Slot[] => {
@@ -264,10 +269,13 @@ export function bodyDecals(under: THREE.Node<'color'>, p: THREE.Node<'vec3'>, si
   const trunkUv = vec2(p.x.mul(-S).add(TRUNK_X).div(W), p.z.negate().add(b.backlight[0]).mul(S).add(TOPS).div(H));
   // The front and rear end land at the edge of the hood and boot lid fields, where the canvas is paint.
   const lid = p.y.greaterThan(b.belt - 0.2).and(front.or(p.z.lessThan(b.backlight[0])));
-  const panel = b.tailPanel;
-  if (!panel) return over(under, tex, select(side, sideUv, select(front, hoodUv, trunkUv)), side.or(lid), paint);
-  // Only the panel itself: the boot lid's stripes run on down its column of the canvas.
-  const tail = p.z.lessThan(b.tail + 0.15).and(abs(p.x).lessThan(panel.halfX)).and(p.y.greaterThan(panel.y[0])).and(p.y.lessThan(panel.y[1]));
+  // The rear fields, each how far in from the tail it may lie: a bumper's face, or an apron under it, lies further in.
+  const rear = [b.tailPanel && ([b.tailPanel, 0.15] as const), b.rearBumper && ([b.rearBumper, 0.3] as const)].filter((f) => !!f);
+  if (!rear.length) return over(under, tex, select(side, sideUv, select(front, hoodUv, trunkUv)), side.or(lid), paint);
+  // Only the fields themselves: the boot lid's stripes run on down its column of the canvas.
+  const tail = rear
+    .map(([f, depth]) => p.z.lessThan(b.tail + depth).and(abs(p.x).lessThan(f.halfX)).and(p.y.greaterThan(f.y[0])).and(p.y.lessThan(f.y[1])))
+    .reduce((a, c) => a.or(c));
   const tailUv = vec2(p.x.mul(-S).add(TRUNK_X).div(W), p.y.mul(-S).add(TAIL_Y0).div(H));
   return over(under, tex, select(tail, tailUv, select(side, sideUv, select(front, hoodUv, trunkUv))), side.or(lid).or(tail), paint);
 }

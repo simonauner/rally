@@ -46,6 +46,8 @@ export interface BodyShape {
   bumperY: Range;
   /** A flat panel across the tail (under the number plate recess, or between the tail lights): y from, to and half its width, where a sponsor goes. */
   tailPanel?: { y: Range; halfX: number };
+  /** The rear bumper's upright face (or the apron under it), clear of the number plate: y from, to and half its width, where sponsors go. */
+  rearBumper?: { y: Range; halfX: number };
   /** Where the boot lid's sponsors end at the rear (z), for a lid with a lip or a curve well ahead of the tail; without it 0.12 ahead of the tail. */
   lidSponsorZ?: number;
   /** The boot lid's top lies under a wing, which carries no decals: no sponsor goes on it. */
