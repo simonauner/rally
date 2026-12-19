@@ -3,8 +3,7 @@ import { attribute, mix, mx_noise_float, normalViewGeometry, positionGeometry, p
 import { rng } from '../physics/rng';
 
 /**
- * The foliage: flat cards that carry a drawn bough or spray of leaves, cut out along the drawing, in
- * place of the cel look's solid blades and lumps. One picture holds every drawing, in cells side by side.
+ * The foliage: flat cards that carry a drawn bough or spray of leaves, cut out along the drawing. One picture holds every drawing, in cells side by side.
  */
 const CELL_W = 512;
 const CELL_H = 1024;

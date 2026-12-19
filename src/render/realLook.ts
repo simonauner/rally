@@ -11,7 +11,7 @@ import { speedBlurred } from './speedBlur';
 import { sunColor, sunStrength } from './sunRays';
 
 /**
- * The light: every toon material is lit smoothly instead of in two steps, so a side turned from the
+ * The light: every toon material is lit smoothly, not in the two steps three gives it, so a side turned from the
  * sun is as dark as the sky leaves it, and the brightest of the picture is rolled off instead of clipped.
  */
 export function realLighting(renderer: THREE.WebGPURenderer) {

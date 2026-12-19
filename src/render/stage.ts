@@ -170,7 +170,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const forest = stage.def.winter ? WINTER_FOREST : stage.def.autumn ? AUTUMN_FOREST : FOREST;
   const floor = (x: number, z: number, s: number, out: THREE.Color) => (stage.def.winter ? out.setHex(forest) : floorColor(stage, floorAt(stage, x, z, s), out));
   const areaColors = stage.def.autumn ? AUTUMN_AREA : AREA;
-  const groundMat = stage.def.winter ? new WetMaterial(false) : floored(new WetMaterial());
+  const groundMat = stage.def.winter ? new WetMaterial() : floored(new WetMaterial());
   // One mesh per tile, from its own T × T quads plus a ring of one quad around them, so the normals along its edges
   // are the same as in the neighbouring tile's.
   const T = BLOCK * TILE_BLOCKS;
@@ -389,8 +389,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const r = rng(23);
   for (const k of kinds) {
     const n = Math.floor(stage.length / k.every) * 2;
-    // Tufts as the meadows' and the forest floor's: not a toon material, or the outline pass would ink every blade black.
-    const ground = () => (k.mossy ? stoned(new THREE.MeshToonNodeMaterial({ color: k.color }), (autumn ? AUTUMN_FLOOR : FLOOR).moss) : sceneryGround(stage, { color: k.color }));
+    // Tufts as the meadows' and the forest floor's.
+    const ground = () => (k.mossy ? stoned(new THREE.MeshToonNodeMaterial({ color: k.color }), (autumn ? AUTUMN_FLOOR : FLOOR).moss) : new THREE.MeshToonMaterial({ color: k.color }));
     const inst = new THREE.InstancedMesh(k.geo, k.cards ? cardMaterial() : k.tufts ? new THREE.MeshLambertMaterial({ color: k.color, vertexColors: true }) : ground(), n);
     let ki = 0;
     for (let s = 0; s < stage.length && ki < n - 1; s += k.every) {
@@ -540,7 +540,7 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean): THREE.Inst
       }
     }
   }
-  // As the meadows' tufts: not a toon material, or the outline pass would ink every leaf black.
+  // As the meadows' tufts.
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   return lists.flatMap((list, kind) => {
     if (!list.length) return [];
@@ -663,7 +663,7 @@ function buildMeadows(stage: Stage, keep: (s: number) => boolean): THREE.Instanc
     }
   }
   if (!tufts.length) return [];
-  // Not a toon material: the outline pass would ink every blade black. With the normals up it shades evenly anyway.
+  // With the normals up it shades evenly.
   const inst = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), tufts.length);
   tufts.forEach((t, i) => {
     inst.setMatrixAt(i, t.m);
@@ -1852,14 +1852,8 @@ export const WET_DARK = 0.68;
 const SLUSH = new THREE.Color(0x8f8a80);
 const SLUSH_DARK = 0.88;
 
-/** Hides a toon material from the outline pass, which goes by these flags: it would ink every lump and fold in the snow. */
-export const withoutOutline = <T extends THREE.MeshToonNodeMaterial>(m: T): T => Object.assign(m, { isMeshToonNodeMaterial: false, isMeshToonMaterial: false });
-
-/** The ground beyond the corridor and what lies beside the road: shaded like the corridor's ground, and like it not outlined in winter. */
-const sceneryGround = (stage: Stage, params: THREE.MeshToonMaterialParameters) => (stage.def.winter ? withoutOutline(new THREE.MeshToonNodeMaterial(params)) : new THREE.MeshToonMaterial(params));
-
-/** The ground itself beyond the corridor: as sceneryGround, with the forest floor's detail in summer. */
-const forestFloor = (stage: Stage, params: THREE.MeshToonMaterialParameters) => (!stage.def.winter ? floored(new THREE.MeshToonNodeMaterial(params)) : sceneryGround(stage, params));
+/** The ground itself beyond the corridor: shaded like the corridor's ground, with the forest floor's detail in summer. */
+const forestFloor = (stage: Stage, params: THREE.MeshToonMaterialParameters) => (stage.def.winter ? new THREE.MeshToonMaterial(params) : floored(new THREE.MeshToonNodeMaterial(params)));
 
 /**
  * Which way the rings that drops raise in standing water lean its surface at `p`, along x and z: in every cell of the
@@ -1884,9 +1878,8 @@ const rainRings = (p: THREE.Node<'vec2'>): THREE.Node<'vec2'> => {
  * angles and pools with hard edges where the `wet` attribute plus a noise passes a threshold.
  */
 class WetMaterial extends THREE.MeshToonNodeMaterial {
-  constructor(outlined = true) {
+  constructor() {
     super({ vertexColors: true });
-    if (!outlined) withoutOutline(this);
   }
 
   protected water(): THREE.Node<'float'> {
@@ -2122,7 +2115,7 @@ class GroundLighting extends THREE.LightingModel {
  */
 class PavedMaterial extends WetMaterial {
   constructor() {
-    super(false);
+    super();
     const xz = positionWorld.xz;
     // Ragged where the gravel thins out into the ground.
     const q = xz.add(attribute('loose', 'float').mul(13.1));
@@ -2157,7 +2150,7 @@ class FineEdgeMaterial extends WetMaterial {
     private readonly reach: number,
     private readonly frayed = false,
   ) {
-    super(!winter);
+    super();
     if (!frayed) return;
     const q = positionWorld.xz;
     this.alphaTestNode = float(0.5);

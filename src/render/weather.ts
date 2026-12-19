@@ -152,7 +152,7 @@ export class Precipitation {
       ownStreak.assign(1);
       return materialColor;
     })();
-    // Without a toon material the particles avoid the cel-shading outlines. The instance matrices stay identity.
+    // The instance matrices stay identity.
     this.mesh = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(geo(), material, count);
     this.mesh.frustumCulled = false;
   }

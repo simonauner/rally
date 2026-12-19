@@ -93,8 +93,7 @@ export class TyreMarks {
     geometry.setAttribute('uv', new THREE.BufferAttribute(across, 2)).setAttribute('normal', new THREE.BufferAttribute(up, 3));
     geometry.setIndex(index);
     const material = new THREE.MeshToonNodeMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    // The outline pass draws a hull round every toon material, which would frame each stretch.
-    Object.assign(material, { isMeshToonMaterial: false, isMeshToonNodeMaterial: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const ink = attribute('ink', 'vec4');
     const span = attribute('span', 'vec2');
     const off = uv().x.mul(2).sub(1).abs();

@@ -14,8 +14,6 @@ interface LightPreset {
   /** Sun position relative to the car; a low sun gives long shadows. */
   sunOffset: [number, number, number];
   headlights: boolean;
-  /** Cel-shading outline colour; must be darker than the scene, or it shows as light lines. */
-  outline: number;
   /** Bloom strength around the lamps' lenses; only the dark makes them glow out into the picture. */
   bloom: number;
   /** The whole picture's colour cast and saturation (1 = unchanged), so each time of day has one mood. */
@@ -31,11 +29,11 @@ interface LightPreset {
  * light comes in between the trunks, and a cooler, weaker sky to light the shade; the rest are darker with a lower sun.
  */
 export const LIGHTS: Record<Light, LightPreset> = {
-  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xc8d8f2, 0x6c6a54, 0.95], sun: [0xffdcaa, 2.5], sunOffset: [58, 30, -35], headlights: false, outline: 0x1c1c24, bloom: 0, grade: [1.03, 1, 0.95, 0.9], sunward: [0xfff0d8, 0.5], rays: 0.5 },
-  dawn: { sky: 0xe8c3a8, fog: [80, 380], hemi: [0xd8ced2, 0x625050, 0.9], sun: [0xffb47a, 1.7], sunOffset: [70, 16, 40], headlights: true, outline: 0x1c1c24, bloom: 0.4, grade: [1.15, 1, 0.78, 1.1], sunward: [0xffc890, 0.5], rays: 0.2 },
+  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xc8d8f2, 0x6c6a54, 0.95], sun: [0xffdcaa, 2.5], sunOffset: [58, 30, -35], headlights: false, bloom: 0, grade: [1.03, 1, 0.95, 0.9], sunward: [0xfff0d8, 0.5], rays: 0.5 },
+  dawn: { sky: 0xe8c3a8, fog: [80, 380], hemi: [0xd8ced2, 0x625050, 0.9], sun: [0xffb47a, 1.7], sunOffset: [70, 16, 40], headlights: true, bloom: 0.4, grade: [1.15, 1, 0.78, 1.1], sunward: [0xffc890, 0.5], rays: 0.2 },
   // The sun a few degrees up: its own light is orange, never pink, and what it doesn't reach is lit by a blue-grey sky.
-  dusk: { sky: 0x66708c, fog: [50, 260], hemi: [0x8490b4, 0x3a322e, 0.4], sun: [0xffa654, 1], sunOffset: [-70, 10, 30], headlights: true, outline: 0x101018, bloom: 0.7, grade: [1.02, 0.97, 0.98, 0.95], sunward: [0xf09a58, 0.85], rays: 0.3 },
-  night: { sky: 0x020306, fog: [20, 140], hemi: [0x34406c, 0x0c0c14, 0.008], sun: [0x9fb3ff, 0.01], sunOffset: [30, 60, 40], headlights: true, outline: 0x000000, bloom: 1, grade: [0.9, 0.96, 1.1, 0.75], sunward: [0x020306, 0], rays: 0 },
+  dusk: { sky: 0x66708c, fog: [50, 260], hemi: [0x8490b4, 0x3a322e, 0.4], sun: [0xffa654, 1], sunOffset: [-70, 10, 30], headlights: true, bloom: 0.7, grade: [1.02, 0.97, 0.98, 0.95], sunward: [0xf09a58, 0.85], rays: 0.3 },
+  night: { sky: 0x020306, fog: [20, 140], hemi: [0x34406c, 0x0c0c14, 0.008], sun: [0x9fb3ff, 0.01], sunOffset: [30, 60, 40], headlights: true, bloom: 1, grade: [0.9, 0.96, 1.1, 0.75], sunward: [0x020306, 0], rays: 0 },
 };
 
 /** Unlit lines on the car (shut lines) dim with the ambient light, or they glow at night. 1 = day. */

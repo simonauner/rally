@@ -51,8 +51,6 @@ export class Sparks {
     geometry.instanceCount = MAX;
     // Black, so all of its colour is its own light. Fog would be added as light of its own.
     const material = new THREE.MeshToonNodeMaterial({ color: 0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
-    // The outline pass draws a hull round every toon material, which would frame each spark.
-    Object.assign(material, { isMeshToonMaterial: false, isMeshToonNodeMaterial: false });
     const start = attribute('start', 'vec3');
     const velocity = attribute('velocity', 'vec3');
     const born = attribute('born', 'vec2');

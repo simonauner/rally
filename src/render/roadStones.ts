@@ -3,7 +3,7 @@ import { color, mix } from 'three/tsl';
 import { rng } from '../physics/rng';
 import type { Stage } from '../physics/stage';
 import { lite } from '../quality';
-import { TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle, WET_DARK, withoutOutline } from './stage';
+import { TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle, WET_DARK } from './stage';
 import { stone, stoned } from './stones';
 import { COLORS } from './terrain';
 import { wetness } from './weather';
@@ -76,7 +76,7 @@ export class RoadStones {
     this.matrices = Float32Array.from(matrices);
     this.colors = Float32Array.from(colors);
     this.firstAt = firstAt;
-    const material = withoutOutline(new THREE.MeshToonNodeMaterial());
+    const material = new THREE.MeshToonNodeMaterial();
     // As the road under them: darker when soaked (WetMaterial).
     material.colorNode = color(COLORS.gravel!).mul(mix(1, WET_DARK, wetness));
     stoned(material);

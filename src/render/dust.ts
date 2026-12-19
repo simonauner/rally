@@ -137,8 +137,6 @@ function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false, clear
   steps.magFilter = steps.minFilter = THREE.NearestFilter;
   steps.needsUpdate = true;
   const material = new THREE.MeshToonNodeMaterial({ color: 0xffffff, gradientMap: steps });
-  // The outline pass draws a hull round every toon material, which would show the whole ball round an eroded puff.
-  Object.assign(material, { isMeshToonMaterial: false, isMeshToonNodeMaterial: false });
   const puff = instancedDynamicBufferAttribute(data, 'vec4') as THREE.Node<'vec4'>;
   const t = puff.x;
   const seed = puff.y.mul(97);

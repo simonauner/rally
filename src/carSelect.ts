@@ -670,8 +670,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       menu.removeEventListener('pointerdown', down);
       menu.removeEventListener('pointermove', move);
       menu.removeEventListener('pointerup', up);
-      // The pipeline frees only its own material: the passes' render targets, and the listeners the outline pass hangs on
-      // every material it outlines (which would keep it alive with them), go with their own dispose.
+      // The pipeline frees only its own material: the passes' render targets go with their own dispose.
       pipeline.dispose();
       scenePass.dispose();
       glow.dispose();

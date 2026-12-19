@@ -7,8 +7,7 @@ import { bumped } from './lighting';
 import { towards } from './trees';
 
 /**
- * The stone of this radius: a rounded lump with a few faces broken flat, smooth between them, in
- * place of the cel look's twelve-sided block.
+ * The stone of this radius: a rounded lump with a few faces broken flat, smooth between them.
  */
 export function stone(radius: number, seed: number): THREE.BufferGeometry {
   const r = rng(seed);
