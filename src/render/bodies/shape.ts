@@ -35,12 +35,18 @@ export interface BodyShape {
    * number and on the rear fender between the door and the rear arch, in place of the field behind the door number.
    */
   stripTop?: number;
+  /** Where the rear fender's sponsors over the arch begin at the rear (z), for a tail that curves in early (the side decals reach only where the body is 0.7 m out); without it 0.22 ahead of the tail. */
+  rearFenderSponsorZ?: number;
   /** Where the low sponsors behind the rear wheel arch begin at the rear (z), for a bumper that wraps far round the corner; without it 0.26 ahead of the tail. */
   lowRearSponsorZ?: number;
+  /** Where those low sponsors begin at the bottom (y), for a bumper whose lower lip is plastic; without it 0.1 above the body's bottom. */
+  lowRearSponsorY?: number;
   /** The field that the sponsors ahead of the door number take the place of: low behind the rear wheel arch; without it the boot lid. */
   numberFrontFor?: 'lowRear';
   /** A thin moulding level along the side (y from, to): a side field across it keeps to the larger part, above or under it. */
   moulding?: Range;
+  /** Parts on the side (z from, to; y from, to), such as a door handle or a mirror low on the door: a side field across one keeps to the larger part, above or under it. */
+  clearOf?: { z: Range; y: Range }[];
   /** With a strip, the doors' paint under it (y from, to), where a row of sponsors runs along the door. */
   underStrip?: Range;
   /** The side start numbers' lower and upper edge (y), for a car with a strip that would cover their foot; without it they reach from 0.38 to 0.04 under the belt. */
@@ -58,6 +64,10 @@ export interface BodyShape {
   rearBumper?: { y: Range; halfX: number };
   /** The boot lid's top lies under a wing, which carries no decals: no sponsor goes on it. */
   lidUnderWing?: boolean;
+  /** Where the hood's sponsors behind the number (or the intake) begin (z), for a cowl that reaches far onto the hood; without it 0.08 ahead of the windscreen (0.18 behind the middle between it and the intake). */
+  hoodSponsorZ?: number;
+  /** Half the width of the hood's sponsors in front of the number, for a hood with lamps on its front corners; without it 0.14 inside the body's side. */
+  hoodFrontHalfX?: number;
   /** A raised air intake on the hood covers z from, to; the start number and sponsors are drawn outside it. */
   hoodScoopZ?: Range;
   /** The car's trim, for a model shared by several cars: it gets the model's parts named '<part>@<trim>', the others don't. */

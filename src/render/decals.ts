@@ -146,12 +146,14 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   const sideArea = (z0: number, z1: number, y0: number, y1: number, plate = false): Area => {
     const m = b.moulding;
     if (m && !plate && y0 < m[1] && y1 > m[0]) [y0, y1] = m[0] - y0 >= y1 - m[1] ? [y0, m[0] - 0.01] : [m[1] + 0.01, y1];
+    for (const { z, y } of plate ? [] : (b.clearOf ?? []))
+      if (z0 < z[1] && z1 > z[0] && y0 < y[1] && y1 > y[0]) [y0, y1] = y[0] - y0 >= y1 - y[1] ? [y0, y[0] - 0.01] : [y[1] + 0.01, y1];
     const z = (z0 + z1) / 2;
     const top = M + (belt - y1) * S;
     return { at: [[M + (nose - z) * S, top], [M + (z - tail) * S, ROW + top]], w: z1 - z0, h: y1 - y0, rowH: 0.075 };
   };
   // The top surfaces in z: the hood has its far edge towards the windscreen, the boot lid and roof towards the front.
-  const hoodArea = (z0: number, z1: number): Area => ({ at: [[HOOD_X, TOPS + (z0 - screen[0]) * S]], w: 2 * (b.halfX - 0.14), h: z1 - z0, rowH: 0.1 });
+  const hoodArea = (z0: number, z1: number, half = b.halfX - 0.14): Area => ({ at: [[HOOD_X, TOPS + (z0 - screen[0]) * S]], w: 2 * half, h: z1 - z0, rowH: 0.1 });
   const trunkArea = (z0: number, z1: number): Area => ({ at: [[TRUNK_X, TOPS + (backlight[0] - z1) * S]], w: 2 * (b.halfX - 0.14), h: z1 - z0, rowH: 0.1 });
   const tailArea = ([y0, y1]: Range, half: number): Area => ({ at: [[TRUNK_X, TAIL_Y0 - y1 * S]], w: 2 * half, h: y1 - y0, rowH: Math.min(0.1, y1 - y0) });
   const roofHalf = b.cabinHalfX * 0.83 - 0.09;
@@ -175,8 +177,8 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   const GAP = 0.022;
   const rearArch = wheelZ[1] + archR[1] + 0.04;
   const strip = b.stripTop;
-  const hoodBack = behind ? hoodArea(0, 0) : scoop ? hoodArea((screen[0] + scoop[0]) / 2 - 0.18, (screen[0] + scoop[0]) / 2 + 0.18) : hoodArea(screen[0] + 0.08, hoodPlate - 0.21);
-  const hoodFront = hoodArea(behind ? scoop[1] + 0.02 : hoodPlate + 0.21, nose - 0.14);
+  const hoodBack = behind ? hoodArea(0, 0) : scoop ? hoodArea(b.hoodSponsorZ ?? (screen[0] + scoop[0]) / 2 - 0.18, (screen[0] + scoop[0]) / 2 + 0.18) : hoodArea(b.hoodSponsorZ ?? screen[0] + 0.08, hoodPlate - 0.21);
+  const hoodFront = hoodArea(behind ? scoop[1] + 0.02 : hoodPlate + 0.21, nose - 0.14, b.hoodFrontHalfX);
   // The front fender's field, level, or with its rows parallel under a sloping top edge: as far under the edge as the
   // arch allows, which a row tilted away from it clears higher up the car than at its own middle. On a shallow fender
   // the row is made lower to fit, down to 45 mm, rather than left out.
@@ -207,7 +209,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     ...(b.rearBumper ? [tailArea(b.rearBumper.y, b.rearBumper.halfX)] : []), // rear bumper, beside or under the number plate
     roofArea(roofZ[0] + 0.48, roofZ[1]), // roof in front of the number
     scoop ? hoodBack : hoodFront, // hood in front of the plate (with an intake: behind the intake)
-    sideArea(tail + 0.22, rearArch, archY + archR[1] + 0.04, belt - 0.03), // rear fender
+    sideArea(b.rearFenderSponsorZ ?? tail + 0.22, rearArch, archY + archR[1] + 0.04, belt - 0.03), // rear fender
     sideArea(door.z - door.w / 2, door.z + door.w / 2, strip ?? bottom + 0.2, door.y0 - 0.02), // below the door number
     ...(b.underStrip ? [sideArea(b.doorSeams.at(-1)! + 0.03, b.doorSeams[0]! - 0.03, ...b.underStrip)] : []), // along the door under the strip
     // Low on the bumpers' sides, where a rally car has its tyre and lamp makers: in front of the front wheel arch and
@@ -215,7 +217,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     sideArea(wheelZ[0] + archR[0] + 0.04, nose - 0.26, bottom + 0.1, archY + archR[0] / 2),
     front === 'lowRear'
       ? numberFront
-      : sideArea(b.lowRearSponsorZ ?? tail + 0.26, wheelZ[1] - archR[1] - 0.04, bottom + 0.1, archY + archR[1] / 2),
+      : sideArea(b.lowRearSponsorZ ?? tail + 0.26, wheelZ[1] - archR[1] - 0.04, b.lowRearSponsorY ?? bottom + 0.1, archY + archR[1] / 2),
   ];
   type Slot = { at: [number, number][]; w: number; h: number; slope?: number };
   const rows = areas.map((a): Slot[] => {

@@ -18,7 +18,11 @@ export const kaze18r: BodyShape = {
   archY: -0.19,
   archR: [0.33, 0.34],
   doorSeams: [0.47, -0.82],
+  // The mirror, low on the door's front corner (measured on the model from y = 0.324 up), and the door under it that
+  // it hides when seen from above: it stands 0.2 m out.
+  clearOf: [{ z: [0.137, 0.337], y: [0.27, 0.477] }],
   fenderSponsorZ: 1.45, // in front of it the flank turns round the nose
+  lowRearSponsorY: -0.17, // the rear bumper's lower lip is black and dark plastic from y = -0.18 down
   fenderTop: [[0.7, 0.35], [1.4, 0.232]], // the bonnet's shut line, measured on the model
   doorNumberZ: -0.17, // the middle of the door: the windscreen's base lies over the wing, ahead of it
   tailY: [0.218, 0.324], // the red lens of each lamp

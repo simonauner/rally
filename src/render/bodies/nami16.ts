@@ -25,6 +25,8 @@ export const nami16: BodyShape = {
   tailX: 0.37,
   tailOuterX: 0.49, // the red ring; the amber lens lies outside it
   bumperY: [-0.19, 0.085],
+  hoodFrontHalfX: 0.32, // between the pop-up lamps, which stand on the bonnet's corners from z = 1.44 and x = 0.35 out
+  rearFenderSponsorZ: -1.5, // the tail curves in: at the fender's height it is 0.7 m out only from here forward
   rearBumper: { y: [-0.09, 0.025], halfX: 0.45 }, // under the number plate, measured on the model
   modelUnderbody: true, // blender/nami16/cast_body.py
 };

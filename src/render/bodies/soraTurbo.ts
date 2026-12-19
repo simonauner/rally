@@ -28,5 +28,6 @@ export const soraTurbo: BodyShape = {
   tailPanel: { y: [0.15, 0.33], halfX: 0.36 }, // the boot lid's upright rear face between the tail lights
   lidUnderWing: true, // the wing's low spoiler covers it; seen from above, a sponsor lay squashed on the lid's slope under the lip
   hoodScoopZ: [0.88, 1.2], // the scoop bonded onto the bonnet
+  hoodSponsorZ: 0.86, // the black cowl under the wipers reaches z = 0.84, measured on the model
   modelUnderbody: true, // blender/soraTurbo/cast_body.py hangs it under the car
 };

@@ -13,6 +13,7 @@ export const brenner5t: BodyShape = {
   belt: 0.41,
   roof: 0.881,
   screen: [0.61, 0.01],
+  hoodSponsorZ: 0.86, // behind the black bar across the bonnet at z = 0.81-0.84, measured on the model
   backlight: [-2.18, -1.36],
   cabinHalfX: 0.77,
   archY: -0.2,

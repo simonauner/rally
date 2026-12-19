@@ -396,7 +396,8 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
   const side = abs(p.x).greaterThan(0.7).and(p.y.lessThan(b.belt));
-  const roof = p.y.greaterThan(b.roof - 0.04);
+  // The roof's top, down to where a curved roof's corners have dropped away under the outer sponsors' ends.
+  const roof = p.y.greaterThan(b.roof - 0.08);
   const painted = roofDecals(bodyDecals(color(paint), p, side, b, decals, paint), p.x, p.z, roof, b, decals, paint);
   const panelMaterial = modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), painted, undefined, { brake: stopGlow });
   // The lowest panel's bottom, set once the panels are built.
