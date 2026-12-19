@@ -174,14 +174,16 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   const hoodBack = behind ? hoodArea(0, 0) : scoop ? hoodArea((screen[0] + scoop[0]) / 2 - 0.18, (screen[0] + scoop[0]) / 2 + 0.18) : hoodArea(screen[0] + 0.08, hoodPlate - 0.21);
   const hoodFront = hoodArea(behind ? scoop[1] + 0.02 : hoodPlate + 0.21, nose - 0.14);
   // The front fender's field, level, or with its rows parallel under a sloping top edge: as far under the edge as the
-  // arch allows, which a row tilted away from it clears higher up the car than at its own middle.
+  // arch allows, which a row tilted away from it clears higher up the car than at its own middle. On a shallow fender
+  // the row is made lower to fit, down to 45 mm, rather than left out.
   const frontFender = (z0: number, z1: number): Area => {
     const low = archY + archR[0] + 0.04;
     if (!b.fenderTop) return sideArea(z0, z1, low, belt - 0.03);
     const [[za, ya], [zb, yb]] = b.fenderTop;
     const slope = (yb - ya) / (zb - za);
     const mid = (z0 + z1) / 2;
-    return { ...sideArea(z0, z1, low + slope * (mid - wheelZ[0]), Math.min(belt - 0.03, ya + slope * (mid - za) - 0.012)), slope };
+    const area = sideArea(z0, z1, low + slope * (mid - wheelZ[0]), Math.min(belt - 0.03, ya + slope * (mid - za) - 0.012));
+    return { ...area, rowH: Math.max(0.045, Math.min(area.rowH, area.h)), slope };
   };
   const areas = [
     frontFender(screen[0] + 0.06, b.fenderSponsorZ ?? nose - 0.16), // front fender
