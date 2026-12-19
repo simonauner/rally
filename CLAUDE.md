@@ -1,4 +1,4 @@
-# Simrally – notes for Claude Code
+# Rallysim – notes for Claude Code
 
 Browser game: rally simulator with a Colin McRae 2005 feel (realistic physics, forgiving assists),
 a career with money/upgrades, fictional cars and brands. See README.md for architecture and controls.

@@ -1,4 +1,4 @@
-# Simrally
+# Rallysim
 
 Browser game in early development. The goal is a rally simulator with a Colin McRae 2005 feel:
 realistic car physics, a career with money and upgrades, fictional cars and brands.
