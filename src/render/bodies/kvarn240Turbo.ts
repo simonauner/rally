@@ -18,6 +18,7 @@ export const kvarn240Turbo: BodyShape = {
   archY: -0.244,
   archR: [0.385, 0.32],
   doorSeams: [-0.44, -1.275],
+  moulding: [0.22, 0.25], // measured on the model; the door handles sit over it
   fenderTop: [[0.7, 0.362], [1.8, 0.292]], // the bonnet's shut line, measured on the model
   tailY: [0.03, 0.127],
   tailX: 0.346,

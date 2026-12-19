@@ -35,6 +35,8 @@ export interface BodyShape {
    * number and on the rear fender between the door and the rear arch, in place of the field behind the door number.
    */
   stripTop?: number;
+  /** A thin moulding level along the side (y from, to): a side field across it keeps to the larger part, above or under it. */
+  moulding?: Range;
   /** With a strip, the doors' paint under it (y from, to), where a row of sponsors runs along the door. */
   underStrip?: Range;
   /** The side start numbers' lower and upper edge (y), for a car with a strip that would cover their foot; without it they reach from 0.38 to 0.04 under the belt. */

@@ -141,7 +141,10 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   /** A field: the canvas centre (x) and top edge (y) for each place it is drawn, and its size in metres. */
   /** `slope` (dy/dz) tilts a side field's rows along the car: its `at` is then the left side's place, then the right's. */
   type Area = { at: [number, number][]; w: number; h: number; rowH: number; slope?: number };
-  const sideArea = (z0: number, z1: number, y0: number, y1: number): Area => {
+  /** A sponsor field keeps clear of a moulding; the start number does not. */
+  const sideArea = (z0: number, z1: number, y0: number, y1: number, plate = false): Area => {
+    const m = b.moulding;
+    if (m && !plate && y0 < m[1] && y1 > m[0]) [y0, y1] = m[0] - y0 >= y1 - m[1] ? [y0, m[0] - 0.01] : [m[1] + 0.01, y1];
     const z = (z0 + z1) / 2;
     const top = M + (belt - y1) * S;
     return { at: [[M + (nose - z) * S, top], [M + (z - tail) * S, ROW + top]], w: z1 - z0, h: y1 - y0, rowH: 0.075 };
@@ -156,7 +159,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
 
   // Start numbers on the front doors, hood and roof.
   const door = { z: b.doorNumberZ ?? (screen[0] + b.doorSeams[0]!) / 2, y0: b.doorNumberY?.[0] ?? belt - 0.38, y1: b.doorNumberY?.[1] ?? belt - 0.04, w: 0.52 };
-  center(sideArea(door.z - door.w / 2, door.z + door.w / 2, door.y0, door.y1), (cx, cy) => plate(cx, cy, door.w, door.y1 - door.y0));
+  center(sideArea(door.z - door.w / 2, door.z + door.w / 2, door.y0, door.y1, true), (cx, cy) => plate(cx, cy, door.w, door.y1 - door.y0));
   // With a raised air intake on the hood, the number goes in front of the intake and sponsors behind it. Where the
   // intake leaves no room in front for the plate, the two swap.
   const scoop = b.hoodScoopZ;
