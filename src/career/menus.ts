@@ -1708,10 +1708,10 @@ async function beforeLeg(
       const c = await showMenu<"service" | "go" | "later" | "abort">({
         title: nextStage ? stageTitle(nextStage, def, leg) : tn(nextName),
         side: true,
+        hero: true,
+        // The garage or tent behind once it is open, else the stage's picture.
+        heroImage: room ? undefined : stageImage(nextName),
         body: nextStage ? stagePreviewHtml(nextStage, true, weather) : "",
-        // Like the pause menu: the card takes the main panel and the choices sit in a panel of their own to its right.
-        aside: `<h1>${t("Meny", "Menu")}</h1>`,
-        itemsInAside: true,
         items: [
           // Before the first stage the car is new, so no service.
           ...(leg > 0
@@ -1760,6 +1760,8 @@ async function beforeLeg(
       initial: chosen,
       subtitle: cash(formatMoney(countFrom)),
       side: true,
+      // Over the tent and the car.
+      hero: true,
       body: `${message}${damageHtml(damage)}${cost > 0 ? `<div class="prize cost"><small>${t("Att laga allt", "Repairing everything")}</small><b>${formatMoney(cost)}</b></div>` : `<div class="note-line">${t("Bilen är hel.", "The car is intact.")}</div>`}`,
       items: [
         ...(broken.length > 1

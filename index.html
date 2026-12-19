@@ -159,6 +159,8 @@
       @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } }
       #garage-lights { position: fixed; left: 12px; top: 12px; z-index: 2001; display: flex; gap: 2px; padding: 4px; border-radius: 22px; background: #000000d9; }
       /* The comparison's panels cover the car and reach under the buttons; a stage's card and the tyres before it (tyreMenu.ts) are about the stage, not the room behind them. */
+      /* Out of a full-screen page's title, at the top right. */
+      body:has(#menu.hero) #garage-lights { left: auto; right: 12px; }
       body:has(#menu.pair) #garage-lights, body:has(#menu .stagemap) #garage-lights, body.tyres #garage-lights { display: none; }
       #garage-lights button { padding: 8px 14px; color: var(--text); font: inherit; font-weight: 700; border: none; border-radius: 18px; background: none; cursor: pointer; }
       #garage-lights button[aria-checked='true'] { color: #000; background: var(--pick); }
@@ -252,6 +254,8 @@
       #menu button.pic .note b { display: block; margin-top: 4px; }
       /* Hero (showMenu's hero, a side menu): the highlighted choice's picture over the whole screen as a film's title card, the heading in the top left, its name and words under the heading's text, its status over a thin bar in the bottom right and the choices as slim tabs in the bottom left. */
       #menu.side.hero { background: #000; }
+      /* Without a picture (the service tent) the 3D scene behind shows, darkened at the top and bottom like a picture. */
+      #menu.side.hero:not(:has(.hero-pics > i)) { background: none; }
       #menu.side.hero::before { display: none; }
       #menu.side.hero .hero-pics { position: fixed; inset: 0; pointer-events: none; }
       #menu.side.hero .hero-pics > i { position: absolute; inset: 0; background: var(--img) center / cover; opacity: 0; scale: 1.05; transition: opacity 0.5s ease-out, scale 7s ease-out; }
@@ -291,6 +295,8 @@
       #menu.side.hero .body { flex: 0 1 auto; min-height: 0; overflow: auto; }
       #menu button.tab > small { margin-left: 10px; font-size: var(--fs-xs); opacity: 0.8; }
       #menu.side.hero .body:has(table, .facts) { max-width: min(760px, 60vw); margin-top: 18px; padding: 14px 18px; font-size: var(--fs-s); background: #000b; backdrop-filter: blur(8px); }
+      /* Service's damage beside the car rather than over it. */
+      #menu.side.hero .body:has(.damage) { max-width: min(480px, 40vw); }
       #menu.side.hero .hero-info .note { margin-top: 6px; font-size: var(--fs-s); font-weight: 700; line-height: 1.6; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       #menu.side.hero .hero-detail { bottom: max(28px, 6vh); font-size: var(--fs-s); font-weight: 600; line-height: 1.7; }
       #menu.side.hero .hero-detail .bar { display: block; height: 2px; margin-top: 10px; background: #fff4; }
