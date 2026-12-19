@@ -786,10 +786,11 @@ const CAR = 'Kvarn 240 GL';
   check('language: every saved name has an English one', missing.length === 0, missing.join(', ') || `${saved.length} names`);
 }
 
-// Every part's sponsor has a logo of its own, not just its name in plain lettering.
+// Every part's sponsor and works livery's title sponsor has a logo of its own, not just its name in plain lettering.
 {
-  const missing = [...new Set(UPGRADES.map((u) => u.sponsor.name))].filter((n) => !hasLogo(n));
-  check('sponsor logos', !missing.length, missing.length ? `no logo: ${missing.join(', ')}` : 'every part sponsor has one');
+  const names = [...UPGRADES.map((u) => u.sponsor.name), ...CARS.flatMap((m) => m.livery?.().sponsor.name ?? [])];
+  const missing = [...new Set(names)].filter((n) => !hasLogo(n));
+  check('sponsor logos', !missing.length, missing.length ? `no logo: ${missing.join(', ')}` : 'every part and title sponsor has one');
 }
 
 if (failures) {

@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Stage } from '../physics/stage';
 import { skyTone } from './lighting';
-import { nameTexture, SPONSORS } from './sponsorSigns';
+import { logoTexture, SPONSORS } from './sponsorSigns';
 import { buildStage } from './stage';
 import { treeGeometry, type TreePart } from './trees';
 
@@ -77,7 +77,7 @@ function glowing(geos: THREE.BufferGeometry[], sky = false): THREE.Mesh {
 
 /** A sponsor's cloth banner facing the camera, its middle at (x, y, z). */
 function banner(sponsor: number, w: number, h: number, x: number, y: number, z: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: nameTexture(SPONSORS[sponsor]!, w, h) }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: logoTexture(SPONSORS[sponsor]!, w, h) }));
   mesh.position.set(x, FLOOR + y, z);
   mesh.receiveShadow = true;
   return mesh;
@@ -354,7 +354,7 @@ export function serviceTent(winter: boolean): Room {
         [{ name: SPONSORS[0]!.name, fg: '#b9b6ae', bg: '#f4f2ec' }, FRONT_WALL, 0, 3.7, 4.6, 0.8],
       ] as const
     ).map(([sponsor, yaw, u, v, w, h]) => {
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(u, FLOOR + v, -HX + 0.02).rotateY(yaw), new THREE.MeshLambertMaterial({ map: nameTexture(sponsor, w, h) }));
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(u, FLOOR + v, -HX + 0.02).rotateY(yaw), new THREE.MeshLambertMaterial({ map: logoTexture(sponsor, w, h) }));
       mesh.receiveShadow = true;
       return mesh;
     }),

@@ -1,7 +1,7 @@
 /**
- * The part sponsors' logos. Each is a fictional maker's mark in the manner of the real makers of that kind of part
- * (an air filter maker's red lozenge, a brake maker's drilled disc, a Swedish damper maker's gold and blue), but its
- * own name and its own emblem. A logo is drawn from x = 0 rightwards in a box 100 high and returns its width;
+ * The sponsors' logos. Each is a fictional maker's mark in the manner of the real makers of that kind of part or
+ * business (an air filter maker's red lozenge, a brake maker's drilled disc, a Swedish damper maker's gold and blue,
+ * a vermouth maker's ball and bar), but its own name and its own emblem. A logo is drawn from x = 0 rightwards in a box 100 high and returns its width;
  * `drawLogo` scales it into a decal's row.
  */
 import type { Sponsor } from '../physics/params';
@@ -559,14 +559,149 @@ const LOGOS: Record<string, Logo> = {
   },
 };
 
+/** The board sponsors (src/render/sponsorSigns.ts), four of them also the works liveries' title sponsors. */
+const BOARD_LOGOS: Record<string, Logo> = {
+  // The team — the Swedish car maker's spaced serif capitals and round emblem; a millstone. Only its own two colours,
+  // so the workshop's gables can paint it grey on white.
+  'Kvarn Motorsport': (c, { fg, bg = '#1d3f7a' }) => {
+    const o = { face: SERIF, weight: 700, sx: 1.35 };
+    const t = wordW(c, 'KVARN', 48, o);
+    const w = 130 + t + 30;
+    box(c, 0, 0, w, 100, 6, bg);
+    ring(c, 60, 50, 36, 9, fg);
+    disc(c, 60, 50, 8, fg);
+    for (let i = 0; i < 6; i++) {
+      const a = (i * TAU) / 6;
+      stroke(c, fg, 5, () => (c.moveTo(60 + 12 * Math.cos(a), 50 + 12 * Math.sin(a)), c.quadraticCurveTo(60 + 26 * Math.cos(a + 0.3), 50 + 26 * Math.sin(a + 0.3), 60 + 30 * Math.cos(a + 0.7), 50 + 30 * Math.sin(a + 0.7))));
+    }
+    word(c, 'KVARN', 130, 48, fg, { ...o, y: 40 });
+    box(c, 130, 72, t, 3, 0, fg);
+    const m = wordW(c, 'MOTORSPORT', 13, { face: BLACK });
+    word(c, 'MOTORSPORT', 130, 13, fg, { sx: t / m, y: 86 });
+    return w;
+  },
+  // A turbo maker — the eighties' "turbo" lettering, cut through by speed stripes.
+  TURBOLAGET: (c, { fg, bg = '#d0141c' }) => {
+    const o = { slant: 0.3, sx: 1.1 };
+    const t = wordW(c, 'TURBOLAGET', 60, o);
+    const w = 30 + t + 30;
+    box(c, 0, 0, w, 100, 4, bg);
+    word(c, 'TURBOLAGET', 30, 60, fg, o);
+    for (const y of [56, 67]) box(c, 0, y, w, 5, 0, bg);
+    for (const y of [88, 94]) box(c, 30, y, t, 3, 0, '#f2d22e');
+    return w;
+  },
+  // A car dealer — the dealers' red serif names on cream; a sprig of heather.
+  'Ljungby Bil': (c, { fg, bg = '#f2f2ee' }) => {
+    const o = { face: SERIF, weight: 700 };
+    const t = wordW(c, 'Ljungby', 56, o);
+    const b = wordW(c, 'BIL', 34);
+    const w = 120 + t + 18 + b + 28 + 26;
+    box(c, 0, 0, w, 100, 6, bg);
+    box(c, 14, 10, 90, 80, 14, fg);
+    line(c, bg, 5, [36, 84, 58, 50, 78, 18]);
+    for (let i = 0; i < 6; i++) {
+      const [x, y] = [56 + i * 3.6, 54 - i * 6.4];
+      for (const d of [-1, 1]) disc(c, x + d * (13 - i), y + 4, 5 - i * 0.4, bg);
+    }
+    const x = word(c, 'Ljungby', 120, 56, fg, o) + 18;
+    box(c, x, 24, b + 28, 52, 6, fg);
+    word(c, 'BIL', x + 14, 34, bg);
+    return w;
+  },
+  // A car maker's sport arm — the French maker's beast in a shield and its tricolour; a raven.
+  'Corbeau Sport': (c, { fg, bg = '#1d3f7a' }) => {
+    const t = wordW(c, 'CORBEAU', 44, { sx: 1.2 });
+    const w = 120 + t + 30;
+    box(c, 0, 0, w, 100, 6, bg);
+    fill(c, fg, () => (pts(c, [16, 8, 92, 8, 92, 50]), c.quadraticCurveTo(92, 82, 54, 96), c.quadraticCurveTo(16, 82, 16, 50), c.closePath()));
+    // The raven's head in profile, its beak to the left, on a ruff of feathers.
+    disc(c, 60, 40, 18, bg);
+    poly(c, bg, [46, 32, 18, 44, 46, 50]);
+    poly(c, bg, [44, 52, 78, 50, 84, 86, 70, 78, 62, 88, 54, 78, 40, 86]);
+    disc(c, 62, 36, 4, fg);
+    word(c, 'CORBEAU', 120, 44, fg, { sx: 1.2, y: 38 });
+    const x = 120;
+    for (const [i, col] of ['#1d5fa8', '#ffffff', '#d0141c'].entries()) box(c, x + i * 22, 70, 20, 14, 0, col);
+    word(c, 'SPORT', x + 76, 18, fg, { slant: SL, y: 77 });
+    return w;
+  },
+  // A battery maker — the clean geometric capitals of new energy; a bolt in a ring.
+  NORDVOLT: (c, { fg, bg = '#1d3f7a' }) =>
+    badge(c, rounded(8), bg, (c) => {
+      ring(c, 50, 50, 38, 6, fg);
+      poly(c, '#f2d22e', [56, 12, 28, 56, 48, 56, 42, 88, 72, 42, 52, 42]);
+    }, 'NORDVOLT', 46, fg, { face: GEO, weight: 700, sx: 1.2 }),
+  // An oil company — the Nordic fuel chains' blue sign with a red band; a drop under the pole star.
+  Nordolja: (c, { fg, bg = '#1b2f6e' }) => {
+    const w = badge(c, rounded(10), bg, (c) => {
+      fill(c, '#d0141c', () => (c.moveTo(50, 22), c.quadraticCurveTo(26, 56, 26, 66), c.arc(50, 66, 24, Math.PI, 0, true), c.quadraticCurveTo(74, 56, 50, 22)));
+      poly(c, fg, [50, 2, 54, 12, 64, 14, 54, 17, 50, 28, 46, 17, 36, 14, 46, 12]);
+    }, 'Nordolja', 52, fg, { slant: SL });
+    box(c, 120, 82, w - 146, 6, 3, '#d0141c');
+    return w;
+  },
+  // A gas supplier — the Swedish industrial-gas maker's blue; a fir tree with a flame for its top.
+  SKOGSGAS: (c, { fg, bg = '#1d5fa8' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      for (const [y, hw] of [[46, 22], [64, 30], [82, 38]]) poly(c, fg, [50, y - 26, 50 + hw, y, 50 - hw, y]);
+      box(c, 45, 82, 10, 12, 0, fg);
+      fill(c, '#f2a21b', () => (c.moveTo(50, 2), c.quadraticCurveTo(62, 14, 56, 24), c.lineTo(44, 24), c.quadraticCurveTo(40, 12, 50, 2)));
+    }, 'SKOGSGAS', 50, fg, { sx: 1.1 }),
+  // A Japanese oil — the British oil maker's green and red on white; a star (hoshi) over a red sweep.
+  'HOSHI OIL': (c, { fg, bg = '#ffffff' }) => {
+    const star: number[] = [];
+    for (let i = 0; i < 10; i++) star.push(50 + (i % 2 ? 16 : 40) * Math.sin((i * TAU) / 10), 46 - (i % 2 ? 16 : 40) * Math.cos((i * TAU) / 10));
+    const w = badge(c, rounded(10), bg, (c) => {
+      poly(c, fg, star);
+      stroke(c, '#e0202a', 8, () => (c.moveTo(6, 90), c.quadraticCurveTo(50, 70, 96, 84)));
+    }, 'HOSHI', 50, fg, { slant: SL, y: 38 });
+    word(c, 'OIL', w - 26 - wordW(c, 'OIL', 20, { slant: SL }), 20, '#e0202a', { slant: SL, y: 82 });
+    return w;
+  },
+  // An Italian aperitivo — the vermouth maker's red ball and the navy bar that carries its name.
+  ROSSETTO: (c, { fg, bg = '#ffffff' }) => {
+    const t = wordW(c, 'ROSSETTO', 34, { sx: 1.25 });
+    const w = 50 + t + 60;
+    box(c, 0, 0, w, 100, 6, bg);
+    disc(c, 54, 50, 44, '#d8262f');
+    box(c, 30, 32, w - 44, 36, [0, 18, 18, 0], fg);
+    word(c, 'ROSSETTO', 50, 34, bg, { sx: 1.25 });
+    box(c, 30, 74, w - 44, 4, 2, '#3fa6dc');
+    return w;
+  },
+  // A German mine — the German makers' plain sans on red; the miners' crossed hammer and pick.
+  Bergwerk: (c, { fg, bg = '#d0141c' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      for (const d of [1, -1]) {
+        c.save();
+        c.translate(50, 50);
+        c.rotate((d * Math.PI) / 4);
+        box(c, -4, -34, 8, 76, 2, fg);
+        box(c, -20, -42, 40, 16, d > 0 ? 3 : [3, 3, 10, 10], fg);
+        c.restore();
+      }
+    }, 'Bergwerk', 54, fg, { face: GEO, weight: 700 }),
+  // A fuel star — the American oil company's star in a circle, here blue on gold.
+  STJÄRNAN: (c, { fg, bg = '#f0c419' }) => {
+    const star: number[] = [];
+    for (let i = 0; i < 10; i++) star.push(50 + (i % 2 ? 14 : 34) * Math.sin((i * TAU) / 10), 52 - (i % 2 ? 14 : 34) * Math.cos((i * TAU) / 10));
+    return badge(c, rounded(6), bg, (c) => {
+      disc(c, 50, 50, 44, fg);
+      disc(c, 50, 50, 38, '#ffffff');
+      poly(c, fg, star);
+    }, 'STJÄRNAN', 52, fg, { face: IMPACT, weight: 400, sx: 1.3, y: 54 });
+  },
+};
+
 /** Whether the sponsor has a logo of its own rather than its name in plain lettering. */
-export const hasLogo = (name: string) => name in LOGOS;
+export const hasLogo = (name: string) => name in LOGOS || name in BOARD_LOGOS;
 
 let probe: C | undefined;
 
 /** The sponsor's logo centred on (0, 0) of `c`, as large as fits in w × h pixels without stretching. */
 export function drawLogo(c: C, sp: Sponsor, w: number, h: number) {
-  const logo = LOGOS[sp.name] ?? plain;
+  const logo = LOGOS[sp.name] ?? BOARD_LOGOS[sp.name] ?? plain;
   if (!probe) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1;

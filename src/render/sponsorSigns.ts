@@ -6,6 +6,7 @@
 import * as THREE from 'three/webgpu';
 import type { Sponsor } from '../physics/params';
 import type { Stage } from '../physics/stage';
+import { drawLogo } from './logos';
 
 /** The fictional sponsors on the boards; four of them are also the works liveries' title sponsors. */
 export const SPONSORS: Sponsor[] = [
@@ -59,7 +60,7 @@ export function buildSponsorSigns(stage: Stage, line: number, boards: Board[], t
     let mats = faces.get(key);
     if (!mats) {
       const plain = new THREE.MeshToonMaterial({ color: sp.bg ?? '#ffffff' });
-      const front = new THREE.MeshToonMaterial({ map: nameTexture(sp, w, h) });
+      const front = new THREE.MeshToonMaterial({ map: logoTexture(sp, w, h) });
       mats = [plain, plain, plain, plain, front, plain];
       faces.set(key, mats);
     }
@@ -118,22 +119,16 @@ export function buildSponsorSigns(stage: Stage, line: number, boards: Board[], t
   return group;
 }
 
-/** The sponsor's name centred on its colour, shrunk to fit the panel. */
-export function nameTexture(sp: Sponsor, w: number, h: number): THREE.CanvasTexture {
+/** The sponsor's logo centred on its colour, shrunk to fit the panel. */
+export function logoTexture(sp: Sponsor, w: number, h: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * PX_PER_M);
   canvas.height = Math.round(h * PX_PER_M);
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = sp.bg ?? '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = sp.fg;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const size = canvas.height * 0.55;
-  ctx.font = `italic bold ${size}px sans-serif`;
-  const fit = Math.min(1, (canvas.width * 0.9) / ctx.measureText(sp.name).width);
-  ctx.font = `italic bold ${size * fit}px sans-serif`;
-  ctx.fillText(sp.name, canvas.width / 2, canvas.height / 2);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  if (sp.name) drawLogo(ctx, sp, canvas.width * 0.9, canvas.height * 0.8);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
