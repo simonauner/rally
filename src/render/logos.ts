@@ -775,8 +775,94 @@ const BOARD_LOGOS: Record<string, Logo> = {
   },
 };
 
+/**
+ * A works team's sign: its emblem (drawn in a 100 × 100 box) and the maker's name over the team's word, spread as wide.
+ * Only the team's two colours, so the service tent's gables can paint it grey on white.
+ */
+function team(c: C, { fg, bg = '#ffffff' }: Sponsor, emblem: () => void, name: string, sub: string, o: Word = {}) {
+  const t = wordW(c, name, 46, o);
+  const w = 124 + t + 30;
+  box(c, 0, 0, w, 100, 6, bg);
+  inset(c, 10, 0, 1, emblem);
+  word(c, name, 124, 46, fg, { ...o, y: 38 });
+  const sx = Math.min(1.8, (t - (o.slant ?? 0) * 16) / wordW(c, sub, 16));
+  word(c, sub, 124, 16, fg, { slant: o.slant, sx, y: 80 });
+  return w;
+}
+
+/** The works teams whose name the service tent carries (src/render/workshop.ts), besides Kvarn's, Ljungby's and Corbeau's. */
+const TEAM_LOGOS: Record<string, Logo> = {
+  // The American maker's oval round its name; here round a serif H.
+  'Henry Motorsport': (c, sp) =>
+    team(c, sp, () => {
+      stroke(c, sp.fg, 6, () => c.ellipse(50, 50, 44, 30, 0, 0, TAU));
+      word(c, 'H', 50 - wordW(c, 'H', 34, { face: SERIF, weight: 700, slant: SL }) / 2, 34, sp.fg, { face: SERIF, weight: 700, slant: SL });
+    }, 'HENRY', 'MOTORSPORT', { face: SERIF, weight: 700, slant: SL, sx: 1.1 }),
+  // The Japanese maker's blue and gold; the sky (sora), a crescent moon and a star.
+  'Sora World Rally Team': (c, sp) =>
+    team(c, sp, () => {
+      fill(c, sp.fg, () => (c.arc(44, 50, 40, 0, TAU), c.moveTo(94, 38), c.arc(62, 38, 32, 0, TAU, true)));
+      const star: number[] = [];
+      for (let i = 0; i < 8; i++) star.push(82 + (i % 2 ? 4 : 14) * Math.sin((i * TAU) / 8), 76 - (i % 2 ? 4 : 14) * Math.cos((i * TAU) / 8));
+      poly(c, sp.fg, star);
+    }, 'SORA', 'WORLD RALLY TEAM', { face: GEO, weight: 700, sx: 1.3 }),
+  // The Japanese maker's European works team; its star (hoshi) in a ring.
+  'Hoshi Team Europe': (c, sp) =>
+    team(c, sp, () => {
+      ring(c, 50, 50, 40, 7, sp.fg);
+      const star: number[] = [];
+      for (let i = 0; i < 10; i++) star.push(50 + (i % 2 ? 11 : 28) * Math.sin((i * TAU) / 10), 53 - (i % 2 ? 11 : 28) * Math.cos((i * TAU) / 10));
+      poly(c, sp.fg, star);
+    }, 'HOSHI', 'TEAM EUROPE', { slant: SL }),
+  // The Italian maker's racing department; a fox's (volpe) head for its emblem.
+  'Volpe Squadra Corse': (c, sp) =>
+    team(c, sp, () => {
+      poly(c, sp.fg, [12, 10, 38, 32, 62, 32, 88, 10, 84, 50, 50, 92, 16, 50]);
+      for (const d of [-1, 1]) oval(c, 50 + d * 16, 52, 7, 3.5, d * 0.5, sp.bg!);
+      poly(c, sp.bg!, [26, 22, 36, 34, 24, 40]);
+      poly(c, sp.bg!, [74, 22, 64, 34, 76, 40]);
+    }, 'VOLPE', 'SQUADRA CORSE', { face: SERIF, weight: 700, sx: 1.2 }),
+  // The German maker's racing arm in silver and black; the mountain pass it is named after.
+  'Brenner Rennsport': (c, sp) =>
+    team(c, sp, () => {
+      poly(c, sp.fg, [4, 86, 34, 30, 48, 54, 66, 18, 96, 86]);
+    }, 'BRENNER', 'RENNSPORT', { face: GEO, weight: 700, sx: 1.1 }),
+  // The Japanese maker's rally arm, red on black; a storm (arashi) as the thunder drum's three commas.
+  'Arashi Rally Team': (c, sp) =>
+    team(c, sp, () => {
+      for (let i = 0; i < 3; i++) {
+        const a = (i * TAU) / 3;
+        disc(c, 50 + 18 * Math.cos(a), 50 + 18 * Math.sin(a), 15, sp.fg);
+        const tail: number[] = [];
+        for (let k = 0; k <= 16; k++) tail.push(50 + 33 * Math.cos(a + (k / 16) * 2), 50 + 33 * Math.sin(a + (k / 16) * 2));
+        for (let k = 16; k >= 0; k--) {
+          const r = 33 - 30 * (1 - k / 16) ** 1.2;
+          tail.push(50 + r * Math.cos(a + (k / 16) * 2), 50 + r * Math.sin(a + (k / 16) * 2));
+        }
+        poly(c, sp.fg, tail);
+      }
+    }, 'ARASHI', 'RALLY TEAM', { slant: SL, sx: 1.1 }),
+  // The Japanese maker's racing tuner, red on white; the wind (kaze) in three curling lines.
+  'Kaze Racing': (c, sp) =>
+    team(c, sp, () => {
+      for (const [y, l] of [[30, 70], [50, 84], [70, 60]] as const)
+        stroke(c, sp.fg, 8, () => (c.moveTo(8, y), c.lineTo(l - 10, y), c.arc(l - 10, y - 9, 9, Math.PI / 2, -Math.PI / 2 - 0.6, true)));
+    }, 'KAZE', 'RACING', { slant: SL, sx: 1.2 }),
+  // The German maker's motorsport arm; its stripes, here in its one colour.
+  'Bayern Motorsport': (c, sp) =>
+    team(c, sp, () => {
+      for (const x of [16, 38, 60]) poly(c, sp.fg, [x + 16, 12, x + 32, 12, x + 16, 88, x, 88]);
+    }, 'BAYERN', 'MOTORSPORT', { face: GEO, weight: 700, sx: 1.15 }),
+  // The Japanese maker's rally team; a wave (nami) breaking in a ring.
+  'Nami Rally Team': (c, sp) =>
+    team(c, sp, () => {
+      ring(c, 50, 50, 40, 6, sp.fg);
+      fill(c, sp.fg, () => (c.moveTo(14, 66), c.quadraticCurveTo(40, 64, 52, 40), c.quadraticCurveTo(64, 22, 80, 34), c.quadraticCurveTo(64, 34, 62, 50), c.quadraticCurveTo(68, 66, 86, 66), c.arc(50, 50, 40, 0.42, Math.PI - 0.42)));
+    }, 'NAMI', 'RALLY TEAM', { face: GEO, weight: 700, sx: 1.3 }),
+};
+
 /** Whether the sponsor has a logo of its own rather than its name in plain lettering. */
-export const hasLogo = (name: string) => name in LOGOS || name in BOARD_LOGOS;
+export const hasLogo = (name: string) => name in LOGOS || name in BOARD_LOGOS || name in TEAM_LOGOS;
 
 let probe: C | undefined;
 
@@ -785,7 +871,7 @@ let probe: C | undefined;
  * stacked form where that comes out clearly larger, as on a poster.
  */
 export function drawLogo(c: C, sp: Sponsor, w: number, h: number, stack = false) {
-  const logo = LOGOS[sp.name] ?? BOARD_LOGOS[sp.name] ?? plain;
+  const logo = LOGOS[sp.name] ?? BOARD_LOGOS[sp.name] ?? TEAM_LOGOS[sp.name] ?? plain;
   if (!probe) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1;
