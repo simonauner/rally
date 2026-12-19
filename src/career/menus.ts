@@ -1309,13 +1309,12 @@ async function pickTier(def: ChampionshipDef, pick: Pick): Promise<Tier | null> 
       items: [
         ...TIERS.map((k) => ({
           label: tierLabel(k),
-          note: `${tierInfo(k)}<br>${carsOf(k).join(", ")}`,
-          detail: !open(k)
-            ? unlockHint(career, def, k)
-            : [
-                `${t("Vinst", "Win")} ${formatMoney(championshipMedals(def, k, settings.difficulty, hasWon(career, def, k, settings.difficulty))[0]!.prize)} ${difficultyTrophies(career, def, k)}`,
-                owned(k) ? `${t("Dina bilar i klassen", "Your cars in the class")}: ${owned(k)}` : t("Ingen bil i klassen: köp en först", "No car in the class: buy one first"),
-              ].join("<br>"),
+          note: `${tierInfo(k)}<br>${carsOf(k).join(", ")}${
+            open(k)
+              ? `<div class="prize"><span>${t("Vinst", "Win")} ${formatMoney(championshipMedals(def, k, settings.difficulty, hasWon(career, def, k, settings.difficulty))[0]!.prize)} ${difficultyTrophies(career, def, k)}</span></div>`
+              : ""
+          }`,
+          detail: !open(k) ? unlockHint(career, def, k) : owned(k) ? undefined : t("Ingen bil i klassen: köp en först", "No car in the class: buy one first"),
           // How near a class not yet unlocked is: the wins in the class below.
           progress: tierUnlocked(career, k) ? undefined : Math.min(1, tierWins(career, (k - 1) as Tier) / TIER_WINS),
           image: classImage(k),
