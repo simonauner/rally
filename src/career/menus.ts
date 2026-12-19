@@ -874,6 +874,7 @@ async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
       title: car,
       subtitle: cash(formatMoney(career.money)),
       side: true,
+      hero: true,
       body: works ? `<div class="ahead">${t("Fabriksbyggd tävlingsbil: tävlingsdelarna är monterade från start, och de ställbara ställer du fritt. Ingen omlackering.", "Works-built rally car: its competition parts come fitted, and you set the adjustable ones freely. No repaint.")}</div>` : "",
       items: [
         ...groups.map((g) => {
@@ -922,6 +923,7 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
       initial: chosen,
       subtitle: cash(formatMoney(countFrom)),
       side: true,
+      hero: true,
       body: message,
       items: [
         ...parts.map((u) => ({
@@ -971,7 +973,7 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
 
 /** The settings of a fitted part: free to switch, and the car on the turntable is rebuilt with the new one. */
 async function adjust(model: CarModel, u: Upgrade, preview: (m: CarModel) => void): Promise<string> {
-  const name = await pickSetting(nameOf(model), u);
+  const name = await pickSetting(nameOf(model), u, { hero: true });
   if (!name) return "";
   preview(model);
   return `<div class="ahead">${tn(u.name)}: ${name}.</div>`;
@@ -1006,6 +1008,7 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
       },
       subtitle: cash(formatMoney(career.money)),
       side: true,
+      hero: true,
       body: message,
       items: [
         ...choices.map((p, i) => ({
@@ -1064,6 +1067,7 @@ async function rims(model: CarModel, preview: (m: CarModel) => void) {
       initial: chosen ?? choices.findIndex((r) => r.color === current),
       onSelect: (v) => preview(v >= 0 ? { ...model, rims: choices[v]!.color ?? undefined } : model),
       side: true,
+      hero: true,
       body: message,
       items: [
         ...choices.map((r, i) => ({
