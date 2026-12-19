@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, dot, fog, max, mix, normalView, positionLocal, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, select, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, dot, fog, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, select, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
@@ -36,7 +36,7 @@ export const LIGHTS: Record<Light, LightPreset> = {
 };
 
 /** Unlit lines on the car (shut lines) dim with the ambient light, or they glow at night. 1 = day. */
-export const ambientLevel = uniform(1);
+export const ambientLevel = uniform(1).setGroup(renderGroup);
 /**
  * The sky's colour from the light (applyLight) and then the weather (applyWeather), also for what reflects it. This and
  * the rest of the fog's uniforms are in the render group: three.js doesn't send others to objects that stand still.
@@ -72,22 +72,45 @@ function layeredFog(): THREE.Node<'float'> {
   return smoothstep(fogLayerNear, fogLayerFar, positionWorld.distance(cameraPosition).mul(share));
 }
 
+/** How much of the sky the clouds cover, 0 (a clear day's scattered clouds) to 1 (overcast); from the weather (applyWeather). Only the `?real` trial draws clouds. */
+export const cloudiness = uniform(0).setGroup(renderGroup);
+
 /** The sky's colour looking `way` (world, normalised), warmer towards a low sun: also for what mirrors it. */
 export const skyAt = (way: THREE.Node<'vec3'>) => {
   // A wide lobe round the sun, lower than it is broad, as the warm light lies along the horizon.
   const near = way.dot(sunDirection).max(0).pow(4).mul(way.y.max(0).mul(-2.5).exp());
   const sky = mix(skyTone, sunwardColor, near.mul(sunwardAmount));
-  // The trial's sky deepens upwards from the haze's colour at the horizon; the fog looks along the ground and keeps that.
-  return real ? mix(sky, sky.mul(vec3(0.4, 0.58, 0.9)), way.y.max(0).pow(0.6)) : sky;
+  // The trial's haze also glows towards the sun at any height, as lit air does.
+  return real ? sky.add(sunColor.mul(sunStrength).mul(way.dot(sunDirection).max(0).pow(4)).mul(0.16)) : sky;
 };
+
+/**
+ * The `?real` trial's sky looking `way`: the haze's colour at the horizon, deeper upwards, under drifting clouds that
+ * are lit by the day, brightest round the sun, and close into one grey cover with `cloudiness`.
+ */
+function cloudySky(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
+  const haze = skyAt(way);
+  const up = way.y.max(0);
+  const open = mix(haze, haze.mul(vec3(0.4, 0.58, 0.9)), up.pow(0.6).mul(cloudiness.oneMinus()));
+  // The clouds lie on a flat layer overhead, so they crowd together towards the horizon.
+  const over = way.xz.div(up.add(0.18)).mul(0.55).add(time.mul(0.003));
+  const puff = mx_fractal_noise_float(vec3(over, time.mul(0.002)), 5, 2.1, 0.55);
+  const cover = smoothstep(mix(0.0, -1.2, cloudiness), mix(0.5, -0.5, cloudiness), puff).mul(smoothstep(0.02, 0.2, way.y));
+  // Lit white by the day and dark at night; thick ones are darker in the middle, and all of them glow towards the sun.
+  const lit = mix(mix(haze, vec3(ambientLevel.min(1)), 0.85), haze, cloudiness).mul(smoothstep(0.2, 1.1, puff).mul(-0.28).add(1));
+  const glow = sunColor.mul(sunStrength).mul(way.dot(sunDirection).max(0).pow(8)).mul(0.5);
+  return mix(open, lit.add(glow), cover);
+}
 
 /** Draws `scene`'s sky, and the fog in the same colours, warmer towards a low sun. Call once; the light and weather set the rest. */
 export function sunwardSky(scene: THREE.Scene) {
-  const sky = skyAt;
   // The sky is drawn on a sphere round the origin, whatever the camera's place.
-  scene.backgroundNode = sky(positionLocal.normalize());
+  scene.backgroundNode = (real ? cloudySky : skyAt)(positionLocal.normalize());
   const reach = (end: 'near' | 'far') => uniform(1).setGroup(renderGroup).onRenderUpdate(({ scene: s }) => (s?.fog as THREE.Fog | null | undefined)?.[end]);
-  scene.fogNode = fog(sky(positionWorld.sub(cameraPosition).normalize()), max(rangeFogFactor(reach('near'), reach('far')), layeredFog()));
+  const ranged = rangeFogFactor(reach('near'), reach('far'));
+  // The trial's air also hazes what is near a little, more with every metre, as far as the fog reaches.
+  const hazed = real ? max(ranged, positionWorld.distance(cameraPosition).div(reach('far')).mul(-0.8).exp().oneMinus()) : ranged;
+  scene.fogNode = fog(skyAt(positionWorld.sub(cameraPosition).normalize()), max(hazed, layeredFog()));
 }
 
 /** How much a surface mirrors (Schlick): `f0` looking straight at it, nearly everything along it. */

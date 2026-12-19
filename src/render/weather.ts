@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { cos, cross, floor, instancedBufferAttribute, positionGeometry, sin, uniform, vec3 } from 'three/tsl';
 import type { FogLayer, Weather } from '../physics/weather';
 import { lite } from '../quality';
-import { fogLayerFar, fogLayerNear, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, sunwardAmount } from './lighting';
+import { cloudiness, fogLayerFar, fogLayerNear, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, sunwardAmount } from './lighting';
 import { sunDisc, sunStrength } from './sunRays';
 
 /**
@@ -55,6 +55,7 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
   sunwardAmount.value *= look.rays;
   // At night the sun is off but for a trace of moonlight.
   sunlit.value = sun.intensity < 0.1 ? 0 : look.sun;
+  cloudiness.value = look.fog ? look.grey : 0;
   if (!look.fog) return;
   const sky = (scene.background as THREE.Color).clone();
   // Same lightness, less colour: an overcast day turns grey and an overcast night stays dark.

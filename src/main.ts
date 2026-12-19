@@ -478,6 +478,9 @@ async function main() {
     choice = 'controls';
   }
   if (choice === 'test') stageDef = TEST_TRACK;
+  // ?ljus=day|dawn|dusk|night (dev server only) lights the stage as at that time, to see a change in every light.
+  const forcedLight = import.meta.env.DEV ? query.get('ljus') : null;
+  if (forcedLight && forcedLight in LIGHTS) stageDef = { ...stageDef, light: forcedLight as keyof typeof LIGHTS };
   const lightBar = !!model.make().lightBar && lightBarOn(stageDef);
   carRoom?.close();
   backdrops.forEach((b) => b.dispose());

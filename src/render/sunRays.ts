@@ -1,15 +1,18 @@
 import * as THREE from 'three/webgpu';
-import { float, int, mix, screenSize, smoothstep, step, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { float, int, mix, renderGroup, screenSize, smoothstep, step, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { radialBlur } from 'three/addons/tsl/display/radialBlur.js';
 import { lite } from '../quality';
 import { ungraded } from './lighting';
 
-/** How strongly the sun shines into the picture, from the light (applyLight) and then the weather (applyWeather). */
-export const sunStrength = uniform(0);
+/**
+ * How strongly the sun shines into the picture, from the light (applyLight) and then the weather (applyWeather). This and
+ * the sun's colour are in the render group, as the fog reads them (lighting.ts).
+ */
+export const sunStrength = uniform(0).setGroup(renderGroup);
 /** How much of the sun's disc shows (0–1), from the light (applyLight) and then the weather (applyWeather). */
 export const sunDisc = uniform(0);
 /** The sun's colour, from the light. */
-export const sunColor = uniform(new THREE.Color());
+export const sunColor = uniform(new THREE.Color()).setGroup(renderGroup);
 /** The sun's place in the picture (0–1 from the top left) and how much it shows: 0 behind the camera or far outside. */
 const sunUv = uniform(new THREE.Vector2());
 const sunShown = uniform(0);
