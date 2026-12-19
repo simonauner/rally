@@ -284,7 +284,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   // Before the leaving menu's panels are put back below: their buttons are not items of this menu.
   // Only the rows of the menu: a body may have buttons of its own (the controls list's Edit).
   // The way back beside the heading comes first in the page but stays last in the menu's order.
-  const buttons = [...el.querySelectorAll<HTMLButtonElement>('.items > button, .title-row > button')].sort((a, b) => Number(a.dataset.i) - Number(b.dataset.i));
+  const buttons = [...el.querySelectorAll<HTMLButtonElement>('.items > button, .items > .shelf-row > button, .title-row > button')].sort((a, b) => Number(a.dataset.i) - Number(b.dataset.i));
   const itemsEl = el.querySelector<HTMLElement>('.items');
   const incoming = el.querySelector<HTMLElement>('.panels');
   // Only the next menu soon after (a click or a quick fetch, e.g. the weekly leaderboard; showLoading clears it)
