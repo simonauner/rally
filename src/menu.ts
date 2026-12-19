@@ -273,7 +273,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     ${opts.itemsBelow ? items : ''}`;
   // To the side, the panels sit in a row that can slide up (see #menu.side in index.html).
   const hero = opts.hero
-    ? `<div class="hero-pics">${opts.heroImage ? `<i class="on" style="--img: url('${opts.heroImage}')"></i>` : ''}${opts.items.map((it, i) => (it.image ? `<i data-i="${i}" style="--img: url('${it.image}')"></i>` : '')).join('')}</div><div class="hero-detail"></div>`
+    ? `<div class="hero-pics">${opts.heroImage ? `<i class="on" style="--img: url('${opts.heroImage}')"></i>` : ''}${opts.items.map((it, i) => (it.image ? `<i data-i="${i}"></i>` : '')).join('')}</div><div class="hero-detail"></div>`
     : '';
   el.innerHTML = `${hero}${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
     ${opts.footer ? `<div class="corner">${opts.footer}</div>` : ''}${opts.left ?? ''}`;
@@ -365,6 +365,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       const it = opts.items[sel]!;
       // A choice with a picture shows it; without one the picture stays, with the choice's note under the text (its
       // detail is in its tab) or nothing. The way back keeps the words before it too.
+      // Only the shown picture and the ones beside it are fetched; the rest of the list's wait until the choice comes near.
+      for (const j of [sel - 1, sel, sel + 1]) el.querySelector<HTMLElement>(`.hero-pics > i[data-i="${j}"]`)?.style.setProperty('--img', `url('${opts.items[j]!.image}')`);
       if (it.image) el.querySelectorAll<HTMLElement>('.hero-pics > i').forEach((pic) => pic.classList.toggle('on', pic.dataset.i === String(sel)));
       if (it.image || it.note || it.value !== opts.cancel) {
         el.querySelector('.hero-info')!.innerHTML = it.image || it.note ? `<h2>${it.label}</h2>${it.note ? `<div class="note">${it.note}</div>` : ''}` : '';

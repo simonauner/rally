@@ -108,6 +108,14 @@ export async function stageBoardMenu(
       });
     }
   };
+  /** Fetches the pictures of the stages one step away, so a step shows its picture at once; the rest are not fetched. */
+  const warm = () => {
+    for (const d of [-1, 1]) {
+      const url = stageImage(stages[(leg + d + n) % n]!.name);
+      if (url) new Image().src = url;
+    }
+  };
+  warm();
   const step = (d: number) => {
     moveClick();
     leg = (leg + d + n) % n;
@@ -119,6 +127,7 @@ export async function stageBoardMenu(
     document.querySelector('#menu h1')!.innerHTML = titleHtml();
     document.querySelector('#menu .body')!.innerHTML = bodyHtml();
     setHeroImage(stageImage(stage().name));
+    warm();
     for (const rows of document.querySelectorAll('#menu .board-rows')) rows.innerHTML = spinner;
     fillBoard();
   };

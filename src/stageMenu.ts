@@ -79,11 +79,6 @@ export async function pickStage(
   browse?: (champ: ChampionshipDef, stages: StageDef[]) => Promise<StageDef | null>,
 ): Promise<StageDef | null> {
   const career = loadCareer().career;
-  // The stage images are fetched right away, so they show immediately when you enter a championship.
-  for (const s of STAGES) {
-    const url = stageImage(s.name);
-    if (url) new Image().src = url;
-  }
   const groups = stageGroups();
   for (;;) {
     // With the leaderboards (Enstaka lopp): a wreath on a championship with stages whose board the account leads, in any class.
