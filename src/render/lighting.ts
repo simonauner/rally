@@ -159,7 +159,8 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
   surroundingsCamera.position.copy(at);
   surroundingsCamera.updateMatrixWorld();
   // The cascades' shadow maps are drawn anew for every camera that looks, which would be the whole forest once more.
-  const cascades = (sun.shadow as unknown as { shadowNode: CSMShadowNode }).shadowNode.lights;
+  // A sun of one shadow map (the car screens') has none.
+  const cascades = (sun.shadow as unknown as { shadowNode?: CSMShadowNode }).shadowNode?.lights ?? [];
   for (const light of cascades) light.shadow!.autoUpdate = false;
   hidden.visible = false;
   const target = renderer.getRenderTarget();

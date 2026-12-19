@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { color, emissive, mrt, output } from 'three/tsl';
+import { color, emissive, mrt, output, pass } from 'three/tsl';
 import { partCosts, repairPart, type CarDamage, type RepairPart } from './career/championship';
 import { lang, locale, t, tn } from './i18n';
 import { LOCK_ICON, moveClick, showMenu } from './menu';
@@ -9,14 +9,15 @@ import type { CarModel, CarParams } from './physics/params';
 import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
-import { applyLight, graded, gradeSaturation, gradeTint, Headlights, LIGHTS } from './render/lighting';
+import { applyLight, graded, gradeSaturation, gradeTint, Headlights, LIGHTS, mirrorSurroundings } from './render/lighting';
 import { toonOutlines } from './render/outline';
+import { motionOutput, realPicture } from './render/realLook';
 import { applyWeather } from './render/weather';
 import { garageRoom, jackStands, type Room } from './render/workshop';
 import { type Backdrop, PICKER_ORBIT, PICKER_S } from './menuScene';
 import { type Light, type StageDef } from './physics/stage';
 import type { Weather } from './physics/weather';
-import { lite, SHADOW_SIZE } from './quality';
+import { lite, real, SHADOW_SIZE } from './quality';
 
 /** The light picked where no stage decides, kept for the rest of the session. */
 let garageLight: Light = 'day';
@@ -210,12 +211,13 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   const poseFull = POSE.from.distanceTo(POSE.look);
   const poseDistance = inside ? Math.min(poseFull, Math.min(inside.x, inside.z) - 0.8) : poseFull;
   const poseFov = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(POSE.fov / 2)) * poseFull) / poseDistance));
-  const outlinePass = toonOutlines(scene, camera, color(0x1c1c24));
-  const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
+  // The game's own picture (main.ts): the photographic look, or the cel shading's outlines with ?real=0.
+  const scenePass = real ? pass(scene, camera, { samples: 0 }) : toonOutlines(scene, camera, color(0x1c1c24));
+  const pipeline = new THREE.RenderPipeline(renderer, scenePass);
   // Bloom on the lamps' lenses as in the game's dark (main.ts); strength 0 while the lights are on.
-  outlinePass.setMRT(mrt({ output, emissive }));
-  const glow = bloom(outlinePass.getTextureNode('emissive'), 0, 0.5, 0);
-  const picture = outlinePass.getTextureNode('output').add(glow);
+  scenePass.setMRT(mrt({ output, emissive, ...(real && { velocity: motionOutput() }) }));
+  const glow = bloom(scenePass.getTextureNode('emissive'), 0, 0.5, 0);
+  const picture = (real ? realPicture(scenePass, camera, null, false, false) : scenePass.getTextureNode('output')).add(glow);
   // On a stage the picture takes the stage's grade, as in the game; the garage stays as it is.
   pipeline.outputNode = backdrop ? graded(picture) : picture;
   const hemi = new THREE.HemisphereLight();
@@ -232,14 +234,14 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   if (!backdrop && !inside) scene.add(turntable);
   /** The room's own lamps, lit in the dark. */
   const roomLamp = new THREE.PointLight(0xffe9c4, 0, 0, 0.8);
-  roomLamp.position.set(1, 3.4, 2);
   if (room) {
-    // The sun turns with the room, so its light comes from the same side of it.
-    scene.add(room.group.add(sun, sun.target, roomLamp));
+    // The sun and lamp turn with the room (see the frame loop), so their light comes from the same side of it. They stand
+    // in the scene itself: hung in the turning room, the photographic look's car paint went black in their light.
+    scene.add(room.group, sun, sun.target, roomLamp);
     Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, far: 40 });
   }
   /**
-   * Compiles the scene with a new car for the outline pass, which draws it with its glow layer. A plain compileAsync
+   * Compiles the scene with a new car for the scene pass, which draws it with its glow layer. A plain compileAsync
    * compiles for the screen, which only the finished picture is drawn into, so the first frame still compiled the
    * car's shaders and froze the page. It is the whole scene as the next frame draws it, as the car's lamps are lights:
    * a new car changes every lit material's shaders, the turntable's and the stage's too. compileAsync takes the target
@@ -258,8 +260,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       compileCamera.copy(camera);
       const target = renderer.getRenderTarget();
       const was = renderer.getMRT();
-      renderer.setRenderTarget(outlinePass.renderTarget);
-      renderer.setMRT(outlinePass.getMRT());
+      renderer.setRenderTarget(scenePass.renderTarget);
+      renderer.setMRT(scenePass.getMRT());
       holder.visible = false;
       scene.add(staged);
       const done = renderer.compileAsync(scene, compileCamera);
@@ -299,6 +301,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   addEventListener('resize', resize);
 
   let center = new THREE.Vector3();
+  const mirrorAt = new THREE.Vector3();
   let car: Car | null = null;
   let mesh: CarMesh | null = null;
   /** Seconds left of an ongoing repair. */
@@ -451,7 +454,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     turntable.position.set(center.x, -0.05, center.z);
     if (room) {
       room.group.position.set(center.x, 0, center.z);
-      sun.position.set(5, 10, 6);
+      sun.target.position.copy(room.group.position);
     } else {
       sun.position.set(center.x + 5, center.y + 10, center.z + 6);
       sun.target.position.copy(center);
@@ -597,11 +600,18 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       camera.lookAt(center.x, center.y - 0.1, center.z);
     }
     if (room && !inside) room.group.rotation.y = yaw;
+    if (room) {
+      room.group.updateMatrixWorld();
+      room.group.localToWorld(sun.position.set(5, 10, 6));
+      room.group.localToWorld(roomLamp.position.set(1, 3.4, 2));
+    }
     if (room?.roof) room.roof.group.visible = camera.position.y < room.roof.top;
     backdrop?.update(dt, camera.position, now / 1000);
     // A car compiling in the background leaves its target set between its steps (compile above).
     renderer.setRenderTarget(null);
     renderer.setMRT(null);
+    // The paint mirrors the room or stage it stands in, as the car does on a stage (main.ts).
+    if (real) mirrorSurroundings(renderer, scene, sun, mirrorAt.copy(center).setY(center.y + 0.6), holder);
     pipeline.render();
   });
 
@@ -632,7 +642,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       // The pipeline frees only its own material: the passes' render targets, and the listeners the outline pass hangs on
       // every material it outlines (which would keep it alive with them), go with their own dispose.
       pipeline.dispose();
-      outlinePass.dispose();
+      scenePass.dispose();
       glow.dispose();
       turntable.geometry.dispose();
       turntable.material.dispose();
