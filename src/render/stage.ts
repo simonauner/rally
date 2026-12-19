@@ -1,16 +1,17 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, BRDF_Lambert, color, diffuseColor, faceDirection, float, max, mix, mx_noise_float, normalView, normalViewGeometry, positionView, positionWorld, sin, smoothstep, step, texture, vec2, vec3, vec4, vertexColor } from 'three/tsl';
+import { abs, attribute, BRDF_Lambert, color, diffuseColor, faceDirection, float, materialColor, max, mix, mx_noise_float, normalView, normalViewGeometry, positionView, positionWorld, sin, smoothstep, step, texture, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
-import { lite } from '../quality';
+import { lite, real } from '../quality';
 import { rng } from '../physics/rng';
 import { smooth } from '../physics/world';
 import { POLE_HEIGHT, POLE_RADIUS, snapSpeed } from '../physics/barriers';
 import { poleColor } from './barriers';
 import { COLORS } from './terrain';
-import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, EDGE_SHADES, edgeLooks, leafyCrown, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
+import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, EDGE_SHADES, edgeLooks, leafClump, leafyCrown, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
 import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
+import { BIRCH_WOOD, drawnTile } from './foliage';
 import { schlick, skyTone } from './lighting';
 import { slush, sunlit, wetness } from './weather';
 
@@ -167,7 +168,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const forest = stage.def.winter ? WINTER_FOREST : stage.def.autumn ? AUTUMN_FOREST : FOREST;
   const floor = (x: number, z: number, s: number, out: THREE.Color) => (stage.def.winter ? out.setHex(forest) : floorColor(stage, floorAt(stage, x, z, s), out));
   const areaColors = stage.def.autumn ? AUTUMN_AREA : AREA;
-  const groundMat = new WetMaterial(!stage.def.winter);
+  const groundMat = real && !stage.def.winter ? floored(new WetMaterial()) : new WetMaterial(!stage.def.winter);
   // One mesh per tile, from its own T × T quads plus a ring of one quad around them, so the normals along its edges
   // are the same as in the neighbouring tile's.
   const T = BLOCK * TILE_BLOCKS;
@@ -654,8 +655,11 @@ function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: bo
   // The leaves are white and take the tree's colour per instance; the trunk and boughs keep their own.
   const lumps = [new THREE.IcosahedronGeometry(1.5, 1).scale(1, 1.35, 1).translate(0, 5.2, 0), new THREE.IcosahedronGeometry(1.0, 1).translate(0.75, 4.2, 0.2)];
   const leafy = !bare && fine && !lite;
-  const crown: TreePart[] = bare ? [{ geo: bareCrown(), color: BARE_BOUGHS, snowy: true }] : leafy ? [] : lumps.map((geo) => ({ geo, color: 0xffffff, tint: true }));
-  const parts: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.13, 0.2, 5, 6, 1, true).translate(0, 2.5, 0), color: 0xe6e1d6 }, ...crown];
+  // The trial's far crowns are two clumps of leaf cards in the lumps' places.
+  const clumps = rng(71);
+  const far: TreePart[] = real ? [leafClump(new THREE.Vector3(0, 5.2, 0), 1.9, clumps, 6), leafClump(new THREE.Vector3(0.75, 4.2, 0.2), 1.25, clumps, 4)] : lumps.map((geo) => ({ geo, color: 0xffffff, tint: true }));
+  const crown: TreePart[] = bare ? [{ geo: bareCrown(), color: BARE_BOUGHS, snowy: true }] : leafy ? [] : far;
+  const parts: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.13, 0.2, 5, 6, 1, true).translate(0, 2.5, 0), color: 0xe6e1d6, card: BIRCH_WOOD }, ...crown];
   const broadleaf = new THREE.InstancedMesh(treeGeometry(parts), bare ? treeMaterial() : new TintMaterial(), trees.length);
   // The leafy crowns are their own meshes, one per stretch, not stretched upwards with the trunk, or their round
   // clumps would turn into tall ovals.
@@ -789,7 +793,7 @@ function buildOuter(stage: Stage, minX: number, maxX: number, minZ: number, maxZ
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const outer = new THREE.Mesh(geo, sceneryGround(stage, { color: forest }));
+  const outer = new THREE.Mesh(geo, forestFloor(stage, { color: forest }));
   outer.receiveShadow = true;
   return outer;
 }
@@ -876,7 +880,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
     if (!tile) quads.set(key, (tile = []));
     tile.push(...idx.slice(q, q + 6));
   }
-  const ringMat = sceneryGround(stage, { vertexColors: true });
+  const ringMat = forestFloor(stage, { vertexColors: true });
   const meshes = [...quads.values()].map((tile) => {
     const g = new THREE.BufferGeometry();
     for (const name of ['position', 'color', 'normal']) g.setAttribute(name, geo.getAttribute(name));
@@ -1781,6 +1785,9 @@ export const withoutOutline = <T extends THREE.MeshToonNodeMaterial>(m: T): T =>
 /** The ground beyond the corridor and what lies beside the road: shaded like the corridor's ground, and like it not outlined in winter. */
 const sceneryGround = (stage: Stage, params: THREE.MeshToonMaterialParameters) => (stage.def.winter ? withoutOutline(new THREE.MeshToonNodeMaterial(params)) : new THREE.MeshToonMaterial(params));
 
+/** The ground itself beyond the corridor: as sceneryGround, with the forest floor's detail in the `?real` trial's summer. */
+const forestFloor = (stage: Stage, params: THREE.MeshToonMaterialParameters) => (real && !stage.def.winter ? floored(new THREE.MeshToonNodeMaterial(params)) : sceneryGround(stage, params));
+
 /**
  * Vertex-coloured ground that gets wet in rain (`wetness`): darker, with a thin film that mirrors the sky at grazing
  * angles and pools with hard edges where the `wet` attribute plus a noise passes a threshold.
@@ -1890,6 +1897,85 @@ const STONES = (() => {
   tex.needsUpdate = true;
   return tex;
 })();
+
+let floorPicture: THREE.DataTexture | undefined;
+/**
+ * The `?real` trial's forest floor seen from above, repeating: cushions of moss with needles, twigs and fallen leaves
+ * lying every way on them. In red its tone around a half, in green its height from 0 to 1, in blue what is litter
+ * (brown) and not moss.
+ */
+function floorTexture(): THREE.DataTexture {
+  if (floorPicture) return floorPicture;
+  const N = 512;
+  const r = rng(233);
+  const byte = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v)));
+  const ink = (tone: number, height: number, litter: number) => `rgb(${byte(tone)},${byte(height)},${byte(litter)})`;
+  const cushions = Array.from({ length: 420 }, () => ({ x: r() * N, y: r() * N, rad: 10 + r() * 34, tone: 0.36 + r() * 0.3, height: 0.25 + r() * 0.45 }));
+  const strokes = Array.from({ length: 5200 }, () => {
+    const twig = r() < 0.04;
+    return { x: r() * N, y: r() * N, a: r() * Math.PI, len: twig ? 18 + r() * 40 : 3 + r() * 9, wide: twig ? 1.6 : 0.9, tone: twig ? 0.22 + r() * 0.15 : 0.3 + r() * 0.5 };
+  });
+  const leaves = Array.from({ length: 500 }, () => ({ x: r() * N, y: r() * N, a: r() * Math.PI, size: 2 + r() * 3, tone: 0.5 + r() * 0.4 }));
+  const data = drawnTile(N, N, ink(0.45, 0.2, 0), (ctx) => {
+    for (const c of cushions) {
+      const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.rad);
+      g.addColorStop(0, ink(c.tone + 0.08, c.height + 0.3, 0));
+      g.addColorStop(0.7, ink(c.tone, c.height, 0));
+      g.addColorStop(1, ink(c.tone - 0.12, 0.1, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const k of strokes) {
+      ctx.strokeStyle = ink(k.tone, 0.75, 1);
+      ctx.lineWidth = k.wide;
+      ctx.beginPath();
+      ctx.moveTo(k.x, k.y);
+      ctx.lineTo(k.x + Math.cos(k.a) * k.len, k.y + Math.sin(k.a) * k.len);
+      ctx.stroke();
+    }
+    for (const l of leaves) {
+      ctx.fillStyle = ink(l.tone, 0.85, 1);
+      ctx.beginPath();
+      ctx.ellipse(l.x, l.y, l.size, l.size * 0.55, l.a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+  for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  floorPicture = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  floorPicture.wrapS = floorPicture.wrapT = THREE.RepeatWrapping;
+  floorPicture.minFilter = THREE.LinearMipmapLinearFilter;
+  floorPicture.magFilter = THREE.LinearFilter;
+  floorPicture.generateMipmaps = true;
+  floorPicture.anisotropy = 8;
+  floorPicture.needsUpdate = true;
+  return floorPicture;
+}
+
+/**
+ * The `?real` trial's detail on ground beside the road, by its place in the world, so that every piece of ground meets
+ * the next in it: `tone` to multiply the ground's colour by (the floor's picture near and again larger, brown where its
+ * litter lies, and patches metres across that are drier or mossier), and `height`, its relief in metres.
+ */
+function floorDetail(): { tone: THREE.Node<'vec3'>; height: THREE.Node<'float'> } {
+  const p = positionWorld.xz;
+  const near = texture(floorTexture(), p.mul(1 / 2.3));
+  const wide = texture(floorTexture(), vec2(p.y, p.x.negate()).mul(1 / 9.7).add(0.37));
+  const patches = mx_noise_float(p.mul(0.07).add(13.1)).mul(0.6).add(mx_noise_float(p.mul(0.33).add(4.7)).mul(0.4));
+  const shade = near.r.sub(0.45).mul(0.9).add(wide.r.sub(0.45).mul(0.6)).add(patches.mul(0.12)).add(1);
+  const litter = mix(vec3(1), vec3(1.3, 0.98, 0.62), near.b.mul(0.75));
+  const dry = mix(vec3(0.86, 0.97, 0.8), vec3(1.14, 1.04, 0.8), smoothstep(-0.35, 0.35, patches));
+  return { tone: litter.mul(dry).mul(shade), height: near.g.mul(0.03).add(wide.g.mul(0.1)) };
+}
+
+/** Lays the trial's floor detail on a ground material in its own (and its vertices') colour. */
+function floored<T extends THREE.NodeMaterial>(material: T): T {
+  const detail = floorDetail();
+  material.colorNode = materialColor.mul(detail.tone);
+  material.normalNode = bumped(normalViewGeometry, detail.height);
+  return material;
+}
 
 /**
  * The normal of a surface raised `height` m along `normal` (view space), from the height's change between neighbouring
@@ -2137,7 +2223,9 @@ class FineEdgeMaterial extends WetMaterial {
     }
     const q = p.add(31.7);
     const fray = mx_noise_float(q.mul(0.5)).mul(0.45).add(mx_noise_float(q.mul(1.9)).mul(0.2)).add(mx_noise_float(q.mul(6)).mul(0.08));
-    const earth = mix(color(this.verge), attribute('side', 'vec3'), smoothstep(-0.25, 0.3, attribute('lip', 'float').add(fray)));
+    const detail = real ? floorDetail() : null;
+    const bare = mix(color(this.verge), attribute('side', 'vec3'), smoothstep(-0.25, 0.3, attribute('lip', 'float').add(fray)));
+    const earth = detail ? bare.mul(detail.tone) : bare;
     // Gravel as on a forest road in summer: the wheels pack two pale, smooth tracks and throw the stones out of them, so
     // the gravel lies loose, coarser and darker, in a ridge between the tracks and along the road's edges.
     const gravel = lane.z.clamp(0, 1);
@@ -2163,6 +2251,7 @@ class FineEdgeMaterial extends WetMaterial {
     const surface = lumps.add(ruts).add(pebbles).mul(gravel).add(paving.mul(asphalt));
     const lit = swells.mul(0.35).add(ruts).mul(gravel).add(packed.mul(-0.015).add(swells.mul(0.03)).mul(asphalt));
     this.pond(surface, lit, mix(POND_LEVEL, ASPHALT_POND_LEVEL, asphalt), mix(0.019, 0.004, asphalt), gravel.add(asphalt));
+    if (detail) this.heightNode = this.heightNode!.add(detail.height.mul(this.offRoad()));
     // The packed tracks are smooth and shine wet, broken by their grit; the loose gravel only a little, between its stones.
     // Wet asphalt shines all over, most in the tracks the tyres have polished.
     const gravelGloss = mix(0.12, 0.9, packed).mul(coarse.g.mul(loose).add(fine.g.mul(0.6)).oneMinus().max(0)).mul(gravel);
