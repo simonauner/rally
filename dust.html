@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dammtest</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe3ee; font: 15px/1.5 system-ui, sans-serif; }
+      canvas#view { display: block; width: 100vw; height: 100vh; }
+      #panel { position: fixed; left: 12px; top: 12px; background: #fffc; padding: 8px 12px; border-radius: 8px; display: grid; gap: 6px; width: 24em; }
+      #panel label { display: grid; grid-template-columns: 7em 1fr 4.5em; gap: 8px; align-items: center; }
+      #panel select { font: inherit; }
+      #tune { position: fixed; right: 12px; top: 12px; bottom: 12px; overflow-y: auto; background: #fffc; padding: 8px 12px; border-radius: 8px; display: grid; gap: 4px; align-content: start; width: 22em; }
+      #tune label { display: grid; grid-template-columns: 6em 1fr 4em; gap: 8px; align-items: center; }
+      #tune h3 { margin: 6px 0 0; font-size: 1em; }
+      #tune textarea { font: 12px/1.4 ui-monospace, monospace; height: 9em; }
+      #tune button { font: inherit; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="panel">
+      <span>Dra för att vrida, rulla för att zooma. Kameran följer bilen.</span>
+      <label>Bil <select id="car"></select><span></span></label>
+      <label>Underlag <select id="surface"><option>gravel</option><option>mud</option><option>snow</option><option>snowbank</option><option>water</option><option>asphalt</option></select><span></span></label>
+      <label>Väder <select id="weather"><option>clear</option><option>rain</option><option>thaw</option></select><span></span></label>
+      <label>Fart <input id="kmh" type="range" min="0" max="180" step="1" value="60" /><output></output></label>
+      <label>Sladdvinkel <input id="slide" type="range" min="-60" max="60" step="1" value="0" /><output></output></label>
+      <label>Hjulvinkel <input id="steer" type="range" min="-35" max="35" step="1" value="0" /><output></output></label>
+      <label>Hjulspinn <input id="spin" type="range" min="0" max="25" step="0.5" value="0" /><output></output></label>
+      <label>Tid <input id="slow" type="range" min="0" max="1" step="0.05" value="1" /><output></output></label>
+    </div>
+    <div id="tune">
+      <span>Stilen för underlaget och vädret till vänster. Ändringarna nedan gäller nya partiklar direkt.</span>
+      <div id="fields"></div>
+      <textarea id="changes" readonly></textarea>
+      <button id="copy">Kopiera</button>
+      <button id="reset">Återställ</button>
+    </div>
+    <script type="module" src="/src/dustTest.ts"></script>
+  </body>
+</html>

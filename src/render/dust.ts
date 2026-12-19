@@ -6,7 +6,7 @@ import { smooth, type World } from '../physics/world';
 import { lite } from '../quality';
 import { ambientLevel, sunDirection } from './lighting';
 
-interface DustStyle {
+export interface DustStyle {
   color: number;
   /** Particles per second and wheel per m/s of speed. */
   perSpeed: number;
@@ -50,7 +50,7 @@ const SOIL_DUST: DustStyle = { color: 0x8a7258, perSpeed: 0, perSlip: 0, slipMin
 const GRAVEL_CHIPS: DustStyle = { color: 0x6e604c, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.5, size: 0.045, grow: 0, gravity: 9, drag: 0.5, lift: 2, puff: true, stretch: 0.12, splat: 0.3 };
 
 /** Look per surface: gravel gives a haze, mud splashes, snow powder and asphalt only smoke on wheelspin. */
-const STYLES: Record<SurfaceId, DustStyle> = {
+export const STYLES: Record<SurfaceId, DustStyle> = {
   // Fewer, bigger puffs that clump behind the wheel and break up into flakes, like stylised smoke, with chips of grit:
   // a few while the wheels roll, a spray when they spin.
   gravel: { color: 0xd8c8a4, perSpeed: 0.4, perSlip: 4, slipMin: 0.5, life: 1.4, size: 0.2, grow: 0.8, gravity: -0.3, drag: 2, lift: 0.6, puff: true, mix: GRAVEL_CHIPS, mixShare: 0.4 },
@@ -74,7 +74,7 @@ const WATER_SHEET: DustStyle = { color: 0xeef3f6, perSpeed: 0, perSlip: 0, slipM
 const MUD_SHEET: DustStyle = { color: 0x30211a, perSpeed: 0, perSlip: 0, slipMin: 0, life: 0.8, size: 0.25, grow: 0.35, gravity: 6, drag: 1.2, lift: 2.5, puff: true, sheet: true, stretch: 0.15, wet: 1 };
 
 /** A wet road gives no dust: rain and thaw turn the gravel's cloud into a fine spray of wet grit and water that falls straight back. */
-const WET_STYLES: Record<SurfaceId, DustStyle> = {
+export const WET_STYLES: Record<SurfaceId, DustStyle> = {
   ...STYLES,
   // Sheets of water torn apart in the air, with small chips of light gravel. Little in all: in footage of wet gravel
   // stages the car throws up next to nothing, and the wet shows on the road.
