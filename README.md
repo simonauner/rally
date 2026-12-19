@@ -656,3 +656,7 @@ npm run dev                                        # the sync server on :8787, a
 VITE_SYNC_URL=http://localhost:8787 npm run dev    # the game against the local server (in the root)
 npm run test:sync                                  # tests against the real server, run locally (in the root)
 ```
+
+## License
+
+The code is MIT-licensed (`LICENSE`). The map data derived from OpenStreetMap in `src/physics/real/` stays under ODbL 1.0 (see above).
