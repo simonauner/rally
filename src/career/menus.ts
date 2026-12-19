@@ -5,10 +5,10 @@ import { caughtUp, syncNow } from "../account/sync";
 import { devUnlock } from "../dev";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
-import { applause, coins, LOCK_ICON, moveClick, ROOM_PICTURE, showMenu } from "../menu";
+import { applause, coins, LOCK_ICON, moveClick, ROOM_PICTURE, setHeroImage, showMenu } from "../menu";
 import { showToast } from "../toast";
 import { confetti } from "../confetti";
-import { CHAMPIONSHIP_IMAGES, classImage } from "../images";
+import { CHAMPIONSHIP_IMAGES, classImage, stageImage } from "../images";
 import { CARS, type CarModel } from "../physics/params";
 import { stageByName, type StageDef } from "../physics/stage";
 import { factTile, pickStage, stagePreviewHtml, stageTitle, unlockedStageCount } from "../stageMenu";
@@ -1260,43 +1260,32 @@ async function browseLegs(def: ChampionshipDef) {
   };
   const bodyHtml = () => {
     const stage = stageByName(def.legs[leg]!);
-    return `${stage ? stagePreviewHtml(stage) : ""}${n > 1 ? `<div class="hint">${t("← → byter etapp.", "← → changes stage.")}</div>` : ""}`;
+    return stage ? stagePreviewHtml(stage) : "";
   };
   const step = (d: number) => {
     moveClick();
     leg = (leg + d + n) % n;
     document.querySelector("#menu h1")!.innerHTML = titleHtml();
     document.querySelector("#menu .body")!.innerHTML = bodyHtml();
+    setHeroImage(stageImage(def.legs[leg]!));
   };
   const click = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-leg]");
     if (el) step(Number(el.dataset.leg));
   };
-  // Captured before the menu's own listener, which stops the key press.
-  const key = (e: KeyboardEvent) => {
-    const d =
-      e.code === "ArrowLeft" || e.code === "KeyA"
-        ? -1
-        : e.code === "ArrowRight" || e.code === "KeyD"
-          ? 1
-          : 0;
-    if (d && n > 1) step(d);
-  };
   const menu = document.getElementById("menu")!;
   menu.addEventListener("click", click);
-  addEventListener("keydown", key, true);
   await showMenu({
     title: titleHtml(),
     side: true,
+    hero: true,
+    heroImage: stageImage(def.legs[0]!),
+    stepper: n > 1 ? { label: t("byter etapp", "changes stage"), step } : undefined,
     body: bodyHtml(),
-    // The choices in a panel of their own to the card's right, as before each stage (the first h1 above stays the card's).
-    aside: `<h1>${t("Meny", "Menu")}</h1>`,
-    itemsInAside: true,
     items: [{ label: t("← Tillbaka", "← Back"), value: 0 }],
     cancel: 0,
   });
   menu.removeEventListener("click", click);
-  removeEventListener("keydown", key, true);
 }
 
 /**
@@ -1352,11 +1341,12 @@ async function startChampionship(def: ChampionshipDef, tier: Tier, pick: Pick, s
       title: tn(def.name),
       subtitle: tierLabel(tier),
       side: true,
-      // As Enstaka lopp's stage screen: the facts, the stages as a numbered list and the prize money on the card;
-      // your results with the choices under them in a panel to its right.
-      body: `<img class="banner" src="${CHAMPIONSHIP_IMAGES[def.id]}" alt=""><div class="facts">${factTile(t("Etapper", "Stages"), String(def.legs.length))}${factTile(t("Längd", "Length"), `${decimal(championshipKm(def))} km`)}</div><ol class="leg-list">${def.legs.map((l) => `<li>${tn(l)}</li>`).join("")}</ol>${championshipPrizesHtml(career, def, tier)}`,
-      aside: `${resultsHtml(career, def, tier)}<h1>${t("Meny", "Menu")}</h1>`,
-      itemsInAside: true,
+      hero: true,
+      heroImage: CHAMPIONSHIP_IMAGES[def.id],
+      // As Enstaka lopp's stage screen: the facts, the stages as a numbered list and the prize money on a plate,
+      // your results in a panel at the right.
+      body: `<div class="facts">${factTile(t("Etapper", "Stages"), String(def.legs.length))}${factTile(t("Längd", "Length"), `${decimal(championshipKm(def))} km`)}</div><ol class="leg-list">${def.legs.map((l) => `<li>${tn(l)}</li>`).join("")}</ol>${championshipPrizesHtml(career, def, tier)}`,
+      aside: resultsHtml(career, def, tier),
       items: [
         eligible.length === 1
           ? { label: t("Starta", "Start"), detail: nameOf(eligible[0]!), value: "go" }

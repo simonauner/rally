@@ -12,7 +12,8 @@ import type { ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { ordinal, t, tn } from './i18n';
-import { moveClick, showMenu } from './menu';
+import { moveClick, setHeroImage, showMenu } from './menu';
+import { stageImage } from './images';
 import type { StageDef } from './physics/stage';
 import { rollWeather, WEATHER_NAMES, type Weather } from './physics/weather';
 import { loadRecord } from './records';
@@ -88,15 +89,12 @@ export async function stageBoardMenu(
   /** The stage's facts with the map in a column of its own, as Se etapper. */
   const bodyHtml = () => {
     const s = stage();
-    return `${stagePreviewHtml(s, false)}<div>${factsHtml(s)}</div>${n > 1 ? `<div class="hint"><kbd class="kbd">←</kbd> <kbd class="kbd">→</kbd> ${t('byter etapp', 'changes stage')}</div>` : ''}${stageMapHtml(s)}`;
+    return `${stagePreviewHtml(s, false)}<div>${factsHtml(s)}</div>${stageMapHtml(s)}`;
   };
-  /**
-   * The panel to the card's right: the stage's leaderboard in each unlocked class, then the menu's heading, under
-   * which showMenu puts the choices.
-   */
+  /** The panel at the right: the stage's leaderboard in each unlocked class. */
   const asideHtml = () => {
     const lists = tiers.map((k) => `${tiers.length > 1 ? `<div class="chip">${classLabel(k)}</div>` : ''}<div class="board-rows" data-tier="${k}">${spinner}</div>`).join('');
-    return `${showBoards ? `<h1>${t('Topplista', 'Leaderboard')}</h1><div class="body board">${lists}</div>` : ''}<h1>${t('Meny', 'Menu')}</h1>`;
+    return showBoards ? `<h1>${t('Topplista', 'Leaderboard')}</h1><div class="body board">${lists}</div>` : undefined;
   };
   /** Fills in the shown stage's leaderboards, top five each, as they come, unless the stage has changed since. */
   const fillBoard = () => {
@@ -120,6 +118,7 @@ export async function stageBoardMenu(
     }
     document.querySelector('#menu h1')!.innerHTML = titleHtml();
     document.querySelector('#menu .body')!.innerHTML = bodyHtml();
+    setHeroImage(stageImage(stage().name));
     for (const rows of document.querySelectorAll('#menu .board-rows')) rows.innerHTML = spinner;
     fillBoard();
   };
@@ -130,14 +129,8 @@ export async function stageBoardMenu(
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-leg]');
     if (el) step(Number(el.dataset.leg));
   };
-  // Captured before the menu's own listener, which stops the key press.
-  const key = (e: KeyboardEvent) => {
-    const d = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : 0;
-    if (active && d && n > 1) step(d);
-  };
   const menu = document.getElementById('menu')!;
   menu.addEventListener('click', click);
-  addEventListener('keydown', key, true);
   type Choice = 'go' | 'weather' | 'ghost' | 'name' | 'back';
   let c: Choice | undefined;
   try {
@@ -146,10 +139,11 @@ export async function stageBoardMenu(
       const shown = showMenu<Choice>({
         title: titleHtml(),
         side: true,
+        hero: true,
+        heroImage: stageImage(stage().name),
+        stepper: n > 1 ? { label: t('byter etapp', 'changes stage'), step } : undefined,
         body: bodyHtml(),
-        // The leaderboard and the choices in a panel of their own to the card's right (the first h1 above stays the card's).
         aside: asideHtml(),
-        itemsInAside: true,
         items: [
           { label: t('Välj bil och kör', 'Choose a car and drive'), value: 'go' },
           // Second, at data-i 1, where step updates its detail.
@@ -194,7 +188,6 @@ export async function stageBoardMenu(
     }
   } finally {
     menu.removeEventListener('click', click);
-    removeEventListener('keydown', key, true);
   }
 }
 

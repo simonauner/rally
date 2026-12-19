@@ -84,6 +84,8 @@ interface MenuOptions<T> {
   hero?: boolean;
   /** A hero menu's picture for a page whose choices have none, e.g. the achievements with only Tillbaka. */
   heroImage?: string;
+  /** What ← → do on a hero page instead of browsing its tabs (then ↑ ↓ browse), e.g. change the stage shown. */
+  stepper?: { label: string; step: (d: 1 | -1) => void };
   /** A heading of its own between the text and the choices (HTML), e.g. the championships' class picker. */
   subheading?: string;
   /** A text field below the text, with `value` filled in; onDone gets what was typed when the menu closes. */
@@ -214,6 +216,11 @@ export const applause = () => {
 /** Coins dropping into a purse when you pay for something. */
 export const coins = () => playClip(coinsUrl, 0.6);
 
+/** Changes the picture behind the hero menu on screen to `image`, e.g. as its page steps to another stage. */
+export function setHeroImage(image: string | undefined) {
+  if (image) root().querySelector<HTMLElement>('.hero-pics > i.on')?.style.setProperty('--img', `url('${image}')`);
+}
+
 /**
  * Shows a menu and waits for a choice. Controlled with arrow keys/W/S and Enter, or the mouse.
  * The menu captures key presses so the game doesn't see them; key releases pass through,
@@ -231,7 +238,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   }
   el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair', opts.hero && 'hero'].filter(Boolean).join(' ');
   // The keys that work here, under the choices; Esc only where it goes back.
-  const keyHint = `<div class="keyhint">${kbdHtml(opts.hero ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'])} ${t('bläddra', 'browse')} · ${kbdHtml(['Enter'])} ${t('välj', 'select')}${opts.items.some((it) => it.step) ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}` : ''}${opts.cancel !== undefined ? ` · ${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}` : ''}</div>`;
+  const keyHint = `<div class="keyhint">${kbdHtml(opts.hero && !opts.stepper ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'])} ${t('bläddra', 'browse')}${opts.stepper ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${opts.stepper.label}` : ''} · ${kbdHtml(['Enter'])} ${t('välj', 'select')}${opts.items.some((it) => it.step) ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}` : ''}${opts.cancel !== undefined ? ` · ${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}` : ''}</div>`;
   // In a list of pictures, long enough to scroll, the way back sits beside the heading instead of at the end (see .title-row in index.html).
   const last = opts.items.length - 1;
   const backUp = (opts.hero || opts.items.some((it) => it.image)) && !opts.itemsInAside && !opts.itemsBelow && opts.cancel !== undefined && opts.items[last]?.value === opts.cancel;
@@ -239,23 +246,26 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     // A hero menu's tabs show the label (and badge) only: the rest is beside the picture.
     const tab = opts.hero && !(backUp && i === last);
     const cls = [tab ? 'tab' : it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen'].filter(Boolean).join(' ');
-    if (tab) return `${it.heading ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</button>`;
+    // A tab without a picture is an action on the page, whose detail (e.g. the weather picked) it shows itself.
+    if (tab) return `${it.heading ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${!it.image && it.detail ? `<small>${it.detail}</small>` : ''}${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</button>`;
     return `${it.heading ? `<h3 class="step">${it.heading}</h3>` : ''}<button data-i="${i}"${cls ? ` class="${cls}"` : ''}${it.chosen ? ' aria-current="true"' : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.chosen ? CHECK_ICON : ''}${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
   };
   const items = `<div class="items">${opts.items
     .map((it, i) => (backUp && i === last ? '' : row(it, i)))
     .join('')}</div>${keyHint}`;
+  const asides = [opts.aside ?? []].flat().map((a, i, all) => `<div class="panel aside">${a}${opts.itemsInAside && i === all.length - 1 ? items : ''}</div>`).join('');
+  const body = opts.body ? `<div class="body">${opts.body}</div>` : '';
   const panels = `${opts.heading ? `<div class="heading">${opts.heading}</div>` : ''}
     <div class="panel">
       ${backUp ? `<div class="title-row"><h1>${opts.title}</h1>${row(opts.items[last]!, last)}</div>` : `<h1>${opts.title}</h1>`}
       ${opts.subtitle ? `<div class="subtitle">${opts.subtitle}</div>` : ''}
-      ${opts.body ? `<div class="body">${opts.body}</div>` : ''}
+      ${opts.hero && opts.aside ? `<div class="hero-row">${body}${asides}</div>` : body}
       ${opts.hero ? '<div class="hero-info"></div>' : ''}
       ${opts.subheading ? `<h2 class="subheading">${opts.subheading}</h2>` : ''}
       ${opts.input ? `<input type="text" autocomplete="off" spellcheck="false" placeholder="${opts.input.placeholder}" />` : ''}
       ${opts.itemsInAside || opts.itemsBelow ? '' : items}
     </div>
-    ${[opts.aside ?? []].flat().map((a, i, all) => `<div class="panel aside">${a}${opts.itemsInAside && i === all.length - 1 ? items : ''}</div>`).join('')}
+    ${opts.hero ? '' : asides}
     ${opts.itemsBelow ? items : ''}`;
   // To the side, the panels sit in a row that can slide up (see #menu.side in index.html).
   const hero = opts.hero
@@ -475,6 +485,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         opts.items[sel]!.step!(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
         done(opts.items[sel]!.value, opts.items[sel]);
       }
+      else if (opts.stepper && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD')) opts.stepper.step(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
       else if (sideways() && (e.code === 'ArrowLeft' || e.code === 'KeyA')) select(sel - 1);
       else if (sideways() && (e.code === 'ArrowRight' || e.code === 'KeyD')) select(sel + 1);
       else if (e.code === 'Enter' || e.code === 'Space') done(opts.items[sel]!.value, opts.items[sel]);
