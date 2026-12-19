@@ -43,6 +43,13 @@ export const CHAMPIONSHIP_IMAGES: Record<string, string> = {
   dalarnarallyt: dalarnarallytImg,
 };
 
+const classFiles = import.meta.glob<string>('./assets/class-*.webp', { eager: true, import: 'default' });
+
+/**
+ * A car class's picture behind the class picker: one of its cars on a stage at dusk (see "Menus" in README.md).
+ */
+export const classImage = (tier: number): string | undefined => classFiles[`./assets/class-${tier}.webp`];
+
 const stageFiles = import.meta.glob<string>('./assets/stage-*.webp', { eager: true, import: 'default' });
 
 /** The stage's image: what makes it distinctive (bridge, farm, lake, view …), in dry weather. */

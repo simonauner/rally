@@ -257,6 +257,37 @@
       #menu button.pic .note { margin-top: 6px; font-size: var(--fs-s); line-height: 1.6; }
       #menu button.pic .note > span { display: block; }
       #menu button.pic .note b { display: block; margin-top: 4px; }
+      /* Hero (showMenu's hero, a side menu): the highlighted choice's picture over the whole screen as a film's title card, the heading in the top left, its name and words under the heading's text, its status over a thin bar in the bottom right and the choices as slim tabs in the bottom left. */
+      #menu.side.hero { background: #000; }
+      #menu.side.hero::before { display: none; }
+      #menu.side.hero .hero-pics { position: fixed; inset: 0; pointer-events: none; }
+      #menu.side.hero .hero-pics > i { position: absolute; inset: 0; background: var(--img) center / cover; opacity: 0; scale: 1.05; transition: opacity 0.5s ease-out, scale 7s ease-out; }
+      #menu.side.hero .hero-pics > i.on { opacity: 1; scale: 1; }
+      #menu.side.hero .hero-pics::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #000b, #0000 30%, #0000 62%, #000d), radial-gradient(ellipse at 50% 45%, #0000 50%, #0009); }
+      #menu.side.hero .panels { position: relative; flex: 1; justify-content: flex-start; align-items: stretch; }
+      #menu.side.hero .panel { width: 100%; max-width: none; display: flex; flex-direction: column; padding: max(12px, 3vh) max(8px, 2vw) max(12px, 3vh); }
+      #menu.side.hero .panel .title-row { justify-content: flex-start; }
+      #menu.side.hero .subtitle { margin-top: 2px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.4em; text-transform: uppercase; }
+      #menu.side.hero .items { flex-direction: row; align-items: center; gap: 10px; margin-top: auto; padding: 24px 2px 4px; overflow: auto hidden; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 48px), #0000); }
+      #menu.side.hero .items::-webkit-scrollbar { display: none; }
+      #menu.side.hero .items > .shelf { flex: none; margin: 0 4px 0 10px; font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.3em; text-transform: uppercase; color: var(--text); text-shadow: 0 1px 6px #000c; }
+      #menu.side.hero .items > .shelf:first-child { margin-left: 0; }
+      #menu button.tab { flex: none; position: relative; padding: 8px 18px; font-size: var(--fs-s); background: #0009; backdrop-filter: blur(6px); }
+      #menu button.tab.selected { background: var(--pick); }
+      #menu button.tab.locked:not(.selected) { color: #fff9; }
+      #menu button.tab.locked.selected { box-shadow: inset 0 -3px var(--pick); }
+      #menu.side.hero .hero-detail { position: fixed; right: max(24px, 5vw); width: min(440px, 42vw); text-align: right; color: var(--text); text-shadow: 0 1px 8px #000c; pointer-events: none; }
+      #menu.side.hero .hero-info { max-width: min(460px, 40vw); margin-top: 22px; color: var(--text); text-shadow: 0 1px 8px #000c; }
+      #menu.side.hero .hero-info h2 { margin: 0; font-size: var(--fs-xl); font-weight: 900; font-style: italic; -webkit-text-stroke: 5px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #menu button.tab .badge { position: absolute; right: -4px; top: -10px; }
+      #menu.side.hero .hero-info .note > span { display: block; }
+      #menu.side.hero .body { max-width: min(460px, 40vw); margin-top: 14px; padding: 0; background: none; font-size: var(--fs-xs); line-height: 1.6; color: var(--text); text-shadow: 0 1px 6px #000c; }
+      #menu.side.hero .hero-info .note { margin-top: 6px; font-size: var(--fs-s); font-weight: 700; line-height: 1.6; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+      #menu.side.hero .hero-detail { bottom: max(28px, 6vh); font-size: var(--fs-s); font-weight: 600; line-height: 1.7; }
+      #menu.side.hero .hero-detail .bar { display: block; height: 2px; margin-top: 10px; background: #fff4; }
+      #menu.side.hero .hero-detail .bar > b { display: block; height: 100%; background: var(--pick); }
+      @media (max-width: 899px) { #menu.side.hero :is(.body, .hero-info) { max-width: none; } #menu.side.hero .hero-detail { width: auto; left: max(24px, 5vw); bottom: calc(max(28px, 6vh) + 90px); text-align: left; } }
+      @media (prefers-reduced-motion: reduce) { #menu.side.hero .hero-pics > i { transition: none; scale: 1; } }
       #menu .banner { display: block; width: 100%; aspect-ratio: 3.2; object-fit: cover; margin-bottom: 12px; }
       /* The panel sits 12vh down, but slides up to the timer's height (12px) when it doesn't fit: the space above shrinks first. */
       #menu.side { flex-direction: column; justify-content: flex-start; align-items: stretch; overflow: hidden auto; padding: 12px max(16px, 4vw) 16px; box-sizing: border-box; background: none; }

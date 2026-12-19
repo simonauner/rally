@@ -106,6 +106,11 @@ show what sets each stage apart: a bridge, a farm, a lake, a view. `tools/stageP
 the real game to each place in its list and saves the view, so they are all retaken in one go when the look of the
 stages changes; `?only=Grinsbol,Botten` takes just those stages'. A new stage gets a line in that list.
 
+The class picker's pictures (`src/assets/class-*.webp`) are one car of each class at dusk with its lamps lit, taken
+with the stage photo mode above at 1600 × 900 and the same camera, `&at=900&cam=-1.6,0.8,6.2,-1.0,0.9,0.4,36`: the
+Ljung on Åsterud, the Kaze on Broby, the Sora on Valsfäboda and the Volpe on Holmbäck. Save the browser's picture with
+`cwebp -q 78`. Retake a class's picture when its car's model changes.
+
 ## The stages
 
 All stages are real roads (`src/physics/real/`): special stages from Rally Sweden (snow, and three driven as

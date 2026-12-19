@@ -8,7 +8,7 @@ import { decimal, locale, ordinal, t, tn } from "../i18n";
 import { applause, coins, LOCK_ICON, moveClick, ROOM_PICTURE, showMenu } from "../menu";
 import { showToast } from "../toast";
 import { confetti } from "../confetti";
-import { CHAMPIONSHIP_IMAGES } from "../images";
+import { CHAMPIONSHIP_IMAGES, classImage } from "../images";
 import { CARS, type CarModel } from "../physics/params";
 import { stageByName, type StageDef } from "../physics/stage";
 import { factTile, pickStage, stagePreviewHtml, stageTitle, unlockedStageCount } from "../stageMenu";
@@ -65,6 +65,7 @@ import {
   hasWon,
   REPEAT_PRIZE,
   tierUnlocked,
+  tierWins,
   unlockHint,
   withWin,
   withFinish,
@@ -525,9 +526,9 @@ const unlockRules = () =>
   );
 
 /**
- * The championships, the short ones and then the long ones, in the order they unlock. One is locked until it is open in
- * a class; its card names the classes it is open in. Starts on `show`, or the first open one not won in any class. A
- * championship unlocked but not opened yet has a Ny badge on its picture.
+ * The championships over their pictures, the short ones and then the long ones, in the order they unlock. One is
+ * locked until it is open in a class; its text names the classes it is open in. Starts on `show`, or the first open
+ * one not won in any class. A championship unlocked but not opened yet has a Ny badge on its tab.
  */
 async function championshipMenu(
   career: CareerState,
@@ -542,6 +543,7 @@ async function championshipMenu(
     const id = await showMenu<string>({
       title: t("Mästerskap", "Championships"),
       side: true,
+      hero: true,
       body: `<div>${unlockRules()}</div>`,
       items: [
         ...CHAMPIONSHIPS.map((ch, i) => ({
@@ -1277,8 +1279,8 @@ async function browseLegs(def: ChampionshipDef, scenery: Scenery) {
 }
 
 /**
- * The class to drive the championship in, a card per class: what it is, its cars and the prize for a win, or what
- * unlocks it. A class without a car of the player's goes to the dealer's cars of the class first. Null = back.
+ * The class to drive the championship in, over a picture of one of its cars on the whole screen: what it is, its cars,
+ * and the prize for a win or what unlocks it. A class without a car of the player's goes to the dealer's cars of the class first. Null = back.
  */
 async function pickTier(def: ChampionshipDef, pick: Pick): Promise<Tier | null> {
   for (;;) {
@@ -1289,19 +1291,20 @@ async function pickTier(def: ChampionshipDef, pick: Pick): Promise<Tier | null> 
       title: tn(def.name),
       subtitle: t("Välj klass", "Choose a class"),
       side: true,
+      hero: true,
       items: [
         ...TIERS.map((k) => ({
           label: tierLabel(k),
-          note: [
-            tierInfo(k),
-            carsOf(k).join(", "),
-            !open(k)
-              ? unlockHint(career, def, k)
-              : `${t("Vinst", "Win")}: ${formatMoney(championshipMedals(def, k, settings.difficulty, hasWon(career, def, k, settings.difficulty))[0]!.prize)} ${difficultyTrophies(career, def, k)}`,
-            open(k) && (owned(k) ? `${t("Dina bilar", "Your cars")}: ${owned(k)}` : t("Ingen bil i klassen: köp en först", "No car in the class: buy one first")),
-          ]
-            .filter(Boolean)
-            .join("<br>"),
+          note: `${tierInfo(k)}<br>${carsOf(k).join(", ")}`,
+          detail: !open(k)
+            ? unlockHint(career, def, k)
+            : [
+                `${t("Vinst", "Win")} ${formatMoney(championshipMedals(def, k, settings.difficulty, hasWon(career, def, k, settings.difficulty))[0]!.prize)} ${difficultyTrophies(career, def, k)}`,
+                owned(k) ? `${t("Dina bilar i klassen", "Your cars in the class")}: ${owned(k)}` : t("Ingen bil i klassen: köp en först", "No car in the class: buy one first"),
+              ].join("<br>"),
+          // How near a class not yet unlocked is: the wins in the class below.
+          progress: tierUnlocked(career, k) ? undefined : Math.min(1, tierWins(career, (k - 1) as Tier) / TIER_WINS),
+          image: classImage(k),
           value: k,
           locked: !open(k),
         })),

@@ -38,6 +38,8 @@ interface MenuItem<T> {
    * and flips back; the other gives the value.
    */
   alternatives?: { labels: [string, string]; current: 0 | 1 };
+  /** In a hero menu, a thin bar under the detail filled this far (0–1), e.g. how near a locked class is to opening. */
+  progress?: number;
   /**
    * A row that steps through values (a setting): ← and →, or a click on an element with `data-step` (-1 or 1) in its
    * detail, call this with the direction and then choose the row as usual.
@@ -73,6 +75,13 @@ interface MenuOptions<T> {
   footer?: string;
   /** A panel fixed at the screen's left edge (HTML), e.g. the main menu's news. */
   left?: string;
+  /**
+   * The choices as slim tabs along the bottom over a picture of the highlighted one (its `image`) on the whole screen,
+   * with its label (as a heading) and note under the text and its detail in the bottom right, as a film's title card, e.g. the
+   * championships and the class picker. Browsed sideways; the tabs scroll in one row, with the headings
+   * (MenuItem.heading) as small labels among them. With `side`.
+   */
+  hero?: boolean;
   /** A heading of its own between the text and the choices (HTML), e.g. the championships' class picker. */
   subheading?: string;
   /** A text field below the text, with `value` filled in; onDone gets what was typed when the menu closes. */
@@ -218,14 +227,17 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     boot.classList.add('from-boot');
     leaving = { panels: boot, back: false, at: performance.now(), title: '' };
   }
-  el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair'].filter(Boolean).join(' ');
+  el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair', opts.hero && 'hero'].filter(Boolean).join(' ');
   // The keys that work here, under the choices; Esc only where it goes back.
-  const keyHint = `<div class="keyhint">${kbdHtml(['ArrowUp', 'ArrowDown'])} ${t('bläddra', 'browse')} · ${kbdHtml(['Enter'])} ${t('välj', 'select')}${opts.items.some((it) => it.step) ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}` : ''}${opts.cancel !== undefined ? ` · ${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}` : ''}</div>`;
+  const keyHint = `<div class="keyhint">${kbdHtml(opts.hero ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'])} ${t('bläddra', 'browse')} · ${kbdHtml(['Enter'])} ${t('välj', 'select')}${opts.items.some((it) => it.step) ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}` : ''}${opts.cancel !== undefined ? ` · ${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}` : ''}</div>`;
   // In a list of pictures, long enough to scroll, the way back sits beside the heading instead of at the end (see .title-row in index.html).
   const last = opts.items.length - 1;
-  const backUp = opts.items.some((it) => it.image) && !opts.itemsInAside && !opts.itemsBelow && opts.cancel !== undefined && opts.items[last]?.value === opts.cancel;
+  const backUp = (opts.hero || opts.items.some((it) => it.image)) && !opts.itemsInAside && !opts.itemsBelow && opts.cancel !== undefined && opts.items[last]?.value === opts.cancel;
   const row = (it: MenuItem<T>, i: number) => {
-    const cls = [it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen'].filter(Boolean).join(' ');
+    // A hero menu's tabs show the label (and badge) only: the rest is beside the picture.
+    const tab = opts.hero && !(backUp && i === last);
+    const cls = [tab ? 'tab' : it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen'].filter(Boolean).join(' ');
+    if (tab) return `${it.heading ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</button>`;
     return `${it.heading ? `<h3 class="step">${it.heading}</h3>` : ''}<button data-i="${i}"${cls ? ` class="${cls}"` : ''}${it.chosen ? ' aria-current="true"' : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.chosen ? CHECK_ICON : ''}${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
   };
   const items = `<div class="items">${opts.items
@@ -236,6 +248,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       ${backUp ? `<div class="title-row"><h1>${opts.title}</h1>${row(opts.items[last]!, last)}</div>` : `<h1>${opts.title}</h1>`}
       ${opts.subtitle ? `<div class="subtitle">${opts.subtitle}</div>` : ''}
       ${opts.body ? `<div class="body">${opts.body}</div>` : ''}
+      ${opts.hero ? '<div class="hero-info"></div>' : ''}
       ${opts.subheading ? `<h2 class="subheading">${opts.subheading}</h2>` : ''}
       ${opts.input ? `<input type="text" autocomplete="off" spellcheck="false" placeholder="${opts.input.placeholder}" />` : ''}
       ${opts.itemsInAside || opts.itemsBelow ? '' : items}
@@ -243,7 +256,10 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     ${[opts.aside ?? []].flat().map((a, i, all) => `<div class="panel aside">${a}${opts.itemsInAside && i === all.length - 1 ? items : ''}</div>`).join('')}
     ${opts.itemsBelow ? items : ''}`;
   // To the side, the panels sit in a row that can slide up (see #menu.side in index.html).
-  el.innerHTML = `${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
+  const hero = opts.hero
+    ? `<div class="hero-pics">${opts.items.map((it, i) => (it.image ? `<i data-i="${i}" style="--img: url('${it.image}')"></i>` : '')).join('')}</div><div class="hero-detail"></div>`
+    : '';
+  el.innerHTML = `${hero}${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
     ${opts.footer ? `<div class="corner">${opts.footer}</div>` : ''}${opts.left ?? ''}`;
   el.style.display = 'flex';
   const fit = () => fitMaps(el);
@@ -324,9 +340,18 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     const at = document.activeElement;
     if (!(at instanceof HTMLInputElement) && !at?.closest('[data-keys="all"]')) buttons[sel]?.focus({ preventScroll: true });
     if (scroll) {
-      buttons[sel]?.scrollIntoView({ block: 'nearest' });
+      buttons[sel]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: opts.hero ? 'smooth' : 'auto' });
       // A panel still sliding in sticks out to the side; the vertical scroll alone is wanted.
       el.scrollLeft = 0;
+    }
+    if (opts.hero) {
+      const it = opts.items[sel]!;
+      // The back button keeps the picture before it.
+      if (it.image) el.querySelectorAll<HTMLElement>('.hero-pics > i').forEach((pic) => pic.classList.toggle('on', pic.dataset.i === String(sel)));
+      if (it.image) {
+        el.querySelector('.hero-info')!.innerHTML = `<h2>${it.label}</h2>${it.note ? `<div class="note">${it.note}</div>` : ''}`;
+        el.querySelector('.hero-detail')!.innerHTML = `${it.detail ?? ''}${it.progress !== undefined ? `<i class="bar"><b style="width: ${Math.round(it.progress * 100)}%"></b></i>` : ''}`;
+      }
     }
     opts.onSelect?.(opts.items[sel]!.value);
   };
@@ -416,9 +441,9 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     };
     // With headings the choices sit in rows of different lengths: up and down go to the first of the next row.
     const rows = opts.items.some((it) => it.heading);
-    const sideways = () => rows || columns() > 1;
+    const sideways = () => opts.hero || rows || columns() > 1;
     const vertical = (d: 1 | -1) => {
-      if (!rows) return step(d * columns());
+      if (opts.hero || !rows) return step(d * (opts.hero ? 1 : columns()));
       const top = (i: number) => buttons[i]?.offsetTop;
       let i = sel + d;
       while (top(i) === top(sel)) i += d;
@@ -454,6 +479,13 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     };
     // Capture on window: runs before the game's own listeners.
     addEventListener('keydown', onKey, true);
+    // A mouse wheel turns the row of tabs.
+    if (opts.hero)
+      itemsEl?.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        e.preventDefault();
+        itemsEl.scrollLeft += e.deltaY;
+      }, { passive: false });
     void opts.until?.then((v) => done(v));
     buttons.forEach((b, i) => {
       b.addEventListener('click', (e) => {
