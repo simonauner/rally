@@ -40,6 +40,8 @@ them deliberately.
   the data and get an entry in `EN_NAMES`; show them through `tn()`. Never store the result of `t()` or `tn()`.
   Everything else in the repo — code, comments, identifiers, docs including Markdown files, test output, commit
   messages — in English.
+- A significant change in how the game looks (new lighting, shading, trees, ground, road surface, a new rendering path) gets a new picture and
+  section in `docs/iterations.md`, taken the way it describes (Sora on Grinsbol, same camera), in the same change or right after it.
 - Graphics: WebGPU only. `?webgl` exists only for debugging in environments without WebGPU.
 
 ## Tips
