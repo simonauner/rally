@@ -53,7 +53,8 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   const ctx = canvas.getContext('2d')!;
   // Paint colour everywhere: the shader sees the decal where the canvas differs from the paint, so the edges
   // don't get dark fringes from transparent pixels when the texture is scaled down.
-  ctx.fillStyle = `#${paint.getHexString(THREE.SRGBColorSpace)}`;
+  const paintHex = `#${paint.getHexString(THREE.SRGBColorSpace)}`;
+  ctx.fillStyle = paintHex;
   ctx.fillRect(0, 0, W, H);
 
   const { nose, tail, belt, bottom, screen, backlight, archY, archR } = b;
@@ -237,7 +238,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(s.slope ? (k ? -1 : 1) * Math.atan(s.slope) : 0);
-      drawLogo(ctx, sp, s.w * S, s.h * S);
+      drawLogo(ctx, onPaint(sp, paintHex), s.w * S, s.h * S);
       ctx.restore();
     });
   });
@@ -257,6 +258,21 @@ export function releaseDecals(tex: THREE.Texture) {
   if (!entry || --entry.users > 0) return;
   cache.delete(tex.userData.key as string);
   tex.dispose();
+}
+
+/** The relative luminance of a colour '#rrggbb'. */
+function luminance(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+/** A logo without a plate of its own is lettered in white or black, as on a real car, where its colour would vanish in the paint. */
+function onPaint(sp: Sponsor, paint: string): Sponsor {
+  const p = luminance(paint);
+  if (sp.bg || contrast(luminance(sp.fg), p) >= 3) return sp;
+  return { ...sp, fg: contrast(1, p) >= contrast(luminance('#1b1b1b'), p) ? '#ffffff' : '#1b1b1b' };
 }
 
 /** Where the canvas has the paint colour, what lies underneath shows through (mouldings, seams). */
