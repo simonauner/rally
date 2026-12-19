@@ -11,10 +11,11 @@ const param = query?.get('lite') ?? null;
 export const lite = param === null ? touchCapable() : param !== '0';
 
 /**
- * `?real`, a trial of a photographic look in place of the cel shading (render/realLook.ts): smooth light with no
- * outlines, tone mapping, a sky that deepens upwards, ambient occlusion, light shafts and temporal anti-aliasing.
+ * The photographic look (render/realLook.ts): smooth light with no outlines, tone mapping, a sky that deepens upwards,
+ * ambient occlusion, light shafts and temporal anti-aliasing. `?real=0` draws the cel shading it took the place of,
+ * to compare with until that is removed.
  */
-export const real = query?.has('real') ?? false;
+export const real = query ? query.get('real') !== '0' : false;
 
 /** The size of a shadow map's side, in texels. */
 export const SHADOW_SIZE = lite ? 1024 : 2048;

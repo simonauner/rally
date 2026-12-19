@@ -86,9 +86,9 @@ glass and paint mirroring the sky.
 
 ![The real look](iterations/12-real-look.jpg)
 
-An opt-in trial of a photographic look in place of the cel shading (`?real`, see README): smooth light without outlines,
-tone mapping, ambient occlusion, light shafts, temporal anti-aliasing, and trees as cards of needles with bark. It is
-not the default yet.
+A photographic look in place of the cel shading (`?real`, see README): smooth light without outlines,
+tone mapping, ambient occlusion, light shafts, temporal anti-aliasing, and trees as cards of needles with bark. It
+became the default the same day; `?real=0` shows the cel shading.
 
 ## How the pictures were taken
 

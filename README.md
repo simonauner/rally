@@ -30,8 +30,8 @@ split into CPU steps and GPU time, and the draw calls; a click copies it. Each o
 (render at half resolution) switches off one cost, to see how much it was. The menus drop these on the way back from a
 stage, so add them again. Example: `?perf&testbana&noshadows`.
 
-`?real` is a trial of a photographic look in place of the cel shading, on the stages only (`src/render/realLook.ts`):
-smooth light with no outlines, tone mapping, ambient occlusion, light shafts through the shadow map, glare round what
+The game is drawn in a photographic look (`src/render/realLook.ts`; `?real=0` shows the cel shading it took the place
+of, to compare with until that is removed): smooth light with no outlines, tone mapping, ambient occlusion, light shafts through the shadow map, glare round what
 is bright, and temporal anti-aliasing. The sky deepens upwards under drifting clouds and the air hazes towards the sun
 (`src/render/lighting.ts`). Its day has a low, warm sun, so the forest shades most of the road, and the air among the
 trees is lit more than in the open. The trees are cards of needles and leaves cut out along a drawing, with bark on
@@ -41,7 +41,7 @@ and rounded stones (`src/render/foliage.ts`, `trees.ts`, `stage.ts`). Paint, gla
 sky over a treeline that rises where forest stands round the car, with the sun's glare; on a stage the car mirrors
 what really stands round it instead, drawn from its middle into a cube one side a frame (`mirrorSurroundings`). In
 rain and thaw the wet road also mirrors what is on the screen: the trees and the car. Dust and exhaust are soft and see-through
-(`src/render/dust.ts`). Every picture in it is drawn at startup, none is a file. The menus drop it too.
+(`src/render/dust.ts`). Every picture in it is drawn at startup, none is a file. The menus drop `?real=0` too.
 
 ## Controls
 
@@ -111,8 +111,7 @@ the real game to each place in its list and saves the view, so they are all reta
 stages changes; `?only=Grinsbol,Botten` takes just those stages', `?champs` the championships' only. A new stage gets
 a line in that list. The class picker's pictures (`src/assets/class-*.webp`), one car of each class at dusk with its
 lamps lit (the Ljung on Åsterud, the Kaze on Broby, the Sora on Valsfäboda and the Volpe on Holmbäck), are taken in
-the same run, or alone with `?classes`; retake a class's picture when its car's model changes. The championships' and
-classes' pictures are drawn in the `?real` look: add `&real` to the address.
+the same run, or alone with `?classes`; retake a class's picture when its car's model changes.
 
 ## The stages
 

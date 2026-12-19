@@ -144,7 +144,7 @@ async function main() {
   // Cel shading: toon materials plus dark outlines around everything with a toon material.
   // A uniform, so the outline colour can follow the stage's light (black at night).
   const outlineColor = uniform(new THREE.Color(0x1c1c24));
-  // The ?real trial draws the scene plainly instead, unsampled: its own anti-aliasing works across frames.
+  // The photographic look draws the scene plainly, unsampled: its own anti-aliasing works across frames.
   const scenePass = real ? pass(scene, camera, { samples: 0 }) : toonOutlines(scene, camera, outlineColor);
   if (real) realLighting(renderer);
   const pipeline = new THREE.RenderPipeline(renderer, scenePass);
