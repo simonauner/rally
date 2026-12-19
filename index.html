@@ -294,7 +294,7 @@
       #menu.side.hero .panels > .panel:not(.aside) { width: 100%; height: 100dvh; }
       #menu.side.hero .body { flex: 0 1 auto; min-height: 0; overflow: auto; }
       #menu button.tab > small { margin-left: 10px; font-size: var(--fs-xs); opacity: 0.8; }
-      #menu.side.hero .body:has(table, .facts) { max-width: min(760px, 60vw); margin-top: 18px; padding: 14px 18px; font-size: var(--fs-s); background: #000b; backdrop-filter: blur(8px); }
+      #menu.side.hero .body:has(table, .facts, .result, .placing) { max-width: min(760px, 60vw); margin-top: 18px; padding: 14px 18px; font-size: var(--fs-s); background: #000b; backdrop-filter: blur(8px); }
       /* Service's damage beside the car rather than over it. */
       #menu.side.hero .body:has(.damage) { max-width: min(480px, 40vw); }
       #menu.side.hero .hero-info .note { margin-top: 6px; font-size: var(--fs-s); font-weight: 700; line-height: 1.6; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
@@ -623,7 +623,9 @@
       /* Paused (main.ts): the pace note, the key help and the dials fade, so the menu (and the stage card over the dials) is what is read. */
       body.paused :is(#help, #notes, #gauges, #damage) { opacity: 0; }
       /* The final championship result: only the car and the results panel. */
-      body.final-results :is(#hud, #help, #gg, #gauges, #damage, #timer, #notes, #party, #leaders) { display: none; }
+      /* The finish screens' full-screen pages, like the final result, over the car and the stage alone (a closed menu is emptied). */
+      body.final-results :is(#hud, #help, #gg, #gauges, #damage, #timer, #notes, #party, #leaders),
+      body:has(#menu.hero:not(:empty)) :is(#hud, #help, #gg, #gauges, #damage, #timer, #notes, #party, #leaders) { display: none; }
       /* Bottom right, above the debug g-g circle when that is shown. */
       #damage { position: fixed; right: 12px; bottom: 12px; padding: 8px; pointer-events: none; }
       body.debug #damage { bottom: 164px; }

@@ -1004,6 +1004,7 @@ async function main() {
         title: final ? title : over ? t(`Etapp ${race.leg + 1} av ${stages}`, `Stage ${race.leg + 1} of ${stages}`) : timer.state === 'finished' ? t('Mål', 'Finish') : retired ? t('Bröt', 'Retired') : t('Tiden ute', 'Out of time'),
         subtitle: final ? t('Slutresultat', 'Final result') : over ? tn(stageDef.name) : undefined,
         side: true,
+        hero: true,
         body: final
           ? `${placingHtml(place, race.room.players.length, t('Du kom', 'You finished'), t('Du vann!', 'You won!'))}${stages > 1 ? race.standingsHtml() : race.resultsHtml()}`
           : `${own}${over ? '' : `<div>${t('Väntar på de andra…', 'Waiting for the others…')}</div>`}<div id="party-results">${race.resultsHtml()}</div>${over && !host ? `<div>${t('Värden startar nästa etapp.', 'The host starts the next stage.')}</div>` : ''}`,
@@ -1041,6 +1042,7 @@ async function main() {
     const finishMenu = showMenu<'again' | 'menu'>({
       title: t('Mål', 'Finish'),
       side: true,
+      hero: true,
       body: resultHtml(timer, previousBest) + prizeHtml + (weeklyResult ? RUN_RESULT_PENDING : submitted ? BOARD_RESULT_PENDING : ''),
       items: [
         { label: t('Kör igen', 'Drive again'), value: 'again' },

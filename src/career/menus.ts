@@ -1608,6 +1608,7 @@ export async function championshipLegDone(
       title: t(`Etapp ${times.length} av ${def.legs.length}`, `Stage ${times.length} of ${def.legs.length}`),
       subtitle: tn(def.legs[times.length - 1]!),
       side: true,
+      hero: true,
       body: `${resultBody}${legResultHtml(table)}`,
       items: [{ label: t("Se slutresultat", "See the final result"), value: 0 }],
     });
@@ -1619,8 +1620,8 @@ export async function championshipLegDone(
       title: tn(def.name),
       subtitle: t("Slutresultat", "Final result"),
       side: true,
+      hero: true,
       aside: finalFactsHtml(def, p, times, total, prize, career.history ?? [], finishedCount(career, def, tier), finishedCount(won, def, tier)),
-      itemsBelow: true,
       body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div>${prizeLine(prize)}<div class="note-line">${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
       items: [{ label: t("Avsluta mästerskapet", "Finish the championship"), value: 0 }],
     });
@@ -1635,6 +1636,7 @@ export async function championshipLegDone(
   await showMenu({
     title: t(`Etapp ${times.length} av ${def.legs.length}`, `Stage ${times.length} of ${def.legs.length}`),
     side: true,
+    hero: true,
     subtitle: tn(def.legs[times.length - 1]!),
     body: `${resultBody}${legResultHtml(table)}`,
     items: [{ label: t("Fortsätt", "Continue"), value: 0 }],
@@ -1643,6 +1645,7 @@ export async function championshipLegDone(
   await showMenu({
     title: t("Ställning", "Standings"),
     side: true,
+    hero: true,
     subtitle: t(`${tn(def.name)} efter etapp ${times.length} av ${def.legs.length}`, `${tn(def.name)} after stage ${times.length} of ${def.legs.length}`),
     body: `${placingHtml(place, table.length, t("Du ligger", "You're"))}${standingsHtml(table)}`,
     items: [{ label: t("Fortsätt", "Continue"), value: 0 }],
