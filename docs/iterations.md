@@ -1,6 +1,6 @@
 # How the graphics have changed
 
-Eleven pictures of the same place, one per significant change in how the game looks. Each is the Sora 2.0 Turbo seen from
+Twelve pictures of the same place, one per significant change in how the game looks. Each is the Sora 2.0 Turbo seen from
 behind and to the left, 1500 m into Grinsbol, by day with no rain. Only the game changes between them; the stage, the car,
 the weather, the camera and the window are the same. Dates are December 2026 unless stated.
 
@@ -45,39 +45,46 @@ crowns (11 Dec). The first change that makes the forest look unlike the cones of
 ![Dense forest on real ground](iterations/06-dense-forest-real-ground.jpg)
 
 The forest is as dense as the laser data's crown cover and starts 3 m from the road. Grinsbol gets its scanned ground at 1 m
-out to 13 m from the road, with the real ditches and banks, which is the cut bank on the right. The spruces now have
-layered boughs and a darker foot.
+out to 13 m from the road, with the real ditches and banks, which is the cut bank on the right. The trees are still
+cones.
 
-## 7. Gravel fitted to a photograph, 14 Dec (`65d69cd`)
+## 7. Boughs instead of cones, 12 Dec (`3d7bf4f`)
 
-![Photo-fitted gravel](iterations/07-photo-fitted-gravel.jpg)
+![Boughs](iterations/07-boughs.jpg)
+
+Spruces and pines get boughs in tiers, a darker foot and a trunk that shows between them, instead of one cone each. The
+road is the same as in the last picture; the whole change is in the trees.
+
+## 8. Gravel fitted to a photograph, 14 Dec (`65d69cd`)
+
+![Photo-fitted gravel](iterations/08-photo-fitted-gravel.jpg)
 
 The road stops being brown: it is pale and stony with packed wheel tracks, fitted to a photograph of a forest road.
 
-## 8. Relief lit by the sun, 18 Dec (`2c34cf6`)
+## 9. Relief lit by the sun, 18 Dec (`2c34cf6`)
 
-![Road relief](iterations/08-road-relief.jpg)
+![Road relief](iterations/09-road-relief.jpg)
 
 Wheel tracks, the middle ridge, lumps and loose stones are lit by the sun, so the road has a surface with depth, and the
 verge has stones lying in it.
 
-## 9. A forest floor, 18 Dec (`f68735b`)
+## 10. A forest floor, 18 Dec (`f68735b`)
 
-![Forest floor](iterations/09-forest-floor.jpg)
+![Forest floor](iterations/10-forest-floor.jpg)
 
 The floor under the trees is moss, needle litter, heather, lichen or grass by the trees above it, with blueberry and fern in
 the first rows; birches and aspens get tall crowns of leafy clumps that glow with the sun behind them.
 
-## 10. Today, 19 Dec (`4cea2a0`)
+## 11. Today, 19 Dec (`4cea2a0`)
 
-![Today](iterations/10-head.jpg)
+![Today](iterations/11-head.jpg)
 
 The state of `main` when this page was written: the same road, the verge with mats of blueberry and tussocks, and the cars'
 glass and paint mirroring the sky.
 
-## 11. `?real`, 19 Dec (`4cea2a0`)
+## 12. `?real`, 19 Dec (`4cea2a0`)
 
-![The real look](iterations/11-real-look.jpg)
+![The real look](iterations/12-real-look.jpg)
 
 An opt-in trial of a photographic look in place of the cel shading (`?real`, see README): smooth light without outlines,
 tone mapping, ambient occlusion, light shafts, temporal anti-aliasing, and trees as cards of needles with bark. It is
@@ -97,7 +104,7 @@ light picker (`?ljus` came on 19 Dec), so every picture shows the light the stag
 
 The parked-car mode (`?at`, `?cam`) was added on 5 Dec, so pictures 1–4 had it backported by hand, and nothing else was
 changed in those commits. Pictures 1–3 are from before `?etapp`, so the patch also skips their stage, car and tyre menus.
-Pictures 5–11 use the mode as it is.
+Pictures 5–12 use the mode as it is.
 
 To add a picture, check out the commit, run `npm run dev`, take the same address and add it here with its date, commit and
 what changed.
