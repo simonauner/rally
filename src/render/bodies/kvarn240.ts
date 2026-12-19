@@ -18,6 +18,7 @@ export const kvarn240: BodyShape = {
   archY: -0.244,
   archR: [0.385, 0.32],
   doorSeams: [-0.44, -1.275],
+  lowRearSponsorZ: -2.19, // ahead of the bumper's black end, which wraps round the corner
   moulding: [0.22, 0.25], // measured on the model; the door handles sit over it
   fenderTop: [[0.7, 0.362], [1.8, 0.292]], // the bonnet's shut line, measured on the model
   tailY: [0.03, 0.127],

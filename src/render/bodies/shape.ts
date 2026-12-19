@@ -35,6 +35,8 @@ export interface BodyShape {
    * number and on the rear fender between the door and the rear arch, in place of the field behind the door number.
    */
   stripTop?: number;
+  /** Where the low sponsors behind the rear wheel arch begin at the rear (z), for a bumper that wraps far round the corner; without it 0.26 ahead of the tail. */
+  lowRearSponsorZ?: number;
   /** A thin moulding level along the side (y from, to): a side field across it keeps to the larger part, above or under it. */
   moulding?: Range;
   /** With a strip, the doors' paint under it (y from, to), where a row of sponsors runs along the door. */

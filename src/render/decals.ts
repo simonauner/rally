@@ -207,7 +207,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     // Low on the bumpers' sides, where a rally car has its tyre and lamp makers: in front of the front wheel arch and
     // behind the rear one, up to half the arch's radius over its middle, where the arch has curved away from them.
     sideArea(wheelZ[0] + archR[0] + 0.04, nose - 0.26, bottom + 0.1, archY + archR[0] / 2),
-    sideArea(tail + 0.26, wheelZ[1] - archR[1] - 0.04, bottom + 0.1, archY + archR[1] / 2),
+    sideArea(b.lowRearSponsorZ ?? tail + 0.26, wheelZ[1] - archR[1] - 0.04, bottom + 0.1, archY + archR[1] / 2),
   ];
   type Slot = { at: [number, number][]; w: number; h: number; slope?: number };
   const rows = areas.map((a): Slot[] => {
