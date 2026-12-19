@@ -22,6 +22,8 @@ type Word = { face?: string; weight?: number; slant?: number; sx?: number; y?: n
 
 /** Sets a font whose capitals are `cap` high, whatever the font that the face list falls back to. */
 function setFont(c: C, cap: number, face: string, weight: number) {
+  // The ascent is measured from the baseline in use: the decals' number plates leave it on 'middle'.
+  c.textBaseline = 'alphabetic';
   c.font = `${weight} 100px ${face}`;
   const k = c.measureText('H').actualBoundingBoxAscent || 72;
   c.font = `${weight} ${(100 * cap) / k}px ${face}`;
@@ -40,7 +42,6 @@ function word(c: C, s: string, x: number, cap: number, fill: string, o: Word = {
   c.transform(1, 0, -(o.slant ?? 0), 1, 0, 0);
   c.scale(o.sx ?? 1, 1);
   c.textAlign = 'left';
-  c.textBaseline = 'alphabetic';
   if (o.stroke) {
     c.lineJoin = 'round';
     c.lineWidth = o.lw ?? cap * 0.25;
