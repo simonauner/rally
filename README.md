@@ -33,11 +33,14 @@ stage, so add them again. Example: `?perf&testbana&noshadows`.
 `?real` is a trial of a photographic look in place of the cel shading, on the stages only (`src/render/realLook.ts`):
 smooth light with no outlines, tone mapping, ambient occlusion, light shafts through the shadow map, glare round what
 is bright, and temporal anti-aliasing. The sky deepens upwards under drifting clouds and the air hazes towards the sun
-(`src/render/lighting.ts`). The trees are cards of needles and leaves cut out along a drawing, with bark on the wood,
-and stand in each other's shade; bushes, saplings and young spruces grow under them; the ground beside the road has
-moss, needles and twigs (`src/render/foliage.ts`, `trees.ts`, `stage.ts`). Paint, glass and the wet road mirror the
-clouded sky over a treeline, with the sun's glare, and in rain and thaw the wet road also mirrors what is on the
-screen: the trees and the car. Every picture in it is drawn at startup, none is a file. The menus drop it too.
+(`src/render/lighting.ts`). Its day has a low, warm sun, so the forest shades most of the road, and the air among the
+trees is lit more than in the open. The trees are cards of needles and leaves cut out along a drawing, with bark on
+the wood, and stand in each other's shade; their crowns are dark inside and their boughs hang; bushes, saplings and
+young spruces grow under them; the ground beside the road has moss, needles and twigs, tussocks drawn blade by blade
+and rounded stones (`src/render/foliage.ts`, `trees.ts`, `stage.ts`). Paint, glass and the wet road mirror the clouded
+sky over a treeline that rises where forest stands round the car, with the sun's glare, and in rain and thaw the wet
+road also mirrors what is on the screen: the trees and the car. Dust and exhaust are soft and see-through
+(`src/render/dust.ts`). Every picture in it is drawn at startup, none is a file. The menus drop it too.
 
 ## Controls
 
