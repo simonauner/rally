@@ -2398,7 +2398,18 @@ class FineEdgeMaterial extends WetMaterial {
     const clay = mx_noise_float(p.mul(0.11).add(40.3)).mul(0.5).add(0.5);
     const hued = mix(vec3(0.92, 0.97, 1.08), vec3(1.16, 1.04, 0.82), clay);
     const varied = mix(vec3(1, 1, 1), hued.mul(lightness.add(1)), gravel.mul(wetness.mul(-0.6).add(1)));
-    const road = vertexColor().rgb.mul(tone).mul(polished).mul(varied).mul(streaks.add(stones).add(grains).add(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.05)).add(1));
+    const base = vertexColor().rgb.mul(tone).mul(polished).mul(varied).mul(streaks.add(stones).add(grains).add(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.05)).add(1));
+    // Lines on asphalt wide enough for a shoulder, as on a paved crossing road (buildPavedWays): a dashed centre line and
+    // dashed edge lines a lane out from it. Half the road's width is twice the lane tracks' distance from the middle.
+    const wide = step(LANE + 0.3, lane.z.negate().sub(1).max(0).mul(2));
+    const across = abs(lane.x);
+    const aa = across.fwidth().mul(0.7).max(0.004);
+    const stroke = (from: THREE.Node<'float'>, width: number) => smoothstep(aa.add(width / 2), aa.negate().add(width / 2), abs(across.sub(from)));
+    const dashed = ([dash, gap]: readonly [number, number]) => step(lane.y.div(dash + gap).fract(), dash / (dash + gap));
+    const lines = max(stroke(float(0), LINE_WIDTH[0]).mul(dashed(CENTRE_DASH)), stroke(float(LANE), LINE_WIDTH[1]).mul(dashed(EDGE_DASH))).mul(wide).mul(asphalt);
+    // Worn and dirty, the paint's own grains showing through.
+    const worn = mx_noise_float(p.mul(5).add(2.3)).mul(0.12).add(mx_noise_float(p.mul(1.1).add(9.4)).mul(0.1)).add(0.78);
+    const road = mix(base, color(LINE_COLOR).mul(worn), lines);
     // A few stones spilt onto the earth, close to the road.
     const spill = smoothstep(0.5, 0.6, mx_noise_float(p.mul(4))).mul(smoothstep(1, 0, edge));
     return mix(road, mix(earth, road, spill.mul(0.6)), this.offRoad());
