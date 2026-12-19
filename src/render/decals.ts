@@ -191,7 +191,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     // Between the rear wheel arch and the door number; with a strip along the side, above it between the front wheel
     // arch and the number and on the rear fender between the door and the rear arch.
     ...(strip !== undefined
-      ? [sideArea(door.z + door.w / 2 + 0.05, wheelZ[0] - archR[0] - 0.04, strip, belt - 0.03), sideArea(rearArch, b.doorSeams.at(-1)! - 0.03, strip, belt - 0.03)]
+      ? [sideArea(door.z + door.w / 2 + 0.05, wheelZ[0] - archR[0] - 0.04, strip, belt - 0.03), sideArea(rearArch, b.stripSponsorZ ?? b.doorSeams.at(-1)! - 0.03, strip, belt - 0.03)]
       : [sideArea(rearArch, door.z - door.w / 2 - 0.05, bottom + 0.2, belt - 0.03)]),
     ...(b.lidUnderWing ? [] : [trunkArea(b.lidSponsorZ ?? tail + 0.12, backlight[0] - 0.06)]), // boot lid
     ...(b.tailPanel ? [tailArea(b.tailPanel.y, b.tailPanel.halfX)] : []), // tail, under the number plate

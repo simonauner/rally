@@ -35,6 +35,8 @@ export interface BodyShape {
    * number and on the rear fender between the door and the rear arch, in place of the field behind the door number.
    */
   stripTop?: number;
+  /** With a strip, where the rear fender's sponsors above it end at the front (z), for a door with room behind its number; without it at the door's rear seam. */
+  stripSponsorZ?: number;
   /** The side start numbers' lower and upper edge (y), for a car with a strip that would cover their foot; without it they reach from 0.38 to 0.04 under the belt. */
   doorNumberY?: Range;
   /** Height of the tail lights' red brake lens, where the brake light sources sit. */
