@@ -290,6 +290,8 @@
       #menu.side.hero .panel > .hero-row > .body { flex: 0 1 760px; max-width: none; margin-top: 0; }
       #menu.side.hero .hero-row > .aside { flex: 0 1 400px; width: auto; padding: 14px 18px; background: #000b; backdrop-filter: blur(8px); }
       #menu.side.hero .hero-row > .aside .body { max-width: none; margin: 0; padding: 0; background: none; backdrop-filter: none; }
+      /* Cars compared side by side: cards of one width. */
+      #menu.side.hero .panel > .hero-row:has(.car-nav) > :is(.body, .aside) { flex: 1 1 0; max-width: 420px; }
       @media (max-width: 899px) { #menu.side.hero .hero-row { flex-direction: column; align-items: stretch; } #menu.side.hero .panel > .hero-row > :is(.body, .aside) { flex: none; } }
       #menu.side.hero .body .banner { display: none; }
       /* The page fills the screen and its plate scrolls, so the tabs stay at the bottom; wider than a stage card's usual 900 px for the tabs. */
@@ -444,11 +446,7 @@
       #menu .car-nav span:hover { color: #111; background: var(--pick); }
       /* An arrow kept only for its room, and a name on one line, so compared panels' rows line up. */
       #menu .car-nav span.off { visibility: hidden; }
-      #menu.pair .car-nav b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-      /* A subtitle as tall as the main panel's, e.g. its cash, which it holds as a hidden copy under its own text. */
-      #menu .subtitle.twin { display: grid; align-items: center; }
-      #menu .subtitle.twin > * { grid-area: 1 / 1; }
-      #menu .subtitle.twin > [aria-hidden] { visibility: hidden; }
+      #menu:is(.pair, .hero) .car-nav b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       /* The car picker's card (carSelect.ts) in the stage view's style: a yellow top edge, small labels beside condensed values. */
       #menu .blurb { font-size: var(--fs-s); line-height: 1.5; color: var(--text); }
       #menu .star { display: block; width: 100%; max-width: 360px; margin: 10px auto 0; font: 600 var(--fs-xs)/1 var(--display); letter-spacing: 0.06em; fill: var(--text); }

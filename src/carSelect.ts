@@ -728,9 +728,9 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   const asideHtml = (pin?: CarModel) => {
     const cmp = pin ? [pin] : others();
     const o = pin ?? cmp[compared]!;
-    // At the dealer the first aside is what you own; in the garage everything is, so its title already says it. Kept empty, the heading still holds the panels' tops in line, as the subtitle's hidden copy of the main one does (.twin).
-    const heading = opts.indoor === 'dealer' && (pin || !pinned) ? t('I garaget', 'In the garage') : '';
-    return `<h1${heading ? '' : ' aria-hidden="true"'}>${heading || '&nbsp;'}</h1><div class="subtitle twin"><span>${cmp.length > 1 ? t('← → byter bil.', '← → changes car.') : '&nbsp;'}</span><span aria-hidden="true">${opts.subtitle?.() ?? ''}</span></div><div class="body">${navHtml(cmp, o, 'data-cmp', '', true)}${specsHtml(o, comparedCars())}</div>`;
+    // At the dealer the first aside is what you own, said under its name; in the garage everything is, so the title already says it.
+    const owned = opts.indoor === 'dealer' && (pin || !pinned) ? t('i garaget', 'in the garage') : '';
+    return `<div class="body">${navHtml(cmp, o, 'data-cmp', owned, true)}${specsHtml(o, comparedCars())}</div>`;
   };
   /** Changes the panel (its text, or folding the details) with a smooth transition to the new height. */
   const reflow = (change: (body: Element, panel: HTMLElement) => void) => {
@@ -762,8 +762,6 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   show(cars[current]!);
 
   const menu = document.getElementById('menu')!;
-  /** What ← → controls; null while a submenu is shown. */
-  let view: 'browse' | 'compare' | null = 'browse';
   const step = (d: number) => {
     // While the buy row is flipped for confirmation the car stays still: ← → chooses Ja/Nej.
     if (menu.querySelector('button.flipped')) return;
@@ -787,14 +785,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     if (el?.dataset.step) step(Number(el.dataset.step));
     if (el?.dataset.cmp) stepCompare(Number(el.dataset.cmp));
   };
-  // Registered before showMenu so it runs before the menu's listener, which stops the key press. Browsing, the
-  // menu's own stepper takes ← →.
-  const key = (e: KeyboardEvent) => {
-    const d = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : 0;
-    if (d && view === 'compare' && others().length > 1) stepCompare(d);
-  };
   menu.addEventListener('click', click);
-  addEventListener('keydown', key, true);
 
   let pick: 'pick' | 'compare' | 'back';
   for (;;) {
@@ -814,13 +805,16 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       cancel: 'back',
     });
     if (pick === 'compare') {
-      view = 'compare';
       for (;;) {
         // The list changes with the car browsed to and the one pinned, so the last place in it may be past its end.
         compared %= others().length;
         const more = await showMenu({
           title: opts.indoor === 'dealer' ? t('Till salu', 'For sale') : (opts.title ?? t('Välj bil', 'Choose car')),
           subtitle: opts.subtitle?.(),
+          side: true,
+          hero: true,
+          // ← → step the car compared with (the last panel).
+          stepper: others().length > 1 ? { label: t('byter bil', 'changes car'), step: stepCompare } : undefined,
           body: leftHtml(),
           aside: pinned ? [asideHtml(pinned), asideHtml()] : asideHtml(),
           // Three panels at most: four don't fit side by side, nor do three on a narrow screen.
@@ -831,16 +825,13 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
         pinned = others()[compared];
       }
       pinned = undefined;
-      view = 'browse';
       continue;
     }
     if (pick === 'pick' && locked(cars[current]!)) continue;
     if (pick === 'back' || !opts.action) break;
     // The car you browsed to, not the one shown when the menu opened.
     const m = cars[current]!;
-    view = null;
     const close = await opts.action.run(m, (p) => room.show(p));
-    view = 'browse';
     if (close) break;
     data.clear();
     shown = null;
@@ -850,6 +841,5 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   open = false;
   if (!opts.room) room.close();
   menu.removeEventListener('click', click);
-  removeEventListener('keydown', key, true);
   return pick === 'back' ? null : cars[current]!;
 }
