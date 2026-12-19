@@ -102,6 +102,16 @@ function cloudySky(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
   return mix(open, lit.add(glow), cover);
 }
 
+/**
+ * What a mirror shows looking `way` (world, normalised) in the `?real` trial: the sky with its clouds above a ragged
+ * treeline `treeline` high (the way's y), and the forest's dark below it.
+ * shortcut: the same treeline everywhere, also on open ground; mirror the drawn scene (three's SSRNode) to show what is really there.
+ */
+export function mirroredAt(way: THREE.Node<'vec3'>, treeline = 0.3): THREE.Node<'vec3'> {
+  const ragged = way.y.add(mx_fractal_noise_float(way.mul(vec3(6, 1, 6)), 3).mul(0.12));
+  return mix(vec3(0.2, 0.27, 0.17).mul(skyTone), cloudySky(vec3(way.x, way.y.max(0.02), way.z).normalize()), smoothstep(treeline - 0.04, treeline + 0.04, ragged));
+}
+
 /** Draws `scene`'s sky, and the fog in the same colours, warmer towards a low sun. Call once; the light and weather set the rest. */
 export function sunwardSky(scene: THREE.Scene) {
   // The sky is drawn on a sphere round the origin, whatever the camera's place.

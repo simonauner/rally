@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { getViewPosition, uniform, uv, vec4 } from 'three/tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
@@ -40,6 +41,8 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
     lit = lit.add(sunColor.mul(sunStrength).mul(towards).mul(shafts.getTextureNode().r));
   }
   const smooth = traa(vec4(lit, colour.a), depth, scenePass.getTextureNode('velocity'), camera);
+  // What is brighter than white paper in the sun (the sky round the sun, glints, lamps) spills a little light around it.
+  const glare = bloom(smooth, 0.3, 0.7, 1);
   const corner = uv().sub(0.5).lengthSq();
-  return vec4(smooth.rgb.mul(corner.mul(-0.45).add(1.03)), smooth.a);
+  return vec4(smooth.rgb.add(glare.rgb).mul(corner.mul(-0.45).add(1.03)), smooth.a);
 }

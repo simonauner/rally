@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, BRDF_Lambert, color, diffuseColor, faceDirection, float, materialColor, max, mix, mx_noise_float, normalView, normalViewGeometry, positionView, positionWorld, sin, smoothstep, step, texture, vec2, vec3, vec4, vertexColor } from 'three/tsl';
+import { abs, attribute, BRDF_Lambert, cameraPosition, color, diffuseColor, faceDirection, float, materialColor, max, mix, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionView, positionWorld, reflect, sin, smoothstep, step, texture, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite, real } from '../quality';
 import { rng } from '../physics/rng';
@@ -12,7 +12,7 @@ import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, EDGE_SHADES, edgeLooks, leafCl
 import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
 import { BIRCH_WOOD, drawnTile } from './foliage';
-import { schlick, skyTone } from './lighting';
+import { mirroredAt, schlick, skyTone } from './lighting';
 import { slush, sunlit, wetness } from './weather';
 
 /** Beside a summer road: dry grass on gravelly earth, out to the ditch's far lip. */
@@ -1918,7 +1918,9 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     const fresnel = schlick(WATER_F0);
     const sheen = max(this.film(fresnel), pool.mul(wetness).mul(mix(0.5, 1, fresnel)));
     const rim = smoothstep(0.72, 0.77, depth).mul(wetness).mul(0.25);
-    return super.setupOutput(builder, vec4(mix(outputNode.rgb.mul(rim.oneMinus()), skyTone, sheen), outputNode.a));
+    // The trial's water lies flat whatever the grit under it, and mirrors the trees along the road under the sky.
+    const mirror = real ? mirroredAt(reflect(positionWorld.sub(cameraPosition).normalize(), normalWorldGeometry), 0.38) : skyTone;
+    return super.setupOutput(builder, vec4(mix(outputNode.rgb.mul(rim.oneMinus()), mirror, sheen), outputNode.a));
   }
 }
 

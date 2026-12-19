@@ -21,7 +21,9 @@ import { hoshi4wd } from './bodies/hoshi4wd';
 import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
 import { partGeometry, shade, type ModelData } from './models/model';
-import { ambientLevel, schlick, skyTone, sunDirection, ungraded } from './lighting';
+import { real } from '../quality';
+import { ambientLevel, mirroredAt, schlick, skyTone, sunDirection, ungraded } from './lighting';
+import { sunColor, sunStrength } from './sunRays';
 import { slush, wetness } from './weather';
 
 
@@ -287,8 +289,20 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     const film = sky(0.01).mul(schlick(0.2)).mul(this.coat.add(1).div(2));
     const under = outputNode.rgb.mul(select(this.paint, mix(1, 0.75, rain), 1));
     const mirrored = select(this.glass, pane, select(this.paint, mix(lacquer, film, rain), 0));
-    const shaded = super.setupOutput(builder, vec4(mix(color(INSIDE), mix(under, skyTone, mirrored), float(frontFacing)), outputNode.a)) as THREE.Node<'vec4'>;
+    const shaded = super.setupOutput(builder, vec4(mix(color(INSIDE), real ? this.gloss(under, rain) : mix(under, skyTone, mirrored), float(frontFacing)), outputNode.a)) as THREE.Node<'vec4'>;
     return this.pure ? vec4(mix(shaded.rgb, ungraded(shaded.rgb), this.pure), shaded.a) : shaded;
+  }
+  /**
+   * The `?real` trial's gloss on the colour `under`: what the surface mirrors (lighting.ts' mirroredAt) by how steeply
+   * it is seen, glass more than lacquer and a film of rain in between, and the sun's own glare in it.
+   */
+  private gloss(under: THREE.Node<'vec3'>, rain: THREE.Node<'float'>): THREE.Node<'vec3'> {
+    const lacquer = mix(schlick(0.06), schlick(0.1), rain).mul(mix(0.85, 1, rain)).mul(this.coat.add(rain).div(rain.add(1)));
+    const amount = select(this.glass, schlick(0.08), select(this.paint, lacquer, 0));
+    const toSun = reflectVector.dot(sunDirection).max(0);
+    // A small hard glint and a wider soft one, as a clear coat over a rougher paint gives.
+    const glare = sunColor.mul(sunStrength).mul(toSun.pow(900).mul(6).add(toSun.pow(60).mul(0.35)));
+    return mix(under, mirroredAt(reflectVector).add(glare), amount);
   }
 }
 
