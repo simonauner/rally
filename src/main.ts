@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { emissive, mrt, output, pass, uniform } from 'three/tsl';
+import { emissive, mrt, output, pass } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import './fonts';
 import { CRASH, Sound } from './audio';
@@ -65,15 +65,14 @@ import { buildGhostMesh } from './render/ghostMesh';
 import { RoadStones } from './render/roadStones';
 import { stageSteps, tileCuller } from './render/stage';
 import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, mirrorSurroundings, shaftLight, sunwardSky } from './render/lighting';
-import { toonOutlines } from './render/outline';
 import { mirrorOutput, motionOutput, realLighting, realPicture } from './render/realLook';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
-import { aimSpeedBlur, speedBlurBox, speedBlurred } from './render/speedBlur';
+import { aimSpeedBlur, speedBlurBox } from './render/speedBlur';
 import { applyWeather, followFog, Precipitation, wetness } from './render/weather';
 import { garageRoom, serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
 import { fogLayer, rollWeather, type Weather } from './physics/weather';
-import { lite, real } from './quality';
+import { lite } from './quality';
 
 // Caches the hashed build assets across deploys (public/sw.js). Not in dev, where files have no hashes.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -141,12 +140,9 @@ async function main() {
   scene.fog = new THREE.Fog(0xcfe3ee, 120, 520);
   sunwardSky(scene);
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1500);
-  // Cel shading: toon materials plus dark outlines around everything with a toon material.
-  // A uniform, so the outline colour can follow the stage's light (black at night).
-  const outlineColor = uniform(new THREE.Color(0x1c1c24));
-  // The photographic look draws the scene plainly, unsampled: its own anti-aliasing works across frames.
-  const scenePass = real ? pass(scene, camera, { samples: 0 }) : toonOutlines(scene, camera, outlineColor);
-  if (real) realLighting(renderer);
+  // Drawn unsampled: the picture's own anti-aliasing works across frames (realPicture).
+  const scenePass = pass(scene, camera, { samples: 0 });
+  realLighting(renderer);
   const pipeline = new THREE.RenderPipeline(renderer, scenePass);
   // The sun's glow and rays cost a full-screen pass and 32 samples a pixel, so only where there is a sun to shine:
   // sunStrength is 0 at night and under cloud, rain and snowfall (applyLight, applyWeather).
@@ -528,23 +524,17 @@ async function main() {
   if (precipitation) scene.add(precipitation.mesh);
   // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
   const lightning = weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
-  outlineColor.value.setHex(light.outline);
   // Daytime rain is grey enough that the lamps are lit and glow out into the picture as at dawn.
   const rainLamps = weather === 'rain' && !light.headlights;
   const lampBloom = rainLamps ? LIGHTS.dawn.bloom : light.bloom;
   // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
   const glow = lampBloom > 0 && !lite;
-  // The trial's wet ground mirrors what is on the screen, which needs every pixel's normal and how much of a mirror it is.
-  const mirrors = real && wetness.value > 0;
-  // Its lakes and rivers mirror the far shore from the screen, which needs the same output.
-  const water = real && !!(stage.lakes?.length || stage.lakeSurface.size || stage.streams.length || stage.courses.length);
-  if (glow || real) scenePass.setMRT(mrt({ output, ...(glow && { emissive }), ...(real && { velocity: motionOutput() }), ...((mirrors || water) && { mirror: mirrorOutput() }) }));
-  // In speed the road and verges near the camera streak past, the car left sharp; none in the lite mode.
-  const picture = real
-    ? realPicture(scenePass, camera, sunStrength.value > 0 ? shaftLight(sun, camera, renderer) : null, mirrors, water)
-    : lite
-      ? scenePass.getTextureNode('output')
-      : speedBlurred(scenePass.getTextureNode('output'), scenePass.getTextureNode('depth'), camera);
+  // The wet ground mirrors what is on the screen, which needs every pixel's normal and how much of a mirror it is.
+  const mirrors = wetness.value > 0;
+  // Lakes and rivers mirror the far shore from the screen, which needs the same output.
+  const water = !!(stage.lakes?.length || stage.lakeSurface.size || stage.streams.length || stage.courses.length);
+  scenePass.setMRT(mrt({ output, ...(glow && { emissive }), velocity: motionOutput(), ...((mirrors || water) && { mirror: mirrorOutput() }) }));
+  const picture = realPicture(scenePass, camera, sunStrength.value > 0 ? shaftLight(sun, camera, renderer) : null, mirrors, water);
   pipeline.outputNode = finish(glow ? picture.add(bloom(scenePass.getTextureNode('emissive'), lampBloom, 0.5, 0)) : picture);
   pipeline.needsUpdate = true;
   const barriers = new Barriers(stage);
@@ -1372,8 +1362,8 @@ async function main() {
     hud.showDrivingHud(!finishShown);
     if (!stage.def.loop) hud.updateTimer(timer, best, field, race?.leaderSplits ?? rival?.splits, rival);
     const along = stage.project(car.pos.x, car.pos.z).s;
-    // What the trial's paint and glass mirror follows the forest the car drives into and out of, over half a second.
-    if (real) canopy.value += ((+stage.wooded(along, 1, 6) + +stage.wooded(along, -1, 6)) / 2 - canopy.value) * Math.min(1, frameDt * 2);
+    // What the paint and glass mirror follows the forest the car drives into and out of, over half a second.
+    canopy.value += ((+stage.wooded(along, 1, 6) + +stage.wooded(along, -1, 6)) / 2 - canopy.value) * Math.min(1, frameDt * 2);
     stones.update(along);
     sound.crowd(stage.crowdAt(along));
     race?.update(car, along);
@@ -1408,7 +1398,7 @@ async function main() {
     fitShadows();
     placeSun(camera, sun);
     aimSpeedBlur(camera, car.pos, car.quat, tmpV.copy(car.vel).multiplyScalar(slow));
-    if (real) mirrorSurroundings(renderer, scene, sun, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group);
+    mirrorSurroundings(renderer, scene, sun, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group);
     pipeline.render();
     perf?.lap(t('rendering', 'render'));
     perf?.end();

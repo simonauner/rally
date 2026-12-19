@@ -3,7 +3,7 @@ import { attribute, mix, mx_noise_float, normalViewGeometry, positionGeometry, p
 import { rng } from '../physics/rng';
 
 /**
- * The `?real` trial's foliage: flat cards that carry a drawn bough or spray of leaves, cut out along the drawing, in
+ * The foliage: flat cards that carry a drawn bough or spray of leaves, cut out along the drawing, in
  * place of the cel look's solid blades and lumps. One picture holds every drawing, in cells side by side.
  */
 const CELL_W = 512;
@@ -266,7 +266,7 @@ export function carded(material: THREE.NodeMaterial): THREE.Node<'vec3'> {
   return select(isCard, leaf.rgb.mul(1.9), select(kind.greaterThan(2.5), plain, vec3(mix(wood.r.mul(1.2), wood.g.mul(0.85), step(1.5, kind)))));
 }
 
-/** The tree material of the `?real` trial for trees in their own colours: lit smoothly, cards and bark as `carded`. */
+/** The tree material for trees in their own colours: lit smoothly, cards and bark as `carded`. */
 export function cardMaterial(): THREE.MeshLambertNodeMaterial {
   const material = new THREE.MeshLambertNodeMaterial({ vertexColors: true });
   material.colorNode = carded(material);

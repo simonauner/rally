@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, cameraPosition, diffuseColor, instanceColor, mix, normalWorld, positionWorld, smoothstep, vec3, vec4, vertexColor } from 'three/tsl';
 import { rng } from '../physics/rng';
-import { lite, real } from '../quality';
+import { lite } from '../quality';
 import { BIRCH_WOOD, BOUGH, CARD, carded, cardMaterial, cellUv, FAR, grassUv, PLAIN, SPRAY, WOOD } from './foliage';
 import { sunDirection } from './lighting';
 import { sunlit } from './weather';
@@ -22,7 +22,7 @@ export const SPRUCE_REACH = 2.6;
 const conifers = (winter: boolean) =>
   winter
     ? { spruce: 0x35483a, spruceTop: TREE_SNOW, core: 0x1f2a24, pine: 0x3f5340, pineTop: TREE_SNOW, bark: 0x4a382e, pineBark: 0x70503f }
-    : { spruce: 0x3f6638, spruceTop: 0x5b8550, core: 0x24391f, pine: 0x3d5f3a, pineTop: 0x64875a, bark: 0x6b4a32, pineBark: real ? 0x83634e : 0x9a5f3c };
+    : { spruce: 0x3f6638, spruceTop: 0x5b8550, core: 0x24391f, pine: 0x3d5f3a, pineTop: 0x64875a, bark: 0x6b4a32, pineBark: 0x83634e };
 
 /** A part of a tree in its own colour; `tint` parts also take the tree's colour (setColorAt), through `TintMaterial`. */
 export interface TreePart {
@@ -31,9 +31,9 @@ export interface TreePart {
   tint?: boolean;
   /** Snow on what faces up. */
   snowy?: boolean;
-  /** The `?real` trial: what the part is (foliage.ts): a card of the foliage picture, or wood in a birch's bark; else a conifer's wood. */
+  /** What the part is (foliage.ts): a card of the foliage picture, or wood in a birch's bark; else a conifer's wood. */
   card?: number;
-  /** The `?real` trial: how light the part is at a point of it (1: as coloured), for a crown that is dark inside and underneath. */
+  /** How light the part is at a point of it (1: as coloured), for a crown that is dark inside and underneath. */
   shade?: (x: number, y: number, z: number) => number;
 }
 
@@ -63,7 +63,7 @@ export function treeGeometry(parts: TreePart[]): THREE.BufferGeometry {
       }
       g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       // The kind of part and whether it takes the tree's colour, as one attribute: a tile of more than 1024 trees has
-      // their places as two vertex buffers in the `?real` trial, and with one more of its own a tinted tree has nine of WebGPU's eight.
+      // their places as two vertex buffers, and with one more of its own a tinted tree has nine of WebGPU's eight.
       const kinds = new Float32Array(n * 2);
       for (let i = 0; i < n; i++) kinds.set([card ?? WOOD, tint ? 1 : 0], i * 2);
       g.setAttribute('card', new THREE.BufferAttribute(kinds, 2));
@@ -78,8 +78,8 @@ export function treeGeometry(parts: TreePart[]): THREE.BufferGeometry {
  * (Dividing the instance colour out of the trunks instead made them flash black now and then.)
  */
 export class TintMaterial extends THREE.MeshToonNodeMaterial {
-  /** The `?real` trial: the leaves' drawing and the bark (foliage.ts). */
-  private readonly shade = real ? carded(this) : vec3(1);
+  /** The leaves' drawing and the bark (foliage.ts). */
+  private readonly shade = carded(this);
 
   constructor() {
     super({ vertexColors: true });
@@ -109,8 +109,8 @@ export function stick(from: THREE.Vector3, dir: THREE.Vector3, len: number, thic
 /** The direction `pitch` from straight up, towards `yaw`. */
 export const towards = (yaw: number, pitch: number) => new THREE.Vector3(Math.sin(pitch) * Math.cos(yaw), Math.cos(pitch), Math.sin(pitch) * Math.sin(yaw));
 
-/** Not a toon material: the outline pass would ink every bough black, and the forest would turn into a scribble. */
-export const treeMaterial = (): THREE.Material => (real ? cardMaterial() : new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+/** The material of trees in their own colours. */
+export const treeMaterial = (): THREE.Material => cardMaterial();
 
 /** A flat geometry of triangles `v` (three points each) with a place `uvs` in the foliage picture and a normal `normals` per point. */
 function cards(v: number[], uvs: number[], normals: number[]): THREE.BufferGeometry {
@@ -122,7 +122,7 @@ function cards(v: number[], uvs: number[], normals: number[]): THREE.BufferGeome
 }
 
 /**
- * The `?real` trial's clump of leaves round `at`, `radius` m: `count` cards of the spray of leaves, turned every way
+ * A clump of leaves round `at`, `radius` m: `count` cards of the spray of leaves, turned every way
  * through its middle, each lit as the side of one ball, so the clump is light on its sunny side and dark on the other.
  */
 export function leafClump(at: THREE.Vector3, radius: number, r: () => number, count = 7): TreePart {
@@ -151,7 +151,7 @@ export function leafClump(at: THREE.Vector3, radius: number, r: () => number, co
 }
 
 /**
- * The `?real` trial's tussock of grass in `color`, half a metre tall and as wide: three cards of the grass's drawing
+ * A tussock of grass in `color`, half a metre tall and as wide: three cards of the grass's drawing
  * crossed through its middle and leaning out, dark at the foot and lit as the ground they stand on.
  */
 export function grassTuft(color: number): THREE.BufferGeometry {
@@ -173,9 +173,9 @@ export function grassTuft(color: number): THREE.BufferGeometry {
 
 /**
  * Drooping boughs in `tiers` round a stem between the heights y0 and y1, `count` of them and `reach` m long at k = 0 (the
- * lowest tier) to 1, and `wide` times their length to each side: the needles in `color` as a flat blade folded along its back, and in `top` what lies on the back, snow or lighter needles.
+ * lowest tier) to 1: the needles in `color` as a card of the bough's drawing folded along its back, and in `top` the snow that lies on the back (TREE_SNOW), if any.
  */
-function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => number, count: (k: number) => number, wide: number, color: number, top: number): TreePart[] {
+function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => number, count: (k: number) => number, color: number, top: number): TreePart[] {
   const r = rng(91);
   const green: number[] = [];
   const ridges: number[] = [];
@@ -189,25 +189,23 @@ function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => num
       const len = reach(k) * (0.65 + r() * 0.35);
       const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
       const y = y0 + (y1 - y0) * k + r() * 0.2;
-      const half = real ? len * 0.36 : len * wide + 0.05;
+      const half = len * 0.36;
       /** `out` m from the stem along the bough, `across` m to its side, `up` m above its middle. */
       const at = (out: number, across: number, up: number) => [c * out - s * across, y + up, s * out + c * across];
-      // The trial's boughs hang by their own weight, the long low ones most.
-      const droop = real ? len * 0.28 * (1 - 0.6 * k) : 0;
+      // The boughs hang by their own weight, the long low ones most.
+      const droop = len * 0.28 * (1 - 0.6 * k);
       const [root, back, tip] = [at(0.05, 0, 0.3), at(len * 0.6, 0, 0.08 - droop * 0.45), at(len, 0, -0.16 - droop)];
       const [left, right] = [at(len * 0.55, half, -0.14 - droop * 0.6), at(len * 0.55, -half, -0.14 - droop * 0.6)];
       green.push(...root, ...left, ...back, ...root, ...back, ...right, ...left, ...tip, ...back, ...back, ...tip, ...right);
-      if (real) {
-        // The same folded blade as a card of the bough's drawing, and a second card hanging from its back with the
-        // twigs of one side, so the bough has needles to show from the side too. All of it is lit as facing out and up.
-        const u = { root: cellUv(BOUGH, 0.5, 0), left: cellUv(BOUGH, 0, 0.55), right: cellUv(BOUGH, 1, 0.55), back: cellUv(BOUGH, 0.5, 0.6), tip: cellUv(BOUGH, 0.5, 1), rootEdge: cellUv(BOUGH, 0.04, 0), tipEdge: cellUv(BOUGH, 0.04, 1) };
-        uvs.push(...u.root, ...u.left, ...u.back, ...u.root, ...u.back, ...u.right, ...u.left, ...u.tip, ...u.back, ...u.back, ...u.tip, ...u.right);
-        const hang = len * 0.34;
-        const [rootDown, tipDown] = [at(0.05, 0, 0.3 - hang * 0.5), at(len, 0, -0.16 - droop - hang)];
-        green.push(...root, ...rootDown, ...tipDown, ...root, ...tipDown, ...tip);
-        uvs.push(...u.root, ...u.rootEdge, ...u.tipEdge, ...u.root, ...u.tipEdge, ...u.tip);
-        for (let i = 0; i < 18; i++) normals.push(c * 0.5, 0.85, s * 0.5);
-      }
+      // The same folded blade as a card of the bough's drawing, and a second card hanging from its back with the
+      // twigs of one side, so the bough has needles to show from the side too. All of it is lit as facing out and up.
+      const u = { root: cellUv(BOUGH, 0.5, 0), left: cellUv(BOUGH, 0, 0.55), right: cellUv(BOUGH, 1, 0.55), back: cellUv(BOUGH, 0.5, 0.6), tip: cellUv(BOUGH, 0.5, 1), rootEdge: cellUv(BOUGH, 0.04, 0), tipEdge: cellUv(BOUGH, 0.04, 1) };
+      uvs.push(...u.root, ...u.left, ...u.back, ...u.root, ...u.back, ...u.right, ...u.left, ...u.tip, ...u.back, ...u.back, ...u.tip, ...u.right);
+      const hang = len * 0.34;
+      const [rootDown, tipDown] = [at(0.05, 0, 0.3 - hang * 0.5), at(len, 0, -0.16 - droop - hang)];
+      green.push(...root, ...rootDown, ...tipDown, ...root, ...tipDown, ...tip);
+      uvs.push(...u.root, ...u.rootEdge, ...u.tipEdge, ...u.root, ...u.tipEdge, ...u.tip);
+      for (let i = 0; i < 18; i++) normals.push(c * 0.5, 0.85, s * 0.5);
       // A little above the needles, starting a way out from the stem and uneven to the sides.
       const [foot, ridge, end] = [at(len * 0.25, 0, 0.255), at(len * 0.6, 0, 0.115), at(len, 0, -0.125)];
       const [sl, sr] = [at(len * 0.6, half * (0.3 + r() * 0.25), 0.015), at(len * 0.6, -half * (0.3 + r() * 0.25), 0.015)];
@@ -222,15 +220,11 @@ function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => num
     g.computeVertexNormals();
     return g;
   };
-  // The trial's boughs carry their own light needles in the drawing; snow still lies on their backs.
+  // The boughs carry their own light needles in the drawing; snow still lies on their backs.
   // Each bough is dark at the stem, where the ones above shade it, and light at its tip; the low ones are darker throughout.
   const widest = reach(0);
   const shade = (x: number, y: number, z: number) => (0.42 + 0.75 * Math.min(1, Math.hypot(x, z) / (widest * Math.max(0.25, 1 - (y - y0) / (y1 - y0 + 1))))) * (0.82 + 0.26 * Math.min(1, (y - y0) / (y1 - y0)));
-  if (real) return [{ geo: cards(green, uvs, normals), color, card: CARD, shade }, ...(top === TREE_SNOW ? [{ geo: geo(ridges), color: top, card: PLAIN }] : [])];
-  return [
-    { geo: geo(green), color },
-    { geo: geo(ridges), color: top },
-  ];
+  return [{ geo: cards(green, uvs, normals), color, card: CARD, shade }, ...(top === TREE_SNOW ? [{ geo: geo(ridges), color: top, card: PLAIN }] : [])];
 }
 
 /** A spruce in the tree's scale: boughs from the ground to the top round a dark core; `fine` ones have all of them. */
@@ -240,7 +234,7 @@ export function spruce(fine: boolean, winter: boolean): THREE.BufferGeometry {
   return treeGeometry([
     { geo: new THREE.CylinderGeometry(0.1, 0.2, 2, 6, 1, true).translate(0, 1, 0), color: c.bark },
     { geo: new THREE.ConeGeometry(0.8, 5.6, 7, 1, true).translate(0, 3.6, 0), color: c.core },
-    ...(fine && !lite ? boughs(11, 0.5, 6.25, reach, (k) => 12 - 6 * k, 0.2, c.spruce, c.spruceTop) : boughs(6, 0.6, 6.1, reach, (k) => 6 - 3 * k, 0.4, c.spruce, c.spruceTop)),
+    ...(fine && !lite ? boughs(11, 0.5, 6.25, reach, (k) => 12 - 6 * k, c.spruce, c.spruceTop) : boughs(6, 0.6, 6.1, reach, (k) => 6 - 3 * k, c.spruce, c.spruceTop)),
   ]);
 }
 
@@ -256,7 +250,7 @@ export function pine(fine: boolean, winter: boolean): THREE.BufferGeometry {
   return treeGeometry([
     { geo: new THREE.CylinderGeometry(0.06, 0.17, 6, 6, 1, true).translate(0, 3, 0), color: c.pineBark },
     ...dead,
-    ...boughs(full ? 5 : 3, 4.3, 6.1, (k) => 1.7 * Math.sqrt(1 - 0.8 * k), () => (full ? 7 : 4), full ? 0.2 : 0.4, c.pine, c.pineTop),
+    ...boughs(full ? 5 : 3, 4.3, 6.1, (k) => 1.7 * Math.sqrt(1 - 0.8 * k), () => (full ? 7 : 4), c.pine, c.pineTop),
   ]);
 }
 
@@ -298,17 +292,7 @@ export function leafyCrown(stretch: number): TreePart[] {
   const r = rng(103);
   const bark = 0xc9c2b4;
   const up = new THREE.Vector3(0, 1, 0);
-  // Lumpy, each corner pushed in or out, so the clumps aren't smooth balls; one vertex per corner, or they would crack open.
-  const clump = (at: THREE.Vector3, radius: number): TreePart => {
-    if (real) return leafClump(at, radius * 1.15, r);
-    const geo = mergeVertices(new THREE.IcosahedronGeometry(radius, 1).deleteAttribute('normal').deleteAttribute('uv'));
-    const p = geo.getAttribute('position');
-    for (let i = 0; i < p.count; i++) p.setXYZ(i, ...new THREE.Vector3().fromBufferAttribute(p, i).multiplyScalar(0.8 + r() * 0.35).toArray());
-    geo.scale(1, 0.85, 1).translate(at.x, at.y, at.z).computeVertexNormals();
-    // Unused, but the sticks it is merged with have it.
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.count * 2), 2));
-    return { geo, color: 0xffffff, tint: true };
-  };
+  const clump = (at: THREE.Vector3, radius: number): TreePart => leafClump(at, radius * 1.15, r);
   const top = 5 * stretch;
   const foot = 0.4 * top;
   const parts: TreePart[] = [{ geo: stick(new THREE.Vector3(0, top - 0.3, 0), up, 1.3, 0.1), color: bark, card: BIRCH_WOOD }, clump(new THREE.Vector3(0, top + 0.9, 0), 0.85)];

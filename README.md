@@ -30,8 +30,7 @@ split into CPU steps and GPU time, and the draw calls; a click copies it. Each o
 (render at half resolution) switches off one cost, to see how much it was. The menus drop these on the way back from a
 stage, so add them again. Example: `?perf&testbana&noshadows`.
 
-The game is drawn in a photographic look (`src/render/realLook.ts`; `?real=0` shows the cel shading it took the place
-of, to compare with until that is removed): smooth light with no outlines, tone mapping, ambient occlusion, light shafts through the shadow map, glare round what
+The game is drawn in a photographic look (`src/render/realLook.ts`): smooth light with no outlines, tone mapping, ambient occlusion, light shafts through the shadow map, glare round what
 is bright, and temporal anti-aliasing. The sky deepens upwards under drifting clouds and the air hazes towards the sun
 (`src/render/lighting.ts`). Its day has a low, warm sun, so the forest shades most of the road, and the air among the
 trees is lit more than in the open. The trees are cards of needles and leaves cut out along a drawing, with bark on
@@ -45,7 +44,7 @@ what really stands round it instead, drawn from its middle into a cube one side 
 rain and thaw the wet road also mirrors what is on the screen: the trees and the car. Lakes and rivers mirror the
 far shore that is on the screen, read once a pixel from the picture as if the shore stood far off (`realPicture`). In speed the road and verges
 near the camera streak past while the car and the rain stay sharp (`speedBlurred`), not in the lite mode. Dust and exhaust are soft and see-through
-(`src/render/dust.ts`). Every picture in it is drawn at startup, none is a file. The menus drop `?real=0` too.
+(`src/render/dust.ts`). Every picture in it is drawn at startup, none is a file.
 
 ## Controls
 

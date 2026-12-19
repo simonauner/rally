@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { color, emissive, mrt, output, pass } from 'three/tsl';
+import { emissive, mrt, output, pass } from 'three/tsl';
 import { partCosts, repairPart, type CarDamage, type RepairPart } from './career/championship';
 import { lang, locale, t, tn } from './i18n';
 import { LOCK_ICON, moveClick, showMenu } from './menu';
@@ -10,14 +10,13 @@ import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './phy
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { applyLight, graded, gradeSaturation, gradeTint, Headlights, LIGHTS, mirrorSurroundings } from './render/lighting';
-import { toonOutlines } from './render/outline';
 import { motionOutput, realPicture } from './render/realLook';
 import { applyWeather } from './render/weather';
 import { garageRoom, jackStands, type Room } from './render/workshop';
 import { type Backdrop, PICKER_ORBIT, PICKER_S } from './menuScene';
 import { type Light, type StageDef } from './physics/stage';
 import type { Weather } from './physics/weather';
-import { lite, real, SHADOW_SIZE } from './quality';
+import { lite, SHADOW_SIZE } from './quality';
 
 /** The light picked where no stage decides, kept for the rest of the session. */
 let garageLight: Light = 'day';
@@ -219,13 +218,13 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   const poseFull = POSE.from.distanceTo(POSE.look);
   const poseDistance = inside ? Math.min(poseFull, Math.min(inside.x, inside.z) - 0.8) : poseFull;
   const poseFov = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(POSE.fov / 2)) * poseFull) / poseDistance));
-  // The game's own picture (main.ts): the photographic look, or the cel shading's outlines with ?real=0.
-  const scenePass = real ? pass(scene, camera, { samples: 0 }) : toonOutlines(scene, camera, color(0x1c1c24));
+  // The game's own picture (main.ts).
+  const scenePass = pass(scene, camera, { samples: 0 });
   const pipeline = new THREE.RenderPipeline(renderer, scenePass);
   // Bloom on the lamps' lenses as in the game's dark (main.ts); strength 0 while the lights are on.
-  scenePass.setMRT(mrt({ output, emissive, ...(real && { velocity: motionOutput() }) }));
+  scenePass.setMRT(mrt({ output, emissive, velocity: motionOutput() }));
   const glow = bloom(scenePass.getTextureNode('emissive'), 0, 0.5, 0);
-  const picture = (real ? realPicture(scenePass, camera, null, false, false) : scenePass.getTextureNode('output')).add(glow);
+  const picture = realPicture(scenePass, camera, null, false, false).add(glow);
   // On a stage the picture takes the stage's grade, as in the game; the garage stays as it is.
   pipeline.outputNode = backdrop ? graded(picture) : picture;
   const hemi = new THREE.HemisphereLight();
@@ -643,7 +642,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     renderer.setRenderTarget(null);
     renderer.setMRT(null);
     // The paint mirrors the room or stage it stands in, as the car does on a stage (main.ts).
-    if (real) mirrorSurroundings(renderer, scene, sun, mirrorAt.copy(center).setY(center.y + 0.6), holder);
+    mirrorSurroundings(renderer, scene, sun, mirrorAt.copy(center).setY(center.y + 0.6), holder);
     pipeline.render();
   });
 

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { color, mix } from 'three/tsl';
 import { rng } from '../physics/rng';
 import type { Stage } from '../physics/stage';
-import { lite, real } from '../quality';
+import { lite } from '../quality';
 import { TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle, WET_DARK, withoutOutline } from './stage';
 import { stone, stoned } from './stones';
 import { COLORS } from './terrain';
@@ -79,9 +79,9 @@ export class RoadStones {
     const material = withoutOutline(new THREE.MeshToonNodeMaterial());
     // As the road under them: darker when soaked (WetMaterial).
     material.colorNode = color(COLORS.gravel!).mul(mix(1, WET_DARK, wetness));
-    if (real) stoned(material);
+    stoned(material);
     const capacity = (BEHIND + AHEAD + 2) * PER_METRE;
-    this.mesh = new THREE.InstancedMesh(real ? stone(1, 43) : new THREE.DodecahedronGeometry(1, 0), material, capacity);
+    this.mesh = new THREE.InstancedMesh(stone(1, 43), material, capacity);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     this.mesh.count = 0;
     this.mesh.receiveShadow = true;

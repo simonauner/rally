@@ -11,7 +11,7 @@ import { speedBlurred } from './speedBlur';
 import { sunColor, sunStrength } from './sunRays';
 
 /**
- * The `?real` trial's light: every toon material is lit smoothly instead of in two steps, so a side turned from the
+ * The light: every toon material is lit smoothly instead of in two steps, so a side turned from the
  * sun is as dark as the sky leaves it, and the brightest of the picture is rolled off instead of clipped.
  */
 export function realLighting(renderer: THREE.WebGPURenderer) {
@@ -28,7 +28,7 @@ const SHAFTS = 2.2;
 const CONTRAST = 1.12;
 
 /**
- * The trial's picture from `scenePass`, which must also draw `velocity`: darkened where surfaces meet, lit by the shafts
+ * The picture from `scenePass`, which must also draw `velocity`: darkened where surfaces meet, lit by the shafts
  * the sun throws between what shadows `shaftLight` (none without one), gathered over the frames into smooth edges, and
  * darker towards the corners.
  */

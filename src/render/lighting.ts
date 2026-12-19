@@ -3,7 +3,7 @@ import { cameraPosition, cubeTexture, dot, faceDirection, fog, max, mix, mx_frac
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
-import { lite, real, SHADOW_SIZE } from '../quality';
+import { lite, SHADOW_SIZE } from '../quality';
 import { sunColor, sunDisc, sunStrength } from './sunRays';
 
 interface LightPreset {
@@ -27,14 +27,11 @@ interface LightPreset {
 }
 
 /**
- * The `?real` trial's day: a warm sun a third of the way up, so the forest shades most of the road and the light comes
- * in between the trunks, a cooler and weaker sky to light the shade, and a little less colour.
+ * Lighting per time of day. Day has a warm sun a third of the way up, so the forest shades most of the road and the
+ * light comes in between the trunks, and a cooler, weaker sky to light the shade; the rest are darker with a lower sun.
  */
-const REAL_DAY: Partial<LightPreset> = { hemi: [0xc8d8f2, 0x6c6a54, 0.95], sun: [0xffdcaa, 2.5], sunOffset: [58, 30, -35], grade: [1.03, 1, 0.95, 0.9], sunward: [0xfff0d8, 0.5] };
-
-/** Lighting per time of day. Day is what has always been there; the rest are darker with a lower sun. */
 export const LIGHTS: Record<Light, LightPreset> = {
-  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xe8f3ff, 0x8a7a5a, 1.1], sun: [0xfff1d6, 2.4], sunOffset: [40, 70, -30], headlights: false, outline: 0x1c1c24, bloom: 0, grade: [1, 1, 1, 1], sunward: [0xcfe3ee, 0], rays: 0.5, ...(real && REAL_DAY) },
+  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xc8d8f2, 0x6c6a54, 0.95], sun: [0xffdcaa, 2.5], sunOffset: [58, 30, -35], headlights: false, outline: 0x1c1c24, bloom: 0, grade: [1.03, 1, 0.95, 0.9], sunward: [0xfff0d8, 0.5], rays: 0.5 },
   dawn: { sky: 0xe8c3a8, fog: [80, 380], hemi: [0xd8ced2, 0x625050, 0.9], sun: [0xffb47a, 1.7], sunOffset: [70, 16, 40], headlights: true, outline: 0x1c1c24, bloom: 0.4, grade: [1.15, 1, 0.78, 1.1], sunward: [0xffc890, 0.5], rays: 0.2 },
   // The sun a few degrees up: its own light is orange, never pink, and what it doesn't reach is lit by a blue-grey sky.
   dusk: { sky: 0x66708c, fog: [50, 260], hemi: [0x8490b4, 0x3a322e, 0.4], sun: [0xffa654, 1], sunOffset: [-70, 10, 30], headlights: true, outline: 0x101018, bloom: 0.7, grade: [1.02, 0.97, 0.98, 0.95], sunward: [0xf09a58, 0.85], rays: 0.3 },
@@ -78,7 +75,7 @@ function layeredFog(): THREE.Node<'float'> {
   return smoothstep(fogLayerNear, fogLayerFar, positionWorld.distance(cameraPosition).mul(share));
 }
 
-/** How much of the sky the clouds cover, 0 (a clear day's scattered clouds) to 1 (overcast); from the weather (applyWeather). Only the `?real` trial draws clouds. */
+/** How much of the sky the clouds cover, 0 (a clear day's scattered clouds) to 1 (overcast); from the weather (applyWeather). */
 export const cloudiness = uniform(0).setGroup(renderGroup);
 
 /** The sky's colour looking `way` (world, normalised), warmer towards a low sun: also for what mirrors it. */
@@ -86,12 +83,12 @@ export const skyAt = (way: THREE.Node<'vec3'>) => {
   // A wide lobe round the sun, lower than it is broad, as the warm light lies along the horizon.
   const near = way.dot(sunDirection).max(0).pow(4).mul(way.y.max(0).mul(-2.5).exp());
   const sky = mix(skyTone, sunwardColor, near.mul(sunwardAmount));
-  // The trial's haze also glows towards the sun at any height, as lit air does.
-  return real ? sky.add(sunColor.mul(sunStrength).mul(way.dot(sunDirection).max(0).pow(4)).mul(0.16)) : sky;
+  // The haze also glows towards the sun at any height, as lit air does.
+  return sky.add(sunColor.mul(sunStrength).mul(way.dot(sunDirection).max(0).pow(4)).mul(0.16));
 };
 
 /**
- * The `?real` trial's sky looking `way`: the haze's colour at the horizon, deeper upwards, under drifting clouds that
+ * The sky looking `way`: the haze's colour at the horizon, deeper upwards, under drifting clouds that
  * are lit by the day, brightest round the sun, and close into one grey cover with `cloudiness`.
  */
 function cloudySky(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
@@ -112,7 +109,7 @@ function cloudySky(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
 export const canopy = uniform(0.5).setGroup(renderGroup);
 
 /**
- * What a mirror shows looking `way` (world, normalised) in the `?real` trial: the sky with its clouds above a ragged
+ * What a mirror shows looking `way` (world, normalised): the sky with its clouds above a ragged
  * treeline as high as the forest round the car stands close (`canopy`; `lift` raises it), the forest below it as trunks and crowns, lit on the side the sun shines at
  * and dark against it, and under the horizon the ground.
  * shortcut: the same forest everywhere, also on open ground; render a cube map at the car (three's CubeCamera) to show what is really there.
@@ -141,7 +138,7 @@ const sidePlace = new THREE.Vector3();
 const surrounded = uniform(0).setGroup(renderGroup);
 let side = 0;
 
-/** What the car's paint and glass mirror looking `way` in the `?real` trial, `blur` mipmap levels out of focus (0: sharp). */
+/** What the car's paint and glass mirror looking `way`, `blur` mipmap levels out of focus (0: sharp). */
 export const mirroredByCar = (way: THREE.Node<'vec3'>, blur: THREE.Node<'float'>): THREE.Node<'vec3'> =>
   mix(mirroredAt(way), cubeTexture(surroundings.texture, way).level(blur).rgb, surrounded);
 
@@ -182,11 +179,11 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
 /** Draws `scene`'s sky, and the fog in the same colours, warmer towards a low sun. Call once; the light and weather set the rest. */
 export function sunwardSky(scene: THREE.Scene) {
   // The sky is drawn on a sphere round the origin, whatever the camera's place.
-  scene.backgroundNode = (real ? cloudySky : skyAt)(positionLocal.normalize());
+  scene.backgroundNode = cloudySky(positionLocal.normalize());
   const reach = (end: 'near' | 'far') => uniform(1).setGroup(renderGroup).onRenderUpdate(({ scene: s }) => (s?.fog as THREE.Fog | null | undefined)?.[end]);
   const ranged = rangeFogFactor(reach('near'), reach('far'));
-  // The trial's air also hazes what is near a little, more with every metre, as far as the fog reaches.
-  const hazed = real ? max(ranged, positionWorld.distance(cameraPosition).div(reach('far')).mul(-0.8).exp().oneMinus()) : ranged;
+  // The air also hazes what is near a little, more with every metre, as far as the fog reaches.
+  const hazed = max(ranged, positionWorld.distance(cameraPosition).div(reach('far')).mul(-0.8).exp().oneMinus());
   scene.fogNode = fog(skyAt(positionWorld.sub(cameraPosition).normalize()), max(hazed, layeredFog()));
 }
 
@@ -273,8 +270,8 @@ export function cascadedShadows(sun: THREE.DirectionalLight, camera: THREE.Persp
 }
 
 /**
- * The sun's light for the second cascade (20 m out to its end), which has a shadow map of its own: what the `?real`
- * trial's light shafts are marched through.
+ * The sun's light for the second cascade (20 m out to its end), which has a shadow map of its own: what the light
+ * shafts are marched through.
  * shortcut: three makes the cascades' lights at the first render, in its private _init, so this calls it early; give the shafts a shadow map of their own if that breaks.
  */
 export function shaftLight(sun: THREE.DirectionalLight, camera: THREE.PerspectiveCamera, renderer: THREE.WebGPURenderer): THREE.DirectionalLight {

@@ -5,7 +5,6 @@ import { rng } from '../physics/rng';
 import { TREE_TOP } from '../physics/world';
 import { BALE_RADIUS, FENCE_POST, FENCE_SLAT } from '../physics/barriers';
 import { schlick, skyAt, sunDirection } from './lighting';
-import { real } from '../quality';
 import { farLean, farMirror } from './realLook';
 import { sunColor, sunDisc } from './sunRays';
 import { COLORS } from './terrain';
@@ -170,7 +169,7 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
 
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
     // shortcut: the treeline is made up and the same all round each point; a planar mirror shows the real trees but draws the scene twice.
-    // The trial shows the real far shore where that is on the screen (below), and this one elsewhere.
+    // The real far shore shows where that is on the screen (below), and this one elsewhere.
     // Each ripple tilts the mirror a little: up and down more than to the sides, so what it shows breaks into streaks
     // across the view, the treeline's edge frays, and the sun's glints stretch into a path. A calm sheet of ice shows
     // everything whole.
@@ -196,12 +195,10 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
     const toSun = tilted.dot(sunDirection).max(0);
     const glint = toSun.pow(600).mul(4).add(toSun.pow(40).mul(0.25)).mul(sky).mul(sunDisc).mul(wet);
     const shown = mix(outputNode.rgb, mirrored, sheen).add(sunColor.mul(glint));
-    if (real) {
-      // The trial's water shows the far shore itself where that is on the screen (realLook.ts), leaned by the same
-      // ripples, instead of the made-up treeline; not over the sun's glints, which are not in the picture it reads.
-      farMirror.assign(sheen.mul(glint.min(1).oneMinus()));
-      if (!this.frost) farLean.assign(vec2(aside, upwards));
-    }
+    // The water shows the far shore itself where that is on the screen (realLook.ts), leaned by the same ripples,
+    // instead of the made-up treeline; not over the sun's glints, which are not in the picture it reads.
+    farMirror.assign(sheen.mul(glint.min(1).oneMinus()));
+    if (!this.frost) farLean.assign(vec2(aside, upwards));
     return super.setupOutput(builder, vec4(shown, mix(outputNode.a, 1, sheen)));
   }
 }
@@ -707,8 +704,8 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     dwarfPine: [pine(false, winter), WHITE],
     stump: [new THREE.CylinderGeometry(0.28, 0.33, 0.45, 7).translate(0, 0.22, 0), winter ? 0xe9eef1 : 0x9a7c58],
     slash: [new THREE.DodecahedronGeometry(0.6, 0).translate(0, 0.3, 0), winter ? 0xe4eaee : 0x7a6a4a],
-    // The trial's boulder is rounded as its other stones, on the block's footing.
-    rock: real ? [stone(0.5, 47).translate(0, 0.5, 0), HAZARD_LOOK.rock[1]] : HAZARD_LOOK.rock,
+    // The boulder is rounded as the other stones, on the block's footing.
+    rock: [stone(0.5, 47).translate(0, 0.5, 0), HAZARD_LOOK.rock[1]],
     hazardStump: HAZARD_LOOK.stump,
     hazardBale: HAZARD_LOOK.bale,
   };
@@ -717,7 +714,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     if (key === 'pane') (mesh.material as THREE.MeshToonMaterial).emissive.set(0xffb45a).multiplyScalar(1.6);
     if (key === 'dwarfPine') mesh.material = treeMaterial();
     // Long where it lies: moss on it, or the winter's snow.
-    if (key === 'rock' && real) mesh.material = stoned(new THREE.MeshToonNodeMaterial({ color: HAZARD_LOOK.rock[1] }), winter ? COLORS.snow! : MOSS);
+    if (key === 'rock') mesh.material = stoned(new THREE.MeshToonNodeMaterial({ color: HAZARD_LOOK.rock[1] }), winter ? COLORS.snow! : MOSS);
     // The obstacle editor (src/hazardEditor.ts) hides these and draws the ones it is editing.
     if (key === 'rock' || key === 'hazardStump' || key === 'hazardBale') mesh.userData.hazard = true;
     if (key === 'fencePost' || key === 'fenceSlat' || key === 'bale' || key === 'hazardBale') {

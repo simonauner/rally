@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, diffuseColor, float, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionView, positionWorld, reflect, sin, smoothstep, step, texture, time, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
-import { lite, real } from '../quality';
+import { lite } from '../quality';
 import { rng } from '../physics/rng';
 import { smooth } from '../physics/world';
 import { POLE_HEIGHT, POLE_RADIUS, snapSpeed } from '../physics/barriers';
@@ -170,7 +170,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const forest = stage.def.winter ? WINTER_FOREST : stage.def.autumn ? AUTUMN_FOREST : FOREST;
   const floor = (x: number, z: number, s: number, out: THREE.Color) => (stage.def.winter ? out.setHex(forest) : floorColor(stage, floorAt(stage, x, z, s), out));
   const areaColors = stage.def.autumn ? AUTUMN_AREA : AREA;
-  const groundMat = real && !stage.def.winter ? floored(new WetMaterial()) : new WetMaterial(!stage.def.winter);
+  const groundMat = stage.def.winter ? new WetMaterial(false) : floored(new WetMaterial());
   // One mesh per tile, from its own T × T quads plus a ring of one quad around them, so the normals along its edges
   // are the same as in the neighbouring tile's.
   const T = BLOCK * TILE_BLOCKS;
@@ -356,7 +356,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
       spruces.setMatrixAt(i, mat.compose(pos.set(t.x, t.y, t.z), q, scale));
     });
     spruces.castShadow = true;
-    spruces.receiveShadow = real;
+    spruces.receiveShadow = true;
     // One at a time: any of these lists can be empty, and three.js logs an error for an add() of nothing.
     for (const m of fellable(tiled(spruces), some)) group.add(m);
   });
@@ -368,7 +368,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   split(pines).forEach((some, behind) => {
     if (some.length) group.add(buildPines(some, pine(!behind, winter)));
   });
-  if (!winter) for (const m of [...buildMeadows(stage, keep), ...buildUnderbrush(stage, keep), ...(real ? buildBushes(stage, keep) : [])]) group.add(m);
+  if (!winter) for (const m of [...buildMeadows(stage, keep), ...buildUnderbrush(stage, keep), ...buildBushes(stage, keep)]) group.add(m);
 
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const autumn = !!stage.def.autumn;
@@ -382,12 +382,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     : [
         // Mats of blueberry, as in the forest beyond (buildUnderbrush).
         { geo: tuft(rng(37), 20, 0.15, 0.12, 0.09, 0.5, 0.5), color: new THREE.Color((autumn ? AUTUMN_FLOOR : FLOOR).blueberry).multiplyScalar(TIPS).getHex(), every: 3, near: 1.0, far: 6.5, size: [1.4, 2.2], tufts: true },
-        // Tussocks of grass, straw-coloured at the tips.
-        real
-          ? // The trial's verge is grown over: three times the tussocks, each a drawing of many blades, and further out.
-            { geo: grassTuft(autumn ? 0xc8b066 : 0x98a856), color: 0xffffff, every: 0.5, near: 0.35, far: 5, size: [0.7, 1.5], tufts: true, cards: true }
-          : { geo: tuft(rng(31), 18, 0.3, 0.3, 0.04, 0.15, 0.3), color: autumn ? 0xc8b066 : 0xa8b05a, every: 1.6, near: 0.5, far: 3.5, size: [0.6, 1.3], tufts: true },
-        { geo: real ? stone(0.35, 41) : new THREE.DodecahedronGeometry(0.35, 0), color: 0x8a857c, every: 7, near: 0.6, far: 4, size: [0.4, 1.2], mossy: real },
+        // Tussocks of grass, each a drawing of many blades: the verge is grown over.
+        { geo: grassTuft(autumn ? 0xc8b066 : 0x98a856), color: 0xffffff, every: 0.5, near: 0.35, far: 5, size: [0.7, 1.5], tufts: true, cards: true },
+        { geo: stone(0.35, 41), color: 0x8a857c, every: 7, near: 0.6, far: 4, size: [0.4, 1.2], mossy: true },
       ];
   const r = rng(23);
   for (const k of kinds) {
@@ -557,13 +554,13 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean): THREE.Inst
   });
 }
 
-/** How far apart along the road, and how far from its edge, the `?real` trial's bushes stand. */
+/** How far apart along the road, and how far from its edge, the bushes under the trees stand. */
 const BUSH_STEP = lite ? 4 : 2;
 const BUSH_NEAR = 2.6;
 const BUSH_FAR = 18;
 
 /**
- * The `?real` trial's bushes under the trees (graphics only): low leafy bushes, saplings a couple of metres tall and
+ * The bushes under the trees (graphics only): low leafy bushes, saplings a couple of metres tall and
  * young spruces, thickest where the forest floor's own clumps are.
  */
 function buildBushes(stage: Stage, keep: (s: number) => boolean): THREE.InstancedMesh[] {
@@ -711,7 +708,7 @@ function buildPines(trees: Tree[], geo: THREE.BufferGeometry): THREE.Group {
     pines.setMatrixAt(i, mat.compose(pos.set(t.x, t.y - 0.2, t.z), q, scale));
   });
   pines.castShadow = true;
-  pines.receiveShadow = real;
+  pines.receiveShadow = true;
   group.add(...fellable(tiled(pines), trees));
   return group;
 }
@@ -728,11 +725,10 @@ function leafColors(stage: Stage): number[] {
 function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: boolean): THREE.Group {
   const group = new THREE.Group();
   // The leaves are white and take the tree's colour per instance; the trunk and boughs keep their own.
-  const lumps = [new THREE.IcosahedronGeometry(1.5, 1).scale(1, 1.35, 1).translate(0, 5.2, 0), new THREE.IcosahedronGeometry(1.0, 1).translate(0.75, 4.2, 0.2)];
   const leafy = !bare && fine && !lite;
-  // The trial's far crowns are two clumps of leaf cards in the lumps' places.
+  // The far crowns are two clumps of leaf cards.
   const clumps = rng(71);
-  const far: TreePart[] = real ? [leafClump(new THREE.Vector3(0, 5.2, 0), 1.9, clumps, 6), leafClump(new THREE.Vector3(0.75, 4.2, 0.2), 1.25, clumps, 4)] : lumps.map((geo) => ({ geo, color: 0xffffff, tint: true }));
+  const far: TreePart[] = [leafClump(new THREE.Vector3(0, 5.2, 0), 1.9, clumps, 6), leafClump(new THREE.Vector3(0.75, 4.2, 0.2), 1.25, clumps, 4)];
   const crown: TreePart[] = bare ? [{ geo: bareCrown(), color: BARE_BOUGHS, snowy: true }] : leafy ? [] : far;
   const parts: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.13, 0.2, 5, 6, 1, true).translate(0, 2.5, 0), color: 0xe6e1d6, card: BIRCH_WOOD }, ...crown];
   const broadleaf = new THREE.InstancedMesh(treeGeometry(parts), bare ? treeMaterial() : new TintMaterial(), trees.length);
@@ -763,7 +759,7 @@ function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: bo
     crowns[v]!.push({ m: new THREE.Matrix4().compose(pos, q, scale.setY((scale.x * stretch) / CROWN_STRETCHES[v]!)), c: color.clone(), fall: t.fall });
   });
   broadleaf.castShadow = true;
-  broadleaf.receiveShadow = real;
+  broadleaf.receiveShadow = true;
   group.add(...fellable(tiled(broadleaf), trees));
   crowns?.forEach((list, v) => {
     if (!list.length) return;
@@ -773,7 +769,7 @@ function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: bo
       inst.setColorAt(i, c.c);
     });
     inst.castShadow = true;
-    inst.receiveShadow = real;
+    inst.receiveShadow = true;
     group.add(...fellable(tiled(inst), list));
   });
   return group;
@@ -1862,8 +1858,8 @@ export const withoutOutline = <T extends THREE.MeshToonNodeMaterial>(m: T): T =>
 /** The ground beyond the corridor and what lies beside the road: shaded like the corridor's ground, and like it not outlined in winter. */
 const sceneryGround = (stage: Stage, params: THREE.MeshToonMaterialParameters) => (stage.def.winter ? withoutOutline(new THREE.MeshToonNodeMaterial(params)) : new THREE.MeshToonMaterial(params));
 
-/** The ground itself beyond the corridor: as sceneryGround, with the forest floor's detail in the `?real` trial's summer. */
-const forestFloor = (stage: Stage, params: THREE.MeshToonMaterialParameters) => (real && !stage.def.winter ? floored(new THREE.MeshToonNodeMaterial(params)) : sceneryGround(stage, params));
+/** The ground itself beyond the corridor: as sceneryGround, with the forest floor's detail in summer. */
+const forestFloor = (stage: Stage, params: THREE.MeshToonMaterialParameters) => (!stage.def.winter ? floored(new THREE.MeshToonNodeMaterial(params)) : sceneryGround(stage, params));
 
 /**
  * Which way the rings that drops raise in standing water lean its surface at `p`, along x and z: in every cell of the
@@ -1948,16 +1944,12 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     const at = positionWorld.xz;
     const rings = lite ? vec2(0) : rainRings(at.mul(1.7)).add(rainRings(at.mul(1.1).add(7.3))).mul(pool).mul(wetness.sub(slush)).mul(near);
     const lean = vec3(rings.x, 0, rings.y).mul(0.6);
-    if (real) {
-      mirrorAmount.assign(sheen);
-      mirrorLean.assign(cameraViewMatrix.mul(vec4(lean, 0)).xyz);
-    }
-    // The trial's water lies flat whatever the grit under it, but for the rings, whose crests also glint with the
-    // sky, and mirrors the trees along the road under the sky. The cel look's flat tone can't lean: there a ring is a
-    // darker line.
-    const mirror = real ? mirroredAt(reflect(positionWorld.sub(cameraPosition).normalize(), normalWorldGeometry.add(lean).normalize()), 0.08).add(skyTone.mul(rings.length()).mul(0.3)) : skyTone;
-    const shown = real ? sheen : sheen.mul(rings.length().mul(0.5).oneMinus());
-    return super.setupOutput(builder, vec4(mix(outputNode.rgb.mul(rim.oneMinus()), mirror, shown), outputNode.a));
+    mirrorAmount.assign(sheen);
+    mirrorLean.assign(cameraViewMatrix.mul(vec4(lean, 0)).xyz);
+    // The water lies flat whatever the grit under it, but for the rings, whose crests also glint with the sky, and
+    // mirrors the trees along the road under the sky.
+    const mirror = mirroredAt(reflect(positionWorld.sub(cameraPosition).normalize(), normalWorldGeometry.add(lean).normalize()), 0.08).add(skyTone.mul(rings.length()).mul(0.3));
+    return super.setupOutput(builder, vec4(mix(outputNode.rgb.mul(rim.oneMinus()), mirror, sheen), outputNode.a));
   }
 }
 
@@ -2010,7 +2002,7 @@ const STONES = (() => {
 
 let floorPicture: THREE.DataTexture | undefined;
 /**
- * The `?real` trial's forest floor seen from above, repeating: cushions of moss with needles, twigs and fallen leaves
+ * The forest floor seen from above, repeating: cushions of moss with needles, twigs and fallen leaves
  * lying every way on them. In red its tone around a half, in green its height from 0 to 1, in blue what is litter
  * (brown) and not moss.
  */
@@ -2064,7 +2056,7 @@ function floorTexture(): THREE.DataTexture {
 }
 
 /**
- * The `?real` trial's detail on ground beside the road, by its place in the world, so that every piece of ground meets
+ * The detail on ground beside the road, by its place in the world, so that every piece of ground meets
  * the next in it: `tone` to multiply the ground's colour by (the floor's picture near and again larger, brown where its
  * litter lies, and patches metres across that are drier or mossier), and `height`, its relief in metres.
  */
@@ -2079,7 +2071,7 @@ function floorDetail(): { tone: THREE.Node<'vec3'>; height: THREE.Node<'float'> 
   return { tone: litter.mul(dry).mul(shade), height: near.g.mul(0.03).add(wide.g.mul(0.1)) };
 }
 
-/** Lays the trial's floor detail on a ground material in its own (and its vertices') colour. */
+/** Lays the forest floor's detail on a ground material in its own (and its vertices') colour. */
 function floored<T extends THREE.NodeMaterial>(material: T): T {
   const detail = floorDetail();
   material.colorNode = materialColor.mul(detail.tone);
@@ -2319,9 +2311,9 @@ class FineEdgeMaterial extends WetMaterial {
     }
     const q = p.add(31.7);
     const fray = mx_noise_float(q.mul(0.5)).mul(0.45).add(mx_noise_float(q.mul(1.9)).mul(0.2)).add(mx_noise_float(q.mul(6)).mul(0.08));
-    const detail = real ? floorDetail() : null;
+    const detail = floorDetail();
     const bare = mix(color(this.verge), attribute('side', 'vec3'), smoothstep(-0.25, 0.3, attribute('lip', 'float').add(fray)));
-    const earth = detail ? bare.mul(detail.tone) : bare;
+    const earth = bare.mul(detail.tone);
     // Gravel as on a forest road in summer: the wheels pack two pale, smooth tracks and throw the stones out of them, so
     // the gravel lies loose, coarser and darker, in a ridge between the tracks and along the road's edges.
     const gravel = lane.z.clamp(0, 1);
@@ -2347,7 +2339,7 @@ class FineEdgeMaterial extends WetMaterial {
     const surface = lumps.add(ruts).add(pebbles).mul(gravel).add(paving.mul(asphalt));
     const lit = swells.mul(0.35).add(ruts).mul(gravel).add(packed.mul(-0.015).add(swells.mul(0.03)).mul(asphalt));
     this.pond(surface, lit, mix(POND_LEVEL, ASPHALT_POND_LEVEL, asphalt), mix(0.019, 0.004, asphalt), gravel.add(asphalt));
-    if (detail) this.heightNode = this.heightNode!.add(detail.height.mul(this.offRoad()));
+    this.heightNode = this.heightNode!.add(detail.height.mul(this.offRoad()));
     // The packed tracks are smooth and shine wet, broken by their grit; the loose gravel only a little, between its stones.
     // Wet asphalt shines all over, most in the tracks the tyres have polished.
     const gravelGloss = mix(0.12, 0.9, packed).mul(coarse.g.mul(loose).add(fine.g.mul(0.6)).oneMinus().max(0)).mul(gravel);

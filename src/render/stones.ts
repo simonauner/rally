@@ -7,7 +7,7 @@ import { bumped } from './lighting';
 import { towards } from './trees';
 
 /**
- * The `?real` trial's stone of this radius: a rounded lump with a few faces broken flat, smooth between them, in
+ * The stone of this radius: a rounded lump with a few faces broken flat, smooth between them, in
  * place of the cel look's twelve-sided block.
  */
 export function stone(radius: number, seed: number): THREE.BufferGeometry {

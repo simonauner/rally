@@ -1,9 +1,9 @@
-import { attribute, cameraPosition, cameraViewMatrix, float, instancedDynamicBufferAttribute, mx_noise_float, normalLocal, normalView, normalViewGeometry, normalWorld, positionLocal, positionWorld, step, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, cameraViewMatrix, float, instancedDynamicBufferAttribute, mx_noise_float, normalLocal, normalViewGeometry, normalWorld, positionLocal, positionWorld, step, vec2, vec3, vec4 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { Car } from '../physics/car';
 import type { SurfaceId } from '../physics/surfaces';
 import { smooth, type World } from '../physics/world';
-import { lite, real } from '../quality';
+import { lite } from '../quality';
 import { ambientLevel, sunDirection } from './lighting';
 
 export interface DustStyle {
@@ -115,14 +115,14 @@ const HOOD_MAX_RATE = 40;
 const DEEP_POWDER = 0.3;
 
 /** Exhaust puffs at idle: small, light grey, rise slowly and thin out. */
-const EXHAUST: DustStyle = { color: 0xd4d8dc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.2, size: 0.025, grow: 0.09, gravity: -0.5, drag: 1.8, lift: 0.1, puff: real };
+const EXHAUST: DustStyle = { color: 0xd4d8dc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.2, size: 0.025, grow: 0.09, gravity: -0.5, drag: 1.8, lift: 0.1, puff: true };
 /** Puffs per second and rpm: ~1.5 per second at idle, sparse but in time with the engine. */
 const PUFFS_PER_RPM = 1 / 600;
 
 /** Particles alive at once; the oldest give way to new ones. */
 const MAX = lite ? 600 : 1200;
 const MAX_RATE = 60;
-/** How many of the `?real` trial's wisps one of the cel look's puffs of haze is (clods and sheets stay as many). */
+/** How many wisps a style's rate of puffs of haze stands for (clods and sheets are as many as the rate says). */
 const WISPS = lite ? 1 : 2.5;
 
 /**
@@ -171,29 +171,20 @@ function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false, clear
   }
   // A lumpy ball, not a round one.
   material.positionNode = positionLocal.add(normalLocal.normalize().mul(mx_noise_float(p.mul(1.4).add(seed)).mul(puff.z).mul(0.15)));
-  // Twirl the noise round the puff's axis, faster with age and with height.
-  const angle = t.mul(t).mul(5).add(p.y.mul(0.4)).add(seed);
-  const c = angle.cos();
-  const s = angle.sin();
-  const q = vec3(p.x.mul(c).sub(p.z.mul(s)), p.y, p.x.mul(s).add(p.z.mul(c)));
-  // Thinnest at the rim, so it frays from the outside in, from the start: the chase camera sees each puff's first half second.
-  material.opacityNode = mx_noise_float(q.mul(1.8).add(seed)).mul(0.5).add(0.5).add(normalView.z.mul(0.4));
-  if (real) {
-    // The trial's puff is a flat wisp facing the camera, many of them thin over each other: seen from the camera the
-    // ball is a disc, and its normal says where in the disc a point is. Thickest in the middle, torn by noise that
-    // turns slowly and differently in each, thinner with age (a wet one is a solid clod). See-through, so it can't
-    // be sorted and writes no depth, as the water's sheets: puffs of one colour look the same in any order.
-    // The ball's own normal: the one the light sees is set below.
-    const facing = normalViewGeometry;
-    const turn = seed.add(t.mul(seed.sin()).mul(1.7));
-    const disc = vec2(facing.x.mul(turn.cos()).sub(facing.y.mul(turn.sin())), facing.x.mul(turn.sin()).add(facing.y.mul(turn.cos())));
-    const wisp = mx_noise_float(vec3(disc.mul(1.3), seed)).mul(0.9).add(mx_noise_float(vec3(disc.mul(3.1), seed.add(7))).mul(0.5)).add(0.55).max(0);
-    Object.assign(material, { transparent: true, depthWrite: false });
-    material.opacityNode = facing.z.max(0).pow(3).mul(wisp).mul(t.oneMinus()).mul(t.mul(-0.6).add(1)).mul(1.1).min(0.7).add(puff.w).min(1);
-    material.alphaTestNode = float(0.004);
-    // Lit evenly, as the ground under it is: a wisp has no dark side.
-    material.normalNode = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.normalize();
-  }
+  // A puff is a flat wisp facing the camera, many of them thin over each other: seen from the camera the
+  // ball is a disc, and its normal says where in the disc a point is. Thickest in the middle, torn by noise that
+  // turns slowly and differently in each, thinner with age (a wet one is a solid clod). See-through, so it can't
+  // be sorted and writes no depth, as the water's sheets: puffs of one colour look the same in any order.
+  // The ball's own normal: the one the light sees is set below.
+  const facing = normalViewGeometry;
+  const turn = seed.add(t.mul(seed.sin()).mul(1.7));
+  const disc = vec2(facing.x.mul(turn.cos()).sub(facing.y.mul(turn.sin())), facing.x.mul(turn.sin()).add(facing.y.mul(turn.cos())));
+  const wisp = mx_noise_float(vec3(disc.mul(1.3), seed)).mul(0.9).add(mx_noise_float(vec3(disc.mul(3.1), seed.add(7))).mul(0.5)).add(0.55).max(0);
+  Object.assign(material, { transparent: true, depthWrite: false });
+  material.opacityNode = facing.z.max(0).pow(3).mul(wisp).mul(t.oneMinus()).mul(t.mul(-0.6).add(1)).mul(1.1).min(0.7).add(puff.w).min(1);
+  material.alphaTestNode = float(0.004);
+  // Lit evenly, as the ground under it is: a wisp has no dark side.
+  material.normalNode = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.normalize();
   // Wet mud: one hard glint where it mirrors the sun, dimmed with the light at dusk and night.
   const half = sunDirection.add(cameraPosition.sub(positionWorld).normalize()).normalize();
   material.emissiveNode = vec3(step(0.95, normalWorld.dot(half)).mul(puff.w).mul(ambientLevel).mul(0.5));
@@ -308,8 +299,8 @@ export class Dust {
 
   /** Particles per second a wheel throws of `st`, at `speed` with `slip` (0 when not slipping enough). */
   private rate(st: DustStyle, speed: number, slip: number) {
-    // The trial's dust and smoke are many thin wisps where the cel look has a few solid puffs.
-    const thin = real && st.puff && !st.sheet && st.stretch === undefined ? WISPS : 1;
+    // Dust and smoke are many thin wisps.
+    const thin = st.puff && !st.sheet && st.stretch === undefined ? WISPS : 1;
     return Math.min(MAX_RATE, st.perSpeed * Math.max(0, speed - (st.speedMin ?? 0)) + st.perSlip * slip) * thin;
   }
 
@@ -406,8 +397,8 @@ export class Dust {
     const mesh = this.layer(st);
     // The slot may have shown in another layer last time.
     for (const other of this.layers) if (other !== mesh) other.setMatrixAt(k, this.m.makeScale(0, 0, 0));
-    // A clod is no haze: in the trial it stays solid, as a wet puff does.
-    this.puffData.setY(k, Math.random()).setW(k, st.wet ?? (real && st.stretch !== undefined && !st.sheet ? 1 : 0));
+    // A clod is no haze: it stays solid, as a wet puff does.
+    this.puffData.setY(k, Math.random()).setW(k, st.wet ?? (st.stretch !== undefined && !st.sheet ? 1 : 0));
     this.landed[k] = NaN;
     mesh.setColorAt(k, this.c.setHex(st.color).multiplyScalar(0.9 + Math.random() * 0.2));
     mesh.instanceColor!.needsUpdate = true;

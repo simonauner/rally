@@ -21,9 +21,8 @@ import { hoshi4wd } from './bodies/hoshi4wd';
 import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
 import { partGeometry, shade, type ModelData } from './models/model';
-import { real } from '../quality';
 import { mirroredShare } from './realLook';
-import { ambientLevel, mirroredByCar, schlick, skyTone, sunDirection, ungraded } from './lighting';
+import { ambientLevel, mirroredByCar, schlick, sunDirection, ungraded } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
 import { slush, wetness } from './weather';
 
@@ -261,7 +260,7 @@ const PALETTE: Record<string, THREE.Color> = {
   red: new THREE.Color(0xc8141c), // a red trim line that is not a lamp, such as the stripe in a bumper
 };
 
-/** A car's toon material whose windows (`glass`) mirror the sky, and its `paint` more faintly; `coat` is how much of the gloss the dirt has left (0–1). */
+/** A car's material whose windows (`glass`) mirror what is round the car, and its `paint` more faintly; `coat` is how much of the gloss the dirt has left (0–1). */
 class GlazedMaterial extends THREE.MeshToonNodeMaterial {
   /** How much (0–1) the colour is kept from the picture's grade, so a lit brake light is as orange in rain or at night as on a clear day. */
   pure?: THREE.Node<'float'>;
@@ -276,25 +275,15 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
 
   // Not emissive, which would make the windows bloom like the lamps.
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
-    // Two flat tones, as in the pools on a wet road (stage.ts): the sky over a ragged treeline, under which the surface
-    // keeps its own colour, half mirrored nearest the trees. `blur` softens their edges.
-    const height = reflectVector.y.add(mx_noise_float(reflectVector.mul(vec3(5, 1, 5))).mul(0.25));
-    const sky = (blur: number) => smoothstep(0.41 - blur, 0.41 + blur, height).add(smoothstep(0.76 - blur, 0.76 + blur, height)).mul(0.5);
-    // A pane with two surfaces (F0 = 0.04 each): dark looking straight at it, nearly a mirror along it.
-    const pane = sky(0.01).mul(schlick(0.08));
-    // Lacquer is blurrier and never a full mirror, but its bright colour needs more looking straight at it to show at all.
-    const lacquer = sky(0.08).mul(schlick(0.25)).mul(0.8).mul(this.coat);
-    // Rain (not thaw, when nothing falls) lays a film of water on it: the colour deeper, the sky as sharp as in a pane, and
-    // half the gloss back where dirt had taken it.
+    // Rain (not thaw, when nothing falls) lays a film of water on it: the colour deeper, and half the gloss back where
+    // dirt had taken it (gloss).
     const rain = wetness.sub(slush);
-    const film = sky(0.01).mul(schlick(0.2)).mul(this.coat.add(1).div(2));
     const under = outputNode.rgb.mul(select(this.paint, mix(1, 0.75, rain), 1));
-    const mirrored = select(this.glass, pane, select(this.paint, mix(lacquer, film, rain), 0));
-    const shaded = super.setupOutput(builder, vec4(mix(color(INSIDE), real ? this.gloss(under, rain) : mix(under, skyTone, mirrored), float(frontFacing)), outputNode.a)) as THREE.Node<'vec4'>;
+    const shaded = super.setupOutput(builder, vec4(mix(color(INSIDE), this.gloss(under, rain), float(frontFacing)), outputNode.a)) as THREE.Node<'vec4'>;
     return this.pure ? vec4(mix(shaded.rgb, ungraded(shaded.rgb), this.pure), shaded.a) : shaded;
   }
   /**
-   * The `?real` trial's gloss on the colour `under`: what the surface mirrors (lighting.ts' mirroredByCar) by how steeply
+   * The gloss on the colour `under`: what the surface mirrors (lighting.ts' mirroredByCar) by how steeply
    * it is seen, glass more than lacquer and a film of rain in between, and the sun's own glare in it.
    */
   private gloss(under: THREE.Node<'vec3'>, rain: THREE.Node<'float'>): THREE.Node<'vec3'> {

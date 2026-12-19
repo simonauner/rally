@@ -82,13 +82,13 @@ the first rows; birches and aspens get tall crowns of leafy clumps that glow wit
 The state of `main` when this page was written: the same road, the verge with mats of blueberry and tussocks, and the cars'
 glass and paint mirroring the sky.
 
-## 12. `?real`, 19 Dec (`4cea2a0`)
+## 12. The photographic look, 19 Dec (`4cea2a0`)
 
 ![The real look](iterations/12-real-look.jpg)
 
-A photographic look in place of the cel shading (`?real`, see README): smooth light without outlines,
+A photographic look in place of the cel shading (see README): smooth light without outlines,
 tone mapping, ambient occlusion, light shafts, temporal anti-aliasing, and trees as cards of needles with bark. It
-became the default the same day; `?real=0` shows the cel shading.
+was a trial behind `?real` at this commit (add `&real` to the address there), and took the cel shading's place the same day.
 
 ## How the pictures were taken
 
