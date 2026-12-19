@@ -189,6 +189,12 @@ export interface Showroom {
 }
 
 /**
+ * The car's camera under a full-screen page, as in the class pictures (tools/stagePhotos.html's CLASS_CAM): low from
+ * its front right, looking at a point beside its right front wheel, car coordinates (x left, y up, z forward).
+ */
+const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(-1.0, 0.9, 0.4), fov: 36 };
+
+/**
  * The turntable behind the menu: the car spins slowly and can be turned with the mouse. With a backdrop the car
  * stands at the stage's start line in its light and weather instead, and the camera circles it. A `room` (render/workshop.ts)
  * stands around the turntable and turns with the camera, so the car is what spins in it; in one seen from `inside` the
@@ -200,6 +206,10 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   const d = backdrop ? PICKER_ORBIT : 14;
   const inside = room?.inside;
   const camera = backdrop ? new THREE.PerspectiveCamera(42, 1, 0.1, 600) : new THREE.PerspectiveCamera(32, 1, 0.1, inside ? 600 : 100);
+  // Inside the tent the pose's camera stops a step in from the nearest wall, its view widened to frame the car the same.
+  const poseFull = POSE.from.distanceTo(POSE.look);
+  const poseDistance = inside ? Math.min(poseFull, Math.min(inside.x, inside.z) - 0.8) : poseFull;
+  const poseFov = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(POSE.fov / 2)) * poseFull) / poseDistance));
   const outlinePass = toonOutlines(scene, camera, color(0x1c1c24));
   const pipeline = new THREE.RenderPipeline(renderer, outlinePass);
   // Bloom on the lamps' lenses as in the game's dark (main.ts); strength 0 while the lights are on.
@@ -270,14 +280,20 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   // The camera is to the left of the panel, which sits on the right; on a narrow or tall screen the panel is at
   // the bottom (the same media query as in index.html), so the car moves up instead.
   const bottom = matchMedia('(max-width: 899px), (max-aspect-ratio: 4/3)');
+  const baseFov = camera.fov;
+  /** Under a full-screen page (showMenu's hero): the car as in the class pictures, see POSE. */
+  let posed = false;
   const resize = () => {
     const w = innerWidth;
     const h = innerHeight;
     renderer.setSize(w, h);
     camera.aspect = w / h;
     // Close to the car inside a room, so a wide angle, wider still on a screen too narrow for the car.
-    if (inside) camera.fov = w < h ? 80 : 58;
-    camera.setViewOffset(w, h, bottom.matches ? 0 : w * 0.19, bottom.matches ? h * 0.17 : 0, w, h);
+    camera.fov = posed ? poseFov : inside ? (w < h ? 80 : 58) : baseFov;
+    if (posed) {
+      camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+    } else camera.setViewOffset(w, h, bottom.matches ? 0 : w * 0.19, bottom.matches ? h * 0.17 : 0, w, h);
   };
   resize();
   addEventListener('resize', resize);
@@ -516,6 +532,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
 
   // The turntable: spins on its own and follows the mouse while dragging.
   let yaw = 0.7;
+  const poseLook = new THREE.Vector3();
+  const poseDir = new THREE.Vector3();
   // Higher on a stage, so the camera looks down past the roadside stones.
   let pitch = backdrop ? 0.32 : inside ? 0.25 : 0.18;
   let dragging = false;
@@ -557,13 +575,27 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     // Start spinning again a while after release.
     // Slow: a faster spin makes people motion-sick on large screens.
     if (!dragging && !inside && idle > 2) yaw += dt * 0.15;
-    const at = (r: number) => camera.position.set(center.x + Math.sin(yaw) * Math.cos(pitch) * r, center.y + Math.sin(pitch) * r, center.z + Math.cos(yaw) * Math.cos(pitch) * r);
-    // The lent stage has no trees within the circle (menuScene.ts).
-    // Inside, a step in from the nearest wall.
-    at(inside ? Math.min(inside.x, inside.z) - 0.8 : d);
-    // Above the bushes and stones along the road edge (up to about 1.2 m) and the banks they stand on.
-    if (backdrop) camera.position.y = Math.max(camera.position.y, backdrop.stage.heightAt(camera.position.x, camera.position.z) + 1.8);
-    camera.lookAt(center.x, center.y - 0.1, center.z);
+    const nowPosed = menu.classList.contains('hero') && menu.firstChild !== null && car !== null;
+    if (nowPosed !== posed) {
+      posed = nowPosed;
+      resize();
+    }
+    if (posed && car) {
+      poseLook.copy(POSE.look).applyQuaternion(car.quat).add(car.pos);
+      poseDir.copy(POSE.from).sub(POSE.look).applyQuaternion(car.quat).normalize();
+      camera.position.copy(poseLook).addScaledVector(poseDir, poseDistance);
+      camera.lookAt(poseLook);
+      // The turntable carries on from here once the page closes.
+      yaw = Math.atan2(camera.position.x - center.x, camera.position.z - center.z);
+    } else {
+      const at = (r: number) => camera.position.set(center.x + Math.sin(yaw) * Math.cos(pitch) * r, center.y + Math.sin(pitch) * r, center.z + Math.cos(yaw) * Math.cos(pitch) * r);
+      // The lent stage has no trees within the circle (menuScene.ts).
+      // Inside, a step in from the nearest wall.
+      at(inside ? Math.min(inside.x, inside.z) - 0.8 : d);
+      // Above the bushes and stones along the road edge (up to about 1.2 m) and the banks they stand on.
+      if (backdrop) camera.position.y = Math.max(camera.position.y, backdrop.stage.heightAt(camera.position.x, camera.position.z) + 1.8);
+      camera.lookAt(center.x, center.y - 0.1, center.z);
+    }
     if (room && !inside) room.group.rotation.y = yaw;
     if (room?.roof) room.roof.group.visible = camera.position.y < room.roof.top;
     backdrop?.update(dt, camera.position, now / 1000);
