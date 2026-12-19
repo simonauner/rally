@@ -423,7 +423,7 @@ async function main() {
       if (party) {
         ({ model, stage: stageDef, weather } = party);
         // Everyone is waiting on the start line, so there is no going back from the tyres.
-        while (!(tyre = await pickTyre(stageDef, weather, party.model, false, party.leg, party.championship?.legs.length)));
+        while (!(tyre = await pickTyre(stageDef, weather, party.model, false, party.leg, party.championship)));
         hideScenery();
         choice = 'stage';
         break;
@@ -467,7 +467,7 @@ async function main() {
     carRoom = query.has('testbana') || photoAt !== null || autopilotOn ? null : showroom(renderer, backdropOf(stageDef, weather));
     while ((picked = carRoom ? await pickCar(renderer, CARS, { locked: (m) => !freeCars().includes(m.make().name), room: carRoom }) : model)) {
       model = picked;
-      if (choice === 'test' || photoAt !== null || (tyre = await pickTyre(stageDef, weather, model, false, 0, 1, carRoom))) break;
+      if (choice === 'test' || photoAt !== null || (tyre = await pickTyre(stageDef, weather, model, false, 0, null, carRoom))) break;
     }
     if (picked) break;
     carRoom?.close();

@@ -9,7 +9,8 @@ import type { CarModel } from './physics/params';
 import { adjustUpgrade, levelOf, settingOf, upgradesFor, type Upgrade } from './career/career';
 import { loadCareer, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
-import { factTile } from './stageMenu';
+import { factTile, stagePreviewHtml, stageTitle } from './stageMenu';
+import type { ChampionshipDef } from './career/championship';
 import type { Showroom } from './carSelect';
 
 /** ?vader=mulet|regn|dimma|snöfall|tö (the Swedish names in either language) forces a weather for debugging. */
@@ -39,8 +40,9 @@ export const isTyre = (v: string | null): v is TyreType => v !== null && Object.
  * The setup before the start: Starta etappen on top, then the tyres (the one with the best average grip on the stage's
  * surface preselected) and the settings of the career car's adjustable parts (`career` only for a car from the career
  * garage), and on a dark stage the light bar if the car has one (the choice kept per time of day, see lightBarOn). The grip
- * shown includes the car's own grip scale, e.g. from Rallydäck. `leg` of `legs` goes in the title when the stage is one of
- * several. A `room` behind the menu shows the light bar going on and off. Returns the chosen tyre at start; null = Tillbaka.
+ * shown includes the car's own grip scale, e.g. from Rallydäck. In a championship (`rally`) the title says which `leg` it is,
+ * and the stage's card stands to the left as on the loading screen. A `room` behind the menu shows the light bar going on
+ * and off. Returns the chosen tyre at start; null = Tillbaka.
  */
 export async function pickTyre(...args: Parameters<typeof tyreMenu>): Promise<TyreType | null> {
   // Hides the light picker of a room standing behind (index.html): these screens are about the stage, not the room.
@@ -52,7 +54,7 @@ export async function pickTyre(...args: Parameters<typeof tyreMenu>): Promise<Ty
   }
 }
 
-async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, legs = 1, room?: Showroom | null): Promise<TyreType | null> {
+async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, rally?: ChampionshipDef | null, room?: Showroom | null): Promise<TyreType | null> {
   const params = model.make();
   const car = career ? params.name : undefined;
   const grip = (t: TyreType, s: SurfaceId) => gripOf(t, s, weather) * params.gripScale;
@@ -72,13 +74,21 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     const fitted = car ? upgradesFor(car).filter((u) => levelOf(career, car, u.id)) : [];
     const parts = fitted.filter((u) => u.settings);
     const tyreParts = fitted.filter((u) => u.id === 'rallytyres' || u.id === 'gravelslicks').map((u) => `+${tn(u.name)}`);
+    const title = rally ? t(`Inför etapp ${leg + 1} av ${rally.legs.length}`, `Before stage ${leg + 1} of ${rally.legs.length}`) : t('Inför etappen', 'Before the stage');
+    // The conditions as the stage card's tiles, with what the weather means under them; beside the card, which has the name and conditions, only the meaning.
+    const tiles = `<div class="facts">${factTile(t('Underlag', 'Surface'), shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join('<br>'))}${weather === 'clear' ? '' : factTile(t('Väder', 'Weather'), tn(WEATHER_NAMES[weather]))}${light === 'day' ? '' : factTile(t('Ljus', 'Light'), DARK_LIGHT_NAMES[light])}</div>`;
+    const note = `${weather === 'clear' || weather === 'overcast' ? '' : `<div class="note-line">${weather === 'fog' || weather === 'snowfall' ? t('Sikten är kort.', 'Visibility is short.') : weather === 'thaw' ? t('Blött slask på snön: dubbarna når inte ner och biter sämre.', 'Wet slush on the snow: the studs cannot reach down and bite less.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}`;
     const pick: 'start' | 'tyre' | 'lightBar' | Upgrade | null = await showMenu<'start' | 'tyre' | 'lightBar' | Upgrade | null>({
-      title: legs > 1 ? t(`Inför etapp ${leg + 1} av ${legs}`, `Before stage ${leg + 1} of ${legs}`) : t('Inför etappen', 'Before the stage'),
-      subtitle: tn(stage.name),
+      ...(rally
+        ? {
+            title: stageTitle(stage, rally, leg),
+            body: stagePreviewHtml(stage, true, weather),
+            aside: `<h1>${title}</h1>${note ? `<div class="body">${note}</div>` : ''}`,
+            itemsInAside: true,
+          }
+        : { title, subtitle: tn(stage.name), body: tiles + note }),
       side: true,
       initial,
-      // The conditions as the stage card's tiles, with what the weather means under them.
-      body: `<div class="facts">${factTile(t('Underlag', 'Surface'), shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join('<br>'))}${weather === 'clear' ? '' : factTile(t('Väder', 'Weather'), tn(WEATHER_NAMES[weather]))}${light === 'day' ? '' : factTile(t('Ljus', 'Light'), DARK_LIGHT_NAMES[light])}</div>${weather === 'clear' || weather === 'overcast' ? '' : `<div class="note-line">${weather === 'fog' || weather === 'snowfall' ? t('Sikten är kort.', 'Visibility is short.') : weather === 'thaw' ? t('Blött slask på snön: dubbarna når inte ner och biter sämre.', 'Wet slush on the snow: the studs cannot reach down and bite less.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}`,
       items: [
         { label: t('Starta etappen →', 'Start the stage →'), value: 'start' },
         { label: tn('Däck'), detail: tn(TYRE_NAMES[tyre]), note: [tyre === best ? t('rekommenderas', 'recommended') : '', gripText(tyre), ...tyreParts].filter(Boolean).join(' · '), value: 'tyre' },
