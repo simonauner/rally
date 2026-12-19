@@ -23,5 +23,6 @@ export const hoshi4wd: BodyShape = {
   tailX: 0.33,
   tailOuterX: 0.63, // the two red fields; the amber one round the corner is outside it
   bumperY: [-0.25, 0.15],
+  lidUnderWing: true, // the strip of lid behind the hatch glass
   modelUnderbody: true, // blender/hoshi4wd/cast_body.py hangs it under the car
 };
