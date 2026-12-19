@@ -241,11 +241,12 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   if (!backdrop) scene.add(hemi, sun, sun.target);
   if (!backdrop && !inside) scene.add(turntable);
   /** The room's own lamps, lit in the dark. */
-  const roomLamp = new THREE.PointLight(0xffe9c4, 0, 0, 0.8);
+  const lampsAt = room?.lamps ?? [new THREE.Vector3(1, 3.4, 2)];
+  const roomLamps = lampsAt.map(() => new THREE.PointLight(0xffe9c4, 0, 0, 0.8));
   if (room) {
     // The sun and lamp turn with the room (see the frame loop), so their light comes from the same side of it. They stand
     // in the scene itself: hung in the turning room, the photographic look's car paint went black in their light.
-    scene.add(room.group, sun, sun.target, roomLamp);
+    scene.add(room.group, sun, sun.target, ...roomLamps);
     Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, far: 40 });
   }
   /**
@@ -513,9 +514,14 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
         hemi.intensity = 0.08;
         sun.intensity = 0.12;
       }
-      // White cloth all round throws the light back up, and lets it through from above.
-      if (inside) hemi.groundColor.copy(hemi.color).multiplyScalar(1.6);
-      roomLamp.intensity = LIGHTS[l].headlights ? ROOM_LAMP : 0;
+      if (inside) {
+        // The cloth keeps the sun out (workshop.ts) and lets a third of it through, scattered and as warm as it is.
+        hemi.color.lerp(sun.color, 0.5);
+        hemi.intensity += sun.intensity / 3;
+        // White cloth all round throws the light back up.
+        hemi.groundColor.copy(hemi.color).multiplyScalar(1.6);
+      }
+      for (const lamp of roomLamps) lamp.intensity = LIGHTS[l].headlights ? ROOM_LAMP : 0;
     }
     lamps();
     lights.querySelectorAll<HTMLElement>('[data-light]').forEach((b) => (b.ariaChecked = String(b.dataset.light === l)));
@@ -629,7 +635,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     if (room) {
       room.group.updateMatrixWorld();
       room.group.localToWorld(sun.position.set(5, 10, 6));
-      room.group.localToWorld(roomLamp.position.set(1, 3.4, 2));
+      roomLamps.forEach((lamp, i) => room.group.localToWorld(lamp.position.copy(lampsAt[i]!)));
     }
     if (room?.roof) room.roof.group.visible = camera.position.y < room.roof.top;
     backdrop?.update(dt, camera.position, now / 1000);

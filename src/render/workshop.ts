@@ -52,6 +52,8 @@ export interface Room {
   roof?: { group: THREE.Group; top: number };
   /** Half the width and length of a room the player looks around in from inside, with the car still on its floor; without it the car turns on the turntable. */
   inside?: { x: number; z: number };
+  /** Where the room's own lamps hang, in its space, lit from dusk to dawn; without them one over the car. */
+  lamps?: THREE.Vector3[];
 }
 
 /** What stands in the room: one draw call, inked like the cars. */
@@ -301,7 +303,8 @@ export function serviceTent(winter: boolean, body: CarModel['body']): Room {
   const [BACK, RIGHT, FRONT_WALL, LEFT] = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
   const TILE = HX / 6;
   group.add(
-    shell([
+    // The cloth keeps the sun out, but for the open side and the door.
+    Object.assign(shell([
       // Rubber tiles, and the sheet under the car against spilt oil, with the team's ring on it.
       ...Array.from({ length: 144 }, (_, i) => ground(TILE - 0.02, TILE - 0.02, -HX + TILE * ((i % 12) + 0.5), -HZ + TILE * (Math.floor(i / 12) + 0.5), 0.002, (i % 12) + Math.floor(i / 12) & 1 ? 0x44484d : 0x4b4f54)),
       ground(HX * 2, HZ * 2, 0, 0, 0, 0x2e3134),
@@ -329,8 +332,8 @@ export function serviceTent(winter: boolean, body: CarModel['body']): Room {
           color: i ? white : shade,
         })),
       ),
-    ]),
-    // The frames cast no shadow: the light comes through the cloth.
+    ]), { castShadow: true }),
+    // The frames cast no shadow: they stand in the shade of the cloth.
     props(
       [
         ...frames.flatMap((z) =>
@@ -383,9 +386,10 @@ export function serviceTent(winter: boolean, body: CarModel['body']): Room {
       box(4.62, 0.3, 2.02, 0.6, 0.75, -HZ - 2.2, blue),
       ...[-1, 2.1].map((x): TreePart => ({ geo: new THREE.CylinderGeometry(0.36, 0.36, 2.1, 20).rotateX(Math.PI / 2).translate(x, FLOOR + 0.36, -HZ - 2.2), color: 0x2a2c2f })),
     ]),
-    // Light strips along the eaves and over the door.
+    // Light strips along the eaves and the ridge, and over the door.
     glowing([
       ...[-HX, HX].map((x) => new THREE.BoxGeometry(0.05, 0.05, HZ * 1.9).translate(x * 0.97, FLOOR + EAVES - 0.12, 0)),
+      new THREE.BoxGeometry(0.06, 0.06, HZ * 1.9).translate(0, FLOOR + RIDGE - 0.2, 0),
       new THREE.BoxGeometry(HX * 1.9, 0.05, 0.05).translate(0, FLOOR + EAVES - 0.12, -HZ * 0.98),
     ]),
     // Names on the barrier and the long wall, and the team's in grey on the gables.
@@ -406,5 +410,10 @@ export function serviceTent(winter: boolean, body: CarModel['body']): Room {
   // Just under the tent's floor, the gravel or snow road it stands on included, which lies 7 cm up (buildUnpavedWays).
   outside.position.y = FLOOR - 0.12;
   group.add(outside);
-  return { group, inside: { x: HX, z: HZ } };
+  // A lamp under each half of the strips along the eaves and the ridge, and one over the door.
+  const lamps = [
+    ...[-1, 0, 1].flatMap((side) => [-0.5, 0.5].map((z) => new THREE.Vector3(side * (HX - 0.4), FLOOR + (side ? EAVES - 0.3 : RIDGE - 0.4), z * HZ))),
+    new THREE.Vector3(0, FLOOR + EAVES - 0.3, -HZ + 0.4),
+  ];
+  return { group, inside: { x: HX, z: HZ }, lamps };
 }
