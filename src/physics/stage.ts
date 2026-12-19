@@ -2040,9 +2040,9 @@ const ROYAL = 'i Royal Rally of Scandinavia';
 
 /** Värmskog in three parts (see real/varmskog.ts). The last part is run at dusk. */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply. 1.5.0: hand-drawn obstacles (real/hazards.ts) on Grinsbol.
-// Grinsbol 1.7.0: its start on S 668 is asphalt, so older records don't apply.
+// Grinsbol 1.7.0: its start on S 668 is asphalt, so older records don't apply. 1.9.0: the hand-drawn obstacles are gone; records still apply.
 export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.7.0', '1.7.0').map((def) =>
-  def.name === 'Grinsbol' ? { ...def, version: '1.8.0', recordsSince: '1.8.0' } : def,
+  def.name === 'Grinsbol' ? { ...def, version: '1.9.0', recordsSince: '1.8.0' } : def,
 ) as [
   StageDef,
   StageDef,
