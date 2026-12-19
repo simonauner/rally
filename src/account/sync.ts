@@ -7,6 +7,7 @@
 import { FULL_STAGES, STAGES } from '../physics/stage';
 import { clearGhosts, loadRecord, saveRecord } from '../records';
 import { loadCareer, saveCareer } from '../career/store';
+import { TIERS } from '../career/career';
 import { batches, BOARD_ERRORS, CAREER_KEY, careerOf, isSecret, marksOf, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type BoardError, type BoardGhost, type BoardRequest, type BoardResponse, type GhostRequest, type LeadsResponse, type Marks, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
 
 /** The sync server's address. Without it nothing is synced. */
@@ -65,7 +66,7 @@ export function account(): AccountState {
 export const syncStatus = () => ({ phase, syncedAt: readState()?.syncedAt ?? null });
 
 /** Every record there can be: each stage in each car class. */
-const SLOTS = () => [...STAGES, ...FULL_STAGES].flatMap((stage) => ([1, 2] as const).map((tier) => [stage, tier] as const));
+const SLOTS = () => [...STAGES, ...FULL_STAGES].flatMap((stage) => TIERS.map((tier) => [stage, tier] as const));
 
 /**
  * What the device has that the server lacks, by the marks of what it has: the best time per stage and car class

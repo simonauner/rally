@@ -3,6 +3,7 @@ import { runInNewContext } from 'node:vm';
 import { createServer } from 'vite';
 import { accountIdFor, batches, CAREER_KEY, isCareerState, isSecret, newSecret, recordKey, replaces, sanitize, type AccountData, type Stamped, type StageRecord, type SyncRequest } from '../src/account/protocol';
 import { recoveryKey, secretFromKey } from '../src/account/recoveryKey';
+import { TIERS } from '../src/career/career';
 import { FULL_STAGES, STAGES, type StageDef } from '../src/physics/stage';
 import { loadGhosts, loadRecord, saveRecord } from '../src/records';
 import { visibleNews } from '../src/news';
@@ -52,21 +53,23 @@ function check(name: string, ok: boolean, detail: string) {
   const clean = sanitize({
     [key]: fast,
     'best:Skogsberg': fast, // without version epoch
+    'best:Skogsberg:1:1.2.0': fast, // without class, from before the four classes
+    'best:Skogsberg:1:1.2.0:2': fast,
     [`${key}x`]: fast,
     [recordKey({ name: 'Skogsberg', version: '2.0.0', recordsSince: '2.0.0' }, 1)]: [JSON.stringify({ time: -1, splits: [] }), 1],
     other: ['x', 1],
   });
-  check('sanitizing', Object.keys(clean).join() === key && key === 'best:Skogsberg:1:1.2.0', Object.keys(clean).join() || 'empty');
+  check('sanitizing', Object.keys(clean).join() === key && key === 'best:Skogsberg:1:1.2.0:c1', Object.keys(clean).join() || 'empty');
   check('broken data', Object.keys(sanitize(null)).length === 0 && Object.keys(sanitize([1, 2])).length === 0 && Object.keys(sanitize({ [key]: ['{', 1] })).length === 0, 'ok');
 }
 
 // 2b. Every stage's record gets through: a key the sanitizing refuses is dropped without a word, and never syncs.
 {
   const all = [...STAGES, ...FULL_STAGES];
-  const dropped = all.filter((s) => ([1, 2] as const).some((tier) => !Object.keys(sanitize({ [recordKey(s, tier)]: [JSON.stringify({ time: 100, splits: [] }), 1] })).length));
-  check('every stage syncs in both classes', dropped.length === 0, dropped.map((s) => s.name).join(', ') || `${all.length} stages`);
-  const [one, two] = ([1, 2] as const).map((tier) => recordKey(all[0]!, tier));
-  check('a key per car class', one !== two && two === `${one}:2`, `${one} and ${two}`);
+  const dropped = all.filter((s) => TIERS.some((tier) => !Object.keys(sanitize({ [recordKey(s, tier)]: [JSON.stringify({ time: 100, splits: [] }), 1] })).length));
+  check('every stage syncs in every class', dropped.length === 0, dropped.map((s) => s.name).join(', ') || `${all.length} stages`);
+  const keys = TIERS.map((tier) => recordKey(all[0]!, tier));
+  check('a key per car class', new Set(keys).size === 4 && keys.every((k, i) => k.endsWith(`:c${i + 1}`)), keys.join(', '));
 }
 
 // 2c. The career's experience and achievements: optional, bounded, and an old career without them still passes.
@@ -92,11 +95,11 @@ function check(name: string, ok: boolean, detail: string) {
   ];
   const passed = broken.filter((c) => isCareerState(c));
   check('career: broken or too large stats are rejected', passed.length === 0, `${broken.length - passed.length} of ${broken.length} rejected`);
-  // The game has 19 championships, more than the old limit of 20 left room for.
-  const ids = Array.from({ length: 60 }, (_, i) => `mastarskap-${i}`);
-  const many = { ...old, won: ids, wonOn: Object.fromEntries(ids.map((id) => [id, ['easy', 'hard']])) };
-  const tooMany = Array.from({ length: 101 }, (_, i) => `m-${i}`);
-  check('career: room for many championships won', isCareerState(many) && !isCareerState({ ...old, won: tooMany }) && !isCareerState({ ...old, wonOn: Object.fromEntries(tooMany.map((id) => [id, ['easy']])) }), '60 accepted, 101 rejected');
+  // The game has 18 championships in four classes, results kept per championship and class.
+  const ids = Array.from({ length: 120 }, (_, i) => `mastarskap-${i}:${(i % 4) + 1}`);
+  const many = { ...old, wonOn: Object.fromEntries(ids.map((id) => [id, ['easy', 'hard']])) };
+  const tooMany = Array.from({ length: 201 }, (_, i) => `m-${i}:1`);
+  check('career: room for many championships won', isCareerState(many) && !isCareerState({ ...old, wonOn: Object.fromEntries(tooMany.map((id) => [id, ['easy']])) }), '120 accepted, 201 rejected');
 }
 
 // 3. Syncing in parts, so every stage's ghost together stays under the server's body limit.
@@ -125,7 +128,7 @@ function check(name: string, ok: boolean, detail: string) {
   });
   const stage = (name: string) => ({ name, version: '1.0.0', recordsSince: '1.0.0' }) as StageDef;
   const run = (time: number): StageRecord => ({ time, splits: [], ghost: { hz: 20, frames: [time, 0, 0, 0, 0, 0, 1] } });
-  const inLocal = (name: string) => JSON.parse(local.get(`rally.best.${name}`)!) as StageRecord;
+  const inLocal = (name: string) => JSON.parse(local.get(`rally.best.${name}:c1`)!) as StageRecord;
 
   saveRecord(stage('A'), 1, run(90));
   check('without IndexedDB', !!inLocal('A').ghost && loadRecord(stage('A'), 1)?.ghost?.frames[0] === 90, 'ghost stays in localStorage');
@@ -153,17 +156,17 @@ function check(name: string, ok: boolean, detail: string) {
     },
   };
   Object.assign(globalThis, { indexedDB: { open: () => answer(database) } });
-  idb.set('B', { time: 80, version: '1.0.0', ghost: run(80).ghost });
-  local.set('rally.best.B', JSON.stringify({ time: 80, splits: [], version: '1.0.0' }));
+  idb.set('B:c1', { time: 80, version: '1.0.0', ghost: run(80).ghost });
+  local.set('rally.best.B:c1', JSON.stringify({ time: 80, splits: [], version: '1.0.0' }));
   await loadGhosts();
-  check('old ghost moved', idb.has('A') && !inLocal('A').ghost && inLocal('A').time === 90 && loadRecord(stage('A'), 1)?.ghost?.frames[0] === 90, 'out of localStorage, still loaded');
+  check('old ghost moved', idb.has('A:c1') && !inLocal('A').ghost && inLocal('A').time === 90 && loadRecord(stage('A'), 1)?.ghost?.frames[0] === 90, 'out of localStorage, still loaded');
   check('ghost read at startup', loadRecord(stage('B'), 1)?.ghost?.frames[0] === 80, 'from IndexedDB');
 
   saveRecord(stage('C'), 1, run(70));
-  check('new ghost', !inLocal('C').ghost && idb.has('C') && loadRecord(stage('C'), 1)?.ghost?.frames[0] === 70, 'only the time in localStorage');
+  check('new ghost', !inLocal('C').ghost && idb.has('C:c1') && loadRecord(stage('C'), 1)?.ghost?.frames[0] === 70, 'only the time in localStorage');
   saveRecord(stage('C'), 2, run(50));
   check('a faster class', loadRecord(stage('C'), 1)?.ghost?.frames[0] === 70 && loadRecord(stage('C'), 2)?.ghost?.frames[0] === 50, 'leaves the class 1 record and ghost alone');
-  local.set('rally.best.C', JSON.stringify({ time: 69, splits: [], version: '1.0.0' }));
+  local.set('rally.best.C:c1', JSON.stringify({ time: 69, splits: [], version: '1.0.0' }));
   check("another run's ghost", loadRecord(stage('C'), 1)?.time === 69 && !loadRecord(stage('C'), 1)?.ghost, 'not shown');
 
   refuse = true;
@@ -202,8 +205,8 @@ function check(name: string, ok: boolean, detail: string) {
 
   const [first, second] = STAGES;
   const whole = FULL_STAGES[0]!;
-  const store = (stage: StageDef, time: number) => localStorage.setItem(`rally.best.${stage.name}`, JSON.stringify({ time, splits: [], version: stage.version }));
-  const storeCareer = (updatedAt: number) => localStorage.setItem('rally.career', JSON.stringify({ career: { money: 100, garage: {} }, updatedAt }));
+  const store = (stage: StageDef, time: number) => localStorage.setItem(`rally.best.${stage.name}:c1`, JSON.stringify({ time, splits: [], version: stage.version }));
+  const storeCareer = (updatedAt: number) => localStorage.setItem('rally.career-4', JSON.stringify({ career: { money: 100, garage: {} }, updatedAt }));
   /** The keys one sync sends. */
   const sync = async (run: () => Promise<unknown> = syncNow) => {
     sentKeys = [];
@@ -211,7 +214,7 @@ function check(name: string, ok: boolean, detail: string) {
     return sentKeys.sort().join();
   };
   const keys = (...k: string[]) => k.sort().join();
-  const all = keys('career', recordKey(first!, 1), recordKey(whole, 1));
+  const all = keys(CAREER_KEY, recordKey(first!, 1), recordKey(whole, 1));
   const expect = (name: string, got: string, want: string) => check(name, got === want, got || 'nothing');
 
   store(first!, 90);
@@ -222,7 +225,7 @@ function check(name: string, ok: boolean, detail: string) {
   expect('first sync after the update sends all', await sync(), all);
   expect('nothing changed', await sync(), '');
   storeCareer(6);
-  expect('only the career', await sync(), 'career');
+  expect('only the career', await sync(), CAREER_KEY);
 
   store(first!, 85);
   offline = true;
@@ -231,7 +234,7 @@ function check(name: string, ok: boolean, detail: string) {
   offline = false;
   expect('sent when back online', await sync(), recordKey(first!, 1));
 
-  localStorage.setItem(`rally.best.${first!.name}:2`, JSON.stringify({ time: 60, splits: [], version: first!.version }));
+  localStorage.setItem(`rally.best.${first!.name}:c2`, JSON.stringify({ time: 60, splits: [], version: first!.version }));
   expect('a class 2 record', await sync(), recordKey(first!, 2));
   check('beats no class 1 record', (JSON.parse(server.get(recordKey(first!, 1))!.stamped[0]) as StageRecord).time === 85, 'both kept on the server');
 
@@ -244,20 +247,20 @@ function check(name: string, ok: boolean, detail: string) {
 
   server.set(recordKey(second!, 1), { stamped: [JSON.stringify({ time: 70, splits: [], version: second!.version }), 1], seq: ++seq });
   await sync();
-  check("another device's record", !!localStorage.getItem(`rally.best.${second!.name}`), 'imported');
+  check("another device's record", !!localStorage.getItem(`rally.best.${second!.name}:c1`), 'imported');
   expect('not sent back', await sync(), '');
 
   // A career saved by a device whose clock is ahead: what is earned here afterwards must still win on the server.
   const { loadCareer, saveCareer } = (await vite.ssrLoadModule('/src/career/store.ts')) as typeof import('../src/career/store');
-  server.set('career', { stamped: [JSON.stringify({ money: 5000, garage: {} }), Date.now() + 2 * 3600_000], seq: ++seq });
+  server.set(CAREER_KEY, { stamped: [JSON.stringify({ money: 5000, garage: {} }), Date.now() + 2 * 3600_000], seq: ++seq });
   await sync();
   saveCareer({ ...loadCareer().career, money: 9000 });
   await sync();
-  const kept = (JSON.parse(server.get('career')!.stamped[0]) as { money: number }).money;
+  const kept = (JSON.parse(server.get(CAREER_KEY)!.stamped[0]) as { money: number }).money;
   check('a change beats a career from a clock ahead', kept === 9000 && loadCareer().career.money === 9000, `${kept} kr on the server`);
 
   // A restore the server doesn't answer changes nothing. Had it switched, the next change here would overwrite that account's career.
-  const stored = () => `${localStorage.getItem('rally.account')} ${localStorage.getItem('rally.career')}`;
+  const stored = () => `${localStorage.getItem('rally.account')} ${localStorage.getItem('rally.career-4')}`;
   const before = stored();
   offline = true;
   const offlineResult: unknown = await restore(newSecret());
@@ -268,12 +271,12 @@ function check(name: string, ok: boolean, detail: string) {
   server.clear();
   expect('restore sends the records', await sync(() => restore(newSecret())), keys(recordKey(first!, 1), recordKey(first!, 2), recordKey(second!, 1), recordKey(whole, 1)));
   server.clear();
-  server.set('career', { stamped: [JSON.stringify({ money: 999, garage: {} }), 3], seq: ++seq });
+  server.set(CAREER_KEY, { stamped: [JSON.stringify({ money: 999, garage: {} }), 3], seq: ++seq });
   storeCareer(50);
   localStorage.setItem('rally.board.sent', JSON.stringify({ k: 200 }));
   const sentOnRestore = await sync(() => restore(newSecret()));
-  const money = (JSON.parse(localStorage.getItem('rally.career')!) as { career: { money: number } }).career.money;
-  check("restore takes the account's career", money === 999 && !sentOnRestore.split(',').includes('career'), `${money} kr, sent ${sentOnRestore || 'nothing'}`);
+  const money = (JSON.parse(localStorage.getItem('rally.career-4')!) as { career: { money: number } }).career.money;
+  check("restore takes the account's career", money === 999 && !sentOnRestore.split(',').includes(CAREER_KEY), `${money} kr, sent ${sentOnRestore || 'nothing'}`);
   check("restore forgets the other account's sent times", localStorage.getItem('rally.board.sent') === null, "its runs go to the leaderboards");
 
   // A large account comes in parts; the career, often the latest change, comes last.
@@ -281,7 +284,7 @@ function check(name: string, ok: boolean, detail: string) {
   const put = (key: string, value: unknown) => server.set(key, { stamped: [JSON.stringify(value), 3], seq: ++seq });
   server.clear();
   put(recordKey(third, 1), { time: 75, splits: [], version: third.version });
-  put('career', { money: 555, garage: {} });
+  put(CAREER_KEY, { money: 555, garage: {} });
   perAnswer = 1;
   storeCareer(50);
   const untouched = stored();
@@ -290,16 +293,16 @@ function check(name: string, ok: boolean, detail: string) {
   answers = Infinity;
   check('restore cut off between parts changes nothing', !cutOff && stored() === untouched, cutOff ? 'switched' : 'same account and career');
   await restore(newSecret());
-  const restored = (JSON.parse(localStorage.getItem('rally.career')!) as { career: { money: number } }).career.money;
-  check('restore fetches every part', restored === 555 && !!localStorage.getItem(`rally.best.${third.name}`), `${restored} kr`);
+  const restored = (JSON.parse(localStorage.getItem('rally.career-4')!) as { career: { money: number } }).career.money;
+  check('restore fetches every part', restored === 555 && !!localStorage.getItem(`rally.best.${third.name}:c1`), `${restored} kr`);
 
   const fourth = STAGES[3]!;
   put(recordKey(fourth, 1), { time: 76, splits: [], version: fourth.version });
-  put('career', { money: 556, garage: {} });
-  server.get('career')!.stamped[1] = Date.now() + 1000;
+  put(CAREER_KEY, { money: 556, garage: {} });
+  server.get(CAREER_KEY)!.stamped[1] = Date.now() + 1000;
   await syncNow();
-  const synced = (JSON.parse(localStorage.getItem('rally.career')!) as { career: { money: number } }).career.money;
-  check('one sync fetches every part', synced === 556 && !!localStorage.getItem(`rally.best.${fourth.name}`), `${synced} kr`);
+  const synced = (JSON.parse(localStorage.getItem('rally.career-4')!) as { career: { money: number } }).career.money;
+  check('one sync fetches every part', synced === 556 && !!localStorage.getItem(`rally.best.${fourth.name}:c1`), `${synced} kr`);
   perAnswer = Infinity;
 
   // The leads behind Enstaka lopp's laurel wreaths follow the boards as read.

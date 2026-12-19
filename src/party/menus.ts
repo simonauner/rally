@@ -5,7 +5,7 @@
  */
 
 import type { PickOptions } from '../carSelect';
-import { CHAMPIONSHIPS, championshipById, championshipKm, championshipUnlocked, legWeather, newProgress, type ChampionshipDef } from '../career/championship';
+import { CHAMPIONSHIPS, championshipById, championshipKm, legWeather, newProgress, openTiers, type ChampionshipDef } from '../career/championship';
 import { loadCareer } from '../career/store';
 import { decimal, t, tn } from '../i18n';
 import { CHAMPIONSHIP_IMAGES } from '../images';
@@ -95,11 +95,11 @@ async function pickChampionship(): Promise<ChampionshipDef | null> {
     items: [
       ...CHAMPIONSHIPS.map((c) => ({
         label: tn(c.name),
-        note: `<span>${t('Klass', 'Class')} ${c.tier}</span><span>${c.legs.length} ${t('etapper', 'stages')}, ${decimal(championshipKm(c))} km</span>`,
+        note: `<span>${c.legs.length} ${t('etapper', 'stages')}, ${decimal(championshipKm(c))} km</span>`,
         image: CHAMPIONSHIP_IMAGES[c.id],
         value: c.id,
         // The host's career decides what can be picked, as in free driving.
-        locked: !championshipUnlocked(career, c),
+        locked: !openTiers(career, c).length,
       })),
       { label: t('← Tillbaka', '← Back'), value: '' },
     ],

@@ -6,9 +6,9 @@
 
 import { devUnlock } from '../dev';
 import type { CareerState } from '../account/protocol';
-import { t, tn } from '../i18n';
+import { t } from '../i18n';
 import type { DamageState } from '../physics/car';
-import { CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, type Tier } from './career';
+import { CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
@@ -22,31 +22,34 @@ export interface ChampionshipDef {
   legs: string[];
   /** The field's base pace as a fraction of the gold time; no rival gets faster than just below it. */
   pace: number;
-  /** The car class allowed to enter. */
-  tier: Tier;
-  /** Whole special stages from one real rally, in a class of their own ("Klass 1 lång"), unlocked later (see championshipUnlocked). */
+  /** Whole special stages from one real rally, unlocked after the short ones (see championshipUnlocked). */
   long?: true;
-  /** A long championship opened by winning these (ids), the class's earlier long ones, in place of the class's ordinary championships. */
-  unlockedBy?: string[];
 }
 
 // Each championship ends on one of its stages driven backwards (Lungsund's reverse has a terrain ridge, so Lindås).
 export const CHAMPIONSHIPS: ChampionshipDef[] = [
-  { id: 'skogsrallyt', name: 'Skogsrallyt', legs: ['Grinsbol', 'Tollesrud', 'Åsterud', 'Åsterud baklänges'], pace: 0.985, tier: 1 },
-  { id: 'myrkullarallyt', name: 'Myrkullarallyt', legs: ['Botten', 'Rannsjön', 'Larssäter', 'Stor-Jangen', 'Stor-Jangen baklänges'], pace: 0.965, tier: 1 },
+  // The short championships, easier first: the field's base pace falls and the stages get more and longer down the list.
+  { id: 'skogsrallyt', name: 'Skogsrallyt', legs: ['Grinsbol', 'Tollesrud', 'Åsterud', 'Åsterud baklänges'], pace: 0.985 },
+  { id: 'tallmoklassikern', name: 'Tallmoklassikern', legs: ['Södra Hulteby', 'Ämten', 'Lindås', 'Lungsund', 'Lindås baklänges'], pace: 0.985 },
+  { id: 'myrkullarallyt', name: 'Myrkullarallyt', legs: ['Botten', 'Rannsjön', 'Larssäter', 'Stor-Jangen', 'Stor-Jangen baklänges'], pace: 0.965 },
+  { id: 'ljunghedsrallyt', name: 'Ljunghedsrallyt', legs: ['Sundstorp', 'Bäckelid', 'Niklasdamm', 'Broby', 'Broby baklänges'], pace: 0.965 },
   // Five stages give the field more chances to catch up, so the base pace is a bit lower than for three stages.
-  { id: 'vinterrallyt', name: 'Vinterrallyt', legs: ['Åsjön', 'Altarliden', 'Bergtjärnen', 'Torpet', 'Trollberget', 'Trollberget baklänges'], pace: 0.95, tier: 1 },
-  // Class 2 has its own real roads and a faster field.
-  { id: 'tallmoklassikern', name: 'Tallmoklassikern', legs: ['Södra Hulteby', 'Ämten', 'Lindås', 'Lungsund', 'Lindås baklänges'], pace: 0.985, tier: 2 },
-  { id: 'ljunghedsrallyt', name: 'Ljunghedsrallyt', legs: ['Sundstorp', 'Bäckelid', 'Niklasdamm', 'Broby', 'Broby baklänges'], pace: 0.965, tier: 2 },
-  { id: 'israllyt', name: 'Israllyt', legs: ['Storberget', 'Hösjöälven', 'Röjmyrberget', 'Flarkån', 'Flarkån baklänges'], pace: 0.945, tier: 2 },
-  // Autumn gravel around Vännäs; seven stages, so the base pace is lower still.
+  { id: 'vinterrallyt', name: 'Vinterrallyt', legs: ['Åsjön', 'Altarliden', 'Bergtjärnen', 'Torpet', 'Trollberget', 'Trollberget baklänges'], pace: 0.95 },
+  { id: 'forsrallyt', name: 'Forsrallyt', legs: ['Näs', 'Rickleån', 'Valsfäboda', 'Valsfäboda baklänges'], pace: 0.945 },
+  // Kåretorp and Stocktorp from Midnattssolsrallyt 2025: many medium-fast corners between quick runs, no hairpins.
   {
-    id: 'hostrallyt',
-    name: 'Höstrallyt',
-    legs: ['Håknäs', 'Granlundsberget', 'Västerbäck', 'Önskanäs', 'Ytterkolksele', 'Holmbäck', 'Holmbäck baklänges'],
-    pace: 0.935,
-    tier: 2,
+    id: 'sommarrallyt',
+    name: 'Sommarrallyt',
+    legs: ['Kärrsätter', 'Stora-Åsa', 'Vikmanstorp', 'Vinsätter', 'Vinsätter baklänges'],
+    pace: 0.945,
+  },
+  { id: 'israllyt', name: 'Israllyt', legs: ['Storberget', 'Hösjöälven', 'Röjmyrberget', 'Flarkån', 'Flarkån baklänges'], pace: 0.945 },
+  // Stensjön and Lövhöjden from Royal Rally 2026; seven stages, so the base pace is a bit lower.
+  {
+    id: 'sjorallyt',
+    name: 'Sjörallyt',
+    legs: ['Sälsjön', 'Baksjön', 'Gräsjön', 'Svartåna', 'Västana', 'Göranstorp', 'Göranstorp baklänges'],
+    pace: 0.94,
   },
   // Västervik on snow; six stages, so the base pace is a bit lower than Israllyt's.
   {
@@ -54,17 +57,13 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
     name: 'Kustrallyt',
     legs: ['Lustigkulla', 'Högforsen', 'Grubberget', 'Rönnäs', 'Ristråsk', 'Ristråsk baklänges'],
     pace: 0.94,
-    tier: 2,
   },
-  // Placed last so that class 2 is still unlocked by the first three class 1 championships.
-  { id: 'forsrallyt', name: 'Forsrallyt', legs: ['Näs', 'Rickleån', 'Valsfäboda', 'Valsfäboda baklänges'], pace: 0.945, tier: 1 },
-  // Stensjön and Lövhöjden from Royal Rally 2026; seven stages, so the base pace is a bit lower.
+  // Autumn gravel around Vännäs; seven stages, so the base pace is lower still.
   {
-    id: 'sjorallyt',
-    name: 'Sjörallyt',
-    legs: ['Sälsjön', 'Baksjön', 'Gräsjön', 'Svartåna', 'Västana', 'Göranstorp', 'Göranstorp baklänges'],
-    pace: 0.94,
-    tier: 1,
+    id: 'hostrallyt',
+    name: 'Höstrallyt',
+    legs: ['Håknäs', 'Granlundsberget', 'Västerbäck', 'Önskanäs', 'Ytterkolksele', 'Holmbäck', 'Holmbäck baklänges'],
+    pace: 0.935,
   },
   // Dremo and Älgsjötorp from Midnattssolsrallyt 2025 in Södermanland; seven stages like Höstrallyt.
   {
@@ -72,15 +71,6 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
     name: 'Sörmlandsrallyt',
     legs: ['Kråksten', 'Fålludden', 'Stocksjö', 'Olofslund', 'Svenstorp', 'Samuelstorp', 'Samuelstorp baklänges'],
     pace: 0.935,
-    tier: 2,
-  },
-  // Kåretorp and Stocktorp from Midnattssolsrallyt 2025: many medium-fast corners between quick runs, no hairpins.
-  {
-    id: 'sommarrallyt',
-    name: 'Sommarrallyt',
-    legs: ['Kärrsätter', 'Stora-Åsa', 'Vikmanstorp', 'Vinsätter', 'Vinsätter baklänges'],
-    pace: 0.945,
-    tier: 1,
   },
   // The long championships: one real rally's special stages, each whole. Few but long stages, so the field
   // gets fewer chances to catch up than in the seven-stage ones and the base pace is higher.
@@ -90,30 +80,17 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
     name: 'Värmlandsrallyt',
     legs: ['Grönlund–Backarna', 'Grinsbol–Åsterud', 'Botten–Rannsjön', 'Larssäter–Stor-Jangen', 'Berget–Bjurerud'],
     pace: 0.96,
-    tier: 1,
     long: true,
   },
   // Royal Rally of Scandinavia 2026: the Träfors shakedown, then Stensjön, Bäckelid, Ängebäckstorp and Lövhöjden in their
   // running order.
-  { id: 'vanerrallyt', name: 'Vänerrallyt', legs: ['Sanda–Ölmskog', 'Sälsjön–Svartåna', 'Norenberg–Sten', 'Gräsås–Östra Hult', 'Västana–Göranstorp'], pace: 0.955, tier: 1, long: true },
-  // Midnattssolsrallyt 2025 in its running order, each road once, 76 km: Dremo (SS1), Kåretorp (SS2/4), Stocktorp (SS3/5),
-  // SS6–SS9, Älgsjötorp (SS10) and SS11. SS6–SS9 and SS11 are unnamed on the tracking map and named after places on them.
+  { id: 'vanerrallyt', name: 'Vänerrallyt', legs: ['Sanda–Ölmskog', 'Sälsjön–Svartåna', 'Norenberg–Sten', 'Gräsås–Östra Hult', 'Västana–Göranstorp'], pace: 0.955, long: true },
+  // Rally Bergslagen 2026 in Västmanland in its running order, 79 km, roads driven only here.
   {
-    id: 'midsommarrallyt',
-    name: 'Midsommarrallyt',
-    legs: [
-      'Kråksten–Olofslund',
-      'Kärrsätter–Stora-Åsa',
-      'Vikmanstorp–Vinsätter',
-      'Öknaby–Solberga',
-      'Klickesta',
-      'Tybblenäs–Ramsjöhult',
-      'Stubbetorp–Jutstugan',
-      'Svenstorp–Samuelstorp',
-      'Knutsberg',
-    ],
-    pace: 0.94,
-    tier: 2,
+    id: 'malardalsrallyt',
+    name: 'Mälardalsrallyt',
+    legs: ['Hemlinge', 'Lisjö–Färna', 'Staffas–Tarmansbo', 'Bockhammar–Rönningen', 'Godkärra', 'Ormkärret–Trummelsberg', 'Botvidstorp–Gullarsbo', 'Trugsbo–Djupebo'],
+    pace: 0.955,
     long: true,
   },
   // Rally Sweden 2026's stages in Västerbotten in their running order, on snow, without the two in Umeå: Bygdsiljum,
@@ -131,188 +108,150 @@ export const CHAMPIONSHIPS: ChampionshipDef[] = [
       'Lustigkulla–Ristråsk',
     ],
     pace: 0.945,
-    tier: 2,
     long: true,
   },
-  // Rally Bergslagen 2026 in Västmanland in its running order, 79 km, roads driven only here; opened by the two earlier long class 1 championships.
-  {
-    id: 'malardalsrallyt',
-    name: 'Mälardalsrallyt',
-    legs: ['Hemlinge', 'Lisjö–Färna', 'Staffas–Tarmansbo', 'Bockhammar–Rönningen', 'Godkärra', 'Ormkärret–Trummelsberg', 'Botvidstorp–Gullarsbo', 'Trugsbo–Djupebo'],
-    pace: 0.955,
-    tier: 1,
-    long: true,
-    unlockedBy: ['varmlandsrallyt', 'vanerrallyt'],
-  },
-  // Nattkröken 2024 in Dalarna, all five special stages in their running order, 60 km, roads driven only here; opened by the two earlier long class 2 championships.
+  // Nattkröken 2024 in Dalarna, all five special stages in their running order, 60 km, roads driven only here.
   {
     id: 'dalarnarallyt',
     name: 'Dalarnarallyt',
     legs: ['Dalvik–Nysveden', 'Nya Larsbo', 'Saxrönningen–Matsbo', 'Vibberbo–Larsbo', 'Tunkarlsbo–Lexsjöbo'],
     pace: 0.945,
-    tier: 2,
     long: true,
-    unlockedBy: ['midsommarrallyt', 'vasterbottensrallyt'],
+  },
+  // Midnattssolsrallyt 2025 in its running order, each road once, 76 km: Dremo (SS1), Kåretorp (SS2/4), Stocktorp (SS3/5),
+  // SS6–SS9, Älgsjötorp (SS10) and SS11. SS6–SS9 and SS11 are unnamed on the tracking map and named after places on them.
+  {
+    id: 'midsommarrallyt',
+    name: 'Midsommarrallyt',
+    legs: [
+      'Kråksten–Olofslund',
+      'Kärrsätter–Stora-Åsa',
+      'Vikmanstorp–Vinsätter',
+      'Öknaby–Solberga',
+      'Klickesta',
+      'Tybblenäs–Ramsjöhult',
+      'Stubbetorp–Jutstugan',
+      'Svenstorp–Samuelstorp',
+      'Knutsberg',
+    ],
+    pace: 0.94,
+    long: true,
   },
 ];
 
-/** The field's pace in class 1 gold times: class 2 drives faster. */
-const fieldPace = (def: ChampionshipDef) => def.pace * TIER_PACE[def.tier];
+/** The field's pace in class 1 gold times: the faster classes drive faster. */
+const fieldPace = (def: ChampionshipDef, tier: Tier) => def.pace * TIER_PACE[tier];
 
-/** Won on any difficulty; wins from before `won` are read from the history. */
-const wonAny = (career: CareerState, def: ChampionshipDef) =>
-  !!career.won?.includes(def.id) || !!career.history?.some((e) => e.kind === 'championship' && e.place === 1 && e.name === def.name);
+/** The key a championship's results in a class are kept under in the career (wonOn, finished): 'skogsrallyt:2'. */
+export const resultKey = (def: ChampionshipDef, tier: Tier) => `${def.id}:${tier}`;
 
-/** The difficulties the championship is won on; wins from before `wonOn` count as easy. */
-export const wonDifficulties = (career: CareerState, def: ChampionshipDef): Difficulty[] =>
-  career.wonOn?.[def.id] ?? (wonAny(career, def) ? ['easy'] : []);
+/** The difficulties the championship is won on in the class. */
+export const wonDifficulties = (career: CareerState, def: ChampionshipDef, tier: Tier): Difficulty[] => career.wonOn?.[resultKey(def, tier)] ?? [];
 
-/** Won on the difficulty, or on any difficulty without one. */
-export const hasWon = (career: CareerState, def: ChampionshipDef, difficulty?: Difficulty) =>
-  difficulty ? wonDifficulties(career, def).includes(difficulty) : wonAny(career, def);
+/** Won in the class on the difficulty, or on any difficulty without one. */
+export const hasWon = (career: CareerState, def: ChampionshipDef, tier: Tier, difficulty?: Difficulty) => {
+  const on = wonDifficulties(career, def, tier);
+  return difficulty ? on.includes(difficulty) : on.length > 0;
+};
+
+/** The classes the championship is won in. */
+export const wonTiers = (career: CareerState, def: ChampionshipDef) => TIERS.filter((k) => hasWon(career, def, k));
 
 /**
- * The best position in the championship, or null if it was never driven.
- * shortcut: read from the history, which only keeps the latest rows; wins remain in `won`.
+ * The best position in the championship in the class, or null if it was never driven there.
+ * shortcut: read from the history, which only keeps the latest rows; wins remain in `wonOn`.
  */
-export function bestPlace(career: CareerState, def: ChampionshipDef): number | null {
-  const places = (career.history ?? []).filter((e) => e.kind === 'championship' && e.name === def.name && e.place).map((e) => e.place!);
-  if (hasWon(career, def)) places.push(1);
+export function bestPlace(career: CareerState, def: ChampionshipDef, tier: Tier): number | null {
+  const places = (career.history ?? []).filter((e) => e.kind === 'championship' && e.name === def.name && e.place && e.car && tierOf(e.car) === tier).map((e) => e.place!);
+  if (hasWon(career, def, tier)) places.push(1);
   return places.length ? Math.min(...places) : null;
 }
 
-/** The championships in the same class that come before it in the list. */
-const earlierInTier = (def: ChampionshipDef) => CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.indexOf(def)).filter((c) => c.tier === def.tier && !c.long);
+/** The short and the long championships, each in its own order. */
+const SHORT = CHAMPIONSHIPS.filter((c) => !c.long);
+const LONG = CHAMPIONSHIPS.filter((c) => c.long);
+const listOf = (def: ChampionshipDef) => (def.long ? LONG : SHORT);
 
-/** The long championships to win before one that names them in unlockedBy. */
-const unlockersOf = (def: ChampionshipDef) => CHAMPIONSHIPS.filter((c) => def.unlockedBy?.includes(c.id));
+/** How many of the championships before it in its list must be won in the class: none for the first three, then one more for each. */
+const winsNeeded = (def: ChampionshipDef) => Math.max(0, listOf(def).indexOf(def) - 2);
+const winsBefore = (career: CareerState, def: ChampionshipDef, tier: Tier) =>
+  listOf(def).slice(0, listOf(def).indexOf(def)).filter((c) => hasWon(career, c, tier)).length;
 
-/** The championships to win for the class: those before the class's first one in the list. */
-const opening = (tier: Tier) => CHAMPIONSHIPS.slice(0, CHAMPIONSHIPS.findIndex((c) => c.tier === tier));
+/** The different championships to win in a class to unlock the next class. */
+export const TIER_WINS = 3;
 
-/** The class is unlocked when those championships are won. */
-export const tierUnlocked = (career: CareerState, tier: Tier) => devUnlock || opening(tier).every((c) => hasWon(career, c));
+/** The different championships won in the class. */
+export const tierWins = (career: CareerState, tier: Tier) => CHAMPIONSHIPS.filter((c) => hasWon(career, c, tier)).length;
 
-/** Class 1 cars that are only sold once the first championship is won; at the start the player picks between the others. */
-const FIRST_WIN_CARS = ['Kvarn 240 Turbo', 'Corbeau 1.6 GT', 'Nami 1.6 Roadster'];
-
-/**
- * Class 2 cars that are only sold once enough class 2 championships are won on medium or hard, and how many:
- * a count, so it holds as championships are added.
- */
-const LATE_CAR_WINS: Record<string, number> = {
-  'Henry 2.0 Turbo 4x4': 3,
-  'Hoshi 2.0 4WD': 3,
-  'Sora 2.0 Turbo': 6,
-  'Arashi III 2.0 Turbo': 6,
-  'Volpe 2.0 Turbo 16V Rally': 3,
-  'Brenner 5T Coupé Rally': 3,
-  'Henry 2.0 4x4 Rally': 6,
-  'Hoshi 2.0 4WD Rally': 6,
-};
-/** The rally-built ones among them, whose wins must all be on hard. */
-const HARD_WIN_CARS = ['Volpe 2.0 Turbo 16V Rally', 'Brenner 5T Coupé Rally', 'Henry 2.0 4x4 Rally', 'Hoshi 2.0 4WD Rally'];
-/** The ones among them that count only long class 2 championships; the others count only the regular ones. */
-const LONG_WIN_CARS = ['Volpe 2.0 Turbo 16V Rally', 'Brenner 5T Coupé Rally'];
-const lateCarDifficulties = (car: string): Difficulty[] => (HARD_WIN_CARS.includes(car) ? ['hard'] : ['medium', 'hard']);
-
-/** How many class 2 championships, long or regular, are won on one of the difficulties. */
-const tier2WonOn = (career: CareerState, difficulties: Difficulty[], long: boolean) =>
-  CHAMPIONSHIPS.filter((c) => c.tier === 2 && !!c.long === long && difficulties.some((d) => hasWon(career, c, d))).length;
+/** Class 1 is open from the start; each next class when TIER_WINS championships are won in the class below. */
+export const tierUnlocked = (career: CareerState, tier: Tier): boolean => devUnlock || tier === 1 || tierWins(career, (tier - 1) as Tier) >= TIER_WINS;
 
 /**
- * Whether the dealer sells the car: the class must be unlocked, the 240 Turbo, the Corbeau and the Nami require a championship won, the late cars require three or six class 2
- * championships won on medium or hard, the rally-built ones six on hard and the Volpe and Brenner three long ones on hard.
+ * Whether the championship can be driven in the class: the class must be unlocked, and in it, the first three of a
+ * list are open, the fourth once one of the three before it is won, the fifth once two of the four before it are,
+ * and so on. The long ones open once every short one is open in the class, by the same rule among themselves.
  */
-export const carUnlocked = (career: CareerState, car: string) =>
+export const championshipUnlocked = (career: CareerState, def: ChampionshipDef, tier: Tier): boolean =>
   devUnlock ||
-  (tierUnlocked(career, tierOf(car)) &&
-  (!FIRST_WIN_CARS.includes(car) || CHAMPIONSHIPS.some((c) => hasWon(career, c))) &&
-  tier2WonOn(career, lateCarDifficulties(car), LONG_WIN_CARS.includes(car)) >= (LATE_CAR_WINS[car] ?? 0));
+  (tierUnlocked(career, tier) &&
+    (!def.long || SHORT.every((c) => championshipUnlocked(career, c, tier))) &&
+    winsBefore(career, def, tier) >= winsNeeded(def));
 
-/** What unlocks the car, for the dealer's button. */
-export const carUnlockHint = (car: string) =>
-  LATE_CAR_WINS[car]
-    ? LONG_WIN_CARS.includes(car)
-      ? t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 lång på svår`, `Win ${LATE_CAR_WINS[car]} long class 2 championships on hard`)
-      : HARD_WIN_CARS.includes(car)
-      ? t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 på svår`, `Win ${LATE_CAR_WINS[car]} class 2 championships on hard`)
-      : t(`Vinn ${LATE_CAR_WINS[car]} mästerskap i klass 2 på medel`, `Win ${LATE_CAR_WINS[car]} class 2 championships on medium`)
-    : FIRST_WIN_CARS.includes(car)
-      ? t('Vinn ditt första mästerskap', 'Win your first championship')
-      : tierOf(car) === 1
-        ? t('Start', 'Start')
-        : t(`Vinn de ${opening(2).length} första mästerskapen i klass 1`, `Win the first ${opening(2).length} class 1 championships`);
+/** The classes the championship can be driven in now. */
+export const openTiers = (career: CareerState, def: ChampionshipDef) => TIERS.filter((k) => championshipUnlocked(career, def, k));
 
-/** The dealer's cars grouped by what unlocks them, in the order a career gets there. */
-export const unlockSteps = () => {
-  const rank = (car: string) =>
-    tierOf(car) * 100 +
-    (LATE_CAR_WINS[car] ?? 0) * 2 +
-    Number(HARD_WIN_CARS.includes(car) || FIRST_WIN_CARS.includes(car)) +
-    Number(LONG_WIN_CARS.includes(car)) * 50;
-  const steps = new Map<string, string[]>();
-  for (const car of Object.keys(CAR_PRICES).sort((a, b) => rank(a) - rank(b))) {
-    const goal = carUnlockHint(car);
-    steps.set(goal, [...(steps.get(goal) ?? []), car]);
-  }
-  return [...steps].map(([goal, cars]) => ({ goal, cars }));
-};
+/** The class a championship locked everywhere is closest to opening in: the unlocked one with the most wins before it. */
+export const closestTier = (career: CareerState, def: ChampionshipDef) =>
+  TIERS.filter((k) => tierUnlocked(career, k)).reduce((best, k) => (winsBefore(career, def, k) > winsBefore(career, def, best) ? k : best));
 
-/**
- * Skogsrallyt is always open; after that the class must be unlocked and the class's earlier championships won.
- * The long ones come after every ordinary championship in the list, so a long one needs its whole class won, on any difficulty.
- */
-export const championshipUnlocked = (career: CareerState, def: ChampionshipDef) =>
-  devUnlock ||
-  (tierUnlocked(career, def.tier) && (def.unlockedBy
-      ? unlockersOf(def).every((c) => hasWon(career, c))
-      : earlierInTier(def).every((c) => hasWon(career, c))));
+/** The dealer sells a car once its class is unlocked; the price is the only other bar. */
+export const carUnlocked = (career: CareerState, car: string) => tierUnlocked(career, tierOf(car));
 
-/** What a win opened: the championships (ids) and the dealer's cars that are unlocked in `after` but were not in `before`. */
+/** What unlocks the class, for the menus: "Vinn 3 mästerskap i klass 1 (2/3)". */
+export const tierHint = (career: CareerState, tier: Tier) =>
+  tier === 1
+    ? t('Öppen från start', 'Open from the start')
+    : `${t(`Vinn ${TIER_WINS} mästerskap i klass ${tier - 1}`, `Win ${TIER_WINS} championships in class ${tier - 1}`)} (${Math.min(TIER_WINS, tierWins(career, (tier - 1) as Tier))}/${TIER_WINS})`;
+
+/** What unlocks the championship in the class, for the menus. */
+export function unlockHint(career: CareerState, def: ChampionshipDef, tier: Tier): string {
+  if (!tierUnlocked(career, tier)) return tierHint(career, tier);
+  const short = SHORT.filter((c) => !championshipUnlocked(career, c, tier)).length;
+  if (def.long && short) return t(`Lås upp alla korta mästerskap i klass ${tier} (${short} kvar)`, `Unlock every short championship in class ${tier} (${short} to go)`);
+  const n = winsNeeded(def) - winsBefore(career, def, tier);
+  return n === 1
+    ? t(`Vinn ett mästerskap till av dem före i klass ${tier}`, `Win one more of the championships before it in class ${tier}`)
+    : t(`Vinn ${n} mästerskap till av dem före i klass ${tier}`, `Win ${n} more of the championships before it in class ${tier}`);
+}
+
+/** What a win opened: the championships (ids, open in a class they were not), the classes and the dealer's cars. */
 export interface Unlocks {
   championships: string[];
+  tiers: Tier[];
   cars: string[];
 }
 export const newUnlocks = (before: CareerState, after: CareerState): Unlocks => ({
-  championships: CHAMPIONSHIPS.filter((c) => championshipUnlocked(after, c) && !championshipUnlocked(before, c)).map((c) => c.id),
+  championships: CHAMPIONSHIPS.filter((c) => TIERS.some((k) => championshipUnlocked(after, c, k) && !championshipUnlocked(before, c, k))).map((c) => c.id),
+  tiers: TIERS.filter((k) => tierUnlocked(after, k) && !tierUnlocked(before, k)),
   cars: Object.keys(CAR_PRICES).filter((car) => carUnlocked(after, car) && !carUnlocked(before, car)),
 });
 
-/**
- * What unlocks the championship, for the menu: only the last unwon one before it, the earlier ones follow from it.
- * The class's first championship has none before it in the class; there it is the championships that unlock the class.
- */
-export const unlockHint = (career: CareerState, def: ChampionshipDef) => {
-  if (def.unlockedBy)
-    return `${t('vinn', 'win')} ${unlockersOf(def)
-      .filter((c) => !hasWon(career, c))
-      .map((c) => tn(c.name))
-      .join(t(' och ', ' and '))}`;
-  const name = [...opening(def.tier), ...earlierInTier(def)].filter((c) => !hasWon(career, c)).at(-1)!.name;
-  return `${t('vinn', 'win')} ${tn(name)}`;
-};
+/** How many times the championship is finished and won in the class, and the best total time with its car. */
+export const finishedCount = (career: CareerState, def: ChampionshipDef, tier: Tier): NonNullable<CareerState['finished']>[string] =>
+  career.finished?.[resultKey(def, tier)] ?? { driven: 0, won: 0 };
 
-/** How many times the championship is finished and won, and the best total time; what the career lacks is counted from the history. */
-export const finishedCount = (career: CareerState, def: ChampionshipDef): NonNullable<CareerState['finished']>[string] => {
-  const runs = career.history?.filter((e) => e.kind === 'championship' && e.name === def.name) ?? [];
-  const best = runs.filter((e) => e.time !== undefined).sort((a, b) => a.time! - b.time!)[0];
-  // Counts saved before the best time was kept take it from the history.
-  return { driven: runs.length, won: runs.filter((e) => e.place === 1).length, best: best?.time, car: best?.car, ...career.finished?.[def.id] };
-};
-
-/** The career with one more finish of the championship, in `place` with total time `time` in `car`. */
+/** The career with one more finish of the championship, in `place` with total time `time` in `car`, in the car's class. */
 export const withFinish = (career: CareerState, def: ChampionshipDef, place: number, time: number, car: string): CareerState => {
-  const n = finishedCount(career, def);
+  const n = finishedCount(career, def, tierOf(car));
   const best = n.best !== undefined && n.best <= time ? { best: n.best, car: n.car } : { best: time, car };
-  return { ...career, finished: { ...career.finished, [def.id]: { driven: n.driven + 1, won: n.won + (place === 1 ? 1 : 0), ...best } } };
+  return { ...career, finished: { ...career.finished, [resultKey(def, tierOf(car))]: { driven: n.driven + 1, won: n.won + (place === 1 ? 1 : 0), ...best } } };
 };
 
-/** The career with the championship won on the difficulty; `won` keeps any-difficulty wins for unlocking. */
-export const withWin = (career: CareerState, def: ChampionshipDef, difficulty: Difficulty = 'easy'): CareerState => {
-  if (hasWon(career, def, difficulty) && career.won?.includes(def.id)) return career;
-  const on = DIFFICULTIES.filter((d) => d === difficulty || hasWon(career, def, d));
-  return { ...career, won: career.won?.includes(def.id) ? career.won : [...(career.won ?? []), def.id], wonOn: { ...career.wonOn, [def.id]: on } };
+/** The career with the championship won in the class on the difficulty. */
+export const withWin = (career: CareerState, def: ChampionshipDef, tier: Tier, difficulty: Difficulty = 'easy'): CareerState => {
+  if (hasWon(career, def, tier, difficulty)) return career;
+  const on = DIFFICULTIES.filter((d) => d === difficulty || hasWon(career, def, tier, d));
+  return { ...career, wonOn: { ...career.wonOn, [resultKey(def, tier)]: on } };
 };
 
 /** What carries over with the car between stages. */
@@ -384,18 +323,18 @@ const LONG_BONUS = 1.5;
 const prizeKm = (def: ChampionshipDef) => (def.long ? def.legs.length * LONG_LEG_KM * LONG_BONUS : championshipKm(def));
 
 /** The medals with prize money that grows with distance, so long championships pay for their repairs. `won`: already won on this difficulty. */
-export const championshipMedals = (def: ChampionshipDef, difficulty: Difficulty, won = false) =>
+export const championshipMedals = (def: ChampionshipDef, tier: Tier, difficulty: Difficulty, won = false) =>
   CHAMPIONSHIP_MEDALS.map((m) => ({
     name: m.name,
-    prize: Math.round((m.prize * prizeKm(def) * DIFFICULTY_PRIZE[difficulty] * (won ? REPEAT_PRIZE : 1)) / 500) * 500 * TIER_PRIZE[def.tier],
+    prize: Math.round((m.prize * prizeKm(def) * DIFFICULTY_PRIZE[difficulty] * (won ? REPEAT_PRIZE : 1)) / 500) * 500 * TIER_PRIZE[tier],
   }));
 
 export const championshipById = (id: string) => CHAMPIONSHIPS.find((c) => c.id === id) ?? null;
 
 /** The prize money by championship position (1 = win); `won` if already won on this difficulty. */
-export function championshipPrize(def: ChampionshipDef, place: number, difficulty: Difficulty, won = false): { medal: string | null; prize: number } {
-  const medal = championshipMedals(def, difficulty, won)[place - 1];
-  return medal ? { medal: medal.name, prize: medal.prize } : { medal: null, prize: CHAMPIONSHIP_FINISH_PRIZE * TIER_PRIZE[def.tier] };
+export function championshipPrize(def: ChampionshipDef, tier: Tier, place: number, difficulty: Difficulty, won = false): { medal: string | null; prize: number } {
+  const medal = championshipMedals(def, tier, difficulty, won)[place - 1];
+  return medal ? { medal: medal.name, prize: medal.prize } : { medal: null, prize: CHAMPIONSHIP_FINISH_PRIZE * TIER_PRIZE[tier] };
 }
 
 /** How often rain, snowfall, thaw or fog on one stage hangs on to the next, if that stage's season allows it. */
@@ -422,7 +361,7 @@ export function legWeather(p: ChampionshipProgress, leg = p.leg): Weather {
 /** A new championship with a random field of rivals. */
 export function newProgress(def: ChampionshipDef, car: string, seed: number, difficulty: Difficulty = 'easy'): ChampionshipProgress {
   const d = DIFFICULTY_PACE[difficulty];
-  return { id: def.id, car, leg: 0, times: [], damage: null, seed, rivals: newRivals(seed, fieldPace(def) * d), difficulty: d };
+  return { id: def.id, car, leg: 0, times: [], damage: null, seed, rivals: newRivals(seed, fieldPace(def, tierOf(car)) * d), difficulty: d };
 }
 
 /**
@@ -432,7 +371,7 @@ export function newProgress(def: ChampionshipDef, car: string, seed: number, dif
 export function raceRivals(p: ChampionshipProgress, time: number): ChampionshipProgress {
   const def = championshipById(p.id)!;
   const seed = p.seed ?? p.times.length * 1000 + Math.round(time * 100);
-  const pace = fieldPace(def) * (p.difficulty ?? 1);
+  const pace = fieldPace(def, tierOf(p.car)) * (p.difficulty ?? 1);
   let rivals = p.rivals ?? newRivals(seed, pace);
   const times = [...p.times, time];
   const slowdown = legSlowdown({ ...p, seed });

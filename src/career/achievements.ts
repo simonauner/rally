@@ -10,7 +10,7 @@ import type { CareerState, CarStats, HistoryEntry } from '../account/protocol';
 import { t } from '../i18n';
 import { CARS, type CarParams } from '../physics/params';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
-import { currentCarName, logged, prizeFor, TIER_PRIZE, tierOf } from './career';
+import { currentCarName, logged, prizeFor, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
 import { CHAMPIONSHIPS, hasWon, partCosts, type CarDamage, type ChampionshipDef, type Difficulty } from './championship';
 import { carLevel, MAX_LEVEL, NO_STATS, statsOf } from './levels';
 
@@ -147,8 +147,9 @@ const count = (c: CareerState, k: Count) => c.counts?.[k] ?? 0;
 /** The cars (current names) that have finished or won a championship. */
 const carsWith = (c: CareerState, k: 'champs' | 'wins') => Object.entries(c.cars ?? {}).filter(([, s]) => s[k] > 0).map(([car]) => currentCarName(car));
 const ownedCars = (c: CareerState) => CARS.filter((m) => c.garage[m.make().name]).length;
-const wonAll = (c: CareerState, defs: ChampionshipDef[], d?: Difficulty) => defs.filter((def) => hasWon(c, def, d)).length;
-const ofTier = (tier: number) => CHAMPIONSHIPS.filter((def) => def.tier === tier);
+/** How many of the championships are won in the class, or in any class without one. */
+const wonAll = (c: CareerState, defs: ChampionshipDef[], d?: Difficulty, tier?: Tier) =>
+  defs.filter((def) => (tier ? [tier] : TIERS).some((k) => hasWon(c, def, k, d))).length;
 const drivetrainsDriven = (c: CareerState) => new Set(carsWith(c, 'champs').map(drivetrainOf).filter(Boolean)).size;
 
 interface Achievement {
@@ -188,8 +189,6 @@ const event = (id: string, name: string, goal: () => string, prize: number, done
   done: (c, e) => !!e && done(e, c),
 });
 
-const TIER_1 = ofTier(1);
-const TIER_2 = ofTier(2);
 const LONG = CHAMPIONSHIPS.filter((def) => def.long);
 
 export const ACHIEVEMENTS: Achievement[] = [
@@ -212,8 +211,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   event('win-unrepaired', 'Ingen service', () => t('Vinn ett mästerskap utan att laga bilen.', 'Win a championship without repairing the car.'), MEDIUM, (e) => e.place === 1 && !e.repaired),
   // Championships.
   reach('win-1', 'Första segern', () => t('Vinn ett mästerskap.', 'Win a championship.'), SMALL, (c) => wonAll(c, CHAMPIONSHIPS), 1),
-  reach('tier1-all', 'Klass 1 avklarad', () => t('Vinn alla mästerskap i klass 1, även de långa.', 'Win every class 1 championship, the long ones too.'), BIG, (c) => wonAll(c, TIER_1), TIER_1.length),
-  reach('tier2-all', 'Klass 2 avklarad', () => t('Vinn alla mästerskap i klass 2, även de långa.', 'Win every class 2 championship, the long ones too.'), BIG, (c) => wonAll(c, TIER_2), TIER_2.length),
+  ...TIERS.map((k) =>
+    reach(`tier${k}-all`, `Klass ${k} avklarad`, () => t(`Vinn alla mästerskap i klass ${k}, även de långa.`, `Win every championship in class ${k}, the long ones too.`), BIG, (c) => wonAll(c, CHAMPIONSHIPS, undefined, k), CHAMPIONSHIPS.length),
+  ),
   reach('long-hard', 'Långdistans', () => t('Vinn ett långt mästerskap på svår.', 'Win a long championship on hard.'), MEDIUM, (c) => wonAll(c, LONG, 'hard'), 1),
   reach('hard-all', 'Guldpokaler', () => t('Vinn alla mästerskap på svår.', 'Win every championship on hard.'), BIG, (c) => wonAll(c, CHAMPIONSHIPS, 'hard'), CHAMPIONSHIPS.length),
   // Cars.
@@ -228,7 +228,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   // Challenges.
   reach('fwd-tier2', 'Underdog', () => t('Vinn ett mästerskap i klass 2 med en framhjulsdriven bil.', 'Win a class 2 championship with a front-wheel-drive car.'), BIG, (c) => carsWith(c, 'wins').filter((car) => tierOf(car) === 2 && drivetrainOf(car) === 'fwd').length, 1),
   event('stock-hard', 'Original', () => t('Vinn ett mästerskap på svår med en klass 1-bil utan uppgraderingar.', 'Win a championship on hard with a class 1 car without upgrades.'), BIG, (e) =>
-    e.place === 1 && e.difficulty === 'hard' && e.def.tier === 1 && !e.upgraded,
+    e.place === 1 && e.difficulty === 'hard' && tierOf(e.car) === 1 && !e.upgraded,
   ),
 ];
 
@@ -237,7 +237,7 @@ export const achievementById = (id: string) => ACHIEVEMENTS.find((a) => a.id ===
 /** What a career earned: a car reaching a level, or an achievement unlocking. */
 export type Award = { kind: 'level'; car: string; level: number; prize: number } | { kind: 'achievement'; id: string; prize: number };
 
-/** What reaching the level pays: a little more for each level, doubled in class 2 like everything else there. */
+/** What reaching the level pays: a little more for each level, and more in the higher classes like everything else there (TIER_PRIZE). */
 export const levelPrize = (car: string, level: number) => level * 500 * TIER_PRIZE[tierOf(car)];
 
 /**

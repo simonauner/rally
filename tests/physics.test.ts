@@ -138,15 +138,20 @@ for (const m of CARS) {
   check('traction control: a strong rear-driven car pulls away', after4s.every((v) => v > 60), after4s.map((v) => `${v.toFixed(0)} km/h`).join(', ') + ' after 4 s');
 }
 
-// Class 2 is a clear step up: from 3.7 kg/hp for the works cars at their real weights, up to 6 for the four-wheel-drive
-// road cars, and quicker to 100 than every class 1 car.
+// The classes step up in power to weight: class 2 over class 1 among the two-wheel-drive cars, class 4's works cars at their
+// real weights over class 3's four-wheel-drive road cars, and class 3 on average over class 2.
 {
-  const all = CARS.map((m) => ({ p: m.make(), tier: tierOf(m.make().name) }));
-  const specs = all.map(({ p, tier }) => ({ name: p.name, tier, s: carSpecs(p), kgHp: p.mass / (carSpecs(p).powerKw * 1.36) }));
-  const two = specs.filter((x) => x.tier === 2);
-  const slowestTwo = Math.max(...two.map((x) => x.s.zeroTo100));
-  const fastestOne = Math.min(...specs.filter((x) => x.tier === 1).map((x) => x.s.zeroTo100));
-  check('class 2: step up', two.length === 10 && two.every((x) => x.kgHp > 3.5 && x.kgHp < 6) && slowestTwo < fastestOne - 1, two.map((x) => `${x.name} ${x.kgHp.toFixed(1)} kg/hp, ${x.s.zeroTo100.toFixed(1)} s`).join(' · '));
+  const specs = CARS.map((m) => m.make()).map((p) => ({ name: p.name, tier: tierOf(p.name), s: carSpecs(p), kgHp: p.mass / (carSpecs(p).powerKw * 1.36) }));
+  const of = (k: number) => specs.filter((x) => x.tier === k);
+  const kgHp = (k: number) => of(k).map((x) => x.kgHp);
+  const mean = (k: number) => kgHp(k).reduce((a, b) => a + b, 0) / of(k).length;
+  const slowestTwo = Math.max(...of(2).map((x) => x.s.zeroTo100));
+  const fastestOne = Math.min(...of(1).map((x) => x.s.zeroTo100));
+  check(
+    'classes: each a step up',
+    Math.max(...kgHp(2)) < Math.min(...kgHp(1)) && slowestTwo < fastestOne && Math.max(...kgHp(4)) < Math.min(...kgHp(3)) && mean(3) < mean(2) && Math.min(...kgHp(4)) > 3.5,
+    [1, 2, 3, 4].map((k) => `${k}: ${Math.min(...kgHp(k)).toFixed(1)}–${Math.max(...kgHp(k)).toFixed(1)} kg/hp`).join(' · '),
+  );
 }
 
 // Centre diff: the base split when the axles turn equally fast, and more torque to the rear when the front axle spins.

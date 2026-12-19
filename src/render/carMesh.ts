@@ -959,7 +959,7 @@ export class CarMesh {
     const data = MODELS[model.body];
     if (!data) throw new Error(`Car model ${model.body} is not fetched (loadCarModel)`);
     const decals = (this.decals = decalTexture(b, wheelZ, c, startNumber(car.params.name), model.sponsors?.() ?? [], model.livery?.()));
-    const built = buildModel(data, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tierOf(car.params.name) === 2, !!car.params.roofWing, this.dirt, model.rims === undefined ? undefined : new THREE.Color(model.rims));
+    const built = buildModel(data, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tierOf(car.params.name) >= 2, !!car.params.roofWing, this.dirt, model.rims === undefined ? undefined : new THREE.Color(model.rims));
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;

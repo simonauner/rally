@@ -51,7 +51,7 @@ import { loadGhosts, loadRecord, saveRecord } from './records';
 import { loadStage } from './custom/client';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
-import { formatMoney, tierOf } from './career/career';
+import { formatMoney, tierOf, TIERS } from './career/career';
 import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
 import { loadCareer } from './career/store';
 import { driveLog } from './driveLog';
@@ -452,7 +452,7 @@ async function main() {
     if (choice === 'stage') {
       // The same screen as Enstaka lopp's, with the leaderboards, ghost and weather.
       const chosen: { weather?: Weather } = {};
-      const tiers = ([1, 2] as const).filter((k) => tierUnlocked(loadCareer().career, k));
+      const tiers = TIERS.filter((k) => tierUnlocked(loadCareer().career, k));
       const picked = namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, (c, stages) => stageBoardMenu(c, stages, tiers, scenery, chosen, undefined, false)));
       namedStage = undefined;
       hideScenery();

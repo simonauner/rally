@@ -7,7 +7,6 @@ import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
 import { applause, coins, LOCK_ICON, moveClick, ROOM_PICTURE, showMenu } from "../menu";
 import { showToast } from "../toast";
-import { kbdHtml, keysFor } from "../keybinds";
 import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES } from "../images";
 import { CARS, type CarModel } from "../physics/params";
@@ -39,7 +38,11 @@ import {
   prizeFor,
   stageTargets,
   TIER_PRIZE,
+  tierInfo,
+  tierLabel,
   tierOf,
+  TIERS,
+  type Tier,
   upgradesFor,
   settingOf,
   type Upgrade,
@@ -52,9 +55,12 @@ import {
   championshipPrize,
   difficultyOf,
   carUnlocked,
-  carUnlockHint,
-  unlockSteps,
   championshipUnlocked,
+  closestTier,
+  TIER_WINS,
+  openTiers,
+  tierHint,
+  wonTiers,
   bestPlace,
   hasWon,
   REPEAT_PRIZE,
@@ -304,6 +310,7 @@ function noticesOf(u: Unlocks, prize: number): Notice[] {
     notices.push({ html: t(`Mästerskapet ${tn(champs[0]!.name)} är nu upplåst!`, `The ${tn(champs[0]!.name)} championship is now unlocked!`), champ: champs[0] });
   else if (champs.length)
     notices.push({ html: t(`${countWord(champs.length)} nya mästerskap är nu upplåsta!`, `${countWord(champs.length)} new championships are now unlocked!`), champ: champs[0] });
+  for (const k of u.tiers) notices.push({ html: t(`${tierLabel(k)} är nu upplåst!`, `${tierLabel(k)} is now unlocked!`) });
   if (u.cars.length === 1) notices.push({ html: t(`Bilen ${u.cars[0]} är nu upplåst!`, `The ${u.cars[0]} is now unlocked!`), cars: u.cars });
   else if (u.cars.length)
     notices.push({ html: t(`${countWord(u.cars.length)} nya bilar är nu upplåsta!`, `${countWord(u.cars.length)} new cars are now unlocked!`), cars: u.cars });
@@ -384,7 +391,7 @@ export async function careerMenu(
                 }
               : {
                   label: t("Mästerskap", "Championships"),
-                  detail: `${CHAMPIONSHIPS.filter((ch) => hasWon(career, ch)).length}/${CHAMPIONSHIPS.length} ${t("vunna", "won")}`,
+                  detail: `${CHAMPIONSHIPS.filter((ch) => wonTiers(career, ch).length).length}/${CHAMPIONSHIPS.length} ${t("vunna", "won")}`,
                   value: "champ",
                 },
             {
@@ -413,7 +420,7 @@ export async function careerMenu(
               value: "garage",
             },
             { label: t("Bilhandlare", "Car dealer"), value: "dealer" },
-            { label: t("Bilstegen", "Car ladder"), detail: `${Object.keys(career.garage).length}/${CARS.length} ${t("ägda", "owned")}`, value: "ladder" },
+            { label: t("Klasser", "Classes"), detail: `${TIERS.filter((k) => tierUnlocked(career, k)).length}/${TIERS.length} ${t("upplåsta", "unlocked")}`, value: "ladder" },
             // Dev server only: every kind of notice at once, to try them without winning a championship.
             ...(import.meta.env.DEV ? [{ label: t("Visa toast", "Show toast"), detail: "dev", value: "toast" }] : []),
             { label: t("← Tillbaka", "← Back"), value: "back" },
@@ -436,8 +443,8 @@ export async function careerMenu(
       saveNew("championships", ["vinterrallyt", "tallmoklassikern", "ljunghedsrallyt", "israllyt"]);
       saveNew("cars", ["Kvarn 240 Turbo", "Kaze 1.8 R", "Bayern 3 Sport"]);
       notices = [
-        ...noticesOf({ championships: ["vinterrallyt"], cars: ["Kvarn 240 Turbo"] }, 0),
-        ...noticesOf({ championships: ["tallmoklassikern", "ljunghedsrallyt", "israllyt"], cars: ["Kaze 1.8 R", "Bayern 3 Sport"] }, 75000),
+        ...noticesOf({ championships: ["ljunghedsrallyt"], tiers: [], cars: [] }, 0),
+        ...noticesOf({ championships: ["vinterrallyt", "forsrallyt"], tiers: [2], cars: ["Kvarn 240 Turbo", "Kaze 1.8 R", "Bayern 3 Sport"] }, 75000),
         ...awardNotices([{ kind: "level", car: Object.keys(career.garage)[0] ?? "Kvarn 240 GL", level: 3, prize: 1500 }, { kind: "achievement", id: "clean-1", prize: 1000 }]),
         ...awardNotices(ACHIEVEMENTS.slice(0, 7).map((a) => ({ kind: "achievement", id: a.id, prize: a.prize }))),
       ];
@@ -445,15 +452,14 @@ export async function careerMenu(
     message = "";
     if (c === "back") return null;
     if (c === "stage") {
-      const gold = (s: StageDef) => {
-        const one = stageTargets(s.name);
-        const two = tierUnlocked(career, 2) && stageTargets(s.name, 2);
-        return one
-          ? `${t("guld under", "gold under")} ${formatTime(one[0])}${two ? t(`, i klass 2 under ${formatTime(two[0])}`, `, in class 2 under ${formatTime(two[0])}`) : ""}`
-          : "";
-      };
       // A championship's stages one at a time with their leaderboards; the medal times and their prize money as a table.
-      const tiers = ([1, 2] as const).filter((k) => tierUnlocked(career, k));
+      const tiers = TIERS.filter((k) => tierUnlocked(career, k));
+      // The gold time in the highest class unlocked, the one the player is likely to drive.
+      const top = tiers.at(-1)!;
+      const gold = (s: StageDef) => {
+        const g = stageTargets(s.name, top);
+        return g ? `${t("guld under", "gold under")} ${formatTime(g[0])}${tiers.length > 1 ? ` ${t("i klass", "in class")} ${top}` : ""}` : "";
+      };
       // A card per class: the medal times with their money, the finish money, and your best, whose medal row is lit.
       const prizes = (s: StageDef) => {
         if (!stageTargets(s.name)) return "";
@@ -500,7 +506,7 @@ export async function careerMenu(
     if (c === "dealer" || via?.cars) {
       const next = await dealer(pick, via?.cars);
       if (next && "champ" in next) {
-        const launch = await startChampionship(next.champ, loadCareer().career, pick, showCar, scenery);
+        const launch = await startChampionship(next.champ, next.tier, pick, showCar, scenery);
         if (launch) return launch;
       } else if (next) await garage(pick, next.garage);
     }
@@ -508,10 +514,20 @@ export async function careerMenu(
   }
 }
 
+/** The class last picked for a championship, highlighted first in the class picker. */
+let lastTier: Tier = 1;
+
+/** What a championship is and how championships and classes unlock, over the championship list. */
+const unlockRules = () =>
+  t(
+    `Flera etapper i följd med samma bil mot ${RIVAL_COUNT} andra förare; skador följer med, och du kan laga bilen på service mellan etapperna. Totaltiden avgör placeringen. Varje mästerskap kan köras i alla klasser du har låst upp. I en klass är de tre första mästerskapen öppna, och varje vinst öppnar ett till. De långa öppnas när alla korta är öppna. Vinn ${TIER_WINS} mästerskap i en klass för att låsa upp nästa klass.`,
+    `Several stages in a row with the same car against ${RIVAL_COUNT} other drivers; damage carries over, and you can repair the car at service between the stages. The total time decides your place. Every championship can be driven in every class you have unlocked. In a class the first three championships are open, and every win opens one more. The long ones open once every short one is open. Win ${TIER_WINS} championships in a class to unlock the next class.`,
+  );
+
 /**
- * The championships, one class at a time with arrows to change class, as the stages before a championship. Starts in
- * the lowest class with a championship left to win, or on `show` in its class. A championship unlocked but not opened yet
- * has a Ny badge on its picture.
+ * The championships, the short ones and then the long ones, in the order they unlock. One is locked until it is open in
+ * a class; its card names the classes it is open in. Starts on `show`, or the first open one not won in any class. A
+ * championship unlocked but not opened yet has a Ny badge on its picture.
  */
 async function championshipMenu(
   career: CareerState,
@@ -521,84 +537,51 @@ async function championshipMenu(
   show?: ChampionshipDef,
 ): Promise<Launch | null> {
   const unseen = new Set(loadNew("championships"));
-  // A page per class, the long championships on pages of their own after the others ("Klass 1 lång").
-  const groupOf = (ch: ChampionshipDef) => `${ch.tier}${ch.long ? " long" : ""}`;
-  const tiers = [...new Set(CHAMPIONSHIPS.map(groupOf))];
-  let i = tiers.findIndex((n) => (show ? n === groupOf(show) : CHAMPIONSHIPS.some((ch) => groupOf(ch) === n && !hasWon(career, ch))));
-  if (i < 0) i = tiers.length - 1;
-  let last = show?.id;
-  const menu = document.getElementById("menu")!;
+  let last = show?.id ?? (CHAMPIONSHIPS.find((ch) => openTiers(career, ch).length && !wonTiers(career, ch).length) ?? CHAMPIONSHIPS[0]!).id;
   for (;;) {
-    const group = tiers[i]!;
-    const shown = CHAMPIONSHIPS.filter((ch) => groupOf(ch) === group);
-    const tier = shown[0]!.tier;
-    const label = shown[0]!.long ? `${classLabel(tier)} ${t("lång", "long")}` : classLabel(tier);
-    // The class changes by closing the menu with "<" or ">" and opening it again with the same title, which stays put.
-    let turn!: (v: string) => void;
-    const turned = new Promise<string>((r) => (turn = r));
-    const click = (e: MouseEvent) => {
-      const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tier]");
-      if (el) turn(el.dataset.tier!);
-    };
-    // Captured before the menu's own listener; the gear keys, so a gamepad's LB/RB change class too (see gamepad.ts).
-    const key = (e: KeyboardEvent) => {
-      if (keysFor("shiftDown").includes(e.code)) turn("<");
-      else if (keysFor("shiftUp").includes(e.code)) turn(">");
-    };
-    menu.addEventListener("click", click);
-    addEventListener("keydown", key, true);
-    // Arrows as in the stage browser; no <button> since showMenu turns every button in the menu into a menu item.
-    const nav = tiers.length > 1 ? `<span class="leg-nav"><span data-tier="<">‹</span>${label}<span data-tier=">">›</span></span>` : label;
     const id = await showMenu<string>({
       title: t("Mästerskap", "Championships"),
       side: true,
-      body: `<div>${t(
-        `Flera etapper i följd med samma bil mot ett fält av andra förare. Skador följer med mellan etapperna; du kan göra service mellan etapperna och laga bilen om du behöver. Du kör mot ${RIVAL_COUNT} andra förare, och totaltiden avgör placeringen. Omstart finns inte.`,
-        `Several stages in a row with the same car against a field of other drivers. Damage carries over between the stages; you can service between them and repair the car if you need to. You race ${RIVAL_COUNT} other drivers, and the total time decides your place. There are no restarts.`,
-      )}</div>`,
+      body: `<div>${unlockRules()}</div>`,
       items: [
-        ...shown.map((ch) => ({
+        ...CHAMPIONSHIPS.map((ch, i) => ({
+          heading: i === 0 ? t("Korta", "Short") : ch.long && !CHAMPIONSHIPS[i - 1]!.long ? t("Långa", "Long") : undefined,
           label: tn(ch.name),
           note: championshipNote(career, ch),
           image: CHAMPIONSHIP_IMAGES[ch.id],
-          badge: unseen.has(ch.id) && championshipUnlocked(career, ch) ? t("Ny", "New") : undefined,
+          badge: unseen.has(ch.id) && openTiers(career, ch).length ? t("Ny", "New") : undefined,
           value: ch.id,
-          locked: !championshipUnlocked(career, ch),
+          locked: !openTiers(career, ch).length,
         })),
         { label: t("← Tillbaka", "← Back"), value: "" },
       ],
       initial: last,
       cancel: "",
-      until: turned,
-      subheading: `${nav}<span class="hint">${kbdHtml(keysFor("shiftDown"))} ${kbdHtml(keysFor("shiftUp"))} ${t("byter klass", "changes class")}</span>`,
     });
-    menu.removeEventListener("click", click);
-    removeEventListener("keydown", key, true);
-    if (id === "<" || id === ">") {
-      i = (i + (id === ">" ? 1 : -1) + tiers.length) % tiers.length;
-      last = undefined;
-      continue;
-    }
     const def = championshipById(id);
     if (!def) return null;
     last = id;
-    if (!championshipUnlocked(career, def)) continue;
+    if (!openTiers(career, def).length) continue;
     if (unseen.delete(id)) saveNew("championships", [...unseen]);
-    const launch = await startChampionship(def, career, pick, showCar, scenery);
-    if (launch) return launch;
+    // Back from the championship's page goes to the classes, and back from them to this list.
+    for (let tier; (tier = await pickTier(def, pick)); ) {
+      const launch = await startChampionship(def, tier, pick, showCar, scenery);
+      if (launch) return launch;
+    }
   }
 }
 
-/** Facts beside the championship's image: stages, length, prize money (or what unlocks it) and the difficulties won. */
+/** Facts beside the championship's image: stages, length, the classes it is open in (with trophies for the ones won), or what unlocks it. */
 function championshipNote(career: CareerState, def: ChampionshipDef) {
-  const place = bestPlace(career, def);
+  const open = openTiers(career, def);
+  const won = wonTiers(career, def);
   return [
     `${def.legs.length} ${t("etapper", "stages")}`,
     `${t("Totalt", "Total")}: ${decimal(championshipKm(def))} km`,
-    championshipUnlocked(career, def) ? `${t("Prispengar", "Prize money")}: ${formatMoney(championshipMedals(def, settings.difficulty, hasWon(career, def, settings.difficulty))[0]!.prize)}` : unlockHint(career, def),
-    place === 1 && `${t("Vunnet", "Won")}: ${difficultyTrophies(career, def, true)}`,
+    open.length
+      ? `${t("Öppet i klass", "Open in class")} ${open.map((k) => (won.includes(k) ? `${trophy(1)}${k}` : String(k))).join(", ")}`
+      : unlockHint(career, def, closestTier(career, def)),
   ]
-    .filter(Boolean)
     .map((line) => `<span>${line}</span>`)
     .join("");
 }
@@ -637,49 +620,45 @@ function describe(e: HistoryEntry): [string, string] {
   return [`${t("Köpte", "Bought")} ${e.name}`, money];
 }
 
-/** A gold trophy per difficulty the championship is won on, with 1–3 stars for easy, medium and hard (not medal colours, which read as places). `all` shows the missing ones dimmed. */
-function difficultyTrophies(career: CareerState, def: ChampionshipDef, all = false) {
-  const on = wonDifficulties(career, def);
+/** A gold trophy per difficulty the championship is won on in the class, with 1–3 stars for easy, medium and hard (not medal colours, which read as places). `all` shows the missing ones dimmed. */
+function difficultyTrophies(career: CareerState, def: ChampionshipDef, tier: Tier, all = false) {
+  const on = wonDifficulties(career, def, tier);
   return DIFFICULTIES.filter((d) => all || on.includes(d))
-    .map((d) => `<span class="won ${on.includes(d) ? "" : "missing"}" title="${tn(def.name)}: ${on.includes(d) ? t("vunnet", "won") : t("inte vunnet", "not won")} ${t("på", "on")} ${DIFFICULTY_LABEL[d]}">${trophy(1)}<span class="stars">${"★".repeat(DIFFICULTIES.indexOf(d) + 1)}</span></span>`)
+    .map((d) => `<span class="won ${on.includes(d) ? "" : "missing"}" title="${tn(def.name)}, ${t("klass", "class")} ${tier}: ${on.includes(d) ? t("vunnet", "won") : t("inte vunnet", "not won")} ${t("på", "on")} ${DIFFICULTY_LABEL[d]}">${trophy(1)}<span class="stars">${"★".repeat(DIFFICULTIES.indexOf(d) + 1)}</span></span>`)
     .join("");
 }
 
-/** The player's results in a championship: the difficulties won and the best finish, place then time, with its car. */
-function resultsHtml(career: CareerState, def: ChampionshipDef) {
-  const best = (career.history ?? [])
-    .filter((e) => e.kind === "championship" && e.name === def.name && e.place)
-    .reduce<HistoryEntry | null>((b, e) => (!b || e.place! < b.place! || (e.place === b.place && (e.time ?? Infinity) < (b.time ?? Infinity)) ? e : b), null);
-  // The best finish as the stage card's fact tiles, the difficulties won under them, then the prize card.
-  const tiles = best
-    ? `<div class="facts">${factTile(t("Bäst", "Best"), `${ordinal(best.place!)}${best.of ? ` ${t("av", "of")} ${best.of}` : ""}`)}${best.difficulty ? factTile(t("Motstånd", "Opponents"), DIFFICULTY_LABEL[best.difficulty]) : ""}${best.time !== undefined ? factTile(t("Tid", "Time"), formatTime(best.time)) : ""}${best.car ? factTile(t("Bil", "Car"), best.car) : ""}</div>`
-    : "";
-  const empty = best || hasWon(career, def) ? "" : `<div class="note-line">${t("Inte kört än.", "Not driven yet.")}</div>`;
-  return `<h1>${t("Dina resultat", "Your results")}</h1><div class="body">${tiles}${empty}<div class="won-row"><small>${t("Vunnet", "Won")}</small>${difficultyTrophies(career, def, true)}</div></div>`;
+/** The player's results in a championship in a class: the difficulties won, and the best place and total time with its car. */
+function resultsHtml(career: CareerState, def: ChampionshipDef, tier: Tier) {
+  const place = bestPlace(career, def, tier);
+  const { best, car } = finishedCount(career, def, tier);
+  const facts = [place && ordinal(place), best !== undefined && formatTime(best), car].filter(Boolean).join(" · ");
+  return `<h1>${t("Dina resultat", "Your results")}</h1><div class="body"><div class="won-row">${difficultyTrophies(career, def, tier, true)}${facts ? `<span>${facts}</span>` : ""}</div></div>`;
 }
 
-/** A championship's prize money on the current difficulty as the prize card, for its card beside the stage facts. */
-function championshipPrizesHtml(career: CareerState, def: ChampionshipDef) {
-  const won = hasWon(career, def, settings.difficulty);
-  const prizes = championshipMedals(def, settings.difficulty, won).map((m, i): [string, string, number] => [trophy(i + 1), ordinal(i + 1), m.prize]);
-  return `<div class="section"><h2>${t("Prispengar", "Prize money")} <span class="chip">${DIFFICULTY_LABEL[settings.difficulty]}</span></h2>${won ? `<div class="note-line">${t(`Redan vunnet: prispengarna är ${REPEAT_PRIZE * 100} % av första gången.`, `Already won: the prize money is ${REPEAT_PRIZE * 100}% of the first time.`)}</div>` : ""}<div class="prize-cards">${prizeCard(prizes)}</div></div>`;
+/** A championship's prize money in a class on the current difficulty, for its page beside the stage facts. */
+function championshipPrizesHtml(career: CareerState, def: ChampionshipDef, tier: Tier) {
+  const won = hasWon(career, def, tier, settings.difficulty);
+  const prizes = championshipMedals(def, tier, settings.difficulty, won).map((m, i): [string, string, number] => [trophy(i + 1), ordinal(i + 1), m.prize]);
+  const card = prizeCard(prizes, -1, "", won ? `<div class="note-line">${t(`Redan vunnet: ${REPEAT_PRIZE * 100} %`, `Already won: ${REPEAT_PRIZE * 100}%`)}</div>` : "");
+  return `<div class="section"><h2>${t("Prispengar", "Prize money")} <span class="chip">${DIFFICULTY_LABEL[settings.difficulty]}</span></h2><div class="prize-cards">${card}</div></div>`;
 }
 
 /**
- * The career overview's trophy cabinet: a compartment per championship with its name and a trophy per difficulty, the
- * ones not won yet dimmed, under a chip per class. Only the classes the player can race in; none before the first win.
+ * The career overview's trophy cabinet: a shelf per class unlocked, with a compartment per championship open in it,
+ * its name and a trophy per difficulty, the ones not won yet dimmed. None before the first win.
  */
 function trophyCabinet(career: CareerState): string | undefined {
-  if (!CHAMPIONSHIPS.some((ch) => hasWon(career, ch))) return undefined;
-  const tiers = [...new Set(CHAMPIONSHIPS.map((ch) => ch.tier))].filter((tier) => tierUnlocked(career, tier));
-  const shown = CHAMPIONSHIPS.filter((ch) => tiers.includes(ch.tier));
-  const won = shown.reduce((n, ch) => n + wonDifficulties(career, ch).length, 0);
-  const shelves = tiers
-    .map((tier) => `<div class="chip">${classLabel(tier)}</div><div class="cabinet">${shown.filter((ch) => ch.tier === tier)
-      .map((ch) => `<div><small>${tn(ch.name)}</small><span>${difficultyTrophies(career, ch, true)}</span></div>`)
+  if (!CHAMPIONSHIPS.some((ch) => wonTiers(career, ch).length)) return undefined;
+  const shelves = TIERS.filter((k) => tierUnlocked(career, k)).map((k) => ({ k, shown: CHAMPIONSHIPS.filter((ch) => championshipUnlocked(career, ch, k)) }));
+  const won = shelves.reduce((n, { k, shown }) => n + shown.reduce((m, ch) => m + wonDifficulties(career, ch, k).length, 0), 0);
+  const all = shelves.reduce((n, { shown }) => n + shown.length * DIFFICULTIES.length, 0);
+  const html = shelves
+    .map(({ k, shown }) => `<div class="chip">${classLabel(k)}</div><div class="cabinet">${shown
+      .map((ch) => `<div><small>${tn(ch.name)}</small><span>${difficultyTrophies(career, ch, k, true)}</span></div>`)
       .join("")}</div>`)
     .join("");
-  return `<h1>${t("Pokalskåp", "Trophy cabinet")}</h1><div class="subtitle">${won}/${shown.length * DIFFICULTIES.length} ${t("pokaler", "trophies")}</div><div class="body trophy-cabinet">${shelves}</div>`;
+  return `<h1>${t("Pokalskåp", "Trophy cabinet")}</h1><div class="subtitle">${won}/${all} ${t("pokaler", "trophies")}</div><div class="body trophy-cabinet">${html}</div>`;
 }
 
 const dateOf = (at: number) =>
@@ -753,20 +732,28 @@ async function achievements() {
  * The way to every car: what to win for it, with a lock on the steps not reached. An owned car opens in the garage,
  * any other at the dealer, and Back from there returns here.
  */
+/** The cars of the class, cheapest first. */
+const carsOf = (tier: Tier) => Object.keys(CAR_PRICES).filter((car) => tierOf(car) === tier).sort((a, b) => CAR_PRICES[a]! - CAR_PRICES[b]!);
+
+/** The classes, each with what it is, what unlocks it and its cars; a car opens the garage or the dealer. */
 async function ladder(pick: Pick) {
   let last = "";
   for (;;) {
     const career = loadCareer().career;
     const car = await showMenu<string>({
-      title: t("Bilstegen", "Car ladder"),
+      title: t("Klasser", "Classes"),
       subtitle: cash(formatMoney(career.money)),
       side: true,
+      body: `<div>${t(
+        `Bilarna delas in i klasser efter drivning och effekt. Varje klass har egna tider och rekord. Vinn ${TIER_WINS} mästerskap i en klass för att låsa upp nästa.`,
+        `The cars are grouped in classes by drive and power. Each class has its own times and records. Win ${TIER_WINS} championships in a class to unlock the next.`,
+      )}</div>`,
       items: [
-        ...unlockSteps().flatMap(({ goal, cars }) =>
-          cars.map((name, i) => ({
+        ...TIERS.flatMap((k) =>
+          carsOf(k).map((name, i) => ({
             heading: i
               ? undefined
-              : `<span>${goal}${carUnlocked(career, name) ? "" : LOCK_ICON}</span><small>${t("Klass", "Class")} ${tierOf(name)}</small>`,
+              : `<span>${tierLabel(k)}${tierUnlocked(career, k) ? "" : LOCK_ICON}</span><small>${tierInfo(k)} ${tierUnlocked(career, k) ? "" : tierHint(career, k)}</small>`,
             label: name,
             detail: career.garage[name] ? `<span class="ahead">✓ ${t("i garaget", "in the garage")}</span>` : formatMoney(CAR_PRICES[name]!),
             value: name,
@@ -1089,7 +1076,7 @@ async function rims(model: CarModel, preview: (m: CarModel) => void) {
  * Where the dealer sends the player after a purchase: before any championship, straight to the first one the new car can
  * start; otherwise to the garage with the new car. Undefined if they went back instead.
  */
-type AfterPurchase = { champ: ChampionshipDef } | { garage: string };
+type AfterPurchase = { champ: ChampionshipDef; tier: Tier } | { garage: string };
 
 async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | undefined> {
   const fresh = loadNew("cars");
@@ -1121,10 +1108,10 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
       onShow: (m) => seen.add(nameOf(m)),
       subtitle: () => cash(formatMoney(loadCareer().career.money)),
       detail: (m) =>
-        `${t("klass", "class")} ${tierOf(nameOf(m))} · ${formatMoney(CAR_PRICES[nameOf(m)] ?? 0)}`,
+        `${tierLabel(tierOf(nameOf(m)))} · ${formatMoney(CAR_PRICES[nameOf(m)] ?? 0)}`,
       compare: ownedModels(career),
       locked: (m) => !carUnlocked(career, nameOf(m)),
-      lockedLabel: (m) => carUnlockHint(nameOf(m)),
+      lockedLabel: (m) => tierHint(career, tierOf(nameOf(m))),
       action: {
         label: t("Köp", "Buy"),
         denied: (m) => buyCar(loadCareer().career, nameOf(m)) === "poor" && poor(CAR_PRICES[nameOf(m)] ?? 0),
@@ -1142,8 +1129,8 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
           }
           const now = loadCareer().career;
           const raced = !!loadChampionship() || (now.history ?? []).some((e) => e.kind === "championship");
-          const champ = raced ? undefined : CHAMPIONSHIPS.find((ch) => ch.tier === tierOf(name) && championshipUnlocked(now, ch));
-          const onward: AfterPurchase = champ ? { champ } : { garage: name };
+          const champ = raced ? undefined : CHAMPIONSHIPS.find((ch) => championshipUnlocked(now, ch, tierOf(name)));
+          const onward: AfterPurchase = champ ? { champ, tier: tierOf(name) } : { garage: name };
           const menu = showMenu<"on" | "back">({
             title: typeof result === "object" ? t("Köpt", "Bought") : t("Inget köp", "No purchase"),
             subtitle: cash(formatMoney(before)),
@@ -1289,24 +1276,62 @@ async function browseLegs(def: ChampionshipDef, scenery: Scenery) {
   scenery(null);
 }
 
-async function startChampionship(
-  def: ChampionshipDef,
-  career: CareerState,
-  pick: Pick,
-  showCar: ShowCar,
-  scenery: Scenery,
-): Promise<Launch | null> {
+/**
+ * The class to drive the championship in, a card per class: what it is, its cars and the prize for a win, or what
+ * unlocks it. A class without a car of the player's goes to the dealer's cars of the class first. Null = back.
+ */
+async function pickTier(def: ChampionshipDef, pick: Pick): Promise<Tier | null> {
+  for (;;) {
+    const career = loadCareer().career;
+    const owned = (k: Tier) => Object.keys(loadCareer().career.garage).filter((car) => tierOf(car) === k).length;
+    const open = (k: Tier) => championshipUnlocked(career, def, k);
+    const k = await showMenu<Tier | 0>({
+      title: tn(def.name),
+      subtitle: t("Välj klass", "Choose a class"),
+      side: true,
+      items: [
+        ...TIERS.map((k) => ({
+          label: tierLabel(k),
+          note: [
+            tierInfo(k),
+            carsOf(k).join(", "),
+            !open(k)
+              ? unlockHint(career, def, k)
+              : `${t("Vinst", "Win")}: ${formatMoney(championshipMedals(def, k, settings.difficulty, hasWon(career, def, k, settings.difficulty))[0]!.prize)} ${difficultyTrophies(career, def, k)}`,
+            open(k) && (owned(k) ? `${t("Dina bilar", "Your cars")}: ${owned(k)}` : t("Ingen bil i klassen: köp en först", "No car in the class: buy one first")),
+          ]
+            .filter(Boolean)
+            .join("<br>"),
+          value: k,
+          locked: !open(k),
+        })),
+        { label: t("← Tillbaka", "← Back"), value: 0 as const },
+      ],
+      initial: open(lastTier) ? lastTier : TIERS.find(open),
+      cancel: 0,
+    });
+    if (!k) return null;
+    lastTier = k;
+    if (!owned(k)) await dealer(pick, carsOf(k));
+    if (owned(k)) return k;
+  }
+}
+
+/** The championship's page in the class picked: its stages, prize money and results; onward to the car. */
+async function startChampionship(def: ChampionshipDef, tier: Tier, pick: Pick, showCar: ShowCar, scenery: Scenery): Promise<Launch | null> {
+  let career = loadCareer().career;
+  // With a single car in the class, there is nothing to choose: it starts straight away.
+  const eligible = ownedModels(career).filter((m) => tierOf(nameOf(m)) === tier);
   let c: "go" | "legs" | "difficulty" | "back" | undefined;
-  // With a single car that can start, there is nothing to choose: it starts straight away.
-  const eligible = ownedModels(career).filter((m) => tierOf(nameOf(m)) === def.tier);
   while (
     (c = await showMenu<"go" | "legs" | "difficulty" | "back">({
       title: tn(def.name),
+      subtitle: tierLabel(tier),
       side: true,
       // As Enstaka lopp's stage screen: the facts, the stages as a numbered list and the prize money on the card;
       // your results with the choices under them in a panel to its right.
-      body: `<img class="banner" src="${CHAMPIONSHIP_IMAGES[def.id]}" alt=""><div class="facts">${factTile(t("Klass", "Class"), String(def.tier))}${factTile(t("Etapper", "Stages"), String(def.legs.length))}${factTile(t("Längd", "Length"), `${decimal(championshipKm(def))} km`)}</div><ol class="leg-list">${def.legs.map((l) => `<li>${tn(l)}</li>`).join("")}</ol>${championshipPrizesHtml(career, def)}`,
-      aside: `${resultsHtml(career, def)}<h1>${t("Meny", "Menu")}</h1>`,
+      body: `<img class="banner" src="${CHAMPIONSHIP_IMAGES[def.id]}" alt=""><div class="facts">${factTile(t("Etapper", "Stages"), String(def.legs.length))}${factTile(t("Längd", "Length"), `${decimal(championshipKm(def))} km`)}</div><ol class="leg-list">${def.legs.map((l) => `<li>${tn(l)}</li>`).join("")}</ol>${championshipPrizesHtml(career, def, tier)}`,
+      aside: `${resultsHtml(career, def, tier)}<h1>${t("Meny", "Menu")}</h1>`,
       itemsInAside: true,
       items: [
         eligible.length === 1
@@ -1324,18 +1349,17 @@ async function startChampionship(
     if (c === "difficulty") settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length]!;
     else await browseLegs(def, scenery);
   if (c !== "go") return null;
+  career = loadCareer().career;
   const stage = stageByName(def.legs[0]!);
-  if (!stage) return null;
+  if (!stage || !eligible.length) return null;
   // The car is picked in the garage and stands there behind the preview and the tyres, until the stage loads.
-  const first = eligible[0] ?? ownedModels(career)[0];
-  if (!first) return null;
-  const garage = showCar(first, null);
+  const garage = showCar(eligible[0]!, null);
   const model =
     eligible.length === 1
-      ? first
+      ? eligible[0]!
       : await pick(ownedModels(career), {
-          locked: (m) => tierOf(nameOf(m)) !== def.tier,
-          lockedLabel: t(`Bara bilar i klass ${def.tier}`, `Only class ${def.tier} cars`),
+          locked: (m) => tierOf(nameOf(m)) !== tier,
+          lockedLabel: t(`Bara bilar i klass ${tier}`, `Only class ${tier} cars`),
           room: garage,
         });
   if (!model) {
@@ -1539,8 +1563,9 @@ export async function championshipLegDone(
 
   if (times.length === def.legs.length) {
     const career = loadCareer().career;
-    const { prize } = championshipPrize(def, place, difficultyOf(p), hasWon(career, def, difficultyOf(p)));
-    const won = withFinish(place === 1 ? withWin(career, def, difficultyOf(p)) : career, def, place, total, p.car);
+    const tier = tierOf(p.car);
+    const { prize } = championshipPrize(def, tier, place, difficultyOf(p), hasWon(career, def, tier, difficultyOf(p)));
+    const won = withFinish(place === 1 ? withWin(career, def, tier, difficultyOf(p)) : career, def, place, total, p.car);
     // For the career menu's notices, on the other side of the page reload, and the Ny badges in the championship menu.
     const unlocked = newUnlocks(career, won);
     saveUnlocks(unlocked);
@@ -1580,7 +1605,7 @@ export async function championshipLegDone(
       title: tn(def.name),
       subtitle: t("Slutresultat", "Final result"),
       side: true,
-      aside: finalFactsHtml(def, p, times, total, prize, career.history ?? [], finishedCount(career, def), finishedCount(won, def)),
+      aside: finalFactsHtml(def, p, times, total, prize, career.history ?? [], finishedCount(career, def, tier), finishedCount(won, def, tier)),
       itemsBelow: true,
       body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div>${prizeLine(prize)}<div class="note-line">${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
       items: [{ label: t("Avsluta mästerskapet", "Finish the championship"), value: 0 }],

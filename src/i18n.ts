@@ -190,6 +190,8 @@ export const EN_NAMES: Record<string, string> = {
   'Första segern': 'First win',
   'Klass 1 avklarad': 'Class 1 completed',
   'Klass 2 avklarad': 'Class 2 completed',
+  'Klass 3 avklarad': 'Class 3 completed',
+  'Klass 4 avklarad': 'Class 4 completed',
   Långdistans: 'Long haul',
   Guldpokaler: 'Gold trophies',
   Samlare: 'Collector',

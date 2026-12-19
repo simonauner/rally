@@ -4,10 +4,11 @@
  */
 
 import { isCareerState, type CareerState } from '../account/protocol';
-import { currentCarName, migrateCareer, newCareer } from './career';
+import { currentCarName, migrateCareer, newCareer, TIERS } from './career';
 import { isProgress, type ChampionshipProgress, type Unlocks } from './championship';
 
-const KEY = 'rally.career';
+/** The four classes started every career over (-4); the ones from before are left unread. */
+const KEY = 'rally.career-4';
 
 interface Stored {
   career: CareerState;
@@ -37,7 +38,7 @@ export function saveCareer(career: CareerState, updatedAt = Math.max(Date.now(),
   }
 }
 
-const CHAMPIONSHIP_KEY = 'rally.championship';
+const CHAMPIONSHIP_KEY = 'rally.championship-4';
 
 /**
  * The championship in progress. Only in this browser, since it lives for minutes, not days.
@@ -79,9 +80,9 @@ export function takeUnlocks(): Unlocks {
   try {
     const u = JSON.parse(localStorage.getItem(UNLOCKS_KEY) ?? 'null') as Partial<Unlocks> | null;
     localStorage.removeItem(UNLOCKS_KEY);
-    return { championships: names(u?.championships), cars: names(u?.cars) };
+    return { championships: names(u?.championships), tiers: Array.isArray(u?.tiers) ? u.tiers.filter((k) => TIERS.includes(k)) : [], cars: names(u?.cars) };
   } catch {
-    return { championships: [], cars: [] };
+    return { championships: [], tiers: [], cars: [] };
   }
 }
 

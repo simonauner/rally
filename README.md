@@ -113,31 +113,29 @@ autumn gravel), Royal Rally of Scandinavia (gravel) and Midnattssolsrallyt in S�
 the road. Each championship ends with one of its stages driven backwards ("baklänges"). The geometry comes from OpenStreetMap and the elevation from the road surface in
 Lantmäteriet's laser-scanned terrain model (see `tools/stages/README.md`).
 
-| Championship | Class | Special stage | Stages |
-|---|---|---|---|
-| Skogsrallyt | 1 | Värmskog (gravel) | Grinsbol, Tollesrud, Åsterud at dusk, Åsterud baklänges at dusk |
-| Myrkullarallyt | 1 | Gårdsjö and Colins (gravel) | Botten at dawn, Rannsjön, Larssäter, Stor-Jangen, Stor-Jangen baklänges |
-| Vinterrallyt | 1 | Bygdsiljum (snow) | Åsjön, Altarliden, Bergtjärnen, Torpet, Trollberget at night, Trollberget baklänges at night |
-| Forsrallyt | 1 | Bäck (snow) | Näs, Rickleån, Valsfäboda at dusk, Valsfäboda baklänges at dusk |
-| Sjörallyt | 1 | Stensjön and Lövhöjden (gravel) | Sälsjön at dawn, Baksjön, Gräsjön, Svartåna, Västana, Göranstorp at dusk, Göranstorp baklänges at dusk |
-| Sommarrallyt | 1 | Kåretorp and Stocktorp, Midnattssolsrallyt 2025 (gravel) | Kärrsätter at dawn, Stora-Åsa, Vikmanstorp, Vinsätter at dusk, Vinsätter baklänges at dusk |
-| Tallmoklassikern | 2 | Royal Forest (gravel) | Södra Hulteby, Ämten, Lindås, Lungsund, Lindås baklänges |
-| Ljunghedsrallyt | 2 | Ängebäckstorp and Ölme (gravel) | Sundstorp, Bäckelid, Niklasdamm, Broby at dusk, Broby baklänges at dusk |
-| Israllyt | 2 | Andersvattnet (snow) | Storberget, Hösjöälven, Röjmyrberget, Flarkån at dusk, Flarkån baklänges at dusk |
-| Höstrallyt | 2 | Vännäs, Sarsjöliden and Kolksele (autumn gravel) | Håknäs, Granlundsberget, Västerbäck, Önskanäs, Ytterkolksele, Holmbäck at dusk, Holmbäck baklänges at dusk |
-| Kustrallyt | 2 | Västervik (snow) | Lustigkulla at dawn, Högforsen, Grubberget, Rönnäs, Ristråsk at dusk, Ristråsk baklänges at dusk |
-| Sörmlandsrallyt | 2 | Dremo and Älgsjötorp, Midnattssolsrallyt 2025 (gravel) | Kråksten at dawn, Fålludden, Stocksjö, Olofslund, Svenstorp, Samuelstorp at dusk, Samuelstorp baklänges at dusk |
-| Värmlandsrallyt | 1 long | Grönlund, Värmskog, Gårdsjö, Colins and Bjurerud, Royal Rally of Scandinavia 2025 (gravel) | Grönlund–Backarna, Grinsbol–Åsterud, Botten–Rannsjön, Larssäter–Stor-Jangen, Berget–Bjurerud |
-| Vänerrallyt | 1 long | The Träfors shakedown, Stensjön, Bäckelid, Ängebäckstorp and Lövhöjden, Royal Rally of Scandinavia 2026 (gravel) | Sanda–Ölmskog, Sälsjön–Svartåna, Norenberg–Sten, Gräsås–Östra Hult, Västana–Göranstorp |
-| Midsommarrallyt | 2 long | Midnattssolsrallyt 2025 in its running order, all eleven specials with each road once (gravel) | Kråksten–Olofslund, Kärrsätter–Stora-Åsa, Vikmanstorp–Vinsätter, Öknaby–Solberga, Klickesta, Tybblenäs–Ramsjöhult, Stubbetorp–Jutstugan, Svenstorp–Samuelstorp, Knutsberg |
-| Västerbottensrallyt | 2 long | Bygdsiljum, Andersvattnet, Bäck, Vännäs, Sarsjöliden, Kolksele and Västervik, Rally Sweden 2026 without the Umeå stages (snow) | Åsjön–Trollberget, Storberget–Flarkån, Näs–Valsfäboda, Hössjö–Kallhöge, Sarsjön–Fällfors, Pengfors–Mjösjö, Lustigkulla–Ristråsk |
-| Mälardalsrallyt | 1 long | Rally Bergslagen 2026 in Västmanland, all eight special stages (gravel), only here | Hemlinge, Lisjö–Färna, Staffas–Tarmansbo, Bockhammar–Rönningen, Godkärra, Ormkärret–Trummelsberg, Botvidstorp–Gullarsbo, Trugsbo–Djupebo |
-| Dalarnarallyt | 2 long | Nattkröken 2024 in Dalarna, all five special stages (gravel), only here | Dalvik–Nysveden, Nya Larsbo, Saxrönningen–Matsbo, Vibberbo–Larsbo, Tunkarlsbo–Lexsjöbo |
+| Championship | Special stage | Stages |
+|---|---|---|
+| Skogsrallyt | Värmskog (gravel) | Grinsbol, Tollesrud, Åsterud at dusk, Åsterud baklänges at dusk |
+| Tallmoklassikern | Royal Forest (gravel) | Södra Hulteby, Ämten, Lindås, Lungsund, Lindås baklänges |
+| Myrkullarallyt | Gårdsjö and Colins (gravel) | Botten at dawn, Rannsjön, Larssäter, Stor-Jangen, Stor-Jangen baklänges |
+| Ljunghedsrallyt | Ängebäckstorp and Ölme (gravel) | Sundstorp, Bäckelid, Niklasdamm, Broby at dusk, Broby baklänges at dusk |
+| Vinterrallyt | Bygdsiljum (snow) | Åsjön, Altarliden, Bergtjärnen, Torpet, Trollberget at night, Trollberget baklänges at night |
+| Forsrallyt | Bäck (snow) | Näs, Rickleån, Valsfäboda at dusk, Valsfäboda baklänges at dusk |
+| Sommarrallyt | Kåretorp and Stocktorp, Midnattssolsrallyt 2025 (gravel) | Kärrsätter at dawn, Stora-Åsa, Vikmanstorp, Vinsätter at dusk, Vinsätter baklänges at dusk |
+| Israllyt | Andersvattnet (snow) | Storberget, Hösjöälven, Röjmyrberget, Flarkån at dusk, Flarkån baklänges at dusk |
+| Sjörallyt | Stensjön and Lövhöjden (gravel) | Sälsjön at dawn, Baksjön, Gräsjön, Svartåna, Västana, Göranstorp at dusk, Göranstorp baklänges at dusk |
+| Kustrallyt | Västervik (snow) | Lustigkulla at dawn, Högforsen, Grubberget, Rönnäs, Ristråsk at dusk, Ristråsk baklänges at dusk |
+| Höstrallyt | Vännäs, Sarsjöliden and Kolksele (autumn gravel) | Håknäs, Granlundsberget, Västerbäck, Önskanäs, Ytterkolksele, Holmbäck at dusk, Holmbäck baklänges at dusk |
+| Sörmlandsrallyt | Dremo and Älgsjötorp, Midnattssolsrallyt 2025 (gravel) | Kråksten at dawn, Fålludden, Stocksjö, Olofslund, Svenstorp, Samuelstorp at dusk, Samuelstorp baklänges at dusk |
+| Värmlandsrallyt (long) | Grönlund, Värmskog, Gårdsjö, Colins and Bjurerud, Royal Rally of Scandinavia 2025 (gravel) | Grönlund–Backarna, Grinsbol–Åsterud, Botten–Rannsjön, Larssäter–Stor-Jangen, Berget–Bjurerud |
+| Vänerrallyt (long) | The Träfors shakedown, Stensjön, Bäckelid, Ängebäckstorp and Lövhöjden, Royal Rally of Scandinavia 2026 (gravel) | Sanda–Ölmskog, Sälsjön–Svartåna, Norenberg–Sten, Gräsås–Östra Hult, Västana–Göranstorp |
+| Mälardalsrallyt (long) | Rally Bergslagen 2026 in Västmanland, all eight special stages (gravel), only here | Hemlinge, Lisjö–Färna, Staffas–Tarmansbo, Bockhammar–Rönningen, Godkärra, Ormkärret–Trummelsberg, Botvidstorp–Gullarsbo, Trugsbo–Djupebo |
+| Västerbottensrallyt (long) | Bygdsiljum, Andersvattnet, Bäck, Vännäs, Sarsjöliden, Kolksele and Västervik, Rally Sweden 2026 without the Umeå stages (snow) | Åsjön–Trollberget, Storberget–Flarkån, Näs–Valsfäboda, Hössjö–Kallhöge, Sarsjön–Fällfors, Pengfors–Mjösjö, Lustigkulla–Ristråsk |
+| Dalarnarallyt (long) | Nattkröken 2024 in Dalarna, all five special stages (gravel), only here | Dalvik–Nysveden, Nya Larsbo, Saxrönningen–Matsbo, Vibberbo–Larsbo, Tunkarlsbo–Lexsjöbo |
+| Midsommarrallyt (long) | Midnattssolsrallyt 2025 in its running order, all eleven specials with each road once (gravel) | Kråksten–Olofslund, Kärrsätter–Stora-Åsa, Vikmanstorp–Vinsätter, Öknaby–Solberga, Klickesta, Tybblenäs–Ramsjöhult, Stubbetorp–Jutstugan, Svenstorp–Samuelstorp, Knutsberg |
 
-The long championships run one real rally's special stages whole (`long` in `CHAMPIONSHIPS`), on pages of their own
-in the career menu ("Klass 1 lång", "Klass 2 lång"). Each unlocks once every ordinary championship in its class is
-won, on any difficulty; Mälardalsrallyt and Dalarnarallyt instead once the class's two earlier long championships are
-won (`unlockedBy`). Some long stages are driven only whole, so their parts are no stages of their own. They pay per stage, as if each were a
+Every championship can be driven in every car class; the table is in the career's order. The long championships run
+one real rally's special stages whole (`long` in `CHAMPIONSHIPS`), listed after the short ones. Some long stages are driven only whole, so their parts are no stages of their own. They pay per stage, as if each were a
 7.5 km part (5 km plus a 50 % bonus), not per km: repairs cost the same per service however long the stage was.
 
 Rally Sweden's stage maps have GPS points (Vännäs, Sarsjöliden, Kolksele and Västervik were fitted by matching the map's
@@ -230,7 +228,7 @@ line while the camera circles it, and a finish screen shows the time, splits and
 The finish screen has a top-down map of the stage where each 25 m piece is coloured green or red by how
 much time the run gained or lost against the previous record's ghost, plus where you lost and gained the most.
 The best time is kept per stage and car class, so a class 2 time is never the one to beat in a class 1 car
-(the stage menu shows both). It is saved in the browser (localStorage), together with
+(the stage menu shows the best in each class). It is saved in the browser (localStorage), together with
 a ghost: the best run recorded at 20 Hz, which is driven as a translucent car beside you. The ghosts are in
 IndexedDB, since localStorage is too small for one per stage (`src/records.ts`).
 
@@ -294,7 +292,7 @@ src/physics/   pure TypeScript, no browser code (also runs in Node)
   surfaces.ts    surfaces and tyre types as plain data (grip per combination)
   drivetrain.ts  engine curve, turbo boost, clutch, gearbox (auto/manual), differential
   collision.ts   sequential impulses against static boxes and the ground
-  params.ts      the cars (fictional), in class 1 and class 2
+  params.ts      the cars (fictional), in four classes
   world.ts       base world; its playground (washboard, jump, wall) is a physics-test fixture
   stage.ts       stage as a spline with elevation, width and surface per control point
 src/account/   account: protocol (shared with sync/), recovery key, sync in the browser
@@ -453,7 +451,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   for free afterwards, so the cars in the garage never take damage.
 - **Championships** (Skogsrallyt, Myrkullarallyt, Vinterrallyt, Forsrallyt, Sjörallyt and Sommarrallyt, four to seven stages each, and the long Värmlandsrallyt, Vänerrallyt, Midsommarrallyt, Västerbottensrallyt, Mälardalsrallyt and Dalarnarallyt on whole special stages, some at dusk, dawn or night; the prize money grows with the number of stages): you race against seven
   randomized fictional drivers, and the standings are shown after each stage. The placing decides
-  the prize money, which is larger than for single races and scales with difficulty (easy ×0.75, hard ×1.25, `DIFFICULTY_PRIZE`); a championship already won on the same difficulty pays 40 % (`REPEAT_PRIZE`). Wins are kept per difficulty (`wonOn`) and shown as trophies: bronze = easy, silver = medium, gold = hard; any difficulty unlocks the next championship. The field's best drives at gold time; if you have
+  the prize money, which is larger than for single races and scales with difficulty (easy ×0.75, hard ×1.25, `DIFFICULTY_PRIZE`); a championship already won on the same difficulty pays 40 % (`REPEAT_PRIZE`). Wins are kept per difficulty (`wonOn`) and shown as trophies: bronze = easy, silver = medium, gold = hard; a win on any difficulty counts towards unlocking (see Classes). The field's best drives at gold time; if you have
   your own records on the stages, the two fastest are placed close to your pace, and if you are faster than the whole
   field, one or two of them find the same speed for the next stage (`src/career/rivals.ts`). Damage carries over between stages, including the parts that have come off; at service you repair with your own
   money or drive on damaged. There is no restart. If you retire, the car is repaired for free
@@ -461,30 +459,35 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   stages (`?mastarskap=<tyre>` loads the next stage with the tyres chosen before the reload).
   Back in the career menu, notices along the top edge from the right corner (`src/toast.ts`, three at
   a time, the rest queued) tell what the win unlocked (`newUnlocks`) and the prize money; Visa opens
-  the new championship in its class or the dealer on the new car, and Esc closes the oldest notice
+  the new championship, the classes or the dealer on the new car, and Esc closes the oldest notice
   before it does anything else. A championship unlocked but not opened yet has a Ny badge on its
   picture, and a car not looked at yet has one after its name at the dealer; both are kept in this
   browser only (`rally.new.championships`, `rally.new.cars`).
-- **Car ladder** (Bilstegen in the career menu): every car under what unlocks it (`unlockSteps`), with a
-  lock on the steps not reached. An owned car (checked) opens in the garage, any other at the dealer.
-- **Class 2:** once the first three championships in class 1 are won, the car dealer sells ten faster
-  cars, in three kinds. The Kaze 1.8 R (a front-wheel-drive road car whose engine changes to a wilder cam at 6,000 rpm) and the Bayern 3
-  Sport (a rear-wheel-drive road car without a turbo, with the figures of its road-going original) are sold from
-  the start. Four are four-wheel-drive road cars with the figures of their road-going originals: the Henry 2.0 Turbo
-  4x4 and the Hoshi 2.0 4WD are sold once three class 2 championships of the player's choice are won on medium or
-  hard, the Sora 2.0 Turbo and the Arashi III 2.0 Turbo once six are. Four are rally-built, with the figures of their originals in rally trim, and
-  are sold once championships are won on hard: the Henry 2.0 4x4 Rally and the Hoshi 2.0 4WD Rally (the same bodies as the road cars) once six
-  class 2 championships are, the Volpe 2.0 Turbo 16V Rally and the Brenner 5T Coupé Rally once three long class 2 ones
-  are (`LATE_CAR_WINS`, `HARD_WIN_CARS`, `LONG_WIN_CARS`). A rally-built car is a
-  works car: it wears its works livery (`livery` in `CARS`), cannot be repainted, and comes with its competition parts
-  fitted for free (`BUILT_IN`: dog box, centre diff, launch control, coilovers, anti-roll bars, light bar, sump guard,
-  competition tyres and strengthened rims, but no engine parts); the adjustable ones are set in the garage. The
-  others have their own parts in the garage, by drivetrain and engine (centre diff for four-wheel drive, boost and
-  anti-lag for turbo, throttle bodies for naturally aspirated engines, some parts for a single car); fully built, a
-  road car gets close to its rally version. Class 2 has its own championships
-  (Tallmoklassikern, Ljunghedsrallyt, Israllyt, Höstrallyt, Kustrallyt and Sörmlandsrallyt). The medal thresholds and the field are
-  8 % faster and the prize money doubled (`TIER_PACE` and `TIER_PRIZE` in `src/career/career.ts`).
-  Each class races only its own championships.
+- **Classes** (`Tier` in `src/career/career.ts`, Klasser in the career menu): four, by drive and power, and every
+  championship can be driven in each. Class 1, Standard 2WD: front- or rear-wheel drive, 100–155 hp (Ljung 1600 S,
+  Corbeau 1.6 GT, Nami 1.6 Roadster, Kvarn 240 GL). Class 2, Sport 2WD: front- or rear-wheel drive, about 200 hp (Kaze
+  1.8 R, a front-wheel-drive road car whose engine changes to a wilder cam at 6,000 rpm; Bayern 3 Sport; Kvarn 240
+  Turbo). Class 3, Turbo 4WD: four-wheel-drive road cars with the figures of their road-going originals, 220–280 hp
+  (Henry 2.0 Turbo 4x4, Hoshi 2.0 4WD, Arashi III 2.0 Turbo, Sora 2.0 Turbo). Class 4, Rally 4WD: rally-built cars
+  with the figures of their originals in rally trim, about 300 hp (Henry 2.0 4x4 Rally, Hoshi 2.0 4WD Rally, Volpe
+  2.0 Turbo 16V Rally, Brenner 5T Coupé Rally). Class 1 is open from the start; three championships won in a class
+  open the next one and its cars at the dealer (`TIER_WINS`). Championships unlock per class, in the career's order
+  and separately for the short and the long ones: the first three of each are open, and number N (from 4) opens
+  once N − 3 of the championships before it are won in that class, so the fourth needs any one of the first three
+  and the fifth any two of the first four (`championshipUnlocked`). The long ones open only once every short one is
+  open in the class. Wins, trophies, finishes and the best time are kept per championship and class (`resultKey`,
+  `championship:class`). The championship list shows each championship once: locked when it is open in no class,
+  otherwise with the classes it is open in. Picking one opens a card per class with its cars, prize and trophies or
+  what unlocks it (a class without an owned car goes to the dealer's cars of the class first); the championship's
+  page then shows that class's prize money and results, and the car is picked among the owned cars of the class.
+  A rally-built car is a works car: it wears its works livery (`livery` in `CARS`), cannot be repainted, and comes
+  with its competition parts fitted for free (`BUILT_IN`: dog box, centre diff, launch control, coilovers, anti-roll
+  bars, light bar, sump guard, competition tyres and strengthened rims, but no engine parts); the adjustable ones are
+  set in the garage. The others have their own parts in the garage: class 1 cars and the Kvarn 240 Turbo the first
+  set, the rest a second set by drivetrain and engine (`set` in `UPGRADES`: centre diff for four-wheel drive, boost
+  and anti-lag for turbo, throttle bodies for naturally aspirated engines, some parts for a single car); fully built,
+  a road car gets close to its rally version. The medal thresholds and the field get faster and the prize money
+  larger with the class (`TIER_PACE` and `TIER_PRIZE` in `src/career/career.ts`).
 
 - **Weekly challenge** (Veckans utmaning in the main menu, `src/career/weekly.ts`): the week number (Monday to
   Monday, UTC) picks a stage, a factory car of any class and the weather, the same for everyone. A new stage or car
@@ -508,8 +511,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   stage's own bests, medal times and map; in a panel beside the card the top five of each unlocked class (each row
   with the car and the day the time was set, and the player's own place and time under them when further down), and
   the menu under it. The
-  class is the car's, not the stage's: a class 2 car on a class 1 championship's stage goes on the stage's class 2
-  board, and races a ghost from it.
+  class is the car's, not the stage's: a class 2 car goes on the stage's class 2 board, and races a ghost from it.
   There the player picks the driver name the leaderboards show (the same as the weekly challenge's and Party's) and
   which ghost to race (Ghost: their own best, the run just faster than theirs on the leaderboard, the fastest, or
   none), kept in this browser, and the weather (random, or one the stage can have). Fri körning picks its stage on the
@@ -564,7 +566,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
     counts (it has the tuning panel), and neither does `?unlock`. A renamed car's stats move to its new name
     (`migrateCareer`), and a car need not be owned: the weekly challenge's and Party's cars gain experience as well.
   - *Levels:* a car's level follows from its distance (`LEVEL_KM`: 0, 20, 60, 120, 200 and 300 km for levels 1–6) and
-    is never saved. Each level pays 500 kr × the level, doubled in class 2 (`levelPrize`). The garage shows a plaque
+    is never saved. Each level pays 500 kr × the level, times the class's prize factor (`levelPrize`). The garage shows a plaque
     with the level, a bar to the next one, the distance, stages, medals and clean stages. Levels 3, 4 and 6 earn a
     paint each (`LEVEL_PAINTS`), free in the garage's Lack menu; a works car can't be repainted. Levels 2 and 5 earn
     white and black rims on every car (`LEVEL_RIMS`, `fitRims`), free in the Fälgar menu: `CarModel.rims` recolours

@@ -98,13 +98,13 @@ export function isStageRecord(value: unknown): value is StageRecord {
 /**
  * The key for the best run on a stage in a car class (Tier in career/career.ts). The version epoch is included
  * (major and recordsSince, see StageDef), so records from different stage versions are never compared with each
- * other. Class 1 has the key from before records were kept per class, so those records count as class 1.
+ * other. Every class has its suffix (`:c1` to `:c4`): the keys from before the four classes, with none or `:2`, are dropped.
  */
-export const recordKey = (stage: { name: string; version: string; recordsSince: string }, tier: 1 | 2) =>
-  `best:${stage.name}:${stage.version.split('.')[0]}:${stage.recordsSince}${tier === 1 ? '' : `:${tier}`}`;
+export const recordKey = (stage: { name: string; version: string; recordsSince: string }, tier: 1 | 2 | 3 | 4) =>
+  `best:${stage.name}:${stage.version.split('.')[0]}:${stage.recordsSince}:c${tier}`;
 
 /** A whole special stage is named after its first and last part, with a dash between them. */
-const RECORD_KEY = /^best:[\p{L}\p{N} _–-]{1,40}:\d{1,4}:\d{1,4}\.\d{1,4}\.\d{1,4}(:2)?$/u;
+const RECORD_KEY = /^best:[\p{L}\p{N} _–-]{1,40}:\d{1,4}:\d{1,4}\.\d{1,4}\.\d{1,4}:c[1-4]$/u;
 
 function parseRecord(value: string): StageRecord | null {
   if (value.length > MAX_VALUE_LENGTH) return null;
@@ -127,11 +127,9 @@ export interface CareerState {
   bonusDay?: string;
   /** What the player has done, oldest first: runs, championships and purchases. Missing in careers from before the history. */
   history?: HistoryEntry[];
-  /** Won championships (ChampionshipDef.id); unlocks the next championship and Free drive. */
-  won?: string[];
-  /** The difficulties each championship is won on (id → easy/medium/hard); missing ids count as won on easy if in `won`. */
+  /** The difficulties each championship is won on in each class (resultKey, 'skogsrallyt:2' → easy/medium/hard); unlocks championships and classes. */
   wonOn?: Record<string, ('easy' | 'medium' | 'hard')[]>;
-  /** Per championship (ChampionshipDef.id): how many times it is finished and won, and the best total time (s) with its car. Missing ids are counted from the history. */
+  /** Per championship and class (resultKey): how many times it is finished and won, and the best total time (s) with its car. */
   finished?: Record<string, { driven: number; won: number; best?: number; car?: string }>;
   /** The name on the weekly challenge's leaderboard. */
   driver?: string;
@@ -216,12 +214,13 @@ function isHistoryEntry(value: unknown): value is HistoryEntry {
   );
 }
 
-export const CAREER_KEY = 'career';
+/** The four classes started every career over (-4): the account's career from before is dropped. */
+export const CAREER_KEY = 'career-4';
 const MAX_MONEY = 1e9;
 /** The most any count may reach: 1e12 m is 2 500 times round the Earth. */
 const MAX_COUNT = 1e12;
-/** Championships the career can hold results for; the game has 19. */
-const MAX_CHAMPIONSHIPS = 100;
+/** Championship results the career can hold, per class (resultKey); the game has 18 in four classes. */
+const MAX_CHAMPIONSHIPS = 200;
 
 export function isCareerState(value: unknown): value is CareerState {
   const c = value as CareerState;
@@ -229,7 +228,6 @@ export function isCareerState(value: unknown): value is CareerState {
   if (!(Number.isInteger(c.money) && c.money >= 0 && c.money <= MAX_MONEY)) return false;
   if (c.bonusDay !== undefined && !(typeof c.bonusDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.bonusDay))) return false;
   if (c.history !== undefined && !(Array.isArray(c.history) && c.history.length <= MAX_HISTORY && c.history.every(isHistoryEntry))) return false;
-  if (c.won !== undefined && !(Array.isArray(c.won) && c.won.length <= MAX_CHAMPIONSHIPS && c.won.every((id) => str(id, false)))) return false;
   if (
     c.wonOn !== undefined &&
     !(

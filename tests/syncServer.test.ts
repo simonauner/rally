@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pack } from '../src/custom/ground';
 import type { CustomStage } from '../src/custom/protocol';
-import { newSecret, recordKey, weekOf, type AccountData, type BoardGhost, type BoardResponse, type LeadsResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../src/account/protocol';
+import { CAREER_KEY, newSecret, recordKey, weekOf, type AccountData, type BoardGhost, type BoardResponse, type LeadsResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../src/account/protocol';
 import { stageTargets, tierOf } from '../src/career/career';
 import { traceOf, weeklyChallenge } from '../src/career/weekly';
 import { Stage, stageByName, START_S } from '../src/physics/stage';
@@ -73,14 +73,14 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
 // 1. Merging.
 {
   const secret = newSecret();
-  const first = (await sync(secret, 0, { [key]: record(90, 1), career: career(100, 5) })).body;
-  await sync(secret, 0, { [key]: record(95, 2), career: career(200, 4) });
+  const first = (await sync(secret, 0, { [key]: record(90, 1), [CAREER_KEY]: career(100, 5) })).body;
+  await sync(secret, 0, { [key]: record(95, 2), [CAREER_KEY]: career(200, 4) });
   const merged = (await sync(secret, 0)).body;
-  check('lowest time and latest career win', timeOf(merged.changes[key]) === 90 && moneyOf(merged.changes.career) === 100, `${timeOf(merged.changes[key])} s, ${moneyOf(merged.changes.career)} kr`);
-  await sync(secret, 0, { [key]: record(85, 3), career: career(300, 6) });
+  check('lowest time and latest career win', timeOf(merged.changes[key]) === 90 && moneyOf(merged.changes[CAREER_KEY]) === 100, `${timeOf(merged.changes[key])} s, ${moneyOf(merged.changes[CAREER_KEY])} kr`);
+  await sync(secret, 0, { [key]: record(85, 3), [CAREER_KEY]: career(300, 6) });
   const newer = (await sync(secret, first.cursor)).body;
   const nothing = (await sync(secret, newer.cursor)).body;
-  check('changes since the cursor', timeOf(newer.changes[key]) === 85 && moneyOf(newer.changes.career) === 300 && Object.keys(nothing.changes).length === 0, `${Object.keys(newer.changes).length} new, then ${Object.keys(nothing.changes).length}`);
+  check('changes since the cursor', timeOf(newer.changes[key]) === 85 && moneyOf(newer.changes[CAREER_KEY]) === 300 && Object.keys(nothing.changes).length === 0, `${Object.keys(newer.changes).length} new, then ${Object.keys(nothing.changes).length}`);
   const unsigned = await post('/v1/sync', null, { since: 0, changes: {} });
   check('no secret refused', unsigned.status === 401, `${unsigned.status}`);
 }

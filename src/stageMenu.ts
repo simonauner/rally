@@ -1,7 +1,8 @@
 import type { CareerState } from './account/protocol';
 import { leads } from './board';
 import { boardKey } from './career/board';
-import { CHAMPIONSHIPS, championshipKm, championshipUnlocked, unlockHint, type ChampionshipDef } from './career/championship';
+import { TIERS } from './career/career';
+import { CHAMPIONSHIPS, championshipKm, openTiers, unlockHint, type ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { decimal, t, tn } from './i18n';
@@ -60,9 +61,11 @@ const LAUREL = [1, -1]
 /** A laurel wreath for leading a leaderboard: a stage's or the weekly challenge's. */
 export const WREATH = `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t('leder', 'leading')}"><g fill="#5fae3f" stroke="#234d18" stroke-width=".45">${LAUREL}</g></svg>`;
 
+/** A championship's stages can be driven alone once it is open in a class. */
+const stagesOpen = (career: CareerState, c: ChampionshipDef) => openTiers(career, c).length > 0;
+
 /** How many stages the career can drive as single stages. */
-export const unlockedStageCount = (career: CareerState) =>
-  stageGroups().reduce((n, g) => n + (championshipUnlocked(career, g.c) ? g.legs.length : 0), 0);
+export const unlockedStageCount = (career: CareerState) => stageGroups().reduce((n, g) => n + (stagesOpen(career, g.c) ? g.legs.length : 0), 0);
 
 /**
  * Picks a stage in two steps: first the championship it belongs to, then the stage, with the best time per
@@ -85,7 +88,7 @@ export async function pickStage(
   for (;;) {
     // With the leaderboards (Enstaka lopp): a wreath on a championship with stages whose board the account leads, in any class.
     const led = leads();
-    const leads1 = (leg: string) => ([1, 2] as const).some((k) => led.has(boardKey(stageByName(leg)!, k) ?? ''));
+    const leads1 = (leg: string) => TIERS.some((k) => led.has(boardKey(stageByName(leg)!, k) ?? ''));
     const leading = (legs: string[]) => (browse ? legs.filter(leads1).length : 0);
     const leadNote = (n: number) => (n ? `<span>${WREATH}${n === 1 ? t('Leder 1 etapp', 'Leading 1 stage') : t(`Leder ${n} etapper`, `Leading ${n} stages`)}</span>` : '');
     const id = await showMenu<string>({
@@ -93,9 +96,9 @@ export async function pickStage(
       side: true,
       items: [
         ...groups.map(({ c, legs }) =>
-          championshipUnlocked(career, c)
-            ? { label: tn(c.name), note: `<span>${t('Klass', 'Class')} ${c.tier}</span><span>${legs.length === 1 ? t('1 etapp', '1 stage') : `${legs.length} ${t('etapper', 'stages')}`}, ${km(championshipKm(c))}</span>${leadNote(leading(legs))}`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id }
-            : { label: tn(c.name), note: `<span>${t('Klass', 'Class')} ${c.tier}</span><span>${unlockHint(career, c).replace(/^./, (x) => x.toUpperCase())} ${t('i karriären för att låsa upp', 'in career mode to unlock')}</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id, locked: true },
+          stagesOpen(career, c)
+            ? { label: tn(c.name), note: `<span>${legs.length === 1 ? t('1 etapp', '1 stage') : `${legs.length} ${t('etapper', 'stages')}`}, ${km(championshipKm(c))}</span>${leadNote(leading(legs))}`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id }
+            : { label: tn(c.name), note: `<span>${unlockHint(career, c, 1)} ${t('i karriären för att låsa upp', 'in career mode to unlock')}</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id, locked: true },
         ),
         { label: t('← Tillbaka', '← Back'), value: '' },
       ],
@@ -104,7 +107,7 @@ export async function pickStage(
     const group = groups.find((g) => g.c.id === id);
     if (!group) return null;
     const champ = group.c;
-    if (!championshipUnlocked(career, champ)) continue;
+    if (!stagesOpen(career, champ)) continue;
     if (browse) {
       const picked = await browse(champ, group.legs.flatMap((leg) => [...STAGES, ...FULL_STAGES].filter((x) => x.name === leg)));
       if (picked) return picked;
@@ -121,10 +124,9 @@ export async function pickStage(
           const lines = [
             s.legs ? km((STAGE_LENGTHS[s.name] ?? 0) / 1000) : '',
             LIGHT_NAMES[s.light ?? 'day'],
-            // The class is named when it is not the championship's own.
-            ...([1, 2] as const).map((tier) => {
+            ...TIERS.map((tier) => {
               const best = loadRecord(s, tier);
-              return best ? `${t('bästa', 'best')}${tier === champ.tier ? '' : ` ${t('i klass', 'in class')} ${tier}`} ${formatTime(best.time)}` : '';
+              return best ? `${t('bästa i klass', 'best in class')} ${tier} ${formatTime(best.time)}` : '';
             }),
             extra?.(s) ?? '',
             s.credit ? `${t('verklig väg · kartdata', 'real road · map data')} © OpenStreetMap contributors` : '',

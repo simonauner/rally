@@ -17,7 +17,7 @@ import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, NO_STATS } from './levels';
  */
 export const START_MONEY = 10000;
 export const DAILY_BONUS = 2000;
-/** What the cars cost at the dealer. Class 2 is priced so that a player who also upgraded in class 1 has to save up after unlocking it. */
+/** What the cars cost at the dealer. Each class is priced so that a player who upgraded in the class below has to save up after unlocking it. */
 export const CAR_PRICES: Record<string, number> = {
   'Kvarn 240 GL': 6000,
   'Kvarn 240 Turbo': 25000,
@@ -37,39 +37,58 @@ export const CAR_PRICES: Record<string, number> = {
 };
 
 /**
- * The cars' class: 1 is 80s amateur cars, 2 is kit cars, four-wheel-drive road cars and Group A cars that unlock
- * when the first class 1 championships are won (tierUnlocked). Cars missing here count as class 1.
+ * The cars' class, by drive and power, as in real rallies' national classes: 1 two-wheel drive up to about 160 hp,
+ * 2 two-wheel drive about 200 hp, 3 four-wheel-drive turbo road cars, 4 four-wheel-drive cars with a rally kit. Every
+ * championship can be driven in every class; each class has its own times and records. Cars missing here count as class 1.
  */
-export type Tier = 1 | 2;
+export type Tier = 1 | 2 | 3 | 4;
+export const TIERS: Tier[] = [1, 2, 3, 4];
 const CAR_TIERS: Record<string, Tier> = {
+  'Kvarn 240 Turbo': 2,
   'Kaze 1.8 R': 2,
   'Bayern 3 Sport': 2,
-  'Henry 2.0 Turbo 4x4': 2,
-  'Hoshi 2.0 4WD': 2,
-  'Henry 2.0 4x4 Rally': 2,
-  'Hoshi 2.0 4WD Rally': 2,
-  'Volpe 2.0 Turbo 16V Rally': 2,
-  'Brenner 5T Coupé Rally': 2,
-  'Sora 2.0 Turbo': 2,
-  'Arashi III 2.0 Turbo': 2,
+  'Henry 2.0 Turbo 4x4': 3,
+  'Hoshi 2.0 4WD': 3,
+  'Sora 2.0 Turbo': 3,
+  'Arashi III 2.0 Turbo': 3,
+  'Henry 2.0 4x4 Rally': 4,
+  'Hoshi 2.0 4WD Rally': 4,
+  'Volpe 2.0 Turbo 16V Rally': 4,
+  'Brenner 5T Coupé Rally': 4,
 };
 export const tierOf = (car: string): Tier => CAR_TIERS[car] ?? 1;
 
+/** The class's name, the same in both languages. */
+export const TIER_NAMES: Record<Tier, string> = { 1: 'Standard 2WD', 2: 'Sport 2WD', 3: 'Turbo 4WD', 4: 'Rally 4WD' };
+/** What the class is, for the class picker. */
+export const tierInfo = (tier: Tier) =>
+  ({
+    1: t('Framhjuls- eller bakhjulsdrivna bilar upp till ca 160 hk.', 'Front- or rear-wheel-drive cars up to about 160 hp.'),
+    2: t('Framhjuls- eller bakhjulsdrivna bilar med ca 200 hk.', 'Front- or rear-wheel-drive cars with about 200 hp.'),
+    3: t('Fyrhjulsdrivna gatbilar med turbo.', 'Four-wheel-drive road cars with a turbo.'),
+    4: t('Fyrhjulsdrivna bilar med rallykit, ca 300 hk.', 'Four-wheel-drive cars with a rally kit, about 300 hp.'),
+  })[tier];
+/** "Klass 2 · Sport 2WD". */
+export const tierLabel = (tier: Tier) => `${t('Klass', 'Class')} ${tier} · ${TIER_NAMES[tier]}`;
+
 /**
  * The class's pace relative to class 1 (gold times and rivals) and how much more the prize money is worth.
- * shortcut: 0.92 is estimated from the real world (Rally4/Rally2 vs Rally5), not measured;
- * the test driver is not fast enough to measure the difference. Adjust after test drives.
+ * shortcut: the paces are estimated from the cars' weight per horsepower and the real world (Rally4/Rally2 vs Rally5),
+ * not measured; the test driver is not fast enough to measure the difference. Adjust after test drives.
  */
-export const TIER_PACE: Record<Tier, number> = { 1: 1, 2: 0.92 };
-export const TIER_PRIZE: Record<Tier, number> = { 1: 1, 2: 2 };
+export const TIER_PACE: Record<Tier, number> = { 1: 1, 2: 0.96, 3: 0.92, 4: 0.88 };
+export const TIER_PRIZE: Record<Tier, number> = { 1: 1, 2: 1.5, 3: 2, 4: 3 };
+
+/** The parts catalogue the car takes: the 240 Turbo keeps the amateur parts it had before it moved up to class 2. */
+const partSet = (car: string): 1 | 2 => (tierOf(car) === 1 || car === 'Kvarn 240 Turbo' ? 1 : 2);
 
 type UpgradeGroup = 'Motor' | 'Drivlina' | 'Bromsar' | 'Fjädring' | 'Kaross' | 'Däck';
 
 /** A part you can buy and fit, once per car. Saved as level 1 in the garage. */
 export interface Upgrade {
   id: string;
-  /** The car class the part fits; class 2 has its own, more expensive parts. */
-  tier: Tier;
+  /** The catalogue the part is in (partSet): the amateur cars' parts (1) or the sport and four-wheel-drive cars' dearer ones (2). */
+  set: 1 | 2;
   group: UpgradeGroup;
   name: string;
   /** Fictional sponsor whose decal goes on the car when the part is fitted. */
@@ -139,7 +158,7 @@ const torque = (p: CarParams, factor: (rpm: number) => number) => {
  */
 export const UPGRADES: Upgrade[] = [
   {
-    tier: 1,
+    set: 1,
     id: 'airfilter',
     sponsor: { name: 'Andas Filter', fg: '#ffffff', bg: '#d0141c' },
     group: 'Motor',
@@ -149,7 +168,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => torque(p, () => 1.02),
   },
   {
-    tier: 1,
+    set: 1,
     id: 'exhaust',
     sponsor: { name: 'BRUMM', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Motor',
@@ -167,7 +186,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'racecat',
     sponsor: { name: 'Kattvik', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Motor',
@@ -180,7 +199,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'headers1',
     sponsor: { name: 'Rörkröken', fg: '#ffffff', bg: '#e8902a' },
     group: 'Motor',
@@ -194,7 +213,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'cams',
     sponsor: { name: 'KAMKUNGEN', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Motor',
@@ -204,7 +223,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => torque(p, (rpm) => (rpm >= 4500 ? 1.08 : rpm < 2500 ? 0.96 : 1.02)),
   },
   {
-    tier: 1,
+    set: 1,
     id: 'pistons',
     sponsor: { name: 'Kolvex', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Motor',
@@ -217,7 +236,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'gearbox',
     sponsor: { name: 'VäxelVerket', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Drivlina',
@@ -229,7 +248,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'lsd',
     sponsor: { name: 'Spärrbolaget', fg: '#1b1b1b' },
     group: 'Drivlina',
@@ -241,7 +260,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'pads',
     sponsor: { name: 'STOPPA', fg: '#ffffff', bg: '#e8202a' },
     group: 'Bromsar',
@@ -253,7 +272,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'drilled',
     sponsor: { name: 'Hålsta Broms', fg: '#1b1b1b', bg: '#ffffff' },
     group: 'Bromsar',
@@ -265,7 +284,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'bigdiscs',
     sponsor: { name: 'Skivgården', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Bromsar',
@@ -277,7 +296,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'dampers',
     sponsor: { name: 'DÄMPA', fg: '#1d3f7a', bg: '#f2c21b' },
     group: 'Fjädring',
@@ -295,7 +314,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'springs',
     sponsor: { name: 'Fjädra', fg: '#ffffff', bg: '#e8902a' },
     group: 'Fjädring',
@@ -307,7 +326,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'arb',
     sponsor: { name: 'Stagab', fg: '#ffffff', bg: '#1d3f7a' },
     group: 'Fjädring',
@@ -325,7 +344,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'rallytyres',
     sponsor: { name: 'NORDGREPP', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Däck',
@@ -337,7 +356,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'wastegate',
     sponsor: { name: 'Ventilen', fg: '#ffffff', bg: '#6a2fa0' },
     group: 'Motor',
@@ -357,7 +376,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'turbohose',
     sponsor: { name: 'Slangbolaget', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Motor',
@@ -368,7 +387,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.8 }),
   },
   {
-    tier: 1,
+    set: 1,
     id: 'bov1',
     sponsor: { name: 'Pysventilen', fg: '#1b1b1b', bg: '#7fd0e8' },
     group: 'Motor',
@@ -379,7 +398,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => tuneTurbo(p, { vents: true }),
   },
   {
-    tier: 1,
+    set: 1,
     id: 'flywheel1',
     sponsor: { name: 'Svänga', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Motor',
@@ -391,7 +410,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'bigblock',
     sponsor: { name: 'Blockhuset', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Motor',
@@ -402,7 +421,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => torque(p, (rpm) => (rpm < 4000 ? 1.1 : 1.03)),
   },
   {
-    tier: 1,
+    set: 1,
     id: 'intercooler1',
     sponsor: { name: 'Kylarn', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Motor',
@@ -413,7 +432,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => torque(p, (rpm) => (rpm >= 3000 && rpm <= 6000 ? 1.06 : 1.02)),
   },
   {
-    tier: 1,
+    set: 1,
     id: 'twincarbs',
     sponsor: { name: 'Förgasarn', fg: '#e8202a', bg: '#ffffff' },
     group: 'Motor',
@@ -426,7 +445,7 @@ export const UPGRADES: Upgrade[] = [
   // The Corbeau's two own parts are priced as such work costs today (a reconditioned crankshaft with bearings, and a
   // head ported with larger inlet valves), which makes them the dearest parts in the class.
   {
-    tier: 1,
+    set: 1,
     id: 'stroker',
     sponsor: { name: 'Slaglängden', fg: '#ffffff', bg: '#1d5fa8' },
     group: 'Motor',
@@ -437,7 +456,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => torque(p, (rpm) => (rpm < 4500 ? 1.1 : 1.03)),
   },
   {
-    tier: 1,
+    set: 1,
     id: 'portedhead',
     sponsor: { name: 'Kanalverket', fg: '#1b1b1b', bg: '#e8902a' },
     group: 'Motor',
@@ -448,7 +467,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => torque(p, (rpm) => (rpm >= 4500 ? 1.06 : 1)),
   },
   {
-    tier: 1,
+    set: 1,
     id: 'welded',
     sponsor: { name: 'Svetsarn', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Drivlina',
@@ -461,7 +480,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'handbrake1',
     sponsor: { name: 'Hydrex', fg: '#ffffff', bg: '#1d5fa8' },
     group: 'Bromsar',
@@ -473,7 +492,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'quickrack',
     sponsor: { name: 'Styrbolaget', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Fjädring',
@@ -485,7 +504,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'stripped',
     sponsor: { name: 'Lättkaross', fg: '#e8202a' },
     group: 'Kaross',
@@ -495,7 +514,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => lighten(p, 25),
   },
   {
-    tier: 1,
+    set: 1,
     id: 'lightrims',
     sponsor: { name: 'Fälgverket', fg: '#1b1b1b', bg: '#ffffff' },
     group: 'Däck',
@@ -507,7 +526,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'lightbar',
     sponsor: { name: 'Nattljus', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Kaross',
@@ -519,7 +538,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'roofwing',
     sponsor: { name: 'Medvind', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Kaross',
@@ -534,7 +553,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'bootwing',
     sponsor: { name: 'Medvind', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Kaross',
@@ -550,7 +569,7 @@ export const UPGRADES: Upgrade[] = [
   },
   // Class 1 parts that add no power, so a fully built class 1 car stays slower than a class 2 car.
   {
-    tier: 1,
+    set: 1,
     id: 'biasvalve1',
     sponsor: { name: 'Balansen', fg: '#ffffff', bg: '#e8902a' },
     group: 'Bromsar',
@@ -566,7 +585,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'hydrohandbrake1',
     sponsor: { name: 'Hydrex', fg: '#ffffff', bg: '#1d5fa8' },
     group: 'Bromsar',
@@ -578,7 +597,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'lightpanels',
     sponsor: { name: 'Plastlaget', fg: '#1b1b1b', bg: '#7fd0e8' },
     group: 'Kaross',
@@ -594,7 +613,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'sumpguard',
     sponsor: { name: 'Plåtslagarn', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Kaross',
@@ -607,7 +626,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 1,
+    set: 1,
     id: 'strongrims',
     sponsor: { name: 'Stålhjulet', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Däck',
@@ -620,7 +639,7 @@ export const UPGRADES: Upgrade[] = [
   },
   // Class 2: competition parts for kit cars and Group A cars.
   {
-    tier: 2,
+    set: 2,
     id: 'ecu',
     sponsor: { name: 'Chipkungen', fg: '#ffffff', bg: '#6a2fa0' },
     group: 'Motor',
@@ -636,7 +655,7 @@ export const UPGRADES: Upgrade[] = [
       torque(p, [(rpm: number) => (rpm >= 3000 ? 1.05 : 1), (rpm: number) => (rpm < 4000 ? 0.92 : 1.03), (rpm: number) => (rpm >= 4500 ? 1.09 : rpm < 3000 ? 0.97 : 1.03)][s]!),
   },
   {
-    tier: 2,
+    set: 2,
     id: 'intake',
     sponsor: { name: 'INSUGEN', fg: '#e8202a', bg: '#ffffff' },
     group: 'Motor',
@@ -646,7 +665,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => torque(p, () => 1.03),
   },
   {
-    tier: 2,
+    set: 2,
     id: 'exhaust2',
     sponsor: { name: 'DÅNA', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Motor',
@@ -665,7 +684,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'racecat2',
     sponsor: { name: 'Kattvik', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Motor',
@@ -678,7 +697,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'headers2',
     sponsor: { name: 'Rörkröken', fg: '#ffffff', bg: '#e8902a' },
     group: 'Motor',
@@ -692,7 +711,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'downpipe',
     sponsor: { name: 'Nedåt', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Motor',
@@ -708,7 +727,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'flywheel',
     sponsor: { name: 'Svänga', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Motor',
@@ -720,7 +739,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'dogbox',
     sponsor: { name: 'KLOTEK', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Drivlina',
@@ -734,7 +753,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'platelsd',
     sponsor: { name: 'Lamellab', fg: '#1d5fa8' },
     group: 'Drivlina',
@@ -753,7 +772,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'calipers',
     sponsor: { name: 'FYROK', fg: '#ffffff', bg: '#e8202a' },
     group: 'Bromsar',
@@ -765,7 +784,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'hydrohandbrake',
     sponsor: { name: 'Hydrex', fg: '#ffffff', bg: '#1d5fa8' },
     group: 'Bromsar',
@@ -777,7 +796,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'coilovers',
     sponsor: { name: 'SPIRALEN', fg: '#1b1b1b', bg: '#ffffff' },
     group: 'Fjädring',
@@ -796,7 +815,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'lightweight',
     sponsor: { name: 'Lättkaross', fg: '#e8202a' },
     group: 'Kaross',
@@ -806,7 +825,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => lighten(p, 50),
   },
   {
-    tier: 2,
+    set: 2,
     id: 'gravelslicks',
     sponsor: { name: 'STENGREPP', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Däck',
@@ -818,7 +837,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'closeratio',
     sponsor: { name: 'VäxelVerket', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Drivlina',
@@ -832,7 +851,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'launch',
     sponsor: { name: 'Startlinjen', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Drivlina',
@@ -845,7 +864,7 @@ export const UPGRADES: Upgrade[] = [
   },
   // Class 2 by engine and drivetrain.
   {
-    tier: 2,
+    set: 2,
     id: 'throttles',
     sponsor: { name: 'Spjällgruppen', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Motor',
@@ -857,7 +876,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => torque(p, (rpm) => (rpm >= 5000 ? 1.07 : 1.01)),
   },
   {
-    tier: 2,
+    set: 2,
     id: 'intercooler',
     sponsor: { name: 'Kylarn', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Motor',
@@ -868,7 +887,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => torque(p, (rpm) => (rpm >= 3000 && rpm <= 6000 ? 1.06 : 1.02)),
   },
   {
-    tier: 2,
+    set: 2,
     id: 'boost',
     sponsor: { name: 'TRYCKET', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Motor',
@@ -882,7 +901,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'antilag',
     sponsor: { name: 'Smällen', fg: '#ffffff', bg: '#e8202a' },
     group: 'Motor',
@@ -896,7 +915,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'bov',
     sponsor: { name: 'Pysventilen', fg: '#1b1b1b', bg: '#7fd0e8' },
     group: 'Motor',
@@ -907,7 +926,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => tuneTurbo(p, { vents: true }),
   },
   {
-    tier: 2,
+    set: 2,
     id: 'centerdiff',
     sponsor: { name: 'Mittpunkt', fg: '#1b1b1b', bg: '#e8902a' },
     group: 'Drivlina',
@@ -933,7 +952,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'biasvalve',
     sponsor: { name: 'Balansen', fg: '#ffffff', bg: '#e8902a' },
     group: 'Bromsar',
@@ -950,7 +969,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'arb2',
     sponsor: { name: 'Stagab', fg: '#ffffff', bg: '#1d3f7a' },
     group: 'Fjädring',
@@ -969,7 +988,7 @@ export const UPGRADES: Upgrade[] = [
   },
   // Parts for a single car.
   {
-    tier: 2,
+    set: 2,
     id: 'racecams',
     sponsor: { name: 'Nockgruppen', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Motor',
@@ -987,7 +1006,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'lightturbo',
     sponsor: { name: 'Snurran', fg: '#ffffff', bg: '#6a2fa0' },
     group: 'Motor',
@@ -998,7 +1017,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.75 }),
   },
   {
-    tier: 2,
+    set: 2,
     id: 'headers',
     sponsor: { name: 'Boxerverket', fg: '#ffffff', bg: '#1d5fa8' },
     group: 'Motor',
@@ -1013,7 +1032,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'shortfinal',
     sponsor: { name: 'Kuggen', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Drivlina',
@@ -1026,7 +1045,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'sequential',
     sponsor: { name: 'SEKVENS', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Drivlina',
@@ -1039,7 +1058,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'valvesprings',
     sponsor: { name: 'Fjäderhuset', fg: '#e8202a', bg: '#ffffff' },
     group: 'Motor',
@@ -1056,7 +1075,7 @@ export const UPGRADES: Upgrade[] = [
   },
   // Brenner: the five-cylinder and the coupé body from the Group B era.
   {
-    tier: 2,
+    set: 2,
     id: 'lightbar2',
     sponsor: { name: 'Nattljus', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Kaross',
@@ -1069,7 +1088,7 @@ export const UPGRADES: Upgrade[] = [
   },
   // The same protection as class 1's, at class 2's prices.
   {
-    tier: 2,
+    set: 2,
     id: 'sumpguard2',
     sponsor: { name: 'Plåtslagarn', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Kaross',
@@ -1082,7 +1101,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    tier: 2,
+    set: 2,
     id: 'strongrims2',
     sponsor: { name: 'Stålhjulet', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Däck',
@@ -1199,7 +1218,7 @@ export const levelOf = (career: CareerState, car: string, upgrade: string) => {
 /** The parts that fit the car. */
 export const upgradesFor = (car: string) => {
   const p = PARAMS.get(car);
-  return UPGRADES.filter((u) => u.tier === tierOf(car) && (!p || fits(u, p)));
+  return UPGRADES.filter((u) => u.set === partSet(car) && (!p || fits(u, p)));
 };
 
 /** The decals for the car's fitted parts, in part order. */
@@ -1251,7 +1270,7 @@ export function buyCar(career: CareerState, car: string): BuyResult {
   return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: { upgrades: {} } } }, { kind: 'car', name: car, amount: -price });
 }
 
-/** Paint colours in the garage: cosmetic only. Class 2 pays double (TIER_PRIZE). */
+/** Paint colours in the garage: cosmetic only. The price grows with the class (TIER_PRIZE). */
 export const PAINTS: { name: string; color: number; price: number }[] = [
   { name: 'Polarvit', color: 0xf2f2ee, price: 2000 },
   { name: 'Midnattsblå', color: 0x1c2a4a, price: 2500 },

@@ -7,12 +7,12 @@
 import { isDriverName, isRunTime, MAX_VALUE_LENGTH, recordKey, type BoardRun } from '../account/protocol';
 import { CARS } from '../physics/params';
 import { FULL_STAGES, STAGES, type StageDef } from '../physics/stage';
-import { tierOf, type Tier } from './career';
+import { tierOf, TIERS, type Tier } from './career';
 import { checkRun, traceOf, type RunVerdict } from './weekly';
 
 /** Every game stage's leaderboard key in each class; own stages have none. */
 const BOARDS = new Map<string, { stage: StageDef; tier: Tier }>(
-  [...STAGES, ...FULL_STAGES].flatMap((stage) => ([1, 2] as const).map((tier) => [recordKey(stage, tier), { stage, tier }] as const)),
+  [...STAGES, ...FULL_STAGES].flatMap((stage) => TIERS.map((tier) => [recordKey(stage, tier), { stage, tier }] as const)),
 );
 
 /** The stage and class a leaderboard key stands for in this version of the game, or null. */
