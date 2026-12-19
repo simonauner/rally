@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { unpackRGBToNormal, packNormalToRGB, float, getViewPosition, mix, normalView, property, sample, step, uniform, uv, vec4 } from 'three/tsl';
+import { unpackRGBToNormal, packNormalToRGB, float, getViewPosition, mix, normalView, property, sample, step, uniform, uv, vec4, velocity } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
@@ -38,6 +38,15 @@ export const mirrorAmount = property('float', 'MirrorAmount');
 /** What the scene pass draws to its `mirror` output for realPicture's mirror images: the normal, and how much of a mirror it is. */
 export const mirrorOutput = () => vec4(packNormalToRGB(normalView), mirrorAmount);
 
+/**
+ * The share of a pixel's light, 0–1, that is a mirror image, which the car says (carMesh.ts) and nothing else does.
+ * A crease near the surface dims the light that falls on it, not what it mirrors.
+ */
+export const mirroredShare = property('float', 'MirroredShare');
+
+/** What the scene pass draws to its `velocity` output for realPicture: the motion, and beside it the mirrored share. */
+export const motionOutput = () => vec4(velocity as unknown as THREE.Node<'vec2'>, mirroredShare, 1); // three's types don't say it is a node
+
 /** `mirrors`: the scene pass also draws `mirror` (mirrorOutput), and what is a mirror shows what is on the screen where it looks. */
 export function realPicture(scenePass: THREE.PassNode, camera: THREE.PerspectiveCamera, shaftLight: THREE.DirectionalLight | null, mirrors: boolean): THREE.Node<'vec4'> {
   const drawn = scenePass.getTextureNode('output');
@@ -67,7 +76,9 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
   occlusion.resolutionScale = 0.5;
   occlusion.useTemporalFiltering = true;
   occlusion.radius.value = 1.2;
-  let lit: THREE.Node<'vec3'> = colour.rgb.mul(occlusion.getTextureNode().r);
+  // What the surface mirrors is not dimmed with it: on a bright mirror image the occlusion's noise crawls, which the
+  // gathering over frames only takes a third of.
+  let lit: THREE.Node<'vec3'> = colour.rgb.mul(mix(occlusion.getTextureNode().r, 1, scenePass.getTextureNode('velocity').b));
   if (shaftLight) {
     const shafts = godrays(depth, camera, shaftLight);
     shafts.density.value = 1.1;

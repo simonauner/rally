@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, color, float, frontFacing, fwidth, max, mix, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, reflectVector, select, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, color, float, frontFacing, fwidth, luminance, max, mix, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, reflectVector, select, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
@@ -22,6 +22,7 @@ import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
 import { partGeometry, shade, type ModelData } from './models/model';
 import { real } from '../quality';
+import { mirroredShare } from './realLook';
 import { ambientLevel, mirroredByCar, schlick, skyTone, sunDirection, ungraded } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
 import { slush, wetness } from './weather';
@@ -304,7 +305,10 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     // A small hard glint and a wider soft one, as a clear coat over a rougher paint gives.
     const glare = sunColor.mul(sunStrength).mul(toSun.pow(900).mul(6).add(toSun.pow(60).mul(0.35)));
     // Glass mirrors sharply; a rally car's lacquer, scratched and dusty, a little out of focus.
-    return mix(under, mirroredByCar(reflectVector, select(this.glass, 0, 2.5)).add(glare), amount);
+    const mirrored = mirroredByCar(reflectVector, select(this.glass, 0, 2.5)).add(glare).mul(amount);
+    const shown = under.mul(amount.oneMinus()).add(mirrored);
+    mirroredShare.assign(luminance(mirrored).div(luminance(shown).max(1e-4)).mul(float(frontFacing)));
+    return shown;
   }
 }
 
