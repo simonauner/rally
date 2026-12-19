@@ -2392,7 +2392,13 @@ class FineEdgeMaterial extends WetMaterial {
     // The asphalt's stone grains, and its tracks polished a little darker, as buildTracks' ribbons were.
     const grains = fine.r.sub(STONES_MEAN).mul(0.12).mul(asphalt);
     const polished = mix(1, 0.9, packed.mul(asphalt));
-    const road = vertexColor().rgb.mul(tone).mul(polished).mul(streaks.add(stones).add(grains).add(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.05)).add(1));
+    // Gravel is never one colour: stretches tens of metres long paler with dust or darker and browner with clay, patches a few
+    // metres across, in different stones. Soaked gravel evens out, as the water darkens it all alike.
+    const lightness = mx_noise_float(p.mul(0.05).add(21.7)).mul(0.28).add(mx_noise_float(p.mul(0.4).add(5.9)).mul(0.12));
+    const clay = mx_noise_float(p.mul(0.11).add(40.3)).mul(0.5).add(0.5);
+    const hued = mix(vec3(0.92, 0.97, 1.08), vec3(1.16, 1.04, 0.82), clay);
+    const varied = mix(vec3(1, 1, 1), hued.mul(lightness.add(1)), gravel.mul(wetness.mul(-0.6).add(1)));
+    const road = vertexColor().rgb.mul(tone).mul(polished).mul(varied).mul(streaks.add(stones).add(grains).add(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.05)).add(1));
     // A few stones spilt onto the earth, close to the road.
     const spill = smoothstep(0.5, 0.6, mx_noise_float(p.mul(4))).mul(smoothstep(1, 0, edge));
     return mix(road, mix(earth, road, spill.mul(0.6)), this.offRoad());
