@@ -628,7 +628,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
  * the player backs out.
  */
 export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], opts: PickOptions = {}): Promise<CarModel | null> {
-  const room = opts.room ?? showroom(renderer, opts.backdrop, opts.indoor === 'garage' ? garageRoom() : undefined);
+  const room = opts.room ?? showroom(renderer, opts.backdrop, opts.indoor === 'garage' ? garageRoom(cars.map((m) => m.body)) : undefined);
   /** A compared car kept in its own panel by Jämför en till, while ← → step a third one. */
   let pinned: CarModel | undefined;
   // Never the car itself: in the garage the cars compared with are the ones browsed.

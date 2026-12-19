@@ -76,16 +76,17 @@ function glowing(geos: THREE.BufferGeometry[], sky = false): THREE.Mesh {
   return new THREE.Mesh(mergeGeometries(geos)!, mat);
 }
 
-/** A sponsor's cloth banner facing the camera, its middle at (x, y, z). */
-function banner(sponsor: number, w: number, h: number, x: number, y: number, z: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: logoTexture(SPONSORS[sponsor]!, w, h) }));
+/** A sponsor's cloth banner, its middle at (x, y, z), facing +z turned by `yaw`. */
+function banner(sponsor: Sponsor, w: number, h: number, x: number, y: number, z: number, yaw = 0): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: logoTexture(sponsor, w, h) }));
   mesh.position.set(x, FLOOR + y, z);
+  mesh.rotation.y = yaw;
   mesh.receiveShadow = true;
   return mesh;
 }
 
-/** The workshop the player's cars stand in. */
-export function garageRoom(): Room {
+/** The workshop the player's cars stand in, with a banner of each team whose maker built one of the cars with `bodies`. */
+export function garageRoom(bodies: CarModel['body'][]): Room {
   const [LEFT, RIGHT, BACK, TOP] = [-5.6, 10, -5.5, 4.4];
   const [w, d, x, z] = [RIGHT - LEFT, FRONT - BACK, (LEFT + RIGHT) / 2, (FRONT + BACK) / 2];
   /** The walls are painted to shoulder height and white above. */
@@ -135,8 +136,26 @@ export function garageRoom(): Room {
       can(0.3, 0.88, 5.7, 0, BACK + 0.6, 0x3c7a4a),
     ]),
     glowing([1.9, 3.7].map((wx) => new THREE.PlaneGeometry(1.5, 0.8).translate(wx, FLOOR + 3.1, BACK + 0.02)), true),
-    banner(0, 3.2, 0.6, -2.2, 3, BACK + 0.02),
   );
+  // One spot for each maker. The room turns with the camera, so only the back wall and the back of the left one show:
+  // the most seen first, over the tool board, beside the shelves, between them, left of the board, then on the left
+  // wall, and last over the shelves, half out of the picture on a wide screen. [x, y, z, yaw, width]
+  const spots = [
+    [-2.2, 3, BACK + 0.02, 0, 3.2],
+    [5.6, 2.55, BACK + 0.02, 0, 2],
+    [0.45, 2.15, BACK + 0.02, 0, 1.6],
+    [5.6, 1.75, BACK + 0.02, 0, 2],
+    [-4.7, 2.4, BACK + 0.02, 0, 1.5],
+    [-4.7, 1.7, BACK + 0.02, 0, 1.5],
+    [0.45, 1.5, BACK + 0.02, 0, 1.6],
+    ...[2.4, 1.7].flatMap((sy) => [-3.6, -1.4].map((sz) => [LEFT + 0.02, sy, sz, Math.PI / 2, 2])),
+    [5.6, 3.25, BACK + 0.02, 0, 2],
+  ] as const;
+  const teams = new Map((bodies.length ? bodies : (['kvarn240'] as const)).map((b) => [team(b).name, team(b)]));
+  [...teams.values()].slice(0, spots.length).forEach((sp, i) => {
+    const [bx, by, bz, yaw, bw] = spots[i]!;
+    group.add(banner(sp, bw, bw * 0.19, bx, by, bz, yaw));
+  });
   const roof = new THREE.Group();
   const lamps = [-2.6, 2.6, 7];
   roof.add(
