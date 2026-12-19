@@ -25,7 +25,6 @@ export const nami16: BodyShape = {
   tailX: 0.37,
   tailOuterX: 0.49, // the red ring; the amber lens lies outside it
   bumperY: [-0.19, 0.085],
-  lidSponsorZ: -1.64, // ahead of the lid's lip, measured on the model
   rearBumper: { y: [-0.09, 0.025], halfX: 0.45 }, // under the number plate, measured on the model
   modelUnderbody: true, // blender/nami16/cast_body.py
 };

@@ -17,6 +17,8 @@ export const bayern3: BodyShape = {
   cabinHalfX: 0.69,
   archY: -0.18,
   archR: [0.345, 0.33],
+  lidUnderWing: true, // the wing lies over the boot lid from z = -2.35 to -1.99
+  numberFrontFor: 'lowRear', // behind the rear arch the bumper's dark lip cuts in
   doorSeams: [0.68, -0.52],
   doorNumberZ: 0.08, // the middle of the door: the windscreen's base lies over the wing, ahead of it
   tailY: [0.167, 0.324], // the red lens of each lamp

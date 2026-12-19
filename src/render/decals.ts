@@ -189,6 +189,11 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     const area = sideArea(z0, z1, low + slope * (mid - wheelZ[0]), Math.min(belt - 0.03, ya + slope * (mid - za) - 0.012));
     return { ...area, rowH: Math.max(0.045, Math.min(area.rowH, area.h)), slope };
   };
+  // Ahead of the door number up to the front wheel arch, under the front fender's field where it reaches it. Without a
+  // strip along the side it takes the place of the boot lid's (or of the low ones behind the rear arch), where it fits.
+  const archEnd = wheelZ[0] - archR[0] - 0.04;
+  const numberFront = sideArea(door.z + door.w / 2 + 0.05, archEnd, bottom + 0.2, archEnd > screen[0] + 0.06 ? Math.min(belt - 0.03, archY + archR[0] + 0.04 - GAP) : belt - 0.03);
+  const front = strip === undefined && numberFront.w >= 0.25 && numberFront.h >= numberFront.rowH ? (b.numberFrontFor ?? 'lid') : undefined;
   const areas = [
     frontFender(screen[0] + 0.06, b.fenderSponsorZ ?? nose - 0.16), // front fender
     scoop ? hoodFront : hoodBack, // hood behind the plate (with an intake: the strip in front of the plate)
@@ -197,7 +202,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     ...(strip !== undefined
       ? [sideArea(door.z + door.w / 2 + 0.05, wheelZ[0] - archR[0] - 0.04, strip, belt - 0.03), sideArea(rearArch, b.doorSeams.at(-1)! - 0.03, strip, belt - 0.03)]
       : [sideArea(rearArch, door.z - door.w / 2 - 0.05, bottom + 0.2, belt - 0.03)]),
-    ...(b.lidUnderWing ? [] : [trunkArea(b.lidSponsorZ ?? tail + 0.12, backlight[0] - 0.06)]), // boot lid
+    ...(front === 'lid' ? [numberFront] : b.lidUnderWing ? [] : [trunkArea(tail + 0.12, backlight[0] - 0.06)]), // boot lid
     ...(b.tailPanel ? [tailArea(b.tailPanel.y, b.tailPanel.halfX)] : []), // tail, under the number plate
     ...(b.rearBumper ? [tailArea(b.rearBumper.y, b.rearBumper.halfX)] : []), // rear bumper, beside or under the number plate
     roofArea(roofZ[0] + 0.48, roofZ[1]), // roof in front of the number
@@ -208,7 +213,9 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     // Low on the bumpers' sides, where a rally car has its tyre and lamp makers: in front of the front wheel arch and
     // behind the rear one, up to half the arch's radius over its middle, where the arch has curved away from them.
     sideArea(wheelZ[0] + archR[0] + 0.04, nose - 0.26, bottom + 0.1, archY + archR[0] / 2),
-    sideArea(b.lowRearSponsorZ ?? tail + 0.26, wheelZ[1] - archR[1] - 0.04, bottom + 0.1, archY + archR[1] / 2),
+    front === 'lowRear'
+      ? numberFront
+      : sideArea(b.lowRearSponsorZ ?? tail + 0.26, wheelZ[1] - archR[1] - 0.04, bottom + 0.1, archY + archR[1] / 2),
   ];
   type Slot = { at: [number, number][]; w: number; h: number; slope?: number };
   const rows = areas.map((a): Slot[] => {

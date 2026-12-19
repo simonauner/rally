@@ -37,6 +37,8 @@ export interface BodyShape {
   stripTop?: number;
   /** Where the low sponsors behind the rear wheel arch begin at the rear (z), for a bumper that wraps far round the corner; without it 0.26 ahead of the tail. */
   lowRearSponsorZ?: number;
+  /** The field that the sponsors ahead of the door number take the place of: low behind the rear wheel arch; without it the boot lid. */
+  numberFrontFor?: 'lowRear';
   /** A thin moulding level along the side (y from, to): a side field across it keeps to the larger part, above or under it. */
   moulding?: Range;
   /** With a strip, the doors' paint under it (y from, to), where a row of sponsors runs along the door. */
@@ -54,8 +56,6 @@ export interface BodyShape {
   tailPanel?: { y: Range; halfX: number };
   /** The rear bumper's upright face (or the apron under it), clear of the number plate: y from, to and half its width, where sponsors go. */
   rearBumper?: { y: Range; halfX: number };
-  /** Where the boot lid's sponsors end at the rear (z), for a lid with a lip or a curve well ahead of the tail; without it 0.12 ahead of the tail. */
-  lidSponsorZ?: number;
   /** The boot lid's top lies under a wing, which carries no decals: no sponsor goes on it. */
   lidUnderWing?: boolean;
   /** A raised air intake on the hood covers z from, to; the start number and sponsors are drawn outside it. */
