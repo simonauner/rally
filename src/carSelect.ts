@@ -716,11 +716,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       .join('')}</table>`;
     return vs.length ? values + blurb : blurb + values;
   };
-  const bodyHtml = (m: CarModel) => {
-    const hints = [cars.length > 1 ? `<kbd class="kbd">←</kbd> <kbd class="kbd">→</kbd> ${t('byter bil', 'changes car')}` : '', t('dra för att snurra bilen', 'drag to turn the car')];
-    // .more folds away on small screens so the car shows above the panel; .details toggles it (index.html).
-    return `${navHtml(cars, m, 'data-step', opts.detail?.(m))}${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}<div class="hint">${hints.filter(Boolean).join(' · ').replace(/^./, (x) => x.toUpperCase())}</div></div><span class="details" data-details role="button"></span>`;
-  };
+  // .more folds away on small screens so the car shows above the panel; .details toggles it (index.html).
+  const bodyHtml = (m: CarModel) => `${navHtml(cars, m, 'data-step', opts.detail?.(m))}${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}</div><span class="details" data-details role="button"></span>`;
   // The comparison: the car you're looking at on the left, then the pinned one, then the one ← → step through.
   const comparedCars = () => [cars[current]!, ...(pinned ? [pinned] : []), others()[compared]!];
   const leftHtml = () => {
@@ -790,12 +787,11 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     if (el?.dataset.step) step(Number(el.dataset.step));
     if (el?.dataset.cmp) stepCompare(Number(el.dataset.cmp));
   };
-  // Registered before showMenu so it runs before the menu's listener, which stops the key press.
+  // Registered before showMenu so it runs before the menu's listener, which stops the key press. Browsing, the
+  // menu's own stepper takes ← →.
   const key = (e: KeyboardEvent) => {
     const d = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : 0;
-    if (!d) return;
-    if (view === 'browse') step(d);
-    else if (view === 'compare' && others().length > 1) stepCompare(d);
+    if (d && view === 'compare' && others().length > 1) stepCompare(d);
   };
   menu.addEventListener('click', click);
   addEventListener('keydown', key, true);
@@ -806,6 +802,9 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       title: opts.title ?? t('Välj bil', 'Choose car'),
       subtitle: opts.subtitle?.(),
       side: true,
+      // Over the car, seen as in the class pictures (showroom's POSE).
+      hero: true,
+      stepper: cars.length > 1 ? { label: t('byter bil', 'changes car'), step } : undefined,
       body: bodyHtml(cars[current]!),
       items: [
         { label: pickLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => locked(cars[current]!) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
