@@ -5,6 +5,8 @@ import { rng } from '../physics/rng';
 import { TREE_TOP } from '../physics/world';
 import { BALE_RADIUS, FENCE_POST, FENCE_SLAT } from '../physics/barriers';
 import { schlick, skyAt, sunDirection } from './lighting';
+import { real } from '../quality';
+import { farLean, farMirror } from './realLook';
 import { sunColor, sunDisc } from './sunRays';
 import { COLORS } from './terrain';
 import { pine, treeMaterial } from './trees';
@@ -167,11 +169,13 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
 
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
     // shortcut: the treeline is made up and the same all round each point; a planar mirror shows the real trees but draws the scene twice.
+    // The trial shows the real far shore where that is on the screen (below), and this one elsewhere.
     // Each ripple tilts the mirror a little: up and down more than to the sides, so what it shows breaks into streaks
     // across the view, the treeline's edge frays, and the sun's glints stretch into a path. A calm sheet of ice shows
     // everything whole.
     const wave = (shift: number) => mx_noise_float(vec3(positionWorld.xz.mul(1.3).add(shift), time.mul(0.8)));
-    const wobble = this.frost ? vec3(0) : vec3(wave(0).mul(0.03), wave(20).mul(0.08), wave(40).mul(0.03));
+    const [aside, upwards] = [wave(0).mul(0.03), wave(20).mul(0.08)];
+    const wobble = this.frost ? vec3(0) : vec3(aside, upwards, wave(40).mul(0.03));
     const tilted = reflectVector.add(wobble).normalize();
     // Lumpy crowns along the top of the treeline, a few to each side, and the odd one standing higher; lower far away.
     const crowns = mx_noise_float(reflectVector.mul(vec3(9, 0, 9))).mul(0.06).add(mx_noise_float(reflectVector.mul(vec3(2.5, 0, 2.5))).mul(0.08)).mul(this.treeline.div(TREELINE));
@@ -191,6 +195,12 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
     const toSun = tilted.dot(sunDirection).max(0);
     const glint = toSun.pow(600).mul(4).add(toSun.pow(40).mul(0.25)).mul(sky).mul(sunDisc).mul(wet);
     const shown = mix(outputNode.rgb, mirrored, sheen).add(sunColor.mul(glint));
+    if (real) {
+      // The trial's water shows the far shore itself where that is on the screen (realLook.ts), leaned by the same
+      // ripples, instead of the made-up treeline; not over the sun's glints, which are not in the picture it reads.
+      farMirror.assign(sheen.mul(glint.min(1).oneMinus()));
+      if (!this.frost) farLean.assign(vec2(aside, upwards));
+    }
     return super.setupOutput(builder, vec4(shown, mix(outputNode.a, 1, sheen)));
   }
 }

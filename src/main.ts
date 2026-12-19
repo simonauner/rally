@@ -536,10 +536,12 @@ async function main() {
   const glow = lampBloom > 0 && !lite;
   // The trial's wet ground mirrors what is on the screen, which needs every pixel's normal and how much of a mirror it is.
   const mirrors = real && wetness.value > 0;
-  if (glow || real) scenePass.setMRT(mrt({ output, ...(glow && { emissive }), ...(real && { velocity: motionOutput() }), ...(mirrors && { mirror: mirrorOutput() }) }));
+  // Its lakes and rivers mirror the far shore from the screen, which needs the same output.
+  const water = real && !!(stage.lakes?.length || stage.lakeSurface.size || stage.streams.length || stage.courses.length);
+  if (glow || real) scenePass.setMRT(mrt({ output, ...(glow && { emissive }), ...(real && { velocity: motionOutput() }), ...((mirrors || water) && { mirror: mirrorOutput() }) }));
   // In speed the road and verges near the camera streak past, the car left sharp; none in the lite mode.
   const picture = real
-    ? realPicture(scenePass, camera, sunStrength.value > 0 ? shaftLight(sun, camera, renderer) : null, mirrors)
+    ? realPicture(scenePass, camera, sunStrength.value > 0 ? shaftLight(sun, camera, renderer) : null, mirrors, water)
     : lite
       ? scenePass.getTextureNode('output')
       : speedBlurred(scenePass.getTextureNode('output'), scenePass.getTextureNode('depth'), camera);

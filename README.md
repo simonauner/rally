@@ -40,7 +40,8 @@ young spruces grow under them; the ground beside the road has moss, needles and 
 and rounded stones (`src/render/foliage.ts`, `trees.ts`, `stage.ts`). Paint, glass and the wet road mirror the clouded
 sky over a treeline that rises where forest stands round the car, with the sun's glare; on a stage the car mirrors
 what really stands round it instead, drawn from its middle into a cube one side a frame (`mirrorSurroundings`). In
-rain and thaw the wet road also mirrors what is on the screen: the trees and the car. Dust and exhaust are soft and see-through
+rain and thaw the wet road also mirrors what is on the screen: the trees and the car. Lakes and rivers mirror the
+far shore that is on the screen, read once a pixel from the picture as if the shore stood far off (`realPicture`). Dust and exhaust are soft and see-through
 (`src/render/dust.ts`). Every picture in it is drawn at startup, none is a file. The menus drop `?real=0` too.
 
 ## Controls

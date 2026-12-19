@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { unpackRGBToNormal, packNormalToRGB, float, getViewPosition, mix, normalView, property, sample, step, uniform, uv, vec4, velocity } from 'three/tsl';
+import { unpackRGBToNormal, packNormalToRGB, float, getScreenPosition, getViewPosition, min, mix, normalView, property, reflect, sample, smoothstep, step, uniform, uv, vec2, vec3, vec4, velocity } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
@@ -38,8 +38,30 @@ export const mirrorAmount = property('float', 'MirrorAmount');
 /** Which way a mirror leans from the surface it was drawn on, in the camera's space: the rings rain raises in a pool (stage.ts). */
 export const mirrorLean = property('vec3', 'MirrorLean');
 
-/** What the scene pass draws to its `mirror` output for realPicture's mirror images: the normal, and how much of a mirror it is. */
-export const mirrorOutput = () => vec4(packNormalToRGB(normalView.add(mirrorLean).normalize()), mirrorAmount);
+/**
+ * How much a pixel of open water shows of what stands far off beyond it, 0–1, and how far its ripples lean that image
+ * sideways and upwards: which the water says (landmarks.ts) and nothing else does.
+ */
+export const farMirror = property('float', 'FarMirror');
+export const farLean = property('vec2', 'FarLean');
+/** The mirror output's blue is a normal's z from 0.5 up; below WATER_UNDER it is open water's share of far mirror, times WATER_SHARE. */
+const WATER_SHARE = 0.4;
+const WATER_UNDER = 0.45;
+/** The largest lean the mirror output holds, either way. */
+const LEAN_REACH = 0.08;
+/** How far off (m) what the water mirrors is taken to stand: the far shore. */
+const FAR_SHORE = 1000;
+
+/**
+ * What the scene pass draws to its `mirror` output for realPicture's mirror images: the normal, and how much of a
+ * mirror it is; of open water instead its ripples' lean and its share of far mirror, where the normal is straight up.
+ */
+export const mirrorOutput = () => {
+  const normal = normalView.add(mirrorLean).normalize();
+  const surface = packNormalToRGB(vec3(normal.xy, normal.z.max(0)));
+  const water = vec3(farLean.div(LEAN_REACH * 2).add(0.5), farMirror.mul(WATER_SHARE));
+  return vec4(mix(surface, water, step(1e-3, farMirror)), mirrorAmount);
+};
 
 /**
  * The share of a pixel's light, 0–1, that is a mirror image, which the car says (carMesh.ts) and nothing else does.
@@ -50,15 +72,18 @@ export const mirroredShare = property('float', 'MirroredShare');
 /** What the scene pass draws to its `velocity` output for realPicture: the motion, and beside it the mirrored share. */
 export const motionOutput = () => vec4(velocity as unknown as THREE.Node<'vec2'>, mirroredShare, 1); // three's types don't say it is a node
 
-/** `mirrors`: the scene pass also draws `mirror` (mirrorOutput), and what is a mirror shows what is on the screen where it looks. */
-export function realPicture(scenePass: THREE.PassNode, camera: THREE.PerspectiveCamera, shaftLight: THREE.DirectionalLight | null, mirrors: boolean): THREE.Node<'vec4'> {
+/**
+ * `mirrors`: what is a mirror shows what is on the screen where it looks. `water`: open water shows the far shore that
+ * is on the screen. For either the scene pass must also draw `mirror` (mirrorOutput).
+ */
+export function realPicture(scenePass: THREE.PassNode, camera: THREE.PerspectiveCamera, shaftLight: THREE.DirectionalLight | null, mirrors: boolean, water: boolean): THREE.Node<'vec4'> {
   const drawn = scenePass.getTextureNode('output');
   const depth = scenePass.getTextureNode('depth');
   let colour: THREE.Node<'vec4'> = drawn;
+  // One output of eight bits holds both, the normal packed as a colour (mirrorOutput): WebGPU allows four outputs of
+  // this size, and the picture, the lamps' glow and the motion are three.
+  if (mirrors || water) scenePass.getTexture('mirror').type = THREE.UnsignedByteType;
   if (mirrors) {
-    // One output of eight bits holds both, the normal packed as a colour (mirrorOutput): WebGPU allows four outputs of
-    // this size, and the picture, the lamps' glow and the motion are three.
-    scenePass.getTexture('mirror').type = THREE.UnsignedByteType;
     const mirror = scenePass.getTextureNode('mirror').a;
     const normal = sample((at) => unpackRGBToNormal(scenePass.getTextureNode('mirror').sample(at).rgb));
     // Still water is a clean mirror: no roughness to blur it by.
@@ -72,6 +97,29 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
     // there (lighting.ts' mirroredAt); the image itself comes fainter the further off and the steeper it is seen.
     const found = step(1e-3, images.a).mul(mirror);
     colour = vec4(drawn.rgb.mul(found.mul(-0.7).add(1)).add(images.rgb.mul(mirror)), drawn.a);
+  }
+  if (water) {
+    // A lake lies flat and its far shore far off, so where on the screen the shore's mirror image comes from is known
+    // without searching along the ray: one read of the picture for each pixel of water.
+    // shortcut: only what is on the screen and beyond the water is mirrored, as if it stood FAR_SHORE m off; the water's
+    // own made-up treeline (landmarks.ts) shows elsewhere. A mirrored camera, drawing the scene twice, shows it all.
+    const packed = scenePass.getTextureNode('mirror');
+    const inverse = uniform(camera.projectionMatrixInverse);
+    const here = getViewPosition(uv(), depth.r, inverse);
+    const up = uniform(camera.matrixWorldInverse).mul(vec4(0, 1, 0, 0)).xyz;
+    // The ripples lean a true image less than the made-up one, which they were tuned for: at their full lean a far
+    // treeline is scattered into the sky over it.
+    const lean = packed.rg.sub(0.5).mul(LEAN_REACH * 2 * 0.4);
+    const way = reflect(here.normalize(), up).add(up.mul(lean.y)).add(vec3(lean.x, 0, 0));
+    const to = getScreenPosition(here.add(way.mul(FAR_SHORE)), uniform(camera.projectionMatrix));
+    // A ripple at the screen's side shows the picture's last column rather than nothing.
+    const at = vec2(to.x.clamp(0, 1), to.y);
+    // Not what stands nearer than the water (a tree on this shore, the car), which it mirrors elsewhere if at all, nor
+    // other water, nor from behind the camera; and fading out towards the screen's top, where the picture ends.
+    const beyond = step(getViewPosition(at, depth.sample(at).r, inverse).z, here.z).mul(step(WATER_UNDER, packed.sample(at).b));
+    const inside = smoothstep(0, 0.15, min(at.y, at.y.oneMinus()));
+    const shown = packed.b.div(WATER_SHARE).mul(step(packed.b, WATER_UNDER)).mul(beyond).mul(inside).mul(step(way.z, -0.01));
+    colour = vec4(mix(colour.rgb, drawn.sample(at).rgb, shown), colour.a);
   }
   // Half the size and a few samples a frame: the gathering over frames below smooths its noise away.
   // Without normals it works them out from the depth, which three allows and its types don't.
