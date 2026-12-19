@@ -18,6 +18,7 @@ export const nami16: BodyShape = {
   archY: -0.142,
   archR: [0.34, 0.34],
   doorSeams: [0.507, -0.488],
+  fenderTop: [[0.9, 0.35], [1.5, 0.258]], // the bonnet's shut line, measured on the model
   doorNumberZ: 0.02, // the middle of the door: the windscreen's base lies over the wing, ahead of it
   doorNumberY: [-0.05, 0.29], // under the mirror's foot, which stands on the door from 0.30 up
   tailY: [0.155, 0.269],

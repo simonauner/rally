@@ -18,6 +18,7 @@ export const brenner5t: BodyShape = {
   archY: -0.2,
   archR: [0.35, 0.35],
   doorSeams: [-0.565],
+  fenderTop: [[0.8, 0.393], [1.7, 0.277]], // the bonnet's shut line, measured on the model
   tailY: [0.157, 0.245], // the lamps' lit fields, outside the boot lid's side seams
   tailX: 0.67,
   tailOuterX: 0.76,

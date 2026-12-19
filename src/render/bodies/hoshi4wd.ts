@@ -18,6 +18,7 @@ export const hoshi4wd: BodyShape = {
   archY: -0.178,
   archR: [0.36, 0.365],
   doorSeams: [-0.6],
+  fenderTop: [[0.6, 0.408], [1.5, 0.28]], // the bonnet's shut line, measured on the model
   tailY: [0.212, 0.379],
   tailX: 0.33,
   tailOuterX: 0.63, // the two red fields; the amber one round the corner is outside it

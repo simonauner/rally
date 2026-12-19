@@ -18,6 +18,7 @@ export const corbeauGt: BodyShape = {
   archY: -0.184,
   archR: [0.33, 0.31],
   doorSeams: [0.455, -0.765],
+  fenderTop: [[0.6, 0.337], [1.3, 0.227]], // the bonnet's shut line, measured on the model
   doorNumberZ: -0.155, // the middle of the door: the windscreen's base lies over the wing, far ahead of it
   doorNumberY: [0.075, 0.315], // between the rubbing strip (its upper edge at 0.06) and the window
   tailY: [0.105, 0.197],
