@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, cubeTexture, dot, fog, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, select, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cubeTexture, dot, faceDirection, fog, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, select, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
@@ -338,3 +338,17 @@ export class Headlights {
     for (const l of [...this.spots, this.bounce, this.bar]) l.intensity = 0;
   }
 }
+
+/**
+ * The normal of a surface raised `height` m along `normal` (view space), from the height's change between neighbouring
+ * pixels: Mikkelsen's bump mapping of unparametrized surfaces, unnormalized so that the slopes are true to the metres.
+ */
+export const bumped = (normal: THREE.Node<'vec3'>, height: THREE.Node<'float'>): THREE.Node<'vec3'> => {
+  const sx = positionView.dFdx();
+  const sy = positionView.dFdy();
+  const r1 = sy.cross(normal);
+  const r2 = normal.cross(sx);
+  const det = sx.dot(r1).mul(faceDirection);
+  const grad = det.sign().mul(height.dFdx().mul(r1).add(height.dFdy().mul(r2)));
+  return det.abs().mul(normal).sub(grad).normalize();
+};

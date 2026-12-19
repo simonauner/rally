@@ -9,6 +9,7 @@ import { real } from '../quality';
 import { farLean, farMirror } from './realLook';
 import { sunColor, sunDisc } from './sunRays';
 import { COLORS } from './terrain';
+import { MOSS, stone, stoned } from './stones';
 import { pine, treeMaterial } from './trees';
 
 const FALU_RED = 0x8b2b1f;
@@ -706,7 +707,8 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     dwarfPine: [pine(false, winter), WHITE],
     stump: [new THREE.CylinderGeometry(0.28, 0.33, 0.45, 7).translate(0, 0.22, 0), winter ? 0xe9eef1 : 0x9a7c58],
     slash: [new THREE.DodecahedronGeometry(0.6, 0).translate(0, 0.3, 0), winter ? 0xe4eaee : 0x7a6a4a],
-    rock: HAZARD_LOOK.rock,
+    // The trial's boulder is rounded as its other stones, on the block's footing.
+    rock: real ? [stone(0.5, 47).translate(0, 0.5, 0), HAZARD_LOOK.rock[1]] : HAZARD_LOOK.rock,
     hazardStump: HAZARD_LOOK.stump,
     hazardBale: HAZARD_LOOK.bale,
   };
@@ -714,6 +716,8 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     const mesh = instances(look[key]![0], look[key]![1], list, key !== 'fenceSlat' && key !== 'pane');
     if (key === 'pane') (mesh.material as THREE.MeshToonMaterial).emissive.set(0xffb45a).multiplyScalar(1.6);
     if (key === 'dwarfPine') mesh.material = treeMaterial();
+    // Long where it lies: moss on it, or the winter's snow.
+    if (key === 'rock' && real) mesh.material = stoned(new THREE.MeshToonNodeMaterial({ color: HAZARD_LOOK.rock[1] }), winter ? COLORS.snow! : MOSS);
     // The obstacle editor (src/hazardEditor.ts) hides these and draws the ones it is editing.
     if (key === 'rock' || key === 'hazardStump' || key === 'hazardBale') mesh.userData.hazard = true;
     if (key === 'fencePost' || key === 'fenceSlat' || key === 'bale' || key === 'hazardBale') {

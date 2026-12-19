@@ -37,7 +37,9 @@ is bright, and temporal anti-aliasing. The sky deepens upwards under drifting cl
 trees is lit more than in the open. The trees are cards of needles and leaves cut out along a drawing, with bark on
 the wood, and stand in each other's shade; their crowns are dark inside and their boughs hang; bushes, saplings and
 young spruces grow under them; the ground beside the road has moss, needles and twigs, tussocks drawn blade by blade
-and rounded stones (`src/render/foliage.ts`, `trees.ts`, `stage.ts`). Paint, glass and the wet road mirror the clouded
+and rounded stones (`src/render/foliage.ts`, `trees.ts`, `stage.ts`). The stones' faces are a drawn picture of mineral
+blotches, grains and cracks, laid on by their place in the world from three sides; those that have lain long carry
+lichen and patches of moss on top (`stoned` in `src/render/stones.ts`). Paint, glass and the wet road mirror the clouded
 sky over a treeline that rises where forest stands round the car, with the sun's glare; on a stage the car mirrors
 what really stands round it instead, drawn from its middle into a cube one side a frame (`mirrorSurroundings`). In
 rain and thaw the wet road also mirrors what is on the screen: the trees and the car. Lakes and rivers mirror the

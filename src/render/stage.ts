@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, diffuseColor, faceDirection, float, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionView, positionWorld, reflect, sin, smoothstep, step, texture, time, vec2, vec3, vec4, vertexColor } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, diffuseColor, float, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionView, positionWorld, reflect, sin, smoothstep, step, texture, time, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite, real } from '../quality';
 import { rng } from '../physics/rng';
@@ -12,7 +12,8 @@ import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, EDGE_SHADES, edgeLooks, grassT
 import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
 import { BIRCH_WOOD, cardMaterial, drawnTile } from './foliage';
-import { mirroredAt, schlick, skyTone } from './lighting';
+import { bumped, mirroredAt, schlick, skyTone } from './lighting';
+import { stone, stoned } from './stones';
 import { mirrorAmount, mirrorLean } from './realLook';
 import { slush, sunlit, wetness } from './weather';
 
@@ -372,7 +373,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const autumn = !!stage.def.autumn;
   // In winter what lies there is under the snow: humps of it, bare twigs sticking up, and clods off the plough on the bank.
-  const kinds: { geo: THREE.BufferGeometry; color: number; every: number; near: number; far: number; size: number[]; tufts?: boolean; cards?: boolean }[] = winter
+  const kinds: { geo: THREE.BufferGeometry; color: number; every: number; near: number; far: number; size: number[]; tufts?: boolean; cards?: boolean; mossy?: boolean }[] = winter
     ? [
         { geo: snowLump(0.7, 0.5), color: SNOW_LUMP, every: 3, near: 2.8, far: 7, size: [0.6, 1.4] },
         { geo: twigs(), color: BARE_BOUGHS, every: 2.5, near: 2.6, far: 7, size: [0.6, 1.5] },
@@ -386,13 +387,14 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
           ? // The trial's verge is grown over: three times the tussocks, each a drawing of many blades, and further out.
             { geo: grassTuft(autumn ? 0xc8b066 : 0x98a856), color: 0xffffff, every: 0.5, near: 0.35, far: 5, size: [0.7, 1.5], tufts: true, cards: true }
           : { geo: tuft(rng(31), 18, 0.3, 0.3, 0.04, 0.15, 0.3), color: autumn ? 0xc8b066 : 0xa8b05a, every: 1.6, near: 0.5, far: 3.5, size: [0.6, 1.3], tufts: true },
-        { geo: real ? stone(0.35, 41) : new THREE.DodecahedronGeometry(0.35, 0), color: 0x8a857c, every: 7, near: 0.6, far: 4, size: [0.4, 1.2] },
+        { geo: real ? stone(0.35, 41) : new THREE.DodecahedronGeometry(0.35, 0), color: 0x8a857c, every: 7, near: 0.6, far: 4, size: [0.4, 1.2], mossy: real },
       ];
   const r = rng(23);
   for (const k of kinds) {
     const n = Math.floor(stage.length / k.every) * 2;
     // Tufts as the meadows' and the forest floor's: not a toon material, or the outline pass would ink every blade black.
-    const inst = new THREE.InstancedMesh(k.geo, k.cards ? cardMaterial() : k.tufts ? new THREE.MeshLambertMaterial({ color: k.color, vertexColors: true }) : sceneryGround(stage, { color: k.color }), n);
+    const ground = () => (k.mossy ? stoned(new THREE.MeshToonNodeMaterial({ color: k.color }), (autumn ? AUTUMN_FLOOR : FLOOR).moss) : sceneryGround(stage, { color: k.color }));
+    const inst = new THREE.InstancedMesh(k.geo, k.cards ? cardMaterial() : k.tufts ? new THREE.MeshLambertMaterial({ color: k.color, vertexColors: true }) : ground(), n);
     let ki = 0;
     for (let s = 0; s < stage.length && ki < n - 1; s += k.every) {
       if (!keep(s)) continue;
@@ -418,29 +420,6 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     for (const m of tiled(inst)) group.add(m);
   }
   return group;
-}
-
-/**
- * The `?real` trial's stone of this radius: a rounded lump with a few faces broken flat, smooth between them, in
- * place of the cel look's twelve-sided block.
- */
-export function stone(radius: number, seed: number): THREE.BufferGeometry {
-  const r = rng(seed);
-  const geo = mergeVertices(new THREE.IcosahedronGeometry(1, 2).deleteAttribute('normal').deleteAttribute('uv'));
-  const breaks = Array.from({ length: 7 }, () => ({ way: towards(r() * Math.PI * 2, Math.acos(1 - 2 * r())), at: 0.62 + r() * 0.3 }));
-  const p = geo.getAttribute('position');
-  const v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    // Pulled in to each break's plane where it lies outside it.
-    let k = 1;
-    for (const b of breaks) k = Math.min(k, b.at / Math.max(1e-3, v.dot(b.way)));
-    p.setXYZ(i, ...v.multiplyScalar(k * radius * (0.96 + r() * 0.08)).toArray());
-  }
-  geo.computeVertexNormals();
-  // Unused, but the block it stands in for has it.
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.count * 2), 2));
-  return geo;
 }
 
 /** A hump of snow of this radius and flatness, lit nearly as the ground it lies on, or it looks like a stone in low sunlight. */
@@ -2107,20 +2086,6 @@ function floored<T extends THREE.NodeMaterial>(material: T): T {
   material.normalNode = bumped(normalViewGeometry, detail.height);
   return material;
 }
-
-/**
- * The normal of a surface raised `height` m along `normal` (view space), from the height's change between neighbouring
- * pixels: Mikkelsen's bump mapping of unparametrized surfaces, unnormalized so that the slopes are true to the metres.
- */
-const bumped = (normal: THREE.Node<'vec3'>, height: THREE.Node<'float'>): THREE.Node<'vec3'> => {
-  const sx = positionView.dFdx();
-  const sy = positionView.dFdy();
-  const r1 = sy.cross(normal);
-  const r2 = normal.cross(sx);
-  const det = sx.dot(r1).mul(faceDirection);
-  const grad = det.sign().mul(height.dFdx().mul(r1).add(height.dFdy().mul(r2)));
-  return det.abs().mul(normal).sub(grad).normalize();
-};
 
 const lambert = () => BRDF_Lambert({ diffuseColor: diffuseColor.rgb }) as unknown as THREE.Node<'vec3'>;
 
