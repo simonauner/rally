@@ -63,10 +63,10 @@ import { RoadStones } from './render/roadStones';
 import { stageSteps, tileCuller } from './render/stage';
 import { applyLight, BAR_REACH, cascadedShadows, graded, Headlights, LIGHTS, shaftLight, sunwardSky } from './render/lighting';
 import { toonOutlines } from './render/outline';
-import { realLighting, realPicture } from './render/realLook';
+import { mirrorOutput, realLighting, realPicture } from './render/realLook';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
 import { aimSpeedBlur, speedBlurBox, speedBlurred } from './render/speedBlur';
-import { applyWeather, followFog, Precipitation } from './render/weather';
+import { applyWeather, followFog, Precipitation, wetness } from './render/weather';
 import { garageRoom, serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
 import { fogLayer, rollWeather, type Weather } from './physics/weather';
@@ -536,10 +536,12 @@ async function main() {
   const lampBloom = rainLamps ? LIGHTS.dawn.bloom : light.bloom;
   // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
   const glow = lampBloom > 0 && !lite;
-  if (glow || real) scenePass.setMRT(mrt({ output, ...(glow && { emissive }), ...(real && { velocity }) }));
+  // The trial's wet ground mirrors what is on the screen, which needs every pixel's normal and how much of a mirror it is.
+  const mirrors = real && wetness.value > 0;
+  if (glow || real) scenePass.setMRT(mrt({ output, ...(glow && { emissive }), ...(real && { velocity }), ...(mirrors && { mirror: mirrorOutput() }) }));
   // In speed the road and verges near the camera streak past, the car left sharp; none in the lite mode.
   const picture = real
-    ? realPicture(scenePass, camera, sunStrength.value > 0 ? shaftLight(sun, camera, renderer) : null)
+    ? realPicture(scenePass, camera, sunStrength.value > 0 ? shaftLight(sun, camera, renderer) : null, mirrors)
     : lite
       ? scenePass.getTextureNode('output')
       : speedBlurred(scenePass.getTextureNode('output'), scenePass.getTextureNode('depth'), camera);

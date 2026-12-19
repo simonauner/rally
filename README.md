@@ -36,8 +36,8 @@ is bright, and temporal anti-aliasing. The sky deepens upwards under drifting cl
 (`src/render/lighting.ts`). The trees are cards of needles and leaves cut out along a drawing, with bark on the wood,
 and stand in each other's shade; bushes, saplings and young spruces grow under them; the ground beside the road has
 moss, needles and twigs (`src/render/foliage.ts`, `trees.ts`, `stage.ts`). Paint, glass and the wet road mirror the
-clouded sky over a treeline, with the sun's glare. Every picture in it is drawn at startup, none is a file. The menus
-drop it too.
+clouded sky over a treeline, with the sun's glare, and in rain and thaw the wet road also mirrors what is on the
+screen: the trees and the car. Every picture in it is drawn at startup, none is a file. The menus drop it too.
 
 ## Controls
 

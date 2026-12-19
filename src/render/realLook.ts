@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { getViewPosition, uniform, uv, vec4 } from 'three/tsl';
+import { unpackRGBToNormal, packNormalToRGB, float, getViewPosition, normalView, property, sample, step, uniform, uv, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
+import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { sunDirection } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
@@ -23,9 +24,37 @@ export function realLighting(renderer: THREE.WebGPURenderer) {
  * the sun throws between what shadows `shaftLight` (none without one), gathered over the frames into smooth edges, and
  * darker towards the corners.
  */
-export function realPicture(scenePass: THREE.PassNode, camera: THREE.PerspectiveCamera, shaftLight: THREE.DirectionalLight | null): THREE.Node<'vec4'> {
-  const colour = scenePass.getTextureNode('output');
+/**
+ * How much of a mirror a pixel is, 0–1, which the wet ground says (stage.ts) and nothing else does.
+ */
+export const mirrorAmount = property('float', 'MirrorAmount');
+
+/** What the scene pass draws to its `mirror` output for realPicture's mirror images: the normal, and how much of a mirror it is. */
+export const mirrorOutput = () => vec4(packNormalToRGB(normalView), mirrorAmount);
+
+/** `mirrors`: the scene pass also draws `mirror` (mirrorOutput), and what is a mirror shows what is on the screen where it looks. */
+export function realPicture(scenePass: THREE.PassNode, camera: THREE.PerspectiveCamera, shaftLight: THREE.DirectionalLight | null, mirrors: boolean): THREE.Node<'vec4'> {
+  const drawn = scenePass.getTextureNode('output');
   const depth = scenePass.getTextureNode('depth');
+  let colour: THREE.Node<'vec4'> = drawn;
+  if (mirrors) {
+    // One output of eight bits holds both, the normal packed as a colour (mirrorOutput): WebGPU allows four outputs of
+    // this size, and the picture, the lamps' glow and the motion are three.
+    scenePass.getTexture('mirror').type = THREE.UnsignedByteType;
+    const mirror = scenePass.getTextureNode('mirror').a;
+    const normal = sample((at) => unpackRGBToNormal(scenePass.getTextureNode('mirror').sample(at).rgb));
+    // Still water is a clean mirror: no roughness to blur it by.
+    const images = ssr(drawn, depth, normal as unknown as THREE.Node<'vec3'>, { metalnessNode: mirror, roughnessNode: float(0), camera });
+    images.resolutionScale = 0.5;
+    // A step every tenth pixel along the ray: its default of every other pixel took over half the frame in rain and showed no different.
+    images.quality.value = 0.1;
+    images.maxDistance.value = 60;
+    images.thickness.value = 1.5;
+    // Where it found something on the screen (alpha: how far off), that takes the place of the sky the ground drew
+    // there (lighting.ts' mirroredAt); the image itself comes fainter the further off and the steeper it is seen.
+    const found = step(1e-3, images.a).mul(mirror);
+    colour = vec4(drawn.rgb.mul(found.mul(-0.7).add(1)).add(images.rgb.mul(mirror)), drawn.a);
+  }
   // Half the size and a few samples a frame: the gathering over frames below smooths its noise away.
   // Without normals it works them out from the depth, which three allows and its types don't.
   const occlusion = ao(depth, null as unknown as THREE.Node, camera);
