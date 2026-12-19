@@ -487,7 +487,7 @@ async function main() {
   sessionStorage.removeItem(ROOM_PICTURE);
   const loading = choice === 'test'
     ? showLoading(`${t('Laddar', 'Loading')}: ${tn(stageDef.name)}`)
-    : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather), '', (champ && room) || stageImage(stageDef.name), !!(champ && room));
+    : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather), '', (champ && room) || stageImage(stageDef.name));
   let hideLoading: (() => void) | null = loading.hide;
   // The bar: the road to 5 %, the landscape (the bulk) to 80 %, then the car, the ghost and the graphics.
   await loading.status(t('Bygger vägen…', 'Building the road…'), 0.02);

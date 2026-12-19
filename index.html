@@ -132,12 +132,9 @@
       #menu { display: none; position: fixed; inset: 0; z-index: 2000; align-items: safe center; justify-content: center; overflow-y: auto; background: #1b1b2499; }
       #menu.solid, #menu.solid.side { background: linear-gradient(160deg, #cfe3ee, #a9c3a0); }
       body:not(.scene) #menu.solid { background: none; }
-      /* The stage's picture behind its loading screen. Blurred until no pixel of the small menu picture shows, and larger than its clipping
-         frame so the blur's faded edge is outside the screen. Fixed, so a scrolling #menu neither scrolls it nor grows by it. */
-      #menu .backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
-      #menu .backdrop::before { content: ''; position: absolute; inset: -80px; background: var(--img) center / cover; filter: blur(32px); }
-      /* The service tent or the garage, as it stood on screen. */
-      #menu .backdrop.sharp::before { inset: 0; filter: none; }
+      /* The stage's picture behind its loading screen, or the service tent or the garage as it stood on screen. Fixed, so a scrolling
+         #menu neither scrolls it nor grows by it. */
+      #menu .backdrop { position: fixed; inset: 0; z-index: -1; background: var(--img) center / cover; }
       /* The slow-GPU tip on the start screen (gpuNotice.ts), at the bottom left beside the main menu. */
       #gpu-notice { position: fixed; left: 12px; bottom: 12px; z-index: 2001; max-width: min(440px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 16px; font-size: var(--fs-s); line-height: 1.6; color: var(--text); background: var(--card); }
       #gpu-notice :is(p, ol) { margin: 6px 0; }

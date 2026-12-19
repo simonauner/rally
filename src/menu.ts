@@ -574,9 +574,9 @@ export const ROOM_PICTURE = 'rally.room';
 
 /**
  * Loading screen covering the game, with `body` (e.g. the stage card) under the spinner, so it shows above the map. `status` changes the line
- * by the spinner and, given `progress` (0–1), the yellow bar along its bottom, and waits until it is visible; `hide` removes the screen. `image` (the stage's picture) fills the screen behind it, blurred unless `sharp`.
+ * by the spinner and, given `progress` (0–1), the yellow bar along its bottom, and waits until it is visible; `hide` removes the screen. `image` (the stage's picture, or the room the stage was started from) fills the screen behind it.
  */
-export function showLoading(title: string, body = '', subtitle = '', image?: string, sharp = false): { status: (text: string, progress?: number) => Promise<void>; hide: () => void } {
+export function showLoading(title: string, body = '', subtitle = '', image?: string): { status: (text: string, progress?: number) => Promise<void>; hide: () => void } {
   const el = root();
   leaving = null;
   const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span><i class="progress"><i></i></i></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${randomTip()}</div>`;
@@ -586,7 +586,9 @@ export function showLoading(title: string, body = '', subtitle = '', image?: str
   el.innerHTML = body
     ? `<div class="panel">${head}<div class="body">${body}</div></div><div class="panel aside"><h1>${t('Laddar', 'Loading')}</h1>${loading}</div>`
     : `<div class="panel">${head}${loading}</div>`;
-  if (image) el.insertAdjacentHTML('afterbegin', `<i class="backdrop${sharp ? ' sharp' : ''}" style="--img: url('${image}')"></i>`);
+  if (image) el.insertAdjacentHTML('afterbegin', `<i class="backdrop" style="--img: url('${image}')"></i>`);
+  // The card's own small copy of the picture that already fills the screen.
+  if (image) el.querySelector(`.banner[src="${image}"]`)?.remove();
   el.style.display = 'flex';
   const text = el.querySelector('.loading > span:last-of-type')!;
   const bar = el.querySelector<HTMLElement>('.loading .progress > i')!;
