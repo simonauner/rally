@@ -20,7 +20,7 @@ export const corbeauGt: BodyShape = {
   doorSeams: [0.455, -0.765],
   fenderTop: [[0.6, 0.337], [1.3, 0.227]], // the bonnet's shut line, measured on the model
   stripTop: 0.06, // the black rubbing strip's upper edge, the whole length of the side, measured on the model
-  stripSponsorZ: -0.465, // the door is free up to the number, but for a small handle at its rear edge
+  underStrip: [-0.15, -0.06], // the door between the sill and the strip, measured on the model
   doorNumberZ: -0.155, // the middle of the door: the windscreen's base lies over the wing, far ahead of it
   doorNumberY: [0.075, 0.315], // between the rubbing strip (its upper edge at 0.06) and the window
   tailY: [0.105, 0.197],

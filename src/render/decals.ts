@@ -191,7 +191,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     // Between the rear wheel arch and the door number; with a strip along the side, above it between the front wheel
     // arch and the number and on the rear fender between the door and the rear arch.
     ...(strip !== undefined
-      ? [sideArea(door.z + door.w / 2 + 0.05, wheelZ[0] - archR[0] - 0.04, strip, belt - 0.03), sideArea(rearArch, b.stripSponsorZ ?? b.doorSeams.at(-1)! - 0.03, strip, belt - 0.03)]
+      ? [sideArea(door.z + door.w / 2 + 0.05, wheelZ[0] - archR[0] - 0.04, strip, belt - 0.03), sideArea(rearArch, b.doorSeams.at(-1)! - 0.03, strip, belt - 0.03)]
       : [sideArea(rearArch, door.z - door.w / 2 - 0.05, bottom + 0.2, belt - 0.03)]),
     ...(b.lidUnderWing ? [] : [trunkArea(b.lidSponsorZ ?? tail + 0.12, backlight[0] - 0.06)]), // boot lid
     ...(b.tailPanel ? [tailArea(b.tailPanel.y, b.tailPanel.halfX)] : []), // tail, under the number plate
@@ -200,6 +200,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     scoop ? hoodBack : hoodFront, // hood in front of the plate (with an intake: behind the intake)
     sideArea(tail + 0.22, rearArch, archY + archR[1] + 0.04, belt - 0.03), // rear fender
     sideArea(door.z - door.w / 2, door.z + door.w / 2, strip ?? bottom + 0.2, door.y0 - 0.02), // below the door number
+    ...(b.underStrip ? [sideArea(b.doorSeams.at(-1)! + 0.03, b.doorSeams[0]! - 0.03, ...b.underStrip)] : []), // along the door under the strip
     // Low on the bumpers' sides, where a rally car has its tyre and lamp makers: in front of the front wheel arch and
     // behind the rear one, up to half the arch's radius over its middle, where the arch has curved away from them.
     sideArea(wheelZ[0] + archR[0] + 0.04, nose - 0.26, bottom + 0.1, archY + archR[0] / 2),
