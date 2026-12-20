@@ -134,7 +134,8 @@ async function main() {
   watchResolution(renderer, Number(query.get('dpr')) || null, slowGpuNotice);
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = !query.has('noshadows');
-  const perf = query.has('perf') ? perfPanel(renderer) : null;
+  // ?perf starts the panel open; F1 opens and closes it (made on the first press, so a game without it measures nothing).
+  let perf = query.has('perf') ? perfPanel(renderer) : null;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcfe3ee);
@@ -1195,7 +1196,11 @@ async function main() {
         // Private mode: the choice only applies to this session.
       }
     }
-    if (controls.wasAction('debug')) document.body.classList.toggle('debug');
+    if (controls.wasAction('debug')) {
+      const on = document.body.classList.toggle('debug');
+      perf ??= perfPanel(renderer);
+      perf.show(on);
+    }
     if (controls.wasAction('vectors')) view.vectors = !view.vectors;
     if (controls.wasAction('help')) hud.toggleHelp();
     if (controls.wasAction('mute')) sound.toggleMute();

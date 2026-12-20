@@ -9,7 +9,7 @@ interface Backend {
 }
 
 /**
- * `?perf` in the address: a panel with which GPU the browser picked and where each frame's time goes, to find the
+ * `?perf` in the address, or F1 in the game: a panel with which GPU the browser picked and where each frame's time goes, to find the
  * bottleneck on a slow computer. Updated once a second while driving; a click copies its text.
  * The GPU time needs a renderer created with `trackTimestamp`.
  */
@@ -66,6 +66,10 @@ export function perfPanel(renderer: THREE.WebGPURenderer) {
   };
 
   return {
+    /** Shows or hides the panel; the measuring goes on either way. */
+    show(on: boolean) {
+      el.style.display = on ? '' : 'none';
+    },
     /** First thing in a frame. */
     begin() {
       const now = performance.now();
