@@ -13,6 +13,8 @@ interface ModelPart {
   mat: string;
   /** Base64, on cast panels: each point's normal (int8 × 3) where the surface's own is known, 0 0 0 where the triangles' is used. */
   nor?: string;
+  /** Base64, when the car was exported with `-- ao`: each point's baked ambient occlusion (uint8, 255 = open). */
+  occ?: string;
   index: string;
 }
 
@@ -55,6 +57,7 @@ export function partGeometry(p: ModelPart): THREE.BufferGeometry {
   g.setAttribute('rest', new THREE.BufferAttribute(pos.slice(), 3));
   g.setAttribute('mat', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(bytes(p.mat))), 1));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(p.index)), 1));
+  if (p.occ) g.setAttribute('occ', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(bytes(p.occ)), (o) => o / 255), 1));
   g.computeVertexNormals();
   if (p.nor) {
     const own = new Int8Array(bytes(p.nor));

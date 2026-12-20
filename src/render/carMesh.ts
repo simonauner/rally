@@ -264,6 +264,8 @@ const PALETTE: Record<string, THREE.Color> = {
 class GlazedMaterial extends THREE.MeshToonNodeMaterial {
   /** How much (0–1) the colour is kept from the picture's grade, so a lit brake light is as orange in rain or at night as on a clear day. */
   pure?: THREE.Node<'float'>;
+  /** The occlusion baked into the model (0–1, 1 open), which darkens the whole colour where the surface is shut in: a gap, a lamp's opening, an arch. */
+  occlusion?: THREE.Node<'float'>;
 
   constructor(private readonly glass: THREE.Node<'bool'>, private readonly paint: THREE.Node<'bool'>, public coat: THREE.Node<'float'>) {
     super();
@@ -279,7 +281,8 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     // dirt had taken it (gloss).
     const rain = wetness.sub(slush);
     const under = outputNode.rgb.mul(select(this.paint, mix(1, 0.75, rain), 1));
-    const shaded = super.setupOutput(builder, vec4(mix(color(INSIDE), this.gloss(under, rain), float(frontFacing)), outputNode.a)) as THREE.Node<'vec4'>;
+    const outside = this.gloss(under, rain);
+    const shaded = super.setupOutput(builder, vec4(mix(color(INSIDE), this.occlusion ? outside.mul(this.occlusion) : outside, float(frontFacing)), outputNode.a)) as THREE.Node<'vec4'>;
     return this.pure ? vec4(mix(shaded.rgb, ungraded(shaded.rgb), this.pure), shaded.a) : shaded;
   }
   /**
@@ -400,6 +403,8 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
     return color(c);
   };
   const mat = new GlazedMaterial(is('glass'), is('paint'), dirt.level.mul(0.7).oneMinus());
+  // Only a model exported with its occlusion baked in (blender/export.py `-- ao`) has the attribute, on every part.
+  if (data.parts.every((part) => part.occ)) mat.occlusion = attribute('occ', 'float');
   mat.colorNode = data.materials.reduce<THREE.Node<'color'>>((acc, name) => select(is(name), colorOf(name), acc), color(BLACK));
   // A bright tail light burns out towards a hot orange-red in the middle, like an overexposed lamp at night.
   const tailCore = vec3(1, 0.3, 0.2).mul(max(tail.sub(2), 0).mul(0.2));
