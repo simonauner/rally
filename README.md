@@ -59,6 +59,8 @@ trees stand by the road, fallen leaves lie in drifts along its edges and whirl u
 | G | Ghost on/off |
 | Esc | Pause menu (continue, restart, controls, main menu) |
 | C | Change camera (chase near and far, bonnet, driver view, top-down, side view for damage); the choice is saved |
+| V / B / N | Look left / behind / right while held (every camera but top-down and the damage view) |
+| X | Sound on/off |
 | M, E / Q | Manual gearbox |
 | F1 | Debug on/off: telemetry, damage, g-force and, in Fri körning and on the test track, the tuning panel (hidden at start) |
 | F3 | Force vectors on/off (red = tyre force, blue = wheel load, green = direction of travel) |

@@ -51,7 +51,8 @@ export class Controls {
     this.pressed.clear();
   }
 
-  private down(a: Action) {
+  /** True while any key bound to the action is held. */
+  down(a: Action) {
     return keysFor(a).some((c) => this.keys.has(c));
   }
 

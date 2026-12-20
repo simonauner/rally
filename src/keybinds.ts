@@ -10,6 +10,9 @@ export type Action =
   | 'handbrake'
   | 'recover'
   | 'camera'
+  | 'lookLeft'
+  | 'lookBehind'
+  | 'lookRight'
   | 'manual'
   | 'shiftUp'
   | 'shiftDown'
@@ -39,10 +42,13 @@ const ACTIONS: readonly ActionDef[] = [
   { id: 'handbrake', label: t('handbroms', 'handbrake'), keys: ['Space'] },
   { id: 'recover', label: t('tillbaka på vägen', 'back on the road'), keys: ['KeyR'] },
   { id: 'camera', label: t('kamera', 'camera'), keys: ['KeyC'] },
+  { id: 'lookLeft', label: t('titta åt vänster', 'look left'), keys: ['KeyV'] },
+  { id: 'lookBehind', label: t('titta bakåt', 'look behind'), keys: ['KeyB'] },
+  { id: 'lookRight', label: t('titta åt höger', 'look right'), keys: ['KeyN'] },
   { id: 'manual', label: t('manuell låda', 'manual gearbox'), keys: ['KeyM'] },
   { id: 'shiftUp', label: t('växla upp', 'shift up'), keys: ['KeyE'] },
   { id: 'shiftDown', label: t('växla ner', 'shift down'), keys: ['KeyQ'] },
-  { id: 'mute', label: t('ljud av/på', 'sound on/off'), keys: ['KeyN'] },
+  { id: 'mute', label: t('ljud av/på', 'sound on/off'), keys: ['KeyX'] },
   { id: 'ghost', label: t('ghost av/på', 'ghost on/off'), keys: ['KeyG'] },
   { id: 'help', label: t('visa/dölj hjälpen', 'show/hide help'), keys: ['KeyH'] },
   { id: 'debug', label: t('felsökning', 'debug'), keys: ['F1'], fixed: true, hidden: true },
@@ -72,7 +78,12 @@ function load(): Record<Action, string[]> {
     for (const a of ACTIONS) {
       if (a.fixed) continue;
       const keys = (saved as Record<string, unknown>)[a.id];
-      if (!Array.isArray(keys)) continue;
+      if (!Array.isArray(keys)) {
+        // An action added after the layout was saved keeps its default keys, unless the player has put them to other use.
+        const taken = new Set(Object.values(saved as Record<string, unknown>).flat());
+        out[a.id] = a.keys.filter((k) => !taken.has(k));
+        continue;
+      }
       const clean = [...new Set(keys.filter((k): k is string => typeof k === 'string' && /^[A-Za-z0-9]{1,32}$/.test(k) && !RESERVED.has(k)))].slice(0, MAX_KEYS);
       out[a.id] = clean;
     }

@@ -784,12 +784,17 @@ async function main() {
   const camCar = new THREE.Vector3();
   const tmpDir = new THREE.Vector3();
   const tmpV = new THREE.Vector3();
+  const tmpUp = new THREE.Vector3();
   /** How far to the right of the car the finish camera looks; glides in from 0 so the image doesn't jump. */
   let lookShift = 0;
   /** Seconds since the finish camera took over, capped at 1: its glide eases in over that time. */
   let finishEase = 0;
 
+  /** How far the held look keys have turned the view from straight ahead (rad, positive = left), eased so it swings. */
+  let lookYaw = 0;
   const updateCamera = (dt: number) => {
+    const lookWant = controls.down('lookBehind') ? Math.PI : controls.down('lookLeft') ? Math.PI / 2 : controls.down('lookRight') ? -Math.PI / 2 : 0;
+    lookYaw += (lookWant - lookYaw) * (1 - Math.exp(-dt * 10));
     if (editor) {
       editor.update(dt);
       return;
@@ -842,6 +847,7 @@ async function main() {
         tmpV.normalize();
         fwd.lerp(tmpV, 0.45).normalize();
       }
+      fwd.applyAxisAngle(tmpUp.set(0, 1, 0), lookYaw);
       // At speed the view widens and the camera shakes a little; it doesn't pull back, since that shrinks the sense of speed.
       const fast = Math.min(1, car.speed / 40);
       // How far the road drops over the next 15 m (0 uphill, capped so a crest or a jump doesn't swing the view):
@@ -878,12 +884,12 @@ async function main() {
     } else if (mode === 'motorhuv') {
       camera.position.copy(tmpV.set(0, 0.55, 1.5).applyQuaternion(car.quat).add(car.pos));
       camera.up.set(0, 1, 0).applyQuaternion(car.quat);
-      camera.lookAt(tmpV.set(0, 0.5, 12).applyQuaternion(car.quat).add(car.pos));
+      camera.lookAt(tmpV.set(Math.sin(lookYaw) * 12, 0.5, Math.cos(lookYaw) * 12).applyQuaternion(car.quat).add(car.pos));
       camera.fov = 70;
     } else if (mode === 'förarvy') {
       camera.position.copy(tmpV.set(0, 0.62, 0.35).applyQuaternion(car.quat).add(car.pos));
       camera.up.set(0, 1, 0);
-      camera.lookAt(tmpV.set(0, 0.55, 12).applyQuaternion(car.quat).add(car.pos));
+      camera.lookAt(tmpV.set(Math.sin(lookYaw) * 12, 0.55, Math.cos(lookYaw) * 12).applyQuaternion(car.quat).add(car.pos));
       camera.fov = 75;
     } else if (mode === 'sidovy (skador)') {
       camera.position.copy(tmpV.set(5.0, 1.5, 0.8).applyQuaternion(car.quat).add(car.pos));
