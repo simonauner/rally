@@ -200,6 +200,7 @@ const PICKER_YAW = 0.45;
 /** The camera's distance, as a share of the class pictures' (the car is closer to fill the screen's left). */
 const PICKER_NEAR = 1.05;
 const PICKER_PITCH = 0.12;
+const NO_TURN = new THREE.Quaternion();
 const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(-1.0, 0.9, 0.4), fov: 36 };
 
 /**
@@ -612,23 +613,26 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     // Start spinning again a while after release.
     // Slow: a faster spin makes people motion-sick on large screens.
     if (!dragging && !inside && idle > 2) yaw += dt * 0.15;
-    const nowPosed = menu.classList.contains('hero') && menu.firstChild !== null && car !== null;
+    const nowPosed = menu.classList.contains('hero') && menu.firstChild !== null;
     const nowPicker = !!menu.querySelector('h1 .car-title');
     if (nowPosed !== posed || nowPicker !== picker) {
       posed = nowPosed;
       picker = nowPicker;
       resize();
     }
-    if (posed && car) {
+    if (posed) {
+      // Before the car has loaded the empty room is seen from the same place, so the camera does not jump when it arrives.
+      const quat = car?.quat ?? NO_TURN;
+      const pos = car?.pos ?? center;
       if (picker) {
         // Orbits the car's middle at a fixed distance, from its front left to begin with (car coordinates).
         const a = PICKER_YAW + poseYaw;
         const p = PICKER_PITCH + posePitch;
-        poseLook.copy(PICKER_AIM).applyQuaternion(car.quat).add(car.pos);
-        poseDir.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p)).applyQuaternion(car.quat);
+        poseLook.copy(PICKER_AIM).applyQuaternion(quat).add(pos);
+        poseDir.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p)).applyQuaternion(quat);
       } else {
-        poseLook.copy(POSE.look).applyQuaternion(car.quat).add(car.pos);
-        poseDir.copy(POSE.from).sub(POSE.look).applyQuaternion(car.quat).normalize();
+        poseLook.copy(POSE.look).applyQuaternion(quat).add(pos);
+        poseDir.copy(POSE.from).sub(POSE.look).applyQuaternion(quat).normalize();
       }
       camera.position.copy(poseLook).addScaledVector(poseDir, picker ? poseDistance * PICKER_NEAR : poseDistance);
       camera.lookAt(poseLook);
