@@ -1801,8 +1801,10 @@ async function beforeLeg(
       initial: chosen,
       subtitle: cash(formatMoney(countFrom)),
       side: true,
-      // Over the tent and the car.
+      // Over the tent and the car, the choices in a column like the garage's upgrades.
       hero: true,
+      carView: true,
+      backWithItems: true,
       body: `${message}${damageHtml(damage)}${cost > 0 ? `<div class="prize cost"><small>${t("Att laga allt", "Repairing everything")}</small><b>${formatMoney(cost)}</b></div>` : `<div class="note-line">${t("Bilen är hel.", "The car is intact.")}</div>`}`,
       items: [
         ...(broken.length > 1
