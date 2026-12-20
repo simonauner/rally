@@ -379,6 +379,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     if (!flipped) return;
     const b = buttons[flipped.i]!;
     b.innerHTML = flipped.html;
+    b.style.minHeight = '';
     b.classList.remove('flipped');
     // Flipped back with the same motion; restarting the animation needs a reflow in between.
     b.classList.remove('unflip');
@@ -397,6 +398,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     click(4500);
     const b = buttons[i]!;
     flipped = { i, on, back, html: b.innerHTML };
+    // The question is shorter than a row with a note: the row keeps its height, so the rows under it stay put.
+    b.style.minHeight = `${b.offsetHeight}px`;
     // A focused row's new text is not read out by itself; an alert is, as it comes into the page.
     b.innerHTML = `<span role="alert">${question}</span><span class="choices">${answers.map((a, j) => `<b data-c="${j}"><span>${a}</span></b>`).join('')}</span>`;
     // Same animation as unflip: without a reflow in between it doesn't restart.

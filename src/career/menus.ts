@@ -236,7 +236,8 @@ const carTitle = (car: string, title: string) => `<small class="rally">${car}</s
 /** The wallet under a heading: a slanted plate with a yellow label, a coin and the amount (countUp animates it). */
 const cash = (money: string) => `<span class="cash"><small>${t("Kassa", "Cash")}</small><b><i class="coin"></i>${money}</b></span>`;
 
-const buyFor = (price: number) => t(`Köpa för ${formatMoney(price)}?`, `Buy for ${formatMoney(price)}?`);
+/** The question a part's row flips to: it replaces the row, so it names the part. */
+const buyFor = (name: string, price: number) => t(`Köpa ${name} för ${formatMoney(price)}?`, `Buy ${name} for ${formatMoney(price)}?`);
 const classLabel = (tier: number) => `${t("Klass", "Class")} ${tier}`;
 const legOf = (leg: number, of: number) => t(`etapp ${leg + 1} av ${of}`, `stage ${leg + 1} of ${of}`);
 
@@ -970,7 +971,7 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
           denied: () => buyUpgrade(career, car, u.id) === "poor" && poor(u.price),
           confirm: levelOf(career, car, u.id)
             ? undefined
-            : () => buyFor(u.price),
+            : () => buyFor(tn(u.name), u.price),
         })),
         backItem(""),
       ],
@@ -1063,7 +1064,7 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
             p.level && level < p.level
               ? t(`Lacken låses upp när bilen når nivå ${p.level}.`, `The paint unlocks when the car reaches level ${p.level}.`)
               : buyPaint(career, car, p.color) === "poor" && poor(p.price),
-          confirm: p.color === current || !p.price ? undefined : () => t(`Lackera för ${formatMoney(p.price)}?`, `Paint for ${formatMoney(p.price)}?`),
+          confirm: p.color === current || !p.price ? undefined : () => t(`Lackera i ${tn(p.name)} för ${formatMoney(p.price)}?`, `Paint it ${tn(p.name)} for ${formatMoney(p.price)}?`),
         })),
         backItem(-1),
       ],
