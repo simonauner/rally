@@ -53,7 +53,7 @@ import { loadStage } from './custom/client';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
 import { formatMoney, tierOf, TIERS } from './career/career';
-import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
+import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
 import { loadCareer } from './career/store';
 import { driveLog } from './driveLog';
 import { DebugVectors } from './render/debug';
@@ -242,7 +242,7 @@ async function main() {
   };
 
   // The world is only built once the player has chosen in the main menu. ?testbana jumps straight to the test track.
-  type MainChoice = 'stage' | 'test' | 'settings' | 'controls' | 'account' | 'career' | 'weekly' | 'party';
+  type MainChoice = 'stage' | 'test' | 'settings' | 'controls' | 'account' | 'career' | 'resume' | 'weekly' | 'party';
   /** ?etapp=<name>: free driving on that stage without the stage menu, even if its championship is locked (for testing). */
   let namedStage = [...STAGES, ...FULL_STAGES].find((s) => s.name === query.get('etapp'));
   /**
@@ -384,6 +384,8 @@ async function main() {
         title: 'RALLYSIM',
         side: true,
         items: [
+          // A championship in progress is one choice away, not behind the career menu's tabs.
+          ...(ongoingLeg() ? [{ label: t('Fortsätt mästerskapet', 'Continue championship'), detail: ongoingLeg()!, value: 'resume' as const }] : []),
           { label: t('Karriär', 'Career'), detail: formatMoney(loadCareer().career.money), value: 'career' },
           // The player's place is added after the label when the leaderboard answers.
           { label: `${tn('Veckans utmaning')}<span id="weekly-place"></span>`, detail: thisWeek(), value: 'weekly' },
@@ -437,9 +439,9 @@ async function main() {
       continue;
     }
     // Free driving picks a stage with the picture behind it.
-    if (choice !== 'career' && choice !== 'stage') hideScenery();
-    if (choice === 'career') {
-      const launch = await careerMenu(careerPick, careerShowCar, gained);
+    if (choice !== 'career' && choice !== 'resume' && choice !== 'stage') hideScenery();
+    if (choice === 'career' || choice === 'resume') {
+      const launch = await careerMenu(careerPick, careerShowCar, gained, choice === 'resume');
       hideScenery();
       gained = 0;
       if (launch) {

@@ -240,6 +240,13 @@ const buyFor = (price: number) => t(`Köpa för ${formatMoney(price)}?`, `Buy fo
 const classLabel = (tier: number) => `${t("Klass", "Class")} ${tier}`;
 const legOf = (leg: number, of: number) => t(`etapp ${leg + 1} av ${of}`, `stage ${leg + 1} of ${of}`);
 
+/** The championship in progress and how far it has come, on the rows that lead to it; null without one. */
+export function ongoingLeg() {
+  const p = loadChampionship();
+  const def = p && championshipById(p.id);
+  return p && def ? `${tn(def.name)}, ${legOf(p.leg, def.legs.length)}` : null;
+}
+
 const buyMessage = (
   result: BuyResult,
   price: number | undefined,
@@ -326,6 +333,7 @@ export async function careerMenu(
   pick: Pick,
   showCar: ShowCar,
   gained = 0,
+  resume = false,
 ): Promise<Launch | null> {
   const due = claimDailyBonus(loadCareer().career, localDay()).bonus > 0;
   // Without the account's latest career the bonus waits for a later visit.
@@ -355,6 +363,12 @@ export async function careerMenu(
   let notices = [...noticesOf(takeUnlocks(), gained), ...awardNotices(caught.awards)];
   // Back from a page, the tab it was opened from.
   let last: string | undefined;
+  // Straight from the main menu to the championship in progress; Back from it is this menu.
+  if (resume && loadChampionship()) {
+    const launch = await ongoingMenu(showCar);
+    if (launch) return launch;
+    last = "champ";
+  }
   for (;;) {
     // Purchases have already counted down and jingled; here only income counts up.
     countFrom = Math.min(countFrom, career.money);
@@ -393,7 +407,7 @@ export async function careerMenu(
                 "Several stages in a row where the damage carries over and costs money to repair, but the prize money is bigger.",
               )}${trophyCabinet(career) ?? ""}`,
               detail: ongoing
-                ? `${t("Pågår", "In progress")}: ${tn(championshipById(ongoing.id)!.name)}, ${legOf(ongoing.leg, championshipById(ongoing.id)!.legs.length)}`
+                ? `${t("Pågår", "In progress")}: ${ongoingLeg()}`
                 : `${champsWon}/${CHAMPIONSHIPS.length} ${t("vunna", "won")}`,
               progress: ongoing ? undefined : champsWon / CHAMPIONSHIPS.length,
               image: CHAMPIONSHIP_IMAGES[ongoing?.id ?? CHAMPIONSHIPS[0]!.id],
