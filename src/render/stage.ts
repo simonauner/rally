@@ -1847,6 +1847,11 @@ const POND_LEVEL = -0.15;
 /** The same on asphalt, in its shallow ruts, and the slush and water in a winter road's ruts in thaw. */
 const ASPHALT_POND_LEVEL = -0.018;
 const SNOW_POND_LEVEL = -0.06;
+/**
+ * How much of a gravel road's wheel tracks and swells the light shows. The pools need tracks some 12 cm deep to stand
+ * in, but a real gravel road's are a couple of centimetres: lit at their full depth they look like trenches from afar.
+ */
+const GRAVEL_RELIEF = 0.25;
 /** A wet road's colour against a dry one's: gravel and asphalt darken when soaked. */
 export const WET_DARK = 0.68;
 /** Slush on a thawing winter road: grey with a little brown from the gravel under it. */
@@ -1948,7 +1953,7 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
 }
 
 /** Loose gravel against packed: the stones' shadows darken it, and it is less bleached. */
-const LOOSE_TONE = 0xc4b9ab;
+const LOOSE_TONE = 0xe0d9cf;
 /** How loose the gravel is on the road beside the wheel tracks, 0–1 (1 along the edges). */
 const LOOSE_BODY = 0.22;
 const STONES_MEAN = 0.5;
@@ -2245,17 +2250,19 @@ class FineEdgeMaterial extends WetMaterial {
   /**
    * How deep water stands over a road whose surface is `surface` m high: 0.8 at `level`, the deep middle `deep` m below.
    * In rain and thaw the water lies flat over the hollows, so the relief is cut off at that level. `lit` is the
-   * surface without its stones and small lumps, for the headlights.
+   * surface without its stones and small lumps, for the headlights. The light sees the surface `relief` times as deep,
+   * but for its `fine` part (the stones), which it sees whole.
    */
-  private pond(surface: THREE.Node<'float'>, lit: THREE.Node<'float'>, level: THREE.Node<'float'>, deep: THREE.Node<'float'>, tracked: THREE.Node<'float'>) {
+  private pond(surface: THREE.Node<'float'>, lit: THREE.Node<'float'>, level: THREE.Node<'float'>, deep: THREE.Node<'float'>, tracked: THREE.Node<'float'>, relief: THREE.Node<'float'> = float(1), fine: THREE.Node<'float'> = float(0)) {
     this.belowNode = level.sub(surface).mul(float(0.15).div(deep)).add(0.8);
     const water = mix(-1, level, wetness);
     const onRoad = tracked.mul(this.offRoad().oneMinus()).mul(smoothstep(this.reach, this.reach - 45, positionView.length()));
-    this.heightNode = surface.max(water).mul(onRoad);
-    this.lampHeightNode = lit.max(water).mul(onRoad);
+    this.heightNode = surface.sub(fine).mul(relief).add(fine).max(water.mul(relief)).mul(onRoad);
+    this.lampHeightNode = lit.max(water).mul(relief).mul(onRoad);
     // Less of the sky reaches down into the tracks and hollows: their light from the sky (the only light in rain, and
-    // in the trees' shade) is darker, under the water's mirror, which setupOutput lays on top.
-    this.aoNode = this.heightNode.mul(2).add(1).clamp(0.65, 1);
+    // in the trees' shade) is darker, under the water's mirror, which setupOutput lays on top. Wet, at the pools' depth.
+    const shade = (height: THREE.Node<'float'>) => height.mul(2).add(1).clamp(0.65, 1);
+    this.aoNode = mix(shade(this.heightNode), shade(surface.max(water).mul(onRoad)), wetness);
   }
 
   /**
@@ -2339,7 +2346,7 @@ class FineEdgeMaterial extends WetMaterial {
     // In rain only the tallest stones stand above the ponds. The shallow asphalt ruts' water is deep at a few millimetres.
     const surface = lumps.add(ruts).add(pebbles).mul(gravel).add(paving.mul(asphalt));
     const lit = swells.mul(0.35).add(ruts).mul(gravel).add(packed.mul(-0.015).add(swells.mul(0.03)).mul(asphalt));
-    this.pond(surface, lit, mix(POND_LEVEL, ASPHALT_POND_LEVEL, asphalt), mix(0.019, 0.004, asphalt), gravel.add(asphalt));
+    this.pond(surface, lit, mix(POND_LEVEL, ASPHALT_POND_LEVEL, asphalt), mix(0.019, 0.004, asphalt), gravel.add(asphalt), mix(1, GRAVEL_RELIEF, gravel), pebbles.mul(gravel));
     this.heightNode = this.heightNode!.add((shot ? mix(shot.strewn.height.mul(0.04), detail.height, beyond) : detail.height).mul(this.offRoad()));
     // The packed tracks are smooth and shine wet, broken by their grit; the loose gravel only a little, between its stones.
     // Wet asphalt shines all over, most in the tracks the tyres have polished.
