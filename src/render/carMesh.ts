@@ -447,9 +447,13 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
     if (name === 'lamp') mat.colorNode = select(is('lamp'), unlitLamp(true), select(is('reverse'), unlitLamp(false), mat.colorNode as THREE.Node<'color'>));
     // Lit, all of its colour is its own light, so it looks the same in every light and weather.
     mat.colorNode = mix(mat.colorNode as THREE.Node<'color'>, vec3(0), burning) as unknown as THREE.Node<'color'>;
+    // A lit lamp's glow is not shut in by the housing round it: the baked occlusion leaves it alone.
+    if (mat.occlusion) mat.occlusion = mix(mat.occlusion, 1, burning);
     mat.emissiveNode = (mat.emissiveNode as THREE.Node<'vec3'>).add((name === 'lamp' ? litLamp(HEADLIGHT, vec3(...lampTint(lit.warmth ?? 0)), data.materials.includes('lens')) : litLamp(REVERSING)).mul(on));
     mat.pure = (mat.pure ?? float(0)).max(burning);
   }
+  // The tail lights glow always at night and under braking, so the occlusion leaves their glass alone too.
+  if (mat.occlusion) mat.occlusion = max(mat.occlusion, select(is('tail').or(is('parking')), 1, 0));
   // No lamp glows through its back into the car.
   mat.emissiveNode = (mat.emissiveNode as THREE.Node<'vec3'>).mul(float(frontFacing));
   // The dense, irregular Meshy meshes self-shadow in blotches (worse with both sides in the shadow map). Offset only
