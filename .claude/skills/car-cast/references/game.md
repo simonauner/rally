@@ -101,6 +101,15 @@ how the car drives.
 
 Say in the report which of these you did.
 
+For a round that changes how a part looks, the crash page is quicker than the chooser and gives the same camera
+every time (`crash.html`, dev server only; the camera looks at the car's middle, so zoom in the screenshot):
+
+- `crash.html?webgl&car=<name>&cam=0,0.9,5.4,24&lamps`: the front, lit.
+- `...&cam=2.4,0.8,3.6,22`: a front corner; `...&cam=-2.4,0.9,-4.2,22` a rear one.
+- the same with `&leak`: magenta inside the car's outline is a line of sight through it.
+
+Keep each round's pictures: the next round's are held against them, and the user gets before and after side by side.
+
 ## Housekeeping in the repo
 
 When the car's .blend becomes the cast one:
@@ -135,11 +144,20 @@ Only when the user asks. Then, as the repo's rules say:
 
 ## A car the game does not have yet
 
-Not done with this method so far. Besides everything above it needs the car added to the game: its entry and
-the `body` union in `src/physics/params.ts`, a `src/render/bodies/<carId>.ts`, and its lines in `BODIES` and
-`MODEL_LOADERS` in `src/render/carMesh.ts`. There is no model to align the source to, so its frame is set by
-hand (references/measuring.md, "The source") and the physics follows the model. Agree the car's name, class
-and dimensions with the user before starting.
+Done once, for the rally Sora. Besides everything above it needs the car added to the game: its entry and
+the `body` union in `src/physics/params.ts`, a `src/render/bodies/<carId>.ts`, its lines in `BODIES` and
+`MODEL_LOADERS` in `src/render/carMesh.ts`, its price and class in `src/career/career.ts`, its week in `JOINED`
+(`src/career/weekly.ts`), its engine's sound in `src/audio.ts`, and the lists in `tests/career.test.ts` and
+`tests/physics.test.ts` that name or count the cars. There is no model to align the source to, so its frame is
+set by hand (references/measuring.md, "The source") and the physics follows the model. Research the original's
+figures first (power and torque with their revs, weight, gears, drive, wheelbase, track) and give the car
+gearing of its own: a rally car is not the road car with more power. Agree the car's name, class and dimensions
+with the user before starting.
+
+**Held back from players.** The user may want a car pushed but not shown until more are ready. Put its entry in
+`CARS` inside the `UNRELEASED` condition (false in a build of the game; the dev server and the tests have the
+car) and give it `Infinity` in `JOINED`, so that the builds and the sync server, which sees every car, draw the
+same weekly challenge. To release it, take it out of the condition and give it the week after its release.
 
 ## Kept outside the repo
 

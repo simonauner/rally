@@ -75,6 +75,47 @@ come from the second source as well (its bumper), build that too and show both: 
 Kvarn's own bumper, from a picture. Ask which Meshy plan the second source came from, as for the first
 (references/game.md).
 
+## A detail from a model of its own
+
+A model of one part alone (a headlamp unit with its tunnels, a wheel) has what the car's source lacks. If it is
+light already, a few thousand triangles, its own triangles are used: it is not cast, since what makes it worth
+having (a tunnel's walls, an undercut) is no surface a view sees. `headlamp()` in `blender/soraRally/cast_body.py`
+is the worked example; move it to a tool of its own (`blender/cast_part.py`) when a second car needs it.
+
+1. Keep the model as it came beside the prepared source, as `<source>-<part>.blend`, and read it from there. Its
+   name carries the real car's: a copy under a neutral name goes with the reference material.
+2. Find out how it lies: which way its face looks (the direction it is thinnest in), which side of the car it
+   is, and where its pieces are. A textured model's pieces are told apart by colour: the rally Sora's two lamps
+   are the triangles whose texture is bright, in two connected groups.
+3. Scale it the same every way, so that its outline has the area of the opening the car's panels leave (a seam
+   the neighbours already end on), and move it to the opening's middle. Never scale it unevenly.
+4. Draw its edge out to the opening: each point of the model's own edge moves to the opening's point in the same
+   direction from the middle, and every other point by what the edge's points near it move. Move a point by where
+   it lies seen from the front only, so that walls running straight back stay straight.
+5. **What is round or flat on the car moves as one piece.** Each lamp took the one move of its middle, so it
+   stayed round and looked straight ahead; drawn out with the shell it would have become an oval aimed sideways.
+6. Leave out what the car hides (the back, what lies behind the opening's edge) and what the game builds itself
+   (the lamps' faces: turned anew with `cast_lamp.unit()`, so that they light as every other car's).
+7. Print the scale and how far the edge was moved. A few centimetres is a model of the same part in other
+   proportions; much more is another part, and the user should hear it.
+
+Hold the result against the photographs for where the part looks: laid square on to its opening, the rally
+Sora's lamps would have aimed 58 degrees out, as the cast housing before it did.
+
+## What to ask of a source
+
+The user has the sources made, and has asked what would make them easier to cast. What has cost time:
+
+- **Parts grown together.** Mirrors with the door, the wing with the boot lid, wheels with the arches. Ask for
+  the details as models of their own (above), light and textured; the body in the highest resolution, since it
+  is cast anyway.
+- **No line where the car has a seam.** Every recipe has seams marked PLACED: roof to pillar, cowl, a bumper's
+  ends. Ask for clear shut lines round doors, bonnet, boot lid and bumpers.
+- **The two sides differing.** Ask for a symmetric model, the wheels straight ahead, everything shut.
+- **Decals in the texture.** The colours are read to find glass and black plastic (`cast_colours.py`), and a
+  livery hides both. Ask for plain paint with the trim and the glass in their own colours.
+- **The size.** Nothing in a source says how large the car is: the wheelbase comes from the car it is modelled on.
+
 ## Maps
 
 A map shows where seams are before anything is measured.
@@ -149,6 +190,15 @@ In an unrolled view, sections are also the test of the view itself (references/m
 - **A brink** (a bonnet's front edge over a grille, a wing's edge beside the lamps, a roof's gutter): read where
   the height drops on sections across it, or follow it with `cast_follow.py`'s `drop` or `rise`, and put the
   seam 4 to 5 mm back from the brink, on the panel.
+  A brink followed in a view that sees it end-on (a bonnet's front edge seen from the front) has the right line in
+  that view and the wrong depth: the seam's point lands in the groove's bottom, up to a centimetre down, which
+  from above is 1 to 2.5 cm in on the panel. The rally Sora's bonnet ended too high with a hanging lip, and its
+  edge wandered, which I first put down to the source; the user's picture showed the source's edge straight. Take
+  the edge's place along the panel from the view that looks down on the panel: per section, the last point before
+  the height falls more than 6 mm within 2 mm (`NOSE_X`, `NOSE_Z` in that recipe), and set the seam's depth from it.
+  And a panel's rim takes its height, and its rolled edge its direction, from the surface at the rim: on a brink
+  that is the cliff, and the edge comes out in waves with a peak on the middle. Cast the panel from a surface
+  that runs straight on for its last 6 mm (`Nose` in the same recipe).
 - **The edge of an opening** (a bonnet's lip and the wings' front ends round the grille and the headlamps):
   measure it in the view that looks into the opening, as one line with its corners, and cut it into the panels'
   edges after lifting (the Volpe's `nose_edge`, split into `bonnet_front` and `wing_front`). Seen from above or

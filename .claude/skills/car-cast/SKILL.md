@@ -17,7 +17,9 @@ every other car's recipe, and most of what this skill says is visible in it. The
 with a boot, cast from a source put together from two, its corners closed with `met()`, its bumpers swept as faces
 with flat tops. Where this skill says "the Kvarn", look there. `blender/soraTurbo/cast_body.py` is a third: a
 two-door with painted bumpers cast plainly, a textured source read for its colours, a frame set by hand, and a
-wing and mirrors skinned over cuts through the source ("the Sora").
+wing and mirrors skinned over cuts through the source ("the Sora"). `blender/soraRally/cast_body.py` is a fourth: a
+car the game did not have, with a third more triangles spent on its front, a headlamp taken from a model of the
+unit alone, and held back from players until released ("the rally Sora").
 
 Arguments: the car (its body id, e.g. `soraTurbo`) and the path to its high-resolution source. Ask for whichever
 is missing. Blender is `/Applications/Blender.app/Contents/MacOS/Blender`, always run with `-b`. The shell is zsh,
@@ -79,6 +81,12 @@ Ask now for what an AI source never has right, and for a photo of each: how ever
 whether the number plate sits in a recess, and which shapes are the car's signature (a wing, a scoop, the
 mirrors) and must follow the source closely. On the Sora all of these came back as corrections to a finished car.
 
+Ask now, too, whether the user can have the details made as models of their own: a headlamp unit, a wheel (rim,
+tyre, disc and caliper), a mirror, a wing, a tail lamp. A whole car's source has a lamp only as a smooth lens and
+a rim as lumps; a model of the part alone has its shape, and can be used as it is (references/measuring.md, "A
+detail from a model of its own"). The rally Sora's headlamp was rebuilt three times by hand before one arrived.
+What to ask of whoever makes the sources is in the same page ("What to ask of a source").
+
 ### 2. Start the recipe from the template
 
 Copy `blender/ljung1600/cast_body.py` to `blender/<carId>/cast_body.py` (the folder's name is the car's id: the
@@ -132,6 +140,9 @@ $B -b --disable-autoexec <out.blend> -P blender/cast_review.py -- <folder> low:3
 
 The last one, once the underside is on, draws the car from below with a hole showing as sky: the user found
 holes round the Kvarn's wheels that no number and no ordinary picture had shown.
+
+Blender exits 0 when the recipe stops on a Python error, and `--game` then leaves the old .blend in place: write
+the build's output to a log and look for `Traceback` in it before you export or render.
 
 A whole build takes about ten minutes: run it in the background and write while it runs. Keep the check's report
 from the last round and diff the new one against it, so you see what a change did to panels you did not mean to

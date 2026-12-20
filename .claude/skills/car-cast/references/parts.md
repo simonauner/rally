@@ -165,6 +165,11 @@ check fails `flush` there by 2 to 5 mm, by design.
 Lamps are the game's loose parts `headlight_L/R`, `blinker_L/R`, `taillight_L/R` (`pair=True` on the names
 `headlight`, `blinker`, `taillight`), all `joins=False`.
 
+- **A headlamp from a model of its own** (the rally Sora): where the user has a model of the unit alone, use it
+  in place of a cast lens and hand-turned innards (references/measuring.md, "A detail from a model of its own").
+  The neighbours still end on the lens's seam; no lens panel is cast. Glass (`lens`) goes over the lamps only when
+  the rest of the unit is open on the car, and the shell is `black` as the mouldings are.
+
 - **Headlamps**: each lens `order=2`, `rolled=False`, in its opening in the grille. Circles are written out as
   points every 20 degrees; middle and radius come from sections along four directions. A lens that wraps round
   the corner (the Sora) is cast as the source has it, in the bumper's unrolled view. The game lights what has

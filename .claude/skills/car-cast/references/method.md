@@ -445,6 +445,11 @@ the same cameras before and after, and with the check's `fit` lines.
 - **An edge measured in a view that sees it edge-on.** The bonnet's front edge from above and the wings' front
   ends from the side drooped onto the lamps and lost the corner between them (references/measuring.md, "Edges
   that are not grooves").
+- **Calling the source uneven.** The rally Sora's bonnet edge came out wavy and I told the user the source's edge
+  was; it was my seam (references/measuring.md, "Edges that are not grooves"). Draw the source alone, from the
+  camera the user looks from, before saying what it has.
+- **A build that failed without saying so.** Blender exits 0 on a Python error in the recipe, and the old .blend
+  stays, so the export and the pictures show the round before. Look for `Traceback` in the build's log every time.
 - **Guessing why the check fails.** When a part came out with a wall on its middle line, the cause was in the
   shared code (edge kinds shifting when an outline's first point was thinned away). "Edges with three faces" on a
   mirrored part is that kind of fault: list the points on x = 0 before changing the recipe.
