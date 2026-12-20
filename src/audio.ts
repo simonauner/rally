@@ -255,7 +255,7 @@ const BOXER: EngineSound = {
   pulses: { share: 0.4, level: 0.25, scatter: 1.3 },
   // A recording of the original whistles thinly from 6.3 to 9.6 kHz as boost builds, and blows off with a broad
   // hiss when the throttle is released. Levels tuned by ear on sound.html.
-  turbo: { level: 0.015, hz: [6300, 9600], hiss: 0.04, blowoff: [0.15, 0.25] },
+  turbo: { level: 0.015, hz: [6300, 5850], hiss: 0.045, blowoff: [0.15, 0.25] },
   // A recording of a later model with a bigger turbo: a louder, lower rushing whistle from 2.5 kHz (raised by ear to 8.45 kHz at full boost).
   bigTurbo: { level: 0.02, hz: [2500, 8450], hiss: 0.105, blowoff: [0.39, 0.55], bar: [1.1, 1.5] },
   crackle: 4.55,
@@ -276,7 +276,7 @@ const FIVE: EngineSound = {
   // Set by ear on sound.html.
   pulses: { share: 0.7, level: 0.15, scatter: 1 },
   // Tuned by ear on sound.html, but for the blow-off's length: a recording has a chirp of 25–85 ms at each shift.
-  turbo: { level: 0.03, hz: [800, 5950], hiss: 0.235, blowoff: [0.66, 0.1] },
+  turbo: { level: 0.03, hz: [800, 5950], hiss: 0.235, blowoff: [1, 0.9] },
   crackle: 5,
 };
 
@@ -452,14 +452,14 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // The turbos, tuned by ear on sound.html.
   // shortcut: the road-going Henry sounds like its Group A version; give it a muffled turbo once tuned by ear.
   'Henry 2.0 Turbo 4x4': HENRY_TURBO,
-  'Henry 2.0 4x4 Rally': HENRY_TURBO,
+  'Henry 2.0 4x4 Rally': { ...HENRY_TURBO, turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.99, 0.65] } },
   // The road Hoshi's turbo whistles softer and lower than the Group A car's, with a smaller blow-off.
-  'Hoshi 2.0 4WD': { ...HOSHI_FOUR, turbo: { level: 0.04, hz: [1000, 6950], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 4.3, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
-  'Hoshi 2.0 4WD Rally': { ...HOSHI_FOUR, turbo: { level: 0.055, hz: [1000, 8150], hiss: 0.165, blowoff: [0.33, 0.2] }, crackle: 5, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
+  'Hoshi 2.0 4WD': { ...HOSHI_FOUR, turbo: { level: 0.04, hz: [1000, 4650], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 4.3, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
+  'Hoshi 2.0 4WD Rally': { ...HOSHI_FOUR, turbo: { level: 0.055, hz: [1000, 8150], hiss: 0.165, blowoff: [0.76, 0.45] }, crackle: 5, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
   'Volpe 2.0 Turbo 16V Rally': {
     ...RALLY_FOUR,
     harmonic: (k) => VOLPE_ORDERS[k] ?? RALLY_FOUR.harmonic(k),
-    turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.51, 0.4] },
+    turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.75, 0.4] },
     crackle: 5,
     pulses: { share: 0.5, level: 0.2, scatter: 1.2 },
   },
@@ -475,7 +475,7 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
     ...RALLY_FOUR,
     harmonic: (k) => ARASHI_ORDERS[k] ?? BIG_FOUR.harmonic(k),
     drive: [0.25, 0.35],
-    turbo: { level: 0.03, hz: [1000, 4400], hiss: 0.165, blowoff: [0.53, 0.4] },
+    turbo: { level: 0.015, hz: [1000, 4350], hiss: 0.05, blowoff: [0.65, 0.25] },
     crackle: 5,
     pulses: { share: 0.65, level: 0.2, scatter: 1.2 },
   },
