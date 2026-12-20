@@ -171,7 +171,7 @@ Lamps are the game's loose parts `headlight_L/R`, `blinker_L/R`, `taillight_L/R`
   the colour `lamp` and nothing else: a unit with a corner lamp beside the headlamp is two closed outlines in
   the one part, `lamp` and `reverse` (a clear lens), sharing a placed line. The source does not show that line;
   on the Sora it runs straight down from the bonnet's shut line, after a photo.
-- **A headlamp's innards** (the Sora, the Hoshi, the Kvarn, the Volpe, the Henry Turbo and the Brenner have them; the other cars' lenses are still opaque): the source has none, so
+- **A headlamp's innards** (every cast car has them; the Nami's pop-up lamp is a hand-built dome, so it uses its known size and plane instead of a fitted one, and the Corbeau fits its plane to the forward-facing faces only, since its glass rolls back under the bonnet): the source has none, so
   they are turned rings (`blender/cast_lamp.py`'s `unit()`, the recipe's block after the wing's brake lamp): a
   black housing behind the lens's rim, a bezel (black lip, chrome ring, a step to a shadow line), the reflector's
   bowl in `lamp` (it is what lights with the headlights) and the bulb's round shield in chrome and black. The
