@@ -1118,8 +1118,8 @@ async function rims(model: CarModel, preview: (m: CarModel) => void) {
  * A car unlocked but not looked at yet has a Ny badge after its name; the ones seen here lose it when the dealer is left.
  */
 /**
- * Where the dealer sends the player after a purchase: before any championship, straight to the first one the new car can
- * start; otherwise to the garage with the new car. Undefined if they went back instead.
+ * Where the dealer sends the player after a purchase: to the garage with the new car, or before any championship
+ * straight to the first one the new car can start. Undefined if they went back instead.
  */
 type AfterPurchase = { champ: ChampionshipDef; tier: Tier } | { garage: string };
 
@@ -1175,8 +1175,8 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
           const now = loadCareer().career;
           const raced = !!loadChampionship() || (now.history ?? []).some((e) => e.kind === "championship");
           const champ = raced ? undefined : CHAMPIONSHIPS.find((ch) => championshipUnlocked(now, ch, tierOf(name)));
-          const onward: AfterPurchase = champ ? { champ, tier: tierOf(name) } : { garage: name };
-          const menu = showMenu<"on" | "back">({
+          const toGarage: AfterPurchase = { garage: name };
+          const menu = showMenu<"champ" | "garage" | "back">({
             title: typeof result === "object" ? t("Köpt", "Bought") : t("Inget köp", "No purchase"),
             subtitle: cash(formatMoney(before)),
             side: true,
@@ -1188,11 +1188,8 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
             items:
               typeof result === "object"
                 ? [
-                    {
-                      label: champ ? t("Starta första mästerskapet", "Start your first championship") : t("Till garaget", "To the garage"),
-                      detail: champ ? tn(champ.name) : undefined,
-                      value: "on",
-                    },
+                    ...(champ ? [{ label: t("Starta första mästerskapet", "Start your first championship"), detail: tn(champ.name), value: "champ" as const }] : []),
+                    { label: t("Till garaget", "To the garage"), value: "garage" as const },
                     { label: first ? t("← Tillbaka", "← Back") : t("← Tillbaka till bilhandlaren", "← Back to the dealer"), value: "back" },
                   ]
                 : [{ label: "OK", value: "back" }],
@@ -1200,7 +1197,9 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
           });
           // The saved career, which may also hold the prize of an achievement the purchase unlocked.
           if (typeof result === "object") countUp(before, loadCareer().career.money);
-          if ((await menu) === "on") next = onward;
+          const go = await menu;
+          if (go === "champ" && champ) next = { champ, tier: tierOf(name) };
+          else if (go === "garage") next = toGarage;
           return typeof result === "object";
         },
       },
