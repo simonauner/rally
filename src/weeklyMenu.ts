@@ -9,7 +9,7 @@ import { loadCareer } from './career/store';
 import { settleWeek, weeklyChallenge, weeklyPrize, type WeeklyChallenge } from './career/weekly';
 import { formatTime } from './hud';
 import { locale, ordinal, t, tn } from './i18n';
-import { coins, showMenu } from './menu';
+import { backItem, coins, showMenu } from './menu';
 import { stageMapHtml, stagePreviewHtml } from './stageMenu';
 
 /** Why a run did not count, for the finish screen. */
@@ -175,7 +175,7 @@ export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
       items: [
         { label: t('Kör', 'Drive'), detail: driver ? `${t('som', 'as')} ${driver}` : t('välj förarnamn först', 'pick a driver name first'), value: 'go' },
         ...(driver ? [{ label: t('Byt förarnamn', 'Change driver name'), value: 'name' as const }] : []),
-        { label: t('← Tillbaka', '← Back'), value: 'back' },
+        backItem('back'),
       ],
       cancel: 'back',
     });

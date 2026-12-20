@@ -12,7 +12,7 @@ import type { ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { ordinal, t, tn } from './i18n';
-import { moveClick, setHeroImage, showMenu } from './menu';
+import { backItem, moveClick, setHeroImage, showMenu } from './menu';
 import { stageImage } from './images';
 import type { StageDef } from './physics/stage';
 import { rollWeather, WEATHER_NAMES, type Weather } from './physics/weather';
@@ -172,7 +172,7 @@ export async function stageBoardMenu(
                 },
               ]
             : []),
-          { label: t('← Tillbaka', '← Back'), value: 'back' },
+          backItem('back'),
         ],
         // The highlight stays on the row while cycling it.
         initial: c,

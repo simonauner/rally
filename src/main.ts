@@ -13,7 +13,7 @@ import { newsHtml } from './news';
 import { Controls } from './input';
 import { rumble } from './gamepad';
 import { portrait, requestTilt, touchCapable, TouchControls, type SteerMode } from './touch';
-import { applause, showLoading, showMenu, ROOM_PICTURE, type MenuOptions } from './menu';
+import { applause, backItem, showLoading, showMenu, ROOM_PICTURE, type MenuOptions } from './menu';
 import { perfPanel } from './perf';
 import { watchResolution } from './resolution';
 import { slowGpuNotice } from './gpuNotice';
@@ -194,7 +194,7 @@ async function main() {
             value: 'reset',
             confirm: () => t('Börja om som ny spelare? Spara nyckeln först.', 'Start over as a new player? Save the key first.'),
           },
-          { label: t('← Tillbaka', '← Back'), value: 'back' },
+          backItem('back'),
         ],
         cancel: 'back',
       });

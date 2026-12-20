@@ -3,7 +3,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { emissive, mrt, output, pass } from 'three/tsl';
 import { partCosts, repairPart, type CarDamage, type RepairPart } from './career/championship';
 import { lang, locale, t, tn } from './i18n';
-import { LOCK_ICON, moveClick, showMenu } from './menu';
+import { backItem, LOCK_ICON, moveClick, showMenu } from './menu';
 import { Car } from './physics/car';
 import type { CarModel, CarParams } from './physics/params';
 import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
@@ -894,7 +894,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       body: bodyHtml(cars[current]!),
       // Stacked, Tillbaka on top: ← → are for browsing the cars. Köp, last, is where it opens.
       items: [
-        { label: t('← Tillbaka', '← Back'), value: 'back' },
+        backItem('back'),
         ...(others().length ? [{ label: t('Jämför', 'Compare'), value: 'compare' as const }] : []),
         { label: pickLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => locked(cars[current]!) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
       ],
@@ -915,7 +915,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
           body: leftHtml(),
           aside: pinned ? [asideHtml(pinned), asideHtml()] : asideHtml(),
           // Three panels at most: four don't fit side by side, nor do three on a narrow screen.
-          items: [...(!pinned && others().length > 1 && matchMedia(THREE_FIT).matches ? [{ label: t('Jämför en till', 'Compare one more'), value: true }] : []), { label: t('← Tillbaka', '← Back'), value: false }],
+          items: [...(!pinned && others().length > 1 && matchMedia(THREE_FIT).matches ? [{ label: t('Jämför en till', 'Compare one more'), value: true }] : []), backItem(false)],
           cancel: false,
         });
         if (!more) break;

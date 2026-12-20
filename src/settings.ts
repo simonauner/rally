@@ -1,7 +1,7 @@
 /** The player's settings, saved in the browser, and their menu. */
 
 import { lang, languagePicked, saveLanguage, t } from './i18n';
-import { showMenu } from './menu';
+import { backItem, showMenu } from './menu';
 import { DIFFICULTY_PACE, type Difficulty } from './career/championship';
 import type { Light } from './physics/stage';
 import type { Lang } from './physics/pacenotes';
@@ -249,7 +249,7 @@ export async function showSettings(mainMenu: boolean) {
               },
             ]
           : []),
-        { label: t('← Tillbaka', '← Back'), value: 'back' },
+        backItem('back'),
       ],
       cancel: 'back',
       // The highlight stays on the row you just changed.

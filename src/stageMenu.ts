@@ -7,7 +7,7 @@ import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { decimal, t, tn } from './i18n';
 import { CHAMPIONSHIP_IMAGES, stageImage } from './images';
-import { showMenu, type MenuOptions } from './menu';
+import { backItem, showMenu, type MenuOptions } from './menu';
 import type { Showroom } from './carSelect';
 import { STAGE_LENGTHS } from './physics/real/lengths';
 import { FOREST_OFFSETS, FOREST_STEP } from './physics/real/forest';
@@ -97,7 +97,7 @@ export async function pickStage(
             ? { label: tn(c.name), note: `<span>${legs.length === 1 ? t('1 etapp', '1 stage') : `${legs.length} ${t('etapper', 'stages')}`}, ${km(championshipKm(c))}</span>${leadNote(leading(legs))}`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id }
             : { label: tn(c.name), note: `<span>${unlockHint(career, c, 1)} ${t('i karriären för att låsa upp', 'in career mode to unlock')}</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id, locked: true },
         ),
-        { label: t('← Tillbaka', '← Back'), value: '' },
+        backItem(''),
       ],
       cancel: '',
     });
@@ -131,7 +131,7 @@ export async function pickStage(
           ].filter(Boolean);
           return [{ label: tn(s.name), note: lines.map((l) => `<span>${l}</span>`).join('') || undefined, image: stageImage(s.name), value: s.name }];
         }),
-        { label: t('← Tillbaka', '← Back'), value: '' },
+        backItem(''),
       ],
       cancel: '',
     });

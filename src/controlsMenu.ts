@@ -3,7 +3,7 @@
 import { t } from './i18n';
 import { SHOWN_ACTIONS, escapeHtml, kbdHtml, keysFor, MAX_KEYS, RESERVED, resetKeys, setKeys, type Action } from './keybinds';
 import { padButtonsFor } from './gamepad';
-import { showMenu } from './menu';
+import { backItem, showMenu } from './menu';
 
 let opened = 0;
 
@@ -12,7 +12,7 @@ export async function showControls() {
   const closed = showMenu({
     title: t('Kontroller', 'Controls'),
     body: `<div class="keybinds" id="${id}"></div>`,
-    items: [{ label: t('← Tillbaka', '← Back'), value: 0 }],
+    items: [backItem(0)],
     cancel: 0,
     side: true,
   });

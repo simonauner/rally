@@ -5,7 +5,7 @@ import { caughtUp, syncNow } from "../account/sync";
 import { devUnlock } from "../dev";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
-import { applause, coins, LOCK_ICON, moveClick, ROOM_PICTURE, setHeroImage, showMenu } from "../menu";
+import { applause, backItem, coins, LOCK_ICON, moveClick, ROOM_PICTURE, setHeroImage, showMenu } from "../menu";
 import { showToast } from "../toast";
 import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES, carImage, classImage, stageImage } from "../images";
@@ -384,7 +384,7 @@ export async function careerMenu(
       hero: true,
       body: message || (firstCar ? t("Du har ingen bil än. Köp din första hos bilhandlaren; det som blir över räcker till delar.", "You don't have a car yet. Buy your first one at the dealer; what's left over is enough for parts.") : undefined),
       items: firstCar
-        ? [dealerItem, { label: t("← Tillbaka", "← Back"), value: "back" }]
+        ? [dealerItem, backItem("back")]
         : [
             {
               label: t("Mästerskap", "Championships"),
@@ -440,7 +440,7 @@ export async function careerMenu(
             },
             // Dev server only: every kind of notice at once, to try them without winning a championship.
             ...(import.meta.env.DEV ? [{ label: t("Visa toast", "Show toast"), detail: "dev", value: "toast" }] : []),
-            { label: t("← Tillbaka", "← Back"), value: "back" },
+            backItem("back"),
           ],
       initial: last,
       cancel: "back",
@@ -578,7 +578,7 @@ async function championshipMenu(
           value: ch.id,
           locked: !openTiers(career, ch).length,
         })),
-        { label: t("← Tillbaka", "← Back"), value: "" },
+        backItem(""),
       ],
       initial: last,
       cancel: "",
@@ -712,7 +712,7 @@ async function history(career: CareerState) {
     body: rows.length
       ? `<table class="specs">${rows.join("")}</table>`
       : `<div>${t("Inget än. Kör en etapp eller köp något så hamnar det här.", "Nothing yet. Drive a stage or buy something and it ends up here.")}</div>`,
-    items: [{ label: t("← Tillbaka", "← Back"), value: 0 }],
+    items: [backItem(0)],
     cancel: 0,
   });
 }
@@ -758,7 +758,7 @@ async function achievements() {
       "Mål för hela karriären. Varje prestation ger en engångssumma när den låses upp; bilarna går dessutom upp i nivå ju längre de kör. Belöningarna är pengar och utseende, aldrig prestanda.",
       "Goals for the whole career. Each achievement pays a one-off sum when it unlocks; the cars also climb in level the further they drive. The rewards are money and looks, never performance.",
     )}</div>${totalsHtml(career)}<table class="specs achievements">${rows.join("")}</table>`,
-    items: [{ label: t("← Tillbaka", "← Back"), value: 0 }],
+    items: [backItem(0)],
     cancel: 0,
   });
   saveNew("achievements", [...fresh].filter((id) => !career.achievements?.[id]));
@@ -796,7 +796,7 @@ async function ladder(pick: Pick) {
             value: name,
           })),
         ),
-        { label: t("← Tillbaka", "← Back"), value: "" },
+        backItem(""),
       ],
       initial: last || undefined,
       cancel: "",
@@ -912,7 +912,7 @@ async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
           detail: tn(LEVEL_RIMS.find((r) => r.color === career.garage[car]?.rims)?.name ?? t("fabriksfälgar", "factory rims")),
           value: "rims",
         },
-        { label: t("← Tillbaka", "← Back"), value: "" },
+        backItem(""),
       ],
       cancel: "",
     });
@@ -955,7 +955,7 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
             ? undefined
             : () => buyFor(u.price),
         })),
-        { label: t("← Tillbaka", "← Back"), value: "" },
+        backItem(""),
       ],
       cancel: "",
     });
@@ -1048,7 +1048,7 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
               : buyPaint(career, car, p.color) === "poor" && poor(p.price),
           confirm: p.color === current || !p.price ? undefined : () => t(`Lackera för ${formatMoney(p.price)}?`, `Paint for ${formatMoney(p.price)}?`),
         })),
-        { label: t("← Tillbaka", "← Back"), value: -1 },
+        backItem(-1),
       ],
       cancel: -1,
     });
@@ -1103,7 +1103,7 @@ async function rims(model: CarModel, preview: (m: CarModel) => void) {
           chosen: r.color === current,
           denied: () => !!r.level && level < r.level && t(`Fälgarna låses upp när bilen når nivå ${r.level}.`, `The rims unlock when the car reaches level ${r.level}.`),
         })),
-        { label: t("← Tillbaka", "← Back"), value: -1 },
+        backItem(-1),
       ],
       cancel: -1,
     });
@@ -1143,7 +1143,7 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
         title: t("Bilhandlare", "Car dealer"),
         side: true,
         body: t("Du äger redan alla bilar.", "You already own every car."),
-        items: [{ label: t("← Tillbaka", "← Back"), value: 0 }],
+        items: [backItem(0)],
         cancel: 0,
       });
       return;
@@ -1307,7 +1307,7 @@ async function browseLegs(def: ChampionshipDef) {
     heroImage: stageImage(def.legs[0]!),
     stepper: n > 1 ? { label: t("byter etapp", "changes stage"), step } : undefined,
     body: bodyHtml(),
-    items: [{ label: t("← Tillbaka", "← Back"), value: 0 }],
+    items: [backItem(0)],
     cancel: 0,
   });
   menu.removeEventListener("click", click);
@@ -1371,7 +1371,7 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
               { ...row("go", eligible.length === 1 ? t("Starta", "Start") : t("Välj bil och starta", "Choose a car and start"), eligible.length === 1 ? nameOf(eligible[0]!) : undefined), heading: `<span class="call go${fresh === "go" ? " fresh" : ""}">&nbsp;</span>` },
             ]
           : []),
-        { label: t("← Tillbaka", "← Back"), value: 0 as const },
+        backItem(0 as const),
       ],
       initial: focus ?? shown,
       cancel: 0,
@@ -1836,7 +1836,7 @@ async function beforeLeg(
           label: cost > 0 ? t("Kör vidare utan att laga", "Drive on without repairing") : t("Kör nästa etapp", "Drive the next stage"),
           value: "go",
         },
-        { label: t("← Tillbaka", "← Back"), value: "back" },
+        backItem("back"),
       ],
       cancel: "back",
     });

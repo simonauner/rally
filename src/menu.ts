@@ -114,6 +114,9 @@ export interface MenuOptions<T> {
 const CHECK_ICON =
   '<svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 
+/** The way back every menu ends with: pair it with `cancel: value` so Esc gives the same answer. */
+export const backItem = <V>(value: V): { label: string; value: V } => ({ label: t('← Tillbaka', '← Back'), value });
+
 const root = () => document.getElementById('menu')!;
 
 /**

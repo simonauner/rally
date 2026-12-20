@@ -1,5 +1,5 @@
 import { decimal, t, tn } from './i18n';
-import { showMenu } from './menu';
+import { backItem, showMenu } from './menu';
 import { settings } from './settings';
 import type { Light } from './physics/stage';
 import { gripOf, WEATHER_NAMES, type Weather } from './physics/weather';
@@ -93,7 +93,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
         ...(params.lightBar && light !== 'day'
           ? [{ label: tn('Ljusramp'), detail: bar ? t('på taket', 'on the roof') : t('av', 'off'), note: t('Lyser upp vägen långt fram.', 'Lights the road far ahead.'), value: 'lightBar' as const }]
           : []),
-        { label: t('← Tillbaka', '← Back'), value: null },
+        backItem(null),
       ],
       cancel: null,
     });
@@ -118,7 +118,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
             value: type,
             chosen: type === tyre,
           })),
-          { label: t('← Tillbaka', '← Back'), value: null },
+          backItem(null),
         ],
         cancel: null,
       });
@@ -146,7 +146,7 @@ export async function pickSetting(car: string, u: Upgrade, look?: { hero: boolea
     ...look,
     items: [
       ...u.settings!.map((s, i) => ({ label: s.name, note: s.effect, detail: i === current ? t('vald', 'chosen') : '', value: i, chosen: i === current })),
-      { label: t('← Tillbaka', '← Back'), value: -1 },
+      backItem(-1),
     ],
     cancel: -1,
   });

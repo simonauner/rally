@@ -9,7 +9,7 @@ import { CHAMPIONSHIPS, championshipById, championshipKm, legWeather, newProgres
 import { loadCareer } from '../career/store';
 import { decimal, t, tn } from '../i18n';
 import { CHAMPIONSHIP_IMAGES } from '../images';
-import { showMenu } from '../menu';
+import { backItem, showMenu } from '../menu';
 import { CARS, type CarModel } from '../physics/params';
 import { rng } from '../physics/rng';
 import { stageByName, STAGES, type StageDef } from '../physics/stage';
@@ -101,7 +101,7 @@ async function pickChampionship(): Promise<ChampionshipDef | null> {
         // The host's career decides what can be picked, as in free driving.
         locked: !openTiers(career, c).length,
       })),
-      { label: t('← Tillbaka', '← Back'), value: '' },
+      backItem(''),
     ],
     cancel: '',
   });
@@ -201,7 +201,7 @@ export async function partyMenu(pick: (models: CarModel[], opts?: PickOptions) =
         items: [
           { label: t('Gå med', 'Join'), note: t('skriv koden ovan', 'type the code above'), value: 'join' },
           { label: t('Skapa rum', 'Create a room'), value: 'create' },
-          { label: t('← Tillbaka', '← Back'), value: 'back' },
+          backItem('back'),
         ],
         cancel: 'back',
       });
