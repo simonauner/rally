@@ -2139,7 +2139,7 @@ class PavedMaterial extends WetMaterial {
     const coarse = texture(STONES, vec2(xz.y, xz.x.negate()).mul(1 / 2).add(0.37)).r.sub(STONES_MEAN).mul(1.4);
     const patches = mx_noise_float(xz.mul(0.3).add(3.1)).mul(0.1).add(mx_noise_float(xz.mul(1.7).add(8.2)).mul(0.05));
     const tone = mix(vec3(1, 1, 1), color(LOOSE_TONE), loose);
-    // The `?ytor` trial: the photographs the stage's own road has, of asphalt and of the stony ground along its edge.
+    // The photographs the stage's own road has, of asphalt and of the stony ground along its edge.
     if (photoSurfaces) return vertexColor().rgb.mul(tone).mul(patches.add(1)).mul(mix(vec3(luminance(photographed('asphalt_track', xz, 2, 1.2).tone)), photographed('rock_ground_02', xz, 3, 1.3).tone, loose));
     return vertexColor().rgb.mul(tone).mul(mix(grains, coarse, loose).add(patches).add(1));
   }
@@ -2334,7 +2334,7 @@ class FineEdgeMaterial extends WetMaterial {
     const q = p.add(31.7);
     const fray = mx_noise_float(q.mul(0.5)).mul(0.45).add(mx_noise_float(q.mul(1.9)).mul(0.2)).add(mx_noise_float(q.mul(6)).mul(0.08));
     const detail = floorDetail();
-    // The `?ytor` trial: the stones from photographs, in the pictures' own sizes, instead of drawn: packed ground in the
+    // The stones from photographs, in the pictures' own sizes, instead of drawn (the lite mode's): packed ground in the
     // wheel tracks, stony ground where the gravel lies loose and on the verge of either kind of road, and smooth asphalt.
     const shot = photoSurfaces ? { tracks: photographed('ground_grey', p, 1, 1.3), strewn: photographed('rock_ground_02', p, 3, 1.3), asphalt: photographed('asphalt_track', p, 2, 1.2) } : null;
     const beyond = smoothstep(-0.25, 0.3, attribute('lip', 'float').add(fray));

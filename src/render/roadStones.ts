@@ -19,6 +19,7 @@ const AHEAD = 100;
  * Loose stones lying on a gravel road, which whizz past under the camera and give the near road its speed. Only those
  * near the car are drawn: further off they would be specks, and the road's stone texture does the rest.
  * Most lie where the wheels throw them, on the ridge between the wheel tracks and along the edges; few in the tracks.
+ * On the photographed road only those along the edges: its picture has the others.
  * Graphics only: the car drives through them.
  */
 export class RoadStones {
@@ -56,7 +57,7 @@ export class RoadStones {
         const s = metre + ds;
         const drift = TRACK_DRIFT.reduce((sum, [a, f, ph]) => sum + a * Math.sin(s * f + ph), 0);
         const zone = r();
-        // The `?ytor` trial: the photographed gravel has the strips' stones in it, so only those along the edges are laid out.
+        // The photographed gravel has the strips' stones in it, so only those along the edges are laid out.
         if (photoSurfaces && (zone < 0.35 || zone >= 0.85)) continue;
         const gauss = (r() + r() + r() - 1.5) / 1.5;
         const ridge = drift + (r() < 0.5 ? -1 : 1) * lane;
