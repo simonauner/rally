@@ -132,6 +132,8 @@ const surroundingsCamera = new THREE.CubeCamera(0.3, 150, surroundings);
 /** Where a side is drawn before it is copied in: the wheels and what has fallen off the car mirror the cube too, and nothing may be drawn into what it reads. */
 const sideDrawn = new THREE.RenderTarget(256, 256, { type: THREE.HalfFloatType });
 const sidePlace = new THREE.Vector3();
+/** Which cascades' shadow maps are asked for this frame, kept while the cube is drawn. */
+const due: boolean[] = [];
 /** 1 once all six sides of `surroundings` are drawn; until then, and where nothing draws them, the car and the wet road mirror `mirroredAt`. */
 const surrounded = uniform(0).setGroup(renderGroup);
 let side = 0;
@@ -186,10 +188,13 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
   }
   surroundingsCamera.position.copy(at);
   surroundingsCamera.updateMatrixWorld();
-  // The cascades' shadow maps are drawn anew for every camera that looks, which would be the whole forest once more.
-  // A sun of one shadow map (the car screens') has none.
+  // The cascades' shadow maps are drawn anew for every camera that looks, which would be the whole forest once more;
+  // what cascadedShadows has asked for this frame waits for the picture. A sun of one shadow map (the car screens') has none.
   const cascades = (sun.shadow as unknown as { shadowNode?: CSMShadowNode }).shadowNode?.lights ?? [];
-  for (const light of cascades) light.shadow!.autoUpdate = false;
+  cascades.forEach((light, i) => {
+    due[i] = light.shadow!.needsUpdate;
+    light.shadow!.needsUpdate = false;
+  });
   hidden.visible = false;
   const target = renderer.getRenderTarget();
   // The cube has no texture to copy into until something is drawn to it.
@@ -202,7 +207,7 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
   renderer.setRenderTarget(target);
   renderer.copyTextureToTexture(sideDrawn.texture, surroundings.texture, null, sidePlace.set(0, 0, side));
   hidden.visible = true;
-  for (const light of cascades) light.shadow!.autoUpdate = true;
+  cascades.forEach((light, i) => (light.shadow!.needsUpdate = due[i]!));
   side = (side + 1) % 6;
   if (side === 0) surrounded.value = 1;
 }
@@ -288,7 +293,10 @@ const WIDEST_FOV = 75;
 
 /**
  * Cascaded shadows: one shadow map per slice of the view, sharp near the camera and coarse far off.
- * Returns a function to call every frame, which refits the cascades when the window's shape changes.
+ * Returns a function to call every frame, which says which cascades are drawn this frame (the nearest every frame, the
+ * next every second, the farthest every third) and refits them when the window's shape changes.
+ * shortcut: a farther cascade's map and its matrix are both up to two frames old, so what it shows lags the world by that
+ * much (a moving shadow far off); draw every cascade every frame if that shows.
  */
 export function cascadedShadows(sun: THREE.DirectionalLight, camera: THREE.PerspectiveCamera): () => void {
   sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
@@ -309,7 +317,14 @@ export function cascadedShadows(sun: THREE.DirectionalLight, camera: THREE.Persp
   Object.assign(sun.shadow, { shadowNode: csm });
 
   let fittedAspect = 0;
+  let frame = 0;
   return () => {
+    // The cascades are made at the first render, which draws them all. A map is drawn when this says so, never by itself.
+    csm.lights.forEach((light, i) => {
+      light.shadow!.autoUpdate = false;
+      light.shadow!.needsUpdate = frame % (i + 1) === 0;
+    });
+    frame++;
     // The node has no camera before the first render.
     if (!csm.camera || camera.aspect === fittedAspect) return;
     fittedAspect = camera.aspect;
