@@ -1,6 +1,6 @@
 import { decimal, t, tn } from './i18n';
 import { showMenu } from './menu';
-import { DARK_LIGHT_NAMES, settings } from './settings';
+import { settings } from './settings';
 import type { Light } from './physics/stage';
 import { gripOf, WEATHER_NAMES, type Weather } from './physics/weather';
 import { bestTyre, surfaceShares, type StageDef } from './physics/stage';
@@ -9,7 +9,7 @@ import type { CarModel } from './physics/params';
 import { adjustUpgrade, levelOf, settingOf, upgradesFor, type Upgrade } from './career/career';
 import { loadCareer, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
-import { factTile, showStagePage, stageLook, stagePreviewHtml, stageTitle } from './stageMenu';
+import { showStagePage, stageLook, stagePreviewHtml, stageTitle } from './stageMenu';
 import type { ChampionshipDef } from './career/championship';
 import type { Showroom } from './carSelect';
 
@@ -74,12 +74,9 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     const fitted = car ? upgradesFor(car).filter((u) => levelOf(career, car, u.id)) : [];
     const parts = fitted.filter((u) => u.settings);
     const tyreParts = fitted.filter((u) => u.id === 'rallytyres' || u.id === 'gravelslicks').map((u) => `+${tn(u.name)}`);
-    const title = rally ? t(`Inför etapp ${leg + 1} av ${rally.legs.length}`, `Before stage ${leg + 1} of ${rally.legs.length}`) : t('Inför etappen', 'Before the stage');
-    // The conditions as the stage card's tiles, with what the weather means under them; beside the card, which has the name and conditions, only the meaning.
-    const tiles = `<div class="facts">${factTile(t('Underlag', 'Surface'), shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join('<br>'))}${weather === 'clear' ? '' : factTile(t('Väder', 'Weather'), tn(WEATHER_NAMES[weather]))}${light === 'day' ? '' : factTile(t('Ljus', 'Light'), DARK_LIGHT_NAMES[light])}</div>`;
     const note = `${weather === 'clear' || weather === 'overcast' ? '' : `<div class="note-line">${weather === 'fog' || weather === 'snowfall' ? t('Sikten är kort.', 'Visibility is short.') : weather === 'thaw' ? t('Blött slask på snön: dubbarna når inte ner och biter sämre.', 'Wet slush on the snow: the studs cannot reach down and bite less.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}`;
     // The stage's card stays at the left on the tyre list too, so the page only changes at the right.
-    const head = rally ? { title: stageTitle(stage, rally, leg), card: stagePreviewHtml(stage, true, weather) + note } : { title, subtitle: tn(stage.name), card: tiles + note };
+    const head = { title: stageTitle(stage, rally ?? undefined, rally ? leg : -1), card: stagePreviewHtml(stage, true, weather) + note };
     const pick: 'start' | 'tyre' | 'lightBar' | Upgrade | null = await showStagePage<'start' | 'tyre' | 'lightBar' | Upgrade | null>(stage, {
       // In a championship the stage's card, whose chip says which leg it is.
       ...head,

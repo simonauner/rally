@@ -151,6 +151,8 @@ export async function stageBoardMenu(
         hero: true,
         // The choices at the right, as on the other pages about a stage.
         carView: true,
+        // Back below the choices, not up beside the heading.
+        backWithItems: true,
         still: c !== undefined,
         heroImage: stageImage(stage().name),
         stepper: n > 1 ? { label: t('byter etapp', 'changes stage'), step } : undefined,

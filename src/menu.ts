@@ -141,7 +141,7 @@ function pin(el: HTMLElement, r: DOMRect) {
  * The panels of a side menu that just closed, pinned where they were, and which way the player went:
  * if the next side menu opens right after, the old panels slide out and the new ones slide in.
  */
-let leaving: { panels: HTMLElement; back: boolean; at: number; title: string; hero?: boolean } | null = null;
+let leaving: { panels: HTMLElement; back: boolean; at: number; title: string; hero?: boolean; carView?: boolean } | null = null;
 
 let blipCtx: AudioContext | null = null;
 let clickNoise: AudioBuffer | null = null;
@@ -308,7 +308,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   // Only the next menu soon after (a click or a quick fetch, e.g. the weekly leaderboard; showLoading clears it)
   // counts as moving in the hierarchy; the same title again is the same menu redrawn, which stays put. Into or out of
   // a hero menu the old one just goes: laid out by the other's rules, it would slide out in pieces.
-  if (leaving && incoming && performance.now() - leaving.at < 1500 && leaving.title !== opts.title && !leaving.hero === !opts.hero) {
+  if (leaving && incoming && performance.now() - leaving.at < 1500 && leaving.title !== opts.title && !leaving.hero === !opts.hero && !leaving.carView === !opts.carView) {
     const { panels, back } = leaving;
     el.append(panels);
     panels.classList.add(back ? 'out-back' : 'out-fwd');
@@ -454,7 +454,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
           pin(panels, panels.getBoundingClientRect());
           panels.classList.remove('in-fwd', 'in-back', 'in-boot');
           panels.remove();
-          leaving = { panels, back: value === opts.cancel, at: performance.now(), title: opts.title, hero: opts.hero };
+          leaving = { panels, back: value === opts.cancel, at: performance.now(), title: opts.title, hero: opts.hero, carView: opts.carView };
         }
         closed = true;
         el.style.display = 'none';
