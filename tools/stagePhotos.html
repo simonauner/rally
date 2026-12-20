@@ -98,7 +98,7 @@
   const CLASS_CAM = [-1.6, 0.8, 6.2, -1.0, 0.9, 0.4, 36];
   const CLASS_AT = 900;
   /**
-   * The class page's pictures, one per car (`car-<name>`, `carImage`): the car on a stage at dusk with its lamps lit, in the
+   * The class page's pictures, one per car (`car-<name>`, `carImage`): the car on a stage by day with its lamps lit, in the
    * right of the frame, clear of the page's text panels (top left, and along the bottom).
    */
   const CARS = {
@@ -197,7 +197,7 @@
     for (const [name, stage] of cars) {
       status.textContent = `${name} on ${stage}`;
       Object.assign(frame, CLASS_SIZE);
-      await load({ etapp: stage, car: name, ljus: 'dusk', cam: CAR_CAM });
+      await load({ etapp: stage, car: name, ljus: 'day', lampor: '', cam: CAR_CAM });
       console.log(await take(CLASS_AT, CAR_CAM, carFile(name), { '4k': CLASS_4K }));
     }
     status.textContent = `Saved ${names.length} stages', ${classes.length} classes' and ${cars.length} cars' to src/assets`;

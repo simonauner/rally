@@ -270,7 +270,8 @@ async function main() {
   /**
    * ?at=<metres> (dev server only): the car stands that far along the stage with no car or tyre menu, pan or countdown,
    * to take pictures. ?car=<part of its name> picks the car, and ?cam=x,y,z[,x,y,z] fixes the camera at that offset from
-   * the car (x left, y up, z forward) looking at the second offset, with the HUD hidden. ?hinder opens the obstacle
+   * the car (x left, y up, z forward) looking at the second offset, with the HUD hidden. ?lampor lights the lamps by
+   * day. ?hinder opens the obstacle
    * editor there (src/hazardEditor.ts).
    */
   const photoAt = import.meta.env.DEV && (query.has('at') || query.has('hinder')) ? Number(query.get('at')) || 0 : null;
@@ -529,7 +530,8 @@ async function main() {
   // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
   const lightning = weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
   // Daytime rain is dark enough that the headlights and tail lights are on and glow out into the picture as at dawn.
-  const rainLamps = weather === 'rain' && !light.headlights;
+  // ?lampor (photo mode) lights them in clear daylight too, for the pictures of the cars.
+  const rainLamps = (weather === 'rain' || (photoAt !== null && query.has('lampor'))) && !light.headlights;
   const lampBloom = rainLamps ? LIGHTS.dawn.bloom : light.bloom;
   // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
   const glow = lampBloom > 0 && !lite;

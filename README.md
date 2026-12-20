@@ -93,7 +93,7 @@ own stage (see "Own stages").
 
 To take pictures anywhere on a stage without driving there (dev server only): `?etapp=Grinsbol&at=1500` parks the
 car 1500 m along the stage, with no car or tyre menu, opening pan or countdown. `&car=Hoshi` picks the car by part
-of its name, `&vader=regn` the weather, `&ljus=day|dawn|dusk|night` the time of day. `&cam=3,1.5,5` fixes the camera at that offset from the car (x left, y up,
+of its name, `&vader=regn` the weather, `&ljus=day|dawn|dusk|night` the time of day, `&lampor` lights the lamps by day too. `&cam=3,1.5,5` fixes the camera at that offset from the car (x left, y up,
 z forward, in metres) and hides the HUD; three more numbers say where it looks (default `0,0.5,0`, the car), so
 `&cam=0,40,0` is straight down and `&cam=0,3,0,0,2,50` looks down the road; a seventh is the angle of view in degrees
 (default 55). The stage takes a while to build, so
@@ -124,7 +124,7 @@ saved at 3840 × 2160 (`class-*-4k.webp`), rendered at that size, for screens of
 and up: `index.html` sets `data-picture-size="4k"` on them, which `classImage` and the menu backdrop (`menuPictures`
 in `vite.config.ts`) follow, so smaller screens never load the big files.
 The class page (Klasser, `ladder` in `src/career/menus.ts`) shows a picture of the highlighted car itself instead
-(`src/assets/car-<name>.webp` and `-4k`, `carImage` in `src/images.ts`): the car on a stage at dusk with its lamps lit,
+(`src/assets/car-<name>.webp` and `-4k`, `carImage` in `src/images.ts`): the car on a stage by day, in dry weather, with its lamps lit (`&lampor`),
 in the right of the frame so the page's text panels (top left and along the bottom) leave it clear. `?cars` takes just
 those; a new car gets a line in `CARS` in `tools/stagePhotos.html`, and its picture is retaken when its model changes.
 
