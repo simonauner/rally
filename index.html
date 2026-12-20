@@ -63,7 +63,7 @@
       #gg { position: fixed; right: 12px; bottom: 12px; width: 140px; height: 140px; background: #fff8; border-radius: 8px; pointer-events: none; }
       #unsupported { display: none; position: fixed; inset: 0; z-index: 2002; align-items: center; justify-content: center; text-align: center; padding: 24px; font-size: var(--fs-m); background: #eceff1; }
       /* The clock at the top right, in the same style as the notes: white text with a black outline. */
-      #timer { position: fixed; right: 16px; top: 12px; text-align: right; color: var(--text); font-size: var(--fs-m); font-weight: 700; line-height: 1.35; font-variant-numeric: tabular-nums; pointer-events: none; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #timer { position: fixed; right: 12px; top: 12px; text-align: right; color: var(--text); font-size: var(--fs-m); font-weight: 700; line-height: 1.35; font-variant-numeric: tabular-nums; pointer-events: none; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       /* Every element sets its own width: an inherited one stays in its parent's pixels. */
       :is(#timer, #notes, #party, #leaders) * { -webkit-text-stroke-width: var(--outline); }
       #readout:empty { display: none; }
@@ -93,7 +93,8 @@
       @keyframes count-go { 0% { transform: scale(5); opacity: 0; animation-timing-function: ease-out; } 24% { transform: scale(1); opacity: 1; } 72% { transform: scale(1); opacity: 1; animation-timing-function: ease-in; } 100% { transform: scale(6); opacity: 0; } }
       #party .small { font-size: var(--fs-l); }
       /* Ends above the damage panel (about 162 px tall from the bottom, 314 px in debug). */
-      #leaders { position: fixed; right: 28px; top: 200px; bottom: 184px; width: 6px; pointer-events: none; }
+      /* On the damage panel's centre line (#damage: 12 px in, 8 px padding, 72 px wide). */
+      #leaders { position: fixed; right: 53px; top: 200px; bottom: 184px; width: 6px; pointer-events: none; }
       body.debug #leaders { bottom: 336px; }
       #leaders .line { position: absolute; inset: 0; background: #fff; border: 2px solid #000; border-radius: 3px; }
       #leaders > div:not(.line) { position: absolute; right: -6px; transform: translateY(50%); padding-right: 22px; white-space: nowrap; color: var(--text); font-size: var(--fs-s); font-weight: 700; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; }
