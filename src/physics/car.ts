@@ -185,6 +185,9 @@ const GLASS_FLOOR = 1;
 /** The speed taken out of the car above GLASS_FLOOR that smashes a side window and (with the scuttle's help) a screen. */
 const GLASS_SIDE = 6;
 const GLASS_SCREEN = 10;
+/** The front crumples to spare the engine: only front damage past this reaches it, all of the power loss by a full 1. */
+const ENGINE_SAFE = 0.5;
+const pastCrumple = (front: number) => Math.max(0, front - ENGINE_SAFE) / (1 - ENGINE_SAFE);
 
 export class Car {
   pos = new Vector3(0, 1, 0);
@@ -350,7 +353,7 @@ export class Car {
         this.glass[pane] = Math.min(1, this.glass[pane]! + reach * transfer);
       }
     }
-    if (engine) this.drivetrain.powerFactor = Math.max(0.6, this.drivetrain.powerFactor - 0.4 * (d.front - front0));
+    if (engine) this.drivetrain.powerFactor = Math.max(0.6, this.drivetrain.powerFactor - 0.4 * (pastCrumple(d.front) - pastCrumple(front0)));
   }
 
   private updateWheelGeometry() {

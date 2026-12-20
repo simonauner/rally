@@ -1542,6 +1542,19 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('headlights are repaired on restart', car.lamps.every((l) => l === 0), car.lamps.join('/'));
 }
 
+// 16-engine. The front crumples before the engine is reached: bumps that add up to half the front leave the power
+// whole, a crushed front takes all 40 % of it.
+{
+  const car = makeCar(new FlatWorld('gravel'), 'gravel');
+  const nose = new Vector3(0.3, 0, car.params.body.halfZ);
+  for (let i = 0; i < 4; i++) car.registerDamage(nose, car.params.mass * 14 * 0.1, 'object');
+  const bumped = car.drivetrain.powerFactor;
+  car.registerDamage(nose, car.params.mass * 14 * 0.3, 'object');
+  const hit = car.drivetrain.powerFactor;
+  car.registerDamage(nose, car.params.mass * 14, 'object');
+  check('engine: the front crumples first', bumped === 1 && Math.abs(hit - 0.84) < 1e-9 && Math.abs(car.drivetrain.powerFactor - 0.6) < 1e-9, `${bumped} → ${hit.toFixed(2)} → ${car.drivetrain.powerFactor.toFixed(2)}`);
+}
+
 // 16-glass. Windows: a bump leaves them whole, a 20 m/s wall hit cracks the screen and breaks it, a hard side hit
 // breaks that side window only, and a restart repairs them.
 {
