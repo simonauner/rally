@@ -344,6 +344,45 @@ function litLamp([core, glow, edge]: typeof HEADLIGHT, tint: THREE.Node<'vec3'> 
 }
 
 /**
+ * A clear cover over a headlamp's glass, a layer of its own 4 mm out (the glass and its light go on under it): it mirrors
+ * what is round the car by how steeply it is seen, more in rain (with beads of water), and takes the sun's glint. Premultiplied, so the glint
+ * adds light without hiding the lamp.
+ */
+const COVER = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+{
+  COVER.positionNode = positionLocal.add(normalLocal.mul(0.004));
+  const rain = wetness.sub(slush);
+  // Drops of rain bead on it, each a small lens that shows the surroundings more strongly.
+  const beads = smoothstep(0.45, 0.6, mx_noise_float(positionLocal.mul(420))).mul(rain);
+  const reflected = schlick(0.15).mul(mix(1, 1.4, rain)).add(beads.mul(0.3)).min(1);
+  const toSun = reflectVector.dot(sunDirection).max(0);
+  const glare = sunColor.mul(sunStrength).mul(toSun.pow(900).mul(6).add(toSun.pow(60).mul(0.35)));
+  COVER.colorNode = mirroredByCar(reflectVector, float(0)).mul(reflected).add(glare);
+  COVER.opacityNode = reflected;
+}
+
+/** The cover over the glass ('lamp') of a front lamp that faces forward, on the lamp's own vertices so it follows its dents and comes off with it. */
+function lensCover(g: THREE.BufferGeometry, data: ModelData): THREE.Mesh | null {
+  const lamp = data.materials.indexOf('lamp');
+  const mat = g.getAttribute('mat');
+  const normal = g.getAttribute('normal');
+  const index = g.getIndex()!;
+  const faces: number[] = [];
+  for (let t = 0; t < index.count; t += 3) {
+    const corners = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+    if (corners.every((i) => mat.getX(i) === lamp) && corners.reduce((z, i) => z + normal.getZ(i), 0) > 1.5) faces.push(...corners);
+  }
+  if (!faces.length) return null;
+  const cover = new THREE.BufferGeometry();
+  cover.setAttribute('position', g.getAttribute('position'));
+  cover.setAttribute('normal', normal);
+  cover.setIndex(faces);
+  const mesh = new THREE.Mesh(cover, COVER);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/**
  * Material for a part of a Blender model: the colour from the vertex's material, the paint (with decals on the body)
  * and the seams in the paint colour. The tail lights glow with `tail`. `face` recolours one material, such as a rim's.
  * The whole car's paint goes matt with dust as the dirt grows. `lit` (0–1 each) are the lamps of a part with the attribute
@@ -489,6 +528,8 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
     detail.mesh.position.set(...part.at);
+    const cover = front ? lensCover(g, data) : null;
+    if (cover) detail.mesh.add(cover);
     details.add(detail.mesh);
     bending.push(detail);
   }
@@ -776,7 +817,7 @@ function addLens(g: THREE.BufferGeometry, data: ModelData, materials: string[], 
 
 const SOCKET = new THREE.MeshToonMaterial({ color: 0x2c2c2c, side: THREE.DoubleSide });
 /** The materials every car shares, which CarMesh.dispose leaves alone. */
-const SHARED = new Set<THREE.Material>([SOCKET, TIP_INSIDE, TIP_METAL.sport, TIP_METAL.race]);
+const SHARED = new Set<THREE.Material>([SOCKET, COVER, TIP_INSIDE, TIP_METAL.sport, TIP_METAL.race]);
 
 /** How deep a hit dents per Ns of impulse, and at most (m). */
 const DENT_PER_NS = 0.00009;
