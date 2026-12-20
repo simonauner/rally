@@ -366,9 +366,14 @@
       #menu.carview .panel:has(> .body) > .items > button:nth-child(n + 5) { animation-delay: 0.2s; }
       @keyframes choice-in { from { opacity: 0; transform: translateX(28px) var(--skew); } }
       @media (prefers-reduced-motion: reduce) { #menu.carview .panel:has(> .body) > .items > button { animation: none; } }
+      #menu.still.carview .panel:has(> .body) > .items > button { animation: none; }
       /* With a card on the left (the stage's, before the start) the choices stand on their own at the right. */
-      #menu.carview .panel:has(> .body) > .items { anchor-name: --stage-items; position: fixed; right: max(24px, calc(5 * var(--uvw))); top: 130px; margin: 0; max-height: calc(100 * var(--udvh) - 220px); }
+      #menu.carview .panel > .body { anchor-name: --stage-body; }
+      #menu.carview .panel:has(> .body) > .items { anchor-name: --stage-items; position: fixed; right: max(24px, calc(5 * var(--uvw))); top: anchor(--stage-body top, 130px); margin: 0; max-height: calc(100 * var(--udvh) - 220px); }
       #menu.carview .panel:has(> .body) > .hero-info { position: fixed; right: max(24px, calc(5 * var(--uvw))); top: calc(anchor(--stage-items bottom) + 16px); margin: 0; }
+      /* A side panel (the leaderboard) goes under the choices. */
+      #menu.carview .panel > .aside { position: fixed; right: max(24px, calc(5 * var(--uvw))); top: calc(anchor(--stage-items bottom) + 16px); margin: 0; width: min(460px, calc(36 * var(--uvw))); max-height: calc(100 * var(--udvh) - 360px); overflow: auto; box-sizing: border-box; padding: 14px 18px; background: #000b; backdrop-filter: blur(8px); }
+      #menu.carview .panel > .aside .body { max-width: none; margin: 0; padding: 0; background: none; backdrop-filter: none; }
       #menu.carview .panel > .keyhint { order: 3; margin-top: auto; }
       #menu.side.hero .panel > .body:has(.car-specs) { position: absolute; right: max(8px, calc(2 * var(--uvw))); top: calc(anchor(--specs-top bottom) + 18px); bottom: 16px; height: fit-content; max-height: stretch; align-self: start; margin: 0; }
       #menu.side.hero .body .star { position: static; width: 100%; max-width: 260px; margin: 10px auto 0; padding: 0; background: none; animation: none; }
