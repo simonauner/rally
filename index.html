@@ -21,7 +21,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <style>
       /* The menus' look (dark cards, yellow pick colour, white text with a black outline) is shared with the HUD while driving. */
-      :root { --card: #000000d9; --pick: #f2c230; --skew: skewX(-10deg); }
+      :root { --card: #000000d9; --pick: #f2c230; --on-pick: #111; --skew: skewX(-10deg); }
       /* State colours on the HUD: ahead, whole and gentle (good), worn and closing (warn), behind, broken and sharp (bad). */
       :root { --good: #4caf50; --warn: #ffd000; --bad: #ff3b30; }
       /* The type scale: labels, small text, body and buttons, values and subheadings, headings, large headings; display
@@ -107,12 +107,12 @@
       #touch .track.pedal { width: 56px; height: calc(2 * var(--range) + 56px); transform: translate(-50%, -50%); }
       #touch .knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; border-radius: 50%; background: #fffd; box-shadow: 0 2px 6px #0008; }
       #touch .knob.throttle { background: var(--pick); }
-      #touch .knob.brake { background: #ff3b30; }
+      #touch .knob.brake { background: var(--bad); }
       #touch .pedal span { position: absolute; left: 50%; transform: translateX(-50%); color: var(--text); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; }
       #touch .pedal .up { top: -20px; }
       #touch .pedal .down { bottom: -20px; }
       #touch .handbrake { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; color: var(--text); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; background: #0004; border: 2px solid #fff6; opacity: 0.55; pointer-events: none; }
-      #touch.handbraking .handbrake { opacity: 1; background: #ff3b30; }
+      #touch.handbraking .handbrake { opacity: 1; background: var(--bad); }
       /* Tilt steering: the steering track is only a gauge, the handbrake takes the whole left, and its label moves there. */
       #touch.tilting .track.steer { opacity: 0.4; transform: translate(-50%, -50%) scale(0.7); }
       #touch.tilting .handbrake { left: 31%; }
@@ -147,7 +147,7 @@
       #gpu-notice ol { padding-left: 20px; }
       #gpu-notice > div { display: flex; gap: 8px; margin-top: 10px; }
       #gpu-notice button { padding: 6px 14px; font: inherit; font-weight: 800; color: var(--text); border: none; background: #ffffff26; transform: var(--skew); cursor: pointer; }
-      #gpu-notice button:first-child { color: #111; background: var(--pick); }
+      #gpu-notice button:first-child { color: var(--on-pick); background: var(--pick); }
       /* Notices (toast.ts) in a column from the top right corner, above #menu. The oldest is in the corner and new ones come in below it. */
       #toasts { position: fixed; top: 12px; right: 12px; z-index: 2001; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
       .toast { pointer-events: auto; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 10px 12px; width: min(380px, calc(calc(100 * var(--uvw)) - 24px)); box-sizing: border-box; padding: 12px 12px 12px 16px; font-size: var(--fs-s); font-weight: 700; line-height: 1.5; color: var(--text); background: var(--card); border-left: 4px solid var(--pick); animation: toast-in 0.3s ease-out backwards; transition: translate 0.2s ease-in, opacity 0.2s ease-in; }
@@ -158,7 +158,7 @@
       .toast .close { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--text); background: none; opacity: 0.7; }
       .toast .close:hover { opacity: 1; }
       .toast .close svg { width: 18px; height: 18px; }
-      .toast .act { justify-self: start; padding: 4px 16px; font-weight: 800; color: #111; background: var(--pick); transform: var(--skew); }
+      .toast .act { justify-self: start; padding: 4px 16px; font-weight: 800; color: var(--on-pick); background: var(--pick); transform: var(--skew); }
       @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } }
       #garage-lights { position: fixed; left: 12px; top: 12px; z-index: 2001; display: flex; gap: 2px; padding: 4px; border-radius: 22px; background: #000000d9; }
       /* The comparison's panels cover the car and reach under the buttons; a stage's card and the tyres before it (tyreMenu.ts) are about the stage, not the room behind them. */
@@ -175,10 +175,10 @@
          Firefox only reads the standard properties; Chromium ignores ::-webkit-scrollbar once they are set, so they stay Firefox-only. */
       ::-webkit-scrollbar { width: 10px; height: 10px; }
       ::-webkit-scrollbar-track { background: #00000059; border-radius: 5px; }
-      ::-webkit-scrollbar-thumb { background: #f2c230; border: 2px solid transparent; border-radius: 5px; background-clip: padding-box; }
+      ::-webkit-scrollbar-thumb { background: var(--pick); border: 2px solid transparent; border-radius: 5px; background-clip: padding-box; }
       ::-webkit-scrollbar-thumb:hover { background-color: #ffd84d; }
       ::-webkit-scrollbar-corner { background: transparent; }
-      @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #f2c230 #00000059; } }
+      @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--pick) #00000059; } }
       /* The padding leaves room for the slanted buttons' corners. */
       #menu .panel { box-sizing: border-box; min-width: 320px; max-width: min(560px, calc(calc(100 * var(--uvw)) - 32px)); padding: 4px 8px; color: var(--text); }
       #menu h1 { margin: 0; font-size: var(--fs-xxl); font-weight: 900; font-style: italic; letter-spacing: 0.04em; color: var(--text); -webkit-text-stroke: 7px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
@@ -196,7 +196,7 @@
       #menu .subtitle { margin-top: 2px; font-size: var(--fs-s); font-weight: 700; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       /* The wallet (career/menus.ts cash): a slanted plate with a yellow label, a gold coin and the amount. */
       #menu .cash { display: inline-flex; align-items: stretch; margin: 4px 6px 2px 2px; vertical-align: middle; background: var(--card); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; box-shadow: 0 2px 6px #0006; }
-      #menu .cash small { display: flex; align-items: center; padding: 0 8px; font: 800 var(--fs-xs)/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: #111; background: var(--pick); }
+      #menu .cash small { display: flex; align-items: center; padding: 0 8px; font: 800 var(--fs-xs)/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--on-pick); background: var(--pick); }
       #menu .cash b { display: flex; align-items: center; gap: 7px; padding: 3px 12px 3px 9px; font: italic 700 var(--fs-l)/1.1 var(--display); font-variant-numeric: tabular-nums; color: var(--text); transition: color 0.3s; }
       #menu .subtitle.counting .cash b { color: var(--pick); }
       #menu .cash .coin { width: 15px; height: 15px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff6b0, #f2c200 55%, #a87b00); box-shadow: inset 0 0 0 1.5px #a87b00, inset 0 0 0 3px #f2c20088; transform: skewX(10deg); }
@@ -209,7 +209,7 @@
       #menu button { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font: inherit; font-size: var(--fs-m); font-weight: 800; text-align: left; padding: 10px 14px; border: none; border-radius: 0; background: var(--card); color: var(--text); cursor: pointer; transform: var(--skew); }
       /* The text stands upright in the slanted button. */
       #menu button > * { transform: skewX(10deg); }
-      #menu button.selected { background: var(--pick); color: #111; }
+      #menu button.selected { background: var(--pick); color: var(--on-pick); }
       /* Focus follows the highlight (showMenu), which already shows where it is. */
       #menu :is(.items, .tabs) > button:focus-visible { outline: none; }
       /* In a list of pictures the way back sits at the right end of the heading's line (showMenu's .title-row), so it is there without scrolling. */
@@ -244,7 +244,7 @@
       /* Square and slanted like the buttons (the row's own text stands upright, see above). */
       #menu button.flipped .choices b { padding: 2px 14px; border: 2px solid #fff6; font-weight: 700; white-space: nowrap; transform: var(--skew); }
       #menu button.flipped .choices b > span { display: inline-block; transform: skewX(10deg); }
-      #menu button.flipped .choices b.on { background: var(--pick); color: #111; border-color: var(--pick); }
+      #menu button.flipped .choices b.on { background: var(--pick); color: var(--on-pick); border-color: var(--pick); }
       /* Tall picture buttons stick out further at the slanted corners (tan 10° of half the height); room so the panel's scrolling doesn't cut them. */
       #menu .panel:has(button.pic) { padding-inline: 24px; }
       /* A dark frame round the picture and the text, so the picture stands out from a bright scene. */
@@ -253,7 +253,7 @@
       #menu button.pic .thumb { flex: none; width: 48%; align-self: stretch; min-height: 120px; position: relative; overflow: hidden; transform: none; }
       #menu button.pic .thumb::before { content: ''; position: absolute; inset: 0 -30px; background: var(--img) center / cover; transform: skewX(10deg); }
       /* Ny on what was just unlocked: on a championship's picture, where it leans with the row as the thumb does, and after a car's name at the dealer. */
-      #menu .badge { padding: 1px 10px; font-size: var(--fs-xs); font-style: normal; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #111; background: var(--pick); border: 2px solid #000; }
+      #menu .badge { padding: 1px 10px; font-size: var(--fs-xs); font-style: normal; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--on-pick); background: var(--pick); border: 2px solid #000; }
       #menu button.pic .thumb .badge { position: absolute; left: 10px; top: 8px; }
       #menu .car-nav .badge { display: inline-block; margin-left: 10px; vertical-align: middle; transform: var(--skew); }
       #menu button.pic .note { margin-top: 6px; font-size: var(--fs-s); line-height: 1.6; }
@@ -301,7 +301,7 @@
       .class-chips { display: flex; gap: 8px; flex-wrap: wrap; }
       .class-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; font-size: var(--fs-s); font-weight: 800; background: #fff2; transform: var(--skew); }
       .class-chip.open { background: #fff3; }
-      .class-chip.won { background: var(--pick); color: #111; }
+      .class-chip.won { background: var(--pick); color: var(--on-pick); }
       .class-chip.locked { opacity: 0.45; }
       .class-chip svg { width: 1em; height: 1em; flex: none; }
       #menu.side.hero .hero-info .note .body { margin-top: 12px; -webkit-text-stroke: 0; text-shadow: none; font-weight: 600; line-height: normal; }
@@ -347,7 +347,7 @@
       /* The car picker's heading: title, wallet, then the name with its price between the arrows. */
       #menu.side.hero .panel:has(:is(.car-cash, .car-title)) .items { flex-direction: column; align-items: flex-start; overflow: visible; mask-image: none; }
       #menu h1 .car-cash { display: block; margin: 4px 0 6px; }
-      #menu h1 .car-title > .chip { margin: 0 6px; padding: 1px 10px; font-size: var(--fs-m); line-height: 1.4; color: #111; background: var(--pick); }
+      #menu h1 .car-title > .chip { margin: 0 6px; padding: 1px 10px; font-size: var(--fs-m); line-height: 1.4; color: var(--on-pick); background: var(--pick); }
       #menu.side.hero .panel > .body:has(.car-specs) { max-width: min(460px, calc(36 * var(--uvw))); align-self: flex-end; }
       /* The specs card is out of the column, so the buttons keep the panel's bottom and the card grows down to the screen's edge before it scrolls.
          It starts where it did in the flow: under the subtitle. */
@@ -481,7 +481,7 @@
       #menu .keybinds button.small { display: inline-flex; font-size: var(--fs-xs); font-weight: 600; padding: 4px 12px; border: 1px solid #fff4; background: #ffffff10; color: var(--text); }
       #menu .keybinds button.small + button.small { margin-left: 6px; }
       #menu .keybinds button.small:hover:not(:disabled), #menu .keybinds button.small:focus-visible { background: #ffffff26; outline: none; border-color: var(--pick); }
-      #menu .keybinds button.small.primary { background: var(--pick); border-color: var(--pick); color: #111; }
+      #menu .keybinds button.small.primary { background: var(--pick); border-color: var(--pick); color: var(--on-pick); }
       #menu .keybinds button.small.primary:hover:not(:disabled) { background: #ffd34d; }
       #menu .keybinds button.small:disabled { opacity: 0.4; cursor: default; }
       #menu .kbd-input { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 30px; box-sizing: border-box; padding: 4px 8px; border: 1px solid #fff4; border-radius: 4px; background: #ffffff0d; cursor: text; outline: none; }
@@ -524,7 +524,7 @@
       #menu .car-nav small { font-size: var(--fs-xs); opacity: 0.6; }
       #menu .car-extra { margin: -2px 0 10px; font: 600 var(--fs-s)/1.3 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-secondary); text-align: center; }
       #menu .car-nav span { display: inline-block; padding: 2px 14px; background: #ffffff1f; transform: var(--skew); cursor: pointer; user-select: none; }
-      #menu .car-nav span:hover { color: #111; background: var(--pick); }
+      #menu .car-nav span:hover { color: var(--on-pick); background: var(--pick); }
       /* An arrow kept only for its room, and a name on one line, so compared panels' rows line up. */
       #menu .car-nav span.off { visibility: hidden; }
       #menu:is(.pair, .hero) .car-nav b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -562,7 +562,7 @@
       #menu .missing .stars { opacity: .25; filter: grayscale(1); }
       /* A car's level in the garage, and the achievements: a skewed plaque, and a bar towards the next goal. */
       #menu .plaque { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; margin: 0 0 10px; font: 600 var(--fs-s)/1.3 var(--display); letter-spacing: 0.02em; }
-      #menu .level { display: inline-block; padding: 1px 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #111; background: var(--pick); transform: var(--skew); white-space: nowrap; }
+      #menu .level { display: inline-block; padding: 1px 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-pick); background: var(--pick); transform: var(--skew); white-space: nowrap; }
       #menu .level.max { background: linear-gradient(135deg, #fff6b0, #f2c200 45%, #a87b00); box-shadow: 0 0 8px #f2c23088; }
       #menu .meter { display: inline-block; width: 110px; height: 6px; margin-right: 6px; vertical-align: middle; background: #ffffff26; overflow: hidden; transform: var(--skew); }
       #menu .meter i { display: block; height: 100%; background: var(--pick); }
@@ -589,7 +589,7 @@
       /* The stage view (stageMenu.ts, boardMenu.ts): a condensed display face for labels, values and times; small
          upper-case labels over large values; slanted yellow chips; yellow for what is yours. */
       #menu { --display: 'Barlow Condensed', system-ui, sans-serif; }
-      #menu .chip { display: inline-block; padding: 1px 10px; font: 800 var(--fs-s)/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #111; background: var(--pick); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; white-space: nowrap; }
+      #menu .chip { display: inline-block; padding: 1px 10px; font: 800 var(--fs-s)/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-pick); background: var(--pick); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; white-space: nowrap; }
       #menu h1 small.rally .chip { margin-left: 14px; font-size: var(--fs-m); vertical-align: 3px; }
       #menu .body:has(> :is(.facts, .car-nav, .more, .placing, .result, #party-lobby)) { border-top: 3px solid var(--pick); }
       #menu .note-line { margin-top: 8px; font-size: var(--fs-s); color: var(--text); }
@@ -657,7 +657,7 @@
       /* Each item under a thin line, its date as a slanted yellow chip. */
       #menu .news p { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid #ffffff14; }
       #menu .news h2 + p { margin-top: 0; padding-top: 0; border-top: 0; }
-      #menu .news small { display: table; margin-bottom: 5px; padding: 1px 8px; font: 800 var(--fs-xs)/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #111; background: var(--pick); transform: var(--skew); }
+      #menu .news small { display: table; margin-bottom: 5px; padding: 1px 8px; font: 800 var(--fs-xs)/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--on-pick); background: var(--pick); transform: var(--skew); }
       /* Too narrow for it beside the menu. */
       @media (max-width: 1099px) { #menu .news { display: none; } }
       #menu .corner { position: fixed; right: 12px; bottom: 8px; font-size: var(--fs-xs); color: var(--text); opacity: 0.6; text-shadow: 0 0 3px #000; }
@@ -685,7 +685,7 @@
       #menu .lock { width: 0.9em; height: 0.9em; margin-left: 8px; vertical-align: -0.1em; }
       /* The option in use (MenuItem.chosen): a yellow check before its label, dark on the highlighted row. */
       #menu .check { width: 0.9em; height: 0.9em; margin-right: 8px; vertical-align: -0.1em; color: var(--pick); }
-      #menu button.selected .check { color: #111; }
+      #menu button.selected .check { color: var(--on-pick); }
       #menu button .note { display: block; margin-top: 2px; font-size: var(--fs-xs); opacity: 0.7; }
       /* A locked row's text is already secondary: its note and value fade no further, or they drop below 4.5:1. */
       #menu button.locked :is(.note, small) { opacity: 1; }
@@ -693,7 +693,7 @@
       #menu button small:has(.seg, .cyc) { opacity: 1; }
       #menu .seg { display: inline-flex; gap: 2px; }
       #menu .seg b, #menu .cyc { display: inline-block; padding: 1px 9px; font-weight: 700; background: #ffffff1f; transform: var(--skew); }
-      #menu .seg b.on { color: #111; background: var(--pick); }
+      #menu .seg b.on { color: var(--on-pick); background: var(--pick); }
       #menu button.selected .seg b, #menu button.selected .cyc { background: #0000001f; }
       #menu button.selected .seg b.on { color: var(--pick); background: #111; }
       #menu .cyc { display: inline-flex; align-items: baseline; gap: 8px; padding-inline: 4px; white-space: nowrap; }
