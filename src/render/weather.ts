@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cos, cross, floor, Fn, instancedBufferAttribute, materialColor, positionGeometry, sin, uniform, vec3 } from 'three/tsl';
+import { abs, cameraProjectionMatrix, cos, cross, floor, Fn, fract, instancedBufferAttribute, length, materialColor, max, mix, normalize, positionGeometry, screenSize, sin, smoothstep, uniform, varying, vec3, vec4 } from 'three/tsl';
 import type { FogLayer, Weather } from '../physics/weather';
 import { lite } from '../quality';
 import { cloudiness, fogLayerFar, fogLayerNear, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, sunwardAmount } from './lighting';
@@ -73,8 +73,6 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
   hemi.intensity *= look.hemi;
 }
 
-const BOX = 36;
-const HALF_H = 12;
 const UP = new THREE.Vector3(0, 1, 0);
 /** The snowflakes' sideways drift repeats after this many seconds (both its periods, 20π/9 and 20π/7, divide it). */
 const DRIFT_PERIOD = 20 * Math.PI;
@@ -86,16 +84,28 @@ function glitter() {
   return mat;
 }
 
+const SNOW_BOX = new THREE.Vector3(36, 24, 36);
 /**
- * What falls: how many, the drop's speed down (m/s), how much it stretches per m/s the camera moves (0: it is already
- * a streak), whether it drifts sideways, and its look. Glitter is the snow grains in the air of a dry winter night, too
- * small to show outside the headlights. Snowfall in the dark is lit the same way, so only the lamps show it.
+ * What falls: how many in a box of what size (m) around the camera, the drop's velocity (m/s), how much it stretches
+ * per m/s the camera moves (0: it is already a streak), whether it drifts sideways, and its look. Rain is a square that
+ * the shader draws out to a thin streak facing the camera, a little aslant in the wind. Glitter is the snow grains in
+ * the air of a dry winter night, too small to show outside the headlights. Snowfall in the dark is lit the same way, so
+ * only the lamps show it.
  */
 const FALLING = {
-  rain: { count: 2600, fall: 11, stretch: 0, drift: false, geo: () => new THREE.BoxGeometry(0.015, 0.55, 0.015), mat: () => new THREE.MeshBasicNodeMaterial({ color: 0xaab6c4, transparent: true, opacity: 0.55 }) },
-  snowfall: { count: 3200, fall: 1.3, stretch: 0.05, drift: true, geo: () => new THREE.IcosahedronGeometry(0.05, 0), mat: () => new THREE.MeshBasicNodeMaterial({ color: 0xffffff }) },
-  glitter: { count: 3200, fall: 0.3, stretch: 1, drift: true, geo: () => new THREE.OctahedronGeometry(0.01, 0), mat: glitter },
+  rain: { count: 16000, box: new THREE.Vector3(32, 16, 32), vel: new THREE.Vector3(1.5, -10, 0.8), stretch: 0, drift: false, geo: () => new THREE.PlaneGeometry(2, 2), mat: () => new THREE.MeshBasicNodeMaterial({ color: 0xaab6c4, transparent: true, depthWrite: false, side: THREE.DoubleSide }) },
+  snowfall: { count: 3200, box: SNOW_BOX, vel: new THREE.Vector3(0, -1.3, 0), stretch: 0.05, drift: true, geo: () => new THREE.IcosahedronGeometry(0.05, 0), mat: () => new THREE.MeshBasicNodeMaterial({ color: 0xffffff }) },
+  glitter: { count: 3200, box: SNOW_BOX, vel: new THREE.Vector3(0, -0.3, 0), stretch: 1, drift: true, geo: () => new THREE.OctahedronGeometry(0.01, 0), mat: glitter },
 };
+/** A raindrop is drawn as long as it falls in this many seconds, by its size: 12–22 cm standing still, longer at speed. */
+const EXPOSURE = [0.0058, 0.0111];
+/** Half a raindrop's width by its size (m), and at least this many pixels, so a far one thins out instead of flickering. */
+const HALF_WIDTH = [0.002, 0.0043];
+const HALF_PIXELS = 0.87;
+/** No rain nearer the camera than this (m, fading in): a drop there is a bar across the picture. */
+const NEAREST = [1, 2.4];
+/** How much a small and a large raindrop cover at their middle. */
+const COVER = [0.21, 0.47];
 
 /**
  * Rain, snowfall or glitter in a box around the camera; drops that fall out of the box start over at the top. Where each
@@ -108,8 +118,10 @@ export class Precipitation {
   private camera = uniform(new THREE.Vector3());
   /** Seconds of falling, wrapped to DRIFT_PERIOD so the drift's sines keep their precision on a long stage. */
   private clock = uniform(0);
-  /** How far the drops have fallen, wrapped to the box's height for the same reason. */
-  private fallen = uniform(0);
+  /** How far the drops have moved, wrapped to the box's size for the same reason. */
+  private moved = uniform(new THREE.Vector3());
+  /** The drops' velocity as the moving camera sees it: a raindrop's streak lies along it. */
+  private seen = uniform(new THREE.Vector3());
   /** Turns every drop's up to its velocity as the moving camera sees it (a quaternion). */
   private turn = uniform(new THREE.Vector4(0, 0, 0, 1));
   /** How much longer than round a drop is drawn. */
@@ -121,14 +133,15 @@ export class Precipitation {
 
   /** `dark`: night with the headlights on, where snowfall shows only where a lamp lights it. */
   constructor(private kind: keyof typeof FALLING, dark = false) {
-    const { geo, mat, drift } = FALLING[kind];
+    const { geo, mat, drift, box, vel } = FALLING[kind];
+    this.seen.value.copy(vel);
     const count = FALLING[kind].count / (lite ? 2 : 1);
     // Where each drop starts (anywhere in a box) and the phase of its drift.
     const seeds = new Float32Array(count * 4);
     for (let i = 0; i < count; i++) {
-      seeds[i * 4] = (Math.random() - 0.5) * BOX;
-      seeds[i * 4 + 1] = (Math.random() - 0.5) * 2 * HALF_H;
-      seeds[i * 4 + 2] = (Math.random() - 0.5) * BOX;
+      seeds[i * 4] = (Math.random() - 0.5) * box.x;
+      seeds[i * 4 + 1] = (Math.random() - 0.5) * box.y;
+      seeds[i * 4 + 2] = (Math.random() - 0.5) * box.z;
       seeds[i * 4 + 3] = Math.random() * Math.PI * 2;
     }
     const seed = instancedBufferAttribute<'vec4'>(new THREE.InstancedBufferAttribute(seeds, 4), 'vec4');
@@ -138,15 +151,29 @@ export class Precipitation {
       ? vec3(cos(this.clock.mul(0.9).add(phase)).mul(-0.4 / 0.9), 0, sin(this.clock.mul(0.7).add(phase)).mul(0.4 / 0.7))
       : vec3(0, 0, 0);
     // Relative to the camera, wrapped around the box that follows it.
-    const size = vec3(BOX, 2 * HALF_H, BOX);
-    const rel = seed.xyz.add(sideways).sub(vec3(0, this.fallen, 0)).sub(this.camera);
+    const size = vec3(box.x, box.y, box.z);
+    const rel = seed.xyz.add(sideways).add(this.moved).sub(this.camera);
     const wrapped = rel.sub(size.mul(floor(rel.div(size).add(0.5))));
-    // The drop's own shape, stretched and turned (v + 2 q × (q × v + w v)).
-    const local = positionGeometry.mul(vec3(1, this.stretch, 1));
-    const axis = this.turn.xyz;
-    const turned = local.add(cross(axis, cross(axis, local).add(local.mul(this.turn.w))).mul(2));
     const material = kind === 'snowfall' && dark ? glitter() : mat();
-    material.positionNode = this.camera.add(wrapped).add(turned);
+    if (kind === 'rain') {
+      // As a camera's exposure draws a drop: a streak along its way across the picture, thin and soft, its ends pointed.
+      const big = fract(phase.mul(7.3));
+      const far = length(wrapped);
+      // A pixel's size at the drop: the projection's vertical scale is one over the tangent of half the angle of view.
+      const pixel = far.mul(2).div(cameraProjectionMatrix.mul(vec4(0, 1, 0, 0)).y.mul(screenSize.y));
+      const along = this.seen.mul(mix(EXPOSURE[0]!, EXPOSURE[1]!, big)).mul(positionGeometry.y);
+      const across = normalize(cross(this.seen, wrapped)).mul(max(mix(HALF_WIDTH[0]!, HALF_WIDTH[1]!, big), pixel.mul(HALF_PIXELS))).mul(positionGeometry.x);
+      material.positionNode = this.camera.add(wrapped).add(along).add(across);
+      // It fades out before the box's walls, where the drops wrap round.
+      const cover = smoothstep(box.x / 4, box.x / 2, far).oneMinus().mul(smoothstep(NEAREST[0]!, NEAREST[1]!, far)).mul(mix(COVER[0]!, COVER[1]!, big));
+      material.opacityNode = varying(cover).mul(abs(positionGeometry.x).oneMinus()).mul(positionGeometry.y.mul(positionGeometry.y).oneMinus());
+    } else {
+      // The flake's own shape, stretched and turned (v + 2 q × (q × v + w v)).
+      const local = positionGeometry.mul(vec3(1, this.stretch, 1));
+      const axis = this.turn.xyz;
+      const turned = local.add(cross(axis, cross(axis, local).add(local.mul(this.turn.w))).mul(2));
+      material.positionNode = this.camera.add(wrapped).add(turned);
+    }
     // A streak of its own motion already: the speed blur leaves it as it is.
     material.colorNode = Fn(() => {
       ownStreak.assign(1);
@@ -158,7 +185,7 @@ export class Precipitation {
   }
 
   update(dt: number, camera: THREE.Vector3) {
-    const { fall, stretch } = FALLING[this.kind];
+    const { vel, stretch, box } = FALLING[this.kind];
     // Streaks lie along the particle's velocity as the moving camera sees it.
     if (dt > 0) {
       this.dir.subVectors(camera, this.last ?? camera).divideScalar(dt);
@@ -166,14 +193,16 @@ export class Precipitation {
       if (this.dir.length() > 100) this.dir.set(0, 0, 0);
       // Flakes are round when the camera stands still and stretch with its speed, to about half a raindrop's length.
       this.stretch.value = 1 + this.dir.length() * stretch;
-      this.dir.y += fall;
+      this.dir.sub(vel);
+      this.seen.value.copy(this.dir);
       this.q.setFromUnitVectors(UP, this.dir.normalize());
       this.turn.value.set(this.q.x, this.q.y, this.q.z, this.q.w);
       (this.last ??= new THREE.Vector3()).copy(camera);
     }
     this.time = (this.time + dt) % DRIFT_PERIOD;
     this.clock.value = this.time;
-    this.fallen.value = (this.fallen.value + fall * dt) % (2 * HALF_H);
+    const m = this.moved.value;
+    m.set((m.x + vel.x * dt) % box.x, (m.y + vel.y * dt) % box.y, (m.z + vel.z * dt) % box.z);
     this.camera.value.copy(camera);
   }
 }
