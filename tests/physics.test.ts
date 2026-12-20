@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { Car, KEY_SPIN_LIMIT, LAMP_BROKEN } from '../src/physics/car';
+import { Car, GLASS_BROKEN, KEY_SPIN_LIMIT, LAMP_BROKEN } from '../src/physics/car';
 import { arashiTurbo, CARS, corbeauGt, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, kaze18r, henryTurbo4x4, nami16, type CarParams } from '../src/physics/params';
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { applyUpgrades, tierOf, UPGRADES } from '../src/career/career';
@@ -871,6 +871,7 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   });
   check('crash: the wall stops the car', car.pos.z < 261 && car.speed < 3, `z=${car.pos.z.toFixed(2)} speed ${car.speed.toFixed(2)}`);
   check('crash: damage registered', car.damage.front > 0.1 && events > 3, `front damage ${car.damage.front.toFixed(2)}, ${events} contact events, largest ${maxJ.toFixed(0)} Ns`);
+  check('crash: the windscreen breaks, the rear window stays', car.glass[0]! >= GLASS_BROKEN && car.glass[1] === 0, car.glass.map((g) => g.toFixed(2)).join('/'));
   check('crash: power reduced', car.drivetrain.powerFactor < 1, `power factor ${car.drivetrain.powerFactor.toFixed(2)}`);
   // Protection (career parts): a sump guard halves what a ground hit does, reinforced rims what any hit does to a wheel.
   const struck = (protection?: { ground?: number; wheels?: number }) => {
@@ -1515,6 +1516,26 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('headlights break', ok, `nudge ${light.map((l) => l.toFixed(2)).join('/')}, hit ${car.lamps.map((l) => l.toFixed(2)).join('/')}`);
   car.reset(0, 0, 0, 0);
   check('headlights are repaired on restart', car.lamps.every((l) => l === 0), car.lamps.join('/'));
+}
+
+// 16-glass. Windows: a bump leaves them whole, a 20 m/s wall hit cracks the screen and breaks it, a hard side hit
+// breaks that side window only, and a restart repairs them.
+{
+  const car = makeCar(new FlatWorld('gravel'), 'gravel');
+  const m = car.params.mass;
+  const b = car.params.body;
+  car.registerDamage(new Vector3(0.6, 0, b.halfZ), m * 0.8, 'object');
+  car.registerDamage(new Vector3(0.9, 0.5, 0), m * 5, 'ground');
+  check('glass: bumps and ground hits leave it whole', car.glass.every((g) => g === 0), car.glass.join('/'));
+  for (let i = 0; i < 2; i++) car.registerDamage(new Vector3(0.3, 0.2, b.halfZ), m * 3, 'object');
+  const nose = car.glass[0]!;
+  for (let i = 0; i < 2; i++) car.registerDamage(new Vector3(0.3, 0.2, b.halfZ), m * 3, 'object');
+  check('glass: the screen cracks, then breaks', nose > 0 && nose < GLASS_BROKEN && car.glass[0]! >= GLASS_BROKEN && car.glass[1] === 0, `${nose.toFixed(2)} → ${car.glass[0]!.toFixed(2)}`);
+  car.reset(0, 0, 0, 0);
+  car.registerDamage(new Vector3(b.halfX, 0.5, b.centerZ ?? 0), m * 5, 'object');
+  check('glass: a side hit breaks that side only', car.glass[2]! >= GLASS_BROKEN && car.glass[3] === 0 && car.glass[0] === 0, car.glass.map((g) => g.toFixed(2)).join('/'));
+  car.reset(0, 0, 0, 0);
+  check('glass is repaired on restart', car.glass.every((g) => g === 0), car.glass.join('/'));
 }
 
 // 16a. Kickdown: flooring the throttle at low rpm shifts down, but not while the throttle has been held floored since the upshift.

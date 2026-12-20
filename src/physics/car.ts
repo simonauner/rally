@@ -178,6 +178,13 @@ const _qInv = new Quaternion();
 
 /** From this damage level a headlight is fully out. */
 export const LAMP_BROKEN = 0.5;
+/** From this glass damage a window is smashed (before it, cracked). */
+export const GLASS_BROKEN = 0.5;
+/** A hit slower than this (m/s taken out of the car in one step) never reaches the glass; a bump does not crack a window. */
+const GLASS_FLOOR = 1;
+/** The speed taken out of the car above GLASS_FLOOR that smashes a side window and (with the scuttle's help) a screen. */
+const GLASS_SIDE = 6;
+const GLASS_SCREEN = 10;
 
 export class Car {
   pos = new Vector3(0, 1, 0);
@@ -191,6 +198,8 @@ export class Car {
   damage: DamageState = { front: 0, rear: 0, left: 0, right: 0, roof: 0 };
   /** Headlight damage [left, right], 0..1. From LAMP_BROKEN the lamp is fully out. */
   lamps = [0, 0];
+  /** Window damage [front screen, rear screen, left side, right side], 0..1. From GLASS_BROKEN the pane is smashed. */
+  glass = [0, 0, 0, 0];
   /** The wing has come off (the drawn car knows which parts have): no downforce from it then. */
   wingLost = false;
   damageEvents: DamageEvent[] = [];
@@ -269,6 +278,7 @@ export class Car {
       for (const w of this.wheels) w.damage = 0;
       this.drivetrain.powerFactor = 1;
       this.lamps = [0, 0];
+      this.glass = [0, 0, 0, 0];
     }
     this.updateWheelGeometry();
   }
@@ -328,6 +338,17 @@ export class Car {
       const side = local.x > 0 ? 0 : 1;
       this.lamps[side] = Math.min(1, this.lamps[side]! + scale * 3);
       this.lamps[1 - side] = Math.min(1, this.lamps[1 - side]! + scale * 0.8);
+    }
+    // Glass: only hard hits above the beltline reach it (a rear-end or nose hit through the scuttle and deck, a side hit
+    // straight in; low on the door the sill passes some on). Ground hits and the roof leave it alone.
+    if (kind === 'object') {
+      const end = Math.abs(lz) > b.halfZ * 0.6;
+      const reach = (impulse / this.params.mass - GLASS_FLOOR) / (end ? GLASS_SCREEN : GLASS_SIDE);
+      const pane = end ? (lz > 0 ? 0 : 1) : local.y > b.topY * 0.8 ? -1 : local.x > 0 ? 2 : 3;
+      if (pane >= 0 && reach > 0) {
+        const transfer = end ? 0.87 : local.y > b.topY * 0.4 ? 1 : 0.4;
+        this.glass[pane] = Math.min(1, this.glass[pane]! + reach * transfer);
+      }
     }
     if (engine) this.drivetrain.powerFactor = Math.max(0.6, this.drivetrain.powerFactor - 0.4 * (d.front - front0));
   }
