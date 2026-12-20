@@ -47,6 +47,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, box, built, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, turned)
+import cast_lamp  # noqa: E402
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -618,9 +619,9 @@ made += panel(bare, seams, 'body_grille', 'paint', NOSE_VIEW,
 made += panel(Flat(bare, NOSE_VIEW, 0.14), seams, 'body_grille', 'black', NOSE_VIEW,
               ['grille_edge', [(0.0, -0.07), (0.0, 0.045)]], mirror=True, order=1, rolled=False, joins=False,
               limit=40)
-# The headlamp's lens, which is lit, and the lens of the lamp on the corner beside it, each as the source has it in
-# its hole. The corner lamp is amber, as on the car in the photographs.
-made += panel(bare, seams, 'headlight', 'lamp', NOSE_VIEW, ['headlamp'], pair=True, rolled=False, joins=False,
+# The headlamp's lens, which is clear ('lens': the game draws it as its cover, over what is laid inside the lamp,
+# further down), and the lens of the lamp on the corner beside it, each as the source has it in its hole. The corner lamp is amber, as on the car in the photographs.
+made += panel(bare, seams, 'headlight', 'lens', NOSE_VIEW, ['headlamp'], pair=True, rolled=False, joins=False,
               without=['lamp_wiper'], limit=80)
 made += panel(bare, seams, 'blinker', 'amber', NOSE_VIEW, ['corner_lamp'], pair=True, rolled=False, joins=False,
               limit=60)
@@ -633,8 +634,8 @@ made += panel(Even(bare), seams, 'body_bumper_front', 'paint', FRONT_BUMPER_VIEW
                [(0.0, -0.395), (0.0, -0.45)]], mirror=True, without=['tow_eye'], openings=[['fog']], sunk=0.03,
               tolerance=0.0025,
               joins=False, limit=1300, picture=picture('bumper_front'))
-# The fog lamps: each lens as the source has it, in its hole.
-made += panel(bare, seams, 'foglight', 'lamp', FRONT_BUMPER_VIEW, ['fog'], pair=True, rolled=False, order=2,
+# The fog lamps: each lens as the source has it, in its hole, clear like the headlamp's.
+made += panel(bare, seams, 'foglight', 'lens', FRONT_BUMPER_VIEW, ['fog'], pair=True, rolled=False, order=2,
               joins=False, limit=60)
 # The rear bumper's face, unrolled round its corner: its left half, from the brink of its top down to where it
 # curls in under the car, from the car's middle round to the arch. Painted.
@@ -987,6 +988,42 @@ shelf('body_bumper_rear', 'black', 'rear_bumper_low', -1.90, 0.80, REAR_BUMPER_V
 cap('body_bumper_front', 'bumper_end', FRONT_BUMPER_VIEW, -1)
 cap('body_bumper_rear', 'rear_bumper_end', REAR_BUMPER_VIEW, 1)
 
+# What is inside the headlamps and the fog lamps (blender/cast_lamp.py): a black housing, a bezel with a chrome ring, a
+# reflector bowl that lights with the lamp and a shield on the bulb, on a plane fitted to the left lens's points and on
+# the edge of its faces; the rim stands just behind its farthest-back point. `shift` moves the bulb along the lens, in
+# its half lengths, outwards when positive. The right lamp is the left's mirror image.
+def fit_lamp(name, deep, shift):
+    lamp = bpy.data.objects[name]
+    glass = [tuple(p.vertices) for p in lamp.data.polygons if p.material_index == lamp.data.materials.find('lens')]
+    lamp_points = np.array([lamp.matrix_world @ v.co for v in lamp.data.vertices])
+    points = lamp_points[sorted({i for f in glass for i in f})]
+    mid = points.mean(axis=0)
+    aim = np.linalg.svd(points - mid)[2][2]
+    aim = aim if aim[1] < 0 else -aim  # the way the lens faces, forwards (Blender's -y)
+    behind = ((points - mid) @ aim).min() - 0.003
+    line = lamp_points[cast_lamp.edge(glass)]
+    mid = cast_lamp.middle(line, mid, aim, (0, 0, 1))
+    shape = cast_lamp.outline(line, mid, aim, (0, 0, 1))
+    half = np.ptp(shape, axis=0) / 2
+    right = np.cross((0, 0, 1), aim)
+    right /= np.linalg.norm(right)
+    bulb = 0.3 * half.min()
+    glow = cast_lamp.together(
+        cast_lamp.unit(mid, aim, (0, 0, 1), None, [(1.0, behind, 'black'), (1.0, behind - 0.06, 'black'), (0.0, behind - 0.06, 'black')],
+                       outline=shape),
+        cast_lamp.unit(mid, aim, (0, 0, 1), None,
+                       [(1.0, behind, 'black'), (0.95, behind, 'chrome'), (0.90, behind, 'dark'), (0.88, behind - 0.010, 'lamp'),
+                        (0.5, behind - deep + 0.006, 'lamp'), (0.0, behind - deep, 'lamp')], outline=shape),
+        cast_lamp.unit(mid + shift * half[0] * right, aim, (0, 0, 1), (bulb, bulb),
+                       [(1.0, behind - deep + 0.014, 'chrome'), (0.78, behind - deep + 0.008, 'lamp'),
+                        (0.0, behind - deep + 0.008, 'lamp')]),
+    )
+    put(name, None, *glow)
+    put(name[:-1] + 'R', None, glow[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in glow[1].items()})
+
+
+fit_lamp('headlight_L', 0.050, -0.4)
+fit_lamp('foglight_L', 0.035, 0.0)
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
                  [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
