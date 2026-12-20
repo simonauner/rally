@@ -1301,6 +1301,9 @@ async function browseLegs(def: ChampionshipDef) {
     title: titleHtml(),
     side: true,
     hero: true,
+    // The choices (here only Back) at the right of the stage's panel, as on the other pages about a stage.
+    carView: true,
+    backWithItems: true,
     heroImage: stageImage(def.legs[0]!),
     stepper: n > 1 ? { label: t("byter etapp", "changes stage"), step } : undefined,
     body: bodyHtml(),
