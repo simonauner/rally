@@ -50,15 +50,45 @@ const applyHudScale = () => document.documentElement.style.setProperty('--hud-sc
 applyHudScale();
 addEventListener('resize', applyHudScale);
 
-/** Green, yellow, orange, red: from whole to broken (or from cold to fading brakes). */
-const WEAR = ['var(--good)', 'var(--warn)', 'var(--caution)', 'var(--bad)'];
-const wear = (v: number) => WEAR[v < 0.05 ? 0 : v < 0.3 ? 1 : v < 0.6 ? 2 : 3]!;
-/** Warm is fine; yellow from 150 °C below the fade point, orange as they start to fade, red once a stop gets longer. */
-const brakeWear = (temp: number, fade: number) => WEAR[temp < fade - 150 ? 0 : temp < fade ? 1 : temp < fade + 100 ? 2 : 3]!;
+/**
+ * The body's own dark, yellow, orange, red striped white: from whole to broken (or from cold to fading brakes). Whatever is
+ * lit is damage, and the last step is striped, so the panel reads without telling red from green or seeing red as a colour
+ * at all (to some eyes it is as dark as the body).
+ */
+const WEAR = ['var(--whole)', 'var(--warn)', 'var(--caution)', 'url(#damage-broken)'];
+const wearLevel = (v: number) => (v < 0.05 ? 0 : v < 0.3 ? 1 : v < 0.6 ? 2 : 3);
+/** Warm is fine; yellow from 150 °C below the fade point, orange as they start to fade, striped once a stop gets longer. */
+const brakeLevel = (temp: number, fade: number) => (temp < fade - 150 ? 0 : temp < fade ? 1 : temp < fade + 100 ? 2 : 3);
+/** What the panel's label calls a part and each step of damage; nouns, so no part's gender bends them. */
+const PART_LABELS: Record<string, string> = {
+  engine: t('Motor', 'Engine'),
+  wheel0: t('Vänster framhjul', 'Front left wheel'),
+  wheel1: t('Höger framhjul', 'Front right wheel'),
+  wheel2: t('Vänster bakhjul', 'Rear left wheel'),
+  wheel3: t('Höger bakhjul', 'Rear right wheel'),
+  front: t('Fram', 'Front'),
+  rear: t('Bak', 'Rear'),
+  left: t('Vänster sida', 'Left side'),
+  right: t('Höger sida', 'Right side'),
+  roof: t('Tak', 'Roof'),
+  lamp0: t('Vänster strålkastare', 'Left headlight'),
+  lamp1: t('Höger strålkastare', 'Right headlight'),
+};
+/** How long a row of the panel's list stays, and how much longer for each row already up when it comes: time to read them all. */
+const LABEL_MS = 3000;
+const LABEL_MORE_MS = 1500;
+const WEAR_LABELS = t(['', 'lätt skada', 'skada', 'svår skada'], ['', 'light damage', 'damage', 'heavy damage']);
+/** Starts an element's CSS animation again, also in the middle of a run. */
+const replay = (el: Element, cls: string) => {
+  el.classList.remove(cls);
+  void el.getBoundingClientRect();
+  el.classList.add(cls);
+};
 
 /**
  * The car seen from above, front up, for the damage panel: bumpers, sides, roof, engine, headlights, wheels
- * and brake discs, each coloured by how worn it is. The parts carry data-part so update can recolour them.
+ * and brake discs, each coloured by how worn it is. The parts carry data-part so update can recolour them. Beside it
+ * the list that names what a hit just made worse.
  */
 function damageSvg(p: CarParams): string {
   const r = (part: string, x: number, y: number, w: number, h: number, rx = 2) =>
@@ -70,7 +100,8 @@ function damageSvg(p: CarParams): string {
       return r(`wheel${i}`, x, y, 8, 18, 2) + `<circle data-part="brake${i}" cx="${w.left ? 15 : 45}" cy="${y + 9}" r="3.5"/>`;
     })
     .join('');
-  return `<svg viewBox="0 0 60 112" width="60" height="112">
+  return `<div class="labels" role="status"></div><svg viewBox="0 0 60 112" width="60" height="112">
+    <defs><pattern id="damage-broken" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" style="fill: var(--bad)"/><rect width="1.4" height="4" style="fill: var(--text)"/></pattern></defs>
     <rect class="shell" x="10" y="6" width="40" height="100" rx="8"/>
     ${r('front', 10, 10, 40, 8)}${r('lamp0', 13, 6, 9, 4, 1.5)}${r('lamp1', 38, 6, 9, 4, 1.5)}
     ${r('engine', 20, 21, 20, 14)}
@@ -110,8 +141,8 @@ export class Hud {
   /** Where the gear lever's knob is drawn right now; slides towards the selected gear. */
   private lever: { x: number; y: number } | null = null;
   private trail: [number, number][] = [];
-  /** The damage panel's parts by name, rebuilt when the car changes. */
-  private parts: { params: CarParams; el: Record<string, SVGElement> } | null = null;
+  /** The damage panel's parts by name with the step of damage each one shows and the rows now naming them, rebuilt when the car changes. */
+  private parts: { params: CarParams; el: Record<string, SVGElement>; level: Record<string, number>; labels: Element; shown: Map<string, { row: HTMLElement; until: number }> } | null = null;
   private frame = 0;
   /** The actions left out of the help box this race: those used in earlier races. */
   private known = loadUsed();
@@ -201,30 +232,49 @@ export class Hud {
 
   private drawDamage(car: Car) {
     const p = car.params;
-    if (this.parts?.params !== p) {
+    // A new car is drawn as it stands: the damage it brings from the stage before is no news.
+    const fresh = this.parts?.params !== p;
+    if (fresh) {
       this.damage.innerHTML = damageSvg(p);
       const el: Record<string, SVGElement> = {};
       this.damage.querySelectorAll<SVGElement>('[data-part]').forEach((e) => (el[e.dataset.part!] = e));
-      this.parts = { params: p, el };
+      this.parts = { params: p, el, level: {}, labels: this.damage.querySelector('.labels')!, shown: new Map() };
     }
+    const { el, level, labels, shown } = this.parts!;
     const d = car.damage;
-    const fill: Record<string, string> = {
-      front: wear(d.front),
-      rear: wear(d.rear),
-      left: wear(d.left),
-      right: wear(d.right),
-      roof: wear(d.roof),
+    // What matters most to the driving first: one hit's rows come in this order.
+    const worn: Record<string, number> = {
       // The engine loses up to 40 % of its power with the front damage.
-      engine: wear((1 - car.drivetrain.powerFactor) / 0.4),
-      lamp0: wear(car.lamps[0]!),
-      lamp1: wear(car.lamps[1]!),
+      engine: (1 - car.drivetrain.powerFactor) / 0.4,
     };
-    car.wheels.forEach((w, i) => {
-      fill[`wheel${i}`] = wear(w.damage);
-      fill[`brake${i}`] = brakeWear(car.brakeTemp, p.brake.fadeTemp);
-    });
-    // A style rather than the fill attribute, which takes no var().
-    for (const [part, color] of Object.entries(fill)) this.parts.el[part]?.style.setProperty('fill', color);
+    car.wheels.forEach((w, i) => (worn[`wheel${i}`] = w.damage));
+    Object.assign(worn, { front: d.front, rear: d.rear, left: d.left, right: d.right, roof: d.roof, lamp0: car.lamps[0]!, lamp1: car.lamps[1]! });
+    const time = performance.now();
+    for (const [part, s] of shown) {
+      if (time < s.until) continue;
+      s.row.remove();
+      shown.delete(part);
+    }
+    for (const [part, v] of Object.entries(worn)) {
+      const step = wearLevel(v);
+      const was = level[part] ?? 0;
+      level[part] = step;
+      // A custom property rather than the fill attribute, which takes no var(); the blink returns to it.
+      el[part]?.style.setProperty('--c', WEAR[step]!);
+      if (fresh || step <= was || !el[part]) continue;
+      replay(el[part], 'hit');
+      // A part that gets worse while its row is up rewrites that row; any other gets a new one under those still showing.
+      const row = shown.get(part)?.row ?? labels.appendChild(document.createElement('div'));
+      row.textContent = `${PART_LABELS[part]}: ${WEAR_LABELS[step]}`;
+      // Read from the top, so each row stays longer than the one above it and they leave in that order.
+      const ms = LABEL_MS + (shown.size - (shown.has(part) ? 1 : 0)) * LABEL_MORE_MS;
+      row.style.animationDuration = `${ms}ms`;
+      replay(row, 'show');
+      shown.set(part, { row, until: time + ms });
+    }
+    // The brakes warm and cool all the time, so they only change colour.
+    const brakes = WEAR[brakeLevel(car.brakeTemp, p.brake.fadeTemp)]!;
+    car.wheels.forEach((_, i) => el[`brake${i}`]?.style.setProperty('--c', brakes));
   }
 
   private drawGauges(params: CarParams, rpm: number, kmh: number, gearNo: number, boost: number) {

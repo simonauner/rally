@@ -729,12 +729,25 @@
       body.final-results :is(#hud, #help, #gg, #gauges, #damage, #timer, #notes, #party, #leaders),
       body:has(#menu.hero:not(:empty)) :is(#hud, #help, #gg, #gauges, #damage, #timer, #notes, #party, #leaders) { display: none; }
       /* Bottom right, above the debug g-g circle when that is shown. */
-      #damage { position: fixed; right: 12px; bottom: 12px; padding: 8px; pointer-events: none; }
+      #damage { position: fixed; right: 12px; bottom: 12px; padding: 8px; pointer-events: none; --whole: #161616; }
       body.debug #damage { bottom: 164px; }
       #damage svg { display: block; width: 72px; height: auto; }
-      #damage svg * { stroke: #000; stroke-width: 1; }
-      /* No card behind it: the body's black outline keeps it readable against the scene. */
-      #damage .shell { fill: var(--text); stroke-width: 2.5; }
+      /* --c is the part's step of damage (hud.ts WEAR); a whole part is as dark as the body, so whatever is lit is damage. */
+      #damage svg [data-part] { fill: var(--c, var(--whole)); stroke: #fff9; stroke-width: 1; }
+      /* A part a hit just made worse blinks white under a thick edge; with reduced motion it only keeps the edge. */
+      #damage svg .hit { animation: damage-hit 1.8s steps(1); }
+      @keyframes damage-hit { 0%, 33%, 67% { fill: var(--text); stroke-width: 2.5; } 17%, 50%, 83% { fill: var(--c); stroke-width: 2.5; } }
+      @keyframes damage-hit-still { 0% { stroke-width: 2.5; } }
+      @media (prefers-reduced-motion: reduce) { #damage svg .hit { animation-name: damage-hit-still; } }
+      /* What it was, in words, a row per part for as long as hud.ts gives it (LABEL_MS, three seconds and more for each row already up): left of the panel, which leaves the stage line above it alone. The list is centred on the car and grows upwards once it is taller than the panel. */
+      #damage .labels { position: absolute; right: 100%; bottom: 0; min-height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; gap: 3px; }
+      #damage .labels > div { position: relative; isolation: isolate; padding: 4px 12px; white-space: nowrap; color: var(--text); font-size: var(--fs-s); font-weight: 700; opacity: 0; }
+      /* The menus' slanted plate, on a layer of its own so the words stand upright, with the car's white edge so it shows in the dark too. */
+      #damage .labels > div::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--card); border: 2px solid var(--text); transform: var(--skew); }
+      #damage .labels > div.show { animation-name: damage-label; }
+      @keyframes damage-label { 0%, 95% { opacity: 1; } }
+      /* No card behind it: dark like the gauges, and the body's white outline keeps it readable against the scene. */
+      #damage .shell { fill: var(--whole); stroke: var(--text); stroke-width: 2.5; }
     </style>
   </head>
   <body>
