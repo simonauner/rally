@@ -887,6 +887,7 @@ async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
       side: true,
       hero: true,
       carView: true,
+      orbit: true,
       body: works ? `<div class="ahead">${t("Fabriksbyggd tävlingsbil: tävlingsdelarna är monterade från start, och de ställbara ställer du fritt. Ingen omlackering.", "Works-built rally car: its competition parts come fitted, and you set the adjustable ones freely. No repaint.")}</div>` : "",
       items: [
         ...groups.map((g) => {
@@ -937,6 +938,7 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
       side: true,
       hero: true,
       carView: true,
+      orbit: true,
       body: message,
       items: [
         ...parts.map((u) => ({
@@ -1023,6 +1025,7 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
       side: true,
       hero: true,
       carView: true,
+      orbit: true,
       body: message,
       items: [
         ...choices.map((p, i) => ({
@@ -1083,6 +1086,7 @@ async function rims(model: CarModel, preview: (m: CarModel) => void) {
       side: true,
       hero: true,
       carView: true,
+      orbit: true,
       body: message,
       items: [
         ...choices.map((r, i) => ({

@@ -90,6 +90,8 @@ export interface MenuOptions<T> {
   hero?: boolean;
   /** A hero page about a car in the garage: the choices stand in a column on the right, where the car's details were, and the car stays where the picker put it. */
   carView?: boolean;
+  /** With `carView`: the car keeps the picker's orbiting camera although the page has a `body` (a receipt), instead of switching to the fixed class-picture one. */
+  orbit?: boolean;
   /** The same page drawn again (a setting cycled): the choices do not slide in once more. */
   still?: boolean;
   /** A hero menu's picture for a page whose choices have none, e.g. the achievements with only Tillbaka. */
@@ -248,7 +250,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     boot.classList.add('from-boot');
     leaving = { panels: boot, back: false, at: performance.now(), title: '' };
   }
-  el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair', opts.hero && 'hero', opts.carView && 'carview', opts.still && 'still'].filter(Boolean).join(' ');
+  el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair', opts.hero && 'hero', opts.carView && 'carview', opts.orbit && 'orbit', opts.still && 'still'].filter(Boolean).join(' ');
   // The keys that work here, under the choices; Esc only where it goes back.
   const keyHint = `<div class="keyhint">${kbdHtml(opts.hero && !opts.stepper && !opts.carView ? (opts.items.some((it) => it.heading) ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : ['ArrowLeft', 'ArrowRight']) : ['ArrowUp', 'ArrowDown'])} ${t('bläddra', 'browse')}${opts.stepper ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${opts.stepper.label}` : ''} · ${kbdHtml(['Enter'])} ${t('välj', 'select')}${opts.items.some((it) => it.step) ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}` : ''}${opts.cancel !== undefined ? ` · ${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}` : ''}</div>`;
   // In a list of pictures, long enough to scroll, the way back sits beside the heading instead of at the end (see .title-row in index.html).
