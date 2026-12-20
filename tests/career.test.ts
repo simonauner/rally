@@ -261,7 +261,7 @@ const CAR = 'Kvarn 240 GL';
   const V = 'Volpe 2.0 Turbo 16V Rally';
   const withV = { ...c, garage: { ...c.garage, [V]: { upgrades: {} } } };
   const vStock = CARS.find((m) => m.make().name === V)!.make();
-  check('works: the rally-built cars wear their livery', works.join() === 'Henry 2.0 4x4 Rally,Hoshi 2.0 4WD Rally,Volpe 2.0 Turbo 16V Rally,Brenner 5T Coupé Rally' && works.every(isWorks) && !isWorks(CAR) && CARS.every((m) => !m.livery || m.paint === m.livery().paint), works.join(', '));
+  check('works: the rally-built cars wear their livery', works.join() === 'Henry 2.0 4x4 Rally,Hoshi 2.0 4WD Rally,Volpe 2.0 Turbo 16V Rally,Brenner 5T Coupé Rally,Sora II 2.0 Rally' && works.every(isWorks) && !isWorks(CAR) && CARS.every((m) => !m.livery || m.paint === m.livery().paint), works.join(', '));
   const vBuilt = applyUpgrades(vStock, { ecu: 1, lightweight: 1 });
   const vIds = upgradesFor(V).map((u) => u.id);
   check(
@@ -575,7 +575,7 @@ const CAR = 'Kvarn 240 GL';
   );
   const times = (names: string[], pickOf: (x: (typeof before)[number]) => string) => names.map((n) => before.filter((x) => pickOf(x) === n).length);
   const stageTimes = times(STAGES.map((s) => s.name), (x) => x.stage);
-  const carTimes = times(CARS.map((m) => m.make().name), (x) => x.car);
+  const carTimes = times(CARS.map((m) => m.make().name).filter((n) => JOINED[n] !== Infinity), (x) => x.car); // an unreleased car is never drawn
   check('weekly: all are drawn about as often', Math.min(...stageTimes) >= 5 && Math.max(...stageTimes) <= 40 && Math.min(...carTimes) >= 50 && Math.max(...carTimes) <= 135, `stages ${Math.min(...stageTimes)}–${Math.max(...stageTimes)} of 1000 weeks, cars ${Math.min(...carTimes)}–${Math.max(...carTimes)}`);
   check('weekly: weeks run Monday to Monday UTC', weekOf(Date.UTC(2026, 10, 30)) === weekOf(Date.UTC(2026, 11, 6, 23, 59)) && weekOf(Date.UTC(2026, 11, 7)) === week + 1 && weekEnd(week) === Date.UTC(2026, 11, 7), `week ${week}`);
   const career = { money: 1000, garage: {} };

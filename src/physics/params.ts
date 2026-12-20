@@ -923,6 +923,62 @@ function soraTurbo(): CarParams {
 }
 
 /**
+ * Class 4: a fictional Japanese four-door saloon from 2001, built for rallying from the shell up: a two-litre boxer
+ * with a restricted turbo, 300 hp at 5,500 rpm and 520 Nm at 4,000, six gears (2.923 to 0.893, final drive 3.9), an
+ * even torque split through an active centre diff and 1,230 kg, the figures of its original. A wall of torque from
+ * 3,500 rpm and done by 6,500. The wheelbase (2.524 m), the track (1.585 m), the wheels (0.65 m across) and the
+ * body's box follow the car's model (blender/soraRally/): 4.44 x 1.82 x 1.425 m, 3.5 cm longer and 5 cm wider than
+ * the original.
+ * shortcut: the weight distribution (55 % front), the centre of gravity's height, the limiter, the boost and the
+ * torque curve between its two published points are estimates; replace them when measured figures turn up.
+ */
+function soraRally(): CarParams {
+  const p = henryGrpA();
+  const mass = 1230;
+  const R = 0.325;
+  const cg = 0.46;
+  const wheelbase = 2.524;
+  return {
+    ...p,
+    name: 'Sora II 2.0 Rally',
+    // shortcut: no figure was found for the original in rally trim: the road saloon's 0.35 x 2.05 m2, and a wing on
+    // tall end plates that presses down as the other Sora's does.
+    aero: { cdA: 0.72, rho: 1.2, rearClA: 0.3 },
+    mass,
+    // The boxer sits low and between the axles, as in the other Sora.
+    inertia: boxInertia(mass, 4.405, 1.77, 1.44, 0.75),
+    cgHeight: cg,
+    wheelRadius: R,
+    wheelbase,
+    trackFront: 1.585,
+    // The wheel centres as in the model: 1.137 m ahead of and 1.387 m behind the centre of gravity.
+    wheels: wheelsAt(R - cg + 0.125, 0.7925, 0.7925, 1.137, -1.387),
+    // As the model, bumpers included: 2.04 m forward, 2.39 m back, the arches 0.92 m out, the roof 0.965 m above the
+    // centre of gravity (its scoop and the wing stay under it).
+    body: { halfX: 0.92, halfZ: 2.215, centerZ: -0.175, bottomY: -0.3, topY: 0.965 },
+    susp: { ...p.susp, kFront: 34000, kRear: 31000, arbFront: 12000, arbRear: 13000 },
+    steer: { ...p.steer, maxAngle: 0.55, rate: 2.2, centerRate: 3.6 },
+    // An even split through an active centre diff, which locks as the car needs it.
+    frontShare: 0.5,
+    centerDiff: { lock: 0.5, preload: 100 },
+    engine: {
+      ...p.engine,
+      limiterRpm: 7000,
+      // 520 Nm at 4,000 rpm and 384 Nm at 5,500 (221 kW) are the original's figures. Between them the air restrictor
+      // holds the power level (218 to 221 kW), so the torque falls as the revs rise; the rest is drawn through them.
+      curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500, 7000, 7400],
+      curveNm: [120, 170, 290, 400, 485, 520, 466, 421, 384, 335, 290, 245, 200],
+      turbo: { ...p.engine.turbo!, boostRpm: 3200, bar: 2.0 },
+    },
+    // Six close ratios, as found for the original, with a short final drive for gravel: 210 km/h at the limiter in
+    // sixth, where the other rally cars top out. (With the 3.9 found for it the car ran 245 km/h, a tarmac gearing.)
+    // shortcut: the final drive is chosen for that top speed, not a figure of the original; replace it if one turns up.
+    gearbox: { ...p.gearbox, ratios: [2.923, 2.125, 1.667, 1.333, 1.087, 0.893], final: 4.55, upshiftRpm: 6000, downshiftRpm: 3400 },
+    gauges: { rpmMax: 8000, rpmRed: 7000, speedMin: 0, speedMax: 240 },
+  };
+}
+
+/**
  * Class 2: a fictional boxy Japanese four-door saloon from the mid 90s with a transverse two-litre turbo and
  * four-wheel drive, with the figures of its road-going original: 1,260 kg, 199 kW at 6,250 rpm and 309 Nm already at
  * 3,000, five gears (2.750 to 0.617, final drive 5.358), 205/60 R15 tyres, wheelbase 2.51 m, track 1.465 m front and
@@ -1018,7 +1074,7 @@ export interface Livery {
 export interface CarModel {
   make: () => CarParams;
   /** The car's own body in src/render/bodies/ (same name as the file). */
-  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'nami16' | 'kaze18r' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'arashiTurbo' | 'bayern3';
+  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'nami16' | 'kaze18r' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'arashiTurbo' | 'bayern3' | 'soraRally';
   /** A one-line description of the car in the car picker. */
   blurb: Record<Lang, string>;
   /** Paint colour. */
@@ -1089,6 +1145,17 @@ const BRENNER_WORKS: Livery = {
   sponsor: { name: 'Bergwerk', fg: '#ffffff', bg: '#d0141c' },
 };
 
+const SORA_WORKS: Livery = {
+  paint: 0x1b4a9a,
+  // Yellow crescents hugging both arches and a thin yellow line along the sill.
+  bands: [{ color: '#f0c419', top: 0.9, bottom: 0.96 }],
+  moons: [
+    { color: '#f0c419', z: 0.84, y: -0.135, r: 0.5, cut: [1.137, -0.135, 0.42] },
+    { color: '#f0c419', z: -1.09, y: -0.135, r: 0.5, cut: [-1.387, -0.135, 0.42] },
+  ],
+  sponsor: { name: 'STJÄRNAN', fg: '#1a3e9a', bg: '#f0c419' },
+};
+
 /**
  * A works car's exhaust and turbo as if fully built: as loud as every class 2 exhaust part together (competition
  * system, cat, headers and downpipe), the competition system's big tailpipe, and a blow-off valve venting to the air.
@@ -1098,6 +1165,13 @@ const worksExhaust = (make: () => CarParams) => (): CarParams => {
   const p = make();
   return { ...p, exhaust: { loud: 1.2, tip: 'race' }, engine: { ...p.engine, turbo: { ...p.engine.turbo!, vents: true } } };
 };
+
+/**
+ * False in a build of the game: the cars that are not released yet are left out of it. The dev server, the tests and
+ * the sync server have them. Typed without Vite's `import.meta.env`, since the sync server compiles this file too.
+ */
+const env = (import.meta as { env?: { PROD?: boolean } }).env;
+const UNRELEASED = env?.PROD !== true;
 
 /** The cars you can pick before a stage. */
 export const CARS: CarModel[] = [
@@ -1195,4 +1269,17 @@ export const CARS: CarModel[] = [
     livery: () => BRENNER_WORKS,
     blurb: { sv: 'Femcylindrig turbocoupé med motorn långt fram och låst mittdiff. Stort turbohål och tung nos som understyr.', en: 'Five-cylinder turbo coupé with the engine far forward and a locked centre diff. Big turbo lag and a heavy nose that understeers.' },
   },
+  // Not released (the user, 2026-12-20: not shown to players until more models are in). To release it, take it out
+  // of this condition and give it its week in JOINED (src/career/weekly.ts).
+  ...(UNRELEASED
+    ? [
+        {
+          make: worksExhaust(soraRally),
+          body: 'soraRally',
+          paint: SORA_WORKS.paint,
+          livery: () => SORA_WORKS,
+          blurb: { sv: 'Fyrdörrars boxersedan byggd för rally från skalet. Enormt moment redan från 3 500 rpm, jämn fördelning och stor vinge, men slut vid 6 500.', en: 'Four-door boxer saloon built for rallying from the shell up. Huge torque from 3,500 rpm, an even split and a big wing, but all done by 6,500.' },
+        },
+      ] satisfies CarModel[]
+    : []),
 ];

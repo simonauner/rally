@@ -19,6 +19,7 @@ import { kaze18r } from './bodies/kaze18r';
 import { brenner5t } from './bodies/brenner5t';
 import { volpeTurbo } from './bodies/volpeTurbo';
 import { hoshi4wd } from './bodies/hoshi4wd';
+import { soraRally } from './bodies/soraRally';
 import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
 import { partGeometry, shade, type ModelData } from './models/model';
@@ -200,12 +201,14 @@ const BODIES: Record<CarModel['body'], BodyShape> = {
   hoshi4wd,
   arashiTurbo,
   bayern3,
+  soraRally,
 };
 
 /** Every car's model from Blender (blender/); the shapes in bodies/ place the decals, dents and tail lights. */
 // Separate chunks: a model is several hundred kB, so it is fetched only when the car is to be shown.
 const MODEL_LOADERS: Record<CarModel['body'], () => Promise<ModelData>> = {
   soraTurbo: () => import('./models/soraTurbo').then((m) => m.soraTurbo),
+  soraRally: () => import('./models/soraRally').then((m) => m.soraRally),
   hoshi4wd: () => import('./models/hoshi4wd').then((m) => m.hoshi4wd),
   kvarn240: () => import('./models/kvarn240').then((m) => m.kvarn240),
   kvarn240Turbo: () => import('./models/kvarn240').then((m) => m.kvarn240),

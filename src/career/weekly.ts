@@ -50,6 +50,8 @@ export const JOINED: Record<string, number> = {
   'Kaze 1.8 R': 2971,
   'Bayern 3 Sport': 2971,
   'Nami 1.6 Roadster': 2972,
+  // Not released (see CARS): never drawn, so that the game's builds and the sync server draw the same. Give it its week then.
+  'Sora II 2.0 Rally': Infinity,
 };
 
 /** The cars the weeks drawn by place picked from, in their order then, so reordering the dealer never changes those weeks. */
