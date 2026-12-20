@@ -123,3 +123,26 @@ def middle(loop, centre, aim, up):
     flat = np.array([[(p - centre) @ right, (p - centre) @ high] for p in np.asarray(loop, float)])
     across, along = (flat.min(axis=0) + flat.max(axis=0)) / 2
     return np.asarray(centre, float) + across * right + along * high
+
+
+def edge(faces):
+    """The one closed line round a set of faces (each a tuple of point numbers): the edges that only one of them has,
+    chained into the order they run in, as point numbers. Several loops (a hole in the set) are an error."""
+    count = {}
+    for f in faces:
+        for a, b in zip(f, f[1:] + f[:1]):
+            count[tuple(sorted((a, b)))] = count.get(tuple(sorted((a, b))), 0) + 1
+    ends = {}
+    for a, b in (e for e, c in count.items() if c == 1):
+        ends.setdefault(a, []).append(b)
+        ends.setdefault(b, []).append(a)
+    line, last = [next(iter(ends))], None
+    while True:
+        ahead = [n for n in ends[line[-1]] if n != last]
+        if not ahead or ahead[0] == line[0]:
+            break
+        last = line[-1]
+        line.append(ahead[0])
+    assert len(line) == len(ends), "the faces' edge is not one closed line"
+    return line
+

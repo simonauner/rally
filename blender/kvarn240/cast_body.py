@@ -49,6 +49,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, banded, box, built, collection, joined, knit, laid, met, panel, reference, rested, rod,  # noqa: E402
                   seam, skinned, solid, sunk, turned)
+import cast_lamp  # noqa: E402
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -566,10 +567,11 @@ made += panel(source, seams, 'body_grille', 'black', NOSE_VIEW,
 made += panel(source, seams, 'body_grille@turbo', 'black', NOSE_VIEW,  # the same field under the Turbo's grille
               [[(0.0, 0.0), (0.0, 0.23)], '~face_top', '~grille_side', '~-lamp_low'], mirror=True, order=1,
               sunk=0.04, joins=False, limit=40)
-# The head lamp: one even lens (order 2) between the grille and the corner lamp. The corner lamp: a clear
+# The head lamp: one even lens (order 2, clear: the game draws it as its cover, over what is laid inside it further
+# down) between the grille and the corner lamp. The corner lamp: a clear
 # parking lamp, which is not lit with the head lamp, over an amber indicator, its line across at y = 0.105.
 CORNER = [(0.64, 0.105), (0.90, 0.105)]
-made += panel(source, seams, 'headlight', 'lamp', NOSE_VIEW, ['face_top', 'lamp_split', '-lamp_low', '-grille_side'],
+made += panel(source, seams, 'headlight', 'lens', NOSE_VIEW, ['face_top', 'lamp_split', '-lamp_low', '-grille_side'],
               pair=True, rolled=False, order=2, joins=False, limit=60)
 made += panel(source, seams, 'headlight', 'reverse', NOSE_VIEW, ['face_top', 'lamp_rear', CORNER[::-1], '-lamp_split'],
               pair=True, rolled=False, order=2, joins=False, limit=60)
@@ -988,6 +990,39 @@ def cap(name, end, view, faces_z):
 cap('body_bumper_front', 'front_bumper_end', FRONT_BUMPER_VIEW, -1)
 cap('body_bumper_rear', 'rear_bumper_end', REAR_BUMPER_VIEW, 1)
 
+# What is inside the head lamp (blender/cast_lamp.py): a black housing, a chrome reflector plate, a big round bowl in it that
+# lights with the headlights and a shield on the bulb, on the lens's own outline (the edge of its faces) and on a plane
+# fitted to its points, the rim just behind its farthest-back point. The right lamp is the left's mirror image. The
+# corner lamp's clear lens stays as it was.
+head = bpy.data.objects['headlight_L']
+lens = head.data.materials.find('lens')
+glass = [tuple(p.vertices) for p in head.data.polygons if p.material_index == lens]
+head_points = np.array([head.matrix_world @ v.co for v in head.data.vertices])
+points = head_points[sorted({i for f in glass for i in f})]
+mid = points.mean(axis=0)
+aim = np.linalg.svd(points - mid)[2][2]
+aim = aim if aim[1] < 0 else -aim  # the way the lens faces, forwards (Blender's -y)
+behind = ((points - mid) @ aim).min() - 0.003
+line = head_points[cast_lamp.edge(glass)]
+mid = cast_lamp.middle(line, mid, aim, (0, 0, 1))
+shape = cast_lamp.outline(line, mid, aim, (0, 0, 1))
+lamp = cast_lamp.together(
+    cast_lamp.unit(mid, aim, (0, 0, 1), None, [(1.0, behind, 'black'), (1.0, behind - 0.08, 'black'), (0.0, behind - 0.08, 'black')],
+         outline=shape),
+    # The flat reflector plate the lens's whole outline has, as in the photographs of the car: a black lip, a thin chrome
+    # edge and a plate well behind, which the bowl stands in front of. The plate ('diffuser') is chrome that glows
+    # little when the lamp is lit: the old fluted glass scatters the bowl's light over the whole rectangle.
+    cast_lamp.unit(mid, aim, (0, 0, 1), None,
+         [(1.0, behind, 'black'), (0.96, behind, 'chrome'), (0.94, behind - 0.070, 'diffuser'), (0.0, behind - 0.072, 'diffuser')],
+         outline=shape),
+    # The big round reflector bowl in its middle, lit with the headlights, with the bulb's shield in the middle of it.
+    cast_lamp.unit(mid, aim, (0, 0, 1), (0.100, 0.100),
+         [(1.0, behind - 0.025, 'diffuser'), (0.93, behind - 0.027, 'lamp'), (0.5, behind - 0.060, 'lamp'), (0.0, behind - 0.066, 'lamp')]),
+    cast_lamp.unit(mid, aim, (0, 0, 1), (0.030, 0.030),
+         [(1.0, behind - 0.052, 'chrome'), (0.78, behind - 0.058, 'lamp'), (0.0, behind - 0.058, 'lamp')]),
+)
+put('headlight_L', None, *lamp)
+put('headlight_R', None, lamp[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in lamp[1].items()})
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
                  [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,

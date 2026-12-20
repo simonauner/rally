@@ -51,7 +51,7 @@ CLOSE = (0.003, 0.022)
 FLOOR = {True: 0.40, False: 0.12}
 GAIN = {True: 0.9, False: 1.0}
 # A lamp's glass is lit from within, so it is never darkened far.
-LAMPS = ('lamp', 'lens', 'reverse', 'smoked_reverse', 'tail', 'parking', 'amber', 'tinted', 'fog', 'reflector', 'smoked')
+LAMPS = ('lamp', 'lens', 'diffuser', 'reverse', 'smoked_reverse', 'tail', 'parking', 'amber', 'tinted', 'fog', 'reflector', 'smoked')
 # How far the values are evened out over a part's surface, across creases not at all: (normal agreement)^4 weights.
 SMOOTH = {True: 0.72, False: 0.12}
 

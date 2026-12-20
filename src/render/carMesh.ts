@@ -243,6 +243,7 @@ const PALETTE: Record<string, THREE.Color> = {
   black: BLACK,
   dark: DARK,
   chrome: CHROME,
+  diffuser: CHROME, // a headlamp's reflector plate: looks like chrome, but glows when the lamp is lit (modelMaterial)
   lamp: new THREE.Color(0xc9ced1),
   lens: new THREE.Color(0x9ea7ac), // never seen as a colour: a clear lens is only its cover, over what is laid inside the lamp
   amber: AMBER,
@@ -338,6 +339,8 @@ const CLEAR = ['reverse', 'smoked_reverse'];
 const HEADLIGHT = [vec3(1.35, 1.22, 0.9), vec3(0.92, 0.66, 0.27), vec3(0.55, 0.33, 0.1)] as const;
 /** A lit bowl is brighter than the glass it replaces: its smaller area still gives the bloom a halo like a tail light's. */
 const BOWL_BLOOM = 2.5;
+/** What share of a bowl's glow the reflector plate round it gives off lit: an old lamp's fluted glass scatters the bowl's light over the whole rectangle. */
+const DIFFUSED = 1.8;
 const REVERSING = [vec3(1.5, 1.45, 1.3), vec3(0.95, 0.88, 0.74), vec3(0.6, 0.54, 0.44)] as const;
 function litLamp([core, glow, edge]: typeof HEADLIGHT, tint: THREE.Node<'vec3'> = vec3(1), bowlLit = false) {
   const out = offMiddle();
@@ -450,6 +453,15 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
     // A lit lamp's glow is not shut in by the housing round it: the baked occlusion leaves it alone.
     if (mat.occlusion) mat.occlusion = mix(mat.occlusion, 1, burning);
     mat.emissiveNode = (mat.emissiveNode as THREE.Node<'vec3'>).add((name === 'lamp' ? litLamp(HEADLIGHT, vec3(...lampTint(lit.warmth ?? 0)), data.materials.includes('lens')) : litLamp(REVERSING)).mul(on));
+    mat.pure = (mat.pure ?? float(0)).max(burning);
+  }
+  // The plate behind a headlamp's bowl ('diffuser') glows too, dimmer: an old lamp's fluted glass scatters the bowl's light over its whole rectangle.
+  if (lit.head && data.materials.includes('diffuser')) {
+    const on = select(is('diffuser'), lit.head, 0);
+    const burning = on.greaterThan(0).select(1, 0);
+    mat.colorNode = mix(mat.colorNode as THREE.Node<'color'>, vec3(0), burning.mul(0.8)) as unknown as THREE.Node<'color'>;
+    if (mat.occlusion) mat.occlusion = mix(mat.occlusion, 1, burning);
+    mat.emissiveNode = (mat.emissiveNode as THREE.Node<'vec3'>).add(mix(HEADLIGHT[0], HEADLIGHT[1], 0.5).mul(vec3(...lampTint(lit.warmth ?? 0))).mul(DIFFUSED).mul(alongAxis()).mul(on));
     mat.pure = (mat.pure ?? float(0)).max(burning);
   }
   // The tail lights glow always at night and under braking, so the occlusion leaves their glass alone too.
