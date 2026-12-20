@@ -251,6 +251,8 @@ const BOXER: EngineSound = {
   harmonic: (k) => BOXER_ORDERS[k] ?? (k % 2 === 0 ? 0.02 : 0.01),
   drive: [0.35, 0.55],
   rasp: [0.25, 0.15, 0.6],
+  // Set by ear on sound.html: 0.4 of the rasp from pulses, which sprayed above this level, and more uneven.
+  pulses: { share: 0.4, level: 0.25, scatter: 1.3 },
   // A recording of the original whistles thinly from 6.3 to 9.6 kHz as boost builds, and blows off with a broad
   // hiss when the throttle is released. Levels tuned by ear on sound.html.
   turbo: { level: 0.015, hz: [6300, 9600], hiss: 0.04, blowoff: [0.15, 0.25] },
@@ -271,6 +273,8 @@ const FIVE: EngineSound = {
   ...BIG_FOUR,
   harmonic: (k) => FIVE_ORDERS[k] ?? (k % 5 === 0 ? 0.4 / k : 0.02),
   firings: 5,
+  // Set by ear on sound.html.
+  pulses: { share: 0.7, level: 0.15, scatter: 1 },
   // Tuned by ear on sound.html, but for the blow-off's length: a recording has a chirp of 25–85 ms at each shift.
   turbo: { level: 0.03, hz: [800, 5950], hiss: 0.235, blowoff: [0.66, 0.1] },
   crackle: 5,
@@ -391,6 +395,7 @@ const HENRY_TURBO: EngineSound = {
   drive: [0.25, 0.35],
   turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.49, 0.45] },
   crackle: 5,
+  pulses: { share: 0.5, level: 0.2, scatter: 1.2 },
 };
 /**
  * The Hoshi's four, from two dyno pulls of the original from 3,000 to 6,500 rpm: the firing frequency's second and
@@ -408,6 +413,7 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Ljung 1600 S': {
     ...SMALL_FOUR,
     free: { loud: 0.5, harmonic: (k) => LJUNG_FREE[k] ?? SMALL_FOUR.harmonic(k), filter: [500, 5, 5], rasp: [0.15, 0.2, 0.25] },
+    pulses: { share: 0.45, level: 0.15, scatter: 1.2 },
   },
   'Nami 1.6 Roadster': {
     ...SMALL_FOUR,
@@ -417,21 +423,24 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
     intakeHz: [520, 0, 0],
     intake: [0.52, 1.05, 0],
     rasp: [0.08, 0.1, 0.1],
+    pulses: { share: 0.5, level: 0.15, scatter: 1.2 },
     // With the sports system, race catalyst and headers: under half the stock car's rasp, as the recording has it,
     // a tenth of the intake, and twice the exhaust, 2 to 5 dB louder (A-weighted) than the stock car, where the
     // parts make a car with no such voice 4 dB louder.
     free: { loud: 0.9, harmonic: (k) => NAMI_FREE[k] ?? 0, filter: [2000, 20, 20], rasp: [0.024, 0.03, 0.03], gain: [0.1, 0.11, 1.1], intake: [0.052, 0.105, 0] },
   },
-  'Corbeau 1.6 GT': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_ORDERS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20] },
+  'Corbeau 1.6 GT': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_ORDERS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20], pulses: { share: 0.35, level: 0.2, scatter: 1.2 } },
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
   // follows the boost, and a whistle almost too faint to hear.
-  'Kvarn 240 GL': KVARN_FOUR,
-  'Kvarn 240 Turbo': { ...KVARN_FOUR, turbo: { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] }, crackle: 3.65 },
+  'Kvarn 240 GL': { ...KVARN_FOUR, pulses: { share: 0.6, level: 0.2, scatter: 1.2 } },
+  'Kvarn 240 Turbo': { ...KVARN_FOUR, turbo: { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] }, crackle: 3.65, pulses: { share: 0.55, level: 0.2, scatter: 1.2 } },
   'Kaze 1.8 R': {
     ...SMALL_FOUR,
     harmonic: (k) => KAZE_MILD[k] ?? SMALL_FOUR.harmonic(k),
     filter: [1800, 20, 15],
     rasp: [0.15, 0.2, 0.25],
+    // Set by ear on sound.html: the level has to stay low, or the pulses sound as separate clicks.
+    pulses: { share: 0.65, level: 0.1, scatter: 1 },
     cam: { rpm: 5400, level: 0.7, intake: 2, rasp: 1.3, drive: 0.25, harmonic: (k) => KAZE_WILD[k] ?? SMALL_FOUR.harmonic(k) },
   },
   // The Henry 1800's rasp and intake howl, unblown and revving past 7,000, with a note of its own: three dyno pulls
@@ -439,19 +448,20 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // hard warble the Henry hardly has (-45), its second and third harmonics at -10 and -16 and orders 3 and 5 at -23
   // and -16. These values come out so at full throttle, but for orders 0.5 to 1.5, at -39 to -24 dB in the
   // recordings, raised by ear to -15 to -12 dB for rumble.
-  'Bayern 3 Sport': { ...HENRY_1800, harmonic: (k) => BAYERN_ORDERS[k] ?? HENRY_1800.harmonic(k) },
+  'Bayern 3 Sport': { ...HENRY_1800, harmonic: (k) => BAYERN_ORDERS[k] ?? HENRY_1800.harmonic(k), pulses: { share: 0.6, level: 0.2, scatter: 1.2 } },
   // The turbos, tuned by ear on sound.html.
   // shortcut: the road-going Henry sounds like its Group A version; give it a muffled turbo once tuned by ear.
   'Henry 2.0 Turbo 4x4': HENRY_TURBO,
   'Henry 2.0 4x4 Rally': HENRY_TURBO,
   // The road Hoshi's turbo whistles softer and lower than the Group A car's, with a smaller blow-off.
-  'Hoshi 2.0 4WD': { ...HOSHI_FOUR, turbo: { level: 0.04, hz: [1000, 6950], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 4.3 },
-  'Hoshi 2.0 4WD Rally': { ...HOSHI_FOUR, turbo: { level: 0.055, hz: [1000, 8150], hiss: 0.165, blowoff: [0.33, 0.2] }, crackle: 5 },
+  'Hoshi 2.0 4WD': { ...HOSHI_FOUR, turbo: { level: 0.04, hz: [1000, 6950], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 4.3, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
+  'Hoshi 2.0 4WD Rally': { ...HOSHI_FOUR, turbo: { level: 0.055, hz: [1000, 8150], hiss: 0.165, blowoff: [0.33, 0.2] }, crackle: 5, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
   'Volpe 2.0 Turbo 16V Rally': {
     ...RALLY_FOUR,
     harmonic: (k) => VOLPE_ORDERS[k] ?? RALLY_FOUR.harmonic(k),
     turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.51, 0.4] },
     crackle: 5,
+    pulses: { share: 0.5, level: 0.2, scatter: 1.2 },
   },
   'Brenner 5T Coupé Rally': FIVE,
   'Sora 2.0 Turbo': BOXER,
@@ -467,6 +477,7 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
     drive: [0.25, 0.35],
     turbo: { level: 0.03, hz: [1000, 4400], hiss: 0.165, blowoff: [0.53, 0.4] },
     crackle: 5,
+    pulses: { share: 0.65, level: 0.2, scatter: 1.2 },
   },
   // Modern road car: a muffled turbo.
 };
