@@ -1866,7 +1866,14 @@ const WET_GLINT = 1;
  * How many times as much of a lamp's light asphalt gets as gravel, whose colour is about three times as light, so that
  * the headlights reach as far along an asphalt road as along a gravel one (tuned by eye: the light fades with distance).
  */
-const ASPHALT_LAMP = 8;
+const ASPHALT_LAMP = 12;
+/**
+ * A lamp's light on flat ground fades as the square of the distance, which dark asphalt soon shows nothing of: from 10 m
+ * out (where the light grazes the road at a `flat` of 0.065) it gets as much more again as the distance has grown, to
+ * the power of this, up to ASPHALT_FAR times, so that the headlights light the asphalt nearly out to where they reach.
+ */
+const ASPHALT_FAR_POWER = 1.5;
+const ASPHALT_FAR = 9;
 /** A wet road's colour against a dry one's: gravel and asphalt darken when soaked. */
 export const WET_DARK = 0.68;
 /** Slush on a thawing winter road: grey with a little brown from the gravel under it. */
@@ -2114,6 +2121,12 @@ const lambert = () => BRDF_Lambert({ diffuseColor: diffuseColor.rgb }) as unknow
  * The headlights, glancing along the road, light only the larger relief (`lampNormal`): the stones and small lumps,
  * tilted far against so low a light, would break the beam into blocks of light and dark.
  */
+/** How many times as much of a lamp's light as its colour reflects `asphalt` (0–1) gets, where the light grazes the road at `flat` (the cosine of its angle to the road's normal). */
+function asphaltLamp(flat: THREE.Node<'float'>, asphalt: THREE.Node<'float'>): THREE.Node<'float'> {
+  const far = float(0.065).div(flat.max(0.007)).pow(ASPHALT_FAR_POWER).clamp(1, ASPHALT_FAR);
+  return mix(1, far.mul(ASPHALT_LAMP), asphalt);
+}
+
 /**
  * The wet road throws a lamp's light back in a streak, where the lamp's mirror image lies: Blinn's highlight by the flat
  * normal, strongest at a slant, `gloss` (0–1) of it. Not for the sun, whose mirror image the wet road's mirror already shows.
@@ -2135,7 +2148,7 @@ class StreakLighting extends THREE.PhongLightingModel {
 
   override direct(data: THREE.LightingModelDirectInput, builder: THREE.NodeBuilder) {
     const lamp = !((data.lightNode as unknown as { light?: THREE.Light }).light instanceof THREE.DirectionalLight);
-    super.direct(lamp ? { ...data, lightColor: (data.lightColor as THREE.Node<'vec3'>).mul(mix(1, ASPHALT_LAMP, this.asphalt)) } : data, builder);
+    super.direct(lamp ? { ...data, lightColor: (data.lightColor as THREE.Node<'vec3'>).mul(asphaltLamp(normalViewGeometry.dot(data.lightDirection as THREE.Node<'vec3'>), this.asphalt)) } : data, builder);
     if (lamp) wetStreak(data, this.gloss);
   }
 }
@@ -2157,7 +2170,7 @@ class GroundLighting extends THREE.LightingModel {
     const band = mix(0.7, 1, smoothstep(0.38, 0.42, flat));
     const relief = normal.dot(toLight).sub(flat).div(flat.max(0.3)).add(1).clamp(0.2, 1.8);
     const lit = (data.lightColor as THREE.Node<'vec3'>).mul(band.mul(relief));
-    const light = sun || !this.asphalt ? lit : lit.mul(mix(1, ASPHALT_LAMP, this.asphalt));
+    const light = sun || !this.asphalt ? lit : lit.mul(asphaltLamp(flat, this.asphalt));
     (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(light.mul(lambert()));
     if (this.gloss && !sun) wetStreak(data, this.gloss);
   }
@@ -2202,7 +2215,7 @@ class PavedMaterial extends WetMaterial {
     const tone = mix(vec3(1, 1, 1), color(LOOSE_TONE), loose);
     // Wet asphalt shines all over, the gravel along its edge not.
     this.glossNode = loose.oneMinus().mul(0.8).mul(wetness);
-    this.asphaltNode = loose.oneMinus();
+    this.asphaltNode = smoothstep(0.7, 0.3, loose);
     // The photographs the stage's own road has, of asphalt and of the stony ground along its edge.
     if (photoSurfaces) return vertexColor().rgb.mul(tone).mul(patches.add(1)).mul(mix(vec3(luminance(photographed('asphalt_track', xz, 2, 1.2).tone)), photographed('rock_ground_02', xz, 3, 1.3).tone, loose));
     return vertexColor().rgb.mul(tone).mul(mix(grains, coarse, loose).add(patches).add(1));
@@ -2398,7 +2411,8 @@ class FineEdgeMaterial extends WetMaterial {
     // the gravel lies loose, coarser and darker, in a ridge between the tracks and along the road's edges.
     const gravel = lane.z.clamp(0, 1);
     const asphalt = lane.z.negate().clamp(0, 1);
-    this.asphaltNode = asphalt;
+    // Only on the road itself: the ground beside it is as light as gravel, and the far boost would burn it white.
+    this.asphaltNode = asphalt.mul(smoothstep(0.5, 0.1, this.offRoad()));
     const shoulder = smoothstep(-1.5, -0.5, edge.add(mx_noise_float(p.mul(0.9).add(7.3)).mul(0.4)));
     const loose = mix(max(shoulder, max(ridge.mul(0.55), LOOSE_BODY)), 0, packed).mul(gravel);
     // The grader and the traffic leave streaks along the road, clearest where it is packed.
