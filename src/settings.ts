@@ -1,7 +1,7 @@
 /** The player's settings, saved in the browser, and their menu. */
 
 import { lang, languagePicked, saveLanguage, t } from './i18n';
-import { backItem, showMenu } from './menu';
+import { backItem, onOff, showMenu, stepValue } from './menu';
 import { DIFFICULTY_PACE, type Difficulty } from './career/championship';
 import type { Light } from './physics/stage';
 import type { Lang } from './physics/pacenotes';
@@ -204,11 +204,6 @@ export async function showSettings(mainMenu: boolean) {
   // Which way the chosen row steps: ← and its ‹ give -1, → and › 1, Enter and a click on the row 0 (on/off flips, the rest go forward).
   let dir: -1 | 0 | 1 = 0;
   const step = (d: -1 | 1) => (dir = d);
-  // On and off as two segments, off on the left as ← sets it; a value with more steps between ‹ and ›.
-  // A screen reader reads the segment that is on only. `mute` dims a setting that does nothing while another is off.
-  const onOff = (on: boolean, mute = false) =>
-    `<span class="seg${mute ? ' mute' : ''}"><b data-step="-1"${on ? ' aria-hidden="true"' : ' class="on"'}>${t('av', 'off')}</b><b data-step="1"${on ? ' class="on"' : ' aria-hidden="true"'}>${t('på', 'on')}</b></span>`;
-  const cycle = (label: string) => `<span class="cyc"><i data-step="-1" aria-hidden="true">‹</i>${label}<i data-step="1" aria-hidden="true">›</i></span>`;
   const flip = (on: boolean) => (dir === 0 ? !on : dir > 0);
   const next = <V>(list: readonly V[], cur: V) => list[(list.indexOf(cur) + (dir || 1) + list.length) % list.length]!;
   for (;;) {
@@ -227,15 +222,15 @@ export async function showSettings(mainMenu: boolean) {
       items: [
         { label: t('Ljud', 'Sound'), detail: onOff(settings.sound), value: 'sound', step },
         { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound, !settings.sound), value: 'menuSound', step },
-        { label: t('Kartläsarens röst', 'Co-driver voice'), detail: voiceIds.length === 2 ? onOff(voiceId !== 'off') : cycle(voiceLabel), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice', step },
-        { label: t('Motståndare', 'Opponents'), detail: cycle(DIFFICULTY_LABEL[settings.difficulty]), note: t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty', step },
+        { label: t('Kartläsarens röst', 'Co-driver voice'), detail: voiceIds.length === 2 ? onOff(voiceId !== 'off') : stepValue(voiceLabel), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice', step },
+        { label: t('Motståndare', 'Opponents'), detail: stepValue(DIFFICULTY_LABEL[settings.difficulty]), note: t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty', step },
         { label: t('Ratt', 'Steering wheel'), detail: onOff(settings.wheel), step, note: t('Styr du med ratt håller du själv framhjulen när du släpper den. Med tangenter och handkontroll vrider de in i sladden.', 'With a steering wheel you hold the front wheels yourself when you let go. With keys and a gamepad they turn into the slide.'), value: 'wheel' },
         ...(touchCapable()
-          ? [{ label: t('Touchkontroller', 'Touch controls'), detail: cycle(touchLabel()), step, note: t('Gasa och bromsa med höger tumme. Styr med vänster tumme eller genom att vrida telefonen som en ratt.', 'Throttle and brake with the right thumb. Steer with the left thumb or by turning the phone like a steering wheel.'), value: 'touch' as const }]
+          ? [{ label: t('Touchkontroller', 'Touch controls'), detail: stepValue(touchLabel()), step, note: t('Gasa och bromsa med höger tumme. Styr med vänster tumme eller genom att vrida telefonen som en ratt.', 'Throttle and brake with the right thumb. Steer with the left thumb or by turning the phone like a steering wheel.'), value: 'touch' as const }]
           : []),
         {
           label: t('Upplösning', 'Resolution'),
-          detail: cycle(resolutionLabel()),
+          detail: stepValue(resolutionLabel()),
           step,
           note: t('Lägre ger fler bilder per sekund på ett svagt grafikkort. Auto sänker den när kortet inte hinner med.', "Lower gives more frames per second on a weak graphics card. Auto lowers it when the card can't keep up."),
           value: 'resolution',
@@ -245,7 +240,9 @@ export async function showSettings(mainMenu: boolean) {
           ? [
               {
                 label: 'Språk · Language',
-                detail: languageLabel(lang),
+                detail: stepValue(languageLabel(lang)),
+                // Either way is the other language: the row flips to ask, as on Enter.
+                step: () => {},
                 value: 'language' as const,
                 alternatives: { labels: [languageLabel('sv'), languageLabel('en')] as [string, string], current: lang === 'sv' ? (0 as const) : (1 as const) },
               },

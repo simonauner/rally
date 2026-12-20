@@ -9,7 +9,7 @@ import { CHAMPIONSHIPS, championshipById, championshipKm, legWeather, newProgres
 import { loadCareer } from '../career/store';
 import { decimal, t, tn } from '../i18n';
 import { CHAMPIONSHIP_IMAGES } from '../images';
-import { backItem, showMenu } from '../menu';
+import { backItem, showMenu, stepValue } from '../menu';
 import { CARS, type CarModel } from '../physics/params';
 import { rng } from '../physics/rng';
 import { stageByName, STAGES, type StageDef } from '../physics/stage';
@@ -142,7 +142,7 @@ async function lobby(client: PartyClient, pick: (models: CarModel[], opts?: Pick
       items: [
         ...(host && c
           ? [
-              { label: t('Läge', 'Mode'), detail: def ? t('Mästerskap', 'Championship') : t('Enskild etapp', 'Single stage'), value: 'mode' as const },
+              { label: t('Läge', 'Mode'), detail: stepValue(def ? t('Mästerskap', 'Championship') : t('Enskild etapp', 'Single stage')), step: () => {}, value: 'mode' as const },
               { label: def ? t('Välj mästerskap', 'Choose championship') : t('Välj etapp', 'Choose stage'), detail: tn(def?.name ?? c.stages[0]!), value: 'what' as const },
               { label: t('Välj bil', 'Choose car'), detail: c.car, value: 'car' as const },
             ]

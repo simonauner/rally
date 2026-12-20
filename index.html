@@ -701,16 +701,18 @@
       #menu button .note { display: block; margin-top: 2px; font-size: var(--fs-xs); opacity: 0.7; }
       /* A locked row's text is already secondary: its note and value fade no further, or they drop below 4.5:1. */
       #menu button.locked :is(.note, small) { opacity: 1; }
-      /* A setting's value (settings.ts): on and off as two slanted segments, a value with more steps between ‹ and ›. */
-      #menu button small:has(.seg, .cyc) { opacity: 1; }
-      #menu .seg { display: inline-flex; gap: 2px; }
-      #menu .seg b, #menu .cyc { display: inline-block; padding: 1px 9px; font-weight: 700; background: #ffffff1f; transform: var(--skew); }
-      #menu .seg b.on { color: var(--on-pick); background: var(--pick); }
+      /* A row's value (menu.ts): on and off as two slanted segments (onOff), a value with more steps between ‹ and › (stepValue). */
+      #menu button small:has(.seg, .cyc) { opacity: 1; font-size: var(--fs-s); }
+      #menu .seg { display: inline-flex; gap: 2px; transform: var(--skew); }
+      #menu .seg b { padding: 1px 9px; font-weight: 700; background: #ffffff1f; }
+      #menu .cyc { display: inline-flex; align-items: baseline; gap: 8px; padding: 1px 4px; font-weight: 700; white-space: nowrap; background: #ffffff1f; transform: var(--skew); }
       /* A setting that does nothing while another is off (menu sounds with the sound off). */
       #menu button:has(.seg.mute) > * { opacity: 0.45; }
-      #menu button.selected .seg b, #menu button.selected .cyc { background: #0000001f; }
-      #menu button.selected .seg b.on { color: var(--pick); background: #111; }
-      #menu .cyc { display: inline-flex; align-items: baseline; gap: 8px; padding-inline: 4px; white-space: nowrap; }
+      /* On the highlighted row the switch stands on a dark plate, so the yellow segment is the one that is on there too. */
+      #menu button.selected:not(.flipped) .seg { background: #111; box-shadow: 0 0 0 2px #111; }
+      #menu button.selected:not(.flipped) .seg b { color: var(--text); }
+      #menu .seg b.on, #menu button.selected:not(.flipped) .seg b.on { color: var(--on-pick); background: var(--pick); }
+      #menu button.selected:not(.flipped) .cyc { background: #0000001f; }
       #menu .cyc i { padding: 0 4px; font-style: normal; opacity: 0.7; }
       #menu .cyc i:hover { opacity: 1; }
       /* The debug tools are only shown with F1. */

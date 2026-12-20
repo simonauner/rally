@@ -46,7 +46,8 @@ interface MenuItem<T> {
   progress?: number;
   /**
    * A row that steps through values (a setting): ← and →, or a click on an element with `data-step` (-1 or 1) in its
-   * detail, call this with the direction and then choose the row as usual.
+   * detail (stepValue, onOff), call this with the direction and then choose the row as usual. On a page with a `stepper`
+   * ← and → are the page's, and only the click steps.
    */
   step?: (d: -1 | 1) => void;
 }
@@ -121,6 +122,19 @@ const root = () => document.getElementById('menu')!;
 
 /** A ‹ or › to click beside what ← and → step (a car, a stage), named for a screen reader; the page's own click handler reads `attr`. */
 export const stepArrow = (attr: string, d: -1 | 1) => `<span ${attr}="${d}" role="button" aria-label="${d < 0 ? t('Föregående', 'Previous') : t('Nästa', 'Next')}">${d < 0 ? '‹' : '›'}</span>`;
+
+/**
+ * A row's value (its `detail`) between a ‹ and a › to click, which with MenuItem.step go one value back or on: how every
+ * row that holds a value shows it, apart from on and off (onOff).
+ */
+export const stepValue = (label: string) => `<span class="cyc"><i data-step="-1" aria-hidden="true">‹</i>${label}<i data-step="1" aria-hidden="true">›</i></span>`;
+
+/**
+ * On and off as a row's value: two segments, off on the left as ← sets it. A screen reader reads the segment that is
+ * on only. `mute` dims a setting that does nothing while another is off.
+ */
+export const onOff = (on: boolean, mute = false) =>
+  `<span class="seg${mute ? ' mute' : ''}"><b data-step="-1"${on ? ' aria-hidden="true"' : ' class="on"'}>${t('av', 'off')}</b><b data-step="1"${on ? ' class="on"' : ' aria-hidden="true"'}>${t('på', 'on')}</b></span>`;
 
 /**
  * A stage card's map beside its text (index.html, wide screens) ends above the screen's bottom edge with its source under it,
@@ -347,7 +361,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       !browse && scroller() && `${kbdHtml(['ArrowUp', 'ArrowDown'])} ${t('rulla', 'scroll')}`,
       opts.stepper && `${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${opts.stepper.label}`,
       !onlyBack && `${kbdHtml(['Enter'])} ${t('välj', 'select')}`,
-      opts.items.some((it) => it.step) && `${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}`,
+      !opts.stepper && opts.items.some((it) => it.step) && `${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}`,
       opts.cancel !== undefined && `${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}`,
     ].filter(Boolean).join(' · ');
   });
@@ -568,7 +582,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       } else if (e.code === 'Tab') {
         if (!toStop(e.shiftKey ? -1 : 1)) select(sel + (e.shiftKey ? -1 : 1));
       }
-      else if (opts.items[sel]!.step && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD')) {
+      else if (!opts.stepper && opts.items[sel]!.step && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD')) {
         opts.items[sel]!.step!(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
         done(opts.items[sel]!.value, opts.items[sel]);
       }

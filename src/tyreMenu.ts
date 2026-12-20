@@ -1,5 +1,5 @@
 import { decimal, t, tn } from './i18n';
-import { backItem, showMenu } from './menu';
+import { backItem, onOff, showMenu } from './menu';
 import { settings } from './settings';
 import type { Light } from './physics/stage';
 import { gripOf, WEATHER_NAMES, type Weather } from './physics/weather';
@@ -70,6 +70,8 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
   if (params.lightBar) room?.lightBar(bar);
   let initial: 'start' | 'tyre' | 'lightBar' | Upgrade = 'start';
   for (;;) {
+    // What the light bar's switch was set to by its own segments or ← →; Enter and a click on the row flip it.
+    let barTo: boolean | undefined;
     const career = loadCareer().career;
     const fitted = car ? upgradesFor(car).filter((u) => levelOf(career, car, u.id)) : [];
     const parts = fitted.filter((u) => u.settings);
@@ -91,7 +93,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
           return { label: tn(u.name), detail: s.name, note: s.effect, value: u };
         }),
         ...(params.lightBar && light !== 'day'
-          ? [{ label: tn('Ljusramp'), detail: bar ? t('på taket', 'on the roof') : t('av', 'off'), note: t('Lyser upp vägen långt fram.', 'Lights the road far ahead.'), value: 'lightBar' as const }]
+          ? [{ label: tn('Ljusramp'), detail: onOff(bar), note: t('På taket: lyser upp vägen långt fram.', 'On the roof: lights the road far ahead.'), value: 'lightBar' as const, step: (d: -1 | 1) => (barTo = d > 0) }]
           : []),
         backItem(null),
       ],
@@ -101,7 +103,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     if (pick === 'start') return tyre;
     initial = pick;
     if (pick === 'lightBar') {
-      bar = !bar;
+      bar = barTo ?? !bar;
       settings.setLightBar(light, bar);
       room?.lightBar(bar);
     } else if (pick === 'tyre') {

@@ -12,7 +12,7 @@ import type { ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { ordinal, t, tn } from './i18n';
-import { backItem, moveClick, setHeroImage, showMenu, stepArrow } from './menu';
+import { backItem, moveClick, setHeroImage, showMenu, stepArrow, stepValue } from './menu';
 import { stageImage } from './images';
 import type { StageDef } from './physics/stage';
 import { rollWeather, WEATHER_NAMES, type Weather } from './physics/weather';
@@ -124,7 +124,7 @@ export async function stageBoardMenu(
     // A weather the new stage never has (snowfall in summer) goes back to random.
     if (weather && !weathersOf(stage()).includes(weather)) {
       weather = undefined;
-      document.querySelector('#menu button[data-i="1"] small')!.innerHTML = weatherLabel(null);
+      document.querySelector('#menu button[data-i="1"] small')!.innerHTML = stepValue(weatherLabel(null));
     }
     document.querySelector('#menu h1')!.innerHTML = titleHtml();
     document.querySelector('#menu .body')!.innerHTML = bodyHtml();
@@ -147,6 +147,10 @@ export async function stageBoardMenu(
   try {
     for (;;) {
       const driver = loadCareer().career.driver;
+      // Which way a value row steps: its ‹ gives -1; its ›, Enter and a click on the row go on.
+      let dir: -1 | 1 = 1;
+      const turn = (d: -1 | 1) => (dir = d);
+      const next = <V>(list: readonly V[], cur: V) => list[(list.indexOf(cur) + dir + list.length) % list.length]!;
       const shown = showMenu<Choice>({
         title: titleHtml(),
         side: true,
@@ -163,8 +167,8 @@ export async function stageBoardMenu(
         items: [
           { label: t('Välj bil och kör', 'Choose a car and drive'), value: 'go' },
           // Second, at data-i 1, where step updates its detail.
-          { label: t('Väder', 'Weather'), detail: weatherLabel(weather ?? null), value: 'weather' },
-          { label: 'Ghost', detail: GHOST_LABELS[ghostChoice()], value: 'ghost' },
+          { label: t('Väder', 'Weather'), detail: stepValue(weatherLabel(weather ?? null)), value: 'weather', step: turn },
+          { label: 'Ghost', detail: stepValue(GHOST_LABELS[ghostChoice()]), value: 'ghost', step: turn },
           ...(showBoards
             ? [
                 {
@@ -191,11 +195,8 @@ export async function stageBoardMenu(
         choice.weather = weather;
         return stage();
       }
-      if (c === 'weather') {
-        const all = [undefined, ...weathersOf(stage())];
-        weather = all[(all.indexOf(weather) + 1) % all.length];
-      }
-      if (c === 'ghost') setGhostChoice(GHOST_CHOICES[(GHOST_CHOICES.indexOf(ghostChoice()) + 1) % GHOST_CHOICES.length]!);
+      if (c === 'weather') weather = next([undefined, ...weathersOf(stage())], weather);
+      if (c === 'ghost') setGhostChoice(next(GHOST_CHOICES, ghostChoice()));
       if (c === 'name' && (await askName())) {
         // The records sent with the new name show on the boards once read again.
         boards.clear();
