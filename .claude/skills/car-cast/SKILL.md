@@ -18,7 +18,7 @@ with a boot, cast from a source put together from two, its corners closed with `
 with flat tops. Where this skill says "the Kvarn", look there. `blender/soraTurbo/cast_body.py` is a third: a
 two-door with painted bumpers cast plainly, a textured source read for its colours, a frame set by hand, and a
 wing and mirrors skinned over cuts through the source ("the Sora"). `blender/soraRally/cast_body.py` is a fourth: a
-car the game did not have, with a third more triangles spent on its front, a headlamp taken from a model of the
+car the game did not have, with half more triangles spent on its front and its wheels, a headlamp taken from a model of the
 unit alone, and held back from players until released ("the rally Sora").
 
 Arguments: the car (its body id, e.g. `soraTurbo`) and the path to its high-resolution source. Ask for whichever

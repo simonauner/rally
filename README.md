@@ -408,14 +408,15 @@ The Sora 2.0 Turbo is cast the same way as the 1600 (`blender/soraTurbo/cast_bod
 colours show where glass, lamps and black plastic end: painted bumpers, a bonnet scoop with a black mouth, the wing
 and the mirrors as skins over sections cut through the source, and gold rims; `soraTurbo.blend` is built, not edited.
 The Sora II 2.0 Rally, the class 4 works car, is cast the same way (`blender/soraRally/cast_body.py`) with about a
-third more triangles than the others (32,200), spent where the car is looked at: a front bumper with its grille,
+half more triangles than the others (33,100), spent where the car is looked at: a front bumper with its grille,
 intake, brake ducts and slots cut and given backs and bars, headlamps from a model of the unit alone, drawn out
 to the car's opening (a black shell with two lamps deep in it, each in its own tunnel behind its own glass,
 looking straight ahead), a bonnet with a scoop and slats in its mouth, a roof scoop, mirrors and a wing on tall
 end plates as skins over sections cut through the source, black mouldings round both screens and a seal along
 the frameless doors' glass, a boot lid and tail lamps cast on their own seams, a rear bumper whose right half has
 an arch over the tail pipe, and ten-spoke gold rims with the source's own windows, stretched out to a thin lip, 48
-segments round. `soraRally.blend` is built, not edited.
+segments round, in a tyre with a rounded shoulder and thin cuts across it, over a slotted brake disc with a caliper (`caliper`)
+that stands still as the wheel spins. `soraRally.blend` is built, not edited.
 The Arashi III 2.0 Turbo is cast the same way (`blender/arashiTurbo/cast_body.py`), from a textured source: a painted
 front bumper in two pieces that meet on the fold over its lip, with the grille's opening, the large intake (an
 intercooler behind the number plate, set back behind the opening), the side intakes and the slots under them cut
