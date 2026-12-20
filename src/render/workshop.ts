@@ -54,6 +54,10 @@ export interface Room {
   inside?: { x: number; z: number };
   /** Where the room's own lamps hang, in its space, lit from dusk to dawn; without them one over the car. */
   lamps?: THREE.Vector3[];
+  /** Lit by its own lamps at any hour, in a white that is not the sky's: the time of day does not reach in. */
+  lit?: boolean;
+  /** The paint's reflection map (lighting.ts' roomMirror): the lamps' height over the car's middle, the rows' spacing and offset from the car's middle, and 1 where the rows are spaced along z. */
+  mirror?: { height: number; spacing: number; across: 0 | 1; offset: number; strength?: number };
 }
 
 /** What stands in the room: one draw call, inked like the cars. */
@@ -72,8 +76,9 @@ function shell(parts: TreePart[]): THREE.Mesh {
 }
 
 /** What shines: the lamps white, and windows in the sky's colour. */
-function glowing(geos: THREE.BufferGeometry[], sky = false): THREE.Mesh {
-  const mat = new THREE.MeshBasicNodeMaterial({ color: 0xfff6e0 });
+function glowing(geos: THREE.BufferGeometry[], sky = false, brightness = 1): THREE.Mesh {
+  // Over 1 is only seen in the paint's mirror (the cube is half float), as a lamp's streak on the bonnet.
+  const mat = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(0xfff6e0).multiplyScalar(brightness) });
   if (sky) mat.colorNode = skyTone;
   return new THREE.Mesh(mergeGeometries(geos)!, mat);
 }
@@ -166,7 +171,46 @@ export function garageRoom(bodies: CarModel['body'][]): Room {
     glowing(lamps.map((lx) => new THREE.BoxGeometry(0.2, 0.05, 2.5).translate(lx, FLOOR + 3.69, -1.5))),
   );
   group.add(roof);
-  return { group, roof: { group: roof, top: TOP } };
+  return { group, roof: { group: roof, top: TOP }, mirror: { height: 3.1, spacing: 5.2, across: 0, offset: 2.6 } };
+}
+
+/** The car dealer's hall: white walls, a polished floor and strip lights hanging over the car, on at any hour. */
+export function dealerRoom(): Room {
+  const [LEFT, RIGHT, BACK, TOP] = [-9, 9, -7, 3.6];
+  const [w, d, x, z] = [RIGHT - LEFT, FRONT - BACK, (LEFT + RIGHT) / 2, (FRONT + BACK) / 2];
+  const wall = (len: number, yaw: number, wx: number, wz: number): TreePart[] => [
+    { geo: new THREE.PlaneGeometry(len, TOP).rotateY(yaw).translate(wx, FLOOR + TOP / 2, wz), color: 0xa9a9a6 },
+    // A dark skirting, so the white has an edge to the floor.
+    // 1 cm off the wall, or the two planes z-fight along the whole edge.
+    { geo: new THREE.PlaneGeometry(len, 0.25).rotateY(yaw).translate(wx + Math.sin(yaw) * 0.01, FLOOR + 0.125, wz + Math.cos(yaw) * 0.01), color: 0x4a4f54 },
+  ];
+  const group = new THREE.Group();
+  group.add(
+    shell([
+      { geo: new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, FLOOR, z), color: 0x9a9da0 },
+      ...wall(w, 0, x, BACK),
+      ...wall(d, Math.PI / 2, LEFT, z),
+      ...wall(d, -Math.PI / 2, RIGHT, z),
+    ]),
+  );
+  // Two rows of tubes across the hall, hung on rods from the ceiling.
+  const rows = [-5, -3.4, -2, -0.7, 0.6];
+  const tubes = rows.flatMap((tz) => [-3, 0, 3].map((tx) => [tx, tz] as const));
+  const hang = 2.6;
+  const roof = new THREE.Group();
+  roof.add(
+    shell([{ geo: new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2).translate(x, FLOOR + TOP, z), color: 0xd9d9d4 }]),
+    props(
+      tubes.flatMap(([tx, tz]) => [
+        box(2.5, 0.06, 0.1, tx, hang + 0.08, tz, 0x4a4f54),
+        ...[-1, 1].map((e) => pole([tx + e * 1, TOP - 0.05, tz], [tx + e * 1, hang + 0.14, tz], 0.01, 0x3a3f44)),
+      ]),
+      false,
+    ),
+    glowing(tubes.map(([tx, tz]) => new THREE.BoxGeometry(2.4, 0.08, 0.14).translate(tx, FLOOR + hang + 0.04, tz)), false, 6),
+  );
+  group.add(roof);
+  return { group, roof: { group: roof, top: TOP }, lamps: rows.map((tz) => new THREE.Vector3(0, hang, tz)), lit: true, mirror: { height: hang - 0.6, spacing: 1.5, across: 1, offset: 0 } };
 }
 
 /**
@@ -415,5 +459,6 @@ export function serviceTent(winter: boolean, body: CarModel['body']): Room {
     ...[-1, 0, 1].flatMap((side) => [-0.5, 0.5].map((z) => new THREE.Vector3(side * (HX - 0.4), FLOOR + (side ? EAVES - 0.3 : RIDGE - 0.4), z * HZ))),
     new THREE.Vector3(0, FLOOR + EAVES - 0.3, -HZ + 0.4),
   ];
-  return { group, inside: { x: HX, z: HZ }, lamps };
+  // The strips run along z at the eaves and the ridge, a lamp row every half width; weaker than the garage's, the daylight is what lights a tent.
+  return { group, inside: { x: HX, z: HZ }, lamps, mirror: { height: (EAVES + RIDGE) / 2 - 0.7, spacing: HX, across: 0, offset: 0, strength: 0.5 } };
 }

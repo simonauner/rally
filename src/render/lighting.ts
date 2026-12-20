@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, cubeTexture, dot, faceDirection, fog, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, select, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cos, cubeTexture, dot, faceDirection, fog, fract, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, select, sin, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
@@ -136,9 +136,30 @@ const sidePlace = new THREE.Vector3();
 const surrounded = uniform(0).setGroup(renderGroup);
 let side = 0;
 
+/**
+ * The reflection map of a room the car is shown in (carSelect.ts): grey walls and floor, and strip lights across the
+ * ceiling, mirrored by direction as `mirroredAt` is. Drawn instead of the cube there, as the strips would be a few pixels
+ * wide in it and lost in the paint's blur. `yaw` is the room's turn, `across` 1 where the rows are spaced along z.
+ */
+export const roomMirror = { on: uniform(0).setGroup(renderGroup), yaw: uniform(0).setGroup(renderGroup), height: uniform(2).setGroup(renderGroup), spacing: uniform(2).setGroup(renderGroup), across: uniform(1).setGroup(renderGroup), offset: uniform(0).setGroup(renderGroup), strength: uniform(1).setGroup(renderGroup) };
+function roomAt(way: THREE.Node<'vec3'>, blur: THREE.Node<'float'>): THREE.Node<'vec3'> {
+  const [c, s] = [cos(roomMirror.yaw), sin(roomMirror.yaw)];
+  const local = vec3(way.x.mul(c).sub(way.z.mul(s)), way.y, way.x.mul(s).add(way.z.mul(c)));
+  const up = local.y;
+  const onCeiling = local.xz.mul(roomMirror.height.div(up.max(0.05)));
+  const across = select(roomMirror.across.greaterThan(0.5), onCeiling.y, onCeiling.x);
+  const away = fract(across.sub(roomMirror.offset).div(roomMirror.spacing).add(0.5)).sub(0.5).abs().mul(roomMirror.spacing);
+  const soft = blur.mul(0.06).add(0.04);
+  const strip = smoothstep(soft.add(0.12), 0.12, away);
+  const ceiling = smoothstep(0.2, 0.55, up);
+  const reach = smoothstep(9, 4, onCeiling.length());
+  const walls = mix(vec3(0.05, 0.05, 0.055), vec3(0.28, 0.29, 0.3), smoothstep(-0.05, 0.05, up));
+  return mix(walls, vec3(0.12, 0.12, 0.12), ceiling).add(vec3(1, 0.97, 0.9).mul(strip.mul(ceiling).mul(reach).mul(roomMirror.strength).mul(4)));
+}
+
 /** What the car's paint and glass mirror looking `way`, `blur` mipmap levels out of focus (0: sharp). */
 export const mirroredByCar = (way: THREE.Node<'vec3'>, blur: THREE.Node<'float'>): THREE.Node<'vec3'> =>
-  mix(mirroredAt(way), cubeTexture(surroundings.texture, way).level(blur).rgb, surrounded);
+  mix(mix(mirroredAt(way), cubeTexture(surroundings.texture, way).level(blur).rgb, surrounded), roomAt(way, blur), roomMirror.on);
 
 /**
  * Draws one more side of what stands round `at` (the car's middle) for its paint and glass to mirror, with `hidden`

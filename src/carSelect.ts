@@ -9,10 +9,10 @@ import type { CarModel, CarParams } from './physics/params';
 import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
-import { applyLight, graded, gradeSaturation, gradeTint, Headlights, LIGHTS, mirrorSurroundings } from './render/lighting';
+import { applyLight, graded, gradeSaturation, gradeTint, Headlights, LIGHTS, mirrorSurroundings, roomMirror } from './render/lighting';
 import { motionOutput, realPicture } from './render/realLook';
 import { applyWeather } from './render/weather';
-import { garageRoom, jackStands, type Room } from './render/workshop';
+import { dealerRoom, garageRoom, jackStands, type Room } from './render/workshop';
 import { type Backdrop, PICKER_ORBIT, PICKER_S } from './menuScene';
 import { type Light, type StageDef } from './physics/stage';
 import type { Weather } from './physics/weather';
@@ -520,7 +520,18 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
         // White cloth all round throws the light back up.
         hemi.groundColor.copy(hemi.color).multiplyScalar(1.6);
       }
-      for (const lamp of roomLamps) lamp.intensity = LIGHTS[l].headlights ? ROOM_LAMP : 0;
+      if (room?.lit) {
+        // Strip lights, not the sky: a neutral fill, a soft key for the shadow, and the tubes' own light.
+        hemi.color.setHex(0xe8eef5);
+        hemi.groundColor.setHex(0xa8a8a4);
+        hemi.intensity = 1.0;
+        sun.color.setHex(0xf4f8ff);
+        sun.intensity = 1.1;
+      }
+      for (const lamp of roomLamps) {
+        lamp.color.setHex(room?.lit ? 0xf0f6ff : 0xffe9c4);
+        lamp.intensity = room?.lit ? ROOM_LAMP : LIGHTS[l].headlights ? ROOM_LAMP : 0;
+      }
     }
     lamps();
     lights.querySelectorAll<HTMLElement>('[data-light]').forEach((b) => (b.ariaChecked = String(b.dataset.light === l)));
@@ -530,6 +541,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     if (l) setLight(l as Light);
   };
   setLight(light);
+  // A hall lit by its own tubes has no hour to pick.
+  if (room?.lit) lights.style.display = 'none';
   document.body.append(lights);
   const repair = (parts: RepairPart[]) => {
     if (!car || !mesh || !mending) return;
@@ -642,6 +655,15 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     renderer.setRenderTarget(null);
     renderer.setMRT(null);
     // The paint mirrors the room or stage it stands in, as the car does on a stage (main.ts).
+    roomMirror.on.value = room?.mirror ? 1 : 0;
+    if (room?.mirror) {
+      roomMirror.yaw.value = room.group.rotation.y;
+      roomMirror.height.value = room.mirror.height;
+      roomMirror.spacing.value = room.mirror.spacing;
+      roomMirror.across.value = room.mirror.across;
+      roomMirror.offset.value = room.mirror.offset;
+      roomMirror.strength.value = room.mirror.strength ?? 1;
+    }
     mirrorSurroundings(renderer, scene, sun, mirrorAt.copy(center).setY(center.y + 0.6), holder);
     pipeline.render();
   });
@@ -663,6 +685,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     close() {
       clearTimeout(browsing);
       wanted = null;
+      roomMirror.on.value = 0;
       renderer.setAnimationLoop(null);
       lights.remove();
       scene.remove(holder, headlights.group);
@@ -700,7 +723,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
  * the player backs out.
  */
 export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], opts: PickOptions = {}): Promise<CarModel | null> {
-  const room = opts.room ?? showroom(renderer, opts.backdrop, opts.indoor === 'garage' ? garageRoom(cars.map((m) => m.body)) : undefined);
+  const room = opts.room ?? showroom(renderer, opts.backdrop, opts.indoor === 'garage' ? garageRoom(cars.map((m) => m.body)) : opts.indoor === 'dealer' ? dealerRoom() : undefined);
   /** A compared car kept in its own panel by Jämför en till, while ← → step a third one. */
   let pinned: CarModel | undefined;
   // Never the car itself: in the garage the cars compared with are the ones browsed.
