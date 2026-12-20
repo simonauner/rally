@@ -254,8 +254,6 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     leaving = { panels: boot, back: false, at: performance.now(), title: '' };
   }
   el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair', opts.hero && 'hero', opts.carView && 'carview', opts.orbit && 'orbit', opts.still && 'still'].filter(Boolean).join(' ');
-  // The keys that work here, under the choices; Esc only where it goes back.
-  const keyHint = `<div class="keyhint">${kbdHtml(opts.hero && !opts.stepper && !opts.carView ? (opts.items.some((it) => it.heading) ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : ['ArrowLeft', 'ArrowRight']) : ['ArrowUp', 'ArrowDown'])} ${t('bläddra', 'browse')}${opts.stepper ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${opts.stepper.label}` : ''} · ${kbdHtml(['Enter'])} ${t('välj', 'select')}${opts.items.some((it) => it.step) ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}` : ''}${opts.cancel !== undefined ? ` · ${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}` : ''}</div>`;
   // In a list of pictures, long enough to scroll, the way back sits beside the heading instead of at the end (see .title-row in index.html).
   const last = opts.items.length - 1;
   const backUp = (opts.hero || opts.items.some((it) => it.image)) && !opts.itemsInAside && !opts.itemsBelow && !opts.backWithItems && opts.cancel !== undefined && opts.items[last]?.value === opts.cancel;
@@ -276,7 +274,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const firstRow = opts.items.findIndex(inRow);
   const items = `<div class="items">${shelves ? shelfHead(opts.items[firstRow]!) : ''}${opts.items
     .map((it, i) => (!inRow(it, i) ? '' : (shelves && i !== firstRow && it.heading ? `</div></div>${shelfHead(it)}` : '') + row(it, i, !shelves)))
-    .join('')}${shelves ? '</div></div>' : ''}</div>${keyHint}`;
+    .join('')}${shelves ? '</div></div>' : ''}</div><div class="keyhint"></div>`;
   const asides = [opts.aside ?? []].flat().map((a, i, all) => `<div class="panel aside">${a}${opts.itemsInAside && i === all.length - 1 ? items : ''}</div>`).join('');
   const body = opts.body ? `<div class="body">${opts.body}</div>` : '';
   const panels = `${opts.heading ? `<div class="heading">${opts.heading}</div>` : ''}
@@ -327,6 +325,27 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     }
   }
   leaving = null;
+  // A page's long text (the achievements, the history) or, in a low window, the whole menu: what the keys scroll.
+  const scroller = () => [...el.querySelectorAll<HTMLElement>('.body'), el].find((b) => b.scrollHeight > b.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(b).overflowY));
+  // The body's own buttons (the controls list's Edit): stops before the choices, for ↑ ↓ and Tab.
+  const ownStops = () => [...el.querySelectorAll<HTMLElement>('.body [data-keys]:not(:disabled)')];
+  // The keys that work here, under the choices, by how the page lies; Esc only where it goes back.
+  // After the caller's own turn, which may fill the body (the controls list).
+  queueMicrotask(() => {
+    const hint = el.querySelector('.keyhint');
+    if (!hint) return;
+    const tabRow = opts.hero && !opts.stepper && itemsEl && getComputedStyle(itemsEl).flexDirection === 'row';
+    const browse = buttons.length + ownStops().length < 2 ? null : shelves ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : tabRow ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+    const onlyBack = !browse && opts.cancel !== undefined && opts.items[0]?.value === opts.cancel;
+    hint.innerHTML = [
+      browse && `${kbdHtml(browse)} ${t('bläddra', 'browse')}`,
+      !browse && scroller() && `${kbdHtml(['ArrowUp', 'ArrowDown'])} ${t('rulla', 'scroll')}`,
+      opts.stepper && `${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${opts.stepper.label}`,
+      !onlyBack && `${kbdHtml(['Enter'])} ${t('välj', 'select')}`,
+      opts.items.some((it) => it.step) && `${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}`,
+      opts.cancel !== undefined && `${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}`,
+    ].filter(Boolean).join(' · ');
+  });
   let sel = 0;
   // The flipped row (index), which of its two answers is highlighted and which one flips it back; alongside it sits the row's usual content.
   let flipped: { i: number; on: number; back: number; html: string } | null = null;
@@ -484,7 +503,22 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     // With headings the choices sit in rows of different lengths: up and down go to the first of the next row.
     const rows = opts.items.some((it) => it.heading);
     const sideways = () => opts.hero || rows || columns() > 1;
+    const toStop = (d: 1 | -1) => {
+      const own = ownStops();
+      if (!own.length) return false;
+      const stops = [...own, ...buttons];
+      // From nowhere (the focused button was redrawn): the first stop, or the last going up.
+      const at = Math.max(stops.indexOf(document.activeElement as HTMLElement), d > 0 ? -1 : 0);
+      const to = stops[(at + d + stops.length) % stops.length]!;
+      const i = buttons.indexOf(to as HTMLButtonElement);
+      if (i < 0) to.focus();
+      else select(i);
+      return true;
+    };
     const vertical = (d: 1 | -1) => {
+      if (toStop(d)) return;
+      // Nothing to browse: the keys scroll a long page instead.
+      if (buttons.length < 2) return void scroller()?.scrollBy({ top: d * 80 });
       if (opts.hero && rows) {
         // Between the rows of tabs: to the tab nearest above or below.
         const rowOf = (b?: HTMLElement) => b?.closest('.shelf-row, .title-row');
@@ -522,7 +556,12 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         unflip();
       } else if (e.code === 'ArrowUp' || e.code === 'KeyW') vertical(-1);
       else if (e.code === 'ArrowDown' || e.code === 'KeyS') vertical(1);
-      else if (e.code === 'Tab') select(sel + (e.shiftKey ? -1 : 1));
+      else if (e.code === 'PageUp' || e.code === 'PageDown') {
+        const page = scroller();
+        page?.scrollBy({ top: (e.code === 'PageUp' ? -0.9 : 0.9) * page.clientHeight });
+      } else if (e.code === 'Tab') {
+        if (!toStop(e.shiftKey ? -1 : 1)) select(sel + (e.shiftKey ? -1 : 1));
+      }
       else if (opts.items[sel]!.step && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD')) {
         opts.items[sel]!.step!(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
         done(opts.items[sel]!.value, opts.items[sel]);

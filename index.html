@@ -480,7 +480,12 @@
       /* Slanted like the menu's rows, with the pick colour as a thin edge when pointed at. */
       #menu .keybinds button.small { display: inline-flex; font-size: var(--fs-xs); font-weight: 600; padding: 4px 12px; border: 1px solid #fff4; background: #ffffff10; color: var(--text); }
       #menu .keybinds button.small + button.small { margin-left: 6px; }
-      #menu .keybinds button.small:hover:not(:disabled), #menu .keybinds button.small:focus-visible { background: #ffffff26; outline: none; border-color: var(--pick); }
+      #menu .keybinds button.small:hover:not(:disabled) { background: #ffffff26; border-color: var(--pick); }
+      /* Reached with the keys (menu.ts), a button of the list takes the highlight from the choice below it. */
+      #menu .keybinds button.small:focus-visible { color: var(--on-pick); background: var(--pick); border-color: var(--pick); outline: 2px solid var(--text); outline-offset: 1px; }
+      #menu:has(.body [data-keys]:focus-visible) .items > button.selected { color: var(--text); background: var(--card); }
+      /* The list scrolls in its card, so the way back under it stays on screen in a low window. */
+      #menu .body:has(> .keybinds) { max-height: calc(100 * var(--udvh) - 190px); overflow-y: auto; }
       #menu .keybinds button.small.primary { background: var(--pick); border-color: var(--pick); color: var(--on-pick); }
       #menu .keybinds button.small.primary:hover:not(:disabled) { background: #ffd34d; }
       #menu .keybinds button.small:disabled { opacity: 0.4; cursor: default; }

@@ -44,7 +44,7 @@ function mount(root: HTMLElement) {
           <td class="act"><button class="small primary" data-keys="press" data-do="save"${editing.keys.length ? '' : ' disabled'}><span>${t('Spara', 'Save')}</span></button><button class="small" data-keys="press" data-do="cancel"><span>${t('Avbryt', 'Cancel')}</span></button></td></tr>`;
       }
       return `<tr data-a="${a.id}"><td>${a.label}</td><td class="keys">${kbdHtml(keysFor(a.id))}</td>${pad(a.id)}
-        <td class="act">${a.fixed ? '' : `<button class="small" data-keys="press" data-do="edit"><span>${t('Ändra', 'Edit')}</span></button>`}</td></tr>`;
+        <td class="act">${a.fixed ? '' : `<button class="small" data-keys="press" data-do="edit" aria-label="${t('Ändra', 'Edit')} ${a.label}"><span>${t('Ändra', 'Edit')}</span></button>`}</td></tr>`;
     }).join('');
     root.innerHTML = `<table class="specs keytable">
         <thead><tr><th>${t('Funktion', 'Action')}</th><th>${t('Tangentbord', 'Keyboard')}</th><th>${t('Handkontroll', 'Gamepad')}</th><th></th></tr></thead>
@@ -60,6 +60,8 @@ function mount(root: HTMLElement) {
     field.classList.toggle('recording', editing.recording);
     root.querySelector<HTMLButtonElement>('[data-do="save"]')!.disabled = !editing.keys.length;
   };
+
+  const refocus = (selector: string) => root.querySelector<HTMLElement>(selector)?.focus();
 
   root.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-do]');
@@ -85,6 +87,9 @@ function mount(root: HTMLElement) {
         render();
         break;
     }
+    // Pressed with a key (a click without a mouse), the button was focused and is now redrawn: the focus goes on
+    // to the field to record in, or back to the row's Edit.
+    if (e.detail === 0) refocus(btn.dataset.do === 'edit' ? '.kbd-input' : btn.dataset.do === 'reset' ? '[data-do="reset"]' : `tr[data-a="${a}"] [data-do="edit"]`);
   });
 
   // Clicking (or tabbing) into the field starts a fresh recording.
@@ -107,8 +112,10 @@ function mount(root: HTMLElement) {
     e.preventDefault();
     e.stopPropagation();
     if (e.code === 'Escape') {
+      const row = `tr[data-a="${editing.a}"] [data-do="edit"]`;
       editing = null;
       render();
+      refocus(row);
       return;
     }
     if (e.repeat || RESERVED.has(e.code) || editing.keys.includes(e.code) || editing.keys.length >= MAX_KEYS) return;
