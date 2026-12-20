@@ -29,7 +29,7 @@ name decides what it is:
   not a brake light too: glows the same under braking), `reverse` (clear glass: in a front lamp never lit, in a `taillight` or `reverse_L/R` the reversing lamp), `smoked_reverse` (the reversing lamp behind smoked glass),
   `fog` (a rear fog lamp's red lens, which does not glow), `reflector` (the part of a tail lamp's red lens that
   does not glow, in `tail`'s red), `smoked` (a smoked tail lamp's lens round its `tail`
-  field), `tinted` (a clear lens tinted faintly red, such as an indicator's in a red tail lamp), `plate`, `rubber`, `gold`, `white`, `red` (a red trim line that does not glow, such as a bumper's stripe). An unknown name throws when the car loads. `blender/cast.py`'s `COLOURS` must
+  field), `lens` (a front lamp's clear lens over innards laid behind it: not drawn itself, only its cover, so the reflector shows; keep the lit parts `lamp`), `tinted` (a clear lens tinted faintly red, such as an indicator's in a red tail lamp), `plate`, `rubber`, `gold`, `white`, `red` (a red trim line that does not glow, such as a bumper's stripe). An unknown name throws when the car loads. `blender/cast.py`'s `COLOURS` must
   have every name a recipe uses.
 - The game computes normals per vertex; edges marked sharp in the mesh become creases. Panels' rims are sharp
   already. A cast panel's faces are shaded with its surface's own normals instead (the part's `nor`, from the

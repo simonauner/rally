@@ -171,6 +171,18 @@ Lamps are the game's loose parts `headlight_L/R`, `blinker_L/R`, `taillight_L/R`
   the colour `lamp` and nothing else: a unit with a corner lamp beside the headlamp is two closed outlines in
   the one part, `lamp` and `reverse` (a clear lens), sharing a placed line. The source does not show that line;
   on the Sora it runs straight down from the bonnet's shut line, after a photo.
+- **A headlamp's innards** (the Sora has them; the other cars' lenses are still opaque): the source has none, so
+  they are turned rings (`blender/cast_lamp.py`'s `unit()`, the recipe's block after the wing's brake lamp): a
+  black housing behind the lens's rim, a bezel (black lip, chrome ring, a step to a shadow line), the reflector's
+  bowl in `lamp` (it is what lights with the headlights) and the bulb's round shield in chrome and black. The
+  lens itself is cast as before but in the colour `lens`: the game draws it only as its clear cover, so what is
+  behind it shows. Measure the lens as a plane through its points (centre, normal, the way along it) and size
+  the unit on it; take the layout from the user's photos (the Sora: one wide reflector with a round shield
+  a little out of the middle, and the corner lamp outside it). Size a unit on the lens's own outline, not an oval: `outline()` takes it from the seam the
+  lens is cast along, and `unit(..., outline=...)` turns the rings along it. The corner lamp is the same: a plane
+  fitted to its own points, its housing's rim and wall behind the lens's farthest-back point, so nothing of it stands out of the bodywork.
+  `unit()` writes bands to
+  the right of its profile; a band the wrong way round draws dark. In `export.py` the lens shades nothing.
 - **Indicator** standing proud of a bumper: `'~blinker'` with `sunk=0.012` for black sides, in an opening in the
   bumper.
 - **Tail lamp**: one part in three colours, three panels with `rolled=False` in the unrolled corner view, divided

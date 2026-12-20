@@ -51,7 +51,7 @@ CLOSE = (0.003, 0.022)
 FLOOR = {True: 0.40, False: 0.12}
 GAIN = {True: 0.9, False: 1.0}
 # A lamp's glass is lit from within, so it is never darkened far.
-LAMPS = ('lamp', 'reverse', 'smoked_reverse', 'tail', 'parking', 'amber', 'tinted', 'fog', 'reflector', 'smoked')
+LAMPS = ('lamp', 'lens', 'reverse', 'smoked_reverse', 'tail', 'parking', 'amber', 'tinted', 'fog', 'reflector', 'smoked')
 # How far the values are evened out over a part's surface, across creases not at all: (normal agreement)^4 weights.
 SMOOTH = {True: 0.72, False: 0.12}
 
@@ -75,7 +75,10 @@ def occluder_tree(depsgraph, objs):
         mesh.calc_loop_triangles()
         first = len(verts)
         verts.extend((obj.matrix_world @ v.co)[:] for v in mesh.vertices)
-        tris.extend(tuple(first + i for i in t.vertices) for t in mesh.loop_triangles)
+        slots = [s.material.name if s.material else 'paint' for s in obj.material_slots] or ['paint']
+        # A clear lens ('lens') shades nothing: what is behind it is meant to be seen.
+        tris.extend(tuple(first + i for i in t.vertices) for t in mesh.loop_triangles
+                    if slots[min(t.material_index, len(slots) - 1)] != 'lens')
         obj.evaluated_get(depsgraph).to_mesh_clear()
     return BVHTree.FromPolygons(verts, tris, all_triangles=True)
 
