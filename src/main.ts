@@ -65,7 +65,7 @@ import { buildGhostMesh } from './render/ghostMesh';
 import { RoadLeaves } from './render/roadLeaves';
 import { RoadStones } from './render/roadStones';
 import { stageSteps, tileCuller } from './render/stage';
-import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, mirrorSurroundings, shaftLight, sunwardSky } from './render/lighting';
+import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, mirrorless, mirrorSurroundings, shaftLight, sunwardSky } from './render/lighting';
 import { mirrorOutput, motionOutput, realLighting, realPicture } from './render/realLook';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
 import { aimSpeedBlur, speedBlurBox } from './render/speedBlur';
@@ -538,7 +538,7 @@ async function main() {
   applyWeather(scene, hemi, sun, weather, layer);
   const glitter = stage.def.winter && light.headlights && weather === 'clear';
   const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather, light.headlights) : glitter ? new Precipitation('glitter') : null;
-  if (precipitation) scene.add(precipitation.mesh);
+  if (precipitation) scene.add(mirrorless(precipitation.mesh, camera));
   // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
   const lightning = weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
   // Daytime rain is dark enough that the headlights and tail lights are on and glow out into the picture as at dawn.
@@ -577,11 +577,11 @@ async function main() {
   // By day without rain the lamps are never on (setLamps below), so their glow on the ground never lights.
   if (!headlights) carMesh.dropTailGlow();
   const dust = new Dust();
-  scene.add(dust.mesh);
+  scene.add(mirrorless(dust.mesh, camera));
   const marks = new TyreMarks();
   scene.add(marks.mesh);
   const sparks = new Sparks(stage.props);
-  scene.add(sparks.mesh);
+  scene.add(mirrorless(sparks.mesh, camera));
   const debug = new DebugVectors();
   scene.add(debug.lines);
   const view = { vectors: false }; // the F3/GUI toggle, independent of F1 debug mode

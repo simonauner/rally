@@ -136,6 +136,18 @@ const sidePlace = new THREE.Vector3();
 const surrounded = uniform(0).setGroup(renderGroup);
 let side = 0;
 
+/** The layer of what the surroundings cube leaves out; the camera that draws the stage enables it (`mirrorless`). */
+const MIRRORLESS = 1;
+/**
+ * Leaves `o` and what it holds out of the surroundings cube: rain, dust and sparks are specks in a 256-pixel picture that
+ * the paint blurs away, and rain alone is thousands of quads to draw again every frame. The camera must `layers.enable(MIRRORLESS)`.
+ */
+export function mirrorless<T extends THREE.Object3D>(o: T, camera: THREE.Camera): T {
+  o.traverse((x) => x.layers.set(MIRRORLESS));
+  camera.layers.enable(MIRRORLESS);
+  return o;
+}
+
 /**
  * The reflection map of a room the car is shown in (carSelect.ts): grey walls and floor, and strip lights across the
  * ceiling, mirrored by direction as `mirroredAt` is. Drawn instead of the cube there, as the strips would be a few pixels
