@@ -27,8 +27,15 @@ export const menuPictures: Plugin = {
   transformIndexHtml: {
     order: 'pre',
     handler(html) {
-      const files = readdirSync(new URL('./src/assets', import.meta.url)).filter((f) => /^(champ|class)-.+\.webp$/.test(f)).sort();
-      const rules = files.map((f, i) => `html[data-picture='${i}'] { --menu-picture: url('/src/assets/${f}'); }`).join('\n      ');
+      const all = readdirSync(new URL('./src/assets', import.meta.url));
+      // A picture's -4k version (not a picture of its own) is for 4K screens (data-picture-size, index.html).
+      const files = all.filter((f) => /^(champ|class)-[a-z0-9]+\.webp$/.test(f)).sort();
+      const rules = files
+        .flatMap((f, i) => {
+          const big = f.replace('.webp', '-4k.webp');
+          return [`html[data-picture='${i}'] { --menu-picture: url('/src/assets/${f}'); }`, ...(all.includes(big) ? [`html[data-picture-size='4k'][data-picture='${i}'] { --menu-picture: url('/src/assets/${big}'); }`] : [])];
+        })
+        .join('\n      ');
       return html.replace('%MENU_PICTURES%', rules).replace('%MENU_PICTURE_COUNT%', String(files.length));
     },
   },

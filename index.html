@@ -659,6 +659,8 @@
     <script>
       // The menus' picture, shown at once; not for the links that skip the main menu, which go straight to a stage or its loading screen.
       document.documentElement.dataset.picture = Math.floor(Math.random() * %MENU_PICTURE_COUNT%);
+      // A screen of 3200 physical pixels or more gets the 4K versions of the pictures that have one (classImage in images.ts reads this too).
+      if (Math.max(screen.width, screen.height) * devicePixelRatio >= 3200) document.documentElement.dataset.pictureSize = '4k';
       if (['testbana', 'etapp', 'mastarskap'].some((key) => new URLSearchParams(location.search).has(key))) document.body.classList.add('scene');
 
       // Between a championship's stages the service tent stays behind this screen and the loading screen (ROOM_PICTURE, menu.ts).
