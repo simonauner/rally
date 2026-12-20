@@ -528,7 +528,7 @@ async function main() {
   if (precipitation) scene.add(precipitation.mesh);
   // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
   const lightning = weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
-  // Daytime rain is grey enough that the lamps are lit and glow out into the picture as at dawn.
+  // Daytime rain is dark enough that the headlights and tail lights are on and glow out into the picture as at dawn.
   const rainLamps = weather === 'rain' && !light.headlights;
   const lampBloom = rainLamps ? LIGHTS.dawn.bloom : light.bloom;
   // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
@@ -558,10 +558,10 @@ async function main() {
   const carMesh = new CarMesh(car, model);
   carMesh.addTo(scene);
   const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: loadCareer().career.garage[car.params.name]?.upgrades ?? null, stage: stage.def.name, weather });
-  const headlights = light.headlights ? new Headlights() : null;
+  const headlights = light.headlights || rainLamps ? new Headlights() : null;
   if (headlights) scene.add(headlights.group);
   // By day without rain the lamps are never on (setLamps below), so their glow on the ground never lights.
-  if (!headlights && !rainLamps) carMesh.dropTailGlow();
+  if (!headlights) carMesh.dropTailGlow();
   const dust = new Dust();
   scene.add(dust.mesh);
   const marks = new TyreMarks();
@@ -1364,7 +1364,7 @@ async function main() {
     headlights?.update(car, carMesh.lampWarmth);
     // In reverse the pedals swap: the brake key is the throttle (Car.step).
     const reversing = car.drivetrain.gear < 0;
-    carMesh.setLamps(!!headlights || rainLamps, car.lamps, (reversing ? input.throttle : input.brake) > 0.05, reversing, !!headlights);
+    carMesh.setLamps(!!headlights, car.lamps, (reversing ? input.throttle : input.brake) > 0.05, reversing);
     sun.target.position.copy(car.pos);
     hud.update(car, input, CAMERAS[camMode]!);
     hud.showDrivingHud(!finishShown);

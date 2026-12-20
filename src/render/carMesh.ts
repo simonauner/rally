@@ -1319,8 +1319,8 @@ export class CarMesh {
     this.car.params.lightBar = on;
   }
 
-  /** The lamps' glass: the headlamps lit with the headlights `on` unless broken, the tail lights always. `dark`: not lamps lit by day, in rain. */
-  setLamps(on: boolean, lamps: number[], braking: boolean, reversing = false, dark = on) {
+  /** The lamps' glass: the headlamps lit with the headlights `on` unless broken, the tail lights always. */
+  setLamps(on: boolean, lamps: number[], braking: boolean, reversing = false) {
     lamps.forEach((l, i) => (this.lampGlow[i]!.value = !on || l >= LAMP_BROKEN ? 0 : 1 - 0.6 * l));
     // Unchosen, fitted only with the lights on, so the garage puts it on the roof when its lights go out.
     if (this.lightBar) this.lightBar.visible = this.barChoice ?? on;
@@ -1338,9 +1338,9 @@ export class CarMesh {
       const loose = fallen('taillight' + tag);
       const reverse = reversing && !!this.reverseIn && !fallen(this.reverseIn + tag);
       this.reverseGlow[i]!.value = reverse ? 1 : 0;
-      const tail = !on || loose ? 0 : braking ? 1.4 : dark ? 0.5 : 0;
+      const tail = !on || loose ? 0 : braking ? 1.4 : 0.5;
       // The reversing lamp drowns the red on the ground behind the car.
-      const white = dark && reverse;
+      const white = on && reverse;
       this.tailLights[i]!.color.setHex(white ? 0xfff0d8 : 0xb00800);
       this.tailLights[i]!.intensity = white ? 0.7 : tail;
       this.bumperLights[i]!.intensity = tail * 0.8;
