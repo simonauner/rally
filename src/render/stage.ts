@@ -91,8 +91,13 @@ const EDGE_FOREST = 240;
  * at full density the crowns cover the cell, as the corridor's trees do (TREE_SPACING in physics/stage.ts).
  */
 const EDGE_PER_CELL = 6;
-/** The trees, bushes and edge forest are instanced per tile of this size (m), so the ones out of sight are culled. */
-const TILE = 400;
+/**
+ * The trees, bushes and edge forest are instanced per tile of this size (m), and the road in pieces this long, so the ones
+ * out of sight are culled. A tile is drawn whole once any of it is within the fog's reach, so smaller tiles draw less in
+ * fog and at night; a tile each costs its own draw calls, so smaller ones draw more. On Grinsbol 400 m drew 7.6 M triangles
+ * in clear weather, 200 m 4.7 M for the same draw calls, 128 m 4.1 M for a fifth more, and 80 m 3.5 M for three quarters more.
+ */
+const TILE = 200;
 /** The top of an edge-forest cone at scale 1 (m). */
 const EDGE_TOP = 8;
 /** The name of every tiled mesh, which `tileCuller` hides beyond the fog. */
