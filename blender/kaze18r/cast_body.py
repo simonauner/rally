@@ -66,6 +66,7 @@ from cast import (Source, banded, box, built, chained, collection, crossing, joi
 from outline import rounded_rect  # noqa: E402
 from patch import frame, inside, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
+import cast_lamp  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 GAME = '--game' in args
@@ -719,7 +720,7 @@ made += panel(source, seams, 'body_intake', 'black', FRONT_VIEW, ['intake_edge',
               mirror=True, order=1, lowest=True, rolled=False, without=['front_plate'], joins=False, limit=40)
 # The headlamps' lenses and the indicator's, each as the source has it in its hole.
 for lens in ('lamp_inner', 'lamp_outer'):
-    made += panel(source, seams, 'headlight', 'lamp', FRONT_VIEW, [lens], pair=True, rolled=False, joins=False, limit=60)
+    made += panel(source, seams, 'headlight', 'lens', FRONT_VIEW, [lens], pair=True, rolled=False, joins=False, limit=60)
 made += panel(source, seams, 'blinker', 'amber', FRONT_VIEW, ['indicator'], pair=True, rolled=False, joins=False, limit=40)
 # A side skirt, seen from the side: from the sill under the door and the quarter panel down to its lower edge,
 # between the mud flap behind the front wheel and the rear arch.
@@ -1083,6 +1084,50 @@ for colour, radius, sides, start, end in (('dark', 0.038, 12, -2.30, -2.40), ('c
                                           ('black', 0.032, 12, -2.47, -2.502)):
     put('exhaust', colour, *rod(*(blender((*EXHAUST, z))[0] for z in (start, end)), radius, sides))
 
+# What is inside each of the four headlamps (blender/cast_lamp.py): a black housing, a bezel with a chrome ring, a reflector
+# bowl that lights with the headlights and a shield on the bulb. Each lens is a field of the left lamp's lens faces (faces
+# that share a point), measured as a plane fitted to its points and an outline of its own edge; the rim stands just behind
+# its farthest-back point. The right lamp is the left's mirror image.
+head = bpy.data.objects['headlight_L']
+glass = [tuple(p.vertices) for p in head.data.polygons if p.material_index == head.data.materials.find('lens')]
+head_points = np.array([head.matrix_world @ v.co for v in head.data.vertices])
+owner = {}
+
+
+def field_of(i):
+    while owner.setdefault(i, i) != i:
+        owner[i] = owner[owner[i]]
+        i = owner[i]
+    return i
+
+
+for f in glass:
+    for i in f[1:]:
+        owner[field_of(i)] = field_of(f[0])
+innards = []
+for first in sorted({field_of(f[0]) for f in glass}):
+    field = [f for f in glass if field_of(f[0]) == first]
+    points = head_points[sorted({i for f in field for i in f})]
+    mid = points.mean(axis=0)
+    aim = np.linalg.svd(points - mid)[2][2]
+    aim = aim if aim[1] < 0 else -aim  # the way the lens faces, forwards (Blender's -y)
+    behind = ((points - mid) @ aim).min() - 0.003
+    line = head_points[cast_lamp.edge(field)]
+    mid = cast_lamp.middle(line, mid, aim, (0, 0, 1))
+    shape = cast_lamp.outline(line, mid, aim, (0, 0, 1))
+    shield = 0.2 * np.ptp(line, axis=0).max() / 2
+    innards.append(cast_lamp.together(
+        cast_lamp.unit(mid, aim, (0, 0, 1), None, [(1.0, behind, 'black'), (1.0, behind - 0.06, 'black'), (0.0, behind - 0.06, 'black')],
+                       outline=shape),
+        cast_lamp.unit(mid, aim, (0, 0, 1), None,
+                       [(1.0, behind, 'black'), (0.95, behind, 'chrome'), (0.90, behind, 'dark'), (0.88, behind - 0.010, 'lamp'),
+                        (0.5, behind - 0.040, 'lamp'), (0.0, behind - 0.046, 'lamp')], outline=shape),
+        cast_lamp.unit(mid, aim, (0, 0, 1), (shield, shield),
+                       [(1.0, behind - 0.030, 'chrome'), (0.78, behind - 0.036, 'lamp'), (0.0, behind - 0.036, 'lamp')]),
+    ))
+innards = cast_lamp.together(*innards)
+put('headlight_L', None, *innards)
+put('headlight_R', None, innards[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in innards[1].items()})
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
                  [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
