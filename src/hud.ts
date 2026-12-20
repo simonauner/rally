@@ -87,6 +87,10 @@ const TURN_RIGHT = noteIcon('<path d="m15 14 5-5-5-5"/><path d="M4 20v-7a4 4 0 0
 const FINISH = noteIcon(
   '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>',
 );
+// Drawn here in the same weight: a hilltop, a deck on its arch, and a patch of another surface.
+const CREST = noteIcon('<path d="M2 18C6 10 9 7 12 7s6 3 10 11"/>');
+const BRIDGE = noteIcon('<path d="M2 8h20"/><path d="M5 20a7 7 0 0 1 14 0"/>');
+const SURFACE = noteIcon('<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16"/><path d="M4 12h16"/>');
 
 export class Hud {
   private hud = document.getElementById('hud')!;
@@ -308,7 +312,7 @@ export class Hud {
 
   /** Read-out notes ahead of the car, nearest first; `atStart` puts the prompt to cross the start line above them. */
   updateNotes(notes: PaceNote[], missingVoice: boolean, atStart = false) {
-    const icon = (n: PaceNote) => (n.kind === 'corner' ? (n.dir! > 0 ? TURN_LEFT : TURN_RIGHT) : n.kind === 'crest' ? '⌒' : n.kind === 'bridge' ? '═' : n.kind === 'finish' ? FINISH : '▦');
+    const icon = (n: PaceNote) => (n.kind === 'corner' ? (n.dir! > 0 ? TURN_LEFT : TURN_RIGHT) : n.kind === 'crest' ? CREST : n.kind === 'bridge' ? BRIDGE : n.kind === 'finish' ? FINISH : SURFACE);
     const html = (atStart ? `<div>${t('Kör över startlinjen', 'Cross the start line')}</div>` : '') + notes
       .slice(0, 3)
       .map((n, i) => `<div class="${i === 0 ? 'now' : ''} ${n.grade ? `g${n.grade}` : ''}"><span class="icon">${icon(n)}</span> ${n.label[lang]}</div>`)
