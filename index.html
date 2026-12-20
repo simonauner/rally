@@ -338,9 +338,9 @@
       #menu.side.hero .body { flex: 0 1 auto; min-height: 0; overflow: auto; }
       #menu button.tab > small { margin-left: 10px; font-size: var(--fs-xs); opacity: 0.8; }
       #menu.side.hero .body:has(table, .facts, .result, .placing) { max-width: min(760px, calc(60 * var(--uvw))); margin-top: 18px; padding: 14px 18px; font-size: var(--fs-s); background: #000b; backdrop-filter: blur(8px); }
-      /* A stage result sits on the right: the car stops on the left of the finish. */
-      #menu.side.hero .panel:has(.result) { align-items: flex-end; }
-      #menu.side.hero .panel:has(.result) > .body { width: min(760px, calc(60 * var(--uvw))); }
+      /* Results sit on the right: the car stops on the left of the finish. */
+      #menu.side.hero .panel:has(.result, .placing) { align-items: flex-end; }
+      #menu.side.hero .panel:has(.result, .placing) > .body { width: min(760px, calc(60 * var(--uvw))); }
       /* Service's damage beside the car rather than over it. */
       #menu.side.hero .body:has(.damage) { max-width: min(480px, calc(40 * var(--uvw))); }
       /* The car picker's card beside the car, its star in it rather than on its own in the corner the tabs take. */
