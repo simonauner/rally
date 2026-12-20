@@ -3,7 +3,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { emissive, mrt, output, pass } from 'three/tsl';
 import { partCosts, repairPart, type CarDamage, type RepairPart } from './career/championship';
 import { lang, locale, t, tn } from './i18n';
-import { backItem, LOCK_ICON, moveClick, showMenu } from './menu';
+import { backItem, LOCK_ICON, moveClick, showMenu, stepArrow } from './menu';
 import { Car } from './physics/car';
 import type { CarModel, CarParams } from './physics/params';
 import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
@@ -753,7 +753,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     const extra = extraOf(list, m, detail);
     const badge = opts.badge?.(m);
     const name = `<b title="${m.make().name}">${m.make().name}${locked(m) ? LOCK_ICON : ''}${badge ? `<i class="badge">${badge}</i>` : ''}</b>`;
-    const arrow = (d: number) => (list.length > 1 ? `<span ${attr}="${d}">${d < 0 ? '‹' : '›'}</span>` : aligned ? `<span class="off" aria-hidden="true">${d < 0 ? '‹' : '›'}</span>` : '');
+    const arrow = (d: -1 | 1) => (list.length > 1 ? stepArrow(attr, d) : aligned ? `<span class="off" aria-hidden="true">${d < 0 ? '‹' : '›'}</span>` : '');
     return `<div class="car-nav">${arrow(-1)}${name}${arrow(1)}</div>${extra || aligned ? `<div class="car-extra">${extra || '&nbsp;'}</div>` : ''}`;
   };
   // carSpecs runs an acceleration simulation, so the values are cached per car.
@@ -798,7 +798,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   /** The page's heading as in a stage's: the picker's title (and its subtitle, e.g. the wallet) small, over the car's name with arrows. */
   const headingHtml = (m: CarModel) => {
     const badge = opts.badge?.(m);
-    const arrow = (d: number) => `<span data-step="${d}">${d < 0 ? '‹' : '›'}</span>`;
+    const arrow = (d: -1 | 1) => stepArrow('data-step', d);
     const name = `${m.make().name}${locked(m) ? LOCK_ICON : ''}${badge ? `<i class="badge">${badge}</i>` : ''}`;
     const sub = opts.subtitle?.();
     const price = opts.price?.(m);

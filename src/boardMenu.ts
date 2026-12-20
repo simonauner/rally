@@ -12,7 +12,7 @@ import type { ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { ordinal, t, tn } from './i18n';
-import { backItem, moveClick, setHeroImage, showMenu } from './menu';
+import { backItem, moveClick, setHeroImage, showMenu, stepArrow } from './menu';
 import { stageImage } from './images';
 import type { StageDef } from './physics/stage';
 import { rollWeather, WEATHER_NAMES, type Weather } from './physics/weather';
@@ -75,7 +75,7 @@ export async function stageBoardMenu(
 
   const titleHtml = () => {
     const name = tn(stage().name);
-    return stageTitle(stage(), champ, champ.legs.indexOf(stage().name), n > 1 ? `<span class="leg-nav"><span data-leg="-1">‹</span>${name}<span data-leg="1">›</span></span>` : name);
+    return stageTitle(stage(), champ, champ.legs.indexOf(stage().name), n > 1 ? `<span class="leg-nav">${stepArrow('data-leg', -1)}${name}${stepArrow('data-leg', 1)}</span>` : name);
   };
   /** The extra, or without one the stage's own best per unlocked class as fact tiles (the career's prize cards show the best themselves). */
   const factsHtml = (s: StageDef) => {

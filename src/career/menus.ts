@@ -5,7 +5,7 @@ import { caughtUp, syncNow } from "../account/sync";
 import { devUnlock } from "../dev";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
-import { applause, backItem, coins, LOCK_ICON, moveClick, ROOM_PICTURE, setHeroImage, showMenu } from "../menu";
+import { applause, backItem, coins, LOCK_ICON, moveClick, ROOM_PICTURE, setHeroImage, showMenu, stepArrow } from "../menu";
 import { showToast } from "../toast";
 import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES, carImage, classImage, stageImage } from "../images";
@@ -1294,7 +1294,7 @@ async function browseLegs(def: ChampionshipDef) {
   const titleHtml = () => {
     const name = def.legs[leg]!;
     const stage = stageByName(name);
-    const arrowed = n > 1 ? `<span class="leg-nav"><span data-leg="-1">‹</span>${tn(name)}<span data-leg="1">›</span></span>` : tn(name);
+    const arrowed = n > 1 ? `<span class="leg-nav">${stepArrow("data-leg", -1)}${tn(name)}${stepArrow("data-leg", 1)}</span>` : tn(name);
     return stage ? stageTitle(stage, def, leg, arrowed) : arrowed;
   };
   const bodyHtml = () => {

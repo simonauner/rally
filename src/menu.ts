@@ -119,6 +119,9 @@ export const backItem = <V>(value: V): { label: string; value: V } => ({ label: 
 
 const root = () => document.getElementById('menu')!;
 
+/** A ‹ or › to click beside what ← and → step (a car, a stage), named for a screen reader; the page's own click handler reads `attr`. */
+export const stepArrow = (attr: string, d: -1 | 1) => `<span ${attr}="${d}" role="button" aria-label="${d < 0 ? t('Föregående', 'Previous') : t('Nästa', 'Next')}">${d < 0 ? '‹' : '›'}</span>`;
+
 /**
  * A stage card's map beside its text (index.html, wide screens) ends above the screen's bottom edge with its source under it,
  * wherever the card starts: lower when the choices stack above it. On a narrow screen the map is under the text and the menu scrolls.
@@ -296,6 +299,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     : '';
   el.innerHTML = `${hero}${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
     ${opts.footer ? `<div class="corner">${opts.footer}</div>` : ''}${opts.left ?? ''}`;
+  // The page's name for a screen reader, read as the focus comes into it.
+  el.ariaLabel = el.querySelector('h1')?.textContent ?? null;
   el.style.display = 'flex';
   const fit = () => fitMaps(el);
   fit();
@@ -378,7 +383,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     click(4500);
     const b = buttons[i]!;
     flipped = { i, on, back, html: b.innerHTML };
-    b.innerHTML = `<span>${question}</span><span class="choices">${answers.map((a, j) => `<b data-c="${j}"><span>${a}</span></b>`).join('')}</span>`;
+    // A focused row's new text is not read out by itself; an alert is, as it comes into the page.
+    b.innerHTML = `<span role="alert">${question}</span><span class="choices">${answers.map((a, j) => `<b data-c="${j}"><span>${a}</span></b>`).join('')}</span>`;
     // Same animation as unflip: without a reflow in between it doesn't restart.
     b.classList.remove('unflip');
     void b.offsetWidth;
@@ -435,7 +441,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         select(i);
         if (typeof denied === 'string') {
           noted ??= { i, html: buttons[i]!.innerHTML };
-          buttons[i]!.innerHTML = `<span class="behind">${denied}</span>`;
+          buttons[i]!.innerHTML = `<span class="behind" role="alert">${denied}</span>`;
         }
         blip(220, 0.14);
         blip(165, 0.22, 0.17);
@@ -666,6 +672,7 @@ export function showLoading(title: string, body = '', subtitle = '', image?: str
   if (image) el.insertAdjacentHTML('afterbegin', `<i class="backdrop" style="--img: url('${image}')"></i>`);
   // The card's own small copy of the picture that already fills the screen.
   if (image) el.querySelector(`.banner[src="${image}"]`)?.remove();
+  el.ariaLabel = el.querySelector('h1')!.textContent;
   el.style.display = 'flex';
   fitMaps(el);
   const text = el.querySelector('.loading > span:last-of-type')!;
