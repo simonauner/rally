@@ -16,13 +16,12 @@ const TREE_SNOW = 0xf0f3f6;
 export const SPRUCE_REACH = 2.6;
 
 /**
- * The spruces' and pines' colours: needles, what lies along the boughs' backs (the light needles, or snow), the dark
- * behind a spruce's boughs, and bark. In winter nearly black-green, with the bark dark against the snow.
+ * The spruces' and pines' colours: needles, what lies along the boughs' backs (the light needles, or snow), and bark. In winter nearly black-green, with the bark dark against the snow.
  */
 const conifers = (winter: boolean) =>
   winter
-    ? { spruce: 0x35483a, spruceTop: TREE_SNOW, core: 0x1f2a24, pine: 0x3f5340, pineTop: TREE_SNOW, bark: 0x4a382e, pineBark: 0x70503f }
-    : { spruce: 0x3f6638, spruceTop: 0x5b8550, core: 0x24391f, pine: 0x3d5f3a, pineTop: 0x64875a, bark: 0x6b4a32, pineBark: 0x83634e };
+    ? { spruce: 0x35483a, spruceTop: TREE_SNOW, pine: 0x3f5340, pineTop: TREE_SNOW, bark: 0x4a382e, pineBark: 0x70503f }
+    : { spruce: 0x3f6638, spruceTop: 0x5b8550, pine: 0x3d5f3a, pineTop: 0x64875a, bark: 0x6b4a32, pineBark: 0x83634e };
 
 /** A part of a tree in its own colour; `tint` parts also take the tree's colour (setColorAt), through `TintMaterial`. */
 export interface TreePart {
@@ -227,13 +226,12 @@ function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => num
   return [{ geo: cards(green, uvs, normals), color, card: CARD, shade }, ...(top === TREE_SNOW ? [{ geo: geo(ridges), color: top, card: PLAIN }] : [])];
 }
 
-/** A spruce in the tree's scale: boughs from the ground to the top round a dark core; `fine` ones have all of them. */
+/** A spruce in the tree's scale: boughs from the ground to the top round the stem; `fine` ones have all of them. */
 export function spruce(fine: boolean, winter: boolean): THREE.BufferGeometry {
   const c = conifers(winter);
   const reach = (k: number) => (SPRUCE_REACH - 0.2) * (1 - k) ** 0.75 + 0.2;
   return treeGeometry([
     { geo: new THREE.CylinderGeometry(0.1, 0.2, 2, 6, 1, true).translate(0, 1, 0), color: c.bark },
-    { geo: new THREE.ConeGeometry(0.8, 5.6, 7, 1, true).translate(0, 3.6, 0), color: c.core },
     ...(fine && !lite ? boughs(11, 0.5, 6.25, reach, (k) => 12 - 6 * k, c.spruce, c.spruceTop) : boughs(6, 0.6, 6.1, reach, (k) => 6 - 3 * k, c.spruce, c.spruceTop)),
   ]);
 }
