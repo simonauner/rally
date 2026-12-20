@@ -185,6 +185,8 @@ export interface Showroom {
   repair(parts: RepairPart[]): void;
   /** Puts the light bar of a car that has one on the roof or takes it off, also for the cars shown after. */
   lightBar(on: boolean): void;
+  /** While on, a plain side menu (one without `hero`) leaves the camera as the page before it had it, e.g. under a purchase's receipt. */
+  hold(on: boolean): void;
   /** The picture on screen right now, as a JPEG data URL. */
   snapshot(): string;
   close(): void;
@@ -294,6 +296,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   const baseFov = camera.fov;
   /** Under a full-screen page (showMenu's hero): the car as in the class pictures, see POSE. */
   let posed = false;
+  /** See Showroom.hold. */
+  let acting = false;
   /** On the car picker's page the posed car stands left of the card and the mouse orbits the camera around it. */
   let picker = false;
   let poseYaw = 0;
@@ -615,7 +619,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     if (!dragging && !inside && idle > 2) yaw += dt * 0.15;
     const nowPosed = menu.classList.contains('hero') && menu.firstChild !== null;
     const nowPicker = !!menu.querySelector('h1 .car-title');
-    if (nowPosed !== posed || nowPicker !== picker) {
+    // A plain side menu shown on hold keeps the camera as it was.
+    if (!(acting && !nowPosed) && (nowPosed !== posed || nowPicker !== picker)) {
       posed = nowPosed;
       picker = nowPicker;
       resize();
@@ -675,6 +680,9 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   return {
     show,
     repair,
+    hold(on) {
+      acting = on;
+    },
     lightBar(on) {
       bar = on;
       lamps();
@@ -919,7 +927,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     if (pick === 'back' || !opts.action) break;
     // The car you browsed to, not the one shown when the menu opened.
     const m = cars[current]!;
-    const close = await opts.action.run(m, (p) => room.show(p));
+    room.hold(true);
+    const close = await opts.action.run(m, (p) => room.show(p)).finally(() => room.hold(false));
     if (close) break;
     data.clear();
     shown = null;
