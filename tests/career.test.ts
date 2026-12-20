@@ -19,6 +19,7 @@ import { ACHIEVEMENTS, addedDamage, catchUp, championshipEvent, drivetrainOf, le
 import { carLevel, LEVEL_KM, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, NO_STATS } from '../src/career/levels';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 import { hasLogo } from '../src/render/logos';
+import { stepAuto } from '../src/resolution';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail: string) {
@@ -774,6 +775,31 @@ const CAR = 'Kvarn 240 GL';
   const names = [...UPGRADES.map((u) => u.sponsor.name), ...CARS.flatMap((m) => m.livery?.().sponsor.name ?? [])];
   const missing = [...new Set(names)].filter((n) => !hasLogo(n));
   check('sponsor logos', !missing.length, missing.length ? `no logo: ${missing.join(', ')}` : 'every part and title sponsor has one');
+}
+
+// The automatic resolution: down on a slow window, back up after a run of calm ones, and not again past a step up that fell back.
+{
+  const a = { scale: 1, ceiling: 1, calm: 0, tried: false };
+  const run = (windows: [slow: boolean, calm: boolean][]) => windows.forEach(([slow, calm]) => stepAuto(a, slow, calm));
+  run([[true, false]]);
+  check('auto resolution: a slow window steps down', Math.abs(a.scale - 0.8) < 1e-9, `${a.scale}`);
+  run([[false, true], [false, true], [false, true], [false, true]]);
+  check('auto resolution: four calm windows are not enough', a.scale === 0.8, `${a.scale}`);
+  run([[false, false], [false, true], [false, true], [false, true], [false, true]]);
+  check('auto resolution: a window that is fine but not calm starts the count over', a.scale === 0.8, `${a.scale}`);
+  run([[false, true]]);
+  check('auto resolution: five calm windows in a row step up, not past full', Math.abs(a.scale - 1) < 1e-9, `${a.scale}`);
+  // The step up held for a window, so a later slow one is only a step down.
+  run([[false, false], [true, false]]);
+  run([[false, true], [false, true], [false, true], [false, true], [false, true]]);
+  check('auto resolution: a step up that held can be taken again after a slower stretch', Math.abs(a.scale - 1) < 1e-9 && a.ceiling === 1, `${a.scale}, ceiling ${a.ceiling}`);
+  run([[true, false]]);
+  check('auto resolution: a step up that falls straight back is not tried again', Math.abs(a.scale - 0.8) < 1e-9 && Math.abs(a.ceiling - 0.8) < 1e-9, `${a.scale}, ceiling ${a.ceiling}`);
+  run(Array.from({ length: 20 }, () => [false, true] as [boolean, boolean]));
+  check('auto resolution: it stays at the ceiling', Math.abs(a.scale - 0.8) < 1e-9, `${a.scale}`);
+  const floor = { scale: 1, ceiling: 1, calm: 0, tried: false };
+  for (let i = 0; i < 20; i++) stepAuto(floor, true, false);
+  check('auto resolution: never under a quarter', floor.scale === 0.25, `${floor.scale}`);
 }
 
 if (failures) {

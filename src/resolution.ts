@@ -18,6 +18,10 @@ const SLOW_GPU_MS = 14;
 const SLOW_FRAME_MS = 22;
 /** How long each measurement runs before a verdict. */
 const WINDOW_MS = 2000;
+/** 'auto' steps back up after this many calm windows in a row (10 s), where a calm one has room to spare: frames under CALM_FRAME_MS and, where the GPU is timed, its time under CALM_GPU_MS. */
+const CALM_WINDOWS = 5;
+const CALM_GPU_MS = 7;
+const CALM_FRAME_MS = 18;
 
 function read(): Resolution {
   try {
@@ -28,12 +32,42 @@ function read(): Resolution {
   }
 }
 
+/** What 'auto' has come to: its scale, the highest it may go back up to, calm windows so far, and whether its last move was a step up that has yet to hold. */
+interface Auto {
+  scale: number;
+  ceiling: number;
+  calm: number;
+  tried: boolean;
+}
+
+/**
+ * One measurement window's verdict. A slow one steps down; a run of calm ones steps back up, so a stall in the first
+ * seconds (shader compiles, a heavy stretch) doesn't hold the resolution down for the whole session. A step up that falls
+ * straight back to slow is not tried again: without GPU timing the frame rate says nothing of the room left, so it can only be tried.
+ */
+export function stepAuto(a: Auto, slow: boolean, calm: boolean) {
+  if (slow) {
+    if (a.tried) a.ceiling = a.scale * STEP;
+    a.tried = false;
+    a.calm = 0;
+    a.scale = Math.max(MIN_SCALE, a.scale * STEP);
+    return;
+  }
+  a.tried = false;
+  a.calm = calm ? a.calm + 1 : 0;
+  if (a.calm >= CALM_WINDOWS && a.scale < a.ceiling - 1e-6) {
+    a.scale = Math.min(a.ceiling, a.scale / STEP);
+    a.calm = 0;
+    a.tried = true;
+  }
+}
+
 let chosen = read();
 /** What 'auto' has come down to in this page; it starts at full again with every page load. */
-let auto = 1;
+const auto: Auto = { scale: 1, ceiling: 1, calm: 0, tried: false };
 
 export const resolution = () => chosen;
-export const autoScale = () => auto;
+export const autoScale = () => auto.scale;
 
 export function setResolution(r: Resolution) {
   chosen = r;
@@ -51,7 +85,7 @@ export function setResolution(r: Resolution) {
  */
 export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | null, onSlow: () => void = () => {}) {
   const full = Math.min(devicePixelRatio, lite ? 1.5 : 2);
-  const apply = () => renderer.setPixelRatio(fixed ?? full * (chosen === 'auto' ? auto : chosen));
+  const apply = () => renderer.setPixelRatio(fixed ?? full * (chosen === 'auto' ? auto.scale : chosen));
   apply();
   const timed = (renderer.backend as unknown as { trackTimestamp: boolean }).trackTimestamp;
   let prev = performance.now();
@@ -89,10 +123,10 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
     // Slow frames are needed too: on Apple's GPUs the passes overlap, so the summed pass times of the dusk's bloom
     // (17 passes) said 32 ms while the frames kept up at 60 fps.
     const slow = since / frames > SLOW_FRAME_MS && (!gpuFrames || gpu / gpuFrames > SLOW_GPU_MS);
+    const calm = since / frames < CALM_FRAME_MS && (!gpuFrames || gpu / gpuFrames < CALM_GPU_MS);
     since = frames = gpu = gpuFrames = 0;
-    if (!slow) return;
-    if (chosen === 'auto') auto = Math.max(MIN_SCALE, auto * STEP);
-    onSlow();
+    if (chosen === 'auto') stepAuto(auto, slow, calm);
+    if (slow) onSlow();
   };
   requestAnimationFrame(tick);
 }
