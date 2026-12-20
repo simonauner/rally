@@ -413,9 +413,10 @@
       #menu.side .panels.out-back { animation: menu-slide 0.32s ease-in forwards; --to: calc(45 * var(--uvw)); }
       #menu.side .panels.in-fwd { animation: menu-slide-in 0.32s ease-out; --from: calc(45 * var(--uvw)); }
       #menu.side .panels.in-back { animation: menu-slide-in 0.32s ease-out; --from: calc(-45 * var(--uvw)); }
-      /* From the start screen the heading stays; only what is under it slides (see showMenu). */
+      /* From the start screen the heading stays; only what is under it slides (see showMenu). The menu waits, unseen, until the
+         start screen's card has gone: the two are never read through each other, however late the first frames come. */
       #menu.side .panels.from-boot h1 { visibility: hidden; }
-      #menu.side .panels.in-boot .panel > :not(h1) { animation: menu-slide-in 0.32s ease-out; --from: calc(45 * var(--uvw)); }
+      #menu.side .panels.in-boot .panel > :not(h1) { animation: menu-slide-in 0.32s ease-out 0.32s backwards; --from: calc(45 * var(--uvw)); }
       @keyframes menu-slide { to { transform: translateX(var(--to)); opacity: 0; } }
       @keyframes menu-slide-in { from { transform: translateX(var(--from)); opacity: 0; } }
       @media (prefers-reduced-motion: reduce) { #menu.side .panels.out-fwd, #menu.side .panels.out-back { display: none; } #menu.side .panels.in-fwd, #menu.side .panels.in-back, #menu.side .panels.in-boot .panel > * { animation: none; } }
