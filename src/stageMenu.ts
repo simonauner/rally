@@ -73,24 +73,29 @@ export const unlockedStageCount = (career: CareerState) => stageGroups().reduce(
  * stage. `extra` adds text after the time. Null = Tillbaka from the first step.
  * Stages in championships not yet unlocked in the career are shown locked. `browse`, if given, picks among the championship's stages instead of
  * the list (Enstaka lopp's screen with the leaderboards, stageBoardMenu); its null goes back to the championships.
+ * `start`, a stage picked here before, opens on that stage's page again (given to `browse`): where Back from the car or the tyres leads.
  */
 export async function pickStage(
   title: string,
   extra?: (s: StageDef) => string,
-  browse?: (champ: ChampionshipDef, stages: StageDef[]) => Promise<StageDef | null>,
+  browse?: (champ: ChampionshipDef, stages: StageDef[], start?: StageDef) => Promise<StageDef | null>,
+  start?: StageDef,
 ): Promise<StageDef | null> {
   const career = loadCareer().career;
   const groups = stageGroups();
-  for (;;) {
+  // The championship last opened, where the highlight is when its stages are left again.
+  let last = groups.find((g) => start && g.legs.includes(start.name))?.c.id;
+  for (let resume = last !== undefined; ; resume = false) {
     // With the leaderboards (Enstaka lopp): a wreath on a championship with stages whose board the account leads, in any class.
     const led = leads();
     const leads1 = (leg: string) => TIERS.some((k) => led.has(boardKey(stageByName(leg)!, k) ?? ''));
     const leading = (legs: string[]) => (browse ? legs.filter(leads1).length : 0);
     const leadNote = (n: number) => (n ? `<span>${WREATH}${n === 1 ? t('Leder 1 etapp', 'Leading 1 stage') : t(`Leder ${n} etapper`, `Leading ${n} stages`)}</span>` : '');
-    const id = await showMenu<string>({
+    const id = resume ? last! : await showMenu<string>({
       title,
       side: true,
       hero: true,
+      initial: last,
       items: [
         ...groups.map(({ c, legs }) =>
           stagesOpen(career, c)
@@ -105,8 +110,9 @@ export async function pickStage(
     if (!group) return null;
     const champ = group.c;
     if (!stagesOpen(career, champ)) continue;
+    last = id;
     if (browse) {
-      const picked = await browse(champ, group.legs.flatMap((leg) => [...STAGES, ...FULL_STAGES].filter((x) => x.name === leg)));
+      const picked = await browse(champ, group.legs.flatMap((leg) => [...STAGES, ...FULL_STAGES].filter((x) => x.name === leg)), resume ? start : undefined);
       if (picked) return picked;
       continue;
     }

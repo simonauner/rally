@@ -367,6 +367,11 @@ async function main() {
   };
   /** The free-drive car selector's showroom, kept open from the car selector until loading starts. */
   let carRoom: Showroom | null = null;
+  /** The main menu's choice last made, where its highlight is when the player comes back to it. */
+  let lastMain: MainChoice | undefined;
+  /** Free drive: the weather chosen on the stage's page, and the stage whose page Back from the car selector opens again. */
+  const freeChosen: { weather?: Weather } = {};
+  let leftStage: StageDef | undefined;
   while (!resumed) {
     if (choice === 'controls') {
       scenery();
@@ -389,9 +394,11 @@ async function main() {
           { label: t('Kontroller', 'Controls'), value: 'controls' },
           { label: t('Konto', 'Account'), value: 'account' },
         ],
+        initial: lastMain,
         footer: VERSION,
         left: newsHtml(),
       });
+      lastMain = choice;
       if (choice === 'settings') await showSettings(true);
       if (choice === 'controls') await showControls();
       if (choice === 'account') await showAccount();
@@ -446,9 +453,10 @@ async function main() {
     }
     if (choice === 'stage') {
       // The same screen as Enstaka lopp's, with the leaderboards, ghost and weather.
-      const chosen: { weather?: Weather } = {};
       const tiers = TIERS.filter((k) => tierUnlocked(loadCareer().career, k));
-      const picked = namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, (c, stages) => stageBoardMenu(c, stages, tiers, chosen, undefined, false)));
+      const picked = namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, (c, stages, start) => stageBoardMenu(c, stages, tiers, freeChosen, undefined, false, start), leftStage));
+      // A stage named in the address has no page to go back to.
+      leftStage = namedStage ? undefined : (picked ?? undefined);
       namedStage = undefined;
       hideScenery();
       if (!picked) {
@@ -456,9 +464,9 @@ async function main() {
         continue;
       }
       stageDef = picked;
-      weather = forcedWeather() ?? chosen.weather ?? rollWeather(stageDef, Math.random());
+      weather = forcedWeather() ?? freeChosen.weather ?? rollWeather(stageDef, Math.random());
     }
-    // The car selector before every start and the tyres after it; Tillbaka goes to the main menu and the car selector respectively.
+    // The car selector before every start and the tyres after it; Tillbaka goes to the stage's page (the main menu without one) and the car selector respectively.
     let picked: CarModel | null;
     // The car waits at the start line in the chosen stage's season, light and weather, and stays there behind the tyres.
     if (photoAt !== null || autopilotOn) model = CARS.find((m) => m.make().name.includes(query.get('car') ?? model.make().name)) ?? model;
@@ -470,6 +478,10 @@ async function main() {
     if (picked) break;
     carRoom?.close();
     carRoom = null;
+    if (choice === 'stage' && leftStage) {
+      scenery();
+      continue;
+    }
     choice = 'controls';
   }
   if (choice === 'test') stageDef = TEST_TRACK;

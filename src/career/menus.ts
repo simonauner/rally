@@ -497,8 +497,8 @@ export async function careerMenu(
         return `<div class="section"><h2>${t("Prispengar", "Prize money")}</h2><div class="prize-cards">${tiers.map(card).join("")}</div></div>`;
       };
       const chosen: { weather?: Weather } = {};
-      const stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages) => stageBoardMenu(champ, stages, tiers, chosen, prizes));
-      if (stage) {
+      // Back from the car (or, with one car, from the tyres) goes to the stage's page as it was left.
+      for (let stage: StageDef | null | undefined; (stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages, start) => stageBoardMenu(champ, stages, tiers, chosen, prizes, true, start), stage ?? undefined)); ) {
         // As for a championship: the car in the garage, then the tyres with the car still standing there; Back from the tyres goes to the car picker.
         const weather = forcedWeather() ?? chosen.weather ?? rollWeather(stage, Math.random());
         const owned = ownedModels(career);
@@ -1377,7 +1377,17 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
       cancel: 0,
     });
     fresh = undefined;
-    if (!k) return null;
+    if (!k) {
+      // Back takes one step at a time: from Start to the difficulties, from them to the classes, then out.
+      if (difficultyPicked) {
+        difficultyPicked = false;
+        focus = settings.difficulty;
+      } else if (tier !== undefined) {
+        focus = tier;
+        tier = undefined;
+      } else return null;
+      continue;
+    }
     if (k === "legs") {
       await browseLegs(def);
       focus = "legs";

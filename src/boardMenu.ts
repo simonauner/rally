@@ -40,7 +40,8 @@ const spinner = `<div class="loading"><span class="spinner"></span><span>${t('HÃ
  * are the classes the career has unlocked, each with a leaderboard. `extra` adds a line under the
  * stage's facts, e.g. the medal times. The ghost chosen is kept (ghostChoice) for the stage to read, the weather chosen
  * in `choice.weather` (none: the caller rolls one). Without `board` (free drive, whose runs never count) neither the
- * leaderboards nor the driver name show. Null = Tillbaka.
+ * leaderboards nor the driver name show. Null = Tillbaka. `start`: the stage picked here before, to open on again with
+ * the weather it was given.
  */
 export async function stageBoardMenu(
   champ: ChampionshipDef,
@@ -49,11 +50,12 @@ export async function stageBoardMenu(
   choice: { weather?: Weather },
   extra?: (s: StageDef) => string,
   board = true,
+  start?: StageDef,
 ): Promise<StageDef | null> {
   const showBoards = board && syncAvailable;
   const n = stages.length;
-  let leg = 0;
-  let weather: Weather | undefined;
+  let leg = Math.max(0, stages.indexOf(start!));
+  let weather: Weather | undefined = start ? choice.weather : undefined;
   // Records waiting for a name or the server go first, so the boards include them.
   const flushed = flushPending();
   const boards = new Map<string, Promise<BoardResult>>();
