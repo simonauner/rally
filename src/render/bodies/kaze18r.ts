@@ -30,4 +30,5 @@ export const kaze18r: BodyShape = {
   tailOuterX: 0.768,
   bumperY: [-0.214, 0.108],
   modelUnderbody: true, // blender/kaze18r/cast_body.py hangs it under the car
+  lampWarmth: -0.6, // late 90s lamps with a projector: a cold white beam
 };

@@ -25,4 +25,5 @@ export const brenner5t: BodyShape = {
   tailOuterX: 0.76,
   bumperY: [-0.1, -0.02],
   modelUnderbody: true, // blender/brenner5t/cast_body.py hangs it under the car
+  lampWarmth: 0.3, // 80s rectangular halogen lamps
 };

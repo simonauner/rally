@@ -30,4 +30,5 @@ export const arashiTurbo: BodyShape = {
   hoodScoopZ: [1.24, 1.46],
   hoodFrontHalfX: 0.42, // between the headlamps, which reach the bonnet's front from x = 0.5 at z = 1.62 and x = 0.4 at z = 1.70
   modelUnderbody: true, // blender/arashiTurbo/cast_body.py hangs it under the car
+  lampWarmth: -0.3, // mid 90s halogen lamps, whiter
 };

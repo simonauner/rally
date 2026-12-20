@@ -26,4 +26,5 @@ export const bayern3: BodyShape = {
   tailOuterX: 0.695,
   bumperY: [-0.24, 0.09],
   modelUnderbody: true, // blender/bayern3/cast_body.py hangs it under the car
+  lampWarmth: 0.1, // late 80s halogen lamps with ellipsoid reflectors
 };

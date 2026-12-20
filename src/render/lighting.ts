@@ -306,6 +306,18 @@ const LAMP_POS = [
   [-0.6, 0.0, 2.0],
 ] as const;
 
+/** What a headlamp's light is tinted by: `warmth` -1 a cold white projector or xenon lamp, 0 halogen, 1 an old yellow tungsten bulb. */
+export function lampTint(warmth: number): [number, number, number] {
+  const [r, g, b] = warmth < 0 ? [0.65, 0.93, 1.8] : [1.1, 0.93, 0.6];
+  const k = Math.abs(warmth);
+  return [1 + (r - 1) * k, 1 + (g - 1) * k, 1 + (b - 1) * k];
+}
+
+/** The headlights' light before a car's lamps tint it. */
+const BEAM = new THREE.Color(0xfff2d0);
+const tint = new THREE.Color();
+const tinted = new THREE.Color();
+
 /** How far the roof light bar reaches, twice the headlights' 120 m. */
 export const BAR_REACH = 240;
 
@@ -322,7 +334,7 @@ export class Headlights {
     this.spots = LAMP_POS.map(([x, y, z]) => {
       // Soft all the way out, so the beam has no edge: full along the road, fading over the verges and up in the trees.
       // Fades slowly with distance, or the snow at the bonnet burns out before the road ahead is lit.
-      const s = new THREE.SpotLight(0xfff2d0, 0, 120, 0.8, 1, 0.6);
+      const s = new THREE.SpotLight(BEAM, 0, 120, 0.8, 1, 0.6);
       s.position.set(x, y, z);
       // A little up and outward: the snow next to the car gets less of it, the trees and the road's edges in corners more.
       s.target.position.set(x * 5, y + 2, z + 30);
@@ -336,10 +348,15 @@ export class Headlights {
     this.group.add(this.bar, this.bar.target);
   }
 
-  update(car: Car) {
+  /** `warmth` as in BodyShape.lampWarmth: the beam is as warm or cold as the lamps' glass. */
+  update(car: Car, warmth = 0) {
     this.group.position.copy(car.pos);
     this.group.quaternion.copy(car.quat);
+    // The beam's white through the lamps' tint, scaled so that its brightest channel stays where it was.
+    tinted.copy(BEAM).multiply(tint.setRGB(...lampTint(warmth)));
+    tinted.multiplyScalar(1 / Math.max(tinted.r, tinted.g, tinted.b));
     this.spots.forEach((s, i) => {
+      s.color.copy(tinted);
       const dmg = car.lamps[i]!;
       s.intensity = dmg >= LAMP_BROKEN ? 0 : 5.5 * (1 - 0.6 * dmg);
     });

@@ -29,4 +29,5 @@ export const nami16: BodyShape = {
   rearFenderSponsorZ: -1.5, // the tail curves in: at the fender's height it is 0.7 m out only from here forward
   rearBumper: { y: [-0.09, 0.025], halfX: 0.45 }, // under the number plate, measured on the model
   modelUnderbody: true, // blender/nami16/cast_body.py
+  lampWarmth: 0.2, // late 80s halogen lamps
 };

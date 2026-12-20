@@ -30,4 +30,5 @@ export const soraTurbo: BodyShape = {
   hoodScoopZ: [0.88, 1.2], // the scoop bonded onto the bonnet
   hoodSponsorZ: 0.86, // the black cowl under the wipers reaches z = 0.84, measured on the model
   modelUnderbody: true, // blender/soraTurbo/cast_body.py hangs it under the car
+  lampWarmth: -0.4, // late 90s multi-reflector lamps, whiter
 };

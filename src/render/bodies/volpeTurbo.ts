@@ -24,4 +24,5 @@ export const volpeTurbo: BodyShape = {
   tailOuterX: 0.75,
   bumperY: [-0.12, -0.1],
   modelUnderbody: true, // blender/volpeTurbo/cast_body.py hangs it under the car
+  lampWarmth: 0.2, // late 80s halogen lamps
 };

@@ -29,4 +29,5 @@ export const corbeauGt: BodyShape = {
   bumperY: [-0.07, 0.04],
   tailPanel: { y: [0.21, 0.34], halfX: 0.62 }, // the tailgate's painted band over the lamps, where it lies within 15 cm of the tail; measured on the model
   modelUnderbody: true, // blender/corbeauGt/cast_body.py
+  lampWarmth: 0.3, // 80s halogen lamps
 };

@@ -487,7 +487,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     glow.strength.value = LIGHTS[light].bloom;
     if (car && mesh) {
       if (bar !== undefined) mesh.fitLightBar(bar);
-      if (dark) headlights.update(car);
+      if (dark) headlights.update(car, mesh.lampWarmth);
       mesh.setLamps(dark, car.lamps, false);
     }
   };
@@ -603,7 +603,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       live -= dt;
       for (let i = Math.round(dt * 240); i > 0; i--) step(car, stands);
       mesh.update();
-      if (LIGHTS[light].headlights) headlights.update(car);
+      if (LIGHTS[light].headlights) headlights.update(car, mesh.lampWarmth);
     }
     if (healing > 0 && mesh) {
       healing -= dt;

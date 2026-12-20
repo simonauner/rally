@@ -27,4 +27,5 @@ export const kvarn240Turbo: BodyShape = {
   bumperY: [-0.08, -0.085],
   trim: 'turbo', // its alloy wheels, black grille and wing
   modelUnderbody: true, // blender/kvarn240/cast_body.py
+  lampWarmth: 0.3, // rectangular halogen lamps from the 80s
 };

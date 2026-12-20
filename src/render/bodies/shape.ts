@@ -76,6 +76,8 @@ export interface BodyShape {
   discRim?: { x: number; r: number };
   /** The tailpipes are hidden in the rear bumper, so no exhaust pipe is drawn under the car. */
   hiddenExhaust?: boolean;
+  /** How warm the headlamps' light is, from -1 (a cold white projector or xenon lamp) through 0 (halogen) to 1 (an old yellow tungsten bulb); without it 0. */
+  lampWarmth?: number;
   /** The model has an underside of its own (engine, shafts, tank, exhaust), so none is built under it in code. */
   modelUnderbody?: boolean;
 }
