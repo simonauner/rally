@@ -727,9 +727,17 @@ export class Stage extends World {
         }
         i = j;
       }
+      // A paved road runs straight on through a junction, but the stage's centre line has already turned away by the time
+      // it leaves the road (it rounds the map's corner). So the road eases back from the stage's line to its own over the
+      // WAY_TURN m before it, as it is its own where the stage leaves, instead of bending there. 0: on the stage's line, 1: its own.
+      const back = new Float64Array(pts.length);
+      const paved = way.surface === 'asphalt';
+      if (paved)
+        for (const [k, out] of ends)
+          for (let m = k, walked = 0; m >= 0 && m < pts.length && state[m] === 1 && walked < WAY_TURN; m -= out, walked += WAY_STEP) back[m] = Math.max(back[m]!, 1 - walked / WAY_TURN);
       // Off the stage, the way eases from the stage's centre line back to its own line over WAY_TURN m.
       const eased = pts.map((p) => ({ ...p }));
-      for (const [k, out] of ends) {
+      for (const [k, out] of paved ? [] : ends) {
         const c = centre(at[k]!);
         const [dx, dz] = [c.x - pts[k]!.x, c.z - pts[k]!.z];
         for (let m = k + out, walked = WAY_STEP; m >= 0 && m < pts.length && state[m] !== 1 && walked < WAY_TURN; m += out, walked += WAY_STEP) {
@@ -744,7 +752,8 @@ export class Stage extends World {
       }
       for (let i = 0; i < pts.length; i++) {
         if (state[i] !== 1) continue;
-        pts[i] = centre(at[i]!);
+        const c = centre(at[i]!);
+        pts[i] = back[i] ? { x: c.x + (pts[i]!.x - c.x) * back[i]!, z: c.z + (pts[i]!.z - c.z) * back[i]! } : c;
         const last = along[along.length - 1];
         if (last && i && state[i - 1] === 1) [last[0], last[1]] = [Math.min(last[0], at[i]!), Math.max(last[1], at[i]!)];
         else along.push([at[i]!, at[i]!]);
