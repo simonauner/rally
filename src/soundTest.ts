@@ -64,6 +64,18 @@ function sliders() {
   // 0.5 is a sports exhaust system, ~1 a full system with race cat and headers (career parts).
   const ex = (car.params.exhaust ??= { loud: 0 });
   slider(root, 'Avgassystem', 0, 1.5, 0.05, () => ex.loud, (v) => (ex.loud = v));
+  // The rasp as one pulse per firing (0 is the noise it was), after Strada; uneven strength and timing make it grit.
+  // A car without values starts between the Sora's and the Kaze's, which sprayed at a higher level; they are the car's
+  // own from here on and show in the box below.
+  if (es) {
+    const p = (es.pulses ??= { share: 0.5, level: 0.2, scatter: 1.2 });
+    const pulses = document.createElement('fieldset');
+    pulses.innerHTML = '<legend>Rasp: tändpulser</legend>';
+    slider(pulses, 'Pulser (0 = brus)', 0, 1, 0.05, () => p.share, (v) => (p.share = v));
+    slider(pulses, 'Styrka ×', 0, 3, 0.05, () => p.level, (v) => (p.level = v));
+    slider(pulses, 'Ojämnhet ×', 0, 3, 0.05, () => p.scatter, (v) => (p.scatter = v));
+    root.append(pulses);
+  }
   slider(root, 'Fart på grus (m/s)', 0, 40, 1, () => car.speed, (v) => (car.speed = v));
   // Longitudinal slip: 0.5 is the loudest the slip sound gets.
   slider(root, 'Hjulspinn', 0, 0.5, 0.01, () => car.wheels[0]!.kappa, (v) => car.wheels.forEach((w) => (w.kappa = v)));
@@ -100,7 +112,12 @@ function sliders() {
 
 function dump() {
   const es = ENGINE_SOUND[car.params.name];
-  $('out').textContent = es ? JSON.stringify({ turbo: es.turbo, bigTurbo: es.bigTurbo, crackle: es.crackle, cam: es.cam }, null, 1) : '';
+  const all = Object.entries(ENGINE_SOUND)
+    .filter(([, e]) => e.pulses)
+    .map(([name, e]) => `'${name}': ${JSON.stringify(e.pulses)}`)
+    .join('\n');
+  $('all').textContent = `Alla bilar med pulser:\n${all}`;
+  $('out').textContent = es ? JSON.stringify({ pulses: es.pulses, turbo: es.turbo, bigTurbo: es.bigTurbo, crackle: es.crackle, cam: es.cam }, null, 1) : '';
 }
 
 const gas = $('gas');

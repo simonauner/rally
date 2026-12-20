@@ -68,6 +68,54 @@ export const CRASH = { full: 20000, least: 150, level: 9, lowpass: [10000, -9] a
  */
 const ROAR = { lowpass: 700, level: [0.1, 0.3] };
 
+const NO_PULSES = { share: 0, level: 1, scatter: 1 };
+
+/**
+ * Rasp as one pressure pulse per firing instead of noise, after the exhaust pulses in Leonxlnx/Strada (MIT): each firing
+ * differs a little in strength and, up to half a millisecond, in timing (more so well below the limiter), so the note is
+ * gritty even at a steady throttle. The input is a sawtooth at the firing frequency, one pulse per wrap, so the pulses
+ * keep the engine oscillator's pace. The pulse height is the one a white noise of the same power would have.
+ */
+const FIRING_WORKLET = `class Firing extends AudioWorkletProcessor {
+  static get parameterDescriptors() {
+    return [{ name: 'scatter', defaultValue: 1, automationRate: 'k-rate' }, { name: 'low', defaultValue: 0.5, automationRate: 'k-rate' }];
+  }
+  constructor() {
+    super();
+    this.prev = 0; this.step = 0.01; this.seed = 19873157; this.mood = 0; this.n = 0; this.queue = [];
+  }
+  random() {
+    let x = this.seed | 0;
+    x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
+    this.seed = x;
+    return (x >>> 0) / 4294967296;
+  }
+  process(inputs, outputs, params) {
+    const saw = inputs[0][0], out = outputs[0][0];
+    if (!saw) { out.fill(0); return true; }
+    const scatter = params.scatter[0], low = params.low[0];
+    for (let i = 0; i < out.length; i++) {
+      const d = saw[i] - this.prev;
+      this.prev = saw[i];
+      if (d < -1) {
+        const u = this.random();
+        this.mood = 0.811 * this.mood + 0.189 * u;
+        const delay = ((0.181 * low + 0.127) * u + 0.256 * this.mood) * 0.001 * sampleRate * scatter;
+        const strength = 1 + scatter * ((0.272 + 0.133 * low) * this.random() + 0.624 * (this.mood - 0.5));
+        this.queue.push([this.n + delay, strength * Math.sqrt(2 / (3 * this.step))]);
+      } else if (d > 0) this.step = d;
+      let sum = 0;
+      for (let k = this.queue.length - 1; k >= 0; k--) {
+        if (this.queue[k][0] <= this.n) { sum += this.queue[k][1]; this.queue.splice(k, 1); }
+      }
+      out[i] = sum;
+      this.n++;
+    }
+    return true;
+  }
+}
+registerProcessor('firing', Firing);`;
+
 /** A pinking filter (-3 dB an octave) for white noise: feedforward and feedback coefficients. */
 const PINK = [
   [0.049922035, -0.095993537, 0.050612699, -0.004408786],
@@ -90,6 +138,10 @@ interface EngineSound {
   intake: [number, number, number];
   /** Rasp centre frequency in Hz. */
   raspHz: number;
+  /** The rasp from firing pulses (see FIRING_WORKLET): how much of it they make (the rest is noise), their level and how uneven they are. Noise only if absent. */
+  pulses?: { share: number; level: number; scatter: number };
+  /** Firings per two crankshaft turns, which is the firing frequency over `half` (4 if absent). */
+  firings?: number;
   /** Rasp strength: base, per throttle and per strain above 4,500 rpm. */
   rasp: [number, number, number];
   turbo?: TurboSound;
@@ -218,6 +270,7 @@ const FIVE_ORDERS: Record<number, number> = { 1: 0.204, 2: 0.289, 3: 0.244, 4: 0
 const FIVE: EngineSound = {
   ...BIG_FOUR,
   harmonic: (k) => FIVE_ORDERS[k] ?? (k % 5 === 0 ? 0.4 / k : 0.02),
+  firings: 5,
   // Tuned by ear on sound.html, but for the blow-off's length: a recording has a chirp of 25–85 ms at each shift.
   turbo: { level: 0.03, hz: [800, 5950], hiss: 0.235, blowoff: [0.66, 0.1] },
   crackle: 5,
@@ -435,6 +488,11 @@ export class Sound {
   private engLoud = 0;
   private raspGain!: GainNode;
   private raspDepth!: GainNode;
+  private pulseBand!: BiquadFilterNode;
+  private pulseGain!: GainNode;
+  private firingOsc!: OscillatorNode;
+  /** The worklet that makes the rasp's pulses; null until the browser has loaded it, or if it refuses to. */
+  private firing: AudioWorkletNode | null = null;
   private roarGain!: GainNode;
   private roarDepth!: GainNode;
   private intakeFilter!: BiquadFilterNode;
@@ -542,6 +600,20 @@ export class Sound {
     this.raspDepth.gain.value = 0;
     this.engOsc.connect(this.raspDepth).connect(this.raspGain.gain);
     src.connect(raspBand).connect(this.raspGain).connect(shaper);
+    // The same rasp from one pulse per firing, once the worklet is in; see FIRING_WORKLET. It goes round the distortion,
+    // which clips pulses this tall to the same flat top whatever their height.
+    const pulseBand = (this.pulseBand = ctx.createBiquadFilter());
+    pulseBand.type = 'bandpass';
+    pulseBand.Q.value = 0.7;
+    this.pulseGain = ctx.createGain();
+    this.pulseGain.gain.value = 0;
+    pulseBand.connect(this.pulseGain);
+    // Starts together with the engine oscillator at the same pace, times its first guess at the firings.
+    this.firingOsc = ctx.createOscillator();
+    this.firingOsc.type = 'sawtooth';
+    this.firingOsc.frequency.value = 440 * 4;
+    this.firingOsc.start();
+    void this.loadFiring(ctx);
     // Roar: the same, low.
     const roarBand = ctx.createBiquadFilter();
     roarBand.type = 'lowpass';
@@ -560,6 +632,7 @@ export class Sound {
     this.engGain = ctx.createGain();
     this.engGain.gain.value = 0;
     shaper.connect(this.engFilter).connect(this.engGain).connect(this.master);
+    this.pulseGain.connect(this.engFilter);
     this.intakeFilter = ctx.createBiquadFilter();
     this.intakeFilter.type = 'bandpass';
     this.intakeFilter.Q.value = 6;
@@ -609,6 +682,27 @@ export class Sound {
     this.spinGain = spinGain;
   }
 
+  private async loadFiring(ctx: AudioContext) {
+    try {
+      const url = URL.createObjectURL(new Blob([FIRING_WORKLET], { type: 'text/javascript' }));
+      try {
+        await ctx.audioWorklet.addModule(url);
+      } catch (e) {
+        // A page opened from a file can't load a blob module in Chromium; the same code inline can.
+        if (location.protocol !== 'file:') throw e;
+        await ctx.audioWorklet.addModule('data:text/javascript;charset=utf-8,' + encodeURIComponent(FIRING_WORKLET));
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      if (this.ctx !== ctx) return;
+      const node = new AudioWorkletNode(ctx, 'firing', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      this.firingOsc.connect(node).connect(this.pulseBand);
+      this.firing = node;
+    } catch {
+      // The noise rasp stays.
+    }
+  }
+
   private noiseBranch(src: AudioNode, type: BiquadFilterType): [BiquadFilterNode, GainNode] {
     const f = this.ctx!.createBiquadFilter();
     f.type = type;
@@ -643,7 +737,7 @@ export class Sound {
     if (es !== this.engSound) {
       this.engSound = es;
       this.engHarmonic = null;
-      this.raspBand.frequency.value = es.raspHz;
+      this.raspBand.frequency.value = this.pulseBand.frequency.value = es.raspHz;
     }
 
     const half = dtn.rpm / 120;
@@ -673,13 +767,21 @@ export class Sound {
     const rev = Math.min(1, Math.max(0, (dtn.rpm - idleRpm) / (limiterRpm - idleRpm)));
     const strain = Math.max(0, (dtn.rpm - 4500) / (limiterRpm - 4500));
     // Small random rpm variation so the tone isn't perfectly steady.
-    this.engOsc.frequency.setTargetAtTime(half * (1 + (Math.random() - 0.5) * 0.012), t, tau);
+    const wobble = half * (1 + (Math.random() - 0.5) * 0.012);
+    this.engOsc.frequency.setTargetAtTime(wobble, t, tau);
+    this.firingOsc.frequency.setTargetAtTime(wobble * (es.firings ?? 4), t, tau);
     this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr + (cam?.drive ?? 0) + 0.1 * loud, t, tau);
     this.engFilter.frequency.setTargetAtTime((filter[0] + half * (filter[1] + filter[2] * thr)) * (1 + 0.3 * loud), t, tau);
     this.engGain.gain.setTargetAtTime((gain[0] + gain[1] * thr + gain[2] * rev * rev) * (cam?.level ?? 1) * (1 + 0.3 * loud), t, tau);
     const rasp = (raspBy[0] + raspBy[1] * thr + raspBy[2] * strain) * (cam?.rasp ?? 1) * (1 + 0.6 * loud);
-    this.raspGain.gain.setTargetAtTime(rasp, t, tau);
-    this.raspDepth.gain.setTargetAtTime(rasp, t, tau);
+    const pulses = es.pulses ?? NO_PULSES;
+    const share = this.firing ? pulses.share : 0;
+    this.raspGain.gain.setTargetAtTime(rasp * (1 - share), t, tau);
+    this.raspDepth.gain.setTargetAtTime(rasp * (1 - share), t, tau);
+    // Times 3, the distortion's gain for small signals, which the noise gets and the pulses skip.
+    this.pulseGain.gain.setTargetAtTime(rasp * share * pulses.level * 3, t, tau);
+    this.firing?.parameters.get('scatter')?.setTargetAtTime(pulses.scatter, t, tau);
+    this.firing?.parameters.get('low')?.setTargetAtTime(1 - rev, t, tau);
     const roar = ROAR.level[0] + (ROAR.level[1] - ROAR.level[0]) * thr;
     this.roarGain.gain.setTargetAtTime(roar, t, tau);
     this.roarDepth.gain.setTargetAtTime(roar, t, tau);
