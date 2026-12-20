@@ -1401,7 +1401,7 @@ async function main() {
     cullTiles(camera.position, (scene.fog as THREE.Fog).far);
     fitShadows();
     placeSun(camera, sun);
-    aimSpeedBlur(camera, car.pos, car.quat, tmpV.copy(car.vel).multiplyScalar(slow));
+    aimSpeedBlur(camera, car.pos, car.quat, tmpV.copy(car.vel).multiplyScalar(slow), carMesh.wheels);
     mirrorSurroundings(renderer, scene, sun, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group);
     pipeline.render();
     perf?.lap(t('rendering', 'render'));

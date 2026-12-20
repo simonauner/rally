@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { float, getScreenPosition, getViewPosition, interleavedGradientNoise, length, max, min, mix, screenCoordinate, step, uniform, uv, vec4 } from 'three/tsl';
+import { abs, float, getScreenPosition, getViewPosition, interleavedGradientNoise, length, max, min, mix, screenCoordinate, step, uniform, uv, vec4 } from 'three/tsl';
 
 /** The shutter time (s): how far the camera travels while one picture is taken. */
 const SHUTTER = 1 / 60;
@@ -15,6 +15,15 @@ const boxCentre = uniform(new THREE.Vector3());
 const boxHalf = uniform(new THREE.Vector3());
 /** Margin round the car's box (m), so its outline stays sharp with it. */
 const MARGIN = 0.08;
+/**
+ * The road under the car lies in its box too, and showed sharp under the rear overhang. So the box counts only from
+ * CLEARANCE m above the plane the wheels stand on (`ground`: its normal and offset in the car's space), and below that
+ * only round the wheels (`wheelAt`, their middles; `wheelSize`, their radius and half width with some margin).
+ */
+const CLEARANCE = 0.05;
+const ground = uniform(new THREE.Vector4(0, 1, 0, 0));
+const wheelAt = [0, 1, 2, 3].map(() => uniform(new THREE.Vector3()));
+const wheelSize = uniform(new THREE.Vector2());
 
 /**
  * `picture` streaked along how each point moved on the screen while the camera travelled with the car for SHUTTER s:
@@ -29,8 +38,13 @@ export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNod
   const projectionInverse = uniform(camera.projectionMatrixInverse);
   const viewAt = (at: THREE.Node<'vec2'>) => getViewPosition(at, depth.sample(at).r, projectionInverse);
   const onCar = (view: THREE.Node<'vec3'>) => {
-    const out = viewToCar.mul(vec4(view, 1)).xyz.sub(boxCentre).abs().sub(boxHalf);
-    return step(max(max(out.x, out.y), out.z), 0);
+    const p = viewToCar.mul(vec4(view, 1)).xyz;
+    const out = p.sub(boxCentre).abs().sub(boxHalf);
+    const onWheel = wheelAt.reduce<THREE.Node<'float'>>((any, c) => {
+      const d = p.sub(c);
+      return max(any, step(length(d.yz), wheelSize.x).mul(step(abs(d.x), wheelSize.y)));
+    }, float(0));
+    return step(max(max(out.x, out.y), out.z), 0).mul(max(step(CLEARANCE, p.dot(ground.xyz).add(ground.w)), onWheel));
   };
   const kept = (p: THREE.Node<'vec2'>, view: THREE.Node<'vec3'>) => (sharp ? max(onCar(view), sharp(p)) : onCar(view));
   const at = uv();
@@ -51,14 +65,28 @@ export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNod
   return mix(sum.div(weight), own, kept(at, here));
 }
 
-/** `o`'s box around its own origin, unturned: measured with it moved there for a moment. */
+/**
+ * `o`'s box around its own origin, unturned: measured with it moved there for a moment. Only of what is shown: the
+ * exhaust's flame waits hidden behind the car, and with it in the box the road there stayed sharp.
+ */
 function ownBox(o: THREE.Object3D): THREE.Box3 {
   const pos = o.position.clone();
   const quat = o.quaternion.clone();
   o.position.set(0, 0, 0);
   o.quaternion.identity();
   o.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(o);
+  const box = new THREE.Box3();
+  const part = new THREE.Box3();
+  const add = (x: THREE.Object3D) => {
+    if (!x.visible) return;
+    const geometry = (x as THREE.Mesh).geometry;
+    if (geometry) {
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      box.union(part.copy(geometry.boundingBox!).applyMatrix4(x.matrixWorld));
+    }
+    x.children.forEach(add);
+  };
+  add(o);
   o.position.copy(pos);
   o.quaternion.copy(quat);
   o.updateMatrixWorld(true);
@@ -76,15 +104,29 @@ export function speedBlurBox(group: THREE.Object3D, wheels: THREE.Object3D[]) {
   box.expandByScalar(MARGIN);
   box.getCenter(boxCentre.value);
   box.getSize(boxHalf.value).multiplyScalar(0.5);
+  const wheel = ownBox(wheels[0]!).getSize(new THREE.Vector3());
+  // A wheel turned to steer reaches further across the car.
+  wheelSize.value.set(wheel.y / 2 + 0.03, wheel.x / 2 + 0.12);
 }
 
 const turn = new THREE.Quaternion();
 const one = new THREE.Vector3(1, 1, 1);
 const carMatrix = new THREE.Matrix4();
+const across = new THREE.Vector3();
+const along = new THREE.Vector3();
 
-/** Sets the blur from the car's motion; call every frame after the camera is placed. */
-export function aimSpeedBlur(camera: THREE.PerspectiveCamera, pos: THREE.Vector3, quat: THREE.Quaternion, vel: THREE.Vector3) {
+/** Sets the blur from the car's motion and where its `wheels` stand; call every frame after the camera is placed. */
+export function aimSpeedBlur(camera: THREE.PerspectiveCamera, pos: THREE.Vector3, quat: THREE.Quaternion, vel: THREE.Vector3, wheels: THREE.Object3D[]) {
   camera.updateMatrixWorld();
   travel.value.copy(vel).multiplyScalar(SHUTTER).applyQuaternion(camera.getWorldQuaternion(turn).invert());
-  viewToCar.value.multiplyMatrices(carMatrix.compose(pos, quat, one).invert(), camera.matrixWorld);
+  carMatrix.compose(pos, quat, one).invert();
+  viewToCar.value.multiplyMatrices(carMatrix, camera.matrixWorld);
+  wheels.forEach((w, i) => wheelAt[i]!.value.copy(w.position).applyMatrix4(carMatrix));
+  // The plane through the wheels' middles, from the front pair and the middle of the rear pair, a radius above the road.
+  const [a, b, c, d] = wheelAt.map((u) => u.value).sort((m, n) => n.z - m.z) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  across.subVectors(b, a);
+  along.addVectors(c, d).multiplyScalar(0.5).sub(a);
+  const normal = across.cross(along).normalize();
+  if (normal.y < 0) normal.negate();
+  ground.value.set(normal.x, normal.y, normal.z, wheelSize.value.x - 0.03 - normal.dot(a));
 }
