@@ -9,8 +9,7 @@ import type { CarModel } from './physics/params';
 import { adjustUpgrade, levelOf, settingOf, upgradesFor, type Upgrade } from './career/career';
 import { loadCareer, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
-import { stageImage } from './images';
-import { factTile, stagePreviewHtml, stageTitle } from './stageMenu';
+import { factTile, showStagePage, stageLook, stagePreviewHtml, stageTitle } from './stageMenu';
 import type { ChampionshipDef } from './career/championship';
 import type { Showroom } from './carSelect';
 
@@ -79,11 +78,12 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     // The conditions as the stage card's tiles, with what the weather means under them; beside the card, which has the name and conditions, only the meaning.
     const tiles = `<div class="facts">${factTile(t('Underlag', 'Surface'), shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join('<br>'))}${weather === 'clear' ? '' : factTile(t('Väder', 'Weather'), tn(WEATHER_NAMES[weather]))}${light === 'day' ? '' : factTile(t('Ljus', 'Light'), DARK_LIGHT_NAMES[light])}</div>`;
     const note = `${weather === 'clear' || weather === 'overcast' ? '' : `<div class="note-line">${weather === 'fog' || weather === 'snowfall' ? t('Sikten är kort.', 'Visibility is short.') : weather === 'thaw' ? t('Blött slask på snön: dubbarna når inte ner och biter sämre.', 'Wet slush on the snow: the studs cannot reach down and bite less.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}`;
-    const pick: 'start' | 'tyre' | 'lightBar' | Upgrade | null = await showMenu<'start' | 'tyre' | 'lightBar' | Upgrade | null>({
+    // The stage's card stays at the left on the tyre list too, so the page only changes at the right.
+    const head = rally ? { title: stageTitle(stage, rally, leg), card: stagePreviewHtml(stage, true, weather) + note } : { title, subtitle: tn(stage.name), card: tiles + note };
+    const pick: 'start' | 'tyre' | 'lightBar' | Upgrade | null = await showStagePage<'start' | 'tyre' | 'lightBar' | Upgrade | null>(stage, {
       // In a championship the stage's card, whose chip says which leg it is.
-      ...(rally ? { title: stageTitle(stage, rally, leg), body: stagePreviewHtml(stage, true, weather) + note } : { title, subtitle: tn(stage.name), body: tiles + note }),
-      side: true,
-      ...heroOf(stage, room),
+      ...head,
+      room,
       initial,
       items: [
         { label: t('Starta etappen →', 'Start the stage →'), value: 'start' },
@@ -107,11 +107,9 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
       settings.setLightBar(light, bar);
       room?.lightBar(bar);
     } else if (pick === 'tyre') {
-      const chosen = await showMenu<TyreType | null>({
-        title: tn('Däck'),
-        subtitle: tn(stage.name),
-        side: true,
-        ...heroOf(stage, room),
+      const chosen = await showStagePage<TyreType | null>(stage, {
+        ...head,
+        room,
         initial: tyre,
         items: [
           ...tyres.map((type) => ({
@@ -125,19 +123,20 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
         ],
         cancel: null,
       });
-      if (chosen) tyre = chosen;
-    } else await pickSetting(car!, pick, heroOf(stage, room));
+      if (chosen) {
+        tyre = chosen;
+        initial = 'start';
+      }
+    } else await pickSetting(car!, pick, stageLook(stage, room));
   }
 }
 
-/** The tyre screens' full-screen layout: over the room behind if there is one (the car at the start), else over the stage's picture. */
-const heroOf = (stage: StageDef, room?: Showroom | null) => ({ hero: true, heroImage: room ? undefined : stageImage(stage.name) });
 
 /**
  * The settings of a fitted adjustable part, free to switch; `look` lays the page out as the screen it is opened from
  * (the tyres' full-screen one). Returns the new setting's name, or null if unchanged.
  */
-export async function pickSetting(car: string, u: Upgrade, look?: { hero: boolean; heroImage?: string }): Promise<string | null> {
+export async function pickSetting(car: string, u: Upgrade, look?: { hero: boolean; carView?: boolean; heroImage?: string }): Promise<string | null> {
   const career = loadCareer().career;
   const current = settingOf(u, levelOf(career, car, u.id));
   const pick = await showMenu<number>({

@@ -38,6 +38,10 @@ interface MenuItem<T> {
    * and flips back; the other gives the value.
    */
   alternatives?: { labels: [string, string]; current: 0 | 1 };
+  /** In a hero menu with a way back beside its heading: this choice goes there too, to the right of it. */
+  up?: boolean;
+  /** In a hero menu, the heading over the note instead of the label (none if empty), e.g. a setting's tab that shows the page's subject. */
+  title?: string;
   /** In a hero menu, a thin bar under the detail filled this far (0–1), e.g. how near a locked class is to opening. */
   progress?: number;
   /**
@@ -51,7 +55,7 @@ interface MenuItem<T> {
 export const LOCK_ICON =
   '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
 
-interface MenuOptions<T> {
+export interface MenuOptions<T> {
   title: string;
   subtitle?: string;
   /** Free text below the heading (HTML), e.g. the controls list. */
@@ -84,6 +88,8 @@ interface MenuOptions<T> {
    * (MenuItem.heading) as small labels among them. With `side`.
    */
   hero?: boolean;
+  /** A hero page about a car in the garage: the choices stand in a column on the right, where the car's details were, and the car stays where the picker put it. */
+  carView?: boolean;
   /** A hero menu's picture for a page whose choices have none, e.g. the achievements with only Tillbaka. */
   heroImage?: string;
   /** What ← → do on a hero page instead of browsing its tabs (then ↑ ↓ browse), e.g. change the stage shown. */
@@ -116,7 +122,9 @@ function fitMaps(el: HTMLElement) {
     map.style.maxHeight = '';
     const credit = map.nextElementSibling as HTMLElement | null;
     // Below the map: the source with its 8 px margin, the card's 12 px padding and the menu's 16 px.
-    const room = innerHeight - map.getBoundingClientRect().top - el.scrollTop - (credit ? credit.offsetHeight + 8 : 0) - 28;
+    // The menu is zoomed (--ui-zoom): rects and the window are in screen pixels, scrollTop, offsetHeight and max-height in the menu's own.
+    const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')) || 1;
+    const room = (innerHeight - map.getBoundingClientRect().top) / zoom - el.scrollTop - (credit ? credit.offsetHeight + 8 : 0) - 28;
     const cap = parseFloat(getComputedStyle(map).maxHeight) || Infinity;
     map.style.maxHeight = `${Math.max(200, Math.min(cap, room))}px`;
   }
@@ -238,36 +246,42 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     boot.classList.add('from-boot');
     leaving = { panels: boot, back: false, at: performance.now(), title: '' };
   }
-  el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair', opts.hero && 'hero'].filter(Boolean).join(' ');
+  el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair', opts.hero && 'hero', opts.carView && 'carview'].filter(Boolean).join(' ');
   // The keys that work here, under the choices; Esc only where it goes back.
-  const keyHint = `<div class="keyhint">${kbdHtml(opts.hero && !opts.stepper ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'])} ${t('bläddra', 'browse')}${opts.stepper ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${opts.stepper.label}` : ''} · ${kbdHtml(['Enter'])} ${t('välj', 'select')}${opts.items.some((it) => it.step) ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}` : ''}${opts.cancel !== undefined ? ` · ${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}` : ''}</div>`;
+  const keyHint = `<div class="keyhint">${kbdHtml(opts.hero && !opts.stepper && !opts.carView ? (opts.items.some((it) => it.heading) ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : ['ArrowLeft', 'ArrowRight']) : ['ArrowUp', 'ArrowDown'])} ${t('bläddra', 'browse')}${opts.stepper ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${opts.stepper.label}` : ''} · ${kbdHtml(['Enter'])} ${t('välj', 'select')}${opts.items.some((it) => it.step) ? ` · ${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}` : ''}${opts.cancel !== undefined ? ` · ${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}` : ''}</div>`;
   // In a list of pictures, long enough to scroll, the way back sits beside the heading instead of at the end (see .title-row in index.html).
   const last = opts.items.length - 1;
   const backUp = (opts.hero || opts.items.some((it) => it.image)) && !opts.itemsInAside && !opts.itemsBelow && !opts.backWithItems && opts.cancel !== undefined && opts.items[last]?.value === opts.cancel;
-  const row = (it: MenuItem<T>, i: number) => {
+  const row = (it: MenuItem<T>, i: number, headed = true) => {
     // A hero menu's tabs show the label (and badge) only: the rest is beside the picture.
     const tab = opts.hero && !(backUp && i === last);
     const cls = [tab ? 'tab' : it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen'].filter(Boolean).join(' ');
     // A tab without a picture is an action on the page, whose detail (e.g. the weather picked) it shows itself.
-    if (tab) return `${it.heading ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${!it.image && it.detail ? `<small>${it.detail}</small>` : ''}${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</button>`;
+    if (tab) return `${it.heading && headed ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${!it.image && it.detail ? `<small>${it.detail}</small>` : ''}${it.badge ? `<b class="badge">${it.badge}</b>` : ''}${opts.carView && it.note ? `<em class="inline-note">${it.note}</em>` : ''}</button>`;
     return `${it.heading ? `<h3 class="step">${it.heading}</h3>` : ''}<button data-i="${i}"${cls ? ` class="${cls}"` : ''}${it.chosen ? ' aria-current="true"' : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.chosen ? CHECK_ICON : ''}${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
   };
   // A hero menu with headings puts each heading's tabs on a row of its own.
   const shelves = opts.hero && opts.items.some((it) => it.heading);
-  const items = `<div class="items">${shelves ? '<div class="shelf-row">' : ''}${opts.items
-    .map((it, i) => (backUp && i === last ? '' : (shelves && i ? (it.heading ? '</div><div class="shelf-row">' : '') : '') + row(it, i)))
-    .join('')}${shelves ? '</div>' : ''}</div>${keyHint}`;
+  // Each row's heading stands still beside its tabs, which scroll on their own.
+  const shelfHead = (it: MenuItem<T>) => `<div class="shelf-row">${it.heading ? `<h3 class="shelf">${it.heading}</h3>` : ''}<div class="tabs">`;
+  // Beside the way back, up by the heading, go the choices marked `up`.
+  const inRow = (it: MenuItem<T>, i: number) => !(backUp && (i === last || it.up));
+  const firstRow = opts.items.findIndex(inRow);
+  const items = `<div class="items">${shelves ? shelfHead(opts.items[firstRow]!) : ''}${opts.items
+    .map((it, i) => (!inRow(it, i) ? '' : (shelves && i !== firstRow && it.heading ? `</div></div>${shelfHead(it)}` : '') + row(it, i, !shelves)))
+    .join('')}${shelves ? '</div></div>' : ''}</div>${keyHint}`;
   const asides = [opts.aside ?? []].flat().map((a, i, all) => `<div class="panel aside">${a}${opts.itemsInAside && i === all.length - 1 ? items : ''}</div>`).join('');
   const body = opts.body ? `<div class="body">${opts.body}</div>` : '';
   const panels = `${opts.heading ? `<div class="heading">${opts.heading}</div>` : ''}
     <div class="panel">
-      ${backUp ? `<div class="title-row"><h1>${opts.title}</h1>${row(opts.items[last]!, last)}</div>` : `<h1>${opts.title}</h1>`}
+      ${backUp ? `<div class="title-row"><h1>${opts.title}</h1>${row(opts.items[last]!, last)}${opts.items.map((it, i) => (it.up && i !== last ? row(it, i) : '')).join('')}</div>` : `<h1>${opts.title}</h1>`}
       ${opts.subtitle ? `<div class="subtitle">${opts.subtitle}</div>` : ''}
       ${opts.hero && opts.aside ? `<div class="hero-row">${body}${asides}</div>` : body}
-      ${opts.hero ? '<div class="hero-info"></div>' : ''}
+      ${opts.hero && !opts.carView ? '<div class="hero-info"></div>' : ''}
       ${opts.subheading ? `<h2 class="subheading">${opts.subheading}</h2>` : ''}
       ${opts.input ? `<input type="text" autocomplete="off" spellcheck="false" placeholder="${opts.input.placeholder}" />` : ''}
       ${opts.itemsInAside || opts.itemsBelow ? '' : items}
+      ${opts.hero && opts.carView ? '<div class="hero-info"></div>' : ''}
     </div>
     ${opts.hero ? '' : asides}
     ${opts.itemsBelow ? items : ''}`;
@@ -286,7 +300,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   // Before the leaving menu's panels are put back below: their buttons are not items of this menu.
   // Only the rows of the menu: a body may have buttons of its own (the controls list's Edit).
   // The way back beside the heading comes first in the page but stays last in the menu's order.
-  const buttons = [...el.querySelectorAll<HTMLButtonElement>('.items > button, .items > .shelf-row > button, .title-row > button')].sort((a, b) => Number(a.dataset.i) - Number(b.dataset.i));
+  const buttons = [...el.querySelectorAll<HTMLButtonElement>('.items > button, .items .tabs > button, .title-row > button')].sort((a, b) => Number(a.dataset.i) - Number(b.dataset.i));
   const itemsEl = el.querySelector<HTMLElement>('.items');
   const incoming = el.querySelector<HTMLElement>('.panels');
   // Only the next menu soon after (a click or a quick fetch, e.g. the weekly leaderboard; showLoading clears it)
@@ -369,8 +383,9 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       for (const j of [sel - 1, sel, sel + 1]) el.querySelector<HTMLElement>(`.hero-pics > i[data-i="${j}"]`)?.style.setProperty('--img', `url('${opts.items[j]!.image}')`);
       if (it.image) el.querySelectorAll<HTMLElement>('.hero-pics > i').forEach((pic) => pic.classList.toggle('on', pic.dataset.i === String(sel)));
       if (it.image || it.note || it.value !== opts.cancel) {
-        el.querySelector('.hero-info')!.innerHTML = it.image || it.note ? `<h2>${it.label}</h2>${it.note ? `<div class="note">${it.note}</div>` : ''}` : '';
-        el.querySelector('.hero-detail')!.innerHTML = it.image ? `${it.detail ?? ''}${it.progress !== undefined ? `<i class="bar"><b style="width: ${Math.round(it.progress * 100)}%"></b></i>` : ''}` : '';
+        el.querySelector('.hero-info')!.innerHTML = opts.carView ? '' : it.image || it.note ? `${it.title === '' ? '' : `<h2>${it.title ?? it.label}</h2>`}${it.note ? `<div class="note">${it.note}</div>` : ''}${it.image && (it.detail || it.progress !== undefined) ? `<div class="stat">${it.detail ?? ''}${it.progress !== undefined ? `<i class="bar"><b style="width: ${Math.round(it.progress * 100)}%"></b></i>` : ''}</div>` : ''}` : '';
+        // A choice's detail and progress bar sit under its note.
+        el.querySelector('.hero-detail')!.innerHTML = '';
       }
     }
     opts.onSelect?.(opts.items[sel]!.value);
@@ -463,6 +478,19 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     const rows = opts.items.some((it) => it.heading);
     const sideways = () => opts.hero || rows || columns() > 1;
     const vertical = (d: 1 | -1) => {
+      if (opts.hero && rows) {
+        // Between the rows of tabs: to the tab nearest above or below.
+        const rowOf = (b?: HTMLElement) => b?.closest('.shelf-row, .title-row');
+        const here = rowOf(buttons[sel]);
+        const rowsEls = [...el.querySelectorAll('.title-row, .shelf-row')];
+        const to = rowsEls[rowsEls.indexOf(here!) + d];
+        if (!to) return;
+        const mid = (b: HTMLElement) => b.getBoundingClientRect().left + b.offsetWidth / 2;
+        const x = mid(buttons[sel]!);
+        const near = buttons.filter((b) => rowOf(b) === to).sort((a, b) => Math.abs(mid(a) - x) - Math.abs(mid(b) - x))[0];
+        if (near) select(buttons.indexOf(near));
+        return;
+      }
       if (opts.hero || !rows) return step(d * (opts.hero ? 1 : columns()));
       const top = (i: number) => buttons[i]?.offsetTop;
       let i = sel + d;
@@ -501,11 +529,11 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     // Capture on window: runs before the game's own listeners.
     addEventListener('keydown', onKey, true);
     // A mouse wheel turns the row of tabs.
-    if (opts.hero)
+    if (opts.hero && !opts.carView)
       itemsEl?.addEventListener('wheel', (e) => {
         if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
         e.preventDefault();
-        itemsEl.scrollLeft += e.deltaY;
+        ((e.target as Element).closest('.tabs') ?? itemsEl).scrollLeft += e.deltaY;
       }, { passive: false });
     void opts.until?.then((v) => done(v));
     buttons.forEach((b, i) => {
@@ -583,15 +611,17 @@ export function showLoading(title: string, body = '', subtitle = '', image?: str
   leaving = null;
   const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span><i class="progress"><i></i></i></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${randomTip()}</div>`;
   const head = `<h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}`;
-  // With a stage card: the card in the main panel and the progress and tip in a panel of their own to its right.
-  el.className = body ? 'solid pair' : 'solid';
+  // With a stage card the page is laid out as the other pages about a stage (showStagePage): the card at the left, and at
+  // the right, where their choices are, the progress and tip.
+  el.className = body ? 'side hero carview' : 'solid';
   el.innerHTML = body
-    ? `<div class="panel">${head}<div class="body">${body}</div></div><div class="panel aside"><h1>${t('Laddar', 'Loading')}</h1>${loading}</div>`
+    ? `<div class="panels"><div class="panel">${head}<div class="body">${body}</div><div class="items">${loading}</div></div></div>`
     : `<div class="panel">${head}${loading}</div>`;
   if (image) el.insertAdjacentHTML('afterbegin', `<i class="backdrop" style="--img: url('${image}')"></i>`);
   // The card's own small copy of the picture that already fills the screen.
   if (image) el.querySelector(`.banner[src="${image}"]`)?.remove();
   el.style.display = 'flex';
+  fitMaps(el);
   const text = el.querySelector('.loading > span:last-of-type')!;
   const bar = el.querySelector<HTMLElement>('.loading .progress > i')!;
   return {

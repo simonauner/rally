@@ -618,7 +618,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     // Slow: a faster spin makes people motion-sick on large screens.
     if (!dragging && !inside && idle > 2) yaw += dt * 0.15;
     const nowPosed = menu.classList.contains('hero') && menu.firstChild !== null;
-    const nowPicker = !!menu.querySelector('h1 .car-title');
+    const nowPicker = !!menu.querySelector('h1 .car-title') || (menu.classList.contains('carview') && !menu.querySelector('.panel > .body'));
     // A plain side menu shown on hold keeps the camera as it was.
     if (!(acting && !nowPosed) && (nowPosed !== posed || nowPicker !== picker)) {
       posed = nowPosed;

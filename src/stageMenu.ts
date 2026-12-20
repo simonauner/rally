@@ -7,7 +7,8 @@ import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { decimal, t, tn } from './i18n';
 import { CHAMPIONSHIP_IMAGES, stageImage } from './images';
-import { showMenu } from './menu';
+import { showMenu, type MenuOptions } from './menu';
+import type { Showroom } from './carSelect';
 import { STAGE_LENGTHS } from './physics/real/lengths';
 import { FOREST_OFFSETS, FOREST_STEP } from './physics/real/forest';
 import { FOREST_ROW, FULL_STAGES, STAGES, stageByName, START_S, surfaceShares, type Light, type StageDef } from './physics/stage';
@@ -249,6 +250,32 @@ export function stageTitle(def: StageDef, rally = rallyOf(def), leg = -1, name =
 
 /** A fact as a tile of `.facts`: a small label over a large value. */
 export const factTile = (label: string, value: string) => `<div><small>${label}</small><b>${value}</b></div>`;
+
+/** The look of a page about a stage in the garage's car view: over the room behind (the car at the start), else over the stage's picture. */
+export const stageLook = (stage: StageDef | string, room?: Showroom | null) => ({
+  hero: true,
+  carView: true,
+  heroImage: room ? undefined : stageImage(typeof stage === 'string' ? stage : stage.name),
+});
+
+/**
+ * A page about a stage: its card always in the panel at the left (as on the loading screen), and the menu, if it has items,
+ * at the right. `card` replaces the stage's own card (the tyres' page adds the conditions' meaning to it).
+ */
+export function showStagePage<T>(
+  stage: StageDef | undefined,
+  opts: Omit<MenuOptions<T>, 'side' | 'hero' | 'carView' | 'heroImage' | 'body'> & { room?: Showroom | null; weather?: Weather; card?: string; stageName?: string; overGame?: boolean },
+): Promise<T> {
+  const { room, weather, card, stageName, overGame, ...menu } = opts;
+  return showMenu<T>({
+    side: true,
+    ...stageLook(stage ?? stageName ?? '', room),
+    // Over the game's own picture (the pause menu): no picture of its own.
+    ...(overGame ? { heroImage: undefined } : {}),
+    body: card ?? (stage ? stagePreviewHtml(stage, true, weather) : ''),
+    ...menu,
+  });
+}
 
 /** Stage preview: the weather if given, time of day, length, surface and, unless `map` is false (the caller shows it elsewhere), the map with the source. */
 export function stagePreviewHtml(def: StageDef, map = true, weather?: Weather): string {

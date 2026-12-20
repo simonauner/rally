@@ -43,6 +43,11 @@ export function lampStatus(lamps: number[]): string {
 /** How much larger than laid out the HUD is drawn: 1 up to a window of 1440 × 900, then in step with the window. */
 export const hudScale = () => Math.max(1, Math.min(innerHeight / 900, innerWidth / 1440));
 
+// Set at load, not with the HUD: the menus' text scales with it too (index.html, --ui-scale).
+const applyHudScale = () => document.documentElement.style.setProperty('--hud-scale', String(hudScale()));
+applyHudScale();
+addEventListener('resize', applyHudScale);
+
 /** Green, yellow, orange, red: from whole to broken (or from cold to fading brakes). The orange is the pace notes' grade 2. */
 const WEAR = ['var(--good)', 'var(--warn)', '#ff8a00', 'var(--bad)'];
 const wear = (v: number) => WEAR[v < 0.05 ? 0 : v < 0.3 ? 1 : v < 0.6 ? 2 : 3]!;
@@ -108,9 +113,6 @@ export class Hud {
   private used = new Set(this.known);
 
   constructor() {
-    const scale = () => document.documentElement.style.setProperty('--hud-scale', String(hudScale()));
-    scale();
-    addEventListener('resize', scale);
     this.help.innerHTML = controlsHtml(this.known);
     onKeysChanged(() => (this.help.innerHTML = controlsHtml(this.known)));
     try {

@@ -13,7 +13,7 @@ import { newsHtml } from './news';
 import { Controls } from './input';
 import { rumble } from './gamepad';
 import { portrait, requestTilt, touchCapable, TouchControls, type SteerMode } from './touch';
-import { applause, showLoading, showMenu, ROOM_PICTURE } from './menu';
+import { applause, showLoading, showMenu, ROOM_PICTURE, type MenuOptions } from './menu';
 import { perfPanel } from './perf';
 import { watchResolution } from './resolution';
 import { slowGpuNotice } from './gpuNotice';
@@ -27,7 +27,7 @@ import { BRAKE_AMBIENT, Car, KEY_SPIN_LIMIT, LOOSE_CASTER } from './physics/car'
 import { CARS, type CarModel } from './physics/params';
 import { loadGround } from './physics/loadGround';
 import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
-import { pickStage, stagePreviewHtml, stageTitle, unlockedStageCount, WREATH } from './stageMenu';
+import { pickStage, showStagePage, stagePreviewHtml, stageTitle, unlockedStageCount, WREATH } from './stageMenu';
 import { showToast } from './toast';
 import { stageImage } from './images';
 import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
@@ -1088,18 +1088,8 @@ async function main() {
       // In a party the clock keeps going (the others are driving), so there is no restart either.
       const pauseTitle = race ? t('Meny', 'Menu') : t('Paus', 'Paused');
       const pauseSubtitle = race ? t('Klockan går medan du är här.', 'The clock keeps running while you are here.') : undefined;
-      const c = await showMenu<'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort' | 'retire' | 'leave'>({
-        // To the right like the other menus, clear of the car.
-        side: true,
-        // With a stage card the card takes the main panel and the choices sit in a panel of their own to its right.
-        ...(stageCard
-          ? {
-              title: stageHeading,
-              body: stageCard,
-              aside: `<h1>${pauseTitle}</h1>${pauseSubtitle ? `<div class="subtitle">${pauseSubtitle}</div>` : ''}`,
-              itemsInAside: true,
-            }
-          : { title: pauseTitle, subtitle: pauseSubtitle }),
+      type Pause = 'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort' | 'retire' | 'leave';
+      const pauseItems: Pick<MenuOptions<Pause>, 'items' | 'cancel'> = {
         items: [
           { label: t('Fortsätt', 'Resume'), value: 'resume' },
           ...(!champ && !race ? [{ label: t('Starta om etappen', 'Restart the stage'), value: 'restart' as const, confirm: () => t('Starta om etappen?', 'Restart the stage?') }] : []),
@@ -1113,7 +1103,11 @@ async function main() {
             : [champ ? { label: t('Avbryt mästerskapet', 'Retire from the championship'), value: 'abort' as const } : { label: t('Huvudmeny', 'Main menu'), value: 'menu' as const, confirm: () => t('Lämna etappen för huvudmenyn?', 'Leave the stage for the main menu?') }]),
         ],
         cancel: 'resume',
-      });
+      };
+      // With a stage card the page is the stage's: the card at the left, as on the loading screen, and the choices at the right.
+      const c = stageCard
+        ? await showStagePage<Pause>(stageDef, { title: stageHeading, subtitle: pauseSubtitle ? `${pauseTitle} · ${pauseSubtitle}` : pauseTitle, card: stageCard, overGame: true, ...pauseItems })
+        : await showMenu<Pause>({ side: true, title: pauseTitle, subtitle: pauseSubtitle, ...pauseItems });
       if (c === 'settings') {
         await showSettings(false);
         touch.enable(touchCapable() && settings.touch === true, settings.touchSteer);

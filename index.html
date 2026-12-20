@@ -30,7 +30,13 @@
       :root { --text: #fff; --text-secondary: #ffffffb3; --text-disabled: #ffffff80; }
       /* The black outline round white text on the scene, in proportion to the text; at least 2px so small text keeps one. */
       :root { --outline: max(2px, 0.11em); }
-      :root { --fs-xs: 12px; --fs-s: 14px; --fs-m: 17px; --fs-l: 22px; --fs-xl: 30px; --fs-xxl: 40px; --fs-display: 56px; }
+      /* The menus, toasts and notices grow with the window like the HUD does (--hud-scale, hud.ts), but not on touch screens. They are zoomed;
+         their text tokens, and the unit vars below that stand in for vw and vh (a zoomed element's vw is the window's, so it would overflow), are laid out at 1. */
+      :root { --ui-zoom: var(--hud-scale, 1); --ui-scale: var(--ui-zoom); --uvw: calc(1vw / var(--ui-zoom)); --uvh: calc(1vh / var(--ui-zoom)); --udvh: calc(1dvh / var(--ui-zoom)); }
+      @media (pointer: coarse) { :root { --ui-zoom: 1; } }
+      :is(#menu, #toasts, #gpu-notice, #garage-lights) { zoom: var(--ui-zoom); }
+      :is(#help, #gauges, #damage, #timer, #notes, #party, #leaders, #menu, #toasts, #gpu-notice, #garage-lights) { --ui-scale: 1; }
+      :root, :is(#help, #gauges, #damage, #timer, #notes, #party, #leaders, #menu, #toasts, #gpu-notice, #garage-lights) { --fs-xs: calc(12px * var(--ui-scale)); --fs-s: calc(14px * var(--ui-scale)); --fs-m: calc(17px * var(--ui-scale)); --fs-l: calc(22px * var(--ui-scale)); --fs-xl: calc(30px * var(--ui-scale)); --fs-xxl: calc(40px * var(--ui-scale)); --fs-display: calc(56px * var(--ui-scale)); }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #cfd8dc; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
       canvas#view { display: block; width: 100vw; height: 100vh; }
       /* Behind the menus, a championship's or class's picture picked at random per page (the script at the end of body),
@@ -136,7 +142,7 @@
          #menu neither scrolls it nor grows by it. */
       #menu .backdrop { position: fixed; inset: 0; z-index: -1; background: var(--img) center / cover; }
       /* The slow-GPU tip on the start screen (gpuNotice.ts), at the bottom left beside the main menu. */
-      #gpu-notice { position: fixed; left: 12px; bottom: 12px; z-index: 2001; max-width: min(440px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 16px; font-size: var(--fs-s); line-height: 1.6; color: var(--text); background: var(--card); }
+      #gpu-notice { position: fixed; left: 12px; bottom: 12px; z-index: 2001; max-width: min(440px, calc(calc(100 * var(--uvw)) - 24px)); box-sizing: border-box; padding: 12px 16px; font-size: var(--fs-s); line-height: 1.6; color: var(--text); background: var(--card); }
       #gpu-notice :is(p, ol) { margin: 6px 0; }
       #gpu-notice ol { padding-left: 20px; }
       #gpu-notice > div { display: flex; gap: 8px; margin-top: 10px; }
@@ -144,7 +150,7 @@
       #gpu-notice button:first-child { color: #111; background: var(--pick); }
       /* Notices (toast.ts) in a column from the top right corner, above #menu. The oldest is in the corner and new ones come in below it. */
       #toasts { position: fixed; top: 12px; right: 12px; z-index: 2001; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
-      .toast { pointer-events: auto; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 10px 12px; width: min(380px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 12px 12px 16px; font-size: var(--fs-s); font-weight: 700; line-height: 1.5; color: var(--text); background: var(--card); border-left: 4px solid var(--pick); animation: toast-in 0.3s ease-out backwards; transition: translate 0.2s ease-in, opacity 0.2s ease-in; }
+      .toast { pointer-events: auto; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 10px 12px; width: min(380px, calc(calc(100 * var(--uvw)) - 24px)); box-sizing: border-box; padding: 12px 12px 12px 16px; font-size: var(--fs-s); font-weight: 700; line-height: 1.5; color: var(--text); background: var(--card); border-left: 4px solid var(--pick); animation: toast-in 0.3s ease-out backwards; transition: translate 0.2s ease-in, opacity 0.2s ease-in; }
       /* On its way out a toast still holds its place; toast.ts then removes it and glides the others into the gap. */
       .toast.out { translate: 48px 0; opacity: 0; pointer-events: none; }
       @keyframes toast-in { from { translate: 48px 0; opacity: 0; } }
@@ -174,12 +180,16 @@
       ::-webkit-scrollbar-corner { background: transparent; }
       @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #f2c230 #00000059; } }
       /* The padding leaves room for the slanted buttons' corners. */
-      #menu .panel { box-sizing: border-box; min-width: 320px; max-width: min(560px, calc(100vw - 32px)); padding: 4px 8px; color: var(--text); }
+      #menu .panel { box-sizing: border-box; min-width: 320px; max-width: min(560px, calc(calc(100 * var(--uvw)) - 32px)); padding: 4px 8px; color: var(--text); }
       #menu h1 { margin: 0; font-size: var(--fs-xxl); font-weight: 900; font-style: italic; letter-spacing: 0.04em; color: var(--text); -webkit-text-stroke: 7px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       /* A stage's rally (and which stage of how many) on a line of its own above its name. */
       #menu h1 small.rally { display: block; font-size: var(--fs-l); -webkit-text-stroke-width: 5px; }
       /* The stage browser's arrows on either side of the stage's name (career/menus.ts). */
       #menu h2.subheading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; margin: 18px 0 0; font-size: var(--fs-xl); font-weight: 900; font-style: italic; color: var(--text); -webkit-text-stroke: 5px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #menu h2.subheading .call { color: var(--pick); }
+      /* In a hero menu the call to action sits right over the tabs at the bottom. */
+      #menu.side.hero h2.subheading { margin-top: auto; }
+      #menu.side.hero h2.subheading + .items { margin-top: 0; padding-top: 12px; }
       #menu h2.subheading .hint { margin: 0; font-size: var(--fs-xs); font-style: normal; -webkit-text-stroke: 0; opacity: 0.8; }
       #menu :is(h1, h2) .leg-nav { display: inline-flex; align-items: center; gap: 14px; }
       #menu :is(h1, h2) .leg-nav > span { padding: 0 14px; font-size: var(--fs-xl); line-height: 1.3; font-style: normal; -webkit-text-stroke: 0; text-shadow: none; background: #000000b3; transform: var(--skew); cursor: pointer; user-select: none; }
@@ -201,7 +211,7 @@
       #menu button > * { transform: skewX(10deg); }
       #menu button.selected { background: var(--pick); color: #111; }
       /* Focus follows the highlight (showMenu), which already shows where it is. */
-      #menu .items > button:focus-visible { outline: none; }
+      #menu :is(.items, .tabs) > button:focus-visible { outline: none; }
       /* In a list of pictures the way back sits at the right end of the heading's line (showMenu's .title-row), so it is there without scrolling. */
       #menu .title-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
       #menu .title-row > button { flex: none; }
@@ -238,7 +248,7 @@
       /* Tall picture buttons stick out further at the slanted corners (tan 10° of half the height); room so the panel's scrolling doesn't cut them. */
       #menu .panel:has(button.pic) { padding-inline: 24px; }
       /* A dark frame round the picture and the text, so the picture stands out from a bright scene. */
-      #menu button.pic { justify-content: flex-start; align-items: center; min-width: min(500px, calc(100vw - 88px)); box-sizing: border-box; padding: 8px 14px 8px 8px; overflow: hidden; }
+      #menu button.pic { justify-content: flex-start; align-items: center; min-width: min(500px, calc(calc(100 * var(--uvw)) - 88px)); box-sizing: border-box; padding: 8px 14px 8px 8px; overflow: hidden; }
       /* Slanted like the button so the frame is even; the image inside stands upright and is cut by the slanted edges. */
       #menu button.pic .thumb { flex: none; width: 48%; align-self: stretch; min-height: 120px; position: relative; overflow: hidden; transform: none; }
       #menu button.pic .thumb::before { content: ''; position: absolute; inset: 0 -30px; background: var(--img) center / cover; transform: skewX(10deg); }
@@ -259,28 +269,59 @@
       #menu.side.hero .hero-pics > i.on { opacity: 1; scale: 1; }
       #menu.side.hero .hero-pics::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #000b, #0000 30%, #0000 62%, #000d), radial-gradient(ellipse at 50% 45%, #0000 50%, #0009); }
       #menu.side.hero .panels { position: relative; flex: 1; justify-content: flex-start; align-items: stretch; }
-      #menu.side.hero .panel { width: 100%; max-width: none; display: flex; flex-direction: column; padding: max(12px, 3vh) max(8px, 2vw) max(12px, 3vh); }
+      #menu.side.hero .panel { width: 100%; max-width: none; display: flex; flex-direction: column; padding: max(12px, calc(3 * var(--uvh))) max(8px, calc(2 * var(--uvw))) max(12px, calc(3 * var(--uvh))); }
       #menu.side.hero .panel .title-row { justify-content: flex-start; }
       #menu.side.hero .subtitle { margin-top: 2px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.4em; text-transform: uppercase; }
       #menu.side.hero .items { flex-direction: row; align-items: center; gap: 10px; margin-top: auto; padding: 24px 2px 4px; overflow: auto hidden; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 48px), #0000); }
-      #menu.side.hero .items:has(> .shelf-row) { flex-direction: column; align-items: flex-start; }
-      #menu.side.hero .shelf-row { display: flex; flex: none; align-items: center; gap: 10px; }
+      #menu.side.hero .items:has(> .shelf-row) { flex-direction: column; align-items: stretch; overflow: visible; mask-image: none; }
+      #menu.side.hero .shelf-row { display: flex; flex: none; align-items: center; gap: 10px; min-width: 0; }
+      /* The tabs scroll on their own, the row's heading doesn't. The padding keeps the slanted edges of the end tabs from being clipped. */
+      #menu.side.hero .tabs { display: flex; flex: 1 1 0; align-items: center; gap: 10px; min-width: 0; padding: 4px 10px; margin: -4px -10px; overflow: auto hidden; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 48px), #0000); }
+      #menu.side.hero .tabs::-webkit-scrollbar { display: none; }
+      /* A row's heading as a call to action, over the tabs it is about. */
+      #menu.side.hero .shelf-row > .shelf:has(.call) { min-width: 14em; letter-spacing: 0; text-transform: none; text-shadow: none; }
+      #menu.side.hero .shelf .call { font-size: var(--fs-l); font-weight: 900; font-style: italic; color: var(--pick); -webkit-text-stroke: 5px #000; paint-order: stroke fill; }
+      /* The championship's card inside a tab's text: not outlined like the text round it, and as wide as on its own page. */
+      #menu.side.hero .hero-info:has(.body) { max-width: min(760px, calc(60 * var(--uvw))); }
+      #menu.side.hero .hero-info .note .body .open-in { margin-top: 14px; }
+      #menu.side.hero .hero-info .note .body .open-in h3 { margin: 0 0 6px; font: 600 var(--fs-xs)/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; -webkit-text-stroke: 0; }
+      #menu.side.hero .hero-info .note .body .open-in p { margin: 8px 0 0; font-size: var(--fs-s); }
+      /* A row that has just come into the page: it slides up from below. */
+      #menu .shelf-row:has(.fresh) { animation: row-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+      @keyframes row-in { from { opacity: 0; transform: translateY(18px); } }
+      @media (prefers-reduced-motion: reduce) { #menu .shelf-row:has(.fresh) { animation: none; } }
+      /* The start button: the one thing the page leads to, so it is the biggest thing in the rows. */
+      #menu .shelf-row:has(.shelf .go) > .tabs { padding-top: 10px; padding-bottom: 10px; }
+      #menu .shelf-row:has(.shelf .go) button.tab { padding: 16px 44px 16px 36px; font-size: var(--fs-xl); font-style: italic; font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em; align-items: center; box-shadow: 0 0 0 2px var(--pick), 0 0 28px #f2c23066; }
+      #menu .shelf-row:has(.shelf .go) button.tab::before { content: "▶"; margin-right: 14px; font-size: 0.7em; }
+      #menu .shelf-row:has(.shelf .go) button.tab:not(.selected) { color: var(--pick); background: #000b; }
+      #menu .shelf-row:has(.shelf .go) button.tab.selected { animation: go-pulse 1.4s ease-in-out infinite; }
+      @keyframes go-pulse { 50% { box-shadow: 0 0 0 2px var(--pick), 0 0 44px #f2c230aa; } }
+      @media (prefers-reduced-motion: reduce) { #menu .shelf-row:has(.shelf .go) button.tab.selected { animation: none; } }
+      .class-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+      .class-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; font-size: var(--fs-s); font-weight: 800; background: #fff2; transform: var(--skew); }
+      .class-chip.open { background: #fff3; }
+      .class-chip.won { background: var(--pick); color: #111; }
+      .class-chip.locked { opacity: 0.45; }
+      .class-chip svg { width: 1em; height: 1em; flex: none; }
+      #menu.side.hero .hero-info .note .body { margin-top: 12px; -webkit-text-stroke: 0; text-shadow: none; font-weight: 600; line-height: normal; }
       #menu.side.hero .items::-webkit-scrollbar { display: none; }
-      #menu.side.hero .items > .shelf { flex: none; margin: 0 4px 0 10px; font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.3em; text-transform: uppercase; color: var(--text); text-shadow: 0 1px 6px #000c; }
-      #menu.side.hero .items > .shelf:first-child { margin-left: 0; }
-      #menu button.tab { flex: none; position: relative; padding: 8px 18px; font-size: var(--fs-s); background: #0009; backdrop-filter: blur(6px); }
+      #menu.side.hero .shelf-row > .shelf { flex: none; margin: 0 4px 0 0; font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.3em; text-transform: uppercase; color: var(--text); text-shadow: 0 1px 6px #000c; }
+      #menu button.tab { flex: none; position: relative; padding: 10px 14px; font-size: var(--fs-m); background: #0009; backdrop-filter: blur(6px); }
       #menu button.tab.selected:not(.flipped) { background: var(--pick); }
+      /* The tab that is the current setting, e.g. the difficulty, as the stage's picked tyre is marked. */
+      #menu button.tab.chosen:not(.selected) { box-shadow: inset 0 -3px var(--pick); }
       #menu button.tab.locked:not(.selected) { color: #fff9; }
       #menu button.tab.locked.selected { box-shadow: inset 0 -3px var(--pick); }
-      #menu.side.hero .hero-detail { position: fixed; right: max(24px, 5vw); width: min(440px, 42vw); text-align: right; color: var(--text); text-shadow: 0 1px 8px #000c; pointer-events: none; }
-      #menu.side.hero .hero-info { max-width: min(460px, 40vw); margin-top: 22px; color: var(--text); text-shadow: 0 1px 8px #000c; }
+      #menu.side.hero .hero-detail { position: fixed; right: max(24px, calc(5 * var(--uvw))); width: min(440px, calc(42 * var(--uvw))); text-align: right; color: var(--text); text-shadow: 0 1px 8px #000c; pointer-events: none; }
+      #menu.side.hero .hero-info { max-width: min(460px, calc(40 * var(--uvw))); margin-top: 22px; color: var(--text); text-shadow: 0 1px 8px #000c; }
       #menu.side.hero .hero-info h2 { margin: 0; font-size: var(--fs-xl); font-weight: 900; font-style: italic; -webkit-text-stroke: 5px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       #menu button.tab .badge { position: absolute; right: -4px; top: -10px; }
       #menu.side.hero .hero-info .note > span { display: block; }
       /* The trophy cabinet under the career's Mästerskap: its heading a step below the tab's name. */
       #menu.side.hero .hero-info h1 { margin-top: 18px; font-size: var(--fs-l); -webkit-text-stroke-width: 5px; }
       #menu.side.hero .hero-info .trophy-cabinet { -webkit-text-stroke: 0; }
-      #menu.side.hero .body { max-width: min(460px, 40vw); margin-top: 14px; padding: 0; background: none; font-size: var(--fs-xs); line-height: 1.6; color: var(--text); text-shadow: 0 1px 6px #000c; }
+      #menu.side.hero .body { max-width: min(460px, calc(40 * var(--uvw))); margin-top: 14px; padding: 0; background: none; font-size: var(--fs-xs); line-height: 1.6; color: var(--text); text-shadow: 0 1px 6px #000c; }
       /* A page of tables (achievements, history) on a dark plate, legible over any picture. */
       /* A side panel (a stage's leaderboard, your results) on the same plate beside the page's own, under it on narrow screens; a stage's own picture is the background already. */
       #menu.side.hero .hero-row { display: flex; align-items: flex-start; gap: 16px; min-height: 0; margin-top: 18px; overflow: auto; }
@@ -292,31 +333,60 @@
       @media (max-width: 899px) { #menu.side.hero .hero-row { flex-direction: column; align-items: stretch; } #menu.side.hero .panel > .hero-row > :is(.body, .aside) { flex: none; } }
       #menu.side.hero .body .banner { display: none; }
       /* The page fills the screen and its plate scrolls, so the tabs stay at the bottom; wider than a stage card's usual 900 px for the tabs. */
-      #menu.side.hero .panels > .panel:not(.aside) { width: 100%; height: 100dvh; }
+      /* Minus #menu.side's 12 px and 16 px padding, so the page itself doesn't scroll. */
+      #menu.side.hero .panels > .panel:not(.aside) { width: 100%; height: calc(100 * var(--udvh) - 28px); }
       #menu.side.hero .body { flex: 0 1 auto; min-height: 0; overflow: auto; }
       #menu button.tab > small { margin-left: 10px; font-size: var(--fs-xs); opacity: 0.8; }
-      #menu.side.hero .body:has(table, .facts, .result, .placing) { max-width: min(760px, 60vw); margin-top: 18px; padding: 14px 18px; font-size: var(--fs-s); background: #000b; backdrop-filter: blur(8px); }
+      #menu.side.hero .body:has(table, .facts, .result, .placing) { max-width: min(760px, calc(60 * var(--uvw))); margin-top: 18px; padding: 14px 18px; font-size: var(--fs-s); background: #000b; backdrop-filter: blur(8px); }
       /* Service's damage beside the car rather than over it. */
-      #menu.side.hero .body:has(.damage) { max-width: min(480px, 40vw); }
+      #menu.side.hero .body:has(.damage) { max-width: min(480px, calc(40 * var(--uvw))); }
       /* The car picker's card beside the car, its star in it rather than on its own in the corner the tabs take. */
       /* The car picker's heading: title, wallet, then the name with its price between the arrows. */
       #menu.side.hero .panel:has(.car-cash) .items { flex-direction: column; align-items: flex-start; overflow: visible; mask-image: none; }
       #menu h1 .car-cash { display: block; margin: 4px 0 6px; }
       #menu h1 .car-title > .chip { margin: 0 6px; padding: 1px 10px; font-size: var(--fs-m); line-height: 1.4; color: #111; background: var(--pick); }
-      #menu.side.hero .panel > .body:has(.car-specs) { max-width: min(460px, 36vw); align-self: flex-end; }
+      #menu.side.hero .panel > .body:has(.car-specs) { max-width: min(460px, calc(36 * var(--uvw))); align-self: flex-end; }
+      /* The specs card is out of the column, so the buttons keep the panel's bottom and the card grows down to the screen's edge before it scrolls.
+         It starts where it did in the flow: under the subtitle. */
+      #menu.side.hero .panel:has(> .body .car-specs) > .subtitle { anchor-name: --specs-top; }
+      /* A garage page about a car (carView, menu.ts): its choices stand in a column on the right, where the car's details were,
+         so the car, posed as in the picker (carSelect.ts), stays where it was. The key hint keeps the bottom left. */
+      #menu.carview .panel > :is(.items, .hero-info) { align-self: flex-end; width: min(460px, calc(36 * var(--uvw))); max-width: none; box-sizing: border-box; }
+      #menu.carview .panel > .items { order: 1; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 18px; padding: 0 12px 4px; margin-right: -12px; width: calc(min(460px, calc(36 * var(--uvw))) + 24px); overflow: hidden auto; mask-image: none; }
+      #menu.carview .panel > .hero-info { order: 2; }
+      /* In a car view each choice says what it is about inside its own button. */
+      #menu.carview .panel > .items > button.tab { flex-wrap: wrap; }
+      #menu.carview .inline-note { flex: 0 0 100%; font: 600 var(--fs-xs)/1.45 var(--display); font-style: normal; letter-spacing: 0.02em; opacity: 0.85; text-align: left; }
+      #menu.carview .inline-note > span { display: block; }
+      /* A page about a stage: the choices slide in from the right, one after the other. */
+      #menu.carview .panel:has(> .body) > .items > button { animation: choice-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+      #menu.carview .panel:has(> .body) > .items > button:nth-child(2) { animation-delay: 0.05s; }
+      #menu.carview .panel:has(> .body) > .items > button:nth-child(3) { animation-delay: 0.1s; }
+      #menu.carview .panel:has(> .body) > .items > button:nth-child(4) { animation-delay: 0.15s; }
+      #menu.carview .panel:has(> .body) > .items > button:nth-child(n + 5) { animation-delay: 0.2s; }
+      @keyframes choice-in { from { opacity: 0; transform: translateX(28px) var(--skew); } }
+      @media (prefers-reduced-motion: reduce) { #menu.carview .panel:has(> .body) > .items > button { animation: none; } }
+      /* With a card on the left (the stage's, before the start) the choices stand on their own at the right. */
+      #menu.carview .panel:has(> .body) > .items { anchor-name: --stage-items; position: fixed; right: max(24px, calc(5 * var(--uvw))); top: 130px; margin: 0; max-height: calc(100 * var(--udvh) - 220px); }
+      #menu.carview .panel:has(> .body) > .hero-info { position: fixed; right: max(24px, calc(5 * var(--uvw))); top: calc(anchor(--stage-items bottom) + 16px); margin: 0; }
+      #menu.carview .panel > .keyhint { order: 3; margin-top: auto; }
+      #menu.side.hero .panel > .body:has(.car-specs) { position: absolute; right: max(8px, calc(2 * var(--uvw))); top: calc(anchor(--specs-top bottom) + 18px); bottom: 16px; height: fit-content; max-height: stretch; align-self: start; margin: 0; }
       #menu.side.hero .body .star { position: static; width: 100%; max-width: 260px; margin: 10px auto 0; padding: 0; background: none; animation: none; }
       #menu.side.hero .hero-info .note { margin-top: 6px; font-size: var(--fs-s); font-weight: 700; line-height: 1.6; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       #menu.side.hero .hero-info .note .prize { display: table; margin-top: 12px; padding: 4px 16px; font-weight: 800; -webkit-text-stroke: 0; text-shadow: none; background: var(--card); transform: var(--skew); }
       #menu.side.hero .hero-info .note .prize > span { display: block; transform: skewX(10deg); }
-      #menu.side.hero .hero-detail { bottom: max(28px, 6vh); font-size: var(--fs-s); font-weight: 600; line-height: 1.7; }
+      #menu.side.hero .hero-detail { bottom: max(28px, calc(6 * var(--uvh))); font-size: var(--fs-s); font-weight: 600; line-height: 1.7; }
       #menu.side.hero .hero-detail .bar { display: block; height: 2px; margin-top: 10px; background: #fff4; }
+      #menu.side.hero .hero-info .stat { margin-top: 14px; max-width: 360px; font-size: var(--fs-s); font-weight: 600; line-height: 1.7; }
+      #menu.side.hero .hero-info .stat .bar { display: block; height: 3px; margin-top: 6px; background: #fff4; }
+      #menu.side.hero .hero-info .stat .bar > b { display: block; height: 100%; background: var(--pick); }
       #menu.side.hero .hero-detail .bar > b { display: block; height: 100%; background: var(--pick); }
-      @media (max-width: 899px) { #menu.side.hero :is(.body, .hero-info) { max-width: none; } #menu.side.hero .hero-detail { width: auto; left: max(24px, 5vw); bottom: calc(max(28px, 6vh) + 90px); text-align: left; } }
+      @media (max-width: 899px) { #menu.side.hero :is(.body, .hero-info) { max-width: none; } #menu.side.hero .hero-detail { width: auto; left: max(24px, calc(5 * var(--uvw))); bottom: calc(max(28px, calc(6 * var(--uvh))) + 90px); text-align: left; } }
       @media (prefers-reduced-motion: reduce) { #menu.side.hero .hero-pics > i { transition: none; scale: 1; } }
       #menu .banner { display: block; width: 100%; aspect-ratio: 3.2; object-fit: cover; margin-bottom: 12px; }
-      /* The panel sits 12vh down, but slides up to the timer's height (12px) when it doesn't fit: the space above shrinks first. */
-      #menu.side { flex-direction: column; justify-content: flex-start; align-items: stretch; overflow: hidden auto; padding: 12px max(16px, 4vw) 16px; box-sizing: border-box; background: none; }
-      #menu.side::before { content: ''; flex: 0 1 calc(12vh - 12px); }
+      /* The panel sits calc(12 * var(--uvh)) down, but slides up to the timer's height (12px) when it doesn't fit: the space above shrinks first. */
+      #menu.side { flex-direction: column; justify-content: flex-start; align-items: stretch; overflow: hidden auto; padding: 12px max(16px, calc(4 * var(--uvw))) 16px; box-sizing: border-box; background: none; }
+      #menu.side::before { content: ''; flex: 0 1 calc(calc(12 * var(--uvh)) - 12px); }
       #menu.side .panels { flex: none; display: flex; justify-content: flex-end; align-items: flex-start; flex-wrap: wrap; gap: 16px; }
       /* Fixed width so the panel doesn't jump when the content changes; the height is animated in carSelect.ts. */
       #menu.side .panel { width: 460px; box-sizing: border-box; }
@@ -325,13 +395,13 @@
       #menu.side .panels > .items { flex: 0 0 100%; box-sizing: border-box; padding-left: max(0px, calc(100% - 936px)); margin-top: 0; }
       /* Moving down the menu hierarchy slides the old panels out to the left and the new in from the right; back is the mirror (see showMenu). */
       #menu.side .panels.out-fwd, #menu.side .panels.out-back { pointer-events: none; }
-      #menu.side .panels.out-fwd { animation: menu-slide 0.32s ease-in forwards; --to: -45vw; }
-      #menu.side .panels.out-back { animation: menu-slide 0.32s ease-in forwards; --to: 45vw; }
-      #menu.side .panels.in-fwd { animation: menu-slide-in 0.32s ease-out; --from: 45vw; }
-      #menu.side .panels.in-back { animation: menu-slide-in 0.32s ease-out; --from: -45vw; }
+      #menu.side .panels.out-fwd { animation: menu-slide 0.32s ease-in forwards; --to: calc(-45 * var(--uvw)); }
+      #menu.side .panels.out-back { animation: menu-slide 0.32s ease-in forwards; --to: calc(45 * var(--uvw)); }
+      #menu.side .panels.in-fwd { animation: menu-slide-in 0.32s ease-out; --from: calc(45 * var(--uvw)); }
+      #menu.side .panels.in-back { animation: menu-slide-in 0.32s ease-out; --from: calc(-45 * var(--uvw)); }
       /* From the start screen the heading stays; only what is under it slides (see showMenu). */
       #menu.side .panels.from-boot h1 { visibility: hidden; }
-      #menu.side .panels.in-boot .panel > :not(h1) { animation: menu-slide-in 0.32s ease-out; --from: 45vw; }
+      #menu.side .panels.in-boot .panel > :not(h1) { animation: menu-slide-in 0.32s ease-out; --from: calc(45 * var(--uvw)); }
       @keyframes menu-slide { to { transform: translateX(var(--to)); opacity: 0; } }
       @keyframes menu-slide-in { from { transform: translateX(var(--from)); opacity: 0; } }
       @media (prefers-reduced-motion: reduce) { #menu.side .panels.out-fwd, #menu.side .panels.out-back { display: none; } #menu.side .panels.in-fwd, #menu.side .panels.in-back, #menu.side .panels.in-boot .panel > * { animation: none; } }
@@ -345,24 +415,24 @@
       #menu.pair { flex-wrap: wrap; align-content: safe center; padding: 16px 0; box-sizing: border-box; align-items: stretch; gap: 16px; overflow-y: auto; }
       #menu.pair .panel { width: 460px; }
       /* Three cars compared: narrower, so they fit side by side down to three minimum widths (THREE_FIT in carSelect.ts). */
-      #menu.pair:has(> .aside + .aside) { --panel: min(460px, calc((100vw - 64px) / 3)); }
+      #menu.pair:has(> .aside + .aside) { --panel: min(460px, calc((calc(100 * var(--uvw)) - 64px) / 3)); }
       #menu.pair:has(> .aside + .aside) .panel { width: var(--panel); }
       /* Names scaled to the panel, so the longest (Volpe 2.0 Turbo 16V Rally) fits on one line between the arrows at the narrowest. */
       #menu.pair:has(> .aside + .aside) .car-nav b { font-size: min(var(--fs-xl), calc(var(--panel) * 0.064)); }
       /* The loading screen's stage card: narrower and lower than before the start, so the pair stays centred,
          and narrower still to leave room for the 460 px panel to its right. */
-      #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(100vw - 508px)); }
-      #menu.pair .body > .stagemap > .map { max-height: 55vh; }
+      #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(calc(100 * var(--uvw)) - 508px)); }
+      #menu.pair .body > .stagemap > .map { max-height: calc(55 * var(--uvh)); }
       /* Beside a stage card headed by its rally, an empty line of the same size above the choices' heading lines it up with the stage's name. */
       #menu .panel:has(> h1 > small.rally) ~ .panel.aside > h1::before { content: '\a0'; display: block; font-size: var(--fs-l); -webkit-text-stroke-width: 5px; }
       /* Too narrow for a readable card beside the choices: the pause choices (or the loading screen's progress) above the card, not below the fold. */
-      @media (max-width: 1099px) { #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(100vw - 32px)); } #menu.pair .panel.aside:has(.items, .loading) { order: -1; } #menu.pair .panel.aside > h1::before { display: none; } }
+      @media (max-width: 1099px) { #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(calc(100 * var(--uvw)) - 32px)); } #menu.pair .panel.aside:has(.items, .loading) { order: -1; } #menu.pair .panel.aside > h1::before { display: none; } }
       /* With a heading above both panels (showMenu's heading): a grid, so the heading starts where the first panel does and the panels' headings line up. */
       #menu.side .panels:has(> .heading) { display: grid; grid-template-columns: auto auto; justify-content: end; align-items: start; column-gap: 16px; row-gap: 12px; }
       #menu.side .panels > .heading { grid-column: 1 / -1; order: -2; padding: 0 8px; color: var(--text); }
       /* The choices stay in the right-hand column: a panel beside them without choices (the trophy cabinet, a party's standings) goes first. */
       #menu.side .panels:not(:has(> .items)) > .panel.aside:not(:has(.items)) { order: -1; }
-      /* The same before a championship stage (a card of up to 900 px beside the choices' 460 px, inside 4vw padding on each side). */
+      /* The same before a championship stage (a card of up to 900 px beside the choices' 460 px, inside calc(4 * var(--uvw)) padding on each side). */
       @media (max-width: 1099px) { #menu.side .panel.aside:has(.items) { order: -1; } #menu.side .panels:has(> .heading) { grid-template-columns: auto; } #menu.side .panel.aside > h1::before { display: none; } }
       /* The account's recovery key (main.ts) on a slanted plate; it breaks only at its dashes. */
       #menu .recovery { padding: 8px 14px; background: #ffffff12; border-left: 3px solid var(--pick); transform: var(--skew); }
@@ -413,21 +483,21 @@
       #menu .keytable td.keys.pad { width: auto; white-space: nowrap; }
       #menu.side .panel:has(> .body > .keybinds) { width: auto; }
       #menu .keybinds-foot { margin-top: 10px; text-align: right; }
-      #menu .map { display: block; width: 100%; max-height: 40vh; margin-top: 10px; }
+      #menu .map { display: block; width: 100%; max-height: calc(40 * var(--uvh)); margin-top: 10px; }
       #menu .stagemap .credit { margin-top: 8px; font-size: var(--fs-xs); line-height: 1.4; color: var(--text-secondary); }
       /* A stage card with its map on a wide, low screen: the map in a second column of the same card, as tall as the screen allows.
          The map spans every row the text can use; the last row (1fr) takes up the map's extra height so the text stays packed at the top. */
       @media (min-width: 900px) and (min-aspect-ratio: 4/3) {
-        #menu .panel:has(> .body > :is(.map, .mapside)) { width: min(900px, calc(100vw - 32px)); max-width: none; }
+        #menu .panel:has(> .body > :is(.map, .mapside)) { width: min(900px, calc(calc(100 * var(--uvw)) - 32px)); max-width: none; }
         /* Beside the choices' panel (460 px, a 16 px gap, room for a scrollbar) inside the side menu's padding. */
-        @media (min-width: 1100px) { #menu.side .panel:has(> .body > :is(.map, .mapside)) { width: min(900px, calc(100vw - 2 * max(16px, 4vw) - 492px)); } }
+        @media (min-width: 1100px) { #menu.side .panel:has(> .body > :is(.map, .mapside)) { width: min(900px, calc(calc(100 * var(--uvw)) - 2 * max(16px, calc(4 * var(--uvw))) - 492px)); } }
         #menu .body:has(> :is(.map, .mapside)) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(7, auto) 1fr; column-gap: 28px; }
         #menu .body:has(> :is(.map, .mapside)) > :not(.map, .mapside) { grid-column: 1; }
         #menu .body > :is(.map, .mapside) { grid-column: 2; grid-row: 1 / span 8; }
         /* The source under the map takes its lines from the map's height, so the card still fits the screen. */
-        #menu .body > .stagemap { align-self: center; display: flex; flex-direction: column; max-height: calc(100vh - 200px); }
+        #menu .body > .stagemap { align-self: center; display: flex; flex-direction: column; max-height: calc(calc(100 * var(--uvh)) - 200px); }
         #menu .stagemap > .map { min-height: 0; }
-        #menu :is(.body, .mapside) > .map { max-height: calc(100vh - 200px); margin-top: 0; }
+        #menu :is(.body, .mapside) > .map { max-height: calc(calc(100 * var(--uvh)) - 200px); margin-top: 0; }
       }
       /* The car picker on a narrow or tall screen: the panel at the bottom with only the car's name and the choices, so the car shows above it; .details folds out the rest (carSelect.ts). */
       #menu .details { display: none; }
@@ -506,7 +576,7 @@
       #menu button.selected .pos:not(.p1, .p2, .p3) { color: var(--text); background: #111; }
       #menu .hint { margin-top: 8px; opacity: 0.6; font-size: var(--fs-xs); }
       /* The main menu's news (news.ts), at the left edge below the mute button. */
-      #menu .news { position: fixed; left: 12px; top: 68px; width: min(320px, calc(100vw - 24px)); max-height: calc(100vh - 136px); overflow-y: auto; box-sizing: border-box; padding: 12px 16px 14px; font-size: var(--fs-s); line-height: 1.5; color: var(--text); background: var(--card); }
+      #menu .news { position: fixed; left: 12px; top: 68px; width: min(320px, calc(calc(100 * var(--uvw)) - 24px)); max-height: calc(calc(100 * var(--uvh)) - 136px); overflow-y: auto; box-sizing: border-box; padding: 12px 16px 14px; font-size: var(--fs-s); line-height: 1.5; color: var(--text); background: var(--card); }
       #menu .section { margin-top: 18px; }
       /* The stage view (stageMenu.ts, boardMenu.ts): a condensed display face for labels, values and times; small
          upper-case labels over large values; slanted yellow chips; yellow for what is yours. */

@@ -11,7 +11,7 @@ import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES, classImage, stageImage } from "../images";
 import { CARS, type CarModel } from "../physics/params";
 import { stageByName, type StageDef } from "../physics/stage";
-import { factTile, pickStage, stagePreviewHtml, stageTitle, unlockedStageCount } from "../stageMenu";
+import { factTile, pickStage, showStagePage, stagePreviewHtml, stageTitle, unlockedStageCount } from "../stageMenu";
 import { stageBoardMenu } from "../boardMenu";
 import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
@@ -523,7 +523,7 @@ export async function careerMenu(
     if (c === "dealer" || via?.cars) {
       const next = await dealer(pick, via?.cars);
       if (next && "champ" in next) {
-        const launch = await startChampionship(next.champ, next.tier, pick, showCar);
+        const launch = await pickClass(next.champ, pick, showCar, next.tier);
         if (launch) return launch;
       } else if (next) await garage(pick, next.garage);
     }
@@ -561,6 +561,7 @@ async function championshipMenu(
   for (;;) {
     const id = await showMenu<string>({
       title: t("Mästerskap", "Championships"),
+      subheading: `<span class="call">${t("Välj mästerskap", "Choose a championship")}</span>`,
       side: true,
       hero: true,
       body: `<div>${unlockRules()}</div>`,
@@ -568,7 +569,7 @@ async function championshipMenu(
         ...CHAMPIONSHIPS.map((ch, i) => ({
           heading: i === 0 ? t("Korta", "Short") : ch.long && !CHAMPIONSHIPS[i - 1]!.long ? t("Långa", "Long") : undefined,
           label: tn(ch.name),
-          note: championshipNote(career, ch),
+          note: championshipCard(career, ch),
           image: CHAMPIONSHIP_IMAGES[ch.id],
           badge: unseen.has(ch.id) && openTiers(career, ch).length ? t("Ny", "New") : undefined,
           value: ch.id,
@@ -584,28 +585,30 @@ async function championshipMenu(
     last = id;
     if (!openTiers(career, def).length) continue;
     if (unseen.delete(id)) saveNew("championships", [...unseen]);
-    // Back from the championship's page goes to the classes, and back from them to this list.
-    for (let tier; (tier = await pickTier(def, pick)); ) {
-      const launch = await startChampionship(def, tier, pick, showCar);
-      if (launch) return launch;
-    }
+    // Back from the class page goes to this list.
+    const launch = await pickClass(def, pick, showCar);
+    if (launch) return launch;
   }
 }
 
-/** Facts beside the championship's image: stages, length, the classes it is open in (with trophies for the ones won), or what unlocks it. */
-function championshipNote(career: CareerState, def: ChampionshipDef) {
+/** The classes the championship is open in: a chip each, with a trophy for the ones won and a padlock for the locked, or what unlocks it. */
+function openInClasses(career: CareerState, def: ChampionshipDef) {
   const open = openTiers(career, def);
   const won = wonTiers(career, def);
-  return [
-    `${def.legs.length} ${t("etapper", "stages")}`,
-    `${t("Totalt", "Total")}: ${decimal(championshipKm(def))} km`,
-    open.length
-      ? `${t("Öppet i klass", "Open in class")} ${open.map((k) => (won.includes(k) ? `${trophy(1)}${k}` : String(k))).join(", ")}`
-      : unlockHint(career, def, closestTier(career, def)),
-  ]
-    .map((line) => `<span>${line}</span>`)
-    .join("");
+  const chips = TIERS.map((k) => {
+    const state = won.includes(k) ? "won" : open.includes(k) ? "open" : "locked";
+    return `<span class="class-chip ${state}">${state === "won" ? trophy(1) : state === "locked" ? LOCK_ICON : ""}${t("Klass", "Class")} ${k}</span>`;
+  }).join("");
+  return `<div class="open-in"><h3>${t("Öppet i klass", "Open in class")}</h3><div class="class-chips">${chips}</div>${open.length ? "" : `<p>${unlockHint(career, def, closestTier(career, def))}</p>`}</div>`;
 }
+
+/** The championship's stage count, length and stages, and with a class its prize money: the card on its page, shown from the list on. */
+const championshipFacts = (career: CareerState, def: ChampionshipDef, tier?: Tier) =>
+  `<div class="facts">${factTile(t("Etapper", "Stages"), String(def.legs.length))}${factTile(t("Längd", "Length"), `${decimal(championshipKm(def))} km`)}</div><ol class="leg-list">${def.legs.map((l) => `<li>${tn(l)}</li>`).join("")}</ol>${openInClasses(career, def)}${tier ? championshipPrizesHtml(career, def, tier) : ""}`;
+
+/** The championship's card under its heading, on the list and on the class page: with a class also its prize money and your results. */
+const championshipCard = (career: CareerState, def: ChampionshipDef, tier?: Tier) =>
+  `<div class="body">${championshipFacts(career, def, tier)}${tier ? resultsSection(career, def, tier) : ""}</div>`;
 
 /** A history row as [what, details]. */
 function describe(e: HistoryEntry): [string, string] {
@@ -657,12 +660,17 @@ function resultsHtml(career: CareerState, def: ChampionshipDef, tier: Tier) {
   return `<h1>${t("Dina resultat", "Your results")}</h1><div class="body"><div class="won-row">${difficultyTrophies(career, def, tier, true)}${facts ? `<span>${facts}</span>` : ""}</div></div>`;
 }
 
+/** The player's results as a section of the championship's card, like the page's "Your results" panel. */
+function resultsSection(career: CareerState, def: ChampionshipDef, tier: Tier) {
+  return `<div class="section">${resultsHtml(career, def, tier).replace("<h1>", "<h2>").replace("</h1>", "</h2>")}</div>`;
+}
+
 /** A championship's prize money in a class on the current difficulty, for its page beside the stage facts. */
 function championshipPrizesHtml(career: CareerState, def: ChampionshipDef, tier: Tier) {
   const won = hasWon(career, def, tier, settings.difficulty);
   const prizes = championshipMedals(def, tier, settings.difficulty, won).map((m, i): [string, string, number] => [trophy(i + 1), ordinal(i + 1), m.prize]);
   const card = prizeCard(prizes, -1, "", won ? `<div class="note-line">${t(`Redan vunnet: ${REPEAT_PRIZE * 100} %`, `Already won: ${REPEAT_PRIZE * 100}%`)}</div>` : "");
-  return `<div class="section"><h2>${t("Prispengar", "Prize money")} <span class="chip">${DIFFICULTY_LABEL[settings.difficulty]}</span></h2><div class="prize-cards">${card}</div></div>`;
+  return `<div class="section"><h2>${t("Prispengar", "Prize money")} <span class="chip">${t("Klass", "Class")} ${tier} · ${DIFFICULTY_LABEL[settings.difficulty]}</span></h2><div class="prize-cards">${card}</div></div>`;
 }
 
 /**
@@ -875,6 +883,7 @@ async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
       subtitle: cash(formatMoney(career.money)),
       side: true,
       hero: true,
+      carView: true,
       body: works ? `<div class="ahead">${t("Fabriksbyggd tävlingsbil: tävlingsdelarna är monterade från start, och de ställbara ställer du fritt. Ingen omlackering.", "Works-built rally car: its competition parts come fitted, and you set the adjustable ones freely. No repaint.")}</div>` : "",
       items: [
         ...groups.map((g) => {
@@ -924,6 +933,7 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
       subtitle: cash(formatMoney(countFrom)),
       side: true,
       hero: true,
+      carView: true,
       body: message,
       items: [
         ...parts.map((u) => ({
@@ -973,7 +983,7 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
 
 /** The settings of a fitted part: free to switch, and the car on the turntable is rebuilt with the new one. */
 async function adjust(model: CarModel, u: Upgrade, preview: (m: CarModel) => void): Promise<string> {
-  const name = await pickSetting(nameOf(model), u, { hero: true });
+  const name = await pickSetting(nameOf(model), u, { hero: true, carView: true });
   if (!name) return "";
   preview(model);
   return `<div class="ahead">${tn(u.name)}: ${name}.</div>`;
@@ -1009,6 +1019,7 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
       subtitle: cash(formatMoney(career.money)),
       side: true,
       hero: true,
+      carView: true,
       body: message,
       items: [
         ...choices.map((p, i) => ({
@@ -1068,6 +1079,7 @@ async function rims(model: CarModel, preview: (m: CarModel) => void) {
       onSelect: (v) => preview(v >= 0 ? { ...model, rims: choices[v]!.color ?? undefined } : model),
       side: true,
       hero: true,
+      carView: true,
       body: message,
       items: [
         ...choices.map((r, i) => ({
@@ -1293,80 +1305,96 @@ async function browseLegs(def: ChampionshipDef) {
 }
 
 /**
- * The class to drive the championship in, over a picture of one of its cars on the whole screen: what it is, its cars,
- * and the prize for a win or what unlocks it. A class without a car of the player's goes to the dealer's cars of the class first. Null = back.
+ * The class and difficulty to drive the championship in, step by step on one page over a picture of one of its cars:
+ * the classes first; once one is picked the difficulties appear under them, and once one is picked the prize money, the results
+ * and Start. Until Start, any class or difficulty can be picked again and the page follows. A class without a car of the
+ * player's goes to the dealer's cars of the class first. Null = back.
  */
-async function pickTier(def: ChampionshipDef, pick: Pick): Promise<Tier | null> {
+async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, startTier?: Tier): Promise<Launch | null> {
+  // What is picked so far, and where the highlight goes next. `startTier`: the class is known already (the car just bought).
+  let tier: Tier | undefined = startTier;
+  let difficultyPicked = false;
+  // The row that has just come into the page, for it to slide in (see .fresh in index.html).
+  let fresh: "difficulty" | "go" | undefined;
+  type Choice = Tier | 0 | (typeof DIFFICULTIES)[number] | "go" | "legs";
+  let focus: Choice | undefined = startTier ? settings.difficulty : undefined;
   for (;;) {
     const career = loadCareer().career;
     const owned = (k: Tier) => Object.keys(loadCareer().career.garage).filter((car) => tierOf(car) === k).length;
     const open = (k: Tier) => championshipUnlocked(career, def, k);
-    const k = await showMenu<Tier | 0>({
+    const eligible = tier ? ownedModels(career).filter((m) => tierOf(nameOf(m)) === tier) : [];
+    // Only the championship's card under the heading: the prize money and the results once both are picked.
+    const ready = tier !== undefined && difficultyPicked;
+    const card = championshipCard(career, def, ready ? tier : undefined);
+    const noteOf = () => card;
+    // The rows below the classes keep the picture and text of the class picked, or last driven.
+    const shown = tier ?? (open(lastTier) ? lastTier : TIERS.find(open)!);
+    const row = (value: Choice, label: string, detail?: string) => ({ label, detail, title: "", note: noteOf(), value });
+    const k: Choice = await showMenu<Choice>({
       title: tn(def.name),
-      subtitle: t("Välj klass", "Choose a class"),
       side: true,
       hero: true,
+      // The picture stays while the highlight is on a row without one (Start).
+      heroImage: classImage(shown),
       items: [
-        ...TIERS.map((k) => ({
+        { ...row("legs", t("Se etapper", "See the stages")), up: true },
+        ...TIERS.map((k, i) => ({
+          heading: i === 0 ? `<span class="call">${t("Välj klass", "Choose a class")}</span>` : undefined,
           label: tierLabel(k),
-          note: `${tierInfo(k)}<br>${carsOf(k).join(", ")}${
-            open(k)
-              ? `<div class="prize"><span>${t("Vinst", "Win")} ${formatMoney(championshipMedals(def, k, settings.difficulty, hasWon(career, def, k, settings.difficulty))[0]!.prize)} ${difficultyTrophies(career, def, k)}</span></div>`
-              : ""
-          }`,
+          title: "",
+          note: noteOf(),
           detail: !open(k) ? unlockHint(career, def, k) : owned(k) ? undefined : t("Ingen bil i klassen: köp en först", "No car in the class: buy one first"),
           // How near a class not yet unlocked is: the wins in the class below.
           progress: tierUnlocked(career, k) ? undefined : Math.min(1, tierWins(career, (k - 1) as Tier) / TIER_WINS),
-          image: classImage(k),
           value: k,
+          chosen: k === tier,
           locked: !open(k),
         })),
+        ...(tier
+          ? DIFFICULTIES.map((d, i) => ({
+              ...row(d, DIFFICULTY_LABEL[d]),
+              heading: i === 0 ? `<span class="call${fresh === "difficulty" ? " fresh" : ""}">${t("Välj svårighet", "Choose difficulty")}</span>` : undefined,
+              chosen: difficultyPicked && d === settings.difficulty,
+            }))
+          : []),
+        ...(ready
+          ? [
+              { ...row("go", eligible.length === 1 ? t("Starta", "Start") : t("Välj bil och starta", "Choose a car and start"), eligible.length === 1 ? nameOf(eligible[0]!) : undefined), heading: `<span class="call go${fresh === "go" ? " fresh" : ""}">&nbsp;</span>` },
+            ]
+          : []),
         { label: t("← Tillbaka", "← Back"), value: 0 as const },
       ],
-      initial: open(lastTier) ? lastTier : TIERS.find(open),
+      initial: focus ?? shown,
       cancel: 0,
     });
+    fresh = undefined;
     if (!k) return null;
-    lastTier = k;
-    if (!owned(k)) await dealer(pick, carsOf(k));
-    if (owned(k)) return k;
+    if (k === "legs") {
+      await browseLegs(def);
+      focus = "legs";
+    } else if (k === "go") {
+      const launch = await launchChampionship(def, tier!, pick, showCar);
+      if (launch) return launch;
+      focus = "go";
+    } else if (typeof k === "string") {
+      settings.difficulty = k;
+      fresh = difficultyPicked ? undefined : "go";
+      difficultyPicked = true;
+      focus = ready ? k : "go";
+    } else {
+      if (!owned(k)) await dealer(pick, carsOf(k));
+      if (!owned(k)) continue;
+      fresh = tier === undefined ? "difficulty" : undefined;
+      lastTier = tier = k;
+      focus = ready ? k : settings.difficulty;
+    }
   }
 }
 
-/** The championship's page in the class picked: its stages, prize money and results; onward to the car. */
-async function startChampionship(def: ChampionshipDef, tier: Tier, pick: Pick, showCar: ShowCar): Promise<Launch | null> {
-  let career = loadCareer().career;
-  // With a single car in the class, there is nothing to choose: it starts straight away.
+/** From Start: the car (picked in the garage if there are several in the class), the tyres and the first stage. */
+async function launchChampionship(def: ChampionshipDef, tier: Tier, pick: Pick, showCar: ShowCar): Promise<Launch | null> {
+  const career = loadCareer().career;
   const eligible = ownedModels(career).filter((m) => tierOf(nameOf(m)) === tier);
-  let c: "go" | "legs" | "difficulty" | "back" | undefined;
-  while (
-    (c = await showMenu<"go" | "legs" | "difficulty" | "back">({
-      title: tn(def.name),
-      subtitle: tierLabel(tier),
-      side: true,
-      hero: true,
-      heroImage: CHAMPIONSHIP_IMAGES[def.id],
-      // As Enstaka lopp's stage screen: the facts, the stages as a numbered list and the prize money on a plate,
-      // your results in a panel at the right.
-      body: `<div class="facts">${factTile(t("Etapper", "Stages"), String(def.legs.length))}${factTile(t("Längd", "Length"), `${decimal(championshipKm(def))} km`)}</div><ol class="leg-list">${def.legs.map((l) => `<li>${tn(l)}</li>`).join("")}</ol>${championshipPrizesHtml(career, def, tier)}`,
-      aside: resultsHtml(career, def, tier),
-      items: [
-        eligible.length === 1
-          ? { label: t("Starta", "Start"), detail: nameOf(eligible[0]!), value: "go" }
-          : { label: t("Välj bil och starta", "Choose a car and start"), value: "go" },
-        { label: t("Motståndare", "Opponents"), detail: DIFFICULTY_LABEL[settings.difficulty], value: "difficulty" },
-        { label: t("Se etapper", "See the stages"), value: "legs" },
-        { label: t("← Tillbaka", "← Back"), value: "back" },
-      ],
-      cancel: "back",
-      // The highlight stays on the difficulty row while cycling it.
-      initial: c,
-    })) === "legs" || c === "difficulty"
-  )
-    if (c === "difficulty") settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length]!;
-    else await browseLegs(def);
-  if (c !== "go") return null;
-  career = loadCareer().career;
   const stage = stageByName(def.legs[0]!);
   if (!stage || !eligible.length) return null;
   // The car is picked in the garage and stands there behind the preview and the tyres, until the stage loads.
@@ -1387,7 +1415,7 @@ async function startChampionship(def: ChampionshipDef, tier: Tier, pick: Pick, s
   const progress = newProgress(def, nameOf(model), Math.floor(Math.random() * 2 ** 31), settings.difficulty);
   const weather = legWeather(progress, 0);
   // The same preview as between stages, with an intact car; it closes the garage on every way out.
-  const left = await beforeLeg(def, nameOf(model), 0, WHOLE, () => garage, weather);
+  const left = await beforeLeg(def, nameOf(model), 0, WHOLE, () => garage, weather, false, true);
   if (!left || left.later) return null;
   saveChampionship(progress);
   return { model, stage, championship: progress, weather: left.weather, tyre: left.tyre };
@@ -1682,6 +1710,7 @@ async function beforeLeg(
   showCar: (d: CarDamage) => Showroom,
   weather: Weather,
   pausable = leg > 0,
+  direct = false,
 ): Promise<
   | { damage: CarDamage; later: true }
   | { damage: CarDamage; later: false; weather: Weather; tyre: TyreType }
@@ -1708,16 +1737,20 @@ async function beforeLeg(
     room?.close();
     return { damage, later: false as const, weather, tyre };
   };
+  // `direct`: Start on the class page goes straight to the tyres, and Back from them returns to it.
+  if (direct) {
+    const s = await start();
+    if (!s) room?.close();
+    return s;
+  }
   for (;;) {
     const cost = repairCost(damage);
     if (!atService) {
-      const c = await showMenu<"service" | "go" | "later" | "abort">({
+      const c = await showStagePage<"service" | "go" | "later" | "abort">(nextStage, {
         title: nextStage ? stageTitle(nextStage, def, leg) : tn(nextName),
-        side: true,
-        hero: true,
-        // The garage or tent behind once it is open, else the stage's picture.
-        heroImage: room ? undefined : stageImage(nextName),
-        body: nextStage ? stagePreviewHtml(nextStage, true, weather) : "",
+        stageName: nextName,
+        room,
+        weather,
         items: [
           // Before the first stage the car is new, so no service.
           ...(leg > 0
