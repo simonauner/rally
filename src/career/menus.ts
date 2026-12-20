@@ -8,7 +8,7 @@ import { decimal, locale, ordinal, t, tn } from "../i18n";
 import { applause, coins, LOCK_ICON, moveClick, ROOM_PICTURE, setHeroImage, showMenu } from "../menu";
 import { showToast } from "../toast";
 import { confetti } from "../confetti";
-import { CHAMPIONSHIP_IMAGES, classImage, stageImage } from "../images";
+import { CHAMPIONSHIP_IMAGES, carImage, classImage, stageImage } from "../images";
 import { CARS, type CarModel } from "../physics/params";
 import { stageByName, type StageDef } from "../physics/stage";
 import { factTile, pickStage, showStagePage, stagePreviewHtml, stageTitle, unlockedStageCount } from "../stageMenu";
@@ -792,7 +792,7 @@ async function ladder(pick: Pick) {
             label: name,
             note: `<span>${tierLabel(k)}</span><span>${tierInfo(k)}</span>${tierUnlocked(career, k) ? "" : `<span>${tierHint(career, k)}</span>`}`,
             detail: career.garage[name] ? `<span class="ahead">✓ ${t("i garaget", "in the garage")}</span>` : formatMoney(CAR_PRICES[name]!),
-            image: classImage(k),
+            image: carImage(name),
             value: name,
           })),
         ),

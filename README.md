@@ -123,6 +123,10 @@ the same run, or alone with `?classes`; retake a class's picture when its car's 
 saved at 3840 × 2160 (`class-*-4k.webp`), rendered at that size, for screens of 3200 physical pixels (width × pixel ratio)
 and up: `index.html` sets `data-picture-size="4k"` on them, which `classImage` and the menu backdrop (`menuPictures`
 in `vite.config.ts`) follow, so smaller screens never load the big files.
+The class page (Klasser, `ladder` in `src/career/menus.ts`) shows a picture of the highlighted car itself instead
+(`src/assets/car-<name>.webp` and `-4k`, `carImage` in `src/images.ts`): the car on a stage at dusk with its lamps lit,
+in the right of the frame so the page's text panels (top left and along the bottom) leave it clear. `?cars` takes just
+those; a new car gets a line in `CARS` in `tools/stagePhotos.html`, and its picture is retaken when its model changes.
 
 ## The stages
 

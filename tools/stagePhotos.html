@@ -1,12 +1,12 @@
 <!doctype html>
 <!-- Takes the stages', the championships' and the classes' pictures (src/images.ts). Run `npm run photos` and open the address it
-     prints. ?only=Grinsbol,Botten takes those stages' again, ?champs the championships' only and ?classes the classes' only.
+     prints. ?only=Grinsbol,Botten takes those stages' again, ?champs the championships' only, ?classes the classes' only and ?cars the cars' only.
      Keep the window in front: a hidden page renders nothing. -->
 <meta charset="UTF-8" />
 <title>Stage photos</title>
 <p id="status">Rendering…</p>
 <script type="module">
-  import { stageFile } from '/src/images.ts';
+  import { carFile, stageFile } from '/src/images.ts';
 
   /** The game's window, drawn at twice this many pixels (`dpr`). */
   const SIZE = { width: 1600, height: 900 };
@@ -97,6 +97,29 @@
   /** `?cam`'s numbers for the classes' pictures: low beside the car's nose, looking back along its flank. */
   const CLASS_CAM = [-1.6, 0.8, 6.2, -1.0, 0.9, 0.4, 36];
   const CLASS_AT = 900;
+  /**
+   * The class page's pictures, one per car (`car-<name>`, `carImage`): the car on a stage at dusk with its lamps lit, in the
+   * right of the frame, clear of the page's text panels (top left, and along the bottom).
+   */
+  const CARS = {
+    'Kvarn 240 GL': 'Grinsbol',
+    'Ljung 1600 S': 'Åsterud',
+    'Nami 1.6 Roadster': 'Niklasdamm',
+    'Corbeau 1.6 GT': 'Lindås',
+    'Kvarn 240 Turbo': 'Södra Hulteby',
+    'Kaze 1.8 R': 'Broby',
+    'Bayern 3 Sport': 'Hösjöälven',
+    'Henry 2.0 Turbo 4x4': 'Rickleån',
+    'Hoshi 2.0 4WD': 'Granlundsberget',
+    'Arashi III 2.0 Turbo': 'Stor-Jangen',
+    'Sora 2.0 Turbo': 'Valsfäboda',
+    'Brenner 5T Coupé Rally': 'Trollberget',
+    'Volpe 2.0 Turbo 16V Rally': 'Holmbäck',
+    'Henry 2.0 4x4 Rally': 'Röjmyrberget',
+    'Hoshi 2.0 4WD Rally': 'Rönnäs',
+  };
+  /** `?cam`'s numbers for them: the camera ahead of the car and to its right, looking past it to the left, so it stands in the right of the frame. */
+  const CAR_CAM = [-2.6, 1.3, 8.4, -2.0, -0.2, 0.5, 40];
 
   const status = document.getElementById('status');
   const query = new URLSearchParams(location.search);
@@ -157,20 +180,27 @@
     const champs = query.has('champs');
     // A stage's own picture is `at`; ?champs skips it and the stages with no championship's.
     const shots = (name) => Object.entries(PHOTOS[name]).filter(([of]) => !champs || of !== 'at');
-    const names = query.has('classes') ? [] : Object.keys(PHOTOS).filter((n) => (!only || only.includes(n)) && shots(n).length);
+    const names = query.has('classes') || query.has('cars') ? [] : Object.keys(PHOTOS).filter((n) => (!only || only.includes(n)) && shots(n).length);
     for (const [i, name] of names.entries()) {
       status.textContent = `${i + 1} of ${names.length}: ${name}`;
       await load({ etapp: name, cam: cam(0) });
       for (const [of, [at, left]] of shots(name)) console.log(await take(at, cam(left), of === 'at' ? stageFile(name) : `champ-${of}`));
     }
-    const classes = query.has('classes') || (!only && !champs) ? Object.entries(CLASSES) : [];
+    const classes = query.has('classes') || (!only && !champs && !query.has('cars')) ? Object.entries(CLASSES) : [];
+    const cars = query.has('cars') || (!only && !champs && !query.has('classes')) ? Object.entries(CARS) : [];
     for (const [tier, [name, car]] of classes) {
       status.textContent = `Class ${tier}: ${car} on ${name}`;
       Object.assign(frame, CLASS_SIZE);
       await load({ etapp: name, car, ljus: 'dusk', cam: CLASS_CAM });
       console.log(await take(CLASS_AT, CLASS_CAM, `class-${tier}`, { '4k': CLASS_4K }));
     }
-    status.textContent = `Saved ${names.length} stages' and ${classes.length} classes' to src/assets`;
+    for (const [name, stage] of cars) {
+      status.textContent = `${name} on ${stage}`;
+      Object.assign(frame, CLASS_SIZE);
+      await load({ etapp: stage, car: name, ljus: 'dusk', cam: CAR_CAM });
+      console.log(await take(CLASS_AT, CAR_CAM, carFile(name), { '4k': CLASS_4K }));
+    }
+    status.textContent = `Saved ${names.length} stages', ${classes.length} classes' and ${cars.length} cars' to src/assets`;
   } catch (e) {
     status.textContent = `Failed: ${e}`;
     throw e;

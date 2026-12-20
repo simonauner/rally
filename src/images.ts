@@ -52,6 +52,15 @@ const classFiles = import.meta.glob<string>('./assets/class-*.webp', { eager: tr
 export const classImage = (tier: number): string | undefined =>
   (document.documentElement.dataset.pictureSize === '4k' ? classFiles[`./assets/class-${tier}-4k.webp`] : undefined) ?? classFiles[`./assets/class-${tier}.webp`];
 
+const carFiles = import.meta.glob<string>('./assets/car-*.webp', { eager: true, import: 'default' });
+
+/** A car's own picture on a stage at dusk, placed clear of the class page's text panels (tools/stagePhotos.html); the 4K version as for `classImage`. */
+export const carImage = (car: string): string | undefined =>
+  (document.documentElement.dataset.pictureSize === '4k' ? carFiles[`./assets/${carFile(car)}-4k.webp`] : undefined) ?? carFiles[`./assets/${carFile(car)}.webp`];
+
+/** Its file in src/assets, without .webp: car-<name lowercased, accents dropped, other characters as dashes>. */
+export const carFile = (car: string) => `car-${car.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')}`;
+
 const stageFiles = import.meta.glob<string>('./assets/stage-*.webp', { eager: true, import: 'default' });
 
 /** The stage's image: what makes it distinctive (bridge, farm, lake, view …), in dry weather. */
