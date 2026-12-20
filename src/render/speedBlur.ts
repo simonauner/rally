@@ -1,11 +1,15 @@
 import * as THREE from 'three/webgpu';
-import { abs, float, getScreenPosition, getViewPosition, interleavedGradientNoise, length, max, min, mix, screenCoordinate, step, uniform, uv, vec4 } from 'three/tsl';
+import { abs, Fn, float, getScreenPosition, getViewPosition, If, interleavedGradientNoise, length, max, min, mix, screenCoordinate, step, uniform, uv, vec4 } from 'three/tsl';
 
 /** The shutter time (s): how far the camera travels while one picture is taken. */
 const SHUTTER = 1 / 60;
 /** The longest streak, as a share of the picture's height, so the road right under the camera doesn't smear whole. */
 const LONGEST = 0.06;
 const SAMPLES = 10;
+/** Under this speed (m/s) the picture is left as it is: the streaks are a few pixels long, and the samples would cost the same as at speed. */
+const STANDING = 0.5;
+/** 1 while the car moves faster than STANDING (aimSpeedBlur), which the samples are skipped without. */
+const moving = uniform(0);
 
 /** The camera's travel during the shutter, in its own view space: the car's velocity, without the camera's turning or shake. */
 const travel = uniform(new THREE.Vector3());
@@ -49,20 +53,27 @@ export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNod
   const kept = (p: THREE.Node<'vec2'>, view: THREE.Node<'vec3'>) => (sharp ? max(onCar(view), sharp(p)) : onCar(view));
   const at = uv();
   const here = viewAt(at);
-  // Where this point was a shutter ago: the camera then stood `travel` further back, so the point lay that much further on.
-  const motion = at.sub(getScreenPosition(here.add(travel), projection));
-  const span = motion.mul(min(1, float(LONGEST).div(max(length(motion), 1e-5))));
-  const jitter = interleavedGradientNoise(screenCoordinate);
   const own = picture.sample(at);
-  let sum: THREE.Node<'vec4'> = own;
-  let weight: THREE.Node<'float'> = float(1);
-  for (let i = 0; i < SAMPLES; i++) {
-    const p = at.add(span.mul(jitter.add(i).div(SAMPLES).sub(0.5)));
-    const w = kept(p, viewAt(p)).oneMinus();
-    sum = sum.add(picture.sample(p).mul(w));
-    weight = weight.add(w);
-  }
-  return mix(sum.div(weight), own, kept(at, here));
+  // A uniform decides, so the GPU skips the samples where the car stands still (the countdown, a stop, the finish).
+  return Fn(() => {
+    const out = own.toVar();
+    If(moving.greaterThan(0.5), () => {
+      // Where this point was a shutter ago: the camera then stood `travel` further back, so the point lay that much further on.
+      const motion = at.sub(getScreenPosition(here.add(travel), projection));
+      const span = motion.mul(min(1, float(LONGEST).div(max(length(motion), 1e-5))));
+      const jitter = interleavedGradientNoise(screenCoordinate);
+      let sum: THREE.Node<'vec4'> = own;
+      let weight: THREE.Node<'float'> = float(1);
+      for (let i = 0; i < SAMPLES; i++) {
+        const p = at.add(span.mul(jitter.add(i).div(SAMPLES).sub(0.5)));
+        const w = kept(p, viewAt(p)).oneMinus();
+        sum = sum.add(picture.sample(p).mul(w));
+        weight = weight.add(w);
+      }
+      out.assign(mix(sum.div(weight), own, kept(at, here)));
+    });
+    return out;
+  })();
 }
 
 /**
@@ -126,6 +137,7 @@ export function aimSpeedBlur(camera: THREE.PerspectiveCamera, pos: THREE.Vector3
   const [a, b, c, d] = wheelAt.map((u) => u.value).sort((m, n) => n.z - m.z) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
   across.subVectors(b, a);
   along.addVectors(c, d).multiplyScalar(0.5).sub(a);
+  moving.value = vel.lengthSq() > STANDING * STANDING ? 1 : 0;
   const normal = across.cross(along).normalize();
   if (normal.y < 0) normal.negate();
   ground.value.set(normal.x, normal.y, normal.z, wheelSize.value.x - 0.03 - normal.dot(a));
