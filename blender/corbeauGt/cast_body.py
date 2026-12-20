@@ -32,6 +32,7 @@ from cast import (Source, box, built, collection, crossing, joined, laid, met, p
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
+import cast_lamp  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 GAME = '--game' in args
@@ -451,7 +452,7 @@ made += panel(source, seams, 'body_grille', 'black', FRONT_VIEW,
 # lenses meet in one surface on the line between them (as even domes, the two stood apart there).
 # Its upper and inner edges are rolled 25 and 20 mm back, in under the bonnet's lip and in beside the grille's end:
 # the lens leans back under the lip, and with no edge there one saw through between the two.
-made += panel(source, seams, 'headlight', 'lamp', FRONT_VIEW,
+made += panel(source, seams, 'headlight', 'lens', FRONT_VIEW,
               [('-headlamp_left', 0.0, 0.02), ('grille_top', 0.0, 0.025), '=-lamp_split', '=-lamp_low'],
               pair=True, joins=False, limit=80)
 # The indicator is cast as the source has it, not as a dome: it curves from the front round the corner onto the
@@ -474,7 +475,7 @@ made += panel(source, seams, 'body_valance', 'paint', FRONT_VIEW,
               openings=[['foglamp']], without=['front_plate'], sunk=0.03, joins=False, limit=500)
 made += panel(source, seams, 'body_intake', 'black', FRONT_VIEW, ['intake', [(0.0, -0.14), (0.0, -0.23)]],
               mirror=True, order=1, lowest=True, rolled=False, joins=False, limit=60)
-made += panel(source, seams, 'foglight', 'lamp', FRONT_VIEW, ['foglamp'], pair=True, rolled=False, order=2,
+made += panel(source, seams, 'foglight', 'lens', FRONT_VIEW, ['foglamp'], pair=True, rolled=False, order=2,
               joins=False, limit=30)
 # The black panel between the tail lamps, under the tailgate: its left half,
 # an even dome (order 2; cast as it is, the badge in its middle and its ribs made it lumpy). The ribs are
@@ -893,6 +894,54 @@ shelf('body_bumper_rear', 'rear_bumper_low', -1.5, 0.85, view=CORNER_VIEW)  # in
 cap('body_valance', 'valance_end', FRONT_VIEW, -1)
 cap('body_bumper_rear', 'rear_bumper_end', CORNER_VIEW, 1)
 
+# What is inside the headlamps and the fog lamps (blender/cast_lamp.py), after the photographs: one rectangular glass with a
+# flat reflector plate behind it ('diffuser': the fluted glass scatters the bulb's light over the whole rectangle) and a big
+# bowl in it that lights with the headlights, with the bulb's shield in the middle. Each is a plane fitted to the left
+# lens's points and an outline of its own edge; the rim stands just behind its farthest-back point. The right lamp is
+# the left's mirror image.
+def fit_lamp(name, deep, bowl):
+    lamp = bpy.data.objects[name]
+    glass = [tuple(p.vertices) for p in lamp.data.polygons if p.material_index == lamp.data.materials.find('lens')]
+    lamp_points = np.array([lamp.matrix_world @ v.co for v in lamp.data.vertices])
+    points = lamp_points[sorted({i for f in glass for i in f})]
+    mid = points.mean(axis=0)
+    aim = np.linalg.svd(points - mid)[2][2]
+    aim = aim if aim[1] < 0 else -aim  # the way the lens faces, forwards (Blender's -y)
+    # The lens is rolled back in under the bonnet's lip and the grille, which tilts a plane fitted to all of it: fit
+    # it to the faces that face the front (within 30 degrees of the plane's normal), twice over, and take the outline of those.
+    for _ in range(3):
+        normal = [np.cross(lamp_points[f[1]] - lamp_points[f[0]], lamp_points[f[2]] - lamp_points[f[0]]) for f in glass]
+        front = [f for f, n in zip(glass, normal) if abs(n @ aim) > 0.87 * np.linalg.norm(n)]
+        points = lamp_points[sorted({i for f in front for i in f})]
+        mid = points.mean(axis=0)
+        aim = np.linalg.svd(points - mid)[2][2]
+        aim = aim if aim[1] < 0 else -aim
+    glass = front
+    behind = ((points - mid) @ aim).min() - 0.003
+    line = lamp_points[cast_lamp.edge(glass)]
+    mid = cast_lamp.middle(line, mid, aim, (0, 0, 1))
+    shape = cast_lamp.outline(line, mid, aim, (0, 0, 1))
+    bulb = 0.2 * np.ptp(shape, axis=0).min() / 2
+    glow = cast_lamp.together(
+        cast_lamp.unit(mid, aim, (0, 0, 1), None, [(1.0, behind, 'black'), (1.0, behind - deep - 0.02, 'black'), (0.0, behind - deep - 0.02, 'black')],
+                       outline=shape),
+        cast_lamp.unit(mid, aim, (0, 0, 1), None,
+                       [(1.0, behind, 'black'), (0.96, behind, 'chrome'), (0.94, behind - deep, 'diffuser'), (0.0, behind - deep - 0.002, 'diffuser')],
+                       outline=shape),
+        cast_lamp.unit(mid, aim, (0, 0, 1), np.ptp(shape, axis=0) / 2,  # the bowl is a smooth rounded box: the lens's edge is ragged
+                       [(bowl, behind - 0.4 * deep, 'diffuser'), (bowl - 0.04, behind - 0.4 * deep - 0.002, 'lamp'),
+                        (bowl * 0.5, behind - 0.9 * deep, 'lamp'), (0.0, behind - deep + 0.004, 'lamp')],
+                       power=3.0),
+        cast_lamp.unit(mid, aim, (0, 0, 1), (bulb, bulb),
+                       [(1.0, behind - 0.6 * deep, 'chrome'), (0.78, behind - 0.65 * deep, 'lamp'),
+                        (0.0, behind - 0.65 * deep, 'lamp')]),
+    )
+    put(name, None, *glow)
+    put(name[:-1] + 'R', None, glow[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in glow[1].items()})
+
+
+fit_lamp('headlight_L', 0.060, 0.78)
+fit_lamp('foglight_L', 0.030, 0.70)
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
                  [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
