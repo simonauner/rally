@@ -26,6 +26,9 @@ export function realLighting(renderer: THREE.WebGPURenderer) {
 /** How bright the lit air is, and how much steeper than straight the picture's curve is round middle grey. */
 const SHAFTS = 2.2;
 const CONTRAST = 1.12;
+/** The occlusion fades out between these distances (m). */
+const AO_FROM = 25;
+const AO_TO = 70;
 
 /**
  * The picture from `scenePass`, which must also draw `velocity`: darkened where surfaces meet, lit by the shafts
@@ -139,7 +142,10 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
   occlusion.radius.value = 1.2;
   // What the surface mirrors is not dimmed with it: on a bright mirror image the occlusion's noise crawls, which the
   // gathering over frames only takes a third of.
-  let lit: THREE.Node<'vec3'> = colour.rgb.mul(mix(occlusion.getTextureNode().r, 1, scenePass.getTextureNode('velocity').b.min(1)));
+  // Not far off either: there a crease is a facet's edge seen from afar, and it would dim every other facet of a tree in the fog, like snow on its boughs.
+  const reach = getViewPosition(uv(), depth.r, uniform(camera.projectionMatrixInverse)).z.negate();
+  const shaded = mix(occlusion.getTextureNode().r, 1, smoothstep(AO_FROM, AO_TO, reach));
+  let lit: THREE.Node<'vec3'> = colour.rgb.mul(mix(shaded, 1, scenePass.getTextureNode('velocity').b.min(1)));
   if (shaftLight) {
     const shafts = godrays(depth, camera, shaftLight);
     shafts.density.value = 1.1;
