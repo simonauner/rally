@@ -1862,6 +1862,11 @@ const FILM_BLUR = 1;
 /** How tight (higher: tighter) and how bright the streak a lamp leaves on the wet road is (GroundLighting). */
 const WET_SHINE = 120;
 const WET_GLINT = 1;
+/**
+ * How many times as much of a lamp's light asphalt gets as gravel, whose colour is about three times as light, so that
+ * the headlights reach as far along an asphalt road as along a gravel one (tuned by eye: the light fades with distance).
+ */
+const ASPHALT_LAMP = 8;
 /** A wet road's colour against a dry one's: gravel and asphalt darken when soaked. */
 export const WET_DARK = 0.68;
 /** Slush on a thawing winter road: grey with a little brown from the gravel under it. */
@@ -1900,6 +1905,8 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
 
   /** How glossy the road is, 0–1, which ground() sets where the surface is paved or packed: it mirrors, and lamps leave streaks on it. */
   protected glossNode?: THREE.Node<'float'>;
+  /** How much of the road is asphalt, 0–1, which ground() sets: the lamps' light is stronger on it (ASPHALT_LAMP). */
+  protected asphaltNode?: THREE.Node<'float'>;
 
   protected water(): THREE.Node<'float'> {
     return attribute('wet', 'float').mul(wetness);
@@ -2119,13 +2126,17 @@ function wetStreak(data: THREE.LightingModelDirectInput, gloss: THREE.Node<'floa
 
 /** The toon lighting every other ground has, with the streaks of the lamps on the wet road. */
 class StreakLighting extends THREE.PhongLightingModel {
-  constructor(private readonly gloss: THREE.Node<'float'>) {
+  constructor(
+    private readonly gloss: THREE.Node<'float'>,
+    private readonly asphalt: THREE.Node<'float'>,
+  ) {
     super(false);
   }
 
   override direct(data: THREE.LightingModelDirectInput, builder: THREE.NodeBuilder) {
-    super.direct(data, builder);
-    if (!((data.lightNode as unknown as { light?: THREE.Light }).light instanceof THREE.DirectionalLight)) wetStreak(data, this.gloss);
+    const lamp = !((data.lightNode as unknown as { light?: THREE.Light }).light instanceof THREE.DirectionalLight);
+    super.direct(lamp ? { ...data, lightColor: (data.lightColor as THREE.Node<'vec3'>).mul(mix(1, ASPHALT_LAMP, this.asphalt)) } : data, builder);
+    if (lamp) wetStreak(data, this.gloss);
   }
 }
 
@@ -2133,6 +2144,7 @@ class GroundLighting extends THREE.LightingModel {
   constructor(
     private readonly lampNormal: THREE.Node<'vec3'> | null,
     private readonly gloss: THREE.Node<'float'> | null = null,
+    private readonly asphalt: THREE.Node<'float'> | null = null,
   ) {
     super();
   }
@@ -2144,7 +2156,8 @@ class GroundLighting extends THREE.LightingModel {
     const flat = normalViewGeometry.dot(toLight);
     const band = mix(0.7, 1, smoothstep(0.38, 0.42, flat));
     const relief = normal.dot(toLight).sub(flat).div(flat.max(0.3)).add(1).clamp(0.2, 1.8);
-    const light = (data.lightColor as THREE.Node<'vec3'>).mul(band.mul(relief));
+    const lit = (data.lightColor as THREE.Node<'vec3'>).mul(band.mul(relief));
+    const light = sun || !this.asphalt ? lit : lit.mul(mix(1, ASPHALT_LAMP, this.asphalt));
     (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(light.mul(lambert()));
     if (this.gloss && !sun) wetStreak(data, this.gloss);
   }
@@ -2177,7 +2190,7 @@ class PavedMaterial extends WetMaterial {
   }
 
   override setupLightingModel(): THREE.LightingModel {
-    return new StreakLighting(this.glossNode!);
+    return new StreakLighting(this.glossNode!, this.asphaltNode!);
   }
 
   protected override ground(): THREE.Node<'vec3'> {
@@ -2189,6 +2202,7 @@ class PavedMaterial extends WetMaterial {
     const tone = mix(vec3(1, 1, 1), color(LOOSE_TONE), loose);
     // Wet asphalt shines all over, the gravel along its edge not.
     this.glossNode = loose.oneMinus().mul(0.8).mul(wetness);
+    this.asphaltNode = loose.oneMinus();
     // The photographs the stage's own road has, of asphalt and of the stony ground along its edge.
     if (photoSurfaces) return vertexColor().rgb.mul(tone).mul(patches.add(1)).mul(mix(vec3(luminance(photographed('asphalt_track', xz, 2, 1.2).tone)), photographed('rock_ground_02', xz, 3, 1.3).tone, loose));
     return vertexColor().rgb.mul(tone).mul(mix(grains, coarse, loose).add(patches).add(1));
@@ -2240,7 +2254,7 @@ class FineEdgeMaterial extends WetMaterial {
   }
 
   override setupLightingModel(): THREE.LightingModel {
-    return new GroundLighting(this.lampHeightNode ? bumped(normalViewGeometry, this.lampHeightNode) : null, this.glossNode ?? null);
+    return new GroundLighting(this.lampHeightNode ? bumped(normalViewGeometry, this.lampHeightNode) : null, this.glossNode ?? null, this.asphaltNode ?? null);
   }
 
   /**
@@ -2384,6 +2398,7 @@ class FineEdgeMaterial extends WetMaterial {
     // the gravel lies loose, coarser and darker, in a ridge between the tracks and along the road's edges.
     const gravel = lane.z.clamp(0, 1);
     const asphalt = lane.z.negate().clamp(0, 1);
+    this.asphaltNode = asphalt;
     const shoulder = smoothstep(-1.5, -0.5, edge.add(mx_noise_float(p.mul(0.9).add(7.3)).mul(0.4)));
     const loose = mix(max(shoulder, max(ridge.mul(0.55), LOOSE_BODY)), 0, packed).mul(gravel);
     // The grader and the traffic leave streaks along the road, clearest where it is packed.
