@@ -542,9 +542,18 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
       // Real buildings: one storey, barns as tall as their size asks, sheds low.
       const wall = p.kind === 'shed' ? 2.2 : p.kind === 'barn' ? (p.hl ? Math.min(6, 3.5 + hz * 0.25) : made![2]) : made![2];
       add('wall', part(p, 0, -1, 0, hx * 2, wall + 1, hz * 2));
-      // The roof ridge along the house's long side (x), with the eaves slightly outside the walls.
+      // The ridge runs along the house's long side (x). The walls go up to it in a red triangle at each short side...
       const ridge = p.hl ? Math.min(5, Math.max(1, hz * 0.8)) : p.kind === 'barn' ? 3.2 : 2.4;
-      add(p.kind === 'barn' ? 'barnRoof' : 'roof', part(p, 0, wall, 0, hz * 2 + 0.6, ridge, hx * 2 + 0.6, new THREE.Quaternion().setFromAxisAngle(up, Math.PI / 2)));
+      add('gable', part(p, 0, wall, 0, hz * 2, ridge, hx * 2, new THREE.Quaternion().setFromAxisAngle(up, Math.PI / 2)));
+      // ...and the roof is two slabs lying on the slopes, with the eaves and the gable overhang slightly outside the walls.
+      const slope = Math.atan2(ridge, hz);
+      const eave = 0.3;
+      const reach = (hz + eave) / Math.cos(slope);
+      for (const side of [-1, 1]) {
+        const z = (side * (hz + eave)) / 2;
+        const y = wall + ridge - (ridge * (hz + eave)) / hz / 2;
+        add(p.kind === 'barn' ? 'barnRoof' : 'roof', part(p, 0, y, z, hx * 2 + eave * 2, 0.12, reach + 0.06, tilt(side * slope)));
+      }
       for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) add('trim', part(p, cx * (hx - 0.1), -1, cz * (hz - 0.1), 0.3, wall + 1.05, 0.3));
       if (p.kind === 'house') {
         // White windows on the long sides, about every 2.6 m, and a door.
@@ -686,8 +695,9 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
   const prism = gable();
   const look: Record<string, [THREE.BufferGeometry, number]> = {
     wall: [box, FALU_RED],
-    roof: [prism, winter ? 0xf1f4f6 : 0x3b3936],
-    barnRoof: [prism, winter ? 0xf1f4f6 : 0x5d6266],
+    gable: [prism, FALU_RED],
+    roof: [box, winter ? 0xf1f4f6 : 0x3b3936],
+    barnRoof: [box, winter ? 0xf1f4f6 : 0x5d6266],
     trim: [box, WHITE],
     pane: [box, 0xffc77a],
     door: [box, 0x5a4636],
