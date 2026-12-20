@@ -171,7 +171,7 @@ Lamps are the game's loose parts `headlight_L/R`, `blinker_L/R`, `taillight_L/R`
   the colour `lamp` and nothing else: a unit with a corner lamp beside the headlamp is two closed outlines in
   the one part, `lamp` and `reverse` (a clear lens), sharing a placed line. The source does not show that line;
   on the Sora it runs straight down from the bonnet's shut line, after a photo.
-- **A headlamp's innards** (the Sora, the Hoshi and the Kvarn have them; the other cars' lenses are still opaque): the source has none, so
+- **A headlamp's innards** (the Sora, the Hoshi, the Kvarn and the Volpe have them; the other cars' lenses are still opaque): the source has none, so
   they are turned rings (`blender/cast_lamp.py`'s `unit()`, the recipe's block after the wing's brake lamp): a
   black housing behind the lens's rim, a bezel (black lip, chrome ring, a step to a shadow line), the reflector's
   bowl in `lamp` (it is what lights with the headlights) and the bulb's round shield in chrome and black. The
@@ -189,6 +189,8 @@ Lamps are the game's loose parts `headlight_L/R`, `blinker_L/R`, `taillight_L/R`
   (chrome that glows when the lamp is lit, nearly as bright as the bowl), so the whole rectangle glows round the bowl, as an old lamp's
   fluted glass scatters the light.
   That recipe has variables named `outline`, `edge` and `unit`, so it calls `cast_lamp.` by its module name.
+  The Volpe's four round lenses are one lens field each (faces that share a point), done in one loop on the field's own
+  plane and `edge()`; it too calls `cast_lamp.` by its module name.
   `unit()` writes bands to
   the right of its profile; a band the wrong way round draws dark. In `export.py` the lens shades nothing.
 - **Indicator** standing proud of a bumper: `'~blinker'` with `sunk=0.012` for black sides, in an opening in the

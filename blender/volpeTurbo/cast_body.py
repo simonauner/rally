@@ -55,6 +55,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (DEPTH, GAP, OVER, Source, box, built, collection, joined, knit, laid, met, panel, reference, rested, rod,  # noqa: E402
                   seam, skinned, solid, sunk, thinned, turned)
+import cast_lamp  # noqa: E402
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -1007,12 +1008,13 @@ made += panel(whole, seams, 'body_grille', 'black', FRONT_VIEW, ['grille_mesh'],
 made += panel(Back(0.0), seams, 'body_grille', 'black', FRONT_VIEW, ['face_back', [(0.0, 0.23), (0.0, -0.16)]],
               mirror=True, rolled=False, order=1, lowest=True, joins=False, limit=24)
 # The headlamps, loose parts, seen from straight ahead: the black surround with a round hole for each lamp, and
-# each lens as an even dome, nearly flush with the surround as the source's are. All four are lit. The surround is
+# each lens as an even dome, nearly flush with the surround as the source's are, and clear ('lens'): the game draws it
+# as its cover, over what is laid inside each lamp (further down), which is what is lit with the headlights. The surround is
 # level in under the grille's frame, behind its chrome.
 made += panel(Carried(shell, 0.386), seams, 'headlight', 'black', 'front', ['housing'], pair=True,
               openings=[['~head_inner'], ['~head_outer']], sunk=0.02, joins=False, limit=160)
 for lens in ('head_inner', 'head_outer'):
-    made += panel(shell, seams, 'headlight', 'lamp', 'front', [lens], pair=True, rolled=False, order=2,
+    made += panel(shell, seams, 'headlight', 'lens', 'front', [lens], pair=True, rolled=False, order=2,
                   joins=False, limit=60)
 # The indicators and the fog lamps in the front bumper, loose parts. An indicator is an amber lens with a dark one
 # inside it, as the source's colours have it, with black sides down into its hole.
@@ -1443,6 +1445,50 @@ put('exhaust', 'dark', *box((0.25, 0.60), (1.80, 1.95), (LOWEST, FLOOR), top=Tru
 for colour, radius, sides, start, end in (('chrome', 0.042, 10, -1.94, -2.06), ('black', 0.034, 10, -2.02, -2.062)):
     put('exhaust', colour, *rod(blender((*EXHAUST, start))[0], blender((*EXHAUST, end))[0], radius, sides))
 
+# What is inside each of the four headlamps (blender/cast_lamp.py): a black housing, a bezel with a chrome ring, a reflector
+# bowl that lights with the headlights and a shield on the bulb. Each lens is a field of the left lamp's lens faces (faces
+# that share a point), measured as a plane fitted to its points and an outline of its own edge; the rim stands just behind
+# its farthest-back point. The right lamp is the left's mirror image.
+head = bpy.data.objects['headlight_L']
+glass = [tuple(p.vertices) for p in head.data.polygons if p.material_index == head.data.materials.find('lens')]
+head_points = np.array([head.matrix_world @ v.co for v in head.data.vertices])
+owner = {}
+
+
+def field_of(i):
+    while owner.setdefault(i, i) != i:
+        owner[i] = owner[owner[i]]
+        i = owner[i]
+    return i
+
+
+for f in glass:
+    for i in f[1:]:
+        owner[field_of(i)] = field_of(f[0])
+innards = []
+for first in sorted({field_of(f[0]) for f in glass}):
+    field = [f for f in glass if field_of(f[0]) == first]
+    points = head_points[sorted({i for f in field for i in f})]
+    mid = points.mean(axis=0)
+    aim = np.linalg.svd(points - mid)[2][2]
+    aim = aim if aim[1] < 0 else -aim  # the way the lens faces, forwards (Blender's -y)
+    behind = ((points - mid) @ aim).min() - 0.003
+    line = head_points[cast_lamp.edge(field)]
+    mid = cast_lamp.middle(line, mid, aim, (0, 0, 1))
+    shape = cast_lamp.outline(line, mid, aim, (0, 0, 1))
+    shield = 0.2 * np.ptp(line, axis=0).max() / 2
+    innards.append(cast_lamp.together(
+        cast_lamp.unit(mid, aim, (0, 0, 1), None, [(1.0, behind, 'black'), (1.0, behind - 0.06, 'black'), (0.0, behind - 0.06, 'black')],
+                       outline=shape),
+        cast_lamp.unit(mid, aim, (0, 0, 1), None,
+                       [(1.0, behind, 'black'), (0.95, behind, 'chrome'), (0.90, behind, 'dark'), (0.88, behind - 0.010, 'lamp'),
+                        (0.5, behind - 0.040, 'lamp'), (0.0, behind - 0.046, 'lamp')], outline=shape),
+        cast_lamp.unit(mid, aim, (0, 0, 1), (shield, shield),
+                       [(1.0, behind - 0.030, 'chrome'), (0.78, behind - 0.036, 'lamp'), (0.0, behind - 0.036, 'lamp')]),
+    ))
+innards = cast_lamp.together(*innards)
+put('headlight_L', None, *innards)
+put('headlight_R', None, innards[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in innards[1].items()})
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
                  [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
