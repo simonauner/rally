@@ -499,14 +499,17 @@ export async function careerMenu(
       const chosen: { weather?: Weather } = {};
       const stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages) => stageBoardMenu(champ, stages, tiers, chosen, prizes));
       if (stage) {
-        // Tyres after the car, with the car still at the start line behind them; Back from the tyres goes to the car picker.
+        // As for a championship: the car in the garage, then the tyres with the car still standing there; Back from the tyres goes to the car picker.
         const weather = forcedWeather() ?? chosen.weather ?? rollWeather(stage, Math.random());
-        let tyre: TyreType | null = null;
-        const model = await pick(ownedModels(career), {
-          scenery: { stage, weather },
-          action: { label: t("Välj", "Choose"), run: async (m) => !!(tyre = await pickTyre(stage, weather, m, true)) },
-        });
-        if (model && tyre) return { model, stage, championship: null, weather, tyre };
+        const owned = ownedModels(career);
+        for (;;) {
+          const garage = showCar(owned[0]!, null);
+          const model = owned.length === 1 ? owned[0]! : await pick(owned, { room: garage });
+          const tyre = model ? await pickTyre(stage, weather, model, true, 0, null, garage) : null;
+          garage.close();
+          if (model && tyre) return { model, stage, championship: null, weather, tyre };
+          if (!model || owned.length === 1) break;
+        }
       }
     }
     if (c === "champ" || via?.champ) {
