@@ -624,7 +624,8 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
 
 /**
  * The parts of a Blender model. 'body' and 'body_…' (doors, bumpers, bonnet, boot lid) are panels that dent
- * separately and carry the decals, 'wheel' is the whole wheel (outside towards +x), 'rim'
+ * separately and carry the decals, 'wheel' is the whole wheel (outside towards +x), 'caliper' the brake caliper
+ * that stands still beside it (modelWheel), 'rim'
  * only the rim (fitted in a tyre built in code) and the rest are loose details that fall
  * off. The auxiliary light pod ('pod…') only if `pod`, the bought wing ('roofwing') only if `wing`. A part named '<part>@<trim>' is only on the cars whose body
  * says that `trim`, where it takes the place of the plain '<part>' if the model has one.
@@ -661,6 +662,7 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
   const details = new THREE.Group();
   const bending: DeformablePart[] = [];
   let wheel: THREE.Mesh | null = null;
+  let caliper: THREE.Mesh | undefined;
   const own = new Set(data.parts.filter((part) => b.trim && part.name.endsWith('@' + b.trim)).map((part) => part.name.split('@')[0]));
   for (const part of data.parts) {
     const [name = '', trim] = part.name.split('@');
@@ -701,6 +703,11 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
       material.colorNode = lampDirt;
       material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(thick.mul(0.6).oneMinus().max(0.2));
     }
+    if (name === 'caliper') {
+      caliper = new THREE.Mesh(g, material);
+      caliper.castShadow = true;
+      continue;
+    }
     if (name === 'wheel') {
       const rimMaterial = modelMaterial(data, paint, dirt, tailGlow, undefined, rims && [rimFace(data, g), rims]);
       // In from the rim's lip to the hub, with a finer edge than on the body; the tyre stays clean.
@@ -723,7 +730,7 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
   if (!panels.length) throw new Error('The car model has no body');
   bottom.value = Math.min(...panels.map((panel) => (panel.mesh.geometry.computeBoundingBox(), panel.mesh.geometry.boundingBox!.min.y)));
   if (!wheel && !rim) throw new Error('The car model has neither a wheel nor a rim');
-  return { panels, details, bending, wheel, rim };
+  return { panels, details, bending, wheel, rim, caliper };
 }
 
 /** Dirt thrown up from the road: how far it has reached (0–1 of the way from the sills to the belt line, or from a rim's lip to its hub), its colour and how dark its spots are (0–1, DIRT). */
@@ -838,8 +845,12 @@ function slottedRim(): THREE.CanvasTexture {
   return rimTexture;
 }
 
-/** A wheel from the model's wheel; mirrored on the right side, so the rim's outside faces outward. */
-function modelWheel(wheel: THREE.Mesh, left: boolean, discRim: BodyShape['discRim']): THREE.Group {
+/**
+ * A wheel from the model's wheel; mirrored on the right side, so the rim's outside faces outward. The wheel is the
+ * group's first child, which is what spins. A model's 'caliper' is its brake caliper at a front wheel: it steers
+ * with the wheel and stands still as it spins, behind the front axle and, turned round, ahead of the rear one.
+ */
+function modelWheel(wheel: THREE.Mesh, left: boolean, discRim: BodyShape['discRim'], caliper?: THREE.Mesh, front = true): THREE.Group {
   const g = new THREE.Group();
   const m = wheel.clone();
   if (discRim) {
@@ -849,6 +860,11 @@ function modelWheel(wheel: THREE.Mesh, left: boolean, discRim: BodyShape['discRi
   }
   m.scale.x = left ? 1 : -1;
   g.add(m);
+  if (caliper) {
+    const c = caliper.clone();
+    c.scale.set(left ? 1 : -1, 1, front ? 1 : -1);
+    g.add(c);
+  }
   return g;
 }
 
@@ -1080,7 +1096,7 @@ function buildModelWheel(radius: number, rim: THREE.Mesh): THREE.Group {
   );
   tyre.castShadow = true;
   const g = new THREE.Group();
-  g.add(tyre, rim.clone());
+  g.add(new THREE.Group().add(tyre, rim.clone())); // the first child is what spins
   return g;
 }
 
@@ -1300,7 +1316,7 @@ export class CarMesh {
     if (car.params.lightBar) this.group.add((this.lightBar = buildLightBar(b, this.barGlow)));
     for (let i = 0; i < 4; i++) {
       const w = built.wheel
-        ? modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, b.discRim)
+        ? modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, b.discRim, built.caliper, car.params.wheels[i]!.front)
         : buildModelWheel(car.params.wheelRadius, built.rim!);
       // In the same light as the body, or they look sunlit on a car that stands in the trees' shade.
       w.traverse((o) => (o.receiveShadow = true));
@@ -1661,7 +1677,8 @@ export class CarMesh {
       m.position.copy(w.centerW);
       this.qSteer.setFromAxisAngle(this.yAxis, w.steer);
       this.qSpin.setFromAxisAngle(this.xAxis, w.spin);
-      m.quaternion.copy(car.quat).multiply(this.qSteer).multiply(this.qSpin);
+      m.quaternion.copy(car.quat).multiply(this.qSteer);
+      m.children[0]!.quaternion.copy(this.qSpin); // only the wheel spins: a caliper beside it stands still
     });
   }
 }

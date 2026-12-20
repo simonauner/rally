@@ -15,6 +15,7 @@ name decides what it is:
 | `body`, `body_…` | a panel that dents on its own and carries the decals | the car's origin, or the game throws |
 | `wheel` | the whole left front wheel, outside towards +x; copied to the other corners | on its axle |
 | `rim` | only a rim, fitted in a tyre the game builds (older cars; a cast car has a whole `wheel`) | on its axle |
+| `caliper` | the left front wheel's brake caliper: it steers with the wheel and stands still as it spins; copied to the other corners, turned round to lie ahead of the rear axle | on the wheel's axle |
 | `exhaust` | the pipe; its rearmost point is the outlet for smoke | in its middle |
 | `headlight_L/R`, `taillight_L/R`, `blinker_L/R`, `mirror_L/R`, `plate_front`, anything else | a loose detail that falls off in a crash | in its middle |
 | `wing`, `pod…`, `flap…` | a wing, a light pod (class 2 only), mud flaps that swing | in its middle |
