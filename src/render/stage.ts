@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, diffuseColor, float, luminance, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionView, positionWorld, reflect, sin, smoothstep, step, texture, time, vec2, vec3, vec4, vertexColor } from 'three/tsl';
+import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, diffuseColor, float, luminance, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, texture, time, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite } from '../quality';
 import { rng } from '../physics/rng';
@@ -1859,6 +1859,9 @@ const GRAVEL_RELIEF = 0.25;
  * Further out of focus the trees' mirror images run together with the sky's into an even grey that shows as no shine at all.
  */
 const FILM_BLUR = 1;
+/** How tight (higher: tighter) and how bright the streak a lamp leaves on the wet road is (GroundLighting). */
+const WET_SHINE = 120;
+const WET_GLINT = 1;
 /** A wet road's colour against a dry one's: gravel and asphalt darken when soaked. */
 export const WET_DARK = 0.68;
 /** Slush on a thawing winter road: grey with a little brown from the gravel under it. */
@@ -1895,6 +1898,9 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     super({ vertexColors: true });
   }
 
+  /** How glossy the road is, 0–1, which ground() sets where the surface is paved or packed: it mirrors, and lamps leave streaks on it. */
+  protected glossNode?: THREE.Node<'float'>;
+
   protected water(): THREE.Node<'float'> {
     return attribute('wet', 'float').mul(wetness);
   }
@@ -1930,9 +1936,14 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     return this.standing().add(this.hollows());
   }
 
-  /** How much of the sky the wet film mirrors, by the Fresnel term. */
+  /**
+   * How much of the sky the wet film mirrors, by the Fresnel term. On gravel and asphalt the wet road shines: most at a
+   * slant and on the smooth tracks, in streaks along the road. That water lies smooth over the grit, so it mirrors as the
+   * flat ground; the wet stones still glint (the film).
+   */
   protected film(fresnel: THREE.Node<'float'>): THREE.Node<'float'> {
-    return fresnel.mul(this.water().mul(0.3));
+    const film = fresnel.mul(this.water().mul(0.3));
+    return this.glossNode ? max(film, this.glossNode.mul(mix(0.06, 1, schlick(WATER_F0, normalViewGeometry)))) : film;
   }
 
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
@@ -2096,8 +2107,33 @@ const lambert = () => BRDF_Lambert({ diffuseColor: diffuseColor.rgb }) as unknow
  * The headlights, glancing along the road, light only the larger relief (`lampNormal`): the stones and small lumps,
  * tilted far against so low a light, would break the beam into blocks of light and dark.
  */
+/**
+ * The wet road throws a lamp's light back in a streak, where the lamp's mirror image lies: Blinn's highlight by the flat
+ * normal, strongest at a slant, `gloss` (0–1) of it. Not for the sun, whose mirror image the wet road's mirror already shows.
+ */
+function wetStreak(data: THREE.LightingModelDirectInput, gloss: THREE.Node<'float'>) {
+  const half = (data.lightDirection as THREE.Node<'vec3'>).add(positionViewDirection).normalize();
+  const streak = normalViewGeometry.dot(half).clamp().pow(WET_SHINE);
+  (data.reflectedLight.directSpecular as THREE.Node<'vec3'>).addAssign((data.lightColor as THREE.Node<'vec3'>).mul(streak).mul(schlick(WATER_F0, half)).mul(gloss).mul(WET_GLINT));
+}
+
+/** The toon lighting every other ground has, with the streaks of the lamps on the wet road. */
+class StreakLighting extends THREE.PhongLightingModel {
+  constructor(private readonly gloss: THREE.Node<'float'>) {
+    super(false);
+  }
+
+  override direct(data: THREE.LightingModelDirectInput, builder: THREE.NodeBuilder) {
+    super.direct(data, builder);
+    if (!((data.lightNode as unknown as { light?: THREE.Light }).light instanceof THREE.DirectionalLight)) wetStreak(data, this.gloss);
+  }
+}
+
 class GroundLighting extends THREE.LightingModel {
-  constructor(private readonly lampNormal: THREE.Node<'vec3'> | null) {
+  constructor(
+    private readonly lampNormal: THREE.Node<'vec3'> | null,
+    private readonly gloss: THREE.Node<'float'> | null = null,
+  ) {
     super();
   }
 
@@ -2110,6 +2146,7 @@ class GroundLighting extends THREE.LightingModel {
     const relief = normal.dot(toLight).sub(flat).div(flat.max(0.3)).add(1).clamp(0.2, 1.8);
     const light = (data.lightColor as THREE.Node<'vec3'>).mul(band.mul(relief));
     (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(light.mul(lambert()));
+    if (this.gloss && !sun) wetStreak(data, this.gloss);
   }
 
   // As three's toon lighting.
@@ -2139,6 +2176,10 @@ class PavedMaterial extends WetMaterial {
     this.opacityNode = step(attribute('fray', 'float'), ragged.add(0.6));
   }
 
+  override setupLightingModel(): THREE.LightingModel {
+    return new StreakLighting(this.glossNode!);
+  }
+
   protected override ground(): THREE.Node<'vec3'> {
     const xz = positionWorld.xz;
     const loose = attribute('loose', 'float');
@@ -2146,6 +2187,8 @@ class PavedMaterial extends WetMaterial {
     const coarse = texture(STONES, vec2(xz.y, xz.x.negate()).mul(1 / 2).add(0.37)).r.sub(STONES_MEAN).mul(1.4);
     const patches = mx_noise_float(xz.mul(0.3).add(3.1)).mul(0.1).add(mx_noise_float(xz.mul(1.7).add(8.2)).mul(0.05));
     const tone = mix(vec3(1, 1, 1), color(LOOSE_TONE), loose);
+    // Wet asphalt shines all over, the gravel along its edge not.
+    this.glossNode = loose.oneMinus().mul(0.8).mul(wetness);
     // The photographs the stage's own road has, of asphalt and of the stony ground along its edge.
     if (photoSurfaces) return vertexColor().rgb.mul(tone).mul(patches.add(1)).mul(mix(vec3(luminance(photographed('asphalt_track', xz, 2, 1.2).tone)), photographed('rock_ground_02', xz, 3, 1.3).tone, loose));
     return vertexColor().rgb.mul(tone).mul(mix(grains, coarse, loose).add(patches).add(1));
@@ -2189,7 +2232,6 @@ class FineEdgeMaterial extends WetMaterial {
    * distance (ground()), and how glossy the road is, 0–1.
    */
   private belowNode?: THREE.Node<'float'>;
-  private glossNode?: THREE.Node<'float'>;
   /** The relief without the stones, grains and small lumps, which the headlights light (GroundLighting). */
   private lampHeightNode?: THREE.Node<'float'>;
 
@@ -2198,7 +2240,7 @@ class FineEdgeMaterial extends WetMaterial {
   }
 
   override setupLightingModel(): THREE.LightingModel {
-    return new GroundLighting(this.lampHeightNode ? bumped(normalViewGeometry, this.lampHeightNode) : null);
+    return new GroundLighting(this.lampHeightNode ? bumped(normalViewGeometry, this.lampHeightNode) : null, this.glossNode ?? null);
   }
 
   /**
@@ -2289,15 +2331,6 @@ class FineEdgeMaterial extends WetMaterial {
     // in the trees' shade) is darker, under the water's mirror, which setupOutput lays on top. Wet, at the pools' depth.
     const shade = (height: THREE.Node<'float'>) => height.mul(2).add(1).clamp(0.65, 1);
     this.aoNode = mix(shade(this.heightNode), shade(surface.max(water).mul(onRoad)), wetness);
-  }
-
-  /**
-   * On gravel and asphalt the wet road shines: most at a slant and on the smooth tracks, in streaks along the road. That
-   * water lies smooth over the grit, so it mirrors as the flat ground; the wet stones still glint (super.film).
-   */
-  protected override film(fresnel: THREE.Node<'float'>): THREE.Node<'float'> {
-    if (!this.glossNode) return super.film(fresnel);
-    return max(super.film(fresnel), this.glossNode.mul(mix(0.06, 1, schlick(WATER_F0, normalViewGeometry))));
   }
 
   protected override ground(): THREE.Node<'vec3'> {
