@@ -48,8 +48,8 @@ const applyHudScale = () => document.documentElement.style.setProperty('--hud-sc
 applyHudScale();
 addEventListener('resize', applyHudScale);
 
-/** Green, yellow, orange, red: from whole to broken (or from cold to fading brakes). The orange is the pace notes' grade 2. */
-const WEAR = ['var(--good)', 'var(--warn)', '#ff8a00', 'var(--bad)'];
+/** Green, yellow, orange, red: from whole to broken (or from cold to fading brakes). */
+const WEAR = ['var(--good)', 'var(--warn)', 'var(--caution)', 'var(--bad)'];
 const wear = (v: number) => WEAR[v < 0.05 ? 0 : v < 0.3 ? 1 : v < 0.6 ? 2 : 3]!;
 /** Warm is fine; yellow from 150 °C below the fade point, orange as they start to fade, red once a stop gets longer. */
 const brakeWear = (temp: number, fade: number) => WEAR[temp < fade - 150 ? 0 : temp < fade ? 1 : temp < fade + 100 ? 2 : 3]!;

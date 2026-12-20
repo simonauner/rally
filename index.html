@@ -22,8 +22,8 @@
     <style>
       /* The menus' look (dark cards, yellow pick colour, white text with a black outline) is shared with the HUD while driving. */
       :root { --card: #000000d9; --pick: #f2c230; --on-pick: #111; --skew: skewX(-10deg); }
-      /* State colours on the HUD: ahead, whole and gentle (good), worn and closing (warn), behind, broken and sharp (bad). */
-      :root { --good: #4caf50; --warn: #ffd000; --bad: #ff3b30; }
+      /* State colours on the HUD: ahead, whole and gentle (good), worn and closing (warn), badly worn and tight (caution), behind, broken and sharp (bad). */
+      :root { --good: #4caf50; --warn: #ffd000; --caution: #ff8a00; --bad: #ff3b30; }
       /* The type scale: labels, small text, body and buttons, values and subheadings, headings, large headings; display
          is for what is read at a glance while driving (the pace note being called, the finish time). */
       /* White text on the dark cards: primary, secondary (labels, notes) and disabled (placeholders, keys not bound). */
@@ -82,7 +82,7 @@
       #notes .now { font-size: var(--fs-display); font-weight: 900; font-style: italic; }
       #notes .hint { font-size: var(--fs-xs); font-weight: 400; opacity: 0.8; }
       /* Corner grade: 1 = sharpest (red), 6 = almost straight (green). */
-      #notes .g1 { color: var(--bad); } #notes .g2 { color: #ff8a00; } #notes .g3 { color: var(--warn); }
+      #notes .g1 { color: var(--bad); } #notes .g2 { color: var(--caution); } #notes .g3 { color: var(--warn); }
       #notes .g4 { color: #d4e157; } #notes .g5 { color: #8bc34a; } #notes .g6 { color: var(--good); }
       #notes .icon { display: inline-block; min-width: 1.2em; } #notes .icon svg { vertical-align: -0.1em; overflow: visible; }
       #party { position: fixed; left: 50%; top: calc(32 * var(--vh)); transform: translateX(-50%); text-align: center; color: var(--text); font-weight: 700; pointer-events: none; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
