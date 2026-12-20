@@ -1432,6 +1432,8 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
 export const TRACK_DRIFT = [[0.25, 0.013, 1.3], [0.08, 0.051, 0]] as const;
 /** From the pair's middle to each wheel track's (m). */
 export const TRACK_MID = 0.74;
+/** Metres from the middle of the strip between two wheel tracks to where it is all loose, and to where it ends. */
+const RIDGE_HALF = [0.12, 0.4] as const;
 /** A paved road at least this wide (m) has two lanes, each with its own pair of wheel tracks (FineEdgeMaterial). */
 const TWO_LANES = 5.5;
 /**
@@ -2203,18 +2205,35 @@ class FineEdgeMaterial extends WetMaterial {
     return (this.offRoadNode = smoothstep(-0.12, 0.22, attribute('edge', 'float').add(fray)));
   }
 
-  private fromPairNode?: THREE.Node<'float'>;
+  private pairsNode?: { across: THREE.Node<'float'>; laneMiddle: THREE.Node<'float'> };
 
   /**
-   * Metres from the middle of the nearer pair of wheel tracks, which wanders as buildTracks' ribbons do: one pair down the
-   * middle, or on a road wide enough for two lanes one in each lane, for the traffic both ways.
+   * The pairs of wheel tracks, which wander as buildTracks' ribbons do: one pair down the middle, or on a road wide enough
+   * for two lanes one in each lane, for the traffic both ways. `across`: metres from the middle the pairs wander about;
+   * `laneMiddle`: metres from there to a pair's middle.
    */
-  private fromPair(): THREE.Node<'float'> {
-    if (this.fromPairNode) return this.fromPairNode;
+  private pairs(): { across: THREE.Node<'float'>; laneMiddle: THREE.Node<'float'> } {
+    if (this.pairsNode) return this.pairsNode;
     const lane = attribute('lane', 'vec3');
     const drift = TRACK_DRIFT.reduce<THREE.Node<'float'>>((sum, [a, f, ph]) => sum.add(sin(lane.y.mul(f).add(ph)).mul(a)), float(0));
     const laneMiddle = max(lane.z.negate().sub(1), lane.z.sub(this.winter ? 2 : 1)).max(0);
-    return (this.fromPairNode = abs(abs(lane.x.sub(drift)).sub(laneMiddle)));
+    return (this.pairsNode = { across: abs(lane.x.sub(drift)), laneMiddle });
+  }
+
+  /** Metres from the middle of the nearer pair of wheel tracks. */
+  private fromPair(): THREE.Node<'float'> {
+    const { across, laneMiddle } = this.pairs();
+    return abs(across.sub(laneMiddle));
+  }
+
+  /**
+   * 1 on the strips no wheel runs on, where the loose stuff gathers: between the two tracks of a pair, and down the
+   * middle of a road with a pair in each lane, as far from the inner tracks as a pair's own strip is from its tracks.
+   */
+  private ridge(): THREE.Node<'float'> {
+    const { across, laneMiddle } = this.pairs();
+    const inner = laneMiddle.sub(2 * TRACK_MID - RIDGE_HALF[0]);
+    return max(smoothstep(RIDGE_HALF[0], RIDGE_HALF[1], this.fromPair()).oneMinus(), smoothstep(inner, inner.add(RIDGE_HALF[1] - RIDGE_HALF[0]), across).oneMinus());
   }
 
   /** Metres from the middle of the nearer wheel track on gravel and asphalt; far off on other surfaces, whose tracks are buildTracks' ribbons. */
@@ -2280,7 +2299,7 @@ class FineEdgeMaterial extends WetMaterial {
     const lane = attribute('lane', 'vec3');
     // The wheels pack two smooth tracks and push the loose stuff out of them, into a ridge between and along the edges.
     const packed = smoothstep(0.3, 0.62, this.fromTrack().add(mx_noise_float(p.mul(1.1).add(2.7)).mul(0.1))).oneMinus();
-    const ridge = smoothstep(0.12, 0.4, this.fromPair()).oneMinus();
+    const ridge = this.ridge();
     // Swells about a metre long, and smaller lumps on them. So low a light as the headlights shows only the swells, and
     // those lower, or it would break the beam up into stripes.
     const swells = mx_noise_float(p.mul(1.1).add(5.3)).mul(0.09);
