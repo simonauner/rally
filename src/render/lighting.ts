@@ -286,6 +286,9 @@ export function applyLight(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun:
   sun.intensity = preset.sun[1];
 }
 
+/** Under this the sun is off but for a trace of moonlight: its shadows are not drawn (`cascadedShadows`), and the weather's `sunlit` is 0. */
+export const SUN_OFF = 0.1;
+
 /** View depths where each shadow cascade ends, in metres; the last one fades out towards its end. Lite: shadows end sooner. */
 const CASCADE_ENDS = lite ? [20, 80] : [20, 60, 200];
 /** The widest vertical field of view any camera uses (main.ts). */
@@ -294,7 +297,7 @@ const WIDEST_FOV = 75;
 /**
  * Cascaded shadows: one shadow map per slice of the view, sharp near the camera and coarse far off.
  * Returns a function to call every frame, which says which cascades are drawn this frame (the nearest every frame, the
- * next every second, the farthest every third) and refits them when the window's shape changes.
+ * next every second, the farthest every third, none while the sun is off) and refits them when the window's shape changes.
  * shortcut: a farther cascade's map and its matrix are both up to two frames old, so what it shows lags the world by that
  * much (a moving shadow far off); draw every cascade every frame if that shows.
  */
@@ -320,9 +323,11 @@ export function cascadedShadows(sun: THREE.DirectionalLight, camera: THREE.Persp
   let frame = 0;
   return () => {
     // The cascades are made at the first render, which draws them all. A map is drawn when this says so, never by itself.
+    // At night (the sun's strength is set before the first frame) the maps keep that first picture: a trace of moonlight shows no shadow.
+    const lit = sun.intensity >= SUN_OFF;
     csm.lights.forEach((light, i) => {
       light.shadow!.autoUpdate = false;
-      light.shadow!.needsUpdate = frame % (i + 1) === 0;
+      light.shadow!.needsUpdate = lit && frame % (i + 1) === 0;
     });
     frame++;
     // The node has no camera before the first render.

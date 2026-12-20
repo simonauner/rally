@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { abs, cameraProjectionMatrix, cos, cross, floor, Fn, fract, instancedBufferAttribute, length, materialColor, max, mix, normalize, positionGeometry, screenSize, sin, smoothstep, uniform, varying, vec3, vec4 } from 'three/tsl';
 import type { FogLayer, Weather } from '../physics/weather';
 import { lite } from '../quality';
-import { cloudiness, fogLayerFar, mistDensity, mistPower, fogLayerNear, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, sunwardAmount } from './lighting';
+import { cloudiness, fogLayerFar, mistDensity, mistPower, fogLayerNear, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, SUN_OFF, sunwardAmount } from './lighting';
 import { ownStreak } from './realLook';
 import { sunDisc, sunStrength } from './sunRays';
 
@@ -55,7 +55,7 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
   sunDisc.value *= look.rays;
   sunwardAmount.value *= look.rays;
   // At night the sun is off but for a trace of moonlight.
-  sunlit.value = sun.intensity < 0.1 ? 0 : look.sun;
+  sunlit.value = sun.intensity < SUN_OFF ? 0 : look.sun;
   cloudiness.value = look.fog ? look.grey : 0;
   mistDensity.value = 0;
   if (!look.fog) return;
