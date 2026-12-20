@@ -456,7 +456,7 @@ async function main() {
     if (choice === 'stage') {
       // The same screen as Enstaka lopp's, with the leaderboards, ghost and weather.
       const tiers = TIERS.filter((k) => tierUnlocked(loadCareer().career, k));
-      const picked = namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, (c, stages, start) => stageBoardMenu(c, stages, tiers, freeChosen, undefined, false, start), leftStage));
+      const picked = namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, (c, stages, start) => stageBoardMenu(c, stages, tiers, freeChosen, undefined, false, start), leftStage, t('Utanför karriären: kör för tiden, utan prispengar.', 'Outside the career: drive for the time, with no prize money.')));
       // A stage named in the address has no page to go back to.
       leftStage = namedStage ? undefined : (picked ?? undefined);
       namedStage = undefined;

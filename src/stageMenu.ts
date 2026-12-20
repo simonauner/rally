@@ -70,7 +70,7 @@ export const unlockedStageCount = (career: CareerState) => stageGroups().reduce(
 
 /**
  * Picks a stage in two steps: first the championship it belongs to, then the stage, with the best time per
- * stage. `extra` adds text after the time. Null = Tillbaka from the first step.
+ * stage. `extra` adds text after the time; `about` says under the heading what kind of driving this is. Null = Tillbaka from the first step.
  * Stages in championships not yet unlocked in the career are shown locked. `browse`, if given, picks among the championship's stages instead of
  * the list (Enstaka lopp's screen with the leaderboards, stageBoardMenu); its null goes back to the championships.
  * `start`, a stage picked here before, opens on that stage's page again (given to `browse`): where Back from the car or the tyres leads.
@@ -80,6 +80,7 @@ export async function pickStage(
   extra?: (s: StageDef) => string,
   browse?: (champ: ChampionshipDef, stages: StageDef[], start?: StageDef) => Promise<StageDef | null>,
   start?: StageDef,
+  about?: string,
 ): Promise<StageDef | null> {
   const career = loadCareer().career;
   const groups = stageGroups();
@@ -93,6 +94,8 @@ export async function pickStage(
     const leadNote = (n: number) => (n ? `<span>${WREATH}${n === 1 ? t('Leder 1 etapp', 'Leading 1 stage') : t(`Leder ${n} etapper`, `Leading ${n} stages`)}</span>` : '');
     const id = resume ? last! : await showMenu<string>({
       title,
+      subheading: `<span class="call">${t('Välj rally', 'Choose a rally')}</span>`,
+      body: about && `<div>${about}</div>`,
       side: true,
       hero: true,
       initial: last,

@@ -84,7 +84,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
       initial,
       backWithItems: true,
       items: [
-        { label: t('Starta etappen →', 'Start the stage →'), value: 'start' },
+        { label: t('Starta etappen', 'Start the stage'), value: 'start' },
         { label: tn('Däck'), detail: tn(TYRE_NAMES[tyre]), note: [tyre === best ? t('rekommenderas', 'recommended') : '', gripText(tyre), ...tyreParts].filter(Boolean).join(' · '), value: 'tyre' },
         ...parts.map((u) => {
           const s = u.settings![settingOf(u, levelOf(career, car!, u.id))]!;

@@ -415,7 +415,7 @@ export async function careerMenu(
             },
             {
               label: t("Enstaka lopp", "Single stage"),
-              note: t("Prispengar efter tid, och bilen lagas gratis efteråt.", "Prize money by time, and the car is repaired for free afterwards."),
+              note: singleStageAbout(),
               detail: `${unlockedStageCount(career)} ${t("etapper upplåsta", "stages unlocked")}`,
               image: CHAMPIONSHIP_IMAGES.myrkullarallyt,
               value: "stage",
@@ -512,7 +512,7 @@ export async function careerMenu(
       };
       const chosen: { weather?: Weather } = {};
       // Back from the car (or, with one car, from the tyres) goes to the stage's page as it was left.
-      for (let stage: StageDef | null | undefined; (stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages, start) => stageBoardMenu(champ, stages, tiers, chosen, prizes, true, start), stage ?? undefined)); ) {
+      for (let stage: StageDef | null | undefined; (stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages, start) => stageBoardMenu(champ, stages, tiers, chosen, prizes, true, start), stage ?? undefined, singleStageAbout())); ) {
         // As for a championship: the car in the garage, then the tyres with the car still standing there; Back from the tyres goes to the car picker.
         const weather = forcedWeather() ?? chosen.weather ?? rollWeather(stage, Math.random());
         const owned = ownedModels(career);
@@ -548,6 +548,9 @@ export async function careerMenu(
   }
 }
 
+/** What a single stage is, on its tab in the career menu and over its list of rallies. */
+const singleStageAbout = () => t("Prispengar efter tid, och bilen lagas gratis efteråt.", "Prize money by time, and the car is repaired for free afterwards.");
+
 /** The career tabs' pictures that their pages keep behind them. */
 const ACHIEVEMENTS_IMAGE = CHAMPIONSHIP_IMAGES.israllyt;
 const HISTORY_IMAGE = CHAMPIONSHIP_IMAGES.hostrallyt;
@@ -558,8 +561,8 @@ let lastTier: Tier = 1;
 /** What a championship is and how championships and classes unlock, over the championship list. */
 const unlockRules = () =>
   t(
-    `Flera etapper i följd med samma bil mot ${RIVAL_COUNT} andra förare; skador följer med, och du kan laga bilen på service mellan etapperna. Totaltiden avgör placeringen. Varje mästerskap kan köras i alla klasser du har låst upp. I en klass är de tre första mästerskapen öppna, och varje vinst öppnar ett till. De långa öppnas när alla korta är öppna. Vinn ${TIER_WINS} mästerskap i en klass för att låsa upp nästa klass.`,
-    `Several stages in a row with the same car against ${RIVAL_COUNT} other drivers; damage carries over, and you can repair the car at service between the stages. The total time decides your place. Every championship can be driven in every class you have unlocked. In a class the first three championships are open, and every win opens one more. The long ones open once every short one is open. Win ${TIER_WINS} championships in a class to unlock the next class.`,
+    `Flera etapper i följd med samma bil mot ${RIVAL_COUNT} andra förare. Skadorna följer med mellan etapperna, och totaltiden avgör. Varje vinst i en klass öppnar ett mästerskap till, och ${TIER_WINS} vinster öppnar nästa klass.`,
+    `Several stages in a row with the same car against ${RIVAL_COUNT} other drivers. Damage carries over between the stages, and the total time decides. Every win in a class opens one more championship, and ${TIER_WINS} wins open the next class.`,
   );
 
 /**
@@ -1350,6 +1353,13 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
     const ready = tier !== undefined && difficultyPicked;
     const card = championshipCard(career, def, ready ? tier : undefined);
     const noteOf = () => card;
+    // Why a class can't be driven yet, and how near it is to opening (the wins in the class below): under the card
+    // while the highlight is on the class, so the tabs stay short enough for all four to fit.
+    const whyNot = (k: Tier) => {
+      const why = !open(k) ? unlockHint(career, def, k) : owned(k) ? "" : t("Ingen bil i klassen: köp en först", "No car in the class: buy one first");
+      const near = tierUnlocked(career, k) ? "" : `<i class="bar"><b style="width: ${Math.round(Math.min(1, tierWins(career, (k - 1) as Tier) / TIER_WINS) * 100)}%"></b></i>`;
+      return why ? `<div class="stat">${why}${near}</div>` : "";
+    };
     // The rows below the classes keep the picture and text of the class picked, or last driven.
     const shown = tier ?? (open(lastTier) ? lastTier : TIERS.find(open)!);
     const row = (value: Choice, label: string, detail?: string) => ({ label, detail, title: "", note: noteOf(), value });
@@ -1365,17 +1375,15 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
           heading: i === 0 ? `<span class="call">${t("Välj klass", "Choose a class")}</span>` : undefined,
           label: tierLabel(k),
           title: "",
-          note: noteOf(),
-          detail: !open(k) ? unlockHint(career, def, k) : owned(k) ? undefined : t("Ingen bil i klassen: köp en först", "No car in the class: buy one first"),
-          // How near a class not yet unlocked is: the wins in the class below.
-          progress: tierUnlocked(career, k) ? undefined : Math.min(1, tierWins(career, (k - 1) as Tier) / TIER_WINS),
+          note: noteOf() + whyNot(k),
           value: k,
           chosen: k === tier,
           locked: !open(k),
         })),
         ...(tier
           ? DIFFICULTIES.map((d, i) => ({
-              ...row(d, DIFFICULTY_LABEL[d]),
+              // A choice has a capital, as the classes above; the same word as a value elsewhere has none.
+              ...row(d, DIFFICULTY_LABEL[d].replace(/^./, (c) => c.toUpperCase())),
               heading: i === 0 ? `<span class="call${fresh === "difficulty" ? " fresh" : ""}">${t("Välj svårighet", "Choose difficulty")}</span>` : undefined,
               chosen: difficultyPicked && d === settings.difficulty,
             }))

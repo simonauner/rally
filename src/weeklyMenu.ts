@@ -165,7 +165,7 @@ export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
       title: `${tn(c.stage.name)} · ${c.model.make().name}`,
       side: true,
       // The leaderboard and the choices in a panel of their own to the card's right, like Enstaka lopp's stage screen.
-      aside: `${syncAvailable ? `<h1>${t('Topplista', 'Leaderboard')}</h1><div class="body board">${boardHtml('board' in board ? board.board : null)}</div>` : ''}<h1>${t('Meny', 'Menu')}</h1>`,
+      aside: `${syncAvailable ? `<h1>${t('Topplista', 'Leaderboard')}</h1><div class="body board">${boardHtml('board' in board ? board.board : null)}</div>` : ''}`,
       itemsInAside: true,
       // The rules and the prizes under the stage's facts, beside its map.
       body: `${stagePreviewHtml(c.stage, false, c.weather)}<div class="section"><h2>${t('Så funkar det', 'How it works')}</h2>${paid}<div>${t(
