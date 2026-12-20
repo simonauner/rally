@@ -111,3 +111,15 @@ def outline(loop, centre, aim, up, longest=0.015):
         points += [a + (b - a) * i / n for i in range(n)]
     points = np.array(points)
     return np.roll(points, -int(np.argmin(np.abs(np.arctan2(points[:, 1], points[:, 0])))), axis=0)
+
+
+def middle(loop, centre, aim, up):
+    """The point on the plane through `centre` that is the middle of the extent of the closed 3-D line `loop` seen along
+    `aim`: a lens's own points are not spread evenly round their mean, and a bowl turned round the mean sits off-centre."""
+    aim = np.asarray(aim, float) / np.linalg.norm(aim)
+    right = np.cross(up, aim)
+    right /= np.linalg.norm(right)
+    high = np.cross(aim, right)
+    flat = np.array([[(p - centre) @ right, (p - centre) @ high] for p in np.asarray(loop, float)])
+    across, along = (flat.min(axis=0) + flat.max(axis=0)) / 2
+    return np.asarray(centre, float) + across * right + along * high
