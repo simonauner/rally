@@ -3,6 +3,7 @@ import { color, mix } from 'three/tsl';
 import { rng } from '../physics/rng';
 import type { Stage } from '../physics/stage';
 import { lite } from '../quality';
+import { photoSurfaces } from './photoSurfaces';
 import { TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle, WET_DARK } from './stage';
 import { stone, stoned } from './stones';
 import { COLORS } from './terrain';
@@ -55,6 +56,8 @@ export class RoadStones {
         const s = metre + ds;
         const drift = TRACK_DRIFT.reduce((sum, [a, f, ph]) => sum + a * Math.sin(s * f + ph), 0);
         const zone = r();
+        // The `?ytor` trial: the photographed gravel has the strips' stones in it, so only those along the edges are laid out.
+        if (photoSurfaces && (zone < 0.35 || zone >= 0.85)) continue;
         const gauss = (r() + r() + r() - 1.5) / 1.5;
         const ridge = drift + (r() < 0.5 ? -1 : 1) * lane;
         let off = zone < 0.35 ? ridge + gauss * 0.3 : zone < 0.85 ? (r() < 0.5 ? -1 : 1) * (hw - r() * r() * 1.2) : (r() * 2 - 1) * hw;
