@@ -199,7 +199,7 @@
       /* The wallet (career/menus.ts cash): a slanted plate with a yellow label, a gold coin and the amount. */
       #menu .cash { display: inline-flex; align-items: stretch; margin: 4px 6px 2px 2px; vertical-align: middle; background: var(--card); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; box-shadow: 0 2px 6px #0006; }
       #menu .cash small { display: flex; align-items: center; padding: 0 8px; font: 800 var(--fs-xs)/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--on-pick); background: var(--pick); }
-      #menu .cash b { display: flex; align-items: center; gap: 7px; padding: 3px 12px 3px 9px; font: italic 700 var(--fs-l)/1.1 var(--display); font-variant-numeric: tabular-nums; color: var(--text); transition: color 0.3s; }
+      #menu .cash b { display: flex; align-items: center; gap: 7px; padding: 3px 12px 3px 9px; font: italic 700 var(--fs-l)/1.1 var(--display); font-variant-numeric: tabular-nums; letter-spacing: normal; text-transform: none; color: var(--text); transition: color 0.3s; }
       #menu .subtitle.counting .cash b { color: var(--pick); }
       #menu .cash .coin { width: 15px; height: 15px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff6b0, #f2c200 55%, #a87b00); box-shadow: inset 0 0 0 1.5px #a87b00, inset 0 0 0 3px #f2c20088; transform: skewX(10deg); }
       #menu .subtitle.counting .coin { animation: coin-spin 0.5s linear infinite; }
@@ -353,7 +353,7 @@
       /* The car picker's heading: title, wallet, then the name with its price between the arrows. */
       #menu.side.hero .panel:has(:is(.car-cash, .car-title)) .items { flex-direction: column; align-items: flex-start; overflow: visible; mask-image: none; }
       #menu h1 .car-cash { display: block; margin: 4px 0 6px; }
-      #menu h1 .car-title > .chip { margin: 0 6px; padding: 1px 10px; font-size: var(--fs-m); line-height: 1.4; color: var(--on-pick); background: var(--pick); }
+      #menu h1 .car-title > .chip { margin: 0 6px; padding: 1px 10px; font-size: var(--fs-m); line-height: 1.4; text-transform: none; color: var(--on-pick); background: var(--pick); }
       #menu.side.hero .panel > .body:has(.car-specs) { max-width: min(460px, calc(36 * var(--uvw))); align-self: flex-end; }
       /* The specs card is out of the column, so the buttons keep the panel's bottom and the card grows down to the screen's edge before it scrolls.
          It starts where it did in the flow: under the subtitle. */

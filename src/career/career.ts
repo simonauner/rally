@@ -1482,5 +1482,6 @@ export function prizeFor(stageName: string, time: number, tier: Tier = 1): { med
   return { medal: i >= 0 ? MEDALS[i]!.name : null, prize: prize * TIER_PRIZE[tier] };
 }
 
-/** An amount with a no-break space before kr, so a narrow column never splits it from its unit. */
-export const formatMoney = (kr: number) => `${kr.toLocaleString(locale)}\u00a0kr`;
+const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'SEK', maximumFractionDigits: 0 });
+/** An amount as the language writes kronor ("12 000 kr", "SEK 12,000"), with Intl's no-break space, so a narrow column never splits it from its unit. */
+export const formatMoney = (kr: number) => money.format(kr);
