@@ -42,6 +42,7 @@ from cast import (Source, box, built, collection, crossing, joined, laid, panel,
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
+import cast_lamp  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 GAME = '--game' in args
@@ -520,9 +521,9 @@ made += panel(source, seams, 'body_flare_front', 'black', 'side', ['flare', ('ar
 made += panel(source, seams, 'body_flare_rear', 'black', 'side', ['rear_flare', ('arch_rear', 0.002, 0.025)],
               pair=True, limit=500)
 # The headlamps: a side's two lamps in one part, as the game has them. Each lens is one even dome (order 2) in
-# its hole in the grille. The ring round the inner lamp is left out.
+# its hole in the grille, clear glass over the lamp's innards (laid below). The ring round the inner lamp is left out.
 for lens in ('headlamp_outer', 'headlamp_inner'):
-    made += panel(source, seams, 'headlight', 'lamp', 'front', [lens], pair=True, rolled=False, order=2,
+    made += panel(source, seams, 'headlight', 'lens', 'front', [lens], pair=True, rolled=False, order=2,
                   joins=False, limit=60)
 # The indicator on the front bumper's flank stands 7 mm proud of the bumper: an even amber face (order 2) with
 # black sides down into its hole in the bumper, whose swept surface lies above it in places.
@@ -876,6 +877,51 @@ def shelf(name, low, middle, share):
 
 shelf('body_bumper_front', 'front_bumper_low', 1.25, 0.78)  # in to the valance
 shelf('body_bumper_rear', 'rear_bumper_low', -1.60, 0.80)  # in to the apron
+
+# What is inside each of the four headlamps (blender/cast_lamp.py): a black housing, a bezel with a chrome ring, a reflector
+# bowl that lights with the headlights and a shield on the bulb. Each lens is a field of the left lamp's lens faces (faces
+# that share a point), measured as a plane fitted to its points and an outline of its own edge; the rim stands just behind
+# its farthest-back point. The right lamp is the left's mirror image.
+head = bpy.data.objects['headlight_L']
+glass = [tuple(p.vertices) for p in head.data.polygons if p.material_index == head.data.materials.find('lens')]
+head_points = np.array([head.matrix_world @ v.co for v in head.data.vertices])
+owner = {}
+
+
+def field_of(i):
+    while owner.setdefault(i, i) != i:
+        owner[i] = owner[owner[i]]
+        i = owner[i]
+    return i
+
+
+for f in glass:
+    for i in f[1:]:
+        owner[field_of(i)] = field_of(f[0])
+innards = []
+for first in sorted({field_of(f[0]) for f in glass}):
+    field = [f for f in glass if field_of(f[0]) == first]
+    points = head_points[sorted({i for f in field for i in f})]
+    mid = points.mean(axis=0)
+    aim = np.linalg.svd(points - mid)[2][2]
+    aim = aim if aim[1] < 0 else -aim  # the way the lens faces, forwards (Blender's -y)
+    behind = ((points - mid) @ aim).min() - 0.003
+    line = head_points[cast_lamp.edge(field)]
+    mid = cast_lamp.middle(line, mid, aim, (0, 0, 1))
+    shape = cast_lamp.outline(line, mid, aim, (0, 0, 1))
+    shield = 0.2 * np.ptp(line, axis=0).max() / 2
+    innards.append(cast_lamp.together(
+        cast_lamp.unit(mid, aim, (0, 0, 1), None, [(1.0, behind, 'black'), (1.0, behind - 0.06, 'black'), (0.0, behind - 0.06, 'black')],
+                       outline=shape),
+        cast_lamp.unit(mid, aim, (0, 0, 1), None,
+                       [(1.0, behind, 'black'), (0.95, behind, 'chrome'), (0.90, behind, 'dark'), (0.88, behind - 0.010, 'lamp'),
+                        (0.5, behind - 0.040, 'lamp'), (0.0, behind - 0.046, 'lamp')], outline=shape),
+        cast_lamp.unit(mid, aim, (0, 0, 1), (shield, shield),
+                       [(1.0, behind - 0.030, 'chrome'), (0.78, behind - 0.036, 'lamp'), (0.0, behind - 0.036, 'lamp')]),
+    ))
+innards = cast_lamp.together(*innards)
+put('headlight_L', None, *innards)
+put('headlight_R', None, innards[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in innards[1].items()})
 
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
