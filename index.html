@@ -211,6 +211,8 @@
       /* The text stands upright in the slanted button. */
       #menu button > * { transform: skewX(10deg); }
       #menu button.selected { background: var(--pick); color: var(--on-pick); }
+      /* On a page to read (the achievements, the history) the way back is the only choice: marked, but not the loudest thing there. */
+      #menu .panel:not(:has(.items button)) > .title-row > button.selected { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 2px var(--pick); }
       /* Focus follows the highlight (showMenu), which already shows where it is. */
       #menu :is(.items, .tabs) > button:focus-visible { outline: none; }
       /* In a list of pictures the way back sits at the right end of the heading's line (showMenu's .title-row), so it is there without scrolling. */
@@ -218,7 +220,7 @@
       #menu .title-row > button { flex: none; }
       #menu .title-row > button:focus-visible { outline: none; }
       /* The keys that work in the menu, under its choices; touch screens have none. */
-      #menu .keyhint { margin-top: 10px; padding: 0 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--text); -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+      #menu .keyhint { margin-top: 10px; padding: 0 6px; font-size: var(--fs-s); font-weight: 600; color: var(--text); -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       #menu .keyhint .kbd { -webkit-text-stroke: 0; background: #000000b3; }
       #menu.side .panels > .keyhint { flex: 0 0 100%; box-sizing: border-box; padding-left: max(6px, calc(100% - 930px)); }
       @media (pointer: coarse) { #menu .keyhint { display: none; } }
@@ -234,8 +236,8 @@
       #menu .step + button { scroll-margin-top: 64px; }
       #menu.side .panel:has(.step) { width: min(940px, 100%); max-width: none; padding-inline: 12px; }
       #menu button.selected .ahead { color: #1b5e20; }
-      /* Row flipped to confirm (MenuItem.confirm): flips around its horizontal axis. */
-      #menu button.flipped { align-items: center; background: #000c; color: var(--text); animation: flip 0.22s ease-out; }
+      /* Row flipped to confirm (MenuItem.confirm): flips around its horizontal axis, framed as the decision on the page. */
+      #menu button.flipped { align-items: center; background: #000c; color: var(--text); box-shadow: inset 0 0 0 2px var(--pick); animation: flip 0.22s ease-out; }
       #menu button.unflip { animation: flip 0.22s ease-out; }
       @keyframes flip { from { transform: perspective(600px) rotateX(-90deg) var(--skew); } }
       /* Locked choice: the row shakes its head. */
@@ -272,7 +274,7 @@
       #menu.side.hero .panels { position: relative; flex: 1; justify-content: flex-start; align-items: stretch; }
       #menu.side.hero .panel { width: 100%; max-width: none; display: flex; flex-direction: column; padding: max(12px, calc(3 * var(--uvh))) max(8px, calc(2 * var(--uvw))) max(12px, calc(3 * var(--uvh))); }
       #menu.side.hero .panel .title-row { justify-content: flex-start; }
-      #menu.side.hero .subtitle { margin-top: 2px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.4em; text-transform: uppercase; }
+      #menu.side.hero .subtitle { margin-top: 2px; font-size: var(--fs-s); font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; }
       #menu.side.hero .items { flex-direction: row; align-items: center; gap: 10px; margin-top: auto; padding: 24px 2px 4px; overflow: auto hidden; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 48px), #0000); }
       #menu.side.hero .items:has(> .shelf-row) { flex-direction: column; align-items: stretch; overflow: visible; mask-image: none; }
       #menu.side.hero .shelf-row { display: flex; flex: none; align-items: center; gap: 10px; min-width: 0; }
@@ -309,6 +311,8 @@
       #menu.side.hero .items::-webkit-scrollbar { display: none; }
       #menu.side.hero .shelf-row > .shelf { flex: none; margin: 0 4px 0 0; font-size: var(--fs-xs); font-weight: 800; letter-spacing: 0.3em; text-transform: uppercase; color: var(--text); text-shadow: 0 1px 6px #000c; }
       #menu button.tab { flex: none; position: relative; padding: 10px 14px; font-size: var(--fs-m); background: #0009; backdrop-filter: blur(6px); }
+      /* Under a finger everything to press is at least 44 px high: the rows and tabs by their padding, which keeps the text in the middle. */
+      @media (pointer: coarse) { #menu button:not(.small), #garage-lights button { min-height: 44px; padding-block: 12px; } #menu .keybinds button.small { min-width: 64px; min-height: 44px; align-items: center; justify-content: center; } }
       #menu button.tab.selected:not(.flipped) { background: var(--pick); }
       /* The tab that is the current setting, e.g. the difficulty, as the stage's picked tyre is marked. */
       #menu button.tab.chosen:not(.selected) { box-shadow: inset 0 -3px var(--pick); }
@@ -322,7 +326,7 @@
       /* The trophy cabinet under the career's Mästerskap: its heading a step below the tab's name. */
       #menu.side.hero .hero-info h1 { margin-top: 18px; font-size: var(--fs-l); -webkit-text-stroke-width: 5px; }
       #menu.side.hero .hero-info .trophy-cabinet { -webkit-text-stroke: 0; }
-      #menu.side.hero .body { max-width: min(460px, calc(40 * var(--uvw))); margin-top: 14px; padding: 0; background: none; font-size: var(--fs-xs); line-height: 1.6; color: var(--text); text-shadow: 0 1px 6px #000c; }
+      #menu.side.hero .body { max-width: min(460px, calc(40 * var(--uvw))); margin-top: 14px; padding: 0; background: none; font-size: var(--fs-s); line-height: 1.6; color: var(--text); text-shadow: 0 1px 6px #000c; }
       /* A page of tables (achievements, history) on a dark plate, legible over any picture. */
       /* A side panel (a stage's leaderboard, your results) on the same plate beside the page's own, under it on narrow screens; a stage's own picture is the background already. */
       #menu.side.hero .hero-row { display: flex; align-items: flex-start; gap: 16px; min-height: 0; margin-top: 18px; overflow: auto; }
