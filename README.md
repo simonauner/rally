@@ -406,7 +406,9 @@ flared legs a third of the way in), which the game puts on only when the garage 
 downforce over the rear axle at 100 km/h, for 4 km/h of top speed.
 The Sora 2.0 Turbo is cast the same way as the 1600 (`blender/soraTurbo/cast_body.py`), from a textured source whose
 colours show where glass, lamps and black plastic end: painted bumpers, a bonnet scoop with a black mouth, the wing
-and the mirrors as skins over sections cut through the source, and gold rims; `soraTurbo.blend` is built, not edited.
+and the mirrors as skins over sections cut through the source, and gold rims in tyres with a rounded shoulder and thin
+cuts across it, over a slotted brake disc with a caliper (`caliper`) that stands still as the wheel spins;
+`soraTurbo.blend` is built, not edited.
 The Sora II 2.0 Rally, the class 4 works car, is cast the same way (`blender/soraRally/cast_body.py`) with about a
 half more triangles than the others (33,100), spent where the car is looked at: a front bumper with its grille,
 intake, brake ducts and slots cut and given backs and bars, headlamps from a model of the unit alone, drawn out

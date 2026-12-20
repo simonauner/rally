@@ -1094,11 +1094,78 @@ for name, view, at, end in (('plate_rear', 'rear', (0.0, -0.10), -1), ('plate_fr
 WHEEL, REAR, BEAD, TREAD = (0.7525, -0.157, 1.084), (0.7525, -0.159, -1.440), 0.2032, 0.3057
 FRONT, BACK = (0.7525, -0.4855 + TREAD, 1.083), (0.7525, -0.4855 + TREAD, -1.442)
 AXLE = (WHEEL[0], -0.180, WHEEL[2])
-TYRE = [(BEAD, -0.089, 'rubber'), (0.245, -0.1025, 'rubber'), (0.285, -0.1025, 'rubber'), (0.300, -0.094, 'rubber'),
-        (TREAD, -0.078, 'rubber'), (TREAD, 0.078, 'rubber'), (0.300, 0.094, 'rubber'), (0.285, 0.1025, 'rubber'),
-        (0.245, 0.1025, 'rubber'), (BEAD, 0.089, 'gold'), (BEAD - 0.004, 0.089, None)]  # the last band only gives the wheel the rim's colour
+# The shoulder is rounded over 3 cm, from the sidewall's widest place to the tread's edge (radius, x from the wheel's
+# middle), as the Sora II 2.0 Rally's is (asked for 2026-12-21; it was two flat bands).
+SHOULDER = [(TREAD - 0.030, 0.1025), (TREAD - 0.018, 0.1005), (TREAD - 0.008, 0.094), (TREAD - 0.002, 0.085), (TREAD, 0.0765)]
+HALF = [(0.245, 0.1025), *SHOULDER]
+TYRE = [(BEAD, -0.089, 'rubber')] + [(r, -x, 'rubber') for r, x in HALF] + [(r, x, 'rubber') for r, x in HALF[::-1]]
+TYRE += [(BEAD, 0.089, 'gold'), (BEAD - 0.004, 0.089, None)]  # the last band only gives the wheel the rim's colour
 TYRE = [(r, WHEEL[0] + x, colour) for r, x, colour in TYRE]
 put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
+
+
+def round_axle(r, turn, x):
+    """A point of the left front wheel (car): `r` from the axle, `turn` round it from straight ahead upwards, `x`
+    out from the wheel's middle."""
+    return (WHEEL[0] + x, WHEEL[1] + r * np.sin(turn), WHEEL[2] + r * np.cos(turn))
+
+
+def out_from(points, faces, core):
+    """The triangles turned so that each faces away from `core` (car)."""
+    core = blender(core)[0]
+    return [f if np.cross(points[f[1]] - points[f[0]], points[f[2]] - points[f[0]]) @ (points[list(f)].mean(axis=0) - core) > 0 else f[::-1]
+            for f in faces]
+
+
+def put_round(name, colour, section, turns, core, ends=False, creases=()):
+    """A section, (radius, x) points, swept round the axle through the angles `turns`, as a piece of the part
+    `name`, facing away from `core`; with `ends` its two ends closed (the section's points as one face each).
+    `creases` are the section's points along which the sweep has an edge."""
+    n = len(section)
+    points = blender([round_axle(r, turn, x) for turn in turns for r, x in section])
+    faces = [f for i in range(len(turns) - 1) for k in range(n - 1)
+             for f in ((i * n + k, i * n + k + 1, (i + 1) * n + k + 1), (i * n + k, (i + 1) * n + k + 1, (i + 1) * n + k))]
+    if ends:
+        faces += [(i * n, i * n + k, i * n + k + 1) for i in (0, len(turns) - 1) for k in range(1, n - 1)]
+    put(name, colour, points, out_from(points, faces, core),
+        sharp=[(i * n + k, (i + 1) * n + k) for k in creases for i in range(len(turns) - 1)])
+
+
+# The cuts across the outer shoulder, 48 round, as on the Sora II 2.0 Rally's tyre (blender/soraRally/cast_body.py):
+# each a black strip 5 mm wide lying half a millimetre out of the rubber, from the tread round the shoulder to the
+# sidewall, leaning back as it goes.
+# shortcut: the outer shoulder only, as the inner one is never seen; the tread is smooth.
+SIPE = [(TREAD, 0.058), *SHOULDER[::-1][:-1]]
+for cut in range(48):
+    points = blender([round_axle(r + 0.0005, np.radians(7.5 * cut) + 0.016 * k + across / r, x + 0.0004 * k / 2)
+                      for k, (r, x) in enumerate(SIPE) for across in (-0.0025, 0.0025)])
+    faces = [f for k in range(len(SIPE) - 1) for f in ((2 * k, 2 * k + 1, 2 * k + 3), (2 * k, 2 * k + 3, 2 * k + 2))]
+    put('wheel', 'black', points, out_from(points, faces, round_axle(0.25, np.radians(7.5 * cut), 0.05)))
+
+# The brake, behind the spokes. The disc's face is the rim tool's own (blender/rim.py measured it on the source
+# through the windows: 0.165 m from the axle, 3 mm out from the wheel's middle); here it gets its edge, 24 mm thick,
+# the dark bell it is bolted to, and eight slots across the face, which show it turning. The caliper is a part of
+# its own, 'caliper', which the game stands still beside the wheel as it spins (the rim tool's own went round with
+# the wheel; asked for 2026-12-21): a block over the disc's edge, 70 degrees long, behind the axle and a little
+# above it as on the photographs (the source has a lump ahead of it), with a dark slot for the pads across its
+# middle. Grey, as the Sora II 2.0 Rally's: the photographs' is gold, which could not be told from the rim behind it.
+DISC, DEEP = 0.165, 0.003
+_axle = round_axle(0, 0, DEEP - 0.05)
+_round = np.radians(np.arange(0, 361, 11.25))
+put_round('wheel', 'chrome', [(DISC, DEEP), (DISC, DEEP - 0.024)], _round, _axle)
+put_round('wheel', 'dark', [(0.105, DEEP + 0.001), (0.097, DEEP + 0.030), (0.03, DEEP + 0.032)], _round, _axle, creases=(1,))
+for slot in range(8):
+    turn = np.radians(45 * slot)
+    points = blender([round_axle(r, turn + np.radians(lean) + across / r, DEEP + 0.001)
+                      for r, lean in ((0.113, 0), (0.159, 16)) for across in (-0.003, 0.003)])
+    put('wheel', 'dark', points, out_from(points, [(0, 1, 3), (0, 3, 2)], _axle))
+CALIPER_AT = np.radians(167)  # behind the axle, 13 degrees above it
+_turns = CALIPER_AT + np.radians(np.linspace(-35, 35, 7))
+_core = round_axle(0.14, CALIPER_AT, DEEP)
+put_round('caliper', 'chrome', [(0.102, DEEP - 0.03), (0.102, DEEP + 0.039), (0.109, DEEP + 0.045), (0.170, DEEP + 0.045),
+                                (0.177, DEEP + 0.039), (0.177, DEEP - 0.03)], _turns, _core, ends=True, creases=(1, 2, 3, 4))
+points = blender([round_axle(r, CALIPER_AT + np.radians(turn), DEEP + 0.046) for r in (0.117, 0.163) for turn in (-5, 5)])
+put('caliper', 'dark', points, out_from(points, [(0, 1, 3), (0, 3, 2)], _core))
 
 # The openings in the front bumper. Its edge into each goes 4 cm in, and what the source has behind lies 4 to 13 cm
 # in, so from the side one saw past it into the car. Black walls run from 1 cm under the opening's rim straight
@@ -1213,11 +1280,11 @@ for name, (kept, by_colour, edges) in parts.items():
                  np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
-for name in ('body_floor', 'wipers', 'exhaust', 'wheel'):
+for name in ('body_floor', 'wipers', 'exhaust', 'wheel', 'caliper'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them (a lamp glows on the side its origin
-# lies on); the wheel's is its own middle.
-for name, middle in (('wheel', WHEEL), ('exhaust', (EXHAUST[0], -0.28, -2.05))):
+# lies on); the wheel's is its own middle, and so is the caliper's.
+for name, middle in (('wheel', WHEEL), ('caliper', WHEEL), ('exhaust', (EXHAUST[0], -0.28, -2.05))):
     part, at = bpy.data.objects[name], Vector(blender(middle)[0])
     part.data.transform(Matrix.Translation(-at))
     part.location = at
@@ -1231,21 +1298,24 @@ for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinke
 # The rim, as blender/rim.py measures the source's from outside along the axle, about the rim's own middle. The
 # source's is a mesh of 8 spokes that each fork into two arms half way out: its face is built whole with the
 # source's windows cut in it, between the spokes and between each spoke's arms, each the mean of its eight places.
-# The brake disc and the caliper are where the source shows them. Gold, as the source has it. The lip reaches a
+# The brake disc is where the source shows it: its depth is given, DEEP, so that the tool builds no caliper on it
+# (the car's own stands still). Gold, as the source has it. The lip reaches a
 # real rim's flange out over the bead, 17.5 mm, so that 441 mm of the wheel is rim, as on a 16-inch wheel (asked
 # for 2026-12-04).
 bpy.data.objects['wheel'].location = Vector(blender(AXLE)[0])
-rim(load(args[0]), 8, 'gold', BEAD, TYRE[0][1] - WHEEL[0], windows=True, flange=0.0175)
-bpy.data.objects['wheel'].location = Vector(blender(FRONT)[0])
-wheel = bpy.data.objects['wheel'].data
-wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
-wheel.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.vertices))
+rim(load(args[0]), 8, 'gold', BEAD, TYRE[0][1] - WHEEL[0], deep=DEEP, windows=True, flange=0.0175)
+wheel, caliper = bpy.data.objects['wheel'], bpy.data.objects['caliper']
+for part in (wheel, caliper):
+    part.location = Vector(blender(FRONT)[0])
+    part.data.attributes['lip'].data.foreach_set('value', [True] * len(part.data.polygons))  # none of it is a cast surface
+    part.data.attributes['bridged'].data.foreach_set('value', [True] * len(part.data.vertices))
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
 # them, so these are outside the collection 'Export'.
 for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
-    copy = bpy.data.objects.new('wheel_ref', bpy.data.objects['wheel'].data)
-    copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
-    collection('Show').objects.link(copy)
+    for part in (wheel, caliper):  # a rear caliper is ahead of its axle
+        copy = bpy.data.objects.new(part.name + '_ref', part.data)
+        copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, -1 if part is caliper and z < 0 else 1, 1)
+        collection('Show').objects.link(copy)
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository

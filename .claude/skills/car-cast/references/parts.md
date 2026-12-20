@@ -255,10 +255,11 @@ out from the wheel's middle), 2 cm behind the spokes' backs. On the Ljung the sp
 and 3 cm deep, so `deep=0.02`; work it out from `cast_wheel.py`'s section for another wheel. The other three
 wheels are copies in the collection 'Show', to look at.
 
-The rim tool's own caliper is part of the wheel and goes round with it. The rally Sora has a part of its own,
+The rim tool's own caliper is part of the wheel and goes round with it. Both Soras have a part of their own,
 `caliper`, which the game stands still beside the wheel (`modelWheel` in `src/render/carMesh.ts`): pass the
 measured depth back as `deep=`, so that the tool builds its disc there and no caliper, and lay the caliper with
 `put_round()` in that recipe, with the disc's edge, its bell and slots across its face, which show it turning.
+Give it a colour that stands out from the rim: the road Sora's gold one could not be told from its gold rim.
 On a tyre, thin cuts across the outer shoulder show: 48 black strips 5 mm wide, lying half a millimetre out of
 the rubber. Lugs 4 mm high with 4 cm between them made it a tractor's tyre, and grooves round the tread could not
 be seen, black in a black arch; both were taken out again. Look at the wheel turning on `dust.html?webgl&car=<name>&kmh=6&slow=0.3&cam=3,0,3.6,16`.
