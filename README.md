@@ -248,7 +248,8 @@ The road is a spline through control points, and each point has elevation, width
 forest tracks 6 m, small roads 7 m, larger ones 8 m, and at least 8 m in tight corners. Off the road there is a
 ditch and then mud.
 
-The clock starts when the car passes the start gate and stops at the finish gate, with two splits.
+The clock starts when the car passes the start gate and stops at the finish gate, with two splits; a line up the right edge
+is the stage, with a tick at each split and a dot where the car is.
 After the finish time slows down to a standstill within about a second, freezing the car a few metres past the
 line while the camera circles it, and a finish screen shows the time, splits and comparison with the record, with the choices Kör igen and Huvudmeny.
 The finish screen has a top-down map of the stage where each 25 m piece is coloured green or red by how

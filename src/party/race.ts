@@ -214,7 +214,7 @@ export class PartyRace {
     });
     // shortcut: names at the same place overlap (mostly on the start line); spread them out if it bothers.
     // The leader last, so it is drawn on top; on a tie, this player.
-    return progressLine(markers.sort((a, b) => a.s - b.s || Number(a.me) - Number(b.me)), this.finishS);
+    return progressLine(markers.sort((a, b) => a.s - b.s || Number(a.me) - Number(b.me)), this.finishS, this.splitAt);
   }
 
   /** The big text in the middle: waiting, the countdown, and the last seconds before the finish closes for those still driving. */

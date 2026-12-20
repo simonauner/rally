@@ -99,6 +99,7 @@
       #leaders > div:not(.line) { position: absolute; right: -6px; transform: translateY(50%); padding-right: 22px; white-space: nowrap; color: var(--text); font-size: var(--fs-s); font-weight: 700; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; }
       #leaders > div:not(.line)::after { content: ''; position: absolute; right: 0; top: 50%; width: 14px; height: 14px; margin-top: -8px; border-radius: 50%; background: currentColor; border: 2px solid #000; }
       #leaders > div.me { color: var(--pick); }
+      #leaders > i { position: absolute; left: -6px; right: -6px; height: 6px; box-sizing: border-box; transform: translateY(50%); background: #fff; border: 2px solid #000; border-radius: 3px; }
       /* Touch controls (src/touch.ts): below the menus (z-index 2000), above the HUD. */
       #touch { position: fixed; inset: 0; z-index: 50; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       #touch .track { position: absolute; border-radius: 999px; background: #0004; border: 2px solid #fff6; pointer-events: none; transition: opacity 0.15s; opacity: 0.55; }

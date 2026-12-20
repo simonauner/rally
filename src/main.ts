@@ -1406,7 +1406,7 @@ async function main() {
       if (shown) sound.startBeep(/^\d$/.test(shown) ? 3 - Number(shown) : 3);
     }
     if (!race && !stage.def.loop) {
-      const line = finished ? '' : progressLine([{ s: along, name: '', cls: 'me' }], stage.finish);
+      const line = finished ? '' : progressLine([{ s: along, name: '', cls: 'me' }], stage.finish, timer.splitAt);
       if (leadersEl.innerHTML !== line) leadersEl.innerHTML = line;
     }
     // A new lap on the loop: the pace notes start over.
