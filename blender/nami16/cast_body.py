@@ -33,6 +33,7 @@ from cast import (Source, banded, box, built, collection, crossing, joined, knit
                   reference, rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402,F401
 from rim import replace as rim  # noqa: E402,F401
+import cast_lamp  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 GAME = '--game' in args
@@ -686,7 +687,7 @@ faces = [f for k in range(len(dome) - 1) for j in range(24)
          for f in ((24 * k + j, 24 * k + (j + 1) % 24, 24 * (k + 1) + (j + 1) % 24), (24 * k + j, 24 * (k + 1) + (j + 1) % 24, 24 * (k + 1) + j))]
 faces += [(24 * (len(dome) - 1) + j, 24 * (len(dome) - 1) + (j + 1) % 24, len(lens) - 1) for j in range(24)]
 turned_right = lambda t: np.cross(lens[t[1]] - lens[t[0]], lens[t[2]] - lens[t[0]]) @ normal > 0
-both('headlight', 'lamp', blender(lens), [t if turned_right(t) else t[::-1] for t in faces])
+both('headlight', 'lens', blender(lens), [t if turned_right(t) else t[::-1] for t in faces])
 # The walls, from the lid's edge down to the opening's edge, and the well ahead of the face: its sides and its floor.
 front_in, front_out = car(_from)[0], car(seams['wing_front'][0])[0]
 rear_in, rear_out = (car([np.interp(x, seams['lid_rear'][:, 0], seams['lid_rear'][:, k]) for k in range(3)])[0]
@@ -984,6 +985,24 @@ for side in (1, -1):
     put('roofwing', 'paint', points, [f for band in bands for f in band] + ends,
         [(j, (j + 1) % 4) for j in range(4)] + [(j, 4 + j) for j in range(4)])
 
+# What is inside each pop-up lamp (blender/cast_lamp.py), as in the photos: a round sealed beam with a trim ring round
+# it. A black housing behind the lens's rim, a bezel (black lip, chrome trim ring, a step to a shadow line), the beam's
+# shallow bowl that lights with the headlights and a shield on its bulb. The lens is the dome above, clear ('lens'); its
+# rim stands 11.5 mm behind the face, which is the farthest back it reaches. The right lamp is the left's mirror image.
+aim = blender(normal)[0]
+mid = blender(LAMP)[0]
+behind = LENS[1] - 0.003  # along `aim` from the lens's middle on the face: just behind the rim
+half = (LENS[0], LENS[0])
+innards = cast_lamp.together(
+    cast_lamp.unit(mid, aim, (0, 0, 1), half, [(1.0, behind, 'black'), (1.0, behind - 0.06, 'black'), (0.0, behind - 0.06, 'black')]),
+    cast_lamp.unit(mid, aim, (0, 0, 1), half,
+                   [(1.0, behind, 'black'), (0.96, behind, 'chrome'), (0.90, behind, 'dark'), (0.88, behind - 0.010, 'lamp'),
+                    (0.5, behind - 0.030, 'lamp'), (0.0, behind - 0.035, 'lamp')]),
+    cast_lamp.unit(mid, aim, (0, 0, 1), (0.2 * LENS[0],) * 2,
+                   [(1.0, behind - 0.022, 'chrome'), (0.78, behind - 0.027, 'lamp'), (0.0, behind - 0.027, 'lamp')]),
+)
+put('headlight_L', None, *innards)
+put('headlight_R', None, innards[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in innards[1].items()})
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([q for q, _ in kept]),
                  [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
