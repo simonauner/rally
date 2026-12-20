@@ -1542,9 +1542,9 @@ const JUNCTION_GRAVEL = 1;
 const JUNCTION_OVERLAP = 0.8;
 
 /**
- * The paved crossing roads, on top of the ground with straight edges and a frayed gravel edge, and where the road is wide
- * enough for a shoulder its lines: a dashed centre line through the junction, and dashed edge lines a lane out from it,
- * broken at the stage's mouth. Beyond the corridor on over buildRibbons' ribbons, as far as the ring reaches.
+ * The paved roads, on top of the ground with straight edges and a frayed gravel edge, and where the road is wide enough
+ * for a shoulder its lines (PavedMaterial paints them): a dashed centre line through the junction, and dashed edge lines
+ * a lane out from it, broken at the stage's mouth. Beyond the corridor on over buildRibbons' ribbons, as far as the ring reaches.
  */
 function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | null, keep: (s: number) => boolean): THREE.Mesh | null {
   if (stage.def.winter) return null;
@@ -1554,10 +1554,11 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
   /** Per vertex, 1 in the gravel edge, and how far out across it toward its frayed rim (0 to 1). */
   const loose: number[] = [];
   const fray: number[] = [];
+  /** Per vertex, m left of the road's middle and m along it, and 0 or 1 for the centre line and the edge line on its side. */
+  const lanes: number[] = [];
   const idx: number[] = [];
   const asphalt = new THREE.Color(COLORS.asphalt!);
   const edgeGravel = new THREE.Color(COLORS.gravel!);
-  const paint = new THREE.Color(LINE_COLOR);
   // Inside the corridor on whichever ground is highest within a metre, so the grid's triangles don't poke through; from
   // a little inside it at least the ribbon's height (buildRibbons), which lies level across. Set per sample along the road.
   // Where the stage runs along the road, so lower that the asphalt lies about on the road the wheels stand on.
@@ -1565,17 +1566,6 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
   let inside = true;
   let sink = 0;
   const y = (x: number, z: number) => Math.max(road, inside ? Math.max(...[[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].map(([a, b]) => stage.heightAt(x + a!, z + b!))) + 0.04 - sink : -Infinity);
-  const quad = (pts: [number, number][], col: THREE.Color, lift: number, water: number) => {
-    const v = positions.length / 3;
-    for (const [x, z] of pts) {
-      positions.push(x, y(x, z) + lift, z);
-      colors.push(col.r, col.g, col.b);
-      wet.push(water);
-      loose.push(0);
-      fray.push(0);
-    }
-    idx.push(...facingUp(positions, [v, v + 1, v + 2]), ...facingUp(positions, [v, v + 2, v + 3]));
-  };
   stage.ways.forEach((sp, n) => {
     if (sp.surface !== 'asphalt') return;
     // Where the stage runs along this road it is the same road: its edge doesn't meet the stage's there.
@@ -1617,6 +1607,15 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
         road = hit.d > STAGE_CORRIDOR - 4 ? profile(ys, i, t / len) + 0.08 : -Infinity;
         inside = hit.d < STAGE_CORRIDOR;
         sink = along(hit.s) && hit.d < hit.width / 2 ? 0.06 : 0;
+        // The lines (PavedMaterial paints them), 0 or 1 per vertex. A road too narrow for a shoulder outside its lanes is
+        // unmarked, as a minor road is. The edge lines are broken where another road meets it: the stage's, where it isn't
+        // this one, or another way's. Right then left.
+        const centre = edges ? 1 : 0;
+        const edgeOn = [-1, 1].map((side) => {
+          const [ex, ez] = [x + dz * side * LANE, z - dx * side * LANE];
+          const at = stage.withWays(stage.project(ex, ez), ex, ez, true, n);
+          return edges && (at.d > at.width / 2 + 1.5 || (at.way < 0 && along(at.s))) ? 1 : 0;
+        });
         // The road across, left to right: the gravel edge, a little wider, under the asphalt.
         const offs = Array.from({ length: across + 1 }, (_, k) => hw - (2 * hw * k) / across);
         const strip = (at: number[], col: THREE.Color, lift: number, edge: boolean, last: number) => {
@@ -1633,6 +1632,9 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
             const own = stage.project(vx, vz);
             const tarmac = own.surface === 'asphalt' && own.d < own.width / 2 + PAVED_EDGE && !along(own.s);
             fray.push(edge ? (tarmac ? 1 : Math.max(0, Math.abs(off) - hw) / PAVED_EDGE) : tarmac ? 0 : pushed ? 1 : Math.max(0, Math.abs(off) - hw + ASPHALT_FRAY) / (2 * ASPHALT_FRAY));
+            // Where the junction pushed the road out its lines would run bunched, and the gravel has none.
+            const marked = !edge && !pushed;
+            lanes.push(off, s, marked ? centre : 0, marked && off !== 0 ? edgeOn[off > 0 ? 1 : 0]! : 0);
           }
           if (last >= 0) for (let k = 0; k + 1 < at.length; k++) idx.push(...facingUp(positions, [last + k, row + k, last + k + 1]), ...facingUp(positions, [last + k + 1, row + k, row + k + 1]));
           return row;
@@ -1640,21 +1642,6 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
         prev = strip([hw + PAVED_EDGE, ...offs, -hw - PAVED_EDGE], edgeGravel, 0, true, prev);
         const a = hw - ASPHALT_FRAY;
         prevA = strip([hw + ASPHALT_FRAY, a, ...offs.filter((o) => Math.abs(o) < a), -a, -hw - ASPHALT_FRAY], asphalt, 0.03, false, prevA);
-        // The lines: a dash starts where the distance along the road enters one.
-        const line = (off: number, [dash, gap]: readonly [number, number], w: number) => {
-          if ((((s % (dash + gap)) + dash + gap) % (dash + gap)) >= 1) return;
-          const pts = [[off - w / 2, 0], [off + w / 2, 0], [off + w / 2, dash], [off - w / 2, dash]].map(([o, a]): [number, number] => out(x + dz * o! + dx * a!, z - dx * o! + dz * a!, dx, dz));
-          quad(pts, paint, 0.05, 0);
-        };
-        // A road too narrow for a shoulder outside its lanes is unmarked, as a minor road is.
-        if (edges) line(0, CENTRE_DASH, LINE_WIDTH[0]);
-        if (edges)
-          for (const side of [-1, 1]) {
-            const [ex, ez] = [x + dz * side * LANE, z - dx * side * LANE];
-            // Broken where another road meets it: the stage's, where it isn't this one, or another way's.
-            const at = stage.withWays(stage.project(ex, ez), ex, ez, true, n);
-            if (at.d > at.width / 2 + 1.5 || (at.way < 0 && along(at.s))) line(side * LANE, EDGE_DASH, LINE_WIDTH[1]);
-          }
       }
       walked += len;
     }
@@ -1666,6 +1653,7 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
   geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
   geo.setAttribute('loose', new THREE.Float32BufferAttribute(loose, 1));
   geo.setAttribute('fray', new THREE.Float32BufferAttribute(fray, 1));
+  geo.setAttribute('lane', new THREE.Float32BufferAttribute(lanes, 4));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, Object.assign(new PavedMaterial(), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -2200,6 +2188,24 @@ class GroundLighting extends THREE.LightingModel {
 }
 
 /**
+ * The lines of a paved road, 1 where one lies: a dashed centre line and dashed edge lines a lane out from it, each as far
+ * as `centre` and `edge` (0 or 1) let it. `across`: m left of the road's middle, `along`: m along the road.
+ */
+function roadLines(across: THREE.Node<'float'>, along: THREE.Node<'float'>, centre: THREE.Node<'float'>, edge: THREE.Node<'float'>): THREE.Node<'float'> {
+  const x = abs(across);
+  const aa = x.fwidth().mul(0.7).max(0.004);
+  const stroke = (from: THREE.Node<'float'>, width: number) => smoothstep(aa.add(width / 2), aa.negate().add(width / 2), abs(x.sub(from)));
+  const dashed = ([dash, gap]: readonly [number, number]) => step(along.div(dash + gap).fract(), dash / (dash + gap));
+  return max(stroke(float(0), LINE_WIDTH[0]).mul(dashed(CENTRE_DASH)).mul(centre), stroke(float(LANE), LINE_WIDTH[1]).mul(dashed(EDGE_DASH)).mul(edge));
+}
+
+/** `base` with the paint of `lines` (roadLines) on it, worn and dirty, the road's own grains showing through. */
+function paintLines(base: THREE.Node<'vec3'>, p: THREE.Node<'vec2'>, lines: THREE.Node<'float'>): THREE.Node<'vec3'> {
+  const worn = mx_noise_float(p.mul(5).add(2.3)).mul(0.12).add(mx_noise_float(p.mul(1.1).add(9.4)).mul(0.1)).add(0.78);
+  return mix(base, color(LINE_COLOR).mul(worn), lines);
+}
+
+/**
  * A paved crossing road: its asphalt not smooth, with the grains of its stone and patches worn and mended a shade apart;
  * outside it a gravel edge as along the forest roads, loose coarse stones, frayed out into the ground beside it.
  */
@@ -2229,8 +2235,12 @@ class PavedMaterial extends WetMaterial {
     this.glossNode = loose.oneMinus().mul(0.8).mul(wetness);
     this.asphaltNode = smoothstep(0.7, 0.3, loose);
     // The photographs the stage's own road has, of asphalt and of the stony ground along its edge.
-    if (photoSurfaces) return vertexColor().rgb.mul(tone).mul(patches.add(1)).mul(mix(vec3(luminance(photographed('asphalt_track', xz, 2, 1.2).tone)), photographed('rock_ground_02', xz, 3, 1.3).tone, loose));
-    return vertexColor().rgb.mul(tone).mul(mix(grains, coarse, loose).add(patches).add(1));
+    const base = photoSurfaces
+      ? vertexColor().rgb.mul(tone).mul(patches.add(1)).mul(mix(vec3(luminance(photographed('asphalt_track', xz, 2, 1.2).tone)), photographed('rock_ground_02', xz, 3, 1.3).tone, loose))
+      : vertexColor().rgb.mul(tone).mul(mix(grains, coarse, loose).add(patches).add(1));
+    // The lines (lane.z: the centre line, lane.w: the edge line on the vertex's side), on its asphalt only.
+    const lane = attribute('lane', 'vec4');
+    return paintLines(base, xz, roadLines(lane.x, lane.y, lane.z, lane.w).mul(this.asphaltNode!));
   }
 }
 
@@ -2467,17 +2477,10 @@ class FineEdgeMaterial extends WetMaterial {
     const drawn = vertexColor().rgb.mul(tone).mul(polished).mul(varied).mul(streaks.add(stones).add(grains).add(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.05)).add(1));
     // The photographs' grain on the road's own colour. Of the asphalt's only its light and dark: its hue would brown the road.
     const base = shot ? drawn.mul(mix(vec3(1, 1, 1), mix(shot.tracks.tone, shot.strewn.tone, strewn), gravel)).mul(mix(float(1), luminance(shot.asphalt.tone), asphalt)) : drawn;
-    // Lines on asphalt wide enough for a shoulder, as on a paved crossing road (buildPavedWays): a dashed centre line and
-    // dashed edge lines a lane out from it. Half the road's width is twice the lane tracks' distance from the middle.
-    const wide = step(LANE + 0.3, lane.z.negate().sub(1).max(0).mul(2));
-    const across = abs(lane.x);
-    const aa = across.fwidth().mul(0.7).max(0.004);
-    const stroke = (from: THREE.Node<'float'>, width: number) => smoothstep(aa.add(width / 2), aa.negate().add(width / 2), abs(across.sub(from)));
-    const dashed = ([dash, gap]: readonly [number, number]) => step(lane.y.div(dash + gap).fract(), dash / (dash + gap));
-    const lines = max(stroke(float(0), LINE_WIDTH[0]).mul(dashed(CENTRE_DASH)), stroke(float(LANE), LINE_WIDTH[1]).mul(dashed(EDGE_DASH))).mul(wide).mul(asphalt).mul(lane.w);
-    // Worn and dirty, the paint's own grains showing through.
-    const worn = mx_noise_float(p.mul(5).add(2.3)).mul(0.12).add(mx_noise_float(p.mul(1.1).add(9.4)).mul(0.1)).add(0.78);
-    const road = mix(base, color(LINE_COLOR).mul(worn), lines);
+    // Lines on asphalt wide enough for a shoulder, as on a paved road (PavedMaterial), except where a paved road draws its
+    // own (lane.w). Half the road's width is twice the lane tracks' distance from the middle.
+    const wide = step(LANE + 0.3, lane.z.negate().sub(1).max(0).mul(2)).mul(lane.w);
+    const road = paintLines(base, p, roadLines(lane.x, lane.y, wide, wide).mul(asphalt));
     // A few stones spilt onto the earth, close to the road.
     const spill = smoothstep(0.5, 0.6, mx_noise_float(p.mul(4))).mul(smoothstep(1, 0, edge));
     return mix(road, mix(earth, road, spill.mul(0.6)), this.offRoad());
