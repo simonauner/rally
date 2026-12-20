@@ -326,7 +326,7 @@ Every car is modelled in Blender (Kvarn 240 GL and Turbo share a model); `src/re
 dimensions for the decals, the dents and the tail lights. `blender/<car>/<car>.blend` is the source (e.g. `blender/brenner5t/brenner5t.blend`): edit it in Blender and transfer it to the game with
 
 ```sh
-blender -b blender/brenner5t/brenner5t.blend -P blender/export.py   # writes src/render/models/brenner5t.ts
+blender -b blender/brenner5t/brenner5t.blend -P blender/export.py -- ao   # writes src/render/models/brenner5t.ts
 blender -b blender/brenner5t/brenner5t.blend -P blender/render.py -- /tmp/brenner   # the whole car and close-ups of the parts
 ```
 

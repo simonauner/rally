@@ -40,12 +40,16 @@ name decides what it is:
 
 ```bash
 $B -b --factory-startup --disable-autoexec -P blender/<carId>/cast_body.py -- <source.blend> <out.blend> --game
-$B -b --disable-autoexec blender/<carId>/<carId>.blend -P blender/export.py
+$B -b --disable-autoexec blender/<carId>/<carId>.blend -P blender/export.py -- ao
 ```
 
 `--game` saves the car a second time as `blender/<carId>/<carId>.blend` (named after the recipe's folder): without the source (which stays out of
 the repository), with the other three wheels in the collection 'Reference', where `blender/render.py` looks for
 them. `<out.blend>` keeps the source for the check and the review pictures and stays outside the repo.
+
+`-- ao` bakes ambient occlusion into the model (one byte per point: gaps between panels, lamp openings, arches
+go dark, which the screen-space occlusion is too coarse for). Every car's model has it: export without it and the
+car loses its occlusion and the diff shows the `occ` fields gone.
 
 After any change to the recipe, build with `--game` and export, and commit recipe, .blend and .ts together: the
 three must always be one build. Before committing, confirm it: a fresh build's export should be the file you

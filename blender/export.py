@@ -1,7 +1,7 @@
 """
 Transfers a car model from Blender to the game: writes src/render/models/<file>.ts.
 
-    blender -b blender/soraTurbo/soraTurbo.blend -P blender/export.py
+    blender -b blender/soraTurbo/soraTurbo.blend -P blender/export.py -- ao
 
 The objects in the Export collection become the car's parts. The object 'body' is the body shell that
 dents; the others are loose details that fall off in crashes, with their origin at the object's origin.
@@ -10,7 +10,8 @@ names are the colours in src/render/models/model.ts.
 
 With `-- ao` after the script, every point also gets a byte of baked ambient occlusion (bake_occlusion), which
 the game multiplies into the colour: it darkens what the screen-space occlusion is too coarse for, the gaps
-between panels, the inside of a lamp's opening, the arches. Without it a model has none.
+between panels, the inside of a lamp's opening, the arches. Every car's model is exported with it; a model
+without it simply has none.
 
 Blender's axes become the car's: x = X, y = Z, z = -Y (the car points towards -Y). Positions are stored in
 millimetres. A cast panel's points also get the normal of its surface (blender/cast.py), which the game shades
