@@ -254,7 +254,9 @@ export function carded(material: THREE.NodeMaterial): THREE.Node<'vec3'> {
   const isCard = kind.greaterThan(0.5).and(kind.lessThan(1.5));
   const leaf = texture(foliageTexture(), uv());
   const wood = texture(barkTexture(), vec2(uv().x.mul(2), positionGeometry.y.mul(0.6)));
-  const cut = mix(0.45, 0.2, smoothstep(25, 90, positionView.z.negate()));
+  // Far off a bough is a few pixels wide and the drawing between its needles is clear, so a cut leaves scattered dark specks in the fog, like snow on the trees: the card turns into a solid silhouette (a cut below 0 passes everything).
+  const depth = positionView.z.negate();
+  const cut = mix(mix(0.45, 0.2, smoothstep(25, 90, depth)), -1, smoothstep(140, 240, depth));
   material.side = THREE.DoubleSide;
   const isFar = kind.greaterThan(3.5);
   const teeth = uv().x.mul(11).fract().sub(0.5).abs().mul(0.56);
