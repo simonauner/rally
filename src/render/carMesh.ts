@@ -244,6 +244,7 @@ const PALETTE: Record<string, THREE.Color> = {
   dark: DARK,
   chrome: CHROME,
   lamp: new THREE.Color(0xc9ced1),
+  lens: new THREE.Color(0x9ea7ac), // never seen as a colour: a clear lens is only its cover, over what is laid inside the lamp
   amber: AMBER,
   tail: TAIL,
   parking: TAIL, // a tail light that is not a brake light too
@@ -335,9 +336,14 @@ const CLEAR = ['reverse', 'smoked_reverse'];
 
 /** The light of a lit lamp's glass: round the bulb, from the reflector about it, and at the edge. */
 const HEADLIGHT = [vec3(1.35, 1.22, 0.9), vec3(0.92, 0.66, 0.27), vec3(0.55, 0.33, 0.1)] as const;
+/** A lit bowl is brighter than the glass it replaces: its smaller area still gives the bloom a halo like a tail light's. */
+const BOWL_BLOOM = 2.5;
 const REVERSING = [vec3(1.5, 1.45, 1.3), vec3(0.95, 0.88, 0.74), vec3(0.6, 0.54, 0.44)] as const;
-function litLamp([core, glow, edge]: typeof HEADLIGHT, tint: THREE.Node<'vec3'> = vec3(1)) {
+function litLamp([core, glow, edge]: typeof HEADLIGHT, tint: THREE.Node<'vec3'> = vec3(1), bowlLit = false) {
   const out = offMiddle();
+  // A reflector bowl behind a clear lens (its innards modelled) has the bulb's shield in its middle, so all of it burns
+  // white and only its rim goes orange.
+  if (bowlLit) return mix(core, glow, smoothstep(0.55, 0.95, out)).mul(BOWL_BLOOM).mul(tint).mul(mix(0.8, 1.15, positionViewDirection.dot(normalView).clamp(0, 1).pow(2)));
   // The reflector's lower half throws back more of the light than its upper one.
   const bowl = mix(glow, edge, smoothstep(-0.5, 1.1, attribute('lens', 'vec4').y).mul(0.55));
   const light = mix(mix(core, bowl, smoothstep(0.2, 0.55, out)), edge, smoothstep(0.72, 0.98, out));
@@ -374,13 +380,15 @@ const REAR_GLASS = ['tail', 'reverse', 'smoked', 'smoked_reverse', 'tinted', 'am
  */
 function lensCover(g: THREE.BufferGeometry, data: ModelData, glass: string[], facing: 1 | -1): THREE.Mesh | null {
   const lamps = glass.map((name) => data.materials.indexOf(name));
+  // A clear lens is drawn only as this cover, so it reaches further round the corner than the glass that is also drawn.
+  const clear = glass.includes('lens');
   const mat = g.getAttribute('mat');
   const normal = g.getAttribute('normal');
   const index = g.getIndex()!;
   const faces: number[] = [];
   for (let t = 0; t < index.count; t += 3) {
     const corners = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
-    if (corners.every((i) => lamps.includes(mat.getX(i))) && corners.reduce((z, i) => z + normal.getZ(i), 0) * facing > 1.5) faces.push(...corners);
+    if (corners.every((i) => lamps.includes(mat.getX(i))) && corners.reduce((z, i) => z + normal.getZ(i), 0) * facing > (clear ? 0.6 : 1.5)) faces.push(...corners);
   }
   if (!faces.length) return null;
   const cover = new THREE.BufferGeometry();
@@ -413,6 +421,11 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
   // Only a model exported with its occlusion baked in (blender/export.py `-- ao`) has the attribute, on every part.
   if (data.parts.every((part) => part.occ)) mat.occlusion = attribute('occ', 'float');
   mat.colorNode = data.materials.reduce<THREE.Node<'color'>>((acc, name) => select(is(name), colorOf(name), acc), color(BLACK));
+  // A clear lens ('lens') is not drawn here at all: only its cover is (lensCover), so the lamp's innards show through it.
+  if (data.materials.includes('lens')) {
+    mat.opacityNode = select(is('lens'), 0, 1);
+    mat.alphaTest = 0.5;
+  }
   // A bright tail light burns out towards a hot orange-red in the middle, like an overexposed lamp at night.
   const tailCore = vec3(1, 0.3, 0.2).mul(max(tail.sub(2), 0).mul(0.2));
   // Orange over most of the glass and a deeper red along its edges, as a lit lamp looks on camera.
@@ -434,7 +447,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
     if (name === 'lamp') mat.colorNode = select(is('lamp'), unlitLamp(true), select(is('reverse'), unlitLamp(false), mat.colorNode as THREE.Node<'color'>));
     // Lit, all of its colour is its own light, so it looks the same in every light and weather.
     mat.colorNode = mix(mat.colorNode as THREE.Node<'color'>, vec3(0), burning) as unknown as THREE.Node<'color'>;
-    mat.emissiveNode = (mat.emissiveNode as THREE.Node<'vec3'>).add((name === 'lamp' ? litLamp(HEADLIGHT, vec3(...lampTint(lit.warmth ?? 0))) : litLamp(REVERSING)).mul(on));
+    mat.emissiveNode = (mat.emissiveNode as THREE.Node<'vec3'>).add((name === 'lamp' ? litLamp(HEADLIGHT, vec3(...lampTint(lit.warmth ?? 0)), data.materials.includes('lens')) : litLamp(REVERSING)).mul(on));
     mat.pure = (mat.pure ?? float(0)).max(burning);
   }
   // No lamp glows through its back into the car.
@@ -540,7 +553,7 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
     detail.mesh.position.set(...part.at);
-    const cover = front ? lensCover(g, data, ['lamp'], 1) : rear ? lensCover(g, data, REAR_GLASS, -1) : null;
+    const cover = front ? lensCover(g, data, [data.materials.includes('lens') ? 'lens' : 'lamp'], 1) : rear ? lensCover(g, data, REAR_GLASS, -1) : null;
     if (cover) detail.mesh.add(cover);
     details.add(detail.mesh);
     bending.push(detail);

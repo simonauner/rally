@@ -26,6 +26,8 @@ if (params.has('cam') && !params.has('panel')) $('panel').style.display = 'none'
 // (car coordinates: where, which way and how hard), for pictures of a crashed car; what comes off is gone in a leak picture.
 // `&t=0.1` stops the sparks of those hits that many seconds after them, for a picture of them.
 const leak = params.get('leak');
+/** `&lamps` lights the headlights, in the dark that goes with them. */
+const lamps = params.has('lamps');
 // `&dirt=1.5` covers the car in dry gravel dust as after that much driving (1 is about 2.5 km), `&dirt=1.5,mud,wet` in
 // another surface's dirt.
 const [dirtDepth, dirtSurface = 'gravel', dirtWet] = params.get('dirt')?.split(',') ?? [];
@@ -92,7 +94,7 @@ const show = async () => {
   holder.clear();
   mesh = new CarMesh(car, decals ? { ...model, sponsors: () => upgradesFor(car.params.name).filter((u) => !fitted.length || fitted.includes(u.id)).map((u) => u.sponsor) } : model);
   mesh.addTo(holder);
-  mesh.setLamps(false, car.lamps, braking);
+  mesh.setLamps(lamps, car.lamps, braking);
   if (dirtDepth) mesh.soil(+dirtDepth, dirtSurface as SurfaceId, dirtWet === 'wet');
   const events = hits.map(([x, y, z, dx, dy, dz, impulse]) => ({ local: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(dx, dy, dz).normalize(), impulse: impulse!, kind: 'object' as const }));
   mesh.applyDamage(events, leak === null);
@@ -124,7 +126,7 @@ $('brake').onclick = () => {
   braking = !braking;
   $('brake').setAttribute('aria-pressed', String(braking));
   $('brake').textContent = braking ? 'Släpp bromsen' : 'Bromsa';
-  mesh?.setLamps(false, car.lamps, braking);
+  mesh?.setLamps(lamps, car.lamps, braking);
 };
 
 const force = $<HTMLInputElement>('force');
