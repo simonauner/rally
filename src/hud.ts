@@ -14,22 +14,24 @@ const HELP_KEY = 'rally.help';
 const USED_KEY = 'rally.help.used';
 
 function loadUsed(): Set<Action> {
+  // The debug tools count as known from the start: they aren't for players, so only H (every key) lists them.
+  const used = new Set<Action>(['vectors']);
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(USED_KEY) ?? '[]');
-    if (Array.isArray(saved)) return new Set(SHOWN_ACTIONS.filter((a) => saved.includes(a.id)).map((a) => a.id));
+    if (Array.isArray(saved)) for (const a of SHOWN_ACTIONS) if (saved.includes(a.id)) used.add(a.id);
   } catch {
-    // Private mode or broken JSON: every key is shown.
+    // Private mode or broken JSON: every other key is shown.
   }
-  return new Set();
+  return used;
 }
 
 const WHEEL_NAMES = t(['VF', 'HF', 'VB', 'HB'], ['FL', 'FR', 'RL', 'RR']);
 
-/** The keys in the help box but those already known, in sequence so the box stays short; built again when the bindings change. */
+/** The keys in the help box but those already known, in sequence so the box stays short (the gaps are the box's, index.html); built again when the bindings change. */
 const controlsHtml = (known: Set<Action>) =>
   SHOWN_ACTIONS.filter((a) => keysFor(a.id).length && !known.has(a.id))
     .map((a) => `<span class="bind">${keysFor(a.id).map((k) => kbdHtml([k])).join('')} ${a.label}</span>`)
-    .join(' · ');
+    .join('');
 
 /** The headlights' condition in words, for the service. */
 export function lampStatus(lamps: number[]): string {
