@@ -964,15 +964,22 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
     for (let t = 0; t < 8; t += DT) barriers.update(car, DT);
     const spread = Math.max(...barriers.parts.map((p) => Math.hypot(p.pos.x - p.home.pos.x, p.pos.z - p.home.pos.z)));
     const settled = barriers.parts.every((p) => p.resting);
-    return { past, loss: 1 - after / before, flown, moved, apart, broken, front: car.damage.front, spread, settled };
+    // How far the lowest corner of any part has sunk below the ground under it (a broken piece must lie on it, not stand in it).
+    let buried = 0;
+    for (const p of barriers.parts)
+      for (let s = 0; s < 8; s++) {
+        const c = new Vector3(s & 1 ? 0.5 : -0.5, s & 2 ? 0.5 : -0.5, s & 4 ? 0.5 : -0.5).multiply(p.size).applyQuaternion(p.quat).add(p.pos);
+        buried = Math.max(buried, stage.heightAt(c.x, c.z) - c.y);
+      }
+    return { past, loss: 1 - after / before, flown, moved, apart, broken, front: car.damage.front, spread, settled, buried };
   };
   const results = stage.barriers.map((_, k) => hit(k, 15));
   const slow = stage.barriers.map((_, k) => hit(k, 3));
   const ok =
-    results.every((x) => x.past && x.loss > 0.01 && x.loss < 0.15 && x.flown >= 4 && x.broken && x.front < 0.1 && x.spread < 25 && x.settled) &&
-    slow.every((x) => x.moved > 0.3 && !x.broken && x.apart < 0.01 && x.front === 0 && x.settled);
+    results.every((x) => x.past && x.loss > 0.01 && x.loss < 0.15 && x.flown >= 4 && x.broken && x.front < 0.1 && x.spread < 25 && x.settled && x.buried < 0.1) &&
+    slow.every((x) => x.moved > 0.3 && !x.broken && x.apart < 0.01 && x.front === 0 && x.settled && x.buried < 0.1);
   const r0 = results[0]!;
-  check('stage: barriers give way to a hard hit only', ok, `${results.filter((x) => x.past).length}/${results.length} through, speed loss ${(r0.loss * 100).toFixed(1)} %, ${r0.flown} parts flown, furthest ${Math.max(...results.map((x) => x.spread)).toFixed(1)} m, front damage ${(r0.front * 100).toFixed(0)} % · at 3 m/s shoved ${Math.min(...slow.map((x) => x.moved)).toFixed(1)}–${Math.max(...slow.map((x) => x.moved)).toFixed(1)} m, posts ${Math.max(...slow.map((x) => x.apart)).toFixed(3)} m off`);
+  check('stage: barriers give way to a hard hit only', ok, `${results.filter((x) => x.past).length}/${results.length} through, speed loss ${(r0.loss * 100).toFixed(1)} %, ${r0.flown} parts flown, furthest ${Math.max(...results.map((x) => x.spread)).toFixed(1)} m, deepest sunk ${(Math.max(...results.map((x) => x.buried)) * 100).toFixed(0)} cm, front damage ${(r0.front * 100).toFixed(0)} % · at 3 m/s shoved ${Math.min(...slow.map((x) => x.moved)).toFixed(1)}–${Math.max(...slow.map((x) => x.moved)).toFixed(1)} m, posts ${Math.max(...slow.map((x) => x.apart)).toFixed(3)} m off`);
 }
 
 // 8c. The edge posts give way: the car hardly notices one, it lands nearby, and a car on the centre line leaves them be.

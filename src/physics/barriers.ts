@@ -25,6 +25,10 @@ const GRAVITY = 9.81;
 const DRAG = 0.04;
 /** Sliding friction of wood on gravel. */
 const FRICTION = 0.6;
+/** Corners within this height (m) of a part's lowest one count as touching the ground together. */
+const CONTACT = 0.08;
+/** A part lying with its weight this far (m) from its contact points is still tipping, not at rest. */
+const TIP_REST = 0.4;
 /** The edge posts along the road (stage.poles): a stake the car barely notices (kg). */
 export const POLE_RADIUS = 0.07;
 export const POLE_HEIGHT = 1.1;
@@ -86,7 +90,7 @@ interface Flying {
   vel: Vector3;
   spin: Vector3;
   resting: boolean;
-  /** Height of its centre above the ground when lying there, if not half its thinnest side (a bale on its round side). */
+  /** Height of its centre above the ground when lying there, for a round part (a bale on its side). Others rest on their lowest corner. */
   rest?: number;
   /** A felled tree, which turns about its foot (`pos`) instead of flying: about `axis`, `angle` so far at `rate` (rad/s). */
   topple?: { axis: Vector3; angle: number; rate: number };
@@ -126,6 +130,9 @@ const tmpQ = new Quaternion();
 const tmpAxis = new Vector3();
 const tmpC = new Vector3();
 const tmpN = new Vector3();
+const tmpK = new Vector3();
+const tmpA = new Vector3();
+const ZERO = new Vector3();
 
 /** A thrown part's start: the car's velocity scaled by k, some lift and a random spread and spin. */
 function thrown(v: Vector3, k: number, lift: number, spread: number, spin: number): Pick<Flying, 'vel' | 'spin' | 'resting'> {
@@ -188,7 +195,7 @@ export class Barriers {
       const pos = new Vector3(r.x, r.y + HEIGHT / 2, r.z);
       const parts = [];
       for (let i = g.from; i < g.to; i++) parts.push({ i, off: this.parts[i]!.home.pos.clone().sub(pos).applyQuaternion(inv) });
-      const whole = { size: new Vector3(r.halfWidth * 2, HEIGHT, POST), rest: HEIGHT / 2, pos, quat, vel: new Vector3(), spin: new Vector3(), resting: true, parts };
+      const whole = { size: new Vector3(r.halfWidth * 2, HEIGHT, POST), pos, quat, vel: new Vector3(), spin: new Vector3(), resting: true, parts };
       g.down = false;
       g.pieces = [whole];
       this.place(whole);
@@ -443,19 +450,55 @@ export class Barriers {
     p.pos.addScaledVector(p.vel, dt);
     const w = p.spin.length();
     if (w > 1e-4) p.quat.premultiply(tmpQ.setFromAxisAngle(tmpAxis.copy(p.spin).divideScalar(w), w * dt));
-    const ground = this.stage.heightAt(p.pos.x, p.pos.z) + (p.rest ?? Math.min(p.size.x, p.size.y, p.size.z) / 2);
-    if (p.pos.y < ground) {
-      p.pos.y = ground;
-      // Coulomb friction: the ground's normal impulse (a bounce, or carrying the weight while sliding) brakes the part.
-      const normal = p.vel.y < 0 ? -1.3 * p.vel.y : 0;
-      if (p.vel.y < 0) p.vel.y *= -0.3;
-      const h = Math.hypot(p.vel.x, p.vel.z);
-      const f = h > 0 ? Math.max(0, 1 - (FRICTION * normal) / h) : 0;
-      p.vel.x *= f;
-      p.vel.z *= f;
-      p.spin.multiplyScalar(Math.max(0, 1 - 6 * dt));
-      if (p.vel.lengthSq() < 0.05 && w < 0.3) p.resting = true;
+    // shortcut: the ground is the height under the centre, flat across the part; upgrade if pieces must lie right on steep verges.
+    const ground = this.stage.heightAt(p.pos.x, p.pos.z);
+    const low = p.rest === undefined ? this.lowest(p, tmpA) : p.pos.y - p.rest;
+    if (low >= ground) return;
+    p.pos.y += ground - low;
+    // Coulomb friction: the ground's normal impulse (a bounce, or carrying the weight while sliding) brakes the part.
+    const normal = p.vel.y < 0 ? -1.3 * p.vel.y : 0;
+    if (p.vel.y < 0) p.vel.y *= -0.3;
+    const h = Math.hypot(p.vel.x, p.vel.z);
+    const f = h > 0 ? Math.max(0, 1 - (FRICTION * normal) / h) : 0;
+    p.vel.x *= f;
+    p.vel.z *= f;
+    // Its weight, off its contact points, tips it over them until it lies on a face: a rod's moment of inertia about that point.
+    let offset = 0;
+    if (p.rest === undefined) {
+      const rx = p.pos.x - tmpA.x;
+      const rz = p.pos.z - tmpA.z;
+      const inertia = rx * rx + rz * rz + (p.pos.y - ground) ** 2 + p.size.lengthSq() / 12;
+      p.spin.x += ((GRAVITY * rz) / inertia) * dt;
+      p.spin.z -= ((GRAVITY * rx) / inertia) * dt;
+      offset = Math.hypot(rx, rz);
     }
+    p.spin.multiplyScalar(Math.max(0, 1 - 6 * dt));
+    if (p.vel.lengthSq() < 0.05 && w < 0.3 && offset < TIP_REST) p.resting = true;
+  }
+
+  /**
+   * The height of the part's lowest corner (the corners of its boxes, turned with it); `at` gets the middle of the
+   * corners touching down with it, to tip the part about.
+   */
+  private lowest(p: Flying, at: Vector3) {
+    const parts = (p as Partial<Piece>).parts;
+    const each = (fn: (c: Vector3) => void) => {
+      for (let k = 0; k < (parts?.length ?? 1); k++) {
+        const size = parts ? this.parts[parts[k]!.i]!.size : p.size;
+        const off = parts ? parts[k]!.off : ZERO;
+        for (let c = 0; c < 8; c++) {
+          tmpK.set((c & 1 ? 0.5 : -0.5) * size.x + off.x, (c & 2 ? 0.5 : -0.5) * size.y + off.y, (c & 4 ? 0.5 : -0.5) * size.z + off.z);
+          fn(tmpK.applyQuaternion(p.quat).add(p.pos));
+        }
+      }
+    };
+    let min = Infinity;
+    each((c) => (min = Math.min(min, c.y)));
+    let n = 0;
+    at.set(0, 0, 0);
+    each((c) => c.y < min + CONTACT && (at.add(c), n++));
+    at.divideScalar(n);
+    return min;
   }
 
   /** Moves the piece's parts with it. */
@@ -526,7 +569,6 @@ export class Barriers {
       const mid = parts.reduce((m, { off }) => m.add(off), new Vector3()).divideScalar(parts.length);
       const piece: Piece = {
         size: new Vector3((2 * halfWidth) / count, HEIGHT, POST),
-        rest: POST / 2,
         pos: mid.clone().applyQuaternion(whole.quat).add(whole.pos),
         quat: whole.quat.clone(),
         parts: parts.map(({ i, off }) => ({ i, off: off.clone().sub(mid) })),
