@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, color, float, frontFacing, fwidth, luminance, max, mix, mx_noise_float, normalLocal, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalLocal, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
 import type { CarModel, WheelDef } from '../physics/params';
+import { rng } from '../physics/rng';
 import { tierOf } from '../career/career';
 import { bodyDecals, decalTexture, releaseDecals, roofDecals, startNumber } from './decals';
 import type { BodyShape, Range } from './bodies/shape';
@@ -403,6 +404,147 @@ function lensCover(g: THREE.BufferGeometry, data: ModelData, glass: string[], fa
   return mesh;
 }
 
+/** The four windows' crack centres and damage, as vec4 (x, y, z in car coordinates, damage 0–1) [front, rear, left, right]. */
+type GlassCracks = THREE.UniformNode<'vec4', THREE.Vector4>[];
+
+/**
+ * Gives each glass vertex of a panel its window as the attribute 'pane': 1 front, 2 rear, 3 left, 4 right (Car.glass[pane - 1]),
+ * 0 for everything else. A roof window (facing up) is none, so it never cracks.
+ * shortcut: told apart by the normal alone, so a steeply raked rear quarter window counts as the side, an upright rear screen as the rear; check a new model's.
+ */
+function labelPanes(g: THREE.BufferGeometry, glass: number) {
+  const mat = g.getAttribute('mat');
+  const n = g.getAttribute('normal');
+  const pane = new Float32Array(mat.count);
+  for (let i = 0; i < pane.length; i++) {
+    if (mat.getX(i) !== glass) continue;
+    const [x, y, z] = [n.getX(i), n.getY(i), n.getZ(i)];
+    if (Math.abs(y) > 0.95) continue;
+    pane[i] = Math.abs(x) > Math.abs(z) ? (x > 0 ? 3 : 4) : z > 0 ? 1 : 2;
+  }
+  g.setAttribute('pane', new THREE.BufferAttribute(pane, 1));
+}
+
+const CRACK_SIZE = 512;
+let crackMap: THREE.DataTexture | undefined;
+
+/**
+ * A crack network as a texture (red, 0–1): radial cracks from the middle that fork and thin out, and between them broken
+ * rings, as laminated glass fractures round a hit. Drawn once with a fixed seed.
+ */
+function crackTexture(): THREE.DataTexture {
+  if (crackMap) return crackMap;
+  const n = CRACK_SIZE;
+  const data = new Uint8Array(n * n * 4);
+  const random = rng(0x5eed);
+  // A line from (x, y) to (u, v) in a soft brush of radius r.
+  const streak = (x: number, y: number, u: number, v: number, r: number, weight: number) => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(u - x, v - y)));
+    for (let i = 0; i <= steps; i++) {
+      const px = x + ((u - x) * i) / steps;
+      const py = y + ((v - y) * i) / steps;
+      for (let j = Math.floor(py - r - 1); j <= Math.ceil(py + r + 1); j++) {
+        for (let k = Math.floor(px - r - 1); k <= Math.ceil(px + r + 1); k++) {
+          if (j < 0 || k < 0 || j >= n || k >= n) continue;
+          const o = (j * n + k) * 4;
+          data[o] = Math.max(data[o]!, Math.round(255 * weight * Math.min(1, Math.max(0, r + 0.5 - Math.hypot(k - px, j - py)))));
+        }
+      }
+    }
+  };
+  // A crack walks outward, bending a little and pulled back towards its heading, and forks now and then.
+  const crack = (x: number, y: number, heading: number, length: number, width: number, branch: boolean) => {
+    let a = heading;
+    for (let walked = 0; walked < length; ) {
+      const step = Math.min(length - walked, 4.7 + random() * 11);
+      a += (heading - a) * 0.3 + (random() - 0.5) * 0.5;
+      const u = x + Math.cos(a) * step;
+      const v = y + Math.sin(a) * step;
+      streak(x, y, u, v, width * (1 - 0.5 * (walked / length)), 0.75 + random() * 0.25);
+      if (branch && walked > 16 && random() < 0.23) crack(x, y, a + (random() < 0.5 ? -1 : 1) * (0.45 + random() * 0.85), 24 + random() * 93, width * 0.7, false);
+      x = u;
+      y = v;
+      walked += step;
+    }
+  };
+  const mid = n / 2;
+  for (let k = 0; k < 26; k++) crack(mid, mid, (k * Math.PI * 2) / 26 + random() * 0.15, n * (0.15 + random() * 0.34), 0.6 + random() * 0.6, true);
+  // Rings: short arcs at growing radii, a little off round.
+  for (let k = 0; k < 18; k++) {
+    let t = random() * Math.PI * 2;
+    let r = 8 + random() * random() * 235;
+    for (let i = 0, steps = 5 + random() * 20; i < steps; i++) {
+      const t2 = t + 0.11 + random() * 0.08;
+      const r2 = r + (random() - 0.5) * 0.18 * r;
+      streak(mid + r * Math.cos(t), mid + r * Math.sin(t), mid + r2 * Math.cos(t2), mid + r2 * Math.sin(t2), 0.55, 0.4 + random() * 0.55);
+      t = t2;
+      r = r2;
+    }
+  }
+  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return (crackMap = tex);
+}
+
+/**
+ * `base` with the cracks of a damaged window over it, round each window's crack centre (the four vec4s of `cracks`): the
+ * crack network (crackTexture) out to a reach that grows with the damage, white where it catches the light. A side window is
+ * tempered: past a point it crazes into a grain of small cells, and past that the cells nearest its sill fall out, dark.
+ * A windscreen is laminated: it stays whole, and a hard blow sends a second, longer network along it.
+ */
+function cracked(base: THREE.Node<'color'>, p: THREE.Node<'vec3'>, cracks: GlassCracks): THREE.Node<'color'> {
+  const pane = attribute('pane', 'float');
+  const is = (i: number) => abs(pane.sub(i)).lessThan(0.5);
+  const hit = select(is(1), cracks[0]!, select(is(2), cracks[1]!, select(is(3), cracks[2]!, cracks[3]!)));
+  const w = select(pane.greaterThan(0.5), hit.w, 0);
+  return Fn(() => {
+    const out = base.toVar();
+    If(w.greaterThan(0.001), () => {
+    const side = pane.greaterThan(2.5);
+    const d = p.sub(hit.xyz);
+    // Across the window and up it: a screen leans back, so its way up is up and back (front) or up and forward (rear).
+    const up = select(side, d.y, d.y.mul(0.5).sub(d.z.mul(select(is(1), 0.87, -0.87))));
+    const across = select(side, d.z, d.x);
+    // Turned a little, so a side window's network does not run exactly level.
+    const plane = vec2(across.mul(0.94).sub(up.mul(0.34)), across.mul(0.34).add(up.mul(0.94)));
+    const radius = length(plane);
+    const spread = select(side, 0.17, 0.25).add(w.mul(select(side, 0.62, 0.7)));
+    const influence = smoothstep(spread.mul(0.2), spread, radius).oneMinus();
+    const fracture = w.mul(influence);
+    const uv = plane.div(spread.mul(2)).add(0.5);
+    const network = texture(crackTexture(), uv).r;
+    const border = smoothstep(0.42, 0.5, max(abs(uv.x.sub(0.5)), abs(uv.y.sub(0.5)))).oneMinus();
+    let veins = border.mul(smoothstep(0.04, 0.5, network));
+    // The laminated screen's second network, longer and finer, from a hard blow.
+    const inner = texture(crackTexture(), plane.mul(vec2(0.38, 0.44)).add(0.5)).r;
+    veins = max(veins, select(side, 0, smoothstep(0.05, 0.54, inner).mul(smoothstep(0.4, 0.93, w)).mul(0.85)));
+    const impact = smoothstep(0.03, 0.36, w).mul(influence);
+    const rim = abs(normalView.z).oneMinus();
+    const light = rim.mul(0.43).add(0.4);
+    let white = vec3(0.7, 0.85, 0.86).mul(light) as THREE.Node<'vec3'>;
+    let colour = base as unknown as THREE.Node<'vec3'>;
+    // Crazed glass: a grain of small cells, their joints white.
+    const craze = smoothstep(select(side, 0.17, 0.54), select(side, 0.66, 0.92), fracture);
+    const cells = mx_worley_noise_vec2(plane.mul(select(side, 64, 38)).add(0.63));
+    const joint = smoothstep(0.22, 0.04, cells.y.sub(cells.x));
+    const sparkle = mx_noise_float(vec3(plane.mul(select(side, 64, 38)), 3)).add(0.5).clamp(0, 1);
+    colour = mix(colour, vec3(0.07, 0.1, 0.11).add(white.mul(sparkle.mul(sparkle)).mul(0.57)), craze.mul(0.8));
+    veins = max(veins, joint.mul(craze).mul(0.9));
+    // Tempered fragments nearest the sill shake free first: dark cells where the glass is gone.
+    const loss = select(side, smoothstep(0.73, 0.97, fracture.add(mx_noise_float(vec3(plane.mul(30), 7)).mul(0.18))), 0);
+    colour = mix(colour, vec3(0.012, 0.017, 0.024), loss);
+    veins = veins.mul(loss.oneMinus());
+    white = white.mul(loss.oneMinus());
+    colour = mix(colour, vec3(0.02, 0.035, 0.047), veins.mul(0.2).mul(impact));
+    out.assign(mix(colour, white, veins.mul(impact).mul(0.95).min(0.91)));
+    });
+    return out;
+  })() as unknown as THREE.Node<'color'>;
+}
+
 /**
  * Material for a part of a Blender model: the colour from the vertex's material, the paint (with decals on the body)
  * and the seams in the paint colour. The tail lights glow with `tail`. `face` recolours one material, such as a rim's.
@@ -484,7 +626,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
  * off. The auxiliary light pod ('pod…') only if `pod`, the bought wing ('roofwing') only if `wing`. A part named '<part>@<trim>' is only on the cars whose body
  * says that `trim`, where it takes the place of the plain '<part>' if the model has one.
  */
-function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, pod: boolean, wing: boolean, dirt: Dirt, rims?: THREE.Color) {
+function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, pod: boolean, wing: boolean, dirt: Dirt, cracks: GlassCracks, rims?: THREE.Color) {
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
   const side = abs(p.x).greaterThan(0.7).and(p.y.lessThan(b.belt));
@@ -505,7 +647,7 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
     return [color(mix(mix(filmed, dirt.color.mul(dirt.dark.mul(-0.25).add(1)), specks), dirt.color.mul(dirt.dark.mul(-0.15).add(1)), blotches)), soiled.mul(2).add(blotches).add(specks)];
   };
   const [panelDirt, thick] = muddy(panelMaterial.colorNode as THREE.Node<'color'>, p);
-  panelMaterial.colorNode = panelDirt;
+  panelMaterial.colorNode = cracked(panelDirt, p, cracks);
   // Even the thin film takes most of the gloss.
   panelMaterial.coat = panelMaterial.coat.mul(thick.oneMinus().max(0));
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
@@ -535,6 +677,7 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
       // Decals and dents are computed in car coordinates, so the panels have their origin at the car's.
       if (part.at.some((c) => c !== 0)) throw new Error(`${part.name}: the panel's origin must be at the car's origin`);
       addLens(g, data, ['tail'], -1); // a brake light in the body, such as one under the wing
+      labelPanes(g, data.materials.indexOf('glass'));
       const panel = new DeformablePart(g, panelMaterial, PANEL_SIDE);
       if (name !== 'body') panel.mesh.add(shutLines(g, paint));
       panels.push(panel);
@@ -1022,6 +1165,11 @@ export class CarMesh {
   private flameTime = 0;
   private flameSize = 0;
   private lastUpdate = 0;
+  /** The windows' cracks (cracked) and the damage each has shown so far, to place a window's crack centre when it first cracks. */
+  private cracks: GlassCracks = [0, 1, 2, 3].map(() => uniform(new THREE.Vector4()));
+  private glassSeen = [0, 0, 0, 0];
+  /** Where the car was last hit (not the ground), in car coordinates. */
+  private lastHit?: THREE.Vector3;
   private dirt: Dirt = { level: uniform(0), color: uniform(new THREE.Color()), dark: uniform(1) };
   /** The dirt gathered so far; `dirt.level` approaches 1 as it grows. */
   private dirtDepth = 0;
@@ -1041,7 +1189,7 @@ export class CarMesh {
     const data = MODELS[model.body];
     if (!data) throw new Error(`Car model ${model.body} is not fetched (loadCarModel)`);
     const decals = (this.decals = decalTexture(b, wheelZ, c, startNumber(car.params.name), model.sponsors?.() ?? [], model.livery?.()));
-    const built = buildModel(data, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tierOf(car.params.name) >= 2, !!car.params.roofWing, this.dirt, model.rims === undefined ? undefined : new THREE.Color(model.rims));
+    const built = buildModel(data, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tierOf(car.params.name) >= 2, !!car.params.roofWing, this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims));
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
@@ -1203,6 +1351,7 @@ export class CarMesh {
     if (events.length === 0) return;
     for (const e of events) {
       this.record(e);
+      if (e.kind === 'object') this.lastHit = e.local.clone();
       const amount = Math.min(MAX_HIT, e.impulse * DENT_PER_NS);
       const radius = e.kind === 'ground' ? 0.5 : 0.75;
       for (const part of this.parts) part.dent(e.local, e.normal, amount, radius);
@@ -1433,6 +1582,50 @@ export class CarMesh {
     this.dirt.level.value = 1 - Math.exp(-this.dirtDepth);
   }
 
+  /**
+   * Shows Car.glass in the windows' cracks. A window's crack centre is the glass point nearest the last hit when it first
+   * cracks, and stays there until it is repaired. shortcut: one centre a window; a second hit elsewhere widens the first's web.
+   */
+  private showGlass() {
+    this.car.glass.forEach((damage, i) => {
+      const seen = this.glassSeen[i]!;
+      const uniformValue = this.cracks[i]!.value;
+      if (damage > 0 && seen === 0) {
+        const centre = this.nearestGlass(i + 1, this.lastHit);
+        if (centre) uniformValue.set(centre.x, centre.y, centre.z, 0);
+      }
+      uniformValue.w = damage;
+      this.glassSeen[i] = damage;
+    });
+  }
+
+  /** The glass vertex of window `pane` (1–4) in the undented body nearest `to`, or the window's middle without a hit. */
+  private nearestGlass(pane: number, to?: THREE.Vector3): THREE.Vector3 | null {
+    let best: THREE.Vector3 | null = null;
+    let bestD = Infinity;
+    const sum = new THREE.Vector3();
+    let count = 0;
+    const v = new THREE.Vector3();
+    for (const part of this.parts) {
+      const g = part.mesh.geometry;
+      const labels = g.getAttribute('pane');
+      const rest = g.getAttribute('rest');
+      if (!labels) continue;
+      for (let i = 0; i < labels.count; i++) {
+        if (labels.getX(i) !== pane) continue;
+        v.fromBufferAttribute(rest, i);
+        sum.add(v);
+        count++;
+        const dist = to ? v.distanceToSquared(to) : 0;
+        if (dist < bestD) {
+          bestD = dist;
+          best = (best ?? new THREE.Vector3()).copy(v);
+        }
+      }
+    }
+    return to || !count ? best : best?.copy(sum.divideScalar(count)) ?? null;
+  }
+
   update() {
     const car = this.car;
     const now = performance.now();
@@ -1456,6 +1649,7 @@ export class CarMesh {
         this.flameLight.position.set(tip.x, tip.y, detail.loose ? rearAxle : tip.z - length / 2);
       }
     }
+    this.showGlass();
     this.gatherDirt(dt);
     this.group.position.copy(car.pos);
     this.group.quaternion.copy(car.quat);

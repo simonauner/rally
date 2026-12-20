@@ -98,6 +98,7 @@ const show = async () => {
   if (dirtDepth) mesh.soil(+dirtDepth, dirtSurface as SurfaceId, dirtWet === 'wet');
   const events = hits.map(([x, y, z, dx, dy, dz, impulse]) => ({ local: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(dx, dy, dz).normalize(), impulse: impulse!, kind: 'object' as const }));
   mesh.applyDamage(events, leak === null);
+  for (const e of events) car.registerDamage(e.local, e.impulse, e.kind);
   sparks.emit(car, events.map(onTarmac));
   sparks.update(+(params.get('t') ?? 0));
   if (leak === 'lined') holder.traverse((part) => [(part as THREE.Mesh).material ?? []].flat().forEach((material) => (material.side = THREE.DoubleSide)));
@@ -120,7 +121,12 @@ decalsButton.onclick = () => {
   history.replaceState(null, '', `?${params}`.replace(/=(?=&|$)/g, '').replaceAll('%2C', ','));
   void show();
 };
-$('repair').onclick = () => mesh?.repair();
+$('repair').onclick = () => {
+  mesh?.repair();
+  car.glass = [0, 0, 0, 0];
+  car.lamps = [0, 0];
+  mesh?.setLamps(lamps, car.lamps, braking);
+};
 // Lights the brake lights until clicked again.
 $('brake').onclick = () => {
   braking = !braking;
@@ -146,6 +152,8 @@ canvas.addEventListener('pointerup', (e) => {
   const toLocal = car.quat.clone().invert();
   const events = [{ local: hit.point.sub(car.pos).applyQuaternion(toLocal), normal: ray.ray.direction.clone().applyQuaternion(toLocal), impulse: +force.value, kind: 'object' as const }];
   mesh.applyDamage(events);
+  for (const e of events) car.registerDamage(e.local, e.impulse, e.kind);
+  mesh.setLamps(lamps, car.lamps, braking);
   sparks.emit(car, events.map(onTarmac));
 });
 

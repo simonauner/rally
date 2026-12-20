@@ -757,6 +757,7 @@ async function main() {
     car.wheels.forEach((w) => (w.damage = 0));
     car.drivetrain.powerFactor = 1;
     car.lamps = [0, 0];
+    car.glass = [0, 0, 0, 0];
     carMesh.repair();
     car.wingLost = false;
   };
