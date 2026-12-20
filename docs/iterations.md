@@ -1,6 +1,6 @@
 # How the graphics have changed
 
-Twelve pictures of the same place, one per significant change in how the game looks. Each is the Sora 2.0 Turbo seen from
+Thirteen pictures of the same place, one per significant change in how the game looks. Each is the Sora 2.0 Turbo seen from
 behind and to the left, 1500 m into Grinsbol, by day with no rain. Only the game changes between them; the stage, the car,
 the weather, the camera and the window are the same. Dates are December 2026 unless stated.
 
@@ -90,6 +90,14 @@ A photographic look in place of the cel shading (see README): smooth light witho
 tone mapping, ambient occlusion, light shafts, temporal anti-aliasing, and trees as cards of needles with bark. It
 was a trial behind `?real` at this commit (add `&real` to the address there), and took the cel shading's place the same day.
 
+## 13. A photographed road, 20 Dec (`244732e`)
+
+![A photographed road](iterations/13-photographed-road.jpg)
+
+The road's grain comes from photographs instead of drawn stones: packed ground in the wheel tracks and stony ground on
+the strips between them and along the edges. The tracks are lit a quarter as deep, as shallow as a real gravel road's, and
+the scattered stones lie only along the edges.
+
 ## How the pictures were taken
 
 Each picture is a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
@@ -104,7 +112,7 @@ light picker (`?ljus` came on 19 Dec), so every picture shows the light the stag
 
 The parked-car mode (`?at`, `?cam`) was added on 5 Dec, so pictures 1–4 had it backported by hand, and nothing else was
 changed in those commits. Pictures 1–3 are from before `?etapp`, so the patch also skips their stage, car and tyre menus.
-Pictures 5–12 use the mode as it is.
+Pictures 5–13 use the mode as it is.
 
 To add a picture, check out the commit, run `npm run dev`, take the same address and add it here with its date, commit and
 what changed.
