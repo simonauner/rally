@@ -146,6 +146,62 @@ export class Lake {
 
 const cellKey = (i: number, j: number) => i * 1_000_003 + j;
 
+/** How far apart the points of a natural shore lie at most (m). */
+const SHORE_STEP = 6;
+/**
+ * How many times a shore is rounded off at most, so a corner of the map's straight stretches becomes a bend about 10 m
+ * across, and one round off per SHORE_ROUND_LENGTH m of shore, since each round off also draws a small pond in: a
+ * pond 60 m across loses a few metres of its radius, a lake a few hundred metres across hardly any.
+ */
+const SHORE_ROUNDING = 20;
+const SHORE_ROUND_LENGTH = 40;
+/** The shore's wiggle: [how long a swell is (m), how far it takes the shore in or out (m)], from the largest. */
+const SHORE_WIGGLE: [number, number][] = [[40, 2.4], [14, 1], [5, 0.3]];
+
+/** A smooth pseudo-random number in -1..1 that is the same at the same place. */
+function swell(x: number, z: number): number {
+  const lattice = (i: number, j: number) => {
+    const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
+    return (h - Math.floor(h)) * 2 - 1;
+  };
+  const [i, j] = [Math.floor(x), Math.floor(z)];
+  const [u, v] = [x - i, z - j].map((t) => t * t * (3 - 2 * t)) as [number, number];
+  const top = lattice(i, j) * (1 - u) + lattice(i + 1, j) * u;
+  const bottom = lattice(i, j + 1) * (1 - u) + lattice(i + 1, j + 1) * u;
+  return top * (1 - v) + bottom * v;
+}
+
+/**
+ * A map shoreline (closed: it ends where it starts) as a natural shore: the map's few straight stretches and sharp
+ * corners cut into points SHORE_STEP m apart, rounded off (each point drawn towards its neighbours' middle), and then
+ * given swells along its normal. A small island swells less, so it stays an island.
+ */
+export function naturalShore(ring: { x: number; z: number }[]): { x: number; z: number }[] {
+  if (ring.length < 4) return ring;
+  let pts: { x: number; z: number }[] = [];
+  for (let i = 0; i + 1 < ring.length; i++) {
+    const [a, b] = [ring[i]!, ring[i + 1]!];
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / SHORE_STEP));
+    for (let k = 0; k < n; k++) pts.push({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n });
+  }
+  const length = pts.reduce((sum, p, i) => sum + Math.hypot(pts[(i + 1) % pts.length]!.x - p.x, pts[(i + 1) % pts.length]!.z - p.z), 0);
+  const pull = () => {
+    pts = pts.map((p, i) => {
+      const [a, b] = [pts[(i + pts.length - 1) % pts.length]!, pts[(i + 1) % pts.length]!];
+      return { x: (a.x + 2 * p.x + b.x) / 4, z: (a.z + 2 * p.z + b.z) / 4 };
+    });
+  };
+  for (let k = Math.min(SHORE_ROUNDING, Math.round(length / SHORE_ROUND_LENGTH)); k > 0; k--) pull();
+  const wiggle = Math.min(1, length / 300);
+  const out = pts.map((p, i) => {
+    const [a, b] = [pts[(i + pts.length - 1) % pts.length]!, pts[(i + 1) % pts.length]!];
+    const along = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const off = SHORE_WIGGLE.reduce((sum, [wave, size]) => sum + swell(p.x / wave, p.z / wave) * size, 0) * wiggle;
+    return { x: p.x - ((b.z - a.z) / along) * off, z: p.z + ((b.x - a.x) / along) * off };
+  });
+  return [...out, out[0]!];
+}
+
 /**
  * The lakes near the roads of a stage's parts, those loaded by loadGround(), in the stage's frame: one copy of a lake
  * two parts share (the first's). Null for a stage whose ground has no lakes to give (an own stage's), which keeps the
@@ -157,7 +213,7 @@ export function lakesOf(parts: GroundPart[]): Lake[] | null {
   for (const part of parts)
     for (const l of (part.data ?? loadedGround.get(part.part))?.lakes ?? [])
       if (!out.some((o) => o.id === l.id))
-        out.push(new Lake(l.id, l.y + part.y, l.rings.map((r) => Array.from({ length: r.length / 2 }, (_, i) => ({ x: r[2 * i]! + part.x, z: r[2 * i + 1]! + part.z })))));
+        out.push(new Lake(l.id, l.y + part.y, l.rings.map((r) => naturalShore(Array.from({ length: r.length / 2 }, (_, i) => ({ x: r[2 * i]! + part.x, z: r[2 * i + 1]! + part.z }))))));
   return out;
 }
 

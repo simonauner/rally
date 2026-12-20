@@ -16,7 +16,7 @@ import { World } from '../src/physics/world';
 import { carSpecs, FlatWorld, score } from '../src/physics/specs';
 import { SURFACES, TYRE_SURFACES, type SurfaceId, type TyreType } from '../src/physics/surfaces';
 import { recordValid } from '../src/records';
-import { Lake } from '../src/physics/ground';
+import { Lake, naturalShore } from '../src/physics/ground';
 import { loadGround } from '../src/physics/loadGround';
 import { DT, idle, makeCar, run } from './sim';
 
@@ -49,6 +49,23 @@ function check(name: string, ok: boolean, detail: string) {
   const off = [[-1, 10], [50, 30], [101, 30], [50, 61]].every(([x, z]) => !lake.contains(x!, z!));
   const out = [lake.inside(5, 30, 50), lake.inside(30, 30, 50), lake.inside(50, 30, 50), lake.inside(50, 10, 50), lake.inside(-5, 30, 50), lake.inside(30, 30, 4)];
   check('map lake: water and island', on && off && out.join() === '5,10,0,10,0,4', `on ${on}, off ${off}, out from the shore ${out.join(', ')}`);
+}
+
+// A map lake's shoreline becomes a natural shore: its corner rounded, its stretches no longer straight, the lake as large.
+{
+  const square = [[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]].map(([x, z]) => ({ x: x!, z: z! }));
+  const shore = naturalShore(square);
+  const area = (r: { x: number; z: number }[]) => Math.abs(r.slice(1).reduce((sum, p, i) => sum + r[i]!.x * p.z - p.x * r[i]!.z, 0)) / 2;
+  const corner = Math.min(...shore.map((p) => Math.hypot(p.x, p.z)));
+  const middle = shore.filter((p) => p.z < 20 && p.x > 80 && p.x < 120).map((p) => p.z);
+  const step = Math.max(...shore.slice(1).map((p, i) => Math.hypot(p.x - shore[i]!.x, p.z - shore[i]!.z)));
+  const same = JSON.stringify(naturalShore(square)) === JSON.stringify(shore);
+  const closed = shore[0]!.x === shore.at(-1)!.x && shore[0]!.z === shore.at(-1)!.z;
+  check(
+    'natural shore: rounded, wavy, same size',
+    corner > 4 && Math.max(...middle) - Math.min(...middle) > 0.5 && Math.abs(area(shore) / area(square) - 1) < 0.04 && step < 7 && same && closed,
+    `corner ${corner.toFixed(1)} m in, straight stretch wanders ${(Math.max(...middle) - Math.min(...middle)).toFixed(1)} m, area ${((area(shore) / area(square)) * 100).toFixed(1)} %, longest step ${step.toFixed(1)} m`,
+  );
 }
 
 // 1. Standstill: correct load and weight distribution (the axles as in the model: 1.499 of 2.645 m on the front), no drift.
