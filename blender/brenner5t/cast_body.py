@@ -59,6 +59,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (CHUNKS, Source, banded, box, built, chained, collection, crossing, joined, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, skinned, solid, sunk, turned)
+import cast_lamp  # noqa: E402
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -331,13 +332,12 @@ MEASURED = {
                               (0.61, 0.048), (0.70, 0.049), (0.73, 0.051), (0.754, 0.052)]),
     'face_top': (FRONT_VIEW, [(-0.02, 0.227), (0.0, 0.227), (0.30, 0.227), (0.45, 0.227), (0.55, 0.225),
                               (0.65, 0.226), (0.72, 0.228), (0.76, 0.231)]),
-    # The grille's end beside the headlamp (a groove 2-6 mm deep), followed seen from the front, and the lines across
-    # the headlamp's lens, either side of the bar between the small inner headlamp and the large one and between that
-    # and the clear corner. PLACED off a photograph from straight ahead: the source has one line, halfway across.
+    # The grille's end beside the headlamp (a groove 2-6 mm deep), followed seen from the front, and the line across
+    # the headlamp's lens between it and the clear corner. PLACED off a photograph from straight ahead: the source has
+    # one line, halfway across. The two headlamps (the small round inner one and the large one) are in one housing
+    # under one glass, with no line between them.
     'grille_end': (FRONT_VIEW, [(0.3575, 0.03), (0.3575, 0.09), (0.3545, 0.13), (0.3585, 0.17), (0.3585, 0.21),
                                 (0.3585, 0.245)]),
-    'lamp_inner': (FRONT_VIEW, [(0.4845, 0.03), (0.4845, 0.14), (0.4845, 0.245)]),
-    'lamp_main': (FRONT_VIEW, [(0.4885, 0.03), (0.4885, 0.14), (0.4885, 0.245)]),
     'lamp_corner': (FRONT_VIEW, [(0.690, 0.03), (0.690, 0.14), (0.690, 0.245)]),
     # The front bumper's lower edge, a centimetre above the chin's own (lower, a point lies off it), to the
     # arch's lip; and its upper edge, the brink of its face under the lamps and the grille, round the corner to
@@ -600,10 +600,10 @@ made += panel(source, seams, 'blinker', 'amber', BUMPER_VIEW, ['~fog_amber'], pa
 made += panel(source, seams, 'body_grille', 'black', FRONT_VIEW,
               ['face_low', 'grille_end', '-face_top', [(0.0, 0.25), (0.0, 0.03)]], mirror=True, order=1, lowest=True,
               rolled=False, joins=False, limit=40)
-# The headlamps: one part, with the two headlamps, which are lit, a black bar 4 mm wide between them, and the clear
-# end of the lens outside them and round the corner to the wing, which is not.
-for colour, inner, outer, limit in (('lamp', 'grille_end', 'lamp_inner', 60), ('black', 'lamp_inner', 'lamp_main', 12),
-                                    ('lamp', 'lamp_main', 'lamp_corner', 80), ('reverse', 'lamp_corner', 'wing_front', 120)):
+# The headlamps: one part, with the one clear glass over the two headlamps (a small round one at the inner end, which
+# are lit; the game draws the glass as its cover, 'lens', over what is laid inside it, further down), and the clear
+# end of the glass outside them and round the corner to the wing, which is not lit.
+for colour, inner, outer, limit in (('lens', 'grille_end', 'lamp_corner', 140), ('reverse', 'lamp_corner', 'wing_front', 120)):
     made += panel(source, seams, 'headlight', colour, FRONT_VIEW, ['face_low', outer, '-face_top', '-' + inner],
                   pair=True, rolled=False, joins=False, limit=limit)
 # A skirt under the door, seen from the side: from the gap under the door down to the body's lower edge, between
@@ -1030,6 +1030,55 @@ for colour, radius, sides, start, end in (('chrome', 0.034, 10, -2.10, -2.37), (
     for x in (EXHAUST[0], EXHAUST[0] + 0.085):
         put('exhaust', colour, *rod(blender((x, EXHAUST[1], start))[0], blender((x, EXHAUST[1], end))[0], radius, sides))
 
+# What is inside the headlamp (blender/cast_lamp.py): one black housing under the glass, in it a small round lamp at the
+# inner end and a large rounded-box one beside it, each a reflector bowl that lights with the headlights and a shield on
+# its bulb, over a plate that glows a little too ('diffuser'), as on the Kvarn. The glass is measured as a plane fitted to the left lamp's points, its outline
+# is the edge of its faces; the rim stands just behind its farthest-back point. The right lamp is the left's mirror image.
+head = bpy.data.objects['headlight_L']
+glass = [tuple(p.vertices) for p in head.data.polygons if p.material_index == head.data.materials.find('lens')]
+head_points = np.array([head.matrix_world @ v.co for v in head.data.vertices])
+points = head_points[sorted({i for f in glass for i in f})]
+mid = points.mean(axis=0)
+aim = np.linalg.svd(points - mid)[2][2]
+aim = aim if aim[1] < 0 else -aim  # the way the glass faces, forwards (Blender's -y)
+behind = ((points - mid) @ aim).min() - 0.003
+line = head_points[cast_lamp.edge(glass)]
+mid = cast_lamp.middle(line, mid, aim, (0, 0, 1))
+shape = cast_lamp.outline(line, mid, aim, (0, 0, 1))
+width, height = np.ptp(shape, axis=0)
+right = np.cross((0, 0, 1), aim)
+right /= np.linalg.norm(right)  # outwards on the left lamp: the glass's inner end is its negative side
+round_r = 0.44 * height
+round_at = -width / 2 + round_r + 0.012
+big_from = round_at + round_r + 0.012
+big_half = ((width / 2 - 0.012 - big_from) / 2, 0.44 * height)
+big_at = (big_from + width / 2 - 0.012) / 2
+
+
+def reflector(at, half, power):
+    """A lamp's bowl and bulb shield, centred `at` metres along the glass from its middle, as on the Kvarn: the bowl's
+    rim band glows like the plate behind it, so that lit, the lamp is one lit rectangle."""
+    centre = mid + at * right
+    bulb = 0.3 * min(half)
+    return (cast_lamp.unit(centre, aim, (0, 0, 1), half,
+                           [(1.0, behind - 0.025, 'diffuser'), (0.93, behind - 0.027, 'lamp'), (0.5, behind - 0.060, 'lamp'),
+                            (0.0, behind - 0.066, 'lamp')], power=power),
+            cast_lamp.unit(centre, aim, (0, 0, 1), (bulb, bulb),
+                           [(1.0, behind - 0.052, 'chrome'), (0.78, behind - 0.058, 'lamp'), (0.0, behind - 0.058, 'lamp')]))
+
+
+innards = cast_lamp.together(
+    cast_lamp.unit(mid, aim, (0, 0, 1), None, [(1.0, behind, 'black'), (1.0, behind - 0.08, 'black'), (0.0, behind - 0.08, 'black')],
+                   outline=shape),
+    # The reflector plate the whole glass has, behind the bowls ('diffuser': chrome that glows when the lamp is lit).
+    cast_lamp.unit(mid, aim, (0, 0, 1), None,
+                   [(1.0, behind, 'black'), (0.96, behind, 'chrome'), (0.94, behind - 0.070, 'diffuser'),
+                    (0.0, behind - 0.072, 'diffuser')], outline=shape),
+    *reflector(round_at, (round_r, round_r), 2.0),
+    *reflector(big_at, big_half, 4.0),
+)
+put('headlight_L', None, *innards)
+put('headlight_R', None, innards[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in innards[1].items()})
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
                  [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
