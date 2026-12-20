@@ -347,6 +347,11 @@
       /* The car picker's heading: title, wallet, then the name with its price between the arrows. */
       #menu.side.hero .panel:has(:is(.car-cash, .car-title)) .items { flex-direction: column; align-items: flex-start; overflow: visible; mask-image: none; }
       #menu h1 .car-cash { display: block; margin: 4px 0 6px; }
+      /* The way back beside the page's title, clear of the car's name: the arrow after the name moves with the name's length,
+         and a click meant for it must not land on Back. */
+      #menu .title-row:has(.car-title) { position: relative; }
+      #menu .title-row:has(.car-title) small.rally { width: fit-content; anchor-name: --car-page; }
+      #menu .title-row:has(.car-title) > button { position: absolute; left: calc(anchor(--car-page right) + 16px); bottom: anchor(--car-page bottom); }
       #menu h1 .car-title > .chip { margin: 0 6px; padding: 1px 10px; font-size: var(--fs-m); line-height: 1.4; color: var(--on-pick); background: var(--pick); }
       #menu.side.hero .panel > .body:has(.car-specs) { max-width: min(460px, calc(36 * var(--uvw))); align-self: flex-end; }
       /* The specs card is out of the column, so the buttons keep the panel's bottom and the card grows down to the screen's edge before it scrolls.

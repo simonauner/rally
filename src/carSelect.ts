@@ -848,7 +848,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     room.show(m);
     render();
     // The Kör button follows the car you browsed to.
-    // The last choice, under Tillbaka (and Jämför).
+    // The last choice in the stack, under Jämför.
     const btn = [...document.querySelectorAll('#menu .items button')].at(-1);
     btn?.classList.toggle('locked', locked(m));
     if (btn?.firstElementChild) btn.firstElementChild.innerHTML = pickLabel(m) + (locked(m) ? LOCK_ICON : '');
@@ -887,16 +887,15 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       title: headingHtml(cars[current]!),
       subtitle: extraOf(cars, cars[current]!, opts.detail?.(cars[current]!)),
       side: true,
-      backWithItems: true,
       // Over the car, seen as in the class pictures (showroom's POSE).
       hero: true,
       stepper: cars.length > 1 ? { label: t('byter bil', 'changes car'), step } : undefined,
       body: bodyHtml(cars[current]!),
-      // Stacked, Tillbaka on top: ← → are for browsing the cars. Köp, last, is where it opens.
+      // Stacked: ← → are for browsing the cars. Köp, the last in the stack, is where it opens; Tillbaka is up beside the heading.
       items: [
-        backItem('back'),
         ...(others().length ? [{ label: t('Jämför', 'Compare'), value: 'compare' as const }] : []),
         { label: pickLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => locked(cars[current]!) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
+        backItem('back'),
       ],
       initial: 'pick',
       cancel: 'back',
