@@ -674,7 +674,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       roomMirror.offset.value = room.mirror.offset;
       roomMirror.strength.value = room.mirror.strength ?? 1;
     }
-    mirrorSurroundings(renderer, scene, sun, mirrorAt.copy(center).setY(center.y + 0.6), holder);
+    // A room with a mirror of its own replaces the cube in what the paint mirrors (mirroredRoundCar), so it is not drawn there.
+    if (!room?.mirror) mirrorSurroundings(renderer, scene, sun, mirrorAt.copy(center).setY(center.y + 0.6), holder);
     pipeline.render();
   });
 
