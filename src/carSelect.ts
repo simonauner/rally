@@ -310,7 +310,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     // Close to the car inside a room, so a wide angle, wider still on a screen too narrow for the car.
     camera.fov = posed ? poseFov : inside ? (w < h ? 80 : 58) : baseFov;
     if (posed) {
-      if (picker) camera.setViewOffset(w, h, w * 0.2, 0, w, h);
+      // The car sits a tenth of the height higher, clear of the vignette at the bottom.
+      if (picker) camera.setViewOffset(w, h, w * 0.2, h * 0.1, w, h);
       else camera.clearViewOffset();
       camera.updateProjectionMatrix();
     } else camera.setViewOffset(w, h, bottom.matches ? 0 : w * 0.19, bottom.matches ? h * 0.17 : 0, w, h);
