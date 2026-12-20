@@ -20,6 +20,8 @@ import { carLevel, LEVEL_KM, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL,
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 import { hasLogo } from '../src/render/logos';
 import { stepAuto } from '../src/resolution';
+import * as THREE from 'three/webgpu';
+import { TILE, tiled, tileCuller } from '../src/render/tiles';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail: string) {
@@ -800,6 +802,64 @@ const CAR = 'Kvarn 240 GL';
   const floor = { scale: 1, ceiling: 1, calm: 0, tried: false };
   for (let i = 0; i < 20; i++) stepAuto(floor, true, false);
   check('auto resolution: never under a quarter', floor.scale === 0.25, `${floor.scale}`);
+}
+
+// The stage's instanced trees are split into tiles that are hidden beyond the fog: nothing may be lost or moved in the split.
+{
+  const at: [number, number][] = [[10, 10], [TILE - 10, 10], [TILE + 10, 10], [-10, -10], [-TILE - 30, 3 * TILE - 5], [10.5, 12], [TILE * 2 + 1, -TILE * 2 - 1], [410, 10]];
+  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), at.length);
+  const matrix = new THREE.Matrix4();
+  at.forEach(([x, z], i) => {
+    inst.setMatrixAt(i, matrix.compose(new THREE.Vector3(x, i, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), i * 0.3), new THREE.Vector3(1 + i, 1 + i, 1 + i)));
+    inst.setColorAt(i, new THREE.Color(i / 10, 1 - i / 10, 0.5));
+  });
+  const meshes = tiled(inst);
+  const sources = meshes.flatMap((m) => m.userData.source as number[]).sort((a, b) => a - b);
+  check('tiles: every instance lands in exactly one tile', sources.join() === at.map((_, i) => i).join() && meshes.reduce((n, m) => n + m.count, 0) === at.length, `${meshes.length} tiles, ids ${sources.join()}`);
+  check('tiles: the tiles are the squares the instances stand in', meshes.length === new Set(at.map(([x, z]) => `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`)).size, `${meshes.length} tiles`);
+  const other = new THREE.Matrix4();
+  const want = new THREE.Color();
+  const got = new THREE.Color();
+  let wrong = '';
+  for (const m of meshes) {
+    const ids = m.userData.source as number[];
+    const square = (i: number) => `${Math.floor(at[i]![0] / TILE)},${Math.floor(at[i]![1] / TILE)}`;
+    ids.forEach((id, n) => {
+      m.getMatrixAt(n, matrix);
+      inst.getMatrixAt(id, other);
+      inst.getColorAt(id, want);
+      m.getColorAt(n, got);
+      if (!matrix.equals(other)) wrong ||= `instance ${id} moved`;
+      if (!got.equals(want)) wrong ||= `instance ${id} changed colour`;
+      if (square(id) !== square(ids[0]!)) wrong ||= `instance ${id} in another tile's square`;
+      const centre = new THREE.Vector3().setFromMatrixPosition(other);
+      if (m.boundingSphere!.center.distanceTo(centre) > m.boundingSphere!.radius) wrong ||= `instance ${id} outside its tile's sphere`;
+    });
+    if (m.name !== 'tile') wrong ||= 'a tile is not named tile';
+  }
+  check('tiles: matrices and colours kept, each instance inside its tile', !wrong, wrong || 'all kept');
+
+  // The culler hides a tile that lies wholly beyond the fog and shows it again when the eye comes near.
+  const group = new THREE.Group();
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  ground.position.set(5000, 0, 5000);
+  group.add(ground, ...meshes);
+  const cull = tileCuller(group);
+  const visibleAt = (x: number, z: number, far: number) => (cull(new THREE.Vector3(x, 0, z), far), meshes.filter((m) => m.visible).length);
+  const near = (x: number, z: number, far: number) => meshes.filter((m) => m.boundingSphere!.center.distanceTo(new THREE.Vector3(x, 0, z)) - m.boundingSphere!.radius < far).length;
+  check('tiles: nothing is hidden with the fog reaching everywhere', visibleAt(0, 0, 1e6) === meshes.length, `${meshes.length} of ${meshes.length}`);
+  check('tiles: a far tile is hidden and an unnamed mesh never is', visibleAt(0, 0, 100) < meshes.length && visibleAt(0, 0, 100) === near(0, 0, 100) && ground.visible, `${visibleAt(0, 0, 100)} of ${meshes.length} in view`);
+  const back = meshes.find((m) => (m.userData.source as number[]).includes(7))!;
+  cull(new THREE.Vector3(0, 0, 0), 100);
+  const hidden = !back.visible;
+  cull(new THREE.Vector3(400, 0, 0), 100);
+  check('tiles: a hidden tile comes back when the eye nears it', hidden && back.visible, `hidden ${hidden}, back ${back.visible}`);
+  // A tile whose middle is beyond the fog but whose edge is not stays: the sphere's radius counts.
+  const wide = meshes.find((m) => (m.userData.source as number[]).includes(0))!;
+  const eye = new THREE.Vector3(-300, 0, 0);
+  const middle = wide.boundingSphere!.center.distanceTo(eye);
+  cull(eye, middle - 10);
+  check('tiles: a tile reaching into the fog stays drawn', wide.visible && middle - wide.boundingSphere!.radius < middle - 10, `middle ${middle.toFixed(0)} m, radius ${wide.boundingSphere!.radius.toFixed(0)} m`);
 }
 
 if (failures) {
