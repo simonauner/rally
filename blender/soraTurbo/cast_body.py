@@ -53,6 +53,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, sheet, skinned, solid, sunk, turned)
+from cast_lamp import outline, together, unit  # noqa: E402
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -415,19 +416,21 @@ MEASURED = {
     # The headlamp's lens all round, the change from lens to paint in the source's colours: along its lower edge,
     # up its outer end on the flank, back along its upper edge under the wing and the bonnet, and down its inner end
     # beside the grille. In two halves, as the source's lens is: the headlamp, and a clear corner lamp outside the line
-    # down the lens at 0.703. The corner lamp's outer end is within half a centimetre.
+    # down the lens, which is no upright line: it leans outwards towards its top, from 0.698 at the lower edge to 0.733 at the
+    # upper (the source's texture, seen from six sides; the line had stood upright at 0.703). The corner lamp's outer end is
+    # within half a centimetre.
     'lamp_main': (FRONT_VIEW, [(0.3637, 0.0837), (0.4037, 0.0832), (0.4429, 0.0853), (0.5021, 0.0845),
-                               (0.5615, 0.0855), (0.6208, 0.0858), (0.6802, 0.0858), (0.703, 0.0858), (0.703, 0.2005),
+                               (0.5615, 0.0855), (0.6208, 0.0858), (0.6802, 0.0858), (0.698, 0.0858), (0.733, 0.2005),
                                (0.68, 0.2005), (0.66, 0.1997), (0.64, 0.1988), (0.6195, 0.1979), (0.5992, 0.197),
                                (0.579, 0.1956), (0.5588, 0.1938), (0.5387, 0.1919), (0.5187, 0.1904),
                                (0.4987, 0.1884), (0.4788, 0.1863), (0.459, 0.183), (0.4391, 0.1796), (0.4193, 0.1759),
                                (0.402, 0.176), (0.3937, 0.1583), (0.3821, 0.1409), (0.3743, 0.1217), (0.3683, 0.102),
                                (0.3637, 0.0837)], True),
-    'lamp_corner': (FRONT_VIEW, [(0.703, 0.0858), (0.74, 0.0868), (0.78, 0.0861), (0.82, 0.0856), (0.845, 0.0865),
+    'lamp_corner': (FRONT_VIEW, [(0.698, 0.0858), (0.74, 0.0868), (0.78, 0.0861), (0.82, 0.0856), (0.845, 0.0865),
                                  (0.86, 0.093), (0.868, 0.105), (0.873, 0.12), (0.875, 0.14), (0.875, 0.16),
                                  (0.872, 0.175), (0.864, 0.186), (0.8544, 0.1885), (0.8373, 0.1933), (0.8187, 0.1962),
-                                 (0.7989, 0.1973), (0.7792, 0.1986), (0.7595, 0.2003), (0.7397, 0.1994),
-                                 (0.72, 0.2005), (0.703, 0.2005), (0.703, 0.0858)], True),
+                                 (0.7989, 0.1973), (0.7792, 0.1986), (0.7595, 0.2003), (0.733, 0.2005),
+                                 (0.698, 0.0858)], True),
     # The bonnet's nose, which has the grille in it: the opening for the grille's mesh, from the middle of its upper
     # edge out and down its slanted end to the bumper (the mesh has no bar under it), and the nose's end against the
     # lamp. Read off the source's colours and sections. The nose's upper edge is the bonnet's front edge, on the crest.
@@ -713,9 +716,10 @@ made += panel(Even(source), seams, 'body_bonnet', 'paint', FRONT_VIEW,
 made += panel(source, seams, 'body_grille', 'black', FRONT_VIEW,
               ['bumper_brow', '-grille_mesh', [(0.0, 0.18), (0.0, 0.075)]], mirror=True, order=1,
               lowest=True, rolled=False, joins=False, limit=60)
-# The headlamps: each lens as the source has it, round the corner. One part in two colours: the headlamp, which is
-# lit, and the clear corner lamp outside it, which is not.
-for colour, lens, limit in (('lamp', 'lamp_main', 100), ('reverse', 'lamp_corner', 60)):
+# The headlamps: each lens as the source has it, round the corner. One part in two colours: the headlamp's lens,
+# which the game draws clear over what is laid inside it below ('lens'), and the corner lamp outside it, clear in the
+# same way.
+for colour, lens, limit in (('lens', 'lamp_main', 100), ('lens', 'lamp_corner', 60)):
     made += panel(source, seams, 'headlight', colour, FRONT_VIEW, [lens], pair=True, rolled=False, joins=False,
                   limit=limit)
 # The indicators in the front bumper: an even amber face with black sides down into its hole.
@@ -890,6 +894,56 @@ panel(bare, seams, 'wing', 'paint', 'top',
 points, faces, edges = laid(rested([bpy.data.objects['wing']]), 'rear', [(0.0, 0.518), (0.155, 0.518)], (-0.008, 0.008), 0.002)
 put('wing', 'tail', points, faces, edges)
 put('wing', 'tail', points * [-1, 1, 1], [f[::-1] for f in faces], edges)
+# What is inside the headlamp (blender/cast_lamp.py), as in the user's photos of the car (2026-12-20): one wide
+# reflector behind the clear lens, a round shield on its bulb a little out of the middle, and a black housing round
+# it all. The left lamp's lens is measured as a plane fitted to its points (centre, normal, and the way along it,
+# outwards), 337 mm along it and 123 mm across; the unit's rim stands 12 mm behind that plane, where the lens's rear
+# edge is. The right lamp is the left's mirror image. 'lamp' is what is lit with the headlights.
+LAMP_AT = np.array([0.5318, -1.8251, 0.141])
+LAMP_AIM = np.array([0.318, -0.912, 0.259])
+LAMP_ALONG = np.array([0.934, 0.348, 0.083])
+LAMP_MIDDLE = LAMP_AT - 0.0135 * LAMP_ALONG  # the middle of the lens's extent along it, which is not its points' mean
+LAMP_HALF = (0.1685, 0.0615)
+# The lens's own outline (the seam it is cast along), which is no oval: a flat lower edge, an upper one that slopes up
+# towards the divider, a straight outer end against the corner lamp and a slanted inner end with a rounded top corner.
+LAMP_OUTLINE = outline(seams['lamp_main'], LAMP_MIDDLE, LAMP_AIM, (0, 0, 1))
+# The corner lamp's own housing, in the same way. Its lens is the main lens's plane carried on and then curving away, so a
+# plane is fitted to the lens's own points (the part of the left headlamp's mesh outside the divider), and the housing
+# is built on it: its rim and wall behind the lens's farthest-back point, so that nothing of it stands out of the
+# bodywork. A chrome bowl, and an amber bulb in the middle of it.
+head = bpy.data.objects['headlight_L']
+lens_points = np.array([head.matrix_world @ v.co for v in head.data.vertices])
+lens_points = lens_points[(lens_points - LAMP_AT) @ LAMP_ALONG > 0.16]
+CORNER_MID = lens_points.mean(axis=0)
+CORNER_AIM = np.linalg.svd(lens_points - CORNER_MID)[2][2]
+CORNER_AIM = CORNER_AIM if CORNER_AIM @ LAMP_AIM > 0 else -CORNER_AIM
+CORNER_OUTLINE = outline(seams['lamp_corner'], CORNER_MID, CORNER_AIM, (0, 0, 1))
+corner_depth = (lens_points - CORNER_MID) @ CORNER_AIM
+back = corner_depth.min() - 0.003
+corner = together(
+    unit(CORNER_MID, CORNER_AIM, (0, 0, 1), None, [(1.0, back, 'black'), (1.0, back - 0.04, 'black'), (0.0, back - 0.04, 'black')],
+         outline=CORNER_OUTLINE),
+    unit(CORNER_MID, CORNER_AIM, (0, 0, 1), None,
+         [(1.0, back, 'black'), (0.93, back, 'chrome'), (0.88, back - 0.006, 'chrome'), (0.45, back - 0.026, 'chrome'),
+          (0.0, back - 0.03, 'chrome')], outline=CORNER_OUTLINE),
+    unit(CORNER_MID, CORNER_AIM, (0, 0, 1), (0.012, 0.012),
+         [(1.0, back - 0.026, 'amber'), (0.6, back - 0.018, 'amber'), (0.0, back - 0.014, 'amber')]),
+)
+lamp = together(
+    # The housing: a wall back from the lens's rim and a floor. It is black, and the reflector stands in it.
+    unit(LAMP_MIDDLE, LAMP_AIM, (0, 0, 1), LAMP_HALF, [(1.0, -0.012, 'black'), (1.0, -0.075, 'black'), (0.0, -0.075, 'black')],
+         outline=LAMP_OUTLINE),
+    # The bezel: a black lip, the chrome ring, a step down to a shadow line, and then the reflector's bowl, lit.
+    unit(LAMP_MIDDLE, LAMP_AIM, (0, 0, 1), LAMP_HALF,
+         [(1.0, -0.012, 'black'), (0.96, -0.012, 'chrome'), (0.91, -0.012, 'dark'), (0.89, -0.022, 'lamp'),
+          (0.5, -0.052, 'lamp'), (0.0, -0.058, 'lamp')], outline=LAMP_OUTLINE),
+    # The bulb's shield: a chrome rim and a black disc.
+    unit(LAMP_MIDDLE + 0.0275 * LAMP_ALONG, LAMP_AIM, (0, 0, 1), (0.019, 0.019),
+         [(1.0, -0.034, 'chrome'), (0.78, -0.04, 'lamp'), (0.0, -0.04, 'lamp')]),
+)
+lamp = together(lamp, corner)
+put('headlight_L', None, *lamp)
+put('headlight_R', None, lamp[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in lamp[1].items()})
 # The boot lid's top under the spoiler, which shows when the wing has come off: straight from where the lid ends
 # under the spoiler's nose back to where its rear face starts under the lip.
 front, back = (seams[n][np.argsort(seams[n][:, 0])] for n in ('slab_under', 'lid_fold'))
