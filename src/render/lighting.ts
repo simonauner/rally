@@ -199,11 +199,33 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
 export function sunwardSky(scene: THREE.Scene) {
   // The sky is drawn on a sphere round the origin, whatever the camera's place.
   scene.backgroundNode = cloudySky(positionLocal.normalize());
-  const reach = (end: 'near' | 'far') => uniform(1).setGroup(renderGroup).onRenderUpdate(({ scene: s }) => (s?.fog as THREE.Fog | null | undefined)?.[end]);
-  const ranged = rangeFogFactor(reach('near'), reach('far'));
+  const amount = fogAmount();
+  // Fog dims what it hides before it hides it (extinction runs ahead of in-scattering), so a dark tree half way into it is
+  // darker than the fog, not frosted; at 0 and 1 the colour is the sky's, so the horizon has no seam.
+  const dimmed = amount.mul(amount.oneMinus()).mul(MID_DIM * 4).oneMinus();
+  scene.fogNode = fog(skyAt(positionWorld.sub(cameraPosition).normalize()).mul(dimmed), amount);
+}
+
+const fogReach = (end: 'near' | 'far') => uniform(1).setGroup(renderGroup).onRenderUpdate(({ scene: s }) => (s?.fog as THREE.Fog | null | undefined)?.[end]);
+const [fogNear, fogFar] = [fogReach('near'), fogReach('far')];
+/** From the weather (applyWeather): how thick the fog is per metre in the open, or 0 for the preset's fog from `near` to `far`. */
+export const mistDensity = uniform(0).setGroup(renderGroup);
+/** 1 = thins out evenly, 2 = clear close up and closing in fast (as real fog does). */
+export const mistPower = uniform(1).setGroup(renderGroup);
+/** How much thicker the mist is among trees: 1 + this × `canopy`. */
+const FOREST_MIST = 0.2;
+/** How much darker than the sky the fog's colour is half way in, 0–1. */
+const MID_DIM = 0.3;
+
+/** How much of the picture here is fog, 0–1: by the distance to it, and thicker where the layered fog lies. */
+export function fogAmount(): THREE.Node<'float'> {
+  const dist = positionWorld.distance(cameraPosition);
   // The air also hazes what is near a little, more with every metre, as far as the fog reaches.
-  const hazed = max(ranged, positionWorld.distance(cameraPosition).div(reach('far')).mul(-0.8).exp().oneMinus());
-  scene.fogNode = fog(skyAt(positionWorld.sub(cameraPosition).normalize()), max(hazed, layeredFog()));
+  const hazed = max(rangeFogFactor(fogNear, fogFar), dist.div(fogFar).mul(-0.8).exp().oneMinus());
+  // Mist thins out exponentially and lies thicker among trees, and its last stretch before `far` closes in on the fog's colour, so nothing is cut off sharply where the tiles end.
+  const air = dist.mul(mistDensity.mul(canopy.mul(FOREST_MIST).add(1))).pow(mistPower).negate().exp().oneMinus();
+  const misted = air.add(smoothstep(0.64, 1, dist.div(fogFar)).mul(air.oneMinus()));
+  return max(select(mistDensity.greaterThan(0), misted, hazed), layeredFog());
 }
 
 /** How much a surface mirrors (Schlick): `f0` looking straight at it, nearly everything along it. */

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { abs, cameraProjectionMatrix, cos, cross, floor, Fn, fract, instancedBufferAttribute, length, materialColor, max, mix, normalize, positionGeometry, screenSize, sin, smoothstep, uniform, varying, vec3, vec4 } from 'three/tsl';
 import type { FogLayer, Weather } from '../physics/weather';
 import { lite } from '../quality';
-import { cloudiness, fogLayerFar, fogLayerNear, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, sunwardAmount } from './lighting';
+import { cloudiness, fogLayerFar, mistDensity, mistPower, fogLayerNear, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, sunwardAmount } from './lighting';
 import { ownStreak } from './realLook';
 import { sunDisc, sunStrength } from './sunRays';
 
@@ -12,13 +12,13 @@ import { sunDisc, sunStrength } from './sunRays';
  * colour cast and saturation the whole picture gets on top of the light's: rain is cold and green-grey, fog washed out;
  * `rays` = how much of the sun shines through (mist scatters it, cloud hides it); `dim` = how much darker the grey sky and fog are.
  */
-const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: number; hemi: number; grade: [number, number, number, number]; rays: number; dim?: number }> = {
+const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: number; hemi: number; grade: [number, number, number, number]; rays: number; dim?: number; mist?: [number, number] }> = {
   clear: { fog: null, grey: 0, sun: 1, hemi: 1, grade: [1, 1, 1, 1], rays: 1 },
   // Seen across the snow, the sky is white and all the light comes from it.
   overcast: { fog: [35, 320], grey: 0.85, sun: 0.18, hemi: 2.4, grade: [1.02, 1, 0.97, 0.8], rays: 0 },
   // Dark under the clouds against a pale sky, the colours drained, as on a wet forest stage.
-  rain: { fog: [40, 320], grey: 0.7, sun: 0.15, hemi: 0.8, grade: [0.93, 1, 0.98, 0.6], rays: 0, dim: 0.85 },
-  fog: { fog: [6, 75], grey: 0.85, sun: 0.15, hemi: 1.35, grade: [0.98, 1, 1.02, 0.75], rays: 0.5 },
+  rain: { fog: [40, 320], grey: 0.7, sun: 0.15, hemi: 0.8, grade: [0.93, 1, 0.98, 0.6], rays: 0, dim: 0.85, mist: [0.6, 1] },
+  fog: { fog: [6, 80], grey: 0.8, sun: 0.15, hemi: 1.4, grade: [0.96, 1.03, 0.95, 1.6], rays: 0, dim: 0.58, mist: [2.8, 1.6] },
   snowfall: { fog: [20, 150], grey: 0.7, sun: 0.15, hemi: 1.35, grade: [0.95, 0.98, 1.05, 0.8], rays: 0 },
   thaw: { fog: [40, 250], grey: 0.6, sun: 0.2, hemi: 1.4, grade: [0.95, 0.98, 1.02, 0.75], rays: 0 },
 };
@@ -57,6 +57,7 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
   // At night the sun is off but for a trace of moonlight.
   sunlit.value = sun.intensity < 0.1 ? 0 : look.sun;
   cloudiness.value = look.fog ? look.grey : 0;
+  mistDensity.value = 0;
   if (!look.fog) return;
   const sky = (scene.background as THREE.Color).clone();
   // Same lightness, less colour: an overcast day turns grey and an overcast night stays dark.
@@ -67,6 +68,11 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
   const fog = scene.fog as THREE.Fog;
   const [near, far] = weather === 'fog' && layer ? LIFTED : look.fog;
   scene.fog = new THREE.Fog(sky, Math.min(fog.near, near), Math.min(fog.far, far));
+  // `look.mist` = [how many e-folds of fog there are out to `far` in the open (2.3 = 90 % fog), the curve's power].
+  if (look.mist) {
+    mistPower.value = look.mist[1];
+    mistDensity.value = look.mist[0] ** (1 / look.mist[1]) / (scene.fog as THREE.Fog).far;
+  }
   // The snow on the ground lights what faces down nearly as white as the sky does from above.
   if (weather === 'overcast') hemi.groundColor.setHex(SNOWLIGHT);
   sun.intensity *= look.sun;
