@@ -160,13 +160,14 @@
       .toast .close svg { width: 18px; height: 18px; }
       .toast .act { justify-self: start; padding: 4px 16px; font-weight: 800; color: var(--on-pick); background: var(--pick); transform: var(--skew); }
       @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } }
-      #garage-lights { position: fixed; left: 12px; top: 12px; z-index: 2001; display: flex; gap: 2px; padding: 4px; border-radius: 22px; background: #000000d9; }
+      /* Slanted segments, as the on/off switches of the settings. */
+      #garage-lights { position: fixed; left: 12px; top: 12px; z-index: 2001; display: flex; gap: 2px; }
       /* The comparison's panels cover the car and reach under the buttons; a stage's card and the tyres before it (tyreMenu.ts) are about the stage, not the room behind them. */
       /* Out of a full-screen page's title, at the top right. */
       body:has(#menu.hero) #garage-lights { left: auto; right: 12px; }
       body:has(#menu.pair) #garage-lights, body:has(#menu .stagemap) #garage-lights, body.tyres #garage-lights { display: none; }
-      #garage-lights button { padding: 8px 14px; color: var(--text); font: inherit; font-weight: 700; border: none; border-radius: 18px; background: none; cursor: pointer; }
-      #garage-lights button[aria-checked='true'] { color: #000; background: var(--pick); }
+      #garage-lights button { padding: 8px 14px; color: var(--text); font: inherit; font-weight: 700; border: none; background: var(--card); transform: var(--skew); cursor: pointer; }
+      #garage-lights button[aria-checked='true'] { color: var(--on-pick); background: var(--pick); }
       /* The HUD boxes are empty until the game starts; otherwise empty white boxes show over the menu scene. */
       :is(#help, #damage):empty { display: none; }
       /* Menus: no panel behind them. The heading floats as white text with a black outline (like the clock and the notes);
@@ -704,6 +705,8 @@
       #menu .seg { display: inline-flex; gap: 2px; }
       #menu .seg b, #menu .cyc { display: inline-block; padding: 1px 9px; font-weight: 700; background: #ffffff1f; transform: var(--skew); }
       #menu .seg b.on { color: var(--on-pick); background: var(--pick); }
+      /* A setting that does nothing while another is off (menu sounds with the sound off). */
+      #menu button:has(.seg.mute) > * { opacity: 0.45; }
       #menu button.selected .seg b, #menu button.selected .cyc { background: #0000001f; }
       #menu button.selected .seg b.on { color: var(--pick); background: #111; }
       #menu .cyc { display: inline-flex; align-items: baseline; gap: 8px; padding-inline: 4px; white-space: nowrap; }

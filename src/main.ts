@@ -29,7 +29,7 @@ import { loadGround } from './physics/loadGround';
 import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
 import { pickStage, showStagePage, stagePreviewHtml, stageTitle, unlockedStageCount, WREATH } from './stageMenu';
 import { showToast } from './toast';
-import { stageImage } from './images';
+import { carImage, stageImage } from './images';
 import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
 import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly';
 import { weekOf } from './account/protocol';
@@ -503,7 +503,8 @@ async function main() {
   const room = sessionStorage.getItem(ROOM_PICTURE);
   sessionStorage.removeItem(ROOM_PICTURE);
   const loading = choice === 'test'
-    ? showLoading(`${t('Laddar', 'Loading')}: ${tn(stageDef.name)}`)
+    // The test track has no picture of its own: the car's.
+    ? showLoading(`${t('Laddar', 'Loading')}: ${tn(stageDef.name)}`, '', '', carImage(model.make().name))
     : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather), '', (champ && room) || stageImage(stageDef.name));
   let hideLoading: (() => void) | null = loading.hide;
   // The bar: the road to 5 %, the landscape (the bulk) to 80 %, then the car, the ghost and the graphics.

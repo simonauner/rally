@@ -205,13 +205,15 @@ export async function showSettings(mainMenu: boolean) {
   let dir: -1 | 0 | 1 = 0;
   const step = (d: -1 | 1) => (dir = d);
   // On and off as two segments, off on the left as ← sets it; a value with more steps between ‹ and ›.
-  const onOff = (on: boolean) => `<span class="seg"><b data-step="-1"${on ? '' : ' class="on"'}>${t('av', 'off')}</b><b data-step="1"${on ? ' class="on"' : ''}>${t('på', 'on')}</b></span>`;
-  const cycle = (label: string) => `<span class="cyc"><i data-step="-1">‹</i>${label}<i data-step="1">›</i></span>`;
+  // A screen reader reads the segment that is on only. `mute` dims a setting that does nothing while another is off.
+  const onOff = (on: boolean, mute = false) =>
+    `<span class="seg${mute ? ' mute' : ''}"><b data-step="-1"${on ? ' aria-hidden="true"' : ' class="on"'}>${t('av', 'off')}</b><b data-step="1"${on ? ' class="on"' : ' aria-hidden="true"'}>${t('på', 'on')}</b></span>`;
+  const cycle = (label: string) => `<span class="cyc"><i data-step="-1" aria-hidden="true">‹</i>${label}<i data-step="1" aria-hidden="true">›</i></span>`;
   const flip = (on: boolean) => (dir === 0 ? !on : dir > 0);
   const next = <V>(list: readonly V[], cur: V) => list[(list.indexOf(cur) + (dir || 1) + list.length) % list.length]!;
   for (;;) {
     dir = 0;
-    // Off, then each voice; before the browser has loaded its voices just off and on.
+    // Off, then each voice; before the browser has loaded its voices just off and on. Two of them are a switch as the others.
     const voices = codriverVoices();
     const voiceIds = ['off', ...(voices.length ? voices.map((v) => v.voiceURI) : ['on'])];
     const voiceId = voiceIds.includes(settings.codriver) ? settings.codriver : settings.voice ? voiceIds[1]! : 'off';
@@ -224,8 +226,8 @@ export async function showSettings(mainMenu: boolean) {
       side: true,
       items: [
         { label: t('Ljud', 'Sound'), detail: onOff(settings.sound), value: 'sound', step },
-        { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound), value: 'menuSound', step },
-        { label: t('Kartläsarens röst', 'Co-driver voice'), detail: cycle(voiceLabel), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice', step },
+        { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound, !settings.sound), value: 'menuSound', step },
+        { label: t('Kartläsarens röst', 'Co-driver voice'), detail: voiceIds.length === 2 ? onOff(voiceId !== 'off') : cycle(voiceLabel), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice', step },
         { label: t('Motståndare', 'Opponents'), detail: cycle(DIFFICULTY_LABEL[settings.difficulty]), note: t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty', step },
         { label: t('Ratt', 'Steering wheel'), detail: onOff(settings.wheel), step, note: t('Styr du med ratt håller du själv framhjulen när du släpper den. Med tangenter och handkontroll vrider de in i sladden.', 'With a steering wheel you hold the front wheels yourself when you let go. With keys and a gamepad they turn into the slide.'), value: 'wheel' },
         ...(touchCapable()
@@ -274,6 +276,6 @@ export async function showSettings(mainMenu: boolean) {
     else if (c === 'resolution') setResolution(next(RESOLUTIONS, resolution()));
     else if (c === 'sound') settings.sound = flip(settings.sound);
     else if (c === 'menuSound') settings.menuSound = flip(settings.menuSound);
-    else settings.codriver = next(voiceIds, voiceId);
+    else settings.codriver = voiceIds.length === 2 ? voiceIds[flip(voiceId !== 'off') ? 1 : 0]! : next(voiceIds, voiceId);
   }
 }
