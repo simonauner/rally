@@ -341,13 +341,14 @@ function litLamp([core, glow, edge]: typeof HEADLIGHT, tint: THREE.Node<'vec3'> 
   // The reflector's lower half throws back more of the light than its upper one.
   const bowl = mix(glow, edge, smoothstep(-0.5, 1.1, attribute('lens', 'vec4').y).mul(0.55));
   const light = mix(mix(core, bowl, smoothstep(0.2, 0.55, out)), edge, smoothstep(0.72, 0.98, out));
-  // A lamp throws its light along its axis: at its brightest seen straight on, and a good deal dimmer from the side.
-  const lobe = positionViewDirection.dot(normalView).clamp(0, 1).pow(2);
-  return light.mul(tint).mul(mix(0.45, 1.15, lobe));
+  return light.mul(tint).mul(alongAxis());
 }
 
+/** A lamp throws its light along its axis: at its brightest seen straight on, and a good deal dimmer from the side. */
+const alongAxis = () => mix(0.45, 1.15, positionViewDirection.dot(normalView).clamp(0, 1).pow(2));
+
 /**
- * A clear cover over a headlamp's glass, a layer of its own 4 mm out (the glass and its light go on under it): it mirrors
+ * A clear cover over a lamp's glass, a layer of its own 4 mm out (the glass and its light go on under it): it mirrors
  * what is round the car by how steeply it is seen, more in rain (with beads of water), and takes the sun's glint. Premultiplied, so the glint
  * adds light without hiding the lamp.
  */
@@ -364,16 +365,22 @@ const COVER = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: f
   COVER.opacityNode = reflected;
 }
 
-/** The cover over the glass ('lamp') of a front lamp that faces forward, on the lamp's own vertices so it follows its dents and comes off with it. */
-function lensCover(g: THREE.BufferGeometry, data: ModelData): THREE.Mesh | null {
-  const lamp = data.materials.indexOf('lamp');
+/** The materials of a tail lamp that are glass, not its black housing. */
+const REAR_GLASS = ['tail', 'reverse', 'smoked', 'smoked_reverse', 'tinted', 'amber', 'parking', 'fog', 'reflector'];
+
+/**
+ * The cover over the glass (the `glass` materials) of a lamp that faces `facing` (1 forward, -1 back), on the lamp's own
+ * vertices so it follows its dents and comes off with it.
+ */
+function lensCover(g: THREE.BufferGeometry, data: ModelData, glass: string[], facing: 1 | -1): THREE.Mesh | null {
+  const lamps = glass.map((name) => data.materials.indexOf(name));
   const mat = g.getAttribute('mat');
   const normal = g.getAttribute('normal');
   const index = g.getIndex()!;
   const faces: number[] = [];
   for (let t = 0; t < index.count; t += 3) {
     const corners = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
-    if (corners.every((i) => mat.getX(i) === lamp) && corners.reduce((z, i) => z + normal.getZ(i), 0) > 1.5) faces.push(...corners);
+    if (corners.every((i) => lamps.includes(mat.getX(i))) && corners.reduce((z, i) => z + normal.getZ(i), 0) * facing > 1.5) faces.push(...corners);
   }
   if (!faces.length) return null;
   const cover = new THREE.BufferGeometry();
@@ -417,7 +424,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
   };
   const tailLight = select(is('tail'), color(TAIL).mul(tail).add(tailCore).add(lit.brake ? hot(lit.brake) : vec3(0)), vec3(0));
   // Only braking takes `tail` over 1.
-  mat.emissiveNode = select(is('parking'), color(TAIL).mul(tail.min(1)), tailLight);
+  mat.emissiveNode = select(is('parking'), color(TAIL).mul(tail.min(1)), tailLight).mul(alongAxis());
   if (lit.brake) mat.pure = select(is('tail'), lit.brake, 0);
   // The clear glass in a front lamp is never lit; in a tail lamp it is the reversing lamp.
   for (const [name, lamp] of [['lamp', lit.head], ['reverse', lit.reverse], ['smoked_reverse', lit.reverse]] as const) {
@@ -533,7 +540,7 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
     detail.mesh.position.set(...part.at);
-    const cover = front ? lensCover(g, data) : null;
+    const cover = front ? lensCover(g, data, ['lamp'], 1) : rear ? lensCover(g, data, REAR_GLASS, -1) : null;
     if (cover) detail.mesh.add(cover);
     details.add(detail.mesh);
     bending.push(detail);
