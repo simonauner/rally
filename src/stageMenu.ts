@@ -27,6 +27,7 @@ const CREDIT_PHRASES: [RegExp, string][] = [
   [/kartdata/g, 'map data'],
   [/\bhöjd\b/g, 'elevation'],
   [/\bskogsdata\b/g, 'forest data'],
+  [/, och SLU\b/g, ' and SLU'],
 ];
 const creditText = (credit: string) => t(credit, CREDIT_PHRASES.reduce((s, [from, to]) => s.replace(from, to), credit));
 /** The stage's length in km, e.g. "4,5 km". */

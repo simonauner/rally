@@ -1114,11 +1114,13 @@ async function main() {
       // In a party the clock keeps going (the others are driving), so there is no restart either.
       const pauseTitle = race ? t('Meny', 'Menu') : t('Paus', 'Paused');
       const pauseSubtitle = race ? t('Klockan går medan du är här.', 'The clock keeps running while you are here.') : undefined;
+      // The test track is a loop, not a stage.
+      const onTestTrack = stageDef === TEST_TRACK;
       type Pause = 'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort' | 'retire' | 'leave';
       const pauseItems: Pick<MenuOptions<Pause>, 'items' | 'cancel'> = {
         items: [
           { label: t('Fortsätt', 'Resume'), value: 'resume' },
-          ...(!champ && !race ? [{ label: t('Starta om etappen', 'Restart the stage'), value: 'restart' as const, confirm: () => t('Starta om etappen?', 'Restart the stage?') }] : []),
+          ...(!champ && !race ? [{ label: onTestTrack ? t('Starta om', 'Restart') : t('Starta om etappen', 'Restart the stage'), value: 'restart' as const, confirm: () => (onTestTrack ? t('Starta om?', 'Restart?') : t('Starta om etappen?', 'Restart the stage?')) }] : []),
           { label: t('Inställningar', 'Settings'), value: 'settings' },
           { label: t('Kontroller', 'Controls'), value: 'controls' },
           ...(race
@@ -1126,7 +1128,7 @@ async function main() {
                 { label: t('Bryt etappen', 'Retire from the stage'), value: 'retire' as const, confirm: () => t('Bryta etappen?', 'Retire from the stage?') },
                 { label: t('Lämna rummet', 'Leave the room'), value: 'leave' as const, confirm: () => t('Lämna rummet?', 'Leave the room?') },
               ]
-            : [champ ? { label: t('Avbryt mästerskapet', 'Retire from the championship'), value: 'abort' as const } : { label: t('Huvudmeny', 'Main menu'), value: 'menu' as const, confirm: () => t('Lämna etappen för huvudmenyn?', 'Leave the stage for the main menu?') }]),
+            : [champ ? { label: t('Avbryt mästerskapet', 'Retire from the championship'), value: 'abort' as const } : { label: t('Huvudmeny', 'Main menu'), value: 'menu' as const, confirm: () => (onTestTrack ? t('Lämna testbanan för huvudmenyn?', 'Leave the test track for the main menu?') : t('Lämna etappen för huvudmenyn?', 'Leave the stage for the main menu?')) }]),
         ],
         cancel: 'resume',
       };
