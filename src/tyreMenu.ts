@@ -109,6 +109,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
         ...head,
         room,
         initial: tyre,
+        backWithItems: true,
         items: [
           ...tyres.map((type) => ({
             label: tn(TYRE_NAMES[type]),
@@ -125,7 +126,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
         tyre = chosen;
         initial = 'start';
       }
-    } else await pickSetting(car!, pick, stageLook(stage, room));
+    } else await pickSetting(car!, pick, { ...stageLook(stage, room), backWithItems: true });
   }
 }
 
@@ -134,7 +135,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
  * The settings of a fitted adjustable part, free to switch; `look` lays the page out as the screen it is opened from
  * (the tyres' full-screen one). Returns the new setting's name, or null if unchanged.
  */
-export async function pickSetting(car: string, u: Upgrade, look?: { hero: boolean; carView?: boolean; heroImage?: string }): Promise<string | null> {
+export async function pickSetting(car: string, u: Upgrade, look?: { hero: boolean; carView?: boolean; heroImage?: string; backWithItems?: boolean }): Promise<string | null> {
   const career = loadCareer().career;
   const current = settingOf(u, levelOf(career, car, u.id));
   const pick = await showMenu<number>({
