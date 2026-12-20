@@ -1388,7 +1388,8 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
           // In one attribute: with it the mesh has WebGPU's limit of 8 vertex buffers.
           const unpaved = unpavedLaneMiddle(row.hw);
           const tracks = winter ? (hit.surface === 'snow' ? 2 + unpaved : 0) : hit.surface === 'gravel' ? 1 + unpaved : hit.surface === 'asphalt' ? -1 - (row.hw >= TWO_LANES / 2 ? row.hw / 2 : 0) : 0;
-          lanes.push(b < 0 ? f * row.hw : sd * (row.hw + b), row.s, tracks);
+          // The fourth: 0 where a paved road draws the asphalt and its lines along its own road, not the stage's.
+          lanes.push(b < 0 ? f * row.hw : sd * (row.hw + b), row.s, tracks, hit.surface === 'asphalt' && linedByWay(stage, x, z) ? 0 : 1);
           positions.push(x, row.y[k]!, z);
           wet.push(hit.d < hit.width / 2 ? ROAD_WATER : 0);
         });
@@ -1414,7 +1415,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
       geo.setAttribute('side', new THREE.Float32BufferAttribute(sides, 3));
       geo.setAttribute('edge', new THREE.Float32BufferAttribute(edges, 1));
       geo.setAttribute('lip', new THREE.Float32BufferAttribute(lips, 1));
-      geo.setAttribute('lane', new THREE.Float32BufferAttribute(lanes, 3));
+      geo.setAttribute('lane', new THREE.Float32BufferAttribute(lanes, 4));
       geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
       geo.setIndex(idx);
       geo.computeVertexNormals();
@@ -1520,6 +1521,17 @@ const EDGE_DASH = [1, 2] as const;
 const LANE = 3.5;
 const LINE_WIDTH = [0.15, 0.1] as const;
 const LINE_COLOR = 0xe8e6dc;
+/**
+ * Whether a paved road draws the asphalt at (x, z) with its own lines (buildPavedWays), along its own road: where the
+ * stage runs along it or turns on or off it, the stage's own strip of asphalt must not paint its lines as well, along the
+ * stage's bends, over the road that runs on.
+ */
+function linedByWay(stage: Stage, x: number, z: number): boolean {
+  const h = stage.withWays(stage.project(x, z), x, z);
+  const way = stage.ways[h.way >= 0 ? h.way : stage.wayOwning(h.s)];
+  return way?.surface === 'asphalt' && way.width / 2 >= LANE + 0.3;
+}
+
 /** The gravel edge outside a paved crossing road's asphalt, out to its frayed rim in the ground beside it (m). */
 const PAVED_EDGE = 1.4;
 /** How far either side of its edge a paved crossing road's asphalt crumbles into the gravel (m). */
@@ -1728,7 +1740,7 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
           // 0.6, the fray's middle, at the cut, rising 1 per m over the stage's road: linear, so it interpolates true.
           frays.push(Math.max(Math.max(0, Math.abs(off) - hw) / rim, 0.6 + cut[o]!));
           // Across from the middle and along, for the wheel tracks and the grader's streaks, on gravel or snow (FineEdgeMaterial).
-          lanes.push(off, walked + t, winter ? 2 : 1);
+          lanes.push(off, walked + t, winter ? 2 : 1, 1);
           wet.push(Math.abs(off) < hw ? ROAD_WATER : 0);
         }
         if (prev >= 0) for (let k = 0; k + 1 < offs.length; k++) idx.push(...facingUp(positions, [prev + k, row + k, prev + k + 1]), ...facingUp(positions, [prev + k + 1, row + k, row + k + 1]));
@@ -1815,7 +1827,7 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
             edges.push(-3);
             // Within about half a metre of each track's middle, and only a little over the roads' edges at the corner.
             frays.push((Math.abs(Math.abs(off) - TRACK_MID) - 0.3) / 0.4 + fade + Math.max(0, near.d - near.width / 2 - 0.3) * 2);
-            lanes.push(off + TRACK_DRIFT.reduce((sum, [am, f, ph]) => sum + am * Math.sin(a * f + ph), 0), a, winter ? 2 : 1);
+            lanes.push(off + TRACK_DRIFT.reduce((sum, [am, f, ph]) => sum + am * Math.sin(a * f + ph), 0), a, winter ? 2 : 1, 1);
             wet.push(ROAD_WATER);
           }
           if (prevRow >= 0) for (let m = 0; m < 4; m++) idx.push(...facingUp(positions, [prevRow + m, row + m, prevRow + m + 1]), ...facingUp(positions, [prevRow + m + 1, row + m, row + m + 1]));
@@ -1832,7 +1844,7 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
   geo.setAttribute('edge', new THREE.Float32BufferAttribute(edges, 1));
   // The verge is the same colour either side of the lip, which here is how far out across it toward its frayed rim.
   geo.setAttribute('lip', new THREE.Float32BufferAttribute(frays, 1));
-  geo.setAttribute('lane', new THREE.Float32BufferAttribute(lanes, 3));
+  geo.setAttribute('lane', new THREE.Float32BufferAttribute(lanes, 4));
   geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
   geo.setIndex(idx);
   geo.computeVertexNormals();
@@ -2290,7 +2302,7 @@ class FineEdgeMaterial extends WetMaterial {
    */
   private pairs(): { across: THREE.Node<'float'>; laneMiddle: THREE.Node<'float'> } {
     if (this.pairsNode) return this.pairsNode;
-    const lane = attribute('lane', 'vec3');
+    const lane = attribute('lane', 'vec4');
     const drift = TRACK_DRIFT.reduce<THREE.Node<'float'>>((sum, [a, f, ph]) => sum.add(sin(lane.y.mul(f).add(ph)).mul(a)), float(0));
     const laneMiddle = max(lane.z.negate().sub(1), lane.z.sub(this.winter ? 2 : 1)).max(0);
     return (this.pairsNode = { across: abs(lane.x.sub(drift)), laneMiddle });
@@ -2314,7 +2326,7 @@ class FineEdgeMaterial extends WetMaterial {
 
   /** Metres from the middle of the nearer wheel track on gravel and asphalt; far off on other surfaces, whose tracks are buildTracks' ribbons. */
   private fromTrack(): THREE.Node<'float'> {
-    return abs(this.fromPair().sub(TRACK_MID)).add(abs(attribute('lane', 'vec3').z).min(1).oneMinus().mul(9));
+    return abs(this.fromPair().sub(TRACK_MID)).add(abs(attribute('lane', 'vec4').z).min(1).oneMinus().mul(9));
   }
 
   /** 1 in the rut in the middle of a wheel track on gravel or asphalt, where the water stands as in buildTracks' ribbons. */
@@ -2332,14 +2344,14 @@ class FineEdgeMaterial extends WetMaterial {
 
   /** Drawn out along the road, so the water lies in long puddles down the wheel tracks. */
   protected override hollows(): THREE.Node<'float'> {
-    const lane = attribute('lane', 'vec3');
+    const lane = attribute('lane', 'vec4');
     return mx_noise_float(vec2(lane.x.mul(0.5), lane.y.mul(0.07))).mul(0.6).add(mx_noise_float(positionWorld.xz.mul(1.3)).mul(0.1));
   }
 
   /** Where the wheel tracks are drawn here, the water stands where the road's relief dips below its pond level (ground()). */
   protected override depth(): THREE.Node<'float'> {
     if (!this.belowNode) return super.depth();
-    return mix(super.depth(), this.belowNode, abs(attribute('lane', 'vec3').z).min(1).mul(this.offRoad().oneMinus()));
+    return mix(super.depth(), this.belowNode, abs(attribute('lane', 'vec4').z).min(1).mul(this.offRoad().oneMinus()));
   }
 
   /**
@@ -2363,7 +2375,7 @@ class FineEdgeMaterial extends WetMaterial {
   protected override ground(): THREE.Node<'vec3'> {
     const p = positionWorld.xz;
     const edge = attribute('edge', 'float');
-    const lane = attribute('lane', 'vec3');
+    const lane = attribute('lane', 'vec4');
     // The wheels pack two smooth tracks and push the loose stuff out of them, into a ridge between and along the edges.
     const packed = smoothstep(0.3, 0.62, this.fromTrack().add(mx_noise_float(p.mul(1.1).add(2.7)).mul(0.1))).oneMinus();
     const ridge = this.ridge();
@@ -2462,7 +2474,7 @@ class FineEdgeMaterial extends WetMaterial {
     const aa = across.fwidth().mul(0.7).max(0.004);
     const stroke = (from: THREE.Node<'float'>, width: number) => smoothstep(aa.add(width / 2), aa.negate().add(width / 2), abs(across.sub(from)));
     const dashed = ([dash, gap]: readonly [number, number]) => step(lane.y.div(dash + gap).fract(), dash / (dash + gap));
-    const lines = max(stroke(float(0), LINE_WIDTH[0]).mul(dashed(CENTRE_DASH)), stroke(float(LANE), LINE_WIDTH[1]).mul(dashed(EDGE_DASH))).mul(wide).mul(asphalt);
+    const lines = max(stroke(float(0), LINE_WIDTH[0]).mul(dashed(CENTRE_DASH)), stroke(float(LANE), LINE_WIDTH[1]).mul(dashed(EDGE_DASH))).mul(wide).mul(asphalt).mul(lane.w);
     // Worn and dirty, the paint's own grains showing through.
     const worn = mx_noise_float(p.mul(5).add(2.3)).mul(0.12).add(mx_noise_float(p.mul(1.1).add(9.4)).mul(0.1)).add(0.78);
     const road = mix(base, color(LINE_COLOR).mul(worn), lines);

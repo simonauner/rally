@@ -508,6 +508,8 @@ export class Stage extends World {
    * the junction over from the stage's road on its width, where a road ending at the stage stops at its edge.
    */
   readonly wayThrough: boolean[];
+  /** Per sample (SAMPLE_STEP m apart), the way the stage takes its surface from there, or -1 for its own road. */
+  private readonly owner: Int32Array;
   /** The ways' segments that withWays looks at (those not along the stage, near it): start, direction, way; and by cell. */
   private readonly segs: { ax: Float64Array; az: Float64Array; ex: Float64Array; ez: Float64Array; way: Int32Array; at: Int32Array };
   /** Each way's road height at its points (wayProfile), worked out when first needed. */
@@ -800,7 +802,7 @@ export class Stage extends World {
     // Along a way the stage's road is that road: its surface, and at least its width (the stage widens in tight corners).
     // Where the stage turns from one road onto another, the stretch between takes the surface of the road it turns onto:
     // the road it leaves keeps its own on its width, as it runs on through (withWays).
-    const own = new Int32Array(this.xs.length).fill(-1);
+    const own = (this.owner = new Int32Array(this.xs.length).fill(-1));
     this.wayAlong.forEach((along, n) => {
       for (const [a, b] of along) for (let i = Math.ceil(a / SAMPLE_STEP); i <= Math.floor(b / SAMPLE_STEP); i++) own[i] = n;
     });
@@ -1381,6 +1383,11 @@ export class Stage extends World {
     const ez = this.zs[b]! - this.zs[seg]!;
     h.side = (x - this.xs[seg]!) * ez - (z - this.zs[seg]!) * ex >= 0 ? 1 : -1;
     return h;
+  }
+
+  /** The way whose road the stage runs on, or turns onto, at s m along it, and so takes its surface from; -1 on its own road. */
+  wayOwning(s: number): number {
+    return this.owner[Math.min(this.owner.length - 1, Math.max(0, Math.round(s / SAMPLE_STEP)))]!;
   }
 
   /**
