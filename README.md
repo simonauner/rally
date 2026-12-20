@@ -39,8 +39,9 @@ young spruces grow under them; the ground beside the road has moss, needles and 
 and rounded stones (`src/render/foliage.ts`, `trees.ts`, `stage.ts`). The stones' faces are a drawn picture of mineral
 blotches, grains and cracks, laid on by their place in the world from three sides; those that have lain long carry
 lichen and patches of moss on top (`stoned` in `src/render/stones.ts`). Paint, glass and the wet road mirror the clouded
-sky over a treeline that rises where forest stands round the car, with the sun's glare; on a stage the car mirrors
-what really stands round it instead, drawn from its middle into a cube one side a frame (`mirrorSurroundings`). In
+sky over a treeline that rises where forest stands round the car, with the sun's glare; on a stage they mirror
+what really stands round the car instead, drawn from its middle into a cube one side a frame (`mirrorSurroundings`):
+the pools sharp, the film of water between them a little out of focus. In
 rain and thaw the wet road also mirrors what is on the screen: the trees and the car. Lakes and rivers mirror the
 far shore that is on the screen, read once a pixel from the picture as if the shore stood far off (`realPicture`). In speed the road and verges
 near the camera streak past while the car and the rain stay sharp (`speedBlurred`), not in the lite mode. Where broadleaved

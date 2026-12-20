@@ -108,12 +108,12 @@ export const canopy = uniform(0.5).setGroup(renderGroup);
 
 /**
  * What a mirror shows looking `way` (world, normalised): the sky with its clouds above a ragged
- * treeline as high as the forest round the car stands close (`canopy`; `lift` raises it), the forest below it as trunks and crowns, lit on the side the sun shines at
+ * treeline as high as the forest round the car stands close (`canopy`), the forest below it as trunks and crowns, lit on the side the sun shines at
  * and dark against it, and under the horizon the ground.
  * shortcut: the same forest everywhere, also on open ground; render a cube map at the car (three's CubeCamera) to show what is really there.
  */
-export function mirroredAt(way: THREE.Node<'vec3'>, lift = 0): THREE.Node<'vec3'> {
-  const treeline = mix(0.14, 0.62, canopy).add(lift);
+function mirroredAt(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
+  const treeline = mix(0.14, 0.62, canopy);
   const ragged = way.y.add(mx_fractal_noise_float(way.mul(vec3(6, 1, 6)), 3).mul(0.12));
   // Round the horizon the forest is columns, light crowns between dark gaps, more so lower down where the trunks stand.
   const round = way.xz.normalize();
@@ -132,7 +132,7 @@ const surroundingsCamera = new THREE.CubeCamera(0.3, 150, surroundings);
 /** Where a side is drawn before it is copied in: the wheels and what has fallen off the car mirror the cube too, and nothing may be drawn into what it reads. */
 const sideDrawn = new THREE.RenderTarget(256, 256, { type: THREE.HalfFloatType });
 const sidePlace = new THREE.Vector3();
-/** 1 once all six sides of `surroundings` are drawn; until then, and where nothing draws them, the car mirrors `mirroredAt`. */
+/** 1 once all six sides of `surroundings` are drawn; until then, and where nothing draws them, the car and the wet road mirror `mirroredAt`. */
 const surrounded = uniform(0).setGroup(renderGroup);
 let side = 0;
 
@@ -157,8 +157,8 @@ function roomAt(way: THREE.Node<'vec3'>, blur: THREE.Node<'float'>): THREE.Node<
   return mix(walls, vec3(0.12, 0.12, 0.12), ceiling).add(vec3(1, 0.97, 0.9).mul(strip.mul(ceiling).mul(reach).mul(roomMirror.strength).mul(4)));
 }
 
-/** What the car's paint and glass mirror looking `way`, `blur` mipmap levels out of focus (0: sharp). */
-export const mirroredByCar = (way: THREE.Node<'vec3'>, blur: THREE.Node<'float'>): THREE.Node<'vec3'> =>
+/** What the car's paint and glass, and the wet road round it, mirror looking `way`, `blur` mipmap levels out of focus (0: sharp). */
+export const mirroredRoundCar = (way: THREE.Node<'vec3'>, blur: THREE.Node<'float'>): THREE.Node<'vec3'> =>
   mix(mix(mirroredAt(way), cubeTexture(surroundings.texture, way).level(blur).rgb, surrounded), roomAt(way, blur), roomMirror.on);
 
 /**

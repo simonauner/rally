@@ -12,7 +12,7 @@ import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, EDGE_SHADES, edgeLooks, grassT
 import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
 import { BIRCH_WOOD, cardMaterial, drawnTile } from './foliage';
-import { bumped, mirroredAt, schlick, skyTone } from './lighting';
+import { bumped, mirroredRoundCar, schlick, skyTone } from './lighting';
 import { stone, stoned } from './stones';
 import { photographed, photoSurfaces } from './photoSurfaces';
 import { mirrorAmount, mirrorLean } from './realLook';
@@ -1854,6 +1854,11 @@ const SNOW_POND_LEVEL = -0.06;
  * in, but a real gravel road's are a couple of centimetres: lit at their full depth they look like trenches from afar.
  */
 const GRAVEL_RELIEF = 0.25;
+/**
+ * How many mipmap levels out of focus the wet film on the road mirrors the surroundings; its pools mirror them sharp.
+ * Further out of focus the trees' mirror images run together with the sky's into an even grey that shows as no shine at all.
+ */
+const FILM_BLUR = 1;
 /** A wet road's colour against a dry one's: gravel and asphalt darken when soaked. */
 export const WET_DARK = 0.68;
 /** Slush on a thawing winter road: grey with a little brown from the gravel under it. */
@@ -1948,8 +1953,10 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     mirrorAmount.assign(sheen);
     mirrorLean.assign(cameraViewMatrix.mul(vec4(lean, 0)).xyz);
     // The water lies flat whatever the grit under it, but for the rings, whose crests also glint with the sky, and
-    // mirrors the trees along the road under the sky.
-    const mirror = mirroredAt(reflect(positionWorld.sub(cameraPosition).normalize(), normalWorldGeometry.add(lean).normalize()), 0.08).add(skyTone.mul(rings.length()).mul(0.3));
+    // mirrors what stands round the car: the trees along the road and the sky between them. A pool is a clean mirror;
+    // the film on the grit between the pools blurs what it shows.
+    const way = reflect(positionWorld.sub(cameraPosition).normalize(), normalWorldGeometry.add(lean).normalize());
+    const mirror = mirroredRoundCar(way, mix(FILM_BLUR, 0, pool)).add(skyTone.mul(rings.length()).mul(0.3));
     return super.setupOutput(builder, vec4(mix(outputNode.rgb.mul(rim.oneMinus()), mirror, sheen), outputNode.a));
   }
 }
@@ -2290,7 +2297,7 @@ class FineEdgeMaterial extends WetMaterial {
    */
   protected override film(fresnel: THREE.Node<'float'>): THREE.Node<'float'> {
     if (!this.glossNode) return super.film(fresnel);
-    return max(super.film(fresnel), this.glossNode.mul(mix(0.12, 1, schlick(WATER_F0, normalViewGeometry))));
+    return max(super.film(fresnel), this.glossNode.mul(mix(0.06, 1, schlick(WATER_F0, normalViewGeometry))));
   }
 
   protected override ground(): THREE.Node<'vec3'> {
@@ -2371,7 +2378,7 @@ class FineEdgeMaterial extends WetMaterial {
     // Wet asphalt shines all over, most in the tracks the tyres have polished.
     const proud = shot ? mix(shot.tracks.height.mul(0.6), shot.strewn.height, strewn) : coarse.g.mul(loose).add(fine.g.mul(0.6));
     const gravelGloss = mix(0.12, 0.9, packed).mul(proud.oneMinus().max(0)).mul(gravel);
-    const asphaltGloss = mix(0.45, 0.85, packed).mul((shot ? shot.asphalt.height : fine.g).mul(0.3).oneMinus()).mul(asphalt);
+    const asphaltGloss = mix(0.7, 0.95, packed).mul((shot ? shot.asphalt.height : fine.g).mul(0.3).oneMinus()).mul(asphalt);
     this.glossNode = gravelGloss.mul(sheen).add(asphaltGloss.mul(sheen.mul(0.4).add(0.6))).mul(wetness).mul(this.offRoad().oneMinus());
     const tone = mix(vec3(1, 1, 1), color(LOOSE_TONE), loose);
     // The asphalt's stone grains, and its tracks polished a little darker, as buildTracks' ribbons were.
