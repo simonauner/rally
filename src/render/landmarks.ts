@@ -84,7 +84,9 @@ export const WATER_F0 = 0.02;
  */
 const MIRROR = 0.4;
 /** The same for ice, which is rough on a small scale: it shows the sky only faintly and blurred, the dark depth showing through. */
-const ICE_MIRROR = 0.07;
+const ICE_MIRROR = 0.03;
+/** The most ice mirrors even seen at a slant: it stays a dark, dull sheet, not a water surface. */
+const ICE_MIRROR_MAX = 0.08;
 /** The green of the forest the water mirrors, lit as the water is, so the trees follow the light; in winter dark spruces in snow. */
 const MIRRORED_TREES = vec3(0.07, 0.16, 0.05);
 const MIRRORED_WINTER_TREES = vec3(0.025, 0.04, 0.035);
@@ -136,7 +138,7 @@ function frost(): THREE.Node<'float'> {
   // Squeezed across and stretched along one direction, the noise's lines run nearly straight.
   const along = (turn: number, scale: number) => mx_noise_float(vec2(p.x.mul(Math.cos(turn)).add(p.y.mul(Math.sin(turn))).mul(scale), p.y.mul(Math.cos(turn)).sub(p.x.mul(Math.sin(turn))).mul(scale * 0.12)).add(turn * 20));
   const drifts = smoothstep(0.24, 0.26, mx_noise_float(p.mul(vec2(0.035, 0.06))).add(mx_noise_float(p.mul(0.4)).mul(0.12)));
-  const cracks = max(crack(along(0.5, 0.06), 0.005), max(crack(along(2, 0.05), 0.004), crack(along(2.7, 0.15), 0.006).mul(0.5)));
+  const cracks = max(crack(along(0.5, 0.06), 0.009), max(crack(along(2, 0.05), 0.007), crack(along(2.7, 0.15), 0.01).mul(0.6)));
   const bubbles = smoothstep(0.62, 0.7, mx_noise_float(p.mul(5))).mul(smoothstep(0.1, 0.4, fwidth(p.x.mul(5))).oneMinus()).mul(0.5);
   return max(drifts, max(cracks, bubbles));
 }
@@ -173,11 +175,11 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
     // shortcut: the treeline is made up and the same all round each point; a planar mirror shows the real trees but draws the scene twice.
     // The real far shore shows where that is on the screen (below), and this one elsewhere.
     // Each ripple tilts the mirror a little: up and down more than to the sides, so what it shows breaks into streaks
-    // across the view, the treeline's edge frays, and the sun's glints stretch into a path. Ice does not move, but its
-    // surface is rough on a small scale: finer tilts that stand still, so what it mirrors is smeared, not whole.
-    const wave = (shift: number) => mx_noise_float(vec3(positionWorld.xz.mul(this.frost ? 4 : 1.3).add(shift), this.frost ? float(0) : time.mul(0.8)));
-    const [aside, upwards] = [wave(0).mul(0.03), wave(20).mul(0.08)];
-    const wobble = vec3(aside, upwards, wave(40).mul(0.03));
+    // across the view, the treeline's edge frays, and the sun's glints stretch into a path. Ice does not move, so it
+    // has no ripples to streak what it shows; it only shows less of it (ICE_MIRROR), softly.
+    const wave = (shift: number) => mx_noise_float(vec3(positionWorld.xz.mul(1.3).add(shift), time.mul(0.8)));
+    const [aside, upwards] = this.frost ? [float(0), float(0)] : [wave(0).mul(0.03), wave(20).mul(0.08)];
+    const wobble = this.frost ? vec3(0) : vec3(aside, upwards, wave(40).mul(0.03));
     const tilted = reflectVector.add(wobble).normalize();
     // Lumpy crowns along the top of the treeline, a few to each side, and the odd one standing higher; lower far away.
     const crowns = mx_noise_float(reflectVector.mul(vec3(9, 0, 9))).mul(0.06).add(mx_noise_float(reflectVector.mul(vec3(2.5, 0, 2.5))).mul(0.08)).mul(this.treeline.div(TREELINE));
@@ -194,13 +196,14 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
     // the camera, where they would be blotches rather than streaks.
     const crest = mx_noise_float(vec3(positionWorld.x.mul(0.6), positionWorld.z.mul(1.5).add(time.mul(0.6)), time.mul(0.3)));
     const facing = this.frost ? float(0) : crest.mul(0.5).add(0.5).mul(smoothstep(0.7, 0.25, reflectVector.y)).mul(0.35);
-    const sheen = mix(float(this.frost ? ICE_MIRROR : MIRROR), 1, schlick(WATER_F0)).mul(facing.oneMinus()).clamp(0, 1).mul(wet);
+    const sheen = mix(float(this.frost ? ICE_MIRROR : MIRROR), 1, schlick(WATER_F0)).mul(facing.oneMinus()).clamp(0, this.frost ? ICE_MIRROR_MAX : 1).mul(wet);
     const toSun = tilted.dot(sunDirection).max(0);
     const glint = toSun.pow(600).mul(4).add(toSun.pow(40).mul(0.25)).mul(sky).mul(sunDisc).mul(wet);
     const shown = mix(outputNode.rgb, mirrored, sheen).add(sunColor.mul(glint));
     // The water shows the far shore itself where that is on the screen (realLook.ts), leaned by the same ripples,
     // instead of the made-up treeline; not over the sun's glints, which are not in the picture it reads.
-    farMirror.assign(sheen.mul(glint.min(1).oneMinus()));
+    // Ice is dull: it shows no true far shore, only its faint made-up sky.
+    farMirror.assign(this.frost ? float(0) : sheen.mul(glint.min(1).oneMinus()));
     farLean.assign(vec2(aside, upwards));
     return super.setupOutput(builder, vec4(shown, mix(outputNode.a, 1, sheen)));
   }
