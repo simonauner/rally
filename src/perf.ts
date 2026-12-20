@@ -16,7 +16,7 @@ interface Backend {
 export function perfPanel(renderer: THREE.WebGPURenderer) {
   const el = document.createElement('pre');
   el.style.cssText =
-    'position:fixed;top:0;left:0;z-index:1000;margin:0;padding:6px 8px;max-width:70ch;white-space:pre-wrap;background:#000c;color:#9f9;font:12px/1.35 monospace;cursor:copy';
+    'position:fixed;top:0;left:0;z-index:2001;margin:0;padding:6px 8px;max-width:70ch;white-space:pre-wrap;background:#000c;color:#9f9;font:12px/1.35 monospace;cursor:copy';
   el.title = t('Klicka för att kopiera', 'Click to copy');
   el.onclick = () => void navigator.clipboard.writeText(el.textContent ?? '');
   document.body.append(el);

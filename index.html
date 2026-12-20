@@ -698,6 +698,8 @@
       #menu .cyc i:hover { opacity: 1; }
       /* The debug tools are only shown with F1. */
       body:not(.debug) :is(#hud, #gg, .lil-gui.lil-root) { display: none; }
+      /* The tuning panel and the perf panel stay above the menu (z-index 2000), so the game can be paused and their values copied. */
+      .lil-gui.lil-root { z-index: 2001; }
       /* The HUD fades in when the pan before the start is done. The party countdown (#party) stays. */
       :is(#help, #gauges, #damage, #timer, #notes, #leaders) { transition: opacity 0.4s; }
       body.intro :is(#hud, #gg, #help, #gauges, #damage, #timer, #notes, #leaders) { opacity: 0; transition: none; }
