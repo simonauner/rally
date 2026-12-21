@@ -1,6 +1,6 @@
 """
 Writes a mesh with a picture on it as the game's PicturedData (src/render/models/model.ts), for the scripts that take
-in things from a textured source: crowd.py, bale.py and props.py.
+in things from a textured source: crowd.py, bale.py, props.py and rooms.py.
 """
 
 import base64
@@ -25,9 +25,9 @@ def load(source):
     return ob.data
 
 
-def webp(png, path):
+def webp(png, path, quality=90):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    subprocess.run(['cwebp', '-quiet', '-q', '90', '-noalpha', png, '-o', path], check=True)
+    subprocess.run(['cwebp', '-quiet', '-q', str(quality), '-noalpha', png, '-o', path], check=True)
 
 
 def picture(mesh, path, size=None):
@@ -43,19 +43,38 @@ def picture(mesh, path, size=None):
         webp(f'{tmp}/picture.png', path)
 
 
-def write(mesh, path, script, name, axes):
-    """Writes `mesh` (m) to the .ts file `path` as the constant `name`; `axes` turns Blender's x, y, z to the game's."""
+def srgb(colour):
+    """A linear colour as 0xrrggbb."""
+    return '0x' + ''.join(f'{round(255 * (12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055)):02x}' for c in colour[:3])
+
+
+def write(mesh, path, script, name, axes, step=0.1, colours=False, only=None):
+    """
+    Writes `mesh` (m) to the .ts file `path` as the constant `name`; `axes` turns Blender's x, y, z to the game's. The
+    points lie on a grid of `step` mm, with their materials' `colours` if asked for; `only` picks materials by name.
+    """
     mesh.calc_loop_triangles()
     # A point per corner that differs in place, texture coordinate or normal.
     points, index = {}, []
     uvs = mesh.uv_layers.active.data
+    used = []
     for tri in mesh.loop_triangles:
+        material = mesh.materials[tri.material_index]
+        if only and not only(material.name):
+            continue
+        if material not in used:
+            used.append(material)
         for loop in tri.loops:
             place = axes(*mesh.vertices[mesh.loops[loop].vertex_index].co)
             normal = axes(*mesh.corner_normals[loop].vector)
-            key = (*(round(c * 10000) for c in place), *(round(c * 127) for c in normal), *(round(min(max(c, 0), 1) * 65535) for c in uvs[loop].uv))
+            key = (*(round(c * 1000 / step) for c in place), *(round(c * 127) for c in normal), *(round(min(max(c, 0), 1) * 65535) for c in uvs[loop].uv), used.index(material) if colours else 0)
             index.append(points.setdefault(key, len(points)))
     table = np.array(list(points))
+    assert np.abs(table[:, :3]).max() < 32768 and len(table) < 65536, 'too large for the format'
+    extra = f"  step: {step},\n" if step != 0.1 else ''
+    if colours:
+        shades = [srgb(next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color'].default_value) for m in used]
+        extra += f"  mat: '{b64(table[:, 8], 'u1')}',\n  colors: [{', '.join(shades)}],\n"
     os.makedirs(os.path.dirname(path), exist_ok=True)
     model = os.path.relpath(f'{os.path.dirname(os.path.dirname(os.path.abspath(__file__)))}/src/render/models/model', os.path.dirname(path))
     with open(path, 'w') as f:
@@ -65,8 +84,8 @@ import type {{ PicturedData }} from '{model if model.startswith('.') else './' +
 export const {name}: PicturedData = {{
   pos: '{b64(table[:, :3], '<i2')}',
   nor: '{b64(table[:, 3:6], 'i1')}',
-  uv: '{b64(table[:, 6:], '<u2')}',
+  uv: '{b64(table[:, 6:8], '<u2')}',
   index: '{b64(index, '<u2')}',
-}};
+{extra}}};
 """)
     print(f'{name}: {len(table)} points, {len(index) // 3} triangles')

@@ -9,6 +9,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CarModel, Sponsor } from '../physics/params';
 import { Stage } from '../physics/stage';
 import { skyTone } from './lighting';
+import garagePicture from '../assets/workshop/garage.webp';
+import spannerTrayPicture from '../assets/workshop/spannerTray.webp';
+import tentPicture from '../assets/workshop/tent.webp';
 import coiloverPicture from '../assets/workshop/coilover.webp';
 import cordlessDrillPicture from '../assets/workshop/cordlessDrill.webp';
 import flightCasePicture from '../assets/workshop/flightCase.webp';
@@ -39,6 +42,13 @@ import { toolTrolley } from './models/workshop/toolTrolley';
 import { wasteBin } from './models/workshop/wasteBin';
 import { wheel } from './models/workshop/wheel';
 import { workbench } from './models/workshop/workbench';
+import { garageCeiling } from './models/workshop/garageCeiling';
+import { garageGlass } from './models/workshop/garageGlass';
+import { garageTubes } from './models/workshop/garageTubes';
+import { garageWalls } from './models/workshop/garageWalls';
+import { spannerTray } from './models/workshop/spannerTray';
+import { tent } from './models/workshop/tent';
+import { tentTubes } from './models/workshop/tentTubes';
 import { picturedGeometry, type PicturedData } from './models/model';
 import { logoTexture, SPONSORS } from './sponsorSigns';
 import { buildStage } from './stage';
@@ -86,13 +96,24 @@ function props(parts: TreePart[], castShadow = true): THREE.Mesh {
 
 /** Where a thing stands: x, height over the floor, z, and how far it is turned (rad). */
 type Place = readonly [x: number, y: number, z: number, yaw?: number];
+/** A thing's picture; `occlusion`: how open each place is, not a colour. */
+function pictured(picture: string, occlusion: boolean): THREE.Texture {
+  const map = new THREE.TextureLoader().load(picture);
+  if (!occlusion) map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+/** A room's own walls, floor or ceiling from blender/rooms.py, seen from inside only, its colours `bright` times as light. */
+function built(data: PicturedData, picture: string, bright = 1): THREE.Mesh {
+  const mesh = new THREE.Mesh(picturedGeometry(data).translate(0, FLOOR, 0), new THREE.MeshLambertMaterial({ map: pictured(picture, true), vertexColors: true, color: new THREE.Color().setScalar(bright) }));
+  mesh.receiveShadow = true;
+  return mesh;
+}
 /** A thing from blender/props.py with its picture on, once at each place: one draw call. */
 function things(data: PicturedData, picture: string, places: Place[]): THREE.Mesh {
-  const map = new THREE.TextureLoader().load(picture);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
+  const map = pictured(picture, !!data.mat);
   const geos = places.map(([x, y, z, yaw = 0]) => picturedGeometry(data).rotateY(yaw).translate(x, FLOOR + y, z));
-  const mesh = new THREE.Mesh(mergeGeometries(geos)!, new THREE.MeshToonMaterial({ map }));
+  const mesh = new THREE.Mesh(mergeGeometries(geos)!, new THREE.MeshToonMaterial({ map, vertexColors: !!data.mat }));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -126,28 +147,14 @@ function banner(sponsor: Sponsor, w: number, h: number, x: number, y: number, z:
 
 /** The workshop the player's cars stand in, with a banner of each team whose maker built one of the cars with `bodies`. */
 export function garageRoom(bodies: CarModel['body'][]): Room {
-  const [LEFT, RIGHT, BACK, TOP] = [-5.6, 10, -5.5, 4.4];
-  const [w, d, x, z] = [RIGHT - LEFT, FRONT - BACK, (LEFT + RIGHT) / 2, (FRONT + BACK) / 2];
-  /** The walls are painted to shoulder height and white above. */
-  const DADO = 1.3;
-  const [paint, white] = [0x6f8f8a, 0xe4e2d8];
-  const wall = (len: number, yaw: number, wx: number, wz: number): TreePart[] => [
-    { geo: new THREE.PlaneGeometry(len, DADO).rotateY(yaw).translate(wx, FLOOR + DADO / 2, wz), color: paint },
-    { geo: new THREE.PlaneGeometry(len, TOP - DADO).rotateY(yaw).translate(wx, FLOOR + (TOP + DADO) / 2, wz), color: white },
-  ];
+  const [LEFT, BACK, TOP] = [-5.6, -5.5, 4.4];
   const line = (lw: number, ld: number, lx: number, lz: number): TreePart => ({ geo: new THREE.PlaneGeometry(lw, ld).rotateX(-Math.PI / 2).translate(lx, FLOOR + 0.01, lz), color: 0xe0b63a });
   const group = new THREE.Group();
   group.add(
-    shell([
-      { geo: new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, FLOOR, z), color: 0xa3a29c },
-      ...wall(w, 0, x, BACK),
-      ...wall(d, Math.PI / 2, LEFT, z),
-      ...wall(d, -Math.PI / 2, RIGHT, z),
-      // The bay the turntable stands in.
-      line(0.1, 8.4, -3.9, 0.2),
-      line(0.1, 8.4, 3.9, 0.2),
-      line(7.9, 0.1, 0, -4),
-    ]),
+    built(garageWalls, garagePicture, 1.4),
+    glowing([picturedGeometry(garageGlass).translate(0, FLOOR, 0)], true),
+    // The bay the turntable stands in.
+    shell([line(0.1, 8.4, -3.9, 0.2), line(0.1, 8.4, 3.9, 0.2), line(7.9, 0.1, 0, -4)]),
     // The workbench with its vice, and the tool board above it.
     things(workbench, workbenchPicture, [[-2.2, 0, BACK + 0.45]]),
     things(toolBoard, toolBoardPicture, [[-2.2, 1.35, BACK + 0.01]]),
@@ -157,7 +164,6 @@ export function garageRoom(bodies: CarModel['body'][]): Room {
     things(wheel, wheelPicture, [...[2, 2.75, 3.5].map((x): Place => [x, 0.2, BACK + 0.4, x]), ...stack(4, -4.9, -3.4), ...stack(3, -4.9, -2.6)]),
     things(oilDrum, oilDrumPicture, [[5, 0, BACK + 0.6]]),
     things(oilDrum, oilDrumGreenPicture, [[5.7, 0, BACK + 0.6, 2]]),
-    glowing([1.9, 3.7].map((wx) => new THREE.PlaneGeometry(1.5, 0.8).translate(wx, FLOOR + 3.1, BACK + 0.02)), true),
   );
   // One spot for each maker. The room turns with the camera, so only the back wall and the back of the left one show:
   // the most seen first, over the tool board, beside the shelves, between them, left of the board, then on the left
@@ -179,12 +185,7 @@ export function garageRoom(bodies: CarModel['body'][]): Room {
     group.add(banner(sp, bw, bw * 0.19, bx, by, bz, yaw));
   });
   const roof = new THREE.Group();
-  const lamps = [-2.6, 2.6, 7];
-  roof.add(
-    shell([{ geo: new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2).translate(x, FLOOR + TOP, z), color: 0xc9c8c0 }]),
-    props([...[-3, 1].map((bz) => box(w, 0.25, 0.15, x, TOP - 0.25, bz, 0x6a7075)), ...lamps.map((lx) => box(0.3, 0.08, 2.6, lx, 3.72, -1.5, 0x4a4f54))], false),
-    glowing(lamps.map((lx) => new THREE.BoxGeometry(0.2, 0.05, 2.5).translate(lx, FLOOR + 3.69, -1.5))),
-  );
+  roof.add(built(garageCeiling, garagePicture, 1.4), glowing([picturedGeometry(garageTubes).translate(0, FLOOR, 0)]));
   group.add(roof);
   return { group, roof: { group: roof, top: TOP }, mirror: { height: 3.1, spacing: 5.2, across: 0, offset: 2.6 } };
 }
@@ -286,11 +287,6 @@ export function jackStands(tops: THREE.Vector3[]): THREE.Mesh {
 /** The service tent's inside, half its width and length, and the heights of the walls and the ridge. */
 const TENT = { x: 6.6, z: 6.6, eaves: 3, ridge: 4.9 };
 
-/** A one-sided piece of a tent wall seen from inside: `u` along it and `v` up from the floor, on the side `yaw` turns the back wall (-z) to. */
-const cloth = (yaw: number, [u0, u1]: [number, number], [v0, v1]: [number, number], color: number, out = 0): TreePart => ({
-  geo: new THREE.PlaneGeometry(u1 - u0, v1 - v0).translate((u0 + u1) / 2, FLOOR + (v0 + v1) / 2, -TENT.x - out).rotateY(yaw),
-  color,
-});
 /** A coiled hose hanging at (x, y, z). */
 const coil = (r: number, thick: number, turns: number, h: number, x: number, y: number, z: number, color: number): TreePart => {
   const at = (i: number) => new THREE.Vector3(x + r * Math.cos(i * 0.7), FLOOR + y + (h * i * 0.7) / (turns * Math.PI * 2), z + r * Math.sin(i * 0.7));
@@ -326,69 +322,17 @@ function team(body: CarModel['body']): Sponsor {
  */
 export function serviceTent(winter: boolean, body: CarModel['body']): Room {
   const { x: HX, z: HZ, eaves: EAVES, ridge: RIDGE } = TENT;
-  const [steel, white, shade, blue] = [0x9aa0a5, 0xf4f2ec, 0xe2dfd6, 0x1d4f91];
   const group = new THREE.Group();
-  const slope = Math.hypot(HX, RIDGE - EAVES);
-  const lean = Math.atan2(RIDGE - EAVES, HX);
-  const frames = [-HZ, -HZ / 3, HZ / 3, HZ].map((z) => z * 0.985);
-  const gable = (yaw: number): TreePart => {
-    const geo = new THREE.PlaneGeometry(HX * 2, RIDGE - EAVES, 2, 1).translate(0, FLOOR + (EAVES + RIDGE) / 2, -HZ);
-    for (const i of [0, 2]) geo.getAttribute('position').setY(i, FLOOR + EAVES);
-    return { geo: geo.rotateY(yaw), color: white };
-  };
-  const ground = (w: number, d: number, x: number, z: number, up: number, color: number): TreePart => ({ geo: new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, FLOOR + up, z), color });
   const [BACK, RIGHT, FRONT_WALL, LEFT] = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
-  const TILE = HX / 6;
   group.add(
     // The cloth keeps the sun out, but for the open side and the door.
-    Object.assign(shell([
-      // Rubber tiles, and the sheet under the car against spilt oil, with the team's ring on it.
-      ...Array.from({ length: 144 }, (_, i) => ground(TILE - 0.02, TILE - 0.02, -HX + TILE * ((i % 12) + 0.5), -HZ + TILE * (Math.floor(i / 12) + 0.5), 0.002, (i % 12) + Math.floor(i / 12) & 1 ? 0x44484d : 0x4b4f54)),
-      ground(HX * 2, HZ * 2, 0, 0, 0, 0x2e3134),
-      ground(5.6, 8.2, 0, 0, 0.01, 0xe4e1d9),
-      { geo: new THREE.RingGeometry(2.35, 2.5, 64).rotateX(-Math.PI / 2).translate(0, FLOOR + 0.014, 0), color: blue },
-      // The back wall round the door to the van.
-      cloth(BACK, [-HX, -1.1], [0, EAVES], white),
-      cloth(BACK, [1.1, HX], [0, EAVES], white),
-      cloth(BACK, [-1.1, 1.1], [2.3, EAVES], white),
-      gable(BACK),
-      // The car's right: open above a barrier, the cloth gathered at the sides.
-      cloth(RIGHT, [-HX, -4], [0, EAVES], white),
-      cloth(RIGHT, [4, HX], [0, EAVES], white),
-      cloth(RIGHT, [-4, 4], [2.4, EAVES], shade),
-      cloth(LEFT, [-HX, HX], [0, EAVES], white),
-      // The way in, its cloth rolled up.
-      cloth(FRONT_WALL, [-HX, -2.6], [0, EAVES], white),
-      cloth(FRONT_WALL, [2.6, HX], [0, EAVES], white),
-      cloth(FRONT_WALL, [-2.6, 2.6], [2.8, EAVES], white),
-      gable(FRONT_WALL),
-      // The roof, every other length of cloth a shade darker so it reads as one.
-      ...[1, -1].flatMap((side) =>
-        [-1, 0, 1].map((i): TreePart => ({
-          geo: new THREE.PlaneGeometry(slope, (HZ * 2) / 3).rotateX(Math.PI / 2).rotateZ(-side * lean).translate((side * HX) / 2, FLOOR + (EAVES + RIDGE) / 2, (i * HZ * 2) / 3),
-          color: i ? white : shade,
-        })),
-      ),
-    ]), { castShadow: true }),
-    // The frames cast no shadow: they stand in the shade of the cloth.
-    props(
-      [
-        ...frames.flatMap((z) =>
-          [-HX, HX].flatMap((x) => [pole([x * 0.985, 0, z], [x * 0.985, EAVES, z], 0.06, steel), pole([x * 0.985, EAVES, z], [0, RIDGE - 0.05, z], 0.06, steel)]),
-        ),
-        ...[-HX * 0.985, 0, HX * 0.985].map((x) => pole([x, x ? EAVES : RIDGE - 0.05, -HZ], [x, x ? EAVES : RIDGE - 0.05, HZ], 0.05, steel)),
-        ...[-1.1, 1.1].map((x) => pole([x, 0, -HZ + 0.03], [x, 2.3, -HZ + 0.03], 0.03, steel)),
-        pole([-2.6, 2.75, HZ - 0.1], [2.6, 2.75, HZ - 0.1], 0.14, white),
-        // Folds where the cloth is gathered beside the barrier.
-        ...[-4, 4].flatMap((z) => [0, 1, 2].map((i) => pole([-HX + 0.08, 0, z + Math.sign(z) * i * 0.16], [-HX + 0.08, EAVES - 0.1, z + Math.sign(z) * i * 0.16], 0.09, i % 2 ? shade : white))),
-        pole([-HX, 0.75, -4], [-HX, 0.75, 4], 0.03, steel),
-      ],
-      false,
-    ),
+    Object.assign(built(tent, tentPicture), { castShadow: true }),
+    // The team's ring on the sheet under the car.
+    shell([{ geo: new THREE.RingGeometry(2.35, 2.5, 64).rotateX(-Math.PI / 2).translate(0, FLOOR + 0.014, 0), color: 0x1d4f91 }]),
     // The tool wall on the car's left: trolleys, a bench and the wheel rack.
     things(toolTrolley, toolTrolleyPicture, [[HX - 0.45, 0, -1.9, LEFT], [HX - 0.45, 0, -0.1, LEFT]]),
     things(toolTrolley, toolTrolleyDarkPicture, [[HX - 0.45, 0, -1, LEFT]]),
-    things(teamBench, teamBenchPicture, [[HX - 0.5, 0, 2.6, LEFT]]),
+    things(teamBench, teamBenchPicture, [[HX - 0.5, 0, 4, LEFT]]),
     things(wheel, wheelPicture, [...stack(4, HX - 0.6, -5.6), ...stack(4, HX - 0.6, -4.85), ...stack(3, -HX + 0.6, -5.7), ...stack(4, -HX + 1.35, -5.8)]),
     // At the back: fuel, a water drum and a bin.
     things(fuelCan, fuelCanPicture, [2, 2.35, 2.7].map((x): Place => [x, 0, -HZ + 0.5])),
@@ -401,27 +345,23 @@ export function serviceTent(winter: boolean, body: CarModel['body']): Room {
     things(floorJack, floorJackPicture, [[-3.4, 0, -3.2, 2.2]]),
     // The van outside the door.
     things(serviceVan, serviceVanPicture, [[0.6, 0, -HZ - 2.2]]),
+    things(spannerTray, spannerTrayPicture, [[2.2, 0, 1.6, 0.3]]),
     props([
-      ...[box(0.5, 0.04, 0.32, 0, 0, 0, 0x8d949a), ...[-0.15, -0.05, 0.05, 0.15].map((x) => box(0.03, 0.03, 0.26, x, 0.03, 0, 0xd5d8da))].map(({ geo, color }) => ({ geo: geo.rotateY(0.3).translate(2.2, 0, 1.6), color })),
       // Air hoses in coils from the frames.
       ...[[-HX + 0.5, -HZ / 3], [HX - 0.5, HZ / 3], [1.7, -HZ + 0.4]].flatMap(([x, z]) => [coil(0.11, 0.013, 14, 1.3, x!, 1.5, z!, 0x2166c4), pole([x! + 0.11, 2.8, z!], [x!, EAVES + 0.1, z!], 0.013, 0x2166c4)]),
     ]),
-    // Light strips along the eaves and the ridge, and over the door.
-    glowing([
-      ...[-HX, HX].map((x) => new THREE.BoxGeometry(0.05, 0.05, HZ * 1.9).translate(x * 0.97, FLOOR + EAVES - 0.12, 0)),
-      new THREE.BoxGeometry(0.06, 0.06, HZ * 1.9).translate(0, FLOOR + RIDGE - 0.2, 0),
-      new THREE.BoxGeometry(HX * 1.9, 0.05, 0.05).translate(0, FLOOR + EAVES - 0.12, -HZ * 0.98),
-    ]),
+    // The light strips along the eaves and the ridge, and over the door.
+    glowing([picturedGeometry(tentTubes).translate(0, FLOOR, 0)]),
     // Names on the barrier and the long wall, and the team's in grey on the gables.
     ...(
       [
         [team(body), RIGHT, 0, 0.37, 8, 0.7],
-        [SPONSORS[5]!, LEFT, 0.2, 2.2, 5, 0.8],
-        [{ name: team(body).name, fg: '#b9b6ae', bg: '#f4f2ec' }, BACK, 0, 3.7, 4.6, 0.8],
-        [{ name: team(body).name, fg: '#b9b6ae', bg: '#f4f2ec' }, FRONT_WALL, 0, 3.7, 4.6, 0.8],
+        [SPONSORS[5]!, LEFT, 0, 2.2, 4.1, 0.66],
+        [{ name: team(body).name, fg: '#b9b6ae', bg: '#e8eae8' }, BACK, 0, 3.7, 4.6, 0.8],
+        [{ name: team(body).name, fg: '#b9b6ae', bg: '#e8eae8' }, FRONT_WALL, 0, 3.7, 4.6, 0.8],
       ] as const
     ).map(([sponsor, yaw, u, v, w, h]) => {
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(u, FLOOR + v, -HX + 0.02).rotateY(yaw), new THREE.MeshLambertMaterial({ map: logoTexture(sponsor, w, h) }));
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(u, FLOOR + v, -HX + 0.04).rotateY(yaw), new THREE.MeshLambertMaterial({ map: logoTexture(sponsor, w, h) }));
       mesh.receiveShadow = true;
       return mesh;
     }),

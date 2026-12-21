@@ -30,8 +30,13 @@ export function bytes(b64: string): ArrayBuffer {
   return a.buffer;
 }
 
-/** A thing with a picture on it, from blender/pictured.py. Base64: positions in 0.1 mm, normals, texture coordinates and triangles. */
+/** A thing with a picture on it, from blender/pictured.py. Base64: positions, normals, texture coordinates and triangles. */
 export interface PicturedData {
+  /** The positions' unit (mm); 0.1 without it. */
+  step?: number;
+  /** Base64, on a thing in plain colours: each point's place in `colors` (uint8). Its picture is only the occlusion. */
+  mat?: string;
+  colors?: number[];
   pos: string;
   nor: string;
   uv: string;
@@ -40,7 +45,7 @@ export interface PicturedData {
 
 /** Its geometry; `mirrored` swaps left and right. */
 export function picturedGeometry(d: PicturedData, mirrored = false): THREE.BufferGeometry {
-  const pos = Float32Array.from(new Int16Array(bytes(d.pos)), (v) => v / 10000);
+  const pos = Float32Array.from(new Int16Array(bytes(d.pos)), (v) => (v * (d.step ?? 0.1)) / 1000);
   const nor = Float32Array.from(new Int8Array(bytes(d.nor)), (v) => v / 127);
   const index = new Uint16Array(bytes(d.index));
   if (mirrored) {
@@ -54,6 +59,10 @@ export function picturedGeometry(d: PicturedData, mirrored = false): THREE.Buffe
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(bytes(d.uv)), 2, true));
+  if (d.mat) {
+    const colors = d.colors!.map((c) => new THREE.Color(c).toArray());
+    g.setAttribute('color', new THREE.Float32BufferAttribute([...new Uint8Array(bytes(d.mat))].flatMap((m) => colors[m]!), 3));
+  }
   g.setIndex(new THREE.BufferAttribute(index, 1));
   return g;
 }
