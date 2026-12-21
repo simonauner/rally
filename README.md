@@ -457,9 +457,9 @@ photograph, since the source's slots are dents the rim tool does not read. The s
 9 cm taller than the car it is modelled on, so what is built is drawn in to that car's size, 4.152 x 1.77 x 1.42 m,
 with the wheelbase kept. `henryHatch.blend` is built, not edited.
 The Corbeau 6 2.0 Rally, the third class 4 works car, is cast the same way (`blender/corbeauRally/cast_body.py`)
-at 33,300 triangles: a front bumper from a model of its own, bent to the car's seams (5,400 triangles: the bar
-between the grille's two slots, the intake with its mesh set back and its struts, cover plates, fasteners and the
-black lip), a bonnet cast from in front and above with the lip over the grille, clear headlamp lenses over a unit delivered
+at 33,600 triangles: a front bumper from a model of its own, bent to the car's seams and then worked over and delivered
+finished with the wings' front corners (5,700 triangles: the bar between the grille's two slots, a deep black intake, a
+tall brake duct at each side, cover plates, fasteners and the black lip), a bonnet cast from in front and above with the lip over the grille, clear headlamp lenses over a unit delivered
 finished (`blender/corbeauRally/parts/`: a round reflector, one in twelve facets and an indicator), a
 roof scoop, tail lamps that stand out of the body as pods, round reversing lamps, a wing from a model of the wing
 alone (3,800 triangles, drawn out to the car's own), and a wheel from a model of the wheel alone: a white

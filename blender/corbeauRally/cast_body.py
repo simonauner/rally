@@ -21,7 +21,8 @@ it). The scale makes the wheelbase the original's, 2.468 m, between the middles 
 shorter than the original, as the source has it. The ground is at y = -0.44.
 
 Beside <source.blend> lie the three models of details, as they came: <source>-wheel.blend, <source>-wing.blend and
-<source>-bumper.blend. The headlamps are delivered finished, in parts/ (delivered() in blender/cast_part.py).
+<source>-bumper.blend. The headlamps, the front bumper and the front wings
+are worked over and delivered finished, in parts/ (delivered() in blender/cast_part.py).
 """
 
 import os
