@@ -395,7 +395,9 @@ export async function careerMenu(
     const gotAchievements = ACHIEVEMENTS.filter((a) => career.achievements?.[a.id]).length;
     const dealerItem = {
       label: t("Bilhandlare", "Car dealer"),
-      note: t("Fler bilar, i varje klass du har låst upp.", "More cars, in every class you have unlocked."),
+      note: firstCar
+        ? t("Köp din första bil här. Spara gärna pengar till delar.", "Buy your first car here. Save some money for parts.")
+        : t("Fler bilar, i varje klass du har låst upp.", "More cars, in every class you have unlocked."),
       // A class up from your best car: what there is to buy next.
       image: classImage(firstCar ? 1 : Math.min(TIERS.length, carTier + 1)),
       value: "dealer",
@@ -406,7 +408,7 @@ export async function careerMenu(
       subtitle: cash(formatMoney(countFrom)),
       side: true,
       hero: true,
-      body: message || (firstCar ? t("Du har ingen bil än. Köp din första hos bilhandlaren; det som blir över räcker till delar.", "You don't have a car yet. Buy your first one at the dealer; what's left over is enough for parts.") : undefined),
+      body: message || undefined,
       items: firstCar
         ? [dealerItem, backItem("back")]
         : [
