@@ -100,6 +100,7 @@ import {
   addedDamage,
   catchUp,
   championshipEvent,
+  guideStep,
   recordChampionship,
   recordRun,
   unlockAll,
@@ -242,6 +243,14 @@ const cash = (money: string) => `<span class="cash"><small>${t("Kassa", "Cash")}
 const buyFor = (name: string, price: number) => t(`Köpa ${name} för ${formatMoney(price)}?`, `Buy ${name} for ${formatMoney(price)}?`);
 const classLabel = (tier: number) => `${t("Klass", "Class")} ${tier}`;
 const legOf = (leg: number, of: number) => t(`etapp ${leg + 1} av ${of}`, `stage ${leg + 1} of ${of}`);
+
+/** The way to the first finished stage, over the career menu until it is driven: a tick on what is done, an arrow and "Nu" on what is next. */
+function guide(step: 1 | 2 | 3 | null) {
+  if (!step || devUnlock) return "";
+  const steps = [t("Köp en bil", "Buy a car"), t("Välj tävling", "Choose a competition"), t("Kör första etappen", "Drive the first stage")];
+  const state = (n: number) => (n < step ? t("✓ Klart", "✓ Done") : n === step ? t("▶ Nu", "▶ Now") : `${n}`);
+  return `<ol class="guide" aria-label="${t("Vägen till första etappen", "The way to the first stage")}">${steps.map((s, i) => `<li${i + 1 === step ? ' aria-current="step"' : ""}><div><small>${state(i + 1)}</small><b>${s}</b></div></li>`).join("")}</ol>`;
+}
 
 /** The championship in progress and how far it has come, on the rows that lead to it; null without one. */
 export function ongoingLeg() {
@@ -410,7 +419,7 @@ export async function careerMenu(
       subtitle: cash(formatMoney(countFrom)),
       side: true,
       hero: true,
-      body: message || undefined,
+      body: guide(guideStep(career, !!ongoing)) + message || undefined,
       items: firstCar
         ? [dealerItem, backItem("back")]
         : [

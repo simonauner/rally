@@ -129,6 +129,18 @@ export function seeded(career: CareerState): CareerState {
   return { ...career, cars: career.cars ?? old.cars, counts: career.counts ?? old.counts };
 }
 
+/**
+ * Where a new driver is on the way to their first finished stage: 1 to buy a car, 2 to choose a competition, 3 to drive
+ * its first stage (`ongoing`: a championship is in progress); null once a stage is finished. Worked out from the career
+ * and never saved, so it can't disagree with it.
+ */
+export function guideStep(career: CareerState, ongoing: boolean): 1 | 2 | 3 | null {
+  const driven = Object.values(seeded(career).cars ?? {}).some((s) => s.stages > 0);
+  if (driven || Object.keys(career.finished ?? {}).length || Object.keys(career.wonOn ?? {}).length) return null;
+  if (!Object.keys(career.garage).length) return 1;
+  return ongoing ? 3 : 2;
+}
+
 // ——— Achievements ———
 
 /** The car's factory parameters, for its drivetrain. */

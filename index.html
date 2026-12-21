@@ -803,6 +803,13 @@
       #menu .specs tr.gone small { margin-left: 6px; font: 600 var(--fs-xs) var(--display); letter-spacing: 0.1em; text-transform: uppercase; }
       #menu .facts.damage { grid-template-columns: repeat(2, 1fr); }
       #menu .facts > div > span { display: block; font: 600 var(--fs-xs)/1.3 var(--display); color: var(--text-secondary); }
+      /* The new driver's three steps (career/menus.ts guide): the current one in the pick colour. */
+      #menu .guide { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0 4px; list-style: none; text-shadow: none; }
+      #menu .guide li { flex: 1 1 auto; padding: 5px 12px 7px; background: var(--card); transform: var(--skew); }
+      #menu .guide li > div { transform: var(--unskew); }
+      #menu .guide small { display: block; font: 600 var(--fs-xs)/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; }
+      #menu .guide b { font: italic 700 var(--fs-m)/1.15 var(--display); white-space: nowrap; }
+      #menu .guide li[aria-current] { color: var(--on-pick); background: var(--pick); }
       #menu .facts > div.hurt { border-left-color: #ff7a70; }
       #menu .facts > div.hurt b { color: #ff7a70; }
       #menu .placing { margin-bottom: 4px; font: 600 var(--fs-m)/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }

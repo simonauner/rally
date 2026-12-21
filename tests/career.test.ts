@@ -15,7 +15,7 @@ import { FULL_STAGES } from '../src/physics/stage';
 import { Stage, START_S } from '../src/physics/stage';
 import { stageTargets } from '../src/career/career';
 import { isDriverName, weekEnd, weekOf, type CareerState, type HistoryEntry } from '../src/account/protocol';
-import { ACHIEVEMENTS, addedDamage, catchUp, championshipEvent, drivetrainOf, levelPrize, recordChampionship, recordRun, seeded, unlockAll, withCount } from '../src/career/achievements';
+import { ACHIEVEMENTS, addedDamage, catchUp, championshipEvent, drivetrainOf, guideStep, levelPrize, recordChampionship, recordRun, seeded, unlockAll, withCount } from '../src/career/achievements';
 import { carLevel, LEVEL_KM, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, NO_STATS } from '../src/career/levels';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 import { hasLogo } from '../src/render/logos';
@@ -879,6 +879,19 @@ const CAR = 'Kvarn 240 GL';
   const middle = wide.boundingSphere!.center.distanceTo(eye);
   cull(eye, middle - 10);
   check('tiles: a tile reaching into the fog stays drawn', wide.visible && middle - wide.boundingSphere!.radius < middle - 10, `middle ${middle.toFixed(0)} m, radius ${wide.boundingSphere!.radius.toFixed(0)} m`);
+}
+
+// The new driver's guide follows the career, and careers that have driven never see it.
+{
+  const fresh = newCareer();
+  const bought = buyCar(fresh, CAR) as CareerState;
+  const whole: CarDamage = { body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, wheels: [0, 0, 0, 0], powerFactor: 1 };
+  const run = { mode: 'single', stage: STAGES[0]!.name, time: 999, car: CAR, before: null, after: whole } as const;
+  const steps = [guideStep(fresh, false), guideStep(bought, false), guideStep(bought, true), guideStep(bought, false), guideStep(recordRun(bought, run), true)];
+  check('guide: buy, choose, drive, back to choosing after retiring, gone after a stage', JSON.stringify(steps) === '[1,2,3,2,null]', JSON.stringify(steps));
+  const old: CareerState = { money: 0, garage: bought.garage, history: [{ kind: 'stage', name: STAGES[0]!.name, car: CAR, at: 1 } as unknown as HistoryEntry] };
+  const won = withWin({ money: 0, garage: bought.garage }, CHAMPIONSHIPS[0]!, 1);
+  check('guide: not for a career from before the stats', guideStep(old, false) === null && guideStep(won, false) === null, 'history, wins');
 }
 
 if (failures) {
