@@ -1292,10 +1292,12 @@ for colour, xs, ys, zs in (('dark', (-0.30, 0.22), (LOWEST, FLOOR), (1.14, 1.50)
     put('body_floor', colour, *box(xs, (-zs[1], -zs[0]), ys))
 # Rods: colour, radius, sides, from and to (x, y, z).
 PIPE = -0.228
+EXHAUST = (-0.59, -0.165)  # the tail pipe's x and y: a career can and its 13 cm tip go clear under the bumper
 RODS = [('dark', 0.03, 8, (0.0, -0.225, 1.14), (0.0, -0.225, -1.37)),  # propeller shaft
         ('chrome', 0.028, 8, (-0.33, PIPE, 1.14), (-0.33, PIPE, 0.00)),  # exhaust: from the engine to the silencer,
         ('chrome', 0.028, 8, (-0.33, PIPE, -0.60), (-0.33, PIPE, -1.26)),  # past the tank
-        ('chrome', 0.028, 8, (-0.33, PIPE, -1.26), (-0.59, PIPE, -1.90))]  # and under the axle to the rear silencer
+        ('chrome', 0.028, 8, (-0.33, PIPE, -1.26), (-0.54, PIPE, -1.80)),  # under the axle
+        ('chrome', 0.028, 8, (-0.54, PIPE, -1.80), (*EXHAUST, -1.95))]  # and up to the rear silencer
 for side in (1, -1):
     RODS += [('dark', 0.02, 8, (side * 0.14, -0.22, 1.063), (side * 0.64, WHEEL[1], WHEEL[2])),  # front drive shaft
              ('dark', 0.02, 6, (side * 0.36, -0.235, 0.87), (side * 0.66, -0.21, 1.04)),  # front lower arm
@@ -1305,9 +1307,9 @@ for colour, radius, sides, start, end in RODS:
     assert min(start[1], end[1]) - radius >= LOWEST - 1e-9, (colour, start, end)
     put('body_floor', colour, *rod(blender(start)[0], blender(end)[0], radius, sides))
 # The loose part 'exhaust', whose outlet the game takes from it: the rear silencer and a wide tail pipe that
-# comes out under the rear bumper on the right, where the source has it, with a black bore.
-EXHAUST = (-0.59, -0.215)
-put('exhaust', 'dark', *box((-0.71, -0.47), (1.90, 2.16), (LOWEST, FLOOR), top=True))
+# comes out under the rear bumper on the right, with a black bore. They sit up against the underside, which rises
+# towards the bumper's lower edge from 15 cm to 11 cm below y = 0 there: level with the floor they hung in the air.
+put('exhaust', 'dark', *box((-0.71, -0.47), (1.90, 2.16), (-0.185, -0.105), top=True))
 for colour, radius, sides, start, end in (('chrome', 0.040, 10, -2.14, -2.275), ('black', 0.032, 10, -2.24, -2.277)):
     put('exhaust', colour, *rod(blender((*EXHAUST, start))[0], blender((*EXHAUST, end))[0], radius, sides))
 
@@ -1358,7 +1360,7 @@ for name in ('body_floor', 'wipers', 'exhaust', 'wheel', 'body_bonnet'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them (a lamp glows on the side its origin
 # lies on); the wheel's is its own middle.
-for name, middle in (('wheel', WHEEL), ('exhaust', (EXHAUST[0], -0.22, -2.10))):
+for name, middle in (('wheel', WHEEL), ('exhaust', (*EXHAUST, -2.10))):
     part, at = bpy.data.objects[name], Vector(blender(middle)[0])
     part.data.transform(Matrix.Translation(-at))
     part.location = at
