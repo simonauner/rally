@@ -38,6 +38,8 @@ interface MenuItem<T> {
    * and flips back; the other gives the value.
    */
   alternatives?: { labels: [string, string]; current: 0 | 1 };
+  /** A tool beside the menu's real choices, e.g. Settings in the main menu: a lower, quieter row, set apart from the ones before it. */
+  minor?: boolean;
   /** In a hero menu with a way back beside its heading: this choice goes there too, to the right of it. */
   up?: boolean;
   /** In a hero menu, the heading over the note instead of the label (none if empty), e.g. a setting's tab that shows the page's subject. */
@@ -296,7 +298,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const row = (it: MenuItem<T>, i: number, headed = true) => {
     // A hero menu's tabs show the label (and badge) only: the rest is beside the picture.
     const tab = opts.hero && !(backUp && i === last);
-    const cls = [tab ? 'tab' : it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen'].filter(Boolean).join(' ');
+    const cls = [tab ? 'tab' : it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen', it.minor && 'minor'].filter(Boolean).join(' ');
     // A tab without a picture is an action on the page, whose detail (e.g. the weather picked) it shows itself.
     if (tab) return `${it.heading && headed ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${!it.image && it.detail ? `<small>${it.detail}</small>` : ''}${it.badge ? `<b class="badge">${it.badge}</b>` : ''}${opts.carView && it.note ? `<em class="inline-note">${it.note}</em>` : ''}</button>`;
     return `${it.heading ? `<h3 class="step">${it.heading}</h3>` : ''}<button data-i="${i}"${cls ? ` class="${cls}"` : ''}${it.chosen ? ' aria-current="true"' : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.chosen ? CHECK_ICON : ''}${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;

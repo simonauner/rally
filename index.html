@@ -220,6 +220,9 @@
       #menu button { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font: inherit; font-size: var(--fs-m); font-weight: 800; text-align: left; padding: 10px 14px; border: none; border-radius: 0; background: var(--card); color: var(--text); cursor: pointer; transform: var(--skew); }
       /* The text stands upright in the slanted button. */
       #menu button > * { transform: var(--unskew); }
+      /* The tools under the main menu's ways to drive (MenuItem.minor). */
+      #menu button.minor { padding-block: 7px; font-size: var(--fs-s); }
+      #menu button:not(.minor) + button.minor { margin-top: 12px; }
       #menu button.selected { background: var(--pick); color: var(--on-pick); }
       /* On a page to read (the achievements, the history) the way back is the only choice: marked, but not the loudest thing there. */
       #menu .panel:not(:has(.items button)) > .title-row > button.selected { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 2px var(--pick); }
