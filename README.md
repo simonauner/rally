@@ -437,9 +437,9 @@ an arch over the tail pipe, and ten-spoke gold rims with the source's own window
 segments round, in a tyre with a rounded shoulder and thin cuts across it, over a slotted and drilled brake disc with a
 caliper (`caliper`) that stands still as the wheel spins. `soraRally.blend` is built, not edited.
 The Arashi III 2.0 Turbo is cast the same way (`blender/arashiTurbo/cast_body.py`), from a textured source: a painted
-front bumper in two pieces that meet on the fold over its lip, with the grille's opening, the large intake (an
-intercooler behind the number plate, set back behind the opening), the side intakes and the slots under them cut
-and given black backs; a bonnet cast whole, with the air duct sunk in its right half and two fields of louvres laid
+front bumper taken from a model of the bumper alone and bent to the car's seams, with a raised frame round the grille,
+the large intake (an intercooler behind the number plate, set back behind the opening), the side intakes in painted
+recesses and a lip under a step with a slot at each end; a bonnet cast whole, with the air duct sunk in its right half and two fields of louvres laid
 level with it; the wing's blade, end plates and strut as skins over sections cut through the source, the strut
 flaring into the blade and into its foot, with the gap under the blade open and the high-level brake lamp in the
 lip it stands on; head and tail lamps in black gaskets, the tail lamps with an amber end round the corner, the

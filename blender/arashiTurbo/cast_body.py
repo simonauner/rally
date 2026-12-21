@@ -1,13 +1,14 @@
 """
 Builds the Arashi III 2.0 Turbo as cast panels from its high-resolution source, into a new file: the whole car. Every
-panel of the body, the glass, the bumpers, the grille and the lamps are cast from the source along measured seams
+panel of the body, the glass, the rear bumper, the grille and the lamps are cast from the source along measured seams
 (see blender/cast.py for the method, and blender/ljung1600/cast_body.py, the recipe this one is written after;
 blender/soraTurbo/cast_body.py is the nearest in kind); the small details, the wing, the mirrors, the wheel and the
 underside are plain or sectioned shapes laid on or hung under them, at the end of this file.
 
     blender -b --factory-startup -P blender/arashiTurbo/cast_body.py -- <source.blend> <out.blend> [sheets folder] [--game]
 
-Beside <source.blend> lies <source>-wheel.blend, the wheel's own model as it came (see where its rim is put on).
+Beside <source.blend> lie <source>-wheel.blend and <source>-bumper.blend, models of the wheel and of the front bumper
+alone, as they came (see where the rim and the front bumper are put on).
 
 <source.blend> is the source prepared with
 
@@ -430,8 +431,8 @@ MEASURED = {
                                 (0.9815, -0.349)]),
     # The fold along the bumper over its lip, where the face that leans out over the lip starts (the place the
     # section's slope changes most, read off sections 5 cm apart: y = -0.264 to s = 0.35, -0.27 to -0.28 from
-    # 0.6 out; over the slot, whose upper edge lies on it, PLACED 8 mm above that edge). No seam on the car: the
-    # bumper is cast in two pieces that meet on it, so that the fold is a line and not a band of triangles.
+    # 0.6 out; over the slot, whose upper edge lies on it, PLACED 8 mm above that edge). No seam on the car:
+    # the step over the lip of the bumper's own model is laid along it.
     'lip_crease': (FRONT_VIEW, [(-0.02, -0.264), (0.0, -0.264), (0.35, -0.264), (0.40, -0.262), (0.58, -0.264),
                                 (0.62, -0.270), (0.70, -0.274), (0.85, -0.28), (0.9815, -0.28)]),
     # The arches' openings: the crest of the lip round each, from blender/cast_wheel.py. Each is in parts that end
@@ -479,17 +480,14 @@ WITHOUT = {
     'repeater': ('side', [(0.61, 0.085), (0.71, 0.085), (0.71, 0.145), (0.61, 0.145), (0.61, 0.085)]),
     # The wipers along the windscreen's foot, seen from the front.
     'wipers': ('front', [(-0.02, 0.30), (0.76, 0.30), (0.76, 0.50), (-0.02, 0.50), (-0.02, 0.30)]),
-    # The front number plate, which stands on the bumper over the intake's upper edge: the bumper is cast
-    # without it.
+    # The front number plate, which stands on the bumper over the intake's upper edge: the grille's panel is
+    # cast without it.
     'front_plate': (FRONT_VIEW, [(-0.02, -0.175), (0.195, -0.175), (0.195, 0.035), (-0.02, 0.035), (-0.02, -0.175)]),
     # The rear number plate, whose foot stands on the recess's lower brink, as proud as the lid's face under it.
     'rear_plate': (REAR_VIEW, [(-0.02, 0.1545), (0.19, 0.1545), (0.19, 0.34), (-0.02, 0.34), (-0.02, 0.1545)]),
     # The footprint of the wing's end plate on the quarter panel, seen from above: the quarter's top is carried on
     # under it from the top beside it, and the plate's foot is sunk in that.
     'plate_foot': ('top', [(0.62, -1.945), (0.685, -1.945), (0.685, -2.30), (0.62, -2.30), (0.62, -1.945)]),
-    # The three thin slats in the middle of the front bumper's lip (2 mm deep, 26 cm wide), too fine to cast: the
-    # lip is carried on under them.
-    'lip_vent': (FRONT_VIEW, [(-0.02, -0.345), (0.15, -0.345), (0.15, -0.272), (-0.02, -0.272), (-0.02, -0.345)]),
 }
 
 # The tail lamps' lenses, DRAWN from the units' seams as the texture has them seen from behind: each unit has a
@@ -951,21 +949,6 @@ for colour, round_it, holes, limit in (
         ('amber', ['-tl_amber_edge', 'tl_divide'], [], 60)):
     made += panel(deck, seams, 'taillight', colour, REAR_VIEW, round_it, pair=True, rolled=False, joins=False,
                   openings=holes, limit=limit)
-# The front bumper, unrolled round its corner: its left half, one part from its lower edge up to the bonnet's
-# front edge between the lamps (the source has no seam under the grille), in two pieces that meet on the fold
-# over the lip. The upper one: from the middle along the fold round to the arch, up the arch's lip, forwards along
-# the wing's seam and under the headlamp, up the lamp's inner end and along the bonnet's front edge to the middle;
-# then down the middle, round the grille's opening and round the air intake. The intake beside that is a hole in
-# it. The lip: from the middle of the bumper's lower edge round to the arch, up the arch's lip to the fold and
-# back along it, with the slot as a hole. Every edge into an opening goes 4 cm in (2 cm into the slot), in black.
-# Painted.
-made += panel(Bare(source), seams, 'body_bumper_front', 'paint', FRONT_VIEW,
-              [('lip_crease', 0.0, 0.0), '~arch_front_low', '-bumper_brow', 'lamp_in', '-bonnet_front', [(0.0, 0.19), (0.0, 0.135)],
-               '~grille', [(0.0, 0.08), (0.0, -0.01)], '~-intake_edge', [(0.0, -0.21), (0.0, -0.27)]], mirror=True,
-              openings=[['side_intake']], sunk=0.04, tolerance=0.0025, detail=0.02, limit=2000, picture=picture('bumper_front'))
-made += panel(Bare(source), seams, 'body_bumper_front', 'paint', FRONT_VIEW,
-              ['bumper_low', '~arch_front_lip', ('-lip_crease', 0.0, 0.0), [(0.0, -0.26), (0.0, -0.36)]], mirror=True,
-              openings=[['slot']], without=['lip_vent'], sunk=0.02, tolerance=0.0025, detail=0.02, limit=500)
 # The grille's mesh and the back of the air intake: each one flat black panel at its depth, without a rolled
 # edge, which nobody sees behind the bumper's own.
 made += panel(Bare(source), seams, 'body_grille', 'black', FRONT_VIEW, ['grille', [(0.0, 0.06), (0.0, 0.155)]],
@@ -1362,9 +1345,10 @@ for side in (1, -1):
                                                       (0.647, 0.50, -2.332), (0.658, 0.50, -2.258))])
     put('body_bootlid', 'paint', wall, solid(wall, [(0, 1, 2, 3)], blender((side * 0.5, 0.45, -2.2))[0]))
 # The number plates, loose parts: blank plates (no text: the car is fictional). The front one stands where the
-# source's does, in front of the air intake's upper half with its top on the bumper; the rear one in the recess
-# between the tail lamps, leaning out at its foot as the source's does (20 degrees: its top clear of the recess's floor).
-corners = blender([(x, y, z) for z in (1.826, 1.842) for x in (-0.165, 0.165) for y in (-0.158, 0.012)])
+# source's does, in front of the air intake's upper half with its top on the bumper, and 12 mm further out, clear
+# of the bumper's own model; the rear one in the recess between the tail lamps, leaning out at its foot as the
+# source's does (20 degrees: its top clear of the recess's floor).
+corners = blender([(x, y, z) for z in (1.838, 1.854) for x in (-0.165, 0.165) for y in (-0.158, 0.012)])
 PLATE = [(0, 1, 3, 2), (4, 5, 7, 6), (0, 1, 5, 4), (2, 3, 7, 6), (0, 2, 6, 4), (1, 3, 7, 5)]
 EDGES = sorted({tuple(sorted((f[i], f[(i + 1) % 4]))) for f in PLATE for i in range(4)})  # a plate is flat: all sharp
 put('plate_front', 'plate', corners, solid(corners, PLATE, corners.mean(axis=0)), EDGES)
@@ -1438,54 +1422,249 @@ for turn in np.radians(31.9 + 90 * np.arange(4)):
                                  8, 0.186 * np.cos(turn), 0.186 * np.sin(turn)))
 
 
-# The openings in the front bumper. Its edge into the grille and the air intake goes 4 cm in, and their backs,
-# which are cast, lie deeper, so from the side one saw past it into the car: black walls run from 1 cm under each
-# one's rim straight in to its back. The intake beside that and the slot under it have black mesh close behind the
-# face on the texture: each gets one flat black back, 3 cm in and 1 cm in, nearer than the bumper's edge is rolled.
-def well(name, floor):
+# The front bumper: not cast but, like the rim, a model of the bumper alone (the user's, 2026-12-20),
+# <source>-bumper.blend beside the source: its lip is a piece of its own under a step, its openings have painted
+# recesses and the grille a raised frame, as the photographs show, all of which the car's source has run together.
+# Its own triangles are used. It is 14 % too low for its width and its flanks reach 10 cm too far back, up to a horn
+# where the car has its wing, so it is not scaled but bent: in the unrolled front view its edges are carried to the
+# car's seams and its openings' dark edges to the openings as they were measured, by the thin plate through those
+# points, and what lies between follows; its depth likewise, by what the edges and its open face (never an
+# opening) lie from the car's. The model is the same on both sides. Its mesh is upright with its face towards -y in
+# Blender, 1 m wide; the measures below are of it as wide as the car's (WIDE), its middle at 0.
+WIDE, AHEAD_OF = 1.738, np.array([0, -1.51, 0])
+# Each opening's dark edge on the model, read off its front view (x, y), in runs, and the same runs on the car,
+# through the corners of the outlines in MEASURED: they are matched evenly along each run.
+OPENINGS = {
+    'grille': (([(0, 0.1975), (0.17, 0.2005), (0.345, 0.205)], [(0, 0.147), (0.331, 0.1518)]),
+               ([(0.345, 0.205), (0.325, 0.16), (0.29, 0.131)], [(0.331, 0.1518), (0.327, 0.125), (0.317, 0.105), (0.286, 0.069)]),
+               ([(0.29, 0.131), (0.15, 0.138), (0, 0.138)], [(0.286, 0.069), (0, 0.069)])),
+    'intake_edge': (([(0, -0.112), (0.18, -0.112), (0.355, -0.111)], [(0, -0.2235), (0.34, -0.214)]),
+                    ([(0.355, -0.111), (0.383, -0.085), (0.386, -0.02), (0.383, 0.035), (0.362, 0.054)],
+                     [(0.34, -0.214), (0.3585, -0.2), (0.374, -0.18), (0.3795, -0.1), (0.3775, -0.04), (0.36, -0.0215)]),
+                    ([(0.362, 0.054), (0.18, 0.052), (0, 0.052)], [(0.36, -0.0215), (0, -0.0225)])),
+    'side_intake': (([(0.473, -0.097), (0.60, -0.083), (0.69, -0.065)], [(0.462, -0.2015), (0.54, -0.199), (0.62, -0.1875), (0.672, -0.175)]),
+                    ([(0.69, -0.065), (0.709, -0.03), (0.707, 0.02), (0.683, 0.044)], [(0.672, -0.175), (0.688, -0.155), (0.6875, -0.0495), (0.672, -0.034)]),
+                    ([(0.683, 0.044), (0.58, 0.044), (0.473, 0.042)], [(0.672, -0.034), (0.465, -0.023)]),
+                    ([(0.473, 0.042), (0.4685, -0.03), (0.473, -0.097)], [(0.465, -0.023), (0.459, -0.1), (0.462, -0.2015)])),
+    'slot': (([(0.414, -0.195), (0.50, -0.196), (0.585, -0.195)], [(0.39, -0.322), (0.59, -0.323)]),
+             ([(0.585, -0.195), (0.597, -0.175), (0.585, -0.156)], [(0.59, -0.323), (0.5975, -0.298), (0.59, -0.273)]),
+             ([(0.585, -0.156), (0.5, -0.154), (0.41, -0.153)], [(0.59, -0.273), (0.39, -0.2695)]),
+             ([(0.41, -0.153), (0.398, -0.175), (0.414, -0.195)], [(0.39, -0.2695), (0.3835, -0.296), (0.39, -0.322)])),
+}
+# Places on the model's open face, clear of the openings: across its front (x, y) and along its flank (z, y).
+FACE = ([(x, 0.10) for x in (0, 0.12, 0.24)] + [(x, 0.08) for x in (0, 0.15, 0.3)] + [(0.41, y) for y in (-0.09, 0, 0.06)]
+        + [(x, y) for x in (0.46, 0.54, 0.62, 0.69) for y in (0.11, 0.085)] + [(x, -0.13) for x in (0, 0.15, 0.3, 0.42)]
+        + [(0.55, -0.12), (0.68, -0.12), (0.76, 0), (0.76, -0.1), (0.77, 0.07), (0.66, -0.14), (0.7, -0.2), (0.5, -0.215)]
+        + [(x, -0.19) for x in (0, 0.15, 0.3, 0.36)] + [(x, -0.143) for x in (0, 0.1, 0.2, 0.3, 0.37)])
+FLANK = [(z, y) for z in (0.05, -0.05, -0.15, -0.25) for y in (-0.1, 0, 0.07)]
+KNEE = 0.72  # as far across, the model and the car are alike; from there back a line is matched evenly to its end
+
+
+def plate_through(p, q, soft, other):
+    """The thin plate through the values `q` at the 2D points `p`, as a function of 2D points; `other` is what the
+    values are times on the car's other side, and `soft` how little it is held to them."""
+    twin = p[:, 0] > 1e-3
+    p, q = np.vstack([p, p[twin] * [-1, 1]]), np.vstack([q, q[twin] * other])
+    ones = lambda x: np.column_stack([np.ones(len(x)), x])
+
+    def bend(a):
+        d = ((a[:, None] - p[None])**2).sum(axis=2)
+        return d * np.log(np.maximum(d, 1e-12)) / 2
+
+    n = len(p)
+    weights = np.linalg.solve(np.block([[bend(p) + soft * np.eye(n), ones(p)], [ones(p).T, np.zeros((3, 3))]]),
+                              np.vstack([q, np.zeros((3, q.shape[1]))]))
+    return lambda x: bend(x) @ weights[:n] + ones(x) @ weights[n:]
+
+
+def front_bumper(path):
+    """The front bumper from the model of it in the file `path`: its points, its triangles by colour, its sharp edges,
+    and place(points across the model's front) -> the same on the car, in the unrolled front view."""
+    with bpy.data.libraries.load(path) as (found, taken):
+        taken.meshes = found.meshes
+    mesh = max(taken.meshes, key=lambda m: len(m.vertices))
+    co = np.array([v.co for v in mesh.vertices])
+    tris = np.array([(p.vertices[0], p.vertices[i], p.vertices[i + 1]) for p in mesh.polygons for i in range(1, len(p.vertices) - 1)])
+    bpy.data.batch_remove(taken.meshes)
+    bpy.data.orphans_purge(do_recursive=True)  # its material and texture, with the maker's badge, go with it
+    co = np.column_stack([co[:, 0], -co[:, 2], co[:, 1]]) * WIDE / np.ptp(co[:, 0])
+    # The shell is its largest loose part. The rest is the badge, bolts, brackets and the cooler (the car has its
+    # own), but for the two flat backs of the slots in the lip.
+    part = np.arange(len(co))
+    while True:
+        low = part[tris].min(axis=1)
+        new = part.copy()
+        np.minimum.at(new, tris.ravel(), np.repeat(low, 3))
+        if (new == part).all():
+            break
+        part = new
+    part = part[tris[:, 0]]
+    shell = part == np.bincount(part).argmax()
+    x, y = np.abs(co[tris][..., 0]), co[tris][..., 2]
+    slot_back = ~shell & ((x > 0.37) & (x < 0.62) & (y < -0.15)).all(axis=1)
+    tris, slot_back = tris[shell | slot_back], slot_back[shell | slot_back]
+    seen_by = BVHTree.FromPolygons(co.tolist(), tris[~slot_back].tolist())
+
+    def ahead(x, y):
+        return seen_by.ray_cast(Vector((x, -2, y)), Vector((0, 1, 0)))[0]
+
+    def beside(z, y):
+        return seen_by.ray_cast(Vector((2, -z, y)), Vector((-1, 0, 0)))[0]
+
+    def first(shoot, values):
+        return next(hit for hit in map(shoot, values) if hit)
+
     lift, flat, _ = frame(FRONT_VIEW, 1)
+
+    def on_view(points):
+        uv, h = flat(np.atleast_2d(np.asarray(points, float)))
+        return np.column_stack([uv, h])
+
+    def model(points):
+        return on_view(np.array(points) + AHEAD_OF)
+
+    def car(name):
+        line = on_view(seams[name])
+        return line[np.argsort(line[:, 0])]
+
+    def across(line, s):
+        return np.column_stack([s, np.interp(s, line[:, 0], line[:, 1]), np.interp(s, line[:, 0], line[:, 2])])
+
+    def along(line, share):
+        line = np.asarray(line, float)
+        d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+        return np.column_stack([np.interp(share * d[-1], d, line[:, k]) for k in range(line.shape[1])])
+
+    def bow(front, flank, xs):  # a line of the model round its corner, in order across the view
+        line = model([front(x) for x in xs] + [p for p in map(flank, np.arange(0.12, -0.3185, -0.0125)) if p and p.x > max(xs) - 0.005])
+        return line[np.argsort(line[:, 0])]
+
+    def round_corner(line, seam, start=0.0, seam_start=0.0):  # matched: across the front, then evenly to the arch
+        s = np.linspace(start, KNEE, 12)
+        s, t = (np.concatenate([a, np.linspace(KNEE, b[-1, 0], 10)[1:]])
+                for a, b in ((s, line), (np.interp(s, [start, 0.60, KNEE], [seam_start, 0.60, KNEE]), seam)))
+        return across(line, s), across(seam, t)
+
+    falling, share = np.arange(0.24, -0.24, -0.001), np.linspace(0, 1, 9)
+    up_lamp = car('lamp_in')
+    up_lamp = np.array([[np.interp(y, up_lamp[:, 1], up_lamp[:, 0]), y, np.interp(y, up_lamp[:, 1], up_lamp[:, 2])]
+                        for y in np.linspace(0.0725, 0.180, 12)])
+    top = model([first(lambda y: ahead(x, y), falling) for x in np.arange(0, 0.4311, 0.01)])
+    bonnet = car('bonnet_front')
+    bonnet = np.vstack([bonnet[bonnet[:, 0] < up_lamp[-1, 0] - 0.004], up_lamp[-1:]])
+    lamp = model([first(lambda x: ahead(x, y), np.arange(0.46, 0.3, -0.001)) for y in np.arange(0.142, 0.222, 0.005)])
+    brow = bow(lambda x: first(lambda y: ahead(x, y), falling), lambda z: first(lambda y: beside(z, y), falling), np.arange(0.445, 0.76, 0.015))
+    brow = np.vstack([model([ahead(0.418, 0.1355)]), brow])
+    step = bow(lambda x: ahead(x, np.interp(x, [0, 0.37, 0.40, 0.60, 0.64], [-0.1505, -0.150, -0.153, -0.156, -0.170])),
+               lambda z: beside(z, -0.171), np.arange(0, 0.76, 0.02))
+    foot = bow(lambda x: ahead(x, -0.222), lambda z: beside(z, -0.219), np.arange(0, 0.76, 0.02))
+    foot[:, 1] = -0.2275  # its lower edge, 5 to 8 mm under where its depth is read
+    end = model([first(lambda z: beside(z, y), np.arange(-0.36, 0, 0.001)) for y in np.arange(-0.165, 0.206, 0.01)])
+    over_step, under_lamp = round_corner(step, car('lip_crease')), round_corner(brow, car('bumper_brow'), 0.42, 0.366)
+    over_slot = (over_step[0][:, 0] < 0.38) | (over_step[0][:, 0] > 0.63)  # there the slot's own edge is what is held
+    # Matched in place and depth ...
+    pairs = [(across(top, share * top[-1, 0]), across(bonnet, share * bonnet[-1, 0])), under_lamp,
+             round_corner(foot, car('bumper_low')),
+             (along(end, share[1:-1]), along(on_view(seams['arch_front_low']), share[1:-1]))]
+    p, q = (np.vstack([pair[k] for pair in pairs]) for k in (0, 1))
+    # ... and in place alone: what lies in a groove, on a brink or on the way in to the lamp.
+    flat_pairs = [(along(lamp, share[:-1]), along(up_lamp, share[:-1])), tuple(line[over_slot] for line in over_step)]
+    flat_pairs += [(model([ahead(*uv) for uv in along(a, np.array([0, 0.33, 0.67]))]), along(b, np.array([0, 0.33, 0.67])))
+                   for runs in OPENINGS.values() for a, b in runs]
+    place = plate_through(np.vstack([p[:, :2]] + [a[:, :2] for a, _ in flat_pairs]),
+                          np.vstack([q[:, :2]] + [b[:, :2] for _, b in flat_pairs]), 1e-5, [-1, 1])
+    face = model([ahead(*uv) for uv in FACE] + [beside(*zy) for zy in FLANK])
+    away = Bare(source).height(FRONT_VIEW, place(face[:, :2])) - face[:, 2]
+    there = ~np.isnan(away)
+    deeper = plate_through(np.vstack([p[:, :2], face[there, :2]]), np.concatenate([q[:, 2] - p[:, 2], away[there]])[:, None], 3e-4, [1])
+    grid = np.array([(s, y) for s in np.arange(0, 1.18, 0.02) for y in np.arange(-0.225, 0.135, 0.015)])
+    turned_over = np.linalg.det(np.stack([(place(grid + d) - place(grid - d)) / 2e-4 for d in ([1e-4, 0], [0, 1e-4])], axis=2)) < 0.05
+    print(f'front bumper: bent by {(q[:, 2] - p[:, 2]).min() * 1000:.0f} to {(q[:, 2] - p[:, 2]).max() * 1000:.0f} mm in depth at its '
+          f'edges and {np.nanmin(away) * 1000:.0f} to {np.nanmax(away) * 1000:.0f} on its face; folded at {turned_over.sum()} of {len(grid)} places',
+          grid[turned_over].round(2).tolist())
+
+    side = np.where(co[:, :1] < 0, -1, 1) * [1, 0, 0] + [0, 1, 1]
+    uvh = model(co * side)
+    uv = place(uvh[:, :2])
+    points = lift(uv, uvh[:, 2] + deeper(uvh[:, :2])[:, 0]) * side
+    # Out goes what lies inside the grille's and the air intake's dark edges: the car has its own backs there. The
+    # flat back of the intake beside that is inside its edge too, and is dark.
+    middle = uv[tris].mean(axis=1)
+
+    def within(name):
+        return inside(np.array(MEASURED[name][1]), middle)
+
+    out = within('grille') | within('intake_edge')
+    normal = np.cross(points[tris[:, 1]] - points[tris[:, 0]], points[tris[:, 2]] - points[tris[:, 0]])
+    normal /= np.maximum(np.linalg.norm(normal, axis=1), 1e-12)[:, None]
+    # The back's plane on the model: its triangles lie within 4 mm of it, and no others beside it within 15.
+    x, ahead_by, y = (np.abs(co[tris][..., 0]), -co[tris][..., 1], co[tris][..., 2])
+    on_back = (np.abs(ahead_by - (0.395 - 0.333 * x + 0.013 * y)) < 0.006).all(axis=1)
+    m = np.column_stack([x.mean(axis=1), y.mean(axis=1)])
+    dark = slot_back | (on_back & ((m > [0.4, -0.13]) & (m < [0.76, 0.07])).all(axis=1))
+    # And what nobody sees: neither from in front, nor from the sides, nor from a little over or under.
+    whole, seen = BVHTree.FromPolygons(points.tolist(), tris.tolist()), np.zeros(len(tris), bool)
+    for turn in np.radians(np.arange(-90, 91, 18)):
+        for rise in np.radians((-15, 0, 15)):
+            to = Vector((np.sin(turn) * np.cos(rise), -np.cos(turn) * np.cos(rise), np.sin(rise)))
+            for t in np.nonzero(~seen & ~out & (normal @ np.array(to) > 0.05))[0]:
+                seen[t] = any(whole.ray_cast(Vector(np.array(w) @ points[tris[t]]) + to * 2e-4, to)[0] is None
+                              for w in ((0.34, 0.33, 0.33), (0.6, 0.2, 0.2), (0.2, 0.6, 0.2), (0.2, 0.2, 0.6)))
+    tris, dark, normal = tris[seen], dark[seen], normal[seen]
+    used, tris = np.unique(tris, return_inverse=True)
+    tris = tris.reshape(-1, 3)
+    beside_edge = {}
+    for t, (a, b, c) in enumerate(tris):
+        for edge in ((a, b), (b, c), (c, a)):
+            beside_edge.setdefault(tuple(sorted(edge)), []).append(t)
+    sharp = [e for e, two in beside_edge.items() if len(two) == 2 and normal[two[0]] @ normal[two[1]] < math.cos(math.radians(35))]
+    print(f'front bumper: {len(tris)} triangles')
+    return points[used], {'paint': tris[~dark], 'black': tris[dark]}, sharp, place
+
+
+BUMPER, faces, sharp, on_car = front_bumper(os.path.splitext(args[0])[0] + '-bumper.blend')
+put('body_bumper_front', None, BUMPER, faces, sharp)
+bumper = BVHTree.FromPolygons(BUMPER.tolist(), np.vstack(list(faces.values())).tolist())
+
+
+def on_front_bumper(uv):
+    """The front bumper's height at 2D points of the unrolled front view, taken from the points beside it where an
+    opening's edge leaves one without."""
+    lift, flat, facing = frame(FRONT_VIEW, 1)
+    hits = [bumper.ray_cast(Vector(x), Vector(-n))[0] for x, n in zip(lift(uv, 3), facing(uv))]
+    there = [k for k, x in enumerate(hits) if x]
+    assert len(there) > 0.7 * len(uv), 'too little of the front bumper behind a line on it'
+    return np.interp(np.arange(len(uv)), there, [flat(np.array([hits[k]]))[1][0] for k in there])
+
+
+# Black walls in the grille's opening and the air intake, from behind the painted recess round each in to its back,
+# which is the car's own and lies deeper: from the side one would see past it into the car.
+def well(name, floor):
+    lift = frame(FRONT_VIEW, 1)[0]
     outline = np.array([q for q in MEASURED[name][1] if q[0] >= 0])
-    uv, h = flat(np.array([v.co for v in bpy.data.objects['body_bumper_front'].data.vertices]))
-    away = np.linalg.norm(uv[None] - outline[:, None], axis=2)  # the bumper's face at each point: the highest of
-    rim_h = np.array([h[d <= max(0.012, np.sort(d)[2])].max() for d in away])  # what lies by it, its rim among them
+    way = np.gradient(outline, axis=0)
+    outward = np.column_stack([way[:, 1], -way[:, 0]]) / np.linalg.norm(way, axis=1)[:, None]
+    if ((outline - outline.mean(axis=0)) * outward).sum() < 0:
+        outward = -outward
+    # From under the deepest of the recess within 1 cm outside the opening, so that no wall stands proud of it.
+    rim_h = np.min([on_front_bumper(np.maximum(outline + out * outward, [0, -1])) for out in (0.002, 0.005, 0.01)], axis=0) - 0.003
+    outline = np.maximum(outline + 0.003 * outward, [0, -1])
     n = len(outline)
     for side in (1, -1):
-        # At an opening's ends the bumper's face lies as deep as the floor: a wall is 2 mm high at least, or its
-        # faces would turn over.
-        points = np.vstack([lift(outline, rim_h - 0.01), lift(outline, np.minimum(floor, rim_h - 0.012))]) * [side, 1, 1]
+        points = np.vstack([lift(outline, rim_h), lift(outline, np.minimum(floor, rim_h - 0.002))]) * [side, 1, 1]
         walls = solid(points, [(k, k + 1, n + k + 1, n + k) for k in range(n - 1)], points.mean(axis=0) * [0, 1, 1])
         put('body_bumper_front', 'black', points, [f[::-1] for f in walls])
 
 
 well('grille', 0.012)
 well('intake_edge', 0.07)
-
-
-def backed(name, depth, lean=0.0):
-    """The flat black back of an opening in the front bumper whose outline is closed: `depth` behind the bumper's
-    face round the opening (found 8 mm outside its outline), in the plane that fits that best, and 5 mm wider than
-    the outline all round. The bumper's own edge is rolled deeper into the opening than that, so nothing shows
-    between the two. `lean` is how much deeper it lies at the opening's lower edge than at its upper one, about
-    `depth` in its middle: the back of an opening in a face that looks up leans back to look ahead, out of the
-    light."""
-    lift = frame(FRONT_VIEW, 1)[0]
-    outline = MEASURED[name][1]
-    wide = np.array(shrunk(outline, -0.005))[:-1]
-    deep = depth + lean * (0.5 - (wide[:, 1] - wide[:, 1].min()) / np.ptp(wide[:, 1]))
-    points = lift(wide, on_panels(FRONT_VIEW, np.array(shrunk(outline, -0.008))[:-1]) - deep)
-    middle = points.mean(axis=0)
-    normal = np.linalg.svd(points - middle)[2][-1]
-    points = points - ((points - middle) @ normal)[:, None] * normal
-    behind = lift(np.mean(outline, axis=0)[None], np.array([on_panels(FRONT_VIEW, np.array(shrunk(outline, -0.008))[:1])[0] - 0.3]))[0]
-    face = [(0, k, k + 1) for k in range(1, len(points) - 1)]  # one fan, turned as a whole
-    if sum(np.cross(points[b] - points[a], points[c] - points[a]) for a, b, c in face) @ (middle - behind) < 0:
-        face = [t[::-1] for t in face]
-    put('body_bumper_front', 'black', points, face)
-    put('body_bumper_front', 'black', points * [-1, 1, 1], [f[::-1] for f in face])
-
-
-backed('side_intake', 0.03)
-backed('slot', 0.011, 0.014)
+# The slats in the middle of the lip, which the model has in its texture alone: three rows of three, laid on it.
+for y in (-0.1615, -0.177, -0.1925):
+    for x0, x1 in ((-0.125, -0.045), (-0.04, 0.04), (0.045, 0.125)):
+        xs = np.linspace(x0, x1, 3)
+        uv = on_car(np.array([(x, y + half) for half in (-0.003, 0.003) for x in xs]))
+        points = frame(FRONT_VIEW, 1)[0](uv, on_front_bumper(uv) + 0.001)
+        put('body_bumper_front', 'black', points, solid(points, [(k, k + 1, k + 4, k + 3) for k in range(2)], blender((0, -0.3, 1.0))[0]))
 # The intercooler the texture shows in the air intake behind the number plate: its core across the middle
 # (|x| < 0.24, where the source has a ribbed face at z = 1.78 to 1.79) with seven dark gaps between its rows of
 # fins, and a dark end tank each side of it (to |x| = 0.30). It is a face 4 mm in front of the intake's black
@@ -1727,41 +1906,6 @@ for edge in hole:
     edge.smooth = True  # no longer a rim
 fill.to_mesh(bpy.data.objects['body_bonnet'].data)
 fill.free()
-# The front bumper's two pieces meet on the fold over the lip, where neither has a rolled edge, and each ends there
-# at its own height: the upper one stands up to 11 mm proud of the lip under it, a slit seen from below. Their rims
-# have the same points along the fold: each pair is made one point, half way between the two, and the fold is a
-# crease. (A painted ledge between the two rims, as wide as they stood apart at each point, caught the light as
-# a row of dents.)
-fold = bmesh.new()
-fold.from_mesh(bpy.data.objects['body_bumper_front'].data)
-is_lip, is_loose = fold.faces.layers.bool['lip'], fold.faces.layers.bool['loose']
-rims = [e for e in fold.edges if len(e.link_faces) == 1 and not e.link_faces[0][is_lip] and not e.link_faces[0][is_loose]]
-# The upper piece's rim has its face over it, the lip's under it (Blender's Z is up).
-over = [e for e in rims if e.link_faces[0].calc_center_median().z > (e.verts[0].co.z + e.verts[1].co.z) / 2]
-tops = list(dict.fromkeys(v for e in over for v in e.verts))
-lows = list(dict.fromkeys(v for e in rims if e not in over for v in e.verts))
-assert len(tops) == len(lows), f'the front bumper: {len(tops)} points along the fold over {len(lows)}'
-under = {v: min(lows, key=lambda w: (w.co.x - v.co.x)**2 + (w.co.z - v.co.z)**2) for v in tops}  # the lip's point under each
-assert len(set(under.values())) == len(tops) and all(abs(w.co.x - v.co.x) < 0.003 and abs(w.co.z - v.co.z) < 0.003
-                                                     for v, w in under.items()), 'the fold: the rims do not pair'
-for v, low in under.items():
-    v.co = (v.co + low.co) / 2
-for e in over:
-    e.smooth = False  # the fold is a crease
-bmesh.ops.weld_verts(fold, targetmap={low: v for v, low in under.items()})
-# On the car's middle each piece's edge has a point every centimetre, which the faces beside it have not: there
-# alone the step between the two pieces was kept, within a centimetre of the fold, and showed as a pinch. Those
-# points are put on the straight line from the fold to the first point 3.5 cm from it, as the faces beside them lie.
-middle = next(v for v in tops if abs(v.co.x) < 1e-6)
-line = sorted((v for v in fold.verts if abs(v.co.x) < 1e-6 and v.is_valid
-               and not any(f[is_lip] or f[is_loose] for f in v.link_faces)), key=lambda v: v.co.z)
-at = line.index(middle)
-for run in (line[at::-1], line[at:]):  # down the lip, and up the bumper's face
-    far = next(v for v in run if abs(v.co.z - middle.co.z) >= 0.035)
-    for v in run[1:run.index(far)]:
-        v.co.y = middle.co.y + (v.co.z - middle.co.z) / (far.co.z - middle.co.z) * (far.co.y - middle.co.y)
-fold.to_mesh(bpy.data.objects['body_bumper_front'].data)
-fold.free()
 # The wing's skin has as many points round every section as its leading edge needs, and most of its faces are flat:
 # what lies within a degree of flat becomes one face. The wing does not dent, so it needs no points for that. Its
 # left half is done and mirrored (the blade has a section on the car's middle, and every section of the strut has
