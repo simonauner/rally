@@ -168,7 +168,7 @@ export async function stageBoardMenu(
           { label: t('Välj bil och kör', 'Choose a car and drive'), value: 'go' },
           // Second, at data-i 1, where step updates its detail.
           { label: t('Väder', 'Weather'), detail: stepValue(weatherLabel(weather ?? null)), value: 'weather', step: turn },
-          { label: 'Ghost', detail: stepValue(GHOST_LABELS[ghostChoice()]), value: 'ghost', step: turn },
+          { label: t('Spökbil', 'Ghost'), detail: stepValue(GHOST_LABELS[ghostChoice()]), value: 'ghost', step: turn },
           ...(showBoards
             ? [
                 {

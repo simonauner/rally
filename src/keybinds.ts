@@ -49,7 +49,7 @@ const ACTIONS: readonly ActionDef[] = [
   { id: 'shiftUp', label: t('växla upp', 'shift up'), keys: ['KeyE'] },
   { id: 'shiftDown', label: t('växla ner', 'shift down'), keys: ['KeyQ'] },
   { id: 'mute', label: t('ljud av/på', 'sound on/off'), keys: ['KeyX'] },
-  { id: 'ghost', label: t('ghost av/på', 'ghost on/off'), keys: ['KeyG'] },
+  { id: 'ghost', label: t('spökbil av/på', 'ghost on/off'), keys: ['KeyG'] },
   { id: 'help', label: t('visa/dölj hjälpen', 'show/hide help'), keys: ['KeyH'] },
   { id: 'debug', label: t('felsökning', 'debug'), keys: ['F1'], fixed: true, hidden: true },
   { id: 'vectors', label: t('kraftvektorer', 'force vectors'), keys: ['F3'] },

@@ -1198,7 +1198,7 @@ async function main() {
 
   // The leaderboard's ghost before the start, so it is there from the countdown; the own one if it takes too long.
   if (fromBoard) {
-    await loading.status(t('Hämtar ghosten…', 'Fetching the ghost…'), 0.88);
+    await loading.status(t('Hämtar spökbilen…', 'Fetching the ghost…'), 0.88);
     const g = await Promise.race([fetchRival(), new Promise<null>((r) => setTimeout(() => r(null), 8000))]);
     if (g) setRival(g);
   }

@@ -659,7 +659,7 @@ const TIPS: (() => string | null)[] = [
   () => t('Lyssna på kartläsaren: 1 är den snävaste kurvan, 6 den mildaste.', 'Listen to the co-driver: 1 is the tightest corner, 6 the gentlest.'),
   () => {
     const g = keyTip('ghost');
-    return g && t(`Spöket visar ditt bästa åk. Slå av och på det med ${g}.`, `The ghost shows your best run. Toggle it with ${g}.`);
+    return g && t(`Spökbilen visar ditt bästa åk. Slå av och på den med ${g}.`, `The ghost shows your best run. Toggle it with ${g}.`);
   },
   () => {
     const [m, up, down] = [keyTip('manual'), keyTip('shiftUp'), keyTip('shiftDown')];
