@@ -451,7 +451,8 @@ The Hoshi 2.0 4WD is cast the same way (`blender/hoshi4wd/cast_body.py`), from a
 follow photographs: a painted front bumper cast with the rounded nose, the grille's slot, the intake and the pocket for each
 inner headlamp in it, four round headlamps and the tail lamps cast as the source has them, the hatch with its glass, and
 the wing on it as a skin over sections of the source (`wing`), with white three-spoke rims; `hoshi4wd.blend` is built, not
-edited.
+edited. Its brake is parts of its own, a disc (`disc`) that spins and a caliper (`caliper`) that stands still, with the
+larger, slotted and drilled disc and the long red caliper that Fyrkolvsok puts on. The rally car comes with them.
 The Kaze 1.8 R is cast the same way (`blender/kaze18r/cast_body.py`), from a textured source: a painted front
 bumper with the four round headlamps and the indicators in it, the air intake under the number plate with black
 walls and a black back, and a lip under a step across it; the windscreen in its black band; the roof's sides one
