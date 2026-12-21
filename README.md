@@ -412,7 +412,9 @@ quarter-light frame, mirrors as skins over sections, an underside for rear-wheel
 original's size. `nami16.blend` is built, not edited.
 Its model also has a boot lid wing ('roofwing': a painted blade with the Hoshi's section and free tips, on two
 flared legs a third of the way in), which the game puts on only when the garage part Bakluckevinge is fitted: about 6 kg of
-downforce over the rear axle at 100 km/h, for 4 km/h of top speed.
+downforce over the rear axle at 100 km/h, for 4 km/h of top speed. Its brake is parts of its own, a plain disc (`disc`)
+that spins and a grey caliper (`caliper`) that stands still: Borrade bromsskivor drills the disc, and Större bromsskivor
+puts a larger one on, with the caliper moved out over its edge.
 The Sora 2.0 Turbo is cast the same way as the 1600 (`blender/soraTurbo/cast_body.py`), from a textured source whose
 colours show where glass, lamps and black plastic end: painted bumpers, a bonnet scoop with a black mouth, the wing
 and the mirrors as skins over sections cut through the source, and gold rims with five wheel nuts on the hub, in tyres
