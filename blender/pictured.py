@@ -1,16 +1,46 @@
 """
 Writes a mesh with a picture on it as the game's PicturedData (src/render/models/model.ts), for the scripts that take
-in things from a textured source: crowd.py and bale.py.
+in things from a textured source: crowd.py, bale.py and props.py.
 """
 
 import base64
 import os
+import subprocess
+import tempfile
 
+import bpy
 import numpy as np
 
 
 def b64(values, kind):
     return base64.b64encode(np.asarray(values).astype(kind).tobytes()).decode()
+
+
+def load(source):
+    """The one mesh of a .glb, in metres."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=source)
+    (ob,) = [o for o in bpy.data.objects if o.type == 'MESH']
+    ob.data.transform(ob.matrix_world)
+    return ob.data
+
+
+def webp(png, path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    subprocess.run(['cwebp', '-quiet', '-q', '90', '-noalpha', png, '-o', path], check=True)
+
+
+def picture(mesh, path, size=None):
+    """Writes the picture `mesh`'s base colour reads to the .webp file `path`, `size` pixels square if given."""
+    shader = next(n for n in mesh.materials[0].node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    image = shader.inputs['Base Color'].links[0].from_node.image
+    if size:
+        image.scale(size, size)
+    with tempfile.TemporaryDirectory() as tmp:
+        image.filepath_raw = f'{tmp}/picture.png'
+        image.file_format = 'PNG'
+        image.save()
+        webp(f'{tmp}/picture.png', path)
 
 
 def write(mesh, path, script, name, axes):
