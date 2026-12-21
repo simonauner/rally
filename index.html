@@ -52,7 +52,9 @@
       #hud { position: fixed; left: 12px; bottom: 12px; color: #1b1b1b; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: var(--fs-s); line-height: 1.35; pointer-events: none; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
       #hud .big { font-size: var(--fs-xl); font-weight: 700; }
       #gauges { position: fixed; left: 12px; top: 200px; width: 240px; height: 435px; pointer-events: none; }
-      #gauges.compact { width: 220px; height: 319px; }
+      /* The compact gauge takes the bottom right corner and the damage panel the left one, but in debug, whose read-outs stand there. */
+      #gauges.compact { left: auto; top: auto; right: 12px; bottom: 12px; width: 220px; height: 154px; }
+      body.debug #gauges.compact { right: 164px; }
       #wheels { margin-top: 6px; border-collapse: collapse; }
       #wheels td, #wheels th { padding: 1px 6px 1px 0; text-align: right; font-weight: 400; }
       #help { position: fixed; left: 12px; top: 12px; display: flex; flex-wrap: wrap; column-gap: 14px; max-width: 360px; font-size: var(--fs-xs); font-weight: 500; color: var(--text); background: var(--card); padding: 8px 12px; line-height: 1.6; pointer-events: none; }
@@ -72,6 +74,8 @@
       #place { font-size: var(--fs-m); transform-origin: right center; }
       #place b { font-size: var(--fs-xxl); font-weight: 900; font-style: italic; }
       #timer .clock { font-size: var(--fs-xxl); font-weight: 900; font-style: italic; }
+      /* In a row on phones, clear of the pedal under the clock. */
+      body.touch #timer .split { display: inline-block; margin-left: 12px; }
       #timer .field { margin-top: 8px; font-size: var(--fs-s); }
       #timer .field .me { color: var(--pick); }
       #timer .ahead { color: var(--good); }
@@ -96,6 +100,8 @@
       /* On the damage panel's centre line (#damage: 12 px in, 8 px padding, 72 px wide). */
       #leaders { position: fixed; right: 53px; top: 200px; bottom: 184px; width: 6px; pointer-events: none; }
       body.debug #leaders { bottom: 336px; }
+      /* On the compact gauge's centre line. */
+      body:not(.debug, .touch):has(#gauges.compact) #leaders { right: 86px; }
       #leaders .line { position: absolute; inset: 0; background: #fff; border: 2px solid #000; border-radius: 3px; }
       #leaders > div:not(.line) { position: absolute; right: -6px; transform: translateY(50%); padding-right: 22px; white-space: nowrap; color: var(--text); font-size: var(--fs-s); font-weight: 700; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; }
       #leaders > div:not(.line)::after { content: ''; position: absolute; right: 0; top: 50%; width: 14px; height: 14px; margin-top: -8px; border-radius: 50%; background: currentColor; border: 2px solid #000; }
@@ -130,6 +136,7 @@
       body.touch #help { display: none !important; }
       /* Phones are short in landscape: the gauges and the car's damage shrink into the corners, clear of the sliders' resting places. */
       body.touch #gauges { top: 8px; left: 8px; transform: scale(0.5); transform-origin: top left; }
+      body.touch #gauges.compact { right: auto; bottom: auto; transform: scale(0.58); }
       body.touch #gg { transform: scale(0.6); transform-origin: bottom right; }
       /* The notes sit just above the steering slider's resting place (src/touch.ts: SIDE, range()), clear of the road ahead,
          and start right of the shrunk gauges. */
@@ -874,6 +881,8 @@
       /* What it was, in words, a row per part for as long as hud.ts gives it (LABEL_MS, three seconds and more for each row already up): left of the panel, which leaves the stage line above it alone. The list is centred on the car and grows upwards once it is taller than the panel. */
       #damage .labels { position: absolute; right: 100%; bottom: 0; min-height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; gap: 3px; }
       #damage .labels > div { position: relative; isolation: isolate; padding: 4px 12px; white-space: nowrap; color: var(--text); font-size: var(--fs-s); font-weight: 700; opacity: 0; }
+      body:not(.debug, .touch):has(#gauges.compact) #damage { left: 12px; right: auto; }
+      body:not(.debug, .touch):has(#gauges.compact) #damage .labels { left: 100%; right: auto; align-items: flex-start; }
       /* The menus' slanted plate, on a layer of its own so the words stand upright, with the car's white edge so it shows in the dark too. */
       #damage .labels > div::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--card); border: 2px solid var(--text); transform: var(--skew); }
       #damage .labels > div.show { animation-name: damage-label; }

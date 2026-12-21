@@ -220,20 +220,22 @@ export class Hud {
     const s = g.style ?? DEFAULT_STYLE;
     const turbo = params.engine.turbo;
     // The gauges stack vertically: rev counter, speedometer, gear lever. The column is 300 px wide;
-    // the boost gauge sits to the right of the rev counter.
+    // the boost gauge sits to the right of the rev counter. Compact, the round gauge stands in the window's corner,
+    // with the boost gauge and the gear lever over each other on its left.
     const w = 300;
     const r = w * 0.47;
     const tacho = { x: w / 2, y: w / 2, r, min: 0, max: g.rpmMax, a0: s.tachoArc[0], a1: s.tachoArc[1] };
     const speedo = { x: w / 2, y: w * 1.5, r, min: g.speedMin, max: g.speedMax, a0: s.speedoArc[0], a1: s.speedoArc[1] };
     // The scale in tenths of a bar, so the steps are integers.
-    const gauge = { x: compact ? 510 : w + 90, y: w / 2, r: w * 0.28, min: 0, max: 25, a0: 135, a1: 405 };
-    const shift = shiftPattern(params.gearbox.ratios.length, compact ? 210 : w / 2, compact ? 556 : w * 2.45, w * 0.36);
-    // Drawn in a 480 × 870 frame (the canvas at twice its laid-out size), in as many pixels as it covers on the screen.
+    const gauge = { x: compact ? 88 : w + 90, y: compact ? 88 : w / 2, r: w * 0.28, min: 0, max: 25, a0: 135, a1: 405 };
+    const shift = shiftPattern(params.gearbox.ratios.length, compact ? 104 : w / 2, compact ? 316 : w * 2.45, compact ? 100 : w * 0.36);
+    // Drawn in a frame twice the classic gauges' laid-out size, in as many pixels as it covers on the screen.
+    const [frameW, frameH] = compact ? [600, 420] : [480, 870];
     const k = (devicePixelRatio * hudScale()) / 2;
-    const width = Math.round((compact ? 600 : 480) * k);
+    const width = Math.round(frameW * k);
     if (this.gauges.width !== width) {
       this.gauges.width = width;
-      this.gauges.height = Math.round(870 * k);
+      this.gauges.height = Math.round(frameH * k);
       this.faces = null;
     }
     if (this.faces?.params !== params || this.faces.compact !== compact || this.faces.automatic !== automatic) {
@@ -287,7 +289,7 @@ export class Hud {
    */
   /** `rival` is a ghost from the leaderboard being raced; the splits are then compared with its. */
   updateTimer(timer: StageTimer, best: StageRecord | null, field: RoadTime[] = [], splitRef = best?.splits ?? [], rival?: { name: string; time: number } | null) {
-    const splits = timer.splits.map((t, i) => `M${i + 1} ${formatTime(t)}${formatDelta(t, splitRef[i])}`).join(' · ');
+    const splits = timer.splits.map((t, i) => `<div class="split">M${i + 1} ${formatTime(t)}${formatDelta(t, splitRef[i])}</div>`).join('');
     let html: string;
     if (timer.state === 'ready') {
       // The name passed isDriverName on the server, so it holds no HTML.
@@ -544,7 +546,7 @@ function arcCell(ctx: CanvasRenderingContext2D, cx: number, cy: number, r0: numb
 /** A 270-degree tachometer with a digital speed and gear in the centre. */
 function drawCompactSpeed(ctx: CanvasRenderingContext2D, kmh: number, rpm: number, { rpmMax, rpmRed }: CarParams['gauges'], gear: number) {
   ctx.save();
-  ctx.translate(210, 210);
+  ctx.translate(390, 210);
   const gold = '#ffda55';
   const red = '#ff5946';
   const angle = (v: number) => Math.PI * (0.75 + 1.5 * v / rpmMax);
@@ -673,7 +675,7 @@ function drawLcd(ctx: CanvasRenderingContext2D, s: GaugeStyle, rpmMax: number, r
   // Boost: a row of bars to 2.5 bar beside the rev counter, like the panel's fuel and temperature bars.
   if (bar !== null) {
     ctx.save();
-    if (kmh === null) ctx.translate(120, 0);
+    if (kmh === null) ctx.translate(-302, 0);
     panel(306, 8, 168, 140);
     ctx.textAlign = 'center';
     ctx.font = 'bold 16px Helvetica, Arial, sans-serif';
