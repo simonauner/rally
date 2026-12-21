@@ -28,4 +28,5 @@ export const soraRally: BodyShape = {
   hoodSponsorZ: 0.9, // the black cowl under the wipers reaches z = 0.89, measured on the model
   modelUnderbody: true, // blender/soraRally/cast_body.py hangs it under the car
   lampWarmth: -0.4, // projector lamps, whiter
+  clearLamps: true,
 };

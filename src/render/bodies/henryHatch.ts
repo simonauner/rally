@@ -28,4 +28,5 @@ export const henryHatch: BodyShape = {
   bumperY: [-0.13, 0.1],
   modelUnderbody: true, // blender/henryHatch/cast_body.py hangs it under the car
   lampWarmth: -0.2, // clear-glass halogen lamps
+  clearLamps: true,
 };

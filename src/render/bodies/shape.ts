@@ -78,6 +78,8 @@ export interface BodyShape {
   hiddenExhaust?: boolean;
   /** How warm the headlamps' light is, from -1 (a cold white projector or xenon lamp) through 0 (halogen) to 1 (an old yellow tungsten bulb); without it 0. */
   lampWarmth?: number;
+  /** The headlamps' glass is clear, without ribs: the reflectors behind it (the model's `lamp` and `chrome`) are drawn as mirrors, in the shape the model gives them. */
+  clearLamps?: boolean;
   /** The model has an underside of its own (engine, shafts, tank, exhaust), so none is built under it in code. */
   modelUnderbody?: boolean;
 }

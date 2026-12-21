@@ -174,6 +174,9 @@ Lamps are the game's loose parts `headlight_L/R`, `blinker_L/R`, `taillight_L/R`
   in place of a cast lens and hand-turned innards (references/measuring.md, "A detail from a model of its own").
   The neighbours still end on the lens's seam; no lens panel is cast. Glass (`lens`) goes over the lamps only when
   the rest of the unit is open on the car, and the shell is `black` as the mouldings are.
+- **Clear or ribbed headlamp glass**: the game draws ribs on every `lamp`. Where the car's photos show clear glass
+  over a shaped reflector, set `clearLamps: true` in `src/render/bodies/<carId>.ts`: `lamp` and `chrome` are then
+  mirrors, and only what the model has as geometry (bowls, facets, the bulb) shows. Set it for a delivered headlamp too.
 
 - **Headlamps**: each lens `order=2`, `rolled=False`, in its opening in the grille. Circles are written out as
   points every 20 degrees; middle and radius come from sections along four directions. A lens that wraps round

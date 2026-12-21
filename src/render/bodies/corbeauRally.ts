@@ -25,5 +25,6 @@ export const corbeauRally: BodyShape = {
   tailX: 0.51,
   tailOuterX: 0.81,
   bumperY: [-0.16, 0.18],
+  clearLamps: true,
   modelUnderbody: true, // blender/corbeauRally/cast_body.py hangs it under the car
 };

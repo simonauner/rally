@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, color, float, frontFacing, fwidth, length, max, mix, mx_noise_float, mx_worley_noise_vec2, normalLocal, normalView, normalWorld, positionLocal, positionPrevious, positionViewDirection, positionWorld, reflectVector, select, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalLocal, normalView, normalWorld, positionLocal, positionPrevious, positionViewDirection, positionWorld, reflectVector, select, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
@@ -290,6 +290,8 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
   pure?: THREE.Node<'float'>;
   /** The occlusion baked into the model (0–1, 1 open), which darkens the whole colour where the surface is shut in: a gap, a lamp's opening, an arch. */
   occlusion?: THREE.Node<'float'>;
+  /** How much (0–1) of its colour is what it mirrors: a clear headlamp's silvered reflectors. */
+  silver?: THREE.Node<'float'>;
 
   constructor(private readonly glass: THREE.Node<'bool'>, private readonly paint: THREE.Node<'bool'>, public coat: THREE.Node<'float'>) {
     super();
@@ -317,12 +319,16 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
   private gloss(under: THREE.Node<'vec3'>, rain: THREE.Node<'float'>): THREE.Node<'vec3'> {
     // A clear coat shows far more of what is round the car than bare lacquer would, also looking straight at it.
     const lacquer = mix(schlick(0.2), schlick(0.26), rain).mul(mix(0.85, 1, rain)).mul(this.coat.add(rain).div(rain.add(1)));
-    const amount = select(this.glass, schlick(0.3), select(this.paint, lacquer, 0));
+    const coated = select(this.glass, schlick(0.3), select(this.paint, lacquer, 0));
+    const amount = this.silver ? max(coated, this.silver) : coated;
     const toSun = reflectVector.dot(sunDirection).max(0);
     // A small hard glint and a wider soft one, as a clear coat over a rougher paint gives.
     const glare = sunColor.mul(sunStrength).mul(toSun.pow(900).mul(6).add(toSun.pow(60).mul(0.35)));
     // Glass mirrors sharply; a rally car's lacquer, scratched and dusty, a little out of focus.
-    const mirrored = mirroredRoundCar(reflectVector, select(this.glass, 0, 2.5)).add(glare).mul(amount);
+    const round = mirroredRoundCar(reflectVector, select(this.glass, 0, 2.5));
+    // In a reflector the light has bounced about between silvered walls, which evens the sky's blue out to grey.
+    const seen = this.silver ? mix(round, vec3(luminance(round)), select(this.silver.greaterThan(0), 0.6, 0)) : round;
+    const mirrored = seen.add(glare).mul(amount);
     return under.mul(amount.oneMinus()).add(mirrored);
   }
 }
@@ -360,6 +366,8 @@ const CLEAR = ['reverse', 'smoked_reverse'];
 const HEADLIGHT = [vec3(1.35, 1.22, 0.9), vec3(0.92, 0.66, 0.27), vec3(0.55, 0.33, 0.1)] as const;
 /** A lit bowl is brighter than the glass it replaces: its smaller area still gives the bloom a halo like a tail light's. */
 const BOWL_BLOOM = 2.5;
+/** How much of a clear lamp's reflector is what it mirrors; the rest is its own shaded grey, which keeps its shape readable. */
+const SILVERED = 0.65;
 /** What share of a bowl's glow the reflector plate round it gives off lit: an old lamp's fluted glass scatters the bowl's light over the whole rectangle. */
 const DIFFUSED = 1.8;
 const REVERSING = [vec3(1.5, 1.45, 1.3), vec3(0.95, 0.88, 0.74), vec3(0.6, 0.54, 0.44)] as const;
@@ -571,7 +579,7 @@ function cracked(base: THREE.Node<'color'>, p: THREE.Node<'vec3'>, cracks: Glass
  * The whole car's paint goes matt with dust as the dirt grows. `lit` (0–1 each) are the lamps of a part with the attribute
  * 'lens' (addLens): the headlamps, the reversing lamps and the heat in the middle of a brake light's glass.
  */
-function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: THREE.Node<'float'>, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color], lit: { head?: FloatUniform; reverse?: FloatUniform; brake?: FloatUniform; warmth?: number } = {}) {
+function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: THREE.Node<'float'>, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color], lit: { head?: FloatUniform; reverse?: FloatUniform; brake?: FloatUniform; warmth?: number; clear?: boolean } = {}) {
   const m = attribute('mat', 'float');
   const is = (name: string) => abs(m.sub(data.materials.indexOf(name))).lessThan(0.5);
   const colorOf = (name: string): THREE.Node<'color'> => {
@@ -609,13 +617,15 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
     if (!lamp) continue;
     const on = select(is(name), lamp, 0);
     const burning = on.greaterThan(0).select(1, 0);
-    if (name === 'lamp') mat.colorNode = select(is('lamp'), unlitLamp(true), select(is('reverse'), unlitLamp(false), mat.colorNode as THREE.Node<'color'>));
+    if (name === 'lamp' && !lit.clear) mat.colorNode = select(is('lamp'), unlitLamp(true), select(is('reverse'), unlitLamp(false), mat.colorNode as THREE.Node<'color'>));
     // Lit, all of its colour is its own light, so it looks the same in every light and weather.
     mat.colorNode = mix(mat.colorNode as THREE.Node<'color'>, vec3(0), burning) as unknown as THREE.Node<'color'>;
     // A lit lamp's glow is not shut in by the housing round it: the baked occlusion leaves it alone.
     if (mat.occlusion) mat.occlusion = mix(mat.occlusion, 1, burning);
     mat.emissiveNode = (mat.emissiveNode as THREE.Node<'vec3'>).add((name === 'lamp' ? litLamp(HEADLIGHT, vec3(...lampTint(lit.warmth ?? 0)), data.materials.includes('lens')) : litLamp(REVERSING)).mul(on));
     mat.pure = (mat.pure ?? float(0)).max(burning);
+    // A lit bowl shows its own light instead of what it mirrors.
+    if (name === 'lamp' && lit.clear) mat.silver = select(is('lamp').or(is('chrome')), SILVERED, 0).mul(burning.oneMinus());
   }
   // The plate behind a headlamp's bowl ('diffuser') glows too, dimmer: an old lamp's fluted glass scatters the bowl's light over its whole rectangle.
   if (lit.head && data.materials.includes('diffuser')) {
@@ -717,13 +727,14 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
     if (rear) addLens(g, data, ['tail', ...CLEAR], -1);
     else if (!front) addLens(g, data, ['tail'], -1); // a brake light in a loose part, such as one in the wing
     const material = front || rear
-      ? modelMaterial(data, paint, dirt, tailGlow, undefined, undefined, front ? { head: lampGlow[side], warmth: b.lampWarmth } : { brake: brakeGlow[side], reverse: reverseGlow[side] })
+      ? modelMaterial(data, paint, dirt, tailGlow, undefined, undefined, front ? { head: lampGlow[side], warmth: b.lampWarmth, clear: b.clearLamps } : { brake: brakeGlow[side], reverse: reverseGlow[side] })
       : modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), undefined, undefined, { brake: stopGlow });
     if (front || rear) {
       // The lamps get the body's dirt where they sit, and shine dimmer through it.
       const [lampDirt, thick] = muddy(material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
       material.colorNode = lampDirt;
       material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(thick.mul(0.6).oneMinus().max(0.2));
+      if (material.silver) material.silver = material.silver.mul(thick.saturate().oneMinus());
     }
     if (name === 'caliper') {
       caliper = new THREE.Mesh(g, material);
