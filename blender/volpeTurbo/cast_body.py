@@ -41,6 +41,11 @@ point in a hole lies somewhere inside the car.
 The source's check (blender/cast_check.py) fails `back` for nearly every panel: this source has an interior and an
 engine bay under its skin, which lie a few millimetres to centimetres under the panels and are taken for what the
 panels lack.
+
+In parts/, next to this script, lie the doors, the rear wings and the sills as they were worked over from this recipe's
+own (the left side's; the right side's are their mirror images). They take the places of the recipe's own at the end
+(delivered() in blender/cast_part.py). To change one, work on that file; what is changed here in those parts does not
+show.
 """
 
 import os
@@ -56,6 +61,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (DEPTH, GAP, OVER, Source, box, built, collection, joined, knit, laid, met, panel, reference, rested, rod,  # noqa: E402
                   seam, skinned, solid, sunk, thinned, turned)
 import cast_lamp  # noqa: E402
+from cast_part import delivered  # noqa: E402
 from patch import frame, load  # noqa: E402
 from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from rim import replace as rim  # noqa: E402
@@ -1539,6 +1545,7 @@ for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
     copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
     collection('Show').objects.link(copy)
 place_brakes(blender, BRAKE, HUB, bpy.data.objects['wheel'], RADIUS / TREAD)
+delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
