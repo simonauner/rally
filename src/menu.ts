@@ -163,17 +163,19 @@ function fitBeside(el: HTMLElement) {
       continue;
     }
     // Below the map: the source with its 8 px margin, the card's 12 px padding and the menu's 16 px.
-    // The menu is zoomed (--ui-zoom): rects and the window are in screen pixels, scrollTop, offsetHeight and max-height in the menu's own.
-    const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')) || 1;
-    const room = (innerHeight - map.getBoundingClientRect().top) / zoom - el.scrollTop - (credit ? credit.offsetHeight + 8 : 0) - 28;
+    const room = (innerHeight - map.getBoundingClientRect().top) / uiZoom() - el.scrollTop - (credit ? credit.offsetHeight + 8 : 0) - 28;
     const cap = parseFloat(getComputedStyle(map).maxHeight) || Infinity;
     map.style.maxHeight = `${Math.max(200, Math.min(cap, room))}px`;
   }
 }
 
+/** The menu is zoomed (--ui-zoom): rects and the window are in screen pixels, but lengths set on its elements, scrollTop and offsetHeight in the menu's own. */
+const uiZoom = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')) || 1;
+
 /** Takes panels out of the menu's layout, fixed where they are on screen, so they can slide out over the next menu. */
 function pin(el: HTMLElement, r: DOMRect) {
-  Object.assign(el.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, margin: '0' });
+  const zoom = uiZoom();
+  Object.assign(el.style, { position: 'fixed', left: `${r.left / zoom}px`, top: `${r.top / zoom}px`, width: `${r.width / zoom}px`, margin: '0' });
 }
 
 /**
@@ -347,7 +349,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   // Only the next menu soon after (a click or a quick fetch, e.g. the weekly leaderboard; showLoading clears it)
   // counts as moving in the hierarchy; the same title again is the same menu redrawn, which stays put. Into or out of
   // a hero menu the old one just goes: laid out by the other's rules, it would slide out in pieces.
-  if (leaving && incoming && !opts.still && performance.now() - leaving.at < 1500 && leaving.title !== opts.title && !leaving.hero === !opts.hero && !leaving.carView === !opts.carView) {
+  // Nor do a car view's pages with a card: their choices are fixed to the screen, which the slide's transform would shift, and come in on their own (choice-in).
+  if (leaving && incoming && !opts.still && performance.now() - leaving.at < 1500 && leaving.title !== opts.title && !leaving.hero === !opts.hero && !leaving.carView === !opts.carView && !(opts.carView && [leaving.panels, incoming].some((p) => p.querySelector(':scope > .panel > .body')))) {
     const { panels, back } = leaving;
     el.append(panels);
     panels.classList.add(back ? 'out-back' : 'out-fwd');
@@ -357,7 +360,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     if (bootHeading && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const heading = incoming.querySelector('h1')!;
       const to = heading.getBoundingClientRect();
-      heading.animate({ translate: [`${bootHeading.left - to.left}px ${bootHeading.top - to.top}px`, '0 0'] }, { duration: 320, easing: 'ease-in-out' });
+      const zoom = uiZoom();
+      heading.animate({ translate: [`${(bootHeading.left - to.left) / zoom}px ${(bootHeading.top - to.top) / zoom}px`, '0 0'] }, { duration: 320, easing: 'ease-in-out' });
     }
   }
   leaving = null;

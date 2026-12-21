@@ -678,11 +678,11 @@
       #menu .star polygon { fill: var(--pick); fill-opacity: 0.75; stroke: var(--pick); stroke-linejoin: round; }
       #menu .star .vs { fill: none; stroke: #fff; stroke-dasharray: 4 3; }
       #menu .star .score { font: italic 700 var(--fs-m)/1 var(--display); letter-spacing: 0; fill: var(--text); }
-      /* Beside the car picker's panel the star stands on its own under the car, so the panel's buttons stay on the screen. Hidden while the panels slide: their transform would carry it along. */
+      /* Beside the car picker's panel the star stands on its own under the car, so the panel's buttons stay on the screen (in a hero menu it is in the card). Hidden while the panels slide: their transform would carry it along. */
       @media not ((max-width: 899px) or (max-aspect-ratio: 4/3)) {
         #menu.side .star { position: fixed; left: 24px; bottom: 24px; width: 340px; margin: 0; padding: 6px 0; background: var(--card); }
-        #menu.side .panels:is(.out-fwd, .out-back) .star { visibility: hidden; }
-        #menu.side .panels:is(.in-fwd, .in-back, .in-boot) .star { animation: star-wait 0.32s; }
+        #menu.side:not(.hero) .panels:is(.out-fwd, .out-back) .star { visibility: hidden; }
+        #menu.side:not(.hero) .panels:is(.in-fwd, .in-back, .in-boot) .star { animation: star-wait 0.32s; }
       }
       @keyframes star-wait { from, to { visibility: hidden; } }
       #menu .car-specs th { padding: 6px 14px 6px 0; font: 600 var(--fs-xs)/1.2 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary); vertical-align: baseline; }
