@@ -170,6 +170,9 @@ export function bestPlace(career: CareerState, def: ChampionshipDef, tier: Tier)
 /** The short and the long championships, each in its own order. */
 const SHORT = CHAMPIONSHIPS.filter((c) => !c.long);
 const LONG = CHAMPIONSHIPS.filter((c) => c.long);
+/** The heading over championship `i` in a list of them, on the first of the short ones and of the long ones. */
+export const lengthHeading = (list: ChampionshipDef[], i: number): string | undefined =>
+  i > 0 && !list[i]!.long === !list[i - 1]!.long ? undefined : list[i]!.long ? t('Långa', 'Long') : t('Korta', 'Short');
 const listOf = (def: ChampionshipDef) => (def.long ? LONG : SHORT);
 
 /** How many of the championships before it in its list must be won in the class: none for the first three, then one more for each. */

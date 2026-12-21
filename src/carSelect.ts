@@ -9,13 +9,11 @@ import type { CarModel, CarParams } from './physics/params';
 import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
-import { applyLight, graded, gradeSaturation, gradeTint, Headlights, LIGHTS, mirrorSurroundings, roomMirror } from './render/lighting';
+import { applyLight, gradeSaturation, gradeTint, Headlights, LIGHTS, mirrorSurroundings, roomMirror } from './render/lighting';
 import { motionOutput, realPicture } from './render/realLook';
 import { applyWeather } from './render/weather';
 import { dealerRoom, garageRoom, jackStands, type Room } from './render/workshop';
-import { type Backdrop, PICKER_ORBIT, PICKER_S } from './menuScene';
-import { type Light, type StageDef } from './physics/stage';
-import type { Weather } from './physics/weather';
+import type { Light } from './physics/stage';
 import { lite, SHADOW_SIZE } from './quality';
 
 /** The light picked where no stage decides, kept for the rest of the session. */
@@ -162,14 +160,10 @@ export interface PickOptions {
   compare?: CarModel[];
   /** The car as it left the factory; the specs then show what the upgrades changed. */
   stock?: (m: CarModel) => CarModel;
-  /** The car stands at the start line of this stage instead of on the turntable. */
-  backdrop?: Backdrop;
-  /** An open showroom to use instead of a new one (backdrop is then ignored); the caller closes it, so the car can stay for the next menu. */
+  /** An open showroom to use instead of a new one; the caller closes it, so the car can stay for the next menu. */
   room?: Showroom;
-  /** The stage and weather the car is picked for; the career turns it into a backdrop in its season, light and weather. */
-  scenery?: { stage: StageDef; weather: Weather };
-  /** On the turntable indoors instead of at a start line: in the player's workshop, or at the car dealer. */
-  indoor?: 'garage' | 'dealer';
+  /** At the car dealer instead of in the player's workshop. */
+  dealer?: boolean;
   /** The car shown first; otherwise the first one that isn't locked. */
   initial?: CarModel;
   /** A small label after the car's name, e.g. Ny on a car just unlocked at the dealer. */
@@ -187,8 +181,6 @@ export interface Showroom {
   lightBar(on: boolean): void;
   /** While on, a plain side menu (one without `hero`) leaves the camera as the page before it had it, e.g. under a purchase's receipt. */
   hold(on: boolean): void;
-  /** The picture on screen right now, as a JPEG data URL. */
-  snapshot(): string;
   close(): void;
 }
 
@@ -209,17 +201,14 @@ const GLIDE = 0.7;
 const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(-1.0, 0.9, 0.4), fov: 36 };
 
 /**
- * The turntable behind the menu: the car spins slowly and can be turned with the mouse. With a backdrop the car
- * stands at the stage's start line in its light and weather instead, and the camera circles it. A `room` (render/workshop.ts)
- * stands around the turntable and turns with the camera, so the car is what spins in it; in one seen from `inside` the
+ * The turntable behind the menu: the car spins slowly and can be turned with the mouse. The
+ * `room` (render/workshop.ts) stands around the turntable and turns with the camera, so the car is what spins in it; in one seen from `inside` the
  * car stands still and only the player moves the camera. `stageLight` is the time of day of the stage it is shown for.
  */
-export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, room?: Room, stageLight = backdrop?.stageLight): Showroom {
-  const scene = backdrop?.scene ?? new THREE.Scene();
-  // On a stage the camera circles closer and wider, as the forest is only metres off the road.
-  const d = backdrop ? PICKER_ORBIT : 14;
-  const inside = room?.inside;
-  const camera = backdrop ? new THREE.PerspectiveCamera(42, 1, 0.1, 600) : new THREE.PerspectiveCamera(32, 1, 0.1, inside ? 600 : 100);
+export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?: Light): Showroom {
+  const scene = new THREE.Scene();
+  const inside = room.inside;
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, inside ? 600 : 100);
   // Inside the tent the pose's camera stops a step in from the nearest wall, its view widened to frame the car the same.
   const poseFull = POSE.from.distanceTo(POSE.look);
   const poseDistance = inside ? Math.min(poseFull, Math.min(inside.x, inside.z) - 0.8) : poseFull;
@@ -230,9 +219,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   // Bloom on the lamps' lenses as in the game's dark (main.ts); strength 0 while the lights are on.
   scenePass.setMRT(mrt({ output, emissive, velocity: motionOutput() }));
   const glow = bloom(scenePass.getTextureNode('emissive'), 0, 0.5, 0);
-  const picture = realPicture(scenePass, camera, null, false, false).add(glow);
-  // On a stage the picture takes the stage's grade, as in the game; the garage stays as it is.
-  pipeline.outputNode = backdrop ? graded(picture) : picture;
+  // Without the stage's grade: the garage stays as it is.
+  pipeline.outputNode = realPicture(scenePass, camera, null, false, false).add(glow);
   const hemi = new THREE.HemisphereLight();
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
@@ -242,18 +230,15 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   sun.shadow.normalBias = 0.04;
   const turntable = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.1, 64), new THREE.MeshToonMaterial({ color: 0x8f9396 }));
   turntable.receiveShadow = true;
-  // The backdrop brings its own lights.
-  if (!backdrop) scene.add(hemi, sun, sun.target);
-  if (!backdrop && !inside) scene.add(turntable);
+  scene.add(hemi, sun, sun.target);
+  if (!inside) scene.add(turntable);
   /** The room's own lamps, lit in the dark. */
-  const lampsAt = room?.lamps ?? [new THREE.Vector3(1, 3.4, 2)];
+  const lampsAt = room.lamps ?? [new THREE.Vector3(1, 3.4, 2)];
   const roomLamps = lampsAt.map(() => new THREE.PointLight(0xffe9c4, 0, 0, 0.8));
-  if (room) {
-    // The sun and lamp turn with the room (see the frame loop), so their light comes from the same side of it. They stand
-    // in the scene itself: hung in the turning room, the photographic look's car paint went black in their light.
-    scene.add(room.group, sun, sun.target, ...roomLamps);
-    Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, far: 40 });
-  }
+  // The sun and lamp turn with the room (see the frame loop), so their light comes from the same side of it. They stand
+  // in the scene itself: hung in the turning room, the photographic look's car paint went black in their light.
+  scene.add(room.group, ...roomLamps);
+  Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, far: 40 });
   /**
    * Compiles the scene with a new car for the scene pass, which draws it with its glow layer. A plain compileAsync
    * compiles for the screen, which only the finished picture is drawn into, so the first frame still compiled the
@@ -338,13 +323,6 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
 
   // The same in a room before the car has loaded, for every car and on jack stands, so the camera stays put.
   let center = new THREE.Vector3(0, ROOM_CENTER_Y, 0);
-  /** Which way the car faces, for the pages' views of it; level in a room. */
-  const facing = new THREE.Quaternion();
-  if (backdrop) {
-    const start = backdrop.stage.poseAt(PICKER_S);
-    center.set(start.x, backdrop.stage.heightAt(start.x, start.z) + ROOM_CENTER_Y, start.z);
-    facing.setFromAxisAngle(UP, start.heading);
-  }
   const mirrorAt = new THREE.Vector3();
   let car: Car | null = null;
   let mesh: CarMesh | null = null;
@@ -445,10 +423,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     const key = damage ? null : keyOf(m);
     let next = key === null ? undefined : built.get(key);
     if (!next) {
-      const c = new Car(m.make(), backdrop?.stage ?? new FlatWorld('asphalt'));
-      // Facing the start gantry, further back than the race's start so the circling camera passes in front of its posts.
-      const start = backdrop?.stage.poseAt(PICKER_S);
-      if (start) c.reset(start.x, start.z, start.heading, 0);
+      const c = new Car(m.make(), new FlatWorld('asphalt'));
       if (damage) {
         Object.assign(c.damage, damage.body);
         c.wheels.forEach((w, i) => (w.damage = damage.wheels[i] ?? 0));
@@ -495,21 +470,10 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     placeStands();
     mending = damage ?? null;
     center = car.pos.clone();
-    if (room) center.y = ROOM_CENTER_Y;
-    else {
-      // The next car's middle is a little higher or lower, and it may lean with the ground.
-      facing.copy(car.quat);
-      glide();
-    }
+    center.y = ROOM_CENTER_Y;
     turntable.position.set(center.x, -0.05, center.z);
-    if (room) {
-      room.group.position.set(center.x, 0, center.z);
-      sun.target.position.copy(room.group.position);
-    } else {
-      sun.position.set(center.x + 5, center.y + 10, center.z + 6);
-      sun.target.position.copy(center);
-    }
-    backdrop?.focus(center);
+    room.group.position.set(center.x, 0, center.z);
+    sun.target.position.copy(room.group.position);
     lamps();
   };
   /** The time of day: the stage's if known, else the player's last pick; the player can always pick another. */
@@ -536,39 +500,36 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     light = l;
     // A pick for a stage only previews it; the garage remembers its own.
     if (!stageLight) garageLight = l;
-    if (backdrop) backdrop.relight(l);
-    else {
-      // Also resets ambientLevel and the wetness, so the turntable is lit as picked and the car dry whatever stage was driven last.
-      applyLight(scene, hemi, sun, LIGHTS[l]);
-      applyWeather(scene, hemi, sun, 'clear');
-      // The picture is not graded here (pipeline above), and a lit lamp's glass must not make up for a grade that isn't there.
-      gradeTint.value.setRGB(1, 1, 1);
-      gradeSaturation.value = 1;
-      scene.fog = null;
-      // Faint moonlight as behind the main menu, or only the lamps would show.
-      if (l === 'night') {
-        hemi.intensity = 0.08;
-        sun.intensity = 0.12;
-      }
-      if (inside) {
-        // The cloth keeps the sun out (workshop.ts) and lets a third of it through, scattered and as warm as it is.
-        hemi.color.lerp(sun.color, 0.5);
-        hemi.intensity += sun.intensity / 3;
-        // White cloth all round throws the light back up.
-        hemi.groundColor.copy(hemi.color).multiplyScalar(1.6);
-      }
-      if (room?.lit) {
-        // Strip lights, not the sky: a neutral fill, a soft key for the shadow, and the tubes' own light.
-        hemi.color.setHex(0xe8eef5);
-        hemi.groundColor.setHex(0xa8a8a4);
-        hemi.intensity = 0.6;
-        sun.color.setHex(0xf4f8ff);
-        sun.intensity = 0.7;
-      }
-      for (const lamp of roomLamps) {
-        lamp.color.setHex(room?.lit ? 0xf0f6ff : 0xffe9c4);
-        lamp.intensity = room?.lit ? ROOM_LAMP * 0.6 : LIGHTS[l].headlights ? ROOM_LAMP : 0;
-      }
+    // Also resets ambientLevel and the wetness, so the turntable is lit as picked and the car dry whatever stage was driven last.
+    applyLight(scene, hemi, sun, LIGHTS[l]);
+    applyWeather(scene, hemi, sun, 'clear');
+    // The picture is not graded here (pipeline above), and a lit lamp's glass must not make up for a grade that isn't there.
+    gradeTint.value.setRGB(1, 1, 1);
+    gradeSaturation.value = 1;
+    scene.fog = null;
+    // Faint moonlight as behind the main menu, or only the lamps would show.
+    if (l === 'night') {
+      hemi.intensity = 0.08;
+      sun.intensity = 0.12;
+    }
+    if (inside) {
+      // The cloth keeps the sun out (workshop.ts) and lets a third of it through, scattered and as warm as it is.
+      hemi.color.lerp(sun.color, 0.5);
+      hemi.intensity += sun.intensity / 3;
+      // White cloth all round throws the light back up.
+      hemi.groundColor.copy(hemi.color).multiplyScalar(1.6);
+    }
+    if (room.lit) {
+      // Strip lights, not the sky: a neutral fill, a soft key for the shadow, and the tubes' own light.
+      hemi.color.setHex(0xe8eef5);
+      hemi.groundColor.setHex(0xa8a8a4);
+      hemi.intensity = 0.6;
+      sun.color.setHex(0xf4f8ff);
+      sun.intensity = 0.7;
+    }
+    for (const lamp of roomLamps) {
+      lamp.color.setHex(room.lit ? 0xf0f6ff : 0xffe9c4);
+      lamp.intensity = room.lit ? ROOM_LAMP * 0.6 : LIGHTS[l].headlights ? ROOM_LAMP : 0;
     }
     lamps();
     lights.querySelectorAll<HTMLElement>('[data-light]').forEach((b) => (b.ariaChecked = String(b.dataset.light === l)));
@@ -579,7 +540,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   };
   setLight(light);
   // A hall lit by its own tubes has no hour to pick.
-  if (room?.lit) lights.style.display = 'none';
+  if (room.lit) lights.style.display = 'none';
   document.body.append(lights);
   const repair = (parts: RepairPart[]) => {
     if (!car || !mesh || !mending) return;
@@ -607,8 +568,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   const poseDir = new THREE.Vector3();
   const glideFrom = new THREE.Spherical();
   const glideTo = new THREE.Spherical();
-  // Higher on a stage, so the camera looks down past the roadside stones.
-  let pitch = backdrop ? 0.32 : inside ? 0.25 : 0.18;
+  let pitch = inside ? 0.25 : 0.18;
   let dragging = false;
   let idle = 0;
   const menu = document.getElementById('menu')!;
@@ -666,11 +626,11 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
         // Orbits the car's middle at a fixed distance, from its front left to begin with (car coordinates).
         const a = PICKER_YAW + poseYaw;
         const p = PICKER_PITCH + posePitch;
-        poseLook.copy(PICKER_AIM).applyQuaternion(facing).add(center);
-        poseDir.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p)).applyQuaternion(facing);
+        poseLook.copy(PICKER_AIM).add(center);
+        poseDir.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p));
       } else {
-        poseLook.copy(POSE.look).applyQuaternion(facing).add(center);
-        poseDir.copy(POSE.from).sub(POSE.look).applyQuaternion(facing).normalize();
+        poseLook.copy(POSE.look).add(center);
+        poseDir.copy(POSE.from).sub(POSE.look).normalize();
       }
       camera.position.copy(poseLook).addScaledVector(poseDir, picker ? poseDistance * PICKER_NEAR : poseDistance);
       look.copy(poseLook);
@@ -678,11 +638,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       yaw = Math.atan2(camera.position.x - center.x, camera.position.z - center.z);
     } else {
       const at = (r: number) => camera.position.set(center.x + Math.sin(yaw) * Math.cos(pitch) * r, center.y + Math.sin(pitch) * r, center.z + Math.cos(yaw) * Math.cos(pitch) * r);
-      // The lent stage has no trees within the circle (menuScene.ts).
       // Inside, a step in from the nearest wall.
-      at(inside ? Math.min(inside.x, inside.z) - 0.8 : d);
-      // Above the bushes and stones along the road edge (up to about 1.2 m) and the banks they stand on.
-      if (backdrop) camera.position.y = Math.max(camera.position.y, backdrop.stage.heightAt(camera.position.x, camera.position.z) + 1.8);
+      at(inside ? Math.min(inside.x, inside.z) - 0.8 : 14);
       look.set(center.x, center.y - 0.1, center.z);
     }
     Object.assign(drawn, frame);
@@ -701,20 +658,17 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     camera.lookAt(look);
     camera.fov = drawn.fov;
     camera.setViewOffset(innerWidth, innerHeight, innerWidth * drawn.x, innerHeight * drawn.y, innerWidth, innerHeight);
-    if (room && !inside) room.group.rotation.y = yaw;
-    if (room) {
-      room.group.updateMatrixWorld();
-      room.group.localToWorld(sun.position.set(5, 10, 6));
-      roomLamps.forEach((lamp, i) => room.group.localToWorld(lamp.position.copy(lampsAt[i]!)));
-    }
-    if (room?.roof) room.roof.group.visible = camera.position.y < room.roof.top;
-    backdrop?.update(dt, camera.position, now / 1000);
+    if (!inside) room.group.rotation.y = yaw;
+    room.group.updateMatrixWorld();
+    room.group.localToWorld(sun.position.set(5, 10, 6));
+    roomLamps.forEach((lamp, i) => room.group.localToWorld(lamp.position.copy(lampsAt[i]!)));
+    if (room.roof) room.roof.group.visible = camera.position.y < room.roof.top;
     // A car compiling in the background leaves its target set between its steps (compile above).
     renderer.setRenderTarget(null);
     renderer.setMRT(null);
-    // The paint mirrors the room or stage it stands in, as the car does on a stage (main.ts).
-    roomMirror.on.value = room?.mirror ? 1 : 0;
-    if (room?.mirror) {
+    // The paint mirrors the room it stands in, as the car does on a stage (main.ts).
+    roomMirror.on.value = room.mirror ? 1 : 0;
+    if (room.mirror) {
       roomMirror.yaw.value = room.group.rotation.y;
       roomMirror.height.value = room.mirror.height;
       roomMirror.spacing.value = room.mirror.spacing;
@@ -723,7 +677,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       roomMirror.strength.value = room.mirror.strength ?? 1;
     }
     // A room with a mirror of its own replaces the cube in what the paint mirrors (mirroredRoundCar), so it is not drawn there.
-    if (!room?.mirror) mirrorSurroundings(renderer, scene, sun, mirrorAt.copy(center).setY(center.y + 0.6), holder);
+    if (!room.mirror) mirrorSurroundings(renderer, scene, sun, mirrorAt.copy(center).setY(center.y + 0.6), holder);
     pipeline.render();
   });
 
@@ -736,13 +690,6 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     lightBar(on) {
       bar = on;
       lamps();
-    },
-    snapshot() {
-      // Drawn and read in the same task: a WebGPU canvas is empty once its frame has been presented.
-      renderer.setRenderTarget(null);
-      renderer.setMRT(null);
-      pipeline.render();
-      return renderer.domElement.toDataURL('image/jpeg', 0.85);
     },
     close() {
       clearTimeout(browsing);
@@ -763,7 +710,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       turntable.material.dispose();
       sun.shadow.dispose();
       // The room is made for this showroom alone; its sponsor boards have textures of their own.
-      room?.group.traverse((o) => {
+      room.group.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         o.geometry.dispose();
         for (const m of [o.material].flat() as THREE.MeshLambertMaterial[]) {
@@ -785,7 +732,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
  * the player backs out.
  */
 export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], opts: PickOptions = {}): Promise<CarModel | null> {
-  const room = opts.room ?? showroom(renderer, opts.backdrop, opts.indoor === 'garage' ? garageRoom(cars.map((m) => m.body)) : opts.indoor === 'dealer' ? dealerRoom() : undefined);
+  const room = opts.room ?? showroom(renderer, opts.dealer ? dealerRoom() : garageRoom(cars.map((m) => m.body)));
   /** A compared car kept in its own panel by Jämför en till, while ← → step a third one. */
   let pinned: CarModel | undefined;
   // Never the car itself: in the garage the cars compared with are the ones browsed.
@@ -865,7 +812,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     const cmp = pin ? [pin] : others();
     const o = pin ?? cmp[compared]!;
     // At the dealer the first aside is what you own, said under its name; in the garage everything is, so the title already says it.
-    const owned = opts.indoor === 'dealer' && (pin || !pinned) ? t('i garaget', 'in the garage') : '';
+    const owned = opts.dealer && (pin || !pinned) ? t('i garaget', 'in the garage') : '';
     return `<div class="body">${navHtml(cmp, o, 'data-cmp', owned, true)}${specsHtml(o, comparedCars())}</div>`;
   };
   /** Changes the panel (its text, or folding the details) with a smooth transition to the new height. */
@@ -956,7 +903,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
         // The list changes with the car browsed to and the one pinned, so the last place in it may be past its end.
         compared %= others().length;
         const more = await showMenu({
-          title: opts.indoor === 'dealer' ? t('Till salu', 'For sale') : (opts.title ?? t('Välj bil', 'Choose car')),
+          title: opts.dealer ? t('Till salu', 'For sale') : (opts.title ?? t('Välj bil', 'Choose car')),
           subtitle: opts.subtitle?.(),
           side: true,
           hero: true,

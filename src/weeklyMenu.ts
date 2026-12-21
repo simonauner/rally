@@ -172,7 +172,7 @@ export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
       body: `${stagePreviewHtml(c.stage, false, c.weather)}<div class="section"><h2>${t('Så funkar det', 'How it works')}</h2>${paid}<div>${t(
         'Alla kör samma etapp med samma standardbil och väder hela veckan. Kör hur många gånger du vill; bästa tiden räknas. När veckan är slut betalar placeringen ut till karriären:',
         'Everyone drives the same stage with the same standard car and weather all week. Drive as many times as you like; your best time counts. When the week is over, your place pays out to your career:',
-      )}</div>${prizesHtml('board' in board ? board.board.you?.place : undefined)}${syncAvailable ? '' : `<div>${t('Topplistan kräver synkservern; utan den räknas bara dina egna tider.', 'The leaderboard needs the sync server; without it only your own times count.')}</div>`}</div>${stageMapHtml(c.stage)}`,
+      )}</div>${prizesHtml('board' in board ? board.board.you?.place : undefined)}${syncAvailable ? '' : `<div>${t('Topplistan kräver synkservern; utan den räknas bara dina egna tider.', 'The leaderboard needs the sync server; without it only your own times count.')}</div>`}</div>${stageMapHtml(c.stage, c.weather)}`,
       items: [
         { label: t('Kör', 'Drive'), detail: driver ? `${t('som', 'as')} ${driver}` : t('välj förarnamn först', 'pick a driver name first'), value: 'go' },
         ...(driver ? [{ label: t('Byt förarnamn', 'Change driver name'), value: 'name' as const }] : []),

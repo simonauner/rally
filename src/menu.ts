@@ -5,6 +5,7 @@ import { DAILY_BONUS, formatMoney } from './career/career';
 import { t } from './i18n';
 import { settings } from './settings';
 import { kbdHtml, keysFor, type Action } from './keybinds';
+import { mapWeather } from './mapWeather';
 
 interface MenuItem<T> {
   /** A row above this choice that looks like one but can't be picked (HTML), e.g. a step in the car ladder. */
@@ -56,6 +57,9 @@ interface MenuItem<T> {
 export const LOCK_ICON =
   '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
 
+/** Draws a menu: showMenu, or a page that puts it on its own (showStagePage). */
+export type ShowMenu = <T>(opts: MenuOptions<T>) => Promise<T>;
+
 export interface MenuOptions<T> {
   title: string;
   subtitle?: string;
@@ -93,8 +97,10 @@ export interface MenuOptions<T> {
   carView?: boolean;
   /** With `carView`: the car keeps the picker's orbiting camera although the page has a `body` (a receipt), instead of switching to the fixed class-picture one. */
   orbit?: boolean;
-  /** The same page drawn again (a setting cycled): the choices do not slide in once more. */
+  /** The same page drawn again (a setting cycled): nothing slides in once more. */
   still?: boolean;
+  /** Over the game: `paused`, which darkens the edges of the picture and stops the weather on a map, or `running` on behind it (a party). */
+  over?: 'paused' | 'running';
   /** A hero menu's picture for a page whose choices have none, e.g. the achievements with only Tillbaka. */
   heroImage?: string;
   /** What ← → do on a hero page instead of browsing its tabs (then ↑ ↓ browse), e.g. change the stage shown. */
@@ -139,12 +145,24 @@ export const onOff = (on: boolean, mute = false) =>
 /**
  * A stage card's map beside its text (index.html, wide screens) ends above the screen's bottom edge with its source under it,
  * wherever the card starts: lower when the choices stack above it. On a narrow screen the map is under the text and the menu scrolls.
+ * A map from the air gets its weather, whose clouds go by its size.
  */
-function fitMaps(el: HTMLElement) {
-  if (!matchMedia('(min-width: 900px) and (min-aspect-ratio: 4/3)').matches) return;
+export function fitMaps(el: HTMLElement) {
+  if (matchMedia('(min-width: 900px) and (min-aspect-ratio: 4/3)').matches) fitBeside(el);
+  mapWeather(el);
+}
+
+function fitBeside(el: HTMLElement) {
   for (const map of el.querySelectorAll<SVGElement>('.body > .stagemap > .map')) {
     map.style.maxHeight = '';
+    // Behind the whole page or half of it, not in the card.
+    if (['fixed', 'absolute'].includes(getComputedStyle(map).position)) continue;
     const credit = map.nextElementSibling as HTMLElement | null;
+    // On a real map the source stands in the choices' column, and the map fills the card, which the page has cut to the screen: less its 14 px padding.
+    if (credit && getComputedStyle(credit).position === 'fixed') {
+      map.style.maxHeight = `${Math.max(200, map.closest('.body')!.clientHeight - 28)}px`;
+      continue;
+    }
     // Below the map: the source with its 8 px margin, the card's 12 px padding and the menu's 16 px.
     // The menu is zoomed (--ui-zoom): rects and the window are in screen pixels, scrollTop, offsetHeight and max-height in the menu's own.
     const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')) || 1;
@@ -270,7 +288,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     boot.classList.add('from-boot');
     leaving = { panels: boot, back: false, at: performance.now(), title: '' };
   }
-  el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair', opts.hero && 'hero', opts.carView && 'carview', opts.orbit && 'orbit', opts.still && 'still'].filter(Boolean).join(' ');
+  el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair', opts.hero && 'hero', opts.carView && 'carview', opts.orbit && 'orbit', opts.still && 'still', opts.over && 'over', opts.over === 'paused' && 'paused'].filter(Boolean).join(' ');
   // In a list of pictures, long enough to scroll, the way back sits beside the heading instead of at the end (see .title-row in index.html).
   const last = opts.items.length - 1;
   const backUp = (opts.hero || opts.items.some((it) => it.image)) && !opts.itemsInAside && !opts.itemsBelow && !opts.backWithItems && opts.cancel !== undefined && opts.items[last]?.value === opts.cancel;
@@ -330,7 +348,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   // Only the next menu soon after (a click or a quick fetch, e.g. the weekly leaderboard; showLoading clears it)
   // counts as moving in the hierarchy; the same title again is the same menu redrawn, which stays put. Into or out of
   // a hero menu the old one just goes: laid out by the other's rules, it would slide out in pieces.
-  if (leaving && incoming && performance.now() - leaving.at < 1500 && leaving.title !== opts.title && !leaving.hero === !opts.hero && !leaving.carView === !opts.carView) {
+  if (leaving && incoming && !opts.still && performance.now() - leaving.at < 1500 && leaving.title !== opts.title && !leaving.hero === !opts.hero && !leaving.carView === !opts.carView) {
     const { panels, back } = leaving;
     el.append(panels);
     panels.classList.add(back ? 'out-back' : 'out-fwd');
@@ -364,6 +382,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       !opts.stepper && opts.items.some((it) => it.step) && `${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}`,
       opts.cancel !== undefined && `${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}`,
     ].filter(Boolean).join(' · ');
+    // The hint has taken its room from the card.
+    fit();
   });
   let sel = 0;
   // The flipped row (index), which of its two answers is highlighted and which one flips it back; alongside it sits the row's usual content.
@@ -665,15 +685,8 @@ function randomTip(): string {
 }
 
 /**
- * sessionStorage: the service tent, or before a championship's first stage the garage, as it stood when the stage was
- * started from it (career/menus.ts), a JPEG data URL. It stays behind the loading screen, and behind the page's start
- * screen (index.html) as a start between stages reloads the page.
- */
-export const ROOM_PICTURE = 'rally.room';
-
-/**
  * Loading screen covering the game, with `body` (e.g. the stage card) under the spinner, so it shows above the map. `status` changes the line
- * by the spinner and, given `progress` (0–1), the yellow bar along its bottom, and waits until it is visible; `hide` removes the screen. `image` (the stage's picture, or the room the stage was started from) fills the screen behind it.
+ * by the spinner and, given `progress` (0–1), the yellow bar along its bottom, and waits until it is visible; `hide` removes the screen. `image` (the stage's picture) fills the screen behind it.
  */
 export function showLoading(title: string, body = '', subtitle = '', image?: string): { status: (text: string, progress?: number) => Promise<void>; hide: () => void } {
   const el = root();
@@ -682,7 +695,7 @@ export function showLoading(title: string, body = '', subtitle = '', image?: str
   const head = `<h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}`;
   // With a stage card the page is laid out as the other pages about a stage (showStagePage): the card at the left, and at
   // the right, where their choices are, the progress and tip.
-  el.className = body ? 'side hero carview' : 'solid';
+  el.className = body ? 'side hero carview paused' : 'solid';
   el.innerHTML = body
     ? `<div class="panels"><div class="panel">${head}<div class="body">${body}</div><div class="items">${loading}</div></div></div>`
     : `<div class="panel">${head}${loading}</div>`;

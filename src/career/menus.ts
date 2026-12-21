@@ -5,13 +5,14 @@ import { caughtUp, syncNow } from "../account/sync";
 import { devUnlock } from "../dev";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
-import { applause, backItem, coins, LOCK_ICON, moveClick, ROOM_PICTURE, setHeroImage, showMenu, stepArrow } from "../menu";
+import { applause, backItem, coins, LOCK_ICON, fitMaps, moveClick, setHeroImage, showMenu, stepArrow, type MenuOptions } from "../menu";
 import { showToast } from "../toast";
 import { confetti } from "../confetti";
-import { CHAMPIONSHIP_IMAGES, carImage, classImage, stageImage } from "../images";
+import { CHAMPIONSHIP_IMAGES, carImage, classImage, stageBackdrop } from "../images";
+import { flyMap } from "../mapFlight";
 import { CARS, type CarModel } from "../physics/params";
 import { stageByName, type StageDef } from "../physics/stage";
-import { factTile, pickStage, showStagePage, stagePreviewHtml, stageTitle, unlockedStageCount } from "../stageMenu";
+import { factTile, pickStage, showStagePage, stagePreviewHtml, warmStage, warmWhenIdle, stageTitle, unlockedStageCount } from "../stageMenu";
 import { stageBoardMenu } from "../boardMenu";
 import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
@@ -49,6 +50,7 @@ import {
   type BuyResult,
 } from "./career";
 import {
+  lengthHeading,
   afterLeg,
   CHAMPIONSHIPS,
   championshipById,
@@ -278,14 +280,21 @@ export function resumeChampionship(): Omit<Launch, "weather" | "tyre"> | null {
   return p && stage && model ? { model, stage, championship: p } : null;
 }
 
-/** Confirms retiring from the championship. The car is repaired for free, but there is no prize money. */
-export async function confirmAbort(): Promise<boolean> {
-  const c = await showMenu<"abort" | "stay">({
-    title: t("Avbryta mästerskapet?", "Retire from the championship?"),
-    body: t("Du får inga prispengar för mästerskapet. Bilen lagas gratis och står hel i garaget.", "You get no prize money for the championship. The car is repaired for free and waits intact in the garage."),
+type Abort = "abort" | "stay";
+/**
+ * Confirms retiring from the championship. The car is repaired for free, but there is no prize money. `ask` shows the
+ * choices on the page the question was opened from, so what is behind them stays.
+ */
+export async function confirmAbort(ask: (choices: { subtitle: string; items: MenuOptions<Abort>["items"]; cancel: Abort }) => Promise<Abort>): Promise<boolean> {
+  const c = await ask({
+    subtitle: t("Avbryta mästerskapet?", "Retire from the championship?"),
     items: [
       { label: t("Fortsätt mästerskapet", "Continue the championship"), value: "stay" },
-      { label: t("Avbryt och laga bilen gratis", "Retire and repair the car for free"), value: "abort" },
+      {
+        label: t("Avbryt och laga bilen gratis", "Retire and repair the car for free"),
+        note: t("Du får inga prispengar för mästerskapet.", "You get no prize money for the championship."),
+        value: "abort",
+      },
     ],
     cancel: "stay",
   });
@@ -512,18 +521,18 @@ export async function careerMenu(
         return `<div class="section"><h2>${t("Prispengar", "Prize money")}</h2><div class="prize-cards">${tiers.map(card).join("")}</div></div>`;
       };
       const chosen: { weather?: Weather } = {};
-      // Back from the car (or, with one car, from the tyres) goes to the stage's page as it was left.
+      // Back from the car goes to the stage's page as it was left.
       for (let stage: StageDef | null | undefined; (stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages, start) => stageBoardMenu(champ, stages, tiers, chosen, prizes, true, start), stage ?? undefined, singleStageAbout())); ) {
-        // As for a championship: the car in the garage, then the tyres with the car still standing there; Back from the tyres goes to the car picker.
+        // As for a championship: the car in the garage (also the only one, to see what is driven), then the tyres; Back from the tyres goes to the car picker.
         const weather = forcedWeather() ?? chosen.weather ?? rollWeather(stage, Math.random());
         const owned = ownedModels(career);
         for (;;) {
           const garage = showCar(owned[0]!, null);
-          const model = owned.length === 1 ? owned[0]! : await pick(owned, { room: garage });
+          const model = await pick(owned, { room: garage });
           const tyre = model ? await pickTyre(stage, weather, model, true, 0, null, garage) : null;
           garage.close();
           if (model && tyre) return { model, stage, championship: null, weather, tyre };
-          if (!model || owned.length === 1) break;
+          if (!model) break;
         }
       }
     }
@@ -588,7 +597,7 @@ async function championshipMenu(
       body: `<div>${unlockRules()}</div>`,
       items: [
         ...CHAMPIONSHIPS.map((ch, i) => ({
-          heading: i === 0 ? t("Korta", "Short") : ch.long && !CHAMPIONSHIPS[i - 1]!.long ? t("Långa", "Long") : undefined,
+          heading: lengthHeading(CHAMPIONSHIPS, i),
           label: tn(ch.name),
           note: championshipCard(career, ch),
           image: CHAMPIONSHIP_IMAGES[ch.id],
@@ -852,7 +861,6 @@ async function garage(pick: Pick, show?: string) {
   const cars = ownedModels(loadCareer().career);
   await pick(cars, {
     title: "Garage",
-    indoor: "garage",
     initial: cars.find((m) => nameOf(m) === show),
     compare: cars,
     subtitle: () => cash(formatMoney(loadCareer().career.money)),
@@ -1168,8 +1176,7 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
     }
     const bought = await pick(forSale, {
       title: t("Bilhandlare", "Car dealer"),
-      // Cars are bought in a showroom, not out in the forest.
-      indoor: "dealer",
+      dealer: true,
       initial: forSale.find((m) => show.includes(nameOf(m))),
       badge: (m) => (fresh.includes(nameOf(m)) && carUnlocked(career, nameOf(m)) ? t("Ny", "New") : undefined),
       onShow: (m) => seen.add(nameOf(m)),
@@ -1302,12 +1309,22 @@ async function browseLegs(def: ChampionshipDef) {
     const stage = stageByName(def.legs[leg]!);
     return stage ? stagePreviewHtml(stage) : "";
   };
+  const warm = () => {
+    for (const d of [1, -1]) {
+      const stage = stageByName(def.legs[(leg + d + n) % n]!);
+      if (stage) warmStage(stage);
+    }
+  };
   const step = (d: number) => {
     moveClick();
     leg = (leg + d + n) % n;
     document.querySelector("#menu h1")!.innerHTML = titleHtml();
-    document.querySelector("#menu .body")!.innerHTML = bodyHtml();
-    setHeroImage(stageImage(def.legs[leg]!));
+    flyMap(menu, () => {
+      document.querySelector("#menu .body")!.innerHTML = bodyHtml();
+      fitMaps(menu);
+    });
+    setHeroImage(stageBackdrop(def.legs[leg]!));
+    warm();
   };
   const click = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-leg]");
@@ -1315,19 +1332,21 @@ async function browseLegs(def: ChampionshipDef) {
   };
   const menu = document.getElementById("menu")!;
   menu.addEventListener("click", click);
-  await showMenu({
+  const left = showMenu({
     title: titleHtml(),
     side: true,
     hero: true,
     // The choices (here only Back) at the right of the stage's panel, as on the other pages about a stage.
     carView: true,
     backWithItems: true,
-    heroImage: stageImage(def.legs[0]!),
+    heroImage: stageBackdrop(def.legs[0]!),
     stepper: n > 1 ? { label: t("byter etapp", "changes stage"), step } : undefined,
     body: bodyHtml(),
     items: [backItem(0)],
     cancel: 0,
   });
+  warm();
+  await left;
   menu.removeEventListener("click", click);
 }
 
@@ -1345,6 +1364,7 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
   let fresh: "difficulty" | "go" | undefined;
   type Choice = Tier | 0 | (typeof DIFFICULTIES)[number] | "go" | "legs";
   let focus: Choice | undefined = startTier ? settings.difficulty : undefined;
+  warmWhenIdle(stageByName(def.legs[0]!));
   for (;;) {
     const career = loadCareer().career;
     const owned = (k: Tier) => Object.keys(loadCareer().career.garage).filter((car) => tierOf(car) === k).length;
@@ -1772,10 +1792,6 @@ async function beforeLeg(
   const start = async () => {
     const tyre = await pickTyre(nextStage!, weather, ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!, true, leg, def, room);
     if (!tyre) return null;
-    // The room stays as a still behind the loading screen; if it doesn't fit in the storage, the stage's picture shows as usual.
-    try {
-      if (room) sessionStorage.setItem(ROOM_PICTURE, room.snapshot());
-    } catch {}
     room?.close();
     return { damage, later: false as const, weather, tyre };
   };
@@ -1788,11 +1804,9 @@ async function beforeLeg(
   for (;;) {
     const cost = repairCost(damage);
     if (!atService) {
+      const page = { title: nextStage ? stageTitle(nextStage, def, leg) : tn(nextName), stageName: nextName, room, weather };
       const c = await showStagePage<"service" | "go" | "later" | "abort">(nextStage, {
-        title: nextStage ? stageTitle(nextStage, def, leg) : tn(nextName),
-        stageName: nextName,
-        room,
-        weather,
+        ...page,
         items: [
           // Before the first stage the car is new, so no service.
           ...(leg > 0
@@ -1821,7 +1835,7 @@ async function beforeLeg(
         return { damage, later: true };
       }
       if (c === "abort") {
-        if (await confirmAbort()) {
+        if (await confirmAbort((choices) => showStagePage(nextStage, { ...page, ...choices }))) {
           room?.close();
           return null;
         }

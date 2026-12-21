@@ -1,3 +1,4 @@
+import mistImg from './assets/mist.webp';
 import skogsrallytImg from './assets/champ-skogsrallyt.webp';
 import myrkullarallytImg from './assets/champ-myrkullarallyt.webp';
 import vinterrallytImg from './assets/champ-vinterrallyt.webp';
@@ -66,5 +67,13 @@ const stageFiles = import.meta.glob<string>('./assets/stage-*.webp', { eager: tr
 /** The stage's image: what makes it distinctive (bridge, farm, lake, view …), in dry weather. */
 export const stageImage = (name: string): string | undefined => stageFiles[`./assets/${stageFile(name)}.webp`];
 
+/** What a page about a stage lies over: its image, or for a stage without one the mist its map from the air comes out of (index.html, .stagemap.real). */
+export const stageBackdrop = (name: string): string => stageImage(name) ?? mistImg;
+
 /** Its file in src/assets, without .webp: stage-<name without å, ä, ö>. */
 export const stageFile = (name: string) => `stage-${name.toLowerCase().replace(/[åä]/g, 'a').replace(/ö/g, 'o').replace(/ /g, '-')}`;
+
+const mapFiles = import.meta.glob<string>('./assets/map-*.json', { eager: true, import: 'default', query: '?url' });
+
+/** The file with the land around a stage (tools/stages/maps.py), which aerial.ts paints and STAGE_MAPS places. */
+export const mapData = (name: string): string | undefined => mapFiles[`./assets/${stageFile(name).replace('stage-', 'map-').replace(/–/g, '-')}.json`];

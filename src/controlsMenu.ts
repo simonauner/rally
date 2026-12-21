@@ -3,13 +3,14 @@
 import { t } from './i18n';
 import { SHOWN_ACTIONS, escapeHtml, kbdHtml, keysFor, MAX_KEYS, RESERVED, resetKeys, setKeys, type Action } from './keybinds';
 import { padButtonsFor } from './gamepad';
-import { backItem, showMenu } from './menu';
+import { backItem, showMenu, type ShowMenu } from './menu';
 
 let opened = 0;
 
-export async function showControls() {
+/** `show` draws it on a page of its own (the pause menu's stage). */
+export async function showControls(show: ShowMenu = showMenu) {
   const id = `keybinds-${++opened}`;
-  const closed = showMenu({
+  const closed = show({
     title: t('Kontroller', 'Controls'),
     body: `<div class="keybinds" id="${id}"></div>`,
     items: [backItem(0)],

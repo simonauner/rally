@@ -110,8 +110,15 @@ surface. A new file starts with each page load; the tab keeps logging through th
 The menus draw nothing in 3D: behind them is one of the championships' and classes' pictures, picked at random when
 the page loads and shown from the first moment, in a vignette (`#menu-picture` in `index.html`; the
 `menuPictures` plugin in `vite.config.ts` writes the list in). Only the car screens and the stage draw the 3D scene:
-the car selector parks its car at the start of a summer or winter stage (`src/menuScene.ts`), the garage and the car
-dealer turn it on a turntable indoors.
+the car stands in the player's workshop, at the car dealer or in the service tent (`src/render/workshop.ts`).
+
+A page about a stage lies over the land around it as seen from an aeroplane, with the stage's line on it. A worker
+(`src/aerialWorker.ts`) paints it in the stage's season from `src/assets/map-*.json` (OpenStreetMap, made by
+`tools/stages/maps.py`) in some tenths of a second, under a bank of mist that then clears; `src/aerial.ts` keeps the
+latest pictures and paints the stages one step away ahead. The weather and the time of day are CSS over the same
+picture (`.stagemap.real` in `index.html`). A step to another stage flies there over the two maps (`src/mapFlight.ts`),
+through mist where neither reaches. `src/mapWeather.ts` puts dark
+clouds clear of the stage on a rainy map and light ones on a foggy one, lets rain fall past the camera (`src/mapRain.ts`) and fades from one weather to the next. A stage without a map file shows its photo and its own outline map.
 
 The stages' and championships' pictures (`src/assets/stage-*.webp` and `champ-*.webp`, 2560 × 1440, cropped by the menus)
 show what sets each stage apart: a bridge, a farm, a lake, a view. `tools/stagePhotos.html` (run `npm run photos` and

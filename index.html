@@ -143,6 +143,7 @@
       /* The stage's picture behind its loading screen, or the service tent or the garage as it stood on screen. Fixed, so a scrolling
          #menu neither scrolls it nor grows by it. */
       #menu .backdrop { position: fixed; inset: 0; z-index: -1; background: var(--img) center / cover; }
+      #menu .backdrop.mist { background-image: url('/src/assets/mist.webp'); }
       /* The slow-GPU tip on the start screen (gpuNotice.ts), at the bottom left beside the main menu. */
       #gpu-notice { position: fixed; left: 12px; bottom: 12px; z-index: 2001; max-width: min(440px, calc(calc(100 * var(--uvw)) - 24px)); box-sizing: border-box; padding: 12px 16px; font-size: var(--fs-s); line-height: 1.6; color: var(--text); background: var(--card); }
       #gpu-notice :is(p, ol) { margin: 6px 0; }
@@ -533,7 +534,99 @@
         #menu .body > .stagemap { align-self: center; display: flex; flex-direction: column; max-height: calc(calc(100 * var(--uvh)) - 200px); }
         #menu .stagemap > .map { min-height: 0; }
         #menu :is(.body, .mapside) > .map { max-height: calc(calc(100 * var(--uvh)) - 200px); margin-top: 0; }
+        /* The real map runs out under the whole card, whose edges cut it; the stage itself stays in the map's column.
+           Not under the weekly challenge's rules (.section), which are read there: the map keeps to its column. */
+        #menu .body:has(> .stagemap.real):not(:has(> .section)) { grid-template-columns: minmax(150px, 1fr) 4fr; }
+        #menu .body:not(:has(> .section)) > .stagemap.real { overflow: visible; }
+        #menu .body:not(:has(> .section)) > .stagemap.real > .map { height: calc(100 * var(--uvh)); max-height: none; overflow: visible; }
+        #menu .body:has(> .stagemap.real):not(:has(> .section)) > :not(.stagemap) { position: relative; z-index: 1; }
+        #menu .body:has(> .stagemap.real):not(:has(> .section)) .facts { grid-template-columns: 1fr; }
+        /* Over the whole card: past the facts' column at the left and its padding (14 px and 18 px), a little short of the bottom, where it would make the card scroll. */
+        #menu .body:not(:has(> .section)) > .stagemap.real::before,
+        #menu .body:not(:has(> .section)) > .stagemap.real::after { inset: -14px -18px -12px calc(-1 * var(--facts, 42%)); }
+        #menu .body:has(> div > .section) > .stagemap.real { --facts: 90%; }
+        /* The prize money and own bests on a dark plate as the facts', in a column wide enough for them; the map stays put when they scroll. */
+        #menu .body:has(> .stagemap.real):has(> div > .section) { grid-template-columns: minmax(230px, 2fr) 3fr; }
+        #menu .body:has(> .stagemap.real) > div > .section { padding: 10px 14px 12px; background: #000c; }
+        #menu .body:not(:has(> .section)) > .stagemap.real { position: sticky; top: 0; align-self: start; }
+        /* The source at the bottom of the choices' column, level with the card's lower edge. The card's blur would hold it inside the card, and nothing shows through the map. */
+        #menu.carview .panel > .body:has(> .stagemap.real) { backdrop-filter: none; }
+        #menu.carview .body > .stagemap.real > .credit { position: fixed; right: calc(max(24px, calc(5 * var(--uvw))) + 12px); bottom: anchor(--stage-body bottom, 60px); width: min(460px, calc(36 * var(--uvw))); box-sizing: border-box; margin: 0; }
       }
+      #menu .stagemap.real { position: relative; overflow: hidden; }
+      #menu .stagemap.real > .map { position: relative; }
+      /* A page over the stage's own picture (not over the car's room or the game) has the map over the whole screen in its place, the stage between
+         the facts and the choices. Both keep their places when the facts scroll. */
+      @media (min-width: 900px) and (min-aspect-ratio: 4/3) {
+        #menu.carview:has(.stagemap.real) .hero-pics > i { display: none; }
+        #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body:has(> .stagemap.real) { display: block; width: 280px; padding: 0 8px; border: 0; overflow: hidden auto; background: none; backdrop-filter: none; }
+        #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body > .stagemap.real > .credit { bottom: 24px; }
+        /* The leaderboard ends above the source. */
+        #menu.carview:has(.stagemap.real) .panel > .aside { max-height: calc(100 * var(--udvh) - 460px); }
+        /* The keys (the pause menu's controls) stand under no choices but Back, so they start level with the heading and reach down to the source. */
+        #menu.carview:has(.stagemap.real) .panel:has(> .aside .keybinds) > h1 { anchor-name: --stage-heading; }
+        #menu.carview:has(.stagemap.real) .panel:has(> .aside .keybinds) > .items { top: anchor(--stage-heading top, 48px); }
+        #menu.carview:has(.stagemap.real) .panel > .aside:has(.keybinds) { bottom: 120px; height: fit-content; max-height: stretch; }
+        #menu.carview .panel > .aside .body:has(> .keybinds) { max-height: none; overflow: visible; }
+        #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body > .stagemap.real { position: static; }
+        #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body > .stagemap.real > .map { position: fixed; z-index: -1; top: 130px; left: calc(max(16px, calc(4 * var(--uvw))) + 320px); width: calc(calc(55 * var(--uvw)) - 350px); height: calc(calc(100 * var(--udvh)) - 220px); margin: 0; transform-origin: 0 0; }
+        #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body > .stagemap.real::before { position: fixed; z-index: -1; inset: 0; }
+        #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body > .stagemap.real::after { position: fixed; z-index: -1; inset: -8%; background-size: 100% 100%; animation-name: clouds-over; will-change: transform; }
+        /* Over the game (the pause menu) the map has the left half of the screen, and the camera steps aside, so the car stands in the middle of the other (main.ts). */
+        /* Its darkening goes under the map, or it would take the source's text too. */
+        #menu.carview.over .hero-pics { z-index: -2; }
+        #menu.carview.over.over .panel > .body > .stagemap.real { position: fixed; z-index: -1; inset: 0 50% 0 0; align-self: stretch; max-height: none; overflow: hidden; }
+        #menu.carview.over .map-rain { clip-path: inset(0 50% 0 0); }
+        #menu.carview.over.over .panel > .body > .stagemap.real > .map { position: absolute; width: calc(50 * var(--uvw) - max(16px, calc(4 * var(--uvw))) - 350px); }
+        #menu.carview.over.over .panel > .body > .stagemap.real::before, #menu.carview.over.over .panel > .body > .stagemap.real::after { position: absolute; }
+        @keyframes clouds-over { from { transform: translate(-4%, -3%); } to { transform: translate(4%, 3%) scale(1.06); } }
+      }
+      /* Clouds between the aeroplane and the land, thick at the card's edges, drifting slowly past. */
+      #menu .stagemap.real::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: url('/src/assets/clouds.webp') 50% 50% / 118% 118%; filter: var(--clouds,) var(--light,); animation: clouds 40s ease-in-out infinite alternate; }
+      @keyframes clouds { from { background-position: 20% 30%; } to { background-position: 80% 70%; } }
+      /* Until the picture is painted (aerial.ts) there is mist under the stage's line, which then clears from the land. */
+      #menu .stagemap.real::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: #59624a url('/src/assets/mist.webp') center / cover; filter: var(--clouds,) var(--light,); }
+      #menu .stagemap.real.winter::before { background-color: #dfe5ea; }
+      #menu .stagemap .land { filter: var(--weather,) var(--light,); transition: opacity 1.8s ease-in-out; }
+      #menu .stagemap.misty > .map:not(.leaving) .land { opacity: 0; }
+      /* The flight between two stages (mapFlight.ts). */
+      #menu .stagemap > .leaving, #menu .flight-mist { pointer-events: none; }
+      #menu .flight-mist { position: fixed; z-index: -1; inset: -60vmax; background: center / cover; filter: var(--light,); }
+      #menu .stagemap :is(image:not(.land)) { filter: var(--light,); }
+      /* The weather and the time of day over the same picture. */
+      #menu .stagemap[data-weather='overcast'] { --weather: brightness(0.8) saturate(0.75); --clouds: brightness(0.85); }
+      #menu .stagemap[data-weather='rain'] { --weather: brightness(0.66) saturate(0.6); --clouds: brightness(0.5); }
+      #menu .stagemap[data-weather='snowfall'] { --weather: brightness(0.82) saturate(0.7); --clouds: brightness(0.95); }
+      #menu .stagemap[data-weather='thaw'] { --weather: brightness(0.7) saturate(0.8); --clouds: brightness(0.6); }
+      #menu .stagemap[data-weather='fog'] { --weather: brightness(0.85) saturate(0.7); }
+      /* Rain and snow come out of a sky with more cloud: a second bank of them, the same size, as a smaller one would show its edges. */
+      #menu .stagemap:is([data-weather='rain'], [data-weather='snowfall'], [data-weather='thaw'], [data-weather='overcast'])::after { background-image: url('/src/assets/clouds.webp'), url('/src/assets/clouds.webp'); }
+      /* The clouds clear of the stage (mapWeather.ts): the rain's, and in fog the same ones in light. */
+      #menu .stagemap[data-weather='fog'] .banks image { filter: invert(1) grayscale(1) var(--light,); opacity: 0.65; }
+      #menu .stagemap .banks.low image { opacity: 0.3; }
+      #menu .stagemap .banks.coming > g { animation: cloud-in 3s cubic-bezier(0.2, 0.7, 0.3, 1) backwards; }
+      #menu .map-rain { position: fixed !important; z-index: -1 !important; max-width: none; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      /* The world stands still: the game is paused, or the stage on the map is being started. The weather stops where it was, and the
+         edges of what is behind darken. */
+      #menu.paused .stagemap.real::after { animation-play-state: paused; }
+      #menu.paused .stagemap .banks > g { animation: none; }
+      #menu.paused::after { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 50% 55%, #0000 25%, #000a 70%, #000e); animation: held 0.5s ease-out; }
+      @keyframes held { from { opacity: 0; } }
+      /* Beside the pause menu's map the vignette goes over the map too but under its source, which a fixed box holds in a layer of
+         the map's: drawn from inside the source, behind its text. */
+      @media (min-width: 900px) and (min-aspect-ratio: 4/3) {
+        #menu.carview.over.paused .stagemap.real > .credit::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 50% 55%, #0000 25%, #000a 70%, #000e); animation: held 0.5s ease-out; }
+        #menu.carview.over.paused:has(.stagemap.real > .credit)::after { display: none; }
+      }
+      /* The map in the weather it had, on its way out over the same one in the new. */
+      #menu .stagemap.real.fading { position: relative !important; z-index: -1; height: 0; overflow: visible; pointer-events: none; }
+      @keyframes cloud-in { from { transform: translate(var(--x), var(--y)); opacity: 0; } }
+      #menu .stagemap[data-light='dawn'] { --light: sepia(0.3) saturate(1.15) brightness(0.88); }
+      #menu .stagemap[data-light='dusk'] { --light: sepia(0.45) saturate(1.3) hue-rotate(-12deg) brightness(0.62); }
+      #menu .stagemap[data-light='night'] { --light: saturate(0.45) hue-rotate(25deg) brightness(0.32); }
+      @media (prefers-reduced-motion: reduce) { #menu .stagemap.real::after, #menu .stagemap .banks > g { animation: none; } #menu .stagemap .land { transition: none; } }
+      #menu .stagemap.real > .credit { position: relative; padding: 4px 10px; background: #000b; }
+      #menu .body:has(> .stagemap.real) .facts > div { background: #000c; }
       /* The car picker on a narrow or tall screen: the panel at the bottom with only the car's name and the choices, so the car shows above it; .details folds out the rest (carSelect.ts). */
       #menu .details { display: none; }
       @media (max-width: 899px), (max-aspect-ratio: 4/3) {
@@ -618,7 +711,7 @@
       #menu { --display: 'Barlow Condensed', system-ui, sans-serif; }
       #menu .chip { display: inline-block; padding: 1px 10px; font: 800 var(--fs-s)/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-pick); background: var(--pick); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; white-space: nowrap; }
       #menu h1 small.rally .chip { margin-left: 14px; font-size: var(--fs-m); vertical-align: 3px; }
-      #menu .body:has(> :is(.facts, .car-nav, .more, .placing, .result, #party-lobby)) { border-top: 3px solid var(--pick); }
+      #menu .body:has(> :is(.facts, .car-nav, .more, .placing, .result)), #menu .body:has(> #party-lobby) { border-top: 3px solid var(--pick); }
       #menu .note-line { margin-top: 8px; font-size: var(--fs-s); color: var(--text); }
       /* A championship's stages (career/menus.ts), numbered in yellow, and the difficulties it is won on. */
       #menu .leg-list { margin: 12px 0 0; padding: 0; list-style: none; counter-reset: leg; columns: 2; column-gap: 16px; }
@@ -787,11 +880,8 @@
       if (Math.max(screen.width, screen.height) * devicePixelRatio >= 3200) document.documentElement.dataset.pictureSize = '4k';
       if (['testbana', 'etapp', 'mastarskap'].some((key) => new URLSearchParams(location.search).has(key))) document.body.classList.add('scene');
 
-      // Between a championship's stages the service tent stays behind this screen and the loading screen (ROOM_PICTURE, menu.ts).
-      try {
-        const tent = new URLSearchParams(location.search).has('mastarskap') && sessionStorage.getItem('rally.room');
-        if (tent) document.getElementById('menu').insertAdjacentHTML('afterbegin', `<i class="backdrop sharp" style="--img: url('${tent}')"></i>`);
-      } catch {}
+      // A championship's stage starts from its map, in a new page: the mist the map comes out of again on the loading screen bridges the two.
+      if (new URLSearchParams(location.search).has('mastarskap')) document.getElementById('menu').insertAdjacentHTML('afterbegin', '<i class="backdrop mist"></i>');
 
       // The start screen in English for those who have picked it (i18n.ts), before any module has loaded.
       let english = false;

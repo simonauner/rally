@@ -1,7 +1,7 @@
 /** The player's settings, saved in the browser, and their menu. */
 
 import { lang, languagePicked, saveLanguage, t } from './i18n';
-import { backItem, onOff, showMenu, stepValue } from './menu';
+import { backItem, onOff, showMenu, stepValue, type ShowMenu } from './menu';
 import { DIFFICULTY_PACE, type Difficulty } from './career/championship';
 import type { Light } from './physics/stage';
 import type { Lang } from './physics/pacenotes';
@@ -197,8 +197,8 @@ function touchLabel() {
   return settings.touchSteer === 'tilt' ? t('lutning', 'tilt') : t('reglage', 'slider');
 }
 
-/** The settings menu, from both the main and pause menus; `mainMenu` adds what would throw away a run in progress. */
-export async function showSettings(mainMenu: boolean) {
+/** The settings menu, from both the main and pause menus; `mainMenu` adds what would throw away a run in progress. `show` draws it on a page of its own (the pause menu's stage). */
+export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu) {
   type Row = 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'resolution' | 'language' | 'back';
   let c: Row | undefined;
   // Which way the chosen row steps: ← and its ‹ give -1, → and › 1, Enter and a click on the row 0 (on/off flips, the rest go forward).
@@ -216,8 +216,9 @@ export async function showSettings(mainMenu: boolean) {
     // The mouse highlights its row again as it moves over it; speak only when the highlight comes to the row, or the menu opens on it after a change.
     let highlighted: Row | undefined;
     const voiceLabel = voiceId === 'off' ? t('av', 'off') : (voice?.name ?? t('på', 'on'));
-    c = await showMenu<Row>({
+    c = await show<Row>({
       title: t('Inställningar', 'Settings'),
+      still: !!c,
       side: true,
       items: [
         { label: t('Ljud', 'Sound'), detail: onOff(settings.sound), value: 'sound', step },

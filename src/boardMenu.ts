@@ -12,12 +12,13 @@ import type { ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { ordinal, t, tn } from './i18n';
-import { backItem, moveClick, setHeroImage, showMenu, stepArrow, stepValue } from './menu';
-import { stageImage } from './images';
+import { backItem, fitMaps, moveClick, setHeroImage, showMenu, stepArrow, stepValue } from './menu';
+import { stageBackdrop } from './images';
+import { flyMap } from './mapFlight';
 import type { StageDef } from './physics/stage';
 import { rollWeather, WEATHER_NAMES, type Weather } from './physics/weather';
 import { loadRecord } from './records';
-import { stageMapHtml, stagePreviewHtml, stageTitle } from './stageMenu';
+import { stageMapHtml, stagePreviewHtml, warmStage, stageTitle } from './stageMenu';
 import { showToast } from './toast';
 import { askName, boardHtml } from './weeklyMenu';
 
@@ -91,7 +92,7 @@ export async function stageBoardMenu(
   /** The stage's facts with the map in a column of its own, as Se etapper. */
   const bodyHtml = () => {
     const s = stage();
-    return `${stagePreviewHtml(s, false)}<div>${factsHtml(s)}</div>${stageMapHtml(s)}`;
+    return `${stagePreviewHtml(s, false)}<div>${factsHtml(s)}</div>${stageMapHtml(s, weather)}`;
   };
   /** The panel at the right: the stage's leaderboard in each unlocked class. */
   const asideHtml = () => {
@@ -112,12 +113,8 @@ export async function stageBoardMenu(
   };
   /** Fetches the pictures of the stages one step away, so a step shows its picture at once; the rest are not fetched. */
   const warm = () => {
-    for (const d of [-1, 1]) {
-      const url = stageImage(stages[(leg + d + n) % n]!.name);
-      if (url) new Image().src = url;
-    }
+    for (const d of [1, -1]) warmStage(stages[(leg + d + n) % n]!);
   };
-  warm();
   const step = (d: number) => {
     moveClick();
     leg = (leg + d + n) % n;
@@ -127,8 +124,11 @@ export async function stageBoardMenu(
       document.querySelector('#menu button[data-i="1"] small')!.innerHTML = stepValue(weatherLabel(null));
     }
     document.querySelector('#menu h1')!.innerHTML = titleHtml();
-    document.querySelector('#menu .body')!.innerHTML = bodyHtml();
-    setHeroImage(stageImage(stage().name));
+    flyMap(menu, () => {
+      document.querySelector('#menu .body')!.innerHTML = bodyHtml();
+      fitMaps(menu);
+    });
+    setHeroImage(stageBackdrop(stage().name));
     warm();
     for (const rows of document.querySelectorAll('#menu .board-rows')) rows.innerHTML = spinner;
     fillBoard();
@@ -160,7 +160,7 @@ export async function stageBoardMenu(
         // Back below the choices, not up beside the heading.
         backWithItems: true,
         still: c !== undefined,
-        heroImage: stageImage(stage().name),
+        heroImage: stageBackdrop(stage().name),
         stepper: n > 1 ? { label: t('byter etapp', 'changes stage'), step } : undefined,
         body: bodyHtml(),
         aside: asideHtml(),
@@ -186,6 +186,7 @@ export async function stageBoardMenu(
       });
       fillBoard();
       active = true;
+      warm();
       c = await shown;
       active = false;
       if (c === 'back') {

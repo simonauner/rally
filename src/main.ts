@@ -13,12 +13,11 @@ import { newsHtml } from './news';
 import { Controls } from './input';
 import { rumble } from './gamepad';
 import { portrait, requestTilt, touchCapable, TouchControls, type SteerMode } from './touch';
-import { applause, backItem, showLoading, showMenu, ROOM_PICTURE, type MenuOptions } from './menu';
+import { applause, backItem, showLoading, showMenu, type MenuOptions, type ShowMenu } from './menu';
 import { perfPanel } from './perf';
 import { watchResolution } from './resolution';
 import { slowGpuNotice } from './gpuNotice';
 import { confetti } from './confetti';
-import { menuScene, type MenuScene } from './menuScene';
 import { account, boardLeads, resetAccount, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
 import { ProfileDriver } from './physics/autopilot';
@@ -27,10 +26,10 @@ import { BRAKE_AMBIENT, Car, KEY_SPIN_LIMIT, LOOSE_CASTER } from './physics/car'
 import { CARS, type CarModel } from './physics/params';
 import { loadGround } from './physics/loadGround';
 import { crowdNear, crowdSpots } from './physics/crowdSpots';
-import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
+import { FULL_STAGES, START_S, Stage, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
 import { pickStage, showStagePage, stagePreviewHtml, stageTitle, unlockedStageCount, WREATH } from './stageMenu';
 import { showToast } from './toast';
-import { carImage, stageImage } from './images';
+import { carImage, stageBackdrop } from './images';
 import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
 import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly';
 import { weekOf } from './account/protocol';
@@ -306,9 +305,11 @@ async function main() {
     tyre = resumedTyre;
     choice = 'stage';
   } else if (query.has('mastarskap')) choice = 'career';
+  /** The player's workshop. */
+  const garage = () => showroom(renderer, garageRoom(CARS.filter((c) => freeCars().includes(c.make().name)).map((c) => c.body)));
   /** The car in the tent at the championship's service, in the season and light of the stage just driven; before the first stage (none driven) in the garage. */
   const showCar = (m: CarModel, d: CarDamage | null, stage?: StageDef) => {
-    const room = stage ? showroom(renderer, undefined, serviceTent(!!stage.winter, m.body), stage.light ?? 'day') : showroom(renderer, undefined, garageRoom(CARS.filter((c) => loadCareer().career.garage[c.make().name]).map((c) => c.body)));
+    const room = stage ? showroom(renderer, serviceTent(!!stage.winter, m.body), stage.light ?? 'day') : garage();
     room.show(m, d);
     return room;
   };
@@ -335,23 +336,13 @@ async function main() {
     const cars = freeCars().length;
     return t(`${stages} etapper och ${cars === 1 ? '1 bil' : `${cars} bilar`} upplåsta`, `${stages} stages and ${cars === 1 ? '1 car' : `${cars} cars`} unlocked`);
   };
-  /** The stage behind the car screens, one for summer and one for winter; built the first time a car is shown. */
-  await Promise.all([loadGround(STAGE_GRINSBOL.ground), loadGround(STAGE_ASJON.ground)]);
-  const backdrops = new Map<boolean, MenuScene>();
-  const backdropFor = (winter: boolean) => {
-    if (!backdrops.has(winter)) backdrops.set(winter, menuScene(winter ? STAGE_ASJON : STAGE_GRINSBOL));
-    return backdrops.get(winter)!;
-  };
-  /** The stage lent to the car selector in the coming stage's season, light and weather, or the clock's light without one. */
-  const backdropOf = (s: StageDef | null, weather?: Weather) => backdropFor(!!s?.winter).lend(s ? (s.light ?? 'day') : undefined, weather);
   // The menus show a still picture (#menu-picture, index.html) and draw nothing; the 3D scene only behind a car and on the stage.
   const hideScenery = () => document.body.classList.add('scene');
   const scenery = () => document.body.classList.remove('scene');
-  // The car selector parks its car at a start line in the theme of the stage it is picked for (the main menu's corner
-  // without one), and the turntable takes over the renderer while shown.
+  // The car selector's turntable takes over the renderer while shown.
   const careerPick = async (models: CarModel[], opts?: PickOptions) => {
     hideScenery();
-    const picked = await pickCar(renderer, models, { ...opts, backdrop: opts?.indoor || opts?.room ? undefined : backdropOf(opts?.scenery?.stage ?? null, opts?.scenery?.weather) });
+    const picked = await pickCar(renderer, models, opts);
     // A room of the caller's keeps the renderer until the caller closes it.
     if (!opts?.room) scenery();
     return picked;
@@ -472,9 +463,8 @@ async function main() {
     }
     // The car selector before every start and the tyres after it; Tillbaka goes to the stage's page (the main menu without one) and the car selector respectively.
     let picked: CarModel | null;
-    // The car waits at the start line in the chosen stage's season, light and weather, and stays there behind the tyres.
     if (photoAt !== null || autopilotOn) model = CARS.find((m) => m.make().name.includes(query.get('car') ?? model.make().name)) ?? model;
-    carRoom = query.has('testbana') || photoAt !== null || autopilotOn ? null : showroom(renderer, backdropOf(stageDef, weather));
+    carRoom = query.has('testbana') || photoAt !== null || autopilotOn ? null : garage();
     while ((picked = carRoom ? await pickCar(renderer, CARS, { locked: (m) => !freeCars().includes(m.make().name), room: carRoom }) : model)) {
       model = picked;
       if (choice === 'test' || photoAt !== null || (tyre = await pickTyre(stageDef, weather, model, false, 0, null, carRoom))) break;
@@ -494,20 +484,16 @@ async function main() {
   if (forcedLight && forcedLight in LIGHTS) stageDef = { ...stageDef, light: forcedLight as keyof typeof LIGHTS };
   const lightBar = !!model.make().lightBar && lightBarOn(stageDef);
   carRoom?.close();
-  backdrops.forEach((b) => b.dispose());
   // The slow-GPU tip (gpuNotice.ts) is for the menus only.
   document.body.classList.add('racing');
   // Removed after the first rendered frame, once the terrain is built and shaders compiled.
   // The stage card stays during loading, with what is being done right now by the spinner.
   // The heading of the loading screen and pause menu: the rally, and in a championship or party which stage of how many, above the stage.
   const stageHeading = stageTitle(stageDef, champ ? championshipById(champ.id)! : party?.championship ?? undefined, champ ? champ.leg : party?.championship ? party.leg : -1);
-  // Started from a championship's service or garage, that room stays behind the loading screen instead of the stage's picture.
-  const room = sessionStorage.getItem(ROOM_PICTURE);
-  sessionStorage.removeItem(ROOM_PICTURE);
   const loading = choice === 'test'
     // The test track has no picture of its own: the car's.
     ? showLoading(`${t('Laddar', 'Loading')}: ${tn(stageDef.name)}`, '', '', carImage(model.make().name))
-    : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather), '', (champ && room) || stageImage(stageDef.name));
+    : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather), '', stageBackdrop(stageDef.name));
   let hideLoading: (() => void) | null = loading.hide;
   // The bar: the road to 5 %, the landscape (the bulk) to 80 %, then the car, the ghost and the graphics.
   await loading.status(t('Bygger vägen…', 'Building the road…'), 0.02);
@@ -1103,12 +1089,43 @@ async function main() {
   const stageCard = choice === 'test' ? undefined : stagePreviewHtml(stageDef, true, weather);
 
   let paused = false;
-  /** Whether the paused picture is drawn. Setting the canvas's size clears it, even to the same size (a resize, or the resolution in Settings). */
-  let pausedDrawn = false;
-  renderer.getCanvasTarget().addEventListener('resize', () => (pausedDrawn = false));
+  /** Frames for the anti-aliasing to settle on a still picture. */
+  const SETTLE = 12;
+  /** Frames of the paused picture left to draw. Setting the canvas's size clears it, even to the same size (a resize, or the resolution in Settings). */
+  let toDraw = 0;
+  renderer.getCanvasTarget().addEventListener('resize', () => (toDraw = SETTLE));
+  /** Where the driving camera is, and how far it has stepped to the left of it for the pause menu's map, 0-1. */
+  const camHome = new THREE.Vector3();
+  let aside = 0;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  /** Moves the camera some steps to the left while a map covers the left half of the picture, so the car stands in the middle of the other half. */
+  const stepAside = (dt: number) => {
+    const map = paused && document.querySelector('#menu.over .stagemap.real > .map');
+    const to = map && getComputedStyle(map).position === 'absolute' ? 1 : 0;
+    if (aside !== to) {
+      aside = calm.matches || Math.abs(to - aside) < 0.002 ? to : to + (aside - to) * Math.exp(-dt * 6);
+      toDraw = SETTLE;
+    }
+    camera.position.copy(camHome);
+    // The finish camera starts from where this one stood.
+    if (finishShown) aside = 0;
+    if (!aside) return;
+    camera.updateMatrixWorld();
+    const seen = tmpV.copy(car.pos).applyMatrix4(camera.matrixWorldInverse);
+    // Inside the car or on its bonnet there is nothing to step aside from.
+    if (seen.z > -2) return;
+    const middle = -seen.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * 0.5;
+    camera.translateX(-Math.max(0, middle - seen.x) * aside);
+    camera.position.y = Math.max(camera.position.y, stage.heightAt(camera.position.x, camera.position.z) + 0.6);
+  };
+  /** What the picture takes from where the camera is. */
+  const aim = () => {
+    placeSun(camera, sun);
+    aimSpeedBlur(camera, car.pos, car.quat, tmpV.copy(car.vel).multiplyScalar(slow), carMesh.wheels);
+  };
   const pause = async () => {
     paused = true;
-    pausedDrawn = false;
+    toDraw = SETTLE;
     cancelCountdown();
     codriver.stop();
     sound.setPaused(true);
@@ -1117,6 +1134,7 @@ async function main() {
     for (;;) {
       // There's no restart in the championship; leaving it means retiring.
       // In a party the clock keeps going (the others are driving), so there is no restart either.
+      const over = race ? ('running' as const) : ('paused' as const);
       const pauseTitle = race ? t('Meny', 'Menu') : t('Paus', 'Paused');
       const pauseSubtitle = race ? t('Klockan går medan du är här.', 'The clock keeps running while you are here.') : undefined;
       // The test track is a loop, not a stage.
@@ -1138,21 +1156,26 @@ async function main() {
         cancel: 'resume',
       };
       // With a stage card the page is the stage's: the card at the left, as on the loading screen, and the choices at the right.
+      const page = { title: stageHeading, subtitle: pauseSubtitle ? `${pauseTitle} · ${pauseSubtitle}` : pauseTitle, card: stageCard, over };
+      // Settings and controls on the same page: their title under the stage's, and what they show beside the choices.
+      const onPage: ShowMenu | undefined = stageCard
+        ? ({ title, body, side: _, ...rest }) => showStagePage(stageDef, { ...page, ...rest, backWithItems: true, subtitle: `${pauseTitle} · ${title}`, aside: body && `<div class="body">${body}</div>` })
+        : undefined;
       const c = stageCard
-        ? await showStagePage<Pause>(stageDef, { title: stageHeading, subtitle: pauseSubtitle ? `${pauseTitle} · ${pauseSubtitle}` : pauseTitle, card: stageCard, overGame: true, ...pauseItems })
-        : await showMenu<Pause>({ side: true, title: pauseTitle, subtitle: pauseSubtitle, ...pauseItems });
+        ? await showStagePage<Pause>(stageDef, { ...page, ...pauseItems })
+        : await showMenu<Pause>({ side: true, over, title: pauseTitle, subtitle: pauseSubtitle, ...pauseItems });
       if (c === 'settings') {
-        await showSettings(false);
+        await showSettings(false, onPage);
         touch.enable(touchCapable() && settings.touch === true, settings.touchSteer);
         continue;
       }
       if (c === 'controls') {
-        await showControls();
+        await showControls(onPage);
         continue;
       }
       if (c === 'menu') return goToMainMenu();
       if (c === 'abort') {
-        if (await confirmAbort()) return goToCareer();
+        if (await confirmAbort((choices) => showStagePage(stageDef, { ...page, ...choices }))) return goToCareer();
         continue;
       }
       if (c === 'restart') restart();
@@ -1196,10 +1219,13 @@ async function main() {
     // The sliders hide behind the menus and the finish screen.
     touch.setVisible(!paused && !finishShown && !retired);
     // A party keeps running behind its menu: the others are driving and the clock is shared.
-    // A still picture behind the menu, drawn once.
+    // A still picture behind the menu.
     if (paused && !race) {
-      if (!pausedDrawn) pipeline.render();
-      pausedDrawn = true;
+      stepAside(frameDt);
+      if (toDraw-- > 0) {
+        aim();
+        pipeline.render();
+      }
       return;
     }
     // After the finish the autopilot steers; the finish screen takes over the keys when shown.
@@ -1385,6 +1411,8 @@ async function main() {
       sweepIntro();
       if (intro === 1) document.body.classList.remove('intro');
     }
+    camHome.copy(camera.position);
+    stepAside(frameDt);
     perf?.lap(t('scen', 'scene'));
     sun.position.set(car.pos.x + light.sunOffset[0], car.pos.y + light.sunOffset[1], car.pos.z + light.sunOffset[2]);
     headlights?.update(car, carMesh.lampWarmth);
@@ -1433,8 +1461,7 @@ async function main() {
     perf?.lap('hud');
     cullTiles(camera.position, (scene.fog as THREE.Fog).far);
     fitShadows();
-    placeSun(camera, sun);
-    aimSpeedBlur(camera, car.pos, car.quat, tmpV.copy(car.vel).multiplyScalar(slow), carMesh.wheels);
+    aim();
     mirrorSurroundings(renderer, scene, sun, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, carMesh.fallen);
     pipeline.render();
     perf?.lap(t('rendering', 'render'));

@@ -1,13 +1,15 @@
+import { aerial, aerialAhead } from './aerial';
 import type { CareerState } from './account/protocol';
 import { leads } from './board';
 import { boardKey } from './career/board';
 import { TIERS } from './career/career';
-import { CHAMPIONSHIPS, championshipKm, openTiers, unlockHint, type ChampionshipDef } from './career/championship';
+import { lengthHeading, CHAMPIONSHIPS, championshipKm, openTiers, unlockHint, type ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { decimal, t, tn } from './i18n';
-import { CHAMPIONSHIP_IMAGES, stageImage } from './images';
+import { CHAMPIONSHIP_IMAGES, mapData, stageBackdrop, stageImage } from './images';
 import { backItem, showMenu, type MenuOptions } from './menu';
+import mistImg from './assets/mist.webp';
 import type { Showroom } from './carSelect';
 import { STAGE_LENGTHS } from './physics/real/lengths';
 import { FOREST_OFFSETS, FOREST_STEP } from './physics/real/forest';
@@ -15,6 +17,7 @@ import { FOREST_ROW, FULL_STAGES, STAGES, stageByName, START_S, surfaceShares, t
 import { SURFACES, type SurfaceId } from './physics/surfaces';
 import { WEATHER_NAMES, type Weather } from './physics/weather';
 import { loadRecord } from './records';
+import { STAGE_MAPS } from './stageMaps';
 
 const LIGHT_NAMES: Record<Light, string> = { day: '', dawn: t('gryning', 'dawn'), dusk: t('skymning', 'dusk'), night: t('natt', 'night') };
 
@@ -100,12 +103,17 @@ export async function pickStage(
       side: true,
       hero: true,
       initial: last,
+      onSelect: (v) => {
+        const g = browse && groups.find((x) => x.c.id === v);
+        warmWhenIdle(g && stagesOpen(career, g.c) ? stageByName(g.legs[0]!) : undefined);
+      },
       items: [
-        ...groups.map(({ c, legs }) =>
-          stagesOpen(career, c)
+        ...groups.map(({ c, legs }, i) => ({
+          heading: lengthHeading(groups.map((g) => g.c), i),
+          ...(stagesOpen(career, c)
             ? { label: tn(c.name), note: `<span>${legs.length === 1 ? t('1 etapp', '1 stage') : `${legs.length} ${t('etapper', 'stages')}`}, ${km(championshipKm(c))}</span>${leadNote(leading(legs))}`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id }
-            : { label: tn(c.name), note: `<span>${unlockHint(career, c, 1)} ${t('i karriären för att låsa upp', 'in career mode to unlock')}</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id, locked: true },
-        ),
+            : { label: tn(c.name), note: `<span>${unlockHint(career, c, 1)} ${t('i karriären för att låsa upp', 'in career mode to unlock')}</span>`, image: CHAMPIONSHIP_IMAGES[c.id], value: c.id, locked: true }),
+        })),
         backItem(''),
       ],
       cancel: '',
@@ -183,8 +191,38 @@ function stageAlong(def: StageDef) {
   return { at, length: STAGE_LENGTHS[def.name] ?? at[at.length - 1]! - START_S };
 }
 
-/** Top-down map of the stage coloured by surface, drawn straight from its points without building the whole stage, with the source under it. */
-export function stageMapHtml(def: StageDef): string {
+/** The name a stage's map from the air goes by, if it has one: a reversed stage has the same one. */
+function mapOf(def: StageDef): string | undefined {
+  const name = def.name.replace(/ baklänges$/, '');
+  return !def.id && STAGE_MAPS[name] && mapData(name) ? name : undefined;
+}
+const seasonOf = (def: StageDef) => (def.winter ? 'winter' : def.autumn ? 'autumn' : 'summer');
+
+/** Gets the picture of a stage one step away from the one shown, so that the step shows it at once: its map from the air, or its photo. */
+export function warmStage(def: StageDef) {
+  const name = mapOf(def);
+  const photo = stageImage(def.name);
+  if (name) aerialAhead(name, seasonOf(def));
+  else if (photo) new Image().src = photo;
+}
+
+let resting = 0;
+/** The same for the first stage of the championship highlighted or opened, once the player rests on it and the browser has nothing else to do. */
+export function warmWhenIdle(def: StageDef | undefined) {
+  clearTimeout(resting);
+  if (!def) return;
+  resting = window.setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(() => warmStage(def)) : warmStage(def)), 300);
+}
+
+/**
+ * Top-down map of the stage coloured by surface, drawn straight from its points without building the whole stage, with the source under it.
+ * A game stage lies on a picture from the air of the land around it (aerial.ts), in the weather and light it is driven in, which fills the card (index.html, .stagemap.real); a player's own has only what lies beside its road.
+ */
+export function stageMapHtml(def: StageDef, weather: Weather = 'clear'): string {
+  const name = mapOf(def);
+  const box = name ? STAGE_MAPS[name] : undefined;
+  const real = !!box;
+  const picture = name ? aerial(name, seasonOf(def)) : null;
   const pts = def.points;
   const { at, length } = stageAlong(def);
   const end = START_S + length;
@@ -206,13 +244,13 @@ export function stageMapHtml(def: StageDef): string {
   for (let i = 1; i < path.length; i++) {
     run.push(xy(path[i]!));
     if (i === path.length - 1 || path[i]!.surface !== path[i - 1]!.surface) {
-      lines.push(`<polyline points="${run.join(' ')}" stroke="${MAP_COLORS[path[i - 1]!.surface]}"/>`);
+      lines.push(`<polyline points="${run.join(' ')}" stroke="${real && path[i - 1]!.surface === 'gravel' ? '#fff6e0' : MAP_COLORS[path[i - 1]!.surface]}"/>`);
       run = [xy(path[i]!)];
     }
   }
-  const sw = Math.max(maxX - minX, maxZ - minZ) / 60;
+  const sw = Math.max(maxX - minX, maxZ - minZ) / (real ? 120 : 60);
   const bw = sw * 1.4;
-  const pad = sw * 0.5 + bw; // fits the band and the start/finish marker (r = 1.3 sw)
+  const pad = real ? sw * 4 : sw * 0.5 + bw; // fits the band and the start/finish marker (r = 1.3 sw)
   // The point `off` to the left of the road at s; mirrored, left of the direction (dx, dz) is (dz, -dx).
   const beside = (s: number, off: number) => {
     const [p, q, c] = [point(Math.max(START_S, s - 2)), point(Math.min(end, s + 2)), point(s)];
@@ -225,7 +263,7 @@ export function stageMapHtml(def: StageDef): string {
   samples.push(end);
   const bands: string[] = [];
   const bandColors = def.winter ? WINTER_BAND_COLORS : BAND_COLORS;
-  for (const side of [1, -1] as const) {
+  for (const side of real ? [] : ([1, -1] as const)) {
     const kinds = samples.slice(0, -1).map((s) => bandAt(def, s, side));
     for (let i = 0, j = 0; i < kinds.length; i = j + 1) {
       for (j = i; j + 1 < kinds.length && kinds[j + 1] === kinds[i]; ) j++;
@@ -233,14 +271,26 @@ export function stageMapHtml(def: StageDef): string {
       if (kinds[i]) bands.push(`<polyline points="${samples.slice(i, j + 2).map((s) => beside(s, off)).join(' ')}" stroke="${bandColors[kinds[i]!]}"/>`);
     }
   }
-  const houses = (def.houses ?? []).map((h) => `<rect x="${(-h.x - sw * 0.35).toFixed(0)}" y="${(-h.z - sw * 0.35).toFixed(0)}" width="${(sw * 0.7).toFixed(0)}" height="${(sw * 0.7).toFixed(0)}"/>`);
-  const dot = (p: { x: number; z: number }, c: string) => `<circle cx="${p.x.toFixed(0)}" cy="${p.z.toFixed(0)}" r="${(sw * 1.3).toFixed(1)}" fill="${c}"/>`;
-  return `<div class="mapside stagemap"><svg viewBox="${minX - pad} ${minZ - pad} ${maxX - minX + 2 * pad} ${maxZ - minZ + 2 * pad}" class="map">
+  const houses = (real ? [] : (def.houses ?? [])).map((h) => `<rect x="${(-h.x - sw * 0.35).toFixed(0)}" y="${(-h.z - sw * 0.35).toFixed(0)}" width="${(sw * 0.7).toFixed(0)}" height="${(sw * 0.7).toFixed(0)}"/>`);
+  const dot = (p: { x: number; z: number }, c: string) => `<circle cx="${p.x.toFixed(0)}" cy="${p.z.toFixed(0)}" r="${(sw * (real ? 2 : 1.3)).toFixed(1)}" fill="${c}"${real ? ` stroke="#fff" stroke-width="${(sw * 0.4).toFixed(1)}"` : ''}/>`;
+  return `<div class="mapside stagemap${real ? ` real${picture ? '' : ' misty'}${def.winter ? ' winter' : ''}" data-weather="${weather}" data-light="${def.light ?? 'day'}` : ''}"><svg viewBox="${minX - pad} ${minZ - pad} ${maxX - minX + 2 * pad} ${maxZ - minZ + 2 * pad}" class="map"${name ? ` data-map="${name}"` : ''}>
+    ${box ? `${landHtml(box, picture, name!, weather === 'fog')}<polyline points="${path.map(xy).join(' ')}" fill="none" stroke="#0009" stroke-width="${(sw * 2.2).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
     <g fill="none" stroke-width="${bw.toFixed(1)}" stroke-linejoin="round" opacity="0.8">${bands.join('')}</g>
     <g fill="#c4553e">${houses.join('')}</g>
     <g fill="none" stroke-width="${sw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round">${lines.join('')}</g>
     ${dot(path[0]!, '#4caf50')}${dot(path[path.length - 1]!, '#e53935')}
   </svg>${def.credit ? `<div class="credit">${t('Källa', 'Source')}: ${creditText(def.credit)}</div>` : ''}</div>`;
+}
+
+/** The picture's edges go over into the mist behind it, on a screen wider than it and in a flight; the same for every map. */
+const EDGES = `<linearGradient id="land-side"><stop stop-color="#000"/><stop offset="0.07" stop-color="#fff"/><stop offset="0.93" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <linearGradient id="land-top" x2="0" y2="1"><stop/><stop offset="0.1" stop-opacity="0"/><stop offset="0.9" stop-opacity="0"/><stop offset="1"/></linearGradient>
+    <mask id="land-edges" x="0" y="0" width="1" height="1" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#land-side)"/><rect width="1" height="1" fill="url(#land-top)"/></mask>`;
+
+/** The picture from the air (none while it is painted), and in fog a thin bank over all of it. */
+function landHtml([x, y, w, h]: (typeof STAGE_MAPS)[string], picture: string | null, stage: string, fog: boolean): string {
+  const at = `x="${x}" y="${y}" width="${w}" height="${h}"`;
+  return `${EDGES}<g mask="url(#land-edges)"><image class="land" data-aerial="${stage}" ${picture ? `href="${picture}"` : ''} ${at}/></g>${fog ? `<image href="${mistImg}" ${at} preserveAspectRatio="none" opacity="0.55"/>` : ''}`;
 }
 
 /** The championship a stage is run in; for a whole special stage, the one all its parts are run in. */
@@ -265,7 +315,7 @@ export const factTile = (label: string, value: string) => `<div><small>${label}<
 export const stageLook = (stage: StageDef | string, room?: Showroom | null) => ({
   hero: true,
   carView: true,
-  heroImage: room ? undefined : stageImage(typeof stage === 'string' ? stage : stage.name),
+  heroImage: room ? undefined : stageBackdrop(typeof stage === 'string' ? stage : stage.name),
 });
 
 /**
@@ -274,14 +324,15 @@ export const stageLook = (stage: StageDef | string, room?: Showroom | null) => (
  */
 export function showStagePage<T>(
   stage: StageDef | undefined,
-  opts: Omit<MenuOptions<T>, 'side' | 'hero' | 'carView' | 'heroImage' | 'body'> & { room?: Showroom | null; weather?: Weather; card?: string; stageName?: string; overGame?: boolean },
+  opts: Omit<MenuOptions<T>, 'side' | 'hero' | 'carView' | 'heroImage' | 'body'> & { room?: Showroom | null; weather?: Weather; card?: string; stageName?: string },
 ): Promise<T> {
-  const { room, weather, card, stageName, overGame, ...menu } = opts;
+  const { room, weather, card, stageName, ...menu } = opts;
   return showMenu<T>({
     side: true,
-    ...stageLook(stage ?? stageName ?? '', room),
+    // Its map from the air fills the page, so the room behind shows only for a stage without one.
+    ...stageLook(stage ?? stageName ?? '', stage && mapOf(stage) ? null : room),
     // Over the game's own picture (the pause menu): no picture of its own.
-    ...(overGame ? { heroImage: undefined } : {}),
+    ...(menu.over ? { heroImage: undefined } : {}),
     body: card ?? (stage ? stagePreviewHtml(stage, true, weather) : ''),
     ...menu,
   });
@@ -297,5 +348,5 @@ export function stagePreviewHtml(def: StageDef, map = true, weather?: Weather): 
     ${factTile(t('Underlag', 'Surface'), `${shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join('<br>')}${def.winter ? `<br>${t('vinter', 'winter')}` : def.autumn ? `<br>${t('höst', 'autumn')}` : ''}`)}
     ${factTile(t('Tid på dygnet', 'Time of day'), LIGHT_NAMES[def.light ?? 'day'] || t('dag', 'day'))}
     ${weather ? factTile(t('Väder', 'Weather'), tn(WEATHER_NAMES[weather])) : ''}
-  </div>${map ? stageMapHtml(def) : ''}`;
+  </div>${map ? stageMapHtml(def, weather) : ''}`;
 }
