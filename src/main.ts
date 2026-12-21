@@ -11,6 +11,7 @@ import { CoDriver } from './codriver';
 import { settings, showSettings, showWelcome } from './settings';
 import { newsHtml } from './news';
 import { Controls } from './input';
+import { loadingTips } from './loadingTips';
 import { rumble } from './gamepad';
 import { portrait, requestTilt, touchCapable, TouchControls, type SteerMode } from './touch';
 import { applause, backItem, showLoading, showMenu, type MenuOptions, type ShowMenu } from './menu';
@@ -490,10 +491,24 @@ async function main() {
   // The stage card stays during loading, with what is being done right now by the spinner.
   // The heading of the loading screen and pause menu: the rally, and in a championship or party which stage of how many, above the stage.
   const stageHeading = stageTitle(stageDef, champ ? championshipById(champ.id)! : party?.championship ?? undefined, champ ? champ.leg : party?.championship ? party.leg : -1);
+  const rivalChoice = !champ && !weekly && !party ? ghostChoice() : 'own';
+  const tier = tierOf(model.make().name);
+  let best: StageRecord | null = loadRecord(stageDef, tier);
+  const driveHistory = loadCareer().career.history;
+  let firstDrive = !best && !driveHistory?.some((entry) => entry.kind === 'stage' || entry.kind === 'championship');
+  try {
+    if (localStorage.getItem('rally.driven')) firstDrive = false;
+  } catch {
+    // When storage is unavailable, rely on the current record and history.
+  }
+  const device = touchCapable() && settings.touch !== false ? 'touch'
+    : navigator.getGamepads?.().some((pad) => pad?.connected && pad.mapping === 'standard') ? 'pad' : 'keyboard';
+  const tips = loadingTips(device, firstDrive, !!best?.ghost && !party && rivalChoice === 'own');
+  const tip = tips[Math.floor(Math.random() * tips.length)]!;
   const loading = choice === 'test'
     // The test track has no picture of its own: the car's.
-    ? showLoading(`${t('Laddar', 'Loading')}: ${tn(stageDef.name)}`, '', '', carImage(model.make().name))
-    : showLoading(stageHeading, stagePreviewHtml(stageDef, true, weather), '', stageBackdrop(stageDef.name));
+    ? showLoading(`${t('Laddar', 'Loading')}: ${tn(stageDef.name)}`, tip, '', '', carImage(model.make().name))
+    : showLoading(stageHeading, tip, stagePreviewHtml(stageDef, true, weather), '', stageBackdrop(stageDef.name));
   let hideLoading: (() => void) | null = loading.hide;
   // The bar: the road to 5 %, the landscape (the bulk) to 80 %, then the car, the ghost and the graphics.
   await loading.status(t('Bygger vägen…', 'Building the road…'), 0.02);
@@ -629,9 +644,6 @@ async function main() {
   /** The fixed camera's offset from the car and where it looks, in the car's frame; null = the driving camera. */
   let photoCam = photo && query.has('cam') ? query.get('cam')!.split(',').map(Number) : null;
   const timer = new StageTimer(START_S, stage.finish);
-  /** Records are kept per car class. */
-  const tier = tierOf(car.params.name);
-  let best: StageRecord | null = loadRecord(stage.def, tier);
   /** The drivers starting before you in the championship, and their times on the stage. */
   const field = champ ? aheadOnRoad(champ) : [];
   /** The best time before the latest run, to show the difference at the finish. */
@@ -653,7 +665,6 @@ async function main() {
    * A single stage in the career or free drive races the ghost chosen on its screen: the own best, or a run from the stage's
    * leaderboard in the car's class (null until fetched, and when there is none: then the own best).
    */
-  const rivalChoice = !champ && !weekly && !party ? ghostChoice() : 'own';
   const fromBoard = rivalChoice === 'ahead' || rivalChoice === 'top';
   let rival: BoardGhost | null = null;
   const fetchRival = () => {
@@ -1456,6 +1467,14 @@ async function main() {
     lightning?.update(frameDt, along);
     if (layer) followFog(layer, along);
     if (input.throttle > 0 && !counting) rolling = true;
+    if (firstDrive && rolling && !photo && !autopilot && car.speed > 1) {
+      firstDrive = false;
+      try {
+        localStorage.setItem('rally.driven', '1');
+      } catch {
+        // Private mode may block storage.
+      }
+    }
     const called = rolling ? caller.update(along, car.speed) : [];
     if (called.length && !sound.muted) codriver.say(called);
     // From GO until the start line, where the clock used to say it.

@@ -1,10 +1,9 @@
 import applauseUrl from './assets/applause.mp3';
 import cheerUrl from './assets/cheer.mp3';
 import coinsUrl from './assets/coins.mp3';
-import { DAILY_BONUS, formatMoney } from './career/career';
 import { t } from './i18n';
 import { settings } from './settings';
-import { kbdHtml, keyTip } from './keybinds';
+import { kbdHtml } from './keybinds';
 import { mapWeather } from './mapWeather';
 
 interface MenuItem<T> {
@@ -644,48 +643,14 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   });
 }
 
-/** One of these shows at random on the loading screen; a tip about keys the player has unbound is left out. */
-const TIPS: (() => string | null)[] = [
-  () => t('Släpp gasen och tryck den i botten igen, så växlar automatlådan ner (kickdown).', 'Lift off the throttle and floor it again, and the automatic shifts down (kickdown).'),
-  () => {
-    const hb = keyTip('handbrake');
-    return hb && t(`Dra handbromsen (${hb}) i snäva kurvor för att få bakvagnen att svänga.`, `Pull the handbrake (${hb}) in tight corners to swing the rear round.`);
-  },
-  () => {
-    const r = keyTip('recover');
-    return r && t(`Hamnat i diket? Tryck ${r} för att komma tillbaka på vägen.`, `In the ditch? Press ${r} to get back on the road.`);
-  },
-  () => t('Rätt däck för underlaget gör stor skillnad. Däcken väljs före start.', 'The right tyres for the surface make a big difference. You pick them before the start.'),
-  () => t('Lyssna på kartläsaren: 1 är den snävaste kurvan, 6 den mildaste.', 'Listen to the co-driver: 1 is the tightest corner, 6 the gentlest.'),
-  () => {
-    const g = keyTip('ghost');
-    return g && t(`Spökbilen visar ditt bästa åk. Slå av och på den med ${g}.`, `The ghost shows your best run. Toggle it with ${g}.`);
-  },
-  () => {
-    const [m, up, down] = [keyTip('manual'), keyTip('shiftUp'), keyTip('shiftDown')];
-    return m && up && down && t(`Tryck ${m} för manuell låda och växla med ${up} och ${down}.`, `Press ${m} for a manual gearbox and shift with ${up} and ${down}.`);
-  },
-  () => t(`Kom tillbaka varje dag för en bonus på ${formatMoney(DAILY_BONUS)}.`, `Come back every day for a bonus of ${formatMoney(DAILY_BONUS)}.`),
-  () => {
-    const c = keyTip('camera');
-    return c && t(`Tryck ${c} för att byta kameravinkel.`, `Press ${c} to change the camera angle.`);
-  },
-];
-
-/** A random tip, built from the current bindings. */
-function randomTip(): string {
-  const tips = TIPS.map((f) => f()).filter((s): s is string => !!s);
-  return tips[Math.floor(Math.random() * tips.length)]!;
-}
-
 /**
  * Loading screen covering the game, with `body` (e.g. the stage card) under the spinner, so it shows above the map. `status` changes the line
  * by the spinner and, given `progress` (0–1), the yellow bar along its bottom, and waits until it is visible; `hide` removes the screen. `image` (the stage's picture) fills the screen behind it.
  */
-export function showLoading(title: string, body = '', subtitle = '', image?: string): { status: (text: string, progress?: number) => Promise<void>; hide: () => void } {
+export function showLoading(title: string, tip: string, body = '', subtitle = '', image?: string): { status: (text: string, progress?: number) => Promise<void>; hide: () => void } {
   const el = root();
   leaving = null;
-  const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span><i class="progress"><i></i></i></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${randomTip()}</div>`;
+  const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span><i class="progress"><i></i></i></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${tip}</div>`;
   const head = `<h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}`;
   // With a stage card the page is laid out as the other pages about a stage (showStagePage): the card at the left, and at
   // the right, where their choices are, the progress and tip.
