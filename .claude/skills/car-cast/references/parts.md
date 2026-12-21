@@ -265,6 +265,10 @@ A car whose brakes can be bought larger has them twice (the road Sora's `disc()`
 the game puts on in their place. The rim tool then gets `brake='dark'`, so that it leaves a dark plate where it
 measured the disc and the discs lie in front of it. A rally car has the largest from the start, as its plain
 parts or in its wheel (the rally Sora).
+A new recipe lays them with `blender/brakes.py` (`build()` before the parts are built, `place()` once the wheel is
+where it goes), which holds the road Sora's shapes; only that Sora has its own copy. Its `deep` is the rim tool's
+measured disc, unless the calipers would then stand through the spokes or the disc is so far in that nothing of it
+shows: then choose a depth, and say so in the recipe (`front` also keeps the caliper behind the spokes).
 On a tyre, thin cuts across the outer shoulder show: 48 black strips 5 mm wide, lying half a millimetre out of
 the rubber. Lugs 4 mm high with 4 cm between them made it a tractor's tyre, and grooves round the tread could not
 be seen, black in a black arch; both were taken out again. Look at the wheel turning on `dust.html?webgl&car=<name>&kmh=6&slow=0.3&cam=3,0,3.6,16`.
