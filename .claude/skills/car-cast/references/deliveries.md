@@ -1,0 +1,77 @@
+# Parts delivered finished
+
+The user has parts of the game's own models worked over in another tool, usually by the Meshy agent, one part at a
+time, and hands over a folder: `~/Documents/Meshy/Projects/project_*/<carId>-<part>-v<n>/` with one .blend per part, a
+note (`LEVERANS.md`) and before/after pictures. The first was the Sora 2.0 Turbo's front bumper and bonnet.
+
+Such a part is finished: it is not measured, fitted or cast. It is kept as `blender/<carId>/parts/<part>.blend`, and
+`delivered()` in `blender/cast_part.py` puts it in the place of the recipe's own as the last thing before the save, so
+the next build keeps it. (A model of a detail made from a picture, in a frame and size of its own, is something else:
+"A detail from a model of its own" in measuring.md.)
+
+## Taking one in
+
+The note and the pictures are the other tool's own account: check the files themselves.
+
+1. **Check.** Start from a freshly fetched main. The first run proves the check, the second checks the delivery and
+   saves the car with it to look at. Read every FAIL, and look at every place it names under 'look'.
+
+   ```bash
+   B=/Applications/Blender.app/Contents/MacOS/Blender; CAR=blender/<carId>/<carId>.blend
+   $B -b --disable-autoexec $CAR --python-exit-code 1 -P blender/cast_part_check.py -- --selftest
+   $B -b --disable-autoexec $CAR --python-exit-code 1 -P blender/cast_part_check.py -- <folder> <trial.blend>
+   ```
+
+2. **Look.** Render the car as it is and the trial from the same cameras (`blender/cast_review.py`): the whole end of
+   the car, the part close up, every seam round it, and from low down. Hold them against the photographs.
+3. **Decide.** Take it in if it is better in the pictures and has no fault. A fault goes back to the user as a line
+   they can paste to the other tool, not as a repair made here by hand. A whole reworked car is not taken in: say
+   which parts of it are better and ask for those. (The Corbeau 6's came back lighter but dented.)
+4. **Put it in.** Copy the .blend to `blender/<carId>/parts/`. In the recipe import `delivered` from `cast_part`, call
+   it on that folder right before `shown = reference(source)`, and say in the docstring which parts are delivered.
+   The Sora's recipe is the example. A new version of a part already there only replaces the file.
+5. **Find what hangs on the part.** The recipe builds other things on the old part's seams. The Sora's floor ended on
+   the bumper's old lip and showed as a black strip under the new, higher one, until `lower_edge()` hung it on that.
+6. **Build, check, export, look in the game** (SKILL.md, steps 7 and 8). Compare the exported model with main's part by
+   part: only the delivered parts and what hangs on them may differ. Then the crash page, with a hit on the part.
+
+## Asking for one
+
+When the user wants something to send to the other tool, fill this in and give it to them ready to paste, in the
+language they write in. One part, or parts that share a seam that has to move. Read the numbers off the car's .blend
+on main (triangles, materials, neighbours), and write the list of what to improve from the photographs held against a
+render of the part, each line with what is wrong today.
+
+```text
+TASK: go over <the part in words> of <car> (car id <carId>, object <part>)
+
+START FROM
+Fetch the car from main into your own project folder. Write nothing in the game's repository.
+  git -C ~/code/rally-sim fetch origin
+  git -C ~/code/rally-sim show origin/main:blender/<carId>/<carId>.blend > baseline.blend
+Note the commit: git -C ~/code/rally-sim rev-parse origin/main
+Photographs: <the car's reference folder and file names>
+
+WHAT SHOULD GET BETTER (compare with the photographs)
+1. <what it should look like>. Today <what is wrong>.
+
+LIMITS
+- Change only <part>. Every other object stays as it is.
+- The outer edge towards <neighbours> stays on the same points, within 0.5 mm. If it has to move, say so in the note.
+- <loose objects that sit in the part> are objects of their own and must still fit their places.
+- Keep the object's name, origin, rotation and scale. Metres; X = the car's left, -Y = forwards, Z = up.
+- Only the materials <materials>, by exactly those names.
+- Mirrored about X = 0.
+- At most <ceiling> triangles (<count> today). Spend them where the shape turns.
+- The shape is in the geometry. No custom normals: the game works out its own and they are lost. Mark hard edges
+  with Mark Sharp.
+- No modifiers, double points, faces without area or faces turned the wrong way.
+- The game rounds to whole millimetres, so details under 2 mm are lost.
+- No badges, emblems or lettering. The car is fictional.
+
+DELIVER, in a new folder in the project: <carId>-<part>-v1/
+- <part>.blend: that object alone, in its place on the car. It must open in Blender 5.3.
+- before-after.jpg: the same camera and light, straight on, at an angle, close up and from below.
+- LEVERANS.md: the commit you started from, triangles before and after, what you changed, what is uncertain.
+No .ts file and no whole car.
+```

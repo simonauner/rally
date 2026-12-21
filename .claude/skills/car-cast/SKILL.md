@@ -1,6 +1,6 @@
 ---
 name: car-cast
-description: Build a car's game model from scratch out of its high-resolution source (a Meshy .blend/.glb or any dense mesh of the car) by casting every panel as a clean low-polygon surface measured off the source along its seams, then putting it in the game. Use this whenever the user hands over a 3D model of a car and wants it in the game, wants a car's model rebuilt, converted, made lighter, cleaner or less lumpy ("gjut", "bygg om bilen från källan", "gör som Ljungen", "konvertera modellen", "knölig", "färre polygoner", "lågpoly"), or asks for any panel, lamp, wheel, mirror or detail of a cast car to be changed. It replaces the older meshy-convert, meshy-patch and meshy-smooth ways of working - do not convert, decimate or patch the source's own mesh.
+description: Build a car's game model from scratch out of its high-resolution source (a Meshy .blend/.glb or any dense mesh of the car) by casting every panel as a clean low-polygon surface measured off the source along its seams, then putting it in the game. Use this whenever the user hands over a 3D model of a car and wants it in the game, wants a car's model rebuilt, converted, made lighter, cleaner or less lumpy ("gjut", "bygg om bilen från källan", "gör som Ljungen", "konvertera modellen", "knölig", "färre polygoner", "lågpoly"), or asks for any panel, lamp, wheel, mirror or detail of a cast car to be changed. Use it too when parts of a cast car come back finished from another tool ("leverans från Meshy", "Meshy har uppdaterat delar", a folder with a LEVERANS.md) and when the user wants an instruction to send there. It replaces the older meshy-convert, meshy-patch and meshy-smooth ways of working - do not convert, decimate or patch the source's own mesh.
 ---
 
 # Cast a car from its high-resolution source
@@ -25,6 +25,10 @@ Arguments: the car (its body id, e.g. `soraTurbo`) and the path to its high-reso
 is missing. Blender is `/Applications/Blender.app/Contents/MacOS/Blender`, always run with `-b`. The shell is zsh,
 which does not split a variable into words: put a long command in a small script in the scratchpad, not in a
 variable. The system's `python3` has no numpy: do array work in Blender's Python.
+
+**A finished part from another tool, or an instruction to one?** If the user hands over a part of a cast car that has
+been worked over elsewhere (a delivery from Meshy: a folder with one .blend per part and a `LEVERANS.md`), or wants
+something to send there, go to references/deliveries.md: the steps below are for casting a car, not for that.
 
 ## What you are making
 
@@ -203,6 +207,8 @@ Ljung still builds to the same model (that needs its prepared source, which is n
   kinds, reading the build's output, the check's lines, and the mistakes that cost time. Read before step 4.
 - **references/measuring.md**: preparing the source, every measuring tool with an example, sheets for the user to
   draw on and reading them back. Read before step 3.
+- **references/deliveries.md**: parts worked over in another tool: checking them, taking them in, and the instruction
+  to send for one.
 - **references/parts.md**: the car part by part, as built on the Ljung, with what the Kvarn added. Read each part's entry before building it.
 - **references/game.md**: what the game expects of a model, exporting, physics and body shape, trying it in the
   game, repo housekeeping, committing and pushing. Read before step 8.
