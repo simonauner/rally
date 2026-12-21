@@ -35,7 +35,9 @@ the recipe's own at the end. To change one, work on that file; what is changed h
 - the sides (front wings, doors, rear quarters): calmer surfaces and a crease from the front wheel to the rear one. Only
   the left side was worked over; the right is its mirror image, and both got their normals, with
   blender -b soraTurbo.blend -P blender/cast_shade.py -- <delivered> <dense> parts -0.01 0.08
-  on the car as it was before them.
+  on the car as it was before them;
+- the door mirrors: an oval housing on a foot of its own, which goes in to the plate in the corner of the door's window,
+  and glass that fills the housing.
 
 <out.blend> gets the panels in the collection 'Export' and the source's bare surface in 'Reference'; keep it out of
 the repository while the source is in it. With a sheets folder, a map of what each of the larger panels' surfaces
