@@ -496,7 +496,7 @@ export function kaze18r(): CarParams {
  * Class 2: a fictional German two-door sports saloon from the late 80s in road trim, with rear-wheel drive and a
  * high-revving 2.3-litre sixteen-valve four without a turbo, with the figures of its road-going original: 147 kW at
  * 6,750 rpm and 240 Nm at 4,750, 1,165 kg, five gears with a direct top, a limited-slip diff, 205/55 R15 tyres,
- * wheelbase 2.56 m, track 1.412 m front and 1.424 m rear. As many kilos per horsepower as the Henry 2.0 Turbo 4x4,
+ * wheelbase 2.56 m, track 1.412 m front and 1.424 m rear. As many kilos per horsepower as the Henry Mesa 2.0 Turbo 4x4,
  * but two driven wheels and no boost: balanced and easy to place, slow off the line on gravel. The body's box
  * follows the car's model (blender/bayern3/): 4.44 x 1.75 x 1.42 m, 10 cm longer, 7 cm wider and 5 cm taller than
  * the original; its wheels stand where the original's wheelbase and tracks put them.
@@ -588,7 +588,7 @@ export function henryGrpA(): CarParams {
   const y = R - 0.55 + 0.125;
   return {
     ...p,
-    name: 'Henry 2.0 4x4 Rally',
+    name: 'Henry Mesa 2.0 4x4 Rally',
     // The road-going original's 0.33 × 1.95 m², and a low spoiler on the boot lid.
     // shortcut: nothing is published on what rally trim does to any of the class's cars: each has its road car's air.
     aero: { cdA: 0.65, rho: 1.2, rearClA: 0.1 },
@@ -649,7 +649,7 @@ export function henryTurbo4x4(): CarParams {
   const mass = 1290;
   return {
     ...p,
-    name: 'Henry 2.0 Turbo 4x4',
+    name: 'Henry Mesa 2.0 Turbo 4x4',
     mass,
     inertia: boxInertia(mass, 4.468, 1.697, 1.359, 0.8),
     engine: {
@@ -1003,7 +1003,7 @@ function henryHatch(): CarParams {
   const wheelbase = 2.616;
   return {
     ...p,
-    name: 'Henry III 2.0 Rally',
+    name: 'Henry Lens 2.0 Rally',
     // The original's 0.36 x 2.1 m2, and a spoiler on the roof's rear edge that presses down less than a wing on end plates.
     aero: { cdA: 0.76, rho: 1.2, rearClA: 0.2 },
     mass,

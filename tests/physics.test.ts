@@ -1618,8 +1618,8 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('snow launch: no gear hunting', shifts <= 1, `${shifts} shifts in 4 s, ${(car.forwardSpeed * 3.6).toFixed(0)} km/h`);
 }
 
-// 16a3. A badly damaged engine at full throttle: no car may fall back a gear right after an upshift (the Henry 2.0
-// Turbo's long first-to-second gap made it hunt).
+// 16a3. A badly damaged engine at full throttle: no car may fall back a gear right after an upshift (the Henry Mesa
+// 2.0 Turbo's long first-to-second gap made it hunt).
 for (const { make } of CARS) {
   const p = make();
   p.tyre = 'gravel';

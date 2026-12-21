@@ -1,5 +1,5 @@
 """
-Builds the Henry 2.0 Turbo 4x4 as cast panels from its high-resolution source, into a new file. Every panel of the
+Builds the Henry Mesa 2.0 Turbo 4x4 as cast panels from its high-resolution source, into a new file. Every panel of the
 body, the glass, the bumpers and the lamps are cast from the source along measured seams (see blender/cast.py for
 the method, and blender/ljung1600/cast_body.py and blender/kvarn240/cast_body.py, the recipes this one is written
 after); the small details, the wheel and the underside are plain shapes laid on or hung under them, at the end of

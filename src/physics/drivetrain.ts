@@ -102,7 +102,7 @@ export class Drivetrain {
 
   /**
    * Rpm under which the gearbox shifts down from `gear`: never above where an upshift into that gear lands, less a
-   * margin, or a long gap between gears (the Henry 2.0 Turbo's first to second) makes a car that is short of power
+   * margin, or a long gap between gears (the Henry Mesa 2.0 Turbo's first to second) makes a car that is short of power
    * fall back to the gear below during the shift and hunt.
    */
   downshiftRpm(gear: number): number {

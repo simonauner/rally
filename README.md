@@ -382,7 +382,7 @@ indicators and the clear lamps in the bumper, the black panel between the smoked
 is scaled to the car's real length, and the physics follows its wheelbase, its track and its wheels' size. `brenner5t.blend` is that recipe's output
 and is not edited. Behind the rims a slotted and drilled disc (`disc`) spins past a long red caliper (`caliper`) that
 stands still: a works car has its large brakes from the start.
-The Henry 2.0 Turbo 4x4 is cast the same way as the Ljung 1600 S below (`blender/henryTurbo4x4/cast_body.py`): four doors,
+The Henry Mesa 2.0 Turbo 4x4 is cast the same way as the Ljung 1600 S below (`blender/henryTurbo4x4/cast_body.py`): four doors,
 wings, bonnet, boot lid and roof that dent separately, painted bumpers, the lamps cast in the front face and round the
 rear corners, the deep front bumper with its fog lamps and its slot, the side skirts, the wing on the boot lid (`wing`)
 and lattice rims, which are drawn from photographs: the source's have no lattice. Where the source shows no shut line
@@ -439,9 +439,9 @@ the frameless doors' glass, a boot lid and tail lamps cast on their own seams, a
 an arch over the tail pipe, and ten-spoke gold rims with the source's own windows, stretched out to a thin lip, 48
 segments round, in a tyre with a rounded shoulder and thin cuts across it, over a slotted and drilled brake disc with a
 caliper (`caliper`) that stands still as the wheel spins. `soraRally.blend` is built, not edited.
-Every cast car has that tyre, in its own size (`blender/cast_tyre.py`; the two Soras' and the Henry III's recipes have
+Every cast car has that tyre, in its own size (`blender/cast_tyre.py`; the two Soras' and the Henry Lens's recipes have
 their own copies).
-The Henry III 2.0 Rally, the class 4 works hatchback, is cast the same way (`blender/henryHatch/cast_body.py`), at
+The Henry Lens 2.0 Rally, the class 4 works hatchback, is cast the same way (`blender/henryHatch/cast_body.py`), at
 31,800 triangles: a bonnet with two vents cut in it and a dark floor in each, a front bumper with its intake and
 brake ducts cut and given backs and bars, headlamps as a clear lens over a model of the unit's own (a chrome housing
 with two bowls that light, a chrome ring round each, and the indicator's amber dome, set back in a black frame and
@@ -555,9 +555,9 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   Corbeau 5 1.6 GTi, Nami 1.6 Roadster, Kvarn 240 GL). Class 2, Sport 2WD: front- or rear-wheel drive, about 200 hp (Kaze
   1.8 R, a front-wheel-drive road car whose engine changes to a wilder cam at 6,000 rpm; Bayern 3 Sport; Kvarn 240
   Turbo). Class 3, Turbo 4WD: four-wheel-drive road cars with the figures of their road-going originals, 220–280 hp
-  (Henry 2.0 Turbo 4x4, Hoshi 2.0 4WD, Arashi III 2.0 Turbo, Sora 2.0 Turbo). Class 4, Rally 4WD: rally-built cars
-  with the figures of their originals in rally trim, about 300 hp (Henry 2.0 4x4 Rally, Hoshi 2.0 4WD Rally, Volpe
-  2.0 Turbo 16V Rally, Brenner 5T Coupé Rally, Sora II 2.0 Rally, Henry III 2.0 Rally, Corbeau 6 2.0 Rally; the last three are not released yet, so only the dev server has them, see `CARS`). Class 1 is open from the start; three championships won in a class
+  (Henry Mesa 2.0 Turbo 4x4, Hoshi 2.0 4WD, Arashi III 2.0 Turbo, Sora 2.0 Turbo). Class 4, Rally 4WD: rally-built cars
+  with the figures of their originals in rally trim, about 300 hp (Henry Mesa 2.0 4x4 Rally, Hoshi 2.0 4WD Rally, Volpe
+  2.0 Turbo 16V Rally, Brenner 5T Coupé Rally, Sora II 2.0 Rally, Henry Lens 2.0 Rally, Corbeau 6 2.0 Rally; the last three are not released yet, so only the dev server has them, see `CARS`). Class 1 is open from the start; three championships won in a class
   open the next one and its cars at the dealer (`TIER_WINS`). Championships unlock per class, in the career's order
   and separately for the short and the long ones: the first three of each are open, and number N (from 4) opens
   once N − 3 of the championships before it are won in that class, so the fourth needs any one of the first three

@@ -96,10 +96,15 @@ const CAR = 'Kvarn 240 GL';
   };
   const m = migrateCareer(old);
   const ok =
-    JSON.stringify(Object.keys(m.garage)) === '["Henry 2.0 Turbo 4x4","Bayern 3 Sport","Corbeau 5 1.6 GTi"]' &&
-    m.history![0]!.name === 'Henry 2.0 Turbo 4x4' && m.history![1]!.car === 'Bayern 3 Sport' && m.history![1]!.name === 'Myrkulla' &&
+    JSON.stringify(Object.keys(m.garage)) === '["Henry Mesa 2.0 Turbo 4x4","Bayern 3 Sport","Corbeau 5 1.6 GTi"]' &&
+    m.history![0]!.name === 'Henry Mesa 2.0 Turbo 4x4' && m.history![1]!.car === 'Bayern 3 Sport' && m.history![1]!.name === 'Myrkulla' &&
     m.money === old.money && migrateCareer(m) === m;
   check('renamed cars move over', ok, Object.keys(m.garage).join(', '));
+  const henrys = migrateCareer({ ...newCareer(), garage: { 'Henry 2.0 Turbo 4x4': { upgrades: {} }, 'Henry 2.0 4x4 Rally': { upgrades: {} } } });
+  check('renamed cars: the two Henry Mesas', Object.keys(henrys.garage).join() === 'Henry Mesa 2.0 Turbo 4x4,Henry Mesa 2.0 4x4 Rally', Object.keys(henrys.garage).join(', '));
+  // Drawn as the Henry 2.0 Turbo 4x4: a rename must not change a week's car.
+  const drawn = weeklyChallenge(2971).model.make().name;
+  check('renamed cars: a week keeps its car', drawn === 'Henry Mesa 2.0 Turbo 4x4', drawn);
 }
 
 // 4. Sync: the career is validated and the latest change wins.
@@ -262,7 +267,7 @@ const CAR = 'Kvarn 240 GL';
   const V = 'Volpe 2.0 Turbo 16V Rally';
   const withV = { ...c, garage: { ...c.garage, [V]: { upgrades: {} } } };
   const vStock = CARS.find((m) => m.make().name === V)!.make();
-  check('works: the rally-built cars wear their livery', works.join() === 'Henry 2.0 4x4 Rally,Hoshi 2.0 4WD Rally,Volpe 2.0 Turbo 16V Rally,Brenner 5T Coupé Rally,Sora II 2.0 Rally,Henry III 2.0 Rally,Corbeau 6 2.0 Rally' && works.every(isWorks) && !isWorks(CAR) && CARS.every((m) => !m.livery || m.paint === m.livery().paint), works.join(', '));
+  check('works: the rally-built cars wear their livery', works.join() === 'Henry Mesa 2.0 4x4 Rally,Hoshi 2.0 4WD Rally,Volpe 2.0 Turbo 16V Rally,Brenner 5T Coupé Rally,Sora II 2.0 Rally,Henry Lens 2.0 Rally,Corbeau 6 2.0 Rally' && works.every(isWorks) && !isWorks(CAR) && CARS.every((m) => !m.livery || m.paint === m.livery().paint), works.join(', '));
   const vBuilt = applyUpgrades(vStock, { ecu: 1, lightweight: 1 });
   const vIds = upgradesFor(V).map((u) => u.id);
   check(
@@ -402,7 +407,7 @@ const CAR = 'Kvarn 240 GL';
       ![...of(1), ...of(2), ...of(3)].some(isWorks),
     TIERS.map((k) => `${k}: ${of(k).join(', ')}`).join(' · '),
   );
-  const T2 = 'Henry 2.0 Turbo 4x4';
+  const T2 = 'Henry Mesa 2.0 Turbo 4x4';
   const rich = buyCar(buyCar({ ...newCareer(), money: 200_000 }, T2) as ReturnType<typeof newCareer>, CAR) as ReturnType<typeof newCareer>;
   const own = upgradesFor(T2).map((u) => u.id);
   const ids = new Set([...upgradesFor(CAR), ...upgradesFor(T2)].map((u) => u.id));
@@ -421,7 +426,7 @@ const CAR = 'Kvarn 240 GL';
     !has('Brenner 5T Coupé Rally', 'antilag') && has('Brenner 5T Coupé Rally', 'centerdiff');
   const single = (id: string, car: string) => CARS.map((m) => m.make().name).filter((n) => has(n, id)).join() === car;
   const fitMore =
-    has('Kvarn 240 Turbo', 'wastegate') && !has(CAR, 'wastegate') && !has('Henry 2.0 Turbo 4x4', 'wastegate') &&
+    has('Kvarn 240 Turbo', 'wastegate') && !has(CAR, 'wastegate') && !has('Henry Mesa 2.0 Turbo 4x4', 'wastegate') &&
     single('headers', 'Sora 2.0 Turbo') && single('shortfinal', 'Hoshi 2.0 4WD') && single('sequential', 'Kaze 1.8 R') &&
     single('valvesprings', 'Kaze 1.8 R') && !has('Kaze 1.8 R', 'dogbox') && has(B, 'dogbox');
   const kz0 = kaze18r();
@@ -436,7 +441,7 @@ const CAR = 'Kvarn 240 GL';
     has('Bayern 3 Sport', 'biasvalve') && !has(B, 'biasvalve') && !has('Kaze 1.8 R', 'biasvalve') &&
     single('bigblock', CAR) && single('intercooler1', 'Kvarn 240 Turbo') && single('twincarbs', 'Ljung 1600 S') &&
     single('stroker', 'Corbeau 5 1.6 GTi') && single('portedhead', 'Corbeau 5 1.6 GTi') &&
-    single('racecams', 'Bayern 3 Sport') && !has('Bayern 3 Sport', 'throttles') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && has('Hoshi 2.0 4WD', 'bov');
+    single('racecams', 'Bayern 3 Sport') && !has('Bayern 3 Sport', 'throttles') && single('lightturbo', 'Henry Mesa 2.0 Turbo 4x4') && has('Hoshi 2.0 4WD', 'bov');
   // Adjustable parts: bought once, then switched between their settings for free.
   const withB = buyCar({ ...newCareer(), money: 200_000 }, B) as ReturnType<typeof newCareer>;
   const fitted = buyUpgrade(withB, B, 'centerdiff') as typeof withB;
@@ -652,19 +657,19 @@ const CAR = 'Kvarn 240 GL';
   const low = { ...start, cars: { [CAR]: { ...NO_STATS } } };
   const high = { ...start, cars: { [CAR]: { ...NO_STATS, m: LEVEL_KM[paint.level - 1]! * 1000 } } };
   const painted = buyPaint(high, CAR, paint.color);
-  const works = { ...high, garage: { ...high.garage, 'Henry 2.0 4x4 Rally': { upgrades: {} } }, cars: { 'Henry 2.0 4x4 Rally': { ...NO_STATS, m: 1e9 } } };
-  check('levels: a level paint is free once reached', buyPaint(low, CAR, paint.color) === 'unknown' && typeof painted === 'object' && painted.money === high.money && painted.garage[CAR]!.paint === paint.color && buyPaint(works, 'Henry 2.0 4x4 Rally', paint.color) === 'unknown', paint.name);
+  const works = { ...high, garage: { ...high.garage, 'Henry Mesa 2.0 4x4 Rally': { upgrades: {} } }, cars: { 'Henry Mesa 2.0 4x4 Rally': { ...NO_STATS, m: 1e9 } } };
+  check('levels: a level paint is free once reached', buyPaint(low, CAR, paint.color) === 'unknown' && typeof painted === 'object' && painted.money === high.money && painted.garage[CAR]!.paint === paint.color && buyPaint(works, 'Henry Mesa 2.0 4x4 Rally', paint.color) === 'unknown', paint.name);
 
   // Level rims: free once the level is reached, on works cars too; null goes back to the factory rims.
   const black = LEVEL_RIMS.at(-1)!;
   const veteran = { ...high, cars: { [CAR]: { ...NO_STATS, m: LEVEL_KM[black.level - 1]! * 1000 } } };
   const fitted = fitRims(veteran, CAR, black.color) as typeof c;
-  const worksRims = fitRims(works, 'Henry 2.0 4x4 Rally', black.color);
+  const worksRims = fitRims(works, 'Henry Mesa 2.0 4x4 Rally', black.color);
   const factoryRims = fitRims(fitted, CAR, null) as typeof c;
   check(
     'levels: level rims are free once reached, works cars too',
     fitRims(high, CAR, black.color) === 'unknown' && fitRims(veteran, CAR, 0x123456) === 'unknown' && fitted.money === veteran.money && fitted.garage[CAR]!.rims === black.color && isCareerState(fitted) &&
-      fitRims(fitted, CAR, black.color) === 'maxed' && typeof worksRims === 'object' && worksRims.garage['Henry 2.0 4x4 Rally']!.rims === black.color && !('rims' in factoryRims.garage[CAR]!),
+      fitRims(fitted, CAR, black.color) === 'maxed' && typeof worksRims === 'object' && worksRims.garage['Henry Mesa 2.0 4x4 Rally']!.rims === black.color && !('rims' in factoryRims.garage[CAR]!),
     black.name,
   );
   check('levels: rims sanitized', [-1, 0x1000000, 1.5, '#000'].every((rims) => !isCareerState({ ...c, garage: { [CAR]: { upgrades: {}, rims } } })), 'rejected');
@@ -717,8 +722,8 @@ const CAR = 'Kvarn 240 GL';
   // A class 2 win with front-wheel drive, and championships with all three drivetrains.
   const fwd = championshipEvent(caught.career, CHAMPIONSHIPS[0]!, 'Kaze 1.8 R', 1, 'easy', [], false, 0);
   const kaze = unlockAll(caught.career, recordChampionship(caught.career, fwd), fwd);
-  check('achievements: class 2 won with front-wheel drive', !!kaze.career.achievements!['fwd-tier2'] && drivetrainOf('Kaze 1.8 R') === 'fwd' && drivetrainOf(CAR) === 'rwd' && drivetrainOf('Henry 2.0 Turbo 4x4') === 'awd', 'Kaze 1.8 R');
-  const all3 = unlockAll(kaze.career, recordChampionship(kaze.career, { ...fwd, car: 'Henry 2.0 Turbo 4x4' }));
+  check('achievements: class 2 won with front-wheel drive', !!kaze.career.achievements!['fwd-tier2'] && drivetrainOf('Kaze 1.8 R') === 'fwd' && drivetrainOf(CAR) === 'rwd' && drivetrainOf('Henry Mesa 2.0 Turbo 4x4') === 'awd', 'Kaze 1.8 R');
+  const all3 = unlockAll(kaze.career, recordChampionship(kaze.career, { ...fwd, car: 'Henry Mesa 2.0 Turbo 4x4' }));
   check('achievements: a championship with each drivetrain', !kaze.career.achievements!.drivetrains && !!all3.career.achievements!.drivetrains, 'after the four-wheel drive');
 
   // Counters for the weekly challenge and Party.
@@ -764,6 +769,7 @@ const CAR = 'Kvarn 240 GL';
       checkBoardRun(stage, 1, { ...fair, time: fair.time + 30 }) === 'bad-trace' &&
       checkBoardRun(stage, 1, runOn(stage, gold * 0.4)) === 'too-fast' &&
       checkBoardRun(stage, 2, { ...fair, car: 'Kaze 1.8 R' }) === 'ok' &&
+      checkBoardRun(stage, 2, { ...fair, car: 'Ljung 2000 16V' }) === 'ok' && // its old name, from a game opened before
       checkBoardRun(stage, 1, null) === 'bad-run',
     `${fair.time.toFixed(0)} s in a class 1 car`,
   );

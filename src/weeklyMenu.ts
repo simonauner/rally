@@ -5,6 +5,7 @@ import { caughtUp, syncAvailable, weeklyBoard, type WeeklyResult } from './accou
 import { flushPending } from './board';
 import { commit, commitEarned, FLAG, placingHtml, prizeCard, prizeLine, trophy } from './career/menus';
 import { seeded, withCount } from './career/achievements';
+import { currentCarName } from './career/career';
 import { loadCareer } from './career/store';
 import { settleWeek, weeklyChallenge, weeklyPrize, type WeeklyChallenge } from './career/weekly';
 import { formatTime } from './hud';
@@ -34,7 +35,7 @@ export function boardHtml(
   if (!board.count) return `<div>${empty}</div>`;
   // The server only stores names that pass isDriverName, which never contain HTML; checked again here. Car names come
   // from the game's own list (checked by the server too), but are escaped all the same.
-  const car = (name?: string) => (name === undefined ? '' : `<td class="car">${name.replace(/[<>&"]/g, '')}</td>`);
+  const car = (name?: string) => (name === undefined ? '' : `<td class="car">${currentCarName(name).replace(/[<>&"]/g, '')}</td>`);
   const year = new Date().getFullYear();
   const day = (at?: number) => {
     if (at === undefined) return '';

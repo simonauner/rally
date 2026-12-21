@@ -4,7 +4,7 @@
  * memory at startup, so reading a record stays synchronous. The account (account/sync.ts) syncs them between devices.
  */
 import { isStageRecord, type StageRecord } from './account/protocol';
-import type { Tier } from './career/career';
+import { currentCarName, type Tier } from './career/career';
 import type { StageDef } from './physics/stage';
 
 /** Does a record set on `version` apply to the track in its current version? */
@@ -96,9 +96,10 @@ const slot = (stage: StageDef, tier: Tier) => {
 export function loadRecord(stage: StageDef, tier: Tier): StageRecord | null {
   const name = slot(stage, tier);
   try {
-    const r: unknown = JSON.parse(localStorage.getItem(PREFIX + name) ?? 'null');
+    const saved: unknown = JSON.parse(localStorage.getItem(PREFIX + name) ?? 'null');
     // Records from an older track version are overwritten by the next finished run.
-    if (!isStageRecord(r) || !recordValid(r.version, stage)) return null;
+    if (!isStageRecord(saved) || !recordValid(saved.version, stage)) return null;
+    const r = saved.car ? { ...saved, car: currentCarName(saved.car) } : saved;
     const stored = ghosts.get(name);
     return !r.ghost && stored && stored.time === r.time && stored.version === r.version ? { ...r, ghost: stored.ghost } : r;
   } catch {

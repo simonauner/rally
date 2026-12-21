@@ -7,7 +7,7 @@
 import { isDriverName, isRunTime, MAX_VALUE_LENGTH, recordKey, type BoardRun } from '../account/protocol';
 import { CARS } from '../physics/params';
 import { FULL_STAGES, STAGES, type StageDef } from '../physics/stage';
-import { tierOf, TIERS, type Tier } from './career';
+import { currentCarName, tierOf, TIERS, type Tier } from './career';
 import { checkRun, traceOf, type RunVerdict } from './weekly';
 
 /** Every game stage's leaderboard key in each class; own stages have none. */
@@ -33,7 +33,10 @@ export function checkBoardRun(stage: StageDef, tier: Tier, run: unknown): RunVer
   const r = run as BoardRun;
   if (typeof r !== 'object' || r === null) return 'bad-run';
   if (!isDriverName(r.name) || !isRunTime(r.time)) return 'bad-run';
-  if (typeof r.car !== 'string' || !CAR_NAMES.has(r.car) || tierOf(r.car) !== tier) return 'bad-run';
+  if (typeof r.car !== 'string') return 'bad-run';
+  // A game opened before a car was renamed still sends its old name.
+  const car = currentCarName(r.car);
+  if (!CAR_NAMES.has(car) || tierOf(car) !== tier) return 'bad-run';
   if (!Array.isArray(r.splits) || r.splits.length > MAX_SPLITS || !r.splits.every((s, i) => Number.isFinite(s) && s > (r.splits[i - 1] ?? 0) && s < r.time)) return 'bad-run';
   const g = r.ghost;
   if (typeof g !== 'object' || g === null || !(Number.isFinite(g.hz) && g.hz > 0 && g.hz <= 240)) return 'bad-run';

@@ -205,7 +205,7 @@ Lamps are the game's loose parts `headlight_L/R`, `blinker_L/R`, `taillight_L/R`
   housing, and the two reflectors (a round one at the inner end, a rounded box beside it) laid in it by hand from the
   lens's width and height. Check that a lens the source splits really is two on the car before casting it in two.
   Its reflectors lie over a `diffuser` plate, as the Kvarn's, so lit it is one glowing rectangle.
-  The Henry Turbo does a lamp in one function (`fit_lamp`) for the headlamp and the fog lamps. A model with a 'lens'
+  The Henry Mesa does a lamp in one function (`fit_lamp`) for the headlamp and the fog lamps. A model with a 'lens'
   colour draws a front lamp's cover only over 'lens', so every lit front lens of such a model must be 'lens' too.
   `unit()` writes bands to
   the right of its profile; a band the wrong way round draws dark. In `export.py` the lens shades nothing.

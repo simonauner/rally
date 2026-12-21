@@ -1,7 +1,7 @@
 import type { BodyShape } from './shape';
 
 /**
- * Henry III 2.0 Rally: three-door hatchback from 2001 with wide arches, two vents in the bonnet, a scoop on the roof
+ * Henry Lens 2.0 Rally: three-door hatchback from 2001 with wide arches, two vents in the bonnet, a scoop on the roof
  * and a spoiler on the roof's rear edge. The body is drawn by the model (blender/henryHatch/), so the shape here is
  * only used for the damage zones, the decals and the lamp glow, and follows the model's dimensions.
  */

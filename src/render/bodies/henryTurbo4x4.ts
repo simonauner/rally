@@ -1,7 +1,7 @@
 import type { BodyShape } from './shape';
 
 /**
- * Henry 2.0 Turbo 4x4: four-door saloon from around 1990. The body is drawn by the model (blender/henryTurbo4x4/),
+ * Henry Mesa 2.0 Turbo 4x4: four-door saloon from around 1990. The body is drawn by the model (blender/henryTurbo4x4/),
  * so the shape here is only used for the damage zones, the decals and the tail-light glow, and follows the model's
  * dimensions.
  */
