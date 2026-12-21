@@ -382,8 +382,9 @@ and is not edited. Behind the rims a slotted and drilled disc (`disc`) spins pas
 stands still: a works car has its large brakes from the start.
 The Henry 2.0 Turbo 4x4 is cast the same way as the Ljung 1600 S below (`blender/henryTurbo4x4/cast_body.py`): four doors,
 wings, bonnet, boot lid and roof that dent separately, painted bumpers, the lamps cast in the front face and round the
-rear corners, the low wing over the boot lid's rear edge (`wing`) and lattice rims. Its source is the road car: the
-sunroof it has is left off. Where the source shows no shut line the recipe places one and says so.
+rear corners, the deep front bumper with its fog lamps and its slot, the side skirts, the wing on the boot lid (`wing`)
+and lattice rims, which are drawn from photographs: the source's have no lattice. Where the source shows no shut line
+the recipe places one and says so.
 `henryTurbo4x4.blend` is that recipe's output and is not edited. Its brake is parts of its own, a disc (`disc`) that
 spins and a caliper (`caliper`) that stands still, with the larger, slotted and drilled disc and the long red caliper
 that Fyrkolvsok puts on. The rally car comes with them.

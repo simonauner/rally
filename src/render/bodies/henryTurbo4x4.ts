@@ -6,25 +6,27 @@ import type { BodyShape } from './shape';
  * dimensions.
  */
 export const henryTurbo4x4: BodyShape = {
-  halfX: 0.837,
+  halfX: 0.85,
   bottom: -0.37,
-  nose: 1.857,
-  tail: -2.535,
-  belt: 0.255,
-  roof: 0.75,
-  screen: [0.605, 0.012],
-  backlight: [-1.8425, -1.356],
+  nose: 1.905,
+  tail: -2.52,
+  belt: 0.268,
+  roof: 0.796,
+  screen: [0.588, -0.029],
+  backlight: [-1.846, -1.3785],
   cabinHalfX: 0.76,
   archY: -0.28,
-  archR: [0.34, 0.34],
-  doorSeams: [-0.452, -1.4],
+  archR: [0.335, 0.358],
+  doorSeams: [-0.49, -1.4],
+  stripTop: -0.03, // the black rubbing strip's upper edge where it is highest, at the rear door, measured on the model
+  doorNumberY: [-0.02, 0.24], // between the rubbing strip and the window
   fenderSponsorZ: 1.45, // in front of it the flank turns round the nose
-  fenderTop: [[0.6, 0.298], [1.5, 0.136]], // the bonnet's shut line, measured on the model
-  tailY: [0.0165, 0.1525],
-  tailX: 0.437, // the brake lamps' fields: the reversing and fog lamps are inside them, the indicators outside
-  tailOuterX: 0.655,
-  bumperY: [-0.139, -0.094],
-  rearBumper: { y: [-0.195, -0.1], halfX: 0.58 }, // under the tail lights, measured on the model
+  fenderTop: [[0.6, 0.345], [1.5, 0.178]], // the bonnet's shut line, measured on the model
+  tailY: [0.061, 0.192],
+  tailX: 0.61, // the brake lamps' fields: the reversing and fog lamps are inside them, the indicators outside
+  tailOuterX: 0.73,
+  bumperY: [-0.06, -0.01],
+  rearBumper: { y: [-0.205, -0.115], halfX: 0.58 }, // under its thin black line, measured on the model
   modelUnderbody: true, // blender/henryTurbo4x4/cast_body.py hangs it under the car
   lampWarmth: 0.3, // 80s halogen lamps
 };

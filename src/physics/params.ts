@@ -598,8 +598,8 @@ export function henryGrpA(): CarParams {
     wheelRadius: R,
     wheelbase,
     trackFront: 1.43,
-    // As the model (blender/henryTurbo4x4/): nose 1.857 m forward, tail 2.535 m back, roof 0.75 m above the origin.
-    body: { halfX: 0.837, halfZ: 2.196, centerZ: -0.339, bottomY: -0.37, topY: 0.75 },
+    // As the model (blender/henryTurbo4x4/): nose 1.905 m forward, tail 2.52 m back, roof 0.796 m above the origin.
+    body: { halfX: 0.85, halfZ: 2.2125, centerZ: -0.3075, bottomY: -0.37, topY: 0.796 },
     wheels: [
       { mount: [0.715, y, zF], front: true, left: true },
       { mount: [-0.715, y, zF], front: true, left: false },
