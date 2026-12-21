@@ -261,6 +261,11 @@ export class Hud {
       level[part] = step;
       // A custom property rather than the fill attribute, which takes no var(); the blink returns to it.
       el[part]?.style.setProperty('--c', WEAR[step]!);
+      // A repaired part (a restart) is no longer news: its row goes at once.
+      if (step < was) {
+        shown.get(part)?.row.remove();
+        shown.delete(part);
+      }
       if (fresh || step <= was || !el[part]) continue;
       replay(el[part], 'hit');
       // A part that gets worse while its row is up rewrites that row; any other gets a new one under those still showing.
