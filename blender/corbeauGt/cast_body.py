@@ -20,9 +20,9 @@ then comes out 3.63 m long, 2 % shorter than the real one, as the source has it.
 then 0.289 m, the real car's 185/60 R14. The ground is at y = -0.473, the wheels' middles at y = -0.184.
 
 In parts/, next to this script, lie the front bumper, the grille, the valance with its intake, the headlamps, the
-indicators and the fog lamps as they were worked over from this recipe's own. They take the places of the recipe's own at
-the end (delivered() in blender/cast_part.py). To change one, work on that file; what is changed here in those parts does
-not show.
+indicators, the fog lamps, the rear bumper, the tail lamps and the panel between them as they were worked over from this
+recipe's own. They take the places of the recipe's own at the end (delivered() in blender/cast_part.py). To change one,
+work on that file; what is changed here in those parts does not show.
 """
 
 import os
