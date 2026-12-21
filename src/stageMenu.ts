@@ -279,7 +279,7 @@ export function stageMapHtml(def: StageDef, weather: Weather = 'clear'): string 
     <g fill="#c4553e">${houses.join('')}</g>
     <g fill="none" stroke-width="${sw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round">${lines.join('')}</g>
     ${dot(path[0]!, '#4caf50')}${dot(path[path.length - 1]!, '#e53935')}
-  </svg>${real && def.light === 'dawn' ? '<i class="sunrise"></i>' : ''}${def.credit ? `<div class="credit">${t('Källa', 'Source')}: ${creditText(def.credit)}</div>` : ''}</div>`;
+  </svg>${real && (def.light === 'dawn' || def.light === 'dusk') ? '<i class="low-sun"></i>' : ''}${def.credit ? `<div class="credit">${t('Källa', 'Source')}: ${creditText(def.credit)}</div>` : ''}</div>`;
 }
 
 /** The picture's edges go over into the mist behind it, on a screen wider than it and in a flight; the same for every map. */
