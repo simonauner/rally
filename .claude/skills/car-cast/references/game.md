@@ -13,8 +13,7 @@ name decides what it is:
 | Name | The game treats it as | Origin |
 |---|---|---|
 | `body`, `body_…` | a panel that dents on its own and carries the decals | the car's origin, or the game throws |
-| `wheel` | the whole left front wheel, outside towards +x; copied to the other corners | on its axle |
-| `rim` | only a rim, fitted in a tyre the game builds (older cars; a cast car has a whole `wheel`) | on its axle |
+| `wheel` | the whole left front wheel, outside towards +x; copied to the other corners. The export splits it: the rim to `src/render/models/rims/<carId>.ts`, which any car can wear (`CarModel.rim`), the rest to the car's part `tyre`. Keep the tyre `rubber` and whatever lies behind the spokes less than 6 cm out from the wheel's middle (`rim_faces` in `blender/export.py`) | on its axle |
 | `caliper` | the left front wheel's brake caliper: it steers with the wheel and stands still as it spins; copied to the other corners, turned round to lie ahead of the rear axle | on the wheel's axle |
 | `exhaust` | the pipe; its rearmost point is the outlet for smoke | in its middle |
 | `headlight_L/R`, `taillight_L/R`, `blinker_L/R`, `mirror_L/R`, `plate_front`, anything else | a loose detail that falls off in a crash | in its middle |
@@ -71,7 +70,7 @@ model it replaces, so they usually still fit, but check them against what you me
   few millimetres and nothing was changed.
 - `src/render/bodies/<carId>.ts` (`BodyShape`): `halfX`, `nose`, `tail`, `belt`, `roof`, `screen`, `backlight`,
   `cabinHalfX`, `archY`, `archR`, `doorSeams`, `tailY`, `tailX`. They place the decals, the damage zones and the
-  lamps' glow. `discRim` draws a slotted rim over the wheel's face: remove it when the car gets a real rim.
+  lamps' glow.
   **Set `modelUnderbody: true`** when the recipe hangs an underside under the car, or the game builds its own
   floor, engine and shafts under it as well (the Ljung shipped with both for a day). `hiddenExhaust` is for a
   car whose pipes are inside its bumper.
@@ -99,7 +98,7 @@ how the car drives.
    to see it all round. Then the radio "Natt": headlamps and tail lamps must glow, on the right sides.
 4. Kör, and take a screenshot from the driver's view.
 5. Read the console for errors. "Unknown material", "the panel's origin must be at the car's origin" and "has
-   neither a wheel nor a rim" are the model's; WebGPU errors about a texture of size 0 come from the pane being
+   no tyre" are the model's; WebGPU errors about a texture of size 0 come from the pane being
    hidden at load and are not.
 6. Ask the user to crash it and to look at it in WebGPU (without `?webgl`). You cannot drive into a tree by
    pressing keys, and they will want to see it themselves anyway.
@@ -151,7 +150,7 @@ Only when the user asks. Then, as the repo's rules say:
 
 Done once, for the rally Sora. Besides everything above it needs the car added to the game: its entry and
 the `body` union in `src/physics/params.ts`, a `src/render/bodies/<carId>.ts`, its lines in `BODIES` and
-`MODEL_LOADERS` in `src/render/carMesh.ts`, its price and class in `src/career/career.ts`, its week in `JOINED`
+`MODEL_LOADERS` and `RIM_LOADERS` in `src/render/carMesh.ts`, its price and class in `src/career/career.ts`, its week in `JOINED`
 (`src/career/weekly.ts`), its engine's sound in `src/audio.ts`, and the lists in `tests/career.test.ts` and
 `tests/physics.test.ts` that name or count the cars. There is no model to align the source to, so its frame is
 set by hand (references/measuring.md, "The source") and the physics follows the model. Research the original's

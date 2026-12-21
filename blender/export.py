@@ -1,5 +1,6 @@
 """
-Transfers a car model from Blender to the game: writes src/render/models/<file>.ts.
+Transfers a car model from Blender to the game: writes src/render/models/<file>.ts, and its rim to a file of its
+own, src/render/models/rims/<file>.ts, which the game can fit to any car.
 
     blender -b blender/soraTurbo/soraTurbo.blend -P blender/export.py -- ao
 
@@ -7,6 +8,10 @@ The objects in the Export collection become the car's parts. The object 'body' i
 dents; the others are loose details that fall off in crashes, with their origin at the object's origin.
 Names starting with 'flap' are mud flaps and 'pod' is the auxiliary light pod (class 2 only). The material
 names are the colours in src/render/models/model.ts.
+
+The object 'wheel' is the whole wheel: its rim goes to the rim's file as the part 'rim', the rest stays with the car
+as the part 'tyre' (rim_faces). 'wheel@<trim>' gives the rim file <file><Trim>.ts. Both parts say where the rim's
+lip is ('lip'), by which the game seats another car's rim in the tyre.
 
 With `-- ao` after the script, every point also gets a byte of baked ambient occlusion (bake_occlusion), which
 the game multiplies into the colour: it darkens what the screen-space occlusion is too coarse for, the gaps
@@ -144,7 +149,70 @@ def bake_occlusion(obj, depsgraph, tree, rays):
     return out
 
 
-def export_object(obj, depsgraph, materials, occlusion=None):
+# A wheel's piece that ends this far out from the wheel's middle or further in (m) lies behind the spokes: a brake disc
+# or a dark backing built into the wheel. The rims' own pieces all reach further out.
+BEHIND = 0.06
+
+
+def rim_faces(obj, depsgraph):
+    """Which of a wheel's triangles are its rim (their indices), and the rim's lip: the radius where the rubber takes
+    over from it, seen from outside, and how far out it reaches there (some rims run on inside the rubber). The tyre,
+    its black cuts, the wall that closes the wheel behind and what is BEHIND the spokes are not the rim."""
+    mesh = obj.evaluated_get(depsgraph).to_mesh()
+    mesh.calc_loop_triangles()
+    slots = [s.material.name for s in obj.material_slots]
+    rot = obj.matrix_world.to_3x3()
+    co = [to_car(rot @ v.co) for v in mesh.vertices]
+    radius = [sqrt(y * y + z * z) for _, y, z in co]
+    # The wheel's pieces: triangles that share a point, to the millimetre the game stores.
+    spot = [tuple(round(c * 1000) for c in p) for p in co]
+    parent = {p: p for p in spot}
+
+    def piece(p):
+        while parent[p] != p:
+            parent[p] = parent[parent[p]]
+            p = parent[p]
+        return p
+
+    tris = [(t.index, slots[t.material_index], tuple(t.vertices)) for t in mesh.loop_triangles]
+    for _, _, (a, b, c) in tris:
+        parent[piece(spot[a])] = piece(spot[b])
+        parent[piece(spot[b])] = piece(spot[c])
+    rubber = {piece(spot[v[0]]) for _, name, v in tris if name == 'rubber'}
+    bead = min(radius[i] for _, name, v in tris if name == 'rubber' for i in v)
+    out = {}
+    for p, (x, _, _) in zip(spot, co):
+        out[piece(p)] = max(out.get(piece(p), x), x)
+
+    def is_rim(name, v):
+        at = piece(spot[v[0]])
+        if name == 'rubber' or out[at] < BEHIND or name == 'dark' and at in rubber:
+            return False
+        return name != 'black' or min(radius[i] for i in v) < bead - 0.002
+
+    rim = [(i, name, v) for i, name, v in tris if is_rim(name, v)]
+
+    def outline(faces):
+        """How far out the faces reach at each radius (whole mm), along their edges."""
+        far = {}
+        for v in faces:
+            for a, b in zip(v, v[1:] + v[:1]):
+                steps = 1 + int(2000 * max(abs(p - q) for p, q in zip(co[a], co[b])))
+                for k in range(steps + 1):
+                    x, y, z = (p + (q - p) * k / steps for p, q in zip(co[a], co[b]))
+                    r = round(1000 * sqrt(y * y + z * z))
+                    far[r] = max(far.get(r, x), x)
+        return far
+
+    face, tyre = outline([v for _, _, v in rim]), outline([v for _, name, v in tris if name == 'rubber'])
+    # Half a millimetre out: where the two lie in the same plane, the rubber is what is seen.
+    lip = max(r for r, x in face.items() if r not in tyre or x > tyre[r] + 0.0005)
+    obj.evaluated_get(depsgraph).to_mesh_clear()
+    return {i for i, _, _ in rim}, [lip / 1000, round(face[lip], 4)]
+
+
+def export_object(obj, depsgraph, materials, occlusion=None, only=None):
+    """The object as a part; `only` is the indices of the triangles to take, all if missing."""
     mesh = obj.evaluated_get(depsgraph).to_mesh()
     mesh.calc_loop_triangles()
     mw = obj.matrix_world
@@ -158,6 +226,8 @@ def export_object(obj, depsgraph, materials, occlusion=None):
     shade, lip = mesh.attributes.get('shade'), mesh.attributes.get('lip')
     keys, pos, mat, nor, occ, index = {}, [], [], [], [], []
     for tri in mesh.loop_triangles:
+        if only is not None and tri.index not in only:
+            continue
         name = slots[min(tri.material_index, len(slots) - 1)]
         if name not in materials:
             materials.append(name)
@@ -190,6 +260,27 @@ def export_object(obj, depsgraph, materials, occlusion=None):
     }, len(keys), len(index) // 3
 
 
+def write(out, source, name, materials, parts):
+    lines = [
+        f'// Generated by blender/export.py from {source}. Edit the model in Blender, not this file.',
+        f"import type {{ ModelData }} from '{'../model' if parts[0]['name'] == 'rim' else './model'}';",
+        '',
+        f'export const {name}: ModelData = {{',
+        f'  materials: {materials!r},',
+        '  parts: [',
+    ]
+    for p in parts:
+        lip = f", lip: {p['lip']}" if 'lip' in p else ''
+        nor = f", nor: '{p['nor']}'" if 'nor' in p else ''
+        occ = f", occ: '{p['occ']}'" if 'occ' in p else ''
+        lines.append(f"    {{ name: '{p['name']}', at: {p['at']}{lip}, pos: '{p['pos']}', mat: '{p['mat']}'{nor}{occ}, index: '{p['index']}' }},")
+    lines += ['  ],', '};', '']
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, 'w') as f:
+        f.write('\n'.join(lines))
+    print('wrote', out, os.path.getsize(out) // 1024, 'kB')
+
+
 def main():
     blend = bpy.data.filepath
     name = os.path.splitext(os.path.basename(blend))[0]
@@ -214,26 +305,25 @@ def main():
         own = tree
         if ao and obj.name.split('+')[0] in optional:
             own = occluder_tree(depsgraph, [o for o in shading if o.name.split('+')[0] not in optional or ids[o.name] == ids[obj.name]])
-        part, verts, tris = export_object(obj, depsgraph, materials, bake_occlusion(obj, depsgraph, own, rays) if ao else None)
+        occlusion = bake_occlusion(obj, depsgraph, own, rays) if ao else None
+        kind, _, trim = obj.name.partition('@')
+        only = None
+        if kind == 'wheel':
+            rim, lip = rim_faces(obj, depsgraph)
+            colours = []
+            part, verts, tris = export_object(obj, depsgraph, colours, occlusion, rim)
+            rim_name = name + trim.capitalize()
+            write(os.path.join(os.path.dirname(out), 'rims', f'{rim_name}.ts'), os.path.relpath(blend, root), rim_name, colours,
+                  [{**part, 'name': 'rim', 'lip': lip}])
+            print(f'{obj.name}, its rim: {verts} vertices, {tris} triangles')
+            obj.data.calc_loop_triangles()
+            only = set(range(len(obj.data.loop_triangles))) - rim
+        part, verts, tris = export_object(obj, depsgraph, materials, occlusion, only)
+        if kind == 'wheel':
+            part.update(name=obj.name.replace('wheel', 'tyre'), lip=lip)
         parts.append(part)
-        print(f'{obj.name}: {verts} vertices, {tris} triangles')
-    lines = [
-        f'// Generated by blender/export.py from {os.path.relpath(blend, root)}. Edit the model in Blender, not this file.',
-        "import type { ModelData } from './model';",
-        '',
-        f'export const {name}: ModelData = {{',
-        f'  materials: {materials!r},',
-        '  parts: [',
-    ]
-    for p in parts:
-        nor = f", nor: '{p['nor']}'" if 'nor' in p else ''
-        occ = f", occ: '{p['occ']}'" if 'occ' in p else ''
-        lines.append(f"    {{ name: '{p['name']}', at: {p['at']}, pos: '{p['pos']}', mat: '{p['mat']}'{nor}{occ}, index: '{p['index']}' }},")
-    lines += ['  ],', '};', '']
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    with open(out, 'w') as f:
-        f.write('\n'.join(lines))
-    print('wrote', out, os.path.getsize(out) // 1024, 'kB')
+        print(f'{part["name"]}: {verts} vertices, {tris} triangles')
+    write(out, os.path.relpath(blend, root), name, materials, parts)
 
 
 main()

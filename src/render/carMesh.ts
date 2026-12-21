@@ -243,24 +243,58 @@ const MODEL_LOADERS: Record<CarModel['body'], () => Promise<ModelData>> = {
   arashiTurbo: () => import('./models/arashiTurbo').then((m) => m.arashiTurbo),
   bayern3: () => import('./models/bayern3').then((m) => m.bayern3),
 };
-const MODELS: Partial<Record<CarModel['body'], ModelData>> = {};
-const loading: Partial<Record<CarModel['body'], Promise<void>>> = {};
+/** Each car's factory rim, in a file of its own so that another car can wear it without the whole model being fetched. */
+const RIM_LOADERS: typeof MODEL_LOADERS = {
+  soraTurbo: () => import('./models/rims/soraTurbo').then((m) => m.soraTurbo),
+  soraRally: () => import('./models/rims/soraRally').then((m) => m.soraRally),
+  hoshi4wd: () => import('./models/rims/hoshi4wd').then((m) => m.hoshi4wd),
+  kvarn240: () => import('./models/rims/kvarn240').then((m) => m.kvarn240),
+  kvarn240Turbo: () => import('./models/rims/kvarn240Turbo').then((m) => m.kvarn240Turbo),
+  volpeTurbo: () => import('./models/rims/volpeTurbo').then((m) => m.volpeTurbo),
+  ljung1600: () => import('./models/rims/ljung1600').then((m) => m.ljung1600),
+  corbeauGt: () => import('./models/rims/corbeauGt').then((m) => m.corbeauGt),
+  nami16: () => import('./models/rims/nami16').then((m) => m.nami16),
+  kaze18r: () => import('./models/rims/kaze18r').then((m) => m.kaze18r),
+  brenner5t: () => import('./models/rims/brenner5t').then((m) => m.brenner5t),
+  henryTurbo4x4: () => import('./models/rims/henryTurbo4x4').then((m) => m.henryTurbo4x4),
+  arashiTurbo: () => import('./models/rims/arashiTurbo').then((m) => m.arashiTurbo),
+  bayern3: () => import('./models/rims/bayern3').then((m) => m.bayern3),
+  henryHatch: () => import('./models/rims/henryHatch').then((m) => m.henryHatch),
+  corbeauRally: () => import('./models/rims/corbeauRally').then((m) => m.corbeauRally),
+};
 
-/** True when the car's Blender model is fetched. */
+/** Model files, each fetched once. */
+class Fetched {
+  readonly ready: Partial<Record<CarModel['body'], ModelData>> = {};
+  private readonly loading: Partial<Record<CarModel['body'], Promise<void>>> = {};
+
+  constructor(private readonly loaders: typeof MODEL_LOADERS) {}
+
+  load(id: CarModel['body']): Promise<void> {
+    if (this.ready[id]) return Promise.resolve();
+    return (this.loading[id] ??= this.loaders[id]().then(
+      (data) => void (this.ready[id] = data),
+      (e: unknown) => {
+        delete this.loading[id]; // The next attempt fetches again, e.g. after a network error.
+        throw e;
+      },
+    ));
+  }
+}
+const MODELS = new Fetched(MODEL_LOADERS);
+const RIMS = new Fetched(RIM_LOADERS);
+const rimOf = (model: CarModel) => model.rim ?? model.body;
+/** How much further out (m) a rim sits on another car than on its own: the Ljung's is hollow in from its lip, and another tyre's rubber would show there. */
+const RIM_OUT: Partial<Record<CarModel['body'], number>> = { ljung1600: 0.008 };
+
+/** True when the car's Blender model and its rim are fetched. */
 export function carModelReady(model: CarModel): boolean {
-  return !!MODELS[model.body];
+  return !!MODELS.ready[model.body] && !!RIMS.ready[rimOf(model)];
 }
 
-/** Fetches the car's Blender model; must be done before its CarMesh is built. */
-export function loadCarModel(model: CarModel): Promise<void> {
-  if (MODELS[model.body]) return Promise.resolve();
-  return (loading[model.body] ??= MODEL_LOADERS[model.body]().then(
-    (data) => void (MODELS[model.body] = data),
-    (e: unknown) => {
-      delete loading[model.body]; // The next attempt fetches again, e.g. after a network error.
-      throw e;
-    },
-  ));
+/** Fetches the car's Blender model and its rim; must be done before its CarMesh is built. */
+export async function loadCarModel(model: CarModel): Promise<void> {
+  await Promise.all([MODELS.load(model.body), RIMS.load(rimOf(model))]);
 }
 
 const PALETTE: Record<string, THREE.Color> = {
@@ -673,14 +707,14 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
 
 /**
  * The parts of a Blender model. 'body' and 'body_…' (doors, bumpers, bonnet, boot lid) are panels that dent
- * separately and carry the decals, 'wheel' is the whole wheel (outside towards +x), 'disc' a brake disc of its own
- * that spins with it and 'caliper' the brake caliper that stands still beside it (modelWheel), 'rim'
- * only the rim (fitted in a tyre built in code) and the rest are loose details that fall
+ * separately and carry the decals, 'tyre' is the wheel without its rim (outside towards +x), 'disc' a brake disc of its own
+ * that spins with it and 'caliper' the brake caliper that stands still beside it (modelWheel) and the rest are loose details that fall
  * off. The auxiliary light pod ('pod…') only if `pod`, the bought wing ('roofwing') only if `wing`. A part named '<part>@<trim>' is only on the cars whose body
  * says that `trim`, where it takes the place of the plain '<part>' if the model has one. A part named '<part>+<id>'
- * is only on a car with that career part among `fitted`, where it takes the plain part's place too (worn()).
+ * is only on a car with that career part among `fitted`, where it takes the plain part's place too (worn()). The rim is a
+ * model of its own, `rimData`, seated with its lip where the car's own rim has it, or `rimOut` m further out.
  */
-function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, cracks: GlassCracks, rims?: THREE.Color) {
+function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, cracks: GlassCracks, rims?: THREE.Color) {
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
   const side = abs(p.x).greaterThan(0.7).and(p.y.lessThan(b.belt));
@@ -715,10 +749,9 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
   // shell (a model without a floor or panel insides).
   panelMaterial.shadowSide = THREE.DoubleSide;
   const panels: DeformablePart[] = [];
-  let rim: THREE.Mesh | undefined;
   const details = new THREE.Group();
   const bending: DeformablePart[] = [];
-  let wheel: THREE.Mesh | null = null;
+  let wheel: THREE.Mesh | undefined;
   let caliper: THREE.Mesh | undefined;
   let disc: THREE.Mesh | undefined;
   const own = new Set(data.parts.filter((part) => b.trim && part.name.endsWith('@' + b.trim)).map((part) => part.name.split('@')[0]));
@@ -731,14 +764,6 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
     if (name.startsWith('pod') && !pod) continue;
     if (name === 'roofwing' && !wing) continue;
     const g = partGeometry(part);
-    if (name === 'rim') {
-      // Flat faces: the rim's sharp edges shouldn't be rounded off by smooth normals.
-      const flat = g.toNonIndexed();
-      flat.computeVertexNormals();
-      rim = new THREE.Mesh(flat, modelMaterial(data, paint, dirt, tailGlow, undefined, rims && [rimFace(data, g), rims]));
-      rim.castShadow = true;
-      continue;
-    }
     if (name === 'body' || name.startsWith('body_')) {
       // Decals and dents are computed in car coordinates, so the panels have their origin at the car's.
       if (part.at.some((c) => c !== 0)) throw new Error(`${part.name}: the panel's origin must be at the car's origin`);
@@ -775,15 +800,16 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
       disc = new THREE.Mesh(g, material);
       continue;
     }
-    if (name === 'wheel') {
-      const rimMaterial = modelMaterial(data, paint, dirt, tailGlow, undefined, rims && [rimFace(data, g), rims]);
-      // In from the rim's lip to the hub, with a finer edge than on the body; the tyre, with its black cuts, stays clean.
-      const inward = p.yz.length().div(rimRadius(data, g)).oneMinus();
-      const tyre = abs(attribute('mat', 'float').sub(data.materials.indexOf('rubber'))).lessThan(0.5).or(inward.lessThan(-0.01));
-      const clean = rimMaterial.colorNode as THREE.Node<'color'>;
-      rimMaterial.colorNode = select(tyre, clean, color(mix(clean, dirt.color, soil(p.mul(4), inward, dirt))));
-      wheel = new THREE.Mesh(g, rimMaterial);
-      wheel.castShadow = true;
+    if (name === 'tyre') {
+      const [lip, edge] = part.lip!;
+      const [rimPart] = rimData.parts;
+      const [rimLip, rimEdge] = rimPart!.lip!;
+      const rimShape = partGeometry(rimPart!);
+      wheel = wheelPiece(data, g, lip, dirt, modelMaterial(data, paint, dirt, tailGlow));
+      const rim = wheelPiece(rimData, rimShape, rimLip, dirt, modelMaterial(rimData, paint, dirt, tailGlow, undefined, rims && [rimFace(rimData, rimShape), rims]));
+      rim.scale.set(1, lip / rimLip, lip / rimLip);
+      rim.position.x = edge - rimEdge + rimOut;
+      wheel.add(rim);
       continue;
     }
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
@@ -796,8 +822,20 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
   }
   if (!panels.length) throw new Error('The car model has no body');
   bottom.value = Math.min(...panels.map((panel) => (panel.mesh.geometry.computeBoundingBox(), panel.mesh.geometry.boundingBox!.min.y)));
-  if (!wheel && !rim) throw new Error('The car model has neither a wheel nor a rim');
-  return { panels, details, bending, wheel, rim, caliper, disc };
+  if (!wheel) throw new Error('The car model has no tyre');
+  return { panels, details, bending, wheel, caliper, disc };
+}
+
+/** The tyre or the rim, with dirt in from the rim's lip (its radius, m) to the hub, a finer edge than on the body; the tyre, with its black cuts, stays clean. */
+function wheelPiece(data: ModelData, g: THREE.BufferGeometry, lip: number, dirt: Dirt, material: GlazedMaterial): THREE.Mesh {
+  const p = attribute('rest', 'vec3');
+  const inward = p.yz.length().div(lip).oneMinus();
+  const tyre = abs(attribute('mat', 'float').sub(data.materials.indexOf('rubber'))).lessThan(0.5).or(inward.lessThan(-0.01));
+  const clean = material.colorNode as THREE.Node<'color'>;
+  material.colorNode = select(tyre, clean, color(mix(clean, dirt.color, soil(p.mul(4), inward, dirt))));
+  const mesh = new THREE.Mesh(g, material);
+  mesh.castShadow = true;
+  return mesh;
 }
 
 /** Dirt thrown up from the road: how far it has reached (0–1 of the way from the sills to the belt line, or from a rim's lip to its hub), its colour and how dark its spots are (0–1, DIRT). */
@@ -849,83 +887,22 @@ function spatter(p: THREE.Node<'vec3'>, b: BodyShape, wheelZ: Range, dirt: Dirt)
   return [spots(10, 11, 0.2, 0.4, -0.3).mul(0.85), spots(26, 23, 0.02, 0.45, -0.4)];
 }
 
-/** How far out from the hub the rim reaches: the outermost vertex of its face (a tyre has other colours than rubber, in its cuts). */
-function rimRadius(data: ModelData, g: THREE.BufferGeometry): number {
-  const { position, mat } = g.attributes as Record<string, THREE.BufferAttribute>;
-  const face = data.materials.indexOf(rimFace(data, g));
-  let r = 0;
-  for (let i = 0; i < position!.count; i++) if (mat!.getX(i) === face) r = Math.max(r, Math.hypot(position!.getY(i), position!.getZ(i)));
-  return r;
-}
-
-/** The rim's face: the wheel's commonest material besides the tyre's rubber and black cuts (white, chrome or gold in the models). */
+/** The rim's face: its commonest material (white, chrome or gold in the models). */
 function rimFace(data: ModelData, g: THREE.BufferGeometry): string {
   const count = new Map<number, number>();
   for (const m of g.getAttribute('mat').array) count.set(m, (count.get(m) ?? 0) + 1);
-  for (const tyre of ['rubber', 'black']) count.delete(data.materials.indexOf(tyre));
   return data.materials[[...count].sort((a, b) => b[1] - a[1])[0]![0]]!;
 }
 
-/** A slotted white rally rim, drawn once: a ring of small holes at the lip, radial slots and a hub with four nuts. */
-let rimTexture: THREE.CanvasTexture | undefined;
-function slottedRim(): THREE.CanvasTexture {
-  if (rimTexture) return rimTexture;
-  const S = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = S;
-  const g = canvas.getContext('2d')!;
-  g.translate(S / 2, S / 2);
-  const R = S / 2;
-  const ring = (r: number, fill: string) => {
-    g.beginPath();
-    g.arc(0, 0, r * R, 0, 2 * Math.PI);
-    g.fillStyle = fill;
-    g.fill();
-  };
-  // A hole between radii r0..r1 that is w0..w1 wide (in radians) at each end, at angle a.
-  const hole = (a: number, r0: number, r1: number, w0: number, w1: number) => {
-    g.beginPath();
-    g.arc(0, 0, r1 * R, a - w1 / 2, a + w1 / 2);
-    g.arc(0, 0, r0 * R, a + w0 / 2, a - w0 / 2, true);
-    g.fill();
-  };
-  ring(1, '#cfcfcb'); // the lip
-  ring(0.94, '#f2f2ee');
-  g.fillStyle = '#2b2b2b';
-  const n = 20;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * 2 * Math.PI;
-    hole(a + Math.PI / n, 0.8, 0.9, 0.17, 0.2);
-    hole(a, 0.38, 0.76, 0.06, 0.12);
-  }
-  ring(0.3, '#e2e2de');
-  g.fillStyle = '#555';
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * 2 * Math.PI;
-    g.beginPath();
-    g.arc(Math.cos(a) * 0.18 * R, Math.sin(a) * 0.18 * R, 0.045 * R, 0, 2 * Math.PI);
-    g.fill();
-  }
-  ring(0.09, '#9a9a96');
-  rimTexture = new THREE.CanvasTexture(canvas);
-  rimTexture.colorSpace = THREE.SRGBColorSpace;
-  return rimTexture;
-}
-
 /**
- * A wheel from the model's wheel; mirrored on the right side, so the rim's outside faces outward. The wheel is the
+ * A wheel from the model's tyre with the rim in it; mirrored on the right side, so the rim's outside faces outward. The wheel is the
  * group's first child, which is what spins, and a model's 'disc' with it. A model's 'caliper' is its brake caliper at
  * a front wheel: it steers with the wheel and stands still as it spins, behind the front axle and, turned round,
  * ahead of the rear one.
  */
-function modelWheel(wheel: THREE.Mesh, left: boolean, discRim: BodyShape['discRim'], caliper?: THREE.Mesh, front = true, disc?: THREE.Mesh): THREE.Group {
+function modelWheel(wheel: THREE.Mesh, left: boolean, caliper?: THREE.Mesh, front = true, disc?: THREE.Mesh): THREE.Group {
   const g = new THREE.Group();
   const m = wheel.clone();
-  if (discRim) {
-    const face = new THREE.Mesh(new THREE.CircleGeometry(discRim.r, 40).rotateY(Math.PI / 2), new THREE.MeshToonMaterial({ map: slottedRim() }));
-    face.position.x = discRim.x + 0.002;
-    m.add(face);
-  }
   if (disc) m.add(disc.clone());
   m.scale.x = left ? 1 : -1;
   g.add(m);
@@ -1152,23 +1129,6 @@ function buildUnderbody(b: BodyShape, wheels: WheelDef[], frontShare: number, ex
   return g;
 }
 
-/** A hollow tyre around a modelled rim (inner radius 0.205 m), so the recessed spokes show. */
-function buildModelWheel(radius: number, rim: THREE.Mesh): THREE.Group {
-  const inner = 0.205;
-  const profile = [
-    [inner, -0.105], [0.25, -0.11], [radius - 0.02, -0.108], [radius, -0.09],
-    [radius, 0.09], [radius - 0.02, 0.108], [0.25, 0.11], [inner, 0.105], [inner, -0.105],
-  ].map(([r, x]) => new THREE.Vector2(r, x));
-  const tyre = new THREE.Mesh(
-    new THREE.LatheGeometry(profile, 28).rotateZ(Math.PI / 2),
-    new THREE.MeshToonMaterial({ color: 0x242424, side: THREE.DoubleSide }),
-  );
-  tyre.castShadow = true;
-  const g = new THREE.Group();
-  g.add(new THREE.Group().add(tyre, rim.clone())); // the first child is what spins
-  return g;
-}
-
 /** A black bar with four round lamps across the front of the roof. */
 function buildLightBar(b: BodyShape, glow: FloatUniform) {
   const g = new THREE.Group();
@@ -1283,11 +1243,12 @@ export class CarMesh {
     this.hits = zoneHits(b);
     const wheels = car.params.wheels;
     const wheelZ: Range = [wheels.find((w) => w.front)!.mount[2], wheels.find((w) => !w.front)!.mount[2]];
-    const data = MODELS[model.body];
-    if (!data) throw new Error(`Car model ${model.body} is not fetched (loadCarModel)`);
+    const data = MODELS.ready[model.body];
+    const rimData = RIMS.ready[rimOf(model)];
+    if (!data || !rimData) throw new Error(`Car model ${model.body} is not fetched (loadCarModel)`);
     const decals = (this.decals = decalTexture(b, wheelZ, c, startNumber(car.params.name), model.sponsors?.() ?? [], model.livery?.()));
     const tier = tierOf(car.params.name);
-    const built = buildModel(data, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims));
+    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims));
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
@@ -1394,9 +1355,7 @@ export class CarMesh {
     });
     if (car.params.lightBar) this.group.add((this.lightBar = buildLightBar(b, this.barGlow)));
     for (let i = 0; i < 4; i++) {
-      const w = built.wheel
-        ? modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, b.discRim, built.caliper, car.params.wheels[i]!.front, built.disc)
-        : buildModelWheel(car.params.wheelRadius, built.rim!);
+      const w = modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, built.caliper, car.params.wheels[i]!.front, built.disc);
       // In the same light as the body, or they look sunlit on a car that stands in the trees' shade.
       w.traverse((o) => (o.receiveShadow = true));
       this.wheels.push(w);

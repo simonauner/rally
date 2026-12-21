@@ -355,7 +355,7 @@ Every car is modelled in Blender (Kvarn 240 GL and Turbo share a model); `src/re
 dimensions for the decals, the dents and the tail lights. `blender/<car>/<car>.blend` is the source (e.g. `blender/brenner5t/brenner5t.blend`): edit it in Blender and transfer it to the game with
 
 ```sh
-blender -b blender/brenner5t/brenner5t.blend -P blender/export.py -- ao   # writes src/render/models/brenner5t.ts
+blender -b blender/brenner5t/brenner5t.blend -P blender/export.py -- ao   # writes src/render/models/brenner5t.ts and rims/brenner5t.ts
 blender -b blender/brenner5t/brenner5t.blend -P blender/render.py -- /tmp/brenner   # the whole car and close-ups of the parts
 ```
 
@@ -364,8 +364,10 @@ X = x, Y = −z, Z = y, so the car points towards −Y. The objects in the *Expo
 `body` and `body_…` (a car's doors, bumpers, bonnet and tailgate) are panels that dent separately, get their own
 outline (so their seams show as lines) and have their origin at the car's; `blender/bonnet_panel.py` cuts the bonnet out
 of a finished model; the others are loose details that fall off (`flap…` = mud flaps, `pod…` = auxiliary lights, only
-class 2). A part named `wheel` is a whole wheel with the outside towards +x, mirrored on the right side; a part
-named `rim` is only the rim and is fitted into a hollow tyre. The colour is chosen per face by the material's name
+class 2). The object `wheel` is a whole wheel with the outside towards +x, mirrored on the right side. The export
+splits it: the rim goes to a file of its own (`src/render/models/rims/`), the rest stays with the car as the part `tyre`. So any car
+can wear any car's rims (`CarModel.rim`), drawn in its own rims' size and seated by where the rubber takes over from the rim (`lip`);
+`crash.html?webgl&car=Sora&rim=Kaze` shows them. The colour is chosen per face by the material's name
 (`paint`, `shade`, `glass`, `black`, `dark`, `chrome`, `lamp`, `amber`, `tail`, `reverse`, `plate`, `white`,
 `gold`, `rubber`); `paint` and `shade` follow the car's paint. The
 *Reference* collection (wheels and ground) is not exported. `blender/<car>/build.py` builds a new .blend from

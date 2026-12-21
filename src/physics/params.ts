@@ -1213,6 +1213,8 @@ export interface CarModel {
   blurb: Record<Lang, string>;
   /** Paint colour. */
   paint: number;
+  /** The car whose rims it wears, drawn in its own rims' size; absent = its own. */
+  rim?: CarModel['body'];
   /** The rims' colour (0xRRGGBB) in place of the model's own; absent = factory rims. */
   rims?: number;
   /** Decals from fitted parts, read when the car is built. Absent outside the career. */

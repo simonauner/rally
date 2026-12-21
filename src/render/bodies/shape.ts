@@ -74,8 +74,6 @@ export interface BodyShape {
   hoodScoopZ?: Range;
   /** The car's trim, for a model shared by several cars: it gets the model's parts named '<part>@<trim>', the others don't. */
   trim?: string;
-  /** The model's rim is a flat disc whose spokes were only in the texture: its outer face (x, m) and radius, where a slotted rim is drawn. */
-  discRim?: { x: number; r: number };
   /** The tailpipes are hidden in the rear bumper, so no exhaust pipe is drawn under the car. */
   hiddenExhaust?: boolean;
   /** How warm the headlamps' light is, from -1 (a cold white projector or xenon lamp) through 0 (halogen) to 1 (an old yellow tungsten bulb); without it 0. */

@@ -304,12 +304,12 @@ const OLD = { money: START_MONEY };
     vIds.join(', '),
   );
   // A model's part for a career part ('<part>+<id>') takes the plain part's place on a car that has it fitted.
-  const discs = ['wheel', 'disc', 'disc+drilled', 'disc+bigdiscs+drilled', 'caliper', 'caliper+calipers'];
+  const discs = ['tyre', 'disc', 'disc+drilled', 'disc+bigdiscs+drilled', 'caliper', 'caliper+calipers'];
   const wears = (fitted: string[]) => [...worn(discs, fitted)].join();
   check(
     'parts: a model wears the part made for its fitted career parts',
-    wears([]) === 'wheel,disc,caliper' && wears(['drilled']) === 'wheel,disc+drilled,caliper' && wears(['bigdiscs']) === 'wheel,disc,caliper' &&
-      wears(['drilled', 'bigdiscs', 'calipers']) === 'wheel,disc+bigdiscs+drilled,caliper+calipers' &&
+    wears([]) === 'tyre,disc,caliper' && wears(['drilled']) === 'tyre,disc+drilled,caliper' && wears(['bigdiscs']) === 'tyre,disc,caliper' &&
+      wears(['drilled', 'bigdiscs', 'calipers']) === 'tyre,disc+bigdiscs+drilled,caliper+calipers' &&
       applyUpgrades(CARS.find((m) => m.make().name === 'Sora 2.0 Turbo')!.make(), { calipers: 1 }).fitted?.join() === 'calipers' &&
       applyUpgrades(CARS.find((m) => m.make().name === 'Sora 2.0 Turbo')!.make(), {}).fitted === undefined,
     wears(['drilled', 'bigdiscs', 'calipers']),

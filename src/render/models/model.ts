@@ -8,6 +8,8 @@ interface ModelPart {
   name: string;
   /** The part's origin in car coordinates. */
   at: [number, number, number];
+  /** On a tyre and a rim: the lip of the rim (the car's own, for a tyre), its radius and how far out it reaches (x, m). */
+  lip?: [number, number];
   /** Base64: positions in mm (int16, relative to `at`), material index (uint8) and triangles (uint16). */
   pos: string;
   mat: string;
