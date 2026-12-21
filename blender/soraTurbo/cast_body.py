@@ -23,10 +23,11 @@ follow the model; the wheels' size and track follow the car it is modelled on (s
 
 Beside it lies <source>-bumper.blend, the front bumper's own model as it came (see front_bumper()).
 
-In parts/, next to this script, lie the front bumper and the bonnet as they were worked over from this recipe's own:
-a rounder bar under the headlamps, a level lip with its line, painted edges in the brake ducts, and a bonnet that runs
-in one piece down to the lamps and the grille. They take the places of the recipe's own at the end. To change one,
-work on that file; what is changed here in those two panels does not show.
+In parts/, next to this script, lie the front bumper, the bonnet and the wing as they were worked over from this
+recipe's own: a rounder bar under the headlamps, a level lip with its line, painted edges in the brake ducts, a bonnet
+that runs in one piece down to the lamps and the grille, and a wing whose low spoiler has one unbroken front edge and
+the high brake lamp sunk into its rear. They take the places of the recipe's own at the end. To change one, work on
+that file; what is changed here in those three parts does not show.
 
 <out.blend> gets the panels in the collection 'Export' and the source's bare surface in 'Reference'; keep it out of
 the repository while the source is in it. With a sheets folder, a map of what each of the larger panels' surfaces
@@ -637,8 +638,10 @@ made += panel(source, seams, 'body_quarter', 'glass', 'side', ['quarter_glass'],
 # wing, and 2 cm in under it: the source's spoiler is a piece of its own that lies on the lid, with a rounded nose,
 # and is cast with the wing (further down, with the lid's top under it). (Cast as one with the lid, the step came
 # out as lumps: it was no line of the mesh; and with the lid ending on the step's own line, it climbed the nose.)
+# It ends there with a bare edge, which the lid's top under the spoiler goes on from: the worked-over wing's nose lies
+# further back than this one, and leaves that line in sight.
 made += panel(deck, seams, 'body_bootlid', 'paint', 'top',
-              ['~-rscreen_low', 'boot_side', 'slab_under', [(0.0, -1.98), (0.0, -1.775)]], mirror=True, without=['slab'],
+              ['~-rscreen_low', 'boot_side', ('slab_under', 0.0, 0.0), [(0.0, -1.98), (0.0, -1.775)]], mirror=True, without=['slab'],
               limit=150)
 # Its rear face, seen from behind, in the same part: from under the lip's overhang down between the tail lamps
 # to the bumper, with a notch for each lamp.
@@ -1155,13 +1158,22 @@ def draped(points, at, aim, reach):
 cover = (draped(cover[0], COVER_AT, COVER_AIM, 0.1), cover[1])
 put('body_bumper_front', None, *cover)
 put('body_bumper_front', None, cover[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in cover[1].items()})
-# The boot lid's top under the spoiler, which shows when the wing has come off: straight from where the lid ends
-# under the spoiler's nose back to where its rear face starts under the lip.
-front, back = (seams[n][np.argsort(seams[n][:, 0])] for n in ('slab_under', 'lid_fold'))
-across = np.linspace(-0.618, 0.618, 17)
-lid = np.array([[np.interp(abs(x), line[:, 0], line[:, i]) if i else x for i in range(3)]
-                for x in across for line in (front, back)])
-put('body_bootlid', 'paint', lid, solid(lid, [(2 * k, 2 * k + 2, 2 * k + 3, 2 * k + 1) for k in range(16)],
+# The boot lid's top under the spoiler, which shows in front of the worked-over wing's nose and when the wing has come
+# off: straight from the points the lid ends on under the spoiler's nose back to where its rear face starts under the lip.
+lid = np.array([v.co for v in bpy.data.objects['body_bootlid'].data.vertices])
+line = seams['slab_under'][np.argsort(seams['slab_under'][:, 0])]
+line = line[line[:, 0] >= 0]
+a, b, p = line[:-1, None, :2], line[1:, None, :2], np.column_stack([np.abs(lid[:, 0]), lid[:, 1]])
+along = np.clip(((p - a) * (b - a)).sum(axis=2) / ((b - a) ** 2).sum(axis=2), 0, 1)[..., None]
+near = np.linalg.norm(a + along * (b - a) - p, axis=2).min(axis=0) < 0.001
+front = lid[near & (np.abs(lid[:, 2] - np.interp(p[:, 0], line[:, 0], line[:, 2])) < 0.003)]
+front = front[np.argsort(front[:, 0])]
+front = front[np.append(True, np.diff(front[:, 0]) > 1e-4)]
+print(f'the lid under the spoiler: from {len(front)} points, x {front[0, 0]:.3f} to {front[-1, 0]:.3f}')
+back = seams['lid_fold'][np.argsort(seams['lid_fold'][:, 0])]
+back = np.column_stack([front[:, 0], *(np.interp(np.abs(front[:, 0]), back[:, 0], back[:, i]) for i in (1, 2))])
+lid = np.stack([front, back], axis=1).reshape(-1, 3)
+put('body_bootlid', 'paint', lid, solid(lid, [(2 * k, 2 * k + 2, 2 * k + 3, 2 * k + 1) for k in range(len(front) - 1)],
                                         lid.mean(axis=0) - (0, 0, 1)))
 hoop = [hoop[0] - [0, 0.07, 0]] + hoop
 hoop += [ring(CORNER, (-np.sin(a), np.cos(a), 0), *FAR, 24) for a in np.radians([0, 15, 30, 45, 60, 75, 90])]
@@ -1542,6 +1554,10 @@ for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
         copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, -1 if part is caliper and z < 0 else 1, 1)
         collection('Show').objects.link(copy)
 delivered(PARTS)
+# The wing brings the cast's saved normals along, which are up to 92 degrees wrong where it was changed (a pale band
+# round the brake lamp in the game). It shares no seam for them to carry the shading over, so its own shape gives them.
+wing = bpy.data.objects['wing'].data
+wing.attributes.remove(wing.attributes['shade'])
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
