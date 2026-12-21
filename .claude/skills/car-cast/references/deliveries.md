@@ -45,6 +45,13 @@ not a part for the game. Ask for the light part built from it, with its triangle
 the triangles and its crease was less even. A part without a fold along its edges lets one see in through the gaps:
 `closed()` in `blender/cast_part.py` folds them in to the panels beside it.
 
+## Ragged reflections
+
+Hold the sky's reflection along the part in the game against the old part's. A light part built anew carries no normals
+('shade') and is shaded by its few triangles, which shows as a ragged edge in the reflection (the Sora's sides).
+`blender/cast_shade.py` gives it the car's own evened ones, and the dense surface's where a crease is new; without a dense
+surface there is nothing to take the crease from, so ask for it. It also makes the right side's parts from the left's.
+
 ## Asking for one
 
 When the user wants something to send to the other tool, fill this in and give it to them ready to paste, in the
