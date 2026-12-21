@@ -23,15 +23,19 @@ follow the model; the wheels' size and track follow the car it is modelled on (s
 
 Beside it lies <source>-bumper.blend, the front bumper's own model as it came (see front_bumper()).
 
-In parts/, next to this script, lie five parts as they were worked over from this recipe's own. They take the places of
-the recipe's own at the end. To change one, work on that file; what is changed here in those five parts does not show.
+In parts/, next to this script, lie the parts that were worked over from this recipe's own. They take the places of
+the recipe's own at the end. To change one, work on that file; what is changed here in those parts does not show.
 
 - the front bumper: a rounder bar under the headlamps, a level lip with its line, painted edges in the brake ducts;
 - the bonnet, which runs in one piece down to the lamps and the grille;
 - the wing, whose low spoiler has one unbroken front edge and the high brake lamp sunk into its rear;
 - the rear bumper: a crease round it, a deeper recess for the number plate and a cut-out over the tail pipe;
 - the boot lid: a smooth rear face with a faint crease between the lamps. Its top is this recipe's own, copied from the
-  built car, as the one delivered was from before the wing's nose moved.
+  built car, as the one delivered was from before the wing's nose moved;
+- the sides (front wings, doors, rear quarters): calmer surfaces and a crease from the front wheel to the rear one. Only
+  the left side was worked over; the right is its mirror image, and both got their normals, with
+  blender -b soraTurbo.blend -P blender/cast_shade.py -- <delivered> <dense> parts -0.01 0.08
+  on the car as it was before them.
 
 <out.blend> gets the panels in the collection 'Export' and the source's bare surface in 'Reference'; keep it out of
 the repository while the source is in it. With a sheets folder, a map of what each of the larger panels' surfaces
