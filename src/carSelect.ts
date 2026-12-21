@@ -203,6 +203,8 @@ const PICKER_YAW = 0.45;
 const PICKER_NEAR = 1.05;
 const PICKER_PITCH = 0.12;
 const NO_TURN = new THREE.Quaternion();
+/** The height in a room that the camera takes as the car's middle (m), about where the cars' own is (0.46–0.58). */
+const ROOM_CENTER_Y = 0.5;
 const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(-1.0, 0.9, 0.4), fov: 36 };
 
 /**
@@ -319,7 +321,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   resize();
   addEventListener('resize', resize);
 
-  let center = new THREE.Vector3();
+  // The same in a room before the car has loaded, for every car and on jack stands, so the camera stays put.
+  let center = new THREE.Vector3(0, ROOM_CENTER_Y, 0);
   const mirrorAt = new THREE.Vector3();
   let car: Car | null = null;
   let mesh: CarMesh | null = null;
@@ -470,6 +473,7 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     placeStands();
     mending = damage ?? null;
     center = car.pos.clone();
+    if (room) center.y = ROOM_CENTER_Y;
     turntable.position.set(center.x, -0.05, center.z);
     if (room) {
       room.group.position.set(center.x, 0, center.z);
@@ -627,17 +631,15 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       resize();
     }
     if (posed) {
-      // Before the car has loaded the empty room is seen from the same place, so the camera does not jump when it arrives.
-      const quat = car?.quat ?? NO_TURN;
-      const pos = car?.pos ?? center;
+      const quat = (!room && car?.quat) || NO_TURN;
       if (picker) {
         // Orbits the car's middle at a fixed distance, from its front left to begin with (car coordinates).
         const a = PICKER_YAW + poseYaw;
         const p = PICKER_PITCH + posePitch;
-        poseLook.copy(PICKER_AIM).applyQuaternion(quat).add(pos);
+        poseLook.copy(PICKER_AIM).applyQuaternion(quat).add(center);
         poseDir.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p)).applyQuaternion(quat);
       } else {
-        poseLook.copy(POSE.look).applyQuaternion(quat).add(pos);
+        poseLook.copy(POSE.look).applyQuaternion(quat).add(center);
         poseDir.copy(POSE.from).sub(POSE.look).applyQuaternion(quat).normalize();
       }
       camera.position.copy(poseLook).addScaledVector(poseDir, picker ? poseDistance * PICKER_NEAR : poseDistance);
