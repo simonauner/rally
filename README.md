@@ -173,7 +173,9 @@ and after the finish there are 240 m to stop in. Beyond the road edge the terrai
 the surrounding road, so there are no ledges on the inside of tight corners. Road data © OpenStreetMap
 contributors, ODbL 1.0; the derived data in `src/physics/real/` is shared under the same licence.
 Along the road stands what the map shows: fields with fences and bales, red farmhouses, lakes and
-ponds, power lines, bridges over streams and the crowd at Colin's Crest, which cheers as you pass (`src/physics/real/landmarks.ts`).
+ponds, power lines and bridges over streams (`src/physics/real/landmarks.ts`). Spectators stand behind tape at Colin's
+Crest, at starts and finishes and on the inside of the approach to some corners, wherever a driver can see them past the
+trees, and cheer as you pass (`src/physics/crowdSpots.ts`, `src/render/crowd.ts`). They are graphics only.
 A stream under a bridge runs where the map has it, also along the road, at the water's level in the laser scan
 (`Stage.courses`); without that data (own stages, made-up ground) it runs straight off to both sides.
 The forest is as dense and as tall as the laser-scanned crown cover and tree height in Skogliga grunddata

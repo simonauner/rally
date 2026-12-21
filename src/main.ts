@@ -26,6 +26,7 @@ import { Barriers } from './physics/barriers';
 import { BRAKE_AMBIENT, Car, KEY_SPIN_LIMIT, LOOSE_CASTER } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
 import { loadGround } from './physics/loadGround';
+import { crowdNear, crowdSpots } from './physics/crowdSpots';
 import { FULL_STAGES, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
 import { pickStage, showStagePage, stagePreviewHtml, stageTitle, unlockedStageCount, WREATH } from './stageMenu';
 import { showToast } from './toast';
@@ -525,9 +526,9 @@ async function main() {
   }
   const stageGroup = built.value;
   // Only a stage with a crowd fetches the spectators.
-  const crests = stage.landmarks.filter((lm) => lm.kind === 'crest');
-  const crowd = crests.length ? await import('./render/crowd') : null;
-  for (const lm of crests) stageGroup.add(crowd!.buildCrowd(stage, lm.from));
+  const spots = crowdSpots(stage);
+  const crowd = spots.length ? await import('./render/crowd') : null;
+  if (crowd) stageGroup.add(crowd.buildCrowds(stage, spots));
   scene.add(stageGroup);
   const cullTiles = tileCuller(stageGroup);
   const stones = new RoadStones(stage);
@@ -1399,9 +1400,9 @@ async function main() {
     canopy.value += ((+stage.wooded(along, 1, 6) + +stage.wooded(along, -1, 6)) / 2 - canopy.value) * Math.min(1, frameDt * 2);
     stones.update(along);
     leaves.update(along, car);
-    const cheering = stage.crowdAt(along);
-    sound.crowd(cheering);
-    if (crowd) crowd.cheer.value = cheering;
+    const { near, loud } = crowdNear(spots, along);
+    sound.crowd(loud);
+    if (crowd) crowd.cheer.value = near;
     race?.update(car, along);
     if (holdLeft && !finished) {
       // After the party's own banner, which shares the element.

@@ -18,6 +18,8 @@ import { SURFACES, TYRE_SURFACES, type SurfaceId, type TyreType } from '../src/p
 import { recordValid } from '../src/records';
 import { Lake, naturalShore } from '../src/physics/ground';
 import { loadGround } from '../src/physics/loadGround';
+import { crowdNear, crowdSpots } from '../src/physics/crowdSpots';
+import { TEST_TRACK } from '../src/physics/stage';
 import { DT, idle, makeCar, run } from './sim';
 
 /** Takes the trees off a stage, for a test of something else at the road's edge; posts and rails stay. */
@@ -1324,13 +1326,24 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('records: stage version', wrong.length === 0, wrong.length ? `wrong for ${wrong.map(([v]) => v).join(', ')}` : `${cases.length} cases`);
 }
 
-// The crowd at the crest cheers loudest in the middle of it and is silent far away, and on stages without one.
+// The crowds: one at the crest, which cheers loudest in the middle of it; the others off the road, apart from each other and none on a loop.
 {
   const byName = (n: string) => new Stage(STAGES.find((d) => d.name === n)!);
-  const [crest, plain] = [byName('Stor-Jangen'), byName('Grinsbol')];
+  const [crest, plain] = [byName('Stor-Jangen'), byName('Åsterud')];
   const at = crest.landmarks.find((lm) => lm.kind === 'crest')!.from - 15;
-  const levels = [crest.crowdAt(at), crest.crowdAt(at - 60), crest.crowdAt(at + 200), plain.crowdAt(at)];
-  check('crowd: cheers near the crest only', levels.join() === '1,0.5,0,0', levels.join(' · '));
+  const spots = crowdSpots(crest);
+  const levels = [at, at - 60, at + 200].map((s) => crowdNear(spots, s).loud);
+  check('crowd: cheers near the crest', levels.join() === '1,0.5,0', levels.join(' · '));
+  const others = crowdSpots(plain);
+  const kinds = others.map((o) => o.kind);
+  const apart = others.every((a) => others.every((b) => a === b || a.to < b.from || b.to < a.from));
+  const corners = others.filter((o) => o.kind === 'corner');
+  // The nearest corner ahead of a corner crowd turns towards it: they stand on the inside.
+  const notes = generateNotes(plain, START_S, plain.finish).filter((n) => n.kind === 'corner');
+  const inside = corners.every((o) => notes.find((n) => n.s > o.to)!.dir === o.sides[0]);
+  check('crowd: at the start, the finish and inside corners', kinds.includes('start') && kinds.includes('finish') && corners.length > 0 && inside && apart, kinds.join(', '));
+  const loop = crowdSpots(new Stage(TEST_TRACK));
+  check('crowd: none on the test track', loop.length === 0, `${loop.length}`);
 }
 
 // A corner that tightens is called by its entry grade, but keeps the tightest grade for when it is called; bridges are called.

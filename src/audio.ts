@@ -991,7 +991,7 @@ export class Sound {
     osc.stop(t + len + 0.01);
   }
 
-  /** The crowd at a crest cheers, level 0–1 by how near the car is (Stage.crowdAt). */
+  /** The crowds along the road cheer, level 0–1 by how near the car is (crowdNear). */
   crowd(level: number) {
     const ctx = this.ctx;
     if (!ctx || (!this.cheerGain && level <= 0)) return;

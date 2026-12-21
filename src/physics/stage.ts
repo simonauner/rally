@@ -1211,15 +1211,9 @@ export class Stage extends World {
       if (lm.kind === 'power' && ds < 16) return false; // the power line corridor
       if (lm.kind === 'bridge' && ds < 10) return false;
       if (lm.kind === 'railway' && ds < 14) return false; // the cutting and the track's corridor
-      if (lm.kind === 'crest' && ds < 50 && edge < 18) return false; // room for the spectators
+      if (lm.kind === 'crest' && ds < 50 && edge < 18) return false; // room for the spectators (crowdSpots.ts)
     }
     return true;
-  }
-
-  /** How loud the crowd at a crest is from s m along the road, 0–1: loudest in the middle of it, silent 120 m away. */
-  crowdAt(s: number): number {
-    // The crowd stands from 45 m before the crest to 15 m past it (render/landmarks.ts).
-    return this.landmarks.reduce((m, lm) => (lm.kind === 'crest' ? Math.max(m, 1 - Math.abs(s - (lm.from - 15)) / 120) : m), 0);
   }
 
   /** Point `off` m to the left (negative = right) of the road at s. */
