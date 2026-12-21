@@ -52,7 +52,9 @@ them. `<out.blend>` keeps the source for the check and the review pictures and s
 
 `-- ao` bakes ambient occlusion into the model (one byte per point: gaps between panels, lamp openings, arches
 go dark, which the screen-space occlusion is too coarse for). Every car's model has it: export without it and the
-car loses its occlusion and the diff shows the `occ` fields gone.
+car loses its occlusion and the diff shows the `occ` fields gone. A part that stands deep under a clear lens comes
+out in dark blotches (a chrome housing set back in its frame, on the Henry III): its recipe sets the object's
+`occlusion_floor` to how dark it may get at most, 1.0 for none at all.
 
 After any change to the recipe, build with `--game` and export, and commit recipe, .blend and .ts together: the
 three must always be one build. Before committing, confirm it: a fresh build's export should be the file you

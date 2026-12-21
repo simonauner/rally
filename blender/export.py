@@ -11,7 +11,8 @@ names are the colours in src/render/models/model.ts.
 With `-- ao` after the script, every point also gets a byte of baked ambient occlusion (bake_occlusion), which
 the game multiplies into the colour: it darkens what the screen-space occlusion is too coarse for, the gaps
 between panels, the inside of a lamp's opening, the arches. Every car's model is exported with it; a model
-without it simply has none.
+without it simply has none. An object with the property 'occlusion_floor' (0-1, set by its recipe) is darkened no
+further than that: what stands deep under a clear lens, which the light comes in through.
 
 Blender's axes become the car's: x = X, y = Z, z = -Y (the car points towards -Y). Positions are stored in
 millimetres. A cast panel's points also get the normal of its surface (blender/cast.py), which the game shades
@@ -99,6 +100,8 @@ def bake_occlusion(obj, depsgraph, tree, rays):
                 broad[v] = True
             if name in LAMPS:
                 floor[v] = 0.6
+    if obj.get('occlusion_floor') is not None:
+        floor = [max(least or 0.0, obj['occlusion_floor']) for least in floor]
     shade = mesh.attributes.get('shade')
     normals = []
     for v in range(n):
