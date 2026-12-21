@@ -21,7 +21,7 @@ it). The scale makes the wheelbase the original's, 2.468 m, between the middles 
 shorter than the original, as the source has it. The ground is at y = -0.44.
 
 Beside <source.blend> lie the three models of details, as they came: <source>-wheel.blend, <source>-wing.blend and
-<source>-bumper.blend.
+<source>-bumper.blend. The headlamps are delivered finished, in parts/ (delivered() in blender/cast_part.py).
 """
 
 import os
@@ -37,6 +37,7 @@ from cast import (Source, box, built, chained, collection, crossing, joined, lai
                   reference, rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, inside, load  # noqa: E402,F401
 import cast_lamp  # noqa: E402,F401
+from cast_part import delivered  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 GAME = '--game' in args
@@ -1307,6 +1308,7 @@ for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
         copy = bpy.data.objects.new(part.name + '_ref', part.data)
         copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, -1 if part is caliper and z < 0 else 1, 1)
         collection('Show').objects.link(copy)
+delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
