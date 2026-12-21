@@ -530,13 +530,13 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
         // Strip lights, not the sky: a neutral fill, a soft key for the shadow, and the tubes' own light.
         hemi.color.setHex(0xe8eef5);
         hemi.groundColor.setHex(0xa8a8a4);
-        hemi.intensity = 1.0;
+        hemi.intensity = 0.6;
         sun.color.setHex(0xf4f8ff);
-        sun.intensity = 1.1;
+        sun.intensity = 0.7;
       }
       for (const lamp of roomLamps) {
         lamp.color.setHex(room?.lit ? 0xf0f6ff : 0xffe9c4);
-        lamp.intensity = room?.lit ? ROOM_LAMP : LIGHTS[l].headlights ? ROOM_LAMP : 0;
+        lamp.intensity = room?.lit ? ROOM_LAMP * 0.6 : LIGHTS[l].headlights ? ROOM_LAMP : 0;
       }
     }
     lamps();
