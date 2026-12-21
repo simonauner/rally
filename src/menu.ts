@@ -81,7 +81,7 @@ export interface MenuOptions<T> {
   itemsBelow?: boolean;
   /** A heading above both panels (HTML, side menus only), so the panels' own headings line up, e.g. the weekly challenge's name over its stage and rules. */
   heading?: string;
-  /** Small text in the bottom right corner of the screen, e.g. version. */
+  /** Small text under the choices, e.g. the version. */
   footer?: string;
   /** A panel fixed at the screen's left edge (HTML), e.g. the main menu's news. */
   left?: string;
@@ -310,7 +310,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const firstRow = opts.items.findIndex(inRow);
   const items = `<div class="items">${shelves ? shelfHead(opts.items[firstRow]!) : ''}${opts.items
     .map((it, i) => (!inRow(it, i) ? '' : (shelves && i !== firstRow && it.heading ? `</div></div>${shelfHead(it)}` : '') + row(it, i, !shelves)))
-    .join('')}${shelves ? '</div></div>' : ''}</div><div class="keyhint"></div>`;
+    .join('')}${shelves ? '</div></div>' : ''}</div><div class="keyhint"></div>${opts.footer ? `<div class="footer">${opts.footer}</div>` : ''}`;
   const asides = [opts.aside ?? []].flat().map((a, i, all) => `<div class="panel aside">${a}${opts.itemsInAside && i === all.length - 1 ? items : ''}</div>`).join('');
   const body = opts.body ? `<div class="body">${opts.body}</div>` : '';
   const panels = `${opts.heading ? `<div class="heading">${opts.heading}</div>` : ''}
@@ -331,7 +331,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     ? `<div class="hero-pics">${opts.heroImage ? `<i class="on" style="--img: url('${opts.heroImage}')"></i>` : ''}${opts.items.map((it, i) => (it.image ? `<i data-i="${i}"></i>` : '')).join('')}</div><div class="hero-detail"></div>`
     : '';
   el.innerHTML = `${hero}${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
-    ${opts.footer ? `<div class="corner">${opts.footer}</div>` : ''}${opts.left ?? ''}`;
+    ${opts.left ?? ''}`;
   // The page's name for a screen reader, read as the focus comes into it.
   el.ariaLabel = el.querySelector('h1')?.textContent ?? null;
   el.style.display = 'flex';

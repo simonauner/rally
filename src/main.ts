@@ -100,9 +100,6 @@ const CAMERA_KEY = 'rally.camera';
 const JOLT = { shift: 0.15, roll: 0.02, fade: 6 };
 /** The pan before the start: its length (s) and where it begins: the angle from straight behind the car (rad), the distance and the height (m). */
 const INTRO = { time: 3.5, angle: 2.6, radius: 9, height: 3.1 };
-/** Set at build time in vite.config.ts. */
-const VERSION = `version ${import.meta.env.VITE_COMMIT} · ${t('byggd', 'built')} ${new Date(import.meta.env.VITE_BUILT_AT).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}`;
-
 function readCamera() {
   try {
     return localStorage.getItem(CAMERA_KEY);
@@ -391,7 +388,6 @@ async function main() {
           { label: t('Konto', 'Account'), value: 'account' },
         ],
         initial: lastMain,
-        footer: VERSION,
         left: newsHtml(),
       });
       lastMain = choice;

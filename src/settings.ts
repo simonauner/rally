@@ -1,7 +1,7 @@
 /** The player's settings, saved in the browser, and their menu. */
 
 import { keyTip } from './keybinds';
-import { lang, languagePicked, saveLanguage, t } from './i18n';
+import { lang, languagePicked, locale, saveLanguage, t } from './i18n';
 import { backItem, onOff, showMenu, stepValue, type ShowMenu } from './menu';
 import { DIFFICULTY_PACE, type Difficulty } from './career/championship';
 import type { Light } from './physics/stage';
@@ -50,6 +50,9 @@ let touch: boolean | null = savedTouch === 'on' ? true : savedTouch === 'off' ? 
 let touchSteer: SteerMode = read(TOUCH_STEER_KEY) === 'tilt' ? 'tilt' : 'slider';
 const savedDifficulty = read(DIFFICULTY_KEY);
 let difficulty: Difficulty = savedDifficulty && savedDifficulty in DIFFICULTY_PACE ? (savedDifficulty as Difficulty) : 'easy';
+
+/** Set at build time in vite.config.ts. */
+const VERSION = `version ${import.meta.env.VITE_COMMIT} · ${t('byggd', 'built')} ${new Date(import.meta.env.VITE_BUILT_AT).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}`;
 
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
 export const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: t('lätt', 'easy'), medium: t('medel', 'medium'), hard: t('svår', 'hard') };
@@ -266,6 +269,7 @@ export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu)
         backItem('back'),
       ],
       cancel: 'back',
+      footer: mainMenu ? VERSION : undefined,
       // The highlight stays on the row you just changed.
       initial: c,
       onSelect: (v) => {
