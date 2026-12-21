@@ -382,7 +382,7 @@
       #menu .panel:has(.dealer-card) { touch-action: none; }
       /* The car picker's heading: title, wallet, then the name between the arrows. */
       /* Only as wide as the buttons: a drag beside them turns the car (carSelect.ts). */
-      #menu.side.hero .panel:has(:is(.car-cash, .car-title)) .items { flex-direction: column; align-items: flex-start; align-self: flex-start; overflow: visible; mask-image: none; }
+      #menu.side.hero .panel:has(:is(.car-cash, .car-title)) .items { flex-direction: column; gap: 6px; align-items: flex-start; align-self: flex-start; overflow: visible; mask-image: none; }
       #menu h1 .car-cash { display: block; margin: 4px 0 6px; }
       #menu.side.hero .panel > .body:has(.car-specs) { max-width: min(460px, calc(36 * var(--uvw))); align-self: flex-end; }
       /* The specs card is out of the column, so the buttons keep the panel's bottom and the card grows down to the screen's edge before it scrolls.
@@ -391,7 +391,7 @@
       /* A garage page about a car (carView, menu.ts): its choices stand in a column on the right, where the car's details were,
          so the car, posed as in the picker (carSelect.ts), stays where it was. The key hint keeps the bottom left. */
       #menu.carview .panel > :is(.items, .hero-info) { align-self: flex-end; width: min(460px, calc(36 * var(--uvw))); max-width: none; box-sizing: border-box; }
-      #menu.carview .panel > .items { order: 1; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 18px; padding: 0 12px 4px; margin-right: -12px; width: calc(min(460px, calc(36 * var(--uvw))) + 24px); overflow: hidden auto; mask-image: none; }
+      #menu.carview .panel > .items { order: 1; flex-direction: column; align-items: stretch; gap: 6px; margin-top: 18px; padding: 0 12px 4px; margin-right: -12px; width: calc(min(460px, calc(36 * var(--uvw))) + 24px); overflow: hidden auto; mask-image: none; }
       #menu.carview .panel > .hero-info { order: 2; }
       /* In a car view each choice says what it is about inside its own button. */
       #menu.carview .panel > .items > button.tab { flex-wrap: wrap; }
@@ -428,7 +428,7 @@
       @media (min-width: 900px) and (aspect-ratio > 4/3) {
         #menu.side.hero .panel:has(.dealer-card) { display: grid; grid-template-columns: 1fr calc(33 * var(--uvw)); grid-template-rows: auto auto 1fr auto; align-items: start; }
         #menu.side.hero .panel:has(.dealer-card) > .hero-info { display: none; }
-        #menu.side.hero .panel:has(.dealer-card) > .items { grid-area: 4 / 2; width: 100%; align-items: stretch; margin: 14px 0 24px; }
+        #menu.side.hero .panel:has(.dealer-card) > .items { grid-area: 4 / 2; box-sizing: border-box; width: 100%; align-items: stretch; margin: 14px 0 24px; padding-inline: 5px; } /* The slanted corners stay within the card above. */
         #menu.side.hero .panel:has(.dealer-card) > .items button { width: 100%; }
         #menu.side.hero .panel:has(.dealer-card) > .keyhint { grid-area: 4 / 1; align-self: end; }
         #menu.side.hero .panel:not(.aside) > .body:has(.dealer-card) { grid-area: 1 / 2 / 4; position: static; width: 100%; max-height: 100%; box-sizing: border-box; }
@@ -673,8 +673,8 @@
         #menu.side:has(.more)::before { flex: 1 0 0; }
         #menu.side .panels:has(.more) { justify-content: center; }
         #menu .panel:not(.open) .more { display: none; }
-        #menu .details { display: block; margin-top: 10px; padding: 8px 14px; background: var(--card); font-weight: 700; text-align: center; font-size: var(--fs-s); cursor: pointer; user-select: none; }
-        #menu .details::after { content: 'Visa detaljer'; }
+        #menu .details { display: block; margin-top: 10px; padding: 8px 14px; background: var(--card); font-weight: 700; text-align: center; font-size: var(--fs-s); cursor: pointer; user-select: none; transform: var(--skew); }
+        #menu .details::after { content: 'Visa detaljer'; display: inline-block; transform: var(--unskew); }
         #menu .panel.open .details::after { content: 'Dölj detaljer'; }
         html[lang='en'] #menu .details::after { content: 'Show details'; }
         html[lang='en'] #menu .panel.open .details::after { content: 'Hide details'; }
