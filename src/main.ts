@@ -525,7 +525,9 @@ async function main() {
   }
   const stageGroup = built.value;
   // Only a stage with a crowd fetches the spectators.
-  for (const lm of stage.landmarks) if (lm.kind === 'crest') stageGroup.add((await import('./render/crowd')).buildCrowd(stage, lm.from));
+  const crests = stage.landmarks.filter((lm) => lm.kind === 'crest');
+  const crowd = crests.length ? await import('./render/crowd') : null;
+  for (const lm of crests) stageGroup.add(crowd!.buildCrowd(stage, lm.from));
   scene.add(stageGroup);
   const cullTiles = tileCuller(stageGroup);
   const stones = new RoadStones(stage);
@@ -1397,7 +1399,9 @@ async function main() {
     canopy.value += ((+stage.wooded(along, 1, 6) + +stage.wooded(along, -1, 6)) / 2 - canopy.value) * Math.min(1, frameDt * 2);
     stones.update(along);
     leaves.update(along, car);
-    sound.crowd(stage.crowdAt(along));
+    const cheering = stage.crowdAt(along);
+    sound.crowd(cheering);
+    if (crowd) crowd.cheer.value = cheering;
     race?.update(car, along);
     if (holdLeft && !finished) {
       // After the party's own banner, which shares the element.
