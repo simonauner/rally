@@ -22,6 +22,8 @@ The note and the pictures are the other tool's own account: check the files them
    $B -b --disable-autoexec $CAR --python-exit-code 1 -P blender/cast_part_check.py -- <folder> <trial.blend>
    ```
 
+   Read in the note which commit it was made from. If the part has changed on main since (`git log -- blender/<carId>`),
+   the delivery takes that change back: keep main's piece of it (the Sora's boot lid is its rear face with our own top).
 2. **Look.** Render the car as it is and the trial from the same cameras (`blender/cast_review.py`): the whole end of
    the car, the part close up, every seam round it, and from low down. Hold them against the photographs.
 3. **Decide.** Take it in if it is better in the pictures and has no fault. A fault goes back to the user as a line
@@ -35,6 +37,13 @@ The note and the pictures are the other tool's own account: check the files them
    The Sora's boot lid ended on the wing's old front edge the same way, and showed as a line in front of the new one.
 6. **Build, check, export, look in the game** (SKILL.md, steps 7 and 8). Compare the exported model with main's part by
    part: only the delivered parts and what hangs on them may differ. Then the crash page, with a hit on the part.
+
+## A surface study
+
+A part may come first as a dense surface ("ytstudie"; the Sora's rear bumper had 89,000 triangles): a shape to look at,
+not a part for the game. Ask for the light part built from it, with its triangle budget: thinned out here it took twice
+the triangles and its crease was less even. A part without a fold along its edges lets one see in through the gaps:
+`closed()` in `blender/cast_part.py` folds them in to the panels beside it.
 
 ## Asking for one
 

@@ -23,6 +23,7 @@ middle, and its edge then drawn out to the opening.
 
 import os
 
+import bmesh
 import bpy
 import numpy as np
 
@@ -142,6 +143,43 @@ def delivered(folder):
               f'{sum(len(p.vertices) - 2 for p in mesh.polygons)}')
         bpy.data.objects.remove(old)
         bpy.data.meshes.remove(mesh)
+
+
+def closed(name, beside, reach=0.012):
+    """Folds the open edge of the delivered part `name` in to the parts `beside` it, where its own edge has no fold and one
+    would see in through the gap: from each point of it within `reach` of the open edge of one of them (the end of its
+    rolled edge) a face to the nearest place on that edge."""
+    ends = []
+    for other in (bpy.data.objects[n] for n in beside):
+        used = {}
+        for face in other.data.polygons:
+            for edge in face.edge_keys:
+                used[edge] = used.get(edge, 0) + 1
+        ends += [[other.matrix_basis @ other.data.vertices[i].co for i in edge] for edge, faces in used.items() if faces == 1]
+    a, b = np.array(ends).transpose(1, 0, 2)
+    mesh = bpy.data.objects[name].data
+    part = bmesh.new()
+    part.from_mesh(mesh)
+    lip = part.faces.layers.bool.get('lip') or part.faces.layers.bool.new('lip')
+    fold = {}
+    for v in [v for v in part.verts if v.is_boundary]:
+        along = np.clip(((np.array(v.co) - a) * (b - a)).sum(axis=1) / np.maximum(((b - a) ** 2).sum(axis=1), 1e-12), 0, 1)
+        on = a + along[:, None] * (b - a)
+        away = np.linalg.norm(on - v.co, axis=1)
+        if 0.001 < away.min() < reach:
+            fold[v] = on[away.argmin()]
+    rim = [e for e in part.edges if e.is_boundary and all(v in fold for v in e.verts)]
+    low = {v: part.verts.new(fold[v]) for v in {v for e in rim for v in e.verts}}
+    for e in rim:
+        v, w = (loop.vert for loop in (e.link_loops[0], e.link_loops[0].link_loop_next))
+        for corners in ((w, v, low[v]), (w, low[v], low[w])):
+            if (corners[1].co - corners[0].co).cross(corners[2].co - corners[0].co).length > 1e-6:
+                face = part.faces.new(corners)
+                face[lip], face.smooth, face.material_index = True, True, e.link_faces[0].material_index
+        e.smooth = False
+    part.to_mesh(mesh)
+    part.free()
+    print(f'cast_part: {name}: {len(rim)} edges folded in to {", ".join(beside)}')
 
 
 def lower_edge(path, line, below=0.04):
