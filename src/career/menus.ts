@@ -623,13 +623,13 @@ function openInClasses(career: CareerState, def: ChampionshipDef) {
   return `<div class="open-in"><h3>${t("Öppet i klass", "Open in class")}</h3><div class="class-chips">${chips}</div>${open.length ? "" : `<p>${unlockHint(career, def, closestTier(career, def))}</p>`}</div>`;
 }
 
-/** The championship's stage count, length and stages, and with a class its prize money: the card on its page, shown from the list on. */
-const championshipFacts = (career: CareerState, def: ChampionshipDef, tier?: Tier) =>
-  `<div class="facts">${factTile(t("Etapper", "Stages"), String(def.legs.length))}${factTile(t("Längd", "Length"), `${decimal(championshipKm(def))} km`)}</div><ol class="leg-list">${def.legs.map((l) => `<li>${tn(l)}</li>`).join("")}</ol>${openInClasses(career, def)}${tier ? championshipPrizesHtml(career, def, tier) : ""}`;
+/** The championship's stage count, length, stages and open classes: the card on its page, shown from the list on. */
+const championshipFacts = (career: CareerState, def: ChampionshipDef) =>
+  `<div class="facts">${factTile(t("Etapper", "Stages"), String(def.legs.length))}${factTile(t("Längd", "Length"), `${decimal(championshipKm(def))} km`)}</div><ol class="leg-list">${def.legs.map((l) => `<li>${tn(l)}</li>`).join("")}</ol>${openInClasses(career, def)}`;
 
 /** The championship's card under its heading, on the list and on the class page: with a class also its prize money and your results. */
 const championshipCard = (career: CareerState, def: ChampionshipDef, tier?: Tier) =>
-  `<div class="body">${championshipFacts(career, def, tier)}${tier ? resultsSection(career, def, tier) : ""}</div>`;
+  `<div class="body">${championshipFacts(career, def)}${tier ? `<div class="rewards">${championshipPrizesHtml(career, def, tier)}${resultsSection(career, def, tier)}</div>` : ""}</div>`;
 
 /** A history row as [what, details]. */
 function describe(e: HistoryEntry): [string, string] {

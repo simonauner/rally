@@ -350,6 +350,15 @@
       /* Results sit on the right: the car stops on the left of the finish. */
       #menu.side.hero .panel:has(.result, .placing) { align-items: flex-end; }
       #menu.side.hero .panel:has(.result, .placing) > .body { width: min(760px, calc(60 * var(--uvw))); }
+      /* The results in a championship's card scroll with the card: a pixel of overflow gave them a scrollbar of their own. */
+      #menu.side.hero .section > .body { overflow: visible; }
+      /* On a low screen the prize money and the results stand beside a championship's stages, so Start stays on the screen. */
+      @media (min-width: 900px) and (max-height: 900px) {
+        #menu.side.hero .hero-info:has(.rewards), #menu.side.hero .body:has(> .rewards) { max-width: min(960px, calc(80 * var(--uvw))); }
+        #menu .body:has(> .rewards) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto 1fr; column-gap: 28px; }
+        #menu .body > .rewards { grid-column: 2; grid-row: 1 / span 3; }
+        #menu .rewards > .section:first-child { margin-top: 0; }
+      }
       /* Service's damage beside the car rather than over it. */
       #menu.side.hero .body:has(.damage) { max-width: min(480px, calc(40 * var(--uvw))); }
       /* The car picker's card beside the car, its star in it rather than on its own in the corner the tabs take. */
