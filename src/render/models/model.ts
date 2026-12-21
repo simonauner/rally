@@ -30,6 +30,34 @@ export function bytes(b64: string): ArrayBuffer {
   return a.buffer;
 }
 
+/** A thing with a picture on it, from blender/pictured.py. Base64: positions in 0.1 mm, normals, texture coordinates and triangles. */
+export interface PicturedData {
+  pos: string;
+  nor: string;
+  uv: string;
+  index: string;
+}
+
+/** Its geometry; `mirrored` swaps left and right. */
+export function picturedGeometry(d: PicturedData, mirrored = false): THREE.BufferGeometry {
+  const pos = Float32Array.from(new Int16Array(bytes(d.pos)), (v) => v / 10000);
+  const nor = Float32Array.from(new Int8Array(bytes(d.nor)), (v) => v / 127);
+  const index = new Uint16Array(bytes(d.index));
+  if (mirrored) {
+    for (let i = 0; i < pos.length; i += 3) {
+      pos[i]! *= -1;
+      nor[i]! *= -1;
+    }
+    for (let i = 0; i < index.length; i += 3) [index[i], index[i + 1]] = [index[i + 1]!, index[i]!];
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(bytes(d.uv)), 2, true));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  return g;
+}
+
 /**
  * Computes the normals from the triangles and turns each by its 'lean': what the surface's own normal differed from
  * the triangles' when the part was whole. A cast panel is so shaded as its even surface and not as its few

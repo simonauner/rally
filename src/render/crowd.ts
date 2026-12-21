@@ -16,20 +16,12 @@ import { crossed } from './models/crowd/crossed';
 import { filming } from './models/crowd/filming';
 import { pockets } from './models/crowd/pockets';
 import { instances } from './landmarks';
-import { bytes } from './models/model';
+import { picturedGeometry } from './models/model';
 import { TILE_NAME } from './tiles';
 
-/** A spectator from blender/crowd.py, 1 m tall and facing +z. Base64: positions in 0.1 mm, normals, texture coordinates and triangles. */
-export interface SpectatorData {
-  pos: string;
-  nor: string;
-  uv: string;
-  index: string;
-}
-
 /**
- * The spectators to mix: how many shares of the crowd each is, how tall (m, from and to, up to the raised hands where
- * they are over the head), how far (rad) it turns towards the coming cars (the one with the hands in the pockets already
+ * The spectators to mix (from blender/crowd.py, 1 m tall and facing +z): how many shares of the crowd each is, how
+ * tall (m, from and to, up to the raised hands where they are over the head), how far (rad) it turns towards the coming cars (the one with the hands in the pockets already
  * looks that way), and whether it jumps and waves or claps as the car comes.
  */
 const PEOPLE = [
@@ -56,27 +48,6 @@ const TIED = 0.9;
 
 /** How excited the crowd is, 0-1, by how near the car is (crowdNear, as its cheering is). */
 export const cheer = uniform(0);
-
-
-/** The spectator's geometry; `mirrored` swaps left and right, so the head turns the other way. */
-function spectatorGeometry(d: SpectatorData, mirrored: boolean): THREE.BufferGeometry {
-  const pos = Float32Array.from(new Int16Array(bytes(d.pos)), (v) => v / 10000);
-  const nor = Float32Array.from(new Int8Array(bytes(d.nor)), (v) => v / 127);
-  const index = new Uint16Array(bytes(d.index));
-  if (mirrored) {
-    for (let i = 0; i < pos.length; i += 3) {
-      pos[i]! *= -1;
-      nor[i]! *= -1;
-    }
-    for (let i = 0; i < index.length; i += 3) [index[i], index[i + 1]] = [index[i + 1]!, index[i]!];
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(bytes(d.uv)), 2, true));
-  g.setIndex(new THREE.BufferAttribute(index, 1));
-  return g;
-}
 
 /** Moves its points by `move` (m, in the world's directions) once they are in place. */
 class MovedMaterial extends THREE.MeshToonNodeMaterial {
@@ -217,7 +188,7 @@ export function buildCrowds(stage: Stage, spots: CrowdSpot[]): THREE.Group {
     return new SpectatorMaterial({ map: picture }, move);
   });
   // Mirrored on the right of the road, where the coming cars are to the left: `pockets` looks to its right.
-  const shapes = { [1]: PEOPLE.map((who) => spectatorGeometry(who.data, false)), [-1]: PEOPLE.map((who) => spectatorGeometry(who.data, true)) } as Record<number, THREE.BufferGeometry[]>;
+  const shapes = { [1]: PEOPLE.map((who) => picturedGeometry(who.data, false)), [-1]: PEOPLE.map((who) => picturedGeometry(who.data, true)) } as Record<number, THREE.BufferGeometry[]>;
   const [tape, flag] = [tapeMaterial(), flagMaterial()];
   const group = new THREE.Group();
   for (const spot of spots) {
