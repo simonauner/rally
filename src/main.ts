@@ -1431,7 +1431,7 @@ async function main() {
     const reversing = car.drivetrain.gear < 0;
     carMesh.setLamps(!!headlights, car.lamps, (reversing ? input.throttle : input.brake) > 0.05, reversing);
     sun.target.position.copy(car.pos);
-    hud.update(car, input, CAMERAS[camMode]!);
+    hud.update(car, input, CAMERAS[camMode]!, settings.compactGauges);
     hud.showDrivingHud(!finishShown);
     if (!stage.def.loop) hud.updateTimer(timer, best, field, race?.leaderSplits ?? rival?.splits, rival);
     const along = stage.project(car.pos.x, car.pos.z).s;

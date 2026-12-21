@@ -14,6 +14,7 @@ const VOICE_KEY = 'rally.codriver';
 const SOUND_KEY = 'rally.sound';
 const MENU_SOUND_KEY = 'rally.menusound';
 const DIFFICULTY_KEY = 'rally.difficulty';
+const GAUGES_KEY = 'rally.gauges';
 const WHEEL_KEY = 'rally.wheel';
 const TOUCH_KEY = 'rally.touch';
 const TOUCH_STEER_KEY = 'rally.touchsteer';
@@ -41,6 +42,8 @@ function write(key: string, value: string) {
 let codriver = read(VOICE_KEY) ?? 'on';
 let sound = read(SOUND_KEY);
 let menuSound = read(MENU_SOUND_KEY) !== 'off';
+// Keep the car's classic instruments when the preference is absent or unrecognised.
+let compact = read(GAUGES_KEY) === 'compact';
 let wheel = read(WHEEL_KEY) === 'on';
 const savedTouch = read(TOUCH_KEY);
 let touch: boolean | null = savedTouch === 'on' ? true : savedTouch === 'off' ? false : null;
@@ -52,6 +55,13 @@ const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
 export const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: t('lätt', 'easy'), medium: t('medel', 'medium'), hard: t('svår', 'hard') };
 
 export const settings = {
+  get compactGauges() {
+    return compact;
+  },
+  set compactGauges(on: boolean) {
+    compact = on;
+    write(GAUGES_KEY, on ? 'compact' : 'classic');
+  },
   /** Whether the co-driver reads the notes aloud; they are shown on screen anyway. */
   get voice() {
     return codriver !== 'off';
@@ -201,7 +211,7 @@ function touchLabel() {
 
 /** The settings menu, from both the main and pause menus; `mainMenu` adds what would throw away a run in progress. `show` draws it on a page of its own (the pause menu's stage). */
 export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu) {
-  type Row = 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'resolution' | 'language' | 'back';
+  type Row = 'gauges' | 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'resolution' | 'language' | 'back';
   let c: Row | undefined;
   // Which way the chosen row steps: ← and its ‹ give -1, → and › 1, Enter and a click on the row 0 (on/off flips, the rest go forward).
   let dir: -1 | 0 | 1 = 0;
@@ -227,6 +237,7 @@ export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu)
         { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound, !settings.sound), value: 'menuSound', step },
         { label: t('Kartläsarens röst', 'Co-driver voice'), detail: voiceIds.length === 2 ? onOff(voiceId !== 'off') : stepValue(voiceLabel), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice', step },
         { label: t('Motståndare', 'Opponents'), detail: stepValue(DIFFICULTY_LABEL[settings.difficulty]), note: t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty', step },
+        { label: t('Instrument', 'Gauges'), detail: stepValue(settings.compactGauges ? t('kompakt', 'compact') : t('klassisk', 'classic')), value: 'gauges', step },
         { label: t('Ratt', 'Steering wheel'), detail: onOff(settings.wheel), step, note: t('Styr du med ratt håller du själv framhjulen när du släpper den. Med tangenter och handkontroll vrider de in i sladden.', 'With a steering wheel you hold the front wheels yourself when you let go. With keys and a gamepad they turn into the slide.'), value: 'wheel' },
         ...(touchCapable()
           ? [{ label: t('Touchkontroller', 'Touch controls'), detail: stepValue(touchLabel()), step, note: t('Gasa och bromsa med höger tumme. Styr med vänster tumme eller genom att vrida telefonen som en ratt.', 'Throttle and brake with the right thumb. Steer with the left thumb or by turning the phone like a steering wheel.'), value: 'touch' as const }]
@@ -264,6 +275,7 @@ export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu)
     if (c === 'back') return;
     if (c === 'language') await switchLanguage(lang === 'sv' ? 'en' : 'sv');
     else if (c === 'difficulty') settings.difficulty = next(DIFFICULTIES, settings.difficulty);
+    else if (c === 'gauges') settings.compactGauges = flip(settings.compactGauges);
     else if (c === 'wheel') settings.wheel = flip(settings.wheel);
     else if (c === 'touch') {
       // Off → slider → tilt → off.

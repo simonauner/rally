@@ -198,7 +198,7 @@ export class Hud {
     for (const el of [this.gauges, this.timer, this.help, this.damage]) el.style.visibility = on ? '' : 'hidden';
   }
 
-  update(car: Car, input: Input, cameraName: string) {
+  update(car: Car, input: Input, cameraName: string, compact: boolean) {
     this.frame++;
     const dtn = car.drivetrain;
     const kmh = Math.abs(car.forwardSpeed) * 3.6;
@@ -227,6 +227,7 @@ export class Hud {
     }
     if (this.frame % 3 === 0) this.drawDamage(car);
     if (debug) this.drawGG(car);
+    this.gauges.classList.toggle('compact', compact);
     this.drawGauges(car.params, dtn.rpm, kmh, dtn.gear, dtn.boost);
   }
 
