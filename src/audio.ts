@@ -453,6 +453,8 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // shortcut: the road-going Henry sounds like its Group A version; give it a muffled turbo once tuned by ear.
   'Henry 2.0 Turbo 4x4': HENRY_TURBO,
   'Henry 2.0 4x4 Rally': { ...HENRY_TURBO, turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.99, 0.65] } },
+  // shortcut: the works hatchback has the saloon's four with a works car's turbo and crackle; tune it by ear on sound.html.
+  'Henry III 2.0 Rally': { ...HENRY_TURBO, turbo: { level: 0.05, hz: [1000, 7300], hiss: 0.16, blowoff: [0.76, 0.45] }, crackle: 5 },
   // The road Hoshi's turbo whistles softer and lower than the Group A car's, with a smaller blow-off.
   'Hoshi 2.0 4WD': { ...HOSHI_FOUR, turbo: { level: 0.04, hz: [1000, 4650], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 4.3, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
   'Hoshi 2.0 4WD Rally': { ...HOSHI_FOUR, turbo: { level: 0.055, hz: [1000, 8150], hiss: 0.165, blowoff: [0.76, 0.45] }, crackle: 5, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },

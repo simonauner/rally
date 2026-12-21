@@ -437,7 +437,19 @@ the frameless doors' glass, a boot lid and tail lamps cast on their own seams, a
 an arch over the tail pipe, and ten-spoke gold rims with the source's own windows, stretched out to a thin lip, 48
 segments round, in a tyre with a rounded shoulder and thin cuts across it, over a slotted and drilled brake disc with a
 caliper (`caliper`) that stands still as the wheel spins. `soraRally.blend` is built, not edited.
-Every cast car has that tyre, in its own size (`blender/cast_tyre.py`; the two Soras' recipes have their own copies).
+Every cast car has that tyre, in its own size (`blender/cast_tyre.py`; the two Soras' and the Henry III's recipes have
+their own copies).
+The Henry III 2.0 Rally, the class 4 works hatchback, is cast the same way (`blender/henryHatch/cast_body.py`), at
+31,800 triangles: a bonnet with two vents cut in it and a dark floor in each, a front bumper with its intake and
+brake ducts cut and given backs and bars, headlamps as a clear lens over a model of the unit's own (a chrome housing
+with two bowls that light, a chrome ring round each, and the indicator's amber dome, set back in a black frame and
+turned to face the way the lens does), a
+roof scoop, a spoiler on the roof's rear edge, a tailgate in two painted halves either side of its ledge with a
+black band round its glass, a rear bumper with fog lamps in pockets and an arch over the tail pipe on the right, a
+mirror on the left only, as the car it is modelled on has, and white rims with 24 slots and four nuts, drawn after a
+photograph, since the source's slots are dents the rim tool does not read. The source is 5 cm longer, 7 cm wider and
+9 cm taller than the car it is modelled on, so what is built is drawn in to that car's size, 4.152 x 1.77 x 1.42 m,
+with the wheelbase kept. `henryHatch.blend` is built, not edited.
 The Arashi III 2.0 Turbo is cast the same way (`blender/arashiTurbo/cast_body.py`), from a textured source: a painted
 front bumper taken from a model of the bumper alone and bent to the car's seams, with a raised frame round the grille,
 the large intake (an intercooler behind the number plate, set back behind the opening), the side intakes in painted
@@ -536,7 +548,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   Turbo). Class 3, Turbo 4WD: four-wheel-drive road cars with the figures of their road-going originals, 220–280 hp
   (Henry 2.0 Turbo 4x4, Hoshi 2.0 4WD, Arashi III 2.0 Turbo, Sora 2.0 Turbo). Class 4, Rally 4WD: rally-built cars
   with the figures of their originals in rally trim, about 300 hp (Henry 2.0 4x4 Rally, Hoshi 2.0 4WD Rally, Volpe
-  2.0 Turbo 16V Rally, Brenner 5T Coupé Rally, Sora II 2.0 Rally; the last is not released yet, so only the dev server has it, see `CARS`). Class 1 is open from the start; three championships won in a class
+  2.0 Turbo 16V Rally, Brenner 5T Coupé Rally, Sora II 2.0 Rally, Henry III 2.0 Rally; the last two are not released yet, so only the dev server has them, see `CARS`). Class 1 is open from the start; three championships won in a class
   open the next one and its cars at the dealer (`TIER_WINS`). Championships unlock per class, in the career's order
   and separately for the short and the long ones: the first three of each are open, and number N (from 4) opens
   once N − 3 of the championships before it are won in that class, so the fourth needs any one of the first three
