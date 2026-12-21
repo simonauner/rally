@@ -192,11 +192,11 @@
       @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--pick) #00000059; } }
       /* The padding leaves room for the slanted buttons' corners. */
       #menu .panel { box-sizing: border-box; min-width: 320px; max-width: min(560px, calc(calc(100 * var(--uvw)) - 32px)); padding: 4px 8px; color: var(--text); }
-      #menu h1 { margin: 0; font-size: var(--fs-xxl); font-weight: 900; font-style: italic; letter-spacing: 0.04em; color: var(--text); -webkit-text-stroke: 7px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #menu h1 { margin: 0; font-size: var(--fs-xxl); font-weight: 900; font-style: italic; letter-spacing: 0.04em; color: var(--text); -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       /* A stage's rally (and which stage of how many) on a line of its own above its name. */
-      #menu h1 small.rally { display: block; font-size: var(--fs-l); -webkit-text-stroke-width: 5px; }
+      #menu h1 small.rally { display: block; font-size: var(--fs-l); -webkit-text-stroke-width: var(--outline); }
       /* The stage browser's arrows on either side of the stage's name (career/menus.ts). */
-      #menu h2.subheading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; margin: 18px 0 0; font-size: var(--fs-xl); font-weight: 900; font-style: italic; color: var(--text); -webkit-text-stroke: 5px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #menu h2.subheading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; margin: 18px 0 0; font-size: var(--fs-xl); font-weight: 900; font-style: italic; color: var(--text); -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       #menu h2.subheading .call { color: var(--pick); }
       /* In a hero menu the call to action sits right over the tabs at the bottom. */
       #menu.side.hero h2.subheading { margin-top: auto; }
@@ -301,7 +301,7 @@
       #menu.side.hero .tabs::-webkit-scrollbar { display: none; }
       /* A row's heading as a call to action, over the tabs it is about. */
       #menu.side.hero .shelf-row > .shelf:has(.call) { min-width: 14em; letter-spacing: 0; text-transform: none; text-shadow: none; }
-      #menu.side.hero .shelf .call { font-size: var(--fs-l); font-weight: 900; font-style: italic; color: var(--pick); -webkit-text-stroke: 5px #000; paint-order: stroke fill; }
+      #menu.side.hero .shelf .call { font-size: var(--fs-l); font-weight: 900; font-style: italic; color: var(--pick); -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; }
       /* The championship's card inside a tab's text: not outlined like the text round it, and as wide as on its own page. */
       #menu.side.hero .hero-info:has(.body) { max-width: min(760px, calc(60 * var(--uvw))); }
       #menu.side.hero .hero-info .note .body .open-in { margin-top: 14px; }
@@ -338,11 +338,11 @@
       #menu button.tab.locked.selected { box-shadow: inset 0 -3px var(--pick); }
       #menu.side.hero .hero-detail { position: fixed; right: max(24px, calc(5 * var(--uvw))); width: min(440px, calc(42 * var(--uvw))); text-align: right; color: var(--text); text-shadow: 0 1px 8px #000c; pointer-events: none; }
       #menu.side.hero .hero-info { max-width: min(460px, calc(40 * var(--uvw))); margin-top: 22px; color: var(--text); text-shadow: 0 1px 8px #000c; }
-      #menu.side.hero .hero-info h2 { margin: 0; font-size: var(--fs-xl); font-weight: 900; font-style: italic; -webkit-text-stroke: 5px #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      #menu.side.hero .hero-info h2 { margin: 0; font-size: var(--fs-xl); font-weight: 900; font-style: italic; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       #menu button.tab .badge { position: absolute; right: -4px; top: -10px; }
       #menu.side.hero .hero-info .note > span { display: block; }
       /* The trophy cabinet under the career's Mästerskap: its heading a step below the tab's name. */
-      #menu.side.hero .hero-info h1 { margin-top: 18px; font-size: var(--fs-l); -webkit-text-stroke-width: 5px; }
+      #menu.side.hero .hero-info h1 { margin-top: 18px; font-size: var(--fs-l); -webkit-text-stroke-width: var(--outline); }
       #menu.side.hero .hero-info .trophy-cabinet { max-width: none; overflow: visible; -webkit-text-stroke: 0; }
       /* As wide as the page, and what still doesn't fit scrolls, so the tabs below stay on the screen. */
       #menu.side.hero .hero-info:has(.trophy-cabinet) { max-width: none; min-height: 0; overflow: auto; }
@@ -486,7 +486,7 @@
       #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(calc(100 * var(--uvw)) - 508px)); }
       #menu.pair .body > .stagemap > .map { max-height: calc(55 * var(--uvh)); }
       /* Beside a stage card headed by its rally, an empty line of the same size above the choices' heading lines it up with the stage's name. */
-      #menu .panel:has(> h1 > small.rally) ~ .panel.aside > h1::before { content: '\a0'; display: block; font-size: var(--fs-l); -webkit-text-stroke-width: 5px; }
+      #menu .panel:has(> h1 > small.rally) ~ .panel.aside > h1::before { content: '\a0'; display: block; font-size: var(--fs-l); -webkit-text-stroke-width: var(--outline); }
       /* Too narrow for a readable card beside the choices: the pause choices (or the loading screen's progress) above the card, not below the fold. */
       @media (max-width: 1099px) { #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(calc(100 * var(--uvw)) - 32px)); } #menu.pair .panel.aside:has(.items, .loading) { order: -1; } #menu.pair .panel.aside > h1::before { display: none; } }
       /* With a heading above both panels (showMenu's heading): a grid, so the heading starts where the first panel does and the panels' headings line up. */
