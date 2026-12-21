@@ -23,11 +23,15 @@ follow the model; the wheels' size and track follow the car it is modelled on (s
 
 Beside it lies <source>-bumper.blend, the front bumper's own model as it came (see front_bumper()).
 
-In parts/, next to this script, lie the front bumper, the bonnet and the wing as they were worked over from this
-recipe's own: a rounder bar under the headlamps, a level lip with its line, painted edges in the brake ducts, a bonnet
-that runs in one piece down to the lamps and the grille, and a wing whose low spoiler has one unbroken front edge and
-the high brake lamp sunk into its rear. They take the places of the recipe's own at the end. To change one, work on
-that file; what is changed here in those three parts does not show.
+In parts/, next to this script, lie five parts as they were worked over from this recipe's own. They take the places of
+the recipe's own at the end. To change one, work on that file; what is changed here in those five parts does not show.
+
+- the front bumper: a rounder bar under the headlamps, a level lip with its line, painted edges in the brake ducts;
+- the bonnet, which runs in one piece down to the lamps and the grille;
+- the wing, whose low spoiler has one unbroken front edge and the high brake lamp sunk into its rear;
+- the rear bumper: a crease round it, a deeper recess for the number plate and a cut-out over the tail pipe;
+- the boot lid: a smooth rear face with a faint crease between the lamps. Its top is this recipe's own, copied from the
+  built car, as the one delivered was from before the wing's nose moved.
 
 <out.blend> gets the panels in the collection 'Export' and the source's bare surface in 'Reference'; keep it out of
 the repository while the source is in it. With a sheets folder, a map of what each of the larger panels' surfaces
@@ -63,7 +67,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from cast_lamp import outline, together, unit  # noqa: E402
-from cast_part import delivered, lower_edge  # noqa: E402
+from cast_part import closed, delivered, lower_edge  # noqa: E402
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -1091,6 +1095,10 @@ sweep, _face, bumper_tree = front_bumper(os.path.splitext(args[0])[0] + '-bumper
 # bumper with a higher lip at its corners, and the floor's end is hung on that lip.
 PARTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts')
 seams['bumper_low'] = lower_edge(os.path.join(PARTS, 'body_bumper_front.blend'), seams['bumper_low'])
+# The rear bumper's too, each side for itself: the cut-out for the tail pipe is on the left only.
+for tag, side in (('_L', 1), ('_R', -1)):
+    line = seams['rear_bumper_low'][seams['rear_bumper_low'][:, 0] > -1e-6] * [side, 1, 1]
+    seams['rear_bumper_low' + tag] = lower_edge(os.path.join(PARTS, 'body_bumper_rear.blend'), line, 0.06) * [side, 1, 1]
 # The covers over the fog lamps' places in the front bumper, painted plates with a dark gap round them, as on the
 # photographs. The bumper's model has them only in its texture: COVER is the edge of the paint there in a front-on
 # picture of it, a round plate with a tab on top and a scalloped lower edge, as (outwards, up) in metres from its
@@ -1459,7 +1467,7 @@ def apron(name, z, side):
 plate([(-WALL, FLOOR, AHEAD), (WALL, FLOOR, AHEAD), (WALL, FLOOR, BEHIND), (-WALL, FLOOR, BEHIND)])
 for side in (1, -1):
     apron('bumper_low', AHEAD, side)
-    apron('rear_bumper_low', BEHIND, side)
+    apron('rear_bumper_low' + ('_L' if side > 0 else '_R'), BEHIND, side)
     plate([(side * WALL, FLOOR, BETWEEN[0]), (side * 0.74, FLOOR, BETWEEN[0]), (side * 0.74, FLOOR, BETWEEN[1]),
            (side * WALL, FLOOR, BETWEEN[1])])
     # Down to the skirt's lower edge, 4 mm up and in from its seam, with a cap at each end, facing the wheel.
@@ -1475,6 +1483,8 @@ for side in (1, -1):
     for _, y, z in (WHEEL, REAR):
         turn = np.linspace(DIP, np.pi - DIP, 13)
         arc = [[(side * x, y + HOUSE * np.sin(a), z + HOUSE * np.cos(a)) for a in turn] for x in (WALL, RIM)]
+        if z == REAR[2]:  # its rear lower corner stays inside the rear bumper's, which is cut off there
+            arc[1][-1] = (side * 0.82, *arc[1][-1][1:])
         points = blender(arc[0] + arc[1])
         barrel = solid(points, [(k, k + 1, 14 + k, 13 + k) for k in range(12)], blender((side * 0.6, y, z))[0])
         put('body_floor', 'black', points, [f[::-1] for f in barrel])  # the barrel faces the wheel
@@ -1558,6 +1568,12 @@ delivered(PARTS)
 # round the brake lamp in the game). It shares no seam for them to carry the shading over, so its own shape gives them.
 wing = bpy.data.objects['wing'].data
 wing.attributes.remove(wing.attributes['shade'])
+# The rear bumper has no fold along its upper edge, and the recess in it is deeper than the cast's: the number plate is
+# moved in to its floor.
+closed('body_bumper_rear', ['body_quarter_L', 'body_quarter_R', 'body_bootlid'])
+rear, plate_rear = bpy.data.objects['body_bumper_rear'], bpy.data.objects['plate_rear']
+floor = max(rear.ray_cast(Vector((x, 3, -0.10)), Vector((0, -1, 0)))[1].y for x in (-0.12, 0.0, 0.12))
+plate_rear.location.y += floor + 0.006 - max((plate_rear.matrix_basis @ v.co).y for v in plate_rear.data.vertices)
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository

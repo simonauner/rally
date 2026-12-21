@@ -424,7 +424,7 @@ puts a larger one on, with the caliper moved out over its edge.
 The Sora 2.0 Turbo is cast the same way as the 1600 (`blender/soraTurbo/cast_body.py`), from a textured source whose
 colours show where glass, lamps and black plastic end: painted bumpers (the front one, with the grille's frame, a model of its own swept to the car's seams, with covers over the fog lamps), a bonnet scoop with a black mouth, the wing
 and the mirrors as skins over sections cut through the source, and gold rims with five wheel nuts on the hub, in tyres
-with a rounded shoulder and thin cuts across it; `soraTurbo.blend` is built, not edited. Its front bumper, bonnet and wing
+with a rounded shoulder and thin cuts across it; `soraTurbo.blend` is built, not edited. Its two bumpers, bonnet, wing and boot lid
 are then worked over by hand: the finished parts lie in `blender/soraTurbo/parts/`, and the recipe puts them in the
 places of its own (`delivered()` in `blender/cast_part.py`). Its brake is parts of its
 own: a disc (`disc`) that spins with the wheel and a caliper (`caliper`) that stands still beside it, a plain disc and
