@@ -731,9 +731,9 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
     }
     if (name === 'wheel') {
       const rimMaterial = modelMaterial(data, paint, dirt, tailGlow, undefined, rims && [rimFace(data, g), rims]);
-      // In from the rim's lip to the hub, with a finer edge than on the body; the tyre stays clean.
-      const tyre = abs(attribute('mat', 'float').sub(data.materials.indexOf('rubber'))).lessThan(0.5);
+      // In from the rim's lip to the hub, with a finer edge than on the body; the tyre, with its black cuts, stays clean.
       const inward = p.yz.length().div(rimRadius(data, g)).oneMinus();
+      const tyre = abs(attribute('mat', 'float').sub(data.materials.indexOf('rubber'))).lessThan(0.5).or(inward.lessThan(-0.01));
       const clean = rimMaterial.colorNode as THREE.Node<'color'>;
       rimMaterial.colorNode = select(tyre, clean, color(mix(clean, dirt.color, soil(p.mul(4), inward, dirt))));
       wheel = new THREE.Mesh(g, rimMaterial);
@@ -803,20 +803,20 @@ function spatter(p: THREE.Node<'vec3'>, b: BodyShape, wheelZ: Range, dirt: Dirt)
   return [spots(10, 11, 0.2, 0.4, -0.3).mul(0.85), spots(26, 23, 0.02, 0.45, -0.4)];
 }
 
-/** How far out from the hub the rim reaches: the wheel's outermost vertex that is not the tyre's. */
+/** How far out from the hub the rim reaches: the outermost vertex of its face (a tyre has other colours than rubber, in its cuts). */
 function rimRadius(data: ModelData, g: THREE.BufferGeometry): number {
   const { position, mat } = g.attributes as Record<string, THREE.BufferAttribute>;
-  const rubber = data.materials.indexOf('rubber');
+  const face = data.materials.indexOf(rimFace(data, g));
   let r = 0;
-  for (let i = 0; i < position!.count; i++) if (mat!.getX(i) !== rubber) r = Math.max(r, Math.hypot(position!.getY(i), position!.getZ(i)));
+  for (let i = 0; i < position!.count; i++) if (mat!.getX(i) === face) r = Math.max(r, Math.hypot(position!.getY(i), position!.getZ(i)));
   return r;
 }
 
-/** The rim's face: the wheel's commonest material besides the tyre's (white, chrome or gold in the models). */
+/** The rim's face: the wheel's commonest material besides the tyre's rubber and black cuts (white, chrome or gold in the models). */
 function rimFace(data: ModelData, g: THREE.BufferGeometry): string {
   const count = new Map<number, number>();
   for (const m of g.getAttribute('mat').array) count.set(m, (count.get(m) ?? 0) + 1);
-  count.delete(data.materials.indexOf('rubber'));
+  for (const tyre of ['rubber', 'black']) count.delete(data.materials.indexOf(tyre));
   return data.materials[[...count].sort((a, b) => b[1] - a[1])[0]![0]]!;
 }
 
