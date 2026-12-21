@@ -168,7 +168,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const forest = stage.def.winter ? WINTER_FOREST : stage.def.autumn ? AUTUMN_FOREST : FOREST;
   const floor = (x: number, z: number, s: number, out: THREE.Color) => (stage.def.winter ? out.setHex(forest) : floorColor(stage, floorAt(stage, x, z, s), out));
   const areaColors = stage.def.autumn ? AUTUMN_AREA : AREA;
-  const groundMat = stage.def.winter ? new WetMaterial() : floored(new WetMaterial());
+  // Gravel drawn on the grid, where the ground isn't fine (the test track), has a grain of its own (`gravel`, 1 on it).
+  const coarseGravel = !stage.def.winter && stage.surfaces.some((surface, s) => surface === 'gravel' && !stage.onFineGround(s));
+  const groundMat = stage.def.winter ? new WetMaterial() : floored(new WetMaterial(), coarseGravel);
   // One mesh per tile, from its own T × T quads plus a ring of one quad around them, so the normals along its edges
   // are the same as in the neighbouring tile's.
   const T = BLOCK * TILE_BLOCKS;
@@ -192,6 +194,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     const positions: number[] = [];
     const colors: number[] = [];
     const wet: number[] = [];
+    /** Per vertex, how much of it is the road's gravel (gravelDetail). */
+    const gravel: number[] = [];
     // Per vertex, whether it lies in the hole left for the fine rows.
     const inHole: boolean[] = [];
     for (let lj = 0; lj < W; lj++) {
@@ -233,6 +237,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         colors.push(c.r, c.g, c.b);
         // Snow lies only on winter stages, which get water only in thaw.
         wet.push(gap ? 0 : ROAD_WATER * (1 - smooth(hw - 0.2, hw + 0.4, d)));
+        if (coarseGravel) gravel.push(surface === 'gravel' ? 1 - smooth(hw - 0.2, hw + 0.4, d) : 0);
       }
     }
     const own: number[] = [];
@@ -254,6 +259,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
+    if (coarseGravel) geo.setAttribute('gravel', new THREE.Float32BufferAttribute(gravel, 1));
     geo.setIndex(own.concat(ring));
     geo.computeVertexNormals();
     geo.setIndex(own);
@@ -2068,9 +2074,37 @@ function floorDetail(): { tone: THREE.Node<'vec3'>; height: THREE.Node<'float'> 
   return { tone: litter.mul(dry).mul(shade), height: near.g.mul(0.03).add(wide.g.mul(0.1)) };
 }
 
-/** Lays the forest floor's detail on a ground material in its own (and its vertices') colour. */
-function floored<T extends THREE.NodeMaterial>(material: T): T {
-  const detail = floorDetail();
+/**
+ * Gravel is never one colour: stretches tens of metres long paler with dust or darker and browner with clay, patches a few
+ * metres across, in different stones. Soaked gravel evens out, as the water darkens it all alike.
+ */
+function gravelHue(p: THREE.Node<'vec2'>): THREE.Node<'vec3'> {
+  const lightness = mx_noise_float(p.mul(0.05).add(21.7)).mul(0.28).add(mx_noise_float(p.mul(0.4).add(5.9)).mul(0.12));
+  const clay = mx_noise_float(p.mul(0.11).add(40.3)).mul(0.5).add(0.5);
+  const hued = mix(vec3(0.92, 0.97, 1.08), vec3(1.16, 1.04, 0.82), clay);
+  return mix(vec3(1, 1, 1), hued.mul(lightness.add(1)), wetness.mul(-0.6).add(1));
+}
+
+/** The gravel on the grid, as floorDetail: packed fine on some stretches and strewn with coarse stones on others, in gravelHue's colours. */
+function gravelDetail(): { tone: THREE.Node<'vec3'>; height: THREE.Node<'float'> } {
+  const p = positionWorld.xz;
+  const hue = gravelHue(p);
+  // The lite mode fetches no photographs, so there the floor's drawn grain stays.
+  if (!photoSurfaces) {
+    const floor = floorDetail();
+    return { tone: floor.tone.mul(hue), height: floor.height };
+  }
+  const [packed, strewn] = [photographed('ground_grey', p, 1, 1.3), photographed('rock_ground_02', p, 3, 1.3)];
+  const coarse = smoothstep(-0.3, 0.35, mx_noise_float(p.mul(0.09).add(14.9)).add(mx_noise_float(p.mul(0.6).add(2.2)).mul(0.5)));
+  return { tone: mix(packed.tone, strewn.tone, coarse).mul(hue), height: mix(packed.height.mul(0.008), strewn.height.mul(0.04), coarse) };
+}
+
+/** Lays the forest floor's detail on a ground material in its own (and its vertices') colour, and with `gravel` the gravel's where that attribute says. */
+function floored<T extends THREE.NodeMaterial>(material: T, gravel = false): T {
+  const floor = floorDetail();
+  const road = gravel ? gravelDetail() : null;
+  const share = road && attribute('gravel', 'float');
+  const detail = road && share ? { tone: mix(floor.tone, road.tone, share), height: mix(floor.height, road.height, share) } : floor;
   material.colorNode = materialColor.mul(detail.tone);
   material.normalNode = bumped(normalViewGeometry, detail.height);
   return material;
@@ -2175,7 +2209,7 @@ function paintLines(base: THREE.Node<'vec3'>, p: THREE.Node<'vec2'>, lines: THRE
  * world, so nothing moves, and there is no seam where a loop closes.
  */
 class LooseTrackMaterial extends WetMaterial {
-  private readonly detail = floorDetail();
+  private readonly detail = gravelDetail();
   /** How much of the track is worn here, 0 to 1. */
   private readonly worn: THREE.Node<'float'>;
 
@@ -2469,12 +2503,7 @@ class FineEdgeMaterial extends WetMaterial {
     // The asphalt's stone grains, and its tracks polished a little darker, as buildTracks' ribbons were.
     const grains = shot ? float(0) : fine.r.sub(STONES_MEAN).mul(0.12).mul(asphalt);
     const polished = mix(1, 0.9, packed.mul(asphalt));
-    // Gravel is never one colour: stretches tens of metres long paler with dust or darker and browner with clay, patches a few
-    // metres across, in different stones. Soaked gravel evens out, as the water darkens it all alike.
-    const lightness = mx_noise_float(p.mul(0.05).add(21.7)).mul(0.28).add(mx_noise_float(p.mul(0.4).add(5.9)).mul(0.12));
-    const clay = mx_noise_float(p.mul(0.11).add(40.3)).mul(0.5).add(0.5);
-    const hued = mix(vec3(0.92, 0.97, 1.08), vec3(1.16, 1.04, 0.82), clay);
-    const varied = mix(vec3(1, 1, 1), hued.mul(lightness.add(1)), gravel.mul(wetness.mul(-0.6).add(1)));
+    const varied = mix(vec3(1, 1, 1), gravelHue(p), gravel);
     const drawn = vertexColor().rgb.mul(tone).mul(polished).mul(varied).mul(streaks.add(stones).add(grains).add(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.05)).add(1));
     // The photographs' grain on the road's own colour. Of the asphalt's only its light and dark: its hue would brown the road.
     const base = shot ? drawn.mul(mix(vec3(1, 1, 1), mix(shot.tracks.tone, shot.strewn.tone, strewn), gravel)).mul(mix(float(1), luminance(shot.asphalt.tone), asphalt)) : drawn;
