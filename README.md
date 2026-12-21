@@ -364,7 +364,7 @@ wings, bonnet, boot lid and roof that dent separately, black bumpers over a pain
 lamps and the grille cast in the front face and the tail lamps round the rear corners. The Turbo's own parts are named
 `<part>@turbo` and shown on the car whose body shape says `trim: 'turbo'`: five-spoke alloy wheels on lower tyres, a black
 grid grille and a lip spoiler on the boot lid. `kvarn240.blend` is that recipe's output and is not edited.
-Its front wings, bumpers, both grilles, the headlamps, the indicators, the tail lamps and the boot lid are then worked over by hand: the finished parts lie in
+Its front wings, valance, bumpers, both grilles, the headlamps, the indicators, the tail lamps and the boot lid are then worked over by hand: the finished parts lie in
 `blender/kvarn240/parts/`, and the recipe puts them in the places of its own (`delivered()` in `blender/cast_part.py`).
 The recipe works in its source's size, and the game's file is saved 6.8 % larger, at the car's real wheelbase of 2.645
 m. Behind the Turbo's alloys the brake is parts of its own, a disc that spins and a caliper that stands still
