@@ -201,10 +201,17 @@ def main():
         if 'Reference' in bpy.data.collections:
             shading += [o for o in bpy.data.collections['Reference'].objects if o.type == 'MESH']
         tree, rays = occluder_tree(depsgraph, shading), hemisphere_rays()
+    # A part made for a career part ('<part>+<id>', src/render/variants.ts) takes the plain part's place: such parts
+    # are shaded only by each other when made for the same career parts, never by those made for others.
+    ids = {o.name: o.name.split('+')[1:] for o in objs}
+    optional = {name.split('+')[0] for name in ids if ids[name]}
     for obj in objs:
         if obj.type != 'MESH':
             continue
-        part, verts, tris = export_object(obj, depsgraph, materials, bake_occlusion(obj, depsgraph, tree, rays) if ao else None)
+        own = tree
+        if ao and obj.name.split('+')[0] in optional:
+            own = occluder_tree(depsgraph, [o for o in shading if o.name.split('+')[0] not in optional or ids[o.name] == ids[obj.name]])
+        part, verts, tris = export_object(obj, depsgraph, materials, bake_occlusion(obj, depsgraph, own, rays) if ao else None)
         parts.append(part)
         print(f'{obj.name}: {verts} vertices, {tris} triangles')
     lines = [
