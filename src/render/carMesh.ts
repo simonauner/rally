@@ -167,9 +167,11 @@ const pushedOut = (metres: number) =>
 /**
  * The shut lines round a panel: its open edges, as lines on the panel's own vertices so they follow its dents.
  * Vertices at the same spot (a colour edge inside the panel) count as one, so only the panel's outer edges are left.
+ * None along what is `black` (its index in the model's materials): a line in a light paint's colour shows on it as a scratch.
  */
-function shutLines(geo: THREE.BufferGeometry, paint: THREE.Color): THREE.LineSegments {
+function shutLines(geo: THREE.BufferGeometry, paint: THREE.Color, black: number): THREE.LineSegments {
   const pos = geo.getAttribute('position');
+  const mat = geo.getAttribute('mat');
   const idx = geo.getIndex()!;
   const ids = new Map<string, number>();
   const spot = (i: number) => {
@@ -191,12 +193,12 @@ function shutLines(geo: THREE.BufferGeometry, paint: THREE.Color): THREE.LineSeg
   const lines = new THREE.BufferGeometry();
   lines.setAttribute('position', pos);
   lines.setAttribute('normal', geo.getAttribute('normal'));
-  lines.setIndex([...edges.values()].filter((e) => e.n === 1).flatMap((e) => [e.a, e.b]));
-  const mat = new THREE.LineBasicNodeMaterial();
-  mat.colorNode = color(paint.clone().multiplyScalar(0.3)).mul(ambientLevel);
+  lines.setIndex([...edges.values()].filter((e) => e.n === 1 && mat.getX(e.a) !== black).flatMap((e) => [e.a, e.b]));
+  const ink = new THREE.LineBasicNodeMaterial();
+  ink.colorNode = color(paint.clone().multiplyScalar(0.3)).mul(ambientLevel);
   // 2 mm out from the panel, so the line doesn't flicker into the paint.
-  mat.positionNode = pushedOut(0.002);
-  const line = new THREE.LineSegments(lines, mat);
+  ink.positionNode = pushedOut(0.002);
+  const line = new THREE.LineSegments(lines, ink);
   line.frustumCulled = false;
   return line;
 }
@@ -716,7 +718,7 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
       addLens(g, data, ['tail'], -1); // a brake light in the body, such as one under the wing
       labelPanes(g, data.materials.indexOf('glass'));
       const panel = new DeformablePart(g, panelMaterial, PANEL_SIDE);
-      if (name !== 'body') panel.mesh.add(shutLines(g, paint));
+      if (name !== 'body') panel.mesh.add(shutLines(g, paint, data.materials.indexOf('black')));
       panels.push(panel);
       continue;
     }
