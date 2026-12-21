@@ -393,8 +393,10 @@ export async function careerMenu(
     const carTier = owned.length ? (Math.max(...owned) as Tier) : 1;
     const champsWon = CHAMPIONSHIPS.filter((ch) => wonTiers(career, ch).length).length;
     const gotAchievements = ACHIEVEMENTS.filter((a) => career.achievements?.[a.id]).length;
+    const dealerTitle = t("Bilhandlare", "Car dealer");
     const dealerItem = {
-      label: t("Bilhandlare", "Car dealer"),
+      title: dealerTitle,
+      label: firstCar ? t("Välj din första bil", "Choose your first car") : dealerTitle,
       note: firstCar
         ? t("Köp din första bil här. Spara gärna pengar till delar.", "Buy your first car here. Save some money for parts.")
         : t("Fler bilar, i varje klass du har låst upp.", "More cars, in every class you have unlocked."),
@@ -404,7 +406,7 @@ export async function careerMenu(
     };
     // As the championship list: the tab's picture over the whole screen, what it is under the heading, its count at the bottom right.
     const menu = showMenu<string>({
-      title: t("Karriär", "Career"),
+      title: firstCar ? t("Din första rallybil", "Your first rally car") : t("Karriär", "Career"),
       subtitle: cash(formatMoney(countFrom)),
       side: true,
       hero: true,
