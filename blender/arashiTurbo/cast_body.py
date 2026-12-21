@@ -54,6 +54,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, skinned, solid, sunk, thinned, turned)
 from patch import frame, inside  # noqa: E402
+from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 import cast_lamp  # noqa: E402
 
@@ -1364,11 +1365,11 @@ put('plate_rear', 'plate', corners, solid(corners, PLATE, corners.mean(axis=0)),
 # source stands on (y = -0.52): the wheel is moved there once its rim is measured.
 WHEEL, BEAD, TREAD = (0.7415, -0.221, 0.999), 0.1905, 0.3135
 FRONT, BACK = (0.7325, -0.52 + TREAD, 1.004), (0.735, -0.52 + TREAD, -1.506)
-TYRE = [(BEAD, -0.089, 'rubber'), (0.235, -0.1025, 'rubber'), (0.285, -0.1025, 'rubber'), (0.305, -0.094, 'rubber'),
-        (TREAD, -0.078, 'rubber'), (TREAD, 0.078, 'rubber'), (0.305, 0.094, 'rubber'), (0.285, 0.1025, 'rubber'),
-        (0.235, 0.1025, 'rubber'), (BEAD, 0.089, 'white'), (BEAD - 0.004, 0.089, None)]  # the last band only gives the wheel the rim's colour
+TYRE = [(BEAD, -0.089, 'rubber'), *tyre_section([(0.235, 0.1025)], TREAD),  # the Sora II's shoulder (blender/cast_tyre.py)
+        (BEAD, 0.089, 'white'), (BEAD - 0.004, 0.089, None)]  # the last band only gives the wheel the rim's colour
 TYRE = [(r, WHEEL[0] + x, colour) for r, x, colour in TYRE]
-put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
+put('wheel', None, *turned(TYRE, blender(WHEEL)[0], TYRE_STEPS))
+tyre_cuts(put, blender, WHEEL, 0.1025, TREAD)
 
 
 # The rim: not cast, nor measured as blender/rim.py measures a source's, but the rim of a model of the wheel alone

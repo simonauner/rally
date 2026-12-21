@@ -51,6 +51,7 @@ from cast import (Source, banded, box, built, collection, joined, knit, laid, me
                   seam, skinned, solid, sunk, turned)
 import cast_lamp  # noqa: E402
 from patch import frame, load  # noqa: E402
+from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from rim import replace as rim  # noqa: E402
 from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 
@@ -784,13 +785,12 @@ cuboid('plate_rear', 'plate', (-0.245, 0.245), (0.022, 0.132), (-2.488, -2.472))
 # does: a little dished, with a boss in the middle. The cap's 18 slots, as the source has them, are black
 # fields laid on its face near its edge.
 WHEEL, REAR, BEAD, FLANGE = (0.6725, -0.2545, 1.073), (0.6735, -0.2545, -1.404), 0.1665, 0.183
-TYRE = [(0, -0.0655, 'dark'), (BEAD, -0.0655, 'rubber'), (0.20, -0.085, 'rubber'), (0.245, -0.0866, 'rubber'),
-        (0.272, -0.076, 'rubber'), (0.2875, -0.062, 'rubber'), (0.2875, 0.062, 'rubber'), (0.272, 0.076, 'rubber'),
-        (0.245, 0.0866, 'rubber'), (0.20, 0.085, 'rubber'), (FLANGE, 0.075, 'chrome'), (FLANGE, 0.079, 'chrome'),
-        (0.172, 0.081, 'chrome'), (0.13, 0.077, 'chrome'), (0.038, 0.081, 'chrome'), (0.030, 0.087, 'chrome'),
-        (0, 0.087, None)]
+TYRE = [(0, -0.0655, 'dark'), (BEAD, -0.0655, 'rubber'), *tyre_section([(0.20, 0.085), (0.245, 0.0866)], 0.2875),  # the Sora II's shoulder (blender/cast_tyre.py)
+        (FLANGE, 0.075, 'chrome'), (FLANGE, 0.079, 'chrome'), (0.172, 0.081, 'chrome'), (0.13, 0.077, 'chrome'),
+        (0.038, 0.081, 'chrome'), (0.030, 0.087, 'chrome'), (0, 0.087, None)]
 hub = blender(WHEEL)[0]
-put('wheel', None, *turned([(r, WHEEL[0] + x, colour) for r, x, colour in TYRE], hub, 32))
+put('wheel', None, *turned([(r, WHEEL[0] + x, colour) for r, x, colour in TYRE], hub, TYRE_STEPS))
+tyre_cuts(put, blender, WHEEL, 0.0866, 0.2875)
 SLOT = (0.142, 0.166, 0.004)  # from and to this radius, half this wide
 points = [(hub[0] + 0.077 + (r - 0.13) * 0.0952 + 0.0015, hub[1] + r * np.cos(a + side * SLOT[2] / r),
            hub[2] + r * np.sin(a + side * SLOT[2] / r))
@@ -801,10 +801,9 @@ put('wheel', 'black', points, [f for k in range(18) for f in ((4 * k, 4 * k + 1,
 # another source of the car (blender/kvarn240/rim_source.py; the rim is built after the parts, at the end).
 # (radius, x from the wheel's middle) from bead to bead; the rim's lip reaches 16 mm out over the bead.
 ALLOY = 0.1784
-LOW = [(ALLOY, 0.060), (0.1993, 0.0709), (0.2085, 0.0783), (0.2268, 0.0874), (0.2543, 0.0913), (0.272, 0.086),
-       (0.2835, 0.074), (0.2875, 0.064)]
-put('wheel@turbo', None, *turned([(r, WHEEL[0] + side * x, 'rubber') for side, half in ((-1, LOW), (1, LOW[::-1]))
-                                 for r, x in half], hub, 32))
+LOW = [(ALLOY, 0.060), (0.1993, 0.0709), (0.2085, 0.0783), (0.2268, 0.0874), (0.2543, 0.0913)]  # to its widest place
+put('wheel@turbo', None, *turned(tyre_section(LOW, 0.2875, WHEEL[0]), hub, TYRE_STEPS))
+tyre_cuts(put, blender, WHEEL, 0.0913, 0.2875, 'wheel@turbo')
 
 # The car's underside, laid out for rear-wheel drive: none of it is on the source. A flat black floor 4 cm above
 # the sills' lower edge, with a tray up from the valance and a slope up to the rear bumper; over each wheel half a

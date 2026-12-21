@@ -271,7 +271,10 @@ measured disc, unless the calipers would then stand through the spokes or the di
 shows: then choose a depth, and say so in the recipe (`front` also keeps the caliper behind the spokes).
 On a tyre, thin cuts across the outer shoulder show: 48 black strips 5 mm wide, lying half a millimetre out of
 the rubber. Lugs 4 mm high with 4 cm between them made it a tractor's tyre, and grooves round the tread could not
-be seen, black in a black arch; both were taken out again. Look at the wheel turning on `dust.html?webgl&car=<name>&kmh=6&slow=0.3&cam=3,0,3.6,16`.
+be seen, black in a black arch; both were taken out again. A new recipe takes
+the rounded shoulder and the cuts from `blender/cast_tyre.py`. The cuts are `black`, which the game counts to the
+tyre and never to the rim (`rimFace` in `src/render/carMesh.ts`): no rim's face may be black.
+Look at the wheel turning on `dust.html?webgl&car=<name>&kmh=6&slow=0.3&cam=3,0,3.6,16`.
 
 Check the wheel's middle before measuring the rim: look at the source's wheel along its axle, the hub must be in
 the middle. `cast_wheel.py` fits a circle to the tyre's lower edge, and on a source whose tyres are flattened on

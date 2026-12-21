@@ -55,6 +55,7 @@ from cast import (DEPTH, GAP, OVER, Source, banded, box, built, collection, cros
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from cast_lamp import middle, outline, together, unit  # noqa: E402
 from patch import frame, load  # noqa: E402
+from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from rim import replace as rim  # noqa: E402
 from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 
@@ -1180,11 +1181,11 @@ for name, at, end in (('plate_rear', 0.270, -1), ('plate_front', -0.105, 1)):
 # there once its rim is measured.
 WHEEL, REAR, BEAD, TREAD = (0.7585, -0.164, 1.063), (0.7555, -0.168, -1.471), 0.197, 0.305
 FRONT, BACK = (0.765, -0.48 + TREAD, 1.065), (0.765, -0.48 + TREAD, -1.47)
-TYRE = [(BEAD, -0.098, 'rubber'), (0.240, -0.1135, 'rubber'), (0.280, -0.1135, 'rubber'), (0.297, -0.104, 'rubber'),
-        (TREAD, -0.088, 'rubber'), (TREAD, 0.088, 'rubber'), (0.297, 0.104, 'rubber'), (0.280, 0.1135, 'rubber'),
-        (0.240, 0.1135, 'rubber'), (BEAD, 0.098, 'white'), (BEAD - 0.004, 0.098, None)]  # the last band only gives the wheel the rim's colour
+TYRE = [(BEAD, -0.098, 'rubber'), *tyre_section([(0.240, 0.1135)], TREAD),  # the Sora II's shoulder (blender/cast_tyre.py)
+        (BEAD, 0.098, 'white'), (BEAD - 0.004, 0.098, None)]  # the last band only gives the wheel the rim's colour
 TYRE = [(r, WHEEL[0] + x, colour) for r, x, colour in TYRE]
-put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
+put('wheel', None, *turned(TYRE, blender(WHEEL)[0], TYRE_STEPS))
+tyre_cuts(put, blender, WHEEL, 0.1135, TREAD)
 
 
 # The grille's mesh: flat grey strips just in front of the grille's back, which is plain in the bumper's model.

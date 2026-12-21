@@ -41,6 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, box, built, collection, crossing, joined, laid, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
+from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from rim import replace as rim  # noqa: E402
 from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 import cast_lamp  # noqa: E402
@@ -728,9 +729,9 @@ for side, tag in ((1, '_L'), (-1, '_R')):
 # turned round the axle, from bead to bead: the source's outer face along rays from the wheel's middle, and the
 # same on the inside. The rim is built further down by blender/rim.py. REAR is the rear wheel's middle.
 WHEEL, REAR, BEAD = (0.7365, -0.186, 0.941), (0.7355, -0.201, -1.534), 0.205
-TYRE = [(BEAD, 0.640, 'rubber'), (0.25, 0.631, 'rubber'), (0.295, 0.655, 'rubber'), (0.304, 0.68, 'rubber'),
-        (0.304, 0.795, 'rubber'), (0.295, 0.82, 'rubber'), (0.25, 0.841, 'rubber'), (BEAD, 0.8355, None)]
-put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
+TYRE = [(BEAD, 0.640, 'rubber'), *tyre_section([(0.25, 0.105)], 0.304, 0.736), (BEAD, 0.8355, None)]  # the Sora II's shoulder (blender/cast_tyre.py)
+put('wheel', None, *turned(TYRE, blender(WHEEL)[0], TYRE_STEPS))
+tyre_cuts(put, blender, (0.736, *WHEEL[1:]), 0.105, 0.304)
 
 # The car's underside, as the Sora's had it before that car was cast too, laid out for front-wheel drive: none
 # of it is on the source. A flat black floor 6 cm above the sills' lower edge, with a tray up from the spoiler

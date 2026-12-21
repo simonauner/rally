@@ -436,6 +436,7 @@ the frameless doors' glass, a boot lid and tail lamps cast on their own seams, a
 an arch over the tail pipe, and ten-spoke gold rims with the source's own windows, stretched out to a thin lip, 48
 segments round, in a tyre with a rounded shoulder and thin cuts across it, over a slotted and drilled brake disc with a
 caliper (`caliper`) that stands still as the wheel spins. `soraRally.blend` is built, not edited.
+Every cast car has that tyre, in its own size (`blender/cast_tyre.py`; the two Soras' recipes have their own copies).
 The Arashi III 2.0 Turbo is cast the same way (`blender/arashiTurbo/cast_body.py`), from a textured source: a painted
 front bumper taken from a model of the bumper alone and bent to the car's seams, with a raised frame round the grille,
 the large intake (an intercooler behind the number plate, set back behind the opening), the side intakes in painted

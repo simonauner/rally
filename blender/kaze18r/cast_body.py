@@ -65,6 +65,7 @@ from cast import (Source, banded, box, built, chained, collection, crossing, joi
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from outline import rounded_rect  # noqa: E402
 from patch import frame, inside, load  # noqa: E402
+from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from rim import replace as rim  # noqa: E402
 from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 import cast_lamp  # noqa: E402
@@ -952,12 +953,11 @@ put('body_rear', 'black', points, solid(points, [(0, 1, 2, 3)], points.mean(axis
 # showed 0.63 of the tyre across where the photographs show 0.70.
 WHEEL, BEAD, FLANGE, LIP, TREAD = (0.7475, -0.19, 0.977), 0.1905, 0.0175, 0.080, 0.30
 FRONT, BACK = (0.74, -0.19, 0.977), (0.7375, -0.19, -1.593)
-TYRE = [(BEAD, -0.085, 'rubber'), (BEAD + FLANGE, -0.085, 'rubber'), (0.23, -0.0975, 'rubber'), (0.272, -0.0975, 'rubber'),
-        (0.292, -0.089, 'rubber'), (TREAD, -0.073, 'rubber'), (TREAD, 0.073, 'rubber'), (0.292, 0.089, 'rubber'),
-        (0.272, 0.0975, 'rubber'), (0.23, 0.0975, 'rubber'), (BEAD + FLANGE, LIP, 'rubber'), (BEAD, LIP, 'white'),
-        (BEAD - 0.004, LIP, None)]  # the last band only gives the wheel the rim's colour
+TYRE = [(BEAD, -0.085, 'rubber'), (BEAD + FLANGE, -0.085, 'rubber'), *tyre_section([(0.23, 0.0975)], TREAD),  # the Sora II's shoulder (blender/cast_tyre.py)
+        (BEAD + FLANGE, LIP, 'rubber'), (BEAD, LIP, 'white'), (BEAD - 0.004, LIP, None)]  # the last band only gives the wheel the rim's colour
 TYRE = [(r, WHEEL[0] + x, colour) for r, x, colour in TYRE]
-put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
+put('wheel', None, *turned(TYRE, blender(WHEEL)[0], TYRE_STEPS))
+tyre_cuts(put, blender, WHEEL, 0.0975, TREAD)
 # Five wheel nuts on the hub's floor, each in line with every other spoke, as the photographs show them (the
 # spokes' middles lie at 14 degrees and every 36 from there, from straight ahead upwards, measured on the source's
 # four wheels). The source's texture draws them as dark spots, scattered, and dark they are.

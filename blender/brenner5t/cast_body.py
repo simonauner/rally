@@ -61,6 +61,7 @@ from cast import (CHUNKS, Source, banded, box, built, chained, collection, cross
                   reference, rested, rod, seam, skinned, solid, sunk, turned)
 import cast_lamp  # noqa: E402
 from patch import frame, load  # noqa: E402
+from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from rim import replace as rim  # noqa: E402
 from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 
@@ -909,12 +910,11 @@ put('plate_rear', 'plate', corners, solid(corners, BOX, corners.mean(axis=0)))
 SOURCE, BEAD, TREAD = (0.769, -0.211, 1.035), 0.21, 0.318
 FRONT, BACK = (0.769, -0.212, 1.0353), (0.769, -0.212, -1.4297)
 WHEEL, REAR = (0.7785, -0.20, FRONT[2]), (0.7785, -0.20, BACK[2])  # where the wheel houses are hung
-TYRE = [(BEAD, -0.100, 'rubber'), (0.230, -0.105, 'rubber'), (0.260, -0.110, 'rubber'), (0.290, -0.106, 'rubber'),
-        (0.308, -0.095, 'rubber'), (TREAD, -0.078, 'rubber'), (TREAD, 0.078, 'rubber'), (0.308, 0.095, 'rubber'),
-        (0.290, 0.106, 'rubber'), (0.260, 0.110, 'rubber'), (0.230, 0.105, 'rubber'), (BEAD, 0.100, 'white'),
-        (BEAD - 0.004, 0.100, None)]  # the last band only gives the wheel the rim's colour
+TYRE = [(BEAD, -0.100, 'rubber'), *tyre_section([(0.230, 0.105), (0.260, 0.11)], TREAD),  # the Sora II's shoulder (blender/cast_tyre.py)
+        (BEAD, 0.100, 'white'), (BEAD - 0.004, 0.100, None)]  # the last band only gives the wheel the rim's colour
 TYRE = [(r, SOURCE[0] + x, colour) for r, x, colour in TYRE]
-put('wheel', None, *turned(TYRE, blender(SOURCE)[0], 32))
+put('wheel', None, *turned(TYRE, blender(SOURCE)[0], TYRE_STEPS))
+tyre_cuts(put, blender, SOURCE, 0.11, TREAD)
 
 # The slots in the front bumper. The opening's edge goes 4 cm in, and its back lies deeper, so from below one
 # would see past the edge into the bumper. Black walls run from 1 cm under the slot's rim straight in to behind its back (as the

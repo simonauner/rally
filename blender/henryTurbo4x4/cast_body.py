@@ -49,6 +49,7 @@ from cast import (Source, box, built, collection, crossing, joined, laid, met, p
                   rested, rod, seam, sheet, skinned, solid, turned)
 import cast_lamp  # noqa: E402
 from patch import frame, load  # noqa: E402
+from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from rim import replace as rim  # noqa: E402
 from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 
@@ -836,9 +837,9 @@ cuboid('plate_rear', 'plate', (-0.21, 0.21), (0.03, 0.135), (-2.468, -2.447))
 # rear, where the game has one wheel for all four) and the front one all but fills its arch: the finished wheel is
 # made 0.30 m, as the game's is. REAR is where the rear wheel is shown.
 WHEEL, REAR, BEAD, SHRINK = (0.7145, -0.2685, 1.095), (0.7145, -0.2685, -1.512), 0.205, 0.30 / 0.310
-TYRE = [(BEAD, 0.6235, 'rubber'), (0.25, 0.617, 'rubber'), (0.295, 0.626, 'rubber'), (0.310, 0.646, 'rubber'),
-        (0.310, 0.783, 'rubber'), (0.295, 0.803, 'rubber'), (0.25, 0.812, 'rubber'), (BEAD, 0.8055, None)]
-put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
+TYRE = [(BEAD, 0.6235, 'rubber'), *tyre_section([(0.25, 0.0975)], 0.310, WHEEL[0]), (BEAD, 0.8055, None)]  # the Sora II's shoulder (blender/cast_tyre.py)
+put('wheel', None, *turned(TYRE, blender(WHEEL)[0], TYRE_STEPS))
+tyre_cuts(put, blender, WHEEL, 0.0975, 0.310)
 
 # The car's underside, laid out for four-wheel drive: none of it is on the source. A flat black floor 6 cm above
 # the sills' lower edge (y = -0.36 as cast), with a tray down behind the front bumper's lip and a slope up to the rear

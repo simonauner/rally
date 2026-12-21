@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, banded, box, built, collection, crossing, joined, knit, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
+from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from rim import replace as rim  # noqa: E402
 from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 import cast_lamp  # noqa: E402
@@ -966,11 +967,11 @@ for name, view, at, end, thick in (('plate_rear', 'rear', (0.0, 0.2235), -1, (-0
 # is moved there once its rim is measured.
 WHEEL, REAR, BEAD, TREAD = (0.7355, -0.184, 1.231), (0.7355, -0.176, -1.329), 0.1905, 0.3033
 FRONT, BACK = (0.706, -0.498 + TREAD, 1.231), (0.712, -0.498 + TREAD, -1.329)
-TYRE = [(BEAD, -0.089, 'rubber'), (0.235, -0.1025, 'rubber'), (0.280, -0.1025, 'rubber'), (0.296, -0.094, 'rubber'),
-        (TREAD, -0.078, 'rubber'), (TREAD, 0.078, 'rubber'), (0.296, 0.094, 'rubber'), (0.280, 0.1025, 'rubber'),
-        (0.235, 0.1025, 'rubber'), (BEAD, 0.089, 'chrome'), (BEAD - 0.004, 0.089, None)]  # the last band only gives the wheel the rim's colour
+TYRE = [(BEAD, -0.089, 'rubber'), *tyre_section([(0.235, 0.1025)], TREAD),  # the Sora II's shoulder (blender/cast_tyre.py)
+        (BEAD, 0.089, 'chrome'), (BEAD - 0.004, 0.089, None)]  # the last band only gives the wheel the rim's colour
 TYRE = [(r, WHEEL[0] + x, colour) for r, x, colour in TYRE]
-put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
+put('wheel', None, *turned(TYRE, blender(WHEEL)[0], TYRE_STEPS))
+tyre_cuts(put, blender, WHEEL, 0.1025, TREAD)
 
 # The car's underside, laid out for rear-wheel drive with an in-line four over the front axle: a flat black floor
 # 6 cm above the skirts' lower edge; over each wheel half a barrel 5 cm clear of the tyre, from a wall at
