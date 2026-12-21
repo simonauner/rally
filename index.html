@@ -354,7 +354,8 @@
       #menu.side.hero .body:has(.damage) { max-width: min(480px, calc(40 * var(--uvw))); }
       /* The car picker's card beside the car, its star in it rather than on its own in the corner the tabs take. */
       /* The car picker's heading: title, wallet, then the name with its price between the arrows. */
-      #menu.side.hero .panel:has(:is(.car-cash, .car-title)) .items { flex-direction: column; align-items: flex-start; overflow: visible; mask-image: none; }
+      /* Only as wide as the buttons: a drag beside them turns the car (carSelect.ts). */
+      #menu.side.hero .panel:has(:is(.car-cash, .car-title)) .items { flex-direction: column; align-items: flex-start; align-self: flex-start; overflow: visible; mask-image: none; }
       #menu h1 .car-cash { display: block; margin: 4px 0 6px; }
       #menu h1 .car-title > .chip { margin: 0 6px; padding: 1px 10px; font-size: var(--fs-m); line-height: 1.4; text-transform: none; color: var(--on-pick); background: var(--pick); }
       #menu.side.hero .panel > .body:has(.car-specs) { max-width: min(460px, calc(36 * var(--uvw))); align-self: flex-end; }
