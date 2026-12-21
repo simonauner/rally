@@ -832,7 +832,9 @@
       @keyframes new-record { to { filter: brightness(1.35); } }
       @media (prefers-reduced-motion: reduce) { #menu .new-record { animation: none; } }
       /* A choice's value on its right (a price, a count, a setting) in the display face. */
-      #menu button small { font: 600 var(--fs-s)/1.2 var(--display); letter-spacing: 0.02em; opacity: 0.8; text-align: right; }
+      #menu button small { font: 600 var(--fs-s)/1.2 var(--display); letter-spacing: 0.02em; opacity: 0.8; text-align: right; text-wrap: balance; }
+      /* Level with the label however many lines it takes. The two slants cancel out only in the row's middle, so that also puts every value's right edge in line. */
+      #menu button:not(.tab):has(> small):not(:has(.note)) { align-items: center; }
       #menu button.locked { color: var(--text-secondary); }
       /* A locked choice can't be picked, so it only lightens a little instead of turning yellow. */
       #menu button.locked.selected { background: #383838eb; color: var(--text-secondary); }
