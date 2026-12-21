@@ -134,6 +134,13 @@ function starHtml(s: CarSpecs, vs: CarSpecs[]): string {
   }).join('')}<polygon points="${shape(s)}"/>${vs.map((v) => `<polygon class="vs" points="${shape(v)}"/>`).join('')}${labels}</svg>`;
 }
 
+/** The star plot's axes and scores as named bars from 0 to 100, on the same scale for every car. */
+const barsHtml = (s: CarSpecs) =>
+  `<table class="bars">${STAR_AXES.map(({ axis, name, how }) => {
+    const v = Math.round(score(s, axis));
+    return `<tr title="${how}"><th>${name}</th><td><i><b style="width: ${v}%"></b></i></td><td>${v}</td></tr>`;
+  }).join('')}</table>`;
+
 export interface PickOptions {
   title?: string;
   /** Re-read every time the menu is shown, e.g. the cash that changes after a purchase. */
@@ -867,7 +874,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     if (dealer) {
       const [power, , weight, , drive] = dataOf(m).rows;
       const summary = [power, weight, drive].map((r) => `<tr><th>${r.k}</th><td>${r.full}</td></tr>`).join('');
-      return `<div class="dealer-card"><div class="blurb">${m.blurb[lang]}</div><table class="specs car-specs">${summary}</table></div>`;
+      // The text last: it differs in length, and above them it would move the rows from car to car.
+      return `<div class="dealer-card">${barsHtml(dataOf(m).specs)}<table class="specs car-specs">${summary}</table><div class="blurb">${m.blurb[lang]}</div></div>`;
     }
     // .more folds away on small screens so the car shows above the panel.
     return `${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}</div><span class="details" data-details role="button"></span>`;

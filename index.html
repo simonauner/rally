@@ -702,6 +702,14 @@
         #menu.side:not(.hero) .panels:is(.in-fwd, .in-back, .in-boot) .star { animation: star-wait 0.32s; }
       }
       @keyframes star-wait { from, to { visibility: hidden; } }
+      /* The dealer's bars (carSelect.ts barsHtml): the score beside each, so they read without the colour. */
+      #menu .bars { width: 100%; margin-bottom: 8px; border-collapse: collapse; }
+      #menu .bars th { width: 1%; padding: 4px 14px 4px 0; font: 600 var(--fs-xs)/1.2 var(--display); letter-spacing: 0.1em; text-align: left; text-transform: uppercase; white-space: nowrap; color: var(--text-secondary); }
+      #menu .bars td { padding: 4px 0; }
+      #menu .bars td:last-child { width: 2em; font: italic 700 var(--fs-m)/1.2 var(--display); font-variant-numeric: tabular-nums; text-align: right; }
+      #menu .bars i { display: block; height: 8px; background: #ffffff24; transform: var(--skew); }
+      #menu .bars i > b { display: block; height: 100%; background: var(--pick); }
+      #menu .car-specs + .blurb { margin-top: 10px; }
       #menu .car-specs th { padding: 6px 14px 6px 0; font: 600 var(--fs-xs)/1.2 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary); vertical-align: baseline; }
       #menu .car-specs td { padding: 5px 0; font: 600 var(--fs-m)/1.2 var(--display); vertical-align: baseline; }
       #menu .car-specs tr + tr > * { border-top: 1px solid #ffffff14; }
