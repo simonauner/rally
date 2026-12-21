@@ -420,8 +420,8 @@ looking straight ahead), a bonnet with a scoop and slats in its mouth, a roof sc
 end plates as skins over sections cut through the source, black mouldings round both screens and a seal along
 the frameless doors' glass, a boot lid and tail lamps cast on their own seams, a rear bumper whose right half has
 an arch over the tail pipe, and ten-spoke gold rims with the source's own windows, stretched out to a thin lip, 48
-segments round, in a tyre with a rounded shoulder and thin cuts across it, over a slotted brake disc with a caliper (`caliper`)
-that stands still as the wheel spins. `soraRally.blend` is built, not edited.
+segments round, in a tyre with a rounded shoulder and thin cuts across it, over a slotted and drilled brake disc with a
+caliper (`caliper`) that stands still as the wheel spins. `soraRally.blend` is built, not edited.
 The Arashi III 2.0 Turbo is cast the same way (`blender/arashiTurbo/cast_body.py`), from a textured source: a painted
 front bumper in two pieces that meet on the fold over its lip, with the grille's opening, the large intake (an
 intercooler behind the number plate, set back behind the opening), the side intakes and the slots under them cut

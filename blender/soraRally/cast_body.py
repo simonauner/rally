@@ -1254,7 +1254,8 @@ for cut in range(48):
 # The brake, behind the spokes. The disc's face is the rim tool's own (blender/rim.py: 0.1925 m from the axle, 40 mm
 # out from the wheel's middle, as the source shows it through the windows); here it gets what the photographs show
 # of a disc: its edge, 26 mm thick, the dark bell it is bolted to, and eight slots across the face, which show it
-# turning. The caliper is a part of its own, 'caliper', which the game stands still beside the wheel as it spins
+# turning, with holes between them: a rally car has the largest brakes there are from the start (the user,
+# 2026-12-21), so its wheel has them as they are and no parts for career parts (src/render/variants.ts). The caliper is a part of its own, 'caliper', which the game stands still beside the wheel as it spins
 # (the source has it as a lump in a window, and the rim tool's own would go round with the wheel): a block over
 # the disc's edge, 60 degrees long, behind the axle and above it as on the photographs, with a dark slot for the
 # pads across its middle. Grey, as on the photographs.
@@ -1268,6 +1269,10 @@ for slot in range(8):
     points = blender([round_axle(r, turn + np.radians(lean) + across / r, DEEP + 0.001)
                       for r, lean in ((0.132, 0), (0.185, 16)) for across in (-0.003, 0.003)])
     put('wheel', 'dark', points, out_from(points, [(0, 1, 3), (0, 3, 2)], _axle))
+    for k in range(3):  # drilled too: three holes 9 mm across between each two slots
+        r, at = 0.132 + 0.053 * (0.2 + 0.3 * k), turn + np.radians(18 + 9 * k)
+        points = blender([round_axle(r + dr, at + across / r, DEEP + 0.001) for dr in (-0.0045, 0.0045) for across in (-0.0045, 0.0045)])
+        put('wheel', 'dark', points, out_from(points, [(0, 1, 3), (0, 3, 2)], _axle))
 CALIPER_AT = np.radians(155)  # behind the axle, 25 degrees above it
 _turns = CALIPER_AT + np.radians(np.linspace(-30, 30, 7))
 _core = round_axle(0.165, CALIPER_AT, DEEP)
