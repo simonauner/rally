@@ -35,7 +35,11 @@ the source, with the other three wheels in 'Reference', where blender/render.py 
 with blender/export.py as every car's is. It is built, not edited: what is changed in it by hand is lost when it
 is built again, so change the car here. The Kvarn 240 GL and the Kvarn 240 Turbo share it. The parts named
 `<part>@turbo` are the Turbo's (its body shape says `trim: 'turbo'`): its black grille and its alloy wheel, which
-take the place of the GL's bright grille and steel wheel, and the wing on the boot lid, which the GL lacks.
+take the place of the GL's chrome-framed grille and steel wheel, and the wing on the boot lid, which the GL lacks.
+
+In parts/, next to this script, lie the front bumper, both grilles, the headlamps and the indicators as they were
+worked over from this recipe's own, in the car's real size: --game puts them in the places of the recipe's (see
+delivered() in blender/cast_part.py). <out.blend>, which is in the source's size, keeps the recipe's own.
 """
 
 import os
@@ -50,6 +54,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, banded, box, built, collection, joined, knit, laid, met, panel, reference, rested, rod,  # noqa: E402
                   seam, skinned, solid, sunk, turned)
 import cast_lamp  # noqa: E402
+from cast_part import delivered  # noqa: E402
 from patch import frame, load  # noqa: E402
 from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from rim import replace as rim  # noqa: E402
@@ -1094,4 +1099,6 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
                 part.location = grow @ part.location
     del bpy.context.scene['fair'], bpy.context.scene['bands']  # the check's lines, which are in the source's size
     here = os.path.dirname(os.path.abspath(__file__))  # blender/<car>/: the file is named after the folder
+    delivered(os.path.join(here, 'parts'))  # after the scaling: they are in the car's real size
+    bpy.data.objects['body_grille@turbo']['occlusion_floor'] = 1.0  # or its black grid, set back in the frame, does not show
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))
