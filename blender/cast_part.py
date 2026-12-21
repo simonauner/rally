@@ -134,7 +134,7 @@ def delivered(folder):
         new, mesh = taken.objects[0], old.data
         assert not new.modifiers and np.allclose(new.matrix_basis, old.matrix_basis), f'{name}: not where the part it replaces is'
         for slot in new.material_slots:
-            slot.material = bpy.data.materials[slot.material.name.split('.')[0]]  # the car's own, by its name
+            slot.material = bpy.data.materials.get(slot.material.name.split('.')[0], slot.material)  # the car's own, by its name, if it has one
         # The exporter keeps the edges marked sharp only between smooth-shaded faces: between flat ones the game evens them out.
         new.data.polygons.foreach_set('use_smooth', [True] * len(new.data.polygons))
         for collection in old.users_collection:

@@ -37,6 +37,8 @@ file; what is changed here in those parts does not show. Of the parts in pairs o
 right is its mirror image, points and normals ('shade') alike, so a new left one has to be mirrored again. Only the
 right rear quarter has more than its mirror image, the fuel flap's gap. The rear quarters' window mouldings are still
 this recipe's.
+The tail lamp's lower half has three fields: outermost the brake light ('tail'), in the middle the tail light
+('parking'), innermost the rear fog lamp ('fog', not lit; the right one has no bulb).
 """
 
 import os
