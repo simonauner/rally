@@ -482,6 +482,10 @@ const terrainHills = (x: number, z: number) => 1.8 * Math.sin(x * 0.021 + 1) * M
 const forestNoise = (x: number, z: number) =>
   Math.min(1, Math.max(0.1, 0.6 + 0.45 * Math.sin(x * 0.0061 + 2) * Math.cos(z * 0.0047 + 1) + 0.25 * Math.sin((x - z) * 0.013)));
 
+/** How tall the trees at (x, z) stand against the forest's own height: in groups some tens of metres across, a gap of young ones here, a few old ones there. */
+export const standHeight = (x: number, z: number) =>
+  0.95 + 0.1 * Math.sin(x * 0.11 + 1.3 * Math.sin(z * 0.047)) + 0.1 * Math.sin(z * 0.13 + 1.7 * Math.sin(x * 0.039) + 2);
+
 /**
  * Stage along a spline (centripetal Catmull-Rom) through the control points.
  * The road is flat across; beyond it comes a ditch and then hilly terrain.
@@ -1104,7 +1108,8 @@ export class Stage extends World {
       const tall = h === null ? thick : Math.max(0.4, (h / TREE_TOP) * (0.7 + r() * 0.35));
       const scale = Math.min(thick, tall);
       if (this.inStream(x, z) || (this.lakeAt(x, z) && this.waterAt(x, z) !== null)) continue;
-      this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale, tall });
+      // Only the height as drawn: the trunk is as thick, and stands where it stood.
+      this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale, tall: tall * standHeight(x, z) });
     }
   }
 

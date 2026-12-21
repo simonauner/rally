@@ -1,14 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, diffuseColor, float, luminance, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, texture, time, vec2, vec3, vec4, vertexColor } from 'three/tsl';
-import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
+import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, standHeight, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite } from '../quality';
 import { rng } from '../physics/rng';
 import { smooth } from '../physics/world';
 import { POLE_HEIGHT, POLE_RADIUS, snapSpeed } from '../physics/barriers';
 import { poleColor } from './barriers';
 import { COLORS } from './terrain';
-import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, EDGE_SHADES, edgeLooks, grassTuft, leafClump, leafyCrown, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
+import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, TONES, edgeLooks, grassTuft, leafClump, leafyCrown, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
 import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
 import { BIRCH_WOOD, cardMaterial, drawnTile } from './foliage';
@@ -348,6 +348,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const pos = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   const tr = rng(47);
+  const tones = rng(59);
+  const tone = new THREE.Color();
   /** The trees by the road and the ones behind them. */
   const split = (list: typeof all) => [list.filter((t) => t.room < FINE_TREES), list.filter((t) => t.room >= FINE_TREES)];
   split(trees).forEach((some, behind) => {
@@ -358,6 +360,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
       scale.set(wide, t.tall ?? t.scale, wide);
       q.setFromAxisAngle(up, tr() * Math.PI * 2);
       spruces.setMatrixAt(i, mat.compose(pos.set(t.x, t.y, t.z), q, scale));
+      // Not the snow on them.
+      if (!winter) spruces.setColorAt(i, tone.setHex(TONES[Math.floor(tones() * TONES.length)]!));
     });
     spruces.castShadow = true;
     spruces.receiveShadow = true;
@@ -994,7 +998,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
         const keep = stage.forestAt(x, z, k, d) * (1 - 0.6 * smooth(150, EDGE_FOREST, d));
         if (d < STAGE_CORRIDOR + 0.5 || r() > keep || stage.clearAt(x, z) || roadEdge(x, z) < 2.5) continue;
         const kind = treeKind(stage, x, z, k, r());
-        const colors = kind === 'birch' && !winter ? leaves : EDGE_SHADES;
+        const colors = kind === 'birch' && !winter ? leaves : winter ? TONES.slice(0, 3) : TONES;
         const color = colors[Math.floor(r() * colors.length)]!;
         const key = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
         let tile = tiles.get(key);
@@ -1006,7 +1010,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
         const ground = heightOut(x, z, k, d);
         // Not out on a lake: inside a map lake's shoreline, or under the water of one along the road (render/landmarks.ts).
         if (stage.lakes ? stage.lakeAt(x, z) && ground.y < stage.lakeAt(x, z)!.y : ground.a?.lm.kind === 'lake' && ground.y < stage.lakeSurface.get(ground.a.lm)! + 0.3) continue;
-        tile.push({ x, y: ground.y - 0.4, z, scale: Math.min(thick, tall), tall, color, kind });
+        tile.push({ x, y: ground.y - 0.4, z, scale: Math.min(thick, tall), tall: tall * standHeight(x, z), color, kind });
       }
     }
   }

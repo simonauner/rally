@@ -231,7 +231,8 @@ export function spruce(fine: boolean, winter: boolean): THREE.BufferGeometry {
   const c = conifers(winter);
   const reach = (k: number) => (SPRUCE_REACH - 0.2) * (1 - k) ** 0.75 + 0.2;
   return treeGeometry([
-    { geo: new THREE.CylinderGeometry(0.1, 0.2, 2, 6, 1, true).translate(0, 1, 0), color: c.bark },
+    // Up to the top shoot, or the uppermost boughs hang in the air.
+    { geo: new THREE.CylinderGeometry(0.02, 0.2, 6.3, 6, 1, true).translate(0, 3.15, 0), color: c.bark },
     ...(fine && !lite ? boughs(11, 0.5, 6.25, reach, (k) => 12 - 6 * k, c.spruce, c.spruceTop) : boughs(6, 0.6, 6.1, reach, (k) => 6 - 3 * k, c.spruce, c.spruceTop)),
   ]);
 }
@@ -315,8 +316,8 @@ export function leafyCrown(stretch: number): TreePart[] {
   return parts;
 }
 
-/** How light each tree beyond the corridor is; its colours are in its shape. */
-export const EDGE_SHADES = [0xffffff, 0xe8e8e8, 0xd4d4d4];
+/** The conifers' tones, on their own colours: no two beside each other quite alike, some yellower and some bluer; the first three are greys, which snow can wear. */
+export const TONES = [0xffffff, 0xe8e8e8, 0xd4d4d4, 0xf6f0cc, 0xccdcd8];
 
 /**
  * What the trees beyond the corridor look like: a shape and a material per sort, in the tree's scale. The spruces and
