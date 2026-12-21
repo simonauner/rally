@@ -1142,30 +1142,60 @@ for cut in range(48):
     faces = [f for k in range(len(SIPE) - 1) for f in ((2 * k, 2 * k + 1, 2 * k + 3), (2 * k, 2 * k + 3, 2 * k + 2))]
     put('wheel', 'black', points, out_from(points, faces, round_axle(0.25, np.radians(7.5 * cut), 0.05)))
 
-# The brake, behind the spokes. The disc's face is the rim tool's own (blender/rim.py measured it on the source
-# through the windows: 0.165 m from the axle, 3 mm out from the wheel's middle); here it gets its edge, 24 mm thick,
-# the dark bell it is bolted to, and eight slots across the face, which show it turning. The caliper is a part of
-# its own, 'caliper', which the game stands still beside the wheel as it spins (the rim tool's own went round with
-# the wheel; asked for 2026-12-21): a block over the disc's edge, 70 degrees long, behind the axle and a little
-# above it as on the photographs (the source has a lump ahead of it), with a dark slot for the pads across its
-# middle. Grey, as the Sora II 2.0 Rally's: the photographs' is gold, which could not be told from the rim behind it.
-DISC, DEEP = 0.165, 0.003
+# The brake, behind the spokes, as parts of their own: 'disc', which the game spins with the wheel, and 'caliper',
+# which it stands still beside it (the rim tool's own went round with the wheel; asked for 2026-12-21). Each is
+# built twice: as the car comes, and as the career part Fyrkolvsok ('calipers', src/career/career.ts) makes it,
+# named '<part>+calipers', which the game puts on in the plain part's place when that part is fitted
+# (src/render/variants.ts; asked for 2026-12-21).
+# As it comes: a plain disc of 300 mm and a grey caliper 44 degrees long. With the part: the 336 mm disc the
+# source shows (blender/rim.py measured 0.165 m from the axle, 3 mm out from the wheel's middle), slotted and
+# drilled, and a red caliper 70 degrees long. Where the rim tool measured the disc it now leaves a dark plate,
+# the brake's shield, and the discs lie 4 mm in front of it. The calipers are behind the axle and a little above
+# it, as on the photographs (the source has a lump ahead of it); the photographs' is gold, which could not be
+# told from the rim behind it.
+DEEP, FACE, BELL = 0.003, 0.007, 0.105
+CALIPER_AT = np.radians(167)  # behind the axle, 13 degrees above it
 _axle = round_axle(0, 0, DEEP - 0.05)
 _round = np.radians(np.arange(0, 361, 11.25))
-put_round('wheel', 'chrome', [(DISC, DEEP), (DISC, DEEP - 0.024)], _round, _axle)
-put_round('wheel', 'dark', [(0.105, DEEP + 0.001), (0.097, DEEP + 0.030), (0.03, DEEP + 0.032)], _round, _axle, creases=(1,))
-for slot in range(8):
-    turn = np.radians(45 * slot)
-    points = blender([round_axle(r, turn + np.radians(lean) + across / r, DEEP + 0.001)
-                      for r, lean in ((0.113, 0), (0.159, 16)) for across in (-0.003, 0.003)])
-    put('wheel', 'dark', points, out_from(points, [(0, 1, 3), (0, 3, 2)], _axle))
-CALIPER_AT = np.radians(167)  # behind the axle, 13 degrees above it
-_turns = CALIPER_AT + np.radians(np.linspace(-35, 35, 7))
-_core = round_axle(0.14, CALIPER_AT, DEEP)
-put_round('caliper', 'chrome', [(0.102, DEEP - 0.03), (0.102, DEEP + 0.039), (0.109, DEEP + 0.045), (0.170, DEEP + 0.045),
-                                (0.177, DEEP + 0.039), (0.177, DEEP - 0.03)], _turns, _core, ends=True, creases=(1, 2, 3, 4))
-points = blender([round_axle(r, CALIPER_AT + np.radians(turn), DEEP + 0.046) for r in (0.117, 0.163) for turn in (-5, 5)])
-put('caliper', 'dark', points, out_from(points, [(0, 1, 3), (0, 3, 2)], _core))
+
+
+def mark(name, at):
+    """A dark quad on a disc's face, 1 mm out of it: `at` is its corners as (radius, turn)."""
+    points = blender([round_axle(r, turn, FACE + 0.001) for r, turn in at])
+    put(name, 'dark', points, out_from(points, [(0, 1, 3), (0, 3, 2)], _axle))
+
+
+def disc(name, radius, cut):
+    """A brake disc as the part `name`: its face out to `radius`, its edge 24 mm thick, and the dark bell it is
+    bolted to. With `cut` it is slotted and drilled: eight slots across the face, leaning 16 degrees, and three
+    holes 9 mm across between each two."""
+    put_round(name, 'chrome', [(BELL, FACE), (radius, FACE), (radius, FACE - 0.024)], _round, _axle, creases=(1,))
+    put_round(name, 'dark', [(BELL, FACE + 0.001), (0.097, DEEP + 0.030), (0.03, DEEP + 0.032)], _round, _axle, creases=(1,))
+    for slot in range(8 if cut else 0):
+        turn, inner, outer = np.radians(45 * slot), BELL + 0.008, radius - 0.006
+        mark(name, [(r, turn + np.radians(lean) + across / r) for r, lean in ((inner, 0), (outer, 16)) for across in (-0.003, 0.003)])
+        for k in range(3):
+            r, at = inner + (outer - inner) * (0.2 + 0.3 * k), turn + np.radians(18 + 9 * k)
+            mark(name, [(r - 0.0045, at - 0.0045 / r), (r - 0.0045, at + 0.0045 / r), (r + 0.0045, at - 0.0045 / r), (r + 0.0045, at + 0.0045 / r)])
+
+
+def caliper(name, colour, radius, half):
+    """A brake caliper as the part `name`, over the edge of a disc of `radius`: a block `half` degrees to either
+    side of CALIPER_AT, clear of the disc's bell, with a dark slot for the pads across its middle."""
+    inner, outer = max(radius - 0.063, BELL + 0.003), radius + 0.012
+    core = round_axle((inner + outer) / 2, CALIPER_AT, DEEP)
+    put_round(name, colour, [(inner, DEEP - 0.03), (inner, DEEP + 0.039), (inner + 0.007, DEEP + 0.045), (outer - 0.007, DEEP + 0.045),
+                             (outer, DEEP + 0.039), (outer, DEEP - 0.03)], CALIPER_AT + np.radians(np.linspace(-half, half, 7)), core,
+              ends=True, creases=(1, 2, 3, 4))
+    points = blender([round_axle(r, CALIPER_AT + np.radians(turn), DEEP + 0.046) for r in (inner + 0.012, outer - 0.012) for turn in (-5, 5)])
+    put(name, 'dark', points, out_from(points, [(0, 1, 3), (0, 3, 2)], core))
+
+
+BRAKE = ('disc', 'caliper', 'disc+calipers', 'caliper+calipers')
+disc('disc', 0.150, False)
+caliper('caliper', 'chrome', 0.150, 22)
+disc('disc+calipers', 0.168, True)
+caliper('caliper+calipers', 'red', 0.168, 35)
 
 # The openings in the front bumper. Its edge into each goes 4 cm in, and what the source has behind lies 4 to 13 cm
 # in, so from the side one saw past it into the car. Black walls run from 1 cm under the opening's rim straight
@@ -1280,11 +1310,11 @@ for name, (kept, by_colour, edges) in parts.items():
                  np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
-for name in ('body_floor', 'wipers', 'exhaust', 'wheel', 'caliper'):
+for name in ('body_floor', 'wipers', 'exhaust', 'wheel', *BRAKE):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them (a lamp glows on the side its origin
-# lies on); the wheel's is its own middle, and so is the caliper's.
-for name, middle in (('wheel', WHEEL), ('caliper', WHEEL), ('exhaust', (EXHAUST[0], -0.28, -2.05))):
+# lies on); the wheel's is its own middle, and so are the brake's parts'.
+for name, middle in (('wheel', WHEEL), *((name, WHEEL) for name in BRAKE), ('exhaust', (EXHAUST[0], -0.28, -2.05))):
     part, at = bpy.data.objects[name], Vector(blender(middle)[0])
     part.data.transform(Matrix.Translation(-at))
     part.location = at
@@ -1298,21 +1328,21 @@ for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinke
 # The rim, as blender/rim.py measures the source's from outside along the axle, about the rim's own middle. The
 # source's is a mesh of 8 spokes that each fork into two arms half way out: its face is built whole with the
 # source's windows cut in it, between the spokes and between each spoke's arms, each the mean of its eight places.
-# The brake disc is where the source shows it: its depth is given, DEEP, so that the tool builds no caliper on it
-# (the car's own stands still). Gold, as the source has it. The lip reaches a
+# Where the source shows the brake disc the tool leaves a dark plate (its depth is given, DEEP, so that it builds no
+# caliper either): the car's own discs and calipers are in front of it. Gold, as the source has it. The lip reaches a
 # real rim's flange out over the bead, 17.5 mm, so that 441 mm of the wheel is rim, as on a 16-inch wheel (asked
 # for 2026-12-04).
 bpy.data.objects['wheel'].location = Vector(blender(AXLE)[0])
-rim(load(args[0]), 8, 'gold', BEAD, TYRE[0][1] - WHEEL[0], deep=DEEP, windows=True, flange=0.0175)
+rim(load(args[0]), 8, 'gold', BEAD, TYRE[0][1] - WHEEL[0], deep=DEEP, windows=True, flange=0.0175, brake='dark')
 wheel, caliper = bpy.data.objects['wheel'], bpy.data.objects['caliper']
-for part in (wheel, caliper):
+for part in (wheel, *(bpy.data.objects[name] for name in BRAKE)):
     part.location = Vector(blender(FRONT)[0])
     part.data.attributes['lip'].data.foreach_set('value', [True] * len(part.data.polygons))  # none of it is a cast surface
     part.data.attributes['bridged'].data.foreach_set('value', [True] * len(part.data.vertices))
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
 # them, so these are outside the collection 'Export'.
 for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
-    for part in (wheel, caliper):  # a rear caliper is ahead of its axle
+    for part in (wheel, bpy.data.objects['disc'], caliper):  # as the car comes; a rear caliper is ahead of its axle
         copy = bpy.data.objects.new(part.name + '_ref', part.data)
         copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, -1 if part is caliper and z < 0 else 1, 1)
         collection('Show').objects.link(copy)

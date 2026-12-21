@@ -260,6 +260,11 @@ The rim tool's own caliper is part of the wheel and goes round with it. Both Sor
 measured depth back as `deep=`, so that the tool builds its disc there and no caliper, and lay the caliper with
 `put_round()` in that recipe, with the disc's edge, its bell and slots across its face, which show it turning.
 Give it a colour that stands out from the rim: the road Sora's gold one could not be told from its gold rim.
+A car whose brakes can be bought larger has them twice (the road Sora's `disc()` and `caliper()`): the plain
+`disc` and `caliper` as it comes, and `disc+<id>` and `caliper+<id>` for the career part that changes them, which
+the game puts on in their place. The rim tool then gets `brake='dark'`, so that it leaves a dark plate where it
+measured the disc and the discs lie in front of it. A rally car has the largest from the start, as its plain
+parts or in its wheel (the rally Sora).
 On a tyre, thin cuts across the outer shoulder show: 48 black strips 5 mm wide, lying half a millimetre out of
 the rubber. Lugs 4 mm high with 4 cm between them made it a tractor's tyre, and grooves round the tread could not
 be seen, black in a black arch; both were taken out again. Look at the wheel turning on `dust.html?webgl&car=<name>&kmh=6&slow=0.3&cam=3,0,3.6,16`.
