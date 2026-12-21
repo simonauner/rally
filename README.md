@@ -417,7 +417,7 @@ downforce over the rear axle at 100 km/h, for 4 km/h of top speed. Its brake is 
 that spins and a grey caliper (`caliper`) that stands still: Borrade bromsskivor drills the disc, and Större bromsskivor
 puts a larger one on, with the caliper moved out over its edge.
 The Sora 2.0 Turbo is cast the same way as the 1600 (`blender/soraTurbo/cast_body.py`), from a textured source whose
-colours show where glass, lamps and black plastic end: painted bumpers, a bonnet scoop with a black mouth, the wing
+colours show where glass, lamps and black plastic end: painted bumpers (the front one, with the grille's frame, a model of its own swept to the car's seams, with covers over the fog lamps), a bonnet scoop with a black mouth, the wing
 and the mirrors as skins over sections cut through the source, and gold rims with five wheel nuts on the hub, in tyres
 with a rounded shoulder and thin cuts across it; `soraTurbo.blend` is built, not edited. Its brake is parts of its
 own: a disc (`disc`) that spins with the wheel and a caliper (`caliper`) that stands still beside it, a plain disc and

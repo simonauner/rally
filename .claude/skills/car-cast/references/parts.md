@@ -113,6 +113,11 @@ On the Kvarn the bumpers came out lumpy, and stayed so with more triangles. What
 - A cut-out in the lower edge (for an exhaust) is named in `without` and the seam's depth is carried level
   across it.
 
+A light model of the bumper alone, with real recesses where the car's source has lumps, beats casting it: the Sora's
+front bumper is one, moved whole onto the car's own seams with a biharmonic spline (`swept()` and `front_bumper()` in
+its recipe). Placing such a model rigidly does not fit; pin its open edge to the seams, bit by bit between shared
+corners. Colour it by its folds, not by its texture, which gives ragged edges.
+
 A painted bumper with a shape of its own is not swept (the Sora): it is cast plainly from `Even(source)`
 (references/method.md, "Surface options") in its `('round', ...)` view, from its lower seam up to the brink of
 its upper face, with `tolerance=0.0025`. Its upper face is a second piece of the same part, cast in a view tilted
