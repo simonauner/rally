@@ -15,7 +15,7 @@ export interface PaceNote {
   speech: Record<Lang, string>;
   /** Short text for the screen per language, e.g. "V4 lång · 100". */
   label: Record<Lang, string>;
-  /** 1 = left, -1 = right (corners only). */
+  /** 1 = left, -1 = right (corners only; a chicane's first corner). */
   dir?: number;
   /** 1 = tightest, 6 = fastest, 7 = slight: flat out, but not at top speed on gravel (corners only). The tightest part, also when it tightens. */
   grade?: number;
@@ -38,6 +38,11 @@ const MERGE_GAP = 12;
 const LONG = 70;
 /** A corner less than this (m) after the corner before follows straight on: "into" (about one corner in ten; 50 m chained a third of them). */
 const INTO_GAP = 20;
+/**
+ * A corner straight into one the other way is a chicane, called as one by its first direction, when both fit in this length (m),
+ * each turns this much (rad, about 23–80°: less is only a flick, more is a corner of its own) and the tighter is grade one or two.
+ */
+const CHICANE = { length: 70, minTurn: 0.4, maxTurn: 1.4, grade: 2 };
 /** A corner starting less than this (m) after a crest is called with it ("crest, slight left"): it is hidden until the top. */
 const OVER_CREST_GAP = 50;
 /** A corner at least this long (m) whose tightest point is in its last third is called by its entry, "tightens into" the tightest grade. */
@@ -58,6 +63,7 @@ const WORDS = {
     long: 'lång',
     tightens: 'nyper till',
     into: 'in i',
+    chicane: 'chikan',
     crest: 'krön',
     bridge: 'bro',
     junction: 'korsning',
@@ -75,6 +81,7 @@ const WORDS = {
     long: 'long',
     tightens: 'tightens into',
     into: 'into',
+    chicane: 'chicane',
     crest: 'crest',
     bridge: 'over bridge',
     junction: 'junction',
@@ -223,6 +230,23 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
   // A loop has no finish.
   if (Number.isFinite(finishS)) notes.push({ kind: 'finish', s: finishS, end: finishS, speech: speak((w) => w.finish), label: speak((w) => w.finish) });
   notes.sort((x, y) => x.s - y.s);
+
+  // Two tight corners in one flick of the wheel leave no time for a call each: "chicane right", not "right four, into left one".
+  const turnOf = (c: PaceNote) => Math.abs(wrap(heading(c.end) - heading(c.s)));
+  for (let i = 0; i < notes.length - 1; i++) {
+    const [a, b] = [notes[i]!, notes[i + 1]!];
+    if (a.kind !== 'corner' || b.kind !== 'corner' || a.dir === b.dir || b.s - a.end >= INTO_GAP || b.end - a.s > CHICANE.length) continue;
+    const grade = Math.min(a.grade!, b.grade!);
+    if (grade > CHICANE.grade || [a, b].some((c) => turnOf(c) < CHICANE.minTurn || turnOf(c) > CHICANE.maxTurn)) continue;
+    const junction = calledJunctions.some(([s]) => s === a.s || s === b.s);
+    notes.splice(i, 2, {
+      ...a,
+      end: b.end,
+      grade,
+      speech: speak((w) => `${junction ? `${w.junction}, ` : ''}${w.chicane} ${a.dir! > 0 ? w.left : w.right}`),
+      label: speak((w) => `${junction ? `${w.junction} ` : ''}${w.chicane} ${a.dir! > 0 ? w.leftShort : w.rightShort}`),
+    });
+  }
 
   // Distance from where everything so far ends to the next note, rounded down to 50 m; a corner close after a corner comes "into" it,
   // and one just over a crest is called with the crest.

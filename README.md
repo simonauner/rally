@@ -269,7 +269,7 @@ a ghost: the best run recorded at 20 Hz, which is driven as a translucent car be
 IndexedDB, since localStorage is too small for one per stage (`src/records.ts`).
 
 The co-driver reads pace notes with the browser's speech synthesis in the UI language (Swedish or English), about three seconds before each note.
-The notes are computed from the spline: corners 1–6 (1 tightest) and "lätt"/"slight" (gentle bends that matter at speed) with direction and "lång", crests, surface changes,
+The notes are computed from the spline: corners 1–6 (1 tightest) and "lätt"/"slight" (gentle bends that matter at speed) with direction and "lång", "chikan"/"chicane" (two tight corners in opposite directions within 70 m, called by the first), crests, surface changes,
 finish and distance between the notes. They are also shown at the top of the screen.
 
 ## Own stages (`?bygg`, `?egen=<id>`)

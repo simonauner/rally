@@ -1363,6 +1363,10 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   pair.seek(linked[into - 1]!.s - 200);
   const called = pair.update(linked[into - 1]!.s - 39, 10);
   check('pacenotes: into', into > 0 && linked[into - 1]!.kind === 'corner' && linked[into]!.speech.sv.startsWith('in i ') && called.includes(linked[into]!) && called.includes(linked[into - 1]!), `${linked[into - 1]?.speech.sv}, ${linked[into]?.speech.sv} · called ${called.length} at once`);
+  // Lindås backwards at 2662 m: right 26° and left 63° within 65 m are one call; Valsfäboda's 100° junction turn stays a corner.
+  const chicane = notesOn('Lindås baklänges').find((n) => n.s === 2662);
+  const chicanes = notesOn('Valsfäboda').filter((n) => /chikan/.test(n.speech.sv));
+  check('pacenotes: chicane', chicane?.speech.sv === 'korsning, chikan höger' && chicane.speech.en === 'junction, chicane right' && chicane.grade === 1 && chicane.end === 2727 && chicanes.length === 0, `${chicane?.speech.sv} · ${chicane?.label.sv}`);
   // Over a crest: the short right bend just past Grinsbol's crest at 676 m (radius 130–200 m, 17°) is called, with the crest.
   const crestNotes = notesOn('Grinsbol');
   const crestAt = crestNotes.findIndex((n) => n.kind === 'crest' && Math.abs(n.s + 5 - 676) < 3);
