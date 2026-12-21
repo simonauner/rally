@@ -458,7 +458,9 @@ bumper with the four round headlamps and the indicators in it, the air intake un
 walls and a black back, and a lip under a step across it; the windscreen in its black band; the roof's sides one
 with the quarter panels; the long hatch with its glass, and the wing on it cast from above with an underside
 (`wing`); a painted rear bumper with the plate's recess, a slit across it and a bar under the slit; side skirts,
-mud flaps (`flap…`), one tail pipe and white ten-spoke rims. `kaze18r.blend` is built, not edited.
+mud flaps (`flap…`), one tail pipe and white ten-spoke rims. `kaze18r.blend` is built, not edited. Its brake is parts of
+its own, a disc (`disc`) that spins and a caliper (`caliper`) that stands still, with the larger, slotted and drilled
+disc and the long red caliper that Fyrkolvsok puts on.
 
 ### The physics' key choices
 
