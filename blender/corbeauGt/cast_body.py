@@ -20,9 +20,10 @@ then comes out 3.63 m long, 2 % shorter than the real one, as the source has it.
 then 0.289 m, the real car's 185/60 R14. The ground is at y = -0.473, the wheels' middles at y = -0.184.
 
 In parts/, next to this script, lie the front bumper, the grille, the valance with its intake, the headlamps, the
-indicators, the fog lamps, the rear bumper, the tail lamps, the panel between them and the wheel as they were worked over
-from this recipe's own. They take the places of the recipe's own at the end (delivered() in blender/cast_part.py). To
-change one, work on that file; what is changed here in those parts does not show.
+indicators, the fog lamps, the rear bumper, the tail lamps, the panel between them, the wheel, the bonnet, the cowl, the
+front wings and the sills as they were worked over from this recipe's own. They take the places of the recipe's own at
+the end (delivered() in blender/cast_part.py). To change one, work on that file; what is changed here in those parts does
+not show.
 """
 
 import os
@@ -795,10 +796,11 @@ plate([(-WALL, FLOOR, -1.70), (WALL, FLOOR, -1.70), (WALL, -0.215, -1.98), (-WAL
 # house, facing the wheel, out to the inside of the body there; and the floor goes out to the valance's lower edge
 # ahead of the front wheels and to the rear bumper's behind the rear ones.
 END = HOUSE * np.cos(np.radians(15))  # a barrel's ends, along the car from its wheel's middle
+SILL = 0.69  # the sill's lower edge ahead of the rear wheel, where the house's foot would come out through it
 for side in (1, -1):
     plate([(side * WALL, FLOOR, WHEEL[2] - END), (side * 0.70, FLOOR, WHEEL[2] - END), (side * 0.70, FLOOR, REAR[2] + END),
            (side * WALL, FLOOR, REAR[2] + END)])
-    for wheel_z, end, outer in ((WHEEL[2], 1, 0.77), (WHEEL[2], -1, 0.70), (REAR[2], 1, 0.73), (REAR[2], -1, 0.71)):
+    for wheel_z, end, outer in ((WHEEL[2], 1, 0.77), (WHEEL[2], -1, 0.70), (REAR[2], 1, SILL), (REAR[2], -1, 0.71)):
         z = wheel_z + end * END
         points = blender([(side * WALL, -0.277, z), (side * outer, -0.277, z), (side * outer, -0.20, z), (side * WALL, -0.20, z)])
         put('body_floor', 'black', points, solid(points, [(0, 1, 2, 3)], blender((side * 0.6, -0.24, z + end))[0]))
@@ -810,6 +812,8 @@ for side in (1, -1):
     for _, y, z in (WHEEL, REAR):
         turn = np.radians(np.linspace(-15, 195, 13))
         ring = [[(side * x, y + HOUSE * np.sin(a), z + HOUSE * np.cos(a)) for a in turn] for x in (WALL, RIM)]
+        if z == REAR[2]:
+            ring[1][0] = (side * SILL, *ring[1][0][1:])
         points = blender(ring[0] + ring[1])
         barrel = solid(points, [(k, k + 1, 14 + k, 13 + k) for k in range(12)], blender((side * 0.6, y, z))[0])
         put('body_floor', 'black', points, [f[::-1] for f in barrel])  # the barrel faces the wheel
