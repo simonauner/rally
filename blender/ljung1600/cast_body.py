@@ -28,6 +28,10 @@ The seams are measured on the source with blender/seams.py, as the mean of the c
 3 mm), most of them followed with its window from a line where the seam is alone. An edge that is a drop and not a
 groove (the bonnet's front edge over the grille, the wing's front edge beside the lamps) is read off sections
 across it and drawn 4-5 mm behind the brink.
+
+In parts/, next to this script, lie the front bumper, the grille, the headlamps and the indicators as they were worked
+over from this recipe's own. They take the places of the recipe's own at the end (delivered() in blender/cast_part.py). To
+change one, work on that file; what is changed here in those parts does not show.
 """
 
 import os
@@ -41,6 +45,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, box, built, collection, crossing, joined, laid, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
+from cast_part import delivered  # noqa: E402
 from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from rim import replace as rim  # noqa: E402
 from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
@@ -950,12 +955,16 @@ for name, middle in (('wheel', WHEEL), ('exhaust', (EXHAUST[0], -0.26, -1.9)), (
     part.location = at
 # So have the cast lamps and the wipers, which the game takes as loose parts too: a lamp glows on the side its
 # origin lies on.
-for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinker_L', 'blinker_R', 'wipers'):
-    part = bpy.data.objects[name]
-    co = np.array([v.co for v in part.data.vertices])
-    at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
-    part.data.transform(Matrix.Translation(-at))
-    part.location = at
+def centred(*names):
+    for name in names:
+        part = bpy.data.objects[name]
+        co = np.array([v.co for v in part.data.vertices])
+        at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
+        part.data.transform(Matrix.Translation(-at))
+        part.location += at
+
+
+centred('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinker_L', 'blinker_R', 'wipers')
 # The rim, as blender/rim.py measures the source's on circles round the axle: its face at each radius, how much of
 # each circle is spoke, and from that one spoke repeated, with the hub, the lip, the barrel and a plate behind.
 # The source's rim has 17 spokes (the strongest count round its windows) and is open right through between them,
@@ -971,6 +980,8 @@ for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
     copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
     collection('Show').objects.link(copy)
 place_brakes(blender, BRAKE, WHEEL, bpy.data.objects['wheel'])
+delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
+centred('blinker_L', 'blinker_R')  # moved to the bumper's face with their origins left in its sides
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository

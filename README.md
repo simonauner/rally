@@ -397,6 +397,8 @@ The Ljung 1600 S is built from scratch as panels cast from its high-resolution A
 and the lamps are meshes of their own, measured on the source inside its seams, and the strip, the mouldings, the
 wipers and the underside are plain shapes laid on them. `ljung1600.blend` is that script's output and is built, not
 edited.
+Its front bumper, grille, headlamps and indicators are then worked over by hand: the finished parts lie in
+`blender/ljung1600/parts/`, and the recipe puts them in the places of its own (`delivered()` in `blender/cast_part.py`).
 The model also has a roof wing ('roofwing': a curved blade between two small endplates, each with a tab bolted to the
 tailgate's frame, plain sheets laid out after photographs), which the game puts on only when the garage part Takvinge
 is fitted (`roofWing` in the car's parameters).
