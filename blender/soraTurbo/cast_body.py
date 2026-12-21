@@ -1142,6 +1142,13 @@ for cut in range(48):
     faces = [f for k in range(len(SIPE) - 1) for f in ((2 * k, 2 * k + 1, 2 * k + 3), (2 * k, 2 * k + 3, 2 * k + 2))]
     put('wheel', 'black', points, out_from(points, faces, round_axle(0.25, np.radians(7.5 * cut), 0.05)))
 
+# Five wheel nuts on the hub, as on the Sora II 2.0 Rally's wheel (blender/soraRally/cast_body.py) and the photograph
+# of this one square on (the source has none; asked for 2026-12-21). In its proportions to the rim they lie 45 mm
+# from the axle and are 18 mm across, one straight up. The hub is a dish, deepest there: 68 mm out from the wheel's
+# middle, measured on the built rim, against 101 mm at its edge. They stand 2 cm out of it, from 8 mm under it.
+for turn in np.radians(90 + 72 * np.arange(5)):
+    put('wheel', 'dark', *rod(*blender([round_axle(0.045, turn, x) for x in (0.06, 0.088)]), 0.009, 6))
+
 # The brake, behind the spokes, as parts of their own: 'disc', which the game spins with the wheel, and 'caliper',
 # which it stands still beside it (the rim tool's own went round with the wheel; asked for 2026-12-21). Each is
 # built twice: as the car comes, and as the career part Fyrkolvsok ('calipers', src/career/career.ts) makes it,
