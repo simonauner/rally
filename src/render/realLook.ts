@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { unpackRGBToNormal, packNormalToRGB, float, getScreenPosition, getViewPosition, min, mix, normalView, property, reflect, sample, smoothstep, step, uniform, uv, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { unpackRGBToNormal, packNormalToRGB, float, getScreenPosition, getViewPosition, min, mix, normalView, property, reflect, sample, smoothstep, step, textureSize, uniform, uv, vec2, vec3, vec4, velocity } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
@@ -69,10 +69,10 @@ export const mirrorOutput = () => {
 };
 
 /**
- * The share of a pixel's light, 0–1, that is a mirror image, which the car says (carMesh.ts) and nothing else does.
- * A crease near the surface dims the light that falls on it, not what it mirrors.
+ * 1 on what has its occlusion baked in, which the car says (carMesh.ts) and nothing else does. The one worked out from
+ * the screen would shade it twice, and in blotches: under a rear wing its few samples hit the thin blade or miss it.
  */
-export const mirroredShare = property('float', 'MirroredShare');
+export const bakedShade = property('float', 'BakedShade');
 
 /** 1 on what is drawn as a streak of its own motion (the rain): the speed blur leaves it as it is and keeps it off the ground. */
 export const ownStreak = property('float', 'OwnStreak');
@@ -80,10 +80,10 @@ export const ownStreak = property('float', 'OwnStreak');
 const STREAK_OVER = 1.5;
 
 /**
- * What the scene pass draws to its `velocity` output for realPicture: the motion, and beside it the mirrored share,
+ * What the scene pass draws to its `velocity` output for realPicture: the motion, and beside it the baked shade,
  * with 2 more on a streak of its own (also when its material adds itself to what is there).
  */
-export const motionOutput = () => vec4(velocity as unknown as THREE.Node<'vec2'>, mirroredShare.add(ownStreak.mul(2)), 1); // three's types don't say it is a node
+export const motionOutput = () => vec4(velocity as unknown as THREE.Node<'vec2'>, bakedShade.add(ownStreak.mul(2)), 1); // three's types don't say it is a node
 
 /**
  * `mirrors`: what is a mirror shows what is on the screen where it looks. `water`: open water shows the far shore that
@@ -134,17 +134,29 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
     const shown = packed.b.div(WATER_SHARE).mul(step(packed.b, WATER_UNDER)).mul(beyond).mul(inside).mul(step(way.z, -0.01));
     colour = vec4(mix(colour.rgb, drawn.sample(at).rgb, shown), colour.a);
   }
-  // Half the size and a few samples a frame: the gathering over frames below smooths its noise away.
+  // Half the size and a few samples a frame: its noise is smoothed away below.
   // Without normals it works them out from the depth, which three allows and its types don't.
   const occlusion = ao(depth, null as unknown as THREE.Node, camera);
   occlusion.resolutionScale = 0.5;
-  occlusion.useTemporalFiltering = true;
   occlusion.radius.value = 1.2;
-  // What the surface mirrors is not dimmed with it: on a bright mirror image the occlusion's noise crawls, which the
-  // gathering over frames only takes a third of.
-  // Not far off either: there a crease is a facet's edge seen from afar, and it would dim every other facet of a tree in the fog, like snow on its boughs.
-  const reach = getViewPosition(uv(), depth.r, uniform(camera.projectionMatrixInverse)).z.negate();
-  const shaded = mix(occlusion.getTextureNode().r, 1, smoothstep(AO_FROM, AO_TO, reach));
+  // Not far off: there a crease is a facet's edge seen from afar, and it would dim every other facet of a tree in the fog, like snow on its boughs.
+  const lens = uniform(camera.projectionMatrixInverse);
+  const reachAt = (at: THREE.Node<'vec2'>) => getViewPosition(at, depth.sample(at).r, lens).z.negate();
+  const reach = reachAt(uv()).toVar();
+  // Its noise stands still and is evened out over the tile it repeats in: reads a pixel and a half apart, hardly any from
+  // another surface. Left to the gathering over frames, it crawled where the occlusion is deep, as behind the garage's shelves.
+  const dimmed = occlusion.getTextureNode();
+  const pixel = vec2(1.5).div(textureSize(dimmed) as unknown as THREE.Node<'vec2'>); // three can divide by it, its types don't say so
+  let sum: THREE.Node<'float'> = float(0);
+  let weights: THREE.Node<'float'> = float(0);
+  for (const x of [-1, 0, 1])
+    for (const y of [-1, 0, 1]) {
+      const at = uv().add(pixel.mul(vec2(x, y)));
+      const weight = reachAt(at).sub(reach).abs().div(reach).mul(-50).exp();
+      sum = sum.add(dimmed.sample(at).r.mul(weight));
+      weights = weights.add(weight);
+    }
+  const shaded = mix(sum.div(weights), 1, smoothstep(AO_FROM, AO_TO, reach));
   let lit: THREE.Node<'vec3'> = colour.rgb.mul(mix(shaded, 1, scenePass.getTextureNode('velocity').b.min(1)));
   if (shaftLight) {
     const shafts = godrays(depth, camera, shaftLight);

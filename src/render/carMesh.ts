@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalLocal, normalView, normalWorld, positionLocal, positionPrevious, positionViewDirection, positionWorld, reflectVector, select, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, attribute, color, float, frontFacing, fwidth, length, max, mix, mx_noise_float, mx_worley_noise_vec2, normalLocal, normalView, normalWorld, positionLocal, positionPrevious, positionViewDirection, positionWorld, reflectVector, select, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
@@ -24,7 +24,7 @@ import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
 import { partGeometry, shade, type ModelData } from './models/model';
 import { worn } from './variants';
-import { mirroredShare } from './realLook';
+import { bakedShade } from './realLook';
 import { ambientLevel, lampTint, mirroredRoundCar, schlick, sunDirection, ungraded } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
 import { slush, wetness } from './weather';
@@ -300,6 +300,7 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     const rain = wetness.sub(slush);
     const under = outputNode.rgb.mul(select(this.paint, mix(1, 0.75, rain), 1));
     const outside = this.gloss(under, rain);
+    if (this.occlusion) bakedShade.assign(1);
     const shaded = super.setupOutput(builder, vec4(mix(color(INSIDE), this.occlusion ? outside.mul(this.occlusion) : outside, float(frontFacing)), outputNode.a)) as THREE.Node<'vec4'>;
     return this.pure ? vec4(mix(shaded.rgb, ungraded(shaded.rgb), this.pure), shaded.a) : shaded;
   }
@@ -316,9 +317,7 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     const glare = sunColor.mul(sunStrength).mul(toSun.pow(900).mul(6).add(toSun.pow(60).mul(0.35)));
     // Glass mirrors sharply; a rally car's lacquer, scratched and dusty, a little out of focus.
     const mirrored = mirroredRoundCar(reflectVector, select(this.glass, 0, 2.5)).add(glare).mul(amount);
-    const shown = under.mul(amount.oneMinus()).add(mirrored);
-    mirroredShare.assign(luminance(mirrored).div(luminance(shown).max(1e-4)).mul(float(frontFacing)));
-    return shown;
+    return under.mul(amount.oneMinus()).add(mirrored);
   }
 }
 
