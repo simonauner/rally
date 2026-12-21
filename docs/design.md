@@ -45,3 +45,16 @@ face for labels and figures; everything else is in the page's own.
 | Inside a card | 12 px 16 px | |
 
 Body text, cards with text and tables do not lean.
+
+## Wordmark
+
+Two sketches, both drawn as strokes on a 100-unit cap height with cut corners, leaning as much as the menus (10°), white
+with the black outline that carries text on the scene. The letters are our own, not a font's.
+
+- [Sketch A](wordmark/sketch-a-stripe.svg): the word over a straight yellow stripe. Calm, but the stripe says no more than the
+  yellow line on top of a card.
+- [Sketch B](wordmark/sketch-b-road.svg), chosen: the R's leg runs on as a yellow road under the word. It is the only part
+  that could not belong to another game, it uses the pick colour for a reason, and the word still reads at 120 px wide.
+
+The start screen and the main menu draw it from the one symbol `#wordmark` in `index.html`; the accessible name is
+"Rallysim". Change the sketch and the symbol together.

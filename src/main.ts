@@ -372,7 +372,7 @@ async function main() {
       void leadsNow?.then((now) => now && toastLostLeads(takeLeads(now)));
       leadsNow = null;
       choice = await showMenu<MainChoice>({
-        title: 'RALLYSIM',
+        title: '<svg class="wordmark" role="img" aria-label="Rallysim"><use href="#wordmark" /></svg>',
         side: true,
         items: [
           // A championship in progress is one choice away, not behind the career menu's tabs.

@@ -193,6 +193,8 @@
       /* The padding leaves room for the slanted buttons' corners. */
       #menu .panel { box-sizing: border-box; min-width: 320px; max-width: min(560px, calc(calc(100 * var(--uvw)) - 32px)); padding: 4px 8px; color: var(--text); }
       #menu h1 { margin: 0; font-size: var(--fs-xxl); font-weight: 900; font-style: italic; letter-spacing: 0.04em; color: var(--text); -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
+      /* Its slanted corner starts over the buttons' own. */
+      #menu .wordmark { display: block; width: min(100%, calc(var(--fs-xxl) * 6.6)); aspect-ratio: 568 / 138; margin: 0 0 2px -4px; filter: drop-shadow(0 2px 4px #000a); }
       /* A stage's rally (and which stage of how many) on a line of its own above its name. */
       #menu h1 small.rally { display: block; font-size: var(--fs-l); -webkit-text-stroke-width: var(--outline); }
       /* The stage browser's arrows on either side of the stage's name (career/menus.ts). */
@@ -949,7 +951,16 @@
     <!-- Shown immediately while the scripts load, where the main menu will be; replaced by the first menu (menu.ts). -->
     <div id="toasts" role="status"></div>
     <i id="menu-picture"></i>
-    <div id="menu" class="solid side" role="dialog" aria-label="Rallysim" style="display: flex"><div class="panels"><div id="boot" class="panel"><h1>RALLYSIM</h1><div class="subtitle">Gasen i botten, kartläsaren i örat.</div><div class="loading"><span class="spinner"></span>Laddar…</div><div class="body">🌲 Riktiga vägar baserat på verkliga kartor<br />🏁 Karriär: tävla, tjäna pengar, köp bilar och delar<br />👻 Slå ditt eget spöke och veckans utmaning<br />🎮 Tangentbord eller handkontroll</div></div></div></div>
+    <!-- The wordmark (docs/wordmark/sketch-b-road.svg), drawn by the start screen and the main menu (main.ts). -->
+    <svg style="display: none"><symbol id="wordmark" viewBox="0 0 568 138">
+        <g transform="translate(26 6) skewX(-10)" fill="none" stroke-miterlimit="4">
+          <path stroke="#000" stroke-width="29" d="M12 104.5L12 12L46 12L58 24L58 42L46 54L7.5 54M90 104.5L90 34L108 12L118 12L136 34L136 104.5M85.5 70L140.5 70M168 -4.5L168 88L210.5 88M228 -4.5L228 88L270.5 88M282 -4.5L282 26L306 52L330 26L330 -4.5M306 47.5L306 104.5M408.5 12L372 12L360 24L360 38L372 50L392 50L404 62L404 76L392 88L353.5 88M436 -4.5L436 104.5M468 104.5L468 12L474 12L498 46L522 12L528 12L528 104.5"/>
+          <path stroke="#000" stroke-width="9" d="M30 63.4L48 56.6L70 114H540V124H53.5Z"/>
+          <path stroke="#fff" stroke-width="20" d="M12 100L12 12L46 12L58 24L58 42L46 54L12 54M90 100L90 34L108 12L118 12L136 34L136 100M90 70L136 70M168 0L168 88L206 88M228 0L228 88L266 88M282 0L282 26L306 52L330 26L330 0M306 52L306 100M404 12L372 12L360 24L360 38L372 50L392 50L404 62L404 76L392 88L358 88M436 0L436 100M468 100L468 12L474 12L498 46L522 12L528 12L528 100"/>
+          <path fill="#f2c230" d="M30 63.4L48 56.6L70 114H540V124H53.5Z"/>
+        </g>
+    </symbol></svg>
+    <div id="menu" class="solid side" role="dialog" aria-label="Rallysim" style="display: flex"><div class="panels"><div id="boot" class="panel"><h1><svg class="wordmark" role="img" aria-label="Rallysim"><use href="#wordmark" /></svg></h1><div class="subtitle">Gasen i botten, kartläsaren i örat.</div><div class="loading"><span class="spinner"></span>Laddar…</div><div class="body">🌲 Riktiga vägar baserat på verkliga kartor<br />🏁 Karriär: tävla, tjäna pengar, köp bilar och delar<br />👻 Slå ditt eget spöke och veckans utmaning<br />🎮 Tangentbord eller handkontroll</div></div></div></div>
     <script>
       // The same as hudScale in hud.ts, which sets it again on load: else the start screen is drawn small and jumps to its size when the modules have loaded.
       document.documentElement.style.setProperty('--hud-scale', Math.max(1, Math.min(innerHeight / 900, innerWidth / 1440)));
