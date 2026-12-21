@@ -444,9 +444,10 @@ level with it; the wing's blade, end plates and strut as skins over sections cut
 flaring into the blade and into its foot, with the gap under the blade open and the high-level brake lamp in the
 lip it stands on; head and tail lamps in black gaskets, the tail lamps with an amber end round the corner, the
 reversing lamp low in the red lens and a black panel for the plate between them; an oval pocket with its flap on each door;
-twin tail pipes out of a dark oval silencer, and white five-spoke rims. `arashiTurbo.blend` is built, not edited. Its
-brake is parts of its own, a disc (`disc`) that spins and a caliper (`caliper`) that stands still, with the larger,
-slotted and drilled disc and the long red caliper that Fyrkolvsok puts on.
+twin tail pipes out of a dark oval silencer, and white five-spoke rims taken from a model of the wheel alone.
+`arashiTurbo.blend` is built, not edited. Its brake is parts of its own, a disc (`disc`) that spins and a caliper
+(`caliper`) that stands still, with the larger, slotted and drilled disc and the long red caliper that Fyrkolvsok
+puts on.
 The Bayern 3 Sport is cast the same way (`blender/bayern3/cast_body.py`), from a textured source: both bumpers
 unrolled round their corners, the front one's face as one section swept round it and the rear one in an upper face,
 a bar, an apron and a lip, with the cut-out for the twin tail pipes on the left only (the panels and seams there

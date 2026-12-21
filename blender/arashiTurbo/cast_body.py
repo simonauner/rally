@@ -7,6 +7,8 @@ underside are plain or sectioned shapes laid on or hung under them, at the end o
 
     blender -b --factory-startup -P blender/arashiTurbo/cast_body.py -- <source.blend> <out.blend> [sheets folder] [--game]
 
+Beside <source.blend> lies <source>-wheel.blend, the wheel's own model as it came (see where its rim is put on).
+
 <source.blend> is the source prepared with
 
     blender -b raw.blend -P blender/smooth_panels.py -- fine.blend 0.015 16 950
@@ -50,8 +52,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, skinned, solid, sunk, thinned, turned)
-from patch import frame, inside, load  # noqa: E402
-from rim import replace as rim  # noqa: E402
+from patch import frame, inside  # noqa: E402
 from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 import cast_lamp  # noqa: E402
 
@@ -1386,6 +1387,57 @@ TYRE = [(r, WHEEL[0] + x, colour) for r, x, colour in TYRE]
 put('wheel', None, *turned(TYRE, blender(WHEEL)[0], 32))
 
 
+# The rim: not cast, nor measured as blender/rim.py measures a source's, but the rim of a model of the wheel alone
+# (the user's, 2026-12-20; the wheel with its tyre, 6,300 triangles), <source>-wheel.blend beside the source, whose
+# own triangles are used, as the rally Sora's headlamp is: its five spokes are raised ribs that sweep from the hub
+# out to a stepped lip, which rim.py's flat face with spokes cut in it does not show. Its mesh has its axle along z
+# with the rim's face towards +z: it is turned so that the face looks out (+x), scaled so that its tread has the
+# tyre's radius (its rim then ends at the bead, as the real wheel's 15 inches do in its tyre), and put with its
+# middle on the wheel's. All measures here are in that radius. Used is what lies within 0.63 of the axle, but for
+# the flat sheets that close two of the windows, a fault of the model's. White, with the cap dark, as the
+# photographs have it; its texture is not read, as it carries the rim maker's badges.
+def wheel_rim(path):
+    """The rim of the wheel model of the file `path`, on the car's wheel: its points and its triangles by colour."""
+    with bpy.data.libraries.load(path) as (found, taken):
+        taken.meshes = found.meshes
+    mesh = max(taken.meshes, key=lambda m: len(m.vertices))
+    co = np.array([v.co for v in mesh.vertices])
+    tris = np.array([(p.vertices[0], p.vertices[i], p.vertices[i + 1]) for p in mesh.polygons for i in range(1, len(p.vertices) - 1)])
+    bpy.data.batch_remove(taken.meshes)
+    bpy.data.orphans_purge(do_recursive=True)  # its material and texture go with it
+    co = co[:, [2, 0, 1]] / np.hypot(co[:, 0], co[:, 1]).max()
+    corner = co[tris]
+    out, face = np.hypot(corner[..., 1], corner[..., 2]).max(axis=1), (corner[..., 0] > 0).all(axis=1)
+    longest = np.linalg.norm(corner - np.roll(corner, 1, axis=1), axis=2).max(axis=1)
+    sheet = face & (longest > 0.25)  # the rim's own triangles are shorter
+    used = (out < 0.63) & ~sheet
+    assert 20 < (sheet & (out < 0.63)).sum() < 35, "the sheets in the wheel model's windows are not where they were"
+    dark = ~face | (out < 0.115)  # the wheel's back, and the cap
+    return co * TREAD + blender(WHEEL)[0], {'dark': tris[used & dark], 'white': tris[used & ~dark]}
+
+
+def on_wheel(section, sides, y=0.0, z=0.0):
+    """turned() about the wheel's axle, or a line beside it: `section` in the tread's radius, from the wheel's middle."""
+    return turned([(r * TREAD, WHEEL[0] + x * TREAD, colour) for r, x, colour in section],
+                  blender(WHEEL)[0] + np.array([0, y, z]) * TREAD, sides)
+
+
+put('wheel', None, *wheel_rim(os.path.splitext(args[0])[0] + '-wheel.blend'))
+# Behind the spokes the model has only the wheel's back, which faces inwards. What one sees through the windows is
+# turned: the barrel, just outside the model's own where that is whole, and a dark drum in to the brake's shield,
+# which the disc lies in front of (see BRAKE). One looks into it, so its faces are turned round. DISC_DEEP is the
+# shield's place, metres out from the wheel's middle, where the car's source has its brake disc.
+DISC_DEEP = -0.039
+drum, faces = on_wheel([(0.6, 0.214, 'white'), (0.575, 0.192, 'white'), (0.565, 0.138, 'dark'),
+                        (0.565, DISC_DEEP / TREAD, 'dark'), (0, DISC_DEEP / TREAD, None)], 24)
+put('wheel', None, drum, {colour: [f[::-1] for f in made_of] for colour, made_of in faces.items()})
+# The four nuts, which the model has in its texture and only as splinters in its mesh: a dark well with the nut in
+# it, where the texture shows them.
+for turn in np.radians(31.9 + 90 * np.arange(4)):
+    put('wheel', None, *on_wheel([(0.036, 0.16, 'dark'), (0.036, 0.294, 'dark'), (0.02, 0.294, 'chrome'), (0, 0.3, None)],
+                                 8, 0.186 * np.cos(turn), 0.186 * np.sin(turn)))
+
+
 # The openings in the front bumper. Its edge into the grille and the air intake goes 4 cm in, and their backs,
 # which are cast, lie deeper, so from the side one saw past it into the car: black walls run from 1 cm under each
 # one's rim straight in to its back. The intake beside that and the slot under it have black mesh close behind the
@@ -1640,10 +1692,8 @@ put('headlight_R', None, innards[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] f
 # The brake, behind the spokes, as parts of their own (blender/brakes.py): 'disc', which the game spins with the
 # wheel, and 'caliper', which it stands still beside it (asked for 2026-12-21). As it comes a plain 270 mm disc and a
 # small grey caliper; with Fyrkolvsok ('calipers', src/career/career.ts) a 300 mm one, slotted and drilled, and a
-# longer red caliper. DISC_DEEP is where the rim tool measured the source's disc, behind the wheel's
-# middle. The caliper is ahead of the front axle and behind the rear one, as on the photographs (the source has a lump
-# behind the front one).
-DISC_DEEP = -0.039
+# longer red caliper. DISC_DEEP is given with the wheel's rim. The caliper is ahead of the front axle and behind the
+# rear one, as on the photographs (the source has a lump behind the front one).
 BRAKE = lay_brakes(put, blender, WHEEL, DISC_DEEP, 0.135, 0.150, 10, 'calipers')
 
 for name, (kept, by_colour, edges) in parts.items():
@@ -1740,10 +1790,6 @@ for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'wipers
     at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
     part.data.transform(Matrix.Translation(-at))
     part.location = at
-# The rim, as blender/rim.py measures the source's from outside along the axle, about the wheel's middle: five
-# plain spokes, white as the texture has them, with the brake disc and the caliper where the source shows them.
-# The lip reaches a real rim's flange out over the bead, 17.5 mm.
-rim(load(args[0]), 5, 'white', BEAD, TYRE[0][1] - WHEEL[0], flange=0.0175, deep=DISC_DEEP, brake='dark')
 bpy.data.objects['wheel'].location = Vector(blender(FRONT)[0])
 wheel = bpy.data.objects['wheel'].data
 wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
