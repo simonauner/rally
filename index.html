@@ -37,7 +37,7 @@
       @media (pointer: coarse) { :root { --ui-zoom: 1; } }
       :is(#menu, #toasts, #gpu-notice, #garage-lights) { zoom: var(--ui-zoom); }
       :is(#help, #gauges, #damage, #timer, #notes, #party, #leaders, #menu, #toasts, #gpu-notice, #garage-lights) { --ui-scale: 1; }
-      :root, :is(#help, #gauges, #damage, #timer, #notes, #party, #leaders, #menu, #toasts, #gpu-notice, #garage-lights) { --fs-xs: calc(12px * var(--ui-scale)); --fs-s: calc(14px * var(--ui-scale)); --fs-m: calc(17px * var(--ui-scale)); --fs-l: calc(22px * var(--ui-scale)); --fs-xl: calc(30px * var(--ui-scale)); --fs-xxl: calc(40px * var(--ui-scale)); --fs-display: calc(56px * var(--ui-scale)); }
+      :root, :is(#help, #gauges, #damage, #timer, #notes, #party, #leaders, #menu, #toasts, #gpu-notice, #garage-lights) { --fs-xs: calc(13px * var(--ui-scale)); --fs-s: calc(14px * var(--ui-scale)); --fs-m: calc(17px * var(--ui-scale)); --fs-l: calc(22px * var(--ui-scale)); --fs-xl: calc(30px * var(--ui-scale)); --fs-xxl: calc(40px * var(--ui-scale)); --fs-display: calc(56px * var(--ui-scale)); }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #cfd8dc; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
       canvas#view { display: block; width: 100vw; height: 100vh; }
       /* Behind the menus, a championship's or class's picture picked at random per page (the script at the end of body),
@@ -413,10 +413,12 @@
       #menu.side.hero .panel:not(.aside) > .body:has(.car-specs) { position: absolute; right: max(8px, calc(2 * var(--uvw))); top: calc(anchor(--specs-top bottom) + 18px); bottom: 16px; height: fit-content; align-self: start; margin: 0; position-try-fallbacks: --specs-up; }
       @position-try --specs-up { top: 52px; bottom: 0; max-height: stretch; align-self: end; }
       #menu.side.hero .body .star { position: static; width: 100%; max-width: 260px; margin: 10px auto 0; padding: 0; background: none; animation: none; }
+      /* The star is drawn at 260 of its 360 units there, and its text with it. */
+      #menu.side.hero .body .star text:not(.score) { font-size: var(--fs-m); }
       #menu.side.hero .panel:has(.dealer-card) button.locked.selected { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 2px var(--pick); }
       #menu.side.hero .panel:has(.dealer-card) button .note { font-size: var(--fs-s); opacity: 1; }
       #menu.side.hero .dealer-card .star { max-width: 360px; }
-      #menu.side.hero .dealer-card .star text:not(.score) { font-size: var(--fs-s); }
+      #menu.side.hero .body .dealer-card .star text:not(.score) { font-size: var(--fs-s); }
       #menu.side.hero .panel:not(.aside) > .body:has(.dealer-card) { border-top: 3px solid var(--pick); }
       @media (min-width: 900px) and (aspect-ratio > 4/3) {
         #menu.side.hero .panel:has(.dealer-card) { display: grid; grid-template-columns: 1fr calc(33 * var(--uvw)); grid-template-rows: auto auto 1fr auto; align-items: start; }

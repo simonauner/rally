@@ -21,7 +21,7 @@ A state is never shown by colour alone: a time has its sign, a damaged part its 
 
 | Property | Size | Role |
 | --- | --- | --- |
-| `--fs-xs` | 12 px | Capital labels and small print |
+| `--fs-xs` | 13 px | Capital labels and small print |
 | `--fs-s` | 14 px | Notes, values, body text on a card |
 | `--fs-m` | 17 px | Rows and buttons |
 | `--fs-l` | 22 px | Subheadings, amounts |
