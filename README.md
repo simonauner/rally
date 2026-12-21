@@ -375,7 +375,7 @@ tailgate and roof that dent separately, painted bumpers, the four round headlamp
 lamps and tail lamps as units, the raised roof spoiler as the part `wing` and white multi-spoke rims. Its source has no seam
 between the bonnet and the wings or round the tailgate: those were drawn by hand on sheets of the source and are in the
 recipe. `volpeTurbo.blend` is that recipe's
-output and is not edited. Its front wings, doors, rear wings, sills, tailgate, tail and reversing lamps and
+output and is not edited. Its front wings, doors, rear wings, sills, grille, indicators, fog lamps, tailgate, tail and reversing lamps and
 rear bumper are then worked over by hand: the finished parts lie in `blender/volpeTurbo/parts/`, and the recipe puts them in the places of its own. Behind the rims a slotted and drilled disc (`disc`) spins past a long red caliper (`caliper`)
 that stands still: a works car has its large brakes from the start.
 The Brenner is cast the same way as the Ljung 1600 S below (`blender/brenner5t/cast_body.py`), from a source without

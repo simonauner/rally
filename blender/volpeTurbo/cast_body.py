@@ -43,9 +43,10 @@ engine bay under its skin, which lie a few millimetres to centimetres under the 
 panels lack.
 
 In parts/, next to this script, lie the front wings, the doors, the rear wings and the sills (the left side's; the right
-side's are their mirror images), the tailgate, the tail lamps, the reversing lamps and the rear bumper as they were worked
-over from this recipe's own. They take the places of the recipe's own at the end (delivered() in blender/cast_part.py). To
-change one, work on that file; what is changed here in those parts does not show. The front wing's paint carries the
+side's are their mirror images), the tailgate, the tail lamps, the reversing lamps, the rear bumper, the grille, the fog
+lamps and the front indicators as they were worked over from this recipe's own. They take the places of the recipe's own
+at the end (delivered() in blender/cast_part.py). To change one, work on that file; what is changed here in those parts
+does not show. The front wing's paint carries the
 normals ('shade') of the recipe's own wing, evened out over the panel: with those it was delivered with, the sky's
 reflection in it was ragged. The points along its shelf's crease are double, one with each side's normal. The rear wing's
 and the tailgate's paint were given the normals of the part before them the same way, where the surface is the same.
