@@ -582,7 +582,7 @@ const unlockRules = () =>
 /**
  * The championships over their pictures, the short ones and then the long ones, in the order they unlock. One is
  * locked until it is open in a class; its text names the classes it is open in. Starts on `show`, or the first open
- * one not won in any class. A championship unlocked but not opened yet has a Ny badge on its tab.
+ * one not won in any class. A championship unlocked in its first class but not opened yet has a Ny badge on its tab.
  */
 async function championshipMenu(
   career: CareerState,
@@ -1686,7 +1686,9 @@ export async function championshipLegDone(
     // For the career menu's notices, on the other side of the page reload, and the Ny badges in the championship menu.
     const unlocked = newUnlocks(career, won);
     saveUnlocks(unlocked);
-    for (const kind of ["championships", "cars"] as const) saveNew(kind, [...new Set([...loadNew(kind), ...unlocked[kind]])]);
+    // A championship already open in another class is not new: the notice about the class is enough.
+    const fresh = { cars: unlocked.cars, championships: unlocked.championships.filter((id) => !openTiers(career, championshipById(id)!).length) };
+    for (const kind of ["championships", "cars"] as const) saveNew(kind, [...new Set([...loadNew(kind), ...fresh[kind]])]);
     const finished = logged(
       {
         ...won,

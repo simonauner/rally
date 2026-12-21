@@ -90,7 +90,7 @@ export function takeUnlocks(): Unlocks {
 type NewKind = keyof Unlocks | 'achievements';
 const newKey = (kind: NewKind) => `rally.new.${kind}`;
 
-/** The championships (ids), cars or achievements (ids) unlocked but not looked at yet, which have a Ny badge in the menus. Only in this browser, not synced. */
+/** The championships (ids, only those not open in any class before), cars or achievements (ids) unlocked but not looked at yet, which have a Ny badge in the menus. Only in this browser, not synced. */
 export function loadNew(kind: NewKind): string[] {
   try {
     return names(JSON.parse(localStorage.getItem(newKey(kind)) ?? '[]'));

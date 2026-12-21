@@ -569,7 +569,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   a time, the rest queued) tell what the win unlocked (`newUnlocks`) and the prize money; Visa opens
   the new championship, the classes or the dealer on the new car, and Esc closes the oldest notice
   before it does anything else. A championship unlocked but not opened yet has a Ny badge on its
-  picture, and a car not looked at yet has one after its name at the dealer; both are kept in this
+  picture (not one that was already open in another class), and a car not looked at yet has one after its name at the dealer; both are kept in this
   browser only (`rally.new.championships`, `rally.new.cars`).
 - **Classes** (`Tier` in `src/career/career.ts`, Klasser in the career menu): four, by drive and power, and every
   championship can be driven in each. Class 1, Standard 2WD: front- or rear-wheel drive, 100–155 hp (Ljung 1600 S,
