@@ -134,6 +134,8 @@ def delivered(folder):
         assert not new.modifiers and np.allclose(new.matrix_basis, old.matrix_basis), f'{name}: not where the part it replaces is'
         for slot in new.material_slots:
             slot.material = bpy.data.materials[slot.material.name.split('.')[0]]  # the car's own, by its name
+        # The exporter keeps the edges marked sharp only between smooth-shaded faces: between flat ones the game evens them out.
+        new.data.polygons.foreach_set('use_smooth', [True] * len(new.data.polygons))
         for collection in old.users_collection:
             collection.objects.link(new)
         print(f'{name}: the delivered part, {sum(len(p.vertices) - 2 for p in new.data.polygons)} triangles for '
