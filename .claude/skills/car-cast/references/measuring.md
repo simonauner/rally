@@ -80,7 +80,8 @@ Kvarn's own bumper, from a picture. Ask which Meshy plan the second source came 
 A model of one part alone (a headlamp unit with its tunnels, a wheel) has what the car's source lacks. If it is
 light already, a few thousand triangles, its own triangles are used: it is not cast, since what makes it worth
 having (a tunnel's walls, an undercut) is no surface a view sees. `headlamp()` in `blender/soraRally/cast_body.py`
-is the worked example; move it to a tool of its own (`blender/cast_part.py`) when a second car needs it.
+is the worked example, and `blender/cast_part.py` has its fitting as a tool (`fitted()`, `shown()`), which the Henry
+III's `headlamp()` uses (`blender/henryHatch/cast_body.py`).
 
 1. Keep the model as it came beside the prepared source, as `<source>-<part>.blend`, and read it from there. Its
    name carries the real car's: a copy under a neutral name goes with the reference material.
@@ -100,7 +101,10 @@ is the worked example; move it to a tool of its own (`blender/cast_part.py`) whe
    proportions; much more is another part, and the user should hear it.
 
 Hold the result against the photographs for where the part looks: laid square on to its opening, the rally
-Sora's lamps would have aimed 58 degrees out, as the cast housing before it did.
+Sora's lamps would have aimed 58 degrees out, as the cast housing before it did. That holds for a unit with tunnels,
+whose walls run straight back however far the edge is drawn. A unit with open bowls in a flat face (the Henry III's)
+does not stand it: under a lens that sweeps 32 degrees back its edge was drawn 20 cm, and the housing hid the bowls.
+Such a unit is turned about the upright to face the way its opening does, and fitted there.
 
 ## What to ask of a source
 
