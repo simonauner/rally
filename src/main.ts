@@ -1430,7 +1430,10 @@ async function main() {
     leaves.update(along, car);
     const { near, loud } = crowdNear(spots, along);
     sound.crowd(loud);
-    if (crowd) crowd.cheer.value = near;
+    if (crowd) {
+      crowd.cheer.value = near;
+      crowd.clock.value += frameDt * slow;
+    }
     race?.update(car, along);
     if (holdLeft && !finished) {
       // After the party's own banner, which shares the element.

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, color, diffuseColor, fract, fwidth, hash, instanceColor, instanceIndex, materialReference, mix, normalLocal, positionGeometry, positionLocal, positionPrevious, smoothstep, time, uniform, uv, vec3 } from 'three/tsl';
+import { attribute, color, diffuseColor, fract, fwidth, hash, instanceColor, instanceIndex, materialReference, mix, normalLocal, positionGeometry, positionLocal, positionPrevious, smoothstep, uniform, uv, vec3 } from 'three/tsl';
 import type { Stage } from '../physics/stage';
 import { besideRoad, groundAlong, type CrowdSpot, type Ground } from '../physics/crowdSpots';
 import { rng } from '../physics/rng';
@@ -48,6 +48,8 @@ const TIED = 0.9;
 
 /** How excited the crowd is, 0-1, by how near the car is (crowdNear, as its cheering is). */
 export const cheer = uniform(0);
+/** The crowd's own time (s), tape and flags included: it slows down and stops with the car's after the finish, which the shaders' `time` does not. */
+export const clock = uniform(0);
 
 /** Moves its points by `move` (m, in the world's directions) once they are in place. */
 class MovedMaterial extends THREE.MeshToonNodeMaterial {
@@ -75,11 +77,11 @@ function spectatorMove(): THREE.Node<'vec3'> {
   const sway = p.y.mul(p.y).mul(0.025);
   const arms = smoothstep(0.75, 1, p.y).mul(smoothstep(0.1, 0.18, p.x.abs()));
   const hands = smoothstep(0.06, 0.15, p.z);
-  const aside = time.mul(0.9).add(phase).sin().mul(sway)
-    .add(time.mul(6).add(phase).sin().mul(arms).mul(who.z).mul(cheer).mul(0.09))
-    .add(time.mul(15).add(phase).sin().mul(p.x.sign()).mul(hands).mul(who.w).mul(cheer.mul(0.7).add(0.3)).mul(0.03));
-  const ahead = time.mul(0.7).add(phase.mul(1.7)).sin().mul(sway);
-  const jump = time.mul(5).add(phase).sin().abs().mul(who.z).mul(cheer).mul(0.14);
+  const aside = clock.mul(0.9).add(phase).sin().mul(sway)
+    .add(clock.mul(6).add(phase).sin().mul(arms).mul(who.z).mul(cheer).mul(0.09))
+    .add(clock.mul(15).add(phase).sin().mul(p.x.sign()).mul(hands).mul(who.w).mul(cheer.mul(0.7).add(0.3)).mul(0.03));
+  const ahead = clock.mul(0.7).add(phase.mul(1.7)).sin().mul(sway);
+  const jump = clock.mul(5).add(phase).sin().abs().mul(who.z).mul(cheer).mul(0.14);
   return vec3(aside.mul(yaw.cos()).add(ahead.mul(yaw.sin())), jump, ahead.mul(yaw.cos()).sub(aside.mul(yaw.sin())));
 }
 
@@ -95,7 +97,7 @@ class SpectatorMaterial extends MovedMaterial {
 
 function tapeMaterial(): THREE.Material {
   const along = uv().x;
-  const stir = time.mul(3.1).add(along.mul(1.9)).sin().add(time.mul(7.3).sub(along.mul(4.3)).sin().mul(0.4)).mul(0.06);
+  const stir = clock.mul(3.1).add(along.mul(1.9)).sin().add(clock.mul(7.3).sub(along.mul(4.3)).sin().mul(0.4)).mul(0.06);
   const material = new MovedMaterial({ side: THREE.DoubleSide }, normalLocal.mul(stir));
   Object.assign(material, { flatShading: true });
   // Slanting stripes, 20 cm of each colour, softened where they are smaller than a pixel.
@@ -149,7 +151,7 @@ function buildTape(stage: Stage, spot: CrowdSpot, ground: Ground, material: THRE
 function flagMaterial(): THREE.Material {
   // Out from the pole along x: the waves grow towards the free end, which hangs a little.
   const u = positionGeometry.x;
-  const beat = u.mul(5).sub(time.mul(7)).add(hash(instanceIndex).mul(6.28));
+  const beat = u.mul(5).sub(clock.mul(7)).add(hash(instanceIndex).mul(6.28));
   const wave = beat.sin().add(beat.mul(1.7).add(positionGeometry.y.mul(2)).sin().mul(0.35)).mul(u).mul(0.09);
   const material = new MovedMaterial({ side: THREE.DoubleSide }, normalLocal.mul(wave).sub(vec3(0, u.mul(u).mul(0.09), 0)));
   Object.assign(material, { flatShading: true }); // the folds' light, off the moved points
