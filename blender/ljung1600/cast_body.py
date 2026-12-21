@@ -30,9 +30,10 @@ groove (the bonnet's front edge over the grille, the wing's front edge beside th
 across it and drawn 4-5 mm behind the brink.
 
 In parts/, next to this script, lie the front bumper, the grille, the headlamps, the indicators, the valance, its
-intake and the spoiler as they were worked over from this recipe's own. They take the places of the recipe's own at
-the end (delivered() in blender/cast_part.py). To change one, work on that file; what is changed here in those parts
-does not show.
+intake, the spoiler, the front wings, the doors and the sills as they were worked over from this recipe's own. They
+take the places of the recipe's own at the end (delivered() in blender/cast_part.py). To change one, work on that
+file; what is changed here in those parts does not show. Of the wings, doors and sills only the left was worked over:
+the right is its mirror image, points and normals ('shade') alike, so a new left one has to be mirrored again.
 """
 
 import os
@@ -645,7 +646,7 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     # 0.1-0.3 mm, but in the same place on both sides), far too shallow to cast or to see in the game. So it
     # is a painted ridge 8 mm wide and 3 mm proud instead, in a piece for each panel.
     for name, front, rear in (('body_wing', 1.62, 0.4905), ('body_door', 0.4825, -0.691), ('body_quarter', -0.699, -1.995)):
-        put(name + tag, 'paint', *laid(tree, 'side', [(z, 0.1657 - 0.0121 * z) for z in (front, rear)],
+        put(name + tag, 'black', *laid(tree, 'side', [(z, 0.1657 - 0.0121 * z) for z in (front, rear)],
                                        (-0.004, 0.004), 0.003, side))
     # The door handle: one bar where the source's handle stands 22 mm proud of the door.
     put('body_door' + tag, 'black', *laid(tree, 'side', [(-0.65, 0.275), (-0.40, 0.275)], (-0.014, 0.014), 0.02, side))
