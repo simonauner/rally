@@ -877,7 +877,34 @@ lamp = together(
     unit(LAMP_MIDDLE + 0.0275 * LAMP_ALONG, LAMP_AIM, (0, 0, 1), (0.019, 0.019),
          [(1.0, -0.034, 'chrome'), (0.78, -0.04, 'lamp'), (0.0, -0.04, 'lamp')]),
 )
-lamp = together(lamp, corner)
+
+
+def edging(name, wide=0.005, proud=0.005, deep=0.01):
+    """The black edge on a lens along its seam `name`, as on the photographs: a band `wide` in over the glass, `proud` of
+    it (the game draws the glass's reflections on a layer 4 mm out from it, which greyed a lower band), and turned `deep`
+    down past the glass's own edge."""
+    lens = head.data
+    glass = BVHTree.FromPolygons([head.matrix_world @ v.co for v in lens.vertices], [q.vertices[:] for q in lens.polygons])
+    line = seams[name][:-1] if np.allclose(seams[name][0], seams[name][-1]) else seams[name]
+    along = np.roll(line, -1, axis=0) - np.roll(line, 1, axis=0)
+    out = np.array([glass.find_nearest(Vector(p))[1][:] for p in line])
+    out *= np.sign(out @ LAMP_AIM)[:, None]
+    into = np.cross(out, along)
+    into /= np.linalg.norm(into, axis=1)[:, None]
+    into *= np.sign(np.sum(into * (line.mean(axis=0) - line), axis=1).mean())
+    inner = np.array([glass.find_nearest(Vector(p))[0][:] for p in line + wide * into])
+    n = len(line)
+    points = np.vstack([line - deep * out, line + proud * out, inner + proud * out, inner - 0.001 * out])
+    faces = []
+    for ring in range(3):
+        for i in range(n):
+            j = (i + 1) % n
+            faces += [(ring * n + i, ring * n + j, (ring + 1) * n + j), (ring * n + i, (ring + 1) * n + j, (ring + 1) * n + i)]
+    a, b, c = points[list(faces[2 * n])]  # the band's first face must look out of the car
+    return points, {'black': faces if np.cross(b - a, c - a) @ out[0] > 0 else [f[::-1] for f in faces]}
+
+
+lamp = together(lamp, corner, edging('lamp_main'), edging('lamp_corner'))
 put('headlight_L', None, *lamp)
 put('headlight_R', None, lamp[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in lamp[1].items()})
 # The front bumper with the frame round the grille, the air intake, the brake ducts and the indicators: a model of its
