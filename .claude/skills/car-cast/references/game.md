@@ -19,6 +19,8 @@ name decides what it is:
 | `exhaust` | the pipe; its rearmost point is the outlet for smoke | in its middle |
 | `headlight_L/R`, `taillight_L/R`, `blinker_L/R`, `mirror_L/R`, `plate_front`, anything else | a loose detail that falls off in a crash | in its middle |
 | `wing`, `pod…`, `flap…` | a wing, a light pod (class 2 only), mud flaps that swing | in its middle |
+| `disc` | the left front wheel's brake disc, as a part of its own: it spins with the wheel; copied to the other corners | on the wheel's axle |
+| `<part>+<id>` | a part only for a car with that career part fitted (`Upgrade.id` in `src/career/career.ts`, several as `+<id>+<id>`); it takes the plain `<part>`'s place there, as larger discs do. The exporter does not let it and the plain part shade each other | as the part |
 | `<part>@<trim>` | a part only for the cars whose body shape says that `trim` (a model shared by two cars); it replaces the plain `<part>` there | as the part |
 
 - A cast car's thirty-odd `body_…` panels all dent separately. That is fine: the user crashed the Ljung and it

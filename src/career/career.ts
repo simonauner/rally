@@ -1230,7 +1230,9 @@ export const sponsorsOf = (upgrades: Record<string, number>) => UPGRADES.filter(
 export function applyUpgrades(params: CarParams, upgrades: Record<string, number>): CarParams {
   const p = { ...params };
   const fitted = isWorks(params.name) ? { ...BUILT_IN, ...upgrades } : upgrades;
-  for (const u of UPGRADES) if (fitted[u.id] && fits(u, params)) u.apply(p, settingOf(u, fitted[u.id]!));
+  const on = UPGRADES.filter((u) => fitted[u.id] && fits(u, params));
+  for (const u of on) u.apply(p, settingOf(u, fitted[u.id]!));
+  if (on.length) p.fitted = on.map((u) => u.id);
   return p;
 }
 

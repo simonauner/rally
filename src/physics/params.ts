@@ -80,6 +80,11 @@ export interface CarParams {
   /** A bought wing, over the rear window or on the boot lid (a career part): the car's 'roofwing' part is put on. Its downforce is `aero.rearClA`. */
   roofWing?: boolean;
   /**
+   * The career parts fitted (their ids), for the model only: a model's part named '<part>+<id>' takes the plain
+   * '<part>''s place on a car with that career part (src/render/variants.ts), such as larger brake discs.
+   */
+  fitted?: string[];
+  /**
    * A freer exhaust (career parts), for the sound and the model only: `loud` adds up over the parts (0 is the
    * factory exhaust, ~1 a full system), and `tip` is the tailpipe a new exhaust system ends in.
    */

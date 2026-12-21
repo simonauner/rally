@@ -19,6 +19,7 @@ import { ACHIEVEMENTS, addedDamage, catchUp, championshipEvent, drivetrainOf, le
 import { carLevel, LEVEL_KM, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, NO_STATS } from '../src/career/levels';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 import { hasLogo } from '../src/render/logos';
+import { worn } from '../src/render/variants';
 import { stepAuto } from '../src/resolution';
 import * as THREE from 'three/webgpu';
 import { TILE, tiled, tileCuller } from '../src/render/tiles';
@@ -274,6 +275,17 @@ const CAR = 'Kvarn 240 GL';
       // The centre diff starts on the car's own split; the other settings are free to pick.
       vBuilt.frontShare === vStock.frontShare && (adjustUpgrade(withV, V, 'centerdiff', 0) as typeof c).garage[V]!.upgrades.centerdiff === 1,
     vIds.join(', '),
+  );
+  // A model's part for a career part ('<part>+<id>') takes the plain part's place on a car that has it fitted.
+  const discs = ['wheel', 'disc', 'disc+drilled', 'disc+bigdiscs+drilled', 'caliper', 'caliper+calipers'];
+  const wears = (fitted: string[]) => [...worn(discs, fitted)].join();
+  check(
+    'parts: a model wears the part made for its fitted career parts',
+    wears([]) === 'wheel,disc,caliper' && wears(['drilled']) === 'wheel,disc+drilled,caliper' && wears(['bigdiscs']) === 'wheel,disc,caliper' &&
+      wears(['drilled', 'bigdiscs', 'calipers']) === 'wheel,disc+bigdiscs+drilled,caliper+calipers' &&
+      applyUpgrades(CARS.find((m) => m.make().name === 'Sora 2.0 Turbo')!.make(), { calipers: 1 }).fitted?.join() === 'calipers' &&
+      applyUpgrades(CARS.find((m) => m.make().name === 'Sora 2.0 Turbo')!.make(), {}).fitted === undefined,
+    wears(['drilled', 'bigdiscs', 'calipers']),
   );
   // Liveries were once sold for any car, painted over or not; parts and paint once fitted a works car.
   const sold = migrateCareer({ ...c, garage: { [CAR]: { upgrades: {}, livery: true, paint: gold.color }, 'Sora 2.0 Turbo': { upgrades: {}, livery: false }, [V]: { upgrades: { ecu: 2, bigturbo: 1, lightrear: 1 }, paint: gold.color, livery: true } } });

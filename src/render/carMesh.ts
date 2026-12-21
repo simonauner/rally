@@ -23,6 +23,7 @@ import { soraRally } from './bodies/soraRally';
 import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
 import { partGeometry, shade, type ModelData } from './models/model';
+import { worn } from './variants';
 import { mirroredShare } from './realLook';
 import { ambientLevel, lampTint, mirroredRoundCar, schlick, sunDirection, ungraded } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
@@ -624,13 +625,14 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
 
 /**
  * The parts of a Blender model. 'body' and 'body_…' (doors, bumpers, bonnet, boot lid) are panels that dent
- * separately and carry the decals, 'wheel' is the whole wheel (outside towards +x), 'caliper' the brake caliper
- * that stands still beside it (modelWheel), 'rim'
+ * separately and carry the decals, 'wheel' is the whole wheel (outside towards +x), 'disc' a brake disc of its own
+ * that spins with it and 'caliper' the brake caliper that stands still beside it (modelWheel), 'rim'
  * only the rim (fitted in a tyre built in code) and the rest are loose details that fall
  * off. The auxiliary light pod ('pod…') only if `pod`, the bought wing ('roofwing') only if `wing`. A part named '<part>@<trim>' is only on the cars whose body
- * says that `trim`, where it takes the place of the plain '<part>' if the model has one.
+ * says that `trim`, where it takes the place of the plain '<part>' if the model has one. A part named '<part>+<id>'
+ * is only on a car with that career part among `fitted`, where it takes the plain part's place too (worn()).
  */
-function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, pod: boolean, wing: boolean, dirt: Dirt, cracks: GlassCracks, rims?: THREE.Color) {
+function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, cracks: GlassCracks, rims?: THREE.Color) {
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
   const side = abs(p.x).greaterThan(0.7).and(p.y.lessThan(b.belt));
@@ -663,10 +665,14 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
   const bending: DeformablePart[] = [];
   let wheel: THREE.Mesh | null = null;
   let caliper: THREE.Mesh | undefined;
+  let disc: THREE.Mesh | undefined;
   const own = new Set(data.parts.filter((part) => b.trim && part.name.endsWith('@' + b.trim)).map((part) => part.name.split('@')[0]));
-  for (const part of data.parts) {
-    const [name = '', trim] = part.name.split('@');
-    if (trim ? trim !== b.trim : own.has(name)) continue;
+  const variant = (part: ModelData['parts'][number]) => part.name.split('@')[0]!;
+  const onCar = data.parts.filter((part) => (part.name.includes('@') ? part.name.endsWith('@' + b.trim) : !own.has(part.name)));
+  const wears = worn(onCar.map(variant), fitted);
+  for (const part of onCar) {
+    if (!wears.has(variant(part))) continue;
+    const name = variant(part).split('+')[0]!;
     if (name.startsWith('pod') && !pod) continue;
     if (name === 'roofwing' && !wing) continue;
     const g = partGeometry(part);
@@ -708,6 +714,10 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
       caliper.castShadow = true;
       continue;
     }
+    if (name === 'disc') {
+      disc = new THREE.Mesh(g, material);
+      continue;
+    }
     if (name === 'wheel') {
       const rimMaterial = modelMaterial(data, paint, dirt, tailGlow, undefined, rims && [rimFace(data, g), rims]);
       // In from the rim's lip to the hub, with a finer edge than on the body; the tyre stays clean.
@@ -730,7 +740,7 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
   if (!panels.length) throw new Error('The car model has no body');
   bottom.value = Math.min(...panels.map((panel) => (panel.mesh.geometry.computeBoundingBox(), panel.mesh.geometry.boundingBox!.min.y)));
   if (!wheel && !rim) throw new Error('The car model has neither a wheel nor a rim');
-  return { panels, details, bending, wheel, rim, caliper };
+  return { panels, details, bending, wheel, rim, caliper, disc };
 }
 
 /** Dirt thrown up from the road: how far it has reached (0–1 of the way from the sills to the belt line, or from a rim's lip to its hub), its colour and how dark its spots are (0–1, DIRT). */
@@ -847,10 +857,11 @@ function slottedRim(): THREE.CanvasTexture {
 
 /**
  * A wheel from the model's wheel; mirrored on the right side, so the rim's outside faces outward. The wheel is the
- * group's first child, which is what spins. A model's 'caliper' is its brake caliper at a front wheel: it steers
- * with the wheel and stands still as it spins, behind the front axle and, turned round, ahead of the rear one.
+ * group's first child, which is what spins, and a model's 'disc' with it. A model's 'caliper' is its brake caliper at
+ * a front wheel: it steers with the wheel and stands still as it spins, behind the front axle and, turned round,
+ * ahead of the rear one.
  */
-function modelWheel(wheel: THREE.Mesh, left: boolean, discRim: BodyShape['discRim'], caliper?: THREE.Mesh, front = true): THREE.Group {
+function modelWheel(wheel: THREE.Mesh, left: boolean, discRim: BodyShape['discRim'], caliper?: THREE.Mesh, front = true, disc?: THREE.Mesh): THREE.Group {
   const g = new THREE.Group();
   const m = wheel.clone();
   if (discRim) {
@@ -858,6 +869,7 @@ function modelWheel(wheel: THREE.Mesh, left: boolean, discRim: BodyShape['discRi
     face.position.x = discRim.x + 0.002;
     m.add(face);
   }
+  if (disc) m.add(disc.clone());
   m.scale.x = left ? 1 : -1;
   g.add(m);
   if (caliper) {
@@ -1208,7 +1220,7 @@ export class CarMesh {
     const data = MODELS[model.body];
     if (!data) throw new Error(`Car model ${model.body} is not fetched (loadCarModel)`);
     const decals = (this.decals = decalTexture(b, wheelZ, c, startNumber(car.params.name), model.sponsors?.() ?? [], model.livery?.()));
-    const built = buildModel(data, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tierOf(car.params.name) >= 2, !!car.params.roofWing, this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims));
+    const built = buildModel(data, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tierOf(car.params.name) >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims));
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
@@ -1316,7 +1328,7 @@ export class CarMesh {
     if (car.params.lightBar) this.group.add((this.lightBar = buildLightBar(b, this.barGlow)));
     for (let i = 0; i < 4; i++) {
       const w = built.wheel
-        ? modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, b.discRim, built.caliper, car.params.wheels[i]!.front)
+        ? modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, b.discRim, built.caliper, car.params.wheels[i]!.front, built.disc)
         : buildModelWheel(car.params.wheelRadius, built.rim!);
       // In the same light as the body, or they look sunlit on a car that stands in the trees' shade.
       w.traverse((o) => (o.receiveShadow = true));
