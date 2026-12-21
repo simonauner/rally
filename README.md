@@ -380,7 +380,9 @@ The Henry 2.0 Turbo 4x4 is cast the same way as the Ljung 1600 S below (`blender
 wings, bonnet, boot lid and roof that dent separately, painted bumpers, the lamps cast in the front face and round the
 rear corners, the low wing over the boot lid's rear edge (`wing`) and lattice rims. Its source is the road car: the
 sunroof it has is left off. Where the source shows no shut line the recipe places one and says so.
-`henryTurbo4x4.blend` is that recipe's output and is not edited.
+`henryTurbo4x4.blend` is that recipe's output and is not edited. Its brake is parts of its own, a disc (`disc`) that
+spins and a caliper (`caliper`) that stands still, with the larger, slotted and drilled disc and the long red caliper
+that Fyrkolvsok puts on. The rally car comes with them.
 The Ljung 1600 S is built from scratch as panels cast from its high-resolution AI-generated source
 (`blender/ljung1600/cast_body.py`, with the method in `blender/cast.py`): every panel of the body, the glass, the bumpers
 and the lamps are meshes of their own, measured on the source inside its seams, and the strip, the mouldings, the
