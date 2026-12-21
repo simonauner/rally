@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalLocal, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalLocal, normalView, normalWorld, positionLocal, positionPrevious, positionViewDirection, positionWorld, reflectVector, select, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
@@ -152,6 +152,17 @@ class DeformablePart {
 }
 
 /**
+ * A layer's position `metres` out from the surface it lies on. Last frame's position moves out with it: three takes that
+ * from the bare geometry, so the gathering over frames (realLook.ts) would see the layer moving out in every frame and shake it.
+ */
+const pushedOut = (metres: number) =>
+  Fn(() => {
+    const out = normalLocal.mul(metres);
+    positionPrevious.assign(positionPrevious.add(out));
+    return positionLocal.add(out);
+  })();
+
+/**
  * The shut lines round a panel: its open edges, as lines on the panel's own vertices so they follow its dents.
  * Vertices at the same spot (a colour edge inside the panel) count as one, so only the panel's outer edges are left.
  */
@@ -182,7 +193,7 @@ function shutLines(geo: THREE.BufferGeometry, paint: THREE.Color): THREE.LineSeg
   const mat = new THREE.LineBasicNodeMaterial();
   mat.colorNode = color(paint.clone().multiplyScalar(0.3)).mul(ambientLevel);
   // 2 mm out from the panel, so the line doesn't flicker into the paint.
-  mat.positionNode = positionLocal.add(normalLocal.mul(0.002));
+  mat.positionNode = pushedOut(0.002);
   const line = new THREE.LineSegments(lines, mat);
   line.frustumCulled = false;
   return line;
@@ -368,7 +379,7 @@ const alongAxis = () => mix(0.45, 1.15, positionViewDirection.dot(normalView).cl
  */
 const COVER = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
 {
-  COVER.positionNode = positionLocal.add(normalLocal.mul(0.004));
+  COVER.positionNode = pushedOut(0.004);
   const rain = wetness.sub(slush);
   // Drops of rain bead on it, each a small lens that shows the surroundings more strongly.
   const beads = smoothstep(0.45, 0.6, mx_noise_float(positionLocal.mul(420))).mul(rain);
