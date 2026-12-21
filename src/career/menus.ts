@@ -1178,6 +1178,7 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
       });
       return;
     }
+    const priceOf = (m: CarModel) => devUnlock ? 0 : CAR_PRICES[nameOf(m)]!;
     const bought = await pick(forSale, {
       title: t("Bilhandlare", "Car dealer"),
       dealer: true,
@@ -1186,15 +1187,20 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
       onShow: (m) => seen.add(nameOf(m)),
       subtitle: () => cash(formatMoney(loadCareer().career.money)),
       detail: (m) => tierLabel(tierOf(nameOf(m))),
-      price: (m) => formatMoney(CAR_PRICES[nameOf(m)] ?? 0),
+      offer: (m) => {
+        const price = priceOf(m);
+        const left = loadCareer().career.money - price;
+        const caption = left < 0 ? t("Saknas", "Short by") : t("Kvar efter köp", "Remaining after purchase");
+        return { price: formatMoney(price), balance: `${caption} ${formatMoney(Math.abs(left))}`, short: left < 0 };
+      },
       compare: ownedModels(career),
       locked: (m) => !carUnlocked(career, nameOf(m)),
       lockedLabel: (m) => tierHint(career, tierOf(nameOf(m))),
       action: {
-        label: t("Köp", "Buy"),
-        denied: (m) => buyCar(loadCareer().career, nameOf(m)) === "poor" && poor(CAR_PRICES[nameOf(m)] ?? 0),
+        label: t("Köp bil", "Buy car"),
+        denied: (m) => buyCar(loadCareer().career, nameOf(m)) === "poor" && poor(priceOf(m)),
         confirm: (m) =>
-          t(`Köpa ${nameOf(m)} för ${formatMoney(CAR_PRICES[nameOf(m)] ?? 0)}?`, `Buy the ${nameOf(m)} for ${formatMoney(CAR_PRICES[nameOf(m)] ?? 0)}?`),
+          t(`Köpa ${nameOf(m)} för ${formatMoney(priceOf(m))}?`, `Buy the ${nameOf(m)} for ${formatMoney(priceOf(m))}?`),
         run: async (m) => {
           const name = nameOf(m);
           const before = loadCareer().career.money;

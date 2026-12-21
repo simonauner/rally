@@ -391,7 +391,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   let noted: { i: number; html: string } | null = null;
   const unnote = () => {
     if (!noted) return;
-    buttons[noted.i]!.innerHTML = noted.html;
+    // A car change may already have replaced the denial with a new offer.
+    if (buttons[noted.i]!.querySelector('[role="alert"]')) buttons[noted.i]!.innerHTML = noted.html;
     noted = null;
   };
   const unflip = () => {
@@ -476,7 +477,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         const i = opts.items.indexOf(item!);
         select(i);
         if (typeof denied === 'string') {
-          noted ??= { i, html: buttons[i]!.innerHTML };
+          if (!buttons[i]!.querySelector('[role="alert"]')) noted = { i, html: buttons[i]!.innerHTML };
           buttons[i]!.innerHTML = `<span class="behind" role="alert">${denied}</span>`;
         }
         blip(220, 0.14);

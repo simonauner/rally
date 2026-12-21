@@ -364,11 +364,10 @@
       #menu.side.hero .body:has(.damage) { max-width: min(480px, calc(40 * var(--uvw))); }
       /* The car picker's card beside the car, its star in it rather than on its own in the corner the tabs take. */
       #menu .panel:has(.dealer-card) { touch-action: none; }
-      /* The car picker's heading: title, wallet, then the name with its price between the arrows. */
+      /* The car picker's heading: title, wallet, then the name between the arrows. */
       /* Only as wide as the buttons: a drag beside them turns the car (carSelect.ts). */
       #menu.side.hero .panel:has(:is(.car-cash, .car-title)) .items { flex-direction: column; align-items: flex-start; align-self: flex-start; overflow: visible; mask-image: none; }
       #menu h1 .car-cash { display: block; margin: 4px 0 6px; }
-      #menu h1 .car-title > .chip { margin: 0 6px; padding: 1px 10px; font-size: var(--fs-m); line-height: 1.4; text-transform: none; color: var(--on-pick); background: var(--pick); }
       #menu.side.hero .panel > .body:has(.car-specs) { max-width: min(460px, calc(36 * var(--uvw))); align-self: flex-end; }
       /* The specs card is out of the column, so the buttons keep the panel's bottom and the card grows down to the screen's edge before it scrolls.
          It starts where it did in the flow: under the subtitle. */
@@ -403,6 +402,8 @@
       #menu.side.hero .panel:not(.aside) > .body:has(.car-specs) { position: absolute; right: max(8px, calc(2 * var(--uvw))); top: calc(anchor(--specs-top bottom) + 18px); bottom: 16px; height: fit-content; align-self: start; margin: 0; position-try-fallbacks: --specs-up; }
       @position-try --specs-up { top: 52px; bottom: 0; max-height: stretch; align-self: end; }
       #menu.side.hero .body .star { position: static; width: 100%; max-width: 260px; margin: 10px auto 0; padding: 0; background: none; animation: none; }
+      #menu.side.hero .panel:has(.dealer-card) button.locked.selected { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 2px var(--pick); }
+      #menu.side.hero .panel:has(.dealer-card) button .note { font-size: var(--fs-s); opacity: 1; }
       #menu.side.hero .dealer-card .star { max-width: 360px; }
       #menu.side.hero .dealer-card .star text:not(.score) { font-size: var(--fs-s); }
       #menu.side.hero .panel:not(.aside) > .body:has(.dealer-card) { border-top: 3px solid var(--pick); }

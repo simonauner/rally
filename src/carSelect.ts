@@ -146,8 +146,8 @@ export interface PickOptions {
   action?: { label: string; denied?: (m: CarModel) => boolean | string; confirm?: (m: CarModel) => string; run: (m: CarModel, preview: (m: CarModel) => void) => Promise<boolean | void> };
   /** Small text next to the car name, e.g. the price. */
   detail?: (m: CarModel) => string;
-  /** The car's price, as a chip beside its name in the heading. */
-  price?: (m: CarModel) => string;
+  /** The dealer's price and the effect on the player's wallet. */
+  offer?: (m: CarModel) => { price: string; balance: string; short: boolean };
   /** HTML under the car's name that stays when the details fold away, e.g. its level in the garage. */
   plaque?: (m: CarModel) => string;
   /** The text of the Kör button, e.g. Spara when the car is only chosen, not driven. */
@@ -876,8 +876,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     const arrow = (d: -1 | 1) => stepArrow('data-step', d);
     const name = `${m.make().name}${locked(m) ? LOCK_ICON : ''}${badge ? `<i class="badge">${badge}</i>` : ''}`;
     const sub = opts.subtitle?.();
-    const price = opts.price?.(m);
-    return `<small class="rally">${opts.title ?? t('Välj bil', 'Choose car')}</small>${sub ? `<span class="car-cash">${sub}</span>` : ''}<span class="car-title leg-nav">${cars.length > 1 ? arrow(-1) : ''}${name}${price ? `<span class="chip">${price}</span>` : ''}${cars.length > 1 ? arrow(1) : ''}</span>`;
+    return `<small class="rally">${opts.title ?? t('Välj bil', 'Choose car')}</small>${sub ? `<span class="car-cash">${sub}</span>` : ''}<span class="car-title leg-nav">${cars.length > 1 ? arrow(-1) : ''}${name}${cars.length > 1 ? arrow(1) : ''}</span>`;
   };
   const headingNodes = (m: CarModel) => [...new DOMParser().parseFromString(headingHtml(m), 'text/html').body.childNodes];
   // The comparison: the car you're looking at on the left, then the pinned one, then the one ← → step through.
@@ -915,6 +914,13 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     if (sub) sub.innerHTML = extraOf(cars, m, opts.detail?.(m));
   };
   const pickLabel = (m: CarModel) => (locked(m) ? ((typeof opts.lockedLabel === 'function' ? opts.lockedLabel(m) : opts.lockedLabel) ?? t('Lås upp i Karriär-läget', 'Unlock in career mode')) : (opts.action?.label ?? opts.pickLabel ?? t('Kör', 'Drive')));
+  const actionLabel = (m: CarModel) => {
+    const offer = opts.offer?.(m);
+    const label = pickLabel(m);
+    if (!offer) return label;
+    if (locked(m)) return `${offer.price}<span class="note">${label}</span>`;
+    return `${label} · ${offer.price}<span class="note${offer.short ? ' behind' : ''}">${offer.balance}</span>`;
+  };
   let shown: CarModel | null = null;
   const show = (m: CarModel) => {
     if (m === shown) return;
@@ -923,10 +929,10 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     room.show(m);
     render();
     // The Kör button follows the car you browsed to.
-    // The choice above Tillbaka, under Jämför.
+    // The choice immediately above Tillbaka.
     const btn = [...document.querySelectorAll('#menu .items button')].at(-2);
     btn?.classList.toggle('locked', locked(m));
-    if (btn?.firstElementChild) btn.firstElementChild.innerHTML = pickLabel(m) + (locked(m) ? LOCK_ICON : '');
+    if (btn) btn.innerHTML = `<span>${actionLabel(m)}${locked(m) ? LOCK_ICON : ''}</span>`;
   };
   show(cars[current]!);
 
@@ -973,7 +979,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       items: [
         ...(others().length ? [{ label: t('Jämför', 'Compare'), value: 'compare' as const }] : []),
         ...(dealer ? [{ label: specifications, value: 'specs' as const }] : []),
-        { label: pickLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => locked(cars[current]!) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
+        { label: actionLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => locked(cars[current]!) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
         backItem('back'),
       ],
       initial: focusSpecs ? 'specs' : 'pick',
