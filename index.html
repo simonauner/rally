@@ -356,7 +356,7 @@
       #menu.side.hero .hero-row > .aside .body { max-width: none; margin: 0; padding: 0; background: none; backdrop-filter: none; }
       /* Cars compared side by side: cards of one width. */
       #menu.side.hero .panel > .hero-row:has(.car-nav) > :is(.body, .aside) { flex: 1 1 0; max-width: 420px; }
-      @media (max-width: 899px) { #menu.side.hero .hero-row { flex-direction: column; align-items: stretch; } #menu.side.hero .panel > .hero-row > :is(.body, .aside) { flex: none; } }
+      @media (max-width: 899px) { #menu.side.hero .hero-row { flex-direction: column; align-items: stretch; } #menu.side.hero .panel > .hero-row > :is(.body, .aside) { flex: none; } #menu.side.hero .hero-row:has(.car-nav) { flex-direction: row; } }
       #menu.side.hero .body .banner { display: none; }
       /* The page fills the screen and its plate scrolls, so the tabs stay at the bottom; wider than a stage card's usual 900 px for the tabs. */
       /* Minus #menu.side's 12 px and 16 px padding, so the page itself doesn't scroll. */
@@ -384,7 +384,7 @@
       /* Only as wide as the buttons: a drag beside them turns the car (carSelect.ts). */
       #menu.side.hero .panel:has(:is(.car-cash, .car-title)) .items { flex-direction: column; gap: 6px; align-items: flex-start; align-self: flex-start; overflow: visible; mask-image: none; }
       #menu h1 .car-cash { display: block; margin: 4px 0 6px; }
-      #menu.side.hero .panel > .body:has(.car-specs) { max-width: min(460px, calc(36 * var(--uvw))); align-self: flex-end; }
+      #menu.side.hero .panel:not(.aside) > .body:has(.car-specs) { max-width: min(460px, calc(36 * var(--uvw))); align-self: flex-end; }
       /* The specs card is out of the column, so the buttons keep the panel's bottom and the card grows down to the screen's edge before it scrolls.
          It starts where it did in the flow: under the subtitle. */
       #menu.side.hero .panel:has(> .body .car-specs) > .subtitle { anchor-name: --specs-top; }
@@ -676,8 +676,24 @@
         #menu .details { display: block; margin-top: 10px; padding: 8px 14px; background: var(--card); font-weight: 700; text-align: center; font-size: var(--fs-s); cursor: pointer; user-select: none; transform: var(--skew); }
         #menu .details::after { content: 'Visa detaljer'; display: inline-block; transform: var(--unskew); }
         #menu .panel.open .details::after { content: 'Dölj detaljer'; }
+        #menu.side.hero .panel:not(.aside):has(.car-title) > .body:has(.car-specs) { top: auto; bottom: 16px; max-height: calc(100 * var(--udvh) - 32px); box-sizing: border-box; overflow: auto; position-try-fallbacks: none; }
+        #menu.side.hero .panel:has(.car-title) > .items { padding-top: 6px; }
+        /* Both arrows stay beside the card when it is open. */
+        #menu.side.hero h1 .car-title { max-width: calc(52 * var(--uvw)); font-size: var(--fs-xl); }
+        #menu h1 .car-title svg { flex: none; }
+        #menu .dealer-card .details, #menu .panel:not(.open) .more + .details { margin-top: 0; }
+        #menu .panel.open .more + .details { position: sticky; bottom: -14px; margin-top: 10px; background: #000; }
         html[lang='en'] #menu .details::after { content: 'Show details'; }
         html[lang='en'] #menu .panel.open .details::after { content: 'Hide details'; }
+      }
+      /* Upright there is no room beside the car: heading, car, card and choices one above the other. */
+      @media (max-aspect-ratio: 1/1) {
+        #menu.side.hero .panel:not(.aside):has(.car-title) > .body:has(.car-specs) { position: static; align-self: stretch; max-width: none; max-height: calc(58 * var(--udvh)); margin-top: auto; }
+        #menu.side.hero .panel:has(.car-title) > .body:has(.car-specs) ~ .items { align-self: stretch; align-items: stretch; margin-top: 0; padding-top: 12px; }
+        #menu.side.hero .hero-row:has(.car-nav) { flex-direction: column; }
+        #menu.side.hero .panel > .hero-row:has(.car-nav) > :is(.body, .aside) { flex: none; max-width: none; }
+        #menu.side.hero h1 .car-title { max-width: none; }
+        #menu.side.hero .panel:has(.car-title) > .title-row { margin-top: 32px; } /* Clear of the garage's light picker. */
       }
       #menu .car-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: var(--fs-l); }
       #menu .car-nav b { flex: 1; text-align: center; font: italic 700 var(--fs-xl)/1.1 var(--display); letter-spacing: 0.01em; }

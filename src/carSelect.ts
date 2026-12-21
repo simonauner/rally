@@ -141,6 +141,9 @@ const barsHtml = (s: CarSpecs) =>
     return `<tr title="${how}"><th>${name}</th><td><i><b style="width: ${v}%"></b></i></td><td>${v}</td></tr>`;
   }).join('')}</table>`;
 
+/** Folds .more out and in on small screens (index.html). */
+const DETAILS = '<span class="details" data-details role="button"></span>';
+
 export interface PickOptions {
   title?: string;
   /** Re-read every time the menu is shown, e.g. the cash that changes after a purchase. */
@@ -332,6 +335,10 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       // The car is centred in the left 60 %, with room for a long car seen side-on.
       frame.fov = Math.max(poseFov, THREE.MathUtils.radToDeg(2 * Math.atan((1.14 * h) / w)));
       [frame.x, frame.y] = [0, 0];
+    } else if (picker && w < h) {
+      // Upright, the whole width is the car's: between the heading and the card at the bottom.
+      frame.fov = Math.max(poseFov, THREE.MathUtils.radToDeg(2 * Math.atan((0.55 * h) / w)));
+      [frame.x, frame.y] = [0, 0.03];
     } else if (posed) {
       // On the picker's page the car sits a tenth of the height higher, clear of the vignette at the bottom.
       [frame.x, frame.y] = picker ? [0.2, 0.1] : [0, 0];
@@ -875,10 +882,10 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       const [power, , weight, , drive] = dataOf(m).rows;
       const summary = [power, weight, drive].map((r) => `<tr><th>${r.k}</th><td>${r.full}</td></tr>`).join('');
       // The text last: it differs in length, and above them it would move the rows from car to car.
-      return `<div class="dealer-card">${barsHtml(dataOf(m).specs)}<table class="specs car-specs">${summary}</table><div class="blurb">${m.blurb[lang]}</div></div>`;
+      return `<div class="dealer-card"><div class="more">${barsHtml(dataOf(m).specs)}<table class="specs car-specs">${summary}</table><div class="blurb">${m.blurb[lang]}</div></div>${DETAILS}</div>`;
     }
     // .more folds away on small screens so the car shows above the panel.
-    return `${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}</div><span class="details" data-details role="button"></span>`;
+    return `${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}</div>${DETAILS}`;
   };
   /** The page's heading as in a stage's: the picker's title (and its subtitle, e.g. the wallet) small, over the car's name with arrows. */
   const headingHtml = (m: CarModel) => {
