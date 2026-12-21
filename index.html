@@ -559,7 +559,7 @@
          the facts and the choices. Both keep their places when the facts scroll. */
       @media (min-width: 900px) and (min-aspect-ratio: 4/3) {
         #menu.carview:has(.stagemap.real) .hero-pics > i { display: none; }
-        #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body:has(> .stagemap.real) { display: block; width: 280px; padding: 0 8px; border: 0; overflow: hidden auto; background: none; backdrop-filter: none; }
+        #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body:has(> .stagemap.real) { display: block; width: 280px; padding: 0 8px; overflow: hidden auto; background: none; backdrop-filter: none; }
         #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body > .stagemap.real > .credit { bottom: 24px; }
         /* The leaderboard ends above the source. */
         #menu.carview:has(.stagemap.real) .panel > .aside { max-height: calc(100 * var(--udvh) - 460px); }
@@ -711,7 +711,7 @@
       #menu { --display: 'Barlow Condensed', system-ui, sans-serif; }
       #menu .chip { display: inline-block; padding: 1px 10px; font: 800 var(--fs-s)/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-pick); background: var(--pick); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; white-space: nowrap; }
       #menu h1 small.rally .chip { margin-left: 14px; font-size: var(--fs-m); vertical-align: 3px; }
-      #menu .body:has(> :is(.facts, .car-nav, .more, .placing, .result)), #menu .body:has(> #party-lobby) { border-top: 3px solid var(--pick); }
+      #menu .body:has(> :is(.facts, .car-nav, .more, .placing, .result)):not(:has(> .stagemap)), #menu .body:has(> #party-lobby) { border-top: 3px solid var(--pick); }
       #menu .note-line { margin-top: 8px; font-size: var(--fs-s); color: var(--text); }
       /* A championship's stages (career/menus.ts), numbered in yellow, and the difficulties it is won on. */
       #menu .leg-list { margin: 12px 0 0; padding: 0; list-style: none; counter-reset: leg; columns: 2; column-gap: 16px; }
