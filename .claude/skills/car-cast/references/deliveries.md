@@ -78,6 +78,8 @@ LIMITS
 - <loose objects that sit in the part> are objects of their own and must still fit their places.
 - Keep the object's name, origin, rotation and scale. Metres; X = the car's left, -Y = forwards, Z = up.
 - Only the materials <materials>, by exactly those names.
+- <for a headlamp or a fog lamp> The reflector is `diffuser`, the bowl or field in its middle `lamp`: only those light up. The
+  bulb's shield and the trim round the glass are `chrome`.
 - Mirrored about X = 0.
 - At most <ceiling> triangles (<count> today). Spend them where the shape turns.
 - The shape is in the geometry. No custom normals: the game works out its own and they are lost. Mark hard edges

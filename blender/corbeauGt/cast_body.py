@@ -18,6 +18,11 @@ edited (export it with blender/export.py).
 scale makes the wheelbase the real car's, 2.42 m, between the tyres' lowest points (z 0.927 and -1.493); the car
 then comes out 3.63 m long, 2 % shorter than the real one, as the source has it. The tyres' radius on the source is
 then 0.289 m, the real car's 185/60 R14. The ground is at y = -0.473, the wheels' middles at y = -0.184.
+
+In parts/, next to this script, lie the front bumper, the grille, the valance with its intake, the headlamps, the
+indicators and the fog lamps as they were worked over from this recipe's own. They take the places of the recipe's own at
+the end (delivered() in blender/cast_part.py). To change one, work on that file; what is changed here in those parts does
+not show.
 """
 
 import os
@@ -31,6 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, box, built, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
+from cast_part import delivered  # noqa: E402
 from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from rim import replace as rim  # noqa: E402
 import cast_lamp  # noqa: E402
@@ -978,6 +984,13 @@ for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
     copy = bpy.data.objects.new('wheel_ref', bpy.data.objects['wheel'].data)
     copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
     collection('Show').objects.link(copy)
+delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
+# The front lamps came with a chrome reflector, a small 'diffuser' in it and only the bulb as 'lamp', and lit up as a small
+# rectangle: the reflector glows, the field in it is the lamp, and the bulb's shield is chrome, as in the recipe's own.
+for name in ('headlight_L', 'headlight_R', 'foglight_L', 'foglight_R'):
+    slots = [slot for slot in bpy.data.objects[name].material_slots if slot.material.name in ('chrome', 'diffuser', 'lamp')]
+    for slot, lit in [(s, {'chrome': 'diffuser', 'diffuser': 'lamp', 'lamp': 'chrome'}[s.material.name]) for s in slots]:
+        slot.material = bpy.data.materials[lit]
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
