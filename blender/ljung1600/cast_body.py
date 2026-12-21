@@ -30,10 +30,11 @@ groove (the bonnet's front edge over the grille, the wing's front edge beside th
 across it and drawn 4-5 mm behind the brink.
 
 In parts/, next to this script, lie the front bumper, the grille, the headlamps, the indicators, the valance, its
-intake, the spoiler, the front wings, the doors and the sills as they were worked over from this recipe's own. They
-take the places of the recipe's own at the end (delivered() in blender/cast_part.py). To change one, work on that
-file; what is changed here in those parts does not show. Of the wings, doors and sills only the left was worked over:
-the right is its mirror image, points and normals ('shade') alike, so a new left one has to be mirrored again.
+intake, the spoiler, the front wings, the doors, the sills, the boot lid, the panel under it, the rear bumper, the
+apron and the tail lamps as they were worked over from this recipe's own. They take the places of the recipe's own at
+the end (delivered() in blender/cast_part.py). To change one, work on that file; what is changed here in those parts
+does not show. Of the wings, doors, sills and tail lamps only the left was worked over: the right is its mirror image,
+points and normals ('shade') alike, so a new left one has to be mirrored again.
 """
 
 import os
