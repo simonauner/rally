@@ -137,7 +137,7 @@ export class Hud {
   private gauges = document.getElementById('gauges') as HTMLCanvasElement;
   private gctx = this.gauges.getContext('2d')!;
   /** The dials are drawn once per car, only the needles every frame. */
-  private faces: { params: CarParams; canvas: HTMLCanvasElement } | null = null;
+  private faces: { params: CarParams; compact: boolean; canvas: HTMLCanvasElement } | null = null;
   /** Where the gear lever's knob is drawn right now; slides towards the selected gear. */
   private lever: { x: number; y: number } | null = null;
   private trail: [number, number][] = [];
@@ -228,7 +228,7 @@ export class Hud {
     if (this.frame % 3 === 0) this.drawDamage(car);
     if (debug) this.drawGG(car);
     this.gauges.classList.toggle('compact', compact);
-    this.drawGauges(car.params, dtn.rpm, kmh, dtn.gear, dtn.boost);
+    this.drawGauges(car.params, dtn.rpm, kmh, dtn.gear, dtn.boost, compact);
   }
 
   private drawDamage(car: Car) {
@@ -283,7 +283,7 @@ export class Hud {
     car.wheels.forEach((_, i) => el[`brake${i}`]?.style.setProperty('--c', brakes));
   }
 
-  private drawGauges(params: CarParams, rpm: number, kmh: number, gearNo: number, boost: number) {
+  private drawGauges(params: CarParams, rpm: number, kmh: number, gearNo: number, boost: number, compact: boolean) {
     const g = params.gauges;
     const s = g.style ?? DEFAULT_STYLE;
     const turbo = params.engine.turbo;
@@ -304,7 +304,7 @@ export class Hud {
       this.gauges.height = Math.round(870 * k);
       this.faces = null;
     }
-    if (this.faces?.params !== params) {
+    if (this.faces?.params !== params || this.faces.compact !== compact) {
       const canvas = document.createElement('canvas');
       canvas.width = this.gauges.width;
       canvas.height = this.gauges.height;
@@ -313,23 +313,25 @@ export class Hud {
       if (!s.lcd) {
         drawFace(c, s, tacho, 500, 1000, (v) => String(v / s.rpmUnit), g.rpmRed, `1/min x${s.rpmUnit}`);
         // Long scales get a number every 40 km/h, otherwise the numbers are too small to read.
-        drawFace(c, s, speedo, 10, g.speedMax - g.speedMin > 240 ? 40 : 20, String, null, 'km/h');
+        if (!compact) drawFace(c, s, speedo, 10, g.speedMax - g.speedMin > 240 ? 40 : 20, String, null, 'km/h');
         if (turbo) drawFace(c, s, gauge, 1, 5, (v) => decimal(v / 10, v % 10 ? 1 : 0), null, 'bar');
       }
       drawKnob(c, s, shift, null);
-      this.faces = { params, canvas };
+      this.faces = { params, compact, canvas };
     }
     const ctx = this.gctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.gauges.width, this.gauges.height);
     ctx.drawImage(this.faces.canvas, 0, 0);
     ctx.setTransform(k, 0, 0, k, 0, 0);
-    if (s.lcd) drawLcd(ctx, s, g.rpmMax, g.rpmRed, rpm, kmh, turbo ? boost * turbo.bar : null);
+    if (s.lcd) drawLcd(ctx, s, g.rpmMax, g.rpmRed, rpm, compact ? null : kmh, turbo ? boost * turbo.bar : null);
     else {
       drawNeedle(ctx, s, tacho, rpm);
-      drawNeedle(ctx, s, speedo, kmh);
+      if (!compact) drawNeedle(ctx, s, speedo, kmh);
       if (turbo) drawNeedle(ctx, s, gauge, boost * turbo.bar * 10);
     }
+
+    if (compact) drawCompactSpeed(ctx, kmh);
 
     // The lever's knob slides to the selected gear and the gear's number lights up.
     const at = shift.slot(gearNo);
@@ -604,11 +606,37 @@ function arcCell(ctx: CanvasRenderingContext2D, cx: number, cy: number, r0: numb
   ctx.fill();
 }
 
+/** The three fixed slots keep the units digit still when crossing 10 or 100 km/h. */
+function drawCompactSpeed(ctx: CanvasRenderingContext2D, kmh: number) {
+  ctx.save();
+  ctx.fillStyle = '#090a0dea';
+  ctx.beginPath();
+  ctx.roundRect(8, 320, 284, 238, 14);
+  ctx.fill();
+  const speed = String(Math.min(999, Math.round(kmh)));
+  for (let i = 0; i < 3; i++) {
+    const x = 41 + i * 80;
+    const digit = speed[speed.length - 3 + i];
+    ctx.fillStyle = '#ffffff10';
+    drawDigit(ctx, null, x, 350, 58, 122, 15);
+    if (digit !== undefined) {
+      ctx.fillStyle = '#fff';
+      drawDigit(ctx, Number(digit), x, 350, 58, 122, 15);
+    }
+  }
+  ctx.fillStyle = '#ffda55';
+  ctx.font = 'bold 36px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('km/h', 150, 520);
+  ctx.restore();
+}
+
 /**
  * The 80s digital panel in red-orange LCD: a quarter-circle bar graph for the revs, the speed in big
  * seven-segment digits and a bar for the boost. Unlit segments show faintly, as on the real glass.
  */
-function drawLcd(ctx: CanvasRenderingContext2D, s: GaugeStyle, rpmMax: number, rpmRed: number, rpm: number, kmh: number, bar: number | null) {
+function drawLcd(ctx: CanvasRenderingContext2D, s: GaugeStyle, rpmMax: number, rpmRed: number, rpm: number, kmh: number | null, bar: number | null) {
   const ghost = s.ink + '1a';
   const glow = (on: boolean) => {
     ctx.shadowColor = on ? s.ink : 'transparent';
@@ -656,21 +684,23 @@ function drawLcd(ctx: CanvasRenderingContext2D, s: GaugeStyle, rpmMax: number, r
   ctx.fillText('x1000', 22, 54);
 
   // Speedometer: three digits, right-aligned, unused leading digits dark.
-  panel(8, 308, 284, 190);
-  const speed = String(Math.min(999, Math.round(kmh)));
-  for (let i = 0; i < 3; i++) {
-    const x = 26 + i * 76;
-    const d = speed[speed.length - 3 + i];
-    glow(false);
-    ctx.fillStyle = ghost;
-    drawDigit(ctx, null, x, 340, 58, 120, 14);
-    if (d === undefined) continue;
-    glow(true);
-    ctx.fillStyle = s.ink;
-    drawDigit(ctx, Number(d), x, 340, 58, 120, 14);
+  if (kmh !== null) {
+    panel(8, 308, 284, 190);
+    const speed = String(Math.min(999, Math.round(kmh)));
+    for (let i = 0; i < 3; i++) {
+      const x = 26 + i * 76;
+      const d = speed[speed.length - 3 + i];
+      glow(false);
+      ctx.fillStyle = ghost;
+      drawDigit(ctx, null, x, 340, 58, 120, 14);
+      if (d === undefined) continue;
+      glow(true);
+      ctx.fillStyle = s.ink;
+      drawDigit(ctx, Number(d), x, 340, 58, 120, 14);
+    }
+    ctx.font = 'bold 18px Helvetica, Arial, sans-serif';
+    ctx.fillText('km/h', 236, 476);
   }
-  ctx.font = 'bold 18px Helvetica, Arial, sans-serif';
-  ctx.fillText('km/h', 236, 476);
 
   // Boost: a row of bars to 2.5 bar beside the rev counter, like the panel's fuel and temperature bars.
   if (bar !== null) {
