@@ -23,6 +23,11 @@ follow the model; the wheels' size and track follow the car it is modelled on (s
 
 Beside it lies <source>-bumper.blend, the front bumper's own model as it came (see front_bumper()).
 
+In parts/, next to this script, lie the front bumper and the bonnet as they were worked over from this recipe's own:
+a rounder bar under the headlamps, a level lip with its line, painted edges in the brake ducts, and a bonnet that runs
+in one piece down to the lamps and the grille. They take the places of the recipe's own at the end. To change one,
+work on that file; what is changed here in those two panels does not show.
+
 <out.blend> gets the panels in the collection 'Export' and the source's bare surface in 'Reference'; keep it out of
 the repository while the source is in it. With a sheets folder, a map of what each of the larger panels' surfaces
 leaves of the source is drawn there (blender/cast.py's fitted()). Check the result with blender/cast_check.py and
@@ -57,6 +62,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from cast_lamp import outline, together, unit  # noqa: E402
+from cast_part import delivered, lower_edge  # noqa: E402
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
 
@@ -1078,6 +1084,10 @@ def front_bumper(path):
 
 
 sweep, _face, bumper_tree = front_bumper(os.path.splitext(args[0])[0] + '-bumper.blend')
+# The bumper and the bonnet are then worked over by hand (the user's, 2026-12-21; see delivered() at the end), the
+# bumper with a higher lip at its corners, and the floor's end is hung on that lip.
+PARTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts')
+seams['bumper_low'] = lower_edge(os.path.join(PARTS, 'body_bumper_front.blend'), seams['bumper_low'])
 # The covers over the fog lamps' places in the front bumper, painted plates with a dark gap round them, as on the
 # photographs. The bumper's model has them only in its texture: COVER is the edge of the paint there in a front-on
 # picture of it, a round plate with a tab on top and a scalloped lower edge, as (outwards, up) in metres from its
@@ -1531,6 +1541,7 @@ for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
         copy = bpy.data.objects.new(part.name + '_ref', part.data)
         copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, -1 if part is caliper and z < 0 else 1, 1)
         collection('Show').objects.link(copy)
+delivered(PARTS)
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
