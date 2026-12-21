@@ -52,6 +52,10 @@ Hold the sky's reflection along the part in the game against the old part's. A l
 `blender/cast_shade.py` gives it the car's own evened ones, and the dense surface's where a crease is new; without a dense
 surface there is nothing to take the crease from, so ask for it. It also makes the right side's parts from the left's.
 
+A part can also carry normals that are wrong along its edges: the fold's mixed into the surface's, with no face marked
+`lip` (the Corbeau 5's bonnet, a row of dark teeth along the windscreen). The part check says so under 'look'. The shape is
+right, so mark the folded faces `lip` and give the points they share with the surface the surface's own normal.
+
 ## Asking for one
 
 When the user wants something to send to the other tool, fill this in and give it to them ready to paste, in the
@@ -84,6 +88,8 @@ LIMITS
 - At most <ceiling> triangles (<count> today). Spend them where the shape turns.
 - The shape is in the geometry. No custom normals: the game works out its own and they are lost. Mark hard edges
   with Mark Sharp.
+- If the part carries the point attribute `shade`, it is the outer surface's normal, also on the points along an edge, and the
+  faces folded in there are marked in the face attribute `lip`.
 - No modifiers, double points, faces without area or faces turned the wrong way.
 - The game rounds to whole millimetres, so details under 2 mm are lost.
 - No badges, emblems or lettering. The car is fictional.

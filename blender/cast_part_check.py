@@ -49,6 +49,15 @@ def read(obj):
     }
 
 
+def astray(mesh):
+    """How much of the part (cm2) has a normal of its own ('shade', which the game shades it with) far off its faces'."""
+    shade, lip = mesh.attributes.get('shade'), mesh.attributes.get('lip')
+    if not shade:
+        return 0
+    return 1e4 * sum(p.area for p in mesh.polygons if not (lip and lip.data[p.index].value)
+                     and any(any(n) and n.normalized().dot(p.normal) < 0.82 for n in (shade.data[v].vector for v in p.vertices)))
+
+
 def faults(old, new, was, now):
     """What is wrong with the part `new` in the place of `old`, as sentences."""
     out = []
@@ -100,6 +109,10 @@ def selftest():
                 lambda new: new.data.normals_split_custom_set([(0, 0, 1)] * len(new.data.loops)),
                 lambda new: new.data.materials.append(bpy.data.materials.new('strange'))):
         assert broken(how), 'a broken part passed'
+    mixed = old.data.copy()
+    before = astray(mixed)
+    mixed.attributes['shade'].data.foreach_set('vector', [1, 0, 0] * len(mixed.vertices))
+    assert astray(mixed) > before + 20, 'normals off their faces passed'
     print(f'cast_part_check: the self-test passed on {old.name}')
 
 
@@ -127,6 +140,10 @@ def main(folder, out=None):
             low, high = (end(edge[off > 0.5].astype(float), axis=0).round(2).tolist() for end in (np.min, np.max))
             print(f'look {name}: {(off > 0.5).sum()} of {len(off)} points of the old open edge are over 0.5 mm from the new part, '
                   f'at most {off.max():.1f}, between {low} and {high}')
+        cm2 = astray(new.data)
+        if cm2 > 20:
+            print(f'look {name}: {cm2:.0f} cm2 of it is shaded over 35 degrees off its own faces: a fold not marked \'lip\', or its '
+                  'normal mixed into the edge it hangs from, shows as a ragged reflection')
         bpy.data.objects.remove(new)
     for name in names:
         for other in car:
