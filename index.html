@@ -862,6 +862,8 @@
       #damage { position: fixed; right: 12px; bottom: 12px; padding: 8px; pointer-events: none; --whole: #161616; }
       body.debug #damage { bottom: 164px; }
       #damage svg { display: block; width: 72px; height: auto; }
+      /* Nothing to tell: the picture steps back, and is there in full at once when something breaks. */
+      #damage.whole svg { opacity: 0.4; transition: opacity 0.4s; }
       /* --c is the part's step of damage (hud.ts WEAR); a whole part is as dark as the body, so whatever is lit is damage. */
       #damage svg [data-part] { fill: var(--c, var(--whole)); stroke: #fff9; stroke-width: 1; }
       /* A part a hit just made worse blinks white under a thick edge; with reduced motion it only keeps the edge. */

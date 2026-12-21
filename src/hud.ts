@@ -210,8 +210,9 @@ export class Hud {
       shown.set(part, { row, until: time + ms });
     }
     // The brakes warm and cool all the time, so they only change colour.
-    const brakes = WEAR[brakeLevel(car.brakeTemp, p.brake.fadeTemp)]!;
-    car.wheels.forEach((_, i) => el[`brake${i}`]?.style.setProperty('--c', brakes));
+    const heat = brakeLevel(car.brakeTemp, p.brake.fadeTemp);
+    car.wheels.forEach((_, i) => el[`brake${i}`]?.style.setProperty('--c', WEAR[heat]!));
+    this.damage.classList.toggle('whole', !heat && Object.values(level).every((step) => !step));
   }
 
   private drawGauges(params: CarParams, rpm: number, kmh: number, gearNo: number, boost: number, compact: boolean, automatic: boolean) {
