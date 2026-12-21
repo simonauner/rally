@@ -388,7 +388,9 @@
       #menu.carview .panel > .aside { position: fixed; right: max(24px, calc(5 * var(--uvw))); top: calc(anchor(--stage-items bottom) + 16px); margin: 0; width: min(460px, calc(36 * var(--uvw))); max-height: calc(100 * var(--udvh) - 360px); overflow: auto; box-sizing: border-box; padding: 14px 18px; background: #000b; backdrop-filter: blur(8px); }
       #menu.carview .panel > .aside .body { max-width: none; margin: 0; padding: 0; background: none; backdrop-filter: none; }
       #menu.carview .panel > .keyhint { order: 3; margin-top: auto; }
-      #menu.side.hero .panel:not(.aside) > .body:has(.car-specs) { position: absolute; right: max(8px, calc(2 * var(--uvw))); top: calc(anchor(--specs-top bottom) + 18px); bottom: 16px; height: fit-content; max-height: stretch; align-self: start; margin: 0; }
+      /* Under the heading's line; a card too tall for that grows upwards from the bottom, at most to under the light picker, and only then scrolls. */
+      #menu.side.hero .panel:not(.aside) > .body:has(.car-specs) { position: absolute; right: max(8px, calc(2 * var(--uvw))); top: calc(anchor(--specs-top bottom) + 18px); bottom: 16px; height: fit-content; align-self: start; margin: 0; position-try-fallbacks: --specs-up; }
+      @position-try --specs-up { top: 52px; bottom: 0; max-height: stretch; align-self: end; }
       #menu.side.hero .body .star { position: static; width: 100%; max-width: 260px; margin: 10px auto 0; padding: 0; background: none; animation: none; }
       #menu.side.hero .hero-info .note { margin-top: 6px; font-size: var(--fs-s); font-weight: 700; line-height: 1.6; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       #menu.side.hero .hero-info .note .prize { display: table; margin-top: 12px; padding: 4px 16px; font-weight: 800; -webkit-text-stroke: 0; text-shadow: none; background: var(--card); transform: var(--skew); }
