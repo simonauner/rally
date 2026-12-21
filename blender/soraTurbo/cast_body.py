@@ -37,7 +37,9 @@ the recipe's own at the end. To change one, work on that file; what is changed h
   blender -b soraTurbo.blend -P blender/cast_shade.py -- <delivered> <dense> parts -0.01 0.08
   on the car as it was before them;
 - the door mirrors: an oval housing on a foot of its own, which goes in to the plate in the corner of the door's window,
-  and glass that fills the housing.
+  and glass that fills the housing;
+- the wheel: the same tyre round a rim with a narrow lip, a small hub and spokes that fork close to it. The six-sided
+  nuts and the barrel behind the spokes were added to the one delivered, which had none.
 
 <out.blend> gets the panels in the collection 'Export' and the source's bare surface in 'Reference'; keep it out of
 the repository while the source is in it. With a sheets folder, a map of what each of the larger panels' surfaces
@@ -1562,14 +1564,14 @@ for part in (wheel, *(bpy.data.objects[name] for name in BRAKE)):
     part.location = Vector(blender(FRONT)[0])
     part.data.attributes['lip'].data.foreach_set('value', [True] * len(part.data.polygons))  # none of it is a cast surface
     part.data.attributes['bridged'].data.foreach_set('value', [True] * len(part.data.vertices))
+delivered(PARTS)
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
 # them, so these are outside the collection 'Export'.
 for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
-    for part in (wheel, bpy.data.objects['disc'], caliper):  # as the car comes; a rear caliper is ahead of its axle
+    for part in (bpy.data.objects['wheel'], bpy.data.objects['disc'], caliper):  # as the car comes; a rear caliper is ahead of its axle
         copy = bpy.data.objects.new(part.name + '_ref', part.data)
         copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, -1 if part is caliper and z < 0 else 1, 1)
         collection('Show').objects.link(copy)
-delivered(PARTS)
 # The wing brings the cast's saved normals along, which are up to 92 degrees wrong where it was changed (a pale band
 # round the brake lamp in the game). It shares no seam for them to carry the shading over, so its own shape gives them.
 wing = bpy.data.objects['wing'].data
