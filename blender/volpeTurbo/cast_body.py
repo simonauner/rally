@@ -42,10 +42,12 @@ The source's check (blender/cast_check.py) fails `back` for nearly every panel: 
 engine bay under its skin, which lie a few millimetres to centimetres under the panels and are taken for what the
 panels lack.
 
-In parts/, next to this script, lie the doors, the rear wings and the sills as they were worked over from this recipe's
-own (the left side's; the right side's are their mirror images). They take the places of the recipe's own at the end
-(delivered() in blender/cast_part.py). To change one, work on that file; what is changed here in those parts does not
-show.
+In parts/, next to this script, lie the front wings, the doors, the rear wings and the sills as they were worked over
+from this recipe's own (the left side's; the right side's are their mirror images). They take the places of the recipe's
+own at the end (delivered() in blender/cast_part.py). To change one, work on that file; what is changed here in those
+parts does not show. The front wing's paint carries the normals ('shade') of the recipe's own wing, evened out over the
+panel: with those it was delivered with, the sky's reflection in it was ragged. The points along its shelf's crease are
+double, one with each side's normal.
 """
 
 import os
