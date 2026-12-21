@@ -58,6 +58,7 @@ from cast import (DEPTH, GAP, OVER, Source, box, built, collection, joined, knit
 import cast_lamp  # noqa: E402
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
+from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 GAME = '--game' in args
@@ -1489,6 +1490,13 @@ for first in sorted({field_of(f[0]) for f in glass}):
 innards = cast_lamp.together(*innards)
 put('headlight_L', None, *innards)
 put('headlight_R', None, innards[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in innards[1].items()})
+# The brake, behind the spokes, as parts of their own (blender/brakes.py): 'disc', which the game spins with the
+# wheel, and 'caliper', which it stands still beside it (asked for 2026-12-21). A rally car has the largest from the
+# start (BUILT_IN in src/career/career.ts): a slotted and drilled 334 mm disc and a long red caliper. DEEP is where
+# the rim tool measured the source's disc. The caliper is behind the front axle, where the source has its lump.
+DEEP = 0.003
+BRAKE = lay_brakes(put, blender, HUB, DEEP, 0.165, 0.165, 178, 'works', front=0.048)
+
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
                  [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
@@ -1517,7 +1525,8 @@ for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinke
 # 2 cm wide out to a ring at 131-141 mm, and thin stays from the ring to the lip. The spokes are taken
 # 40 mm deep, so that the dish counts as rim and the brake behind the windows, 5 cm in, does not. White, as the
 # source has it.
-rim(load(args[0]), 19, 'white', BEAD, TYRE[0][1] - HUB[0], thick=0.04, ring=(0.131, 0.141), dish=(0.069, 0.054))
+rim(load(args[0]), 19, 'white', BEAD, TYRE[0][1] - HUB[0], thick=0.04, ring=(0.131, 0.141), dish=(0.069, 0.054),
+    deep=DEEP, brake='dark')
 wheel = bpy.data.objects['wheel']
 wheel.data.transform(Matrix.Scale(RADIUS / TREAD, 4))
 wheel.location = Vector(blender(FRONT)[0])
@@ -1529,6 +1538,7 @@ for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
     copy = bpy.data.objects.new('wheel_ref', wheel.data)
     copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
     collection('Show').objects.link(copy)
+place_brakes(blender, BRAKE, HUB, bpy.data.objects['wheel'], RADIUS / TREAD)
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
