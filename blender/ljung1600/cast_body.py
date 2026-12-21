@@ -29,9 +29,10 @@ The seams are measured on the source with blender/seams.py, as the mean of the c
 groove (the bonnet's front edge over the grille, the wing's front edge beside the lamps) is read off sections
 across it and drawn 4-5 mm behind the brink.
 
-In parts/, next to this script, lie the front bumper, the grille, the headlamps and the indicators as they were worked
-over from this recipe's own. They take the places of the recipe's own at the end (delivered() in blender/cast_part.py). To
-change one, work on that file; what is changed here in those parts does not show.
+In parts/, next to this script, lie the front bumper, the grille, the headlamps, the indicators, the valance, its
+intake and the spoiler as they were worked over from this recipe's own. They take the places of the recipe's own at
+the end (delivered() in blender/cast_part.py). To change one, work on that file; what is changed here in those parts
+does not show.
 """
 
 import os
