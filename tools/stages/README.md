@@ -131,6 +131,16 @@ the output with it and keep them:
 python3 -I tools/stages/landmarks.py > src/physics/real/landmarks.ts
 ```
 
+## Maps from the air
+
+`maps.py` cuts the land around each stage out of the extract of Sweden into `src/assets/map-<stage>.json`, and writes
+where each map lies to `src/stageMaps.ts`. Run it for a new stage, or one whose road has moved (a stage's name or its
+folder; all of them without either):
+
+```sh
+python3 -I tools/stages/maps.py "Södra Hulteby"
+```
+
 ## Houses and the roads beyond the wall
 
 `roadside.py` places the real buildings beside each part, out to 220 m, as their smallest rectangles: where they stand,
