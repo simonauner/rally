@@ -1396,17 +1396,23 @@ const TWO_LANES = 5.5;
 export const unpavedLaneMiddle = (hw: number) => smooth(6, 7, hw * 2) * (hw / 2);
 /** Half the width of the rut in the middle of a wheel track (m), where the water stands. */
 const RUT_HALF = 0.17;
+/** Half the width of the strip a wheel track in gravel is drawn on (m), wide enough for its widest place and frayed edge. */
+const LOOSE_HALF = 0.42;
+/** What sets the pieces of track on gravel apart (buildTracks). */
+const LOOSE = 'loose ';
 
 /**
  * Two wheel tracks along the middle of the stage, wandering a little sideways and varying in width and tone. Their edges
- * are sharp, but in snow they fade out into the road. On fine ground, gravel, asphalt and a winter road's snow have none: FineEdgeMaterial draws their tracks.
+ * are sharp, but in snow they fade out into the road, and in gravel LooseTrackMaterial wears them unevenly. On fine ground, gravel, asphalt and a winter road's snow have none: FineEdgeMaterial draws their tracks.
  */
 function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh[] {
   const positions: number[] = [];
   const colors: number[] = [];
   const wet: number[] = [];
-  /** The triangles per TILE metres of the stage, one mesh each, so the stretches out of sight are culled. */
-  const pieces = new Map<number, number[]>();
+  /** Per vertex, metres from the middle of its track, for LooseTrackMaterial. */
+  const off: number[] = [];
+  /** The triangles per TILE metres of the stage, one mesh each, so the stretches out of sight are culled; those on gravel (and a dry road) apart, for their own material. */
+  const pieces = new Map<string, number[]>();
   const c = new THREE.Color();
   const road = new THREE.Color(COLORS.snow);
   // Across each track, in its half widths, and how much of the track's colour and water is there.
@@ -1416,6 +1422,7 @@ function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh[] {
   let rows = 0;
   const surfaceAt = (s: number) => stage.surfaces[Math.min(stage.xs.length - 1, Math.max(0, Math.round(s)))]!;
   const inShader = (surface: string) => (stage.def.winter ? surface === 'snow' : surface === 'gravel' || surface === 'asphalt');
+  const looseAt = (s: number) => surfaceAt(s) === 'gravel' && !stage.def.winter;
   const drawn = (s: number) => keep(s) && !(inShader(surfaceAt(s)) && stage.onFineGround(s));
   for (let s = 0; s <= stage.length; s += STEP_S) {
     if (!drawn(s)) continue;
@@ -1423,7 +1430,7 @@ function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh[] {
     const lx = Math.cos(p.heading);
     const lz = -Math.sin(p.heading);
     const drift = TRACK_DRIFT.reduce((sum, [a, f, ph]) => sum + a * Math.sin(s * f + ph), 0);
-    const half = RUT_HALF + 0.04 * Math.sin(s * 0.09);
+    const half = looseAt(s) ? LOOSE_HALF : RUT_HALF + 0.04 * Math.sin(s * 0.09);
     TRACK[surfaceAt(s)]!(c).multiplyScalar(0.95 + r() * 0.1);
     for (const side of [-1, 1]) {
       const mid = drift + side * (TRACK_MID + 0.04 * Math.sin(s * 0.07 + side));
@@ -1432,14 +1439,16 @@ function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh[] {
         positions.push(p.x + lx * o, stage.heightAt(p.x + lx * o, p.z + lz * o) + 0.02, p.z + lz * o);
         colors.push(road.r + (c.r - road.r) * full, road.g + (c.g - road.g) * full, road.b + (c.b - road.b) * full);
         wet.push(ROAD_WATER + (TRACK_WATER - ROAD_WATER) * full);
+        off.push(at * half);
       }
     }
     if (rows > 0 && drawn(s - STEP_S)) {
       const w = across.length;
       const a = (rows - 1) * 2 * w;
       const b = rows * 2 * w;
-      const piece = pieces.get(Math.floor(s / TILE)) ?? [];
-      pieces.set(Math.floor(s / TILE), piece);
+      const key = `${looseAt(s) || looseAt(s - STEP_S) ? LOOSE : ''}${Math.floor(s / TILE)}`;
+      const piece = pieces.get(key) ?? [];
+      pieces.set(key, piece);
       for (let k = 0; k < 2 * w; k++) if (k % w < w - 1) piece.push(a + k, b + k, a + k + 1, a + k + 1, b + k, b + k + 1);
     }
     rows++;
@@ -1448,17 +1457,21 @@ function buildTracks(stage: Stage, keep: (s: number) => boolean): THREE.Mesh[] {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
+  geo.setAttribute('off', new THREE.Float32BufferAttribute(off, 1));
   // The normals from every piece at once, so they match where two pieces meet.
   geo.setIndex([...pieces.values()].flat());
   geo.computeVertexNormals();
-  const material = Object.assign(new WetMaterial(), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  return [...pieces.values()].map((piece) => {
+  const over = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+  const material = Object.assign(new WetMaterial(), over);
+  const looseMaterial = Object.assign(new LooseTrackMaterial(), over);
+  return [...pieces].map(([key, piece]) => {
+    const loose = key.startsWith(LOOSE);
     const g = new THREE.BufferGeometry();
-    for (const name of ['position', 'color', 'wet', 'normal']) g.setAttribute(name, geo.getAttribute(name));
+    for (const name of ['position', 'color', 'wet', 'normal', ...(loose ? ['off'] : [])]) g.setAttribute(name, geo.getAttribute(name));
     g.setIndex(piece);
     // Its own vertices only: computeBoundingSphere would take every vertex of the shared buffer.
     g.boundingSphere = new THREE.Sphere().setFromPoints(piece.map((v) => new THREE.Vector3().fromArray(positions, v * 3)));
-    const mesh = new THREE.Mesh(g, material);
+    const mesh = new THREE.Mesh(g, loose ? looseMaterial : material);
     mesh.receiveShadow = true;
     mesh.name = TILE_NAME;
     return mesh;
@@ -2154,6 +2167,43 @@ function roadLines(across: THREE.Node<'float'>, along: THREE.Node<'float'>, cent
 function paintLines(base: THREE.Node<'vec3'>, p: THREE.Node<'vec2'>, lines: THREE.Node<'float'>): THREE.Node<'vec3'> {
   const worn = mx_noise_float(p.mul(5).add(2.3)).mul(0.12).add(mx_noise_float(p.mul(1.1).add(9.4)).mul(0.1)).add(0.78);
   return mix(base, color(LINE_COLOR).mul(worn), lines);
+}
+
+/**
+ * The wheel tracks in gravel where the ground is the coarse grid (buildTracks): worn into the ground's own grain, wider and
+ * clearer on some stretches than on others, with edges that fray and blur out into the gravel. All by the place in the
+ * world, so nothing moves, and there is no seam where a loop closes.
+ */
+class LooseTrackMaterial extends WetMaterial {
+  private readonly detail = floorDetail();
+  /** How much of the track is worn here, 0 to 1. */
+  private readonly worn: THREE.Node<'float'>;
+
+  constructor() {
+    super();
+    const p = positionWorld.xz;
+    const stretch = mx_noise_float(p.mul(0.06).add(8.3));
+    const half = stretch.mul(0.09).add(mx_noise_float(p.mul(0.31).add(3.7)).mul(0.07)).add(RUT_HALF);
+    const ragged = mx_noise_float(p.mul(2.1).add(5.9)).mul(0.08).add(mx_noise_float(p.mul(8.7)).mul(0.04));
+    const strength = smoothstep(-0.55, 0.25, stretch.add(mx_noise_float(p.mul(0.13).add(21.1)).mul(0.5))).mul(0.65).add(0.35);
+    this.worn = smoothstep(-0.09, 0.11, abs(attribute('off', 'float')).sub(half).add(ragged)).oneMinus().mul(strength);
+    // Out in the gravel the ground itself, whose tone differs a little, shows.
+    this.alphaTestNode = float(0.5);
+    this.opacityNode = step(0.06, this.worn);
+    this.normalNode = bumped(normalViewGeometry, this.detail.height);
+  }
+
+  protected override ground(): THREE.Node<'vec3'> {
+    return mix(color(COLORS.gravel!), vertexColor().rgb.mul(0.8), this.worn).mul(this.detail.tone);
+  }
+
+  protected override standing(): THREE.Node<'float'> {
+    return mix(ROAD_WATER, TRACK_WATER, this.worn);
+  }
+
+  protected override water(): THREE.Node<'float'> {
+    return this.standing().mul(wetness);
+  }
 }
 
 /**
