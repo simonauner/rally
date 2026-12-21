@@ -65,6 +65,11 @@ def faults(old, new, was, now):
     for what in ('edges with three faces', 'faces turned against each other', 'triangles without area in whole millimetres'):
         if now[what] > was[what]:
             out.append(f'{now[what]} {what} (the old part {was[what]})')
+    # Against the old part's nearest face: the game draws only a face's front, so a part turned inside out is not seen there.
+    corner = now['co'][now['tris']]
+    facing = sum(np.dot(np.cross(b - a, c - a), was['tree'].find_nearest((a + b + c) / 3)[1]) for a, b, c in corner)
+    if facing < 0:
+        out.append('it is turned inside out: most of its faces look the other way than the old part\'s')
     if was['uneven'] < 2 and now['uneven'] > 2:
         out.append(f'its two sides differ by {now["uneven"]:.1f} mm (the old part\'s by {was["uneven"]:.1f})')
     return out
@@ -84,11 +89,14 @@ def selftest():
     def flip(new):
         new.data.polygons[0].flip()
 
+    def inside_out(new):
+        new.data.flip_normals()
+
     def lean(new):
         new.data.vertices[int(np.abs(was['co'][:, 0]).argmax())].co.x *= 1.05
 
     assert not broken(lambda new: None), broken(lambda new: None)
-    for how in (flip, lean, lambda new: setattr(new.location, 'x', 0.01), lambda new: new.modifiers.new('m', 'DECIMATE'),
+    for how in (flip, inside_out, lean, lambda new: setattr(new.location, 'x', 0.01), lambda new: new.modifiers.new('m', 'DECIMATE'),
                 lambda new: new.data.normals_split_custom_set([(0, 0, 1)] * len(new.data.loops)),
                 lambda new: new.data.materials.append(bpy.data.materials.new('strange'))):
         assert broken(how), 'a broken part passed'
