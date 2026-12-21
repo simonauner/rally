@@ -288,10 +288,14 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   let acting = false;
   /** On the car picker's page the posed car stands left of the card and the mouse orbits the camera around it. */
   let picker = false;
+  let dealer = false;
+  // Give the full side profile a little more room until the player chooses a zoom.
+  let manualZoom: number | undefined;
+  const defaultZoom = () => bottom.matches ? 1 : 1.27 + 0.22 * Math.cos(PICKER_YAW + poseYaw) ** 2;
   let poseYaw = 0;
   let posePitch = 0;
-  /** The page's angle of view and how far the picture is shifted (shares of the screen). */
-  const frame = { fov: baseFov, x: 0, y: 0 };
+  /** The page's angle of view, zoom and how far the picture is shifted (shares of the screen); `film` is a shift to the side that temporal anti-aliasing keeps, as it sets the view offset itself. */
+  const frame = { fov: baseFov, zoom: 1, x: 0, y: 0, film: 0 };
   /** The view the camera glides from, and the seconds left of the glide. */
   const from = { at: new THREE.Vector3(), look: new THREE.Vector3(), frame: { ...frame } };
   let gliding = 0;
@@ -308,15 +312,25 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     Object.assign(from.frame, drawn);
     gliding = GLIDE;
   };
-  const resize = () => {
+  const project = () => {
     const w = innerWidth;
     const h = innerHeight;
-    renderer.setSize(w, h);
     // Close to the car inside a room, so a wide angle, wider still on a screen too narrow for the car.
     frame.fov = posed ? poseFov : inside ? (w < h ? 80 : 58) : baseFov;
-    // On the picker's page the car sits a tenth of the height higher, clear of the vignette at the bottom.
-    if (posed) [frame.x, frame.y] = picker ? [0.2, 0.1] : [0, 0];
-    else [frame.x, frame.y] = bottom.matches ? [0, 0.17] : [0.19, 0];
+    frame.film = dealer && !bottom.matches ? 0.2 : 0;
+    frame.zoom = dealer ? (manualZoom ?? defaultZoom()) : 1;
+    if (dealer && !bottom.matches) {
+      // The car is centred in the left 60 %, with room for a long car seen side-on.
+      frame.fov = Math.max(poseFov, THREE.MathUtils.radToDeg(2 * Math.atan((1.14 * h) / w)));
+      [frame.x, frame.y] = [0, 0];
+    } else if (posed) {
+      // On the picker's page the car sits a tenth of the height higher, clear of the vignette at the bottom.
+      [frame.x, frame.y] = picker ? [0.2, 0.1] : [0, 0];
+    } else [frame.x, frame.y] = bottom.matches ? [0, 0.17] : [0.19, 0];
+  };
+  const resize = () => {
+    renderer.setSize(innerWidth, innerHeight);
+    project();
   };
   resize();
   addEventListener('resize', resize);
@@ -572,25 +586,74 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   let dragging = false;
   let idle = 0;
   const menu = document.getElementById('menu')!;
+  const overCar = (e: Event) => !(e.target as Element).closest(
+    picker ? '.body, .items, h1, .subtitle, .keyhint, .aside, .corner, button' : '.panel, .corner',
+  );
+  const zoomTo = (zoom: number) => {
+    manualZoom = THREE.MathUtils.clamp(zoom, 0.8, 2.5);
+    project();
+  };
+  const wheel = (e: WheelEvent) => {
+    if (!dealer || !overCar(e)) return;
+    e.preventDefault();
+    // Trackpad pinches arrive as Ctrl+wheel in Chromium and Firefox.
+    const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+    zoomTo(frame.zoom * Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.0015)));
+  };
+  const resetZoom = (e: MouseEvent) => {
+    if (!dealer || !overCar(e)) return;
+    manualZoom = undefined;
+    project();
+  };
+  // Safari sends trackpad pinches as gesture events. Touchscreen pinches use pointer events below.
+  let gestureZoom: number | undefined;
+  const gesture = (e: Event) => {
+    if (e.type === 'gesturestart') gestureZoom = dealer && overCar(e) && !pointers.size ? frame.zoom : undefined;
+    if (gestureZoom === undefined) return;
+    e.preventDefault();
+    if (e.type === 'gestureend') gestureZoom = undefined;
+    else if (dealer && 'scale' in e && typeof e.scale === 'number') zoomTo(gestureZoom * e.scale);
+  };
+  const gestures = ['gesturestart', 'gesturechange', 'gestureend'];
+  const pointers = new Map<number, PointerEvent>();
+  const span = () => {
+    const [a, b] = pointers.values();
+    return Math.max(1, Math.hypot(a!.clientX - b!.clientX, a!.clientY - b!.clientY));
+  };
   const down = (e: PointerEvent) => {
-    // Anywhere but the panels: the side menu wraps them in a full-width .panels row.
-    // On the car picker's page the panel covers the screen (hero), so only what is on it blocks the drag.
-    if ((e.target as Element).closest(picker ? '.body, .items, h1, .subtitle, .keyhint, .aside, .corner, button' : '.panel, .corner')) return;
+    if (!overCar(e) || pointers.size >= (dealer ? 2 : 1)) return;
+    pointers.set(e.pointerId, e);
     dragging = true;
     menu.setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent) => {
-    if (!dragging) return;
-    yaw -= e.movementX * 0.008;
-    poseYaw -= e.movementX * 0.008;
-    posePitch = Math.min(0.6, Math.max(-0.1, posePitch + e.movementY * 0.004));
-    pitch = Math.min(inside ? 0.42 : 0.9, Math.max(inside ? 0.1 : 0.02, pitch + e.movementY * 0.004));
+    const prev = pointers.get(e.pointerId);
+    if (!prev) return;
+    const distance = pointers.size === 2 ? span() : 0;
+    pointers.set(e.pointerId, e);
     idle = 0;
+    if (distance) {
+      zoomTo(frame.zoom * span() / distance);
+      return;
+    }
+    const dx = e.clientX - prev.clientX;
+    const dy = e.clientY - prev.clientY;
+    yaw -= dx * 0.008;
+    poseYaw -= dx * 0.008;
+    if (dealer && manualZoom === undefined) project();
+    posePitch = Math.min(0.6, Math.max(-0.1, posePitch + dy * 0.004));
+    pitch = Math.min(inside ? 0.42 : 0.9, Math.max(inside ? 0.1 : 0.02, pitch + dy * 0.004));
   };
-  const up = () => (dragging = false);
+  const up = (e: PointerEvent) => {
+    pointers.delete(e.pointerId);
+    dragging = pointers.size > 0;
+  };
   menu.addEventListener('pointerdown', down);
   menu.addEventListener('pointermove', move);
-  menu.addEventListener('pointerup', up);
+  menu.addEventListener('lostpointercapture', up);
+  menu.addEventListener('wheel', wheel, { passive: false });
+  menu.addEventListener('dblclick', resetZoom);
+  for (const type of gestures) menu.addEventListener(type, gesture, { passive: false });
 
   let last = performance.now();
   renderer.setAnimationLoop((now: number) => {
@@ -613,12 +676,14 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     if (!dragging && !inside && idle > 2) yaw += dt * 0.15;
     const nowPosed = menu.classList.contains('hero') && menu.firstChild !== null;
     const nowPicker = !!menu.querySelector('h1 .car-title') || (menu.classList.contains('carview') && (menu.classList.contains('orbit') || !menu.querySelector('.panel > .body')));
+    const nowDealer = !!menu.querySelector('.dealer-card');
     // A plain side menu shown on hold keeps the camera as it was.
-    if (!(acting && !nowPosed) && (nowPosed !== posed || nowPicker !== picker)) {
+    if (!(acting && !nowPosed) && (nowPosed !== posed || nowPicker !== picker || nowDealer !== dealer)) {
       // Before the first car there is only an empty scene: the page opens where its camera belongs.
       if (car) glide();
       posed = nowPosed;
       picker = nowPicker;
+      dealer = nowDealer;
       resize();
     }
     if (posed) {
@@ -653,10 +718,12 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       a.set(THREE.MathUtils.lerp(a.radius, b.radius, k), THREE.MathUtils.lerp(a.phi, b.phi, k), a.theta + turn * k);
       camera.position.setFromSpherical(a).add(center);
       look.lerpVectors(from.look, look, k);
-      for (const key of ['fov', 'x', 'y'] as const) drawn[key] = THREE.MathUtils.lerp(from.frame[key], frame[key], k);
+      for (const key of ['fov', 'zoom', 'x', 'y', 'film'] as const) drawn[key] = THREE.MathUtils.lerp(from.frame[key], frame[key], k);
     }
     camera.lookAt(look);
     camera.fov = drawn.fov;
+    camera.zoom = drawn.zoom;
+    camera.filmOffset = (drawn.film * camera.getFilmWidth() * 2 * (innerWidth / innerHeight) * Math.tan(THREE.MathUtils.degToRad(drawn.fov / 2))) / drawn.zoom;
     camera.setViewOffset(innerWidth, innerHeight, innerWidth * drawn.x, innerHeight * drawn.y, innerWidth, innerHeight);
     if (!inside) room.group.rotation.y = yaw;
     room.group.updateMatrixWorld();
@@ -701,7 +768,10 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       removeEventListener('resize', resize);
       menu.removeEventListener('pointerdown', down);
       menu.removeEventListener('pointermove', move);
-      menu.removeEventListener('pointerup', up);
+      menu.removeEventListener('lostpointercapture', up);
+      menu.removeEventListener('wheel', wheel);
+      menu.removeEventListener('dblclick', resetZoom);
+      for (const type of gestures) menu.removeEventListener(type, gesture);
       // The pipeline frees only its own material: the passes' render targets go with their own dispose.
       pipeline.dispose();
       scenePass.dispose();
@@ -790,7 +860,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     return vs.length ? values + blurb : blurb + values;
   };
   // .more folds away on small screens so the car shows above the panel; .details toggles it (index.html).
-  const bodyHtml = (m: CarModel) => `${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}</div><span class="details" data-details role="button"></span>`;
+  const bodyHtml = (m: CarModel) => `${opts.plaque?.(m) ?? ''}<div class="more${opts.dealer ? ' dealer-card' : ''}">${specsHtml(m)}</div><span class="details" data-details role="button"></span>`;
   /** The page's heading as in a stage's: the picker's title (and its subtitle, e.g. the wallet) small, over the car's name with arrows. */
   const headingHtml = (m: CarModel) => {
     const badge = opts.badge?.(m);
