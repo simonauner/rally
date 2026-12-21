@@ -137,7 +137,7 @@ export class Hud {
   private gauges = document.getElementById('gauges') as HTMLCanvasElement;
   private gctx = this.gauges.getContext('2d')!;
   /** The dials are drawn once per car, only the needles every frame. */
-  private faces: { params: CarParams; compact: boolean; canvas: HTMLCanvasElement } | null = null;
+  private faces: { params: CarParams; compact: boolean; automatic: boolean; canvas: HTMLCanvasElement } | null = null;
   /** Where the gear lever's knob is drawn right now; slides towards the selected gear. */
   private lever: { x: number; y: number } | null = null;
   private trail: [number, number][] = [];
@@ -228,7 +228,7 @@ export class Hud {
     if (this.frame % 3 === 0) this.drawDamage(car);
     if (debug) this.drawGG(car);
     this.gauges.classList.toggle('compact', compact);
-    this.drawGauges(car.params, dtn.rpm, kmh, dtn.gear, dtn.boost, compact);
+    this.drawGauges(car.params, dtn.rpm, kmh, dtn.gear, dtn.boost, compact, dtn.autoShift);
   }
 
   private drawDamage(car: Car) {
@@ -283,7 +283,7 @@ export class Hud {
     car.wheels.forEach((_, i) => el[`brake${i}`]?.style.setProperty('--c', brakes));
   }
 
-  private drawGauges(params: CarParams, rpm: number, kmh: number, gearNo: number, boost: number, compact: boolean) {
+  private drawGauges(params: CarParams, rpm: number, kmh: number, gearNo: number, boost: number, compact: boolean, automatic: boolean) {
     const g = params.gauges;
     const s = g.style ?? DEFAULT_STYLE;
     const turbo = params.engine.turbo;
@@ -294,30 +294,30 @@ export class Hud {
     const tacho = { x: w / 2, y: w / 2, r, min: 0, max: g.rpmMax, a0: s.tachoArc[0], a1: s.tachoArc[1] };
     const speedo = { x: w / 2, y: w * 1.5, r, min: g.speedMin, max: g.speedMax, a0: s.speedoArc[0], a1: s.speedoArc[1] };
     // The scale in tenths of a bar, so the steps are integers.
-    const gauge = { x: w + 90, y: w / 2, r: w * 0.28, min: 0, max: 25, a0: 135, a1: 405 };
-    const shift = shiftPattern(params.gearbox.ratios.length, w / 2, w * 2.45, w * 0.36);
+    const gauge = { x: compact ? 510 : w + 90, y: w / 2, r: w * 0.28, min: 0, max: 25, a0: 135, a1: 405 };
+    const shift = shiftPattern(params.gearbox.ratios.length, compact ? 210 : w / 2, compact ? 556 : w * 2.45, w * 0.36);
     // Drawn in a 480 × 870 frame (the canvas at twice its laid-out size), in as many pixels as it covers on the screen.
     const k = (devicePixelRatio * hudScale()) / 2;
-    const width = Math.round(480 * k);
+    const width = Math.round((compact ? 600 : 480) * k);
     if (this.gauges.width !== width) {
       this.gauges.width = width;
       this.gauges.height = Math.round(870 * k);
       this.faces = null;
     }
-    if (this.faces?.params !== params || this.faces.compact !== compact) {
+    if (this.faces?.params !== params || this.faces.compact !== compact || this.faces.automatic !== automatic) {
       const canvas = document.createElement('canvas');
       canvas.width = this.gauges.width;
       canvas.height = this.gauges.height;
       const c = canvas.getContext('2d')!;
       c.scale(k, k);
       if (!s.lcd) {
-        drawFace(c, s, tacho, 500, 1000, (v) => String(v / s.rpmUnit), g.rpmRed, `1/min x${s.rpmUnit}`);
+        if (!compact) drawFace(c, s, tacho, 500, 1000, (v) => String(v / s.rpmUnit), g.rpmRed, `1/min x${s.rpmUnit}`);
         // Long scales get a number every 40 km/h, otherwise the numbers are too small to read.
         if (!compact) drawFace(c, s, speedo, 10, g.speedMax - g.speedMin > 240 ? 40 : 20, String, null, 'km/h');
         if (turbo) drawFace(c, s, gauge, 1, 5, (v) => decimal(v / 10, v % 10 ? 1 : 0), null, 'bar');
       }
-      drawKnob(c, s, shift, null);
-      this.faces = { params, compact, canvas };
+      if (!compact || !automatic) drawKnob(c, s, shift, null);
+      this.faces = { params, compact, automatic, canvas };
     }
     const ctx = this.gctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -326,12 +326,15 @@ export class Hud {
     ctx.setTransform(k, 0, 0, k, 0, 0);
     if (s.lcd) drawLcd(ctx, s, g.rpmMax, g.rpmRed, rpm, compact ? null : kmh, turbo ? boost * turbo.bar : null);
     else {
-      drawNeedle(ctx, s, tacho, rpm);
+      if (!compact) drawNeedle(ctx, s, tacho, rpm);
       if (!compact) drawNeedle(ctx, s, speedo, kmh);
       if (turbo) drawNeedle(ctx, s, gauge, boost * turbo.bar * 10);
     }
 
-    if (compact) drawCompactSpeed(ctx, kmh);
+    if (compact) {
+      drawCompactSpeed(ctx, kmh, rpm, g, gearNo);
+      if (automatic) return;
+    }
 
     // The lever's knob slides to the selected gear and the gear's number lights up.
     const at = shift.slot(gearNo);
@@ -606,29 +609,62 @@ function arcCell(ctx: CanvasRenderingContext2D, cx: number, cy: number, r0: numb
   ctx.fill();
 }
 
-/** The three fixed slots keep the units digit still when crossing 10 or 100 km/h. */
-function drawCompactSpeed(ctx: CanvasRenderingContext2D, kmh: number) {
+/** A 270-degree tachometer with a digital speed and gear in the centre. */
+function drawCompactSpeed(ctx: CanvasRenderingContext2D, kmh: number, rpm: number, { rpmMax, rpmRed }: CarParams['gauges'], gear: number) {
   ctx.save();
-  ctx.fillStyle = '#090a0dea';
+  ctx.translate(210, 210);
+  const gold = '#ffda55';
+  const red = '#ff5946';
+  const angle = (v: number) => Math.PI * (0.75 + 1.5 * v / rpmMax);
+  ctx.fillStyle = '#090c10ef';
   ctx.beginPath();
-  ctx.roundRect(8, 320, 284, 238, 14);
+  ctx.arc(0, 0, 204, 0, Math.PI * 2);
   ctx.fill();
-  const speed = String(Math.min(999, Math.round(kmh)));
-  for (let i = 0; i < 3; i++) {
-    const x = 41 + i * 80;
-    const digit = speed[speed.length - 3 + i];
-    ctx.fillStyle = '#ffffff10';
-    drawDigit(ctx, null, x, 350, 58, 122, 15);
-    if (digit !== undefined) {
-      ctx.fillStyle = '#fff';
-      drawDigit(ctx, Number(digit), x, 350, 58, 122, 15);
-    }
+  ctx.strokeStyle = '#ffffff52';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  const segments = rpmMax / 200;
+  const firstRed = Math.min(segments - 1, Math.round(rpmRed / 200));
+  for (let i = 0; i < segments; i++) {
+    const warning = i >= firstRed;
+    const on = rpm >= (i === firstRed ? rpmRed : i * 200 + 100);
+    ctx.fillStyle = warning ? (on ? red : '#823d37') : (on ? gold : '#444a51');
+    const start = angle(i * 200);
+    const end = angle((i + 1) * 200);
+    const inner = warning ? 155 : 165;
+    ctx.beginPath();
+    ctx.arc(0, 0, 191, start + 0.009, end - 0.009);
+    ctx.arc(0, 0, inner, end - 0.009, start + 0.009, true);
+    ctx.fill();
   }
-  ctx.fillStyle = '#ffda55';
-  ctx.font = 'bold 36px Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('km/h', 150, 520);
+  ctx.font = 'bold 26px Arial, sans-serif';
+  for (let v = 0; v <= rpmMax; v += 1000) {
+    ctx.fillStyle = v >= rpmRed ? '#ff8072' : '#f0f3f6';
+    ctx.fillText(String(v / 1000), Math.cos(angle(v)) * 134, Math.sin(angle(v)) * 134);
+  }
+  ctx.fillStyle = '#c7ced5';
+  ctx.font = 'bold 21px Arial, sans-serif';
+  ctx.fillText('RPM × 1000', 0, -86);
+  const speed = String(Math.min(999, Math.round(kmh)));
+  for (let i = 0; i < 3; i++) {
+    const digit = speed[speed.length - 3 + i];
+    const x = (i - 1) * 64 - 22;
+    ctx.fillStyle = '#ffffff10';
+    drawDigit(ctx, null, x, -54, 44, 88, 12);
+    ctx.fillStyle = '#fff';
+    if (digit !== undefined) drawDigit(ctx, Number(digit), x, -54, 44, 88, 12);
+  }
+  ctx.font = 'bold 29px Arial, sans-serif';
+  ctx.fillText('km/h', 0, 66);
+  ctx.fillStyle = rpm >= rpmRed ? red : gold;
+  ctx.beginPath();
+  ctx.roundRect(-42, 94, 84, 82, 13);
+  ctx.fill();
+  ctx.fillStyle = '#101014';
+  ctx.font = 'italic 900 68px Arial, sans-serif';
+  ctx.fillText(gear < 0 ? 'R' : gear === 0 ? 'N' : String(gear), -2, 140);
   ctx.restore();
 }
 
@@ -654,37 +690,37 @@ function drawLcd(ctx: CanvasRenderingContext2D, s: GaugeStyle, rpmMax: number, r
   };
   ctx.textBaseline = 'middle';
 
-  // Rev counter: the scale curves from the bottom left up to the top right around a centre in the bottom right corner.
-  panel(8, 8, 284, 284);
-  const [cx, cy, R] = [282, 282, 236];
-  const steps = rpmMax / 200;
-  for (let i = 0; i < steps; i++) {
-    const a = 180 + (90 * i) / steps;
-    const on = rpm > i * 200 + 100;
-    glow(on);
-    ctx.fillStyle = on ? ((i + 1) * 200 > rpmRed ? s.red : s.ink) : ghost;
-    arcCell(ctx, cx, cy, R - 40, R - 6, a + 0.3, a + (90 / steps) * 0.7);
-  }
-  glow(true);
-  ctx.strokeStyle = ctx.fillStyle = s.ink;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(cx, cy, R, Math.PI, Math.PI * 1.5);
-  ctx.stroke();
-  ctx.font = 'bold 26px Helvetica, Arial, sans-serif';
-  ctx.textAlign = 'center';
-  for (let k = 1; k <= rpmMax / 1000; k++) {
-    const a = Math.PI + (Math.PI / 2) * (k * 1000 / rpmMax);
-    ctx.fillText(String(k), cx + Math.cos(a) * (R + 18), cy + Math.sin(a) * (R + 18));
-  }
-  ctx.textAlign = 'left';
-  ctx.font = 'bold 20px Helvetica, Arial, sans-serif';
-  ctx.fillText('RPM', 22, 34);
-  ctx.font = 'bold 16px Helvetica, Arial, sans-serif';
-  ctx.fillText('x1000', 22, 54);
-
-  // Speedometer: three digits, right-aligned, unused leading digits dark.
   if (kmh !== null) {
+    // Rev counter: the scale curves from the bottom left up to the top right around a centre in the bottom right corner.
+    panel(8, 8, 284, 284);
+    const [cx, cy, R] = [282, 282, 236];
+    const steps = rpmMax / 200;
+    for (let i = 0; i < steps; i++) {
+      const a = 180 + (90 * i) / steps;
+      const on = rpm > i * 200 + 100;
+      glow(on);
+      ctx.fillStyle = on ? ((i + 1) * 200 > rpmRed ? s.red : s.ink) : ghost;
+      arcCell(ctx, cx, cy, R - 40, R - 6, a + 0.3, a + (90 / steps) * 0.7);
+    }
+    glow(true);
+    ctx.strokeStyle = ctx.fillStyle = s.ink;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, Math.PI, Math.PI * 1.5);
+    ctx.stroke();
+    ctx.font = 'bold 26px Helvetica, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    for (let k = 1; k <= rpmMax / 1000; k++) {
+      const a = Math.PI + (Math.PI / 2) * (k * 1000 / rpmMax);
+      ctx.fillText(String(k), cx + Math.cos(a) * (R + 18), cy + Math.sin(a) * (R + 18));
+    }
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 20px Helvetica, Arial, sans-serif';
+    ctx.fillText('RPM', 22, 34);
+    ctx.font = 'bold 16px Helvetica, Arial, sans-serif';
+    ctx.fillText('x1000', 22, 54);
+
+    // Speedometer: three digits, right-aligned, unused leading digits dark.
     panel(8, 308, 284, 190);
     const speed = String(Math.min(999, Math.round(kmh)));
     for (let i = 0; i < 3; i++) {
@@ -704,6 +740,8 @@ function drawLcd(ctx: CanvasRenderingContext2D, s: GaugeStyle, rpmMax: number, r
 
   // Boost: a row of bars to 2.5 bar beside the rev counter, like the panel's fuel and temperature bars.
   if (bar !== null) {
+    ctx.save();
+    if (kmh === null) ctx.translate(120, 0);
     panel(306, 8, 168, 140);
     ctx.textAlign = 'center';
     ctx.font = 'bold 16px Helvetica, Arial, sans-serif';
@@ -719,6 +757,7 @@ function drawLcd(ctx: CanvasRenderingContext2D, s: GaugeStyle, rpmMax: number, r
     glow(true);
     ctx.fillStyle = s.ink;
     ctx.fillText('TURBO bar', 390, 124);
+    ctx.restore();
   }
   glow(false);
 }
