@@ -42,7 +42,7 @@ function write(key: string, value: string) {
 let codriver = read(VOICE_KEY) ?? 'on';
 let sound = read(SOUND_KEY);
 let menuSound = read(MENU_SOUND_KEY) !== 'off';
-// Keep the car's classic instruments when the preference is absent or unrecognised.
+// Classic when nothing is saved: a player from before the choice keeps the gauges they know (new ones get compact, showWelcome).
 let compact = read(GAUGES_KEY) === 'compact';
 let wheel = read(WHEEL_KEY) === 'on';
 const savedTouch = read(TOUCH_KEY);
@@ -170,6 +170,7 @@ async function askLanguage() {
 
 /** The welcome screen the first time the game starts. */
 export async function showWelcome() {
+  if (read(GAUGES_KEY) === null) settings.compactGauges = true;
   await askLanguage();
   const mute = keyTip('mute');
   settings.sound = await showMenu({
