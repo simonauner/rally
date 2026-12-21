@@ -71,6 +71,7 @@ which split and meet must both catch, and, touching, which meet must pass.
 import json
 import sys
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -416,6 +417,20 @@ source = source.reshape(-1, 3)
 faces = np.empty(len(ref.polygons) * 3, dtype=np.int64)
 ref.polygons.foreach_get('vertices', faces)
 tree = BVHTree.FromPolygons(source.tolist(), faces.reshape(-1, 3).tolist())
+# A part delivered finished (blender/cast_part.py) may have faces of four corners and lack some of the marks: here, in memory
+# only, it gets triangles as the others have, and marks that say no.
+for o in bpy.data.collections['Export'].objects:
+    if o.type != 'MESH':
+        continue
+    if any(len(p.vertices) > 3 for p in o.data.polygons):
+        whole = bmesh.new()
+        whole.from_mesh(o.data)
+        bmesh.ops.triangulate(whole, faces=whole.faces)
+        whole.to_mesh(o.data)
+        whole.free()
+    for mark, domain in (('lip', 'FACE'), ('loose', 'FACE'), ('bridged', 'POINT')):
+        if mark not in o.data.attributes:
+            o.data.attributes.new(mark, 'BOOLEAN', domain)
 panels = {o.name: read(o) for o in sorted(bpy.data.collections['Export'].objects, key=lambda o: o.name) if o.type == 'MESH'}
 joins = {o.name: o.get('joins', 1) for o in bpy.data.collections['Export'].objects}
 lopsided = {o.name: o.get('lopsided', 0) for o in bpy.data.collections['Export'].objects}
