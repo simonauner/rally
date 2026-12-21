@@ -896,6 +896,8 @@
     <i id="menu-picture"></i>
     <div id="menu" class="solid side" role="dialog" aria-label="Rallysim" style="display: flex"><div class="panels"><div id="boot" class="panel"><h1>RALLYSIM</h1><div class="subtitle">Gasen i botten, kartläsaren i örat.</div><div class="loading"><span class="spinner"></span>Laddar…</div><div class="body">🌲 Riktiga vägar baserat på verkliga kartor<br />🏁 Karriär: tävla, tjäna pengar, köp bilar och delar<br />👻 Slå ditt eget spöke och veckans utmaning<br />🎮 Tangentbord eller handkontroll</div></div></div></div>
     <script>
+      // The same as hudScale in hud.ts, which sets it again on load: else the start screen is drawn small and jumps to its size when the modules have loaded.
+      document.documentElement.style.setProperty('--hud-scale', Math.max(1, Math.min(innerHeight / 900, innerWidth / 1440)));
       // The menus' picture, shown at once; not for the links that skip the main menu, which go straight to a stage or its loading screen.
       document.documentElement.dataset.picture = Math.floor(Math.random() * %MENU_PICTURE_COUNT%);
       // A screen of 3200 physical pixels or more gets the 4K versions of the pictures that have one (classImage in images.ts reads this too).

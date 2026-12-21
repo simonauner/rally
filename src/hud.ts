@@ -19,7 +19,7 @@ export function lampStatus(lamps: number[]): string {
   return lamps.some((l) => l > 0.05) ? t('skadade', 'damaged') : t('hela', 'intact');
 }
 
-/** How much larger than laid out the HUD is drawn: 1 up to a window of 1440 × 900, then in step with the window. */
+/** How much larger than laid out the HUD is drawn: 1 up to a window of 1440 × 900, then in step with the window. The start screen in index.html has the same sum. */
 export const hudScale = () => Math.max(1, Math.min(innerHeight / 900, innerWidth / 1440));
 
 // Set at load, not with the HUD: the menus' text scales with it too (index.html, --ui-scale).
