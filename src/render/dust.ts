@@ -470,8 +470,9 @@ export class Dust {
       mesh.setMatrixAt(k, this.m);
       this.shown.add(mesh);
     }
-    // A hidden layer's matrices go up whole once it shows again.
-    for (const mesh of this.layers) mesh.instanceMatrix.needsUpdate = mesh.visible = this.shown.has(mesh);
+    // A hidden layer's matrices go up whole once it shows again. The first frame, behind the loading screen, draws every
+    // layer, so none has its shaders built mid-run.
+    for (const mesh of this.layers) mesh.instanceMatrix.needsUpdate = mesh.visible = this.frame === 1 || this.shown.has(mesh);
     this.puffData.needsUpdate = true;
   }
 

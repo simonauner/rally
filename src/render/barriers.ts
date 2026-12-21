@@ -51,7 +51,50 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
   const matrix = new THREE.Matrix4();
   const color = new THREE.Color();
 
+  /** What a fallen part of `kind` that stood as `all` is drawn with: a tree is a mesh of one for each of its instances, so it keeps their colours. */
+  const single = (kind: string, all: { mesh: THREE.InstancedMesh; n: number }[]): THREE.Object3D => {
+    if (kind === 'tree') {
+      const tree = new THREE.Group();
+      for (const { mesh, n } of all) {
+        const one = new THREE.InstancedMesh(mesh.geometry, mesh.material, 1);
+        if (mesh.instanceColor) one.setColorAt(0, color.fromArray(mesh.instanceColor.array, n * 3));
+        one.castShadow = true;
+        one.frustumCulled = false;
+        tree.add(one);
+      }
+      return tree;
+    }
+    // The fence parts' boxes have their foot at the origin, the physics turns them about the middle; the poles' and
+    // bales' meshes are centred already.
+    const inst = all[0];
+    const m = new THREE.Mesh(!inst || kind === 'fencePost' || kind === 'fenceSlat' ? box : inst.mesh.geometry, inst?.mesh.material ?? mats.post);
+    m.castShadow = true;
+    return m;
+  };
+
+  // One of each kind of part that can fall, too small to see: the first frame, behind the loading screen, builds their
+  // shaders, which froze the game when the first one was knocked over.
+  const warmed = new THREE.Group();
+  const seen = new Set<string>();
+  for (const [key, all] of instances) {
+    const kind = key.split(':')[0]!;
+    const looks = `${kind}:${all.map(({ mesh }) => `${mesh.geometry.id},${[mesh.material].flat().map((m) => m.id)}`)}`;
+    if (seen.has(looks)) continue;
+    seen.add(looks);
+    const o = single(kind, all);
+    o.traverse((m) => {
+      m.frustumCulled = false;
+      if (m instanceof THREE.InstancedMesh) m.setMatrixAt(0, HIDDEN);
+    });
+    if (kind !== 'tree') o.scale.setScalar(0);
+    warmed.add(o);
+  }
+  group.add(warmed);
+  let updates = 0;
+
   const update = () => {
+    // Called once below and once before the first frame is drawn.
+    if (++updates === 3) group.remove(warmed);
     barriers.parts.forEach((p, i) => {
       meshes[i]!.position.copy(p.pos);
       meshes[i]!.quaternion.copy(p.quat);
@@ -71,30 +114,10 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
       const f = barriers.fallen[i]!;
       const key = keyOf(i)!;
       const all = instances.get(key);
-      const inst = all?.[0];
       setInstance(key, HIDDEN);
-      if (f.kind === 'tree') {
-        // A copy of each of its instances, in a mesh of one so it keeps its instance colour; turned about its foot below.
-        const tree = new THREE.Group();
-        for (const { mesh, n } of all ?? []) {
-          const one = new THREE.InstancedMesh(mesh.geometry, mesh.material, 1);
-          if (mesh.instanceColor) one.setColorAt(0, color.fromArray(mesh.instanceColor.array, n * 3));
-          one.castShadow = true;
-          one.frustumCulled = false;
-          tree.add(one);
-        }
-        tree.userData.key = key;
-        group.add(tree);
-        fallen.push(tree);
-        continue;
-      }
-      // The fence parts' boxes have their foot at the origin, the physics turns them about the middle; the poles' and
-      // bales' meshes are centred already.
-      const boxed = !inst || f.kind === 'fencePost' || f.kind === 'fenceSlat';
-      const m = new THREE.Mesh(boxed ? box : inst.mesh.geometry, inst?.mesh.material ?? mats.post);
-      if (boxed) m.scale.copy(f.size);
+      const m = single(f.kind, all ?? []);
+      if (f.kind !== 'tree' && (!all || f.kind === 'fencePost' || f.kind === 'fenceSlat')) m.scale.copy(f.size);
       m.userData.key = key;
-      m.castShadow = true;
       group.add(m);
       fallen.push(m);
     }

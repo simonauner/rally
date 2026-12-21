@@ -1183,6 +1183,8 @@ type LampGlow = [FloatUniform, FloatUniform];
 
 export class CarMesh {
   readonly group = new THREE.Group();
+  /** What has fallen off the car, in the world's coordinates. */
+  readonly fallen = new THREE.Group();
   /** How warm this car's headlamps' light is (BodyShape.lampWarmth), for Headlights.update. */
   readonly lampWarmth: number;
   private lampGlow: LampGlow = [uniform(0), uniform(0)];
@@ -1225,6 +1227,8 @@ export class CarMesh {
   private flameLeft = 0;
   private flameTime = 0;
   private flameSize = 0;
+  /** Whether update() has run, so a frame has been drawn. */
+  private drawn = false;
   private lastUpdate = 0;
   /** The windows' cracks (cracked) and the damage each has shown so far, to place a window's crack centre when it first cracks. */
   private cracks: GlassCracks = [0, 1, 2, 3].map(() => uniform(new THREE.Vector4()));
@@ -1269,7 +1273,6 @@ export class CarMesh {
         const hole = new DeformablePart(mesh.geometry.clone().scale(1.08, 1.08, 1.08).translate(at.x, at.y, at.z), SOCKET, PANEL_SIDE);
         this.parts.push(hole);
         socket = hole.mesh;
-        socket.visible = false;
         this.group.add(socket);
       }
       return {
@@ -1381,7 +1384,7 @@ export class CarMesh {
   }
 
   addTo(scene: THREE.Object3D) {
-    scene.add(this.group);
+    scene.add(this.group, this.fallen);
     this.wheels.forEach((w) => scene.add(w));
   }
 
@@ -1398,7 +1401,7 @@ export class CarMesh {
       });
     free(this.group);
     this.wheels.forEach(free);
-    // A detail that has fallen off lies in the scene, outside the group.
+    // A detail that has fallen off lies in `fallen`, outside the group.
     this.details.forEach((d) => free(d.mesh));
     if (this.decals) releaseDecals(this.decals);
     this.decals = null;
@@ -1470,15 +1473,13 @@ export class CarMesh {
 
   private detach(d: Detail, fall: boolean) {
     d.loose = true;
-    if (d.socket) d.socket.visible = true;
-    const scene = this.group.parent;
-    if (!fall || !scene) {
+    if (!fall || !this.group.parent) {
       d.mesh.visible = false;
       return;
     }
     this.group.updateMatrixWorld();
     d.mesh.applyMatrix4(this.group.matrixWorld);
-    scene.add(d.mesh);
+    this.fallen.add(d.mesh);
     d.vel.copy(this.car.vel).add(new THREE.Vector3(Math.random() - 0.5, Math.random() + 0.5, Math.random() - 0.5));
     d.spin.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(12);
   }
@@ -1507,7 +1508,6 @@ export class CarMesh {
   private reattach(d: Detail) {
     d.dent = 0;
     d.loose = false;
-    if (d.socket) d.socket.visible = false;
     d.mesh.visible = true;
     d.mesh.position.copy(d.home);
     d.mesh.quaternion.identity();
@@ -1693,6 +1693,9 @@ export class CarMesh {
     const dt = Math.min(0.05, (now - this.lastUpdate) / 1000);
     this.lastUpdate = now;
     for (const d of this.details) if (d.loose && d.mesh.visible) this.fallStep(d, dt);
+    // Drawn in the first frame too, behind its lamp: its shaders are built then, not when the first lamp falls off.
+    for (const d of this.details) if (d.socket) d.socket.visible = d.loose || !this.drawn;
+    this.drawn = true;
     if (this.flameMesh && this.exhaust) {
       const { detail, tip } = this.exhaust;
       this.flameLeft -= dt;

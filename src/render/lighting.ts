@@ -129,7 +129,7 @@ function mirroredAt(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
 /** What stands round the car, drawn by mirrorSurroundings from the car's middle: sharp at level 0, blurred in its mipmaps. */
 const surroundings = new THREE.CubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 const surroundingsCamera = new THREE.CubeCamera(0.3, 150, surroundings);
-/** Where a side is drawn before it is copied in: the wheels and what has fallen off the car mirror the cube too, and nothing may be drawn into what it reads. */
+/** Where a side is drawn before it is copied in: the wheels mirror the cube too, and nothing may be drawn into what it reads. */
 const sideDrawn = new THREE.RenderTarget(256, 256, { type: THREE.HalfFloatType });
 const sidePlace = new THREE.Vector3();
 /** Which cascades' shadow maps are asked for this frame, kept while the cube is drawn. */
@@ -177,11 +177,12 @@ export const mirroredRoundCar = (way: THREE.Node<'vec3'>, blur: THREE.Node<'floa
 
 /**
  * Draws one more side of what stands round `at` (the car's middle) for its paint and glass to mirror, with `hidden`
- * (the car) out of the picture. Six calls make it whole.
+ * (the car and what has fallen off it) out of the picture: drawn there, a part that comes off would need shaders of its
+ * own, which froze the game for a second and a half at the first hit. Six calls make it whole.
  * shortcut: mirrored as if it all stood far off, and the six sides are drawn six frames apart, so what is near sits a little out of place at speed; correct for the distance (a box round the car) if it shows.
  * shortcut: the shadows are the ones fitted to the driver's view, so some of what the driver cannot see is sunlit in the mirror; nothing to upgrade to short of a shadow map of its own.
  */
-export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, at: THREE.Vector3, hidden: THREE.Object3D) {
+export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, at: THREE.Vector3, ...hidden: THREE.Object3D[]) {
   if (surroundingsCamera.coordinateSystem !== renderer.coordinateSystem) {
     surroundingsCamera.coordinateSystem = renderer.coordinateSystem;
     surroundingsCamera.updateCoordinateSystem();
@@ -195,7 +196,7 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
     due[i] = light.shadow!.needsUpdate;
     light.shadow!.needsUpdate = false;
   });
-  hidden.visible = false;
+  for (const o of hidden) o.visible = false;
   const target = renderer.getRenderTarget();
   // The cube has no texture to copy into until something is drawn to it.
   if (!surrounded.value && side === 0) {
@@ -206,7 +207,7 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
   renderer.render(scene, surroundingsCamera.children[side] as THREE.Camera);
   renderer.setRenderTarget(target);
   renderer.copyTextureToTexture(sideDrawn.texture, surroundings.texture, null, sidePlace.set(0, 0, side));
-  hidden.visible = true;
+  for (const o of hidden) o.visible = true;
   cascades.forEach((light, i) => (light.shadow!.needsUpdate = due[i]!));
   side = (side + 1) % 6;
   if (side === 0) surrounded.value = 1;
