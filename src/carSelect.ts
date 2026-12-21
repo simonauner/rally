@@ -202,9 +202,10 @@ const PICKER_YAW = 0.45;
 /** The camera's distance, as a share of the class pictures' (the car is closer to fill the screen's left). */
 const PICKER_NEAR = 1.05;
 const PICKER_PITCH = 0.12;
-const NO_TURN = new THREE.Quaternion();
 /** The height in a room that the camera takes as the car's middle (m), about where the cars' own is (0.46–0.58). */
 const ROOM_CENTER_Y = 0.5;
+/** How long the camera takes from one page's view of the car to the next one's (s). */
+const GLIDE = 0.7;
 const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(-1.0, 0.9, 0.4), fov: 36 };
 
 /**
@@ -304,25 +305,46 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   let picker = false;
   let poseYaw = 0;
   let posePitch = 0;
+  /** The page's angle of view and how far the picture is shifted (shares of the screen). */
+  const frame = { fov: baseFov, x: 0, y: 0 };
+  /** The view the camera glides from, and the seconds left of the glide. */
+  const from = { at: new THREE.Vector3(), look: new THREE.Vector3(), frame: { ...frame } };
+  let gliding = 0;
+  /** What the camera looks at, and its picture, as last drawn. */
+  const look = new THREE.Vector3();
+  const drawn = { ...frame };
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  /** Call when the camera's view is about to change at once: it glides there from what is on screen. */
+  const glide = () => {
+    // At the origin nothing has been drawn yet.
+    if (still.matches || camera.position.lengthSq() === 0) return;
+    from.at.copy(camera.position);
+    from.look.copy(look);
+    Object.assign(from.frame, drawn);
+    gliding = GLIDE;
+  };
   const resize = () => {
     const w = innerWidth;
     const h = innerHeight;
     renderer.setSize(w, h);
-    camera.aspect = w / h;
     // Close to the car inside a room, so a wide angle, wider still on a screen too narrow for the car.
-    camera.fov = posed ? poseFov : inside ? (w < h ? 80 : 58) : baseFov;
-    if (posed) {
-      // The car sits a tenth of the height higher, clear of the vignette at the bottom.
-      if (picker) camera.setViewOffset(w, h, w * 0.2, h * 0.1, w, h);
-      else camera.clearViewOffset();
-      camera.updateProjectionMatrix();
-    } else camera.setViewOffset(w, h, bottom.matches ? 0 : w * 0.19, bottom.matches ? h * 0.17 : 0, w, h);
+    frame.fov = posed ? poseFov : inside ? (w < h ? 80 : 58) : baseFov;
+    // On the picker's page the car sits a tenth of the height higher, clear of the vignette at the bottom.
+    if (posed) [frame.x, frame.y] = picker ? [0.2, 0.1] : [0, 0];
+    else [frame.x, frame.y] = bottom.matches ? [0, 0.17] : [0.19, 0];
   };
   resize();
   addEventListener('resize', resize);
 
   // The same in a room before the car has loaded, for every car and on jack stands, so the camera stays put.
   let center = new THREE.Vector3(0, ROOM_CENTER_Y, 0);
+  /** Which way the car faces, for the pages' views of it; level in a room. */
+  const facing = new THREE.Quaternion();
+  if (backdrop) {
+    const start = backdrop.stage.poseAt(PICKER_S);
+    center.set(start.x, backdrop.stage.heightAt(start.x, start.z) + ROOM_CENTER_Y, start.z);
+    facing.setFromAxisAngle(UP, start.heading);
+  }
   const mirrorAt = new THREE.Vector3();
   let car: Car | null = null;
   let mesh: CarMesh | null = null;
@@ -474,6 +496,11 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     mending = damage ?? null;
     center = car.pos.clone();
     if (room) center.y = ROOM_CENTER_Y;
+    else {
+      // The next car's middle is a little higher or lower, and it may lean with the ground.
+      facing.copy(car.quat);
+      glide();
+    }
     turntable.position.set(center.x, -0.05, center.z);
     if (room) {
       room.group.position.set(center.x, 0, center.z);
@@ -578,6 +605,8 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
   let yaw = 0.7;
   const poseLook = new THREE.Vector3();
   const poseDir = new THREE.Vector3();
+  const glideFrom = new THREE.Spherical();
+  const glideTo = new THREE.Spherical();
   // Higher on a stage, so the camera looks down past the roadside stones.
   let pitch = backdrop ? 0.32 : inside ? 0.25 : 0.18;
   let dragging = false;
@@ -626,24 +655,25 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
     const nowPicker = !!menu.querySelector('h1 .car-title') || (menu.classList.contains('carview') && (menu.classList.contains('orbit') || !menu.querySelector('.panel > .body')));
     // A plain side menu shown on hold keeps the camera as it was.
     if (!(acting && !nowPosed) && (nowPosed !== posed || nowPicker !== picker)) {
+      // Before the first car there is only an empty scene: the page opens where its camera belongs.
+      if (car) glide();
       posed = nowPosed;
       picker = nowPicker;
       resize();
     }
     if (posed) {
-      const quat = (!room && car?.quat) || NO_TURN;
       if (picker) {
         // Orbits the car's middle at a fixed distance, from its front left to begin with (car coordinates).
         const a = PICKER_YAW + poseYaw;
         const p = PICKER_PITCH + posePitch;
-        poseLook.copy(PICKER_AIM).applyQuaternion(quat).add(center);
-        poseDir.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p)).applyQuaternion(quat);
+        poseLook.copy(PICKER_AIM).applyQuaternion(facing).add(center);
+        poseDir.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p)).applyQuaternion(facing);
       } else {
-        poseLook.copy(POSE.look).applyQuaternion(quat).add(center);
-        poseDir.copy(POSE.from).sub(POSE.look).applyQuaternion(quat).normalize();
+        poseLook.copy(POSE.look).applyQuaternion(facing).add(center);
+        poseDir.copy(POSE.from).sub(POSE.look).applyQuaternion(facing).normalize();
       }
       camera.position.copy(poseLook).addScaledVector(poseDir, picker ? poseDistance * PICKER_NEAR : poseDistance);
-      camera.lookAt(poseLook);
+      look.copy(poseLook);
       // The turntable carries on from here once the page closes.
       yaw = Math.atan2(camera.position.x - center.x, camera.position.z - center.z);
     } else {
@@ -653,8 +683,24 @@ export function showroom(renderer: THREE.WebGPURenderer, backdrop?: Backdrop, ro
       at(inside ? Math.min(inside.x, inside.z) - 0.8 : d);
       // Above the bushes and stones along the road edge (up to about 1.2 m) and the banks they stand on.
       if (backdrop) camera.position.y = Math.max(camera.position.y, backdrop.stage.heightAt(camera.position.x, camera.position.z) + 1.8);
-      camera.lookAt(center.x, center.y - 0.1, center.z);
+      look.set(center.x, center.y - 0.1, center.z);
     }
+    Object.assign(drawn, frame);
+    if (gliding > 0) {
+      gliding = Math.max(0, gliding - dt);
+      const k = THREE.MathUtils.smootherstep(1 - gliding / GLIDE, 0, 1);
+      // Round the car the shorter way, not straight through it.
+      const a = glideFrom.setFromVector3(_a.copy(from.at).sub(center));
+      const b = glideTo.setFromVector3(_b.copy(camera.position).sub(center));
+      const turn = Math.atan2(Math.sin(b.theta - a.theta), Math.cos(b.theta - a.theta));
+      a.set(THREE.MathUtils.lerp(a.radius, b.radius, k), THREE.MathUtils.lerp(a.phi, b.phi, k), a.theta + turn * k);
+      camera.position.setFromSpherical(a).add(center);
+      look.lerpVectors(from.look, look, k);
+      for (const key of ['fov', 'x', 'y'] as const) drawn[key] = THREE.MathUtils.lerp(from.frame[key], frame[key], k);
+    }
+    camera.lookAt(look);
+    camera.fov = drawn.fov;
+    camera.setViewOffset(innerWidth, innerHeight, innerWidth * drawn.x, innerHeight * drawn.y, innerWidth, innerHeight);
     if (room && !inside) room.group.rotation.y = yaw;
     if (room) {
       room.group.updateMatrixWorld();
