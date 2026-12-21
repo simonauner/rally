@@ -9,6 +9,37 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CarModel, Sponsor } from '../physics/params';
 import { Stage } from '../physics/stage';
 import { skyTone } from './lighting';
+import coiloverPicture from '../assets/workshop/coilover.webp';
+import cordlessDrillPicture from '../assets/workshop/cordlessDrill.webp';
+import flightCasePicture from '../assets/workshop/flightCase.webp';
+import floorJackPicture from '../assets/workshop/floorJack.webp';
+import fuelCanPicture from '../assets/workshop/fuelCan.webp';
+import oilDrumPicture from '../assets/workshop/oilDrum.webp';
+import oilDrumGreenPicture from '../assets/workshop/oilDrumGreen.webp';
+import serviceVanPicture from '../assets/workshop/serviceVan.webp';
+import shelfPicture from '../assets/workshop/shelf.webp';
+import teamBenchPicture from '../assets/workshop/teamBench.webp';
+import toolBoardPicture from '../assets/workshop/toolBoard.webp';
+import toolTrolleyPicture from '../assets/workshop/toolTrolley.webp';
+import toolTrolleyDarkPicture from '../assets/workshop/toolTrolleyDark.webp';
+import wasteBinPicture from '../assets/workshop/wasteBin.webp';
+import wheelPicture from '../assets/workshop/wheel.webp';
+import workbenchPicture from '../assets/workshop/workbench.webp';
+import { coilover } from './models/workshop/coilover';
+import { cordlessDrill } from './models/workshop/cordlessDrill';
+import { flightCase } from './models/workshop/flightCase';
+import { floorJack } from './models/workshop/floorJack';
+import { fuelCan } from './models/workshop/fuelCan';
+import { oilDrum } from './models/workshop/oilDrum';
+import { serviceVan } from './models/workshop/serviceVan';
+import { shelf } from './models/workshop/shelf';
+import { teamBench } from './models/workshop/teamBench';
+import { toolBoard } from './models/workshop/toolBoard';
+import { toolTrolley } from './models/workshop/toolTrolley';
+import { wasteBin } from './models/workshop/wasteBin';
+import { wheel } from './models/workshop/wheel';
+import { workbench } from './models/workshop/workbench';
+import { picturedGeometry, type PicturedData } from './models/model';
 import { logoTexture, SPONSORS } from './sponsorSigns';
 import { buildStage } from './stage';
 import { treeGeometry, type TreePart } from './trees';
@@ -24,11 +55,6 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number, c
   geo: new THREE.BoxGeometry(w, h, d).rotateY(yaw).translate(x, FLOOR + y + h / 2, z),
   color,
 });
-/** A cylinder standing at (x, y, z), y up from the floor. */
-const can = (r: number, h: number, x: number, y: number, z: number, color: number): TreePart => ({
-  geo: new THREE.CylinderGeometry(r, r, h, 20).translate(x, FLOOR + y + h / 2, z),
-  color,
-});
 /** A pole from one point to another, heights up from the floor. */
 const pole = (from: [number, number, number], to: [number, number, number], r: number, color: number): TreePart => {
   const a = new THREE.Vector3(...from);
@@ -36,16 +62,6 @@ const pole = (from: [number, number, number], to: [number, number, number], r: n
   const turn = new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize());
   return { geo: new THREE.CylinderGeometry(r, r, d.length(), 8).applyQuaternion(turn).translate(a.x + d.x / 2, FLOOR + a.y + d.y / 2, a.z + d.z / 2), color };
 };
-const tyre = (x: number, y: number, z: number) => [can(0.32, 0.21, x, y, z, 0x2a2c2f), can(0.19, 0.215, x, y, z, 0xd9d9d4)];
-const tyres = (n: number, x: number, z: number) => Array.from({ length: n }, (_, i) => tyre(x + 0.02 * (i % 2), i * 0.225, z)).flat();
-/** A tool trolley on castors, its drawers towards the car. */
-const trolley = (x: number, z: number, color: number) => [
-  box(0.8, 0.78, 0.5, x, 0.12, z, color),
-  ...[0.18, 0.34, 0.5, 0.7].map((y) => box(0.7, 0.03, 0.02, x, y, z + 0.26, 0xd5d8da)),
-  box(0.84, 0.04, 0.54, x, 0.9, z, 0x33373b),
-  ...[-0.32, 0.32].map((dx) => box(0.08, 0.12, 0.4, x + dx, 0, z, 0x1f2123)),
-];
-
 export interface Room {
   group: THREE.Group;
   /** What hangs overhead, hidden while the camera is above it so the car shows from there too. Casts no shadow, which would come and go with it. */
@@ -67,6 +83,22 @@ function props(parts: TreePart[], castShadow = true): THREE.Mesh {
   mesh.receiveShadow = true;
   return mesh;
 }
+
+/** Where a thing stands: x, height over the floor, z, and how far it is turned (rad). */
+type Place = readonly [x: number, y: number, z: number, yaw?: number];
+/** A thing from blender/props.py with its picture on, once at each place: one draw call. */
+function things(data: PicturedData, picture: string, places: Place[]): THREE.Mesh {
+  const map = new THREE.TextureLoader().load(picture);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const geos = places.map(([x, y, z, yaw = 0]) => picturedGeometry(data).rotateY(yaw).translate(x, FLOOR + y, z));
+  const mesh = new THREE.Mesh(mergeGeometries(geos)!, new THREE.MeshToonMaterial({ map }));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+/** Wheels lying in a stack, each turned its own way. */
+const stack = (n: number, x: number, z: number) => Array.from({ length: n }, (_, i): Place => [x + 0.02 * (i % 2), i * 0.21, z, i * 2.3 + x + z]);
 
 /** Walls, floor and roof, seen from inside only. */
 function shell(parts: TreePart[]): THREE.Mesh {
@@ -105,8 +137,6 @@ export function garageRoom(bodies: CarModel['body'][]): Room {
   ];
   const line = (lw: number, ld: number, lx: number, lz: number): TreePart => ({ geo: new THREE.PlaneGeometry(lw, ld).rotateX(-Math.PI / 2).translate(lx, FLOOR + 0.01, lz), color: 0xe0b63a });
   const group = new THREE.Group();
-  const bench = BACK + 0.45;
-  const colors = [0xc23b2e, 0x2f6ea8, 0xe0b63a, 0x3c7a4a, 0xd9d9d4];
   group.add(
     shell([
       { geo: new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, FLOOR, z), color: 0xa3a29c },
@@ -118,30 +148,15 @@ export function garageRoom(bodies: CarModel['body'][]): Room {
       line(0.1, 8.4, 3.9, 0.2),
       line(7.9, 0.1, 0, -4),
     ]),
-    props([
-      // The workbench with its vice, and the tool board above it.
-      box(3.6, 0.08, 0.8, -2.2, 0.88, bench, 0x9b6f45),
-      ...[-3.9, -0.5].map((lx) => box(0.1, 0.88, 0.7, lx, 0, bench, 0x3a3f44)),
-      box(3.4, 0.05, 0.6, -2.2, 0.25, bench, 0x3a3f44),
-      box(0.22, 0.2, 0.34, -3.5, 0.96, bench + 0.2, 0x2f5f8a),
-      ...colors.slice(0, 4).map((c, i) => box(0.34, 0.26, 0.4, -3.4 + i * 0.55, 0.3, bench, c)),
-      box(0.5, 0.24, 0.26, -1.2, 0.96, bench, 0xc23b2e),
-      box(3.2, 1.1, 0.05, -2.2, 1.35, BACK + 0.03, 0xc9a26b),
-      // Spanners by size, then screwdrivers and two hammers.
-      ...Array.from({ length: 8 }, (_, i) => box(0.05, 0.5 - i * 0.04, 0.04, -3.55 + i * 0.16, 1.8 - (0.5 - i * 0.04) / 2, BACK + 0.08, 0x5b6269)),
-      ...Array.from({ length: 5 }, (_, i) => [box(0.06, 0.16, 0.05, -2.1 + i * 0.16, 1.9, BACK + 0.08, colors[i]!), box(0.03, 0.2, 0.03, -2.1 + i * 0.16, 1.7, BACK + 0.08, 0x5b6269)]).flat(),
-      ...[-1.15, -0.85].flatMap((hx) => [box(0.05, 0.45, 0.04, hx, 1.6, BACK + 0.08, 0x9b6f45), box(0.2, 0.09, 0.07, hx, 2.02, BACK + 0.09, 0x3a3f44)]),
-      ...trolley(0.5, BACK + 0.5, 0xc23b2e),
-      // The shelves of oil and paint, and wheels on the rack above.
-      ...[1.5, 4.1].flatMap((sx) => [BACK + 0.1, BACK + 0.6].map((sz) => box(0.06, 2.3, 0.06, sx, 0, sz, 0x3a3f44))),
-      ...[0.15, 0.85, 1.55, 2.25].map((y) => box(2.7, 0.05, 0.6, 2.8, y, BACK + 0.35, 0x8d949a)),
-      ...Array.from({ length: 14 }, (_, i) => can(0.12, 0.3, 1.75 + (i % 7) * 0.34, i < 7 ? 0.9 : 1.6, BACK + 0.4, colors[(i * 3) % 5]!)),
-      ...[2, 2.75, 3.5].flatMap((tx) => tyre(tx, 0.2, BACK + 0.4)),
-      ...tyres(4, -4.9, -3.4),
-      ...tyres(3, -4.9, -2.6),
-      can(0.3, 0.88, 5, 0, BACK + 0.6, 0x2f6ea8),
-      can(0.3, 0.88, 5.7, 0, BACK + 0.6, 0x3c7a4a),
-    ]),
+    // The workbench with its vice, and the tool board above it.
+    things(workbench, workbenchPicture, [[-2.2, 0, BACK + 0.45]]),
+    things(toolBoard, toolBoardPicture, [[-2.2, 1.35, BACK + 0.01]]),
+    things(toolTrolley, toolTrolleyPicture, [[0.5, 0, BACK + 0.5]]),
+    // The shelves of oil and paint, with wheels on the lowest.
+    things(shelf, shelfPicture, [[2.8, 0, BACK + 0.35]]),
+    things(wheel, wheelPicture, [...[2, 2.75, 3.5].map((x): Place => [x, 0.2, BACK + 0.4, x]), ...stack(4, -4.9, -3.4), ...stack(3, -4.9, -2.6)]),
+    things(oilDrum, oilDrumPicture, [[5, 0, BACK + 0.6]]),
+    things(oilDrum, oilDrumGreenPicture, [[5.7, 0, BACK + 0.6, 2]]),
     glowing([1.9, 3.7].map((wx) => new THREE.PlaneGeometry(1.5, 0.8).translate(wx, FLOOR + 3.1, BACK + 0.02)), true),
   );
   // One spot for each maker. The room turns with the camera, so only the back wall and the back of the left one show:
@@ -276,34 +291,12 @@ const cloth = (yaw: number, [u0, u1]: [number, number], [v0, v1]: [number, numbe
   geo: new THREE.PlaneGeometry(u1 - u0, v1 - v0).translate((u0 + u1) / 2, FLOOR + (v0 + v1) / 2, -TENT.x - out).rotateY(yaw),
   color,
 });
-/** A coiled hose or a spring standing at (x, y, z). */
+/** A coiled hose hanging at (x, y, z). */
 const coil = (r: number, thick: number, turns: number, h: number, x: number, y: number, z: number, color: number): TreePart => {
   const at = (i: number) => new THREE.Vector3(x + r * Math.cos(i * 0.7), FLOOR + y + (h * i * 0.7) / (turns * Math.PI * 2), z + r * Math.sin(i * 0.7));
   const n = Math.round((turns * Math.PI * 2) / 0.7);
   return { geo: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: n + 1 }, (_, i) => at(i))), n * 2, thick, 6), color };
 };
-/** Parts built around the origin, turned and moved into place. */
-const placed = (parts: TreePart[], yaw: number, x: number, z: number) => {
-  for (const { geo } of parts) geo.rotateY(yaw).translate(x, 0, z);
-  return parts;
-};
-/** An aluminium flight case standing open, with sockets, cans and tools in it. */
-const flightCase = (x: number, z: number, yaw: number) =>
-  placed(
-    [
-      box(0.9, 0.3, 0.55, 0, 0, 0, 0x9ea4a9),
-      box(0.82, 0.02, 0.47, 0, 0.3, 0, 0x2b2e31),
-      box(0.9, 0.5, 0.05, 0, 0.3, -0.3, 0x9ea4a9),
-      box(0.8, 0.4, 0.02, 0, 0.35, -0.265, 0x2b2e31),
-      ...[0xc23b2e, 0xe0b63a, 0x2f6ea8].map((c, i) => can(0.05, 0.14, -0.3 + i * 0.13, 0.31, -0.1, c)),
-      ...Array.from({ length: 6 }, (_, i) => can(0.025, 0.06, 0.08 + i * 0.065, 0.31, -0.12, 0xd5d8da)),
-      ...[0.04, 0.12].map((dz) => box(0.6, 0.03, 0.03, 0, 0.32, dz, 0xd5d8da)),
-    ],
-    yaw,
-    x,
-    z,
-  );
-
 /** The works teams by the maker their cars' bodies are named after; Kvarn's, Ljungby's and Corbeau's are also on the boards. */
 const TEAMS: Record<string, Sponsor | undefined> = {
   kvarn: SPONSORS[0],
@@ -392,43 +385,26 @@ export function serviceTent(winter: boolean, body: CarModel['body']): Room {
       ],
       false,
     ),
+    // The tool wall on the car's left: trolleys, a bench and the wheel rack.
+    things(toolTrolley, toolTrolleyPicture, [[HX - 0.45, 0, -1.9, LEFT], [HX - 0.45, 0, -0.1, LEFT]]),
+    things(toolTrolley, toolTrolleyDarkPicture, [[HX - 0.45, 0, -1, LEFT]]),
+    things(teamBench, teamBenchPicture, [[HX - 0.5, 0, 2.6, LEFT]]),
+    things(wheel, wheelPicture, [...stack(4, HX - 0.6, -5.6), ...stack(4, HX - 0.6, -4.85), ...stack(3, -HX + 0.6, -5.7), ...stack(4, -HX + 1.35, -5.8)]),
+    // At the back: fuel, a water drum and a bin.
+    things(fuelCan, fuelCanPicture, [2, 2.35, 2.7].map((x): Place => [x, 0, -HZ + 0.5])),
+    things(oilDrum, oilDrumPicture, [[3.5, 0, -HZ + 0.6]]),
+    things(wasteBin, wasteBinPicture, [[-2, 0, -HZ + 0.6]]),
+    // Around the car: cases of tools, a spring strut, a drill, the jack and a tray of spanners.
+    things(flightCase, flightCasePicture, [[-3.7, 0, 1.7, 1.2], [-3.9, 0, -0.4, 1.7], [3.6, 0, -1.9, -1.4]]),
+    things(coilover, coiloverPicture, [[-3.1, 0, 0.6, 0.7]]),
+    things(cordlessDrill, cordlessDrillPicture, [[-2.4, 0, 1.5, 0.6]]),
+    things(floorJack, floorJackPicture, [[-3.4, 0, -3.2, 2.2]]),
+    // The van outside the door.
+    things(serviceVan, serviceVanPicture, [[0.6, 0, -HZ - 2.2]]),
     props([
-      // The tool wall on the car's left: trolleys, a bench and the wheel rack.
-      ...placed([...trolley(-1.9, 0, 0xc23b2e), ...trolley(-1, 0, 0x2b2e31), ...trolley(-0.1, 0, 0xc23b2e)], LEFT, HX - 0.45, 0),
-      ...placed(
-        [
-          box(2.2, 0.06, 0.7, 0, 0.88, 0, 0xc9cdd0),
-          ...[-1, 1].map((x) => box(0.06, 0.88, 0.6, x, 0, 0, 0x3a3f44)),
-          box(0.5, 0.26, 0.3, -0.7, 0.94, 0, 0x2f6ea8),
-          box(0.62, 0.4, 0.04, 0.1, 1.02, -0.1, 0x1f2326),
-          box(0.2, 0.08, 0.16, 0.1, 0.94, -0.1, 0x1f2326),
-          ...[0xe0b63a, 0x3c7a4a, 0xc23b2e].map((c, i) => can(0.06, 0.24, 0.6 + i * 0.16, 0.94, -0.1, c)),
-        ],
-        LEFT,
-        HX - 0.5,
-        2.6,
-      ),
-      ...[-5.6, -4.85].flatMap((z) => tyres(4, HX - 0.6, z)),
-      ...tyres(3, -HX + 0.6, -5.7),
-      ...tyres(4, -HX + 1.35, -5.8),
-      // At the back: fuel, a water drum and a bin.
-      ...[2, 2.35, 2.7].map((x) => box(0.24, 0.42, 0.36, x, 0, -HZ + 0.5, 0xc23b2e)),
-      can(0.29, 0.88, 3.5, 0, -HZ + 0.6, 0x2f6ea8),
-      can(0.24, 0.7, -2, 0, -HZ + 0.6, 0x8d949a),
-      // Around the car: cases of tools, a spring strut, a drill, the jack and a tray of spanners.
-      ...flightCase(-3.7, 1.7, 1.2),
-      ...flightCase(-3.9, -0.4, 1.7),
-      ...flightCase(3.6, -1.9, -1.4),
-      ...placed([coil(0.07, 0.014, 6, 0.34, 0, 0, 0, 0x2b2e31), can(0.03, 0.62, 0, -0.1, 0, 0xe0b63a)].map(({ geo, color }) => ({ geo: geo.rotateX(Math.PI / 2).translate(0, 0.02, 0), color })), 0.7, -3.1, 0.6),
-      ...placed([box(0.07, 0.2, 0.09, 0, 0, 0, 0x2f5f3a), box(0.1, 0.07, 0.11, 0, 0, 0, 0x1f2326), box(0.07, 0.08, 0.24, 0, 0.2, 0.04, 0x2f5f3a)], 0.6, -2.4, 1.5),
-      ...placed([box(0.5, 0.04, 0.32, 0, 0, 0, 0x8d949a), ...[-0.15, -0.05, 0.05, 0.15].map((x) => box(0.03, 0.03, 0.26, x, 0.03, 0, 0xd5d8da))], 0.3, 2.2, 1.6),
-      ...placed([box(0.34, 0.14, 0.95, 0, 0.04, 0, 0xe0b63a), pole([0, 0.14, -0.4], [0, 0.95, -0.85], 0.025, 0x2b2e31)], 2.2, -3.4, -3.2),
+      ...[box(0.5, 0.04, 0.32, 0, 0, 0, 0x8d949a), ...[-0.15, -0.05, 0.05, 0.15].map((x) => box(0.03, 0.03, 0.26, x, 0.03, 0, 0xd5d8da))].map(({ geo, color }) => ({ geo: geo.rotateY(0.3).translate(2.2, 0, 1.6), color })),
       // Air hoses in coils from the frames.
       ...[[-HX + 0.5, -HZ / 3], [HX - 0.5, HZ / 3], [1.7, -HZ + 0.4]].flatMap(([x, z]) => [coil(0.11, 0.013, 14, 1.3, x!, 1.5, z!, 0x2166c4), pole([x! + 0.11, 2.8, z!], [x!, EAVES + 0.1, z!], 0.013, 0x2166c4)]),
-      // The van outside the door.
-      box(4.6, 2, 2, 0.6, 0.4, -HZ - 2.2, 0xf2f1ec),
-      box(4.62, 0.3, 2.02, 0.6, 0.75, -HZ - 2.2, blue),
-      ...[-1, 2.1].map((x): TreePart => ({ geo: new THREE.CylinderGeometry(0.36, 0.36, 2.1, 20).rotateX(Math.PI / 2).translate(x, FLOOR + 0.36, -HZ - 2.2), color: 0x2a2c2f })),
     ]),
     // Light strips along the eaves and the ridge, and over the door.
     glowing([
