@@ -45,9 +45,10 @@ panels lack.
 In parts/, next to this script, lie the front wings, the doors, the rear wings and the sills (the left side's; the right
 side's are their mirror images), the tailgate, the tail lamps, the reversing lamps and the rear bumper as they were worked
 over from this recipe's own. They take the places of the recipe's own at the end (delivered() in blender/cast_part.py). To
-change one, work on that file; what is changed here in those parts does not show. The front wing's paint carries the normals ('shade') of the recipe's own wing, evened out over the
-panel: with those it was delivered with, the sky's reflection in it was ragged. The points along its shelf's crease are
-double, one with each side's normal.
+change one, work on that file; what is changed here in those parts does not show. The front wing's paint carries the
+normals ('shade') of the recipe's own wing, evened out over the panel: with those it was delivered with, the sky's
+reflection in it was ragged. The points along its shelf's crease are double, one with each side's normal. The rear wing's
+and the tailgate's paint were given the normals of the part before them the same way, where the surface is the same.
 """
 
 import os
@@ -1549,6 +1550,7 @@ for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
 place_brakes(blender, BRAKE, HUB, bpy.data.objects['wheel'], RADIUS / TREAD)
 delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 bpy.data.objects['body_bumper_rear']['lopsided'] = 1  # cut out round the exhaust, on one side only
+bpy.data.objects['body_tailgate']['lopsided'] = 1  # the same surface on both sides (within 1.4 mm), its triangles laid differently
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
