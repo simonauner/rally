@@ -231,6 +231,11 @@
       /* In a list of pictures the way back sits at the right end of the heading's line (showMenu's .title-row), so it is there without scrolling. */
       #menu .title-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
       #menu .title-row > button { flex: none; }
+      /* The car pages have a small heading over the cash and the car's name: the way back stands on the heading's line there too, no taller than it. */
+      #menu .title-row:has(.car-title) { display: grid; grid-template-columns: auto 1fr; justify-items: start; gap: 0 16px; }
+      #menu .title-row:has(.car-title) > h1 { display: contents; }
+      #menu .title-row:has(.car-title) > button { grid-area: 1 / 2; align-items: center; padding: 5px 14px; font-size: var(--fs-s); }
+      #menu .title-row :is(.car-cash, .car-title) { grid-column: 1 / -1; }
       #menu .title-row > button:focus-visible { outline: none; }
       /* The keys that work in the menu, under its choices; touch screens have none. */
       #menu .keyhint { margin-top: 10px; padding: 0 6px; font-size: var(--fs-s); font-weight: 600; color: var(--text); -webkit-text-stroke: 3px #000; paint-order: stroke fill; }

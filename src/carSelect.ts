@@ -931,8 +931,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     room.show(m);
     render();
     // The Kör button follows the car you browsed to.
-    // The choice immediately above Tillbaka.
-    const btn = [...document.querySelectorAll('#menu .items button')].at(-2);
+    // The last choice; Tillbaka is beside the heading.
+    const btn = [...document.querySelectorAll('#menu .items button')].at(-1);
     btn?.classList.toggle('locked', locked(m));
     if (btn) btn.innerHTML = `<span>${actionLabel(m)}${locked(m) ? LOCK_ICON : ''}</span>`;
   };
@@ -975,9 +975,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       hero: true,
       stepper: cars.length > 1 ? { label: t('byter bil', 'changes car'), step } : undefined,
       body: bodyHtml(cars[current]!),
-      // Tillbaka ends the stack as it ends every list: beside this page's small heading it was the bigger of the two.
-      backWithItems: true,
-      // Stacked: ← → are for browsing the cars. Köp, above Tillbaka, is where it opens.
+      // Stacked: ← → are for browsing the cars. Köp, the last of them, is where it opens.
       items: [
         ...(others().length ? [{ label: t('Jämför', 'Compare'), value: 'compare' as const }] : []),
         ...(dealer ? [{ label: specifications, value: 'specs' as const }] : []),
@@ -995,7 +993,6 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
         subtitle: opts.detail?.(m),
         side: true,
         hero: true,
-        backWithItems: true,
         body: `<div class="dealer-card">${specsHtml(m)}</div>`,
         items: [backItem(false)],
         cancel: false,
