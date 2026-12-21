@@ -176,3 +176,9 @@ export const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.char
 
 /** The keys as keycaps (see .kbd in index.html); a dash when none. */
 export const kbdHtml = (codes: readonly string[]) => (codes.length ? codes.map((c) => `<kbd class="kbd">${escapeHtml(keyName(c))}</kbd>`).join('') : '<span class="kbd-none">–</span>');
+
+/** An action's keys as keycaps, as the player has bound them; null if it has none. */
+export function keyTip(a: Action): string | null {
+  const keys = keysFor(a);
+  return keys.length ? keys.map((k) => kbdHtml([k])).join('/') : null;
+}

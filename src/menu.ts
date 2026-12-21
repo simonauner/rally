@@ -4,7 +4,7 @@ import coinsUrl from './assets/coins.mp3';
 import { DAILY_BONUS, formatMoney } from './career/career';
 import { t } from './i18n';
 import { settings } from './settings';
-import { kbdHtml, keysFor, type Action } from './keybinds';
+import { kbdHtml, keyTip } from './keybinds';
 import { mapWeather } from './mapWeather';
 
 interface MenuItem<T> {
@@ -642,12 +642,6 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       });
     });
   });
-}
-
-/** An action's keys as keycaps, as the player has bound them; null if it has none. */
-function keyTip(a: Action): string | null {
-  const keys = keysFor(a);
-  return keys.length ? keys.map((k) => kbdHtml([k])).join('/') : null;
 }
 
 /** One of these shows at random on the loading screen; a tip about keys the player has unbound is left out. */

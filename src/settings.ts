@@ -1,5 +1,6 @@
 /** The player's settings, saved in the browser, and their menu. */
 
+import { keyTip } from './keybinds';
 import { lang, languagePicked, saveLanguage, t } from './i18n';
 import { backItem, onOff, showMenu, stepValue, type ShowMenu } from './menu';
 import { DIFFICULTY_PACE, type Difficulty } from './career/championship';
@@ -160,12 +161,13 @@ async function askLanguage() {
 /** The welcome screen the first time the game starts. */
 export async function showWelcome() {
   await askLanguage();
+  const mute = keyTip('mute');
   settings.sound = await showMenu({
     title: t('Välkommen!', 'Welcome!'),
     solid: true,
     body: t(
-      'Hej och välkommen till rally direkt i webbläsaren! Först en fråga: vill du ha ljud på? Det går att ändra under Inställningar, eller med N när du kör.',
-      'Hi and welcome to rallying right in your browser! First a question: do you want sound? You can change it in Settings, or with N while driving.',
+      `Vill du ha ljud på? Du kan ändra det i Inställningar${mute ? ` eller med ${mute} när du kör` : ''}.`,
+      `Would you like sound on? You can change this in Settings${mute ? ` or with ${mute} while driving` : ''}.`,
     ),
     items: [
       { label: t('Ja, ljud på', 'Yes, sound on'), value: true },
