@@ -291,8 +291,10 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   let dealer = false;
   // Give the full side profile a little more room until the player chooses a zoom.
   let manualZoom: number | undefined;
-  const defaultZoom = () => bottom.matches ? 1 : 1.27 + 0.22 * Math.cos(PICKER_YAW + poseYaw) ** 2;
+  const defaultZoom = () => bottom.matches ? 1 : 1.27 + 0.22 * Math.cos(pickerYaw()) ** 2;
   let poseYaw = 0;
+  // At the dealer from the car's other side, so its nose points in towards the middle of the screen.
+  const pickerYaw = () => (dealer ? -PICKER_YAW : PICKER_YAW) + poseYaw;
   let posePitch = 0;
   /** The page's angle of view, zoom and how far the picture is shifted (shares of the screen); `film` is a shift to the side that temporal anti-aliasing keeps, as it sets the view offset itself. */
   const frame = { fov: baseFov, zoom: 1, x: 0, y: 0, film: 0 };
@@ -688,8 +690,8 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     }
     if (posed) {
       if (picker) {
-        // Orbits the car's middle at a fixed distance, from its front left to begin with (car coordinates).
-        const a = PICKER_YAW + poseYaw;
+        // Orbits the car's middle at a fixed distance, from its front to begin with (car coordinates).
+        const a = pickerYaw();
         const p = PICKER_PITCH + posePitch;
         poseLook.copy(PICKER_AIM).add(center);
         poseDir.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p));
