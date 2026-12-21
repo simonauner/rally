@@ -10,11 +10,20 @@ its own copy).
     move[bowl] = drawn(middle[None])  # what is round on the car moves as one piece
     keep = shown(co + move, tris, rim)
 
+A part can also be delivered finished: worked over by hand or by another tool from the car's own .blend, in its place
+on the car. It is kept as blender/<carId>/parts/<part>.blend, one object of the part's name, and takes the place of
+the recipe's own last of all, so that it is still there after the next build:
+
+    delivered(os.path.join(here, 'parts'))
+
 Everything is in Blender's frame: X the car's left, -Y forwards, Z up. The part faces forwards, and is neither turned
 nor scaled unevenly: it is scaled so that its edge has the opening's area seen from the front, moved to the opening's
 middle, and its edge then drawn out to the opening.
 """
 
+import os
+
+import bpy
 import numpy as np
 
 
@@ -112,3 +121,47 @@ def shown(co, tris, rim):
     behind = co[:, 1] - np.interp(turn, round_rim[order], rim[order, 1], period=2 * np.pi)
     hidden = ((out > 1.002) | ((out > 0.9) & (behind > 0.02)))[tris].all(axis=1)
     return (normal[:, 1] < 0.25) & ~hidden
+
+
+def delivered(folder):
+    """Puts each part delivered finished in `folder` in the place of the car's own part of the same name."""
+    for name in sorted(f[:-6] for f in os.listdir(folder) if f.endswith('.blend')):
+        old = bpy.data.objects[name]
+        old.name = name + ' (built)'
+        with bpy.data.libraries.load(os.path.join(folder, name + '.blend')) as (_, taken):
+            taken.objects = [name]
+        new, mesh = taken.objects[0], old.data
+        assert not new.modifiers and np.allclose(new.matrix_basis, old.matrix_basis), f'{name}: not where the part it replaces is'
+        for slot in new.material_slots:
+            slot.material = bpy.data.materials[slot.material.name.split('.')[0]]  # the car's own, by its name
+        for collection in old.users_collection:
+            collection.objects.link(new)
+        print(f'{name}: the delivered part, {sum(len(p.vertices) - 2 for p in new.data.polygons)} triangles for '
+              f'{sum(len(p.vertices) - 2 for p in mesh.polygons)}')
+        bpy.data.objects.remove(old)
+        bpy.data.meshes.remove(mesh)
+
+
+def lower_edge(path, line, below=0.04):
+    """The line of 3-D points `line` along a part's lower edge, moved up or down to the open edge of the part
+    delivered in the file `path`: to the nearest of it seen from above, of what is within `below` in height."""
+    before = {kind: set(getattr(bpy.data, kind)) for kind in ('meshes', 'materials')}
+    with bpy.data.libraries.load(path) as (found, taken):
+        taken.meshes = found.meshes
+    mesh = taken.meshes[0]
+    co, used = np.array([v.co for v in mesh.vertices]), {}
+    for face in mesh.polygons:
+        for edge in face.edge_keys:
+            used[edge] = used.get(edge, 0) + 1
+    a, b = (co[[edge[k] for edge, faces in used.items() if faces == 1]] for k in (0, 1))
+    for kind, had in before.items():  # nothing of the file stays behind in the car's
+        bpy.data.batch_remove([block for block in getattr(bpy.data, kind) if block not in had])
+    out = []
+    for p in line:
+        along = np.clip(((p - a)[:, :2] * (b - a)[:, :2]).sum(axis=1) / np.maximum(((b - a)[:, :2] ** 2).sum(axis=1), 1e-12), 0, 1)
+        on = a + along[:, None] * (b - a)
+        away = np.where(np.abs(on[:, 2] - p[2]) < below, np.linalg.norm((on - p)[:, :2], axis=1), np.inf)
+        out.append(on[away.argmin()] if away.min() < below else p)
+    out = np.array(out)
+    print(f'cast_part: the lower edge moved {1000 * np.abs(out - line).max():.1f} mm at most')
+    return out

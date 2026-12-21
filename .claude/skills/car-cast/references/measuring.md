@@ -106,6 +106,18 @@ whose walls run straight back however far the edge is drawn. A unit with open bo
 does not stand it: under a lens that sweeps 32 degrees back its edge was drawn 20 cm, and the housing hid the bowls.
 Such a unit is turned about the upright to face the way its opening does, and fitted there.
 
+## A part delivered finished
+
+The user may have a part of the game's own model worked over in another tool (the Sora's front bumper and bonnet).
+Such a part is not measured or fitted: it is kept as `blender/<carId>/parts/<part>.blend` and `delivered()` in
+`blender/cast_part.py` puts it in the place of the recipe's own as the last thing before the save. Ask for one file
+per part with that one object, made from the .blend on main: the same name, origin and materials, no modifiers, and
+no custom normals, which the game does not read (it shades from the triangles and the edges marked sharp).
+
+Before it goes in, check that it is on its place, mirrored, with no open or crossing faces the old part lacked, and
+render it and the old one from the same cameras. Then look for what the recipe hangs on the part's edge: the Sora's
+floor ended on the bumper's old lip and showed as a black strip under the new, higher one (`lower_edge()`).
+
 ## What to ask of a source
 
 The user has the sources made, and has asked what would make them easier to cast. What has cost time:
