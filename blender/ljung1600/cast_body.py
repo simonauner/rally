@@ -42,6 +42,7 @@ from cast import (Source, box, built, collection, crossing, joined, laid, panel,
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
+from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 import cast_lamp  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
@@ -923,6 +924,14 @@ innards = cast_lamp.together(*innards)
 put('headlight_L', None, *innards)
 put('headlight_R', None, innards[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in innards[1].items()})
 
+# The brake, behind the spokes, as parts of their own (blender/brakes.py): 'disc', which the game spins with the
+# wheel, and 'caliper', which it stands still beside it (asked for 2026-12-21). As it comes a plain 244 mm disc and a
+# small grey caliper; Borrade bromsskivor ('drilled') drills the disc, Större bromsskivor ('bigdiscs') makes it 296 mm
+# and moves the caliper out over its edge (src/career/career.ts). DEEP is 2 cm behind the spokes' backs (the source is
+# open right through between them). The photographs do not show the caliper: it is behind the front axle.
+DEEP = 0.02
+BRAKE = lay_brakes(put, blender, WHEEL, DEEP, 0.122, 0.148, 180, 'drilled', front=0.040)
+
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
                  [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
@@ -950,7 +959,7 @@ for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinke
 # each circle is spoke, and from that one spoke repeated, with the hub, the lip, the barrel and a plate behind.
 # The source's rim has 17 spokes (the strongest count round its windows) and is open right through between them,
 # so the brake disc's face is put 2 cm behind the spokes' backs.
-rim(load(args[0]), 17, 'chrome', BEAD, TYRE[0][1] - WHEEL[0], deep=0.02)
+rim(load(args[0]), 17, 'chrome', BEAD, TYRE[0][1] - WHEEL[0], deep=DEEP, brake='dark')
 wheel = bpy.data.objects['wheel'].data
 wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
 wheel.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.vertices))
@@ -960,6 +969,7 @@ for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
     copy = bpy.data.objects.new('wheel_ref', bpy.data.objects['wheel'].data)
     copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
     collection('Show').objects.link(copy)
+place_brakes(blender, BRAKE, WHEEL, bpy.data.objects['wheel'])
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository

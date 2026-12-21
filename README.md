@@ -394,7 +394,10 @@ edited.
 The model also has a roof wing ('roofwing': a curved blade between two small endplates, each with a tab bolted to the
 tailgate's frame, plain sheets laid out after photographs), which the game puts on only when the garage part Takvinge
 is fitted (`roofWing` in the car's parameters).
-It presses the rear axle down with the square of the speed (`aero.rearClA`, about 10 kg at 100 km/h) and adds a little drag.
+It presses the rear axle down with the square of the speed (`aero.rearClA`, about 10 kg at 100 km/h) and adds a little
+drag. Its brake is parts of its own, a plain disc (`disc`) that spins and a grey caliper (`caliper`) that stands still:
+Borrade bromsskivor drills the disc, and Större bromsskivor puts a larger one on, with the caliper moved out over its
+edge.
 The Corbeau 1.6 GT is cast the same way as the 1600 (`blender/corbeauGt/cast_body.py`), with its frame set by hand
 from the real wheelbase, as the car had no model before: the door and rear side windows' glass and their black frames
 drawn by hand, the roof cast smooth over the source's sunroof, a black bumper bar with a red stripe over a painted
