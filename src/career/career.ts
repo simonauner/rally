@@ -36,6 +36,7 @@ export const CAR_PRICES: Record<string, number> = {
   'Hoshi 2.0 4WD Rally': 190000,
   'Sora II 2.0 Rally': 230000,
   'Henry III 2.0 Rally': 230000,
+  'Corbeau 6 2.0 Rally': 225000,
 };
 
 /**
@@ -59,6 +60,7 @@ const CAR_TIERS: Record<string, Tier> = {
   'Brenner 5T Coupé Rally': 4,
   'Sora II 2.0 Rally': 4,
   'Henry III 2.0 Rally': 4,
+  'Corbeau 6 2.0 Rally': 4,
 };
 export const tierOf = (car: string): Tier => CAR_TIERS[car] ?? 1;
 

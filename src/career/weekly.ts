@@ -53,6 +53,7 @@ export const JOINED: Record<string, number> = {
   // Not released (see CARS): never drawn, so that the game's builds and the sync server draw the same. Give each its week then.
   'Sora II 2.0 Rally': Infinity,
   'Henry III 2.0 Rally': Infinity,
+  'Corbeau 6 2.0 Rally': Infinity,
 };
 
 /** The cars the weeks drawn by place picked from, in their order then, so reordering the dealer never changes those weeks. */

@@ -262,7 +262,7 @@ const CAR = 'Kvarn 240 GL';
   const V = 'Volpe 2.0 Turbo 16V Rally';
   const withV = { ...c, garage: { ...c.garage, [V]: { upgrades: {} } } };
   const vStock = CARS.find((m) => m.make().name === V)!.make();
-  check('works: the rally-built cars wear their livery', works.join() === 'Henry 2.0 4x4 Rally,Hoshi 2.0 4WD Rally,Volpe 2.0 Turbo 16V Rally,Brenner 5T Coupé Rally,Sora II 2.0 Rally,Henry III 2.0 Rally' && works.every(isWorks) && !isWorks(CAR) && CARS.every((m) => !m.livery || m.paint === m.livery().paint), works.join(', '));
+  check('works: the rally-built cars wear their livery', works.join() === 'Henry 2.0 4x4 Rally,Hoshi 2.0 4WD Rally,Volpe 2.0 Turbo 16V Rally,Brenner 5T Coupé Rally,Sora II 2.0 Rally,Henry III 2.0 Rally,Corbeau 6 2.0 Rally' && works.every(isWorks) && !isWorks(CAR) && CARS.every((m) => !m.livery || m.paint === m.livery().paint), works.join(', '));
   const vBuilt = applyUpgrades(vStock, { ecu: 1, lightweight: 1 });
   const vIds = upgradesFor(V).map((u) => u.id);
   check(

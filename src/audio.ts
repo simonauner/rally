@@ -469,6 +469,8 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Sora 2.0 Turbo': BOXER,
   // shortcut: the rally Sora has the road car's boxer with a works car's turbo and crackle; tune it by ear on sound.html.
   'Sora II 2.0 Rally': { ...BOXER, turbo: { level: 0.05, hz: [1000, 7500], hiss: 0.16, blowoff: [0.76, 0.45] }, crackle: 5 },
+  // shortcut: the rally Corbeau has the plain rally four with a works car's turbo and crackle; tune it by ear on sound.html.
+  'Corbeau 6 2.0 Rally': { ...RALLY_FOUR, turbo: { level: 0.045, hz: [1000, 7000], hiss: 0.15, blowoff: [0.8, 0.4] }, crackle: 5, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
   // The Arashi's four is smooth and round. A recording of the original on a dyno, 3,100 to 6,500 rpm, and one of a
   // later model pulling through first gear agree on the firing frequency well ahead of everything, its second and
   // third harmonics at -21 and -27 dB and half orders at -28 to -40 dB. On the road the once-per-rev rumble (order 1)

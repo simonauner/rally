@@ -452,6 +452,13 @@ mirror on the left only, as the car it is modelled on has, and white rims with 2
 photograph, since the source's slots are dents the rim tool does not read. The source is 5 cm longer, 7 cm wider and
 9 cm taller than the car it is modelled on, so what is built is drawn in to that car's size, 4.152 x 1.77 x 1.42 m,
 with the wheelbase kept. `henryHatch.blend` is built, not edited.
+The Corbeau 6 2.0 Rally, the third class 4 works car, is cast the same way (`blender/corbeauRally/cast_body.py`)
+at 36,500 triangles: a front bumper from a model of its own, bent to the car's seams (7,900 triangles: the bar
+between the grille's two slots, the intake with its mesh set back and its struts, cover plates, fasteners and the
+black lip), a bonnet cast from in front and above with the lip over the grille, clear headlamp lenses over a lamp unit laid in behind them, a
+roof scoop, tail lamps that stand out of the body as pods, round reversing lamps, a wing from a model of the wing
+alone (5,900 triangles, drawn out to the car's own), and a wheel from a model of the wheel alone: a white
+twelve-spoke rim and a gold caliper (`caliper`) in a tyre turned anew. `corbeauRally.blend` is built, not edited.
 The Arashi III 2.0 Turbo is cast the same way (`blender/arashiTurbo/cast_body.py`), from a textured source: a painted
 front bumper taken from a model of the bumper alone and bent to the car's seams, with a raised frame round the grille,
 the large intake (an intercooler behind the number plate, set back behind the opening), the side intakes in painted
@@ -550,7 +557,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   Turbo). Class 3, Turbo 4WD: four-wheel-drive road cars with the figures of their road-going originals, 220–280 hp
   (Henry 2.0 Turbo 4x4, Hoshi 2.0 4WD, Arashi III 2.0 Turbo, Sora 2.0 Turbo). Class 4, Rally 4WD: rally-built cars
   with the figures of their originals in rally trim, about 300 hp (Henry 2.0 4x4 Rally, Hoshi 2.0 4WD Rally, Volpe
-  2.0 Turbo 16V Rally, Brenner 5T Coupé Rally, Sora II 2.0 Rally, Henry III 2.0 Rally; the last two are not released yet, so only the dev server has them, see `CARS`). Class 1 is open from the start; three championships won in a class
+  2.0 Turbo 16V Rally, Brenner 5T Coupé Rally, Sora II 2.0 Rally, Henry III 2.0 Rally, Corbeau 6 2.0 Rally; the last three are not released yet, so only the dev server has them, see `CARS`). Class 1 is open from the start; three championships won in a class
   open the next one and its cars at the dealer (`TIER_WINS`). Championships unlock per class, in the career's order
   and separately for the short and the long ones: the first three of each are open, and number N (from 4) opens
   once N − 3 of the championships before it are won in that class, so the fourth needs any one of the first three

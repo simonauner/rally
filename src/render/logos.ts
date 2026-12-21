@@ -773,6 +773,12 @@ const BOARD_LOGOS: Record<string, Logo> = {
       poly(c, fg, star);
     }, 'STJÄRNAN', 52, fg, { face: IMPACT, weight: 400, sx: 1.3, y: 54 });
   },
+  // A French oil company — heavy capitals on red beside a drop of oil.
+  CARBONNE: (c, { fg, bg = '#d8262f' }) =>
+    badge(c, rounded(6), bg, (c) => {
+      disc(c, 50, 60, 24, fg);
+      poly(c, fg, [50, 12, 71, 48, 29, 48]);
+    }, 'CARBONNE', 52, fg, { face: IMPACT, weight: 400, sx: 1.25, y: 54 }),
 };
 
 /**

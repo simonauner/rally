@@ -1039,6 +1039,63 @@ function henryHatch(): CarParams {
 }
 
 /**
+ * Class 4: a fictional short, wide French three-door hatchback from 2001, built for rallying from the shell up: a
+ * transverse two-litre four with a restricted turbo, 300 hp at 5,250 rpm and 535 Nm at 3,500, five gears, an even
+ * torque split through an active centre diff and 1,230 kg, the figures of its original. The shortest wheelbase of
+ * the rally cars (2.467 m): it turns in at once and needs a steady hand at speed. The wheelbase, the track
+ * (1.56 m), the wheels (0.65 m across) and the body's box follow the car's model (blender/corbeauRally/):
+ * 3.975 x 1.83 x 1.40 m, as its source, which is 3 cm shorter, 6 cm wider and 10 cm taller than the original.
+ * shortcut: the weight distribution (57 % front, as the model's wheels lie), the centre of gravity's height, the
+ * limiter, the boost, the gear ratios, the final drive and the torque curve between its two published points are
+ * estimates; replace them when measured figures turn up.
+ */
+function corbeauRally(): CarParams {
+  const p = henryGrpA();
+  const mass = 1230;
+  const R = 0.326;
+  const cg = 0.44;
+  const wheelbase = 2.467;
+  return {
+    ...p,
+    name: 'Corbeau 6 2.0 Rally',
+    // shortcut: no figure was found for the original in rally trim: a small hatchback's 0.33 x 1.95 m2 plus its
+    // arches, scoop and wing, which presses down as the Sora II's does.
+    aero: { cdA: 0.7, rho: 1.2, rearClA: 0.3 },
+    mass,
+    // The engine lies across the nose, ahead of the front axle.
+    inertia: boxInertia(mass, 3.975, 1.83, 1.4, 0.8),
+    cgHeight: cg,
+    wheelRadius: R,
+    wheelbase,
+    trackFront: 1.56,
+    // The wheel centres as in the model: 1.062 m ahead of and 1.405 m behind the centre of gravity.
+    wheels: wheelsAt(R - cg + 0.125, 0.78, 0.793, 1.062, -1.405),
+    // As the model, bumpers included: 1.87 m forward, 2.11 m back, the arches 0.91 m out, the roof 0.95 m above the
+    // centre of gravity (its scoop and the wing stay under it).
+    body: { halfX: 0.91, halfZ: 1.988, centerZ: -0.12, bottomY: -0.3, topY: 0.95 },
+    susp: { ...p.susp, kFront: 34000, kRear: 31000, arbFront: 12000, arbRear: 13000 },
+    steer: { ...p.steer, maxAngle: 0.55, rate: 2.2, centerRate: 3.6 },
+    // An even split through an active centre diff, which locks as the car needs it.
+    frontShare: 0.5,
+    centerDiff: { lock: 0.5, preload: 100 },
+    engine: {
+      ...p.engine,
+      limiterRpm: 7000,
+      // 535 Nm at 3,500 rpm and 402 Nm at 5,250 (221 kW) are the original's figures. Between them the air restrictor
+      // holds the power level (221 kW from 4,000 rpm), so the torque falls as the revs rise; the rest is drawn
+      // through them.
+      curveRpm: [950, 1500, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500, 7000, 7400],
+      curveNm: [125, 180, 330, 460, 535, 527, 468, 421, 383, 335, 290, 245, 200],
+      turbo: { ...p.engine.turbo!, boostRpm: 2900, bar: 2.0 },
+    },
+    // Five gears, as the original had; the ratios are spaced for 210 km/h at the limiter in fifth, where the other
+    // rally cars top out.
+    gearbox: { ...p.gearbox, ratios: [3.08, 2.06, 1.52, 1.16, 0.9], final: 4.55, upshiftRpm: 6000, downshiftRpm: 3300 },
+    gauges: { rpmMax: 8000, rpmRed: 7000, speedMin: 0, speedMax: 240 },
+  };
+}
+
+/**
  * Class 2: a fictional boxy Japanese four-door saloon from the mid 90s with a transverse two-litre turbo and
  * four-wheel drive, with the figures of its road-going original: 1,260 kg, 199 kW at 6,250 rpm and 309 Nm already at
  * 3,000, five gears (2.750 to 0.617, final drive 5.358), 205/60 R15 tyres, wheelbase 2.51 m, track 1.465 m front and
@@ -1134,7 +1191,7 @@ export interface Livery {
 export interface CarModel {
   make: () => CarParams;
   /** The car's own body in src/render/bodies/ (same name as the file). */
-  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'nami16' | 'kaze18r' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'arashiTurbo' | 'bayern3' | 'soraRally' | 'henryHatch';
+  body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'nami16' | 'kaze18r' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'arashiTurbo' | 'bayern3' | 'soraRally' | 'henryHatch' | 'corbeauRally';
   /** A one-line description of the car in the car picker. */
   blurb: Record<Lang, string>;
   /** Paint colour. */
@@ -1214,6 +1271,13 @@ const SORA_WORKS: Livery = {
     { color: '#f0c419', z: -1.09, y: -0.135, r: 0.5, cut: [-1.387, -0.135, 0.42] },
   ],
   sponsor: { name: 'STJÄRNAN', fg: '#1a3e9a', bg: '#f0c419' },
+};
+
+const CORBEAU_WORKS: Livery = {
+  paint: 0xc4c8cc,
+  // Silver, with red along the sill from the door's front edge, climbing over the rear arch.
+  bands: [{ color: '#d8262f', top: 0.62, bottom: 1, from: 0.3, rise: 0.25 }],
+  sponsor: { name: 'CARBONNE', fg: '#ffffff', bg: '#d8262f' },
 };
 
 /**
@@ -1346,6 +1410,13 @@ export const CARS: CarModel[] = [
           paint: HENRY_WORKS.paint,
           livery: () => HENRY_WORKS,
           blurb: { sv: 'Tredörrars halvkombi byggd för rally från skalet. Tvärställd turbofyra som drar från 3 500 rpm och håller effekten till 6 500, med jämn fördelning.', en: 'Three-door hatchback built for rallying from the shell up. A transverse turbo four that pulls from 3,500 rpm and holds its power to 6,500, with an even split.' },
+        },
+        {
+          make: worksExhaust(corbeauRally),
+          body: 'corbeauRally',
+          paint: CORBEAU_WORKS.paint,
+          livery: () => CORBEAU_WORKS,
+          blurb: { sv: 'Kort och bred halvkombi byggd för rally från skalet. Störst moment av rallybilarna och kortast hjulbas: svänger in direkt men kräver en stadig hand i fart.', en: 'Short, wide hatchback built for rallying from the shell up. The most torque of the rally cars and the shortest wheelbase: it turns in at once but needs a steady hand at speed.' },
         },
       ] satisfies CarModel[]
     : []),
