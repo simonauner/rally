@@ -1,0 +1,47 @@
+# The look of the menus and the HUD
+
+The values every menu page, the car dealer and the HUD share. They are CSS custom properties at the top of the `<style>` in
+`index.html`; use them instead of a value of your own, and add one there (and here) only for a role none of them has.
+
+## Colour
+
+| Property | Value | Role | Example |
+| --- | --- | --- | --- |
+| `--pick` | `#f2c230` | What is highlighted, called or in use: one yellow thing at a time asks for attention | The selected row, the dealer's Köp bil, the player's dot on the stage line |
+| `--on-pick` | `#111` | Text on `--pick` | The selected row's label |
+| `--card` | `#000000d9` | The panel behind text and rows | Menu rows, the key help |
+| `--text` | `#fff` | Primary text | Labels, values |
+| `--text-secondary` | `#ffffffb3` | Labels over values, notes, locked rows | MOTOREFFEKT on the dealer's card |
+| `--text-disabled` | `#ffffff80` | Placeholders, keys not bound | An empty text field |
+| `--good`, `--warn`, `--caution`, `--bad` | green, yellow, orange, red | State on the HUD, from ahead and whole to behind and broken | Split times, damage, pace notes |
+
+A state is never shown by colour alone: a time has its sign, a damaged part its label, a pace note its number.
+
+## Text
+
+| Property | Size | Role |
+| --- | --- | --- |
+| `--fs-xs` | 12 px | Capital labels and small print |
+| `--fs-s` | 14 px | Notes, values, body text on a card |
+| `--fs-m` | 17 px | Rows and buttons |
+| `--fs-l` | 22 px | Subheadings, amounts |
+| `--fs-xl` | 30 px | Headings within a page, the notes that follow |
+| `--fs-xxl` | 40 px | The page's heading, the clock |
+| `--fs-display` | 56 px | What is read at a glance while driving: the note being called |
+
+The sizes are for a window up to 1440 × 900 and grow with a larger one (`--ui-scale`, `--hud-scale`). `--display` is the narrow
+face for labels and figures; everything else is in the page's own.
+
+## Shape and space
+
+| Property or rule | Value | Role |
+| --- | --- | --- |
+| `--skew` | `skewX(-10deg)` | Everything that can be picked, and chips and amounts, leans this much |
+| `--unskew` | `skewX(10deg)` | On what is inside, so text stands upright |
+| `--outline` | 0.11 em, at least 2 px | Black round white text that lies on the scene |
+| Between rows | 6 px | One group of choices |
+| Between groups | 18 px | Heading to rows, one group of rows to the next |
+| Inside a row | 10 px 14 px | |
+| Inside a card | 12 px 16 px | |
+
+Body text, cards with text and tables do not lean.
