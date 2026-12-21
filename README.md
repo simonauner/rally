@@ -413,9 +413,9 @@ from the real wheelbase, as the car had no model before: the door and rear side 
 drawn by hand, the roof cast smooth over the source's sunroof, a black bumper bar with a red stripe over a painted
 valance with fog lamps, the tail lamps divided as on photographs, black arch flares and a black rubbing strip with a
 red stripe (the palette's `red`). `corbeauGt.blend` is built, not edited.
-Its front (bumper, grille, valance and intake, headlamps, indicators, fog lamps) and rear (bumper, tail lamps and the
-ribbed panel between them) are then worked over by hand: the finished parts lie in `blender/corbeauGt/parts/`, and the
-recipe puts them in the places of its own.
+Its front (bumper, grille, valance and intake, headlamps, indicators, fog lamps), rear (bumper, tail lamps and the
+ribbed panel between them) and rims (twelve round holes, four nuts) are then worked over by hand: the finished parts lie
+in `blender/corbeauGt/parts/`, and the recipe puts them in the places of its own.
 The Nami 1.6 Roadster is cast the same way (`blender/nami16/cast_body.py`), from a textured source with its frame
 set by hand from the real wheelbase: a hardtop cast as one panel with the rear window's black ring in it, painted
 bumpers (the front one in an upper and a lower half that meet on its crease, with the air intake cut through), the

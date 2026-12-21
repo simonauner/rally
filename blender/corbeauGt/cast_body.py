@@ -20,9 +20,9 @@ then comes out 3.63 m long, 2 % shorter than the real one, as the source has it.
 then 0.289 m, the real car's 185/60 R14. The ground is at y = -0.473, the wheels' middles at y = -0.184.
 
 In parts/, next to this script, lie the front bumper, the grille, the valance with its intake, the headlamps, the
-indicators, the fog lamps, the rear bumper, the tail lamps and the panel between them as they were worked over from this
-recipe's own. They take the places of the recipe's own at the end (delivered() in blender/cast_part.py). To change one,
-work on that file; what is changed here in those parts does not show.
+indicators, the fog lamps, the rear bumper, the tail lamps, the panel between them and the wheel as they were worked over
+from this recipe's own. They take the places of the recipe's own at the end (delivered() in blender/cast_part.py). To
+change one, work on that file; what is changed here in those parts does not show.
 """
 
 import os
@@ -978,13 +978,13 @@ rim(load(args[0]), 12, 'chrome', BEAD, TYRE[0][1] - WHEEL[0], windows=True)
 wheel = bpy.data.objects['wheel'].data
 wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
 wheel.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.vertices))
+delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
 # them, so these are outside the collection 'Export'.
 for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
     copy = bpy.data.objects.new('wheel_ref', bpy.data.objects['wheel'].data)
     copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
     collection('Show').objects.link(copy)
-delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 # The front lamps came with a chrome reflector, a small 'diffuser' in it and only the bulb as 'lamp', and lit up as a small
 # rectangle: the reflector glows, the field in it is the lamp, and the bulb's shield is chrome, as in the recipe's own.
 for name in ('headlight_L', 'headlight_R', 'foglight_L', 'foglight_R'):
