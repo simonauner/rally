@@ -42,10 +42,10 @@ The source's check (blender/cast_check.py) fails `back` for nearly every panel: 
 engine bay under its skin, which lie a few millimetres to centimetres under the panels and are taken for what the
 panels lack.
 
-In parts/, next to this script, lie the front wings, the doors, the rear wings and the sills as they were worked over
-from this recipe's own (the left side's; the right side's are their mirror images). They take the places of the recipe's
-own at the end (delivered() in blender/cast_part.py). To change one, work on that file; what is changed here in those
-parts does not show. The front wing's paint carries the normals ('shade') of the recipe's own wing, evened out over the
+In parts/, next to this script, lie the front wings, the doors, the rear wings and the sills (the left side's; the right
+side's are their mirror images), the tailgate, the tail lamps, the reversing lamps and the rear bumper as they were worked
+over from this recipe's own. They take the places of the recipe's own at the end (delivered() in blender/cast_part.py). To
+change one, work on that file; what is changed here in those parts does not show. The front wing's paint carries the normals ('shade') of the recipe's own wing, evened out over the
 panel: with those it was delivered with, the sky's reflection in it was ragged. The points along its shelf's crease are
 double, one with each side's normal.
 """
@@ -1548,6 +1548,7 @@ for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
     collection('Show').objects.link(copy)
 place_brakes(blender, BRAKE, HUB, bpy.data.objects['wheel'], RADIUS / TREAD)
 delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
+bpy.data.objects['body_bumper_rear']['lopsided'] = 1  # cut out round the exhaust, on one side only
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
