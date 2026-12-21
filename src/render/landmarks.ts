@@ -4,6 +4,9 @@ import { BRIDGE_SPAN, DECK_EDGE, HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRID
 import { rng } from '../physics/rng';
 import { TREE_TOP } from '../physics/world';
 import { BALE_RADIUS, FENCE_POST, FENCE_SLAT } from '../physics/barriers';
+import balePicture from '../assets/bale.webp';
+import { bale } from './models/bale';
+import { picturedGeometry } from './models/model';
 import { schlick, skyAt, sunDirection } from './lighting';
 import { farLean, farMirror } from './realLook';
 import { sunColor, sunDisc } from './sunRays';
@@ -43,7 +46,7 @@ export function instances(geo: THREE.BufferGeometry, color: number, mats: THREE.
 export const HAZARD_LOOK = {
   rock: [new THREE.DodecahedronGeometry(0.5, 0).translate(0, 0.5, 0), 0x8c8880],
   stump: [new THREE.CylinderGeometry(0.28, 0.33, 0.45, 7).translate(0, 0.22, 0), 0x9a7c58],
-  bale: [new THREE.CylinderGeometry(BALE_RADIUS, BALE_RADIUS, 1.25, 14), 0xeeeee8],
+  bale: [picturedGeometry(bale), 0xffffff],
 } as const satisfies Record<string, [THREE.BufferGeometry, number]>;
 
 /**
@@ -725,12 +728,16 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     hazardStump: HAZARD_LOOK.stump,
     hazardBale: HAZARD_LOOK.bale,
   };
+  const film = new THREE.TextureLoader().load(balePicture);
+  film.colorSpace = THREE.SRGBColorSpace;
+  film.anisotropy = 4;
   for (const [key, list] of Object.entries(mats)) {
     const mesh = instances(look[key]![0], look[key]![1], list, key !== 'fenceSlat' && key !== 'pane');
     if (key === 'pane') (mesh.material as THREE.MeshToonMaterial).emissive.set(0xffb45a).multiplyScalar(1.6);
     if (key === 'dwarfPine') mesh.material = treeMaterial();
     // Long where it lies: moss on it, or the winter's snow.
     if (key === 'rock') mesh.material = stoned(new THREE.MeshToonNodeMaterial({ color: HAZARD_LOOK.rock[1] }), winter ? COLORS.snow! : MOSS);
+    if (key === 'bale' || key === 'hazardBale') (mesh.material as THREE.MeshToonMaterial).map = film;
     // The obstacle editor (src/hazardEditor.ts) hides these and draws the ones it is editing.
     if (key === 'rock' || key === 'hazardStump' || key === 'hazardBale') mesh.userData.hazard = true;
     if (key === 'fencePost' || key === 'fenceSlat' || key === 'bale' || key === 'hazardBale') {
