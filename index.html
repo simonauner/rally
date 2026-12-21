@@ -570,7 +570,7 @@
         #menu.carview .panel > .aside .body:has(> .keybinds) { max-height: none; overflow: visible; }
         #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body > .stagemap.real { position: static; }
         #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body > .stagemap.real > .map { position: fixed; z-index: -1; top: 130px; left: calc(max(16px, calc(4 * var(--uvw))) + 320px); width: calc(calc(55 * var(--uvw)) - 350px); height: calc(calc(100 * var(--udvh)) - 220px); margin: 0; transform-origin: 0 0; }
-        #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body > .stagemap.real::before { position: fixed; z-index: -1; inset: 0; }
+        #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body > .stagemap.real::before, #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body > .stagemap.real > .sunrise { position: fixed; z-index: -1; inset: 0; }
         #menu.carview:is(:has(.hero-pics > i, .backdrop), .over) .panel > .body > .stagemap.real::after { position: fixed; z-index: -1; inset: -8%; background-size: 100% 100%; animation-name: clouds-over; will-change: transform; }
         /* Over the game (the pause menu) the map has the left half of the screen, and the camera steps aside, so the car stands in the middle of the other (main.ts). */
         /* Its darkening goes under the map, or it would take the source's text too. */
@@ -578,7 +578,7 @@
         #menu.carview.over.over .panel > .body > .stagemap.real { position: fixed; z-index: -1; inset: 0 50% 0 0; align-self: stretch; max-height: none; overflow: hidden; }
         #menu.carview.over .map-rain { clip-path: inset(0 50% 0 0); }
         #menu.carview.over.over .panel > .body > .stagemap.real > .map { position: absolute; width: calc(50 * var(--uvw) - max(16px, calc(4 * var(--uvw))) - 350px); }
-        #menu.carview.over.over .panel > .body > .stagemap.real::before, #menu.carview.over.over .panel > .body > .stagemap.real::after { position: absolute; }
+        #menu.carview.over.over .panel > .body > .stagemap.real::before, #menu.carview.over.over .panel > .body > .stagemap.real::after, #menu.carview.over.over .panel > .body > .stagemap.real > .sunrise { position: absolute; }
         @keyframes clouds-over { from { transform: translate(-4%, -3%); } to { transform: translate(4%, 3%) scale(1.06); } }
       }
       /* Clouds between the aeroplane and the land, thick at the card's edges, drifting slowly past. */
@@ -621,7 +621,12 @@
       /* The map in the weather it had, on its way out over the same one in the new. */
       #menu .stagemap.real.fading { position: relative !important; z-index: -1; height: 0; overflow: visible; pointer-events: none; }
       @keyframes cloud-in { from { transform: translate(var(--x), var(--y)); opacity: 0; } }
-      #menu .stagemap[data-light='dawn'] { --light: sepia(0.3) saturate(1.15) brightness(0.88); }
+      #menu .stagemap[data-light='dawn'] { --light: sepia(0.2) brightness(0.72); }
+      /* The sun coming up in the east, to the right on every map: it lights the land up, under the clouds, where the rest still lies in the dark. */
+      #menu .stagemap > .sunrise { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: color-dodge; background: radial-gradient(ellipse 95% 130% at 106% 45%, #cda678, #ad8258 25%, #7a5a44 52%, #40303000 85%); }
+      /* Weaker through clouds and over snow, which is bright already; fog would burn out, so it is only coloured. */
+      #menu .stagemap:is(.winter, :not([data-weather='clear'])) > .sunrise { opacity: 0.45; }
+      #menu .stagemap[data-weather='fog'] > .sunrise { mix-blend-mode: hard-light; opacity: 0.7; }
       #menu .stagemap[data-light='dusk'] { --light: sepia(0.45) saturate(1.3) hue-rotate(-12deg) brightness(0.62); }
       #menu .stagemap[data-light='night'] { --light: saturate(0.45) hue-rotate(25deg) brightness(0.32); }
       @media (prefers-reduced-motion: reduce) { #menu .stagemap.real::after, #menu .stagemap .banks > g { animation: none; } #menu .stagemap .land { transition: none; } }
