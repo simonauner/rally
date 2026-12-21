@@ -611,8 +611,9 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
     return mix(color(TAIL).mul(-0.8), vec3(0.5, 0.2, 0), middle).mul(heat);
   };
   const tailLight = select(is('tail'), color(TAIL).mul(tail).add(tailCore).add(lit.brake ? hot(lit.brake) : vec3(0)), vec3(0));
-  // Only braking takes `tail` over 1.
-  mat.emissiveNode = select(is('parking'), color(TAIL).mul(tail.min(1)), tailLight).mul(alongAxis());
+  // Only braking takes `tail` over 1. In a lamp with a tail light of its own ('parking'), `tail` is the brake light alone.
+  const redLight = data.materials.includes('parking') ? select(tail.greaterThan(1), tailLight, vec3(0)) : tailLight;
+  mat.emissiveNode = select(is('parking'), color(TAIL).mul(tail.min(1)), redLight).mul(alongAxis());
   if (lit.brake) mat.pure = select(is('tail'), lit.brake, 0);
   // The clear glass in a front lamp is never lit; in a tail lamp it is the reversing lamp.
   for (const [name, lamp] of [['lamp', lit.head], ['reverse', lit.reverse], ['smoked_reverse', lit.reverse]] as const) {
