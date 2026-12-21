@@ -34,8 +34,9 @@ export function withSun(picture: THREE.Node<'vec4'>, depth: THREE.Node<'float'>)
   const glow = sunColor.mul(smoothstep(0.3, 0, d).pow(3).mul(0.7));
   const light = disc.add(glow).mul(sky.mul(sunStrength).mul(sunShown));
   const rays = radialBlur(vec4(light, 1), { center: sunUv, weight: float(0.9), decay: float(0.96), count: int(32), exposure: float(5) }) as THREE.Node<'vec4'>;
-  // Ungraded, so a cold grade doesn't turn it grey; no rim, which would be a dark ring against the glow.
-  const face = ungraded(vec3(1, 0.9, 0.62));
+  // Ungraded, so a cold grade doesn't turn it grey; no rim, which would be a dark ring against the glow. Over 1, so the
+  // tone mapping rolls it off nearly white above the day's haze and glow, which would otherwise outshine it as a dark disc.
+  const face = ungraded(vec3(1, 0.9, 0.62)).mul(4);
   const shown = smoothstep(DISC * 1.15, DISC * 0.75, d).mul(sky).mul(sunShown).mul(sunDisc);
   return vec4(mix(picture.rgb.add(rays.rgb), face, shown), picture.a);
 }
