@@ -276,7 +276,7 @@ function buildDeck(stage: Stage, r: Crossing, half: number, top: number, lift: n
 /**
  * The landmarks from the map data: lakes and rivers, red farmhouses with white corners, roundpole fences and
  * silage bales in the fields, bogs with low pines, clear-cuts with stumps, power lines,
- * bridge railings, railway bridges with the track under them, and spectators at the crest. Only where `keep` says
+ * bridge railings, railway bridges with the track under them, and the tape and flags at the crest. Only where `keep` says
  * the ground along the road is built: elsewhere they would hang in the air.
  */
 export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THREE.Group {
@@ -742,13 +742,9 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
 
   group.add(instances(new THREE.CylinderGeometry(0.025, 0.025, 1, 4).rotateX(Math.PI / 2), 0x2f3134, wireSpans, false));
 
-  // Spectators at the crest: behind barrier tape on both sides, mostly before the crest where the cars jump.
-  const r = rng(73);
-  const jackets = [0xc62828, 0x1565c0, 0xf9a825, 0x2e7d32, 0x37474f, 0xef6c00, 0xffffff, 0x6a1b9a];
+  // Barrier tape and flags at the crest, on both sides; the spectators behind it are in crowd.ts.
   for (const lm of stage.landmarks) {
     if (lm.kind !== 'crest' || !keep(lm.from - 50) || !keep(lm.from + 20)) continue;
-    const people: THREE.Matrix4[][] = jackets.map(() => []);
-    const heads: THREE.Matrix4[] = [];
     const tape: THREE.Matrix4[] = [];
     const flags: THREE.Matrix4[] = [];
     for (const side of [-1, 1]) {
@@ -758,22 +754,11 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
         tape.push(new THREE.Matrix4().compose(pos.set(p.x, y, p.z), q.setFromAxisAngle(up, p.heading), scl.set(0.06, 1.0, 0.06)));
         tape.push(new THREE.Matrix4().compose(pos.set(p.x, y + 0.9, p.z), q, scl.set(0.04, 0.08, 3)));
       }
-      for (let n = 0; n < 45; n++) {
-        const s = lm.from - 45 + r() * 60;
-        const p = beside(s, side * (hwAt(s) + 6 + r() * 8));
-        const y = stage.heightAt(p.x, p.z);
-        const h = 0.9 + r() * 0.25;
-        q.setFromAxisAngle(up, p.heading + (side > 0 ? -Math.PI / 2 : Math.PI / 2) + (r() - 0.5));
-        people[Math.floor(r() * jackets.length)]!.push(new THREE.Matrix4().compose(pos.set(p.x, y, p.z), q, scl.set(0.5, h, 0.32)));
-        heads.push(new THREE.Matrix4().compose(pos.set(p.x, y + h + 0.17, p.z), q, scl.set(1, 1, 1)));
-      }
       for (const ds of [-30, -8, 12]) {
         const p = beside(lm.from + ds, side * (hwAt(lm.from + ds) + 9));
         flags.push(new THREE.Matrix4().compose(pos.set(p.x, stage.heightAt(p.x, p.z), p.z), q.setFromAxisAngle(up, p.heading + Math.PI / 2), scl.set(1, 1, 1)));
       }
     }
-    jackets.forEach((c, i) => group.add(instances(box, c, people[i]!)));
-    group.add(instances(new THREE.SphereGeometry(0.15, 8, 6), 0xe0b899, heads));
     // Red and white barrier tape.
     group.add(instances(box, 0xd32f2f, tape.filter((_, i) => i % 4 < 2), false));
     group.add(instances(box, WHITE, tape.filter((_, i) => i % 4 >= 2), false));

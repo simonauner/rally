@@ -524,6 +524,8 @@ async function main() {
     drawn = performance.now();
   }
   const stageGroup = built.value;
+  // Only a stage with a crowd fetches the spectators.
+  for (const lm of stage.landmarks) if (lm.kind === 'crest') stageGroup.add((await import('./render/crowd')).buildCrowd(stage, lm.from));
   scene.add(stageGroup);
   const cullTiles = tileCuller(stageGroup);
   const stones = new RoadStones(stage);

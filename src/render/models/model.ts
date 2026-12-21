@@ -23,7 +23,7 @@ export interface ModelData {
   parts: ModelPart[];
 }
 
-function bytes(b64: string): ArrayBuffer {
+export function bytes(b64: string): ArrayBuffer {
   const s = atob(b64);
   const a = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
