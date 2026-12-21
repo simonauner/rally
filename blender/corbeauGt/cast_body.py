@@ -21,9 +21,9 @@ then 0.289 m, the real car's 185/60 R14. The ground is at y = -0.473, the wheels
 
 In parts/, next to this script, lie the front bumper, the grille, the valance with its intake, the headlamps, the
 indicators, the fog lamps, the rear bumper, the tail lamps, the panel between them, the wheel, the bonnet, the cowl, the
-front wings and the sills as they were worked over from this recipe's own. They take the places of the recipe's own at
-the end (delivered() in blender/cast_part.py). To change one, work on that file; what is changed here in those parts does
-not show.
+front wings, the sills, the doors, the rear quarters and the tailgate as they were worked over from this recipe's own.
+They take the places of the recipe's own at the end (delivered() in blender/cast_part.py). To change one, work on that
+file; what is changed here in those parts does not show.
 """
 
 import os
