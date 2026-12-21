@@ -6,7 +6,7 @@ import { upgradesFor } from './career/career';
 import { Car } from './physics/car';
 import type { DamageEvent } from './physics/collision';
 import { companyOf } from './career/sponsors';
-import { CARS } from './physics/params';
+import { CARS, type CarModel } from './physics/params';
 import { FlatWorld } from './physics/specs';
 import type { SurfaceId } from './physics/surfaces';
 import { CarMesh, loadCarModel } from './render/carMesh';
@@ -21,6 +21,7 @@ const canvas = $<HTMLCanvasElement>('view');
 const params = new URLSearchParams(location.search);
 const [camX = -4, camY = 1.6, camZ = -5, fov = 40] = params.get('cam')?.split(',').map(Number) ?? [];
 if (params.has('cam') && !params.has('panel')) $('panel').style.display = 'none';
+// `&rim=Kaze` puts that car's rims on it.
 // `&leak` shows where the world shows through the car: no floor and a magenta sky, so magenta inside the car's outline is a
 // line of sight straight through it. `&leak=lined` draws every face from both sides too: what is still magenta then is a
 // hole in the model, and what closed is seen through the back of a panel. `&hit=x,y,z,dx,dy,dz,Ns;…` hits the car first
@@ -79,19 +80,28 @@ addEventListener('resize', resize);
 
 const carSelect = $<HTMLSelectElement>('car');
 carSelect.innerHTML = CARS.map((m, i) => `<option value="${i}">${m.make().name}</option>`).join('');
-const wanted = params.get('car')?.toLowerCase() ?? '\0';
-// The whole name first: one car's name can be part of another's.
-const exact = CARS.findIndex((m) => m.make().name.toLowerCase() === wanted);
-carSelect.value = String(Math.max(0, exact >= 0 ? exact : CARS.findIndex((m) => m.make().name.toLowerCase().includes(wanted))));
+/** The index in CARS of the car whose name has this in it, -1 if none. The whole name first: one car's name can be part of another's. */
+const carNamed = (part: string | null) => {
+  const wanted = part?.toLowerCase() || '\0';
+  const exact = CARS.findIndex((m) => m.make().name.toLowerCase() === wanted);
+  return exact >= 0 ? exact : CARS.findIndex((m) => m.make().name.toLowerCase().includes(wanted));
+};
+carSelect.value = String(Math.max(0, carNamed(params.get('car'))));
+const rimSelect = $<HTMLSelectElement>('rim');
+// One choice per rim: cars that share a body have the same.
+const rimCars = CARS.filter((m, i) => CARS.findIndex((other) => other.body === m.body) === i);
+rimSelect.innerHTML = `<option value="">Bilens egna</option>${rimCars.map((m) => `<option value="${m.body}">${m.make().name}</option>`).join('')}`;
+rimSelect.value = CARS[carNamed(params.get('rim'))]?.body ?? '';
 let car: Car;
 // In the game only the road and a bridge's rail strike sparks: here every hit does, as one against the tarmac floor.
 const onTarmac = (e: DamageEvent): DamageEvent => ({ ...e, kind: 'ground' });
 let mesh: CarMesh | null = null;
 let braking = false;
 const show = async () => {
-  const model = CARS[+carSelect.value]!;
+  const picked = `${carSelect.value} ${rimSelect.value}`;
+  const model: CarModel = { ...CARS[+carSelect.value]!, rim: (rimSelect.value || undefined) as CarModel['rim'] };
   await loadCarModel(model);
-  if (model !== CARS[+carSelect.value]) return; // another car was picked while this one loaded
+  if (picked !== `${carSelect.value} ${rimSelect.value}`) return; // another car or rim was picked while this one loaded
   car = new Car({ ...model.make(), fitted }, new FlatWorld('asphalt'));
   // Settle on the suspension so the wheels end up right; handbrake only, as in the showroom (carSelect.ts).
   for (let i = 0; i < 480; i++) car.step(1 / 240, { throttle: 0, brake: 0, steer: 0, handbrake: 1 });
@@ -108,8 +118,11 @@ const show = async () => {
   sparks.update(+(params.get('t') ?? 0));
   if (leak === 'lined') holder.traverse((part) => [(part as THREE.Mesh).material ?? []].flat().forEach((material) => (material.side = THREE.DoubleSide)));
 };
-carSelect.onchange = () => {
+carSelect.onchange = rimSelect.onchange = () => {
   params.set('car', CARS[+carSelect.value]!.make().name);
+  const rim = rimCars.find((m) => m.body === rimSelect.value);
+  if (rim) params.set('rim', rim.make().name);
+  else params.delete('rim');
   // Readable: bare flags and plain commas, as typed.
   history.replaceState(null, '', `?${params}`.replace(/=(?=&|$)/g, '').replaceAll('%2C', ','));
   void show();
