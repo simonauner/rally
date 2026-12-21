@@ -17,6 +17,7 @@ npm run test:account  # account: key, sanitizing, merging
 npm run test:career   # career: purchases, daily bonus, prizes, upgrades
 npm run test:custom   # own stages (?bygg): routing, profile, forest encoding, TIFF readers
 npm run test:party    # party rooms: joining, start, finish window, DNFs, standings
+npm run test:hints    # loading tips and the key help while driving
 (cd sync && npm run typecheck)  # the sync server; first generates its types from wrangler.jsonc (not committed)
 npm run test:sync     # the real sync server under wrangler dev (needs npm ci in sync/), about half a minute
 npm run build:single  # a single HTML file in dist-single/

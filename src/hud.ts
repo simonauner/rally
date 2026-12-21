@@ -6,32 +6,9 @@ import type { PaceNote } from './physics/pacenotes';
 import type { StageTimer } from './physics/timing';
 import { START_S } from './physics/stage';
 import type { StageRecord } from './account/protocol';
-import { SHOWN_ACTIONS, kbdHtml, keysFor, onKeysChanged, type Action } from './keybinds';
-
-/** Remembers across races whether the key help is hidden. */
-const HELP_KEY = 'rally.help';
-/** The actions the player has used while driving; the help box leaves them out from the next race on. */
-const USED_KEY = 'rally.help.used';
-
-function loadUsed(): Set<Action> {
-  // The debug tools count as known from the start: they aren't for players, so only H (every key) lists them.
-  const used = new Set<Action>(['vectors']);
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(USED_KEY) ?? '[]');
-    if (Array.isArray(saved)) for (const a of SHOWN_ACTIONS) if (saved.includes(a.id)) used.add(a.id);
-  } catch {
-    // Private mode or broken JSON: every other key is shown.
-  }
-  return used;
-}
+import { DrivingHelp } from './drivingHelp';
 
 const WHEEL_NAMES = t(['VF', 'HF', 'VB', 'HB'], ['FL', 'FR', 'RL', 'RR']);
-
-/** The keys in the help box but those already known, in sequence so the box stays short (the gaps are the box's, index.html); built again when the bindings change. */
-const controlsHtml = (known: Set<Action>) =>
-  SHOWN_ACTIONS.filter((a) => keysFor(a.id).length && !known.has(a.id))
-    .map((a) => `<span class="bind">${keysFor(a.id).map((k) => kbdHtml([k])).join('')} ${a.label}</span>`)
-    .join('');
 
 /** The headlights' condition in words, for the service. */
 export function lampStatus(lamps: number[]): string {
@@ -144,53 +121,7 @@ export class Hud {
   /** The damage panel's parts by name with the step of damage each one shows and the rows now naming them, rebuilt when the car changes. */
   private parts: { params: CarParams; el: Record<string, SVGElement>; level: Record<string, number>; labels: Element; shown: Map<string, { row: HTMLElement; until: number }> } | null = null;
   private frame = 0;
-  /** The actions left out of the help box this race: those used in earlier races. */
-  private known = loadUsed();
-  /** Those plus the ones used this race, as saved. */
-  private used = new Set(this.known);
-
-  constructor() {
-    this.help.innerHTML = controlsHtml(this.known);
-    onKeysChanged(() => (this.help.innerHTML = controlsHtml(this.known)));
-    try {
-      if (localStorage.getItem(HELP_KEY) === 'off') this.help.style.display = 'none';
-    } catch {
-      // Private mode: the help starts shown.
-    }
-  }
-
-  /** Notes the actions used while driving, to leave them out of the help box from the next race on. */
-  markUsed(actions: Action[]) {
-    // H stays: it hides the whole box, and it is the way back to every key.
-    const fresh = actions.filter((a) => a !== 'help' && !this.used.has(a));
-    if (!fresh.length) return;
-    for (const a of fresh) this.used.add(a);
-    try {
-      localStorage.setItem(USED_KEY, JSON.stringify([...this.used]));
-    } catch {
-      // Private mode: every key is shown next race.
-    }
-  }
-
-  /** Hides the help, or shows it again with every key and forgets which ones have been used. */
-  toggleHelp() {
-    const off = this.help.style.display !== 'none';
-    this.help.style.display = off ? 'none' : '';
-    if (!off) {
-      this.known.clear();
-      this.used.clear();
-      this.help.innerHTML = controlsHtml(this.known);
-    }
-    try {
-      if (off) localStorage.setItem(HELP_KEY, 'off');
-      else {
-        localStorage.removeItem(HELP_KEY);
-        localStorage.removeItem(USED_KEY);
-      }
-    } catch {
-      // Private mode: only applies to this session.
-    }
-  }
+  readonly drivingHelp = new DrivingHelp(this.help);
 
   /** Hides what is only needed while driving (gauges, stopwatch, key help, damage panel), e.g. on the finish screen. */
   showDrivingHud(on: boolean) {
