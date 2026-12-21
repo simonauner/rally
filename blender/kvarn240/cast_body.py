@@ -52,6 +52,7 @@ from cast import (Source, banded, box, built, collection, joined, knit, laid, me
 import cast_lamp  # noqa: E402
 from patch import frame, load  # noqa: E402
 from rim import replace as rim  # noqa: E402
+from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 GAME = '--game' in args
@@ -1023,6 +1024,15 @@ lamp = cast_lamp.together(
 )
 put('headlight_L', None, *lamp)
 put('headlight_R', None, lamp[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in lamp[1].items()})
+# The brake, behind the spokes, as parts of their own (blender/brakes.py): 'disc', which the game spins with the
+# wheel, and 'caliper', which it stands still beside it (asked for 2026-12-21). Only the Turbo's wheel has them: the
+# plain car's cap is closed. As it comes a plain 295 mm disc and a small grey caliper; Borrade bromsskivor ('drilled')
+# drills the disc, Större bromsskivor ('bigdiscs') makes it 346 mm and moves the caliper out over its edge
+# (src/career/career.ts). DEEP is where the rim tool measured the disc on the Turbo's own rim source. The caliper is
+# behind the front axle, as on a photograph.
+DEEP = 0.009
+BRAKE = lay_brakes(put, blender, WHEEL, DEEP, 0.138, 0.162, 175, 'drilled', front=0.048, trim='turbo')
+
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
                  [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
@@ -1048,7 +1058,7 @@ for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinke
     part.location = at
 # The Turbo's rim (blender/rim.py), measured on its own source: five slim spokes with the windows cut as the
 # source has them (one straight spoke repeated came out broader), and the brake disc behind them.
-rim(load(RIM), 5, 'chrome', ALLOY, -LOW[0][1], windows=True, flange=0.0164, name='wheel@turbo')
+rim(load(RIM), 5, 'chrome', ALLOY, -LOW[0][1], deep=DEEP, brake='dark', windows=True, flange=0.0164, name='wheel@turbo')
 for name in ('wheel', 'wheel@turbo'):
     wheel = bpy.data.objects[name].data
     wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
@@ -1059,6 +1069,7 @@ for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
     copy = bpy.data.objects.new('wheel_ref', bpy.data.objects['wheel'].data)
     copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
     collection('Show').objects.link(copy)
+place_brakes(blender, BRAKE, WHEEL, bpy.data.objects['wheel@turbo'])
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository

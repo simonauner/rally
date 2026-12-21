@@ -362,7 +362,10 @@ wings, bonnet, boot lid and roof that dent separately, black bumpers over a pain
 lamps and the grille cast in the front face and the tail lamps round the rear corners. The Turbo's own parts are named
 `<part>@turbo` and shown on the car whose body shape says `trim: 'turbo'`: five-spoke alloy wheels on lower tyres, a black
 grid grille and a lip spoiler on the boot lid. `kvarn240.blend` is that recipe's output and is not edited.
-The recipe works in its source's size, and the game's file is saved 6.8 % larger, at the car's real wheelbase of 2.645 m.
+The recipe works in its source's size, and the game's file is saved 6.8 % larger, at the car's real wheelbase of 2.645
+m. Behind the Turbo's alloys the brake is parts of its own, a disc that spins and a caliper that stands still
+(`disc@turbo`, `caliper@turbo`), with a part for Borrade bromsskivor and for Större bromsskivor (`disc+drilled@turbo`
+and the like); the GL's closed wheels show none.
 The Volpe is built from scratch as cast panels the same way (`blender/volpeTurbo/cast_body.py`): four doors, wings, bonnet,
 tailgate and roof that dent separately, painted bumpers, the four round headlamps in their black surround, indicators, fog
 lamps and tail lamps as units, the raised roof spoiler as the part `wing` and white multi-spoke rims. Its source has no seam
