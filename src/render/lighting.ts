@@ -136,7 +136,27 @@ const sidePlace = new THREE.Vector3();
 const due: boolean[] = [];
 /** 1 once all six sides of `surroundings` are drawn; until then, and where nothing draws them, the car and the wet road mirror `mirroredAt`. */
 const surrounded = uniform(0).setGroup(renderGroup);
-let side = 0;
+/** How many frames ago each side was drawn. */
+const ages = [Infinity, Infinity, Infinity, Infinity, Infinity, Infinity];
+const sideFaces = new THREE.Vector3();
+const lookingAt = new THREE.Vector3();
+
+/**
+ * The side to draw next: the oldest, counting the ones upwards and ahead of `camera` up to four times as old as the others.
+ * A steep rear window mirrors what is above the car and a flat one what is ahead, sharply, so there an old picture stutters.
+ */
+function nextSide(camera: THREE.Camera): number {
+  camera.getWorldDirection(lookingAt);
+  let next = 0;
+  let most = 0;
+  surroundingsCamera.children.forEach((c, i) => {
+    c.getWorldDirection(sideFaces);
+    const overdue = ++ages[i]! * Math.max(0.25, sideFaces.y, sideFaces.dot(lookingAt));
+    if (overdue > most) [next, most] = [i, overdue];
+  });
+  ages[next] = 0;
+  return next;
+}
 
 /** The layer of what the surroundings cube leaves out; the camera that draws the stage enables it (`mirrorless`). */
 const MIRRORLESS = 1;
@@ -178,17 +198,20 @@ export const mirroredRoundCar = (way: THREE.Node<'vec3'>, blur: THREE.Node<'floa
 /**
  * Draws one more side of what stands round `at` (the car's middle) for its paint and glass to mirror, with `hidden`
  * (the car and what has fallen off it) out of the picture: drawn there, a part that comes off would need shaders of its
- * own, which froze the game for a second and a half at the first hit. Six calls make it whole.
- * shortcut: mirrored as if it all stood far off, and the six sides are drawn six frames apart, so what is near sits a little out of place at speed; correct for the distance (a box round the car) if it shows.
+ * own, which froze the game for a second and a half at the first hit. Six calls make it whole; then the sides `camera`
+ * (the one the car is seen by) sees most of in the car are drawn more often (`nextSide`).
+ * shortcut: mirrored as if it all stood far off, and a side is some frames old (about three upwards and ahead, twelve elsewhere), so what is near sits a little out of place at speed; correct for the distance (a box round the car) if it shows.
  * shortcut: the shadows are the ones fitted to the driver's view, so some of what the driver cannot see is sunlit in the mirror; nothing to upgrade to short of a shadow map of its own.
  */
-export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, at: THREE.Vector3, ...hidden: THREE.Object3D[]) {
+export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, camera: THREE.Camera, at: THREE.Vector3, ...hidden: THREE.Object3D[]) {
   if (surroundingsCamera.coordinateSystem !== renderer.coordinateSystem) {
     surroundingsCamera.coordinateSystem = renderer.coordinateSystem;
     surroundingsCamera.updateCoordinateSystem();
   }
   surroundingsCamera.position.copy(at);
   surroundingsCamera.updateMatrixWorld();
+  const first = ages.every((age) => age === Infinity);
+  const side = nextSide(camera);
   // The cascades' shadow maps are drawn anew for every camera that looks, which would be the whole forest once more;
   // what cascadedShadows has asked for this frame waits for the picture. A sun of one shadow map (the car screens') has none.
   const cascades = (sun.shadow as unknown as { shadowNode?: CSMShadowNode }).shadowNode?.lights ?? [];
@@ -199,7 +222,7 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
   for (const o of hidden) o.visible = false;
   const target = renderer.getRenderTarget();
   // The cube has no texture to copy into until something is drawn to it.
-  if (!surrounded.value && side === 0) {
+  if (first) {
     renderer.setRenderTarget(surroundings, 0);
     renderer.clear();
   }
@@ -209,8 +232,7 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
   renderer.copyTextureToTexture(sideDrawn.texture, surroundings.texture, null, sidePlace.set(0, 0, side));
   for (const o of hidden) o.visible = true;
   cascades.forEach((light, i) => (light.shadow!.needsUpdate = due[i]!));
-  side = (side + 1) % 6;
-  if (side === 0) surrounded.value = 1;
+  if (ages.every(Number.isFinite)) surrounded.value = 1;
 }
 
 /** Draws `scene`'s sky, and the fog in the same colours, warmer towards a low sun. Call once; the light and weather set the rest. */
