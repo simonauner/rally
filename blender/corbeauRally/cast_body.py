@@ -504,6 +504,9 @@ for side, tag in ((1, '_L'), (-1, '_R')):
 # over its lip.
 MODEL_SCALE, MODEL_AT = 1.82, np.array([0, -1.438, -0.099])
 MODEL_HORN, MODEL_TRAY, MODEL_LIP = 0.34, 0.655, -0.287
+# The share of the shell's triangles that is kept: at 0.55 the bumper is drawn as with all of them (tried: 1, 0.7,
+# 0.55), 5,400 triangles of the car's 31,900 and not 7,900.
+MODEL_SHARE = 0.55
 # Places on the bumper's open face in the unrolled front view, clear of the intake and the slots: over the intake,
 # beside it, under it and round the corner as far as the brake duct's recess, which the source has not got.
 OPEN_FACE = ([(u, -0.01) for u in (0.0, 0.1, 0.2, 0.3, 0.4, 0.5)] + [(0.62, v) for v in (0.0, -0.06, -0.12, -0.18)]
@@ -600,6 +603,21 @@ def folds(points, tris):
     return normal / np.maximum(np.linalg.norm(normal, axis=1), 1e-12)[:, None], beside
 
 
+def lighter(points, tris, share):
+    """The surface in `share` of its triangles (Blender's collapse: the flattest places go first, open edges stay):
+    its points and triangles."""
+    mesh = bpy.data.meshes.new('lighter')
+    mesh.from_pydata(points.tolist(), [], tris.tolist())
+    ob = bpy.data.objects.new('lighter', mesh)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.modifiers.new('fewer', 'DECIMATE').ratio = share
+    light = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    found = np.array([v.co for v in light.vertices]), np.array([p.vertices[:] for p in light.polygons])
+    bpy.data.objects.remove(ob)
+    bpy.data.batch_remove([mesh, light])
+    return found
+
+
 def bumper_model(path):
     """The model's left half at the car's size and about where it stands: its points, its triangles, what each is
     ('paint', 'lip', 'black', 'chrome' or 'badge', the holder in the grille's middle) and the points of its lower
@@ -613,6 +631,11 @@ def bumper_model(path):
     for kind, had in before.items():  # nothing of the file stays behind in the car's
         bpy.data.batch_remove([block for block in getattr(bpy.data, kind) if block not in had])
     bpy.data.orphans_purge(do_recursive=True)
+    # Its shell, the one big piece, in MODEL_SHARE of its triangles: with all of them the bumper is a fifth of the car.
+    part = pieces(len(co), tris)
+    shell = part == np.bincount(part).argmax()
+    light = lighter(co, tris[shell], MODEL_SHARE)
+    co, tris = np.vstack([co, light[0]]), np.vstack([tris[~shell], light[1] + len(co)])
     co = np.column_stack([co[:, 0], -co[:, 2], co[:, 1]]) * MODEL_SCALE + MODEL_AT
     co[np.abs(co[:, 0]) < 0.002, 0] = 0
     _, beside = folds(co, tris)
@@ -779,6 +802,9 @@ def front_bumper(path):
           f'at {uv[rim[gap.argmax()]].round(3).tolist()}')
     rim_set = rim[gap < np.where(is_arch[near[rim]], 0.012, 0.025)]
     co[rim_set] = lift(end[near[rim_set], :2], end[near[rim_set], 2])
+    # The holder's plate lies a millimetre or two in front of the shell, which comes through it in fewer triangles.
+    holder = np.unique(badge)
+    co[holder] += 0.006 * facing(uv[holder])
     tris, what = np.vstack([tris, badge]), np.concatenate([what, ['badge'] * len(badge)])
 
     # What nobody sees goes: neither from in front, nor from the sides, nor from a little over or under.
@@ -1090,7 +1116,9 @@ for cut in range(48):
 # proportions: the source's wing is as wide as the original's, and lower.
 WING_BOX = np.array([(-0.62, 0.55, -2.085), (0.62, 0.959, -1.60)])
 _co, _tris, _, _ = detail(os.path.splitext(args[0])[0] + '-wing.blend')  # the model's x is across, y up, z forwards
-_share = (_co - _co.min(axis=0)) / np.ptp(_co, axis=0)
+_low, _size = _co.min(axis=0), np.ptp(_co, axis=0)
+_co, _tris = lighter(_co, _tris, 0.64)  # drawn as with all of its triangles (the user's lighter model, 2026-12-21)
+_share = (_co - _low) / _size
 put('wing', 'paint', blender(WING_BOX[0] + _share * (WING_BOX[1] - WING_BOX[0])), [tuple(t) for t in _tris])
 print(f'wing: {len(_tris)} triangles')
 
