@@ -402,7 +402,7 @@ It presses the rear axle down with the square of the speed (`aero.rearClA`, abou
 drag. Its brake is parts of its own, a plain disc (`disc`) that spins and a grey caliper (`caliper`) that stands still:
 Borrade bromsskivor drills the disc, and Större bromsskivor puts a larger one on, with the caliper moved out over its
 edge.
-The Corbeau 1.6 GT is cast the same way as the 1600 (`blender/corbeauGt/cast_body.py`), with its frame set by hand
+The Corbeau 5 1.6 GTi is cast the same way as the 1600 (`blender/corbeauGt/cast_body.py`), with its frame set by hand
 from the real wheelbase, as the car had no model before: the door and rear side windows' glass and their black frames
 drawn by hand, the roof cast smooth over the source's sunroof, a black bumper bar with a red stripe over a painted
 valance with fog lamps, the tail lamps divided as on photographs, black arch flares and a black rubbing strip with a
@@ -552,7 +552,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   browser only (`rally.new.championships`, `rally.new.cars`).
 - **Classes** (`Tier` in `src/career/career.ts`, Klasser in the career menu): four, by drive and power, and every
   championship can be driven in each. Class 1, Standard 2WD: front- or rear-wheel drive, 100–155 hp (Ljung 1600 S,
-  Corbeau 1.6 GT, Nami 1.6 Roadster, Kvarn 240 GL). Class 2, Sport 2WD: front- or rear-wheel drive, about 200 hp (Kaze
+  Corbeau 5 1.6 GTi, Nami 1.6 Roadster, Kvarn 240 GL). Class 2, Sport 2WD: front- or rear-wheel drive, about 200 hp (Kaze
   1.8 R, a front-wheel-drive road car whose engine changes to a wilder cam at 6,000 rpm; Bayern 3 Sport; Kvarn 240
   Turbo). Class 3, Turbo 4WD: four-wheel-drive road cars with the figures of their road-going originals, 220–280 hp
   (Henry 2.0 Turbo 4x4, Hoshi 2.0 4WD, Arashi III 2.0 Turbo, Sora 2.0 Turbo). Class 4, Rally 4WD: rally-built cars
@@ -693,7 +693,7 @@ from 2 000 to 6 000 kr (`PAINTS`); class 2 pays double. It is purely cosmetic an
 turntable, and the factory paint is free. Liveries are not sold: only the works cars have one (bands and crescents
 along the sides, stripes over the top and a title sponsor, in the spirit of the car's era but with fictional
 sponsors), and one bought while they were sold is refunded when the career is loaded (`migrateCareer`). You start with the Kvarn 240 GL or the Ljung 1600 S; the Kvarn 240
-Turbo, the Corbeau 1.6 GT and the Nami 1.6 Roadster are sold once the first championship is won (`FIRST_WIN_CARS`). Rules and prices are in
+Turbo, the Corbeau 5 1.6 GTi and the Nami 1.6 Roadster are sold once the first championship is won (`FIRST_WIN_CARS`). Rules and prices are in
 `src/career/career.ts`. Fri körning is still there with all cars and without money.
 
 ## Deployment

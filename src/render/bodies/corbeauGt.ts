@@ -1,7 +1,7 @@
 import type { BodyShape } from './shape';
 
 /**
- * Corbeau 1.6 GT: small French three-door hatchback with rectangular headlamps, a black bumper bar with a red stripe,
+ * Corbeau 5 1.6 GTi: small French three-door hatchback with rectangular headlamps, a black bumper bar with a red stripe,
  * a black rubbing strip down the flank and black arch flares. The body is drawn by the model (blender/corbeauGt/), so
  * the shape here is only used for the damage zones, the decals and the lamp glow, and follows the model's dimensions.
  */

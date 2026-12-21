@@ -53,7 +53,7 @@ import { loadGhosts, loadRecord, saveRecord } from './records';
 import { loadStage } from './custom/client';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
-import { formatMoney, tierOf, TIERS } from './career/career';
+import { currentCarName, formatMoney, tierOf, TIERS } from './career/career';
 import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
 import { loadCareer } from './career/store';
 import { driveLog } from './driveLog';
@@ -677,7 +677,7 @@ async function main() {
   /** Races `g` from now on, in the shape of its own car. */
   const setRival = (g: BoardGhost | null) => {
     rival = g;
-    const params = (g && CARS.find((m) => m.make().name === g.car)?.make()) ?? car.params;
+    const params = (g && CARS.find((m) => m.make().name === currentCarName(g.car))?.make()) ?? car.params;
     scene.remove(ghostMesh);
     ghostMesh.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;

@@ -22,7 +22,7 @@ export const CAR_PRICES: Record<string, number> = {
   'Kvarn 240 GL': 6000,
   'Kvarn 240 Turbo': 25000,
   'Ljung 1600 S': 9000,
-  'Corbeau 1.6 GT': 16000,
+  'Corbeau 5 1.6 GTi': 16000,
   'Nami 1.6 Roadster': 14000,
   'Kaze 1.8 R': 50000,
   'Bayern 3 Sport': 65000,
@@ -459,7 +459,7 @@ export const UPGRADES: Upgrade[] = [
     name: 'Vevaxel med längre slag',
     price: 7500,
     effect: t('1,9 liter: +10 % vridmoment under 4 500 rpm, +3 % över', '1.9 litres: +10% torque below 4,500 rpm, +3% above'),
-    fits: only('Corbeau 1.6 GT'),
+    fits: only('Corbeau 5 1.6 GTi'),
     apply: (p) => torque(p, (rpm) => (rpm < 4500 ? 1.1 : 1.03)),
   },
   {
@@ -470,7 +470,7 @@ export const UPGRADES: Upgrade[] = [
     name: 'Portat topplock',
     price: 6000,
     effect: t('+6 % vridmoment över 4 500 rpm', '+6% torque above 4,500 rpm'),
-    fits: only('Corbeau 1.6 GT'),
+    fits: only('Corbeau 5 1.6 GTi'),
     apply: (p) => torque(p, (rpm) => (rpm >= 4500 ? 1.06 : 1)),
   },
   {
@@ -1157,6 +1157,7 @@ const RENAMED_CARS: Record<string, string> = {
   'Hoshi 2.0 4WD Grp A': 'Hoshi 2.0 4WD Rally',
   'Volpe 2.0 Turbo 16V': 'Volpe 2.0 Turbo 16V Rally',
   'Brenner 5T Coupé': 'Brenner 5T Coupé Rally',
+  'Corbeau 1.6 GT': 'Corbeau 5 1.6 GTi',
 };
 export const currentCarName = (car: string) => RENAMED_CARS[car] ?? car;
 

@@ -38,7 +38,7 @@ const CAR = 'Kvarn 240 GL';
   check('new career without a car', fresh.money === START_MONEY && Object.keys(fresh.garage).length === 0 && isCareerState(fresh), `${fresh.money} kr`);
   const affordable = ['Kvarn 240 GL', 'Ljung 1600 S'].every((car) => typeof buyCar(fresh, car) === 'object') && buyCar(fresh, 'Kvarn 240 Turbo') === 'poor';
   const threeWins = CHAMPIONSHIPS.slice(0, 3).reduce((c, ch) => withWin(c, ch, 1), fresh);
-  check('start: only class 1 cars are sold', ['Kvarn 240 GL', 'Ljung 1600 S', 'Corbeau 1.6 GT', 'Nami 1.6 Roadster'].every((car) => carUnlocked(fresh, car)) && !carUnlocked(fresh, 'Kvarn 240 Turbo') && carUnlocked(threeWins, 'Kvarn 240 Turbo') && !carUnlocked(threeWins, 'Hoshi 2.0 4WD'), tierHint(fresh, 2));
+  check('start: only class 1 cars are sold', ['Kvarn 240 GL', 'Ljung 1600 S', 'Corbeau 5 1.6 GTi', 'Nami 1.6 Roadster'].every((car) => carUnlocked(fresh, car)) && !carUnlocked(fresh, 'Kvarn 240 Turbo') && carUnlocked(threeWins, 'Kvarn 240 Turbo') && !carUnlocked(threeWins, 'Hoshi 2.0 4WD'), tierHint(fresh, 2));
   check('starting money buys a cheap car', affordable, 'GL and Ljung allowed, Turbo rejected');
   let c = buyCar(fresh, CAR) as typeof fresh;
   const START = c.money;
@@ -88,7 +88,7 @@ const CAR = 'Kvarn 240 GL';
 {
   const old = {
     ...newCareer(),
-    garage: { 'Strand 2.0 Turbo 4x4': { upgrades: {} }, 'Strand 2.0 GT': { upgrades: {} } },
+    garage: { 'Strand 2.0 Turbo 4x4': { upgrades: {} }, 'Strand 2.0 GT': { upgrades: {} }, 'Corbeau 1.6 GT': { upgrades: {} } },
     history: [
       { kind: 'car' as const, at: 1, name: 'Kvarn Turbo 4x4', amount: -50000 },
       { kind: 'stage' as const, at: 2, name: 'Myrkulla', car: 'Strand 1800', amount: 900 },
@@ -96,7 +96,7 @@ const CAR = 'Kvarn 240 GL';
   };
   const m = migrateCareer(old);
   const ok =
-    JSON.stringify(Object.keys(m.garage)) === '["Henry 2.0 Turbo 4x4","Bayern 3 Sport"]' &&
+    JSON.stringify(Object.keys(m.garage)) === '["Henry 2.0 Turbo 4x4","Bayern 3 Sport","Corbeau 5 1.6 GTi"]' &&
     m.history![0]!.name === 'Henry 2.0 Turbo 4x4' && m.history![1]!.car === 'Bayern 3 Sport' && m.history![1]!.name === 'Myrkulla' &&
     m.money === old.money && migrateCareer(m) === m;
   check('renamed cars move over', ok, Object.keys(m.garage).join(', '));
@@ -435,7 +435,7 @@ const CAR = 'Kvarn 240 GL';
     !has('Ljung 1600 S', 'reararb') && !has('Kaze 1.8 R', 'reararb2') && has('Kaze 1.8 R', 'arb2') && has(B, 'arb2') && !has(CAR, 'arb2') &&
     has('Bayern 3 Sport', 'biasvalve') && !has(B, 'biasvalve') && !has('Kaze 1.8 R', 'biasvalve') &&
     single('bigblock', CAR) && single('intercooler1', 'Kvarn 240 Turbo') && single('twincarbs', 'Ljung 1600 S') &&
-    single('stroker', 'Corbeau 1.6 GT') && single('portedhead', 'Corbeau 1.6 GT') &&
+    single('stroker', 'Corbeau 5 1.6 GTi') && single('portedhead', 'Corbeau 5 1.6 GTi') &&
     single('racecams', 'Bayern 3 Sport') && !has('Bayern 3 Sport', 'throttles') && single('lightturbo', 'Henry 2.0 Turbo 4x4') && has('Hoshi 2.0 4WD', 'bov');
   // Adjustable parts: bought once, then switched between their settings for free.
   const withB = buyCar({ ...newCareer(), money: 200_000 }, B) as ReturnType<typeof newCareer>;
@@ -508,14 +508,14 @@ const CAR = 'Kvarn 240 GL';
   const sump = migrateCareer({ ...newCareer(), garage: { [h.name]: { upgrades: { drysump: 1, throttles: 1, intake: 1 } } } });
   check('Bayern: the dry sump and the throttle bodies are refunded', sump.money === START_MONEY + 12500 && JSON.stringify(sump.garage[h.name]!.upgrades) === '{"intake":1}', `${sump.money} kr`);
   // The class 1 parts that add no power.
-  const c0 = CARS.find((m) => m.make().name === 'Corbeau 1.6 GT')!.make();
+  const c0 = CARS.find((m) => m.make().name === 'Corbeau 5 1.6 GTi')!.make();
   const c1 = applyUpgrades(c0, { biasvalve1: 2, hydrohandbrake1: 1, lightpanels: 1, sumpguard: 1, strongrims: 1 });
   check(
     'class 1 parts without power take effect',
     c1.brake.bias > c0.brake.bias && Math.abs(c1.brake.handbrake - 1.4 * c0.brake.handbrake) < 1e-9 && c1.mass === c0.mass - 20 && c1.cgHeight < c0.cgHeight &&
       c1.protection?.ground === 0.5 && c1.protection?.wheels === 0.5 && carSpecs(c1).powerKw === carSpecs(c0).powerKw && c0.protection === undefined &&
       !has('Kvarn 240 Turbo', 'lightpanels') && has('Kvarn 240 GL', 'lightpanels') && has('Kvarn 240 Turbo', 'sumpguard') && !has(B, 'sumpguard') && !has(B, 'biasvalve1') &&
-      has(B, 'sumpguard2') && has(B, 'strongrims2') && !has('Corbeau 1.6 GT', 'sumpguard2') &&
+      has(B, 'sumpguard2') && has(B, 'strongrims2') && !has('Corbeau 5 1.6 GTi', 'sumpguard2') &&
       applyUpgrades(h, { sumpguard2: 1, strongrims2: 1 }).protection?.ground === 0.5 && applyUpgrades(h, { sumpguard2: 1 }).mass === h.mass + 10,
     `${c0.mass} → ${c1.mass} kg, ${(carSpecs(c1).powerKw * 1.36).toFixed(0)} hp`,
   );
@@ -688,7 +688,7 @@ const CAR = 'Kvarn 240 GL';
     { kind: 'championship', name: def.name, car: 'Henry 1800 RS', at: 41, place: 4, of: 8, time: 950, difficulty: 'easy', amount: 1000 },
     ...Array.from({ length: 5 }, (_, i): HistoryEntry => ({ kind: 'stage', name: 'Veckans utmaning', car: CAR, at: 50 + i, medal: `${i + 1}:a av 40`, time: 120, amount: 1500 })),
   ];
-  const garage = Object.fromEntries(['Kvarn 240 GL', 'Ljung 1600 S', 'Kvarn 240 Turbo', 'Corbeau 1.6 GT', 'Kaze 1.8 R'].map((car) => [car, { upgrades: {} }]));
+  const garage = Object.fromEntries(['Kvarn 240 GL', 'Ljung 1600 S', 'Kvarn 240 Turbo', 'Corbeau 5 1.6 GTi', 'Kaze 1.8 R'].map((car) => [car, { upgrades: {} }]));
   const old: CareerState = { money: 1000, garage, history, wonOn: { [`${def.id}:1`]: ['easy'] } };
   const seededOld = seeded(old);
   check('achievements: stats from an old history', seededOld.cars![CAR]!.stages === 30 && seededOld.cars![CAR]!.gold === 30 && seededOld.cars!['Ljung 1600 S']!.wins === 1 && seededOld.cars!['Bayern 3 Sport']!.champs === 1 && seededOld.counts!.weeks === 5 && seededOld.counts!.podiums === 3, `${seededOld.cars![CAR]!.stages} stages, ${seededOld.counts!.weeks} weeks`);

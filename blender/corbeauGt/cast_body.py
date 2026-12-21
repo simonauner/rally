@@ -1,5 +1,5 @@
 """
-Builds the Corbeau 1.6 GT as cast panels from its high-resolution source (blender/cast.py has the method): a small
+Builds the Corbeau 5 1.6 GTi as cast panels from its high-resolution source (blender/cast.py has the method): a small
 French three-door hatchback from the mid 80s. Every panel of the body, the glass, the bumpers, the grille and the lamps
 are cast from the source along measured seams; the strips, stripes, handles, mouldings, wipers, plates and the
 underside are plain shapes laid on or hung under them, at the end of this file, and the mirrors and the wheel are

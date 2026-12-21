@@ -43,7 +43,7 @@ export const JOINED: Record<string, number> = {
   Vikmanstorp: 2970,
   Vinsätter: 2970,
   'Vinsätter baklänges': 2970,
-  'Corbeau 1.6 GT': 2970,
+  'Corbeau 5 1.6 GTi': 2970,
   'Henry 2.0 4x4 Rally': 2971,
   'Hoshi 2.0 4WD Rally': 2971,
   'Arashi III 2.0 Turbo': 2971,
@@ -71,7 +71,7 @@ const PLACED_CARS = [
 ];
 
 /** Cars renamed after they could be drawn by name, scored under the name they had then so the weeks drawn keep their car. */
-const DRAWN_AS: Record<string, string> = { 'Volpe 2.0 Turbo 16V Rally': 'Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé Rally': 'Brenner 5T Coupé' };
+const DRAWN_AS: Record<string, string> = { 'Volpe 2.0 Turbo 16V Rally': 'Volpe 2.0 Turbo 16V', 'Brenner 5T Coupé Rally': 'Brenner 5T Coupé', 'Corbeau 5 1.6 GTi': 'Corbeau 1.6 GT' };
 
 /** The one whose name scores lowest in the week. Another one in the list changes the draw only by scoring lower still. */
 function draw<T>(list: T[], week: number, name: (x: T) => string): T {

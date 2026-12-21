@@ -429,7 +429,7 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
     // parts make a car with no such voice 4 dB louder.
     free: { loud: 0.9, harmonic: (k) => NAMI_FREE[k] ?? 0, filter: [2000, 20, 20], rasp: [0.024, 0.03, 0.03], gain: [0.1, 0.11, 1.1], intake: [0.052, 0.105, 0] },
   },
-  'Corbeau 1.6 GT': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_ORDERS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20], pulses: { share: 0.35, level: 0.2, scatter: 1.2 } },
+  'Corbeau 5 1.6 GTi': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_ORDERS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20], pulses: { share: 0.35, level: 0.2, scatter: 1.2 } },
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
   // follows the boost, and a whistle almost too faint to hear.
   'Kvarn 240 GL': { ...KVARN_FOUR, pulses: { share: 0.6, level: 0.2, scatter: 1.2 } },

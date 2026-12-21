@@ -285,7 +285,7 @@ export function corbeauGt(): CarParams {
   const cg = 0.48;
   const wheelbase = 2.42;
   return {
-    name: 'Corbeau 1.6 GT',
+    name: 'Corbeau 5 1.6 GTi',
     mass,
     inertia: boxInertia(mass, 3.63, 1.66, 1.36, 0.8),
     cgHeight: cg,
