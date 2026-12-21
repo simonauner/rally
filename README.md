@@ -374,7 +374,8 @@ colours, so its colours follow photographs: doors, wings, bonnet, roof and a boo
 denting separately, painted bumpers, a ribbed grille, the small and the large headlamp in one lens with its clear end, the
 indicators and the clear lamps in the bumper, the black panel between the smoked tail lamps and white multi-spoke rims. The source
 is scaled to the car's real length, and the physics follows its wheelbase, its track and its wheels' size. `brenner5t.blend` is that recipe's output
-and is not edited.
+and is not edited. Behind the rims a slotted and drilled disc (`disc`) spins past a long red caliper (`caliper`) that
+stands still: a works car has its large brakes from the start.
 The Henry 2.0 Turbo 4x4 is cast the same way as the Ljung 1600 S below (`blender/henryTurbo4x4/cast_body.py`): four doors,
 wings, bonnet, boot lid and roof that dent separately, painted bumpers, the lamps cast in the front face and round the
 rear corners, the low wing over the boot lid's rear edge (`wing`) and lattice rims. Its source is the road car: the
