@@ -520,8 +520,8 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   what unlocks it (a class without an owned car goes to the dealer's cars of the class first); the championship's
   page then shows that class's prize money and results, and the car is picked among the owned cars of the class.
   A rally-built car is a works car: it wears its works livery (`livery` in `CARS`), cannot be repainted, and comes
-  with its competition parts fitted for free (`BUILT_IN`: dog box, centre diff, launch control, coilovers, anti-roll
-  bars, light bar, sump guard, competition tyres and strengthened rims, but no engine parts); the adjustable ones are
+  with its competition parts fitted for free (`BUILT_IN`: four-piston calipers, dog box, centre diff, launch control,
+  coilovers, anti-roll bars, light bar, sump guard, competition tyres and strengthened rims, but no engine parts); the adjustable ones are
   set in the garage. The others have their own parts in the garage: class 1 cars and the Kvarn 240 Turbo the first
   set, the rest a second set by drivetrain and engine (`set` in `UPGRADES`: centre diff for four-wheel drive, boost
   and anti-lag for turbo, throttle bodies for naturally aspirated engines, some parts for a single car); fully built,

@@ -125,8 +125,9 @@ export const isWorks = (car: string) => WORKS.has(car);
 /**
  * The competition parts a works car comes with, and the level (setting + 1) each starts on: free, always fitted, and
  * the adjustable ones set in the garage like bought parts. No engine parts, so the works cars keep their power.
+ * The brakes are the catalogue's largest (the user, 2026-12-21: a rally car has the worst from the start).
  */
-const BUILT_IN: Record<string, number> = { dogbox: 1, centerdiff: 3, launch: 1, coilovers: 1, arb2: 1, lightbar2: 1, sumpguard2: 1, gravelslicks: 1, strongrims2: 1 };
+const BUILT_IN: Record<string, number> = { calipers: 1, dogbox: 1, centerdiff: 3, launch: 1, coilovers: 1, arb2: 1, lightbar2: 1, sumpguard2: 1, gravelslicks: 1, strongrims2: 1 };
 const fits = (u: Upgrade, p: CarParams) => (!isWorks(p.name) || u.id in BUILT_IN) && (u.fits?.(p) ?? true);
 
 /** A freer exhaust: `loud` more for the sound, and a new tailpipe if the part is a whole system. */

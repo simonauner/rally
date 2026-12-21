@@ -268,9 +268,10 @@ const CAR = 'Kvarn 240 GL';
   check(
     'works: no paint, and the competition parts come fitted',
     buyPaint(withV, V, gold.color) === 'unknown' && buyUpgrade(withV, V, 'ecu') === 'unknown' && buyUpgrade(withV, V, 'dogbox') === 'maxed' &&
-      vIds.join() === 'dogbox,coilovers,gravelslicks,launch,centerdiff,arb2,lightbar2,sumpguard2,strongrims2' &&
+      vIds.join() === 'dogbox,calipers,coilovers,gravelslicks,launch,centerdiff,arb2,lightbar2,sumpguard2,strongrims2' &&
       UPGRADES.filter((u) => vIds.includes(u.id)).every((u) => u.group !== 'Motor') && vIds.every((id) => levelOf(withV, V, id) > 0) &&
       JSON.stringify(vBuilt.engine) === JSON.stringify({ ...vStock.engine, launchRpm: vStock.engine.launchRpm + 800, clutchLockRpm: vStock.engine.clutchLockRpm + 400 }) &&
+      vBuilt.fitted?.includes('calipers') === true && vBuilt.brake.capacity > vStock.brake.capacity &&
       vBuilt.mass === vStock.mass + 10 && vBuilt.gripScale > vStock.gripScale && vBuilt.gearbox.shiftTime < vStock.gearbox.shiftTime && !!vBuilt.lightBar && vBuilt.protection?.wheels === 0.5 &&
       // The centre diff starts on the car's own split; the other settings are free to pick.
       vBuilt.frontShare === vStock.frontShare && (adjustUpgrade(withV, V, 'centerdiff', 0) as typeof c).garage[V]!.upgrades.centerdiff === 1,
