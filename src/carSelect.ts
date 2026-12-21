@@ -859,8 +859,17 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       .join('')}</table>`;
     return vs.length ? values + blurb : blurb + values;
   };
-  // .more folds away on small screens so the car shows above the panel; .details toggles it (index.html).
-  const bodyHtml = (m: CarModel) => `${opts.plaque?.(m) ?? ''}<div class="more${opts.dealer ? ' dealer-card' : ''}">${specsHtml(m)}</div><span class="details" data-details role="button"></span>`;
+  const dealer = !!opts.dealer;
+  const specifications = t('Specifikationer', 'Specifications');
+  const bodyHtml = (m: CarModel) => {
+    if (dealer) {
+      const [power, , weight, , drive] = dataOf(m).rows;
+      const summary = [power, weight, drive].map((r) => `<tr><th>${r.k}</th><td>${r.full}</td></tr>`).join('');
+      return `<div class="dealer-card"><div class="blurb">${m.blurb[lang]}</div><table class="specs car-specs">${summary}</table></div>`;
+    }
+    // .more folds away on small screens so the car shows above the panel.
+    return `${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}</div><span class="details" data-details role="button"></span>`;
+  };
   /** The page's heading as in a stage's: the picker's title (and its subtitle, e.g. the wallet) small, over the car's name with arrows. */
   const headingHtml = (m: CarModel) => {
     const badge = opts.badge?.(m);
@@ -947,7 +956,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   };
   menu.addEventListener('click', click);
 
-  let pick: 'pick' | 'compare' | 'back';
+  let pick: 'pick' | 'compare' | 'back' | 'specs';
+  let focusSpecs = false;
   for (;;) {
     pick = await showMenu<typeof pick>({
       title: headingHtml(cars[current]!),
@@ -962,12 +972,28 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       // Stacked: ← → are for browsing the cars. Köp, above Tillbaka, is where it opens.
       items: [
         ...(others().length ? [{ label: t('Jämför', 'Compare'), value: 'compare' as const }] : []),
+        ...(dealer ? [{ label: specifications, value: 'specs' as const }] : []),
         { label: pickLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => locked(cars[current]!) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
         backItem('back'),
       ],
-      initial: 'pick',
+      initial: focusSpecs ? 'specs' : 'pick',
       cancel: 'back',
     });
+    focusSpecs = pick === 'specs';
+    if (pick === 'specs') {
+      const m = cars[current]!;
+      await showMenu({
+        title: `<small class="rally">${specifications}</small><span class="car-title">${m.make().name}</span>`,
+        subtitle: opts.detail?.(m),
+        side: true,
+        hero: true,
+        backWithItems: true,
+        body: `<div class="dealer-card">${specsHtml(m)}</div>`,
+        items: [backItem(false)],
+        cancel: false,
+      });
+      continue;
+    }
     if (pick === 'compare') {
       for (;;) {
         // The list changes with the car browsed to and the one pinned, so the last place in it may be past its end.

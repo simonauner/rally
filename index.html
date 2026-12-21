@@ -403,6 +403,17 @@
       #menu.side.hero .panel:not(.aside) > .body:has(.car-specs) { position: absolute; right: max(8px, calc(2 * var(--uvw))); top: calc(anchor(--specs-top bottom) + 18px); bottom: 16px; height: fit-content; align-self: start; margin: 0; position-try-fallbacks: --specs-up; }
       @position-try --specs-up { top: 52px; bottom: 0; max-height: stretch; align-self: end; }
       #menu.side.hero .body .star { position: static; width: 100%; max-width: 260px; margin: 10px auto 0; padding: 0; background: none; animation: none; }
+      #menu.side.hero .dealer-card .star { max-width: 360px; }
+      #menu.side.hero .dealer-card .star text:not(.score) { font-size: var(--fs-s); }
+      #menu.side.hero .panel:not(.aside) > .body:has(.dealer-card) { border-top: 3px solid var(--pick); }
+      @media (min-width: 900px) and (aspect-ratio > 4/3) {
+        #menu.side.hero .panel:has(.dealer-card) { display: grid; grid-template-columns: 1fr calc(33 * var(--uvw)); grid-template-rows: auto auto 1fr auto; align-items: start; }
+        #menu.side.hero .panel:has(.dealer-card) > .hero-info { display: none; }
+        #menu.side.hero .panel:has(.dealer-card) > .items { grid-area: 4 / 2; width: 100%; align-items: stretch; margin: 14px 0 24px; }
+        #menu.side.hero .panel:has(.dealer-card) > .items button { width: 100%; }
+        #menu.side.hero .panel:has(.dealer-card) > .keyhint { grid-area: 4 / 1; align-self: end; }
+        #menu.side.hero .panel:not(.aside) > .body:has(.dealer-card) { grid-area: 1 / 2 / 4; position: static; width: 100%; max-height: 100%; box-sizing: border-box; }
+      }
       #menu.side.hero .hero-info .note { margin-top: 6px; font-size: var(--fs-s); font-weight: 700; line-height: 1.6; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       #menu.side.hero .hero-info .note .prize { display: table; margin-top: 12px; padding: 4px 16px; font-weight: 800; -webkit-text-stroke: 0; text-shadow: none; background: var(--card); transform: var(--skew); }
       #menu.side.hero .hero-info .note .prize > span { display: block; transform: skewX(10deg); }
