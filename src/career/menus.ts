@@ -265,7 +265,7 @@ const poor = (price: number) => t(`Du har inte råd: det kostar ${formatMoney(pr
 
 /** A price, with the ordinary one struck through before it where a sponsor gives a discount. */
 const priceHtml = (q: Quote) => (q.by ? `<s>${formatMoney(q.list)}</s> ${q.price ? formatMoney(q.price) : t("gratis", "free")}` : formatMoney(q.price));
-const percent = (c: Company) => `−${Math.round(c.rate * 100)} %`;
+const percent = (c: Company) => `${c.tier === "main" ? "+" : "−"}${Math.round(c.rate * 100)}${t(" %", "%")}`;
 /** Who gives the discount, after a row's text. */
 const byLine = (q: Quote) => (q.by ? ` · ${q.by.sponsor.name} ${percent(q.by)}` : "");
 
@@ -664,7 +664,7 @@ function logoPlate(sp: Sponsor) {
   return `<img class="logo-plate" src="${src}" alt="${sp.name}">`;
 }
 
-const rateText = (c: Company) => (c.tier === "main" ? `+${Math.round(c.rate * 100)} %` : c.rate === 1 ? t("gratis", "free") : percent(c));
+const rateText = (c: Company) => (c.rate === 1 ? t("gratis", "free") : percent(c));
 /** Money saved, or what is lost where the new deal gives less. */
 const gainHtml = (kr: number) => (kr < 0 ? `<span class="behind">${formatMoney(-kr)} ${t("dyrare", "more")}</span>` : kr ? `<span class="ahead">${formatMoney(kr)}</span>` : formatMoney(0));
 
