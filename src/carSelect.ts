@@ -182,6 +182,8 @@ export interface PickOptions {
   onShow?: (m: CarModel) => void;
 }
 
+type CarState = 'loading' | 'ready' | 'failed';
+
 export interface Showroom {
   /** Puts the car on the turntable, with dents and bent wheels if it is damaged. */
   show(m: CarModel, damage?: CarDamage | null): void;
@@ -191,6 +193,12 @@ export interface Showroom {
   lightBar(on: boolean): void;
   /** While on, a plain side menu (one without `hero`) leaves the camera as the page before it had it, e.g. under a purchase's receipt. */
   hold(on: boolean): void;
+  /** Whether the car last asked for stands there: until then another car is taken away, so it is never seen under this one's name. */
+  state(): CarState;
+  /** Called when `state` changes. */
+  watch(changed: () => void): void;
+  /** Builds the car last asked for again, after it failed. */
+  retry(): void;
   close(): void;
 }
 
@@ -206,6 +214,8 @@ const PICKER_NEAR = 1.05;
 const PICKER_PITCH = 0.12;
 /** The height in a room that the camera takes as the car's middle (m), about where the cars' own is (0.46–0.58). */
 const ROOM_CENTER_Y = 0.5;
+/** How long a car may take before the page says that it is loading (ms). */
+const LOADING_NOTICE = 300;
 /** How long the camera takes from one page's view of the car to the next one's (s). */
 const GLIDE = 0.7;
 const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(-1.0, 0.9, 0.4), fov: 36 };
@@ -432,6 +442,33 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   };
   let wanted: CarModel | null = null;
   let browsing = 0;
+  let state: CarState = 'loading';
+  let changed = () => {};
+  let retry = () => {};
+  /** Another car than the wanted one is mounted, moved out of sight: hidden, its lamps' lights would go too, and every shader be compiled anew. */
+  let away = false;
+  const setAway = (on: boolean) => {
+    away = on;
+    holder.position.y = on ? -1000 : 0;
+  };
+  const status = document.createElement('div');
+  status.id = 'car-status';
+  status.role = 'status';
+  let noticing = 0;
+  const setState = (next: CarState) => {
+    clearTimeout(noticing);
+    status.textContent = '';
+    if (next === 'loading') noticing = window.setTimeout(() => (!car || away) && (status.textContent = t('Laddar bil…', 'Loading car…')), LOADING_NOTICE);
+    if (next === 'failed') {
+      const again = document.createElement('button');
+      again.textContent = t('Försök igen', 'Try again');
+      again.onclick = () => retry();
+      status.append(t('Bilen kunde inte laddas.', 'The car could not be loaded.'), again);
+    }
+    if (next === state) return;
+    state = next;
+    changed();
+  };
   /**
    * Undamaged cars already built, by what they are built from, most recently shown last: building and compiling a car
    * freezes the page for up to a second, putting a built one back takes a frame. A garage model reads its paint, rims
@@ -441,10 +478,23 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   const keyOf = (m: CarModel) => JSON.stringify([m.make(), m.body, m.paint, m.rims, m.sponsors?.(), m.livery?.()]);
   const show = (m: CarModel, damage?: CarDamage | null) => {
     wanted = m;
+    retry = () => show(m, damage);
+    if (car && car.params.name !== m.make().name) {
+      setAway(true);
+      live = 0;
+      lamps();
+    }
+    setState('loading');
     // Building a car takes tens of milliseconds, so cars browsed past quickly are never built and the arrows stay quick.
     // One built already is shown at once.
     clearTimeout(browsing);
-    browsing = window.setTimeout(() => void build(m, damage), car && (damage || !built.has(keyOf(m))) ? 150 : 0);
+    browsing = window.setTimeout(() => {
+      build(m, damage).catch((e: unknown) => {
+        console.error(e);
+        // An earlier build of the same car may have put it there meanwhile.
+        if (wanted === m && state === 'loading') setState('failed');
+      });
+    }, car && (damage || !built.has(keyOf(m))) ? 150 : 0);
   };
   // If you browse on during loading or compiling, only the last car is shown.
   const build = async (m: CarModel, damage?: CarDamage | null) => {
@@ -471,6 +521,8 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       nextMesh.setLamps(LIGHTS[light].headlights, c.lamps, false);
       // Compiled off-screen while the old car keeps turning: compiled at its first frame, the shaders froze the page for up to a second.
       await compile(staged);
+      // The showroom has closed and freed the cars it kept.
+      if (!wanted) return nextMesh.dispose();
       next = { car: c, mesh: nextMesh, stands: on };
       // Kept even if browsed past meanwhile: it is compiled, and the player may come back to it.
       if (key !== null) built.set(key, next);
@@ -504,7 +556,9 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     turntable.position.set(center.x, -0.05, center.z);
     room.group.position.set(center.x, 0, center.z);
     sun.target.position.copy(room.group.position);
+    setAway(false);
     lamps();
+    setState('ready');
   };
   /** The time of day: the stage's if known, else the player's last pick; the player can always pick another. */
   let light: Light = stageLight ?? garageLight;
@@ -513,11 +567,11 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   /** The car's lamps are on in the dark; in daylight only dark (Headlights.off), so picking a light compiles nothing. */
   const lamps = () => {
     const dark = LIGHTS[light].headlights;
-    if (!dark) headlights.off();
+    if (!dark || away) headlights.off();
     glow.strength.value = LIGHTS[light].bloom;
     if (car && mesh) {
       if (bar !== undefined) mesh.fitLightBar(bar);
-      if (dark) headlights.update(car, mesh.lampWarmth);
+      if (dark && !away) headlights.update(car, mesh.lampWarmth);
       mesh.setLamps(dark, car.lamps, false);
     }
   };
@@ -571,7 +625,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   setLight(light);
   // A hall lit by its own tubes has no hour to pick.
   if (room.lit) lights.style.display = 'none';
-  document.body.append(lights);
+  document.body.append(lights, status);
   const repair = (parts: RepairPart[]) => {
     if (!car || !mesh || !mending) return;
     if (parts.includes('lamps')) {
@@ -774,8 +828,15 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       bar = on;
       lamps();
     },
+    state: () => state,
+    watch(f) {
+      changed = f;
+    },
+    retry: () => retry(),
     close() {
       clearTimeout(browsing);
+      clearTimeout(noticing);
+      status.remove();
       wanted = null;
       roomMirror.on.value = 0;
       renderer.setAnimationLoop(null);
@@ -936,8 +997,25 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     const label = pickLabel(m);
     if (!offer) return label;
     if (locked(m)) return `${offer.price}<span class="note">${label}</span>`;
+    if (room.state() === 'failed') return t('Försök igen', 'Try again');
     return `${label} · ${offer.price}<span class="note${offer.short ? ' behind' : ''}">${offer.balance}</span>`;
   };
+  /** The car's own page is up, whose last choice follows the car browsed to. */
+  let browsing = false;
+  const drawPick = () => {
+    const m = cars[current]!;
+    // The last choice; Tillbaka is beside the heading.
+    const btn = browsing ? [...document.querySelectorAll('#menu .items button')].at(-1) : undefined;
+    btn?.classList.toggle('locked', locked(m));
+    if (btn) btn.innerHTML = `<span>${actionLabel(m)}${locked(m) ? LOCK_ICON : ''}</span>`;
+  };
+  /** At the dealer nothing is bought before the car itself is seen; choosing one that failed fetches it again. */
+  const waiting = () => {
+    if (!dealer || room.state() === 'ready') return false;
+    if (room.state() === 'failed') room.retry();
+    return t('Laddar bil…', 'Loading car…');
+  };
+  if (dealer) room.watch(drawPick);
   let shown: CarModel | null = null;
   const show = (m: CarModel) => {
     if (m === shown) return;
@@ -945,11 +1023,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     opts.onShow?.(m);
     room.show(m);
     render();
-    // The Kör button follows the car you browsed to.
-    // The last choice; Tillbaka is beside the heading.
-    const btn = [...document.querySelectorAll('#menu .items button')].at(-1);
-    btn?.classList.toggle('locked', locked(m));
-    if (btn) btn.innerHTML = `<span>${actionLabel(m)}${locked(m) ? LOCK_ICON : ''}</span>`;
+    drawPick();
   };
   show(cars[current]!);
 
@@ -982,7 +1056,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   let pick: 'pick' | 'compare' | 'back' | 'specs';
   let focusSpecs = false;
   for (;;) {
-    pick = await showMenu<typeof pick>({
+    const page: Promise<typeof pick> = showMenu<typeof pick>({
       title: headingHtml(cars[current]!),
       subtitle: extraOf(cars, cars[current]!, opts.detail?.(cars[current]!)),
       side: true,
@@ -994,12 +1068,15 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       items: [
         ...(others().length ? [{ label: t('Jämför', 'Compare'), value: 'compare' as const }] : []),
         ...(dealer ? [{ label: specifications, value: 'specs' as const }] : []),
-        { label: actionLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => locked(cars[current]!) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
+        { label: actionLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => locked(cars[current]!) || waiting() || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
         backItem('back'),
       ],
       initial: focusSpecs ? 'specs' : 'pick',
       cancel: 'back',
     });
+    browsing = true;
+    pick = await page;
+    browsing = false;
     focusSpecs = pick === 'specs';
     if (pick === 'specs') {
       const m = cars[current]!;

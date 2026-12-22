@@ -280,8 +280,8 @@ Dessa uppgifter är självständiga och kan plockas efter huvudkön. Avgränsa d
 Markera först efter godkänd granskning. Lägg ansvarig, status och commit på respektive rad. Föreslagna statusar är ledig, pågår, för granskning, blockerad och klar.
 
 - [ ] HUD-11 · Förstora den runda mätaren på desktop — för granskning (Claude, bas 596873e)
-- [ ] BIL-11 · Synkronisera namn, pris, köp och 3D-modell — ledig
-- [ ] BIL-12 · Gör det tydligt när pengarna inte räcker — ledig
+- [ ] BIL-11 · Synkronisera namn, pris, köp och 3D-modell — för granskning (Claude, bas 596873e)
+- [ ] BIL-12 · Gör det tydligt när pengarna inte räcker — för granskning (Claude, bas 596873e)
 - [ ] BIL-13 · Ge egenskapsstaplarna en referens — ledig
 - [ ] MEN-11 · Låt nyheterna ta mindre plats — ledig
 - [ ] GEO-01 · Välj pilotetapp och kontrollera underlaget — ledig

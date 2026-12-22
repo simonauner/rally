@@ -35,9 +35,9 @@
          their text tokens, and the unit vars below that stand in for vw and vh (a zoomed element's vw is the window's, so it would overflow), are laid out at 1. */
       :root { --ui-zoom: var(--hud-scale, 1); --ui-scale: var(--ui-zoom); --uvw: calc(1vw / var(--ui-zoom)); --uvh: calc(1vh / var(--ui-zoom)); --udvh: calc(1dvh / var(--ui-zoom)); }
       @media (pointer: coarse) { :root { --ui-zoom: 1; } }
-      :is(#menu, #toasts, #gpu-notice, #garage-lights) { zoom: var(--ui-zoom); }
-      :is(#help, #gauges, #damage, #timer, #notes, #party, #leaders, #menu, #toasts, #gpu-notice, #garage-lights) { --ui-scale: 1; }
-      :root, :is(#help, #gauges, #damage, #timer, #notes, #party, #leaders, #menu, #toasts, #gpu-notice, #garage-lights) { --fs-xs: calc(13px * var(--ui-scale)); --fs-s: calc(14px * var(--ui-scale)); --fs-m: calc(17px * var(--ui-scale)); --fs-l: calc(22px * var(--ui-scale)); --fs-xl: calc(30px * var(--ui-scale)); --fs-xxl: calc(40px * var(--ui-scale)); --fs-display: calc(56px * var(--ui-scale)); }
+      :is(#menu, #toasts, #gpu-notice, #garage-lights, #car-status) { zoom: var(--ui-zoom); }
+      :is(#help, #gauges, #damage, #timer, #notes, #party, #leaders, #menu, #toasts, #gpu-notice, #garage-lights, #car-status) { --ui-scale: 1; }
+      :root, :is(#help, #gauges, #damage, #timer, #notes, #party, #leaders, #menu, #toasts, #gpu-notice, #garage-lights, #car-status) { --fs-xs: calc(13px * var(--ui-scale)); --fs-s: calc(14px * var(--ui-scale)); --fs-m: calc(17px * var(--ui-scale)); --fs-l: calc(22px * var(--ui-scale)); --fs-xl: calc(30px * var(--ui-scale)); --fs-xxl: calc(40px * var(--ui-scale)); --fs-display: calc(56px * var(--ui-scale)); }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #cfd8dc; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
       canvas#view { display: block; width: 100vw; height: 100vh; }
       /* Behind the menus, a championship's or class's picture picked at random per page (the script at the end of body),
@@ -179,6 +179,11 @@
       /* The comparison's panels cover the car and reach under the buttons; a stage's card and the tyres before it (tyreMenu.ts) are about the stage, not the room behind them. */
       /* Out of a full-screen page's title, at the top right. Only on those pages, where the car is what is looked at: not over a question or a receipt in the room. */
       body:not(:has(#menu.hero)) #garage-lights, body:has(#menu.pair) #garage-lights, body:has(#menu .stagemap) #garage-lights, body.tyres #garage-lights { display: none; }
+      /* Where the car will stand (carSelect.ts), left of its card, while it loads or when it couldn't be. */
+      #car-status { position: fixed; left: 30%; top: 50%; z-index: 2001; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 14px; padding: 10px 16px; font-size: var(--fs-m); font-weight: 700; color: var(--text); background: var(--card); }
+      #car-status button { padding: 6px 14px; font: inherit; color: var(--on-pick); border: none; background: var(--pick); transform: var(--skew); cursor: pointer; }
+      #car-status:empty, body:not(:has(#menu.hero)) #car-status, body:has(#menu.pair) #car-status { display: none; }
+      @media (max-width: 899px), (max-aspect-ratio: 4/3) { #car-status { left: 50%; top: 35%; } }
       #garage-lights button { padding: 8px 14px; color: var(--text); font: inherit; font-weight: 700; border: none; background: var(--card); transform: var(--skew); cursor: pointer; }
       #garage-lights button[aria-checked='true'] { color: var(--on-pick); background: var(--pick); }
       /* The HUD boxes are empty until the game starts; otherwise empty white boxes show over the menu scene. */
@@ -430,7 +435,12 @@
       #menu.side.hero .body .star { position: static; width: 100%; max-width: 260px; margin: 10px auto 0; padding: 0; background: none; animation: none; }
       /* The star is drawn at 260 of its 360 units there, and its text with it. */
       #menu.side.hero .body .star text:not(.score) { font-size: var(--fs-m); }
-      #menu.side.hero .panel:has(.dealer-card) button.locked.selected { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 2px var(--pick); }
+      /* Locked, or too dear (its note is .behind): where the highlight is, but nothing to press. */
+      #menu.side.hero .panel:has(.dealer-card) button.selected:is(.locked, :has(.behind)) { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 2px var(--pick); }
+      /* Beside the price and what unlocks it, not on a line of its own under them. */
+      #menu.side.hero .panel:has(.dealer-card) button.locked > span { position: relative; }
+      #menu.side.hero .panel:has(.dealer-card) .note + .lock { position: absolute; left: 100%; top: 0.3em; }
+      #menu.side.hero .panel:has(.dealer-card) button.selected .behind { color: #ff7a70; }
       #menu.side.hero .panel:has(.dealer-card) button .note { font-size: var(--fs-s); opacity: 1; }
       #menu.side.hero .dealer-card .star { max-width: 360px; }
       #menu.side.hero .body .dealer-card .star text:not(.score) { font-size: var(--fs-s); }
