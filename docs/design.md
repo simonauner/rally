@@ -58,3 +58,18 @@ with the black outline that carries text on the scene. The letters are our own, 
 
 The start screen and the main menu draw it from the one symbol `#wordmark` in `index.html`; the accessible name is
 "Rallysim". Change the sketch and the symbol together.
+
+## Car windows
+
+No car model has an interior, so its windows are never see-through: behind them is a hollow shell. A car with a `cabin` in
+its shape (`src/render/bodies/`) gets one drawn in the glass instead (`cabinSeen` in `src/render/carMesh.ts`): seats, posts
+and the light through the windows on the other side, with a lighter tint and softer reflections.
+
+| Cars | Windows |
+| --- | --- |
+| Kvarn 240 GL, Kvarn 240 Turbo | Clear, with a cabin |
+| All the others | Dark and mirroring, as before |
+
+To give another car one, measure half the cabin's width at the windows' middle, the middle post and the seat backs on its
+model. The cabin is a box with two front seats and a bench. The two-seated roadster (Nami) and the works cars, with their
+roll cages, would need shapes of their own first.

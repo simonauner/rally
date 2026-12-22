@@ -80,6 +80,12 @@ export interface BodyShape {
   lampWarmth?: number;
   /** The headlamps' glass is clear, without ribs: the reflectors behind it (the model's `lamp` and `chrome`) are drawn as mirrors, in the shape the model gives them. */
   clearLamps?: boolean;
+  /**
+   * The windows are clear glass with a cabin behind them, drawn in the glass (cabinSeen), as no model has one: `x` is half its width
+   * at the windows' middle, `pillar` the middle post (z), `seat` the front seats' backs (z) and `bench` the rear seat's.
+   * Without it the glass is dark and mirrors more.
+   */
+  cabin?: { x: number; pillar: number; seat: number; bench: number };
   /** The model has an underside of its own (engine, shafts, tank, exhaust), so none is built under it in code. */
   modelUnderbody?: boolean;
 }
