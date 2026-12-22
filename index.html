@@ -358,6 +358,9 @@
       #menu.side.hero .hero-row > .aside .body { max-width: none; margin: 0; padding: 0; background: none; backdrop-filter: none; }
       /* Cars compared side by side: cards of one width. */
       #menu.side.hero .panel > .hero-row:has(.car-nav) > :is(.body, .aside) { flex: 1 1 0; max-width: 420px; }
+      /* The padding on the body, as in the first card: its top border then spans the card, and the skewed arrows get no scrollbar. */
+      #menu.side.hero .hero-row > .aside:has(.car-nav) { padding: 0; }
+      #menu.side.hero .hero-row > .aside:has(.car-nav) .body { padding: 14px 18px; }
       @media (max-width: 899px) { #menu.side.hero .hero-row { flex-direction: column; align-items: stretch; } #menu.side.hero .panel > .hero-row > :is(.body, .aside) { flex: none; } #menu.side.hero .hero-row:has(.car-nav) { flex-direction: row; } }
       #menu.side.hero .body .banner { display: none; }
       /* The page fills the screen and its plate scrolls, so the tabs stay at the bottom; wider than a stage card's usual 900 px for the tabs. */
