@@ -829,6 +829,25 @@
       /* A sponsor's logo on its colour, and the card of a deal with it. */
       .logo-plate { display: block; width: 180px; aspect-ratio: 3; object-fit: cover; transform: var(--skew); box-shadow: 0 3px 14px #0008; }
       #menu .hero-info .logo-plate { margin: 2px 0 10px 6px; }
+      /* The sponsors' page: a card for each thing to decide on, with the companies to choose between in it. */
+      #menu.side.hero .items:has(.deal-call) { gap: 12px; min-height: 0; margin-top: 18px; padding: 0 2px 4px; overflow: hidden auto; }
+      #menu.side.hero .shelf-row:has(.deal-call) { flex-direction: column; align-items: stretch; gap: 12px; max-width: 860px; padding: 14px 18px; background: #000b; backdrop-filter: blur(8px); }
+      #menu.side.hero .shelf-row > .shelf:has(.deal-call) { margin: 0; font-size: var(--fs-s); font-weight: 600; letter-spacing: 0; text-transform: none; text-shadow: none; }
+      /* The cards scroll, the words above them keep their room. */
+      #menu.side.hero .panel:has(.deal-call) > .body { flex: none; }
+      #menu.side.hero .panel:has(.deal-call) > .hero-info { display: none; }
+      #menu .deal-call > b { display: block; margin-top: 8px; font: italic 700 var(--fs-l)/1.15 var(--display); }
+      #menu .deal-call > p { margin: 4px 0 0; color: var(--text-secondary); }
+      #menu.side.hero .shelf-row:has(.deal-call) > .tabs { flex: none; align-items: stretch; }
+      #menu .shelf-row:has(.deal-call) button.tab { align-items: center; padding: 8px 14px 8px 10px; backdrop-filter: none; }
+      #menu .shelf-row:has(.deal-call) button.tab:not(.selected) { background: #fff2; }
+      #menu .shelf-row:has(.deal-call) button.tab > span { display: flex; flex-direction: column; gap: 6px; }
+      #menu .shelf-row:has(.deal-call) .logo-plate { width: 120px; transform: none; box-shadow: none; }
+      #menu .shelf-row:has(.deal-call) .sells { max-width: 150px; font-size: var(--fs-xs); font-weight: 600; line-height: 1.25; }
+      #menu .shelf-row:has(.deal-call) button small { font: italic 700 var(--fs-l)/1 var(--display); opacity: 1; white-space: nowrap; }
+      /* The sponsors' tab in the career: a plate for each kind of offer that waits, the deals there are in a quiet one. */
+      #menu .stat .cash.quiet small { color: var(--text); background: #fff3; }
+      #menu .stat .cash b { font-size: var(--fs-m); }
       #menu .deal-head { display: flex; align-items: center; gap: 22px; padding: 4px 6px; }
       #menu .deal-head small { font-size: var(--fs-s); color: var(--text-secondary); }
       #menu .deal-areas { width: 100%; margin-top: 14px; }
