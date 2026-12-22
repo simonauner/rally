@@ -59,6 +59,9 @@ export function flutterAtBoost(base: FlutterProfile, bar: number, blendsTurbo: b
   };
 }
 
+// A free exhaust pops from 3500 rpm on the same lift or shift, over the chirps' own 2-5 kHz: the valve rises to stay above it.
+export const flutterOverExhaust = (rpm: number, loud: number) => 1 + 1.7 * Math.min(1, loud) * Math.min(1, Math.max(0, (rpm - 3000) / 1500));
+
 // Pulse times are relative to the valve opening, independent of frame rate.
 export function flutterPulses(boost: number, shiftOnly: boolean, sound = sora) {
   const count = shiftOnly ? (boost > 0.65 ? 2 : 1) : Math.round(1 + (sound.pulses - 1) * boost);

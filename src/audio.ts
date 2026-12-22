@@ -1,6 +1,6 @@
 import { SUSPENSION_SECONDS, SuspensionDetector, renderSuspension, type SuspensionKind } from './suspensionSound';
 import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
-import { FLUTTER, type FlutterProfile, FlutterRelease, flutterAtBoost, flutterPulses } from './turboFlutter';
+import { FLUTTER, type FlutterProfile, FlutterRelease, flutterAtBoost, flutterOverExhaust, flutterPulses } from './turboFlutter';
 import { forwardShift, renderShift, shiftProfile } from './shiftSound';
 import cheerUrl from './assets/cheer.mp3';
 import { settings } from './settings';
@@ -1006,7 +1006,7 @@ export class Sound {
         const profile = flutterAtBoost(base, params.bar, !!es.bigTurbo);
         const amp = tb.blowoff[0] * profile.level * (params.vents ? 1 : RECIRCULATED) * boost;
         // Leave headroom for the rally valve and the exhaust popping together.
-        this.flutter(profile, Math.min(0.32, amp), boost, pedal >= 0.2, tb.blowoff[1], hz, t);
+        this.flutter(profile, Math.min(0.32, amp) * flutterOverExhaust(rpm, loud), boost, pedal >= 0.2, tb.blowoff[1], hz, t);
       }
       return;
     }

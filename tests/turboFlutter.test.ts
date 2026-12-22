@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { CARS } from '../src/physics/params';
 import { applyUpgrades } from '../src/career/career';
-import { FLUTTER, FlutterRelease, flutterAtBoost, flutterPulses } from '../src/turboFlutter';
+import { FLUTTER, FlutterRelease, flutterAtBoost, flutterOverExhaust, flutterPulses } from '../src/turboFlutter';
 
 const valve = new FlutterRelease();
 const tick = (pedal: number, boost: number, shift = false, als = false) => valve.update(pedal, boost, shift, als);
@@ -63,3 +63,8 @@ for (const name of ['Sora 2.0 Turbo', 'Sora II 2.0 Rally']) {
   assert.equal(flutterAtBoost(base, 1.5, true), base);
   assert.deepEqual([base.pitch, base.spacing, base.pulses, base.air, base.tone, base.level], [1, 1, 6, 0.38, 0.68, 1]);
 }
+
+// Louder only where a free exhaust drowns it.
+assert.equal(flutterOverExhaust(6500, 0), 1);
+assert.equal(flutterOverExhaust(2500, 1), 1);
+assert.ok(flutterOverExhaust(6500, 1) > 2 && flutterOverExhaust(6500, 1) > flutterOverExhaust(3500, 1));
