@@ -9,7 +9,7 @@ import { locale, t } from '../i18n';
 import { CARS, type CarParams, type Sponsor } from '../physics/params';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { FULL_STAGES } from '../physics/stage';
-import { covers, mainSponsor, partners, type Company, type Expense } from './sponsors';
+import { covers, mainSponsor, partners, rateOf, type Company, type Expense } from './sponsors';
 import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, NO_STATS } from './levels';
 
 /**
@@ -1266,7 +1266,7 @@ export const carriesDeals = (career: CareerState, car: string) => !isWorks(car) 
 /** The price of `e` for the car, with the deal that covers it. */
 export function quote(career: CareerState, car: string, e: Expense, list: number): Quote {
   const by = carriesDeals(career, car) ? partners(career).find((c) => covers(c, e)) : undefined;
-  return by ? { list, price: Math.round(list * (1 - by.rate)), by } : { list, price: list };
+  return by ? { list, price: Math.round(list * (1 - rateOf(career, by))), by } : { list, price: list };
 }
 
 /** The decals of the car's sponsors: the companies the driver has deals with, but the main sponsor, whose name is in its livery. */

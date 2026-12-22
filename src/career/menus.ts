@@ -125,8 +125,8 @@ import {
   type Count,
   type RunEvent,
 } from "./achievements";
-import { DEAL_FINISHES, DEAL_WINS, declineOffer, endDeal, finishesLeft, mainOffers, partsGain, places, replacedBy, signDeal, smallOffer, supplierOffers, winCount, withOffer } from "./deals";
-import { companyOf, mainSponsor, partners, type Company } from "./sponsors";
+import { DEAL_FINISHES, DEAL_WINS, declineOffer, endDeal, finishesLeft, mainOffers, partsGain, replacedBy, signDeal, sponsorOffers, winCount, withOffers } from "./deals";
+import { companyOf, mainSponsor, partners, rateOf, type Company } from "./sponsors";
 import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, statsOf } from "./levels";
 import {
   loadCareer,
@@ -265,9 +265,9 @@ const poor = (price: number) => t(`Du har inte råd: det kostar ${formatMoney(pr
 
 /** A price, with the ordinary one struck through before it where a sponsor gives a discount. */
 const priceHtml = (q: Quote) => (q.by ? `<s>${formatMoney(q.list)}</s> ${q.price ? formatMoney(q.price) : t("gratis", "free")}` : formatMoney(q.price));
-const percent = (c: Company) => `${c.tier === "main" ? "+" : "−"}${Math.round(c.rate * 100)}${t(" %", "%")}`;
+const percent = (c: Company, rate = c.rate) => `${c.tier === "main" ? "+" : "−"}${Math.round(rate * 100)}${t(" %", "%")}`;
 /** Who gives the discount, after a row's text. */
-const byLine = (q: Quote) => (q.by ? ` · ${q.by.sponsor.name} ${percent(q.by)}` : "");
+const byLine = (career: CareerState, q: Quote) => (q.by ? ` · ${q.by.sponsor.name} ${percent(q.by, rateOf(career, q.by))}` : "");
 
 /** A garage screen's heading with the car on a line above it, as a stage's rally above its name. */
 const carTitle = (car: string, title: string) => `<small class="rally">${car}</small>${title}`;
@@ -412,20 +412,20 @@ export async function careerMenu(
       markNew(caught.awards);
     }
   } else caught = { career, awards: [] };
-  // A small sponsor whose turn it is calls, and a free place for a bigger one is worth a reminder after each championship.
+  // The offers the wins since the last time have brought; the main sponsors' is worth a reminder after each championship.
   const calls: Notice[] = [];
-  if (sponsorDeals && withOffer(career) !== career && (await caughtUp())) {
-    career = loadCareer().career;
-    // A career with wins from before the deals: one notice for all there is to choose, which also says where the parts' decals went.
-    const fromBefore = !career.sponsors && gained === 0;
-    career = withOffer(career);
-    commit(career);
-    const c = smallOffer(career);
-    if (fromBefore) calls.push({ html: t("Företag betalar nu för att synas på din bil, i stället för dekalerna från delarna. Du har avtal att välja!", "Companies now pay to be seen on your car, in place of the decals from its parts. You have deals to choose!"), sponsors: true });
-    else if (c) calls.push({ html: t(`<b>${c.sponsor.name}</b> vill synas på din bil.`, `<b>${c.sponsor.name}</b> wants its name on your car.`), sponsors: true });
+  if (sponsorDeals && withOffers(career) !== career && (await caughtUp())) {
+    const before = loadCareer().career;
+    career = withOffers(before);
+    // The draws are saved also when no one called.
+    if (career !== before) commit(career);
+    const had = sponsorOffers(before);
+    const fresh = sponsorOffers(career).filter((c) => !had.includes(c));
+    // A career with wins from before the deals: one notice, which also says where the parts' decals went.
+    if (fresh.length && !before.sponsors && gained === 0) calls.push({ html: t("Företag betalar nu för att synas på din bil, i stället för dekalerna från delarna. Du har avtal att välja!", "Companies now pay to be seen on your car, in place of the decals from its parts. You have deals to choose!"), sponsors: true });
+    else for (const list of byKind(before, fresh)) if (list.length) calls.push({ html: callers(before, list), sponsors: true });
   }
   if (sponsorDeals && gained > 0 && mainOffers(career).length) calls.push({ html: t("Du kan välja en huvudsponsor.", "You can choose a main sponsor."), sponsors: true });
-  if (sponsorDeals && gained > 0 && supplierOffers(career).length) calls.push({ html: t("Du kan välja en leverantör.", "You can choose a supplier."), sponsors: true });
   const earned = caught.awards.reduce((sum, a) => sum + a.prize, 0);
   let countFrom = career.money - gained - bonus.bonus - earned;
   // Shown with this menu, where their Visa buttons leave from; those still up when the player moves on come back with it.
@@ -508,7 +508,7 @@ export async function careerMenu(
                     note: t("Avtal som sänker priset på delar och service, mot att namnet syns på dina bilar.", "Deals that cut the price of parts and service, for a name on your cars."),
                     detail: sponsorsDetail(career),
                     image: SPONSORS_IMAGE,
-                    badge: sponsorsWaiting(career).length ? String(sponsorsWaiting(career).length) : undefined,
+                    badge: sponsorDecisions(career) ? String(sponsorDecisions(career)) : undefined,
                     value: "sponsors",
                   },
                 ]
@@ -643,17 +643,36 @@ const ACHIEVEMENTS_IMAGE = CHAMPIONSHIP_IMAGES.israllyt;
 const HISTORY_IMAGE = CHAMPIONSHIP_IMAGES.hostrallyt;
 const SPONSORS_IMAGE = CHAMPIONSHIP_IMAGES.sommarrallyt;
 
+/** The offers of new deals, and those to extend a deal. */
+const byKind = (career: CareerState, offers: Company[]) => {
+  const own = partners(career);
+  return [offers.filter((c) => !own.includes(c)), offers.filter((c) => own.includes(c))] as const;
+};
+
+/** Who wants their name on the car, or to extend their deal: a list of one kind. */
+const callers = (career: CareerState, list: Company[]) =>
+  partners(career).includes(list[0]!)
+    ? list.length === 1
+      ? t(`${list[0]!.sponsor.name} vill utöka samarbetet`, `${list[0]!.sponsor.name} wants to extend your deal`)
+      : t(`${list.length} sponsorer vill utöka samarbetet`, `${list.length} sponsors want to extend your deals`)
+    : list.length === 1
+    ? t(`${list[0]!.sponsor.name} vill synas på din bil`, `${list[0]!.sponsor.name} wants its name on your car`)
+    : t(`${list.length} sponsorer vill synas på din bil`, `${list.length} sponsors want their names on your car`);
+
 /** What waits for the driver's answer: how many offers of each kind, a card each on the sponsors' page. */
 function sponsorsWaiting(career: CareerState): [count: number, what: string][] {
-  const mains = mainOffers(career).length;
-  const suppliers = supplierOffers(career).length;
+  const [fresh, more] = byKind(career, sponsorOffers(career));
+  const n = fresh.length;
   const rows: [number, string][] = [
-    [smallOffer(career) ? 1 : 0, t("erbjudande från en sponsor", "offer from a sponsor")],
-    [mains, t("erbjudanden från huvudsponsorer", "offers from main sponsors")],
-    [suppliers, t("erbjudanden från leverantörer", "offers from suppliers")],
+    [n, n === 1 ? t("erbjudande från en sponsor", "offer from a sponsor") : t("erbjudanden från sponsorer", "offers from sponsors")],
+    [more.length, more.length === 1 ? t("erbjudande om utökat avtal", "offer to extend a deal") : t("erbjudanden om utökade avtal", "offers to extend deals")],
+    [mainOffers(career).length, t("erbjudanden från huvudsponsorer", "offers from main sponsors")],
   ];
-  return rows.filter(([n]) => n);
+  return rows.filter(([count]) => count);
 }
+
+/** How many things there are to decide on: each sponsor, and which main sponsor. */
+const sponsorDecisions = (career: CareerState) => sponsorOffers(career).length + (mainOffers(career).length ? 1 : 0);
 
 /** How many deals the driver has and what waits, on the sponsors' tab. */
 function sponsorsDetail(career: CareerState) {
@@ -681,35 +700,41 @@ function logoPlate(sp: Sponsor) {
   return `<img class="logo-plate" src="${src}" alt="${sp.name}">`;
 }
 
-const rateText = (c: Company) => (c.rate === 1 ? t("gratis", "free") : percent(c));
+const rateText = (c: Company, rate = c.rate) => (rate === 1 ? t("gratis", "free") : percent(c, rate));
+/** The company's discount once its offer is signed, or that of the deal there is. */
+const offeredRate = (career: CareerState, c: Company) => rateOf(signDeal(career, c.sponsor.name) ?? career, c);
 /** Money saved, or what is lost where the new deal gives less. */
 const gainHtml = (kr: number) => (kr < 0 ? `<span class="behind">${formatMoney(-kr)} ${t("dyrare", "more")}</span>` : kr ? `<span class="ahead">${formatMoney(kr)}</span>` : formatMoney(0));
 
 /**
- * A company's card: its logo and discount, what it saves on each car against the deals the driver has today (or, once
- * signed, against having no deal with it), and each area's discount beside that of the small deal it would replace.
+ * A company's card: its logo and discount, what it saves on each car against the deals the driver has today (or, for a
+ * signed deal without an offer to extend it, against having no deal with it), and each area's discount beside that of the smaller deal it would replace.
  */
 function dealCard(career: CareerState, c: Company) {
   const name = c.sponsor.name;
-  const signed = partners(career).includes(c);
+  const extending = partners(career).includes(c) && sponsorOffers(career).includes(c);
+  const signed = partners(career).includes(c) && !extending;
   const before = signed ? { ...career, sponsors: { ...career.sponsors!, deals: career.sponsors!.deals.filter((d) => d.name !== name) } } : career;
   const after = signed ? career : (signDeal(career, name) ?? career);
+  const rate = rateOf(after, c);
+  const now = extending ? rateOf(career, c) : 0;
   const cars = Object.keys(career.garage).filter((car) => carriesDeals(career, car));
   const item = c.service === undefined ? undefined : SERVICE[c.service]!;
-  const service = (car: string) => (item ? Math.round((100_000 / item.interval) * item.price * WORKSHOP_RATE[tierOf(car)] * c.rate) : 0);
+  const service = (car: string) => (item ? Math.round((100_000 / item.interval) * item.price * WORKSHOP_RATE[tierOf(car)] * (rate - now)) : 0);
   const hasParts = !!(c.groups || c.parts);
   const gains = cars.map((car) => ({ car, ...partsGain(before, after, car, c) }));
   const total = gains.reduce((sum, g) => sum + g.saved, 0);
   const rows = gains.map((g) => `<tr><th>${g.car}</th><td>${g.missing ? gainHtml(g.saved) : t("alla monterade", "all fitted")}</td>${item ? `<td>${gainHtml(service(g.car))}</td>` : ""}</tr>`);
   const replaced = signed ? [] : replacedBy(career, c);
   const area = (what: string, was?: Company) =>
-    `<tr><th>${what}</th><td><b>${rateText(c)}</b>${was ? ` <s class="${was.rate > c.rate ? "behind" : ""}">${rateText(was)}</s>` : ""}</td>${replaced.length ? `<td>${was ? logoPlate(was.sponsor) : ""}</td>` : ""}</tr>`;
+    `<tr><th>${what}</th><td><b>${rateText(c, rate)}</b>${was ? ` <s class="${rateOf(career, was) > rate ? "behind" : ""}">${rateText(was, rateOf(career, was))}</s>` : ""}</td>${replaced.length ? `<td>${was ? logoPlate(was.sponsor) : ""}</td>` : ""}</tr>`;
   const left = finishesLeft(career, name);
+  const ongoing = signed || extending;
   const terms =
-    signed && !left
+    ongoing && !left
       ? t("Du kan avsluta avtalet när du vill.", "You can end the deal whenever you like.")
-      : t(`Avtalet kan avslutas efter ${signed ? left : DEAL_FINISHES} fullföljda mästerskap${signed ? " till" : ""}.`, `The deal can be ended after ${signed ? left : DEAL_FINISHES}${signed ? " more" : ""} finished ${signed && left === 1 ? "championship" : "championships"}.`);
-  return `<div class="deal-head">${logoPlate(c.sponsor)}<small>${terms}</small></div><table class="specs deal-areas"><tr class="head"><th>${t("Område", "Area")}</th><td>${t("Rabatt", "Discount")}</td>${replaced.length ? `<td>${t("Ersätter avtal", "Replaces deal")}</td>` : ""}</tr>${area(c.about())}${replaced.map((p) => area(p.about(), p)).join("")}</table>${
+      : t(`Avtalet kan avslutas efter ${ongoing ? left : DEAL_FINISHES} fullföljda mästerskap${ongoing ? " till" : ""}.`, `The deal can be ended after ${ongoing ? left : DEAL_FINISHES}${ongoing ? " more" : ""} finished ${ongoing && left === 1 ? "championship" : "championships"}.`);
+  return `<div class="deal-head">${logoPlate(c.sponsor)}<small>${terms}</small></div><table class="specs deal-areas"><tr class="head"><th>${t("Område", "Area")}</th><td>${t("Rabatt", "Discount")}</td>${replaced.length ? `<td>${t("Ersätter avtal", "Replaces deal")}</td>` : ""}</tr>${area(c.about(), extending ? c : undefined)}${replaced.map((p) => area(p.about(), p)).join("")}</table>${
     hasParts && cars.length
       ? `<div class="section"><h2>${t("Du sparar", "You save")}${total > 0 ? ` <span class="chip">${formatMoney(total)} ${t("på delar", "on parts")}</span>` : ""}</h2><table class="specs"><tr class="head"><th></th><td>${t("delar som saknas", "missing parts")}</td>${item ? `<td>${t("service per 100 km", "service per 100 km")}</td>` : ""}</tr>${rows.join("")}</table></div>`
       : ""
@@ -721,27 +746,22 @@ async function sponsors(showCar: ShowCar) {
   let last: string | undefined;
   for (;;) {
     const { career } = loadCareer();
-    const small = smallOffer(career);
+    const [offers, more] = byKind(career, sponsorOffers(career));
     const wins = winCount(career);
     const next = [
-      [DEAL_WINS.small, t("sponsorer", "sponsors")],
-      [DEAL_WINS.supplier, t("en leverantör", "a supplier")],
-      [DEAL_WINS.second, t("en leverantör till", "a second supplier")],
+      [DEAL_WINS.first, t("den första sponsorn", "the first sponsor")],
       [DEAL_WINS.main, t("en huvudsponsor", "a main sponsor")],
     ].find(([n]) => wins < Number(n));
-    const signed = (tier: Company["tier"]) => partners(career).filter((c) => c.tier === tier).length;
     const lower = (text: string) => text[0]!.toLowerCase() + text.slice(1);
     // Everything to decide on is a card: who asks and for what, over the companies to choose between.
-    const card = (chip: string, title: string, about: string, list: Company[]) =>
+    const card = (chip: string, title: string, about: string, list: Company[], rate = offeredRate) =>
       list.map((c, i) => ({
         heading: i ? undefined : `<div class="deal-call"><span class="chip">${chip}</span><b>${title}</b><p>${about}</p></div>`,
         label: `${logoPlate(c.sponsor)}<span class="sells">${c.about()}</span>`,
-        detail: rateText(c),
+        detail: rateText(c, rate(career, c)),
         value: c.sponsor.name,
       }));
     const mains = mainOffers(career);
-    const suppliers = supplierOffers(career);
-    const free = places(career, "supplier") - signed("supplier");
     const name = await showMenu<string>({
       title: t("Sponsorer", "Sponsors"),
       side: true,
@@ -749,16 +769,26 @@ async function sponsors(showCar: ShowCar) {
       heroImage: SPONSORS_IMAGE,
       body: `<div>${t("Avtalen gäller alla dina bilar utom fabriksbilar i fabrikslivré.", "The deals hold for all your cars but works cars in works livery.")}${next ? ` ${t(`${next[0]} ${next[0] === 1 ? "seger" : "segrar"} öppnar ${next[1]} (${wins}/${next[0]}).`, `${next[0]} ${next[0] === 1 ? "win opens" : "wins open"} ${next[1]} (${wins}/${next[0]}).`)}` : ""}</div>`,
       items: [
-        ...(small
-          ? card(
-              t("Sponsor", "Sponsor"),
-              t(`${small.sponsor.name} vill synas på din bil`, `${small.sponsor.name} wants its name on your car`),
-              small.rate === 1
-                ? t(`Erbjuder ${lower(small.about())} gratis.`, `Offers ${lower(small.about())} for free.`)
-                : t(`Erbjuder ${rateText(small)} på ${lower(small.about())}.`, `Offers ${rateText(small)} on ${lower(small.about())}.`),
-              [small],
-            )
-          : []),
+        ...card(
+          t("Sponsor", "Sponsor"),
+          offers.length ? callers(career, offers) : "",
+          offers.length > 1
+            ? t("Skriv på med dem du vill ha. Nya kan höra av sig när du vinner mästerskap.", "Sign with those you want. New ones may call when you win championships.")
+            : offers[0]?.rate === 1
+              ? t(`Erbjuder ${lower(offers[0].about())} gratis.`, `Offers ${lower(offers[0].about())} for free.`)
+              : offers[0]
+                ? t(`Erbjuder ${rateText(offers[0])} på ${lower(offers[0].about())}.`, `Offers ${rateText(offers[0])} on ${lower(offers[0].about())}.`)
+                : "",
+          offers,
+        ),
+        ...card(
+          t("Utökat avtal", "Extended deal"),
+          more.length ? callers(career, more) : "",
+          more.length === 1
+            ? t(`Erbjuder ${rateText(more[0]!, offeredRate(career, more[0]!))} på ${lower(more[0]!.about())}, i stället för ${rateText(more[0]!, rateOf(career, more[0]!))}.`, `Offers ${rateText(more[0]!, offeredRate(career, more[0]!))} on ${lower(more[0]!.about())}, up from ${rateText(more[0]!, rateOf(career, more[0]!))}.`)
+            : t("De ger större rabatt än i dag.", "They give bigger discounts than today."),
+          more,
+        ),
         ...card(
           t("Huvudsponsor", "Main sponsor"),
           t(`${mains.length} huvudsponsorer vill ha hela bilen, välj en`, `${mains.length} main sponsors want the whole car, choose one`),
@@ -766,18 +796,11 @@ async function sponsors(showCar: ShowCar) {
           mains,
         ),
         ...card(
-          t("Leverantör", "Supplier"),
-          free > 1
-            ? t(`${suppliers.length} leverantörer vill sponsra dig, välj två`, `${suppliers.length} suppliers want to sponsor you, choose two`)
-            : t(`${suppliers.length} leverantörer vill sponsra dig, välj en`, `${suppliers.length} suppliers want to sponsor you, choose one`),
-          t("En leverantör täcker ett helt område och ersätter andra sponsorer där.", "A supplier covers a whole area and replaces the other sponsors in it."),
-          suppliers,
-        ),
-        ...card(
           t("Dina avtal", "Your deals"),
           t(`${partners(career).length} på bilen`, `${partners(career).length} on the car`),
-          `${t("Leverantörer", "Suppliers")} ${signed("supplier")}/${places(career, "supplier")} · ${t("sponsorer", "sponsors")} ${signed("small")}/${places(career, "small")}`,
+          t("Välj ett avtal för att se vad det ger eller avsluta det.", "Choose a deal to see what it gives or to end it."),
           [...partners(career)].sort((a, b) => Number(b.tier === "main") - Number(a.tier === "main")),
+          rateOf,
         ),
         backItem(""),
       ],
@@ -797,15 +820,19 @@ async function company(c: Company) {
   const { career } = loadCareer();
   const name = c.sponsor.name;
   const signed = partners(career).includes(c);
+  const offer = sponsorOffers(career).includes(c);
   const left = finishesLeft(career, name);
   const choice = await showMenu<"sign" | "decline" | "end" | "back">({
-    title: `<small class="rally">${c.tier === "supplier" ? t("Leverantör", "Supplier") : t("Sponsor", "Sponsor")}</small>${name}`,
+    title: `<small class="rally">${t("Sponsor", "Sponsor")}</small>${name}`,
     side: true,
     hero: true,
     heroImage: SPONSORS_IMAGE,
     backWithItems: true,
     body: dealCard(career, c),
     items: [
+      ...(offer && signed ? [{ label: t("Utöka avtalet", "Extend the deal"), value: "sign" as const, confirm: () => t(`Utöka avtalet med ${name}?`, `Extend the deal with ${name}?`) }] : []),
+      ...(offer && !signed ? [{ label: t("Skriv på", "Sign"), value: "sign" as const, confirm: () => t(`Skriva på med ${name}?`, `Sign with ${name}?`) }] : []),
+      ...(offer ? [{ label: t("Tacka nej", "Decline"), value: "decline" as const }] : []),
       ...(signed
         ? [
             {
@@ -815,15 +842,14 @@ async function company(c: Company) {
               confirm: () => t(`Avsluta avtalet med ${name}?`, `End the deal with ${name}?`),
             },
           ]
-        : [{ label: t("Skriv på", "Sign"), value: "sign" as const, confirm: () => t(`Skriva på med ${name}?`, `Sign with ${name}?`) }]),
-      ...(!signed && c.tier === "small" ? [{ label: t("Tacka nej", "Decline"), value: "decline" as const }] : []),
+        : []),
       backItem("back" as const),
     ],
     cancel: "back",
   });
   // Read again: a sync may have brought a newer career while the menu was open.
   const now = loadCareer().career;
-  const after = choice === "sign" ? signDeal(now, name) : choice === "end" ? endDeal(now, name) : choice === "decline" ? declineOffer(now) : null;
+  const after = choice === "sign" ? signDeal(now, name) : choice === "end" ? endDeal(now, name) : choice === "decline" ? declineOffer(now, name) : null;
   if (after) commit(after);
 }
 
@@ -1350,7 +1376,7 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
       items: [
         ...parts.map((u) => ({
           label: tn(u.name),
-          note: u.effect + (levelOf(career, car, u.id) ? "" : byLine(priceOf(u))),
+          note: u.effect + (levelOf(career, car, u.id) ? "" : byLine(career, priceOf(u))),
           detail: levelOf(career, car, u.id)
             ? u.settings
               ? `${t("monterad", "fitted")} · ${u.settings[settingOf(u, levelOf(career, car, u.id))]!.name}`
@@ -2278,7 +2304,7 @@ async function beforeLeg(
         ...broken.map((k) => ({
           label: `${t("Laga", "Repair")} ${PART_NAMES[k]}`,
           detail: priceHtml(quotes[k]),
-          note: byLine(quotes[k]).slice(3) || undefined,
+          note: byLine(loadCareer().career, quotes[k]).slice(3) || undefined,
           value: k,
           denied: () => money < parts[k] && poor(parts[k]),
           confirm: () => t(`Laga ${PART_NAMES[k]} för ${formatMoney(parts[k])}?`, `Repair ${PART_NAMES[k]} for ${formatMoney(parts[k])}?`),

@@ -17,16 +17,19 @@ export interface Company {
   sponsor: Sponsor;
   /** What the discount is on. */
   about: () => string;
-  /** A small one covers a product or a repair, a supplier a whole area; a main sponsor dresses the car and pays money. */
-  tier: 'small' | 'supplier' | 'main';
-  /** The discount, 0–1; for a main sponsor what it adds to a championship's prize money. On parts at most 0.75, or selling the car would pay more for them than they cost. */
+  /** A sponsor covers a product, a repair or a whole area; a main sponsor dresses the car and pays money. */
+  tier: 'sponsor' | 'main';
+  /** The discount, 0–1; for a main sponsor what it adds to a championship's prize money. On parts at most 0.75 with every extension, or selling the car would pay more for them than they cost. */
   rate: number;
+  /** What each extension of the deal adds to the discount; without one it can't be extended. */
+  step?: number;
+  /** Whole areas of parts, which make it one of the bigger sponsors: they call after the smaller ones. */
   groups?: Upgrade['group'][];
   parts?: string[];
   service?: number;
   repair?: RepairPart;
   paint?: true;
-  /** For a small one: the supplier whose area has the same product and takes its place. */
+  /** The bigger sponsor whose area has the same product and takes its place. */
   coveredBy?: string;
   /** A main sponsor's livery and rims, which the cars wear over the driver's own paint and rims. */
   livery?: Livery;
@@ -40,18 +43,18 @@ const TURBOLAGET: Sponsor = { name: 'TURBOLAGET', fg: '#ffffff', bg: '#d0141c' }
 const MAIN_RATE = 0.15;
 
 export const COMPANIES: Company[] = [
-  { sponsor: { name: 'STOPPA', fg: '#ffffff', bg: '#e8202a' }, about: () => t('Bromsar, fjädring och bromsservice', 'Brakes, suspension and brake service'), tier: 'supplier', rate: 0.6, groups: ['Bromsar', 'Fjädring'], service: 1 },
-  { sponsor: { name: 'Kolvex', fg: '#1d5fa8', bg: '#ffffff' }, about: () => t('Motordelar och motorservice', 'Engine parts and engine service'), tier: 'supplier', rate: 0.4, groups: ['Motor'], service: 3 },
-  { sponsor: { name: 'NORDGREPP', fg: '#f2d22e', bg: '#1b1b1b' }, about: () => t('Däck, fälgar och däckbyten', 'Tyres, wheels and tyre changes'), tier: 'supplier', rate: 0.25, groups: ['Däck'], service: 0 },
-  { sponsor: { name: 'VäxelVerket', fg: '#ffffff', bg: '#2f7d4f' }, about: () => t('Drivlina och kopplingsbyten', 'Drivetrain and clutch changes'), tier: 'supplier', rate: 0.5, groups: ['Drivlina'], service: 2 },
-  { sponsor: { name: 'Plåtslagarn', fg: '#f2d22e', bg: '#1b1b1b' }, about: () => t('Karossdelar och karossreparationer', 'Body parts and body repairs'), tier: 'supplier', rate: 0.2, groups: ['Kaross'], repair: 'body' },
-  // The small ones, in the order they make their offers. A free part sells for a quarter of its price with the car: a few hundred kronor.
-  { sponsor: { name: 'Andas Filter', fg: '#ffffff', bg: '#d0141c' }, about: () => t('Sportluftfilter och insug', 'Sports air filter and intake'), tier: 'small', rate: 1, parts: ['airfilter', 'intake'], coveredBy: 'Kolvex' },
-  { sponsor: { name: 'BRUMM', fg: '#ffffff', bg: '#1b1b1b' }, about: () => t('Avgassystem', 'Exhaust systems'), tier: 'small', rate: 0.5, parts: ['exhaust', 'exhaust2'], coveredBy: 'Kolvex' },
-  { sponsor: { name: 'Skivgården', fg: '#f2d22e', bg: '#1b1b1b' }, about: () => t('Bromsskivor och bromsok', 'Brake discs and calipers'), tier: 'small', rate: 0.5, parts: ['drilled', 'bigdiscs', 'calipers'], coveredBy: 'STOPPA' },
-  { sponsor: { name: 'Nattljus', fg: '#f2d22e', bg: '#1b1b1b' }, about: () => t('Extraljus', 'Light bars'), tier: 'small', rate: 0.5, parts: ['lightbar', 'lightbar2'], coveredBy: 'Plåtslagarn' },
-  { sponsor: { name: 'Kulörverket', fg: '#ffffff', bg: '#6a2fa0' }, about: () => t('Omlackering', 'Repainting'), tier: 'small', rate: 0.5, paint: true },
-  { sponsor: { name: 'Lyktglas', fg: '#1b1b1b', bg: '#7fd0e8' }, about: () => t('Reparation av strålkastare', 'Headlight repairs'), tier: 'small', rate: 0.5, repair: 'lamps' },
+  // A free part sells for a quarter of its price with the car: a few hundred kronor.
+  { sponsor: { name: 'Andas Filter', fg: '#ffffff', bg: '#d0141c' }, about: () => t('Sportluftfilter och insug', 'Sports air filter and intake'), tier: 'sponsor', rate: 1, parts: ['airfilter', 'intake'], coveredBy: 'Kolvex' },
+  { sponsor: { name: 'Skivgården', fg: '#f2d22e', bg: '#1b1b1b' }, about: () => t('Bromsskivor och bromsok', 'Brake discs and calipers'), tier: 'sponsor', rate: 0.5, step: 0.1, parts: ['drilled', 'bigdiscs', 'calipers'], coveredBy: 'STOPPA' },
+  { sponsor: { name: 'BRUMM', fg: '#ffffff', bg: '#1b1b1b' }, about: () => t('Avgassystem', 'Exhaust systems'), tier: 'sponsor', rate: 0.5, step: 0.1, parts: ['exhaust', 'exhaust2'], coveredBy: 'Kolvex' },
+  { sponsor: { name: 'NORDGREPP', fg: '#f2d22e', bg: '#1b1b1b' }, about: () => t('Däck, fälgar och däckbyten', 'Tyres, wheels and tyre changes'), tier: 'sponsor', rate: 0.2, step: 0.05, groups: ['Däck'], service: 0 },
+  { sponsor: { name: 'Lyktglas', fg: '#1b1b1b', bg: '#7fd0e8' }, about: () => t('Reparation av strålkastare', 'Headlight repairs'), tier: 'sponsor', rate: 0.3, step: 0.1, repair: 'lamps' },
+  { sponsor: { name: 'STOPPA', fg: '#ffffff', bg: '#e8202a' }, about: () => t('Bromsar, fjädring och bromsservice', 'Brakes, suspension and brake service'), tier: 'sponsor', rate: 0.4, step: 0.1, groups: ['Bromsar', 'Fjädring'], service: 1 },
+  { sponsor: { name: 'Nattljus', fg: '#f2d22e', bg: '#1b1b1b' }, about: () => t('Extraljus', 'Light bars'), tier: 'sponsor', rate: 0.5, step: 0.1, parts: ['lightbar', 'lightbar2'], coveredBy: 'Plåtslagarn' },
+  { sponsor: { name: 'VäxelVerket', fg: '#ffffff', bg: '#2f7d4f' }, about: () => t('Drivlina och kopplingsbyten', 'Drivetrain and clutch changes'), tier: 'sponsor', rate: 0.3, step: 0.1, groups: ['Drivlina'], service: 2 },
+  { sponsor: { name: 'Kulörverket', fg: '#ffffff', bg: '#6a2fa0' }, about: () => t('Omlackering', 'Repainting'), tier: 'sponsor', rate: 0.5, step: 0.1, paint: true },
+  { sponsor: { name: 'Plåtslagarn', fg: '#f2d22e', bg: '#1b1b1b' }, about: () => t('Karossdelar och karossreparationer', 'Body parts and body repairs'), tier: 'sponsor', rate: 0.15, step: 0.05, groups: ['Kaross'], repair: 'body' },
+  { sponsor: { name: 'Kolvex', fg: '#1d5fa8', bg: '#ffffff' }, about: () => t('Motordelar och motorservice', 'Engine parts and engine service'), tier: 'sponsor', rate: 0.3, step: 0.05, groups: ['Motor'], service: 3 },
   {
     sponsor: NORDOLJA, about: () => t('Mörkblått med rött och vitt', 'Navy with red and white'), tier: 'main', rate: MAIN_RATE, rims: 0xf2f2ee,
     // The oil company's navy, with red oil edged in white pouring back from the nose and swelling over the rear wheel.
@@ -130,7 +133,13 @@ export function covers(c: Company, e: Expense): boolean {
   return !!c.paint;
 }
 
-/** The companies the driver has a deal with, suppliers first. One from a newer client is left out. */
-export const partners = (career: CareerState): Company[] => COMPANIES.filter((c) => career.sponsors?.deals.some((d) => d.name === c.sponsor.name));
+/** The companies the driver has a deal with, those with a whole area first, whose decals get the best places. One from a newer client is left out. */
+export const partners = (career: CareerState): Company[] =>
+  COMPANIES.filter((c) => career.sponsors?.deals.some((d) => d.name === c.sponsor.name)).sort((a, b) => Number(!!b.groups) - Number(!!a.groups));
+
+/** How many times a deal can be extended. */
+export const MAX_EXTENDED = 2;
+/** The company's discount for the driver, with the extensions of their deal. */
+export const rateOf = (career: CareerState, c: Company) => c.rate + (career.sponsors?.deals.find((d) => d.name === c.sponsor.name)?.level ?? 0) * (c.step ?? 0);
 
 export const mainSponsor = (career: CareerState) => partners(career).find((c) => c.tier === 'main');

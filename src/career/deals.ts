@@ -5,71 +5,76 @@
 
 import type { CareerState } from '../account/protocol';
 import { carriesDeals, levelOf, quote, upgradesFor } from './career';
-import { COMPANIES, companyOf, covers, mainSponsor, partners, type Company } from './sponsors';
+import { COMPANIES, companyOf, covers, mainSponsor, MAX_EXTENDED, partners, type Company } from './sponsors';
 
-/** The wins that open the small sponsors' places, the first supplier, the second and the main sponsor. */
-export const DEAL_WINS = { small: 1, supplier: 3, second: 8, main: 15 };
-const SMALL_PLACES = 3;
-/** Before the second supplier there are only these to choose between. */
-const FIRST_SUPPLIERS = 3;
-/** Championship finishes between the small sponsors' offers, and before a deal can be ended. */
+/** The wins that bring the first sponsor's offer, and the main sponsors'. */
+export const DEAL_WINS = { first: 1, main: 15 };
+/** How likely a win is to bring an offer while there are sponsors that have never called, and after that. */
+const OFFER_CHANCE = { new: 0.75, again: 0.5 };
+/** After this many wins in a row without an offer, the next one brings one. */
+const MAX_DRY = 2;
+/** Championship finishes before a deal can be ended. */
 export const DEAL_FINISHES = 3;
 
 type Sponsors = NonNullable<CareerState['sponsors']>;
-const NONE: Sponsors = { deals: [], next: 0 };
+const NONE: Sponsors = { deals: [] };
 
 /** The championships won, once per class whatever the difficulty. */
 export const winCount = (career: CareerState) => Object.values(career.wonOn ?? {}).filter((on) => on.length).length;
+/** The wins that are drawn for: each championship in each class and on each difficulty. */
+const drawCount = (career: CareerState) => Object.values(career.wonOn ?? {}).reduce((sum, on) => sum + on.length, 0);
 /** The championships finished, every time counted. */
 export const finishCount = (career: CareerState) => Object.values(career.finished ?? {}).reduce((sum, f) => sum + f.driven, 0);
 
-/** How many deals of the kind the driver's wins allow. */
-export function places(career: CareerState, tier: Company['tier']): number {
-  const wins = winCount(career);
-  if (tier === 'small') return wins >= DEAL_WINS.small ? SMALL_PLACES : 0;
-  if (tier === 'main') return wins >= DEAL_WINS.main ? 1 : 0;
-  return wins >= DEAL_WINS.second ? 2 : wins >= DEAL_WINS.supplier ? 1 : 0;
-}
-const freePlace = (career: CareerState, tier: Company['tier']) => partners(career).filter((c) => c.tier === tier).length < places(career, tier);
-
-/** The suppliers to choose between now; none while their places are taken. */
-export function supplierOffers(career: CareerState): Company[] {
-  if (!freePlace(career, 'supplier')) return [];
-  const all = COMPANIES.filter((c) => c.tier === 'supplier');
-  return (places(career, 'supplier') > 1 ? all : all.slice(0, FIRST_SUPPLIERS)).filter((c) => !partners(career).includes(c));
-}
-
 /** The main sponsors to choose between now; none once there is a deal with one. */
-export const mainOffers = (career: CareerState): Company[] => (freePlace(career, 'main') ? COMPANIES.filter((c) => c.tier === 'main') : []);
+export const mainOffers = (career: CareerState): Company[] => (winCount(career) >= DEAL_WINS.main && !mainSponsor(career) ? COMPANIES.filter((c) => c.tier === 'main') : []);
 
-/** Whether a small sponsor has anything to give: a product no supplier covers, for a car that carries its name. A main sponsor decides the paint. */
+const levelIn = (career: CareerState, c: Company) => career.sponsors?.deals.find((d) => d.name === c.sponsor.name)?.level ?? 0;
+
+/** Whether a sponsor has anything to give, a new deal or an extension of the one there is: a product no bigger one covers, for a car that carries its name. A main sponsor decides the paint. */
 function useful(career: CareerState, c: Company): boolean {
   const own = partners(career);
-  if (own.includes(c) || own.some((s) => s.sponsor.name === c.coveredBy) || (c.paint && mainSponsor(career))) return false;
+  if (own.includes(c) && (!c.step || levelIn(career, c) >= MAX_EXTENDED)) return false;
+  if (own.some((s) => s.sponsor.name === c.coveredBy) || (c.paint && mainSponsor(career))) return false;
   const cars = Object.keys(career.garage).filter((car) => carriesDeals(career, car));
   return c.parts ? cars.some((car) => upgradesFor(car).some((u) => covers(c, { part: u }) && !levelOf(career, car, u.id))) : cars.length > 0;
 }
 
-/** The small sponsor whose offer waits for an answer. */
-export function smallOffer(career: CareerState): Company | undefined {
-  const c = companyOf(career.sponsors?.offer ?? '');
-  return c && freePlace(career, 'small') && useful(career, c) ? c : undefined;
-}
+/** The sponsors whose offers wait for an answer; from one the driver has a deal with, to extend it. */
+export const sponsorOffers = (career: CareerState): Company[] =>
+  (career.sponsors?.offers ?? []).map(companyOf).filter((c): c is Company => !!c && useful(career, c));
 
 /**
- * The career with a small sponsor's offer if one is due; otherwise the same career. The order is fixed, with those
- * declined last, so loading the game again never changes who calls.
+ * The career with the offers its wins since the last time bring; the same career if there is nothing new. Each win is
+ * drawn for once, and waits while no car can carry a name. First the small sponsors call, then the bigger ones, in any
+ * order. After that any of them may be drawn, and one with nothing to give is a win without an offer.
  */
-export function withOffer(career: CareerState): CareerState {
+export function withOffers(career: CareerState, random = Math.random): CareerState {
   const s = career.sponsors ?? NONE;
-  if (smallOffer(career) || !freePlace(career, 'small') || finishCount(career) < s.next) return career;
-  const declined = s.declined ?? [];
-  const last = (c: Company) => declined.lastIndexOf(c.sponsor.name);
-  const offer = COMPANIES.filter((c) => c.tier === 'small' && useful(career, c)).sort((a, b) => last(a) - last(b))[0];
-  return offer ? { ...career, sponsors: { ...s, offer: offer.sponsor.name } } : career;
+  const wins = drawCount(career);
+  if ((s.wins ?? 0) >= wins || !Object.keys(career.garage).some((car) => carriesDeals(career, car))) return career;
+  const offers = sponsorOffers(career);
+  const called = new Set([...(s.called ?? []), ...(s.offers ?? []), ...s.deals.map((d) => d.name)]);
+  const all = COMPANIES.filter((c) => c.tier === 'sponsor');
+  let dry = s.dry ?? 0;
+  for (let win = s.wins ?? 0; win < wins; win++) {
+    const able = all.filter((c) => !offers.includes(c) && useful(career, c));
+    const fresh = able.filter((c) => !called.has(c.sponsor.name));
+    const small = fresh.filter((c) => !c.groups);
+    const sure = win + 1 === DEAL_WINS.first || dry >= MAX_DRY;
+    const drawn = sure || random() < (fresh.length ? OFFER_CHANCE.new : OFFER_CHANCE.again);
+    const pool = small.length ? small : fresh.length ? fresh : sure ? able : all;
+    const c = drawn ? pool[Math.floor(random() * pool.length)] : undefined;
+    if (c && able.includes(c)) {
+      offers.push(c);
+      called.add(c.sponsor.name);
+      dry = 0;
+    } else dry++;
+  }
+  return { ...career, sponsors: { ...s, offers: offers.map((c) => c.sponsor.name), called: [...called], dry, wins } };
 }
 
-/** The small deals that end if the driver signs with the company: those in a supplier's area, or the paint a main sponsor decides. */
+/** The deals that end if the driver signs with the company: smaller ones in its area, or the paint a main sponsor decides. */
 export const replacedBy = (career: CareerState, c: Company) => partners(career).filter((p) => p.coveredBy === c.sponsor.name || (c.tier === 'main' && p.paint));
 
 /**
@@ -82,27 +87,22 @@ export function partsGain(before: CareerState, after: CareerState, car: string, 
   return { missing: parts.length, saved: cost(before) - cost(after) };
 }
 
-/** The career with the deal signed, or null if the company makes no offer now. */
+/** The career with the deal signed, or extended if there is one, or null if the company makes no offer now. */
 export function signDeal(career: CareerState, name: string): CareerState | null {
   const c = companyOf(name);
-  const offers = c?.tier === 'small' ? [smallOffer(career)] : c?.tier === 'main' ? mainOffers(career) : supplierOffers(career);
-  if (!c || !offers.includes(c)) return null;
+  if (!c || ![...sponsorOffers(career), ...mainOffers(career)].includes(c)) return null;
   const s = career.sponsors ?? NONE;
   const gone = replacedBy(career, c).map((p) => p.sponsor.name);
-  const now = finishCount(career);
-  const deals = [...s.deals.filter((d) => !gone.includes(d.name)), { name, since: now }];
-  if (c.tier === 'small') {
-    const { offer: _, ...rest } = s;
-    return { ...career, sponsors: { ...rest, deals, next: now + DEAL_FINISHES } };
-  }
-  return { ...career, sponsors: { ...s, deals, ...(gone.length && { next: Math.max(s.next, now + DEAL_FINISHES) }) } };
+  const deals = partners(career).includes(c)
+    ? s.deals.map((d) => (d.name === name ? { ...d, level: (d.level ?? 0) + 1 } : d))
+    : [...s.deals.filter((d) => !gone.includes(d.name)), { name, since: finishCount(career) }];
+  return { ...career, sponsors: { ...s, deals, ...(s.offers && { offers: s.offers.filter((n) => n !== name) }) } };
 }
 
-/** The career with the waiting offer turned down: the company goes last, and the next one calls after some finishes. */
-export function declineOffer(career: CareerState): CareerState {
-  const { offer, ...rest } = career.sponsors ?? NONE;
-  if (!offer) return career;
-  return { ...career, sponsors: { ...rest, declined: [...(rest.declined ?? []).filter((n) => n !== offer), offer], next: finishCount(career) + DEAL_FINISHES } };
+/** The career with the company's offer turned down. */
+export function declineOffer(career: CareerState, name: string): CareerState {
+  const s = career.sponsors;
+  return s?.offers?.includes(name) ? { ...career, sponsors: { ...s, offers: s.offers.filter((n) => n !== name) } } : career;
 }
 
 /** How many championships are left to finish before the deal can be ended. */
@@ -115,5 +115,5 @@ export function finishesLeft(career: CareerState, name: string): number {
 export function endDeal(career: CareerState, name: string): CareerState | null {
   const s = career.sponsors;
   if (!s?.deals.some((d) => d.name === name) || finishesLeft(career, name)) return null;
-  return { ...career, sponsors: { ...s, deals: s.deals.filter((d) => d.name !== name), next: Math.max(s.next, finishCount(career) + DEAL_FINISHES) } };
+  return { ...career, sponsors: { ...s, deals: s.deals.filter((d) => d.name !== name), ...(s.offers && { offers: s.offers.filter((n) => n !== name) }) } };
 }

@@ -147,10 +147,11 @@ export interface CareerState {
   /** Lifetime counters that are not per car (COUNTS in career/achievements.ts, e.g. weekly challenges taken part in). */
   counts?: Record<string, number>;
   /**
-   * Sponsor deals (career/deals.ts): those signed, each with the championships finished by then; the small sponsor whose
-   * offer waits; how many must be finished before the next one calls; and those turned down, oldest first.
+   * Sponsor deals (career/deals.ts): those signed, each with the championships finished by then and how many times it
+   * is extended; the sponsors whose offers wait; how many wins have been drawn for, how many of the last in a row
+   * brought nothing, and every sponsor that has called.
    */
-  sponsors?: { deals: { name: string; since: number }[]; offer?: string; next: number; declined?: string[] };
+  sponsors?: { deals: { name: string; since: number; level?: number }[]; offers?: string[]; wins?: number; dry?: number; called?: string[] };
 }
 
 /** A car's lifetime stats. Only finished runs count; `m` is the stage's length, not what the car actually drove. */
@@ -206,10 +207,9 @@ function isSponsors(v: unknown): boolean {
     s !== null &&
     Array.isArray(s.deals) &&
     s.deals.length <= 20 &&
-    s.deals.every((d) => typeof d === 'object' && d !== null && str(d.name, false) && count(d.since)) &&
-    str(s.offer) &&
-    count(s.next) &&
-    (s.declined === undefined || (Array.isArray(s.declined) && s.declined.length <= 50 && s.declined.every((n) => str(n, false))))
+    s.deals.every((d) => typeof d === 'object' && d !== null && str(d.name, false) && count(d.since) && (d.level === undefined || (count(d.level) && d.level <= 2))) &&
+    [s.wins, s.dry].every((n) => n === undefined || count(n)) &&
+    [s.offers, s.called].every((list) => list === undefined || (Array.isArray(list) && list.length <= 50 && list.every((n) => str(n, false))))
   );
 }
 /** An achievement's or a counter's id. */

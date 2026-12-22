@@ -14,8 +14,8 @@ import { recordKey } from '../src/account/protocol';
 import { FULL_STAGES } from '../src/physics/stage';
 import { Stage, START_S } from '../src/physics/stage';
 import { stageTargets } from '../src/career/career';
-import { mainOffers, partsGain, declineOffer, DEAL_FINISHES, endDeal, finishCount, finishesLeft, places, signDeal, smallOffer, supplierOffers, winCount, withOffer } from '../src/career/deals';
-import { COMPANIES, mainSponsor, partners } from '../src/career/sponsors';
+import { mainOffers, partsGain, declineOffer, DEAL_FINISHES, endDeal, finishCount, finishesLeft, signDeal, sponsorOffers, winCount, withOffers } from '../src/career/deals';
+import { COMPANIES, mainSponsor, partners, MAX_EXTENDED } from '../src/career/sponsors';
 import { buildProfile, PROFILES } from '../src/devProfiles';
 import { isDriverName, weekEnd, weekOf, type CareerState, type HistoryEntry } from '../src/account/protocol';
 import { ACHIEVEMENTS, addedDamage, catchUp, championshipEvent, drivetrainOf, guideStep, levelPrize, recordChampionship, recordRun, seeded, unlockAll, withCount } from '../src/career/achievements';
@@ -923,56 +923,90 @@ const CAR = 'Kvarn 240 GL';
   const drive = (c: CareerState, n = DEAL_FINISHES) => Array.from({ length: n }).reduce<CareerState>((x) => withFinish(x, CHAMPIONSHIPS[0]!, 4, 900, CAR), c);
 
   const none = winner(0, 5);
-  check('deals: none before the first win', withOffer(none) === none && !supplierOffers(none).length && places(none, 'small') === 0, `${finishCount(none)} finishes`);
+  const always = () => 0;
+  const never = () => 0.99;
+  const waiting = (c: CareerState) => names(sponsorOffers(c));
+  check('deals: none before the first win', withOffers(none, always) === none && !sponsorOffers(none).length, `${finishCount(none)} finishes`);
   check('deals: a win on two difficulties counts once', winCount(withWin(winner(1), CHAMPIONSHIPS[0]!, 1, 'hard')) === 1, 'one win');
-  const first = withOffer(winner(1));
-  check('deals: the first small sponsor calls at the first win', smallOffer(first)?.sponsor.name === 'Andas Filter' && withOffer(first) === first && isCareerState(first), first.sponsors?.offer ?? '');
-  check('deals: 3 wins open one of three suppliers, 8 the second of five', names(supplierOffers(winner(3))) === 'STOPPA, Kolvex, NORDGREPP' && supplierOffers(winner(8)).length === 5 && places(winner(8), 'supplier') === 2, names(supplierOffers(winner(3))));
-  check('deals: only an offer can be signed', !signDeal(winner(1), 'STOPPA') && !signDeal(first, 'BRUMM') && !signDeal(winner(3), 'VäxelVerket') && !signDeal(first, 'Ingen'), 'refused');
+  /** Draws from a list and then again from its start. */
+  const seq = (...xs: number[]) => { let i = 0; return () => xs[i++ % xs.length]!; };
+  const first = withOffers(winner(1), always);
+  check('deals: the first win always brings an offer', waiting(first) === 'Andas Filter' && sponsorOffers(withOffers(winner(1), never)).length === 1 && withOffers(first, always) === first && isCareerState(first), waiting(first));
+  check('deals: a later win brings one by chance', sponsorOffers(withOffers(winner(3), always)).length === 3 && sponsorOffers(withOffers(winner(3), never)).length === 1, '3 or 1 after three wins');
+  check('deals: two wins without one, then a sure one', sponsorOffers(withOffers(winner(4), never)).length === 2 && sponsorOffers(withOffers(winner(6), never)).length === 2 && sponsorOffers(withOffers(winner(7), never)).length === 3, 'wins 1, 4 and 7');
+  const unlucky = withOffers(winner(3), never);
+  check('deals: each win is drawn for once', withOffers(unlucky, always) === unlucky && sponsorOffers(withOffers({ ...winner(4), sponsors: unlucky.sponsors }, always)).length === 2, 'loading again changes nothing');
+  const harder = withWin(winner(1), CHAMPIONSHIPS[0]!, 1, 'hard');
+  check('deals: a new difficulty is drawn for too', sponsorOffers(withOffers({ ...harder, sponsors: first.sponsors }, always)).length === 2, 'but is no new win towards the main sponsor');
+  check('deals: only an offer can be signed', !signDeal(winner(1), 'STOPPA') && !signDeal(first, 'BRUMM') && !signDeal(first, 'Ingen'), 'refused');
 
   const filter = signDeal(first, 'Andas Filter')!;
-  check('deals: the next one calls after three finishes', !smallOffer(withOffer(drive(filter, 2))) && smallOffer(withOffer(drive(filter)))?.sponsor.name === 'BRUMM', 'BRUMM');
-  const declined = withOffer(drive(declineOffer(first)));
-  check('deals: declined goes last', smallOffer(declined)?.sponsor.name === 'BRUMM' && names([smallOffer(['BRUMM', 'Skivgården', 'Nattljus', 'Kulörverket', 'Lyktglas'].reduce((c) => withOffer(drive(declineOffer(c))), declined))!]) === 'Andas Filter', 'all others first');
+  check('deals: signing takes the offer away', names(partners(filter)) === 'Andas Filter' && !sponsorOffers(filter).length && withOffers(filter, always) === filter, 'none waits');
+  const small = COMPANIES.filter((c) => c.tier === 'sponsor' && !c.groups);
+  const orders = [0, 0.5, 0.74].map((x) => sponsorOffers(withOffers(winner(11), seq(x))));
+  check('deals: the small ones call first, in any order', orders.every((o) => o.length === 11 && o.slice(0, small.length).every((c) => small.includes(c))) && names(orders[0]!) !== names(orders[1]!), names(orders[1]!));
+  const declined = declineOffer(first, 'Andas Filter');
+  const next = withOffers({ ...winner(11), sponsors: declined.sponsors }, always);
+  check('deals: one turned down waits until all have called', withOffers(declined, always) === declined && sponsorOffers(next).length === 10 && !waiting(next).includes('Andas Filter'), waiting(next));
+  const again = withOffers({ ...winner(12), sponsors: next.sponsors }, always);
+  check('deals: and may then call again', waiting(again).endsWith('Andas Filter') && isCareerState(again), waiting(again));
+
+  // Every sponsor has called, and there is a deal with STOPPA alone.
+  const order = COMPANIES.filter((c) => c.tier === 'sponsor').map((c) => c.sponsor.name);
+  const settled = (n: number, level?: number, dry = 0): CareerState => ({ ...winner(n), sponsors: { deals: [{ name: 'STOPPA', since: 0, ...(level && { level }) }], called: order, wins: 11, dry } });
+  const at = (name: string) => (order.indexOf(name) + 0.5) / order.length;
+  const more = withOffers(settled(12), seq(0.4, at('STOPPA')));
+  const bigger = signDeal(more, 'STOPPA')!;
+  const discs = UPGRADES.find((u) => u.group === 'Bromsar')!;
+  check('deals: one there is a deal with offers to extend it', waiting(more) === 'STOPPA' && partners(bigger).length === 1 && bigger.sponsors!.deals[0]!.level === 1 && !sponsorOffers(bigger).length && isCareerState(bigger), 'level 1');
+  check('deals: an extension raises the discount', quote(more, CAR, { part: discs }, 1000).price === 600 && quote(bigger, CAR, { part: discs }, 1000).price === 500, '600, then 500 kr of 1 000');
+  check('deals: an extension can be turned down', !sponsorOffers(declineOffer(more, 'STOPPA')).length && names(partners(declineOffer(more, 'STOPPA'))) === 'STOPPA', 'the deal stays');
+  check('deals: even chances once all have called', !sponsorOffers(withOffers(settled(12), seq(0.6, at('STOPPA')))).length, '50 %');
+  const full = withOffers(settled(12, 2), seq(0.4, at('STOPPA')));
+  check('deals: a full deal drawn is a win without an offer', !sponsorOffers(full).length && full.sponsors!.dry === 1, 'one in a row');
+  check('deals: what a signed one covers drawn is one too', !sponsorOffers(withOffers(settled(12), seq(0.4, at('Skivgården')))).length, 'Skivgården under STOPPA');
+  check('deals: the sure offer is from one with something to give', [0, 0.3, 0.6, 0.99].every((x) => sponsorOffers(withOffers(settled(12, 2, 2), seq(x))).length === 1), 'after two in a row');
 
   const free = buyUpgrade({ ...filter, money: 0 }, CAR, 'airfilter');
   check('deals: a free part', typeof free === 'object' && free.money === 0 && levelOf(free, CAR, 'airfilter') === 1 && buyUpgrade({ ...filter, money: 1999 }, CAR, 'exhaust') === 'poor', 'air filter for nothing, the exhaust in full');
-  const three = signDeal(withOffer({ ...winner(3) }), 'Andas Filter')!;
+  const three = signDeal(withOffers(winner(18), always), 'Andas Filter')!;
   const kolvex = signDeal(three, 'Kolvex')!;
-  check('deals: a supplier replaces the small one in its area', names(partners(kolvex)) === 'Kolvex' && quote(kolvex, CAR, { part: UPGRADES.find((u) => u.id === 'airfilter')! }, 800).price === 480, names(partners(kolvex)));
+  check('deals: a bigger one replaces the small one in its area', names(partners(kolvex)) === 'Kolvex' && quote(kolvex, CAR, { part: UPGRADES.find((u) => u.id === 'airfilter')! }, 800).price === 560, names(partners(kolvex)));
   const [af] = COMPANIES.filter((c) => c.sponsor.name === 'Andas Filter');
-  check('deals: what a replaced deal gave is a loss', partsGain(three, kolvex, CAR, af!).saved === -480 && partsGain(three, kolvex, CAR, partners(kolvex)[0]!).saved === partsGain(winner(3), kolvex, CAR, partners(kolvex)[0]!).saved - 800, 'the free air filter costs 480 kr');
-  check('deals: and what it covers makes no offer', !['Andas Filter', 'BRUMM'].includes(smallOffer(withOffer(drive(kolvex)))?.sponsor.name ?? 'BRUMM'), smallOffer(withOffer(drive(kolvex)))?.sponsor.name ?? 'none');
-  check('deals: ended after three finishes', !endDeal(drive(kolvex, 2), 'Kolvex') && finishesLeft(drive(kolvex, 2), 'Kolvex') === 1 && !partners(endDeal(drive(kolvex), 'Kolvex')!).length, 'then free to choose again');
+  check('deals: what a replaced deal gave is a loss', partsGain(three, kolvex, CAR, af!).saved === -560 && partsGain(three, kolvex, CAR, partners(kolvex)[0]!).saved === partsGain(winner(18), kolvex, CAR, partners(kolvex)[0]!).saved - 800, 'the free air filter costs 560 kr');
+  check('deals: and what it covers makes no offer', !/Andas Filter|BRUMM/.test(waiting(kolvex)) && waiting(kolvex).includes('Skivgården'), waiting(kolvex));
+  const ended = endDeal(drive(bigger), 'STOPPA')!;
+  check('deals: a deal ended loses its extensions', !partners(ended).length && withOffers(ended, always) === ended, 'and no offer before the next win');
+  const both = signDeal(signDeal(kolvex, 'STOPPA')!, 'VäxelVerket')!;
+  check('deals: any number that do not overlap', names(partners(both)) === 'STOPPA, VäxelVerket, Kolvex', names(partners(both)));
+  check('deals: ended after three finishes', !endDeal(drive(kolvex, 2), 'Kolvex') && finishesLeft(drive(kolvex, 2), 'Kolvex') === 1 && !partners(endDeal(drive(kolvex), 'Kolvex')!).length, 'after three');
 
-  const stoppa = signDeal(winner(3), 'STOPPA')!;
+  const stoppa: CareerState = { ...winner(3), sponsors: { deals: [{ name: 'STOPPA', since: 0 }] } };
   const pads = buyUpgrade(stoppa, CAR, 'pads');
-  check('deals: a part at a discount', typeof pads === 'object' && pads.money === stoppa.money - 400 && pads.history?.at(-1)?.amount === -400, '400 kr of 1 000');
+  check('deals: a part at a discount', typeof pads === 'object' && pads.money === stoppa.money - 600 && pads.history?.at(-1)?.amount === -600, '600 kr of 1 000');
   // 80 km: two tyre sets (3 600) and brakes (1 200).
   const bill = serviceBill(stoppa, CAR, 80_000, 20_000);
-  check('deals: service', bill.cost === 4800 - 720 && bill.saved[0]?.name === 'STOPPA' && bill.saved[0].amount === 720, `${bill.cost} kr`);
+  check('deals: service', bill.cost === 4800 - 480 && bill.saved[0]?.name === 'STOPPA' && bill.saved[0].amount === 480, `${bill.cost} kr`);
   const capped = serviceBill(stoppa, CAR, 80_000, 2400);
-  check('deals: the discount is felt under the service cap too', capped.cost === 1200 - 180, `${capped.cost} kr of 1 200`);
+  check('deals: the discount is felt under the service cap too', capped.cost === 1200 - 120, `${capped.cost} kr of 1 200`);
   const dented: CarDamage = { body: { front: 1, rear: 0, left: 0, right: 0, roof: 0 }, wheels: [0, 0, 0, 0], powerFactor: 1, lamps: [1, 0] };
-  const lamps: CareerState = { ...winner(8), sponsors: { deals: [{ name: 'Lyktglas', since: 0 }, { name: 'Plåtslagarn', since: 0 }], next: 0 } };
+  const lamps: CareerState = { ...winner(8), sponsors: { deals: [{ name: 'Lyktglas', since: 0 }, { name: 'Plåtslagarn', since: 0 }] } };
   const q = repairQuotes(lamps, dented, CAR);
-  check('deals: repairs, without touching the damage', q.lamps.price === 300 && q.body.price === 1200 && q.engine.price === 0 && partCosts(dented).lamps === 600, `${q.lamps.price} + ${q.body.price} kr`);
-  const painted = buyPaint({ ...lamps, sponsors: { deals: [{ name: 'Kulörverket', since: 0 }], next: 0 } }, CAR, PAINTS[0]!.color);
+  check('deals: repairs, without touching the damage', q.lamps.price === 420 && q.body.price === 1275 && q.engine.price === 0 && partCosts(dented).lamps === 600, `${q.lamps.price} + ${q.body.price} kr`);
+  const painted = buyPaint({ ...lamps, sponsors: { deals: [{ name: 'Kulörverket', since: 0 }] } }, CAR, PAINTS[0]!.color);
   check('deals: paint', typeof painted === 'object' && lamps.money - painted.money === PAINTS[0]!.price / 2, 'half price');
 
   const works = 'Hoshi 2.0 4WD Rally';
   check('deals: none in a works car', serviceBill({ ...stoppa, garage: { [works]: { upgrades: {} } } }, works, 80_000, 1e6).saved.length === 0 && !dealDecals(stoppa, works).length && names(dealDecals(stoppa, CAR).map((sponsor) => ({ sponsor }))) === 'STOPPA', 'full price, no decals');
-  check('deals: no car of its own, no small sponsor', !smallOffer(withOffer({ ...winner(1), garage: { [works]: { upgrades: {} } } })), 'works car only');
+  const worksOnly: CareerState = { ...winner(1), garage: { [works]: { upgrades: {} } } };
+  check('deals: no car of its own, no offer, and the win is kept for one', withOffers(worksOnly, always) === worksOnly, 'works car only');
 
   // The main sponsor: its livery on every car, a works car only when chosen, and a share of the prize money.
-  const fifteen: CareerState = { ...winner(18), garage: { [CAR]: { upgrades: {}, paint: PAINTS[0]!.color }, [works]: { upgrades: {} } }, sponsors: { deals: [{ name: 'STOPPA', since: 0 }, { name: 'Kulörverket', since: 0 }], next: 0 } };
+  const fifteen: CareerState = { ...winner(18), garage: { [CAR]: { upgrades: {}, paint: PAINTS[0]!.color }, [works]: { upgrades: {} } }, sponsors: { deals: [{ name: 'STOPPA', since: 0 }, { name: 'Kulörverket', since: 0 }] } };
   check('main sponsor: opens at 15 wins', !mainOffers(winner(14)).length && !signDeal(winner(14), 'Nordolja') && names(mainOffers(winner(15))) === 'Nordolja, NORDVOLT, TURBOLAGET', names(mainOffers(winner(15))));
   const oil = signDeal(fifteen, 'Nordolja')!;
   check('main sponsor: one at a time, and it ends the paint deal', names(partners(oil)) === 'STOPPA, Nordolja' && !mainOffers(oil).length && !signDeal(oil, 'NORDVOLT') && mainSponsor(oil)?.sponsor.name === 'Nordolja' && isCareerState(oil), names(partners(oil)));
-  let calls = oil;
-  const called: string[] = [];
-  for (let i = 0; i < 8; i++) (calls = declineOffer(withOffer(drive(calls)))), called.push(calls.sponsors!.declined?.at(-1) ?? '');
-  check('main sponsor: no paint deal is offered meanwhile', called.length === 8 && called.includes('BRUMM') && !called.includes('Kulörverket'), [...new Set(called)].join(', '));
+  check('main sponsor: no paint deal is offered meanwhile', waiting(withOffers(oil, always)).includes('Kolvex') && !waiting(withOffers(oil, always)).includes('Kulörverket'), waiting(withOffers(oil, always)));
   check('main sponsor: 15 % on the prize money, and none without a deal', mainBonus(oil, CAR, 10_000) === 1500 && mainBonus(fifteen, CAR, 10_000) === 0 && mainBonus(oil, works, 10_000) === 0, '1 500 kr of 10 000');
   check('main sponsor: no discount and no small decal of its own', quote(oil, CAR, { repair: 'engine' }, 1000).price === 1000 && names(dealDecals(oil, CAR).map((sponsor) => ({ sponsor }))) === 'STOPPA', 'STOPPA only');
   const dressed = dressWorks(oil, works, true)!;
@@ -983,9 +1017,10 @@ const CAR = 'Kvarn 240 GL';
   check('main sponsor: a broken livery choice is refused', !isCareerState({ ...oil, garage: { [works]: { upgrades: {}, sponsorLivery: 1 } } }), 'not a boolean');
 
   // A discount above 75 % would pay more for the part with the car than it cost.
-  check('deals: no profit in buying parts to sell', COMPANIES.every((c) => c.rate <= 0.75 || c.tier === 'small'), 'at most 75 %');
+  check('deals: no profit in buying parts to sell', COMPANIES.every((c) => c.rate + MAX_EXTENDED * (c.step ?? 0) <= 0.75 || c.sponsor.name === 'Andas Filter'), 'at most 75 % when fully extended');
   const bad = (sponsors: unknown) => !isCareerState({ ...winner(1), sponsors });
-  check('deals: broken saves are refused', bad({ deals: 1, next: 0 }) && bad({ deals: [{ name: '<b>', since: 0 }], next: 0 }) && bad({ deals: [], next: -1 }) && bad({ deals: [], next: 0, offer: 5 }) && bad(null) && !bad({ deals: [{ name: 'From a newer client', since: 2 }], next: 4 }), 'names, counts');
+  check('deals: broken saves are refused', bad({ deals: 1 }) && bad({ deals: [{ name: '<b>', since: 0 }] }) && bad({ deals: [], wins: -1 }) && bad({ deals: [], dry: -1 }) && bad({ deals: [{ name: 'STOPPA', since: 0, level: 3 }] }) && bad({ deals: [], called: ['<b>'] }) && bad({ deals: [], offers: 5 }) && bad({ deals: [], offers: ['<b>'] }) && bad(null) && !bad({ deals: [{ name: 'From a newer client', since: 2 }], wins: 4 }), 'names, counts');
+  check('deals: a save from the first test version counts its wins again', sponsorOffers(withOffers({ ...winner(4), sponsors: { deals: [], offer: 'Skivgården', next: 3 } as CareerState['sponsors'] }, always)).length === 4, 'four offers');
 }
 
 // The dev server's ready-made careers are valid and are what they say.
@@ -994,7 +1029,7 @@ const CAR = 'Kvarn 240 GL';
     const c = buildProfile(p);
     const wins = (p.wins ?? []).reduce((sum, w) => sum + w.count, 0);
     const open = (p.wins ?? []).every((w) => tierUnlocked(c, tierOf(w.car)));
-    const signed = partners(c).length === (p.deals?.length ?? 0) && partners(c).filter((x) => x.tier === 'supplier').length <= places(c, 'supplier');
+    const signed = partners(c).length === (p.deals?.length ?? 0);
     check(`profile ${p.id}`, isCareerState(JSON.parse(JSON.stringify(c))) && winCount(c) === wins && c.money === p.money && open && signed && !catchUp(c).awards.length && JSON.stringify(c).length < 100_000, `${wins} wins, ${Object.keys(c.garage).length} cars, ${partners(c).length} deals`);
   }
 }

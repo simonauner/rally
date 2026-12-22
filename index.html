@@ -839,6 +839,7 @@
       #menu .deal-call > b { display: block; margin-top: 8px; font: italic 700 var(--fs-l)/1.15 var(--display); }
       #menu .deal-call > p { margin: 4px 0 0; color: var(--text-secondary); }
       #menu.side.hero .shelf-row:has(.deal-call) > .tabs { flex: none; align-items: stretch; }
+      @media (min-width: 600px) { #menu.side.hero .shelf-row:has(.deal-call) > .tabs { flex-wrap: wrap; mask-image: none; } }
       #menu .shelf-row:has(.deal-call) button.tab { align-items: center; padding: 8px 14px 8px 10px; backdrop-filter: none; }
       #menu .shelf-row:has(.deal-call) button.tab:not(.selected) { background: #fff2; }
       #menu .shelf-row:has(.deal-call) button.tab > span { display: flex; flex-direction: column; gap: 6px; }

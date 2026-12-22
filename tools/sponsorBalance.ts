@@ -6,24 +6,21 @@
  */
 import assert from 'node:assert';
 import type { CareerState } from '../src/account/protocol';
-import { buyCar, isWorks, levelOf, newCareer, SERVICE, serviceBill, settleService, tierOf, TIERS, upgradesFor, WORKSHOP_RATE } from '../src/career/career';
+import { buyCar, buyUpgrade, dressWorks, isWorks, levelOf, mainBonus, newCareer, quote, serviceBill, settleService, tierOf, TIERS, upgradesFor, WORKSHOP_RATE } from '../src/career/career';
 import {
-  carUnlocked, championshipKm, championshipPrize, CHAMPIONSHIPS, championshipUnlocked, DIFFICULTIES, hasWon, tierWins, withFinish, withWin,
+  carUnlocked, championshipKm, championshipPrize, CHAMPIONSHIPS, championshipUnlocked, DIFFICULTIES, hasWon, withFinish, withWin,
   type Difficulty, type RepairPart,
 } from '../src/career/championship';
-import { DEAL_FINISHES, DEAL_WINS } from '../src/career/deals';
-import { COMPANIES } from '../src/career/sponsors';
+import { declineOffer, mainOffers, signDeal, sponsorOffers, withOffers } from '../src/career/deals';
+import { COMPANIES, partners } from '../src/career/sponsors';
 
-const SUPPLIERS = Object.fromEntries(COMPANIES.filter((c) => c.tier === 'supplier').map((c) => [c.sponsor.name, { ...c, groups: c.groups ?? [] }]));
-/** In the order they make their offers. Kulörverket is left out, as nobody here buys paint. */
-const SMALL = Object.fromEntries(COMPANIES.filter((c) => c.tier === 'small' && !c.paint).map((c) => [c.sponsor.name, { ...c, parts: c.parts ?? [] }]));
-const MAIN_RATE = COMPANIES.find((c) => c.tier === 'main')!.rate;
-
-/** Which deals a player takes as they open. */
+const SPONSORS = COMPANIES.filter((c) => c.tier === 'sponsor').map((c) => c.sponsor.name);
+/** Which deals a player takes. Every offer is signed as it comes, also one that replaces a better discount or extends a deal. */
 interface Plan {
-  small?: boolean;
-  /** The first at 3 wins, the second at 8. */
-  suppliers?: string[];
+  /** The offers the game draws for the wins; 'first' leaves out those that extend a deal. */
+  offers?: 'all' | 'first';
+  /** Only this sponsor, from the start. */
+  only?: string;
   main?: boolean;
 }
 
@@ -48,62 +45,47 @@ interface Run {
 }
 
 /** `offset` is where in their placings the player starts, `repairScale` a factor on REPAIRS. */
-function play(player: (typeof PLAYERS)[string], plan: Plan, offset: number, repairScale: number): Run {
+function play(player: (typeof PLAYERS)[string], plan: Plan, offset: number, repairScale: number, seed: number): Run {
   let career = buyCar(newCareer(), CARS[0]!) as CareerState;
+  if (plan.only) career = { ...career, sponsors: { deals: [{ name: plan.only, since: 0 }] } };
   const bought = [0];
   const gain: Run['gain'] = {};
   let tier = tierOf(CARS[0]!);
-  let small: string[] = [];
-  let suppliers: string[] = [];
-  let nextOffer = 0;
-
+  let state = seed;
+  // mulberry32: the same draws every time the script runs.
+  const random = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let x = Math.imul(state ^ (state >>> 15), 1 | state);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
   const book = (sponsor: string, kr: number) => {
     if (kr) (gain[sponsor] ??= [0, 0, 0, 0])[tier - 1]! += kr;
-  };
-  const supplierFor = (fits: (s: (typeof SUPPLIERS)[string]) => boolean) => suppliers.find((n) => fits(SUPPLIERS[n]!));
-  const smallFor = (fits: (s: (typeof SMALL)[string]) => boolean) => small.find((n) => fits(SMALL[n]!));
-  /** What the deals take off `price`: a supplier's discount, or else a small sponsor's. */
-  const off = (price: number, big?: string, little?: string): [sponsor: string, kr: number] =>
-    big ? [big, price * SUPPLIERS[big]!.rate] : little ? [little, price * SMALL[little]!.rate] : ['', 0];
-  const priced = (price: number, big?: string, little?: string) => {
-    const [sponsor, kr] = off(price, big, little);
-    book(sponsor, kr);
-    return price - kr;
   };
 
   for (let n = 0; bought.length < CARS.length; n++) {
     assert(n < 500, 'the next car is never affordable');
     const car = CARS[bought.length - 1]!;
     tier = tierOf(car);
-    const wins = TIERS.reduce((sum, k) => sum + tierWins(career, k), 0);
-
-    // Deals that have opened. A works car's livery hides them all until the main sponsor's can replace it.
-    if (wins >= DEAL_WINS.supplier && plan.suppliers) suppliers = plan.suppliers.slice(0, wins >= DEAL_WINS.second ? 2 : 1);
-    // A small deal is kept while it has something left to give this car, then ended to free its place.
-    const useful = (s: string) =>
-      !suppliers.includes(SMALL[s]!.coveredBy ?? '') && (!!SMALL[s]!.repair || upgradesFor(car).some((u) => SMALL[s]!.parts.includes(u.id) && !levelOf(career, car, u.id)));
-    small = small.filter(useful);
-    if (plan.small && wins >= DEAL_WINS.small && small.length < 3 && n >= nextOffer) {
-      const offer = Object.keys(SMALL).find((s) => !small.includes(s) && useful(s));
-      if (offer) {
-        small.push(offer);
-        nextOffer = n + DEAL_FINISHES;
+    if (plan.offers) {
+      career = withOffers(career, random);
+      for (const o of sponsorOffers(career)) {
+        if (plan.offers === 'first' && partners(career).includes(o)) career = declineOffer(career, o.sponsor.name);
+        else career = signDeal(career, o.sponsor.name) ?? career;
       }
     }
-    const main = !!plan.main && wins >= DEAL_WINS.main;
-    const share = main ? MAIN_RATE : 0;
-    const shown = !isWorks(car) || main;
+    if (plan.main && mainOffers(career)[0]) career = signDeal(career, mainOffers(career)[0]!.sponsor.name)!;
+    career = dressWorks(career, car, true) ?? career;
 
     // Parts.
     if (!isWorks(car)) {
       const missing = upgradesFor(car).filter((u) => !levelOf(career, car, u.id)).sort((a, b) => a.price - b.price);
       for (const u of missing.slice(0, PARTS_EACH)) {
-        const [sponsor, kr] = off(u.price, supplierFor((s) => s.groups.includes(u.group)), smallFor((s) => s.parts.includes(u.id)));
-        const price = Math.round(u.price - kr);
-        if (career.money < price) break;
-        book(sponsor, kr);
-        const owned = career.garage[car]!;
-        career = { ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...owned, upgrades: { ...owned.upgrades, [u.id]: 1 } } } };
+        const q = quote(career, car, { part: u }, u.price);
+        const after = buyUpgrade(career, car, u.id);
+        if (typeof after !== 'object') break;
+        if (q.by) book(q.by.sponsor.name, q.list - q.price);
+        career = after;
       }
     }
 
@@ -116,23 +98,15 @@ function play(player: (typeof PLAYERS)[string], plan: Plan, offset: number, repa
 
     let repairs = 0;
     for (const part of Object.keys(REPAIRS) as RepairPart[]) {
-      const cost = REPAIRS[part] * repairScale * WORKSHOP_RATE[tier] * (def.legs.length - 1);
-      repairs += shown ? priced(cost, supplierFor((s) => s.repair === part), smallFor((s) => s.repair === part)) : cost;
+      const q = quote(career, car, { repair: part }, REPAIRS[part] * repairScale * WORKSHOP_RATE[tier] * (def.legs.length - 1));
+      if (q.by) book(q.by.sponsor.name, q.list - q.price);
+      repairs += q.price;
     }
-
-    // Each item's share of the capped bill is discounted.
     const bill = serviceBill(career, car, championshipKm(def) * 1000, prize);
-    const full = bill.items.reduce((sum, i) => sum + i.cost, 0);
-    let service = 0;
-    for (const item of bill.items) {
-      const cost = (item.cost / full) * bill.cost;
-      const index = SERVICE.findIndex((s) => s.name === item.name);
-      service += shown ? priced(cost, supplierFor((s) => s.service === index)) : cost;
-    }
-
-    const paid = shown ? Math.round(prize * share) : 0;
+    for (const x of bill.saved) book(x.name, x.amount);
+    const paid = mainBonus(career, car, prize);
     book('Main', paid);
-    career = settleService(withFinish(career, def, place, 600, car), car, { ...bill, cost: Math.round(service) });
+    career = settleService(withFinish(career, def, place, 600, car), car, bill);
     if (place === 1) career = withWin(career, def, tier, difficulty);
     // Someone who can't pay drives on damaged, so the money never goes below nothing.
     career = { ...career, money: Math.max(0, career.money + prize + paid - Math.round(repairs)) };
@@ -149,19 +123,19 @@ function play(player: (typeof PLAYERS)[string], plan: Plan, offset: number, repa
   return { bought, gain };
 }
 
-const names = Object.keys(SUPPLIERS);
 const plans: [string, Plan][] = [
   ['No deals', {}],
-  ['Small only', { small: true }],
-  ...names.map((s): [string, Plan] => [`${s} only`, { suppliers: [s] }]),
+  ['Sponsors, none extended', { offers: 'first' }],
+  ['Sponsors', { offers: 'all' }],
   ['Main only', { main: true }],
-  ['All, STOPPA + VäxelVerket', { small: true, suppliers: ['STOPPA', 'VäxelVerket'], main: true }],
-  ['All, NORDGREPP + Kolvex', { small: true, suppliers: ['NORDGREPP', 'Kolvex'], main: true }],
+  ['Sponsors and main', { offers: 'all', main: true }],
 ];
+/** Draws of which wins bring offers, to average over. */
+const SEEDS = 10;
 
 /** The averages over every start in the placings, which otherwise fall in or out of step with the dearest championships. */
 function average(player: (typeof PLAYERS)[string], plan: Plan, repairScale = 1): Run {
-  const runs = player.places.map((_, offset) => play(player, plan, offset, repairScale));
+  const runs = player.places.flatMap((_, offset) => Array.from({ length: plan.offers ? SEEDS : 1 }, (_, seed) => play(player, plan, offset, repairScale, seed)));
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
   const sponsors = [...new Set(runs.flatMap((r) => Object.keys(r.gain)))];
   return {
@@ -183,8 +157,38 @@ for (const [who, player] of Object.entries(PLAYERS)) {
   }
 }
 
+// When the offers come over the first wins, each signed: all in a car with every part left to buy.
+{
+  const runs = 2000;
+  const at = [4, 8, 15, 30, 45, 60];
+  const count = at.map(() => 0);
+  const met: number[] = [];
+  const last: number[] = [];
+  for (let r = 0; r < runs; r++) {
+    let career = buyCar(newCareer(), CARS[0]!) as CareerState;
+    let offers = 0;
+    let final = 0;
+    let extended = 0;
+    const keys = TIERS.flatMap((k) => DIFFICULTIES.flatMap((d) => CHAMPIONSHIPS.map((c) => [c, k, d] as const)));
+    for (let w = 1; w <= keys.length; w++) {
+      career = withOffers(withWin(career, ...keys[w - 1]!));
+      for (const o of sponsorOffers(career)) {
+        if (partners(career).includes(o)) extended ||= w;
+        career = signDeal(career, o.sponsor.name) ?? career;
+        offers++;
+        final = w;
+      }
+      if (at.includes(w)) count[at.indexOf(w)]! += offers;
+    }
+    met.push(extended);
+    last.push(final);
+  }
+  const median = (xs: number[]) => xs.sort((a, b) => a - b)[xs.length >> 1];
+  console.log(`\nOffers after ${at.join('/')} wins: ${count.map((n) => (n / runs).toFixed(1)).join('/')}; the first extension at win ${median(met)}, the last offer at win ${median(last)} (medians)`);
+}
+
 for (const scale of [1, 0.4]) {
-  console.log(`\nWhat each supplier alone saves in class 1, 2 and 3 (kr), repairs × ${scale}`);
+  console.log(`\nWhat each sponsor alone saves in class 1, 2 and 3 (kr), repairs × ${scale}`);
   row('', Object.keys(PLAYERS));
-  for (const s of names) row(s, Object.values(PLAYERS).map((p) => (average(p, { suppliers: [s] }, scale).gain[s] ?? []).slice(0, 3).map((kr) => Math.round(kr / 100) / 10 + 'k').join(' / ')));
+  for (const s of SPONSORS) row(s, Object.values(PLAYERS).map((p) => (average(p, { only: s }, scale).gain[s] ?? []).slice(0, 3).map((kr) => Math.round(kr / 100) / 10 + 'k').join(' / ')));
 }
