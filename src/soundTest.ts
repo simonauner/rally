@@ -1,6 +1,7 @@
 // Dev-only page (sound.html): rev the engine, shift and lift as in the game, tune the turbo and cam-change sound live,
 // and hear the car roll, slide and spin its wheels on gravel and asphalt.
 import { ENGINE_SOUND, Sound, type TurboSound } from './audio';
+import { SoundComparison, passSeconds } from './soundComparison';
 import type { Car } from './physics/car';
 import { SOUND_VIEWS, type SoundView } from './soundView';
 import { Drivetrain, spoolBoost } from './physics/drivetrain';
@@ -185,6 +186,7 @@ gas.onpointerup = gas.onpointerleave = () => setGas(false);
 $('up').onclick = () => car.drivetrain.shiftUp();
 $('down').onclick = () => car.drivetrain.shiftDown();
 addEventListener('keydown', (e) => {
+  if (comparison) return;
   if (/^Digit[1-4]$/.test(e.code) && !e.metaKey && !e.ctrlKey && !e.altKey) selectBox(Number(e.code.slice(-1)) - 1);
   else if (e.code === 'Space') setGas(true);
   else if (e.code === 'ArrowUp') car.drivetrain.shiftUp();
@@ -260,12 +262,48 @@ function updateGauges() {
   $('gauges').textContent = `${Math.round(d.rpm)} rpm   växel ${d.gear}   ${box} ${ms} ms${boost}   ${throttle && d.shiftTimer <= 0 ? 'GAS' : ''}`;
 }
 
+let comparison: SoundComparison | undefined;
+const compare = $('compare');
+function applyPass() {
+  sound.resetDrivingSounds();
+  if (comparison) sound.setView(comparison.view, 1, 0);
+}
+function stopComparison() {
+  comparison = undefined;
+  sound.resetDrivingSounds();
+  viewSelect.dispatchEvent(new Event('change'));
+  updateMix();
+  $('manual').hidden = false;
+  compare.textContent = 'Starta jämförelse';
+  $('pass').textContent = '';
+}
+compare.onclick = () => {
+  if (comparison) return stopComparison();
+  setGas(false);
+  comparison = new SoundComparison();
+  $('manual').hidden = true;
+  compare.textContent = 'Avbryt';
+  sound.stonesEnabled = sound.suspensionEnabled = true;
+  sound.muteAsphalt(false);
+  sound.muteBackground(false);
+  applyPass();
+};
+
 // A rough rev model: the engine climbs more slowly in higher gears and drops by the ratio step on a shift.
 let last = performance.now();
 let lastGear = 1;
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (comparison) {
+    const run = comparison;
+    if (run.advance(dt, (c, step) => sound.stepRoad(c, step), applyPass)) {
+      sound.update(run.car, run.throttle);
+      $('pass').textContent = `${run.view} · ${run.seconds.toFixed(1)} / ${passSeconds} s · ${Math.round(run.car.speed * 3.6)} km/h`;
+    } else stopComparison();
+    requestAnimationFrame(frame);
+    return;
+  }
   const d = car.drivetrain;
   const { idleRpm, limiterRpm } = d.engine;
   const ratios = d.gearbox.ratios;

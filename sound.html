@@ -17,6 +17,13 @@
   <body>
     <h1>Ljudtest</h1>
     <p>Håll <b>mellanslag</b> eller knappen för gas. <b>Pil upp/ned</b> eller knapparna växlar. Klicka först så att ljudet startar.</p>
+    <fieldset>
+      <legend>Jämför kamerorna · Botten</legend>
+      <p>Sora 2.0 Turbo på grus. Samma tio sekunder i förarvy och sedan bakifrån nära. Lyssna på motor, växling och stenslag när gasen släpps.</p>
+      <button id="compare">Starta jämförelse</button>
+      <span id="pass"></span>
+    </fieldset>
+    <div id="manual">
     <label>Bil <select id="car"></select><span></span></label>
     <label>Kamera <select id="view"></select><span></span></label>
     <label>Bara vänster hjulpar på väg <input id="leftOnly" type="checkbox"></label>
@@ -63,6 +70,7 @@
     <div id="sliders"></div>
     <pre id="out"></pre>
     <pre id="all"></pre>
+    </div>
     <script type="module" src="/src/soundTest.ts"></script>
   </body>
 </html>
