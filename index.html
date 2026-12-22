@@ -696,7 +696,22 @@
         #menu.side.hero .panel > .hero-row:has(.car-nav) > :is(.body, .aside) { flex: none; max-width: none; }
         #menu.side.hero h1 .car-title { max-width: none; }
         #menu.side.hero .panel:has(.car-title) > .title-row { margin-top: 32px; } /* Clear of the garage's light picker. */
+        /* The whole width for the cards, and a heading that leaves room for the way back beside it. */
+        #menu.side.hero .panel > .body, #menu.side.hero .hero-info:has(.body), #menu.side.hero .hero-info .note .body { max-width: none; }
+        #menu.side.hero .title-row:not(:has(.car-title)) { gap: 10px; }
+        #menu.side.hero .title-row:not(:has(.car-title)) > h1 { min-width: 0; font-size: min(var(--fs-xxl), calc(7 * var(--uvw))); }
+        #menu.side.hero .title-row:not(:has(.car-title)) > button { padding-inline: 12px; font-size: var(--fs-s); }
       }
+      /* A phone lying down: what is highlighted to the left and the choices to the right, or the choices lie under the screen's edge. */
+      @media (max-height: 480px) and (min-aspect-ratio: 4/3) {
+        #menu.side.hero .panel:has(> .subheading) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto 1fr; gap: 0 20px; }
+        #menu.side.hero .panel:has(> .subheading) > * { grid-column: 1 / -1; min-width: 0; }
+        #menu.side.hero .panel > .hero-info:has(~ .subheading) { grid-area: 3 / 1 / 5 / 2; max-width: none; }
+        #menu.side.hero .panel > .subheading { grid-area: 3 / 2; margin-top: 22px; }
+        #menu.side.hero .panel > .subheading ~ .items { grid-area: 4 / 2; margin-top: 0; padding-top: 10px; align-self: start; }
+      }
+      /* Lower still, as with the text twice as large: the car's three choices closer, so the last is whole. */
+      @media (max-height: 380px) { #menu.side.hero .panel:has(.car-title) > .items button { min-height: 0; padding-block: 5px; } }
       #menu .car-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: var(--fs-l); }
       #menu .car-nav b { flex: 1; text-align: center; font: italic 700 var(--fs-xl)/1.1 var(--display); letter-spacing: 0.01em; }
       #menu .car-nav small { font-size: var(--fs-xs); opacity: 0.6; }
