@@ -606,7 +606,7 @@ export class Sound {
     this.init();
   };
 
-  constructor() {
+  constructor(private monitor?: (ctx: AudioContext, output: AudioNode) => void) {
     addEventListener('keydown', this.start, true);
     addEventListener('pointerdown', this.start);
   }
@@ -650,7 +650,7 @@ export class Sound {
     this.asphalt = new AsphaltSound(ctx, this.view('road', this.rest));
     this.master.gain.value = this.muted ? 0 : 0.5 * this.volume;
     this.panner = ctx.createStereoPanner();
-    this.master.connect(this.panner).connect(outputCeiling(ctx, ctx.destination));
+    this.master.connect(this.panner).connect(outputCeiling(ctx, ctx.destination, this.monitor));
 
     // Looped white noise, shared by engine rasp, rolling, slip and crash sounds.
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);

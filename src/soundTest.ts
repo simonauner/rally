@@ -1,6 +1,8 @@
 // Dev-only page (sound.html): rev the engine, shift and lift as in the game, tune the turbo and cam-change sound live,
 // and hear the car roll, slide and spin its wheels on gravel and asphalt.
 import { ENGINE_SOUND, Sound, type TurboSound } from './audio';
+import { SoundMeter } from './soundMeter';
+import { codriverVoices, previewVoice } from './codriver';
 import { SoundComparison, passSeconds } from './soundComparison';
 import type { Car } from './physics/car';
 import { SOUND_VIEWS, type SoundView } from './soundView';
@@ -13,7 +15,8 @@ import { shiftProfiles } from './shiftSound';
 import { settings } from './settings';
 
 settings.sound = true;
-const sound = new Sound();
+const meter = new SoundMeter();
+const sound = new Sound((ctx, output) => meter.connect(ctx, output));
 const $ = (id: string) => document.getElementById(id)!;
 const viewSelect = $('view') as HTMLSelectElement;
 viewSelect.innerHTML = Object.keys(SOUND_VIEWS).map((v) => `<option>${v}</option>`).join('');
@@ -264,12 +267,39 @@ function updateGauges() {
 
 let comparison: SoundComparison | undefined;
 const compare = $('compare');
+const stress = $('stress');
+let dense = false;
+let previous = 0;
+function report(view: string) {
+  const row = document.createElement('p');
+  row.textContent = view + ' · ' + meter.report();
+  $('results').append(row);
+}
+function denseMix(seconds: number) {
+  sound.crowd(seconds < 9 ? 1 : 0);
+  if (previous < 3 && seconds >= 3) {
+    const voices = codriverVoices();
+    const voice = voices.find(v => v.voiceURI === settings.codriver) ?? voices[0];
+    $('voiceStatus').textContent = voice ? 'Kartläsare · ' + voice.name : 'Ingen lämplig röst hittades';
+    if (voice) previewVoice(voice);
+  }
+  if (previous < 5 && seconds >= 5) sound.playSuspension('stop', 0.9);
+  if (previous < 8 && seconds >= 8) sound.playSuspension('landing', 1);
+  previous = seconds;
+}
 function applyPass() {
+  previous = 0;
+  meter.reset();
   sound.resetDrivingSounds();
   if (comparison) sound.setView(comparison.view, 1, 0);
 }
 function stopComparison() {
   comparison = undefined;
+  stress.hidden = false;
+  if (dense) {
+    sound.crowd(0);
+    if (previous >= 3 && 'speechSynthesis' in window) speechSynthesis.cancel();
+  }
   sound.resetDrivingSounds();
   viewSelect.dispatchEvent(new Event('change'));
   updateMix();
@@ -277,8 +307,15 @@ function stopComparison() {
   compare.textContent = 'Starta jämförelse';
   $('pass').textContent = '';
 }
-compare.onclick = () => {
+stress.onclick = () => startComparison(true);
+compare.onclick = () => startComparison(false);
+function startComparison(stressTest: boolean) {
   if (comparison) return stopComparison();
+  dense = stressTest;
+  if (dense) codriverVoices(); // Start loading browser voices before the first call.
+  stress.hidden = true;
+  $('results').replaceChildren();
+  $('voiceStatus').textContent = '';
   setGas(false);
   comparison = new SoundComparison();
   $('manual').hidden = true;
@@ -287,20 +324,31 @@ compare.onclick = () => {
   sound.muteAsphalt(false);
   sound.muteBackground(false);
   applyPass();
-};
+  last = performance.now();
+}
 
 // A rough rev model: the engine climbs more slowly in higher gears and drops by the ratio step on a shift.
 let last = performance.now();
 let lastGear = 1;
 function frame(now: number) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const ms = Math.max(0, now - last);
+  const dt = Math.min(0.05, ms / 1000);
   last = now;
   if (comparison) {
     const run = comparison;
-    if (run.advance(dt, (c, step) => sound.stepRoad(c, step), applyPass)) {
+    const view = run.view;
+    if (run.seconds > 0) meter.read(ms);
+    if (run.advance(dt, (c, step) => sound.stepRoad(c, step), () => {
+      report(view);
+      applyPass();
+    })) {
+      if (dense) denseMix(run.seconds);
       sound.update(run.car, run.throttle);
       $('pass').textContent = `${run.view} · ${run.seconds.toFixed(1)} / ${passSeconds} s · ${Math.round(run.car.speed * 3.6)} km/h`;
-    } else stopComparison();
+    } else {
+      report(view);
+      stopComparison();
+    }
     requestAnimationFrame(frame);
     return;
   }

@@ -10,7 +10,7 @@ export function ceiling(x: number) {
 }
 
 /** A crash, an exhaust pop and full throttle add up to well over full scale. No delay and no memory, unlike a compressor. */
-export function outputCeiling(ctx: AudioContext, output: AudioNode): AudioNode {
+export function outputCeiling(ctx: AudioContext, output: AudioNode, monitor?: (ctx: AudioContext, output: AudioNode) => void): AudioNode {
   const into = ctx.createGain();
   // A wave shaper takes -1 to 1.
   into.gain.value = 1 / CEILING_IN;
@@ -18,6 +18,7 @@ export function outputCeiling(ctx: AudioContext, output: AudioNode): AudioNode {
   // Odd, so that silence is a point of its own and stays silent.
   shaper.curve = Float32Array.from({ length: 16385 }, (_, i) => ceiling((i / 8192 - 1) * CEILING_IN));
   into.connect(shaper).connect(output);
+  monitor?.(ctx, shaper);
   return into;
 }
 
