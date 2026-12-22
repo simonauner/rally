@@ -1,6 +1,7 @@
 # Sponsor deals in the career
 
-A plan, not built yet. The rates are balanced in a simulated career (`npm run balance`, `tools/sponsorBalance.ts`) and
+Suppliers and small sponsors are built but only offered on the dev server (`sponsorDeals` in `src/dev.ts`); the main
+sponsor is still a plan. The rates are balanced in a simulated career (`npm run balance`, `tools/sponsorBalance.ts`) and
 still to be playtested.
 
 ## The idea
@@ -131,7 +132,7 @@ the same main sponsor. The driver's own paint and rims stay saved under the spon
 ## Order of work
 
 1. **Balance.** Done: see below. The script's repair costs and placings are guesses; check them against real careers.
-2. **Suppliers and small sponsors.** Offers, signing, prices and saving. Decals use today's rows, the biggest deal in the most
+2. **Suppliers and small sponsors.** Built, dev server only (`src/career/sponsors.ts`, `deals.ts`). Offers, signing, prices and saving. Decals use today's rows, the biggest deal in the most
    visible one. Part decals go in the same release, so a career with a win always has an offer to fill the bare car.
 3. **Main sponsor with decal and colour deals,** the money, and the preview. The start number has the front doors, so large
    decals need a place of their own, checked in pictures on every body.

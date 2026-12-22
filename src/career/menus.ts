@@ -2,7 +2,7 @@
 
 import type { CareerState, HistoryEntry } from "../account/protocol";
 import { caughtUp, syncNow } from "../account/sync";
-import { devUnlock } from "../dev";
+import { devUnlock, sponsorDeals } from "../dev";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
 import { applause, backItem, coins, LOCK_ICON, fitMaps, moveClick, setHeroImage, showMenu, stepArrow, type MenuOptions } from "../menu";
@@ -10,7 +10,8 @@ import { showToast } from "../toast";
 import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES, carImage, classImage, stageBackdrop } from "../images";
 import { flyMap } from "../mapFlight";
-import { CARS, type CarModel } from "../physics/params";
+import { CARS, type CarModel, type Sponsor } from "../physics/params";
+import { drawLogo } from "../render/logos";
 import { stageByName, type StageDef } from "../physics/stage";
 import { factTile, pickStage, showStagePage, stagePreviewHtml, warmStage, warmWhenIdle, stageTitle, unlockedStageCount } from "../stageMenu";
 import { stageBoardMenu } from "../boardMenu";
@@ -19,7 +20,10 @@ import type { TyreType } from "../physics/surfaces";
 import { forcedWeather, pickSetting, pickTyre } from "../tyreMenu";
 import {
   applyUpgrades,
+  dealDecals,
+  quote,
   sponsorsOf,
+  type Quote,
   buyCar,
   salePrice,
   sellCar,
@@ -89,6 +93,7 @@ import {
   partCosts,
   repairCost,
   repairPart,
+  repairQuotes,
   type RepairPart,
   type CarDamage,
   type ChampionshipDef,
@@ -116,6 +121,8 @@ import {
   type Count,
   type RunEvent,
 } from "./achievements";
+import { DEAL_FINISHES, DEAL_WINS, declineOffer, endDeal, finishesLeft, partsGain, places, replacedBy, signDeal, smallOffer, supplierOffers, winCount, withOffer } from "./deals";
+import { companyOf, partners, type Company } from "./sponsors";
 import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, statsOf } from "./levels";
 import {
   loadCareer,
@@ -218,7 +225,12 @@ export function ownedModels(career: CareerState): CarModel[] {
     make: () =>
       applyUpgrades(m.make(), loadCareer().career.garage[nameOf(m)]!.upgrades),
     // A works car's livery carries its sponsor; its parts add no decals.
-    sponsors: () => (isWorks(nameOf(m)) ? [] : sponsorsOf(loadCareer().career.garage[nameOf(m)]!.upgrades)),
+    // With sponsor deals, the name of a part's maker is no longer on the car for free.
+    sponsors: () => {
+      const { career } = loadCareer();
+      if (sponsorDeals) return dealDecals(career, nameOf(m));
+      return isWorks(nameOf(m)) ? [] : sponsorsOf(career.garage[nameOf(m)]!.upgrades);
+    },
     // Read when the car is built, like the upgrades, so a new paint shows up immediately.
     get paint() {
       return loadCareer().career.garage[nameOf(m)]?.paint ?? m.paint;
@@ -239,6 +251,12 @@ type ShowCar = (model: CarModel, damage: CarDamage | null, stage?: StageDef) => 
 
 /** The denied text shown in the row when the money doesn't reach. */
 const poor = (price: number) => t(`Du har inte råd: det kostar ${formatMoney(price)}.`, `You can't afford it: it costs ${formatMoney(price)}.`);
+
+/** A price, with the ordinary one struck through before it where a sponsor gives a discount. */
+const priceHtml = (q: Quote) => (q.by ? `<s>${formatMoney(q.list)}</s> ${q.price ? formatMoney(q.price) : t("gratis", "free")}` : formatMoney(q.price));
+const percent = (c: Company) => `−${Math.round(c.rate * 100)} %`;
+/** Who gives the discount, after a row's text. */
+const byLine = (q: Quote) => (q.by ? ` · ${q.by.sponsor.name} ${percent(q.by)}` : "");
 
 /** A garage screen's heading with the car on a line above it, as a stage's rally above its name. */
 const carTitle = (car: string, title: string) => `<small class="rally">${car}</small>${title}`;
@@ -319,7 +337,7 @@ export async function confirmAbort(ask: (choices: { subtitle: string; items: Men
 
 /**
  * A notice in the career menu (HTML). Its Visa button leads to the championship in its class, to the first of the cars
- * at the dealer, to a car in the garage or to the achievements.
+ * at the dealer, to a car in the garage, to the achievements or to the sponsors.
  */
 interface Notice {
   html: string;
@@ -327,6 +345,7 @@ interface Notice {
   cars?: string[];
   garage?: string;
   achievements?: true;
+  sponsors?: true;
 }
 
 /** Two to ten as the first word of a sentence; digits beyond that. */
@@ -382,10 +401,19 @@ export async function careerMenu(
       markNew(caught.awards);
     }
   } else caught = { career, awards: [] };
+  // A small sponsor whose turn it is calls, and a supplier's free place is worth a reminder after each championship.
+  const calls: Notice[] = [];
+  if (sponsorDeals && withOffer(career) !== career && (await caughtUp())) {
+    career = withOffer(loadCareer().career);
+    commit(career);
+    const c = smallOffer(career);
+    if (c) calls.push({ html: t(`<b>${c.sponsor.name}</b> vill synas på din bil.`, `<b>${c.sponsor.name}</b> wants its name on your car.`), sponsors: true });
+  }
+  if (sponsorDeals && gained > 0 && supplierOffers(career).length) calls.push({ html: t("Du kan välja en leverantör.", "You can choose a supplier."), sponsors: true });
   const earned = caught.awards.reduce((sum, a) => sum + a.prize, 0);
   let countFrom = career.money - gained - bonus.bonus - earned;
   // Shown with this menu, where their Visa buttons leave from; those still up when the player moves on come back with it.
-  let notices = [...noticesOf(takeUnlocks(), gained), ...awardNotices(caught.awards)];
+  let notices = [...noticesOf(takeUnlocks(), gained), ...awardNotices(caught.awards), ...calls];
   // Back from a page, the tab it was opened from.
   let last: string | undefined;
   // Straight from the main menu to the championship in progress; Back from it is this menu.
@@ -403,7 +431,7 @@ export async function careerMenu(
     // Visa on a notice closes the menu with the notice's place in the list.
     let leave!: (notice: string) => void;
     const left = new Promise<string>((r) => (leave = r));
-    const toasts = notices.map((n, i) => showToast(n.html, n.champ || n.cars || n.garage !== undefined || n.achievements ? { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) } : undefined));
+    const toasts = notices.map((n, i) => showToast(n.html, n.champ || n.cars || n.garage !== undefined || n.achievements || n.sponsors ? { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) } : undefined));
     const owned = Object.keys(career.garage).map(tierOf);
     const carTier = owned.length ? (Math.max(...owned) as Tier) : 1;
     const champsWon = CHAMPIONSHIPS.filter((ch) => wonTiers(career, ch).length).length;
@@ -457,6 +485,17 @@ export async function careerMenu(
               value: "garage",
             },
             dealerItem,
+            ...(sponsorDeals
+              ? [
+                  {
+                    label: t("Sponsorer", "Sponsors"),
+                    note: t("Avtal som sänker priset på delar och service, mot att namnet syns på dina bilar.", "Deals that cut the price of parts and service, for a name on your cars."),
+                    detail: sponsorsDetail(career),
+                    image: SPONSORS_IMAGE,
+                    value: "sponsors",
+                  },
+                ]
+              : []),
             {
               label: t("Klasser", "Classes"),
               note: t(`Vinn ${TIER_WINS} mästerskap i en klass för att låsa upp nästa.`, `Win ${TIER_WINS} championships in a class to unlock the next.`),
@@ -563,6 +602,7 @@ export async function careerMenu(
     }
     if (c === "history") await history(career);
     if (c === "achievements" || via?.achievements) await achievements();
+    if (c === "sponsors" || via?.sponsors) await sponsors();
     if (via?.garage) await garage(pick, via.garage);
     if (c === "ladder") await ladder(pick);
     if (c === "garage") await garage(pick);
@@ -583,6 +623,140 @@ const singleStageAbout = () => t("Prispengar efter tid, och bilen lagas gratis e
 /** The career tabs' pictures that their pages keep behind them. */
 const ACHIEVEMENTS_IMAGE = CHAMPIONSHIP_IMAGES.israllyt;
 const HISTORY_IMAGE = CHAMPIONSHIP_IMAGES.hostrallyt;
+const SPONSORS_IMAGE = CHAMPIONSHIP_IMAGES.sommarrallyt;
+
+/** How many deals the driver has and what waits, on the sponsors' tab. */
+function sponsorsDetail(career: CareerState) {
+  if (!winCount(career)) return t("efter första segern", "after your first win");
+  const n = partners(career).length;
+  const waiting = supplierOffers(career).length ? t("välj leverantör", "choose a supplier") : smallOffer(career) ? t("nytt erbjudande", "new offer") : "";
+  return `${n} ${t("avtal", n === 1 ? "deal" : "deals")}${waiting && ` · <span class="ahead">${waiting}</span>`}`;
+}
+
+const plates = new Map<string, string>();
+/** The company's logo on its colour, as on a sponsor board. */
+function logoPlate(sp: Sponsor) {
+  let src = plates.get(sp.name);
+  if (!src) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 480;
+    canvas.height = 160;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = sp.bg ?? "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    drawLogo(ctx, sp, canvas.width * 0.84, canvas.height * 0.62);
+    plates.set(sp.name, (src = canvas.toDataURL()));
+  }
+  return `<img class="logo-plate" src="${src}" alt="${sp.name}">`;
+}
+
+const rateText = (c: Company) => (c.rate === 1 ? t("gratis", "free") : percent(c));
+/** Money saved, or what is lost where the new deal gives less. */
+const gainHtml = (kr: number) => (kr < 0 ? `<span class="behind">${formatMoney(-kr)} ${t("dyrare", "more")}</span>` : kr ? `<span class="ahead">${formatMoney(kr)}</span>` : formatMoney(0));
+
+/**
+ * A company's card: its logo and discount, what it saves on each car against the deals the driver has today (or, once
+ * signed, against having no deal with it), and each area's discount beside that of the small deal it would replace.
+ */
+function dealCard(career: CareerState, c: Company) {
+  const name = c.sponsor.name;
+  const signed = partners(career).includes(c);
+  const before = signed ? { ...career, sponsors: { ...career.sponsors!, deals: career.sponsors!.deals.filter((d) => d.name !== name) } } : career;
+  const after = signed ? career : (signDeal(career, name) ?? career);
+  const cars = Object.keys(career.garage).filter((car) => !isWorks(car));
+  const item = c.service === undefined ? undefined : SERVICE[c.service]!;
+  const service = (car: string) => (item ? Math.round((100_000 / item.interval) * item.price * WORKSHOP_RATE[tierOf(car)] * c.rate) : 0);
+  const hasParts = !!(c.groups || c.parts);
+  const gains = cars.map((car) => ({ car, ...partsGain(before, after, car, c) }));
+  const total = gains.reduce((sum, g) => sum + g.saved, 0);
+  const rows = gains.map((g) => `<tr><th>${g.car}</th><td>${g.missing ? gainHtml(g.saved) : t("alla monterade", "all fitted")}</td>${item ? `<td>${gainHtml(service(g.car))}</td>` : ""}</tr>`);
+  const replaced = signed ? [] : replacedBy(career, c);
+  const area = (what: string, was?: Company) =>
+    `<tr><th>${what}</th><td><b>${rateText(c)}</b>${was ? ` <s class="${was.rate > c.rate ? "behind" : ""}">${rateText(was)}</s>` : ""}</td>${replaced.length ? `<td>${was ? logoPlate(was.sponsor) : ""}</td>` : ""}</tr>`;
+  const left = finishesLeft(career, name);
+  const terms =
+    signed && !left
+      ? t("Du kan avsluta avtalet när du vill.", "You can end the deal whenever you like.")
+      : t(`Avtalet kan avslutas efter ${signed ? left : DEAL_FINISHES} fullföljda mästerskap${signed ? " till" : ""}.`, `The deal can be ended after ${signed ? left : DEAL_FINISHES}${signed ? " more" : ""} finished ${signed && left === 1 ? "championship" : "championships"}.`);
+  return `<div class="deal-head">${logoPlate(c.sponsor)}<small>${terms}</small></div><table class="specs deal-areas"><tr class="head"><th>${t("Område", "Area")}</th><td>${t("Rabatt", "Discount")}</td>${replaced.length ? `<td>${t("Ersätter avtal", "Replaces deal")}</td>` : ""}</tr>${area(c.about())}${replaced.map((p) => area(p.about(), p)).join("")}</table>${
+    hasParts && cars.length
+      ? `<div class="section"><h2>${t("Du sparar", "You save")}${total > 0 ? ` <span class="chip">${formatMoney(total)} ${t("på delar", "on parts")}</span>` : ""}</h2><table class="specs"><tr class="head"><th></th><td>${t("delar som saknas", "missing parts")}</td>${item ? `<td>${t("service per 100 km", "service per 100 km")}</td>` : ""}</tr>${rows.join("")}</table></div>`
+      : ""
+  }`;
+}
+
+/** The driver's sponsors, and the companies with an offer. */
+async function sponsors() {
+  let last: string | undefined;
+  for (;;) {
+    const { career } = loadCareer();
+    const small = smallOffer(career);
+    const wins = winCount(career);
+    const next = [
+      [DEAL_WINS.small, t("småsponsorer", "small sponsors")],
+      [DEAL_WINS.supplier, t("en leverantör", "a supplier")],
+      [DEAL_WINS.second, t("en leverantör till", "a second supplier")],
+    ].find(([n]) => wins < Number(n));
+    const taken = (tier: Company["tier"]) => `${partners(career).filter((c) => c.tier === tier).length}/${places(career, tier)}`;
+    const headed = (heading: string, list: Company[]) =>
+      list.map((c, i) => ({ heading: i ? undefined : heading, label: c.sponsor.name, note: `${logoPlate(c.sponsor)}<div>${c.about()}</div>`, detail: rateText(c), value: c.sponsor.name }));
+    const name = await showMenu<string>({
+      title: t("Sponsorer", "Sponsors"),
+      side: true,
+      hero: true,
+      heroImage: SPONSORS_IMAGE,
+      body: `<div>${t("En sponsor sänker priset på det den säljer, i alla dina bilar utom fabriksbilarna, och får sitt namn på dem.", "A sponsor cuts the price of what it sells, for all your cars but the works cars, and gets its name on them.")}</div><div class="note-line">${t("Leverantörer", "Suppliers")} ${taken("supplier")} · ${t("Småsponsorer", "Small sponsors")} ${taken("small")}${next ? ` · ${t(`${next[0]} ${next[0] === 1 ? "seger" : "segrar"} öppnar ${next[1]} (${wins}/${next[0]})`, `${next[0]} ${next[0] === 1 ? "win opens" : "wins open"} ${next[1]} (${wins}/${next[0]})`)}` : ""}</div>`,
+      items: [
+        ...headed(t("Erbjudande", "Offer"), small ? [small] : []),
+        ...headed(t("Välj leverantör", "Choose a supplier"), supplierOffers(career)),
+        ...headed(t("Dina avtal", "Your deals"), partners(career)),
+        backItem(""),
+      ],
+      initial: last,
+      cancel: "",
+    });
+    const c = companyOf(name);
+    if (!c) return;
+    last = name;
+    await company(c);
+  }
+}
+
+/** One company: what it gives, and signing, declining or ending the deal. */
+async function company(c: Company) {
+  const { career } = loadCareer();
+  const name = c.sponsor.name;
+  const signed = partners(career).includes(c);
+  const left = finishesLeft(career, name);
+  const choice = await showMenu<"sign" | "decline" | "end" | "back">({
+    title: `<small class="rally">${c.tier === "supplier" ? t("Leverantör", "Supplier") : t("Småsponsor", "Small sponsor")}</small>${name}`,
+    side: true,
+    hero: true,
+    heroImage: SPONSORS_IMAGE,
+    backWithItems: true,
+    body: dealCard(career, c),
+    items: [
+      ...(signed
+        ? [
+            {
+              label: t("Avsluta avtalet", "End the deal"),
+              value: "end" as const,
+              denied: () => left > 0 && t(`Först om ${left} fullföljda mästerskap.`, `Not until ${left} more finished ${left === 1 ? "championship" : "championships"}.`),
+              confirm: () => t(`Avsluta avtalet med ${name}?`, `End the deal with ${name}?`),
+            },
+          ]
+        : [{ label: t("Skriv på", "Sign"), value: "sign" as const, confirm: () => t(`Skriva på med ${name}?`, `Sign with ${name}?`) }]),
+      ...(!signed && c.tier === "small" ? [{ label: t("Tacka nej", "Decline"), value: "decline" as const }] : []),
+      backItem("back" as const),
+    ],
+    cancel: "back",
+  });
+  // Read again: a sync may have brought a newer career while the menu was open.
+  const now = loadCareer().career;
+  const after = choice === "sign" ? signDeal(now, name) : choice === "end" ? endDeal(now, name) : choice === "decline" ? declineOffer(now) : null;
+  if (after) commit(after);
+}
 
 /** The class last picked for a championship, highlighted first in the class picker. */
 let lastTier: Tier = 1;
@@ -968,8 +1142,8 @@ async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
     });
     if (!group) return;
     if (group === "service") {
-      const rows = SERVICE.map(({ name, interval, price }) =>
-        `<tr><th>${name}</th><td>${decimal((interval - metres % interval) / 1000)} km</td><td>${formatMoney(price * WORKSHOP_RATE[tierOf(car)])}</td></tr>`).join("");
+      const rows = SERVICE.map(({ name, interval, price }, service) =>
+        `<tr><th>${name}</th><td>${decimal((interval - metres % interval) / 1000)} km</td><td>${priceHtml(quote(career, car, { service }, price * WORKSHOP_RATE[tierOf(car)]))}</td></tr>`).join("");
       await showMenu({
         title: t("Nästa service", "Next service"),
         subtitle: car,
@@ -1013,6 +1187,7 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
   let countFrom = loadCareer().career.money;
   for (;;) {
     const career = loadCareer().career;
+    const priceOf = (u: Upgrade) => quote(career, car, { part: u }, u.price);
     const menu = showMenu<string>({
       title: carTitle(car, tn(group)),
       initial: chosen,
@@ -1025,17 +1200,17 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
       items: [
         ...parts.map((u) => ({
           label: tn(u.name),
-          note: u.effect,
+          note: u.effect + (levelOf(career, car, u.id) ? "" : byLine(priceOf(u))),
           detail: levelOf(career, car, u.id)
             ? u.settings
               ? `${t("monterad", "fitted")} · ${u.settings[settingOf(u, levelOf(career, car, u.id))]!.name}`
               : t("monterad", "fitted")
-            : formatMoney(u.price),
+            : priceHtml(priceOf(u)),
           value: u.id,
-          denied: () => buyUpgrade(career, car, u.id) === "poor" && poor(u.price),
+          denied: () => buyUpgrade(career, car, u.id) === "poor" && poor(priceOf(u).price),
           confirm: levelOf(career, car, u.id)
             ? undefined
-            : () => buyFor(tn(u.name), u.price),
+            : () => buyFor(tn(u.name), priceOf(u).price),
         })),
         backItem(""),
       ],
@@ -1062,7 +1237,7 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
     }
     message = buyMessage(
       result,
-      u.price,
+      priceOf(u).price,
       `<div class="ahead">${tn(u.name)} ${t("monterad", "fitted")}.</div>`,
     );
   }
@@ -1091,9 +1266,12 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
     const current = owned?.paint ?? null;
     const level = carLevel(career.cars?.[car]);
     // The level paints come last, free once the car has reached their level.
-    const choices: { name: string; color: number | null; price: number; level?: number }[] = [
+    const choices: { name: string; color: number | null; price: number; quote?: Quote; level?: number }[] = [
       { name: t("Fabrikslack", "Factory paint"), color: null, price: 0 },
-      ...PAINTS.map((p) => ({ ...p, price: paintPrice(car, p) })),
+      ...PAINTS.map((p) => {
+        const q = quote(career, car, { paint: true }, paintPrice(car, p));
+        return { ...p, price: q.price, quote: q };
+      }),
       ...LEVEL_PAINTS.map((p) => ({ ...p, price: 0 })),
     ];
     const pick = await showMenu<number>({
@@ -1117,8 +1295,8 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
               ? t("lackerad", "painted")
               : p.level && level < p.level
                 ? `${LOCK_ICON} ${t("nivå", "level")} ${p.level}`
-                : p.price
-                  ? formatMoney(p.price)
+                : p.quote
+                  ? priceHtml(p.quote)
                   : p.level
                     ? `${t("nivå", "level")} ${p.level} · ${t("gratis", "free")}`
                     : t("gratis", "free"),
@@ -1305,7 +1483,8 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
 
 function serviceLine(bill: ReturnType<typeof serviceBill>) {
   if (!bill.cost || devUnlock) return "";
-  return `<div class="note-line">Service −${formatMoney(bill.cost)} · ${bill.items.map(i => i.name).join(", ")} · ${t("högst halva prissumman", "up to half the prize")}</div>`;
+  const saved = bill.saved.map((s) => ` · ${s.name} ${t("sparade", "saved")} ${formatMoney(s.amount)}`).join("");
+  return `<div class="note-line">Service −${formatMoney(bill.cost)} · ${bill.items.map(i => i.name).join(", ")} · ${t("högst halva prissumman", "up to half the prize")}${saved}</div>`;
 }
 
 /** Pays out prize money for a single run, adds it to the car's experience and returns a line for the finish screen. */
@@ -1873,7 +2052,9 @@ async function beforeLeg(
     return s;
   }
   for (;;) {
-    const cost = repairCost(damage, tierOf(car));
+    // With the sponsors' discounts; 0 exactly when nothing is damaged.
+    const quotes = repairQuotes(loadCareer().career, damage, car);
+    const cost = Object.values(quotes).reduce((sum, q) => sum + q.price, 0);
     if (!atService) {
       const page = { title: nextStage ? stageTitle(nextStage, def, leg) : tn(nextName), stageName: nextName, room, weather };
       const c = await showStagePage<"service" | "go" | "later" | "abort">(nextStage, {
@@ -1917,7 +2098,7 @@ async function beforeLeg(
       continue;
     }
     const money = loadCareer().career.money;
-    const parts = partCosts(damage, tierOf(car));
+    const parts = Object.fromEntries(Object.entries(quotes).map(([k, q]) => [k, q.price])) as Record<RepairPart, number>;
     const broken = (Object.keys(parts) as RepairPart[]).filter(
       (k) => parts[k] > 0,
     );
@@ -1945,7 +2126,8 @@ async function beforeLeg(
           : []),
         ...broken.map((k) => ({
           label: `${t("Laga", "Repair")} ${PART_NAMES[k]}`,
-          detail: formatMoney(parts[k]),
+          detail: priceHtml(quotes[k]),
+          note: byLine(quotes[k]).slice(3) || undefined,
           value: k,
           denied: () => money < parts[k] && poor(parts[k]),
           confirm: () => t(`Laga ${PART_NAMES[k]} för ${formatMoney(parts[k])}?`, `Repair ${PART_NAMES[k]} for ${formatMoney(parts[k])}?`),

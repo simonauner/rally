@@ -365,7 +365,7 @@
       #menu.side.hero .panels > .panel:not(.aside) { width: 100%; height: calc(100 * var(--udvh) - 28px); }
       #menu.side.hero .body { flex: 0 1 auto; min-height: 0; overflow: auto; }
       #menu button.tab > small { margin-left: 10px; font-size: var(--fs-xs); opacity: 0.8; }
-      #menu.side.hero .body:has(table, .facts, .result, .placing) { max-width: min(760px, calc(60 * var(--uvw))); margin-top: 18px; padding: 14px 18px; font-size: var(--fs-s); background: #000b; backdrop-filter: blur(8px); }
+      #menu.side.hero .body:has(table, .facts, .result, .placing, .deal-head) { max-width: min(760px, calc(60 * var(--uvw))); margin-top: 18px; padding: 14px 18px; font-size: var(--fs-s); background: #000b; backdrop-filter: blur(8px); }
       /* Results sit on the right: the car stops on the left of the finish. */
       #menu.side.hero .panel:has(.result, .placing) { align-items: flex-end; }
       #menu.side.hero .panel:has(.result, .placing) > .body { width: min(760px, calc(60 * var(--uvw))); }
@@ -823,6 +823,18 @@
       #menu .best b { font: italic 700 var(--fs-l)/1.1 var(--display); font-variant-numeric: tabular-nums; color: var(--pick); }
       #menu .best span { font: 600 var(--fs-s)/1.2 var(--display); color: var(--text-secondary); }
       #menu .board .chip { margin: 2px 0 4px; font-size: var(--fs-s); }
+      /* A sponsor's logo on its colour, and the card of a deal with it. */
+      .logo-plate { display: block; width: 180px; aspect-ratio: 3; object-fit: cover; transform: var(--skew); box-shadow: 0 3px 14px #0008; }
+      #menu .hero-info .logo-plate { margin: 2px 0 10px 6px; }
+      #menu .deal-head { display: flex; align-items: center; gap: 22px; padding: 4px 6px; }
+      #menu .deal-head small { font-size: var(--fs-s); color: var(--text-secondary); }
+      #menu .deal-areas { width: 100%; margin-top: 14px; }
+      #menu .deal-areas :is(th, td) { padding: 6px 14px 6px 0; vertical-align: middle; white-space: normal; }
+      #menu .deal-areas b { font: italic 700 var(--fs-l)/1.1 var(--display); color: var(--pick); }
+      /* A thin line in the text's colour runs along the crossbars of "free" and can't be seen. */
+      #menu .deal-areas s { margin-left: 8px; font-size: var(--fs-m); text-decoration: line-through 1.5px var(--text); }
+      #menu .deal-areas .logo-plate { width: 96px; margin-left: 4px; box-shadow: none; }
+      @media (max-width: 599px) { #menu .deal-head > .logo-plate { width: 120px; } #menu .deal-areas .logo-plate { width: 72px; } }
       #menu .specs .place { display: inline-block; min-width: 1.3em; margin-right: 6px; font: italic 700 var(--fs-m)/1 var(--display); color: var(--text-secondary); }
       #menu :is(.board .specs, .specs.standings) td:first-of-type { font: italic 700 var(--fs-m)/1.2 var(--display); font-variant-numeric: tabular-nums; }
       #menu .specs tr.you :is(th, td, .place) { color: var(--pick); }
