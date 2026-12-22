@@ -55,6 +55,8 @@
       #gauges { position: fixed; left: 12px; top: 200px; width: 240px; height: 435px; pointer-events: none; }
       /* The compact gauge takes the bottom right corner and the damage panel the left one, but in debug, whose read-outs stand there. */
       #gauges.compact { left: auto; top: auto; right: 12px; bottom: 12px; width: 220px; height: 154px; }
+      /* Larger, to be read at speed; not in a window so low that the stage line over it would have no room. */
+      @media (min-height: 640px) { body:not(.touch) #gauges.compact { right: 16px; bottom: 16px; width: 280px; height: 196px; } }
       body.debug #gauges.compact { right: 164px; }
       #wheels { margin-top: 6px; border-collapse: collapse; }
       #wheels td, #wheels th { padding: 1px 6px 1px 0; text-align: right; font-weight: 400; }
@@ -103,6 +105,7 @@
       body.debug #leaders { bottom: 336px; }
       /* On the compact gauge's centre line. */
       body:not(.debug, .touch):has(#gauges.compact) #leaders { right: 86px; }
+      @media (min-height: 640px) { body:not(.debug, .touch):has(#gauges.compact) #leaders { right: 111px; bottom: 228px; } }
       #leaders .line { position: absolute; inset: 0; background: #fff; border: 2px solid #000; border-radius: 3px; }
       #leaders > div:not(.line) { position: absolute; right: -6px; transform: translateY(50%); padding-right: 22px; white-space: nowrap; color: var(--text); font-size: var(--fs-s); font-weight: 700; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; }
       #leaders > div:not(.line)::after { content: ''; position: absolute; right: 0; top: 50%; width: 14px; height: 14px; margin-top: -8px; border-radius: 50%; background: currentColor; border: 2px solid #000; }
