@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { uiZoom } from './menu';
 
 /** Lucide's x (lucide-static 1.81.0, ISC). */
 const CLOSE_ICON =
@@ -75,7 +76,7 @@ export function showToast(html: string, action?: { label: string; run: () => voi
       const from = rest.map((r) => r.getBoundingClientRect().top);
       el.remove();
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-        rest.forEach((r, k) => r.animate({ translate: [`0 ${from[k]! - r.getBoundingClientRect().top}px`, '0 0'] }, { duration: OUT_MS, easing: 'ease-out' }));
+        rest.forEach((r, k) => r.animate({ translate: [`0 ${(from[k]! - r.getBoundingClientRect().top) / uiZoom()}px`, '0 0'] }, { duration: OUT_MS, easing: 'ease-out' }));
       setTimeout(fill, OUT_MS);
     }, OUT_MS);
     return true;

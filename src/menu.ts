@@ -172,7 +172,7 @@ function fitBeside(el: HTMLElement) {
 }
 
 /** The menu is zoomed (--ui-zoom): rects and the window are in screen pixels, but lengths set on its elements, scrollTop and offsetHeight in the menu's own. */
-const uiZoom = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')) || 1;
+export const uiZoom = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')) || 1;
 
 /** Takes panels out of the menu's layout, fixed where they are on screen, so they can slide out over the next menu. */
 function pin(el: HTMLElement, r: DOMRect) {
