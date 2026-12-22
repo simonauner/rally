@@ -412,13 +412,17 @@ export async function careerMenu(
       markNew(caught.awards);
     }
   } else caught = { career, awards: [] };
-  // A small sponsor whose turn it is calls, and a supplier's free place is worth a reminder after each championship.
+  // A small sponsor whose turn it is calls, and a free place for a bigger one is worth a reminder after each championship.
   const calls: Notice[] = [];
   if (sponsorDeals && withOffer(career) !== career && (await caughtUp())) {
-    career = withOffer(loadCareer().career);
+    career = loadCareer().career;
+    // A career with wins from before the deals: one notice for all there is to choose, which also says where the parts' decals went.
+    const fromBefore = !career.sponsors && gained === 0;
+    career = withOffer(career);
     commit(career);
     const c = smallOffer(career);
-    if (c) calls.push({ html: t(`<b>${c.sponsor.name}</b> vill synas på din bil.`, `<b>${c.sponsor.name}</b> wants its name on your car.`), sponsors: true });
+    if (fromBefore) calls.push({ html: t("Företag betalar nu för att synas på din bil, i stället för dekalerna från delarna. Du har avtal att välja!", "Companies now pay to be seen on your car, in place of the decals from its parts. You have deals to choose!"), sponsors: true });
+    else if (c) calls.push({ html: t(`<b>${c.sponsor.name}</b> vill synas på din bil.`, `<b>${c.sponsor.name}</b> wants its name on your car.`), sponsors: true });
   }
   if (sponsorDeals && gained > 0 && mainOffers(career).length) calls.push({ html: t("Du kan välja en huvudsponsor.", "You can choose a main sponsor."), sponsors: true });
   if (sponsorDeals && gained > 0 && supplierOffers(career).length) calls.push({ html: t("Du kan välja en leverantör.", "You can choose a supplier."), sponsors: true });

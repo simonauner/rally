@@ -1,5 +1,6 @@
 /** The news panel to the left of the main menu. */
 
+import { sponsorDeals } from './dev';
 import { locale, t } from './i18n';
 
 interface NewsItem {
@@ -11,6 +12,16 @@ interface NewsItem {
 
 /** Newest first. */
 const NEWS: NewsItem[] = [
+  // Goes out with the deals: give it that day's date then.
+  ...(sponsorDeals
+    ? [
+        {
+          date: '2026-12-22',
+          sv: 'Sponsorer: företag betalar nu för att synas på din bil. Dekalerna följer därför inte längre med delarna, utan med dina avtal, och avtalen sänker priset på delar, lack, service och reparationer. Den första sponsorn hör av sig efter din första mästerskapsseger. Vid 3 och 8 segrar väljer du leverantörer, och vid 15 en huvudsponsor som ger hela bilen sin livré och lägger på 15 % på prispengarna. Segrar du redan har räknas. Se Sponsorer i karriären.',
+          en: 'Sponsors: companies now pay to be seen on your car. Decals therefore no longer come with the parts but with your deals, and the deals cut the price of parts, paint, service and repairs. The first sponsor calls after your first championship win. At 3 and 8 wins you choose suppliers, and at 15 a main sponsor that dresses the whole car in its livery and adds 15% to your prize money. Wins you already have count. See Sponsors in the career.',
+        },
+      ]
+    : []),
   {
     date: '2026-12-22',
     sv: 'Trimma din 240 eller spara till en Kaze? Du börjar nu med 40 000 kr. Bilarna har blivit dyrare och mästerskapen ger mindre prispengar på pallen. Vinn fem olika mästerskap i din klass för att öppna nästa. I garagets verkstad kan du sälja bilen och se när det är dags för service. Däck, bromsar, koppling och motor servas automatiskt för högst halva prissumman. Reparationer kostar mer i högre klasser. Bryter du mästerskapet lagas bilen fortfarande gratis.',
