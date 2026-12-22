@@ -33,7 +33,7 @@ function profile(bar: number, pitch: number, spacing: number, pulses: number, ai
 export type FlutterProfile = ReturnType<typeof profile>;
 const sora = profile(1.07, 1, 1, 6, 0.38, 0.68, 1);
 export const FLUTTER: Record<string, FlutterProfile> = {
-  'Kvarn 240 Turbo':          profile(0.7, 0.72, 1.28, 5, 0.55, 0.46, 0.83),
+  'Kvarn 240 Turbo':          profile(0.7, 0.72, 1.28, 5, 0.55, 0.46, 1.1),
   'Henry Mesa 2.0 Turbo 4x4': profile(0.7, 0.88, 1.06, 3, 0.95, 0.36, 0.55),
   'Henry Mesa 2.0 4x4 Rally': profile(1.6, 0.94, 0.83, 6, 0.48, 0.62, 0.29),
   'Henry Lens 2.0 Rally':    profile(2, 1.16, 0.79, 7, 0.35, 0.65, 0.37),
@@ -43,7 +43,7 @@ export const FLUTTER: Record<string, FlutterProfile> = {
   'Brenner 5T Coupé Rally':  profile(1.6, 0.64, 1.22, 5, 0.58, 0.54, 0.31),
   'Sora 2.0 Turbo': sora,
   'Sora II 2.0 Rally': { ...sora, bar: 2 },
-  'Arashi III 2.0 Turbo':    profile(0.9, 0.84, 1.07, 3, 0.54, 0.32, 0.22),
+  'Arashi III 2.0 Turbo':    profile(0.9, 0.84, 1.07, 3, 0.54, 0.32, 0.34),
   'Corbeau 6 2.0 Rally':     profile(2, 1.2, 0.88, 5, 0.42, 0.64, 0.34),
 };
 

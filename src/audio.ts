@@ -419,7 +419,7 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // frequency, than SMALL_FOUR: a darker exhaust filter and less rasp.
   'Ljung 1600 S': {
     ...SMALL_FOUR,
-    free: { loud: 0.5, harmonic: (k) => LJUNG_FREE[k] ?? SMALL_FOUR.harmonic(k), filter: [500, 5, 5], rasp: [0.15, 0.2, 0.25] },
+    free: { loud: 0.5, harmonic: (k) => LJUNG_FREE[k] ?? SMALL_FOUR.harmonic(k), filter: [500, 5, 5], rasp: [0.15, 0.2, 0.25], gain: [0.044, 0.05, 0.5] },
     pulses: { share: 0.45, level: 0.15, scatter: 1.2 },
   },
   'Nami 1.6 Roadster': {
@@ -432,9 +432,9 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
     rasp: [0.08, 0.1, 0.1],
     pulses: { share: 0.5, level: 0.15, scatter: 1.2 },
     // With the sports system, race catalyst and headers: under half the stock car's rasp, as the recording has it,
-    // a tenth of the intake, and twice the exhaust, 2 to 5 dB louder (A-weighted) than the stock car, where the
+    // a fourteenth of the intake, and half as much exhaust again, 2 to 5 dB louder (A-weighted) than the stock car, where the
     // parts make a car with no such voice 4 dB louder.
-    free: { loud: 0.9, harmonic: (k) => NAMI_FREE[k] ?? 0, filter: [2000, 20, 20], rasp: [0.024, 0.03, 0.03], gain: [0.1, 0.11, 1.1], intake: [0.052, 0.105, 0] },
+    free: { loud: 0.9, harmonic: (k) => NAMI_FREE[k] ?? 0, filter: [2000, 20, 20], rasp: [0.024, 0.03, 0.03], gain: [0.074, 0.081, 0.81], intake: [0.038, 0.078, 0] },
   },
   'Corbeau 5 1.6 GTi': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_ORDERS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20], pulses: { share: 0.35, level: 0.2, scatter: 1.2 } },
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
@@ -477,7 +477,7 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // shortcut: the rally Sora has the road car's boxer with a works car's turbo and crackle; tune it by ear on sound.html.
   'Sora II 2.0 Rally': { ...BOXER, turbo: { level: 0.05, hz: [1000, 7500], hiss: 0.16, blowoff: [0.76, 0.45] }, crackle: 5 },
   // shortcut: the rally Corbeau has the plain rally four with a works car's turbo and crackle; tune it by ear on sound.html.
-  'Corbeau 6 2.0 Rally': { ...RALLY_FOUR, turbo: { level: 0.045, hz: [1000, 7000], hiss: 0.15, blowoff: [0.8, 0.4] }, crackle: 5, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
+  'Corbeau 6 2.0 Rally': { ...RALLY_FOUR, gain: [0.064, 0.144, 0.24], turbo: { level: 0.045, hz: [1000, 7000], hiss: 0.15, blowoff: [0.8, 0.4] }, crackle: 5, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
   // The Arashi's four is smooth and round. A recording of the original on a dyno, 3,100 to 6,500 rpm, and one of a
   // later model pulling through first gear agree on the firing frequency well ahead of everything, its second and
   // third harmonics at -21 and -27 dB and half orders at -28 to -40 dB. On the road the once-per-rev rumble (order 1)
