@@ -15,6 +15,7 @@
     "preview": "vite preview",
     "build:single": "vite build --config vite.single.config.ts",
     "photos": "tsx tools/photos.ts",
+    "balance": "tsx tools/sponsorBalance.ts",
     "test:account": "tsx tests/account.test.ts",
     "test:career": "tsx tests/career.test.ts",
     "test:custom": "tsx tests/custom.test.ts",

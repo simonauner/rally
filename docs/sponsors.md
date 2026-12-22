@@ -1,6 +1,7 @@
 # Sponsor deals in the career
 
-A plan, not built yet. Every rate and limit is a starting value to be playtested.
+A plan, not built yet. The rates are balanced in a simulated career (`npm run balance`, `tools/sponsorBalance.ts`) and
+still to be playtested.
 
 ## The idea
 
@@ -42,24 +43,24 @@ The areas are the garage's own part groups (`Upgrade.group`), so they cover both
 
 | Company | Area | Discount |
 | --- | --- | --- |
-| STOPPA | Brakes and suspension, brake service | 40% |
-| Kolvex | Engine, engine service | 30% |
-| NORDGREPP | Tyres and wheels, tyre changes | 35% |
+| STOPPA | Brakes and suspension, brake service | 60% |
+| Kolvex | Engine, engine service | 40% |
+| NORDGREPP | Tyres and wheels, tyre changes | 25% |
 | VäxelVerket | Drivetrain, clutch service | 50% |
-| Plåtslagarn | Body parts, body repairs | 40% |
+| Plåtslagarn | Body parts, body repairs | 20% |
 
-What each saves on one car fitted with every part in the area and driven 200 km, with service at its average cost:
+What each saves alone in the simulated career of a player who drives on Easy and wins two championships in three:
 
-| Company | Kvarn 240 GL (class 1) | Kaze (class 2) | Sora 2.0 Turbo (class 3) |
+| Company | Class 1 | Class 2 | Class 3 |
 | --- | --- | --- | --- |
-| STOPPA | 9 000 kr | 9 800 kr | 11 000 kr |
-| Kolvex | 7 290 kr | 14 550 kr | 20 100 kr |
-| NORDGREPP | 7 350 kr | 12 950 kr | 16 100 kr |
-| VäxelVerket | 7 000 kr | 18 250 kr | 20 250 kr |
-| Plåtslagarn, without repairs | 7 400 kr | 8 800 kr | 8 800 kr |
+| STOPPA | 11 400 kr | 31 600 kr | 56 000 kr |
+| Kolvex | 11 500 kr | 33 500 kr | 61 400 kr |
+| NORDGREPP | 10 900 kr | 30 600 kr | 60 200 kr |
+| VäxelVerket | 11 000 kr | 34 500 kr | 57 100 kr |
+| Plåtslagarn | 13 900 kr | 36 200 kr | 83 700 kr |
 
-The first choice is close to even in class 1, and STOPPA falls behind in the classes above. That is a reason to change
-supplier, but raise its rate if nobody keeps it.
+They are close, so the choice follows how the player drives and shops. Plåtslagarn depends on how much the car is
+dented: it is the best for a careless driver and the worst for a clean one (6 800, 14 900 and 29 300 kr with 40% of the repairs).
 
 ### Small sponsors
 
@@ -120,7 +121,7 @@ the same main sponsor. The driver's own paint and rims stay saved under the spon
 - The service discount comes after the cap of half the prize money: each item's share of the capped bill is discounted.
   Taken before the cap it would often save nothing, as the cap applies at most finishes off the podium.
 - The repair discount stays out of `partCosts`: the achievements use it to tell whether a stage added damage.
-- A sold part still gives 25% of its list price. No discount leaves less than 50% to pay, so only a free part gains
+- A sold part still gives 25% of its list price. No discount on a part leaves less than 40% to pay, so only a free part gains
   anything, and what was paid need not be saved.
 - The career saves the deals (company, kind and number of finishes when signed), the waiting offer and when the next one
   is due. Finishes come from `finished`. `isCareerState` validates it all, and careers without it are valid.
@@ -129,14 +130,29 @@ the same main sponsor. The driver's own paint and rims stay saved under the spon
 
 ## Order of work
 
-1. **Balance.** A script that plays the same series of championships with and without deals and compares the number needed
-   to afford a Kaze and a Sora. Aim: clearly fewer with deals, and no supplier best in every class. Settle the rates first.
+1. **Balance.** Done: see below. The script's repair costs and placings are guesses; check them against real careers.
 2. **Suppliers and small sponsors.** Offers, signing, prices and saving. Decals use today's rows, the biggest deal in the most
    visible one. Part decals go in the same release, so a career with a win always has an offer to fill the bare car.
 3. **Main sponsor with decal and colour deals,** the money, and the preview. The start number has the front doors, so large
    decals need a place of their own, checked in pictures on every body.
 4. **Full livery,** on ordinary and works cars. The bands are fractions of the car's side, so one design per sponsor should
    fit every body; check each one.
+
+### What the balance shows
+
+How many championships it takes to afford each car, with every deal taken as it opens (STOPPA and VäxelVerket):
+
+| Player | Deals | Kaze | Sora 2.0 Turbo | Hoshi Rally |
+| --- | --- | --- | --- | --- |
+| Easy, wins two in three | without | 23 | 53 | 102 |
+| | with | 22 | 44 | 81 |
+| Easy, wins two in five | without | 43 | 111 | 213 |
+| | with | 38 | 83 | 160 |
+| Medium, wins every other | without | 25 | 55 | 108 |
+| | with | 22 | 47 | 83 |
+
+The main sponsor's money is most of it: alone it saves 14–22% of the way to the Hoshi Rally, a supplier alone 3–9%
+and the small sponsors 2–5%. Before the Kaze the deals have hardly had time to matter.
 
 Tests in each step: buying, changing cars, replacing a small sponsor, a retired championship, an old career, sync, and
 selling a car and buying it back.
