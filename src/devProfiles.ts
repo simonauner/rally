@@ -6,7 +6,7 @@
 
 import type { CareerState } from './account/protocol';
 import { catchUp, championshipEvent, recordChampionship, recordRun } from './career/achievements';
-import { isWorks, localDay, logged, newCareer, serviceBill, stageTargets, tierOf, upgradesFor, type Tier } from './career/career';
+import { carWith, isWorks, localDay, logged, newCareer, serviceBill, stageTargets, tierOf, upgradesFor, type Tier } from './career/career';
 import { CHAMPIONSHIPS, championshipKm, championshipPrize, withFinish, withWin, type CarDamage, type Difficulty } from './career/championship';
 import { careerStoreKey, keyFor } from './career/store';
 import { devProfile, setDevProfile } from './dev';
@@ -54,7 +54,7 @@ export function buildProfile(p: Profile, now = Date.now()): CareerState {
   for (const [car, share] of Object.entries(p.cars)) {
     const parts = isWorks(car) ? [] : upgradesFor(car).sort((a, b) => a.price - b.price);
     const fitted = parts.slice(0, share === 'all' ? parts.length : share === 'half' ? Math.round(parts.length / 2) : 0);
-    c = { ...c, garage: { ...c.garage, [car]: { upgrades: Object.fromEntries(fitted.map((u) => [u.id, 1])) } } };
+    c = { ...c, garage: { ...c.garage, [car]: carWith(car, fitted.map((u) => u.id)) } };
   }
   const wins = (p.wins ?? []).flatMap(({ car, count, difficulty = 'easy' as const }) => CHAMPIONSHIPS.slice(0, count).map((def) => ({ car, def, difficulty })));
   wins.forEach(({ car, def, difficulty }, i) => {

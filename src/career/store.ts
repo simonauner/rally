@@ -3,7 +3,7 @@
  * A career that was never changed has timestamp 0, so a new device never overwrites the account's.
  */
 
-import { isCareerState, type CareerState } from '../account/protocol';
+import { CAREER_KEY, isCareerState, isOldCareerState, OLD_CAREER_KEY, type CareerState, type OldCareerState } from '../account/protocol';
 import { devProfile } from '../dev';
 import { currentCarName, migrateCareer, newCareer, TIERS } from './career';
 import { isProgress, type ChampionshipProgress, type Unlocks } from './championship';
@@ -13,23 +13,37 @@ export function keyFor(key: string, profile: string | null) {
   return profile ? `${key}@${profile}` : key;
 }
 
-/** The four classes started every career over (-4); the ones from before are left unread. */
-export const careerStoreKey = 'rally.career-4';
+/** A key per format, like the account's (CAREER_KEY). The careers from before the four classes (-4) are left unread. */
+export const careerStoreKey = `rally.${CAREER_KEY}`;
 const KEY = keyFor(careerStoreKey, devProfile);
+const OLD_KEY = keyFor(`rally.${OLD_CAREER_KEY}`, devProfile);
 
 interface Stored {
   career: CareerState;
   /** When it was last changed here (ms), or 0 for a new career. */
   updatedAt: number;
+  /** The career as saved in format 4, when nothing has been saved in the current one yet. `career` is then what it becomes. */
+  old?: OldCareerState;
 }
 
-export function loadCareer(): Stored {
+function read<T>(key: string, valid: (v: unknown) => v is T): { career: T; updatedAt: number } | null {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Stored | null;
-    if (s && isCareerState(s.career) && Number.isInteger(s.updatedAt)) return { ...s, career: migrateCareer(s.career) };
+    const s = JSON.parse(localStorage.getItem(key) ?? 'null') as { career: unknown; updatedAt: number } | null;
+    return s && valid(s.career) && Number.isInteger(s.updatedAt) ? { career: s.career, updatedAt: s.updatedAt } : null;
   } catch {
-    // Broken data: start over.
+    return null; // Broken data: start over.
   }
+}
+
+/**
+ * The career here. One in format 4 is migrated each time it is read and left as it is until something changes the
+ * career, which saves it in the current format; the old one then stays behind as it was before the migration.
+ */
+export function loadCareer(): Stored {
+  const now = read(KEY, isCareerState);
+  if (now) return { ...now, career: migrateCareer(now.career) };
+  const old = read(OLD_KEY, isOldCareerState);
+  if (old) return { career: migrateCareer(old.career), updatedAt: old.updatedAt, old: old.career };
   return { career: newCareer(), updatedAt: 0 };
 }
 
@@ -42,6 +56,16 @@ export function saveCareer(career: CareerState, updatedAt = Math.max(Date.now(),
     localStorage.setItem(KEY, JSON.stringify({ career, updatedAt }));
   } catch {
     // Private mode or full storage: the change only lasts this session.
+  }
+}
+
+/** Takes over an account's career in format 4, from before any of its devices saved one in the current format. */
+export function saveOldCareer(career: OldCareerState, updatedAt: number) {
+  try {
+    localStorage.setItem(OLD_KEY, JSON.stringify({ career, updatedAt }));
+    localStorage.removeItem(KEY);
+  } catch {
+    // Private mode or full storage: as in saveCareer.
   }
 }
 

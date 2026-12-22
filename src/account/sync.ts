@@ -6,10 +6,10 @@
 
 import { FULL_STAGES, STAGES } from '../physics/stage';
 import { clearGhosts, loadRecord, saveRecord } from '../records';
-import { loadCareer, saveCareer } from '../career/store';
+import { loadCareer, saveCareer, saveOldCareer } from '../career/store';
 import { devProfile } from '../dev';
 import { TIERS } from '../career/career';
-import { batches, BOARD_ERRORS, CAREER_KEY, careerOf, isSecret, marksOf, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type BoardError, type BoardGhost, type BoardRequest, type BoardResponse, type GhostRequest, type LeadsResponse, type Marks, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
+import { batches, BOARD_ERRORS, CAREER_KEY, careerOf, isSecret, marksOf, newSecret, OLD_CAREER_KEY, oldCareerOf, recordKey, recordOf, replaces, sanitize, type AccountData, type BoardError, type BoardGhost, type BoardRequest, type BoardResponse, type GhostRequest, type LeadsResponse, type Marks, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
 
 /** The sync server's address. Without it nothing is synced, nor is a ready-made career on the dev server. */
 export const SYNC_URL: string = devProfile ? '' : (import.meta.env.VITE_SYNC_URL ?? '');
@@ -76,10 +76,11 @@ const SLOTS = () => [...STAGES, ...FULL_STAGES].flatMap((stage) => TIERS.map((ti
 function unsentData(sent: Marks) {
   const data: AccountData = {};
   const marks: Marks = {};
-  const { career, updatedAt } = loadCareer();
-  if (updatedAt > 0 && sent[CAREER_KEY] !== updatedAt) {
-    data[CAREER_KEY] = [JSON.stringify(career), updatedAt];
-    marks[CAREER_KEY] = updatedAt;
+  const { career, updatedAt, old } = loadCareer();
+  const careerKey = old ? OLD_CAREER_KEY : CAREER_KEY;
+  if (updatedAt > 0 && sent[careerKey] !== updatedAt) {
+    data[careerKey] = [JSON.stringify(old ?? career), updatedAt];
+    marks[careerKey] = updatedAt;
   }
   for (const [stage, tier] of SLOTS()) {
     const r = loadRecord(stage, tier);
@@ -92,11 +93,20 @@ function unsentData(sent: Marks) {
   return { data, marks };
 }
 
-/** Takes in records from the server that beat the local ones, and the career if it is newer. */
+/**
+ * Takes in records from the server that beat the local ones, and the career if it is newer. One in the current format
+ * counts as newer than any in format 4, whatever their times: only a game not yet reloaded still writes that one, and
+ * it knows nothing of what the other holds.
+ */
 function importData(changes: AccountData) {
   const incomingCareer = changes[CAREER_KEY];
   const career = careerOf(incomingCareer);
-  if (incomingCareer && career && incomingCareer[1] > loadCareer().updatedAt) saveCareer(career, incomingCareer[1]);
+  let local = loadCareer();
+  if (incomingCareer && career && (local.old || incomingCareer[1] > local.updatedAt)) saveCareer(career, incomingCareer[1]);
+  const incomingOld = changes[OLD_CAREER_KEY];
+  const old = oldCareerOf(incomingOld);
+  local = loadCareer();
+  if (incomingOld && old && (local.old || !local.updatedAt) && incomingOld[1] > local.updatedAt) saveOldCareer(old, incomingOld[1]);
   for (const [stage, tier] of SLOTS()) {
     const key = recordKey(stage, tier);
     const incoming = changes[key];
@@ -164,7 +174,8 @@ async function run() {
       since = response.cursor;
       more = !!response.more;
       const sent = { ...latest.sent };
-      for (const key of Object.keys(changes)) sent[key] = unsent.marks[key]!;
+      // The career only counts as sent when the server answers with it (below): one that doesn't know its format yet drops it.
+      for (const key of Object.keys(changes)) if (key !== CAREER_KEY) sent[key] = unsent.marks[key]!;
       // The answer comes last, since it is what the server holds now. Saved after each part, so a later failure doesn't send it again.
       writeState({ ...latest, cursor: since, sent: { ...sent, ...marksOf(incoming) } });
     }

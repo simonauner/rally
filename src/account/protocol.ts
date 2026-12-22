@@ -116,14 +116,52 @@ function parseRecord(value: string): StageRecord | null {
   }
 }
 
+/** What is chosen of the car's look beyond its paint and rims, by place on the car (docs/garage/02.md). */
+export interface Look {
+  /** Place → the bought cosmetic worn there; it is one of the car's `cosmetics`. */
+  items?: Record<string, string>;
+  /** Place → colour (0xRRGGBB), e.g. of stripes. */
+  colors?: Record<string, number>;
+  /** Field → text (isText), e.g. a start number or a name. */
+  texts?: Record<string, string>;
+}
+
+/** Fitted parts and their settings, as on a car or in a saved build. What is not here is the car's original. */
+export interface Build {
+  /** Place on the car → the part fitted there (Upgrade.slot and id in career/career.ts); an owned one. */
+  fitted: Record<string, string>;
+  /** Adjustable part → the index of its setting; missing = where it starts. Kept while the part is off the car. */
+  settings?: Record<string, number>;
+}
+
+/** A car in the garage. */
+export interface OwnedCar extends Build {
+  metres?: number;
+  /** The parts bought for the car, on it or not. A works car's own parts are never here. */
+  owned: string[];
+  /** Cosmetics bought for the car, worn or not. */
+  cosmetics?: string[];
+  /** The paint, and the rims' colour earned by the car's level (0xRRGGBB; missing = the factory's). */
+  paint?: number;
+  rims?: number;
+  /** A works car in the main sponsor's livery instead of its own (career/career.ts, mainOn). */
+  sponsorLivery?: boolean;
+  look?: Look;
+  /** Saved builds, by name. */
+  builds?: (Build & { name: string })[];
+}
+
+/** The career format. A format older games would misread or damage gets a new number, here and in CAREER_KEY. */
+export const CAREER_VERSION = 5;
+
 /** The career: money and garage. Shared with the server for validation. */
 export interface CareerState {
+  version: typeof CAREER_VERSION;
   money: number;
-  /** Owned cars (the car's name), their upgrade levels per category, a bought paint colour and the rims' colour earned by
-   *  the car's level (0xRRGGBB; missing = factory paint or rims).
-   *  `sponsorLivery`: a works car in the main sponsor's livery instead of its own (career/career.ts, mainOn).
-   *  `livery` is from when liveries were sold (true or false = bought); migrateCareer refunds it. */
-  garage: Record<string, { metres?: number; upgrades: Record<string, number>; paint?: number; rims?: number; livery?: boolean; sponsorLivery?: boolean }>;
+  /** Owned cars by the car's name. */
+  garage: Record<string, OwnedCar>;
+  /** What the player is still to be told once about the career (career/menus.ts), e.g. what a migration changed. */
+  notices?: string[];
   /** The day (YYYY-MM-DD, local time) the daily bonus was last collected. */
   bonusDay?: string;
   /** What the player has done, oldest first: runs, championships and purchases. Missing in careers from before the history. */
@@ -152,6 +190,15 @@ export interface CareerState {
    * brought nothing, and every sponsor that has called.
    */
   sponsors?: { deals: { name: string; since: number; level?: number }[]; offers?: string[]; wins?: number; dry?: number; called?: string[] };
+}
+
+/**
+ * The career in format 4, from before parts could be owned without being fitted. `upgrades` is part → 1 when bought,
+ * or for an adjustable part the chosen setting's index + 1: never a number of steps bought, except for the oldest
+ * parts (OLD_UPGRADES in career/career.ts). `livery` is from when liveries were sold (true or false = bought).
+ */
+export interface OldCareerState extends Omit<CareerState, 'version' | 'garage' | 'notices'> {
+  garage: Record<string, { metres?: number; upgrades: Record<string, number>; paint?: number; rims?: number; livery?: boolean; sponsorLivery?: boolean }>;
 }
 
 /** A car's lifetime stats. Only finished runs count; `m` is the stage's length, not what the car actually drove. */
@@ -212,7 +259,7 @@ function isSponsors(v: unknown): boolean {
     [s.offers, s.called].every((list) => list === undefined || (Array.isArray(list) && list.length <= 50 && list.every((n) => str(n, false))))
   );
 }
-/** An achievement's or a counter's id. */
+/** The id of an achievement, a counter, a part, a cosmetic or a place on the car. */
 const ID = /^[a-z0-9-]{1,30}$/;
 
 function isHistoryEntry(value: unknown): value is HistoryEntry {
@@ -233,15 +280,79 @@ function isHistoryEntry(value: unknown): value is HistoryEntry {
   );
 }
 
-/** The four classes started every career over (-4): the account's career from before is dropped. */
-export const CAREER_KEY = 'career-4';
+/**
+ * The career has a key per format, so a game that only knows the older one can neither read nor overwrite the newer.
+ * The four classes started every career over at -4: the account's career from before is dropped.
+ */
+export const CAREER_KEY = `career-${CAREER_VERSION}`;
+/** Format 4, which games not yet reloaded still write. Read only until the career is saved in the new format (career/store.ts). */
+export const OLD_CAREER_KEY = 'career-4';
 const MAX_MONEY = 1e9;
 /** The most any count may reach: 1e12 m is 2 500 times round the Earth. */
 const MAX_COUNT = 1e12;
 /** Championship results the career can hold, per class (resultKey); the game has 18 in four classes. */
 const MAX_CHAMPIONSHIPS = 200;
 
-export function isCareerState(value: unknown): value is CareerState {
+/** The most saved builds per car. */
+export const MAX_BUILDS = 6;
+/** A text the player writes on the car or names a build with: letters in any script, digits, spaces and . _ ' ’ -. Never contains HTML. */
+export const isText = (v: unknown): v is string => typeof v === 'string' && /^[\p{L}\p{M}\p{N} ._'’-]{1,24}$/u.test(v);
+const isId = (v: unknown): v is string => typeof v === 'string' && ID.test(v);
+const isColor = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 0xffffff;
+const isIdList = (v: unknown, max: number): v is string[] => Array.isArray(v) && v.length <= max && v.every(isId) && new Set(v).size === v.length;
+
+/** Whether the parts are among `owned`, each in one place, and the settings plausible. Which part goes where is the catalogue's (levelsOf in career/career.ts). */
+const isBuild = (b: Build, owned: string[]) =>
+  isRecord(b.fitted, 100, isId, (id) => owned.includes(id as string)) &&
+  new Set(Object.values(b.fitted)).size === Object.keys(b.fitted).length &&
+  (b.settings === undefined || isRecord(b.settings, 100, isId, (n) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 10));
+
+function isLook(l: Look, cosmetics: string[]): boolean {
+  return (
+    typeof l === 'object' &&
+    l !== null &&
+    (l.items === undefined || isRecord(l.items, 40, isId, (id) => cosmetics.includes(id as string))) &&
+    (l.colors === undefined || isRecord(l.colors, 40, isId, isColor)) &&
+    (l.texts === undefined || isRecord(l.texts, 40, isId, isText))
+  );
+}
+
+/** What a car has in both formats. */
+const isCarBase = (car: Pick<OwnedCar, 'metres' | 'paint' | 'rims' | 'sponsorLivery'>) =>
+  (car.metres === undefined || (Number.isSafeInteger(car.metres) && car.metres >= 0)) &&
+  [car.paint, car.rims].every((c) => c === undefined || isColor(c)) &&
+  (car.sponsorLivery === undefined || typeof car.sponsorLivery === 'boolean');
+
+function isOwnedCar(car: OwnedCar): boolean {
+  return (
+    isCarBase(car) &&
+    isIdList(car.owned, 200) &&
+    isBuild(car, car.owned) &&
+    (car.cosmetics === undefined || isIdList(car.cosmetics, 200)) &&
+    (car.look === undefined || isLook(car.look, car.cosmetics ?? [])) &&
+    (car.builds === undefined ||
+      (Array.isArray(car.builds) &&
+        car.builds.length <= MAX_BUILDS &&
+        car.builds.every((b) => typeof b === 'object' && b !== null && isText(b.name) && isBuild(b, car.owned)) &&
+        new Set(car.builds.map((b) => b.name)).size === car.builds.length))
+  );
+}
+
+const isOldCar = (car: OldCareerState['garage'][string]) =>
+  isCarBase(car) &&
+  typeof car.upgrades === 'object' &&
+  car.upgrades !== null &&
+  Object.entries(car.upgrades).every(([id, level]) => id.length <= 20 && Number.isInteger(level) && level >= 0 && level <= 10) &&
+  (car.livery === undefined || typeof car.livery === 'boolean');
+
+export const isCareerState = (value: unknown): value is CareerState => {
+  const c = value as CareerState;
+  return isCareer(value, isOwnedCar) && c.version === CAREER_VERSION && (c.notices === undefined || isIdList(c.notices, 20));
+};
+export const isOldCareerState = (value: unknown): value is OldCareerState => isCareer(value, isOldCar) && !('version' in value);
+
+/** What the two formats have in common, with `isCar` for the cars. */
+function isCareer<Car>(value: unknown, isCar: (car: Car) => boolean): value is object {
   const c = value as CareerState;
   if (typeof c !== 'object' || c === null) return false;
   if (!(Number.isInteger(c.money) && c.money >= 0 && c.money <= MAX_MONEY)) return false;
@@ -276,31 +387,27 @@ export function isCareerState(value: unknown): value is CareerState {
   if (typeof c.garage !== 'object' || c.garage === null) return false;
   const cars = Object.entries(c.garage);
   if (cars.length > 50) return false;
-  return cars.every(
-    ([name, car]) =>
-      name.length > 0 &&
-      name.length <= 40 &&
-      typeof car?.upgrades === 'object' &&
-      car.upgrades !== null &&
-      (car.metres === undefined || (Number.isSafeInteger(car.metres) && car.metres >= 0)) &&
-      Object.entries(car.upgrades).every(([id, level]) => id.length <= 20 && Number.isInteger(level) && level >= 0 && level <= 10) &&
-      [car.paint, car.rims].every((c) => c === undefined || (Number.isInteger(c) && c >= 0 && c <= 0xffffff)) &&
-      [car.livery, car.sponsorLivery].every((v) => v === undefined || typeof v === 'boolean'),
-  );
+  return cars.every(([name, car]) => name.length > 0 && name.length <= 40 && typeof car === 'object' && car !== null && isCar(car as Car));
 }
 
-function parseCareer(value: string): CareerState | null {
-  if (value.length > 100_000) return null;
+/** Every car with every part and all its builds takes about half of this. */
+export const MAX_CAREER_LENGTH = 400_000;
+
+function parseCareer<T>(value: string, valid: (v: unknown) => v is T, max: number): T | null {
+  if (value.length > max) return null;
   try {
     const c: unknown = JSON.parse(value);
-    return isCareerState(c) ? c : null;
+    return valid(c) ? c : null;
   } catch {
     return null;
   }
 }
 
 /** Parses the career from sanitized data. */
-export const careerOf = (stamped: Stamped | undefined) => (stamped ? parseCareer(stamped[0]) : null);
+export const careerOf = (stamped: Stamped | undefined) => (stamped ? parseCareer(stamped[0], isCareerState, MAX_CAREER_LENGTH) : null);
+/** Parses a career in the old format from sanitized data (OLD_CAREER_KEY). */
+export const oldCareerOf = (stamped: Stamped | undefined) => (stamped ? parseCareer(stamped[0], isOldCareerState, 100_000) : null);
+const isCareerKey = (key: string) => key === CAREER_KEY || key === OLD_CAREER_KEY;
 
 /** Keeps only valid keys and values; the rest is silently dropped. */
 export function sanitize(input: unknown): AccountData {
@@ -310,9 +417,10 @@ export function sanitize(input: unknown): AccountData {
     if (!Array.isArray(stamped) || stamped.length !== 2) continue;
     const [value, updatedAt] = stamped as unknown[];
     if (typeof value !== 'string' || !Number.isInteger(updatedAt) || (updatedAt as number) < 0) continue;
-    const valid = key === CAREER_KEY ? !!parseCareer(value) : RECORD_KEY.test(key) && !!parseRecord(value);
+    const clean: Stamped = [value, updatedAt as number];
+    const valid = key === CAREER_KEY ? careerOf(clean) : key === OLD_CAREER_KEY ? oldCareerOf(clean) : RECORD_KEY.test(key) && parseRecord(value);
     if (!valid) continue;
-    out[key] = [value, updatedAt as number];
+    out[key] = clean;
   }
   return out;
 }
@@ -328,7 +436,7 @@ export type Marks = Record<string, number>;
 
 /** The marks of sanitized data. */
 export function marksOf(data: AccountData): Marks {
-  return Object.fromEntries(Object.entries(data).map(([key, stamped]) => [key, key === CAREER_KEY ? stamped[1] : recordOf(stamped)!.time]));
+  return Object.fromEntries(Object.entries(data).map(([key, stamped]) => [key, isCareerKey(key) ? stamped[1] : recordOf(stamped)!.time]));
 }
 
 /**
@@ -340,7 +448,7 @@ export function marksOf(data: AccountData): Marks {
  */
 export function replaces(key: string, incoming: Stamped, existing: Stamped | undefined): boolean {
   if (!existing) return true;
-  if (key === CAREER_KEY) return incoming[1] > existing[1];
+  if (isCareerKey(key)) return incoming[1] > existing[1];
   const a = recordOf(incoming);
   const b = recordOf(existing);
   if (!a) return false;

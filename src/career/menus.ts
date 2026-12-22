@@ -39,8 +39,14 @@ import {
   fitRims,
   isWorks,
   buyUpgrade,
+  fitPart,
+  fittedLevels,
+  HANDBRAKE_NOTICE,
+  offerPart,
+  ownsPaint,
+  ownsPart,
+  paintQuote,
   PAINTS,
-  paintPrice,
   CAR_PRICES,
   claimDailyBonus,
   formatMoney,
@@ -228,12 +234,12 @@ function modelIn(m: CarModel, read: () => CareerState): CarModel {
   const main = () => (sponsorDeals ? mainOn(read(), car) : undefined);
   return {
     ...m,
-    make: () => applyUpgrades(m.make(), read().garage[car]!.upgrades),
+    make: () => applyUpgrades(m.make(), fittedLevels(read(), car)),
     // A works car's livery carries its sponsor; its parts add no decals.
     // With sponsor deals, the name of a part's maker is no longer on the car for free.
     sponsors: () => {
       if (sponsorDeals) return dealDecals(read(), car);
-      return isWorks(car) ? [] : sponsorsOf(read().garage[car]!.upgrades);
+      return isWorks(car) ? [] : sponsorsOf(fittedLevels(read(), car));
     },
     // The main sponsor's colours go over the driver's own, which are kept for when the deal ends.
     get paint() {
@@ -412,8 +418,17 @@ export async function careerMenu(
       markNew(caught.awards);
     }
   } else caught = { career, awards: [] };
-  // The offers the wins since the last time have brought; the main sponsors' is worth a reminder after each championship.
   const calls: Notice[] = [];
+  // Told once per account: seeing it is a change to the career, so it waits for a sync like the rest.
+  if (career.notices && (await caughtUp())) {
+    const { notices, ...told } = loadCareer().career;
+    if (notices) commit((career = told));
+    if (notices?.includes(HANDBRAKE_NOTICE)) {
+      const braked = Object.keys(told.garage).find((car) => ownsPart(told, car, "handbrake1") && ownsPart(told, car, "hydrohandbrake1"));
+      calls.push({ html: t("En bil har nu bara en handbroms monterad åt gången. Den hydrauliska (+40 %) sitter på; tillsammans gav de två +68 %. Du äger båda.", "A car now has one handbrake fitted at a time. The hydraulic one (+40%) is on; together the two gave +68%. You own both."), garage: braked });
+    }
+  }
+  // The offers the wins since the last time have brought; the main sponsors' is worth a reminder after each championship.
   if (sponsorDeals && withOffers(career) !== career && (await caughtUp())) {
     const before = loadCareer().career;
     career = withOffers(before);
@@ -1328,8 +1343,8 @@ async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
         title: t("Sälj bil", "Sell car"),
         subtitle: car,
         body: allowed
-          ? t(`Du får ${formatMoney(offer)} för bilen med monterade delar. Du behåller bilens nivå och statistik. Saldo efter försäljning ${formatMoney(career.money + offer)}.`,
-              `You receive ${formatMoney(offer)} including fitted parts. Level and stats stay. Balance after sale ${formatMoney(career.money + offer)}.`)
+          ? t(`Du får ${formatMoney(offer)} för bilen med alla delar du köpt till den. Du behåller bilens nivå och statistik. Saldo efter försäljning ${formatMoney(career.money + offer)}.`,
+              `You receive ${formatMoney(offer)} including every part you bought for it. Level and stats stay. Balance after sale ${formatMoney(career.money + offer)}.`)
           : active === car ? t("Bilen används i ett mästerskap.", "This car is in a championship.")
             : t("Efter försäljning av sista bilen behöver du ha minst 40 000 kr.", "Selling your last car must leave you at least SEK 40,000."),
         items: [backItem(false), ...(allowed ? [{ label: t("Bekräfta försäljning", "Confirm sale"), value: true }] : [])],
@@ -1374,20 +1389,26 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
       orbit: true,
       body: message,
       items: [
-        ...parts.map((u) => ({
-          label: tn(u.name),
-          note: u.effect + (levelOf(career, car, u.id) ? "" : byLine(career, priceOf(u))),
-          detail: levelOf(career, car, u.id)
-            ? u.settings
-              ? `${t("monterad", "fitted")} · ${u.settings[settingOf(u, levelOf(career, car, u.id))]!.name}`
-              : t("monterad", "fitted")
-            : priceHtml(priceOf(u)),
-          value: u.id,
-          denied: () => buyUpgrade(career, car, u.id) === "poor" && poor(priceOf(u).price),
-          confirm: levelOf(career, car, u.id)
-            ? undefined
-            : () => buyFor(tn(u.name), priceOf(u).price),
-        })),
+        ...parts.map((u) => {
+          const level = levelOf(career, car, u.id);
+          const owned = ownsPart(career, car, u.id);
+          const off = level ? [] : (offerPart(career, car, u.id)?.replaces ?? []);
+          return {
+            label: tn(u.name),
+            note:
+              u.effect +
+              (owned ? "" : byLine(career, priceOf(u))) +
+              (off.length ? ` · ${t("ersätter", "replaces")} ${off.map((x) => tn(x.name)).join(", ")}` : ""),
+            detail: level
+              ? [t("monterad", "fitted"), u.settings?.[settingOf(u, level)]!.name, u.slot === "bov" && levelOf(career, car, "antilag") && t("tyst med antilag", "silent with anti-lag")].filter(Boolean).join(" · ")
+              : owned
+                ? `${t("ägd", "owned")} · ${t("montera gratis", "fit for free")}`
+                : priceHtml(priceOf(u)),
+            value: u.id,
+            denied: () => buyUpgrade(career, car, u.id) === "poor" && poor(priceOf(u).price),
+            confirm: owned ? undefined : () => buyFor(tn(u.name), priceOf(u).price),
+          };
+        }),
         backItem(""),
       ],
       cancel: "",
@@ -1404,10 +1425,12 @@ async function parts(model: CarModel, group: string, preview: (m: CarModel) => v
       continue;
     }
     // Read again: a sync may have brought a newer career while the menu was open.
-    const result = buyUpgrade(loadCareer().career, car, id);
+    const now = loadCareer().career;
+    const owned = ownsPart(now, car, id);
+    const result = owned ? fitPart(now, car, id) : buyUpgrade(now, car, id);
     if (typeof result === "object") {
       commit(result);
-      coins();
+      if (!owned) coins();
       // Rebuilt so the part's sponsor decal, and a light bar, show on the turntable at once.
       preview(model);
     }
@@ -1445,7 +1468,7 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
     const choices: { name: string; color: number | null; price: number; quote?: Quote; level?: number }[] = [
       { name: t("Fabrikslack", "Factory paint"), color: null, price: 0 },
       ...PAINTS.map((p) => {
-        const q = quote(career, car, { paint: true }, paintPrice(car, p));
+        const q = paintQuote(career, car, p);
         return { ...p, price: q.price, quote: q };
       }),
       ...LEVEL_PAINTS.map((p) => ({ ...p, price: 0 })),
@@ -1472,7 +1495,9 @@ async function paints(model: CarModel, preview: (m: CarModel) => void) {
               : p.level && level < p.level
                 ? `${LOCK_ICON} ${t("nivå", "level")} ${p.level}`
                 : p.quote
-                  ? priceHtml(p.quote)
+                  ? ownsPaint(career, car, p.color!)
+                    ? `${t("ägd", "owned")} · ${t("gratis", "free")}`
+                    : priceHtml(p.quote)
                   : p.level
                     ? `${t("nivå", "level")} ${p.level} · ${t("gratis", "free")}`
                     : t("gratis", "free"),

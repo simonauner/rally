@@ -53,7 +53,7 @@ import { loadGhosts, loadRecord, saveRecord } from './records';
 import { loadStage } from './custom/client';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
-import { currentCarName, formatMoney, tierOf, TIERS } from './career/career';
+import { currentCarName, fittedLevels, formatMoney, tierOf, TIERS } from './career/career';
 import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, ownedModels, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
 import { loadCareer } from './career/store';
 import { driveLog } from './driveLog';
@@ -582,7 +582,7 @@ async function main() {
   car.assists.tc = false;
   const carMesh = new CarMesh(car, model);
   carMesh.addTo(scene);
-  const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: loadCareer().career.garage[car.params.name]?.upgrades ?? null, stage: stage.def.name, weather });
+  const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: loadCareer().career.garage[car.params.name] ? fittedLevels(loadCareer().career, car.params.name) : null, stage: stage.def.name, weather });
   const headlights = light.headlights || rainLamps ? new Headlights() : null;
   if (headlights) scene.add(headlights.group);
   // By day without rain the lamps are never on (setLamps below), so their glow on the ground never lights.

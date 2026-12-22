@@ -1,5 +1,5 @@
-import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
-import { carriesDeals, dressWorks, mainBonus, mainOn, salePrice, sellCar, dealDecals, quote, serviceBill, settleService, applyUpgrades, buyCar, buyPaint, TIER_PACE, TIER_PRIZE, TIERS, type Tier, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
+import { CAREER_KEY, isCareerState, isOldCareerState, MAX_CAREER_LENGTH, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
+import { carriesDeals, dressWorks, mainBonus, mainOn, salePrice, sellCar, dealDecals, quote, serviceBill, settleService, applyUpgrades, carWith, fittedLevels, buyCar, buyPaint, TIER_PACE, TIER_PRIZE, TIERS, type Tier, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
 import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, closestTier, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, openTiers, tierHint, tierUnlocked, tierWins, unlockHint, withWin, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairQuotes, partCosts, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
@@ -17,7 +17,7 @@ import { stageTargets } from '../src/career/career';
 import { mainOffers, partsGain, declineOffer, DEAL_FINISHES, endDeal, finishCount, finishesLeft, signDeal, sponsorOffers, winCount, withOffers } from '../src/career/deals';
 import { COMPANIES, mainSponsor, partners, MAX_EXTENDED } from '../src/career/sponsors';
 import { buildProfile, PROFILES } from '../src/devProfiles';
-import { isDriverName, weekEnd, weekOf, type CareerState, type HistoryEntry } from '../src/account/protocol';
+import { isDriverName, weekEnd, weekOf, type CareerState, type OwnedCar, type HistoryEntry } from '../src/account/protocol';
 import { ACHIEVEMENTS, addedDamage, catchUp, championshipEvent, drivetrainOf, guideStep, levelPrize, recordChampionship, recordRun, seeded, unlockAll, withCount } from '../src/career/achievements';
 import { carLevel, LEVEL_KM, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, NO_STATS } from '../src/career/levels';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
@@ -34,6 +34,11 @@ function check(name: string, ok: boolean, detail: string) {
 }
 
 const CAR = 'Kvarn 240 GL';
+/** A car just bought. */
+const STOCK: OwnedCar = { owned: [], fitted: {} };
+/** One in format 4, and the start of a career in it. */
+const OLD_STOCK = { upgrades: {} };
+const OLD = { money: START_MONEY };
 
 // 1. New career without a car, first car, purchases and daily bonus.
 {
@@ -46,7 +51,7 @@ const CAR = 'Kvarn 240 GL';
   let c = buyCar(fresh, CAR) as typeof fresh;
   const START = c.money;
   check('first car', !!c.garage[CAR] && START === START_MONEY - 30000, `${START} kr left`);
-  check('legacy cars remain playable', tierUnlocked({ ...fresh, garage: { 'Kaze 1.8 R': { upgrades: {} } } }, 2), 'class 2');
+  check('legacy cars remain playable', tierUnlocked({ ...fresh, garage: { 'Kaze 1.8 R': STOCK } }, 2), 'class 2');
   check('legacy starter balance', migrateCareer({ money: 10000, garage: {} }).money === 40000, 'can still buy a car');
   check('protect last car', !sellCar(c, CAR), 'cannot strand the player');
   const bill = serviceBill(c, CAR, 80000, 20000);
@@ -55,7 +60,7 @@ const CAR = 'Kvarn 240 GL';
     serviceBill(serviced, CAR, 39999, 5000).cost === 0 && serviceBill(serviced, CAR, 40000, 5000).cost === 2500, 'two tyre sets and brakes, engine due at 120 km');
   check('service cap', serviceBill(c, CAR, 40000, 250).cost === 125, 'finish pays');
   const exhaust = buyUpgrade(c, CAR, 'exhaust');
-  check('buy upgrade', typeof exhaust === 'object' && exhaust.money === START - 2000 && exhaust.garage[CAR]!.upgrades.exhaust === 1 && c.money === START, typeof exhaust === 'object' ? `${exhaust.money} kr left` : exhaust);
+  check('buy upgrade', typeof exhaust === 'object' && exhaust.money === START - 2000 && exhaust.garage[CAR]!.fitted.exhaust === 'exhaust' && c.money === START, typeof exhaust === 'object' ? `${exhaust.money} kr left` : exhaust);
   check('too little money', buyUpgrade({ ...c, money: 1000 }, CAR, 'gearbox') === 'poor' && buyCar(c, 'Kvarn 240 Turbo') === 'poor', 'rejected');
   check('unknown', buyUpgrade(c, 'Ingen bil', 'exhaust') === 'unknown' && buyUpgrade(c, CAR, 'engine') === 'unknown' && buyCar(c, CAR) === 'unknown', 'rejected');
   c = { ...c, money: 200_000 };
@@ -94,16 +99,16 @@ const CAR = 'Kvarn 240 GL';
 
 // 3b. Old levelled upgrades are refunded.
 {
-  const old = { ...newCareer(), garage: { [CAR]: { upgrades: { engine: 2, tyres: 1, pads: 1 } } } };
+  const old = { ...OLD, garage: { [CAR]: { upgrades: { engine: 2, tyres: 1, pads: 1 } } } };
   const m = migrateCareer(old);
-  check('old upgrades refunded', m.money === START_MONEY + 2000 + 4500 + 1500 && JSON.stringify(m.garage[CAR]!.upgrades) === '{"pads":1}' && migrateCareer(m) === m, `${m.money} kr`);
+  check('old upgrades refunded', m.money === START_MONEY + 2000 + 4500 + 1500 && JSON.stringify(m.garage[CAR]) === '{"owned":["pads"],"fitted":{"pads":"pads"}}' && migrateCareer(m) === m, `${m.money} kr`);
 }
 
 // 3c. Renamed cars move to their new names in the garage and the history.
 {
   const old = {
-    ...newCareer(),
-    garage: { 'Strand 2.0 Turbo 4x4': { upgrades: {} }, 'Strand 2.0 GT': { upgrades: {} }, 'Corbeau 1.6 GT': { upgrades: {} } },
+    ...OLD,
+    garage: { 'Strand 2.0 Turbo 4x4': OLD_STOCK, 'Strand 2.0 GT': OLD_STOCK, 'Corbeau 1.6 GT': OLD_STOCK },
     history: [
       { kind: 'car' as const, at: 1, name: 'Kvarn Turbo 4x4', amount: -50000 },
       { kind: 'stage' as const, at: 2, name: 'Myrkulla', car: 'Strand 1800', amount: 900 },
@@ -115,7 +120,7 @@ const CAR = 'Kvarn 240 GL';
     m.history![0]!.name === 'Henry Mesa 2.0 Turbo 4x4' && m.history![1]!.car === 'Bayern 3 Sport' && m.history![1]!.name === 'Myrkulla' &&
     m.money === old.money && migrateCareer(m) === m;
   check('renamed cars move over', ok, Object.keys(m.garage).join(', '));
-  const henrys = migrateCareer({ ...newCareer(), garage: { 'Henry 2.0 Turbo 4x4': { upgrades: {} }, 'Henry 2.0 4x4 Rally': { upgrades: {} } } });
+  const henrys = migrateCareer({ ...OLD, garage: { 'Henry 2.0 Turbo 4x4': OLD_STOCK, 'Henry 2.0 4x4 Rally': OLD_STOCK } });
   check('renamed cars: the two Henry Mesas', Object.keys(henrys.garage).join() === 'Henry Mesa 2.0 Turbo 4x4,Henry Mesa 2.0 4x4 Rally', Object.keys(henrys.garage).join(', '));
   // Drawn as the Henry 2.0 Turbo 4x4: a rename must not change a week's car.
   const drawn = weeklyChallenge(2971).model.make().name;
@@ -276,12 +281,12 @@ const CAR = 'Kvarn 240 GL';
   check('paint: kept through upgrades and migration', kept.garage[CAR]!.paint === gold.color && migrateCareer({ ...kept, garage: { 'Strand 2.0 GT': kept.garage[CAR]! } }).garage['Bayern 3 Sport']!.paint === gold.color, 'kept');
   const factory = buyPaint(painted, CAR, null) as typeof c;
   check('paint: factory paint is free', !('paint' in factory.garage[CAR]!) && factory.money === painted.money, `${factory.money} kr`);
-  const t2 = { ...c, garage: { ...c.garage, 'Sora 2.0 Turbo': { upgrades: {} } } };
+  const t2 = { ...c, garage: { ...c.garage, 'Sora 2.0 Turbo': STOCK } };
   check('paint: class 2 costs double', (buyPaint(t2, 'Sora 2.0 Turbo', gold.color) as typeof c).money === c.money - 2 * gold.price, 'doubled');
   // Works cars: sold in their livery, with no paint, and their competition parts fitted for free; no engine parts.
   const works = CARS.filter((m) => m.livery).map((m) => m.make().name);
   const V = 'Volpe 2.0 Turbo 16V Rally';
-  const withV = { ...c, garage: { ...c.garage, [V]: { upgrades: {} } } };
+  const withV = { ...c, garage: { ...c.garage, [V]: STOCK } };
   const vStock = CARS.find((m) => m.make().name === V)!.make();
   check('works: the rally-built cars wear their livery', works.join() === 'Henry Mesa 2.0 4x4 Rally,Hoshi 2.0 4WD Rally,Volpe 2.0 Turbo 16V Rally,Brenner 5T Coupé Rally,Sora II 2.0 Rally,Henry Lens 2.0 Rally,Corbeau 6 2.0 Rally' && works.every(isWorks) && !isWorks(CAR) && CARS.every((m) => !m.livery || m.paint === m.livery().paint), works.join(', '));
   const vBuilt = applyUpgrades(vStock, { ecu: 1, lightweight: 1 });
@@ -295,7 +300,7 @@ const CAR = 'Kvarn 240 GL';
       vBuilt.fitted?.includes('calipers') === true && vBuilt.brake.capacity > vStock.brake.capacity &&
       vBuilt.mass === vStock.mass + 10 && vBuilt.gripScale > vStock.gripScale && vBuilt.gearbox.shiftTime < vStock.gearbox.shiftTime && !!vBuilt.lightBar && vBuilt.protection?.wheels === 0.5 &&
       // The centre diff starts on the car's own split; the other settings are free to pick.
-      vBuilt.frontShare === vStock.frontShare && (adjustUpgrade(withV, V, 'centerdiff', 0) as typeof c).garage[V]!.upgrades.centerdiff === 1,
+      vBuilt.frontShare === vStock.frontShare && (adjustUpgrade(withV, V, 'centerdiff', 0) as typeof c).garage[V]!.settings!.centerdiff === 0,
     vIds.join(', '),
   );
   // A model's part for a career part ('<part>+<id>') takes the plain part's place on a car that has it fitted.
@@ -310,11 +315,11 @@ const CAR = 'Kvarn 240 GL';
     wears(['drilled', 'bigdiscs', 'calipers']),
   );
   // Liveries were once sold for any car, painted over or not; parts and paint once fitted a works car.
-  const sold = migrateCareer({ ...c, garage: { [CAR]: { upgrades: {}, livery: true, paint: gold.color }, 'Sora 2.0 Turbo': { upgrades: {}, livery: false }, [V]: { upgrades: { ecu: 2, bigturbo: 1, lightrear: 1 }, paint: gold.color, livery: true } } });
+  const sold = migrateCareer({ money: c.money, garage: { [CAR]: { upgrades: {}, livery: true, paint: gold.color }, 'Sora 2.0 Turbo': { upgrades: {}, livery: false }, [V]: { upgrades: { ecu: 2, bigturbo: 1, lightrear: 1 }, paint: gold.color, livery: true } } });
   const back = c.money + [CAR, 'Sora 2.0 Turbo', V].reduce((sum, car) => sum + 40_000 * TIER_PRIZE[tierOf(car)], 0) + TIER_PRIZE[tierOf(V)] * gold.price + 6000 + 18_000 + 6000;
-  check('works: sold liveries, and paint and parts on a works car, are refunded', sold.money === back && JSON.stringify(sold.garage) === JSON.stringify({ [CAR]: { upgrades: {}, paint: gold.color }, 'Sora 2.0 Turbo': { upgrades: {} }, [V]: { upgrades: {} } }) && migrateCareer(sold) === sold && isCareerState(sold), `${c.money} → ${sold.money} kr`);
-  check('livery: sanitized', !isCareerState({ ...c, garage: { [CAR]: { upgrades: {}, livery: 1 } } }), 'rejected');
-  check('paint: sanitized', [-1, 0x1000000, 1.5, '#fff'].every((paint) => !isCareerState({ ...c, garage: { [CAR]: { upgrades: {}, paint } } })), 'rejected');
+  check('works: sold liveries, and paint and parts on a works car, are refunded', sold.money === back && JSON.stringify(sold.garage) === JSON.stringify({ [CAR]: { paint: gold.color, ...STOCK, cosmetics: ['paint-c9a227'] }, 'Sora 2.0 Turbo': STOCK, [V]: STOCK }) && migrateCareer(sold) === sold && isCareerState(sold), `${c.money} → ${sold.money} kr`);
+  check('livery: sanitized', isOldCareerState({ ...OLD, garage: { [CAR]: { upgrades: {}, livery: true } } }) && !isOldCareerState({ ...OLD, garage: { [CAR]: { upgrades: {}, livery: 1 } } }), 'rejected');
+  check('paint: sanitized', [-1, 0x1000000, 1.5, '#fff'].every((paint) => !isCareerState({ ...c, garage: { [CAR]: { ...STOCK, paint } } })), 'rejected');
 }
 
 // Championships unlock per class: in each list the first three are open, then one more for every win before it.
@@ -463,11 +468,11 @@ const CAR = 'Kvarn 240 GL';
   const fitted = buyUpgrade(withB, B, 'centerdiff') as typeof withB;
   const calm = adjustUpgrade(fitted, B, 'centerdiff', 1) as typeof withB;
   const bStock = CARS.find((m) => m.make().name === B)!.make();
-  const tailCar = applyUpgrades(bStock, fitted.garage[B]!.upgrades);
-  const calmCar = applyUpgrades(bStock, calm.garage[B]!.upgrades);
+  const tailCar = applyUpgrades(bStock, fittedLevels(fitted, B));
+  const calmCar = applyUpgrades(bStock, fittedLevels(calm, B));
   check(
     'settings: switched for free after buying',
-    calm.money === fitted.money && calm.garage[B]!.upgrades.centerdiff === 2 && calm.history === fitted.history &&
+    calm.money === fitted.money && calm.garage[B]!.settings!.centerdiff === 1 && calm.history === fitted.history &&
       tailCar.frontShare < bStock.frontShare && calmCar.frontShare > bStock.frontShare && calmCar.centerDiff!.lock > tailCar.centerDiff!.lock &&
       adjustUpgrade(withB, B, 'centerdiff', 1) === 'unknown' && adjustUpgrade(fitted, B, 'centerdiff', 3) === 'unknown' && adjustUpgrade(fitted, B, 'lightweight', 0) === 'unknown' &&
       buyUpgrade(calm, B, 'centerdiff') === 'maxed' && applyUpgrades(bStock, { centerdiff: 9 }).frontShare === tailCar.frontShare,
@@ -499,12 +504,12 @@ const CAR = 'Kvarn 240 GL';
       lsdSoft.diff.lock < lsdHard.diff.lock,
     `boost ${gLow.engine.turbo!.bar.toFixed(2)}–${gHigh.engine.turbo!.bar.toFixed(2)} bar`,
   );
-  const briefStable = migrateCareer({ ...newCareer(), garage: { [B]: { upgrades: { stablecentre: 1 } } } });
-  const rearBar = migrateCareer({ ...newCareer(), garage: { 'Ljung 1600 S': { upgrades: { reararb: 1, arb: 3 } } } });
-  check('the class 1 rear anti-roll bar is refunded', rearBar.money === START_MONEY + 1500 && JSON.stringify(rearBar.garage['Ljung 1600 S']!.upgrades) === '{"arb":3}', `${rearBar.money} kr`);
-  const rearBar2 = migrateCareer({ ...newCareer(), garage: { 'Ljung 2000 16V': { upgrades: { reararb2: 1 } } } });
-  check('the class 2 rear anti-roll bar is refunded, and the Ljung 2000 is replaced by the Kaze', rearBar2.money === START_MONEY + 3000 && JSON.stringify(rearBar2.garage['Kaze 1.8 R']!.upgrades) === '{}', `${rearBar2.money} kr`);
-  check('settings: the brief stable centre diff part is refunded', briefStable.money === START_MONEY + 8000 && JSON.stringify(briefStable.garage[B]!.upgrades) === '{}', `${briefStable.money} kr`);
+  const briefStable = migrateCareer({ ...OLD, garage: { [B]: { upgrades: { stablecentre: 1 } } } });
+  const rearBar = migrateCareer({ ...OLD, garage: { 'Ljung 1600 S': { upgrades: { reararb: 1, arb: 3 } } } });
+  check('the class 1 rear anti-roll bar is refunded', rearBar.money === START_MONEY + 1500 && JSON.stringify(fittedLevels(rearBar, 'Ljung 1600 S')) === '{"arb":3}', `${rearBar.money} kr`);
+  const rearBar2 = migrateCareer({ ...OLD, garage: { 'Ljung 2000 16V': { upgrades: { reararb2: 1 } } } });
+  check('the class 2 rear anti-roll bar is refunded, and the Ljung 2000 is replaced by the Kaze', rearBar2.money === START_MONEY + 3000 && JSON.stringify(rearBar2.garage['Kaze 1.8 R']) === JSON.stringify(STOCK), `${rearBar2.money} kr`);
+  check('settings: the brief stable centre diff part is refunded', briefStable.money === START_MONEY + 8000 && JSON.stringify(briefStable.garage[B]) === JSON.stringify(STOCK), `${briefStable.money} kr`);
   check('parts by drivetrain and the remaining cars', newFit, upgradesFor(CAR).map((u) => u.id).join(', '));
   const k = kvarn240();
   const k1 = applyUpgrades(k, { welded: 1, quickrack: 1, stripped: 1, lightrims: 1, flywheel1: 1, handbrake1: 1 });
@@ -526,8 +531,8 @@ const CAR = 'Kvarn 240 GL';
       hFull.engine.limiterRpm === 8500 && hFull.engine.curveRpm.at(-1)! > 8500 && hFull.gauges.rpmMax > 8500,
     `${hs.torqueNm.toFixed(0)} Nm at ${hs.torqueRpm.toFixed(0)}, ${hs.powerKw.toFixed(0)} kW at ${hs.powerRpm}`,
   );
-  const sump = migrateCareer({ ...newCareer(), garage: { [h.name]: { upgrades: { drysump: 1, throttles: 1, intake: 1 } } } });
-  check('Bayern: the dry sump and the throttle bodies are refunded', sump.money === START_MONEY + 12500 && JSON.stringify(sump.garage[h.name]!.upgrades) === '{"intake":1}', `${sump.money} kr`);
+  const sump = migrateCareer({ ...OLD, garage: { [h.name]: { upgrades: { drysump: 1, throttles: 1, intake: 1 } } } });
+  check('Bayern: the dry sump and the throttle bodies are refunded', sump.money === START_MONEY + 12500 && sump.garage[h.name]!.owned.join() === 'intake', `${sump.money} kr`);
   // The class 1 parts that add no power.
   const c0 = CARS.find((m) => m.make().name === 'Corbeau 5 1.6 GTi')!.make();
   const c1 = applyUpgrades(c0, { biasvalve1: 2, hydrohandbrake1: 1, lightpanels: 1, sumpguard: 1, strongrims: 1 });
@@ -540,8 +545,8 @@ const CAR = 'Kvarn 240 GL';
       applyUpgrades(h, { sumpguard2: 1, strongrims2: 1 }).protection?.ground === 0.5 && applyUpgrades(h, { sumpguard2: 1 }).mass === h.mass + 10,
     `${c0.mass} → ${c1.mass} kg, ${(carSpecs(c1).powerKw * 1.36).toFixed(0)} hp`,
   );
-  const stale = migrateCareer({ ...newCareer(), garage: { [B]: { upgrades: { platelsd: 1, dogbox: 1 } } } });
-  check('parts that no longer fit are refunded', stale.money === START_MONEY + 7000 && JSON.stringify(stale.garage[B]!.upgrades) === '{"dogbox":1}' && migrateCareer(stale) === stale, `${stale.money} kr`);
+  const stale = migrateCareer({ ...OLD, garage: { [B]: { upgrades: { platelsd: 1, dogbox: 1 } } } });
+  check('parts that no longer fit are refunded', stale.money === START_MONEY + 7000 && stale.garage[B]!.owned.join() === 'dogbox' && migrateCareer(stale) === stale, `${stale.money} kr`);
   // The same time just under class 1 gold earns silver in class 2; gold there needs the class's pace.
   const g1 = STAGE_TARGETS.Grinsbol![0];
   const gold1 = prizeFor('Grinsbol', g1 - 2, 1);
@@ -612,7 +617,7 @@ const CAR = 'Kvarn 240 GL';
   const carTimes = times(CARS.map((m) => m.make().name).filter((n) => JOINED[n] !== Infinity), (x) => x.car); // an unreleased car is never drawn
   check('weekly: all are drawn about as often', Math.min(...stageTimes) >= 5 && Math.max(...stageTimes) <= 40 && Math.min(...carTimes) >= 50 && Math.max(...carTimes) <= 135, `stages ${Math.min(...stageTimes)}–${Math.max(...stageTimes)} of 1000 weeks, cars ${Math.min(...carTimes)}–${Math.max(...carTimes)}`);
   check('weekly: weeks run Monday to Monday UTC', weekOf(Date.UTC(2026, 10, 30)) === weekOf(Date.UTC(2026, 11, 6, 23, 59)) && weekOf(Date.UTC(2026, 11, 7)) === week + 1 && weekEnd(week) === Date.UTC(2026, 11, 7), `week ${week}`);
-  const career = { money: 1000, garage: {} };
+  const career = { ...newCareer(), money: 1000 };
   const won = settleWeek(career, week, { place: 1, time: 200 }, 12, 0);
   const away = settleWeek(career, week, null, 12, 0);
   check('weekly: placing pays out once', won.money === 1000 + weeklyPrize(1) && won.weeklyPaid === week && won.history?.length === 1 && away.money === 1000 && away.weeklyPaid === week && weeklyPrize(4) === 3000 && weeklyPrize(11) === 1500 && isCareerState(won), `win +${won.money - 1000} kr, away +0`);
@@ -673,7 +678,7 @@ const CAR = 'Kvarn 240 GL';
   const low = { ...start, cars: { [CAR]: { ...NO_STATS } } };
   const high = { ...start, cars: { [CAR]: { ...NO_STATS, m: LEVEL_KM[paint.level - 1]! * 1000 } } };
   const painted = buyPaint(high, CAR, paint.color);
-  const works = { ...high, garage: { ...high.garage, 'Henry Mesa 2.0 4x4 Rally': { upgrades: {} } }, cars: { 'Henry Mesa 2.0 4x4 Rally': { ...NO_STATS, m: 1e9 } } };
+  const works = { ...high, garage: { ...high.garage, 'Henry Mesa 2.0 4x4 Rally': STOCK }, cars: { 'Henry Mesa 2.0 4x4 Rally': { ...NO_STATS, m: 1e9 } } };
   check('levels: a level paint is free once reached', buyPaint(low, CAR, paint.color) === 'unknown' && typeof painted === 'object' && painted.money === high.money && painted.garage[CAR]!.paint === paint.color && buyPaint(works, 'Henry Mesa 2.0 4x4 Rally', paint.color) === 'unknown', paint.name);
 
   // Level rims: free once the level is reached, on works cars too; null goes back to the factory rims.
@@ -688,7 +693,7 @@ const CAR = 'Kvarn 240 GL';
       fitRims(fitted, CAR, black.color) === 'maxed' && typeof worksRims === 'object' && worksRims.garage['Henry Mesa 2.0 4x4 Rally']!.rims === black.color && !('rims' in factoryRims.garage[CAR]!),
     black.name,
   );
-  check('levels: rims sanitized', [-1, 0x1000000, 1.5, '#000'].every((rims) => !isCareerState({ ...c, garage: { [CAR]: { upgrades: {}, rims } } })), 'rejected');
+  check('levels: rims sanitized', [-1, 0x1000000, 1.5, '#000'].every((rims) => !isCareerState({ ...c, garage: { [CAR]: { ...STOCK, rims } } })), 'rejected');
 }
 
 // Achievements: from the career's state, from a championship as it ends, and retroactively from an old career.
@@ -709,8 +714,8 @@ const CAR = 'Kvarn 240 GL';
     { kind: 'championship', name: def.name, car: 'Henry 1800 RS', at: 41, place: 4, of: 8, time: 950, difficulty: 'easy', amount: 1000 },
     ...Array.from({ length: 5 }, (_, i): HistoryEntry => ({ kind: 'stage', name: 'Veckans utmaning', car: CAR, at: 50 + i, medal: `${i + 1}:a av 40`, time: 120, amount: 1500 })),
   ];
-  const garage = Object.fromEntries(['Kvarn 240 GL', 'Ljung 1600 S', 'Kvarn 240 Turbo', 'Corbeau 5 1.6 GTi', 'Kaze 1.8 R'].map((car) => [car, { upgrades: {} }]));
-  const old: CareerState = { money: 1000, garage, history, wonOn: { [`${def.id}:1`]: ['easy'] } };
+  const garage = Object.fromEntries(['Kvarn 240 GL', 'Ljung 1600 S', 'Kvarn 240 Turbo', 'Corbeau 5 1.6 GTi', 'Kaze 1.8 R'].map((car) => [car, STOCK]));
+  const old: CareerState = { ...newCareer(), money: 1000, garage, history, wonOn: { [`${def.id}:1`]: ['easy'] } };
   const seededOld = seeded(old);
   check('achievements: stats from an old history', seededOld.cars![CAR]!.stages === 30 && seededOld.cars![CAR]!.gold === 30 && seededOld.cars!['Ljung 1600 S']!.wins === 1 && seededOld.cars!['Bayern 3 Sport']!.champs === 1 && seededOld.counts!.weeks === 5 && seededOld.counts!.podiums === 3, `${seededOld.cars![CAR]!.stages} stages, ${seededOld.counts!.weeks} weeks`);
   const caught = catchUp(old, 99);
@@ -729,7 +734,7 @@ const CAR = 'Kvarn 240 GL';
   const won = unlockAll(caught.career, recordChampionship(caught.career, stock), stock, 7);
   const got = Object.keys(won.career.achievements!).filter((id) => !unlocked.includes(id));
   check('achievements: a championship\'s own goals unlock as it ends', ['champ-clean', 'win-unrepaired', 'champ-gold', 'stock-hard'].every((id) => got.includes(id)) && won.career.history!.at(-1)!.name === 'Prestationer', got.join(', '));
-  const tuned = { ...caught.career, garage: { ...caught.career.garage, [CAR]: { upgrades: { exhaust: 1 } } } };
+  const tuned = { ...caught.career, garage: { ...caught.career.garage, [CAR]: carWith(CAR, ['exhaust']) } };
   const scuffed = championshipEvent(tuned, def, CAR, 2, 'hard', legs.map((x) => x + 100), false, 3000);
   const lost = unlockAll(caught.career, recordChampionship(caught.career, scuffed), scuffed);
   check('achievements: a championship with damage, repairs, upgrades or no win earns none of them', lost.awards.every((a) => a.kind !== 'achievement' || !['champ-clean', 'win-unrepaired', 'champ-gold', 'stock-hard'].includes(a.id)) && scuffed.upgraded && !stock.upgraded, lost.awards.map((a) => (a.kind === 'achievement' ? a.id : `level ${a.level}`)).join(', ') || 'none');
@@ -746,7 +751,7 @@ const CAR = 'Kvarn 240 GL';
   const party = unlockAll(caught.career, withCount(caught.career, 'parties'));
   check('achievements: counters', party.career.counts!.parties === 1 && party.career.counts!.weeks === 5 && !!party.career.achievements!['party-1'], 'party championship counted');
   // As the weekly menu settles a week: counted once, though the settlement logs a history row the counters seed from.
-  const twoWeeks: CareerState = { money: 0, garage: {}, history: history.filter((e) => e.name === 'Veckans utmaning').slice(0, 2) };
+  const twoWeeks: CareerState = { ...newCareer(), money: 0, history: history.filter((e) => e.name === 'Veckans utmaning').slice(0, 2) };
   const settledWeek = withCount(settleWeek(seeded(twoWeeks), 3000, { place: 9, time: 100 }, 20), 'weeks');
   check('achievements: a settled week counts once', settledWeek.counts!.weeks === 3, `${settledWeek.counts!.weeks} weeks`);
   const progress = ACHIEVEMENTS.find((a) => a.id === 'km-100')!.progress!(caught.career);
@@ -905,8 +910,8 @@ const CAR = 'Kvarn 240 GL';
   const run = { mode: 'single', stage: STAGES[0]!.name, time: 999, car: CAR, before: null, after: whole } as const;
   const steps = [guideStep(fresh, false), guideStep(bought, false), guideStep(bought, true), guideStep(bought, false), guideStep(recordRun(bought, run), true)];
   check('guide: buy, choose, drive, back to choosing after retiring, gone after a stage', JSON.stringify(steps) === '[1,2,3,2,null]', JSON.stringify(steps));
-  const old: CareerState = { money: 0, garage: bought.garage, history: [{ kind: 'stage', name: STAGES[0]!.name, car: CAR, at: 1 } as unknown as HistoryEntry] };
-  const won = withWin({ money: 0, garage: bought.garage }, CHAMPIONSHIPS[0]!, 1);
+  const old: CareerState = { ...newCareer(), money: 0, garage: bought.garage, history: [{ kind: 'stage', name: STAGES[0]!.name, car: CAR, at: 1 } as unknown as HistoryEntry] };
+  const won = withWin({ ...newCareer(), money: 0, garage: bought.garage }, CHAMPIONSHIPS[0]!, 1);
   check('guide: not for a career from before the stats', guideStep(old, false) === null && guideStep(won, false) === null, 'history, wins');
 }
 
@@ -915,7 +920,7 @@ const CAR = 'Kvarn 240 GL';
   const names = (list: { sponsor: { name: string } }[]) => list.map((c) => c.sponsor.name).join(', ');
   /** The car with the first `n` championships won, `more` finished besides. */
   const winner = (n: number, more = 0, car = CAR): CareerState => {
-    let c: CareerState = { ...newCareer(), money: 100_000, garage: { [car]: { upgrades: {} } } };
+    let c: CareerState = { ...newCareer(), money: 100_000, garage: { [car]: STOCK } };
     for (const def of CHAMPIONSHIPS.slice(0, n)) c = withWin(withFinish(c, def, 1, 900, car), def, tierOf(car));
     for (let i = 0; i < more; i++) c = withFinish(c, CHAMPIONSHIPS[0]!, 4, 900, car);
     return c;
@@ -997,12 +1002,12 @@ const CAR = 'Kvarn 240 GL';
   check('deals: paint', typeof painted === 'object' && lamps.money - painted.money === PAINTS[0]!.price / 2, 'half price');
 
   const works = 'Hoshi 2.0 4WD Rally';
-  check('deals: none in a works car', serviceBill({ ...stoppa, garage: { [works]: { upgrades: {} } } }, works, 80_000, 1e6).saved.length === 0 && !dealDecals(stoppa, works).length && names(dealDecals(stoppa, CAR).map((sponsor) => ({ sponsor }))) === 'STOPPA', 'full price, no decals');
-  const worksOnly: CareerState = { ...winner(1), garage: { [works]: { upgrades: {} } } };
+  check('deals: none in a works car', serviceBill({ ...stoppa, garage: { [works]: STOCK } }, works, 80_000, 1e6).saved.length === 0 && !dealDecals(stoppa, works).length && names(dealDecals(stoppa, CAR).map((sponsor) => ({ sponsor }))) === 'STOPPA', 'full price, no decals');
+  const worksOnly: CareerState = { ...winner(1), garage: { [works]: STOCK } };
   check('deals: no car of its own, no offer, and the win is kept for one', withOffers(worksOnly, always) === worksOnly, 'works car only');
 
   // The main sponsor: its livery on every car, a works car only when chosen, and a share of the prize money.
-  const fifteen: CareerState = { ...winner(18), garage: { [CAR]: { upgrades: {}, paint: PAINTS[0]!.color }, [works]: { upgrades: {} } }, sponsors: { deals: [{ name: 'STOPPA', since: 0 }, { name: 'Kulörverket', since: 0 }] } };
+  const fifteen: CareerState = { ...winner(18), garage: { [CAR]: { ...STOCK, paint: PAINTS[0]!.color }, [works]: STOCK }, sponsors: { deals: [{ name: 'STOPPA', since: 0 }, { name: 'Kulörverket', since: 0 }] } };
   check('main sponsor: opens at 15 wins', !mainOffers(winner(14)).length && !signDeal(winner(14), 'Nordolja') && names(mainOffers(winner(15))) === 'Nordolja, NORDVOLT, TURBOLAGET', names(mainOffers(winner(15))));
   const oil = signDeal(fifteen, 'Nordolja')!;
   check('main sponsor: one at a time, and it ends the paint deal', names(partners(oil)) === 'STOPPA, Nordolja' && !mainOffers(oil).length && !signDeal(oil, 'NORDVOLT') && mainSponsor(oil)?.sponsor.name === 'Nordolja' && isCareerState(oil), names(partners(oil)));
@@ -1014,7 +1019,7 @@ const CAR = 'Kvarn 240 GL';
   check('main sponsor: only works cars change livery, back for free', JSON.stringify(dressWorks(dressed, works, false)) === JSON.stringify(oil) && !dressWorks(oil, CAR, true) && !dressWorks(fifteen, works, true), 'as before');
   const over = endDeal(drive(dressed), 'Nordolja')!;
   check('main sponsor: ended, every car is as before it', !mainOn(over, works) && !carriesDeals(over, works) && !mainOn(over, CAR) && over.garage[CAR]!.paint === PAINTS[0]!.color, 'own paint kept');
-  check('main sponsor: a broken livery choice is refused', !isCareerState({ ...oil, garage: { [works]: { upgrades: {}, sponsorLivery: 1 } } }), 'not a boolean');
+  check('main sponsor: a broken livery choice is refused', !isCareerState({ ...oil, garage: { [works]: { ...STOCK, sponsorLivery: 1 } } }), 'not a boolean');
 
   // A discount above 75 % would pay more for the part with the car than it cost.
   check('deals: no profit in buying parts to sell', COMPANIES.every((c) => c.rate + MAX_EXTENDED * (c.step ?? 0) <= 0.75 || c.sponsor.name === 'Andas Filter'), 'at most 75 % when fully extended');
@@ -1030,7 +1035,7 @@ const CAR = 'Kvarn 240 GL';
     const wins = (p.wins ?? []).reduce((sum, w) => sum + w.count, 0);
     const open = (p.wins ?? []).every((w) => tierUnlocked(c, tierOf(w.car)));
     const signed = partners(c).length === (p.deals?.length ?? 0);
-    check(`profile ${p.id}`, isCareerState(JSON.parse(JSON.stringify(c))) && winCount(c) === wins && c.money === p.money && open && signed && !catchUp(c).awards.length && JSON.stringify(c).length < 100_000, `${wins} wins, ${Object.keys(c.garage).length} cars, ${partners(c).length} deals`);
+    check(`profile ${p.id}`, isCareerState(JSON.parse(JSON.stringify(c))) && winCount(c) === wins && c.money === p.money && open && signed && !catchUp(c).awards.length && JSON.stringify(c).length < MAX_CAREER_LENGTH, `${wins} wins, ${Object.keys(c.garage).length} cars, ${partners(c).length} deals`);
   }
 }
 

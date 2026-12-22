@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert';
 import type { CareerState } from '../src/account/protocol';
-import { buyCar, buyUpgrade, dressWorks, isWorks, levelOf, mainBonus, newCareer, quote, serviceBill, settleService, tierOf, TIERS, upgradesFor, WORKSHOP_RATE } from '../src/career/career';
+import { buyCar, buyUpgrade, dressWorks, isWorks, mainBonus, newCareer, ownsPart, quote, serviceBill, settleService, tierOf, TIERS, upgradesFor, WORKSHOP_RATE } from '../src/career/career';
 import {
   carUnlocked, championshipKm, championshipPrize, CHAMPIONSHIPS, championshipUnlocked, DIFFICULTIES, hasWon, withFinish, withWin,
   type Difficulty, type RepairPart,
@@ -79,7 +79,7 @@ function play(player: (typeof PLAYERS)[string], plan: Plan, offset: number, repa
 
     // Parts.
     if (!isWorks(car)) {
-      const missing = upgradesFor(car).filter((u) => !levelOf(career, car, u.id)).sort((a, b) => a.price - b.price);
+      const missing = upgradesFor(car).filter((u) => !ownsPart(career, car, u.id)).sort((a, b) => a.price - b.price);
       for (const u of missing.slice(0, PARTS_EACH)) {
         const q = quote(career, car, { part: u }, u.price);
         const after = buyUpgrade(career, car, u.id);

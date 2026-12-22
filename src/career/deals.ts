@@ -4,7 +4,7 @@
  */
 
 import type { CareerState } from '../account/protocol';
-import { carriesDeals, levelOf, quote, upgradesFor } from './career';
+import { carriesDeals, ownsPart, quote, upgradesFor } from './career';
 import { COMPANIES, companyOf, covers, mainSponsor, MAX_EXTENDED, partners, type Company } from './sponsors';
 
 /** The wins that bring the first sponsor's offer, and the main sponsors'. */
@@ -37,7 +37,7 @@ function useful(career: CareerState, c: Company): boolean {
   if (own.includes(c) && (!c.step || levelIn(career, c) >= MAX_EXTENDED)) return false;
   if (own.some((s) => s.sponsor.name === c.coveredBy) || (c.paint && mainSponsor(career))) return false;
   const cars = Object.keys(career.garage).filter((car) => carriesDeals(career, car));
-  return c.parts ? cars.some((car) => upgradesFor(car).some((u) => covers(c, { part: u }) && !levelOf(career, car, u.id))) : cars.length > 0;
+  return c.parts ? cars.some((car) => upgradesFor(car).some((u) => covers(c, { part: u }) && !ownsPart(career, car, u.id))) : cars.length > 0;
 }
 
 /** The sponsors whose offers wait for an answer; from one the driver has a deal with, to extend it. */
@@ -82,7 +82,7 @@ export const replacedBy = (career: CareerState, c: Company) => partners(career).
  * below zero where a small deal that gave more is replaced.
  */
 export function partsGain(before: CareerState, after: CareerState, car: string, c: Company): { missing: number; saved: number } {
-  const parts = upgradesFor(car).filter((u) => covers(c, { part: u }) && !levelOf(before, car, u.id));
+  const parts = upgradesFor(car).filter((u) => covers(c, { part: u }) && !ownsPart(before, car, u.id));
   const cost = (career: CareerState) => parts.reduce((sum, u) => sum + quote(career, car, { part: u }, u.price).price, 0);
   return { missing: parts.length, saved: cost(before) - cost(after) };
 }

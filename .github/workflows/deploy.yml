@@ -30,6 +30,7 @@ jobs:
       - run: npm run test:physics:core
       - run: npm run test:account
       - run: npm run test:career
+      - run: npm run test:garage
       - run: npm run test:custom
       - run: npm run test:party
       - run: npm run test:hints

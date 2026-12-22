@@ -15,6 +15,7 @@ npm run typecheck
 npm run test:physics  # runs in Node, must always be green; test:physics:core + test:stages
 npm run test:account  # account: key, sanitizing, merging
 npm run test:career   # career: purchases, daily bonus, prizes, upgrades
+npm run test:garage   # garage: the save format's migration, fitting and removing parts, looks, builds (docs/garage/02.md)
 npm run test:custom   # own stages (?bygg): routing, profile, forest encoding, TIFF readers
 npm run test:party    # party rooms: joining, start, finish window, DNFs, standings
 npm run test:hints    # loading tips and the key help while driving
@@ -23,7 +24,7 @@ npm run test:sync     # the real sync server under wrangler dev (needs npm ci in
 npm run build:single  # a single HTML file in dist-single/
 ```
 
-Run `typecheck`, `test:physics`, `test:account`, `test:career`, `test:custom` and `test:party` before committing (and the sync server's typecheck and `test:sync` if `sync/` or `src/account/protocol.ts` changed). If you change the physics, check that
+Run `typecheck`, `test:physics`, `test:account`, `test:career`, `test:garage`, `test:custom` and `test:party` before committing (and the sync server's typecheck and `test:sync` if `sync/` or `src/account/protocol.ts` changed). If you change the physics, check that
 the tests' ranges (0–100, braking distance, lateral grip, crash) still hold, and only adjust
 them deliberately.
 

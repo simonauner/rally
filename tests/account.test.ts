@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { createServer } from 'vite';
-import { accountIdFor, batches, CAREER_KEY, isCareerState, isSecret, newSecret, recordKey, replaces, sanitize, type AccountData, type Stamped, type StageRecord, type SyncRequest } from '../src/account/protocol';
+import { accountIdFor, batches, CAREER_KEY, careerOf, CAREER_VERSION, OLD_CAREER_KEY, type OldCareerState, isCareerState, isSecret, newSecret, recordKey, replaces, sanitize, type AccountData, type Stamped, type StageRecord, type SyncRequest } from '../src/account/protocol';
 import { recoveryKey, secretFromKey } from '../src/account/recoveryKey';
+import { fullBuild, SAVES } from './garageSaves';
 import { TIERS } from '../src/career/career';
 import { FULL_STAGES, STAGES, type StageDef } from '../src/physics/stage';
 import { loadGhosts, loadRecord, saveRecord } from '../src/records';
@@ -74,7 +75,7 @@ function check(name: string, ok: boolean, detail: string) {
 
 // 2c. The career's experience and achievements: optional, bounded, and an old career without them still passes.
 {
-  const old = { money: 100, garage: { 'Kvarn 240 GL': { upgrades: {} } } };
+  const old = { version: CAREER_VERSION, money: 100, garage: { 'Kvarn 240 GL': { owned: [], fitted: {} } } };
   const stats = { m: 52_300, stages: 11, gold: 3, silver: 2, bronze: 1, clean: 4, champs: 1, wins: 1 };
   const full = { ...old, cars: { 'Kvarn 240 GL': stats }, achievements: { 'km-100': 1_765_000_000_000, 'gold-1': 1 }, counts: { weeks: 3, podiums: 1 } };
   check('career: old without the new fields', isCareerState(old), 'accepted');
@@ -116,15 +117,17 @@ function check(name: string, ok: boolean, detail: string) {
   const local = new Map<string, string>();
   const idb = new Map<string, unknown>();
   Object.assign(globalThis, {
-    localStorage: {
+    // Its keys are listed as its own, as in a browser.
+    localStorage: new Proxy({
       getItem: (k: string) => local.get(k) ?? null,
       setItem: (k: string, v: string) => void local.set(k, v),
       removeItem: (k: string) => void local.delete(k),
+      clear: () => local.clear(),
       key: (i: number) => [...local.keys()][i] ?? null,
       get length() {
         return local.size;
       },
-    },
+    }, { ownKeys: () => [...local.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) }),
   });
   const stage = (name: string) => ({ name, version: '1.0.0', recordsSince: '1.0.0' }) as StageDef;
   const run = (time: number): StageRecord => ({ time, splits: [], ghost: { hz: 20, frames: [time, 0, 0, 0, 0, 0, 1] } });
@@ -181,6 +184,8 @@ function check(name: string, ok: boolean, detail: string) {
   const server = new Map<string, { stamped: Stamped; seq: number }>();
   let seq = 0;
   let offline = false;
+  /** A key the server doesn't know, and so drops. */
+  let dropped = '';
   /** How many more requests are answered before the server goes quiet. */
   let answers = Infinity;
   /** The most entries in one answer; entries from the same request stay together, as on the real server. */
@@ -191,7 +196,7 @@ function check(name: string, ok: boolean, detail: string) {
     const { since, changes } = JSON.parse(init.body as string) as SyncRequest;
     sentKeys.push(...Object.keys(changes));
     seq++;
-    for (const [k, v] of Object.entries(changes)) if (replaces(k, v, server.get(k)?.stamped)) server.set(k, { stamped: v, seq });
+    for (const [k, v] of Object.entries(changes)) if (k !== dropped && replaces(k, v, server.get(k)?.stamped)) server.set(k, { stamped: v, seq });
     const newer = [...server].filter(([, e]) => e.seq > since).sort((a, b) => a[1].seq - b[1].seq);
     let end = Math.min(perAnswer, newer.length);
     while (end < newer.length && newer[end]![1].seq === newer[end - 1]![1].seq) end++;
@@ -201,12 +206,12 @@ function check(name: string, ok: boolean, detail: string) {
 
   process.env.VITE_SYNC_URL = 'http://sync.test';
   const vite = await createServer({ configFile: false, appType: 'custom', logLevel: 'error', server: { middlewareMode: true, ws: false, watch: null } });
-  const { syncNow, restore, syncStatus, caughtUp } = (await vite.ssrLoadModule('/src/account/sync.ts')) as typeof import('../src/account/sync');
+  const { syncNow, restore, resetAccount, syncStatus, caughtUp } = (await vite.ssrLoadModule('/src/account/sync.ts')) as typeof import('../src/account/sync');
 
   const [first, second] = STAGES;
   const whole = FULL_STAGES[0]!;
   const store = (stage: StageDef, time: number) => localStorage.setItem(`rally.best.${stage.name}:c1`, JSON.stringify({ time, splits: [], version: stage.version }));
-  const storeCareer = (updatedAt: number) => localStorage.setItem('rally.career-4', JSON.stringify({ career: { money: 100, garage: {} }, updatedAt }));
+  const storeCareer = (updatedAt: number) => localStorage.setItem('rally.career-5', JSON.stringify({ career: { version: CAREER_VERSION, money: 100, garage: {} }, updatedAt }));
   /** The keys one sync sends. */
   const sync = async (run: () => Promise<unknown> = syncNow) => {
     sentKeys = [];
@@ -252,7 +257,7 @@ function check(name: string, ok: boolean, detail: string) {
 
   // A career saved by a device whose clock is ahead: what is earned here afterwards must still win on the server.
   const { loadCareer, saveCareer } = (await vite.ssrLoadModule('/src/career/store.ts')) as typeof import('../src/career/store');
-  server.set(CAREER_KEY, { stamped: [JSON.stringify({ money: 5000, garage: { 'Kvarn 240 GL': { upgrades: {} } } }), Date.now() + 2 * 3600_000], seq: ++seq });
+  server.set(CAREER_KEY, { stamped: [JSON.stringify({ version: CAREER_VERSION, money: 5000, garage: { 'Kvarn 240 GL': { owned: [], fitted: {} } } }), Date.now() + 2 * 3600_000], seq: ++seq });
   await sync();
   saveCareer({ ...loadCareer().career, money: 9000 });
   await sync();
@@ -260,7 +265,7 @@ function check(name: string, ok: boolean, detail: string) {
   check('a change beats a career from a clock ahead', kept === 9000 && loadCareer().career.money === 9000, `${kept} kr on the server`);
 
   // A restore the server doesn't answer changes nothing. Had it switched, the next change here would overwrite that account's career.
-  const stored = () => `${localStorage.getItem('rally.account')} ${localStorage.getItem('rally.career-4')}`;
+  const stored = () => `${localStorage.getItem('rally.account')} ${localStorage.getItem('rally.career-5')}`;
   const before = stored();
   offline = true;
   const offlineResult: unknown = await restore(newSecret());
@@ -271,11 +276,11 @@ function check(name: string, ok: boolean, detail: string) {
   server.clear();
   expect('restore sends the records', await sync(() => restore(newSecret())), keys(recordKey(first!, 1), recordKey(first!, 2), recordKey(second!, 1), recordKey(whole, 1)));
   server.clear();
-  server.set(CAREER_KEY, { stamped: [JSON.stringify({ money: 999, garage: {} }), 3], seq: ++seq });
+  server.set(CAREER_KEY, { stamped: [JSON.stringify({ version: CAREER_VERSION, money: 999, garage: {} }), 3], seq: ++seq });
   storeCareer(50);
   localStorage.setItem('rally.board.sent', JSON.stringify({ k: 200 }));
   const sentOnRestore = await sync(() => restore(newSecret()));
-  const money = (JSON.parse(localStorage.getItem('rally.career-4')!) as { career: { money: number } }).career.money;
+  const money = (JSON.parse(localStorage.getItem('rally.career-5')!) as { career: { money: number } }).career.money;
   check("restore takes the account's career", money === 999 && !sentOnRestore.split(',').includes(CAREER_KEY), `${money} kr, sent ${sentOnRestore || 'nothing'}`);
   check("restore forgets the other account's sent times", localStorage.getItem('rally.board.sent') === null, "its runs go to the leaderboards");
 
@@ -284,7 +289,7 @@ function check(name: string, ok: boolean, detail: string) {
   const put = (key: string, value: unknown) => server.set(key, { stamped: [JSON.stringify(value), 3], seq: ++seq });
   server.clear();
   put(recordKey(third, 1), { time: 75, splits: [], version: third.version });
-  put(CAREER_KEY, { money: 555, garage: {} });
+  put(CAREER_KEY, { version: CAREER_VERSION, money: 555, garage: {} });
   perAnswer = 1;
   storeCareer(50);
   const untouched = stored();
@@ -293,17 +298,74 @@ function check(name: string, ok: boolean, detail: string) {
   answers = Infinity;
   check('restore cut off between parts changes nothing', !cutOff && stored() === untouched, cutOff ? 'switched' : 'same account and career');
   await restore(newSecret());
-  const restored = (JSON.parse(localStorage.getItem('rally.career-4')!) as { career: { money: number } }).career.money;
+  const restored = (JSON.parse(localStorage.getItem('rally.career-5')!) as { career: { money: number } }).career.money;
   check('restore fetches every part', restored === 555 && !!localStorage.getItem(`rally.best.${third.name}:c1`), `${restored} kr`);
 
   const fourth = STAGES[3]!;
   put(recordKey(fourth, 1), { time: 76, splits: [], version: fourth.version });
-  put(CAREER_KEY, { money: 556, garage: {} });
+  put(CAREER_KEY, { version: CAREER_VERSION, money: 556, garage: {} });
   server.get(CAREER_KEY)!.stamped[1] = Date.now() + 1000;
   await syncNow();
-  const synced = (JSON.parse(localStorage.getItem('rally.career-4')!) as { career: { money: number } }).career.money;
+  const synced = (JSON.parse(localStorage.getItem('rally.career-5')!) as { career: { money: number } }).career.money;
   check('one sync fetches every part', synced === 556 && !!localStorage.getItem(`rally.best.${fourth.name}:c1`), `${synced} kr`);
   perAnswer = Infinity;
+
+  // Format 4: read and synced as it is until something changes, and never over a career in the current format.
+  {
+    const own = () => localStorage.getItem('rally.career-5');
+    const legacy = (career: OldCareerState, updatedAt: number) => {
+      localStorage.removeItem('rally.career-5');
+      localStorage.setItem('rally.career-4', JSON.stringify({ career, updatedAt }));
+    };
+    /** Another device: its storage is empty, and it restores the account. */
+    const secondDevice = async () => {
+      const { secret } = JSON.parse(localStorage.getItem('rally.account')!) as { secret: string };
+      localStorage.clear();
+      await restore(secret);
+    };
+    const old = SAVES.bothHandbrakes;
+    server.clear();
+    localStorage.removeItem('rally.account');
+    legacy(old, 100);
+    expect('format 4 is sent as it is', (await sync()).split(',').filter((k) => k.startsWith('career')).join(), OLD_CAREER_KEY);
+    check('format 4 is left alone until a change', own() === null && server.get(OLD_CAREER_KEY)!.stamped[0] === JSON.stringify(old) && loadCareer().career.garage['Kvarn 240 GL']!.owned.length === 2, 'read, not saved');
+    await secondDevice();
+    check('format 4 restored on a second device', own() === null && loadCareer().updatedAt === 100 && loadCareer().career.garage['Kvarn 240 GL']!.fitted.handbrake === 'hydrohandbrake1', 'migrated there too');
+
+    // The first change saves the current format; the old career stays behind.
+    saveCareer(fullBuild());
+    const at = loadCareer().updatedAt;
+    expect('a change is sent in the current format', await sync(), CAREER_KEY);
+    check('the career from before the migration is kept', localStorage.getItem('rally.career-4') === JSON.stringify({ career: old, updatedAt: 100 }), 'as it was');
+    const built = JSON.stringify(fullBuild());
+    await secondDevice();
+    check('the whole build on a second device', JSON.stringify(loadCareer().career) === built && loadCareer().updatedAt === at, `${built.length} characters`);
+    expect('and it sends nothing back', await sync(), '');
+
+    // A device still on an older game, whose clock and career are ahead, then loads this one.
+    server.set(OLD_CAREER_KEY, { stamped: [JSON.stringify({ ...old, money: 1 }), at + 1e6], seq: ++seq });
+    await sync();
+    check('an older game elsewhere changes nothing', JSON.stringify(loadCareer().career) === built, 'its career is left unread');
+    legacy({ ...old, money: 2 }, at + 2e6);
+    localStorage.setItem('rally.account', JSON.stringify({ ...JSON.parse(localStorage.getItem('rally.account')!), cursor: 0, sent: {} }));
+    await sync();
+    check('a later format 4 career gives way to the current format', JSON.stringify(loadCareer().career) === built && JSON.stringify(careerOf(server.get(CAREER_KEY)!.stamped)) === built, 'here and on the server');
+
+    // A server from before the format drops the career: it is sent again until the server has it.
+    dropped = CAREER_KEY;
+    saveCareer({ ...fullBuild(), money: 77 });
+    await sync();
+    const again = await sync();
+    dropped = '';
+    const after = await sync();
+    check('a career an older server drops is sent again', again === CAREER_KEY && after === CAREER_KEY && (await sync()) === '' && careerOf(server.get(CAREER_KEY)!.stamped)?.money === 77, 'until it is stored');
+
+    // Signing out: neither format is left to start from.
+    await resetAccount();
+    check('signing out leaves no career', own() === null && localStorage.getItem('rally.career-4') === null && loadCareer().updatedAt === 0 && !loadCareer().old, 'both formats gone');
+    await restore(newSecret());
+    check('the account restores after signing out', loadCareer().career.money === 77 && loadCareer().career.garage['Kvarn 240 GL']!.builds!.length === 2, 'whole build');
+  }
 
   // The leads behind Enstaka lopp's laurel wreaths follow the boards as read.
   const { leads, noteBoard, takeLeads, weeklyLeadLost } = (await vite.ssrLoadModule('/src/board.ts')) as typeof import('../src/board');

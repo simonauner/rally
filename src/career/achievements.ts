@@ -292,7 +292,7 @@ export function unlockAll(before: CareerState, after: CareerState, e?: Champions
 export const catchUp = (career: CareerState, at = Date.now()) => unlockAll(career, career, undefined, at);
 
 /** Whether the car has parts fitted beyond the factory's. */
-const upgraded = (career: CareerState, car: string) => Object.values(career.garage[car]?.upgrades ?? {}).some((level) => level > 0);
+const upgraded = (career: CareerState, car: string) => Object.keys(career.garage[car]?.fitted ?? {}).length > 0;
 
 /** The championship event for a career that just finished `def`. */
 export const championshipEvent = (career: CareerState, def: ChampionshipDef, car: string, place: number, difficulty: Difficulty, times: number[], clean: boolean, repairs: number): ChampionshipEvent => ({

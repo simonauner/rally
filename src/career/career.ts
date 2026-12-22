@@ -4,7 +4,7 @@
  */
 
 import { devUnlock } from '../dev';
-import { MAX_HISTORY, type CareerState, type HistoryEntry } from '../account/protocol';
+import { CAREER_VERSION, MAX_HISTORY, type Build, type CareerState, type HistoryEntry, type OldCareerState, type OwnedCar } from '../account/protocol';
 import { locale, t } from '../i18n';
 import { CARS, type CarParams, type Sponsor } from '../physics/params';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
@@ -91,9 +91,16 @@ const partSet = (car: string): 1 | 2 => (tierOf(car) === 1 || car === 'Kvarn 240
 
 type UpgradeGroup = 'Motor' | 'Drivlina' | 'Bromsar' | 'Fjädring' | 'Kaross' | 'Däck';
 
-/** A part you can buy and fit, once per car. Saved as level 1 in the garage. */
+/** A part you can buy for a car, once, and then fit and take off for free. */
 export interface Upgrade {
+  /** Saved in the garage (OwnedCar), so it never changes: lower-case letters, digits and dashes. */
   id: string;
+  /** The place on the car, which holds one part: another part for it takes this one's place. Saved like the id. Parts that work together have places of their own. */
+  slot: string;
+  /** How far up its place's range the part is; missing = 1. Of two parts bought for one place before places existed, the higher one is fitted. */
+  step?: number;
+  /** Parts (ids) that must be owned first. Buying this one buys those missing too, so each price is what the step adds. */
+  requires?: string[];
   /** The catalogue the part is in (partSet): the amateur cars' parts (1) or the sport and four-wheel-drive cars' dearer ones (2). */
   set: 1 | 2;
   group: UpgradeGroup;
@@ -106,8 +113,8 @@ export interface Upgrade {
   /** Which cars in the class the part fits; if missing, it fits all. */
   fits?: (p: CarParams) => boolean;
   /**
-   * Settings the driver switches between for free once the part is fitted. Saved as the part's level: 1 is the first
-   * setting, so the first one must be what the part did before it got settings.
+   * Settings the driver switches between for free once the part is fitted. Saved by their index, and the first is where
+   * the part starts, so the first one must be what the part did before it got settings.
    */
   settings?: { name: string; effect: string }[];
   /** `setting` is the chosen setting's index, 0 for parts without settings. */
@@ -168,6 +175,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'airfilter',
+    slot: 'intake',
     sponsor: { name: 'Andas Filter', fg: '#ffffff', bg: '#d0141c' },
     group: 'Motor',
     name: 'Sportluftfilter',
@@ -178,6 +186,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'exhaust',
+    slot: 'exhaust',
     sponsor: { name: 'BRUMM', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Motor',
     name: 'Sportavgassystem',
@@ -196,6 +205,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'racecat',
+    slot: 'catalyst',
     sponsor: { name: 'Kattvik', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Motor',
     name: 'Racekatalysator',
@@ -209,6 +219,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'headers1',
+    slot: 'headers',
     sponsor: { name: 'Rörkröken', fg: '#ffffff', bg: '#e8902a' },
     group: 'Motor',
     name: 'Sportgrenrör',
@@ -223,6 +234,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'cams',
+    slot: 'cams',
     sponsor: { name: 'KAMKUNGEN', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Motor',
     name: 'Vassare kamaxlar',
@@ -233,6 +245,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'pistons',
+    slot: 'bottomend',
     sponsor: { name: 'Kolvex', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Motor',
     name: 'Smidda kolvar',
@@ -246,6 +259,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'gearbox',
+    slot: 'gearbox',
     sponsor: { name: 'VäxelVerket', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Drivlina',
     name: 'Racelåda',
@@ -258,6 +272,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'lsd',
+    slot: 'reardiff',
     sponsor: { name: 'Spärrbolaget', fg: '#1b1b1b' },
     group: 'Drivlina',
     name: 'Spärrdiff',
@@ -270,6 +285,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'pads',
+    slot: 'pads',
     sponsor: { name: 'STOPPA', fg: '#ffffff', bg: '#e8202a' },
     group: 'Bromsar',
     name: 'Racebelägg',
@@ -282,6 +298,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'drilled',
+    slot: 'brakecooling',
     sponsor: { name: 'Hålsta Broms', fg: '#1b1b1b', bg: '#ffffff' },
     group: 'Bromsar',
     name: 'Borrade bromsskivor',
@@ -294,6 +311,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'bigdiscs',
+    slot: 'discs',
     sponsor: { name: 'Skivgården', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Bromsar',
     name: 'Större bromsskivor',
@@ -306,6 +324,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'dampers',
+    slot: 'dampers',
     sponsor: { name: 'DÄMPA', fg: '#1d3f7a', bg: '#f2c21b' },
     group: 'Fjädring',
     name: 'Ställbara gasstötdämpare',
@@ -324,6 +343,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'springs',
+    slot: 'springs',
     sponsor: { name: 'Fjädra', fg: '#ffffff', bg: '#e8902a' },
     group: 'Fjädring',
     name: 'Sportfjädrar',
@@ -336,6 +356,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'arb',
+    slot: 'arb',
     sponsor: { name: 'Stagab', fg: '#ffffff', bg: '#1d3f7a' },
     group: 'Fjädring',
     name: 'Ställbara krängningshämmare',
@@ -354,6 +375,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'rallytyres',
+    slot: 'tyres',
     sponsor: { name: 'NORDGREPP', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Däck',
     name: 'Rallydäck',
@@ -366,6 +388,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'wastegate',
+    slot: 'wastegate',
     sponsor: { name: 'Ventilen', fg: '#ffffff', bg: '#6a2fa0' },
     group: 'Motor',
     name: 'Justerbar wastegate',
@@ -386,6 +409,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'turbohose',
+    slot: 'turbohose',
     sponsor: { name: 'Slangbolaget', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Motor',
     name: 'Kortare turboslangar',
@@ -397,6 +421,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'bov1',
+    slot: 'bov',
     sponsor: { name: 'Pysventilen', fg: '#1b1b1b', bg: '#7fd0e8' },
     group: 'Motor',
     name: 'Blow-off-ventil',
@@ -408,6 +433,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'flywheel1',
+    slot: 'flywheel',
     sponsor: { name: 'Svänga', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Motor',
     name: 'Lättat svänghjul',
@@ -420,6 +446,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'bigblock',
+    slot: 'displacement',
     sponsor: { name: 'Blockhuset', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Motor',
     name: 'Större motorblock',
@@ -431,6 +458,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'intercooler1',
+    slot: 'intercooler',
     sponsor: { name: 'Kylarn', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Motor',
     name: 'Laddluftkylare',
@@ -442,6 +470,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'twincarbs',
+    slot: 'induction',
     sponsor: { name: 'Förgasarn', fg: '#e8202a', bg: '#ffffff' },
     group: 'Motor',
     name: 'Dubbla förgasare',
@@ -455,6 +484,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'stroker',
+    slot: 'displacement',
     sponsor: { name: 'Slaglängden', fg: '#ffffff', bg: '#1d5fa8' },
     group: 'Motor',
     name: 'Vevaxel med längre slag',
@@ -466,6 +496,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'portedhead',
+    slot: 'head',
     sponsor: { name: 'Kanalverket', fg: '#1b1b1b', bg: '#e8902a' },
     group: 'Motor',
     name: 'Portat topplock',
@@ -477,6 +508,8 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'welded',
+    slot: 'reardiff',
+    step: 2,
     sponsor: { name: 'Svetsarn', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Drivlina',
     name: 'Svetsad diff',
@@ -490,6 +523,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'handbrake1',
+    slot: 'handbrake',
     sponsor: { name: 'Hydrex', fg: '#ffffff', bg: '#1d5fa8' },
     group: 'Bromsar',
     name: 'Förstärkt handbroms',
@@ -502,6 +536,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'quickrack',
+    slot: 'steering',
     sponsor: { name: 'Styrbolaget', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Fjädring',
     name: 'Snabbare styrväxel',
@@ -514,6 +549,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'stripped',
+    slot: 'interior',
     sponsor: { name: 'Lättkaross', fg: '#e8202a' },
     group: 'Kaross',
     name: 'Urplockad inredning',
@@ -524,6 +560,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'lightrims',
+    slot: 'lightrims',
     sponsor: { name: 'Fälgverket', fg: '#1b1b1b', bg: '#ffffff' },
     group: 'Däck',
     name: 'Lätta fälgar',
@@ -536,6 +573,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'lightbar',
+    slot: 'lightbar',
     sponsor: { name: 'Nattljus', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Kaross',
     name: 'Ljusramp',
@@ -548,6 +586,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'roofwing',
+    slot: 'wing',
     sponsor: { name: 'Medvind', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Kaross',
     name: 'Takvinge',
@@ -563,6 +602,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'bootwing',
+    slot: 'wing',
     sponsor: { name: 'Medvind', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Kaross',
     name: 'Bakluckevinge',
@@ -579,6 +619,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'biasvalve1',
+    slot: 'brakebias',
     sponsor: { name: 'Balansen', fg: '#ffffff', bg: '#e8902a' },
     group: 'Bromsar',
     name: 'Bromsbalansventil',
@@ -595,6 +636,8 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'hydrohandbrake1',
+    slot: 'handbrake',
+    step: 2,
     sponsor: { name: 'Hydrex', fg: '#ffffff', bg: '#1d5fa8' },
     group: 'Bromsar',
     name: 'Hydraulisk handbroms',
@@ -607,6 +650,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'lightpanels',
+    slot: 'panels',
     sponsor: { name: 'Plastlaget', fg: '#1b1b1b', bg: '#7fd0e8' },
     group: 'Kaross',
     name: 'Plastrutor och glasfiberluckor',
@@ -623,6 +667,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'sumpguard',
+    slot: 'sumpguard',
     sponsor: { name: 'Plåtslagarn', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Kaross',
     name: 'Hasplåt',
@@ -636,6 +681,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 1,
     id: 'strongrims',
+    slot: 'strongrims',
     sponsor: { name: 'Stålhjulet', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Däck',
     name: 'Förstärkta fälgar',
@@ -649,6 +695,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'ecu',
+    slot: 'ecu',
     sponsor: { name: 'Chipkungen', fg: '#ffffff', bg: '#6a2fa0' },
     group: 'Motor',
     name: 'Programmerbar motorstyrning',
@@ -665,6 +712,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'intake',
+    slot: 'intake',
     sponsor: { name: 'INSUGEN', fg: '#e8202a', bg: '#ffffff' },
     group: 'Motor',
     name: 'Tävlingsinsug',
@@ -675,6 +723,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'exhaust2',
+    slot: 'exhaust',
     sponsor: { name: 'DÅNA', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Motor',
     name: 'Tävlingsavgassystem',
@@ -694,6 +743,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'racecat2',
+    slot: 'catalyst',
     sponsor: { name: 'Kattvik', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Motor',
     name: 'Racekatalysator',
@@ -707,6 +757,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'headers2',
+    slot: 'headers',
     sponsor: { name: 'Rörkröken', fg: '#ffffff', bg: '#e8902a' },
     group: 'Motor',
     name: 'Tävlingsgrenrör',
@@ -721,6 +772,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'downpipe',
+    slot: 'downpipe',
     sponsor: { name: 'Nedåt', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Motor',
     name: 'Nedrör',
@@ -737,6 +789,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'flywheel',
+    slot: 'flywheel',
     sponsor: { name: 'Svänga', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Motor',
     name: 'Lätt svänghjul',
@@ -749,6 +802,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'dogbox',
+    slot: 'gearbox',
     sponsor: { name: 'KLOTEK', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Drivlina',
     name: 'Klolåda',
@@ -763,6 +817,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'platelsd',
+    slot: 'reardiff',
     sponsor: { name: 'Lamellab', fg: '#1d5fa8' },
     group: 'Drivlina',
     name: 'Lamellspärr',
@@ -782,6 +837,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'calipers',
+    slot: 'calipers',
     sponsor: { name: 'FYROK', fg: '#ffffff', bg: '#e8202a' },
     group: 'Bromsar',
     name: 'Fyrkolvsok',
@@ -794,6 +850,8 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'hydrohandbrake',
+    slot: 'handbrake',
+    step: 2,
     sponsor: { name: 'Hydrex', fg: '#ffffff', bg: '#1d5fa8' },
     group: 'Bromsar',
     name: 'Hydraulisk handbroms',
@@ -806,6 +864,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'coilovers',
+    slot: 'coilovers',
     sponsor: { name: 'SPIRALEN', fg: '#1b1b1b', bg: '#ffffff' },
     group: 'Fjädring',
     name: 'Justerbara coilovers',
@@ -825,6 +884,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'lightweight',
+    slot: 'panels',
     sponsor: { name: 'Lättkaross', fg: '#e8202a' },
     group: 'Kaross',
     name: 'Lättviktskaross',
@@ -835,6 +895,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'gravelslicks',
+    slot: 'tyres',
     sponsor: { name: 'STENGREPP', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Däck',
     name: 'Tävlingsdäck',
@@ -847,6 +908,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'closeratio',
+    slot: 'ratios',
     sponsor: { name: 'VäxelVerket', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Drivlina',
     name: 'Närstegad låda',
@@ -861,6 +923,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'launch',
+    slot: 'launch',
     sponsor: { name: 'Startlinjen', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Drivlina',
     name: 'Launch control',
@@ -874,6 +937,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'throttles',
+    slot: 'induction',
     sponsor: { name: 'Spjällgruppen', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Motor',
     name: 'Separata gasspjäll',
@@ -886,6 +950,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'intercooler',
+    slot: 'intercooler',
     sponsor: { name: 'Kylarn', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Motor',
     name: 'Större laddluftkylare',
@@ -897,6 +962,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'boost',
+    slot: 'boost',
     sponsor: { name: 'TRYCKET', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Motor',
     name: 'Högre laddtryck',
@@ -911,6 +977,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'antilag',
+    slot: 'antilag',
     sponsor: { name: 'Smällen', fg: '#ffffff', bg: '#e8202a' },
     group: 'Motor',
     name: 'Antilag',
@@ -925,6 +992,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'bov',
+    slot: 'bov',
     sponsor: { name: 'Pysventilen', fg: '#1b1b1b', bg: '#7fd0e8' },
     group: 'Motor',
     name: 'Blow-off-ventil',
@@ -936,6 +1004,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'centerdiff',
+    slot: 'centerdiff',
     sponsor: { name: 'Mittpunkt', fg: '#1b1b1b', bg: '#e8902a' },
     group: 'Drivlina',
     name: 'Justerbar mittdiff',
@@ -962,6 +1031,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'biasvalve',
+    slot: 'brakebias',
     sponsor: { name: 'Balansen', fg: '#ffffff', bg: '#e8902a' },
     group: 'Bromsar',
     name: 'Bromsbalansventil',
@@ -979,6 +1049,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'arb2',
+    slot: 'arb',
     sponsor: { name: 'Stagab', fg: '#ffffff', bg: '#1d3f7a' },
     group: 'Fjädring',
     name: 'Ställbara krängningshämmare',
@@ -998,6 +1069,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'racecams',
+    slot: 'cams',
     sponsor: { name: 'Nockgruppen', fg: '#1d5fa8', bg: '#ffffff' },
     group: 'Motor',
     name: 'Tävlingskammar',
@@ -1016,6 +1088,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'lightturbo',
+    slot: 'turbo',
     sponsor: { name: 'Snurran', fg: '#ffffff', bg: '#6a2fa0' },
     group: 'Motor',
     name: 'Lätt turbohjul',
@@ -1027,6 +1100,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'headers',
+    slot: 'headers',
     sponsor: { name: 'Boxerverket', fg: '#ffffff', bg: '#1d5fa8' },
     group: 'Motor',
     name: 'Lika långa grenrör',
@@ -1042,6 +1116,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'shortfinal',
+    slot: 'final',
     sponsor: { name: 'Kuggen', fg: '#1b1b1b', bg: '#f2d22e' },
     group: 'Drivlina',
     name: 'Kort slutväxelpaket',
@@ -1055,6 +1130,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'sequential',
+    slot: 'gearbox',
     sponsor: { name: 'SEKVENS', fg: '#ffffff', bg: '#1b1b1b' },
     group: 'Drivlina',
     name: 'Sekventiell låda',
@@ -1068,6 +1144,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'valvesprings',
+    slot: 'valvesprings',
     sponsor: { name: 'Fjäderhuset', fg: '#e8202a', bg: '#ffffff' },
     group: 'Motor',
     name: 'Hårdare ventilfjädrar',
@@ -1085,6 +1162,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'lightbar2',
+    slot: 'lightbar',
     sponsor: { name: 'Nattljus', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Kaross',
     name: 'Ljusramp',
@@ -1098,6 +1176,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'sumpguard2',
+    slot: 'sumpguard',
     sponsor: { name: 'Plåtslagarn', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Kaross',
     name: 'Hasplåt',
@@ -1111,6 +1190,7 @@ export const UPGRADES: Upgrade[] = [
   {
     set: 2,
     id: 'strongrims2',
+    slot: 'strongrims',
     sponsor: { name: 'Stålhjulet', fg: '#ffffff', bg: '#2f7d4f' },
     group: 'Däck',
     name: 'Förstärkta fälgar',
@@ -1167,38 +1247,92 @@ export const currentCarName = (car: string) => RENAMED_CARS[car] ?? car;
 /** What a works livery cost while they were sold, before the class's factor (TIER_PRIZE). */
 const OLD_LIVERY_PRICE = 40000;
 
+const partById = (id: string) => UPGRADES.find((u) => u.id === id);
+const fitsCar = (u: Upgrade, car: string) => {
+  const p = PARAMS.get(car);
+  return !p || fits(u, p);
+};
+
+/** A car with the parts `ids` bought and fitted; of several for one place, the highest step. */
+export function carWith(car: string, ids: string[]): OwnedCar {
+  const parts = UPGRADES.filter((u) => ids.includes(u.id));
+  const fitted: Record<string, string> = {};
+  const step = (id?: string) => (id ? (partById(id)!.step ?? 1) : 0);
+  for (const u of parts) if (fitsCar(u, car) && step(u.id) > step(fitted[u.slot])) fitted[u.slot] = u.id;
+  return { owned: parts.map((u) => u.id), fitted };
+}
+
+/** A car from format 4 (OldCareerState), and what is paid back for what is no longer sold. */
+function fromOldCar(car: string, { upgrades, livery, ...rest }: OldCareerState['garage'][string]): { owned: OwnedCar; refund: number } {
+  // Bought, whether on the car or painted over.
+  let refund = livery === undefined ? 0 : OLD_LIVERY_PRICE * TIER_PRIZE[tierOf(car)];
+  for (const [id, steps] of Object.entries(OLD_UPGRADES)) refund += steps.slice(0, upgrades[id] ?? 0).reduce((a, b) => a + b, 0);
+  const parts = UPGRADES.filter((u) => upgrades[u.id]);
+  // A works car's own parts are only here for their settings: they were never bought.
+  const bought = parts.filter((u) => !(isWorks(car) && u.id in BUILT_IN));
+  const settings = Object.fromEntries(parts.filter((u) => u.settings).map((u) => [u.id, settingOf(u, upgrades[u.id]!)]));
+  const paint = !isWorks(car) && PAINTS.find((p) => p.color === rest.paint);
+  return {
+    owned: { ...rest, ...carWith(car, bought.map((u) => u.id)), ...(Object.keys(settings).length && { settings }), ...(paint && { cosmetics: [paintId(paint.color)] }) },
+    refund,
+  };
+}
+
+/** Two cars that have become one: what was bought for either is kept, and otherwise the later one counts. */
+function merged(car: string, a: OwnedCar, b: OwnedCar): OwnedCar {
+  const cosmetics = [...new Set([...(a.cosmetics ?? []), ...(b.cosmetics ?? [])])];
+  return { ...b, ...carWith(car, [...a.owned, ...b.owned]), settings: { ...a.settings, ...b.settings }, ...(cosmetics.length && { cosmetics }) };
+}
+
+/** The car without the part, also in its saved builds. */
+function without(car: OwnedCar, id: string): OwnedCar {
+  const off = <B extends Build>({ settings: { [id]: _, ...settings } = {}, ...b }: B) => ({
+    ...b,
+    fitted: Object.fromEntries(Object.entries(b.fitted).filter(([, x]) => x !== id)),
+    ...(Object.keys(settings).length && { settings }),
+  });
+  return { ...off(car), owned: car.owned.filter((x) => x !== id), ...(car.builds && { builds: car.builds.map(off) }) };
+}
+
+/** Said once (menus.ts): the two handbrakes no longer add up, to 1.2 × 1.4 = 1.68 times the force. */
+export const HANDBRAKE_NOTICE = 'handbrake';
+
 /**
- * Moves renamed cars to their new names, and swaps old levelled upgrades, parts that no longer fit the car, the
- * liveries that were once sold and paint on a works car for a refund. Same result every time, so it can run on
- * every load.
+ * Brings a career to the current format and catalogue: takes over one from format 4, moves renamed cars to their new
+ * names, and pays back old levelled upgrades, parts that no longer fit the car, the liveries that were once sold and
+ * paint on a works car. Pure, and a career it has been through comes back as it is, so it can run on every load and
+ * nothing is paid back twice.
  */
-export function migrateCareer(career: CareerState): CareerState {
+export function migrateCareer(career: CareerState | OldCareerState): CareerState {
+  const old = !('version' in career);
   // Legacy saves without a first car must still be able to start.
   let refund = Object.keys(career.garage).length ? 0 : Math.max(0, START_MONEY - career.money);
   const renamed = Object.keys(career.garage).some((car) => car in RENAMED_CARS) || !!career.history?.some((e) => (e.car ?? '') in RENAMED_CARS || (e.kind === 'car' && e.name in RENAMED_CARS));
   const garage: CareerState['garage'] = {};
-  for (const [old, owned] of Object.entries(career.garage)) {
-    const { upgrades } = owned;
-    const car = currentCarName(old);
-    const kept: Record<string, number> = {};
-    for (const [id, level] of Object.entries(upgrades)) {
-      const old = OLD_UPGRADES[id];
-      const part = UPGRADES.find((u) => u.id === id);
-      const p = PARAMS.get(car);
-      if (old) refund += old.slice(0, level).reduce((a, b) => a + b, 0);
-      else if (part && p && !fits(part, p)) refund += part.price;
-      else kept[id] = level;
+  for (const [name, saved] of Object.entries(career.garage)) {
+    const car = currentCarName(name);
+    let owned: OwnedCar;
+    if ('upgrades' in saved) {
+      const from = fromOldCar(car, saved);
+      owned = from.owned;
+      refund += from.refund;
+    } else owned = saved;
+    for (const id of owned.owned) {
+      const part = partById(id);
+      if (!part || fitsCar(part, car)) continue;
+      refund += part.price;
+      owned = without(owned, id);
     }
-    const { livery, ...rest } = owned;
-    // Bought, whether on the car or painted over.
-    if (livery !== undefined) refund += OLD_LIVERY_PRICE * TIER_PRIZE[tierOf(car)];
-    const paint = isWorks(car) ? PAINTS.find((x) => x.color === rest.paint) : undefined;
-    if (paint) refund += paintPrice(car, paint);
-    if (isWorks(car)) delete rest.paint;
-    garage[car] = { ...rest, upgrades: { ...garage[car]?.upgrades, ...kept } };
+    if (isWorks(car) && owned.paint !== undefined) {
+      const { paint, ...rest } = owned;
+      const sold = PAINTS.find((x) => x.color === paint);
+      if (sold) refund += paintPrice(car, sold);
+      owned = rest;
+    }
+    garage[car] = garage[car] ? merged(car, garage[car], owned) : owned;
   }
   const renamedStats = Object.keys(career.cars ?? {}).some((car) => car in RENAMED_CARS);
-  if (!refund && !renamed && !renamedStats) return career;
+  if (!old && !refund && !renamed && !renamedStats) return career;
   const history = career.history?.map((e) => ({
     ...e,
     ...(e.car && { car: currentCarName(e.car) }),
@@ -1215,16 +1349,36 @@ export function migrateCareer(career: CareerState): CareerState {
       cars[car] = sum;
     }
   }
-  return { ...career, money: career.money + refund, garage, ...(history && { history }), ...(cars && { cars }) };
+  const stacked = old && Object.values(garage).some(({ owned }) => owned.includes('handbrake1') && owned.includes('hydrohandbrake1'));
+  return { ...career, version: CAREER_VERSION, money: career.money + refund, garage, ...(history && { history }), ...(cars && { cars }), ...(stacked && { notices: [HANDBRAKE_NOTICE] }) };
 }
 
 export function newCareer(): CareerState {
-  return { money: START_MONEY, garage: {} };
+  return { version: CAREER_VERSION, money: START_MONEY, garage: {} };
 }
 
-export const levelOf = (career: CareerState, car: string, upgrade: string) => {
+/**
+ * A build as applyUpgrades takes it: the fitted parts → the index of their setting + 1, so 1 for a part without
+ * settings. Never saved: worked out from the factory car and OwnedCar each time.
+ */
+export type Levels = Record<string, number>;
+
+/** The build's parts, with a works car's own. A part that doesn't fit the car or its place, e.g. from a newer game, is left out. */
+export function levelsOf(car: string, { fitted, settings }: Build): Levels {
+  const on = isWorks(car) ? Object.keys(BUILT_IN).map((id) => partById(id)!) : Object.values(fitted).flatMap((id) => partById(id) ?? []).filter((u) => fitted[u.slot] === u.id && fitsCar(u, car));
+  return Object.fromEntries(on.map((u) => [u.id, settingOf(u, settings?.[u.id] === undefined ? (isWorks(car) ? BUILT_IN[u.id]! : 1) : settings[u.id]! + 1) + 1]));
+}
+
+/** The parts on the car now, for applyUpgrades. */
+export const fittedLevels = (career: CareerState, car: string): Levels => (career.garage[car] ? levelsOf(car, career.garage[car]) : {});
+
+/** The fitted part's level (Levels), or 0 if it is not on the car. */
+export const levelOf = (career: CareerState, car: string, upgrade: string) => fittedLevels(career, car)[upgrade] ?? 0;
+
+/** Whether the part is bought for the car, on it or not, or came with a works car. */
+export const ownsPart = (career: CareerState, car: string, upgrade: string) => {
   const owned = career.garage[car];
-  return owned?.upgrades[upgrade] ?? (owned && isWorks(car) ? (BUILT_IN[upgrade] ?? 0) : 0);
+  return !!owned && (isWorks(car) ? upgrade in BUILT_IN : owned.owned.includes(upgrade));
 };
 
 /** The parts that fit the car. */
@@ -1234,10 +1388,10 @@ export const upgradesFor = (car: string) => {
 };
 
 /** The decals for the car's fitted parts, in part order. */
-export const sponsorsOf = (upgrades: Record<string, number>) => UPGRADES.filter((u) => upgrades[u.id]).map((u) => u.sponsor);
+export const sponsorsOf = (upgrades: Levels) => UPGRADES.filter((u) => upgrades[u.id]).map((u) => u.sponsor);
 
 /** The car's parameters with the career's upgrades. */
-export function applyUpgrades(params: CarParams, upgrades: Record<string, number>): CarParams {
+export function applyUpgrades(params: CarParams, upgrades: Levels): CarParams {
   const p = { ...params };
   const fitted = isWorks(params.name) ? { ...BUILT_IN, ...upgrades } : upgrades;
   const on = UPGRADES.filter((u) => fitted[u.id] && fits(u, params));
@@ -1288,32 +1442,97 @@ export type BuyResult = CareerState | 'poor' | 'maxed' | 'unknown';
 /** The index of a fitted part's setting; a level beyond the part's settings (e.g. from a newer client) falls back to the first. */
 export const settingOf = (u: Upgrade, level: number) => (u.settings && level <= u.settings.length ? level - 1 : 0);
 
+const withCar = (career: CareerState, car: string, owned: OwnedCar): CareerState => ({ ...career, garage: { ...career.garage, [car]: owned } });
+
 /** Switches a fitted part to another of its settings, for free. */
 export function adjustUpgrade(career: CareerState, car: string, upgradeId: string, setting: number): CareerState | 'unknown' {
   const u = upgradesFor(car).find((x) => x.id === upgradeId);
   const owned = career.garage[car];
   if (!u?.settings?.[setting] || !owned || !levelOf(career, car, upgradeId)) return 'unknown';
-  return { ...career, garage: { ...career.garage, [car]: { ...owned, upgrades: { ...owned.upgrades, [upgradeId]: setting + 1 } } } };
+  return withCar(career, car, { ...owned, settings: { ...owned.settings, [upgradeId]: setting } });
 }
 
-export function buyUpgrade(career: CareerState, car: string, upgradeId: string): BuyResult {
-  const u = upgradesFor(car).find((x) => x.id === upgradeId);
+/** What it takes to have a part on the car, and what the car is then. Nothing is changed. */
+export interface Offer {
+  /** What has to be bought, in order: the parts it requires and is missing, and itself. Empty when it is owned, and fitting it is free. */
+  buy: { part: Upgrade; quote: Quote }[];
+  /** The sum before and after the sponsors' discounts. */
+  list: number;
+  price: number;
+  /** The parts that come off, which stay owned. */
+  replaces: Upgrade[];
+  /** The car with it on, for applyUpgrades: the preview. */
+  levels: Levels;
+  fitted: Build['fitted'];
+}
+
+/** The offer for a part now, or null if the car can't have it. */
+export function offerPart(career: CareerState, car: string, upgradeId: string): Offer | null {
   const owned = career.garage[car];
-  if (!u || !owned) return 'unknown';
+  const parts = upgradesFor(car);
+  const need: Upgrade[] = [];
+  /** Adds what is missing for `id`, itself last; false if the car can't have some of it. */
+  const add = (id: string): boolean => {
+    const u = parts.find((x) => x.id === id);
+    if (!u) return false;
+    if (need.includes(u) || ownsPart(career, car, id)) return true;
+    if (!(u.requires ?? []).every(add)) return false;
+    need.push(u);
+    return true;
+  };
+  if (!owned || !add(upgradeId)) return null;
+  const on = [...need.filter((u) => u.id !== upgradeId), parts.find((u) => u.id === upgradeId)!];
+  const fitted = isWorks(car) ? owned.fitted : { ...owned.fitted, ...Object.fromEntries(on.map((u) => [u.slot, u.id])) };
+  const buy = need.map((part) => ({ part, quote: devUnlock ? { list: part.price, price: 0 } : quote(career, car, { part }, part.price) }));
+  return {
+    buy,
+    list: buy.reduce((sum, b) => sum + b.quote.list, 0),
+    price: buy.reduce((sum, b) => sum + b.quote.price, 0),
+    replaces: Object.values(owned.fitted).flatMap((id) => (Object.values(fitted).includes(id) ? [] : (partById(id) ?? []))),
+    levels: levelsOf(car, { ...owned, fitted }),
+    fitted,
+  };
+}
+
+/** Buys a part, with those it requires, and fits it: all of it at today's prices, or nothing. 'maxed' when it is owned already, so a second click never pays. */
+export function buyUpgrade(career: CareerState, car: string, upgradeId: string): BuyResult {
+  const offer = offerPart(career, car, upgradeId);
+  if (!offer) return 'unknown';
+  if (!offer.buy.length) return 'maxed';
+  if (career.money < offer.price) return 'poor';
+  const owned = career.garage[car]!;
+  const next = withCar({ ...career, money: career.money - offer.price }, car, { ...owned, owned: [...owned.owned, ...offer.buy.map((b) => b.part.id)], fitted: offer.fitted });
+  return offer.buy.reduce((c, { part, quote: { price } }) => logged(c, { kind: 'upgrade', name: part.name, car, amount: -price }), next);
+}
+
+/** Puts an owned part back on the car, for free; what is in its place comes off and stays owned. */
+export function fitPart(career: CareerState, car: string, upgradeId: string): BuyResult {
+  const offer = offerPart(career, car, upgradeId);
+  if (!offer || offer.buy.length) return 'unknown';
   if (levelOf(career, car, upgradeId)) return 'maxed';
-  const price = devUnlock ? 0 : quote(career, car, { part: u }, u.price).price;
-  if (career.money < price) return 'poor';
-  return logged(
-    { ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...owned, upgrades: { ...owned.upgrades, [upgradeId]: 1 } } } },
-    { kind: 'upgrade', name: u.name, car, amount: -price },
-  );
+  return withCar(career, car, { ...career.garage[car]!, fitted: offer.fitted });
+}
+
+/** Takes a part off, for free: the original is back in its place, and the part stays owned with its setting. */
+export function removePart(career: CareerState, car: string, upgradeId: string): BuyResult {
+  const owned = career.garage[car];
+  if (!owned || isWorks(car) || !ownsPart(career, car, upgradeId)) return 'unknown';
+  const fitted = Object.fromEntries(Object.entries(owned.fitted).filter(([, id]) => id !== upgradeId));
+  return Object.keys(fitted).length === Object.keys(owned.fitted).length ? 'maxed' : withCar(career, car, { ...owned, fitted });
+}
+
+/** Takes every part off, for free: the car as it left the factory, with everything bought for it still owned. */
+export function restoreStock(career: CareerState, car: string): BuyResult {
+  const owned = career.garage[car];
+  if (!owned || isWorks(car)) return 'unknown';
+  return Object.keys(owned.fitted).length ? withCar(career, car, { ...owned, fitted: {} }) : 'maxed';
 }
 
 export function buyCar(career: CareerState, car: string): BuyResult {
   const price = devUnlock ? 0 : CAR_PRICES[car];
   if (price === undefined || career.garage[car]) return 'unknown';
   if (career.money < price) return 'poor';
-  return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: { upgrades: {} } } }, { kind: 'car', name: car, amount: -price });
+  return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: carWith(car, []) } }, { kind: 'car', name: car, amount: -price });
 }
 
 /** Replacement intervals in metres and the class 1 workshop bill. */
@@ -1352,10 +1571,11 @@ export function settleService(career: CareerState, car: string, bill: ReturnType
   return bill.cost ? logged({ ...next, money: next.money - bill.cost }, { kind: 'upgrade', name: 'Service', car, amount: -bill.cost }) : next;
 }
 
+/** 65 % of the car's price and 25 % of the list price of every part bought for it, each once, on the car or not. Cosmetics add nothing. */
 export function salePrice(career: CareerState, car: string) {
   const owned = career.garage[car];
   if (!owned || !CAR_PRICES[car] || devUnlock) return 0;
-  const parts = isWorks(car) ? 0 : upgradesFor(car).reduce((sum, u) => sum + (owned.upgrades[u.id] ? u.price : 0), 0);
+  const parts = isWorks(car) ? 0 : upgradesFor(car).reduce((sum, u) => sum + (owned.owned.includes(u.id) ? u.price : 0), 0);
   return Math.round((65 * CAR_PRICES[car]! + 25 * parts) / 100);
 }
 
@@ -1383,9 +1603,17 @@ export const PAINTS: { name: string; color: number; price: number }[] = [
 
 export const paintPrice = (car: string, paint: (typeof PAINTS)[number]) => paint.price * TIER_PRIZE[tierOf(car)];
 
+/** A bought paint among the car's cosmetics. */
+const paintId = (color: number) => `paint-${color.toString(16).padStart(6, '0')}`;
+export const ownsPaint = (career: CareerState, car: string, color: number) => !!career.garage[car]?.cosmetics?.includes(paintId(color));
+
+/** What the paint costs now: nothing once it is bought for the car. */
+export const paintQuote = (career: CareerState, car: string, paint: (typeof PAINTS)[number]): Quote =>
+  ownsPaint(career, car, paint.color) ? { list: 0, price: 0 } : quote(career, car, { paint: true }, paintPrice(car, paint));
+
 /**
  * Paints the car; `color` null goes back to the factory paint for free, and so does a level paint (LEVEL_PAINTS) once
- * the car has reached its level. Earlier colours are not kept. A works car keeps its livery.
+ * the car has reached its level. A colour bought for the car stays bought. A works car keeps its livery.
  */
 export function buyPaint(career: CareerState, car: string, color: number | null): BuyResult {
   const owned = career.garage[car];
@@ -1395,11 +1623,11 @@ export function buyPaint(career: CareerState, car: string, color: number | null)
   if (earned && carLevel(career.cars?.[car]) < earned.level) return 'unknown';
   if ((owned.paint ?? null) === color) return 'maxed';
   const { paint: _, ...rest } = owned;
-  if (!paint) return { ...career, garage: { ...career.garage, [car]: earned ? { ...rest, paint: color! } : rest } };
-  const { price } = quote(career, car, { paint: true }, paintPrice(car, paint));
+  if (!paint || ownsPaint(career, car, paint.color)) return withCar(career, car, color === null ? rest : { ...rest, paint: color });
+  const { price } = paintQuote(career, car, paint);
   if (career.money < price) return 'poor';
   // Logged as an upgrade so older clients, which only know the existing kinds, still accept the history.
-  return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...rest, paint: color! } } }, { kind: 'upgrade', name: `Lack: ${paint.name}`, car, amount: -price });
+  return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...rest, paint: color!, cosmetics: [...(owned.cosmetics ?? []), paintId(color!)] } } }, { kind: 'upgrade', name: `Lack: ${paint.name}`, car, amount: -price });
 }
 
 /** Fits the car with level rims (LEVEL_RIMS) once it has reached their level, free; `color` null goes back to the factory rims. */

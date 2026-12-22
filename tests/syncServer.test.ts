@@ -11,8 +11,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pack } from '../src/custom/ground';
 import type { CustomStage } from '../src/custom/protocol';
-import { CAREER_KEY, newSecret, recordKey, weekOf, type AccountData, type BoardGhost, type BoardResponse, type LeadsResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../src/account/protocol';
+import { CAREER_KEY, CAREER_VERSION, newSecret, OLD_CAREER_KEY, recordKey, weekOf, type AccountData, type BoardGhost, type BoardResponse, type LeadsResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../src/account/protocol';
 import { stageTargets, tierOf } from '../src/career/career';
+import { fullBuild, SAVES } from './garageSaves';
 import { traceOf, weeklyChallenge } from '../src/career/weekly';
 import { Stage, stageByName, START_S } from '../src/physics/stage';
 
@@ -66,7 +67,7 @@ const sync = (secret: string, since: number, changes: AccountData = {}) => post<
 
 const key = recordKey({ name: 'Skogsberg', version: '1.0.0', recordsSince: '1.0.0' }, 1);
 const record = (time: number, at: number): Stamped => [JSON.stringify({ time, splits: [] }), at];
-const career = (money: number, at: number): Stamped => [JSON.stringify({ money, garage: {} }), at];
+const career = (money: number, at: number): Stamped => [JSON.stringify({ version: CAREER_VERSION, money, garage: {} }), at];
 const timeOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { time: number }).time;
 const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: number }).money;
 
@@ -83,6 +84,21 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
   check('changes since the cursor', timeOf(newer.changes[key]) === 85 && moneyOf(newer.changes[CAREER_KEY]) === 300 && Object.keys(nothing.changes).length === 0, `${Object.keys(newer.changes).length} new, then ${Object.keys(nothing.changes).length}`);
   const unsigned = await post('/v1/sync', null, { since: 0, changes: {} });
   check('no secret refused', unsigned.status === 401, `${unsigned.status}`);
+}
+
+// 1b. A whole build survives the server, and a game that only knows format 4 can't touch it.
+{
+  const secret = newSecret();
+  const built = JSON.stringify(fullBuild());
+  await sync(secret, 0, { [OLD_CAREER_KEY]: [JSON.stringify(SAVES.bothDiffs), 5] });
+  await sync(secret, 0, { [CAREER_KEY]: [built, 10] });
+  await sync(secret, 0, { [OLD_CAREER_KEY]: [JSON.stringify({ ...SAVES.bothDiffs, money: 1 }), 99] });
+  const second = (await sync(secret, 0)).body.changes;
+  check('a whole build comes back as sent', second[CAREER_KEY]?.[0] === built && second[CAREER_KEY][1] === 10, `${built.length} characters`);
+  check('an older game writes beside it', moneyOf(second[OLD_CAREER_KEY]) === 1, 'under its own key');
+  const broken = { ...fullBuild(), garage: { 'Kvarn 240 GL': { owned: [], fitted: { reardiff: 'lsd' } } } };
+  await sync(secret, 0, { [CAREER_KEY]: [JSON.stringify(broken), 20] });
+  check('a build with a part not owned is refused', (await sync(secret, 0)).body.changes[CAREER_KEY]?.[1] === 10, 'the one before is kept');
 }
 
 // 2. A large account comes in parts. Each ghost is about 1.8 MB, close to the most one record may be.
