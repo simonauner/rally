@@ -1,6 +1,7 @@
 import { SUSPENSION_SECONDS, SuspensionDetector, renderSuspension, type SuspensionKind } from './suspensionSound';
 import { AsphaltSound } from './asphaltSound';
 import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
+import { KNOCK_DUCK, knockOverEngine, outputCeiling } from './soundMix';
 import { balance, placed, type SoundPart, type SoundView, ViewBus } from './soundView';
 import { FLUTTER, type FlutterProfile, FlutterRelease, flutterAtBoost, flutterOverExhaust, flutterPulses } from './turboFlutter';
 import { forwardShift, renderShift, shiftProfile } from './shiftSound';
@@ -503,6 +504,9 @@ export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private background!: GainNode;
+  /** All but the body's own sounds, which steps back for a hard knock. */
+  private rest!: GainNode;
+  private knockLevel = 1;
   private panner!: StereoPannerNode;
   private engOsc!: OscillatorNode;
   private engDrive!: GainNode;
@@ -615,7 +619,9 @@ export class Sound {
     const ctx = (this.ctx = new AudioContext());
     this.master = ctx.createGain();
     this.background = ctx.createGain();
-    this.background.connect(this.master);
+    this.rest = ctx.createGain();
+    this.rest.connect(this.master);
+    this.background.connect(this.rest);
     this.stoneGain = ctx.createGain();
     this.exhaust = this.view('exhaust', this.background);
     this.front = this.view('front', this.background);
@@ -626,10 +632,10 @@ export class Sound {
     this.spinSide = placed(ctx, road);
     this.otherSide = placed(ctx, road);
     this.stoneGain.connect(this.body);
-    this.asphalt = new AsphaltSound(ctx, this.view('road', this.master));
+    this.asphalt = new AsphaltSound(ctx, this.view('road', this.rest));
     this.master.gain.value = this.muted ? 0 : 0.5 * this.volume;
     this.panner = ctx.createStereoPanner();
-    this.master.connect(this.panner).connect(ctx.destination);
+    this.master.connect(this.panner).connect(outputCeiling(ctx, ctx.destination));
 
     // Looped white noise, shared by engine rasp, rolling, slip and crash sounds.
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -845,7 +851,12 @@ export class Sound {
     source.buffer = buffers[variant]!;
     source.playbackRate.value = 0.94 + Math.random() * 0.12;
     const gain = ctx.createGain();
-    gain.gain.value = strength;
+    gain.gain.value = strength * this.knockLevel;
+    const t = ctx.currentTime;
+    if (KNOCK_DUCK[kind] < 1) {
+      this.rest.gain.setTargetAtTime(1 + (KNOCK_DUCK[kind] - 1) * strength, t, 0.004);
+      this.rest.gain.setTargetAtTime(1, t + 0.1, 0.06);
+    }
     const side = ctx.createStereoPanner();
     side.pan.value = pan;
     source.connect(gain).connect(side).connect(this.body);
@@ -926,6 +937,7 @@ export class Sound {
     // 0 at idle, 1 at the limiter. The engine doesn't like it above ~4500 rpm, so it sounds strained there.
     const { idleRpm, limiterRpm } = dtn.engine;
     const rev = Math.min(1, Math.max(0, (dtn.rpm - idleRpm) / (limiterRpm - idleRpm)));
+    this.knockLevel = knockOverEngine(rev, loud);
     const strain = Math.max(0, (dtn.rpm - 4500) / (limiterRpm - 4500));
     // Small random rpm variation so the tone isn't perfectly steady.
     const wobble = half * (1 + (Math.random() - 0.5) * 0.012);
