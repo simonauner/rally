@@ -716,9 +716,10 @@ wheels the rear; once the parts holding an end up are repaired its stands are pu
 it onto its springs (`showroom` in `src/carSelect.ts`).
 
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
-cars at the car dealer. The garage also sells paint, a money sink for late in the career (Lack): eight colours per car
+cars at the car dealer. A bought part stays owned when another takes its place, and is put back for free; how parts, looks and
+builds are saved is in [docs/garage/02.md](docs/garage/02.md). The garage also sells paint, a money sink for late in the career (Lack): eight colours per car
 from 2 000 to 6 000 kr (`PAINTS`); class 2 pays double. It is purely cosmetic and shown in the game and on the
-turntable, and the factory paint is free. Liveries are not sold: only the works cars have one (bands and crescents
+turntable; the factory paint is free, and so is one already bought for the car. Liveries are not sold: only the works cars have one (bands and crescents
 along the sides, stripes over the top and a title sponsor, in the spirit of the car's era but with fictional
 sponsors), and one bought while they were sold is refunded when the career is loaded (`migrateCareer`). You start with the Kvarn 240 GL or the Ljung 1600 S; the Kvarn 240
 Turbo, the Corbeau 5 1.6 GTi and the Nami 1.6 Roadster are sold once the first championship is won (`FIRST_WIN_CARS`). Rules and prices are in
@@ -746,7 +747,7 @@ Under Konto in the main menu are the recovery key (Crockford base32 with a check
 mistyped key is rejected) and "Återställ med nyckel", which switches account and brings the records along.
 It switches only once the server has answered for that account.
 
-What is synced is the career and the best time, splits and ghost per track and car class. The key contains the
+What is synced is the career (a key per save format, so an older game can't overwrite a newer one's) and the best time, splits and ghost per track and car class. The key contains the
 track's version epoch, and the server always keeps the lowest time, so a record is never overwritten by a
 worse run from another device. The browser remembers what the server has and sends only what differs;
 a new or restored account sends everything once. Large uploads and answers go in parts of about 8 MB.
