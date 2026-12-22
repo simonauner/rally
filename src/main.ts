@@ -740,6 +740,7 @@ async function main() {
     sound.setVolume(1);
     orbit = null;
     spawn = s;
+    sound.resetShift();
     car.reset(s.x, s.z, s.heading, s.speed, keepDamage);
     // A new run starts with cold brakes; recover (R) keeps their heat.
     car.brakeTemp = BRAKE_AMBIENT;
@@ -761,6 +762,7 @@ async function main() {
     // Only against the clock: before the start and on the loop there is nothing to gain.
     if (timer.state === 'running') holdLeft = RECOVER_HOLD;
     const p = stage.poseAt(stage.project(car.pos.x, car.pos.z).s);
+    sound.resetShift();
     car.reset(p.x, p.z, p.heading, 0, true);
     camInit = false;
     codriver.stop();

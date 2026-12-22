@@ -1,3 +1,4 @@
+import { forwardShift, renderShift, shiftProfile } from './shiftSound';
 import cheerUrl from './assets/cheer.mp3';
 import { settings } from './settings';
 import type { DamageEvent } from './physics/collision';
@@ -495,6 +496,7 @@ const POP_LEVEL = 9;
 export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  private background!: GainNode;
   private panner!: StereoPannerNode;
   private engOsc!: OscillatorNode;
   private engDrive!: GainNode;
@@ -514,6 +516,7 @@ export class Sound {
   private roarDepth!: GainNode;
   private intakeFilter!: BiquadFilterNode;
   private intakeGain!: GainNode;
+  private shiftGain!: GainNode;
   private engGain!: GainNode;
   private engFilter!: BiquadFilterNode;
   private rollGain!: GainNode;
@@ -582,6 +585,8 @@ export class Sound {
   private init() {
     const ctx = (this.ctx = new AudioContext());
     this.master = ctx.createGain();
+    this.background = ctx.createGain();
+    this.background.connect(this.master);
     this.master.gain.value = this.muted ? 0 : 0.5 * this.volume;
     this.panner = ctx.createStereoPanner();
     this.master.connect(this.panner).connect(ctx.destination);
@@ -646,16 +651,18 @@ export class Sound {
     this.engFilter = ctx.createBiquadFilter();
     this.engFilter.type = 'lowpass';
     this.engFilter.Q.value = 1.5;
+    this.shiftGain = ctx.createGain();
+    this.shiftGain.connect(this.background);
     this.engGain = ctx.createGain();
     this.engGain.gain.value = 0;
-    shaper.connect(this.engFilter).connect(this.engGain).connect(this.master);
+    shaper.connect(this.engFilter).connect(this.engGain).connect(this.shiftGain);
     this.pulseGain.connect(this.engFilter);
     this.intakeFilter = ctx.createBiquadFilter();
     this.intakeFilter.type = 'bandpass';
     this.intakeFilter.Q.value = 6;
     this.intakeGain = ctx.createGain();
     this.intakeGain.gain.value = 0;
-    shaper.connect(this.intakeFilter).connect(this.intakeGain).connect(this.master);
+    shaper.connect(this.intakeFilter).connect(this.intakeGain).connect(this.shiftGain);
     this.engOsc.start();
 
     // Turbo: a pure tone that follows boost.
@@ -663,7 +670,7 @@ export class Sound {
     this.turboOsc.type = 'triangle';
     this.turboGain = ctx.createGain();
     this.turboGain.gain.value = 0;
-    this.turboOsc.connect(this.turboGain).connect(this.master);
+    this.turboOsc.connect(this.turboGain).connect(this.background);
     this.turboOsc.start();
 
     src.loop = true;
@@ -725,7 +732,7 @@ export class Sound {
     f.type = type;
     const g = this.ctx!.createGain();
     g.gain.value = 0;
-    src.connect(f).connect(g).connect(this.master);
+    src.connect(f).connect(g).connect(this.background);
     return [f, g];
   }
 
@@ -742,13 +749,36 @@ export class Sound {
     this.setVolume(this.volume);
   }
 
+  soloShift(on: boolean) {
+    if (this.ctx) this.background.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.015);
+  }
+
+  resetShift() {
+    this.lastGear = 0;
+    this.lastPedal = 0;
+  }
+
   /** Called once per frame. */
-  update(car: Car, throttle: number) {
+  update(car: Car, throttle: number, shiftSound = true, box = shiftProfile(car.params)) {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime;
     const tau = 0.03;
     const dtn = car.drivetrain;
+
+    // Read the previous pedal and gear before turbo() advances them.
+    const strike = shiftSound && forwardShift(this.lastGear, dtn.gear);
+    const cutting = shiftSound && dtn.shiftTimer > 0 && dtn.gear > 0;
+    const cut = 1 - (1 - box.cut) * (0.5 + 0.5 * throttle);
+    this.shiftGain.gain.setTargetAtTime(cutting ? cut : 1, t, cutting ? (box.hard ? 0.003 : 0.022) : box.release);
+    if (strike) {
+      const src = ctx.createBufferSource();
+      const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.12), ctx.sampleRate);
+      renderShift(buffer.getChannelData(0), ctx.sampleRate, box, this.lastPedal, dtn.gear < this.lastGear);
+      src.buffer = buffer;
+      src.connect(this.master);
+      src.start(t + Math.max(0, dtn.shiftTimer) * box.engage);
+    }
 
     const es = ENGINE_SOUND[car.params.name] ?? BIG_FOUR;
     if (es !== this.engSound) {
@@ -785,8 +815,9 @@ export class Sound {
     const strain = Math.max(0, (dtn.rpm - 4500) / (limiterRpm - 4500));
     // Small random rpm variation so the tone isn't perfectly steady.
     const wobble = half * (1 + (Math.random() - 0.5) * 0.012);
-    this.engOsc.frequency.setTargetAtTime(wobble, t, tau);
-    this.firingOsc.frequency.setTargetAtTime(wobble * (es.firings ?? 4), t, tau);
+    const revTime = cutting ? (box.hard ? 0.012 : 0.075) : tau;
+    this.engOsc.frequency.setTargetAtTime(wobble, t, revTime);
+    this.firingOsc.frequency.setTargetAtTime(wobble * (es.firings ?? 4), t, revTime);
     this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr + (cam?.drive ?? 0) + 0.1 * loud, t, tau);
     this.engFilter.frequency.setTargetAtTime((filter[0] + half * (filter[1] + filter[2] * thr)) * (1 + 0.3 * loud), t, tau);
     this.engGain.gain.setTargetAtTime((gain[0] + gain[1] * thr + gain[2] * rev * rev) * (cam?.level ?? 1) * (1 + 0.3 * loud), t, tau);
@@ -910,7 +941,7 @@ export class Sound {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(amp, t + 0.02);
     g.gain.exponentialRampToValueAtTime(0.001, t + len);
-    src.connect(f).connect(g).connect(this.master);
+    src.connect(f).connect(g).connect(this.background);
     src.start(t, Math.random());
     src.stop(t + len + 0.05);
     const osc = ctx.createOscillator();
@@ -919,7 +950,7 @@ export class Sound {
     const og = ctx.createGain();
     og.gain.setValueAtTime(amp * 0.3, t);
     og.gain.exponentialRampToValueAtTime(0.001, t + len * 0.7);
-    osc.connect(og).connect(this.master);
+    osc.connect(og).connect(this.background);
     osc.start(t);
     osc.stop(t + len);
   }
@@ -965,7 +996,7 @@ export class Sound {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(level, t + rise);
     g.gain.setTargetAtTime(0, t + rise, fall / Math.log(10));
-    src.connect(high).connect(low).connect(tilt).connect(g).connect(this.master);
+    src.connect(high).connect(low).connect(tilt).connect(g).connect(this.background);
     src.start(t, Math.random() * 1.5);
     src.stop(t + rise + fall * 2.5);
   }
@@ -988,7 +1019,7 @@ export class Sound {
     g.gain.linearRampToValueAtTime(0.25, t + 0.01);
     g.gain.setValueAtTime(0.25, t + len - 0.05);
     g.gain.linearRampToValueAtTime(0, t + len);
-    osc.connect(f).connect(g).connect(this.master);
+    osc.connect(f).connect(g).connect(this.background);
     osc.start(t);
     osc.stop(t + len + 0.01);
   }
@@ -1000,7 +1031,7 @@ export class Sound {
     if (!this.cheerGain) {
       const gain = (this.cheerGain = ctx.createGain());
       gain.gain.value = 0;
-      gain.connect(this.master);
+      gain.connect(this.background);
       // The clip loops for as long as the car is on the stage; no cheering if it can't be fetched or decoded.
       void fetch(cheerUrl)
         .then((r) => r.arrayBuffer())
@@ -1038,7 +1069,7 @@ export class Sound {
     g.gain.linearRampToValueAtTime(amp, t + rise);
     g.gain.setTargetAtTime(amp * CRASH.scrape, t + hold, settle / Math.LN10);
     g.gain.setTargetAtTime(0, t + end, fade / Math.LN10);
-    src.connect(ctx.createIIRFilter(PINK[0], PINK[1])).connect(f).connect(g).connect(this.master);
+    src.connect(ctx.createIIRFilter(PINK[0], PINK[1])).connect(f).connect(g).connect(this.background);
     src.start(t, Math.random());
     src.stop(t + end + fade * 2);
   }

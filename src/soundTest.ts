@@ -4,6 +4,8 @@ import { ENGINE_SOUND, Sound, type TurboSound } from './audio';
 import type { Car } from './physics/car';
 import { Drivetrain, spoolBoost } from './physics/drivetrain';
 import { CARS } from './physics/params';
+import { UPGRADES } from './career/career';
+import { shiftProfiles } from './shiftSound';
 import { settings } from './settings';
 
 settings.sound = true;
@@ -16,13 +18,43 @@ carSelect.value = String(Math.max(0, params.findIndex((p) => p.name === 'Sora 2.
 
 let car: Car;
 let throttle = false;
+const boxes = [
+  ['stock', 'Standard'], ['gearbox', 'Racelåda'], ['dogbox', 'Klolåda'], ['sequential', 'Sekventiell'],
+] as const;
+let selected = 0;
+const buttons = boxes.map(([, label], i) => {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.onclick = () => selectBox(i);
+  $('boxes').append(button);
+  return button;
+});
+
+function selectBox(index: number) {
+  selected = index;
+  const [id] = boxes[index]!;
+  // Reuse the actual parts, bypassing catalogue restrictions only on this page.
+  // Always start from the original gearbox so repeated comparisons never stack.
+  car.params.gearbox = { ...params[+carSelect.value]!.gearbox };
+  if (id !== 'stock') UPGRADES.find((u) => u.id === id)!.apply(car.params, 0);
+  car.drivetrain.gearbox = car.params.gearbox;
+  updateGauges();
+  buttons.forEach((button, i) => {
+    button.classList.toggle('on', i === index);
+    button.setAttribute('aria-pressed', String(i === index));
+  });
+}
+
 function pick() {
+  sound.resetShift();
+  lastGear = 1;
   const p = structuredClone(params[+carSelect.value]!);
   const dtn = new Drivetrain(p.engine, p.gearbox);
   dtn.reset();
   // Only what Sound.update reads; the wheels stand on gravel, silent until the sliders give them speed and slip.
   const wheels = [0, 1, 2, 3].map(() => ({ contact: true, surface: 'gravel', kappa: 0, tanAlpha: 0 }));
   car = { params: p, drivetrain: dtn, wheels, speed: 0 } as unknown as Car;
+  selectBox(CARS[+carSelect.value]!.livery ? 2 : 0);
   sliders();
 }
 
@@ -130,14 +162,28 @@ gas.onpointerup = gas.onpointerleave = () => setGas(false);
 $('up').onclick = () => car.drivetrain.shiftUp();
 $('down').onclick = () => car.drivetrain.shiftDown();
 addEventListener('keydown', (e) => {
-  if (e.code === 'Space') setGas(true);
+  if (/^Digit[1-4]$/.test(e.code) && !e.metaKey && !e.ctrlKey && !e.altKey) selectBox(Number(e.code.slice(-1)) - 1);
+  else if (e.code === 'Space') setGas(true);
   else if (e.code === 'ArrowUp') car.drivetrain.shiftUp();
   else if (e.code === 'ArrowDown') car.drivetrain.shiftDown();
   else return;
   e.preventDefault();
 });
 addEventListener('keyup', (e) => e.code === 'Space' && setGas(false));
-carSelect.onchange = pick;
+const solo = $('soloShift') as HTMLInputElement;
+const shifts = $('shiftSound') as HTMLInputElement;
+solo.onchange = () => {
+  if (solo.checked) shifts.checked = true;
+  shifts.disabled = solo.checked;
+  sound.soloShift(solo.checked);
+};
+carSelect.onchange = () => pick();
+function updateGauges() {
+  const d = car.drivetrain;
+  const box = boxes[selected]![1];
+  const ms = Math.round(d.gearbox.shiftTime * 1000);
+  $('gauges').textContent = `${Math.round(d.rpm)} rpm   växel ${d.gear}   ${box} ${ms} ms   ${throttle && d.shiftTimer <= 0 ? 'GAS' : ''}`;
+}
 
 // A rough rev model: the engine climbs more slowly in higher gears and drops by the ratio step on a shift.
 let last = performance.now();
@@ -158,8 +204,8 @@ function frame(now: number) {
   d.rpm = Math.min(limiterRpm + 50, Math.max(idleRpm, d.rpm));
   // The turbo sound reads the physics' boost, which this page fakes like the revs.
   if (d.engine.turbo) d.boost = spoolBoost(d.boost, d.engine.turbo, d.rpm, thr && !d.limiterCut ? 1 : 0, dt);
-  sound.update(car, thr);
-  $('gauges').textContent = `${Math.round(d.rpm)} rpm   växel ${d.gear}   ${thr ? 'GAS' : ''}`;
+  sound.update(car, Number(throttle), shifts.checked, shiftProfiles[boxes[selected]![0]]);
+  updateGauges();
   requestAnimationFrame(frame);
 }
 pick();
