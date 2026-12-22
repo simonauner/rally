@@ -5,6 +5,7 @@ import type { Car } from './physics/car';
 import { Drivetrain, spoolBoost } from './physics/drivetrain';
 import { CARS } from './physics/params';
 import { UPGRADES } from './career/career';
+import { FLUTTER } from './turboFlutter';
 import { shiftProfiles } from './shiftSound';
 import { settings } from './settings';
 
@@ -93,6 +94,13 @@ function sliders() {
   const tp = car.params.engine.turbo;
   const es = ENGINE_SOUND[car.params.name];
   const cam = es?.cam;
+  $('flutterTest').hidden = !tp || !FLUTTER[car.params.name];
+  const flutter = $('flutter') as HTMLInputElement;
+  flutter.checked = sound.flutterEnabled;
+  flutter.onchange = () => {
+    sound.resetShift();
+    sound.flutterEnabled = flutter.checked;
+  };
   // 0.5 is a sports exhaust system, ~1 a full system with race cat and headers (career parts).
   const ex = (car.params.exhaust ??= { loud: 0 });
   slider(root, 'Avgassystem', 0, 1.5, 0.05, () => ex.loud, (v) => (ex.loud = v));
@@ -182,7 +190,8 @@ function updateGauges() {
   const d = car.drivetrain;
   const box = boxes[selected]![1];
   const ms = Math.round(d.gearbox.shiftTime * 1000);
-  $('gauges').textContent = `${Math.round(d.rpm)} rpm   växel ${d.gear}   ${box} ${ms} ms   ${throttle && d.shiftTimer <= 0 ? 'GAS' : ''}`;
+  const boost = d.engine.turbo ? ' · laddning ' + Math.round(d.boost * 100) + ' %' : '';
+  $('gauges').textContent = `${Math.round(d.rpm)} rpm   växel ${d.gear}   ${box} ${ms} ms${boost}   ${throttle && d.shiftTimer <= 0 ? 'GAS' : ''}`;
 }
 
 // A rough rev model: the engine climbs more slowly in higher gears and drops by the ratio step on a shift.

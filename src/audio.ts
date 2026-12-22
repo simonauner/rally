@@ -1,10 +1,10 @@
+import { FLUTTER, type FlutterProfile, FlutterRelease, flutterAtBoost, flutterPulses } from './turboFlutter';
 import { forwardShift, renderShift, shiftProfile } from './shiftSound';
 import cheerUrl from './assets/cheer.mp3';
 import { settings } from './settings';
 import type { DamageEvent } from './physics/collision';
 import type { Car } from './physics/car';
 import type { SurfaceId } from './physics/surfaces';
-import type { TurboParams } from './physics/drivetrain';
 
 /** Surface sound: filter frequency and Q for rolling noise and slip sound respectively. Gravel has its own, see GRAVEL. */
 const SURFACE_SOUND: Record<Exclude<SurfaceId, 'gravel'>, { roll: number; slip: number; q: number; level: number }> = {
@@ -534,6 +534,9 @@ export class Sound {
   private lastPedal = 0;
   /** When the blow-off may sound again, so shifting and lifting don't give two. */
   private blowoffUntil = 0;
+  flutterEnabled = true;
+  private release = new FlutterRelease();
+  private flutterGain?: GainNode;
   /** When the next anti-lag bang is due. */
   private nextBang = 0;
   /** When the fuel was last cut (a lift, a shift or the limiter), and when a free exhaust's next pop is due. */
@@ -754,6 +757,9 @@ export class Sound {
   }
 
   resetShift() {
+    this.release.reset();
+    this.blowoffUntil = 0;
+    this.stopFlutter();
     this.lastGear = 0;
     this.lastPedal = 0;
   }
@@ -835,7 +841,7 @@ export class Sound {
     this.roarDepth.gain.setTargetAtTime(roar, t, tau);
     this.intakeFilter.frequency.setTargetAtTime(es.intakeHz[0] + es.intakeHz[1] * rev + es.intakeHz[2] * half, t, tau);
     this.intakeGain.gain.setTargetAtTime(thr * (intake[0] + intake[1] * rev + intake[2] * strain) * (cam ? cam.level * cam.intake : 1), t, tau);
-    this.turbo(es, car.params.engine.turbo, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, throttle, dtn.boost, dtn.gear, t, loud);
+    this.turbo(es, car.params, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, throttle, dtn.boost, dtn.gear, t, loud, dtn.shiftTimer > 0);
 
     // Tyres: rolling noise by speed, slip sound by how much the wheels slide.
     let slip = 0;
@@ -872,8 +878,9 @@ export class Sound {
    * Boost and the turbo tone. Off throttle, anti-lag holds the boost and bangs in the exhaust for as long as you
    * stay off; without it the boost is released through the blow-off valve.
    */
-  private turbo(es: EngineSound, params: TurboParams | undefined, rpm: number, thr: number, pedal: number, pressure: number, gear: number, t: number, loud: number) {
+  private turbo(es: EngineSound, car: Car['params'], rpm: number, thr: number, pedal: number, pressure: number, gear: number, t: number, loud: number, shifting: boolean) {
     // Whistle, hiss, bangs and blow-off all follow the boost the physics has in the intake.
+    const params = car.engine.turbo;
     const antilag = params?.antilag ?? 0;
     const tb = turboSound(es, params?.bar ?? 0);
     const hz = tb ? tb.hz[0] + (tb.hz[1] - tb.hz[0]) * pressure : 1000;
@@ -919,6 +926,19 @@ export class Sound {
       // ~220 ms apart on the recording, 113–668 ms.
       this.nextPop = t + 0.1 - Math.log(1 - Math.random()) * 0.12;
     }
+    const base = FLUTTER[car.name];
+    if (this.flutterEnabled && base && params && tb?.blowoff) {
+      const unloaded = shifting || shifted;
+      const boost = this.release.update(pedal, pressure, unloaded, !!antilag);
+      if (antilag || (!unloaded && pedal >= 0.2)) this.stopFlutter();
+      if (boost && tb.blowoff[0] > 0) {
+        const profile = flutterAtBoost(base, params.bar, !!es.bigTurbo);
+        const amp = tb.blowoff[0] * profile.level * (params.vents ? 1 : RECIRCULATED) * boost;
+        // Leave headroom for the rally valve and the exhaust popping together.
+        this.flutter(profile, Math.min(0.32, amp), boost, pedal >= 0.2, tb.blowoff[1], hz, t);
+      }
+      return;
+    }
     // The valve vents the pressure the physics has in the intake, so no boost, no blow-off.
     if (!antilag && (shifted || lifted) && pressure > 0.3 && t > this.blowoffUntil) {
       this.blowoffUntil = t + 0.4;
@@ -927,8 +947,62 @@ export class Sound {
     }
   }
 
+  private stopFlutter() {
+    if (!this.flutterGain || !this.ctx) return;
+    this.flutterGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.005);
+    this.flutterGain = undefined;
+  }
+
+  private flutter(profile: FlutterProfile, amp: number, boost: number, shiftOnly: boolean, len: number, hz: number, t: number) {
+    const ctx = this.ctx!;
+    this.stopFlutter();
+    const bus = (this.flutterGain = ctx.createGain());
+    bus.connect(this.background);
+    // Keep a soft rush underneath the individual chirps. One cancellable
+    // bus silences the entire scheduled sequence when power returns.
+    this.blowoff(amp * profile.air, len, hz, t, bus);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const pulses = flutterPulses(boost, shiftOnly, profile);
+    const end = t + pulses[pulses.length - 1]!.at + 0.085;
+    // The short pitched edge of each chirp sits inside a broader rush of air.
+    const tone = ctx.createOscillator();
+    const toneGain = ctx.createGain();
+    toneGain.gain.value = 0;
+    for (const pulse of pulses) {
+      const start = t + pulse.at;
+      tone.frequency.setValueAtTime(pulse.hz, start);
+      tone.frequency.exponentialRampToValueAtTime(pulse.hz * 0.83, start + 0.022);
+      tone.frequency.exponentialRampToValueAtTime(pulse.hz * 0.78, start + 0.055);
+      toneGain.gain.setValueAtTime(0, start);
+      toneGain.gain.linearRampToValueAtTime(amp * profile.tone * pulse.level, start + 0.007);
+      toneGain.gain.setTargetAtTime(0, start + 0.011, 0.012);
+    }
+    tone.connect(toneGain).connect(bus);
+    tone.start(t);
+    tone.stop(end);
+    for (const [ratio, level, q] of [[1, 1, 10], [1.95, 0.22, 5]] as const) {
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.Q.value = q;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      for (const pulse of pulses) {
+        const start = t + pulse.at;
+        band.frequency.setValueAtTime(pulse.hz * ratio, start);
+        band.frequency.exponentialRampToValueAtTime(pulse.hz * ratio * 0.76, start + 0.048);
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(amp * 4.5 * level * pulse.level, start + 0.004);
+        gain.gain.setTargetAtTime(0, start + 0.012, 0.014);
+      }
+      src.connect(band).connect(gain).connect(bus);
+    }
+    src.start(t, Math.random());
+    src.stop(end);
+  }
+
   /** The blow-off valve: a hiss that falls from the whistle's pitch, and the whistle itself dropping away. */
-  private blowoff(amp: number, len: number, hz: number, t: number) {
+  private blowoff(amp: number, len: number, hz: number, t: number, output = this.background) {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
@@ -941,7 +1015,7 @@ export class Sound {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(amp, t + 0.02);
     g.gain.exponentialRampToValueAtTime(0.001, t + len);
-    src.connect(f).connect(g).connect(this.background);
+    src.connect(f).connect(g).connect(output);
     src.start(t, Math.random());
     src.stop(t + len + 0.05);
     const osc = ctx.createOscillator();
@@ -950,7 +1024,7 @@ export class Sound {
     const og = ctx.createGain();
     og.gain.setValueAtTime(amp * 0.3, t);
     og.gain.exponentialRampToValueAtTime(0.001, t + len * 0.7);
-    osc.connect(og).connect(this.background);
+    osc.connect(og).connect(output);
     osc.start(t);
     osc.stop(t + len);
   }
