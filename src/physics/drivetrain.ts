@@ -132,8 +132,9 @@ export class Drivetrain {
    * @param pedal the driver's throttle pedal 0..1 before assists, for kickdown
    * @param declutch clutch disengaged (handbrake on a rear-wheel-drive car), the gear stays in
    * @param groundOmega angular velocity the driven wheels would have rolling at the car's speed (rad/s), differs from shaftOmega under wheelspin
+   * @param airborne no driven wheel on the ground: the automatic holds its gear, since the revs then say nothing about the speed and an upshift would land the car a gear too high
    */
-  update(dt: number, throttle: number, shaftOmega: number, pedal: number, declutch = false, groundOmega = shaftOmega): number {
+  update(dt: number, throttle: number, shaftOmega: number, pedal: number, declutch = false, groundOmega = shaftOmega, airborne = false): number {
     const { engine, gearbox } = this;
 
     this.ratio = this.totalRatio(this.gear);
@@ -142,7 +143,7 @@ export class Drivetrain {
     if (this.shiftTimer > 0) this.shiftTimer -= dt;
     if (pedal < 0.5) this.kickdownArmed = true;
 
-    if (this.autoShift && !declutch && this.gear >= 1 && this.shiftTimer <= 0) {
+    if (this.autoShift && !declutch && !airborne && this.gear >= 1 && this.shiftTimer <= 0) {
       // Upshift only if the car's speed is enough for the next gear; rpm from wheelspin would otherwise trigger an
       // upshift that the downshift below takes straight back, and the gearbox hunts 1-2 when launching on snow.
       if (
@@ -200,7 +201,8 @@ export class Drivetrain {
     }
     const drive = full * thr;
     // Against the way the shaft turns: wheels turning backwards in a forward gear (in the air, rolling back) are held too.
-    const engineBrake = -Math.sign(shaftOmega * this.ratio || 1) * engine.engineBrakeNm * (this.rpm / engine.limiterRpm) * (1 - throttle);
+    // In the air nothing else slows the engine, so the limiter's cut has to, or it hangs there without fuel instead of bouncing.
+    const engineBrake = -Math.sign(shaftOmega * this.ratio || 1) * engine.engineBrakeNm * (this.rpm / engine.limiterRpm) * (1 - (airborne ? thr : throttle));
     const tEng = drive + engineBrake;
 
     const torque = tEng * this.engage * this.ratio * gearbox.efficiency;

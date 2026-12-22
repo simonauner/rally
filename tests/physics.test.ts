@@ -1592,6 +1592,32 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('glass is repaired on restart', car.glass.every((g) => g === 0), car.glass.join('/'));
 }
 
+// In a jump the driven wheels spin up with nothing to drive: the automatic holds its gear, and the revs run free.
+{
+  const stage = new Stage(TEST_TRACK);
+  for (const make of [kvarn240, ljung1600]) {
+    const car = new Car({ ...make(), tyre: 'gravel' }, stage);
+    // Up to the large jump, on the way back to the start.
+    const p = stage.poseAt(stage.length - 365);
+    car.reset(p.x, p.z, p.heading, 85 / 3.6);
+    let [air, longest, from, revs, shifted, cut, longestCut] = [0, 0, 0, 0, 0, 0, 0];
+    for (let i = 0; i < 4 * 240; i++) {
+      const gear = car.drivetrain.gear;
+      car.step(DT, { ...driveAlongRoad(stage, car), throttle: 1, brake: 0 });
+      if (car.wheels.some((w) => w.contact)) {
+        air = 0;
+        continue;
+      }
+      if (!air++) from = car.drivetrain.rpm;
+      else if (car.drivetrain.gear > gear) shifted++;
+      cut = car.drivetrain.limiterCut ? cut + 1 : 0;
+      longestCut = Math.max(longestCut, cut);
+      if (air > longest) [longest, revs] = [air, car.drivetrain.rpm - from];
+    }
+    check(`${car.params.name}: holds its gear in the air`, longest > 0.4 * 240 && !shifted && revs > 300 && longestCut < 0.1 * 240, `${(longest / 240).toFixed(2)} s in the air, revs +${revs.toFixed(0)}, ${shifted} upshifts, the limiter cuts for at most ${((longestCut / 240) * 1000).toFixed(0)} ms`);
+  }
+}
+
 // 16a. Kickdown: flooring the throttle at low rpm shifts down, but not while the throttle has been held floored since the upshift.
 {
   const p = kvarn240();
