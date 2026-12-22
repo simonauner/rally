@@ -163,6 +163,8 @@ interface EngineSound {
   free?: {
     loud: number;
     harmonic: (k: number) => number;
+    /** The wild cam's timbre through it, where the engine has one, and its volume times this. */
+    wild?: { harmonic: (k: number) => number; level: number };
     filter: [number, number, number];
     rasp: [number, number, number];
     /** Its own volume and intake volume, where the exhaust drowns the intake. */
@@ -315,6 +317,17 @@ const KAZE_MILD: Record<number, number> = { 1: 0.04, 2: 0.1, 3: 0.058, 6: 0.045,
 const KAZE_WILD: Record<number, number> = { 1: 0.04, 2: 0.25, 3: 0.068, 6: 0.225, 8: 0.72, 12: 1.033, 16: 0.355, 20: 0.176, 24: 0.117 };
 
 /**
+ * The Kaze's harmonics (order k/2) with every exhaust part fitted, on the mild and the wild cam. A recording from behind
+ * an original with a free system, blipped to 7,600 rpm, has far more between the firing frequency's harmonics than
+ * the dyno's. On the mild cam its second to fourth harmonics are level, 1 to 5 dB under it, on the throttle and
+ * nearly as much off it; on the wild cam the second and third are at +5 and +8 dB, orders 5 and 7 at -2 and -4 and half
+ * orders 2.5 and 4.5 at -10. These values come out mostly within 3 dB of that, the intake included, but for orders 0.5
+ * to 1.5, which keep the level they had by ear. Signs are phases: they keep the distortion and the peaks in hand.
+ */
+const KAZE_FREE_MILD = [0, 0.03, 0.092, 0.035, 1, -0.142, -0.18, -0.128, -0.55, -0.199, -0.237, -0.212, -0.775, -0.286, -0.277, -0.262, -0.582, -0.255, -0.29, -0.249, -0.469, -0.225, -0.24, -0.19, -0.339];
+const KAZE_FREE_WILD = [0, 0.075, 0.289, 0.162, 1, 0.499, -0.372, 0.347, -1.028, 0.487, -1.141, 0.533, -2.464, -0.165, -1.251, 0.383, -1.209, -0.125, -0.543, -0.15, -0.373, -0.143, 0.215, -0.15, 0.275];
+
+/**
  * The Kvarns' big four. Two free revs of the original on a dyno, to 4,400 rpm, have the firing frequency's second
  * and third harmonics (orders 4 and 6) at about the same level as each other and from -3 to +10 dB of it, as the
  * camera's microphone loses the firing frequency itself below ~150 Hz; half orders and orders 3 and 5 at -20 to
@@ -465,6 +478,9 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
     // Set by ear on sound.html: the level has to stay low, or the pulses sound as separate clicks.
     pulses: { share: 0.65, level: 0.1, scatter: 1 },
     cam: { rpm: 5400, level: 0.7, intake: 2, rasp: 1.3, drive: 0.25, harmonic: (k) => KAZE_WILD[k] ?? SMALL_FOUR.harmonic(k) },
+    // Half the intake: the free exhaust has the harmonic it amplifies already. The richer wave carries less power for its
+    // peak, so the wild cam's level is up, or the parts would make it quieter than the stock car's.
+    free: { loud: 1, harmonic: (k) => KAZE_FREE_MILD[k] ?? 0, wild: { harmonic: (k) => KAZE_FREE_WILD[k] ?? 0, level: 1.5 }, filter: [1800, 20, 15], rasp: [0.15, 0.2, 0.25], intake: [0.12, 0.25, 0] },
   },
   // The Henry 1800's rasp and intake howl, unblown and revving past 7,000, with a note of its own: three dyno pulls
   // of the original, 3,000 to 7,500 rpm, have half orders 2.5 and 3.5 at -10 and -9 dB of the firing frequency, a
@@ -935,6 +951,7 @@ export class Sound {
     // A freer exhaust (career parts): more rumble, louder, brighter and raspier.
     const loud = car.params.exhaust?.loud ?? 0;
     const free = es.free ? Math.min(1, loud / es.free.loud) : 0;
+    const camLevel = cam ? cam.level * (1 + ((es.free?.wild?.level ?? 1) - 1) * free) : 1;
     const mix = <T extends number[]>(a: T, b?: T) => (b && free ? (a.map((v, i) => v + (b[i]! - v) * free) as T) : a);
     const filter = mix(es.filter, es.free?.filter);
     const raspBy = mix(es.rasp, es.free?.rasp);
@@ -946,7 +963,8 @@ export class Sound {
       const real = new Float32Array(41);
       const imag = new Float32Array(41);
       // Orders 0.5 to 1.5, the rumble, up to ~4 dB with a full system.
-      for (let k = 1; k <= 40; k++) imag[k] = (harmonic(k) + (free && (es.free!.harmonic(k) - harmonic(k)) * free)) * (k <= 3 ? 1 + 0.5 * loud : 1);
+      const freed = (cam && es.free?.wild?.harmonic) || es.free?.harmonic;
+      for (let k = 1; k <= 40; k++) imag[k] = (harmonic(k) + (free && (freed!(k) - harmonic(k)) * free)) * (k <= 3 ? 1 + 0.5 * loud : 1);
       this.engOsc.setPeriodicWave(ctx.createPeriodicWave(real, imag));
     }
     // 0 at idle, 1 at the limiter. The engine doesn't like it above ~4500 rpm, so it sounds strained there.
@@ -961,7 +979,7 @@ export class Sound {
     this.firingOsc.frequency.setTargetAtTime(wobble * (es.firings ?? 4), t, revTime);
     this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr + (cam?.drive ?? 0) + 0.1 * loud, t, tau);
     this.engFilter.frequency.setTargetAtTime((filter[0] + half * (filter[1] + filter[2] * thr)) * (1 + 0.3 * loud), t, tau);
-    this.engGain.gain.setTargetAtTime((gain[0] + gain[1] * thr + gain[2] * rev * rev) * (cam?.level ?? 1) * (1 + 0.3 * loud), t, tau);
+    this.engGain.gain.setTargetAtTime((gain[0] + gain[1] * thr + gain[2] * rev * rev) * camLevel * (1 + 0.3 * loud), t, tau);
     const rasp = (raspBy[0] + raspBy[1] * thr + raspBy[2] * strain) * (cam?.rasp ?? 1) * (1 + 0.6 * loud);
     const pulses = es.pulses ?? NO_PULSES;
     const share = this.firing ? pulses.share : 0;
@@ -975,7 +993,7 @@ export class Sound {
     this.roarGain.gain.setTargetAtTime(roar, t, tau);
     this.roarDepth.gain.setTargetAtTime(roar, t, tau);
     this.intakeFilter.frequency.setTargetAtTime(es.intakeHz[0] + es.intakeHz[1] * rev + es.intakeHz[2] * half, t, tau);
-    this.intakeGain.gain.setTargetAtTime(thr * (intake[0] + intake[1] * rev + intake[2] * strain) * (cam ? cam.level * cam.intake : 1), t, tau);
+    this.intakeGain.gain.setTargetAtTime(thr * (intake[0] + intake[1] * rev + intake[2] * strain) * camLevel * (cam?.intake ?? 1), t, tau);
     this.turbo(es, car.params, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, throttle, dtn.boost, dtn.gear, t, loud, dtn.shiftTimer > 0);
 
     this.asphalt.update(car);
