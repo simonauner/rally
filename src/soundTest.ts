@@ -9,7 +9,7 @@ import { SOUND_VIEWS, type SoundView } from './soundView';
 import { Drivetrain, spoolBoost } from './physics/drivetrain';
 import { landingStrength } from './suspensionSound';
 import { CARS } from './physics/params';
-import { UPGRADES } from './career/career';
+import { applyUpgrades, upgradesFor, UPGRADES } from './career/career';
 import { FLUTTER } from './turboFlutter';
 import { shiftProfiles } from './shiftSound';
 import { settings } from './settings';
@@ -28,7 +28,12 @@ viewSelect.onchange = () => {
 const carSelect = $('car') as HTMLSelectElement;
 const params = CARS.map((m) => m.make());
 carSelect.innerHTML = params.map((p, i) => `<option value="${i}">${p.name}</option>`).join('');
-carSelect.value = String(Math.max(0, params.findIndex((p) => p.name === 'Sora 2.0 Turbo')));
+const corbeau = 'Corbeau 5 1.6 GTi';
+const reference = new URLSearchParams(location.search).get('ref');
+const trackReference = reference === '205';
+const bayern = 'Bayern 3 Sport';
+const initialModel = trackReference ? corbeau : reference === 'spa' ? bayern : 'Sora 2.0 Turbo';
+carSelect.value = String(Math.max(0, params.findIndex((p) => p.name === initialModel)));
 
 let car: Car;
 let throttle = false;
@@ -44,12 +49,13 @@ const buttons = boxes.map(([, label], i) => {
   return button;
 });
 
+let engineBox: Car['params']['gearbox'];
 function selectBox(index: number) {
   selected = index;
   const [id] = boxes[index]!;
   // Reuse the actual parts, bypassing catalogue restrictions only on this page.
   // Always start from the original gearbox so repeated comparisons never stack.
-  car.params.gearbox = { ...params[+carSelect.value]!.gearbox };
+  car.params.gearbox = { ...engineBox };
   if (id !== 'stock') UPGRADES.find((u) => u.id === id)!.apply(car.params, 0);
   car.drivetrain.gearbox = car.params.gearbox;
   updateGauges();
@@ -58,6 +64,63 @@ function selectBox(index: number) {
     button.setAttribute('aria-pressed', String(i === index));
   });
 }
+
+const holdRpm = $('holdRpm') as HTMLInputElement;
+const targetRpm = $('targetRpm') as HTMLInputElement;
+targetRpm.oninput = () => { $('rpmValue').textContent = targetRpm.value; };
+const intakeIds = ['airfilter', 'intake', 'twincarbs', 'throttles'];
+const exhaustIds = ['exhaust', 'exhaust2', 'racecat', 'racecat2', 'headers1', 'headers2', 'downpipe', 'headers'];
+let parts: Record<string, number> = {};
+let bypass = false;
+function motorParts() {
+  return upgradesFor(car.params.name).filter(u => u.group === 'Motor');
+}
+
+function fitMotor() {
+  const base = structuredClone(params[+carSelect.value]!);
+  // Works cars already have their exhaust and valve. The test box selector applies the dog box once.
+  const p = CARS[+carSelect.value]!.livery ? base : applyUpgrades(base, bypass ? {} : parts);
+  car.params = p;
+  car.drivetrain.engine = p.engine;
+  engineBox = p.gearbox;
+  selectBox(selected);
+  sound.resetDrivingSounds();
+  sliders();
+  const names = motorParts().filter(u => parts[u.id]).map(u => u.name);
+  $('partsSummary').textContent = bypass || !names.length ? 'Original' : names.join(' · ');
+  const button = $('toggleBuild') as HTMLButtonElement;
+  button.disabled = !names.length;
+  button.textContent = bypass ? 'B · Valda delar' : 'A · Original';
+  const list = $('parts');
+  list.replaceChildren();
+  for (const u of motorParts()) {
+    const row = document.createElement('label');
+    row.textContent = u.name;
+    const select = document.createElement('select');
+    select.add(new Option('Av', '0'));
+    (u.settings?.map(s => s.name) ?? ['På']).forEach((name, i) => select.add(new Option(name, String(i + 1))));
+    select.value = String(parts[u.id] ?? 0);
+    select.onchange = () => {
+      parts[u.id] = Number(select.value);
+      bypass = false;
+      fitMotor();
+    };
+    row.append(select);
+    list.append(row);
+  }
+}
+function preset(ids?: string[]) {
+  parts = Object.fromEntries(motorParts().filter(u => !ids || ids.includes(u.id)).map(u => [u.id, 1]));
+  bypass = false;
+  fitMotor();
+}
+$('stockEngine').onclick = () => preset([]);
+$('intakeOnly').onclick = () => preset(intakeIds);
+$('exhaustOnly').onclick = () => preset(exhaustIds);
+const trackParts = ['headers1', 'airfilter'];
+$('corbeauTrack').onclick = () => preset(trackParts);
+$('fullEngine').onclick = () => preset();
+$('toggleBuild').onclick = () => { bypass = !bypass; fitMotor(); };
 
 function pick() {
   sound.resetDrivingSounds();
@@ -68,8 +131,11 @@ function pick() {
   // Only what Sound.update reads; the wheels stand on gravel, silent until the sliders give them speed and slip.
   const wheels = p.wheels.map(() => ({ contact: true, surface: 'gravel', kappa: 0, tanAlpha: 0, omega: 0, fz: p.mass * 9.81 / 4 }));
   car = { params: p, drivetrain: dtn, wheels, speed: 0, world: { weather: 'clear' } } as unknown as Car;
-  selectBox(CARS[+carSelect.value]!.livery ? 2 : 0);
-  sliders();
+  $('corbeauTrack').hidden = p.name !== corbeau;
+  const works = !!CARS[+carSelect.value]!.livery;
+  $('builds').hidden = $('partsList').hidden = works;
+  selected = works ? 2 : 0;
+  preset([]);
 }
 
 function slider(parent: HTMLElement, name: string, min: number, max: number, step: number, get: () => number, set: (v: number) => void) {
@@ -81,6 +147,7 @@ function slider(parent: HTMLElement, name: string, min: number, max: number, ste
   out.textContent = input.value;
   input.oninput = () => {
     set(+input.value);
+    sound.refreshEngine();
     out.textContent = input.value;
     dump();
   };
@@ -262,7 +329,7 @@ function updateGauges() {
   const box = boxes[selected]![1];
   const ms = Math.round(d.gearbox.shiftTime * 1000);
   const boost = d.engine.turbo ? ' · laddning ' + Math.round(d.boost * 100) + ' %' : '';
-  $('gauges').textContent = `${Math.round(d.rpm)} rpm   växel ${d.gear}   ${box} ${ms} ms${boost}   ${throttle && d.shiftTimer <= 0 ? 'GAS' : ''}`;
+  $('gauges').textContent = `${Math.round(d.rpm)} rpm   växel ${d.gear}   ${box} ${ms} ms${boost}   ${(throttle || holdRpm.checked) && d.shiftTimer <= 0 ? 'GAS' : ''}`;
 }
 
 let comparison: SoundComparison | undefined;
@@ -358,10 +425,12 @@ function frame(now: number) {
   if (d.gear !== lastGear && d.gear > 0 && lastGear > 0) d.rpm = Math.max(idleRpm, (d.rpm * ratios[d.gear - 1]!) / ratios[lastGear - 1]!);
   lastGear = d.gear;
   d.shiftTimer = Math.max(0, d.shiftTimer - dt);
-  const thr = throttle && d.shiftTimer <= 0 ? 1 : 0;
+  const pedal = throttle || holdRpm.checked;
+  const thr = pedal && d.shiftTimer <= 0 ? 1 : 0;
+  if (holdRpm.checked) d.rpm = Math.min(+targetRpm.value, limiterRpm - 1);
   d.limiterCut = d.rpm >= limiterRpm;
   const climb = (6000 * ratios[Math.max(0, d.gear - 1)]!) / ratios[0]!;
-  d.rpm += (thr && !d.limiterCut ? climb : -2500) * dt;
+  if (!holdRpm.checked) d.rpm += (thr && !d.limiterCut ? climb : -2500) * dt;
   d.rpm = Math.min(limiterRpm + 50, Math.max(idleRpm, d.rpm));
   // The turbo sound reads the physics' boost, which this page fakes like the revs.
   if (d.engine.turbo) d.boost = spoolBoost(d.boost, d.engine.turbo, d.rpm, thr && !d.limiterCut ? 1 : 0, dt);
@@ -372,9 +441,17 @@ function frame(now: number) {
   });
   car.world.weather = wet.checked ? 'rain' : 'clear';
   sound.stepGravel(car, dt);
-  sound.update(car, Number(throttle), shifts.checked && !soloStones.checked && !soloSuspension.checked && !soloAsphalt.checked, shiftProfiles[boxes[selected]![0]]);
+  sound.update(car, Number(pedal), shifts.checked && !soloStones.checked && !soloSuspension.checked && !soloAsphalt.checked, shiftProfiles[boxes[selected]![0]]);
   updateGauges();
   requestAnimationFrame(frame);
 }
 pick();
+if (trackReference && params[+carSelect.value]?.name === corbeau) {
+  preset(trackParts);
+  viewSelect.value = 'förarvy';
+  viewSelect.dispatchEvent(new Event('change'));
+} else if (reference === 'spa' && params[+carSelect.value]?.name === bayern) {
+  preset(exhaustIds);
+  targetRpm.value = $('rpmValue').textContent = '6500';
+}
 requestAnimationFrame(frame);

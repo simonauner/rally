@@ -4,7 +4,8 @@ import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
 import { KNOCK_DUCK, knockOverEngine, outputCeiling } from './soundMix';
 import { balance, placed, type SoundPart, type SoundView, ViewBus } from './soundView';
 import { FLUTTER, type FlutterProfile, FlutterRelease, flutterAtBoost, flutterOverExhaust, flutterPulses } from './turboFlutter';
-import { forwardShift, renderShift, shiftProfile } from './shiftSound';
+import { UpgradeSoundCache, colourEngine } from './upgradeSound';
+import { forwardShift, renderShift, type shiftProfile } from './shiftSound';
 import cheerUrl from './assets/cheer.mp3';
 import { settings } from './settings';
 import type { DamageEvent } from './physics/collision';
@@ -561,6 +562,9 @@ export class Sound {
   /** The timbre the oscillator plays now: the car's, or its wild cam's, and how loud an exhaust it went through. */
   private engHarmonic: ((k: number) => number) | null = null;
   private engLoud = 0;
+  private upgradeSounds = new UpgradeSoundCache();
+  private lastVoice?: ReturnType<UpgradeSoundCache['get']>;
+  private tuned?: EngineSound;
   private raspGain!: GainNode;
   private raspDepth!: GainNode;
   private pulseBand!: BiquadFilterNode;
@@ -929,13 +933,21 @@ export class Sound {
     this.lastPedal = 0;
   }
 
+  /** The test page can edit the underlying engine while keeping the fitted parts. */
+  refreshEngine() {
+    this.tuned = undefined;
+    this.engHarmonic = null;
+  }
+
   /** Called once per frame. */
-  update(car: Car, throttle: number, shiftSound = true, box = shiftProfile(car.params)) {
+  update(car: Car, throttle: number, shiftSound = true, box?: ReturnType<typeof shiftProfile>) {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime;
     const tau = 0.03;
     const dtn = car.drivetrain;
+    const voice = this.upgradeSounds.get(car.params);
+    box ??= voice.box;
 
     // Read the previous pedal and gear before turbo() advances them.
     const strike = shiftSound && forwardShift(this.lastGear, dtn.gear);
@@ -951,7 +963,11 @@ export class Sound {
       src.start(t + Math.max(0, dtn.shiftTimer) * box.engage);
     }
 
-    const es = ENGINE_SOUND[car.params.name] ?? BIG_FOUR;
+    if (voice !== this.lastVoice || !this.tuned) {
+      this.lastVoice = voice;
+      this.tuned = colourEngine(ENGINE_SOUND[car.params.name] ?? BIG_FOUR, voice);
+    }
+    const es = this.tuned;
     if (es !== this.engSound) {
       this.engSound = es;
       this.engHarmonic = null;

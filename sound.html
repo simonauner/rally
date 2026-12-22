@@ -30,6 +30,22 @@
     <div id="manual">
     <label>Bil <select id="car"></select><span></span></label>
     <label>Kamera <select id="view"></select><span></span></label>
+    <fieldset>
+      <legend>Motoruppgraderingar</legend>
+      <div id="builds">
+        <button id="stockEngine">Original</button>
+        <button id="intakeOnly">Insug</button>
+        <button id="exhaustOnly">Avgassystem</button>
+        <button id="corbeauTrack" hidden>205 · Grenrör + filter</button>
+        <button id="fullEngine">Alla motordelar</button>
+        <button id="toggleBuild">A/B mot original</button>
+      </div>
+      <div id="partsSummary"></div>
+      <details id="partsList"><summary>Välj delar och inställningar</summary><div id="parts"></div></details>
+      <label>Håll varvtal <input type="checkbox" id="holdRpm"></label>
+      <label>Varv/min <input id="targetRpm" type="range" min="1500" max="9000" value="5000" step="100"><output id="rpmValue">5000</output></label>
+      <small>Håll varvtal ger konstant gas. A/B behåller varvtalet upp till respektive varvstopp. Delval återställer manuellt avgas- och laddtrycksvärde.</small>
+    </fieldset>
     <label>Bara vänster hjulpar på väg <input id="leftOnly" type="checkbox"></label>
     <fieldset>
       <legend>Växellåda</legend>
