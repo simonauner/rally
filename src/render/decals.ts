@@ -5,7 +5,8 @@
  */
 import * as THREE from 'three/webgpu';
 import { abs, color, float, mix, select, smoothstep, texture, vec2, vec3 } from 'three/tsl';
-import type { Livery, Sponsor } from '../physics/params';
+import type { Livery, LiveryShape, Sponsor } from '../physics/params';
+import { rng } from '../physics/rng';
 import type { BodyShape } from './bodies/shape';
 import { drawLogo } from './logos';
 
@@ -31,6 +32,52 @@ const FONT = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
 
 /** The start number follows the car model, so the same car always carries the same number. */
 export const startNumber = (name: string) => ([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 98) + 2;
+
+/**
+ * The outlines of a livery's shape whose corners are given in metres. A torn one is drawn with its flecks. Always the
+ * same for the same shape, so both sides of the car match.
+ */
+function outlines({ edge }: LiveryShape, at: [number, number][]): [number, number][][] {
+  const next = (i: number) => at[(i + 1) % at.length]!;
+  if (edge === 'flowing')
+    // Quadratic curves from the middle of each edge to the next, with the corners as control points.
+    return [
+      at.flatMap(([x, y], i) => {
+        const [px, py] = at.at(i - 1)!;
+        const [nx, ny] = next(i);
+        return Array.from({ length: 12 }, (_, k): [number, number] => {
+          const t = k / 12;
+          const [a, c] = [(1 - t) ** 2 / 2, t ** 2 / 2];
+          const own = 1 - a - c;
+          return [a * px + own * x + c * nx, a * py + own * y + c * ny];
+        });
+      }),
+    ];
+  if (edge !== 'torn') return [at];
+  const random = rng(at.length * 7919 + Math.round(at[0]![0] * 1000));
+  const flecks: [number, number][][] = [];
+  const torn = at.flatMap(([x, y], i) => {
+    const [nx, ny] = next(i);
+    const length = Math.hypot(nx - x, ny - y);
+    const [ux, uy] = [(nx - x) / length, (ny - y) / length];
+    const out: [number, number][] = [];
+    let drift = 0;
+    for (let d = 0; d < length; d += 0.008 + random() * 0.03) {
+      // An edge that wanders, with small nicks and now and then a long rip that leans along it.
+      drift = drift * 0.93 + (random() - 0.5) * 0.035;
+      const rip = random() < 0.08 ? 0.05 + random() * 0.08 : random() * 0.012;
+      const off = drift + (random() < 0.5 ? -1 : 1) * rip * 0.6;
+      out.push([x + ux * (d + rip) - uy * off, y + uy * (d + rip) + ux * off]);
+      if (random() < 0.16) {
+        const [away, r] = [(random() < 0.5 ? -1 : 1) * (0.03 + random() * 0.07), 0.004 + random() * 0.012];
+        const [cx, cy] = [x + ux * d - uy * away, y + uy * d + ux * away];
+        flecks.push([0, 1, 2, 3, 4].map((k) => [cx + Math.cos(k * 1.26) * r * (1 + random() * 1.5), cy + Math.sin(k * 1.26) * r * (0.6 + random() * 0.6)]));
+      }
+    }
+    return out;
+  });
+  return [torn, ...flecks];
+}
 
 /** The textures in use, and how many cars use each. */
 const cache = new Map<string, { tex: THREE.CanvasTexture; users: number }>();
@@ -89,6 +136,15 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     text(cx, cy + (band * S) / 2, String(number), w * 0.85, (h - band) * 0.85, '#141414', false);
   };
 
+  /** Fills a livery's shape; `place` puts metres on the canvas. */
+  const fill = (shape: LiveryShape, at: [number, number][], place: (u: number, v: number) => [number, number]) => {
+    ctx.fillStyle = shape.color;
+    for (const line of outlines(shape, at)) {
+      ctx.beginPath();
+      for (const [u, v] of line) ctx.lineTo(...place(u, v));
+      ctx.fill();
+    }
+  };
   if (livery) {
     // Bands on each side row, from nose to tail; the left side has the nose at the canvas' left edge, the right side at the far end.
     const len = (nose - tail) * S;
@@ -129,6 +185,8 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
         ctx.fill();
         ctx.restore();
       }
+      for (const shape of livery.sides ?? [])
+        fill(shape, shape.at.map(([f, d]) => [f * (nose - tail), d * (belt - bottom)]), (u, v) => [row ? M + len - u * S : M + u * S, row + M + v * S]);
       ctx.restore();
     }
     // Stripes over the top fields; the boot lid and roof are drawn mirrored (read from behind).
@@ -137,6 +195,15 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
         ctx.fillStyle = st.color;
         ctx.fillRect(cx + (dir * st.x - st.w / 2) * S, TOPS, st.w * S, H - TOPS);
       }
+    for (const [cx, dir, from] of [[HOOD_X, 1, screen[0]], [TRUNK_X, -1, backlight[0]], [ROOF_X, -1, screen[1]]] as const) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(cx - TRUNK_X + 4, TOPS, 2 * TRUNK_X - 8, H - TOPS);
+      ctx.clip();
+      for (const shape of livery.tops ?? [])
+        fill(shape, shape.at.map(([f, side]) => [f * (nose - tail), side * b.halfX]), (u, v) => [cx + dir * v * S, TOPS + dir * (nose - u - from) * S]);
+      ctx.restore();
+    }
   }
 
   /** A field: the canvas centre (x) and top edge (y) for each place it is drawn, and its size in metres. */

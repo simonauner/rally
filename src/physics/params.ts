@@ -1169,6 +1169,18 @@ export interface Sponsor {
   bg?: string;
 }
 
+/**
+ * A free shape in a livery. `at` are its corners: how far from the nose (0) to the tail (1), and on the sides how far
+ * from the belt line (0) to the sill (1), on the hood, roof and boot lid how far from the centre line to the car's
+ * left (1) or right (-1) edge. Corners outside the car carry the shape past its edge. The edge is straight, `flowing`
+ * (rounded through the corners, like a liquid) or `torn` (ragged, with flecks beside it, like ripped paint).
+ */
+export interface LiveryShape {
+  color: string;
+  at: [number, number][];
+  edge?: 'flowing' | 'torn';
+}
+
 /** A works livery: a base paint with bands along the sides, stripes over the top and a title sponsor. */
 export interface Livery {
   paint: number;
@@ -1185,6 +1197,9 @@ export interface Livery {
   moons?: { color: string; z: number; y: number; r: number; cut: readonly [number, number, number] }[];
   /** Stripes from nose to tail over the hood, roof and boot lid: offset from the centre line (m, left positive) and width (m). */
   stripes?: { color: string; x: number; w: number; hoodOnly?: boolean }[];
+  /** Free shapes over the bands and stripes, in the order drawn: on the sides, and on the hood, roof and boot lid. */
+  sides?: LiveryShape[];
+  tops?: LiveryShape[];
   sponsor: Sponsor;
   /** The sponsor's name large along the sides under the start number, in place of the small fields there. */
   large?: boolean;
