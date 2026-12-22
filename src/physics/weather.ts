@@ -33,6 +33,13 @@ export const gripOf = (tyre: TyreType, surface: SurfaceId, weather: Weather) =>
 /** How much slower a driver goes in this weather, for the opponents' times. */
 export const WEATHER_SLOWDOWN: Record<Weather, number> = { clear: 1, overcast: 1, rain: 1.05, fog: 1.03, snowfall: 1.03, thaw: 1.04 };
 
+/** Fraction of full fog density for one rainy stage. Map each band uniformly. */
+export function rollRainMist(r: number): number {
+  if (r < 0.4) return 0;
+  if (r < 0.8) return 0.06 + (r - 0.4) * 0.1;
+  return 0.12 + (r - 0.8) * 0.2;
+}
+
 /** Weather for a random number r in [0, 1): about three in four stages are dry (three in five in autumn, in winter one in six thaws, and half the dry winter days are overcast). */
 export function rollWeather(def: StageDef, r: number): Weather {
   if (def.winter) return r < 0.14 ? 'snowfall' : r < 0.24 ? 'fog' : r < 0.41 ? 'thaw' : r < 0.7 && (def.light ?? 'day') === 'day' ? 'overcast' : 'clear';

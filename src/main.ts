@@ -74,7 +74,7 @@ import { aimSpeedBlur, speedBlurBox } from './render/speedBlur';
 import { applyWeather, followFog, Precipitation, wetness } from './render/weather';
 import { garageRoom, serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
-import { fogLayer, rollWeather, type Weather } from './physics/weather';
+import { fogLayer, rollRainMist, rollWeather, type Weather } from './physics/weather';
 import { lite } from './quality';
 
 // Caches the hashed build assets across deploys (public/sw.js). Not in dev, where files have no hashes.
@@ -537,25 +537,34 @@ async function main() {
   scene.add(stones.mesh);
   const leaves = new RoadLeaves(stage);
   scene.add(leaves.mesh);
-  const light = LIGHTS[stage.def.light ?? 'day'];
+  const timeOfDay = stage.def.light ?? 'day';
+  const light = LIGHTS[timeOfDay];
   applyLight(scene, hemi, sun, light);
   // The dark hides what the light bar reaches, so the fog must not; before applyWeather, so rain and fog still close in.
   const fog = scene.fog as THREE.Fog;
   if (lightBar && light.headlights) fog.far = Math.max(fog.far, BAR_REACH + 20);
-  // Half of foggy stages have the fog thicker in the dips (40–60 % of the road), and three dawns in ten have mist in
-  // the dips (20–40 %) whatever the weather.
-  const dips = forcedFogKind() ?? (weather === 'fog' ? Math.random() < 0.5 : stage.def.light === 'dawn' && Math.random() < 0.3);
+  const rainMist = weather === 'rain' ? rollRainMist(Math.random()) : 0;
+  // Misty rain always settles in dips. Ordinary rain keeps its existing distance haze.
+  const dips = forcedFogKind() ?? (weather === 'rain' ? rainMist > 0 : weather === 'fog' ? Math.random() < 0.5 : timeOfDay === 'dawn' && Math.random() < 0.3);
   const layer = dips ? fogLayer(stage.ys, weather === 'fog' ? 0.4 + 0.2 * Math.random() : 0.2 + 0.2 * Math.random()) : undefined;
   applyWeather(scene, hemi, sun, weather, layer);
+  const visibility = (scene.fog as THREE.Fog).far;
+  const mist = weather === 'clear' ? { day: 0, dawn: 0.18, dusk: 0.12, night: 0.04 }[timeOfDay] : rainMist;
+  const volume = weather === 'fog' || mist > 0;
+  if (volume) {
+    // The volume handles visibility. Three falls back to scene.fog if only fogNode is cleared.
+    scene.fogNode = null;
+    scene.fog = null;
+  }
   const glitter = stage.def.winter && light.headlights && weather === 'clear';
   const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather, light.headlights) : glitter ? new Precipitation('glitter') : null;
   if (precipitation) scene.add(mirrorless(precipitation.mesh, camera));
   // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
   const lightning = weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
-  // Daytime rain is dark enough that the headlights and tail lights are on and glow out into the picture as at dawn.
+  // Daytime rain and fog are dark enough that the headlights and tail lights are on and glow out into the picture as at dawn.
   // ?lampor (photo mode) lights them in clear daylight too, for the pictures of the cars.
-  const rainLamps = (weather === 'rain' || (photoAt !== null && query.has('lampor'))) && !light.headlights;
-  const lampBloom = rainLamps ? LIGHTS.dawn.bloom : light.bloom;
+  const weatherLamps = (weather === 'rain' || weather === 'fog' || (photoAt !== null && query.has('lampor'))) && !light.headlights;
+  const lampBloom = weatherLamps ? LIGHTS.dawn.bloom : light.bloom;
   // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
   const glow = lampBloom > 0 && !lite;
   // The wet ground mirrors what is on the screen, which needs every pixel's normal and how much of a mirror it is.
@@ -563,7 +572,20 @@ async function main() {
   // Lakes and rivers mirror the far shore from the screen, which needs the same output.
   const water = !!(stage.lakes?.length || stage.lakeSurface.size || stage.streams.length || stage.courses.length);
   scenePass.setMRT(mrt({ output, ...(glow && { emissive }), velocity: motionOutput(), ...((mirrors || water) && { mirror: mirrorOutput() }) }));
-  const picture = realPicture(scenePass, camera, sunStrength.value > 0 ? shaftLight(sun, camera, renderer) : null, mirrors, water);
+  const lowBeams = weather === 'fog' || (mist > 0 && (timeOfDay === 'dawn' || timeOfDay === 'day'));
+  const headlights = light.headlights || weatherLamps || layer ? new Headlights(lowBeams, timeOfDay === 'night') : null;
+  if (headlights) scene.add(headlights.group);
+  let picture = realPicture(scenePass, camera, sunStrength.value > 0 ? shaftLight(sun, camera, renderer) : null, mirrors, water);
+  if (headlights && (volume || layer)) {
+    picture = headlights.scatter(picture, scenePass.getTextureNode('depth').r, camera, {
+      range: volume ? visibility : 0,
+      denseFog: weather === 'fog',
+      density: weather === 'fog' ? 4.4 / visibility : mist * 0.055,
+      morning: weather === 'clear' && timeOfDay === 'dawn',
+      rainy: rainMist > 0,
+      samples: lite ? 10 : mist ? 16 : 24,
+    });
+  }
   pipeline.outputNode = finish(glow ? picture.add(bloom(scenePass.getTextureNode('emissive'), lampBloom, 0.5, 0)) : picture);
   pipeline.needsUpdate = true;
   const barriers = new Barriers(stage);
@@ -583,8 +605,7 @@ async function main() {
   const carMesh = new CarMesh(car, model);
   carMesh.addTo(scene);
   const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: loadCareer().career.garage[car.params.name]?.upgrades ?? null, stage: stage.def.name, weather });
-  const headlights = light.headlights || rainLamps ? new Headlights() : null;
-  if (headlights) scene.add(headlights.group);
+
   // By day without rain the lamps are never on (setLamps below), so their glow on the ground never lights.
   if (!headlights) carMesh.dropTailGlow();
   const dust = new Dust();
@@ -1484,7 +1505,7 @@ async function main() {
     const atStart = !stage.def.loop && !counting && timer.state === 'ready';
     hud.updateNotes(finished || retired ? [] : caller.active(along), settings.voice && codriver.missingVoice, atStart);
     perf?.lap('hud');
-    cullTiles(camera.position, (scene.fog as THREE.Fog).far);
+    cullTiles(camera.position, visibility);
     fitShadows();
     aim();
     mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, carMesh.fallen);

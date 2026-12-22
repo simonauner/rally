@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { abs, cameraProjectionMatrix, cos, cross, floor, Fn, fract, instancedBufferAttribute, length, materialColor, max, mix, normalize, positionGeometry, screenSize, sin, smoothstep, uniform, varying, vec3, vec4 } from 'three/tsl';
 import type { FogLayer, Weather } from '../physics/weather';
 import { lite } from '../quality';
-import { cloudiness, fogLayerFar, mistDensity, mistPower, fogLayerNear, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, SUN_OFF, sunwardAmount } from './lighting';
+import { cloudiness, mistDensity, mistPower, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, SUN_OFF, sunwardAmount } from './lighting';
 import { ownStreak } from './realLook';
 import { sunDisc, sunStrength } from './sunRays';
 
@@ -18,7 +18,7 @@ const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: n
   overcast: { fog: [35, 320], grey: 0.85, sun: 0.18, hemi: 2.4, grade: [1.02, 1, 0.97, 0.8], rays: 0 },
   // Dark under the clouds against a pale sky, the colours drained, as on a wet forest stage.
   rain: { fog: [40, 320], grey: 0.7, sun: 0.15, hemi: 0.8, grade: [0.93, 1, 0.98, 0.6], rays: 0, dim: 0.85, mist: [0.6, 1] },
-  fog: { fog: [6, 80], grey: 0.8, sun: 0.15, hemi: 1.4, grade: [0.96, 1.03, 0.95, 1.6], rays: 0, dim: 0.58, mist: [2.8, 1.6] },
+  fog: { fog: [6, 80], grey: 0.8, sun: 0.15, hemi: 1.4, grade: [0.96, 1, 1.06, 1.04], rays: 0, dim: 0.39 },
   snowfall: { fog: [20, 150], grey: 0.7, sun: 0.15, hemi: 1.35, grade: [0.95, 0.98, 1.05, 0.8], rays: 0 },
   thaw: { fog: [40, 250], grey: 0.6, sun: 0.2, hemi: 1.4, grade: [0.95, 0.98, 1.02, 0.75], rays: 0 },
 };
@@ -45,7 +45,6 @@ export const sunlit = uniform(1);
 /** Greys out the sky and pulls in the fog, everywhere and thicker in the dips with `layer`, which also lies in other weathers; called after applyLight. */
 export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, weather: Weather, layer?: FogLayer) {
   fogLevel.value = layer ? layer.level(0) : NO_FOG_LAYER;
-  [fogLayerNear.value, fogLayerFar.value] = LOOK.fog.fog!;
   wetness.value = weather === 'rain' || weather === 'thaw' ? 1 : 0;
   slush.value = weather === 'thaw' ? 1 : 0;
   const look = LOOK[weather];

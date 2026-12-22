@@ -4,7 +4,7 @@ import { arashiTurbo, CARS, corbeauGt, kvarn240, kvarn240Turbo, henryGrpA, ljung
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { applyUpgrades, tierOf, UPGRADES } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
-import { fogLayer, rollWeather, type Weather } from '../src/physics/weather';
+import { fogLayer, rollRainMist, rollWeather, type Weather } from '../src/physics/weather';
 import { bestTyre, CORRIDOR_WALL, FULL_STAGES, hazardSize, isMeadow, surfaceShares, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, smoothLine, STAGES, type Hazard } from '../src/physics/stage';
 import { lightAt } from '../src/physics/lightAt';
 import { STAGE_MYRKULLA, STAGE_SKOGSBERG } from './stages';
@@ -1754,6 +1754,11 @@ for (const { make } of CARS) {
   const foggy = brakeDist('fog');
   check('weather: rain gives a longer braking distance', wet > dry * 1.2 && Math.abs(foggy - dry) < 0.01, `dry ${dry.toFixed(1)} m, rain ${wet.toFixed(1)} m, fog ${foggy.toFixed(1)} m`);
   const rolls = (def: (typeof STAGES)[number]) => Array.from({ length: 1000 }, (_, i) => rollWeather(def, (i + 0.5) / 1000));
+  const mist = Array.from({ length: 1000 }, (_, i) => rollRainMist(i / 1000));
+  const plain = mist.filter(x => x === 0).length;
+  const light = mist.filter(x => x >= 0.06 && x < 0.1).length;
+  const thick = mist.filter(x => x >= 0.12 && x < 0.16).length;
+  check('weather: rain mist bands', plain === 400 && light === 400 && thick === 200, [plain, light, thick].join('/'));
   const summer = rolls(STAGE_SKOGSBERG);
   const winter = rolls(STAGE_ASJON);
   const share = (list: Weather[], w: Weather) => list.filter((x) => x === w).length / list.length;

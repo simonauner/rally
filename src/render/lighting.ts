@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, cos, cubeTexture, dot, faceDirection, fog, fract, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, select, sin, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
+import { Fn, Loop, float, getViewPosition, uv, cameraPosition, cos, cubeTexture, dot, faceDirection, fog, fract, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, select, sin, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
@@ -53,26 +53,9 @@ export const sunDirection = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderG
 const sunwardColor = uniform(new THREE.Color()).setGroup(renderGroup);
 export const sunwardAmount = uniform(0).setGroup(renderGroup);
 
-/** Under this, a fog that lies in the dips, thick as `fogLayerNear`/`fogLayerFar` inside it. Set by applyWeather. */
+/** Height of the volumetric fog in dips, set by applyWeather. */
 export const NO_FOG_LAYER = -1e6;
 export const fogLevel = uniform(NO_FOG_LAYER).setGroup(renderGroup);
-export const fogLayerNear = uniform(1).setGroup(renderGroup);
-export const fogLayerFar = uniform(2).setGroup(renderGroup);
-/** How soft the layer's edge is, in metres. */
-const FOG_EDGE = 4;
-
-/** How thick the layered fog is between the camera and here: from the share of that line which lies in the layer. */
-function layeredFog(): THREE.Node<'float'> {
-  // How far into the layer a height is, 0–1 across its soft edge; along the line it changes linearly, so its mean is exact.
-  const into = (y: THREE.Node<'float'>) => fogLevel.sub(y).div(FOG_EDGE).add(0.5);
-  const integral = (u: THREE.Node<'float'>) => u.clamp(0, 1).pow(2).mul(0.5).add(u.sub(1).max(0));
-  const a = into(cameraPosition.y);
-  const b = into(positionWorld.y);
-  const d = b.sub(a);
-  const share = select(d.abs().lessThan(1e-3), b.clamp(0, 1), integral(b).sub(integral(a)).div(d));
-  return smoothstep(fogLayerNear, fogLayerFar, positionWorld.distance(cameraPosition).mul(share));
-}
-
 /** How much of the sky the clouds cover, 0 (a clear day's scattered clouds) to 1 (overcast); from the weather (applyWeather). */
 export const cloudiness = uniform(0).setGroup(renderGroup);
 
@@ -257,7 +240,7 @@ const FOREST_MIST = 0.2;
 /** How much darker than the sky the fog's colour is half way in, 0–1. */
 const MID_DIM = 0.3;
 
-/** How much of the picture here is fog, 0–1: by the distance to it, and thicker where the layered fog lies. */
+/** Distance haze for weather without full volumetric fog. */
 export function fogAmount(): THREE.Node<'float'> {
   const dist = positionWorld.distance(cameraPosition);
   // The air also hazes what is near a little, more with every metre, as far as the fog reaches.
@@ -265,7 +248,7 @@ export function fogAmount(): THREE.Node<'float'> {
   // Mist thins out exponentially and lies thicker among trees, and its last stretch before `far` closes in on the fog's colour, so nothing is cut off sharply where the tiles end.
   const air = dist.mul(mistDensity.mul(canopy.mul(FOREST_MIST).add(1))).pow(mistPower).negate().exp().oneMinus();
   const misted = air.add(smoothstep(0.64, 1, dist.div(fogFar)).mul(air.oneMinus()));
-  return max(select(mistDensity.greaterThan(0), misted, hazed), layeredFog());
+  return select(mistDensity.greaterThan(0), misted, hazed);
 }
 
 /** How much a surface mirrors (Schlick): `f0` looking straight at it, nearly everything along it. */
@@ -407,40 +390,115 @@ export class Headlights {
   /** The roof light bar's wide beam, out over the road edges and twice as far as the headlights; off without a bar. */
   private bar = new THREE.SpotLight(0xf4f6ff, 0, BAR_REACH, 0.75, 0.5, 0.6);
 
-  constructor() {
+  constructor(private readonly lowBeams = false, private readonly night = false) {
     this.spots = LAMP_POS.map(([x, y, z]) => {
       // Soft all the way out, so the beam has no edge: full along the road, fading over the verges and up in the trees.
       // Fades slowly with distance, or the snow at the bonnet burns out before the road ahead is lit.
-      const s = new THREE.SpotLight(BEAM, 0, 120, 0.8, 1, 0.6);
+      const s = new THREE.SpotLight(BEAM, 0, lowBeams ? (night ? 65 : 42) : 120, lowBeams ? 0.48 : 0.8, 1, 0.6);
       s.position.set(x, y, z);
-      // A little up and outward: the snow next to the car gets less of it, the trees and the road's edges in corners more.
-      s.target.position.set(x * 5, y + 2, z + 30);
+      // Dip and spread the beams in fog or morning mist to pick out both verges.
+      if (lowBeams) s.target.position.set(x * 8, y - 3, z + 30);
+      else s.target.position.set(x * 5, y + 2, z + 30);
       this.group.add(s, s.target);
       return s;
     });
     // Above and a little behind the car, so it reaches the roof, the sides and the rear.
     this.bounce.position.set(0, 2.6, -1.2);
     this.group.add(this.bounce);
-    this.bar.target.position.set(0, -1.5, 30);
+    if (lowBeams) {
+      this.bar.distance = night ? 60 : 38;
+      this.bar.angle = 0.45;
+    }
+    this.bar.target.position.set(0, lowBeams ? (night ? -2.5 : -5) : -1.5, 30);
     this.group.add(this.bar, this.bar.target);
+  }
+
+  /** Integrate single scattering up to the first opaque surface, including rays ending in sky. */
+  scatter(picture: THREE.Node<'vec4'>, depth: THREE.Node<'float'>, camera: THREE.Camera, {
+    range, density: base, morning, rainy, samples, denseFog,
+  }: { range: number; density: number; morning: boolean; rainy: boolean; samples: number; denseFog: boolean }) {
+    const inverse = uniform(new THREE.Matrix4()).onFrameUpdate(() => this.group.matrix.clone().invert());
+    const world = uniform(camera.matrixWorld);
+    const lens = uniform(camera.projectionMatrixInverse);
+    const lamps = [...this.spots, this.bar].map(light => ({
+      origin: uniform(light.position),
+      axis: uniform(new THREE.Vector3()).onFrameUpdate(() => new THREE.Vector3().subVectors(light.target.position, light.position).normalize()),
+      power: uniform(new THREE.Color()).onFrameUpdate(() => light.color.clone().multiplyScalar(light.intensity)),
+    }));
+    return Fn(() => {
+      const view = getViewPosition(uv(), depth, lens);
+      const ray = world.mul(vec4(view.normalize(), 0)).xyz;
+      const eye = world.mul(vec4(0, 0, 0, 1));
+      const start = inverse.mul(eye).xyz;
+      const dir = inverse.mul(vec4(ray, 0)).xyz;
+      const reach = view.length().min(range || 120);
+      // Open ground holds more mist. Canopy follows the car with a smooth transition.
+      const boost = rainy ? 0.15 : morning ? 0.35 : 0;
+      const ambient = boost ? canopy.oneMinus().mul(boost).add(1).mul(base) : float(base);
+      // Keep the beams legible against bright daytime fog without blowing out night scenes.
+      const gain = skyTone.g.mul(2.4).add(0.14);
+      const sum = vec3(0).toVar();
+      const transmission = float(1).toVar();
+      // Quadratic spacing keeps samples close together near the bonnet.
+      Loop(samples, ({ i }) => {
+        const u = float(i).add(0.5).div(samples);
+        const t = reach.mul(u).mul(u);
+        const ds = reach.mul(u).mul(2 / samples);
+        const height = eye.y.add(ray.y.mul(t));
+        const pool = smoothstep(-2, 2, fogLevel.sub(height));
+        // Clear-air haze is uniform across a sightline. Sampling periodic wisps over
+        // hundreds of metres made distant trees pulse as the camera moved.
+        let density = rainy ? ambient.mul(pool.mul(0.2).add(1)) : max(pool.mul(morning ? 0.022 : 0.055), ambient);
+        if (denseFog) {
+          const air = eye.xyz.add(ray.mul(t));
+          const wisps = sin(dot(air, vec3(0.42, 1.3, 0.18))).mul(sin(dot(air, vec3(-0.15, 0.7, 0.55))));
+          // Fade fine detail before the sample spacing exceeds half a wavelength.
+          const detail = smoothstep(1, 3, ds).oneMinus();
+          density = density.mul(wisps.mul(detail).mul(0.48).add(1));
+        }
+        const loss = density.mul(ds).negate().exp().oneMinus().toVar();
+        const point = start.add(dir.mul(t));
+        for (const [index, lamp] of lamps.entries()) {
+          const offset = point.sub(lamp.origin);
+          const along = dot(offset, lamp.axis);
+          const spread = index === 2 ? (this.lowBeams ? (this.night ? 0.45 : 0.32) : 0.55) : (this.lowBeams ? 0.32 : 0.19);
+          const radius = along.max(0).mul(spread).add(0.16);
+          const side = offset.sub(lamp.axis.mul(along));
+          // Let the upper fringe catch the fog at night, even without a roof bar.
+          const profile = this.lowBeams ? side.mul(vec3(1, this.night ? 1.3 : 4, 1)) : side;
+          const cone = smoothstep(0, 1, dot(profile, profile).div(radius.mul(radius))).oneMinus();
+          const falloff = smoothstep(0, 0.6, along).div(along.max(0).mul(0.21).add(1));
+          const incoming = density.mul(along.max(0)).negate().exp();
+          sum.addAssign(lamp.power.mul(cone.mul(falloff).mul(incoming).mul(loss).mul(transmission).mul(gain)));
+        }
+        transmission.mulAssign(loss.oneMinus());
+      });
+      // Each segment replaces the light it extinguishes with diffuse skylight.
+      // The same transmission weights both the road and the lamps, even with broken lights.
+      // Blend out distant geometry before tile culling. The sky already includes horizon haze.
+      const through = range ? transmission.mul(smoothstep(range * 0.7, range, reach).oneMinus()) : transmission;
+      const background = select(depth.greaterThanEqual(1), picture.rgb, mix(skyAt(ray), picture.rgb, through));
+      return vec4(background.add(sum), picture.a);
+    })();
   }
 
   /** `warmth` as in BodyShape.lampWarmth: the beam is as warm or cold as the lamps' glass. */
   update(car: Car, warmth = 0) {
     this.group.position.copy(car.pos);
     this.group.quaternion.copy(car.quat);
+    this.group.updateMatrix();
     // The beam's white through the lamps' tint, scaled so that its brightest channel stays where it was.
     tinted.copy(BEAM).multiply(tint.setRGB(...lampTint(warmth)));
     tinted.multiplyScalar(1 / Math.max(tinted.r, tinted.g, tinted.b));
     this.spots.forEach((s, i) => {
       s.color.copy(tinted);
       const dmg = car.lamps[i]!;
-      s.intensity = dmg >= LAMP_BROKEN ? 0 : 5.5 * (1 - 0.6 * dmg);
+      s.intensity = dmg >= LAMP_BROKEN ? 0 : (this.lowBeams && !this.night ? 3 : 5.5) * (1 - 0.6 * dmg);
     });
     this.bounce.intensity = (0.5 * (this.spots[0]!.intensity + this.spots[1]!.intensity)) / 23;
     const roof = car.damage.roof;
     this.bar.position.set(0, car.params.body.topY + 0.1, 0.3);
-    this.bar.intensity = !car.params.lightBar || roof >= LAMP_BROKEN ? 0 : 6.5 * (1 - 0.6 * roof);
+    this.bar.intensity = !car.params.lightBar || roof >= LAMP_BROKEN ? 0 : (this.lowBeams ? (this.night ? 4 : 1.2) : 6.5) * (1 - 0.6 * roof);
   }
 
   /** Dark but still in the scene: hiding the lights changes every lit material's shaders, which recompile in one long frame. */
