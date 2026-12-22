@@ -12,6 +12,14 @@ export function gravelSlip(w: Wheel, speed: number, radius: number) {
   return moving * Math.max(0, slip - 0.15) + (1 - moving) * spin;
 }
 
+// Make room for the engine on a straight. Restore the spray when the
+// driver lifts or slides, and leave low-speed launches alone.
+export function gravelMix(speed: number, throttle: number, slip: number) {
+  const cruise = Math.min(1, Math.max(0, (speed - 5) / 12));
+  const grip = Math.min(1, Math.max(0, (0.32 - slip) / 0.28));
+  return 1 - 0.5 * cruise * throttle * grip;
+}
+
 export interface Stone {
   kind: number;
   delay: number;

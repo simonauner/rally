@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { GravelWheel, gravelSlip, type Stone } from '../src/gravelSound';
+import { GravelWheel, gravelMix, gravelSlip, type Stone } from '../src/gravelSound';
 import { rng } from '../src/physics/rng';
 
 const wheel = { surface: 'gravel' as const, contact: true, fz: 3000, omega: 0, kappa: 0, tanAlpha: 0 };
@@ -35,3 +35,9 @@ assert.equal(new Set(cruise.map(h => h.kind)).size, 4);
 const plate = cruise.filter(h => h.kind === 3);
 assert.ok(plate.length > 0 && plate.length < cruise.length * 0.1);
 assert.deepEqual(run(20, {}, true, 1, 30), run(20, {}, true, 1, 120));
+
+assert.equal(gravelMix(30, 1, 0), 0.5);
+assert.equal(gravelMix(30, 0, 0), 1);
+assert.equal(gravelMix(30, 1, 0.45), 1);
+assert.equal(gravelMix(0, 1, 0), 1);
+assert.equal(gravelMix(30, 0.5, 0), 0.75);

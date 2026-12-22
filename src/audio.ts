@@ -1,4 +1,4 @@
-import { GravelSound, gravelSlip } from './gravelSound';
+import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
 import { FLUTTER, type FlutterProfile, FlutterRelease, flutterAtBoost, flutterPulses } from './turboFlutter';
 import { forwardShift, renderShift, shiftProfile } from './shiftSound';
 import cheerUrl from './assets/cheer.mp3';
@@ -524,6 +524,7 @@ export class Sound {
   private rollFilter!: BiquadFilterNode;
   private slipGain!: GainNode;
   private slipFilter!: BiquadFilterNode;
+  private stoneGain!: GainNode;
   private stones?: GravelSound;
   stonesEnabled = true;
   private gravelGain!: GainNode;
@@ -593,6 +594,8 @@ export class Sound {
     this.master = ctx.createGain();
     this.background = ctx.createGain();
     this.background.connect(this.master);
+    this.stoneGain = ctx.createGain();
+    this.stoneGain.connect(this.master);
     this.master.gain.value = this.muted ? 0 : 0.5 * this.volume;
     this.panner = ctx.createStereoPanner();
     this.master.connect(this.panner).connect(ctx.destination);
@@ -761,7 +764,7 @@ export class Sound {
 
   stepGravel(car: Car, dt: number) {
     if (!this.ctx || !this.stonesEnabled || this.muted) return;
-    this.stones ??= new GravelSound(this.ctx, this.master);
+    this.stones ??= new GravelSound(this.ctx, this.stoneGain);
     this.stones.step(car, dt);
   }
 
@@ -875,7 +878,9 @@ export class Sound {
       return;
     }
     const speed = Math.min(1, car.speed / 40);
-    this.gravelGain.gain.setTargetAtTime(speed * gravel / 4 * GRAVEL.level[0], t, tau);
+    const roadLevel = gravel ? gravelMix(car.speed, throttle, spin / gravel) : 1;
+    this.stoneGain.gain.setTargetAtTime(roadLevel, t, 0.065);
+    this.gravelGain.gain.setTargetAtTime(speed * gravel / 4 * GRAVEL.level[0] * Math.sqrt(roadLevel), t, tau);
     this.spinGain.gain.setTargetAtTime(spin / 4 * GRAVEL.level[1], t, tau);
     // Keep the dominant non-gravel surface beside the actual gravel share.
     const other = contacts - gravel;
