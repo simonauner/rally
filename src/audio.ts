@@ -1,3 +1,4 @@
+import { GravelSound, gravelSlip } from './gravelSound';
 import { FLUTTER, type FlutterProfile, FlutterRelease, flutterAtBoost, flutterPulses } from './turboFlutter';
 import { forwardShift, renderShift, shiftProfile } from './shiftSound';
 import cheerUrl from './assets/cheer.mp3';
@@ -523,6 +524,8 @@ export class Sound {
   private rollFilter!: BiquadFilterNode;
   private slipGain!: GainNode;
   private slipFilter!: BiquadFilterNode;
+  private stones?: GravelSound;
+  stonesEnabled = true;
   private gravelGain!: GainNode;
   private spinGain!: GainNode;
   private turboOsc!: OscillatorNode;
@@ -752,11 +755,18 @@ export class Sound {
     this.setVolume(this.volume);
   }
 
-  soloShift(on: boolean) {
+  muteBackground(on: boolean) {
     if (this.ctx) this.background.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.015);
   }
 
-  resetShift() {
+  stepGravel(car: Car, dt: number) {
+    if (!this.ctx || !this.stonesEnabled || this.muted) return;
+    this.stones ??= new GravelSound(this.ctx, this.master);
+    this.stones.step(car, dt);
+  }
+
+  resetDrivingSounds() {
+    this.stones?.reset();
     this.release.reset();
     this.blowoffUntil = 0;
     this.stopFlutter();
@@ -846,10 +856,17 @@ export class Sound {
     // Tyres: rolling noise by speed, slip sound by how much the wheels slide.
     let slip = 0;
     let contacts = 0;
+    let gravel = 0;
+    let spin = 0;
     const count: Partial<Record<SurfaceId, number>> = {};
     for (const w of car.wheels) {
       if (!w.contact) continue;
       contacts++;
+      if (w.surface === 'gravel') {
+        gravel++;
+        spin += gravelSlip(w, car.speed, car.params.wheelRadius);
+        continue;
+      }
       count[w.surface] = (count[w.surface] ?? 0) + 1;
       slip += Math.min(1, Math.abs(w.kappa) * 2 + Math.abs(w.tanAlpha) * 2.5);
     }
@@ -857,18 +874,21 @@ export class Sound {
       for (const g of [this.rollGain, this.slipGain, this.gravelGain, this.spinGain]) g.gain.setTargetAtTime(0, t, 0.08);
       return;
     }
-    slip /= contacts;
-    const surf = (Object.keys(count) as SurfaceId[]).reduce((a, b) => (count[a]! >= count[b]! ? a : b));
-    // Gravel plays its own two sounds, every other surface the filtered noise.
-    const s = surf === 'gravel' ? undefined : SURFACE_SOUND[surf];
     const speed = Math.min(1, car.speed / 40);
-    const roll = speed * (contacts / 4);
-    const slipAmt = Math.min(1, Math.max(0, slip - 0.15) * Math.min(1, car.speed / 3));
-    this.gravelGain.gain.setTargetAtTime(s ? 0 : roll * GRAVEL.level[0], t, tau);
-    this.spinGain.gain.setTargetAtTime(s ? 0 : slipAmt * GRAVEL.level[1], t, tau);
-    this.rollGain.gain.setTargetAtTime(s ? roll * 0.25 * s.level : 0, t, tau);
-    this.slipGain.gain.setTargetAtTime(s ? slipAmt * 0.5 * s.level : 0, t, tau);
-    if (!s) return;
+    this.gravelGain.gain.setTargetAtTime(speed * gravel / 4 * GRAVEL.level[0], t, tau);
+    this.spinGain.gain.setTargetAtTime(spin / 4 * GRAVEL.level[1], t, tau);
+    // Keep the dominant non-gravel surface beside the actual gravel share.
+    const other = contacts - gravel;
+    if (!other) {
+      this.rollGain.gain.setTargetAtTime(0, t, tau);
+      this.slipGain.gain.setTargetAtTime(0, t, tau);
+      return;
+    }
+    const surf = (Object.keys(count) as Exclude<SurfaceId, 'gravel'>[]).reduce((a, b) => (count[a]! >= count[b]! ? a : b));
+    const s = SURFACE_SOUND[surf];
+    const slipAmt = Math.max(0, slip / other - 0.15) * Math.min(1, car.speed / 3);
+    this.rollGain.gain.setTargetAtTime(speed * (other / 4) * 0.25 * s.level, t, tau);
+    this.slipGain.gain.setTargetAtTime(slipAmt * (other / contacts) * 0.5 * s.level, t, tau);
     this.rollFilter.frequency.setTargetAtTime(s.roll * (0.6 + speed), t, tau);
     this.slipFilter.frequency.setTargetAtTime(s.slip, t, tau);
     this.slipFilter.Q.setTargetAtTime(s.q, t, tau);

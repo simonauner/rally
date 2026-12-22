@@ -47,13 +47,13 @@ function selectBox(index: number) {
 }
 
 function pick() {
-  sound.resetShift();
+  sound.resetDrivingSounds();
   lastGear = 1;
   const p = structuredClone(params[+carSelect.value]!);
   const dtn = new Drivetrain(p.engine, p.gearbox);
   dtn.reset();
   // Only what Sound.update reads; the wheels stand on gravel, silent until the sliders give them speed and slip.
-  const wheels = [0, 1, 2, 3].map(() => ({ contact: true, surface: 'gravel', kappa: 0, tanAlpha: 0 }));
+  const wheels = p.wheels.map(() => ({ contact: true, surface: 'gravel', kappa: 0, tanAlpha: 0, omega: 0, fz: p.mass * 9.81 / 4 }));
   car = { params: p, drivetrain: dtn, wheels, speed: 0 } as unknown as Car;
   selectBox(CARS[+carSelect.value]!.livery ? 2 : 0);
   sliders();
@@ -98,7 +98,7 @@ function sliders() {
   const flutter = $('flutter') as HTMLInputElement;
   flutter.checked = sound.flutterEnabled;
   flutter.onchange = () => {
-    sound.resetShift();
+    sound.resetDrivingSounds();
     sound.flutterEnabled = flutter.checked;
   };
   // 0.5 is a sports exhaust system, ~1 a full system with race cat and headers (career parts).
@@ -116,9 +116,11 @@ function sliders() {
     slider(pulses, 'Ojämnhet ×', 0, 3, 0.05, () => p.scatter, (v) => (p.scatter = v));
     root.append(pulses);
   }
-  slider(root, 'Fart på grus (m/s)', 0, 40, 1, () => car.speed, (v) => (car.speed = v));
-  // Longitudinal slip: 0.5 is the loudest the slip sound gets.
-  slider(root, 'Hjulspinn', 0, 0.5, 0.01, () => car.wheels[0]!.kappa, (v) => car.wheels.forEach((w) => (w.kappa = v)));
+  const road = $('road');
+  road.replaceChildren();
+  slider(road, 'Fart (km/h)', 0, 180, 1, () => 0, (v) => (car.speed = v / 3.6));
+  slider(road, 'Hjulspinn', 0, 0.5, 0.01, () => 0, (v) => car.wheels.forEach((w) => (w.kappa = v)));
+  slider(road, 'Sidledssladd', 0, 0.5, 0.01, () => 0, (v) => car.wheels.forEach((w) => (w.tanAlpha = v)));
   if (cam) {
     const f = document.createElement('fieldset');
     f.innerHTML = '<legend>Kamskifte</legend>';
@@ -180,11 +182,27 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => e.code === 'Space' && setGas(false));
 const solo = $('soloShift') as HTMLInputElement;
 const shifts = $('shiftSound') as HTMLInputElement;
-solo.onchange = () => {
+const soloStones = $('soloStones') as HTMLInputElement;
+const stones = $('stones') as HTMLInputElement;
+const airborne = $('airborne') as HTMLInputElement;
+const gravel = document.querySelectorAll<HTMLInputElement>('input[name="gravel"]');
+function updateMix() {
   if (solo.checked) shifts.checked = true;
+  if (soloStones.checked) stones.checked = true;
   shifts.disabled = solo.checked;
-  sound.soloShift(solo.checked);
+  stones.disabled = soloStones.checked;
+  sound.stonesEnabled = stones.checked && !solo.checked;
+  sound.muteBackground(solo.checked || soloStones.checked);
+}
+solo.onchange = () => {
+  soloStones.checked = false;
+  updateMix();
 };
+soloStones.onchange = () => {
+  solo.checked = false;
+  updateMix();
+};
+stones.onchange = updateMix;
 carSelect.onchange = () => pick();
 function updateGauges() {
   const d = car.drivetrain;
@@ -213,7 +231,13 @@ function frame(now: number) {
   d.rpm = Math.min(limiterRpm + 50, Math.max(idleRpm, d.rpm));
   // The turbo sound reads the physics' boost, which this page fakes like the revs.
   if (d.engine.turbo) d.boost = spoolBoost(d.boost, d.engine.turbo, d.rpm, thr && !d.limiterCut ? 1 : 0, dt);
-  sound.update(car, Number(throttle), shifts.checked, shiftProfiles[boxes[selected]![0]]);
+  car.wheels.forEach((w, i) => {
+    w.contact = !airborne.checked;
+    w.surface = gravel[i]!.checked ? 'gravel' : 'asphalt';
+    w.omega = (car.speed + 20 * w.kappa) / car.params.wheelRadius;
+  });
+  sound.stepGravel(car, dt);
+  sound.update(car, Number(throttle), shifts.checked && !soloStones.checked, shiftProfiles[boxes[selected]![0]]);
   updateGauges();
   requestAnimationFrame(frame);
 }

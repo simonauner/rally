@@ -740,7 +740,7 @@ async function main() {
     sound.setVolume(1);
     orbit = null;
     spawn = s;
-    sound.resetShift();
+    sound.resetDrivingSounds();
     car.reset(s.x, s.z, s.heading, s.speed, keepDamage);
     // A new run starts with cold brakes; recover (R) keeps their heat.
     car.brakeTemp = BRAKE_AMBIENT;
@@ -762,7 +762,7 @@ async function main() {
     // Only against the clock: before the start and on the loop there is nothing to gain.
     if (timer.state === 'running') holdLeft = RECOVER_HOLD;
     const p = stage.poseAt(stage.project(car.pos.x, car.pos.z).s);
-    sound.resetShift();
+    sound.resetDrivingSounds();
     car.reset(p.x, p.z, p.heading, 0, true);
     camInit = false;
     codriver.stop();
@@ -1328,6 +1328,7 @@ async function main() {
     for (; acc >= DT; acc -= DT) {
       if (!dt) continue;
       car.step(dt, autopilot && input === driver ? autopilot.input(car) : input);
+      sound.stepGravel(car, dt);
       barriers.update(car, dt);
       const s = stage.def.loop ? 0 : stage.project(car.pos.x, car.pos.z).s;
       if (!stage.def.loop) timer.update(s, dt);
