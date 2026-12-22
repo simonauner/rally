@@ -1,6 +1,6 @@
 # How the graphics have changed
 
-Thirteen pictures of the same place, one per significant change in how the game looks. Each is the Sora 2.0 Turbo seen from
+Fourteen pictures of the same place, one per significant change in how the game looks. Each is the Sora 2.0 Turbo seen from
 behind and to the left, 1500 m into Grinsbol, by day with no rain. Only the game changes between them; the stage, the car,
 the weather, the camera and the window are the same. Dates are December 2026 unless stated.
 
@@ -98,6 +98,14 @@ The road's grain comes from photographs instead of drawn stones: packed ground i
 the strips between them and along the edges. The tracks are lit a quarter as deep, as shallow as a real gravel road's, and
 the scattered stones lie only along the edges.
 
+## 14. A forest in groups, 22 Dec (GFX-03 and GFX-05)
+
+![A forest in groups](iterations/14-grouped-forest.jpg)
+
+The trees rise and sink in groups some tens of metres across and the spruces take one of five tones, so the treetops no longer
+make an even edge. The shafts of sun stay among the trees and fade in front of the road, which keeps its edges and posts clear
+into a bend against the sun. The trunks stand where they stood.
+
 ## How the pictures were taken
 
 Each picture is a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
@@ -112,7 +120,7 @@ light picker (`?ljus` came on 19 Dec), so every picture shows the light the stag
 
 The parked-car mode (`?at`, `?cam`) was added on 5 Dec, so pictures 1–4 had it backported by hand, and nothing else was
 changed in those commits. Pictures 1–3 are from before `?etapp`, so the patch also skips their stage, car and tyre menus.
-Pictures 5–13 use the mode as it is.
+Pictures 5–14 use the mode as it is.
 
 To add a picture, check out the commit, run `npm run dev`, take the same address and add it here with its date, commit and
 what changed.
