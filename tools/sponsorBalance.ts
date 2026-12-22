@@ -17,9 +17,7 @@ import { COMPANIES } from '../src/career/sponsors';
 const SUPPLIERS = Object.fromEntries(COMPANIES.filter((c) => c.tier === 'supplier').map((c) => [c.sponsor.name, { ...c, groups: c.groups ?? [] }]));
 /** In the order they make their offers. Kulörverket is left out, as nobody here buys paint. */
 const SMALL = Object.fromEntries(COMPANIES.filter((c) => c.tier === 'small' && !c.paint).map((c) => [c.sponsor.name, { ...c, parts: c.parts ?? [] }]));
-// The main sponsor, as in docs/sponsors.md. shortcut: it lives here until the game has it; import it from there then.
-const MAIN = { colour: 0.1, livery: 0.15 };
-const WINS = { ...DEAL_WINS, main: 8, livery: 15 };
+const MAIN_RATE = COMPANIES.find((c) => c.tier === 'main')!.rate;
 
 /** Which deals a player takes as they open. */
 interface Plan {
@@ -80,20 +78,21 @@ function play(player: (typeof PLAYERS)[string], plan: Plan, offset: number, repa
     const wins = TIERS.reduce((sum, k) => sum + tierWins(career, k), 0);
 
     // Deals that have opened. A works car's livery hides them all until the main sponsor's can replace it.
-    if (wins >= WINS.supplier && plan.suppliers) suppliers = plan.suppliers.slice(0, wins >= WINS.second ? 2 : 1);
+    if (wins >= DEAL_WINS.supplier && plan.suppliers) suppliers = plan.suppliers.slice(0, wins >= DEAL_WINS.second ? 2 : 1);
     // A small deal is kept while it has something left to give this car, then ended to free its place.
     const useful = (s: string) =>
       !suppliers.includes(SMALL[s]!.coveredBy ?? '') && (!!SMALL[s]!.repair || upgradesFor(car).some((u) => SMALL[s]!.parts.includes(u.id) && !levelOf(career, car, u.id)));
     small = small.filter(useful);
-    if (plan.small && wins >= WINS.small && small.length < 3 && n >= nextOffer) {
+    if (plan.small && wins >= DEAL_WINS.small && small.length < 3 && n >= nextOffer) {
       const offer = Object.keys(SMALL).find((s) => !small.includes(s) && useful(s));
       if (offer) {
         small.push(offer);
         nextOffer = n + DEAL_FINISHES;
       }
     }
-    const share = !plan.main || wins < WINS.main ? 0 : wins < WINS.livery ? MAIN.colour : MAIN.livery;
-    const shown = !isWorks(car) || (!!plan.main && wins >= WINS.livery);
+    const main = !!plan.main && wins >= DEAL_WINS.main;
+    const share = main ? MAIN_RATE : 0;
+    const shown = !isWorks(car) || main;
 
     // Parts.
     if (!isWorks(car)) {

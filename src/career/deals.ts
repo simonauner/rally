@@ -4,11 +4,11 @@
  */
 
 import type { CareerState } from '../account/protocol';
-import { isWorks, levelOf, quote, upgradesFor } from './career';
-import { COMPANIES, companyOf, covers, partners, type Company } from './sponsors';
+import { carriesDeals, levelOf, quote, upgradesFor } from './career';
+import { COMPANIES, companyOf, covers, mainSponsor, partners, type Company } from './sponsors';
 
-/** The wins that open the small sponsors' places, the first supplier and the second. */
-export const DEAL_WINS = { small: 1, supplier: 3, second: 8 };
+/** The wins that open the small sponsors' places, the first supplier, the second and the main sponsor. */
+export const DEAL_WINS = { small: 1, supplier: 3, second: 8, main: 15 };
 const SMALL_PLACES = 3;
 /** Before the second supplier there are only these to choose between. */
 const FIRST_SUPPLIERS = 3;
@@ -27,6 +27,7 @@ export const finishCount = (career: CareerState) => Object.values(career.finishe
 export function places(career: CareerState, tier: Company['tier']): number {
   const wins = winCount(career);
   if (tier === 'small') return wins >= DEAL_WINS.small ? SMALL_PLACES : 0;
+  if (tier === 'main') return wins >= DEAL_WINS.main ? 1 : 0;
   return wins >= DEAL_WINS.second ? 2 : wins >= DEAL_WINS.supplier ? 1 : 0;
 }
 const freePlace = (career: CareerState, tier: Company['tier']) => partners(career).filter((c) => c.tier === tier).length < places(career, tier);
@@ -38,11 +39,14 @@ export function supplierOffers(career: CareerState): Company[] {
   return (places(career, 'supplier') > 1 ? all : all.slice(0, FIRST_SUPPLIERS)).filter((c) => !partners(career).includes(c));
 }
 
-/** Whether a small sponsor has anything to give: a product no supplier covers, for a car that is not a works car. */
+/** The main sponsors to choose between now; none once there is a deal with one. */
+export const mainOffers = (career: CareerState): Company[] => (freePlace(career, 'main') ? COMPANIES.filter((c) => c.tier === 'main') : []);
+
+/** Whether a small sponsor has anything to give: a product no supplier covers, for a car that carries its name. A main sponsor decides the paint. */
 function useful(career: CareerState, c: Company): boolean {
   const own = partners(career);
-  if (own.includes(c) || own.some((s) => s.sponsor.name === c.coveredBy)) return false;
-  const cars = Object.keys(career.garage).filter((car) => !isWorks(car));
+  if (own.includes(c) || own.some((s) => s.sponsor.name === c.coveredBy) || (c.paint && mainSponsor(career))) return false;
+  const cars = Object.keys(career.garage).filter((car) => carriesDeals(career, car));
   return c.parts ? cars.some((car) => upgradesFor(car).some((u) => covers(c, { part: u }) && !levelOf(career, car, u.id))) : cars.length > 0;
 }
 
@@ -65,8 +69,8 @@ export function withOffer(career: CareerState): CareerState {
   return offer ? { ...career, sponsors: { ...s, offer: offer.sponsor.name } } : career;
 }
 
-/** The small deals that end if the driver signs with the supplier. */
-export const replacedBy = (career: CareerState, c: Company) => partners(career).filter((p) => p.coveredBy === c.sponsor.name);
+/** The small deals that end if the driver signs with the company: those in a supplier's area, or the paint a main sponsor decides. */
+export const replacedBy = (career: CareerState, c: Company) => partners(career).filter((p) => p.coveredBy === c.sponsor.name || (c.tier === 'main' && p.paint));
 
 /**
  * What the parts of the company's that the car lacks cost less with the deals of `after` than with those of `before`:
@@ -81,7 +85,8 @@ export function partsGain(before: CareerState, after: CareerState, car: string, 
 /** The career with the deal signed, or null if the company makes no offer now. */
 export function signDeal(career: CareerState, name: string): CareerState | null {
   const c = companyOf(name);
-  if (!c || !(c.tier === 'small' ? smallOffer(career) === c : supplierOffers(career).includes(c))) return null;
+  const offers = c?.tier === 'small' ? [smallOffer(career)] : c?.tier === 'main' ? mainOffers(career) : supplierOffers(career);
+  if (!c || !offers.includes(c)) return null;
   const s = career.sponsors ?? NONE;
   const gone = replacedBy(career, c).map((p) => p.sponsor.name);
   const now = finishCount(career);

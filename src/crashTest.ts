@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { upgradesFor } from './career/career';
 import { Car } from './physics/car';
 import type { DamageEvent } from './physics/collision';
+import { companyOf } from './career/sponsors';
 import { CARS } from './physics/params';
 import { FlatWorld } from './physics/specs';
 import type { SurfaceId } from './physics/surfaces';
@@ -34,6 +35,8 @@ const [dirtDepth, dirtSurface = 'gravel', dirtWet] = params.get('dirt')?.split('
 // `&decals` puts the sponsors of every part the car can be fitted with on it, as a career car with all of them;
 // `&decals=pads,turbo` only those parts' (their ids in src/career/career.ts), as a career car fitted with just those.
 // The model also wears the parts made for those career parts ('<part>+<id>', src/render/variants.ts), such as `&decals=calipers`.
+// `&main=Nordolja` puts the car in that main sponsor's livery and rims (src/career/sponsors.ts), as in the career.
+const main = companyOf(params.get('main') ?? '');
 let decals = params.has('decals');
 let fitted = params.get('decals')?.split(',').filter(Boolean) ?? [];
 const hits = (params.get('hit') ?? '').split(';').filter(Boolean).map((hit) => hit.split(',').map(Number));
@@ -93,7 +96,8 @@ const show = async () => {
   // Settle on the suspension so the wheels end up right; handbrake only, as in the showroom (carSelect.ts).
   for (let i = 0; i < 480; i++) car.step(1 / 240, { throttle: 0, brake: 0, steer: 0, handbrake: 1 });
   holder.clear();
-  mesh = new CarMesh(car, decals ? { ...model, sponsors: () => upgradesFor(car.params.name).filter((u) => !fitted.length || fitted.includes(u.id)).map((u) => u.sponsor) } : model);
+  const dressed = main ? { ...model, paint: main.livery!.paint, rims: main.rims, livery: () => main.livery! } : model;
+  mesh = new CarMesh(car, decals ? { ...dressed, sponsors: () => upgradesFor(car.params.name).filter((u) => !fitted.length || fitted.includes(u.id)).map((u) => u.sponsor) } : dressed);
   mesh.addTo(holder);
   mesh.setLamps(lamps, car.lamps, braking);
   if (dirtDepth) mesh.soil(+dirtDepth, dirtSurface as SurfaceId, dirtWet === 'wet');

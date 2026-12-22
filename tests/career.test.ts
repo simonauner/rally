@@ -1,5 +1,5 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
-import { salePrice, sellCar, dealDecals, quote, serviceBill, settleService, applyUpgrades, buyCar, buyPaint, TIER_PACE, TIER_PRIZE, TIERS, type Tier, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
+import { carriesDeals, dressWorks, mainBonus, mainOn, salePrice, sellCar, dealDecals, quote, serviceBill, settleService, applyUpgrades, buyCar, buyPaint, TIER_PACE, TIER_PRIZE, TIERS, type Tier, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
 import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, closestTier, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, openTiers, tierHint, tierUnlocked, tierWins, unlockHint, withWin, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairQuotes, partCosts, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
@@ -14,8 +14,8 @@ import { recordKey } from '../src/account/protocol';
 import { FULL_STAGES } from '../src/physics/stage';
 import { Stage, START_S } from '../src/physics/stage';
 import { stageTargets } from '../src/career/career';
-import { partsGain, declineOffer, DEAL_FINISHES, endDeal, finishCount, finishesLeft, places, signDeal, smallOffer, supplierOffers, winCount, withOffer } from '../src/career/deals';
-import { COMPANIES, partners } from '../src/career/sponsors';
+import { mainOffers, partsGain, declineOffer, DEAL_FINISHES, endDeal, finishCount, finishesLeft, places, signDeal, smallOffer, supplierOffers, winCount, withOffer } from '../src/career/deals';
+import { COMPANIES, mainSponsor, partners } from '../src/career/sponsors';
 import { buildProfile, PROFILES } from '../src/devProfiles';
 import { isDriverName, weekEnd, weekOf, type CareerState, type HistoryEntry } from '../src/account/protocol';
 import { ACHIEVEMENTS, addedDamage, catchUp, championshipEvent, drivetrainOf, guideStep, levelPrize, recordChampionship, recordRun, seeded, unlockAll, withCount } from '../src/career/achievements';
@@ -963,6 +963,25 @@ const CAR = 'Kvarn 240 GL';
   const works = 'Hoshi 2.0 4WD Rally';
   check('deals: none in a works car', serviceBill({ ...stoppa, garage: { [works]: { upgrades: {} } } }, works, 80_000, 1e6).saved.length === 0 && !dealDecals(stoppa, works).length && names(dealDecals(stoppa, CAR).map((sponsor) => ({ sponsor }))) === 'STOPPA', 'full price, no decals');
   check('deals: no car of its own, no small sponsor', !smallOffer(withOffer({ ...winner(1), garage: { [works]: { upgrades: {} } } })), 'works car only');
+
+  // The main sponsor: its livery on every car, a works car only when chosen, and a share of the prize money.
+  const fifteen: CareerState = { ...winner(18), garage: { [CAR]: { upgrades: {}, paint: PAINTS[0]!.color }, [works]: { upgrades: {} } }, sponsors: { deals: [{ name: 'STOPPA', since: 0 }, { name: 'Kulörverket', since: 0 }], next: 0 } };
+  check('main sponsor: opens at 15 wins', !mainOffers(winner(14)).length && !signDeal(winner(14), 'Nordolja') && names(mainOffers(winner(15))) === 'Nordolja, NORDVOLT, TURBOLAGET', names(mainOffers(winner(15))));
+  const oil = signDeal(fifteen, 'Nordolja')!;
+  check('main sponsor: one at a time, and it ends the paint deal', names(partners(oil)) === 'STOPPA, Nordolja' && !mainOffers(oil).length && !signDeal(oil, 'NORDVOLT') && mainSponsor(oil)?.sponsor.name === 'Nordolja' && isCareerState(oil), names(partners(oil)));
+  let calls = oil;
+  const called: string[] = [];
+  for (let i = 0; i < 8; i++) (calls = declineOffer(withOffer(drive(calls)))), called.push(calls.sponsors!.declined?.at(-1) ?? '');
+  check('main sponsor: no paint deal is offered meanwhile', called.length === 8 && called.includes('BRUMM') && !called.includes('Kulörverket'), [...new Set(called)].join(', '));
+  check('main sponsor: 15 % on the prize money, and none without a deal', mainBonus(oil, CAR, 10_000) === 1500 && mainBonus(fifteen, CAR, 10_000) === 0 && mainBonus(oil, works, 10_000) === 0, '1 500 kr of 10 000');
+  check('main sponsor: no discount and no small decal of its own', quote(oil, CAR, { repair: 'engine' }, 1000).price === 1000 && names(dealDecals(oil, CAR).map((sponsor) => ({ sponsor }))) === 'STOPPA', 'STOPPA only');
+  const dressed = dressWorks(oil, works, true)!;
+  check('main sponsor: a works car in its livery carries every deal', !carriesDeals(oil, works) && !mainOn(oil, works) && mainOn(dressed, works)?.sponsor.name === 'Nordolja' && mainBonus(dressed, works, 10_000) === 1500 && serviceBill(dressed, works, 80_000, 1e6).saved[0]?.name === 'STOPPA' && isCareerState(dressed), 'money and discounts');
+  check('main sponsor: only works cars change livery, back for free', JSON.stringify(dressWorks(dressed, works, false)) === JSON.stringify(oil) && !dressWorks(oil, CAR, true) && !dressWorks(fifteen, works, true), 'as before');
+  const over = endDeal(drive(dressed), 'Nordolja')!;
+  check('main sponsor: ended, every car is as before it', !mainOn(over, works) && !carriesDeals(over, works) && !mainOn(over, CAR) && over.garage[CAR]!.paint === PAINTS[0]!.color, 'own paint kept');
+  check('main sponsor: a broken livery choice is refused', !isCareerState({ ...oil, garage: { [works]: { upgrades: {}, sponsorLivery: 1 } } }), 'not a boolean');
+
   // A discount above 75 % would pay more for the part with the car than it cost.
   check('deals: no profit in buying parts to sell', COMPANIES.every((c) => c.rate <= 0.75 || c.tier === 'small'), 'at most 75 %');
   const bad = (sponsors: unknown) => !isCareerState({ ...winner(1), sponsors });

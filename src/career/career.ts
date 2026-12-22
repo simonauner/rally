@@ -9,7 +9,7 @@ import { locale, t } from '../i18n';
 import { CARS, type CarParams, type Sponsor } from '../physics/params';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { FULL_STAGES } from '../physics/stage';
-import { covers, partners, type Company, type Expense } from './sponsors';
+import { covers, mainSponsor, partners, type Company, type Expense } from './sponsors';
 import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, NO_STATS } from './levels';
 
 /**
@@ -1258,14 +1258,30 @@ export interface Quote {
   by?: Company;
 }
 
-/** The price of `e` for the car. A works car carries no sponsors but its own, so no deal counts in it. */
+/** The main sponsor whose livery the car wears: every car once there is a deal, but a works car only when the driver has chosen it. */
+export const mainOn = (career: CareerState, car: string): Company | undefined => (isWorks(car) && !career.garage[car]?.sponsorLivery ? undefined : mainSponsor(career));
+/** Whether the driver's deals count in the car: not in a works car in its works livery, which has no sponsors but its own. */
+export const carriesDeals = (career: CareerState, car: string) => !isWorks(car) || !!mainOn(career, car);
+
+/** The price of `e` for the car, with the deal that covers it. */
 export function quote(career: CareerState, car: string, e: Expense, list: number): Quote {
-  const by = isWorks(car) ? undefined : partners(career).find((c) => covers(c, e));
+  const by = carriesDeals(career, car) ? partners(career).find((c) => covers(c, e)) : undefined;
   return by ? { list, price: Math.round(list * (1 - by.rate)), by } : { list, price: list };
 }
 
-/** The decals of the car's sponsors: the companies the driver has deals with. */
-export const dealDecals = (career: CareerState, car: string) => (isWorks(car) ? [] : partners(career).map((c) => c.sponsor));
+/** The decals of the car's sponsors: the companies the driver has deals with, but the main sponsor, whose name is in its livery. */
+export const dealDecals = (career: CareerState, car: string) => (carriesDeals(career, car) ? partners(career).filter((c) => c.tier !== 'main').map((c) => c.sponsor) : []);
+
+/** What the main sponsor adds to a championship's prize money when the car wears its livery. */
+export const mainBonus = (career: CareerState, car: string, prize: number) => Math.round(prize * (mainOn(career, car)?.rate ?? 0));
+
+/** Puts a works car in the main sponsor's livery or back in its own, for free. */
+export function dressWorks(career: CareerState, car: string, sponsor: boolean): CareerState | null {
+  const owned = career.garage[car];
+  if (!owned || !isWorks(car) || (sponsor && !mainSponsor(career))) return null;
+  const { sponsorLivery: _, ...rest } = owned;
+  return { ...career, garage: { ...career.garage, [car]: sponsor ? { ...rest, sponsorLivery: true } : rest } };
+}
 
 export type BuyResult = CareerState | 'poor' | 'maxed' | 'unknown';
 

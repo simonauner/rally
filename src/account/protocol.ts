@@ -121,8 +121,9 @@ export interface CareerState {
   money: number;
   /** Owned cars (the car's name), their upgrade levels per category, a bought paint colour and the rims' colour earned by
    *  the car's level (0xRRGGBB; missing = factory paint or rims).
+   *  `sponsorLivery`: a works car in the main sponsor's livery instead of its own (career/career.ts, mainOn).
    *  `livery` is from when liveries were sold (true or false = bought); migrateCareer refunds it. */
-  garage: Record<string, { metres?: number; upgrades: Record<string, number>; paint?: number; rims?: number; livery?: boolean }>;
+  garage: Record<string, { metres?: number; upgrades: Record<string, number>; paint?: number; rims?: number; livery?: boolean; sponsorLivery?: boolean }>;
   /** The day (YYYY-MM-DD, local time) the daily bonus was last collected. */
   bonusDay?: string;
   /** What the player has done, oldest first: runs, championships and purchases. Missing in careers from before the history. */
@@ -284,7 +285,7 @@ export function isCareerState(value: unknown): value is CareerState {
       (car.metres === undefined || (Number.isSafeInteger(car.metres) && car.metres >= 0)) &&
       Object.entries(car.upgrades).every(([id, level]) => id.length <= 20 && Number.isInteger(level) && level >= 0 && level <= 10) &&
       [car.paint, car.rims].every((c) => c === undefined || (Number.isInteger(c) && c >= 0 && c <= 0xffffff)) &&
-      (car.livery === undefined || typeof car.livery === 'boolean'),
+      [car.livery, car.sponsorLivery].every((v) => v === undefined || typeof v === 'boolean'),
   );
 }
 
