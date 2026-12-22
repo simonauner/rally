@@ -325,6 +325,21 @@ const KAZE_WILD: Record<number, number> = { 1: 0.04, 2: 0.25, 3: 0.068, 6: 0.225
 const KVARN_ORDERS = [0, 0.2, 0.3, 0.2, 1, 0.11, 0.178, 0.111, 0.8, 0.006, 0.163, 0.006, 0.536];
 const KVARN_FOUR: EngineSound = { ...BIG_FOUR, harmonic: (k) => KVARN_ORDERS[k] ?? BIG_FOUR.harmonic(k) };
 
+/**
+ * The Kvarns' harmonics (order k/2) with every exhaust part fitted. Two recordings from inside originals driven in
+ * rallies, at 6,000 to 6,750 rpm, have the firing frequency's second and third harmonics at -20 to -11 and -30 to
+ * -16 dB of it, far below the dyno's, and half orders 2.5 and 4.5, the raw warble, at -16 to -10 and -20 to -10. At
+ * full throttle these values come out between the two: orders 4 and 6 at -12 and -18 dB, 2.5 and 4.5 at -13 and -15.
+ * Order 6 is negative to take away from what the distortion makes of the firing frequency. Orders 0.5 to 1.5 keep
+ * the level they had, by ear, mostly 2-14 dB over the recordings.
+ */
+const KVARN_FREE = [0, 0.23, 0.341, 0.28, 1, 0.343, 0.012, 0.007, 0.234, 0.134, 0.009, 0, -0.167, -0.021, -0.009, -0.003, 0.019];
+/**
+ * `loud` is what all the car's exhaust parts add up to. The volume is up 30 %, as the ear hears less of the weaker
+ * harmonics and the parts would otherwise be no louder than the stock car at 4,000 rpm; the rasp is down to match.
+ */
+const kvarnFree = (loud: number): EngineSound['free'] => ({ loud, harmonic: (k) => KVARN_FREE[k] ?? BIG_FOUR.harmonic(k), filter: BIG_FOUR.filter, rasp: [0.2, 0.08, 0.48], gain: [0.104, 0.234, 0.39] });
+
 /** The Arashi's harmonics (order k/2), see its entry in ENGINE_SOUND; 10 and 12 come from the distortion alone. */
 const ARASHI_ORDERS = [0, 0.018, 0.27, 0.056, 1, 0.042, 0.079, 0.033, 0.092, 0.006, 0, 0.006, 0];
 
@@ -440,8 +455,8 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Corbeau 5 1.6 GTi': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_ORDERS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20], pulses: { share: 0.35, level: 0.2, scatter: 1.2 } },
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
   // follows the boost, and a whistle almost too faint to hear.
-  'Kvarn 240 GL': { ...KVARN_FOUR, pulses: { share: 0.6, level: 0.2, scatter: 1.2 } },
-  'Kvarn 240 Turbo': { ...KVARN_FOUR, turbo: { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] }, crackle: 3.65, pulses: { share: 0.55, level: 0.2, scatter: 1.2 } },
+  'Kvarn 240 GL': { ...KVARN_FOUR, free: kvarnFree(0.9), pulses: { share: 0.6, level: 0.2, scatter: 1.2 } },
+  'Kvarn 240 Turbo': { ...KVARN_FOUR, free: kvarnFree(0.7), turbo: { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] }, crackle: 3.65, pulses: { share: 0.55, level: 0.2, scatter: 1.2 } },
   'Kaze 1.8 R': {
     ...SMALL_FOUR,
     harmonic: (k) => KAZE_MILD[k] ?? SMALL_FOUR.harmonic(k),
