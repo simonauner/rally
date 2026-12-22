@@ -237,14 +237,14 @@ const LJUNG_FREE: Record<number, number> = {
 /**
  * The Corbeau's harmonics (order k/2). Three dyno pulls of the original, 3,500 to 7,000 rpm, have the firing
  * frequency's second and third harmonics (orders 4 and 6) nearly as strong as it, at -2 and -3 dB, the half orders
- * 1.5 to 3.5 at -21 to -11 and order 5 at -20. These values come out so at full throttle, but for orders 0.5 to 1.5,
- * at -38 to -21 dB in the recordings (under the noise of a cooling fan), raised by ear to -15 to -12 dB for rumble.
+ * 1.5 to 3.5 at -21 to -11 and order 5 at -20. Two recordings of stock cars on the road, one of them inside, have the
+ * half orders so too, but the second and third harmonics at -4 to -14 and -13 to -23, the cabin's damping included.
+ * These values come out between the two at full throttle, at -4 and -9 dB, and the fourth at -17, but for orders 0.5 to
+ * 1.5, at -38 to -21 dB on the dyno (under the noise of a cooling fan), raised by ear to -15 to -12 dB for rumble.
  * An earlier recording revved standing still had 4–10 dB less above 4 kHz than SMALL_FOUR, hence the lower exhaust
  * filter.
  */
-const CORBEAU_ORDERS: Record<number, number> = {
-  1: 0.198, 2: 0.299, 3: 0.24, 4: 1, 5: 0.229, 6: 0.301, 7: 0.228, 8: 0.357, 10: 0.16, 12: 0.644, 16: 0.23,
-};
+const CORBEAU_ORDERS = [0, 0.159, 0.234, 0.263, 1, 0.242, -0.153, -0.122, 0.161, 0.053, 0.051, -0.024, -0.373, -0.014, 0.083, -0.005, 0.103, -0.03, 0.057, -0.008, 0.143, 0.038, -0.086, 0.006, 0.075];
 
 /**
  * Boxer four with unequal-length headers: the firing frequency leads but half orders 1.5, 2.5 and 3.5 are strong
