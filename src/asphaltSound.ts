@@ -1,5 +1,6 @@
 import type { Car } from './physics/car';
 import { rng } from './physics/rng';
+import { balance, placed } from './soundView';
 import { TYRE_SURFACES, type TyreType } from './physics/surfaces';
 
 type Wheel = Pick<Car['wheels'][number], 'contact' | 'surface' | 'fz' | 'kappa' | 'tanAlpha'>;
@@ -58,6 +59,7 @@ export class AsphaltSound {
   readonly out: GainNode;
   private blocks: AudioBufferSourceNode;
   private roll: GainNode;
+  private rollSide: StereoPannerNode;
   private voices: { osc: OscillatorNode; jitter: GainNode; tone: GainNode; band: BiquadFilterNode; scrub: GainNode }[];
 
   constructor(private ctx: AudioContext, output: AudioNode) {
@@ -102,7 +104,8 @@ export class AsphaltSound {
     this.out = gain(1);
     this.out.connect(output);
     this.roll = gain();
-    this.roll.connect(this.out);
+    this.rollSide = placed(ctx, this.out);
+    this.roll.connect(this.rollSide);
 
     const noise = loop(3, (data) => {
       for (let i = 0; i < data.length; i++) data[i] = random() * 2 - 1;
@@ -153,10 +156,10 @@ export class AsphaltSound {
     const t = this.ctx.currentTime;
     const p = car.params;
     const wet = car.world.weather === 'rain' || car.world.weather === 'thaw';
-    let on = 0;
+    let left = 0, right = 0;
     car.wheels.forEach((w, i) => {
       const voice = this.voices[i]!;
-      if (w.contact && w.surface === 'asphalt') on++;
+      if (w.contact && w.surface === 'asphalt') p.wheels[i]!.left ? left++ : right++;
       const { level, hz, rough } = squeal(w, car.speed, (4 * w.fz) / (p.mass * 9.81), p.tyre, wet);
       const tau = level ? 0.025 : 0.05;
       voice.tone.gain.setTargetAtTime(level * SQUEAL.level * (1 - 0.5 * rough), t, tau);
@@ -168,7 +171,8 @@ export class AsphaltSound {
       voice.band.frequency.setTargetAtTime(pitch, t, 0.04);
       voice.jitter.gain.setTargetAtTime(pitch * SQUEAL.jitter * (1 + rough), t, 0.04);
     });
-    this.roll.gain.setTargetAtTime((on / 4) * rolling(car.speed) * ROLL.level, t, 0.03);
+    if (left + right) this.rollSide.pan.setTargetAtTime(balance(left, right), t, 0.05);
+    this.roll.gain.setTargetAtTime(((left + right) / 4) * rolling(car.speed) * ROLL.level, t, 0.03);
     this.blocks.playbackRate.setTargetAtTime(Math.max(0.05, car.speed / 25), t, 0.03);
   }
 }

@@ -270,6 +270,10 @@ The best time is kept per stage and car class, so a class 2 time is never the on
 a ghost: the best run recorded at 20 Hz, which is driven as a translucent car beside you. The ghosts are in
 IndexedDB, since localStorage is too small for one per stage (`src/records.ts`).
 
+The sound follows the camera (`src/soundView.ts`): each view has its own levels for the exhaust, intake, tyres, body, crowd and crashes,
+and left, right, nose and tail are heard where they are in the picture. Everything is tuned from the near chase camera, which changes nothing.
+`sound.html` (dev server only) plays each view.
+
 The co-driver reads pace notes with the browser's speech synthesis in the UI language (Swedish or English), about three seconds before each note, except on the test track, where the driver picks the way.
 The notes are computed from the spline: corners 1–6 (1 tightest) and "lätt"/"slight" (gentle bends that matter at speed) with direction and "lång", "chikan"/"chicane" (two tight corners in opposite directions within 70 m, called by the first), crests, surface changes,
 finish and distance between the notes. They are also shown at the top of the screen.

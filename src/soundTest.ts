@@ -2,6 +2,7 @@
 // and hear the car roll, slide and spin its wheels on gravel and asphalt.
 import { ENGINE_SOUND, Sound, type TurboSound } from './audio';
 import type { Car } from './physics/car';
+import { SOUND_VIEWS, type SoundView } from './soundView';
 import { Drivetrain, spoolBoost } from './physics/drivetrain';
 import { CARS } from './physics/params';
 import { UPGRADES } from './career/career';
@@ -12,6 +13,13 @@ import { settings } from './settings';
 settings.sound = true;
 const sound = new Sound();
 const $ = (id: string) => document.getElementById(id)!;
+const viewSelect = $('view') as HTMLSelectElement;
+viewSelect.innerHTML = Object.keys(SOUND_VIEWS).map((v) => `<option>${v}</option>`).join('');
+// The damage view looks at the car's left side, so its nose is to the left.
+viewSelect.onchange = () => {
+  const side = viewSelect.value.startsWith('sidovy');
+  sound.setView(viewSelect.value as SoundView, side ? 0 : 1, side ? -1 : 0);
+};
 const carSelect = $('car') as HTMLSelectElement;
 const params = CARS.map((m) => m.make());
 carSelect.innerHTML = params.map((p, i) => `<option value="${i}">${p.name}</option>`).join('');
@@ -219,6 +227,7 @@ for (const [name, kmh, front, rear] of [
 }
 const soloStones = $('soloStones') as HTMLInputElement;
 const stones = $('stones') as HTMLInputElement;
+const leftOnly = $('leftOnly') as HTMLInputElement;
 const airborne = $('airborne') as HTMLInputElement;
 const gravel = document.querySelectorAll<HTMLInputElement>('input[name="gravel"]');
 function updateMix() {
@@ -268,7 +277,7 @@ function frame(now: number) {
   // The turbo sound reads the physics' boost, which this page fakes like the revs.
   if (d.engine.turbo) d.boost = spoolBoost(d.boost, d.engine.turbo, d.rpm, thr && !d.limiterCut ? 1 : 0, dt);
   car.wheels.forEach((w, i) => {
-    w.contact = !airborne.checked;
+    w.contact = !airborne.checked && (car.params.wheels[i]!.left || !leftOnly.checked);
     w.surface = gravel[i]!.checked ? 'gravel' : 'asphalt';
     w.omega = (car.speed + 20 * w.kappa) / car.params.wheelRadius;
   });

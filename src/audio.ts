@@ -1,6 +1,7 @@
 import { SUSPENSION_SECONDS, SuspensionDetector, renderSuspension, type SuspensionKind } from './suspensionSound';
 import { AsphaltSound } from './asphaltSound';
 import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
+import { balance, placed, type SoundPart, type SoundView, ViewBus } from './soundView';
 import { FLUTTER, type FlutterProfile, FlutterRelease, flutterAtBoost, flutterOverExhaust, flutterPulses } from './turboFlutter';
 import { forwardShift, renderShift, shiftProfile } from './shiftSound';
 import cheerUrl from './assets/cheer.mp3';
@@ -521,7 +522,19 @@ export class Sound {
   private roarDepth!: GainNode;
   private intakeFilter!: BiquadFilterNode;
   private intakeGain!: GainNode;
-  private shiftGain!: GainNode;
+  /** The engine's cut on a shift: the exhaust's, and the intake's. */
+  private shiftGains: GainNode[] = [];
+  /** Where each part of the sound goes in, to come out as it sounds from the camera. */
+  private exhaust!: AudioNode;
+  private front!: AudioNode;
+  private body!: AudioNode;
+  private crash!: AudioNode;
+  private views: ViewBus[] = [];
+  private seen: [view: SoundView, across: number, along: number] = ['bakifrån nära', 1, 0];
+  /** Which side the gravel's hiss, its wheelspin and the other surfaces are on. */
+  private gravelSide!: StereoPannerNode;
+  private spinSide!: StereoPannerNode;
+  private otherSide!: StereoPannerNode;
   private engGain!: GainNode;
   private engFilter!: BiquadFilterNode;
   private rollGain!: GainNode;
@@ -604,8 +617,16 @@ export class Sound {
     this.background = ctx.createGain();
     this.background.connect(this.master);
     this.stoneGain = ctx.createGain();
-    this.stoneGain.connect(this.master);
-    this.asphalt = new AsphaltSound(ctx, this.master);
+    this.exhaust = this.view('exhaust', this.background);
+    this.front = this.view('front', this.background);
+    this.crash = this.view('crash', this.background);
+    this.body = this.view('body', this.master);
+    const road = this.view('road', this.background);
+    this.gravelSide = placed(ctx, road);
+    this.spinSide = placed(ctx, road);
+    this.otherSide = placed(ctx, road);
+    this.stoneGain.connect(this.body);
+    this.asphalt = new AsphaltSound(ctx, this.view('road', this.master));
     this.master.gain.value = this.muted ? 0 : 0.5 * this.volume;
     this.panner = ctx.createStereoPanner();
     this.master.connect(this.panner).connect(ctx.destination);
@@ -670,18 +691,21 @@ export class Sound {
     this.engFilter = ctx.createBiquadFilter();
     this.engFilter.type = 'lowpass';
     this.engFilter.Q.value = 1.5;
-    this.shiftGain = ctx.createGain();
-    this.shiftGain.connect(this.background);
+    this.shiftGains = [this.exhaust, this.front].map((end) => {
+      const g = ctx.createGain();
+      g.connect(end);
+      return g;
+    });
     this.engGain = ctx.createGain();
     this.engGain.gain.value = 0;
-    shaper.connect(this.engFilter).connect(this.engGain).connect(this.shiftGain);
+    shaper.connect(this.engFilter).connect(this.engGain).connect(this.shiftGains[0]!);
     this.pulseGain.connect(this.engFilter);
     this.intakeFilter = ctx.createBiquadFilter();
     this.intakeFilter.type = 'bandpass';
     this.intakeFilter.Q.value = 6;
     this.intakeGain = ctx.createGain();
     this.intakeGain.gain.value = 0;
-    shaper.connect(this.intakeFilter).connect(this.intakeGain).connect(this.shiftGain);
+    shaper.connect(this.intakeFilter).connect(this.intakeGain).connect(this.shiftGains[1]!);
     this.engOsc.start();
 
     // Turbo: a pure tone that follows boost.
@@ -689,15 +713,15 @@ export class Sound {
     this.turboOsc.type = 'triangle';
     this.turboGain = ctx.createGain();
     this.turboGain.gain.value = 0;
-    this.turboOsc.connect(this.turboGain).connect(this.background);
+    this.turboOsc.connect(this.turboGain).connect(this.front);
     this.turboOsc.start();
 
     src.loop = true;
     src.start();
-    [this.hissFilter, this.hissGain] = this.noiseBranch(src, 'bandpass');
+    [this.hissFilter, this.hissGain] = this.noiseBranch(src, 'bandpass', this.front);
     this.hissFilter.Q.value = 2;
-    [this.rollFilter, this.rollGain] = this.noiseBranch(src, 'lowpass');
-    [this.slipFilter, this.slipGain] = this.noiseBranch(src, 'bandpass');
+    [this.rollFilter, this.rollGain] = this.noiseBranch(src, 'lowpass', this.otherSide);
+    [this.slipFilter, this.slipGain] = this.noiseBranch(src, 'bandpass', this.otherSide);
 
     // Gravel: pink hiss and stones clicking against the underbody, and pink noise through a band-pass for wheelspin.
     const sr = ctx.sampleRate;
@@ -716,11 +740,11 @@ export class Sound {
     tick.type = 'bandpass';
     [tick.frequency.value, tick.Q.value] = GRAVEL.tick as [number, number];
     const pink = src.connect(ctx.createIIRFilter(PINK[0], PINK[1]));
-    const [hiss, gravelGain] = this.noiseBranch(pink, 'lowpass');
+    const [hiss, gravelGain] = this.noiseBranch(pink, 'lowpass', this.gravelSide);
     [hiss.frequency.value, hiss.Q.value] = GRAVEL.hiss as [number, number];
     this.gravelGain = gravelGain;
     stones.connect(tick).connect(gravelGain);
-    const [spin, spinGain] = this.noiseBranch(pink, 'bandpass');
+    const [spin, spinGain] = this.noiseBranch(pink, 'bandpass', this.spinSide);
     [spin.frequency.value, spin.Q.value] = GRAVEL.spin as [number, number];
     this.spinGain = spinGain;
   }
@@ -746,13 +770,29 @@ export class Sound {
     }
   }
 
-  private noiseBranch(src: AudioNode, type: BiquadFilterType): [BiquadFilterNode, GainNode] {
+  private noiseBranch(src: AudioNode, type: BiquadFilterType, output: AudioNode): [BiquadFilterNode, GainNode] {
     const f = this.ctx!.createBiquadFilter();
     f.type = type;
     const g = this.ctx!.createGain();
     g.gain.value = 0;
-    src.connect(f).connect(g).connect(this.background);
+    src.connect(f).connect(g).connect(output);
     return [f, g];
+  }
+
+  private view(part: SoundPart, output: AudioNode) {
+    const bus = new ViewBus(this.ctx!, part, output);
+    bus.set(...this.seen, this.ctx!.currentTime);
+    this.views.push(bus);
+    return bus.input;
+  }
+
+  /** Called once per frame. `across`: how much the car's right is to the right in the picture; `along`: how much its nose is (-1 to 1). */
+  setView(view: SoundView, across: number, along: number) {
+    // Only on a change: each one adds to the browser's lists of scheduled values.
+    const [was, a, b] = this.seen;
+    if (view === was && Math.abs(across - a) < 0.02 && Math.abs(along - b) < 0.02) return;
+    this.seen = [view, across, along];
+    if (this.ctx) for (const bus of this.views) bus.set(view, across, along, this.ctx.currentTime);
   }
 
   /** Pauses all sound, e.g. while the pause menu is open. */
@@ -808,7 +848,7 @@ export class Sound {
     gain.gain.value = strength;
     const side = ctx.createStereoPanner();
     side.pan.value = pan;
-    source.connect(gain).connect(side).connect(this.master);
+    source.connect(gain).connect(side).connect(this.body);
     this.suspensionVoices.add(source);
     source.onended = () => this.suspensionVoices.delete(source);
     source.start();
@@ -844,13 +884,13 @@ export class Sound {
     const strike = shiftSound && forwardShift(this.lastGear, dtn.gear);
     const cutting = shiftSound && dtn.shiftTimer > 0 && dtn.gear > 0;
     const cut = 1 - (1 - box.cut) * (0.5 + 0.5 * throttle);
-    this.shiftGain.gain.setTargetAtTime(cutting ? cut : 1, t, cutting ? (box.hard ? 0.003 : 0.022) : box.release);
+    for (const g of this.shiftGains) g.gain.setTargetAtTime(cutting ? cut : 1, t, cutting ? (box.hard ? 0.003 : 0.022) : box.release);
     if (strike) {
       const src = ctx.createBufferSource();
       const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.12), ctx.sampleRate);
       renderShift(buffer.getChannelData(0), ctx.sampleRate, box, this.lastPedal, dtn.gear < this.lastGear);
       src.buffer = buffer;
-      src.connect(this.master);
+      src.connect(this.body);
       src.start(t + Math.max(0, dtn.shiftTimer) * box.engage);
     }
 
@@ -919,19 +959,26 @@ export class Sound {
     let gravel = 0;
     let asphalt = 0;
     let spin = 0;
+    /** Left and right wheels' share of each sound, for its side. */
+    const sides = { gravel: [0, 0], spin: [0, 0], other: [0, 0] };
     const count: Partial<Record<SurfaceId, number>> = {};
-    for (const w of car.wheels) {
+    for (const [i, w] of car.wheels.entries()) {
       if (!w.contact) continue;
+      const side = car.params.wheels[i]!.left ? 0 : 1;
       contacts++;
       if (w.surface === 'gravel') {
         gravel++;
-        spin += gravelSlip(w, car.speed, car.params.wheelRadius);
+        const slide = gravelSlip(w, car.speed, car.params.wheelRadius);
+        spin += slide;
+        sides.gravel[side]!++;
+        sides.spin[side]! += slide;
         continue;
       }
       if (w.surface === 'asphalt') {
         asphalt++;
         continue;
       }
+      sides.other[side]!++;
       count[w.surface] = (count[w.surface] ?? 0) + 1;
       slip += Math.min(1, Math.abs(w.kappa) * 2 + Math.abs(w.tanAlpha) * 2.5);
     }
@@ -939,6 +986,8 @@ export class Sound {
       for (const g of [this.rollGain, this.slipGain, this.gravelGain, this.spinGain]) g.gain.setTargetAtTime(0, t, 0.08);
       return;
     }
+    for (const [pan, [left, right]] of [[this.gravelSide, sides.gravel], [this.spinSide, sides.spin], [this.otherSide, sides.other]] as [StereoPannerNode, [number, number]][])
+      if (left + right) pan.pan.setTargetAtTime(balance(left, right), t, 0.05);
     const speed = Math.min(1, car.speed / 40);
     const roadLevel = gravel ? gravelMix(car.speed, throttle, spin / gravel) : 1;
     this.stoneGain.gain.setTargetAtTime(roadLevel, t, 0.065);
@@ -1044,7 +1093,7 @@ export class Sound {
     const ctx = this.ctx!;
     this.stopFlutter();
     const bus = (this.flutterGain = ctx.createGain());
-    bus.connect(this.background);
+    bus.connect(this.front);
     // Keep a soft rush underneath the individual chirps. One cancellable
     // bus silences the entire scheduled sequence when power returns.
     this.blowoff(amp * profile.air, len, hz, t, bus);
@@ -1089,7 +1138,7 @@ export class Sound {
   }
 
   /** The blow-off valve: a hiss that falls from the whistle's pitch, and the whistle itself dropping away. */
-  private blowoff(amp: number, len: number, hz: number, t: number, output = this.background) {
+  private blowoff(amp: number, len: number, hz: number, t: number, output = this.front) {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
@@ -1157,7 +1206,7 @@ export class Sound {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(level, t + rise);
     g.gain.setTargetAtTime(0, t + rise, fall / Math.log(10));
-    src.connect(high).connect(low).connect(tilt).connect(g).connect(this.background);
+    src.connect(high).connect(low).connect(tilt).connect(g).connect(this.exhaust);
     src.start(t, Math.random() * 1.5);
     src.stop(t + rise + fall * 2.5);
   }
@@ -1192,7 +1241,7 @@ export class Sound {
     if (!this.cheerGain) {
       const gain = (this.cheerGain = ctx.createGain());
       gain.gain.value = 0;
-      gain.connect(this.background);
+      gain.connect(this.view('crowd', this.background));
       // The clip loops for as long as the car is on the stage; no cheering if it can't be fetched or decoded.
       void fetch(cheerUrl)
         .then((r) => r.arrayBuffer())
@@ -1214,8 +1263,9 @@ export class Sound {
   impact(events: DamageEvent[]) {
     const ctx = this.ctx;
     if (!ctx) return;
-    const impulse = events.reduce((m, e) => Math.max(m, e.impulse), 0);
-    if (impulse < CRASH.least) return;
+    const worst = events.reduce<DamageEvent | null>((m, e) => (m && m.impulse >= e.impulse ? m : e), null);
+    if (!worst || worst.impulse < CRASH.least) return;
+    const impulse = worst.impulse;
     const k = Math.min(1, impulse / CRASH.full);
     const amp = CRASH.level * Math.sqrt(k);
     const [rise, hold, settle, end, fade] = CRASH.envelope.map((s) => s * (0.2 + 0.8 * k)) as [number, number, number, number, number];
@@ -1230,7 +1280,10 @@ export class Sound {
     g.gain.linearRampToValueAtTime(amp, t + rise);
     g.gain.setTargetAtTime(amp * CRASH.scrape, t + hold, settle / Math.LN10);
     g.gain.setTargetAtTime(0, t + end, fade / Math.LN10);
-    src.connect(ctx.createIIRFilter(PINK[0], PINK[1])).connect(f).connect(g).connect(this.background);
+    const side = placed(ctx, this.crash);
+    // The car's x is to the left.
+    side.pan.value = -0.5 * Math.max(-1, Math.min(1, worst.local.x));
+    src.connect(ctx.createIIRFilter(PINK[0], PINK[1])).connect(f).connect(g).connect(side);
     src.start(t, Math.random());
     src.stop(t + end + fade * 2);
   }
