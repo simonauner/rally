@@ -17,6 +17,7 @@ export const corbeauGt: BodyShape = {
   cabinHalfX: 0.68,
   archY: -0.184,
   archR: [0.33, 0.31],
+  mainSponsorY: [-0.19, -0.07], // under the rubbing strip, measured on the model
   doorSeams: [0.455, -0.765],
   fenderTop: [[0.6, 0.337], [1.3, 0.227]], // the bonnet's shut line, measured on the model
   stripTop: 0.06, // the black rubbing strip's upper edge, the whole length of the side, measured on the model

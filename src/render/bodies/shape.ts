@@ -51,6 +51,8 @@ export interface BodyShape {
   underStrip?: Range;
   /** The side start numbers' lower and upper edge (y), for a car with a strip that would cover their foot; without it they reach from 0.38 to 0.04 under the belt. */
   doorNumberY?: Range;
+  /** A main sponsor's name along the side, under the start number, where the sill or a strip would cover some of it. */
+  mainSponsorY?: Range;
   /** Height of the tail lights' red brake lens, where the brake light sources sit. */
   tailY: Range;
   /** Inner edge of the tail lights. */

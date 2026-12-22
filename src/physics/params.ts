@@ -1186,6 +1186,8 @@ export interface Livery {
   /** Stripes from nose to tail over the hood, roof and boot lid: offset from the centre line (m, left positive) and width (m). */
   stripes?: { color: string; x: number; w: number; hoodOnly?: boolean }[];
   sponsor: Sponsor;
+  /** The sponsor's name large along the sides under the start number, in place of the small fields there. */
+  large?: boolean;
 }
 
 export interface CarModel {

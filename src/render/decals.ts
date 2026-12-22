@@ -40,7 +40,7 @@ const cache = new Map<string, { tex: THREE.CanvasTexture; users: number }>();
  * `releaseDecals`: a canvas and its copy on the GPU take about 25 MB, and the garage builds one per paint previewed.
  */
 export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, number: number, sponsors: Sponsor[], livery?: Livery): THREE.CanvasTexture {
-  if (livery) sponsors = [livery.sponsor, ...sponsors];
+  if (livery && !livery.large) sponsors = [livery.sponsor, ...sponsors];
   const key = JSON.stringify([b, wheelZ, paint.getHex(), number, sponsors, livery]);
   const hit = cache.get(key);
   if (hit) {
@@ -191,10 +191,16 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     const area = sideArea(z0, z1, low + slope * (mid - wheelZ[0]), Math.min(belt - 0.03, ya + slope * (mid - za) - 0.012));
     return { ...area, rowH: Math.max(0.045, Math.min(area.rowH, area.h)), slope };
   };
+  // A main sponsor's name between the wheel arches, under the start number (and the strip along the side); the small
+  // fields there then start over it.
+  const archEnd = wheelZ[0] - archR[0] - 0.04;
+  const name = livery?.large ? sideArea(rearArch, archEnd, ...(b.mainSponsorY ?? ([bottom + 0.05, Math.min(door.y0 - 0.03, (strip ?? belt) - 0.05)] as const))) : undefined;
+  const nameTop = name && belt - (name.at[0]![1] - M) / S;
+  const low = nameTop === undefined ? bottom + 0.2 : nameTop + 0.02;
+  if (name) center(name, (cx, cy) => (ctx.save(), ctx.translate(cx, cy), drawLogo(ctx, livery!.sponsor, name.w * S * 0.9, name.h * S), ctx.restore()));
   // Ahead of the door number up to the front wheel arch, under the front fender's field where it reaches it. Without a
   // strip along the side it takes the place of the boot lid's (or of the low ones behind the rear arch), where it fits.
-  const archEnd = wheelZ[0] - archR[0] - 0.04;
-  const numberFront = sideArea(door.z + door.w / 2 + 0.05, archEnd, bottom + 0.2, archEnd > screen[0] + 0.06 ? Math.min(belt - 0.03, archY + archR[0] + 0.04 - GAP) : belt - 0.03);
+  const numberFront = sideArea(door.z + door.w / 2 + 0.05, archEnd, low, archEnd > screen[0] + 0.06 ? Math.min(belt - 0.03, archY + archR[0] + 0.04 - GAP) : belt - 0.03);
   const front = strip === undefined && numberFront.w >= 0.25 && numberFront.h >= numberFront.rowH ? (b.numberFrontFor ?? 'lid') : undefined;
   const areas = [
     frontFender(screen[0] + 0.06, b.fenderSponsorZ ?? nose - 0.16), // front fender
@@ -203,15 +209,15 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     // arch and the number and on the rear fender between the door and the rear arch.
     ...(strip !== undefined
       ? [sideArea(door.z + door.w / 2 + 0.05, wheelZ[0] - archR[0] - 0.04, strip, belt - 0.03), sideArea(rearArch, b.doorSeams.at(-1)! - 0.03, strip, belt - 0.03)]
-      : [sideArea(rearArch, door.z - door.w / 2 - 0.05, bottom + 0.2, belt - 0.03)]),
+      : [sideArea(rearArch, door.z - door.w / 2 - 0.05, low, belt - 0.03)]),
     ...(front === 'lid' ? [numberFront] : b.lidUnderWing ? [] : [trunkArea(tail + 0.12, backlight[0] - 0.06)]), // boot lid
     ...(b.tailPanel ? [tailArea(b.tailPanel.y, b.tailPanel.halfX)] : []), // tail, under the number plate
     ...(b.rearBumper ? [tailArea(b.rearBumper.y, b.rearBumper.halfX)] : []), // rear bumper, beside or under the number plate
     roofArea(roofZ[0] + 0.48, roofZ[1]), // roof in front of the number
     scoop ? hoodBack : hoodFront, // hood in front of the plate (with an intake: behind the intake)
     sideArea(b.rearFenderSponsorZ ?? tail + 0.22, rearArch, archY + archR[1] + 0.04, belt - 0.03), // rear fender
-    sideArea(door.z - door.w / 2, door.z + door.w / 2, strip ?? bottom + 0.2, door.y0 - 0.02), // below the door number
-    ...(b.underStrip ? [sideArea(b.doorSeams.at(-1)! + 0.03, b.doorSeams[0]! - 0.03, ...b.underStrip)] : []), // along the door under the strip
+    sideArea(door.z - door.w / 2, door.z + door.w / 2, strip ?? low, door.y0 - 0.02), // below the door number
+    ...(b.underStrip && !name ? [sideArea(b.doorSeams.at(-1)! + 0.03, b.doorSeams[0]! - 0.03, ...b.underStrip)] : []), // along the door under the strip
     // Low on the bumpers' sides, where a rally car has its tyre and lamp makers: in front of the front wheel arch and
     // behind the rear one, up to half the arch's radius over its middle, where the arch has curved away from them.
     sideArea(wheelZ[0] + archR[0] + 0.04, nose - 0.26, bottom + 0.1, archY + archR[0] / 2),

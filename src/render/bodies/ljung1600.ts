@@ -17,6 +17,7 @@ export const ljung1600: BodyShape = {
   cabinHalfX: 0.7,
   archY: -0.2,
   archR: [0.35, 0.35],
+  mainSponsorY: [-0.215, -0.1], // between the lower strip and the sill, measured on the model
   doorSeams: [0.475, -0.7],
   fenderSponsorZ: 1.25,
   doorNumberZ: -0.08, // on the door, ahead of its handle
