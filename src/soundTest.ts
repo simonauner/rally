@@ -1,5 +1,5 @@
 // Dev-only page (sound.html): rev the engine, shift and lift as in the game, tune the turbo and cam-change sound live,
-// and hear the car roll and spin its wheels on gravel.
+// and hear the car roll, slide and spin its wheels on gravel and asphalt.
 import { ENGINE_SOUND, Sound, type TurboSound } from './audio';
 import type { Car } from './physics/car';
 import { Drivetrain, spoolBoost } from './physics/drivetrain';
@@ -54,7 +54,7 @@ function pick() {
   dtn.reset();
   // Only what Sound.update reads; the wheels stand on gravel, silent until the sliders give them speed and slip.
   const wheels = p.wheels.map(() => ({ contact: true, surface: 'gravel', kappa: 0, tanAlpha: 0, omega: 0, fz: p.mass * 9.81 / 4 }));
-  car = { params: p, drivetrain: dtn, wheels, speed: 0 } as unknown as Car;
+  car = { params: p, drivetrain: dtn, wheels, speed: 0, world: { weather: 'clear' } } as unknown as Car;
   selectBox(CARS[+carSelect.value]!.livery ? 2 : 0);
   sliders();
 }
@@ -116,11 +116,7 @@ function sliders() {
     slider(pulses, 'Ojämnhet ×', 0, 3, 0.05, () => p.scatter, (v) => (p.scatter = v));
     root.append(pulses);
   }
-  const road = $('road');
-  road.replaceChildren();
-  slider(road, 'Fart (km/h)', 0, 180, 1, () => 0, (v) => (car.speed = v / 3.6));
-  slider(road, 'Hjulspinn', 0, 0.5, 0.01, () => 0, (v) => car.wheels.forEach((w) => (w.kappa = v)));
-  slider(road, 'Sidledssladd', 0, 0.5, 0.01, () => 0, (v) => car.wheels.forEach((w) => (w.tanAlpha = v)));
+  roadSliders();
   if (cam) {
     const f = document.createElement('fieldset');
     f.innerHTML = '<legend>Kamskifte</legend>';
@@ -150,6 +146,14 @@ function sliders() {
   turboSliders(root, 'Fabriksturbo', es.turbo);
   if (es.bigTurbo) turboSliders(root, `Stor turbo (fullt vid ${es.bigTurbo.bar[1]} bar)`, es.bigTurbo);
   dump();
+}
+
+function roadSliders() {
+  const road = $('road');
+  road.replaceChildren();
+  slider(road, 'Fart (km/h)', 0, 180, 1, () => car.speed * 3.6, (v) => (car.speed = v / 3.6));
+  slider(road, 'Hjulspinn', 0, 0.5, 0.01, () => car.wheels[2]!.kappa, (v) => car.wheels.forEach((w) => (w.kappa = v)));
+  slider(road, 'Sidledssladd', 0, 0.5, 0.01, () => car.wheels[0]!.tanAlpha, (v) => car.wheels.forEach((w) => (w.tanAlpha = v)));
 }
 
 function dump() {
@@ -191,6 +195,28 @@ for (const [kind, name, strength] of [
   button.onclick = () => sound.playSuspension(kind, strength);
   $('suspension').append(button);
 }
+const soloAsphalt = $('soloAsphalt') as HTMLInputElement;
+const wet = $('wet') as HTMLInputElement;
+// Speed (km/h), then the front wheels' and the rear wheels' slip ratio and slip angle.
+for (const [name, kmh, front, rear] of [
+  ['Stopp', 0, [0, 0], [0, 0]],
+  ['Rulla 30', 30, [0, 0], [0, 0]],
+  ['Rulla 90', 90, [0, 0], [0, 0]],
+  ['Kurva på gränsen', 75, [0, 0.22], [0, 0.1]],
+  ['Sladd', 70, [0, 0.1], [0.1, 0.5]],
+  ['Handbroms', 60, [0, 0.1], [-1, 0.35]],
+  ['Hjulspinn', 15, [0, 0], [0.4, 0]],
+] as const) {
+  const button = document.createElement('button');
+  button.textContent = name;
+  button.onclick = () => {
+    car.speed = kmh / 3.6;
+    car.wheels.forEach((w, i) => ([w.kappa, w.tanAlpha] = i < 2 ? front : rear));
+    gravel.forEach((g) => (g.checked = false));
+    roadSliders();
+  };
+  $('asphalt').append(button);
+}
 const soloStones = $('soloStones') as HTMLInputElement;
 const stones = $('stones') as HTMLInputElement;
 const airborne = $('airborne') as HTMLInputElement;
@@ -200,11 +226,12 @@ function updateMix() {
   if (soloStones.checked) stones.checked = true;
   shifts.disabled = solo.checked;
   stones.disabled = soloStones.checked;
-  sound.stonesEnabled = stones.checked && !solo.checked && !soloSuspension.checked;
-  sound.suspensionEnabled = !solo.checked && !soloStones.checked;
-  sound.muteBackground(solo.checked || soloStones.checked || soloSuspension.checked);
+  sound.stonesEnabled = stones.checked && !solo.checked && !soloSuspension.checked && !soloAsphalt.checked;
+  sound.suspensionEnabled = !solo.checked && !soloStones.checked && !soloAsphalt.checked;
+  sound.muteAsphalt(solo.checked || soloStones.checked || soloSuspension.checked);
+  sound.muteBackground(solo.checked || soloStones.checked || soloSuspension.checked || soloAsphalt.checked);
 }
-const solos = [solo, soloStones, soloSuspension];
+const solos = [solo, soloStones, soloSuspension, soloAsphalt];
 for (const input of solos) {
   input.onchange = () => {
     for (const other of solos) if (input !== other) other.checked = false;
@@ -245,8 +272,9 @@ function frame(now: number) {
     w.surface = gravel[i]!.checked ? 'gravel' : 'asphalt';
     w.omega = (car.speed + 20 * w.kappa) / car.params.wheelRadius;
   });
+  car.world.weather = wet.checked ? 'rain' : 'clear';
   sound.stepGravel(car, dt);
-  sound.update(car, Number(throttle), shifts.checked && !soloStones.checked && !soloSuspension.checked, shiftProfiles[boxes[selected]![0]]);
+  sound.update(car, Number(throttle), shifts.checked && !soloStones.checked && !soloSuspension.checked && !soloAsphalt.checked, shiftProfiles[boxes[selected]![0]]);
   updateGauges();
   requestAnimationFrame(frame);
 }

@@ -1,4 +1,5 @@
 import { SUSPENSION_SECONDS, SuspensionDetector, renderSuspension, type SuspensionKind } from './suspensionSound';
+import { AsphaltSound } from './asphaltSound';
 import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
 import { FLUTTER, type FlutterProfile, FlutterRelease, flutterAtBoost, flutterOverExhaust, flutterPulses } from './turboFlutter';
 import { forwardShift, renderShift, shiftProfile } from './shiftSound';
@@ -8,9 +9,11 @@ import type { DamageEvent } from './physics/collision';
 import type { Car } from './physics/car';
 import type { SurfaceId } from './physics/surfaces';
 
-/** Surface sound: filter frequency and Q for rolling noise and slip sound respectively. Gravel has its own, see GRAVEL. */
-const SURFACE_SOUND: Record<Exclude<SurfaceId, 'gravel'>, { roll: number; slip: number; q: number; level: number }> = {
-  asphalt: { roll: 400, slip: 1100, q: 9, level: 0.35 },
+/**
+ * Surface sound: filter frequency and Q for rolling noise and slip sound respectively. Gravel has its own, see GRAVEL,
+ * and so does asphalt (asphaltSound.ts).
+ */
+const SURFACE_SOUND: Record<Exclude<SurfaceId, 'gravel' | 'asphalt'>, { roll: number; slip: number; q: number; level: number }> = {
   mud: { roll: 300, slip: 500, q: 1.2, level: 0.7 },
   snow: { roll: 1500, slip: 2500, q: 0.7, level: 0.5 },
   snowbank: { roll: 700, slip: 1200, q: 0.6, level: 0.9 },
@@ -531,6 +534,7 @@ export class Sound {
   suspensionEnabled = true;
   private stoneGain!: GainNode;
   private stones?: GravelSound;
+  private asphalt!: AsphaltSound;
   stonesEnabled = true;
   private gravelGain!: GainNode;
   private spinGain!: GainNode;
@@ -601,6 +605,7 @@ export class Sound {
     this.background.connect(this.master);
     this.stoneGain = ctx.createGain();
     this.stoneGain.connect(this.master);
+    this.asphalt = new AsphaltSound(ctx, this.master);
     this.master.gain.value = this.muted ? 0 : 0.5 * this.volume;
     this.panner = ctx.createStereoPanner();
     this.master.connect(this.panner).connect(ctx.destination);
@@ -767,6 +772,10 @@ export class Sound {
     if (this.ctx) this.background.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.015);
   }
 
+  muteAsphalt(on: boolean) {
+    if (this.ctx) this.asphalt.out.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.015);
+  }
+
   stepRoad(car: Car, dt: number) {
     if (!this.ctx || this.muted) return;
     if (this.suspensionEnabled) {
@@ -902,10 +911,13 @@ export class Sound {
     this.intakeGain.gain.setTargetAtTime(thr * (intake[0] + intake[1] * rev + intake[2] * strain) * (cam ? cam.level * cam.intake : 1), t, tau);
     this.turbo(es, car.params, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, throttle, dtn.boost, dtn.gear, t, loud, dtn.shiftTimer > 0);
 
-    // Tyres: rolling noise by speed, slip sound by how much the wheels slide.
+    this.asphalt.update(car);
+
+    // Tyres on the rest: rolling noise by speed, slip sound by how much the wheels slide.
     let slip = 0;
     let contacts = 0;
     let gravel = 0;
+    let asphalt = 0;
     let spin = 0;
     const count: Partial<Record<SurfaceId, number>> = {};
     for (const w of car.wheels) {
@@ -914,6 +926,10 @@ export class Sound {
       if (w.surface === 'gravel') {
         gravel++;
         spin += gravelSlip(w, car.speed, car.params.wheelRadius);
+        continue;
+      }
+      if (w.surface === 'asphalt') {
+        asphalt++;
         continue;
       }
       count[w.surface] = (count[w.surface] ?? 0) + 1;
@@ -928,14 +944,14 @@ export class Sound {
     this.stoneGain.gain.setTargetAtTime(roadLevel, t, 0.065);
     this.gravelGain.gain.setTargetAtTime(speed * gravel / 4 * GRAVEL.level[0] * Math.sqrt(roadLevel), t, tau);
     this.spinGain.gain.setTargetAtTime(spin / 4 * GRAVEL.level[1], t, tau);
-    // Keep the dominant non-gravel surface beside the actual gravel share.
-    const other = contacts - gravel;
+    // Keep the dominant other surface beside the actual shares of gravel and asphalt.
+    const other = contacts - gravel - asphalt;
     if (!other) {
       this.rollGain.gain.setTargetAtTime(0, t, tau);
       this.slipGain.gain.setTargetAtTime(0, t, tau);
       return;
     }
-    const surf = (Object.keys(count) as Exclude<SurfaceId, 'gravel'>[]).reduce((a, b) => (count[a]! >= count[b]! ? a : b));
+    const surf = (Object.keys(count) as Exclude<SurfaceId, 'gravel' | 'asphalt'>[]).reduce((a, b) => (count[a]! >= count[b]! ? a : b));
     const s = SURFACE_SOUND[surf];
     const slipAmt = Math.max(0, slip / other - 0.15) * Math.min(1, car.speed / 3);
     this.rollGain.gain.setTargetAtTime(speed * (other / 4) * 0.25 * s.level, t, tau);
