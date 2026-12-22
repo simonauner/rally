@@ -312,9 +312,11 @@ const HENRY_1800: EngineSound = { ...HENRY_FOUR, rasp: [0.25, 0.1, 1], intake: [
  * third harmonics at -13 dB; from about 6,200 rpm the wild cam howls, with them at +6 and +1 dB, louder than the
  * firing frequency itself. These values come out at those levels at full throttle, 4,500 and 7,500 rpm, but for
  * orders 0.5 and 1 (k = 1, 2), raised some 10 dB by ear for more rumble, as are the softer rasp and exhaust filter.
+ * The half orders and orders 3, 5 and 7, which the recording has lower still, are also raised on purpose, so the note is
+ * not too smooth: about halfway in dB to where the free exhaust has them (KAZE_FREE_MILD).
  */
-const KAZE_MILD: Record<number, number> = { 1: 0.04, 2: 0.1, 3: 0.058, 6: 0.045, 8: 0.089, 12: 0.168, 16: 0.102, 20: 0.013, 24: 0.03 };
-const KAZE_WILD: Record<number, number> = { 1: 0.04, 2: 0.25, 3: 0.068, 6: 0.225, 8: 0.72, 12: 1.033, 16: 0.355, 20: 0.176, 24: 0.117 };
+const KAZE_MILD = [0, 0.062, 0.149, 0.097, 1, 0.095, 0.105, 0.072, 0.097, 0.073, 0.097, 0.094, 0.189, 0.107, 0.12, 0.103, 0.112, 0.048, 0.086, 0.041, 0.027, 0.037, 0.077, 0.039, 0.04];
+const KAZE_WILD = [0, 0.124, 0.207, 0, 1, 0.141, 0.084, -0.129, 0.724, -0.093, -0.227, -0.181, 0.94, -0.186, -0.274, -0.15, 0.349, -0.069, -0.076, 0.005, 0.196, -0.02, 0.01, 0.052, 0.134];
 
 /**
  * The Kaze's harmonics (order k/2) with every exhaust part fitted, on the mild and the wild cam. A recording from behind
