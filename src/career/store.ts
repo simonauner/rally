@@ -4,11 +4,18 @@
  */
 
 import { isCareerState, type CareerState } from '../account/protocol';
+import { devProfile } from '../dev';
 import { currentCarName, migrateCareer, newCareer, TIERS } from './career';
 import { isProgress, type ChampionshipProgress, type Unlocks } from './championship';
 
+/** Where a value is kept: a ready-made career on the dev server has keys of its own, beside the browser's own career. */
+export function keyFor(key: string, profile: string | null) {
+  return profile ? `${key}@${profile}` : key;
+}
+
 /** The four classes started every career over (-4); the ones from before are left unread. */
-const KEY = 'rally.career-4';
+export const careerStoreKey = 'rally.career-4';
+const KEY = keyFor(careerStoreKey, devProfile);
 
 interface Stored {
   career: CareerState;
@@ -38,7 +45,7 @@ export function saveCareer(career: CareerState, updatedAt = Math.max(Date.now(),
   }
 }
 
-const CHAMPIONSHIP_KEY = 'rally.championship-4';
+const CHAMPIONSHIP_KEY = keyFor('rally.championship-4', devProfile);
 
 /**
  * The championship in progress. Only in this browser, since it lives for minutes, not days.
@@ -62,7 +69,7 @@ export function saveChampionship(p: ChampionshipProgress | null) {
   }
 }
 
-const UNLOCKS_KEY = 'rally.unlocks';
+const UNLOCKS_KEY = keyFor('rally.unlocks', devProfile);
 
 /** What the championship just won unlocked, kept for the career menu's notices on the other side of the page reload. */
 export function saveUnlocks(u: Unlocks) {
@@ -88,7 +95,7 @@ export function takeUnlocks(): Unlocks {
 
 /** What can have a Ny badge: championships, cars and achievements. */
 type NewKind = keyof Unlocks | 'achievements';
-const newKey = (kind: NewKind) => `rally.new.${kind}`;
+const newKey = (kind: NewKind) => keyFor(`rally.new.${kind}`, devProfile);
 
 /** The championships (ids, only those not open in any class before), cars or achievements (ids) unlocked but not looked at yet, which have a Ny badge in the menus. Only in this browser, not synced. */
 export function loadNew(kind: NewKind): string[] {

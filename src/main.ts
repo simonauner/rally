@@ -113,6 +113,8 @@ async function main() {
   // ?webgl is only for debugging in environments without real WebGPU.
   const query = new URLSearchParams(location.search);
   const forceWebGL = query.has('webgl');
+  // ?profil=<id>: a ready-made career to test with. It loads the page again without the parameter.
+  if (import.meta.env.DEV && query.has('profil')) return (await import('./devProfiles')).startProfile(query.get('profil'));
   if (!forceWebGL && !('gpu' in navigator)) {
     document.getElementById('unsupported')!.style.display = 'flex';
     return;

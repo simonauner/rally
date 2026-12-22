@@ -521,7 +521,7 @@ export async function careerMenu(
               value: "history",
             },
             // Dev server only: every kind of notice at once, to try them without winning a championship.
-            ...(import.meta.env.DEV ? [{ label: t("Visa toast", "Show toast"), detail: "dev", value: "toast" }] : []),
+            ...(import.meta.env.DEV ? [{ label: t("Visa toast", "Show toast"), detail: "dev", value: "toast" }, { label: t("Profiler", "Profiles"), detail: "dev", value: "profiles" }] : []),
             backItem("back"),
           ],
       initial: last,
@@ -538,6 +538,7 @@ export async function careerMenu(
     // The notice whose Visa closed the menu, if one did.
     const via = c.startsWith("notice ") ? notices[Number(c.slice(7))] : undefined;
     notices = notices.filter((_, i) => toasts[i]!());
+    if (import.meta.env.DEV && c === "profiles") await (await import("../devProfiles")).profileMenu();
     if (c === "toast") {
       saveNew("championships", ["vinterrallyt", "tallmoklassikern", "ljunghedsrallyt", "israllyt"]);
       saveNew("cars", ["Kvarn 240 Turbo", "Kaze 1.8 R", "Bayern 3 Sport"]);

@@ -9,3 +9,13 @@ export const devUnlock = env?.DEV === true && search !== undefined && new URLSea
 
 /** Sponsor deals (career/deals.ts) are only offered on the dev server until they are finished; remove this then. */
 export const sponsorDeals = env?.DEV === true;
+
+const PROFILE_KEY = 'devProfile';
+const session = env?.DEV === true ? (globalThis as { sessionStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } }).sessionStorage : undefined;
+/**
+ * The ready-made career being played in this tab (src/devProfiles.ts), or null for the browser's own. It is saved
+ * under its own keys (career/store.ts) and never synced (account/sync.ts).
+ */
+export const devProfile = session?.getItem(PROFILE_KEY) ?? null;
+/** Switches to a profile, or with null back to the own career, from the next page load. */
+export const setDevProfile = (id: string | null) => (id ? session?.setItem(PROFILE_KEY, id) : session?.removeItem(PROFILE_KEY));

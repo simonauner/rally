@@ -7,11 +7,12 @@
 import { FULL_STAGES, STAGES } from '../physics/stage';
 import { clearGhosts, loadRecord, saveRecord } from '../records';
 import { loadCareer, saveCareer } from '../career/store';
+import { devProfile } from '../dev';
 import { TIERS } from '../career/career';
 import { batches, BOARD_ERRORS, CAREER_KEY, careerOf, isSecret, marksOf, newSecret, recordKey, recordOf, replaces, sanitize, type AccountData, type BoardError, type BoardGhost, type BoardRequest, type BoardResponse, type GhostRequest, type LeadsResponse, type Marks, type SyncRequest, type SyncResponse, type WeeklyError, type WeeklyRequest, type WeeklyResponse, WEEKLY_ERRORS } from './protocol';
 
-/** The sync server's address. Without it nothing is synced. */
-export const SYNC_URL: string = import.meta.env.VITE_SYNC_URL ?? '';
+/** The sync server's address. Without it nothing is synced, nor is a ready-made career on the dev server. */
+export const SYNC_URL: string = devProfile ? '' : (import.meta.env.VITE_SYNC_URL ?? '');
 export const syncAvailable = SYNC_URL !== '';
 
 const STATE_KEY = 'rally.account';

@@ -16,6 +16,7 @@ import { Stage, START_S } from '../src/physics/stage';
 import { stageTargets } from '../src/career/career';
 import { partsGain, declineOffer, DEAL_FINISHES, endDeal, finishCount, finishesLeft, places, signDeal, smallOffer, supplierOffers, winCount, withOffer } from '../src/career/deals';
 import { COMPANIES, partners } from '../src/career/sponsors';
+import { buildProfile, PROFILES } from '../src/devProfiles';
 import { isDriverName, weekEnd, weekOf, type CareerState, type HistoryEntry } from '../src/account/protocol';
 import { ACHIEVEMENTS, addedDamage, catchUp, championshipEvent, drivetrainOf, guideStep, levelPrize, recordChampionship, recordRun, seeded, unlockAll, withCount } from '../src/career/achievements';
 import { carLevel, LEVEL_KM, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, NO_STATS } from '../src/career/levels';
@@ -966,6 +967,17 @@ const CAR = 'Kvarn 240 GL';
   check('deals: no profit in buying parts to sell', COMPANIES.every((c) => c.rate <= 0.75 || c.tier === 'small'), 'at most 75 %');
   const bad = (sponsors: unknown) => !isCareerState({ ...winner(1), sponsors });
   check('deals: broken saves are refused', bad({ deals: 1, next: 0 }) && bad({ deals: [{ name: '<b>', since: 0 }], next: 0 }) && bad({ deals: [], next: -1 }) && bad({ deals: [], next: 0, offer: 5 }) && bad(null) && !bad({ deals: [{ name: 'From a newer client', since: 2 }], next: 4 }), 'names, counts');
+}
+
+// The dev server's ready-made careers are valid and are what they say.
+{
+  for (const p of PROFILES) {
+    const c = buildProfile(p);
+    const wins = (p.wins ?? []).reduce((sum, w) => sum + w.count, 0);
+    const open = (p.wins ?? []).every((w) => tierUnlocked(c, tierOf(w.car)));
+    const signed = partners(c).length === (p.deals?.length ?? 0) && partners(c).filter((x) => x.tier === 'supplier').length <= places(c, 'supplier');
+    check(`profile ${p.id}`, isCareerState(JSON.parse(JSON.stringify(c))) && winCount(c) === wins && c.money === p.money && open && signed && !catchUp(c).awards.length && JSON.stringify(c).length < 100_000, `${wins} wins, ${Object.keys(c.garage).length} cars, ${partners(c).length} deals`);
+  }
 }
 
 if (failures) {
