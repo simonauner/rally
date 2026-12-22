@@ -8,7 +8,7 @@ import { devUnlock } from '../dev';
 import type { CareerState } from '../account/protocol';
 import { t } from '../i18n';
 import type { DamageState } from '../physics/car';
-import { WORKSHOP_RATE, CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
+import { quote, WORKSHOP_RATE, type Quote, CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
@@ -422,6 +422,16 @@ export function partCosts(d: CarDamage, tier: Tier = 1): Record<RepairPart, numb
     engine: round((1 - d.powerFactor) * 4000),
     lamps: round((d.lamps ?? []).reduce((a, b) => a + b, 0) * 600),
   };
+}
+
+/**
+ * What each repair costs the driver, with the sponsors' discounts. Whether a car is damaged is read from partCosts and
+ * repairCost, which no deal changes.
+ */
+export function repairQuotes(career: CareerState, d: CarDamage, car: string): Record<RepairPart, Quote> {
+  const c = partCosts(d, tierOf(car));
+  const q = (repair: RepairPart) => quote(career, car, { repair }, c[repair]);
+  return { body: q('body'), wheels: q('wheels'), engine: q('engine'), lamps: q('lamps') };
 }
 
 /** What it costs to repair everything. */

@@ -139,6 +139,18 @@ function badge(c: C, plate: Plate, bg: string, icon: ((c: C) => void) | null, s:
 const plain: Logo = (c, { name, fg, bg }) => (bg ? badge(c, rounded(10), bg, null, name, 56, fg, { slant: SL }) : word(c, name, 0, 72, fg, { slant: SL }));
 
 const LOGOS: Record<string, Logo> = {
+  // A paint shop: a drop of paint with its shine.
+  Kulörverket: (c, { fg, bg }) =>
+    badge(c, rounded(18), bg!, (c) => {
+      fill(c, fg, () => (c.moveTo(50, 8), c.bezierCurveTo(58, 30, 80, 44, 80, 64), c.arc(50, 64, 30, 0, Math.PI), c.bezierCurveTo(20, 44, 42, 30, 50, 8)));
+      stroke(c, bg!, 6, () => c.arc(50, 64, 18, Math.PI / 2, Math.PI));
+    }, 'KULÖRVERKET', 44, fg, { face: GEO, weight: 700 }),
+  // A headlamp glass maker: a round lamp and its beams.
+  Lyktglas: (c, { fg, bg }) =>
+    badge(c, rounded(8), bg!, (c) => {
+      fill(c, fg, () => (c.arc(38, 50, 30, Math.PI / 2, -Math.PI / 2), c.quadraticCurveTo(60, 50, 38, 80)));
+      for (const y of [28, 50, 72]) line(c, fg, 7, [62, y, 92, y + (y - 50) * 0.35]);
+    }, 'LYKTGLAS', 48, fg, { slant: SL }),
   // Air filter — the American cotton-filter maker's red lozenge with outlined white capitals.
   'Andas Filter': (c, { fg, bg = '#d0141c' }) => {
     const w = 34 + wordW(c, 'ANDAS', 54, { slant: SL }) + 10 + wordW(c, 'FILTER', 20, { slant: SL }) + 36;

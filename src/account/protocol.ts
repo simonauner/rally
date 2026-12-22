@@ -145,6 +145,11 @@ export interface CareerState {
   achievements?: Record<string, number>;
   /** Lifetime counters that are not per car (COUNTS in career/achievements.ts, e.g. weekly challenges taken part in). */
   counts?: Record<string, number>;
+  /**
+   * Sponsor deals (career/deals.ts): those signed, each with the championships finished by then; the small sponsor whose
+   * offer waits; how many must be finished before the next one calls; and those turned down, oldest first.
+   */
+  sponsors?: { deals: { name: string; since: number }[]; offer?: string; next: number; declined?: string[] };
 }
 
 /** A car's lifetime stats. Only finished runs count; `m` is the stage's length, not what the car actually drove. */
@@ -193,6 +198,19 @@ const isRecord = (v: unknown, max: number, key: (k: string) => boolean, value: (
   typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length <= max && Object.entries(v).every(([k, x]) => key(k) && value(x));
 const CAR_STATS = ['m', 'stages', 'gold', 'silver', 'bronze', 'clean', 'champs', 'wins'] as const;
 const isCarStats = (v: unknown) => typeof v === 'object' && v !== null && CAR_STATS.every((k) => count((v as CarStats)[k]));
+function isSponsors(v: unknown): boolean {
+  const s = v as NonNullable<CareerState['sponsors']>;
+  return (
+    typeof s === 'object' &&
+    s !== null &&
+    Array.isArray(s.deals) &&
+    s.deals.length <= 20 &&
+    s.deals.every((d) => typeof d === 'object' && d !== null && str(d.name, false) && count(d.since)) &&
+    str(s.offer) &&
+    count(s.next) &&
+    (s.declined === undefined || (Array.isArray(s.declined) && s.declined.length <= 50 && s.declined.every((n) => str(n, false))))
+  );
+}
 /** An achievement's or a counter's id. */
 const ID = /^[a-z0-9-]{1,30}$/;
 
@@ -253,6 +271,7 @@ export function isCareerState(value: unknown): value is CareerState {
   if (c.cars !== undefined && !isRecord(c.cars, 100, (car) => str(car, false), isCarStats)) return false;
   if (c.achievements !== undefined && !isRecord(c.achievements, 200, (id) => ID.test(id), (at) => Number.isInteger(at) && (at as number) >= 0)) return false;
   if (c.counts !== undefined && !isRecord(c.counts, 50, (id) => ID.test(id), count)) return false;
+  if (c.sponsors !== undefined && !isSponsors(c.sponsors)) return false;
   if (typeof c.garage !== 'object' || c.garage === null) return false;
   const cars = Object.entries(c.garage);
   if (cars.length > 50) return false;

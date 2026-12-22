@@ -6,33 +6,20 @@
  */
 import assert from 'node:assert';
 import type { CareerState } from '../src/account/protocol';
-import { buyCar, isWorks, levelOf, newCareer, SERVICE, serviceBill, settleService, tierOf, TIERS, upgradesFor, WORKSHOP_RATE, type Upgrade } from '../src/career/career';
+import { buyCar, isWorks, levelOf, newCareer, SERVICE, serviceBill, settleService, tierOf, TIERS, upgradesFor, WORKSHOP_RATE } from '../src/career/career';
 import {
   carUnlocked, championshipKm, championshipPrize, CHAMPIONSHIPS, championshipUnlocked, DIFFICULTIES, hasWon, tierWins, withFinish, withWin,
   type Difficulty, type RepairPart,
 } from '../src/career/championship';
+import { DEAL_FINISHES, DEAL_WINS } from '../src/career/deals';
+import { COMPANIES } from '../src/career/sponsors';
 
-type Group = Upgrade['group'];
-
-// The deals, as in docs/sponsors.md. shortcut: they live here until the game has them; import them from there then.
-const SUPPLIERS: Record<string, { groups: Group[]; service?: number; repair?: RepairPart; rate: number }> = {
-  STOPPA: { groups: ['Bromsar', 'Fjädring'], service: 1, rate: 0.6 },
-  Kolvex: { groups: ['Motor'], service: 3, rate: 0.4 },
-  NORDGREPP: { groups: ['Däck'], service: 0, rate: 0.25 },
-  VäxelVerket: { groups: ['Drivlina'], service: 2, rate: 0.5 },
-  Plåtslagarn: { groups: ['Kaross'], repair: 'body', rate: 0.2 },
-};
-/** In the order they make their offers. Kulörverket is missing, as nobody here buys paint. */
-const SMALL: Record<string, { parts: string[]; repair?: RepairPart; rate: number; coveredBy?: string }> = {
-  'Andas Filter': { parts: ['airfilter', 'intake'], rate: 1, coveredBy: 'Kolvex' },
-  BRUMM: { parts: ['exhaust', 'exhaust2'], rate: 0.5, coveredBy: 'Kolvex' },
-  Skivgården: { parts: ['drilled', 'bigdiscs', 'calipers'], rate: 0.5, coveredBy: 'STOPPA' },
-  Nattljus: { parts: ['lightbar', 'lightbar2'], rate: 0.5, coveredBy: 'Plåtslagarn' },
-  Lyktglas: { parts: [], repair: 'lamps', rate: 0.5 },
-};
+const SUPPLIERS = Object.fromEntries(COMPANIES.filter((c) => c.tier === 'supplier').map((c) => [c.sponsor.name, { ...c, groups: c.groups ?? [] }]));
+/** In the order they make their offers. Kulörverket is left out, as nobody here buys paint. */
+const SMALL = Object.fromEntries(COMPANIES.filter((c) => c.tier === 'small' && !c.paint).map((c) => [c.sponsor.name, { ...c, parts: c.parts ?? [] }]));
+// The main sponsor, as in docs/sponsors.md. shortcut: it lives here until the game has it; import it from there then.
 const MAIN = { colour: 0.1, livery: 0.15 };
-const WINS = { small: 1, supplier: 3, main: 8, livery: 15 };
-const OFFER_EVERY = 3;
+const WINS = { ...DEAL_WINS, main: 8, livery: 15 };
 
 /** Which deals a player takes as they open. */
 interface Plan {
@@ -93,7 +80,7 @@ function play(player: (typeof PLAYERS)[string], plan: Plan, offset: number, repa
     const wins = TIERS.reduce((sum, k) => sum + tierWins(career, k), 0);
 
     // Deals that have opened. A works car's livery hides them all until the main sponsor's can replace it.
-    if (wins >= WINS.supplier && plan.suppliers) suppliers = plan.suppliers.slice(0, wins >= WINS.main ? 2 : 1);
+    if (wins >= WINS.supplier && plan.suppliers) suppliers = plan.suppliers.slice(0, wins >= WINS.second ? 2 : 1);
     // A small deal is kept while it has something left to give this car, then ended to free its place.
     const useful = (s: string) =>
       !suppliers.includes(SMALL[s]!.coveredBy ?? '') && (!!SMALL[s]!.repair || upgradesFor(car).some((u) => SMALL[s]!.parts.includes(u.id) && !levelOf(career, car, u.id)));
@@ -102,7 +89,7 @@ function play(player: (typeof PLAYERS)[string], plan: Plan, offset: number, repa
       const offer = Object.keys(SMALL).find((s) => !small.includes(s) && useful(s));
       if (offer) {
         small.push(offer);
-        nextOffer = n + OFFER_EVERY;
+        nextOffer = n + DEAL_FINISHES;
       }
     }
     const share = !plan.main || wins < WINS.main ? 0 : wins < WINS.livery ? MAIN.colour : MAIN.livery;

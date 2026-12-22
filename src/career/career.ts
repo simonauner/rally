@@ -9,6 +9,7 @@ import { locale, t } from '../i18n';
 import { CARS, type CarParams, type Sponsor } from '../physics/params';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { FULL_STAGES } from '../physics/stage';
+import { covers, partners, type Company, type Expense } from './sponsors';
 import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, NO_STATS } from './levels';
 
 /**
@@ -1250,6 +1251,22 @@ export function logged(career: CareerState, entry: Omit<HistoryEntry, 'at'>, at 
   return { ...career, history: [...(career.history ?? []), { ...entry, at }].slice(-MAX_HISTORY) };
 }
 
+/** What something costs with the driver's sponsor deals, and who gives the discount. */
+export interface Quote {
+  list: number;
+  price: number;
+  by?: Company;
+}
+
+/** The price of `e` for the car. A works car carries no sponsors but its own, so no deal counts in it. */
+export function quote(career: CareerState, car: string, e: Expense, list: number): Quote {
+  const by = isWorks(car) ? undefined : partners(career).find((c) => covers(c, e));
+  return by ? { list, price: Math.round(list * (1 - by.rate)), by } : { list, price: list };
+}
+
+/** The decals of the car's sponsors: the companies the driver has deals with. */
+export const dealDecals = (career: CareerState, car: string) => (isWorks(car) ? [] : partners(career).map((c) => c.sponsor));
+
 export type BuyResult = CareerState | 'poor' | 'maxed' | 'unknown';
 
 /** The index of a fitted part's setting; a level beyond the part's settings (e.g. from a newer client) falls back to the first. */
@@ -1268,7 +1285,7 @@ export function buyUpgrade(career: CareerState, car: string, upgradeId: string):
   const owned = career.garage[car];
   if (!u || !owned) return 'unknown';
   if (levelOf(career, car, upgradeId)) return 'maxed';
-  const price = devUnlock ? 0 : u.price;
+  const price = devUnlock ? 0 : quote(career, car, { part: u }, u.price).price;
   if (career.money < price) return 'poor';
   return logged(
     { ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...owned, upgrades: { ...owned.upgrades, [upgradeId]: 1 } } } },
@@ -1292,16 +1309,24 @@ export const SERVICE = [
 ];
 export const WORKSHOP_RATE: Record<Tier, number> = { 1: 1, 2: 2, 3: 3, 4: 5 };
 
-/** Automatic service at payout. The organiser covers excess costs so a finish always pays. */
+/**
+ * Automatic service at payout. The organiser covers excess costs so a finish always pays. The sponsors' discounts come
+ * after that, on each item's share of what is left to pay, or they would often save nothing.
+ */
 export function serviceBill(career: CareerState, car: string, metres: number, prize: number) {
   const start = career.garage[car]?.metres ?? 0;
   const end = start + Math.round(metres);
-  const items = SERVICE.map(({ name, interval, price }) => {
+  const due = SERVICE.map(({ name, interval, price }, service) => {
     const count = Math.floor(end / interval) - Math.floor(start / interval);
-    return { name, cost: count * price * WORKSHOP_RATE[tierOf(car)] };
+    return { name, service, cost: count * price * WORKSHOP_RATE[tierOf(car)] };
   }).filter(item => item.cost > 0);
-  const cost = Math.min(Math.floor(prize / 2), items.reduce((sum, item) => sum + item.cost, 0));
-  return { end, items, cost };
+  const full = due.reduce((sum, item) => sum + item.cost, 0);
+  const capped = Math.min(Math.floor(prize / 2), full);
+  const saved = due.flatMap(({ service, cost }) => {
+    const { list, price, by } = quote(career, car, { service }, (cost / full) * capped);
+    return by ? [{ name: by.sponsor.name, amount: Math.round(list - price) }] : [];
+  });
+  return { end, items: due.map(({ name, cost }) => ({ name, cost })), cost: capped - saved.reduce((sum, s) => sum + s.amount, 0), saved };
 }
 
 export function settleService(career: CareerState, car: string, bill: ReturnType<typeof serviceBill>) {
@@ -1355,7 +1380,7 @@ export function buyPaint(career: CareerState, car: string, color: number | null)
   if ((owned.paint ?? null) === color) return 'maxed';
   const { paint: _, ...rest } = owned;
   if (!paint) return { ...career, garage: { ...career.garage, [car]: earned ? { ...rest, paint: color! } : rest } };
-  const price = paintPrice(car, paint);
+  const { price } = quote(career, car, { paint: true }, paintPrice(car, paint));
   if (career.money < price) return 'poor';
   // Logged as an upgrade so older clients, which only know the existing kinds, still accept the history.
   return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...rest, paint: color! } } }, { kind: 'upgrade', name: `Lack: ${paint.name}`, car, amount: -price });

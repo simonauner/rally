@@ -1,7 +1,7 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
-import { salePrice, sellCar, serviceBill, settleService, applyUpgrades, buyCar, buyPaint, TIER_PACE, TIER_PRIZE, TIERS, type Tier, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
+import { salePrice, sellCar, dealDecals, quote, serviceBill, settleService, applyUpgrades, buyCar, buyPaint, TIER_PACE, TIER_PRIZE, TIERS, type Tier, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
-import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, closestTier, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, openTiers, tierHint, tierUnlocked, tierWins, unlockHint, withWin, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
+import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, closestTier, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, openTiers, tierHint, tierUnlocked, tierWins, unlockHint, withWin, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairQuotes, partCosts, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
 import { CARS, kvarn240, henryTurbo4x4, kaze18r } from '../src/physics/params';
@@ -14,6 +14,8 @@ import { recordKey } from '../src/account/protocol';
 import { FULL_STAGES } from '../src/physics/stage';
 import { Stage, START_S } from '../src/physics/stage';
 import { stageTargets } from '../src/career/career';
+import { partsGain, declineOffer, DEAL_FINISHES, endDeal, finishCount, finishesLeft, places, signDeal, smallOffer, supplierOffers, winCount, withOffer } from '../src/career/deals';
+import { COMPANIES, partners } from '../src/career/sponsors';
 import { isDriverName, weekEnd, weekOf, type CareerState, type HistoryEntry } from '../src/account/protocol';
 import { ACHIEVEMENTS, addedDamage, catchUp, championshipEvent, drivetrainOf, guideStep, levelPrize, recordChampionship, recordRun, seeded, unlockAll, withCount } from '../src/career/achievements';
 import { carLevel, LEVEL_KM, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, NO_STATS } from '../src/career/levels';
@@ -806,7 +808,7 @@ const CAR = 'Kvarn 240 GL';
 
 // Every part's sponsor and works livery's title sponsor has a logo of its own, not just its name in plain lettering.
 {
-  const names = [...UPGRADES.map((u) => u.sponsor.name), ...CARS.flatMap((m) => m.livery?.().sponsor.name ?? [])];
+  const names = [...UPGRADES.map((u) => u.sponsor.name), ...COMPANIES.map((c) => c.sponsor.name), ...CARS.flatMap((m) => m.livery?.().sponsor.name ?? [])];
   const missing = [...new Set(names)].filter((n) => !hasLogo(n));
   check('sponsor logos', !missing.length, missing.length ? `no logo: ${missing.join(', ')}` : 'every part and title sponsor has one');
 }
@@ -905,6 +907,65 @@ const CAR = 'Kvarn 240 GL';
   const old: CareerState = { money: 0, garage: bought.garage, history: [{ kind: 'stage', name: STAGES[0]!.name, car: CAR, at: 1 } as unknown as HistoryEntry] };
   const won = withWin({ money: 0, garage: bought.garage }, CHAMPIONSHIPS[0]!, 1);
   check('guide: not for a career from before the stats', guideStep(old, false) === null && guideStep(won, false) === null, 'history, wins');
+}
+
+// Sponsor deals: what the wins open, the offers' order, and what the discounts take off.
+{
+  const names = (list: { sponsor: { name: string } }[]) => list.map((c) => c.sponsor.name).join(', ');
+  /** The car with the first `n` championships won, `more` finished besides. */
+  const winner = (n: number, more = 0, car = CAR): CareerState => {
+    let c: CareerState = { ...newCareer(), money: 100_000, garage: { [car]: { upgrades: {} } } };
+    for (const def of CHAMPIONSHIPS.slice(0, n)) c = withWin(withFinish(c, def, 1, 900, car), def, tierOf(car));
+    for (let i = 0; i < more; i++) c = withFinish(c, CHAMPIONSHIPS[0]!, 4, 900, car);
+    return c;
+  };
+  const drive = (c: CareerState, n = DEAL_FINISHES) => Array.from({ length: n }).reduce<CareerState>((x) => withFinish(x, CHAMPIONSHIPS[0]!, 4, 900, CAR), c);
+
+  const none = winner(0, 5);
+  check('deals: none before the first win', withOffer(none) === none && !supplierOffers(none).length && places(none, 'small') === 0, `${finishCount(none)} finishes`);
+  check('deals: a win on two difficulties counts once', winCount(withWin(winner(1), CHAMPIONSHIPS[0]!, 1, 'hard')) === 1, 'one win');
+  const first = withOffer(winner(1));
+  check('deals: the first small sponsor calls at the first win', smallOffer(first)?.sponsor.name === 'Andas Filter' && withOffer(first) === first && isCareerState(first), first.sponsors?.offer ?? '');
+  check('deals: 3 wins open one of three suppliers, 8 the second of five', names(supplierOffers(winner(3))) === 'STOPPA, Kolvex, NORDGREPP' && supplierOffers(winner(8)).length === 5 && places(winner(8), 'supplier') === 2, names(supplierOffers(winner(3))));
+  check('deals: only an offer can be signed', !signDeal(winner(1), 'STOPPA') && !signDeal(first, 'BRUMM') && !signDeal(winner(3), 'VäxelVerket') && !signDeal(first, 'Ingen'), 'refused');
+
+  const filter = signDeal(first, 'Andas Filter')!;
+  check('deals: the next one calls after three finishes', !smallOffer(withOffer(drive(filter, 2))) && smallOffer(withOffer(drive(filter)))?.sponsor.name === 'BRUMM', 'BRUMM');
+  const declined = withOffer(drive(declineOffer(first)));
+  check('deals: declined goes last', smallOffer(declined)?.sponsor.name === 'BRUMM' && names([smallOffer(['BRUMM', 'Skivgården', 'Nattljus', 'Kulörverket', 'Lyktglas'].reduce((c) => withOffer(drive(declineOffer(c))), declined))!]) === 'Andas Filter', 'all others first');
+
+  const free = buyUpgrade({ ...filter, money: 0 }, CAR, 'airfilter');
+  check('deals: a free part', typeof free === 'object' && free.money === 0 && levelOf(free, CAR, 'airfilter') === 1 && buyUpgrade({ ...filter, money: 1999 }, CAR, 'exhaust') === 'poor', 'air filter for nothing, the exhaust in full');
+  const three = signDeal(withOffer({ ...winner(3) }), 'Andas Filter')!;
+  const kolvex = signDeal(three, 'Kolvex')!;
+  check('deals: a supplier replaces the small one in its area', names(partners(kolvex)) === 'Kolvex' && quote(kolvex, CAR, { part: UPGRADES.find((u) => u.id === 'airfilter')! }, 800).price === 480, names(partners(kolvex)));
+  const [af] = COMPANIES.filter((c) => c.sponsor.name === 'Andas Filter');
+  check('deals: what a replaced deal gave is a loss', partsGain(three, kolvex, CAR, af!).saved === -480 && partsGain(three, kolvex, CAR, partners(kolvex)[0]!).saved === partsGain(winner(3), kolvex, CAR, partners(kolvex)[0]!).saved - 800, 'the free air filter costs 480 kr');
+  check('deals: and what it covers makes no offer', !['Andas Filter', 'BRUMM'].includes(smallOffer(withOffer(drive(kolvex)))?.sponsor.name ?? 'BRUMM'), smallOffer(withOffer(drive(kolvex)))?.sponsor.name ?? 'none');
+  check('deals: ended after three finishes', !endDeal(drive(kolvex, 2), 'Kolvex') && finishesLeft(drive(kolvex, 2), 'Kolvex') === 1 && !partners(endDeal(drive(kolvex), 'Kolvex')!).length, 'then free to choose again');
+
+  const stoppa = signDeal(winner(3), 'STOPPA')!;
+  const pads = buyUpgrade(stoppa, CAR, 'pads');
+  check('deals: a part at a discount', typeof pads === 'object' && pads.money === stoppa.money - 400 && pads.history?.at(-1)?.amount === -400, '400 kr of 1 000');
+  // 80 km: two tyre sets (3 600) and brakes (1 200).
+  const bill = serviceBill(stoppa, CAR, 80_000, 20_000);
+  check('deals: service', bill.cost === 4800 - 720 && bill.saved[0]?.name === 'STOPPA' && bill.saved[0].amount === 720, `${bill.cost} kr`);
+  const capped = serviceBill(stoppa, CAR, 80_000, 2400);
+  check('deals: the discount is felt under the service cap too', capped.cost === 1200 - 180, `${capped.cost} kr of 1 200`);
+  const dented: CarDamage = { body: { front: 1, rear: 0, left: 0, right: 0, roof: 0 }, wheels: [0, 0, 0, 0], powerFactor: 1, lamps: [1, 0] };
+  const lamps: CareerState = { ...winner(8), sponsors: { deals: [{ name: 'Lyktglas', since: 0 }, { name: 'Plåtslagarn', since: 0 }], next: 0 } };
+  const q = repairQuotes(lamps, dented, CAR);
+  check('deals: repairs, without touching the damage', q.lamps.price === 300 && q.body.price === 1200 && q.engine.price === 0 && partCosts(dented).lamps === 600, `${q.lamps.price} + ${q.body.price} kr`);
+  const painted = buyPaint({ ...lamps, sponsors: { deals: [{ name: 'Kulörverket', since: 0 }], next: 0 } }, CAR, PAINTS[0]!.color);
+  check('deals: paint', typeof painted === 'object' && lamps.money - painted.money === PAINTS[0]!.price / 2, 'half price');
+
+  const works = 'Hoshi 2.0 4WD Rally';
+  check('deals: none in a works car', serviceBill({ ...stoppa, garage: { [works]: { upgrades: {} } } }, works, 80_000, 1e6).saved.length === 0 && !dealDecals(stoppa, works).length && names(dealDecals(stoppa, CAR).map((sponsor) => ({ sponsor }))) === 'STOPPA', 'full price, no decals');
+  check('deals: no car of its own, no small sponsor', !smallOffer(withOffer({ ...winner(1), garage: { [works]: { upgrades: {} } } })), 'works car only');
+  // A discount above 75 % would pay more for the part with the car than it cost.
+  check('deals: no profit in buying parts to sell', COMPANIES.every((c) => c.rate <= 0.75 || c.tier === 'small'), 'at most 75 %');
+  const bad = (sponsors: unknown) => !isCareerState({ ...winner(1), sponsors });
+  check('deals: broken saves are refused', bad({ deals: 1, next: 0 }) && bad({ deals: [{ name: '<b>', since: 0 }], next: 0 }) && bad({ deals: [], next: -1 }) && bad({ deals: [], next: 0, offer: 5 }) && bad(null) && !bad({ deals: [{ name: 'From a newer client', since: 2 }], next: 4 }), 'names, counts');
 }
 
 if (failures) {
