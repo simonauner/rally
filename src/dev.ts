@@ -7,8 +7,22 @@ const env = (import.meta as { env?: { DEV?: boolean } }).env;
 const search = (globalThis as { location?: { search: string } }).location?.search;
 export const devUnlock = env?.DEV === true && search !== undefined && new URLSearchParams(search).has('unlock');
 
-/** Sponsor deals (career/deals.ts) are only offered on the dev server until they are finished; remove this then. */
-export const sponsorDeals = env?.DEV === true;
+/** `?sponsorer` turns the sponsor deals on in this browser, also in a build, until `?sponsorer=av` turns them off again. */
+function sponsorsChosen(): boolean {
+  if (search === undefined) return false;
+  const asked = new URLSearchParams(search).get('sponsorer');
+  try {
+    const { localStorage } = globalThis as unknown as { localStorage: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } };
+    if (asked === 'av') localStorage.removeItem('rally.sponsors');
+    else if (asked !== null) localStorage.setItem('rally.sponsors', '1');
+    return localStorage.getItem('rally.sponsors') !== null;
+  } catch {
+    return asked !== null && asked !== 'av'; // storage is blocked: on for this page only
+  }
+}
+
+/** Sponsor deals (career/deals.ts) are only offered on the dev server and to those who asked, until they are released; remove this then. */
+export const sponsorDeals = env?.DEV === true || sponsorsChosen();
 
 const PROFILE_KEY = 'devProfile';
 const session = env?.DEV === true ? (globalThis as { sessionStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } }).sessionStorage : undefined;

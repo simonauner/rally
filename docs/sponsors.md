@@ -1,8 +1,9 @@
 # Sponsor deals in the career
 
 Suppliers, small sponsors and the main sponsor's full livery are built but only offered on the dev server (`sponsorDeals`
-in `src/dev.ts`); the main sponsor's decal and colour deals at 8 wins are still a plan. The rates are balanced in a simulated career (`npm run balance`, `tools/sponsorBalance.ts`) and
-still to be playtested.
+in `src/dev.ts`); the main sponsor's decal and colour deals at 8 wins are still a plan. In a build
+`?sponsorer` turns them on in that browser until `?sponsorer=av`, to try them in a real career. The rates are
+balanced in a simulated career (`npm run balance`, `tools/sponsorBalance.ts`) and still to be playtested.
 
 ## The idea
 
