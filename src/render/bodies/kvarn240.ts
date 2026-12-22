@@ -26,7 +26,6 @@ export const kvarn240: BodyShape = {
   tailX: 0.346,
   tailOuterX: 0.8,
   bumperY: [-0.08, -0.085],
-  cabin: { x: 0.66, pillar: -0.44, seat: -0.42, bench: -1.3 },
   modelUnderbody: true, // blender/kvarn240/cast_body.py
   lampWarmth: 0.5, // rectangular halogen lamps from the 70s and 80s
 };

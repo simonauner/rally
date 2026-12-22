@@ -462,7 +462,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       settle(c);
       const on = damage ? jack(c, damage) : [];
       settle(c, on);
-      const nextMesh = new CarMesh(c, m);
+      const nextMesh = new CarMesh(c, m, false);
       const staged = new THREE.Group();
       nextMesh.addTo(staged);
       if (damage) nextMesh.dentFrom(damage.body, damage.lost, damage.hits);

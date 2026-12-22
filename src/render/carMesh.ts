@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, cameraPosition, color, float, frontFacing, fwidth, length, luminance, max, min, mix, modelWorldMatrix, modelWorldMatrixInverse, mx_noise_float, mx_worley_noise_vec2, normalLocal, normalView, normalWorld, positionLocal, positionPrevious, positionViewDirection, positionWorld, reflectVector, select, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalLocal, normalView, normalWorld, positionLocal, positionPrevious, positionViewDirection, positionWorld, reflectVector, select, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
@@ -8,6 +8,7 @@ import { rng } from '../physics/rng';
 import { tierOf } from '../career/career';
 import { bodyDecals, decalTexture, releaseDecals, roofDecals, startNumber } from './decals';
 import type { BodyShape, Range } from './bodies/shape';
+import { buildCabin } from './cabin';
 import { kvarn240 } from './bodies/kvarn240';
 import { kvarn240Turbo } from './bodies/kvarn240Turbo';
 import { henryTurbo4x4 } from './bodies/henryTurbo4x4';
@@ -294,9 +295,6 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
   occlusion?: THREE.Node<'float'>;
   /** How much (0–1) of its colour is what it mirrors: a clear headlamp's silvered reflectors. */
   silver?: THREE.Node<'float'>;
-  /** The light that comes out through clear windows (cabinSeen); without it they are dark. */
-  seen?: THREE.Node<'vec3'>;
-
   constructor(private readonly glass: THREE.Node<'bool'>, private readonly paint: THREE.Node<'bool'>, public coat: THREE.Node<'float'>) {
     super();
     // A panel is a skin with no thickness: without its inside, a gap between two panels shows the road through the far
@@ -312,8 +310,7 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     // strength: without more of that light in its own colour, white looks silver.
     const rain = wetness.sub(slush);
     const coloured = outputNode.rgb.mul(select(this.paint, mix(1, 1.6, rain), 1));
-    const under = this.seen ? coloured.add(select(this.glass, this.seen.mul(this.coat), vec3(0))) : coloured;
-    const outside = this.gloss(under, rain);
+    const outside = this.gloss(coloured, rain);
     if (this.occlusion) bakedShade.assign(1);
     const shaded = super.setupOutput(builder, vec4(mix(color(INSIDE), this.occlusion ? outside.mul(this.occlusion) : outside, float(frontFacing)), outputNode.a)) as THREE.Node<'vec4'>;
     return this.pure ? vec4(mix(shaded.rgb, ungraded(shaded.rgb), this.pure), shaded.a) : shaded;
@@ -325,13 +322,13 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
   private gloss(under: THREE.Node<'vec3'>, rain: THREE.Node<'float'>): THREE.Node<'vec3'> {
     // A clear coat shows far more of what is round the car than bare lacquer would, also looking straight at it.
     const lacquer = mix(schlick(0.2), schlick(0.26), rain).mul(mix(0.85, 1, rain)).mul(this.coat.add(rain).div(rain.add(1)));
-    const coated = select(this.glass, schlick(this.seen ? 0.14 : 0.3), select(this.paint, lacquer, 0));
+    const coated = select(this.glass, schlick(this.transparent ? 0.14 : 0.3), select(this.paint, lacquer, 0));
     const amount = this.silver ? max(coated, this.silver) : coated;
     const toSun = reflectVector.dot(sunDirection).max(0);
     // A small hard glint and a wider soft one, as a clear coat over a rougher paint gives.
     const glare = sunColor.mul(sunStrength).mul(toSun.pow(900).mul(6).add(toSun.pow(60).mul(0.35)));
     // Glass mirrors sharply; a rally car's lacquer, scratched and dusty, a little out of focus.
-    const round = mirroredRoundCar(reflectVector, select(this.glass, this.seen ? 1 : 0, 2.5));
+    const round = mirroredRoundCar(reflectVector, select(this.glass, this.transparent ? 1 : 0, 2.5));
     // In a reflector the light has bounced about between silvered walls, which evens the sky's blue out to grey.
     const seen = this.silver ? mix(round, vec3(luminance(round)), select(this.silver.greaterThan(0), 0.6, 0)) : round;
     const mirrored = seen.add(glare).mul(amount);
@@ -339,54 +336,22 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
   }
 }
 
-/**
- * The light that comes out through a window at `p` (car coordinates): the line of sight is followed through the cabin,
- * a box between the belt line and the roof, to the seats, the inside of a door or the roof, or out through a window
- * on the other side, where what stands there shows through two tinted panes.
- */
-function cabinSeen(p: THREE.Node<'vec3'>, b: BodyShape, cabin: NonNullable<BodyShape['cabin']>): THREE.Node<'vec3'> {
-  const way = p.sub(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz).normalize();
-  // Never quite along an axis: the line is divided by it.
-  const d = way.add(1e-5);
-  /** How far along the line it leaves a box with the middle `c` and half its size `h` (m). */
-  const leaves = (c: [number, number, number], h: [number, number, number]) => {
-    const far = max(vec3(...c).sub(vec3(...h)).sub(p).div(d), vec3(...c).add(vec3(...h)).sub(p).div(d));
-    return min(far.x, min(far.y, far.z));
-  };
-  /** Whether the line goes through a cushion with the middle `c`, half its size `h` and corners rounded by `r` (m) seen from the front: 0 to 1, soft at its rim. */
-  const meets = (c: [number, number, number], h: [number, number, number], r: number) => {
-    const [near, far] = [c[2] - h[2], c[2] + h[2]].map((z) => float(z).sub(p.z).div(d.z)) as [THREE.Node<'float'>, THREE.Node<'float'>];
-    // At its front, at its back and where the line comes nearest its middle between them.
-    return [near, far, float(c[0]).sub(p.x).div(d.x).clamp(min(near, far), max(near, far))]
-      .map((at) => {
-        const off = p.xy.add(d.xy.mul(at)).sub(vec2(c[0], c[1])).abs().sub(vec2(h[0] - r, h[1] - r)).max(0);
-        return smoothstep(r, r - 0.015, off.length()).mul(step(0, at));
-      })
-      .reduce((most, one) => max(most, one));
-  };
-  const [front, back] = [(b.screen[0] + b.screen[1]) / 2, (b.backlight[0] + b.backlight[1]) / 2];
-  const out = p.add(d.mul(leaves([0, (b.belt + b.roof) / 2 - 0.3, (front + back) / 2], [cabin.x, (b.roof - b.belt) / 2 + 0.3, (front - back) / 2]).max(0)));
-  // Out through the glass: over the belt line, under the roof's edge, and at the side clear of the posts.
-  const aside = smoothstep(cabin.x - 0.02, cabin.x - 0.01, abs(out.x));
-  const post = smoothstep(0.035, 0.05, abs(out.z.sub(cabin.pillar))).mul(smoothstep(front - 0.1, front - 0.14, out.z)).mul(smoothstep(back + 0.1, back + 0.14, out.z));
-  const corner = smoothstep(cabin.x - 0.06, cabin.x - 0.09, abs(out.x));
-  const open = smoothstep(b.belt + 0.01, b.belt + 0.03, out.y).mul(smoothstep(b.roof - 0.05, b.roof - 0.07, out.y)).mul(mix(corner, post, aside));
-  const bench = meets([0, b.belt - 0.22, cabin.bench], [0.62, 0.25, 0.08], 0.08);
-  // A broad back with square shoulders and a low, wide headrest on its post: round ones look like a pair of ears.
-  const seats = [-1, 1].flatMap((at) => [
-    meets([at * 0.34, b.belt - 0.24, cabin.seat], [0.24, 0.3, 0.07], 0.09),
-    meets([at * 0.34, b.belt + 0.07, cabin.seat - 0.02], [0.05, 0.05, 0.02], 0.02),
-    meets([at * 0.34, b.belt + 0.14, cabin.seat - 0.02], [0.125, 0.055, 0.04], 0.035),
-  ]).reduce((most, one) => max(most, one));
-  const seat = max(bench, seats);
-  // Not straight up, where the treeline's direction would be a vector of no length, which WebGPU refuses.
-  const sky = mirroredRoundCar(vec3(0.1, 0.99, 0), float(5));
-  // The cloth of the seats is a little lighter than the doors' insides and the floor, all lit from the windows, and the
-  // bench under the rear window the lightest. Whichever stands nearer hides the other.
-  const cloth = select(d.z.greaterThan(0), mix(mix(0.05, 0.08, seats), 0.12, bench), mix(mix(0.05, 0.12, bench), 0.08, seats));
-  const inside = sky.mul(cloth);
-  const beyond = mirroredRoundCar(modelWorldMatrix.mul(vec4(way, 0)).xyz.normalize(), float(1)).mul(vec3(0.5, 0.56, 0.53));
-  return mix(inside, beyond, open.mul(seat.oneMinus()));
+/** Draw the windows after the opaque body, sharing its vertex data so dents and cracks still line up. */
+function separateWindows(panel: THREE.Mesh, glass: number, material: THREE.Material) {
+  const g = panel.geometry;
+  const mat = g.getAttribute('mat');
+  const indices = g.getIndex()!;
+  const body: number[] = [], panes: number[] = [];
+  for (let i = 0; i < indices.count; i += 3) {
+    const a = indices.getX(i);
+    (mat.getX(a) === glass ? panes : body).push(a, indices.getX(i + 1), indices.getX(i + 2));
+  }
+  if (!panes.length) return;
+  g.setIndex(body);
+  const windows = new THREE.BufferGeometry();
+  for (const key of Object.keys(g.attributes)) windows.setAttribute(key, g.getAttribute(key));
+  windows.setIndex(panes);
+  panel.add(new THREE.Mesh(windows, material));
 }
 
 /** How far out in a lamp's glass a point is: 0 in the middle and 1 at its edges, between an ellipse and the box round it. */
@@ -739,7 +704,13 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
   panelMaterial.colorNode = cracked(panelDirt, p, cracks);
   // Even the thin film takes most of the gloss.
   panelMaterial.coat = panelMaterial.coat.mul(thick.oneMinus().max(0));
-  if (b.cabin) panelMaterial.seen = cabinSeen(p, b, b.cabin);
+  const windows = modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), painted);
+  windows.colorNode = panelMaterial.colorNode;
+  windows.coat = panelMaterial.coat;
+  windows.transparent = true;
+  windows.alphaTest = 0; // modelMaterial normally cuts out lamp lenses below 50% opacity.
+  windows.depthWrite = false;
+  windows.opacityNode = mix(0.96, 0.68, windows.coat);
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
   // shell (a model without a floor or panel insides).
   panelMaterial.shadowSide = THREE.DoubleSide;
@@ -775,6 +746,7 @@ function buildModel(data: ModelData, b: BodyShape, wheelZ: Range, paint: THREE.C
       labelPanes(g, data.materials.indexOf('glass'));
       const panel = new DeformablePart(g, panelMaterial, PANEL_SIDE);
       if (name !== 'body') panel.mesh.add(shutLines(g, paint, data.materials.indexOf('black')));
+      separateWindows(panel.mesh, data.materials.indexOf('glass'), windows);
       panels.push(panel);
       continue;
     }
@@ -1263,7 +1235,7 @@ export class CarMesh {
   /** The parts the model's reversing lamps are in ('taillight' or 'reverse', without the side); absent when it has none. */
   private reverseIn?: string;
   readonly wheels: THREE.Group[] = [];
-  /** Where the driver view's camera sits (car coordinates): half way up the windscreen, and just ahead of it as the glass is opaque. */
+  /** Where the driver view's camera sits (car coordinates): half way up the windscreen, and just ahead of it. */
   readonly eye: THREE.Vector3;
   private parts: DeformablePart[];
   private hits: Record<keyof DamageState, Hit[]>;
@@ -1301,6 +1273,7 @@ export class CarMesh {
   constructor(
     private car: Car,
     model: CarModel,
+    crew = true,
   ) {
     const c = new THREE.Color(model.paint);
     const b = BODIES[model.body];
@@ -1313,13 +1286,15 @@ export class CarMesh {
     const data = MODELS[model.body];
     if (!data) throw new Error(`Car model ${model.body} is not fetched (loadCarModel)`);
     const decals = (this.decals = decalTexture(b, wheelZ, c, startNumber(car.params.name), model.sponsors?.() ?? [], model.livery?.()));
-    const built = buildModel(data, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tierOf(car.params.name) >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims));
+    const tier = tierOf(car.params.name);
+    const built = buildModel(data, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims));
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
     this.parts.forEach((p) => this.group.add(p.mesh));
     this.detailGroup = built.details;
     this.group.add(this.detailGroup);
+    this.group.add(buildCabin(b, crew, tier, car.params.fitted));
     this.details = built.bending.map((part) => {
       const mesh = part.mesh;
       let socket: THREE.Mesh | undefined;
