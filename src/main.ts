@@ -908,9 +908,9 @@ async function main() {
       camera.lookAt(tmpV.set(Math.sin(lookYaw) * 12, 0.5, Math.cos(lookYaw) * 12).applyQuaternion(car.quat).add(car.pos));
       camera.fov = 70;
     } else if (mode === 'förarvy') {
-      camera.position.copy(tmpV.set(0, 0.62, 0.35).applyQuaternion(car.quat).add(car.pos));
+      camera.position.copy(tmpV.copy(carMesh.eye).applyQuaternion(car.quat).add(car.pos));
       camera.up.set(0, 1, 0);
-      camera.lookAt(tmpV.set(Math.sin(lookYaw) * 12, 0.55, Math.cos(lookYaw) * 12).applyQuaternion(car.quat).add(car.pos));
+      camera.lookAt(tmpV.set(Math.sin(lookYaw) * 12, carMesh.eye.y - 0.07, Math.cos(lookYaw) * 12).applyQuaternion(car.quat).add(car.pos));
       camera.fov = 75;
     } else if (mode === 'sidovy (skador)') {
       camera.position.copy(tmpV.set(5.0, 1.5, 0.8).applyQuaternion(car.quat).add(car.pos));

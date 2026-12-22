@@ -1262,6 +1262,8 @@ export class CarMesh {
   /** The parts the model's reversing lamps are in ('taillight' or 'reverse', without the side); absent when it has none. */
   private reverseIn?: string;
   readonly wheels: THREE.Group[] = [];
+  /** Where the driver view's camera sits (car coordinates): half way up the windscreen, and just ahead of it as the glass is opaque. */
+  readonly eye: THREE.Vector3;
   private parts: DeformablePart[];
   private hits: Record<keyof DamageState, Hit[]>;
   private qSteer = new THREE.Quaternion();
@@ -1302,6 +1304,8 @@ export class CarMesh {
     const c = new THREE.Color(model.paint);
     const b = BODIES[model.body];
     this.lampWarmth = b.lampWarmth ?? 0;
+    // The glass bulges up to 0.1 m ahead of the straight line between its base and top.
+    this.eye = new THREE.Vector3(0, (b.belt + b.roof) / 2, (b.screen[0] + b.screen[1]) / 2 + 0.2);
     this.hits = zoneHits(b);
     const wheels = car.params.wheels;
     const wheelZ: Range = [wheels.find((w) => w.front)!.mount[2], wheels.find((w) => !w.front)!.mount[2]];
