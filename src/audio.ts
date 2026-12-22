@@ -367,8 +367,12 @@ const ARASHI_ORDERS = [0, 0.018, 0.27, 0.056, 1, 0.042, 0.079, 0.033, 0.092, 0.0
  */
 const VOLPE_ORDERS = [0, 0.208, 0.311, 0.267, 1, 0.21, 0.264, 0.172, 0.197, 0.006, 0.072, 0.006, 0.035];
 
-/** The Bayern's harmonics (order k/2), see its entry in ENGINE_SOUND. */
-const BAYERN_ORDERS = [0, 0.211, 0.295, 0.266, 1, 0.414, 0.195, 0.433, 0.375, 0.006, 0.187, 0.006, 0.137];
+/**
+ * The Bayern's harmonics (order k/2), stock and with every exhaust part fitted, see its entry in ENGINE_SOUND. The
+ * signs are the same in both, or orders would cancel with only some of the parts.
+ */
+const BAYERN_ORDERS = [0, 0.154, 0.309, 0.159, 1, -0.112, 0.19, -0.129, 0.355, 0.056, 0.087, 0.039, -0.287, -0.048, -0.015, -0.037, 0.112, -0.033, 0.013, -0.049, -0.053, -0.05, 0.027, -0.03, 0.056];
+const BAYERN_FREE = [0, 0.185, 0.304, 0.217, 1, -0.006, 0.338, 0, 0.426, 0.131, 0.135, 0.061, -0.265, -0.088, 0, -0.081, 0.077, -0.087, 0.014, -0.096, -0.116, -0.079, 0.035, -0.043, 0.073];
 
 /**
  * The Nami's harmonics (order k/2). A dyno pull of the original, 2,000 to 6,800 rpm, has the firing frequency's
@@ -484,12 +488,21 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
     // peak, so the wild cam's level is up, or the parts would make it quieter than the stock car's.
     free: { loud: 1, harmonic: (k) => KAZE_FREE_MILD[k] ?? 0, wild: { harmonic: (k) => KAZE_FREE_WILD[k] ?? 0, level: 1.5 }, filter: [1800, 20, 15], rasp: [0.15, 0.2, 0.25], intake: [0.12, 0.25, 0] },
   },
-  // The Henry 1800's rasp and intake howl, unblown and revving past 7,000, with a note of its own: three dyno pulls
-  // of the original, 3,000 to 7,500 rpm, have half orders 2.5 and 3.5 at -10 and -9 dB of the firing frequency, a
-  // hard warble the Henry hardly has (-45), its second and third harmonics at -10 and -16 and orders 3 and 5 at -23
-  // and -16. These values come out so at full throttle, but for orders 0.5 to 1.5, at -39 to -24 dB in the
-  // recordings, raised by ear to -15 to -12 dB for rumble.
-  'Bayern 3 Sport': { ...HENRY_1800, harmonic: (k) => BAYERN_ORDERS[k] ?? HENRY_1800.harmonic(k), pulses: { share: 0.6, level: 0.2, scatter: 1.2 } },
+  // The Henry 1800's rasp and intake howl, unblown and revving past 7,000, with a note of its own. A recording of a stock
+  // original, with the camera beside the road and on the boot lid, has its second to fourth harmonics at -3 to -14 dB of
+  // the firing frequency and half orders 2.5 and 3.5 at -30 to -23; three dyno pulls have those two at -10, a hard warble.
+  // The half orders come out between the two at full throttle, at -17 and -16 dB, and the harmonics at -9, -12 and -13.
+  // Orders 0.5 to 1.5, at -49 to -20 dB in the recordings, are raised by ear to -15 to -12 dB for rumble.
+  'Bayern 3 Sport': {
+    ...HENRY_1800,
+    harmonic: (k) => BAYERN_ORDERS[k] ?? HENRY_1800.harmonic(k),
+    // 2 dB under the Henry's, as this wave carries more power for its peak.
+    gain: [0.064, 0.144, 0.24],
+    pulses: { share: 0.6, level: 0.2, scatter: 1.2 },
+    // A rally car on tarmac, recorded inside to 8,800 rpm: order 3 at -13 dB instead of the warble, and at 2 to 6 kHz some
+    // 7 dB less hiss than the stock car's rasp gave. The harmonics are a little stronger here, as the cabin damps them.
+    free: { loud: 1, harmonic: (k) => BAYERN_FREE[k] ?? HENRY_1800.harmonic(k), filter: HENRY_1800.filter, rasp: [0.12, 0.05, 0.45], gain: HENRY_1800.gain },
+  },
   // The turbos, tuned by ear on sound.html.
   // shortcut: the road-going Henry sounds like its Group A version; give it a muffled turbo once tuned by ear.
   'Henry Mesa 2.0 Turbo 4x4': HENRY_TURBO,
