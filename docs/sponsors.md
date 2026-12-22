@@ -134,6 +134,13 @@ the same main sponsor. The driver's own paint and rims stay saved under the spon
 - The choice of livery on a works car is `sponsorLivery` in the garage. `livery` is taken: `migrateCareer` refunds it.
 - `ownedModels` gives every view of an owned car its paint, rims, decals and livery, so deals go in there.
 
+## Releasing
+
+In one change: make `sponsorDeals` always true and remove it with what only runs without it (`sponsorsOf`), give the
+item in `src/news.ts` that day's date, and update README and this file. Checked before it (22 December 2026): deals reach
+another device through the sync server and survive a change made there by a version from before them; a career with wins
+gets one notice for all its offers, which says where the parts' decals went. Someone without a win only reads that in the news.
+
 ## Order of work
 
 1. **Balance.** Done: see below. The script's repair costs and placings are guesses; check them against real careers.
