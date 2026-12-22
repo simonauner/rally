@@ -393,7 +393,9 @@
       /* A garage page about a car (carView, menu.ts): its choices stand in a column on the right, where the car's details were,
          so the car, posed as in the picker (carSelect.ts), stays where it was. The key hint keeps the bottom left. */
       #menu.carview .panel > :is(.items, .hero-info) { align-self: flex-end; width: min(460px, calc(36 * var(--uvw))); max-width: none; box-sizing: border-box; }
-      #menu.carview .panel > .items { order: 1; flex-direction: column; align-items: stretch; gap: 6px; margin-top: 18px; padding: 0 12px 4px; margin-right: -12px; width: calc(min(460px, calc(36 * var(--uvw))) + 24px); overflow: hidden auto; mask-image: none; }
+      #menu.carview .panel > .items { order: 1; flex-direction: column; align-items: stretch; gap: 6px; margin-top: 18px; padding: 0 12px 4px; margin-right: -22px; width: calc(min(460px, calc(36 * var(--uvw))) + 34px); overflow: hidden auto; scrollbar-width: auto; scrollbar-gutter: stable; mask-image: none; }
+      /* The scrollbar shows that there is more; its 10 px gutter lies outside the choices, so they stand the same with and without it. */
+      #menu.side.hero.carview .panel > .items::-webkit-scrollbar { display: block; }
       #menu.carview .panel > .hero-info { order: 2; }
       /* In a car view each choice says what it is about inside its own button. */
       #menu.carview .panel > .items > button.tab { flex-wrap: wrap; }
@@ -410,7 +412,7 @@
       #menu.still.carview .panel:has(> .body) > .items > button { animation: none; }
       /* With a card on the left (the stage's, before the start) the choices stand on their own at the right. */
       #menu.carview .panel > .body { anchor-name: --stage-body; }
-      #menu.carview .panel:has(> .body) > .items { anchor-name: --stage-items; position: fixed; right: max(24px, calc(5 * var(--uvw))); top: anchor(--stage-body top, 130px); margin: 0; max-height: calc(100 * var(--udvh) - 220px); }
+      #menu.carview .panel:has(> .body) > .items { anchor-name: --stage-items; position: fixed; right: max(24px, calc(5 * var(--uvw))); top: anchor(--stage-body top, 130px); margin: 0 -10px 0 0; max-height: calc(100 * var(--udvh) - 220px); }
       #menu.carview .panel:has(> .body) > .hero-info { position: fixed; right: max(24px, calc(5 * var(--uvw))); top: calc(anchor(--stage-items bottom) + 16px); margin: 0; }
       /* A side panel (the leaderboard) goes under the choices. */
       #menu.carview .panel > .aside { position: fixed; right: max(24px, calc(5 * var(--uvw))); top: calc(anchor(--stage-items bottom) + 16px); margin: 0; width: min(460px, calc(36 * var(--uvw))); max-height: calc(100 * var(--udvh) - 360px); overflow: auto; box-sizing: border-box; padding: 14px 18px; background: #000b; backdrop-filter: blur(8px); }
