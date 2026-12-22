@@ -8,7 +8,7 @@ import { devUnlock } from '../dev';
 import type { CareerState } from '../account/protocol';
 import { t } from '../i18n';
 import type { DamageState } from '../physics/car';
-import { CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
+import { WORKSHOP_RATE, CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
@@ -181,13 +181,16 @@ const winsBefore = (career: CareerState, def: ChampionshipDef, tier: Tier) =>
   listOf(def).slice(0, listOf(def).indexOf(def)).filter((c) => hasWon(career, c, tier)).length;
 
 /** The different championships to win in a class to unlock the next class. */
-export const TIER_WINS = 3;
+export const TIER_WINS = 5;
 
 /** The different championships won in the class. */
 export const tierWins = (career: CareerState, tier: Tier) => CHAMPIONSHIPS.filter((c) => hasWon(career, c, tier)).length;
 
 /** Class 1 is open from the start; each next class when TIER_WINS championships are won in the class below. */
-export const tierUnlocked = (career: CareerState, tier: Tier): boolean => devUnlock || tier === 1 || tierWins(career, (tier - 1) as Tier) >= TIER_WINS;
+export const tierUnlocked = (career: CareerState, tier: Tier): boolean =>
+  devUnlock || tier === 1 || tierWins(career, (tier - 1) as Tier) >= TIER_WINS ||
+  // Keep higher-class cars from the former three-win progression playable.
+  Object.keys(career.garage).some(car => tierOf(car) >= tier);
 
 /**
  * Whether the championship can be driven in the class: the class must be unlocked, and in it, the first three of a
@@ -210,7 +213,7 @@ export const closestTier = (career: CareerState, def: ChampionshipDef) =>
 /** The dealer sells a car once its class is unlocked; the price is the only other bar. */
 export const carUnlocked = (career: CareerState, car: string) => tierUnlocked(career, tierOf(car));
 
-/** What unlocks the class, for the menus: "Vinn 3 mästerskap i klass 1 (2/3)". */
+/** What unlocks the class, for the menus: "Vinn 5 mästerskap i klass 1 (2/5)". */
 export const tierHint = (career: CareerState, tier: Tier) =>
   tier === 1
     ? t('Öppen från start', 'Open from the start')
@@ -304,13 +307,13 @@ export const difficultyOf = (p: ChampionshipProgress) =>
 
 /** Prize money per kilometre and position: considerably more than for single stages. */
 const CHAMPIONSHIP_MEDALS = [
-  { name: 'guld', prize: 1500 },
-  { name: 'silver', prize: 1000 },
-  { name: 'brons', prize: 625 },
+  { name: 'guld', prize: 1000 },
+  { name: 'silver', prize: 700 },
+  { name: 'brons', prize: 450 },
 ] as const;
-const CHAMPIONSHIP_FINISH_PRIZE = 1000;
+const FINISH_PER_KM = 80;
 /** Medal money for a championship already won on the difficulty: the first win on each difficulty pays in full, so repeating it is no shortcut to money. */
-export const REPEAT_PRIZE = 0.4;
+export const REPEAT_PRIZE = 0.3;
 
 /** The championship's stages combined (km), from the precomputed lengths. */
 export const championshipKm = (def: ChampionshipDef) => def.legs.reduce((sum, leg) => sum + (STAGE_LENGTHS[leg] ?? 0), 0) / 1000;
@@ -337,7 +340,7 @@ export const championshipById = (id: string) => CHAMPIONSHIPS.find((c) => c.id =
 /** The prize money by championship position (1 = win); `won` if already won on this difficulty. */
 export function championshipPrize(def: ChampionshipDef, tier: Tier, place: number, difficulty: Difficulty, won = false): { medal: string | null; prize: number } {
   const medal = championshipMedals(def, tier, difficulty, won)[place - 1];
-  return medal ? { medal: medal.name, prize: medal.prize } : { medal: null, prize: CHAMPIONSHIP_FINISH_PRIZE * TIER_PRIZE[tier] };
+  return medal ? { medal: medal.name, prize: medal.prize } : { medal: null, prize: Math.max(1000, Math.round(prizeKm(def) * FINISH_PER_KM / 100) * 100) * TIER_PRIZE[tier] };
 }
 
 /** How often rain, snowfall, thaw or fog on one stage hangs on to the next, if that stage's season allows it. */
@@ -411,8 +414,8 @@ export function aheadOnRoad(p: ChampionshipProgress): { name: string; time: numb
 export type RepairPart = 'body' | 'wheels' | 'engine' | 'lamps';
 
 /** What it costs to repair each part: body, wheels, engine and headlights. Rounded to 50 kr. */
-export function partCosts(d: CarDamage): Record<RepairPart, number> {
-  const round = (kr: number) => Math.round(kr / 50) * 50;
+export function partCosts(d: CarDamage, tier: Tier = 1): Record<RepairPart, number> {
+  const round = (kr: number) => Math.round(kr / 50) * 50 * WORKSHOP_RATE[tier];
   return {
     body: round((d.body.front + d.body.rear + d.body.left + d.body.right + d.body.roof) * 1500),
     wheels: round(d.wheels.reduce((a, b) => a + b, 0) * 800),
@@ -422,8 +425,8 @@ export function partCosts(d: CarDamage): Record<RepairPart, number> {
 }
 
 /** What it costs to repair everything. */
-export function repairCost(d: CarDamage): number {
-  const c = partCosts(d);
+export function repairCost(d: CarDamage, tier: Tier = 1): number {
+  const c = partCosts(d, tier);
   return c.body + c.wheels + c.engine + c.lamps;
 }
 

@@ -21,6 +21,12 @@ import {
   applyUpgrades,
   sponsorsOf,
   buyCar,
+  salePrice,
+  sellCar,
+  SERVICE,
+  WORKSHOP_RATE,
+  serviceBill,
+  settleService,
   buyPaint,
   fitRims,
   isWorks,
@@ -684,7 +690,7 @@ function describe(e: HistoryEntry): [string, string] {
       ),
     ];
   if (e.kind === "upgrade") return [tn(e.name), parts(e.car, money)];
-  return [`${t("Köpte", "Bought")} ${e.name}`, money];
+  return [`${e.amount > 0 ? t("Sålde", "Sold") : t("Köpte", "Bought")} ${e.name}`, money];
 }
 
 /** A gold trophy per difficulty the championship is won on in the class, with 1–3 stars for easy, medium and hard (not medal colours, which read as places). `all` shows the missing ones dimmed. */
@@ -712,6 +718,7 @@ function resultsSection(career: CareerState, def: ChampionshipDef, tier: Tier) {
 function championshipPrizesHtml(career: CareerState, def: ChampionshipDef, tier: Tier) {
   const won = hasWon(career, def, tier, settings.difficulty);
   const prizes = championshipMedals(def, tier, settings.difficulty, won).map((m, i): [string, string, number] => [trophy(i + 1), ordinal(i + 1), m.prize]);
+  prizes.push([FLAG, t("Målgång", "Finish"), championshipPrize(def, tier, 4, settings.difficulty, won).prize]);
   const card = prizeCard(prizes, -1, "", won ? `<div class="note-line">${t(`Redan vunnet: ${REPEAT_PRIZE * 100} %`, `Already won: ${REPEAT_PRIZE * 100}%`)}</div>` : "");
   return `<div class="section"><h2>${t("Prispengar", "Prize money")} <span class="chip">${t("Klass", "Class")} ${tier} · ${DIFFICULTY_LABEL[settings.difficulty]}</span></h2><div class="prize-cards">${card}</div></div>`;
 }
@@ -877,7 +884,7 @@ async function garage(pick: Pick, show?: string) {
     initial: cars.find((m) => nameOf(m) === show),
     compare: cars,
     subtitle: () => cash(formatMoney(loadCareer().career.money)),
-    action: { label: t("Uppgradera", "Upgrade"), run: (m, preview) => upgrades(m, preview) },
+    action: { label: t("Verkstad", "Workshop"), run: (m, preview) => upgrades(m, preview) },
     stock: (m) => CARS.find((c) => nameOf(c) === nameOf(m))!,
     detail: (m) => {
       const car = nameOf(m);
@@ -920,6 +927,8 @@ async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
     const career = loadCareer().career;
     const groups = [...new Set(upgradesFor(car).map((u) => u.group))];
     const works = isWorks(car);
+    const offer = salePrice(career, car);
+    const metres = career.garage[car]?.metres ?? 0;
     const group = await showMenu<string>({
       title: car,
       subtitle: cash(formatMoney(career.money)),
@@ -951,12 +960,46 @@ async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
           detail: tn(LEVEL_RIMS.find((r) => r.color === career.garage[car]?.rims)?.name ?? t("fabriksfälgar", "factory rims")),
           value: "rims",
         },
+        { label: t("Service", "Service"), detail: `${decimal(metres / 1000)} km`, value: "service" },
+        ...(offer ? [{ label: t("Sälj bil", "Sell car"), detail: formatMoney(offer), value: "sell" }] : []),
         backItem(""),
       ],
       cancel: "",
     });
     if (!group) return;
-    if (group === "paint") await paints(model, preview);
+    if (group === "service") {
+      const rows = SERVICE.map(({ name, interval, price }) =>
+        `<tr><th>${name}</th><td>${decimal((interval - metres % interval) / 1000)} km</td><td>${formatMoney(price * WORKSHOP_RATE[tierOf(car)])}</td></tr>`).join("");
+      await showMenu({
+        title: t("Nästa service", "Next service"),
+        subtitle: car,
+        body: `<table class="specs">${rows}</table><div class="note-line">${t("Tabellen visar återstående körsträcka och pris. Service dras automatiskt efter avslutad tävling, högst halva prissumman. Krockskador lagas separat.", "Distance remaining and cost per service. Automatic service costs at most half the prize after each completed event. Crash repairs are separate.")}</div>`,
+        items: [backItem("")], cancel: "",
+      });
+    } else if (group === "sell") {
+      const active = loadChampionship()?.car;
+      const allowed = sellCar(career, car, active) !== null;
+      const yes = await showMenu<boolean>({
+        title: t("Sälj bil", "Sell car"),
+        subtitle: car,
+        body: allowed
+          ? t(`Du får ${formatMoney(offer)} för bilen med monterade delar. Du behåller bilens nivå och statistik. Saldo efter försäljning ${formatMoney(career.money + offer)}.`,
+              `You receive ${formatMoney(offer)} including fitted parts. Level and stats stay. Balance after sale ${formatMoney(career.money + offer)}.`)
+          : active === car ? t("Bilen används i ett mästerskap.", "This car is in a championship.")
+            : t("Efter försäljning av sista bilen behöver du ha minst 40 000 kr.", "Selling your last car must leave you at least SEK 40,000."),
+        items: [backItem(false), ...(allowed ? [{ label: t("Bekräfta försäljning", "Confirm sale"), value: true }] : [])],
+        cancel: false,
+      });
+      if (yes) {
+        const now = loadCareer().career;
+        const sold = sellCar(now, car, loadChampionship()?.car);
+        if (sold && salePrice(now, car) === offer) {
+          commit(sold);
+          coins();
+          return true;
+        }
+      }
+    } else if (group === "paint") await paints(model, preview);
     else if (group === "rims") await rims(model, preview);
     else await parts(model, group, preview);
   }
@@ -1260,6 +1303,11 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
   }
 }
 
+function serviceLine(bill: ReturnType<typeof serviceBill>) {
+  if (!bill.cost || devUnlock) return "";
+  return `<div class="note-line">Service −${formatMoney(bill.cost)} · ${bill.items.map(i => i.name).join(", ")} · ${t("högst halva prissumman", "up to half the prize")}</div>`;
+}
+
 /** Pays out prize money for a single run, adds it to the car's experience and returns a line for the finish screen. */
 export function awardPrize(
   stageName: string,
@@ -1273,9 +1321,10 @@ export function awardPrize(
     { ...career, money: career.money + prize },
     { kind: "stage", name: stageName, car, time, medal, amount: prize },
   );
-  const { career: next, awards } = afterRun(paid, { mode: "single", stage: stageName, car, time, before: null, after: damage });
+  const bill = serviceBill(career, car, STAGE_LENGTHS[stageName] ?? 0, prize);
+  const { career: next, awards } = afterRun(settleService(paid, car, bill), { mode: "single", stage: stageName, car, time, before: null, after: damage });
   commitAwards(next, awards);
-  return `${prizeLine(prize, medal ? tn(medal) : undefined)}<div class="note-line">${t("Bilen lagas gratis efter enstaka lopp.", "The car is repaired for free after a single stage.")}</div>`;
+  return `${prizeLine(prize, medal ? tn(medal) : undefined)}${serviceLine(bill)}<div class="note-line">${t("Bilen lagas gratis efter enstaka lopp.", "The car is repaired for free after a single stage.")}</div>`;
 }
 
 /** The prize money on a finish screen: a label over the amount large in yellow, and the medal as a chip. */
@@ -1519,9 +1568,9 @@ const PART_NAMES: Record<RepairPart, string> = {
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 
 /** The car's damage at service as a tile per part, the ones that cost to repair marked red, the body's damaged sides under its worst. */
-function damageHtml(d: CarDamage) {
+function damageHtml(d: CarDamage, tier: Tier) {
   const b = d.body;
-  const hurt = partCosts(d);
+  const hurt = partCosts(d, tier);
   const sides = ([["front", t("fram", "front")], ["rear", t("bak", "rear")], ["left", t("vänster", "left")], ["right", t("höger", "right")], ["roof", t("tak", "roof")]] as const)
     .filter(([k]) => b[k] > 0)
     .map(([k, name]) => `${name} ${pct(b[k])}`);
@@ -1715,7 +1764,8 @@ export async function championshipLegDone(
       },
     );
     const event = championshipEvent(career, def, p.car, place, difficultyOf(p), times, !scuffed, p.repairs ?? 0);
-    const earned = afterRun(finished, run, event);
+    const bill = serviceBill(career, p.car, championshipKm(def) * 1000, prize);
+    const earned = afterRun(settleService(finished, p.car, bill), run, event);
     commitAwards(earned.career, earned.awards);
     saveChampionship(null);
     await showMenu({
@@ -1735,8 +1785,8 @@ export async function championshipLegDone(
       subtitle: t("Slutresultat", "Final result"),
       side: true,
       hero: true,
-      aside: finalFactsHtml(def, p, times, total, prize, career.history ?? [], finishedCount(career, def, tier), finishedCount(won, def, tier)),
-      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div>${prizeLine(prize)}<div class="note-line">${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
+      aside: finalFactsHtml(def, p, times, total, prize - bill.cost, career.history ?? [], finishedCount(career, def, tier), finishedCount(won, def, tier)),
+      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div>${prizeLine(prize)}${serviceLine(bill)}<div class="note-line">${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
       items: [{ label: t("Avsluta mästerskapet", "Finish the championship"), value: 0 }],
     });
     document.body.classList.remove("final-results");
@@ -1823,7 +1873,7 @@ async function beforeLeg(
     return s;
   }
   for (;;) {
-    const cost = repairCost(damage);
+    const cost = repairCost(damage, tierOf(car));
     if (!atService) {
       const page = { title: nextStage ? stageTitle(nextStage, def, leg) : tn(nextName), stageName: nextName, room, weather };
       const c = await showStagePage<"service" | "go" | "later" | "abort">(nextStage, {
@@ -1867,7 +1917,7 @@ async function beforeLeg(
       continue;
     }
     const money = loadCareer().career.money;
-    const parts = partCosts(damage);
+    const parts = partCosts(damage, tierOf(car));
     const broken = (Object.keys(parts) as RepairPart[]).filter(
       (k) => parts[k] > 0,
     );
@@ -1880,7 +1930,7 @@ async function beforeLeg(
       hero: true,
       carView: true,
       backWithItems: true,
-      body: `${message}${damageHtml(damage)}${cost > 0 ? `<div class="prize cost"><small>${t("Att laga allt", "Repairing everything")}</small><b>${formatMoney(cost)}</b></div>` : `<div class="note-line">${t("Bilen är hel.", "The car is intact.")}</div>`}`,
+      body: `${message}${damageHtml(damage, tierOf(car))}${cost > 0 ? `<div class="prize cost"><small>${t("Att laga allt", "Repairing everything")}</small><b>${formatMoney(cost)}</b></div>` : `<div class="note-line">${t("Bilen är hel.", "The car is intact.")}</div>`}`,
       items: [
         ...(broken.length > 1
           ? [

@@ -15,28 +15,28 @@ import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, NO_STATS } from './levels';
  * Starting money, without a car. Enough for one of the cheap cars at the dealer:
  * the 240 GL with money left for parts, or the Ljung and almost nothing more.
  */
-export const START_MONEY = 10000;
-export const DAILY_BONUS = 2000;
+export const START_MONEY = 40000;
+export const DAILY_BONUS = 1000;
 /** What the cars cost at the dealer. Each class is priced so that a player who upgraded in the class below has to save up after unlocking it. */
 export const CAR_PRICES: Record<string, number> = {
-  'Kvarn 240 GL': 6000,
-  'Kvarn 240 Turbo': 25000,
-  'Ljung 1600 S': 9000,
-  'Corbeau 5 1.6 GTi': 16000,
-  'Nami 1.6 Roadster': 14000,
-  'Kaze 1.8 R': 50000,
-  'Bayern 3 Sport': 65000,
-  'Henry Mesa 2.0 Turbo 4x4': 60000,
-  'Brenner 5T Coupé Rally': 160000,
-  'Sora 2.0 Turbo': 72000,
-  'Arashi III 2.0 Turbo': 70000,
-  'Hoshi 2.0 4WD': 65000,
-  'Volpe 2.0 Turbo 16V Rally': 180000,
-  'Henry Mesa 2.0 4x4 Rally': 180000,
-  'Hoshi 2.0 4WD Rally': 190000,
-  'Sora II 2.0 Rally': 230000,
-  'Henry Lens 2.0 Rally': 230000,
-  'Corbeau 6 2.0 Rally': 225000,
+  'Kvarn 240 GL': 30000,
+  'Kvarn 240 Turbo': 150000,
+  'Ljung 1600 S': 35000,
+  'Corbeau 5 1.6 GTi': 65000,
+  'Nami 1.6 Roadster': 55000,
+  'Kaze 1.8 R': 200000,
+  'Bayern 3 Sport': 240000,
+  'Henry Mesa 2.0 Turbo 4x4': 285000,
+  'Brenner 5T Coupé Rally': 750000,
+  'Sora 2.0 Turbo': 350000,
+  'Arashi III 2.0 Turbo': 335000,
+  'Hoshi 2.0 4WD': 310000,
+  'Volpe 2.0 Turbo 16V Rally': 850000,
+  'Henry Mesa 2.0 4x4 Rally': 900000,
+  'Hoshi 2.0 4WD Rally': 950000,
+  'Sora II 2.0 Rally': 1350000,
+  'Henry Lens 2.0 Rally': 1400000,
+  'Corbeau 6 2.0 Rally': 1200000,
 };
 
 /**
@@ -1172,7 +1172,8 @@ const OLD_LIVERY_PRICE = 40000;
  * every load.
  */
 export function migrateCareer(career: CareerState): CareerState {
-  let refund = 0;
+  // Legacy saves without a first car must still be able to start.
+  let refund = Object.keys(career.garage).length ? 0 : Math.max(0, START_MONEY - career.money);
   const renamed = Object.keys(career.garage).some((car) => car in RENAMED_CARS) || !!career.history?.some((e) => (e.car ?? '') in RENAMED_CARS || (e.kind === 'car' && e.name in RENAMED_CARS));
   const garage: CareerState['garage'] = {};
   for (const [old, owned] of Object.entries(career.garage)) {
@@ -1280,6 +1281,51 @@ export function buyCar(career: CareerState, car: string): BuyResult {
   if (price === undefined || career.garage[car]) return 'unknown';
   if (career.money < price) return 'poor';
   return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: { upgrades: {} } } }, { kind: 'car', name: car, amount: -price });
+}
+
+/** Replacement intervals in metres and the class 1 workshop bill. */
+export const SERVICE = [
+  { name: t('Däck', 'Tyres'), interval: 40000, price: 1800 },
+  { name: t('Bromsar', 'Brakes'), interval: 80000, price: 1200 },
+  { name: t('Koppling', 'Clutch'), interval: 200000, price: 4000 },
+  { name: t('Motorservice', 'Engine service'), interval: 120000, price: 2400 },
+];
+export const WORKSHOP_RATE: Record<Tier, number> = { 1: 1, 2: 2, 3: 3, 4: 5 };
+
+/** Automatic service at payout. The organiser covers excess costs so a finish always pays. */
+export function serviceBill(career: CareerState, car: string, metres: number, prize: number) {
+  const start = career.garage[car]?.metres ?? 0;
+  const end = start + Math.round(metres);
+  const items = SERVICE.map(({ name, interval, price }) => {
+    const count = Math.floor(end / interval) - Math.floor(start / interval);
+    return { name, cost: count * price * WORKSHOP_RATE[tierOf(car)] };
+  }).filter(item => item.cost > 0);
+  const cost = Math.min(Math.floor(prize / 2), items.reduce((sum, item) => sum + item.cost, 0));
+  return { end, items, cost };
+}
+
+export function settleService(career: CareerState, car: string, bill: ReturnType<typeof serviceBill>) {
+  const owned = career.garage[car];
+  if (!owned || devUnlock) return career;
+  const next = { ...career, garage: { ...career.garage, [car]: { ...owned, metres: bill.end } } };
+  return bill.cost ? logged({ ...next, money: next.money - bill.cost }, { kind: 'upgrade', name: 'Service', car, amount: -bill.cost }) : next;
+}
+
+export function salePrice(career: CareerState, car: string) {
+  const owned = career.garage[car];
+  if (!owned || !CAR_PRICES[car] || devUnlock) return 0;
+  const parts = isWorks(car) ? 0 : upgradesFor(car).reduce((sum, u) => sum + (owned.upgrades[u.id] ? u.price : 0), 0);
+  return Math.round((65 * CAR_PRICES[car]! + 25 * parts) / 100);
+}
+
+export function sellCar(career: CareerState, car: string, activeCar?: string): CareerState | null {
+  const amount = salePrice(career, car);
+  if (!amount || activeCar === car) return null;
+  const garage = { ...career.garage };
+  delete garage[car];
+  const money = career.money + amount;
+  if (!Object.keys(garage).length && money < START_MONEY) return null;
+  return logged({ ...career, money, garage }, { kind: 'car', name: car, amount });
 }
 
 /** Paint colours in the garage: cosmetic only. The price grows with the class (TIER_PRIZE). */

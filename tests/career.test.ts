@@ -1,5 +1,5 @@
 import { CAREER_KEY, isCareerState, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
-import { applyUpgrades, buyCar, buyPaint, TIER_PACE, TIER_PRIZE, TIERS, type Tier, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
+import { salePrice, sellCar, serviceBill, settleService, applyUpgrades, buyCar, buyPaint, TIER_PACE, TIER_PRIZE, TIERS, type Tier, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
 import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, closestTier, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, openTiers, tierHint, tierUnlocked, tierWins, unlockHint, withWin, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
@@ -37,21 +37,33 @@ const CAR = 'Kvarn 240 GL';
   const fresh = newCareer();
   check('new career without a car', fresh.money === START_MONEY && Object.keys(fresh.garage).length === 0 && isCareerState(fresh), `${fresh.money} kr`);
   const affordable = ['Kvarn 240 GL', 'Ljung 1600 S'].every((car) => typeof buyCar(fresh, car) === 'object') && buyCar(fresh, 'Kvarn 240 Turbo') === 'poor';
-  const threeWins = CHAMPIONSHIPS.slice(0, 3).reduce((c, ch) => withWin(c, ch, 1), fresh);
-  check('start: only class 1 cars are sold', ['Kvarn 240 GL', 'Ljung 1600 S', 'Corbeau 5 1.6 GTi', 'Nami 1.6 Roadster'].every((car) => carUnlocked(fresh, car)) && !carUnlocked(fresh, 'Kvarn 240 Turbo') && carUnlocked(threeWins, 'Kvarn 240 Turbo') && !carUnlocked(threeWins, 'Hoshi 2.0 4WD'), tierHint(fresh, 2));
+  const fiveWins = CHAMPIONSHIPS.slice(0, 5).reduce((c, ch) => withWin(c, ch, 1), fresh);
+  check('start: only class 1 cars are sold', ['Kvarn 240 GL', 'Ljung 1600 S', 'Corbeau 5 1.6 GTi', 'Nami 1.6 Roadster'].every((car) => carUnlocked(fresh, car)) && !carUnlocked(fresh, 'Kvarn 240 Turbo') && carUnlocked(fiveWins, 'Kvarn 240 Turbo') && !carUnlocked(fiveWins, 'Hoshi 2.0 4WD'), tierHint(fresh, 2));
   check('starting money buys a cheap car', affordable, 'GL and Ljung allowed, Turbo rejected');
   let c = buyCar(fresh, CAR) as typeof fresh;
   const START = c.money;
-  check('first car', !!c.garage[CAR] && START === START_MONEY - 6000, `${START} kr left`);
+  check('first car', !!c.garage[CAR] && START === START_MONEY - 30000, `${START} kr left`);
+  check('legacy cars remain playable', tierUnlocked({ ...fresh, garage: { 'Kaze 1.8 R': { upgrades: {} } } }, 2), 'class 2');
+  check('legacy starter balance', migrateCareer({ money: 10000, garage: {} }).money === 40000, 'can still buy a car');
+  check('protect last car', !sellCar(c, CAR), 'cannot strand the player');
+  const bill = serviceBill(c, CAR, 80000, 20000);
+  const serviced = settleService(c, CAR, bill);
+  check('service intervals and cost', bill.cost === 4800 && serviced.money === START - 4800 && isCareerState(serviced) &&
+    serviceBill(serviced, CAR, 39999, 5000).cost === 0 && serviceBill(serviced, CAR, 40000, 5000).cost === 2500, 'two tyre sets and brakes, engine due at 120 km');
+  check('service cap', serviceBill(c, CAR, 40000, 250).cost === 125, 'finish pays');
   const exhaust = buyUpgrade(c, CAR, 'exhaust');
   check('buy upgrade', typeof exhaust === 'object' && exhaust.money === START - 2000 && exhaust.garage[CAR]!.upgrades.exhaust === 1 && c.money === START, typeof exhaust === 'object' ? `${exhaust.money} kr left` : exhaust);
   check('too little money', buyUpgrade({ ...c, money: 1000 }, CAR, 'gearbox') === 'poor' && buyCar(c, 'Kvarn 240 Turbo') === 'poor', 'rejected');
   check('unknown', buyUpgrade(c, 'Ingen bil', 'exhaust') === 'unknown' && buyUpgrade(c, CAR, 'engine') === 'unknown' && buyCar(c, CAR) === 'unknown', 'rejected');
-  c = { ...c, money: 100_000 };
+  c = { ...c, money: 200_000 };
   c = buyUpgrade(c, CAR, 'rallytyres') as typeof c;
   check('already fitted', buyUpgrade(c, CAR, 'rallytyres') === 'maxed', 'rejected');
   const turbo = buyCar(c, 'Kvarn 240 Turbo');
-  check('buy car', typeof turbo === 'object' && !!turbo.garage['Kvarn 240 Turbo'] && turbo.money === c.money - 25000, typeof turbo === 'object' ? Object.keys(turbo.garage).join(', ') : turbo);
+  check('buy car', typeof turbo === 'object' && !!turbo.garage['Kvarn 240 Turbo'] && turbo.money === c.money - 150000, typeof turbo === 'object' ? Object.keys(turbo.garage).join(', ') : turbo);
+  const seller = typeof exhaust === 'object' ? { ...exhaust, money: 50000 } : c;
+  const sold = sellCar(seller, CAR);
+  check('sale includes parts once and protects ongoing races', salePrice(seller, CAR) === 20000 && !sellCar(seller, CAR, CAR) &&
+    !!sold && sold.money === 70000 && !sold.garage[CAR] && !sellCar(sold, CAR) && isCareerState(sold), '65% plus 25%');
   const a = claimDailyBonus(c, '2026-11-26');
   const b = claimDailyBonus(a.career, '2026-11-26');
   const d = claimDailyBonus(b.career, '2026-11-27');
@@ -125,12 +137,13 @@ const CAR = 'Kvarn 240 GL';
   const prizes = [1, 2, 3, 4].map((place) => championshipPrize(def, 1, place, 'medium'));
   check('championship: prize money', prizes.map((p) => p.medal).join() === 'guld,silver,brons,' && prizes[0]!.prize > prizes[1]!.prize && prizes[2]!.prize > prizes[3]!.prize && prizes[0]!.prize % 500 === 0, prizes.map((p) => `${p.medal ?? 'finish'} ${p.prize}`).join(', '));
   const byDifficulty = (['easy', 'medium', 'hard'] as const).map((d) => championshipPrize(def, 1, 1, d).prize);
-  check('championship: prize money per difficulty', byDifficulty.join() === '20500,27500,34000' && difficultyOf(newProgress(def, 'Kvarn 240 GL', 1, 'hard')) === 'hard' && difficultyOf({ id: def.id, car: 'Kvarn 240 GL', leg: 0, times: [], damage: null }) === 'easy', byDifficulty.join(' / '));
+  check('championship: prize money per difficulty', byDifficulty.join() === '13500,18000,23000' && difficultyOf(newProgress(def, 'Kvarn 240 GL', 1, 'hard')) === 'hard' && difficultyOf({ id: def.id, car: 'Kvarn 240 GL', leg: 0, times: [], damage: null }) === 'easy', byDifficulty.join(' / '));
   const rewon = [1, 4].map((place) => championshipPrize(def, 1, place, 'easy', true).prize);
-  check('championship: repeat wins pay less', rewon[0] === 8000 && rewon[1] === championshipPrize(def, 1, 4, 'easy').prize, `win again ${rewon[0]} kr, finish ${rewon[1]} kr`);
+  check('championship: repeat wins pay less', rewon[0] === 4000 && rewon[1] === championshipPrize(def, 1, 4, 'easy').prize, `win again ${rewon[0]} kr, finish ${rewon[1]} kr`);
   const none: CarDamage = { body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, wheels: [0, 0, 0, 0], powerFactor: 1 };
   const crashed: CarDamage = { body: { front: 0.6, rear: 0, left: 0.2, right: 0, roof: 0 }, wheels: [0.3, 0, 0, 0], powerFactor: 0.76 };
   const noLamp: CarDamage = { ...crashed, lamps: [0.6, 0] };
+  check('repairs scale with class', TIERS.map(k => repairCost(crashed, k)).join() === '2400,4800,7200,12000', '1/2/3/5');
   check('championship: repair cost', repairCost(none) === 0 && repairCost(crashed) === 2400 && repairCost(noLamp) === 2750, `${repairCost(crashed)} kr, with broken lamp ${repairCost(noLamp)} kr`);
   const lampsFixed = repairPart(noLamp, 'lamps');
   check('championship: repair one part', repairCost(lampsFixed) === 2400 && lampsFixed.powerFactor === 0.76 && repairCost(repairPart(repairPart(repairPart(lampsFixed, 'body'), 'wheels'), 'engine')) === 0, `lamps for ${repairCost(noLamp) - repairCost(lampsFixed)} kr`);
@@ -233,7 +246,7 @@ const CAR = 'Kvarn 240 GL';
 {
   const c = buyUpgrade(buyCar(newCareer(), CAR) as ReturnType<typeof newCareer>, CAR, 'pads') as ReturnType<typeof newCareer>;
   const kinds = c.history!.map((e) => `${e.kind}:${e.amount}`).join(', ');
-  check('history: purchases logged', kinds === 'car:-6000, upgrade:-1000' && isCareerState(c), kinds);
+  check('history: purchases logged', kinds === 'car:-30000, upgrade:-1000' && isCareerState(c), kinds);
   let full = c;
   for (let i = 0; i < MAX_HISTORY + 5; i++) full = logged(full, { kind: 'stage', name: 'Skogsberg', car: CAR, time: 90 + i, medal: null, amount: 250 });
   check('history: capped', full.history!.length === MAX_HISTORY && full.history!.at(-1)!.time === 90 + MAX_HISTORY + 4 && isCareerState(full), `${full.history!.length} rows`);
@@ -323,9 +336,9 @@ const CAR = 'Kvarn 240 GL';
     `${open(fresh)} ${open(wins(1))} ${open(wins(2))}`,
   );
   check(
-    'classes: three wins in a class open the next',
-    tierUnlocked(fresh, 1) && !tierUnlocked(wins(2), 2) && tierUnlocked(wins(3), 2) && open(wins(3), 2) === '111000000000' && !tierUnlocked(wins(3), 3) && tierUnlocked(wins(3, 2, wins(3)), 3) && tierWins(wins(3), 1) === 3 && tierHint(wins(2), 2).endsWith('(2/3)'),
-    tierHint(wins(2), 2),
+    'classes: five wins in a class open the next',
+    tierUnlocked(fresh, 1) && !tierUnlocked(wins(4), 2) && tierUnlocked(wins(5), 2) && open(wins(5), 2) === '111000000000' && !tierUnlocked(wins(5), 3) && tierUnlocked(wins(5, 2, wins(5)), 3) && tierWins(wins(5), 1) === 5 && tierHint(wins(4), 2).endsWith('(4/5)'),
+    tierHint(wins(4), 2),
   );
   check(
     'long championships: open once every short one is open in the class, then by the same rule',
@@ -339,7 +352,7 @@ const CAR = 'Kvarn 240 GL';
       unlockHint(fresh, skog!, 2) === tierHint(fresh, 2) &&
       unlockHint(wins(8), long[0]!, 1) === 'Lås upp alla korta mästerskap i klass 1 (1 kvar)' &&
       closestTier(wins(3), short[5]!) === 1 &&
-      closestTier(wins(4, 2, wins(3)), short[5]!) === 2,
+      closestTier(wins(6, 2, wins(5)), short[8]!) === 2,
     unlockHint(fresh, short[4]!, 1),
   );
   const opened = (before: CareerState, after: CareerState) => {
@@ -349,11 +362,11 @@ const CAR = 'Kvarn 240 GL';
   check(
     'new unlocks: the next championship, a class with its cars, nothing on a repeat win',
     opened(fresh, wins(1)) === `${short[3]!.id} |  | ` &&
-      opened(wins(2), wins(3)) === `${[0, 1, 2, 5].map((i) => short[i]!.id).join(',')} | 2 | Kvarn 240 Turbo,Kaze 1.8 R,Bayern 3 Sport`,
-    opened(wins(2), wins(3)),
+      opened(wins(4), wins(5)) === `${[0, 1, 2, 7].map((i) => short[i]!.id).join(',')} | 2 | Kvarn 240 Turbo,Kaze 1.8 R,Bayern 3 Sport`,
+    opened(wins(4), wins(5)),
   );
   check('new unlocks: a repeat win opens nothing', opened(wins(1), withWin(wins(1), skog!, 1, 'hard')) === ' |  | ', opened(wins(1), withWin(wins(1), skog!, 1, 'hard')));
-  check('open classes', openTiers(wins(3), short[3]!).join() === '1' && openTiers(wins(3), skog!).join() === '1,2', openTiers(wins(3), skog!).join());
+  check('open classes', openTiers(wins(5), short[3]!).join() === '1' && openTiers(wins(5), skog!).join() === '1,2', openTiers(wins(5), skog!).join());
   const hard = withWin(withWin(fresh, skog!, 1, 'hard'), skog!, 1, 'easy');
   check(
     'trophies: wins per difficulty and class',
@@ -385,13 +398,13 @@ const CAR = 'Kvarn 240 GL';
   const repeat = (c: CareerState, k: Tier, d: 'easy' | 'hard') => championshipPrize(skog!, k, 1, d, hasWon(c, skog!, k, d)).prize;
   check(
     'trophies: first win on a harder difficulty or in another class pays in full',
-    repeat(easy, 1, 'hard') === championshipPrize(skog!, 1, 1, 'hard').prize && repeat(hard, 1, 'hard') < repeat(easy, 1, 'hard') && repeat(easy, 1, 'easy') === 8000 && repeat(easy, 2, 'easy') === championshipPrize(skog!, 2, 1, 'easy').prize,
+    repeat(easy, 1, 'hard') === championshipPrize(skog!, 1, 1, 'hard').prize && repeat(hard, 1, 'hard') < repeat(easy, 1, 'hard') && repeat(easy, 1, 'easy') === 4000 && repeat(easy, 2, 'easy') === championshipPrize(skog!, 2, 1, 'easy').prize,
     `${repeat(easy, 1, 'hard')} → ${repeat(hard, 1, 'hard')}`,
   );
   // Paid per stage with a bonus, not per km: Västerbottensrallyt's seven stages (128 km) pay less than Midsommarrallyt's nine (75 km).
   const win = (id: string, k: Tier = 1) => championshipPrize(long.find((c) => c.id === id)!, k, 1, 'medium').prize;
-  check('long championships: paid per stage', win('varmlandsrallyt') === 56500 && win('vasterbottensrallyt') === 79000 && win('midsommarrallyt') === 101500 && win('dalarnarallyt') === 56500, long.map((c) => `${c.id} ${win(c.id)}`).join(', '));
-  check('prizes grow with the class', TIERS.every((k) => win('varmlandsrallyt', k) === 56500 * TIER_PRIZE[k]) && TIERS.every((k, i) => !i || TIER_PRIZE[k] > TIER_PRIZE[TIERS[i - 1]!]), TIERS.map((k) => win('varmlandsrallyt', k)).join(' / '));
+  check('long championships: paid per stage', win('varmlandsrallyt') === 37500 && win('vasterbottensrallyt') === 52500 && win('midsommarrallyt') === 67500 && win('dalarnarallyt') === 37500, long.map((c) => `${c.id} ${win(c.id)}`).join(', '));
+  check('prizes grow with the class', TIERS.every((k) => win('varmlandsrallyt', k) === 37500 * TIER_PRIZE[k]) && TIERS.every((k, i) => !i || TIER_PRIZE[k] > TIER_PRIZE[TIERS[i - 1]!]), TIERS.map((k) => win('varmlandsrallyt', k)).join(' / '));
 }
 
 // The classes: by drive and power, with their own parts, thresholds and prizes.
@@ -408,7 +421,7 @@ const CAR = 'Kvarn 240 GL';
     TIERS.map((k) => `${k}: ${of(k).join(', ')}`).join(' · '),
   );
   const T2 = 'Henry Mesa 2.0 Turbo 4x4';
-  const rich = buyCar(buyCar({ ...newCareer(), money: 200_000 }, T2) as ReturnType<typeof newCareer>, CAR) as ReturnType<typeof newCareer>;
+  const rich = buyCar(buyCar({ ...newCareer(), money: 500_000 }, T2) as ReturnType<typeof newCareer>, CAR) as ReturnType<typeof newCareer>;
   const own = upgradesFor(T2).map((u) => u.id);
   const ids = new Set([...upgradesFor(CAR), ...upgradesFor(T2)].map((u) => u.id));
   const ok = own.length >= 8 && ids.size === upgradesFor(CAR).length + own.length && buyUpgrade(rich, T2, 'exhaust') === 'unknown' && buyUpgrade(rich, CAR, 'dogbox') === 'unknown' && typeof buyUpgrade(rich, T2, 'dogbox') === 'object';
@@ -443,7 +456,7 @@ const CAR = 'Kvarn 240 GL';
     single('stroker', 'Corbeau 5 1.6 GTi') && single('portedhead', 'Corbeau 5 1.6 GTi') &&
     single('racecams', 'Bayern 3 Sport') && !has('Bayern 3 Sport', 'throttles') && single('lightturbo', 'Henry Mesa 2.0 Turbo 4x4') && has('Hoshi 2.0 4WD', 'bov');
   // Adjustable parts: bought once, then switched between their settings for free.
-  const withB = buyCar({ ...newCareer(), money: 200_000 }, B) as ReturnType<typeof newCareer>;
+  const withB = buyCar({ ...newCareer(), money: 500_000 }, B) as ReturnType<typeof newCareer>;
   const fitted = buyUpgrade(withB, B, 'centerdiff') as typeof withB;
   const calm = adjustUpgrade(fitted, B, 'centerdiff', 1) as typeof withB;
   const bStock = CARS.find((m) => m.make().name === B)!.make();

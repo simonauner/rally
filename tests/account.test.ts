@@ -252,7 +252,7 @@ function check(name: string, ok: boolean, detail: string) {
 
   // A career saved by a device whose clock is ahead: what is earned here afterwards must still win on the server.
   const { loadCareer, saveCareer } = (await vite.ssrLoadModule('/src/career/store.ts')) as typeof import('../src/career/store');
-  server.set(CAREER_KEY, { stamped: [JSON.stringify({ money: 5000, garage: {} }), Date.now() + 2 * 3600_000], seq: ++seq });
+  server.set(CAREER_KEY, { stamped: [JSON.stringify({ money: 5000, garage: { 'Kvarn 240 GL': { upgrades: {} } } }), Date.now() + 2 * 3600_000], seq: ++seq });
   await sync();
   saveCareer({ ...loadCareer().career, money: 9000 });
   await sync();
