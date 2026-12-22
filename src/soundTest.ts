@@ -4,6 +4,7 @@ import { ENGINE_SOUND, Sound, type TurboSound } from './audio';
 import type { Car } from './physics/car';
 import { SOUND_VIEWS, type SoundView } from './soundView';
 import { Drivetrain, spoolBoost } from './physics/drivetrain';
+import { landingStrength } from './suspensionSound';
 import { CARS } from './physics/params';
 import { UPGRADES } from './career/career';
 import { FLUTTER } from './turboFlutter';
@@ -195,12 +196,14 @@ addEventListener('keyup', (e) => e.code === 'Space' && setGas(false));
 const solo = $('soloShift') as HTMLInputElement;
 const shifts = $('shiftSound') as HTMLInputElement;
 const soloSuspension = $('soloSuspension') as HTMLInputElement;
-for (const [kind, name, strength] of [
-  ['bump', 'Gupp', 0.68], ['stop', 'Genomslag', 0.9], ['landing', 'Landning', 1],
+for (const [kind, name, speed, load] of [
+  ['stop', 'Genomslag', 0, 0],
+  ['landing', 'Mjuk landning', 2.8, 2.8],
+  ['landing', 'Hård landning', 5.8, 6],
 ] as const) {
   const button = document.createElement('button');
   button.textContent = name;
-  button.onclick = () => sound.playSuspension(kind, strength);
+  button.onclick = () => sound.playSuspension(kind, kind === 'stop' ? 0.9 : landingStrength(car.params.name, speed, load));
   $('suspension').append(button);
 }
 const soloAsphalt = $('soloAsphalt') as HTMLInputElement;

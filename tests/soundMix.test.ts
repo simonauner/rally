@@ -16,5 +16,5 @@ assert.ok(Math.abs(ceiling(0.701) - 0.701) < 1e-4);
 
 assert.equal(knockOverEngine(0, 1), 1);
 assert.ok(knockOverEngine(1, 1) > knockOverEngine(1, 0) && knockOverEngine(1, 1) <= 2.2 + 1e-9);
-assert.ok(KNOCK_DUCK.bump === 1 && KNOCK_DUCK.stop < 1 && KNOCK_DUCK.landing < 1);
+assert.ok(KNOCK_DUCK.stop < 1 && KNOCK_DUCK.landing < 1);
 console.log('test ok');

@@ -23,5 +23,5 @@ export function outputCeiling(ctx: AudioContext, output: AudioNode): AudioNode {
 
 /** How much louder a knock from the suspension is at these revs (0 idle, 1 limiter), where the engine would cover it. */
 export const knockOverEngine = (rev: number, loud: number) => 1 + rev * (0.6 + 0.6 * Math.min(1, loud));
-/** How far the rest steps back for it (gain): not for a bump, or a washboard would make the engine pump. */
-export const KNOCK_DUCK = { bump: 1, stop: 0.63, landing: 0.56 };
+/** Gain of the rest of the mix during a full-strength impact. */
+export const KNOCK_DUCK = { stop: 0.63, landing: 0.56 };
