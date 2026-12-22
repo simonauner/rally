@@ -54,7 +54,7 @@ import { loadStage } from './custom/client';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
 import { currentCarName, formatMoney, tierOf, TIERS } from './career/career';
-import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
+import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, ownedModels, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
 import { loadCareer } from './career/store';
 import { driveLog } from './driveLog';
 import { DebugVectors } from './render/debug';
@@ -462,7 +462,10 @@ async function main() {
     let picked: CarModel | null;
     if (photoAt !== null || autopilotOn) model = CARS.find((m) => m.make().name.includes(query.get('car') ?? model.make().name)) ?? model;
     carRoom = query.has('testbana') || photoAt !== null || autopilotOn ? null : garage();
-    while ((picked = carRoom ? await pickCar(renderer, CARS, { locked: (m) => !freeCars().includes(m.make().name), room: carRoom }) : model)) {
+    // The test track keeps no times, so the player's own cars come with their parts, to try them out.
+    const owned = choice === 'test' ? ownedModels(loadCareer().career) : [];
+    const cars = CARS.map((m) => owned.find((o) => o.make().name === m.make().name) ?? m);
+    while ((picked = carRoom ? await pickCar(renderer, cars, { locked: (m) => !freeCars().includes(m.make().name), room: carRoom }) : model)) {
       model = picked;
       if (choice === 'test' || photoAt !== null || (tyre = await pickTyre(stageDef, weather, model, false, 0, null, carRoom))) break;
     }

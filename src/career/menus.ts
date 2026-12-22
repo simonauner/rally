@@ -206,7 +206,7 @@ export async function recordOutside(run: RunEvent | null, count?: Count) {
 }
 
 /** Owned cars. The upgrades are read when the car is built, so garage purchases show up immediately. */
-function ownedModels(career: CareerState): CarModel[] {
+export function ownedModels(career: CareerState): CarModel[] {
   return CARS.filter((m) => career.garage[nameOf(m)]).map((m) => ({
     ...m,
     make: () =>

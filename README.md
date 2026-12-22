@@ -87,7 +87,8 @@ the countdown waits for it, and turning it upright mid-run opens the pause menu.
 
 The game starts in a main menu: drive the stage, the test track, or view the controls. The world is built only
 once you have chosen. Esc opens the pause menu; "Huvudmeny" reloads the page, since switching worlds while
-driving is not supported. `?testbana` skips the menu and goes straight to the test track:
+driving is not supported. From the menu, the cars you own have their career parts on the test track. `?testbana`
+skips the menu and goes straight there in the first car, as it left the factory:
 to the right a loop with every surface, to the left bumps, dips and jumps to test the suspension on (`TEST_OBSTACLES`).
 `?etapp=<name>` (e.g. `?etapp=Trollberget`, the night stage) goes straight to free driving on that stage, even if
 its championship is still locked in the career; for testing. `?bygg` opens the stage builder and `?egen=<id>` an
