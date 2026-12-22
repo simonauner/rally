@@ -1,7 +1,7 @@
 # Sponsor deals in the career
 
-Suppliers and small sponsors are built but only offered on the dev server (`sponsorDeals` in `src/dev.ts`); the main
-sponsor is still a plan. The rates are balanced in a simulated career (`npm run balance`, `tools/sponsorBalance.ts`) and
+Suppliers, small sponsors and the main sponsor's full livery are built but only offered on the dev server (`sponsorDeals`
+in `src/dev.ts`); the main sponsor's decal and colour deals at 8 wins are still a plan. The rates are balanced in a simulated career (`npm run balance`, `tools/sponsorBalance.ts`) and
 still to be playtested.
 
 ## The idea
@@ -22,7 +22,7 @@ A win is a championship won in a class, counted once whatever the difficulty (th
 | --- | --- |
 | 1 | Three places for small sponsors. The first offer comes at once. |
 | 3 | The first supplier: choose one of STOPPA, Kolvex and NORDGREPP. |
-| 8 | A second supplier, now from all five, and a main sponsor with a decal or colour deal. |
+| 8 | A second supplier, now from all five, and a main sponsor with a decal or colour deal (not built). |
 | 15 | The main sponsor's full livery, which works cars can wear too. |
 
 A full car has one main sponsor, two suppliers and three small sponsors. A career that already has the wins gets the
@@ -89,9 +89,13 @@ championship's prize money, on top of it and untouched by the service bill.
 
 | Deal | The sponsor decides | Pays |
 | --- | --- | --- |
-| Decals (8 wins) | Large decals | 5% |
-| Colour (8 wins) | Paint and decals | 10% |
+| Decals (8 wins, not built) | Large decals | 5% |
+| Colour (8 wins, not built) | Paint and decals | 10% |
 | Full livery (15 wins) | Paint, graphics, decals and rims | 15% |
+
+The liveries are in `src/career/sponsors.ts`. The sponsor's name runs large under the start number, where most bodies have
+room; `mainSponsorY` in the body's shape moves it where a sill or strip would cover it. Look at one with
+`crash.html?webgl&main=Nordolja&car=…`. As the sponsor decides the paint, its deal ends one with Kulörverket.
 
 Winning all 18 championships in a class for the first time on Medium gives 606 000 kr in class 1 and 1 818 000 kr in
 class 4, so a full livery adds about 91 000 and 273 000 kr. The first win on each difficulty pays its prize in full, so
@@ -126,7 +130,7 @@ the same main sponsor. The driver's own paint and rims stay saved under the spon
   anything, and what was paid need not be saved.
 - The career saves the deals (company, kind and number of finishes when signed), the waiting offer and when the next one
   is due. Finishes come from `finished`. `isCareerState` validates it all, and careers without it are valid.
-- The choice of livery on a works car needs a new field in the garage. `livery` is taken: `migrateCareer` refunds it.
+- The choice of livery on a works car is `sponsorLivery` in the garage. `livery` is taken: `migrateCareer` refunds it.
 - `ownedModels` gives every view of an owned car its paint, rims, decals and livery, so deals go in there.
 
 ## Order of work
@@ -134,25 +138,24 @@ the same main sponsor. The driver's own paint and rims stay saved under the spon
 1. **Balance.** Done: see below. The script's repair costs and placings are guesses; check them against real careers.
 2. **Suppliers and small sponsors.** Built, dev server only (`src/career/sponsors.ts`, `deals.ts`). Offers, signing, prices and saving. Decals use today's rows, the biggest deal in the most
    visible one. Part decals go in the same release, so a career with a win always has an offer to fill the bare car.
-3. **Main sponsor with decal and colour deals,** the money, and the preview. The start number has the front doors, so large
-   decals need a place of their own, checked in pictures on every body.
-4. **Full livery,** on ordinary and works cars. The bands are fractions of the car's side, so one design per sponsor should
-   fit every body; check each one.
+3. **Main sponsor with the full livery,** the money and the preview, on ordinary and works cars. Built, dev server only,
+   and checked in pictures on every body.
+4. **Decal and colour deals at 8 wins,** and moving up from them to the full livery.
 
 ### What the balance shows
 
-How many championships it takes to afford each car, with every deal taken as it opens (STOPPA and VäxelVerket):
+How many championships it takes to afford each car, with every built deal taken as it opens (STOPPA and VäxelVerket):
 
 | Player | Deals | Kaze | Sora 2.0 Turbo | Hoshi Rally |
 | --- | --- | --- | --- | --- |
 | Easy, wins two in three | without | 23 | 53 | 102 |
-| | with | 22 | 44 | 81 |
+| | with | 22 | 45 | 82 |
 | Easy, wins two in five | without | 43 | 111 | 213 |
-| | with | 38 | 83 | 160 |
+| | with | 40 | 83 | 158 |
 | Medium, wins every other | without | 25 | 55 | 108 |
-| | with | 22 | 47 | 83 |
+| | with | 24 | 49 | 85 |
 
-The main sponsor's money is most of it: alone it saves 14–22% of the way to the Hoshi Rally, a supplier alone 3–9%
+The main sponsor's money is most of it: alone it saves 12–18% of the way to the Hoshi Rally, a supplier alone 3–9%
 and the small sponsors 2–5%. Before the Kaze the deals have hardly had time to matter.
 
 Tests in each step: buying, changing cars, replacing a small sponsor, a retired championship, an old career, sync, and
