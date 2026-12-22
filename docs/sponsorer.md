@@ -16,15 +16,64 @@ Under 200 km i klass 1 blir det fem däckbyten och två bromsbyten från nyserva
 
 ## Längre karriär
 
-Räkna varje kombination av klass och mästerskap en gång oavsett svårighetsgrad. Vid åtta segrar öppnas en andra plats och fler erbjudanden, bland annat VäxelVerket för koppling och växellåda. Vid femton får spelaren välja ett huvudavtal med förbättrad rabatt eller en utvald gratisdel. Högst två avtal samtidigt även i slutet av karriären.
+Räkna varje kombination av klass och mästerskap en gång oavsett svårighetsgrad. När en ny plats öppnas behåller föraren sina avtal.
 
-Avtal gäller föraren och följer med till alla nuvarande och framtida bilar. Efter tre fullföljda mästerskap kan avtalet bytas. Att bryta kostar inget och räknas inte av. Gratisdelen kan bara hämtas en gång per sponsor och karriär, även vid omteckning.
+| Segrar | Nya möjligheter |
+| --- | --- |
+| 3 | Välj den första av tre leverantörer. |
+| 8 | Teckna ett andra leverantörsavtal. VäxelVerket erbjuder rabatt på koppling och växellåda. |
+| 15 | Välj en huvudsponsor med bättre rabatt eller en utvald gratisdel. Öppna dessutom tre platser för små sponsorer med varsin nisch. |
+
+Med alla platser fyllda har föraren en huvudsponsor, två leverantörer och tre små sponsorer. Om en leverantör blir huvudsponsor frigörs leverantörens gamla plats. Samma företag kan bara ha ett avtal åt gången.
+
+## Tre typer av huvudavtal
+
+Varje erbjudande anger hur mycket av bilens utseende sponsorn bestämmer. Ju mer föraren överlåter åt sponsorn, desto bättre blir de ekonomiska villkoren.
+
+| Huvudavtal | Sponsorn bestämmer | Föraren väljer själv |
+| --- | --- | --- |
+| Dekalavtal | Stora sponsordekaler på dörrarna | Lack och fälgfärg |
+| Färgavtal | Grundfärg och sponsordekaler | Fälgfärg |
+| Fullständigt livré | Grundfärg, grafik, logotyper och fälgfärg | Inga egna färgval under avtalstiden |
+
+Ett fullständigt livré ger de bästa villkoren. Anpassa sponsorns grafik till varje kaross så att samma sponsor känns igen på en Kvarn 240 GL och en Kaze. Spara förarens egna färgval separat och återställ dem när avtalet sägs upp. Fabriksbilar som Hoshi Rally och Volpe behåller alltid sina befintliga livréer.
+
+### Förhandsgranskning i garaget
+
+Innan föraren skriver på ska det gå att bläddra mellan alla egna bilar, rotera varje bil och växla mellan dagens utseende och avtalets förslag. Visa även de andra sponsorernas dekaler på sina reserverade ytor. På fabriksbilar ska förhandsgranskningen visa exakt vilka dekaler som får plats utan att täcka fabriksgrafiken.
+
+Visa rabatter, eventuella gratisdelar och vilka färgval som låses bredvid bilen. Föraren kan gå tillbaka och jämföra andra erbjudanden utan att något sparas. Först när föraren väljer **Skriv på** börjar avtalet gälla.
+
+## Erbjudanden efter 15 segrar
+
+Så länge minst en småsponsorplats är ledig räknas alla målgångar från och med nästa mästerskap, även omkörningar och placeringar utanför pallen. Efter var tredje målgång är chansen 70 % att en liten sponsor hör av sig. Ett brutet mästerskap påverkar inte räknaren. Den som har en ledig plats under tolv fullföljda mästerskap får fyra chanser och i snitt 2,8 erbjudanden.
+
+Lotta ett företag som kan ge föraren en ny förmån. Hoppa över aktiva sponsorer, väntande erbjudanden och företag som krockar med huvudavtalet. Prioritera delar som föraren fortfarande kan köpa. När alla tre småsponsorplatser är fyllda nollställs räknaren och inga fler erbjudanden kommer. Om föraren säger upp ett avtal börjar räknaren om från noll. Första chansen till ett nytt erbjudande kommer efter tre nya målgångar. Ett erbjudande ligger kvar tills föraren svarar eller nästa erbjudande kommer.
+
+Spara räknaren och resultatet av lottningen tillsammans med tävlingsresultatet, även när inget företag hör av sig. Att öppna garaget igen eller ladda om spelet ska ge samma utfall. Äldre karriärer med minst 15 segrar börjar räkna från nästa målgång.
+
+## Små sponsorer
+
+Varje liten sponsor täcker en produkt eller tjänst. Förslagen nedan gäller även framtida bilar.
+
+| Företag | Erbjudande |
+| --- | --- |
+| Kulörverket | 50 % på omlackering i köpfärger på bilar som får lackeras om. |
+| Fälgfix | 75 % på en ny serie köpfärger för fälgar. Fabriksfärgen och alla intjänade nivåfärger förblir gratis. |
+| Andas Filter | Gratis sportluftfilter till varje kompatibel bil. På en 240 GL sparar föraren 800 kr. |
+| BRUMM | 40 % på sportavgassystemet. |
+| Skivgården | 60 % på bromsskivor. Belägg och bromsservice ingår inte. |
+| Lyktglas | 50 % på reparation av strålkastare under mästerskap. |
+
+Fälgfix börjar lämna erbjudanden först när köpfärger finns i spelet. Andas Filter är ett löpande avtal för en enda produkt. Regeln om en gratisdel per karriär gäller huvudsponsorns engångsgåva.
+
+Avtal gäller föraren och följer med till alla nuvarande och framtida bilar. Avtalen löper tills vidare utan krav på förnyelse. Efter tre fullföljda mästerskap med avtalet kan föraren själv säga upp det i garaget. Då försvinner rabatten och dekalerna direkt. Avbrutna mästerskap räknas inte. Huvudsponsorns gratisdel kan bara hämtas en gång per sponsor och karriär, även vid omteckning.
 
 ## Konkurrens och dekaler
 
-Ge varje leverantör ett stabilt id, en produktlista, en logotyp och en lista med exklusiva produktområden. STOPPA och Hålsta Broms konkurrerar om bromsarna. STOPPA och Kolvex går att kombinera. Visa konflikten och när befintligt avtal kan bytas innan spelaren väljer.
+Ge varje leverantör ett stabilt id, en produktlista, en logotyp och en lista med exklusiva produktområden. STOPPA och Hålsta Broms konkurrerar om bromsarna. STOPPA och Skivgården konkurrerar om bromsskivor. Kolvex och Andas Filter kan däremot samsas under huven eftersom de täcker olika produkter. Rabatter staplas aldrig på samma köp. Visa konflikten och när befintligt avtal kan bytas innan spelaren väljer.
 
-Delar får köpas från alla leverantörer. Endast aktiva avtal ger sponsordekaler. Huvudsponsorn får dörrarna och den andra mindre ytor. Behåll fabriksbilarnas grundlack och avsätt egna ytor för spelarens sponsorer. Visa förhandsbild innan signering. Byt dekaler på alla bilar när ett avtal ändras.
+Delar får köpas från alla leverantörer. Endast aktiva avtal ger sponsordekaler. Huvudsponsorn får dörrarna, leverantörerna får framskärmarna och de små sponsorerna får varsin plats längs trösklarna. På fabriksbilar används endast fria ytor i det befintliga livrét. Uppdatera alla bilar när ett avtal ändras.
 
 ## Genomförande och kontroll
 
