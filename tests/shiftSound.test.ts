@@ -2,6 +2,10 @@ import { applyUpgrades } from '../src/career/career';
 import assert from 'node:assert/strict';
 import { forwardShift, renderShift, shiftProfile } from '../src/shiftSound';
 import { CARS } from '../src/physics/params';
+import { rng } from '../src/physics/rng';
+
+// The shifts are made of noise, and about one run in twenty fell just outside the limits below by chance.
+Math.random = rng(1);
 
 const sequence = [0, 1, 1, 2, 2, 3, 2, 2, 0, -1, 0, 1];
 assert.equal(sequence.filter((gear, i) => forwardShift(sequence[i - 1] ?? 0, gear)).length, 3);
