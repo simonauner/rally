@@ -307,10 +307,11 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
 
   // Not emissive, which would make the windows bloom like the lamps.
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
-    // Rain (not thaw, when nothing falls) lays a film of water on it: the colour deeper, and half the gloss back where
-    // dirt had taken it (gloss).
+    // Rain (not thaw, when nothing falls) lays a film of water on it: half the gloss back where dirt had taken it
+    // (gloss). The rain's sky light is turned down to keep the forest dark, but the paint mirrors the sky at full
+    // strength: without more of that light in its own colour, white looks silver.
     const rain = wetness.sub(slush);
-    const coloured = outputNode.rgb.mul(select(this.paint, mix(1, 0.75, rain), 1));
+    const coloured = outputNode.rgb.mul(select(this.paint, mix(1, 1.6, rain), 1));
     const under = this.seen ? coloured.add(select(this.glass, this.seen.mul(this.coat), vec3(0))) : coloured;
     const outside = this.gloss(under, rain);
     if (this.occlusion) bakedShade.assign(1);
