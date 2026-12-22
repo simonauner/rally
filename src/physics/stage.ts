@@ -2283,9 +2283,42 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
   };
 }
 
+/** Length of each of the test track's two straights, and the radius of the bends between them (m). */
+const TEST_STRAIGHT = 600;
+const TEST_BEND = 60;
+const TEST_QUARTER = (TEST_BEND * Math.PI) / 2;
+/** Where each straight ends and its bend starts, in metres before the track's end. */
+export const TEST_STRAIGHT_ENDS = [TEST_STRAIGHT + 3 * TEST_QUARTER, TEST_QUARTER];
+/** The test track's start on the old loop, as a fraction of it: where it bulges out the most, so the straights stay clear of it. */
+const TEST_FORK = 0.055;
+
 /**
- * The test track: a fictional closed loop (about 1.6 km), driven lap after lap, with every road surface in turn, a ford and
- * gentle hills. Wavy radius so there are both fast bends and hairpin-like corners; every term is periodic, so the loop closes smoothly.
+ * What the test track's straights do to the suspension, in driving order: where it starts (m along its straight), how long
+ * it is and its height over the road there. First bumps and dips, then the jumps on the way back to the start, each with a
+ * run-up.
+ */
+export const TEST_OBSTACLES: { straight: 0 | 1; name: string; from: number; length: number; height: (d: number) => number }[] = (() => {
+  const hump = (length: number, h: number) => (d: number) => (h * (1 - Math.cos((2 * Math.PI * d) / length))) / 2;
+  // A straight ramp up, a sharp lip and a shorter slope down behind it.
+  const jump = (up: number, down: number, h: number) => (d: number) => (d < up ? h * (d / up) ** 1.5 : h * (1 - smooth(up, up + down, d)));
+  return [
+    { straight: 0, name: 'small bump', from: 120, length: 4, height: hump(4, 0.08) },
+    { straight: 0, name: 'medium bump', from: 170, length: 4, height: hump(4, 0.12) },
+    { straight: 0, name: 'large bump', from: 220, length: 5, height: hump(5, 0.18) },
+    { straight: 0, name: 'washboard', from: 280, length: 40, height: hump(5, 0.08) },
+    { straight: 0, name: 'dip', from: 370, length: 24, height: hump(24, -0.5) },
+    { straight: 0, name: 'deep dip', from: 450, length: 40, height: hump(40, -1.6) },
+    { straight: 1, name: 'small jump', from: 120, length: 20, height: jump(12, 8, 0.4) },
+    { straight: 1, name: 'medium jump', from: 250, length: 24, height: jump(14, 10, 0.8) },
+    { straight: 1, name: 'large jump', from: 400, length: 30, height: jump(16, 14, 1.3) },
+  ];
+})();
+
+/**
+ * The test track: two fictional closed loops that meet at the start, where the driver picks one. One way (about 1.6 km) has
+ * every road surface in turn, a ford and gentle hills; its radius is wavy so there are both fast bends and hairpin-like
+ * corners, and every term is periodic, so it closes smoothly. The other way goes out and back on two gravel straights with
+ * bumps and jumps (TEST_OBSTACLES). They are one line in a figure of eight, as a car can only drive near the stage's line.
  */
 export const TEST_TRACK: StageDef = (() => {
   // Surface per fraction of the loop, from that fraction onwards.
@@ -2301,17 +2334,40 @@ export const TEST_TRACK: StageDef = (() => {
     [0.86, 'gravel', 7],
   ];
   const N = 80;
-  const points: StagePoint[] = [];
-  for (let i = 0; i <= N; i++) {
-    const f = i / N;
+  const at = (f: number): StagePoint => {
     const a = f * 2 * Math.PI;
     const r = 230 + 45 * Math.sin(3 * a + 0.5) + 18 * Math.sin(7 * a);
     const [, surface, width] = sectors.filter(([from]) => f >= from).pop()!;
     // The ford lies in a shallow dip.
     const dip = surface === 'water' ? -0.6 : 0;
-    points.push({ x: r * Math.sin(a), z: 230 - r * Math.cos(a), y: 4 * Math.sin(2 * a) + 1.5 * Math.sin(5 * a + 1) + dip, width, surface });
+    return { x: r * Math.sin(a), z: 230 - r * Math.cos(a), y: 4 * Math.sin(2 * a) + 1.5 * Math.sin(5 * a + 1) + dip, width, surface };
+  };
+  const start = at(TEST_FORK);
+  const q = at(TEST_FORK + 1e-4);
+  const l = Math.hypot(q.x - start.x, q.z - start.z);
+  // Along the road at the start, and out from the loop there.
+  const [ux, uz] = [(q.x - start.x) / l, (q.z - start.z) / l];
+  const [vx, vz] = [uz, -ux];
+  const slope = (q.y - start.y) / l;
+  const points: StagePoint[] = [];
+  for (let i = 0; i < N; i++) points.push(at((TEST_FORK + i / N) % 1));
+  const quarter = TEST_QUARTER;
+  const total = 2 * TEST_STRAIGHT + 4 * quarter;
+  for (let d = 0; d <= total; d++) {
+    const [first, second] = [d - quarter, d - 3 * quarter - TEST_STRAIGHT];
+    const over = TEST_OBSTACLES.map((o) => ({ o, at: (o.straight ? second : first) - o.from })).find(({ o, at }) => at >= 0 && at <= o.length);
+    if (d % 20 && !over) continue;
+    // How far along the start's road and how far out: a quarter turn, a straight, half a turn, a straight, a quarter turn.
+    const bend = (Math.min(first, 0) + Math.min(Math.max(first - TEST_STRAIGHT, 0), 2 * quarter) + Math.max(second - TEST_STRAIGHT, 0)) / TEST_BEND + Math.PI / 2;
+    const run = Math.min(Math.max(first, 0), TEST_STRAIGHT) - Math.min(Math.max(second, 0), TEST_STRAIGHT);
+    const [along, out] = [TEST_BEND * Math.sin(bend), TEST_BEND * (1 - Math.cos(bend)) + run];
+    // The start's slope runs out over the bends beside it.
+    const end = total - d;
+    const y = start.y + slope * (d * Math.max(0, 1 - d / quarter) ** 2 - end * Math.max(0, 1 - end / quarter) ** 2);
+    points.push({ x: start.x + ux * along + vx * out, z: start.z + uz * along + vz * out, y: y + (over ? over.o.height(over.at) : 0), width: 7, surface: 'gravel' });
   }
-  return { name: 'Testbana', version: '1.0.0', recordsSince: '1.0.0', points, loop: true };
+  points.push({ ...points[0]! });
+  return { name: 'Testbana', version: '1.1.0', recordsSince: '1.1.0', points, loop: true };
 })();
 
 /** The whole special stages: the long championships' stages, also under Fri körning and Enstaka lopp. */

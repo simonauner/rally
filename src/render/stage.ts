@@ -11,6 +11,7 @@ import { COLORS } from './terrain';
 import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, TONES, edgeLooks, grassTuft, leafClump, leafyCrown, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
 import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns, FINISH_BOARDS, START_BOARDS } from './sponsorSigns';
+import { buildTestSigns } from './testSigns';
 import { BIRCH_WOOD, cardMaterial, drawnTile } from './foliage';
 import { bumped, mirroredRoundCar, schlick, skyTone } from './lighting';
 import { stone, stoned } from './stones';
@@ -328,6 +329,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     group.add(gate);
   });
 
+  if (stage.def.loop) group.add(buildTestSigns(stage));
   if (!stage.def.loop && keep(START_S)) group.add(buildSponsorSigns(stage, START_S, START_BOARDS, false));
   if (!stage.def.loop && keep(stage.finish)) group.add(buildSponsorSigns(stage, stage.finish, FINISH_BOARDS, true));
 

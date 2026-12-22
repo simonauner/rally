@@ -87,7 +87,8 @@ the countdown waits for it, and turning it upright mid-run opens the pause menu.
 
 The game starts in a main menu: drive the stage, the test track, or view the controls. The world is built only
 once you have chosen. Esc opens the pause menu; "Huvudmeny" reloads the page, since switching worlds while
-driving is not supported. `?testbana` skips the menu and goes straight to the test track.
+driving is not supported. `?testbana` skips the menu and goes straight to the test track:
+to the right a loop with every surface, to the left bumps, dips and jumps to test the suspension on (`TEST_OBSTACLES`).
 `?etapp=<name>` (e.g. `?etapp=Trollberget`, the night stage) goes straight to free driving on that stage, even if
 its championship is still locked in the career; for testing. `?bygg` opens the stage builder and `?egen=<id>` an
 own stage (see "Own stages").
@@ -268,7 +269,7 @@ The best time is kept per stage and car class, so a class 2 time is never the on
 a ghost: the best run recorded at 20 Hz, which is driven as a translucent car beside you. The ghosts are in
 IndexedDB, since localStorage is too small for one per stage (`src/records.ts`).
 
-The co-driver reads pace notes with the browser's speech synthesis in the UI language (Swedish or English), about three seconds before each note.
+The co-driver reads pace notes with the browser's speech synthesis in the UI language (Swedish or English), about three seconds before each note, except on the test track, where the driver picks the way.
 The notes are computed from the spline: corners 1–6 (1 tightest) and "lätt"/"slight" (gentle bends that matter at speed) with direction and "lång", "chikan"/"chicane" (two tight corners in opposite directions within 70 m, called by the first), crests, surface changes,
 finish and distance between the notes. They are also shown at the top of the screen.
 

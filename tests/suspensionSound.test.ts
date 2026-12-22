@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { FlatWorld } from '../src/physics/specs';
 import { rng } from '../src/physics/rng';
 import { SUSPENSION_SECONDS, SuspensionDetector, renderSuspension, type SuspensionHit } from '../src/suspensionSound';
+import { driveAlongRoad } from '../src/physics/autopilot';
+import { Stage, TEST_TRACK } from '../src/physics/stage';
 import { DT, idle, makeCar } from './sim';
 
 function drop(height: number) {
@@ -69,4 +71,27 @@ for (const kind of ['bump', 'stop', 'landing'] as const) {
     assert.ok(data.some(v => Math.abs(v) > 0.1));
     assert.ok(data[0] === 0 && data[data.length - 1] === 0);
   }
+}
+
+// The test track's straights, after the loop, set off every sound at 80 km/h, and its line closes at the start.
+{
+  const stage = new Stage(TEST_TRACK);
+  const [first, last] = [stage.poseAt(0), stage.poseAt(stage.length)];
+  assert.ok(Math.hypot(first.x - last.x, first.z - last.z) < 2);
+  const car = makeCar(stage, 'gravel');
+  const from = stage.length - 1460;
+  const p = stage.poseAt(from);
+  car.reset(p.x, p.z, p.heading, 22);
+  const detector = new SuspensionDetector();
+  const kinds = new Set<string>();
+  let s = from;
+  for (let i = 0; i < 240 * 90 && s < stage.length - 100; i++) {
+    car.step(DT, { ...driveAlongRoad(stage, car, 5), throttle: car.speed < 22 ? 0.7 : 0, brake: 0 });
+    const hit = detector.step(car, DT, car.damageEvents.some((e) => e.kind === 'ground' && e.impulse >= 150));
+    car.damageEvents.length = 0;
+    if (hit) kinds.add(hit.kind);
+    s = stage.project(car.pos.x, car.pos.z).s;
+  }
+  assert.ok(s >= stage.length - 100, `stopped at ${s} of ${stage.length}`);
+  assert.deepEqual([...kinds].sort(), ['bump', 'landing', 'stop']);
 }

@@ -382,7 +382,7 @@ async function main() {
           { label: `${tn('Veckans utmaning')}<span id="weekly-place"></span>`, detail: thisWeek(), value: 'weekly' },
           ...(syncAvailable ? [{ label: 'Party', detail: t('tävla mot kompisar live', 'race your friends live'), value: 'party' as const }] : []),
           { label: t('Fri körning', 'Free drive'), detail: freeDriveDetail(), value: 'stage' },
-          { label: tn('Testbana'), detail: t('rundbana med alla underlag', 'a loop with every surface'), value: 'test' },
+          { label: tn('Testbana'), detail: t('alla underlag åt höger, gupp och hopp åt vänster', 'every surface to the right, bumps and jumps to the left'), value: 'test' },
           { label: t('Inställningar', 'Settings'), value: 'settings', minor: true },
           { label: t('Kontroller', 'Controls'), value: 'controls', minor: true },
           { label: t('Konto', 'Account'), value: 'account', minor: true },
@@ -647,7 +647,8 @@ async function main() {
   let resultSaved = false;
   /** The damage at the finish; whatever happens afterwards doesn't count. */
   let damageAtFinish: CarDamage | null = null;
-  const caller = new NoteCaller(generateNotes(stage, stage.def.loop ? 0 : START_S, stage.finish));
+  // None on the test track, where the driver picks the way.
+  const caller = new NoteCaller(stage.def.loop ? [] : generateNotes(stage, START_S, stage.finish));
   const codriver = new CoDriver();
   /** Nothing it drives is saved, synced or paid. */
   const autopilot = autopilotOn ? new ProfileDriver(stage, car) : null;
@@ -695,8 +696,6 @@ async function main() {
   if (race) race.onClosing = () => sound.startBeep(3);
   /** Gave up the party stage from the pause menu; the car stays where it is. */
   let retired = false;
-  /** The distance along the stage last frame, to notice a new lap on a loop. */
-  let lastAlong = 0;
   // The co-driver keeps quiet on the start line until the driver first touches the throttle.
   let rolling = false;
   /** false = the camera jumps straight to the car next frame instead of gliding there. */
@@ -1460,9 +1459,6 @@ async function main() {
       const line = finished ? '' : progressLine([{ s: along, name: '', cls: 'me' }], stage.finish, timer.splitAt);
       if (leadersEl.innerHTML !== line) leadersEl.innerHTML = line;
     }
-    // A new lap on the loop: the pace notes start over.
-    if (along < lastAlong - stage.length / 2) caller.seek(along);
-    lastAlong = along;
     lightning?.update(frameDt, along);
     if (layer) followFog(layer, along);
     if (input.throttle > 0 && !counting) rolling = true;
