@@ -1328,7 +1328,7 @@ async function main() {
     for (; acc >= DT; acc -= DT) {
       if (!dt) continue;
       car.step(dt, autopilot && input === driver ? autopilot.input(car) : input);
-      sound.stepGravel(car, dt);
+      sound.stepRoad(car, dt);
       barriers.update(car, dt);
       const s = stage.def.loop ? 0 : stage.project(car.pos.x, car.pos.z).s;
       if (!stage.def.loop) timer.update(s, dt);

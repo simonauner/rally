@@ -182,6 +182,15 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => e.code === 'Space' && setGas(false));
 const solo = $('soloShift') as HTMLInputElement;
 const shifts = $('shiftSound') as HTMLInputElement;
+const soloSuspension = $('soloSuspension') as HTMLInputElement;
+for (const [kind, name, strength] of [
+  ['bump', 'Gupp', 0.68], ['stop', 'Genomslag', 0.9], ['landing', 'Landning', 1],
+] as const) {
+  const button = document.createElement('button');
+  button.textContent = name;
+  button.onclick = () => sound.playSuspension(kind, strength);
+  $('suspension').append(button);
+}
 const soloStones = $('soloStones') as HTMLInputElement;
 const stones = $('stones') as HTMLInputElement;
 const airborne = $('airborne') as HTMLInputElement;
@@ -191,17 +200,17 @@ function updateMix() {
   if (soloStones.checked) stones.checked = true;
   shifts.disabled = solo.checked;
   stones.disabled = soloStones.checked;
-  sound.stonesEnabled = stones.checked && !solo.checked;
-  sound.muteBackground(solo.checked || soloStones.checked);
+  sound.stonesEnabled = stones.checked && !solo.checked && !soloSuspension.checked;
+  sound.suspensionEnabled = !solo.checked && !soloStones.checked;
+  sound.muteBackground(solo.checked || soloStones.checked || soloSuspension.checked);
 }
-solo.onchange = () => {
-  soloStones.checked = false;
-  updateMix();
-};
-soloStones.onchange = () => {
-  solo.checked = false;
-  updateMix();
-};
+const solos = [solo, soloStones, soloSuspension];
+for (const input of solos) {
+  input.onchange = () => {
+    for (const other of solos) if (input !== other) other.checked = false;
+    updateMix();
+  };
+}
 stones.onchange = updateMix;
 carSelect.onchange = () => pick();
 function updateGauges() {
@@ -237,7 +246,7 @@ function frame(now: number) {
     w.omega = (car.speed + 20 * w.kappa) / car.params.wheelRadius;
   });
   sound.stepGravel(car, dt);
-  sound.update(car, Number(throttle), shifts.checked && !soloStones.checked, shiftProfiles[boxes[selected]![0]]);
+  sound.update(car, Number(throttle), shifts.checked && !soloStones.checked && !soloSuspension.checked, shiftProfiles[boxes[selected]![0]]);
   updateGauges();
   requestAnimationFrame(frame);
 }

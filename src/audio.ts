@@ -1,3 +1,4 @@
+import { SUSPENSION_SECONDS, SuspensionDetector, renderSuspension, type SuspensionKind } from './suspensionSound';
 import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
 import { FLUTTER, type FlutterProfile, FlutterRelease, flutterAtBoost, flutterPulses } from './turboFlutter';
 import { forwardShift, renderShift, shiftProfile } from './shiftSound';
@@ -524,6 +525,10 @@ export class Sound {
   private rollFilter!: BiquadFilterNode;
   private slipGain!: GainNode;
   private slipFilter!: BiquadFilterNode;
+  private suspension = new SuspensionDetector();
+  private suspensionBuffers = new Map<SuspensionKind, AudioBuffer[]>();
+  private suspensionVoices = new Set<AudioBufferSourceNode>();
+  suspensionEnabled = true;
   private stoneGain!: GainNode;
   private stones?: GravelSound;
   stonesEnabled = true;
@@ -762,6 +767,44 @@ export class Sound {
     if (this.ctx) this.background.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.015);
   }
 
+  stepRoad(car: Car, dt: number) {
+    if (!this.ctx || this.muted) return;
+    if (this.suspensionEnabled) {
+      const ground = car.damageEvents.some(e => e.kind === 'ground' && e.impulse >= CRASH.least);
+      const hit = this.suspension.step(car, dt, ground);
+      if (hit) this.playSuspension(hit.kind, hit.strength, hit.pan);
+    }
+    this.stepGravel(car, dt);
+  }
+
+  playSuspension(kind: SuspensionKind, strength: number, pan = 0) {
+    const ctx = this.ctx;
+    if (!ctx || !this.suspensionEnabled || this.muted || this.suspensionVoices.size >= 5) return;
+    let buffers = this.suspensionBuffers.get(kind);
+    if (!buffers) {
+      buffers = [];
+      this.suspensionBuffers.set(kind, buffers);
+    }
+    // Build at most one variant per hit, then reuse the three buffers.
+    const variant = buffers.length < 3 ? buffers.length : Math.floor(Math.random() * 3);
+    if (!buffers[variant]) {
+      const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * SUSPENSION_SECONDS), ctx.sampleRate);
+      renderSuspension(buffer.getChannelData(0), ctx.sampleRate, kind);
+      buffers.push(buffer);
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffers[variant]!;
+    source.playbackRate.value = 0.94 + Math.random() * 0.12;
+    const gain = ctx.createGain();
+    gain.gain.value = strength;
+    const side = ctx.createStereoPanner();
+    side.pan.value = pan;
+    source.connect(gain).connect(side).connect(this.master);
+    this.suspensionVoices.add(source);
+    source.onended = () => this.suspensionVoices.delete(source);
+    source.start();
+  }
+
   stepGravel(car: Car, dt: number) {
     if (!this.ctx || !this.stonesEnabled || this.muted) return;
     this.stones ??= new GravelSound(this.ctx, this.stoneGain);
@@ -769,6 +812,9 @@ export class Sound {
   }
 
   resetDrivingSounds() {
+    this.suspension.reset();
+    for (const voice of this.suspensionVoices) voice.stop();
+    this.suspensionVoices.clear();
     this.stones?.reset();
     this.release.reset();
     this.blowoffUntil = 0;
