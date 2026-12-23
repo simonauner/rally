@@ -1552,6 +1552,9 @@ export function buyCar(career: CareerState, car: string): BuyResult {
   return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: carWith(car, []) } }, { kind: 'car', name: car, amount: -price });
 }
 
+/** Whether the driver is still to buy their first car: buying and selling one are both in the history, so a garage emptied by a sale is not. */
+export const awaitsFirstCar = (career: CareerState) => !Object.keys(career.garage).length && !career.history?.some((e) => e.kind === 'car');
+
 /** Replacement intervals in metres and the class 1 workshop bill. */
 export const SERVICE = [
   { name: t('Däck', 'Tyres'), interval: 40000, price: 1800 },

@@ -20,6 +20,7 @@ import type { TyreType } from "../physics/surfaces";
 import { forcedWeather, pickSetting, pickTyre } from "../tyreMenu";
 import {
   applyUpgrades,
+  awaitsFirstCar,
   carriesDeals,
   dealDecals,
   dressWorks,
@@ -142,6 +143,7 @@ import {
   saveCareer,
   saveChampionship,
   saveUnlocks,
+  takeStartMoney,
   takeUnlocks,
 } from "./store";
 
@@ -277,8 +279,8 @@ const byLine = (career: CareerState, q: Quote) => (q.by ? ` · ${q.by.sponsor.na
 
 /** A garage screen's heading with the car on a line above it, as a stage's rally above its name. */
 const carTitle = (car: string, title: string) => `<small class="rally">${car}</small>${title}`;
-/** The wallet under a heading: a slanted plate with a yellow label, a coin and the amount (countUp animates it). */
-const cash = (money: string) => `<span class="cash"><small>${t("Kassa", "Cash")}</small><b><i class="coin"></i>${money}</b></span>`;
+/** The wallet under a heading: a slanted plate with a yellow label and the amount (countUp animates it). */
+const cash = (money: string) => `<span class="cash"><small>${t("Kassa", "Cash")}</small><b>${money}</b></span>`;
 
 /** The question a part's row flips to: it replaces the row, so it names the part. */
 const buyFor = (name: string, price: number) => t(`Köpa ${name} för ${formatMoney(price)}?`, `Buy ${name} for ${formatMoney(price)}?`);
@@ -457,8 +459,9 @@ export async function careerMenu(
     // Purchases have already counted down and jingled; here only income counts up.
     countFrom = Math.min(countFrom, career.money);
     const ongoing = loadChampionship();
-    // A new career starts without a car: then there is only the dealer.
-    const firstCar = Object.keys(career.garage).length === 0;
+    // A new career starts without a car, and the last one can be sold: then there is only the dealer.
+    const noCar = Object.keys(career.garage).length === 0;
+    const firstCar = awaitsFirstCar(career);
     // Visa on a notice closes the menu with the notice's place in the list.
     let leave!: (notice: string) => void;
     const left = new Promise<string>((r) => (leave = r));
@@ -469,23 +472,23 @@ export async function careerMenu(
     const gotAchievements = ACHIEVEMENTS.filter((a) => career.achievements?.[a.id]).length;
     const dealerTitle = t("Bilhandlare", "Car dealer");
     const dealerItem = {
-      title: dealerTitle,
+      // A new driver's only choice says it all on its button.
+      title: firstCar ? "" : dealerTitle,
       label: firstCar ? t("Välj din första bil", "Choose your first car") : dealerTitle,
-      note: firstCar
-        ? t("Köp din första bil här. Spara gärna pengar till delar.", "Buy your first car here. Save some money for parts.")
-        : t("Fler bilar, i varje klass du har låst upp.", "More cars, in every class you have unlocked."),
+      note: firstCar ? undefined : t("Fler bilar, i varje klass du har låst upp.", "More cars, in every class you have unlocked."),
       // A class up from your best car: what there is to buy next.
-      image: classImage(firstCar ? 1 : Math.min(TIERS.length, carTier + 1)),
+      image: classImage(noCar ? 1 : Math.min(TIERS.length, carTier + 1)),
       value: "dealer",
     };
     // As the championship list: the tab's picture over the whole screen, what it is under the heading, its count at the bottom right.
     const menu = showMenu<string>({
-      title: firstCar ? t("Din första rallybil", "Your first rally car") : t("Karriär", "Career"),
-      subtitle: cash(formatMoney(countFrom)),
+      title: firstCar ? t("Kom igång med din karriär", "Get your career started") : t("Karriär", "Career"),
+      // The starting money is handed out at the dealer, and the first day's bonus with it.
+      subtitle: firstCar ? undefined : cash(formatMoney(countFrom)),
       side: true,
       hero: true,
-      body: guide(guideStep(career, !!ongoing)) + message || undefined,
-      items: firstCar
+      body: guide(guideStep(career, !!ongoing)) + (firstCar ? "" : message) || undefined,
+      items: noCar
         ? [dealerItem, backItem("back")]
         : [
             {
@@ -496,8 +499,8 @@ export async function careerMenu(
               )}${trophyCabinet(career) ?? ""}`,
               detail: ongoing
                 ? `${t("Pågår", "In progress")}: ${ongoingLeg()}`
-                : `${champsWon}/${CHAMPIONSHIPS.length} ${t("vunna", "won")}`,
-              progress: ongoing ? undefined : champsWon / CHAMPIONSHIPS.length,
+                : champsWon ? `${champsWon}/${CHAMPIONSHIPS.length} ${t("vunna", "won")}` : undefined,
+              progress: ongoing || !champsWon ? undefined : champsWon / CHAMPIONSHIPS.length,
               image: CHAMPIONSHIP_IMAGES[ongoing?.id ?? CHAMPIONSHIPS[0]!.id],
               value: "champ",
             },
@@ -560,7 +563,7 @@ export async function careerMenu(
       cancel: "back",
       until: left,
     });
-    if (countFrom !== career.money) {
+    if (countFrom !== career.money && !firstCar) {
       coins();
       countUp(countFrom, career.money);
     }
@@ -645,6 +648,8 @@ export async function careerMenu(
         const launch = await pickClass(next.champ, pick, showCar, next.tier);
         if (launch) return launch;
       } else if (next) await garage(pick, next.garage);
+      // With the first car bought, on to what the guide says is next.
+      if (firstCar && !awaitsFirstCar(loadCareer().career)) last = "champ";
     }
     career = loadCareer().career;
   }
@@ -1211,8 +1216,9 @@ function countUp(
   from: number,
   to: number,
   text = cash,
+  at = "#menu .subtitle",
 ) {
-  const el = document.querySelector("#menu .subtitle");
+  const el = document.querySelector(at);
   const start = performance.now();
   const tick = (now: number) => {
     if (!el?.isConnected) return;
@@ -1610,13 +1616,21 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
       return;
     }
     const priceOf = (m: CarModel) => devUnlock ? 0 : CAR_PRICES[nameOf(m)]!;
+    // The first visit hands out the starting money: the wallet stands at nothing until it counts up.
+    let empty = awaitsFirstCar(career) && takeStartMoney();
+    if (empty)
+      setTimeout(() => {
+        empty = false;
+        coins();
+        countUp(0, loadCareer().career.money, cash, "#menu .car-cash");
+      }, 500);
     const bought = await pick(forSale, {
       title: t("Bilhandlare", "Car dealer"),
       dealer: true,
       initial: forSale.find((m) => show.includes(nameOf(m))),
       badge: (m) => (fresh.includes(nameOf(m)) && carUnlocked(career, nameOf(m)) ? t("Ny", "New") : undefined),
       onShow: (m) => seen.add(nameOf(m)),
-      subtitle: () => cash(formatMoney(loadCareer().career.money)),
+      subtitle: () => cash(formatMoney(empty ? 0 : loadCareer().career.money)),
       detail: (m) => tierLabel(tierOf(nameOf(m))),
       offer: (m) => {
         const price = priceOf(m);
@@ -1632,7 +1646,7 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
         denied: (m) => buyCar(loadCareer().career, nameOf(m)) === "poor" && poor(priceOf(m)),
         confirm: (m) =>
           t(`Köpa ${nameOf(m)} för ${formatMoney(priceOf(m))}?`, `Buy the ${nameOf(m)} for ${formatMoney(priceOf(m))}?`),
-        run: async (m) => {
+        run: async (m, _, present) => {
           const name = nameOf(m);
           const before = loadCareer().career.money;
           const owned = loadCareer().career;
@@ -1647,14 +1661,11 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
           const champ = raced ? undefined : CHAMPIONSHIPS.find((ch) => championshipUnlocked(now, ch, tierOf(name)));
           const toGarage: AfterPurchase = { garage: name };
           const menu = showMenu<"champ" | "garage" | "back">({
-            title: typeof result === "object" ? t("Köpt", "Bought") : t("Inget köp", "No purchase"),
+            title: typeof result === "object" ? t("Bil köpt!", "Car bought!") : t("Inget köp", "No purchase"),
             subtitle: cash(formatMoney(before)),
             side: true,
-            body: buyMessage(
-              result,
-              CAR_PRICES[name],
-              `<div class="ahead">${name} ${t("står nu i garaget", "is now in the garage")}.</div>`,
-            ),
+            // What was bought stands over the car (present).
+            body: buyMessage(result, CAR_PRICES[name], ""),
             items:
               typeof result === "object"
                 ? [
@@ -1666,7 +1677,10 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
             cancel: "back",
           });
           // The saved career, which may also hold the prize of an achievement the purchase unlocked.
-          if (typeof result === "object") countUp(before, loadCareer().career.money);
+          if (typeof result === "object") {
+            present();
+            countUp(before, loadCareer().career.money);
+          }
           const go = await menu;
           if (go === "champ" && champ) next = { champ, tier: tierOf(name) };
           else if (go === "garage") next = toGarage;

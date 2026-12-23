@@ -93,6 +93,19 @@ export function saveChampionship(p: ChampionshipProgress | null) {
   }
 }
 
+const START_KEY = keyFor('rally.startmoney', devProfile);
+
+/** Whether the dealer is to hand out the starting money, true once per browser. Only for show: a new career has it from the start. */
+export function takeStartMoney(): boolean {
+  try {
+    if (localStorage.getItem(START_KEY)) return false;
+    localStorage.setItem(START_KEY, '1');
+    return true;
+  } catch {
+    return false; // Private mode: the money is simply there.
+  }
+}
+
 const UNLOCKS_KEY = keyFor('rally.unlocks', devProfile);
 
 /** What the championship just won unlocked, kept for the career menu's notices on the other side of the page reload. */

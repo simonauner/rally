@@ -312,8 +312,8 @@ const TEAMS: Record<string, Sponsor | undefined> = {
   nami: { name: 'Nami Rally Team', fg: '#ffffff', bg: '#2a7bbf' },
 };
 
-/** The team whose tent it is, by the maker its body is named after; a maker without a team has its name in plain letters. */
-function team(body: CarModel['body']): Sponsor {
+/** The maker's works team, by the maker the body is named after; a maker without a team has its name in plain letters. */
+export function team(body: CarModel['body']): Sponsor {
   const maker = body.match(/^[a-z]+/)![0];
   return TEAMS[maker] ?? { name: `${maker[0]!.toUpperCase()}${maker.slice(1)} Motorsport`, fg: '#ffffff', bg: '#1d3f7a' };
 }

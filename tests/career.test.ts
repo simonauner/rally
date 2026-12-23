@@ -1,5 +1,5 @@
 import { CAREER_KEY, isCareerState, isOldCareerState, MAX_CAREER_LENGTH, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
-import { carriesDeals, dressWorks, mainBonus, mainOn, salePrice, sellCar, dealDecals, quote, serviceBill, settleService, applyUpgrades, carWith, fittedLevels, buyCar, buyPaint, TIER_PACE, TIER_PRIZE, TIERS, type Tier, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
+import { awaitsFirstCar, carriesDeals, dressWorks, mainBonus, mainOn, salePrice, sellCar, dealDecals, quote, serviceBill, settleService, applyUpgrades, carWith, fittedLevels, buyCar, buyPaint, TIER_PACE, TIER_PRIZE, TIERS, type Tier, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
 import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, closestTier, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, openTiers, tierHint, tierUnlocked, tierWins, unlockHint, withWin, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairQuotes, partCosts, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
@@ -910,6 +910,10 @@ const OLD = { money: START_MONEY };
   const run = { mode: 'single', stage: STAGES[0]!.name, time: 999, car: CAR, before: null, after: whole } as const;
   const steps = [guideStep(fresh, false), guideStep(bought, false), guideStep(bought, true), guideStep(bought, false), guideStep(recordRun(bought, run), true)];
   check('guide: buy, choose, drive, back to choosing after retiring, gone after a stage', JSON.stringify(steps) === '[1,2,3,2,null]', JSON.stringify(steps));
+  // The weekly challenge needs no car of one's own, so having driven it doesn't make the next car the second.
+  const weekly: CareerState = { ...fresh, history: [{ kind: 'stage', name: 'Veckans utmaning', car: CAR, amount: 0, at: 1 }] };
+  const sold = sellCar({ ...bought, money: 100_000 }, CAR)!;
+  check('first car: until one is bought, not again once it is sold', JSON.stringify([fresh, weekly, bought, sold].map(awaitsFirstCar)) === '[true,true,false,false]' && !Object.keys(sold.garage).length, 'new, weekly only, bought, sold');
   const old: CareerState = { ...newCareer(), money: 0, garage: bought.garage, history: [{ kind: 'stage', name: STAGES[0]!.name, car: CAR, at: 1 } as unknown as HistoryEntry] };
   const won = withWin({ ...newCareer(), money: 0, garage: bought.garage }, CHAMPIONSHIPS[0]!, 1);
   check('guide: not for a career from before the stats', guideStep(old, false) === null && guideStep(won, false) === null, 'history, wins');

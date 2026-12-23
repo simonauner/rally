@@ -296,7 +296,7 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [x] GFX-11 · Förankra däcken i marken — klar (Claude, se commit med GFX-11)
 - [ ] GFX-12 · Förbättra materialens läsbarhet — ledig
 - [x] KAR-11 · Granska hela belöningsflödet — klar (Claude, se commit med KAR-11)
-- [ ] KAR-12 · Gör första bilköpet personligt — ledig
+- [x] KAR-12 · Gör första bilköpet personligt — klar (Claude, se commit med KAR-12)
 - [ ] KAR-13 · Visa nästa långsiktiga mål — ledig
 - [ ] D2-04 · Handkontrollshjälp, M. — ledig
 - [ ] D2-05 · Testbanans vägval, S. — ledig

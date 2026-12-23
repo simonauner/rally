@@ -103,6 +103,17 @@ const octagon: Plate = (c, w, color) => poly(c, color, [24, 0, w - 24, 0, w, 24,
  */
 let stacked = false;
 
+/** The model's name while `nameplate` draws a car maker's logo: its emblem and name without the plate and the team's word, and the model under the name. */
+let model: string | null = null;
+
+/** The car maker's mark over the model's name, both in the maker's lettering `o`. */
+function marque(c: C, fg: string, emblem: () => void, maker: string, o: Word) {
+  // Georgia's figures hang below the line and stand at different heights.
+  const face = o.face === SERIF ? '"Times New Roman", serif' : o.face;
+  inset(c, 0, 0, 1, emblem);
+  return Math.max(word(c, maker, 120, 46, fg, { ...o, y: 27 }), word(c, model!, 120, 28, '#f2c430', { ...o, face, y: 78 })) + 4;
+}
+
 /** Draws `f`, made for a 100 × 100 box, `k` as large with its top left at (x, y). */
 function inset(c: C, x: number, y: number, k: number, f: () => void) {
   c.save();
@@ -609,6 +620,7 @@ const BOARD_LOGOS: Record<string, Logo> = {
         stroke(c, fg, 5, () => (c.moveTo(50 + 12 * Math.cos(a), 50 + 12 * Math.sin(a)), c.quadraticCurveTo(50 + 26 * Math.cos(a + 0.3), 50 + 26 * Math.sin(a + 0.3), 50 + 30 * Math.cos(a + 0.7), 50 + 30 * Math.sin(a + 0.7))));
       }
     };
+    if (model) return marque(c, fg, millstone, 'KVARN', o);
     /** KVARN `cap` high from (x, y), a rule under it and MOTORSPORT as wide under that. */
     const name = (x: number, y: number, cap: number) => {
       const t = wordW(c, 'KVARN', cap, o);
@@ -657,6 +669,7 @@ const BOARD_LOGOS: Record<string, Logo> = {
         for (const d of [-1, 1]) disc(c, x + d * (13 - i), y + 4, 5 - i * 0.4, bg);
       }
     };
+    if (model) return marque(c, fg, sprig, 'LJUNG', o);
     /** "BIL" reversed out of a box `h` high from (x, y). */
     const bil = (x: number, y: number, h: number) => {
       box(c, x, y, wordW(c, 'BIL', h * 0.65) + h * 0.54, h, h * 0.12, fg);
@@ -688,6 +701,7 @@ const BOARD_LOGOS: Record<string, Logo> = {
       poly(c, bg, [40, 52, 74, 50, 80, 86, 66, 78, 58, 88, 50, 78, 36, 86]);
       disc(c, 58, 36, 4, fg);
     };
+    if (model) return marque(c, fg, shield, 'CORBEAU', { sx: 1.2 });
     /** CORBEAU `cap` high from (x, y), with the tricolour and SPORT under it. */
     const name = (x: number, y: number, cap: number) => {
       word(c, 'CORBEAU', x, cap, fg, { sx: 1.2, y });
@@ -798,6 +812,7 @@ const BOARD_LOGOS: Record<string, Logo> = {
  * Only the team's two colours, so the service tent's gables can paint it grey on white.
  */
 function team(c: C, { fg, bg = '#ffffff' }: Sponsor, emblem: () => void, name: string, sub: string, o: Word = {}) {
+  if (model) return marque(c, fg, emblem, name, o);
   const t = wordW(c, name, 46, o);
   const w = 124 + t + 30;
   box(c, 0, 0, w, 100, 6, bg);
@@ -883,6 +898,25 @@ const TEAM_LOGOS: Record<string, Logo> = {
 export const hasLogo = (name: string) => name in LOGOS || name in BOARD_LOGOS || name in TEAM_LOGOS;
 
 let probe: C | undefined;
+
+/** The car `name` (the maker first) as its maker would sign it, in white and yellow on nothing; `team` is the maker's works team. */
+export function nameplate(team: Sponsor, name: string): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  const c = canvas.getContext('2d')!;
+  const logo = BOARD_LOGOS[team.name] ?? TEAM_LOGOS[team.name] ?? plain;
+  const sp = { ...team, fg: '#ffffff', bg: '#15181b' };
+  model = name.slice(name.indexOf(' ') + 1);
+  const K = 4;
+  canvas.width = Math.ceil(logo(c, sp) * K);
+  // Room for what hangs below the last line.
+  canvas.height = 104 * K;
+  c.scale(K, K);
+  logo(c, sp);
+  model = null;
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', name);
+  return canvas;
+}
 
 /**
  * The sponsor's logo centred on (0, 0) of `c`, as large as fits in w × h pixels without stretching. With `stack`, its

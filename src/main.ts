@@ -53,7 +53,7 @@ import { loadGhosts, loadRecord, saveRecord } from './records';
 import { loadStage } from './custom/client';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
-import { currentCarName, fittedLevels, formatMoney, tierOf, TIERS } from './career/career';
+import { awaitsFirstCar, currentCarName, fittedLevels, formatMoney, tierOf, TIERS } from './career/career';
 import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, ownedModels, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
 import { loadCareer } from './career/store';
 import { driveLog } from './driveLog';
@@ -380,7 +380,7 @@ async function main() {
         items: [
           // A championship in progress is one choice away, not behind the career menu's tabs.
           ...(ongoingLeg() ? [{ label: t('Fortsätt mästerskapet', 'Continue championship'), detail: ongoingLeg()!, value: 'resume' as const }] : []),
-          { label: t('Karriär', 'Career'), detail: formatMoney(loadCareer().career.money), value: 'career' },
+          { label: t('Karriär', 'Career'), detail: awaitsFirstCar(loadCareer().career) ? undefined : formatMoney(loadCareer().career.money), value: 'career' },
           // The player's place is added after the label when the leaderboard answers.
           { label: `${tn('Veckans utmaning')}<span id="weekly-place"></span>`, detail: thisWeek(), value: 'weekly' },
           ...(syncAvailable ? [{ label: 'Party', detail: t('tävla mot kompisar live', 'race your friends live'), value: 'party' as const }] : []),

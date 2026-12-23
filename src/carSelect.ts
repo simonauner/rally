@@ -12,8 +12,9 @@ import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
 import { contactShadowed, updateContactShadow } from './render/contactShadow';
 import { applyLight, gradeSaturation, gradeTint, Headlights, LIGHTS, mirrorSurroundings, roomMirror } from './render/lighting';
 import { motionOutput, realPicture } from './render/realLook';
+import { nameplate } from './render/logos';
 import { applyWeather } from './render/weather';
-import { dealerRoom, garageRoom, jackStands, type Room } from './render/workshop';
+import { dealerRoom, garageRoom, jackStands, type Room, team } from './render/workshop';
 import type { Light } from './physics/stage';
 import { lite, SHADOW_SIZE } from './quality';
 import { slowLoading } from './slowLoading';
@@ -147,8 +148,9 @@ export interface PickOptions {
    * Replaces Kör: run opens a submenu while the car stays on the turntable, and then
    * the car selector is shown again with the car rebuilt (e.g. with new upgrades).
    * If run returns true the selector closes and the car is returned. `preview` shows another model on the turntable meanwhile, e.g. a new paint.
+   * `present`, called with the submenu up, shows the car off: the camera goes down to its front corner, and its name stands over it as its maker writes it.
    */
-  action?: { label: string; denied?: (m: CarModel) => boolean | string; confirm?: (m: CarModel) => string; run: (m: CarModel, preview: (m: CarModel) => void) => Promise<boolean | void> };
+  action?: { label: string; denied?: (m: CarModel) => boolean | string; confirm?: (m: CarModel) => string; run: (m: CarModel, preview: (m: CarModel) => void, present: () => void) => Promise<boolean | void> };
   /** Small text next to the car name, e.g. the price. */
   detail?: (m: CarModel) => string;
   /** The dealer's price and the effect on the player's wallet. */
@@ -191,6 +193,8 @@ export interface Showroom {
   lightBar(on: boolean): void;
   /** While on, a plain side menu (one without `hero`) leaves the camera as the page before it had it, e.g. under a purchase's receipt. */
   hold(on: boolean): void;
+  /** Takes the camera down to the front corner of the car, tilted, until hold is turned off. */
+  closeUp(): void;
   /** Whether the car last asked for stands there: until then another car is taken away, so it is never seen under this one's name. */
   state(): CarState;
   /** Called when `state` changes. */
@@ -214,6 +218,8 @@ const PICKER_PITCH = 0.12;
 const ROOM_CENTER_Y = 0.5;
 /** How long the camera takes from one page's view of the car to the next one's (s). */
 const GLIDE = 0.7;
+/** The view of a car just bought: round the car from PICKER_YAW's side, low, close to its front corner, leaning (rad) and aimed so far over the corner (m) that the car stands low in the picture, and how long the camera takes there (s). */
+const CLOSE = { yaw: -0.78, pitch: -0.06, near: 0.62, zoom: 1.5, roll: 0.07, up: 0.3, glide: 1.6 };
 const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(-1.0, 0.9, 0.4), fov: 36 };
 
 /**
@@ -302,6 +308,8 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   let posed = false;
   /** See Showroom.hold. */
   let acting = false;
+  /** See Showroom.closeUp. */
+  let close = false;
   /** On the car picker's page the posed car stands left of the card and the mouse orbits the camera around it. */
   let picker = false;
   /** Beside the card with the whole car in view, and room to zoom; not in the tent, whose walls are too near. */
@@ -314,28 +322,30 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   const pickerYaw = () => (beside() ? -PICKER_YAW : PICKER_YAW) + poseYaw;
   let posePitch = 0;
   /** The page's angle of view, zoom and how far the picture is shifted (shares of the screen); `film` is a shift to the side that temporal anti-aliasing keeps, as it sets the view offset itself. */
-  const frame = { fov: baseFov, zoom: 1, x: 0, y: 0, film: 0 };
+  const frame = { fov: baseFov, zoom: 1, x: 0, y: 0, film: 0, roll: 0 };
   /** The view the camera glides from, and the seconds left of the glide. */
   const from = { at: new THREE.Vector3(), look: new THREE.Vector3(), frame: { ...frame } };
   let gliding = 0;
+  let glideTime = GLIDE;
   /** What the camera looks at, and its picture, as last drawn. */
   const look = new THREE.Vector3();
   const drawn = { ...frame };
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   /** Call when the camera's view is about to change at once: it glides there from what is on screen. */
-  const glide = () => {
+  const glide = (time = GLIDE) => {
     // At the origin nothing has been drawn yet.
     if (still.matches || camera.position.lengthSq() === 0) return;
     from.at.copy(camera.position);
     from.look.copy(look);
     Object.assign(from.frame, drawn);
-    gliding = GLIDE;
+    gliding = glideTime = time;
   };
   const project = () => {
     const w = innerWidth;
     const h = innerHeight;
     // Close to the car inside a room, so a wide angle, wider still on a screen too narrow for the car.
     frame.fov = posed ? poseFov : inside ? (w < h ? 80 : 58) : baseFov;
+    frame.roll = close ? CLOSE.roll : 0;
     frame.film = beside() && !bottom.matches ? 0.2 : 0;
     frame.zoom = beside() ? (manualZoom ?? defaultZoom()) : 1;
     if (beside() && !bottom.matches) {
@@ -756,16 +766,18 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     if (posed) {
       if (picker) {
         // Orbits the car's middle at a fixed distance, from its front to begin with (car coordinates).
-        const a = pickerYaw();
-        const p = PICKER_PITCH + posePitch;
+        const a = close ? CLOSE.yaw + poseYaw : pickerYaw();
+        const p = (close ? CLOSE.pitch : PICKER_PITCH) + posePitch;
         poseLook.copy(PICKER_AIM).add(center);
+        if (close && car) poseLook.set(center.x - 0.35, center.y + 0.25, center.z + car.params.wheels.find((w) => w.front)!.mount[2]);
         poseDir.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p));
       } else {
         poseLook.copy(POSE.look).add(center);
         poseDir.copy(POSE.from).sub(POSE.look).normalize();
       }
-      camera.position.copy(poseLook).addScaledVector(poseDir, picker ? poseDistance * PICKER_NEAR : poseDistance);
+      camera.position.copy(poseLook).addScaledVector(poseDir, picker ? poseDistance * (close ? CLOSE.near : PICKER_NEAR) : poseDistance);
       look.copy(poseLook);
+      if (close && !bottom.matches) look.y += CLOSE.up;
       // The turntable carries on from here once the page closes.
       yaw = Math.atan2(camera.position.x - center.x, camera.position.z - center.z);
     } else {
@@ -777,7 +789,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     Object.assign(drawn, frame);
     if (gliding > 0) {
       gliding = Math.max(0, gliding - dt);
-      const k = THREE.MathUtils.smootherstep(1 - gliding / GLIDE, 0, 1);
+      const k = THREE.MathUtils.smootherstep(1 - gliding / glideTime, 0, 1);
       // Round the car the shorter way, not straight through it.
       const a = glideFrom.setFromVector3(_a.copy(from.at).sub(center));
       const b = glideTo.setFromVector3(_b.copy(camera.position).sub(center));
@@ -785,9 +797,10 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       a.set(THREE.MathUtils.lerp(a.radius, b.radius, k), THREE.MathUtils.lerp(a.phi, b.phi, k), a.theta + turn * k);
       camera.position.setFromSpherical(a).add(center);
       look.lerpVectors(from.look, look, k);
-      for (const key of ['fov', 'zoom', 'x', 'y', 'film'] as const) drawn[key] = THREE.MathUtils.lerp(from.frame[key], frame[key], k);
+      for (const key of ['fov', 'zoom', 'x', 'y', 'film', 'roll'] as const) drawn[key] = THREE.MathUtils.lerp(from.frame[key], frame[key], k);
     }
     camera.lookAt(look);
+    camera.rotateZ(drawn.roll);
     camera.fov = drawn.fov;
     camera.zoom = drawn.zoom;
     camera.filmOffset = (drawn.film * camera.getFilmWidth() * 2 * (innerWidth / innerHeight) * Math.tan(THREE.MathUtils.degToRad(drawn.fov / 2))) / drawn.zoom;
@@ -821,6 +834,17 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     repair,
     hold(on) {
       acting = on;
+      if (on || !close) return;
+      glide();
+      close = false;
+      manualZoom = undefined;
+      project();
+    },
+    closeUp() {
+      glide(CLOSE.glide);
+      close = true;
+      [poseYaw, posePitch, manualZoom] = [0, 0, CLOSE.zoom];
+      project();
     },
     lightBar(on) {
       bar = on;
@@ -1074,7 +1098,11 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     // The car you browsed to, not the one shown when the menu opened.
     const m = cars[current]!;
     room.hold(true);
-    const close = await opts.action.run(m, (p) => room.show(p)).finally(() => room.hold(false));
+    const close = await opts.action.run(m, (p) => room.show(p), () => {
+      room.closeUp();
+      // Goes with the menu it is in.
+      menu.append(Object.assign(nameplate(team(m.body), m.make().name), { className: 'nameplate' }));
+    }).finally(() => room.hold(false));
     if (close) break;
     data.clear();
     shown = null;
