@@ -144,7 +144,7 @@ const built = (c: CareerState, car: string) => applyUpgrades(factory(car), fitte
   const cars = Object.keys(CAR_PRICES).filter((car) => !isWorks(car));
   for (const car of cars) {
     const stock = factory(car);
-    const parts = upgradesFor(car);
+    const parts = upgradesFor(car).filter((u) => !u.retired);
     const start: CareerState = { ...newCareer(), money: 1e6, garage: { [car]: { metres: 500, ...carWith(car, []) } } };
     // A step bought with a later one is owned already.
     const buyAll = (us: Upgrade[]) => us.reduce((c, u) => (ownsPart(c, car, u.id) ? c : ok(buyUpgrade(c, car, u.id))), start);

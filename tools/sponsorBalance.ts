@@ -79,7 +79,7 @@ function play(player: (typeof PLAYERS)[string], plan: Plan, offset: number, repa
 
     // Parts.
     if (!isWorks(car)) {
-      const missing = upgradesFor(car).filter((u) => !ownsPart(career, car, u.id)).sort((a, b) => a.price - b.price);
+      const missing = upgradesFor(car).filter((u) => !u.retired && !ownsPart(career, car, u.id)).sort((a, b) => a.price - b.price);
       for (const u of missing.slice(0, PARTS_EACH)) {
         const q = quote(career, car, { part: u }, u.price);
         const after = buyUpgrade(career, car, u.id);

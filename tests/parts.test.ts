@@ -50,6 +50,11 @@ const finals: Effect['ok'] = (a, b, [short, normal, long]) =>
   near(short!.gearbox.final, a.gearbox.final * 1.08) && normal!.gearbox.final === a.gearbox.final && near(long!.gearbox.final, a.gearbox.final * 0.92) && b.gearbox.final === short!.gearbox.final;
 const brakes: Effect['ok'] = (a, b) => carSpecs(b).hardStops > carSpecs(a).hardStops;
 
+/** A lighter panel `ahead` of the centre of mass or behind it, which moves the other way and down. Not always quicker: a bonnet also takes weight off a front-wheel-drive car's driven wheels. */
+const panel = (kg: number, ahead: boolean): Effect => ({
+  ok: (a, b) => a.mass - b.mass > kg * 0.6 && a.mass - b.mass <= kg && b.cgHeight < a.cgHeight && carSpecs(b).frontWeight < carSpecs(a).frontWeight === ahead && near(b.wheels[0]!.mount[2] - b.wheels[2]!.mount[2], a.wheelbase),
+});
+
 const EFFECTS: Record<string, Effect> = {
   airbox: { ok: stronger },
   raceintake: { ok: stronger },
@@ -71,6 +76,9 @@ const EFFECTS: Record<string, Effect> = {
   },
   'seat-sport': lighter(16, 15),
   'seat-pro': lighter(11, 10.5),
+  'carbon-bonnet': panel(8, true),
+  'carbon-roof': panel(5, false),
+  'carbon-lid': panel(4, false),
   turbokit: {
     ok: (a, b, [, low, high]) => stronger(a, b) && torqueAt(b, 1500) < torqueAt(a, 1500) && near(b.mass, a.mass + 20) && hp(low!) < hp(b) && hp(b) < hp(high!) && low!.engine.turbo!.spool < high!.engine.turbo!.spool,
   },

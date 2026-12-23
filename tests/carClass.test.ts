@@ -110,7 +110,9 @@ const EXTREME = ['turbokit2', 'balanced', 'raceexhaust', 'seat-pro'];
 {
   let c = richWith(GL);
   const path = [classNow(c, GL)];
-  for (const id of CLUB) c = ok(buyUpgrade(c, GL, id));
+  // The light panels are no longer sold: from a car that has them.
+  c.garage[GL]!.owned.push('lightpanels');
+  for (const id of CLUB) c = ok(id === 'lightpanels' ? fitPart(c, GL, id) : buyUpgrade(c, GL, id));
   path.push(classNow(c, GL));
   c = ok(saveBuild(c, GL, 'Klass 2'));
   const preview = carClass(GL, offerPart(c, GL, 'turbokit2')!.levels);

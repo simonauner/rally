@@ -48,7 +48,7 @@ import {
   tierOf,
   TIERS,
   type Tier,
-  upgradesFor,
+  offeredParts,
   type BuyResult,
 } from "./career";
 import {
@@ -1152,7 +1152,7 @@ async function garage(pick: Pick, show?: string) {
     detail: (m) => {
       const car = nameOf(m);
       const career = loadCareer().career;
-      const parts = upgradesFor(car);
+      const parts = offeredParts(career, car);
       if (isWorks(car)) return t("fabriksbyggd tävlingsbil", "works-built rally car");
       return `${parts.filter((u) => levelOf(career, car, u.id)).length}/${parts.length} ${t("delar monterade", "parts fitted")}`;
     },

@@ -105,6 +105,8 @@ export interface Upgrade {
   excludes?: string[];
   /** Changes what kind of engine the car has, so it goes on before every other part, which then sees the new engine. */
   converts?: true;
+  /** No longer sold: only a car that has it already keeps it, with its value. */
+  retired?: true;
   /** The catalogue the part is in (partSet): the amateur cars' parts (1), the sport and four-wheel-drive cars' dearer ones (2), or both. */
   set: 1 | 2 | 'both';
   group: UpgradeGroup;
@@ -163,6 +165,23 @@ const lowerCg = (p: CarParams, d: number) => {
   p.cgHeight -= d;
   p.wheels = p.wheels.map((w) => ({ ...w, mount: [w.mount[0], w.mount[1] + d, w.mount[2]] }));
   p.body = { ...p.body, bottomY: p.body.bottomY + d, topY: p.body.topY + d };
+};
+
+/** Moves the centre of mass `d` metres back in the body. The body is drawn around it, so the wheels move that far forward in their arches. */
+const cgBack = (p: CarParams, d: number) => {
+  p.wheels = p.wheels.map((w) => ({ ...w, mount: [w.mount[0], w.mount[1], w.mount[2] + d] }));
+  p.body = { ...p.body, centerZ: (p.body.centerZ ?? 0) + d };
+};
+
+/**
+ * A panel of `kg` less on a car of the 240 GL's weight or above, less on a smaller one (always by its factory weight, so
+ * the other parts don't matter). `y` and `z` are the panel's place from the centre of mass, which moves away from it.
+ */
+const lighterPanel = (p: CarParams, kg: number, y: number, z: number) => {
+  const less = Math.round(kg * Math.min(1, (PARAMS.get(p.name) ?? p).mass / 1250));
+  lighten(p, less);
+  lowerCg(p, (less * y) / p.mass);
+  cgBack(p, (less * z) / p.mass);
 };
 
 /** What the interior's further steps take out: 25 kg in any car, and `more` in one of the 240 GL's weight or above, less in a smaller one. */
@@ -702,7 +721,13 @@ export const UPGRADES: Upgrade[] = [
     group: 'Kaross',
     name: 'Plastrutor och glasfiberluckor',
     price: 9000,
-    effect: t('−30 kg högt upp i bilen: lättare, och tyngdpunkten sjunker 1 cm', '−30 kg high up in the car: lighter, and the centre of gravity drops 1 cm'),
+    effect: t(
+      '−30 kg högt upp i bilen: lättare, och tyngdpunkten sjunker 1 cm. Säljs inte längre, och sitter inte ihop med kolfiberpaneler',
+      '−30 kg high up in the car: lighter, and the centre of gravity drops 1 cm. No longer sold, and can not be combined with carbon fibre panels',
+    ),
+    // Gave way to the carbon fibre panels, which would take the same lids' weight off once more.
+    retired: true,
+    excludes: ['carbon-bonnet', 'carbon-roof', 'carbon-lid'],
     // Not for the turbo car: with all its parts it is already as quick as the slowest class 2 car, and 30 kg less
     // would take it past it.
     fits: (p) => !turbo(p),
@@ -1007,6 +1032,43 @@ export const UPGRADES: Upgrade[] = [
     price: 4000,
     effect: t('Skalstolar och tunna dörrsidor: upp till −50 kg, mindre i en liten bil', 'Bucket seats and thin door cards: up to −50 kg, less in a small car'),
     apply: (p) => lighten(p, interiorKg(p, 25)),
+  },
+  // Which cars have the panel as a part of its own in their model is in src/render/carbonPanels.ts, and tested. The weave
+  // can be painted over (panels.ts), which changes nothing here.
+  {
+    set: 'both',
+    id: 'carbon-bonnet',
+    slot: 'bonnet',
+    sponsor: { name: 'Plastlaget', fg: '#1b1b1b', bg: '#7fd0e8' },
+    group: 'Kaross',
+    name: 'Motorhuv i kolfiber',
+    price: 6500,
+    effect: t('Upp till −8 kg över framaxeln, mindre på en liten bil. Väven syns, och kan lackeras under Utseende', 'Up to −8 kg over the front axle, less on a small car. The weave shows, and can be painted under Appearance'),
+    apply: (p) => lighterPanel(p, 8, 0.33, p.wheels.find((w) => w.front)!.mount[2] + 0.17),
+  },
+  {
+    set: 'both',
+    id: 'carbon-roof',
+    slot: 'roof',
+    sponsor: { name: 'Medvind', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Kaross',
+    name: 'Tak i kolfiber',
+    price: 9000,
+    effect: t('Upp till −5 kg högst upp på bilen, mindre på en liten bil. Väven syns, och kan lackeras under Utseende', 'Up to −5 kg at the very top of the car, less on a small car. The weave shows, and can be painted under Appearance'),
+    // Every other car's roof runs on down its pillars, with no seam for the weave to end at.
+    fits: only('Kaze 1.8 R'),
+    apply: (p) => lighterPanel(p, 5, 0.79, -0.65),
+  },
+  {
+    set: 'both',
+    id: 'carbon-lid',
+    slot: 'lid',
+    sponsor: { name: 'Lättkaross', fg: '#e8202a' },
+    group: 'Kaross',
+    name: 'Baklucka i kolfiber',
+    price: 5000,
+    effect: t('Upp till −4 kg längst bak, mindre på en liten bil. Väven syns, och kan lackeras under Utseende', 'Up to −4 kg at the very back, less on a small car. The weave shows, and can be painted under Appearance'),
+    apply: (p) => lighterPanel(p, 4, 0.45, (p.body.centerZ ?? 0) - p.body.halfZ + 0.4),
   },
   // The 240 GL's own turbo, in two steps. The kit comes complete with its cooler, hoses and injection, so the turbo
   // cars' parts for those don't fit it, and it makes the engine a turbo engine before any other part goes on.
@@ -1381,7 +1443,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Kaross',
     name: 'Lättviktskaross',
     price: 7000,
-    effect: t('−50 kg: tunnare plåt och plexiglasrutor', '−50 kg: thinner panels and perspex windows'),
+    effect: t('−50 kg: tunnare plåt i dörrar och sidor, och plexiglasrutor', '−50 kg: thinner doors and sides, and perspex windows'),
     apply: (p) => lighten(p, 50),
   },
   {
@@ -1846,12 +1908,11 @@ export const UPGRADES: Upgrade[] = [
     price: 3500,
     effect: t('Ett lätt tävlingsbatteri lågt i bagaget i stället för i nosen: −12 kg, och tyngdpunkten sjunker 1 cm och flyttas 1,5 cm bakåt', 'A light competition battery low in the boot instead of in the nose: −12 kg, and the centre of gravity drops 1 cm and moves 1.5 cm back'),
     fits: only('Hoshi 2.0 4WD'),
-    // The body is drawn around the centre of mass, so 1.5 cm is also how far the wheels move in their arches: no more than that.
+    // No further back: the wheels are drawn that much further forward in their arches (cgBack).
     apply: (p) => {
       lighten(p, 12);
       lowerCg(p, 0.01);
-      p.wheels = p.wheels.map((w) => ({ ...w, mount: [w.mount[0], w.mount[1], w.mount[2] + 0.015] }));
-      p.body = { ...p.body, centerZ: (p.body.centerZ ?? 0) + 0.015 };
+      cgBack(p, 0.015);
     },
   },
   {
@@ -2172,6 +2233,9 @@ export const upgradesFor = (car: string) => {
   return UPGRADES.filter((u) => (u.set === 'both' || u.set === partSet(car)) && (!p || fits(u, p)));
 };
 
+/** The parts the garage shows for the car: those sold, and what it has of those that no longer are. */
+export const offeredParts = (career: CareerState, car: string) => upgradesFor(car).filter((u) => !u.retired || ownsPart(career, car, u.id));
+
 /** The decals for the car's fitted parts, in part order. */
 export const sponsorsOf = (upgrades: Levels) => UPGRADES.filter((u) => upgrades[u.id]).map((u) => u.sponsor);
 
@@ -2255,7 +2319,7 @@ export interface Offer {
   fitted: Build['fitted'];
 }
 
-/** The offer for a part now, or null if the car can't have it. */
+/** The offer for a part now, or null if the car can't have it or it is no longer sold. */
 export function offerPart(career: CareerState, car: string, upgradeId: string): Offer | null {
   const owned = career.garage[car];
   const parts = upgradesFor(car);
@@ -2265,6 +2329,7 @@ export function offerPart(career: CareerState, car: string, upgradeId: string): 
     const u = parts.find((x) => x.id === id);
     if (!u) return false;
     if (need.includes(u) || ownsPart(career, car, id)) return true;
+    if (u.retired) return false;
     if (!(u.requires ?? []).every(add)) return false;
     need.push(u);
     return true;

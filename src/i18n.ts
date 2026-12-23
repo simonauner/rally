@@ -121,6 +121,9 @@ export const EN_NAMES: Record<string, string> = {
   // A removed part, still named in saved history.
   'Bakre krängningshämmare': 'Rear anti-roll bar',
   'Urplockad inredning': 'Stripped interior',
+  'Motorhuv i kolfiber': 'Carbon fibre bonnet',
+  'Tak i kolfiber': 'Carbon fibre roof',
+  'Baklucka i kolfiber': 'Carbon fibre boot lid',
   'Plastrutor och glasfiberluckor': 'Plastic windows and glass-fibre lids',
   Hasplåt: 'Sump guard',
   'Förstärkta fälgar': 'Reinforced rims',
@@ -236,6 +239,13 @@ export const EN_NAMES: Record<string, string> = {
   Lack: 'Paint',
   Fälgar: 'Rims',
   Fälgfärg: 'Rim colour',
+  'Motorhuvens yta': 'Bonnet finish',
+  'Takets yta': 'Roof finish',
+  'Bakluckans yta': 'Boot lid finish',
+  'Synlig kolfiberväv': 'Visible carbon weave',
+  'Lackerad motorhuv': 'Painted bonnet',
+  'Lackerat tak': 'Painted roof',
+  'Lackerad baklucka': 'Painted boot lid',
   // Liveries.
   Fabriksteamet: 'Works team',
   'Svarta turbon': 'The black turbo',

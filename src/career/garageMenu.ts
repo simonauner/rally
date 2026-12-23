@@ -14,7 +14,7 @@ import { classChange } from './carClass';
 import { dressWorks, fittedLevels, formatMoney, isWorks, levelOf, mainOn, quote, restoreStock, salePrice, sellCar, SERVICE, settingOf, tierOf, UPGRADES, upgradesFor, WORKSHOP_RATE, type Levels } from './career';
 import { championshipById } from './championship';
 import { removeBuild, restoreLook, saveBuild } from './garage';
-import { buildChange, change, isDriven, LOOKS, moved, partPlaces, preview, priceOf, settingsOf, values, type BuildChange, type Choice, type Place, type Stat } from './garageChoices';
+import { buildChange, change, hasChoice, isDriven, LOOKS, moved, partPlaces, preview, priceOf, settingsOf, values, type BuildChange, type Choice, type Place, type Stat } from './garageChoices';
 import { BUILD_NAMES, buildAbout, BUY_AND_FIT, CANCEL, classAbout, classTitle, FIT_FREE, FITTED, inChampionship, LOCKED, ORIGINAL, OWNED, RESTORE, STAT_NAMES, TABS } from './garageTexts';
 import { cash, commit, countUp, modelIn, nameOf, percent, poor, priceHtml } from './menuParts';
 import { mainSponsor, rateOf } from './sponsors';
@@ -132,7 +132,7 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
     const offer = salePrice(career, car);
     return [
       ...[...new Set(parts.map((u) => u.group))].map((group) => {
-        const of = partPlaces(car, group);
+        const of = partPlaces(car, group).filter((p) => hasChoice(career, p));
         return { label: tn(group), detail: `${of.filter((p) => p.parts.some((u) => levelOf(career, car, u.id))).length}/${of.length} ${t('uppgraderade', 'upgraded')}`, value: `group ${group}` };
       }),
       ...(works || !Object.keys(career.garage[car]!.fitted).length
@@ -190,7 +190,7 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
     const at = placeIn(group);
     for (;;) {
       const career = loadCareer().career;
-      const all = partPlaces(car, group);
+      const all = partPlaces(car, group).filter((p) => hasChoice(career, p));
       const pick = await showMenu<number>({
         ...PAGE,
         title: car,

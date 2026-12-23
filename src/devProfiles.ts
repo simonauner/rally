@@ -52,7 +52,7 @@ const WHOLE: CarDamage = { body: { front: 0, rear: 0, left: 0, right: 0, roof: 0
 export function buildProfile(p: Profile, now = Date.now()): CareerState {
   let c: CareerState = { ...newCareer(), bonusDay: localDay(new Date(now)) };
   for (const [car, share] of Object.entries(p.cars)) {
-    const parts = isWorks(car) ? [] : upgradesFor(car).sort((a, b) => a.price - b.price);
+    const parts = isWorks(car) ? [] : upgradesFor(car).filter((u) => !u.retired).sort((a, b) => a.price - b.price);
     const fitted = parts.slice(0, share === 'all' ? parts.length : share === 'half' ? Math.round(parts.length / 2) : 0);
     c = { ...c, garage: { ...c.garage, [car]: carWith(car, fitted.map((u) => u.id)) } };
   }

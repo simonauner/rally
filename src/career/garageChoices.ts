@@ -6,7 +6,7 @@
 
 import type { CareerState } from '../account/protocol';
 import type { PartView } from '../carSelect';
-import { CARS, type CarModel, type CarParams } from '../physics/params';
+import { CARS, type CarbonPanel, type CarModel, type CarParams } from '../physics/params';
 import { carSpecs, HARD_STOPS_MAX, type CarSpecs } from '../physics/specs';
 import { t } from '../i18n';
 import { powerToWeight } from './carClass';
@@ -20,6 +20,7 @@ import {
   fittedLevels,
   isWorks,
   levelOf,
+  offeredParts,
   offerPart,
   ownsPaint,
   ownsPart,
@@ -33,9 +34,10 @@ import {
   type Quote,
   type Upgrade,
 } from './career';
-import { fitBuild } from './garage';
+import { buyCosmetic, cosmeticQuote, fitBuild, setLook } from './garage';
 import { slotName, STAT_NAMES } from './garageTexts';
 import { carLevel, LEVEL_PAINTS, LEVEL_RIMS } from './levels';
+import { CARBON_PANELS, hasCarbon, isPainted, PANEL_PAINTS } from './panels';
 import { rimOffers, takeRim } from './rims';
 
 /** One choice for a place on the car: its original, or something else that can be there. */
@@ -90,9 +92,9 @@ export function preview(career: CareerState, c: Choice): CareerState | null {
 const ORIGINAL: Pick<Choice, 'id' | 'name' | 'owned' | 'buy'> = { id: null, name: 'Original', owned: true, buy: [] };
 
 /** The parts that show on the car, by slot. */
-const VIEWS: Partial<Record<string, PartView>> = { wing: 'wing', exhaust: 'exhaust', discs: 'brakes', brakecooling: 'brakes', calipers: 'brakes' };
+const VIEWS: Partial<Record<string, PartView>> = { wing: 'wing', exhaust: 'exhaust', discs: 'brakes', brakecooling: 'brakes', calipers: 'brakes', bonnet: 'bonnet', roof: 'roof', lid: 'lid' };
 
-/** The places in one of the six categories, in the catalogue's order. */
+/** The places in one of the six categories, in the catalogue's order. One whose only parts are no longer sold has just its original to choose (hasChoice). */
 export function partPlaces(car: string, group: string): (Place & { slot: string; parts: Upgrade[] })[] {
   const all = upgradesFor(car).filter((u) => u.group === group);
   return [...new Set(all.map((u) => u.slot))].map((slot) => {
@@ -108,7 +110,7 @@ export function partPlaces(car: string, group: string): (Place & { slot: string;
         const on = parts.find((u) => levelOf(career, car, u.id));
         return [
           { ...ORIGINAL, worn: !on, replaces: on && [on], take: (c) => { const now = parts.find((u) => levelOf(c, car, u.id)); return now ? removePart(c, car, now.id) : 'maxed'; } },
-          ...parts.map((u): Choice => {
+          ...offeredParts(career, car).filter((u) => parts.includes(u)).map((u): Choice => {
             const offer = offerPart(career, car, u.id);
             const worn = u === on;
             return {
@@ -128,6 +130,9 @@ export function partPlaces(car: string, group: string): (Place & { slot: string;
     };
   });
 }
+
+/** Whether there is anything but the original to choose; if not, the place is hidden. */
+export const hasChoice = (career: CareerState, place: Place) => place.choices(career).some((c) => c.id !== null);
 
 /** The settings of a part on the car, free to switch. */
 export const settingsOf = (car: string, u: Upgrade): Place => ({
@@ -201,12 +206,40 @@ const rimColor = (car: string): Place => ({
   },
 });
 
+const SURFACES: Record<CarbonPanel, string> = { bonnet: 'Motorhuvens yta', roof: 'Takets yta', lid: 'Bakluckans yta' };
+
+/** The weave or the car's paint on a carbon fibre panel, while it is on the car. */
+const surface = (panel: CarbonPanel) => (car: string): Place => ({
+  name: SURFACES[panel],
+  drives: false,
+  view: panel,
+  choices: (career) => {
+    if (!hasCarbon(career, car, panel)) return [];
+    const item = PANEL_PAINTS[panel];
+    const painted = isPainted(career, car, panel);
+    const owns = (c: CareerState) => !!c.garage[car]!.cosmetics?.includes(item.id);
+    return [
+      { id: 'weave', name: 'Synlig kolfiberväv', worn: !painted, owned: true, buy: [], take: (c) => setLook(c, car, { items: { [panel]: null } }) },
+      {
+        id: item.id,
+        name: item.name,
+        effect: t('I karossens färg, och följer med när du lackerar om bilen. Väger och kör likadant.', "In the body's colour, and follows it when you repaint the car. Weighs and drives the same."),
+        worn: painted,
+        owned: owns(career),
+        buy: owns(career) ? [] : [{ name: item.name, quote: cosmeticQuote(career, car, item) }],
+        take: (c) => (owns(c) ? setLook(c, car, { items: { [panel]: item.id } }) : buyCosmetic(c, car, item)),
+      },
+    ];
+  },
+});
+
 /**
  * What the Appearance tab lists, in order. A place with no choices for the car is hidden. `sponsored`: a main sponsor's
  * livery decides it while the deal lasts. Panels and decals are added here, each as a Place of its own.
  */
 export const LOOKS: { place: (car: string) => Place; sponsored: boolean; works: boolean }[] = [
   { place: paint, sponsored: true, works: false },
+  ...CARBON_PANELS.map((panel) => ({ place: surface(panel), sponsored: false, works: false })),
   { place: rims, sponsored: false, works: false },
   { place: rimColor, sponsored: true, works: true },
 ];
