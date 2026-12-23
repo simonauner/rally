@@ -23,7 +23,7 @@ from landmarks import inside, join_rings
 from roadside import fit_parts, game_parts
 
 # Part: its stage folder and the file it gets.
-FAR = {'Stor-Jangen': ('colins', 'storJangen'), 'Grinsbol': ('varmskog', 'grinsbol')}
+FAR = {'Stor-Jangen': ('colins', 'storJangen'), 'Grinsbol': ('varmskog', 'grinsbol'), 'Önskanäs': ('sarsjoliden', 'onskanas')}
 CELL = 40
 # The skyline seen over Stor-Jangen (the lake) is a ridge 2.8 km from the camera, which hides everything beyond it. Grinsbol's
 # is the far shore's own wooded slope, nearer still.
@@ -33,6 +33,8 @@ COVER = 30
 # The median over the wooded and felled ground that the forest maps on disk cover here.
 TREES = 17
 COARSE = 313
+# Only what can be seen from the road is kept (seen), from this high over it: the chase camera, with some to spare for an embankment.
+EYE = 8
 
 
 def coarse_tile(tn, te):
@@ -102,6 +104,24 @@ def land_cover(box):
     return lambda E, N: 'water' if has('water', E, N) else 'forest' if has('forest', E, N) else 'open'
 
 
+def seen(ground, trees, line):
+    """The cells seen from the points in `line` over the ground alone, and the cells round them, which their slopes are drawn
+    to. The trees and houses by the road are not counted as hiding anything, and a far forest only as high as its surface is drawn
+    (CROWNS in src/render/farLand.ts), while its tops are looked for higher up than they are drawn."""
+    keep = set()
+    for x, z in line:
+        eye = ground[(round(x / CELL), round(z / CELL))] + EYE
+        for a in range(720):
+            dx, dz = math.sin(a * math.pi / 360), math.cos(a * math.pi / 360); top = -9
+            for d in range(CELL, REACH + CELL, CELL // 2):
+                k = (round((x + dx * d) / CELL), round((z + dz * d) / CELL)); y = ground.get(k)
+                if y is None: break
+                t = max(0, trees[k])
+                if (y + 1.3 * t - eye) / d >= top: keep.add(k)
+                top = max(top, (y + (0.45 * t if d > 340 else 0) - eye) / d)
+    return {(i + u, j + v) for i, j in keep for u in (-1, 0, 1) for v in (-1, 0, 1)} & ground.keys()
+
+
 def far_land(f, name):
     """The part's (ground, trees), both packed on the same cells."""
     base = road_base(f, heights_of(f['pn']))
@@ -127,7 +147,8 @@ def far_land(f, name):
             mapped += bool(px)
             trees[(i, j)] = -1 if kind == 'water' else sum(h / 10 for c, h in px if c >= COVER) / len(px) if px else TREES if kind == 'forest' else 0
     f['report'](f'{len(ground)} cells, {fine / len(ground):.0%} from the 1 m grid, {mapped / len(ground):.0%} with mapped tree heights, height 0 = {base:.2f} m')
-    return pack(ground, GROUND_UNIT), pack(trees, 1)
+    keep = seen(ground, trees, line); f['report'](f'{len(keep) / len(ground):.0%} of them seen from the road')
+    return tuple(pack({k: g[k] for k in keep}, unit) for g, unit in ((ground, GROUND_UNIT), (trees, 1)))
 
 
 if __name__ == '__main__':

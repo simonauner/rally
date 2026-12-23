@@ -29,6 +29,7 @@ const FILES: Record<string, () => Promise<{ FAR_LAND: FarLandData }>> = {
   'Stor-Jangen': storJangen,
   'Stor-Jangen baklänges': storJangen,
   Grinsbol: () => import('./farland/grinsbol'),
+  'Önskanäs': () => import('./farland/onskanas'),
 };
 
 /** The far land of a stage, or null where it has none or its file cannot be read: the hills beyond the real ground are then made up (render/stage.ts). */
@@ -173,12 +174,14 @@ export function buildFarLand(stage: Stage, far: FarLand): THREE.Group {
   const group = new THREE.Group();
   for (const { beside, quads, clumps } of tiles.values()) {
     const look = beside ? 1 : 0;
-    const g = new THREE.BufferGeometry();
-    for (const name of ['position', 'color', 'normal']) g.setAttribute(name, geo.getAttribute(name));
-    g.setIndex(quads);
-    // Its own vertices only: computeBoundingSphere would take every vertex of the shared buffer.
-    g.boundingSphere = new THREE.Sphere().setFromPoints(quads.map((v) => new THREE.Vector3().fromArray(positions, v * 3)));
-    group.add(new THREE.Mesh(g, grounds[look]));
+    if (quads.length) {
+      const g = new THREE.BufferGeometry();
+      for (const name of ['position', 'color', 'normal']) g.setAttribute(name, geo.getAttribute(name));
+      g.setIndex(quads);
+      // Its own vertices only: computeBoundingSphere would take every vertex of the shared buffer.
+      g.boundingSphere = new THREE.Sphere().setFromPoints(quads.map((v) => new THREE.Vector3().fromArray(positions, v * 3)));
+      group.add(new THREE.Mesh(g, grounds[look]));
+    }
     if (!clumps.length) continue;
     const trees = new THREE.InstancedMesh(shape, forests[look]!, clumps.length);
     clumps.forEach(([x, y, z, height], n) => {

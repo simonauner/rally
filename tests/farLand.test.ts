@@ -58,5 +58,16 @@ for (const [name, s, az, angle] of [['Stor-Jangen', 220, 223, 3.15], ['Stor-Jang
   assert(seen.every((a) => Math.abs(a - 3.8) < 0.8), `Grinsbol: the far shore is at ${seen.map((a) => a.toFixed(2))} degrees`);
   console.log(`Grinsbol: the far shore at ${seen.map((a) => a.toFixed(2)).join(' and ')} degrees`);
 }
+{
+  // Önskanäs' ridge, 75 degrees right of the road just after the start: 6.1 degrees by the 32 m heights, and the forest on it.
+  const def = stageByName('Önskanäs')!;
+  const far = await loadFarLand(def);
+  assert(far, 'Önskanäs has far land');
+  await loadGround(def.ground);
+  const stage = new Stage(def);
+  const seen = skyline(stage, far, 100, stage.poseAt(100).heading - 75 * RAD);
+  assert(seen > 5.8 && seen < 9, `Önskanäs: the ridge is at ${seen.toFixed(2)} degrees`);
+  console.log(`Önskanäs: the ridge at ${seen.toFixed(2)} degrees`);
+}
 assert.equal(await loadFarLand(stageByName('Tybblenäs–Ramsjöhult')!), null, 'other stages have none');
 console.log('far land ok');
