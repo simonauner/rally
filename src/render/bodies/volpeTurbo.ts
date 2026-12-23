@@ -13,7 +13,9 @@ export const volpeTurbo: BodyShape = {
   belt: 0.35,
   roof: 0.83,
   screen: [0.78, 0.17],
-  hoodSponsorZ: 0.95, // the cowl under the wipers is black up to z = 0.92, measured on the model
+  hoodSponsorZ: 1.03, // clear the louvres at the windscreen
+  hoodScoopZ: [1.406, 1.534],
+  hoodFrontHalfX: 0.39,
   backlight: [-1.94, -1.45],
   cabinHalfX: 0.7,
   archY: -0.22,

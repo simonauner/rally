@@ -43,7 +43,7 @@ engine bay under its skin, which lie a few millimetres to centimetres under the 
 panels lack.
 
 In parts/, next to this script, lie the front wings, the doors, the rear wings and the sills (the left side's; the right
-side's are their mirror images), the tailgate, the tail lamps, the reversing lamps, the rear bumper, the grille, the fog
+side's are their mirror images), the tailgate, the tail lamps, the reversing lamps, both bumpers, the grille, the fog
 lamps and the front indicators as they were worked over from this recipe's own. They take the places of the recipe's own
 at the end (delivered() in blender/cast_part.py). To change one, work on that file; what is changed here in those parts
 does not show. The front wing's paint carries the
@@ -64,11 +64,18 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (DEPTH, GAP, OVER, Source, box, built, collection, joined, knit, laid, met, panel, reference, rested, rod,  # noqa: E402
                   seam, skinned, solid, sunk, thinned, turned)
+from volpeTurbo.headlights import fit_headlights  # noqa: E402
+from volpeTurbo.rear import rebuild_rear  # noqa: E402
+from volpeTurbo.refine import refine  # noqa: E402
+from volpeTurbo.wings import rebuild_wings  # noqa: E402
+from volpeTurbo.handles import door_handles  # noqa: E402
+from volpeTurbo.mirrors import door_mirrors  # noqa: E402
+from volpeTurbo.bonnet import rebuild_bonnet  # noqa: E402
 import cast_lamp  # noqa: E402
 from cast_part import delivered  # noqa: E402
-from patch import frame, load  # noqa: E402
+from patch import frame  # noqa: E402
 from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
-from rim import replace as rim  # noqa: E402
+from volpeTurbo.lattice import build_rim  # noqa: E402
 from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
@@ -1344,8 +1351,7 @@ for name, view, at, half, end in (('plate_rear', 'rear', (0.0, 0.2495), 0.26, -1
 # measured on the left rear one. WHEEL and REAR are the front and rear wheels' middles as the wheel houses are hung
 # on them. HUB is the rear wheel's true middle, read off the source's colour maps: the tyre's outer face at x =
 # 0.871 and its tread 0.296 m round the axle, the rim's edge at about 0.205. The wheel is built in that size, the
-# tyre as a section (radius, x) turned round the axle from bead to bead and the rim as blender/rim.py measures
-# it, and then brought to the radius the game's physics has, 0.30 m. FRONT and BACK are where the physics puts the
+# tyre as a section (radius, x) turned round the axle from bead to bead, and then brought to the radius the game's physics has, 0.30 m. FRONT and BACK are where the physics puts the
 # wheels: on the track it has, with the tyres on the ground the source's stand on.
 WHEEL, REAR, HUB, BEAD, TREAD, RADIUS = (0.75, -0.20, 1.066), (0.76, -0.20, -1.414), (0.761, -0.219, -1.414), 0.205, 0.296, 0.30
 FRONT, BACK = (0.69, -0.519 + RADIUS, 1.066), (0.70, -0.519 + RADIUS, -1.414)
@@ -1451,10 +1457,52 @@ for colour, radius, sides, start, end in RODS:
     put('body_floor', colour, *rod(blender(start)[0], blender(end)[0], radius, sides))
 # The loose part 'exhaust', whose outlet the game takes from it: the rear silencer and one wide tail pipe that
 # comes out under the rear bumper's cut-out at its left corner, with a black bore.
-EXHAUST = (0.55, -0.245)
-put('exhaust', 'dark', *box((0.25, 0.60), (1.80, 1.95), (LOWEST, FLOOR), top=True))
-for colour, radius, sides, start, end in (('chrome', 0.042, 10, -1.94, -2.06), ('black', 0.034, 10, -2.02, -2.062)):
-    put('exhaust', colour, *rod(blender((*EXHAUST, start))[0], blender((*EXHAUST, end))[0], radius, sides))
+EXHAUST = (0.55, -0.218)
+# A shallow oval silencer with inset end plates behind the left rear wheel.
+def silencer():
+    count = 16
+    sections = [(1.79, .84), (1.805, 1), (1.92, 1), (1.94, .84)]
+    points = [(.43 + .18 * r * np.cos(t), y, -.242 + .046 * r * np.sin(t))
+              for y, r in sections for t in np.arange(count) * (2 * np.pi / count)]
+    end = len(points) - count
+    points.extend([(.43, y, -.242) for y in (sections[0][0], sections[-1][0])])
+    faces = []
+    sharp = []
+    for i in range(count):
+        j = (i + 1) % count
+        for k in range(len(sections) - 1):
+            a, b = k * count + i, k * count + j
+            faces.extend([(a, a + count, b), (b, a + count, b + count)])
+        faces.extend([(end + count, i, j), (end + count + 1, end + j, end + i)])
+        sharp.extend([(i, j), (end + i, end + j)])
+    put('exhaust', 'dark', points, faces, sharp)
+
+
+silencer()
+
+
+def outlet():
+    # The oval rolls into a dark bore. Keep complete rings at the lip: the game
+    # averages the last 20 mm of vertices to locate the flame and career tips.
+    count = 24
+    angle = np.arange(count) * (2 * np.pi / count)
+    sections = [(1.925, .052, .034), (2.052, .052, .034), (2.056, .050, .032),
+                (2.054, .047, .029), (1.958, .047, .029)]
+    points = [(EXHAUST[0] + w*np.cos(t), y, EXHAUST[1] + h*np.sin(t))
+              for y, w, h in sections for t in angle]
+    centre = len(points)
+    points.append((EXHAUST[0], sections[-1][0], EXHAUST[1]))
+    faces = {'chrome': [], 'black': []}
+    for i in range(count):
+        j = (i+1) % count
+        for k in range(len(sections)-1):
+            a, b = k*count+i, k*count+j
+            faces['chrome' if k < 3 else 'black'].extend([(a, a+count, b), (b, a+count, b+count)])
+        faces['black'].append((centre, centre-count+j, centre-count+i))
+    put('exhaust', None, points, faces)
+
+
+outlet()
 
 # What is inside each of the four headlamps (blender/cast_lamp.py): a black housing, a bezel with a chrome ring, a reflector
 # bowl that lights with the headlights and a shield on the bulb. Each lens is a field of the left lamp's lens faces (faces
@@ -1529,19 +1577,11 @@ for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinke
     at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
     part.data.transform(Matrix.Translation(-at))
     part.location = at
-# The rim, as blender/rim.py measures the source's on circles round the axle: its face at each radius, how much of
-# each circle is spoke, and from that one spoke repeated, with the hub, the lip, the barrel and a plate behind.
-# The source's is a lattice rim: a hub sunk as a dish (flat out to 54 mm, its wall's brink at 69), 19 spokes some
-# 2 cm wide out to a ring at 131-141 mm, and thin stays from the ring to the lip. The spokes are taken
-# 40 mm deep, so that the dish counts as rim and the brake behind the windows, 5 cm in, does not. White, as the
-# source has it.
-rim(load(args[0]), 19, 'white', BEAD, TYRE[0][1] - HUB[0], thick=0.04, ring=(0.131, 0.141), dish=(0.069, 0.054),
-    deep=DEEP, brake='dark')
+# Scale the tyre first. The lattice rim is dimensioned at the finished size.
 wheel = bpy.data.objects['wheel']
 wheel.data.transform(Matrix.Scale(RADIUS / TREAD, 4))
 wheel.location = Vector(blender(FRONT)[0])
-wheel.data.attributes['lip'].data.foreach_set('value', [True] * len(wheel.data.polygons))  # none of it is a cast surface
-wheel.data.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.data.vertices))
+build_rim(backing=(BEAD, TYRE[0][1] - HUB[0], DEEP, 1000 * RADIUS / TREAD))
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
 # them, so these are outside the collection 'Export'.
 for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
@@ -1555,6 +1595,14 @@ bpy.data.objects['body_tailgate']['lopsided'] = 1  # the same surface on both si
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
+    refine()
+    rebuild_wings()
+    door_handles()
+    door_mirrors()
+    rebuild_bonnet()
+    rebuild_rear()
+    bpy.context.view_layer.update()
+    fit_headlights()
     bpy.data.objects.remove(shown)
     for copy in list(collection('Show').objects):
         collection('Reference').objects.link(copy)

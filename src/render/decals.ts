@@ -249,8 +249,11 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   // intake leaves no room in front for the plate, the two swap.
   const scoop = b.hoodScoopZ;
   const behind = scoop !== undefined && nose - 0.14 - scoop[1] < 0.36;
-  const hoodPlate = !scoop ? screen[0] + (nose - screen[0]) / 2 + 0.05 : behind ? (screen[0] + 0.08 + scoop[0]) / 2 : (scoop[1] + nose - 0.14) / 2;
-  center(hoodArea(hoodPlate - 0.18, hoodPlate + 0.18), (cx, cy) => plate(cx, cy, 0.62, 0.36));
+  const hoodStart = b.hoodSponsorZ ?? (screen[0] + 0.08);
+  const hoodPlate = !scoop ? screen[0] + (nose - screen[0]) / 2 + 0.05 : behind ? (hoodStart + scoop[0]) / 2 : (scoop[1] + nose - 0.14) / 2;
+  // Leave a margin at each grille when the number sits between two vents.
+  const height = behind ? Math.min(0.36, scoop[0] - hoodStart - 0.06) : 0.36;
+  center(hoodArea(hoodPlate - height / 2, hoodPlate + height / 2), (cx, cy) => plate(cx, cy, 0.62, height));
   const roofZ: Range = [(backlight[1] + screen[1]) / 2 - 0.42 * (screen[1] - backlight[1]), (backlight[1] + screen[1]) / 2 + 0.42 * (screen[1] - backlight[1])];
   const roofPlate = Math.min(0.62, 2 * roofHalf);
   center(roofArea(roofZ[0], roofZ[0] + 0.42), (cx, cy) => plate(cx, cy, roofPlate, 0.42));
