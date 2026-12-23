@@ -78,7 +78,7 @@ import { aimSpeedBlur, speedBlurBox } from './render/speedBlur';
 import { applyWeather, followFog, Precipitation, wetness } from './render/weather';
 import { garageRoom, serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
-import { fogLayer, rollWeather, type Weather } from './physics/weather';
+import { fogLayer, rollWeather, wetRoad, type Weather } from './physics/weather';
 import { lite } from './quality';
 
 // Caches the hashed build assets across deploys (public/sw.js). Not in dev, where files have no hashes.
@@ -619,6 +619,8 @@ async function main() {
   car.assists.tc = false;
   const carMesh = new CarMesh(car, model);
   carMesh.addTo(scene);
+  // ?dirt=1.5 (dev server only) starts dirty, as after that much driving on the stage (CarMesh.soil).
+  if (import.meta.env.DEV && query.has('dirt')) carMesh.soil(Number(query.get('dirt')), stage.def.winter ? 'snow' : 'gravel', wetRoad(weather));
   const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
   const headlights = light.headlights || rainLamps ? new Headlights() : null;
   if (headlights) scene.add(headlights.group);
@@ -1027,6 +1029,7 @@ async function main() {
     // Beaten the one just ahead: the next one up, once it has come and if the run hasn't started.
     if (rivalChoice === 'ahead' && rival && best && best.time < rival.time) void fetchRival().then((g) => g && timer.state === 'ready' && setRival(g));
     repair();
+    carMesh.soil(0, 'gravel', false);
     place(spawns.start!, true);
   };
 

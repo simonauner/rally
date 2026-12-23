@@ -187,6 +187,15 @@ Outside winter a dry day is now sunny or overcast, and the road stays wet for a 
 but no drops falling. This is Grinsbol, overcast with wet roads (`&vader=wetOvercast&ljus=day`), taken with WebGPU, as the wet road's
 mirror needs it.
 
+## 25. Dirt that builds up over the stage, 23 Dec (D2-18)
+
+![The Sora as dirty as at the finish of Grinsbol](iterations/25-stage-dirt.jpg)
+
+Dust settles on the rear window, the boot lid and the wing, most of it in the second half of a stage, and the number plate, the
+loose parts and the tailpipe get as dirty as the panels round them. In the wet the dirt builds up half as fast, so halfway no
+longer looks like the finish, and a restart washes the car. The usual address with the dirt of a whole dry
+Grinsbol, `&vader=soligt&dirt=1.92`.
+
 ## How the pictures were taken
 
 Each picture is a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
@@ -202,7 +211,7 @@ light picker (`?ljus` came on 19 Dec), so every picture shows the light the stag
 
 The parked-car mode (`?at`, `?cam`) was added on 5 Dec, so pictures 1–4 had it backported by hand, and nothing else was
 changed in those commits. Pictures 1–3 are from before `?etapp`, so the patch also skips their stage, car and tyre menus.
-Pictures 5–24 use the mode as it is.
+Pictures 5–25 use the mode as it is.
 
 To add a picture, check out the commit, run `npm run dev`, take the same address and add it here with its date, commit and
 what changed.

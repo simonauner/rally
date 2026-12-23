@@ -302,7 +302,7 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [x] D2-05 · Testbanans vägval, S. — klar (Claude, se commit med D2-05)
 - [x] D2-11 · Hjälprutan, S. — klar (Claude, se commit med D2-11)
 - [x] D2-16 · Tekniska kurvor, M. — struken av användaren 23 dec 2026, byggs inte
-- [ ] D2-18 · Dynamisk smuts, L. — ledig
+- [x] D2-18 · Dynamisk smuts, L. — klar (Claude, se commit med D2-18)
 - [x] D2-21 · Resultatvy, M. — klar (Claude, se commit med D2-21)
 
 ### Noterat under omgången, inte påbörjat

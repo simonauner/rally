@@ -46,12 +46,12 @@ const BLACK = new THREE.Color(0x1b1b1b);
 const INSIDE = new THREE.Color(0x0c0c0c);
 /**
  * Dirt per surface, dry and in rain or thaw: how much of it each metre throws up (1 is about two thirds of its height,
- * so a few km of gravel and under a km of mud), its colour: pale dust off dry gravel, brown mud, grey slush, and how
+ * so a few km of gravel and under a km of mud; low enough in the wet that halfway differs from the finish), its colour: pale dust off dry gravel, brown mud, grey slush, and how
  * much darker its spots are than the film (1 unless given; dry dust spots stay as pale as the film).
  */
 const DIRT: Record<'dry' | 'wet', Partial<Record<SurfaceId, [perMetre: number, color: number, dark?: number]>>> = {
   dry: { gravel: [1 / 2500, 0xc4ae88, 0], mud: [1 / 700, 0x5a4130], snow: [1 / 3000, 0xe2e6e7], snowbank: [1 / 1200, 0xeef2f4] },
-  wet: { gravel: [1 / 1000, 0x6e5a42], mud: [1 / 600, 0x4e3828], snow: [1 / 1200, 0x8d867a], snowbank: [1 / 800, 0x9a948a], asphalt: [1 / 6000, 0x5b5a55] },
+  wet: { gravel: [1 / 2000, 0x6e5a42], mud: [1 / 600, 0x4e3828], snow: [1 / 2400, 0x8d867a], snowbank: [1 / 1600, 0x9a948a], asphalt: [1 / 12000, 0x5b5a55] },
 };
 /** A ford washes the dirt off over about this many metres. */
 const WASH = 15;
@@ -829,20 +829,24 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
   // The lowest panel's bottom, set once the panels are built.
   const bottom = uniform(0);
   // The dirt over a colour at `q` in car coordinates, and how thick it is there (0 clean, 1 and up covered).
-  const muddy = (clean: THREE.Node<'color'>, q: THREE.Node<'vec3'>): [THREE.Node<'color'>, THREE.Node<'float'>] => {
+  const muddy = (clean: THREE.Node<'color'>, q: THREE.Node<'vec3'>): [THREE.Node<'color'>, THREE.Node<'float'>, THREE.Node<'float'>] => {
     // Up from the sills to the belt line, higher towards the back where the wheels throw most, and most behind the rear wheels.
     const rear = q.z.div(-b.tail).clamp(0, 1).mul(0.15).add(smoothstep(wheelZ[1], b.tail, q.z).mul(0.25));
     const soiled = soil(q, q.y.sub(bottom).div(bottom.negate().add(b.belt).mul(1.1)).sub(rear), dirt);
     const [blotches, specks] = spatter(q, b, wheelZ, dirt);
-    const filmed = mix(clean, dirt.color, soiled);
+    // The air sucked in behind the car lays dust over all that faces back, the rear window too: most of it late in the stage.
+    const veil = smoothstep(b.backlight[1] + 0.1, b.backlight[0], q.z).mul(mx_noise_float(q.mul(4)).mul(0.3).add(0.7)).mul(dirt.level.mul(dirt.level));
+    const filmed = mix(mix(clean, dirt.color, veil), dirt.color, soiled);
     // The spots a shade darker than the film, not black: thicker mud of the same colour.
-    return [color(mix(mix(filmed, dirt.color.mul(dirt.dark.mul(-0.25).add(1)), specks), dirt.color.mul(dirt.dark.mul(-0.15).add(1)), blotches)), soiled.mul(2).add(blotches).add(specks)];
+    return [color(mix(mix(filmed, dirt.color.mul(dirt.dark.mul(-0.25).add(1)), specks), dirt.color.mul(dirt.dark.mul(-0.15).add(1)), blotches)), soiled.mul(2).add(veil).add(blotches).add(specks), veil];
   };
   const panelBase = panelMaterial.colorNode as THREE.Node<'color'>;
-  const [panelDirt, thick] = muddy(b === volpeTurbo ? volpeRepeater(data, panelBase, p) : panelBase, p);
+  const [panelDirt, thick, veil] = muddy(b === volpeTurbo ? volpeRepeater(data, panelBase, p) : panelBase, p);
   panelMaterial.colorNode = cracked(panelDirt, p, cracks);
   // Even the thin film takes most of the gloss.
   panelMaterial.coat = panelMaterial.coat.mul(thick.oneMinus().max(0));
+  // The dust on the rear window mirrors as little as a sticker there does.
+  panelMaterial.sticker = panelMaterial.sticker ? max(panelMaterial.sticker, veil) : veil;
   const windows = modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), painted);
   windows.colorNode = panelMaterial.colorNode;
   windows.coat = panelMaterial.coat;
@@ -898,9 +902,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     material.finish = flapColour ? 'matte' : decor.finish;
     const indicator = b === volpeTurbo && name.startsWith('blinker');
     if (indicator) {
-      const point = p.add(vec3(...part.at));
-      const lens = volpeIndicator(data, material.colorNode as THREE.Node<'color'>, point);
-      material.colorNode = muddy(lens, point)[0];
+      material.colorNode = volpeIndicator(data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
     }
     if (front || rear) {
       // The lamps get the body's dirt where they sit, and shine dimmer through it.
@@ -914,10 +916,14 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
       }
       const base = material.colorNode as THREE.Node<'color'>;
       const lens = b === volpeTurbo && name.startsWith('taillight') ? volpeLens(data, base, point) : base;
-      const [lampDirt, thick] = muddy(lens, point);
+      const [lampDirt, thick, veil] = muddy(lens, point);
       material.colorNode = lampDirt;
-      material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(thick.mul(0.6).oneMinus().max(0.2));
+      material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(thick.sub(veil).mul(0.6).oneMinus().max(0.2));
       if (material.silver) material.silver = material.silver.mul(thick.saturate().oneMinus());
+    } else if (!/^(caliper|disc|tyre)/.test(name)) {
+      const [partDirt, thick] = muddy(material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
+      material.colorNode = partDirt;
+      material.coat = material.coat.mul(thick.oneMinus().max(0));
     }
     if (name === 'caliper') {
       caliper = new THREE.Mesh(g, material);
@@ -1108,7 +1114,19 @@ const POLISHED = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const floor = roomMirror.on.mul(smoothstep(0.1, -0.4, reflectVector.y)).mul(0.3);
   POLISHED.colorNode = mirroredRoundCar(reflectVector, float(1)).add(floor).mul(vec3(0.84, 0.82, 0.79)).add(sunColor.mul(sunStrength).mul(toSun.pow(300).mul(3)));
 }
-const TIP_METAL = { sport: new THREE.MeshToonMaterial({ color: CHROME, side: THREE.DoubleSide }), race: POLISHED };
+/** The metal of a tip or can, with the car's dirt on it from below up round a pipe of radius `r`. */
+function tipMetal(kind: 'sport' | 'race', dirt: Dirt, r: number): THREE.Material {
+  const covered = soil(positionLocal.mul(3), positionLocal.y.div(r).add(1).mul(0.4), dirt);
+  if (kind === 'sport') {
+    const metal = new THREE.MeshToonNodeMaterial({ side: THREE.DoubleSide });
+    metal.colorNode = mix(color(CHROME), dirt.color, covered);
+    return metal;
+  }
+  const can = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  // Unlit, so the dirt takes its light from what stands round the car, far out of focus.
+  can.colorNode = mix(POLISHED.colorNode as THREE.Node<'vec3'>, mirroredRoundCar(normalWorld, float(5)).mul(dirt.color), covered);
+  return can;
+}
 
 /**
  * The tailpipe of a career exhaust system, centred on the factory outlet of radius `r` and pointing backwards: a
@@ -1117,7 +1135,7 @@ const TIP_METAL = { sport: new THREE.MeshToonMaterial({ color: CHROME, side: THR
  * forward of the outlet the tailpipe goes: the factory pipe's straight end for a sports tip, the factory part's
  * front for a can.
  */
-function tailpipe(kind: 'sport' | 'race', r: number, reach: number): THREE.Group {
+function tailpipe(kind: 'sport' | 'race', r: number, reach: number, dirt: Dirt): THREE.Group {
   const race = kind === 'race';
   // Round a narrow outlet, but no wider than a real tip (~10 and ~13 cm), whatever the factory outlet's shape.
   const radius = THREE.MathUtils.clamp(r + (race ? 0.018 : 0.01), race ? 0.052 : 0.04, race ? 0.065 : 0.05);
@@ -1128,8 +1146,9 @@ function tailpipe(kind: 'sport' | 'race', r: number, reach: number): THREE.Group
   // The tip runs from here back to the end; on a competition system the can covers the rest.
   const tipFrom = race ? -0.1 : over;
   const g = new THREE.Group();
-  const shell = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, tipFrom + out, 24, 1, true).rotateX(Math.PI / 2), TIP_METAL[kind]);
-  shell.position.z = (tipFrom - out) / 2;
+  const metal = tipMetal(kind, dirt, radius);
+  const shell = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, tipFrom + out, 24, 1, true).rotateX(Math.PI / 2), metal);
+  shell.geometry.translate(0, 0, (tipFrom - out) / 2);
   shell.castShadow = true;
   // The dark inside, a little way in from the end.
   const inside = new THREE.Mesh(new THREE.CircleGeometry(radius, 24).rotateY(Math.PI), TIP_INSIDE);
@@ -1140,7 +1159,7 @@ function tailpipe(kind: 'sport' | 'race', r: number, reach: number): THREE.Group
     const R = radius + 0.025;
     // Twice at each end of the can: its normals are smoothed over the corners, which would make a mirror of it bulge.
     const profile = [[r, over], [r, over - 0.04], [R, over - 0.06], [R, over - 0.064], [R, tipFrom + 0.029], [R, tipFrom + 0.025], [radius, tipFrom]].map(([x, z]) => new THREE.Vector2(x, z));
-    const can = new THREE.Mesh(new THREE.LatheGeometry(profile, 24).rotateX(Math.PI / 2), TIP_METAL[kind]);
+    const can = new THREE.Mesh(new THREE.LatheGeometry(profile, 24).rotateX(Math.PI / 2), metal);
     can.castShadow = true;
     g.add(can);
   }
@@ -1222,7 +1241,7 @@ function addLens(g: THREE.BufferGeometry, data: ModelData, materials: string[], 
 
 const SOCKET = new THREE.MeshToonMaterial({ color: 0x2c2c2c, side: THREE.DoubleSide });
 /** The materials every car shares, which CarMesh.dispose leaves alone. */
-const SHARED = new Set<THREE.Material>([SOCKET, COVER, TAPE_MATERIAL, TIP_INSIDE, TIP_METAL.sport, TIP_METAL.race]);
+const SHARED = new Set<THREE.Material>([SOCKET, COVER, TAPE_MATERIAL, TIP_INSIDE]);
 
 /** How deep a hit dents per Ns of impulse, and at most (m). */
 const DENT_PER_NS = 0.00009;
@@ -1485,7 +1504,7 @@ export class CarMesh {
           front = Math.max(front, pos.getZ(i));
         }
         // The can ends at the part's front once the pipe has moved in (below).
-        const t = tailpipe(kind, r, kind === 'race' ? front - tip.z - TIP_OUT.race : straight - tip.z);
+        const t = tailpipe(kind, r, kind === 'race' ? front - tip.z - TIP_OUT.race : straight - tip.z, this.dirt);
         // The can replaces the factory silencer and pipe; the part stays, hidden, to carry it and fall off with it.
         if (kind === 'race') pipe.mesh.geometry.setDrawRange(0, 0);
         t.position.copy(tip);
@@ -1785,6 +1804,7 @@ export class CarMesh {
     const kind = DIRT[wet ? 'wet' : 'dry'][surface];
     this.dirt.color.value.setHex(kind?.[1] ?? 0);
     this.dirt.dark.value = kind?.[2] ?? 1;
+    this.dirt.level.value = 1 - Math.exp(-depth);
   }
 
   /** The road's dirt climbs up the body as the car drives, faster in the wet; a ford washes it off. */
