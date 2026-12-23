@@ -183,12 +183,12 @@ function bandAt(def: StageDef, s: number, side: 1 | -1): Band | null {
   return cover > 0.7 ? 'dense' : cover > 0.35 ? 'forest' : 'open';
 }
 
-/** Distance along the stage's points (every 20 m) to each point, and the driven length. */
+/** Distance along the stage's points (every 20 m) to each point, and the driven length (an own stage may be called what one of the game's is). */
 function stageAlong(def: StageDef) {
   const pts = def.points;
   const at = [0];
   for (let i = 1; i < pts.length; i++) at.push(at[i - 1]! + Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z));
-  return { at, length: STAGE_LENGTHS[def.name] ?? at[at.length - 1]! - START_S };
+  return { at, length: (def.id ? undefined : STAGE_LENGTHS[def.name]) ?? at[at.length - 1]! - (def.runout ?? 0) - START_S };
 }
 
 /** The name a stage's map from the air goes by, if it has one: a reversed stage has the same one. */
