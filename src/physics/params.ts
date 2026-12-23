@@ -1210,6 +1210,29 @@ export interface Livery {
 /** A panel that can be carbon fibre (docs/garage/09b.md). */
 export type CarbonPanel = 'bonnet' | 'roof' | 'lid';
 
+/** One of the crew on the rear side windows: the name, and the country's code (render/flags.ts). */
+export interface CrewMember {
+  name?: string;
+  flag?: string;
+}
+
+/** What the player has put on the car's outside besides paint, rims and panels (docs/garage/10.md). Only looks: nothing here reaches the physics. */
+export interface Decor {
+  /** As written, with its leading zeros; without it the car has its model's own number. */
+  number?: string;
+  crew?: { driver: CrewMember; codriver: CrewMember };
+  /** Without it the paint is glossy. */
+  finish?: 'matte' | 'metallic';
+  stripes?: { kind: 'single' | 'double' | 'side'; color: number };
+  /** The colour of the mud flaps. */
+  mudflaps?: number;
+  /** The colour of the strip along the windscreen's top. */
+  windscreen?: number;
+  towHooks?: boolean;
+  bonnetPins?: boolean;
+  headTape?: boolean;
+}
+
 export interface CarModel {
   make: () => CarParams;
   /** The car's own body in src/render/bodies/ (same name as the file). */
@@ -1226,6 +1249,8 @@ export interface CarModel {
   sponsors?: () => Sponsor[];
   /** The panels that show their carbon fibre, read when the car is built. */
   carbon?: () => readonly CarbonPanel[];
+  /** The player's own decor, read when the car is built. */
+  decor?: () => Decor;
   /**
    * The works livery of a rally-built car, which also sets `paint`. The career does not repaint such a car, and it
    * comes with its competition parts fitted (BUILT_IN in src/career/career.ts).

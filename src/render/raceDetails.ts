@@ -1,0 +1,164 @@
+/**
+ * The player's small details, built from plain shapes every car shares and placed by the model's mounts (mounts.ts):
+ * mud flaps, tow hooks, bonnet pins, the tape on the headlamps, and the metallic paint. What is drawn from it is in carMesh.ts.
+ */
+import * as THREE from 'three/webgpu';
+import { abs, attribute, color, floor, fract, fwidth, max, mix, normalLocal, normalView, positionLocal, positionPrevious, positionViewDirection, reflectVector, smoothstep, vec3, Fn } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Decor, WheelDef } from '../physics/params';
+import { sunDirection } from './lighting';
+import { partGeometry, type ModelData } from './models/model';
+import type { Mounts } from './mounts';
+
+export interface Extra {
+  name: string;
+  geometry: THREE.BufferGeometry;
+  /** Its origin in car coordinates. */
+  at: THREE.Vector3;
+  /** The model's material it is made of, and the colour it has instead of that material's. */
+  material: string;
+  colour?: THREE.Color;
+}
+
+const HOOK_RED = new THREE.Color(0xc8141c);
+
+/** Where a ray from outside first meets the car's panels, and which way they face there; null where it misses them. */
+export function surfaceAt(data: ModelData, from: THREE.Vector3, along: THREE.Vector3): { point: THREE.Vector3; normal: THREE.Vector3; part: string } | null {
+  const ray = new THREE.Raycaster(from, along);
+  const hits = data.parts
+    .filter((p) => p.name.startsWith('body') && !p.name.includes('@'))
+    .flatMap((p) => {
+      const g = partGeometry(p);
+      const hit = ray.intersectObject(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })))[0];
+      g.dispose();
+      return hit ? [{ point: hit.point, normal: hit.face!.normal, distance: hit.distance, part: p.name }] : [];
+    })
+    .sort((a, b) => a.distance - b.distance);
+  const hit = hits[0];
+  if (hit && hit.normal.dot(along) > 0) hit.normal.negate();
+  return hit ?? null;
+}
+
+/** The attributes the car's material reads (partGeometry), for a shape all of one of the model's materials. */
+function asPart(g: THREE.BufferGeometry, data: ModelData, material: string): THREE.BufferGeometry {
+  const n = g.getAttribute('position').count;
+  g.deleteAttribute('uv');
+  g.setAttribute('rest', g.getAttribute('position').clone());
+  g.setAttribute('mat', new THREE.BufferAttribute(new Float32Array(n).fill(data.materials.indexOf(material)), 1));
+  if (data.parts.every((p) => p.occ)) g.setAttribute('occ', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
+  return g;
+}
+
+/** A flap (m): its width and thickness, how far over the ground it ends, and how far up into the arch it reaches. */
+const FLAP = { width: 0.24, thick: 0.008, clear: 0.09, up: 0.05 };
+
+/** The parts of the player's decor that are shapes of their own on this model. */
+export function extraParts(data: ModelData, mounts: Mounts, decor: Decor, wheels: WheelDef[], wheelRadius: number): Extra[] {
+  const out: Extra[] = [];
+  if (decor.mudflaps !== undefined && mounts.mudflaps && !data.parts.some((p) => p.name.startsWith('flap_')))
+    for (const w of wheels) {
+      const [x, y, z] = w.mount;
+      // At rest the hub is about 0.125 m below the mount (yMount in params.ts).
+      const hub = y - 0.125;
+      const [low, high] = [hub - wheelRadius + FLAP.clear, hub + FLAP.up];
+      const g = new THREE.BoxGeometry(FLAP.width, high - low, FLAP.thick, 1, 4, 1);
+      // Hangs a little back, clear of the tyre also when the front wheels are turned.
+      g.rotateX(0.1);
+      out.push({
+        name: `flap_${w.front ? 'front' : 'rear'}_${x > 0 ? 'L' : 'R'}`,
+        geometry: asPart(g, data, 'black'),
+        at: new THREE.Vector3(x, (low + high) / 2, z - wheelRadius - (w.front ? 0.09 : 0.06)),
+        material: 'black',
+        colour: new THREE.Color(decor.mudflaps),
+      });
+    }
+  if (decor.towHooks && mounts.towHooks)
+    for (const [end, dir] of [['front', 1], ['rear', -1]] as const) {
+      const [x, y] = mounts.towHooks[end];
+      const at = surfaceAt(data, new THREE.Vector3(x, y, dir * 5), new THREE.Vector3(0, 0, -dir));
+      if (!at) continue;
+      // A ring on edge at the end of a short bar.
+      const ring = new THREE.TorusGeometry(0.03, 0.008, 8, 20).rotateY(Math.PI / 2).translate(0, 0, dir * 0.055);
+      const bar = new THREE.CylinderGeometry(0.009, 0.009, 0.06, 8).rotateX(Math.PI / 2);
+      out.push({ name: `towhook_${end}`, geometry: asPart(mergeGeometries([ring, bar]), data, 'black'), at: at.point, material: 'black', colour: HOOK_RED });
+    }
+  if (decor.bonnetPins && mounts.bonnetPin)
+    for (const side of [1, -1]) {
+      const [x, z] = mounts.bonnetPin;
+      const at = surfaceAt(data, new THREE.Vector3(side * x, 3, z), new THREE.Vector3(0, -1, 0));
+      if (!at) continue;
+      const plate = new THREE.CylinderGeometry(0.032, 0.034, 0.005, 20);
+      const pin = new THREE.CylinderGeometry(0.006, 0.006, 0.03, 8).translate(0, 0.012, 0);
+      const clip = new THREE.TorusGeometry(0.015, 0.003, 6, 14).rotateX(Math.PI / 2).translate(0.015, 0.018, 0);
+      const g = mergeGeometries([plate, pin, clip]).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), at.normal));
+      out.push({ name: `bonnetpin_${side > 0 ? 'L' : 'R'}`, geometry: asPart(g, data, 'chrome'), at: at.point, material: 'chrome' });
+    }
+  return out;
+}
+
+/**
+ * A layer's position `metres` out from the surface it lies on. Last frame's position moves out with it: three takes that
+ * from the bare geometry, so the gathering over frames (realLook.ts) would see the layer moving out in every frame and shake it.
+ */
+export const pushedOut = (metres: number) =>
+  Fn(() => {
+    const out = normalLocal.mul(metres);
+    positionPrevious.assign(positionPrevious.add(out));
+    return positionLocal.add(out);
+  })();
+
+/** Half the width of a strip of tape (m). */
+const TAPE = 0.012;
+/** Shared by every car, so CarMesh.dispose leaves it. */
+export const TAPE_MATERIAL = new THREE.MeshToonNodeMaterial({ color: 0xf0c419, side: THREE.DoubleSide });
+{
+  const off = abs(attribute('tape', 'vec2'));
+  TAPE_MATERIAL.opacityNode = off.x.min(off.y).lessThan(TAPE).select(1, 0);
+  TAPE_MATERIAL.alphaTest = 0.5;
+  // Over the lamp's clear cover, which lies 4 mm out.
+  TAPE_MATERIAL.positionNode = pushedOut(0.007);
+}
+
+/**
+ * A cross of tape from corner to corner over a headlamp's glass, whose faces `glass` holds (lensCover in carMesh.ts). It
+ * lies on top and is only seen: the lamp's glow and its beam know nothing of it.
+ */
+export function headTape(glass: THREE.BufferGeometry): THREE.Mesh {
+  const pos = glass.getAttribute('position');
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  const faces = glass.getIndex()!;
+  for (let i = 0; i < faces.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, faces.getX(i)));
+  const [cx, cy, w, h] = [(box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, (box.max.x - box.min.x) / 2, (box.max.y - box.min.y) / 2];
+  // How far (m) each corner of the glass is from the two diagonals; even over a face, as they are straight.
+  const off = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const [x, y] = [pos.getX(i) - cx, pos.getY(i) - cy];
+    off.set([(x * h - y * w) / Math.hypot(w, h), (x * h + y * w) / Math.hypot(w, h)], i * 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', pos);
+  g.setAttribute('normal', glass.getAttribute('normal'));
+  g.setAttribute('tape', new THREE.BufferAttribute(off, 2));
+  g.setIndex(faces);
+  const mesh = new THREE.Mesh(g, TAPE_MATERIAL);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/**
+ * Metallic paint: lighter than plain paint seen straight on and darker along the edges, a wide glow of its own colour
+ * where it mirrors the sun, and flakes that glint up close.
+ */
+export function metallic(paint: THREE.Color): THREE.Node<'color'> {
+  const facing = positionViewDirection.dot(normalView).clamp(0, 1);
+  const p = attribute('rest', 'vec3').div(0.004);
+  const random = fract(floor(p).dot(vec3(12.9898, 78.233, 37.719)).sin().mul(43758.5453));
+  // Gone where a flake is smaller than a pixel, or they would shimmer.
+  const near = smoothstep(0.9, 0.3, max(fwidth(p.x), max(fwidth(p.y), fwidth(p.z))));
+  const flake = random.sub(0.5).mul(near);
+  const glow = reflectVector.dot(sunDirection).max(0).pow(10);
+  const light = mix(0.4, 1.35, facing.mul(facing)).add(glow.mul(1.3)).mul(flake.mul(0.6).add(1));
+  // The flakes are aluminium: a little of their own grey shows in the darkest paint.
+  return color(color(paint).add(0.02).mul(light)) as THREE.Node<'color'>;
+}

@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { abs, color, float, mix, select, smoothstep, texture, vec2, vec3 } from 'three/tsl';
-import type { Livery, LiveryShape, Sponsor } from '../physics/params';
+import type { Decor, Livery, LiveryShape, Sponsor } from '../physics/params';
 import { rng } from '../physics/rng';
 import type { BodyShape } from './bodies/shape';
 import { drawLogo } from './logos';
@@ -79,6 +79,20 @@ function outlines({ edge }: LiveryShape, at: [number, number][]): [number, numbe
   return [torn, ...flecks];
 }
 
+/** What a livery is drawn from, apart from its sponsor. */
+type Pattern = Omit<Livery, 'paint' | 'sponsor' | 'large'>;
+
+/** The player's stripes as a livery's: over the top from nose to tail, or along the sides low between the wheel arches. */
+function striped(b: BodyShape, wheelZ: Range, { kind, color }: NonNullable<Decor['stripes']>): Pattern {
+  const css = `#${color.toString(16).padStart(6, '0')}`;
+  if (kind === 'single') return { bands: [], stripes: [{ color: css, x: 0, w: 0.36 }] };
+  if (kind === 'double') return { bands: [], stripes: [-0.16, 0.16].map((x) => ({ color: css, x, w: 0.2 })) };
+  const low = b.mainSponsorY?.[0] ?? b.bottom + 0.1;
+  const [top, bottom] = [low + 0.1, low].map((y) => (b.belt - y) / (b.belt - b.bottom)) as [number, number];
+  const [from, to] = [wheelZ[0] - b.archR[0] - 0.05, wheelZ[1] + b.archR[1] + 0.05].map((z) => (b.nose - z) / (b.nose - b.tail));
+  return { bands: [{ color: css, top, bottom, from, to }] };
+}
+
 /** The textures in use, and how many cars use each. */
 const cache = new Map<string, { tex: THREE.CanvasTexture; users: number }>();
 
@@ -86,9 +100,9 @@ const cache = new Map<string, { tex: THREE.CanvasTexture; users: number }>();
  * The canvas for one car, shared by the cars built alike while they exist. Each call is one more user, until
  * `releaseDecals`: a canvas and its copy on the GPU take about 25 MB, and the garage builds one per paint previewed.
  */
-export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, number: number, sponsors: Sponsor[], livery?: Livery): THREE.CanvasTexture {
+export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, number: string, sponsors: Sponsor[], livery?: Livery, stripes?: Decor['stripes']): THREE.CanvasTexture {
   if (livery && !livery.large) sponsors = [livery.sponsor, ...sponsors];
-  const key = JSON.stringify([b, wheelZ, paint.getHex(), number, sponsors, livery]);
+  const key = JSON.stringify([b, wheelZ, paint.getHex(), number, sponsors, livery, stripes]);
   const hit = cache.get(key);
   if (hit) {
     hit.users++;
@@ -133,7 +147,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     ctx.roundRect(cx - (w * S) / 2, cy - (h * S) / 2, w * S, band * S, [0.02 * S, 0.02 * S, 0, 0]);
     ctx.fill();
     text(cx, cy - ((h - band) * S) / 2, 'RALLY', w * 0.8, band * 0.75, '#f4f4f0');
-    text(cx, cy + (band * S) / 2, String(number), w * 0.85, (h - band) * 0.85, '#141414', false);
+    text(cx, cy + (band * S) / 2, number, w * 0.85, (h - band) * 0.85, '#141414', false);
   };
 
   /** Fills a livery's shape; `place` puts metres on the canvas. */
@@ -145,7 +159,8 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
       ctx.fill();
     }
   };
-  if (livery) {
+  const pattern: Pattern | undefined = livery ?? (stripes && striped(b, wheelZ, stripes));
+  if (pattern) {
     // Bands on each side row, from nose to tail; the left side has the nose at the canvas' left edge, the right side at the far end.
     const len = (nose - tail) * S;
     for (const row of [0, ROW]) {
@@ -159,7 +174,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
       ctx.beginPath();
       ctx.rect(0, row, W, ROW);
       ctx.clip();
-      for (const { color, top, bottom: low, from = 0, to = 1, rise = 0, flare = 0, bend = 0 } of livery.bands) {
+      for (const { color, top, bottom: low, from = 0, to = 1, rise = 0, flare = 0, bend = 0 } of pattern.bands) {
         const [x0, x1, xm] = [x(from), x(to), x((from + to) / 2)];
         const [t1, b1] = [top - rise - flare, low - rise];
         ctx.fillStyle = color;
@@ -173,7 +188,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
       // Crescents: the cut circle is clipped away (even-odd against the whole row), then the moon's circle filled.
       const cx = (z: number) => (row ? M + (z - tail) * S : M + (nose - z) * S);
       const cy = (yc: number) => row + M + (belt - yc) * S;
-      for (const { color, z, y: yc, r, cut } of livery.moons ?? []) {
+      for (const { color, z, y: yc, r, cut } of pattern.moons ?? []) {
         ctx.save();
         ctx.beginPath();
         ctx.rect(0, row, W, ROW);
@@ -185,12 +200,12 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
         ctx.fill();
         ctx.restore();
       }
-      for (const shape of livery.sides ?? [])
+      for (const shape of pattern.sides ?? [])
         fill(shape, shape.at.map(([f, d]) => [f * (nose - tail), d * (belt - bottom)]), (u, v) => [row ? M + len - u * S : M + u * S, row + M + v * S]);
       ctx.restore();
     }
     // Stripes over the top fields; the boot lid and roof are drawn mirrored (read from behind).
-    for (const st of livery.stripes ?? [])
+    for (const st of pattern.stripes ?? [])
       for (const [cx, dir] of st.hoodOnly ? ([[HOOD_X, 1]] as const) : ([[HOOD_X, 1], [TRUNK_X, -1], [ROOF_X, -1]] as const)) {
         ctx.fillStyle = st.color;
         ctx.fillRect(cx + (dir * st.x - st.w / 2) * S, TOPS, st.w * S, H - TOPS);
@@ -200,7 +215,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
       ctx.beginPath();
       ctx.rect(cx - TRUNK_X + 4, TOPS, 2 * TRUNK_X - 8, H - TOPS);
       ctx.clip();
-      for (const shape of livery.tops ?? [])
+      for (const shape of pattern.tops ?? [])
         fill(shape, shape.at.map(([f, side]) => [f * (nose - tail), side * b.halfX]), (u, v) => [cx + dir * v * S, TOPS + dir * (nose - u - from) * S]);
       ctx.restore();
     }
@@ -316,6 +331,8 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   sponsors.slice(0, slots.length).forEach((sp, i) => {
     const s = slots[i]!;
     s.at.forEach(([cx, cy], k) => {
+      // The player's stripes break off for a logo without a plate: it is lettered to show on the paint.
+      if (stripes && !livery && !sp.bg) box(cx, cy, s.w, s.h + GAP, paintHex, 0);
       // A tilted row turns about its middle: on the left side's row the nose is to the left, on the right's to the right.
       ctx.save();
       ctx.translate(cx, cy);
