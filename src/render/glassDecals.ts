@@ -3,7 +3,7 @@
  * along the windscreen's top. On a small canvas of its own, only made for a car that has them (docs/garage/10.md).
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, select, texture, vec2 } from 'three/tsl';
+import { abs, attribute, fwidth, select, texture, vec2 } from 'three/tsl';
 import type { CrewMember, Decor } from '../physics/params';
 import { FLAGS } from './flags';
 import type { Mounts } from './mounts';
@@ -13,6 +13,8 @@ const W = 1024;
 const ROW = 256;
 /** The strip's width on the canvas (m); the glass is narrower. */
 const STRIP = 1.5;
+/** How the strip arches: `ARCH` × x² lower (m) x m out from the middle. A level one looks like a smile, as the glass bulges forwards. */
+const ARCH = 0.16;
 const FONT = '"Helvetica Neue", Arial, sans-serif';
 
 /** The letters' size on the glass (m): as large as there is room for, and never so small that they can't be read. */
@@ -129,7 +131,7 @@ export function onGlass({ tex, mounts, crew, strip }: GlassDecals, p: THREE.Node
   const pane = attribute('pane', 'float');
   const is = (i: number) => abs(pane.sub(i)).lessThan(0.5);
   let uv = vec2(0, 0) as THREE.Node<'vec2'>;
-  let inside: THREE.Node<'bool'> = is(-1);
+  let cover = select(is(-1), 1, 0) as THREE.Node<'float'>;
   if (crew) {
     const { z, y } = mounts.crew!;
     // The nose is to the left on the car's left side and to the right on its right, so each side is read from left to right.
@@ -137,16 +139,18 @@ export function onGlass({ tex, mounts, crew, strip }: GlassDecals, p: THREE.Node
     const u = select(p.x.greaterThan(0), along.oneMinus(), along);
     const v = p.y.sub(y[0]).div(y[1] - y[0]).oneMinus();
     uv = vec2(u, v.mul(0.5));
-    inside = is(3).or(is(4)).and(u.greaterThan(0)).and(u.lessThan(1)).and(v.greaterThan(0)).and(v.lessThan(1));
+    cover = select(is(3).or(is(4)).and(u.greaterThan(0)).and(u.lessThan(1)).and(v.greaterThan(0)).and(v.lessThan(1)), 1, 0) as THREE.Node<'float'>;
   }
   if (strip) {
     const [y0, y1] = mounts.windscreen!;
+    const y = p.y.add(p.x.mul(p.x).mul(ARCH));
     // Seen from in front the car's left is to the right.
-    const at = vec2(p.x.div(STRIP).add(0.5), p.y.sub(y0).div(y1 - y0).oneMinus().clamp(0.02, 0.98).mul(0.5).add(0.5));
+    const at = vec2(p.x.div(STRIP).add(0.5), y.sub(y0).div(y1 - y0).oneMinus().clamp(0.02, 0.98).mul(0.5).add(0.5));
     uv = select(is(1), at, uv) as THREE.Node<'vec2'>;
-    inside = inside.or(is(1).and(p.y.greaterThan(y0)));
+    // The foot fades over a pixel, or it is jagged. Multiplied, as WGSL allows no fwidth inside a branch.
+    cover = cover.add(select(is(1), 1, 0).mul(y.sub(y0).div(fwidth(y)).add(0.5).clamp(0, 1)));
   }
-  return texture(tex, uv).mul(select(inside, 1, 0)) as THREE.Node<'vec4'>;
+  return texture(tex, uv).mul(cover) as THREE.Node<'vec4'>;
 }
 
 /** `glass` with the decals over it. */
