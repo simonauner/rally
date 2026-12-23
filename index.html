@@ -433,6 +433,8 @@
       #menu.crumbed .page-tabs[aria-hidden] { visibility: hidden; }
       #menu.crumbed .crumbs { order: 1; display: flex; justify-content: flex-end; align-items: flex-start; gap: 8px; align-self: flex-end; height: 0; margin: calc(10px - var(--lift)) calc(min(460px, 36 * var(--uvw)) + 10px) 0 0; }
       #menu.crumbed .panel > .crumbs ~ .items { margin-top: 0; }
+      /* A text field stands in the column, over its choices, rather than across the page behind the crumbs. */
+      #menu.carview.crumbed .panel > input { order: 1; align-self: flex-end; width: min(460px, 36 * var(--uvw)); margin: calc(10px - var(--lift)) 0 calc(var(--lift) - 4px); }
       #menu.crumbed .crumbs > button { flex: none; box-sizing: border-box; width: calc(15.5 * var(--uvw)); }
       /* Three of them level with the cash: no wider than the room between it and the column. */
       #menu.crumbed .crumbs:has(> :nth-child(3)) > button { width: min(15.5 * var(--uvw), (100 * var(--uvw) - min(460px, 36 * var(--uvw)) - 370px) / 3); font-size: var(--fs-s); }
@@ -494,6 +496,7 @@
         #menu.carview.orbit .title-row { margin-top: 40px; } /* Clear of the light picker. */
         #menu .page-tabs span { padding-inline: 9px; font-size: var(--fs-s); }
         #menu.crumbed .page-tabs[aria-hidden] { display: none; }
+        #menu.carview.crumbed .panel > input { align-self: stretch; width: auto; margin: 12px 0 0; }
         #menu.crumbed .crumbs { order: 0; align-self: flex-start; height: auto; max-width: calc(100% - 12px); margin: 12px 0 0 4px; }
         #menu.crumbed .crumbs > button { flex: 0 1 auto; min-width: 0; width: auto; padding: 8px 12px; font-size: var(--fs-s); }
         #menu.crumbed .crumbs > button:not(:last-child) { flex-shrink: 0; }
