@@ -726,7 +726,7 @@ it onto its springs (`showroom` in `src/carSelect.ts`).
 
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. A bought part stays owned when another takes its place, and is put back for free; how parts, looks and
-builds are saved is in [docs/garage/02.md](docs/garage/02.md), and how the garage's pages are built in [docs/garage/06.md](docs/garage/06.md). What the parts do, measured, is in [docs/garage/07.md](docs/garage/07.md), and the carbon fibre panels in [docs/garage/09b.md](docs/garage/09b.md). The garage also sells paint, a money sink for late in the career (Lack): eight colours per car
+builds are saved is in [docs/garage/02.md](docs/garage/02.md), and how the garage's pages are built in [docs/garage/06.md](docs/garage/06.md). What the parts do, measured, is in [docs/garage/07.md](docs/garage/07.md), the carbon fibre panels in [docs/garage/09b.md](docs/garage/09b.md), and start numbers, names, finishes, stripes and details in [docs/garage/10.md](docs/garage/10.md). The garage also sells paint, a money sink for late in the career (Lack): eight colours per car
 from 2 000 to 6 000 kr (`PAINTS`); class 2 pays double. It is purely cosmetic and shown in the game and on the
 turntable; the factory paint is free, and so is one already bought for the car. Liveries are not sold: only the works cars have one (bands and crescents
 along the sides, stripes over the top and a title sponsor, in the spirit of the car's era but with fictional
