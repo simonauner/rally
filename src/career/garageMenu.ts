@@ -36,9 +36,13 @@ function fillCard(html: string) {
   for (const a of box.getAnimations()) if (a.id === 'height') a.cancel();
   el.innerHTML = html;
   const to = box.offsetHeight;
+  // A taller card leaves the list less room, and the chosen row must stay in sight.
+  const keepRow = () => box.parentElement?.querySelector('.items > .selected')?.scrollIntoView({ block: 'nearest' });
+  keepRow();
   if (!from || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const fits = box.scrollHeight <= box.clientHeight;
-  box.animate([from, to].map((h) => ({ height: `${h}px`, flexShrink: 0, ...(fits && { overflowY: 'hidden' }) })), { id: 'height', duration: 200, easing: 'ease-out' });
+  const glide = box.animate([from, to].map((h) => ({ height: `${h}px`, flexShrink: 0, ...(fits && { overflowY: 'hidden' }) })), { id: 'height', duration: 200, easing: 'ease-out' });
+  glide.onfinish = keepRow;
 }
 const line = (html: string, cls = '') => `<p${cls && ` class="${cls}"`}>${html}</p>`;
 const swatch = (color: number) => `<i class="swatch" style="background:#${color.toString(16).padStart(6, '0')}"></i>`;
