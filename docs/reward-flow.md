@@ -75,12 +75,16 @@ and in the main menu; class progress in `tierHint`, shown on locked classes and 
 - Room is tight: with class 2 open the trophy cabinet already reaches the tabs at 720p. Keep the goal to one line and check
   the profiles `klass-2` and `allt`.
 
-## For D2-21, the result page
+## The result page (D2-21)
 
-- Put the prize above the standings, so that it shows without scrolling.
-- Show the achievements' money on the page, not only in a toast.
-- Say "Första tiden" rather than "Nytt rekord" when there was no time to beat.
-- After a single stage in the career, offer the way back to the career.
+Built from this review (`resultHtml` in `src/hud.ts`, `awardPrize` and `championshipLegDone` in `src/career/menus.ts`):
+
+- The order is the time or place, the prize, what else was earned, then the standings, so the prize shows without scrolling.
+- Achievements and car levels are lines on the page, not a toast over the heading. Runs outside the career (the weekly
+  challenge, Party) keep the toast: what they earn is known only once the career is synced.
+- "Första tiden" when there was no time to beat; "Nytt rekord" only for a record beaten. A championship remembers which of
+  its stages were first times (`firsts`), for its final page.
+- After a single stage in the career, "Till karriären" beside Kör igen and Huvudmeny.
 
 ## How it was reproduced
 

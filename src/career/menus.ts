@@ -95,7 +95,7 @@ import {
 } from "./championship";
 import { RIVAL_COUNT, standings, type Standing } from "./rivals";
 import { DIFFICULTY_LABEL, settings } from "../settings";
-import { formatTime, lampStatus } from "../hud";
+import { firstTimeChip, formatTime, lampStatus } from "../hud";
 import { loadRecord } from "../records";
 import { STAGE_LENGTHS } from "../physics/real/lengths";
 import {
@@ -176,10 +176,21 @@ export function releaseNotices() {
   for (const html of waiting) showToast(html);
 }
 
-/** Saves a career that earned awards and shows them as notices, e.g. at the finish; without a Visa button, since the career menu isn't there. */
-function commitAwards(career: CareerState, awards: Award[]) {
+/** Saves a career that earned awards. */
+function saveAwards(career: CareerState, awards: Award[]) {
   commit(career);
   markNew(awards);
+}
+
+/** What a run earned besides its prize, as lines on the finish screen; many achievements at once share a line, with their names under it. */
+function awardLines(awards: Award[]) {
+  const names = awards.flatMap((a) => (a.kind === "achievement" ? [tn(achievementById(a.id)?.name ?? "")] : []));
+  return `${awardNotices(awards).map((n) => `<div class="note-line">${n.html}</div>`).join("")}${names.length > 2 ? `<div class="count">${names.join(" · ")}</div>` : ""}`;
+}
+
+/** Saves a career that earned awards and shows them as notices; without a Visa button, since the career menu isn't there. */
+function commitAwards(career: CareerState, awards: Award[]) {
+  saveAwards(career, awards);
   for (const n of awardNotices(awards)) {
     if (held) held.push(n.html);
     else showToast(n.html);
@@ -1316,7 +1327,7 @@ function serviceLine(bill: ReturnType<typeof serviceBill>) {
   return `<div class="note-line">Service −${formatMoney(bill.cost)} · ${bill.items.map(i => i.name).join(", ")} · ${t("högst halva prissumman", "up to half the prize")}${saved}</div>`;
 }
 
-/** Pays out prize money for a single run, adds it to the car's experience and returns a line for the finish screen. */
+/** Pays out prize money for a single run, adds it to the car's experience and returns the lines for the finish screen. */
 export function awardPrize(
   stageName: string,
   time: number,
@@ -1331,8 +1342,8 @@ export function awardPrize(
   );
   const bill = serviceBill(career, car, STAGE_LENGTHS[stageName] ?? 0, prize);
   const { career: next, awards } = afterRun(settleService(paid, car, bill), { mode: "single", stage: stageName, car, tier, time, before: null, after: damage });
-  commitAwards(next, awards);
-  return `${prizeLine(prize, medal ? tn(medal) : undefined)}${serviceLine(bill)}<div class="note-line">${t("Bilen lagas gratis efter enstaka lopp.", "The car is repaired for free after a single stage.")}</div>`;
+  saveAwards(next, awards);
+  return `${prizeLine(prize, medal ? tn(medal) : undefined)}${awardLines(awards)}${serviceLine(bill)}<div class="note-line">${t("Bilen lagas gratis efter enstaka lopp.", "The car is repaired for free after a single stage.")}</div>`;
 }
 
 /** The prize money on a finish screen: a label over the amount large in yellow, and the medal as a chip. */
@@ -1739,12 +1750,13 @@ function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: nu
       const isNew = rec?.time === times[i];
       const delta = rec && !isNew ? `<span class="delta behind">+${decimal(times[i]! - rec.time, 2)}</span>` : "";
       // The car under the stage's name, so the row fits beside the time and the badge.
-      return `<tr><th>${tn(leg)}${rec?.car ? `<small>${currentCarName(rec.car)}</small>` : ""}</th><td>${rec ? formatTime(rec.time) : "–"}</td><td>${isNew ? `<b class="new-record">${t("NYTT REKORD", "NEW RECORD")}</b>` : delta}</td></tr>`;
+      const badge = p.firsts?.includes(i) ? firstTimeChip() : `<b class="new-record">${t("NYTT REKORD", "NEW RECORD")}</b>`;
+      return `<tr><th>${tn(leg)}${rec?.car ? `<small>${currentCarName(rec.car)}</small>` : ""}</th><td>${rec ? formatTime(rec.time) : "–"}</td><td>${isNew ? badge : delta}</td></tr>`;
     })
     .join("");
   const newRecords = def.legs.filter((leg, i) => {
     const stage = stageByName(leg);
-    return stage && loadRecord(stage, tier)?.time === times[i];
+    return stage && !p.firsts?.includes(i) && loadRecord(stage, tier)?.time === times[i];
   }).length;
 
   // Per stage: the player's position, the best rival and the gap to them (negative = ahead).
@@ -1787,10 +1799,12 @@ function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: nu
   return `<h1>${t("I siffror", "By the numbers")}</h1><div class="body"><div class="facts">${tiles.filter(Boolean).join("")}</div><div class="section"><h2>${t("Höjdpunkter", "Highlights")}</h2><table class="specs">${facts.filter(Boolean).join("")}</table></div><div class="section"><h2>${t("Etapprekord", "Stage records")} <span class="chip">${classLabel(tier)}</span></h2><table class="specs standings records">${records}</table></div></div>`;
 }
 
+/** After a championship stage: its result, then the standings and service, or the final result. `first`: there was no record to beat. */
 export async function championshipLegDone(
   p: ChampionshipProgress,
   time: number,
   resultBody: string,
+  first: boolean,
   damage: CarDamage,
   showCar: (d: CarDamage) => Showroom,
 ): Promise<{ tyre: TyreType } | { prize: number }> {
@@ -1813,7 +1827,7 @@ export async function championshipLegDone(
   const run: RunEvent = { mode: "championship", stage: def.legs[p.leg]!, car: p.car, tier, time, before: p.damage, after: damage };
   // Kept in the progress, so the championship knows at its end whether any stage added damage.
   const scuffed = !!p.scuffed || addedDamage(p.damage, damage);
-  p = { ...raceRivals(p, time), ...(scuffed && { scuffed }) };
+  p = { ...raceRivals(p, time), ...(scuffed && { scuffed }), ...(first && { firsts: [...(p.firsts ?? []), p.leg] }) };
   const legRows = times
     .map(
       (own, i) =>
@@ -1854,7 +1868,7 @@ export async function championshipLegDone(
     const event = championshipEvent(career, def, p.car, place, difficultyOf(p), times, !scuffed, p.repairs ?? 0, p.spec);
     const bill = serviceBill(career, p.car, championshipKm(def) * 1000, prize);
     const earned = afterRun(settleService(finished, p.car, bill), run, event);
-    commitAwards(earned.career, earned.awards);
+    saveAwards(earned.career, earned.awards);
     saveChampionship(null);
     await showMenu({
       title: t(`Etapp ${times.length} av ${def.legs.length}`, `Stage ${times.length} of ${def.legs.length}`),
@@ -1874,7 +1888,7 @@ export async function championshipLegDone(
       side: true,
       hero: true,
       aside: finalFactsHtml(def, p, times, total, prize + bonus - bill.cost, career.history ?? [], finishedCount(career, def, tier), finishedCount(won, def, tier)),
-      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div>${prizeLine(prize)}${bonus ? `<div class="note-line">${mainOn(career, p.car)!.sponsor.name} <span class="ahead">+${formatMoney(bonus)}</span></div>` : ""}${serviceLine(bill)}<div class="note-line">${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
+      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}${prizeLine(prize)}${bonus ? `<div class="note-line">${mainOn(career, p.car)!.sponsor.name} <span class="ahead">+${formatMoney(bonus)}</span></div>` : ""}${awardLines(earned.awards)}${serviceLine(bill)}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div><div class="note-line">${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
       items: [{ label: t("Avsluta mästerskapet", "Finish the championship"), value: 0 }],
     });
     document.body.classList.remove("final-results");
@@ -1884,13 +1898,13 @@ export async function championshipLegDone(
   // Saved right away, so the stage counts even if the tab is closed before service.
   saveChampionship(afterLeg(p, time, damage, false));
   const earned = afterRun(loadCareer().career, run);
-  commitAwards(earned.career, earned.awards);
+  saveAwards(earned.career, earned.awards);
   await showMenu({
     title: t(`Etapp ${times.length} av ${def.legs.length}`, `Stage ${times.length} of ${def.legs.length}`),
     side: true,
     hero: true,
     subtitle: tn(def.legs[times.length - 1]!),
-    body: `${resultBody}${legResultHtml(table)}`,
+    body: `${resultBody}${awardLines(earned.awards)}${legResultHtml(table)}`,
     items: [{ label: t("Fortsätt", "Continue"), value: 0 }],
   });
   // The standings on a screen of their own after the stage result, as the final result follows the last stage.

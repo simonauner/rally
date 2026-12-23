@@ -376,6 +376,8 @@
       /* Results sit on the right: the car stops on the left of the finish. */
       #menu.side.hero .panel:has(.result, .placing) { align-items: flex-end; }
       #menu.side.hero .panel:has(.result, .placing) > .body { width: min(760px, calc(60 * var(--uvw))); }
+      /* Their few choices fit, so the last one isn't faded. */
+      #menu.side.hero:has(.result, .placing) .items { mask-image: none; }
       /* The results in a championship's card scroll with the card: a pixel of overflow gave them a scrollbar of their own. */
       #menu.side.hero .section > .body { overflow: visible; }
       /* On a low screen the prize money and the results stand beside a championship's stages, so Start stays on the screen. */
@@ -1003,7 +1005,7 @@
       #menu :is(.result, .prize) small { flex-basis: 100%; }
       #menu .result b { font: italic 700 var(--fs-display)/1 var(--display); font-variant-numeric: tabular-nums; }
       #menu .result > :is(.ahead, .behind) { font: italic 700 var(--fs-l)/1 var(--display); }
-      #menu .result .new-record { align-self: center; font-size: var(--fs-s); }
+      #menu .result > :is(.new-record, .chip) { align-self: center; font-size: var(--fs-s); }
       #menu .facts b :is(.ahead, .behind) { font-size: var(--fs-s); }
       #menu .prize { margin: 16px 0 0; }
       #menu .prize b { font: italic 700 var(--fs-xl)/1 var(--display); color: var(--pick); }

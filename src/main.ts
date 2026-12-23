@@ -1112,20 +1112,21 @@ async function main() {
     releaseNotices();
     if (race) return showPartyFinish(race);
     if (champ) {
-      const next = await championshipLegDone(champ, timer.time, resultHtml(timer, previousBest), damageAtFinish ?? readDamage(), (d) => {
+      const next = await championshipLegDone(champ, timer.time, resultHtml(timer, previousBest), !previousBest, damageAtFinish ?? readDamage(), (d) => {
         // The turntable takes over the renderer, so the stage's sound would hang on its last frame. Every way out reloads the page.
         sound.close();
         return showCar(model, d, stageDef);
       });
       return 'tyre' in next ? goToNextLeg(next.tyre) : goToCareer(next.prize);
     }
-    const finishMenu = showMenu<'again' | 'menu'>({
+    const finishMenu = showMenu<'again' | 'career' | 'menu'>({
       title: t('Mål', 'Finish'),
       side: true,
       hero: true,
       body: resultHtml(timer, previousBest) + prizeHtml + (weeklyResult ? RUN_RESULT_PENDING : submitted ? BOARD_RESULT_PENDING : ''),
       items: [
         { label: t('Kör igen', 'Drive again'), value: 'again' },
+        ...(careerMode ? [{ label: t('Till karriären', 'To the career'), value: 'career' as const }] : []),
         { label: t('Huvudmeny', 'Main menu'), value: 'menu' },
       ],
     });
@@ -1133,6 +1134,7 @@ async function main() {
     else if (submitted) showBoardResult(document.querySelector('#menu .body'), submitted);
     const c = await finishMenu;
     if (c === 'menu') return goToMainMenu();
+    if (c === 'career') return goToCareer();
     restart();
   };
 
@@ -1385,7 +1387,7 @@ async function main() {
       race?.finish(timer.time);
       damageAtFinish = readDamage();
       previousBest = best;
-      // What the run earns (a car's level, achievements) is shown with the finish screen, not over the clock.
+      // What a run outside the career earns (a car's level, achievements) is shown with the finish screen, not over the clock.
       holdNotices();
       prizeHtml = careerMode && !autopilot ? awardPrize(stage.def.name, timer.time, spec, damageAtFinish) : '';
       if (weekly) weeklyResult = weeklyBoard({ week: weekly.week, time: timer.time, name: loadCareer().career.driver, trace: traceOf(recorder.data()) });

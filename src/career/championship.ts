@@ -300,6 +300,8 @@ export interface ChampionshipProgress {
   repairs?: number;
   /** A stage driven so far added damage (addedDamage in achievements.ts); missing = none did. */
   scuffed?: boolean;
+  /** The stages (0-based) driven with no record to beat, so their times aren't called new records at the end. */
+  firsts?: number[];
 }
 
 /** The class the championship is driven in, whatever has been done to the car since; the model's own in progress saved before it was kept. */
@@ -495,6 +497,7 @@ export function isProgress(value: unknown): value is ChampionshipProgress {
   if (p.difficulty !== undefined && !Object.values(DIFFICULTY_PACE).includes(p.difficulty as never)) return false;
   if (p.repairs !== undefined && !(Number.isInteger(p.repairs) && p.repairs >= 0)) return false;
   if (p.scuffed !== undefined && typeof p.scuffed !== 'boolean') return false;
+  if (p.firsts !== undefined && !(Array.isArray(p.firsts) && p.firsts.every(Number.isInteger))) return false;
   if (p.damage === null) return true;
   const d = p.damage;
   const parts = d && d.body ? [d.body.front, d.body.rear, d.body.left, d.body.right, d.body.roof] : [];

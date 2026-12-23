@@ -303,16 +303,12 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [ ] D2-11 · Hjälprutan, S. — ledig
 - [ ] D2-16 · Tekniska kurvor, M. — ledig
 - [ ] D2-18 · Dynamisk smuts, L. — ledig
-- [ ] D2-21 · Resultatvy, M. — ledig
+- [x] D2-21 · Resultatvy, M. — klar (Claude, se commit med D2-21)
 
 ### Noterat under omgången, inte påbörjat
 
 Idéer och små fel som dök upp under arbetet. De väntar tills de prioriteras tillsammans.
 
-- Prispengarna hamnar nedanför skärmkanten vid 720p efter ett mästerskap.
-- Pengar för en prestation visas bara i en notis som försvinner.
-- ”Nytt rekord” visas även första gången en etapp körs.
-- Efter en enskild etapp går det inte att komma direkt tillbaka till karriären.
 - Nyhetsarkivet går inte att nå från huvudmenyn när allt är läst.
 - Notisen om en upplåst klass kunde ha en ”Visa”-knapp.
 - Pilen bredvid ett långt bilnamn ligger nära kortet vid 720p.
