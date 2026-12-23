@@ -28,9 +28,8 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, sheet, skinned, solid, sunk, turned)
-from patch import frame, load  # noqa: E402
+from patch import frame  # noqa: E402
 from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
-import rim  # noqa: E402
 from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 import cast_lamp  # noqa: E402
 
@@ -1170,11 +1169,11 @@ for name, view, at, end, thick in (('plate_rear', 'rear', (0.0, 0.2235), -1, (-0
 # has the size the car this one is modelled on had, 205/55 R15 on a 15 x 7 rim, 0.607 m across, as a section
 # (radius, x) turned round the axle from bead to bead. FRONT and BACK are where the game's physics puts the
 # wheels, on that car's track (1.412 m and 1.424 m) with the tyres on the ground the source stands on: the wheel
-# is moved there once its rim is measured.
+# is moved there once its rim is built.
 WHEEL, REAR, BEAD, TREAD = (0.7355, -0.184, 1.231), (0.7355, -0.176, -1.329), 0.1905, 0.3033
 FRONT, BACK = (0.706, -0.498 + TREAD, 1.231), (0.712, -0.498 + TREAD, -1.329)
 TYRE = [(BEAD, -0.089, 'rubber'), *tyre_section([(0.21, 0.098), (0.224, 0.101), (0.245, 0.1025)], TREAD),  # the Sora II's shoulder (blender/cast_tyre.py)
-        (BEAD, 0.089, 'chrome'), (BEAD - 0.004, 0.089, None)]  # the last band only gives the wheel the rim's colour
+        (BEAD, 0.089, None)]
 TYRE = [(r, WHEEL[0] + x, colour) for r, x, colour in TYRE]
 put('wheel', None, *turned(TYRE, blender(WHEEL)[0], TYRE_STEPS))
 tyre_cuts(put, blender, WHEEL, 0.1025, TREAD)
@@ -1400,50 +1399,106 @@ for name in ('headlight_L', 'headlight_R', 'foglight_L', 'foglight_R', 'tailligh
     at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
     part.data.transform(Matrix.Translation(-at))
     part.location = at
-# The rim, as blender/rim.py measures the source's from outside along the axle: a broad hub and some 36 thin
-# spokes, each of its own lumpy shape, out to a polished lip. One spoke repeated 24 times, in the source's silver.
-# The source's windows are narrow slits, and what lies 3 cm under the rim's face (rim.py's `thick`) is spoke on
-# 70 % of every circle, where rim.py wants under 60 % to find the lip: a spoke is what lies within 8 mm of the
-# face. The lip reaches a real rim's flange out over the bead, 17.5 mm, so that the wheel shows as much rim as a
-# 15-inch wheel does.
-# Two segments per spoke at the bead and hub, for this rim only.
-segments = rim.SEGS
-try:
-    rim.SEGS = 48
-    rim.replace(load(args[0]), 24, 'chrome', BEAD, TYRE[0][1] - WHEEL[0], thick=0.008,
-                flange=0.0175, deep=DEEP, brake='dark')
-finally:
-    rim.SEGS = segments
 
 
-def hub_detail(mesh):
+def cross_spoke_wheel(mesh):
+    """The photographed wheel (REC14995-11_5 and _12), in axle-local mm.
+
+    Each opening owns half of its surrounding spokes. Adjacent openings
+    share the ridge and the intersections, including at the sector seam.
+    """
     bm = bmesh.new()
     bm.from_mesh(mesh)
+    for colour in ('chrome', 'dark', 'black'):
+        if mesh.materials.find(colour) < 0:
+            mesh.materials.append(bpy.data.materials[colour])
 
-    # The centre cap replaces the small triangulated disc underneath it.
-    disc = [f for f in bm.faces if all(v.co.x > 0.1 and math.hypot(v.co.y, v.co.z) < 0.013 for v in f.verts)]
-    bmesh.ops.delete(bm, geom=disc, context='FACES')
+    def vertex(depth, yz):
+        return bm.verts.new((depth / 1000, yz[0] / 1000, yz[1] / 1000))
 
-    def lathe(profile, sides, y=0, z=0):
-        points, groups = turned([(r / 1000, x / 1000, c) for r, x, c in profile], (0, y, z), sides)
-        vertices = [bm.verts.new(p) for p in points]
-        for colour, faces in groups.items():
-            for tri in faces:
-                face = bm.faces.new([vertices[i] for i in tri])
-                face.material_index = mesh.materials.find(colour)
-                face.smooth = sides > 6
+    def face(vertices, colour='chrome'):
+        f = bm.faces.new(vertices)
+        f.material_index = mesh.materials.find(colour)
+        f.smooth = True
 
-    lathe([(34, 96, 'dark'), (34, 104, 'chrome'), (29, 109, 'chrome'),
-           (24, 109, 'dark'), (22, 107, 'dark'), (0, 107, None)], 32)
-    for angle in np.arange(5) * math.tau / 5:
-        centre = (0.06 * math.cos(angle), 0.06 * math.sin(angle))
-        lathe([(15, 90, 'dark'), (15, 97, 'dark'), (12, 99, 'black'), (0, 99, None)], 12, *centre)
-        lathe([(9, 98, 'chrome'), (9, 105, 'chrome'), (7, 107, 'chrome'), (0, 107, None)], 6, *centre)
+    def polar(radius, angle):
+        return radius * np.array([math.cos(angle), math.sin(angle)])
+
+    def profile(rows, count):
+        # Outer to inner on the visible face. The barrel therefore faces in.
+        rings = []
+        for r, x, _ in rows:
+            rings.append([vertex(x, polar(r, math.tau*i/count)) for i in range(count if r else 1)])
+        for first, second, (_, _, colour) in zip(rings, rings[1:], rows):
+            for i in range(count):
+                j = (i + 1) % count
+                if len(second) == 1:
+                    face([first[i], first[j], second[0]], colour)
+                else:
+                    face([first[i], first[j], second[j], second[i]], colour)
+
+    # Keep the existing back wall and the dark plate behind the brakes.
+    face([vertex(-89, polar(BEAD*1000, -math.tau*i/48)) for i in range(48)], 'black')
+    profile([(155, DEEP*1000, 'dark'), (30, DEEP*1000, None)], 48)
+
+    # Rolled flange, stepped polished lip and barrel. Same seating plane
+    # as the old wheel, outside the swept radius of the larger caliper.
+    profile([(208, 109.7, 'chrome'), (204, 109.7, 'chrome'), (201, 106, 'chrome'),
+             (199, 100, 'chrome'), (186, 98, 'chrome'), (181, 94, 'chrome'),
+             (180, 90, 'chrome'), (180, 0, None)], 60)
+    # Plain, slightly convex cap with a thin recessed trim ring.
+    profile([(62, 92, 'chrome'), (59, 100, 'chrome'), (53, 101, 'dark'),
+             (50, 99, 'chrome'), (46, 105, 'chrome'), (38, 105, 'dark'),
+             (35, 102, 'chrome'), (31, 104, 'chrome'), (27, 105, 'dark'), (0, 105, None)], 45)
+
+    # Recessed hub behind the two small rows of diamonds.
+    profile([(97, 72, 'chrome'), (56, 83, None)], 45)
+    repeats = 15
+    pitch = math.tau / repeats
+    stations = [(56, 95), (73, 92), (93, 88), (120, 84), (162, 85), (184, 88)]
+    nodes = {}
+
+    def node(row, step):
+        key = row, step % (2 * repeats)
+        if key not in nodes:
+            radius, depth = stations[row]
+            yz = polar(radius, key[1] * pitch / 2)
+            nodes[key] = (vertex(depth, yz), yz, depth)
+        return nodes[key]
+
+    def window(corners, width):
+        # Offset each side into the opening, intersect neighbouring offsets
+        # at a mitre, then continue back 10 mm to give the spoke its depth.
+        ridge, outline, depths = zip(*corners)
+        edges = np.roll(outline, -1, axis=0) - outline
+        normals = np.column_stack([-edges[:, 1], edges[:, 0]]) / np.linalg.norm(edges, axis=1)[:, None]
+        inner, back = [], []
+        for i, (p, x) in enumerate(zip(outline, depths)):
+            inset = width * (normals[i-1] + normals[i]) / (1 + normals[i-1] @ normals[i])
+            inner.append(vertex(x - 1, p + inset))
+            back.append(vertex(x - 11, p + inset))
+        for i in range(len(ridge)):
+            j = (i + 1) % len(ridge)
+            face([ridge[i], ridge[j], inner[j], inner[i]])
+            face([inner[i], inner[j], back[j], back[i]])
+            bm.edges.get((inner[i], inner[j])).smooth = False
+
+    for k in range(repeats):
+        i = 2*k
+        window([node(0, i), node(1, i+1), node(0, i+2)], 3)
+        for row in (1, 2, 3):
+            j = i + (row - 1) % 2
+            window([node(row-1, j), node(row, j-1), node(row+1, j), node(row, j+1)], 3)
+        # Split each outer crossing into two feet at the lip.
+        window([node(3, i+1), node(4, i), node(5, i+0.25), node(5, i+1.75), node(4, i+2)], 3)
+        window([node(4, i), node(5, i-0.25), node(5, i+0.25)], 2.5)
+
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
     bm.to_mesh(mesh)
     bm.free()
 
 
-hub_detail(bpy.data.objects['wheel'].data)
+cross_spoke_wheel(bpy.data.objects['wheel'].data)
 bpy.data.objects['wheel'].location = Vector(blender(FRONT)[0])
 wheel = bpy.data.objects['wheel'].data
 wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
