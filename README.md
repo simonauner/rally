@@ -606,6 +606,9 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   otherwise with the classes it is open in. Picking one opens a card per class with its cars, prize and trophies or
   what unlocks it (a class without an owned car goes to the dealer's cars of the class first); the championship's
   page then shows that class's prize money and results, and the car is picked among the owned cars of the class.
+  A car competes in the class it is built for, never lower than the one it is sold in (`carClass`), and one built up to a class can
+  enter it before the wins have opened it. The car is frozen at entry: class, parts and settings stay the same to the end of the championship, and results stay in the class
+  they were driven in. The garage can keep a car in a class and suggests the smallest change down to one; see [docs/garage/05.md](docs/garage/05.md).
   A rally-built car is a works car: it wears its works livery (`livery` in `CARS`), cannot be repainted, and comes
   with its competition parts fitted for free (`BUILT_IN`: four-piston calipers, dog box, centre diff, launch control,
   coilovers, anti-roll bars, light bar, sump guard, competition tyres and strengthened rims, but no engine parts); the adjustable ones are
@@ -637,7 +640,8 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   stage's own bests, medal times and map; in a panel beside the card the top five of each unlocked class (each row
   with the car and the day the time was set, and the player's own place and time under them when further down), and
   the menu under it. The
-  class is the car's, not the stage's: a class 2 car goes on the stage's class 2 board, and races a ghost from it.
+  class is the car's as it is built, not the stage's: a class 2 car goes on the stage's class 2 board, and races a ghost from it.
+  The server works it out from the parts sent with the run, and trusts no class from the game.
   There the player picks the driver name the leaderboards show (the same as the weekly challenge's and Party's) and
   which ghost to race (Ghost: their own best, the run just faster than theirs on the leaderboard, the fastest, or
   none), kept in this browser, and the weather (random, or one the stage can have). Fri körning picks its stage on the
@@ -730,7 +734,7 @@ it onto its springs (`showroom` in `src/carSelect.ts`).
 
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. A bought part stays owned when another takes its place, and is put back for free; how parts, looks and
-builds are saved is in [docs/garage/02.md](docs/garage/02.md), and how the garage's pages are built in [docs/garage/06.md](docs/garage/06.md). What the parts do, measured, is in [docs/garage/07.md](docs/garage/07.md), the carbon fibre panels in [docs/garage/09b.md](docs/garage/09b.md), and start numbers, names, finishes, stripes and details in [docs/garage/10.md](docs/garage/10.md). The garage also sells paint, a money sink for late in the career (Lack): eight colours per car
+builds are saved is in [docs/garage/02.md](docs/garage/02.md), and how the garage's pages are built in [docs/garage/06.md](docs/garage/06.md). What the parts do, measured, is in [docs/garage/07.md](docs/garage/07.md), the carbon fibre panels in [docs/garage/09b.md](docs/garage/09b.md), start numbers, names, finishes, stripes and details in [docs/garage/10.md](docs/garage/10.md), and the class in competitions in [docs/garage/05.md](docs/garage/05.md). The garage also sells paint, a money sink for late in the career (Lack): eight colours per car
 from 2 000 to 6 000 kr (`PAINTS`); class 2 pays double. It is purely cosmetic and shown in the game and on the
 turntable; the factory paint is free, and so is one already bought for the car. Liveries are not sold: only the works cars have one (bands and crescents
 along the sides, stripes over the top and a title sponsor, in the spirit of the car's era but with fictional
