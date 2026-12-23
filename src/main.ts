@@ -9,7 +9,7 @@ import { Hud, hudScale, progressLine, resultHtml } from './hud';
 import { showControls } from './controlsMenu';
 import { CoDriver } from './codriver';
 import { settings, showSettings, showWelcome } from './settings';
-import { newsHtml } from './news';
+import { allNewsHtml, newsCard } from './news';
 import { Controls } from './input';
 import { loadingTips } from './loadingTips';
 import { rumble } from './gamepad';
@@ -243,7 +243,7 @@ async function main() {
   };
 
   // The world is only built once the player has chosen in the main menu. ?testbana jumps straight to the test track.
-  type MainChoice = 'stage' | 'test' | 'settings' | 'controls' | 'account' | 'career' | 'resume' | 'weekly' | 'party';
+  type MainChoice = 'stage' | 'test' | 'settings' | 'controls' | 'account' | 'career' | 'resume' | 'weekly' | 'party' | 'news' | 'newsMore' | 'newsNext' | 'newsDone';
   /** ?etapp=<name>: free driving on that stage without the stage menu, even if its championship is locked (for testing). */
   let namedStage = [...STAGES, ...FULL_STAGES].find((s) => s.name === query.get('etapp'));
   /**
@@ -360,7 +360,7 @@ async function main() {
   };
   /** The free-drive car selector's showroom, kept open from the car selector until loading starts. */
   let carRoom: Showroom | null = null;
-  /** The main menu's choice last made, where its highlight is when the player comes back to it. */
+  /** The main menu's choice last highlighted, the news aside, where its highlight is when the player comes back to it. */
   let lastMain: MainChoice | undefined;
   /** Free drive: the weather chosen on the stage's page, and the stage whose page Back from the car selector opens again. */
   const freeChosen: { weather?: Weather } = {};
@@ -370,7 +370,8 @@ async function main() {
       scenery();
       if (settings.firstVisit) await showWelcome();
     }
-    while (choice === 'settings' || choice === 'controls' || choice === 'account') {
+    while (choice === 'settings' || choice === 'controls' || choice === 'account' || choice === 'news') {
+      const news = newsCard('career');
       void leadsNow?.then((now) => now && toastLostLeads(takeLeads(now)));
       leadsNow = null;
       choice = await showMenu<MainChoice>({
@@ -388,11 +389,16 @@ async function main() {
           { label: t('Inställningar', 'Settings'), value: 'settings', minor: true },
           { label: t('Kontroller', 'Controls'), value: 'controls', minor: true },
           { label: t('Konto', 'Account'), value: 'account', minor: true },
+          ...(news?.items ?? []),
         ],
         initial: lastMain,
-        left: newsHtml(),
+        left: news?.html,
+        onSelect: (v) => {
+          if (!v.startsWith('news')) lastMain = v;
+        },
       });
-      lastMain = choice;
+      if (choice === 'news') await showMenu({ title: t('Nyheter', 'News'), side: true, hero: true, body: allNewsHtml(), items: [backItem(0)], cancel: 0 });
+      else lastMain = choice;
       if (choice === 'settings') await showSettings(true);
       if (choice === 'controls') await showControls();
       if (choice === 'account') await showAccount();

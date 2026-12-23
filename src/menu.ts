@@ -41,6 +41,12 @@ interface MenuItem<T> {
   alternatives?: { labels: [string, string]; current: 0 | 1 };
   /** A tool beside the menu's real choices, e.g. Settings in the main menu: a lower, quieter row, set apart from the ones before it. */
   minor?: boolean;
+  /** Stands in the panel at the left edge (MenuOptions.left) instead of among the others; after them all, skipped by the keys while it is hidden. */
+  left?: boolean;
+  /** Not shown from the start: another choice's `act` brings its button out. */
+  hidden?: boolean;
+  /** Does this in place of closing the menu; `select` moves the highlight. */
+  act?: (select: (value: T) => void) => void;
   /** In a hero menu with a way back beside its heading: this choice goes there too, to the right of it. */
   up?: boolean;
   /** In a hero menu, the heading over the note instead of the label (none if empty), e.g. a setting's tab that shows the page's subject. */
@@ -86,7 +92,7 @@ export interface MenuOptions<T> {
   heading?: string;
   /** Small text under the choices, e.g. the version. */
   footer?: string;
-  /** A panel fixed at the screen's left edge (HTML), e.g. the main menu's news. */
+  /** The main menu's news in the bottom left corner (HTML), with the choices marked `left` under it. */
   left?: string;
   /**
    * The choices as slim tabs along the bottom over a picture of the highlighted one (its `image`) on the whole screen,
@@ -310,14 +316,14 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     const cls = [tab ? 'tab' : it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen', it.minor && 'minor'].filter(Boolean).join(' ');
     // A tab without a picture is an action on the page, whose detail (e.g. the weather picked) it shows itself.
     if (tab) return `${it.heading && headed ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${!it.image && it.detail ? `<small>${it.detail}</small>` : ''}${it.badge ? `<b class="badge">${it.badge}</b>` : ''}${opts.carView && it.note ? `<em class="inline-note">${it.note}</em>` : ''}</button>`;
-    return `${it.heading ? `<h3 class="step">${it.heading}</h3>` : ''}<button data-i="${i}"${cls ? ` class="${cls}"` : ''}${it.chosen ? ' aria-current="true"' : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.chosen ? CHECK_ICON : ''}${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
+    return `${it.heading ? `<h3 class="step">${it.heading}</h3>` : ''}<button data-i="${i}"${it.hidden ? ' hidden' : ''}${cls ? ` class="${cls}"` : ''}${it.chosen ? ' aria-current="true"' : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.chosen ? CHECK_ICON : ''}${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
   };
   // A hero menu with headings puts each heading's tabs on a row of its own.
   const shelves = opts.hero && opts.items.some((it) => it.heading);
   // Each row's heading stands still beside its tabs, which scroll on their own.
   const shelfHead = (it: MenuItem<T>) => `<div class="shelf-row">${it.heading ? `<h3 class="shelf">${it.heading}</h3>` : ''}<div class="tabs">`;
   // Beside the way back, up by the heading, go the choices marked `up`.
-  const inRow = (it: MenuItem<T>, i: number) => !(backUp && (i === last || it.up));
+  const inRow = (it: MenuItem<T>, i: number) => !it.left && !(backUp && (i === last || it.up));
   const firstRow = opts.items.findIndex(inRow);
   const items = `<div class="items">${shelves ? shelfHead(opts.items[firstRow]!) : ''}${opts.items
     .map((it, i) => (!inRow(it, i) ? '' : (shelves && i !== firstRow && it.heading ? `</div></div>${shelfHead(it)}` : '') + row(it, i, !shelves)))
@@ -342,7 +348,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     ? `<div class="hero-pics">${opts.heroImage ? `<i class="on" style="--img: url('${opts.heroImage}')"></i>` : ''}${opts.items.map((it, i) => (it.image ? `<i data-i="${i}"></i>` : '')).join('')}</div><div class="hero-detail"></div>`
     : '';
   el.innerHTML = `${hero}${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
-    ${opts.left ?? ''}`;
+    ${opts.left ? `<div class="news">${opts.left}${opts.items.map((it, i) => (it.left ? row(it, i) : '')).join('')}</div>` : ''}`;
   // The page's name for a screen reader, read as the focus comes into it.
   el.ariaLabel = el.querySelector('h1')?.textContent ?? null;
   el.style.display = 'flex';
@@ -354,7 +360,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   // Before the leaving menu's panels are put back below: their buttons are not items of this menu.
   // Only the rows of the menu: a body may have buttons of its own (the controls list's Edit).
   // The way back beside the heading comes first in the page but stays last in the menu's order.
-  const buttons = [...el.querySelectorAll<HTMLButtonElement>('.items > button, .items .tabs > button, .title-row > button')].sort((a, b) => Number(a.dataset.i) - Number(b.dataset.i));
+  const buttons = [...el.querySelectorAll<HTMLButtonElement>('.items > button, .items .tabs > button, .title-row > button, .news > button')].sort((a, b) => Number(a.dataset.i) - Number(b.dataset.i));
   const itemsEl = el.querySelector<HTMLElement>('.items');
   const incoming = el.querySelector<HTMLElement>('.panels');
   // Only the next menu soon after (a click or a quick fetch, e.g. the weekly leaderboard; showLoading clears it)
@@ -382,11 +388,11 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const ownStops = () => [...el.querySelectorAll<HTMLElement>('.body [data-keys]:not(:disabled)')];
   // The keys that work here, under the choices, by how the page lies; Esc only where it goes back.
   // After the caller's own turn, which may fill the body (the controls list).
-  queueMicrotask(() => {
+  const drawHint = () => {
     const hint = el.querySelector('.keyhint');
     if (!hint) return;
     const tabRow = opts.hero && !opts.stepper && itemsEl && getComputedStyle(itemsEl).flexDirection === 'row';
-    const browse = buttons.length + ownStops().length < 2 ? null : shelves ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : tabRow ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+    const browse = buttons.length + ownStops().length < 2 ? null : shelves || leftChoice() >= 0 ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : tabRow ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
     const onlyBack = !browse && opts.cancel !== undefined && opts.items[0]?.value === opts.cancel;
     hint.innerHTML = [
       browse && `${kbdHtml(browse)} ${t('bläddra', 'browse')}`,
@@ -398,8 +404,14 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     ].filter(Boolean).join(' · ');
     // The hint has taken its room from the card.
     fit();
-  });
+  };
+  queueMicrotask(drawHint);
   let sel = 0;
+  /** False for a choice in the panel at the left edge that is hidden, by itself, a narrow window or the panel on its way out. */
+  const reachable = (i: number) => !opts.items[i]!.left || (buttons[i]!.getClientRects().length > 0 && !buttons[i]!.closest('[inert]'));
+  /** The first choice in that panel: ← goes there, and → back to the choice it was reached from. */
+  const leftChoice = () => opts.items.findIndex((it, i) => it.left && reachable(i));
+  let beforeLeft = 0;
   // The flipped row (index), which of its two answers is highlighted and which one flips it back; alongside it sits the row's usual content.
   let flipped: { i: number; on: number; back: number; html: string } | null = null;
   // The row showing why it was denied, and its usual content.
@@ -445,6 +457,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     choose(on);
   };
   const select = (i: number, scroll = true) => {
+    if (!opts.items[sel]!.left) beforeLeft = sel;
     if ((i + buttons.length) % buttons.length !== sel) {
       click(3000);
       unflip();
@@ -509,6 +522,16 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         b.classList.add('shake');
         return;
       }
+      if (item?.act) {
+        click(4500);
+        item.act((v) => {
+          // The menu may have closed since.
+          if (closed) return;
+          select(opts.items.findIndex((it) => it.value === v));
+          drawHint();
+        });
+        return;
+      }
       // The first choice of a row that needs confirming, or has alternatives, flips it instead of choosing.
       if (item && (item.confirm || item.alternatives) && !denied && flipped?.i !== opts.items.indexOf(item)) {
         const i = opts.items.indexOf(item);
@@ -561,7 +584,9 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     const step = (d: number) => {
       const n = buttons.length;
       const t = sel + d;
-      select(t >= n ? (sel === n - 1 ? 0 : n - 1) : t < 0 ? (sel === 0 ? n - 1 : 0) : t);
+      let to = t >= n ? (sel === n - 1 ? 0 : n - 1) : t < 0 ? (sel === 0 ? n - 1 : 0) : t;
+      while (!reachable(to)) to = (to + Math.sign(d) + n) % n;
+      select(to);
     };
     // With headings the choices sit in rows of different lengths: up and down go to the first of the next row.
     const rows = opts.items.some((it) => it.heading);
@@ -623,13 +648,15 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         const page = scroller();
         page?.scrollBy({ top: (e.code === 'PageUp' ? -0.9 : 0.9) * page.clientHeight });
       } else if (e.code === 'Tab') {
-        if (!toStop(e.shiftKey ? -1 : 1)) select(sel + (e.shiftKey ? -1 : 1));
+        if (!toStop(e.shiftKey ? -1 : 1)) step(e.shiftKey ? -1 : 1);
       }
       else if (!opts.stepper && opts.items[sel]!.step && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD')) {
         opts.items[sel]!.step!(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
         done(opts.items[sel]!.value, opts.items[sel]);
       }
       else if (opts.stepper && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD')) opts.stepper.step(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
+      else if (leftChoice() >= 0 && !sideways() && (e.code === 'ArrowLeft' || e.code === 'KeyA')) select(leftChoice());
+      else if (opts.items[sel]!.left && (e.code === 'ArrowRight' || e.code === 'KeyD')) select(beforeLeft);
       else if (sideways() && (e.code === 'ArrowLeft' || e.code === 'KeyA')) select(sel - 1);
       else if (sideways() && (e.code === 'ArrowRight' || e.code === 'KeyD')) select(sel + 1);
       else if (e.code === 'Enter' || e.code === 'Space') done(opts.items[sel]!.value, opts.items[sel]);

@@ -59,6 +59,7 @@ them deliberately.
   names the car, parts and columns. Replay logged inputs in a test (`tests/physics.test.ts` has several) to try a fix.
 - To put rocks and stumps where drivers would cut corners, have the user draw them: `?webgl&etapp=<part>&hinder` (dev server only, `src/hazardEditor.ts`) writes `src/physics/real/hazards.ts`. Bump the minor `version` of the stages that change, keeping `recordsSince`.
 - `http://localhost:5173/?unlock` (dev server only, `src/dev.ts`) opens every car and championship and makes cars and parts free, to test-drive a change in any class. Nothing is saved to the career.
+- `http://localhost:5173/?nyheter=2` (dev server only, `src/dev.ts`) shows the two latest news as unread in the main menu, whatever has been read; nothing is saved.
 - To try something at a certain point of a career, don't play there: `?profil=8-segrar` (dev server only, `src/devProfiles.ts`; also Profiler in the career menu) starts a ready-made career, from no car to everything won. It restarts each time it is picked, is saved beside the browser's own career and never synced; `?profil` with no value goes back to the own one.
 - On slow computers the frame time is capped at 50 ms, so the simulation then runs in slow motion.
 

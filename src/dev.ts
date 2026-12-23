@@ -7,6 +7,9 @@ const env = (import.meta as { env?: { DEV?: boolean } }).env;
 const search = (globalThis as { location?: { search: string } }).location?.search;
 export const devUnlock = env?.DEV === true && search !== undefined && new URLSearchParams(search).has('unlock');
 
+/** `?nyheter=2` on the dev server: the two latest news are unread, whatever has been read, and reading them is not saved. */
+export const devNews = env?.DEV === true && search !== undefined ? Number(new URLSearchParams(search).get('nyheter')) || 0 : 0;
+
 /** `?sponsorer` turns the sponsor deals on in this browser, also in a build, until `?sponsorer=av` turns them off again. */
 function sponsorsChosen(): boolean {
   if (search === undefined) return false;

@@ -284,7 +284,7 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [x] BIL-11 · Synkronisera namn, pris, köp och 3D-modell — klar (Claude, 5d8a299 och justeringar efter granskning)
 - [x] BIL-12 · Gör det tydligt när pengarna inte räcker — klar (Claude, 5d8a299 och justeringar efter granskning)
 - [x] BIL-13 · Ge egenskapsstaplarna en referens — klar (Claude, commits med BIL-13; en egen stapel för spelarens bil i stället för siffror, även i garaget)
-- [ ] MEN-11 · Låt nyheterna ta mindre plats — ledig
+- [x] MEN-11 · Låt nyheterna ta mindre plats — klar (Claude, se commit med MEN-11)
 - [ ] GEO-01 · Välj pilotetapp och kontrollera underlaget — ledig
 - [ ] GEO-02 · Bygg en avstängningsbar prototyp på en etapp — ledig
 - [ ] GEO-03 · Mät kostnad och fatta beslut om fler etapper — ledig
@@ -293,7 +293,7 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [ ] MIL-03 · Ge kartlagda fält och gårdar liv — ledig
 - [ ] MIL-04 · Säsongsanpassa befintliga fält — ledig
 - [ ] MIL-05 · Gestalta fler kartlagda landmärken — ledig
-- [ ] GFX-11 · Förankra däcken i marken — ledig
+- [ ] GFX-11 · Förankra däcken i marken — för granskning (Claude)
 - [ ] GFX-12 · Förbättra materialens läsbarhet — ledig
 - [ ] KAR-11 · Granska hela belöningsflödet — ledig
 - [ ] KAR-12 · Gör första bilköpet personligt — ledig
