@@ -281,6 +281,9 @@ const rimOf = (model: CarModel) => model.rim ?? model.body;
 /** How much further out (m) a rim sits on another car than on its own: the Ljung's is hollow in from its lip, and another tyre's rubber would show there. */
 export const RIM_OUT: Partial<Record<CarModel['body'], number>> = { ljung1600: 0.008 };
 
+/** Everything used to build a car in the showroom or on a garage card. */
+export const carModelKey = (m: CarModel) => JSON.stringify([m.make(), m.body, m.rim, m.paint, m.rims, m.sponsors?.(), m.carbon?.(), m.livery?.(), m.decor?.()]);
+
 /** True when the car's Blender model and its rim are fetched. */
 export function carModelReady(model: CarModel): boolean {
   return !!MODELS.ready[model.body] && !!RIMS.ready[rimOf(model)];
@@ -316,7 +319,19 @@ const PALETTE: Record<string, THREE.Color> = {
 };
 
 /** A car's material whose windows (`glass`) mirror what is round the car, and its `paint` and bare `metal` more faintly, the metal in its own colour; `coat` is how much of the gloss the dirt has left (0–1). */
-class GlazedMaterial extends THREE.MeshToonNodeMaterial {
+export class GlazedMaterial extends THREE.MeshToonNodeMaterial {
+  /** The colour before dirt, damage and lamp effects, for the small stills in the career menu. */
+  clean?: THREE.Node<'color'>;
+
+  private portrait = false;
+
+  forPortrait() {
+    this.portrait = true;
+    this.colorNode = this.clean!;
+    this.emissiveNode = null;
+    if (this.transparent) this.opacityNode = float(0.94);
+  }
+
   /** How much (0–1) the colour is kept from the picture's grade, so a lit brake light is as orange in rain or at night as on a clear day. */
   pure?: THREE.Node<'float'>;
   /** The occlusion baked into the model (0–1, 1 open), which darkens the whole colour where the surface is shut in: a gap, a lamp's opening, an arch. */
@@ -337,6 +352,12 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
 
   // Not emissive, which would make the windows bloom like the lamps.
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
+    if (this.portrait) {
+      const strip = smoothstep(0.45, 0.9, reflectVector.y);
+      const sheen = select(this.glass, 0.24, select(this.metal, 0.32, select(this.paint, 0.075, 0.01)));
+      const lit = outputNode.rgb.add(vec3(0.74, 0.83, 1).mul(strip).mul(sheen));
+      return vec4(lit.mul(this.occlusion ?? 1).saturate(), outputNode.a);
+    }
     // Falling rain lays a film of water on it: half the gloss back where dirt had taken it
     // (gloss). The rain's sky light is turned down to keep the forest dark, but the paint mirrors the sky at full
     // strength: without more of that light in its own colour, white looks silver.
@@ -744,6 +765,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
   // Only a model exported with its occlusion baked in (blender/export.py `-- ao`) has the attribute, on every part.
   if (data.parts.every((part) => part.occ)) mat.occlusion = attribute('occ', 'float');
   mat.colorNode = data.materials.reduce<THREE.Node<'color'>>((acc, name) => select(is(name), colorOf(name), acc), color(BLACK));
+  mat.clean = mat.colorNode as THREE.Node<'color'>;
   // A clear lens ('lens') is not drawn here at all: only its cover is (lensCover), so the lamp's innards show through it.
   if (data.materials.includes('lens')) {
     mat.opacityNode = select(is('lens'), 0, 1);
@@ -843,6 +865,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     return [color(mix(mix(filmed, dirt.color.mul(dirt.dark.mul(-0.25).add(1)), specks), dirt.color.mul(dirt.dark.mul(-0.15).add(1)), blotches)), soiled.mul(2).add(veil).add(blotches).add(specks), veil];
   };
   const panelBase = panelMaterial.colorNode as THREE.Node<'color'>;
+  panelMaterial.clean = panelBase;
   const [panelDirt, thick, veil] = muddy(b === volpeTurbo ? volpeRepeater(data, panelBase, p) : panelBase, p);
   panelMaterial.colorNode = cracked(panelDirt, p, cracks);
   // Even the thin film takes most of the gloss.
@@ -850,6 +873,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
   // The dust on the rear window mirrors as little as a sticker there does.
   panelMaterial.sticker = panelMaterial.sticker ? max(panelMaterial.sticker, veil) : veil;
   const windows = modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), painted);
+  windows.clean = panelBase;
   windows.colorNode = panelMaterial.colorNode;
   windows.coat = panelMaterial.coat;
   windows.transparent = true;

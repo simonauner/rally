@@ -452,7 +452,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   // A page's long text (the achievements, the history) or, in a low window, the whole menu: what the keys scroll.
   const scroller = () => [...el.querySelectorAll<HTMLElement>('.body, .aside'), el].find((b) => b.scrollHeight > b.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(b).overflowY));
   // The body's own buttons (the controls list's Edit): stops before the choices, for ↑ ↓ and Tab.
-  const ownStops = () => [...el.querySelectorAll<HTMLElement>('.body [data-keys]:not(:disabled)')];
+  const ownStops = () => [...el.querySelectorAll<HTMLElement>(':is(.body, .hero-info) [data-keys]:not(:disabled)')];
   // The keys that work here, under the choices, by how the page lies; Esc only where it goes back.
   // After the caller's own turn, which may fill the body (the controls list).
   const inward = !!opts.crumbs?.length;
@@ -684,7 +684,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     const toStop = (d: 1 | -1) => {
       const own = ownStops();
       if (!own.length) return false;
-      const stops = [...own, ...buttons];
+      // A tab's shortcuts belong to that tab. Up/down cycle through them and back to the tab.
+      const stops = own[0]?.closest('.hero-info') ? [buttons[sel]!, ...own] : [...own, ...buttons];
       // From nowhere (the focused button was redrawn): the first stop, or the last going up.
       const at = Math.max(stops.indexOf(document.activeElement as HTMLElement), d > 0 ? -1 : 0);
       const to = stops[(at + d + stops.length) % stops.length]!;

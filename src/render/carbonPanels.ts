@@ -34,8 +34,8 @@ export function weave(data: ModelData, g: THREE.BufferGeometry) {
   for (let i = 0; i < mat.length; i++) if (mat[i] === paint) mat[i] = paint + WOVEN;
 }
 
-/** Whether the surface is carbon fibre (weave). */
-export const isCarbon = () => fract(attribute('mat', 'float')).greaterThan(WOVEN / 2);
+/** Interpolation can put an integer just below its value, with a fraction near one. Only the mark at 0.25 is carbon. */
+export const isCarbon = () => abs(fract(attribute('mat', 'float')).sub(WOVEN)).lessThan(WOVEN / 2);
 
 /**
  * The 'paint' to draw a carbon panel's decals for (decalTexture, bodyDecals, roofDecals). They take whatever has the

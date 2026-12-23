@@ -347,6 +347,7 @@ function noticesOf(u: Unlocks, prize: number): Notice[] {
 export async function careerMenu(
   pick: Pick,
   showCar: ShowCar,
+  photos: (cards: HTMLElement, models: Map<string, CarModel>) => void,
   gained = 0,
   resume = false,
 ): Promise<Launch | null> {
@@ -418,6 +419,7 @@ export async function careerMenu(
     let leave!: (notice: string) => void;
     const left = new Promise<string>((r) => (leave = r));
     const toasts = notices.map((n, i) => showToast(n.html, n.champ || n.tier || n.cars || n.garage !== undefined || n.achievements || n.sponsors ? { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) } : undefined));
+    const snapshot = career;
     const owned = Object.keys(career.garage).map(tierOf);
     const carTier = owned.length ? (Math.max(...owned) as Tier) : 1;
     const champsWon = CHAMPIONSHIPS.filter((ch) => wonTiers(career, ch).length).length;
@@ -465,8 +467,8 @@ export async function careerMenu(
             },
             {
               label: t("Garage", "Garage"),
-              note: t("Dina bilar: delar, lack och fälgar.", "Your cars: parts, paint and rims."),
-              detail: Object.keys(career.garage).length === 1 ? t("1 bil", "1 car") : `${Object.keys(career.garage).length} ${t("bilar", "cars")}`,
+              note: garageCards(career),
+              title: `Garage · ${owned.length} ${t(owned.length === 1 ? "bil" : "bilar", owned.length === 1 ? "car" : "cars")}`,
               image: classImage(carTier),
               value: "garage",
             },
@@ -512,6 +514,20 @@ export async function careerMenu(
       initial: last,
       cancel: "back",
       until: left,
+      onSelect: (tab) => {
+        if (tab !== "garage") return;
+        const cards = document.querySelector<HTMLElement>("#menu .garage-fleet");
+        if (cards) photos(cards, new Map(CARS.filter((m) => snapshot.garage[nameOf(m)]).map((m) => [nameOf(m), modelIn(m, () => snapshot)])));
+      },
+    });
+    // The tab's contents are replaced on hover. Listen on the panel that stays in place.
+    let selectedCar: string | undefined;
+    document.querySelector("#menu .hero-info")?.addEventListener("click", (event) => {
+      const car = (event.target as Element).closest<HTMLElement>("[data-garage-car]")?.dataset.garageCar;
+      if (car && career.garage[car]) {
+        selectedCar = car;
+        leave("garage");
+      }
     });
     if (countFrom !== career.money && !firstCar) {
       coins();
@@ -596,7 +612,7 @@ export async function careerMenu(
     if (c === "sponsors" || via?.sponsors) await sponsors(showCar);
     if (via?.garage) await garage(pick, via.garage);
     if (c === "ladder" || via?.tier) await ladder(pick, via?.tier);
-    if (c === "garage") await garage(pick);
+    if (c === "garage") await garage(pick, selectedCar);
     if (c === "dealer" || via?.cars) {
       const next = await dealer(pick, via?.cars);
       if (next && "champ" in next) {
@@ -1124,12 +1140,25 @@ async function achievements() {
   saveNew("achievements", [...fresh].filter((id) => !career.achievements?.[id]));
 }
 
-/**
- * The way to every car: what to win for it, with a lock on the steps not reached. An owned car opens in the garage,
- * any other at the dealer, and Back from there returns here.
- */
 /** The cars of the class, cheapest first. */
 const carsOf = (tier: Tier) => Object.keys(CAR_PRICES).filter((car) => tierOf(car) === tier).sort((a, b) => CAR_PRICES[a]! - CAR_PRICES[b]!);
+
+/** Same sales classes and order as Classes, with only the player's cars. */
+function garageCards(career: CareerState) {
+  const groups = TIERS.map((tier) => {
+    const cars = carsOf(tier).filter((car) => career.garage[car]);
+    if (!cars.length) return "";
+    const cards = cars.map((car) => {
+      const level = carLevel(statsOf(career, car), isWorks(car));
+      return `<button data-keys="press" data-garage-car="${car}">
+        <img loading="lazy" src="${carImage(car, false)}" alt="">
+        <b>${car}</b><small>${t("Nivå", "Level")} ${level}</small>
+      </button>`;
+    });
+    return `<section><h3>${tierLabel(tier)}</h3><div>${cards.join("")}</div></section>`;
+  });
+  return `<div class="garage-fleet">${groups.join("")}</div>`;
+}
 
 /** The classes, each with what it is, what unlocks it and its cars; a car opens the garage or the dealer. Opens on the first car of the class `show`. */
 async function ladder(pick: Pick, show?: Tier) {

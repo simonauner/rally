@@ -56,8 +56,8 @@ export const classImage = (tier: number): string | undefined =>
 const carFiles = import.meta.glob<string>('./assets/car-*.webp', { eager: true, import: 'default' });
 
 /** A car's own picture on a stage at dusk, placed clear of the class page's text panels (tools/stagePhotos.html); the 4K version as for `classImage`. */
-export const carImage = (car: string): string | undefined =>
-  (document.documentElement.dataset.pictureSize === '4k' ? carFiles[`./assets/${carFile(car)}-4k.webp`] : undefined) ?? carFiles[`./assets/${carFile(car)}.webp`];
+export const carImage = (car: string, highRes = document.documentElement.dataset.pictureSize === '4k'): string | undefined =>
+  (highRes ? carFiles[`./assets/${carFile(car)}-4k.webp`] : undefined) ?? carFiles[`./assets/${carFile(car)}.webp`];
 
 /** Its file in src/assets, without .webp: car-<name lowercased, accents dropped, other characters as dashes>. */
 export const carFile = (car: string) => `car-${car.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')}`;

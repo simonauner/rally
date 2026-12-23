@@ -51,6 +51,7 @@ import type { StageRecord } from './account/protocol';
 import { loadGhosts, loadRecord, saveRecord } from './records';
 import { loadStage } from './custom/client';
 import { CarMesh, loadCarModel } from './render/carMesh';
+import { garagePhotos } from './render/garagePhotos';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
 import { awaitsFirstCar, currentCarName, fittedLevels, formatMoney, levelsOf, TIERS } from './career/career';
 import { raceSpec } from './career/carClass';
@@ -453,7 +454,7 @@ async function main() {
     // Free driving picks a stage with the picture behind it.
     if (choice !== 'career' && choice !== 'resume' && choice !== 'stage') hideScenery();
     if (choice === 'career' || choice === 'resume') {
-      const launch = await careerMenu(careerPick, careerShowCar, gained, choice === 'resume');
+      const launch = await careerMenu(careerPick, careerShowCar, garagePhotos(renderer), gained, choice === 'resume');
       hideScenery();
       gained = 0;
       if (launch) {

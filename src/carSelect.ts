@@ -8,7 +8,7 @@ import { Car } from './physics/car';
 import type { CarModel, CarParams } from './physics/params';
 import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
-import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
+import { CarMesh, carModelKey, carModelReady, loadCarModel } from './render/carMesh';
 import { contactShadowed, updateContactShadow } from './render/contactShadow';
 import { applyLight, gradeSaturation, gradeTint, Headlights, LIGHTS, mirrorSurroundings, roomMirror } from './render/lighting';
 import { motionOutput, realPicture } from './render/realLook';
@@ -518,7 +518,6 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
    * and upgrades anew each time, so a change is a new key. Damaged cars (the service tent) are built every time.
    */
   const built = new Map<string, { car: Car; mesh: CarMesh; stands: typeof stands }>();
-  const keyOf = (m: CarModel) => JSON.stringify([m.make(), m.body, m.rim, m.paint, m.rims, m.sponsors?.(), m.carbon?.(), m.livery?.(), m.decor?.()]);
   const show = (m: CarModel, damage?: CarDamage | null) => {
     wanted = m;
     retry = () => show(m, damage);
@@ -537,13 +536,13 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
         // An earlier build of the same car may have put it there meanwhile.
         if (wanted === m && state === 'loading') setState('failed');
       });
-    }, car && (damage || !built.has(keyOf(m))) ? 150 : 0);
+    }, car && (damage || !built.has(carModelKey(m))) ? 150 : 0);
   };
   // If you browse on during loading or compiling, only the last car is shown.
   const build = async (m: CarModel, damage?: CarDamage | null) => {
     while (!carModelReady(m)) await loadCarModel(m); // Again if its rims were changed meanwhile.
     if (wanted !== m) return;
-    const key = damage ? null : keyOf(m);
+    const key = damage ? null : carModelKey(m);
     let next = key === null ? undefined : built.get(key);
     if (!next) {
       const c = new Car(m.make(), new FlatWorld('asphalt'));
