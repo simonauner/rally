@@ -1009,6 +1009,7 @@
       #menu .facts > div > span { display: block; font: 600 var(--fs-xs)/1.3 var(--display); color: var(--text-secondary); }
       /* A car just bought, signed over it (carSelect.ts), in the part of the screen beside the choices. */
       #menu > .nameplate { position: fixed; left: calc(31 * var(--uvw)); top: calc(9 * var(--uvh)); translate: -50% 0; max-width: calc(50 * var(--uvw)); height: auto; max-height: calc(17 * var(--uvh)); object-fit: contain; pointer-events: none; filter: drop-shadow(0 2px 3px #000c) drop-shadow(0 0 14px #0009); animation: nameplate 0.6s 0.7s ease-out both; }
+      #menu > .nameplate.signed { filter: drop-shadow(0 2px 4px #000a); }
       @keyframes nameplate { from { opacity: 0; transform: translateX(-24px); } }
       @media (max-width: 899px), (max-aspect-ratio: 4/3) { #menu > .nameplate { left: 50%; top: auto; bottom: calc(5 * var(--uvh)); max-width: calc(80 * var(--uvw)); } }
       @media (prefers-reduced-motion: reduce) { #menu > .nameplate { animation: none; } }

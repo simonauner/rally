@@ -1150,7 +1150,9 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     const close = await opts.action.run(m, room, () => {
       room.closeUp();
       // Goes with the menu it is in.
-      menu.append(Object.assign(nameplate(team(m.body), m.make().name), { className: 'nameplate' }));
+      const plate = nameplate(team(m.body), m.make().name);
+      plate.classList.add('nameplate');
+      menu.append(plate);
     }).finally(() => room.hold(false));
     if (close) break;
     data.clear();
