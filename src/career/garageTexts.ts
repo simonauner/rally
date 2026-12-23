@@ -40,6 +40,8 @@ const SLOTS: Record<string, string> = {
   dampers: t('Stötdämpare', 'Dampers'),
   springs: t('Fjädrar', 'Springs'),
   coilovers: t('Fjädring och dämpning', 'Springs and dampers'),
+  rearaxle: t('Bakaxel', 'Rear axle'),
+  bracing: t('Chassistag', 'Chassis braces'),
   arb: t('Krängningshämmare', 'Anti-roll bars'),
   steering: t('Styrväxel', 'Steering rack'),
   tyres: t('Däckgummi', 'Tyre compound'),

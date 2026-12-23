@@ -169,6 +169,12 @@ export const EN_NAMES: Record<string, string> = {
   Tävlingsinredning: 'Competition interior',
   Turbosats: 'Turbo kit',
   'Extrem turbosats': 'Extreme turbo kit',
+  'Större turbo': 'Bigger turbo',
+  'Förstärkt låda med täta växlar': 'Reinforced close-ratio gearbox',
+  Högkompressionsmotor: 'High-compression engine',
+  'Korta rallyväxlar': 'Short rally gears',
+  'Ställbar bakaxel': 'Adjustable rear axle',
+  Chassistag: 'Chassis braces',
   // Paints.
   Polarvit: 'Polar white',
   Midnattsblå: 'Midnight blue',

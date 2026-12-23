@@ -44,6 +44,8 @@ const stronger = (a: CarParams, b: CarParams) => hp(b) > hp(a) && run(b).from60t
 /** Raises the limiter, which pays with the cams that need the revs. */
 const revs = (a: CarParams, b: CarParams) => b.engine.limiterRpm > a.engine.limiterRpm && b.gearbox.upshiftRpm < b.engine.limiterRpm && b.gauges.rpmMax >= b.engine.limiterRpm && run(b).from60to120 < run(a).from60to120;
 const lighter = (kg: number, less: number): Effect => ({ ok: (a, b) => b.mass < a.mass && a.mass - b.mass <= less + 0.5 && b.mass > a.mass - kg && quicker(a, b) });
+/** A smaller step between first and top. */
+const closer = (a: CarParams, b: CarParams) => b.gearbox.ratios[0]! / b.gearbox.ratios.at(-1)! < a.gearbox.ratios[0]! / a.gearbox.ratios.at(-1)!;
 const finals: Effect['ok'] = (a, b, [short, normal, long]) =>
   near(short!.gearbox.final, a.gearbox.final * 1.08) && normal!.gearbox.final === a.gearbox.final && near(long!.gearbox.final, a.gearbox.final * 0.92) && b.gearbox.final === short!.gearbox.final;
 const brakes: Effect['ok'] = (a, b) => carSpecs(b).hardStops > carSpecs(a).hardStops;
@@ -73,6 +75,13 @@ const EFFECTS: Record<string, Effect> = {
     ok: (a, b, [, low, high]) => stronger(a, b) && torqueAt(b, 1500) < torqueAt(a, 1500) && near(b.mass, a.mass + 20) && hp(low!) < hp(b) && hp(b) < hp(high!) && low!.engine.turbo!.spool < high!.engine.turbo!.spool,
   },
   turbokit2: { with: { rods: 1 }, ok: (a, b, [, soft]) => stronger(a, b) && stronger(a, soft!) && hp(soft!) < hp(b) && b.engine.turbo!.bar > 1.1 },
+  lateturbo: { ok: (a, b) => stronger(a, b) && torqueAt(b, 3000) < torqueAt(a, 3000) && b.engine.turbo!.boostRpm > a.engine.turbo!.boostRpm },
+  turboratios: { ok: (a, b) => closer(a, b) && b.gearbox.ratios.at(-1) === a.gearbox.ratios.at(-1) && run(b).from60to120 < run(a).from60to120 },
+  highcomp1: { ok: (a, b) => stronger(a, b) && torqueAt(b, 2000) > torqueAt(a, 2000) && torqueAt(b, 2000) > torqueAt(build('Ljung 1600 S', { pistons: 1 }), 2000) && b.engine.limiterRpm < build('Ljung 1600 S', { pistons: 1 }).engine.limiterRpm },
+  rallyratios: { ok: (a, b) => closer(a, b) && b.gearbox.ratios[0] === a.gearbox.ratios[0] && quicker(a, b) && carSpecs(b).topSpeedKmh < carSpecs(a).topSpeedKmh },
+  throttles1: { ok: stronger },
+  rearaxle: { ok: (a, _b, [willing, calm]) => corner(willing!, 'gravel', 0).slide > corner(a, 'gravel', 0).slide && corner(calm!, 'gravel', 0).slide < corner(a, 'gravel', 0).slide && corner(willing!, 'gravel', 0).radius < corner(calm!, 'gravel', 0).radius },
+  bracing: { ok: (a, b) => near(b.mass, a.mass + 12) && corner(b).roll < corner(a).roll && rough(b).shake < rough(a).shake },
 };
 
 // 1. Before and after, for every part and every car it fits.

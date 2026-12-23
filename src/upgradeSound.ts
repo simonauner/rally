@@ -42,7 +42,9 @@ const models: Record<string, Record<string, Colour>> = {
   'Corbeau 5 1.6 GTi': {
     stroker: { lowDb: 1.6, intakeCents: -55 },
     portedhead: { upperDb: 0.7, intakeDb: 1.2 },
+    throttles1: { intakeDb: 2, intakeCents: 40 },
   },
+  'Nami 1.6 Roadster': { throttles1: { intakeDb: 2.5, intakeCents: 50 } },
   // The Kaze's existing cam switch belongs to the engine, not the throttle bodies.
   'Kaze 1.8 R': { throttles: { intakeDb: 2.5, intakeCents: 70 } },
   'Sora 2.0 Turbo': { headers: { unevenDb: -5, upperDb: 1.2 } },

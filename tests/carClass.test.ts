@@ -47,7 +47,7 @@ const EXTREME = ['turbokit2', 'balanced', 'raceexhaust', 'seat-pro'];
   const works = CARS.filter(isWorks).map((car) => carClass(car, {}).points);
   check('works cars: in class 4 by their points too', Math.min(...works) >= CLASS_LIMITS[4], `${Math.min(...works)}–${Math.max(...works)} points`);
   const full: Record<string, Tier> = {
-    'Kvarn 240 GL': 3, 'Ljung 1600 S': 3, 'Corbeau 5 1.6 GTi': 3, 'Nami 1.6 Roadster': 3, 'Kvarn 240 Turbo': 2, 'Kaze 1.8 R': 3, 'Bayern 3 Sport': 3,
+    'Kvarn 240 GL': 3, 'Ljung 1600 S': 3, 'Corbeau 5 1.6 GTi': 3, 'Nami 1.6 Roadster': 3, 'Kvarn 240 Turbo': 3, 'Kaze 1.8 R': 3, 'Bayern 3 Sport': 3,
     'Henry Mesa 2.0 Turbo 4x4': 4, 'Hoshi 2.0 4WD': 4, 'Sora 2.0 Turbo': 4, 'Arashi III 2.0 Turbo': 4,
   };
   const built = Object.keys(full).map((car) => ({ car, ...carClass(car, partsOf(car)) }));

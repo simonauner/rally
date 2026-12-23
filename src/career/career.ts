@@ -1062,6 +1062,127 @@ export const UPGRADES: Upgrade[] = [
       turbocharge(p, gain!, bar!, spool!, 5);
     },
   },
+  // The other class 1 cars' own parts, and the 240 Turbo's.
+  {
+    set: 1,
+    id: 'lateturbo',
+    slot: 'turbo',
+    sponsor: { name: 'TURBOLAGET', fg: '#ffffff', bg: '#d0141c' },
+    group: 'Motor',
+    name: 'Större turbo',
+    price: 14000,
+    effect: t(
+      '+18 % vridmoment över 4 500 rpm, men −10 % under 4 000 och fullt tryck först vid 4 200 rpm',
+      '+18% torque above 4,500 rpm, but −10% below 4,000 and full boost only at 4,200 rpm',
+    ),
+    fits: only('Kvarn 240 Turbo'),
+    apply: (p) => {
+      torque(p, (rpm) => (rpm >= 4500 ? 1.18 : rpm < 4000 ? 0.9 : 1));
+      const { bar, spool } = p.engine.turbo!;
+      tuneTurbo(p, { boostRpm: 4200, bar: bar * 1.3, spool: spool * 1.15 });
+    },
+  },
+  {
+    set: 1,
+    id: 'turboratios',
+    slot: 'ratios',
+    sponsor: { name: 'VäxelVerket', fg: '#ffffff', bg: '#2f7d4f' },
+    group: 'Drivlina',
+    name: 'Förstärkt låda med täta växlar',
+    price: 8000,
+    effect: t(
+      'Tätare växlar för ett smalt register: varvet faller mindre i varje växling, så trycket hålls uppe. Ettan blir längre och drar svagare',
+      'Closer gears for a narrow rev range: the revs drop less at each shift, so the boost stays up. First is taller and pulls less',
+    ),
+    fits: only('Kvarn 240 Turbo'),
+    // The top gear stays, the lower ones move closer to it.
+    apply: (p) => {
+      const top = p.gearbox.ratios.at(-1)!;
+      p.gearbox = { ...p.gearbox, ratios: p.gearbox.ratios.map((r) => top * (r / top) ** 0.88) };
+    },
+  },
+  {
+    set: 1,
+    id: 'highcomp1',
+    slot: 'bottomend',
+    sponsor: { name: 'Kolvex', fg: '#1d5fa8', bg: '#ffffff' },
+    group: 'Motor',
+    name: 'Högkompressionsmotor',
+    price: 9000,
+    effect: t(
+      '+7 % vridmoment i hela registret, och varvtaket höjs 200 rpm. Tar platsen för de smidda kolvarna, som varvar högre',
+      '+7% torque at every rev, and a rev limit raised by 200 rpm. Takes the place of the forged pistons, which rev higher',
+    ),
+    fits: only('Ljung 1600 S'),
+    apply: (p) => {
+      torque(p, () => 1.07);
+      revHigher(p, 200, 150);
+    },
+  },
+  {
+    set: 1,
+    id: 'rallyratios',
+    slot: 'ratios',
+    sponsor: { name: 'VäxelVerket', fg: '#ffffff', bg: '#2f7d4f' },
+    group: 'Drivlina',
+    name: 'Korta rallyväxlar',
+    price: 6000,
+    effect: t('Tvåan till femman är kortare: drar starkare och varvet faller mindre i varje växling, men toppfarten sjunker', 'Second to fifth are shorter: a harder pull and a smaller drop in revs at each shift, but a lower top speed'),
+    fits: only('Ljung 1600 S'),
+    // First stays, the higher gears move closer to it.
+    apply: (p) => {
+      const first = p.gearbox.ratios[0]!;
+      p.gearbox = { ...p.gearbox, ratios: p.gearbox.ratios.map((r) => first * (r / first) ** 0.9) };
+    },
+  },
+  {
+    set: 1,
+    id: 'throttles1',
+    slot: 'induction',
+    sponsor: { name: 'Spjällgruppen', fg: '#ffffff', bg: '#2f7d4f' },
+    group: 'Motor',
+    name: 'Separata gasspjäll',
+    price: 6000,
+    effect: t('+7 % vridmoment över 5 000 rpm', '+7% torque above 5,000 rpm'),
+    fits: (p) => p.name === 'Corbeau 5 1.6 GTi' || p.name === 'Nami 1.6 Roadster',
+    apply: (p) => torque(p, (rpm) => (rpm >= 5000 ? 1.07 : 1.01)),
+  },
+  {
+    set: 1,
+    id: 'rearaxle',
+    slot: 'rearaxle',
+    sponsor: { name: 'Stagab', fg: '#ffffff', bg: '#1d3f7a' },
+    group: 'Fjädring',
+    name: 'Ställbar bakaxel',
+    price: 3500,
+    effect: t('Bakaxelns torsionsfjädring ställs i garaget: villig eller lugn bakvagn', "The rear axle's torsion bars are set in the garage: a willing or a calm rear"),
+    fits: only('Corbeau 5 1.6 GTi'),
+    settings: [
+      { name: t('Villig', 'Willing'), effect: t('25 % styvare bak: vrider in när du släpper gasen, men bakvagnen kommer lättare', '25% stiffer rear: turns in when you lift off, but the tail comes round more easily') },
+      { name: t('Lugn', 'Calm'), effect: t('20 % mjukare bak: bakvagnen följer med, men bilen understyr mer', '20% softer rear: the tail stays in line, but the car understeers more') },
+    ],
+    apply: (p, s) => {
+      const k = [1.25, 0.8][s]!;
+      p.susp = { ...p.susp, kRear: p.susp.kRear * k, arbRear: p.susp.arbRear * k };
+    },
+  },
+  {
+    set: 1,
+    id: 'bracing',
+    slot: 'bracing',
+    sponsor: { name: 'Stagab', fg: '#ffffff', bg: '#1d3f7a' },
+    group: 'Fjädring',
+    name: 'Chassistag',
+    price: 4000,
+    effect: t('En öppen kaross som inte vrider sig: fjädringen arbetar som 10 % styvare och 5 % hårdare dämpad. +12 kg', "An open body that doesn't twist: the suspension works as if 10% stiffer and 5% harder damped. +12 kg"),
+    fits: only('Nami 1.6 Roadster'),
+    // shortcut: the physics has a rigid body, so what a twisting one takes from the suspension is given back to it here. Set by estimate.
+    apply: (p) => {
+      const s = p.susp;
+      p.susp = { ...s, kFront: s.kFront * 1.1, kRear: s.kRear * 1.1, arbFront: s.arbFront * 1.1, arbRear: s.arbRear * 1.1, bump: s.bump * 1.05, rebound: s.rebound * 1.05 };
+      lighten(p, -12);
+    },
+  },
   // Class 2: competition parts for kit cars and Group A cars.
   {
     set: 2,
