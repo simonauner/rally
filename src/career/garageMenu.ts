@@ -222,7 +222,10 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
       at.row = place.slot;
       // A works car's part stays on, so its place holds only the settings.
       const fixed = works && place.parts.find((u) => u.settings);
+      // By day too, or there would be nothing to see of what is being bought.
+      if (place.slot === 'lightbar') room.lightBar(true);
       await choose(fixed ? settingsOf(car, fixed) : place, [tn(group)]);
+      room.lightBar();
       if (climbing()) return;
     }
   }

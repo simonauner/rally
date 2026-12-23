@@ -1524,10 +1524,10 @@ export class CarMesh {
   }
 
   /** Puts the car's light bar on the roof or takes it off, its lamp with it: the setup's choice for the next stage, seen in the service tent. */
-  fitLightBar(on: boolean) {
+  fitLightBar(on?: boolean) {
     if (!this.lightBar) return;
     this.barChoice = on;
-    this.car.params.lightBar = on;
+    this.car.params.lightBar = on ?? true;
   }
 
   /** The lamps' glass: the headlamps lit with the headlights `on` unless broken, the tail lights always. */
