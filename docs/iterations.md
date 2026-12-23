@@ -172,6 +172,13 @@ The real wind turbines round Sälsjön and Baksjön, 200 m high, rise over the f
 with distance and are gone in fog. Grinsbol has none, so this is 3000 m into Sälsjön, at dawn:
 `?webgl&etapp=Sälsjön&at=3000&car=Sora&vader=uppehåll&ljus=dawn&cam=0,3,-7,4,4,20`.
 
+## 23. The television mast at Granlundsberget, 23 Dec (MIL-05)
+
+![Vännäsmasten over the fields at Granlundsberget](iterations/23-granlundsberget-mast.jpg)
+
+Vännäsmasten, 323 m high and 454 m from the road, stands over the fields with its guys. Grinsbol has no mast, so this is 1960 m into
+Granlundsberget: `?webgl&etapp=Granlundsberget&at=1960&car=Sora&vader=uppehåll&ljus=day&cam=2,2,-8,-8,7,20`.
+
 ## How the pictures were taken
 
 Each picture is a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
@@ -186,7 +193,7 @@ light picker (`?ljus` came on 19 Dec), so every picture shows the light the stag
 
 The parked-car mode (`?at`, `?cam`) was added on 5 Dec, so pictures 1–4 had it backported by hand, and nothing else was
 changed in those commits. Pictures 1–3 are from before `?etapp`, so the patch also skips their stage, car and tyre menus.
-Pictures 5–22 use the mode as it is.
+Pictures 5–23 use the mode as it is.
 
 To add a picture, check out the commit, run `npm run dev`, take the same address and add it here with its date, commit and
 what changed.

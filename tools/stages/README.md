@@ -201,11 +201,12 @@ that stage loads, and which is looks only: nothing in `src/physics/` reads it.
 python3 -I tools/stages/farland.py    # from the geodata folder; with --fetch, LM_USER and LM_PASS it fetches what is missing
 ```
 
-### Wind turbines
+### Wind turbines and masts
 
-`turbines.py` places the real wind turbines (OpenStreetMap, with their hub height and rotor diameter) within 2.5 km of the road on
-the stages in its `STAGES`, for looks only. It writes `src/render/turbineSites.ts`, which `src/render/turbines.ts` draws. Stensjön is
-the only one so far: on the others in the game the nearest stand 3 km off or more.
+`turbines.py` places the real wind turbines (OpenStreetMap, with their hub height and rotor diameter) and masts (with their height) within 2.5 km of the road on
+the stages in its `STAGES`, for looks only. It writes `src/render/turbineSites.ts`, which `src/render/turbines.ts` draws. So far
+Stensjön has turbines and Vännäs a mast: on the other stages the nearest turbines stand 3 km off, and the masts have no height on the map
+or stand as far.
 
 ```sh
 python3 -I tools/stages/turbines.py    # from the geodata folder, no network

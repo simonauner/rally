@@ -89,6 +89,10 @@ assert.equal(await loadFarLand(stageByName('Tybblenäs–Ramsjöhult')!), null, 
   const [dx, dz] = [a!.whole.x - a!.part.x - b!.whole.x + b!.part.x, a!.whole.z - a!.part.z - b!.whole.z + b!.part.z];
   assert(Math.hypot(dx, dz) < 30, `the parts' turbines lie ${Math.hypot(dx, dz).toFixed(0)} m apart on the joined stage`);
   assert.equal(turbinesOf(stageByName('Grinsbol')!).length, 0, 'other stages have none');
+  // Vännäsmasten, 454 m from Granlundsberget's road by the map.
+  const [mast] = turbinesOf(stageByName('Granlundsberget')!);
+  const reach = Math.min(...stageByName('Granlundsberget')!.points.map((q) => Math.hypot(q.x - mast!.x, q.z - mast!.z)));
+  assert(mast!.hub === 323 && Math.abs(reach - 454) < 25, `the mast is ${reach.toFixed(0)} m from the road`);
   console.log(`Sälsjön: ${all.length} turbines, the nearest ${left.toFixed(0)} m left of the road`);
 }
 console.log('far land ok');

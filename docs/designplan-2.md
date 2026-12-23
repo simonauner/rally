@@ -292,7 +292,7 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [x] MIL-02 · Variera befintliga gårdar — klar (Claude, se commit med MIL-02)
 - [ ] MIL-03 · Ge kartlagda fält och gårdar liv — struken (Simon 2026-12-23: traktorerna måste stå minst 55 m från vägen och syns knappt när man kör)
 - [ ] MIL-04 · Säsongsanpassa befintliga fält — struken (Simon 2026-12-23)
-- [ ] MIL-05 · Gestalta fler kartlagda landmärken — ledig
+- [x] MIL-05 · Gestalta fler kartlagda landmärken — klar (Claude, se commits med MIL-05: vindkraftverken vid Sälsjön och Baksjön, masten vid Granlundsberget)
 - [x] GFX-11 · Förankra däcken i marken — klar (Claude, se commit med GFX-11)
 - [x] GFX-12 · Förbättra materialens läsbarhet — klar (Claude, se commit med GFX-12)
 - [x] KAR-11 · Granska hela belöningsflödet — klar (Claude, se commit med KAR-11)
@@ -304,3 +304,23 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [ ] D2-16 · Tekniska kurvor, M. — ledig
 - [ ] D2-18 · Dynamisk smuts, L. — ledig
 - [ ] D2-21 · Resultatvy, M. — ledig
+
+### Noterat under omgången, inte påbörjat
+
+Idéer och små fel som dök upp under arbetet. De väntar tills de prioriteras tillsammans.
+
+- Prispengarna hamnar nedanför skärmkanten vid 720p efter ett mästerskap.
+- Pengar för en prestation visas bara i en notis som försvinner.
+- ”Nytt rekord” visas även första gången en etapp körs.
+- Efter en enskild etapp går det inte att komma direkt tillbaka till karriären.
+- Nyhetsarkivet går inte att nå från huvudmenyn när allt är läst.
+- Notisen om en upplåst klass kunde ha en ”Visa”-knapp.
+- Pilen bredvid ett långt bilnamn ligger nära kortet vid 720p.
+- Om ett fält är äng eller har balar beror på körriktningen. Att rätta det flyttar balar som bilen kan krocka med.
+- Några kartlagda fält saknar form, och några byggnader ritas dubbelt.
+- Röd lack ser brun ut i skugga på snö.
+- Smuts syns inte på avgassystemets slutdämpare.
+- Vid Stor-Jangen ligger en vit vattenremsa i en åker, ungefär 3 896 m in till vänster.
+- WebGPU varnar för en ritning utan innehåll på några etapper. Det syns inte i bild.
+- De långa sammanslagna etapperna saknar de verkliga åsarna som deras delar har.
+- Inga fjäll syns från dagens vinteretapper (se [geo-decision.md](geo-decision.md)). En ny vinteretapp i fjälltrakterna skulle ge det.

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, float, mix, output, positionWorld, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, float, max, mix, output, positionWorld, smoothstep, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../physics/rng';
 import type { StageDef } from '../physics/stage';
@@ -24,7 +24,7 @@ export interface Turbine {
   rotor: number;
 }
 
-/** The turbines round a stage, each once though several of its parts have it. */
+/** The turbines and masts (`rotor` 0) round a stage, each once though several of its parts have it. */
 export function turbinesOf(def: StageDef): Turbine[] {
   const all = new Map<number, Turbine>();
   for (const g of def.ground ?? [])
@@ -48,39 +48,77 @@ function blade(length: number): THREE.BufferGeometry {
   return geo;
 }
 
-function paint(haze: THREE.Node<'float'>): THREE.MeshToonNodeMaterial {
-  const material = new THREE.MeshToonNodeMaterial({ color: 0xd9dcda, side: THREE.DoubleSide });
+/** A mast's guys: this many levels up it, each with three down to the ground this far out (of the level's height). */
+const GUY_LEVELS = 5;
+const GUY_REACH = 0.6;
+/**
+ * They are drawn this thick (m) but only half there: as thin as they are they would break up into dots, which flicker at speed.
+ * They are gone before that thickness does so too (m away).
+ */
+const GUY_WIDTH = 0.5;
+const GUY_HAZE = 0.55;
+const GUY_GONE = [500, 850] as const;
+
+/** A television mast, `height` m high, with its antennas in a tube at the top. */
+const mast = (height: number): THREE.BufferGeometry[] => [
+  new THREE.CylinderGeometry(1.2, 1.2, height * 0.93, 3, 8, true).translate(0, height * 0.465, 0),
+  new THREE.CylinderGeometry(0.9, 0.9, height * 0.07, 8).translate(0, height * 0.965, 0),
+];
+
+function guys(height: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let level = 1; level <= GUY_LEVELS; level++)
+    for (let k = 0; k < 3; k++) {
+      const top = (height * 0.93 * level) / GUY_LEVELS;
+      const out = GUY_REACH * top;
+      const guy = new THREE.BoxGeometry(GUY_WIDTH, Math.hypot(top, out), GUY_WIDTH);
+      parts.push(guy.rotateX(-Math.atan2(out, top)).translate(0, top / 2, out / 2).rotateY((k * 2 * Math.PI) / 3));
+    }
+  return mergeGeometries(parts);
+}
+
+const WHITE = 0xd9dcda;
+const STEEL = 0x6f7675;
+
+function paint(color: number, haze: THREE.Node<'float'>): THREE.MeshToonNodeMaterial {
+  const material = new THREE.MeshToonNodeMaterial({ color, side: THREE.DoubleSide });
   // Not the scene's fog, which hides all beyond the trees: it fades into the very sky behind it.
   material.fog = false;
   material.outputNode = vec4(mix(output.rgb, cloudySky(positionWorld.sub(cameraPosition).normalize()), haze), 1);
   return material;
 }
 
-/** The turbines, and what turns their blades by `dt` seconds. */
+/** The turbines and masts, and what turns their blades by `dt` seconds. */
 export function buildTurbines(turbines: Turbine[]): { group: THREE.Group; update(dt: number): void } {
   const group = new THREE.Group();
-  const standing = paint(skylineHaze(attribute<'float'>('hazed', 'float')));
-  const turning = paint(skylineHaze(float(0)));
-  const rotors = turbines.map(({ id, x, y, z, hub, rotor }) => {
+  const [standing, steel] = [WHITE, STEEL].map((color) => paint(color, skylineHaze(attribute<'float'>('hazed', 'float'))));
+  const held = paint(STEEL, mix(max(skylineHaze(float(0)), GUY_HAZE), 1, smoothstep(...GUY_GONE, positionWorld.distance(cameraPosition))));
+  const turning = paint(WHITE, skylineHaze(float(0)));
+  const rotors = turbines.flatMap(({ id, x, y, z, hub, rotor }) => {
     const plain = (g: THREE.BufferGeometry) => {
       const out = g.toNonIndexed();
       out.deleteAttribute('uv');
       return out;
     };
-    const tower = new THREE.CylinderGeometry(1.6, 2.6, hub, 12, 6, true).translate(0, hub / 2, 0);
-    const body = mergeGeometries([plain(tower), plain(new THREE.BoxGeometry(4.4, 4.6, 14).translate(0, hub + 1.2, -2))]);
+    const parts = rotor ? [new THREE.CylinderGeometry(1.6, 2.6, hub, 12, 6, true).translate(0, hub / 2, 0), new THREE.BoxGeometry(4.4, 4.6, 14).translate(0, hub + 1.2, -2)] : mast(hub);
+    const body = mergeGeometries(parts.map(plain));
     const up = body.getAttribute('position');
     body.setAttribute('hazed', new THREE.Float32BufferAttribute(Array.from({ length: up.count }, (_, i) => Math.max(0, 1 - up.getY(i) / HAZE_TOP)), 1));
+    const whole = new THREE.Group().add(new THREE.Mesh(body, rotor ? standing : steel));
+    whole.position.set(x, y, z);
+    whole.rotation.y = WIND;
+    group.add(whole);
+    if (!rotor) {
+      whole.add(new THREE.Mesh(guys(hub), held));
+      return [];
+    }
     const nose = plain(new THREE.SphereGeometry(2.3, 10, 6));
     const spin = new THREE.Mesh(mergeGeometries([nose, ...[0, 1, 2].map((k) => blade(rotor / 2).rotateZ((k * 2 * Math.PI) / 3))]), turning);
     spin.position.set(0, hub + 1.2, 7);
     // Each stands at its own angle, the same every time.
     spin.rotation.z = rng(id)() * 2 * Math.PI;
-    const whole = new THREE.Group().add(new THREE.Mesh(body, standing), spin);
-    whole.position.set(x, y, z);
-    whole.rotation.y = WIND;
-    group.add(whole);
-    return { spin, speed: TIP_SPEED / (rotor / 2) };
+    whole.add(spin);
+    return [{ spin, speed: TIP_SPEED / (rotor / 2) }];
   });
   return {
     group,
