@@ -85,6 +85,7 @@ def rebuild_rear():
         bm.free()
 
     rear_joins()
+    lamp_shelf()
     pillar_vents()
 
 
@@ -344,6 +345,30 @@ def quarter_flank(bm, shade, side):
         slope = .02 + (max(-dz[i], .48) - .02) * above
         normal = Vector((side, -dy[i], slope)).normalized()
         v[shade] = v[shade].lerp(normal, blend).normalized()
+
+
+def lamp_shelf():
+    """Continue the painted ledge under the rear lenses before turning into the sides."""
+    bumper = bpy.data.objects['body_bumper_rear'].data
+    paint = bumper.materials.find('paint')
+    outer = {i for f in bumper.polygons if f.material_index == paint for i in f.vertices}
+    for i in outer:
+        p = bumper.vertices[i].co
+        x, y, z = abs(p.x), p.y, p.z
+        if x < .60 or y < 1.86 or z < -.12:
+            continue
+        # The inner edge of the ledge turns more sharply than the bumper face.
+        inset = np.interp(y, [1.86, 1.945, 1.996, 2.028, 2.042], [0, .068, .043, .013, 0])
+        wrap = np.interp(x, [.60, .685, .745, .770, .796, .82], [0, .009, .032, .038, .027, 0])
+        fade = np.interp(z, [-.12, -.068, -.008, .04], [0, .35, .9, 1])
+        edge = np.interp(y, [1.86, 1.93], [0, 1])
+        inner = np.interp(x, [.60, .672, .725, .760, .79], [2.05, 2.028, 1.996, 1.945, 1.89])
+        if z > .058 and y < inner + .008:
+            p.y += inset
+            p.z += np.interp(x, [.675, .725, .760, .79], [0, .001, .003, 0])
+        else:
+            p.y += wrap * fade * edge
+    bumper.update()
 
 
 def rear_joins():
