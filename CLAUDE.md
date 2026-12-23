@@ -15,7 +15,7 @@ npm run typecheck
 npm run test:physics  # runs in Node, must always be green; test:physics:core + test:stages
 npm run test:account  # account: key, sanitizing, merging
 npm run test:career   # career: purchases, daily bonus, prizes, upgrades
-npm run test:garage   # garage: the save format's migration, fitting and removing parts, looks, builds (docs/garage/02.md); the competition class (docs/garage/04a.md), staying in one and the car frozen at entry (docs/garage/05.md); what its pages offer and show (docs/garage/06.md); carbon fibre panels (docs/garage/09b.md); start numbers, names, finishes, stripes and details (docs/garage/10.md)
+npm run test:garage   # garage: the save format's migration, fitting and removing parts, looks, builds (docs/garage/02.md); the competition class (docs/garage/04a.md), staying in one and the car frozen at entry (docs/garage/05.md); what its pages offer and show (docs/garage/06.md); carbon fibre panels (docs/garage/09b.md); start numbers, names, finishes, stripes and details (docs/garage/10.md); what a car's level earns (docs/garage/11.md)
 npm run test:parts    # each newer part before and after, on every car it fits; the automatic gearbox with every engine; the 240 GL's turbo kit (docs/garage/07.md)
 npm run test:windows  # car windows: their shading survives a dent
 npm run test:custom   # own stages (?bygg): routing, profile, forest encoding, TIFF readers

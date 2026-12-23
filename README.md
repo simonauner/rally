@@ -695,14 +695,15 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
     championship carries it between stages). Championships finished and won count per car too. Free driving never
     counts (it has the tuning panel), and neither does `?unlock`. A renamed car's stats move to its new name
     (`migrateCareer`), and a car need not be owned: the weekly challenge's and Party's cars gain experience as well.
-  - *Levels:* a car's level follows from its distance (`LEVEL_KM`: 0, 20, 60, 120, 200 and 300 km for levels 1–6) and
+  - *Levels:* a car's level follows from its distance (`LEVEL_KM`: 0, 20, 60, 120, 200, 300, 500 and 1 000 km for levels 1–8; a works car stops at 6) and
     is never saved. Each level pays 500 kr × the level, times the class's prize factor (`levelPrize`). The garage shows a plaque
     with the level, a bar to the next one, the distance, stages, medals and clean stages. Levels 3, 4 and 6 earn a
     paint each (`LEVEL_PAINTS`), free in the garage's Lack menu; a works car can't be repainted. Levels 2 and 5 earn
     white and black rims on every car (`LEVEL_RIMS`, `fitRims`), free in the Fälgar menu: `CarModel.rims` recolours
-    the wheel's commonest material besides the tyre's (`rimFace` in `src/render/carMesh.ts`).
+    the wheel's commonest material besides the tyre's (`rimFace` in `src/render/carMesh.ts`). Every level also earns a road
+    car something to wear that is not sold ([docs/garage/11.md](docs/garage/11.md)).
   - *Achievements:* 26 goals in `ACHIEVEMENTS` (distance, gold times, clean stages and championships, championship
-    wins per class and on hard, cars owned, a championship with each drivetrain, a car at the top level, weekly
+    wins per class and on hard, cars owned, a championship with each drivetrain, a car at level 6, weekly
     challenges and their podium, a party championship, class 2 won with front-wheel drive and hard won with a class 1
     car without upgrades). Each pays 1 000–5 000 kr once, well below a championship's prize, and is kept in
     `CareerState.achievements` with when it unlocked. Most are counted from the career's state, so a goal met before
