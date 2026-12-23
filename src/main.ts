@@ -68,6 +68,7 @@ import { RoadLeaves } from './render/roadLeaves';
 import { RoadStones } from './render/roadStones';
 import { stageSteps } from './render/stage';
 import { tileCuller } from './render/tiles';
+import { buildTurbines, TURBINE_FAR, turbinesOf } from './render/turbines';
 import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, mirrorless, mirrorSurroundings, shaftLight, sunwardSky } from './render/lighting';
 import { mirrorOutput, motionOutput, realLighting, realPicture } from './render/realLook';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
@@ -554,6 +555,13 @@ async function main() {
     camera.far = FAR_PLANE;
     camera.updateProjectionMatrix();
     hazeFarLand(scene, stageGroup);
+  }
+  const windmills = turbinesOf(stageDef);
+  const turbines = windmills.length ? buildTurbines(windmills) : null;
+  if (turbines) {
+    scene.add(turbines.group);
+    camera.far = Math.max(camera.far, TURBINE_FAR);
+    camera.updateProjectionMatrix();
   }
   const cullTiles = tileCuller(stageGroup);
   const stones = new RoadStones(stage);
@@ -1494,6 +1502,7 @@ async function main() {
       if (leadersEl.innerHTML !== line) leadersEl.innerHTML = line;
     }
     lightning?.update(frameDt, along);
+    turbines?.update(frameDt);
     if (layer) followFog(layer, along);
     if (input.throttle > 0 && !counting) rolling = true;
     if (firstDrive && rolling && !photo && !autopilot && car.speed > 1) {

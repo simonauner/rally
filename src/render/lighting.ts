@@ -89,7 +89,7 @@ export const skyAt = (way: THREE.Node<'vec3'>) => {
  * The sky looking `way`: the haze's colour at the horizon, deeper upwards, under drifting clouds that
  * are lit by the day, brightest round the sun, and close into one grey cover with `cloudiness`.
  */
-function cloudySky(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
+export function cloudySky(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
   const haze = skyAt(way);
   const up = way.y.max(0);
   const open = mix(haze, haze.mul(vec3(0.4, 0.58, 0.9)), up.pow(0.6).mul(cloudiness.oneMinus()));
@@ -290,6 +290,16 @@ export function farHaze(scene: THREE.Scene) {
   const dimmed = amount.mul(amount.oneMinus()).mul(MID_DIM * 4).oneMinus();
   const air = mix(vec3(dimmed), mix(FAR_BLUE, vec3(1), amount), smoothstep(350, 900, dist));
   scene.fogNode = fog(skyAt(positionWorld.sub(cameraPosition).normalize()).mul(air), amount);
+}
+
+/**
+ * How much of something tall beyond the trees the air hides, 0-1: as far land, but on any stage. `low` is how much of the fog
+ * among the trees it also stands in (0 high up).
+ */
+export function skylineHaze(low: THREE.Node<'float'>): THREE.Node<'float'> {
+  const dist = positionWorld.distance(cameraPosition);
+  const own = dist.mul(CLEAR_FOG ** 2 / FAR_CLEAR).div(fogFar.mul(fogFar)).negate().exp().oneMinus();
+  return max(max(own, fogAmount().mul(low)), layeredFog());
 }
 
 /**

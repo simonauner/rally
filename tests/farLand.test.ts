@@ -6,6 +6,7 @@ import assert from 'node:assert';
 import { loadGround } from '../src/physics/loadGround';
 import { Stage, stageByName } from '../src/physics/stage';
 import { loadFarLand, type FarLand } from '../src/render/farLand';
+import { turbinesOf } from '../src/render/turbines';
 
 const RAD = Math.PI / 180;
 /** SWEREF 99 TM to the part's frame, by docs/geo-pilot.md's figures instead of the generator's fit. */
@@ -70,4 +71,24 @@ for (const [name, s, right, low, high] of [['Önskanäs', 100, 75, 5.8, 9], ['Ä
   console.log(`${name}: the ridge at ${seen.toFixed(2)} degrees`);
 }
 assert.equal(await loadFarLand(stageByName('Tybblenäs–Ramsjöhult')!), null, 'other stages have none');
+{
+  // The wind turbines round Sälsjön (render/turbines.ts): the nearest 195 m left of the road at 3493 m by the map, and on the joined stage once each, in the same place.
+  const def = stageByName('Sälsjön')!;
+  const all = turbinesOf(def);
+  assert.equal(all.length, 11, 'Sälsjön has its turbines');
+  await loadGround(def.ground);
+  const stage = new Stage(def);
+  const near = all.find((t) => t.id === 11128332338)!;
+  const p = stage.poseAt(3493);
+  const left = (near.x - p.x) * Math.cos(p.heading) - (near.z - p.z) * Math.sin(p.heading);
+  assert(Math.abs(left - 195) < 15 && Math.hypot(near.x - p.x, near.z - p.z) < 215, `the nearest turbine is ${left.toFixed(0)} m left of the road`);
+  const joined = turbinesOf(stageByName('Sälsjön–Svartåna')!);
+  assert.equal(new Set(joined.map((t) => t.id)).size, joined.length, 'each turbine once');
+  const own = turbinesOf(stageByName('Baksjön')!);
+  const [a, b] = [8534171821, 11128332338].map((id) => ({ whole: joined.find((t) => t.id === id)!, part: own.find((t) => t.id === id)! }));
+  const [dx, dz] = [a!.whole.x - a!.part.x - b!.whole.x + b!.part.x, a!.whole.z - a!.part.z - b!.whole.z + b!.part.z];
+  assert(Math.hypot(dx, dz) < 30, `the parts' turbines lie ${Math.hypot(dx, dz).toFixed(0)} m apart on the joined stage`);
+  assert.equal(turbinesOf(stageByName('Grinsbol')!).length, 0, 'other stages have none');
+  console.log(`Sälsjön: ${all.length} turbines, the nearest ${left.toFixed(0)} m left of the road`);
+}
 console.log('far land ok');
