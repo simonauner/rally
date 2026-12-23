@@ -176,7 +176,7 @@
       @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } }
       /* Slanted segments, as the on/off switches of the settings. */
       #garage-lights { position: fixed; right: 12px; top: 12px; z-index: 2001; display: flex; gap: 2px; }
-      /* The comparison's panels cover the car and reach under the buttons; a stage's card and the tyres before it (tyreMenu.ts) are about the stage, not the room behind them. */
+      /* A stage's card and the tyres before it (tyreMenu.ts) are about the stage, not the room behind them. */
       /* Out of a full-screen page's title, at the top right. Only on those pages, where the car is what is looked at: not over a question or a receipt in the room. */
       body:not(:has(#menu.hero)) #garage-lights, body:has(#menu.pair) #garage-lights, body:has(#menu .stagemap) #garage-lights, body.tyres #garage-lights { display: none; }
       /* Where the car will stand (carSelect.ts), left of its card, while it loads or when it couldn't be. */
@@ -291,7 +291,6 @@
       /* Ny on what was just unlocked: on a championship's picture, where it leans with the row as the thumb does, and after a car's name at the dealer. */
       #menu .badge { padding: 1px 10px; font-size: var(--fs-xs); font-style: normal; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--on-pick); background: var(--pick); border: 2px solid #000; }
       #menu button.pic .thumb .badge { position: absolute; left: 10px; top: 8px; }
-      #menu .car-nav .badge { display: inline-block; margin-left: 10px; vertical-align: middle; transform: var(--skew); }
       #menu button.pic .note { margin-top: 6px; font-size: var(--fs-s); line-height: 1.6; }
       #menu button.pic .note > span { display: block; }
       #menu button.pic .note b { display: block; margin-top: 4px; }
@@ -369,12 +368,7 @@
       #menu.side.hero .panel > .hero-row > .body { flex: 0 1 760px; max-width: none; margin-top: 0; }
       #menu.side.hero .hero-row > .aside { flex: 0 1 400px; width: auto; padding: 14px 18px; background: #000b; backdrop-filter: blur(8px); }
       #menu.side.hero .hero-row > .aside .body { max-width: none; margin: 0; padding: 0; background: none; backdrop-filter: none; }
-      /* Cars compared side by side: cards of one width. */
-      #menu.side.hero .panel > .hero-row:has(.car-nav) > :is(.body, .aside) { flex: 1 1 0; max-width: 420px; }
-      /* The padding on the body, as in the first card: its top border then spans the card, and the skewed arrows get no scrollbar. */
-      #menu.side.hero .hero-row > .aside:has(.car-nav) { padding: 0; }
-      #menu.side.hero .hero-row > .aside:has(.car-nav) .body { padding: 14px 18px; }
-      @media (max-width: 899px) { #menu.side.hero .hero-row { flex-direction: column; align-items: stretch; } #menu.side.hero .panel > .hero-row > :is(.body, .aside) { flex: none; } #menu.side.hero .hero-row:has(.car-nav) { flex-direction: row; } }
+      @media (max-width: 899px) { #menu.side.hero .hero-row { flex-direction: column; align-items: stretch; } #menu.side.hero .panel > .hero-row > :is(.body, .aside) { flex: none; } }
       #menu.side.hero .body .banner { display: none; }
       /* The page fills the screen and its plate scrolls, so the tabs stay at the bottom; wider than a stage card's usual 900 px for the tabs. */
       /* Minus #menu.side's 12 px and 16 px padding, so the page itself doesn't scroll. */
@@ -397,7 +391,7 @@
       /* Service's damage beside the car rather than over it. */
       #menu.side.hero .body:has(.damage) { max-width: min(480px, calc(40 * var(--uvw))); }
       /* The car picker's card beside the car, its star in it rather than on its own in the corner the tabs take. */
-      #menu .panel:has(.dealer-card) { touch-action: none; }
+      #menu .panel:has(.car-card) { touch-action: none; }
       /* The car picker's heading: title, wallet, then the name between the arrows. */
       /* Only as wide as the buttons: a drag beside them turns the car (carSelect.ts). */
       #menu.side.hero .panel:has(:is(.car-cash, .car-title)) .items { flex-direction: column; gap: 6px; align-items: flex-start; align-self: flex-start; overflow: visible; mask-image: none; }
@@ -441,24 +435,28 @@
       /* The star is drawn at 260 of its 360 units there, and its text with it. */
       #menu.side.hero .body .star text:not(.score) { font-size: var(--fs-m); }
       /* Locked, or too dear (its note is .behind): where the highlight is, but nothing to press. */
-      #menu.side.hero .panel:has(.dealer-card) button.selected:is(.locked, :has(.behind)) { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 2px var(--pick); }
+      #menu.side.hero .panel:has(.car-card) button.selected:is(.locked, :has(.behind)) { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 2px var(--pick); }
       /* Locked is not only a matter of money: grey where the others have yellow, and a large padlock before the text. */
-      #menu.side.hero .panel:has(.dealer-card) button.locked.selected { box-shadow: inset 0 0 0 2px var(--text-secondary); }
-      #menu.side.hero .panel:has(.dealer-card) button.locked > span:has(.lock) { position: relative; padding-left: 40px; color: var(--text-secondary); }
-      #menu.side.hero .panel:has(.dealer-card) button.locked .note { color: var(--text); }
-      #menu.side.hero .panel:has(.dealer-card) .note + .lock { position: absolute; left: 0; top: 50%; width: 26px; height: 26px; margin: 0; transform: translateY(-50%); }
-      #menu.side.hero .panel:has(.dealer-card) button.selected .behind { color: #ff7a70; }
-      #menu.side.hero .panel:has(.dealer-card) button .note { font-size: var(--fs-s); opacity: 1; }
-      #menu.side.hero .dealer-card .star { max-width: 360px; }
-      #menu.side.hero .body .dealer-card .star text:not(.score) { font-size: var(--fs-s); }
-      #menu.side.hero .panel:not(.aside) > .body:has(.dealer-card) { border-top: 3px solid var(--pick); }
+      #menu.side.hero .panel:has(.car-card) button.locked.selected { box-shadow: inset 0 0 0 2px var(--text-secondary); }
+      #menu.side.hero .panel:has(.car-card) button.locked > span:has(.lock) { position: relative; padding-left: 40px; color: var(--text-secondary); }
+      #menu.side.hero .panel:has(.car-card) button.locked .note { color: var(--text); }
+      #menu.side.hero .panel:has(.car-card) .note + .lock { position: absolute; left: 0; top: 50%; width: 26px; height: 26px; margin: 0; transform: translateY(-50%); }
+      #menu.side.hero .panel:has(.car-card) button.selected .behind { color: #ff7a70; }
+      #menu.side.hero .panel:has(.car-card) button .note { font-size: var(--fs-s); opacity: 1; }
+      #menu.side.hero .car-card .star { max-width: 360px; }
+      #menu.side.hero .body .car-card .star text:not(.score) { font-size: var(--fs-s); }
+      #menu.side.hero .panel:not(.aside) > .body:has(.car-card) { border-top: 3px solid var(--pick); }
       @media (min-width: 900px) and (aspect-ratio > 4/3) {
-        #menu.side.hero .panel:has(.dealer-card) { display: grid; grid-template-columns: 1fr calc(33 * var(--uvw)); grid-template-rows: auto auto 1fr auto; align-items: start; }
-        #menu.side.hero .panel:has(.dealer-card) > .hero-info { display: none; }
-        #menu.side.hero .panel:has(.dealer-card) > .items { grid-area: 4 / 2; box-sizing: border-box; width: 100%; align-items: stretch; margin: 14px 0 24px; padding-inline: 5px; } /* The slanted corners stay within the card above. */
-        #menu.side.hero .panel:has(.dealer-card) > .items button { width: 100%; }
-        #menu.side.hero .panel:has(.dealer-card) > .keyhint { grid-area: 4 / 1; align-self: end; }
-        #menu.side.hero .panel:not(.aside) > .body:has(.dealer-card) { grid-area: 1 / 2 / 4; position: static; width: 100%; max-height: 100%; box-sizing: border-box; }
+        #menu.side.hero .panel:has(.car-card) { display: grid; grid-template-columns: 1fr calc(33 * var(--uvw)); grid-template-rows: auto auto 1fr auto; align-items: start; }
+        #menu.side.hero .panel:has(.car-card) > .hero-info { display: none; }
+        #menu.side.hero .panel:has(.car-card) > .items { grid-area: 4 / 2; box-sizing: border-box; width: 100%; align-items: stretch; margin: 14px 0 24px; padding-inline: 5px; } /* The slanted corners stay within the card above. */
+        #menu.side.hero .panel:has(.car-card) > .items button { width: 100%; }
+        #menu.side.hero .panel:has(.car-card) > .keyhint { grid-area: 4 / 1; align-self: end; }
+        #menu.side.hero .panel:not(.aside) > .body:has(.car-card) { grid-area: 1 / 2 / 4; position: static; width: 100%; max-width: none; max-height: 100%; box-sizing: border-box; }
+        /* Specifikationer has no choices under it. */
+        #menu.side.hero .panel:not(.aside) > .body:has(.car-card):not(:has(.bars)) { grid-row: 1 / 5; }
+        /* Under the garage's light picker. */
+        body:has(#garage-lights) #menu.side.hero .panel:not(.aside) > .body:has(.car-card) { margin-top: 28px; max-height: calc(100% - 28px); }
       }
       #menu.side.hero .hero-info .note { margin-top: 6px; font-size: var(--fs-s); font-weight: 700; line-height: 1.6; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
       #menu.side.hero .hero-info .note .prize { display: table; margin-top: 12px; padding: 4px 16px; font-weight: 800; -webkit-text-stroke: 0; text-shadow: none; background: var(--card); transform: var(--skew); }
@@ -507,7 +505,6 @@
       #menu.pair:has(> .aside + .aside) { --panel: min(460px, calc((calc(100 * var(--uvw)) - 64px) / 3)); }
       #menu.pair:has(> .aside + .aside) .panel { width: var(--panel); }
       /* Names scaled to the panel, so the longest (Volpe 2.0 Turbo 16V Rally) fits on one line between the arrows at the narrowest. */
-      #menu.pair:has(> .aside + .aside) .car-nav b { font-size: min(var(--fs-xl), calc(var(--panel) * 0.064)); }
       /* The loading screen's stage card: narrower and lower than before the start, so the pair stays centred,
          and narrower still to leave room for the 460 px panel to its right. */
       #menu.pair .panel:has(> .body > .stagemap) { width: min(760px, calc(calc(100 * var(--uvw)) - 508px)); }
@@ -708,7 +705,7 @@
         /* Both arrows stay beside the card when it is open. */
         #menu.side.hero h1 .car-title { max-width: calc(52 * var(--uvw)); font-size: var(--fs-xl); }
         #menu h1 .car-title svg { flex: none; }
-        #menu .dealer-card .details, #menu .panel:not(.open) .more + .details { margin-top: 0; }
+        #menu .car-card .details, #menu .panel:not(.open) .more + .details { margin-top: 0; }
         #menu .panel.open .more + .details { position: sticky; bottom: -14px; margin-top: 10px; background: #000; }
         html[lang='en'] #menu .details::after { content: 'Show details'; }
         html[lang='en'] #menu .panel.open .details::after { content: 'Hide details'; }
@@ -717,8 +714,6 @@
       @media (max-aspect-ratio: 1/1) {
         #menu.side.hero .panel:not(.aside):has(.car-title) > .body:has(.car-specs) { position: static; align-self: stretch; max-width: none; max-height: calc(58 * var(--udvh)); margin-top: auto; }
         #menu.side.hero .panel:has(.car-title) > .body:has(.car-specs) ~ .items { align-self: stretch; align-items: stretch; margin-top: 0; padding-top: 12px; }
-        #menu.side.hero .hero-row:has(.car-nav) { flex-direction: column; }
-        #menu.side.hero .panel > .hero-row:has(.car-nav) > :is(.body, .aside) { flex: none; max-width: none; }
         #menu.side.hero h1 .car-title { max-width: none; }
         #menu.side.hero .panel:has(.car-title) > .title-row { margin-top: 32px; } /* Clear of the garage's light picker. */
         /* The whole width for the cards, and a heading that leaves room for the way back beside it. */
@@ -737,15 +732,7 @@
       }
       /* Lower still, as with the text twice as large: the car's three choices closer, so the last is whole. */
       @media (max-height: 380px) { #menu.side.hero .panel:has(.car-title) > .items button { min-height: 0; padding-block: 5px; } }
-      #menu .car-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: var(--fs-l); }
-      #menu .car-nav b { flex: 1; text-align: center; font: italic 700 var(--fs-xl)/1.1 var(--display); letter-spacing: 0.01em; }
-      #menu .car-nav small { font-size: var(--fs-xs); opacity: 0.6; }
-      #menu .car-extra { margin: -2px 0 10px; font: 600 var(--fs-s)/1.3 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-secondary); text-align: center; }
-      #menu .car-nav span { display: inline-block; padding: 2px 14px; background: #ffffff1f; transform: var(--skew); cursor: pointer; user-select: none; }
-      #menu .car-nav span:hover { color: var(--on-pick); background: var(--pick); }
       /* An arrow kept only for its room, and a name on one line, so compared panels' rows line up. */
-      #menu .car-nav span.off { visibility: hidden; }
-      #menu:is(.pair, .hero) .car-nav b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       /* The car picker's card (carSelect.ts) in the stage view's style: a yellow top edge, small labels beside condensed values. */
       #menu .blurb { font-size: var(--fs-s); line-height: 1.5; color: var(--text); }
       #menu .star { display: block; width: 100%; max-width: 360px; margin: 10px auto 0; font: 600 var(--fs-xs)/1 var(--display); letter-spacing: 0.06em; fill: var(--text); }
@@ -819,7 +806,7 @@
       #menu { --display: 'Barlow Condensed', system-ui, sans-serif; }
       #menu .chip { display: inline-block; padding: 1px 10px; font: 800 var(--fs-s)/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-pick); background: var(--pick); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; white-space: nowrap; }
       #menu h1 small.rally .chip { margin-left: 14px; font-size: var(--fs-m); vertical-align: 3px; }
-      #menu .body:has(> :is(.facts, .car-nav, .more, .placing, .result)):not(:has(> .stagemap)), #menu .body:has(> #party-lobby) { border-top: 3px solid var(--pick); }
+      #menu .body:has(> :is(.facts, .more, .placing, .result)):not(:has(> .stagemap)), #menu .body:has(> #party-lobby) { border-top: 3px solid var(--pick); }
       #menu .note-line { margin-top: 8px; font-size: var(--fs-s); color: var(--text); }
       /* A championship's stages (career/menus.ts), numbered in yellow, and the difficulties it is won on. */
       #menu .leg-list { margin: 12px 0 0; padding: 0; list-style: none; counter-reset: leg; columns: 2; column-gap: 16px; }

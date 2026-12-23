@@ -706,11 +706,11 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
     history, levels are rows named `Nivå <n>` and achievements `Prestation: <name>` (or `Prestationer` for several),
     logged as `upgrade` rows so older clients still accept the career.
 
-The car picker, the garage and the dealer show the car as a star plot: acceleration, top speed, brakes, stability, steering
-and traction, each 0–100 and test-driven in the physics (`carSpecs` and `score` in `src/physics/specs.ts`). Both classes share
-one scale; the dashed outline is the car before its upgrades, or the other car in a comparison.
-The dealer shows the same scores as bars. Jämför outlines those of a car the player owns under them, and pressed again steps on to the
-next one; the car stays until the player leaves the dealer. With an empty garage there is no Jämför.
+The car picker, the garage and the dealer show the car on the same card, as bars: acceleration, top speed, brakes, stability, steering
+and traction, each 0–100 and test-driven in the physics (`carSpecs` and `score` in `src/physics/specs.ts`), on one scale for every class.
+In the garage and at the dealer Jämför outlines the bars of a car the player owns under them, and pressed again steps on to the next one;
+the car stays until the player leaves. With no other car there is no Jämför. Specifikationer has all the values and the same scores as a
+star plot, whose dashed outline is the car before its upgrades.
 
 In the garage the car turns on a turntable in the player's workshop. At service it stands still in the team's tent, and the
 player drags to look around from inside it. The road outside is a small stage of its own (`Park`), built and drawn like
