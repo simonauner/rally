@@ -117,6 +117,8 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
   document.body.append(root);
   // The start screen from index.html would cover the map; the next menu shows the menu again.
   document.getElementById('menu')!.style.display = 'none';
+  // So would the menus' picture (#menu-picture), which only shows without this class.
+  document.body.classList.add('scene');
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
   const status = (text: string, bad = false) => {
     $('.status').textContent = text;
@@ -394,6 +396,7 @@ export function buildStagePage(at?: [number, number]): Promise<string> {
         $('.drive').addEventListener('click', () => {
           map.remove();
           root.remove();
+          document.body.classList.remove('scene');
           resolve(id);
         });
       } catch (e) {
