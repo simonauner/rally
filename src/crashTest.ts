@@ -21,7 +21,9 @@ const canvas = $<HTMLCanvasElement>('view');
 const params = new URLSearchParams(location.search);
 const [camX = -4, camY = 1.6, camZ = -5, fov = 40] = params.get('cam')?.split(',').map(Number) ?? [];
 if (params.has('cam') && !params.has('panel')) $('panel').style.display = 'none';
-// `&rim=Kaze` puts that car's rims on it.
+// `&rim=Kaze` puts that car's rims on it. `&pose=1,0` turns the front wheels to full left lock (-1 = right) and sets how far
+// down every wheel hangs (m; 0 = the suspension all the way in, 0.25 about all the way out), to see what a rim meets.
+const [poseSteer, poseLength] = params.get('pose')?.split(',').map(Number) ?? [];
 // `&leak` shows where the world shows through the car: no floor and a magenta sky, so magenta inside the car's outline is a
 // line of sight straight through it. `&leak=lined` draws every face from both sides too: what is still magenta then is a
 // hole in the model, and what closed is seen through the back of a panel. `&hit=x,y,z,dx,dy,dz,Ns;…` hits the car first
@@ -105,6 +107,10 @@ const show = async () => {
   car = new Car({ ...model.make(), fitted }, new FlatWorld('asphalt'));
   // Settle on the suspension so the wheels end up right; handbrake only, as in the showroom (carSelect.ts).
   for (let i = 0; i < 480; i++) car.step(1 / 240, { throttle: 0, brake: 0, steer: 0, handbrake: 1 });
+  car.wheels.forEach((w, i) => {
+    if (poseSteer && car.params.wheels[i]!.front) w.steer = poseSteer * car.params.steer.maxAngle;
+    if (poseLength !== undefined) w.centerW.copy(w.mountW).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(car.quat), -poseLength);
+  });
   holder.clear();
   const dressed = main ? { ...model, paint: main.livery!.paint, rims: main.rims, livery: () => main.livery! } : model;
   mesh = new CarMesh(car, decals ? { ...dressed, sponsors: () => upgradesFor(car.params.name).filter((u) => !fitted.length || fitted.includes(u.id)).map((u) => u.sponsor) } : dressed);
