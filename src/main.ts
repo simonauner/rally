@@ -397,7 +397,7 @@ async function main() {
           { label: `${tn('Veckans utmaning')}<span id="weekly-place"></span>`, detail: thisWeek(), value: 'weekly' },
           ...(syncAvailable ? [{ label: 'Party', detail: t('tävla mot kompisar live', 'race your friends live'), value: 'party' as const }] : []),
           { label: t('Fri körning', 'Free drive'), detail: freeDriveDetail(), value: 'stage' },
-          { label: tn('Testbana'), detail: t('alla underlag åt höger, gupp och hopp åt vänster', 'every surface to the right, bumps and jumps to the left'), value: 'test' },
+          { label: tn('Testbana'), detail: t('← raksträcka med gupp och hopp<br>slinga med alla underlag →', '← straight with bumps and jumps<br>loop with every surface →'), value: 'test' },
           { label: t('Inställningar', 'Settings'), value: 'settings', minor: true },
           { label: t('Kontroller', 'Controls'), value: 'controls', minor: true },
           { label: t('Konto', 'Account'), value: 'account', minor: true },

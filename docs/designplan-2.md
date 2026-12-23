@@ -299,7 +299,7 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [x] KAR-12 · Gör första bilköpet personligt — klar (Claude, se commit med KAR-12)
 - [ ] KAR-13 · Visa nästa långsiktiga mål — struken (Simon 2026-12-23: raden bredvid kassan gjorde karriärsidan rörig)
 - [x] D2-04 · Handkontrollshjälp, M. — klar (Claude, se commit med D2-04)
-- [ ] D2-05 · Testbanans vägval, S. — ledig
+- [x] D2-05 · Testbanans vägval, S. — klar (Claude, se commit med D2-05)
 - [ ] D2-11 · Hjälprutan, S. — ledig
 - [ ] D2-16 · Tekniska kurvor, M. — ledig
 - [ ] D2-18 · Dynamisk smuts, L. — ledig
