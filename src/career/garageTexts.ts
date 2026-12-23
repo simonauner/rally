@@ -110,15 +110,16 @@ export const ORIGINAL = t('Original', 'Original');
 
 export const TABS = { performance: t('Prestanda', 'Performance'), looks: t('Utseende', 'Appearance'), builds: t('Sparade byggen', 'Saved builds') };
 
-/** The class before and after, and what a change means. The classes are preliminary, and no competition goes by them yet. */
+/** The class before and after, and what a change means for the car's next competition. */
 export const classTitle = (from: number, to: number) => `${t('Klass', 'Class')} ${from === to ? from : `${from} → ${to}`}`;
 export const classAbout = (from: number, to: number) =>
   to > from
-    ? t('Bilen möter snabbare motstånd när de nya klasserna börjar gälla. Du kan återgå gratis.', 'The car meets faster rivals once the new classes apply. You can go back for free.')
-    : t('Bilen möter långsammare motstånd när de nya klasserna börjar gälla. Du kan återgå gratis.', 'The car meets slower rivals once the new classes apply. You can go back for free.');
+    ? t('Bilen möter snabbare motstånd från nästa tävling. Du kan återgå gratis.', 'The car meets faster rivals from the next competition. You can go back for free.')
+    : t('Bilen möter långsammare motstånd från nästa tävling. Du kan återgå gratis.', 'The car meets slower rivals from the next competition. You can go back for free.');
 
 export const inChampionship = (where: string) =>
-  t(`Bilen kör ett mästerskap: ${where}. Det du ändrar här gäller från nästa start.`, `The car is in a championship: ${where}. What you change here applies from the next start.`);
+  t(`Bilen kör ett mästerskap: ${where}. Delar och inställningar är låsta som de anmäldes tills det är slut. Prova gärna, och ändra utseendet fritt.`, `The car is in a championship: ${where}. Parts and settings are locked as entered until it ends. Try things on, and change the looks freely.`);
+export const RACING = t('Låst tills mästerskapet är slut eller avbrutet.', 'Locked until the championship is finished or retired from.');
 
 export const buildAbout = t('Ett bygge sparar delar och inställningar, inte utseendet. Att byta är gratis och köper aldrig något.', 'A build saves parts and settings, not the looks. Changing is free and never buys anything.');
 

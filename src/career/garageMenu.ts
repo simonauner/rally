@@ -10,23 +10,22 @@ import { sponsorDeals } from '../dev';
 import { decimal, locale, t, tn } from '../i18n';
 import { backItem, coins, LOCK_ICON, showMenu, type MenuOptions } from '../menu';
 import { CARS, type CarModel } from '../physics/params';
-import { classChange } from './carClass';
-import { dressWorks, fittedLevels, formatMoney, isWorks, levelOf, mainOn, quote, restoreStock, salePrice, sellCar, SERVICE, settingOf, tierOf, UPGRADES, upgradesFor, WORKSHOP_RATE, type Levels } from './career';
+import { classOf, goalOf, leavesGoal, settled } from './classChoice';
+import { classChangeHtml, classHtml, classItem, classPage, filterItem, inClassOnly, LEAVE, leaveText, tellMoved } from './classMenu';
+import { carClass } from './carClass';
+import { dressWorks, fittedLevels, formatMoney, isWorks, levelOf, mainOn, quote, restoreStock, salePrice, sellCar, SERVICE, settingOf, tierOf, upgradesFor, WORKSHOP_RATE, type Levels } from './career';
 import { championshipById } from './championship';
 import { removeBuild, restoreLook, saveBuild } from './garage';
-import { buildChange, change, hasChoice, isDriven, LOOKS, moved, partPlaces, preview, priceOf, settingsOf, values, type BuildChange, type Choice, type Place, type Stat } from './garageChoices';
-import { BUILD_NAMES, buildAbout, BUY_AND_FIT, CANCEL, classAbout, classTitle, FIT_FREE, FITTED, inChampionship, LOCKED, ORIGINAL, OWNED, RESTORE, STAT_NAMES, TABS } from './garageTexts';
+import { buildChange, change, hasChoice, isDriven, LOOKS, moved, partPlaces, preview, priceOf, settingsOf, values, type Choice, type Place, type Stat } from './garageChoices';
+import { BUILD_NAMES, buildAbout, BUY_AND_FIT, CANCEL, FIT_FREE, FITTED, inChampionship, RACING, LOCKED, ORIGINAL, OWNED, RESTORE, STAT_NAMES, TABS } from './garageTexts';
 import { writeText } from './identityMenu';
-import { cash, commit, countUp, modelIn, nameOf, percent, poor, priceHtml } from './menuParts';
+import { buildDiffHtml, card, cardOrNone, cash, commit, countUp, line, list, modelIn, nameOf, PAGE, percent, poor, priceHtml } from './menuParts';
 import { mainSponsor, rateOf } from './sponsors';
-import { loadCareer, loadChampionship } from './store';
+import { isRacing, loadCareer, loadChampionship } from './store';
 
 type Tab = keyof typeof TABS;
 
-/** Every page about the car looks the same: the car, and a column with the choices over a card (index.html, .garage-card). */
-const PAGE = { side: true, hero: true, carView: true, orbit: true } as const;
 const SAVE_AS = t('Spara bilen som den är', 'Save the car as it is');
-const card = (html: string) => `<div class="body garage-card">${html}</div>`;
 /** Fills the open page's card, which glides to its new height. */
 function fillCard(html: string) {
   const el = document.querySelector('#menu .garage-card');
@@ -45,9 +44,7 @@ function fillCard(html: string) {
   const glide = box.animate([from, to].map((h) => ({ height: `${h}px`, flexShrink: 0, ...(fits && { overflowY: 'hidden' }) })), { id: 'height', duration: 200, easing: 'ease-out' });
   glide.onfinish = keepRow;
 }
-const line = (html: string, cls = '') => `<p${cls && ` class="${cls}"`}>${html}</p>`;
 const swatch = (color: number) => `<i class="swatch" style="background:#${color.toString(16).padStart(6, '0')}"></i>`;
-const list = (names: string[]) => names.map((n) => tn(n)).join(', ');
 const num = (x: number, digits = 0) => x.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 /** The car's page and everything under it. True when the car was sold. */
@@ -71,6 +68,16 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
   let climb = 0;
   const onCrumb = (further: number) => void (climb = further);
   const climbing = () => climb > 0 && climb-- > 0;
+  /** Entered in a championship: it drives as it was entered until the end, so nothing that changes how it drives can be put on. */
+  const racing = () => isRacing(car);
+  /** Saves the car with other parts on, or says why not. The class it is in has been seen by then, and leaving a chosen one confirmed. */
+  const fit = (after: CareerState): boolean => {
+    if (racing()) return false;
+    commit(settled(after, car));
+    return true;
+  };
+
+  message = await tellMoved(car, room, show);
 
   for (;;) {
     const career = loadCareer().career;
@@ -102,13 +109,14 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
     else if (kind === 'build') await build(what);
     else if (kind === 'save') await saveAs();
     else if (kind === 'service') await service();
+    else if (kind === 'class') message = await classPage(car, room, show);
     else if (kind === 'sell') {
       if (await sell()) return true;
     } else {
       const now = loadCareer().career;
       const after = kind === 'stock' ? restoreStock(now, car) : kind === 'looks' ? restoreLook(now, car) : dressWorks(now, car, !mainOn(now, car));
-      if (after && typeof after === 'object') {
-        commit(after);
+      if (after && typeof after === 'object' && (kind !== 'stock' || fit(after))) {
+        if (kind !== 'stock') commit(after);
         message = line(kind === 'livery' ? t('Livrén är bytt.', 'The livery is changed.') : t('Bilen är i original. Allt du köpt finns kvar.', 'The car is original. Everything you bought is still yours.'), 'ahead');
       }
       show();
@@ -123,7 +131,7 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
     return [
       def ? line(inChampionship(`${tn(def.name)}, ${t(`etapp ${p.leg + 1} av ${def.legs.length}`, `stage ${p.leg + 1} of ${def.legs.length}`)}`)) : '',
       works && tab !== 'builds' ? line(t('Fabriksbyggd tävlingsbil: delarna är monterade från start, och de ställbara ställer du fritt. Ingen omlackering.', 'Works-built rally car: its parts come fitted, and you set the adjustable ones freely. No repaint.')) : '',
-      tab === 'performance' ? classHtml(fittedLevels(career, car), fittedLevels(career, car)) : '',
+      tab === 'performance' ? classHtml(career, car, career) : '',
       tab === 'builds' ? line(buildAbout) : '',
     ];
   }
@@ -133,13 +141,14 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
     const metres = career.garage[car]?.metres ?? 0;
     const offer = salePrice(career, car);
     return [
+      ...(works ? [] : [classItem(career, car)]),
       ...[...new Set(parts.map((u) => u.group))].map((group) => {
         const of = partPlaces(car, group).filter((p) => hasChoice(career, p));
         return { label: tn(group), detail: `${of.filter((p) => p.parts.some((u) => levelOf(career, car, u.id))).length}/${of.length} ${t('uppgraderade', 'upgraded')}`, value: `group ${group}` };
       }),
       ...(works || !Object.keys(career.garage[car]!.fitted).length
         ? []
-        : [{ label: RESTORE, detail: t('alla delar · gratis', 'every part · free'), value: 'stock', confirm: () => t('Ta av alla delar? Du äger dem fortfarande.', 'Take every part off? You still own them.'), answers: [RESTORE, CANCEL] as [string, string] }]),
+        : [{ label: RESTORE, detail: t('alla delar · gratis', 'every part · free'), value: 'stock', denied: () => racing() && RACING, confirm: () => t('Ta av alla delar? Du äger dem fortfarande.', 'Take every part off? You still own them.'), answers: [RESTORE, CANCEL] as [string, string] }]),
       { label: t('Service', 'Service'), detail: `${decimal(metres / 1000)} km`, value: 'service' },
       ...(offer ? [{ label: t('Sälj bil', 'Sell car'), detail: formatMoney(offer), value: 'sell' }] : []),
     ];
@@ -273,14 +282,22 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
     let countFrom = loadCareer().career.money;
     for (;;) {
       const career = loadCareer().career;
-      const choices = place.choices(career);
+      const every = place.choices(career);
+      const goal = goalOf(career, car);
+      const outside = (c: Choice) => {
+        const after = !c.worn && c.id !== null && preview(career, c);
+        return !!after && classOf(after, car).tier > goal;
+      };
+      const beyond = place.drives ? every.filter(outside) : [];
+      const choices = inClassOnly() ? every.filter((c) => !beyond.includes(c)) : every;
       const afters = choices.map((c) => preview(career, c));
       let at = Math.max(0, choices.findIndex((c) => (row === undefined ? c.worn : c.id === row)));
       let comparing = false;
+      const leaving = (after: CareerState | null | undefined) => (place.drives && after ? leaveText(career, car, after) : '');
       let open = true;
       const levels = afters.map((a) => fittedLevels(a ?? career, car));
       const drawCard = () => {
-        if (open) fillCard(choiceCard(career, place, choices[at], levels, levels[at] ?? fittedLevels(career, car), note));
+        if (open) fillCard(choiceCard(career, place, choices[at], levels, levels[at] ?? fittedLevels(career, car), afters[at] ?? career, note));
       };
       const showChoice = () => {
         const c = choices[at];
@@ -307,10 +324,11 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
             value: i,
             chosen: c.worn,
             denied: () =>
-              c.worn ? !c.settings && t('Den sitter redan på bilen.', 'It is on the car already.') : c.locked ? c.locked.why : career.money < priceOf(c) && poor(priceOf(c)),
-            confirm: c.worn ? undefined : () => (c.buy.length ? t(`${tn(c.name)} för ${formatMoney(priceOf(c))}`, `${tn(c.name)} for ${formatMoney(priceOf(c))}`) : tn(c.name)),
-            answers: [c.buy.length ? BUY_AND_FIT : c.id === null ? RESTORE : FIT_FREE, CANCEL] as [string, string],
+              c.worn ? !c.settings && t('Den sitter redan på bilen.', 'It is on the car already.') : place.drives && racing() ? RACING : c.locked ? c.locked.why : career.money < priceOf(c) && poor(priceOf(c)),
+            confirm: c.worn ? undefined : () => [c.buy.length ? t(`${tn(c.name)} för ${formatMoney(priceOf(c))}`, `${tn(c.name)} for ${formatMoney(priceOf(c))}`) : tn(c.name), leaving(afters[i])].filter(Boolean).join('. '),
+            answers: [leaving(afters[i]) ? (c.buy.length ? t('Köp och lämna klassen', 'Buy and leave the class') : LEAVE) : c.buy.length ? BUY_AND_FIT : c.id === null ? RESTORE : FIT_FREE, CANCEL] as [string, string],
           })),
+          ...(beyond.length ? [filterItem(-2)] : []),
           backItem(-1),
         ],
         compare: { label: () => (comparing ? t('visa valet', 'show the choice') : t('visa bilen som nu', 'show the car as now')), toggle: compare },
@@ -339,6 +357,11 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
       const pick = await menu;
       open = false;
       note = '';
+      if (pick === -2) {
+        inClassOnly(!inClassOnly());
+        row = undefined;
+        continue;
+      }
       if (pick < 0) {
         show();
         restoreView();
@@ -363,8 +386,19 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
         continue;
       }
       const result = fresh.take(now);
+      // What was confirmed is this class: another one now, or a chosen class it would leave without a word, is asked about again.
+      const known = afters[pick];
+      if (place.drives && typeof result === 'object' && (!known || carClass(car, fittedLevels(result, car)).tier !== classOf(known, car).tier || leavesGoal(now, car, result) !== leavesGoal(career, car, known))) {
+        note = line(t('Bilens klass har ändrats sedan du öppnade sidan. Titta igen.', 'The class of the car has changed since you opened the page. Look again.'), 'behind');
+        continue;
+      }
+      if (place.drives && typeof result === 'object' && racing()) {
+        note = line(RACING, 'behind');
+        continue;
+      }
       if (typeof result === 'object') {
-        commit(result);
+        if (place.drives) fit(result);
+        else commit(result);
         if (priceOf(fresh)) coins();
         note = line(c.id === null ? t('Originalet är tillbaka.', 'The original is back.') : place.drives ? t(`${tn(c.name)} sitter på bilen.`, `${tn(c.name)} is on the car.`) : t('Klart. Så ser den ut nu.', 'Done. This is how it looks now.'), 'ahead');
       } else if (result === 'poor') note = line(poor(priceOf(fresh)), 'behind');
@@ -384,36 +418,21 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
   // --- The card ---
 
   /** `after` is the car with the choice; on the way back there is none, and the car is as it is. */
-  function choiceCard(career: CareerState, place: Place, c: Choice | undefined, all: Levels[], after: Levels, note: string): string {
+  function choiceCard(career: CareerState, place: Place, c: Choice | undefined, all: Levels[], after: Levels, then: CareerState, note: string): string {
     const now = fittedLevels(career, car);
     const silent = place.drives && c?.id?.startsWith('bov') && levelOf(career, car, 'antilag');
     return [
       // What every choice has comes first and what differs under it, so nothing moves as they are browsed.
-      place.drives && classHtml(now, after),
+      place.drives && classHtml(career, car, then),
       place.drives && numbersHtml(now, after, all),
       note && `<div class="note">${note}</div>`,
-      place.drives && classChangeHtml(now, after),
+      place.drives && classChangeHtml(career, car, then),
       c?.effect && line(c.effect),
       c?.locked && line(`${LOCK_ICON} ${c.locked.why}`),
       silent && line(t('Tyst så länge antilag är monterat.', 'Silent while anti-lag is fitted.')),
       c?.replaces?.length && line(`${t('Ersätter', 'Replaces')} ${list(c.replaces.map((u) => u.name))}, ${t('som du behåller', 'which you keep')}.`),
       c && costHtml(career, c),
     ].filter(Boolean).join('');
-  }
-
-  function classHtml(before: Levels, after: Levels): string {
-    const { from, to } = classChange(car, before, after);
-    const points = from.points === to.points ? `${to.points}` : `${from.points} → <span class="${to.points > from.points ? 'ahead' : 'behind'}">${to.points}</span>`;
-    return line(`<b class="chip">${classTitle(from.tier, to.tier)}</b> <small>${points} ${t('poäng, preliminärt', 'points, preliminary')}</small>`, 'class');
-  }
-
-  /** What another class means, or nothing where it stays. */
-  function classChangeHtml(before: Levels, after: Levels): string {
-    const { from, to, causes } = classChange(car, before, after);
-    if (from.tier === to.tier) return '';
-    // The part that did most of it, where several changed.
-    const cause = causes.length > 1 && (causes[0]!.on ?? causes[0]!.off);
-    return line(`${classAbout(from.tier, to.tier)}${cause ? `<br>${t('Mest på grund av', 'Mostly because of')} ${tn(UPGRADES.find((u) => u.id === cause)!.name)}.` : ''}`);
   }
 
   /** Bars for the numbers that differ between the choices. */
@@ -469,7 +488,7 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
     const same = !on.length && !off.length && !set.length;
     const [now, then] = [fittedLevels(career, car), fittedLevels(after ?? career, car)];
     let open = true;
-    const html = () => [buildDiffHtml(diff, same), classHtml(now, then), classChangeHtml(now, then), numbersHtml(now, then, [then])].join('');
+    const html = () => [buildDiffHtml(diff, same), classHtml(career, car, after ?? career), classChangeHtml(career, car, after ?? career), numbersHtml(now, then, [then])].join('');
     show(after ?? undefined);
     const menu = showMenu<'fit' | 'replace' | 'remove' | ''>({
       ...PAGE,
@@ -482,9 +501,9 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
           label: t('Montera bygget', 'Fit the build'),
           detail: same ? t('på bilen nu', 'on the car now') : t('gratis', 'free'),
           value: 'fit',
-          denied: () => (same ? t('Bilen är redan byggd så.', 'The car is built like that already.') : !after && t('Bygget har delar du inte äger. Köp dem först.', 'The build has parts you do not own. Buy them first.')),
-          confirm: () => t('Byta till bygget?', 'Change to the build?'),
-          answers: [FIT_FREE, CANCEL],
+          denied: () => (racing() ? RACING : same ? t('Bilen är redan byggd så.', 'The car is built like that already.') : !after && t('Bygget har delar du inte äger. Köp dem först.', 'The build has parts you do not own. Buy them first.')),
+          confirm: () => (after && leaveText(career, car, after)) || t('Byta till bygget?', 'Change to the build?'),
+          answers: [after && leavesGoal(career, car, after) ? LEAVE : FIT_FREE, CANCEL],
         },
         ...(same ? [] : [{ label: t('Ersätt med bilen som den är', 'Replace with the car as it is'), value: 'replace' as const, confirm: () => t(`Spara över ${tn(name)}?`, `Overwrite ${tn(name)}?`), answers: [t('Spara över', 'Overwrite'), CANCEL] as [string, string] }]),
         { label: t('Ta bort bygget', 'Remove the build'), detail: t('delarna finns kvar', 'the parts stay'), value: 'remove', confirm: () => t(`Ta bort ${tn(name)}?`, `Remove ${tn(name)}?`), answers: [t('Ta bort', 'Remove'), CANCEL] },
@@ -501,8 +520,11 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
     // Read again: a sync may have brought a newer career while the page was open.
     const fresh = loadCareer().career;
     const result = pick === 'fit' ? (buildChange(fresh, car, name)?.after ?? 'unknown') : pick === 'replace' ? saveBuild(fresh, car, name) : pick === 'remove' ? removeBuild(fresh, car, name) : null;
-    if (result && typeof result === 'object') {
-      commit(result);
+    if (pick === 'fit' && result && typeof result === 'object' && (racing() || !after || leavesGoal(fresh, car, result) !== leavesGoal(career, car, after))) {
+      message = line(racing() ? RACING : t('Bilens klass har ändrats sedan du öppnade sidan. Titta igen.', 'The class of the car has changed since you opened the page. Look again.'), 'behind');
+    } else if (result && typeof result === 'object') {
+      if (pick === 'fit') fit(result);
+      else commit(result);
       message = line({ fit: t(`${tn(name)} sitter på bilen.`, `${tn(name)} is on the car.`), replace: t(`${tn(name)} är sparat.`, `${tn(name)} is saved.`), remove: t(`${tn(name)} är borttaget.`, `${tn(name)} is removed.`), '': '' }[pick], 'ahead');
     }
     show();
@@ -607,18 +629,4 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
     }
     done();
   }
-}
-
-/** A card with what there is to say, or none. */
-const cardOrNone = (html: string[]) => (html.some(Boolean) ? card(html.join('')) : undefined);
-
-/** What a build changes on the car, a line for each kind. */
-function buildDiffHtml({ on, off, set, missing }: BuildChange, same: boolean): string {
-  return [
-    same && line(t('Bilen är byggd så här nu.', 'The car is built like this now.')),
-    on.length && line(`<span class="ahead">+ ${t('På', 'On')}:</span> ${list(on.map((u) => u.name))}`),
-    off.length && line(`<span class="behind">− ${t('Av', 'Off')}:</span> ${list(off.map((u) => u.name))}`),
-    ...set.map(({ part, from, to }) => line(`${tn(part.name)}: ${part.settings![from]!.name} → ${part.settings![to]!.name}`)),
-    missing.length && line(t(`Saknas och köps inte: ${missing.length} ${missing.length === 1 ? 'del' : 'delar'} som den här bilen inte har. Där sitter originalet.`, `Missing and not bought: ${missing.length} ${missing.length === 1 ? 'part' : 'parts'} this car does not have. The original stays there.`), 'behind'),
-  ].filter(Boolean).join('');
 }

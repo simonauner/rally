@@ -6,7 +6,7 @@ import { gripOf, WEATHER_NAMES, type Weather } from './physics/weather';
 import { bestTyre, surfaceShares, type StageDef } from './physics/stage';
 import { SURFACES, TYRE_GRIP, TYRE_NAMES, type SurfaceId, type TyreType } from './physics/surfaces';
 import type { CarModel } from './physics/params';
-import { adjustUpgrade, levelOf, settingOf, upgradesFor, type Upgrade } from './career/career';
+import { adjustUpgrade, fittedLevels, levelOf, settingOf, upgradesFor, type Levels, type Upgrade } from './career/career';
 import { loadCareer, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
 import { showStagePage, stageLook, stagePreviewHtml, stageTitle } from './stageMenu';
@@ -36,13 +36,16 @@ const tyreInfo = (type: TyreType) =>
 /** True for a tyre name, e.g. from ?mastarskap=<tyre>. */
 export const isTyre = (v: string | null): v is TyreType => v !== null && Object.hasOwn(TYRE_GRIP, v);
 
+/** Why a car in a championship can't be changed. */
+export const frozenText = () => t('Bilen är låst som den anmäldes tills mästerskapet är slut.', 'The car is locked as it was entered until the championship ends.');
+
 /**
  * The setup before the start: Starta etappen on top, then the tyres (the one with the best average grip on the stage's
  * surface preselected) and the settings of the career car's adjustable parts (`career` only for a car from the career
  * garage), and on a dark stage the light bar if the car has one (the choice kept per time of day, see lightBarOn). The grip
  * shown includes the car's own grip scale, e.g. from Rallydäck. In a championship (`rally`) the title says which `leg` it is,
  * and the stage's card stands to the left as on the loading screen. A `room` behind the menu shows the light bar going on
- * and off. Returns the chosen tyre at start; null = Tillbaka.
+ * and off. `frozen`: the car as entered in a championship under way, whose settings can be seen but not changed. Returns the chosen tyre at start; null = Tillbaka.
  */
 export async function pickTyre(...args: Parameters<typeof tyreMenu>): Promise<TyreType | null> {
   // Hides the light picker of a room standing behind (index.html): these screens are about the stage, not the room.
@@ -54,7 +57,7 @@ export async function pickTyre(...args: Parameters<typeof tyreMenu>): Promise<Ty
   }
 }
 
-async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, rally?: ChampionshipDef | null, room?: Showroom | null): Promise<TyreType | null> {
+async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, rally?: ChampionshipDef | null, room?: Showroom | null, frozen?: Levels): Promise<TyreType | null> {
   const params = model.make();
   const car = career ? params.name : undefined;
   const grip = (t: TyreType, s: SurfaceId) => gripOf(t, s, weather) * params.gripScale;
@@ -73,7 +76,8 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     // What the light bar's switch was set to by its own segments or ← →; Enter and a click on the row flip it.
     let barTo: boolean | undefined;
     const career = loadCareer().career;
-    const fitted = car ? upgradesFor(car).filter((u) => levelOf(career, car, u.id)) : [];
+    const levels = frozen ?? (car ? fittedLevels(career, car) : {});
+    const fitted = car ? upgradesFor(car).filter((u) => levels[u.id]) : [];
     const parts = fitted.filter((u) => u.settings);
     const tyreParts = fitted.filter((u) => u.id === 'rallytyres' || u.id === 'gravelslicks').map((u) => `+${tn(u.name)}`);
     const note = `${weather === 'clear' || weather === 'overcast' ? '' : `<div class="note-line">${weather === 'fog' || weather === 'snowfall' ? t('Sikten är kort.', 'Visibility is short.') : weather === 'thaw' ? t('Blött slask på snön: dubbarna når inte ner och biter sämre.', 'Wet slush on the snow: the studs cannot reach down and bite less.') : weather !== 'rain' ? t('Vägen är våt efter regnet och lite halare än vanligt.', 'The road is wet after the rain and a little more slippery than usual.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}`;
@@ -89,8 +93,8 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
         { label: t('Starta etappen', 'Start the stage'), value: 'start' },
         { label: tn('Däck'), detail: tn(TYRE_NAMES[tyre]), note: [tyre === best ? t('rekommenderas', 'recommended') : '', gripText(tyre), ...tyreParts].filter(Boolean).join(' · '), value: 'tyre' },
         ...parts.map((u) => {
-          const s = u.settings![settingOf(u, levelOf(career, car!, u.id))]!;
-          return { label: tn(u.name), detail: s.name, note: s.effect, value: u };
+          const s = u.settings![settingOf(u, levels[u.id]!)]!;
+          return { label: tn(u.name), detail: s.name, note: s.effect, value: u, ...(frozen && { locked: true, denied: () => frozenText() }) };
         }),
         ...(params.lightBar && light !== 'day'
           ? [{ label: tn('Ljusramp'), detail: onOff(bar), note: t('På taket: lyser upp vägen långt fram.', 'On the roof: lights the road far ahead.'), value: 'lightBar' as const, step: (d: -1 | 1) => (barTo = d > 0) }]

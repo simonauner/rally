@@ -52,7 +52,9 @@ import { loadGhosts, loadRecord, saveRecord } from './records';
 import { loadStage } from './custom/client';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
-import { awaitsFirstCar, currentCarName, fittedLevels, formatMoney, tierOf, TIERS } from './career/career';
+import { awaitsFirstCar, currentCarName, fittedLevels, formatMoney, levelsOf, TIERS } from './career/career';
+import { raceSpec } from './career/carClass';
+import { runBuild, type RaceSpec } from './career/garage';
 import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
 import { ownedModels } from './career/menuParts';
 import { loadCareer } from './career/store';
@@ -302,12 +304,14 @@ async function main() {
   let party: PartyLaunch | null = null;
   /** Ongoing championship; ?mastarskap=<tyre> loads its next stage directly with the tyres chosen before the reload. */
   let champ: ChampionshipProgress | null = null;
+  /** The car as entered in the career; without one it is a car as sold (free drive, the weekly challenge, Party). */
+  let entered: RaceSpec | null = null;
   let weather: Weather = 'clear';
   let tyre: TyreType | null = null;
   const resumedTyre = query.get('mastarskap');
   const resumed = isTyre(resumedTyre) ? resumeChampionship() : null;
   if (resumed && isTyre(resumedTyre)) {
-    ({ model, stage: stageDef, championship: champ } = resumed);
+    ({ model, spec: entered, stage: stageDef, championship: champ } = resumed);
     // The weather is randomised per stage; in a championship from its seed, so a reload doesn't give new weather.
     weather = forcedWeather() ?? legWeather(champ!);
     tyre = resumedTyre;
@@ -451,7 +455,7 @@ async function main() {
       hideScenery();
       gained = 0;
       if (launch) {
-        ({ model, stage: stageDef, championship: champ, weather, tyre } = launch);
+        ({ model, spec: entered, stage: stageDef, championship: champ, weather, tyre } = launch);
         careerMode = !champ;
         choice = 'stage';
         break;
@@ -510,7 +514,8 @@ async function main() {
   // The heading of the loading screen and pause menu: the rally, and in a championship or party which stage of how many, above the stage.
   const stageHeading = stageTitle(stageDef, champ ? championshipById(champ.id)! : party?.championship ?? undefined, champ ? champ.leg : party?.championship ? party.leg : -1);
   const rivalChoice = !champ && !weekly && !party ? ghostChoice() : 'own';
-  const tier = tierOf(model.make().name);
+  const spec = entered ?? raceSpec(model.make().name, levelsOf(model.make().name, { fitted: {} }));
+  const tier = spec.tier;
   let best: StageRecord | null = loadRecord(stageDef, tier);
   const driveHistory = loadCareer().career.history;
   let firstDrive = !best && !driveHistory?.some((entry) => entry.kind === 'stage' || entry.kind === 'championship');
@@ -614,7 +619,7 @@ async function main() {
   car.assists.tc = false;
   const carMesh = new CarMesh(car, model);
   carMesh.addTo(scene);
-  const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: loadCareer().career.garage[car.params.name] ? fittedLevels(loadCareer().career, car.params.name) : null, stage: stage.def.name, weather });
+  const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
   const headlights = light.headlights || rainLamps ? new Headlights() : null;
   if (headlights) scene.add(headlights.group);
   // By day without rain the lamps are never on (setLamps below), so their glow on the ground never lights.
@@ -1382,15 +1387,15 @@ async function main() {
       previousBest = best;
       // What the run earns (a car's level, achievements) is shown with the finish screen, not over the clock.
       holdNotices();
-      prizeHtml = careerMode && !autopilot ? awardPrize(stage.def.name, timer.time, car.params.name, damageAtFinish) : '';
+      prizeHtml = careerMode && !autopilot ? awardPrize(stage.def.name, timer.time, spec, damageAtFinish) : '';
       if (weekly) weeklyResult = weeklyBoard({ week: weekly.week, time: timer.time, name: loadCareer().career.driver, trace: traceOf(recorder.data()) });
       // The weekly challenge and Party add to the car's experience too; every stage starts with the car intact.
       if (weekly || party) void recordOutside({ mode: weekly ? 'weekly' : 'party', stage: stage.def.name, car: car.params.name, time: timer.time, before: null, after: damageAtFinish });
       // The autopilot's time is not the driver's: never saved or synced.
       const record = !autopilot && (!best || timer.time < best.time);
-      if (counts) submitted = submitRun(stage.def, tier, { time: timer.time, splits: [...timer.splits], car: car.params.name, ghost: recorder.data() }, record);
+      if (counts) submitted = submitRun(stage.def, tier, { time: timer.time, splits: [...timer.splits], car: car.params.name, ghost: recorder.data(), parts: runBuild(spec).parts }, record);
       if (record) {
-        best = { time: timer.time, splits: [...timer.splits], ghost: recorder.data(), car: car.params.name };
+        best = { time: timer.time, splits: [...timer.splits], ghost: recorder.data(), car: car.params.name, ...(counts && runBuild(spec)) };
         saveRecord(stage.def, tier, best);
         void syncNow();
       }

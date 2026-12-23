@@ -3,10 +3,12 @@
 import type { CareerState } from "../account/protocol";
 import { syncNow } from "../account/sync";
 import { sponsorDeals } from "../dev";
-import { t } from "../i18n";
+import { t, tn } from "../i18n";
 import { CARS, type CarModel } from "../physics/params";
 import { applyUpgrades, dealDecals, fittedLevels, formatMoney, isWorks, mainOn, sponsorsOf, type Quote } from "./career";
 import { wornDecor } from "./decor";
+import type { RaceSpec } from "./garage";
+import type { BuildChange } from "./garageChoices";
 import { visibleCarbon } from "./panels";
 import { wornRim } from "./rims";
 import { rateOf, type Company } from "./sponsors";
@@ -20,18 +22,21 @@ export function commit(career: CareerState) {
   void syncNow();
 }
 
-/** A car as it is in the career that `read` gives, which is read when the car is built, so a purchase or new paint shows up immediately. */
-export function modelIn(m: CarModel, read: () => CareerState): CarModel {
+/**
+ * A car as it is in the career that `read` gives, which is read when the car is built, so a purchase or new paint shows up
+ * immediately. `parts`: what is on it, for a car frozen for a competition, which still wears the look it has now.
+ */
+export function modelIn(m: CarModel, read: () => CareerState, parts = () => fittedLevels(read(), nameOf(m))): CarModel {
   const car = nameOf(m);
   const main = () => (sponsorDeals ? mainOn(read(), car) : undefined);
   return {
     ...m,
-    make: () => applyUpgrades(m.make(), fittedLevels(read(), car)),
+    make: () => applyUpgrades(m.make(), parts()),
     // A works car's livery carries its sponsor; its parts add no decals.
     // With sponsor deals, the name of a part's maker is no longer on the car for free.
     sponsors: () => {
       if (sponsorDeals) return dealDecals(read(), car);
-      return isWorks(car) ? [] : sponsorsOf(fittedLevels(read(), car));
+      return isWorks(car) ? [] : sponsorsOf(parts());
     },
     // The main sponsor's colours go over the driver's own, which are kept for when the deal ends.
     get paint() {
@@ -54,6 +59,12 @@ export function modelIn(m: CarModel, read: () => CareerState): CarModel {
 
 /** Owned cars. */
 export const ownedModels = (career: CareerState): CarModel[] => CARS.filter((m) => career.garage[nameOf(m)]).map((m) => modelIn(m, () => loadCareer().career));
+
+/** The car as it was entered in a competition: its parts and settings then, in the look it has now. Null if it is no longer owned. */
+export function raceModel(spec: RaceSpec): CarModel | null {
+  const m = CARS.find((x) => nameOf(x) === spec.car);
+  return m && loadCareer().career.garage[spec.car] ? modelIn(m, () => loadCareer().career, () => spec.parts) : null;
+}
 
 /** The denied text shown in the row when the money doesn't reach. */
 export const poor = (price: number) => t(`Du har inte råd: det kostar ${formatMoney(price)}.`, `You can't afford it: it costs ${formatMoney(price)}.`);
@@ -87,4 +98,25 @@ export function countUp(
     if (u < 1) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+}
+
+// --- The pages about one car (garageMenu.ts, classMenu.ts) ---
+
+/** Every page about the car looks the same: the car, and a column with the choices over a card (index.html, .garage-card). */
+export const PAGE = { side: true, hero: true, carView: true, orbit: true } as const;
+export const card = (html: string) => `<div class="body garage-card">${html}</div>`;
+export const line = (html: string, cls = '') => `<p${cls && ` class="${cls}"`}>${html}</p>`;
+export const list = (names: string[]) => names.map((n) => tn(n)).join(', ');
+/** A card with what there is to say, or none. */
+export const cardOrNone = (html: string[]) => (html.some(Boolean) ? card(html.join('')) : undefined);
+
+/** What a build changes on the car, a line for each kind. */
+export function buildDiffHtml({ on, off, set, missing }: BuildChange, same: boolean): string {
+  return [
+    same && line(t('Bilen är byggd så här nu.', 'The car is built like this now.')),
+    on.length && line(`<span class="ahead">+ ${t('På', 'On')}:</span> ${list(on.map((u) => u.name))}`),
+    off.length && line(`<span class="behind">− ${t('Av', 'Off')}:</span> ${list(off.map((u) => u.name))}`),
+    ...set.map(({ part, from, to }) => line(`${tn(part.name)}: ${part.settings![from]!.name} → ${part.settings![to]!.name}`)),
+    missing.length && line(t(`Saknas och köps inte: ${missing.length} ${missing.length === 1 ? 'del' : 'delar'} som den här bilen inte har. Där sitter originalet.`, `Missing and not bought: ${missing.length} ${missing.length === 1 ? 'part' : 'parts'} this car does not have. The original stays there.`), 'behind'),
+  ].filter(Boolean).join('');
 }

@@ -40,6 +40,7 @@ import {
   FINISH_PRIZE,
   MEDALS,
   currentCarName,
+  fittedLevels,
   prizeFor,
   stageTargets,
   TIER_PRIZE,
@@ -62,7 +63,6 @@ import {
   championshipUnlocked,
   closestTier,
   TIER_WINS,
-  openTiers,
   tierHint,
   wonTiers,
   bestPlace,
@@ -79,6 +79,7 @@ import {
   legWeather,
   newProgress,
   newUnlocks,
+  raceTier,
   raceRivals,
   championshipKm,
   championshipMedals,
@@ -117,6 +118,7 @@ import { DEAL_FINISHES, DEAL_WINS, declineOffer, endDeal, finishesLeft, mainOffe
 import { companyOf, mainSponsor, partners, rateOf, type Company } from "./sponsors";
 import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, statsOf } from "./levels";
 import {
+  isRacing,
   loadCareer,
   loadChampionship,
   loadNew,
@@ -126,8 +128,12 @@ import {
   takeStartMoney,
   takeUnlocks,
 } from "./store";
-import { byLine, cash, commit, countUp, modelIn, nameOf, ownedModels, percent, poor, priceHtml } from "./menuParts";
+import { byLine, cash, commit, countUp, modelIn, nameOf, ownedModels, percent, raceModel, poor, priceHtml } from "./menuParts";
 import { workshop } from "./garageMenu";
+import { builtTiers, entryTiers, raceSpec } from "./carClass";
+import { classOf, movedUp } from "./classChoice";
+import { suggestClass, tellMoved } from "./classMenu";
+import type { RaceSpec } from "./garage";
 
 /** The notices for what a career earned: each car's new level, and the achievements, one by one or, when many come at once, together. */
 function awardNotices(awards: Award[]): Notice[] {
@@ -244,20 +250,21 @@ const buyMessage = (
 /** What to drive: car, stage, (for championships) the progress, and the weather and tyres. */
 interface Launch {
   model: CarModel;
+  /** The car as entered: what it drives as, and the class its time counts in. */
+  spec: RaceSpec;
   stage: StageDef;
   championship: ChampionshipProgress | null;
   weather: Weather;
   tyre: TyreType;
 }
 
-/** The next stage of a championship in progress, with the car and its upgrades, or null. */
+/** The next stage of a championship in progress, with the car as it was entered, or null. */
 export function resumeChampionship(): Omit<Launch, "weather" | "tyre"> | null {
   const p = loadChampionship();
   const def = p && championshipById(p.id);
   const stage = def && stageByName(def.legs[p.leg]!);
-  const model =
-    p && ownedModels(loadCareer().career).find((m) => nameOf(m) === p.car);
-  return p && stage && model ? { model, stage, championship: p } : null;
+  const model = p?.spec && raceModel(p.spec);
+  return p?.spec && stage && model ? { model, spec: p.spec, stage, championship: p } : null;
 }
 
 type Abort = "abort" | "stay";
@@ -516,7 +523,7 @@ export async function careerMenu(
     if (c === "back") return null;
     if (c === "stage") {
       // A championship's stages one at a time with their leaderboards; the medal times and their prize money as a table.
-      const tiers = TIERS.filter((k) => tierUnlocked(career, k));
+      const tiers = TIERS.filter((k) => tierUnlocked(career, k) || builtTiers(career).has(k));
       // The gold time in the highest class unlocked, the one the player is likely to drive.
       const top = tiers.at(-1)!;
       const gold = (s: StageDef) => {
@@ -550,10 +557,15 @@ export async function careerMenu(
         const owned = ownedModels(career);
         for (;;) {
           const garage = showCar(owned[0]!, null);
-          const model = await pick(owned, { room: garage });
-          const tyre = model ? await pickTyre(stage, weather, model, true, 0, null, garage) : null;
+          const model = await pick(owned, { room: garage, detail: (m) => classDetail(nameOf(m)) });
+          if (model) await tellMoved(nameOf(model), garage, showIn(garage, nameOf(model)));
+          const tyre = model ? await pickTyre(stage, weather, model, true, 0, null, garage, isRacing(nameOf(model)) ? fittedLevels(loadCareer().career, nameOf(model)) : undefined) : null;
           garage.close();
-          if (model && tyre) return { model, stage, championship: null, weather, tyre };
+          // Frozen after the tyres, whose page has the settings.
+          if (model && tyre) {
+            const spec = raceSpec(nameOf(model), fittedLevels(loadCareer().career, nameOf(model)));
+            return { model: raceModel(spec)!, spec, stage, championship: null, weather, tyre };
+          }
           if (!model) break;
         }
       }
@@ -888,7 +900,7 @@ async function championshipMenu(
   show?: ChampionshipDef,
 ): Promise<Launch | null> {
   const unseen = new Set(loadNew("championships"));
-  let last = show?.id ?? (CHAMPIONSHIPS.find((ch) => openTiers(career, ch).length && !wonTiers(career, ch).length) ?? CHAMPIONSHIPS[0]!).id;
+  let last = show?.id ?? (CHAMPIONSHIPS.find((ch) => entryTiers(career, ch).length && !wonTiers(career, ch).length) ?? CHAMPIONSHIPS[0]!).id;
   for (;;) {
     const id = await showMenu<string>({
       title: t("Mästerskap", "Championships"),
@@ -902,9 +914,9 @@ async function championshipMenu(
           label: tn(ch.name),
           note: championshipCard(career, ch),
           image: CHAMPIONSHIP_IMAGES[ch.id],
-          badge: unseen.has(ch.id) && openTiers(career, ch).length ? t("Ny", "New") : undefined,
+          badge: unseen.has(ch.id) && entryTiers(career, ch).length ? t("Ny", "New") : undefined,
           value: ch.id,
-          locked: !openTiers(career, ch).length,
+          locked: !entryTiers(career, ch).length,
         })),
         backItem(""),
       ],
@@ -914,7 +926,7 @@ async function championshipMenu(
     const def = championshipById(id);
     if (!def) return null;
     last = id;
-    if (!openTiers(career, def).length) continue;
+    if (!entryTiers(career, def).length) continue;
     if (unseen.delete(id)) saveNew("championships", [...unseen]);
     // Back from the class page goes to this list.
     const launch = await pickClass(def, pick, showCar);
@@ -924,7 +936,7 @@ async function championshipMenu(
 
 /** The classes the championship is open in: a chip each, with a trophy for the ones won and a padlock for the locked, or what unlocks it. */
 function openInClasses(career: CareerState, def: ChampionshipDef) {
-  const open = openTiers(career, def);
+  const open = entryTiers(career, def);
   const won = wonTiers(career, def);
   const chips = TIERS.map((k) => {
     const state = won.includes(k) ? "won" : open.includes(k) ? "open" : "locked";
@@ -958,6 +970,7 @@ function describe(e: HistoryEntry): [string, string] {
         e.time !== undefined && formatTime(e.time),
         e.medal ? tn(e.medal) : t("i mål", "finished"),
         e.car,
+        e.tier && classLabel(e.tier),
         money,
       ),
     ];
@@ -968,6 +981,7 @@ function describe(e: HistoryEntry): [string, string] {
         !!e.place && `${trophy(e.place)}${ordinal(e.place)} ${t("av", "of")} ${e.of}`,
         e.time !== undefined && formatTime(e.time),
         e.car,
+        e.tier && classLabel(e.tier),
         money,
       ),
     ];
@@ -1008,12 +1022,12 @@ function championshipPrizesHtml(career: CareerState, def: ChampionshipDef, tier:
 }
 
 /**
- * The career overview's trophy cabinet: a shelf per class unlocked, with a compartment per championship open in it,
+ * The career overview's trophy cabinet: a shelf per class open to the player, with a compartment per championship open in it,
  * its name and a trophy per difficulty, the ones not won yet dimmed. None before the first win.
  */
 function trophyCabinet(career: CareerState): string | undefined {
   if (!CHAMPIONSHIPS.some((ch) => wonTiers(career, ch).length)) return undefined;
-  const shelves = TIERS.filter((k) => tierUnlocked(career, k)).map((k) => ({ k, shown: CHAMPIONSHIPS.filter((ch) => championshipUnlocked(career, ch, k)) }));
+  const shelves = TIERS.map((k) => ({ k, shown: CHAMPIONSHIPS.filter((ch) => entryTiers(career, ch).includes(k)) })).filter(({ shown }) => shown.length);
   const won = shelves.reduce((n, { k, shown }) => n + shown.reduce((m, ch) => m + wonDifficulties(career, ch, k).length, 0), 0);
   const all = shelves.reduce((n, { shown }) => n + shown.length * DIFFICULTIES.length, 0);
   const html = shelves
@@ -1113,8 +1127,8 @@ async function ladder(pick: Pick) {
       side: true,
       hero: true,
       body: `<div>${t(
-        `Bilarna delas in i klasser efter drivning och effekt. Varje klass har egna tider och rekord. Vinn ${TIER_WINS} mästerskap i en klass för att låsa upp nästa.`,
-        `The cars are grouped in classes by drive and power. Each class has its own times and records. Win ${TIER_WINS} championships in a class to unlock the next.`,
+        `Bilarna säljs i klasser efter drivning och effekt, och tävlar i den klass de är byggda för. Varje klass har egna tider och rekord. Vinn ${TIER_WINS} mästerskap i en klass för att låsa upp nästa hos bilhandlaren, eller bygg upp en bil till den.`,
+        `The cars are sold in classes by drive and power, and compete in the class they are built for. Each class has its own times and records. Win ${TIER_WINS} championships in a class to unlock the next at the dealer, or build a car up to it.`,
       )}</div>`,
       items: [
         ...TIERS.flatMap((k) =>
@@ -1154,7 +1168,7 @@ async function garage(pick: Pick, show?: string) {
       const career = loadCareer().career;
       const parts = offeredParts(career, car);
       if (isWorks(car)) return t("fabriksbyggd tävlingsbil", "works-built rally car");
-      return `${parts.filter((u) => levelOf(career, car, u.id)).length}/${parts.length} ${t("delar monterade", "parts fitted")}`;
+      return `${classDetail(car)} · ${parts.filter((u) => levelOf(career, car, u.id)).length}/${parts.length} ${t("delar monterade", "parts fitted")}`;
     },
     plaque: (m) => levelPlaque(loadCareer().career, nameOf(m)),
   });
@@ -1306,17 +1320,17 @@ function serviceLine(bill: ReturnType<typeof serviceBill>) {
 export function awardPrize(
   stageName: string,
   time: number,
-  car: string,
+  { car, tier }: RaceSpec,
   damage: CarDamage,
 ): string {
-  const { medal, prize } = prizeFor(stageName, time, tierOf(car));
+  const { medal, prize } = prizeFor(stageName, time, tier);
   const career = loadCareer().career;
   const paid = logged(
     { ...career, money: career.money + prize },
-    { kind: "stage", name: stageName, car, time, medal, amount: prize },
+    { kind: "stage", name: stageName, car, tier, time, medal, amount: prize },
   );
   const bill = serviceBill(career, car, STAGE_LENGTHS[stageName] ?? 0, prize);
-  const { career: next, awards } = afterRun(settleService(paid, car, bill), { mode: "single", stage: stageName, car, time, before: null, after: damage });
+  const { career: next, awards } = afterRun(settleService(paid, car, bill), { mode: "single", stage: stageName, car, tier, time, before: null, after: damage });
   commitAwards(next, awards);
   return `${prizeLine(prize, medal ? tn(medal) : undefined)}${serviceLine(bill)}<div class="note-line">${t("Bilen lagas gratis efter enstaka lopp.", "The car is repaired for free after a single stage.")}</div>`;
 }
@@ -1429,9 +1443,10 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
   warmWhenIdle(stageByName(def.legs[0]!));
   for (;;) {
     const career = loadCareer().career;
-    const owned = (k: Tier) => Object.keys(loadCareer().career.garage).filter((car) => tierOf(car) === k).length;
-    const open = (k: Tier) => championshipUnlocked(career, def, k);
-    const eligible = tier ? ownedModels(career).filter((m) => tierOf(nameOf(m)) === tier) : [];
+    // By how the cars are built now, not by the class they are sold in.
+    const owned = (k: Tier) => carsIn(loadCareer().career, k).length;
+    const open = (k: Tier) => entryTiers(career, def).includes(k);
+    const eligible = tier ? ownedModels(career).filter((m) => classOf(career, nameOf(m)).tier === tier) : [];
     // Only the championship's card under the heading: the prize money and the results once both are picked.
     const ready = tier !== undefined && difficultyPicked;
     const card = championshipCard(career, def, ready ? tier : undefined);
@@ -1439,7 +1454,14 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
     // Why a class can't be driven yet, and how near it is to opening (the wins in the class below): under the card
     // while the highlight is on the class, so the tabs stay short enough for all four to fit.
     const whyNot = (k: Tier) => {
-      const why = !open(k) ? unlockHint(career, def, k) : owned(k) ? "" : t("Ingen bil i klassen: köp en först", "No car in the class: buy one first");
+      const down = tooHigh(career, k).length;
+      const why = !open(k)
+        ? `${unlockHint(career, def, k)}${tierUnlocked(career, k) ? "" : ` ${t(`eller bygg en bil till klass ${k}`, `or build a car up to class ${k}`)}`}`
+        : owned(k)
+          ? carsIn(career, k).map((car) => `${car}, ${classOf(career, car).points} ${t("poäng", "points")}`).join("<br>")
+          : down
+            ? t("Ingen bil byggd för klassen: se förslag för en du har", "No car built for the class: see a suggestion for one you have")
+            : t("Ingen bil i klassen: köp en först", "No car in the class: buy one first");
       const near = tierUnlocked(career, k) ? "" : `<i class="bar"><b style="width: ${Math.round(Math.min(1, tierWins(career, (k - 1) as Tier) / TIER_WINS) * 100)}%"></b></i>`;
       return why ? `<div class="stat">${why}${near}</div>` : "";
     };
@@ -1473,7 +1495,7 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
           : []),
         ...(ready
           ? [
-              { ...row("go", eligible.length === 1 ? t("Starta", "Start") : t("Välj bil och starta", "Choose a car and start"), eligible.length === 1 ? nameOf(eligible[0]!) : undefined), heading: `<span class="call go${fresh === "go" ? " fresh" : ""}">&nbsp;</span>` },
+              { ...row("go", eligible.length === 1 ? t("Starta", "Start") : t("Välj bil och starta", "Choose a car and start"), eligible.length === 1 ? `${nameOf(eligible[0]!)} · ${classDetail(nameOf(eligible[0]!))}` : `${t("Klass", "Class")} ${tier}`), heading: `<span class="call go${fresh === "go" ? " fresh" : ""}">&nbsp;</span>` },
             ]
           : []),
         backItem(0 as const),
@@ -1506,7 +1528,12 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
       difficultyPicked = true;
       focus = ready ? k : "go";
     } else {
-      if (!owned(k)) await dealer(pick, carsOf(k));
+      // A car that has moved up is told of here, where it matters: in the class it left or the one it is in now.
+      for (const car of Object.keys(loadCareer().career.garage)) {
+        const moved = movedUp(loadCareer().career, car);
+        if (moved && (moved.from === k || moved.to === k)) await inGarage(showCar, car, (room, show) => tellMoved(car, room, show));
+      }
+      if (!owned(k)) await carFor(k, pick, showCar);
       if (!owned(k)) continue;
       fresh = tier === undefined ? "difficulty" : undefined;
       lastTier = tier = k;
@@ -1515,10 +1542,57 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
   }
 }
 
+/** The player's cars in the class as they are built now, and those sold in it or lower that are built past it. */
+const carsIn = (career: CareerState, tier: Tier) => Object.keys(career.garage).filter((car) => classOf(career, car).tier === tier);
+const tooHigh = (career: CareerState, tier: Tier) => Object.keys(career.garage).filter((car) => tierOf(car) <= tier && classOf(career, car).tier > tier);
+
+/** The car's class and points as it is built now, under its name before an entry. */
+const classDetail = (car: string) => {
+  const { tier, points } = classOf(loadCareer().career, car);
+  return `${t("Klass", "Class")} ${tier} · ${points} ${t("poäng", "points")}`;
+};
+
+/** Shows the car in the room as it would be in a career, or as it is. */
+const showIn = (room: Showroom, car: string) => {
+  const factory = CARS.find((m) => nameOf(m) === car)!;
+  return (career?: CareerState) => room.show(modelIn(factory, career ? () => career : () => loadCareer().career));
+};
+
+/** Opens the garage with the car for one of its pages. */
+async function inGarage(showCar: ShowCar, car: string, page: (room: Showroom, show: (career?: CareerState) => void) => Promise<unknown>) {
+  const room = showCar(ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!, null);
+  await page(room, showIn(room, car));
+  room.close();
+}
+
+/** A class without a car built for it: a suggestion for one built past it, or the dealer. */
+async function carFor(tier: Tier, pick: Pick, showCar: ShowCar) {
+  // A car in a championship is locked, but then no other can be entered either.
+  const down = tooHigh(loadCareer().career, tier);
+  const choice = !down.length
+    ? "dealer"
+    : await showMenu<string>({
+        title: tierLabel(tier),
+        side: true,
+        hero: true,
+        heroImage: classImage(tier),
+        body: `<div>${t("Ingen av dina bilar är byggd för klassen. Se minsta möjliga ändring för en du har, eller köp en ny.", "None of your cars is built for the class. See the smallest change to one you have, or buy a new one.")}</div>`,
+        items: [
+          ...down.map((car) => ({ label: t(`Förslag för ${car}`, `Suggestion for the ${car}`), detail: classDetail(car), value: car })),
+          { label: t("Till bilhandlaren", "To the dealer"), value: "dealer" },
+          backItem(""),
+        ],
+        cancel: "",
+      });
+  if (choice === "dealer") await dealer(pick, carsOf(tier));
+  else if (choice) await inGarage(showCar, choice, (room, show) => suggestClass(choice, room, show, tier));
+}
+
 /** From Start: the car (picked in the garage if there are several in the class), the tyres and the first stage. */
 async function launchChampionship(def: ChampionshipDef, tier: Tier, pick: Pick, showCar: ShowCar): Promise<Launch | null> {
   const career = loadCareer().career;
-  const eligible = ownedModels(career).filter((m) => tierOf(nameOf(m)) === tier);
+  const inClass = (m: CarModel) => classOf(loadCareer().career, nameOf(m)).tier === tier;
+  const eligible = ownedModels(career).filter(inClass);
   const stage = stageByName(def.legs[0]!);
   if (!stage || !eligible.length) return null;
   // The car is picked in the garage and stands there behind the preview and the tyres, until the stage loads.
@@ -1527,22 +1601,28 @@ async function launchChampionship(def: ChampionshipDef, tier: Tier, pick: Pick, 
     eligible.length === 1
       ? eligible[0]!
       : await pick(ownedModels(career), {
-          locked: (m) => tierOf(nameOf(m)) !== tier,
+          locked: (m) => !inClass(m),
           lockedLabel: t(`Bara bilar i klass ${tier}`, `Only class ${tier} cars`),
+          detail: (m) => classDetail(nameOf(m)),
           room: garage,
         });
   if (!model) {
     garage.close();
     return null;
   }
-  // Only saved at start.
-  const progress = newProgress(def, nameOf(model), Math.floor(Math.random() * 2 ** 31), settings.difficulty);
-  const weather = legWeather(progress, 0);
+  const car = nameOf(model);
+  const seed = Math.floor(Math.random() * 2 ** 31);
+  const weather = legWeather(newProgress(def, car, seed), 0);
   // The same preview as between stages, with an intact car; it closes the garage on every way out.
-  const left = await beforeLeg(def, nameOf(model), 0, WHOLE, () => garage, weather, false, true);
+  const left = await beforeLeg(def, car, 0, WHOLE, () => garage, weather, false, true);
   if (!left || left.later) return null;
+  // Entered as it stands after the tyres' page, which has the settings. In another class since it was picked (a sync brought another build): choose again.
+  const spec = raceSpec(car, fittedLevels(loadCareer().career, car));
+  const entered = raceModel(spec);
+  if (spec.tier !== tier || !entered) return null;
+  const progress = newProgress(def, car, seed, settings.difficulty, spec);
   saveChampionship(progress);
-  return { model, stage, championship: progress, weather: left.weather, tyre: left.tyre };
+  return { model: entered, spec, stage, championship: progress, weather: left.weather, tyre: left.tyre };
 }
 
 const WHOLE: CarDamage = {
@@ -1645,11 +1725,11 @@ function legResultHtml(table: Standing[]) {
 }
 
 /**
- * Beside the final result: the stage records in the car's class (and whether this run set them), then facts about
+ * Beside the final result: the stage records in the class it was driven in (and whether this run set them), then facts about
  * the run and the player's earlier runs of the championship. `before` is the history before this run was logged.
  */
 function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: number[], total: number, prize: number, before: HistoryEntry[], prev: ReturnType<typeof finishedCount>, runs: ReturnType<typeof finishedCount>) {
-  const tier = tierOf(p.car);
+  const tier = raceTier(p);
   const rivals = p.rivals!;
   const records = def.legs
     .map((leg, i) => {
@@ -1717,7 +1797,20 @@ export async function championshipLegDone(
   const def = championshipById(p.id)!;
   const times = [...p.times, time];
   const total = times.reduce((a, b) => a + b, 0);
-  const run: RunEvent = { mode: "championship", stage: def.legs[p.leg]!, car: p.car, time, before: p.damage, after: damage };
+  // Another tab, or a finish that came twice, may have counted this stage or ended the championship: it pays once.
+  const stored = loadChampionship();
+  if (stored?.id !== p.id || stored.seed !== p.seed || stored.leg !== p.leg) {
+    await showMenu({
+      title: tn(def.name),
+      side: true,
+      hero: true,
+      body: `${resultBody}<div class="note-line">${t("Etappen är redan räknad eller mästerskapet avslutat, så tiden ger inget mer.", "The stage has already been counted or the championship ended, so this time adds nothing.")}</div>`,
+      items: [{ label: t("Till karriären", "To the career"), value: 0 }],
+    });
+    return { prize: 0 };
+  }
+  const tier = raceTier(p);
+  const run: RunEvent = { mode: "championship", stage: def.legs[p.leg]!, car: p.car, tier, time, before: p.damage, after: damage };
   // Kept in the progress, so the championship knows at its end whether any stage added damage.
   const scuffed = !!p.scuffed || addedDamage(p.damage, damage);
   p = { ...raceRivals(p, time), ...(scuffed && { scuffed }) };
@@ -1732,15 +1825,14 @@ export async function championshipLegDone(
 
   if (times.length === def.legs.length) {
     const career = loadCareer().career;
-    const tier = tierOf(p.car);
     const { prize } = championshipPrize(def, tier, place, difficultyOf(p), hasWon(career, def, tier, difficultyOf(p)));
     const bonus = sponsorDeals ? mainBonus(career, p.car, prize) : 0;
-    const won = withFinish(place === 1 ? withWin(career, def, tier, difficultyOf(p)) : career, def, place, total, p.car);
+    const won = withFinish(place === 1 ? withWin(career, def, tier, difficultyOf(p)) : career, def, place, total, p.car, tier);
     // For the career menu's notices, on the other side of the page reload, and the Ny badges in the championship menu.
-    const unlocked = newUnlocks(career, won);
+    const unlocked = newUnlocks(career, won, entryTiers);
     saveUnlocks(unlocked);
     // A championship already open in another class is not new: the notice about the class is enough.
-    const fresh = { cars: unlocked.cars, championships: unlocked.championships.filter((id) => !openTiers(career, championshipById(id)!).length) };
+    const fresh = { cars: unlocked.cars, championships: unlocked.championships.filter((id) => !entryTiers(career, championshipById(id)!).length) };
     for (const kind of ["championships", "cars"] as const) saveNew(kind, [...new Set([...loadNew(kind), ...fresh[kind]])]);
     const finished = logged(
       {
@@ -1751,6 +1843,7 @@ export async function championshipLegDone(
         kind: "championship",
         name: def.name,
         car: p.car,
+        tier,
         place,
         of: table.length,
         time: total,
@@ -1758,7 +1851,7 @@ export async function championshipLegDone(
         amount: prize + bonus,
       },
     );
-    const event = championshipEvent(career, def, p.car, place, difficultyOf(p), times, !scuffed, p.repairs ?? 0);
+    const event = championshipEvent(career, def, p.car, place, difficultyOf(p), times, !scuffed, p.repairs ?? 0, p.spec);
     const bill = serviceBill(career, p.car, championshipKm(def) * 1000, prize);
     const earned = afterRun(settleService(finished, p.car, bill), run, event);
     commitAwards(earned.career, earned.awards);
@@ -1856,7 +1949,10 @@ async function beforeLeg(
   let chosen: RepairPart | "all" | "go" | "back" | undefined;
   let countFrom = loadCareer().career.money;
   const start = async () => {
-    const tyre = await pickTyre(nextStage!, weather, ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!, true, leg, def, room);
+    // After the first stage's start the car is the one entered, whatever the garage has.
+    const spec = pausable ? loadChampionship()?.spec : undefined;
+    const model = (spec && raceModel(spec)) ?? ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!;
+    const tyre = await pickTyre(nextStage!, weather, model, true, leg, def, room, spec?.parts);
     if (!tyre) return null;
     room?.close();
     return { damage, later: false as const, weather, tyre };

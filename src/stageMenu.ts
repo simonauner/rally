@@ -3,7 +3,8 @@ import type { CareerState } from './account/protocol';
 import { leads } from './board';
 import { boardKey } from './career/board';
 import { TIERS } from './career/career';
-import { lengthHeading, CHAMPIONSHIPS, championshipKm, openTiers, unlockHint, type ChampionshipDef } from './career/championship';
+import { entryTiers } from './career/carClass';
+import { lengthHeading, CHAMPIONSHIPS, championshipKm, unlockHint, type ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { decimal, t, tn } from './i18n';
@@ -68,7 +69,7 @@ const LAUREL = [1, -1]
 export const WREATH = `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t('leder', 'leading')}"><g fill="#5fae3f" stroke="#234d18" stroke-width=".45">${LAUREL}</g></svg>`;
 
 /** A championship's stages can be driven alone once it is open in a class. */
-const stagesOpen = (career: CareerState, c: ChampionshipDef) => openTiers(career, c).length > 0;
+const stagesOpen = (career: CareerState, c: ChampionshipDef) => entryTiers(career, c).length > 0;
 
 /** How many stages the career can drive as single stages. */
 export const unlockedStageCount = (career: CareerState) => stageGroups().reduce((n, g) => n + (stagesOpen(career, g.c) ? g.legs.length : 0), 0);

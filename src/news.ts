@@ -27,6 +27,12 @@ const NEWS: NewsItem[] = [
       ]
     : []),
   {
+    date: '2026-12-23',
+    svTitle: 'Klass efter hur bilen är byggd', enTitle: 'Class by how the car is built',
+    sv: 'Dina delar avgör nu vilken klass bilen tävlar i, så en vässad klass 1-bil kan ta sig an klass 2. Under Klass och förslag i verkstaden kan du välja en klass att stanna i och se det minsta bytet som tar bilen ner en klass. Bilen låses som den är när du anmäler den till ett mästerskap. Resultat och rekord du redan har står kvar i den klass där du körde dem.',
+    en: 'Your parts now decide which class the car competes in, so a tuned class 1 car can take on class 2. Under Class and suggestions in the workshop you can choose a class to stay in and see the smallest change that takes the car down a class. The car is locked as it is when you enter it in a championship. Results and records you already have stay in the class you drove them in.',
+  },
+  {
     date: '2026-12-22',
     svTitle: 'Ny ekonomi i karriären', enTitle: 'New career economy',
     sv: 'Trimma din 240 eller spara till en Kaze? Du börjar nu med 40 000 kr. Bilarna har blivit dyrare och mästerskapen ger mindre prispengar på pallen. Vinn fem olika mästerskap i din klass för att öppna nästa. I garagets verkstad kan du sälja bilen och se när det är dags för service. Däck, bromsar, koppling och motor servas automatiskt för högst halva prissumman. Reparationer kostar mer i högre klasser. Bryter du mästerskapet lagas bilen fortfarande gratis.',
