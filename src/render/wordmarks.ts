@@ -1,6 +1,6 @@
 /** One path per letter, positioned by eye on a 50-unit cap height. */
 type Letter = [x: number, outline: string];
-type Mark = { width: number; letters: Letter[] };
+export type Mark = { width: number; letters: Letter[] };
 
 export const kvarn: Mark = {
   width: 307,

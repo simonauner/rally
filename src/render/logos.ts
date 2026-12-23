@@ -4,7 +4,7 @@
  * a vermouth maker's ball and bar), but its own name and its own emblem. A logo is drawn from x = 0 rightwards in a box 100 high and returns its width;
  * `drawLogo` scales it into a decal's row.
  */
-import { signatures, kvarn, ljung, corbeau, drawWordmark } from './wordmarks';
+import { type Mark, signatures, kvarn, ljung, corbeau, drawWordmark } from './wordmarks';
 import type { Sponsor } from '../physics/params';
 
 type C = CanvasRenderingContext2D;
@@ -107,7 +107,13 @@ let stacked = false;
 /** The model's name while `nameplate` draws a car maker's logo: its emblem and name without the plate and the team's word, and the model under the name. */
 let model: string | null = null;
 
-function signedModel(c: C, fg: string, emblem: () => void, mark: typeof kvarn) {
+const markWidth = (mark: Mark, cap: number) => mark.width * cap / 50;
+
+function teamMark(c: C, mark: Mark, x: number, y: number, cap: number, fg: string) {
+  inset(c, x, y - cap / 2, cap / 50, () => drawWordmark(c, mark, fg));
+}
+
+function signedModel(c: C, fg: string, emblem: () => void, mark: Mark) {
   inset(c, 0, 0, 1, emblem);
   c.canvas.classList.add('signed');
   inset(c, 120, 4, 1, () => drawWordmark(c, mark, fg));
@@ -612,7 +618,6 @@ const BOARD_LOGOS: Record<string, Logo> = {
   // The team — the Swedish car maker's spaced serif capitals and round emblem; a millstone. Only its own two colours,
   // so the workshop's gables can paint it grey on white.
   'Kvarn Motorsport': (c, { fg, bg = '#1d3f7a' }) => {
-    const o = { face: SERIF, weight: 700, sx: 1.35 };
     const millstone = () => {
       ring(c, 50, 50, 36, 9, fg);
       disc(c, 50, 50, 8, fg);
@@ -624,19 +629,19 @@ const BOARD_LOGOS: Record<string, Logo> = {
     if (model) return signedModel(c, fg, millstone, kvarn);
     /** KVARN `cap` high from (x, y), a rule under it and MOTORSPORT as wide under that. */
     const name = (x: number, y: number, cap: number) => {
-      const t = wordW(c, 'KVARN', cap, o);
-      word(c, 'KVARN', x, cap, fg, { ...o, y });
+      const t = markWidth(kvarn, cap);
+      teamMark(c, kvarn, x, y, cap, fg);
       box(c, x, y + cap * 0.67, t, cap / 16, 0, fg);
       word(c, 'MOTORSPORT', x, cap * 0.27, fg, { sx: t / wordW(c, 'MOTORSPORT', cap * 0.27), y: y + cap * 0.96 });
     };
     if (stacked) {
-      const w = wordW(c, 'KVARN', 22, o) + 40;
+      const w = markWidth(kvarn, 22) + 40;
       box(c, 0, 0, w, 100, 6, bg);
-      inset(c, w / 2 - 33, 2, 0.66, millstone);
+      inset(c, w / 2 - 30, 2, 0.6, millstone);
       name(20, 72, 22);
       return w;
     }
-    const w = 130 + wordW(c, 'KVARN', 48, o) + 30;
+    const w = 130 + markWidth(kvarn, 48) + 30;
     box(c, 0, 0, w, 100, 6, bg);
     inset(c, 10, 0, 1, millstone);
     name(130, 40, 48);
@@ -659,9 +664,8 @@ const BOARD_LOGOS: Record<string, Logo> = {
     for (const y of [91, 96]) box(c, 30, y, t, 2.5, 0, '#f2d22e');
     return w;
   },
-  // A car dealer — the dealers' red serif names on cream; a sprig of heather.
+  // A car dealer — the red wordmark on cream; a sprig of heather.
   'Ljungby Bil': (c, { fg, bg = '#f2f2ee' }) => {
-    const o = { face: SERIF, weight: 700 };
     const sprig = () => {
       box(c, 5, 10, 90, 80, 15, fg);
       c.save();
@@ -689,24 +693,26 @@ const BOARD_LOGOS: Record<string, Logo> = {
     };
     if (model) return signedModel(c, fg, sprig, ljung);
     /** "BIL" reversed out of a box `h` high from (x, y). */
+    const bilWidth = (h: number) => wordW(c, 'BIL', h * 0.65) + h * 0.54;
     const bil = (x: number, y: number, h: number) => {
-      box(c, x, y, wordW(c, 'BIL', h * 0.65) + h * 0.54, h, h * 0.12, fg);
+      box(c, x, y, bilWidth(h), h, h * 0.12, fg);
       word(c, 'BIL', x + h * 0.27, h * 0.65, bg, { y: y + h / 2 });
     };
     if (stacked) {
-      const t = wordW(c, 'Ljungby', 22, o);
+      const t = markWidth(ljung, 22);
       const w = t + 40;
       box(c, 0, 0, w, 100, 6, bg);
-      inset(c, w / 2 - 28, -2, 0.6, sprig);
-      word(c, 'Ljungby', 20, 22, fg, { ...o, y: 62 });
-      bil(w / 2 - (wordW(c, 'BIL', 12) + 10) / 2, 78, 18);
+      inset(c, w / 2 - 25, 0, 0.5, sprig);
+      teamMark(c, ljung, 20, 62, 22, fg);
+      bil(w / 2 - bilWidth(18) / 2, 78, 18);
       return w;
     }
-    const t = wordW(c, 'Ljungby', 56, o);
-    const w = 120 + t + 18 + wordW(c, 'BIL', 34) + 28 + 26;
+    const t = markWidth(ljung, 56);
+    const w = 120 + t + 18 + bilWidth(52) + 26;
     box(c, 0, 0, w, 100, 6, bg);
     inset(c, 10, 0, 1, sprig);
-    bil(word(c, 'Ljungby', 120, 56, fg, o) + 18, 24, 52);
+    teamMark(c, ljung, 120, 50, 56, fg);
+    bil(120 + t + 18, 24, 52);
     return w;
   },
   // A car maker's sport arm — the French maker's beast in a shield and its tricolour; a raven.
@@ -727,19 +733,19 @@ const BOARD_LOGOS: Record<string, Logo> = {
     if (model) return signedModel(c, fg, shield, corbeau);
     /** CORBEAU `cap` high from (x, y), with the tricolour and SPORT under it. */
     const name = (x: number, y: number, cap: number) => {
-      word(c, 'CORBEAU', x, cap, fg, { sx: 1.2, y });
+      teamMark(c, corbeau, x, y, cap, fg);
       const k = cap / 44;
       for (const [i, col] of ['#1d5fa8', '#ffffff', '#d0141c'].entries()) box(c, x + i * 22 * k, y + 32 * k, 20 * k, 14 * k, 0, col);
       word(c, 'SPORT', x + 76 * k, 18 * k, fg, { slant: SL, y: y + 39 * k });
     };
     if (stacked) {
-      const w = wordW(c, 'CORBEAU', 18, { sx: 1.2 }) + 40;
+      const w = markWidth(corbeau, 18) + 40;
       box(c, 0, 0, w, 100, 6, bg);
       inset(c, w / 2 - 30, 2, 0.6, shield);
       name(20, 72, 18);
       return w;
     }
-    const w = 120 + wordW(c, 'CORBEAU', 44, { sx: 1.2 }) + 30;
+    const w = 120 + markWidth(corbeau, 44) + 30;
     box(c, 0, 0, w, 100, 6, bg);
     inset(c, 4, 0, 1, shield);
     name(120, 38, 44);
@@ -834,15 +840,17 @@ const BOARD_LOGOS: Record<string, Logo> = {
  * A works team's sign: its emblem (drawn in a 100 × 100 box) and the maker's name over the team's word, spread as wide.
  * Only the team's two colours, so the service tent's gables can paint it grey on white.
  */
-function team(c: C, { fg, bg = '#ffffff' }: Sponsor, emblem: () => void, name: keyof typeof signatures, sub: string, o: Word = {}) {
+function team(c: C, { fg, bg = '#ffffff' }: Sponsor, emblem: () => void, name: keyof typeof signatures, sub: string, slant = 0) {
   if (model) return signedModel(c, fg, emblem, signatures[name]);
-  const t = wordW(c, name, 46, o);
+  // Leave room for the signature's descending y above the team line.
+  const cap = name === 'HENRY' ? 42 : 46;
+  const t = markWidth(signatures[name], cap);
   const w = 124 + t + 30;
   box(c, 0, 0, w, 100, 6, bg);
   inset(c, 10, 0, 1, emblem);
-  word(c, name, 124, 46, fg, { ...o, y: 38 });
-  const sx = Math.min(1.8, (t - (o.slant ?? 0) * 16) / wordW(c, sub, 16));
-  word(c, sub, 124, 16, fg, { slant: o.slant, sx, y: 80 });
+  teamMark(c, signatures[name], 124, name === 'HENRY' ? 33 : 38, cap, fg);
+  const sx = Math.min(1.8, (t - slant * 16) / wordW(c, sub, 16));
+  word(c, sub, 124, 16, fg, { slant, sx, y: 80 });
   return w;
 }
 
@@ -853,7 +861,7 @@ const TEAM_LOGOS: Record<string, Logo> = {
     team(c, sp, () => {
       stroke(c, sp.fg, 6, () => c.ellipse(50, 50, 44, 30, 0, 0, TAU));
       word(c, 'H', 50 - wordW(c, 'H', 34, { face: SERIF, weight: 700, slant: SL }) / 2, 34, sp.fg, { face: SERIF, weight: 700, slant: SL });
-    }, 'HENRY', 'MOTORSPORT', { face: SERIF, weight: 700, slant: SL, sx: 1.1 }),
+    }, 'HENRY', 'MOTORSPORT', SL),
   // The Japanese maker's blue and gold; the sky (sora), a crescent moon and a star.
   'Sora World Rally Team': (c, sp) =>
     team(c, sp, () => {
@@ -864,7 +872,7 @@ const TEAM_LOGOS: Record<string, Logo> = {
         c.bezierCurveTo(49, 96, 7, 27, 65, 10);
       });
       poly(c, sp.fg, [70, 13, 75, 32, 94, 37, 75, 42, 70, 61, 65, 42, 46, 37, 65, 32]);
-    }, 'SORA', 'WORLD RALLY TEAM', { face: GEO, weight: 700, sx: 1.3 }),
+    }, 'SORA', 'WORLD RALLY TEAM'),
   // The Japanese maker's European works team; its star (hoshi) in a ring.
   'Hoshi Team Europe': (c, sp) =>
     team(c, sp, () => {
@@ -872,7 +880,7 @@ const TEAM_LOGOS: Record<string, Logo> = {
       const star: number[] = [];
       for (let i = 0; i < 10; i++) star.push(50 + (i % 2 ? 11 : 28) * Math.sin((i * TAU) / 10), 53 - (i % 2 ? 11 : 28) * Math.cos((i * TAU) / 10));
       poly(c, sp.fg, star);
-    }, 'HOSHI', 'TEAM EUROPE', { slant: SL }),
+    }, 'HOSHI', 'TEAM EUROPE', SL),
   // The Italian maker's racing department; a fox's (volpe) head for its emblem.
   'Volpe Squadra Corse': (c, sp) =>
     team(c, sp, () => {
@@ -880,12 +888,12 @@ const TEAM_LOGOS: Record<string, Logo> = {
       for (const d of [-1, 1]) oval(c, 50 + d * 16, 52, 7, 3.5, d * 0.5, sp.bg!);
       poly(c, sp.bg!, [22, 26, 33, 35, 23, 40]);
       poly(c, sp.bg!, [78, 26, 67, 35, 77, 40]);
-    }, 'VOLPE', 'SQUADRA CORSE', { face: SERIF, weight: 700, sx: 1.2 }),
+    }, 'VOLPE', 'SQUADRA CORSE'),
   // The German maker's racing arm in silver and black; the mountain pass it is named after.
   'Brenner Rennsport': (c, sp) =>
     team(c, sp, () => {
       poly(c, sp.fg, [3, 83, 33, 29, 47, 53, 67, 15, 98, 83, 84, 83, 66, 43, 45, 83, 30, 83, 40, 65, 33, 53, 17, 83]);
-    }, 'BRENNER', 'RENNSPORT', { face: GEO, weight: 700, sx: 1.1 }),
+    }, 'BRENNER', 'RENNSPORT'),
   // The Japanese maker's rally arm, red on black; a storm (arashi) as the thunder drum's three commas.
   'Arashi Rally Team': (c, sp) =>
     team(c, sp, () => {
@@ -900,13 +908,13 @@ const TEAM_LOGOS: Record<string, Logo> = {
         }
         poly(c, sp.fg, tail);
       }
-    }, 'ARASHI', 'RALLY TEAM', { slant: SL, sx: 1.1 }),
+    }, 'ARASHI', 'RALLY TEAM', SL),
   // The Japanese maker's racing tuner, red on white; the wind (kaze) in three curling lines.
   'Kaze Racing': (c, sp) =>
     team(c, sp, () => {
       for (const [y, l] of [[33, 66], [56, 90], [79, 58]] as const)
         stroke(c, sp.fg, 7, () => (c.moveTo(8, y), c.lineTo(l - 8, y), c.arc(l - 8, y - 8, 8, Math.PI / 2, -Math.PI / 2 - 0.6, true)));
-    }, 'KAZE', 'RACING', { slant: SL, sx: 1.2 }),
+    }, 'KAZE', 'RACING', SL),
   // The German maker's motorsport arm; its stripes, here in its one colour.
   'Bayern Motorsport': (c, sp) =>
     team(c, sp, () => {
@@ -914,13 +922,13 @@ const TEAM_LOGOS: Record<string, Logo> = {
         poly(c, sp.fg, [x + 18, 10, x + 36, 10, x + 19, 46, x + 1, 46]);
         poly(c, sp.fg, [x + 1, 54, x + 19, 54, x + 36, 90, x + 18, 90]);
       }
-    }, 'BAYERN', 'MOTORSPORT', { face: GEO, weight: 700, sx: 1.15 }),
+    }, 'BAYERN', 'MOTORSPORT'),
   // The Japanese maker's rally team; a wave (nami) breaking in a ring.
   'Nami Rally Team': (c, sp) =>
     team(c, sp, () => {
       ring(c, 50, 50, 40, 6, sp.fg);
       fill(c, sp.fg, () => (c.moveTo(14, 66), c.quadraticCurveTo(40, 64, 52, 40), c.quadraticCurveTo(64, 22, 80, 34), c.quadraticCurveTo(64, 34, 62, 50), c.quadraticCurveTo(68, 66, 86, 66), c.arc(50, 50, 40, 0.42, Math.PI - 0.42)));
-    }, 'NAMI', 'RALLY TEAM', { face: GEO, weight: 700, sx: 1.3 }),
+    }, 'NAMI', 'RALLY TEAM'),
 };
 
 /** Whether the sponsor has a logo of its own rather than its name in plain lettering. */
