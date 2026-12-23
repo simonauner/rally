@@ -1,6 +1,6 @@
 # How the graphics have changed
 
-Fourteen pictures of the same place, one per significant change in how the game looks. Each is the Sora 2.0 Turbo seen from
+Fifteen pictures, one per significant change in how the game looks. All but the last are of the same place: each is the Sora 2.0 Turbo seen from
 behind and to the left, 1500 m into Grinsbol, by day with no rain. Only the game changes between them; the stage, the car,
 the weather, the camera and the window are the same. Dates are December 2026 unless stated.
 
@@ -106,6 +106,15 @@ The trees rise and sink in groups some tens of metres across and the spruces tak
 make an even edge. The shafts of sun stay among the trees and fade in front of the road, which keeps its edges and posts clear
 into a bend against the sun. The trunks stand where they stood.
 
+## 15. Farms with houses of their own, 23 Dec (MIL-02)
+
+![Farms with houses of their own](iterations/15-farms.jpg)
+
+The map's buildings were one red box with white corners. Now a house is red, yellow or plastered with a chimney, a door and
+proper windows, and a farm building a timber barn or a sheet-metal hall, by its size and its place in the map. A farm's
+buildings match, and a building looks the same on every stage. No farm stands by the usual place on Grinsbol, so this is
+1440 m into Ytterkolksele, in autumn, with the same car and camera.
+
 ## How the pictures were taken
 
 Each picture is a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
@@ -120,7 +129,7 @@ light picker (`?ljus` came on 19 Dec), so every picture shows the light the stag
 
 The parked-car mode (`?at`, `?cam`) was added on 5 Dec, so pictures 1–4 had it backported by hand, and nothing else was
 changed in those commits. Pictures 1–3 are from before `?etapp`, so the patch also skips their stage, car and tyre menus.
-Pictures 5–14 use the mode as it is.
+Pictures 5–15 use the mode as it is.
 
 To add a picture, check out the commit, run `npm run dev`, take the same address and add it here with its date, commit and
 what changed.

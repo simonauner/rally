@@ -50,6 +50,7 @@ import { VIBBERBO } from './real/vibberbo';
 import { FOREST, FOREST_MAX_HEIGHT, FOREST_OFFSETS, FOREST_STEP } from './real/forest';
 import { LANDMARKS } from './real/landmarks';
 import { GROUND_BAND, GROUND_FAR_BAND } from './real/ground';
+import { HOUSE_IDS } from './real/houseIds';
 import { ROADSIDE } from './real/roadside';
 import { HAZARDS } from './real/hazards';
 import { STAGE_LENGTHS } from './real/lengths';
@@ -111,6 +112,8 @@ export interface Prop {
   /** A real building's half length (along its local x) and half depth; made-up ones have HOUSE_SIZE. */
   hl?: number;
   hd?: number;
+  /** A real building's way in OpenStreetMap, where it is known, which its look goes by (render/houses.ts). */
+  id?: number;
 }
 
 /** A rock (kind 0), a stump (1) or a silage bale (2) drawn by hand where cutting a corner would pay (real/hazards.ts): [x, z, kind]. */
@@ -167,6 +170,8 @@ interface House {
   hl: number;
   hd: number;
   kind: 'house' | 'barn' | 'shed';
+  /** Its way in OpenStreetMap (real/houseIds.ts), where known. */
+  id?: number;
 }
 
 const HOUSE_KINDS = ['house', 'barn', 'shed'] as const;
@@ -221,11 +226,12 @@ export const smoothLine = (pts: { x: number; z: number }[], step: number, half: 
 export const roads = (data: number[][] | undefined, ox = 0, oz = 0) =>
   (data ?? []).map((r) => Array.from({ length: r.length / 2 }, (_, i) => ({ x: r[2 * i]! + ox, z: r[2 * i + 1]! + oz })));
 
-/** A part's houses moved by (ox, oz), leaving out those `have` already holds where two parts overlap. */
-export function houses(data: number[] | undefined, ox = 0, oz = 0, have: House[] = []): House[] {
+/** A part's houses moved by (ox, oz), with their ids where there is one for every house, leaving out those `have` already holds where two parts overlap. */
+export function houses(data: number[] | undefined, ox = 0, oz = 0, have: House[] = [], ids: number[] = []): House[] {
+  const known = ids.length * 6 === data?.length;
   const out: House[] = [];
   for (let i = 0; data && i + 5 < data.length; i += 6) {
-    const h = { x: data[i]! + ox, z: data[i + 1]! + oz, yaw: data[i + 2]!, hl: data[i + 3]!, hd: data[i + 4]!, kind: HOUSE_KINDS[data[i + 5]!]! };
+    const h: House = { x: data[i]! + ox, z: data[i + 1]! + oz, yaw: data[i + 2]!, hl: data[i + 3]!, hd: data[i + 4]!, kind: HOUSE_KINDS[data[i + 5]!]!, ...(known ? { id: ids[i / 6] } : {}) };
     if (!have.some((o) => Math.hypot(o.x - h.x, o.z - h.z) < 2)) out.push(h);
   }
   return out;
@@ -1301,7 +1307,7 @@ export class Stage extends World {
       // The house's local x runs along (cos yaw, -sin yaw), its local z along (sin yaw, cos yaw).
       const corners = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([u, v]) => ({ x: h.x + u * h.hl * c + v * h.hd * sn, z: h.z - u * h.hl * sn + v * h.hd * c }));
       const y = Math.min(...corners.map((p) => this.sceneryHeightAt(p.x, p.z)));
-      this.props.push({ kind: h.kind, x: h.x, z: h.z, y, yaw: h.yaw, hl: h.hl, hd: h.hd });
+      this.props.push({ kind: h.kind, x: h.x, z: h.z, y, yaw: h.yaw, hl: h.hl, hd: h.hd, id: h.id });
       if (Math.min(...corners.map((p) => this.project(p.x, p.z).d)) > CORRIDOR_WALL + 1) continue;
       for (let k = 0; k < 4; k++) {
         const a = corners[k]!;
@@ -1999,7 +2005,7 @@ function realStages(
       runout: FINISH_MARGIN + RUNOUT_EXTRA,
       ...(onward ? {} : { straightRunout: true }),
       ...(LANDMARKS[part.name] ? { landmarks: LANDMARKS[part.name] } : {}),
-      ...(ROADSIDE[part.name]?.houses.length ? { houses: houses(ROADSIDE[part.name]!.houses) } : {}),
+      ...(ROADSIDE[part.name]?.houses.length ? { houses: houses(ROADSIDE[part.name]!.houses, 0, 0, [], HOUSE_IDS[part.name]) } : {}),
       ...(HAZARDS[part.name]?.length ? { hazards: HAZARDS[part.name] } : {}),
       ...(ROADSIDE[part.name]?.turns ? { turns: roads([ROADSIDE[part.name]!.turns!])[0] } : {}),
       ...(FOREST[part.name] ? { forest: FOREST[part.name] } : {}),
@@ -2246,7 +2252,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     road.push(...a.slice(0, k).map(([x, z, y, w = 6]) => [x + ox, z + oz, y + oy, w] as [number, number, number, number]));
     paved.push(...a.slice(0, k).map((_, j) => !winter && part.surfaces?.[j] === 'a'));
     ways.push(partWays(part, surface, ox, oz));
-    real.push(...houses(ROADSIDE[part.name]?.houses, ox, oz, real));
+    real.push(...houses(ROADSIDE[part.name]?.houses, ox, oz, real, HOUSE_IDS[part.name]));
     // The same obstacle can be drawn in both parts where they overlap.
     for (const [x, z, kind] of HAZARDS[part.name] ?? []) if (!hazards.some((h) => Math.hypot(h[0] - x - ox, h[1] - z - oz) < 1)) hazards.push([x + ox, z + oz, kind]);
     if (hasGround(part.name)) ground.push({ part: part.name, x: ox, y: oy, z: oz, ...(i ? { from: os } : {}), ...(next ? { to: os + along } : {}) });

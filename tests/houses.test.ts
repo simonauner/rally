@@ -1,0 +1,51 @@
+/**
+ * The looks of the map's buildings (render/houses.ts): the ids line up with the houses, and a building looks the same on
+ * every stage it stands by, whichever way it is driven. Run: npm run test:houses
+ */
+import assert from 'node:assert';
+import { FULL_STAGES, STAGES, type Prop } from '../src/physics/stage';
+import { HOUSE_IDS } from '../src/physics/real/houseIds';
+import { ROADSIDE } from '../src/physics/real/roadside';
+import { houseLook } from '../src/render/houses';
+
+const parts = Object.entries(ROADSIDE).filter(([, r]) => r.houses.length);
+for (const [part, { houses }] of parts) assert.equal(HOUSE_IDS[part]?.length, houses.length / 6, `${part}: an id for every house`);
+assert.equal(Object.keys(HOUSE_IDS).length, parts.length, 'no ids for parts without houses');
+
+/** The angle between two turns (rad). */
+const apart = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+type Seen = { stage: string; hl: number; hd: number; kind: string; look: NonNullable<ReturnType<typeof houseLook>> };
+const seen = new Map<number, Seen[]>();
+const turned = new Set<number>();
+const resized = new Set<number>();
+let pairs = 0;
+for (const def of [...STAGES, ...FULL_STAGES])
+  for (const h of def.houses ?? []) {
+    const look = houseLook({ ...h, y: 0 } as Prop);
+    if (!look) continue;
+    const other = seen.get(h.id!)?.[0];
+    if (other) {
+      pairs++;
+      const { yaw, ...rest } = look;
+      const { yaw: yaw0, ...rest0 } = other.look;
+      // The same way fitted to two roads: some metres off in place and size, so ids given in the wrong order show here.
+      if (Math.abs(h.hl - other.hl) + Math.abs(h.hd - other.hd) > 1.5) resized.add(h.id!);
+      else if (h.kind === other.kind) assert.deepEqual(rest, rest0, `way ${h.id} on ${def.name} and ${other.stage}`);
+      if (apart(yaw, yaw0) > 0.3) turned.add(h.id!);
+    }
+    seen.set(h.id!, [...(seen.get(h.id!) ?? []), { stage: def.name, hl: h.hl, hd: h.hd, kind: h.kind, look }]);
+  }
+console.log(`${seen.size} buildings, ${pairs} sightings more; ${resized.size} of them another size there, ${turned.size} with another front`);
+// The nearly square ones, whose smallest rectangle lies a quarter turn round in another part's fit.
+assert.ok(resized.size <= 6 && turned.size <= 5, 'the same building on another stage');
+
+for (const back of STAGES.filter((s) => s.name.endsWith(' baklänges'))) {
+  const there = STAGES.find((s) => `${s.name} baklänges` === back.name)!;
+  const looks = (s: typeof there) => (s.houses ?? []).map((h) => houseLook({ ...h, y: 0 } as Prop));
+  assert.deepEqual(looks(back), looks(there), `${there.name} looks the same both ways`);
+}
+
+const plain = { kind: 'house', x: 0, y: 0, z: 0, yaw: 0, hl: 6, hd: 4 } as const;
+assert.equal(houseLook(plain), null, 'a house without an id is drawn as before');
+assert.notEqual(houseLook({ ...plain, id: 1 }), null);
+console.log('houses ok');

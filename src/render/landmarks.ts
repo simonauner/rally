@@ -8,6 +8,7 @@ import balePicture from '../assets/bale.webp';
 import { bale } from './models/bale';
 import { picturedGeometry } from './models/model';
 import { schlick, skyAt, sunDirection } from './lighting';
+import { buildHouses, houseLook, type HouseLook } from './houses';
 import { farLean, farMirror } from './realLook';
 import { sunColor, sunDisc } from './sunRays';
 import { COLORS } from './terrain';
@@ -277,7 +278,8 @@ function buildDeck(stage: Stage, r: Crossing, half: number, top: number, lift: n
 }
 
 /**
- * The landmarks from the map data: lakes and rivers, red farmhouses with white corners, roundpole fences and
+ * The landmarks from the map data: lakes and rivers, the buildings the map has (houses.ts), or else red farmhouses with
+ * white corners, roundpole fences and
  * silage bales in the fields, bogs with low pines, clear-cuts with stumps, power lines,
  * bridge railings, and railway bridges with the track under them; the crowd at a crest is in crowd.ts. Only where `keep` says
  * the ground along the road is built: elsewhere they would hang in the air.
@@ -542,9 +544,12 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
   }
   const tilt = (a: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a);
   const lying = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+  const known: [Prop, HouseLook][] = [];
   stage.props.forEach((p, propIndex) => {
     if (!keep(stage.project(p.x, p.z).s)) return;
-    if (p.kind === 'house' || p.kind === 'barn' || p.kind === 'shed') {
+    const look = houseLook(p);
+    if (look) known.push([p, look]);
+    else if (p.kind === 'house' || p.kind === 'barn' || p.kind === 'shed') {
       const made = p.kind === 'shed' ? null : HOUSE_SIZE[p.kind];
       const hx = p.hl ?? made![0];
       const hz = p.hd ?? made![1];
@@ -596,6 +601,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
       add(p.kind === 'rock' ? 'rock' : 'hazardStump', hazardMatrix(p.kind, p.x, p.y, p.z, p.trunk!.r, p.trunk!.top!, p.yaw));
     }
   });
+  if (known.length) group.add(buildHouses(stage, known));
   // The power lines: a row of pylons across the road and out over the forest, with three sagging wires
   // between them, so they read as wires and not as a straight deck floating above the trees.
   const wireSpans: THREE.Matrix4[] = [];

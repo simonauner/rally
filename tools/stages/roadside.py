@@ -57,7 +57,8 @@ TURNS = ('turning_circle', 'turning_loop')
 
 
 def parse_osm(files):
-    """[(tags, [(lat, lon)...])] of the ways in OSM XML files, and of the turning places as single points."""
+    """[(tags, [(lat, lon)...])] of the ways in OSM XML files, and of the turning places as single points. A way's id is
+    its tag '@id'."""
     nodes, ways, turns = {}, {}, {}
     for f in files:
         root = ET.parse(f).getroot()
@@ -66,7 +67,7 @@ def parse_osm(files):
             t = {x.get('k'): x.get('v') for x in n.iter('tag')}
             if t.get('highway') in TURNS: turns.setdefault(n.get('id'), (t, [nodes[n.get('id')]]))
         for w in root.iter('way'): ways.setdefault(w.get('id'), w)
-    return [({x.get('k'): x.get('v') for x in w.iter('tag')}, [nodes[r.get('ref')] for r in w.iter('nd') if r.get('ref') in nodes]) for w in ways.values()] + list(turns.values())
+    return [({'@id': w.get('id'), **{x.get('k'): x.get('v') for x in w.iter('tag')}}, [nodes[r.get('ref')] for r in w.iter('nd') if r.get('ref') in nodes]) for w in ways.values()] + list(turns.values())
 
 
 def osm(name, route):
@@ -81,7 +82,7 @@ def osm(name, route):
         el['elements'] = [e for e in el['elements'] if e['type'] == 'way' or e['tags'].get('highway') in TURNS]
         json.dump(el, open(D + '/roadside.json', 'w'))
     el = json.load(open(D + '/roadside.json'))['elements']
-    return [(e.get('tags', {}), [(g['lat'], g['lon']) for g in e['geometry']]) for e in el if e['type'] == 'way' and e.get('geometry')] + [
+    return [({'@id': str(e['id']), **e.get('tags', {})}, [(g['lat'], g['lon']) for g in e['geometry']]) for e in el if e['type'] == 'way' and e.get('geometry')] + [
         (e['tags'], [(e['lat'], e['lon'])]) for e in el if e['type'] == 'node' and e.get('tags', {}).get('highway') in TURNS]
 
 
@@ -297,33 +298,44 @@ def fit_parts(name, parts_by_name):
         yield dict(pn=pn, road=road, G=G, back=back, roadN=roadN, stageN=stageN, route=route, report=report)
 
 
+def near_box(road):
+    """Whether any of some points lies in the box ROAD_FAR m around the road."""
+    xs = [p[0] for p in road]; zs = [p[1] for p in road]
+    box = (min(xs) - ROAD_FAR, min(zs) - ROAD_FAR, max(xs) + ROAD_FAR, max(zs) + ROAD_FAR)
+    return lambda g: any(box[0] <= x <= box[2] and box[1] <= z <= box[3] for x, z in g)
+
+
+def buildings(ways, f):
+    """The buildings drawn beside a part (fit_parts), in the order roadside.ts and houseIds.ts have them: the rectangle and
+    kind of each, its tags and its footprint."""
+    G, roadN, stageN, inbox = f['G'], f['roadN'], f['stageN'], near_box(f['road'])
+    for t, g in ways:
+        if 'building' not in t or len(g) < 4 or t.get('building') in ('roof', 'construction', 'ruins'): continue
+        pts = [G(ll) for ll in g[:-1]]
+        if not inbox(pts): continue
+        cx, cz, d, hl, hd = rectangle(pts)
+        if hl < 1.2 or hd < 1 or roadN(cx, cz, FAR)[0] > FAR: continue
+        # The walls at least 6.5 m from the centre of the game's road and of the map's: off the road and its verge.
+        # The walls drawn, that is: the rectangle, which sticks out past an L-shaped footprint.
+        c, sn = math.cos(d), math.sin(d)
+        box4 = [(cx + u * hl * c - v * hd * sn, cz + u * hl * sn + v * hd * c) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        rim = densify(box4 + box4[:1], 2)
+        if min(min(roadN(x, z, 20)[0], stageN(x, z, 20)[0]) for x, z in rim) < 6.5: continue  # off the map's edge, or in the road where the game's road strays from the map's
+        area = 4 * hl * hd; bt = t.get('building')
+        kind = 2 if area < 28 else 1 if bt in ('barn', 'farm_auxiliary', 'cowshed', 'stable', 'industrial', 'warehouse', 'shed', 'garage', 'garages') or area > 260 or hl > 2.3 * hd else 0
+        if kind == 1 and area < 40: kind = 2
+        yield (cx, cz, d, hl, hd, kind), t, g
+
+
 def stage(name, parts_by_name):
     route = json.load(open(os.path.join(HERE, name, 'route.json')))
     ways = osm(name, route)
     out = {}
     for f in fit_parts(name, parts_by_name):
         pn, road, G, roadN, stageN = f['pn'], f['road'], f['G'], f['roadN'], f['stageN']
-        xs = [p[0] for p in road]; zs = [p[1] for p in road]
-        box = (min(xs) - ROAD_FAR, min(zs) - ROAD_FAR, max(xs) + ROAD_FAR, max(zs) + ROAD_FAR)
-        inbox = lambda g: any(box[0] <= x <= box[2] and box[1] <= z <= box[3] for x, z in g)
+        inbox = near_box(road)
 
-        houses = []
-        for t, g in ways:
-            if 'building' not in t or len(g) < 4 or t.get('building') in ('roof', 'construction', 'ruins'): continue
-            pts = [G(ll) for ll in g[:-1]]
-            if not inbox(pts): continue
-            cx, cz, d, hl, hd = rectangle(pts)
-            if hl < 1.2 or hd < 1 or roadN(cx, cz, FAR)[0] > FAR: continue
-            # The walls at least 6.5 m from the centre of the game's road and of the map's: off the road and its verge.
-            # The walls drawn, that is: the rectangle, which sticks out past an L-shaped footprint.
-            c, sn = math.cos(d), math.sin(d)
-            box4 = [(cx + u * hl * c - v * hd * sn, cz + u * hl * sn + v * hd * c) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-            rim = densify(box4 + box4[:1], 2)
-            if min(min(roadN(x, z, 20)[0], stageN(x, z, 20)[0]) for x, z in rim) < 6.5: continue  # off the map's edge, or in the road where the game's road strays from the map's
-            area = 4 * hl * hd; bt = t.get('building')
-            kind = 2 if area < 28 else 1 if bt in ('barn', 'farm_auxiliary', 'cowshed', 'stable', 'industrial', 'warehouse', 'shed', 'garage', 'garages') or area > 260 or hl > 2.3 * hd else 0
-            if kind == 1 and area < 40: kind = 2
-            houses.append((cx, cz, d, hl, hd, kind))
+        houses = [h for h, _, _ in buildings(ways, f)]
 
         # Turning places: those on the part's road, moved onto its nearest point. A part's road ends at its joint
         # with the next, so one in the overlap is in both parts (fullStage keeps one).
