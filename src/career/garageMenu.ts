@@ -234,6 +234,8 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
   async function choose(place: Place, over: string[]) {
     const crumbs = [...over, tn(place.name)];
     const restoreView = room.keepView();
+    if (place.view) room.turnTo(place.view);
+    const partView = room.keepView();
     const scroll = { top: 0 };
     let row: string | null | undefined;
     let note = '';
@@ -293,7 +295,7 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
         onUnflip: () => {
           comparing = !choices[at]!.worn;
           showChoice();
-          restoreView();
+          partView();
         },
         cancel: -1,
       });

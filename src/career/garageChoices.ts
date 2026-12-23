@@ -5,6 +5,7 @@
  */
 
 import type { CareerState } from '../account/protocol';
+import type { PartView } from '../carSelect';
 import { CARS, type CarModel, type CarParams } from '../physics/params';
 import { carSpecs, HARD_STOPS_MAX, type CarSpecs } from '../physics/specs';
 import { t } from '../i18n';
@@ -69,6 +70,8 @@ export interface Place {
   name: string;
   /** Changes how the car drives: its card then has the numbers and the class. */
   drives: boolean;
+  /** Where on the car it shows: the camera turns there. Without one it stays where it is. */
+  view?: PartView;
   /** Nothing to choose here now, and why. */
   locked?: (career: CareerState) => string | undefined;
   choices: (career: CareerState) => Choice[];
@@ -86,6 +89,9 @@ export function preview(career: CareerState, c: Choice): CareerState | null {
 
 const ORIGINAL: Pick<Choice, 'id' | 'name' | 'owned' | 'buy'> = { id: null, name: 'Original', owned: true, buy: [] };
 
+/** The parts that show on the car, by slot. */
+const VIEWS: Partial<Record<string, PartView>> = { wing: 'wing', exhaust: 'exhaust', discs: 'brakes', brakecooling: 'brakes', calipers: 'brakes' };
+
 /** The places in one of the six categories, in the catalogue's order. */
 export function partPlaces(car: string, group: string): (Place & { slot: string; parts: Upgrade[] })[] {
   const all = upgradesFor(car).filter((u) => u.group === group);
@@ -96,6 +102,7 @@ export function partPlaces(car: string, group: string): (Place & { slot: string;
       parts,
       name: slotName(slot),
       drives: true,
+      view: VIEWS[slot],
       locked: () => (isWorks(car) && !parts.some((u) => u.settings) ? t('Fabriksmonterad: den sitter där den sitter.', 'Fitted by the works: it stays where it is.') : undefined),
       choices: (career) => {
         const on = parts.find((u) => levelOf(career, car, u.id));
@@ -165,6 +172,7 @@ const paint = (car: string): Place => ({
 const rims = (car: string): Place => ({
   name: 'Fälgar',
   drives: false,
+  view: 'rims',
   choices: (career) =>
     rimOffers(career, car).map((o) => ({
       id: o.id,
@@ -180,6 +188,7 @@ const rims = (car: string): Place => ({
 const rimColor = (car: string): Place => ({
   name: 'Fälgfärg',
   drives: false,
+  view: 'rims',
   choices: (career) => {
     const now = career.garage[car]?.rims ?? null;
     return [

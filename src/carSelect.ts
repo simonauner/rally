@@ -195,7 +195,9 @@ export interface Showroom {
   hold(on: boolean): void;
   /** Takes the camera down to the front corner of the car, tilted, until hold is turned off. */
   closeUp(): void;
-  /** Keeps how the player has turned and zoomed the car; calling what it returns glides back to that. */
+  /** Turns the camera to a part of the car; the player turns and zooms it from there. Not on a phone. */
+  turnTo(view: PartView): void;
+  /** Keeps how the car is turned and zoomed; calling what it returns glides back to that. */
   keepView(): () => void;
   /** Whether the car last asked for stands there: until then another car is taken away, so it is never seen under this one's name. */
   state(): CarState;
@@ -222,6 +224,17 @@ const ROOM_CENTER_Y = 0.5;
 const GLIDE = 0.7;
 /** The view of a car just bought: round the car from PICKER_YAW's side, low, close to its front corner, leaning (rad) and aimed so far over the corner (m) that the car stands low in the picture, and how long the camera takes there (s). */
 const CLOSE = { yaw: -0.78, pitch: -0.06, near: 0.62, zoom: 1.5, roll: 0.07, up: 0.3, glide: 1.6 };
+/**
+ * The views of a part (Showroom.turnTo): round the car as PICKER_YAW and up as PICKER_PITCH, the point aimed at from
+ * the car's middle (m) or the part it is found by, and the zoom as a share of the whole car's.
+ */
+const PART_VIEWS = {
+  wing: { yaw: -2.45, pitch: 0.2, aim: new THREE.Vector3(0, 0.5, -1), zoom: 1.3 },
+  rims: { yaw: -1.2, pitch: 0.06, aim: new THREE.Vector3(0, -0.1, 0), zoom: 1.1 },
+  exhaust: { yaw: -2.6, pitch: 0.02, aim: 'outlet', zoom: 1.9 },
+  brakes: { yaw: -1.2, pitch: 0.06, aim: 'wheel', zoom: 3 },
+} as const;
+export type PartView = keyof typeof PART_VIEWS;
 const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(-1.0, 0.9, 0.4), fov: 36 };
 
 /**
@@ -318,12 +331,14 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   let column = false;
   /** Beside the card with the whole car in view, and room to zoom; not in the tent, whose walls are too near. */
   const beside = () => picker && !inside;
+  /** See Showroom.turnTo. */
+  let part: PartView | undefined;
   // Give the full side profile a little more room until the player chooses a zoom.
   let manualZoom: number | undefined;
-  const defaultZoom = () => bottom.matches ? 1 : 1.27 + 0.22 * Math.cos(pickerYaw()) ** 2;
+  const defaultZoom = () => (bottom.matches ? 1 : 1.27 + 0.22 * Math.cos(pickerYaw()) ** 2) * (part ? PART_VIEWS[part].zoom : 1);
   let poseYaw = 0;
   // From the car's other side, so its nose points in towards the middle of the screen.
-  const pickerYaw = () => (beside() ? -PICKER_YAW : PICKER_YAW) + poseYaw;
+  const pickerYaw = () => (part ? PART_VIEWS[part].yaw : beside() ? -PICKER_YAW : PICKER_YAW) + poseYaw;
   let posePitch = 0;
   /** The page's angle of view, zoom and how far the picture is shifted (shares of the screen); `film` is a shift to the side and `rise` one upwards that temporal anti-aliasing keeps, as it sets the view offset itself. */
   const frame = { fov: baseFov, zoom: 1, x: 0, y: 0, film: 0, rise: 0, roll: 0 };
@@ -681,7 +696,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     picker ? '.body, .items, h1, .subtitle, .page-tabs, .keyhint, .aside, .corner, button' : '.panel, .corner',
   );
   const zoomTo = (zoom: number) => {
-    manualZoom = THREE.MathUtils.clamp(zoom, 0.8, 2.5);
+    manualZoom = THREE.MathUtils.clamp(zoom, 0.8, part ? 5 : 2.5);
     project();
   };
   const wheel = (e: WheelEvent) => {
@@ -768,6 +783,17 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     if (zoom && beside()) zoomTo(frame.zoom * Math.exp(zoom * dt));
   };
 
+  /** The point the camera circles, in the world. */
+  const aimAt = (out: THREE.Vector3) => {
+    const aim = part ? PART_VIEWS[part].aim : PICKER_AIM;
+    if (typeof aim !== 'string') return out.copy(aim).add(center);
+    // The pipe low in the picture, with the car over it.
+    if (aim === 'outlet' && mesh?.exhaustTip(out)) return out.setY(out.y + 0.2);
+    const wheel = car?.params.wheels.find((w) => w.mount[0] < 0 && w.front === (aim === 'wheel'));
+    // Without a pipe to be seen: under the rear bumper.
+    return wheel ? out.set(...wheel.mount).add(_a.set(center.x, car!.pos.y, center.z)).add(_b.set(0, 0, aim === 'outlet' ? -0.7 : 0)) : out.copy(center);
+  };
+
   let last = performance.now();
   renderer.setAnimationLoop((now: number) => {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
@@ -804,8 +830,8 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       if (picker) {
         // Orbits the car's middle at a fixed distance, from its front to begin with (car coordinates).
         const a = close ? CLOSE.yaw + poseYaw : pickerYaw();
-        const p = (close ? CLOSE.pitch : PICKER_PITCH) + posePitch;
-        poseLook.copy(PICKER_AIM).add(center);
+        const p = (close ? CLOSE.pitch : part ? PART_VIEWS[part].pitch : PICKER_PITCH) + posePitch;
+        aimAt(poseLook);
         if (close && car) poseLook.set(center.x - 0.35, center.y + 0.25, center.z + car.params.wheels.find((w) => w.front)!.mount[2]);
         poseDir.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p));
       } else {
@@ -883,12 +909,20 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       [poseYaw, posePitch, manualZoom] = [0, 0, CLOSE.zoom];
       project();
     },
+    turnTo(view) {
+      // On a phone the choices and the card would cover most of it.
+      if (bottom.matches) return;
+      glide();
+      part = view;
+      [poseYaw, posePitch, manualZoom] = [0, 0, undefined];
+      project();
+    },
     keepView() {
-      const kept = [poseYaw, posePitch, manualZoom] as const;
+      const kept = [poseYaw, posePitch, manualZoom, part] as const;
       return () => {
-        if (kept[0] === poseYaw && kept[1] === posePitch && kept[2] === manualZoom) return;
+        if (kept[0] === poseYaw && kept[1] === posePitch && kept[2] === manualZoom && kept[3] === part) return;
         glide();
-        [poseYaw, posePitch, manualZoom] = kept;
+        [poseYaw, posePitch, manualZoom, part] = kept;
         project();
       };
     },
