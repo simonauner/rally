@@ -75,7 +75,11 @@ export function picturedGeometry(d: PicturedData, mirrored = false): THREE.Buffe
  * triangles, which glossy paint shows as blotches, and a dent still turns the normals where it is.
  */
 export function shade(g: THREE.BufferGeometry) {
+  // A body panel's windows are drawn as a mesh of their own on the same vertices (separateWindows), so its own index leaves them out.
+  const drawn = g.index;
+  g.index = (g.userData.whole as THREE.BufferAttribute | undefined) ?? drawn;
   g.computeVertexNormals();
+  g.index = drawn;
   const lean = g.getAttribute('lean');
   if (!lean) return;
   const normal = g.getAttribute('normal');

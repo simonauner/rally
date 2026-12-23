@@ -16,6 +16,7 @@ npm run test:physics  # runs in Node, must always be green; test:physics:core + 
 npm run test:account  # account: key, sanitizing, merging
 npm run test:career   # career: purchases, daily bonus, prizes, upgrades
 npm run test:garage   # garage: the save format's migration, fitting and removing parts, looks, builds (docs/garage/02.md); the competition class (docs/garage/04a.md)
+npm run test:windows  # car windows: their shading survives a dent
 npm run test:custom   # own stages (?bygg): routing, profile, forest encoding, TIFF readers
 npm run test:party    # party rooms: joining, start, finish window, DNFs, standings
 npm run test:hints    # loading tips and the key help while driving

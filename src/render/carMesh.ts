@@ -371,7 +371,7 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
 }
 
 /** Draw the windows after the opaque body, sharing its vertex data so dents and cracks still line up. */
-function separateWindows(panel: THREE.Mesh, glass: number, material: THREE.Material) {
+export function separateWindows(panel: THREE.Mesh, glass: number, material: THREE.Material) {
   const g = panel.geometry;
   const mat = g.getAttribute('mat');
   const indices = g.getIndex()!;
@@ -381,6 +381,7 @@ function separateWindows(panel: THREE.Mesh, glass: number, material: THREE.Mater
     (mat.getX(a) === glass ? panes : body).push(a, indices.getX(i + 1), indices.getX(i + 2));
   }
   if (!panes.length) return;
+  g.userData.whole = indices; // for shade(), after a dent
   g.setIndex(body);
   const windows = new THREE.BufferGeometry();
   for (const key of Object.keys(g.attributes)) windows.setAttribute(key, g.getAttribute(key));
