@@ -481,9 +481,11 @@ export async function careerMenu(
             },
             {
               label: t("Klasser", "Classes"),
-              note: t(`Vinn ${TIER_WINS} mästerskap i en klass för att låsa upp nästa.`, `Win ${TIER_WINS} championships in a class to unlock the next.`),
-              detail: `${TIERS.filter((k) => tierUnlocked(career, k)).length}/${TIERS.length} ${t("upplåsta", "unlocked")}`,
-              progress: TIERS.filter((k) => tierUnlocked(career, k)).length / TIERS.length,
+              note: `${t(`Vinn ${TIER_WINS} mästerskap i en klass för att låsa upp nästa.`, `Win ${TIER_WINS} championships in a class to unlock the next.`)}<div class="class-chips">${TIERS.map((k) =>
+                tierUnlocked(career, k)
+                  ? `<span class="class-chip open">${t("Klass", "Class")} ${k} ${t("upplåst", "unlocked")}</span>`
+                  : `<span class="class-chip locked">${LOCK_ICON}${t("Klass", "Class")} ${k} ${t("låst", "locked")}</span>`,
+              ).join("")}</div>`,
               // The top class, the goal.
               image: classImage(TIERS.length),
               value: "ladder",

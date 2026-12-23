@@ -557,6 +557,11 @@
         body:has(#garage-lights) #menu.side.hero .panel:not(.aside) > .body:has(.car-card) { margin-top: 28px; max-height: calc(100% - 28px); }
       }
       #menu.side.hero .hero-info .note { margin-top: 6px; font-size: var(--fs-s); font-weight: 700; line-height: 1.6; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+      /* The career's Klasser: the class chips straight on the picture, so on solid plates, side by side where there is room. */
+      #menu.side.hero .hero-info:has(.note > .class-chips) { max-width: none; }
+      #menu.side.hero .note > .class-chips { margin: 14px 0 0 4px; -webkit-text-stroke: 0; text-shadow: none; }
+      #menu.side.hero .note > .class-chips .open { color: var(--on-pick); background: var(--pick); }
+      #menu.side.hero .note > .class-chips .locked { color: var(--text-secondary); background: var(--card); opacity: 1; }
       #menu.side.hero .hero-info .note .prize { display: table; margin-top: 12px; padding: 4px 16px; font-weight: 800; -webkit-text-stroke: 0; text-shadow: none; background: var(--card); transform: var(--skew); }
       #menu.side.hero .hero-info .note .prize > span { display: block; transform: var(--unskew); }
       #menu.side.hero .hero-detail { bottom: max(28px, calc(6 * var(--uvh))); font-size: var(--fs-s); font-weight: 600; line-height: 1.7; }
