@@ -134,6 +134,7 @@ for (const car of ROAD) {
   const deal = (name: string): CareerState => ({ ...start(GL), sponsors: { deals: [{ name, since: 0 }] } });
   const price = (c: CareerState, name: string) => priceOf(places(GL).find(({ p }) => p.name === name)!.p.choices(c)[1]!);
   assert.deepEqual([price(deal('Kulörverket'), 'Lackfinish'), price(start(GL), 'Lackfinish')], [1000, 2000]);
+  assert.deepEqual([price(deal('Plåtslagarn'), 'Bogseröglor'), price(deal('Plåtslagarn'), 'Vindrutedekal')], [340, 600]);
   const all = dressed(start(GL), GL);
   const { finish: _f, stripes: _s, ...rest } = wornDecor(all, GL);
   assert.deepEqual(wornDecor(all, GL, true), rest, 'only the paint waits for the deal to end');

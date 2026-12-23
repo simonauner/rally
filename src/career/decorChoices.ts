@@ -25,6 +25,11 @@ const EFFECTS: Record<string, string> = {
   'stripes-side': t('Längs sidorna, under dörrens nummer.', 'Along the sides, under the door\'s number.'),
   'stripes-single': t('Över huv, tak och baklucka. Kolfiber som syns målas inte över.', 'Over bonnet, roof and boot lid. Carbon fibre that shows is not painted over.'),
   'stripes-double': t('Över huv, tak och baklucka. Kolfiber som syns målas inte över.', 'Over bonnet, roof and boot lid. Carbon fibre that shows is not painted over.'),
+  mudflaps: t('Bakom alla fyra hjulen, i den färg du vill.', 'Behind all four wheels, in the colour you like.'),
+  towhooks: t('Röda, fram och bak.', 'Red, front and rear.'),
+  bonnetpins: t('Två på huvens framkant.', 'Two at the bonnet\'s front edge.'),
+  'windscreen-strip': t('Bilmärket längs rutans överkant, i den färg du vill.', "The car's make along the top of the glass, in the colour you like."),
+  headtape: t('Ett kryss av gul tejp, som mot stenskott. Ljuset är detsamma.', 'A cross of yellow tape, as against flying stones. The light is the same.'),
 };
 
 /** One of the bought things in a place, or none. `mount`: what the model must have. */
@@ -94,6 +99,7 @@ const flag = (who: 'driver' | 'codriver', name: string) => (car: string): Place 
 });
 
 const IDENTITY = 'Tävlingsidentitet';
+const DETAILS = 'Detaljer';
 const look = (place: Look['place'], more: Partial<Look> = {}): Look => ({ place, sponsored: false, works: false, ...more });
 
 /** After the paint, in the Appearance tab itself. */
@@ -110,4 +116,11 @@ export const DRESSING: Look[] = [
   look(flag('driver', 'Förarens flagga'), { group: IDENTITY }),
   look(text('codriver', 'Kartläsare', 'window'), { group: IDENTITY, text: 'codriver' }),
   look(flag('codriver', 'Kartläsarens flagga'), { group: IDENTITY }),
+  look(item('mudflaps', 'Stänklappar', 'Original', undefined, 'mudflaps'), { group: DETAILS }),
+  look(colorOf('mudflaps', 'Stänklapparnas färg'), { group: DETAILS }),
+  look(item('towhooks', 'Bogseröglor', 'Original', 'front', 'towHooks'), { group: DETAILS }),
+  look(item('bonnetpins', 'Huvlås', 'Original', 'bonnet', 'bonnetPin'), { group: DETAILS }),
+  look(item('windscreen', 'Vindrutedekal', 'Original', 'screen', 'windscreen'), { group: DETAILS }),
+  look(colorOf('windscreen', 'Vindrutedekalens färg', 'screen'), { group: DETAILS }),
+  look(item('headtape', 'Strålkastartejp', 'Original', 'front', 'headTape'), { group: DETAILS }),
 ];
