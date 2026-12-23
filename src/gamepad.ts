@@ -13,6 +13,7 @@ const BUTTONS: Record<number, string | { action: Action }> = {
   3: { action: 'recover' }, // Y
   4: { action: 'shiftDown' }, // LB
   5: { action: 'shiftUp' }, // RB
+  8: { action: 'help' }, // Back
   9: 'Escape', // Start
   12: 'ArrowUp',
   13: 'ArrowDown',
@@ -24,7 +25,7 @@ const NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3'
 /** The analogue controls, read in Controls.sample. */
 const ANALOGUE: Partial<Record<Action, string[]>> = { throttle: ['RT'], brake: ['LT'], left: ['L ←'], right: ['L →'], handbrake: ['A'] };
 
-/** The gamepad controls of an action, for the controls menu. The D-pad is left out: it follows the arrow keys' bindings. */
+/** The gamepad controls of an action, for the controls menu, the loading tips and the driving help. The D-pad is left out: it follows the arrow keys' bindings. */
 export const padButtonsFor = (a: Action): string[] => [
   ...(ANALOGUE[a] ?? []),
   ...Object.entries(BUTTONS)

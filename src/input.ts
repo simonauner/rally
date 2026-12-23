@@ -1,6 +1,9 @@
 import type { Input } from './physics/car';
 import { SHOWN_ACTIONS, actionOf, keysFor, type Action } from './keybinds';
 import './gamepad';
+
+/** How far a stick or trigger goes before it counts as used on purpose rather than resting or drifting. */
+const MEANT = 0.5;
 import type { TouchControls } from './touch';
 
 /** Keyboard, gamepad and touch. Ramps make keys softer than on/off. */
@@ -16,6 +19,11 @@ export class Controls {
   steerSource: 'keys' | 'pad' | 'touch' = 'keys';
   /** What the throttle last came from, the same way. */
   throttleSource: 'keys' | 'pad' | 'touch' = 'keys';
+  /** What the driver last took up, for the help on screen: a key pressed, or a control on the gamepad moved from rest. */
+  device: 'keys' | 'pad' = navigator.getGamepads?.().some((g) => g?.connected && g.mapping === 'standard') ? 'pad' : 'keys';
+  /** The gamepad's driving controls in use, which don't come as keys. */
+  private padUsed: Action[] = [];
+  private padBusy = false;
 
   constructor() {
     addEventListener('keydown', (e) => {
@@ -23,6 +31,8 @@ export class Controls {
       if (e.target instanceof HTMLInputElement || (e.target instanceof Element && e.target.closest('[data-keys]'))) return;
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
+      // The gamepad's buttons come as keys too (gamepad.ts), but not from the user's hand.
+      if (e.isTrusted && !e.repeat && actionOf(e.code)) this.device = 'keys';
       // Bound keys shouldn't scroll the page or open the browser's help.
       if (actionOf(e.code) || e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     });
@@ -42,9 +52,9 @@ export class Controls {
     return hit;
   }
 
-  /** The shown actions whose keys are held or were pressed this frame. */
+  /** The shown actions whose keys are held or were pressed this frame, or that the gamepad drives. */
   usedActions(): Action[] {
-    return SHOWN_ACTIONS.filter((a) => keysFor(a.id).some((c) => this.keys.has(c) || this.pressed.has(c))).map((a) => a.id);
+    return SHOWN_ACTIONS.filter((a) => this.padUsed.includes(a.id) || keysFor(a.id).some((c) => this.keys.has(c) || this.pressed.has(c))).map((a) => a.id);
   }
 
   endFrame() {
@@ -56,9 +66,26 @@ export class Controls {
     return keysFor(a).some((c) => this.keys.has(c));
   }
 
+  /** Follows which controls are in use on the gamepad; it becomes the device when one leaves its rest, not while it is held. */
+  private watch(pad: Gamepad | null) {
+    const [ax, lt, rt] = [pad?.axes[0] ?? 0, pad?.buttons[6]?.value ?? 0, pad?.buttons[7]?.value ?? 0];
+    this.padUsed = [];
+    if (rt > MEANT) this.padUsed.push('throttle');
+    if (lt > MEANT) this.padUsed.push('brake');
+    if (ax < -MEANT) this.padUsed.push('left');
+    if (ax > MEANT) this.padUsed.push('right');
+    if (pad?.buttons[0]?.pressed) this.padUsed.push('handbrake');
+    const busy = !!pad && pad.mapping === 'standard' && (this.padUsed.length > 0 || pad.buttons.some((b) => b.value > MEANT));
+    if (busy && !this.padBusy) this.device = 'pad';
+    if (!pad) this.device = 'keys';
+    this.padBusy = busy;
+  }
+
   /** speed: the car's, in m/s; keys turn the wheel out more slowly the faster it goes. */
   sample(dt: number, speed: number): Input {
     const pad = navigator.getGamepads?.().find((g) => g && g.connected) ?? null;
+
+    this.watch(pad);
 
     let throttleT = this.down('throttle') ? 1 : 0;
     if (throttleT) this.throttleSource = 'keys';

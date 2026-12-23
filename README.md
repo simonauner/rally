@@ -72,7 +72,7 @@ These are the defaults. Every key but Esc and F1 (left out of the list, like the
 `src/keybinds.ts`): Edit, click the field and press the keys (up to four), then Save. The bindings are saved in the
 browser (`rally.keys`); a key bound to another action moves over.
 
-Gamepad: left stick, RT/LT, A = handbrake. A hit kicks it, and shakes the view for half a second (not with the system's reduced motion on).
+Gamepad: left stick, RT/LT, A = handbrake, Back = help. The help on screen shows the buttons of what you last used, keyboard or gamepad. A hit kicks it, and shakes the view for half a second (not with the system's reduced motion on).
 
 Touch (phones and tablets, `src/touch.ts`): asked once when a stage has loaded on a touch screen, and switched in
 Settings. Held in landscape, the left thumb steers on a sideways slider, the right thumb pushes up for throttle and down

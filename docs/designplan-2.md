@@ -298,7 +298,7 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [x] KAR-11 · Granska hela belöningsflödet — klar (Claude, se commit med KAR-11)
 - [x] KAR-12 · Gör första bilköpet personligt — klar (Claude, se commit med KAR-12)
 - [ ] KAR-13 · Visa nästa långsiktiga mål — struken (Simon 2026-12-23: raden bredvid kassan gjorde karriärsidan rörig)
-- [ ] D2-04 · Handkontrollshjälp, M. — ledig
+- [x] D2-04 · Handkontrollshjälp, M. — klar (Claude, se commit med D2-04)
 - [ ] D2-05 · Testbanans vägval, S. — ledig
 - [ ] D2-11 · Hjälprutan, S. — ledig
 - [ ] D2-16 · Tekniska kurvor, M. — ledig
@@ -309,6 +309,8 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 
 Idéer och små fel som dök upp under arbetet. De väntar tills de prioriteras tillsammans.
 
+- Tangenttipsen i menyerna, som ”Enter välj”, visar tangenter även med handkontroll.
+- Handkontrollens knappar har Xbox-namn även på en PlayStation-kontroll.
 - Nyhetsarkivet går inte att nå från huvudmenyn när allt är läst.
 - Notisen om en upplåst klass kunde ha en ”Visa”-knapp.
 - Pilen bredvid ett långt bilnamn ligger nära kortet vid 720p.

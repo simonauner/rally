@@ -1282,6 +1282,7 @@ async function main() {
     }
     // After the finish the autopilot steers; the finish screen takes over the keys when shown.
     const finished = timer.state === 'finished';
+    hud.drivingHelp.follow(controls.device);
     // Before the actions below take their presses; not behind a party's menu or the finish screen.
     if (!paused && !finishShown && intro === 1 && goAt !== null && now >= goAt) hud.drivingHelp.update(controls.usedActions(), frameDt);
     if (controls.wasAction('menu') && !finishShown) void pause();
