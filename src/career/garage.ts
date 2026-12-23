@@ -6,6 +6,7 @@
 
 import { isCareerState, type CareerState, type Look, type OwnedCar } from '../account/protocol';
 import { CAR_PRICES, clash, currentCarName, fittedLevels, isWorks, logged, quote, tierOf, TIERS, upgradesFor, type BuyResult, type Levels, type Quote, type Tier } from './career';
+import { carLevel, LEVEL_DECOR } from './levels';
 import type { Expense } from './sponsors';
 
 /** Something bought once per car that only changes how it looks. */
@@ -43,6 +44,14 @@ export function buyCosmetic(career: CareerState, car: string, item: Cosmetic): B
   if (career.money < price) return 'poor';
   const paid = logged({ ...career, money: career.money - price }, { kind: 'upgrade', name: item.name, car, amount: -price });
   return changed(paid, car, { ...owned, cosmetics: [...(owned.cosmetics ?? []), item.id], look: { ...owned.look, items: { ...owned.look?.items, [item.slot]: item.id } } });
+}
+
+/** Puts on decor the car has earned by its level (LEVEL_DECOR), for free. It joins the cosmetics as it is put on, since what is worn must be there (isLook). */
+export function wearEarned(career: CareerState, car: string, id: string): CareerState | 'unknown' {
+  const owned = career.garage[car];
+  const item = LEVEL_DECOR.find((x) => x.id === id);
+  if (!owned || !item || isWorks(car) || carLevel(career.cars?.[car]) < item.level) return 'unknown';
+  return changed(career, car, { ...owned, cosmetics: [...new Set([...(owned.cosmetics ?? []), id])], look: { ...owned.look, items: { ...owned.look?.items, [item.slot]: id } } });
 }
 
 /** `from` with the changes in `to`, where null takes the key away; undefined when nothing is left. */

@@ -19,7 +19,7 @@ import { removeBuild, restoreLook, saveBuild } from './garage';
 import { buildChange, change, hasChoice, isDriven, LOOKS, moved, partPlaces, preview, priceOf, settingsOf, values, type Choice, type Place, type Stat } from './garageChoices';
 import { BUILD_NAMES, buildAbout, BUY_AND_FIT, CANCEL, FIT_FREE, FITTED, inChampionship, RACING, LOCKED, ORIGINAL, OWNED, RESTORE, STAT_NAMES, TABS } from './garageTexts';
 import { writeText } from './identityMenu';
-import { buildDiffHtml, card, cardOrNone, cash, commit, countUp, line, list, modelIn, nameOf, PAGE, percent, poor, priceHtml } from './menuParts';
+import { buildDiffHtml, card, cardOrNone, cash, commit, countUp, line, list, modelIn, nameOf, nextReward, PAGE, percent, poor, priceHtml } from './menuParts';
 import { mainSponsor, rateOf } from './sponsors';
 import { isRacing, loadCareer, loadChampionship } from './store';
 
@@ -132,6 +132,7 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
       def ? line(inChampionship(`${tn(def.name)}, ${t(`etapp ${p.leg + 1} av ${def.legs.length}`, `stage ${p.leg + 1} of ${def.legs.length}`)}`)) : '',
       works && tab !== 'builds' ? line(t('Fabriksbyggd tävlingsbil: delarna är monterade från start, och de ställbara ställer du fritt. Ingen omlackering.', 'Works-built rally car: its parts come fitted, and you set the adjustable ones freely. No repaint.')) : '',
       tab === 'performance' ? classHtml(career, car, career) : '',
+      tab === 'looks' && nextReward(career, car) ? line(nextReward(career, car)) : '',
       tab === 'builds' ? line(buildAbout) : '',
     ];
   }

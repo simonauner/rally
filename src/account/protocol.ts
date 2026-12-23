@@ -129,7 +129,7 @@ function parseRecord(value: string): StageRecord | null {
 
 /** What is chosen of the car's look beyond its paint and rims, by place on the car (docs/garage/02.md). */
 export interface Look {
-  /** Place → the bought cosmetic worn there; it is one of the car's `cosmetics`. */
+  /** Place → the cosmetic worn there; it is one of the car's `cosmetics`. */
   items?: Record<string, string>;
   /** Place → colour (0xRRGGBB), e.g. of stripes. */
   colors?: Record<string, number>;
@@ -150,7 +150,7 @@ export interface OwnedCar extends Build {
   metres?: number;
   /** The parts bought for the car, on it or not. A works car's own parts are never here. */
   owned: string[];
-  /** Cosmetics bought for the car, worn or not. */
+  /** Cosmetics bought for the car, worn or not, and those earned by its level that have been put on. */
   cosmetics?: string[];
   /** The paint, and the rims' colour earned by the car's level (0xRRGGBB; missing = the factory's). */
   paint?: number;

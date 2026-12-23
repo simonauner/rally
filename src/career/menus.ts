@@ -116,7 +116,7 @@ import {
 } from "./achievements";
 import { DEAL_FINISHES, DEAL_WINS, declineOffer, endDeal, finishesLeft, mainOffers, partsGain, replacedBy, signDeal, sponsorOffers, winCount, withOffers } from "./deals";
 import { companyOf, mainSponsor, partners, rateOf, type Company } from "./sponsors";
-import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, statsOf } from "./levels";
+import { carLevel, LEVEL_RIMS, levelProgress, levelRewards, statsOf, topLevel } from "./levels";
 import {
   isRacing,
   loadCareer,
@@ -128,21 +128,26 @@ import {
   takeStartMoney,
   takeUnlocks,
 } from "./store";
-import { byLine, cash, commit, countUp, modelIn, nameOf, ownedModels, percent, raceModel, poor, priceHtml } from "./menuParts";
+import { byLine, cash, commit, countUp, list, modelIn, nameOf, nextReward, ownedModels, percent, raceModel, poor, priceHtml } from "./menuParts";
 import { workshop } from "./garageMenu";
 import { builtTiers, entryTiers, raceSpec } from "./carClass";
 import { classOf, movedUp } from "./classChoice";
 import { suggestClass, tellMoved } from "./classMenu";
 import type { RaceSpec } from "./garage";
 
+/** What a car can now wear for the levels it climbed. A works car only gets the rims. */
+function earned({ car, from, level }: Extract<Award, { kind: "level" }>) {
+  if (isWorks(car)) return LEVEL_RIMS.some((r) => !r.metal && r.level > from && r.level <= level) ? ` ${t("Nya fälgar i garaget.", "New rims in the garage.")}` : "";
+  const names = Array.from({ length: level - from }, (_, i) => levelRewards(from + 1 + i)).flat();
+  return names.length ? ` ${t("Nytt i garaget", "New in the garage")}: ${list(names)}.` : "";
+}
+
 /** The notices for what a career earned: each car's new level, and the achievements, one by one or, when many come at once, together. */
 function awardNotices(awards: Award[]): Notice[] {
   const notices: Notice[] = awards
     .filter((a) => a.kind === "level")
     .map((a) => ({
-      html: `${t(`${a.car} nådde nivå ${a.level}!`, `The ${a.car} reached level ${a.level}!`)} <span class="ahead">+${formatMoney(a.prize)}</span>${
-        LEVEL_PAINTS.some((p) => p.level === a.level) && !isWorks(a.car) ? ` ${t("Ny lack i garaget.", "A new paint in the garage.")}` : ""
-      }${LEVEL_RIMS.some((r) => r.level === a.level) ? ` ${t("Nya fälgar i garaget.", "New rims in the garage.")}` : ""}`,
+      html: `${t(`${a.car} nådde nivå ${a.level}!`, `The ${a.car} reached level ${a.level}!`)} <span class="ahead">+${formatMoney(a.prize)}</span>${earned(a)}`,
       garage: a.car,
     }));
   const met = awards.flatMap((a) => (a.kind === "achievement" ? (achievementById(a.id) ?? []) : []));
@@ -526,7 +531,7 @@ export async function careerMenu(
       notices = [
         ...noticesOf({ championships: ["ljunghedsrallyt"], tiers: [], cars: [] }, 0),
         ...noticesOf({ championships: ["vinterrallyt", "forsrallyt"], tiers: [2], cars: ["Kvarn 240 Turbo", "Kaze 1.8 R", "Bayern 3 Sport"] }, 75000),
-        ...awardNotices([{ kind: "level", car: Object.keys(career.garage)[0] ?? "Kvarn 240 GL", level: 3, prize: 1500 }, { kind: "achievement", id: "clean-1", prize: 1000 }]),
+        ...awardNotices([{ kind: "level", car: Object.keys(career.garage)[0] ?? "Kvarn 240 GL", from: 2, level: 3, prize: 1500 }, { kind: "achievement", id: "clean-1", prize: 1000 }]),
         ...awardNotices(ACHIEVEMENTS.slice(0, 7).map((a) => ({ kind: "achievement", id: a.id, prize: a.prize }))),
       ];
     }
@@ -1191,8 +1196,9 @@ const meter = (share: number) => `<span class="meter"><i style="width:${Math.rou
 /** The car's level with a bar to the next one, the distance driven and the medals, for the garage. */
 function levelPlaque(career: CareerState, car: string) {
   const s = statsOf(career, car);
-  const level = carLevel(s);
-  const next = levelProgress(s);
+  const works = isWorks(car);
+  const level = carLevel(s, works);
+  const next = levelProgress(s, works);
   const medals = ([["guld", s.gold], ["silver", s.silver], ["brons", s.bronze]] as const)
     .filter(([, n]) => n)
     .map(([m, n]) => `${n} ${tn(m)}`);
@@ -1203,10 +1209,11 @@ function levelPlaque(career: CareerState, car: string) {
     s.clean && `${s.clean} ${t(s.clean === 1 ? "felfri" : "felfria", "flawless")}`,
     s.wins && `${s.wins} ${t(s.wins === 1 ? "mästerskapsseger" : "mästerskapssegrar", s.wins === 1 ? "championship win" : "championship wins")}`,
   ].filter(Boolean);
+  // A road car has how far it is in its own line (nextReward).
   const bar = next
-    ? `<span title="${t(`Nivå ${level + 1} vid ${next.to} km`, `Level ${level + 1} at ${next.to} km`)}">${meter((next.km - next.from) / (next.to - next.from))}${t("nästa", "next")}: ${next.to} km</span>`
+    ? `<span title="${t(`Nivå ${level + 1} vid ${next.to} km`, `Level ${level + 1} at ${next.to} km`)}">${meter((next.km - next.from) / (next.to - next.from))}${works ? `${t("nästa", "next")}: ${next.to} km` : ""}</span>`
     : `<span>${t("högsta nivån", "the top level")}</span>`;
-  return `<div class="plaque"><span class="level${level === MAX_LEVEL ? " max" : ""}">${t("Nivå", "Level")} ${level}</span>${bar}<span>${facts.join(" · ")}</span></div>`;
+  return `<div class="plaque"><span class="level${level === topLevel(works) ? " max" : ""}">${t("Nivå", "Level")} ${level}</span>${bar}<span>${facts.join(" · ")}</span>${nextReward(career, car)}</div>`;
 }
 
 /**

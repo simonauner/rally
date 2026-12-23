@@ -3,12 +3,13 @@
 import type { CareerState } from "../account/protocol";
 import { syncNow } from "../account/sync";
 import { sponsorDeals } from "../dev";
-import { t, tn } from "../i18n";
+import { decimal, t, tn } from "../i18n";
 import { CARS, type CarModel } from "../physics/params";
 import { applyUpgrades, dealDecals, fittedLevels, formatMoney, isWorks, mainOn, sponsorsOf, type Quote } from "./career";
 import { wornDecor } from "./decor";
 import type { RaceSpec } from "./garage";
 import type { BuildChange } from "./garageChoices";
+import { carLevel, levelProgress, levelRewards, statsOf } from "./levels";
 import { visibleCarbon } from "./panels";
 import { wornRim } from "./rims";
 import { rateOf, type Company } from "./sponsors";
@@ -107,6 +108,15 @@ export const PAGE = { side: true, hero: true, carView: true, orbit: true } as co
 export const card = (html: string) => `<div class="body garage-card">${html}</div>`;
 export const line = (html: string, cls = '') => `<p${cls && ` class="${cls}"`}>${html}</p>`;
 export const list = (names: string[]) => names.map((n) => tn(n)).join(', ');
+/** What a road car earns at its next level and how far it is there; nothing at the top, or for a works car. */
+export function nextReward(career: CareerState, car: string): string {
+  const s = statsOf(career, car);
+  const next = !isWorks(car) && levelProgress(s);
+  if (!next) return "";
+  // Rounded up, so it never says 0 before the level is there.
+  const km = decimal(Math.ceil((next.to * 1000 - s.m) / 100) / 10);
+  return `<span>${t("Nästa belöning", "Next reward")}: ${list(levelRewards(carLevel(s) + 1))} · ${t(`${km} km kvar`, `${km} km to go`)}</span>`;
+}
 /** A card with what there is to say, or none. */
 export const cardOrNone = (html: string[]) => (html.some(Boolean) ? card(html.join('')) : undefined);
 

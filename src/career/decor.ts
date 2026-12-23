@@ -4,9 +4,10 @@
  */
 
 import type { CareerState } from '../account/protocol';
-import type { CrewMember, Decor } from '../physics/params';
+import { CARS, type CrewMember, type Decor } from '../physics/params';
 import { isWorks } from './career';
 import type { Cosmetic } from './garage';
+import { LEVEL_DECOR, LEVEL_KM, LEVEL_RIMS } from './levels';
 
 const body = (id: string) => ({ part: { id, group: 'Kaross' } }) as const;
 
@@ -27,7 +28,9 @@ export const DECOR = {
   windscreen: [{ id: 'windscreen-strip', slot: 'windscreen', name: 'Vindrutedekal', price: 600 }],
   headtape: [{ id: 'headtape', slot: 'headtape', name: 'Tejpade strålkastare', price: 300 }],
 } satisfies Record<string, Cosmetic[]>;
-export type DecorSlot = keyof typeof DECOR;
+export type DecorSlot = keyof typeof DECOR | 'plate';
+/** What is sold for a place; the doors' plates are only earned (LEVEL_DECOR). */
+export const soldIn = (slot: DecorSlot): Cosmetic[] => (slot === 'plate' ? [] : DECOR[slot]);
 
 /** The colours of stripes, mud flaps and the windscreen's strip: free to switch once those are on. Another palette than the paints', which are bought. */
 export const DECOR_COLORS = [
@@ -47,15 +50,20 @@ export type ColorSlot = keyof typeof DECOR_DEFAULTS;
 /** The start number as the player writes it: 0–999, with leading zeros if wanted. */
 export const isStartNumber = (text: string) => /^\d{1,3}$/.test(text);
 
+/** The colours decor earned by the car's level comes in. */
+const TURQUOISE = 0x17a2a6;
+const GOLD = 0xc9a227;
+
 /** The colour now on the stripes, the flaps or the strip. */
 export const decorColor = (career: CareerState, car: string, slot: ColorSlot) => career.garage[car]?.look?.colors?.[slot] ?? DECOR_DEFAULTS[slot];
 
 /** What the car wears (CarModel.decor). In a main sponsor's livery (`sponsored`) the sponsor decides the paint, so the player's finish and stripes wait until the deal ends. */
 export function wornDecor(career: CareerState, car: string, sponsored = false): Decor {
-  const look = career.garage[car]?.look;
-  if (!look || isWorks(car)) return {};
-  const on = (slot: DecorSlot) => DECOR[slot].find((item) => item.id === look.items?.[slot])?.id;
+  const { look = {}, rims } = career.garage[car] ?? {};
+  if (isWorks(car)) return {};
+  const on = (slot: DecorSlot) => [...soldIn(slot), ...LEVEL_DECOR.filter((x) => x.slot === slot)].find((item) => item.id === look.items?.[slot])?.id;
   const decor: Decor = {};
+  if (!sponsored && LEVEL_RIMS.some((r) => r.metal && r.color === rims)) decor.rimMetal = true;
   const { number, driver, codriver, 'driver-flag': flag, 'codriver-flag': coflag } = look.texts ?? {};
   // Not isText's to say: a save can hold any text there.
   if (number && isStartNumber(number)) decor.number = number;
@@ -64,9 +72,13 @@ export function wornDecor(career: CareerState, car: string, sponsored = false): 
   const finish = on('finish');
   if (finish && !sponsored) decor.finish = finish === 'finish-matte' ? 'matte' : 'metallic';
   const stripes = on('stripes');
-  if (stripes && !sponsored) decor.stripes = { kind: stripes.slice('stripes-'.length) as 'single' | 'double' | 'side', color: decorColor(career, car, 'stripes') };
-  if (on('mudflaps')) decor.mudflaps = decorColor(career, car, 'mudflaps');
-  if (on('windscreen')) decor.windscreen = decorColor(career, car, 'windscreen');
+  if (stripes && !sponsored) decor.stripes = { kind: stripes.slice('stripes-'.length) as NonNullable<Decor['stripes']>['kind'], color: decorColor(career, car, 'stripes') };
+  const flaps = on('mudflaps');
+  if (flaps) decor.mudflaps = flaps === 'mudflaps-turquoise' ? TURQUOISE : decorColor(career, car, 'mudflaps');
+  const strip = on('windscreen');
+  if (strip === 'windscreen-jubilee') Object.assign(decor, { windscreen: GOLD, windscreenText: `${LEVEL_KM.at(-1)} km` } satisfies Decor);
+  else if (strip) decor.windscreen = decorColor(career, car, 'windscreen');
+  if (on('plate')) decor.plate = { text: car, color: CARS.find((m) => m.make().name === car)!.paint };
   if (on('towhooks')) decor.towHooks = true;
   if (on('bonnetpins')) decor.bonnetPins = true;
   if (on('headtape')) decor.headTape = true;

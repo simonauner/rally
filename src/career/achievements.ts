@@ -13,7 +13,7 @@ import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { currentCarName, isWorks, logged, prizeFor, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
 import { CHAMPIONSHIPS, hasWon, partCosts, type CarDamage, type ChampionshipDef, type Difficulty } from './championship';
 import type { RaceSpec } from './garage';
-import { carLevel, MAX_LEVEL, NO_STATS, statsOf } from './levels';
+import { carLevel, NO_STATS, statsOf, WORKS_MAX_LEVEL } from './levels';
 
 /** How a run was driven. Free driving has the tuning panel (repairs, teleport) and never counts. */
 type RunMode = 'single' | 'championship' | 'weekly' | 'party';
@@ -241,7 +241,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   reach('own-5', 'Samlare', () => t('Äg fem bilar.', 'Own five cars.'), SMALL, ownedCars, 5),
   reach('own-all', 'Fullt garage', () => t('Äg alla bilar.', 'Own every car.'), BIG, ownedCars, CARS.length),
   reach('drivetrains', 'Allround', () => t('Kör färdigt ett mästerskap med framhjulsdrift, bakhjulsdrift och fyrhjulsdrift.', 'Finish a championship with front-wheel, rear-wheel and four-wheel drive.'), MEDIUM, drivetrainsDriven, 3),
-  reach('car-max', 'Veteran', () => t(`Nå nivå ${MAX_LEVEL} med en bil.`, `Reach level ${MAX_LEVEL} with a car.`), MEDIUM, (c) => Math.max(1, ...allStats(c).map(carLevel)), MAX_LEVEL),
+  reach('car-max', 'Veteran', () => t(`Nå nivå ${WORKS_MAX_LEVEL} med en bil.`, `Reach level ${WORKS_MAX_LEVEL} with a car.`), MEDIUM, (c) => Math.max(1, ...allStats(c).map((s) => carLevel(s, true))), WORKS_MAX_LEVEL),
   // With others.
   reach('weekly-5', 'Stamgäst', () => t('Delta i fem veckoutmaningar.', 'Take part in five weekly challenges.'), SMALL, (c) => count(c, 'weeks'), 5),
   reach('weekly-podium', 'Pallen', () => t('Ta en pallplats i en veckoutmaning.', 'Finish on the podium of a weekly challenge.'), MEDIUM, (c) => count(c, 'podiums'), 1),
@@ -255,8 +255,8 @@ export const ACHIEVEMENTS: Achievement[] = [
 
 export const achievementById = (id: string) => ACHIEVEMENTS.find((a) => a.id === id) ?? null;
 
-/** What a career earned: a car reaching a level, or an achievement unlocking. */
-export type Award = { kind: 'level'; car: string; level: number; prize: number } | { kind: 'achievement'; id: string; prize: number };
+/** What a career earned: a car climbing from one level to another, or an achievement unlocking. */
+export type Award = { kind: 'level'; car: string; from: number; level: number; prize: number } | { kind: 'achievement'; id: string; prize: number };
 
 /** What reaching the level pays: a little more for each level, and more in the higher classes like everything else there (TIER_PRIZE). */
 export const levelPrize = (car: string, level: number) => level * 500 * TIER_PRIZE[tierOf(car)];
@@ -273,12 +273,12 @@ export function unlockAll(before: CareerState, after: CareerState, e?: Champions
   const was = before.cars ? before : { ...before, cars: {} };
   const awards: Award[] = [];
   for (const [car, s] of Object.entries(c.cars ?? {})) {
-    const from = carLevel(was.cars?.[car]);
-    const to = carLevel(s);
+    const from = carLevel(was.cars?.[car], isWorks(car));
+    const to = carLevel(s, isWorks(car));
     if (to <= from) continue;
     let prize = 0;
     for (let level = from + 1; level <= to; level++) prize += levelPrize(car, level);
-    awards.push({ kind: 'level', car, level: to, prize });
+    awards.push({ kind: 'level', car, from, level: to, prize });
     c = logged({ ...c, money: c.money + prize }, { kind: 'upgrade', name: `Nivå ${to}`, car, amount: prize }, at);
   }
   const met = ACHIEVEMENTS.filter((a) => !c.achievements?.[a.id] && a.done(c, e));

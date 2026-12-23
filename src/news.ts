@@ -28,6 +28,12 @@ const NEWS: NewsItem[] = [
     : []),
   {
     date: '2026-12-23',
+    svTitle: 'Nya belöningar för körda mil', enTitle: 'New rewards for distance driven',
+    sv: 'Varje nivå ger nu din gatbil något som inte går att köpa, från turkosa stänklappar vid 20 km till en jubileumsdekal vid 1 000 km. Det finns två nya nivåer, vid 500 och 1 000 km. Har du redan kört så långt finns allt att montera gratis under Utseende i verkstaden, där du också ser nästa belöning och hur långt det är kvar.',
+    en: 'Every level now gives your road car something that cannot be bought, from turquoise mud flaps at 20 km to an anniversary strip at 1,000 km. There are two new levels, at 500 and 1,000 km. If you have already driven that far, it is all there to put on for free under Appearance in the workshop, where you also see the next reward and how far it is.',
+  },
+  {
+    date: '2026-12-23',
     svTitle: 'Klass efter hur bilen är byggd', enTitle: 'Class by how the car is built',
     sv: 'Dina delar avgör nu vilken klass bilen tävlar i, så en vässad klass 1-bil kan ta sig an klass 2. Under Klass och förslag i verkstaden kan du välja en klass att stanna i och se det minsta bytet som tar bilen ner en klass. Bilen låses som den är när du anmäler den till ett mästerskap. Resultat och rekord du redan har står kvar i den klass där du körde dem.',
     en: 'Your parts now decide which class the car competes in, so a tuned class 1 car can take on class 2. Under Class and suggestions in the workshop you can choose a class to stay in and see the smallest change that takes the car down a class. The car is locked as it is when you enter it in a championship. Results and records you already have stay in the class you drove them in.',

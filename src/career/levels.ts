@@ -5,23 +5,28 @@
  */
 
 import type { CareerState, CarStats } from '../account/protocol';
+import { t } from '../i18n';
+import type { Cosmetic } from './garage';
 
-/** The distance (km) each level starts at: level 1 from the start, the top level after about 60 stages of 5 km. */
-export const LEVEL_KM = [0, 20, 60, 120, 200, 300];
+/** The distance (km) each level starts at: level 1 from the start, level 6 after about 60 stages of 5 km. */
+export const LEVEL_KM = [0, 20, 60, 120, 200, 300, 500, 1000];
 export const MAX_LEVEL = LEVEL_KM.length;
+/** Where a works car's levels end, as levels 7 and 8 only earn decor it can't wear, and what the achievement Veteran asks for. */
+export const WORKS_MAX_LEVEL = 6;
+export const topLevel = (works: boolean) => (works ? WORKS_MAX_LEVEL : MAX_LEVEL);
 
 export const NO_STATS: CarStats = { m: 0, stages: 0, gold: 0, silver: 0, bronze: 0, clean: 0, champs: 0, wins: 0 };
 
 /** The car's stats in the career, zeros if it has none. */
 export const statsOf = (career: CareerState, car: string): CarStats => career.cars?.[car] ?? NO_STATS;
 
-/** The level (1 to MAX_LEVEL) a car with these stats has reached. */
-export const carLevel = (s: CarStats | undefined) => LEVEL_KM.filter((km) => (s?.m ?? 0) >= km * 1000).length;
+/** The level (1 to topLevel) a car with these stats has reached. */
+export const carLevel = (s: CarStats | undefined, works = false) => Math.min(topLevel(works), LEVEL_KM.filter((km) => (s?.m ?? 0) >= km * 1000).length);
 
 /** How far the car is towards its next level: the km driven and where the level starts and ends; null at the top. */
-export function levelProgress(s: CarStats | undefined): { km: number; from: number; to: number } | null {
-  const level = carLevel(s);
-  if (level >= MAX_LEVEL) return null;
+export function levelProgress(s: CarStats | undefined, works = false): { km: number; from: number; to: number } | null {
+  const level = carLevel(s, works);
+  if (level >= topLevel(works)) return null;
   return { km: (s?.m ?? 0) / 1000, from: LEVEL_KM[level - 1]!, to: LEVEL_KM[level]! };
 }
 
@@ -33,10 +38,32 @@ export const LEVEL_PAINTS: { name: string; color: number; level: number }[] = [
   { name: 'Grafit', color: 0x3a3d42, level: 3 },
   { name: 'Silverpil', color: 0xb9bec5, level: 4 },
   { name: 'Mästarpurpur', color: 0x5a2172, level: 6 },
+  { name: 'Veteranlack', color: 0x2b6a70, level: 6 },
 ];
 
-/** Rim colours a car earns by its level, on every car, works cars too. Names are identifiers, like the paints'. */
-export const LEVEL_RIMS: { name: string; color: number; level: number }[] = [
+/** Rim colours a car earns by its level, on every car, works cars too, except those with `metal`: they shine like bare metal, on road cars only. Names are identifiers, like the paints'. */
+export const LEVEL_RIMS: { name: string; color: number; level: number; metal?: true }[] = [
   { name: 'Vita fälgar', color: 0xf2f2ee, level: 2 },
+  { name: 'Bronsfälgar', color: 0x9c6b30, level: 3, metal: true },
   { name: 'Svarta fälgar', color: 0x0a0a0a, level: 5 }, // darker than the tyre (0x242424), or the rim disappears into it
 ];
+
+/**
+ * Decor a road car earns by its level (docs/garage/11.md), beside what is sold in the same places (DECOR in decor.ts) and
+ * never for sale itself, so nothing bought early is wasted. The ids are saved and never change. `tinted`: takes the
+ * colour chosen for its place.
+ */
+export const LEVEL_DECOR: (Pick<Cosmetic, 'id' | 'slot' | 'name'> & { level: number; tinted?: true })[] = [
+  { id: 'mudflaps-turquoise', slot: 'mudflaps', name: 'Turkosa stänklappar', level: 2 },
+  { id: 'stripes-classic', slot: 'stripes', name: 'Klassiska rallyränder', level: 4, tinted: true },
+  { id: 'plate-model', slot: 'plate', name: 'Modellskylt', level: 5 },
+  { id: 'stripes-historic', slot: 'stripes', name: 'Historiska ränder', level: 7 },
+  { id: 'windscreen-jubilee', slot: 'windscreen', name: 'Jubileumsdekal', level: 8 },
+];
+
+/** The names of what a road car earns at a level, to be shown with tn(). */
+export const levelRewards = (level: number) => [...LEVEL_PAINTS, ...LEVEL_RIMS, ...LEVEL_DECOR].filter((r) => r.level === level).map((r) => r.name);
+
+/** Why a road car can't have what it earns at `level` yet; undefined once it can. */
+export const levelLock = (career: CareerState, car: string, level: number) =>
+  carLevel(career.cars?.[car]) < level ? { why: t(`Låses upp när bilen når nivå ${level}.`, `Unlocks when the car reaches level ${level}.`), short: t(`nivå ${level}`, `level ${level}`) } : undefined;

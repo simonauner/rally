@@ -2,14 +2,16 @@
 
 import type { CareerState } from '../account/protocol';
 import type { PartView } from '../carSelect';
+import { sponsorDeals } from '../dev';
 import { t } from '../i18n';
 import { CARS } from '../physics/params';
 import { FLAGS } from '../render/flags';
 import { MOUNTS, type Mounts } from '../render/mounts';
-import { isWorks } from './career';
-import { DECOR, DECOR_COLORS, DECOR_DEFAULTS, decorColor, type ColorSlot, type DecorSlot } from './decor';
-import { buyCosmetic, cosmeticQuote, setLook } from './garage';
+import { isWorks, mainOn } from './career';
+import { DECOR_COLORS, DECOR_DEFAULTS, decorColor, soldIn, wornDecor, type ColorSlot, type DecorSlot } from './decor';
+import { buyCosmetic, cosmeticQuote, setLook, wearEarned } from './garage';
 import type { Choice, Look, Place } from './garageChoices';
+import { LEVEL_DECOR, LEVEL_KM, levelLock, statsOf } from './levels';
 
 /** Where the model takes the decor; undefined for a works car, which can share its model with a road car. */
 export const mountsOf = (car: string): Mounts | undefined => (isWorks(car) ? undefined : MOUNTS[CARS.find((m) => m.make().name === car)!.body]);
@@ -25,6 +27,11 @@ const EFFECTS: Record<string, string> = {
   'stripes-side': t('Längs sidorna, under dörrens nummer.', 'Along the sides, under the door\'s number.'),
   'stripes-single': t('Över huv, tak och baklucka. Kolfiber som syns målas inte över.', 'Over bonnet, roof and boot lid. Carbon fibre that shows is not painted over.'),
   'stripes-double': t('Över huv, tak och baklucka. Kolfiber som syns målas inte över.', 'Over bonnet, roof and boot lid. Carbon fibre that shows is not painted over.'),
+  'stripes-classic': t('En bred rand mellan två smala över bilen och två smala längs sidorna, i den färg du vill.', 'A wide stripe between two narrow ones over the car and two narrow ones along the sides, in the colour you like.'),
+  'stripes-historic': t('Mörkrött, orange och gult som stiger längs sidorna, som på 70-talet.', 'Dark red, orange and yellow climbing along the sides, as in the seventies.'),
+  'mudflaps-turquoise': t('Bakom alla fyra hjulen, i en färg som inte säljs.', 'Behind all four wheels, in a colour that is not sold.'),
+  'plate-model': t('Bilens namn över dörrarnas startnummer, i modellens egen färg.', "The car's name over the doors' start numbers, in the model's own colour."),
+  'windscreen-jubilee': t('Bilmärket och 1000 km i guld längs rutans överkant.', "The car's make and 1000 km on gold along the top of the glass."),
   mudflaps: t('Bakom alla fyra hjulen, i den färg du vill.', 'Behind all four wheels, in the colour you like.'),
   towhooks: t('Röda, fram och bak.', 'Red, front and rear.'),
   bonnetpins: t('Två på huvens framkant.', 'Two at the bonnet\'s front edge.'),
@@ -32,7 +39,7 @@ const EFFECTS: Record<string, string> = {
   headtape: t('Ett kryss av gul tejp, som mot stenskott. Ljuset är detsamma.', 'A cross of yellow tape, as against flying stones. The light is the same.'),
 };
 
-/** One of the bought things in a place, or none. `mount`: what the model must have. */
+/** One of the things bought or earned for a place, or none. `mount`: what the model must have. */
 const item = (slot: DecorSlot, name: string, original: string, view?: PartView, mount?: keyof Mounts) => (car: string): Place => ({
   name,
   drives: false,
@@ -41,10 +48,11 @@ const item = (slot: DecorSlot, name: string, original: string, view?: PartView, 
     const mounts = mountsOf(car);
     if (!mounts || (mount && !mounts[mount])) return [];
     const now = career.garage[car]?.look?.items?.[slot];
+    const earned = LEVEL_DECOR.filter((x) => x.slot === slot);
     const owns = (c: CareerState, id: string) => !!c.garage[car]?.cosmetics?.includes(id);
     return [
-      { id: null, name: original, ...free, worn: !DECOR[slot].some((x) => x.id === now), take: (c) => setLook(c, car, { items: { [slot]: null } }) },
-      ...DECOR[slot].map((x): Choice => ({
+      { id: null, name: original, ...free, worn: ![...soldIn(slot), ...earned].some((x) => x.id === now), take: (c) => setLook(c, car, { items: { [slot]: null } }) },
+      ...soldIn(slot).map((x): Choice => ({
         id: x.id,
         name: x.name,
         effect: EFFECTS[x.id],
@@ -53,6 +61,12 @@ const item = (slot: DecorSlot, name: string, original: string, view?: PartView, 
         buy: owns(career, x.id) ? [] : [{ name: x.name, quote: cosmeticQuote(career, car, x) }],
         take: (c) => (owns(c, x.id) ? setLook(c, car, { items: { [slot]: x.id } }) : buyCosmetic(c, car, x)),
       })),
+      ...earned.map((x): Choice => {
+        const locked = levelLock(career, car, x.level);
+        // How it will look once the car has got there.
+        const there = () => wearEarned({ ...career, cars: { ...career.cars, [car]: { ...statsOf(career, car), m: LEVEL_KM[x.level - 1]! * 1000 } } }, car, x.id) as CareerState;
+        return { id: x.id, name: x.name, effect: EFFECTS[x.id], worn: x.id === now, owned: !locked, buy: [], locked, look: locked && { decor: () => wornDecor(there(), car, sponsorDeals && !!mainOn(career, car)) }, take: (c) => wearEarned(c, car, x.id) };
+      }),
     ];
   },
 });
@@ -63,7 +77,7 @@ const colorOf = (slot: ColorSlot, name: string, view?: PartView) => (car: string
   drives: false,
   view,
   choices: (career) =>
-    !mountsOf(car) || !DECOR[slot].some((x) => x.id === career.garage[car]?.look?.items?.[slot])
+    !mountsOf(car) || ![...soldIn(slot), ...LEVEL_DECOR.filter((x) => x.slot === slot && x.tinted)].some((x) => x.id === career.garage[car]?.look?.items?.[slot])
       ? []
       : DECOR_COLORS.map(({ name, color }) => ({
           id: name,
@@ -112,6 +126,7 @@ export const PAINTWORK: Look[] = [
 /** Under a row each at the end of the tab. */
 export const DRESSING: Look[] = [
   look(text('number', 'Startnummer'), { group: IDENTITY, text: 'number' }),
+  look(item('plate', 'Dörrskylt', 'Original'), { group: IDENTITY }),
   look(text('driver', 'Förare', 'window'), { group: IDENTITY, text: 'driver' }),
   look(flag('driver', 'Förarens flagga'), { group: IDENTITY }),
   look(text('codriver', 'Kartläsare', 'window'), { group: IDENTITY, text: 'codriver' }),

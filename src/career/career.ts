@@ -2493,7 +2493,7 @@ export function buyPaint(career: CareerState, car: string, color: number | null)
 export function fitRims(career: CareerState, car: string, color: number | null): BuyResult {
   const owned = career.garage[car];
   const rims = LEVEL_RIMS.find((r) => r.color === color);
-  if (!owned || (color !== null && (!rims || carLevel(career.cars?.[car]) < rims.level))) return 'unknown';
+  if (!owned || (color !== null && (!rims || (rims.metal && isWorks(car)) || carLevel(career.cars?.[car]) < rims.level))) return 'unknown';
   if ((owned.rims ?? null) === color) return 'maxed';
   const { rims: _, ...rest } = owned;
   return { ...career, garage: { ...career.garage, [car]: color === null ? rest : { ...rest, rims: color } } };

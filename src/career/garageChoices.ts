@@ -34,10 +34,11 @@ import {
   type Quote,
   type Upgrade,
 } from './career';
+import { wornDecor } from './decor';
 import { DRESSING, PAINTWORK, type TextField } from './decorChoices';
 import { buyCosmetic, cosmeticQuote, fitBuild, setLook } from './garage';
 import { slotName, STAT_NAMES } from './garageTexts';
-import { carLevel, LEVEL_PAINTS, LEVEL_RIMS } from './levels';
+import { LEVEL_PAINTS, LEVEL_RIMS, levelLock } from './levels';
 import { CARBON_PANELS, hasCarbon, isPainted, PANEL_PAINTS } from './panels';
 import { rimOffers, takeRim } from './rims';
 
@@ -153,9 +154,6 @@ export const settingsOf = (car: string, u: Upgrade): Place => ({
 
 // --- Looks ---
 
-const levelLock = (career: CareerState, car: string, level: number) =>
-  carLevel(career.cars?.[car]) < level ? { why: t(`Låses upp när bilen når nivå ${level}.`, `Unlocks when the car reaches level ${level}.`), short: t(`nivå ${level}`, `level ${level}`) } : undefined;
-
 const paint = (car: string): Place => ({
   name: 'Lack',
   drives: false,
@@ -199,9 +197,9 @@ const rimColor = (car: string): Place => ({
     const now = career.garage[car]?.rims ?? null;
     return [
       { ...ORIGINAL, worn: now === null, take: (c) => fitRims(c, car, null) },
-      ...LEVEL_RIMS.map((r): Choice => {
+      ...LEVEL_RIMS.filter((r) => !r.metal || !isWorks(car)).map((r): Choice => {
         const locked = levelLock(career, car, r.level);
-        return { id: r.name, name: r.name, color: r.color, worn: now === r.color, owned: !locked, buy: [], locked, look: { rims: r.color }, take: (c) => fitRims(c, car, r.color) };
+        return { id: r.name, name: r.name, color: r.color, worn: now === r.color, owned: !locked, buy: [], locked, look: { rims: r.color, ...(r.metal && { decor: () => ({ ...wornDecor(career, car), rimMetal: true }) }) }, take: (c) => fitRims(c, car, r.color) };
       }),
     ];
   },
