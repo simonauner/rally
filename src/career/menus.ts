@@ -17,7 +17,7 @@ import { factTile, pickStage, showStagePage, stagePreviewHtml, warmStage, warmWh
 import { stageBoardMenu } from "../boardMenu";
 import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
-import { forcedWeather, pickTyre } from "../tyreMenu";
+import { forcedWeather, lightBarOn, pickTyre } from "../tyreMenu";
 import {
   awaitsFirstCar,
   carriesDeals,
@@ -1868,6 +1868,8 @@ async function beforeLeg(
     return s;
   }
   for (;;) {
+    // The tent keeps the light of the stage just driven, but the car is made ready for the next one.
+    if (nextStage) room?.lightBar(lightBarOn(nextStage));
     // With the sponsors' discounts; 0 exactly when nothing is damaged.
     const quotes = repairQuotes(loadCareer().career, damage, car);
     const cost = Object.values(quotes).reduce((sum, q) => sum + q.price, 0);
