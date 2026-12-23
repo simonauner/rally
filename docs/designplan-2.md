@@ -294,7 +294,7 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [ ] MIL-04 · Säsongsanpassa befintliga fält — struken (Simon 2026-12-23)
 - [ ] MIL-05 · Gestalta fler kartlagda landmärken — ledig
 - [x] GFX-11 · Förankra däcken i marken — klar (Claude, se commit med GFX-11)
-- [ ] GFX-12 · Förbättra materialens läsbarhet — ledig
+- [x] GFX-12 · Förbättra materialens läsbarhet — klar (Claude, se commit med GFX-12)
 - [x] KAR-11 · Granska hela belöningsflödet — klar (Claude, se commit med KAR-11)
 - [x] KAR-12 · Gör första bilköpet personligt — klar (Claude, se commit med KAR-12)
 - [ ] KAR-13 · Visa nästa långsiktiga mål — struken (Simon 2026-12-23: raden bredvid kassan gjorde karriärsidan rörig)

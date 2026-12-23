@@ -28,7 +28,7 @@ import { bayern3 } from './bodies/bayern3';
 import { partGeometry, shade, type ModelData } from './models/model';
 import { worn } from './variants';
 import { bakedShade } from './realLook';
-import { ambientLevel, lampTint, mirroredRoundCar, schlick, sunDirection, ungraded } from './lighting';
+import { ambientLevel, lampTint, mirroredRoundCar, roomMirror, schlick, sunDirection, ungraded } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
 import { slush, wetness } from './weather';
 
@@ -316,12 +316,12 @@ const PALETTE: Record<string, THREE.Color> = {
   tinted: new THREE.Color(0xe0bcb8), // a clear lens tinted faintly red, such as an indicator's in a red tail lamp
   plate: PLATE,
   gold: new THREE.Color(0xc9a243),
-  rubber: new THREE.Color(0x242424),
+  rubber: new THREE.Color(0x3a3a3a),
   white: new THREE.Color(0xf2f2ee),
   red: new THREE.Color(0xc8141c), // a red trim line that is not a lamp, such as the stripe in a bumper
 };
 
-/** A car's material whose windows (`glass`) mirror what is round the car, and its `paint` more faintly; `coat` is how much of the gloss the dirt has left (0–1). */
+/** A car's material whose windows (`glass`) mirror what is round the car, and its `paint` and bare `metal` more faintly, the metal in its own colour; `coat` is how much of the gloss the dirt has left (0–1). */
 class GlazedMaterial extends THREE.MeshToonNodeMaterial {
   /** How much (0–1) the colour is kept from the picture's grade, so a lit brake light is as orange in rain or at night as on a clear day. */
   pure?: THREE.Node<'float'>;
@@ -329,7 +329,7 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
   occlusion?: THREE.Node<'float'>;
   /** How much (0–1) of its colour is what it mirrors: a clear headlamp's silvered reflectors. */
   silver?: THREE.Node<'float'>;
-  constructor(private readonly glass: THREE.Node<'bool'>, private readonly paint: THREE.Node<'bool'>, public coat: THREE.Node<'float'>) {
+  constructor(private readonly glass: THREE.Node<'bool'>, private readonly paint: THREE.Node<'bool'>, private readonly metal: THREE.Node<'bool'>, public coat: THREE.Node<'float'>) {
     super();
     // A panel is a skin with no thickness: without its inside, a gap between two panels shows the road through the far
     // side of the car. Its shadow is cast as before.
@@ -351,21 +351,22 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
   }
   /**
    * The gloss on the colour `under`: what the surface mirrors (lighting.ts' mirroredRoundCar) by how steeply
-   * it is seen, glass more than lacquer and a film of rain in between, and the sun's own glare in it.
+   * it is seen, glass more than lacquer, bare metal the same from every side, and the sun's own glare in it.
    */
   private gloss(under: THREE.Node<'vec3'>, rain: THREE.Node<'float'>): THREE.Node<'vec3'> {
-    // A clear coat shows far more of what is round the car than bare lacquer would, also looking straight at it.
-    const lacquer = mix(schlick(0.2), schlick(0.26), rain).mul(mix(0.85, 1, rain)).mul(this.coat.add(rain).div(rain.add(1)));
-    const coated = select(this.glass, schlick(this.transparent ? 0.14 : 0.3), select(this.paint, lacquer, 0));
+    // A clear coat shows far more of what is round the car than bare lacquer would, also looking straight at it. Less in
+    // rain: against the dim light the bright grey sky in it would hide the paint's colour, and red or black look silver.
+    const lacquer = schlick(0.2).mul(mix(0.85, 0.6, rain)).mul(this.coat.add(rain).div(rain.add(1)));
+    const coated = select(this.glass, schlick(this.transparent ? 0.14 : 0.3), select(this.paint, lacquer, select(this.metal, this.coat.mul(0.4), 0)));
     const amount = this.silver ? max(coated, this.silver) : coated;
     const toSun = reflectVector.dot(sunDirection).max(0);
     // A small hard glint and a wider soft one, as a clear coat over a rougher paint gives.
     const glare = sunColor.mul(sunStrength).mul(toSun.pow(900).mul(6).add(toSun.pow(60).mul(0.35)));
-    // Glass mirrors sharply; a rally car's lacquer, scratched and dusty, a little out of focus.
-    const round = mirroredRoundCar(reflectVector, select(this.glass, this.transparent ? 1 : 0, 2.5));
+    // Glass mirrors sharply; a rally car's lacquer, scratched and dusty, a little out of focus, and brushed metal more so.
+    const round = mirroredRoundCar(reflectVector, select(this.glass, this.transparent ? 1 : 0, select(this.metal, 4.5, 2.5)));
     // In a reflector the light has bounced about between silvered walls, which evens the sky's blue out to grey.
     const seen = this.silver ? mix(round, vec3(luminance(round)), select(this.silver.greaterThan(0), 0.6, 0)) : round;
-    const mirrored = seen.add(glare).mul(amount);
+    const mirrored = seen.add(glare).mul(amount).mul(select(this.metal, (this.colorNode as unknown as THREE.Node<'vec3'>).mul(2), vec3(1)));
     return under.mul(amount.oneMinus()).add(mirrored);
   }
 }
@@ -646,7 +647,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
     if (!c) throw new Error(`Unknown material in the car model: ${name}`);
     return color(c);
   };
-  const mat = new GlazedMaterial(is('glass'), is('paint'), dirt.level.mul(0.7).oneMinus());
+  const mat = new GlazedMaterial(is('glass'), is('paint'), is('chrome').or(is('gold')), dirt.level.mul(0.7).oneMinus());
   // Only a model exported with its occlusion baked in (blender/export.py `-- ao`) has the attribute, on every part.
   if (data.parts.every((part) => part.occ)) mat.occlusion = attribute('occ', 'float');
   mat.colorNode = data.materials.reduce<THREE.Node<'color'>>((acc, name) => select(is(name), colorOf(name), acc), color(BLACK));
@@ -951,15 +952,20 @@ const PANEL_SIDE = 0.35;
 /** How far a career tailpipe reaches behind the factory outlet. */
 const TIP_OUT = { sport: 0.07, race: 0.16 };
 const TIP_INSIDE = new THREE.MeshToonMaterial({ color: 0x141414 });
-const TIP_METAL = {
-  sport: new THREE.MeshToonMaterial({ color: CHROME, side: THREE.DoubleSide }),
-  race: new THREE.MeshToonMaterial({ color: 0x5e5f6e, side: THREE.DoubleSide }),
-};
+/** Polished stainless steel: next to nothing but what it mirrors, and the sun's glint in it. */
+const POLISHED = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+{
+  const toSun = reflectVector.dot(sunDirection).max(0);
+  // The mirrored room (lighting.ts) has a black floor, which hardly shows in paint but would make the underside of a can black.
+  const floor = roomMirror.on.mul(smoothstep(0.1, -0.4, reflectVector.y)).mul(0.3);
+  POLISHED.colorNode = mirroredRoundCar(reflectVector, float(1)).add(floor).mul(vec3(0.84, 0.82, 0.79)).add(sunColor.mul(sunStrength).mul(toSun.pow(300).mul(3)));
+}
+const TIP_METAL = { sport: new THREE.MeshToonMaterial({ color: CHROME, side: THREE.DoubleSide }), race: POLISHED };
 
 /**
  * The tailpipe of a career exhaust system, centred on the factory outlet of radius `r` and pointing backwards: a
  * plain chrome tip over the factory pipe for a sports system; for a competition system a silencer can with an inlet
- * stub, chamfered ends and a heat-blued tip out of its back, in place of the factory silencer. `reach` is how far
+ * stub, chamfered ends and a tip out of its back, all polished, in place of the factory silencer. `reach` is how far
  * forward of the outlet the tailpipe goes: the factory pipe's straight end for a sports tip, the factory part's
  * front for a can.
  */
@@ -984,7 +990,8 @@ function tailpipe(kind: 'sport' | 'race', r: number, reach: number): THREE.Group
   if (race) {
     // Lathed around y, which rotateX turns into z: the inlet stub in front, out to the can and in to the tip.
     const R = radius + 0.025;
-    const profile = [[r, over], [r, over - 0.04], [R, over - 0.06], [R, tipFrom + 0.025], [radius, tipFrom]].map(([x, z]) => new THREE.Vector2(x, z));
+    // Twice at each end of the can: its normals are smoothed over the corners, which would make a mirror of it bulge.
+    const profile = [[r, over], [r, over - 0.04], [R, over - 0.06], [R, over - 0.064], [R, tipFrom + 0.029], [R, tipFrom + 0.025], [radius, tipFrom]].map(([x, z]) => new THREE.Vector2(x, z));
     const can = new THREE.Mesh(new THREE.LatheGeometry(profile, 24).rotateX(Math.PI / 2), TIP_METAL[kind]);
     can.castShadow = true;
     g.add(can);
