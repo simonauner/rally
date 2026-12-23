@@ -192,8 +192,8 @@ uses only the blocks already there, and leaves out a grid that lacks more than 5
 
 ### Far land
 
-`farland.py` makes the land beyond that ground, out to 3.2 km from the road, for the stages whose skyline shows (only
-Stor-Jangen so far, both ways; why there: `docs/geo-pilot.md`): the ground's height and the forest's on it every 40 m,
+`farland.py` makes the land beyond that ground, out to 3.2 km from the road, for the stages whose skyline shows (Stor-Jangen,
+both ways, and Grinsbol so far; why Stor-Jangen first: `docs/geo-pilot.md`): the ground's height and the forest's on it every 40 m,
 from the same model, the forest maps on disk and OpenStreetMap. It writes `src/render/farland/<file>.ts`, which only
 that stage loads, and which is looks only: nothing in `src/physics/` reads it.
 

@@ -25,7 +25,11 @@ export interface FarLand {
 
 /** The stages that have far land, by name: a file for the stage's first part, in whose frame it lies. */
 const storJangen = () => import('./farland/storJangen');
-const FILES: Record<string, () => Promise<{ FAR_LAND: FarLandData }>> = { 'Stor-Jangen': storJangen, 'Stor-Jangen baklänges': storJangen };
+const FILES: Record<string, () => Promise<{ FAR_LAND: FarLandData }>> = {
+  'Stor-Jangen': storJangen,
+  'Stor-Jangen baklänges': storJangen,
+  Grinsbol: () => import('./farland/grinsbol'),
+};
 
 /** The far land of a stage, or null where it has none or its file cannot be read: the hills beyond the real ground are then made up (render/stage.ts). */
 export async function loadFarLand(def: StageDef): Promise<FarLand | null> {

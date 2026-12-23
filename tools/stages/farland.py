@@ -2,7 +2,7 @@
 height of the forest on it, for looks only (src/render/farLand.ts).
 Usage, from the repo root: python3 -I tools/stages/farland.py    (reads only the geodata folder, no network)
                            python3 -I tools/stages/farland.py --fetch    (with LM_USER and LM_PASS: fetches what is missing first)
--> src/render/farland/<file>.ts for the parts in FAR, about a minute each.
+-> src/render/farland/<file>.ts for the parts in FAR, or only those named, about a minute each.
 
 The cells lie CELL m apart in the part's own frame (roadside.py's fit_parts, as in ground.py), out to REACH m from its road:
 - the ground: Lantmäteriet's Markhöjdmodell, the 1 m grid's blocks lidar.py keeps in $RALLY_GEO/dtm, and where none is
@@ -23,9 +23,10 @@ from landmarks import inside, join_rings
 from roadside import fit_parts, game_parts
 
 # Part: its stage folder and the file it gets.
-FAR = {'Stor-Jangen': ('colins', 'storJangen')}
+FAR = {'Stor-Jangen': ('colins', 'storJangen'), 'Grinsbol': ('varmskog', 'grinsbol')}
 CELL = 40
-# The skyline seen over Stor-Jangen (the lake) is a ridge 2.8 km from the camera, which hides everything beyond it.
+# The skyline seen over Stor-Jangen (the lake) is a ridge 2.8 km from the camera, which hides everything beyond it. Grinsbol's
+# is the far shore's own wooded slope, nearer still.
 REACH = 3200
 GROUND_UNIT = 0.5
 COVER = 30
@@ -49,10 +50,13 @@ def coarse_tile(tn, te):
             v = lambda t: u(*tags[t])
             if v(256) == COARSE: break
             ifd = u('<I', ifd + 2 + 12 * len(tags))
-        assert v(317) == 3 and v(322) == 512, 'one 512 px block with the floating point predictor, as in lidar.py'
+        assert v(317) in (1, 3) and v(322) == 512 and v(257) == COARSE, 'one 512 px block, with the floating point predictor or none, as in lidar.py'
         raw = zlib.decompress(lidar._get(path, v(324), v(324) + v(325) - 1)); W = 512; out = b''
         for r in range(COARSE):
             row = bytearray(raw[r * W * 4:(r + 1) * W * 4]); acc = 0
+            if v(317) == 1:
+                out += row[:COARSE * 4]
+                continue
             for i in range(len(row)): acc = (acc + row[i]) & 255; row[i] = acc
             out += bytes(x for i in range(COARSE) for x in (row[3 * W + i], row[2 * W + i], row[W + i], row[i]))
         os.makedirs(os.path.dirname(f), exist_ok=True); open(f, 'wb').write(out)
@@ -129,6 +133,7 @@ def far_land(f, name):
 if __name__ == '__main__':
     parts = game_parts()
     for pn, (name, file) in FAR.items():
+        if any(a in FAR for a in sys.argv) and pn not in sys.argv: continue
         f = next(f for f in fit_parts(name, parts) if f['pn'] == pn)
         ground, trees = far_land(f, name)
         js = lambda g: f"[{g[0]}, {g[1]}, '{g[2]}']"

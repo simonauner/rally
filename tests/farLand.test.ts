@@ -18,13 +18,13 @@ const frame = (E: number, N: number) => {
 /** Summits in the laser data: easting, northing, height (RH 2000). East of Stor-Jangen (the skyline from P1) and the hill west of P2. */
 const SUMMITS = [[407613, 6654446, 317.4], [403909, 6655182, 287]] as const;
 
-/** The highest angle (degrees) of ground and trees from 300 m out, looking `az` degrees from grid north from 2 m over the road at `s`. */
-function skyline(stage: Stage, far: FarLand, s: number, az: number): number {
+/** The highest angle (degrees) of ground and trees from 300 m out, looking along `heading` (rad, the game's) from 2 m over the road at `s`. */
+function skyline(stage: Stage, far: FarLand, s: number, heading: number): number {
   const p = stage.poseAt(s);
   const eye = stage.ys[s]! + 2;
   let top = -90;
   for (let d = 300; d < 3300; d += 10) {
-    const [x, z] = [p.x - Math.sin(az * RAD - NORTH) * d, p.z + Math.cos(az * RAD - NORTH) * d];
+    const [x, z] = [p.x + Math.sin(heading) * d, p.z + Math.cos(heading) * d];
     const y = far.ground(x, z) + Math.max(0, far.trees(x, z));
     if (!Number.isNaN(y)) top = Math.max(top, Math.atan2(y - eye, d) / RAD);
   }
@@ -43,9 +43,20 @@ for (const [name, s, az, angle] of [['Stor-Jangen', 220, 223, 3.15], ['Stor-Jang
     assert(Math.abs(top + 192.55 - height) < 4, `${name}: the summit is ${(top + 192.55).toFixed(1)} m high, not ${height}`);
   }
   await loadGround(def.ground);
-  const seen = skyline(new Stage(def), far, s, az);
+  const seen = skyline(new Stage(def), far, s, NORTH - az * RAD);
   assert(Math.abs(seen - angle) < 0.3, `${name}: the skyline from ${s} m is at ${seen.toFixed(2)} degrees, not ${angle}`);
   console.log(`${name}: summits in place, skyline at ${seen.toFixed(2)} degrees`);
+}
+{
+  // Grinsbol's far shore, 45 and 60 degrees right of the road just after the start: 3.8 degrees by the 32 m heights and OpenStreetMap's forest.
+  const def = stageByName('Grinsbol')!;
+  const far = await loadFarLand(def);
+  assert(far, 'Grinsbol has far land');
+  await loadGround(def.ground);
+  const stage = new Stage(def);
+  const seen = [45, 60].map((right) => skyline(stage, far, 120, stage.poseAt(120).heading - right * RAD));
+  assert(seen.every((a) => Math.abs(a - 3.8) < 0.8), `Grinsbol: the far shore is at ${seen.map((a) => a.toFixed(2))} degrees`);
+  console.log(`Grinsbol: the far shore at ${seen.map((a) => a.toFixed(2)).join(' and ')} degrees`);
 }
 assert.equal(await loadFarLand(stageByName('Tybblenäs–Ramsjöhult')!), null, 'other stages have none');
 console.log('far land ok');
