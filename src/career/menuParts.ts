@@ -6,6 +6,7 @@ import { sponsorDeals } from "../dev";
 import { t } from "../i18n";
 import { CARS, type CarModel } from "../physics/params";
 import { applyUpgrades, dealDecals, fittedLevels, formatMoney, isWorks, mainOn, sponsorsOf, type Quote } from "./career";
+import { wornRim } from "./rims";
 import { rateOf, type Company } from "./sponsors";
 import { loadCareer, saveCareer } from "./store";
 
@@ -36,6 +37,9 @@ export function modelIn(m: CarModel, read: () => CareerState): CarModel {
     },
     get rims() {
       return main()?.rims ?? read().garage[car]?.rims;
+    },
+    get rim() {
+      return wornRim(read(), car);
     },
     get livery() {
       const livery = main()?.livery;

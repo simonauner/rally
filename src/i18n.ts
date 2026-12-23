@@ -203,6 +203,10 @@ export const EN_NAMES: Record<string, string> = {
   Partyprisse: 'Party animal',
   Underdog: 'Underdog',
   Original: 'Original',
+  // What the garage changes on a car.
+  Lack: 'Paint',
+  Fälgar: 'Rims',
+  Fälgfärg: 'Rim colour',
   // Liveries.
   Fabriksteamet: 'Works team',
   'Svarta turbon': 'The black turbo',
