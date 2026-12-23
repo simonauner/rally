@@ -2,6 +2,7 @@
 
 import type { AerialJob, AerialSeason } from './aerialWorker';
 import AerialWorker from './aerialWorker?worker&inline';
+import { ownLandUrl } from './custom/land';
 import { mapData } from './images';
 import { STAGE_MAPS } from './stageMaps';
 
@@ -45,7 +46,7 @@ function paintNext() {
 function paint(stage: string, season: AerialSeason, isAhead: boolean) {
   worker?.terminate();
   painting = stage;
-  worker = new AerialWorker();
+  const mine = (worker = new AerialWorker());
   worker.onmessage = ({ data }: MessageEvent<{ blob: Blob; ms: number }>) => {
     const url = URL.createObjectURL(data.blob);
     const picture = new Image();
@@ -67,5 +68,16 @@ function paint(stage: string, season: AerialSeason, isAhead: boolean) {
     }
     paintNext();
   };
-  worker.postMessage({ url: new URL(mapData(stage)!, document.baseURI).href, season, width: width(), place: STAGE_MAPS[stage]!, ahead: isAhead } satisfies AerialJob);
+  const start = (url: string) => mine.postMessage({ url: new URL(url, document.baseURI).href, season, width: width(), place: STAGE_MAPS[stage]!, ahead: isAhead } satisfies AerialJob);
+  const file = mapData(stage);
+  if (file) return start(file);
+  // A player's own stage: its land comes from the map server. Without it the page keeps the road over the mist, and the next page tries again.
+  void ownLandUrl(stage).then(start, (e: unknown) => {
+    console.warn('Own stage: map from the air', e);
+    if (worker !== mine) return;
+    mine.terminate();
+    worker = null;
+    painting = '';
+    paintNext();
+  });
 }

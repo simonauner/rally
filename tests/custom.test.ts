@@ -7,6 +7,7 @@ import { Vector3 } from 'three';
 import { centreLine, encodeForestRow, extendRoute, findRoute, pavedSpurWidth, forestPlaces, forestString, landmarksOf, profile, roadHeights, sharpAt, spursOf, widthsAndSurfaces, frame, type OsmElement, type OsmWay } from '../src/custom/build';
 import { sweref, unpredictFloat32, type RangeGet } from '../src/custom/geo';
 import { cellsAlong, groundLine, groundReads, pack, stageGround } from '../src/custom/ground';
+import { landOf, sea } from '../src/custom/land';
 import { MAX_LENGTH, MIN_LENGTH, parseCustomStage, toStageDef, type CustomStage } from '../src/custom/protocol';
 import { SluRaster } from '../src/custom/rasters';
 import { rectangle, roadsideOf } from '../src/custom/roadside';
@@ -473,6 +474,33 @@ check('SWEREF 99 TM', Math.abs(sweref(62, 15)[0] - 500000) < 1e-6, `${sweref(62,
 // Terrarium: (128, 0, 0) is sea level; the tile maths puts Karlstad in tile 4403/2406 at zoom 13.
 const tp = tilePixel({ lat: 59.38, lon: 13.5 });
 check('terrain tiles', terrarium(new Uint8ClampedArray([128, 10, 128, 255]), 0) === 10.5 && tp.tx === 4403 && tp.ty === 2406, `tile ${tp.tx}/${tp.ty}`);
+
+// The map from the air (land.ts), as maps.py draws it: 8000 by 4600 units, 2000 of them the stage's 2 km, here with the
+// stage's middle 1 km north of the start; x to the east and y to the south.
+const square = (id: number, e: number, n: number, r: number, tags: Record<string, string>): OsmElement => ({ type: 'way', id, tags, geometry: [[-r, -r], [r, -r], [r, r], [-r, r], [-r, -r]].map(([x, z]) => ll(e + x!, n + z!)) });
+const lakeRing = square(1, 0, 0, 0, {}).geometry!.map((_, i) => ll([500, 900, 900, 500, 500][i]!, [1000, 1000, 1400, 1400, 1000][i]!));
+const land = landOf([{ x: 0, z: 0 }, { x: 0, z: 2000 }], origin, [
+  square(10000, -1000, 1000, 100, { landuse: 'farmland' }),
+  square(3, 90000, 0, 100, { landuse: 'farmland' }),
+  // A lake whose shore is split over two ways.
+  { type: 'relation', id: 4, tags: { natural: 'water' }, members: [{ role: 'outer', geometry: lakeRing.slice(0, 3) }, { role: 'outer', geometry: lakeRing.slice(2).reverse() }] },
+  { type: 'way', id: 5, tags: { highway: 'track' }, geometry: [ll(0, 0), ll(0, 2000)] },
+  { type: 'way', id: 6, center: ll(300, 1000) },
+]);
+const around = (d: string) => {
+  let [x, y] = [0, 0];
+  const at = [...d.matchAll(/([Ml ])(-?\d+) (-?\d+)/g)].map(([, c, a, b]) => ([x, y] = c === 'M' ? [+a!, +b!] : [x + +a!, y + +b!]));
+  return [0, 1].flatMap((k) => [Math.min(...at.map((p) => p[k]!)), Math.max(...at.map((p) => p[k]!))]).join(' ');
+};
+check(
+  'the land around a stage is drawn in its place on the map from the air',
+  land.w === 8000 && land.h === 4600 && around(land.field) === '2100 2300 2200 2400' && land.crops.join() === '27' && around(land.water) === '3700 4100 1900 2300' && JSON.stringify(land.roads) === '[[3,"M3200 3300l0 -2000"]]' && land.house === 'M3498 2298h0',
+  `field ${around(land.field)}, lake ${around(land.water)}, road ${land.roads.join()}, house ${land.house}`,
+);
+const signed = (r: [number, number][]) => Math.round(r.slice(1).reduce((s, q, i) => s + r[i]![0] * q[1] - q[0] * r[i]![1], 0) / 2);
+const coast = sea([[[50, -10], [50, 60]], [[50, 60], [50, 110]], [[20, 20], [20, 30], [30, 30], [30, 20], [20, 20]]], 200, 100).map(signed).sort((a, b) => a - b);
+const east = sea([[[50, 110], [50, -10]]], 200, 100).map(signed);
+check('the sea lies to the right of its coastline, with its islands', coast.join() === '-100,5000' && east.join() === '15000', `${coast.join(' and ')}; ${east.join()}`);
 
 if (failures) {
   console.log(`\n${failures} test(s) failed`);

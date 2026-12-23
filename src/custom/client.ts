@@ -4,6 +4,7 @@
  */
 import { call, SYNC_URL } from '../account/sync';
 import type { RangeGet } from './geo';
+import { placeOwnMap } from './land';
 import { isStageId, parseCustomStage, toStageDef, type CustomStage, type OwnStageSummary } from './protocol';
 import type { StageDef } from '../physics/stage';
 
@@ -48,7 +49,9 @@ export async function loadStage(id: string): Promise<StageDef> {
   if (!res.ok) throw new ServerError(res.status, res.status === 404 ? 'missing' : String(res.status));
   const stage = parseCustomStage(await res.json());
   if (!stage) throw new ServerError(500, 'bad-stage');
-  return toStageDef(stage, id);
+  const def = toStageDef(stage, id);
+  placeOwnMap(id, def.points, stage.start);
+  return def;
 }
 
 /** Proxy URLs for the map data a ticket allows. */

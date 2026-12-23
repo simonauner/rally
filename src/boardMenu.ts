@@ -37,7 +37,7 @@ const classLabel = (tier: Tier) => `${t('Klass', 'Class')} ${tier}`;
 const spinner = `<div class="loading"><span class="spinner"></span><span>${t('Hämtar topplistan…', 'Fetching the leaderboard…')}</span></div>`;
 
 /**
- * Picks one of `stages` (a championship's, from pickStage) to drive as a single stage, starting on the first. `tiers`
+ * Picks one of `stages` (a championship's, from pickStage, or a player's own one without a `champ`) to drive as a single stage, starting on the first. `tiers`
  * are the classes the career has unlocked, each with a leaderboard. `extra` adds a line under the
  * stage's facts, e.g. the medal times. The ghost chosen is kept (ghostChoice) for the stage to read, the weather chosen
  * in `choice.weather` (none: the caller rolls one). Without `board` (free drive, whose runs never count) neither the
@@ -45,7 +45,7 @@ const spinner = `<div class="loading"><span class="spinner"></span><span>${t('H�
  * the weather it was given.
  */
 export async function stageBoardMenu(
-  champ: ChampionshipDef,
+  champ: ChampionshipDef | undefined,
   stages: StageDef[],
   tiers: Tier[],
   choice: { weather?: Weather },
@@ -76,7 +76,7 @@ export async function stageBoardMenu(
 
   const titleHtml = () => {
     const name = tn(stage().name);
-    return stageTitle(stage(), champ, champ.legs.indexOf(stage().name), n > 1 ? `<span class="leg-nav">${stepArrow('data-leg', -1)}${name}${stepArrow('data-leg', 1)}</span>` : name);
+    return stageTitle(stage(), champ, champ?.legs.indexOf(stage().name), n > 1 ? `<span class="leg-nav">${stepArrow('data-leg', -1)}${name}${stepArrow('data-leg', 1)}</span>` : name);
   };
   /** The extra, or without one the stage's own best per unlocked class as fact tiles (the career's prize cards show the best themselves). */
   const factsHtml = (s: StageDef) => {

@@ -7,6 +7,7 @@ import { lengthHeading, CHAMPIONSHIPS, championshipKm, openTiers, unlockHint, ty
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { decimal, t, tn } from './i18n';
+import { ownMapName } from './custom/land';
 import { CHAMPIONSHIP_IMAGES, mapData, stageBackdrop, stageImage } from './images';
 import { backItem, showMenu, type MenuOptions } from './menu';
 import mistImg from './assets/mist.webp';
@@ -193,8 +194,8 @@ function stageAlong(def: StageDef) {
 
 /** The name a stage's map from the air goes by, if it has one: a reversed stage has the same one. */
 function mapOf(def: StageDef): string | undefined {
-  const name = def.name.replace(/ baklänges$/, '');
-  return !def.id && STAGE_MAPS[name] && mapData(name) ? name : undefined;
+  const name = def.id ? ownMapName(def.id) : def.name.replace(/ baklänges$/, '');
+  return STAGE_MAPS[name] && (def.id || mapData(name)) ? name : undefined;
 }
 const seasonOf = (def: StageDef) => (def.winter ? 'winter' : def.autumn ? 'autumn' : 'summer');
 
@@ -216,7 +217,7 @@ export function warmWhenIdle(def: StageDef | undefined) {
 
 /**
  * Top-down map of the stage coloured by surface, drawn straight from its points without building the whole stage, with the source under it.
- * A game stage lies on a picture from the air of the land around it (aerial.ts), in the weather and light it is driven in, which fills the card (index.html, .stagemap.real); a player's own has only what lies beside its road.
+ * A game stage lies on a picture from the air of the land around it (aerial.ts), in the weather and light it is driven in, which fills the card (index.html, .stagemap.real), and so does a player's own (custom/land.ts); a stage without a map has only what lies beside its road.
  */
 export function stageMapHtml(def: StageDef, weather: Weather = 'clear'): string {
   const name = mapOf(def);

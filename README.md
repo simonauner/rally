@@ -315,13 +315,15 @@ Limits: 1–10 km along the road; one stage per account a day, and 10 a day for 
 the day's stages are gone the page says to come back tomorrow. A build first takes a ticket that reserves one of
 the day's stages for an hour and limits the area it may read. The stage is saved on the sync server and gets a
 link, `?egen=<id>`, which anyone can open to drive it freely as a single stage, with your own best time and ghost
-for it (records under `egen <id>`; there is no leaderboard). "Dina sträckor" under the panel lists the account's
+for it (records under `egen <id>`; there is no leaderboard). It opens on the same stage page as the game's stages, with
+its map from the air: `land.ts` (a port of `maps.py`) fetches the land around it from Overpass the first time and keeps
+it in the browser; until then, or if the map server does not answer, the road lies over mist. "Dina sträckor" under the panel lists the account's
 own stages, to drive again, copy their links or delete them (`POST /v1/stages/mine` and `/v1/stages/delete`; a
 deleted stage's link stops working within the 5 minutes it may be cached, and the day's build stays used). A stage is stored as built: heights, ground, houses
 and forest don't change when the builder gets better, and a stage built before the ground was read keeps its made-up ground. Needs the sync server (`VITE_SYNC_URL`).
 
 - Browser: `src/custom/` — `builder.ts` (map page, Leaflet), `make.ts` (fetching and building), `build.ts`,
-  `roadside.ts` and `ground.ts` (pure, port `tools/stages`' scripts; keep them in step), `rasters.ts` and `geo.ts` (TIFF tiles in range requests),
+  `roadside.ts`, `ground.ts` and `land.ts` (port `tools/stages`' scripts; keep them in step), `rasters.ts` and `geo.ts` (TIFF tiles in range requests),
   `protocol.ts` (the stage format and its checks, shared with `sync/`), `client.ts` (server calls).
 - Server: `sync/src/stages.ts` — the `CustomStages` Durable Object (stages, their ground in a table of its own,
   tickets, daily counts) and a proxy for

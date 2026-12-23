@@ -43,7 +43,7 @@ import { boardKey } from './career/board';
 import { BOARD_RESULT_PENDING, showBoardResult, stageBoardMenu, toastLostLeads } from './boardMenu';
 import { forcedFogKind, forcedLightning, forcedWeather, isTyre, lightBarOn, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
-import { aheadOnRoad, championshipById, legWeather, tierUnlocked, type CarDamage, type ChampionshipProgress } from './career/championship';
+import { aheadOnRoad, championshipById, legWeather, tierUnlocked, type CarDamage, type ChampionshipProgress, type ChampionshipDef } from './career/championship';
 import { GhostRecorder, sampleGhost } from './physics/ghost';
 import { generateNotes, NoteCaller } from './physics/pacenotes';
 import { StageTimer } from './physics/timing';
@@ -254,7 +254,7 @@ async function main() {
   /** ?etapp=<name>: free driving on that stage without the stage menu, even if its championship is locked (for testing). */
   let namedStage = [...STAGES, ...FULL_STAGES].find((s) => s.name === query.get('etapp'));
   /**
-   * ?egen=<id>: a player's own stage (src/custom/) by its shared link, driven like ?etapp. ?bygg builds one on the map
+   * ?egen=<id>: a player's own stage (src/custom/) by its shared link, opened on its stage page. ?bygg builds one on the map
    * first (?bygg=lat,lon opens the map there); it is reached only by that address, not from the menus.
    */
   if (syncAvailable && (query.has('bygg') || query.has('egen'))) {
@@ -461,9 +461,12 @@ async function main() {
     if (choice === 'stage') {
       // The same screen as Enstaka lopp's, with the leaderboards, ghost and weather.
       const tiers = TIERS.filter((k) => tierUnlocked(loadCareer().career, k));
-      const picked = namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, (c, stages, start) => stageBoardMenu(c, stages, tiers, freeChosen, undefined, false, start), leftStage, t('Utanför karriären: kör för tiden, utan prispengar.', 'Outside the career: drive for the time, with no prize money.')));
-      // A stage named in the address has no page to go back to.
-      leftStage = namedStage ? undefined : (picked ?? undefined);
+      const choose = (c: ChampionshipDef | undefined, stages: StageDef[], start?: StageDef) => stageBoardMenu(c, stages, tiers, freeChosen, undefined, false, start);
+      // A player's own stage has the same page, on its own.
+      const own = leftStage?.id ? leftStage : namedStage?.id && photoAt === null && !autopilotOn ? namedStage : undefined;
+      const picked = own ? await choose(undefined, [own], leftStage) : namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, choose, leftStage, t('Utanför karriären: kör för tiden, utan prispengar.', 'Outside the career: drive for the time, with no prize money.')));
+      // A game stage named in the address has no page to go back to.
+      leftStage = namedStage && !own ? undefined : (picked ?? undefined);
       namedStage = undefined;
       hideScenery();
       if (!picked) {

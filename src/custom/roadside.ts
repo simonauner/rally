@@ -95,7 +95,7 @@ function segDist(p: P, a: P, b: P) {
 }
 
 /** Douglas-Peucker. */
-function simplify(pts: P[], tol: number): P[] {
+export function simplify(pts: P[], tol: number): P[] {
   if (pts.length < 3) return pts;
   let d = -1, k = 0;
   for (let i = 1; i < pts.length - 1; i++) {

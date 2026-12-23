@@ -26,6 +26,8 @@ export interface OsmElement {
   nodes?: number[];
   tags?: Record<string, string>;
   geometry?: LatLon[];
+  /** With `out center`: the middle of a way, in place of its points. */
+  center?: LatLon;
   members?: { role: string; geometry?: LatLon[] }[];
 }
 
