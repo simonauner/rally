@@ -21,8 +21,9 @@ it). The scale makes the wheelbase the original's, 2.468 m, between the middles 
 shorter than the original, as the source has it. The ground is at y = -0.44.
 
 Beside <source.blend> lie the three models of details, as they came: <source>-wheel.blend, <source>-wing.blend and
-<source>-bumper.blend. The headlamps, the front bumper and the front wings
-are worked over and delivered finished, in parts/ (delivered() in blender/cast_part.py).
+<source>-bumper.blend. The finished lamps, bumpers, front wings, rear quarters, sills, doors,
+mirrors, bonnet, tailgate, rear wing, windscreen, roof and aerial live in parts/.
+delivered() in blender/cast_part.py loads them over the base parts below.
 """
 
 import os
@@ -405,7 +406,7 @@ made += panel(source, seams, 'body_bootlid', 'glass', 'rear',
 made += panel(source, seams, 'body_bootlid', 'paint', 'top',
               ['roof_rear', 'hatch_side', ('-lip_edge', 0.0, 0.05), [(0.0, -1.52), (0.0, -1.30)]], mirror=True,
               limit=300)
-# The tail lamps: the lens as the source has it, red all over. It stands 8 to 10 cm out of the body above it, so
+# The base tail lamps, replaced by the two detailed lenses in parts/ at delivery. It stands 8 to 10 cm out of the body above it, so
 # its edge is rolled 10 cm in, in its own red: the lens's upper face.
 made += panel(source, seams, 'taillight', 'tail', REAR_VIEW, [('tail_outer', 0.0, 0.10), ('-tail_inner', 0.0, 0.10)],
               pair=True, joins=False, limit=120)
