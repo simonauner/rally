@@ -1,12 +1,11 @@
 /**
- * Prototype (docs/garage/09a.md), only used by carbon.html: which panels of a car can be carbon fibre, and the weave.
+ * Which panels of a car's model can be carbon fibre, and how the weave is drawn (docs/garage/09b.md). What is sold is in
+ * UPGRADES (career.ts); tests/carbonPanels.test.ts checks that the two agree.
  */
 import * as THREE from 'three/webgpu';
 import { abs, attribute, color, floor, fract, fwidth, max, mix, mod, normalLocal, select, smoothstep, vec2 } from 'three/tsl';
+import type { CarbonPanel } from '../physics/params';
 import { partGeometry, type ModelData } from './models/model';
-
-export type CarbonPanel = 'bonnet' | 'roof' | 'lid';
-export const CARBON_PANELS: readonly CarbonPanel[] = ['bonnet', 'roof', 'lid'];
 
 /** The model part each panel is; the first the model has. */
 const PARTS: Record<CarbonPanel, readonly string[]> = {
@@ -25,11 +24,18 @@ export function carbonPart(data: ModelData, panel: CarbonPanel): ModelData['part
   return Math.max(...ys) - Math.min(...ys) < ROOF_HEIGHT ? part : undefined;
 }
 
-/** The attribute 'carbon' of the part: 1 on its painted vertices, 0 on its glass, lamps, trim and plate. No triangle has two materials, so the edge is sharp. */
-export function carbonMask(data: ModelData, mat: ArrayLike<number>): Float32Array {
+/** What is added to `mat`, the vertex's material, where the paint is carbon fibre: too little to make it another material. */
+const WOVEN = 0.25;
+
+/** Marks a panel's painted vertices as carbon fibre; its glass, lamps and trim stay as they are. No triangle has two materials, so the edge is sharp. */
+export function weave(data: ModelData, g: THREE.BufferGeometry) {
+  const mat = g.getAttribute('mat').array;
   const paint = data.materials.indexOf('paint');
-  return Float32Array.from(mat, (m) => (m === paint ? 1 : 0));
+  for (let i = 0; i < mat.length; i++) if (mat[i] === paint) mat[i] = paint + WOVEN;
 }
+
+/** Whether the surface is carbon fibre (weave). */
+export const isCarbon = () => fract(attribute('mat', 'float')).greaterThan(WOVEN / 2);
 
 /**
  * The 'paint' to draw a carbon panel's decals for (decalTexture, bodyDecals, roofDecals). They take whatever has the
@@ -54,6 +60,3 @@ export function carbonWeave(p: THREE.Node<'vec3'>): THREE.Node<'color'> {
   const blur = smoothstep(0.35, 1, max(fwidth(at.x), fwidth(at.y)));
   return color(mix(color(0x050506), color(0x4e5256), mix(tone, 0.5, blur)));
 }
-
-/** Where the car is carbon fibre; every panel sharing the material needs the attribute. */
-export const isCarbon = () => attribute('carbon', 'float').greaterThan(0.5);

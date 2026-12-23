@@ -1207,6 +1207,9 @@ export interface Livery {
   large?: boolean;
 }
 
+/** A panel that can be carbon fibre (docs/garage/09b.md). */
+export type CarbonPanel = 'bonnet' | 'roof' | 'lid';
+
 export interface CarModel {
   make: () => CarParams;
   /** The car's own body in src/render/bodies/ (same name as the file). */
@@ -1221,6 +1224,8 @@ export interface CarModel {
   rims?: number;
   /** Decals from fitted parts, read when the car is built. Absent outside the career. */
   sponsors?: () => Sponsor[];
+  /** The panels that show their carbon fibre, read when the car is built. */
+  carbon?: () => readonly CarbonPanel[];
   /**
    * The works livery of a rally-built car, which also sets `paint`. The career does not repaint such a car, and it
    * comes with its competition parts fitted (BUILT_IN in src/career/career.ts).

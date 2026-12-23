@@ -18,7 +18,7 @@
     "balance": "tsx tools/sponsorBalance.ts",
     "test:account": "tsx tests/account.test.ts",
     "test:career": "tsx tests/career.test.ts",
-    "test:garage": "tsx tests/garage.test.ts && tsx tests/carClass.test.ts && tsx tests/rims.test.ts && tsx tests/garageChoices.test.ts",
+    "test:garage": "tsx tests/garage.test.ts && tsx tests/carClass.test.ts && tsx tests/rims.test.ts && tsx tests/garageChoices.test.ts && tsx tests/carbonPanels.test.ts",
     "test:parts": "tsx tests/parts.test.ts",
     "test:windows": "tsx tests/windows.test.ts",
     "test:custom": "tsx tests/custom.test.ts",

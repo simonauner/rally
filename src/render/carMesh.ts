@@ -27,6 +27,7 @@ import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
 import { partGeometry, shade, type ModelData } from './models/model';
 import { worn } from './variants';
+import { carbonPart, carbonWeave, DECAL_KEY, isCarbon, weave } from './carbonPanels';
 import { bakedShade } from './realLook';
 import { ambientLevel, lampTint, mirroredRoundCar, roomMirror, schlick, sunDirection, ungraded } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
@@ -716,13 +717,16 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
  * is only on a car with that career part among `fitted`, where it takes the plain part's place too (worn()). The rim is a
  * model of its own, `rimData`, seated with its lip where the car's own rim has it, or `rimOut` m further out.
  */
-function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, cracks: GlassCracks, rims?: THREE.Color) {
+function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, carbon: { parts: ModelData['parts']; decals: THREE.Texture } | undefined, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, cracks: GlassCracks, rims?: THREE.Color) {
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
   const side = abs(p.x).greaterThan(0.7).and(p.y.lessThan(b.belt));
   // The roof's top, down to where a curved roof's corners have dropped away under the outer sponsors' ends.
   const roof = p.y.greaterThan(b.roof - 0.08);
-  const painted = roofDecals(bodyDecals(color(paint), p, side, b, decals, paint), p.x, p.z, roof, b, decals, paint);
+  const decorated = (base: THREE.Node<'color'>, tex: THREE.Texture, key: THREE.Color) => roofDecals(bodyDecals(base, p, side, b, tex, key), p.x, p.z, roof, b, tex, key);
+  const lacquered = decorated(color(paint), decals, paint);
+  // Under the decals, the dirt and the clear coat, as the paint is.
+  const painted = carbon ? (select(isCarbon(), decorated(carbonWeave(p), carbon.decals, DECAL_KEY), lacquered) as THREE.Node<'color'>) : lacquered;
   const panelMaterial = modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), painted, undefined, { brake: stopGlow });
   // The lowest panel's bottom, set once the panels are built.
   const bottom = uniform(0);
@@ -771,8 +775,10 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
       if (part.at.some((c) => c !== 0)) throw new Error(`${part.name}: the panel's origin must be at the car's origin`);
       addLens(g, data, ['tail'], -1); // a brake light in the body, such as one under the wing
       labelPanes(g, data.materials.indexOf('glass'));
+      const woven = !!carbon?.parts.includes(part);
+      if (woven) weave(data, g);
       const panel = new DeformablePart(g, panelMaterial, PANEL_SIDE);
-      if (name !== 'body') panel.mesh.add(shutLines(g, paint, data.materials.indexOf('black')));
+      if (name !== 'body') panel.mesh.add(shutLines(g, woven ? BLACK : paint, data.materials.indexOf('black')));
       separateWindows(panel.mesh, data.materials.indexOf('glass'), windows);
       panels.push(panel);
       continue;
@@ -1237,6 +1243,8 @@ export class CarMesh {
   private dirtDepth = 0;
   /** The decal texture this car holds a use of (decalTexture), until dispose. */
   private decals: THREE.Texture | null;
+  /** The same for its carbon fibre panels, if it has any. */
+  private carbonDecals: THREE.Texture | null = null;
 
   constructor(
     private car: Car,
@@ -1255,8 +1263,10 @@ export class CarMesh {
     const rimData = RIMS.ready[rimOf(model)];
     if (!data || !rimData) throw new Error(`Car model ${model.body} is not fetched (loadCarModel)`);
     const decals = (this.decals = decalTexture(b, wheelZ, c, startNumber(car.params.name), model.sponsors?.() ?? [], model.livery?.()));
+    const panels = (model.carbon?.() ?? []).flatMap((panel) => carbonPart(data, panel) ?? []);
+    if (panels.length) this.carbonDecals = decalTexture(b, wheelZ, DECAL_KEY, startNumber(car.params.name), model.sponsors?.() ?? [], model.livery?.());
     const tier = tierOf(car.params.name);
-    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims));
+    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims));
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
@@ -1405,7 +1415,8 @@ export class CarMesh {
     // A detail that has fallen off lies in `fallen`, outside the group.
     this.details.forEach((d) => free(d.mesh));
     if (this.decals) releaseDecals(this.decals);
-    this.decals = null;
+    if (this.carbonDecals) releaseDecals(this.carbonDecals);
+    this.decals = this.carbonDecals = null;
   }
 
   /**

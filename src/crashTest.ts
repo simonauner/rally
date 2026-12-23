@@ -6,7 +6,7 @@ import { upgradesFor } from './career/career';
 import { Car } from './physics/car';
 import type { DamageEvent } from './physics/collision';
 import { companyOf } from './career/sponsors';
-import { CARS, type CarModel } from './physics/params';
+import { CARS, type CarbonPanel, type CarModel } from './physics/params';
 import { FlatWorld } from './physics/specs';
 import type { SurfaceId } from './physics/surfaces';
 import { CarMesh, loadCarModel } from './render/carMesh';
@@ -38,6 +38,7 @@ const [dirtDepth, dirtSurface = 'gravel', dirtWet] = params.get('dirt')?.split('
 // `&decals` puts the sponsors of every part the car can be fitted with on it, as a career car with all of them;
 // `&decals=pads,turbo` only those parts' (their ids in src/career/career.ts), as a career car fitted with just those.
 // The model also wears the parts made for those career parts ('<part>+<id>', src/render/variants.ts), such as `&decals=calipers`.
+// `&carbon=bonnet,lid` makes those panels carbon fibre, where the model can have it (bonnet, roof, lid).
 // `&main=Nordolja` puts the car in that main sponsor's livery and rims (src/career/sponsors.ts), as in the career.
 const main = companyOf(params.get('main') ?? '');
 let decals = params.has('decals');
@@ -101,7 +102,7 @@ let mesh: CarMesh | null = null;
 let braking = false;
 const show = async () => {
   const picked = `${carSelect.value} ${rimSelect.value}`;
-  const model: CarModel = { ...CARS[+carSelect.value]!, rim: (rimSelect.value || undefined) as CarModel['rim'] };
+  const model: CarModel = { ...CARS[+carSelect.value]!, rim: (rimSelect.value || undefined) as CarModel['rim'], carbon: () => (params.get('carbon')?.split(',') ?? []) as CarbonPanel[] };
   await loadCarModel(model);
   if (picked !== `${carSelect.value} ${rimSelect.value}`) return; // another car or rim was picked while this one loaded
   car = new Car({ ...model.make(), fitted }, new FlatWorld('asphalt'));

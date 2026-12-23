@@ -233,6 +233,9 @@ const PART_VIEWS = {
   rims: { yaw: -1.2, pitch: 0.06, aim: new THREE.Vector3(0, -0.1, 0), zoom: 1.1 },
   exhaust: { yaw: -2.6, pitch: 0.02, aim: 'outlet', zoom: 1.9 },
   brakes: { yaw: -1.2, pitch: 0.06, aim: 'wheel', zoom: 3 },
+  bonnet: { yaw: -0.5, pitch: 0.45, aim: new THREE.Vector3(0, 0.2, 1), zoom: 1.5 },
+  roof: { yaw: -0.9, pitch: 0.6, aim: new THREE.Vector3(0, 0.6, -0.4), zoom: 1.4 },
+  lid: { yaw: -2.6, pitch: 0.4, aim: new THREE.Vector3(0, 0.3, -1.6), zoom: 1.5 },
 } as const;
 export type PartView = keyof typeof PART_VIEWS;
 const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(-1.0, 0.9, 0.4), fov: 36 };
@@ -512,7 +515,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
    * and upgrades anew each time, so a change is a new key. Damaged cars (the service tent) are built every time.
    */
   const built = new Map<string, { car: Car; mesh: CarMesh; stands: typeof stands }>();
-  const keyOf = (m: CarModel) => JSON.stringify([m.make(), m.body, m.rim, m.paint, m.rims, m.sponsors?.(), m.livery?.()]);
+  const keyOf = (m: CarModel) => JSON.stringify([m.make(), m.body, m.rim, m.paint, m.rims, m.sponsors?.(), m.carbon?.(), m.livery?.()]);
   const show = (m: CarModel, damage?: CarDamage | null) => {
     wanted = m;
     retry = () => show(m, damage);
