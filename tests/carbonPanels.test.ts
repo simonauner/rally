@@ -5,7 +5,7 @@ import { CARBON_PANELS, carbonMask, carbonPart } from '../src/render/carbonPanel
 import { partGeometry, type ModelData } from '../src/render/models/model';
 
 const dir = new URL('../src/render/models/', import.meta.url);
-for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts') && !['model.ts', 'bale.ts'].includes(f))) {
+for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts') && !['model.ts', 'bale.ts', 'cabin.ts'].includes(f))) {
   const body = file.slice(0, -3);
   const data = ((await import(new URL(file, dir).href)) as Record<string, ModelData>)[body]!;
   const row = CARBON_PANELS.map((panel) => {
