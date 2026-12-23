@@ -1,7 +1,7 @@
 /** The career menus: overview with daily bonus, garage with upgrades, and car dealer. */
 
 import type { CareerState, HistoryEntry } from "../account/protocol";
-import { caughtUp, syncNow } from "../account/sync";
+import { caughtUp } from "../account/sync";
 import { devUnlock, sponsorDeals } from "../dev";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
@@ -19,15 +19,12 @@ import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
 import { forcedWeather, pickSetting, pickTyre } from "../tyreMenu";
 import {
-  applyUpgrades,
   awaitsFirstCar,
   carriesDeals,
-  dealDecals,
   dressWorks,
   mainBonus,
   mainOn,
   quote,
-  sponsorsOf,
   type Quote,
   buyCar,
   salePrice,
@@ -41,7 +38,6 @@ import {
   isWorks,
   buyUpgrade,
   fitPart,
-  fittedLevels,
   HANDBRAKE_NOTICE,
   offerPart,
   ownsPaint,
@@ -140,20 +136,12 @@ import {
   loadChampionship,
   loadNew,
   saveNew,
-  saveCareer,
   saveChampionship,
   saveUnlocks,
   takeStartMoney,
   takeUnlocks,
 } from "./store";
-
-const nameOf = (m: CarModel) => m.make().name;
-
-/** Saves a changed career and syncs it with the account. */
-export function commit(career: CareerState) {
-  saveCareer(career);
-  void syncNow();
-}
+import { byLine, carTitle, cash, commit, countUp, modelIn, nameOf, ownedModels, percent, poor, priceHtml } from "./menuParts";
 
 /** The notices for what a career earned: each car's new level, and the achievements, one by one or, when many come at once, together. */
 function awardNotices(awards: Award[]): Notice[] {
@@ -230,36 +218,6 @@ export async function recordOutside(run: RunEvent | null, count?: Count) {
   commitAwards(next, awards);
 }
 
-/** A car as it is in the career that `read` gives, which is read when the car is built, so a purchase or new paint shows up immediately. */
-function modelIn(m: CarModel, read: () => CareerState): CarModel {
-  const car = nameOf(m);
-  const main = () => (sponsorDeals ? mainOn(read(), car) : undefined);
-  return {
-    ...m,
-    make: () => applyUpgrades(m.make(), fittedLevels(read(), car)),
-    // A works car's livery carries its sponsor; its parts add no decals.
-    // With sponsor deals, the name of a part's maker is no longer on the car for free.
-    sponsors: () => {
-      if (sponsorDeals) return dealDecals(read(), car);
-      return isWorks(car) ? [] : sponsorsOf(fittedLevels(read(), car));
-    },
-    // The main sponsor's colours go over the driver's own, which are kept for when the deal ends.
-    get paint() {
-      return main()?.livery!.paint ?? read().garage[car]?.paint ?? m.paint;
-    },
-    get rims() {
-      return main()?.rims ?? read().garage[car]?.rims;
-    },
-    get livery() {
-      const livery = main()?.livery;
-      return livery ? () => livery : m.livery;
-    },
-  };
-}
-
-/** Owned cars. */
-export const ownedModels = (career: CareerState): CarModel[] => CARS.filter((m) => career.garage[nameOf(m)]).map((m) => modelIn(m, () => loadCareer().career));
-
 type Pick = (
   models: CarModel[],
   opts?: PickOptions,
@@ -267,20 +225,6 @@ type Pick = (
 /** Opens the service tent after a stage, with the car and its damage. */
 /** The car in a room behind the menus: the service tent after `stage`, or without one the garage. */
 type ShowCar = (model: CarModel, damage: CarDamage | null, stage?: StageDef) => Showroom;
-
-/** The denied text shown in the row when the money doesn't reach. */
-const poor = (price: number) => t(`Du har inte råd: det kostar ${formatMoney(price)}.`, `You can't afford it: it costs ${formatMoney(price)}.`);
-
-/** A price, with the ordinary one struck through before it where a sponsor gives a discount. */
-const priceHtml = (q: Quote) => (q.by ? `<s>${formatMoney(q.list)}</s> ${q.price ? formatMoney(q.price) : t("gratis", "free")}` : formatMoney(q.price));
-const percent = (c: Company, rate = c.rate) => `${c.tier === "main" ? "+" : "−"}${Math.round(rate * 100)}${t(" %", "%")}`;
-/** Who gives the discount, after a row's text. */
-const byLine = (career: CareerState, q: Quote) => (q.by ? ` · ${q.by.sponsor.name} ${percent(q.by, rateOf(career, q.by))}` : "");
-
-/** A garage screen's heading with the car on a line above it, as a stage's rally above its name. */
-const carTitle = (car: string, title: string) => `<small class="rally">${car}</small>${title}`;
-/** The wallet under a heading: a slanted plate with a yellow label and the amount (countUp animates it). */
-const cash = (money: string) => `<span class="cash"><small>${t("Kassa", "Cash")}</small><b>${money}</b></span>`;
 
 /** The question a part's row flips to: it replaces the row, so it names the part. */
 const buyFor = (name: string, price: number) => t(`Köpa ${name} för ${formatMoney(price)}?`, `Buy ${name} for ${formatMoney(price)}?`);
@@ -1209,28 +1153,6 @@ async function ladder(pick: Pick) {
     if (career.garage[car]) await garage(pick, car);
     else await dealer(pick, [car]);
   }
-}
-
-/** Counts the cash in the menu subtitle up or down over 1.5 s, fast at first and slowing towards the end. */
-function countUp(
-  from: number,
-  to: number,
-  text = cash,
-  at = "#menu .subtitle",
-) {
-  const el = document.querySelector(at);
-  const start = performance.now();
-  const tick = (now: number) => {
-    if (!el?.isConnected) return;
-    const u = Math.min(1, (now - start) / 1500);
-    el.innerHTML = text(
-      formatMoney(Math.round(from + (to - from) * (1 - (1 - u) ** 3))),
-    );
-    // The amount shines while it counts.
-    el.classList.toggle("counting", u < 1);
-    if (u < 1) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
 }
 
 /** The garage: the turntable in the player's workshop, with the upgrades as a submenu. Opens on the car `show`. */

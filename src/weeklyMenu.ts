@@ -3,7 +3,8 @@
 import { isDriverName, weekEnd, weekOf, type WeeklyResponse } from './account/protocol';
 import { caughtUp, syncAvailable, weeklyBoard, type WeeklyResult } from './account/sync';
 import { flushPending } from './board';
-import { commit, commitEarned, FLAG, placingHtml, prizeCard, prizeLine, trophy } from './career/menus';
+import { commitEarned, FLAG, placingHtml, prizeCard, prizeLine, trophy } from './career/menus';
+import { commit } from './career/menuParts';
 import { seeded, withCount } from './career/achievements';
 import { currentCarName } from './career/career';
 import { loadCareer } from './career/store';
