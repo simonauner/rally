@@ -442,9 +442,11 @@
       #menu.side.hero .body .star text:not(.score) { font-size: var(--fs-m); }
       /* Locked, or too dear (its note is .behind): where the highlight is, but nothing to press. */
       #menu.side.hero .panel:has(.dealer-card) button.selected:is(.locked, :has(.behind)) { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 2px var(--pick); }
-      /* Beside the price and what unlocks it, not on a line of its own under them. */
-      #menu.side.hero .panel:has(.dealer-card) button.locked > span { position: relative; }
-      #menu.side.hero .panel:has(.dealer-card) .note + .lock { position: absolute; left: 100%; top: 0.3em; }
+      /* Locked is not only a matter of money: grey where the others have yellow, and a large padlock before the text. */
+      #menu.side.hero .panel:has(.dealer-card) button.locked.selected { box-shadow: inset 0 0 0 2px var(--text-secondary); }
+      #menu.side.hero .panel:has(.dealer-card) button.locked > span:has(.lock) { position: relative; padding-left: 40px; color: var(--text-secondary); }
+      #menu.side.hero .panel:has(.dealer-card) button.locked .note { color: var(--text); }
+      #menu.side.hero .panel:has(.dealer-card) .note + .lock { position: absolute; left: 0; top: 50%; width: 26px; height: 26px; margin: 0; transform: translateY(-50%); }
       #menu.side.hero .panel:has(.dealer-card) button.selected .behind { color: #ff7a70; }
       #menu.side.hero .panel:has(.dealer-card) button .note { font-size: var(--fs-s); opacity: 1; }
       #menu.side.hero .dealer-card .star { max-width: 360px; }
@@ -927,6 +929,7 @@
       /* Lighter than the HUD's colours so they read on the dark cards. */
       #menu .ahead { color: #6fcf73; }
       #menu .behind { color: #ff7a70; }
+      #menu button > .behind[role='alert'] { align-self: center; }
       /* The denied text sits on the highlighted (yellow) button, where the light red disappears. */
       #menu button.selected:not(.locked, .flipped) .behind { color: #900; }
       #menu .specs .delta { font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }

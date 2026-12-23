@@ -408,6 +408,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     if (!noted) return;
     // A car change may already have replaced the denial with a new offer.
     if (buttons[noted.i]!.querySelector('[role="alert"]')) buttons[noted.i]!.innerHTML = noted.html;
+    buttons[noted.i]!.style.minHeight = '';
     noted = null;
   };
   const unflip = () => {
@@ -492,7 +493,11 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         const i = opts.items.indexOf(item!);
         select(i);
         if (typeof denied === 'string') {
-          if (!buttons[i]!.querySelector('[role="alert"]')) noted = { i, html: buttons[i]!.innerHTML };
+          if (!buttons[i]!.querySelector('[role="alert"]')) {
+            noted = { i, html: buttons[i]!.innerHTML };
+            // Often one line in the place of two: the rows around it stay where they are.
+            buttons[i]!.style.minHeight = `${buttons[i]!.offsetHeight}px`;
+          }
           buttons[i]!.innerHTML = `<span class="behind" role="alert">${denied}</span>`;
         }
         blip(220, 0.14);

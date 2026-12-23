@@ -997,7 +997,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     const offer = opts.offer?.(m);
     const label = pickLabel(m);
     if (!offer) return label;
-    if (locked(m)) return `${offer.price}<span class="note">${label}</span>`;
+    if (locked(m)) return `${t('Låst', 'Locked')} · ${offer.price}<span class="note">${label}</span>`;
     if (room.state() === 'failed') return t('Försök igen', 'Try again');
     return `${label} · ${offer.price}<span class="note${offer.short ? ' behind' : ''}">${offer.balance}</span>`;
   };
