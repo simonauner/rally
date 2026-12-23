@@ -58,8 +58,8 @@ for (const [name, s, az, angle] of [['Stor-Jangen', 220, 223, 3.15], ['Stor-Jang
   assert(seen.every((a) => Math.abs(a - 3.8) < 0.8), `Grinsbol: the far shore is at ${seen.map((a) => a.toFixed(2))} degrees`);
   console.log(`Grinsbol: the far shore at ${seen.map((a) => a.toFixed(2)).join(' and ')} degrees`);
 }
-// Ridges 75 degrees to one side of the road (+ = right), with the forest on them: from the ground's own angle by the 32 m heights, 6.1, 2.1 and 2.7 degrees.
-for (const [name, s, right, low, high] of [['Önskanäs', 100, 75, 5.8, 9], ['Ämten', 1528, -75, 2, 3.5], ['Västerbäck', 1251, 60, 2.5, 4.5]] as const) {
+// Ridges 75 degrees to one side of the road (+ = right), with the forest on them: from the ground's own angle by the 32 m heights, 6.1, 2.1, 2.7 and 1.9 degrees.
+for (const [name, s, right, low, high] of [['Önskanäs', 100, 75, 5.8, 9], ['Ämten', 1528, -75, 2, 3.5], ['Västerbäck', 1251, 60, 2.5, 4.5], ['Ytterkolksele', 3942, 75, 1.8, 3.6]] as const) {
   const def = stageByName(name)!;
   const far = await loadFarLand(def);
   assert(far, `${name} has far land`);
