@@ -26,13 +26,13 @@ import { soraRally } from './bodies/soraRally';
 import { henryHatch } from './bodies/henryHatch';
 import { arashiTurbo } from './bodies/arashiTurbo';
 import { bayern3 } from './bodies/bayern3';
-import { partGeometry, shade, type ModelData } from './models/model';
+import { bytes, partGeometry, shade, type ModelData } from './models/model';
 import { worn } from './variants';
 import { carbonPart, carbonWeave, DECAL_KEY, isCarbon, weave } from './carbonPanels';
 import { bakedShade } from './realLook';
 import { glassDecals, onGlass, stuckOn, type GlassDecals } from './glassDecals';
 import { MOUNTS, type Mounts } from './mounts';
-import { extraParts, headTape, metallic, pushedOut, TAPE_MATERIAL } from './raceDetails';
+import { extraParts, flapGeometry, headTape, metallic, pushedOut, TAPE_MATERIAL } from './raceDetails';
 import { ambientLevel, lampTint, mirroredRoundCar, roomMirror, schlick, sunDirection, ungraded } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
 import { raining } from './weather';
@@ -900,7 +900,10 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     const name = variant(part).split('+')[0]!;
     if (name.startsWith('pod') && !pod) continue;
     if (name === 'roofwing' && !wing) continue;
-    const g = partGeometry(part);
+    const flap = name.startsWith('flap_') && mounts.mudflaps?.[name.startsWith('flap_front') ? 'front' : 'rear'];
+    const g = flap
+      ? flapGeometry(data, flap, Math.sign(part.at[0]), new THREE.Vector3(...part.at), data.materials[new Uint8Array(bytes(part.mat))[0]!]!)
+      : partGeometry(part);
     if (name === 'body' || name.startsWith('body_')) {
       // Decals and dents are computed in car coordinates, so the panels have their origin at the car's.
       if (part.at.some((c) => c !== 0)) throw new Error(`${part.name}: the panel's origin must be at the car's origin`);
@@ -1461,7 +1464,7 @@ export class CarMesh {
     if (panels.length) this.carbonDecals = decalTexture(b, wheelZ, DECAL_KEY, number, model.sponsors?.() ?? [], model.livery?.());
     this.glass = glassDecals(decor, mounts, car.params.name.split(' ')[0]!);
     const tier = tierOf(car.params.name);
-    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor, wheels, car.params.wheelRadius), mounts);
+    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor), mounts);
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;

@@ -19,7 +19,7 @@ import { carSpecs } from '../src/physics/specs';
 import { FLAGS } from '../src/render/flags';
 import { nameSize } from '../src/render/glassDecals';
 import { partGeometry, type ModelData } from '../src/render/models/model';
-import { extraParts, headTape, surfaceAt } from '../src/render/raceDetails';
+import { extraParts, flapGeometry, headTape, surfaceAt } from '../src/render/raceDetails';
 import { MOUNTS } from '../src/render/mounts';
 
 const GL = 'Kvarn 240 GL';
@@ -70,7 +70,7 @@ for (const car of ROAD) {
   assert.ok(ahead(low)?.glass && ahead(high - 0.02)?.glass && !ahead(high + 0.02)?.glass, `${car}: the windscreen's strip`);
   // A driver sits some 0.35 m behind the screen: the strip takes no more than the top tenth of a metre.
   assert.ok(high - low < 0.1, `${car}: the strip is too deep`);
-  const extras = extraParts(data, mounts, { mudflaps: 0, towHooks: true, bonnetPins: true }, m.make().wheels, m.make().wheelRadius);
+  const extras = extraParts(data, mounts, { mudflaps: 0, towHooks: true, bonnetPins: true });
   const own = data.parts.some((p) => p.name.startsWith('flap_'));
   assert.equal(extras.length, (own ? 0 : 4) + 4, car);
   const pin = surfaceAt(data, new THREE.Vector3(mounts.bonnetPin![0], 3, mounts.bonnetPin![1]), new THREE.Vector3(0, -1, 0))!;
@@ -80,6 +80,55 @@ for (const car of ROAD) {
   for (const e of extras.filter((x) => x.name.startsWith('flap'))) assert.ok(new THREE.Box3().setFromBufferAttribute(e.geometry.getAttribute('position') as THREE.BufferAttribute).min.y + e.at.y > m.make().wheels[0]!.mount[1] - 0.125 - m.make().wheelRadius, `${car}: a flap in the ground`);
   panes.forEach((p) => p.geometry.dispose());
   console.log(`OK   ${car}: names ${(z[1] - z[0]).toFixed(2)} m wide on glass both sides, ${own ? "the model's own flaps" : 'four flaps'}, hooks, pins on ${pin.part}`);
+}
+
+// Check the actual wheel-facing surface, including the works cars' factory flaps.
+// Cast back from the hub at several points across the top seam. A wall within
+// the sheet's thickness is a mounting point. A nearer wall hides the flap.
+for (const model of CARS) {
+  const file = model.body === 'kvarn240Turbo' ? 'kvarn240' : model.body;
+  const data = ((await import(`../src/render/models/${file}.ts`)) as Record<string, ModelData>)[file]!;
+  const mounts = MOUNTS[model.body];
+  const factory = data.parts.filter((p) => p.name.startsWith('flap_'));
+  if (!mounts?.mudflaps) {
+    assert.equal(factory.length, 0, file);
+    continue;
+  }
+  const car = model.make();
+  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const panels = data.parts.filter((p) => p.name.startsWith('body') && !p.name.includes('@')).map((p) => new THREE.Mesh(partGeometry(p), material));
+  const extras = extraParts(data, mounts, { mudflaps: 0 });
+  assert.equal(factory.length + extras.length, 4, car.name);
+  for (const wheel of car.wheels) {
+    const [x, y, z] = wheel.mount;
+    const axle = wheel.front ? 'front' : 'rear';
+    const name = `flap_${axle}_${x > 0 ? 'L' : 'R'}`;
+    const part = factory.find((p) => p.name === name);
+    const extra = extras.find((p) => p.name === name);
+    const at = part ? new THREE.Vector3(...part.at) : extra!.at;
+    const geometry: THREE.BufferGeometry = extra?.geometry ?? flapGeometry(data, mounts.mudflaps[axle], Math.sign(x), at, 'black');
+    const flap = new THREE.Mesh(geometry, material);
+    flap.position.copy(at);
+    flap.updateMatrixWorld();
+    const box = new THREE.Box3().setFromObject(flap);
+    const label = `${car.name} ${name}`;
+    assert.ok(box.min.y > y - 0.125 - car.wheelRadius, label);
+    let seated = 0;
+    for (let i = 1; i < 10; i++) {
+      const across = THREE.MathUtils.lerp(box.min.x, box.max.x, i / 10);
+      const ray = new THREE.Raycaster(new THREE.Vector3(across, box.max.y - 0.001, z), new THREE.Vector3(0, 0, -1));
+      const face = ray.intersectObject(flap)[0]!;
+      const wall = ray.intersectObjects(panels)[0];
+      if (!wall) continue;
+      const depth = wall.distance - face.distance;
+      assert.ok(depth > -0.001, `${label} behind the arch at ${across}`);
+      if (depth <= 0.0101) seated++;
+    }
+    assert.ok(seated >= 2, `${label} has only ${seated} mounting points`);
+    geometry.dispose();
+  }
+  panels.forEach((p) => p.geometry.dispose());
+  material.dispose();
 }
 
 // 2. What can be written: 0–999 as typed, letters in any script, and no name wider than its window.

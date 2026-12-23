@@ -5,7 +5,8 @@
 import * as THREE from 'three/webgpu';
 import { abs, attribute, color, floor, fract, fwidth, max, mix, normalLocal, normalView, positionLocal, positionPrevious, positionViewDirection, reflectVector, smoothstep, vec3, Fn } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Decor, WheelDef } from '../physics/params';
+import type { FlapMount } from './mudflaps';
+import type { Decor } from '../physics/params';
 import { sunDirection } from './lighting';
 import { partGeometry, type ModelData } from './models/model';
 import type { Mounts } from './mounts';
@@ -49,29 +50,49 @@ function asPart(g: THREE.BufferGeometry, data: ModelData, material: string): THR
   return g;
 }
 
-/** A flap (m): its width and thickness, how far over the ground it ends, and how far up into the arch it reaches. */
-const FLAP = { width: 0.24, thick: 0.008, clear: 0.09, up: 0.05 };
+/**
+ * Wrap the upper rows around the arch and let the last row hang free.
+ * The 10 mm sheet extends 2 mm into the mounting surface and 8 mm towards the tyre.
+ * Keep the original origin on factory parts so damage and detachment use the same frame.
+ */
+export function flapGeometry(data: ModelData, mount: FlapMount, side: number, at: THREE.Vector3, material: string) {
+  const { inner, outer, rows, bends = [] } = mount;
+  const columns = [[inner, 0], ...bends, [outer, bends.at(-1)?.[1] ?? 0]] as const;
+  const width = columns.length - 1;
+  const segments = rows.length - 1;
+  const g = new THREE.BoxGeometry(1, 1, 1, width, segments, 1);
+  const pos = g.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    // Reverse the columns on the right, keeping the triangle winding intact.
+    const [x, bend] = columns[Math.round((0.5 + pos.getX(i) * side) * width)]!;
+    const [y, z, outerZ = z] = rows[Math.round((0.5 - pos.getY(i)) * segments)]!;
+    const depth = THREE.MathUtils.lerp(z, outerZ, (x - inner) / (outer - inner)) + bend + (pos.getZ(i) > 0 ? 8 : -2);
+    pos.setXYZ(i, side * x / 1000 - at.x, y / 1000 - at.y, depth / 1000 - at.z);
+  }
+  g.computeVertexNormals();
+  return asPart(g, data, material);
+}
 
 /** The parts of the player's decor that are shapes of their own on this model. */
-export function extraParts(data: ModelData, mounts: Mounts, decor: Decor, wheels: WheelDef[], wheelRadius: number): Extra[] {
+export function extraParts(data: ModelData, mounts: Mounts, decor: Decor): Extra[] {
   const out: Extra[] = [];
-  if (decor.mudflaps !== undefined && mounts.mudflaps && !data.parts.some((p) => p.name.startsWith('flap_')))
-    for (const w of wheels) {
-      const [x, y, z] = w.mount;
-      // At rest the hub is about 0.125 m below the mount (yMount in params.ts).
-      const hub = y - 0.125;
-      const [low, high] = [hub - wheelRadius + FLAP.clear, hub + FLAP.up];
-      const g = new THREE.BoxGeometry(FLAP.width, high - low, FLAP.thick, 1, 4, 1);
-      // Hangs a little back, clear of the tyre also when the front wheels are turned.
-      g.rotateX(0.1);
-      out.push({
-        name: `flap_${w.front ? 'front' : 'rear'}_${x > 0 ? 'L' : 'R'}`,
-        geometry: asPart(g, data, 'black'),
-        at: new THREE.Vector3(x, (low + high) / 2, z - wheelRadius - (w.front ? 0.09 : 0.06)),
-        material: 'black',
-        colour: new THREE.Color(decor.mudflaps),
-      });
+  if (decor.mudflaps !== undefined && mounts.mudflaps && !data.parts.some((p) => p.name.startsWith('flap_'))) {
+    for (const axle of ['front', 'rear'] as const) {
+      const mount = mounts.mudflaps[axle];
+      const { inner, outer, rows } = mount;
+      const [top, z] = rows[0]!;
+      for (const side of [1, -1]) {
+        const at = new THREE.Vector3(side * (inner + outer) / 2, (top + rows.at(-1)![0]) / 2, z).multiplyScalar(0.001);
+        out.push({
+          name: `flap_${axle}_${side > 0 ? 'L' : 'R'}`,
+          geometry: flapGeometry(data, mount, side, at, 'black'),
+          at,
+          material: 'black',
+          colour: new THREE.Color(decor.mudflaps),
+        });
+      }
     }
+  }
   if (decor.towHooks && mounts.towHooks)
     for (const [end, dir] of [['front', 1], ['rear', -1]] as const) {
       const [x, y] = mounts.towHooks[end];
