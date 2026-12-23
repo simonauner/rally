@@ -46,6 +46,9 @@ The camera moves while the choices are already up, so Enter stays instant.
 
 ### 2. The career page once the guide is gone (KAR-13)
 
+**Dropped (23 Dec 2026).** Tried as a plate beside the cash; it cluttered the career page, so it was removed. Do not build it again
+from the proposal below.
+
 The guide ends at the first finished stage. After that the page counts ("1/18 vunna") but never says what to aim for, and
 the rule that opens a class is a page away (Klasser, or a locked car or class). It matters most right after class 2 opens: the first five wins on Easy
 pay 91,500 kr in all, and the cheapest class 2 car costs 150,000 kr.

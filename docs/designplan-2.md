@@ -297,7 +297,7 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [ ] GFX-12 · Förbättra materialens läsbarhet — ledig
 - [x] KAR-11 · Granska hela belöningsflödet — klar (Claude, se commit med KAR-11)
 - [x] KAR-12 · Gör första bilköpet personligt — klar (Claude, se commit med KAR-12)
-- [ ] KAR-13 · Visa nästa långsiktiga mål — ledig
+- [ ] KAR-13 · Visa nästa långsiktiga mål — struken (Simon 2026-12-23: raden bredvid kassan gjorde karriärsidan rörig)
 - [ ] D2-04 · Handkontrollshjälp, M. — ledig
 - [ ] D2-05 · Testbanans vägval, S. — ledig
 - [ ] D2-11 · Hjälprutan, S. — ledig
