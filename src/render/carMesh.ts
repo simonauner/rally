@@ -949,6 +949,29 @@ interface Detail {
 /** How much less a body panel dents from a hit straight from the side (DeformablePart's `side`). */
 const PANEL_SIDE = 0.35;
 
+// Car-space outlet axis and longitudinal mounting datum (metres), including model-specific setbacks.
+const EXHAUST_MOUNT: Record<CarModel['body'], [x: number, y: number, z: number]> = {
+  arashiTurbo: [0.511, -0.179, -2.392],
+  bayern3: [0.442, -0.198, -2.358],
+  brenner5t: [0.478, -0.237, -2.354],
+  corbeauGt: [0.496, -0.236, -2.009],
+  corbeauRally: [0.44, -0.213, -2.026],
+  henryHatch: [-0.52, -0.201, -2.006],
+  henryTurbo4x4: [0.592, -0.288, -2.455],
+  hoshi4wd: [-0.59, -0.129, -2.273],
+  kaze18r: [-0.39, -0.245, -2.498],
+  kvarn240: [0.481, -0.191, -2.703],
+  kvarn240Turbo: [0.481, -0.191, -2.703],
+  ljung1600: [0.47, -0.272, -2.046],
+  nami16: [-0.43, -0.189, -1.895],
+  soraRally: [-0.46, -0.148, -2.37],
+  soraTurbo: [0.385, -0.244, -2.353],
+  volpeTurbo: [0.55, -0.267, -2.069],
+};
+
+// The 75 mm cutout leaves 20 mm at the crown when the pipe's top is 55 mm above its centre.
+const TIP_RADIUS = { sport: 0.05, race: 0.055 };
+
 /** How far a career tailpipe reaches behind the factory outlet. */
 const TIP_OUT = { sport: 0.07, race: 0.16 };
 const TIP_INSIDE = new THREE.MeshToonMaterial({ color: 0x141414 });
@@ -971,14 +994,14 @@ const TIP_METAL = { sport: new THREE.MeshToonMaterial({ color: CHROME, side: THR
  */
 function tailpipe(kind: 'sport' | 'race', r: number, reach: number): THREE.Group {
   const race = kind === 'race';
-  // Round a narrow outlet, but no wider than a real tip (~10 and ~13 cm), whatever the factory outlet's shape.
-  const radius = THREE.MathUtils.clamp(r + (race ? 0.018 : 0.01), race ? 0.052 : 0.04, race ? 0.065 : 0.05);
+  const radius = TIP_RADIUS[kind];
   // A sports tip goes over the factory pipe's straight end, up to 15 cm, so no thin stub shows in front of it.
   const out = TIP_OUT[kind];
-  // A can goes 15 cm further in under the car than the factory part did, to look its size.
-  const over = race ? Math.max(reach, 0.06) + 0.15 : THREE.MathUtils.clamp(reach, 0.05, 0.15);
+  // Keep the can within the recess in the boot floor.
+  const over = race ? THREE.MathUtils.clamp(reach, 0.245, 0.29) : THREE.MathUtils.clamp(reach, 0.05, 0.15);
   // The tip runs from here back to the end; on a competition system the can covers the rest.
-  const tipFrom = race ? -0.1 : over;
+  // The deepest recessed lip sits 172 mm forward of the bumper. Keep the wide can behind it.
+  const tipFrom = race ? 0.18 - TIP_OUT.race + 0.052 : over;
   const g = new THREE.Group();
   const shell = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, tipFrom + out, 24, 1, true).rotateX(Math.PI / 2), TIP_METAL[kind]);
   shell.position.z = (tipFrom - out) / 2;
@@ -989,7 +1012,7 @@ function tailpipe(kind: 'sport' | 'race', r: number, reach: number): THREE.Group
   g.add(shell, inside);
   if (race) {
     // Lathed around y, which rotateX turns into z: the inlet stub in front, out to the can and in to the tip.
-    const R = radius + 0.025;
+    const R = radius + 0.017;
     // Twice at each end of the can: its normals are smoothed over the corners, which would make a mirror of it bulge.
     const profile = [[r, over], [r, over - 0.04], [R, over - 0.06], [R, over - 0.064], [R, tipFrom + 0.029], [R, tipFrom + 0.025], [radius, tipFrom]].map(([x, z]) => new THREE.Vector2(x, z));
     const can = new THREE.Mesh(new THREE.LatheGeometry(profile, 24).rotateX(Math.PI / 2), TIP_METAL[kind]);
@@ -1309,13 +1332,15 @@ export class CarMesh {
       tip.divideScalar(outlet.length);
       const follow: { obj: THREE.Object3D; at: THREE.Vector3 }[] = [];
       const kind = car.params.exhaust?.tip;
+      const [x, y, bumper] = EXHAUST_MOUNT[model.body];
+      let r = 0;
+      for (const i of outlet) r = Math.max(r, Math.hypot(pos.getX(i) - tip.x, pos.getY(i) - tip.y));
+      // Centre the race nozzle. Raise narrower tips to keep the nearest edge of the opening clear.
+      const lift = Math.max(0, TIP_RADIUS.race - (kind ? TIP_RADIUS[kind] : r));
+      const projection = kind === 'race' ? 0.052 : kind ? 0.035 : 0.02;
+      pipe.home.set(x, y + lift, bumper - projection).sub(tip);
+      pipe.mesh.position.copy(pipe.home);
       if (kind) {
-        // The outlet's radius, so the tailpipe fits over the factory pipe.
-        let r = 0;
-        for (let i = 0; i < pos.count; i++) {
-          if (pos.getZ(i) > pos.getZ(rearmost) + 0.02 || Math.abs(pos.getX(i) - pos.getX(rearmost)) > 0.15) continue;
-          r = Math.max(r, Math.hypot(pos.getX(i) - tip.x, pos.getY(i) - tip.y));
-        }
         // The straight end: the frontmost vertex still within the outlet's circle; and the whole part's front.
         let straight = tip.z;
         let front = tip.z;
@@ -1323,7 +1348,7 @@ export class CarMesh {
           if (Math.hypot(pos.getX(i) - tip.x, pos.getY(i) - tip.y) <= r + 0.005) straight = Math.max(straight, pos.getZ(i));
           front = Math.max(front, pos.getZ(i));
         }
-        // The can ends at the part's front once the pipe has moved in (below).
+        // Use the original silencer length as a starting point.
         const t = tailpipe(kind, r, kind === 'race' ? front - tip.z - TIP_OUT.race : straight - tip.z);
         // The can replaces the factory silencer and pipe; the part stays, hidden, to carry it and fall off with it.
         if (kind === 'race') pipe.mesh.geometry.setDrawRange(0, 0);
@@ -1331,7 +1356,7 @@ export class CarMesh {
         // A child of the pipe, so it falls off with it.
         pipe.mesh.add(t);
         follow.push({ obj: t, at: t.position.clone() });
-        // The whole pipe moves in by as much as the tailpipe sticks out, so it ends where the factory pipe did.
+        // The whole pipe moves in by as much as the tailpipe sticks out, keeping the chosen projection.
         const out = TIP_OUT[kind];
         tip.z -= out;
         pipe.home.z += out;
