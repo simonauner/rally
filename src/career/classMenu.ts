@@ -73,42 +73,65 @@ export function classItem(career: CareerState, car: string) {
 
 /**
  * A suggested build beside the one on the car, tried on it, and the choice to fit it. `make` gives the career with it on.
+ * With `keepable`, each part it takes off can be kept instead, by its place on the car, and `make` finds another way.
  * Returns what to say afterwards, or null if it wasn't taken.
  */
-async function suggestion(car: string, room: Showroom, show: Show, title: string, make: (career: CareerState) => CareerState | 'unknown' | null): Promise<string | null> {
+async function suggestion(car: string, room: Showroom, show: Show, title: string, make: (career: CareerState, keep: string[]) => CareerState | 'unknown' | null, keepable = false): Promise<string | null> {
   const restoreView = room.keepView();
   const career = loadCareer().career;
-  const after = make(career);
+  let keep: string[] = [];
+  let after = make(career, keep);
   if (!after || after === 'unknown') return null;
-  show(after);
-  const pick = await showMenu<'fit' | ''>({
-    ...PAGE,
-    title: car,
-    crumbs: [title],
-    aside: card(
-      [
-        buildDiffHtml({ ...carChange(career, car, after), missing: [], after }, false),
-        classHtml(career, car, after),
-        classChangeHtml(career, car, after),
-        line(t('Inget köps eller säljs. Bygget du har nu sparas som Förra bygget, bredvid dina sparade byggen.', 'Nothing is bought or sold. The build you have now is kept as Previous build, beside your saved builds.')),
-      ].join(''),
-    ),
-    items: [
-      {
-        label: t('Montera förslaget', 'Fit the suggestion'),
-        detail: t('gratis', 'free'),
-        value: 'fit',
-        denied: () => isRacing(car) && RACING,
-        confirm: () => leaveText(career, car, after) || t('Byta till det här bygget?', 'Change to this build?'),
-        answers: [leavesGoal(career, car, after) ? LEAVE : FIT_FREE, CANCEL],
-      },
-      backItem(''),
-    ],
-    onUnflip: restoreView,
-    cancel: '',
-  });
+  let pick: string | undefined;
+  do {
+    const shown: CareerState = after;
+    show(shown);
+    const { fitted } = career.garage[car]!;
+    const toggled = (slot: string) => (keep.includes(slot) ? keep.filter((s) => s !== slot) : [...keep, slot]);
+    const places = keepable ? Object.keys(fitted).filter((slot) => keep.includes(slot) || shown.garage[car]!.fitted[slot] !== fitted[slot]) : [];
+    pick = await showMenu<string>({
+      ...PAGE,
+      title: car,
+      crumbs: [title],
+      aside: card(
+        [
+          buildDiffHtml({ ...carChange(career, car, shown), missing: [], after: shown }, false),
+          classHtml(career, car, shown),
+          classChangeHtml(career, car, shown),
+          line(t('Inget köps eller säljs. Bygget du har nu sparas som Förra bygget, bredvid dina sparade byggen.', 'Nothing is bought or sold. The build you have now is kept as Previous build, beside your saved builds.')),
+        ].join(''),
+      ),
+      items: [
+        {
+          label: t('Montera förslaget', 'Fit the suggestion'),
+          detail: t('gratis', 'free'),
+          value: 'fit',
+          denied: () => isRacing(car) && RACING,
+          confirm: () => leaveText(career, car, shown) || t('Byta till det här bygget?', 'Change to this build?'),
+          answers: [leavesGoal(career, car, shown) ? LEAVE : FIT_FREE, CANCEL],
+        },
+        ...places.map((slot) => {
+          const name = tn(UPGRADES.find((u) => u.id === fitted[slot])!.name);
+          return {
+            label: t(`Behåll ${name}`, `Keep ${name}`),
+            detail: onOff(keep.includes(slot)),
+            value: slot,
+            denied: () => !make(career, toggled(slot)) && t('Går inte: då når bilen inte klassen med det du behåller.', "Not possible: the car can't reach the class with what you keep."),
+          };
+        }),
+        backItem(''),
+      ],
+      initial: pick,
+      onUnflip: restoreView,
+      cancel: '',
+    });
+    if (places.includes(pick)) {
+      keep = toggled(pick);
+      after = make(career, keep) as CareerState;
+    }
+  } while (pick && pick !== 'fit');
   // Read again: a sync may have brought a newer career while the page was open, and only what was shown may be fitted.
-  const fresh = pick && make(loadCareer().career);
+  const fresh = pick && make(loadCareer().career, keep);
   let message: string | null = null;
   if (fresh && fresh !== 'unknown' && !isRacing(car)) {
     const same = JSON.stringify(fittedLevels(fresh, car)) === JSON.stringify(fittedLevels(after, car));
@@ -124,10 +147,10 @@ async function suggestion(car: string, room: Showroom, show: Show, title: string
 
 /** The suggestion with the fewest changes that takes the car to the class. */
 export const suggestClass = (car: string, room: Showroom, show: Show, goal: Tier) =>
-  suggestion(car, room, show, t(`Förslag för klass ${goal}`, `Suggestion for class ${goal}`), (c) => {
-    const fitted = suggestFitted(c, car, goal);
+  suggestion(car, room, show, t(`Förslag för klass ${goal}`, `Suggestion for class ${goal}`), (c, keep) => {
+    const fitted = suggestFitted(c, car, goal, keep);
     return fitted && takeFitted(c, car, fitted);
-  });
+  }, true);
 
 /** The car's class: the one to stay in, and the builds suggested. Returns what the page it was opened from is to say. */
 export async function classPage(car: string, room: Showroom, show: Show): Promise<string> {

@@ -34,12 +34,17 @@ const off = (c: CareerState, car: string, fitted: Record<string, string>) => Obj
   check('suggestion: the Ljung only needs its interior back', classOf(at141, LJUNG).points === 141 && classOf(c, LJUNG).points === 146 && same(off(c, LJUNG, fitted), ['stripped']) && classOf(done(takeFitted(c, LJUNG, fitted)), LJUNG).tier === 1, `141, 146, off: ${off(c, LJUNG, fitted)}`);
   check('suggestion: none for a car already there, or below its own class', suggestFitted(at141, LJUNG, 1) === null && suggestFitted(garage('Kaze 1.8 R', ['gravelslicks']), 'Kaze 1.8 R', 1) === null, 'null');
 
+  const keep = suggestFitted(c, LJUNG, 1, ['interior'])!;
+  check('suggestion: the interior kept, something else goes', keep['interior'] === 'stripped' && off(c, LJUNG, keep).length > 0 && classOf(done(takeFitted(c, LJUNG, keep)), LJUNG).tier === 1, `off: ${off(c, LJUNG, keep)}`);
+  check('suggestion: none when everything is kept', suggestFitted(c, LJUNG, 1, Object.keys(c.garage[LJUNG]!.fitted)) === null, 'null');
+
   const slicks = garage(ARASHI, ['gravelslicks']);
   check('suggestion: the Arashi on gravel slicks', classOf(garage(ARASHI, []), ARASHI).points === 210 && classOf(slicks, ARASHI).points === 241 && classOf(slicks, ARASHI).tier === 4 && same(suggestFitted(slicks, ARASHI, 3), {}), '210 to 241, back to 210');
 
   // Every road car with every part, to each class below: reaches it with owned parts that go together, and no fewer changes do.
   const wrong: string[] = [];
   let tried = 0;
+  let slowest = 0;
   for (const car of Object.keys(CAR_PRICES).filter((x) => !isWorks(x))) {
     const full = garage(car, upgradesFor(car).map((u) => u.id));
     for (let goal = classOf(full, car).tier - 1; goal >= tierOf(car); goal--) {
@@ -48,6 +53,13 @@ const off = (c: CareerState, car: string, fitted: Record<string, string>) => Obj
       const on = Object.values(to).map((id) => upgradesFor(car).find((u) => u.id === id)!);
       if (carClass(car, levelsOf(car, { ...full.garage[car]!, fitted: to })).tier > goal) wrong.push(`${car} not in ${goal}`);
       if (on.some((a, i) => !ownsPart(full, car, a.id) || on.slice(i + 1).some((b) => clash(a, b)))) wrong.push(`${car} can't be built`);
+      // Whatever it takes off can be kept instead: that stays on and the class is still reached, or there is no way.
+      for (const slot of Object.keys(full.garage[car]!.fitted).filter((x) => to[x] !== full.garage[car]!.fitted[x])) {
+        const start = performance.now();
+        const other = suggestFitted(full, car, goal as Tier, [slot]);
+        slowest = Math.max(slowest, performance.now() - start);
+        if (other && (other[slot] !== full.garage[car]!.fitted[slot] || carClass(car, levelsOf(car, { ...full.garage[car]!, fitted: other })).tier > goal)) wrong.push(`${car} to ${goal} keeping ${slot}`);
+      }
       const n = off(full, car, to).length;
       const slots = Object.keys(full.garage[car]!.fitted);
       // Every way to change one place fewer; past three changes there are too many to go through here.
@@ -63,7 +75,7 @@ const off = (c: CareerState, car: string, fitted: Record<string, string>) => Obj
       if (fewer(full.garage[car]!.fitted, 0, n - 1)) wrong.push(`${car} to ${goal} with fewer than ${n}`);
     }
   }
-  check('suggestion: every full build, to every class below it', !wrong.length && tried > 8, wrong.join(', ') || `${tried} suggestions, up to three changes shown to be the fewest`);
+  check('suggestion: every full build, to every class below it', !wrong.length && tried > 8, wrong.join(', ') || `${tried} suggestions, up to three changes shown to be the fewest; at most ${Math.round(slowest)} ms with a part kept`);
 
 }
 

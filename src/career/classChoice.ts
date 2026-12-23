@@ -62,9 +62,10 @@ const HANDLING = new Set<string>(['Drivlina', 'Bromsar', 'Fjädring', 'Däck']);
 /**
  * The fewest changes that take the car to the class: parts off, or swapped for others the player owns, so that nothing
  * is bought. Of equally few it keeps the most grip, then touches the fewest parts for handling, then the fewest in the
- * engine, then leaves the most points; it never adds a part to fill the room. Null when the car is there already, or can't be (below its own class).
+ * engine, then leaves the most points; it never adds a part to fill the room. The places in `keep` are left as they are.
+ * Null when the car is there already, or can't be (below its own class, or with what is kept).
  */
-export function suggestFitted(career: CareerState, car: string, goal: Tier): Fitted | null {
+export function suggestFitted(career: CareerState, car: string, goal: Tier, keep: string[] = []): Fitted | null {
   const owned = career.garage[car];
   if (!owned || isWorks(car) || goal < tierOf(car) || goal === 4 || classOf(career, car).tier <= goal) return null;
   const parts = upgradesFor(car);
@@ -78,7 +79,7 @@ export function suggestFitted(career: CareerState, car: string, goal: Tier): Fit
   const now = owned.fitted;
   // Per place: what else can be there, and at most how many points it takes off. Tried on the car as it is and on one
   // otherwise original: an engine part may do nothing while there is power to spare, but a lot once others are off.
-  const slots = Object.keys(now).flatMap((slot) => {
+  const slots = Object.keys(now).filter((slot) => !keep.includes(slot)).flatMap((slot) => {
     const options = [null, ...parts.filter((u) => u.slot === slot && u.id !== now[slot] && ownsPart(career, car, u.id)).map((u) => u.id)].flatMap((id) => {
       const worth = Math.max(exact(now) - exact(with_(now, slot, id)), exact(with_({}, slot, now[slot]!)) - exact(with_({}, slot, id)));
       return worth > 1e-9 ? [{ id, worth }] : [];
@@ -120,7 +121,7 @@ export function suggestFitted(career: CareerState, car: string, goal: Tier): Fit
     }
   };
   for (let n = 1; n <= slots.length && !best; n++) search(now, 0, n);
-  return best?.fitted ?? {};
+  return best?.fitted ?? (keep.length ? null : {});
 }
 
 /**
