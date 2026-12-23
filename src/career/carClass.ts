@@ -1,0 +1,97 @@
+/**
+ * The competition class of a car as it is built. The model's own class (tierOf) still sets the dealer, the catalogue
+ * and what paint, service and repairs cost; this one is for what the car competes against. Pure, and nothing is
+ * simulated: the points come from the finished parameters, calibrated on driven times by tools/classTable.ts.
+ * How the limits were set, and what is to call this, is in docs/garage/04a.md. Nothing in the game does yet.
+ */
+
+import type { CareerState } from '../account/protocol';
+import { interp } from '../physics/drivetrain';
+import { CARS, type CarParams } from '../physics/params';
+import { applyUpgrades, CAR_PRICES, tierOf, UPGRADES, type Levels, type Tier } from './career';
+import { championshipUnlocked, type ChampionshipDef } from './championship';
+
+/** The version of the rules below, for RaceSpec.rules. Raise it when a car's class could change; 0 is the model's own class. */
+export const CLASS_RULES = 1;
+
+/** The points from which a build is in the class: exactly the limit is the higher class. Preliminary. */
+export const CLASS_LIMITS: Record<Exclude<Tier, 1>, number> = { 2: 145, 3: 175, 4: 230 };
+
+/** The most power (hp per tonne) the driven wheels can put down on loose ground, with two and with four of them. */
+const TRACTION = { two: 150, four: 220 };
+
+/** Horsepower per tonne at the engine's peak within its rev limit. */
+export function powerToWeight({ engine: e, mass }: CarParams): number {
+  let watts = 0;
+  for (let rpm = e.idleRpm; rpm <= e.limiterRpm; rpm += 25) watts = Math.max(watts, (interp(e.curveRpm, e.curveNm, rpm) * rpm * Math.PI) / 30);
+  return watts / 735.5 / (mass / 1000);
+}
+
+/**
+ * The car's points: the power per tonne it can use, times what it gains in the corners. Gearbox, turbo response and
+ * chassis are left out: on the stages they were worth less than the error of the points.
+ */
+export function classPoints(p: CarParams): number {
+  // A light car's tyres grip better for their load, as in tyreForce.
+  const grip = p.gripScale * (p.mass / 1200) ** -0.12;
+  const limit = (p.centerDiff ? TRACTION.four : TRACTION.two) * grip;
+  const power = powerToWeight(p);
+  return Math.round((power / (1 + (power / limit) ** 6) ** (1 / 6)) * grip ** 2);
+}
+
+const FACTORY = new Map(CARS.map((m) => [m.make().name, m.make()]));
+const pointsOf = (car: string, levels: Levels) => classPoints(applyUpgrades(FACTORY.get(car)!, levels));
+
+/**
+ * The fitted parts, each on its fastest setting: a setting is free to change between two stages, so the class counts
+ * the best the car can be set to, and changing one never changes the class.
+ */
+function fastest(car: string, levels: Levels): Levels {
+  let best = levels;
+  for (const { id, settings = [] } of UPGRADES)
+    if (levels[id]) for (let level = 1; level <= settings.length; level++) if (pointsOf(car, { ...best, [id]: level }) > pointsOf(car, best)) best = { ...best, [id]: level };
+  return best;
+}
+
+export interface CarClass {
+  rules: number;
+  tier: Tier;
+  points: number;
+}
+
+/** The class of the car with these parts on (fittedLevels, or Offer.levels for a part not bought yet). Never below the model's own. */
+export function carClass(car: string, levels: Levels): CarClass {
+  const points = pointsOf(car, fastest(car, levels));
+  const built: Tier = points >= CLASS_LIMITS[4] ? 4 : points >= CLASS_LIMITS[3] ? 3 : points >= CLASS_LIMITS[2] ? 2 : 1;
+  return { rules: CLASS_RULES, tier: Math.max(built, tierOf(car)) as Tier, points };
+}
+
+export interface ClassChange {
+  from: CarClass;
+  to: CarClass;
+  /** The places on the car where a change moved the points, the most important first: the part now on, the one before, and what the points would lack without that change. */
+  causes: { on?: string; off?: string; points: number }[];
+}
+
+/** What a change of parts does to the class, and which parts did it. From `{}` it explains the whole build. */
+export function classChange(car: string, before: Levels, after: Levels): ClassChange {
+  const to = carClass(car, after);
+  const causes = [...new Set(UPGRADES.map((u) => u.slot))].flatMap((slot) => {
+    const at = (levels: Levels) => UPGRADES.find((u) => u.slot === slot && levels[u.id])?.id;
+    const [off, on] = [at(before), at(after)];
+    if (off === on) return [];
+    const { [on ?? '']: _, ...undone } = after;
+    const points = to.points - carClass(car, off ? { ...undone, [off]: before[off]! } : undone).points;
+    return points ? [{ ...(on && { on }), ...(off && { off }), points }] : [];
+  });
+  return { from: carClass(car, before), to, causes: causes.sort((a, b) => Math.abs(b.points) - Math.abs(a.points)) };
+}
+
+/**
+ * Whether a car in `tier` may enter the championship. The class is open to a car built up to it, as it is to the owner
+ * of one sold in it, but nothing else opens: the dealer keeps asking for the wins (carUnlocked).
+ */
+export function canEnter(career: CareerState, def: ChampionshipDef, tier: Tier): boolean {
+  const sold = Object.keys(CAR_PRICES).find((car) => tierOf(car) === tier)!;
+  return championshipUnlocked({ ...career, garage: { ...career.garage, [sold]: { owned: [], fitted: {} } } }, def, tier);
+}
