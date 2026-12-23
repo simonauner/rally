@@ -2,7 +2,7 @@
  * The competition class of a car as it is built. The model's own class (tierOf) still sets the dealer, the catalogue
  * and what paint, service and repairs cost; this one is for what the car competes against. Pure, and nothing is
  * simulated: the points come from the finished parameters, calibrated on driven times by tools/classTable.ts.
- * How the limits were set, and what is to call this, is in docs/garage/04a.md. Nothing in the game does yet.
+ * How the limits were set, and what is to call this, is in docs/garage/04a.md. Only the garage shows it so far.
  */
 
 import type { CareerState } from '../account/protocol';
