@@ -357,6 +357,7 @@ const KVARN_FREE = [0, 0.23, 0.341, 0.28, 1, 0.343, 0.012, 0.007, 0.234, 0.134, 
  * harmonics and the parts would otherwise be no louder than the stock car at 4,000 rpm; the rasp is down to match.
  */
 const kvarnFree = (loud: number): EngineSound['free'] => ({ loud, harmonic: (k) => KVARN_FREE[k] ?? BIG_FOUR.harmonic(k), filter: BIG_FOUR.filter, rasp: [0.2, 0.08, 0.48], gain: [0.104, 0.234, 0.39] });
+const KVARN_TURBO: TurboSound = { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] };
 
 /** The Arashi's harmonics (order k/2), see its entry in ENGINE_SOUND; 10 and 12 come from the distortion alone. */
 const ARASHI_ORDERS = [0, 0.018, 0.27, 0.056, 1, 0.042, 0.079, 0.033, 0.092, 0.006, 0, 0.006, 0];
@@ -477,8 +478,9 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Corbeau 5 1.6 GTi': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_ORDERS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20], pulses: { share: 0.35, level: 0.2, scatter: 1.2 } },
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
   // follows the boost, and a whistle almost too faint to hear.
-  'Kvarn 240 GL': { ...KVARN_FOUR, free: kvarnFree(0.9), pulses: { share: 0.6, level: 0.2, scatter: 1.2 } },
-  'Kvarn 240 Turbo': { ...KVARN_FOUR, free: kvarnFree(0.7), turbo: { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] }, crackle: 3.65, pulses: { share: 0.55, level: 0.2, scatter: 1.2 } },
+  // The turbo is heard with the turbo kit alone (career part), and is the 240 Turbo's.
+  'Kvarn 240 GL': { ...KVARN_FOUR, free: kvarnFree(0.9), turbo: KVARN_TURBO, pulses: { share: 0.6, level: 0.2, scatter: 1.2 } },
+  'Kvarn 240 Turbo': { ...KVARN_FOUR, free: kvarnFree(0.7), turbo: KVARN_TURBO, crackle: 3.65, pulses: { share: 0.55, level: 0.2, scatter: 1.2 } },
   'Kaze 1.8 R': {
     ...SMALL_FOUR,
     harmonic: (k) => KAZE_MILD[k] ?? SMALL_FOUR.harmonic(k),

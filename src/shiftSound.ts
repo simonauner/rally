@@ -13,8 +13,8 @@ const sequential = { level: 1, cut: 0.14, release: 0.018, engage: 0.4, hard: tru
 export const shiftProfiles = { stock, gearbox: race, dogbox: dog, sequential };
 
 export function shiftProfile({ name, fitted }: Pick<CarParams, 'name' | 'fitted'>) {
-  if (fitted?.includes('sequential')) return sequential;
-  if (fitted?.includes('dogbox') || works.has(name)) return dog;
+  if (fitted?.some((id) => id === 'sequential' || id === 'sequential1')) return sequential;
+  if (fitted?.some((id) => id === 'dogbox' || id === 'dogbox1') || works.has(name)) return dog;
   return fitted?.includes('gearbox') ? race : stock;
 }
 

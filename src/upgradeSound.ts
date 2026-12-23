@@ -15,8 +15,12 @@ type Colour = {
 
 const common: Record<string, Colour> = {
   airfilter: { intakeDb: 1.2 },
+  airbox: { intakeDb: 1.5, intakeCents: 20 },
+  raceintake: { intakeDb: 1.8, intakeCents: 45 },
   intake: { intakeDb: 1.8, intakeCents: 45 },
   cams: { unevenDb: 2, upperDb: 0.6, raspDb: 0.5 },
+  rallycams: { unevenDb: 2.3, upperDb: 0.8, raspDb: 0.6 },
+  racecams1: { unevenDb: 2.5, upperDb: 1, raspDb: 0.8 },
   racecams: { unevenDb: 2.5, upperDb: 1, raspDb: 0.8 },
   // Different colours at equal loud. Opposing contributions cancel on a complete
   // exhaust so the calibrated full-system endpoints remain intact.
@@ -28,7 +32,11 @@ const common: Record<string, Colour> = {
 };
 
 const models: Record<string, Record<string, Colour>> = {
-  'Kvarn 240 GL': { bigblock: { lowDb: 2, upperDb: -0.6, intakeCents: -70 } },
+  'Kvarn 240 GL': {
+    bigblock: { lowDb: 2, upperDb: -0.6, intakeCents: -70 },
+    twincarbs: { intakeDb: 2.2, intakeCents: -60, unevenDb: 1 },
+    portedhead: { upperDb: 0.7, intakeDb: 0.8 },
+  },
   'Kvarn 240 Turbo': { racecat: { raspDb: 0.8 }, exhaust: { raspDb: -0.8 } },
   'Ljung 1600 S': { twincarbs: { intakeDb: 2.8, intakeCents: -85, unevenDb: 1.5 } },
   'Corbeau 5 1.6 GTi': {

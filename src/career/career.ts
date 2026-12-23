@@ -101,6 +101,10 @@ export interface Upgrade {
   step?: number;
   /** Parts (ids) that must be owned first. Buying this one buys those missing too, so each price is what the step adds. */
   requires?: string[];
+  /** Parts (ids) in other places that can't be on the car together with this one, whichever is named by the other: fitting one takes the other off. */
+  excludes?: string[];
+  /** Changes what kind of engine the car has, so it goes on before every other part, which then sees the new engine. */
+  converts?: true;
   /** The catalogue the part is in (partSet): the amateur cars' parts (1) or the sport and four-wheel-drive cars' dearer ones (2). */
   set: 1 | 2;
   group: UpgradeGroup;
@@ -161,9 +165,52 @@ const lowerCg = (p: CarParams, d: number) => {
   p.body = { ...p.body, bottomY: p.body.bottomY + d, topY: p.body.topY + d };
 };
 
+/** What the interior's further steps take out: 25 kg in any car, and `more` in one of the 240 GL's weight or above, less in a smaller one. */
+const interiorKg = (p: CarParams, more: number) => 25 + Math.round(more * Math.min(1, p.mass / 1250));
+
+/**
+ * Raises the rev limit, and the automatic's upshift with it. The curve goes on falling as it did over its last stretch,
+ * so the engine doesn't gain power from revs it has no torque for, and the rev counter's scale follows.
+ */
+const revHigher = (p: CarParams, limiter: number, upshift: number) => {
+  const { curveRpm: x, curveNm: y } = p.engine;
+  const limiterRpm = p.engine.limiterRpm + limiter;
+  const [x0, x1, y0, y1] = [x.at(-2)!, x.at(-1)!, y.at(-2)!, y.at(-1)!];
+  p.engine = { ...p.engine, limiterRpm };
+  if (limiterRpm > x1) p.engine = { ...p.engine, curveRpm: [...x, limiterRpm], curveNm: [...y, y1 + ((y1 - y0) / (x1 - x0)) * (limiterRpm - x1)] };
+  p.gearbox = { ...p.gearbox, upshiftRpm: p.gearbox.upshiftRpm + upshift };
+  p.gauges = { ...p.gauges, rpmMax: Math.max(p.gauges.rpmMax, Math.ceil(limiterRpm / 1000) * 1000), rpmRed: Math.max(p.gauges.rpmRed, limiterRpm) };
+};
+
+/** Moves the whole torque curve up the revs. */
+const stretch = (p: CarParams, k: number) => {
+  p.engine = { ...p.engine, curveRpm: p.engine.curveRpm.map((rpm) => rpm * k) };
+};
+
 /** Scales the torque curve by a factor that depends on rpm. */
 const torque = (p: CarParams, factor: (rpm: number) => number) => {
   p.engine = { ...p.engine, curveNm: p.engine.curveNm.map((nm, i) => nm * factor(p.engine.curveRpm[i]!)) };
+};
+
+/**
+ * Makes a naturally aspirated engine a turbo engine: `gain` on the torque from 3,500 rpm, where the boost is full, less
+ * low down for the lower compression, and 20 kg of turbo, cooler and pipes plus `kg`.
+ */
+const turbocharge = (p: CarParams, gain: number, bar: number, spool: number, kg = 0) => {
+  torque(p, (rpm) => (rpm >= 3500 ? gain : rpm < 2500 ? 0.93 : 1 + (gain - 1) / 3));
+  p.engine = { ...p.engine, launchRpm: p.engine.launchRpm + 400, turbo: { spool, boostRpm: 3500, offBoost: 0.6, antilag: 0, bar } };
+  lighten(p, -20 - kg);
+};
+
+/** An adjustable final drive, whatever the gearbox's own is: the settings multiply it. */
+const FINAL_EFFECT = t('Kort, normal eller lång väljs fritt i garaget. Kort drar starkare, lång når högre toppfart', 'Short, normal or long, chosen for free in the garage. Short pulls harder, long reaches a higher top speed');
+const FINAL_SETTINGS = [
+  { name: t('Kort', 'Short'), effect: t('8 % kortare: starkare drag i varje växel, men lägre toppfart om motorn når varvtaket', '8% shorter: harder pull in every gear, but a lower top speed if the engine reaches its limit') },
+  { name: t('Normal', 'Normal'), effect: t('Växellådans egen slutväxel', "The gearbox's own final drive") },
+  { name: t('Lång', 'Long'), effect: t('8 % längre: färre växlingar och mer fart i varje växel, men svagare drag', '8% longer: fewer shifts and more speed in every gear, but a weaker pull') },
+];
+const changeFinal = (p: CarParams, s: number) => {
+  p.gearbox = { ...p.gearbox, final: p.gearbox.final * [1.08, 1, 0.92][s]! };
 };
 
 /**
@@ -476,10 +523,10 @@ export const UPGRADES: Upgrade[] = [
     name: 'Dubbla förgasare',
     price: 3000,
     effect: t('+6 % vridmoment över 4 000 rpm', '+6% torque above 4,000 rpm'),
-    fits: only('Ljung 1600 S'),
+    fits: (p) => p.name === 'Ljung 1600 S' || p.name === 'Kvarn 240 GL',
     apply: (p) => torque(p, (rpm) => (rpm >= 4000 ? 1.06 : 1)),
   },
-  // The Corbeau's two own parts are priced as such work costs today (a reconditioned crankshaft with bearings, and a
+  // The Corbeau's crankshaft and head are priced as such work costs today (a reconditioned crankshaft with bearings, and a
   // head ported with larger inlet valves), which makes them the dearest parts in the class.
   {
     set: 1,
@@ -502,7 +549,7 @@ export const UPGRADES: Upgrade[] = [
     name: 'Portat topplock',
     price: 6000,
     effect: t('+6 % vridmoment över 4 500 rpm', '+6% torque above 4,500 rpm'),
-    fits: only('Corbeau 5 1.6 GTi'),
+    fits: (p) => p.name === 'Corbeau 5 1.6 GTi' || p.name === 'Kvarn 240 GL',
     apply: (p) => torque(p, (rpm) => (rpm >= 4500 ? 1.06 : 1)),
   },
   {
@@ -615,7 +662,7 @@ export const UPGRADES: Upgrade[] = [
       p.aero = { ...p.aero, cdA: p.aero.cdA + 0.02, rearClA: 0.12 };
     },
   },
-  // Class 1 parts that add no power, so a fully built class 1 car stays slower than a class 2 car.
+  // Class 1 parts that add no power.
   {
     set: 1,
     id: 'biasvalve1',
@@ -689,6 +736,330 @@ export const UPGRADES: Upgrade[] = [
     effect: t('Hjulen tar hälften så mycket skada i smällar', 'The wheels take half as much damage in impacts'),
     apply: (p) => {
       p.protection = { ...p.protection, wheels: 0.5 };
+    },
+  },
+  // The further steps of the places above. Each needs the one before, so the prices are what the step adds.
+  {
+    set: 1,
+    id: 'airbox',
+    slot: 'intake',
+    step: 2,
+    requires: ['airfilter'],
+    sponsor: { name: 'Andas Filter', fg: '#ffffff', bg: '#d0141c' },
+    group: 'Motor',
+    name: 'Luftburk med kalluft',
+    price: 1500,
+    effect: t('+3 % vridmoment', '+3% torque'),
+    apply: (p) => torque(p, () => 1.03),
+  },
+  {
+    set: 1,
+    id: 'raceintake',
+    slot: 'intake',
+    step: 3,
+    requires: ['airbox'],
+    sponsor: { name: 'INSUGEN', fg: '#e8202a', bg: '#ffffff' },
+    group: 'Motor',
+    name: 'Tävlingsinsug',
+    price: 3000,
+    effect: t('+4 % vridmoment', '+4% torque'),
+    apply: (p) => torque(p, () => 1.04),
+  },
+  {
+    set: 1,
+    id: 'steelexhaust',
+    slot: 'exhaust',
+    step: 2,
+    requires: ['exhaust'],
+    sponsor: { name: 'BRUMM', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Motor',
+    name: 'Rostfritt avgassystem',
+    price: 2500,
+    effect: t('+6 % vridmoment över 3 500 rpm, −4 kg, och en turbo laddar 13 % snabbare. Högre ljud', '+6% torque above 3,500 rpm, −4 kg, and a turbo spools 13% faster. Louder'),
+    apply: (p) => {
+      torque(p, (rpm) => (rpm >= 3500 ? 1.06 : 1.01));
+      if (turbo(p)) tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.87 });
+      lighten(p, 4);
+      louder(p, 0.6, 'sport');
+    },
+  },
+  {
+    set: 1,
+    id: 'raceexhaust',
+    slot: 'exhaust',
+    step: 3,
+    requires: ['steelexhaust'],
+    sponsor: { name: 'BRUMM', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Motor',
+    name: 'Tävlingsavgassystem',
+    price: 5000,
+    effect: t(
+      '+8 % vridmoment över 3 500 rpm, −2 % under 2 500, −8 kg, och en turbo laddar 18 % snabbare. Rått ljud och grovt slutrör',
+      '+8% torque above 3,500 rpm, −2% below 2,500, −8 kg, and a turbo spools 18% faster. A raw note and a big tailpipe',
+    ),
+    apply: (p) => {
+      torque(p, (rpm) => (rpm >= 3500 ? 1.08 : rpm < 2500 ? 0.98 : 1));
+      if (turbo(p)) tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.82 });
+      lighten(p, 8);
+      louder(p, 0.7, 'race');
+    },
+  },
+  {
+    set: 1,
+    id: 'rallycams',
+    slot: 'cams',
+    step: 2,
+    requires: ['cams'],
+    sponsor: { name: 'KAMKUNGEN', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Motor',
+    name: 'Rallykammar',
+    price: 4500,
+    effect: t('+10 % vridmoment över 4 500 rpm och effekten 3 % högre upp i varven. −8 % under 2 500', '+10% torque above 4,500 rpm and the power 3% further up the revs. −8% below 2,500'),
+    // Long overlap lets a turbo's charge straight out through the exhaust.
+    fits: (p) => !turbo(p),
+    apply: (p) => {
+      stretch(p, 1.03);
+      torque(p, (rpm) => (rpm >= 4500 ? 1.1 : rpm < 2600 ? 0.92 : 1.02));
+    },
+  },
+  {
+    set: 1,
+    id: 'racecams1',
+    slot: 'cams',
+    step: 3,
+    requires: ['rallycams'],
+    sponsor: { name: 'KAMKUNGEN', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Motor',
+    name: 'Tävlingskammar',
+    price: 7500,
+    effect: t(
+      '+13 % vridmoment över 4 500 rpm och effekten 7 % högre upp i varven, så höj varvtaket också. −14 % under 3 000',
+      '+13% torque above 4,500 rpm and the power 7% further up the revs, so raise the rev limit too. −14% below 3,000',
+    ),
+    fits: (p) => !turbo(p),
+    // The automatic shifts later too, but stays clear of the limiter.
+    apply: (p) => {
+      stretch(p, 1.07);
+      torque(p, (rpm) => (rpm >= 4500 ? 1.13 : rpm < 3000 ? 0.86 : 0.97));
+      p.gearbox = { ...p.gearbox, upshiftRpm: Math.max(p.gearbox.upshiftRpm, Math.min(p.gearbox.upshiftRpm + 200, p.engine.limiterRpm - 200)) };
+    },
+  },
+  {
+    set: 1,
+    id: 'rods',
+    slot: 'bottomend',
+    step: 2,
+    requires: ['pistons'],
+    sponsor: { name: 'Kolvex', fg: '#1d5fa8', bg: '#ffffff' },
+    group: 'Motor',
+    name: 'Förstärkta vevstakar',
+    price: 5000,
+    effect: t('Varvtaket höjs 750 rpm. En turbomotor tål mer laddtryck: +3 % vridmoment över 3 500 rpm', 'Raises the rev limit by 750 rpm. A turbo engine takes more boost: +3% torque above 3,500 rpm'),
+    apply: (p) => {
+      revHigher(p, 750, 650);
+      if (turbo(p)) {
+        torque(p, (rpm) => (rpm >= 3500 ? 1.03 : 1));
+        tuneTurbo(p, { bar: p.engine.turbo!.bar * 1.05 });
+      }
+    },
+  },
+  {
+    set: 1,
+    id: 'balanced',
+    slot: 'bottomend',
+    step: 3,
+    requires: ['rods'],
+    sponsor: { name: 'Kolvex', fg: '#1d5fa8', bg: '#ffffff' },
+    group: 'Motor',
+    name: 'Balanserad bottendel',
+    price: 8000,
+    effect: t(
+      'Varvtaket höjs 1 000 rpm och motorn varvar 10 % friare. En turbomotor tål mer laddtryck: +6 % vridmoment över 3 500 rpm',
+      'Raises the rev limit by 1,000 rpm and the engine revs 10% more freely. A turbo engine takes more boost: +6% torque above 3,500 rpm',
+    ),
+    apply: (p) => {
+      revHigher(p, 1000, 900);
+      p.engine = { ...p.engine, inertia: p.engine.inertia * 0.9 };
+      if (turbo(p)) {
+        torque(p, (rpm) => (rpm >= 3500 ? 1.06 : 1));
+        tuneTurbo(p, { bar: p.engine.turbo!.bar * 1.1 });
+      }
+    },
+  },
+  {
+    set: 1,
+    id: 'raceflywheel',
+    slot: 'flywheel',
+    step: 2,
+    requires: ['flywheel1'],
+    sponsor: { name: 'Svänga', fg: '#1b1b1b', bg: '#f2d22e' },
+    group: 'Motor',
+    name: 'Tävlingssvänghjul',
+    price: 2500,
+    effect: t('Motorn varvar upp och ner 32 % snabbare', 'The engine revs up and down 32% faster'),
+    apply: (p) => {
+      p.engine = { ...p.engine, inertia: p.engine.inertia * 0.68 };
+    },
+  },
+  {
+    set: 1,
+    id: 'dogbox1',
+    slot: 'gearbox',
+    step: 2,
+    requires: ['gearbox'],
+    sponsor: { name: 'KLOTEK', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Drivlina',
+    name: 'Klolåda',
+    price: 7000,
+    effect: t('−50 % växlingstid mot originalet och samma 6 % kortare slutväxel som racelådan', '−50% shift time against the original and the same 6% shorter final drive as the race gearbox'),
+    apply: (p) => {
+      p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.5, final: p.gearbox.final * 1.06 };
+    },
+  },
+  {
+    set: 1,
+    id: 'sequential1',
+    slot: 'gearbox',
+    step: 3,
+    requires: ['dogbox1'],
+    sponsor: { name: 'SEKVENS', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Drivlina',
+    name: 'Sekventiell låda',
+    price: 11000,
+    effect: t('−60 % växlingstid mot originalet och samma 6 % kortare slutväxel som racelådan', '−60% shift time against the original and the same 6% shorter final drive as the race gearbox'),
+    apply: (p) => {
+      p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.4, final: p.gearbox.final * 1.06 };
+    },
+  },
+  {
+    set: 1,
+    id: 'final1',
+    slot: 'final',
+    sponsor: { name: 'Kuggen', fg: '#1b1b1b', bg: '#f2d22e' },
+    group: 'Drivlina',
+    name: 'Ställbar slutväxel',
+    price: 3000,
+    effect: FINAL_EFFECT,
+    settings: FINAL_SETTINGS,
+    apply: changeFinal,
+  },
+  {
+    set: 1,
+    id: 'calipers1',
+    slot: 'calipers',
+    sponsor: { name: 'FYROK', fg: '#ffffff', bg: '#e8202a' },
+    group: 'Bromsar',
+    name: 'Fyrkolvsok',
+    price: 4000,
+    effect: t('+25 % värmekapacitet och tål 80 °C mer innan bromsarna börjar tappa', '+25% heat capacity and takes 80 °C more before the brakes start to fade'),
+    apply: (p) => {
+      p.brake = { ...p.brake, capacity: p.brake.capacity * 1.25, fadeTemp: p.brake.fadeTemp + 80 };
+    },
+  },
+  {
+    set: 1,
+    id: 'coilovers1',
+    slot: 'coilovers',
+    // One leg holds both spring and damper, so it takes both parts' places.
+    excludes: ['dampers', 'springs'],
+    sponsor: { name: 'SPIRALEN', fg: '#1b1b1b', bg: '#ffffff' },
+    group: 'Fjädring',
+    name: 'Justerbara coilovers',
+    price: 9000,
+    effect: t(
+      'Ersätter både sportfjädrarna och stötdämparna: 20 % styvare fjädrar, och dämpningen ställs i garaget',
+      'Takes the place of both the sports springs and the dampers: 20% stiffer springs, and damping set in the garage',
+    ),
+    settings: [
+      { name: t('Medel', 'Medium'), effect: t('+30 % dämpning', '+30% damping') },
+      { name: t('Mjuk', 'Soft'), effect: t('+10 % dämpning: följer krön och svackor', '+10% damping: follows crests and dips') },
+      { name: t('Hård', 'Hard'), effect: t('+45 % dämpning: kränger och nickar mindre', '+45% damping: less roll and pitch') },
+    ],
+    apply: (p, s) => {
+      const d = [1.3, 1.1, 1.45][s]!;
+      p.susp = { ...p.susp, kFront: p.susp.kFront * 1.2, kRear: p.susp.kRear * 1.2, bump: p.susp.bump * d, rebound: p.susp.rebound * d };
+    },
+  },
+  // The cabin shows the seat by these ids (src/render/cabin.ts). The plastic windows are part of the lids' and the light
+  // body's weight, so they are not in this place's last step.
+  {
+    set: 1,
+    id: 'seat-sport',
+    slot: 'interior',
+    step: 2,
+    requires: ['stripped'],
+    sponsor: { name: 'Lättkaross', fg: '#e8202a' },
+    group: 'Kaross',
+    name: 'Sportstolar',
+    price: 3500,
+    effect: t('Lätta stolar i en urplockad kupé: upp till −40 kg, mindre i en liten bil', 'Light seats in a stripped cabin: up to −40 kg, less in a small car'),
+    apply: (p) => lighten(p, interiorKg(p, 15)),
+  },
+  {
+    set: 1,
+    id: 'seat-pro',
+    slot: 'interior',
+    step: 3,
+    requires: ['seat-sport'],
+    sponsor: { name: 'Lättkaross', fg: '#e8202a' },
+    group: 'Kaross',
+    name: 'Tävlingsinredning',
+    price: 4000,
+    effect: t('Skalstolar och tunna dörrsidor: upp till −50 kg, mindre i en liten bil', 'Bucket seats and thin door cards: up to −50 kg, less in a small car'),
+    apply: (p) => lighten(p, interiorKg(p, 25)),
+  },
+  // The 240 GL's own turbo, in two steps. The kit comes complete with its cooler, hoses and injection, so the turbo
+  // cars' parts for those don't fit it, and it makes the engine a turbo engine before any other part goes on.
+  {
+    set: 1,
+    id: 'turbokit',
+    slot: 'turbokit',
+    converts: true,
+    excludes: ['headers1', 'twincarbs', 'rallycams', 'racecams1'],
+    sponsor: { name: 'TURBOLAGET', fg: '#ffffff', bg: '#d0141c' },
+    group: 'Motor',
+    name: 'Turbosats',
+    price: 30000,
+    effect: t(
+      'Gör sugmotorn till en turbomotor, med laddluftkylare och insprutning. Svagare under 2 000 rpm, +20 kg. Tar bort grenrör, dubbla förgasare och de två vassaste kammarna',
+      'Turns the engine into a turbo engine, with intercooler and injection. Weaker below 2,000 rpm, +20 kg. Takes off the headers, the twin carburettors and the two hottest camshafts',
+    ),
+    fits: only('Kvarn 240 GL'),
+    settings: [
+      { name: t('Medel', 'Medium'), effect: t('0,65 bar: +30 % vridmoment över 3 500 rpm', '0.65 bar: +30% torque above 3,500 rpm') },
+      { name: t('Lågt', 'Low'), effect: t('0,5 bar: +20 % över 3 500 rpm, och trycket kommer 10 % snabbare', '0.5 bar: +20% above 3,500 rpm, and boost builds 10% faster') },
+      { name: t('Högt', 'High'), effect: t('0,8 bar: +40 % över 3 500 rpm, men trycket kommer 15 % långsammare', '0.8 bar: +40% above 3,500 rpm, but boost builds 15% slower') },
+    ],
+    apply: (p, s) => {
+      const [gain, bar, spool] = ([[1.3, 0.65, 0.7], [1.2, 0.5, 0.63], [1.4, 0.8, 0.8]] as const)[s]!;
+      turbocharge(p, gain, bar, spool);
+    },
+  },
+  {
+    set: 1,
+    id: 'turbokit2',
+    slot: 'turbokit',
+    step: 2,
+    converts: true,
+    requires: ['turbokit'],
+    excludes: ['headers1', 'twincarbs', 'rallycams', 'racecams1'],
+    sponsor: { name: 'TURBOLAGET', fg: '#ffffff', bg: '#d0141c' },
+    group: 'Motor',
+    name: 'Extrem turbosats',
+    price: 18000,
+    effect: t(
+      'Större turbo och kylare för högt tryck, +25 kg. Kräver förstärkta vevstakar eller balanserad bottendel på bilen: utan dem stannar trycket på 0,8 bar',
+      'A bigger turbo and cooler for high boost, +25 kg. Needs the reinforced rods or the balanced bottom end on the car: without them boost stays at 0.8 bar',
+    ),
+    fits: only('Kvarn 240 GL'),
+    settings: [
+      { name: t('Högt', 'High'), effect: t('1,2 bar: +65 % vridmoment över 3 500 rpm, men långt turbohål', '1.2 bar: +65% torque above 3,500 rpm, but long turbo lag') },
+      { name: t('Dämpat', 'Moderate'), effect: t('1,0 bar: +50 % över 3 500 rpm, lättare att få ner i backen', '1.0 bar: +50% above 3,500 rpm, easier to put down') },
+    ],
+    apply: (p, s) => {
+      const strong = p.fitted?.some((id) => id === 'rods' || id === 'balanced');
+      const [gain, bar, spool] = !strong ? [1.4, 0.8, 0.9] : s === 1 ? [1.5, 1, 0.9] : [1.65, 1.2, 1];
+      turbocharge(p, gain!, bar!, spool!, 5);
     },
   },
   // Class 2: competition parts for kit cars and Group A cars.
@@ -1253,18 +1624,22 @@ const fitsCar = (u: Upgrade, car: string) => {
   return !p || fits(u, p);
 };
 
-/** One part per place, in the catalogue's order: of several for one, the highest step. */
-function onePerPlace(parts: Upgrade[]): Upgrade[] {
+/** Whether two parts can't be on a car together: the same place, or one rules the other out. */
+export const clash = (a: Upgrade, b: Upgrade) => a.slot === b.slot || !!a.excludes?.includes(b.id) || !!b.excludes?.includes(a.id);
+
+/** What can be on the car together, in the catalogue's order: of several for one place the highest step, and not what another of them excludes. */
+function together(parts: Upgrade[]): Upgrade[] {
   const at = new Map<string, Upgrade>();
   const step = (u?: Upgrade) => (u ? (u.step ?? 1) : 0);
   for (const u of parts) if (step(u) > step(at.get(u.slot))) at.set(u.slot, u);
-  return parts.filter((u) => at.get(u.slot) === u);
+  const placed = parts.filter((u) => at.get(u.slot) === u);
+  return placed.filter((u) => !placed.some((v) => v.excludes?.includes(u.id)));
 }
 
-/** A car with the parts `ids` bought and fitted; of several for one place, the highest step. */
+/** A car with the parts `ids` bought, and fitted as far as they go together. */
 export function carWith(car: string, ids: string[]): OwnedCar {
   const parts = UPGRADES.filter((u) => ids.includes(u.id));
-  return { owned: parts.map((u) => u.id), fitted: Object.fromEntries(onePerPlace(parts.filter((u) => fitsCar(u, car))).map((u) => [u.slot, u.id])) };
+  return { owned: parts.map((u) => u.id), fitted: Object.fromEntries(together(parts.filter((u) => fitsCar(u, car))).map((u) => [u.slot, u.id])) };
 }
 
 /** A car from format 4 (OldCareerState), and what is paid back for what is no longer sold. */
@@ -1379,7 +1754,7 @@ export type Levels = Record<string, number>;
 
 /** The build's parts, with a works car's own. A part that doesn't fit the car or its place, e.g. from a newer game, is left out. */
 export function levelsOf(car: string, { fitted, settings }: Build): Levels {
-  const on = isWorks(car) ? Object.keys(BUILT_IN).map((id) => partById(id)!) : Object.values(fitted).flatMap((id) => partById(id) ?? []).filter((u) => fitted[u.slot] === u.id && fitsCar(u, car));
+  const on = isWorks(car) ? Object.keys(BUILT_IN).map((id) => partById(id)!) : together(Object.values(fitted).flatMap((id) => partById(id) ?? []).filter((u) => fitted[u.slot] === u.id && fitsCar(u, car)));
   return Object.fromEntries(on.map((u) => [u.id, settingOf(u, settings?.[u.id] === undefined ? (isWorks(car) ? BUILT_IN[u.id]! : 1) : settings[u.id]! + 1) + 1]));
 }
 
@@ -1406,14 +1781,15 @@ export const sponsorsOf = (upgrades: Levels) => UPGRADES.filter((u) => upgrades[
 
 /**
  * The car's parameters with the career's upgrades, worked out from the factory's `params`, which are left as they are.
- * One part per place, in the catalogue's order, so neither the order of purchase nor what was on before matters.
+ * One part per place, in the catalogue's order but for a new kind of engine, which goes on first, so neither the order
+ * of purchase nor what was on before matters. `fitted` is set before the parts go on, so one can depend on another.
  */
 export function applyUpgrades(params: CarParams, upgrades: Levels): CarParams {
   const p = { ...params };
   const fitted = isWorks(params.name) ? { ...BUILT_IN, ...upgrades } : upgrades;
-  const on = onePerPlace(UPGRADES.filter((u) => fitted[u.id] && fits(u, params)));
-  for (const u of on) u.apply(p, settingOf(u, fitted[u.id]!));
+  const on = together(UPGRADES.filter((u) => fitted[u.id] && fits(u, params)));
   if (on.length) p.fitted = on.map((u) => u.id);
+  for (const u of [...on.filter((u) => u.converts), ...on.filter((u) => !u.converts)]) u.apply(p, settingOf(u, fitted[u.id]!));
   return p;
 }
 
@@ -1499,7 +1875,9 @@ export function offerPart(career: CareerState, car: string, upgradeId: string): 
   };
   if (!owned || !add(upgradeId)) return null;
   const on = [...need.filter((u) => u.id !== upgradeId), parts.find((u) => u.id === upgradeId)!];
-  const fitted = isWorks(car) ? owned.fitted : { ...owned.fitted, ...Object.fromEntries(on.map((u) => [u.slot, u.id])) };
+  const placed = Object.fromEntries(on.map((u) => [u.slot, u.id]));
+  const ruledOut = (id: string) => on.some((u) => placed[u.slot] === u.id && parts.some((v) => v.id === id && clash(u, v)));
+  const fitted = isWorks(car) ? owned.fitted : { ...Object.fromEntries(Object.entries(owned.fitted).filter(([, id]) => !ruledOut(id))), ...placed };
   const buy = need.map((part) => ({ part, quote: devUnlock ? { list: part.price, price: 0 } : quote(career, car, { part }, part.price) }));
   return {
     buy,

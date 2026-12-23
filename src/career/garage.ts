@@ -5,7 +5,7 @@
  */
 
 import { isCareerState, type CareerState, type Look, type OwnedCar } from '../account/protocol';
-import { CAR_PRICES, currentCarName, fittedLevels, isWorks, logged, quote, tierOf, TIERS, upgradesFor, type BuyResult, type Levels, type Quote, type Tier } from './career';
+import { CAR_PRICES, clash, currentCarName, fittedLevels, isWorks, logged, quote, tierOf, TIERS, upgradesFor, type BuyResult, type Levels, type Quote, type Tier } from './career';
 import type { Expense } from './sponsors';
 
 /** Something bought once per car that only changes how it looks. */
@@ -120,7 +120,7 @@ export function isRaceSpec(value: unknown): value is RaceSpec {
   const parts = Object.entries(s.parts).map(([id, level]) => ({ u: catalogue.find((u) => u.id === id), level }));
   return (
     parts.every(({ u, level }) => u && Number.isInteger(level) && level >= 1 && level <= (u.settings?.length ?? 1)) &&
-    new Set(parts.map(({ u }) => u!.slot)).size === parts.length &&
+    !parts.some(({ u: a }, i) => parts.slice(i + 1).some(({ u: b }) => clash(a!, b!))) &&
     // A works car always has all of its own.
     (!isWorks(car) || parts.length === catalogue.length)
   );

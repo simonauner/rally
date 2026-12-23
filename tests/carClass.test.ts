@@ -11,7 +11,7 @@ import {
 } from '../src/career/career';
 import { carUnlocked, CHAMPIONSHIPS, championshipUnlocked, TIER_WINS, tierUnlocked, withWin } from '../src/career/championship';
 import { buyCosmetic, fitBuild, freezeRace, isRaceSpec, saveBuild } from '../src/career/garage';
-import { factory, partsOf, scaled, turbocharged } from './classBuilds';
+import { factory, partsOf, scaled } from './classBuilds';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail: string) {
@@ -27,7 +27,7 @@ const CARS = Object.keys(CAR_PRICES);
 const classNow = (c: CareerState, car: string) => carClass(car, fittedLevels(c, car));
 const richWith = (car: string): CareerState => ({ ...newCareer(), money: 1_000_000, garage: { [car]: { ...carWith(car, []), metres: 81_500 } } });
 
-/** Runs `f` with parts for the 240 GL that are not in the catalogue: a stand-in for the extreme ones of the garage plan. */
+/** Runs `f` with parts for the 240 GL that are not in the catalogue. */
 function withParts<T>(parts: Pick<Upgrade, 'id' | 'slot' | 'apply' | 'settings' | 'step' | 'requires'>[], f: () => T): T {
   UPGRADES.push(...parts.map((u) => ({ ...UPGRADES[0]!, price: 20_000, fits: (p: { name: string }) => p.name === GL, ...u })));
   try {
@@ -36,10 +36,9 @@ function withParts<T>(parts: Pick<Upgrade, 'id' | 'slot' | 'apply' | 'settings' 
     UPGRADES.splice(-parts.length);
   }
 }
-const EXTREME = [
-  { id: 'test-turbo', slot: 'test-turbo', apply: (p) => void Object.assign(p, scaled(turbocharged(p), 1.5)) },
-  { id: 'test-shell', slot: 'test-shell', apply: (p) => void Object.assign(p, scaled(p, 1, 100)) },
-] satisfies Parameters<typeof withParts>[0];
+/** Every part the 240 GL had before the garage was rebuilt, and what then makes it an extreme build. */
+const CLUB = ['airfilter', 'exhaust', 'racecat', 'headers1', 'cams', 'pistons', 'gearbox', 'welded', 'bigdiscs', 'dampers', 'springs', 'arb', 'rallytyres', 'flywheel1', 'bigblock', 'quickrack', 'stripped', 'lightpanels'];
+const EXTREME = ['turbokit2', 'balanced', 'raceexhaust', 'seat-pro'];
 
 // 1. Cars as sold, and with everything there is for them today.
 {
@@ -48,7 +47,7 @@ const EXTREME = [
   const works = CARS.filter(isWorks).map((car) => carClass(car, {}).points);
   check('works cars: in class 4 by their points too', Math.min(...works) >= CLASS_LIMITS[4], `${Math.min(...works)}–${Math.max(...works)} points`);
   const full: Record<string, Tier> = {
-    'Kvarn 240 GL': 2, 'Ljung 1600 S': 3, 'Corbeau 5 1.6 GTi': 3, 'Nami 1.6 Roadster': 2, 'Kvarn 240 Turbo': 2, 'Kaze 1.8 R': 3, 'Bayern 3 Sport': 3,
+    'Kvarn 240 GL': 3, 'Ljung 1600 S': 3, 'Corbeau 5 1.6 GTi': 3, 'Nami 1.6 Roadster': 3, 'Kvarn 240 Turbo': 2, 'Kaze 1.8 R': 3, 'Bayern 3 Sport': 3,
     'Henry Mesa 2.0 Turbo 4x4': 4, 'Hoshi 2.0 4WD': 4, 'Sora 2.0 Turbo': 4, 'Arashi III 2.0 Turbo': 4,
   };
   const built = Object.keys(full).map((car) => ({ car, ...carClass(car, partsOf(car)) }));
@@ -99,7 +98,7 @@ const EXTREME = [
   const before: Levels = {};
   const after = partsOf(GL);
   const change = classChange(GL, before, after);
-  check('causes: the parts behind a move up, the most important first', change.from.tier === 1 && change.to.tier === 2 && change.causes[0]!.on === 'rallytyres' && change.causes.every((x) => x.points && !x.off), change.causes.map((x) => `${x.on} ${x.points}`).join(', '));
+  check('causes: the parts behind a move up, the most important first', change.from.tier === 1 && change.to.tier === 3 && change.causes[0]!.on === 'rallytyres' && change.causes.every((x) => x.points && !x.off), change.causes.map((x) => `${x.on} ${x.points}`).join(', '));
   const down = classChange(GL, after, before);
   check('causes: taken off, the same parts pull down', down.to.tier === 1 && down.causes.some((x) => x.off === 'rallytyres' && x.points < 0), down.causes.map((x) => `−${x.off} ${x.points}`).join(', '));
   const swap = withParts([{ id: 'test-tyres', slot: 'tyres', step: 2, apply: (p) => void (p.gripScale *= 1.1) }], () => classChange(GL, { rallytyres: 1 }, { 'test-tyres': 1 }));
@@ -107,22 +106,22 @@ const EXTREME = [
   check('causes: none without a change', !classChange(GL, after, after).causes.length, '0');
 }
 
-// 5. The 240 GL from class 1 to 3 and back.
-withParts(EXTREME, () => {
+// 5. The 240 GL from class 1 to 3 and back, with parts there are.
+{
   let c = richWith(GL);
   const path = [classNow(c, GL)];
-  for (const id of Object.keys(partsOf(GL))) if (!id.startsWith('test-')) c = ok(buyUpgrade(c, GL, id));
+  for (const id of CLUB) c = ok(buyUpgrade(c, GL, id));
   path.push(classNow(c, GL));
   c = ok(saveBuild(c, GL, 'Klass 2'));
-  const preview = carClass(GL, offerPart(c, GL, 'test-turbo')!.levels);
-  c = ok(buyUpgrade(ok(buyUpgrade(c, GL, 'test-turbo')), GL, 'test-shell'));
+  const preview = carClass(GL, offerPart(c, GL, 'turbokit2')!.levels);
+  for (const id of EXTREME) c = ok(buyUpgrade(c, GL, id));
   path.push(classNow(c, GL));
-  check('240 GL: class 1 as sold, 2 with today\'s parts, 3 with an extreme build', path.map((p) => p.tier).join() === '1,2,3' && preview.points > path[1]!.points, path.map((p) => `${p.tier} (${p.points})`).join(' → '));
+  check('240 GL: class 1 as sold, 2 with a club car\'s parts, 3 with an extreme build', path.map((p) => p.tier).join() === '1,2,3' && preview.points > path[1]!.points, path.map((p) => `${p.tier} (${p.points})`).join(' → '));
   const stock = ok(restoreStock(c, GL));
   const { fitted: _a, ...kept } = stock.garage[GL]!;
   const { fitted: _b, ...had } = c.garage[GL]!;
   check('240 GL: back to class 1 with nothing lost', classNow(stock, GL).tier === 1 && stock.money === c.money && JSON.stringify(kept) === JSON.stringify(had) && salePrice(stock, GL) === salePrice(c, GL), `${kept.owned.length} parts owned, ${kept.metres} m`);
-  check('240 GL: and to the class 2 build again, or up a part at a time', classNow(ok(fitBuild(stock, GL, 'Klass 2')), GL).tier === 2 && classNow(ok(fitPart(stock, GL, 'test-turbo')), GL).points > path[0]!.points, 'free');
+  check('240 GL: and to the class 2 build again, or up a part at a time', classNow(ok(fitBuild(stock, GL, 'Klass 2')), GL).tier === 2 && classNow(ok(fitPart(stock, GL, 'turbokit2')), GL).points > path[0]!.points, 'free');
   const soft = ok(adjustUpgrade(c, GL, 'dampers', 1));
   check('240 GL: the model\'s own class stays', tierOf(GL) === 1 && classNow(soft, GL).tier === 3, 'dealer, paint and service as before');
   const now = classNow(c, GL);
@@ -131,7 +130,7 @@ withParts(EXTREME, () => {
   // Two-wheel drive on loose ground: more power alone never makes a class 4 car, which the measurements agree with.
   const wild = classPoints(scaled(applyUpgrades(factory(GL), fittedLevels(c, GL)), 3));
   check('240 GL: grip, not a rule, is what keeps it from class 4', wild < CLASS_LIMITS[4], `${wild} points with three times the power`);
-});
+}
 
 // 6. Championships: a car built up can always enter, or go back to what it was.
 {

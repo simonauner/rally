@@ -41,7 +41,6 @@ function survey(p: CarParams) {
   const factory = saved([]);
   // Parts for the same place take each other's: at most one of them is on the car.
   const places = [...new Set(parts.map((u) => u.slot))].map((slot) => parts.filter((u) => u.slot === slot));
-  if (parts.some((u) => u.requires)) throw new Error(`${p.name}: parts that require others are not counted right yet`);
   // A works car's parts can be set but not taken off.
   const states = (us: Upgrade[]): Levels[] => [...(works ? [] : [{}]), ...us.flatMap((u) => levels(u).map((level) => ({ [u.id]: level })))];
 
@@ -54,6 +53,8 @@ function survey(p: CarParams) {
   return {
     works, parts, factory, full, strongest,
     shared: places.filter((us) => us.length > 1),
+    // More than there are where a part rules out one in another place.
+    atMost: parts.some((u) => u.excludes),
     combinations: product(places.map((us) => states(us).length)),
     unique: product(places.map((us) => new Set(states(us).map((x) => outcome(p, { ...factory, ...x }))).size)),
   };
@@ -87,7 +88,7 @@ function markdown() {
             p.name, tierOf(p.name), kr(CAR_PRICES[p.name]!), s.works ? `${s.parts.length} built in` : s.parts.length, s.parts.filter((u) => u.settings).length,
             s.works ? '–' : kr(s.parts.reduce((sum, u) => sum + u.price, 0)), `${a.mass} → ${b.mass.toFixed(0)}`,
             `${hp(peakKw(a))} → ${hp(peakKw(b))}${peakKw(c) > peakKw(b) ? ` (${hp(peakKw(c))})` : ''}`,
-            `${Math.round(specsOf(a).torqueNm)} → ${Math.round(specsOf(b).torqueNm)}`, kr(s.combinations), kr(s.unique),
+            `${Math.round(specsOf(a).torqueNm)} → ${Math.round(specsOf(b).torqueNm)}`, `${s.atMost ? '≤ ' : ''}${kr(s.combinations)}`, `${s.atMost ? '≤ ' : ''}${kr(s.unique)}`,
           ];
         }),
       ),

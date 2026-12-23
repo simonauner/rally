@@ -3,7 +3,7 @@
  * and with today's parts, and made-up builds past the catalogue, since the extreme parts of the garage plan do not exist yet.
  */
 
-import { applyUpgrades, isWorks, tierOf, upgradesFor, type Levels, type Tier } from '../src/career/career';
+import { applyUpgrades, carWith, isWorks, tierOf, upgradesFor, type Levels, type Tier } from '../src/career/career';
 import { CARS, type CarParams } from '../src/physics/params';
 
 export interface TestBuild {
@@ -19,17 +19,10 @@ export const factory = (name: string): CarParams => CARS.find((m) => m.make().na
 
 /** Each fitted part on the setting that gives the most power, or its first. */
 const FASTEST: Levels = { ecu: 3, wastegate: 3 };
+/** Every part there is for the car as far as they go together: the highest step in each place. */
 export const partsOf = (car: string, keep: (group: string, id: string) => boolean = () => true): Levels => {
-  const levels: Levels = {};
-  const slots = new Map<string, string>();
-  for (const u of upgradesFor(car)) {
-    if (!keep(u.group, u.id)) continue;
-    const before = slots.get(u.slot);
-    if (before) delete levels[before];
-    slots.set(u.slot, u.id);
-    levels[u.id] = FASTEST[u.id] ?? 1;
-  }
-  return levels;
+  const ids = upgradesFor(car).filter((u) => keep(u.group, u.id)).map((u) => u.id);
+  return Object.fromEntries(Object.values(carWith(car, ids).fitted).map((id) => [id, FASTEST[id] ?? 1]));
 };
 
 export const scaled = (p: CarParams, power: number, kg = 0): CarParams => {

@@ -22,14 +22,19 @@ const built = (c: CareerState, car: string) => applyUpgrades(factory(car), fitte
 {
   const invalid = UPGRADES.filter((u) => ![u.id, u.slot].every((x) => /^[a-z0-9-]{1,30}$/.test(x)) || (u.settings?.length ?? 0) > 10);
   check('catalogue: ids and places can be saved', !invalid.length && new Set(UPGRADES.map((u) => u.id)).size === UPGRADES.length, `${UPGRADES.length} parts, longest id ${Math.max(...UPGRADES.map((u) => u.id.length))}`);
-  // Parts that could be combined before must still be: only these take each other's place.
+  // Parts that could be combined before must still be: only the steps of a chain take each other's place, and these.
   const shared = new Set<string>();
   for (const car of Object.keys(CAR_PRICES)) {
     const at: Record<string, string[]> = {};
     for (const u of upgradesFor(car)) (at[u.slot] ??= []).push(u.id);
-    for (const ids of Object.values(at)) if (ids.length > 1) shared.add(ids.join('+'));
+    const chain = (ids: string[]) => ids.every((id, i) => !i || UPGRADES.find((u) => u.id === id)!.requires?.[0] === ids[i - 1]);
+    for (const ids of Object.values(at)) if (ids.length > 1 && !chain(ids)) shared.add(ids.join('+'));
   }
-  check('catalogue: only the diffs and the handbrakes exclude each other', [...shared].sort().join() === 'handbrake1+hydrohandbrake1,lsd+welded', [...shared].join(', '));
+  check('catalogue: every step that needs another is above it, in reach of the same cars', UPGRADES.every((u) => (u.requires ?? []).every((id) => {
+    const before = UPGRADES.find((v) => v.id === id);
+    return before && (before.slot !== u.slot || (before.step ?? 1) < (u.step ?? 1)) && Object.keys(CAR_PRICES).every((car) => !upgradesFor(car).includes(u) || upgradesFor(car).includes(before));
+  })), 'requires');
+  check('catalogue: besides those, only the diffs and the handbrakes exclude each other in a place', [...shared].sort().join() === 'handbrake1+hydrohandbrake1,lsd+welded', [...shared].join(', '));
 }
 
 // 2. Migration of each kind of old save.
@@ -141,7 +146,8 @@ const built = (c: CareerState, car: string) => applyUpgrades(factory(car), fitte
     const stock = factory(car);
     const parts = upgradesFor(car);
     const start: CareerState = { ...newCareer(), money: 1e6, garage: { [car]: { metres: 500, ...carWith(car, []) } } };
-    const buyAll = (us: Upgrade[]) => us.reduce((c, u) => ok(buyUpgrade(c, car, u.id)), start);
+    // A step bought with a later one is owned already.
+    const buyAll = (us: Upgrade[]) => us.reduce((c, u) => (ownsPart(c, car, u.id) ? c : ok(buyUpgrade(c, car, u.id))), start);
     /** The highest step in every place. */
     const top = carWith(car, parts.map((u) => u.id));
     const next = random(7);

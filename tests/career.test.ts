@@ -460,8 +460,8 @@ const OLD = { money: START_MONEY };
     has(CAR, 'welded') && has('Kvarn 240 Turbo', 'welded') && !has('Ljung 1600 S', 'welded') &&
     !has('Ljung 1600 S', 'reararb') && !has('Kaze 1.8 R', 'reararb2') && has('Kaze 1.8 R', 'arb2') && has(B, 'arb2') && !has(CAR, 'arb2') &&
     has('Bayern 3 Sport', 'biasvalve') && !has(B, 'biasvalve') && !has('Kaze 1.8 R', 'biasvalve') &&
-    single('bigblock', CAR) && single('intercooler1', 'Kvarn 240 Turbo') && single('twincarbs', 'Ljung 1600 S') &&
-    single('stroker', 'Corbeau 5 1.6 GTi') && single('portedhead', 'Corbeau 5 1.6 GTi') &&
+    single('bigblock', CAR) && single('intercooler1', 'Kvarn 240 Turbo') && has('Ljung 1600 S', 'twincarbs') && has(CAR, 'twincarbs') && !has('Kvarn 240 Turbo', 'twincarbs') &&
+    single('stroker', 'Corbeau 5 1.6 GTi') && has('Corbeau 5 1.6 GTi', 'portedhead') && has(CAR, 'portedhead') && !has('Ljung 1600 S', 'portedhead') &&
     single('racecams', 'Bayern 3 Sport') && !has('Bayern 3 Sport', 'throttles') && single('lightturbo', 'Henry Mesa 2.0 Turbo 4x4') && has('Hoshi 2.0 4WD', 'bov');
   // Adjustable parts: bought once, then switched between their settings for free.
   const withB = buyCar({ ...newCareer(), money: 500_000 }, B) as ReturnType<typeof newCareer>;
@@ -982,7 +982,8 @@ const OLD = { money: START_MONEY };
   const kolvex = signDeal(three, 'Kolvex')!;
   check('deals: a bigger one replaces the small one in its area', names(partners(kolvex)) === 'Kolvex' && quote(kolvex, CAR, { part: UPGRADES.find((u) => u.id === 'airfilter')! }, 800).price === 560, names(partners(kolvex)));
   const [af] = COMPANIES.filter((c) => c.sponsor.name === 'Andas Filter');
-  check('deals: what a replaced deal gave is a loss', partsGain(three, kolvex, CAR, af!).saved === -560 && partsGain(three, kolvex, CAR, partners(kolvex)[0]!).saved === partsGain(winner(18), kolvex, CAR, partners(kolvex)[0]!).saved - 800, 'the free air filter costs 560 kr');
+  const intakes = upgradesFor(CAR).filter((u) => af!.parts!.includes(u.id)).reduce((sum, u) => sum + u.price, 0);
+  check('deals: what a replaced deal gave is a loss', partsGain(three, kolvex, CAR, af!).saved === -Math.round(0.7 * intakes) && partsGain(three, kolvex, CAR, partners(kolvex)[0]!).saved === partsGain(winner(18), kolvex, CAR, partners(kolvex)[0]!).saved - intakes, `free intakes for ${intakes} kr now cost 70 %`);
   check('deals: and what it covers makes no offer', !/Andas Filter|BRUMM/.test(waiting(kolvex)) && waiting(kolvex).includes('Skivgården'), waiting(kolvex));
   const ended = endDeal(drive(bigger), 'STOPPA')!;
   check('deals: a deal ended loses its extensions', !partners(ended).length && withOffers(ended, always) === ended, 'and no offer before the next win');
