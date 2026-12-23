@@ -91,6 +91,20 @@ const EFFECTS: Record<string, Effect> = {
   highcomp2: { ok: (a, b) => stronger(a, b) && torqueAt(b, 2000) > torqueAt(a, 2000) },
   tunedintake: { with: { racecams: 1 }, ok: (a, b) => stronger(a, b) && torqueAt(b, 2500) < torqueAt(a, 2500) },
   highrevheaders: { with: { racecams: 1 }, ok: (a, b) => stronger(a, b) && torqueAt(b, 2500) < torqueAt(a, 2500) },
+  coolpack: { ok: (a, b) => stronger(a, b) && torqueAt(b, 6500) > torqueAt(a, 6500) * 1.05 && near(b.mass, a.mass + 8) },
+  quickrack2: { ok: (a, b) => carSpecs(b).turnIn < carSpecs(a).turnIn && corner(b).radius < corner(a).radius },
+  smallturbo: { ok: (a, b) => quicker(a, b) && hp(b) < hp(a) && b.engine.turbo!.boostRpm < a.engine.turbo!.boostRpm && carSpecs(b).topSpeedKmh < carSpecs(a).topSpeedKmh },
+  bootbattery: { ok: (a, b) => near(b.mass, a.mass - 12) && quicker(a, b) && corner(b).roll < corner(a).roll && carSpecs(b).frontWeight < carSpecs(a).frontWeight && near(b.wheels[0]!.mount[2] - b.wheels[2]!.mount[2], a.wheelbase) },
+  scoopduct: { ok: (a, b) => stronger(a, b) && b.aero.cdA > a.aero.cdA },
+  roughsuspension: { ok: (a, b) => rough(b).airborne < rough(a).airborne * 0.8 && corner(b).roll > corner(a).roll && rough(b).airborne < rough(build('Sora 2.0 Turbo', { coilovers: 2 })).airborne },
+  // On the throttle: hard holds a tighter line than the car as sold, soft a wider one with less slide. The gain is small.
+  reardiff2: {
+    ok: (a, _b, [hard, soft]) => {
+      const [stock, h, s] = [a, hard!, soft!].map((p) => corner(p, 'gravel', 1)) as [ReturnType<typeof corner>, ReturnType<typeof corner>, ReturnType<typeof corner>];
+      return h.radius < stock.radius && stock.radius < s.radius && s.slide < stock.slide && stock.slide < h.slide && JSON.stringify(hard!.diff) === JSON.stringify(a.diff);
+    },
+  },
+  wingangle: { ok: (a, _b, [steep, flat]) => corner(steep!, 'gravel', 1).slide < corner(a, 'gravel', 1).slide && corner(flat!, 'gravel', 1).slide > corner(a, 'gravel', 1).slide && carSpecs(steep!).topSpeedKmh < carSpecs(a).topSpeedKmh && carSpecs(flat!).topSpeedKmh > carSpecs(a).topSpeedKmh },
 };
 
 // 1. Before and after, for every part and every car it fits.

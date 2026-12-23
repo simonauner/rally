@@ -34,7 +34,7 @@ const built = (c: CareerState, car: string) => applyUpgrades(factory(car), fitte
     const before = UPGRADES.find((v) => v.id === id);
     return before && (before.slot !== u.slot || (before.step ?? 1) < (u.step ?? 1)) && Object.keys(CAR_PRICES).every((car) => !upgradesFor(car).includes(u) || upgradesFor(car).includes(before));
   })), 'requires');
-  check('catalogue: besides those, only the diffs, the handbrakes and the Ljung\'s high-compression engine exclude others in a place', [...shared].sort().join() === 'handbrake1+hydrohandbrake1,lsd+welded,pistons+rods+balanced+highcomp1', [...shared].join(', '));
+  check('catalogue: besides those, only the diffs, the handbrakes, the Ljung\'s high-compression engine and the Sora\'s rough-road suspension exclude others in a place', [...shared].sort().join() === 'coilovers+roughsuspension,handbrake1+hydrohandbrake1,lsd+welded,pistons+rods+balanced+highcomp1', [...shared].join(', '));
 }
 
 // 2. Migration of each kind of old save.

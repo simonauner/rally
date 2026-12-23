@@ -434,10 +434,10 @@ const OLD = { money: START_MONEY };
   const ids = new Set([...upgradesFor(CAR), ...upgradesFor(T2)].map((u) => u.id));
   const ok = own.length >= 8 && upgradesFor(CAR).filter((u) => own.includes(u.id)).every((u) => u.set === 'both') && ids.size > 60 && buyUpgrade(rich, T2, 'exhaust') === 'unknown' && buyUpgrade(rich, CAR, 'dogbox') === 'unknown' && typeof buyUpgrade(rich, T2, 'dogbox') === 'object';
   check('sport and four-wheel-drive cars: own parts', ok, own.join(', '));
-  // Every part fitted: the light body, the interior and the sump guard change the weight.
+  // Every part fitted: the light body, the interior, the sump guard and the cooling pack change the weight.
   const base = henryTurbo4x4();
   const built = applyUpgrades(base, Object.fromEntries(own.map((id) => [id, 1])));
-  check('sport and four-wheel-drive parts take effect', Math.abs(built.mass - (base.mass - 50 - 50 + 10)) < 1e-9 && built.gearbox.shiftTime < base.gearbox.shiftTime && built.brake.handbrake > base.brake.handbrake && built.engine.inertia < base.engine.inertia && built.gripScale > base.gripScale, `${base.mass} → ${built.mass} kg`);
+  check('sport and four-wheel-drive parts take effect', Math.abs(built.mass - (base.mass - 50 - 50 + 10 + 8)) < 1e-9 && built.gearbox.shiftTime < base.gearbox.shiftTime && built.brake.handbrake > base.brake.handbrake && built.engine.inertia < base.engine.inertia && built.gripScale > base.gripScale, `${base.mass} → ${built.mass} kg`);
   // Parts by drivetrain, engine and car.
   const has = (car: string, id: string) => upgradesFor(car).some((u) => u.id === id);
   const B = 'Hoshi 2.0 4WD';

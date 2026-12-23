@@ -583,7 +583,7 @@ export class Car {
       axleTorque[1] = r;
     }
     if (p.frontShare < 1) {
-      const [l, r] = splitDiff(rearT, wheels[2]!.omega, wheels[3]!.omega, p.diff);
+      const [l, r] = splitDiff(rearT, wheels[2]!.omega, wheels[3]!.omega, p.rearDiff ?? p.diff);
       axleTorque[2] = l;
       axleTorque[3] = r;
     }

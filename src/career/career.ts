@@ -1786,6 +1786,145 @@ export const UPGRADES: Upgrade[] = [
       louder(p, 0.2);
     },
   },
+  // The four-wheel-drive road cars' own parts.
+  {
+    set: 2,
+    id: 'coolpack',
+    slot: 'intercooler',
+    step: 2,
+    requires: ['intercooler'],
+    sponsor: { name: 'Kylarn', fg: '#1d5fa8', bg: '#ffffff' },
+    group: 'Motor',
+    name: 'Stort kylpaket',
+    price: 5000,
+    effect: t('+9 % vridmoment över 3 000 rpm, även högst upp där den mindre kylaren tar slut. +8 kg', '+9% torque above 3,000 rpm, right to the top where the smaller cooler runs out. +8 kg'),
+    fits: only('Henry Mesa 2.0 Turbo 4x4'),
+    apply: (p) => {
+      torque(p, (rpm) => (rpm >= 3000 ? 1.09 : 1.02));
+      lighten(p, -8);
+    },
+  },
+  {
+    set: 2,
+    id: 'quickrack2',
+    slot: 'steering',
+    sponsor: { name: 'Styrbolaget', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Fjädring',
+    name: 'Snabbare styrväxel',
+    price: 4000,
+    effect: t('Hjulen vrids 20 % snabbare och lite längre', 'The wheels turn 20% faster and a little further'),
+    fits: only('Henry Mesa 2.0 Turbo 4x4'),
+    apply: (p) => {
+      p.steer = { ...p.steer, rate: p.steer.rate * 1.2, centerRate: p.steer.centerRate * 1.2, maxAngle: p.steer.maxAngle + 0.03 };
+    },
+  },
+  {
+    set: 2,
+    id: 'smallturbo',
+    slot: 'turbo',
+    sponsor: { name: 'Snurran', fg: '#ffffff', bg: '#6a2fa0' },
+    group: 'Motor',
+    name: 'Liten snabb turbo',
+    price: 8000,
+    effect: t(
+      'Fullt tryck redan vid 2 900 rpm, som byggs upp 30 % snabbare, och +10 % vridmoment under 4 500 rpm. Kvävs högst upp: −7 % över 5 500',
+      'Full boost as early as 2,900 rpm, building 30% faster, and +10% torque below 4,500 rpm. Chokes at the top: −7% above 5,500',
+    ),
+    fits: only('Hoshi 2.0 4WD'),
+    apply: (p) => {
+      torque(p, (rpm) => (rpm > 5500 ? 0.93 : rpm < 4500 ? 1.1 : 1));
+      tuneTurbo(p, { boostRpm: 2900, spool: p.engine.turbo!.spool * 0.7 });
+    },
+  },
+  {
+    set: 2,
+    id: 'bootbattery',
+    slot: 'battery',
+    sponsor: { name: 'Balansen', fg: '#ffffff', bg: '#e8902a' },
+    group: 'Kaross',
+    name: 'Lätt batteri i bagaget',
+    price: 3500,
+    effect: t('Ett lätt tävlingsbatteri lågt i bagaget i stället för i nosen: −12 kg, och tyngdpunkten sjunker 1 cm och flyttas 1,5 cm bakåt', 'A light competition battery low in the boot instead of in the nose: −12 kg, and the centre of gravity drops 1 cm and moves 1.5 cm back'),
+    fits: only('Hoshi 2.0 4WD'),
+    // The body is drawn around the centre of mass, so 1.5 cm is also how far the wheels move in their arches: no more than that.
+    apply: (p) => {
+      lighten(p, 12);
+      lowerCg(p, 0.01);
+      p.wheels = p.wheels.map((w) => ({ ...w, mount: [w.mount[0], w.mount[1], w.mount[2] + 0.015] }));
+      p.body = { ...p.body, centerZ: (p.body.centerZ ?? 0) + 0.015 };
+    },
+  },
+  {
+    set: 2,
+    id: 'scoopduct',
+    slot: 'scoopduct',
+    sponsor: { name: 'Kylarn', fg: '#1d5fa8', bg: '#ffffff' },
+    group: 'Motor',
+    name: 'Större kanal till laddluftkylaren',
+    price: 4000,
+    effect: t('Mer luft från huvens intag: +5 % vridmoment över 4 500 rpm, men 2 % mer luftmotstånd', "More air from the bonnet's scoop: +5% torque above 4,500 rpm, but 2% more drag"),
+    fits: only('Sora 2.0 Turbo'),
+    apply: (p) => {
+      torque(p, (rpm) => (rpm >= 4500 ? 1.05 : 1));
+      p.aero = { ...p.aero, cdA: p.aero.cdA * 1.02 };
+    },
+  },
+  {
+    set: 2,
+    id: 'roughsuspension',
+    slot: 'coilovers',
+    sponsor: { name: 'DÄMPA', fg: '#1d3f7a', bg: '#f2c21b' },
+    group: 'Fjädring',
+    name: 'Fjädring för grova vägar',
+    price: 9000,
+    effect: t(
+      'Mjukare än originalet: 15 % mjukare fjädrar och 10 % mindre dämpning, så hjulen följer gropar och tvättbräda. Kränger mer på jämna vägar. Tar platsen för coilovers',
+      'Softer than the original: 15% softer springs and 10% less damping, so the wheels follow holes and washboard. Leans more on smooth roads. Takes the place of the coilovers',
+    ),
+    fits: only('Sora 2.0 Turbo'),
+    apply: (p) => {
+      const s = p.susp;
+      p.susp = { ...s, kFront: s.kFront * 0.85, kRear: s.kRear * 0.85, bump: s.bump * 0.9, rebound: s.rebound * 0.9 };
+    },
+  },
+  {
+    set: 2,
+    id: 'reardiff2',
+    slot: 'reardiff',
+    sponsor: { name: 'Lamellab', fg: '#1d5fa8' },
+    group: 'Drivlina',
+    name: 'Ställbar bakdiff',
+    price: 14000,
+    effect: t('Mekanisk spärr på bakaxeln som ställs i garaget: hård trycker runt bilen på gasen, mjuk håller bakvagnen lugn', 'A mechanical lock on the rear axle, set in the garage: hard pushes the car round on the throttle, soft keeps the tail calm'),
+    fits: only('Arashi III 2.0 Turbo'),
+    settings: [
+      { name: t('Hård', 'Hard'), effect: t('Nästan låst: bakhjulen driver lika, så bilen understyr lite mindre på gas', 'Nearly locked: the rear wheels drive alike, so the car understeers a little less on the throttle') },
+      { name: t('Mjuk', 'Soft'), effect: t('Nästan öppen: bakvagnen glider mindre, men bilen går vidare på gas', 'Nearly open: the tail slides less, but the car runs wider on the throttle') },
+    ],
+    apply: (p, s) => {
+      p.rearDiff = s === 1 ? { lock: 0.15, preload: 20 } : { lock: 0.9, preload: 250 };
+    },
+  },
+  {
+    set: 2,
+    id: 'wingangle',
+    slot: 'wing',
+    sponsor: { name: 'Medvind', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Kaross',
+    name: 'Ställbar vinge',
+    price: 5000,
+    effect: t('Bilens egen vinge får ställbara fästen: brant ger tryck bak i fart, flack ger toppfart', "The car's own wing on adjustable mounts: steep presses the rear down at speed, flat gives top speed"),
+    fits: only('Arashi III 2.0 Turbo'),
+    // shortcut: estimated from the wing on the car's model like aero.rearClA itself, and the wing is not seen to turn.
+    settings: [
+      { name: t('Brant', 'Steep'), effect: t('60 % mer tryck bak: lugnare i snabba kurvor, men lägre toppfart', '60% more press at the rear: calmer in fast corners, but a lower top speed') },
+      { name: t('Flack', 'Flat'), effect: t('50 % mindre tryck bak och mindre luftmotstånd: högre toppfart, men lättare bak', '50% less press at the rear and less drag: a higher top speed, but a lighter tail') },
+    ],
+    apply: (p, s) => {
+      const [press, drag] = ([[1.6, 0.03], [0.5, -0.03]] as const)[s]!;
+      p.aero = { ...p.aero, rearClA: p.aero.rearClA! * press, cdA: p.aero.cdA + drag };
+    },
+  },
   // Brenner: the five-cylinder and the coupé body from the Group B era.
   {
     set: 2,

@@ -180,6 +180,13 @@ export const EN_NAMES: Record<string, string> = {
   Högkompressionskolvar: 'High-compression pistons',
   'Avstämda insugsrör': 'Tuned intake trumpets',
   'Grenrör för höga varv': 'High-rev headers',
+  'Stort kylpaket': 'Big cooling pack',
+  'Liten snabb turbo': 'Small quick turbo',
+  'Lätt batteri i bagaget': 'Light battery in the boot',
+  'Större kanal till laddluftkylaren': 'Bigger duct to the intercooler',
+  'Fjädring för grova vägar': 'Rough-road suspension',
+  'Ställbar bakdiff': 'Adjustable rear diff',
+  'Ställbar vinge': 'Adjustable wing',
   // Paints.
   Polarvit: 'Polar white',
   Midnattsblå: 'Midnight blue',

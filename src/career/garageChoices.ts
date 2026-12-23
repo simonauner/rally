@@ -218,9 +218,9 @@ export interface Stat {
   by?: (p: CarParams) => unknown[];
 }
 
-const pull = (p: CarParams) => [p.engine, p.gearbox, p.mass, p.wheelInertia, p.gripScale, p.diff, p.centerDiff, p.frontShare];
-const grips = (p: CarParams) => [p.gripScale, p.diff, p.centerDiff, p.frontShare, p.gearbox];
-const handling = (p: CarParams) => [p.gripScale, p.susp, p.steer, p.diff, p.centerDiff, p.frontShare, p.aero];
+const pull = (p: CarParams) => [p.engine, p.gearbox, p.mass, p.wheelInertia, p.gripScale, p.diff, p.rearDiff, p.centerDiff, p.frontShare];
+const grips = (p: CarParams) => [p.gripScale, p.diff, p.rearDiff, p.centerDiff, p.frontShare, p.gearbox];
+const handling = (p: CarParams) => [p.gripScale, p.susp, p.steer, p.diff, p.rearDiff, p.centerDiff, p.frontShare, p.aero];
 
 const percentOf = (f: (p: CarParams) => number) => (p: CarParams, factory: CarParams) => (100 * f(p)) / f(factory);
 const hp = t('hk', 'hp');
@@ -238,7 +238,7 @@ export const STATS: Stat[] = [
   { id: 'flywheel', unit: '%', more: false, scale: [120, 40], of: percentOf((p) => p.engine.inertia) },
   { id: 'first', unit: 'km/h', scale: [20, 100], of: (p) => (((p.engine.limiterRpm * 2 * Math.PI) / 60 / (p.gearbox.ratios[0]! * p.gearbox.final)) * p.wheelRadius) * 3.6 },
   { id: 'launch', unit: 'rpm', scale: [2000, 9000], of: (p) => p.engine.launchRpm },
-  { id: 'lock', unit: '%', scale: [0, 100], of: (p) => p.diff.lock * 100 },
+  { id: 'lock', unit: '%', scale: [0, 100], of: (p) => (p.rearDiff ?? p.diff).lock * 100 },
   { id: 'centre', unit: '%', scale: [0, 100], of: (p) => p.centerDiff && p.centerDiff.lock * 100 },
   { id: 'front', unit: '%', scale: [0, 100], of: (p) => (p.centerDiff ? p.frontShare * 100 : undefined) },
   { id: 'grip', unit: '%', more: true, scale: [80, 115], of: percentOf((p) => p.gripScale) },

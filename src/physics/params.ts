@@ -59,6 +59,8 @@ export interface CarParams {
    */
   aero: { cdA: number; rho: number; rearClA?: number };
   diff: DiffParams;
+  /** The rear axle's own diff on a four-wheel-drive car (career parts); without it `diff` is both axles'. */
+  rearDiff?: DiffParams;
   /** Fraction of the drive torque sent to the front axle (0 = rear-wheel drive). */
   frontShare: number;
   /** Centre diff for four-wheel drive; without it the torque is split fixed by frontShare. */
