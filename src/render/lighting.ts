@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, cos, cubeTexture, dot, faceDirection, fog, fract, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, select, sin, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cos, cubeTexture, dot, faceDirection, float, fog, fract, frameId, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
@@ -267,6 +267,37 @@ export function fogAmount(): THREE.Node<'float'> {
   const misted = air.add(smoothstep(0.64, 1, dist.div(fogFar)).mul(air.oneMinus()));
   return max(select(mistDensity.greaterThan(0), misted, hazed), layeredFog());
 }
+
+/** How far (m) the far land shows on a clear day, whose fog ends at CLEAR_FOG m, before its haze leaves a third of it; shorter by the square of a nearer fog. */
+const FAR_CLEAR = 2300;
+const CLEAR_FOG = LIGHTS.day.fog[1];
+/**
+ * On a stage with far land the near fog counts up to this much, and from there the far land's haze takes over, so it never
+ * thins out with distance: over half in clear weather and all of it in thick fog, where far land would else outlast the trees.
+ */
+const nearFogMost = fogFar.sub(120).div(CLEAR_FOG - 120).clamp(0, 1).mul(-0.45).add(1);
+/** What the air in front of far forest does to its colour before it hides it: blue. */
+const FAR_BLUE = vec3(0.5, 0.72, 0.95);
+
+/**
+ * The fog on a stage with far land (farLand.ts), after `sunwardSky`: as elsewhere until it is `nearFogMost`, then a haze that
+ * lets the land beyond show, the less the thicker the weather's fog.
+ */
+export function farHaze(scene: THREE.Scene) {
+  const dist = positionWorld.distance(cameraPosition);
+  const own = dist.mul(CLEAR_FOG ** 2 / FAR_CLEAR).div(fogFar.mul(fogFar)).negate().exp().oneMinus();
+  const amount = max(max(own, fogAmount().min(nearFogMost)), max(layeredFog(), smoothstep(4000, 5800, dist)));
+  const dimmed = amount.mul(amount.oneMinus()).mul(MID_DIM * 4).oneMinus();
+  const air = mix(vec3(dimmed), mix(FAR_BLUE, vec3(1), amount), smoothstep(350, 900, dist));
+  scene.fogNode = fog(skyAt(positionWorld.sub(cameraPosition).normalize()).mul(air), amount);
+}
+
+/**
+ * Whether a pixel of something that stands up from the ground shows through `farHaze`: past `nearFogMost` it is thinned out
+ * pixel by pixel, so against the sky it fades as in the usual fog, and against far land it does not turn into a white ghost.
+ */
+export const throughHaze = (): THREE.Node<'bool'> =>
+  interleavedGradientNoise(screenCoordinate).add(float(frameId.mod(8)).mul(0.618)).fract().lessThan(fogAmount().oneMinus().div(nearFogMost.oneMinus().max(1e-3)));
 
 /** How much a surface mirrors (Schlick): `f0` looking straight at it, nearly everything along it. */
 export const schlick = (f0: number, normal: THREE.Node<'vec3'> = normalView): THREE.Node<'float'> => positionViewDirection.dot(normal).clamp(0, 1).oneMinus().pow(5).mul(1 - f0).add(f0);

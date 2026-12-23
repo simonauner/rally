@@ -18,9 +18,10 @@ export function tileCuller(stageGroup: THREE.Object3D): (eye: THREE.Vector3, far
   const tiles: { mesh: THREE.Object3D; sphere: THREE.Sphere }[] = [];
   stageGroup.traverse((o) => {
     if (o.name !== TILE_NAME) return;
-    // The tiles are in world coordinates: an instanced mesh's sphere holds its instances, a plain mesh's its geometry.
+    // An instanced mesh's sphere holds its instances, a plain mesh's its geometry.
     const sphere = o instanceof THREE.InstancedMesh ? o.boundingSphere : (o as THREE.Mesh).geometry.boundingSphere;
-    tiles.push({ mesh: o, sphere: sphere! });
+    o.updateWorldMatrix(true, false);
+    tiles.push({ mesh: o, sphere: sphere!.clone().applyMatrix4(o.matrixWorld) });
   });
   return (eye, far) => {
     for (const t of tiles) t.mesh.visible = t.sphere.center.distanceTo(eye) - t.sphere.radius < far;

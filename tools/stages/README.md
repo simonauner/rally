@@ -190,6 +190,17 @@ with those parts, and `src/physics/real/ground.ts`, which says which file holds 
 The model's blocks are kept in `$RALLY_GEO/dtm` (`~/Documents/rally/geo/dtm`), about 1 MB each; without the login it
 uses only the blocks already there, and leaves out a grid that lacks more than 5 % of its cells.
 
+### Far land
+
+`farland.py` makes the land beyond that ground, out to 3.2 km from the road, for the stages whose skyline shows (only
+Stor-Jangen so far, both ways; why there: `docs/geo-pilot.md`): the ground's height and the forest's on it every 40 m,
+from the same model, the forest maps on disk and OpenStreetMap. It writes `src/render/farland/<file>.ts`, which only
+that stage loads, and which is looks only: nothing in `src/physics/` reads it.
+
+```sh
+python3 -I tools/stages/farland.py    # from the geodata folder; with --fetch, LM_USER and LM_PASS it fetches what is missing
+```
+
 ## Forest density
 
 `forest.py` samples the crown cover (the vegetation ratio in Skogsstyrelsen's and SLU's Skogliga grunddata, from

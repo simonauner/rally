@@ -59,6 +59,7 @@ import { loadCareer } from './career/store';
 import { driveLog } from './driveLog';
 import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
+import { FAR_PLANE, hazeFarLand, loadFarLand } from './render/farLand';
 import { TyreMarks } from './render/tyreMarks';
 import { Sparks } from './render/sparks';
 import { buildBarriers } from './render/barriers';
@@ -528,7 +529,9 @@ async function main() {
   await loadGround(stageDef.ground);
   const stage = new Stage(stageDef);
   stage.weather = weather;
-  const steps = stageSteps(stage);
+  // ?fjarrland=av draws the made-up hills beyond the real ground on a stage that has far land.
+  const far = query.get('fjarrland') === 'av' ? null : await loadFarLand(stageDef);
+  const steps = stageSteps(stage, undefined, undefined, far);
   let built: IteratorResult<number, THREE.Group>;
   // Redrawn at most four times a second: every redraw waits for a frame, which would add up over the stage's tiles.
   let drawn = -Infinity;
@@ -544,6 +547,11 @@ async function main() {
   const crowd = spots.length ? await import('./render/crowd') : null;
   if (crowd) stageGroup.add(crowd.buildCrowds(stage, spots));
   scene.add(stageGroup);
+  if (far) {
+    camera.far = FAR_PLANE;
+    camera.updateProjectionMatrix();
+    hazeFarLand(scene, stageGroup);
+  }
   const cullTiles = tileCuller(stageGroup);
   const stones = new RoadStones(stage);
   scene.add(stones.mesh);

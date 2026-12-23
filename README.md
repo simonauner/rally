@@ -96,7 +96,7 @@ own stage (see "Own stages").
 
 To take pictures anywhere on a stage without driving there (dev server only): `?etapp=Grinsbol&at=1500` parks the
 car 1500 m along the stage, with no car or tyre menu, opening pan or countdown. `&car=Hoshi` picks the car by part
-of its name, `&vader=regn` the weather, `&ljus=day|dawn|dusk|night` the time of day, `&lampor` lights the lamps by day too. `&cam=3,1.5,5` fixes the camera at that offset from the car (x left, y up,
+of its name, `&vader=regn` the weather, `&ljus=day|dawn|dusk|night` the time of day, `&fjarrland=av` draws Stor-Jangen without its real distant land, `&lampor` lights the lamps by day too. `&cam=3,1.5,5` fixes the camera at that offset from the car (x left, y up,
 z forward, in metres) and hides the HUD; three more numbers say where it looks (default `0,0.5,0`, the car), so
 `&cam=0,40,0` is straight down and `&cam=0,3,0,0,2,50` looks down the road; a seventh is the angle of view in degrees
 (default 55). The stage takes a while to build, so
@@ -143,7 +143,9 @@ those; a new car gets a line in `CARS` in `tools/stagePhotos.html`, and its pict
 All stages are real roads (`src/physics/real/`): special stages from Rally Sweden (snow, and three driven as
 autumn gravel), Royal Rally of Scandinavia (gravel) and Midnattssolsrallyt in Södermanland (gravel), split into stages of 2.7–6 km and named after places along
 the road. Each championship ends with one of its stages driven backwards ("baklänges"). The geometry comes from OpenStreetMap and the elevation from the road surface in
-Lantmäteriet's laser-scanned terrain model (see `tools/stages/README.md`).
+Lantmäteriet's laser-scanned terrain model (see `tools/stages/README.md`). Beyond 260 m from the road the hills are made up, except on
+Stor-Jangen (both ways), a trial: the real land and its forest out to 3.2 km, in a haze of its own
+(`src/render/farLand.ts`).
 
 | Championship | Special stage | Stages |
 |---|---|---|

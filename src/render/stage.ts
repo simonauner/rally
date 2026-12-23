@@ -19,6 +19,7 @@ import { photographed, photoSurfaces } from './photoSurfaces';
 import { mirrorAmount, mirrorLean } from './realLook';
 import { slush, sunlit, wetness } from './weather';
 import { TILE, TILE_NAME, tiled } from './tiles';
+import { buildFarLand, FAR_FROM, type FarLand } from './farLand';
 
 /** Beside a summer road: dry grass on gravelly earth, out to the ditch's far lip. */
 const VERGE = 0x8a8562;
@@ -128,8 +129,11 @@ export function buildStage(stage: Stage, parts?: [number, number][], trackReach 
   }
 }
 
-/** `buildStage` in steps, yielding how far it has come (0–1) between them so a loading screen can show it. */
-export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach = TRACK_REACH): Generator<number, THREE.Group> {
+/**
+ * `buildStage` in steps, yielding how far it has come (0–1) between them so a loading screen can show it. `far`: the real
+ * land beyond the real ground (farLand.ts), instead of made-up hills.
+ */
+export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach = TRACK_REACH, far: FarLand | null = null): Generator<number, THREE.Group> {
   const keep = (s: number) => !parts || parts.some(([a, b]) => s >= a && s <= b);
   const group = new THREE.Group();
   let minX = Infinity;
@@ -274,9 +278,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   yield GROUND;
   for (const m of buildFineEdge(stage, keep, floor, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE, trackReach)) group.add(m);
   for (const m of buildTracks(stage, keep)) group.add(m);
-  group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, floor, keep, trackReach));
+  group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, floor, keep, trackReach, far));
 
-  group.add(buildOuter(stage, minX, maxX, minZ, maxZ, forest, keep));
+  group.add(far ? buildFarLand(stage, far) : buildOuter(stage, minX, maxX, minZ, maxZ, forest, keep));
 
   group.add(buildWater(stage, keep));
   group.add(buildLandmarks(stage, keep));
@@ -884,17 +888,19 @@ function buildOuter(stage: Stage, minX: number, maxX: number, minZ: number, maxZ
 /**
  * Coarse terrain from the corridor's edge out to RING, finer than the ground beyond it (buildOuter), which it
  * covers. Beyond the corridor the height continues from the corridor's edge: the bank slope levels
- * out and the hills go on, but lakes stay flat. Only quads reaching outside the corridor are kept.
+ * out and the hills go on, but lakes stay flat. Only quads reaching outside the corridor are kept. With far land the
+ * ring ends where that takes over.
  */
-function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number, floor: FloorColor, keep: (s: number) => boolean, trackReach: number): THREE.Group {
-  const x0 = cx0 - RING;
-  const z0 = cz0 - RING;
-  const nx = Math.ceil((w + 2 * RING) / RING_STEP);
-  const nz = Math.ceil((h + 2 * RING) / RING_STEP);
+function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number, floor: FloorColor, keep: (s: number) => boolean, trackReach: number, far: FarLand | null): THREE.Group {
+  const ring = far ? FAR_FROM : RING;
+  const x0 = cx0 - ring;
+  const z0 = cz0 - ring;
+  const nx = Math.ceil((w + 2 * ring) / RING_STEP);
+  const nz = Math.ceil((h + 2 * ring) / RING_STEP);
   // Distance to the nearest road sample (every 4 m) per vertex: cheaper than a nearest-point search for each.
   const dist = new Float32Array((nx + 1) * (nz + 1)).fill(Infinity);
   const near = new Int32Array((nx + 1) * (nz + 1)).fill(-1);
-  const reach = Math.ceil(RING / RING_STEP);
+  const reach = Math.ceil(ring / RING_STEP);
   for (let k = 0; k < stage.xs.length; k += 4) {
     const ci = Math.round((stage.xs[k]! - x0) / RING_STEP);
     const cj = Math.round((stage.zs[k]! - z0) / RING_STEP);
@@ -914,7 +920,9 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
   const bed = roadBed(stage);
   const heightOut = (x: number, z: number, k: number, d: number) => {
     const { y: raw, edge, area: a } = stage.outerHeight(x, z, k, d);
-    const y = Math.min(raw, bed(x, z));
+    // The real ground's 20 m grid hands over to the far land's coarser one before it ends.
+    const beyond = far ? far.ground(x, z) : NaN;
+    const y = Math.min(Number.isNaN(beyond) ? raw : THREE.MathUtils.lerp(raw, beyond, smooth(FAR_FROM - 40, FAR_FROM - 10, d)), bed(x, z));
     return { y, a, wooded: !a && stage.wooded(edge.s, edge.side, d - STAGE_CORRIDOR) && !stage.clearAt(x, z) && roadEdge(x, z) > 3 };
   };
   const index = new Int32Array((nx + 1) * (nz + 1)).fill(-1);
@@ -927,7 +935,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
     for (let i = 0; i <= nx; i++) {
       const v = j * (nx + 1) + i;
       const d = dist[v]!;
-      if (d > RING + RING_STEP || !keep(near[v]!)) continue; // near[v] is a road sample, one per metre
+      if (d > ring + RING_STEP || !keep(near[v]!)) continue; // near[v] is a road sample, one per metre
       const x = x0 + i * RING_STEP;
       const z = z0 + j * RING_STEP;
       const { y, a, wooded: w } = heightOut(x, z, near[v]!, d);

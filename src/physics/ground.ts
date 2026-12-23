@@ -241,7 +241,7 @@ export function wellPacked(s: string): boolean {
 }
 
 /** One grid of a part's real ground: its packed rows decoded into runs of heights along x, one list of runs per row. */
-class Grid {
+export class Grid {
   private readonly j0: number;
   private readonly rows: { i: number; h: Float32Array }[][] = [];
 

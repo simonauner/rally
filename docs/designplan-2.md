@@ -286,8 +286,8 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [x] BIL-13 · Ge egenskapsstaplarna en referens — klar (Claude, commits med BIL-13; en egen stapel för spelarens bil i stället för siffror, även i garaget)
 - [x] MEN-11 · Låt nyheterna ta mindre plats — klar (Claude, se commit med MEN-11)
 - [x] GEO-01 · Välj pilotetapp och kontrollera underlaget — klar (Claude, se commit med GEO-01)
-- [ ] GEO-02 · Bygg en avstängningsbar prototyp på en etapp — pågår (Claude)
-- [ ] GEO-03 · Mät kostnad och fatta beslut om fler etapper — ledig
+- [x] GEO-02 · Bygg en avstängningsbar prototyp på en etapp — klar (Claude, se commit med GEO-02)
+- [ ] GEO-03 · Mät kostnad och fatta beslut om fler etapper — pågår (Claude)
 - [x] MIL-01 · Inventera vad kartan faktiskt beskriver — klar (Claude, se commit med MIL-01)
 - [x] MIL-02 · Variera befintliga gårdar — klar (Claude, se commit med MIL-02)
 - [ ] MIL-03 · Ge kartlagda fält och gårdar liv — struken (Simon 2026-12-23: traktorerna måste stå minst 55 m från vägen och syns knappt när man kör)

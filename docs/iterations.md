@@ -115,6 +115,15 @@ proper windows, and a farm building a timber barn or a sheet-metal hall, by its 
 buildings match, and a building looks the same on every stage. No farm stands by the usual place on Grinsbol, so this is
 1440 m into Ytterkolksele, in autumn, with the same car and camera.
 
+## 16. Real far shores on Stor-Jangen, 23 Dec (GEO-02)
+
+![Real far shores on Stor-Jangen](iterations/16-far-shores.jpg)
+
+The lakes along Stor-Jangen looked like open sea, because nothing was drawn beyond the fog. Now the far shores, headlands and
+wooded ridges stand where Lantmäteriet's heights and the forest maps have them, out to 3.2 km, in a haze of their own. Only this
+stage has it, both ways. Grinsbol looks as before, so this is 1410 m into Stor-Jangen baklänges:
+`?webgl&etapp=Stor-Jangen%20baklänges&at=1410&car=Sora&vader=uppehåll&ljus=day&cam=3,1.7,-5,-20,1.5,15`.
+
 ## How the pictures were taken
 
 Each picture is a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
@@ -129,7 +138,7 @@ light picker (`?ljus` came on 19 Dec), so every picture shows the light the stag
 
 The parked-car mode (`?at`, `?cam`) was added on 5 Dec, so pictures 1–4 had it backported by hand, and nothing else was
 changed in those commits. Pictures 1–3 are from before `?etapp`, so the patch also skips their stage, car and tyre menus.
-Pictures 5–15 use the mode as it is.
+Pictures 5–16 use the mode as it is.
 
 To add a picture, check out the commit, run `npm run dev`, take the same address and add it here with its date, commit and
 what changed.

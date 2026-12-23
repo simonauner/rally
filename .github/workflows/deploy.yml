@@ -33,6 +33,7 @@ jobs:
       - run: npm run test:garage
       - run: npm run test:custom
       - run: npm run test:party
+      - run: npm run test:farland
       - run: npm run test:hints
       - run: npm ci --prefix sync
       - run: npm run typecheck --prefix sync

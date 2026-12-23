@@ -1,0 +1,51 @@
+/**
+ * The far land (render/farLand.ts): its file decodes, a summit stands where the map has it in both directions of the stage,
+ * and its skyline lies at the angle worked out from the laser heights (docs/geo-pilot.md). Run: npm run test:farland
+ */
+import assert from 'node:assert';
+import { loadGround } from '../src/physics/loadGround';
+import { Stage, stageByName } from '../src/physics/stage';
+import { loadFarLand, type FarLand } from '../src/render/farLand';
+
+const RAD = Math.PI / 180;
+/** SWEREF 99 TM to the part's frame, by docs/geo-pilot.md's figures instead of the generator's fit. */
+const [NORTH, WEST] = [1.471 * RAD, -88.503 * RAD];
+const frame = (E: number, N: number) => {
+  const [e, n] = [E - 405782.9, N - 6656159.5];
+  return { x: (e * Math.sin(WEST) + n * Math.cos(WEST)) / 1.0044, z: (e * Math.sin(NORTH) + n * Math.cos(NORTH)) / 1.0076 };
+};
+
+/** Summits in the laser data: easting, northing, height (RH 2000). East of Stor-Jangen (the skyline from P1) and the hill west of P2. */
+const SUMMITS = [[407613, 6654446, 317.4], [403909, 6655182, 287]] as const;
+
+/** The highest angle (degrees) of ground and trees from 300 m out, looking `az` degrees from grid north from 2 m over the road at `s`. */
+function skyline(stage: Stage, far: FarLand, s: number, az: number): number {
+  const p = stage.poseAt(s);
+  const eye = stage.ys[s]! + 2;
+  let top = -90;
+  for (let d = 300; d < 3300; d += 10) {
+    const [x, z] = [p.x - Math.sin(az * RAD - NORTH) * d, p.z + Math.cos(az * RAD - NORTH) * d];
+    const y = far.ground(x, z) + Math.max(0, far.trees(x, z));
+    if (!Number.isNaN(y)) top = Math.max(top, Math.atan2(y - eye, d) / RAD);
+  }
+  return top;
+}
+
+for (const [name, s, az, angle] of [['Stor-Jangen', 220, 223, 3.15], ['Stor-Jangen baklänges', 1410, 57, 2.45]] as const) {
+  const def = stageByName(name)!;
+  const far = await loadFarLand(def);
+  assert(far, `${name} has far land`);
+  for (const [E, N, height] of SUMMITS) {
+    const { x, z } = frame(E, N);
+    let [top, tx, tz] = [-Infinity, 0, 0];
+    for (let i = -300; i <= 300; i += 10) for (let j = -300; j <= 300; j += 10) if (far.ground(x + i, z + j) > top) [top, tx, tz] = [far.ground(x + i, z + j), x + i, z + j];
+    assert(Math.hypot(tx - x, tz - z) < 80, `${name}: the summit is ${Math.hypot(tx - x, tz - z).toFixed(0)} m from its place`);
+    assert(Math.abs(top + 192.55 - height) < 4, `${name}: the summit is ${(top + 192.55).toFixed(1)} m high, not ${height}`);
+  }
+  await loadGround(def.ground);
+  const seen = skyline(new Stage(def), far, s, az);
+  assert(Math.abs(seen - angle) < 0.3, `${name}: the skyline from ${s} m is at ${seen.toFixed(2)} degrees, not ${angle}`);
+  console.log(`${name}: summits in place, skyline at ${seen.toFixed(2)} degrees`);
+}
+assert.equal(await loadFarLand(stageByName('Tybblenäs–Ramsjöhult')!), null, 'other stages have none');
+console.log('far land ok');
