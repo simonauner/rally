@@ -572,7 +572,8 @@ async function main() {
   applyLight(scene, hemi, sun, light);
   // The dark hides what the light bar reaches, so the fog must not; before applyWeather, so rain and fog still close in.
   const fog = scene.fog as THREE.Fog;
-  if (lightBar && light.headlights) fog.far = Math.max(fog.far, BAR_REACH + 20);
+  // Only at night: the haze at dusk and dawn is lit by the sky, and no lamp thins it.
+  if (lightBar && stage.def.light === 'night') fog.far = Math.max(fog.far, BAR_REACH + 20);
   // Half of foggy stages have the fog thicker in the dips (40–60 % of the road), and three dawns in ten have mist in
   // the dips (20–40 %) whatever the weather.
   const dips = forcedFogKind() ?? (weather === 'fog' ? Math.random() < 0.5 : stage.def.light === 'dawn' && Math.random() < 0.3);

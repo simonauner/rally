@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, cos, cubeTexture, dot, faceDirection, float, fog, fract, frameId, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, time, uniform, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cos, cubeTexture, dot, faceDirection, float, Fn, fog, fract, frameId, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
@@ -436,8 +436,14 @@ const BEAM = new THREE.Color(0xfff2d0);
 const tint = new THREE.Color();
 const tinted = new THREE.Color();
 
-/** How far the roof light bar reaches, twice the headlights' 120 m. */
-export const BAR_REACH = 240;
+/** How far the roof light bar reaches, four times the headlights' 120 m. */
+export const BAR_REACH = 480;
+/** Half the angle of the light bar's whole beam (rad). */
+const BAR_ANGLE = 0.75;
+/** The bar's two driving lamps on top of its two spreads: how many times brighter they make the middle. */
+const BAR_CORE = 24;
+/** How far from its middle the driving lamps' beam fades (tangent of the angle): out to the sides, up into the trees, and down, where it passes over the road near the car or the snow there burns out. */
+const BAR_CORE_SIZE = { side: 0.12, up: 0.09, down: 0.02 };
 
 /** Two headlights that follow the car; a damaged lamp shines dimmer and a broken one not at all. */
 export class Headlights {
@@ -445,8 +451,11 @@ export class Headlights {
   private spots: THREE.SpotLight[];
   /** Faint light thrown back onto the car by the lit snow around it, so the body isn't a black silhouette. */
   private bounce = new THREE.PointLight(0xd8e0ff, 0, 7, 2);
-  /** The roof light bar's wide beam, out over the road edges and twice as far as the headlights; off without a bar. */
-  private bar = new THREE.SpotLight(0xf4f6ff, 0, BAR_REACH, 0.75, 0.5, 0.6);
+  /**
+   * The roof light bar, as a rally car's: two lamps that spread over the road's edges and two that throw a narrow beam far
+   * ahead, drawn as one light since each costs in every pixel; off without a bar.
+   */
+  private bar = new THREE.SpotLight(0xf4f6ff, 0, BAR_REACH, BAR_ANGLE, 0.5, 0.6);
 
   constructor() {
     this.spots = LAMP_POS.map(([x, y, z]) => {
@@ -462,7 +471,14 @@ export class Headlights {
     // Above and a little behind the car, so it reaches the roof, the sides and the rear.
     this.bounce.position.set(0, 2.6, -1.2);
     this.group.add(this.bounce);
-    this.bar.target.position.set(0, -1.5, 30);
+    // three's types leave out the node that colours a spotlight by where in its beam a point lies (0–1 across it).
+    Object.assign(this.bar, {
+      colorNode: Fn(([at]: [THREE.Node<'vec3'>]) => {
+        const from = at.xy.sub(0.5).mul(2 * Math.tan(BAR_ANGLE));
+        const out = from.div(vec2(BAR_CORE_SIZE.side, select(from.y.greaterThan(0), BAR_CORE_SIZE.up, BAR_CORE_SIZE.down)));
+        return vec3(out.dot(out).negate().exp().mul(BAR_CORE).add(1));
+      }),
+    });
     this.group.add(this.bar, this.bar.target);
   }
 
@@ -481,6 +497,8 @@ export class Headlights {
     this.bounce.intensity = (0.5 * (this.spots[0]!.intensity + this.spots[1]!.intensity)) / 23;
     const roof = car.damage.roof;
     this.bar.position.set(0, car.params.body.topY + 0.1, 0.3);
+    // Level, so the driving lamps' beam runs along the road rather than into it.
+    this.bar.target.position.set(0, this.bar.position.y, 30);
     this.bar.intensity = !car.params.lightBar || roof >= LAMP_BROKEN ? 0 : 6.5 * (1 - 0.6 * roof);
   }
 
