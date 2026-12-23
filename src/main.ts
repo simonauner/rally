@@ -1,7 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { emissive, mrt, output, pass } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import './fonts';
 import { CRASH, Sound } from './audio';
 import { lang, locale, t, tn } from './i18n';
 import { createGui } from './gui';
@@ -112,6 +111,9 @@ async function main() {
   document.documentElement.lang = lang;
   // ?webgl is only for debugging in environments without real WebGPU.
   const query = new URLSearchParams(location.search);
+  // The preview clock starts in index.html, so downloading the bundle counts towards the 20 seconds.
+  const previewUntil = document.getElementById('boot')?.dataset.previewUntil;
+  if (previewUntil) await new Promise(resolve => setTimeout(resolve, Number(previewUntil) - performance.now()));
   const forceWebGL = query.has('webgl');
   // ?profil=<id>: a ready-made career to test with. It loads the page again without the parameter.
   if (import.meta.env.DEV && query.has('profil')) return (await import('./devProfiles')).startProfile(query.get('profil'));
@@ -126,7 +128,10 @@ async function main() {
   // The GPU's own timing lets the automatic resolution (resolution.ts) tell a slow GPU from a capped frame rate.
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: !query.has('nomsaa'), forceWebGL, trackTimestamp: true, powerPreference: 'high-performance' });
   try {
+    const status = document.querySelector('#boot [role=status]');
+    if (status) status.textContent = t('Förbereder grafiken…', 'Preparing graphics…');
     await renderer.init();
+    if (status) status.textContent = t('Startar spelet…', 'Starting game…');
   } catch (e) {
     console.error(e);
     document.getElementById('unsupported')!.style.display = 'flex';
