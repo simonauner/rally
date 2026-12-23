@@ -376,12 +376,17 @@ export function buildChange(career: CareerState, car: string, name: string): Bui
   const missing = Object.values(build.fitted).filter((id) => !ownsPart(career, car, id) || !parts.some((u) => u.id === id));
   const fitted = fitBuild(career, car, name);
   const after = typeof fitted === 'object' ? fitted : null;
-  const [a, b] = [fittedLevels(career, car), after ? fittedLevels(after, car) : {}];
+  return { ...carChange(career, car, after), missing, after };
+}
+
+/** The parts and settings that differ on the car between two careers; none without an `after`. */
+export function carChange(career: CareerState, car: string, after: CareerState | null): Pick<BuildChange, 'on' | 'off' | 'set'> {
+  if (!after) return { on: [], off: [], set: [] };
+  const parts = upgradesFor(car);
+  const [a, b] = [fittedLevels(career, car), fittedLevels(after, car)];
   return {
-    on: after ? parts.filter((u) => b[u.id] && !a[u.id]) : [],
-    off: after ? parts.filter((u) => a[u.id] && !b[u.id]) : [],
+    on: parts.filter((u) => b[u.id] && !a[u.id]),
+    off: parts.filter((u) => a[u.id] && !b[u.id]),
     set: parts.filter((u) => a[u.id] && b[u.id] && a[u.id] !== b[u.id]).map((part) => ({ part, from: settingOf(part, a[part.id]!), to: settingOf(part, b[part.id]!) })),
-    missing,
-    after,
   };
 }

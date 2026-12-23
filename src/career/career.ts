@@ -2132,7 +2132,7 @@ function without(car: OwnedCar, id: string): OwnedCar {
     fitted: Object.fromEntries(Object.entries(b.fitted).filter(([, x]) => x !== id)),
     ...(Object.keys(settings).length && { settings }),
   });
-  return { ...off(car), owned: car.owned.filter((x) => x !== id), ...(car.builds && { builds: car.builds.map(off) }) };
+  return { ...off(car), owned: car.owned.filter((x) => x !== id), ...(car.builds && { builds: car.builds.map(off) }), ...(car.previous && { previous: off(car.previous) }) };
 }
 
 /** Said once (menus.ts): the two handbrakes no longer add up, to 1.2 × 1.4 = 1.68 times the force. */
