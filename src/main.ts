@@ -401,12 +401,14 @@ async function main() {
           { label: t('Inställningar', 'Settings'), value: 'settings', minor: true },
           { label: t('Kontroller', 'Controls'), value: 'controls', minor: true },
           { label: t('Konto', 'Account'), value: 'account', minor: true },
+          { label: t('Nyheter', 'News'), value: 'news', minor: true },
           ...(news?.items ?? []),
         ],
         initial: lastMain,
         left: news?.html,
         onSelect: (v) => {
-          if (!v.startsWith('news')) lastMain = v;
+          // The card's own buttons may be gone the next time; the page of all news has its place in the menu.
+          if (v === 'news' || !v.startsWith('news')) lastMain = v;
         },
       });
       if (choice === 'news') await showMenu({ title: t('Nyheter', 'News'), side: true, hero: true, body: allNewsHtml(), items: [backItem(0)], cancel: 0 });
