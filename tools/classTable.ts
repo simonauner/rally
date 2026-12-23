@@ -1,5 +1,5 @@
 /**
- * What the competition class (src/career/carClass.ts) is calibrated on, docs/garage/04a.md:
+ * What the competition class (src/career/carClass.ts) is calibrated on, docs/garage/04b.md:
  *
  *   npx tsx tools/classTable.ts --measure   drives the builds in tests/classBuilds.ts that tools/classTimes.json has no times for
  *   npx tsx tools/classTable.ts             compares the index with the saved times and prints the tables
@@ -13,7 +13,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { CLASS_LIMITS, classPoints, powerToWeight } from '../src/career/carClass';
 import { TIER_PACE, type Tier } from '../src/career/career';
 import { ProfileDriver, SORA_PROFILES } from '../src/physics/autopilot';
-import { Car } from '../src/physics/car';
+import { Car, KEY_SPIN_LIMIT } from '../src/physics/car';
 import { loadGround } from '../src/physics/loadGround';
 import type { CarParams } from '../src/physics/params';
 import { FlatWorld } from '../src/physics/specs';
@@ -23,15 +23,22 @@ import { testBuilds } from '../tests/classBuilds';
 
 const DT = 1 / 240;
 const FILE = new URL('./classTimes.json', import.meta.url);
-/** The stages the index is fitted on, those its terms were chosen by, and those driven only once it was done. Each has gravel and snow. */
+/**
+ * The stages the index is fitted on, those its terms were chosen by, those that checked version 1 of the rules, and those
+ * driven only once version 2 was done. Each group has gravel and snow.
+ */
 const CALIBRATION = ['Vikmanstorp', 'Nya Larsbo', 'Näs'];
 const VALIDATION = ['Vinsätter', 'Klickesta', 'Rickleån'];
 const UNSEEN = ['Hemlinge', 'Valsfäboda'];
+const FRESH = ['Flarkån', 'Önskanäs', 'Högforsen', 'Stocksjö', 'Rönnäs'];
+/** What a build's pace is the average of. */
 const ALL = [...CALIBRATION, ...VALIDATION, ...UNSEEN];
 
 interface Measured {
   /** Stage → seconds on the fastest clean run; null if there was none. */
   times: Record<string, number | null>;
+  /** The same as a player's car is set up for a throttle key: no traction control or steering help, only the key's spin limit. */
+  keys: Record<string, number | null>;
   /** Seconds at full throttle on flat gravel, and the highest speed (km/h) held round a 40 m radius there. */
   to100: number | null;
   from60to120: number | null;
@@ -77,11 +84,12 @@ class Road extends World {
 }
 
 /** Seconds to the finish at a pace (1 = the Sora's limit on Grinsbol), or null if the car leaves the road. */
-function lap(road: Road, params: CarParams, pace: number): number | null {
+function lap(road: Road, params: CarParams, pace: number, keys: boolean): number | null {
   const { stage } = road;
   const from = START_S - 8;
   road.start(from);
   const car = new Car({ ...params, tyre: bestTyre(stage.def) }, road);
+  if (keys) Object.assign(car.assists, { tc: false, steerAssist: 0, spinLimit: KEY_SPIN_LIMIT });
   const p = stage.poseAt(from);
   car.reset(p.x, p.z, p.heading, 0);
   const sora = SORA_PROFILES.Grinsbol!;
@@ -98,9 +106,9 @@ function lap(road: Road, params: CarParams, pace: number): number | null {
 }
 
 /** The fastest clean run: each car is driven at the highest pace it holds, since the driver knows nothing of its grip or drive. */
-function stageTime(road: Road, params: CarParams): number | null {
+function stageTime(road: Road, params: CarParams, keys: boolean): number | null {
   const runs = new Map<number, number | null>();
-  const run = (k: number) => runs.get(k) ?? (runs.set(k, lap(road, params, k * 0.03)), runs.get(k)!);
+  const run = (k: number) => runs.get(k) ?? (runs.set(k, lap(road, params, k * 0.03, keys)), runs.get(k)!);
   let k = 30;
   if (run(k) !== null) while (k < 40 && run(k + 1) !== null) k++;
   else while (k > 15 && run(k) === null) k--;
@@ -141,16 +149,16 @@ function corner(p: CarParams): number {
   return Math.round(lo * 10) / 10;
 }
 
-type Job = { stage: string | null; builds: number[] };
+type Job = { stage: string | null; by: 'times' | 'keys'; builds: number[] };
 type Result = { build: number; value: Partial<Measured> };
 
-async function work({ stage: name, builds }: Job): Promise<Result[]> {
+async function work({ stage: name, by, builds }: Job): Promise<Result[]> {
   const all = testBuilds();
   if (!name) return builds.map((build) => ({ build, value: { to100: pull(all[build]!.params, 0, 100), from60to120: pull(all[build]!.params, 60, 120), cornerKmh: corner(all[build]!.params) } }));
   const def = stageByName(name)!;
   await loadGround(def.ground);
   const road = new Road(new Stage(def));
-  return builds.map((build) => ({ build, value: { times: { [name]: stageTime(road, all[build]!.params) } } }));
+  return builds.map((build) => ({ build, value: { [by]: { [name]: stageTime(road, all[build]!.params, by === 'keys') } } }));
 }
 
 const saved = (): Record<string, Measured> => (existsSync(FILE) ? (JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, Measured>) : {});
@@ -160,14 +168,16 @@ async function measure() {
   const before = saved();
   const out = all.map((b) => ({ key: `${b.car} | ${b.build}`, m: before[`${b.car} | ${b.build}`] }));
   // A few builds a job: each job builds its stage anew.
-  const jobs: Job[] = [null, ...ALL].flatMap((stage) => {
-    const missing = out.flatMap(({ m }, i) => ((stage ? m?.times[stage] : m) === undefined ? [i] : []));
-    return Array.from({ length: Math.ceil(missing.length / 12) }, (_, k) => ({ stage, builds: missing.slice(12 * k, 12 * (k + 1)) }));
-  });
+  const jobs: Job[] = (['times', 'keys'] as const).flatMap((by) =>
+    [...(by === 'times' ? [null] : []), ...ALL, ...FRESH].flatMap((stage) => {
+      const missing = out.flatMap(({ m }, i) => ((stage ? m?.[by]?.[stage] : m) === undefined ? [i] : []));
+      return Array.from({ length: Math.ceil(missing.length / 12) }, (_, k) => ({ stage, by, builds: missing.slice(12 * k, 12 * (k + 1)) }));
+    }),
+  );
   const thread = async () => {
     for (let job; (job = jobs.shift()); ) {
       const results = await new Promise<Result[]>((resolve, reject) => new Worker(new URL(import.meta.url), { workerData: job }).once('message', resolve).once('error', reject));
-      for (const { build, value } of results) out[build]!.m = { ...out[build]!.m!, ...value, times: { ...out[build]!.m?.times, ...value.times } };
+      for (const { build, value } of results) out[build]!.m = { ...out[build]!.m!, ...value, times: { ...out[build]!.m?.times, ...value.times }, keys: { ...out[build]!.m?.keys, ...value.keys } };
     }
   };
   // Not every core: other work on the computer should not stop.
@@ -192,11 +202,14 @@ function fit(X: number[][], y: number[]): number[] {
 function report() {
   const times = saved();
   const all = testBuilds().map((b) => ({ ...b, m: times[`${b.car} | ${b.build}`]!, points: classPoints(b.params) }));
-  const missing = all.filter((b) => !b.m || ALL.some((s) => !b.m.times[s]));
+  const missing = all.filter((b) => !b.m || [...ALL, ...FRESH].some((s) => !b.m.times[s] || b.m.keys?.[s] === undefined));
   if (missing.length) throw new Error(`No times for ${missing.map((b) => `${b.car}, ${b.build}`).join('; ')}: run with --measure`);
-  const ref = all.find((b) => b.car === 'Kvarn 240 GL' && b.build === 'as sold')!.m.times;
-  /** Per cent quicker (negative) than the 240 GL as sold, on average over the stages. */
-  const pace = (b: (typeof all)[number], stages = ALL) => (stages.reduce((sum, s) => sum + Math.log(b.m.times[s]! / ref[s]!), 0) / stages.length) * 100;
+  const ref = all.find((b) => b.car === 'Kvarn 240 GL' && b.build === 'as sold')!.m;
+  /** Per cent quicker (negative) than the 240 GL as sold, on average over the stages the build held the road on. */
+  const pace = (b: (typeof all)[number], stages = ALL, by: 'times' | 'keys' = 'times') => {
+    const held = stages.filter((s) => b.m[by][s]);
+    return (held.reduce((sum, s) => sum + Math.log(b.m[by][s]! / ref[by][s]!), 0) / held.length) * 100;
+  };
   type Terms = (b: (typeof all)[number]) => number[];
   const power: Terms = (b) => [Math.log(powerToWeight(b.params))];
   const points: Terms = (b) => [Math.log(b.points)];
@@ -208,15 +221,18 @@ function report() {
     ['Points + shift time', (b) => [...points(b), b.params.gearbox.shiftTime]],
     ['Points + turbo lag', (b) => [...points(b), b.params.engine.turbo ? b.params.engine.turbo.spool * (1 - b.params.engine.turbo.antilag) : 0]],
   ];
-  console.log(`| Index | Error on ${CALIBRATION.join(', ')} | Error on ${VALIDATION.join(', ')} | Error on ${UNSEEN.join(', ')} |\n| --- | --- | --- | --- |`);
-  for (const [name, terms] of models) {
-    const [c = 0, ...w] = fit(all.map(terms), all.map((b) => pace(b, CALIBRATION)));
-    const error = (stages: string[]) => {
-      const e = all.map((b) => pace(b, stages) - c - terms(b).reduce((sum, x, i) => sum + x * w[i]!, 0));
-      const mean = e.reduce((a, x) => a + x, 0) / e.length;
-      return Math.sqrt(e.reduce((a, x) => a + (x - mean) ** 2, 0) / e.length).toFixed(2);
-    };
-    console.log(`| ${name} | ${error(CALIBRATION)} | ${error(VALIDATION)} | ${error(UNSEEN)} |`);
+  const groups = [CALIBRATION, VALIDATION, UNSEEN, FRESH];
+  for (const by of ['times', 'keys'] as const) {
+    console.log(`${by === 'keys' ? '\nThrottle key' : 'Test driver'}\n\n| Index | ${groups.map((g) => g.join(', ')).join(' | ')} |\n| --- | --- | --- | --- | --- |`);
+    for (const [name, terms] of models) {
+      const [c = 0, ...w] = fit(all.map(terms), all.map((b) => pace(b, CALIBRATION, by)));
+      const error = (stages: string[]) => {
+        const e = all.map((b) => pace(b, stages, by) - c - terms(b).reduce((sum, x, i) => sum + x * w[i]!, 0));
+        const mean = e.reduce((a, x) => a + x, 0) / e.length;
+        return Math.sqrt(e.reduce((a, x) => a + (x - mean) ** 2, 0) / e.length).toFixed(2);
+      };
+      console.log(`| ${name} | ${groups.map(error).join(' | ')} |`);
+    }
   }
   /** How closely two columns follow each other: 1 or −1 is on a line. */
   const correlation = (xs: number[], ys: number[]) => {
@@ -229,14 +245,17 @@ function report() {
     const measures = [pace, (b) => Math.log(b.m.to100!), (b) => Math.log(b.m.from60to120!), (b) => b.m.cornerKmh] satisfies ((b: (typeof all)[number]) => number)[];
     console.log(`| ${name} | ${measures.map((f) => correlation(all.map((b) => terms(b)[0]!), all.map((b) => f(b))).toFixed(2)).join(' | ')} |`);
   }
-  const [c = 0, w = 0] = fit(all.map(points), all.map((b) => pace(b)));
-  console.log('\n| Class | Its pace in the game (%) | Points at that pace | Limit |\n| --- | --- | --- | --- |');
-  for (const k of [2, 3, 4] as const) console.log(`| ${k} | ${(Math.log(TIER_PACE[k]) * 100).toFixed(1)} | ${Math.exp((Math.log(TIER_PACE[k]) * 100 - c) / w).toFixed(0)} | ${CLASS_LIMITS[k]} |`);
-  console.log('\n| Points | Class | Model\'s class | Car | Build | hp per tonne | Drive | Pace (%) | 0–100 (s) | 60–120 (s) | 40 m corner (km/h) |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  const pointsAt = (by: 'times' | 'keys', percent: number) => {
+    const [c = 0, w = 0] = fit(all.map(points), all.map((b) => pace(b, ALL, by)));
+    return Math.exp((percent - c) / w).toFixed(0);
+  };
+  console.log('\n| Class | Its pace in the game (%) | Points at that pace, test driver | Throttle key | Limit |\n| --- | --- | --- | --- | --- |');
+  for (const k of [2, 3, 4] as const) console.log(`| ${k} | ${(Math.log(TIER_PACE[k]) * 100).toFixed(1)} | ${(['times', 'keys'] as const).map((by) => pointsAt(by, Math.log(TIER_PACE[k]) * 100)).join(' | ')} | ${CLASS_LIMITS[k]} |`);
+  console.log('\n| Points | Class | Model\'s class | Car | Build | hp per tonne | Drive | Pace (%) | Pace, throttle key (%) | 0–100 (s) | 60–120 (s) | 40 m corner (km/h) |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const b of [...all].sort((x, y) => x.points - y.points || pace(y) - pace(x))) {
     const tier = Math.max(b.base, ...([2, 3, 4] as Tier[]).filter((k) => b.points >= CLASS_LIMITS[k as 2 | 3 | 4]));
     const p = b.params;
-    console.log(`| ${b.points} | ${tier} | ${b.base} | ${b.car} | ${b.build}${b.madeUp ? ' *' : ''} | ${powerToWeight(p).toFixed(0)} | ${p.centerDiff ? '4WD' : p.frontShare ? 'front' : 'rear'} | ${pace(b).toFixed(1)} | ${b.m.to100 ?? '–'} | ${b.m.from60to120 ?? '–'} | ${b.m.cornerKmh} |`);
+    console.log(`| ${b.points} | ${tier} | ${b.base} | ${b.car} | ${b.build}${b.madeUp ? ' *' : ''} | ${powerToWeight(p).toFixed(0)} | ${p.centerDiff ? '4WD' : p.frontShare ? 'front' : 'rear'} | ${pace(b).toFixed(1)} | ${pace(b, ALL, 'keys').toFixed(1)} | ${b.m.to100 ?? '–'} | ${b.m.from60to120 ?? '–'} | ${b.m.cornerKmh} |`);
   }
 }
 

@@ -89,7 +89,8 @@ console.log(
 
 console.log('\n### Builds\n');
 const builds = testBuilds().filter((b) => !b.madeUp && (b.levels || b.build === 'as sold')).map((b) => ({ ...b, levels: b.levels ?? {}, t: times[`${b.car} | ${b.build}`]?.times ?? {} }));
-const STAGES = Object.keys(times['Kvarn 240 GL | all parts']!.times);
+/** Those of docs/garage/04a.md; the file has more, that only check the class. */
+const STAGES = ['Vikmanstorp', 'Nya Larsbo', 'Näs', 'Vinsätter', 'Klickesta', 'Rickleån', 'Hemlinge', 'Valsfäboda'];
 /** Per cent quicker (negative) than the car as sold, on average over the stages; NaN if it left the road on one. */
 const pace = (b: (typeof builds)[number]) => {
   const ref = builds.find((x) => x.car === b.car && x.build === 'as sold')!;

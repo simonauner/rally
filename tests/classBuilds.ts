@@ -44,6 +44,11 @@ const BEFORE = JSON.parse(readFileSync(new URL('../tools/garageBaseline.json', i
 const oldParts = (car: string, keep: (group: string, id: string) => boolean = () => true) => partsOf(car, (g, id) => id in BEFORE[car]!.partPrices && keep(g, id));
 const full = (car: string) => applyUpgrades(factory(car), oldParts(car));
 
+/** The 240 GL's real way up: the parts it had before the garage was rebuilt, and what then makes it an extreme build. */
+export const CLUB = ['airfilter', 'exhaust', 'racecat', 'headers1', 'cams', 'pistons', 'gearbox', 'welded', 'bigdiscs', 'dampers', 'springs', 'arb', 'rallytyres', 'flywheel1', 'bigblock', 'quickrack', 'stripped', 'lightpanels'];
+export const EXTREME = ['turbokit2', 'balanced', 'raceexhaust', 'seat-pro'];
+const fittedWith = (car: string, ids: string[]): Levels => Object.fromEntries(Object.values(carWith(car, ids).fitted).map((id) => [id, FASTEST[id] ?? 1]));
+
 /** The builds docs/garage/07.md compares: the cheapest part that makes the car faster, every part there is, and ways to set or vary that. */
 function deepBuilds(car: string): Record<string, Levels> {
   const all = partsOf(car);
@@ -72,6 +77,8 @@ function deepBuilds(car: string): Record<string, Levels> {
       'all parts, naturally aspirated': partsOf(car, (_, id) => !/^(turbokit2?|final1)$/.test(id)),
       'turbo kit alone': { turbokit: 1 },
       'extreme kit, balanced': { turbokit2: 1, balanced: 1 },
+      'club car': fittedWith(car, CLUB),
+      'club car, extreme': fittedWith(car, [...CLUB, ...EXTREME]),
     }),
   };
 }
