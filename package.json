@@ -22,7 +22,7 @@
     "test:windows": "tsx tests/windows.test.ts",
     "test:custom": "tsx tests/custom.test.ts",
     "test:party": "tsx tests/party.test.ts",
-    "test:hints": "tsx tests/loadingTips.test.ts && tsx tests/drivingHelp.test.ts",
+    "test:hints": "tsx tests/loadingTips.test.ts && tsx tests/slowLoading.test.ts && tsx tests/drivingHelp.test.ts",
     "test:sync": "tsx tests/syncServer.test.ts"
   },
   "dependencies": {

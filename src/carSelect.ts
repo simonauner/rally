@@ -15,6 +15,7 @@ import { applyWeather } from './render/weather';
 import { dealerRoom, garageRoom, jackStands, type Room } from './render/workshop';
 import type { Light } from './physics/stage';
 import { lite, SHADOW_SIZE } from './quality';
+import { slowLoading } from './slowLoading';
 
 /** The light picked where no stage decides, kept for the rest of the session. */
 let garageLight: Light = 'day';
@@ -214,8 +215,6 @@ const PICKER_NEAR = 1.05;
 const PICKER_PITCH = 0.12;
 /** The height in a room that the camera takes as the car's middle (m), about where the cars' own is (0.46–0.58). */
 const ROOM_CENTER_Y = 0.5;
-/** How long a car may take before the page says that it is loading (ms). */
-const LOADING_NOTICE = 300;
 /** How long the camera takes from one page's view of the car to the next one's (s). */
 const GLIDE = 0.7;
 const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(-1.0, 0.9, 0.4), fov: 36 };
@@ -454,20 +453,23 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   const status = document.createElement('div');
   status.id = 'car-status';
   status.role = 'status';
-  let noticing = 0;
-  const setState = (next: CarState) => {
-    clearTimeout(noticing);
+  const drawStatus = (loading: boolean) => {
     status.textContent = '';
-    if (next === 'loading') noticing = window.setTimeout(() => (!car || away) && (status.textContent = t('Laddar bil…', 'Loading car…')), LOADING_NOTICE);
-    if (next === 'failed') {
+    // The light round its edge starts anywhere in its round.
+    if (loading) status.innerHTML = `<svg aria-hidden="true"><rect width="100%" height="100%" pathLength="100" style="animation-delay: ${-1.6 * Math.random()}s"/></svg>${t('Laddar bil…', 'Loading car…')}`;
+    else if (state === 'failed') {
       const again = document.createElement('button');
       again.textContent = t('Försök igen', 'Try again');
       again.onclick = () => retry();
       status.append(t('Bilen kunde inte laddas.', 'The car could not be loaded.'), again);
     }
-    if (next === state) return;
+  };
+  const slow = slowLoading(drawStatus);
+  const setState = (next: CarState) => {
+    const same = next === state;
     state = next;
-    changed();
+    if (!slow(next === 'loading' && (!car || away))) drawStatus(false);
+    if (!same) changed();
   };
   /**
    * Undamaged cars already built, by what they are built from, most recently shown last: building and compiling a car
@@ -835,7 +837,6 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     retry: () => retry(),
     close() {
       clearTimeout(browsing);
-      clearTimeout(noticing);
       status.remove();
       wanted = null;
       roomMirror.on.value = 0;
@@ -1068,7 +1069,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       items: [
         ...(others().length ? [{ label: t('Jämför', 'Compare'), value: 'compare' as const }] : []),
         ...(dealer ? [{ label: specifications, value: 'specs' as const }] : []),
-        { label: actionLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => locked(cars[current]!) || waiting() || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
+        { label: actionLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => (locked(cars[current]!) ? pickLabel(cars[current]!) : waiting()) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
         backItem('back'),
       ],
       initial: focusSpecs ? 'specs' : 'pick',
@@ -1114,7 +1115,6 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       pinned = undefined;
       continue;
     }
-    if (pick === 'pick' && locked(cars[current]!)) continue;
     if (pick === 'back' || !opts.action) break;
     // The car you browsed to, not the one shown when the menu opened.
     const m = cars[current]!;

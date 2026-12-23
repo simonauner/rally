@@ -265,6 +265,7 @@ Dessa uppgifter är självständiga och kan plockas efter huvudkön. Avgränsa d
 - **D2-16 · Tekniska kurvor, M.** Prototypa effekt och vridmoment från verkliga motorparametrar för en bil. Ange enheter, maxvärden och varvtal. Jämför mot befintlig tabell och bedöm om kurvan tillför mer än radardiagrammet innan något ersätts.
 - **D2-18 · Dynamisk smuts, L.** Inventera befintliga effekter. Prova ett fordon på grus och lera. Jämför ren bil, halv etapp och mål. Respektera lack, dekaler, väder och omstart. Mät kostnaden innan fler modeller får effekten.
 - **D2-21 · Resultatvy, M.** Utgå från KAR-11. Visa tid, differens mot relevant referens, eventuell belöning och nästa handling i tydlig ordning. Verifiera personbästa, första tid utan jämförelse, förlust och avbrutet lopp. Inga ändrade resultatregler.
+- **Topplistans laddningsruta, S.** ”Hämtar topplistan…” i `src/boardMenu.ts` kan blinka till när svaret kommer snabbt. Använd `slowLoading` (`src/slowLoading.ts`) som i bilhandlaren.
 
 ## Gemensam verifiering och överlämning
 
@@ -280,7 +281,7 @@ Dessa uppgifter är självständiga och kan plockas efter huvudkön. Avgränsa d
 Markera först efter godkänd granskning. Lägg ansvarig, status och commit på respektive rad. Föreslagna statusar är ledig, pågår, för granskning, blockerad och klar.
 
 - [x] HUD-11 · Förstora den runda mätaren på desktop — klar (Claude, 29a0460)
-- [ ] BIL-11 · Synkronisera namn, pris, köp och 3D-modell — för granskning (Claude, bas 596873e)
+- [x] BIL-11 · Synkronisera namn, pris, köp och 3D-modell — klar (Claude, 5d8a299 och justeringar efter granskning)
 - [ ] BIL-12 · Gör det tydligt när pengarna inte räcker — för granskning (Claude, bas 596873e)
 - [ ] BIL-13 · Ge egenskapsstaplarna en referens — ledig
 - [ ] MEN-11 · Låt nyheterna ta mindre plats — ledig

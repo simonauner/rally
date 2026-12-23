@@ -182,6 +182,11 @@
       /* Where the car will stand (carSelect.ts), left of its card, while it loads or when it couldn't be. */
       #car-status { position: fixed; left: 30%; top: 50%; z-index: 2001; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 14px; padding: 10px 16px; font-size: var(--fs-m); font-weight: 700; color: var(--text); background: var(--card); }
       #car-status button { padding: 6px 14px; font: inherit; color: var(--on-pick); border: none; background: var(--pick); transform: var(--skew); cursor: pointer; }
+      /* While it loads a light runs round the edge: quick past the right top and left bottom corners, slow past the other two. It starts anywhere in its round (carSelect.ts). Outside the box's own edge by half its width. */
+      #car-status svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+      #car-status rect { fill: none; stroke: var(--caution); stroke-width: 3px; stroke-dasharray: 22 78; animation: car-status-run 1.6s infinite; }
+      @keyframes car-status-run { 0% { stroke-dashoffset: 11; animation-timing-function: ease-in; } 34% { stroke-dashoffset: -31; animation-timing-function: cubic-bezier(0.2, 0.8, 0.5, 1); } 50% { stroke-dashoffset: -39; animation-timing-function: ease-in; } 84% { stroke-dashoffset: -81; animation-timing-function: cubic-bezier(0.2, 0.8, 0.5, 1); } 100% { stroke-dashoffset: -89; } }
+      @media (prefers-reduced-motion: reduce) { #car-status rect { stroke-dasharray: none; animation: none; } }
       #car-status:empty, body:not(:has(#menu.hero)) #car-status, body:has(#menu.pair) #car-status { display: none; }
       @media (max-width: 899px), (max-aspect-ratio: 4/3) { #car-status { left: 50%; top: 35%; } }
       #garage-lights button { padding: 8px 14px; color: var(--text); font: inherit; font-weight: 700; border: none; background: var(--card); transform: var(--skew); cursor: pointer; }
