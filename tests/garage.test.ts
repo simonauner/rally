@@ -1,5 +1,5 @@
 import { CAREER_KEY, isCareerState, isOldCareerState, MAX_BUILDS, MAX_CAREER_LENGTH, sanitize, type CareerState, type OldCareerState } from '../src/account/protocol';
-import { adjustUpgrade, applyUpgrades, buyPaint, buyUpgrade, CAR_PRICES, carWith, fitPart, fittedLevels, HANDBRAKE_NOTICE, isWorks, levelOf, migrateCareer, newCareer, offerPart, ownsPart, PAINTS, paintQuote, removePart, restoreStock, salePrice, tierOf, UPGRADES, upgradesFor, type Upgrade } from '../src/career/career';
+import { adjustUpgrade, applyUpgrades, buyPaint, buyUpgrade, CAR_PRICES, carWith, fitPart, fittedLevels, HANDBRAKE_NOTICE, isWorks, levelOf, migrateCareer, newCareer, offerPart, ownsPart, PAINTS, paintQuote, removePart, restoreStock, salePrice, sponsorsOf, tierOf, UPGRADES, upgradesFor, type Upgrade } from '../src/career/career';
 import { isProgress } from '../src/career/championship';
 import { buyCosmetic, cosmeticQuote, fitBuild, freezeRace, isRaceSpec, removeBuild, restoreLook, saveBuild, setLook } from '../src/career/garage';
 import { CARS } from '../src/physics/params';
@@ -84,6 +84,10 @@ const built = (c: CareerState, car: string) => applyUpgrades(factory(car), fitte
   // Two old cars that are now one.
   const one = migrateCareer({ money: 0, garage: { 'Strand 2.0 GT': { upgrades: { platelsd: 2 } }, 'Henry 1800 RS': { upgrades: { intake: 1 } } } }).garage['Bayern 3 Sport']!;
   check('migration: two cars become one with the parts of both', one.owned.join() === 'intake,platelsd' && one.settings!.platelsd === 1, one.owned.join());
+  const B = 'Bayern 3 Sport';
+  const two = migrateCareer({ money: 100, garage: { 'Henry 1800 RS': { metres: 90_000, upgrades: { intake: 1, ecu: 3 } }, 'Strand 2.0 GT': { metres: 5000, upgrades: { intake: 1, ecu: 1, exhaust2: 1 } } } });
+  check('migration: two cars become one with the distance of both, and a part bought twice is paid back once', two.garage[B]!.metres === 95_000 && two.money === 100 + 4000 + 6000 && salePrice(two, B) === 156_000 + 3750 && migrateCareer(two) === two && isCareerState(two), `${two.garage[B]!.metres} m, ${two.money} kr`);
+  check('migration: a setting is not a number of purchases', salePrice(migrateCareer({ money: 0, garage: { [GL]: { upgrades: { dampers: 3 } } } }), GL) === 19_500 + 625, 'dampers on their third setting count once');
 }
 
 // 3. Buying, fitting and taking off.
@@ -126,6 +130,62 @@ const built = (c: CareerState, car: string) => applyUpgrades(factory(car), fitte
   check('chain: a step the car can\'t have', offerPart(deal, GL, 'test-4') === null && buyUpgrade(deal, GL, 'test-4') === 'unknown', 'refused');
   UPGRADES.splice(-chain.length);
   check('a part this game doesn\'t know is kept and left out', all.garage[GL]!.owned.includes('test-3') && !('test-3' in fittedLevels(all, GL)) && migrateCareer(all) === all, 'from a newer game');
+}
+
+// 3b. Every road car: the order of purchase and what was on before don't matter, and nothing bought is lost.
+{
+  const random = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const wrong: string[] = [];
+  const cars = Object.keys(CAR_PRICES).filter((car) => !isWorks(car));
+  for (const car of cars) {
+    const stock = factory(car);
+    const parts = upgradesFor(car);
+    const start: CareerState = { ...newCareer(), money: 1e6, garage: { [car]: { metres: 500, ...carWith(car, []) } } };
+    const buyAll = (us: Upgrade[]) => us.reduce((c, u) => ok(buyUpgrade(c, car, u.id)), start);
+    /** The highest step in every place. */
+    const top = carWith(car, parts.map((u) => u.id));
+    const next = random(7);
+    const orders = [parts, [...parts].reverse(), ...[1, 2, 3].map(() => parts.map((u) => ({ u, at: next() })).sort((a, b) => a.at - b.at).map((x) => x.u))];
+    const expected = built({ ...start, garage: { [car]: top } }, car);
+    for (const order of orders) {
+      const bought = buyAll(order);
+      const c = Object.values(top.fitted).reduce((x, id) => (levelOf(x, car, id) ? x : ok(fitPart(x, car, id))), bought);
+      if (!same(built(c, car), expected) || !same([...c.garage[car]!.owned].sort(), [...top.owned].sort()) || c.money !== buyAll(parts).money || salePrice(c, car) !== salePrice(buyAll(parts), car)) wrong.push(`${car}: order`);
+    }
+    // In every place: each part and the original, back and forth.
+    const all = buyAll(parts);
+    for (const slot of new Set(parts.map((u) => u.slot))) {
+      const choices = parts.filter((u) => u.slot === slot);
+      let c = ok(restoreStock(all, car));
+      for (let i = 0; i < 20; i++) {
+        const u = choices[Math.floor(i / 2) % choices.length]!;
+        c = ok(i % 2 ? removePart(c, car, u.id) : fitPart(c, car, u.id));
+        if (!same(built(c, car), i % 2 ? stock : applyUpgrades(stock, { [u.id]: 1 }))) wrong.push(`${car}: ${u.id}`);
+      }
+      if (!same(c.garage[car]!.owned, all.garage[car]!.owned) || c.money !== all.money || c.garage[car]!.metres !== 500) wrong.push(`${car}: ${slot} lost something`);
+    }
+    // One list for the preview, the physics (and the sound and model, which read `fitted`) and the decals.
+    for (const u of parts) {
+      const offer = offerPart(start, car, u.id)!;
+      const c = ok(buyUpgrade(start, car, u.id));
+      if (!same(offer.levels, fittedLevels(c, car)) || built(c, car).fitted!.join() !== u.id || sponsorsOf(offer.levels)[0] !== u.sponsor) wrong.push(`${car}: preview of ${u.id}`);
+    }
+    if (built(all, car).fitted!.length !== sponsorsOf(fittedLevels(all, car)).length || !same(stock, factory(car))) wrong.push(`${car}: decals or factory parameters`);
+  }
+  check('every road car: any order, twenty changes in every place, one list', !wrong.length, wrong.slice(0, 5).join(', ') || `${cars.length} cars`);
+
+  const welds = cars.filter((car) => upgradesFor(car).some((u) => u.id === 'welded'));
+  check('welded diff: only with rear-wheel drive', welds.length > 0 && welds.every((car) => factory(car).frontShare === 0) && offerPart({ ...newCareer(), garage: { 'Ljung 1600 S': carWith('Ljung 1600 S', []) } }, 'Ljung 1600 S', 'welded') === null, welds.join(', '));
+  const hydraulic = cars.map((car) => {
+    const c: CareerState = { ...newCareer(), money: 1e6, garage: { [car]: carWith(car, []) }, sponsors: { deals: [{ name: 'STOPPA', since: 0 }] } };
+    const id = upgradesFor(car).find((u) => u.slot === 'handbrake' && u.step === 2)!.id;
+    const offer = offerPart(c, car, id)!;
+    const after = ok(buyUpgrade(c, car, id));
+    return offer.buy.length === 1 && offer.price < offer.list && c.money - after.money === offer.price && Math.abs(built(after, car).brake.handbrake / factory(car).brake.handbrake - 1.4) < 1e-9;
+  });
+  check('hydraulic handbrake: bought directly in every road car, at the price shown', hydraulic.every(Boolean), `${hydraulic.length} cars, with a sponsor's discount`);
+  const force = (levels: Record<string, number>) => applyUpgrades(factory(GL), levels).brake.handbrake / factory(GL).brake.handbrake;
+  check('one part per place also in the physics', Math.abs(force({ handbrake1: 1, hydrohandbrake1: 1 }) - 1.4) < 1e-9 && Math.abs(force({ handbrake1: 1 }) - 1.2) < 1e-9 && applyUpgrades(factory(GL), { welded: 1, lsd: 1 }).fitted!.join() === 'welded', '×1.40, never ×1.68');
 }
 
 // 4. Look, saved builds and the frozen spec.

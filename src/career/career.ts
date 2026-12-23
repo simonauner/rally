@@ -1253,13 +1253,18 @@ const fitsCar = (u: Upgrade, car: string) => {
   return !p || fits(u, p);
 };
 
+/** One part per place, in the catalogue's order: of several for one, the highest step. */
+function onePerPlace(parts: Upgrade[]): Upgrade[] {
+  const at = new Map<string, Upgrade>();
+  const step = (u?: Upgrade) => (u ? (u.step ?? 1) : 0);
+  for (const u of parts) if (step(u) > step(at.get(u.slot))) at.set(u.slot, u);
+  return parts.filter((u) => at.get(u.slot) === u);
+}
+
 /** A car with the parts `ids` bought and fitted; of several for one place, the highest step. */
 export function carWith(car: string, ids: string[]): OwnedCar {
   const parts = UPGRADES.filter((u) => ids.includes(u.id));
-  const fitted: Record<string, string> = {};
-  const step = (id?: string) => (id ? (partById(id)!.step ?? 1) : 0);
-  for (const u of parts) if (fitsCar(u, car) && step(u.id) > step(fitted[u.slot])) fitted[u.slot] = u.id;
-  return { owned: parts.map((u) => u.id), fitted };
+  return { owned: parts.map((u) => u.id), fitted: Object.fromEntries(onePerPlace(parts.filter((u) => fitsCar(u, car))).map((u) => [u.slot, u.id])) };
 }
 
 /** A car from format 4 (OldCareerState), and what is paid back for what is no longer sold. */
@@ -1278,10 +1283,14 @@ function fromOldCar(car: string, { upgrades, livery, ...rest }: OldCareerState['
   };
 }
 
-/** Two cars that have become one: what was bought for either is kept, and otherwise the later one counts. */
-function merged(car: string, a: OwnedCar, b: OwnedCar): OwnedCar {
+/** Two cars that have become one, and what is paid back for parts bought for both: what was bought for either and the distance of both are kept, and otherwise the later one counts. */
+function merged(car: string, a: OwnedCar, b: OwnedCar): { owned: OwnedCar; refund: number } {
   const cosmetics = [...new Set([...(a.cosmetics ?? []), ...(b.cosmetics ?? [])])];
-  return { ...b, ...carWith(car, [...a.owned, ...b.owned]), settings: { ...a.settings, ...b.settings }, ...(cosmetics.length && { cosmetics }) };
+  const metres = (a.metres ?? 0) + (b.metres ?? 0);
+  return {
+    owned: { ...b, ...(metres && { metres }), ...carWith(car, [...a.owned, ...b.owned]), settings: { ...a.settings, ...b.settings }, ...(cosmetics.length && { cosmetics }) },
+    refund: a.owned.reduce((sum, id) => sum + (b.owned.includes(id) ? (partById(id)?.price ?? 0) : 0), 0),
+  };
 }
 
 /** The car without the part, also in its saved builds. */
@@ -1299,9 +1308,9 @@ export const HANDBRAKE_NOTICE = 'handbrake';
 
 /**
  * Brings a career to the current format and catalogue: takes over one from format 4, moves renamed cars to their new
- * names, and pays back old levelled upgrades, parts that no longer fit the car, the liveries that were once sold and
- * paint on a works car. Pure, and a career it has been through comes back as it is, so it can run on every load and
- * nothing is paid back twice.
+ * names, and pays back old levelled upgrades, parts that no longer fit the car or were bought for two cars now one,
+ * the liveries that were once sold and paint on a works car. Pure, and a career it has been through comes back as it
+ * is, so it can run on every load and nothing is paid back twice.
  */
 export function migrateCareer(career: CareerState | OldCareerState): CareerState {
   const old = !('version' in career);
@@ -1329,7 +1338,12 @@ export function migrateCareer(career: CareerState | OldCareerState): CareerState
       if (sold) refund += paintPrice(car, sold);
       owned = rest;
     }
-    garage[car] = garage[car] ? merged(car, garage[car], owned) : owned;
+    if (garage[car]) {
+      const both = merged(car, garage[car], owned);
+      owned = both.owned;
+      refund += both.refund;
+    }
+    garage[car] = owned;
   }
   const renamedStats = Object.keys(career.cars ?? {}).some((car) => car in RENAMED_CARS);
   if (!old && !refund && !renamed && !renamedStats) return career;
@@ -1390,11 +1404,14 @@ export const upgradesFor = (car: string) => {
 /** The decals for the car's fitted parts, in part order. */
 export const sponsorsOf = (upgrades: Levels) => UPGRADES.filter((u) => upgrades[u.id]).map((u) => u.sponsor);
 
-/** The car's parameters with the career's upgrades. */
+/**
+ * The car's parameters with the career's upgrades, worked out from the factory's `params`, which are left as they are.
+ * One part per place, in the catalogue's order, so neither the order of purchase nor what was on before matters.
+ */
 export function applyUpgrades(params: CarParams, upgrades: Levels): CarParams {
   const p = { ...params };
   const fitted = isWorks(params.name) ? { ...BUILT_IN, ...upgrades } : upgrades;
-  const on = UPGRADES.filter((u) => fitted[u.id] && fits(u, params));
+  const on = onePerPlace(UPGRADES.filter((u) => fitted[u.id] && fits(u, params)));
   for (const u of on) u.apply(p, settingOf(u, fitted[u.id]!));
   if (on.length) p.fitted = on.map((u) => u.id);
   return p;
