@@ -309,7 +309,6 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 
 Idéer och små fel som dök upp under arbetet. De väntar tills de prioriteras tillsammans.
 
-- Tangenttipsen i menyerna, som ”Enter välj”, visar tangenter även med handkontroll.
 - Handkontrollens knappar har Xbox-namn även på en PlayStation-kontroll.
 - Pilen bredvid ett långt bilnamn ligger nära kortet vid 720p.
 - Om ett fält är äng eller har balar beror på körriktningen. Att rätta det flyttar balar som bilen kan krocka med.

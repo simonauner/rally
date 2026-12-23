@@ -1,4 +1,4 @@
-import { padButtonsFor } from './gamepad';
+import { deviceInUse, onDeviceChanged, padButtonsFor } from './gamepad';
 import { SHOWN_ACTIONS, kbdHtml, keysFor, onKeysChanged, type Action } from './keybinds';
 
 /** Remembers across races whether the key help is hidden. */
@@ -29,7 +29,6 @@ export class DrivingHelp {
   private mode: Mode = this.hasDriven() ? 'hint' : 'basic';
   /** Seconds of driving left before the basics fold away, counted once the player has used throttle and steering, or the hint fades. */
   private remaining = this.mode === 'basic' ? 2 : HINT_S;
-  private device: 'keys' | 'pad' = 'keys';
 
   constructor(private el: HTMLElement) {
     try {
@@ -40,6 +39,8 @@ export class DrivingHelp {
     }
     this.render();
     onKeysChanged(() => this.render());
+    // The buttons of what the driver uses.
+    onDeviceChanged(() => this.render());
   }
 
   private hasDriven() {
@@ -48,19 +49,12 @@ export class DrivingHelp {
 
   private render() {
     const mode = this.mode;
-    const caps = this.device === 'pad' ? padButtonsFor : keysFor;
+    const caps = deviceInUse() === 'pad' ? padButtonsFor : keysFor;
     this.el.innerHTML = SHOWN_ACTIONS
       .filter(({ id }) => caps(id).length && (mode === 'full' || (mode === 'basic' && BASICS.has(id)) || (mode === 'hint' && id === 'help')))
       .map(({ id, label }) => `<span class="bind">${caps(id).map((k) => kbdHtml([k])).join('')} ${label}</span>`)
       .join('');
     this.el.classList.toggle('faded', mode === 'hint' && this.remaining <= 0);
-  }
-
-  /** Shows the buttons of what the driver uses: the keyboard's or the gamepad's. */
-  follow(device: 'keys' | 'pad') {
-    if (device === this.device) return;
-    this.device = device;
-    this.render();
   }
 
   /** Only called in active driving time, after the countdown. */

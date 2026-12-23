@@ -1,6 +1,7 @@
 /**
  * Gamepad buttons as key presses, so the menus and the one-shot actions work with a controller without each
- * listening to it. Steering, throttle, brake and handbrake are read as analogue values in input.ts instead.
+ * listening to it. Steering, throttle, brake and handbrake are read as analogue values in input.ts instead. Also
+ * tells which of the keyboard and the gamepad is in use, for the help on screen.
  */
 
 import { keysFor, type Action } from './keybinds';
@@ -33,6 +34,57 @@ export const padButtonsFor = (a: Action): string[] => [
     .map(([i]) => NAMES[Number(i)]!),
 ];
 
+/** The gamepad's buttons for the menus' keys, as BUTTONS presses them, and the showroom's stick and triggers (carSelect.ts). */
+const MENU_NAMES: Record<string, string> = { Enter: 'A', Escape: 'B', ArrowUp: 'D↑', ArrowDown: 'D↓', ArrowLeft: 'D←', ArrowRight: 'D→', KeyC: 'X', KeyQ: 'R ←', KeyE: 'R →', KeyR: 'RT', KeyF: 'LT' };
+/** What to show for keys in a menu: themselves, or the buttons that do the same when the gamepad is in use. */
+export const menuKeys = (codes: string[]) => (device === 'pad' ? codes.map((c) => MENU_NAMES[c] ?? c) : codes);
+
+export type Device = 'keys' | 'pad';
+/** How far a stick or trigger goes before it counts as used on purpose rather than resting or drifting. */
+export const MEANT = 0.5;
+/** Remembers the device over the reload between the menus and a stage: a page doesn't see a gamepad until it is touched. */
+const DEVICE_KEY = 'rally.device';
+let device: Device = 'keys';
+try {
+  if (sessionStorage.getItem(DEVICE_KEY) === 'pad') device = 'pad';
+} catch {
+  // Without storage it starts at the keyboard.
+}
+let busy = false;
+const listeners = new Set<() => void>();
+
+/** What the player last took up: a key pressed, or a control on the gamepad moved from rest. */
+export const deviceInUse = () => device;
+/** Calls `f` when the player changes device; returns what stops it. */
+export function onDeviceChanged(f: () => void) {
+  listeners.add(f);
+  return () => void listeners.delete(f);
+}
+
+function take(d: Device) {
+  if (d === device) return;
+  device = d;
+  try {
+    sessionStorage.setItem(DEVICE_KEY, d);
+  } catch {
+    // Only until the page is loaded again.
+  }
+  listeners.forEach((f) => f());
+}
+
+/** The gamepad is taken up when a control leaves its rest, not while it is held. Only a standard one: the others' buttons have unknown names. */
+export function watchPad(pad: Gamepad | null | undefined) {
+  const now = pad?.mapping === 'standard' && (pad.buttons.some((b) => b.value > MEANT) || pad.axes.some((v) => Math.abs(v) > MEANT));
+  if (now && !busy) take('pad');
+  busy = now;
+}
+
+if (typeof addEventListener === 'function') {
+  // Before any menu takes the key. The gamepad's own presses below are not trusted events, and shortcuts are not play.
+  addEventListener('keydown', (e) => e.isTrusted && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && take('keys'), true);
+  addEventListener('gamepaddisconnected', () => take('keys'));
+}
+
 /** A kick in the connected gamepad, `strength` 0–1: a hit to the car. Nothing where the browser or the pad can't. */
 export function rumble(strength: number) {
   const pad = navigator.getGamepads?.().find((g) => g && g.connected);
@@ -50,6 +102,7 @@ function send(type: 'keydown' | 'keyup', code: string) {
 
 function poll() {
   const pad = navigator.getGamepads?.().find((g) => g && g.connected);
+  watchPad(pad);
   for (const [i, target] of Object.entries(BUTTONS)) {
     const b = Number(i);
     const down = pad?.buttons[b]?.pressed ?? false;

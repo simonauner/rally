@@ -11,7 +11,7 @@ import { settings, showSettings, showWelcome } from './settings';
 import { allNewsHtml, newsCard } from './news';
 import { Controls } from './input';
 import { loadingTips } from './loadingTips';
-import { rumble } from './gamepad';
+import { deviceInUse, rumble } from './gamepad';
 import { portrait, requestTilt, touchCapable, TouchControls, type SteerMode } from './touch';
 import { applause, backItem, showLoading, showMenu, type MenuOptions, type ShowMenu } from './menu';
 import { perfPanel } from './perf';
@@ -527,7 +527,7 @@ async function main() {
     // When storage is unavailable, rely on the current record and history.
   }
   const device = touchCapable() && settings.touch !== false ? 'touch'
-    : navigator.getGamepads?.().some((pad) => pad?.connected && pad.mapping === 'standard') ? 'pad' : 'keyboard';
+    : deviceInUse() === 'pad' ? 'pad' : 'keyboard';
   const tips = loadingTips(device, firstDrive, !!best?.ghost && !party && rivalChoice === 'own');
   const tip = tips[Math.floor(Math.random() * tips.length)]!;
   const loading = choice === 'test'
@@ -1287,7 +1287,6 @@ async function main() {
     }
     // After the finish the autopilot steers; the finish screen takes over the keys when shown.
     const finished = timer.state === 'finished';
-    hud.drivingHelp.follow(controls.device);
     // Before the actions below take their presses; not behind a party's menu or the finish screen.
     if (!paused && !finishShown && intro === 1 && goAt !== null && now >= goAt) hud.drivingHelp.update(controls.usedActions(), frameDt);
     if (controls.wasAction('menu') && !finishShown) void pause();

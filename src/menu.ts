@@ -4,6 +4,7 @@ import cheerUrl from './assets/cheer.mp3';
 import coinsUrl from './assets/coins.mp3';
 import { t } from './i18n';
 import { settings } from './settings';
+import { menuKeys, onDeviceChanged } from './gamepad';
 import { kbdHtml } from './keybinds';
 import { mapWeather } from './mapWeather';
 
@@ -461,22 +462,24 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     const tabRow = opts.hero && !opts.stepper && itemsEl && getComputedStyle(itemsEl).flexDirection === 'row';
     const browse = buttons.length + ownStops().length < 2 ? null : shelves || leftChoice() >= 0 ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : tabRow ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
     const onlyBack = !browse && opts.cancel !== undefined && opts.items[0]?.value === opts.cancel;
+    const caps = (codes: string[]) => kbdHtml(menuKeys(codes));
     hint.innerHTML = [
-      browse && `${kbdHtml(browse)} ${t('bläddra', 'browse')}`,
-      !browse && scroller() && `${kbdHtml(['ArrowUp', 'ArrowDown'])} ${t('rulla', 'scroll')}`,
-      opts.stepper && `${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${opts.stepper.label}`,
-      opts.tabs && `${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('byt flik', 'change tab')}`,
-      !onlyBack && `${kbdHtml(inward ? ['ArrowRight', 'Enter'] : ['Enter'])} ${t('välj', 'select')}`,
-      !opts.stepper && opts.items.some((it) => it.step) && `${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}`,
-      opts.cancel !== undefined && `${kbdHtml(inward ? ['ArrowLeft', 'Escape'] : ['Escape'])} ${t('tillbaka', 'back')}`,
-      opts.compare && `${kbdHtml(['KeyC'])} ${opts.compare.label()}`,
+      browse && `${caps(browse)} ${t('bläddra', 'browse')}`,
+      !browse && scroller() && `${caps(['ArrowUp', 'ArrowDown'])} ${t('rulla', 'scroll')}`,
+      opts.stepper && `${caps(['ArrowLeft', 'ArrowRight'])} ${opts.stepper.label}`,
+      opts.tabs && `${caps(['ArrowLeft', 'ArrowRight'])} ${t('byt flik', 'change tab')}`,
+      !onlyBack && `${caps(inward ? ['ArrowRight', 'Enter'] : ['Enter'])} ${t('välj', 'select')}`,
+      !opts.stepper && opts.items.some((it) => it.step) && `${caps(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}`,
+      opts.cancel !== undefined && `${caps(inward ? ['ArrowLeft', 'Escape'] : ['Escape'])} ${t('tillbaka', 'back')}`,
+      opts.compare && `${caps(['KeyC'])} ${opts.compare.label()}`,
       // The showroom's own keys (carSelect.ts).
-      opts.orbit && `${kbdHtml(['KeyQ', 'KeyE'])} ${t('vrid', 'turn')} · ${kbdHtml(['KeyR', 'KeyF'])} ${t('zooma', 'zoom')}`,
+      opts.orbit && `${caps(['KeyQ', 'KeyE'])} ${t('vrid', 'turn')} · ${caps(['KeyR', 'KeyF'])} ${t('zooma', 'zoom')}`,
     ].filter(Boolean).join(' · ');
     // The hint has taken its room from the card.
     fit();
   };
   queueMicrotask(drawHint);
+  const stopHint = onDeviceChanged(drawHint);
   let sel = 0;
   /** False for a choice in the panel at the left edge that is hidden, by itself, a narrow window or the panel on its way out. */
   const reachable = (i: number) => !opts.items[i]!.left || (buttons[i]!.getClientRects().length > 0 && !buttons[i]!.closest('[inert]'));
@@ -637,6 +640,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       if (opts.scroll && itemsEl) opts.scroll.top = itemsEl.scrollTop;
       removeEventListener('keydown', onKey, true);
       removeEventListener('resize', fit);
+      stopHint();
       const close = () => {
         const panels = el.querySelector<HTMLElement>('.panels:not(.out-fwd, .out-back)');
         if (panels) {
