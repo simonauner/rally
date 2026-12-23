@@ -7,7 +7,8 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   getItem: (key: string) => data.get(key) ?? null,
   setItem: (key: string, value: string) => data.set(key, value),
 }});
-const el = { innerHTML: '' } as HTMLElement;
+let faded = false;
+const el = { innerHTML: '', classList: { toggle: (_: string, on: boolean) => (faded = on) } } as unknown as HTMLElement;
 const count = () => (el.innerHTML.match(/class="bind"/g) ?? []).length;
 const help = new DrivingHelp(el);
 assert.equal(count(), 5);
@@ -17,13 +18,23 @@ help.update(['left'], 1);
 assert.equal(count(), 5);
 help.update([], 1);
 assert.equal(count(), 1);
+help.update([], 9);
+assert.equal(faded, false);
+help.update([], 1.1);
+assert.equal(faded, true, 'the hint fades after ten seconds of driving');
 const second = new DrivingHelp(el);
 assert.equal(count(), 1);
+assert.equal(faded, false, 'the hint is back on the next stage');
+second.update([], 11);
+assert.equal(faded, true);
 setKeys('help', ['KeyJ']);
 assert.match(el.innerHTML, />J</);
 second.toggle();
 second.update(['throttle', 'right'], 10);
 assert.ok(count() > 5);
+assert.equal(faded, false);
+second.update([], 60);
+assert.equal(faded, false, 'the list the player opened stays');
 second.toggle();
 assert.equal(count(), 0);
 const hidden = new DrivingHelp(el);

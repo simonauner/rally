@@ -300,8 +300,8 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [ ] KAR-13 · Visa nästa långsiktiga mål — struken (Simon 2026-12-23: raden bredvid kassan gjorde karriärsidan rörig)
 - [x] D2-04 · Handkontrollshjälp, M. — klar (Claude, se commit med D2-04)
 - [x] D2-05 · Testbanans vägval, S. — klar (Claude, se commit med D2-05)
-- [ ] D2-11 · Hjälprutan, S. — ledig
-- [ ] D2-16 · Tekniska kurvor, M. — ledig
+- [x] D2-11 · Hjälprutan, S. — klar (Claude, se commit med D2-11)
+- [x] D2-16 · Tekniska kurvor, M. — struken av användaren 23 dec 2026, byggs inte
 - [ ] D2-18 · Dynamisk smuts, L. — ledig
 - [x] D2-21 · Resultatvy, M. — klar (Claude, se commit med D2-21)
 

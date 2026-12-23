@@ -66,7 +66,7 @@ trees stand by the road, fallen leaves lie in drifts along its edges and whirl u
 | M, E / Q | Manual gearbox |
 | F1 | Debug on/off: telemetry, damage, g-force and, in Fri körning and on the test track, the tuning panel (hidden at start) |
 | F3 | Force vectors on/off (red = tyre force, blue = wheel load, green = direction of travel) |
-| H | Show every key, or hide them (a first drive shows only the basic keys, which fold away two seconds after you have used both throttle and steering) |
+| H | Show every key, or hide them (a first drive shows only the basic keys, which fold away two seconds after you have used both throttle and steering; the hint about H then fades after ten seconds of driving) |
 
 These are the defaults. Every key but Esc and F1 (left out of the list, like the debug tools) can be rebound under Controls in the menus (`src/controlsMenu.ts`,
 `src/keybinds.ts`): Edit, click the field and press the keys (up to four), then Save. The bindings are saved in the

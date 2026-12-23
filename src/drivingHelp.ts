@@ -19,14 +19,16 @@ function loadUsed(): Set<Action> {
 
 /** The keys a first drive needs. */
 const BASICS = new Set<Action>(['throttle', 'brake', 'left', 'right', 'help']);
-/** basic: the first drive's keys; hint: only the key that opens the list; full: every key, until the player hides it; off: nothing. */
+/** How long the hint stays (s), in driving time. */
+const HINT_S = 10;
+/** basic: the first drive's keys; hint: only the key that opens the list, faded out after a while; full: every key, until the player hides it; off: nothing. */
 type Mode = 'basic' | 'hint' | 'full' | 'off';
 
 export class DrivingHelp {
   private used = loadUsed();
   private mode: Mode = this.hasDriven() ? 'hint' : 'basic';
-  /** Seconds of driving left before the basics fold away, counted once the player has used throttle and steering. */
-  private remaining = 2;
+  /** Seconds of driving left before the basics fold away, counted once the player has used throttle and steering, or the hint fades. */
+  private remaining = this.mode === 'basic' ? 2 : HINT_S;
   private device: 'keys' | 'pad' = 'keys';
 
   constructor(private el: HTMLElement) {
@@ -51,6 +53,7 @@ export class DrivingHelp {
       .filter(({ id }) => caps(id).length && (mode === 'full' || (mode === 'basic' && BASICS.has(id)) || (mode === 'hint' && id === 'help')))
       .map(({ id, label }) => `<span class="bind">${caps(id).map((k) => kbdHtml([k])).join('')} ${label}</span>`)
       .join('');
+    this.el.classList.toggle('faded', mode === 'hint' && this.remaining <= 0);
   }
 
   /** Shows the buttons of what the driver uses: the keyboard's or the gamepad's. */
@@ -71,12 +74,14 @@ export class DrivingHelp {
         // Keep the session history in memory.
       }
     }
-    if (this.mode !== 'basic' || !this.hasDriven()) return;
+    if (this.remaining <= 0 || !(this.mode === 'hint' || (this.mode === 'basic' && this.hasDriven()))) return;
     this.remaining -= dt;
-    if (this.remaining <= 0) {
+    if (this.remaining > 0) return;
+    if (this.mode === 'basic') {
       this.mode = 'hint';
-      this.render();
+      this.remaining = HINT_S;
     }
+    this.render();
   }
 
   /** Opens the full list, or hides it; the choice is remembered. */
