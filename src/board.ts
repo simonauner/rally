@@ -7,7 +7,7 @@
 
 import { syncAvailable, stageBoard, type BoardResult } from './account/sync';
 import type { BoardResponse, BoardRun } from './account/protocol';
-import { boardKey } from './career/board';
+import { boardKey, checkBoardRun } from './career/board';
 import type { Tier } from './career/career';
 import { loadCareer } from './career/store';
 import { stageByName, type StageDef } from './physics/stage';
@@ -105,6 +105,8 @@ export async function submitRun(stage: StageDef, tier: Tier, run: Omit<BoardRun,
   if (sent !== undefined && sent <= run.time) {
     const result = await stageBoard({ key });
     if ('board' in result) noteBoard(key, result.board);
+    // Already there, as after an answer that was lost.
+    if (record) setPending(key, null);
     return result;
   }
   // Marked as waiting before it is sent, so a run whose sending a reload cuts off (a championship's next stage) goes later.
@@ -113,8 +115,10 @@ export async function submitRun(stage: StageDef, tier: Tier, run: Omit<BoardRun,
   if (!name) return 'no-name';
   const result = await stageBoard({ key, run: { ...run, name } });
   if ('board' in result) noteBoard(key, result.board);
-  // The record taken or refused for good; otherwise it waits. Another run leaves a waiting record as it is.
-  if (record && (!('error' in result) || (result.error !== 'failed' && result.error !== 'too-often'))) setPending(key, null);
+  // Refused by a server older than this game, which knows neither its cars' parts nor its newest stages, a run that passes
+  // the check here waits too. A record taken or refused for good does not; another run leaves a waiting record as it is.
+  const waits = 'error' in result && (result.error === 'failed' || result.error === 'too-often' || checkBoardRun(stage, tier, { ...run, name }) === 'ok');
+  if (record && !waits) setPending(key, null);
   return result;
 }
 
@@ -122,21 +126,20 @@ let flushing: Promise<void> | null = null;
 
 /** Sends the records waiting for a name or the server, if they are still the stage's own records. Never rejects. */
 export function flushPending(): Promise<void> {
-  return (flushing ??= (async () => {
-    try {
-      if (!syncAvailable || !loadCareer().career.driver) return;
-      for (const [key, p] of Object.entries(read<Pending>(PENDING_KEY, {}))) {
-        const stage = stageByName(p.stage);
-        const r = stage && loadRecord(stage, p.tier);
-        // Beaten since by a run that does not count, e.g. in free drive, or from another stage version.
-        if (!stage || boardKey(stage, p.tier) !== key || !r?.ghost || !r.car || r.time !== p.time) {
-          setPending(key, null);
-          continue;
-        }
-        await submitRun(stage, p.tier, { time: r.time, splits: r.splits, car: r.car, ghost: r.ghost, ...(r.parts && { parts: r.parts }) }, true);
-      }
-    } finally {
-      flushing = null;
+  // Cleared from outside: with nothing waiting sendPending is done before it is assigned, and would never run again.
+  return (flushing ??= sendPending().finally(() => (flushing = null)));
+}
+
+async function sendPending() {
+  if (!syncAvailable || !loadCareer().career.driver) return;
+  for (const [key, p] of Object.entries(read<Pending>(PENDING_KEY, {}))) {
+    const stage = stageByName(p.stage);
+    const r = stage && loadRecord(stage, p.tier);
+    // Beaten since by a run that does not count, e.g. in free drive, or from another stage version.
+    if (!stage || boardKey(stage, p.tier) !== key || !r?.ghost || !r.car || r.time !== p.time) {
+      setPending(key, null);
+      continue;
     }
-  })());
+    await submitRun(stage, p.tier, { time: r.time, splits: r.splits, car: r.car, ghost: r.ghost, ...(r.parts && { parts: r.parts }) }, true);
+  }
 }

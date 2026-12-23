@@ -4,8 +4,8 @@ import { createServer } from 'vite';
 import { accountIdFor, batches, CAREER_KEY, careerOf, CAREER_VERSION, OLD_CAREER_KEY, type OldCareerState, isCareerState, isSecret, newSecret, recordKey, replaces, sanitize, type AccountData, type Stamped, type StageRecord, type SyncRequest } from '../src/account/protocol';
 import { recoveryKey, secretFromKey } from '../src/account/recoveryKey';
 import { fullBuild, SAVES } from './garageSaves';
-import { TIERS } from '../src/career/career';
-import { FULL_STAGES, STAGES, type StageDef } from '../src/physics/stage';
+import { stageTargets, TIERS } from '../src/career/career';
+import { FULL_STAGES, Stage, stageByName, STAGES, START_S, type StageDef } from '../src/physics/stage';
 import { loadGhosts, loadRecord, saveRecord } from '../src/records';
 import { visibleNews } from '../src/news';
 
@@ -399,6 +399,41 @@ function check(name: string, ok: boolean, detail: string) {
   await Promise.all([flushPending(), flushPending()]);
   await flushPending();
   check('a built record waits out a lost connection, and is sent once', !!failed && typeof failed === 'object' && 'error' in failed && runs.length === 1 && runs[0]!.key === recordKey(first!, 2) && JSON.stringify(runs[0]!.run?.parts) === JSON.stringify(parts), `${runs.length} sent, to ${runs[0]?.key}`);
+
+  // The queue outlives a server older than the game, and a flush with nothing to send. The run is one the check here passes.
+  {
+    const stage = stageByName('Grinsbol')!;
+    const road = new Stage(stage);
+    const time = stageTargets(stage.name, 1)![0] * 1.2;
+    const frames = Array.from({ length: Math.ceil(time * 20) }, (_, i) => {
+      const at = Math.min(road.xs.length - 1, Math.round(START_S + ((road.finish - START_S) * i) / 20 / time));
+      return [road.xs[at]!, 0, road.zs[at]!, 0, 0, 0, 1];
+    }).flat();
+    // The check above has sent a faster one to the same board.
+    localStorage.removeItem('rally.board.sent');
+    const lifted = { time, splits: [time / 2], car: 'Ljung 1600 S', ghost: { hz: 20, frames }, parts };
+    localStorage.setItem(`rally.best.${stage.name}:c2`, JSON.stringify({ ...lifted, version: stage.version }));
+    const waiting = () => Object.keys(JSON.parse(localStorage.getItem('rally.board.pending') ?? '{}')).length;
+    let answer = () => Response.json({ error: 'bad-run' }, { status: 400 });
+    let sends = 0;
+    globalThis.fetch = (async () => (sends++, answer())) as typeof fetch;
+    await flushPending();
+    await submitRun(stage, 2, lifted, true);
+    const refused = waiting();
+    await submitRun(stage, 1, lifted, true);
+    check('a run only an older server refuses waits', refused === 1 && waiting() === 1, `${refused} waiting, and a run the game itself refuses is dropped`);
+    answer = () => Response.json({ top: [], count: 1, you: { place: 1, time } });
+    sends = 0;
+    await flushPending();
+    check('sent to the updated server, also after a flush with nothing to send', sends === 1 && waiting() === 0, `${sends} sent, ${waiting()} waiting`);
+
+    // The answer was lost and the board has been read since: the run is there, so nothing is left to send.
+    localStorage.setItem('rally.board.pending', JSON.stringify({ [recordKey(stage, 2)]: { stage: stage.name, tier: 2, time } }));
+    await flushPending();
+    sends = 0;
+    await flushPending();
+    check('a run already on the board stops waiting', sends === 0 && waiting() === 0, `${sends} more requests`);
+  }
   await vite.close();
 }
 
