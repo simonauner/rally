@@ -506,10 +506,13 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     }
   };
   const slow = slowLoading(drawStatus);
+  /** The car shown is being redone, e.g. in another paint: the garage's highlighted choice shows it (index.html). */
+  const changing = slowLoading((on) => document.body.classList.toggle('car-changing', on));
   const setState = (next: CarState) => {
     const same = next === state;
     state = next;
     if (!slow(next === 'loading' && (!car || away))) drawStatus(false);
+    changing(next === 'loading' && !!car && !away);
     if (!same) changed();
   };
   /**
@@ -943,6 +946,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     close() {
       clearTimeout(browsing);
       status.remove();
+      changing(false);
       wanted = null;
       roomMirror.on.value = 0;
       renderer.setAnimationLoop(null);
