@@ -1073,6 +1073,10 @@ _rim = (_piece == 0) & (_radius < RIM) & (_middle[:, 2] > -0.04)
 _colour = np.where(_piece == CALIPER, np.where(_bright > 0.25, 'gold', 'dark'),
                    np.where(_piece == 0, np.where(_bright > 0.5, 'white', np.where(_bright < 0.2, 'black', 'chrome')),
                             np.where(_piece == 2, 'chrome', np.where(_piece == 3, 'dark', 'chrome'))))
+# Ignore isolated dark texture samples on the painted rim and the stripe across the flat hub cover.
+_colour[_rim & (_radius > 0.180) & (_middle[:, 2] > 0.060)] = 'white'
+_cover = (_radius < 0.046) & (_middle[:, 2] > 0.086) & (np.hypot(_p[:, 0], _p[:, 1])[_tris].max(axis=1) < 0.047)
+_colour[_rim & _cover] = 'dark'
 _keep = _rim | ((_piece > 0) & (_piece != CALIPER))
 for name, kept in (('wheel', _keep), ('caliper', _piece == CALIPER)):
     used = np.unique(_tris[kept])
