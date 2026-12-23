@@ -140,6 +140,14 @@ this is 130 m in: `?webgl&etapp=Grinsbol&at=130&car=Sora&vader=uppehåll&ljus=da
 every stage also keeps only what the road has a line of sight to. Grinsbol has no such fields, so this is 2778 m into
 Önskanäs: `?webgl&etapp=Önskanäs&at=2778&car=Sora&vader=uppehåll&ljus=day&cam=-3,2,-6,20,1.5,10`.
 
+## 19. The ridges round Ämten's fields, 23 Dec (GEO-03)
+
+![The ridges round Ämten's fields](iterations/19-amten-ridges.jpg)
+
+Halfway through, Ämten leaves the forest for wide fields, which ended against an empty sky. The real wooded ridges now stand
+round them. Grinsbol has no such fields, so this is 1885 m into Ämten:
+`?webgl&etapp=Ämten&at=1885&car=Sora&vader=uppehåll&ljus=day&cam=-3,2,-6,20,1.5,10`.
+
 ## How the pictures were taken
 
 Each picture is a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
@@ -154,7 +162,7 @@ light picker (`?ljus` came on 19 Dec), so every picture shows the light the stag
 
 The parked-car mode (`?at`, `?cam`) was added on 5 Dec, so pictures 1–4 had it backported by hand, and nothing else was
 changed in those commits. Pictures 1–3 are from before `?etapp`, so the patch also skips their stage, car and tyre menus.
-Pictures 5–18 use the mode as it is.
+Pictures 5–19 use the mode as it is.
 
 To add a picture, check out the commit, run `npm run dev`, take the same address and add it here with its date, commit and
 what changed.

@@ -23,7 +23,8 @@ from landmarks import inside, join_rings
 from roadside import fit_parts, game_parts
 
 # Part: its stage folder and the file it gets.
-FAR = {'Stor-Jangen': ('colins', 'storJangen'), 'Grinsbol': ('varmskog', 'grinsbol'), 'Önskanäs': ('sarsjoliden', 'onskanas')}
+FAR = {'Stor-Jangen': ('colins', 'storJangen'), 'Grinsbol': ('varmskog', 'grinsbol'), 'Önskanäs': ('sarsjoliden', 'onskanas'),
+       'Ämten': ('royalforest', 'amten')}
 CELL = 40
 # The skyline seen over Stor-Jangen (the lake) is a ridge 2.8 km from the camera, which hides everything beyond it. Grinsbol's
 # is the far shore's own wooded slope, nearer still.

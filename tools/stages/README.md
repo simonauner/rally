@@ -193,7 +193,7 @@ uses only the blocks already there, and leaves out a grid that lacks more than 5
 ### Far land
 
 `farland.py` makes the land beyond that ground, out to 3.2 km from the road, for the stages whose skyline shows (Stor-Jangen,
-both ways, Grinsbol and Önskanäs so far; why Stor-Jangen first: `docs/geo-pilot.md`): the ground's height and the forest's on it every 40 m,
+both ways, Grinsbol, Önskanäs and Ämten so far; why Stor-Jangen first: `docs/geo-pilot.md`): the ground's height and the forest's on it every 40 m,
 from the same model, the forest maps on disk and OpenStreetMap. Only the cells the road has a line of sight to are kept. It writes `src/render/farland/<file>.ts`, which only
 that stage loads, and which is looks only: nothing in `src/physics/` reads it.
 

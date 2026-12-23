@@ -144,7 +144,7 @@ All stages are real roads (`src/physics/real/`): special stages from Rally Swede
 autumn gravel), Royal Rally of Scandinavia (gravel) and Midnattssolsrallyt in Södermanland (gravel), split into stages of 2.7–6 km and named after places along
 the road. Each championship ends with one of its stages driven backwards ("baklänges"). The geometry comes from OpenStreetMap and the elevation from the road surface in
 Lantmäteriet's laser-scanned terrain model (see `tools/stages/README.md`). Beyond 260 m from the road the hills are made up, except on
-Stor-Jangen (both ways), Grinsbol and Önskanäs: the real land and its forest out to 3.2 km, in a haze of its own
+Stor-Jangen (both ways), Grinsbol, Önskanäs and Ämten: the real land and its forest out to 3.2 km, in a haze of its own
 (`src/render/farLand.ts`).
 
 | Championship | Special stage | Stages |
