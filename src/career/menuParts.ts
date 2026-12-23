@@ -44,7 +44,7 @@ export function modelIn(m: CarModel, read: () => CareerState): CarModel {
       return wornRim(read(), car);
     },
     carbon: () => visibleCarbon(read(), car),
-    decor: () => wornDecor(read(), car),
+    decor: () => wornDecor(read(), car, !!main()),
     get livery() {
       const livery = main()?.livery;
       return livery ? () => livery : m.livery;

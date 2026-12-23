@@ -34,7 +34,7 @@ import {
   type Quote,
   type Upgrade,
 } from './career';
-import { DRESSING, type TextField } from './decorChoices';
+import { DRESSING, PAINTWORK, type TextField } from './decorChoices';
 import { buyCosmetic, cosmeticQuote, fitBuild, setLook } from './garage';
 import { slotName, STAT_NAMES } from './garageTexts';
 import { carLevel, LEVEL_PAINTS, LEVEL_RIMS } from './levels';
@@ -250,6 +250,7 @@ export interface Look {
 /** What the Appearance tab lists, in order. The decor's are in decorChoices.ts. */
 export const LOOKS: Look[] = [
   { place: paint, sponsored: true, works: false },
+  ...PAINTWORK,
   ...CARBON_PANELS.map((panel) => ({ place: surface(panel), sponsored: false, works: false })),
   { place: rims, sponsored: false, works: false },
   { place: rimColor, sponsored: true, works: true },

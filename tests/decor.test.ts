@@ -1,17 +1,20 @@
 /**
  * The player's decor (docs/garage/10.md): each model takes it where src/render/mounts.ts says, what is written on the car
- * fits and is kept as written, and none of it reaches another car.
+ * fits and is kept as written, buying and switching costs what it should, and none of it changes how the car drives, its
+ * class or another car.
  */
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { isCareerState, type CareerState } from '../src/account/protocol';
-import { CAR_PRICES, carWith, isWorks, newCareer } from '../src/career/career';
-import { isStartNumber, wornDecor } from '../src/career/decor';
-import { DRESSING, mountsOf } from '../src/career/decorChoices';
-import { setLook } from '../src/career/garage';
-import { LOOKS } from '../src/career/garageChoices';
+import { carClass } from '../src/career/carClass';
+import { applyUpgrades, CAR_PRICES, carWith, fittedLevels, isWorks, newCareer, salePrice } from '../src/career/career';
+import { DECOR, DECOR_COLORS, DECOR_DEFAULTS, isStartNumber, wornDecor } from '../src/career/decor';
+import { DRESSING, mountsOf, PAINTWORK } from '../src/career/decorChoices';
+import { restoreLook, setLook } from '../src/career/garage';
+import { LOOKS, preview, priceOf } from '../src/career/garageChoices';
 import { EN_NAMES } from '../src/i18n';
 import { CARS } from '../src/physics/params';
+import { carSpecs } from '../src/physics/specs';
 import { FLAGS } from '../src/render/flags';
 import { nameSize } from '../src/render/glassDecals';
 import { partGeometry, type ModelData } from '../src/render/models/model';
@@ -26,9 +29,9 @@ const ok = (r: CareerState | string | null): CareerState => {
   return r;
 };
 const model = (car: string) => CARS.find((m) => m.make().name === car)!;
-const ROAD = Object.keys(CAR_PRICES).filter((car) => !isWorks(car));
 const start = (...cars: string[]): CareerState => ({ ...newCareer(), money: 100_000, garage: Object.fromEntries(cars.map((car) => [car, carWith(car, [])])) });
-const places = (car: string) => DRESSING.map((l) => ({ ...l, p: l.place(car) }));
+const ROAD = Object.keys(CAR_PRICES).filter((car) => !isWorks(car));
+const places = (car: string) => [...PAINTWORK, ...DRESSING].map((l) => ({ ...l, p: l.place(car) }));
 /** Everything there is for the car: the last choice in every place, bought. */
 const dressed = (c: CareerState, car: string): CareerState => {
   for (const { p, text } of places(car)) {
@@ -96,7 +99,48 @@ for (const car of ROAD) {
   console.log('OK   start numbers, names with diacritics, and the width');
 }
 
-// 3. Each car its own, and none for the works cars, not even from a tampered save.
+// 3. Buying: the price in the brief's span, free to switch and restore, nothing back when the car is sold.
+{
+  for (const items of Object.values(DECOR)) for (const { id, price, slot } of items) assert.ok(['finish', 'stripes'].includes(slot) ? price >= 1000 && price <= 3000 : price >= 300 && price <= 1500, id);
+  for (const car of ROAD) {
+    const bare = start(car);
+    const all = dressed(bare, car);
+    const spent = Object.values(DECOR).reduce((sum, items) => sum + items.at(-1)!.price, 0);
+    assert.equal(bare.money - all.money, spent, car);
+    assert.equal(salePrice(all, car), salePrice(bare, car));
+    // Back to the original in each place, and on again, for free.
+    let c = all;
+    for (const { p, text } of places(car)) if (!text) for (const pick of [0, -1]) { const x = p.choices(c).at(pick); if (x && !x.worn) { assert.equal(priceOf(x), 0, `${car} ${p.name}`); c = ok(x.take(c)); } }
+    assert.deepEqual([c.money, wornDecor(c, car)], [all.money, wornDecor(all, car)]);
+    const plain = ok(restoreLook(all, car));
+    assert.deepEqual([wornDecor(plain, car), plain.garage[car]!.cosmetics], [{}, all.garage[car]!.cosmetics]);
+    // It drives the same, to the last digit, in the same class.
+    const built = (x: CareerState) => applyUpgrades(model(car).make(), fittedLevels(x, car));
+    assert.deepEqual(built(all), built(bare));
+    assert.deepEqual(carClass(car, fittedLevels(all, car)), carClass(car, fittedLevels(bare, car)));
+  }
+  assert.deepEqual(carSpecs(applyUpgrades(model(KAZE).make(), fittedLevels(dressed(start(KAZE), KAZE), KAZE))), carSpecs(model(KAZE).make()));
+  const matte = DECOR.finish[0]!;
+  const finish = PAINTWORK[0]!.place(GL);
+  assert.equal(finish.choices(start(GL))[1]!.take({ ...start(GL), money: matte.price - 1 }), 'poor');
+  assert.equal(wornDecor(preview({ ...start(GL), money: 0 }, finish.choices(start(GL))[1]!)!, GL).finish, 'matte', 'tried without the money');
+  assert.ok(places(GL).filter(({ p }) => /färg$/.test(p.name)).every(({ p }) => !p.choices(start(GL)).length), 'no colour to choose for what is not there');
+  assert.ok(places(GL).every(({ p }) => !p.drives), 'the card shows neither numbers nor class');
+  console.log(`OK   ${ROAD.length} road cars: bought once, switched and restored for free, no resale, the same physics and class`);
+}
+
+// 4. Sponsors: the discounts, and a main sponsor's livery over the player's paint.
+{
+  const deal = (name: string): CareerState => ({ ...start(GL), sponsors: { deals: [{ name, since: 0 }] } });
+  const price = (c: CareerState, name: string) => priceOf(places(GL).find(({ p }) => p.name === name)!.p.choices(c)[1]!);
+  assert.deepEqual([price(deal('Kulörverket'), 'Lackfinish'), price(start(GL), 'Lackfinish')], [1000, 2000]);
+  const all = dressed(start(GL), GL);
+  const { finish: _f, stripes: _s, ...rest } = wornDecor(all, GL);
+  assert.deepEqual(wornDecor(all, GL, true), rest, 'only the paint waits for the deal to end');
+  console.log('OK   sponsors: their discounts, and their livery over the player\'s finish and stripes');
+}
+
+// 5. Each car its own, and none for the works cars, not even from a tampered save.
 {
   const two = dressed(start(GL, KAZE), GL);
   assert.deepEqual(wornDecor(two, KAZE), {});
@@ -110,10 +154,11 @@ for (const car of ROAD) {
   console.log('OK   one car at a time, and the works cars as they left the factory');
 }
 
-// 4. Every name has an English one.
+// 6. Every name has an English one.
 {
   const all = dressed(start(GL), GL);
-  const names = [...LOOKS.flatMap((l) => (l.group ? [l.group] : [])), ...places(GL).flatMap(({ p, text }) => [p.name, ...(text ? [] : p.choices(all).map((c) => c.name))]), ...Object.values(FLAGS).map((f) => f.name)];
+  const names = [...LOOKS.flatMap((l) => (l.group ? [l.group] : [])), ...places(GL).flatMap(({ p, text }) => [p.name, ...(text ? [] : p.choices(all).map((c) => c.name))]), ...Object.values(FLAGS).map((f) => f.name), ...DECOR_COLORS.map((c) => c.name)];
   assert.deepEqual(names.filter((n) => !(n in EN_NAMES)), []);
+  for (const color of Object.values(DECOR_DEFAULTS)) assert.ok(DECOR_COLORS.some((c) => c.color === color));
   console.log('OK   names in both languages');
 }

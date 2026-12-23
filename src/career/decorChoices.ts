@@ -2,11 +2,13 @@
 
 import type { CareerState } from '../account/protocol';
 import type { PartView } from '../carSelect';
+import { t } from '../i18n';
 import { CARS } from '../physics/params';
 import { FLAGS } from '../render/flags';
 import { MOUNTS, type Mounts } from '../render/mounts';
 import { isWorks } from './career';
-import { setLook } from './garage';
+import { DECOR, DECOR_COLORS, DECOR_DEFAULTS, decorColor, type ColorSlot, type DecorSlot } from './decor';
+import { buyCosmetic, cosmeticQuote, setLook } from './garage';
 import type { Choice, Look, Place } from './garageChoices';
 
 /** Where the model takes the decor; undefined for a works car, which can share its model with a road car. */
@@ -16,6 +18,57 @@ export const mountsOf = (car: string): Mounts | undefined => (isWorks(car) ? und
 export type TextField = 'number' | 'driver' | 'codriver';
 
 const free = { owned: true, buy: [] as Choice['buy'] };
+
+const EFFECTS: Record<string, string> = {
+  'finish-matte': t('Utan klarlackens glans. Kolfiber som syns behåller sin.', 'Without the clear coat\'s shine. Carbon fibre that shows keeps its own.'),
+  'finish-metallic': t('Ljusare rakt på och mörkare mot kanterna, med korn som glittrar nära.', 'Lighter straight on and darker towards the edges, with flakes that glint up close.'),
+  'stripes-side': t('Längs sidorna, under dörrens nummer.', 'Along the sides, under the door\'s number.'),
+  'stripes-single': t('Över huv, tak och baklucka. Kolfiber som syns målas inte över.', 'Over bonnet, roof and boot lid. Carbon fibre that shows is not painted over.'),
+  'stripes-double': t('Över huv, tak och baklucka. Kolfiber som syns målas inte över.', 'Over bonnet, roof and boot lid. Carbon fibre that shows is not painted over.'),
+};
+
+/** One of the bought things in a place, or none. `mount`: what the model must have. */
+const item = (slot: DecorSlot, name: string, original: string, view?: PartView, mount?: keyof Mounts) => (car: string): Place => ({
+  name,
+  drives: false,
+  view,
+  choices: (career) => {
+    const mounts = mountsOf(car);
+    if (!mounts || (mount && !mounts[mount])) return [];
+    const now = career.garage[car]?.look?.items?.[slot];
+    const owns = (c: CareerState, id: string) => !!c.garage[car]?.cosmetics?.includes(id);
+    return [
+      { id: null, name: original, ...free, worn: !DECOR[slot].some((x) => x.id === now), take: (c) => setLook(c, car, { items: { [slot]: null } }) },
+      ...DECOR[slot].map((x): Choice => ({
+        id: x.id,
+        name: x.name,
+        effect: EFFECTS[x.id],
+        worn: x.id === now,
+        owned: owns(career, x.id),
+        buy: owns(career, x.id) ? [] : [{ name: x.name, quote: cosmeticQuote(career, car, x) }],
+        take: (c) => (owns(c, x.id) ? setLook(c, car, { items: { [slot]: x.id } }) : buyCosmetic(c, car, x)),
+      })),
+    ];
+  },
+});
+
+/** The colour of something in a place, while it is on. */
+const colorOf = (slot: ColorSlot, name: string, view?: PartView) => (car: string): Place => ({
+  name,
+  drives: false,
+  view,
+  choices: (career) =>
+    !mountsOf(car) || !DECOR[slot].some((x) => x.id === career.garage[car]?.look?.items?.[slot])
+      ? []
+      : DECOR_COLORS.map(({ name, color }) => ({
+          id: name,
+          name,
+          color,
+          ...free,
+          worn: decorColor(career, car, slot) === color,
+          take: (c) => setLook(c, car, { colors: { [slot]: color === DECOR_DEFAULTS[slot] ? null : color } }),
+        })),
+});
 
 /** A text field stands in the list as a place with only what is written there. */
 const text = (field: TextField, name: string, view?: PartView) => (car: string): Place => ({
@@ -42,6 +95,13 @@ const flag = (who: 'driver' | 'codriver', name: string) => (car: string): Place 
 
 const IDENTITY = 'Tävlingsidentitet';
 const look = (place: Look['place'], more: Partial<Look> = {}): Look => ({ place, sponsored: false, works: false, ...more });
+
+/** After the paint, in the Appearance tab itself. */
+export const PAINTWORK: Look[] = [
+  look(item('finish', 'Lackfinish', 'Blank lack'), { sponsored: true }),
+  look(item('stripes', 'Ränder', 'Inga ränder'), { sponsored: true }),
+  look(colorOf('stripes', 'Randfärg'), { sponsored: true }),
+];
 
 /** Under a row each at the end of the tab. */
 export const DRESSING: Look[] = [
