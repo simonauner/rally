@@ -741,9 +741,9 @@ for side, tag in ((1, '_L'), (-1, '_R')):
 # turned round the axle, from bead to bead: the source's outer face along rays from the wheel's middle, and the
 # same on the inside. The rim is built further down by blender/rim.py. REAR is the rear wheel's middle.
 WHEEL, REAR, BEAD = (0.7365, -0.186, 0.941), (0.7355, -0.201, -1.534), 0.205
-TYRE = [(BEAD, 0.640, 'rubber'), *tyre_section([(0.25, 0.105)], 0.304, 0.736), (BEAD, 0.8355, None)]  # the Sora II's shoulder (blender/cast_tyre.py)
+TYRE = [(BEAD, 0.640, 'rubber'), *tyre_section([(0.235, 0.105)], 0.289, 0.736), (BEAD, 0.8355, None)]  # the Sora II's shoulder (blender/cast_tyre.py)
 put('wheel', None, *turned(TYRE, blender(WHEEL)[0], TYRE_STEPS))
-tyre_cuts(put, blender, (0.736, *WHEEL[1:]), 0.105, 0.304)
+tyre_cuts(put, blender, (0.736, *WHEEL[1:]), 0.105, 0.289)
 
 # The car's underside, as the Sora's had it before that car was cast too, laid out for front-wheel drive: none
 # of it is on the source. A flat black floor 6 cm above the sills' lower edge, with a tray up from the spoiler
@@ -980,6 +980,7 @@ rim(load(args[0]), 17, 'chrome', BEAD, TYRE[0][1] - WHEEL[0], deep=DEEP, brake='
 wheel = bpy.data.objects['wheel'].data
 wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
 wheel.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.vertices))
+delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
 # them, so these are outside the collection 'Export'.
 for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
@@ -987,7 +988,6 @@ for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
     copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
     collection('Show').objects.link(copy)
 place_brakes(blender, BRAKE, WHEEL, bpy.data.objects['wheel'])
-delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 centred('blinker_L', 'blinker_R')  # moved to the bumper's face with their origins left in its sides
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])

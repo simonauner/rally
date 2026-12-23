@@ -60,6 +60,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (CHUNKS, Source, banded, box, built, chained, collection, crossing, joined, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, skinned, solid, sunk, turned)
 import cast_lamp  # noqa: E402
+from cast_part import delivered  # noqa: E402
 from patch import frame, load  # noqa: E402
 from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from rim import replace as rim  # noqa: E402
@@ -1123,8 +1124,9 @@ wheel.data.attributes['lip'].data.foreach_set('value', [True] * len(wheel.data.p
 wheel.data.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.data.vertices))
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
 # them, so these are outside the collection 'Export'.
+delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
-    copy = bpy.data.objects.new('wheel_ref', wheel.data)
+    copy = bpy.data.objects.new('wheel_ref', bpy.data.objects['wheel'].data)
     copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
     collection('Show').objects.link(copy)
 place_brakes(blender, BRAKE, SOURCE, bpy.data.objects['wheel'])

@@ -49,6 +49,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (Source, box, built, collection, crossing, fitted, joined, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, turned)
 import cast_lamp  # noqa: E402
+from cast_part import delivered  # noqa: E402
 from patch import frame, load  # noqa: E402
 from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from rim import replace as rim  # noqa: E402
@@ -1088,6 +1089,7 @@ wheel.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.vertice
 # them, so these are outside the collection 'Export'. All four stand where the game's do, their middles 0.30 m
 # over the ground.
 bpy.data.objects['wheel'].location.z = -0.28
+delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 for x, z in ((-WHEEL[0], WHEEL[2]), (REAR[0], REAR[2]), (-REAR[0], REAR[2])):
     copy = bpy.data.objects.new('wheel_ref', bpy.data.objects['wheel'].data)
     copy.location, copy.scale = Vector(blender((x, -0.28, z))[0]), (1 if x > 0 else -1, 1, 1)

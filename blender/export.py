@@ -299,11 +299,16 @@ def main():
     # are shaded only by each other when made for the same career parts, never by those made for others.
     ids = {o.name: o.name.split('+')[1:] for o in objs}
     optional = {name.split('+')[0] for name in ids if ids[name]}
+    # Alternative wheels occupy the same axle position (240 GL and Turbo).
+    # Bake each wheel without the other trim's rim covering its face.
+    wheels = {o for o in objs if o.name.partition('@')[0] == 'wheel'}
     for obj in objs:
         if obj.type != 'MESH':
             continue
         own = tree
-        if ao and obj.name.split('+')[0] in optional:
+        if ao and obj in wheels and len(wheels) > 1:
+            own = occluder_tree(depsgraph, [o for o in shading if o not in wheels or o == obj])
+        elif ao and obj.name.split('+')[0] in optional:
             own = occluder_tree(depsgraph, [o for o in shading if o.name.split('+')[0] not in optional or ids[o.name] == ids[obj.name]])
         occlusion = bake_occlusion(obj, depsgraph, own, rays) if ao else None
         kind, _, trim = obj.name.partition('@')

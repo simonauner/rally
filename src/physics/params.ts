@@ -211,7 +211,7 @@ export function kvarn240Turbo(): CarParams {
  */
 export function ljung1600(): CarParams {
   const mass = 880;
-  const R = 0.3;
+  const R = 0.289; // 578 mm tyre diameter measured against the 2.475 m wheelbase
   const cg = 0.5;
   const wheelbase = 2.475;
   return {

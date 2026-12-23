@@ -1099,6 +1099,15 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
                 part.location = grow @ part.location
     del bpy.context.scene['fair'], bpy.context.scene['bands']  # the check's lines, which are in the source's size
     here = os.path.dirname(os.path.abspath(__file__))  # blender/<car>/: the file is named after the folder
+    # The GL wheel is shared by the three display copies. Relink them
+    # when the finished wheel replaces the cast mesh at game scale.
+    copies = [o for o in bpy.data.objects if o.name.startswith('wheel_ref')]
+    original = bpy.data.objects['wheel'].data
+    bpy.data.objects['wheel'].data = original.copy()  # delivered removes the replaced mesh and all its users
     delivered(os.path.join(here, 'parts'))  # after the scaling: they are in the car's real size
+    for copy in copies:
+        copy.data = bpy.data.objects['wheel'].data
+    if not original.users:
+        bpy.data.meshes.remove(original)
     bpy.data.objects['body_grille@turbo']['occlusion_floor'] = 1.0  # or its black grid, set back in the frame, does not show
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))
