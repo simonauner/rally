@@ -1,3 +1,4 @@
+import { onVolumeChange, volume } from './volume';
 import { SUSPENSION_SECONDS, SuspensionDetector, renderSuspension, type SuspensionKind } from './suspensionSound';
 import { AsphaltSound } from './asphaltSound';
 import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
@@ -8,9 +9,10 @@ import { UpgradeSoundCache, colourEngine } from './upgradeSound';
 import { forwardShift, renderShift, type shiftProfile } from './shiftSound';
 import cheerUrl from './assets/cheer.mp3';
 import { settings } from './settings';
-import type { DamageEvent } from './physics/collision';
 import type { Car } from './physics/car';
 import type { SurfaceId } from './physics/surfaces';
+
+type CrashHit = { impulse: number; local: { x: number } };
 
 /**
  * Surface sound: filter frequency and Q for rolling noise and slip sound respectively. Gravel has its own, see GRAVEL,
@@ -634,6 +636,13 @@ export class Sound {
   }
   /** Distance attenuation, 0–1, e.g. for the cars behind the main menu. */
   private volume = 1;
+  private noteMix!: GainNode;
+  private unsubscribe?: () => void;
+
+  focusNotes(active: boolean) {
+    if (!this.ctx) return;
+    this.noteMix.gain.setTargetAtTime(active ? 10 ** (-4 / 20) : 1, this.ctx.currentTime, active ? 0.025 : 0.14);
+  }
 
   // Browsers require a user gesture before audio may start. Capture: the menus stop the key presses.
   private start = () => {
@@ -654,6 +663,7 @@ export class Sound {
   /** Turns the sound off for good. */
   close() {
     this.stopListening();
+    this.unsubscribe?.();
     void this.ctx?.close();
     this.ctx = null;
   }
@@ -672,10 +682,12 @@ export class Sound {
     this.rest = ctx.createGain();
     this.rest.connect(this.master);
     this.background.connect(this.rest);
+    this.noteMix = ctx.createGain();
+    this.noteMix.connect(this.background);
     this.stoneGain = ctx.createGain();
-    this.exhaust = this.view('exhaust', this.background);
-    this.front = this.view('front', this.background);
-    this.crash = this.view('crash', this.background);
+    this.exhaust = this.view('exhaust', this.noteMix);
+    this.front = this.view('front', this.noteMix);
+    this.crash = this.view('crash', this.rest);
     this.body = this.view('body', this.master);
     const road = this.view('road', this.background);
     this.gravelSide = placed(ctx, road);
@@ -685,7 +697,12 @@ export class Sound {
     this.asphalt = new AsphaltSound(ctx, this.view('road', this.rest));
     this.master.gain.value = this.muted ? 0 : 0.5 * this.volume;
     this.panner = ctx.createStereoPanner();
-    this.master.connect(this.panner).connect(outputCeiling(ctx, ctx.destination, this.monitor));
+    const effects = ctx.createGain();
+    const mixLevel = () => volume('master') * volume('effects');
+    effects.gain.value = mixLevel();
+    this.unsubscribe = onVolumeChange(() => effects.gain.setTargetAtTime(mixLevel(), ctx.currentTime, 0.02));
+    this.master.connect(effects).connect(this.panner);
+    this.panner.connect(outputCeiling(ctx, ctx.destination, this.monitor));
 
     // Looped white noise, shared by engine rasp, rolling, slip and crash sounds.
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -1317,7 +1334,7 @@ export class Sound {
     if (!this.cheerGain) {
       const gain = (this.cheerGain = ctx.createGain());
       gain.gain.value = 0;
-      gain.connect(this.view('crowd', this.background));
+      gain.connect(this.view('crowd', this.noteMix));
       // The clip loops for as long as the car is on the stage; no cheering if it can't be fetched or decoded.
       void fetch(cheerUrl)
         .then((r) => r.arrayBuffer())
@@ -1336,10 +1353,10 @@ export class Sound {
   }
 
   /** A crash, louder and longer the bigger the impulse, see CRASH. */
-  impact(events: DamageEvent[]) {
+  impact(events: CrashHit[]) {
     const ctx = this.ctx;
-    if (!ctx) return;
-    const worst = events.reduce<DamageEvent | null>((m, e) => (m && m.impulse >= e.impulse ? m : e), null);
+    if (!ctx || this.muted) return;
+    const worst = events.reduce<CrashHit | null>((m, e) => (m && m.impulse >= e.impulse ? m : e), null);
     if (!worst || worst.impulse < CRASH.least) return;
     const impulse = worst.impulse;
     const k = Math.min(1, impulse / CRASH.full);

@@ -1,3 +1,4 @@
+import { channels, changeVolume, volume, type Channel } from './volume';
 /** The player's settings, saved in the browser, and their menu. */
 
 import { keyTip } from './keybinds';
@@ -213,9 +214,45 @@ function touchLabel() {
   return settings.touchSteer === 'tilt' ? t('lutning', 'tilt') : t('reglage', 'slider');
 }
 
+async function showVolumes(show: ShowMenu) {
+  type Row = Channel | 'reset' | 'back';
+  const labels: Record<Channel, string> = {
+    master: t('Huvudvolym', 'Master volume'),
+    voice: t('Kartläsare', 'Co-driver'),
+    effects: t('Ljudeffekter', 'Sound effects'),
+    menu: t('Menyljud', 'Menu sounds'),
+  };
+  let initial: Row | undefined;
+  for (;;) {
+    let dir: -1 | 0 | 1 = 0;
+    const row: Row = await show<Row>({
+      title: t('Ljudnivåer', 'Volume levels'),
+      side: true, still: !!initial, initial, cancel: 'back',
+      items: [
+        ...channels.map(value => ({
+          label: labels[value], value, detail: stepValue(percent(volume(value))),
+          step: (d: -1 | 1) => { dir = d; },
+        })),
+        { label: t('Återställ nivåer', 'Reset levels'), value: 'reset' },
+        backItem('back'),
+      ],
+    });
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    if (row === 'back') return;
+    initial = row;
+    if (row === 'reset') changeVolume();
+    else changeVolume(row, dir);
+    if (row === 'voice' && settings.voice && settings.sound) {
+      const voices = codriverVoices();
+      const voice = voices.find(v => v.voiceURI === settings.codriver) ?? voices[0];
+      if (voice) previewVoice(voice);
+    }
+  }
+}
+
 /** The settings menu, from both the main and pause menus; `mainMenu` adds what would throw away a run in progress. `show` draws it on a page of its own (the pause menu's stage). */
 export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu) {
-  type Row = 'gauges' | 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'resolution' | 'language' | 'back';
+  type Row = 'levels' | 'gauges' | 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'resolution' | 'language' | 'back';
   let c: Row | undefined;
   // Which way the chosen row steps: ← and its ‹ give -1, → and › 1, Enter and a click on the row 0 (on/off flips, the rest go forward).
   let dir: -1 | 0 | 1 = 0;
@@ -238,6 +275,7 @@ export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu)
       side: true,
       items: [
         { label: t('Ljud', 'Sound'), detail: onOff(settings.sound), value: 'sound', step },
+        { label: t('Ljudnivåer', 'Volume levels'), value: 'levels' },
         { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound, !settings.sound), value: 'menuSound', step },
         { label: t('Kartläsarens röst', 'Co-driver voice'), detail: voiceIds.length === 2 ? onOff(voiceId !== 'off') : stepValue(voiceLabel), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice', step },
         { label: t('Motståndare', 'Opponents'), detail: stepValue(DIFFICULTY_LABEL[settings.difficulty]), note: t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty', step },
@@ -277,8 +315,10 @@ export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu)
         highlighted = v;
       },
     });
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
     if (c === 'back') return;
-    if (c === 'language') await switchLanguage(lang === 'sv' ? 'en' : 'sv');
+    if (c === 'levels') await showVolumes(show);
+    else if (c === 'language') await switchLanguage(lang === 'sv' ? 'en' : 'sv');
     else if (c === 'difficulty') settings.difficulty = next(DIFFICULTIES, settings.difficulty);
     else if (c === 'gauges') settings.compactGauges = flip(settings.compactGauges);
     else if (c === 'wheel') settings.wheel = flip(settings.wheel);

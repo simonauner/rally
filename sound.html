@@ -63,6 +63,12 @@
     <button id="gas">Gas</button>
     <button id="down">Växla ned</button>
     <button id="up">Växla upp</button>
+    <fieldset id="kollisioner">
+      <legend>Kollisioner</legend>
+      <label>Enbart kollisioner <input type="checkbox" id="soloCrash"></label>
+      <label>Slagstyrka <input type="range" min="500" max="20000" step="500" value="5000" id="hitForce"><output id="hitValue">5000 Ns</output></label>
+      <button id="crash">Krasch</button>
+    </fieldset>
     <fieldset>
       <legend>Fjädring</legend>
       <label>Enbart fjädring <input type="checkbox" id="soloSuspension"></label>

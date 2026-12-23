@@ -1,3 +1,4 @@
+import { onVolumeChange, volume as level } from './volume';
 import applauseUrl from './assets/applause.mp3';
 import cheerUrl from './assets/cheer.mp3';
 import coinsUrl from './assets/coins.mp3';
@@ -187,11 +188,19 @@ function pin(el: HTMLElement, r: DOMRect) {
 let leaving: { panels: HTMLElement; back: boolean; at: number; title: string; hero?: boolean; carView?: boolean } | null = null;
 
 let blipCtx: AudioContext | null = null;
+let menuOutput: GainNode;
 let clickNoise: AudioBuffer | null = null;
 const menuAudio = () => {
   if (!settings.sound || !settings.menuSound) return null;
   // Created on the first click, which is a user gesture, so the browser allows the sound.
-  return (blipCtx ??= new AudioContext());
+  if (!blipCtx) {
+    const ctx = blipCtx = new AudioContext();
+    menuOutput = ctx.createGain();
+    menuOutput.gain.value = level('master') * level('menu');
+    menuOutput.connect(ctx.destination);
+    onVolumeChange(() => menuOutput.gain.setTargetAtTime(level('master') * level('menu'), ctx.currentTime, 0.015));
+  }
+  return blipCtx;
 };
 
 /** Light click: a short noise burst, brighter for selection. */
@@ -213,7 +222,7 @@ function click(freq: number, delay = 0) {
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.25, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + 0.015);
-  src.connect(bp).connect(g).connect(ctx.destination);
+  src.connect(bp).connect(g).connect(menuOutput);
   src.start(t);
 }
 
@@ -232,7 +241,7 @@ function blip(freq: number, length: number, delay = 0) {
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.08, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + length);
-  osc.connect(g).connect(ctx.destination);
+  osc.connect(g).connect(menuOutput);
   osc.start(t);
   osc.stop(t + length);
 }
@@ -255,7 +264,7 @@ function playClip(url: string, volume: number, length?: number) {
         g.gain.linearRampToValueAtTime(0, ctx.currentTime + length);
         src.stop(ctx.currentTime + length);
       }
-      src.connect(g).connect(ctx.destination);
+      src.connect(g).connect(menuOutput);
       src.start();
     })
     .catch(() => {});

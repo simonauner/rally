@@ -265,6 +265,10 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 addEventListener('keyup', (e) => e.code === 'Space' && setGas(false));
+const soloCrash = $('soloCrash') as HTMLInputElement;
+const hitForce = $('hitForce') as HTMLInputElement;
+hitForce.oninput = () => { $('hitValue').textContent = hitForce.value + ' Ns'; };
+$('crash').onclick = () => sound.impact([{ local: { x: 0 }, impulse: +hitForce.value }]);
 const solo = $('soloShift') as HTMLInputElement;
 const shifts = $('shiftSound') as HTMLInputElement;
 const soloSuspension = $('soloSuspension') as HTMLInputElement;
@@ -310,12 +314,12 @@ function updateMix() {
   if (soloStones.checked) stones.checked = true;
   shifts.disabled = solo.checked;
   stones.disabled = soloStones.checked;
-  sound.stonesEnabled = stones.checked && !solo.checked && !soloSuspension.checked && !soloAsphalt.checked;
-  sound.suspensionEnabled = !solo.checked && !soloStones.checked && !soloAsphalt.checked;
-  sound.muteAsphalt(solo.checked || soloStones.checked || soloSuspension.checked);
-  sound.muteBackground(solo.checked || soloStones.checked || soloSuspension.checked || soloAsphalt.checked);
+  sound.stonesEnabled = stones.checked && !soloCrash.checked && !solo.checked && !soloSuspension.checked && !soloAsphalt.checked;
+  sound.suspensionEnabled = !soloCrash.checked && !solo.checked && !soloStones.checked && !soloAsphalt.checked;
+  sound.muteAsphalt(soloCrash.checked || solo.checked || soloStones.checked || soloSuspension.checked);
+  sound.muteBackground(solos.some(input => input.checked));
 }
-const solos = [solo, soloStones, soloSuspension, soloAsphalt];
+const solos = [soloCrash, solo, soloStones, soloSuspension, soloAsphalt];
 for (const input of solos) {
   input.onchange = () => {
     for (const other of solos) if (input !== other) other.checked = false;
@@ -441,7 +445,7 @@ function frame(now: number) {
   });
   car.world.weather = wet.checked ? 'rain' : 'clear';
   sound.stepGravel(car, dt);
-  sound.update(car, Number(pedal), shifts.checked && !soloStones.checked && !soloSuspension.checked && !soloAsphalt.checked, shiftProfiles[boxes[selected]![0]]);
+  sound.update(car, Number(pedal), shifts.checked && !soloCrash.checked && !soloStones.checked && !soloSuspension.checked && !soloAsphalt.checked, shiftProfiles[boxes[selected]![0]]);
   updateGauges();
   requestAnimationFrame(frame);
 }

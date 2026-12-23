@@ -654,7 +654,7 @@ async function main() {
   let damageAtFinish: CarDamage | null = null;
   // None on the test track, where the driver picks the way.
   const caller = new NoteCaller(stage.def.loop ? [] : generateNotes(stage, START_S, stage.finish));
-  const codriver = new CoDriver();
+  const codriver = new CoDriver(active => sound.focusNotes(active));
   /** Nothing it drives is saved, synced or paid. */
   const autopilot = autopilotOn ? new ProfileDriver(stage, car) : null;
   // With the assists it was tuned with (the physics tests' car), which the player's car drives without.
@@ -1274,7 +1274,10 @@ async function main() {
     }
     if (controls.wasAction('vectors')) view.vectors = !view.vectors;
     if (controls.wasAction('help')) hud.drivingHelp.toggle();
-    if (controls.wasAction('mute')) sound.toggleMute();
+    if (controls.wasAction('mute')) {
+      sound.toggleMute();
+      if (sound.muted) codriver.stop();
+    }
     if (controls.wasAction('ghost')) showGhost = !showGhost;
     if (controls.wasAction('manual')) car.drivetrain.autoShift = !car.drivetrain.autoShift;
     const dtn = car.drivetrain;

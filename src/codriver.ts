@@ -1,3 +1,5 @@
+import { volume } from './volume';
+import { NoteFocus } from './noteFocus';
 import { SAMPLE_CALL, type Lang, type PaceNote } from './physics/pacenotes';
 import { lang } from './i18n';
 import { settings } from './settings';
@@ -19,11 +21,15 @@ function chosenVoice() {
   return all.find((v) => v.voiceURI === settings.codriver) ?? all[0] ?? null;
 }
 
-function speak(voice: SpeechSynthesisVoice, text: Record<Lang, string>) {
+function speak(voice: SpeechSynthesisVoice, text: Record<Lang, string>, focus?: NoteFocus) {
+  const level = volume('master') * volume('voice');
+  if (!settings.sound || level === 0) return;
   const u = new SpeechSynthesisUtterance(text[voice.lang.toLowerCase().startsWith('sv') ? 'sv' : 'en']);
   u.voice = voice;
   u.lang = voice.lang;
   u.rate = 1.25;
+  u.volume = level;
+  focus?.track(u);
   speechSynthesis.speak(u);
 }
 
@@ -38,7 +44,10 @@ export class CoDriver {
   /** true when the browser has loaded its voices but none of them speaks the UI language or English. */
   missingVoice = false;
 
-  constructor() {
+  private focus: NoteFocus;
+
+  constructor(change: (active: boolean) => void) {
+    this.focus = new NoteFocus(change);
     if (!('speechSynthesis' in window)) {
       this.missingVoice = true;
       return;
@@ -52,15 +61,16 @@ export class CoDriver {
   }
 
   say(notes: PaceNote[]) {
-    if (!settings.voice) return;
+    if (!settings.voice || this.missingVoice) return;
     const voice = chosenVoice();
     // Without a voice the browser reads with its default voice in the wrong language. Better silent.
     if (!voice) return;
-    speak(voice, { sv: notes.map((n) => n.speech.sv).join(', '), en: notes.map((n) => n.speech.en).join(', ') });
+    speak(voice, { sv: notes.map((n) => n.speech.sv).join(', '), en: notes.map((n) => n.speech.en).join(', ') }, this.focus);
   }
 
   /** Silences anything queued, e.g. on restart. */
   stop() {
+    this.focus.stop();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
   }
 }
