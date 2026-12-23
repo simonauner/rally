@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, cameraPosition, color, float, frontFacing, fwidth, length, luminance, max, mix, modelWorldMatrixInverse, mx_noise_float, mx_worley_noise_vec2, normalLocal, normalView, normalWorld, positionLocal, positionPrevious, positionViewDirection, positionWorld, reflectVector, select, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalLocal, normalView, normalWorld, positionLocal, positionPrevious, positionViewDirection, positionWorld, reflectVector, select, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
@@ -171,7 +171,7 @@ const pushedOut = (metres: number) =>
  * Vertices at the same spot (a colour edge inside the panel) count as one, so only the panel's outer edges are left.
  * None along what is `black` (its index in the model's materials): a line in a light paint's colour shows on it as a scratch.
  */
-function shutLines(geo: THREE.BufferGeometry, paint: THREE.Color, black: number, b: BodyShape): THREE.LineSegments {
+function shutLines(geo: THREE.BufferGeometry, paint: THREE.Color, black: number): THREE.LineSegments {
   const pos = geo.getAttribute('position');
   const mat = geo.getAttribute('mat');
   const idx = geo.getIndex()!;
@@ -197,12 +197,7 @@ function shutLines(geo: THREE.BufferGeometry, paint: THREE.Color, black: number,
   lines.setAttribute('normal', geo.getAttribute('normal'));
   lines.setIndex([...edges.values()].filter((e) => e.n === 1 && mat.getX(e.a) !== black).flatMap((e) => [e.a, e.b]));
   const ink = new THREE.LineBasicNodeMaterial();
-  // Black where it is seen through a window: where the line of sight goes down through the cabin at the belt line.
-  const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
-  const down = eye.y.sub(b.belt).div(eye.y.sub(positionLocal.y));
-  const at = mix(eye, positionLocal, down);
-  const through = down.greaterThan(0).and(down.lessThan(1)).and(abs(at.x).lessThan((b.cabinHalfX + b.halfX) / 2)).and(at.z.greaterThan(b.backlight[0])).and(at.z.lessThan(b.screen[0]));
-  ink.colorNode = color(paint.clone().multiplyScalar(0.3)).mul(ambientLevel).mul(select(through, 0, 1));
+  ink.colorNode = color(paint.clone().multiplyScalar(0.3)).mul(ambientLevel);
   // 2 mm out from the panel, so the line doesn't flicker into the paint.
   ink.positionNode = pushedOut(0.002);
   const line = new THREE.LineSegments(lines, ink);
@@ -783,7 +778,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
       const woven = !!carbon?.parts.includes(part);
       if (woven) weave(data, g);
       const panel = new DeformablePart(g, panelMaterial, PANEL_SIDE);
-      if (name !== 'body') panel.mesh.add(shutLines(g, woven ? BLACK : paint, data.materials.indexOf('black'), b));
+      if (name !== 'body') panel.mesh.add(shutLines(g, woven ? BLACK : paint, data.materials.indexOf('black')));
       separateWindows(panel.mesh, data.materials.indexOf('glass'), windows);
       panels.push(panel);
       continue;
@@ -959,6 +954,16 @@ interface Detail {
 
 /** How much less a body panel dents from a hit straight from the side (DeformablePart's `side`). */
 const PANEL_SIDE = 0.35;
+
+/**
+ * A black deck across the car just under the windows: the models have no wheel housings, so the road, and the panels'
+ * shut lines, would show through the car. It dents with the panels, or a crushed door would leave it sticking out.
+ */
+function cabinDeck(b: BodyShape): DeformablePart {
+  const [front, back] = [b.screen[0], b.backlight[0] + 0.05];
+  const deck = new THREE.PlaneGeometry(2 * b.cabinHalfX, front - back, 8, 16).rotateX(-Math.PI / 2).translate(0, b.belt - 0.05, (front + back) / 2);
+  return new DeformablePart(deck, new THREE.MeshBasicMaterial({ color: INSIDE }), PANEL_SIDE);
+}
 
 /** How far a career tailpipe reaches behind the factory outlet. */
 const TIP_OUT = { sport: 0.07, race: 0.16 };
@@ -1275,6 +1280,7 @@ export class CarMesh {
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
+    this.parts.push(cabinDeck(b));
     this.parts.forEach((p) => this.group.add(p.mesh));
     this.detailGroup = built.details;
     this.group.add(this.detailGroup);
