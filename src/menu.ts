@@ -32,6 +32,8 @@ interface MenuItem<T> {
   locked?: boolean;
   /** The question when the row flips for confirmation, e.g. on purchase. Read on click; yes gives the value, no flips back. */
   confirm?: () => string;
+  /** What the two answers to `confirm` say instead of Ja and Nej, e.g. what is bought and Avbryt. The first is highlighted. */
+  answers?: [string, string];
   /** The option in use (the fitted tyre, the paint on the car): a check mark of its own, apart from the highlight that follows the keys and the mouse. */
   chosen?: boolean;
   /**
@@ -113,6 +115,18 @@ export interface MenuOptions<T> {
   heroImage?: string;
   /** What ← → do on a hero page instead of browsing its tabs (then ↑ ↓ browse), e.g. change the stage shown. */
   stepper?: { label: string; step: (d: 1 | -1) => void };
+  /** Pages side by side under the heading, one of them this one: ← and →, or a click, give the value of another. For pages whose choices stand in a column (`carView`). */
+  tabs?: { label: string; value: T; on: boolean }[];
+  /** What C (X on a gamepad) switches between, e.g. the car now and with the choice; `label` is what the next press does. */
+  compare?: { label: () => string; toggle: () => void };
+  /** The choices that led here, to the left of the column, for pages whose choices stand in one (`carView`): going in, the chosen row moves there; going back, it moves home. → then goes in as Enter does and ← back as Esc. `[]` on the first page. */
+  crumbs?: string[];
+  /** One of the crumbs is clicked, just before the menu closes with `cancel`: how many pages up it is beyond the usual one. */
+  onCrumb?: (further: number) => void;
+  /** Called when a row flipped for confirmation is answered with its second answer or Esc, and so flips back. */
+  onUnflip?: () => void;
+  /** Kept by the caller between two showings of a page whose choices scroll: where they were scrolled to. */
+  scroll?: { top: number };
   /** A heading of its own between the text and the choices (HTML), e.g. the championships' class picker. */
   subheading?: string;
   /** A text field below the text, with `value` filled in; onDone gets what was typed when the menu closes. */
@@ -191,7 +205,56 @@ function pin(el: HTMLElement, r: DOMRect) {
  * The panels of a side menu that just closed, pinned where they were, and which way the player went:
  * if the next side menu opens right after, the old panels slide out and the new ones slide in.
  */
-let leaving: { panels: HTMLElement; back: boolean; at: number; title: string; hero?: boolean; carView?: boolean } | null = null;
+let leaving: { panels: HTMLElement; back: boolean; at: number; title: string; hero?: boolean; carView?: boolean; trail?: Trail } | null = null;
+
+/** A page's crumbs, and where they and the chosen row were on screen, by their text. */
+interface Trail {
+  crumbs: string[];
+  places: Map<string, { rect: DOMRect; width: string; background: string }>;
+}
+const rowText = (row: Element) => row.querySelector('span')?.textContent?.trim() ?? '';
+const placeOf = (row: HTMLElement) => ({ rect: row.getBoundingClientRect(), width: getComputedStyle(row).width, background: getComputedStyle(row).backgroundColor });
+
+/**
+ * Between two pages with crumbs: the chosen row goes out to the crumbs, or the last crumb back to its row, while the rest
+ * fades. Never at a slant: out to the side and then up, and home the same way, down and then in.
+ */
+function unfold(el: HTMLElement, panels: HTMLElement, old: HTMLElement, { crumbs, places }: Trail, now: string[], rows: HTMLElement[]) {
+  const zoom = uiZoom();
+  type At = ReturnType<typeof placeOf>;
+  const back = crumbs.length > now.length;
+  const shown = [...panels.querySelectorAll<HTMLElement>('.crumbs > button')];
+  // The way home is taken by the old page's crumb: the row itself is cut off by its list's edge.
+  const leaver = back ? old.querySelectorAll<HTMLElement>('.crumbs > button')[now.length] : undefined;
+  const row = leaver && rows.find((r) => rowText(r) === rowText(leaver));
+  const start = leaver ? placeOf(leaver) : places.get(now.at(-1)!);
+  const end = leaver ? row && placeOf(row) : shown.length ? placeOf(shown.at(-1)!) : undefined;
+  const dx = start && end ? Math.abs(end.rect.left - start.rect.left) : 1;
+  const dy = start && end ? Math.abs(end.rect.top - start.rect.top) : 0;
+  // How much of the time goes sideways: all of it from the first row, which is level with the crumbs.
+  const side = dy < 2 ? 1 : Math.min(0.65, Math.max(0.35, dx / (dx + dy)));
+  const duration = side === 1 ? 280 : 420;
+  const move = (b: HTMLElement, from: At, to: At, base: At, fill?: FillMode) => {
+    const [x, y] = back ? [from, to] : [to, from];
+    const at = (h: At, v: At) => ({ translate: `${(h.rect.left - base.rect.left) / zoom}px ${(v.rect.top - base.rect.top) / zoom}px`, width: h.width, background: h.background, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' });
+    b.animate([at(from, from), { ...at(x, y), offset: back ? 1 - side : side }, at(to, to)], { duration, fill });
+  };
+  panels.classList.add('unfold');
+  for (const crumb of shown) {
+    const from = places.get(rowText(crumb));
+    const to = placeOf(crumb);
+    if (from) move(crumb, from, to, to);
+  }
+  old.classList.add('gone');
+  el.append(old);
+  if (leaver && row) {
+    leaver.classList.add('going');
+    const from = placeOf(leaver);
+    move(leaver, from, placeOf(row), from, 'forwards');
+    row.animate({ opacity: [0, 0] }, duration);
+  }
+  setTimeout(() => old.remove(), duration);
+}
 
 let blipCtx: AudioContext | null = null;
 let menuOutput: GainNode;
@@ -306,7 +369,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     boot.classList.add('from-boot');
     leaving = { panels: boot, back: false, at: performance.now(), title: '' };
   }
-  el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair', opts.hero && 'hero', opts.carView && 'carview', opts.orbit && 'orbit', opts.still && 'still', opts.over && 'over', opts.over === 'paused' && 'paused'].filter(Boolean).join(' ');
+  el.className = [opts.solid ? 'solid' : opts.side && 'side', opts.aside && !opts.side && 'pair', opts.hero && 'hero', opts.carView && 'carview', opts.orbit && 'orbit', opts.crumbs && 'crumbed', opts.still && 'still', opts.over && 'over', opts.over === 'paused' && 'paused'].filter(Boolean).join(' ');
   // In a list of pictures, long enough to scroll, the way back sits beside the heading instead of at the end (see .title-row in index.html).
   const last = opts.items.length - 1;
   const backUp = (opts.hero || opts.items.some((it) => it.image)) && !opts.itemsInAside && !opts.itemsBelow && !opts.backWithItems && opts.cancel !== undefined && opts.items[last]?.value === opts.cancel;
@@ -334,10 +397,12 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     <div class="panel">
       ${backUp ? `<div class="title-row"><h1>${opts.title}</h1>${row(opts.items[last]!, last)}${opts.items.map((it, i) => (it.up && i !== last ? row(it, i) : '')).join('')}</div>` : `<h1>${opts.title}</h1>`}
       ${opts.subtitle ? `<div class="subtitle">${opts.subtitle}</div>` : ''}
+      ${opts.tabs ? `<div class="page-tabs" role="tablist">${opts.tabs.map((x, i) => `<span role="tab" data-tab="${i}" aria-selected="${x.on}"><b>${x.label}</b></span>`).join('')}</div>` : ''}
       ${opts.hero && opts.aside && !opts.carView ? `<div class="hero-row">${body}${asides}</div>` : body}
       ${opts.hero && !opts.carView ? '<div class="hero-info"></div>' : ''}
       ${opts.subheading ? `<h2 class="subheading">${opts.subheading}</h2>` : ''}
       ${opts.input ? `<input type="text" autocomplete="off" spellcheck="false" placeholder="${opts.input.placeholder}" />` : ''}
+      ${opts.crumbs?.length ? `<div class="page-tabs" aria-hidden="true"><span>&nbsp;</span></div><div class="crumbs">${opts.crumbs.map((c, i) => `<button tabindex="-1" data-crumb="${i}"><span>${c}</span></button>`).join('')}</div>` : ''}
       ${opts.itemsInAside || opts.itemsBelow ? '' : items}
       ${opts.hero && opts.carView ? `<div class="hero-info"></div>${asides}` : ''}
     </div>
@@ -350,7 +415,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   el.innerHTML = `${hero}${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
     ${opts.left ? `<div class="news">${opts.left}${opts.items.map((it, i) => (it.left ? row(it, i) : '')).join('')}</div>` : ''}`;
   // The page's name for a screen reader, read as the focus comes into it.
-  el.ariaLabel = el.querySelector('h1')?.textContent ?? null;
+  el.ariaLabel = [el.querySelector('h1')?.textContent, ...(opts.crumbs ?? [])].filter(Boolean).join(', ') || null;
   el.style.display = 'flex';
   const fit = () => fitMaps(el);
   fit();
@@ -381,13 +446,15 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       heading.animate({ translate: [`${(bootHeading.left - to.left) / zoom}px ${(bootHeading.top - to.top) / zoom}px`, '0 0'] }, { duration: 320, easing: 'ease-in-out' });
     }
   }
+  const came = opts.crumbs && leaving && performance.now() - leaving.at < 1500 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? leaving : null;
   leaving = null;
   // A page's long text (the achievements, the history) or, in a low window, the whole menu: what the keys scroll.
-  const scroller = () => [...el.querySelectorAll<HTMLElement>('.body'), el].find((b) => b.scrollHeight > b.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(b).overflowY));
+  const scroller = () => [...el.querySelectorAll<HTMLElement>('.body, .aside'), el].find((b) => b.scrollHeight > b.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(b).overflowY));
   // The body's own buttons (the controls list's Edit): stops before the choices, for ↑ ↓ and Tab.
   const ownStops = () => [...el.querySelectorAll<HTMLElement>('.body [data-keys]:not(:disabled)')];
   // The keys that work here, under the choices, by how the page lies; Esc only where it goes back.
   // After the caller's own turn, which may fill the body (the controls list).
+  const inward = !!opts.crumbs?.length;
   const drawHint = () => {
     const hint = el.querySelector('.keyhint');
     if (!hint) return;
@@ -398,9 +465,13 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       browse && `${kbdHtml(browse)} ${t('bläddra', 'browse')}`,
       !browse && scroller() && `${kbdHtml(['ArrowUp', 'ArrowDown'])} ${t('rulla', 'scroll')}`,
       opts.stepper && `${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${opts.stepper.label}`,
-      !onlyBack && `${kbdHtml(['Enter'])} ${t('välj', 'select')}`,
+      opts.tabs && `${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('byt flik', 'change tab')}`,
+      !onlyBack && `${kbdHtml(inward ? ['ArrowRight', 'Enter'] : ['Enter'])} ${t('välj', 'select')}`,
       !opts.stepper && opts.items.some((it) => it.step) && `${kbdHtml(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}`,
-      opts.cancel !== undefined && `${kbdHtml(['Escape'])} ${t('tillbaka', 'back')}`,
+      opts.cancel !== undefined && `${kbdHtml(inward ? ['ArrowLeft', 'Escape'] : ['Escape'])} ${t('tillbaka', 'back')}`,
+      opts.compare && `${kbdHtml(['KeyC'])} ${opts.compare.label()}`,
+      // The showroom's own keys (carSelect.ts).
+      opts.orbit && `${kbdHtml(['KeyQ', 'KeyE'])} ${t('vrid', 'turn')} · ${kbdHtml(['KeyR', 'KeyF'])} ${t('zooma', 'zoom')}`,
     ].filter(Boolean).join(' · ');
     // The hint has taken its room from the card.
     fit();
@@ -455,6 +526,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     void b.offsetWidth;
     b.classList.add('flipped');
     choose(on);
+    // It is taller now, and its answers must be in sight.
+    b.scrollIntoView({ block: 'nearest' });
   };
   const select = (i: number, scroll = true) => {
     if (!opts.items[sel]!.left) beforeLeft = sel;
@@ -487,10 +560,13 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       }
     }
     opts.onSelect?.(opts.items[sel]!.value);
+    if (opts.compare) drawHint();
   };
   const first = Math.max(0, opts.items.findIndex((it) => it.value === opts.initial));
+  if (opts.scroll && itemsEl) itemsEl.scrollTop = opts.scroll.top;
   // Opening on the first row stays at the top, so a long body (e.g. Historik) is read from its start.
   select(first, first > 0);
+  if (came?.trail && incoming && came.trail.crumbs.join() !== opts.crumbs!.join()) unfold(el, incoming, came.panels, came.trail, opts.crumbs!, buttons);
   const input = el.querySelector('input');
   // Set here rather than in the HTML, so what was typed needs no escaping.
   if (input) input.value = opts.input?.value ?? '';
@@ -537,13 +613,15 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         const i = opts.items.indexOf(item);
         const alt = item.alternatives;
         if (alt) flip(i, item.label, alt.labels, alt.current, alt.current);
-        else flip(i, item.confirm!(), [t('Ja', 'Yes'), t('Nej', 'No')], 0, 1);
+        else flip(i, item.confirm!(), item.answers ?? [t('Ja', 'Yes'), t('Nej', 'No')], 0, 1);
         return;
       }
       if (flipped && item && flipped.i === opts.items.indexOf(item) && flipped.on === flipped.back) {
         click(2600);
         click(1400, 0.06);
         unflip();
+        opts.onUnflip?.();
+        if (opts.compare) drawHint();
         return;
       }
       // Duh-duh: two low, falling tones when the choice isn't allowed.
@@ -556,15 +634,23 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         click(1400, 0.06);
       } else click(4500);
       opts.input?.onDone(input?.value ?? '');
+      if (opts.scroll && itemsEl) opts.scroll.top = itemsEl.scrollTop;
       removeEventListener('keydown', onKey, true);
       removeEventListener('resize', fit);
       const close = () => {
         const panels = el.querySelector<HTMLElement>('.panels:not(.out-fwd, .out-back)');
         if (panels) {
+          const crumbs = opts.crumbs;
+          // Under a finger that need not be the highlighted one.
+          const chosen = item && buttons[opts.items.indexOf(item)];
+          if (crumbs && chosen) for (const b of buttons) b.classList.toggle('selected', b === chosen);
+          const trail = crumbs && { crumbs, places: new Map([...panels.querySelectorAll<HTMLElement>('.crumbs > button'), ...(chosen ? [chosen] : [])].map((b) => [rowText(b), placeOf(b)])) };
+          // Its choices and card share its height, so as it fades it keeps that too.
+          if (crumbs) panels.style.height = `${panels.offsetHeight}px`;
           pin(panels, panels.getBoundingClientRect());
-          panels.classList.remove('in-fwd', 'in-back', 'in-boot');
+          panels.classList.remove('in-fwd', 'in-back', 'in-boot', 'unfold');
           panels.remove();
-          leaving = { panels, back: value === opts.cancel, at: performance.now(), title: opts.title, hero: opts.hero, carView: opts.carView };
+          leaving = { panels, back: value === opts.cancel, at: performance.now(), title: opts.title, hero: opts.hero, carView: opts.carView, trail };
         }
         closed = true;
         el.style.display = 'none';
@@ -627,6 +713,20 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       while (buttons[i] && top(i - 1) === top(i)) i--;
       step(i - sel);
     };
+    const turnTab = (d: -1 | 1) => {
+      const tabs = opts.tabs!;
+      done(tabs[(tabs.findIndex((x) => x.on) + d + tabs.length) % tabs.length]!.value);
+    };
+    el.querySelector('.page-tabs')?.addEventListener('click', (e) => {
+      const tab = opts.tabs![Number((e.target as Element).closest<HTMLElement>('[data-tab]')?.dataset.tab)];
+      if (tab && !tab.on) done(tab.value);
+    });
+    el.querySelector('.crumbs')?.addEventListener('click', (e) => {
+      const crumb = (e.target as Element).closest<HTMLElement>('[data-crumb]');
+      if (!crumb || opts.cancel === undefined) return;
+      opts.onCrumb?.(opts.crumbs!.length - 1 - Number(crumb.dataset.crumb));
+      done(opts.cancel);
+    });
     const onKey = (e: KeyboardEvent) => {
       // The body's own keys: a field recording keys takes them all, its buttons Enter and Space (see controlsMenu.ts).
       const own = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-keys]') : null;
@@ -635,13 +735,16 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       // In the text field keys are typed as usual; only Enter and Esc control the menu.
       if (e.target === input && e.code !== 'Enter' && e.code !== 'Escape') return;
       e.preventDefault();
-      if (e.repeat && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) return;
+      const sidewaysKey = (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD');
+      if (e.repeat && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape' || e.code === 'KeyC' || (opts.crumbs && sidewaysKey))) return;
       if (flipped && (e.code === 'ArrowLeft' || e.code === 'KeyA')) choose(0);
       else if (flipped && (e.code === 'ArrowRight' || e.code === 'KeyD')) choose(1);
       else if (flipped && e.code === 'Escape') {
         click(2600);
         click(1400, 0.06);
         unflip();
+        opts.onUnflip?.();
+        if (opts.compare) drawHint();
       } else if (e.code === 'ArrowUp' || e.code === 'KeyW') vertical(-1);
       else if (e.code === 'ArrowDown' || e.code === 'KeyS') vertical(1);
       else if (e.code === 'PageUp' || e.code === 'PageDown') {
@@ -650,13 +753,20 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       } else if (e.code === 'Tab') {
         if (!toStop(e.shiftKey ? -1 : 1)) step(e.shiftKey ? -1 : 1);
       }
-      else if (!opts.stepper && opts.items[sel]!.step && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD')) {
+      else if (!opts.stepper && opts.items[sel]!.step && sidewaysKey) {
         opts.items[sel]!.step!(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
         done(opts.items[sel]!.value, opts.items[sel]);
       }
-      else if (opts.stepper && (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD')) opts.stepper.step(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
+      else if (opts.stepper && sidewaysKey) opts.stepper.step(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
       else if (leftChoice() >= 0 && !sideways() && (e.code === 'ArrowLeft' || e.code === 'KeyA')) select(leftChoice());
       else if (opts.items[sel]!.left && (e.code === 'ArrowRight' || e.code === 'KeyD')) select(beforeLeft);
+      else if (inward && (e.code === 'ArrowLeft' || e.code === 'KeyA')) done(opts.cancel!);
+      // Not onto the way back, which is out.
+      else if (inward && (e.code === 'ArrowRight' || e.code === 'KeyD')) opts.items[sel]!.value !== opts.cancel && done(opts.items[sel]!.value, opts.items[sel]);
+      else if (opts.compare && e.code === 'KeyC') {
+        opts.compare.toggle();
+        drawHint();
+      } else if (opts.tabs && sidewaysKey) turnTab(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
       else if (sideways() && (e.code === 'ArrowLeft' || e.code === 'KeyA')) select(sel - 1);
       else if (sideways() && (e.code === 'ArrowRight' || e.code === 'KeyD')) select(sel + 1);
       else if (e.code === 'Enter' || e.code === 'Space') done(opts.items[sel]!.value, opts.items[sel]);
@@ -678,6 +788,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         if (c && flipped?.i === i) choose(Number(c.dataset.c));
         const s = (e.target as HTMLElement).closest<HTMLElement>('[data-step]');
         if (s) opts.items[i]!.step?.(Number(s.dataset.step) as -1 | 1);
+        // A finger has no hover: a row that stays on the page, with its question or its no, takes the highlight as it is tapped.
+        if (i !== sel && (opts.items[i]!.confirm || opts.items[i]!.denied)) select(i, false);
         done(opts.items[i]!.value, opts.items[i]);
       });
       // Only a mouse that moves takes the highlight: a menu opening under a resting pointer keeps it on its default
