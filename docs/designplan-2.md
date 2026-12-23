@@ -283,7 +283,7 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [x] HUD-11 · Förstora den runda mätaren på desktop — klar (Claude, 29a0460)
 - [x] BIL-11 · Synkronisera namn, pris, köp och 3D-modell — klar (Claude, 5d8a299 och justeringar efter granskning)
 - [x] BIL-12 · Gör det tydligt när pengarna inte räcker — klar (Claude, 5d8a299 och justeringar efter granskning)
-- [ ] BIL-13 · Ge egenskapsstaplarna en referens — ledig
+- [x] BIL-13 · Ge egenskapsstaplarna en referens — klar (Claude, se commit med BIL-13; en egen stapel för spelarens bil i stället för siffror)
 - [ ] MEN-11 · Låt nyheterna ta mindre plats — ledig
 - [ ] GEO-01 · Välj pilotetapp och kontrollera underlaget — ledig
 - [ ] GEO-02 · Bygg en avstängningsbar prototyp på en etapp — ledig

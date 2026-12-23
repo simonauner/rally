@@ -3,7 +3,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { emissive, mrt, output, pass } from 'three/tsl';
 import { partCosts, repairPart, type CarDamage, type RepairPart } from './career/championship';
 import { lang, locale, t, tn } from './i18n';
-import { backItem, LOCK_ICON, moveClick, showMenu, stepArrow } from './menu';
+import { backItem, LOCK_ICON, moveClick, showMenu, stepArrow, stepValue } from './menu';
 import { Car } from './physics/car';
 import type { CarModel, CarParams } from './physics/params';
 import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
@@ -135,11 +135,12 @@ function starHtml(s: CarSpecs, vs: CarSpecs[]): string {
   }).join('')}<polygon points="${shape(s)}"/>${vs.map((v) => `<polygon class="vs" points="${shape(v)}"/>`).join('')}${labels}</svg>`;
 }
 
-/** The star plot's axes and scores as named bars from 0 to 100, on the same scale for every car. */
-const barsHtml = (s: CarSpecs) =>
+/** The star plot's axes and scores as named bars from 0 to 100, on the same scale for every car, each with that of the player's own car `ref` outlined under it if given. */
+const barsHtml = (s: CarSpecs, ref?: { name: string; specs: CarSpecs }) =>
   `<table class="bars">${STAR_AXES.map(({ axis, name, how }) => {
     const v = Math.round(score(s, axis));
-    return `<tr title="${how}"><th>${name}</th><td><i><b style="width: ${v}%"></b></i></td><td>${v}</td></tr>`;
+    const r = ref && Math.round(score(ref.specs, axis));
+    return `<tr title="${how}"><th>${name}</th><td><i><b style="width: ${v}%"></b></i>${ref ? `<i class="vs" role="img" aria-label="${ref.name}: ${r}"><b style="width: ${r}%"></b></i>` : ''}</td><td class="score">${v}</td></tr>`;
   }).join('')}</table>`;
 
 /** Folds .more out and in on small screens (index.html). */
@@ -167,7 +168,10 @@ export interface PickOptions {
   locked?: (m: CarModel) => boolean;
   /** The button text for a locked car. */
   lockedLabel?: string | ((m: CarModel) => string);
-  /** Cars to compare with (e.g. the ones you own, or in the garage the others there); adds a Jämför button that shows them side by side. */
+  /**
+   * Cars to compare with (e.g. the ones you own, or in the garage the others there); adds a Jämför button that shows them side by side,
+   * or at the dealer steps through them, each outlined under the bars.
+   */
   compare?: CarModel[];
   /** The car as it left the factory; the specs then show what the upgrades changed. */
   stock?: (m: CarModel) => CarModel;
@@ -888,6 +892,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   const locked = (m: CarModel) => opts.locked?.(m) ?? false;
   let current = Math.max(0, cars.findIndex((m) => (opts.initial ? m === opts.initial : !locked(m))));
   let compared = 0;
+  /** The player's car outlined under the dealer's bars: none until Jämför is pressed, then kept while browsing. */
+  let reference: CarModel | undefined;
   /**
    * The car name with arrows; no <button> since showMenu turns every button in the menu into a menu item.
    * `aligned` keeps the arrows' room and the extra line even when empty, so compared panels' rows line up.
@@ -914,8 +920,9 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   let open = true;
   // The timeout keeps it going while the turntable leaves the frames little idle time.
   const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 200 }) : setTimeout(f, 50));
+  const toWarm = [...cars, ...(opts.compare ?? [])];
   const warm = (i: number) => {
-    const m = cars[i];
+    const m = toWarm[i];
     if (!open || !m) return;
     dataOf(m);
     const stock = opts.stock?.(m);
@@ -944,7 +951,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       const [power, , weight, , drive] = dataOf(m).rows;
       const summary = [power, weight, drive].map((r) => `<tr><th>${r.k}</th><td>${r.full}</td></tr>`).join('');
       // The text last: it differs in length, and above them it would move the rows from car to car.
-      return `<div class="dealer-card"><div class="more">${barsHtml(dataOf(m).specs)}<table class="specs car-specs">${summary}</table><div class="blurb">${m.blurb[lang]}</div></div>${DETAILS}</div>`;
+      return `<div class="dealer-card"><div class="more">${barsHtml(dataOf(m).specs, reference && { name: reference.make().name, specs: dataOf(reference).specs })}<table class="specs car-specs">${summary}</table><div class="blurb">${m.blurb[lang]}</div></div>${DETAILS}</div>`;
     }
     // .more folds away on small screens so the car shows above the panel.
     return `${opts.plaque?.(m) ?? ''}<div class="more">${specsHtml(m)}</div>${DETAILS}`;
@@ -968,9 +975,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   const asideHtml = (pin?: CarModel) => {
     const cmp = pin ? [pin] : others();
     const o = pin ?? cmp[compared]!;
-    // At the dealer the first aside is what you own, said under its name; in the garage everything is, so the title already says it.
-    const owned = opts.dealer && (pin || !pinned) ? t('i garaget', 'in the garage') : '';
-    return `<div class="body">${navHtml(cmp, o, 'data-cmp', owned, true)}${specsHtml(o, comparedCars())}</div>`;
+    return `<div class="body">${navHtml(cmp, o, 'data-cmp', '', true)}${specsHtml(o, comparedCars())}</div>`;
   };
   /** Changes the panel (its text, or folding the details) with a smooth transition to the new height. */
   const reflow = (change: (body: Element, panel: HTMLElement) => void) => {
@@ -1049,13 +1054,16 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   const click = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-step], [data-cmp], [data-details]');
     if (el?.dataset.details !== undefined) reflow((_, panel) => panel.classList.toggle('open'));
-    if (el?.dataset.step) step(Number(el.dataset.step));
+    // The arrows in the Jämför row are the row's own.
+    if (el?.dataset.step && !el.closest('button')) step(Number(el.dataset.step));
     if (el?.dataset.cmp) stepCompare(Number(el.dataset.cmp));
   };
   menu.addEventListener('click', click);
 
   let pick: 'pick' | 'compare' | 'back' | 'specs';
-  let focusSpecs = false;
+  let focus: typeof pick = 'pick';
+  /** Which way the dealer's Jämför row goes: on with Enter, either way with its arrows. */
+  let compareStep: 1 | -1 = 1;
   for (;;) {
     const page: Promise<typeof pick> = showMenu<typeof pick>({
       title: headingHtml(cars[current]!),
@@ -1067,18 +1075,27 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       body: bodyHtml(cars[current]!),
       // Stacked: ← → are for browsing the cars. Köp, the last of them, is where it opens.
       items: [
-        ...(others().length ? [{ label: t('Jämför', 'Compare'), value: 'compare' as const }] : []),
+        ...(others().length
+          ? [{
+              // At the dealer an only car is named at once, as there is no other to choose.
+              label: `${t('Jämför', 'Compare')}${dealer && others().length === 1 ? ` ${others()[0]!.make().name}` : ''}`,
+              detail: reference && others().length > 1 ? stepValue(reference.make().name) : undefined,
+              step: (d: 1 | -1) => (compareStep = d),
+              value: 'compare' as const,
+            }]
+          : []),
         ...(dealer ? [{ label: specifications, value: 'specs' as const }] : []),
         { label: actionLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => (locked(cars[current]!) ? pickLabel(cars[current]!) : waiting()) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
         backItem('back'),
       ],
-      initial: focusSpecs ? 'specs' : 'pick',
+      initial: focus,
+      still: dealer && focus === 'compare',
       cancel: 'back',
     });
     browsing = true;
     pick = await page;
     browsing = false;
-    focusSpecs = pick === 'specs';
+    focus = pick === 'specs' || (dealer && pick === 'compare') ? pick : 'pick';
     if (pick === 'specs') {
       const m = cars[current]!;
       await showMenu({
@@ -1092,12 +1109,19 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       });
       continue;
     }
+    if (pick === 'compare' && dealer) {
+      const list = others();
+      // On to the next car; an only one is shown and hidden.
+      reference = !reference ? list[0] : list.length > 1 ? list[(list.indexOf(reference) + compareStep + list.length) % list.length] : undefined;
+      compareStep = 1;
+      continue;
+    }
     if (pick === 'compare') {
       for (;;) {
         // The list changes with the car browsed to and the one pinned, so the last place in it may be past its end.
         compared %= others().length;
         const more = await showMenu({
-          title: opts.dealer ? t('Till salu', 'For sale') : (opts.title ?? t('Välj bil', 'Choose car')),
+          title: opts.title ?? t('Välj bil', 'Choose car'),
           subtitle: opts.subtitle?.(),
           side: true,
           hero: true,
