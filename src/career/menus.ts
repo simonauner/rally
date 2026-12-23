@@ -718,7 +718,7 @@ async function sponsors(showCar: ShowCar) {
       body: `<div>${t("Avtalen gäller alla dina bilar utom fabriksbilar i fabrikslivré.", "The deals hold for all your cars but works cars in works livery.")}${next ? ` ${t(`${next[0]} ${next[0] === 1 ? "seger" : "segrar"} öppnar ${next[1]} (${wins}/${next[0]}).`, `${next[0]} ${next[0] === 1 ? "win opens" : "wins open"} ${next[1]} (${wins}/${next[0]}).`)}` : ""}</div>`,
       items: [
         ...card(
-          t("Sponsor", "Sponsor"),
+          offers.length > 1 ? t("Väntande erbjudanden", "Pending offers") : t("Väntande erbjudande", "Pending offer"),
           offers.length ? callers(career, offers) : "",
           offers.length > 1
             ? t("Skriv på med dem du vill ha. Nya kan höra av sig när du vinner mästerskap.", "Sign with those you want. New ones may call when you win championships.")
