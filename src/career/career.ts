@@ -2236,9 +2236,6 @@ export const upgradesFor = (car: string) => {
 /** The parts the garage shows for the car: those sold, and what it has of those that no longer are. */
 export const offeredParts = (career: CareerState, car: string) => upgradesFor(car).filter((u) => !u.retired || ownsPart(career, car, u.id));
 
-/** The decals for the car's fitted parts, in part order. */
-export const sponsorsOf = (upgrades: Levels) => UPGRADES.filter((u) => upgrades[u.id]).map((u) => u.sponsor);
-
 /**
  * The car's parameters with the career's upgrades, worked out from the factory's `params`, which are left as they are.
  * One part per place, in the catalogue's order but for a new kind of engine, which goes on first, so neither the order

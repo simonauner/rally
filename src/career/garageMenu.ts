@@ -6,7 +6,6 @@
 
 import { isText, MAX_BUILDS, type CareerState } from '../account/protocol';
 import type { Showroom } from '../carSelect';
-import { sponsorDeals } from '../dev';
 import { decimal, locale, t, tn } from '../i18n';
 import { backItem, coins, LOCK_ICON, showMenu, type MenuOptions } from '../menu';
 import { CARS, type CarModel } from '../physics/params';
@@ -157,7 +156,7 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
 
   /** The places in the Appearance tab, or on one of the pages under it. */
   function lookRows(career: CareerState, group?: string): MenuOptions<string>['items'] {
-    const worn = sponsorDeals ? mainOn(career, car) : undefined;
+    const worn = mainOn(career, car);
     return LOOKS.flatMap(({ place, sponsored, works: forWorks, group: page, text }, i) => {
       const p = place(car);
       const on = p.choices(career).find((c) => c.worn);
@@ -174,8 +173,8 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
   }
 
   function looksItems(career: CareerState): MenuOptions<string>['items'] {
-    const main = sponsorDeals ? mainSponsor(career) : undefined;
-    const worn = sponsorDeals ? mainOn(career, car) : undefined;
+    const main = mainSponsor(career);
+    const worn = mainOn(career, car);
     const owned = career.garage[car]!;
     const pages = [...new Set(LOOKS.flatMap((l) => l.group ?? []))].filter((g) => lookRows(career, g).length);
     return [

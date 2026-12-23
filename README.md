@@ -733,6 +733,11 @@ driven, so it is night after a night stage. A broken engine or front wheels put 
 wheels the rear; once the parts holding an end up are repaired its stands are pulled out and the car's own physics drops
 it onto its springs (`showroom` in `src/carSelect.ts`).
 
+Championship wins bring sponsors, whose names on the car cut the price of parts, paint, service and repairs. They call after
+most wins, the small ones first, and can later offer to extend their deals. At 15 wins the driver chooses a main sponsor, which dresses the
+car in its livery and adds 15% to the prize money. The rules, rates and balance are in [docs/sponsors.md](docs/sponsors.md)
+(`src/career/sponsors.ts`, `deals.ts`).
+
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. A bought part stays owned when another takes its place, and is put back for free; how parts, looks and
 builds are saved is in [docs/garage/02.md](docs/garage/02.md), and how the garage's pages are built in [docs/garage/06.md](docs/garage/06.md). What the parts do, measured, is in [docs/garage/07.md](docs/garage/07.md), the carbon fibre panels in [docs/garage/09b.md](docs/garage/09b.md), start numbers, names, finishes, stripes and details in [docs/garage/10.md](docs/garage/10.md), and the class in competitions in [docs/garage/05.md](docs/garage/05.md). The garage also sells paint, a money sink for late in the career (Lack): eight colours per car

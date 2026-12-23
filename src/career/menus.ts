@@ -2,7 +2,7 @@
 
 import type { CareerState, HistoryEntry } from "../account/protocol";
 import { caughtUp } from "../account/sync";
-import { devUnlock, sponsorDeals } from "../dev";
+import { devUnlock } from "../dev";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
 import { applause, backItem, coins, LOCK_ICON, fitMaps, moveClick, setHeroImage, showMenu, stepArrow, type MenuOptions } from "../menu";
@@ -382,7 +382,7 @@ export async function careerMenu(
     }
   }
   // The offers the wins since the last time have brought; the main sponsors' is worth a reminder after each championship.
-  if (sponsorDeals && withOffers(career) !== career && (await caughtUp())) {
+  if (withOffers(career) !== career && (await caughtUp())) {
     const before = loadCareer().career;
     career = withOffers(before);
     // The draws are saved also when no one called.
@@ -393,7 +393,7 @@ export async function careerMenu(
     if (fresh.length && !before.sponsors && gained === 0) calls.push({ html: t("Företag betalar nu för att synas på din bil, i stället för dekalerna från delarna. Du har avtal att välja!", "Companies now pay to be seen on your car, in place of the decals from its parts. You have deals to choose!"), sponsors: true });
     else for (const list of byKind(before, fresh)) if (list.length) calls.push({ html: callers(before, list), sponsors: true });
   }
-  if (sponsorDeals && gained > 0 && mainOffers(career).length) calls.push({ html: t("Du kan välja en huvudsponsor.", "You can choose a main sponsor."), sponsors: true });
+  if (gained > 0 && mainOffers(career).length) calls.push({ html: t("Du kan välja en huvudsponsor.", "You can choose a main sponsor."), sponsors: true });
   const earned = caught.awards.reduce((sum, a) => sum + a.prize, 0);
   let countFrom = career.money - gained - bonus.bonus - earned;
   // Shown with this menu, where their Visa buttons leave from; those still up when the player moves on come back with it.
@@ -470,18 +470,14 @@ export async function careerMenu(
               value: "garage",
             },
             dealerItem,
-            ...(sponsorDeals
-              ? [
-                  {
-                    label: t("Sponsorer", "Sponsors"),
-                    note: t("Avtal som sänker priset på delar och service, mot att namnet syns på dina bilar.", "Deals that cut the price of parts and service, for a name on your cars."),
-                    detail: sponsorsDetail(career),
-                    image: SPONSORS_IMAGE,
-                    badge: sponsorDecisions(career) ? String(sponsorDecisions(career)) : undefined,
-                    value: "sponsors",
-                  },
-                ]
-              : []),
+            {
+              label: t("Sponsorer", "Sponsors"),
+              note: t("Avtal som sänker priset på delar och service, mot att namnet syns på dina bilar.", "Deals that cut the price of parts and service, for a name on your cars."),
+              detail: sponsorsDetail(career),
+              image: SPONSORS_IMAGE,
+              badge: sponsorDecisions(career) ? String(sponsorDecisions(career)) : undefined,
+              value: "sponsors",
+            },
             {
               label: t("Klasser", "Classes"),
               note: t(`Vinn ${TIER_WINS} mästerskap i en klass för att låsa upp nästa.`, `Win ${TIER_WINS} championships in a class to unlock the next.`),
@@ -1031,7 +1027,7 @@ function championshipPrizesHtml(career: CareerState, def: ChampionshipDef, tier:
   const won = hasWon(career, def, tier, settings.difficulty);
   const prizes = championshipMedals(def, tier, settings.difficulty, won).map((m, i): [string, string, number] => [trophy(i + 1), ordinal(i + 1), m.prize]);
   prizes.push([FLAG, t("Målgång", "Finish"), championshipPrize(def, tier, 4, settings.difficulty, won).prize]);
-  const main = sponsorDeals ? mainSponsor(career) : undefined;
+  const main = mainSponsor(career);
   const extra = main ? `<div class="note-line">${t(`${main.sponsor.name} lägger på ${Math.round(main.rate * 100)} % om bilen bär livrén`, `${main.sponsor.name} adds ${Math.round(main.rate * 100)}% if the car wears the livery`)}</div>` : "";
   const card = prizeCard(prizes, -1, "", (won ? `<div class="note-line">${t(`Redan vunnet: ${REPEAT_PRIZE * 100} %`, `Already won: ${REPEAT_PRIZE * 100}%`)}</div>` : "") + extra);
   return `<div class="section"><h2>${t("Prispengar", "Prize money")} <span class="chip">${t("Klass", "Class")} ${tier} · ${DIFFICULTY_LABEL[settings.difficulty]}</span></h2><div class="prize-cards">${card}</div></div>`;
@@ -1847,7 +1843,7 @@ export async function championshipLegDone(
   if (times.length === def.legs.length) {
     const career = loadCareer().career;
     const { prize } = championshipPrize(def, tier, place, difficultyOf(p), hasWon(career, def, tier, difficultyOf(p)));
-    const bonus = sponsorDeals ? mainBonus(career, p.car, prize) : 0;
+    const bonus = mainBonus(career, p.car, prize);
     const won = withFinish(place === 1 ? withWin(career, def, tier, difficultyOf(p)) : career, def, place, total, p.car, tier);
     // For the career menu's notices, on the other side of the page reload, and the Ny badges in the championship menu.
     const unlocked = newUnlocks(career, won, entryTiers);

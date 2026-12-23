@@ -1,6 +1,6 @@
 /** The latest news in the main menu, and the page with all of it. */
 
-import { devNews, sponsorDeals } from './dev';
+import { devNews } from './dev';
 import { locale, t } from './i18n';
 
 interface NewsItem {
@@ -15,17 +15,12 @@ interface NewsItem {
 
 /** Newest first. */
 const NEWS: NewsItem[] = [
-  // Goes out with the deals: give it that day's date then.
-  ...(sponsorDeals
-    ? [
-        {
-          date: '2026-12-22',
-          svTitle: 'Sponsorer', enTitle: 'Sponsors',
-          sv: 'Företag betalar nu för att synas på din bil. Dekalerna följer därför inte längre med delarna, utan med dina avtal, och avtalen sänker priset på delar, lack, service och reparationer. Den första sponsorn hör av sig efter din första mästerskapsseger, och fler kan komma när du vinner igen, också på en ny svårighetsgrad. Har du redan avtal kan sponsorn vilja utöka det. Vid 15 segrar väljer du en huvudsponsor som ger hela bilen sin livré och lägger på 15 % på prispengarna. Segrar du redan har räknas. Se Sponsorer i karriären.',
-          en: 'Companies now pay to be seen on your car. Decals therefore no longer come with the parts but with your deals, and the deals cut the price of parts, paint, service and repairs. The first sponsor calls after your first championship win, and more may come when you win again, also on a new difficulty. One you have a deal with may want to extend it. At 15 wins you choose a main sponsor that dresses the whole car in its livery and adds 15% to your prize money. Wins you already have count. See Sponsors in the career.',
-        },
-      ]
-    : []),
+  {
+    date: '2026-12-23',
+    svTitle: 'Sponsorer', enTitle: 'Sponsors',
+    sv: 'Företag betalar nu för att synas på din bil. Dekalerna följer därför inte längre med delarna, utan med dina avtal, och avtalen sänker priset på delar, lack, service och reparationer. Den första sponsorn hör av sig efter din första mästerskapsseger, och fler kan komma när du vinner igen, också på en ny svårighetsgrad. Har du redan avtal kan sponsorn vilja utöka det. Vid 15 segrar väljer du en huvudsponsor som ger hela bilen sin livré och lägger på 15 % på prispengarna. Segrar du redan har räknas. Se Sponsorer i karriären.',
+    en: 'Companies now pay to be seen on your car. Decals therefore no longer come with the parts but with your deals, and the deals cut the price of parts, paint, service and repairs. The first sponsor calls after your first championship win, and more may come when you win again, also on a new difficulty. One you have a deal with may want to extend it. At 15 wins you choose a main sponsor that dresses the whole car in its livery and adds 15% to your prize money. Wins you already have count. See Sponsors in the career.',
+  },
   {
     date: '2026-12-23',
     svTitle: 'Nya belöningar för körda mil', enTitle: 'New rewards for distance driven',

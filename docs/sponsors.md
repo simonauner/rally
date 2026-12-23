@@ -1,8 +1,7 @@
 # Sponsor deals in the career
 
-Sponsors and main sponsors are built but only offered on the dev server (`sponsorDeals` in `src/dev.ts`). In a build
-`?sponsorer` turns them on in that browser until `?sponsorer=av`, to try them in a real career. The rates are
-balanced in a simulated career (`npm run balance`, `tools/sponsorBalance.ts`) and still to be playtested.
+Released to everyone on 23 December 2026. The rates are balanced in a simulated career (`npm run balance`,
+`tools/sponsorBalance.ts`), not yet against real ones.
 
 There are two tiers since 22 December 2026. A first version also had suppliers, one or two to choose out of up to five, but
 the choice was hard to understand and felt arbitrary.
@@ -69,13 +68,13 @@ What the bigger ones save alone, never extended, in the simulated career of a pl
 
 | Company | Class 1 | Class 2 | Class 3 |
 | --- | --- | --- | --- |
-| STOPPA | 12 300 kr | 21 100 kr | 37 000 kr |
-| Kolvex | 10 700 kr | 25 500 kr | 45 400 kr |
-| NORDGREPP | 9 400 kr | 24 400 kr | 48 500 kr |
-| VäxelVerket | 6 900 kr | 20 700 kr | 36 300 kr |
-| Plåtslagarn | 12 300 kr | 27 800 kr | 63 200 kr |
+| STOPPA | 19 900 kr | 26 400 kr | 48 000 kr |
+| Kolvex | 32 700 kr | 30 000 kr | 48 700 kr |
+| NORDGREPP | 13 000 kr | 25 700 kr | 51 800 kr |
+| VäxelVerket | 15 600 kr | 23 200 kr | 42 300 kr |
+| Plåtslagarn | 17 000 kr | 34 600 kr | 68 500 kr |
 
-Plåtslagarn depends on how much the car is dented (6 000, 11 100 and 22 100 kr with 40% of the repairs).
+Plåtslagarn depends on how much the car is dented (8 700, 16 300 and 26 300 kr with 40% of the repairs).
 
 ## Main sponsor
 
@@ -123,36 +122,26 @@ go at once. A deal that a bigger one replaces ends without that wait. The driver
 - The choice of livery on a works car is `sponsorLivery` in the garage. `livery` is taken: `migrateCareer` refunds it.
 - `ownedModels` gives every view of an owned car its paint, rims, decals and livery, so deals go in there.
 
-## Releasing
+## Old careers
 
-In one change: make `sponsorDeals` always true and remove it with what only runs without it (`sponsorsOf`), give the
-item in `src/news.ts` that day's date, and update README and this file. Checked before it (22 December 2026): deals reach
-another device through the sync server and survive a change made there by a version from before them; a career with wins
-gets one notice for all its offers, which says where the parts' decals went. Someone without a win only reads that in the news.
+A career with wins from before the deals gets one notice for all its first offers, which says where the parts' decals went; someone
+without a win only reads that in the news. Deals survive a change made on a device with a version from before them.
 
-## Order of work
-
-1. **Balance.** Done: see below. The script's repair costs and placings are guesses; check them against real careers.
-2. **Sponsors.** Built, dev server only (`src/career/sponsors.ts`, `deals.ts`). Offers, signing, prices and saving. Decals use
-   today's rows, the biggest deals in the most visible ones. Part decals go in the same release.
-3. **Main sponsor with the full livery,** the money and the preview, on ordinary and works cars. Built, dev server only,
-   and checked in pictures on every body.
-
-### What the balance shows
+## What the balance shows
 
 How many championships it takes to afford each car, with every offer signed as it comes, extensions too:
 
 | Player | Deals | Kaze | Sora 2.0 Turbo | Hoshi Rally |
 | --- | --- | --- | --- | --- |
-| Easy, wins two in three | without | 23 | 53 | 102 |
-| | with | 22 | 43 | 75 |
-| Easy, wins two in five | without | 43 | 111 | 213 |
-| | with | 39 | 78 | 144 |
-| Medium, wins every other | without | 25 | 55 | 108 |
-| | with | 24 | 47 | 81 |
+| Easy, wins two in three | without | 31 | 65 | 115 |
+| | with | 26 | 49 | 81 |
+| Easy, wins two in five | without | 61 | 133 | 242 |
+| | with | 46 | 88 | 153 |
+| Medium, wins every other | without | 32 | 65 | 118 |
+| | with | 30 | 54 | 87 |
 
-Up to the Hoshi Rally the main sponsor alone saves 12–18% of the way and all the others together 16–23%, of which the
-extensions are 4 points. How often the offers come hardly matters.
+Up to the Hoshi Rally the main sponsor alone saves 14–21% of the way and all the others together 17–26%, of which the
+extensions are 2–4 points. How often the offers come hardly matters.
 
 Tests in each step: buying, changing cars, replacing a smaller sponsor, a retired championship, an old career, sync, and
 selling a car and buying it back.

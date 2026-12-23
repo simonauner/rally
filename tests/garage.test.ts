@@ -1,5 +1,5 @@
 import { CAREER_KEY, isCareerState, isOldCareerState, MAX_BUILDS, MAX_CAREER_LENGTH, sanitize, type CareerState, type OldCareerState } from '../src/account/protocol';
-import { adjustUpgrade, applyUpgrades, buyPaint, buyUpgrade, CAR_PRICES, carWith, fitPart, fittedLevels, HANDBRAKE_NOTICE, isWorks, levelOf, migrateCareer, newCareer, offerPart, ownsPart, PAINTS, paintQuote, removePart, restoreStock, salePrice, sponsorsOf, tierOf, UPGRADES, upgradesFor, type Upgrade } from '../src/career/career';
+import { adjustUpgrade, applyUpgrades, buyPaint, buyUpgrade, CAR_PRICES, carWith, fitPart, fittedLevels, HANDBRAKE_NOTICE, isWorks, levelOf, migrateCareer, newCareer, offerPart, ownsPart, PAINTS, paintQuote, removePart, restoreStock, salePrice, tierOf, UPGRADES, upgradesFor, type Upgrade } from '../src/career/career';
 import { isProgress } from '../src/career/championship';
 import { buyCosmetic, cosmeticQuote, fitBuild, freezeRace, isRaceSpec, removeBuild, restoreLook, saveBuild, setLook } from '../src/career/garage';
 import { CARS } from '../src/physics/params';
@@ -170,13 +170,13 @@ const built = (c: CareerState, car: string) => applyUpgrades(factory(car), fitte
       }
       if (!same(c.garage[car]!.owned, all.garage[car]!.owned) || c.money !== all.money || c.garage[car]!.metres !== 500) wrong.push(`${car}: ${slot} lost something`);
     }
-    // One list for the preview, the physics (and the sound and model, which read `fitted`) and the decals.
+    // One list for the preview, the physics (and the sound and model, which read `fitted`).
     for (const u of parts) {
       const offer = offerPart(start, car, u.id)!;
       const c = ok(buyUpgrade(start, car, u.id));
-      if (!same(offer.levels, fittedLevels(c, car)) || built(c, car).fitted!.join() !== u.id || sponsorsOf(offer.levels)[0] !== u.sponsor) wrong.push(`${car}: preview of ${u.id}`);
+      if (!same(offer.levels, fittedLevels(c, car)) || built(c, car).fitted!.join() !== u.id) wrong.push(`${car}: preview of ${u.id}`);
     }
-    if (built(all, car).fitted!.length !== sponsorsOf(fittedLevels(all, car)).length || !same(stock, factory(car))) wrong.push(`${car}: decals or factory parameters`);
+    if (built(all, car).fitted!.length !== Object.values(fittedLevels(all, car)).filter(Boolean).length || !same(stock, factory(car))) wrong.push(`${car}: fitted list or factory parameters`);
   }
   check('every road car: any order, twenty changes in every place, one list', !wrong.length, wrong.slice(0, 5).join(', ') || `${cars.length} cars`);
 

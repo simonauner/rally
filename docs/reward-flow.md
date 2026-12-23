@@ -15,10 +15,10 @@ in Swedish at 1280 × 720. Input to KAR-12, KAR-13 and D2-21 in [designplan-2.md
 | Finished championship, not won | The place, the finish money (1,500 kr for 8th) and a free repair | The same | The prize is below the fold here too. The career then shows "0/18 vunna" and no goal. |
 | New car class (5 wins in the class below) | The right to drive and buy in the class | Toasts: "Fyra nya mästerskap" (Visa), "Klass 2 är nu upplåst" (**no Visa**), "Tre nya bilar" (Visa), and two more waiting | The biggest step in the career looks like any other notice and is gone in seconds. Nothing says what a class 2 car costs or how far the money reaches. |
 | Upgrade | The part, fitted at once, for its price (800 kr); its effect is on the row | The same list, with the next parts | None. "… monterad." is small but clear. |
-| Sponsor deal, **dev or `?sponsorer` only** | A discount (−50% on light bars) for the name on the car. The first win always brings an offer | Skriv på, Tacka nej, Tillbaka; then the list of deals | None in the flow. The offer says what it saves. |
+| Sponsor deal | A discount (−50% on light bars) for the name on the car. The first win always brings an offer | Skriv på, Tacka nej, Tillbaka; then the list of deals | None in the flow. The offer says what it saves. |
 
-**Production.** A build (`vite build`, clean browser) has the same first purchase, guide and career page. It has no
-Sponsorer tab, badge or sponsor toast unless `?sponsorer` has been used in that browser. Visa toast and Profiler are dev only.
+**Production.** A build (`vite build`, clean browser) has the same first purchase, guide and career page. The sponsors were held
+back from builds at the time of the review and are for everyone since later that day. Visa toast and Profiler are dev only.
 
 **Selling the last car** brings back "Din första rallybil" and "Välj din första bil", even with three championships won:
 the page asks whether the garage is empty, not whether the player is new.

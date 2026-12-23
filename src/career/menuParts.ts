@@ -2,10 +2,9 @@
 
 import type { CareerState } from "../account/protocol";
 import { syncNow } from "../account/sync";
-import { sponsorDeals } from "../dev";
 import { decimal, t, tn } from "../i18n";
 import { CARS, type CarModel } from "../physics/params";
-import { applyUpgrades, dealDecals, fittedLevels, formatMoney, isWorks, mainOn, sponsorsOf, type Quote } from "./career";
+import { applyUpgrades, dealDecals, fittedLevels, formatMoney, isWorks, mainOn, type Quote } from "./career";
 import { wornDecor } from "./decor";
 import type { RaceSpec } from "./garage";
 import type { BuildChange } from "./garageChoices";
@@ -29,16 +28,12 @@ export function commit(career: CareerState) {
  */
 export function modelIn(m: CarModel, read: () => CareerState, parts = () => fittedLevels(read(), nameOf(m))): CarModel {
   const car = nameOf(m);
-  const main = () => (sponsorDeals ? mainOn(read(), car) : undefined);
+  const main = () => mainOn(read(), car);
   return {
     ...m,
     make: () => applyUpgrades(m.make(), parts()),
-    // A works car's livery carries its sponsor; its parts add no decals.
-    // With sponsor deals, the name of a part's maker is no longer on the car for free.
-    sponsors: () => {
-      if (sponsorDeals) return dealDecals(read(), car);
-      return isWorks(car) ? [] : sponsorsOf(parts());
-    },
+    // Only names that are paid for: a part does not bring its maker's.
+    sponsors: () => dealDecals(read(), car),
     // The main sponsor's colours go over the driver's own, which are kept for when the deal ends.
     get paint() {
       return main()?.livery!.paint ?? read().garage[car]?.paint ?? m.paint;

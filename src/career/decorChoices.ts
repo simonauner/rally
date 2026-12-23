@@ -2,7 +2,6 @@
 
 import type { CareerState } from '../account/protocol';
 import type { PartView } from '../carSelect';
-import { sponsorDeals } from '../dev';
 import { t } from '../i18n';
 import { CARS } from '../physics/params';
 import { FLAGS } from '../render/flags';
@@ -65,7 +64,7 @@ const item = (slot: DecorSlot, name: string, original: string, view?: PartView, 
         const locked = levelLock(career, car, x.level);
         // How it will look once the car has got there.
         const there = () => wearEarned({ ...career, cars: { ...career.cars, [car]: { ...statsOf(career, car), m: LEVEL_KM[x.level - 1]! * 1000 } } }, car, x.id) as CareerState;
-        return { id: x.id, name: x.name, effect: EFFECTS[x.id], worn: x.id === now, owned: !locked, buy: [], locked, look: locked && { decor: () => wornDecor(there(), car, sponsorDeals && !!mainOn(career, car)) }, take: (c) => wearEarned(c, car, x.id) };
+        return { id: x.id, name: x.name, effect: EFFECTS[x.id], worn: x.id === now, owned: !locked, buy: [], locked, look: locked && { decor: () => wornDecor(there(), car, !!mainOn(career, car)) }, take: (c) => wearEarned(c, car, x.id) };
       }),
     ];
   },
