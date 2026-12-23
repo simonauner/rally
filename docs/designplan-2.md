@@ -291,7 +291,7 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [x] MIL-01 · Inventera vad kartan faktiskt beskriver — klar (Claude, se commit med MIL-01)
 - [x] MIL-02 · Variera befintliga gårdar — klar (Claude, se commit med MIL-02)
 - [ ] MIL-03 · Ge kartlagda fält och gårdar liv — struken (Simon 2026-12-23: traktorerna måste stå minst 55 m från vägen och syns knappt när man kör)
-- [ ] MIL-04 · Säsongsanpassa befintliga fält — ledig
+- [ ] MIL-04 · Säsongsanpassa befintliga fält — struken (Simon 2026-12-23)
 - [ ] MIL-05 · Gestalta fler kartlagda landmärken — ledig
 - [x] GFX-11 · Förankra däcken i marken — klar (Claude, se commit med GFX-11)
 - [ ] GFX-12 · Förbättra materialens läsbarhet — ledig
