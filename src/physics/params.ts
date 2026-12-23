@@ -1244,6 +1244,8 @@ export interface CarModel {
   make: () => CarParams;
   /** The car's own body in src/render/bodies/ (same name as the file). */
   body: 'kvarn240' | 'kvarn240Turbo' | 'henryTurbo4x4' | 'soraTurbo' | 'ljung1600' | 'corbeauGt' | 'nami16' | 'kaze18r' | 'brenner5t' | 'volpeTurbo' | 'hoshi4wd' | 'arashiTurbo' | 'bayern3' | 'soraRally' | 'henryHatch' | 'corbeauRally';
+  /** Optional model-specific set of visual parts on a shared body. */
+  trim?: string;
   /** A one-line description of the car in the car picker. */
   blurb: Record<Lang, string>;
   /** Paint colour. */
@@ -1408,6 +1410,7 @@ export const CARS: CarModel[] = [
   {
     make: hoshi4wd,
     body: 'hoshi4wd',
+    trim: 'road',
     paint: 0xf2f2ee,
     blurb: { sv: 'Rundad japansk turbocoupé med fyrhjulsdrift, i gatutförande. Stabil i fart och snabbast på raksträckan, men tyngst och trög att vrida in.', en: 'Rounded Japanese turbo coupé with four-wheel drive, in road trim. Stable at speed and the fastest down a straight, but the heaviest and slow to turn in.' },
   },
@@ -1433,6 +1436,7 @@ export const CARS: CarModel[] = [
   {
     make: worksExhaust(hoshiGrpA),
     body: 'hoshi4wd',
+    trim: 'rally',
     paint: HOSHI_WORKS.paint,
     livery: () => HOSHI_WORKS,
     blurb: { sv: 'Turbocoupén i Grupp A-utförande. Enormt mellanregister och tätstegad sexväxlad låda, stabil i fart men trög att vrida in.', en: 'The turbo coupé in Group A trim. Huge mid-range and a close-ratio six-speed, stable at speed but slow to turn in.' },

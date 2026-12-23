@@ -294,6 +294,11 @@ def main():
         shading = [o for o in objs if o.type == 'MESH']
         if 'Reference' in bpy.data.collections:
             shading += [o for o in bpy.data.collections['Reference'].objects if o.type == 'MESH']
+        # Hoshi's two wings are mutually exclusive. Keep their shadows off the shared
+        # hatch so it also looks right when the wing comes off.
+        wings = [o for o in shading if o.name.partition('@')[0] == 'wing']
+        if len(wings) > 1:
+            shading = [o for o in shading if o not in wings]
         tree, rays = occluder_tree(depsgraph, shading), hemisphere_rays()
     # A part made for a career part ('<part>+<id>', src/render/variants.ts) takes the plain part's place: such parts
     # are shaded only by each other when made for the same career parts, never by those made for others.
@@ -306,7 +311,9 @@ def main():
         if obj.type != 'MESH':
             continue
         own = tree
-        if ao and obj in wheels and len(wheels) > 1:
+        if ao and len(wings) > 1 and obj in wings:
+            own = occluder_tree(depsgraph, shading + [obj])
+        elif ao and obj in wheels and len(wheels) > 1:
             own = occluder_tree(depsgraph, [o for o in shading if o not in wheels or o == obj])
         elif ao and obj.name.split('+')[0] in optional:
             own = occluder_tree(depsgraph, [o for o in shading if o.name.split('+')[0] not in optional or ids[o.name] == ids[obj.name]])
