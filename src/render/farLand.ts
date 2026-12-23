@@ -31,6 +31,7 @@ const FILES: Record<string, () => Promise<{ FAR_LAND: FarLandData }>> = {
   Grinsbol: () => import('./farland/grinsbol'),
   'Önskanäs': () => import('./farland/onskanas'),
   'Ämten': () => import('./farland/amten'),
+  'Västerbäck': () => import('./farland/vasterback'),
 };
 
 /** The far land of a stage, or null where it has none or its file cannot be read: the hills beyond the real ground are then made up (render/stage.ts). */

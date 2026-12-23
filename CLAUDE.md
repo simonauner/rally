@@ -21,7 +21,7 @@ npm run test:windows  # car windows: their shading survives a dent
 npm run test:custom   # own stages (?bygg): routing, profile, forest encoding, TIFF readers
 npm run test:party    # party rooms: joining, start, finish window, DNFs, standings
 npm run test:houses   # the map's buildings: ids in step with the houses, the same look on every stage and both ways
-npm run test:farland  # the real land far beyond the road (Stor-Jangen, Grinsbol, Önskanäs, Ämten): summits and skyline in their place, both ways
+npm run test:farland  # the real land far beyond the road (Stor-Jangen, Grinsbol, Önskanäs, Ämten, Västerbäck): summits and skyline in their place, both ways
 npm run test:hints    # loading tips, the loading notice and the key help while driving
 (cd sync && npm run typecheck)  # the sync server; first generates its types from wrangler.jsonc (not committed)
 npm run test:sync     # the real sync server under wrangler dev (needs npm ci in sync/), about half a minute

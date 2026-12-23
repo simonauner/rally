@@ -148,6 +148,14 @@ Halfway through, Ämten leaves the forest for wide fields, which ended against a
 round them. Grinsbol has no such fields, so this is 1885 m into Ämten:
 `?webgl&etapp=Ämten&at=1885&car=Sora&vader=uppehåll&ljus=day&cam=-3,2,-6,20,1.5,10`.
 
+## 20. The lake at Västerbäck, 23 Dec (GEO-03)
+
+![The lake at Västerbäck](iterations/20-vasterback-lake.jpg)
+
+The lake early on Västerbäck looked like open sea, and the fields after it ended against an empty sky. The real shores and
+wooded ridges now stand behind both. Grinsbol already has its lake (17), so this is 700 m into Västerbäck:
+`?webgl&etapp=Västerbäck&at=700&car=Sora&vader=uppehåll&ljus=day&cam=3,2,-6,-20,1.5,10`.
+
 ## How the pictures were taken
 
 Each picture is a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
@@ -162,7 +170,7 @@ light picker (`?ljus` came on 19 Dec), so every picture shows the light the stag
 
 The parked-car mode (`?at`, `?cam`) was added on 5 Dec, so pictures 1–4 had it backported by hand, and nothing else was
 changed in those commits. Pictures 1–3 are from before `?etapp`, so the patch also skips their stage, car and tyre menus.
-Pictures 5–19 use the mode as it is.
+Pictures 5–20 use the mode as it is.
 
 To add a picture, check out the commit, run `npm run dev`, take the same address and add it here with its date, commit and
 what changed.
