@@ -1223,11 +1223,18 @@ export interface Decor {
   crew?: { driver: CrewMember; codriver: CrewMember };
   /** Without it the paint is glossy. */
   finish?: 'matte' | 'metallic';
-  stripes?: { kind: 'single' | 'double' | 'side'; color: number };
+  /** The historic ones have colours of their own. */
+  stripes?: { kind: 'single' | 'double' | 'side' | 'classic' | 'historic'; color: number };
+  /** What the doors' number plates say over the number instead of RALLY, and that band's colour. */
+  plate?: { text: string; color: number };
   /** The colour of the mud flaps. */
   mudflaps?: number;
   /** The colour of the strip along the windscreen's top. */
   windscreen?: number;
+  /** What the strip says after the car's make. */
+  windscreenText?: string;
+  /** The rims' colour (CarModel.rims) shines like bare metal. */
+  rimMetal?: boolean;
   towHooks?: boolean;
   bonnetPins?: boolean;
   headTape?: boolean;

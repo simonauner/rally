@@ -82,15 +82,32 @@ function outlines({ edge }: LiveryShape, at: [number, number][]): [number, numbe
 /** What a livery is drawn from, apart from its sponsor. */
 type Pattern = Omit<Livery, 'paint' | 'sponsor' | 'large'>;
 
+/** The historic stripes' colours, from the lowest up. */
+const SEVENTIES = ['#7a2318', '#e0701c', '#f0b429'];
+
 /** The player's stripes as a livery's: over the top from nose to tail, or along the sides low between the wheel arches. */
 function striped(b: BodyShape, wheelZ: Range, { kind, color }: NonNullable<Decor['stripes']>): Pattern {
   const css = `#${color.toString(16).padStart(6, '0')}`;
   if (kind === 'single') return { bands: [], stripes: [{ color: css, x: 0, w: 0.36 }] };
   if (kind === 'double') return { bands: [], stripes: [-0.16, 0.16].map((x) => ({ color: css, x, w: 0.2 })) };
   const low = b.mainSponsorY?.[0] ?? b.bottom + 0.1;
-  const [top, bottom] = [low + 0.1, low].map((y) => (b.belt - y) / (b.belt - b.bottom)) as [number, number];
+  /** A band's edges, from metres over the lowest stripe's foot. */
+  const edges = (y0: number, y1: number) => ({ top: (b.belt - low - y1) / (b.belt - b.bottom), bottom: (b.belt - low - y0) / (b.belt - b.bottom) });
   const [from, to] = [wheelZ[0] - b.archR[0] - 0.05, wheelZ[1] + b.archR[1] + 0.05].map((z) => (b.nose - z) / (b.nose - b.tail));
-  return { bands: [{ color: css, top, bottom, from, to }] };
+  if (kind === 'classic')
+    return {
+      bands: [0, 0.06].map((y) => ({ color: css, ...edges(y, y + 0.025), from, to })),
+      stripes: ([[-0.24, 0.05], [0, 0.32], [0.24, 0.05]] as const).map(([x, w]) => ({ color: css, x, w })),
+    };
+  if (kind === 'historic') {
+    // Over a strip along the side, which would hide what crosses it.
+    const foot = b.stripTop === undefined ? 0 : b.stripTop + 0.015 - low;
+    return {
+      bands: SEVENTIES.map((color, i) => ({ color, ...edges(foot + 0.05 * i, foot + 0.05 * (i + 1)), from, to: 1, rise: 0.2 })),
+      stripes: SEVENTIES.map((color, i) => ({ color, x: 0.12 * (i - 1), w: 0.12 })),
+    };
+  }
+  return { bands: [{ color: css, ...edges(0, 0.1), from, to }] };
 }
 
 /** The textures in use, and how many cars use each. */
@@ -100,9 +117,9 @@ const cache = new Map<string, { tex: THREE.CanvasTexture; users: number }>();
  * The canvas for one car, shared by the cars built alike while they exist. Each call is one more user, until
  * `releaseDecals`: a canvas and its copy on the GPU take about 25 MB, and the garage builds one per paint previewed.
  */
-export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, number: string, sponsors: Sponsor[], livery?: Livery, stripes?: Decor['stripes']): THREE.CanvasTexture {
+export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, number: string, sponsors: Sponsor[], livery?: Livery, stripes?: Decor['stripes'], doorPlate?: Decor['plate']): THREE.CanvasTexture {
   if (livery && !livery.large) sponsors = [livery.sponsor, ...sponsors];
-  const key = JSON.stringify([b, wheelZ, paint.getHex(), number, sponsors, livery, stripes]);
+  const key = JSON.stringify([b, wheelZ, paint.getHex(), number, sponsors, livery, stripes, doorPlate]);
   const hit = cache.get(key);
   if (hit) {
     hit.users++;
@@ -138,15 +155,16 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     ctx.textBaseline = 'middle';
     ctx.fillText(s, cx, cy + size * 0.05);
   };
-  /** Number plate: white with a blue band at the top and a black number. */
-  const plate = (cx: number, cy: number, w: number, h: number) => {
+  /** Number plate: white with a band at the top, blue unless `own` says otherwise, and a black number. */
+  const plate = (cx: number, cy: number, w: number, h: number, own?: Decor['plate']) => {
+    const colour = own ? `#${own.color.toString(16).padStart(6, '0')}` : '#1d4f91';
     box(cx, cy, w, h, '#f4f4f0');
     const band = h * 0.24;
-    ctx.fillStyle = '#1d4f91';
+    ctx.fillStyle = colour;
     ctx.beginPath();
     ctx.roundRect(cx - (w * S) / 2, cy - (h * S) / 2, w * S, band * S, [0.02 * S, 0.02 * S, 0, 0]);
     ctx.fill();
-    text(cx, cy - ((h - band) * S) / 2, 'RALLY', w * 0.8, band * 0.75, '#f4f4f0');
+    text(cx, cy - ((h - band) * S) / 2, own?.text.toUpperCase() ?? 'RALLY', w * (own ? 0.94 : 0.8), band * 0.75, own && contrast(1, luminance(colour)) < 3 ? '#141414' : '#f4f4f0');
     text(cx, cy + (band * S) / 2, number, w * 0.85, (h - band) * 0.85, '#141414', false);
   };
 
@@ -244,7 +262,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
 
   // Start numbers on the front doors, hood and roof.
   const door = { z: b.doorNumberZ ?? (screen[0] + b.doorSeams[0]!) / 2, y0: b.doorNumberY?.[0] ?? belt - 0.38, y1: b.doorNumberY?.[1] ?? belt - 0.04, w: 0.52 };
-  center(sideArea(door.z - door.w / 2, door.z + door.w / 2, door.y0, door.y1, true), (cx, cy) => plate(cx, cy, door.w, door.y1 - door.y0));
+  center(sideArea(door.z - door.w / 2, door.z + door.w / 2, door.y0, door.y1, true), (cx, cy) => plate(cx, cy, door.w, door.y1 - door.y0, doorPlate));
   // With a raised air intake on the hood, the number goes in front of the intake and sponsors behind it. Where the
   // intake leaves no room in front for the plate, the two swap.
   const scoop = b.hoodScoopZ;

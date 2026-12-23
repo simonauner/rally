@@ -725,9 +725,10 @@ function cracked(base: THREE.Node<'color'>, p: THREE.Node<'vec3'>, cracks: Glass
  * Material for a part of a Blender model: the colour from the vertex's material, the paint (with decals on the body)
  * and the seams in the paint colour. The tail lights glow with `tail`. `face` recolours one material, such as a rim's.
  * The whole car's paint goes matt with dust as the dirt grows. `lit` (0–1 each) are the lamps of a part with the attribute
- * 'lens' (addLens): the headlamps, the reversing lamps and the heat in the middle of a brake light's glass.
+ * 'lens' (addLens): the headlamps, the reversing lamps and the heat in the middle of a brake light's glass. With `metal`
+ * the recoloured material mirrors as bare metal does.
  */
-function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: THREE.Node<'float'>, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color], lit: { head?: FloatUniform; reverse?: FloatUniform; brake?: FloatUniform; warmth?: number; clear?: boolean } = {}) {
+function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: THREE.Node<'float'>, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color], lit: { head?: FloatUniform; reverse?: FloatUniform; brake?: FloatUniform; warmth?: number; clear?: boolean; metal?: boolean } = {}) {
   const m = attribute('mat', 'float');
   const is = (name: string) => abs(m.sub(data.materials.indexOf(name))).lessThan(0.5);
   const colorOf = (name: string): THREE.Node<'color'> => {
@@ -738,7 +739,8 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
     if (!c) throw new Error(`Unknown material in the car model: ${name}`);
     return color(c);
   };
-  const mat = new GlazedMaterial(is('glass'), is('paint'), is('chrome').or(is('gold')), dirt.level.mul(0.7).oneMinus());
+  const metal = is('chrome').or(is('gold'));
+  const mat = new GlazedMaterial(is('glass'), is('paint'), lit.metal && face ? metal.or(is(face[0])) : metal, dirt.level.mul(0.7).oneMinus());
   // Only a model exported with its occlusion baked in (blender/export.py `-- ao`) has the attribute, on every part.
   if (data.parts.every((part) => part.occ)) mat.occlusion = attribute('occ', 'float');
   mat.colorNode = data.materials.reduce<THREE.Node<'color'>>((acc, name) => select(is(name), colorOf(name), acc), color(BLACK));
@@ -940,7 +942,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
       const [rimLip, rimEdge] = rimPart!.lip!;
       const rimShape = partGeometry(rimPart!);
       wheel = wheelPiece(data, g, lip, dirt, modelMaterial(data, paint, dirt, tailGlow));
-      const rim = wheelPiece(rimData, rimShape, rimLip, dirt, modelMaterial(rimData, paint, dirt, tailGlow, undefined, rims && [rimFace(rimData, rimShape), rims]));
+      const rim = wheelPiece(rimData, rimShape, rimLip, dirt, modelMaterial(rimData, paint, dirt, tailGlow, undefined, rims && [rimFace(rimData, rimShape), rims], { metal: decor.rimMetal }));
       rim.scale.set(1, lip / rimLip, lip / rimLip);
       rim.position.x = edge - rimEdge + rimOut;
       wheel.add(rim);
@@ -1428,7 +1430,7 @@ export class CarMesh {
     const decor = model.decor?.() ?? {};
     const mounts = MOUNTS[model.body] ?? {};
     const number = decor.number ?? String(startNumber(car.params.name));
-    const decals = (this.decals = decalTexture(b, wheelZ, c, number, model.sponsors?.() ?? [], model.livery?.(), decor.stripes));
+    const decals = (this.decals = decalTexture(b, wheelZ, c, number, model.sponsors?.() ?? [], model.livery?.(), decor.stripes, decor.plate));
     const panels = (model.carbon?.() ?? []).flatMap((panel) => carbonPart(data, panel) ?? []);
     // Without the stripes: they are paint, and end where the weave shows.
     if (panels.length) this.carbonDecals = decalTexture(b, wheelZ, DECAL_KEY, number, model.sponsors?.() ?? [], model.livery?.());

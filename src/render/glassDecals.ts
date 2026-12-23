@@ -108,7 +108,11 @@ export function glassDecals(decor: Decor, mounts: Mounts, maker: string): GlassD
     c.textAlign = 'center';
     c.letterSpacing = '30px';
     c.fillStyle = ink(decor.windscreen!);
-    c.fillText(maker.toUpperCase(), 15, 6);
+    const says = [maker, decor.windscreenText].filter(Boolean).join(' · ').toUpperCase();
+    // In millimetres here: no wider than the narrowest glass.
+    const fit = Math.min(1, 1000 / c.measureText(says).width);
+    c.scale(fit, fit);
+    c.fillText(says, 15, 6);
     c.restore();
   }
   const tex = new THREE.CanvasTexture(canvas);
