@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isCareerState, type CareerState } from '../src/account/protocol';
 import { carClass } from '../src/career/carClass';
 import { applyUpgrades, CAR_PRICES, carWith, fittedLevels, isWorks, newCareer, salePrice } from '../src/career/career';
@@ -18,7 +19,7 @@ import { carSpecs } from '../src/physics/specs';
 import { FLAGS } from '../src/render/flags';
 import { nameSize } from '../src/render/glassDecals';
 import { partGeometry, type ModelData } from '../src/render/models/model';
-import { extraParts, surfaceAt } from '../src/render/raceDetails';
+import { extraParts, headTape, surfaceAt } from '../src/render/raceDetails';
 import { MOUNTS } from '../src/render/mounts';
 
 const GL = 'Kvarn 240 GL';
@@ -162,4 +163,17 @@ for (const car of ROAD) {
   assert.deepEqual(names.filter((n) => !(n in EN_NAMES)), []);
   for (const color of Object.values(DECOR_DEFAULTS)) assert.ok(DECOR_COLORS.some((c) => c.color === color));
   console.log('OK   names in both languages');
+}
+
+// 7. Two glasses in one lamp: a cross of tape in the middle of each, also where a glass has a crease of doubled vertices.
+{
+  const half = (x: number) => new THREE.PlaneGeometry(0.1, 0.2, 2, 2).translate(x, 0, 0);
+  const lamp = mergeGeometries([half(-0.05), half(0.05), half(0.35)]);
+  const [pos, off] = [lamp.getAttribute('position'), headTape(lamp).geometry.getAttribute('tape')];
+  const crossed = new Set<string>();
+  for (let i = 0; i < pos.count; i++) if (Math.hypot(off.getX(i), off.getY(i)) < 1e-6) crossed.add(`${pos.getX(i).toFixed(2)} ${pos.getY(i).toFixed(2)}`.replaceAll('-0.00', '0.00'));
+  assert.deepEqual([...crossed].sort(), ['0.00 0.00', '0.35 0.00']);
+  const only = headTape(lamp, true).geometry.getIndex()!;
+  assert.ok(only.count === 48 && [...only.array].every((i) => pos.getX(i) < 0.2), 'only the largest glass');
+  console.log('OK   headlamp tape: a cross on each glass, or only the largest');
 }

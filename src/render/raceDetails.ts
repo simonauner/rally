@@ -120,27 +120,39 @@ export const TAPE_MATERIAL = new THREE.MeshToonNodeMaterial({ color: 0xf0c419, s
 }
 
 /**
- * A cross of tape from corner to corner over a headlamp's glass, whose faces `glass` holds (lensCover in carMesh.ts). It
- * lies on top and is only seen: the lamp's glow and its beam know nothing of it.
+ * A cross of tape from corner to corner over each glass of a headlamp, whose faces `lamp` holds (lensCover in carMesh.ts);
+ * glasses that do not touch are taped apart, or only the `largest` is taped. It lies on top and is only seen: the lamp's glow and its beam know nothing of it.
  */
-export function headTape(glass: THREE.BufferGeometry): THREE.Mesh {
-  const pos = glass.getAttribute('position');
-  const box = new THREE.Box3();
+export function headTape(lamp: THREE.BufferGeometry, largest = false): THREE.Mesh {
+  const pos = lamp.getAttribute('position');
+  const faces = lamp.getIndex()!;
   const v = new THREE.Vector3();
-  const faces = glass.getIndex()!;
-  for (let i = 0; i < faces.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, faces.getX(i)));
-  const [cx, cy, w, h] = [(box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, (box.max.x - box.min.x) / 2, (box.max.y - box.min.y) / 2];
-  // How far (m) each corner of the glass is from the two diagonals; even over a face, as they are straight.
+  // The glasses: each face joins those it shares a place with, as a glass has several vertices in one place along its creases.
+  let glasses: { places: Set<string>; corners: number[] }[] = [];
+  for (let t = 0; t < faces.count; t += 3) {
+    const corners = [faces.getX(t), faces.getX(t + 1), faces.getX(t + 2)];
+    const places = new Set(corners.map((i) => v.fromBufferAttribute(pos, i).toArray().map((c) => Math.round(c * 1e4)).join()));
+    const touching = glasses.filter((g) => [...places].some((p) => g.places.has(p)));
+    glasses = glasses.filter((g) => !touching.includes(g));
+    glasses.push({ places: new Set([...touching.flatMap((g) => [...g.places]), ...places]), corners: [...touching.flatMap((g) => g.corners), ...corners] });
+  }
+  const width = ({ corners }: { corners: number[] }) => Math.max(...corners.map((i) => pos.getX(i))) - Math.min(...corners.map((i) => pos.getX(i)));
+  if (largest) glasses = glasses.sort((a, b) => width(b) - width(a)).slice(0, 1);
+  // How far (m) each corner of a glass is from its two diagonals; even over a face, as they are straight.
   const off = new Float32Array(pos.count * 2);
-  for (let i = 0; i < pos.count; i++) {
-    const [x, y] = [pos.getX(i) - cx, pos.getY(i) - cy];
-    off.set([(x * h - y * w) / Math.hypot(w, h), (x * h + y * w) / Math.hypot(w, h)], i * 2);
+  for (const { corners } of glasses) {
+    const box = new THREE.Box3().setFromPoints(corners.map((i) => new THREE.Vector3().fromBufferAttribute(pos, i)));
+    const [cx, cy, w, h] = [(box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, (box.max.x - box.min.x) / 2, (box.max.y - box.min.y) / 2];
+    for (const i of corners) {
+      const [x, y] = [pos.getX(i) - cx, pos.getY(i) - cy];
+      off.set([(x * h - y * w) / Math.hypot(w, h), (x * h + y * w) / Math.hypot(w, h)], i * 2);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', pos);
-  g.setAttribute('normal', glass.getAttribute('normal'));
+  g.setAttribute('normal', lamp.getAttribute('normal'));
   g.setAttribute('tape', new THREE.BufferAttribute(off, 2));
-  g.setIndex(faces);
+  g.setIndex(glasses.flatMap(({ corners }) => corners));
   const mesh = new THREE.Mesh(g, TAPE_MATERIAL);
   mesh.frustumCulled = false;
   return mesh;

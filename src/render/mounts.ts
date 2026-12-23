@@ -16,8 +16,8 @@ export interface Mounts {
   bonnetPin?: Range;
   /** Mud flaps behind every wheel; the model's own, where it has them. */
   mudflaps?: boolean;
-  /** The headlamps show a cross of tape. */
-  headTape?: boolean;
+  /** The headlamps show a cross of tape on each glass, or only on the largest where the other is a corner lamp. */
+  headTape?: boolean | 'largest';
 }
 
 /** Only the road cars: a works car keeps the look it left the factory with. */
@@ -31,6 +31,6 @@ export const MOUNTS: Partial<Record<CarModel['body'], Mounts>> = {
   bayern3: { crew: { z: [-1.18, -0.7], y: [0.445, 0.565] }, windscreen: [0.775, 0.862], towHooks: { front: [0.4, -0.17], rear: [-0.5, -0.17] }, bonnetPin: [0.58, 1.82], mudflaps: true, headTape: true },
   henryTurbo4x4: { crew: { z: [-1.12, -0.65], y: [0.34, 0.445] }, windscreen: [0.64, 0.728], towHooks: { front: [0.4, -0.2], rear: [-0.5, -0.15] }, bonnetPin: [0.58, 1.6], mudflaps: true, headTape: true },
   hoshi4wd: { crew: { z: [-1.16, -0.7], y: [0.485, 0.595] }, windscreen: [0.675, 0.761], towHooks: { front: [0.42, -0.05], rear: [-0.5, -0.1] }, bonnetPin: [0.5, 1.62], mudflaps: true, headTape: true },
-  soraTurbo: { crew: { z: [-1.28, -0.82], y: [0.45, 0.555] }, windscreen: [0.725, 0.81], towHooks: { front: [0.42, -0.17], rear: [-0.5, -0.13] }, bonnetPin: [0.55, 1.72], mudflaps: true, headTape: true },
+  soraTurbo: { crew: { z: [-1.28, -0.82], y: [0.45, 0.555] }, windscreen: [0.725, 0.81], towHooks: { front: [0.42, -0.17], rear: [-0.5, -0.13] }, bonnetPin: [0.55, 1.72], mudflaps: true, headTape: 'largest' },
   arashiTurbo: { crew: { z: [-1.14, -0.66], y: [0.435, 0.555] }, windscreen: [0.705, 0.791], towHooks: { front: [0.4, -0.15], rear: [-0.5, -0.1] }, bonnetPin: [0.55, 1.5], mudflaps: true, headTape: true },
 };

@@ -30,7 +30,7 @@ import { worn } from './variants';
 import { carbonPart, carbonWeave, DECAL_KEY, isCarbon, weave } from './carbonPanels';
 import { bakedShade } from './realLook';
 import { glassDecals, onGlass, stuckOn, type GlassDecals } from './glassDecals';
-import { MOUNTS } from './mounts';
+import { MOUNTS, type Mounts } from './mounts';
 import { extraParts, headTape, metallic, pushedOut, TAPE_MATERIAL } from './raceDetails';
 import { ambientLevel, lampTint, mirroredRoundCar, roomMirror, schlick, sunDirection, ungraded } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
@@ -718,7 +718,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
  * is only on a car with that career part among `fitted`, where it takes the plain part's place too (worn()). The rim is a
  * model of its own, `rimData`, seated with its lip where the car's own rim has it, or `rimOut` m further out.
  */
-function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, carbon: { parts: ModelData['parts']; decals: THREE.Texture } | undefined, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, cracks: GlassCracks, rims?: THREE.Color, decor: Decor = {}, glass: GlassDecals | null = null, extras: ReturnType<typeof extraParts> = []) {
+function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, carbon: { parts: ModelData['parts']; decals: THREE.Texture } | undefined, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, cracks: GlassCracks, rims?: THREE.Color, decor: Decor = {}, glass: GlassDecals | null = null, extras: ReturnType<typeof extraParts> = [], mounts: Mounts = {}) {
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
   const side = abs(p.x).greaterThan(0.7).and(p.y.lessThan(b.belt));
@@ -839,7 +839,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     detail.mesh.position.set(...part.at);
     const cover = front ? lensCover(g, data, [data.materials.includes('lens') ? 'lens' : 'lamp'], 1) : rear ? lensCover(g, data, REAR_GLASS, -1) : null;
     if (cover) detail.mesh.add(cover);
-    if (cover && decor.headTape && name.startsWith('headlight')) detail.mesh.add(headTape(cover.geometry));
+    if (cover && decor.headTape && name.startsWith('headlight')) detail.mesh.add(headTape(cover.geometry, mounts.headTape === 'largest'));
     details.add(detail.mesh);
     bending.push(detail);
   }
@@ -1308,7 +1308,7 @@ export class CarMesh {
     if (panels.length) this.carbonDecals = decalTexture(b, wheelZ, DECAL_KEY, number, model.sponsors?.() ?? [], model.livery?.());
     this.glass = glassDecals(decor, mounts, car.params.name.split(' ')[0]!);
     const tier = tierOf(car.params.name);
-    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor, wheels, car.params.wheelRadius));
+    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor, wheels, car.params.wheelRadius), mounts);
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
