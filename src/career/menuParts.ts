@@ -60,8 +60,6 @@ export const percent = (c: Company, rate = c.rate) => `${c.tier === "main" ? "+"
 /** Who gives the discount, after a row's text. */
 export const byLine = (career: CareerState, q: Quote) => (q.by ? ` · ${q.by.sponsor.name} ${percent(q.by, rateOf(career, q.by))}` : "");
 
-/** A garage screen's heading with the car on a line above it, as a stage's rally above its name. */
-export const carTitle = (car: string, title: string) => `<small class="rally">${car}</small>${title}`;
 /** The wallet under a heading: a slanted plate with a yellow label and the amount (countUp animates it). */
 export const cash = (money: string) => `<span class="cash"><small>${t("Kassa", "Cash")}</small><b>${money}</b></span>`;
 

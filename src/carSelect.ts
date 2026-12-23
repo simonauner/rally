@@ -147,10 +147,10 @@ export interface PickOptions {
   /**
    * Replaces Kör: run opens a submenu while the car stays on the turntable, and then
    * the car selector is shown again with the car rebuilt (e.g. with new upgrades).
-   * If run returns true the selector closes and the car is returned. `preview` shows another model on the turntable meanwhile, e.g. a new paint.
+   * If run returns true the selector closes and the car is returned. `room` shows other models meanwhile, e.g. a new paint.
    * `present`, called with the submenu up, shows the car off: the camera goes down to its front corner, and its name stands over it as its maker writes it.
    */
-  action?: { label: string; denied?: (m: CarModel) => boolean | string; confirm?: (m: CarModel) => string; run: (m: CarModel, preview: (m: CarModel) => void, present: () => void) => Promise<boolean | void> };
+  action?: { label: string; denied?: (m: CarModel) => boolean | string; confirm?: (m: CarModel) => string; run: (m: CarModel, room: Showroom, present: () => void) => Promise<boolean | void> };
   /** Small text next to the car name, e.g. the price. */
   detail?: (m: CarModel) => string;
   /** The dealer's price and the effect on the player's wallet. */
@@ -195,6 +195,8 @@ export interface Showroom {
   hold(on: boolean): void;
   /** Takes the camera down to the front corner of the car, tilted, until hold is turned off. */
   closeUp(): void;
+  /** Keeps how the player has turned and zoomed the car; calling what it returns glides back to that. */
+  keepView(): () => void;
   /** Whether the car last asked for stands there: until then another car is taken away, so it is never seen under this one's name. */
   state(): CarState;
   /** Called when `state` changes. */
@@ -312,6 +314,8 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   let close = false;
   /** On the car picker's page the posed car stands left of the card and the mouse orbits the camera around it. */
   let picker = false;
+  /** On a page with a column of choices over a card (showMenu's orbit): upright the car then stands higher, clear of them. */
+  let column = false;
   /** Beside the card with the whole car in view, and room to zoom; not in the tent, whose walls are too near. */
   const beside = () => picker && !inside;
   // Give the full side profile a little more room until the player chooses a zoom.
@@ -321,8 +325,8 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   // From the car's other side, so its nose points in towards the middle of the screen.
   const pickerYaw = () => (beside() ? -PICKER_YAW : PICKER_YAW) + poseYaw;
   let posePitch = 0;
-  /** The page's angle of view, zoom and how far the picture is shifted (shares of the screen); `film` is a shift to the side that temporal anti-aliasing keeps, as it sets the view offset itself. */
-  const frame = { fov: baseFov, zoom: 1, x: 0, y: 0, film: 0, roll: 0 };
+  /** The page's angle of view, zoom and how far the picture is shifted (shares of the screen); `film` is a shift to the side and `rise` one upwards that temporal anti-aliasing keeps, as it sets the view offset itself. */
+  const frame = { fov: baseFov, zoom: 1, x: 0, y: 0, film: 0, rise: 0, roll: 0 };
   /** The view the camera glides from, and the seconds left of the glide. */
   const from = { at: new THREE.Vector3(), look: new THREE.Vector3(), frame: { ...frame } };
   let gliding = 0;
@@ -331,6 +335,13 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   const look = new THREE.Vector3();
   const drawn = { ...frame };
   const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const { updateProjectionMatrix } = camera;
+  camera.updateProjectionMatrix = () => {
+    updateProjectionMatrix.call(camera);
+    if (!drawn.rise) return;
+    camera.projectionMatrix.elements[9]! -= 2 * drawn.rise;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  };
   /** Call when the camera's view is about to change at once: it glides there from what is on screen. */
   const glide = (time = GLIDE) => {
     // At the origin nothing has been drawn yet.
@@ -347,6 +358,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     frame.fov = posed ? poseFov : inside ? (w < h ? 80 : 58) : baseFov;
     frame.roll = close ? CLOSE.roll : 0;
     frame.film = beside() && !bottom.matches ? 0.2 : 0;
+    frame.rise = column && w < h ? 0.2 : 0;
     frame.zoom = beside() ? (manualZoom ?? defaultZoom()) : 1;
     if (beside() && !bottom.matches) {
       // The car is centred in the left 60 %, with room for a long car seen side-on.
@@ -666,7 +678,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   let idle = 0;
   const menu = document.getElementById('menu')!;
   const overCar = (e: Event) => !(e.target as Element).closest(
-    picker ? '.body, .items, h1, .subtitle, .keyhint, .aside, .corner, button' : '.panel, .corner',
+    picker ? '.body, .items, h1, .subtitle, .page-tabs, .keyhint, .aside, .corner, button' : '.panel, .corner',
   );
   const zoomTo = (zoom: number) => {
     manualZoom = THREE.MathUtils.clamp(zoom, 0.8, 2.5);
@@ -733,6 +745,28 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   menu.addEventListener('wheel', wheel, { passive: false });
   menu.addEventListener('dblclick', resetZoom);
   for (const type of gestures) menu.addEventListener(type, gesture, { passive: false });
+  // The same without a mouse: Q E turn and R F zoom while held, as the gamepad's right stick and triggers do. The
+  // showroom listens before the menu on it, which takes every key.
+  const held = new Set<string>();
+  const key = (e: KeyboardEvent) => void (e.type === 'keydown' && !(e.target instanceof HTMLInputElement) ? held.add(e.code) : held.delete(e.code));
+  const letGo = () => held.clear();
+  addEventListener('keydown', key, true);
+  addEventListener('keyup', key, true);
+  addEventListener('blur', letGo);
+  const turnByKeys = (dt: number) => {
+    const pad = navigator.getGamepads?.().find((g) => g?.connected && g.mapping === 'standard');
+    const stick = (i: number) => { const v = pad?.axes[i] ?? 0; return Math.abs(v) > 0.2 ? v : 0; };
+    const on = (code: string) => Number(held.has(code));
+    const turn = on('KeyE') - on('KeyQ') + stick(2);
+    const tilt = stick(3);
+    const zoom = on('KeyR') - on('KeyF') + (pad?.buttons[7]?.value ?? 0) - (pad?.buttons[6]?.value ?? 0);
+    if (turn || tilt) {
+      poseYaw += turn * dt * 1.6;
+      posePitch = Math.min(0.6, Math.max(-0.1, posePitch + tilt * dt * 0.6));
+      if (manualZoom === undefined) project();
+    }
+    if (zoom && beside()) zoomTo(frame.zoom * Math.exp(zoom * dt));
+  };
 
   let last = performance.now();
   renderer.setAnimationLoop((now: number) => {
@@ -756,13 +790,16 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     const nowPosed = menu.classList.contains('hero') && menu.firstChild !== null;
     const nowPicker = !!menu.querySelector('h1 .car-title') || (menu.classList.contains('carview') && (menu.classList.contains('orbit') || !menu.querySelector('.panel > .body')));
     // A plain side menu shown on hold keeps the camera as it was.
-    if (!(acting && !nowPosed) && (nowPosed !== posed || nowPicker !== picker)) {
+    const nowColumn = menu.classList.contains('orbit');
+    if (!(acting && !nowPosed) && (nowPosed !== posed || nowPicker !== picker || nowColumn !== column)) {
       // Before the first car there is only an empty scene: the page opens where its camera belongs.
       if (car) glide();
       posed = nowPosed;
       picker = nowPicker;
+      column = nowColumn;
       resize();
     }
+    if (posed && picker) turnByKeys(dt);
     if (posed) {
       if (picker) {
         // Orbits the car's middle at a fixed distance, from its front to begin with (car coordinates).
@@ -797,7 +834,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       a.set(THREE.MathUtils.lerp(a.radius, b.radius, k), THREE.MathUtils.lerp(a.phi, b.phi, k), a.theta + turn * k);
       camera.position.setFromSpherical(a).add(center);
       look.lerpVectors(from.look, look, k);
-      for (const key of ['fov', 'zoom', 'x', 'y', 'film', 'roll'] as const) drawn[key] = THREE.MathUtils.lerp(from.frame[key], frame[key], k);
+      for (const key of ['fov', 'zoom', 'x', 'y', 'film', 'rise', 'roll'] as const) drawn[key] = THREE.MathUtils.lerp(from.frame[key], frame[key], k);
     }
     camera.lookAt(look);
     camera.rotateZ(drawn.roll);
@@ -846,6 +883,15 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       [poseYaw, posePitch, manualZoom] = [0, 0, CLOSE.zoom];
       project();
     },
+    keepView() {
+      const kept = [poseYaw, posePitch, manualZoom] as const;
+      return () => {
+        if (kept[0] === poseYaw && kept[1] === posePitch && kept[2] === manualZoom) return;
+        glide();
+        [poseYaw, posePitch, manualZoom] = kept;
+        project();
+      };
+    },
     lightBar(on) {
       bar = on;
       lamps();
@@ -864,6 +910,9 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       lights.remove();
       scene.remove(holder, headlights.group);
       removeEventListener('resize', resize);
+      removeEventListener('keydown', key, true);
+      removeEventListener('keyup', key, true);
+      removeEventListener('blur', letGo);
       menu.removeEventListener('pointerdown', down);
       menu.removeEventListener('pointermove', move);
       menu.removeEventListener('lostpointercapture', up);
@@ -1098,7 +1147,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     // The car you browsed to, not the one shown when the menu opened.
     const m = cars[current]!;
     room.hold(true);
-    const close = await opts.action.run(m, (p) => room.show(p), () => {
+    const close = await opts.action.run(m, room, () => {
       room.closeUp();
       // Goes with the menu it is in.
       menu.append(Object.assign(nameplate(team(m.body), m.make().name), { className: 'nameplate' }));

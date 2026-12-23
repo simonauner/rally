@@ -17,33 +17,20 @@ import { factTile, pickStage, showStagePage, stagePreviewHtml, warmStage, warmWh
 import { stageBoardMenu } from "../boardMenu";
 import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
-import { forcedWeather, pickSetting, pickTyre } from "../tyreMenu";
+import { forcedWeather, pickTyre } from "../tyreMenu";
 import {
   awaitsFirstCar,
   carriesDeals,
-  dressWorks,
   mainBonus,
   mainOn,
-  quote,
-  type Quote,
   buyCar,
-  salePrice,
-  sellCar,
   SERVICE,
   WORKSHOP_RATE,
   serviceBill,
   settleService,
-  buyPaint,
-  fitRims,
   isWorks,
-  buyUpgrade,
-  fitPart,
   HANDBRAKE_NOTICE,
-  offerPart,
-  ownsPaint,
   ownsPart,
-  paintQuote,
-  PAINTS,
   CAR_PRICES,
   claimDailyBonus,
   formatMoney,
@@ -62,8 +49,6 @@ import {
   TIERS,
   type Tier,
   upgradesFor,
-  settingOf,
-  type Upgrade,
   type BuyResult,
 } from "./career";
 import {
@@ -141,7 +126,8 @@ import {
   takeStartMoney,
   takeUnlocks,
 } from "./store";
-import { byLine, carTitle, cash, commit, countUp, modelIn, nameOf, ownedModels, percent, poor, priceHtml } from "./menuParts";
+import { byLine, cash, commit, countUp, modelIn, nameOf, ownedModels, percent, poor, priceHtml } from "./menuParts";
+import { workshop } from "./garageMenu";
 
 /** The notices for what a career earned: each car's new level, and the achievements, one by one or, when many come at once, together. */
 function awardNotices(awards: Award[]): Notice[] {
@@ -226,8 +212,6 @@ type Pick = (
 /** The car in a room behind the menus: the service tent after `stage`, or without one the garage. */
 type ShowCar = (model: CarModel, damage: CarDamage | null, stage?: StageDef) => Showroom;
 
-/** The question a part's row flips to: it replaces the row, so it names the part. */
-const buyFor = (name: string, price: number) => t(`Köpa ${name} för ${formatMoney(price)}?`, `Buy ${name} for ${formatMoney(price)}?`);
 const classLabel = (tier: number) => `${t("Klass", "Class")} ${tier}`;
 const legOf = (leg: number, of: number) => t(`etapp ${leg + 1} av ${of}`, `stage ${leg + 1} of ${of}`);
 
@@ -1163,7 +1147,7 @@ async function garage(pick: Pick, show?: string) {
     initial: cars.find((m) => nameOf(m) === show),
     compare: cars,
     subtitle: () => cash(formatMoney(loadCareer().career.money)),
-    action: { label: t("Verkstad", "Workshop"), run: (m, preview) => upgrades(m, preview) },
+    action: { label: t("Verkstad", "Workshop"), run: workshop },
     stock: (m) => CARS.find((c) => nameOf(c) === nameOf(m))!,
     detail: (m) => {
       const car = nameOf(m);
@@ -1198,312 +1182,6 @@ function levelPlaque(career: CareerState, car: string) {
     ? `<span title="${t(`Nivå ${level + 1} vid ${next.to} km`, `Level ${level + 1} at ${next.to} km`)}">${meter((next.km - next.from) / (next.to - next.from))}${t("nästa", "next")}: ${next.to} km</span>`
     : `<span>${t("högsta nivån", "the top level")}</span>`;
   return `<div class="plaque"><span class="level${level === MAX_LEVEL ? " max" : ""}">${t("Nivå", "Level")} ${level}</span>${bar}<span>${facts.join(" · ")}</span></div>`;
-}
-
-async function upgrades(model: CarModel, preview: (m: CarModel) => void) {
-  const car = nameOf(model);
-  let last: string | undefined;
-  for (;;) {
-    const career = loadCareer().career;
-    const groups = [...new Set(upgradesFor(car).map((u) => u.group))];
-    const works = isWorks(car);
-    const main = sponsorDeals ? mainSponsor(career) : undefined;
-    const worn = sponsorDeals ? mainOn(career, car) : undefined;
-    const decided = worn && (() => t(`${worn.sponsor.name} bestämmer färgen så länge avtalet gäller.`, `${worn.sponsor.name} decides the colour while the deal lasts.`));
-    const offer = salePrice(career, car);
-    const metres = career.garage[car]?.metres ?? 0;
-    const group = await showMenu<string>({
-      title: car,
-      subtitle: cash(formatMoney(career.money)),
-      side: true,
-      hero: true,
-      carView: true,
-      orbit: true,
-      body: works ? `<div class="ahead">${t("Fabriksbyggd tävlingsbil: tävlingsdelarna är monterade från start, och de ställbara ställer du fritt. Ingen omlackering.", "Works-built rally car: its competition parts come fitted, and you set the adjustable ones freely. No repaint.")}</div>` : "",
-      items: [
-        ...groups.map((g) => {
-          const parts = upgradesFor(car).filter((u) => u.group === g);
-          return {
-            label: tn(g),
-            detail: `${parts.filter((u) => levelOf(career, car, u.id)).length}/${parts.length} ${t("monterade", "fitted")}`,
-            value: g,
-          };
-        }),
-        ...(works
-          ? main
-            ? [{ label: t("Livré", "Livery"), detail: worn ? worn.sponsor.name : t("fabrikslivré", "works livery"), value: "livery" }]
-            : []
-          : [
-              {
-                label: t("Lack", "Paint"),
-                detail: worn?.sponsor.name ?? tn(PAINTS.find((p) => p.color === career.garage[car]?.paint)?.name ?? t("fabrikslack", "factory paint")),
-                value: "paint",
-                denied: decided,
-              },
-            ]),
-        {
-          label: t("Fälgar", "Rims"),
-          detail: worn?.sponsor.name ?? tn(LEVEL_RIMS.find((r) => r.color === career.garage[car]?.rims)?.name ?? t("fabriksfälgar", "factory rims")),
-          value: "rims",
-          denied: decided,
-        },
-        { label: t("Service", "Service"), detail: `${decimal(metres / 1000)} km`, value: "service" },
-        ...(offer ? [{ label: t("Sälj bil", "Sell car"), detail: formatMoney(offer), value: "sell" }] : []),
-        backItem(""),
-      ],
-      initial: last,
-      cancel: "",
-    });
-    if (!group) return;
-    if (group === "service") {
-      const rows = SERVICE.map(({ name, interval, price }, service) =>
-        `<tr><th>${name}</th><td>${decimal((interval - metres % interval) / 1000)} km</td><td>${priceHtml(quote(career, car, { service }, price * WORKSHOP_RATE[tierOf(car)]))}</td></tr>`).join("");
-      await showMenu({
-        title: t("Nästa service", "Next service"),
-        subtitle: car,
-        body: `<table class="specs">${rows}</table><div class="note-line">${t("Tabellen visar återstående körsträcka och pris. Service dras automatiskt efter avslutad tävling, högst halva prissumman. Krockskador lagas separat.", "Distance remaining and cost per service. Automatic service costs at most half the prize after each completed event. Crash repairs are separate.")}</div>`,
-        items: [backItem("")], cancel: "",
-      });
-    } else if (group === "sell") {
-      const active = loadChampionship()?.car;
-      const allowed = sellCar(career, car, active) !== null;
-      const yes = await showMenu<boolean>({
-        title: t("Sälj bil", "Sell car"),
-        subtitle: car,
-        body: allowed
-          ? t(`Du får ${formatMoney(offer)} för bilen med alla delar du köpt till den. Du behåller bilens nivå och statistik. Saldo efter försäljning ${formatMoney(career.money + offer)}.`,
-              `You receive ${formatMoney(offer)} including every part you bought for it. Level and stats stay. Balance after sale ${formatMoney(career.money + offer)}.`)
-          : active === car ? t("Bilen används i ett mästerskap.", "This car is in a championship.")
-            : t("Efter försäljning av sista bilen behöver du ha minst 40 000 kr.", "Selling your last car must leave you at least SEK 40,000."),
-        items: [backItem(false), ...(allowed ? [{ label: t("Bekräfta försäljning", "Confirm sale"), value: true }] : [])],
-        cancel: false,
-      });
-      if (yes) {
-        const now = loadCareer().career;
-        const sold = sellCar(now, car, loadChampionship()?.car);
-        if (sold && salePrice(now, car) === offer) {
-          commit(sold);
-          coins();
-          return true;
-        }
-      }
-    } else if (group === "livery") {
-      const after = dressWorks(loadCareer().career, car, !worn);
-      if (after) commit(after);
-      preview(model);
-      last = group;
-    } else if (group === "paint") await paints(model, preview);
-    else if (group === "rims") await rims(model, preview);
-    else await parts(model, group, preview);
-  }
-}
-
-async function parts(model: CarModel, group: string, preview: (m: CarModel) => void) {
-  const car = nameOf(model);
-  const parts = upgradesFor(car).filter((u) => u.group === group);
-  let message = "";
-  let chosen: string | undefined;
-  let countFrom = loadCareer().career.money;
-  for (;;) {
-    const career = loadCareer().career;
-    const priceOf = (u: Upgrade) => quote(career, car, { part: u }, u.price);
-    const menu = showMenu<string>({
-      title: carTitle(car, tn(group)),
-      initial: chosen,
-      subtitle: cash(formatMoney(countFrom)),
-      side: true,
-      hero: true,
-      carView: true,
-      orbit: true,
-      body: message,
-      items: [
-        ...parts.map((u) => {
-          const level = levelOf(career, car, u.id);
-          const owned = ownsPart(career, car, u.id);
-          const off = level ? [] : (offerPart(career, car, u.id)?.replaces ?? []);
-          return {
-            label: tn(u.name),
-            note:
-              u.effect +
-              (owned ? "" : byLine(career, priceOf(u))) +
-              (off.length ? ` · ${t("ersätter", "replaces")} ${off.map((x) => tn(x.name)).join(", ")}` : ""),
-            detail: level
-              ? [t("monterad", "fitted"), u.settings?.[settingOf(u, level)]!.name, u.slot === "bov" && levelOf(career, car, "antilag") && t("tyst med antilag", "silent with anti-lag")].filter(Boolean).join(" · ")
-              : owned
-                ? `${t("ägd", "owned")} · ${t("montera gratis", "fit for free")}`
-                : priceHtml(priceOf(u)),
-            value: u.id,
-            denied: () => buyUpgrade(career, car, u.id) === "poor" && poor(priceOf(u).price),
-            confirm: owned ? undefined : () => buyFor(tn(u.name), priceOf(u).price),
-          };
-        }),
-        backItem(""),
-      ],
-      cancel: "",
-    });
-    if (countFrom !== career.money)
-      countUp(countFrom, career.money);
-    countFrom = career.money;
-    const id = await menu;
-    if (!id) return;
-    chosen = id;
-    const u = parts.find((x) => x.id === id)!;
-    if (u.settings && levelOf(career, car, id)) {
-      message = await adjust(model, u, preview);
-      continue;
-    }
-    // Read again: a sync may have brought a newer career while the menu was open.
-    const now = loadCareer().career;
-    const owned = ownsPart(now, car, id);
-    const result = owned ? fitPart(now, car, id) : buyUpgrade(now, car, id);
-    if (typeof result === "object") {
-      commit(result);
-      if (!owned) coins();
-      // Rebuilt so the part's sponsor decal, and a light bar, show on the turntable at once.
-      preview(model);
-    }
-    message = buyMessage(
-      result,
-      priceOf(u).price,
-      `<div class="ahead">${tn(u.name)} ${t("monterad", "fitted")}.</div>`,
-    );
-  }
-}
-
-/** The settings of a fitted part: free to switch, and the car on the turntable is rebuilt with the new one. */
-async function adjust(model: CarModel, u: Upgrade, preview: (m: CarModel) => void): Promise<string> {
-  const name = await pickSetting(nameOf(model), u, { hero: true, carView: true });
-  if (!name) return "";
-  preview(model);
-  return `<div class="ahead">${tn(u.name)}: ${name}.</div>`;
-}
-
-const swatch = (color: number) =>
-  `<span style="display:inline-block;width:0.9em;height:0.9em;margin-right:0.5em;vertical-align:-0.1em;border-radius:2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,0.25);background:#${color.toString(16).padStart(6, "0")}"></span>`;
-
-/** The car's paint colours: cosmetic only. The highlighted choice is shown on the turntable. */
-async function paints(model: CarModel, preview: (m: CarModel) => void) {
-  const car = nameOf(model);
-  const factory = CARS.find((m) => nameOf(m) === car)!.paint;
-  let message = "";
-  let chosen: number | undefined;
-  for (;;) {
-    const career = loadCareer().career;
-    const owned = career.garage[car];
-    const current = owned?.paint ?? null;
-    const level = carLevel(career.cars?.[car]);
-    // The level paints come last, free once the car has reached their level.
-    const choices: { name: string; color: number | null; price: number; quote?: Quote; level?: number }[] = [
-      { name: t("Fabrikslack", "Factory paint"), color: null, price: 0 },
-      ...PAINTS.map((p) => {
-        const q = paintQuote(career, car, p);
-        return { ...p, price: q.price, quote: q };
-      }),
-      ...LEVEL_PAINTS.map((p) => ({ ...p, price: 0 })),
-    ];
-    const pick = await showMenu<number>({
-      title: carTitle(car, t("Lack", "Paint")),
-      initial: chosen ?? choices.findIndex((p) => p.color === current),
-      onSelect: (v) => {
-        if (v >= 0) preview({ ...model, paint: choices[v]!.color ?? factory });
-        else preview(model);
-      },
-      subtitle: cash(formatMoney(career.money)),
-      side: true,
-      hero: true,
-      carView: true,
-      orbit: true,
-      body: message,
-      items: [
-        ...choices.map((p, i) => ({
-          label: swatch(p.color ?? factory) + tn(p.name),
-          detail:
-            p.color === current
-              ? t("lackerad", "painted")
-              : p.level && level < p.level
-                ? `${LOCK_ICON} ${t("nivå", "level")} ${p.level}`
-                : p.quote
-                  ? ownsPaint(career, car, p.color!)
-                    ? `${t("ägd", "owned")} · ${t("gratis", "free")}`
-                    : priceHtml(p.quote)
-                  : p.level
-                    ? `${t("nivå", "level")} ${p.level} · ${t("gratis", "free")}`
-                    : t("gratis", "free"),
-          value: i,
-          chosen: p.color === current,
-          denied: () =>
-            p.level && level < p.level
-              ? t(`Lacken låses upp när bilen når nivå ${p.level}.`, `The paint unlocks when the car reaches level ${p.level}.`)
-              : buyPaint(career, car, p.color) === "poor" && poor(p.price),
-          confirm: p.color === current || !p.price ? undefined : () => t(`Lackera i ${tn(p.name)} för ${formatMoney(p.price)}?`, `Paint it ${tn(p.name)} for ${formatMoney(p.price)}?`),
-        })),
-        backItem(-1),
-      ],
-      cancel: -1,
-    });
-    if (pick < 0) return preview(model);
-    chosen = pick;
-    const p = choices[pick]!;
-    // Read again: a sync may have brought a newer career while the menu was open.
-    const result = buyPaint(loadCareer().career, car, p.color);
-    if (typeof result === "object") {
-      commit(result);
-      if (p.price) coins();
-    }
-    message = buyMessage(
-      result,
-      p.price,
-      `<div class="ahead">${car} ${t("har nu", "now has")} ${tn(p.name).toLowerCase()}.</div>`,
-    );
-  }
-}
-
-/** The car's rims: earned by its level (LEVEL_RIMS), free. The highlighted choice is shown on the turntable. */
-async function rims(model: CarModel, preview: (m: CarModel) => void) {
-  const car = nameOf(model);
-  let message = "";
-  let chosen: number | undefined;
-  for (;;) {
-    const career = loadCareer().career;
-    const current = career.garage[car]?.rims ?? null;
-    const level = carLevel(career.cars?.[car]);
-    const choices: { name: string; color: number | null; level?: number }[] = [{ name: t("Fabriksfälgar", "Factory rims"), color: null }, ...LEVEL_RIMS];
-    const pick = await showMenu<number>({
-      title: carTitle(car, t("Fälgar", "Rims")),
-      initial: chosen ?? choices.findIndex((r) => r.color === current),
-      onSelect: (v) => preview(v >= 0 ? { ...model, rims: choices[v]!.color ?? undefined } : model),
-      side: true,
-      hero: true,
-      carView: true,
-      orbit: true,
-      body: message,
-      items: [
-        ...choices.map((r, i) => ({
-          label: (r.color === null ? "" : swatch(r.color)) + tn(r.name),
-          detail:
-            r.color === current
-              ? t("monterade", "fitted")
-              : r.level && level < r.level
-                ? `${LOCK_ICON} ${t("nivå", "level")} ${r.level}`
-                : r.level
-                  ? `${t("nivå", "level")} ${r.level} · ${t("gratis", "free")}`
-                  : t("gratis", "free"),
-          value: i,
-          chosen: r.color === current,
-          denied: () => !!r.level && level < r.level && t(`Fälgarna låses upp när bilen når nivå ${r.level}.`, `The rims unlock when the car reaches level ${r.level}.`),
-        })),
-        backItem(-1),
-      ],
-      cancel: -1,
-    });
-    if (pick < 0) return preview(model);
-    chosen = pick;
-    const r = choices[pick]!;
-    // Read again: a sync may have brought a newer career while the menu was open.
-    const result = fitRims(loadCareer().career, car, r.color);
-    if (typeof result === "object") commit(result);
-    message = buyMessage(result, 0, `<div class="ahead">${car} ${t("har nu", "now has")} ${tn(r.name).toLowerCase()}.</div>`);
-  }
 }
 
 /**

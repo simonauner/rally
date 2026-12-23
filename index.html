@@ -425,6 +425,95 @@
       #menu.carview .panel > .aside { position: fixed; right: max(24px, calc(5 * var(--uvw))); top: calc(anchor(--stage-items bottom) + 16px); margin: 0; width: min(460px, calc(36 * var(--uvw))); max-height: calc(100 * var(--udvh) - 360px); overflow: auto; box-sizing: border-box; padding: 14px 18px; background: #000b; backdrop-filter: blur(8px); }
       #menu.carview .panel > .aside .body { max-width: none; margin: 0; padding: 0; background: none; backdrop-filter: none; }
       #menu.carview .panel > .keyhint { order: 3; margin-top: auto; }
+      /* The garage's pages about a car (garageMenu.ts): a card under the choices says what the highlighted one does and costs. The two share the column's height. */
+      #menu.carview.crumbed .panel > .items { flex: 0 99 auto; min-height: 96px; margin-top: 10px; }
+      /* The choices that led here stand to the left of the column, level with its first row. The empty tabs keep the column where it is on the page with tabs. */
+      #menu.crumbed .page-tabs[aria-hidden] { visibility: hidden; }
+      #menu.crumbed .crumbs { order: 1; display: flex; justify-content: flex-end; align-items: flex-start; gap: 8px; align-self: flex-end; height: 0; margin: 10px calc(min(460px, 36 * var(--uvw)) + 10px) 0 0; }
+      #menu.crumbed .panel > .crumbs ~ .items { margin-top: 0; }
+      #menu.crumbed .crumbs > button { flex: none; box-sizing: border-box; width: calc(15.5 * var(--uvw)); }
+      #menu.crumbed .crumbs > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #menu.crumbed .crumbs > button:hover { background: #000; }
+      /* From one page to the next (unfold in menu.ts): what is new fades in, what is old fades out, and a row travels between list and crumbs. */
+      #menu .unfold :is(.items > button, .aside) { animation: unfold-in 0.2s ease-out 0.1s backwards; }
+      #menu .gone { pointer-events: none; }
+      #menu .gone .panel > *, #menu .gone .crumbs > button { visibility: hidden; }
+      #menu .gone .panel > :is(.items, .aside) { visibility: visible; animation: unfold-out 0.1s ease-in forwards; }
+      #menu .gone .items > button.selected { visibility: hidden; }
+      #menu .gone .crumbs > button.going { visibility: visible; }
+      @keyframes unfold-in { from { opacity: 0; } }
+      @keyframes unfold-out { to { opacity: 0; } }
+      #menu.carview .panel > .aside:has(.garage-card) { order: 2; position: static; align-self: flex-end; flex: 0 1 auto; min-width: 0; min-height: 0; margin: 10px 2px 0 0; padding: 10px 16px; box-sizing: border-box; max-height: none; overflow: hidden auto; }
+      #menu.carview .panel > .aside:has(.garage-card:empty) { display: none; }
+      #menu.carview.crumbed .panel > .keyhint { position: absolute; bottom: max(28px, calc(6 * var(--uvh))); max-width: 57%; margin: 0; }
+      #menu.carview.orbit { touch-action: none; -webkit-tap-highlight-color: transparent; }
+      #menu.carview.orbit :is(.items, .aside) { touch-action: pan-y; }
+      #menu .panel > .aside > .garage-card { overflow: visible; } /* Its .aside scrolls; the slanted bars reach a little outside. */
+      #menu .garage-card { font-size: var(--fs-s); line-height: 1.4; }
+      #menu .garage-card p { margin: 0 0 7px; }
+      #menu .garage-card small { color: color-mix(in srgb, var(--text) 75%, transparent); }
+      #menu .garage-card .chip { margin: 0 4px 0 0; }
+      #menu .swatch { display: inline-block; width: 0.9em; height: 0.9em; margin-right: 0.5em; vertical-align: -0.1em; border-radius: 2px; box-shadow: inset 0 0 0 1px #0004; }
+      /* What the car has now in yellow; what the choice adds in white after it, what it takes away as a black line inside its end. */
+      #menu .stat-bars { width: 100%; border-collapse: collapse; }
+      #menu .stat-bars :is(th, td) { padding: 0; font: 600 var(--fs-xs)/1.35 var(--display); letter-spacing: 0.04em; text-align: left; }
+      /* One line even where a change makes the value beside it longer, so the rows under it stay put. */
+      #menu .stat-bars th { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: uppercase; color: var(--text-secondary); }
+      #menu .stat-bars tr:nth-child(odd) td { font-size: var(--fs-s); text-align: right; white-space: nowrap; }
+      #menu .stat-bars i { display: block; position: relative; height: 9px; margin: 1px 0 6px; background: #ffffff24; transform: var(--skew); }
+      #menu .stat-bars i > b { position: absolute; inset: 0 auto 0 0; }
+      #menu .garage-card .was { background: var(--pick); }
+      #menu .garage-card .gain { background: #fff; }
+      #menu .stat-bars .loss { inset-block: 3px; background: #000; }
+      /* However small the change is, it shows. */
+      #menu .stat-bars :is(.gain, .loss) { min-width: 3px; }
+      #menu .garage-card .legend .loss { background: linear-gradient(#000, #000) right / 60% 34% no-repeat var(--pick); }
+      #menu .garage-card .legend { font-size: var(--fs-xs); opacity: 0.85; }
+      #menu .garage-card .legend i { display: inline-block; width: 1.6em; height: 0.7em; margin: 0 0.45em 0 0; }
+      #menu .garage-card .legend span { margin-right: 0.8em; white-space: nowrap; }
+      #menu .garage-card .delta { font-size: var(--fs-xs); font-weight: 700; }
+      /* The money apart from the numbers above: a hairline, so it isn't taken for one more bar. */
+      #menu .garage-card .cost { width: 100%; margin: 10px 0 4px; border-top: 1px solid #fff4; border-collapse: collapse; }
+      #menu .garage-card .cost :is(th, td) { padding: 2px 0; font-weight: 600; text-align: left; }
+      #menu .garage-card .cost td { padding-left: 10px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      #menu .garage-card .cost tr:first-child > * { padding-top: 8px; }
+      #menu .garage-card .cost:first-child { margin: 0; border-top: none; }
+      #menu .garage-card .cost:first-child tr:first-child > * { padding-top: 2px; }
+      #menu .page-tabs { display: flex; flex-wrap: wrap; gap: 4px; align-self: flex-start; margin: 12px 0 0 4px; }
+      #menu .page-tabs span { padding: 8px 14px; background: var(--card); transform: var(--skew); font-weight: 700; cursor: pointer; user-select: none; }
+      #menu .page-tabs span > b { display: inline-block; transform: var(--unskew); }
+      #menu .page-tabs span[aria-selected='true'] { background: var(--pick); color: var(--on-pick); }
+      @media (pointer: coarse) { #menu .page-tabs span { min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center; } }
+      /* Upright: the car between the heading and the choices, which take the lower part of the screen. */
+      @media (max-aspect-ratio: 1/1) {
+        #menu.carview.orbit .title-row { margin-top: 40px; } /* Clear of the light picker. */
+        #menu .page-tabs span { padding-inline: 9px; font-size: var(--fs-s); }
+        #menu.crumbed .page-tabs[aria-hidden] { display: none; }
+        #menu.crumbed .crumbs { order: 0; align-self: flex-start; height: auto; max-width: calc(100% - 12px); margin: 12px 0 0 4px; }
+        #menu.crumbed .crumbs > button { flex: 0 1 auto; min-width: 0; width: auto; padding: 8px 12px; font-size: var(--fs-s); }
+        #menu.crumbed .crumbs > button:not(:last-child) { flex-shrink: 0; }
+        #menu.carview.orbit .panel > .crumbs ~ .items { margin-top: auto; }
+        #menu.carview.orbit .panel > .items { width: 100%; margin-right: 0; max-height: calc(30 * var(--udvh)); flex: none; margin-top: auto; }
+        #menu.carview.orbit .panel > .aside { width: 100%; max-height: calc(28 * var(--udvh)); }
+        /* The choices end, and the card begins, at the same height whatever is in the card. */
+        #menu.crumbed .panel > .crumbs ~ .items:has(~ .aside) { margin-bottom: calc(28 * var(--udvh) + 10px); }
+        #menu.carview.orbit .panel > .crumbs ~ .aside { position: absolute; left: max(8px, calc(2 * var(--uvw))); right: calc(max(8px, 2 * var(--uvw)) + 2px); top: calc(100% - 28 * var(--udvh) - max(12px, 3 * var(--uvh))); width: auto; margin: 0; }
+        #menu.carview.orbit .panel > .keyhint { display: none; }
+      }
+      /* A phone lying down: the card at the left under the heading, the car between it and the choices. */
+      @media (max-height: 480px) and (min-aspect-ratio: 4/3) {
+        #menu.crumbed .page-tabs[aria-hidden] { display: none; }
+        #menu.crumbed .crumbs { order: 0; height: auto; margin: -4px 0 6px; }
+        #menu.crumbed .crumbs > button { width: auto; max-width: calc(24 * var(--uvw)); padding: 6px 12px; font-size: var(--fs-s); }
+        #menu.carview.orbit .panel > .items { max-height: none; flex: 1 1 0; }
+        #menu.carview .panel > .aside:has(.garage-card) { position: absolute; left: max(16px, calc(4 * var(--uvw))); top: calc(100% - 100 * var(--udvh) + 155px); width: calc(38 * var(--uvw)); max-height: calc(100 * var(--udvh) - 165px); }
+        /* On a line of its own, so a longer one never wraps and moves the bars. */
+        #menu .garage-card .class small { display: block; }
+        #menu.carview.orbit button.flipped .choices b { padding-inline: 8px; font-size: var(--fs-s); }
+        /* The heading takes its place; it is still there on the garage's first page. */
+        body:has(#menu.carview.orbit) #garage-lights { display: none; }
+        #menu.carview.orbit .panel > .keyhint { display: none; }
+      }
       /* Under the heading's line; a card too tall for that grows upwards from the bottom, at most to under the light picker, and only then scrolls. */
       #menu.side.hero .panel:not(.aside) > .body:has(.car-specs) { position: absolute; right: max(8px, calc(2 * var(--uvw))); top: calc(anchor(--specs-top bottom) + 18px); bottom: 16px; height: fit-content; align-self: start; margin: 0; position-try-fallbacks: --specs-up; }
       @position-try --specs-up { top: 52px; bottom: 0; max-height: stretch; align-self: end; }
