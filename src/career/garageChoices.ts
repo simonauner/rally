@@ -34,6 +34,7 @@ import {
   type Quote,
   type Upgrade,
 } from './career';
+import { DRESSING, type TextField } from './decorChoices';
 import { buyCosmetic, cosmeticQuote, fitBuild, setLook } from './garage';
 import { slotName, STAT_NAMES } from './garageTexts';
 import { carLevel, LEVEL_PAINTS, LEVEL_RIMS } from './levels';
@@ -233,15 +234,26 @@ const surface = (panel: CarbonPanel) => (car: string): Place => ({
   },
 });
 
-/**
- * What the Appearance tab lists, in order. A place with no choices for the car is hidden. `sponsored`: a main sponsor's
- * livery decides it while the deal lasts. Panels and decals are added here, each as a Place of its own.
- */
-export const LOOKS: { place: (car: string) => Place; sponsored: boolean; works: boolean }[] = [
+/** A row in the Appearance tab. A place with no choices for the car is hidden. */
+export interface Look {
+  place: (car: string) => Place;
+  /** A main sponsor's livery decides it while the deal lasts. */
+  sponsored: boolean;
+  /** A works car has it too. */
+  works: boolean;
+  /** The page of its own it is on, by the row that leads there (shown with tn()). */
+  group?: string;
+  /** Written by the player rather than chosen; its text is shown as it is, never with tn(). */
+  text?: TextField;
+}
+
+/** What the Appearance tab lists, in order. The decor's are in decorChoices.ts. */
+export const LOOKS: Look[] = [
   { place: paint, sponsored: true, works: false },
   ...CARBON_PANELS.map((panel) => ({ place: surface(panel), sponsored: false, works: false })),
   { place: rims, sponsored: false, works: false },
   { place: rimColor, sponsored: true, works: true },
+  ...DRESSING,
 ];
 
 // --- The numbers ---

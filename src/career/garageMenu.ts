@@ -16,6 +16,7 @@ import { championshipById } from './championship';
 import { removeBuild, restoreLook, saveBuild } from './garage';
 import { buildChange, change, hasChoice, isDriven, LOOKS, moved, partPlaces, preview, priceOf, settingsOf, values, type BuildChange, type Choice, type Place, type Stat } from './garageChoices';
 import { BUILD_NAMES, buildAbout, BUY_AND_FIT, CANCEL, classAbout, classTitle, FIT_FREE, FITTED, inChampionship, LOCKED, ORIGINAL, OWNED, RESTORE, STAT_NAMES, TABS } from './garageTexts';
+import { writeText } from './identityMenu';
 import { cash, commit, countUp, modelIn, nameOf, percent, poor, priceHtml } from './menuParts';
 import { mainSponsor, rateOf } from './sponsors';
 import { loadCareer, loadChampionship } from './store';
@@ -97,6 +98,7 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
     const what = rest.join(' ');
     if (kind === 'group') await places(what);
     else if (kind === 'look') await choose(LOOKS[Number(what)]!.place(car), []);
+    else if (kind === 'dressing') await dressing(what);
     else if (kind === 'build') await build(what);
     else if (kind === 'save') await saveAs();
     else if (kind === 'service') await service();
@@ -143,24 +145,32 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
     ];
   }
 
+  /** The places in the Appearance tab, or on one of the pages under it. */
+  function lookRows(career: CareerState, group?: string): MenuOptions<string>['items'] {
+    const worn = sponsorDeals ? mainOn(career, car) : undefined;
+    return LOOKS.flatMap(({ place, sponsored, works: forWorks, group: page, text }, i) => {
+      const p = place(car);
+      const on = p.choices(career).find((c) => c.worn);
+      if (page !== group || (works && !forWorks)) return [];
+      if (!p.choices(career).length) return [];
+      const decided = sponsored && worn;
+      return [{
+        label: tn(p.name),
+        detail: decided ? `${LOCK_ICON} ${worn.sponsor.name}` : on ? `${on.color === undefined ? '' : swatch(on.color)}${text ? on.name || t('tomt', 'empty') : tn(on.name)}` : '',
+        value: `look ${i}`,
+        denied: decided ? () => t(`${worn.sponsor.name} bestämmer färgen så länge avtalet gäller.`, `${worn.sponsor.name} decides the colour while the deal lasts.`) : undefined,
+      }];
+    });
+  }
+
   function looksItems(career: CareerState): MenuOptions<string>['items'] {
     const main = sponsorDeals ? mainSponsor(career) : undefined;
     const worn = sponsorDeals ? mainOn(career, car) : undefined;
     const owned = career.garage[car]!;
+    const pages = [...new Set(LOOKS.flatMap((l) => l.group ?? []))].filter((g) => lookRows(career, g).length);
     return [
-      ...LOOKS.flatMap(({ place, sponsored, works: forWorks }, i) => {
-        const p = place(car);
-        const on = p.choices(career).find((c) => c.worn);
-        if (works && !forWorks) return [];
-        if (!p.choices(career).length) return [];
-        const decided = sponsored && worn;
-        return [{
-          label: tn(p.name),
-          detail: decided ? `${LOCK_ICON} ${worn.sponsor.name}` : on ? `${on.color === undefined ? '' : swatch(on.color)}${tn(on.name)}` : '',
-          value: `look ${i}`,
-          denied: decided ? () => t(`${worn.sponsor.name} bestämmer färgen så länge avtalet gäller.`, `${worn.sponsor.name} decides the colour while the deal lasts.`) : undefined,
-        }];
-      }),
+      ...lookRows(career),
+      ...pages.map((g) => ({ label: tn(g), detail: '›', value: `dressing ${g}` })),
       ...(works && main ? [{ label: t('Livré', 'Livery'), detail: worn ? worn.sponsor.name : t('fabrikslivré', 'works livery'), value: 'livery' }] : []),
       ...(works || (owned.paint === undefined && owned.rims === undefined && !owned.look)
         ? []
@@ -226,6 +236,27 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
       if (place.slot === 'lightbar') room.lightBar(true);
       await choose(fixed ? settingsOf(car, fixed) : place, [tn(group)]);
       room.lightBar();
+      if (climbing()) return;
+    }
+  }
+
+  /** One of the pages under the Appearance tab. */
+  async function dressing(group: string) {
+    const at = placeIn(group);
+    for (;;) {
+      const career = loadCareer().career;
+      const pick = await showMenu<string>({ ...PAGE, title: car, crumbs: [tn(group)], onCrumb, subtitle: cash(formatMoney(career.money)), items: [...lookRows(career, group), backItem('')], initial: at.row, scroll: at.scroll, cancel: '' });
+      if (!pick) return;
+      at.row = pick;
+      const { place, text } = LOOKS[Number(pick.split(' ')[1])]!;
+      const p = place(car);
+      if (text) {
+        const restoreView = room.keepView();
+        if (p.view) room.turnTo(p.view);
+        await writeText(text, p.name, car, { ...PAGE, title: car, crumbs: [tn(group), tn(p.name)] });
+        show();
+        restoreView();
+      } else await choose(p, [tn(group)]);
       if (climbing()) return;
     }
   }
