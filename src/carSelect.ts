@@ -475,7 +475,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
    * and upgrades anew each time, so a change is a new key. Damaged cars (the service tent) are built every time.
    */
   const built = new Map<string, { car: Car; mesh: CarMesh; stands: typeof stands }>();
-  const keyOf = (m: CarModel) => JSON.stringify([m.make(), m.body, m.paint, m.rims, m.sponsors?.(), m.livery?.()]);
+  const keyOf = (m: CarModel) => JSON.stringify([m.make(), m.body, m.rim, m.paint, m.rims, m.sponsors?.(), m.livery?.()]);
   const show = (m: CarModel, damage?: CarDamage | null) => {
     wanted = m;
     retry = () => show(m, damage);
@@ -498,7 +498,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   };
   // If you browse on during loading or compiling, only the last car is shown.
   const build = async (m: CarModel, damage?: CarDamage | null) => {
-    if (!carModelReady(m)) await loadCarModel(m);
+    while (!carModelReady(m)) await loadCarModel(m); // Again if its rims were changed meanwhile.
     if (wanted !== m) return;
     const key = damage ? null : keyOf(m);
     let next = key === null ? undefined : built.get(key);

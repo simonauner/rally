@@ -246,14 +246,14 @@ export const EN_NAMES: Record<string, string> = {
 
 /**
  * An identifier as shown to the player: a name in EN_NAMES, or a text built from them the way the history saves
- * it (a reversed stage, a paint, livery or achievement, a car's level, a weekly placing). Anything else, such as a place name, is returned as it is.
+ * it (a reversed stage, a paint, rims, a livery or achievement, a car's level, a weekly placing). Anything else, such as a place name, is returned as it is.
  */
 export function tn(name: string): string {
   if (lang === 'sv') return name;
   const known = Object.hasOwn(EN_NAMES, name) ? EN_NAMES[name] : undefined;
   if (known) return known;
-  const prefixed = /^(Lack|Tävlingsdekor|Prestation): (.*)$/.exec(name);
-  if (prefixed) return `${{ Lack: 'Paint', Tävlingsdekor: 'Livery', Prestation: 'Achievement' }[prefixed[1]!]}: ${tn(prefixed[2]!)}`;
+  const prefixed = /^(Lack|Fälgar|Tävlingsdekor|Prestation): (.*)$/.exec(name);
+  if (prefixed) return `${{ Lack: 'Paint', Fälgar: 'Rims', Tävlingsdekor: 'Livery', Prestation: 'Achievement' }[prefixed[1]!]}: ${tn(prefixed[2]!)}`;
   const level = /^Nivå (\d+)$/.exec(name);
   if (level) return `Level ${level[1]}`;
   const placing = /^(\d+):a av (\d+)$/.exec(name);

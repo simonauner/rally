@@ -285,7 +285,7 @@ const MODELS = new Fetched(MODEL_LOADERS);
 const RIMS = new Fetched(RIM_LOADERS);
 const rimOf = (model: CarModel) => model.rim ?? model.body;
 /** How much further out (m) a rim sits on another car than on its own: the Ljung's is hollow in from its lip, and another tyre's rubber would show there. */
-const RIM_OUT: Partial<Record<CarModel['body'], number>> = { ljung1600: 0.008 };
+export const RIM_OUT: Partial<Record<CarModel['body'], number>> = { ljung1600: 0.008 };
 
 /** True when the car's Blender model and its rim are fetched. */
 export function carModelReady(model: CarModel): boolean {
