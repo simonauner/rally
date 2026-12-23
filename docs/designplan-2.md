@@ -288,7 +288,7 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [ ] GEO-01 · Välj pilotetapp och kontrollera underlaget — ledig
 - [ ] GEO-02 · Bygg en avstängningsbar prototyp på en etapp — ledig
 - [ ] GEO-03 · Mät kostnad och fatta beslut om fler etapper — ledig
-- [ ] MIL-01 · Inventera vad kartan faktiskt beskriver — ledig
+- [x] MIL-01 · Inventera vad kartan faktiskt beskriver — klar (Claude, se commit med MIL-01)
 - [ ] MIL-02 · Variera befintliga gårdar — ledig
 - [ ] MIL-03 · Ge kartlagda fält och gårdar liv — ledig
 - [ ] MIL-04 · Säsongsanpassa befintliga fält — ledig
