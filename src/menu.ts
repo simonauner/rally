@@ -791,6 +791,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       b.addEventListener('click', (e) => {
         const c = (e.target as HTMLElement).closest<HTMLElement>('.choices b');
         if (c && flipped?.i === i) choose(Number(c.dataset.c));
+        // Beside the answers, or the second click of a double one: no answer, or a near miss of Avbryt would buy. A screen reader's click (detail 0) takes the highlighted one.
+        else if (flipped?.i === i && e.detail) return;
         const s = (e.target as HTMLElement).closest<HTMLElement>('[data-step]');
         if (s) opts.items[i]!.step?.(Number(s.dataset.step) as -1 | 1);
         // A finger has no hover: a row that stays on the page, with its question or its no, takes the highlight as it is tapped.

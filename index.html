@@ -273,7 +273,7 @@
       /* Locked choice: the row shakes its head. */
       #menu button.shake { animation: shake 0.45s ease-in-out; }
       @keyframes shake { 15% { transform: translateX(-7px) var(--skew); } 35% { transform: translateX(6px) var(--skew); } 55% { transform: translateX(-4px) var(--skew); } 75% { transform: translateX(2px) var(--skew); } }
-      #menu button.flipped .choices { display: flex; gap: 6px; }
+      #menu button.flipped .choices { display: flex; flex-wrap: wrap; gap: 6px; }
       /* Square and slanted like the buttons (the row's own text stands upright, see above). */
       #menu button.flipped .choices b { padding: 2px 14px; border: 2px solid #fff6; font-weight: 700; white-space: nowrap; transform: var(--skew); }
       #menu button.flipped .choices b > span { display: inline-block; transform: var(--unskew); }
