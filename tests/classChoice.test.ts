@@ -135,6 +135,10 @@ const off = (c: CareerState, car: string, fitted: Record<string, string>) => Obj
     if (!on.some((u) => u.group === 'Bromsar') || !on.some((u) => u.group === 'Fjädring')) wrong.push(`${car} without brakes or suspension`);
   }
   check('easy: the original engine with the brakes and suspension owned', !wrong.length, wrong.join(', ') || 'every road car');
+  // As the garage's page asks for it: the full Arashi in class 4 with no class chosen.
+  const all = garage(ARASHI, upgradesFor(ARASHI).map((u) => u.id));
+  const [free, held] = [all, setGoal(all, ARASHI, 4)].map((c) => classOf(done(takeFitted(c, ARASHI, easyFitted(c, ARASHI)!)), ARASHI));
+  check('easy: in the car\'s own class, unless another is chosen', free!.points === 208 && free!.tier === 3 && held!.tier === 4, `${free!.points} points in class ${free!.tier}, ${held!.points} in class ${held!.tier}`);
   check('easy: nothing to offer an original car or a works car', easyFitted(garage(GL, []), GL, 1) === null && easyFitted(garage('Hoshi 2.0 4WD Rally', []), 'Hoshi 2.0 4WD Rally', 4) === null, 'null');
 }
 

@@ -126,9 +126,10 @@ export function suggestFitted(career: CareerState, car: string, goal: Tier, keep
 
 /**
  * Easy to drive: the engine, gearbox and weight as the car was sold, with the brakes and suspension that are on it, or
- * else the best the player owns, and the tyres and protection it has. Leaves out what would take it over `goal`. Null when it is like that already.
+ * else the best the player owns, and the tyres and protection it has. Leaves out what would take it over `goal`: the class
+ * chosen, or else its own, since the original engine is no match for the class its other parts had lifted it to. Null when it is like that already.
  */
-export function easyFitted(career: CareerState, car: string, goal: Tier): Fitted | null {
+export function easyFitted(career: CareerState, car: string, goal: Tier = career.garage[car]?.stayIn ?? tierOf(car)): Fitted | null {
   const owned = career.garage[car];
   if (!owned || isWorks(car)) return null;
   const parts = upgradesFor(car);

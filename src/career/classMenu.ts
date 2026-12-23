@@ -10,7 +10,7 @@ import { t, tn } from '../i18n';
 import { backItem, onOff, showMenu, type MenuOptions } from '../menu';
 import { classChange } from './carClass';
 import { fittedLevels, tierOf, UPGRADES, type Tier } from './career';
-import { classOf, easyFitted, goalOf, goalsFor, leavesGoal, maxPoints, movedUp, setGoal, settled, suggestFitted, takeFitted, takePrevious } from './classChoice';
+import { classOf, easyFitted, goalsFor, leavesGoal, maxPoints, movedUp, setGoal, settled, suggestFitted, takeFitted, takePrevious } from './classChoice';
 import { carChange } from './garageChoices';
 import { CANCEL, classAbout, classTitle, FIT_FREE, ORIGINAL, RACING } from './garageTexts';
 import { buildDiffHtml, card, cardOrNone, commit, line, list, PAGE } from './menuParts';
@@ -95,9 +95,10 @@ async function suggestion(car: string, room: Showroom, show: Show, title: string
       crumbs: [title],
       aside: card(
         [
-          buildDiffHtml({ ...carChange(career, car, shown), missing: [], after: shown }, false),
+          // First, as the list of what comes off can fill a phone's card.
           classHtml(career, car, shown),
           classChangeHtml(career, car, shown),
+          buildDiffHtml({ ...carChange(career, car, shown), missing: [], after: shown }, false),
           line(t('Inget köps eller säljs. Bygget du har nu sparas som Förra bygget, bredvid dina sparade byggen.', 'Nothing is bought or sold. The build you have now is kept as Previous build, beside your saved builds.')),
         ].join(''),
       ),
@@ -162,7 +163,7 @@ export async function classPage(car: string, room: Showroom, show: Show): Promis
     const { tier } = classOf(career, car);
     const lower = ([1, 2, 3] as const).filter((k) => k >= tierOf(car) && k < tier);
     const goals = goalsFor(career, car);
-    const easy = easyFitted(career, car, goalOf(career, car));
+    const easy = easyFitted(career, car);
     const items: MenuOptions<string>['items'] = [
       ...lower.map((k) => ({ label: t(`Visa förslag för klass ${k}`, `Show a suggestion for class ${k}`), detail: t('minsta antal byten', 'fewest changes'), value: `down ${k}` })),
       ...goals.map((k) => ({
@@ -201,7 +202,7 @@ export async function classPage(car: string, room: Showroom, show: Show): Promis
       message =
         (kind === 'easy'
           ? await suggestion(car, room, show, t('Lättkörd', 'Easy to drive'), (c) => {
-              const fitted = easyFitted(c, car, goalOf(c, car));
+              const fitted = easyFitted(c, car);
               return fitted && takeFitted(c, car, fitted);
             })
           : kind === 'stock'
