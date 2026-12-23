@@ -764,7 +764,11 @@ const OLD = { money: START_MONEY };
 
   // A class 2 win with front-wheel drive, and championships with all three drivetrains.
   const fwd = championshipEvent(caught.career, CHAMPIONSHIPS[0]!, 'Kaze 1.8 R', 1, 'easy', [], false, 0);
-  const kaze = unlockAll(caught.career, recordChampionship(caught.career, fwd), fwd);
+  // The win's class is in its history row, logged before the achievements are looked at.
+  const row = (tier?: Tier): CareerState => ({ ...caught.career, history: [...caught.career.history!, { at: 1, kind: 'championship', name: CHAMPIONSHIPS[0]!.name, car: 'Kaze 1.8 R', ...(tier && { tier }), place: 1, amount: 0 }] });
+  const kaze = unlockAll(caught.career, recordChampionship(row(2), fwd), fwd);
+  const lifted = unlockAll(caught.career, recordChampionship(row(3), fwd), fwd);
+  check('achievements: an older row counts in the car\'s own class, one in class 3 does not', !!catchUp(row()).career.achievements!['fwd-tier2'] && !lifted.career.achievements!['fwd-tier2'], 'by the class driven in');
   check('achievements: class 2 won with front-wheel drive', !!kaze.career.achievements!['fwd-tier2'] && drivetrainOf('Kaze 1.8 R') === 'fwd' && drivetrainOf(CAR) === 'rwd' && drivetrainOf('Henry Mesa 2.0 Turbo 4x4') === 'awd', 'Kaze 1.8 R');
   const all3 = unlockAll(kaze.career, recordChampionship(kaze.career, { ...fwd, car: 'Henry Mesa 2.0 Turbo 4x4' }));
   check('achievements: a championship with each drivetrain', !kaze.career.achievements!.drivetrains && !!all3.career.achievements!.drivetrains, 'after the four-wheel drive');
@@ -815,6 +819,20 @@ const OLD = { money: START_MONEY };
       checkBoardRun(stage, 2, { ...fair, car: 'Ljung 2000 16V' }) === 'ok' && // its old name, from a game opened before
       checkBoardRun(stage, 1, null) === 'bad-run',
     `${fair.time.toFixed(0)} s in a class 1 car`,
+  );
+  // A car built up runs in the class its parts give it, and in no other. What it says its class is counts for nothing.
+  const quick = { ...fair, car: 'Ljung 1600 S', parts: { airfilter: 1, rallytyres: 1, stripped: 1 } };
+  check(
+    'board: a built car in the class its parts give',
+    checkBoardRun(stage, 2, quick) === 'ok' &&
+      checkBoardRun(stage, 1, quick) === 'bad-run' &&
+      checkBoardRun(stage, 1, { ...quick, parts: { airfilter: 1, rallytyres: 1 } }) === 'ok' &&
+      checkBoardRun(stage, 1, { ...quick, tier: 1, rules: 0 }) === 'bad-run' &&
+      checkBoardRun(stage, 2, { ...quick, parts: undefined }) === 'bad-run' &&
+      checkBoardRun(stage, 2, { ...quick, parts: { ...quick.parts, nonsense: 1 } }) === 'bad-run' &&
+      checkBoardRun(stage, 2, { ...quick, parts: { ...quick.parts, stripped: 9 } }) === 'bad-run' &&
+      checkBoardRun(stage, 2, { ...quick, parts: 'all' }) === 'bad-run',
+    '146 points in class 2, 141 in class 1',
   );
   // A whole special stage is recorded at 10 Hz; the trace still has TRACE_HZ samples a second.
   const whole = FULL_STAGES[0]!;

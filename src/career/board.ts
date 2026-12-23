@@ -7,7 +7,9 @@
 import { isDriverName, isRunTime, MAX_VALUE_LENGTH, recordKey, type BoardRun } from '../account/protocol';
 import { CARS } from '../physics/params';
 import { FULL_STAGES, STAGES, type StageDef } from '../physics/stage';
+import { carClass } from './carClass';
 import { currentCarName, tierOf, TIERS, type Tier } from './career';
+import { isRaceSpec } from './garage';
 import { checkRun, traceOf, type RunVerdict } from './weekly';
 
 /** Every game stage's leaderboard key in each class; own stages have none. */
@@ -25,7 +27,7 @@ const CAR_NAMES = new Set(CARS.map((m) => m.make().name));
 const MAX_SPLITS = 20;
 
 /**
- * Whether a run may go on the leaderboard: its shape (a name, a car of the board's class, splits within the time and a
+ * Whether a run may go on the leaderboard: its shape (a name, a car whose parts put it in the board's class, splits within the time and a
  * ghost of a sane size), then checkRun on the path its ghost drove, so the ghost others race against is the run that
  * was checked.
  */
@@ -36,7 +38,10 @@ export function checkBoardRun(stage: StageDef, tier: Tier, run: unknown): RunVer
   if (typeof r.car !== 'string') return 'bad-run';
   // A game opened before a car was renamed still sends its old name.
   const car = currentCarName(r.car);
-  if (!CAR_NAMES.has(car) || tierOf(car) !== tier) return 'bad-run';
+  if (!CAR_NAMES.has(car)) return 'bad-run';
+  // The class is worked out here from the parts, never taken from the run. Without parts it is the model's own.
+  if (r.parts !== undefined && !isRaceSpec({ rules: 0, car, tier: tierOf(car), parts: r.parts })) return 'bad-run';
+  if ((r.parts ? carClass(car, r.parts).tier : tierOf(car)) !== tier) return 'bad-run';
   if (!Array.isArray(r.splits) || r.splits.length > MAX_SPLITS || !r.splits.every((s, i) => Number.isFinite(s) && s > (r.splits[i - 1] ?? 0) && s < r.time)) return 'bad-run';
   const g = r.ghost;
   if (typeof g !== 'object' || g === null || !(Number.isFinite(g.hz) && g.hz > 0 && g.hz <= 240)) return 'bad-run';

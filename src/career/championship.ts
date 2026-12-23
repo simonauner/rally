@@ -8,7 +8,8 @@ import { devUnlock } from '../dev';
 import type { CareerState } from '../account/protocol';
 import { t } from '../i18n';
 import type { DamageState } from '../physics/car';
-import { quote, WORKSHOP_RATE, type Quote, CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
+import { currentCarName, quote, WORKSHOP_RATE, type Quote, CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
+import { isRaceSpec, type RaceSpec } from './garage';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
@@ -162,7 +163,7 @@ export const wonTiers = (career: CareerState, def: ChampionshipDef) => TIERS.fil
  * shortcut: read from the history, which only keeps the latest rows; wins remain in `wonOn`.
  */
 export function bestPlace(career: CareerState, def: ChampionshipDef, tier: Tier): number | null {
-  const places = (career.history ?? []).filter((e) => e.kind === 'championship' && e.name === def.name && e.place && e.car && tierOf(e.car) === tier).map((e) => e.place!);
+  const places = (career.history ?? []).filter((e) => e.kind === 'championship' && e.name === def.name && e.place && e.car && (e.tier ?? tierOf(e.car)) === tier).map((e) => e.place!);
   if (hasWon(career, def, tier)) places.push(1);
   return places.length ? Math.min(...places) : null;
 }
@@ -236,8 +237,12 @@ export interface Unlocks {
   tiers: Tier[];
   cars: string[];
 }
-export const newUnlocks = (before: CareerState, after: CareerState): Unlocks => ({
-  championships: CHAMPIONSHIPS.filter((c) => TIERS.some((k) => championshipUnlocked(after, c, k) && !championshipUnlocked(before, c, k))).map((c) => c.id),
+/** `openIn`: the classes a championship can be driven in, entryTiers (carClass.ts) where the player's built cars count too. */
+export const newUnlocks = (before: CareerState, after: CareerState, openIn = openTiers): Unlocks => ({
+  championships: CHAMPIONSHIPS.filter((c) => {
+    const had = openIn(before, c);
+    return openIn(after, c).some((k) => !had.includes(k));
+  }).map((c) => c.id),
   tiers: TIERS.filter((k) => tierUnlocked(after, k) && !tierUnlocked(before, k)),
   cars: Object.keys(CAR_PRICES).filter((car) => carUnlocked(after, car) && !carUnlocked(before, car)),
 });
@@ -246,11 +251,11 @@ export const newUnlocks = (before: CareerState, after: CareerState): Unlocks => 
 export const finishedCount = (career: CareerState, def: ChampionshipDef, tier: Tier): NonNullable<CareerState['finished']>[string] =>
   career.finished?.[resultKey(def, tier)] ?? { driven: 0, won: 0 };
 
-/** The career with one more finish of the championship, in `place` with total time `time` in `car`, in the car's class. */
-export const withFinish = (career: CareerState, def: ChampionshipDef, place: number, time: number, car: string): CareerState => {
-  const n = finishedCount(career, def, tierOf(car));
+/** The career with one more finish of the championship, in `place` with total time `time` in `car`, in the class it was entered in. */
+export const withFinish = (career: CareerState, def: ChampionshipDef, place: number, time: number, car: string, tier: Tier = tierOf(car)): CareerState => {
+  const n = finishedCount(career, def, tier);
   const best = n.best !== undefined && n.best <= time ? { best: n.best, car: n.car } : { best: time, car };
-  return { ...career, finished: { ...career.finished, [resultKey(def, tierOf(car))]: { driven: n.driven + 1, won: n.won + (place === 1 ? 1 : 0), ...best } } };
+  return { ...career, finished: { ...career.finished, [resultKey(def, tier)]: { driven: n.driven + 1, won: n.won + (place === 1 ? 1 : 0), ...best } } };
 };
 
 /** The career with the championship won in the class on the difficulty. */
@@ -279,6 +284,8 @@ export interface ChampionshipProgress {
   id: string;
   /** The car's name (CarParams.name). */
   car: string;
+  /** The car as entered: its class, parts and settings all the way (raceTier). Missing in progress saved before it, which loadChampionship completes. */
+  spec?: RaceSpec;
   /** The stage to drive next, index in legs. */
   leg: number;
   /** Times for stages driven. */
@@ -294,6 +301,9 @@ export interface ChampionshipProgress {
   /** A stage driven so far added damage (addedDamage in achievements.ts); missing = none did. */
   scuffed?: boolean;
 }
+
+/** The class the championship is driven in, whatever has been done to the car since; the model's own in progress saved before it was kept. */
+export const raceTier = (p: ChampionshipProgress): Tier => p.spec?.tier ?? tierOf(p.car);
 
 /** The field's pace per difficulty, as a factor on the championship's base pace (lower = faster). */
 export const DIFFICULTY_PACE = { easy: 1, medium: 0.97, hard: 0.94 } as const;
@@ -382,10 +392,10 @@ function championshipWeather(p: ChampionshipProgress): Weather[] {
 /** The weather on the stage to drive next, or on `leg`. */
 export const legWeather = (p: ChampionshipProgress, leg = p.leg): Weather => championshipWeather(p)[leg]!;
 
-/** A new championship with a random field of rivals. */
-export function newProgress(def: ChampionshipDef, car: string, seed: number, difficulty: Difficulty = 'easy'): ChampionshipProgress {
+/** A new championship with a random field of rivals, in the class of the car as entered (`spec`), or without one in the model's own. */
+export function newProgress(def: ChampionshipDef, car: string, seed: number, difficulty: Difficulty = 'easy', spec?: RaceSpec): ChampionshipProgress {
   const d = DIFFICULTY_PACE[difficulty];
-  return { id: def.id, car, leg: 0, times: [], damage: null, seed, rivals: newRivals(seed, fieldPace(def, tierOf(car)) * d), difficulty: d };
+  return { id: def.id, car, ...(spec && { spec }), leg: 0, times: [], damage: null, seed, rivals: newRivals(seed, fieldPace(def, spec?.tier ?? tierOf(car)) * d), difficulty: d };
 }
 
 /**
@@ -395,7 +405,7 @@ export function newProgress(def: ChampionshipDef, car: string, seed: number, dif
 export function raceRivals(p: ChampionshipProgress, time: number): ChampionshipProgress {
   const def = championshipById(p.id)!;
   const seed = p.seed ?? p.times.length * 1000 + Math.round(time * 100);
-  const pace = fieldPace(def, tierOf(p.car)) * (p.difficulty ?? 1);
+  const pace = fieldPace(def, raceTier(p)) * (p.difficulty ?? 1);
   let rivals = p.rivals ?? newRivals(seed, pace);
   const times = [...p.times, time];
   const slowdown = legSlowdown({ ...p, seed });
@@ -477,6 +487,8 @@ export function isProgress(value: unknown): value is ChampionshipProgress {
   if (typeof p !== 'object' || p === null || typeof p.id !== 'string' || typeof p.car !== 'string') return false;
   const def = championshipById(p.id);
   if (!def || !Number.isInteger(p.leg) || p.leg < 0 || p.leg >= def.legs.length) return false;
+  // shortcut: a part taken out of the catalogue ends a championship entered with it; map it on if parts are retired often.
+  if (p.spec !== undefined && !(isRaceSpec(p.spec) && currentCarName(p.spec.car) === currentCarName(p.car))) return false;
   if (!Array.isArray(p.times) || p.times.length !== p.leg || !p.times.every((t) => Number.isFinite(t) && t > 0)) return false;
   if (p.rivals !== undefined && !(Array.isArray(p.rivals) && p.rivals.every((v) => isRival(v) && v.times.length === p.leg))) return false;
   if (p.seed !== undefined && !Number.isFinite(p.seed)) return false;

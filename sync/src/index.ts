@@ -9,6 +9,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { accountIdFor, isDriverName, isRecordKey, isRunTime, isSecret, MAX_BODY_BYTES, replaces, sanitize, weekOf, type AccountData, type BoardEntry, type BoardGhost, type BoardResponse, type BoardRun, type LeadsResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../../src/account/protocol';
 import { boardStage, checkBoardRun } from '../../src/career/board';
+import { CLASS_RULES } from '../../src/career/carClass';
 import { tierOf } from '../../src/career/career';
 import { checkRun, weeklyChallenge } from '../../src/career/weekly';
 import { isStageId } from '../../src/custom/protocol';
@@ -157,6 +158,9 @@ export class Board extends DurableObject<Env> {
     // Boards from before set_at was kept: their times count as set when last sent.
     if (!sql.exec<{ name: string }>('PRAGMA table_info(runs)').toArray().some((c) => c.name === 'set_at'))
       sql.exec('ALTER TABLE runs ADD COLUMN set_at INTEGER NOT NULL DEFAULT 0; UPDATE runs SET set_at = submitted_at');
+    // Runs from before the build was kept, and from older games since, have none: the model's own class.
+    if (!sql.exec<{ name: string }>('PRAGMA table_info(runs)').toArray().some((c) => c.name === 'parts'))
+      sql.exec('ALTER TABLE runs ADD COLUMN parts TEXT; ALTER TABLE runs ADD COLUMN rules INTEGER');
     return sql;
   }
 
@@ -174,9 +178,10 @@ export class Board extends DurableObject<Env> {
         if (last && last.time <= run.time) sql.exec('UPDATE runs SET name = ?, submitted_at = ? WHERE account = ?', run.name, now, account);
         else
           sql.exec(
-            `INSERT INTO runs (account, name, time, car, splits, ghost, submitted_at, set_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            `INSERT INTO runs (account, name, time, car, splits, ghost, submitted_at, set_at, parts, rules) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (account) DO UPDATE SET name = excluded.name, time = excluded.time, car = excluded.car,
-               splits = excluded.splits, ghost = excluded.ghost, submitted_at = excluded.submitted_at, set_at = excluded.set_at`,
+               splits = excluded.splits, ghost = excluded.ghost, submitted_at = excluded.submitted_at, set_at = excluded.set_at,
+               parts = excluded.parts, rules = excluded.rules`,
             account,
             run.name,
             run.time,
@@ -185,6 +190,8 @@ export class Board extends DurableObject<Env> {
             JSON.stringify(run.ghost),
             now,
             now,
+            run.parts ? JSON.stringify(run.parts) : null,
+            run.parts ? CLASS_RULES : null,
           );
       }
       const top = sql.exec<{ name: string; time: number; car: string; at: number }>('SELECT name, time, car, set_at AS at FROM runs ORDER BY time LIMIT ?', TOP).toArray() satisfies BoardEntry[];
@@ -225,14 +232,16 @@ export class Board extends DurableObject<Env> {
    */
   ghost(account: string, ahead: boolean, time?: number): BoardGhost | null {
     const sql = this.sql;
-    type Row = { name: string; time: number; car: string; at: number; splits: string; ghost: string };
+    type Row = { name: string; time: number; car: string; at: number; splits: string; ghost: string; parts: string | null; rules: number | null };
     let row: Row | undefined;
     if (ahead) {
       const [mine] = sql.exec<{ time: number }>('SELECT time FROM runs WHERE account = ?', account).toArray();
       const own = mine?.time ?? time ?? Infinity;
-      [row] = sql.exec<Row>('SELECT name, time, car, set_at AS at, splits, ghost FROM runs WHERE account != ? AND time < ? ORDER BY time DESC LIMIT 1', account, own).toArray();
-    } else [row] = sql.exec<Row>('SELECT name, time, car, set_at AS at, splits, ghost FROM runs ORDER BY time LIMIT 1').toArray();
-    return row ? { name: row.name, time: row.time, car: row.car, at: row.at, splits: JSON.parse(row.splits) as number[], ghost: JSON.parse(row.ghost) as BoardGhost['ghost'] } : null;
+      [row] = sql.exec<Row>('SELECT name, time, car, set_at AS at, splits, ghost, parts, rules FROM runs WHERE account != ? AND time < ? ORDER BY time DESC LIMIT 1', account, own).toArray();
+    } else [row] = sql.exec<Row>('SELECT name, time, car, set_at AS at, splits, ghost, parts, rules FROM runs ORDER BY time LIMIT 1').toArray();
+    if (!row) return null;
+    const build = row.parts && row.rules !== null ? { parts: JSON.parse(row.parts) as Record<string, number>, rules: row.rules } : {};
+    return { name: row.name, time: row.time, car: row.car, at: row.at, splits: JSON.parse(row.splits) as number[], ghost: JSON.parse(row.ghost) as BoardGhost['ghost'], ...build };
   }
 }
 
@@ -468,7 +477,7 @@ async function handle(request: Request, env: Env): Promise<unknown> {
       if (verdict !== 'ok') throw new HttpError(422, verdict);
       // Only what was checked is stored.
       const r = body.run as BoardRun;
-      run = { name: r.name, time: r.time, car: r.car, splits: r.splits, ghost: { hz: r.ghost.hz, frames: r.ghost.frames } };
+      run = { name: r.name, time: r.time, car: r.car, splits: r.splits, ghost: { hz: r.ghost.hz, frames: r.ghost.frames }, ...(r.parts && { parts: r.parts }) };
     }
     const board = await env.BOARDS.get(env.BOARDS.idFromName(body.key as string)).board(body.key as string, await accountIdFor(secret), run);
     if (board === 'too-often') throw new HttpError(429, 'too-often');

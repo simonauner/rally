@@ -109,6 +109,9 @@ export function freezeRace(career: CareerState, car: string, tier: Tier = tierOf
   return career.garage[car] ? { rules, car, tier, parts: fittedLevels(career, car) } : null;
 }
 
+/** The spec as saved with a record and sent with a run, beside its car. One in the model's own class (rules 0) is marked by having none. */
+export const runBuild = ({ rules, parts }: RaceSpec): { rules?: number; parts?: Levels } => (rules ? { rules, parts } : {});
+
 /** Whether a stored or received spec is a car that can be built. Its class is only checked against the model's own: work it out again rather than trust it. */
 export function isRaceSpec(value: unknown): value is RaceSpec {
   const s = value as RaceSpec;

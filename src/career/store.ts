@@ -6,6 +6,7 @@
 import { CAREER_KEY, isCareerState, isOldCareerState, OLD_CAREER_KEY, type CareerState, type OldCareerState } from '../account/protocol';
 import { devProfile } from '../dev';
 import { currentCarName, migrateCareer, newCareer, TIERS } from './career';
+import { freezeRace } from './garage';
 import { isProgress, type ChampionshipProgress, type Unlocks } from './championship';
 
 /** Where a value is kept: a ready-made career on the dev server has keys of its own, beside the browser's own career. */
@@ -78,11 +79,22 @@ const CHAMPIONSHIP_KEY = keyFor('rally.championship-4', devProfile);
 export function loadChampionship(): ChampionshipProgress | null {
   try {
     const p: unknown = JSON.parse(localStorage.getItem(CHAMPIONSHIP_KEY) ?? 'null');
-    return isProgress(p) ? { ...p, car: currentCarName(p.car) } : null;
+    if (!isProgress(p)) return null;
+    const car = currentCarName(p.car);
+    if (p.spec) return { ...p, car, spec: { ...p.spec, car } };
+    // From before the car was frozen: it goes on in the model's own class, where its field was drawn, with the parts it has now.
+    const spec = freezeRace(loadCareer().career, car);
+    if (!spec) return { ...p, car };
+    const frozen = { ...p, car, spec };
+    saveChampionship(frozen);
+    return frozen;
   } catch {
     return null;
   }
 }
+
+/** Whether the car is entered in a championship under way: nothing that changes how it drives can be done to it until that ends. */
+export const isRacing = (car: string) => loadChampionship()?.car === car;
 
 export function saveChampionship(p: ChampionshipProgress | null) {
   try {

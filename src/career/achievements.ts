@@ -10,8 +10,9 @@ import type { CareerState, CarStats, HistoryEntry } from '../account/protocol';
 import { t } from '../i18n';
 import { CARS, type CarParams } from '../physics/params';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
-import { currentCarName, logged, prizeFor, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
+import { currentCarName, isWorks, logged, prizeFor, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
 import { CHAMPIONSHIPS, hasWon, partCosts, type CarDamage, type ChampionshipDef, type Difficulty } from './championship';
+import type { RaceSpec } from './garage';
 import { carLevel, MAX_LEVEL, NO_STATS, statsOf } from './levels';
 
 /** How a run was driven. Free driving has the tuning panel (repairs, teleport) and never counts. */
@@ -22,6 +23,8 @@ export interface RunEvent {
   mode: RunMode;
   stage: string;
   car: string;
+  /** The class it was driven in; missing = the model's own, as for a car as sold. */
+  tier?: Tier;
   /** The stage time (s). */
   time: number;
   /** The damage at the start (null = intact, as on every stage but a championship's later ones) and at the finish. */
@@ -33,6 +36,8 @@ export interface RunEvent {
 export interface ChampionshipEvent {
   def: ChampionshipDef;
   car: string;
+  /** The class it was entered in. */
+  tier: Tier;
   place: number;
   difficulty: Difficulty;
   /** The player's stage times, in order. */
@@ -56,8 +61,8 @@ export function addedDamage(before: CarDamage | null, after: CarDamage): boolean
   return (Object.keys(a) as (keyof typeof a)[]).some((k) => a[k] > b[k]) || lost(after) > lost(before);
 }
 
-/** The medal a stage time earns in the car's class: 'guld', 'silver', 'brons' or null. */
-const medalOf = (stage: string, time: number, car: string) => prizeFor(stage, time, tierOf(car)).medal;
+/** The medal a stage time earns in the class: 'guld', 'silver', 'brons' or null. */
+const medalOf = (stage: string, time: number, tier: Tier) => prizeFor(stage, time, tier).medal;
 
 const add = (s: CarStats, more: Partial<CarStats>): CarStats => {
   const out = { ...s };
@@ -81,7 +86,7 @@ export const withCount = (career: CareerState, key: Count, n = 1): CareerState =
 /** The career with a finished run added to its car's stats: the stage's length, a finish, the medal and whether it was clean. */
 export function recordRun(career: CareerState, run: RunEvent): CareerState {
   if (devUnlock) return career;
-  const medal = medalOf(run.stage, run.time, run.car);
+  const medal = medalOf(run.stage, run.time, run.tier ?? tierOf(run.car));
   return withStats(career, run.car, {
     m: Math.round(STAGE_LENGTHS[run.stage] ?? 0),
     stages: 1,
@@ -164,6 +169,10 @@ const wonAll = (c: CareerState, defs: ChampionshipDef[], d?: Difficulty, tier?: 
   defs.filter((def) => (tier ? [tier] : TIERS).some((k) => hasWon(c, def, k, d))).length;
 const drivetrainsDriven = (c: CareerState) => new Set(carsWith(c, 'champs').map(drivetrainOf).filter(Boolean)).size;
 
+/** Wins in class 2 with front-wheel drive, whatever class the car is sold in: from the history, the only place that has a win's class and car. */
+const fwdTier2Wins = (c: CareerState) =>
+  (c.history ?? []).filter((e) => e.kind === 'championship' && e.place === 1 && e.car && (e.tier ?? tierOf(currentCarName(e.car))) === 2 && drivetrainOf(e.car) === 'fwd').length;
+
 interface Achievement {
   id: string;
   /** Swedish; an identifier saved in the history (Prestation: <name>), with English in EN_NAMES. At most 28 characters. */
@@ -214,7 +223,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   reach('gold-25', 'Guldsamlare', () => t('Kör 25 etapper på guldtid.', 'Drive 25 stages in a gold time.'), MEDIUM, (c) => total(c, 'gold'), 25),
   reach('gold-100', 'Guldgruva', () => t('Kör 100 etapper på guldtid.', 'Drive 100 stages in a gold time.'), BIG, (c) => total(c, 'gold'), 100),
   event('champ-gold', 'Guld rakt igenom', () => t('Kör alla etapper i ett mästerskap på guldtid.', 'Drive every stage of a championship in a gold time.'), MEDIUM, (e) =>
-    e.times.length === e.def.legs.length && e.def.legs.every((leg, i) => medalOf(leg, e.times[i]!, e.car) === 'guld'),
+    e.times.length === e.def.legs.length && e.def.legs.every((leg, i) => medalOf(leg, e.times[i]!, e.tier) === 'guld'),
   ),
   // Without damage.
   reach('clean-1', 'Felfri etapp', () => t('Kör i mål på en etapp utan en enda ny skada.', 'Finish a stage without a single new dent.'), SMALL, (c) => total(c, 'clean'), 1),
@@ -238,9 +247,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   reach('weekly-podium', 'Pallen', () => t('Ta en pallplats i en veckoutmaning.', 'Finish on the podium of a weekly challenge.'), MEDIUM, (c) => count(c, 'podiums'), 1),
   reach('party-1', 'Partyprisse', () => t('Kör färdigt ett mästerskap i Party.', 'Finish a championship in Party.'), SMALL, (c) => count(c, 'parties'), 1),
   // Challenges.
-  reach('fwd-tier2', 'Underdog', () => t('Vinn ett mästerskap i klass 2 med en framhjulsdriven bil.', 'Win a class 2 championship with a front-wheel-drive car.'), BIG, (c) => carsWith(c, 'wins').filter((car) => tierOf(car) === 2 && drivetrainOf(car) === 'fwd').length, 1),
+  reach('fwd-tier2', 'Underdog', () => t('Vinn ett mästerskap i klass 2 med en framhjulsdriven bil.', 'Win a class 2 championship with a front-wheel-drive car.'), BIG, fwdTier2Wins, 1),
   event('stock-hard', 'Original', () => t('Vinn ett mästerskap på svår med en klass 1-bil utan uppgraderingar.', 'Win a championship on hard with a class 1 car without upgrades.'), BIG, (e) =>
-    e.place === 1 && e.difficulty === 'hard' && tierOf(e.car) === 1 && !e.upgraded,
+    e.place === 1 && e.difficulty === 'hard' && e.tier === 1 && !e.upgraded,
   ),
 ];
 
@@ -294,14 +303,15 @@ export const catchUp = (career: CareerState, at = Date.now()) => unlockAll(caree
 /** Whether the car has parts fitted beyond the factory's. */
 const upgraded = (career: CareerState, car: string) => Object.keys(career.garage[car]?.fitted ?? {}).length > 0;
 
-/** The championship event for a career that just finished `def`. */
-export const championshipEvent = (career: CareerState, def: ChampionshipDef, car: string, place: number, difficulty: Difficulty, times: number[], clean: boolean, repairs: number): ChampionshipEvent => ({
+/** The championship event for a career that just finished `def` with the car as entered (`spec`), or without one as it stands in the model's own class. */
+export const championshipEvent = (career: CareerState, def: ChampionshipDef, car: string, place: number, difficulty: Difficulty, times: number[], clean: boolean, repairs: number, spec?: RaceSpec): ChampionshipEvent => ({
   def,
   car,
+  tier: spec?.tier ?? tierOf(car),
   place,
   difficulty,
   times,
   clean,
   repaired: repairs > 0,
-  upgraded: upgraded(career, car),
+  upgraded: spec ? !isWorks(car) && Object.keys(spec.parts).length > 0 : upgraded(career, car),
 });

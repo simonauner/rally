@@ -14,6 +14,7 @@ import type { CustomStage } from '../src/custom/protocol';
 import { CAREER_KEY, CAREER_VERSION, newSecret, OLD_CAREER_KEY, recordKey, weekOf, type AccountData, type BoardGhost, type BoardResponse, type LeadsResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../src/account/protocol';
 import { stageTargets, tierOf } from '../src/career/career';
 import { fullBuild, SAVES } from './garageSaves';
+import { CLASS_RULES } from '../src/career/carClass';
 import { traceOf, weeklyChallenge } from '../src/career/weekly';
 import { Stage, stageByName, START_S } from '../src/physics/stage';
 
@@ -210,6 +211,21 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
     top.body.ghost?.name === 'Snabb' && top.body.ghost.at > 0 && top.body.ghost.ghost.frames.length === run(gold * 1.1, '').ghost.frames.length && top.body.ghost.splits.length === 1 && ahead.body.ghost?.name === 'Snabb' && leader.body.ghost === null && stranger.body.ghost?.name === 'Snabb',
     `top ${top.body.ghost?.name}, ahead of the slow ${ahead.body.ghost?.name}, ahead of the leader ${leader.body.ghost}, ahead of ${(gold * 1.15).toFixed(0)} s ${stranger.body.ghost?.name}`,
   );
+  check('board: a car as sold has no parts', top.body.ghost?.parts === undefined && top.body.ghost?.rules === undefined, 'none');
+
+  // A built car: the server works its class out itself, whatever the run says, and keeps the parts for the ghost.
+  const built = newSecret();
+  const parts = { airfilter: 1, rallytyres: 1, stripped: 1 };
+  const key2 = recordKey(stage, 2);
+  const low = await call<BoardResponse>('/v1/board', built, { key, run: { ...run(gold * 1.1, 'Byggd', 'Ljung 1600 S'), parts, tier: 1, rules: 99 } });
+  const right = await call<BoardResponse>('/v1/board', built, { key: key2, run: { ...run(gold * 1.1, 'Byggd', 'Ljung 1600 S'), parts, tier: 1, rules: 99 } });
+  check('board: a built car only in the class its parts give', low.status === 400 && low.body.error === 'bad-run' && right.status === 200 && right.body.you?.place === 1, `class 1 ${low.status}, class 2 ${right.status}`);
+  const kept = await call<{ ghost: BoardGhost | null }>('/v1/board/ghost', slow, { key: key2 });
+  check('board: its parts and the server\'s own rules come with the ghost', JSON.stringify(kept.body.ghost?.parts) === JSON.stringify(parts) && kept.body.ghost?.rules === CLASS_RULES, `rules ${kept.body.ghost?.rules}`);
+  // The same result sent twice, as after an answer that was lost.
+  const resent = await call<BoardResponse>('/v1/board', built, { key: key2, run: { ...run(gold * 1.1, 'Byggd', 'Ljung 1600 S'), parts } });
+  const after = await call<BoardResponse>('/v1/board', built, { key: key2 });
+  check('board: the same run twice is one entry', after.body.count === 1 && after.body.you?.place === 1, `${resent.status}, ${after.body.count} on the board`);
 }
 
 // 4. Own stages: the day's quota, build tickets and the map data proxy's checks, saving, sharing, listing and

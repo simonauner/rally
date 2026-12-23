@@ -368,7 +368,7 @@ function check(name: string, ok: boolean, detail: string) {
   }
 
   // The leads behind Enstaka lopp's laurel wreaths follow the boards as read.
-  const { leads, noteBoard, takeLeads, weeklyLeadLost } = (await vite.ssrLoadModule('/src/board.ts')) as typeof import('../src/board');
+  const { flushPending, leads, noteBoard, submitRun, takeLeads, weeklyLeadLost } = (await vite.ssrLoadModule('/src/board.ts')) as typeof import('../src/board');
   const read = (place: number | null) => noteBoard('k', { top: [], count: 3, you: place ? { place, time: 90 } : null });
   read(1);
   const led = leads().has('k');
@@ -381,6 +381,24 @@ function check(name: string, ok: boolean, detail: string) {
   // The weekly challenge: led in week 5, then passed; a new week starts over.
   const weekly = [weeklyLeadLost(5, 1), weeklyLeadLost(5, 2), weeklyLeadLost(5, 3), weeklyLeadLost(5, 1), weeklyLeadLost(6, null)];
   check('a lost weekly lead is told once, not across weeks', weekly.join() === 'false,true,false,false,false', weekly.join());
+
+  // A built car's record sent without a connection waits with its parts, and is sent once, in the class it was driven in.
+  const parts = { airfilter: 1, rallytyres: 1, stripped: 1 };
+  const built = { time: 80, splits: [40], car: 'Ljung 1600 S', ghost: { hz: 20, frames: [80, 0, 0, 0, 0, 0, 1] }, parts };
+  localStorage.setItem(`rally.best.${first!.name}:c2`, JSON.stringify({ ...built, rules: 2, version: first!.version }));
+  saveCareer({ ...loadCareer().career, driver: 'Testare' });
+  const runs: { key: string; run?: { parts?: unknown } }[] = [];
+  let down = true;
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    if (down) throw new Error('offline');
+    runs.push(JSON.parse(init.body as string));
+    return Response.json({ top: [], count: 1, you: { place: 1, time: 80 } });
+  }) as typeof fetch;
+  const failed = await submitRun(first!, 2, built, true);
+  down = false;
+  await Promise.all([flushPending(), flushPending()]);
+  await flushPending();
+  check('a built record waits out a lost connection, and is sent once', !!failed && typeof failed === 'object' && 'error' in failed && runs.length === 1 && runs[0]!.key === recordKey(first!, 2) && JSON.stringify(runs[0]!.run?.parts) === JSON.stringify(parts), `${runs.length} sent, to ${runs[0]?.key}`);
   await vite.close();
 }
 

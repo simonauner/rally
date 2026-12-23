@@ -77,11 +77,20 @@ export interface StageRecord {
   version?: string;
   /** The car the record was set in. Missing in records from before it was kept. */
   car?: string;
+  /**
+   * The car as it was driven: its parts (Levels in career/career.ts) and the version of the class rules it was entered
+   * under. Missing in records from before they were kept, and where the class is the model's own by rule.
+   */
+  parts?: Record<string, number>;
+  rules?: number;
 }
 
 /** A 90 s run is about 90 kB; this is enough for roughly half an hour. */
 export const MAX_VALUE_LENGTH = 2_000_000;
 const MAX_SPLITS = 20;
+
+/** Whether these could be parts with their settings. Whether they fit the car is the catalogue's (isRaceSpec in career/garage.ts). */
+const isLevels = (v: unknown) => isRecord(v, 100, isId, (n) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 10);
 
 export function isStageRecord(value: unknown): value is StageRecord {
   const r = value as StageRecord;
@@ -90,6 +99,8 @@ export function isStageRecord(value: unknown): value is StageRecord {
   if (!Array.isArray(r.splits) || r.splits.length > MAX_SPLITS || !r.splits.every(Number.isFinite)) return false;
   if (r.version !== undefined && !(typeof r.version === 'string' && /^\d+\.\d+\.\d+$/.test(r.version))) return false;
   if (!str(r.car)) return false;
+  if (r.parts !== undefined && !isLevels(r.parts)) return false;
+  if (r.rules !== undefined && !(Number.isInteger(r.rules) && r.rules >= 0)) return false;
   if (r.ghost === undefined) return true;
   const g = r.ghost;
   return typeof g === 'object' && g !== null && Number.isFinite(g.hz) && g.hz > 0 && g.hz <= 240 && Array.isArray(g.frames) && g.frames.length % 7 === 0 && g.frames.every(Number.isFinite);
@@ -149,6 +160,12 @@ export interface OwnedCar extends Build {
   look?: Look;
   /** Saved builds, by name. */
   builds?: (Build & { name: string })[];
+  /** The class the player wants the car to stay in; missing = no wish (career/classChoice.ts). */
+  stayIn?: 1 | 2 | 3 | 4;
+  /** The class the player knows the car is in; missing = the model's own. In a higher one, the garage tells once. */
+  classSeen?: 1 | 2 | 3 | 4;
+  /** What was on the car before a class suggestion was taken, to go back to. Beside the saved builds, so it takes none of their places. `gave`: what the suggestion put on. */
+  previous?: Build & { gave?: Record<string, string> };
 }
 
 /** The career format. A format older games would misread or damage gets a new number, here and in CAREER_KEY. */
@@ -234,6 +251,8 @@ export interface HistoryEntry {
   time?: number;
   /** The difficulty a championship was driven on (missing on rows from before it was logged). */
   difficulty?: 'easy' | 'medium' | 'hard';
+  /** The class it was driven in. Missing on rows from before cars could change class, meaning the model's own (tierOf). */
+  tier?: 1 | 2 | 3 | 4;
   amount: number;
 }
 
@@ -242,6 +261,7 @@ export const MAX_HISTORY = 200;
 const str = (v: unknown, optional = true) => (v === undefined ? optional : typeof v === 'string' && v.length > 0 && v.length <= 40 && !v.includes('<'));
 const num = (v: unknown) => v === undefined || (typeof v === 'number' && Number.isFinite(v));
 const count = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_COUNT;
+const isTier = (v: unknown) => v === undefined || [1, 2, 3, 4].includes(v as number);
 /** A record of at most `max` entries whose keys pass `key` and values pass `value`. */
 const isRecord = (v: unknown, max: number, key: (k: string) => boolean, value: (x: unknown) => boolean) =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length <= max && Object.entries(v).every(([k, x]) => key(k) && value(x));
@@ -275,6 +295,7 @@ function isHistoryEntry(value: unknown): value is HistoryEntry {
     (e.medal === null || str(e.medal)) &&
     [e.place, e.of, e.time].every(num) &&
     (e.difficulty === undefined || ['easy', 'medium', 'hard'].includes(e.difficulty)) &&
+    isTier(e.tier) &&
     Number.isInteger(e.amount) &&
     Math.abs(e.amount) <= MAX_MONEY
   );
@@ -330,6 +351,9 @@ function isOwnedCar(car: OwnedCar): boolean {
     isBuild(car, car.owned) &&
     (car.cosmetics === undefined || isIdList(car.cosmetics, 200)) &&
     (car.look === undefined || isLook(car.look, car.cosmetics ?? [])) &&
+    isTier(car.stayIn) &&
+    isTier(car.classSeen) &&
+    (car.previous === undefined || (typeof car.previous === 'object' && car.previous !== null && isBuild(car.previous, car.owned) && (car.previous.gave === undefined || isRecord(car.previous.gave, 100, isId, isId)))) &&
     (car.builds === undefined ||
       (Array.isArray(car.builds) &&
         car.builds.length <= MAX_BUILDS &&
@@ -499,8 +523,11 @@ export interface BoardEntry {
  * career/board.ts). Only the account's best time counts, and its ghost is kept with it.
  */
 export type BoardRequest = { key: string; run?: BoardRun };
-/** A run for the leaderboard: the record with its ghost and car, and the name to show. */
-export type BoardRun = { name: string; time: number; splits: number[]; car: string; ghost: { hz: number; frames: number[] } };
+/**
+ * A run for the leaderboard: the record with its ghost and car, and the name to show. `parts` is what was on the car: the
+ * server works its class out from them, and a run without any (older games, cars as sold by rule) is one in the model's own class.
+ */
+export type BoardRun = { name: string; time: number; splits: number[]; car: string; ghost: { hz: number; frames: number[] }; parts?: Record<string, number> };
 export type BoardResponse = { top: BoardEntry[]; count: number; you: { place: number; time: number } | null };
 /** Why the server refused a run or a read; sent as `error` with status 400, 404, 422 or 429. */
 export const BOARD_ERRORS = ['unknown-stage', 'bad-run', 'too-fast', 'bad-trace', 'too-often'] as const;
@@ -512,7 +539,8 @@ export type BoardError = (typeof BOARD_ERRORS)[number];
  * fastest. Null when there is none, e.g. `ahead` for the leader.
  */
 export type GhostRequest = { key: string; ahead?: boolean; time?: number };
-export type BoardGhost = BoardEntry & { splits: number[]; ghost: { hz: number; frames: number[] } };
+/** `parts` and `rules` as in StageRecord; the rules are the version the server checked the run by. */
+export type BoardGhost = BoardEntry & { splits: number[]; ghost: { hz: number; frames: number[] }; parts?: Record<string, number>; rules?: number };
 
 /** POST /v1/board/leads with `Authorization: Bearer <secret>`: the keys of the leaderboards the account leads. */
 export type LeadsResponse = { leads: string[] };
