@@ -311,7 +311,6 @@ Idéer och små fel som dök upp under arbetet. De väntar tills de prioriteras 
 
 - Tangenttipsen i menyerna, som ”Enter välj”, visar tangenter även med handkontroll.
 - Handkontrollens knappar har Xbox-namn även på en PlayStation-kontroll.
-- Notisen om en upplåst klass kunde ha en ”Visa”-knapp.
 - Pilen bredvid ett långt bilnamn ligger nära kortet vid 720p.
 - Om ett fält är äng eller har balar beror på körriktningen. Att rätta det flyttar balar som bilen kan krocka med.
 - Några kartlagda fält saknar form, och några byggnader ritas dubbelt.

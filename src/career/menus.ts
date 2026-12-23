@@ -306,12 +306,13 @@ export async function confirmAbort(ask: (choices: { subtitle: string; items: Men
 }
 
 /**
- * A notice in the career menu (HTML). Its Visa button leads to the championship in its class, to the first of the cars
- * at the dealer, to a car in the garage, to the achievements or to the sponsors.
+ * A notice in the career menu (HTML). Its Visa button leads to the championship in its class, to a new class among the
+ * classes, to the first of the cars at the dealer, to a car in the garage, to the achievements or to the sponsors.
  */
 interface Notice {
   html: string;
   champ?: ChampionshipDef;
+  tier?: Tier;
   cars?: string[];
   garage?: string;
   achievements?: true;
@@ -330,7 +331,7 @@ function noticesOf(u: Unlocks, prize: number): Notice[] {
     notices.push({ html: t(`Mästerskapet ${tn(champs[0]!.name)} är nu upplåst!`, `The ${tn(champs[0]!.name)} championship is now unlocked!`), champ: champs[0] });
   else if (champs.length)
     notices.push({ html: t(`${countWord(champs.length)} nya mästerskap är nu upplåsta!`, `${countWord(champs.length)} new championships are now unlocked!`), champ: champs[0] });
-  for (const k of u.tiers) notices.push({ html: t(`${tierLabel(k)} är nu upplåst!`, `${tierLabel(k)} is now unlocked!`) });
+  for (const k of u.tiers) notices.push({ html: t(`${tierLabel(k)} är nu upplåst!`, `${tierLabel(k)} is now unlocked!`), tier: k });
   if (u.cars.length === 1) notices.push({ html: t(`Bilen ${u.cars[0]} är nu upplåst!`, `The ${u.cars[0]} is now unlocked!`), cars: u.cars });
   else if (u.cars.length)
     notices.push({ html: t(`${countWord(u.cars.length)} nya bilar är nu upplåsta!`, `${countWord(u.cars.length)} new cars are now unlocked!`), cars: u.cars });
@@ -416,7 +417,7 @@ export async function careerMenu(
     // Visa on a notice closes the menu with the notice's place in the list.
     let leave!: (notice: string) => void;
     const left = new Promise<string>((r) => (leave = r));
-    const toasts = notices.map((n, i) => showToast(n.html, n.champ || n.cars || n.garage !== undefined || n.achievements || n.sponsors ? { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) } : undefined));
+    const toasts = notices.map((n, i) => showToast(n.html, n.champ || n.tier || n.cars || n.garage !== undefined || n.achievements || n.sponsors ? { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) } : undefined));
     const owned = Object.keys(career.garage).map(tierOf);
     const carTier = owned.length ? (Math.max(...owned) as Tier) : 1;
     const champsWon = CHAMPIONSHIPS.filter((ch) => wonTiers(career, ch).length).length;
@@ -592,7 +593,7 @@ export async function careerMenu(
     if (c === "achievements" || via?.achievements) await achievements();
     if (c === "sponsors" || via?.sponsors) await sponsors(showCar);
     if (via?.garage) await garage(pick, via.garage);
-    if (c === "ladder") await ladder(pick);
+    if (c === "ladder" || via?.tier) await ladder(pick, via?.tier);
     if (c === "garage") await garage(pick);
     if (c === "dealer" || via?.cars) {
       const next = await dealer(pick, via?.cars);
@@ -1128,9 +1129,9 @@ async function achievements() {
 /** The cars of the class, cheapest first. */
 const carsOf = (tier: Tier) => Object.keys(CAR_PRICES).filter((car) => tierOf(car) === tier).sort((a, b) => CAR_PRICES[a]! - CAR_PRICES[b]!);
 
-/** The classes, each with what it is, what unlocks it and its cars; a car opens the garage or the dealer. */
-async function ladder(pick: Pick) {
-  let last = "";
+/** The classes, each with what it is, what unlocks it and its cars; a car opens the garage or the dealer. Opens on the first car of the class `show`. */
+async function ladder(pick: Pick, show?: Tier) {
+  let last = show ? carsOf(show)[0]! : "";
   for (;;) {
     const career = loadCareer().career;
     const car = await showMenu<string>({
