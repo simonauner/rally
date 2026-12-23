@@ -36,7 +36,10 @@ export const menuPictures: Plugin = {
           return [`html[data-picture='${i}'] { --menu-picture: url('/src/assets/${f}'); }`, ...(all.includes(big) ? [`html[data-picture-size='4k'][data-picture='${i}'] { --menu-picture: url('/src/assets/${big}'); }`] : [])];
         })
         .join('\n      ');
-      return html.replace('%MENU_PICTURES%', rules).replace('%MENU_PICTURE_COUNT%', String(files.length));
+      return html
+        .replace('%MENU_PICTURES%', rules)
+        .replace('%MENU_PICTURE_COUNT%', String(files.length))
+        .replace('%FIRST_PICTURE%', String(Math.max(0, files.indexOf('class-4.webp'))));
     },
   },
 };
