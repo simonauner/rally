@@ -2,7 +2,7 @@
  * The competition class of a car as it is built. The model's own class (tierOf) still sets the dealer, the catalogue
  * and what paint, service and repairs cost; this one is for what the car competes against. Pure, and nothing is
  * simulated: the points come from the finished parameters, calibrated on driven times by tools/classTable.ts.
- * How the limits were set, and what is to call this, is in docs/garage/04a.md. Only the garage shows it so far.
+ * How the limits were set is in docs/garage/04b.md, and what is to call this in 04a.md. Only the garage shows it so far.
  */
 
 import type { CareerState } from '../account/protocol';
@@ -12,13 +12,23 @@ import { applyUpgrades, CAR_PRICES, tierOf, UPGRADES, type Levels, type Tier } f
 import { championshipUnlocked, type ChampionshipDef } from './championship';
 
 /** The version of the rules below, for RaceSpec.rules. Raise it when a car's class could change; 0 is the model's own class. */
-export const CLASS_RULES = 1;
+export const CLASS_RULES = 2;
 
-/** The points from which a build is in the class: exactly the limit is the higher class. Preliminary. */
-export const CLASS_LIMITS: Record<Exclude<Tier, 1>, number> = { 2: 145, 3: 175, 4: 230 };
+/** The points from which a build is in the class: exactly the limit is the higher class. */
+export const CLASS_LIMITS: Record<Exclude<Tier, 1>, number> = { 2: 145, 3: 166, 4: 230 };
 
-/** The most power (hp per tonne) the driven wheels can put down on loose ground, with two and with four of them. */
-const TRACTION = { two: 150, four: 220 };
+/**
+ * The most power (hp per tonne) the driven wheels can put down on loose ground: with four of them, and with two for each
+ * share of the car's weight they carry. A rear axle carries `shift` more on the throttle than standing still.
+ */
+const TRACTION = { four: 220, two: 250, shift: 0.12 };
+
+function traction(p: CarParams): number {
+  if (p.centerDiff) return TRACTION.four;
+  // Wheel positions are measured from the centre of mass.
+  const [front, rear] = [true, false].map((f) => Math.abs(p.wheels.find((w) => w.front === f)!.mount[2])) as [number, number];
+  return TRACTION.two * (p.frontShare ? rear / (front + rear) : front / (front + rear) + TRACTION.shift);
+}
 
 /** Horsepower per tonne at the engine's peak within its rev limit. */
 export function powerToWeight({ engine: e, mass }: CarParams): number {
@@ -34,7 +44,7 @@ export function powerToWeight({ engine: e, mass }: CarParams): number {
 export function classPoints(p: CarParams): number {
   // A light car's tyres grip better for their load, as in tyreForce.
   const grip = p.gripScale * (p.mass / 1200) ** -0.12;
-  const limit = (p.centerDiff ? TRACTION.four : TRACTION.two) * grip;
+  const limit = traction(p) * grip;
   const power = powerToWeight(p);
   return Math.round((power / (1 + (power / limit) ** 6) ** (1 / 6)) * grip ** 2);
 }
