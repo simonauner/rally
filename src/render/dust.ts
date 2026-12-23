@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import type { Car } from '../physics/car';
 import type { SurfaceId } from '../physics/surfaces';
 import { smooth, type World } from '../physics/world';
+import { wetRoad } from '../physics/weather';
 import { lite } from '../quality';
 import { ambientLevel, sunDirection } from './lighting';
 
@@ -270,7 +271,7 @@ export class Dust {
         return;
       }
       this.plough(car, w, i, dt);
-      const st = (car.world.weather === 'rain' || car.world.weather === 'thaw' ? WET_STYLES : STYLES)[w.surface];
+      const st = (wetRoad(car.world.weather) ? WET_STYLES : STYLES)[w.surface];
       const vx = Math.max(Math.abs(car.forwardSpeed), 1.5);
       const slipLong = w.omega * R - car.forwardSpeed;
       const slip = Math.hypot(slipLong, w.tanAlpha * vx);

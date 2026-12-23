@@ -16,7 +16,7 @@ import { backItem, fitMaps, moveClick, setHeroImage, showMenu, stepArrow, stepVa
 import { stageBackdrop } from './images';
 import { flyMap } from './mapFlight';
 import type { StageDef } from './physics/stage';
-import { rollWeather, WEATHER_NAMES, type Weather } from './physics/weather';
+import { rollWeather, weatherName, type Weather } from './physics/weather';
 import { loadRecord } from './records';
 import { stageMapHtml, stagePreviewHtml, warmStage, stageTitle } from './stageMenu';
 import { showToast } from './toast';
@@ -31,7 +31,7 @@ const GHOST_LABELS: Record<GhostChoice, string> = {
 
 /** The weathers rollWeather can give the stage, in the order it gives them. */
 const weathersOf = (s: StageDef) => [...new Set(Array.from({ length: 100 }, (_, i) => rollWeather(s, i / 100)))];
-const weatherLabel = (w: Weather | null) => (w ? tn(WEATHER_NAMES[w]) : t('slumpat', 'random'));
+const weatherLabel = (s: StageDef, w?: Weather) => (w ? tn(weatherName(w, s.light)) : t('slumpat', 'random'));
 
 const classLabel = (tier: Tier) => `${t('Klass', 'Class')} ${tier}`;
 const spinner = `<div class="loading"><span class="spinner"></span><span>${t('Hämtar topplistan…', 'Fetching the leaderboard…')}</span></div>`;
@@ -119,10 +119,8 @@ export async function stageBoardMenu(
     moveClick();
     leg = (leg + d + n) % n;
     // A weather the new stage never has (snowfall in summer) goes back to random.
-    if (weather && !weathersOf(stage()).includes(weather)) {
-      weather = undefined;
-      document.querySelector('#menu button[data-i="1"] small')!.innerHTML = stepValue(weatherLabel(null));
-    }
+    if (weather && !weathersOf(stage()).includes(weather)) weather = undefined;
+    document.querySelector('#menu button[data-i="1"] small')!.innerHTML = stepValue(weatherLabel(stage(), weather));
     document.querySelector('#menu h1')!.innerHTML = titleHtml();
     flyMap(menu, () => {
       document.querySelector('#menu .body')!.innerHTML = bodyHtml();
@@ -167,7 +165,7 @@ export async function stageBoardMenu(
         items: [
           { label: t('Välj bil och kör', 'Choose a car and drive'), value: 'go' },
           // Second, at data-i 1, where step updates its detail.
-          { label: t('Väder', 'Weather'), detail: stepValue(weatherLabel(weather ?? null)), value: 'weather', step: turn },
+          { label: t('Väder', 'Weather'), detail: stepValue(weatherLabel(stage(), weather)), value: 'weather', step: turn },
           { label: t('Spökbil', 'Ghost'), detail: stepValue(GHOST_LABELS[ghostChoice()]), value: 'ghost', step: turn },
           ...(showBoards
             ? [

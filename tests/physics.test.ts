@@ -1753,14 +1753,17 @@ for (const { make } of CARS) {
   const wet = brakeDist('rain');
   const foggy = brakeDist('fog');
   check('weather: rain gives a longer braking distance', wet > dry * 1.2 && Math.abs(foggy - dry) < 0.01, `dry ${dry.toFixed(1)} m, rain ${wet.toFixed(1)} m, fog ${foggy.toFixed(1)} m`);
+  const damp = brakeDist('wetClear');
+  check('weather: wet roads brake between dry and rain', damp > dry * 1.05 && damp < wet * 0.95 && brakeDist('wetOvercast') === damp, `${damp.toFixed(1)} m`);
   const rolls = (def: (typeof STAGES)[number]) => Array.from({ length: 1000 }, (_, i) => rollWeather(def, (i + 0.5) / 1000));
   const summer = rolls(STAGE_SKOGSBERG);
   const winter = rolls(STAGE_ASJON);
   const share = (list: Weather[], w: Weather) => list.filter((x) => x === w).length / list.length;
-  const ok = share(summer, 'clear') > 0.7 && share(summer, 'clear') < 0.85 && share(summer, 'snowfall') === 0 && share(winter, 'rain') === 0 && share(winter, 'snowfall') > 0.05 && share(summer, 'thaw') === 0 && Math.abs(share(winter, 'thaw') - 1 / 6) < 0.02;
+  const dryShare = 1 - share(summer, 'rain') - share(summer, 'fog');
+  const ok = dryShare > 0.7 && dryShare < 0.85 && share(summer, 'snowfall') === 0 && share(winter, 'rain') === 0 && share(winter, 'snowfall') > 0.05 && share(summer, 'thaw') === 0 && Math.abs(share(winter, 'thaw') - 1 / 6) < 0.02;
   const dusk = rolls({ ...STAGE_ASJON, light: 'dusk' });
-  check('weather: overcast on winter days only', share(winter, 'overcast') > 0.2 && share(winter, 'clear') > 0.2 && share(dusk, 'overcast') === 0 && share(summer, 'overcast') === 0 && brakeDist('overcast') === dry, `${(share(winter, 'overcast') * 100).toFixed(0)} % overcast, ${(share(winter, 'clear') * 100).toFixed(0)} % clear`);
-  check('weather: usually dry', ok, `summer: dry ${(share(summer, 'clear') * 100).toFixed(0)} %, rain ${(share(summer, 'rain') * 100).toFixed(0)} %, fog ${(share(summer, 'fog') * 100).toFixed(0)} % · winter: snowfall ${(share(winter, 'snowfall') * 100).toFixed(0)} %, thaw ${(share(winter, 'thaw') * 100).toFixed(0)} %`);
+  check('weather: overcast in summer and on winter days', share(winter, 'overcast') > 0.2 && share(winter, 'clear') > 0.2 && share(dusk, 'overcast') === 0 && share(summer, 'overcast') > 0.2 && share(winter, 'wetClear') + share(winter, 'wetOvercast') === 0 && brakeDist('overcast') === dry, `${(share(winter, 'overcast') * 100).toFixed(0)} % overcast, ${(share(winter, 'clear') * 100).toFixed(0)} % clear`);
+  check('weather: usually dry', ok, `summer: neither rain nor fog ${(dryShare * 100).toFixed(0)} %, rain ${(share(summer, 'rain') * 100).toFixed(0)} %, fog ${(share(summer, 'fog') * 100).toFixed(0)} % · winter: snowfall ${(share(winter, 'snowfall') * 100).toFixed(0)} %, thaw ${(share(winter, 'thaw') * 100).toFixed(0)} %`);
 }
 
 {

@@ -16,7 +16,7 @@ import { STAGE_LENGTHS } from './physics/real/lengths';
 import { FOREST_OFFSETS, FOREST_STEP } from './physics/real/forest';
 import { FOREST_ROW, FULL_STAGES, STAGES, stageByName, START_S, surfaceShares, type Light, type StageDef } from './physics/stage';
 import { SURFACES, type SurfaceId } from './physics/surfaces';
-import { WEATHER_NAMES, type Weather } from './physics/weather';
+import { weatherName, type Weather } from './physics/weather';
 import { loadRecord } from './records';
 import { STAGE_MAPS } from './stageMaps';
 
@@ -348,6 +348,6 @@ export function stagePreviewHtml(def: StageDef, map = true, weather?: Weather): 
     ${factTile(t('Längd', 'Length'), km(length / 1000))}
     ${factTile(t('Underlag', 'Surface'), `${shares.map(([s, k]) => `${tn(SURFACES[s].name).toLowerCase()} ${Math.round(k * 100)} %`).join('<br>')}${def.winter ? `<br>${t('vinter', 'winter')}` : def.autumn ? `<br>${t('höst', 'autumn')}` : ''}`)}
     ${factTile(t('Tid på dygnet', 'Time of day'), LIGHT_NAMES[def.light ?? 'day'] || t('dag', 'day'))}
-    ${weather ? factTile(t('Väder', 'Weather'), tn(WEATHER_NAMES[weather])) : ''}
+    ${weather ? factTile(t('Väder', 'Weather'), tn(weatherName(weather, def.light))) : ''}
   </div>${map ? stageMapHtml(def, weather) : ''}`;
 }

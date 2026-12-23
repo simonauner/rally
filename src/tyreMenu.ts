@@ -13,9 +13,9 @@ import { showStagePage, stageLook, stagePreviewHtml, stageTitle } from './stageM
 import type { ChampionshipDef } from './career/championship';
 import type { Showroom } from './carSelect';
 
-/** ?vader=mulet|regn|dimma|snöfall|tö (the Swedish names in either language) forces a weather for debugging. */
+/** ?vader=soligt|mulet|regn|dimma|snöfall|tö (the Swedish names in either language), or wetClear|wetOvercast, forces a weather for debugging. */
 export const forcedWeather = () =>
-  forcedLightning() ? 'rain' : (Object.keys(WEATHER_NAMES) as Weather[]).find((w) => WEATHER_NAMES[w] === new URLSearchParams(location.search).get('vader'));
+  forcedLightning() ? 'rain' : (Object.keys(WEATHER_NAMES) as Weather[]).find((w) => [w, WEATHER_NAMES[w]].includes(new URLSearchParams(location.search).get('vader') ?? ''));
 
 /** ?vader=åska forces rain with lightning, for debugging. */
 export const forcedLightning = () => new URLSearchParams(location.search).get('vader') === 'åska';
@@ -76,7 +76,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     const fitted = car ? upgradesFor(car).filter((u) => levelOf(career, car, u.id)) : [];
     const parts = fitted.filter((u) => u.settings);
     const tyreParts = fitted.filter((u) => u.id === 'rallytyres' || u.id === 'gravelslicks').map((u) => `+${tn(u.name)}`);
-    const note = `${weather === 'clear' || weather === 'overcast' ? '' : `<div class="note-line">${weather === 'fog' || weather === 'snowfall' ? t('Sikten är kort.', 'Visibility is short.') : weather === 'thaw' ? t('Blött slask på snön: dubbarna når inte ner och biter sämre.', 'Wet slush on the snow: the studs cannot reach down and bite less.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}`;
+    const note = `${weather === 'clear' || weather === 'overcast' ? '' : `<div class="note-line">${weather === 'fog' || weather === 'snowfall' ? t('Sikten är kort.', 'Visibility is short.') : weather === 'thaw' ? t('Blött slask på snön: dubbarna når inte ner och biter sämre.', 'Wet slush on the snow: the studs cannot reach down and bite less.') : weather !== 'rain' ? t('Vägen är våt efter regnet och lite halare än vanligt.', 'The road is wet after the rain and a little more slippery than usual.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}`;
     // The stage's card stays at the left on the tyre list too, so the page only changes at the right.
     const head = { title: stageTitle(stage, rally ?? undefined, rally ? leg : -1), card: stagePreviewHtml(stage, true, weather) + note };
     const pick: 'start' | 'tyre' | 'lightBar' | Upgrade | null = await showStagePage<'start' | 'tyre' | 'lightBar' | Upgrade | null>(stage, {

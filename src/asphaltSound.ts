@@ -2,6 +2,7 @@ import type { Car } from './physics/car';
 import { rng } from './physics/rng';
 import { balance, placed } from './soundView';
 import { TYRE_SURFACES, type TyreType } from './physics/surfaces';
+import { wetRoad } from './physics/weather';
 
 type Wheel = Pick<Car['wheels'][number], 'contact' | 'surface' | 'fz' | 'kappa' | 'tanAlpha'>;
 
@@ -155,7 +156,7 @@ export class AsphaltSound {
   update(car: Car) {
     const t = this.ctx.currentTime;
     const p = car.params;
-    const wet = car.world.weather === 'rain' || car.world.weather === 'thaw';
+    const wet = wetRoad(car.world.weather);
     let left = 0, right = 0;
     car.wheels.forEach((w, i) => {
       const voice = this.voices[i]!;

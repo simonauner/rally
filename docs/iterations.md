@@ -179,6 +179,14 @@ with distance and are gone in fog. Grinsbol has none, so this is 3000 m into Sä
 Vännäsmasten, 323 m high and 454 m from the road, stands over the fields with its guys. Grinsbol has no mast, so this is 1960 m into
 Granlundsberget: `?webgl&etapp=Granlundsberget&at=1960&car=Sora&vader=uppehåll&ljus=day&cam=2,2,-8,-8,7,20`.
 
+## 24. Overcast days and wet roads, 23 Dec
+
+![Wet road under an overcast sky](iterations/24-wet-overcast.jpg)
+
+Outside winter a dry day is now sunny or overcast, and the road stays wet for a stage after rain: dark, with pools that mirror the sky,
+but no drops falling. This is Grinsbol, overcast with wet roads (`&vader=wetOvercast&ljus=day`), taken with WebGPU, as the wet road's
+mirror needs it.
+
 ## How the pictures were taken
 
 Each picture is a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
@@ -188,12 +196,13 @@ Each picture is a checkout of the commit named above, run on the dev server and 
 ?webgl&etapp=Grinsbol&at=1500&car=Sora&vader=uppehåll&cam=-3.5,1.6,-6.5,0,0.8,0
 ```
 
-The camera sits 3.5 m to the left, 1.6 m up and 6.5 m behind the car and looks at a point 0.8 m above it. The older commits have no
+The camera sits 3.5 m to the left, 1.6 m up and 6.5 m behind the car and looks at a point 0.8 m above it. Since picture 24 dry weather is
+`vader=soligt`, not `uppehåll`. The older commits have no
 light picker (`?ljus` came on 19 Dec), so every picture shows the light the stage gets by default.
 
 The parked-car mode (`?at`, `?cam`) was added on 5 Dec, so pictures 1–4 had it backported by hand, and nothing else was
 changed in those commits. Pictures 1–3 are from before `?etapp`, so the patch also skips their stage, car and tyre menus.
-Pictures 5–23 use the mode as it is.
+Pictures 5–24 use the mode as it is.
 
 To add a picture, check out the commit, run `npm run dev`, take the same address and add it here with its date, commit and
 what changed.

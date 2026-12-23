@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { abs, cameraProjectionMatrix, cos, cross, floor, Fn, fract, instancedBufferAttribute, length, materialColor, max, mix, normalize, positionGeometry, screenSize, sin, smoothstep, uniform, varying, vec3, vec4 } from 'three/tsl';
-import type { FogLayer, Weather } from '../physics/weather';
+import { wetRoad, type FogLayer, type Weather } from '../physics/weather';
 import { lite } from '../quality';
 import { cloudiness, fogLayerFar, mistDensity, mistPower, fogLayerNear, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, SUN_OFF, sunwardAmount } from './lighting';
 import { ownStreak } from './realLook';
@@ -12,16 +12,24 @@ import { sunDisc, sunStrength } from './sunRays';
  * colour cast and saturation the whole picture gets on top of the light's: rain is cold and green-grey, fog washed out;
  * `rays` = how much of the sun shines through (mist scatters it, cloud hides it); `dim` = how much darker the grey sky and fog are.
  */
-const LOOK: Record<Weather, { fog: [number, number] | null; grey: number; sun: number; hemi: number; grade: [number, number, number, number]; rays: number; dim?: number; mist?: [number, number] }> = {
-  clear: { fog: null, grey: 0, sun: 1, hemi: 1, grade: [1, 1, 1, 1], rays: 1 },
-  // Seen across the snow, the sky is white and all the light comes from it.
-  overcast: { fog: [35, 320], grey: 0.85, sun: 0.18, hemi: 2.4, grade: [1.02, 1, 0.97, 0.8], rays: 0 },
+interface Look { fog: [number, number] | null; grey: number; sun: number; hemi: number; grade: [number, number, number, number]; rays: number; dim?: number; mist?: [number, number] }
+/** Cloudy without snow: soft light from a high grey sky, and still a long view. */
+const OVERCAST: Look = { fog: [90, 460], grey: 0.8, sun: 0.2, hemi: 1.25, grade: [0.97, 1, 1.02, 0.85], rays: 0, dim: 0.95 };
+const CLEAR: Look = { fog: null, grey: 0, sun: 1, hemi: 1, grade: [1, 1, 1, 1], rays: 1 };
+const LOOK: Record<Weather, Look> = {
+  clear: CLEAR,
+  wetClear: CLEAR,
+  overcast: OVERCAST,
+  wetOvercast: OVERCAST,
   // Dark under the clouds against a pale sky, the colours drained, as on a wet forest stage.
   rain: { fog: [40, 320], grey: 0.7, sun: 0.15, hemi: 0.8, grade: [0.93, 1, 0.98, 0.6], rays: 0, dim: 0.85, mist: [0.6, 1] },
   fog: { fog: [6, 80], grey: 0.8, sun: 0.15, hemi: 1.4, grade: [0.96, 1.03, 0.95, 1.6], rays: 0, dim: 0.58, mist: [2.8, 1.6] },
   snowfall: { fog: [20, 150], grey: 0.7, sun: 0.15, hemi: 1.35, grade: [0.95, 0.98, 1.05, 0.8], rays: 0 },
   thaw: { fog: [40, 250], grey: 0.6, sun: 0.2, hemi: 1.4, grade: [0.95, 0.98, 1.02, 0.75], rays: 0 },
 };
+
+/** Overcast over snow: seen across it, the sky is white and all the light comes from it. */
+const OVERCAST_SNOW: Look = { fog: [35, 320], grey: 0.85, sun: 0.18, hemi: 2.4, grade: [1.02, 1, 0.97, 0.8], rays: 0 };
 
 /** Fog with thicker fog in the dips is a little thinner above them. */
 const LIFTED: [number, number] = [10, 120];
@@ -34,21 +42,25 @@ export function followFog(layer: FogLayer, s: number) {
 /** The light thrown back up by snow under an overcast sky. */
 const SNOWLIGHT = 0xb9bcc0;
 
-/** 1 in rain and thaw: the road darkens and its wheel tracks and pools mirror `skyTone` (render/stage.ts), and in rain the cars' paint is wet (render/carMesh.ts). */
+/** 1 on wet roads (wetRoad): the road darkens and its wheel tracks and pools mirror `skyTone` (render/stage.ts). */
 export const wetness = uniform(0);
+/** 1 while rain falls: it rings the pools, and the cars' paint is wet (render/carMesh.ts). */
+export const raining = uniform(0);
 /** 1 in thaw: the wet snow on the road turns to grey slush. */
 export const slush = uniform(0);
 
 /** How much of the sun there is, 0–1, by the weather and the time of day: without it the snowbanks have no blue side in shadow. */
 export const sunlit = uniform(1);
 
-/** Greys out the sky and pulls in the fog, everywhere and thicker in the dips with `layer`, which also lies in other weathers; called after applyLight. */
-export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, weather: Weather, layer?: FogLayer) {
+/** Greys out the sky and pulls in the fog, everywhere and thicker in the dips with `layer`, which also lies in other weathers; called after applyLight. `snow`: on a winter stage. */
+export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, weather: Weather, layer?: FogLayer, snow = false) {
   fogLevel.value = layer ? layer.level(0) : NO_FOG_LAYER;
   [fogLayerNear.value, fogLayerFar.value] = LOOK.fog.fog!;
-  wetness.value = weather === 'rain' || weather === 'thaw' ? 1 : 0;
+  wetness.value = wetRoad(weather) ? 1 : 0;
+  raining.value = weather === 'rain' ? 1 : 0;
   slush.value = weather === 'thaw' ? 1 : 0;
-  const look = LOOK[weather];
+  const snowlit = snow && weather === 'overcast';
+  const look = snowlit ? OVERCAST_SNOW : LOOK[weather];
   gradeTint.value.multiply(new THREE.Color(look.grade[0], look.grade[1], look.grade[2]));
   gradeSaturation.value *= look.grade[3];
   sunStrength.value *= look.rays;
@@ -74,7 +86,7 @@ export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, su
     mistDensity.value = look.mist[0] ** (1 / look.mist[1]) / (scene.fog as THREE.Fog).far;
   }
   // The snow on the ground lights what faces down nearly as white as the sky does from above.
-  if (weather === 'overcast') hemi.groundColor.setHex(SNOWLIGHT);
+  if (snowlit) hemi.groundColor.setHex(SNOWLIGHT);
   sun.intensity *= look.sun;
   hemi.intensity *= look.hemi;
 }

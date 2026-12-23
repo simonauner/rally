@@ -6,7 +6,7 @@ import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
 import { CARS, kvarn240, henryTurbo4x4, kaze18r } from '../src/physics/params';
 import { stageByName, STAGES } from '../src/physics/stage';
-import { rollWeather, type Weather, WEATHER_SLOWDOWN } from '../src/physics/weather';
+import { rollWeather, type Weather, WEATHER_NAMES, WEATHER_SLOWDOWN, weatherName } from '../src/physics/weather';
 import { carSpecs } from '../src/physics/specs';
 import { checkRun, JOINED, settleWeek, traceOf, TRACE_HZ, weeklyChallenge, weeklyPrize } from '../src/career/weekly';
 import { boardKey, boardStage, checkBoardRun } from '../src/career/board';
@@ -211,12 +211,25 @@ const OLD = { money: START_MONEY };
   check('rivals: chase the average pace', oneFast.every((p, i) => p === fieldPaces[i]) && allFast.some((p, i) => p < fieldPaces[i]!), `one fast stage: ${oneFast.map((p) => p.toFixed(3)).join(' ')}; both fast: ${allFast.map((p) => p.toFixed(3)).join(' ')}`);
   // Weather between stages: wet weather sometimes stays on to the next stage and sometimes clears, never out of season.
   {
-    const dry = (w: Weather) => w === 'clear' || w === 'overcast';
+    // No rain, snow or fog, whether or not the road is still wet.
+    const dry = (w: Weather) => w === 'clear' || w === 'overcast' || w === 'wetClear' || w === 'wetOvercast';
+    const seen: Partial<Record<Weather, number>> = {};
+    let broken = 0, rainLegs = 0;
     let wet = 0, stays = 0, clears = 0, outOfSeason = 0, legs = 0, wetLegs = 0, expected = 0;
     for (const c of CHAMPIONSHIPS)
       for (let seed = 0; seed < 400; seed++) {
         const p = newProgress(c, 'Kvarn 240 GL', seed);
         const w = c.legs.map((_, i) => legWeather(p, i));
+        w.forEach((x, i) => {
+          if (stageByName(c.legs[i]!)?.winter) return;
+          seen[x] = (seen[x] ?? 0) + 1;
+          const [before, next] = [w[i - 1], w[i + 1]];
+          const wetRoads = x === 'wetClear' || x === 'wetOvercast';
+          if (x === 'rain') {
+            rainLegs++;
+            if (before === 'rain' && w[i - 2] === 'rain') broken++;
+          } else if (wetRoads !== (before === 'rain') || (next === 'rain' && x !== 'overcast' && x !== 'wetOvercast')) broken++;
+        });
         c.legs.forEach((name, i) => {
           const winter = stageByName(name)?.winter;
           if (winter ? w[i] === 'rain' : w[i] === 'snowfall' || w[i] === 'thaw') outOfSeason++;
@@ -230,7 +243,11 @@ const OLD = { money: START_MONEY };
           if (dry(w[i]!)) clears++;
         });
       }
-    check('weather: carries over between stages, but not always', outOfSeason === 0 && Math.abs(wetLegs - expected) / legs < 0.04 && stays / wet > 0.4 && stays / wet < 0.7 && clears / wet > 0.25, `wet ${((wetLegs / legs) * 100).toFixed(0)} % of stages (single stages ${((expected / legs) * 100).toFixed(0)} %); after a wet stage: same ${((stays / wet) * 100).toFixed(0)} %, dry ${((clears / wet) * 100).toFixed(0)} %`);
+    const parts = Object.entries(seen).map(([x, n]) => `${x} ${((n / Object.values(seen).reduce((a, b) => a + b)) * 100).toFixed(0)} %`);
+    check('weather: overcast before rain, wet roads after it, rain on two stages in a row at most', broken === 0 && rainLegs > 0 && !!seen.clear && !!seen.overcast && !!seen.wetClear && !!seen.wetOvercast, `${broken} broken; outside winter ${parts.join(', ')}`);
+    const names = (['day', 'night'] as const).flatMap((l) => (Object.keys(WEATHER_NAMES) as Weather[]).map((x) => weatherName(x, l)));
+    check('weather: named in both languages', names.every((n) => n in EN_NAMES) && weatherName('wetClear', 'night') === 'klart, våta vägar', names.join(' · '));
+    check('weather: carries over between stages, but not always', outOfSeason === 0 && Math.abs(wetLegs - expected) / legs < 0.05 && stays / wet > 0.4 && stays / wet < 0.7 && clears / wet > 0.25, `wet ${((wetLegs / legs) * 100).toFixed(0)} % of stages (single stages ${((expected / legs) * 100).toFixed(0)} %); after a wet stage: same ${((stays / wet) * 100).toFixed(0)} %, dry ${((clears / wet) * 100).toFixed(0)} %`);
   }
   // Old progress without rivals gets a field afterwards.
   const old = { id: def.id, car: 'Kvarn 240 GL', leg: 1, times: [91], damage: null };
@@ -587,6 +604,9 @@ const OLD = { money: START_MONEY };
     return `${c.stage.name} / ${c.model.make().name}`;
   };
   check('weekly: the weeks already under way stay', drawn(week - 1) === 'Holmbäck baklänges / Hoshi 2.0 4WD' && drawn(week) === 'Tollesrud / Brenner 5T Coupé Rally' && a.weather === 'clear', `${drawn(week - 1)} · ${drawn(week)}`);
+  const summerWeather = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => weeklyChallenge(from + i)).filter((c) => !c.stage.winter).map((c) => c.weather);
+  const kept = (w: Weather) => w === 'clear' || w === 'rain' || w === 'fog';
+  check('weekly: overcast and wet roads only from the week of 2026-12-28', summerWeather(2900, 2973).every(kept) && !summerWeather(2973, 3073).every(kept) && weekOf(Date.UTC(2026, 11, 28, 12)) === 2973, `week ${weekOf(Date.UTC(2026, 11, 28, 12))}`);
   // Nor may a release that adds a stage and a car, wherever in the lists they go.
   const picks = () =>
     Array.from({ length: 1000 }, (_, i) => {

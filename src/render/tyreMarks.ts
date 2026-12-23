@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, step, smoothstep, uniform, uv } from 'three/tsl';
 import type { Car } from '../physics/car';
 import type { SurfaceId } from '../physics/surfaces';
+import { wetRoad } from '../physics/weather';
 import { lite } from '../quality';
 
 /** What a tyre leaves on a surface. */
@@ -26,7 +27,7 @@ const DRY: Partial<Record<SurfaceId, MarkStyle>> = {
   snow: { color: 0xaab6c6, roll: 0, slip: [2, 7], most: 0.4, life: 30 },
   snowbank: { color: 0xaab6c6, roll: 0.35, slip: [1, 6], most: 0.55, life: 40 },
 };
-/** In rain and thaw: rubber takes less on wet tarmac, where a rolling tyre leaves a print that closes in seconds; soil is darker. */
+/** On wet roads (wetRoad): rubber takes less on wet tarmac, where a rolling tyre leaves a print that closes in seconds; soil is darker. */
 const WET: Partial<Record<SurfaceId, MarkStyle>> = {
   ...DRY,
   asphalt: { color: 0x0b0b0d, roll: 0.12, slip: [3, 8], most: 0.45, life: 30, rollLife: 3 },
@@ -112,7 +113,7 @@ export class TyreMarks {
   /** `dt`: the game's time since the last frame (s), which the marks age by. */
   update(car: Car, dt: number) {
     const time = (this.now.value += dt);
-    const styles = car.world.weather === 'rain' || car.world.weather === 'thaw' ? WET : DRY;
+    const styles = wetRoad(car.world.weather) ? WET : DRY;
     const R = car.params.wheelRadius;
     const vx = Math.max(Math.abs(car.forwardSpeed), 1.5);
     const first = this.next;

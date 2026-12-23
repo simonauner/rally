@@ -231,18 +231,20 @@ first points fit; the medal times are the parts' added up.
 The `water` surface (fords where the road dips into a stream: the water slows the car, grips
 worse and sprays to the sides) is still there, but no stage has fords right now.
 
-The weather is randomized per stage (`src/physics/weather.ts`): mostly dry, but sometimes rain or fog,
+The weather is randomized per stage (`src/physics/weather.ts`): sunny or overcast, sometimes rain, fog or roads still wet after rain,
 and on winter stages snowfall, fog or thaw (about one winter stage in six: wet slush on the packed snow).
-Half the dry winter days are overcast, with a white sky and faint shadows; that changes only the light.
+Overcast changes only the light: faint shadows under a grey sky, white over snow (half the dry winter days).
+In a championship (`championshipWeather` in `src/career/championship.ts`) the stage before rain is overcast, it never rains on more than two stages
+in a row, and the stage after rain has wet roads under sun or cloud, with grip halfway between dry and rain (`WET_ROAD`).
 Rain makes tarmac, gravel and mud more slippery; thaw makes snow more slippery, most of all for studded tyres.
-In rain the road darkens and its wheel tracks and pools mirror the sky, as does the cars' wet paint; in thaw the same water turns the snow road
+On wet roads the ground darkens and its wheel tracks and pools mirror the sky, as does the cars' wet paint while it rains; in thaw the same water turns the snow road
 to grey slush, most in the wheel tracks (`WetMaterial` in `src/render/stage.ts`); while rain falls, rings spread in the pools;
 lakes and streams always mirror the sky over a made-up treeline, in winter as black ice with snow drifts and cracks (`WaterMaterial` in `src/render/landmarks.ts`);
 fog and snowfall only shorten the view distance. The wheels leave marks that fade (`src/render/tyreMarks.ts`): rubber where
 they slide on tarmac, prints that close in seconds on a wet road, scraped gravel and snow, and tracks of soil in the grass.
 The body throws sparks (`src/render/sparks.ts`) where the underbody strikes a gravel or tarmac road, as after a jump, and where it hits a bridge's rail. Nothing else it hits does.
 The tyre menu shows the weather and the grip with the weather included, and
-the championship's opponents drive slower in bad weather. `?vader=mulet|regn|dimma|snöfall|tö` forces
+the championship's opponents drive slower in bad weather. `?vader=soligt|mulet|wetClear|wetOvercast|regn|dimma|snöfall|tö` forces
 a weather for debugging; half of foggy stages have the fog thicker in the dips (below the road's mean height within 300 m) and
 a little thinner above, and three dawns in ten have mist in the dips whatever the weather; `&dimma=sänkor|jämn` forces it, in any weather, or not. One rainy stage in seven has a thunderstorm with 2–4 lightning flashes; `?vader=åska` forces it.
 Before each start you choose tyres; the menu shows the stage's surfaces and weather and preselects the tyre with the

@@ -767,13 +767,13 @@
       #menu .flight-mist { position: fixed; z-index: -1; inset: -60vmax; background: center / cover; filter: var(--light,); }
       #menu .stagemap :is(image:not(.land)) { filter: var(--light,); }
       /* The weather and the time of day over the same picture. */
-      #menu .stagemap[data-weather='overcast'] { --weather: brightness(0.8) saturate(0.75); --clouds: brightness(0.85); }
+      #menu .stagemap:is([data-weather='overcast'], [data-weather='wetOvercast']) { --weather: brightness(0.8) saturate(0.75); --clouds: brightness(0.85); }
       #menu .stagemap[data-weather='rain'] { --weather: brightness(0.66) saturate(0.6); --clouds: brightness(0.5); }
       #menu .stagemap[data-weather='snowfall'] { --weather: brightness(0.82) saturate(0.7); --clouds: brightness(0.95); }
       #menu .stagemap[data-weather='thaw'] { --weather: brightness(0.7) saturate(0.8); --clouds: brightness(0.6); }
       #menu .stagemap[data-weather='fog'] { --weather: brightness(0.85) saturate(0.7); }
       /* Rain and snow come out of a sky with more cloud: a second bank of them, the same size, as a smaller one would show its edges. */
-      #menu .stagemap:is([data-weather='rain'], [data-weather='snowfall'], [data-weather='thaw'], [data-weather='overcast'])::after { background-image: url('/src/assets/clouds.webp'), url('/src/assets/clouds.webp'); }
+      #menu .stagemap:is([data-weather='rain'], [data-weather='snowfall'], [data-weather='thaw'], [data-weather='overcast'], [data-weather='wetOvercast'])::after { background-image: url('/src/assets/clouds.webp'), url('/src/assets/clouds.webp'); }
       /* The clouds clear of the stage (mapWeather.ts): the rain's, and in fog the same ones in light. */
       #menu .stagemap[data-weather='fog'] .banks image { filter: invert(1) grayscale(1) var(--light,); opacity: 0.65; }
       #menu .stagemap .banks.low image { opacity: 0.3; }
@@ -802,7 +802,7 @@
       /* The light would turn the start's green yellow. */
       #menu .stagemap:has(> .low-sun) circle:first-of-type { fill: #128a2c; }
       /* Weaker through clouds and over snow, which is bright already; fog would burn out, so it is only coloured. */
-      #menu .stagemap:is(.winter, :not([data-weather='clear'])) > .low-sun { opacity: 0.45; }
+      #menu .stagemap:is(.winter, :not([data-weather='clear'], [data-weather='wetClear'])) > .low-sun { opacity: 0.45; }
       #menu .stagemap[data-weather='fog'] > .low-sun { mix-blend-mode: hard-light; opacity: 0.7; }
       #menu .stagemap[data-light='dusk'] { --light: sepia(0.25) hue-rotate(-8deg) brightness(0.6); }
       #menu .stagemap[data-light='night'] { --light: saturate(0.45) hue-rotate(25deg) brightness(0.32); }

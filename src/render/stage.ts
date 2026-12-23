@@ -17,7 +17,7 @@ import { bumped, mirroredRoundCar, schlick, skyTone } from './lighting';
 import { stone, stoned } from './stones';
 import { photographed, photoSurfaces } from './photoSurfaces';
 import { mirrorAmount, mirrorLean } from './realLook';
-import { slush, sunlit, wetness } from './weather';
+import { raining, slush, sunlit, wetness } from './weather';
 import { TILE, TILE_NAME, tiled } from './tiles';
 import { buildFarLand, FAR_FROM, type FarLand } from './farLand';
 
@@ -1953,11 +1953,11 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     const fresnel = schlick(WATER_F0);
     const sheen = max(this.film(fresnel), pool.mul(wetness).mul(mix(0.5, 1, fresnel)));
     const rim = smoothstep(0.72, 0.77, depth).mul(wetness).mul(0.25);
-    // Rain (not thaw, when nothing falls) rings the pools, two sizes of ring over each other: near the camera only,
+    // Falling rain rings the pools, two sizes of ring over each other: near the camera only,
     // further off a ring is smaller than a pixel and would glitter.
     const near = smoothstep(70, 30, positionView.z.negate());
     const at = positionWorld.xz;
-    const rings = lite ? vec2(0) : rainRings(at.mul(1.7)).add(rainRings(at.mul(1.1).add(7.3))).mul(pool).mul(wetness.sub(slush)).mul(near);
+    const rings = lite ? vec2(0) : rainRings(at.mul(1.7)).add(rainRings(at.mul(1.1).add(7.3))).mul(pool).mul(raining).mul(near);
     const lean = vec3(rings.x, 0, rings.y).mul(0.6);
     mirrorAmount.assign(sheen);
     mirrorLean.assign(cameraViewMatrix.mul(vec4(lean, 0)).xyz);

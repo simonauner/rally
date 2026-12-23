@@ -172,7 +172,7 @@
 
   /** Loads the game in the frame with these of `?etapp`'s parameters and waits for its first frame. */
   const load = async (more) => {
-    const params = new URLSearchParams({ at: 0, vader: 'uppehåll', dpr: 2, ...more });
+    const params = new URLSearchParams({ at: 0, vader: 'soligt', dpr: 2, ...more });
     if (query.has('webgl')) params.set('webgl', '');
     await new Promise((r) => ((frame.onload = r), (frame.src = `/?${params}`)));
     // The loading screen goes once the first frame has been drawn.

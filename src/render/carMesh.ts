@@ -4,6 +4,7 @@ import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
 import type { CarModel, Decor, WheelDef } from '../physics/params';
+import { wetRoad } from '../physics/weather';
 import { rng } from '../physics/rng';
 import { tierOf } from '../career/career';
 import { bodyDecals, decalTexture, releaseDecals, roofDecals, startNumber } from './decals';
@@ -34,7 +35,7 @@ import { MOUNTS, type Mounts } from './mounts';
 import { extraParts, headTape, metallic, pushedOut, TAPE_MATERIAL } from './raceDetails';
 import { ambientLevel, lampTint, mirroredRoundCar, roomMirror, schlick, sunDirection, ungraded } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
-import { slush, wetness } from './weather';
+import { raining } from './weather';
 
 
 /** The dark cabin behind the windows; their light comes from what they mirror (GlazedMaterial). */
@@ -336,10 +337,10 @@ class GlazedMaterial extends THREE.MeshToonNodeMaterial {
 
   // Not emissive, which would make the windows bloom like the lamps.
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
-    // Rain (not thaw, when nothing falls) lays a film of water on it: half the gloss back where dirt had taken it
+    // Falling rain lays a film of water on it: half the gloss back where dirt had taken it
     // (gloss). The rain's sky light is turned down to keep the forest dark, but the paint mirrors the sky at full
     // strength: without more of that light in its own colour, white looks silver.
-    const rain = wetness.sub(slush);
+    const rain = raining;
     const coloured = outputNode.rgb.mul(select(this.paint, mix(1, 1.6, rain), 1));
     const outside = this.gloss(coloured, rain);
     if (this.occlusion) bakedShade.assign(1);
@@ -452,7 +453,7 @@ const alongAxis = () => mix(0.45, 1.15, positionViewDirection.dot(normalView).cl
 const COVER = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
 {
   COVER.positionNode = pushedOut(0.004);
-  const rain = wetness.sub(slush);
+  const rain = raining;
   // Drops of rain bead on it, each a small lens that shows the surroundings more strongly.
   const beads = smoothstep(0.45, 0.6, mx_noise_float(positionLocal.mul(420))).mul(rain);
   const reflected = schlick(0.15).mul(mix(1, 1.4, rain)).add(beads.mul(0.3)).min(1);
@@ -1686,7 +1687,7 @@ export class CarMesh {
     if (!surface) return;
     const metres = car.vel.length() * dt;
     if (surface === 'water') this.dirtDepth *= Math.exp(-metres / WASH);
-    const kind = DIRT[car.world.weather === 'rain' || car.world.weather === 'thaw' ? 'wet' : 'dry'][surface];
+    const kind = DIRT[wetRoad(car.world.weather) ? 'wet' : 'dry'][surface];
     if (kind) {
       const add = metres * kind[0];
       // The colour is what was thrown up most: each surface's share of the dirt.

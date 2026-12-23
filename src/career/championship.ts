@@ -345,24 +345,42 @@ export function championshipPrize(def: ChampionshipDef, tier: Tier, place: numbe
 
 /** How often rain, snowfall, thaw or fog on one stage hangs on to the next, if that stage's season allows it. */
 const WEATHER_CARRY = 0.4;
+/** It never rains on more stages than this in a row. */
+const MOST_RAIN = 2;
 
 /**
- * The weather on the stage to drive next; the same seed gives the same weather after a reload.
+ * The weather on every stage of the championship; the same seed gives the same weather after a reload.
  * Each stage rolls its own, but the previous stage's weather sometimes stays on; in all, about as many
- * stages are wet as rollWeather gives (one in five in summer).
+ * stages are wet as rollWeather gives (one in five in summer). The stage before rain is overcast, and the one after has wet roads.
  */
-export function legWeather(p: ChampionshipProgress, leg = p.leg): Weather {
-  const def = championshipById(p.id)!;
-  const stage = stageByName(def.legs[leg]!);
-  if (!stage) return 'clear';
-  const r = rng(mix((p.seed ?? 0) + 31 * (leg + 1)));
-  // The own roll is drier by as much as the carry-over adds, so about as many stages are wet as on a single stage.
-  const own = rollWeather(stage, r() / (1 - WEATHER_CARRY));
-  const before = leg > 0 ? legWeather(p, leg - 1) : 'clear';
-  const fits = stage.winter ? before !== 'rain' : before !== 'snowfall' && before !== 'thaw';
-  // Overcast is as dry as clear, so it must not hold back the next stage's own weather.
-  return before !== 'clear' && before !== 'overcast' && fits && r() < WEATHER_CARRY ? before : own;
+function championshipWeather(p: ChampionshipProgress): Weather[] {
+  const stages = championshipById(p.id)!.legs.map(stageByName);
+  const rolls = stages.map((_, leg) => rng(mix((p.seed ?? 0) + 31 * (leg + 1))));
+  const sky: Weather[] = [];
+  stages.forEach((stage, leg) => {
+    if (!stage) return sky.push('clear');
+    const r = rolls[leg]!;
+    // The own roll is drier by as much as the carry-over adds, so about as many stages are wet as on a single stage.
+    const own = rollWeather(stage, r() / (1 - WEATHER_CARRY));
+    const before = sky[leg - 1] ?? 'clear';
+    const fits = stage.winter ? before !== 'rain' : before !== 'snowfall' && before !== 'thaw';
+    // Overcast is as dry as clear, so it must not hold back the next stage's own weather.
+    const next = before !== 'clear' && before !== 'overcast' && fits && r() < WEATHER_CARRY ? before : own;
+    const rained = sky.slice(-MOST_RAIN);
+    // The roads are wet only after rain, below; what follows rain is no fog, which could then stay on.
+    if (next === 'rain' ? rained.length === MOST_RAIN && rained.every((w) => w === 'rain') : before === 'rain' && !stage.winter) return sky.push('clear');
+    return sky.push(next === 'wetClear' ? 'clear' : next === 'wetOvercast' ? 'overcast' : next);
+  });
+  return sky.map((w, leg) => {
+    if (w === 'rain' || !stages[leg] || stages[leg].winter) return w;
+    const rainNext = sky[leg + 1] === 'rain';
+    if (sky[leg - 1] === 'rain') return rainNext || rolls[leg]!() < 0.5 ? 'wetOvercast' : 'wetClear';
+    return rainNext ? 'overcast' : w;
+  });
 }
+
+/** The weather on the stage to drive next, or on `leg`. */
+export const legWeather = (p: ChampionshipProgress, leg = p.leg): Weather => championshipWeather(p)[leg]!;
 
 /** A new championship with a random field of rivals. */
 export function newProgress(def: ChampionshipDef, car: string, seed: number, difficulty: Difficulty = 'easy'): ChampionshipProgress {
@@ -386,7 +404,7 @@ export function raceRivals(p: ChampionshipProgress, time: number): ChampionshipP
 }
 
 /** How much the weather slows the field on each stage. */
-const legSlowdown = (p: ChampionshipProgress) => championshipById(p.id)!.legs.map((_, i) => WEATHER_SLOWDOWN[legWeather(p, i)]);
+const legSlowdown = (p: ChampionshipProgress) => championshipWeather(p).map((w) => WEATHER_SLOWDOWN[w]);
 
 /**
  * The start order on the next stage, name by name ('Du' is the player). The first stage is seeded fastest

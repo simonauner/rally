@@ -25,6 +25,8 @@ export interface WeeklyChallenge {
  * as they were.
  */
 const NAMED_WEEK = 2970;
+/** From this week (2026-12-28) it can also be overcast or have wet roads outside winter; the weeks before keep their clear weather. */
+const CLOUDED_WEEK = 2973;
 
 /**
  * The stages and cars added since 2026-12-01, by name, each with the first week it can be drawn: the week after its
@@ -99,7 +101,9 @@ export function weeklyChallenge(week: number): WeeklyChallenge {
   // The weeks drawn by place had eleven cars; the last of them has since left the game.
   const placed = PLACED_CARS[Math.floor(forCar * 11)] ?? PLACED_CARS[0];
   const model = named ? draw(cars, week, (m) => DRAWN_AS[m.make().name] ?? m.make().name) : CARS.find((m) => m.make().name === currentCarName(placed))!;
-  return { week, stage, model, weather: rollWeather(stage, r()) };
+  const weather = rollWeather(stage, r());
+  const kept = week >= CLOUDED_WEEK || stage.winter || weather === 'rain' || weather === 'fog';
+  return { week, stage, model, weather: kept ? weather : 'clear' };
 }
 
 /** What a placing pays: the podium most, the top ten something extra, and everyone who took part a little. */

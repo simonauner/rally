@@ -578,7 +578,7 @@ async function main() {
   // the dips (20–40 %) whatever the weather.
   const dips = forcedFogKind() ?? (weather === 'fog' ? Math.random() < 0.5 : stage.def.light === 'dawn' && Math.random() < 0.3);
   const layer = dips ? fogLayer(stage.ys, weather === 'fog' ? 0.4 + 0.2 * Math.random() : 0.2 + 0.2 * Math.random()) : undefined;
-  applyWeather(scene, hemi, sun, weather, layer);
+  applyWeather(scene, hemi, sun, weather, layer, stage.def.winter);
   const glitter = stage.def.winter && light.headlights && weather === 'clear';
   const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather, light.headlights) : glitter ? new Precipitation('glitter') : null;
   if (precipitation) scene.add(mirrorless(precipitation.mesh, camera));
