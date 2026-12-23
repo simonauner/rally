@@ -105,8 +105,8 @@ export interface Upgrade {
   excludes?: string[];
   /** Changes what kind of engine the car has, so it goes on before every other part, which then sees the new engine. */
   converts?: true;
-  /** The catalogue the part is in (partSet): the amateur cars' parts (1) or the sport and four-wheel-drive cars' dearer ones (2). */
-  set: 1 | 2;
+  /** The catalogue the part is in (partSet): the amateur cars' parts (1), the sport and four-wheel-drive cars' dearer ones (2), or both. */
+  set: 1 | 2 | 'both';
   group: UpgradeGroup;
   name: string;
   /** Fictional sponsor whose decal goes on the car when the part is fitted. */
@@ -594,7 +594,7 @@ export const UPGRADES: Upgrade[] = [
     },
   },
   {
-    set: 1,
+    set: 'both',
     id: 'stripped',
     slot: 'interior',
     sponsor: { name: 'Lättkaross', fg: '#e8202a' },
@@ -983,7 +983,7 @@ export const UPGRADES: Upgrade[] = [
   // The cabin shows the seat by these ids (src/render/cabin.ts). The plastic windows are part of the lids' and the light
   // body's weight, so they are not in this place's last step.
   {
-    set: 1,
+    set: 'both',
     id: 'seat-sport',
     slot: 'interior',
     step: 2,
@@ -996,7 +996,7 @@ export const UPGRADES: Upgrade[] = [
     apply: (p) => lighten(p, interiorKg(p, 15)),
   },
   {
-    set: 1,
+    set: 'both',
     id: 'seat-pro',
     slot: 'interior',
     step: 3,
@@ -1425,6 +1425,77 @@ export const UPGRADES: Upgrade[] = [
       p.engine = { ...p.engine, launchRpm: p.engine.launchRpm + 800, clutchLockRpm: p.engine.clutchLockRpm + 400 };
     },
   },
+  // Further steps for the places above, and places the class 1 cars had alone.
+  {
+    set: 2,
+    id: 'sequential2',
+    slot: 'gearbox',
+    step: 2,
+    requires: ['dogbox'],
+    sponsor: { name: 'SEKVENS', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Drivlina',
+    name: 'Sekventiell låda',
+    price: 13000,
+    effect: t('−60 % växlingstid mot originalet', '−60% shift time against the original'),
+    // The Kaze has its own, bought at once.
+    fits: (p) => p.name !== 'Kaze 1.8 R',
+    apply: (p) => {
+      p.gearbox = { ...p.gearbox, shiftTime: p.gearbox.shiftTime * 0.4 };
+    },
+  },
+  {
+    set: 2,
+    id: 'final2',
+    slot: 'final',
+    sponsor: { name: 'Kuggen', fg: '#1b1b1b', bg: '#f2d22e' },
+    group: 'Drivlina',
+    name: 'Ställbar slutväxel',
+    price: 6000,
+    effect: FINAL_EFFECT,
+    // The Hoshi keeps its short one.
+    fits: (p) => p.name !== 'Hoshi 2.0 4WD',
+    settings: FINAL_SETTINGS,
+    apply: changeFinal,
+  },
+  {
+    set: 2,
+    id: 'pads2',
+    slot: 'pads',
+    sponsor: { name: 'STOPPA', fg: '#ffffff', bg: '#e8202a' },
+    group: 'Bromsar',
+    name: 'Racebelägg',
+    price: 2500,
+    effect: t('Tål 120 °C mer innan bromsarna börjar tappa', 'Takes 120 °C more before the brakes start to fade'),
+    apply: (p) => {
+      p.brake = { ...p.brake, fadeTemp: p.brake.fadeTemp + 120 };
+    },
+  },
+  {
+    set: 2,
+    id: 'brakeducts',
+    slot: 'brakecooling',
+    sponsor: { name: 'Hålsta Broms', fg: '#1b1b1b', bg: '#ffffff' },
+    group: 'Bromsar',
+    name: 'Bromskylning',
+    price: 3500,
+    effect: t('Luftslangar till skivorna, +40 % kylning: bromsarna svalnar fortare mellan kurvorna', 'Air hoses to the discs, +40% cooling: the brakes cool faster between corners'),
+    apply: (p) => {
+      p.brake = { ...p.brake, cooling: p.brake.cooling * 1.4 };
+    },
+  },
+  {
+    set: 2,
+    id: 'bigdiscs2',
+    slot: 'discs',
+    sponsor: { name: 'Skivgården', fg: '#f2d22e', bg: '#1b1b1b' },
+    group: 'Bromsar',
+    name: 'Större bromsskivor',
+    price: 6000,
+    effect: t('+40 % värmekapacitet: tål fler hårda inbromsningar i rad', '+40% heat capacity: takes more hard stops in a row'),
+    apply: (p) => {
+      p.brake = { ...p.brake, capacity: p.brake.capacity * 1.4 };
+    },
+  },
   // Class 2 by engine and drivetrain.
   {
     set: 2,
@@ -1648,6 +1719,71 @@ export const UPGRADES: Upgrade[] = [
       p.engine = { ...p.engine, limiterRpm: p.engine.limiterRpm + 400 };
       p.gearbox = { ...p.gearbox, upshiftRpm: p.gearbox.upshiftRpm + 400 };
       p.gauges = { ...p.gauges, rpmRed: p.gauges.rpmRed + 400 };
+    },
+  },
+  {
+    set: 2,
+    id: 'camchange',
+    slot: 'camchange',
+    sponsor: { name: 'Nockgruppen', fg: '#1d5fa8', bg: '#ffffff' },
+    group: 'Motor',
+    name: 'Ställbar kamväxling',
+    price: 4500,
+    effect: t('Varvet där den vilda kammen tar över ställs i garaget', 'The revs where the wild cam takes over are set in the garage'),
+    fits: only('Kaze 1.8 R'),
+    settings: [
+      { name: t('Tidig', 'Early'), effect: t('Redan vid 4 800 rpm: starkare i mellanregistret, med ett hack i draget strax innan', 'As early as 4,800 rpm: stronger in the middle, with a dip in the pull just before') },
+      { name: t('Sen', 'Late'), effect: t('Först vid 5 800 rpm: jämnare och lättare att dosera på halt, men svagare i mellanregistret', 'Not until 5,800 rpm: smoother and easier to meter out on slippery roads, but weaker in the middle') },
+    ],
+    // Moves the step in the curve, 5,000 to 5,400 rpm, and when late its peak at 5,600 too. The wild cam fills the engine
+    // less well at low revs, so early it starts a little lower.
+    // shortcut: the sound still changes at 5,400 rpm (ENGINE_SOUND in audio.ts); give it the setting if the difference is heard.
+    apply: (p, s) => {
+      const { curveRpm, curveNm } = p.engine;
+      const [by, to, fill] = ([[-600, 5400, 0.97], [400, 5600, 1]] as const)[s]!;
+      const moved = (rpm: number) => rpm >= 5000 && rpm <= to;
+      p.engine = { ...p.engine, curveRpm: curveRpm.map((rpm) => (moved(rpm) ? rpm + by : rpm)), curveNm: curveNm.map((nm, i) => (moved(curveRpm[i]!) ? nm * fill : nm)) };
+    },
+  },
+  {
+    set: 2,
+    id: 'highcomp2',
+    slot: 'bottomend',
+    sponsor: { name: 'Kolvex', fg: '#1d5fa8', bg: '#ffffff' },
+    group: 'Motor',
+    name: 'Högkompressionskolvar',
+    price: 9000,
+    effect: t('+5 % vridmoment i hela registret', '+5% torque at every rev'),
+    fits: only('Kaze 1.8 R'),
+    apply: (p) => torque(p, () => 1.05),
+  },
+  {
+    set: 2,
+    id: 'tunedintake',
+    slot: 'induction',
+    sponsor: { name: 'INSUGEN', fg: '#e8202a', bg: '#ffffff' },
+    group: 'Motor',
+    name: 'Avstämda insugsrör',
+    price: 7000,
+    effect: t('Korta trattar på bilens egna spjäll: +6 % vridmoment över 6 000 rpm, −2 % under 4 000', 'Short trumpets on its own throttles: +6% torque above 6,000 rpm, −2% below 4,000'),
+    fits: only('Bayern 3 Sport'),
+    apply: (p) => torque(p, (rpm) => (rpm >= 6000 ? 1.06 : rpm < 4000 ? 0.98 : 1)),
+  },
+  {
+    set: 2,
+    id: 'highrevheaders',
+    slot: 'headers',
+    step: 2,
+    requires: ['headers2'],
+    sponsor: { name: 'Rörkröken', fg: '#ffffff', bg: '#e8902a' },
+    group: 'Motor',
+    name: 'Grenrör för höga varv',
+    price: 5000,
+    effect: t('+10 % vridmoment över 6 500 rpm och +5 % mellan 4 500 och 6 500, men −3 % under 4 000', '+10% torque above 6,500 rpm and +5% between 4,500 and 6,500, but −3% below 4,000'),
+    fits: only('Bayern 3 Sport'),
+    apply: (p) => {
+      torque(p, (rpm) => (rpm >= 6500 ? 1.1 : rpm >= 4500 ? 1.05 : rpm < 4000 ? 0.97 : 1));
+      louder(p, 0.2);
     },
   },
   // Brenner: the five-cylinder and the coupé body from the Group B era.
@@ -1894,7 +2030,7 @@ export const ownsPart = (career: CareerState, car: string, upgrade: string) => {
 /** The parts that fit the car. */
 export const upgradesFor = (car: string) => {
   const p = PARAMS.get(car);
-  return UPGRADES.filter((u) => u.set === partSet(car) && (!p || fits(u, p)));
+  return UPGRADES.filter((u) => (u.set === 'both' || u.set === partSet(car)) && (!p || fits(u, p)));
 };
 
 /** The decals for the car's fitted parts, in part order. */

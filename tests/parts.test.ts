@@ -82,6 +82,15 @@ const EFFECTS: Record<string, Effect> = {
   throttles1: { ok: stronger },
   rearaxle: { ok: (a, _b, [willing, calm]) => corner(willing!, 'gravel', 0).slide > corner(a, 'gravel', 0).slide && corner(calm!, 'gravel', 0).slide < corner(a, 'gravel', 0).slide && corner(willing!, 'gravel', 0).radius < corner(calm!, 'gravel', 0).radius },
   bracing: { ok: (a, b) => near(b.mass, a.mass + 12) && corner(b).roll < corner(a).roll && rough(b).shake < rough(a).shake },
+  sequential2: { ok: (a, b) => b.gearbox.shiftTime < a.gearbox.shiftTime && b.gearbox.final === a.gearbox.final && quicker(a, b) },
+  final2: { ok: finals },
+  pads2: { ok: brakes },
+  brakeducts: { ok: brakes },
+  bigdiscs2: { ok: brakes },
+  camchange: { ok: (a, b, [early, late]) => torqueAt(early!, 5000) > torqueAt(a, 5000) * 1.1 && torqueAt(late!, 5500) < torqueAt(a, 5500) * 0.9 && torqueAt(early!, 4500) < torqueAt(a, 4500) && hp(b) === hp(a) && run(early!).from60to120 <= run(a).from60to120 && run(a).from60to120 < run(late!).from60to120 },
+  highcomp2: { ok: (a, b) => stronger(a, b) && torqueAt(b, 2000) > torqueAt(a, 2000) },
+  tunedintake: { with: { racecams: 1 }, ok: (a, b) => stronger(a, b) && torqueAt(b, 2500) < torqueAt(a, 2500) },
+  highrevheaders: { with: { racecams: 1 }, ok: (a, b) => stronger(a, b) && torqueAt(b, 2500) < torqueAt(a, 2500) },
 };
 
 // 1. Before and after, for every part and every car it fits.

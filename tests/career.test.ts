@@ -432,12 +432,12 @@ const OLD = { money: START_MONEY };
   const rich = buyCar(buyCar({ ...newCareer(), money: 500_000 }, T2) as ReturnType<typeof newCareer>, CAR) as ReturnType<typeof newCareer>;
   const own = upgradesFor(T2).map((u) => u.id);
   const ids = new Set([...upgradesFor(CAR), ...upgradesFor(T2)].map((u) => u.id));
-  const ok = own.length >= 8 && ids.size === upgradesFor(CAR).length + own.length && buyUpgrade(rich, T2, 'exhaust') === 'unknown' && buyUpgrade(rich, CAR, 'dogbox') === 'unknown' && typeof buyUpgrade(rich, T2, 'dogbox') === 'object';
+  const ok = own.length >= 8 && upgradesFor(CAR).filter((u) => own.includes(u.id)).every((u) => u.set === 'both') && ids.size > 60 && buyUpgrade(rich, T2, 'exhaust') === 'unknown' && buyUpgrade(rich, CAR, 'dogbox') === 'unknown' && typeof buyUpgrade(rich, T2, 'dogbox') === 'object';
   check('sport and four-wheel-drive cars: own parts', ok, own.join(', '));
-  // Every part fitted, the sump guard's 10 kg among them.
+  // Every part fitted: the light body, the interior and the sump guard change the weight.
   const base = henryTurbo4x4();
   const built = applyUpgrades(base, Object.fromEntries(own.map((id) => [id, 1])));
-  check('sport and four-wheel-drive parts take effect', built.mass === base.mass - 50 + 10 && built.gearbox.shiftTime < base.gearbox.shiftTime && built.brake.handbrake > base.brake.handbrake && built.engine.inertia < base.engine.inertia && built.gripScale > base.gripScale, `${base.mass} → ${built.mass} kg`);
+  check('sport and four-wheel-drive parts take effect', Math.abs(built.mass - (base.mass - 50 - 50 + 10)) < 1e-9 && built.gearbox.shiftTime < base.gearbox.shiftTime && built.brake.handbrake > base.brake.handbrake && built.engine.inertia < base.engine.inertia && built.gripScale > base.gripScale, `${base.mass} → ${built.mass} kg`);
   // Parts by drivetrain, engine and car.
   const has = (car: string, id: string) => upgradesFor(car).some((u) => u.id === id);
   const B = 'Hoshi 2.0 4WD';
@@ -523,7 +523,9 @@ const OLD = { money: START_MONEY };
     `gear spread ${spread(h).toFixed(2)} → ${spread(h2).toFixed(2)}`,
   );
   // Fully built, the Bayern's engine is its original's Group A engine: 270 Nm at 7,000 rpm, 300 hp at 8,000, limiter at 8,500.
-  const hFull = applyUpgrades(h, Object.fromEntries(upgradesFor(h.name).map((u) => [u.id, 1])));
+  // The parts it had before the garage was rebuilt; its own newer ones go past the original.
+  const later = ['tunedintake', 'highrevheaders'];
+  const hFull = applyUpgrades(h, Object.fromEntries(upgradesFor(h.name).filter((u) => !later.includes(u.id)).map((u) => [u.id, 1])));
   const hs = carSpecs(hFull);
   check(
     'Bayern: fully built engine like the Group A original',

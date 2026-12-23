@@ -28,6 +28,7 @@ const common: Record<string, Colour> = {
   headers1: { raspDb: -0.8, upperDb: 0.6 },
   racecat2: { raspDb: 0.8, upperDb: -0.6 },
   headers2: { raspDb: -0.8, upperDb: 0.6 },
+  highrevheaders: { raspDb: -0.8, upperDb: 0.8 },
   downpipe: { lowDb: 1, raspDb: -0.4 },
 };
 
@@ -47,6 +48,7 @@ const models: Record<string, Record<string, Colour>> = {
   'Nami 1.6 Roadster': { throttles1: { intakeDb: 2.5, intakeCents: 50 } },
   // The Kaze's existing cam switch belongs to the engine, not the throttle bodies.
   'Kaze 1.8 R': { throttles: { intakeDb: 2.5, intakeCents: 70 } },
+  'Bayern 3 Sport': { tunedintake: { intakeDb: 2, intakeCents: 60 } },
   'Sora 2.0 Turbo': { headers: { unevenDb: -5, upperDb: 1.2 } },
 };
 

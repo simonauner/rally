@@ -9,6 +9,7 @@ const SLOTS: Record<string, string> = {
   catalyst: t('Katalysator', 'Catalytic converter'),
   headers: t('Grenrör', 'Exhaust manifold'),
   cams: t('Kamaxlar', 'Camshafts'),
+  camchange: t('Kamväxling', 'Cam change'),
   bottomend: t('Bottendel', 'Bottom end'),
   wastegate: 'Wastegate',
   turbohose: t('Turboslangar', 'Turbo hoses'),

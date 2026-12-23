@@ -175,6 +175,11 @@ export const EN_NAMES: Record<string, string> = {
   'Korta rallyväxlar': 'Short rally gears',
   'Ställbar bakaxel': 'Adjustable rear axle',
   Chassistag: 'Chassis braces',
+  Bromskylning: 'Brake cooling',
+  'Ställbar kamväxling': 'Adjustable cam change',
+  Högkompressionskolvar: 'High-compression pistons',
+  'Avstämda insugsrör': 'Tuned intake trumpets',
+  'Grenrör för höga varv': 'High-rev headers',
   // Paints.
   Polarvit: 'Polar white',
   Midnattsblå: 'Midnight blue',

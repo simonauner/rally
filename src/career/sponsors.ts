@@ -45,7 +45,7 @@ const MAIN_RATE = 0.15;
 export const COMPANIES: Company[] = [
   // A free part sells for a quarter of its price with the car: a few hundred kronor.
   { sponsor: { name: 'Andas Filter', fg: '#ffffff', bg: '#d0141c' }, about: () => t('Sportluftfilter och insug', 'Sports air filter and intake'), tier: 'sponsor', rate: 1, parts: ['airfilter', 'airbox', 'raceintake', 'intake'], coveredBy: 'Kolvex' },
-  { sponsor: { name: 'Skivgården', fg: '#f2d22e', bg: '#1b1b1b' }, about: () => t('Bromsskivor och bromsok', 'Brake discs and calipers'), tier: 'sponsor', rate: 0.5, step: 0.1, parts: ['drilled', 'bigdiscs', 'calipers', 'calipers1'], coveredBy: 'STOPPA' },
+  { sponsor: { name: 'Skivgården', fg: '#f2d22e', bg: '#1b1b1b' }, about: () => t('Bromsskivor och bromsok', 'Brake discs and calipers'), tier: 'sponsor', rate: 0.5, step: 0.1, parts: ['drilled', 'bigdiscs', 'calipers', 'calipers1', 'bigdiscs2'], coveredBy: 'STOPPA' },
   { sponsor: { name: 'BRUMM', fg: '#ffffff', bg: '#1b1b1b' }, about: () => t('Avgassystem', 'Exhaust systems'), tier: 'sponsor', rate: 0.5, step: 0.1, parts: ['exhaust', 'steelexhaust', 'raceexhaust', 'exhaust2'], coveredBy: 'Kolvex' },
   { sponsor: { name: 'NORDGREPP', fg: '#f2d22e', bg: '#1b1b1b' }, about: () => t('Däck, fälgar och däckbyten', 'Tyres, wheels and tyre changes'), tier: 'sponsor', rate: 0.2, step: 0.05, groups: ['Däck'], service: 0 },
   { sponsor: { name: 'Lyktglas', fg: '#1b1b1b', bg: '#7fd0e8' }, about: () => t('Reparation av strålkastare', 'Headlight repairs'), tier: 'sponsor', rate: 0.3, step: 0.1, repair: 'lamps' },
