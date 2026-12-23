@@ -293,7 +293,7 @@ Markera först efter godkänd granskning. Lägg ansvarig, status och commit på 
 - [ ] MIL-03 · Ge kartlagda fält och gårdar liv — ledig
 - [ ] MIL-04 · Säsongsanpassa befintliga fält — ledig
 - [ ] MIL-05 · Gestalta fler kartlagda landmärken — ledig
-- [ ] GFX-11 · Förankra däcken i marken — för granskning (Claude)
+- [x] GFX-11 · Förankra däcken i marken — klar (Claude, se commit med GFX-11)
 - [ ] GFX-12 · Förbättra materialens läsbarhet — ledig
 - [ ] KAR-11 · Granska hela belöningsflödet — ledig
 - [ ] KAR-12 · Gör första bilköpet personligt — ledig

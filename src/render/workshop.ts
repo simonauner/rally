@@ -8,6 +8,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CarModel, Sponsor } from '../physics/params';
 import { Stage } from '../physics/stage';
+import { contactShadowed } from './contactShadow';
 import { skyTone } from './lighting';
 import garagePicture from '../assets/workshop/garage.webp';
 import spannerTrayPicture from '../assets/workshop/spannerTray.webp';
@@ -104,8 +105,8 @@ function pictured(picture: string, occlusion: boolean): THREE.Texture {
   return map;
 }
 /** A room's own walls, floor or ceiling from blender/rooms.py, seen from inside only, its colours `bright` times as light. */
-function built(data: PicturedData, picture: string, bright = 1): THREE.Mesh {
-  const mesh = new THREE.Mesh(picturedGeometry(data).translate(0, FLOOR, 0), new THREE.MeshLambertMaterial({ map: pictured(picture, true), vertexColors: true, color: new THREE.Color().setScalar(bright) }));
+function built(data: PicturedData, picture: string, bright = 1): THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertNodeMaterial> {
+  const mesh = new THREE.Mesh(picturedGeometry(data).translate(0, FLOOR, 0), new THREE.MeshLambertNodeMaterial({ map: pictured(picture, true), vertexColors: true, color: new THREE.Color().setScalar(bright) }));
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -286,6 +287,8 @@ export function jackStands(tops: THREE.Vector3[]): THREE.Mesh {
 
 /** The service tent's inside, half its width and length, and the heights of the walls and the ridge. */
 const TENT = { x: 6.6, z: 6.6, eaves: 3, ridge: 4.9 };
+/** How far the sheet the car stands on lies over the tent's floor, measured on the model (models/workshop/tent.ts). */
+const SHEET = 0.008;
 
 /** A coiled hose hanging at (x, y, z). */
 const coil = (r: number, thick: number, turns: number, h: number, x: number, y: number, z: number, color: number): TreePart => {
@@ -324,9 +327,11 @@ export function serviceTent(winter: boolean, body: CarModel['body']): Room {
   const { x: HX, z: HZ, eaves: EAVES, ridge: RIDGE } = TENT;
   const group = new THREE.Group();
   const [BACK, RIGHT, FRONT_WALL, LEFT] = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+  const cloth = built(tent, tentPicture);
+  contactShadowed(cloth.material);
   group.add(
     // The cloth keeps the sun out, but for the open side and the door.
-    Object.assign(built(tent, tentPicture), { castShadow: true }),
+    Object.assign(cloth, { castShadow: true }),
     // The team's ring on the sheet under the car.
     shell([{ geo: new THREE.RingGeometry(2.35, 2.5, 64).rotateX(-Math.PI / 2).translate(0, FLOOR + 0.014, 0), color: 0x1d4f91 }]),
     // The tool wall on the car's left: trolleys, a bench and the wheel rack.
@@ -375,6 +380,8 @@ export function serviceTent(winter: boolean, body: CarModel['body']): Room {
     ...[-1, 0, 1].flatMap((side) => [-0.5, 0.5].map((z) => new THREE.Vector3(side * (HX - 0.4), FLOOR + (side ? EAVES - 0.3 : RIDGE - 0.4), z * HZ))),
     new THREE.Vector3(0, FLOOR + EAVES - 0.3, -HZ + 0.4),
   ];
+  // The car stands on y = 0 and has no turntable here, so the sheet comes up to its tyres.
+  group.position.y = -FLOOR - SHEET;
   // The strips run along z at the eaves and the ridge, a lamp row every half width; weaker than the garage's, the daylight is what lights a tent.
-  return { group, inside: { x: HX, z: HZ }, lamps, mirror: { height: (EAVES + RIDGE) / 2 - 0.7, spacing: HX, across: 0, offset: 0, strength: 0.5 } };
+  return { group: new THREE.Group().add(group), inside: { x: HX, z: HZ }, lamps, mirror: { height: (EAVES + RIDGE) / 2 - 0.7, spacing: HX, across: 0, offset: 0, strength: 0.5 } };
 }

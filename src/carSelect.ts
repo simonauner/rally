@@ -9,6 +9,7 @@ import type { CarModel, CarParams } from './physics/params';
 import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelReady, loadCarModel } from './render/carMesh';
+import { contactShadowed, updateContactShadow } from './render/contactShadow';
 import { applyLight, gradeSaturation, gradeTint, Headlights, LIGHTS, mirrorSurroundings, roomMirror } from './render/lighting';
 import { motionOutput, realPicture } from './render/realLook';
 import { applyWeather } from './render/weather';
@@ -243,7 +244,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   // Otherwise the Blender cars' dense meshes self-shadow in blotches, worst on panels edge-on to the sun (the 240's
   // rear panel). The same as in the game (main.ts).
   sun.shadow.normalBias = 0.04;
-  const turntable = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.1, 64), new THREE.MeshToonMaterial({ color: 0x8f9396 }));
+  const turntable = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.1, 64), contactShadowed(new THREE.MeshToonNodeMaterial({ color: 0x8f9396 })));
   turntable.receiveShadow = true;
   scene.add(hemi, sun, sun.target);
   if (!inside) scene.add(turntable);
@@ -791,6 +792,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     camera.zoom = drawn.zoom;
     camera.filmOffset = (drawn.film * camera.getFilmWidth() * 2 * (innerWidth / innerHeight) * Math.tan(THREE.MathUtils.degToRad(drawn.fov / 2))) / drawn.zoom;
     camera.setViewOffset(innerWidth, innerHeight, innerWidth * drawn.x, innerHeight * drawn.y, innerWidth, innerHeight);
+    updateContactShadow(away ? null : car);
     if (!inside) room.group.rotation.y = yaw;
     room.group.updateMatrixWorld();
     room.group.localToWorld(sun.position.set(5, 10, 6));
