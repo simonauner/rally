@@ -1774,7 +1774,7 @@ function legResultHtml(table: Standing[]) {
 }
 
 /**
- * Beside the final result: the stage records in the class it was driven in (and whether this run set them), then facts about
+ * The screen after the final result: the stage records in the class it was driven in (and whether this run set them), then facts about
  * the run and the player's earlier runs of the championship. `before` is the history before this run was logged.
  */
 function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: number[], total: number, prize: number, before: HistoryEntry[], prev: ReturnType<typeof finishedCount>, runs: ReturnType<typeof finishedCount>) {
@@ -1834,7 +1834,7 @@ function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: nu
     prev.best !== undefined && row(t("Personbästa", "Personal best"), total < prev.best ? `<b class="ahead">${t("nytt!", "new!")} −${decimal(prev.best - total, 2)} s</b>` : `${formatTime(prev.best)}${prev.car ? ` (${currentCarName(prev.car)})` : ""}`),
     earned > 0 && row(t("Intjänat här förut", "Earned here before"), formatMoney(earned)),
   ];
-  return `<h1>${t("I siffror", "By the numbers")}</h1><div class="body"><div class="facts">${tiles.filter(Boolean).join("")}</div><div class="section"><h2>${t("Höjdpunkter", "Highlights")}</h2><table class="specs">${facts.filter(Boolean).join("")}</table></div><div class="section"><h2>${t("Etapprekord", "Stage records")} <span class="chip">${classLabel(tier)}</span></h2><table class="specs standings records">${records}</table></div></div>`;
+  return `<div class="facts">${tiles.filter(Boolean).join("")}</div><div class="section"><h2>${t("Höjdpunkter", "Highlights")}</h2><table class="specs">${facts.filter(Boolean).join("")}</table></div><div class="section"><h2>${t("Etapprekord", "Stage records")} <span class="chip">${classLabel(tier)}</span></h2><table class="specs standings records">${records}</table></div>`;
 }
 
 /** After a championship stage: its result, then the standings and service, or the final result. `first`: there was no record to beat. */
@@ -1916,7 +1916,7 @@ export async function championshipLegDone(
       body: `${resultBody}${legResultHtml(table)}`,
       items: [{ label: t("Se slutresultat", "See the final result"), value: 0 }],
     });
-    // A screen of its own: just the car and the final result, no other UI.
+    // Two screens of their own, the final result and then its numbers: just the car and them, no other UI.
     document.body.classList.add("final-results");
     applause();
     if (place === 1) confetti();
@@ -1925,8 +1925,15 @@ export async function championshipLegDone(
       subtitle: t("Slutresultat", "Final result"),
       side: true,
       hero: true,
-      aside: finalFactsHtml(def, p, times, total, prize + bonus - bill.cost, career.history ?? [], finishedCount(career, def, tier), finishedCount(won, def, tier)),
       body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}${prizeLine(prize)}${bonus ? `<div class="note-line">${mainOn(career, p.car)!.sponsor.name} <span class="ahead">+${formatMoney(bonus)}</span></div>` : ""}${awardLines(earned.awards)}${serviceLine(bill)}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div><div class="note-line">${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
+      items: [{ label: t("Se siffrorna", "See the numbers"), value: 0 }],
+    });
+    await showMenu({
+      title: tn(def.name),
+      subtitle: t("I siffror", "By the numbers"),
+      side: true,
+      hero: true,
+      body: finalFactsHtml(def, p, times, total, prize + bonus - bill.cost, career.history ?? [], finishedCount(career, def, tier), finishedCount(won, def, tier)),
       items: [{ label: t("Avsluta mästerskapet", "Finish the championship"), value: 0 }],
     });
     document.body.classList.remove("final-results");
