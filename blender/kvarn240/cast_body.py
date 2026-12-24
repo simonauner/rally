@@ -37,7 +37,7 @@ is built again, so change the car here. The Kvarn 240 GL and the Kvarn 240 Turbo
 `<part>@turbo` are the Turbo's (its body shape says `trim: 'turbo'`): its black grille and its alloy wheel, which
 take the place of the GL's chrome-framed grille and steel wheel, and the wing on the boot lid, which the GL lacks.
 
-In parts/, next to this script, lie the front wings, the valance, the bumpers, both grilles, the headlamps, the indicators, the tail lamps,
+In parts/, next to this script, lie the bonnet, the front wings, the valance, the bumpers, both grilles, the headlamps, the indicators, the tail lamps,
 the boot lid, the deck, the rear wings, the tail panel, the rear window, the roof, the front panel, the doors, the sills, the windscreen with its wipers, the mirrors, the floor and the exhaust as they were worked over from this recipe's own, in the car's real size: --game puts them in the places of the recipe's (see
 delivered() in blender/cast_part.py). <out.blend>, which is in the source's size, keeps the recipe's own.
 """
