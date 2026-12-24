@@ -10,7 +10,7 @@ import { t, tn } from '../i18n';
 import { backItem, onOff, showMenu, type MenuOptions } from '../menu';
 import { classChange } from './carClass';
 import { fittedLevels, tierOf, UPGRADES, type Tier } from './career';
-import { classOf, easyFitted, goalsFor, leavesGoal, maxPoints, movedUp, setGoal, settled, suggestFitted, takeFitted, takePrevious } from './classChoice';
+import { classOf, easyFitted, goalsFor, leavesGoal, maxPoints, maxHp, classMove, setGoal, settled, suggestFitted, takeFitted, takePrevious } from './classChoice';
 import { carChange } from './garageChoices';
 import { CANCEL, classAbout, classTitle, FIT_FREE, ORIGINAL, RACING } from './garageTexts';
 import { buildDiffHtml, card, cardOrNone, commit, line, list, PAGE } from './menuParts';
@@ -26,15 +26,20 @@ export function classHtml(career: CareerState, car: string, after: CareerState, 
   const [from, to] = [classOf(career, car), classOf(after, car)];
   // On the way down it is the room in the class it comes to that matters.
   const goal = career.garage[car]?.stayIn ?? (Math.min(from.tier, to.tier) as Tier);
-  const max = maxPoints(goal);
-  const points = from.points === to.points ? `${to.points}` : `${from.points} → <span class="${to.points > from.points ? 'ahead' : 'behind'}">${to.points}</span>`;
-  const [a, b] = max === null ? [0, 0] : [max - from.points, max - to.points];
-  const room =
-    max === null
-      ? t('Högsta klassen: ingen gräns uppåt.', 'The top class: no limit above it.')
-      : `${career.garage[car]?.stayIn ? t(`Stannar i klass ${goal}`, `Staying in class ${goal}`) : t(`Klass ${goal}`, `Class ${goal}`)}: ${t(`högst ${max}, marginal`, `at most ${max}, margin`)} ${a === b ? signed(b) : `${signed(a)} → <span class="${b < 0 ? 'behind' : ''}">${signed(b)}</span>`}`;
+  const metric = (old: number, next: number, max: number | null, unit: string) => {
+    const value = old === next ? String(next) : `${old} → ${next}`;
+    if (max === null) return `${value} ${unit}`;
+    const left = max - next;
+    return `${value} / ${max} ${unit} <span class="${left < 0 ? 'behind' : ''}">(${signed(left)})</span>`;
+  };
+  const points = metric(from.points, to.points, maxPoints(goal), t('poäng', 'points'));
+  const power = metric(from.hp, to.hp, maxHp(goal), t('hk', 'hp'));
+  const caption = goal === 4 ? t('Ingen övre gräns', 'No upper limit')
+    : (career.garage[car]?.stayIn ? t(`Målklass ${goal}`, `Target class ${goal}`) + ' · ' : '') +
+      t('Max (marginal)', 'Max (margin)');
   return line(
-    `<b class="chip">${classTitle(from.tier, to.tier)}</b> <small>${points} ${t('poäng', 'points')}</small><br><small>${room}</small>${base ? `<br><small>${t(`Grundklass ${tierOf(car)}: lägre kan den här bilen inte komma.`, `Base class ${tierOf(car)}: this car can go no lower.`)}</small>` : ''}`,
+    `<b class="chip">${classTitle(from.tier, to.tier)}</b> <small>${caption}</small><br><small>${points}<br>${power}</small>` +
+    (base ? `<br><small>${t(`Grundklass ${tierOf(car)}. Starkaste motorläget räknas.`, `Base class ${tierOf(car)}. The strongest engine setting counts.`)}</small>` : ''),
     'class',
   );
 }
@@ -45,7 +50,9 @@ export function classChangeHtml(career: CareerState, car: string, after: CareerS
   if (from.tier === to.tier) return '';
   // The part that did most of it, where several changed.
   const cause = causes.length > 1 && (causes[0]!.on ?? causes[0]!.off);
-  return line(`${classAbout(from.tier, to.tier)}${cause ? `<br>${t('Mest på grund av', 'Mostly because of')} ${tn(UPGRADES.find((u) => u.id === cause)!.name)}.` : ''}`);
+  const reason = to.tier > from.tier && to.hp > maxHp(from.tier)!
+    ? t(`Starkaste motorläget ger ${to.hp} hk. Klass ${from.tier} tillåter högst ${maxHp(from.tier)} hk.`, `Peak output is ${to.hp} hp. Class ${from.tier} allows up to ${maxHp(from.tier)} hp.`) : '';
+  return line(`${reason ? reason + '<br>' : ''}${classAbout(from.tier, to.tier)}${cause ? `<br>${t('Mest på grund av', 'Mostly because of')} ${tn(UPGRADES.find((u) => u.id === cause)!.name)}.` : ''}`);
 }
 
 /** The question of a change that takes the car out of the class it was to stay in; empty when it stays. */
@@ -168,7 +175,7 @@ export async function classPage(car: string, room: Showroom, show: Show): Promis
       ...lower.map((k) => ({ label: t(`Visa förslag för klass ${k}`, `Show a suggestion for class ${k}`), detail: t('minsta antal byten', 'fewest changes'), value: `down ${k}` })),
       ...goals.map((k) => ({
         label: t(`Stanna i klass ${k}`, `Stay in class ${k}`),
-        detail: `${owned.stayIn === k ? `${t('valt', 'chosen')} · ` : ''}${t(`högst ${maxPoints(k)} poäng`, `at most ${maxPoints(k)} points`)}`,
+        detail: `${owned.stayIn === k ? `${t('valt', 'chosen')} · ` : ''}${t(`högst ${maxPoints(k)} poäng · ${maxHp(k)} hk`, `at most ${maxPoints(k)} points · ${maxHp(k)} hp`)}`,
         value: `goal ${k}`,
         chosen: owned.stayIn === k,
       })),
@@ -219,11 +226,27 @@ export async function classPage(car: string, room: Showroom, show: Show): Promis
 export async function tellMoved(car: string, room: Showroom, show: Show): Promise<string> {
   for (;;) {
     const career = loadCareer().career;
-    const moved = movedUp(career, car);
+    const moved = classMove(career, car);
     if (!moved || isRacing(car)) return '';
     const { from, to } = moved;
+    if (to < from) {
+      const confirmed = await showMenu<'ok' | ''>({
+        ...PAGE,
+        title: car,
+        crumbs: [t('Ny klass', 'New class')],
+        aside: card(
+          line(t(`Klassgränserna och däckens poäng har ändrats. Bilen går från klass ${from} till ${to} och kör precis som förut. Tidigare resultat ligger kvar i sin klass.`,
+            `Class limits and tyre points have changed. The car moves from class ${from} to ${to} and drives exactly as before. Past results stay in their class.`)) +
+          classHtml(career, car, career),
+        ),
+        items: [{ label: t('Fortsätt', 'Continue'), value: 'ok' }],
+        cancel: '',
+      });
+      if (confirmed) commit(settled(loadCareer().career, car));
+      return '';
+    }
     const { causes } = classChange(car, {}, fittedLevels(career, car));
-    const parts = causes.filter((c) => c.on && c.points > 0).slice(0, 3).map((c) => UPGRADES.find((u) => u.id === c.on)!.name);
+    const parts = causes.filter((c) => c.on && (c.points > 0 || c.hp > 0)).slice(0, 3).map((c) => UPGRADES.find((u) => u.id === c.on)!.name);
     const pick = await showMenu<'keep' | 'show' | ''>({
       ...PAGE,
       title: car,

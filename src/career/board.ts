@@ -7,7 +7,7 @@
 import { isDriverName, isRunTime, MAX_VALUE_LENGTH, recordKey, type BoardRun } from '../account/protocol';
 import { CARS } from '../physics/params';
 import { FULL_STAGES, STAGES, type StageDef } from '../physics/stage';
-import { carClass } from './carClass';
+import { carClass, previousClass } from './carClass';
 import { currentCarName, tierOf, TIERS, type Tier } from './career';
 import { isRaceSpec } from './garage';
 import { checkRun, traceOf, type RunVerdict } from './weekly';
@@ -22,6 +22,19 @@ export const boardStage = (key: string) => BOARDS.get(key) ?? null;
 
 /** The leaderboard of a stage in a class, or null for an own stage. */
 export const boardKey = (stage: StageDef, tier: Tier) => (stage.id ? null : recordKey(stage, tier));
+
+// Old clients sent no version. Only allow a rule 2 board when the
+// server independently reproduces that class from the submitted build.
+export function boardRules(car: string, tier: Tier, run: BoardRun): number | null {
+  if (!run.parts) return tierOf(car) === tier ? 0 : null;
+  const current = carClass(car, run.parts);
+  if (current.tier === tier) return current.rules;
+  if (run.rules === undefined || run.rules === 2) {
+    const old = previousClass(car, run.parts);
+    if (old.tier === tier) return old.rules;
+  }
+  return null;
+}
 
 const CAR_NAMES = new Set(CARS.map((m) => m.make().name));
 const MAX_SPLITS = 20;
@@ -41,7 +54,7 @@ export function checkBoardRun(stage: StageDef, tier: Tier, run: unknown): RunVer
   if (!CAR_NAMES.has(car)) return 'bad-run';
   // The class is worked out here from the parts, never taken from the run. Without parts it is the model's own.
   if (r.parts !== undefined && !isRaceSpec({ rules: 0, car, tier: tierOf(car), parts: r.parts })) return 'bad-run';
-  if ((r.parts ? carClass(car, r.parts).tier : tierOf(car)) !== tier) return 'bad-run';
+  if (boardRules(car, tier, r) === null) return 'bad-run';
   if (!Array.isArray(r.splits) || r.splits.length > MAX_SPLITS || !r.splits.every((s, i) => Number.isFinite(s) && s > (r.splits[i - 1] ?? 0) && s < r.time)) return 'bad-run';
   const g = r.ghost;
   if (typeof g !== 'object' || g === null || !(Number.isFinite(g.hz) && g.hz > 0 && g.hz <= 240)) return 'bad-run';

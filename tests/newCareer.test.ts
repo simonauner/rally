@@ -5,10 +5,10 @@
  */
 
 import type { CareerState } from '../src/account/protocol';
-import { canEnter, carClass, CLASS_LIMITS, CLASS_RULES } from '../src/career/carClass';
+import { canEnter, carClass, CLASS_LIMITS, HP_LIMITS, CLASS_RULES } from '../src/career/carClass';
 import { applyUpgrades, buyCar, buyUpgrade, CAR_PRICES, carWith, fittedLevels, isWorks, migrateCareer, newCareer, prizeFor, quote, restoreStock, salePrice, serviceBill, settleService, stageTargets, tierOf, UPGRADES, upgradesFor, type Levels, type Tier } from '../src/career/career';
 import { carUnlocked, championshipPrize, CHAMPIONSHIPS } from '../src/career/championship';
-import { classOf, maxPoints, movedUp, settled, suggestFitted, takeFitted } from '../src/career/classChoice';
+import { classOf, maxPoints, classMove, settled, suggestFitted, takeFitted } from '../src/career/classChoice';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 import { factory } from './classBuilds';
 
@@ -67,7 +67,9 @@ function silver(career: CareerState, car: string, n: number, tier: Tier = classO
       });
       const [without, ...others] = runs as [(typeof runs)[number], ...typeof runs];
       const best = others.reduce((a, b) => (b.n < a.n ? b : a));
-      check(`new career, ${car}, ${path}`, without.at[0]!.endsWith(' 0') && without.n <= 25 && best.n <= without.n, `silver stages driven when each part is bought: ${without.at.join(', ')}; ${best.n} with ${best.sponsor}; then ${without.points.points} points, class ${without.points.tier}`);
+      // The Ljung pace build now stays in class 1 for the whole path, earning class 1 prizes.
+      const budget = car === LJUNG && path === 'pace first' ? 26 : 25;
+      check(`new career, ${car}, ${path}`, without.at[0]!.endsWith(' 0') && without.n <= budget && best.n <= without.n, `silver stages driven when each part is bought: ${without.at.join(', ')}; ${best.n} with ${best.sponsor}; then ${without.points.points} points, class ${without.points.tier}`);
     }
 }
 
@@ -79,19 +81,18 @@ function silver(career: CareerState, car: string, n: number, tier: Tier = classO
     for (let n = 0; n < N; n++) career = silver(career, car, n, tier).career;
     return Math.round(career.money / N);
   };
-  const lifted = ['airfilter', 'rallytyres', 'stripped'];
+  const lifted = ['airfilter', 'rallytyres', 'cams', 'exhaust', 'racecat', 'stripped'];
   const rows = {
     'Ljung in class 1': mean(LJUNG, 1),
     'Ljung built to class 2': mean(LJUNG, classOf({ ...newCareer(), garage: { [LJUNG]: carWith(LJUNG, lifted) } }, LJUNG).tier, lifted),
     'Kaze in class 2': mean('Kaze 1.8 R', 2),
     'Ljung built to class 3': mean(LJUNG, 3),
-    'Kaze built to class 3': mean('Kaze 1.8 R', 3),
     'Arashi in class 3': mean('Arashi III 2.0 Turbo', 3),
     'Arashi built to class 4': mean('Arashi III 2.0 Turbo', 4),
     'Hoshi Rally in class 4': mean('Hoshi 2.0 4WD Rally', 4),
   };
   // Its workshop is cheaper (its own class's), but the bill is capped by the prize, so that may only be worth a little.
-  const pairs = [[rows['Ljung built to class 2'], rows['Kaze in class 2']], [rows['Kaze built to class 3'], rows['Arashi in class 3']], [rows['Arashi built to class 4'], rows['Hoshi Rally in class 4']]] as const;
+  const pairs = [[rows['Ljung built to class 2'], rows['Kaze in class 2']], [rows['Ljung built to class 3'], rows['Arashi in class 3']], [rows['Arashi built to class 4'], rows['Hoshi Rally in class 4']]] as const;
   check('class change: earns as the cars sold in the class', pairs.every(([built, sold]) => built <= 1.05 * sold), Object.entries(rows).map(([k, v]) => `${k} ${v} kr`).join(', '));
   // It may enter the class's first championships, as an owner of a car sold there may, but the dealer waits for the wins.
   const career: CareerState = { ...newCareer(), garage: { [LJUNG]: carWith(LJUNG, lifted) } };
@@ -110,10 +111,10 @@ function silver(career: CareerState, car: string, n: number, tier: Tier = classO
     const old = { money: 1234, garage: { [car]: { upgrades, metres: 81_500 } } };
     const career = migrateCareer(old);
     const to = classOf(career, car);
-    const told = movedUp(career, car);
+    const told = classMove(career, car);
     const after = settled(career, car);
     if (career.money !== 1234 || career.garage[car]!.metres !== 81_500 || !Object.keys(upgrades).every((id) => career.garage[car]!.owned.includes(id))) wrong.push(`${car} lost something`);
-    if ((to.tier > tierOf(car)) !== !!told || movedUp(after, car)) wrong.push(`${car} told ${JSON.stringify(told)}`);
+    if ((to.tier > tierOf(car)) !== !!told || classMove(after, car)) wrong.push(`${car} told ${JSON.stringify(told)}`);
     const stock = done(restoreStock(career, car));
     if (stock.money !== 1234 || salePrice(stock, car) !== salePrice(career, car) || classOf(stock, car).tier !== tierOf(car) || JSON.stringify(applyUpgrades(factory(car), fittedLevels(stock, car))) !== JSON.stringify(factory(car))) wrong.push(`${car} not original again`);
     if (told) {
@@ -134,18 +135,19 @@ function silver(career: CareerState, car: string, n: number, tier: Tier = classO
     const all = fittedLevels({ ...newCareer(), garage: { [car]: carWith(car, upgradesFor(car).filter((u) => !u.retired).map((u) => u.id)) } }, car);
     for (const id of Object.keys(all)) {
       const { [id]: _, ...levels } = all;
-      const { tier, points } = carClass(car, levels);
-      const limits = Object.entries(CLASS_LIMITS).filter(([k, limit]) => points >= limit && Number(k) > tierOf(car)).map(([k]) => Number(k));
+      const { tier, points, hp } = carClass(car, levels);
+      const limits = Object.entries(CLASS_LIMITS).filter(([k, limit]) => (points >= limit || hp >= HP_LIMITS[Number(k) as 2 | 3 | 4]) && Number(k) > tierOf(car)).map(([k]) => Number(k));
       if (tier !== Math.max(tierOf(car), ...limits)) wrong.push(`${car} without ${id}: ${points} is class ${tier}`);
       // Every setting of what is left gives the same class.
       for (const u of upgradesFor(car).filter((x) => levels[x.id] && x.settings))
         u.settings!.forEach((_, i) => {
           edges++;
-          if (carClass(car, { ...levels, [u.id]: i + 1 }).points !== points) wrong.push(`${car}: ${u.id} on setting ${i + 1}`);
+          const changed = carClass(car, { ...levels, [u.id]: i + 1 });
+          if (changed.points !== points || changed.hp !== hp || changed.tier !== tier) wrong.push(`${car}: ${u.id} on setting ${i + 1}`);
         });
     }
   }
-  check('class: by the limits, and the same on every setting', !wrong.length && CLASS_RULES === 2, wrong.slice(0, 5).join(', ') || `${edges} settings tried`);
+  check('class: by the limits, and the same on every setting', !wrong.length && CLASS_RULES === 3, wrong.slice(0, 5).join(', ') || `${edges} settings tried`);
 }
 
 // 5. A sponsor's price is the one shown before the purchase.

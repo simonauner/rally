@@ -215,17 +215,28 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
 
   // A built car: the server works its class out itself, whatever the run says, and keeps the parts for the ghost.
   const built = newSecret();
-  const parts = { airfilter: 1, rallytyres: 1, stripped: 1 };
+  const parts = { airfilter: 1, rallytyres: 1, cams: 1, exhaust: 1, racecat: 1, stripped: 1 };
   const key2 = recordKey(stage, 2);
   const low = await call<BoardResponse>('/v1/board', built, { key, run: { ...run(gold * 1.1, 'Byggd', 'Ljung 1600 S'), parts, tier: 1, rules: 99 } });
   const right = await call<BoardResponse>('/v1/board', built, { key: key2, run: { ...run(gold * 1.1, 'Byggd', 'Ljung 1600 S'), parts, tier: 1, rules: 99 } });
   check('board: a built car only in the class its parts give', low.status === 400 && low.body.error === 'bad-run' && right.status === 200 && right.body.you?.place === 1, `class 1 ${low.status}, class 2 ${right.status}`);
   const kept = await call<{ ghost: BoardGhost | null }>('/v1/board/ghost', slow, { key: key2 });
   check('board: its parts and the server\'s own rules come with the ghost', JSON.stringify(kept.body.ghost?.parts) === JSON.stringify(parts) && kept.body.ghost?.rules === CLASS_RULES, `rules ${kept.body.ghost?.rules}`);
+  const arashi = { ...run(gold * 1.1, 'Arashi', 'Arashi III 2.0 Turbo'), parts: { gravelslicks: 1 } };
+  const key4 = recordKey(stage, 4);
+  const old = await call<BoardResponse>('/v1/board', newSecret(), { key: key4, run: { ...arashi, rules: 2 } });
+  const ghost = await call<{ ghost: BoardGhost | null }>('/v1/board/ghost', slow, { key: key4 });
+  const wrong = await call<BoardResponse>('/v1/board', newSecret(), { key: key4, run: { ...arashi, rules: CLASS_RULES } });
+  const current = await call<BoardResponse>('/v1/board', newSecret(), { key: recordKey(stage, 3), run: { ...arashi, rules: CLASS_RULES } });
+  check('board: a frozen Arashi keeps class 4, new entries use class 3', old.status === 200 && ghost.body.ghost?.rules === 2 && wrong.status === 400 && current.status === 200, [old.status, ghost.body.ghost?.rules, wrong.status, current.status].join(', '));
   // The same result sent twice, as after an answer that was lost.
   const resent = await call<BoardResponse>('/v1/board', built, { key: key2, run: { ...run(gold * 1.1, 'Byggd', 'Ljung 1600 S'), parts } });
   const after = await call<BoardResponse>('/v1/board', built, { key: key2 });
   check('board: the same run twice is one entry', after.body.count === 1 && after.body.you?.place === 1, `${resent.status}, ${after.body.count} on the board`);
+  const turbo = { ...run(gold * 1.1, 'Turbo', 'Kvarn 240 GL'), parts: { turbokit: 2 }, rules: CLASS_RULES };
+  const under = await call<BoardResponse>('/v1/board', newSecret(), { key, run: turbo });
+  const lifted = await call<BoardResponse>('/v1/board', newSecret(), { key: key2, run: turbo });
+  check('board: GL on mild boost must enter class 2', under.status === 400 && lifted.status === 200, [under.status, lifted.status].join(', '));
 }
 
 // 4. Own stages: the day's quota, build tickets and the map data proxy's checks, saving, sharing, listing and

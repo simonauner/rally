@@ -31,7 +31,7 @@ across it and drawn 4-5 mm behind the brink.
 
 In parts/, next to this script, lie the front bumper, the grille, the headlamps, the indicators, the valance, its
 intake, the spoiler, the front wings, the doors, the sills, the rear quarters, both pairs of flares, the boot lid, the
-panel under it, the rear bumper, the apron, the tail lamps, the mirrors and the twin exhaust. They
+panel under it, the rear bumper, the apron, the tail lamps, the mirrors, the roof wing and the twin exhaust. They
 take the places of the recipe's own at the end (delivered() in blender/cast_part.py). To change one, work on that
 file; what is changed here in those parts does not show. Keep paired parts mirrored, including their
 shading normals, when editing the files. Only the

@@ -4,9 +4,10 @@
  * rest position, so the decals follow along when the panels dent.
  */
 import * as THREE from 'three/webgpu';
-import { abs, color, float, mix, select, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { abs, color, dFdx, dFdy, float, mix, select, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import type { Decor, Livery, LiveryShape, Sponsor } from '../physics/params';
 import { rng } from '../physics/rng';
+import { soraRally } from './bodies/soraRally';
 import type { BodyShape } from './bodies/shape';
 import { drawLogo } from './logos';
 
@@ -396,8 +397,7 @@ function onPaint(sp: Sponsor, paint: string): Sponsor {
 }
 
 /** Where the canvas has the paint colour, what lies underneath shows through (mouldings, seams). */
-function over(under: THREE.Node<'color'>, tex: THREE.Texture, uv: THREE.Node<'vec2'>, mask: THREE.Node<'bool'>, paint: THREE.Color) {
-  const t = texture(tex, uv);
+function over(under: THREE.Node<'color'>, tex: THREE.Texture, uv: THREE.Node<'vec2'>, mask: THREE.Node<'bool'>, paint: THREE.Color, t = texture(tex, uv)) {
   const a = smoothstep(0.01, 0.06, t.rgb.sub(vec3(paint.r, paint.g, paint.b)).length()).mul(select(mask, float(1), float(0)));
   return color(mix(under, t.rgb, a));
 }
@@ -405,9 +405,17 @@ function over(under: THREE.Node<'color'>, tex: THREE.Texture, uv: THREE.Node<'ve
 /** Body decals: the sides, hood and boot lid. `p` is the panels' rest position, `side` the sides' mask. */
 export function bodyDecals(under: THREE.Node<'color'>, p: THREE.Node<'vec3'>, side: THREE.Node<'bool'>, b: BodyShape, tex: THREE.Texture, paint: THREE.Color) {
   const left = p.x.greaterThan(0);
+  // On the Sora's broad front wing the top of a side decal wraps inwards.
+  // Include distance across the shelf so the lettering keeps its proportions.
+  const sideHeight = b === soraRally
+    ? p.y.add(float(0.905).sub(abs(p.x)).max(0).mul(0.78)
+      .mul(smoothstep(0.74, 0.815, abs(p.x))).mul(smoothstep(0.22, 0.32, p.y))
+      .mul(float(1).sub(smoothstep(0.35, 0.405, p.y))).mul(smoothstep(0.8, 1.01, p.z))
+      .mul(float(1).sub(smoothstep(1.38, 1.62, p.z))))
+    : p.y;
   const sideUv = vec2(
     select(left, p.z.negate().add(b.nose), p.z.sub(b.tail)).mul(S).add(M).div(W),
-    select(left, float(0), float(ROW)).add(M).add(p.y.negate().add(b.belt).mul(S)).div(H),
+    select(left, float(0), float(ROW)).add(M).add(sideHeight.negate().add(b.belt).mul(S)).div(H),
   );
   const front = p.z.greaterThan(b.screen[0]);
   const hoodUv = vec2(p.x.mul(S).add(HOOD_X).div(W), p.z.sub(b.screen[0]).mul(S).add(TOPS).div(H));
@@ -416,6 +424,14 @@ export function bodyDecals(under: THREE.Node<'color'>, p: THREE.Node<'vec3'>, si
   const lid = p.y.greaterThan(b.belt - 0.2).and(front.or(p.z.lessThan(b.backlight[0])));
   // The rear fields, each how far in from the tail it may lie: a bumper's face, or an apron under it, lies further in.
   const rear = [b.tailPanel && ([b.tailPanel, 0.15] as const), b.rearBumper && ([b.rearBumper, 0.3] as const)].filter((f) => !!f);
+  // Keep the jump between the side and boot atlas fields out of the
+  // mip level calculation where the Sora bumper wraps around the corner.
+  if (b === soraRally && !rear.length) {
+    const top = select(front, hoodUv, trunkUv);
+    const uv = select(side, sideUv, top);
+    const sample = texture(tex, uv).grad(select(side, dFdx(sideUv), dFdx(top)), select(side, dFdy(sideUv), dFdy(top)));
+    return over(under, tex, uv, side.or(lid), paint, sample);
+  }
   if (!rear.length) return over(under, tex, select(side, sideUv, select(front, hoodUv, trunkUv)), side.or(lid), paint);
   // Only the fields themselves: the boot lid's stripes run on down its column of the canvas.
   const tail = rear

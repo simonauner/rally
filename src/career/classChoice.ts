@@ -6,13 +6,15 @@
 
 import { isCareerState, type Build, type CareerState, type OwnedCar } from '../account/protocol';
 import { CARS } from '../physics/params';
-import { carClass, CLASS_LIMITS, exactPoints } from './carClass';
+import { carClass, CLASS_LIMITS, HP_LIMITS, exactPoints } from './carClass';
 import { applyUpgrades, clash, fittedLevels, isWorks, levelsOf, ownsPart, tierOf, upgradesFor, type Tier, type Upgrade } from './career';
 
 type Fitted = Build['fitted'];
 
 /** The most points a car can have in the class; null in the highest, which has no limit above it. */
 export const maxPoints = (tier: Tier): number | null => (tier === 4 ? null : CLASS_LIMITS[(tier + 1) as 2 | 3 | 4] - 1);
+
+export const maxHp = (tier: Tier): number | null => tier === 4 ? null : HP_LIMITS[(tier + 1) as 2 | 3 | 4] - 1;
 
 export const classOf = (career: CareerState, car: string) => carClass(car, fittedLevels(career, car));
 
@@ -49,10 +51,10 @@ export function settled(career: CareerState, car: string): CareerState {
 }
 
 /** The class a car is in without the player having been told, and the one they know it from; null when there is nothing to tell. */
-export function movedUp(career: CareerState, car: string): { from: Tier; to: Tier } | null {
+export function classMove(career: CareerState, car: string): { from: Tier; to: Tier } | null {
   const from = career.garage[car]?.classSeen ?? tierOf(car);
   const to = classOf(career, car).tier;
-  return to > from ? { from, to } : null;
+  return to !== from ? { from, to } : null;
 }
 
 const FACTORY = new Map(CARS.map((m) => [m.make().name, m.make()]));
@@ -77,11 +79,19 @@ export function suggestFitted(career: CareerState, car: string, goal: Tier, keep
     return id ? { ...rest, [slot]: id } : rest;
   };
   const now = owned.fitted;
+  const powerLimit = maxHp(goal)!;
+  const power = (fitted: Fitted) => carClass(car, levels(fitted)).hp;
+  const currentHp = power(now);
+  const currentPoints = exact(now);
+  // A conversion that already exceeds the goal on its own cannot be kept.
+  // Both GL kits have a boost setting above 199 hp even on the stock engine.
+  if (goal === 1 && keep.includes('turbokit') && now.turbokit && power({ turbokit: now.turbokit }) > powerLimit) return null;
   // Per place: what else can be there, and at most how many points it takes off. Tried on the car as it is and on one
   // otherwise original: an engine part may do nothing while there is power to spare, but a lot once others are off.
   const slots = Object.keys(now).filter((slot) => !keep.includes(slot)).flatMap((slot) => {
     const options = [null, ...parts.filter((u) => u.slot === slot && u.id !== now[slot] && ownsPart(career, car, u.id)).map((u) => u.id)].flatMap((id) => {
-      const worth = Math.max(exact(now) - exact(with_(now, slot, id)), exact(with_({}, slot, now[slot]!)) - exact(with_({}, slot, id)));
+      const candidate = with_(now, slot, id);
+      const worth = Math.max(currentHp > powerLimit ? currentHp - power(candidate) : 0, currentPoints - exact(candidate), exact(with_({}, slot, now[slot]!)) - exact(with_({}, slot, id)));
       return worth > 1e-9 ? [{ id, worth }] : [];
     });
     return options.length ? [{ slot, options, worth: Math.max(...options.map((o) => o.worth)) }] : [];

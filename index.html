@@ -403,8 +403,16 @@
       /* Results sit on the right: the car stops on the left of the finish. */
       #menu.side.hero .panel:has(.result, .placing) { align-items: flex-end; }
       #menu.side.hero .panel:has(.result, .placing) > .body { width: min(760px, calc(60 * var(--uvw))); }
+      /* A championship's final result and its numbers (career/menus.ts): both on the right, their tables side by side when there is room, so nothing scrolls. */
+      body.final-results #menu.side.hero .panel { align-items: flex-end; }
+      body.final-results #menu.side.hero .panel > .body { width: min(760px, calc(60 * var(--uvw))); }
+      @media (min-width: 1100px) {
+        body.final-results #menu .panel > .body { display: grid; grid-template-columns: 1fr auto; column-gap: 24px; }
+        body.final-results #menu .panel > .body > :not(.section) { grid-column: 1 / -1; }
+        body.final-results #menu .panel > .body .standings td { white-space: nowrap; }
+      }
       /* Their few choices fit, so the last one isn't faded. */
-      #menu.side.hero:has(.result, .placing) .items { mask-image: none; }
+      #menu.side.hero:has(.result, .placing) .items, body.final-results #menu.side.hero .items { mask-image: none; }
       /* The results in a championship's card scroll with the card: a pixel of overflow gave them a scrollbar of their own. */
       #menu.side.hero .section > .body { overflow: visible; }
       /* On a low screen the prize money and the results stand beside a championship's stages, so Start stays on the screen. */

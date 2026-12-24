@@ -124,6 +124,12 @@ MEASURED = {
                          (0.5665, -0.33), (0.5655, -0.36), (0.564, -0.39), (0.5625, -0.42), (0.562, -0.45),
                          (0.5585, -0.53), (0.558, -0.63), (0.5585, -0.68), (0.5575, -0.73), (0.558, -0.83),
                          (0.5575, -0.93), (0.5575, -1.03), (0.560, -1.06), (0.5625, -1.08), (0.5655, -1.094), (0.567, -1.104)]),
+    # Paired bonnet vents placed from img-front-2.jpg. The source has a plain bonnet.
+    'bonnet_vent': ('top', [(0.464, 1.060), (0.528, 1.060), (0.542, 1.065), (0.549, 1.080),
+                            (0.555, 1.170), (0.553, 1.258), (0.547, 1.310), (0.535, 1.350),
+                            (0.518, 1.380), (0.499, 1.397), (0.480, 1.402), (0.406, 1.402),
+                            (0.394, 1.398), (0.390, 1.387), (0.445, 1.079), (0.451, 1.066),
+                            (0.464, 1.060)], True),
     # The bonnet's rear edge, seen from above. PLACED along the front edge of the black field ahead of the windscreen,
     # which the source shows in its colours from x = 0.13 to 0.60 (it has no groove there: the bonnet runs on to the
     # glass), and run on from there to the car's middle and to the bonnet's side line.
@@ -483,7 +489,7 @@ def picture(name):
 # that to the lamps, in along the brink of its lip over the headlamp and on along the grille's frame.
 made = panel(bare, seams, 'body_bonnet', 'paint', 'top',
              ['bonnet_rear', 'bonnet_side', ('-bonnet_lamp', 0.002, 0.018), '-grille_top', [(0.0, 1.86), (0.0, 0.60)]], mirror=True,
-             limit=1400, picture=picture('bonnet'))
+             openings=[['bonnet_vent']], sunk=0.010, limit=1400, picture=picture('bonnet'))
 # A front door from the skirt to its shut line on the A-pillar and the roof, seen from the side: its skin and the
 # frame round its window, with the glass in the window's opening, in the same part.
 made += panel(bare, seams, 'body_door_front', 'paint', 'side', ['sill', 'door_front', 'door_top', '-door_mid'],
@@ -597,6 +603,189 @@ joined(made)
 for x, z in ((0.6975, 0.504), (0.7505, 0.491), (0.785, -1.4125), (0.650, -1.778)):
     met(made, (x, float(bare.mean_height('top', np.array([(x, z)]))[0]), z))
 
+# The bottom front corner of each front door, where the wing and skirt meet it.
+met(made, (0.805, -0.259, 0.5025))
+
+
+def spline(points, steps, closed=False):
+    """Uniform cubic B-spline, periodic around a section or clamped at both tips."""
+    p = np.asarray(points, float)
+    p = np.concatenate([p[-1:], p, p[:2]]) if closed else np.concatenate([p[:1], p[:1], p, p[-1:], p[-1:]])
+    t = np.linspace(0, len(p) - 3, steps, endpoint=not closed)
+    i = np.minimum(t.astype(int), len(p) - 4)
+    t = (t - i).reshape((-1,) + (1,) * (p.ndim - 1))
+    return ((1-t)**3 * p[i] + (4-6*t*t+3*t**3) * p[i+1] +
+            (1+3*t+3*t*t-3*t**3) * p[i+2] + t**3 * p[i+3]) / 6
+
+
+def fit_edges(name, shape):
+    """Adjust both rims of a joined panel before resting trim on it. Work in car millimetres."""
+    from cast import CHUNKS
+    mesh = bpy.data.objects[name].data
+    co = np.array([v.co[:] for v in mesh.vertices])
+    tri = np.array([f.vertices[:] for f in mesh.polygons])
+    lip = np.array([a.value for a in mesh.attributes['lip'].data])
+    rim = np.intersect1d(tri[lip], tri[~lip])
+    low = np.setdiff1d(tri[lip], tri[~lip])
+    for indices, folded in [(rim, False), (low, True)]:
+        points = co[indices][:, [0, 2, 1]] * [1000, 1000, -1000]
+        side = np.sign(points[:, 0])
+        points[:, 0] = abs(points[:, 0])
+        shape(points, folded)
+        points[:, 0] *= side
+        co[indices] = points[:, [0, 2, 1]] * [0.001, -0.001, 0.001]
+    mesh.vertices.foreach_set('co', co.ravel())
+    mesh.update()
+    offset = 0
+    for chunk in CHUNKS[name]:
+        chunk[0][:] = co[offset:offset + len(chunk[0])]
+        offset += len(chunk[0])
+
+
+def rear_join(part):
+    def fit(points, folded):
+        x, y, z = points.T
+        if folded:
+            # The vertical return below the tail lamp needs the same intermediate
+            # corner on both sides. The bottom pair is already joined.
+            if part == 'quarter':
+                at = (abs(x-652) < 1) & (abs(z+2401) < 1) & (abs(y+7.6) < 1)
+                points[at] = [660.68, 0.61, -2395.55]
+            # Match the hidden returns around the end of the lamp and the ledge below it.
+            for station, height, depth in [(339, -6.5, -2448), (429, -6.5, -2440), (508, -6.5, -2430),
+                                           (661, -7, -2396), (690, -7, -2388), (703, -7, -2381)]:
+                at = (abs(x-station) < 7) & (abs(z-depth) < 9) & (y < -4) & (y > -13)
+                points[at] = [station, height, depth]
+            return
+        if part == 'quarter':
+            corner = (abs(x-656.6) < 1) & (abs(z+2401) < 1) & (abs(y+6.2) < 1)
+            points[corner] = [661.8, 0, -2400.0]
+        edge = (z < -1775) & (y < -1) & (y > -14)
+        # One continuous shut line round the rear corners, dropping towards the arches.
+        centre = np.interp(z[edge], [-2410, -2295, -2080, -1960, -1900, -1840, -1780],
+                           [-6.4, -8.7, -6.3, -4.5, -4.4, -6.2, -9.8])
+        y[edge] = centre + (-1.23 if part == 'bumper' else 1.23)
+        if part == 'tail':
+            z[edge] -= np.interp(x[edge], [0, 240, 340, 430, 510, 660], [0, 0, 2.0, 2.0, 1.9, 1])
+        if part == 'quarter':
+            bend = edge & (x > 680) & (x < 720)
+            x[edge & (z > -1810)] += 0.65
+            x[bend] += 1.6
+            z[bend] -= 2.7
+        if part == 'bumper':
+            # Blend the step into the wider horizontal ledge under the lamps.
+            middle = edge & (x < 600)
+            z[middle] += np.interp(x[middle], [0, 240, 340, 510], [0.85, 1.05, 3.4, 7.0])
+            bend = edge & (x > 680) & (x < 758)
+            x[bend] -= 1.65
+            z[bend] += np.interp(x[bend], [690, 710, 730, 750], [3.4, 2.6, 0.4, 0])
+    return fit
+
+
+fit_edges('body_bumper_rear', rear_join('bumper'))
+fit_edges('body_tail', rear_join('tail'))
+for tag in ('_L', '_R'):
+    fit_edges('body_quarter' + tag, rear_join('quarter'))
+
+
+
+def front_rise(x):
+    return np.interp(x, [650, 690, 710, 735, 755, 765, 777, 790, 805, 820],
+                     [0, 0.3, 1.4, 2.3, 2.0, 1.5, 0, -1.6, -1.3, 0])
+
+
+def front_join(points, folded):
+    if folded:
+        return
+    x, y, z = points.T
+    edge = (z > 1400) & (y > -65) & (y < -59)
+    # Carry the bumper ledge out to the arch. The reveal stays level as
+    # the face turns through the corner under the indicator.
+    y[edge] = np.interp(x[edge], [0, 465, 660, 820], [-59.5, -60.5, -60.6, -61.1])
+    face = edge & (x < 680)
+    z[face] = np.interp(x[face], [0, 79, 168, 238, 297, 347, 465, 527, 562, 611, 661],
+                        [1821, 1819, 1816, 1811.8, 1804.6, 1795.2, 1768, 1758, 1748, 1731, 1709])
+    turn = edge & (x >= 680)
+    z[turn] -= np.interp(x[turn], [690, 710, 734, 756, 764, 777, 815], [3.8, 3.8, 4, 3.5, 2.4, 0.6, 0])
+    y[turn] += front_rise(x[turn])
+    x[turn] += np.interp(x[turn], [690, 710, 734, 756, 764, 777, 815], [0, 1.5, 1.2, -0.5, 0, -0.6, -0.6])
+
+
+def indicator_corner(points, folded):
+    if folded:
+        return
+    # Separate the two turns of the shut line that used to round to the same millimetre.
+    x, y, z = points.T
+    corner = (abs(x-665.29) < 0.25) & (abs(z-1692.94) < 0.25)
+    y[corner] -= 0.7
+    edge = (z > 1400) & (y > -60) & (y < -55)
+    y[edge] += 0.75 * front_rise(x[edge])
+
+
+fit_edges('body_bumper_front', front_join)
+for tag in ('_L', '_R'):
+    fit_edges('body_wing' + tag, indicator_corner)
+
+
+def roof_join(door):
+    def fit(points, folded):
+        x, y, z = points.T
+        # Both stampings follow the same arc above the rear side glass, then
+        # turn down together into the C-pillar. Keep the glass channel untouched.
+        top = (z < -540) & (z > -1095) & (x < 570) & (y > 720)
+        arc = spline([[563, 730, -545], [560, 735, -640], [558, 741, -805],
+                      [558, 741, -942], [562, 736, -1045], [566, 728, -1090]], 64)
+        if folded:
+            top &= z < -700
+        z[top & (z < -1080)] = -1090
+        for axis in (0, 1):
+            points[top, axis] = np.interp(-z[top], -arc[:, 2], arc[:, axis])
+        # Return to one common buried edge along the whole arc.
+        offset = (-3.0, -3.2) if folded else ((1.6, -1.15) if door else (-1.6, 1.15))
+        points[top, :2] += offset
+    return fit
+
+
+fit_edges('body_roof', roof_join(False))
+for tag in ('_L', '_R'):
+    fit_edges('body_door_rear' + tag, roof_join(True))
+
+
+def seat_side_glass(name, side):
+    """Raise the perimeter into the rebate without moving the painted door or its seams."""
+    from cast import CHUNKS
+    mesh = bpy.data.objects[name].data
+    offset = 0
+    for co, groups, _, _, _, _ in CHUNKS[name]:
+        if groups[0][1] == 'glass':
+            loop = cast_lamp.edge([tuple(f) for f in groups[0][0]])
+            uv = co[:, 1:]
+            a = uv[loop]
+            b = np.roll(a, -1, axis=0) - a
+            delta = uv[:, None] - a
+            t = np.clip((delta*b).sum(axis=2) / (b*b).sum(axis=1), 0, 1)
+            distance = np.linalg.norm(delta - t[:, :, None]*b, axis=2).min(axis=1)
+            # The centre already follows the source. Ease out to the rubber
+            # over the last 85 mm, with more lift at the upper corners.
+            reach, rise = spline([(0, 1), (20, 1), (48, 0.35), (70, 0), (85, 0)], 64).T
+            u = np.clip((co[:, 2]-0.29)/0.42, 0, 1)
+            lift = 0.006 + 0.004*u
+            if 'front' in name:
+                # The leading side of the B-pillar leans into the front pane.
+                lift -= 0.0025 * np.clip((co[:, 1]-0.36)/0.08, 0, 1)
+            co[:, 0] += side * lift * np.interp(distance*1000, reach, rise)
+            # Retain the continuous reflection on the broad face of the glass.
+            for i, point in enumerate(co):
+                mesh.vertices[offset+i].co = point
+        offset += len(co)
+    mesh.update()
+
+
+for side, tag in ((1, '_L'), (-1, '_R')):
+    for door in ('body_door_front', 'body_door_rear'):
+        seat_side_glass(door + tag, side)
+
+
 # What follows is not cast from the source: plain shapes laid on the panels where the source's own are too small
 # or uneven to follow (the grille's bars, handles, the seals round the side windows, the bonnet's vents), parts
 # that stand free and are measured as sections (the mirrors, the wing), the spot lamps, the wheel, and the car's
@@ -630,48 +819,258 @@ def cuboid(name, colour, xs, ys, zs, top=True):
     put(name, colour, *box(xs, (-zs[1], -zs[0]), ys, top=top))
 
 
-# The grille's bars: three across the car, laid on the grille's flat field as their left halves and mirrored.
-face = rested([bpy.data.objects['body_grille']])
-for y in (0.012, 0.025, 0.038):
-    points, faces, _ = laid(face, 'front', [(0.0, y), (0.205, y)], (-0.004, 0.004), 0.022, half=True)
-    put('body_grille', 'dark', points, faces)
-    put('body_grille', 'dark', points * [-1, 1, 1], [f[::-1] for f in faces])
+def bonnet_vents():
+    """Body-coloured louvres in the two tapered openings seen in the front photograph."""
+    name = 'body_bonnet'
+    outline = np.array(MEASURED['bonnet_vent'][1][:-1])
+    # Fit the local crown to the metal around the opening, not to the void.
+    hood = rested([bpy.data.objects[name]])
+    centre = outline.mean(axis=0)
+
+    def basis(uv):
+        u, v = (uv - centre).T
+        return np.column_stack([np.ones(len(u)), u, v, u*u, u*v, v*v])
+
+    samples = centre + (outline-centre)*1.16
+    heights = [hood.ray_cast((x, -z, 1), (0, 0, -1))[0].z for x, z in samples]
+    crown = np.linalg.lstsq(basis(samples), heights, rcond=None)[0]
+
+    def surface(uv, rise):
+        return np.column_stack([uv[:, 0], -uv[:, 1], basis(uv) @ crown + rise])
+
+    def pair(colour, points, faces):
+        put(name, colour, points, faces)
+        put(name, colour, points * [-1, 1, 1], [f[::-1] for f in faces])
+
+    # Mitred offsets keep the narrow painted border even through the corners.
+    edge = np.roll(outline, -1, axis=0) - outline
+    normal = np.column_stack([-edge[:, 1], edge[:, 0]]) / np.linalg.norm(edge, axis=1)[:, None]
+    bisector = normal + np.roll(normal, 1, axis=0)
+    inset = bisector / (normal*bisector).sum(axis=1, keepdims=True)
+    rings = [surface(outline + inset*offset, rise) for offset, rise in
+             [(-0.005, -0.005), (-0.002, 0.002), (0.002, 0.004), (0.008, 0.003), (0.008, -0.020)]]
+    n = len(outline)
+    for k, colour in enumerate(('black', 'paint', 'paint', 'dark')):
+        faces = []
+        for i in range(n):
+            j = (i+1) % n
+            faces.extend([(i, n+i, n+j), (i, n+j, j)])
+        pair(colour, np.vstack(rings[k:k+2]), faces)
+    pair('black', np.vstack([rings[-1], surface(centre[None], -0.020)]),
+         [(i, n, (i+1) % n) for i in range(n)])
+
+    # Each blade runs to both side walls, with a folded leading edge and
+    # a gap down to the black recess. The outer ends shorten towards the nose.
+    throat = outline + inset*0.006
+    def span(z):
+        xs = [a[0] + (z-a[1])*(b[0]-a[0])/(b[1]-a[1])
+              for a, b in zip(throat, np.roll(throat, -1, axis=0)) if (a[1] <= z) != (b[1] <= z)]
+        return np.linspace(min(xs), max(xs), 3)
+
+    for z in np.linspace(1.085, 1.379, 15):
+        blade = []
+        for dz, rise in [(-0.008, -0.004), (0.004, 0.002), (0.008, 0.002), (0.008, -0.003)]:
+            blade.extend(surface(np.column_stack([span(z+dz), np.full(3, z+dz)]), rise))
+        faces = []
+        for i in (0, 1, 3, 4, 6, 7):
+            faces.extend([(i, i+3, i+4), (i, i+4, i+1)])
+        pair('paint', np.array(blade), faces)
+
+
+bonnet_vents()
+
+
+def tail_optics():
+    # Keep the five original light fields. The seal, dividers and vertical
+    # prisms follow the cast lens around the corner in its unrolled view.
+    glass = rested([bpy.data.objects['taillight_L']])
+
+    def strip(colour, path, width, height, loop=False):
+        points, faces, sharp = laid(glass, TAIL_VIEW, np.asarray(path) / 1000,
+                                    (-width / 2000, width / 2000), height / 1000,
+                                    closed=loop, follow=0.0007, sink=0.009 if height < 0 else 0.002)
+        put('taillight_L', colour, points, faces, sharp)
+        put('taillight_R', colour, points * [-1, 1, 1], [f[::-1] for f in faces], sharp)
+
+    seal = [(312, 65), (312, 188), (660, 188), (721, 188), (750, 186),
+            (767, 179), (779, 163), (784, 99), (782, 78), (776, 69), (660, 63)]
+    strip('black', seal, 10, 4, True)
+    # Back the reveal below the boot lid, including the shallow notch in the lip.
+    strip('black', [(310, 190), (655, 190), (721, 190)], 32, -2)
+    for x in (480, 555, 610, 710):
+        strip('smoked', [(x, 69), (x, 184)], 5, 2.5)
+    # Keep the measured cover. Each coloured field has a separate silvered
+    # recess behind it, following the lens round the corner in its own frame.
+    from cast import CHUNKS
+    lift, flat, _ = frame(TAIL_VIEW, 1)
+    for name in ('taillight_L', 'taillight_R'):
+        for co, groups, _, _, _, _ in CHUNKS[name]:
+            faces, colour, lip = groups[0]
+            groups[0] = (faces, 'lens', lip)
+            if name.endswith('_R'):
+                continue
+            edge = co[cast_lamp.edge([tuple(f) for f in faces])]
+            uv, heights = flat(edge)
+            centre = (uv.min(axis=0) + uv.max(axis=0)) / 2
+            # Order the rim clockwise as seen in the unrolled view.
+            if np.sum(uv[:, 0]*np.roll(uv[:, 1], -1)-uv[:, 1]*np.roll(uv[:, 0], -1)) > 0:
+                uv, heights = uv[::-1], heights[::-1]
+            n = len(uv)
+            rings = [lift(centre + scale*(uv-centre), heights - depth)
+                     for scale, depth in [(1, 0.001), (0.96, 0.004), (0.88, 0.009), (0.48, 0.026), (0.24, 0.031)]]
+            points = np.vstack([*rings, lift(centre[None], np.array([heights.mean()-0.026]))])
+            shades = {}
+            rim = 'reflector' if colour in ('tail', 'fog') else 'black'
+            for j, tint in enumerate(['black', rim, colour, colour]):
+                for i in range(n):
+                    a, b = j*n+i, j*n+(i+1)%n
+                    shades.setdefault(tint, []).extend([(a, b, b+n), (a, b+n, a+n)])
+            shades[colour].extend((4*n+i, 4*n+(i+1)%n, 5*n) for i in range(n))
+            put(name, None, points, shades)
+            put('taillight_R', None, points*[-1, 1, 1], {c: [f[::-1] for f in fs] for c, fs in shades.items()})
+
+
+tail_optics()
+
+
+def grille_insert():
+    # A rolled edge, then a black return back to the grille's recessed field.
+    # Work in mm. Fit the top and bottom to the rake and crown of the nose.
+    corner = spline([(185, 32), (199, 32), (214, 30), (220, 20), (220, 9)], 7)
+    half = np.vstack([[0, 32], [100, 32], corner, corner[::-1] * [1, -1], [100, -32], [0, -32]])
+    loop = np.vstack([half, half[-2:0:-1] * [-1, 1]])
+    n = len(loop)
+    rings = []
+    for dx, dy, depth in [(4, 3, -4), (1, 1, 3), (-2, -2, 3), (-5, -5, -4), (-6, -6, -48)]:
+        x, y = (loop * [1 + dx/220, 1 + dy/32]).T
+        z = 1804 - 0.21*y - 0.00017*x*x + depth
+        rings.append(blender(np.column_stack([x, y + 25, z]) / 1000))
+    points = np.vstack(rings)
+    for k, colour in enumerate(('dark', 'chrome', 'dark', 'black')):
+        # Clockwise in front view. The inner walls face the air passage.
+        faces = []
+        for i in range(n):
+            a, b = i, (i+1) % n
+            faces.extend([(a, a+n, b), (b, a+n, b+n)])
+        put('body_grille', colour, points[k*n:(k+2)*n], faces)
+
+    # Recessed slats run into both side walls. Keep the gaps open above and below.
+    face = rested([bpy.data.objects['body_grille']])
+    for y in (0.012, 0.025, 0.038):
+        points, faces, sharp = laid(face, 'front', [(-0.216, y), (0.216, y)], (-0.004, 0.004), 0.022)
+        put('body_grille', 'dark', points, faces, sharp)
+
+
+grille_insert()
+
 side_view, top = (frame(view, 1)[1] for view in ('side', 'top'))
-# The black strip along the flank, one piece on each panel it crosses, as high as the source's and 4 mm proud.
+
+def circle(radius, count=24):
+    angles = np.arange(count) * (2*np.pi/count)
+    return radius*np.column_stack((np.cos(angles), np.sin(angles)))
+
+
+# Fuel flap on the right only. The painted centre follows the quarter itself.
+fuel = circle(0.083, 32) + (-1.88, 0.114)
+put('body_fuel_cap', 'dark', *laid(tree, 'side', fuel, (-0.003, 0.003), 0.0015, -1, closed=True))
+
+
+def fitting(name, view, side, centre, half, sections, power=2, sides=16):
+    """Orient a small turned or rounded fitting to the sheet beneath it."""
+    lift, _, facing = frame(view, side)
+    uv = np.array([centre])
+    hit, normal, _, _ = tree.ray_cast(Vector(lift(uv, 3)[0]), Vector(-facing(uv)[0]))
+    assert hit is not None and np.dot(normal, facing(uv)[0]) > 0.6
+    if view == "rear" and centre[0] == 0:
+        normal.x = 0  # centred fitting on the shared symmetry edge
+    put(name, None, *cast_lamp.unit(hit, normal, (0, 0, 1), half, sections, power=power, sides=sides))
+
+
+for side, tag in ((1, '_L'), (-1, '_R')):
+    fitting('body_wing' + tag, 'side', side, (0.636, -0.035), (0.031, 0.016),
+            [(1, -0.003, 'black'), (1, 0.004, 'black'), (0.83, 0.005, 'amber'),
+             (0.76, 0.010, 'amber'), (0, 0.012, 'amber')], power=4, sides=12)
+
+# The black strip along the flank, one piece on each panel it crosses, with a rounded 6 mm crown.
 STRIP_Z, STRIP_Y = [-1.17, -1.05, -0.45, 0.0, 0.15, 0.60, 0.77], [-0.060, -0.062, -0.073, -0.082, -0.085, -0.096, -0.0985]
 for side, tag in ((1, '_L'), (-1, '_R')):
-    # A door handle on each door, one black bar where the source has it.
-    for name, front, rear, y in (('body_door_front', -0.262, -0.392, 0.220), ('body_door_rear', -1.140, -1.268, 0.246)):
-        put(name + tag, 'black', *laid(tree, 'side', [(front, y), (rear, y)], (-0.013, 0.013), 0.012, side))
+    # Recessed finger cup inside the gasket, with a separate overhanging grip.
+    for name, z, y in (('body_door_front', -0.327, 0.220), ('body_door_rear', -1.204, 0.246)):
+        fitting(name + tag, 'side', side, (z, y), (0.079, 0.028),
+                [(1, -0.005, 'black'), (1, 0.005, 'black'), (0.88, 0.008, 'dark'),
+                 (0.72, 0.004, 'black'), (0, 0.003, 'black')], power=5)
+        fitting(name + tag, 'side', side, (z, y + 0.009), (0.066, 0.011),
+                [(0.8, 0.002, 'black'), (1, 0.015, 'dark'), (0.91, 0.019, 'black'),
+                 (0, 0.020, 'black')], power=5)
+    fitting('body_door_front' + tag, 'side', side, (-0.397, 0.144), (0.016, 0.016),
+            [(1, -0.002, 'black'), (1, 0.006, 'black'), (0.61, 0.007, 'chrome'),
+             (0, 0.006, 'chrome')], sides=12)
     for name, front, rear in (('body_wing', 0.772, 0.550), ('body_door_front', 0.541, -0.488), ('body_door_rear', -0.496, -1.166)):
-        z = np.linspace(front, rear, 6)
-        put(name + tag, 'black', *laid(tree, 'side', np.column_stack([z, np.interp(z, STRIP_Z, STRIP_Y)]), (-0.022, 0.022),
-                                       0.004, side))
+        # A crowned vinyl section, tapering into short rounded ends at the panel gaps.
+        sections = []
+        distance = front - rear
+        stations = np.r_[0, 0.003, np.linspace(0.010, distance-0.010, max(5, int(distance/0.055))),
+                         distance-0.003, distance]
+        profile = np.array([(-0.020, -0.003), (-0.018, 0.003), (-0.014, 0.006),
+                            (0.012, 0.006), (0.017, 0.004), (0.020, -0.003)])
+        path = spline(np.column_stack([STRIP_Z, STRIP_Y]), 128)
+        for t in stations:
+            z = front - t
+            end = min(t, distance-t)
+            scale = np.interp(end, [0, 0.003, 0.010], [0.76, 0.95, 1])
+            y = np.interp(z, *path.T)
+            section = []
+            for dy, depth in profile:
+                h = y + dy*scale
+                hit = tree.ray_cast(Vector((side*2, -z, h)), Vector((-side, 0, 0)))[0]
+                section.append([hit.x + side*depth*scale, -z, h])
+            sections.append(section)
+        points, bands, ends = skinned(sections)
+        put(name + tag, 'black', points, [f for band in bands[:-1] for f in band] + ends)
     # The black band round each side window: laid on the glass along the paint's edge, against the frame beside it
     # and level with it (laid()'s `level`), and the black post in the rear window, ahead of the field behind the glass.
     for name, line in (('body_door_front', 'door_glass'), ('body_door_rear', 'rear_glass')):
-        put(name + tag, 'black', *laid(tree, 'side', side_view(seams[line])[0], (-0.018, 0.004), 0.0, side, closed=True,
-                                       sink=0.003, follow=0.002, level=0.010))
+        put(name + tag, 'black', *laid(tree, 'side', side_view(seams[line])[0], (-0.014, 0.005), 0.001, side, closed=True,
+                                       sink=0.003, follow=0.0015, level=0.010))
     put('body_door_rear' + tag, 'black', *laid(tree, 'side', [(-1.186, 0.335), (-1.193, 0.545)], (-0.0145, 0.0145), 0.003, side))
 # The black strips on the bumpers: one along the top of each, where the source has a raised one just outside the
 # groove under the front and rear faces, and a thin one along the rear bumper's face, in the source's groove there.
 for name, view, line, across, proud in (
-        ('body_bumper_front', NOSE_VIEW, [(0.0, -0.0672), (0.42, -0.0672), (0.56, -0.0695), (0.70, -0.0705), (0.826, -0.0705)], 0.0085, 0.004),
+        ('body_bumper_front', NOSE_VIEW, [(0.0, -0.0672), (0.42, -0.0672), (0.56, -0.0695), (0.70, -0.069), (0.826, -0.0685)], 0.0085, 0.004),
         ('body_bumper_rear', TAIL_VIEW, [(0.0, -0.0205), (0.90, -0.0205), (1.29, -0.0225)], 0.0065, 0.004),
         ('body_bumper_rear', REAR_BUMPER_VIEW, [(0.0, -0.1035), (0.62, -0.1045), (1.0, -0.107), (1.295, -0.110)], 0.0045, 0.002)):
     # On the bumper alone: a foot beside its edge would otherwise go in through the groove, to the car's other end.
     own = bpy.data.objects[name].data
     own = BVHTree.FromPolygons([v.co for v in own.vertices], [p.vertices for p in own.polygons])
-    points, faces, ends = laid(own, view, line, (-across, across), proud, half=True)
+    # The front strip sits on a steep shoulder. Sample it more closely so the
+    # short runs under the indicators keep the same exposed width.
+    points, faces, ends = laid(own, view, line, (-across, across), proud, half=True,
+                               follow=0.00035 if name == 'body_bumper_front' else 0.001)
     put(name, 'black', points, faces, ends)
     put(name, 'black', points * [-1, 1, 1], [f[::-1] for f in faces], ends)
-# The boot lid's lock, a small black one.
-put('body_bootlid', 'black', *laid(tree, 'rear', [(0.0, 0.232), (0.0, 0.276)], (-0.016, 0.016), 0.008))
+
+# Narrow painted roll and two small pads on the sloping rear bumper shelf.
+bumper = rested([bpy.data.objects['body_bumper_rear']])
+for side in (1, -1):
+    shoulder = spline([(0, -0.035), (0.32, -0.035), (0.60, -0.036), (0.735, -0.037)], 16)
+    points, faces, ends = laid(bumper, TAIL_VIEW, shoulder, (-0.006, 0.006), 0.004,
+                                half=True, follow=0.0005)
+    put('body_bumper_rear', 'paint', points * [side, 1, 1],
+        faces if side > 0 else [f[::-1] for f in faces], ends)
+    fitting('body_bumper_rear', 'rear', 1, (side*0.154, -0.045), (0.033, 0.012),
+            [(1, -0.005, 'black'), (1, 0.003, 'black'), (0.88, 0.005, 'dark'),
+             (0, 0.005, 'dark')], power=5, sides=12)
+
+# Rubber boot and silver barrel below the deck fold.
+fitting('body_bootlid', 'rear', 1, (0, 0.254), (0.020, 0.026),
+        [(1, -0.003, 'black'), (1, 0.010, 'black'), (0.76, 0.016, 'black'),
+         ((0.55, 0.43), 0.016, 'chrome'), ((0.52, 0.40), 0.019, 'chrome'),
+         ((0.085, 0.24), 0.020, 'black'), (0, 0.017, 'black')])
 
 # The door mirrors, loose parts as in the game, measured on the source as sections along the mirror, from the
 # door outwards (as the Ljung's and the Kvarn's). A section is the housing's front face seen from the front, its
-# flat top and bottom, and behind it the frame with the glass sunk in it, seen from behind. The foot it stands on
-# is a short rod from the door's frame into the housing. Painted, as the source's.
+# flat top and bottom, and behind it the frame with the glass sunk in it, seen from behind. The painted foot tapers
+# from the triangular door trim into the housing.
 FRAME, LEDGE = 0.012, 0.003
 
 
@@ -701,60 +1100,170 @@ def mirror_section(x, glazed):
 stations = [(0.800, False), (0.812, False), (0.815, True), (0.85, True), (0.90, True), (0.94, True),
             (0.943, False), (0.960, False), (0.970, False)]
 rings = np.array([mirror_section(x, glazed) for x, glazed in stations])
-GLASS = 10  # the place in a section where the glass starts
+# Fair the nose across stations, then turn the section onto its flat shoulders.
+# Keep the measured ledges either side of the glass, including its 3 mm reveal.
+guide = spline(rings[:, :7], 128)
+shells = []
+for ring in rings:
+    nose = np.array([[ring[0, 0], *[np.interp(ring[0, 0], guide[:, 0, 0], guide[:, j, k])
+                                    for k in (1, 2)]] for j in range(7)])
+    # Compensate for the shrinkage of the approximating spline on the convex face.
+    nose[1:-1, 2] += [0.0025, 0.002, 0.0015, 0.002, 0.0025]
+    nose[[0, -1], 1] = ring[[0, 6], 1]
+    lower = 0.15 * ring[-1] + 0.85 * nose[0]
+    upper = 0.18 * ring[7] + 0.82 * nose[-1]
+    arc = spline(np.vstack([lower, nose, upper]), 29)
+    shells.append(np.vstack([arc[[0, *range(4, 25, 2), 28]], ring[7:]]))
+
+# Roll the outside face onto a smaller cap. Start each ring on the nose so
+# the end triangles run across the straight ledges instead of along them.
+tip = shells[-1].copy()
+tip[:, 0] += 0.005
+tip[:, 1:] = [0.345, 0.265] + (tip[:, 1:] - [0.345, 0.265]) * [0.80, 0.65]
+shells.append(tip)
+stations.append((tip[0, 0], False))
+shells = np.roll(shells, -6, axis=1)
+GLASS = 10
 for side, tag in ((1, '_L'), (-1, '_R')):
-    points, bands, ends = skinned(blender((rings * [side, 1, 1]).reshape(-1, 3)).reshape(len(stations), -1, 3))
-    span = len(bands[GLASS]) // (len(stations) - 1)  # triangles a band has between two sections
-    glazed = [f for k in range(len(stations) - 1) if stations[k][1] and stations[k + 1][1]
-              for f in bands[GLASS][k * span:(k + 1) * span]]
-    inner = [f for f in ends if all(abs(abs(points[i][0]) - stations[0][0]) < 1e-6 for i in f)]  # towards the door
-    shell = [f for j, band in enumerate(bands) for f in band if j != GLASS or f not in glazed]
-    shell += [f for f in ends if f not in inner]
-    put('mirror' + tag, None, points, {'paint': shell, 'glass': glazed, ('paint', False): inner}, measured=True)
-    put('mirror' + tag, 'paint', *rod(blender((side * 0.735, 0.325, 0.355))[0], blender((side * 0.812, 0.340, 0.345))[0],
-                                      0.028, 8))
+    points, bands, ends = skinned(blender((shells * [side, 1, 1]).reshape(-1, 3)).reshape(len(stations), -1, 3))
+    colours = {'paint': [], 'glass': [], 'black': [], ('paint', False): []}
+    for j, band in enumerate(bands):
+        for i, face in enumerate(band):
+            k = i // 2
+            left, right = stations[k][1], stations[k+1][1]
+            colour = 'paint'
+            if abs(j - GLASS) <= 1 and (left or right):
+                colour = 'glass' if j == GLASS and left and right else 'black'
+            colours[colour].append(face)
+    for f in ends:
+        inside = all(i < len(shells[0]) for i in f)
+        colours[('paint', False) if inside else 'paint'].append(f)
+    put('mirror' + tag, None, points, colours, measured=True)
 
-# The wing on the boot lid, the loose part `wing`: a blade that stands free over the lid's rear edge on three
-# feet, with its ends turned down onto the rear wings. Its sections along the car, at stations across it,
-# are taken from the source's own points (those taken out of `bare`, without what stands under the blade): at each
-# station the point furthest out in each of sixteen sectors round their middle. Painted.
-_wing_at = np.column_stack([_x, _y, _z])[_blade | (_wing & (_x > 0.56))]  # the blade, and all of its ends
-
-
-def wing_section(x):
-    near = _wing_at[np.abs(_wing_at[:, 0] - max(x, 0.03)) < 0.01][:, 1:]  # (y, z); the middle foot is at x = 0
-    assert len(near) > 20, f'the wing has no points at x = {x}'
-    middle = (near.min(axis=0) + near.max(axis=0)) / 2
-    off = (near - middle) / (near.max(axis=0) - near.min(axis=0))  # evened out, to turn round it
-    way, far = np.arctan2(off[:, 0], off[:, 1]), np.linalg.norm(off, axis=1)
-    ring = []
-    for a in 2 * np.pi * np.arange(16) / 16 - np.pi:
-        turn = np.abs((way - a + np.pi) % (2 * np.pi) - np.pi)
-        ring.append(near[np.argmax(far - 4 * np.maximum(turn - np.pi / 16, 0))])  # the furthest out that way
-    for k in range(16):  # a point taken twice is put between its neighbours
-        if np.allclose(ring[k], ring[k - 1]):
-            ring[k] = (ring[k - 1] + ring[(k + 1) % 16]) / 2
-    if x >= 0.60:  # its end stands on the deck: what is low in it goes down into that, 6 mm under it
-        deck = np.interp(x, [0.55, 0.65, 0.69, 0.74], [0.372, 0.366, 0.350, 0.330]) - 0.006
-        ring = [(deck + 0.2 * (y - middle[0]), z) if y < middle[0] else (y, z) for y, z in ring]
-    return [(x, y, z) for y, z in ring]
+    # Round off the corners of the plinth but retain a broad seat against the door.
+    section = spline([(-1, -1), (1, -1), (1, 1), (-1, 1)], 12, closed=True)
+    foot = []
+    for x, y, z, h, width in spline([(728, 328, 354, 38, 38), (756, 327, 355, 33, 35),
+                                     (785, 332, 350, 24, 31), (813, 341, 344, 32, 35)], 5):
+        foot.append(blender(np.column_stack([np.full(len(section), side*x), y + h*section[:, 0],
+                                             z + width*section[:, 1]]) / 1000))
+    points, bands, ends = skinned(foot)
+    put('mirror' + tag, 'paint', points, [f for band in bands for f in band] + ends)
 
 
-across = [0.0, 0.10, 0.20, 0.30, 0.40, 0.48, 0.55, 0.60, 0.64, 0.67, 0.685]
-rings = np.array([wing_section(x) for x in across])
-tip = rings[-1].mean(axis=0) + (0, -0.008, 0)  # and a smaller one that rounds its end off
-rings = np.concatenate([rings, (tip + (rings[-1] - tip) * 0.6 + (0.013, 0, 0))[None]])
-rings = np.concatenate([(rings * [-1, 1, 1])[:0:-1], rings])  # from the right end to the left
-points, bands, ends = skinned(blender(rings.reshape(-1, 3)).reshape(len(rings), -1, 3))
+def fair_bands(name, region, along, across, spread, depth):
+    """Fair long painted bands in their own view. Hold all cut edges and rolled lips fixed."""
+    from cast import CHUNKS
+    co, groups, sharp, _, _, shade = CHUNKS[name][0]
+    skin = np.unique(groups[0][0])
+    fixed = set(np.ravel(sharp))
+    x, y = co @ along, co @ across
+    original, normals = co.copy(), shade.copy()
+    for i in skin[region(co[skin])]:
+        u, v = (x[skin] - x[i]) / spread, (y[skin] - y[i]) / depth
+        weight = np.exp(-0.5 * (u*u + v*v))
+        near = weight > 0.02
+        # A local quadratic follows the crown without copying short bumps across the reflection.
+        a, b = u[near], v[near]
+        basis = np.column_stack([np.ones_like(a), a, b, a*a, a*b, b*b])
+        w = weight[near, None]
+        if len(a) < 8:
+            continue
+        def centre(data):
+            return np.linalg.lstsq(w * basis, w * data[skin[near]], rcond=1e-4)[0][0]
+        n = centre(normals)
+        if n @ normals[i] > 0.8:
+            shade[i] = n / np.linalg.norm(n)
+            if i not in fixed:
+                move = (centre(original) - original[i]) @ shade[i]
+                co[i] += np.clip(move, -0.0015, 0.0015) * shade[i]
+
+
+# Look along the rear fold in the lid's tilted view, keeping the lock and the seal clear.
+fair_bands('body_bootlid', lambda p: (p[:, 1] > 2.12) & (np.abs(p[:, 0]) < 0.62),
+           [1, 0, 0], [0, -1, 1], 0.21, 0.070)
+
+
+def lid_normals():
+    """Continue the rear face's crown across the lock and roll it up onto the deck."""
+    from cast import CHUNKS
+    co, groups, _, _, _, shade = CHUNKS['body_bootlid'][0]
+    skin = np.unique(groups[0][0])
+    x, back, up = co[skin].T
+    # The fold sits lower near the quarters. Keep the deck and side seams' own tangents.
+    h = up + 0.058 * x*x
+    blend = np.clip((back - 2.34) / 0.06, 0, 1) * np.clip((0.64 - abs(x)) / 0.09, 0, 1)
+    # A nearly straight lower face, turning continuously over the shoulder.
+    curve = spline([(0.16, -0.07), (0.24, 0.10), (0.30, 0.23), (0.335, 0.31),
+                    (0.36, 0.50), (0.382, 1.07), (0.396, 1.53)], 80)
+    angle = np.interp(h, *curve.T)
+    target = np.column_stack([x * (0.32 + 0.21*x*x), np.cos(angle), np.sin(angle)])
+    n = shade[skin] + blend[:, None] * (target - shade[skin])
+    shade[skin] = n / np.linalg.norm(n, axis=1, keepdims=True)
+
+
+lid_normals()
+
+
+# Spoiler stations measured across the lid: half span, leading and trailing depth,
+# underside and crest, in mm. The turned-down ends blend into the deck.
+stations = np.array([
+    [0, 2323, 2521, 396, 484], [200, 2317, 2516, 393, 482],
+    [400, 2299, 2501, 386, 474], [510, 2281, 2488, 382, 467],
+    [561, 2271, 2476, 376, 459], [595, 2257, 2459, 371, 451],
+    [636, 2190, 2431, 361, 437], [673, 2127, 2350, 350, 404],
+    [689, 2130, 2284, 341, 385], [698, 2158, 2225, 344, 367],
+]) / 1000
+# Keep the span tangent horizontal on the centre plane.
+stations = np.vstack([stations[:0:-1] * [-1, 1, 1, 1, 1], stations])
+# The undercut climbs towards the trailing edge. Outboard the crest rolls
+# forward to meet the quarter panel instead of carrying the lip to the tip.
+centre_profile = [(0, 0.06), (0.25, -0.02), (0.46, 0.04), (0.67, 0.21), (0.91, 0.58),
+                  (1.01, 0.72), (1.0, 1.05), (0.85, 0.98), (0.48, 0.71), (0.09, 0.40), (-0.04, 0.25)]
+tip_profile = [(0, 0.10), (0.25, 0), (0.46, 0.01), (0.67, 0.08), (0.91, 0.24),
+               (1.03, 0.40), (0.98, 0.63), (0.76, 0.91), (0.43, 1.08), (0.10, 0.76), (-0.04, 0.47)]
+rings = []
+for x, front, rear, bottom, crest in spline(stations, 25):
+    blend = np.clip((abs(x)-0.545)/0.145, 0, 1)
+    blend = blend**2 * (3 - 2*blend)
+    profile = spline((1-blend)*np.array(centre_profile) + blend*np.array(tip_profile), 16, closed=True)
+    z, y = profile.T
+    rings.append(np.column_stack([np.full(len(z), x), front + z * (rear-front), bottom + y * (crest-bottom)]))
+points, bands, _ = skinned(rings)
+# Crown each tip slightly. A flat fan from a rim vertex collapses at millimetre precision.
+ends = []
+for sign, start in [(-1, 0), (1, len(points) - len(profile))]:
+    tip_ring = np.arange(start, start + len(profile))
+    centre = points[tip_ring].mean(axis=0) + (sign * 0.003, 0, 0)
+    points = np.vstack([points, centre])
+    for a, b in zip(tip_ring, np.roll(tip_ring, -1)):
+        tri = (a, b, len(points) - 1)
+        ends.append(tri if np.cross(points[b] - points[a], centre - points[a])[0] * sign > 0 else tri[::-1])
 put('wing', 'paint', points, [f for band in bands for f in band] + ends, measured=True)
-for x in (-0.50, 0.0, 0.50):  # its feet
-    cuboid('wing', 'paint', (x - 0.022, x + 0.022), (0.36, 0.415), (-2.395, -2.32))
+for x in (-0.50, 0.0, 0.50):
+    section = spline([(-1, -1), (1, -1), (1, 1), (-1, 1)], 8, closed=True)
+    # Follow the crown of the lid, flaring into both mounting surfaces.
+    base = 0.385 if x == 0 else 0.367
+    foot = [np.column_stack([x + section[:, 0]*width, 2.37 + section[:, 1]*length, np.full(8, base+y)])
+            for y, width, length in spline([(0, 0.024, 0.044), (0.006, 0.022, 0.041),
+                                            (0.015, 0.019, 0.037), (0.025, 0.023, 0.042)], 5)]
+    points, bands, ends = skinned(foot)
+    put('wing', 'paint', points, [f for band in bands for f in band] + ends)
 
 # Under the wing's ends, where the rear wing's surface is carried on without the source, its edge runs up to 2 cm out from
 # the boot lid's: a black plane under the gap, or one sees in through it.
 for side in (1, -1):
     points = blender([(side * x, y, z) for x, y, z in ((0.628, 0.353, -2.335), (0.668, 0.353, -2.335), (0.668, 0.356, -2.10), (0.628, 0.356, -2.10))])
     put('body_quarter' + ('_L' if side > 0 else '_R'), 'black', points, solid(points, [(0, 1, 2, 3)], points.mean(axis=0) - (0, 0, 1)))
+
+# Rain channels turn with the roof edge, then meet the line at the C-pillar foot.
+channel = spline([(0.562, -0.105), (0.547, -0.18), (0.530, -0.47), (0.528, -0.85),
+                  (0.531, -1.08), (0.544, -1.21), (0.567, -1.35), (0.612, -1.48),
+                  (0.672, -1.60), (0.714, -1.699)], 56)
+# Let the existing shut line close the foot, without a second applied stripe.
+points, faces, ends = laid(tree, 'top', channel, (-0.005, 0.005), 0.0025, follow=0.00055)
+put('body_roof', 'dark', points, faces, ends)
+put('body_roof', 'dark', points*[-1, 1, 1], [f[::-1] for f in faces], ends)
 
 # The black mouldings round the windscreen and the rear screen: a band on the glass along its edge, 18 mm wide,
 # against the sheet metal and level with it, its foot running on 7 mm under the panel (as on the Sora). Laid along the
@@ -782,12 +1291,22 @@ points, faces, ends = laid(tree, 'top', np.vstack([(0.0, line[0, 1]), line, (0.0
                            half=True, sink=0.003, follow=0.002, level=0.006)
 put('body_backlight', 'black', points, faces, ends)
 put('body_backlight', 'black', points * [-1, 1, 1], [f[::-1] for f in faces], ends)
-# The wipers, seen from above: plain bars PLACED where the source has its two (lumps that cannot be told apart, one
-# pivoting at the car's middle and one at its left, both lying to the right along the windscreen's foot). Each is
-# a blade 40 cm long and a thinner, higher arm from its pivot to the blade's middle.
-for pivot, blade in (((0.60, 0.560), ((0.56, 0.507), (0.16, 0.545))), ((0.042, 0.625), ((0.02, 0.572), (-0.36, 0.542)))):
-    put('wipers', 'black', *laid(tree, 'top', blade, (-0.014, 0.014), 0.022))
-    put('wipers', 'black', *laid(tree, 'top', [pivot, np.mean(blade, axis=0)], (-0.007, 0.007), 0.03))
+# A narrow blade seated on the glass, a raised arm and the spindle on the cowl.
+def screen_point(uv, rise):
+    hit = tree.ray_cast(Vector((uv[0], -uv[1], 3)), Vector((0, 0, -1)))[0]
+    return np.array(hit) + (0, 0, rise)
+
+
+for pivot, tip, end in (((0.60, 0.560), (0.56, 0.507), (0.16, 0.545)),
+                        ((0.042, 0.625), (0.02, 0.572), (-0.36, 0.542))):
+    joint = np.mean([tip, end], axis=0)
+    blade = spline([tip, joint + (0, 0.003), end], 12)
+    put('wipers', 'black', *laid(tree, 'top', blade, (-0.006, 0.006), 0.013, follow=0.0005))
+    for uv, radius, height in ((pivot, 0.011, 0.024), (joint, 0.009, 0.026)):
+        put('wipers', 'black', *rod(screen_point(uv, -0.002), screen_point(uv, height), radius, 10))
+    elbow = np.asarray(pivot) + (-0.052, 0.001)
+    for a, b, r in ((pivot, elbow, 0.007), (elbow, joint, 0.005)):
+        put('wipers', 'black', *rod(screen_point(a, 0.020), screen_point(b, 0.020), r, 8))
 
 # The number plates, loose parts as in the game: blank, on the front bumper's face and in the recess between the
 # tail lamps.
@@ -880,8 +1399,10 @@ for colour, radius, sides, start, end in RODS:
 # comes out in the notch under the rear bumper on the left as the source's does, with a black bore.
 EXHAUST = (0.592, -0.302)
 cuboid('exhaust', 'dark', (0.50, 0.68), (-0.330, -0.255), (-2.16, -1.96))
-for colour, radius, sides, start, end in (('chrome', 0.040, 12, -2.15, -2.425), ('black', 0.033, 12, -2.40, -2.427)):
-    put('exhaust', colour, *rod(blender((*EXHAUST, start))[0], blender((*EXHAUST, end))[0], radius, sides))
+put('exhaust', None, *cast_lamp.unit(blender((*EXHAUST, -2.467))[0], (0, 1, 0), (0, 0, 1),
+                                     (0.041, 0.041), [(1, -0.317, 'chrome'), (1, 0, 'chrome'),
+                                     (0.92, 0, 'dark'), (0.92, -0.094, 'black'),
+                                     (0, -0.094, 'black')], sides=24))
 
 
 def brim(name, along, view):
@@ -945,14 +1466,74 @@ def well(outline, view, panels, floor):
         put(panels[0], 'black', points[n:], [f[::-1] for f in flat_back])  # it faces out of the opening
 
 
-for name in ('intake_edge', 'slot_edge'):
-    well(MEASURED[name][1], FRONT_BUMPER_VIEW, ['body_bumper_front'], -0.12)
+def spoiler_slot():
+    """Continue the actual rolled edge all the way to a recessed back, including the centre."""
+    mesh = bpy.data.objects['body_bumper_front'].data
+    tri = np.array([f.vertices[:] for f in mesh.polygons])
+    lip = np.array([a.value for a in mesh.attributes['lip'].data])
+    ends = np.array([v.co[:] for v in mesh.vertices])[np.setdiff1d(tri[lip], tri[~lip])]
+    x, back, up = ends.T
+    line = ends[(x >= 0) & (back < -1.60) & (up > -0.356) & (up < -0.29)]
+    assert line[0, 0] == line[-1, 0] == 0
+    n = len(line)
+    rear = line.copy()
+    rear[:, 1] = -1.56
+    points = np.vstack([line, rear, [0, -1.56, -0.324]])
+    walls = [(i, i+1, n+i+1, n+i) for i in range(n-1)]
+    faces = solid(points, walls, (0, -1.59, -0.324))
+    faces += solid(points, [(n+i, n+i+1, 2*n) for i in range(n-1)], (0, -1.7, -0.324))
+    put('body_bumper_front', 'black', points, [f[::-1] for f in faces])
+    put('body_bumper_front', 'black', points * [-1, 1, 1], faces)
+
+
+def chin_profile():
+    """Sweep the lower lip between its two fixed rims, fading into the wheel returns."""
+    from cast import CHUNKS
+    co, groups, sharp, _, _, shade = CHUNKS['body_bumper_front'][0]
+    skin = np.unique(groups[0][0])
+    x, back, up = co[skin].T * 1000
+    a = abs(x)
+    w = np.clip((705 - a) / 140, 0, 1) * ((up < -348) & (back < -1600))
+    # Section through the centre in mm, then setback and horizontal tilt along the span.
+    h, depth = spline([(349, 1815), (363, 1812), (375, 1814), (391, 1825),
+                       (412, 1848), (433, 1867), (443, 1870)], 96).T
+    span, setback, tilt = spline([(0, 0, 0), (95, 2, 0.052), (210, 10, 0.09), (330, 23, 0.16),
+                                 (445, 46, 0.24), (560, 82, 0.32), (650, 114, 0.51),
+                                 (710, 155, 0.73)], 96).T
+    target = np.interp(-up, h, depth) - np.interp(a, span, setback)
+    free = ~np.isin(skin, np.ravel(sharp))
+    co[skin, 1] -= free * w * np.clip((target + back) * 0.4, -0.9, 0.9) / 1000
+    # Keep the highlight linear across the long triangles at mid-height.
+    t = np.clip((-up-349)/94, 0, 1)
+    pitch = -0.34 + 1.10*t - 0.035*(a/600)**2
+    yaw = np.sign(x) * np.interp(a, span, tilt)
+    n = np.column_stack([np.sin(yaw)*np.cos(pitch), -np.cos(yaw)*np.cos(pitch), np.sin(pitch)])
+    mixed = shade[skin] + w[:, None] * (n - shade[skin])
+    shade[skin] = mixed / np.maximum(np.linalg.norm(mixed, axis=1, keepdims=True), 1e-9)
+
+
+chin_profile()
+spoiler_slot()
+well(MEASURED['intake_edge'][1], FRONT_BUMPER_VIEW, ['body_bumper_front'], -0.12)
 well([(0.0, 0.1905), (0.306, 0.1925), (0.306, 0.054), (0.28, 0.0455), (0.26, 0.044), (0.0, 0.044)], TAIL_VIEW,
      ['body_tail', 'body_bootlid'], 0.068)
-# The posts that divide the slot along the spoiler, set back in it as the source's: their faces only, painted.
-for corners in (((0.312, 1.748), (0.50, 1.712)), ((-0.50, 1.712), (-0.312, 1.748))):
-    points = blender([(x, y, z) for y in (-0.356, -0.294) for x, z in (corners if y < -0.3 else corners[::-1])])
-    put('body_bumper_front', 'paint', points, solid(points, [(0, 1, 2, 3)], points.mean(axis=0) + (0, 0.5, 0)))
+# Two deep dividers and a narrow centre web. The leading edges sweep
+# back with the lower lip. Keep the end ducts open in the oblique view.
+for inner, outer, depth in ((0.314, 0.493, 1.821), (0, 0.019, 1.845)):
+    for side in (-1, 1):
+        rings = []
+        for y, dz, flare in spline([(-0.355, -0.062, 0.006), (-0.344, -0.056, 0.002),
+                                    (-0.326, -0.033, 0), (-0.304, -0.009, 0.002),
+                                    (-0.296, 0, 0.005)], 6):
+            a = inner - flare if inner else 0
+            b = outer + flare
+            front = depth + dz
+            rings.append(blender([(side*x, y, z) for x, z in
+                                 [(a, 1.602), (a, front-0.007), (a+0.006, front),
+                                  (b-0.006, front-0.035*bool(inner)),
+                                  (b, front-0.042*bool(inner)-0.005), (b, 1.602)]]))
+        points, bands, ends = skinned(rings)
+        put('body_bumper_front', 'paint', points, [f for band in bands[int(not inner):] for f in band] + ends)
 # The fog lamp's recess, painted: from the end of the bumper's rolled edge round it in to the edge of its lens.
 _lift, _flat, _ = frame(FRONT_BUMPER_VIEW, 1)
 lens = bpy.data.objects['foglight_L'].data
@@ -969,27 +1550,155 @@ for side in (1, -1):
 shelf('body_bumper_front', 'black', 'bumper_low', 1.45, 0.86, FRONT_BUMPER_VIEW)
 shelf('body_bumper_rear', 'black', 'rear_bumper_low', -1.90, 0.80, REAR_BUMPER_VIEW)
 cap('body_bumper_front', 'bumper_end', FRONT_BUMPER_VIEW, -1)
+
+# Lift the return and the attached shelf together, once the mirrored shelf is built.
+def pipe_clearance():
+    from cast import CHUNKS
+    name = 'body_bumper_rear'
+    profile = spline([(0, 0.024), (0.023, 0.024), (0.044, 0.013), (0.057, 0), (0.067, 0)], 40)
+    for co, *_ in CHUNKS[name] + parts[name][0]:
+        x, back, up = co.T
+        rise = np.interp(abs(x - EXHAUST[0]), *profile.T)
+        up += rise * np.clip((-up - 0.24)/0.031, 0, 1) * (back > 2.25)
+
+
+pipe_clearance()
 cap('body_bumper_rear', 'rear_bumper_end', REAR_BUMPER_VIEW, 1)
 # The skirts' ends beside the wheels are closed the same way: a black wall 4 mm inside each, facing the wheel.
 for name, faces_z in (('sill_end_front', -1), ('sill_end_rear', 1)):
     line = seams[name][seams[name][:, 0] > 0] - (0.004, 0, 0)
+    # Below the rear return the source runs in under the floor, past the wall's inner
+    # edge. Stop at the bottom of the skirt instead of folding the last quads back.
+    if name == 'sill_end_rear':
+        bottom = -0.380
+        last = np.flatnonzero(line[:, 2] >= bottom)[-1]
+        a, b = line[last:last + 2]
+        line = np.vstack([line[:last + 1], a + (b - a) * ((bottom - a[2]) / (b[2] - a[2]))])
     for side, tag in ((1, '_L'), (-1, '_R')):
         outer = line * [side, 1, 1]
         points = np.vstack([outer, np.column_stack([np.full(len(line), side * 0.66), outer[:, 1:]])])
         quads = [(k, k + 1, len(line) + k + 1, len(line) + k) for k in range(len(line) - 1)]
         put('body_sill' + tag, 'black', points, solid(points, quads, points.mean(axis=0) + (0, -10 * faces_z, 0)))
-# The headlamp's wiper, a thin black arm at its foot, as the source's: a rod just outside the lens.
-_lift, _flat, _ = frame(NOSE_VIEW, 1)
-_ends = np.array([(0.37, -0.040), (0.53, -0.012)])
-_ends = _lift(_ends, bare.mean_height(NOSE_VIEW, np.array([(0.30, -0.040), (0.57, -0.012)])).min() + np.array([0.012, -0.028]))
+# Follow the glass with a rubber blade. A cranked arm clears the bumper moulding.
+lamp_surface = rested([bpy.data.objects['headlight_L']])
+blade = spline([(0.334, -0.013), (0.413, -0.011), (0.515, -0.008), (0.584, -0.005)], 12)
+rubber = laid(lamp_surface, NOSE_VIEW, blade, (-0.005, 0.005), 0.009, follow=0.0004)
+arm = blender([(0.550, -0.049, 1.779), (0.527, -0.048, 1.783),
+               (0.475, -0.014, 1.787), (0.461, -0.010, 1.773)])
 for side in (1, -1):
-    put('body_grille', 'black', *rod(_ends[0] * [side, 1, 1], _ends[1] * [side, 1, 1], 0.005, 6))
+    points, faces, ends = rubber
+    put('body_grille', 'black', points*[side, 1, 1], faces if side > 0 else [f[::-1] for f in faces], ends)
+    for start, end in zip(arm, arm[1:]):
+        put('body_grille', 'black', *rod(start*[side, 1, 1], end*[side, 1, 1], 0.0045, 8))
+    put('body_grille', 'black', *rod(blender((side*0.550, -0.049, 1.725))[0],
+                                     blender((side*0.550, -0.049, 1.785))[0], 0.011, 12))
 
-# What is inside the headlamps and the fog lamps (blender/cast_lamp.py): a black housing, a bezel with a chrome ring, a
-# reflector bowl that lights with the lamp and a shield on the bulb, on a plane fitted to the left lens's points and on
-# the edge of its faces; the rim stands just behind its farthest-back point. `shift` moves the bulb along the lens, in
-# its half lengths, outwards when positive; `bowl` and `light` are the bowl's and the bulb's colours. The right lamp is the left's mirror image.
-def fit_lamp(name, deep, shift, bowl='lamp', light='lamp', size=0.3):
+# Fit both optical axes to the plane of the cover. The bezel sits 3 mm
+# behind its rearmost point. All optical parts are mirrored with the housing.
+def reflector_rings(axis, aim, right, sections, tip_depth):
+    """Connect successive reflector sections and close the bulb at its pole."""
+    up = np.cross(aim, right)
+    n = len(sections[0][0])
+    points, faces = [], {}
+    for j, (outline, recess, _) in enumerate(sections):
+        points.extend(axis + outline[:, :1]*right + outline[:, 1:]*up - recess*aim)
+        if j:
+            for k in range(n):
+                a, b = (j-1)*n+k, (j-1)*n+(k+1)%n
+                faces.setdefault(sections[j-1][2], []).extend([(a, b, b+n), (a, b+n, a+n)])
+    tip = len(points)
+    points.append(axis - tip_depth*aim)
+    for k in range(n):
+        faces[sections[-1][2]].append((tip-n+k, tip-n+(k+1)%n, tip))
+    return np.array(points), faces
+
+
+def indicator_reflector(mid, aim, right, shape, behind):
+    """Wrap the silvered bowl around a small amber bulb, behind the corner lens."""
+    up = np.cross(aim, right)
+    origin = mid + behind * aim
+    # Taper the return away from the adjacent headlight. Keep the flange
+    # just behind the glass even where it curves back around the wing.
+    housing = cast_lamp.unit(origin, aim, up, None,
+                             [(1, 0, 'black'), (0.94, 0, 'chrome'), (0.90, -0.005, 'dark'),
+                              (0.82, -0.057, 'black'), (0, -0.057, 'black')], outline=shape)
+    path = np.vstack([shape, shape[0]])
+    length = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+    n = 32
+    at = np.arange(n) * length[-1] / n
+    rim = spline(np.column_stack([np.interp(at, length, col) for col in path.T]), n, closed=True)
+    # Offset the socket towards the wing so the bulb stays visible head-on
+    # despite the strong sweep of the glass.
+    socket = np.array([0.031, 0.006])
+    centred = rim - socket
+    angle = np.arange(n)*2*np.pi/n
+    angle += np.mean(np.unwrap(np.arctan2(centred[:, 1], centred[:, 0])) - angle)
+    radial = np.column_stack([np.cos(angle), np.sin(angle)])
+    facet = np.where(np.arange(n) % 2, 0.002, -0.002)[:, None]
+    sections = [(rim*0.88 - socket, 0.009, 'chrome'), (rim*0.82 - socket, 0.005, 'chrome'),
+                (centred*0.76 - socket*0.16, 0.011, 'chrome'), (centred*0.57, 0.027 + facet, 'chrome'),
+                (centred*0.24 + radial*0.012, 0.044 + facet, 'chrome'),
+                (radial*0.020, 0.052, 'dark'), (radial*0.015, 0.050, 'chrome'),
+                (radial*0.013, 0.041, 'amber'), (radial*0.014, 0.031, 'amber'),
+                (radial*0.010, 0.023, 'amber')]
+    axis = origin + right*socket[0] + up*socket[1]
+    return cast_lamp.together(housing, reflector_rings(axis, aim, right, sections, 0.019))
+
+
+def twin_reflectors(mid, aim, right, shape, behind):
+    """Two silvered wells in one housing, behind the original lens surface."""
+    up = np.cross(aim, right)
+    origin = mid + behind * aim
+    # Return the bezel onto a dimmer silver plate behind both bowls.
+    units = [cast_lamp.unit(origin, aim, up, None,
+                           [(1.0, 0, 'black'), ((0.98, 0.94), 0, 'chrome'),
+                            ((0.95, 0.90), -0.003, 'dark'), ((0.94, 0.89), -0.011, 'diffuser'),
+                            ((0.94, 0.89), -0.074, 'diffuser'), (0, -0.074, 'diffuser')], outline=shape)]
+    # Cut the aperture in the lens plane. The inner high beam has to clear
+    # the curved upper corner beside the grille, the main beam is wider.
+    opening = shape * [0.925, 0.85]
+    split = -0.042
+    for inner, depth, radius in [(True, 0.055, 0.011), (False, 0.065, 0.014)]:
+        edge = []
+        cut = split + (-0.002 if inner else 0.002)
+        for a, b in zip(opening, np.roll(opening, -1, axis=0)):
+            if (a[0] < cut) == inner:
+                edge.append(a)
+            if (a[0] < cut) != (b[0] < cut):
+                edge.append(a + (b-a) * ((cut-a[0]) / (b[0]-a[0])))
+        # Sample the contour at equal arc lengths, then round the corners.
+        # Spacing the bulb rings independently avoids sub-millimetre edges.
+        path = np.vstack([edge, edge[0]])
+        length = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+        n = 32 if inner else 40
+        at = np.arange(n) * length[-1] / n
+        loop = np.column_stack([np.interp(at, length, col) for col in path.T])
+        centre = (loop.max(axis=0) + loop.min(axis=0)) / 2
+        if inner:
+            centre += (0.008, -0.004)
+        axis = origin + centre[0]*right + centre[1]*up
+        rim = spline(loop, n, closed=True) - centre
+        theta = np.unwrap(np.arctan2(rim[:, 1], rim[:, 0]))
+        angle = np.arange(n)*2*np.pi/n
+        angle += np.mean(theta-angle)
+        radial = np.column_stack([np.cos(angle), np.sin(angle)])
+        shoulder = rim*0.38 + radial*0.033 if inner else rim*0.80 + radial*0.007
+        # Alternate shallow facets around the reflector. The rim spreads the
+        # light at night while the chrome shield stays visible over the bulb.
+        facets = np.where(np.arange(n) % 2, 0.002, -0.002)[:, None]
+        sections = [(rim, 0.010, 'chrome'), (rim*0.965, 0.006, 'diffuser'),
+                    (shoulder, 0.014, 'chrome'), (shoulder*0.94, 0.010, 'lamp'),
+                    (shoulder*0.75, depth*0.44 + facets, 'lamp'),
+                    (shoulder*0.45 + radial*0.007, depth*0.77 + facets, 'lamp'),
+                    (radial*(radius+0.007), depth, 'diffuser'),
+                    (radial*(radius+0.003), depth-0.003, 'chrome'),
+                    (radial*radius, depth-0.016, 'chrome'),
+                    (radial*radius*0.72, depth-0.020, 'lamp')]
+        units.append(reflector_rings(axis, aim, right, sections, depth-0.022))
+    return cast_lamp.together(*units)
+
+
+def fit_lamp(name):
     lamp = bpy.data.objects[name]
     glass = [tuple(p.vertices) for p in lamp.data.polygons if p.material_index == lamp.data.materials.find('lens')]
     lamp_points = np.array([lamp.matrix_world @ v.co for v in lamp.data.vertices])
@@ -1000,28 +1709,49 @@ def fit_lamp(name, deep, shift, bowl='lamp', light='lamp', size=0.3):
     behind = ((points - mid) @ aim).min() - 0.003
     line = lamp_points[cast_lamp.edge(glass)]
     mid = cast_lamp.middle(line, mid, aim, (0, 0, 1))
-    shape = cast_lamp.outline(line, mid, aim, (0, 0, 1))
-    half = np.ptp(shape, axis=0) / 2
     right = np.cross((0, 0, 1), aim)
     right /= np.linalg.norm(right)
-    bulb = size * half.min()
-    glow = cast_lamp.together(
-        cast_lamp.unit(mid, aim, (0, 0, 1), None, [(1.0, behind, 'black'), (1.0, behind - 0.06, 'black'), (0.0, behind - 0.06, 'black')],
-                       outline=shape),
-        cast_lamp.unit(mid, aim, (0, 0, 1), None,
-                       [(1.0, behind, 'black'), (0.95, behind, 'chrome'), (0.90, behind, 'dark'), (0.88, behind - 0.010, bowl),
-                        (0.5, behind - deep + 0.006, bowl), (0.0, behind - deep, 'lamp')], outline=shape),
-        cast_lamp.unit(mid + shift * half[0] * right, aim, (0, 0, 1), (bulb, bulb),
-                       [(1.0, behind - deep + 0.014, 'chrome'), (0.78, behind - deep + 0.008, light),
-                        (0.0, behind - deep + 0.008, light)]),
-    )
+    shape = cast_lamp.outline(line, mid, aim, (0, 0, 1), longest=0.035 if name == 'headlight_L' else 0.015)
+    if name in ('headlight_L', 'blinker_L'):
+        reflector = indicator_reflector if name == 'blinker_L' else twin_reflectors
+        glow = reflector(mid, aim, right, shape, behind)
+        # Return the curved glass perimeter to the bezel along the lamp axis.
+        seat = line + (behind - (line - mid) @ aim)[:, None] * aim
+        n = len(line)
+        # A narrow perimeter seal laps underneath the bonnet lip. Its inner
+        # edge lands just inside the bezel so rounding cannot reopen the join.
+        radial = seat - (mid + behind * aim)
+        gasket = line + 0.006 * radial / np.linalg.norm(radial, axis=1)[:, None] - 0.002 * aim
+        liner = np.vstack([line, seat - 0.018 * radial, gasket])
+        quads = [(i, (i+1) % n, n+(i+1) % n, n+i) for i in range(n)]
+        walls = solid(liner, quads, mid + behind * aim)
+        flange = [(i, (i+1) % n, 2*n+(i+1) % n, 2*n+i) for i in range(n)]
+        seal = solid(liner, flange, mid - aim)
+        glow = cast_lamp.together(glow, (liner, {'black': [f[::-1] for f in walls] + seal}))
+    else:
+        deep = 0.029
+        bulb = 0.24 * np.ptp(shape, axis=0).min() / 2
+        # The short reflector has a broad silver shoulder and a dark gasket.
+        bezel = [(1.0, behind, 'black'), ((0.94, 0.89), behind, 'chrome'),
+                 ((0.90, 0.81), behind + 0.002, 'chrome'), ((0.86, 0.74), behind - 0.005, 'dark'),
+                 ((0.83, 0.70), behind - 0.007, 'lamp'), ((0.67, 0.58), behind - 0.014, 'chrome'),
+                 ((0.40, 0.37), behind - deep + 0.004, 'lamp'), (0.0, behind - deep, 'lamp')]
+        glow = cast_lamp.together(
+            cast_lamp.unit(mid, aim, (0, 0, 1), None, [(1.0, behind, 'black'), (1.0, behind - 0.06, 'black'), (0.0, behind - 0.06, 'black')],
+                           outline=shape),
+            cast_lamp.unit(mid, aim, (0, 0, 1), None,
+                           bezel, outline=shape),
+            cast_lamp.unit(mid, aim, (0, 0, 1), (bulb, bulb),
+                           [(1.0, behind - deep + 0.014, 'chrome'), (0.78, behind - deep + 0.008, 'lamp'),
+                            (0.0, behind - deep + 0.008, 'lamp')]),
+        )
     put(name, None, *glow)
     put(name[:-1] + 'R', None, glow[0] * [-1, 1, 1], {c: [f[::-1] for f in faces] for c, faces in glow[1].items()})
 
 
-fit_lamp('headlight_L', 0.050, -0.4)
-fit_lamp('foglight_L', 0.035, 0.0)
-fit_lamp('blinker_L', 0.035, 0.0, bowl='chrome', light='amber', size=0.55)  # unlit: an amber bulb in a bright bowl
+fit_lamp('headlight_L')
+fit_lamp('foglight_L')
+fit_lamp('blinker_L')
 # The brake, behind the spokes, as parts of their own (blender/brakes.py): 'disc', which the game spins with the
 # wheel, and 'caliper', which it stands still beside it (asked for 2026-12-21). As it comes a plain 213 mm disc and a
 # small grey caliper; with Fyrkolvsok ('calipers', src/career/career.ts) a 242 mm one, slotted and drilled, and a
@@ -1031,13 +1761,99 @@ fit_lamp('blinker_L', 0.035, 0.0, bowl='chrome', light='amber', size=0.55)  # un
 DEEP = 0.01
 BRAKE = lay_brakes(put, blender, WHEEL, DEEP, 0.110, 0.125, 167, 'calipers')
 
+
+def fair_sills():
+    """Follow the crown under the doors with continuous rows, keeping the joined rims and arch returns."""
+    from mathutils.geometry import delaunay_2d_cdt
+    from cast import CHUNKS
+
+    # The crest drops 23 mm per metre towards the nose. Fit the source across both sides along
+    # each row, so local dents don't turn the reflection or interrupt the roll under the car.
+    z = np.linspace(-0.90, 0.60, 16)
+    h = np.array([30, 17, 4, -10, -23, -36, -49, -65]) / 1000
+    samples = np.linspace(z[0], z[-1], 151)
+    uv = np.array([(s, -0.300 - 0.023 * s + t) for s in samples for t in h])
+    widths = bare.mean_height('side', uv).reshape(len(samples), len(h))
+    curves = np.polynomial.polynomial.polyfit(samples, widths, 3)
+    x = np.polynomial.polynomial.polyval(z, curves)
+    y = -0.300 - 0.023 * z + h[:, None]
+    # The upper sample supports the slope only. The actual step stays on the cast surface.
+    rows = np.stack([x, np.broadcast_to(-z, x.shape), y], axis=-1)[1:].reshape(-1, 3)
+    # Blender axes are (width, -length, height). Account for the fall of the rows in the normal.
+    # Blend the slope across the rounded shoulder, easing into the cast normals at the arches.
+    weight = np.exp(-0.5 * ((h[:, None] - h) / 0.018)**2)
+    dy = (weight @ np.gradient(x, h, axis=0)) / weight.sum(axis=1, keepdims=True)
+    dz = np.polynomial.polynomial.polyval(z, np.polynomial.polynomial.polyder(curves)) + 0.023 * dy
+    normals = np.stack([np.ones_like(x), dz, -dy], axis=-1)
+    normals /= np.linalg.norm(normals, axis=2, keepdims=True)
+
+    # A cast panel starts with its rim and ends with the roll beneath it.
+    # Constrain the long edges so triangles never cut across the crown.
+    for tag, sign in (('_L', 1), ('_R', -1)):
+        chunks = CHUNKS['body_sill' + tag]
+        co, groups, sharp, bridged, loose, shade = chunks[0]
+        rim = len(sharp)
+        # At the front step the two skins turn away from one another. Narrow the
+        # reveal from 4 to about 2.6 mm at the top of the skirt only. Keep the
+        # rolled ends joined and leave the arch lip and the rear door untouched.
+        opposite = []
+        for name in ('body_door_front', 'body_wing'):
+            panel_co, _, edges, *_ = CHUNKS[name + tag][0]
+            opposite.append(panel_co[np.unique(edges)])
+        neighbours = np.vstack(opposite)
+        for point in co[:rim]:
+            _, back, up = point
+            if -0.74 < back < 0.10 and up > -0.27:
+                delta = neighbours - point
+                gap = np.linalg.norm(delta, axis=1)
+                nearest = gap.argmin()
+                if gap[nearest] < 0.006:
+                    point += 0.35 * delta[nearest]
+
+        # Keep the cast step immediately below the doors as well as both ends.
+        along = -co[rim:-rim, 1]
+        height = co[rim:-rim, 2] + 0.300 + 0.023 * along
+        ends = np.flatnonzero((along < -0.93) | (along > 0.63) | (height > 0.026))
+        keep = np.r_[0:rim, rim + ends]
+        grid = np.arange(len(rows)).reshape(-1, len(z)) + len(keep)
+        edges = list(zip(grid[:, :-1].flat, grid[:, 1:].flat))
+        mirror = [sign, 1, 1]
+        skin = np.vstack([co[keep], rows * mirror])
+        # Carry the upper tangent through the step to the sharp door seam. Fade it
+        # out where the straight run turns up towards each wheel.
+        along = -skin[:, 1]
+        height = skin[:, 2] + 0.300 + 0.023 * along
+        lighting = np.vstack([shade[keep], normals[1:].reshape(-1, 3) * mirror])
+        top = height >= h[1] - 1e-6
+        tangent = np.column_stack([np.interp(along[top], z, axis) for axis in normals[1].T])
+        blend = np.clip(np.minimum(along[top] + 0.97, 0.66 - along[top]) / 0.18, 0, 1)[:, None]
+        lighting[top] += blend * (tangent * mirror - lighting[top])
+        lighting[top] /= np.linalg.norm(lighting[top], axis=1)[:, None]
+        points = [Vector((-v[1], v[2])) for v in skin]
+        out = delaunay_2d_cdt(points, edges, [list(range(rim))], 1, 1e-7)
+        assert len(out[0]) == len(points) and all(len(ids) == 1 for ids in out[3])
+        faces = np.array([ids[0] for ids in out[3]])[np.array(out[2])]
+        if sign > 0:  # counter-clockwise in (z, y) faces right
+            faces = faces[:, ::-1]
+        remap = np.arange(len(co))
+        remap[-rim:] = len(skin) + np.arange(rim)
+        groups = [(remap[np.asarray(f, int)].tolist() if lip else faces.tolist(), colour, lip)
+                  for f, colour, lip in groups]
+        chunks[0] = (np.vstack([skin, co[-rim:]]), groups, sharp,
+                     np.r_[bridged[keep], np.zeros(len(rows), bool), bridged[-rim:]], loose,
+                     np.vstack([lighting, shade[-rim:]]))
+
+
+# built() below assembles the new skin and the black end walls into the same object.
+fair_sills()
+
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
                  [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
                  np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
-for name in ['body_floor', 'wipers', 'exhaust', 'wheel']:
+for name in ['body_bumper_rear', 'body_fuel_cap', 'body_floor', 'wipers', 'exhaust', 'wheel']:
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them; the wheel's is its own middle. A
 # lamp glows on the side its origin lies on.

@@ -1381,6 +1381,8 @@ for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
     copy = bpy.data.objects.new('wheel_ref', wheel.data)
     copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
     collection('Show').objects.link(copy)
+# The finished spoiler in parts/ closes the gap between the cast top and the underside.
+cast_part.delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 shown = reference(source)
 resize(shown)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])

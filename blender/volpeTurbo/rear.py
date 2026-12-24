@@ -4,6 +4,8 @@ import bmesh
 import numpy as np
 from mathutils import Vector
 
+from volpeTurbo.rear_flare import rear_flares
+
 
 def crease(bm, shade):
     # Four rails across the stamped line below the number plate. Keep the end caps.
@@ -78,15 +80,22 @@ def rebuild_rear():
             lamp_corner(bm, shade)
             quarter_flank(bm, shade, 1 if name.endswith("_L") else -1)
         sweep(bm, shade, name == "body_tailgate", -1 if name.endswith("_R") else 1)
-        if name.startswith("body_quarter_"):
+        if name == 'body_tailgate':
+            tailgate_ledge(bm, shade)
+        else:
             roof_return(bm, shade, 1 if name.endswith("_L") else -1)
         bm.to_mesh(mesh)
         mesh.update()
         bm.free()
 
+    rear_flares()
     rear_joins()
     lamp_shelf()
     pillar_vents()
+    ledge_corners()
+    for side, suffix in ((1, "L"), (-1, "R")):
+        pillar_ridge(bpy.data.objects["body_quarter_"+suffix].data, side)
+    roof_spoiler()
 
 
 def basis(t, spans):
@@ -479,3 +488,508 @@ def pillar_vents():
         bm.to_mesh(mesh)
         bm.free()
         mesh.update()
+
+
+def ledge_section(x):
+    """Rearward distance and height in mm, from glass apron to plate recess."""
+    # The upper edge in dscr0000_(236) follows the bow of the hatch.
+    # REC13954-1_51 shows the short upright face and the lip above the lamps.
+    u = (x/635)**2
+    y = 2070-32*u-10*u**3
+    z = 388-13*u
+    bottom = 346-3*u
+    depth = 16-13*u*u
+    row = []
+
+    def bend(a, b, c):
+        for t in (0, .5, 1):
+            p = (1-t)*a+t*b
+            q = (1-t)*b+t*c
+            row.append((p+t*(q-p), q-p))
+
+    crest = Vector((y, z))
+    foot = Vector((2070-31*u-6*u*u, bottom))
+    slope = Vector((1, -.58+.04*u))
+    face = foot-crest
+    for distance in (61, 35, 15):
+        row.append((crest-distance*slope, slope))
+    bend(crest-6*slope, crest, crest+face.normalized()*5)
+    row.append(((crest+foot)*.5, face))
+    turn = Vector((-depth, -4))
+    bend(foot-face.normalized()*3, foot, foot+turn.normalized()*3)
+    root = foot+turn
+    bend(root-turn.normalized()*min(2, depth*.3), root, root+Vector((0, -3)))
+    return row
+
+
+def tailgate_ledge(bm, shade):
+    """Loft the stamped edge across the hatch, retaining the glass and lamp seams."""
+    from mathutils.geometry import delaunay_2d_cdt
+
+    lip = bm.faces.layers.bool['lip']
+    skin = {f for f in bm.faces if not f[lip] and not f.material_index
+            and all(v.co.y > 1.88 and .313 < v.co.z < .450 for v in f.verts)}
+    border = {loop.vert: loop.link_loop_next.vert for f in skin for loop in f.loops
+              if sum(g in skin for g in loop.edge.link_faces) == 1}
+    boundary = [min(border, key=lambda v: v.co.x)]
+    while border:
+        boundary.append(border.pop(boundary[-1]))
+    closing = boundary.pop()
+    assert closing == boundary[0]
+    bmesh.ops.delete(bm, geom=list(skin), context='FACES')
+    verts = list(boundary)
+    edges = []
+    previous = {}
+    stations = (0, 70, 140, 210, 280, 350, 420, 480, 530, 565, 590, 606, 620, 628)
+    for x in sorted(set(stations) | {-s for s in stations}):
+        left, right = ledge_section(x-1), ledge_section(x+1)
+        current = {}
+        for j, ((y, z), (dy, dz)) in enumerate(ledge_section(x)):
+            if abs(x) > 590 and j > 9:
+                continue
+            current[j] = len(verts)
+            if j in previous:
+                edges.append((previous[j], len(verts)))
+            v = bm.verts.new(Vector((x, y, z))*.001)
+            verts.append(v)
+            # Cross the transverse spline tangent with the profile tangent.
+            along_y, along_z = (right[j][0]-left[j][0])*.5
+            normal = Vector((along_y*dz-along_z*dy, -dz, dy)).normalized()
+            # The underside ends in the lamp seal. Roll the small return
+            # into the upright face before the last two sections.
+            if j >= 8 and abs(x) > 590:
+                normal = normal.slerp(Vector((x*.0002, 1, 0)).normalized(), (abs(x)-590)/44)
+            v[shade] = normal
+        previous = current
+
+    for v in boundary:
+        x, y, z = v.co*1000
+        if abs(x) > 625 and y > 2020 and 342 < z < 380:
+            # Follow the panel cut, without borrowing the folded lip normal.
+            t = np.clip((z-369)/10, 0, 1)
+            v[shade] = Vector((x*.00024, 1-.45*t, .85*t)).normalized()
+
+    # A shallow oblique projection keeps the small undercut single-valued.
+    uv = [Vector((v.co.x, .1*v.co.y-v.co.z))*1000 for v in verts]
+    out = delaunay_2d_cdt(uv, edges, [list(range(len(boundary)))], 1, 1e-5)
+    assert len(out[0]) == len(verts)
+    mapped = [verts[indices[0]] for indices in out[3]]
+    for tri in out[2]:
+        f = bm.faces.new([mapped[i] for i in tri])
+        f.smooth = True
+    bm.normal_update()
+    assert all(e.is_contiguous for v in verts[len(boundary):] for e in v.link_edges)
+
+
+def ledge_corners():
+    """Continue the rolled hatch edge over the fixed panel above each lamp."""
+    for name in ('body_tailgate', 'body_quarter_L', 'body_quarter_R'):
+        mesh = bpy.data.objects[name].data
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        shade = bm.verts.layers.float_vector['shade']
+        lip = bm.faces.layers.bool['lip']
+        for side in ((1, -1) if name == 'body_tailgate' else
+                     (1,) if name.endswith('_L') else (-1,)):
+            def mirrored(p):
+                return Vector((side*p[0], p[1], p[2]))
+
+            if name == 'body_tailgate':
+                # Keep the cut vertical through the roll. Use the same profile
+                # samples as the last full station, including its tangents.
+                # Continue the shadow of the folded hatch cut up to the glass.
+                for f in bm.faces:
+                    x, y, z = f.calc_center_median()
+                    if f[lip] and 1.51 < y < 1.95 and .413 < z < .69 and side*x > .54+.19*(y-1.51):
+                        f.material_index = mesh.materials.find('black')
+                section = ledge_section(634)
+                black = mesh.materials.find('black')
+                fold = {}
+                for v in bm.verts:
+                    x, y, z = v.co*1000
+                    if 630 < side*x < 663 and y > 1975 and 338 < z < 406:
+                        for f in v.link_faces:
+                            if f[lip]:
+                                f.material_index = black
+                        if 386 < z < 389:
+                            fold['upper'] = v
+                        elif 376 < z < 377:
+                            fold['inner'] = v
+                        elif 377 < z < 378:
+                            fold['edge'] = v
+                        elif 379 < z < 380:
+                            fold['back'] = v
+                        if 2000 < y < 2015 and z < 352 and side*x < 644:
+                            v.co.x = side*.633
+                    if not (631 < side*x < 641 and y > 2019 and 338 < z < 381):
+                        continue
+                    if any(not f[lip] and not f.material_index for f in v.link_faces):
+                        j = 3 if z > 376 else 4 if z > 371 else 5 if z > 367 else 6
+                        if z < 351:
+                            j = 7 if z > 345 else 8 if z > 342 else 9
+                        (py, pz), (dy, dz) = section[j]
+                        if j == 9:
+                            py, pz = 2030+(z-339)*.75, z
+                        v.co = mirrored((634-max(0, 341-z)*.6, py, pz))*.001
+                        tangent = Vector((dy, dz)).normalized()
+                        normal = (.16, -tangent.y, tangent.x) if j < 7 else (.13, 1, -.06)
+                        v[shade] = mirrored(normal).normalized()
+                    else:
+                        # Keep the two layers of the return distinct even
+                        # after the integer millimetre export.
+                        v.co.x = side*(633 - .45*(side*x-634))*.001
+                        v.co.y -= .004
+                # Close the short missing return between the sloping cut
+                # below the window and the upright fold above the light.
+                fold['back'].co = mirrored((633, 2019, 374))*.001
+                a, b, c, d = (fold[k] for k in ('upper', 'edge', 'back', 'inner'))
+                for tri in ([a,b,d], [b,c,d]):
+                    f = bm.faces.new(tri)
+                    if any(e.is_manifold and not e.is_contiguous for e in f.edges):
+                        f.normal_flip()
+                    f[lip] = True
+                    f.material_index = black
+                    assert all(not e.is_manifold or e.is_contiguous for e in f.edges)
+                continue
+
+            # Locate the cast perimeter in millimetres, independent of vertex order.
+            original = {v: v.co.copy() for v in bm.verts}
+            def at(x, y, z):
+                p = mirrored((x, y, z))*.001
+                v = min(original, key=lambda a: (original[a]-p).length_squared)
+                assert (original[v]-p).length < .0012, (name, p, v.co)
+                return v
+
+            seam = [at(*p) for p in ((646,2009,387), (637,2021,379), (627,2030,368),
+                                     (624,2031,364), (618,2031,352), (629,2032,344))]
+            top = at(690,2007,383)
+            outer = [at(*p) for p in ((704,1995,387), (718,1995,379), (725,1998,368),
+                                      (728,2004,350), (731,2023,343))]
+            first, last = at(673,2033,343), at(717,2031,343)
+            core = [at(*p) for p in ((697,2015,376), (698,2020,368), (703,2022,350),
+                                     (699,2021,361), (679,2027,350), (648,2032,364))]
+            bmesh.ops.delete(bm, geom=core, context='VERTS')
+            bmesh.ops.delete(bm, geom=[bm.faces.get((seam[0], seam[1], top))], context='FACES')
+
+            def split(a, b):
+                return bmesh.utils.edge_split(bm.edges.get((a, b)), a, .5)[1]
+
+            outer.insert(2, split(outer[1], outer[2]))
+            # Each column follows the crown, radius and upright face down
+            # to the rubber seal. The outer columns turn forward around it.
+            cols = [
+                [(638,2021.4,378.1), (638,2026.1,374.5), (638,2028.2,370),
+                 (638,2029.9,359), (638,2032.4,343)],
+                [(672,2016,377), (672,2021,373.5), (673,2023.5,369),
+                 (673,2027,358), (673,2032,343)],
+                [(692,2012,376.5), (693,2017,373), (694,2019.5,368),
+                 (695,2024,357), (695,2032,343)],
+                [(704,2007,376.5), (706,2012,373), (708,2015,368),
+                 (712,2021,356), (717,2030,343)],
+                [(713,2001,377), (716,2005,373), (718,2008,368),
+                 (722,2015,356), (726,2027,343)],
+                [(718,1995,379), (722,1996,374), (725,1998,368),
+                 (728,2006,354), (731,2022,343)],
+            ]
+            upper = [seam[0], split(seam[0], top), top, split(top, outer[0]), outer[0]]
+            upper.insert(3, split(top, upper[3]))
+            lower = [seam[-1], first, split(first, last), last, split(last, outer[-1]), outer[-1]]
+            grid = [seam] + [[upper[i]]+[bm.verts.new() for _ in range(4)]+[lower[i]]
+                             for i in range(1, 5)] + [outer]
+            for i, col in enumerate(grid):
+                for v, p in zip(col[1:], cols[i]):
+                    v.co = mirrored(p)*.001
+            for i, col in enumerate(grid):
+                for j, v in enumerate(col):
+                    a = grid[max(0,i-1)][j].co
+                    b = grid[min(5,i+1)][j].co
+                    d = col[min(5,j+1)].co-col[max(0,j-1)].co
+                    normal = side*(b-a).cross(d).normalized()
+                    if i == 0:
+                        normal = mirrored(((.13,.47,.87), (.13,.47,.87), (.17,.76,.62),
+                                           (.18,.97,.14), (.16,.98,.14), (.13,1,0))[j]).normalized()
+                    # Blend the section tangents around the corner. Avoid
+                    # weighting normals by the uneven spacing of the seal.
+                    if i:
+                        lateral = (0, .17, .28, .49, .75, .91)[i]
+                        rise = (.87, .87, .62, .14, .14, .14)[j]
+                        profile = mirrored((lateral, (1-lateral**2)**.5, 0))
+                        profile = profile*(1-rise**2)**.5 + Vector((0, 0, rise))
+                        normal = profile.slerp(normal, .20 if i < 5 else .50)
+                    v[shade] = normal
+                    if i and j:
+                        quad = [grid[i-1][j-1], col[j-1], v, grid[i-1][j]]
+                        bm.faces.new(quad[::side]).smooth = True
+            # Fold the fixed panel away from the hatch behind the 4 mm gap.
+            for old, new in [
+                ((635,2020,377), (639,2019,375)), ((628,2023,372), (639,2021,372)),
+                ((625,2028,369), (639,2023,370)), ((621,2030,363), (639,2025,359)),
+                ((614,2031,350), (639,2026,352)), ((626,2031,344), (639,2027,344)),
+                ((633,2027,341), (639,2028,341)), ((632,2027,341), (638,2026,341))]:
+                at(*old).co = mirrored(new)*.001
+            for v in seam + [at(656, 1993, 395), at(662, 1976, 405)]:
+                for f in v.link_faces:
+                    if f[lip]:
+                        f.material_index = mesh.materials.find('black')
+            bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts)>3])
+            assert all(e.is_contiguous for col in grid[1:-1] for v in col[1:-1] for e in v.link_edges)
+
+        # The cast cut bowed out over the light. Fair the cut up to the
+        # window apron, keeping the folded inner edges behind the gap.
+        gate = name == 'body_tailgate'
+        for v in bm.verts:
+            x, y, z = v.co*1000
+            if not (640 < abs(x) < 664 and 1933 < y < 2011 and 383 < z < 427):
+                continue
+            if not any(f[lip] for f in v.link_faces):
+                continue
+            edge = any(not f[lip] and not f.material_index for f in v.link_faces)
+            offset = 0 if edge and gate else 4 if edge else 2
+            v.co.x = np.sign(x)*(.634 + .00004*(2022-y) + .001*offset)
+            if edge:
+                for f in v.link_faces:
+                    if f[lip]:
+                        f.material_index = mesh.materials.find('black')
+        bm.normal_update()
+        bm.to_mesh(mesh)
+        mesh.update()
+        bm.free()
+
+
+def pillar_ridge(mesh, side):
+    """Loft the narrow raised shoulder beside the hatch down to the lamp cap."""
+    from mathutils.geometry import delaunay_2d_cdt
+
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    lip = bm.faces.layers.bool['lip']
+    shade = bm.verts.layers.float_vector['shade']
+
+    def inside(v):
+        x, y, z = v.co*1000
+        return y > 1460 and z > 404 and side*x-.7*(z+.6*y-1590) < 705+.17*(y-1600)
+
+    skin = {f for f in bm.faces if not f[lip] and not f.material_index
+            and all(inside(v) for v in f.verts)}
+    rim = {e for f in skin for e in f.edges if sum(g in skin for g in e.link_faces) == 1}
+    boundary = [min((v for e in rim for v in e.verts), key=lambda v: v.co.y)]
+    while rim:
+        edge = next(e for e in boundary[-1].link_edges if e in rim)
+        rim.remove(edge)
+        boundary.append(edge.other_vert(boundary[-1]))
+    assert boundary.pop() == boundary[0]
+    seam = sorted((v for v in boundary if any(f[lip] for f in v.link_faces)), key=lambda v: v.co.y)
+    bmesh.ops.delete(bm, geom=list(skin), context='FACES')
+
+    # Cubic Hermite stations measured along the fixed side of the panel cut.
+    # Columns are longitudinal distance, half-width, height and crown width (mm).
+    controls = np.array([
+        (1508,550,707,9), (1523,553,696,12), (1537,561,678,15),
+        (1558,568,660,17), (1631,586,615,19), (1663,593,596,20),
+        (1730,606,557,21), (1792,618,520,22), (1822,626,502,23),
+        (1865,636,477,26), (1895,641,458,28), (1940,642,428,32),
+        (1976,640,405,37)], dtype=float)
+    stations, values = controls[:, 0], controls[:, 1:]
+    slopes = np.gradient(values, stations, axis=0)
+
+    def profile(y):
+        i = np.clip(np.searchsorted(stations, y)-1, 0, len(stations)-2)
+        h = stations[i+1]-stations[i]
+        t = (y-stations[i])/h
+        x, z, w = (values[i]+t*t*(3-2*t)*(values[i+1]-values[i])
+                   + h*t*(1-t)*((1-t)*slopes[i]-t*slopes[i+1]))
+        # Soft roll into a steep flank, then a shallow return to the pillar.
+        return [Vector((side*(x+dx), y, z+dz)) for dx, dz in
+                ((0,0), (w-4,2), (w,1), (w+3,-3), (w+5,-11),
+                 (w+9,-17), (w+18,-23), (w+31,-33))]
+
+    verts = list(boundary)
+    edges = []
+    last = {}
+    rows = [(v.co.y*1000, v) for v in seam if 1.52 < v.co.y < 1.96]
+    rows.extend((y, None) for y in (1592,1696,1728,1760,1839,1918,1960))
+    for y, start in sorted(rows):
+        before, points, after = profile(y-1), profile(y), profile(y+1)
+        current = {}
+        for j, p in enumerate(points):
+            # Stop the outer rows before the retained roof and lamp edges.
+            if (p.z < 407 or (y > 1900 and j > 6) or (y > 1950 and j > 2)
+                    or (y > 1930 and j > 5) or (y < 1530 and j > 3) or (y < 1540 and j > 6)):
+                continue
+            if j == 0 and not start:
+                continue
+            if j == 0:
+                v = start
+                current[j] = boundary.index(v)
+            else:
+                v = bm.verts.new()
+                current[j] = len(verts)
+                verts.append(v)
+                if j in last:
+                    edges.append((last[j], current[j]))
+                if j-1 in current:
+                    edges.append((current[j-1], current[j]))
+            v.co = p*.001
+            across = (points[min(j+1,7)]-p).normalized() + (p-points[max(j-1,0)]).normalized()
+            normal = side*across.cross(after[j]-before[j]).normalized()
+            if y > 1895:
+                cap = Vector((side*(.14+.45*j/7), .48, .85)).normalized()
+                normal = normal.slerp(cap, .8*((y-1895)/70)**2)
+            v[shade] = normal
+        last = current
+
+    # Oblique projection keeps the rounded crown and upright flank single-valued.
+    uv = [Vector((v.co.x-side*.7*v.co.z, v.co.y))*1000 for v in verts]
+    out = delaunay_2d_cdt(uv, edges, [list(range(len(boundary)))], 1, 1e-5)
+    assert len(out[0]) == len(verts), (len(out[0]), len(verts))
+    mapped = [verts[ids[0]] for ids in out[3]]
+    for tri in out[2]:
+        bm.faces.new([mapped[i] for i in tri]).smooth = True
+    # Shade the folded return in the shadow of the hatch, leaving the
+    # exposed crown painted. Continue the flange behind the roof junction.
+    black = mesh.materials.find('black')
+    for v in seam:
+        for f in v.link_faces:
+            if f[lip]:
+                f.material_index = black
+    spoiler_return(bm, lip, black, side)
+    fold = sorted((v for v in bm.verts if 1.52 < v.co.y < 1.56 and v.co.z > .65
+                   and any(e.is_boundary for e in v.link_edges)
+                   and any(f[lip] for f in v.link_faces)), key=lambda v: v.co.y)
+    previous = None
+    for v in fold:
+        inner = bm.verts.new(v.co + Vector((-side*.005, -.018, -.025)))
+        if previous:
+            a, b = previous
+            edge = bm.edges.get((a, v))
+            quad = [a, v, inner, b]
+            if edge.link_loops[0].vert == a:
+                quad.reverse()
+            f = bm.faces.new(quad)
+            f[lip] = True
+            f.material_index = black
+            bmesh.ops.triangulate(bm, faces=[f])
+        else:
+            # Close the triangular notch just below the spoiler mount.
+            tip = bm.verts.new(v.co + Vector((-side*.004, -.010, -.005)))
+            f = bm.faces.new([tip, v, inner][::side])
+            f[lip] = True
+            f.material_index = black
+        previous = v, inner
+    bm.normal_update()
+    assert all(e.is_contiguous for v in verts[len(boundary):] for e in v.link_edges)
+    bm.to_mesh(mesh)
+    mesh.update()
+    bm.free()
+
+
+def spoiler_return(bm, lip, black, side):
+    """Turn the inner edge of the roof rail down towards the spoiler root."""
+    rail = sorted((v for v in bm.verts if 1.29 < v.co.y < 1.39
+                   and .735 < v.co.z < .756 and .55 < side*v.co.x < .56
+                   and any(e.is_boundary for e in v.link_edges)), key=lambda v: v.co.y)
+    a, b = rail
+    edge = bm.edges.get((a, b))
+    points = [(550,1386,733), (545,1386,740), (554,1386,725)]
+    c, d, e = [bm.verts.new(Vector((side*x, y, z))*.001) for x, y, z in points]
+    reverse = edge.link_loops[0].vert == a
+    for tri in ((a,b,d), (b,c,d), (b,e,c)):
+        f = bm.faces.new(tri[::-1] if reverse else tri)
+        f.material_index = black
+        f[lip] = True
+
+
+def roof_spoiler():
+    """Loft the blade and its two painted supports as one detachable part."""
+    obj = bpy.data.objects['wing']
+    mesh = obj.data
+    world = obj.matrix_world
+    local = world.inverted()
+    black = mesh.materials.find('black')
+    bm = bmesh.new()
+
+    def vertex(x, y, z):
+        return bm.verts.new(local @ (Vector((x, y, z))*.001))
+
+    def join(rows, dark, cap):
+        for a, b in zip(rows, rows[1:]):
+            for j in range(len(a)):
+                k = (j+1) % len(a)
+                face = bm.faces.new([a[j], b[j], b[k], a[k]])
+                face.material_index = black if j in dark else 0
+                face.smooth = True
+        for row in (rows[0], rows[-1]):
+            if cap == black:
+                bm.faces.new(row).material_index = cap
+            else:
+                # Close the tips in strips so diagonals stay inside the lip.
+                for indices in ((0,1,11,12), (1,2,11), (2,3,11), (3,4,10,11),
+                                (4,5,9,10), (5,6,8,9), (6,7,8)):
+                    bm.faces.new([row[i] for i in indices])
+
+    # Keep the cast roof seat, including its buried front edge. Each section
+    # rolls over the trailing edge into the shaded underside above the glass.
+    sections = {}
+    for v in mesh.vertices:
+        x, y, z = world @ v.co * 1000
+        sections.setdefault(round(x), []).append((y, z))
+    blade = []
+    for x, row in sorted(sections.items()):
+        u = (x/520)**2
+        y, z = 1592-34*u, 784-22*u
+        if abs(x) > 500:
+            y, z = {520: (1558,762), 535: (1554,758),
+                    550: (1546,755), 562: (1528,750)}[abs(x)]
+        # First three longitudinal samples of the cast blade.
+        foot, start, shoulder = sorted(row)[:3]
+        # Pull the outer tip up to the roof rail before turning it down
+        # onto the pillar. Leave the leading seat recessed under the roof.
+        if abs(x) > 520:
+            start = (1352, 776-.52*(abs(x)-520))
+            shoulder = (1389, 770-.42*(abs(x)-520))
+        # Follow the upper window seal past both supports. The taper
+        # closes the oblique sightline beneath the far end of the blade.
+        base = min(z-22, 751-17*u, shoulder[1]-10)
+        base -= 15*min(1, max(0, (562-abs(x))/35))
+        curve = [foot, start, shoulder,
+                 (y-78, .46*shoulder[1]+.54*(z+6)),
+                 (y-30,z+5), (y-7,z+2), (y-2,z), (y,z-4),
+                 (y,z-13), (y-3,z-16), (y-10,z-17), (1430,base), (1200,foot[1]-18)]
+        blade.append([vertex(x, py, pz) for py,pz in curve])
+    join(blade, {9,10,11,12}, 0)
+    blade_verts = {v for row in blade for v in row}
+
+    # REC13954-1_6 and _10 show a separate tapered cheek under each end.
+    # A short recessed black land separates the cheek from the blade.
+    for side in (-1, 1):
+        crown = [(534,1498,729), (551,1434,725), (564,1442,728),
+                 (562,1525,732), (546,1542,735), (512,1553,745)]
+        toe = [(552,1578,648), (575,1572,645), (591,1579,645),
+               (591,1589,646), (577,1595,647), (553,1595,654)]
+        rows = []
+        for t, inset in ((0,2), (.016,2), (.036,0), (.95,0), (1,2)):
+            ring = []
+            for (x,y,z), (tx,ty,tz) in zip(crown,toe):
+                px = x+t*(tx-x)
+                py = y+t*(ty-y)
+                ring.append(vertex(side*(px+inset*np.sign(545+26*t-px)),
+                                   py+inset*np.sign(1510+65*t-py), z+t*(tz-z)))
+            rows.append(ring)
+        join(rows, {0,5}, black)
+        for a,b in zip(rows[0], rows[0][1:]+rows[0][:1]):
+            for f in bm.edges.get((a,b)).link_faces:
+                f.material_index = black
+        for row in rows:
+            for v in row:
+                for e in v.link_edges:
+                    e.smooth = False
+
+    bmesh.ops.triangulate(bm, faces=list(bm.faces))
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.normal_update()
+    if blade[len(blade)//2][3].normal.z < 0:
+        bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.verts[0] in blade_verts])
+    assert all(e.is_contiguous for e in bm.edges)
+    bm.to_mesh(mesh)
+    mesh.update()
+    bm.free()

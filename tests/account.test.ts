@@ -383,7 +383,7 @@ function check(name: string, ok: boolean, detail: string) {
   check('a lost weekly lead is told once, not across weeks', weekly.join() === 'false,true,false,false,false', weekly.join());
 
   // A built car's record sent without a connection waits with its parts, and is sent once, in the class it was driven in.
-  const parts = { airfilter: 1, rallytyres: 1, stripped: 1 };
+  const parts = { airfilter: 1, rallytyres: 1, cams: 1, exhaust: 1, racecat: 1, stripped: 1 };
   const built = { time: 80, splits: [40], car: 'Ljung 1600 S', ghost: { hz: 20, frames: [80, 0, 0, 0, 0, 0, 1] }, parts };
   localStorage.setItem(`rally.best.${first!.name}:c2`, JSON.stringify({ ...built, rules: 2, version: first!.version }));
   saveCareer({ ...loadCareer().career, driver: 'Testare' });
