@@ -59,6 +59,8 @@ trees stand by the road, fallen leaves lie in drifts along its edges and whirl u
 | Space | Handbrake |
 | R | Back on the road where the car is, held there for 5 s (the clock keeps running; on the test track: to the start) |
 | G | Ghost on/off |
+| L | Light bar on/off until you leave the stage, if it is fitted |
+| P | Freeze the picture as it is, without the pause menu, for screenshots; P again drives on (not in a party) |
 | Esc | Pause menu (continue, restart, controls, main menu) |
 | C | Change camera (chase near and far, bonnet, driver view, top-down, side view for damage); the choice is saved |
 | V / B / N | Look left / behind / right while held (every camera but top-down and the damage view) |

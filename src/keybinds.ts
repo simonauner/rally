@@ -18,6 +18,8 @@ export type Action =
   | 'shiftDown'
   | 'mute'
   | 'ghost'
+  | 'lightBar'
+  | 'freeze'
   | 'help'
   | 'debug'
   | 'vectors'
@@ -50,6 +52,8 @@ const ACTIONS: readonly ActionDef[] = [
   { id: 'shiftDown', label: t('växla ner', 'shift down'), keys: ['KeyQ'] },
   { id: 'mute', label: t('ljud av/på', 'sound on/off'), keys: ['KeyX'] },
   { id: 'ghost', label: t('spökbil av/på', 'ghost on/off'), keys: ['KeyG'] },
+  { id: 'lightBar', label: t('extraljus av/på', 'light bar on/off'), keys: ['KeyL'] },
+  { id: 'freeze', label: t('frys bilden', 'freeze the picture'), keys: ['KeyP'] },
   { id: 'help', label: t('visa/dölj hjälpen', 'show/hide help'), keys: ['KeyH'] },
   { id: 'debug', label: t('felsökning', 'debug'), keys: ['F1'], fixed: true, hidden: true },
   { id: 'vectors', label: t('kraftvektorer', 'force vectors'), keys: ['F3'] },

@@ -771,8 +771,10 @@ async function main() {
   /** Seconds the car is still held after R: getting back on the road costs more than braking for the corner would have. */
   const RECOVER_HOLD = 5;
   let holdLeft = 0;
+  /** When the picture was frozen for a screenshot (rAF time); null = it isn't. */
+  let frozenAt: number | null = null;
   const cancelCountdown = () => {
-    if (goAt === null || performance.now() >= goAt) return;
+    if (frozenAt !== null || goAt === null || performance.now() >= goAt) return;
     goAt = null;
     countdownEl.innerHTML = '';
   };
@@ -1254,6 +1256,17 @@ async function main() {
     paused = false;
   };
 
+  /** Stops the game with the picture and the HUD as they are, for screenshots, or lets it go on. */
+  const freeze = (now: number | null) => {
+    // The countdown goes by the clock.
+    if (frozenAt !== null && goAt !== null) goAt += last - frozenAt;
+    frozenAt = now;
+    toDraw = 0;
+    if (now !== null) codriver.stop();
+    sound.setPaused(now !== null);
+    document.body.classList.toggle('frozen', now !== null);
+  };
+
   // The leaderboard's ghost before the start, so it is there from the countdown; the own one if it takes too long.
   if (fromBoard) {
     await loading.status(t('Hämtar spökbilen…', 'Fetching the ghost…'), 0.88);
@@ -1284,6 +1297,16 @@ async function main() {
         aim();
         pipeline.render();
       }
+      return;
+    }
+    // Not in a party, whose clock is shared.
+    if (controls.wasAction('freeze') && !race && !finishShown) freeze(frozenAt === null ? now : null);
+    if (frozenAt !== null) {
+      if (controls.wasAction('menu')) {
+        freeze(null);
+        void pause();
+      } else if (toDraw-- > 0) pipeline.render();
+      controls.endFrame();
       return;
     }
     // After the finish the autopilot steers; the finish screen takes over the keys when shown.
@@ -1324,6 +1347,8 @@ async function main() {
       if (sound.muted) codriver.stop();
     }
     if (controls.wasAction('ghost')) showGhost = !showGhost;
+    // Until the stage is left: the choice made before it stands.
+    if (controls.wasAction('lightBar') && lightBar) car.params.lightBar = !car.params.lightBar;
     if (controls.wasAction('manual')) car.drivetrain.autoShift = !car.drivetrain.autoShift;
     const dtn = car.drivetrain;
     if (!dtn.autoShift) {

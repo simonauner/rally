@@ -2255,7 +2255,7 @@ export class CarMesh {
     // Unchosen, fitted only with the lights on, so the garage puts it on the roof when its lights go out.
     if (this.lightBar) this.lightBar.visible = this.barChoice ?? on;
     const roof = this.car.damage.roof;
-    this.barGlow.value = roof >= LAMP_BROKEN ? 0 : 1 - 0.6 * roof;
+    this.barGlow.value = !this.car.params.lightBar || roof >= LAMP_BROKEN ? 0 : 1 - 0.6 * roof;
     // The lens glows with the headlights on and brighter under braking, always below 2 where the hot core starts
     // (modelMaterial), so it stays a deep red in the dark and sunlight on top doesn't wash it out to pink.
     this.tailGlow.value = braking ? BRAKE_GLOW : on ? 1.0 : 0.9;
